@@ -1,0 +1,854 @@
+diff --git a/src/model/diffusion/moss_image.hpp b/src/model/diffusion/moss_image.hpp
+index 728831a..7b163cf 100644
+--- a/src/model/diffusion/moss_image.hpp
++++ b/src/model/diffusion/moss_image.hpp
+@@ -8,6 +8,7 @@
+ #include "model/common/rope.hpp"
+ #include "model/diffusion/dit.hpp"
+ #include "model/diffusion/model.hpp"
++#include "model/diffusion/moss_snapref.hpp"
+ #include "model_loader.h"
+ 
+ namespace MOSSImage {
+@@ -221,14 +222,21 @@ namespace MOSSImage {
+     inline ggml_tensor* attend(GGMLRunnerContext* ctx, const std::shared_ptr<MOSSQKNorm>& norm_q, const std::shared_ptr<MOSSQKNorm>& norm_k,
+                                ggml_tensor* q, ggml_tensor* k, ggml_tensor* v, ggml_tensor* pe,
+                                ggml_tensor* ref_k = nullptr, ggml_tensor* ref_v = nullptr,
+-                               ggml_tensor** out_k = nullptr, ggml_tensor** out_v = nullptr) {
++                               ggml_tensor** out_k = nullptr, ggml_tensor** out_v = nullptr, MossSnapRef::Tap* record = nullptr) {
+         auto c              = ctx->ggml_ctx;
+         ggml_tensor* q_rope = norm_q->forward_rope(ctx, q, pe);
+         ggml_tensor* k_rope = q_rope != nullptr ? norm_k->forward_rope(ctx, k, pe) : nullptr;
+-        if (q_rope == nullptr || k_rope == nullptr) {
++        const bool qknorm   = q_rope != nullptr && k_rope != nullptr;
++        if (!qknorm) {
+             q_rope = Rope::apply_rope(c, norm_q->forward(ctx, q), pe, false);  // [d, L, H]
+             k_rope = Rope::apply_rope(c, norm_k->forward(ctx, k), pe, false);
+         }
++        if (record != nullptr) {  // nightmare (dit/280): K and V as flash attention takes them, f16 [d, L, H]
++            record->k      = ggml_cast(c, k_rope, GGML_TYPE_F16);
++            record->v      = ggml_cast(c, ggml_cont(c, ggml_permute(c, v, 0, 2, 1, 3)), GGML_TYPE_F16);
++            record->layout = qknorm ? AnimaSnapRef::QKNORM : AnimaSnapRef::COMPOSED;
++            record->ok     = true;
++        }
+         if (out_k != nullptr) {
+             *out_k = k_rope;
+             *out_v = v;
+@@ -357,14 +365,21 @@ namespace MOSSImage {
+         // roped in the output stage, k and v in f16: no f32 [dim x tokens] tensor between the projections and the attention
+         // (QKNORM_ROPE twice and two casts read and wrote them: ~16 ms a block at 1024^2 on the S25). nullptr where the backend
+         // does not take it. NM_MOSS_QKV_FUSED=0 forces the separate ops, for an A/B.
+-        ggml_tensor* attend_fused(GGMLRunnerContext* ctx, ggml_tensor* y, ggml_tensor* pe) {
++        static bool qkv_fused_off() {
+             static const bool off = [] {
+                 const char* e = getenv("NM_MOSS_QKV_FUSED");
+                 return e != nullptr && atoi(e) == 0;
+             }();
+-            if (off) {
++            return off;
++        }
++
++        ggml_tensor* attend_fused(GGMLRunnerContext* ctx, ggml_tensor* y, ggml_tensor* pe, MossSnapRef::Tap* tap = nullptr) {
++            if (qkv_fused_off()) {
+                 return nullptr;
+             }
++            if (tap != nullptr && (!config.split_qkv || linear_of("proj.q")->weight_scale() != nullptr)) {
++                return nullptr;  // dit/280: q, k and v apart there: the draw LoRA has a q alone, which a joined qkv cannot take
++            }
+             if (!config.split_qkv || linear_of("proj.q")->weight_scale() != nullptr) {  // dit/176
+                 return import_fused() ? attend_fused_import(ctx, y, pe) : nullptr;
+             }
+@@ -372,12 +387,61 @@ namespace MOSSImage {
+             auto q_n  = std::dynamic_pointer_cast<MOSSQKNorm>(blocks["q_norm"]);
+             auto k_n  = std::dynamic_pointer_cast<MOSSQKNorm>(blocks["k_norm"]);
+             return split_half_attention_fused(ctx, proj("proj.q"), proj("proj.k"), proj("proj.v"), y, y, q_n->weight(ctx), k_n->weight(ctx),
+-                                              q_n->epsilon(), pe, pe, config.head_dim, config.dim);
++                                              q_n->epsilon(), pe, pe, config.head_dim, config.dim,
++                                              tap == nullptr ? std::function<bool(ggml_tensor*&, ggml_tensor*&)>()
++                                                             : [&](ggml_tensor*& k, ggml_tensor*& v) {
++                                                                   tap->k      = k;
++                                                                   tap->v      = v;
++                                                                   tap->layout = AnimaSnapRef::HEADS;
++                                                                   tap->ok     = true;
++                                                                   return true;
++                                                               });
++        }
++
++        static ggml_tensor* low_rank(ggml_context* c, ggml_tensor* x, const MossSnapRef::Pair& p) {
++            ggml_tensor* h = ggml_ext_linear(c, x, p.down, nullptr);
++            if (p.scale != 1.f) {
++                h = ggml_ext_scale(c, h, p.scale, true);
++            }
++            return ggml_ext_linear(c, h, p.up, nullptr);
++        }
++
++        // nightmare (dit/280): the image's own read of the kept reference: q with the draw LoRA, normed and roped as the block's own,
++        // against the reference's keys alone. [dim, image tokens, 1], the gain already in V. y: the block's modulated input.
++        ggml_tensor* read_reference(GGMLRunnerContext* ctx, ggml_tensor* y, ggml_tensor* pe, MossSnapRef::Tap* tap,
++                                    const std::shared_ptr<WeightAdapter>& draw) {
++            auto c             = ctx->ggml_ctx;
++            const int64_t n    = tap->image;
++            auto q_n           = std::dynamic_pointer_cast<MOSSQKNorm>(blocks["q_norm"]);
++            ggml_tensor* y_img = ggml_view_3d(c, y, y->ne[0], n, 1, y->nb[1], y->nb[2], 0);
++            ggml_tensor* pe_i  = ggml_view_4d(c, pe, pe->ne[0], pe->ne[1], pe->ne[2], n, pe->nb[1], pe->nb[2], pe->nb[3], 0);
++            ggml_tensor* q     = nullptr;
++            if (tap->layout == AnimaSnapRef::HEADS) {
++                ggml_tensor* w     = q_n->weight(ctx);
++                auto base          = ctx->weight_adapter;
++                ctx->weight_adapter = draw;
++                q = linear_of("proj.q")->forward_fused(ctx, y_img, [&](ggml_tensor* pw, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) {
++                    return ggml_mul_mat_ex_heads(c, pw, y_img, n_lora, down, up, scale, config.head_dim, w, pe_i, q_n->epsilon(), GGML_TYPE_F32);
++                });
++                ctx->weight_adapter = base;
++            } else {
++                q = config.split_qkv ? linear_of("proj.q")->forward(ctx, y_img)
++                                     : ggml_ext_slice(c, linear_of("proj.qkv")->forward(ctx, y_img), 0, 0, config.dim);
++                q = ggml_add(c, q, low_rank(c, y_img, tap->draw_q));
++                q = ggml_reshape_4d(c, q, config.head_dim, config.dim / config.head_dim, n, 1);
++                ggml_tensor* roped = tap->layout == AnimaSnapRef::QKNORM ? q_n->forward_rope(ctx, q, pe_i) : nullptr;
++                if (roped == nullptr && tap->layout == AnimaSnapRef::QKNORM) {
++                    return nullptr;
++                }
++                q = roped != nullptr ? roped : Rope::apply_rope(c, q_n->forward(ctx, q), pe_i, false);
++            }
++            return q != nullptr ? attend_heads(ctx, q, tap->k, tap->v, config.head_dim, config.dim) : nullptr;
+         }
+ 
+         ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* pe, ggml_tensor* mod,
+                              ggml_tensor* ref_k = nullptr, ggml_tensor* ref_v = nullptr,
+-                             ggml_tensor** out_k = nullptr, ggml_tensor** out_v = nullptr) {
++                             ggml_tensor** out_k = nullptr, ggml_tensor** out_v = nullptr,
++                             MossSnapRef::Tap* tap = nullptr, const std::shared_ptr<WeightAdapter>& draw = nullptr) {
+             auto c      = ctx->ggml_ctx;
+             auto linear = [&](const char* name, ggml_tensor* h) { return std::dynamic_pointer_cast<Linear>(blocks[name])->forward(ctx, h); };
+             auto norm   = [&](const char* name, ggml_tensor* h) { return std::dynamic_pointer_cast<RMSNorm>(blocks[name])->forward(ctx, h); };
+@@ -385,7 +449,12 @@ namespace MOSSImage {
+             auto y      = norm("norm1", x);
+             y           = modulate(ctx, y, part(0), part(1));
+             auto heads  = [&](ggml_tensor* h) { return ggml_reshape_4d(c, h, config.head_dim, config.dim / config.head_dim, x->ne[1], x->ne[2]); };
+-            ggml_tensor* attn = ref_k == nullptr && out_k == nullptr ? attend_fused(ctx, y, pe) : nullptr;
++            MossSnapRef::Tap* record = tap != nullptr && tap->record ? tap : nullptr;  // dit/280: the reader pass
++            ggml_tensor* read = tap != nullptr && !tap->record ? read_reference(ctx, y, pe, tap, draw) : nullptr;
++            if (read != nullptr) {
++                tap->ok = true;
++            }
++            ggml_tensor* attn = ref_k == nullptr && out_k == nullptr ? attend_fused(ctx, y, pe, record) : nullptr;
+             ggml_tensor* apart[3] = {nullptr, nullptr, nullptr};
+             const bool is_apart   = attn == nullptr && qkv_apart(ctx, y, apart);
+             ggml_tensor* qkv      = config.split_qkv || attn != nullptr || is_apart ? nullptr : linear("proj.qkv", y);
+@@ -401,8 +470,16 @@ namespace MOSSImage {
+             };
+             y                 = attn != nullptr ? attn : attend(ctx, std::dynamic_pointer_cast<MOSSQKNorm>(blocks["q_norm"]),
+                                                                 std::dynamic_pointer_cast<MOSSQKNorm>(blocks["k_norm"]), split(0), split(1), split(2), pe,
+-                                                                ref_k, ref_v, out_k, out_v);
+-            y            = linear("proj.o", y);
++                                                                ref_k, ref_v, out_k, out_v, record);
++            if (read != nullptr) {  // dit/280: o = W_o(attention + r) + draw_o(r) on the image, W_o(attention) on the text
++                const int64_t n   = tap->image;
++                ggml_tensor* img  = ggml_view_3d(c, y, y->ne[0], n, 1, y->nb[1], y->nb[2], 0);
++                ggml_tensor* text = ggml_view_3d(c, y, y->ne[0], y->ne[1] - n, 1, y->nb[1], y->nb[2], n * y->nb[1]);
++                img               = ggml_add(c, linear("proj.o", ggml_add(c, img, read)), low_rank(c, read, tap->draw_o));
++                y                 = ggml_concat(c, img, linear("proj.o", text), 1);
++            } else {
++                y = linear("proj.o", y);
++            }
+             x            = gated_residual(ctx, x, y, part(2));
+             y            = norm("norm2", x);
+             y            = modulate(ctx, y, part(3), part(4));
+@@ -445,7 +522,8 @@ namespace MOSSImage {
+         }
+ 
+         ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* image, ggml_tensor* time, ggml_tensor* text, ggml_tensor* pe, const std::vector<int>& skip,
+-                             const std::vector<ggml_tensor*>& refs = {}, ggml_tensor* ref_pe = nullptr, ggml_tensor* time0 = nullptr) {
++                             const std::vector<ggml_tensor*>& refs = {}, ggml_tensor* ref_pe = nullptr, ggml_tensor* time0 = nullptr,
++                             std::vector<MossSnapRef::Tap>* taps = nullptr, const std::shared_ptr<WeightAdapter>& draw = nullptr) {
+             auto c            = ctx->ggml_ctx;
+             auto linear       = [&](const char* name, ggml_tensor* h) { return std::dynamic_pointer_cast<Linear>(blocks[name])->forward(ctx, h); };
+             int64_t image_len = image->ne[0] * image->ne[1];
+@@ -479,7 +557,7 @@ namespace MOSSImage {
+                     if (xr != nullptr) {
+                         xr = block->forward(ctx, xr, ref_pe, mod0, nullptr, nullptr, &rk, &rv);
+                     }
+-                    x = block->forward(ctx, x, pe, mod, rk, rv);
++                    x = block->forward(ctx, x, pe, mod, rk, rv, nullptr, nullptr, taps != nullptr ? &(*taps)[i] : nullptr, draw);
+                     sd::ggml_graph_cut::mark_graph_cut(x, "moss_image.layers." + std::to_string(i), "x");
+                     if (xr != nullptr) {
+                         sd::ggml_graph_cut::mark_graph_cut(xr, "moss_image.layers." + std::to_string(i), "x_ref");
+@@ -494,6 +572,26 @@ namespace MOSSImage {
+             x          = linear("final_linear_video", x);
+             return DiT::unpatchify(c, x, image->ne[1], image->ne[0], 1, 1);
+         }
++
++        // nightmare (dit/280): the reader pass: the reference alone, no text, every block's K and V handed out in `taps`.
++        ggml_tensor* read(GGMLRunnerContext* ctx, ggml_tensor* ref, ggml_tensor* time0, ggml_tensor* role, ggml_tensor* pe,
++                          std::vector<MossSnapRef::Tap>& taps) {
++            auto c      = ctx->ggml_ctx;
++            auto linear = [&](const char* name, ggml_tensor* h) { return std::dynamic_pointer_cast<Linear>(blocks[name])->forward(ctx, h); };
++            auto x      = linear("video_embedder", DiT::patchify(c, ref, 1, 1));
++            auto time   = ggml_add(c, linear("time_embedding.2", ggml_silu(c, linear("time_embedding.0", time0))), role);
++            auto mod    = linear("shared_block_modulation", time);
++            for (int64_t i = 0; i < config.depth; ++i) {
++                const std::string group = "moss_image.layers." + std::to_string(i);
++                x = std::dynamic_pointer_cast<Block>(blocks["layers." + std::to_string(i)])->forward(ctx, x, pe, mod, nullptr, nullptr, nullptr, nullptr, &taps[i]);
++                if (taps[i].ok) {  // outputs of THIS segment: one that is no cut falls to the last segment, with every block's weights
++                    sd::ggml_graph_cut::mark_graph_cut(taps[i].k, group, "snapref_k");
++                    sd::ggml_graph_cut::mark_graph_cut(taps[i].v, group, "snapref_v");
++                }
++                sd::ggml_graph_cut::mark_graph_cut(x, group, "x");
++            }
++            return x;
++        }
+     };
+ 
+     struct MOSSImageRunner : public DiffusionModelRunner {
+@@ -501,6 +599,41 @@ namespace MOSSImage {
+         Model model;
+         std::vector<float> pe_data, time_data, ref_pe_data, time0_data;
+ 
++        // nightmare (dit/280): SnapRef. The reader pass runs under the user's LoRAs plus the read stream; q of the read under the
++        // user's plus the draw stream; everything else under the user's alone. K and V stay on the backend between renders.
++        struct SnapRefState {
++            std::shared_ptr<WeightAdapter> read_adapter;
++            std::shared_ptr<WeightAdapter> draw_adapter;
++            std::function<MossSnapRef::Pair(const std::string&)> draw_pair;  // a linear's name -> its draw matrices
++            std::vector<float> lam;                                          // [heads] a block, one after the other
++            sd::Tensor<float> role;                                          // [dim]
++            std::string lora_key;                                            // the files and strengths: other LoRAs, another reading
++            std::vector<ggml_tensor*> read_params;                           // the read stream: wanted for one pass, then evicted
++            std::string reading_key;
++            std::vector<std::unique_ptr<sd::CachedTensor>> k, v;
++            std::vector<MossSnapRef::Layout> layout;
++        } snapref;
++
++        void drop_reading() {
++            snapref.reading_key.clear();
++            snapref.k.clear();
++            snapref.v.clear();
++            snapref.layout.clear();
++            cache_.held = 0;
++        }
++
++        void set_snapref(SnapRefState&& next) {
++            const bool same = next.read_adapter != nullptr && next.lora_key == snapref.lora_key;
++            if (!same) {
++                drop_reading();
++            }
++            next.reading_key = std::move(snapref.reading_key);
++            next.k           = std::move(snapref.k);
++            next.v           = std::move(snapref.v);
++            next.layout      = std::move(snapref.layout);
++            snapref          = std::move(next);
++        }
++
+         MOSSImageRunner(ggml_backend_t backend, const String2TensorStorage& weights, const std::string& prefix, std::shared_ptr<RunnerWeightManager> weight_manager = nullptr)
+             : DiffusionModelRunner(backend, prefix, weight_manager), config(MOSSImageConfig::detect_from_weights(weights, prefix)), model(config) {
+             model.init(params_ctx, weights, prefix);
+@@ -511,11 +644,192 @@ namespace MOSSImage {
+             model.get_param_tensors(tensors, prefix);
+         }
+ 
++        // nightmare (dit/280): the reference at r = 1, f = 0, its rows and columns centred. compute() puts the image at f = 0 too (the
++        // whole step moved by the prompt's length, the same attention), so K holds for every prompt and every size.
++        std::vector<float> snapref_pe(int64_t h, int64_t w) const {
++            std::vector<std::vector<float>> ids;
++            ids.reserve(h * w);
++            for (int64_t token = 0; token < h * w; ++token) {
++                ids.push_back({1.f, 0.f, float(token / w) - float(h - 1) / 2.f, float(token % w) - float(w - 1) / 2.f});
++            }
++            return Rope::embed_nd(ids, 1, 10000.f, std::vector<int>(4, static_cast<int>(config.head_dim / 4)));
++        }
++
++        using Kept = std::vector<std::unique_ptr<sd::CachedTensor>>;
++
++        // The reader pass of one picture: every block's K and V, all tokens, no gain yet.
++        bool read_picture(int n_threads, const sd::Tensor<float>& ref, Kept& k, Kept& v, std::vector<MossSnapRef::Layout>& layout) {
++            std::vector<MossSnapRef::Tap> taps;
++            std::vector<float> pe_ref, time0;
++            auto graph = [&]() -> ggml_cgraph* {
++                taps.assign(config.depth, {});
++                for (auto& tap : taps) {
++                    tap.record = true;
++                }
++                auto gf   = new_graph_custom(65536);
++                auto x    = make_input(ref);
++                auto role = make_input(snapref.role);
++                pe_ref    = snapref_pe(x->ne[1], x->ne[0]);
++                time0.assign(config.freq_dim, 0.f);
++                std::fill_n(time0.begin(), config.freq_dim / 2, 1.f);  // cos(0); the sin half stays 0
++                auto pe   = ggml_new_tensor_4d(compute_ctx, GGML_TYPE_F32, 2, 2, config.head_dim / 2, x->ne[0] * x->ne[1]);
++                auto time = ggml_new_tensor_3d(compute_ctx, GGML_TYPE_F32, config.freq_dim, 1, 1);
++                set_backend_tensor_data(pe, pe_ref.data());
++                set_backend_tensor_data(time, time0.data());
++                auto ctx = get_context();
++                auto out = model.read(&ctx, x, time, role, pe, taps);
++                for (int64_t i = 0; i < config.depth; i++) {
++                    if (taps[i].ok) {
++                        ctx.cache_tensor("snapref.k." + std::to_string(i), taps[i].k);
++                        ctx.cache_tensor("snapref.v." + std::to_string(i), taps[i].v);
++                    }
++                }
++                ggml_build_forward_expand(gf, out);
++                return gf;
++            };
++            // As for Anima (dit/190): the read stream (297 MB) staged first and in blocks of its own, so it can go right after the
++            // pass; block by block, so K and V leave the compute buffer as they are made.
++            struct Restore {
++                std::shared_ptr<WeightAdapter>& slot;
++                std::shared_ptr<WeightAdapter> before;
++                bool& segment;
++                ~Restore() {
++                    slot    = before;
++                    segment = false;
++                }
++            } restore{weight_adapter, weight_adapter, always_segment_};
++            weight_adapter    = snapref.read_adapter;
++            always_segment_   = true;
++            auto manager      = residency_manager.lock();
++            const bool staged = manager != nullptr && !snapref.read_params.empty() && manager->prepare_params(snapref.read_params);
++            if (staged) {
++                manager->release_compute_backend_params(snapref.read_params);
++            }
++            const bool read = GGMLRunner::compute(graph, n_threads, false, true).has_value();
++            if (staged) {
++                manager->evict_compute_backend_params(snapref.read_params);
++            }
++            if (!read) {
++                LOG_ERROR("snapref: the reader pass failed");
++                return false;
++            }
++            for (int64_t i = 0; i < config.depth; i++) {
++                k.push_back(cache_.take("snapref.k." + std::to_string(i)));
++                v.push_back(cache_.take("snapref.v." + std::to_string(i)));
++                if (k.back() == nullptr || v.back() == nullptr) {
++                    LOG_ERROR("snapref: block %d kept no K and V", (int)i);
++                    return false;
++                }
++                cache_.held += ggml_nbytes(k.back()->tensor) + ggml_nbytes(v.back()->tensor);
++                layout.push_back(taps[i].layout);
++            }
++            return true;
++        }
++
++        std::unique_ptr<sd::CachedTensor> hold(const std::vector<ggml_fp16_t>& data, int64_t tokens, const std::string& name) {
++            auto entry     = std::make_unique<sd::CachedTensor>();
++            entry->context = ggml_init({2 * ggml_tensor_overhead(), nullptr, true});
++            entry->tensor  = ggml_new_tensor_3d(entry->context, GGML_TYPE_F16, config.head_dim, tokens, config.dim / config.head_dim);
++            ggml_set_name(entry->tensor, name.c_str());
++            entry->buffer = ggml_backend_alloc_ctx_tensors(entry->context, runtime_backend);
++            if (entry->buffer == nullptr) {
++                return nullptr;
++            }
++            ggml_backend_tensor_set(entry->tensor, data.data(), 0, ggml_nbytes(entry->tensor));
++            return entry;
++        }
++
++        // Reads the pictures unless what is kept is already theirs. Then only the character's tokens are held, the pictures one after
++        // the other, V times each head's gain.
++        bool read_references(int n_threads, const std::vector<sd::Tensor<float>>& refs) {
++            const size_t first = MossSnapRef::first_reference(refs.size());
++            const float s      = MossSnapRef::strength();
++            std::vector<std::vector<int32_t>> keep;
++            uint64_t hash = 1469598103934665603ull;
++            auto mix      = [&](uint32_t bits) { hash = (hash ^ bits) * 1099511628211ull; };
++            for (size_t p = first; p < refs.size(); p++) {
++                const auto& shape = refs[p].shape();
++                const char* mask  = MossSnapRef::env("NM_SNAPREF_KEEP");
++                keep.push_back(MossSnapRef::kept_tokens(mask != nullptr ? MossSnapRef::read_pgm(std::string(mask) + (p == first ? "" : ".2")) : MossSnapRef::Grey{},
++                                                        shape[0], shape[1]));
++                mix((uint32_t)shape[0]);
++                mix((uint32_t)shape[1]);
++                for (int32_t t : keep.back()) {
++                    mix((uint32_t)t);
++                }
++                for (int64_t i = 0; i < refs[p].numel(); i++) {
++                    uint32_t bits;
++                    memcpy(&bits, refs[p].data() + i, sizeof bits);
++                    mix(bits);
++                }
++            }
++            const std::string key = std::to_string(hash) + "|" + std::to_string(s);
++            if (key == snapref.reading_key) {
++                return true;
++            }
++            const int64_t t0 = ggml_time_ms();
++            drop_reading();
++            std::vector<Kept> ks(keep.size()), vs(keep.size());
++            int64_t total = 0, seen = 0;
++            for (size_t p = 0; p < keep.size(); p++) {
++                std::vector<MossSnapRef::Layout> layout;
++                if (!read_picture(n_threads, refs[first + p], ks[p], vs[p], layout) || (p > 0 && layout != snapref.layout)) {
++                    drop_reading();
++                    return false;
++                }
++                snapref.layout = std::move(layout);
++                total += (int64_t)keep[p].size();
++                seen += refs[first + p].shape()[0] * refs[first + p].shape()[1];
++            }
++            const int64_t heads = config.dim / config.head_dim;
++            size_t bytes        = 0;
++            std::vector<ggml_fp16_t> in, out(config.dim * total);
++            for (int64_t i = 0; i < config.depth; i++) {
++                std::vector<float> gain(snapref.lam.begin() + i * heads, snapref.lam.begin() + (i + 1) * heads);
++                for (auto& g : gain) {
++                    g *= s;
++                }
++                for (int side = 0; side < 2; side++) {
++                    int64_t at = 0;
++                    for (size_t p = 0; p < keep.size(); p++) {
++                        auto& entry = (side == 0 ? ks : vs)[p][i];
++                        in.resize(ggml_nelements(entry->tensor));
++                        ggml_backend_tensor_get(entry->tensor, in.data(), 0, ggml_nbytes(entry->tensor));
++                        MossSnapRef::dump((p == 0 ? "" : "r" + std::to_string(p) + "_") + (side == 0 ? "k" : "v") + std::to_string(i) + ".bin",
++                                          in.data(), in.size() * sizeof(ggml_fp16_t));
++                        MossSnapRef::gather(in.data(), config.head_dim, entry->tensor->ne[1], heads, keep[p], side == 0 ? nullptr : gain.data(), out.data(), at, total);
++                        at += (int64_t)keep[p].size();
++                        entry.reset();  // the whole one goes before its share is held
++                    }
++                    auto kept = hold(out, total, (side == 0 ? "snapref.k." : "snapref.v.") + std::to_string(i));
++                    if (kept == nullptr) {
++                        LOG_ERROR("snapref: no memory for the reference's K and V");
++                        drop_reading();
++                        return false;
++                    }
++                    bytes += ggml_nbytes(kept->tensor);
++                    (side == 0 ? snapref.k : snapref.v).push_back(std::move(kept));
++                }
++            }
++            cache_.held         = bytes;
++            snapref.reading_key = key;
++            LOG_INFO("snapref: %d picture(s) read in %.2fs, %d of %d tokens kept, %.0f MB of K and V, strength %.2f, layout %d", (int)keep.size(),
++                     (ggml_time_ms() - t0) / 1000.0, (int)total, (int)seen, bytes / 1e6, s, (int)snapref.layout[0]);
++            return true;
++        }
++
+         sd::Tensor<float> compute(int n_threads, const DiffusionParams& inputs) override {
+             if (!inputs.x || !inputs.context || !inputs.timesteps || inputs.context->empty()) {
+                 LOG_ERROR("MOSS-Image requires latents, timesteps and text features");
+                 return {};
+             }
++            // nightmare (dit/280): the negative of a CFG run comes without pictures and is plain MOSS, as trained
++            const bool snap = MossSnapRef::enabled() && inputs.ref_latents != nullptr && !inputs.ref_latents->empty();
++            if (snap && (snapref.read_adapter == nullptr || !read_references(n_threads, *inputs.ref_latents))) {
++                LOG_ERROR("snapref: the reference could not be read");
++                return {};
++            }
++            std::vector<MossSnapRef::Tap> taps;
+             std::vector<int> skip;
+             if (auto extra = std::get_if<SkipLayerDiffusionExtra>(&inputs.extra)) {
+                 if (extra->skip_layers) {
+@@ -538,7 +852,7 @@ namespace MOSSImage {
+                         pos[2] = float(token / w) - float(h - 1) / 2.f;
+                         pos[3] = float(token % w) - float(w - 1) / 2.f;
+                     }
+-                    ids.push_back({pos[0], pos[1], pos[2], pos[3]});
++                    ids.push_back({pos[0], snap ? pos[1] - float(nt) : pos[1], pos[2], pos[3]});  // dit/280: snapref_pe
+                 }
+                 pe_data = Rope::embed_nd(ids, 1, 10000.f, std::vector<int>(4, static_cast<int>(config.head_dim / 4)));
+                 time_data.resize(config.freq_dim);
+@@ -555,7 +869,7 @@ namespace MOSSImage {
+                 // positions (axis 0 = reference index + 1, axis 1 = 0, rows/columns centred) and t = 0.
+                 std::vector<ggml_tensor*> refs;
+                 ggml_tensor *ref_pe = nullptr, *time0 = nullptr;
+-                if (inputs.ref_latents != nullptr && inputs.ref_image_params.pass_to_dit && !inputs.ref_latents->empty()) {
++                if (!snap && inputs.ref_latents != nullptr && inputs.ref_image_params.pass_to_dit && !inputs.ref_latents->empty()) {
+                     std::vector<std::vector<float>> rids;
+                     for (size_t r = 0; r < inputs.ref_latents->size(); ++r) {
+                         auto t = make_input((*inputs.ref_latents)[r]);
+@@ -582,10 +896,41 @@ namespace MOSSImage {
+                     }
+                 }
+                 auto ctx = get_context();
+-                ggml_build_forward_expand(gf, model.forward(&ctx, x, time, text, pe, skip, refs, ref_pe, time0));
++                taps.assign(snap ? config.depth : 0, {});
++                for (size_t i = 0; i < taps.size(); i++) {
++                    const std::string name = "model.diffusion_model.layers." + std::to_string(i) + ".proj.";
++                    taps[i].k              = snapref.k[i]->tensor;  // used where they lie
++                    taps[i].v              = snapref.v[i]->tensor;
++                    taps[i].layout         = snapref.layout[i];
++                    taps[i].image          = h * w;
++                    taps[i].draw_q         = snapref.draw_pair(name + "q.weight");
++                    taps[i].draw_o         = snapref.draw_pair(name + "o.weight");
++                }
++                ggml_build_forward_expand(gf, model.forward(&ctx, x, time, text, pe, skip, refs, ref_pe, time0, snap ? &taps : nullptr, snapref.draw_adapter));
++                for (size_t i = 0; i < taps.size(); i++) {
++                    // a block that could not read would draw without the character: stop instead
++                    GGML_ASSERT((taps[i].ok || std::find(skip.begin(), skip.end(), (int)i) != skip.end()) && "snapref: a block cannot read the reference");
++                }
+                 return gf;
+             };
+-            return restore_trailing_singleton_dims(GGMLRunner::compute(graph, n_threads, false), inputs.x->dim());
++            auto out           = restore_trailing_singleton_dims(GGMLRunner::compute(graph, n_threads, false), inputs.x->dim());
++            static bool dumped = false;
++            if (snap && !dumped && !out.empty()) {
++                dumped    = true;
++                auto keep = [](const char* name, const sd::Tensor<float>& t) { MossSnapRef::dump(name, t.data(), t.numel() * sizeof(float)); };
++                keep("x.bin", *inputs.x);
++                keep("t.bin", *inputs.timesteps);
++                keep("context.bin", *inputs.context);
++                std::string sizes;
++                for (size_t first = MossSnapRef::first_reference(inputs.ref_latents->size()), i = first; i < inputs.ref_latents->size(); i++) {
++                    const auto& ref = (*inputs.ref_latents)[i];
++                    keep(("ref" + std::to_string(i - first) + ".bin").c_str(), ref);
++                    sizes += std::to_string(ref.shape()[0]) + "x" + std::to_string(ref.shape()[1]) + "\n";
++                }
++                MossSnapRef::dump("refs.txt", sizes.data(), sizes.size());
++                keep("out.bin", out);
++            }
++            return out;
+         }
+     };
+ }  // namespace MOSSImage
+diff --git a/src/model/diffusion/moss_snapref.hpp b/src/model/diffusion/moss_snapref.hpp
+new file mode 100644
+index 0000000..49d7bb0
+--- /dev/null
++++ b/src/model/diffusion/moss_snapref.hpp
+@@ -0,0 +1,143 @@
++#ifndef __SD_MODEL_DIFFUSION_MOSS_SNAPREF_HPP__
++#define __SD_MODEL_DIFFUSION_MOSS_SNAPREF_HPP__
++
++// nightmare (dit/280): SnapRef v4 for MOSS-Image (github.com/ArcAnima/SnapRef, comfyui_nodes/snapref_moss at 9a4dbf2, Apache-2.0;
++// the maths is the node's, the code is ours). A reader pass runs the reference once through the 42 blocks (timestep 0 plus the
++// adapter's `role`, no text, the "read" LoRA, RoPE r = 1) and keeps every block's K and V. In each step the image's tokens, with
++// the "draw" LoRA on their q, read those keys in a softmax of their own, beside MOSS's attention and never inside it:
++//     o = W_o(attention + r) + draw_o(r),  r = lam[block, head] * strength * softmax(q' K_ref) V_ref
++// lam and the strength are folded into V when it is kept, so a step pays nothing for them. Inert without NM_SNAPREF.
++//   NM_SNAPREF           the adapter as the app converts it: moss_snapref.{read,draw}.layers.N.X.{lora_down,lora_up}, .lam, .role;
++//                        for two characters the same under moss_snapref.multi.
++//   NM_SNAPREF_MODE      char (default), or duo: two pictures, a person each
++//   NM_SNAPREF_STRENGTH  linear, 1 (default) as trained, 0.05 to 2
++//   NM_SNAPREF_PIXELS    the reference is shrunk, never enlarged, to this area (default and most: 0.5 megapixels, as trained)
++//   NM_SNAPREF_KEEP      a grey picture (binary PGM, any size) that is white where the character is: only those tokens are kept, as
++//                        trained. The second picture's is the same path + ".2". Read again for every picture. None: all are kept
++//   NM_SNAPREF_DUMP      a folder for the parity test
++
++#include <cstdint>
++#include <cstdio>
++#include <functional>
++#include <string>
++#include <vector>
++
++#include "model/diffusion/anima_snapref.hpp"
++
++namespace MossSnapRef {
++    using AnimaSnapRef::dump;
++    using AnimaSnapRef::duo;
++    using AnimaSnapRef::enabled;
++    using AnimaSnapRef::env;
++    using AnimaSnapRef::first_reference;
++    using AnimaSnapRef::path;
++    using AnimaSnapRef::Layout;
++
++    constexpr double MAX_PIXELS = 524288.0;
++
++    inline double max_pixels() {
++        const char* p  = env("NM_SNAPREF_PIXELS");
++        const double n = p != nullptr ? atof(p) : 0;
++        return n >= 256 * 256 ? std::min(n, MAX_PIXELS) : MAX_PIXELS;
++    }
++    inline float strength() {
++        const char* p  = env("NM_SNAPREF_STRENGTH");
++        const double s = p != nullptr ? atof(p) : 1.0;
++        return s > 0 ? (float)std::min(std::max(s, 0.05), 2.0) : 1.f;
++    }
++
++    // One low-rank pair of the draw side: s * up(down(x)).
++    struct Pair {
++        ggml_tensor* down = nullptr;
++        ggml_tensor* up   = nullptr;
++        float scale       = 1.f;
++    };
++
++    // One block's K and V, f16 [head_dim, tokens, heads]. `record`: the reader pass, the attention hands its own out.
++    // Else the image's first `image` tokens read them.
++    struct Tap {
++        bool record    = false;
++        ggml_tensor* k = nullptr;
++        ggml_tensor* v = nullptr;
++        int64_t image  = 0;
++        Layout layout  = AnimaSnapRef::NONE;
++        bool ok        = false;
++        Pair draw_q, draw_o;
++    };
++
++    // A binary PGM (P5, 8 bit) -> its bytes; empty if there is none or it is not one.
++    struct Grey {
++        int64_t w = 0, h = 0;
++        std::vector<uint8_t> px;
++    };
++    inline Grey read_pgm(const std::string& file) {
++        Grey g;
++        FILE* f = fopen(file.c_str(), "rb");
++        if (f == nullptr) {
++            return g;
++        }
++        int w = 0, h = 0, most = 0;
++        if (fscanf(f, "P5 %d %d %d", &w, &h, &most) == 3 && fgetc(f) != EOF && w > 0 && h > 0 && w <= 16384 && h <= 16384 && most == 255) {
++            g.px.resize((size_t)w * h);
++            if (fread(g.px.data(), 1, g.px.size(), f) == g.px.size()) {
++                g.w = w;
++                g.h = h;
++            } else {
++                g.px.clear();
++            }
++        }
++        fclose(f);
++        return g;
++    }
++
++    // The tokens to keep, row by row: those whose cell of the mask is at least half white on average. The mask covers the whole
++    // picture whatever its size, so a cell is its share of it. All of them where the mask is empty or finds nothing, as trained.
++    inline std::vector<int32_t> kept_tokens(const Grey& g, int64_t tw, int64_t th) {
++        std::vector<int32_t> keep;
++        for (int64_t y = 0; !g.px.empty() && y < th; y++) {
++            for (int64_t x = 0; x < tw; x++) {
++                const int64_t x0 = x * g.w / tw, x1 = std::max(x0 + 1, (x + 1) * g.w / tw);
++                const int64_t y0 = y * g.h / th, y1 = std::max(y0 + 1, (y + 1) * g.h / th);
++                uint64_t sum = 0;
++                for (int64_t j = y0; j < y1; j++) {
++                    for (int64_t i = x0; i < x1; i++) {
++                        sum += g.px[j * g.w + i];
++                    }
++                }
++                if (2 * sum >= 255ull * (uint64_t)((x1 - x0) * (y1 - y0))) {
++                    keep.push_back((int32_t)(y * tw + x));
++                }
++            }
++        }
++        if (keep.empty()) {
++            for (int64_t i = 0; i < tw * th; i++) {
++                keep.push_back((int32_t)i);
++            }
++        }
++        return keep;
++    }
++
++    // [head_dim, tokens, heads] f16: the rows of `keep` appended to `out` at token `at` of `total`, each head times its gain
++    // (nullptr: as they are).
++    inline void gather(const ggml_fp16_t* in, int64_t head_dim, int64_t tokens, int64_t heads, const std::vector<int32_t>& keep,
++                       const float* gain, ggml_fp16_t* out, int64_t at, int64_t total) {
++        std::vector<float> row(head_dim);
++        for (int64_t h = 0; h < heads; h++) {
++            for (size_t i = 0; i < keep.size(); i++) {
++                const ggml_fp16_t* from = in + (h * tokens + keep[i]) * head_dim;
++                ggml_fp16_t* to         = out + (h * total + at + (int64_t)i) * head_dim;
++                if (gain == nullptr) {
++                    memcpy(to, from, head_dim * sizeof(ggml_fp16_t));
++                    continue;
++                }
++                ggml_fp16_to_fp32_row(from, row.data(), head_dim);
++                for (auto& x : row) {
++                    x *= gain[h];
++                }
++                ggml_fp32_to_fp16_row(row.data(), to, head_dim);
++            }
++        }
++    }
++}  // namespace MossSnapRef
++
++#endif  // __SD_MODEL_DIFFUSION_MOSS_SNAPREF_HPP__
+diff --git a/src/name_conversion.cpp b/src/name_conversion.cpp
+index 96c2d3f..5d7db5b 100644
+--- a/src/name_conversion.cpp
++++ b/src/name_conversion.cpp
+@@ -1412,6 +1412,28 @@ std::string convert_tensor_name(std::string name, SDVersion version) {
+     }
+ 
+     // nightmare (dit/190): SnapRef's adapter. Each stream keeps a name of its own, so a LoRA list never takes it for a LoRA.
++    // nightmare (dit/280): MOSS-Image's: read -> snapref_ref, draw -> snapref_tgt, the two-character bank under snapref_duo_
++    const std::string moss_snapref = "lora.moss_snapref.";
++    if (starts_with(name, moss_snapref)) {
++        std::string rest       = name.substr(moss_snapref.size());
++        const bool multi       = starts_with(rest, "multi.");
++        const std::string bank = multi ? "lora.snapref_duo_" : "lora.snapref_";
++        rest                   = multi ? rest.substr(6) : rest;
++        if (rest == "lam" || rest == "role") {
++            return bank + rest;
++        }
++        const std::string sides[][2] = {{"read.layers.", "ref"}, {"draw.layers.", "tgt"}};
++        for (const auto& side : sides) {
++            const size_t block = rest.find('.', side[0].size());
++            const size_t leaf  = rest.rfind('.');
++            if (starts_with(rest, side[0]) && block != std::string::npos && leaf > block) {
++                return bank + side[1] + ".model.diffusion_model.layers." + rest.substr(side[0].size(), block - side[0].size()) + ".proj." +
++                       rest.substr(block + 1, leaf - block - 1) + ".weight." + rest.substr(leaf + 1);
++            }
++        }
++        return name;
++    }
++
+     const std::string snapref_prefix = "lora.anima_ref_kv.";
+     if (starts_with(name, snapref_prefix)) {
+         const std::string rest = name.substr(snapref_prefix.size());
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index 76e09f6..2bdb05d 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -1,4 +1,5 @@
+ #include "model/diffusion/anima.hpp"
++#include "model/diffusion/moss_image.hpp"
+ #include "diffusion_engine.h"
+ #include "pipeline/decode_check.hpp"
+ 
+@@ -1596,12 +1597,96 @@ bool StableDiffusionGGML::apply_loras_immediately(const std::vector<ModelManager
+     return model_manager->set_loras(loras, version);
+ }
+ 
++// nightmare (dit/280): MOSS-Image's. specs: the read stream, then the draw stream; none: SnapRef is off.
++bool StableDiffusionGGML::apply_moss_snapref(const std::vector<ModelManager::LoraSpec>& specs,
++                                             const std::vector<ModelManager::LoraSpec>& user,
++                                             const std::vector<std::shared_ptr<LoraModel>>& user_models,
++                                             const std::set<std::string>& model_tensor_names,
++                                             std::vector<RuntimeLora>& next_models) {
++    auto moss = std::dynamic_pointer_cast<MOSSImage::MOSSImageRunner>(diffusion_model);
++    if (specs.empty()) {
++        moss->set_snapref({});
++        return true;
++    }
++    MOSSImage::MOSSImageRunner::SnapRefState state;
++    state.lora_key = specs[0].path + "|" + std::to_string(specs[0].file_revision) + "|" + specs[0].tensor_name_prefix_filter;
++    for (const auto& spec : user) {
++        state.lora_key += "|" + spec.path + "*" + std::to_string(spec.multiplier);
++    }
++    std::vector<std::shared_ptr<LoraModel>> streams;
++    bool success = true;
++    for (const auto& spec : specs) {
++        auto models = load_runtime_loras_for_module({spec}, model_tensor_names, SDBackendModule::DIFFUSION, nullptr, success, next_models);
++        if (!success || models.size() != 1) {
++            LOG_ERROR("snapref: %s holds no %s stream for MOSS-Image", spec.path.c_str(), spec.tensor_name_prefix_filter.c_str());
++            return false;
++        }
++        models[0]->rename_prefix(spec.tensor_name_prefix_filter, "lora.");
++        streams.push_back(models[0]);
++    }
++    auto adapter = [&](const std::shared_ptr<LoraModel>& stream) {
++        auto models = user_models;
++        models.push_back(stream);
++        return std::make_shared<MultiLoraAdapter>(models);
++    };
++    state.read_adapter = adapter(streams[0]);
++    state.draw_adapter = adapter(streams[1]);
++    state.read_params  = streams[0]->registered_params;
++    for (int64_t i = 0; i < moss->config.depth; i++) {
++        for (const char* linear : {"q", "o"}) {
++            const std::string name = "lora.model.diffusion_model.layers." + std::to_string(i) + ".proj." + linear + ".weight.";
++            if (streams[1]->lora_tensors.count(name + "lora_down") == 0 || streams[1]->lora_tensors.count(name + "lora_up") == 0) {
++                LOG_ERROR("snapref: %s lacks %s", specs[1].path.c_str(), name.c_str());
++                return false;
++            }
++        }
++    }
++    state.draw_pair = [draw = std::weak_ptr<LoraModel>(streams[1])](const std::string& name) {
++        MossSnapRef::Pair pair;
++        if (auto model = draw.lock()) {
++            const std::string down = "lora." + name + ".lora_down", up = "lora." + name + ".lora_up";
++            pair.down  = model->lora_tensors.at(down);
++            pair.up    = model->lora_tensors.at(up);
++            pair.scale = model->multiplier;
++            model->applied_lora_tensors.insert(down);
++            model->applied_lora_tensors.insert(up);
++        }
++        return pair;
++    };
++    const std::string bank    = MossSnapRef::duo() ? "lora.snapref_duo_" : "lora.snapref_";
++    const int64_t heads       = moss->config.dim / moss->config.head_dim;
++    ggml_context* ctx         = ggml_init({size_t(1) << 20, nullptr, false});
++    ggml_tensor* lam          = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, heads, moss->config.depth);
++    ggml_tensor* role         = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, moss->config.dim);
++    int found                 = 0;
++    auto callback             = [&](const TensorStorage& source, ggml_tensor** dst) {
++        ggml_tensor* want = source.name == bank + "lam" ? lam : source.name == bank + "role" ? role : nullptr;
++        *dst              = want != nullptr && source.nelements() == ggml_nelements(want) ? want : nullptr;
++        found += *dst != nullptr;
++        return true;
++    };
++    success = model_manager->loader().load_file_tensors(specs[0].file_id, version, callback, {bank + "lam", bank + "role"}) && found == 2;
++    if (success) {
++        state.lam.assign((const float*)lam->data, (const float*)lam->data + ggml_nelements(lam));
++        state.role = sd::Tensor<float>(std::vector<int64_t>{moss->config.dim});
++        memcpy(state.role.data(), role->data, ggml_nbytes(role));
++        moss->set_snapref(std::move(state));
++    } else {
++        LOG_ERROR("snapref: %s holds no gains for this model", specs[0].path.c_str());
++    }
++    ggml_free(ctx);
++    return success;
++}
++
+ // nightmare (dit/190): the user's diffusion LoRAs plus one SnapRef stream make an adapter each, for the reader pass and the steps.
+ bool StableDiffusionGGML::apply_snapref(const std::vector<ModelManager::LoraSpec>& specs,
+                                         const std::vector<ModelManager::LoraSpec>& user,
+                                         const std::vector<std::shared_ptr<LoraModel>>& user_models,
+                                         const std::set<std::string>& model_tensor_names,
+                                         std::vector<RuntimeLora>& next_models) {
++    if (version == VERSION_MOSS_IMAGE) {
++        return apply_moss_snapref(specs, user, user_models, model_tensor_names, next_models);
++    }
+     auto anima = std::dynamic_pointer_cast<Anima::AnimaRunner>(diffusion_model);
+     if (anima == nullptr) {
+         return true;
+@@ -1779,10 +1864,13 @@ bool StableDiffusionGGML::apply_loras(const sd_lora_t* loras, uint32_t lora_coun
+         extension->collect_loras(all_loras);
+     }
+     // nightmare (dit/190): SnapRef's two streams, from one file
+-    const bool with_snapref = sd_version_is_anima(version) && AnimaSnapRef::enabled();
++    const bool moss_snapref = version == VERSION_MOSS_IMAGE && AnimaSnapRef::enabled();  // dit/280: one bank or the other
++    const bool with_snapref = (sd_version_is_anima(version) && AnimaSnapRef::enabled()) || moss_snapref;
+     for (const std::string stream : {"lora.snapref_ref.", "lora.snapref_tgt.", "lora.snapref_duo_ref.", "lora.snapref_duo_tgt.", "lora.snapref_style."}) {
+-        if (with_snapref && (AnimaSnapRef::duo() || !starts_with(stream, "lora.snapref_duo_")) &&
+-            (AnimaSnapRef::style() || stream != "lora.snapref_style.")) {
++        const bool two    = starts_with(stream, "lora.snapref_duo_");
++        const bool wanted = moss_snapref ? two == AnimaSnapRef::duo() && stream != "lora.snapref_style."
++                                         : (AnimaSnapRef::duo() || !two) && (AnimaSnapRef::style() || stream != "lora.snapref_style.");
++        if (with_snapref && wanted) {
+             ModelManager::LoraSpec spec;
+             spec.path                      = AnimaSnapRef::path();
+             spec.tensor_name_prefix_filter = stream;
+@@ -2427,7 +2515,8 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+                                 &controls);
+ 
+         static const std::vector<sd::Tensor<float>> empty_ref_latents;
+-        const bool snapref              = sd_version_is_anima(version) && AnimaSnapRef::enabled() && !ref_latents.empty();  // nightmare (dit/190)
++        const bool snapref              = (sd_version_is_anima(version) || version == VERSION_MOSS_IMAGE) && AnimaSnapRef::enabled() &&
++                             !ref_latents.empty();  // nightmare (dit/190, 280)
+         bool uncond_without_ref_latents = !img_uncond.empty() &&
+                                           !ref_latents.empty() &&
+                                           sd_version_supports_ref_latent_img_cfg(version);
+diff --git a/src/pipeline/diffusion_engine.h b/src/pipeline/diffusion_engine.h
+index f1742c3..4252e3b 100644
+--- a/src/pipeline/diffusion_engine.h
++++ b/src/pipeline/diffusion_engine.h
+@@ -346,6 +346,11 @@ public:
+ 
+     bool apply_loras_immediately(const std::vector<ModelManager::LoraSpec>& loras);
+ 
++    bool apply_moss_snapref(const std::vector<ModelManager::LoraSpec>& specs,
++                            const std::vector<ModelManager::LoraSpec>& user,
++                            const std::vector<std::shared_ptr<LoraModel>>& user_models,
++                            const std::set<std::string>& model_tensor_names,
++                            std::vector<RuntimeLora>& next_models);
+     bool apply_snapref(const std::vector<ModelManager::LoraSpec>& specs,
+                        const std::vector<ModelManager::LoraSpec>& user,
+                        const std::vector<std::shared_ptr<LoraModel>>& user_models,
+diff --git a/src/pipeline/image.cpp b/src/pipeline/image.cpp
+index 0278da4..ac6612f 100644
+--- a/src/pipeline/image.cpp
++++ b/src/pipeline/image.cpp
+@@ -1,4 +1,5 @@
+ #include "model/diffusion/anima_snapref.hpp"
++#include "model/diffusion/moss_snapref.hpp"
+ #include "generation.h"
+ 
+ #include <algorithm>
+@@ -308,9 +309,9 @@ namespace sd::pipeline {
+                                      .reshape(ref_latent.shape());
+                     ref_latent = ref_latent * 0.999f + noise * (1.f - 0.999f);
+                 }
+-            } else if (sd_version_is_anima(sd->version) && AnimaSnapRef::enabled()) {  // nightmare (dit/190)
++            } else if ((sd_version_is_anima(sd->version) || sd->version == VERSION_MOSS_IMAGE) && AnimaSnapRef::enabled()) {  // nightmare (dit/190, 280)
+                 const auto& in   = ref_images[i].shape();
+-                const double s   = std::min(1.0, std::sqrt(AnimaSnapRef::max_pixels() / double(in[0] * in[1])));
++                const double s   = std::min(1.0, std::sqrt((sd->version == VERSION_MOSS_IMAGE ? MossSnapRef::max_pixels() : AnimaSnapRef::max_pixels()) / double(in[0] * in[1])));
+                 const int64_t rw = std::max<int64_t>(16, int64_t(in[0] * s) / 16 * 16);
+                 const int64_t rh = std::max<int64_t>(16, int64_t(in[1] * s) / 16 * 16);
+                 const bool same  = rw == in[0] && rh == in[1];

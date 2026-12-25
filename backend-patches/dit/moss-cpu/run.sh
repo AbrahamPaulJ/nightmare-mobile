@@ -39,6 +39,11 @@ check qkv fp8    2 q8    0 "RMS_NORM=4"               # dit/174's Q8_0 factors: 
 check qkv fp8    1 lokr  0 "RMS_NORM=4"               # a LoKr: as before
 check qkv fp8row 2 parts 0 "RMS_NORM=4"               # a scale a channel: as before
 check qkv q4_0   2 parts 1 "$X:0+2=10 $X:1+2=2"          # an edit's references: both passes' q, k, v as plain rows
+# dit/280, a kept reference: q, k and v apart (the built-in files) read it in the fused ops, one more LoRA on the read's q alone; the rest separate
+for n in 0 1 2; do check split q4_0 $n parts 2 "$X:3+$n=4 $X:3+$((n+1))=1 $X:2+$n=2 $X:1+$n=2"; done
+check qkv q4_0   1 parts 2 "$X:1+1=2"
+check qkv fp8    1 parts 2 "$X:1s+1=2"
+check split q4_0 3 parts 2 "$X:1+3=2"                  # no room for the read's LoRA beside three
 # where the backend has no MUL_MAT_EX (v73) and for q, k, v apart without a scale: node for node the graph without the patch's paths
 same() { if cmp -s <(env $1 DUMP=1 "$2" $4 "$O/a.bin") <(env $1 DUMP=1 $3 $4 "$O/b.bin") && cmp -s "$O/a.bin" "$O/b.bin"; then echo "same graph, $5: $4"; else echo "ANOTHER GRAPH, $5: $4"; fail=1; fi; }
 for n in 0 1 2 3; do
