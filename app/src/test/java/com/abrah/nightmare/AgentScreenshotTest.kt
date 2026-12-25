@@ -66,24 +66,28 @@ class AgentScreenshotTest {
     fun start() = shoot("agent-start", ui(mode = AgentMode.CREATE_RUN))
 
     @Test
-    fun chat() = shoot(
-        "agent-chat",
-        ui(
-            items = listOf(
-                ChatItem.User("a lighthouse on a cliff at sunset"),
-                ChatItem.Tool("list_models", "", true),
-                ChatItem.Tool("new_flow", "txt2img · absolutereality", true),
-                ChatItem.Ask(1, "The flow on the canvas has unsaved changes. Save it before opening txt2img?", listOf("Save first", "Discard", "Cancel"), answer = "Save first"),
-                ChatItem.Tool("set_params", "“a lighthouse on a cliff at sunset” · steps 20", true),
-                ChatItem.Assistant("## Your flow is ready\nI set up **Text to image** on *AbsoluteReality*:\n- 20 steps, CFG 7.5\n- seed `random`\n\nRunning it now."),
-                ChatItem.Tool("run", "", true),
+    fun chat() {
+        // ⚠ The run's time is drawn: under a second it shows every millisecond, and the frames before the picture take 2 or 3.
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(12_340))
+        shoot(
+            "agent-chat",
+            ui(
+                items = listOf(
+                    ChatItem.User("a lighthouse on a cliff at sunset"),
+                    ChatItem.Tool("list_models", "", true),
+                    ChatItem.Tool("new_flow", "txt2img · absolutereality", true),
+                    ChatItem.Ask(1, "The flow on the canvas has unsaved changes. Save it before opening txt2img?", listOf("Save first", "Discard", "Cancel"), answer = "Save first"),
+                    ChatItem.Tool("set_params", "“a lighthouse on a cliff at sunset” · steps 20", true),
+                    ChatItem.Assistant("## Your flow is ready\nI set up **Text to image** on *AbsoluteReality*:\n- 20 steps, CFG 7.5\n- seed `random`\n\nRunning it now."),
+                    ChatItem.Tool("run", "", true),
+                ),
+                mode = AgentMode.CREATE_RUN,
+                busy = true,
+                runLog = RunLogState(
+                    lines = listOf(RunLine("generate", "rendering"), RunLine("generate", "reading the prompt")),
+                    now = "generate", step = 12 to 20, startedAtMs = 1L,
+                ),
             ),
-            mode = AgentMode.CREATE_RUN,
-            busy = true,
-            runLog = RunLogState(
-                lines = listOf(RunLine("generate", "rendering"), RunLine("generate", "reading the prompt")),
-                now = "generate", step = 12 to 20, startedAtMs = 1L,
-            ),
-        ),
-    )
+        )
+    }
 }
