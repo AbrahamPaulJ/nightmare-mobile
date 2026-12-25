@@ -756,7 +756,6 @@ index 96c2d3f..5d7db5b 100644
      if (starts_with(name, snapref_prefix)) {
          const std::string rest = name.substr(snapref_prefix.size());
 diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
-index 76e09f6..3d00e22 100644
 --- a/src/pipeline/diffusion_engine.cpp
 +++ b/src/pipeline/diffusion_engine.cpp
 @@ -1,4 +1,5 @@
@@ -765,7 +764,7 @@ index 76e09f6..3d00e22 100644
  #include "diffusion_engine.h"
  #include "pipeline/decode_check.hpp"
  
-@@ -1596,12 +1597,96 @@ bool StableDiffusionGGML::apply_loras_immediately(const std::vector<ModelManager
+@@ -1596,12 +1597,107 @@ bool StableDiffusionGGML::apply_loras_immediately(const std::vector<ModelManager
      return model_manager->set_loras(loras, version);
  }
  
@@ -830,21 +829,32 @@ index 76e09f6..3d00e22 100644
 +    ggml_context* ctx         = ggml_init({size_t(1) << 20, nullptr, false});
 +    ggml_tensor* lam          = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, heads, moss->config.depth);
 +    ggml_tensor* role         = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, moss->config.dim);
-+    int found                 = 0;
++    ggml_set_zero(lam);
++    ggml_set_zero(role);
++    std::atomic<bool> has_lam{false}, has_role{false};  // the loader calls back from several threads
 +    auto callback             = [&](const TensorStorage& source, ggml_tensor** dst) {
 +        ggml_tensor* want = source.name == bank + "lam" ? lam : source.name == bank + "role" ? role : nullptr;
 +        *dst              = want != nullptr && source.nelements() == ggml_nelements(want) ? want : nullptr;
-+        found += *dst != nullptr;
++        if (*dst != nullptr) {
++            (want == lam ? has_lam : has_role) = true;
++        }
 +        return true;
 +    };
-+    success = model_manager->loader().load_file_tensors(specs[0].file_id, version, callback, {bank + "lam", bank + "role"}) && found == 2;
++    const bool loaded = model_manager->loader().load_file_tensors(specs[0].file_id, version, callback, {bank + "lam", bank + "role"});
++    auto usable       = [](const ggml_tensor* gains) {
++        const float *v = (const float*)gains->data, *end = v + ggml_nelements(gains);
++        return std::all_of(v, end, [](float x) { return std::isfinite(x); }) && std::any_of(v, end, [](float x) { return x != 0.f; });
++    };
++    success = loaded && has_lam && has_role && usable(lam) && usable(role);
 +    if (success) {
 +        state.lam.assign((const float*)lam->data, (const float*)lam->data + ggml_nelements(lam));
 +        state.role = sd::Tensor<float>(std::vector<int64_t>{moss->config.dim});
 +        memcpy(state.role.data(), role->data, ggml_nbytes(role));
 +        moss->set_snapref(std::move(state));
 +    } else {
-+        LOG_ERROR("snapref: %s holds no gains for this model", specs[0].path.c_str());
++        auto state_of = [&](bool has, const ggml_tensor* gains) { return !has ? "not in the file with this model's shape" : usable(gains) ? "read" : "read as zero or not finite"; };
++        LOG_ERROR("snapref: %s: no gains. The load %s, lam %s, role %s, last values %g and %g", specs[0].path.c_str(), loaded ? "went through" : "failed", state_of(has_lam, lam), state_of(has_role, role),
++                  ((const float*)lam->data)[ggml_nelements(lam) - 1], ((const float*)role->data)[ggml_nelements(role) - 1]);
 +    }
 +    ggml_free(ctx);
 +    return success;
@@ -862,7 +872,7 @@ index 76e09f6..3d00e22 100644
      auto anima = std::dynamic_pointer_cast<Anima::AnimaRunner>(diffusion_model);
      if (anima == nullptr) {
          return true;
-@@ -1779,10 +1864,17 @@ bool StableDiffusionGGML::apply_loras(const sd_lora_t* loras, uint32_t lora_coun
+@@ -1779,10 +1875,17 @@ bool StableDiffusionGGML::apply_loras(const sd_lora_t* loras, uint32_t lora_coun
          extension->collect_loras(all_loras);
      }
      // nightmare (dit/190): SnapRef's two streams, from one file
@@ -883,7 +893,7 @@ index 76e09f6..3d00e22 100644
              ModelManager::LoraSpec spec;
              spec.path                      = AnimaSnapRef::path();
              spec.tensor_name_prefix_filter = stream;
-@@ -2427,7 +2519,8 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+@@ -2427,7 +2530,8 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
                                  &controls);
  
          static const std::vector<sd::Tensor<float>> empty_ref_latents;
