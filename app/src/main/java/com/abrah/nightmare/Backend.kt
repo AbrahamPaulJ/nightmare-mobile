@@ -1204,6 +1204,8 @@ object Ops {
         if (streamFailed(r.code, complete != null)) return Result.Err(r.code, r.body)
         streamError?.let { return Result.Err(200, it) }
         val j = complete ?: return Result.Err(200, "stream ended with no complete event")
+        // ⭐ As after a picture: the doubt a Cancel left is over, or a refusal many clips later was still blamed on it.
+        BackendProcess.renderSucceeded()
         return Result.Ok(
             Clip(
                 j.optString("path", out), j.optInt("frames"), j.optInt("width"), j.optInt("height"),
