@@ -1250,7 +1250,9 @@ object BackendProcess {
                 ) else null
                 launchedKeptBytes = if (memPlan?.keepDit == true) DitMemoryPlan.keptDitBytes(ditReq) else 0L
                 launchedDropsParts = memPlan?.dropsParts == true
-                launchedNotKept = memPlan?.keepNeeds?.takeIf { !memPlan.keepDit }?.let { Residency.whyNotKept(ditDevice.availBytes, it) }
+                launchedKeepNeeds = memPlan?.keepNeeds?.takeIf { !memPlan.keepDit }
+                launchedNotKept = launchedKeepNeeds?.let { Residency.whyNotKept(ditDevice.availBytes, it) }
+                if (launchedKeptBytes > 0L) askedToKeep = false
                 if (launchedKeptBytes > 0L) say("the model stays loaded between pictures (${"%.1f".format(ditDevice.availBytes / 1e9)} GB free)")
                 launchedDitCeiling = if (dit) DeviceProbe.caps().let { c ->
                     DitMemoryPlan.lowArchDitBudget(spec, c.arch).takeIf { c.known && c.arch < ModelCatalog.DIT_MIN_ARCH && spec?.family != Family.WAN }
@@ -1896,10 +1898,28 @@ object BackendProcess {
     var launchedDropsParts = false
         private set
 
+    /** ⭐ What must be free for a launch to keep the model this one does not ([DitMemoryPlan.Plan.keepNeeds]); null where it keeps it or never would. */
+    @Volatile
+    var launchedKeepNeeds: Long? = null
+        private set
+
+    /** ⚠ The engine was stopped once to keep its model ([Residency.keepAgain]); false again when a launch does keep one. */
+    @Volatile
+    var askedToKeep = false
+
     /** ⭐ Why this launch does not keep a model it could have kept ([Residency.whyNotKept]), for the run log; else null. */
     @Volatile
     var launchedNotKept: String? = null
         private set
+
+    @Volatile
+    private var notKeptSaid = false
+
+    /** ⭐ [launchedNotKept] as the launch says it… */
+    fun notKeptAtLaunch(): String? = launchedNotKept.also { notKeptSaid = it != null }
+
+    /** ⭐ …and for each later picture of the same engine, which are the ones that pay for it; null right after the launch said it. */
+    fun notKeptForPicture(): String? = if (notKeptSaid) null.also { notKeptSaid = false } else launchedNotKept
 
     /**
      * ⭐ Pure: the running DiT backend was launched on a different INT8 HMX route than [spec] would get now ([hmxEnv]),

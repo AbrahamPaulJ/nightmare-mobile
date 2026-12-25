@@ -1423,7 +1423,7 @@ class SdSampler(
         // ⭐ FLUX.1 dev is guidance-distilled, not step-distilled: a tester's 12-step render came back unfinished (LIST-N4, 2026-11-10).
         if (fewFlux1Steps(effectiveParams(node))) {
             ctx.say(ctx.text(R.string.run_flux1_few_steps,
-                "FLUX.1 dev is made for 20 steps or more: with fewer, fur, skin and fine detail come out unfinished."))
+                "FLUX.1 is made for 20 steps or more: with fewer, fur, skin and fine detail come out unfinished."))
         }
         fewMossSteps(effectiveParams(node))?.let { own ->
             // ⭐ On the 8 Gen 1 route N steps are the first N of the LoRA author's own codes, each trained as an end: not a warning (GitHub #222).
@@ -2573,6 +2573,7 @@ class SdSampler(
             modelId = id.takeIf { spec != null },
             engine = launch?.engine, memory = launch?.memory.orEmpty(), backend = true, dit = family.dit,
         )))
+        if (launch != null) BackendProcess.notKeptForPicture()?.let { ctx.say(it) }
     }
 
     /** ⚠ Pure: the run log's words for [p]. [hexMoss]: only what that runner read. */

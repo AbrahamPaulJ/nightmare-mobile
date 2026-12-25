@@ -2960,11 +2960,13 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         // is called from viewModelScope.
         // ⚠ [beginUse]: a cancel landing as that hop returns must not leak the use (no `end`).
         beginUse()
+        var finished = false
         try {
             // ⭐ GitHub #222, for the ways in that are not the canvas's Run: the API, the agent, a harness op.
             return runRolled(workflow.copy(graph = HexMossKnobs.settled(workflow.graph)), onNode, onProgress, onStart, onLog, onWarn, onPhase, pinned, onValue, onPreview, freshNextTime)
+                .also { finished = it.error == null && it.failed == 0 }
         } finally {
-            try { releaseBackendIfTooBig() } finally { BackendIdle.end(); RunWakeLock.end() }
+            try { releaseBackendIfTooBig(finished) } finally { BackendIdle.end(); RunWakeLock.end() }
         }
     }
 
@@ -3012,7 +3014,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      * must be released, and an upscale-only process has no key and holds no
      * checkpoint, so it is left alone.
      */
-    private suspend fun releaseBackendIfTooBig() {
+    private suspend fun releaseBackendIfTooBig(finished: Boolean) {
         val model = BackendProcess.launchedKey?.model ?: return
         val spec = ModelCatalog.byId(model) ?: return
         val am = ctx.getSystemService(android.content.Context.ACTIVITY_SERVICE)
@@ -3023,13 +3025,22 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         // the directory's size: an imported checkpoint has no `files` list, and
         // an imported DiT keeps 2.6 GB of what it loads in the shared directory
         // ([ModelSpec.loadedBytes]). It is the number the run bar shows too.
-        val bytes = Residency.heldBytes(spec.loadedBytes(ctx), BackendProcess.launchedKeptBytes, BackendProcess.launchedDropsParts)
+        // ⚠ [finished]: a launch that drops its parts holds nothing only BETWEEN pictures. After a Cancel or an error the engine can
+        // still be inside a stage with the text encoder loaded, so there its files count and it stops at once.
+        val bytes = Residency.heldBytes(spec.loadedBytes(ctx), BackendProcess.launchedKeptBytes, BackendProcess.launchedDropsParts && finished)
         val tooBig = Residency.releaseAfterRun(bytes, mi.totalMem)
         // ⭐ …or the phone itself was left too little to draw with ([Residency.phoneStarved]).
         val starved = !tooBig && Residency.phoneStarved(mi.availMem, mi.totalMem)
-        if (!tooBig && !starved) return
+        // ⭐ …or a model this launch does not keep would be kept now ([Residency.keepAgain]).
+        val again = !tooBig && !starved && finished && Residency.keepAgain(ErrorReport.availableRamBytes(), BackendProcess.launchedKeepNeeds, BackendProcess.askedToKeep)
+        if (!tooBig && !starved && !again) return
+        if (again) BackendProcess.askedToKeep = true
         kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-            say(if (tooBig) Residency.why(spec.label, bytes, mi.totalMem) else Residency.whyStarved(spec.label, mi.availMem))
+            say(when {
+                tooBig -> Residency.why(spec.label, bytes, mi.totalMem)
+                starved -> Residency.whyStarved(spec.label, mi.availMem)
+                else -> Residency.whyKeepAgain(spec.label)
+            })
             stopBackend()
         }
     }
@@ -6470,7 +6481,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                         bad = true,
                     )
                     drainBackendLog()
-                } else BackendProcess.launchedNotKept?.let { say(it) }
+                } else BackendProcess.notKeptAtLaunch()?.let { say(it) }
                 return up
             }
         }

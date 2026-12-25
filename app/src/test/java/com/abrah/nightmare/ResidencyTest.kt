@@ -118,23 +118,44 @@ class ResidencyTest {
     fun aLaunchThatKeepsOnlyItsDitIsCountedByIt() {
         val files = 9_400_000_000L
         val dit = 3_640_000_000L
-        assertTrue("by its files it was released after every Run", Residency.releaseAfterRun(Residency.heldBytes(files, 0L), phone12))
-        assertFalse(Residency.releaseAfterRun(Residency.heldBytes(files, dit), phone12))
+        assertTrue("by its files it was released after every Run", Residency.releaseAfterRun(Residency.heldBytes(files, 0L, dropsParts = false), phone12))
+        assertFalse(Residency.releaseAfterRun(Residency.heldBytes(files, dit, dropsParts = false), phone12))
     }
 
     /** ⭐ 1.6.486 on the user's own phone (4.5 GB free, other apps open): MOSS keeps nothing then, and was still stopped after every Run. */
     @Test
     fun aLaunchThatDropsEveryPartHoldsNothing() {
         val files = 8_866_287_081L
-        assertTrue("counted by its files it goes", Residency.releaseAfterRun(Residency.heldBytes(files, 0L), phone12))
+        assertTrue("counted by its files it goes", Residency.releaseAfterRun(Residency.heldBytes(files, 0L, dropsParts = false), phone12))
         assertEquals(0L, Residency.heldBytes(files, 0L, dropsParts = true))
         assertFalse(Residency.releaseAfterRun(Residency.heldBytes(files, 0L, dropsParts = true), phone12))
         assertEquals("what is kept still counts", 3_217_359_072L, Residency.heldBytes(files, 3_217_359_072L, dropsParts = true))
         // ⚠ The phone's own floor is another rule and stays.
         assertTrue(Residency.phoneStarved(1_000_000_000L, phone12))
         assertEquals(
-            "the model is not kept loaded between pictures: 4.5 GB free, 5.7 GB needed. Each picture reads it again",
+            "the model is not kept loaded between pictures: 4.5 GB free at launch, 5.8 GB needed. Each picture reads it again",
             Residency.whyNotKept(4_500_000_000L, 5_717_359_072L),
         )
+    }
+
+    /** ⚠ 5.70 GB free of 5.72 needed read "5.7 GB free, 5.7 GB needed"; free memory that cannot be read is not "0.0 GB". */
+    @Test
+    fun theSentenceNeverNamesTheSameNumberTwice() {
+        for (free in longArrayOf(5_650_000_000L, 5_700_000_000L, 5_717_359_071L)) {
+            val s = Residency.whyNotKept(free, 5_717_359_072L)!!
+            assertTrue(s, "${if (free < 5_700_000_000L) "5.6" else "5.7"} GB free at launch, 5.8 GB needed" in s)
+        }
+        assertEquals(null, Residency.whyNotKept(0L, 5_717_359_072L))
+    }
+
+    /** ⭐ A game closed after a launch that could not keep MOSS: the engine is started again once, and not over and over. */
+    @Test
+    fun aModelNotKeptIsAskedAgainOnceWhenThereIsRoom() {
+        val need = 5_717_359_072L
+        assertTrue(Residency.keepAgain(7_000_000_000L, need, asked = false))
+        assertFalse("once", Residency.keepAgain(7_000_000_000L, need, asked = true))
+        assertFalse("at the edge it would flip back", Residency.keepAgain(need + 299_999_999L, need, asked = false))
+        assertFalse("a launch that keeps it, or never would", Residency.keepAgain(7_000_000_000L, null, asked = false))
+        assertFalse("unread", Residency.keepAgain(0L, need, asked = false))
     }
 }

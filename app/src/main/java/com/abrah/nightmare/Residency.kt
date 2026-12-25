@@ -89,19 +89,37 @@ object Residency {
      * parts from disk and keeps that ([DitMemoryPlan.keepsDit]): MOSS loads ~9 GB of files and holds 3.6. ⚠ Before 1.6.423 a 12 GB
      * phone released MOSS after every Run by the first number, so the next picture started the engine and encoded its prompt again.
      */
-    fun heldBytes(loadedBytes: Long, keptBytes: Long, dropsParts: Boolean = false): Long = when {
+    fun heldBytes(loadedBytes: Long, keptBytes: Long, dropsParts: Boolean): Long = when {
         keptBytes > 0L -> keptBytes
         // ⭐ …and nothing where it drops every part after its stage ([DitMemoryPlan.dropsParts]). ⚠ [phoneStarved] still watches it.
         dropsParts -> 0L
         else -> loadedBytes
     }
 
-    /** ⭐ The run log's sentence when a launch does not keep the model between pictures: what was free, and what it takes. */
-    fun whyNotKept(availBytes: Long, needBytes: Long): String =
-        "the model is not kept loaded between pictures: ${gb(availBytes)} free, ${gb(needBytes)} needed. Each picture reads it again"
+    /**
+     * ⭐ The run log's sentence when a launch does not keep the model between pictures: what was free, and what it takes. ⚠ The free
+     * figure rounded down and the needed one up, so the two are never the same number; null where free memory could not be read.
+     */
+    fun whyNotKept(availBytes: Long, needBytes: Long): String? = if (availBytes <= 0L) null else
+        "the model is not kept loaded between pictures: ${tenths(availBytes / 100_000_000)} GB free at launch, " +
+            "${tenths((needBytes + 99_999_999) / 100_000_000)} GB needed. Each picture reads it again"
 
-    /** ⚠ Decimal, as the engine's own memory line says it ([RunFacts.ditMemory]). */
-    private fun gb(bytes: Long): String = String.format(java.util.Locale.ROOT, "%.1f GB", bytes / 1e9)
+    /** ⚠ Decimal GB, as the engine's own memory line says it ([RunFacts.ditMemory]). */
+    private fun tenths(n: Long): String = "${n / 10}.${n % 10}"
+
+    /**
+     * ⭐ A launch that did not keep its model ([needBytes] free would have) is asked again once enough is free: the engine stops
+     * after that Run and the next one starts keeping it. ⚠ ONCE until a launch keeps it ([asked]), and with [KEEP_AGAIN_MARGIN] to
+     * spare, or a phone at the edge would start its engine for every Run, which is what 1.6.486 did.
+     */
+    fun keepAgain(availBytes: Long, needBytes: Long?, asked: Boolean): Boolean =
+        !asked && needBytes != null && availBytes >= needBytes + KEEP_AGAIN_MARGIN
+
+    private const val KEEP_AGAIN_MARGIN = 300_000_000L
+
+    /** ⭐ The run log's sentence for a [keepAgain] stop. */
+    fun whyKeepAgain(label: String): String =
+        "enough memory is free now to keep $label loaded, so the engine was stopped once and the next Run starts it again"
 
     /**
      * ⭐⭐ **…and the PHONE must be left something.** [releaseAfterRun] answers "does the model survive a second
