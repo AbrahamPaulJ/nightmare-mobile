@@ -47,6 +47,8 @@ class ClipRunTest {
     private var reachable = true
     private var relaunches = 0
     private var onVideo: (raw: File) -> Unit = {}
+    /** Frames the engine says it made beyond the ones in its file. */
+    private var tooMany = 0
 
     private val ops = HarnessOps(ctx, object : HarnessOps.Sink { override fun say(text: String, bad: Boolean) { onSay(text) } }).apply {
         relaunch = { relaunches++; true }
@@ -66,7 +68,7 @@ class ClipRunTest {
                     writeBytes(ByteBuffer.allocate(20 + 4 * 480).order(ByteOrder.LITTLE_ENDIAN).put("NMA1".toByteArray()).putInt(48000).putInt(1).putLong(480).array())
                 }
                 onVideo(File(out))
-                return Ops.Result.Ok(Ops.Clip(out, frames, width, height, fps, 1L, audioPath = pcm?.path))
+                return Ops.Result.Ok(Ops.Clip(out, frames + tooMany, width, height, fps, 1L, audioPath = pcm?.path))
             }
         }
     }
@@ -248,6 +250,91 @@ class ClipRunTest {
         run(flow(params = mapOf(com.abrah.nightmare.SdSampler.LORAS to "style.safetensors@0.8", "seconds" to "3")))
         land(file(2))
         assertEquals("another file starts clean", null, LoraNotes.read(dir)[f.name])
+    }
+
+    /** A flow of one part, from a photo or from words, whose engine writes a clip that gets darker frame by frame. */
+    private fun darkening(picture: Boolean, vararg params: Pair<String, String>): Workflow {
+        onVideo = { raw ->
+            val bytes = 480 * 480 * 3
+            RandomAccessFile(raw, "rw").use { f ->
+                for (k in 0 until ((f.length() - 20) / bytes).toInt()) {
+                    f.seek(20 + k.toLong() * bytes)
+                    f.write(ByteArray(bytes) { i -> (150 - k + (i / 3) % 17).toByte() })
+                }
+            }
+        }
+        val w = flow(params = mapOf("seed" to "5") + params)
+        if (!picture) return w
+        val photo = File(ctx.filesDir, "start.png")
+        photo.outputStream().use { android.graphics.Bitmap.createBitmap(480, 480, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        return w.copy(graph = Graph(w.graph.nodes.map { if (it.id == "v") it.copy(inputs = it.inputs + ("image" to Source("i", "image"))) else it } +
+            Node("i", com.abrah.nightmare.LoadImageNode.name, mapOf("uri" to photo.path))))
+    }
+
+    /** The mean of the kept frame file's first and last frame. */
+    private fun ends(): Pair<Float, Float> {
+        val raw = video.listFiles().orEmpty().single { it.name.endsWith(".nmv") }
+        val buf = ByteArray(480 * 480 * 3)
+        return RandomAccessFile(raw, "r").use { f ->
+            fun mean(at: Long): Float { f.seek(at); f.readFully(buf); return WanParts.stats(buf, 1).mean[1] }
+            mean(20) to mean(raw.length() - buf.size)
+        }
+    }
+
+    /** ⭐ One part from a picture ends in its first frame's colours, and a second Run that finds the frames does not hold them again. */
+    @Test
+    fun aPartFromAPictureIsHeldOnce() {
+        val w = darkening(picture = true)
+        run(w)
+        assertEquals("$warned", 1, seeds.size)
+        val (first, last) = ends()
+        assertEquals(first, last, 3f)
+        assertEquals(true, com.abrah.nightmare.RunFacts.snapshot().parts.last().coloursHeld)
+        val made = video.listFiles().orEmpty().single { it.name.endsWith(".nmv") }.readBytes()
+        run(w)
+        assertEquals("the frames were found", 1, seeds.size)
+        assertTrue(made.contentEquals(video.listFiles().orEmpty().single { it.name.endsWith(".nmv") }.readBytes()))
+    }
+
+    @Test
+    fun aPartFromAPictureWithTheSwitchOffIsTheModelsOwn() {
+        run(darkening(picture = true, WanParts.KEEP_COLOURS to "false"))
+        val (first, last) = ends()
+        assertTrue("$first to $last", first - last > 20)
+        assertEquals(false, com.abrah.nightmare.RunFacts.snapshot().parts.last().coloursHeld)
+    }
+
+    @Test
+    fun aPartFromWordsIsTheModelsOwn() {
+        run(darkening(picture = false))
+        val (first, last) = ends()
+        assertTrue("$first to $last", first - last > 20)
+        assertEquals(null, com.abrah.nightmare.RunFacts.snapshot().parts.last().coloursHeld)
+    }
+
+    /** ⚠⚠ A hold that stopped half way leaves neither frames nor the marker that vouches for them: the next Run renders again. */
+    @Test
+    fun aHoldThatFailsLeavesNothingBehind() {
+        val w = darkening(picture = true)
+        tooMany = 1
+        val r = run(w)
+        assertTrue(r.error, r.failed == 1 || r.error != null)
+        assertFalse("$warned", promised())
+        assertEquals(emptyList<String>(), video.list().orEmpty().filter { it.endsWith(".nmv") || it.endsWith(".parts") })
+        tooMany = 0
+        run(w)
+        assertEquals("rendered again", 2, seeds.size)
+        val (first, last) = ends()
+        assertEquals("and held", first, last, 3f)
+    }
+
+    /** ⚠ Held and not held are two clips: the switch turned off must not find the held frames. */
+    @Test
+    fun theSwitchMakesAnotherClip() {
+        run(darkening(picture = true))
+        run(darkening(picture = true, WanParts.KEEP_COLOURS to "false"))
+        assertEquals(2, seeds.size)
+        assertEquals(2, video.list().orEmpty().count { it.endsWith(".nmv") })
     }
 
     /** ⚠ Both in-place rewriters, wherever they are called: one outside [LoraLibrary.rewriting] loses notes again. */

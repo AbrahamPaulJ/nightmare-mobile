@@ -183,7 +183,7 @@ Wan 2.2: text or a photo to a clip of up to 5 seconds. Needs Wan 2.2 (Models →
 | **Smooth motion** | Off by default. Twice the frames, a new one between every two, for smoother movement. 8 Gen 3 or newer |
 | **Parts** | 1 to 10: a longer clip made in parts, each starting on the last frame of the one before, joined in one file |
 | **Part prompts** | With 2 parts or more: a line for each part after the first; an empty line repeats the one before |
-| **Keep colours** | With 2 parts or more, on by default: holds the colours of the first frame, so a long clip does not drift |
+| **Keep colours** | On by default. Holds the clip to its first frame's colours, so it does not slowly turn darker or redder. Works with 2 or more parts, and on Wan 2.2 Turbo also with one part that starts from a picture. Turn it off for a clip meant to change its light |
 
 Its **last frame** output is the clip's final frame as a picture: wire it into another Wan video
 node's **image** to continue the clip with a new prompt. That node's **video** is then the whole

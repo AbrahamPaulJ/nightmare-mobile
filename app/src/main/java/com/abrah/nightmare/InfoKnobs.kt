@@ -39,6 +39,7 @@ object InfoKnobs {
      * @param objects Add objects has objects placed ([AddObjects.PARAM])
      * @param padHidden the page shows no Pad choice for this node ([PadRule.hidesPadChoice])
      * @param padded the frame runs off the photo ([CropGeometry.photoInFrame]), so there are bars for Pad to fill
+     * @param colours the run says Keep colours had its one part to act on ([com.abrah.nightmare.npu.WanParts.mark])
      * @param features a Swap model's features ([ModelFeatures]), null where nothing is gated by them
      */
     data class Facts(
@@ -48,6 +49,7 @@ object InfoKnobs {
         val objects: Boolean = false,
         val padHidden: Boolean = false,
         val padded: Boolean = false,
+        val colours: Boolean = false,
         val features: Set<String>? = null,
     )
 
@@ -120,8 +122,9 @@ object InfoKnobs {
             SdSampler.IP_ADAPTER -> ip && ipReference
             SdSampler.IP_SCALE, SdSampler.IP_IMAGE -> ip && ipReference && p[SdSampler.IP_ADAPTER] != IpAdapter.NONE
             SdSampler.LORAS -> f.features?.contains(ModelFeatures.LORA) ?: true
-            com.abrah.nightmare.npu.WanParts.PART_PROMPTS, com.abrah.nightmare.npu.WanParts.KEEP_COLOURS ->
-                (p[com.abrah.nightmare.npu.WanParts.PARTS]?.toIntOrNull() ?: 1) > 1
+            com.abrah.nightmare.npu.WanParts.PART_PROMPTS -> com.abrah.nightmare.npu.WanParts.countOf(p) > 1
+            // ⭐ One part from a picture is held too, since the run that says so ([Facts.colours]).
+            com.abrah.nightmare.npu.WanParts.KEEP_COLOURS -> com.abrah.nightmare.npu.WanParts.countOf(p) > 1 || f.colours
             MaskCropNode.ONLY_MASKED, PasteNode.STITCH, "grow", "feather" -> f.mask
             AddObjects.ENABLE -> f.objects
             // ⭐ "A Score typed in wins" over the Cover ([com.abrah.nightmare.music.MusicNode]).

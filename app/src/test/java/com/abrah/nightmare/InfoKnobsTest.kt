@@ -131,6 +131,13 @@ class InfoKnobsTest {
         val one = rows(WanVideoNode, mapOf(WanParts.PART_PROMPTS to "a | b", WanParts.KEEP_COLOURS to "false"))
         assertFalse(WanParts.PART_PROMPTS in one)
         assertFalse(WanParts.KEEP_COLOURS in one)
+        // ⭐ ...unless the run says it acted on that one part. ⚠ A picture alone does not: a clip from before says nothing.
+        assertFalse(WanParts.KEEP_COLOURS in rows(WanVideoNode, facts = Facts(image = true)))
+        assertEquals(Row.Switch(true), rows(WanVideoNode, facts = Facts(image = true, colours = true))[WanParts.KEEP_COLOURS])
+        assertEquals(
+            Row.Switch(false),
+            rows(WanVideoNode, mapOf(WanParts.KEEP_COLOURS to "false"), Facts(image = true, colours = true))[WanParts.KEEP_COLOURS],
+        )
         // The Cover when a Score is typed in (the Score wins).
         val scored = rows(MusicNode, mapOf(MusicNode.MODEL to MusicNode.YUE, MusicNode.SCORE to "X:1", MusicNode.COVER to "content://a"))
         assertFalse(MusicNode.COVER in scored)

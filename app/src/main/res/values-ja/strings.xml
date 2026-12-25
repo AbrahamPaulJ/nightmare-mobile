@@ -1648,7 +1648,7 @@
 <string name="knob_keep_colours">色を保持</string>
 <string name="hint_wan_parts">最大10個のパートで長いクリップを作ります。各パートは「秒数」と同じ長さで、前のパートの最終フレームから始まります。各パートの生成にはクリップ1本分と同じ時間がかかります。</string>
 <string name="hint_wan_part_prompts">パート2以降で起こることを、パートごとに1行ずつ書きます。空行または行が無い場合は前のパートを繰り返します；パート1はプロンプトノードを使います。</string>
-<string name="hint_wan_keep_colours">すべてのパートを最初のフレームの色に合わせるため、長いクリップが徐々に暗くなったり赤くなったりしません。明るさが変化する想定のクリップではオフにしてください。</string>
+<string name="hint_wan_keep_colours">クリップを最初のフレームの色に合わせるため、徐々に暗くなったり赤くなったりしません。明るさが変化する想定のクリップではオフにしてください。</string>
 <string name="run_smooth_chip">スムーズモーションには Snapdragon 8 Gen 3 以降が必要です。クリップは %1$s fps のままです</string>
 <string name="run_smooth_size">スムーズモーションは最大 1280x736 または 736x1280 まで対応します；%1$s はそれより大きいです。クリップは %2$s fps のままです</string>
 <string name="run_smooth_failed">スムーズモーションに失敗しました（%1$s）。クリップは %2$s fps のままです</string>

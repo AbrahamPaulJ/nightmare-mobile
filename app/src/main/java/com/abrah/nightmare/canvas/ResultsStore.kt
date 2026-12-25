@@ -830,10 +830,12 @@ internal fun renamedSince(before: Graph, after: Graph): Map<String, String> {
 
 /**
  * ⚠ Pure: what a picture keeps by node name ([Result.times], [Result.ranOn], [Result.fixedPrompts]) with the nodes in [names], old
- * name to new, under their new ones. A sampler's [com.abrah.nightmare.HexMossKnobs.mark] goes with it.
+ * name to new, under their new ones. A sampler's marks ([com.abrah.nightmare.HexMossKnobs.mark],
+ * [com.abrah.nightmare.npu.WanParts.mark]) go with it.
  */
 internal fun <V> Map<String, V>.underNames(names: Map<String, String>): Map<String, V> {
-    val marks = names.entries.associate { (old, new) -> com.abrah.nightmare.HexMossKnobs.mark(old) to com.abrah.nightmare.HexMossKnobs.mark(new) }
+    val marks = listOf(com.abrah.nightmare.HexMossKnobs::mark, com.abrah.nightmare.npu.WanParts::mark)
+        .flatMap { mark -> names.map { (old, new) -> mark(old) to mark(new) } }.toMap()
     return mapKeys { (k, _) -> names[k] ?: marks[k] ?: k }
 }
 

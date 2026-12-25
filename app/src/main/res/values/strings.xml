@@ -1667,7 +1667,7 @@
     <string name="knob_keep_colours">Keep colours</string>
     <string name="hint_wan_parts">A longer clip in up to 10 parts, each as long as Seconds and starting on the last frame of the part before. Each part takes as long as one clip.</string>
     <string name="hint_wan_part_prompts">What happens in part 2 onwards, one line per part. A blank or missing line repeats the part before; part 1 uses the Prompt node.</string>
-    <string name="hint_wan_keep_colours">Holds every part to the first frame\'s colours, so a long clip does not slowly turn darker or redder. Turn it off for a clip meant to change its light.</string>
+    <string name="hint_wan_keep_colours">Holds the clip to the first frame\'s colours, so it does not slowly turn darker or redder. Turn it off for a clip meant to change its light.</string>
     <string name="run_smooth_chip">Smooth motion needs a Snapdragon 8 Gen 3 or newer. The clip stays at %1$s fps</string>
     <string name="run_smooth_size">Smooth motion works up to 1280x736 or 736x1280; %1$s is larger. The clip stays at %2$s fps</string>
     <string name="run_smooth_failed">Smooth motion failed (%1$s). The clip stays at %2$s fps</string>

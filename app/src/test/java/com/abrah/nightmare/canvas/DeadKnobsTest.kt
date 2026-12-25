@@ -47,6 +47,21 @@ class DeadKnobsTest {
         assertTrue("a clip still asks for IFRNet", WanVideoNode.smooths(clip))
     }
 
+    /** ⭐ Keep colours shows wherever it acts: several parts, or one part of the 5B that starts from a picture. */
+    @Test
+    fun keepColoursShowsWhereItActs() {
+        val photo = mapOf("image" to Source("photo"))
+        fun hidden(type: String, inputs: Map<String, Source> = emptyMap(), vararg params: Pair<String, String>) =
+            hiddenKnob(Node("v", type, params = mapOf("seconds" to "2", *params), inputs = inputs), WanParts.KEEP_COLOURS)
+        assertTrue("one part from words", hidden(WanVideoNode.name))
+        assertFalse("one part from a picture", hidden(WanVideoNode.name, photo))
+        assertTrue("a still from a picture", hidden(WanVideoNode.name, photo, "seconds" to "0"))
+        assertTrue("the 14B was not measured", hidden(WanA14Node.name, photo))
+        assertTrue("nor MiniMax H3", hidden(H3Node.name, photo))
+        assertFalse("three parts", hidden(WanA14Node.name, emptyMap(), WanParts.PARTS to "3"))
+        assertTrue("no second part, no prompt for it", hiddenKnob(Node("v", WanVideoNode.name, inputs = photo), WanParts.PART_PROMPTS))
+    }
+
     private fun caps(arch: Int, soc: String) = DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = true, soc = soc)
 
     /** knob-parity-3: no IFRNet build below the 8 Gen 3, so no Smooth motion switch; the saved value stays. */

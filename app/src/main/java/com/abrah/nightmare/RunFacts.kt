@@ -32,6 +32,8 @@ object RunFacts {
         val dit: Boolean = false,
         /** ⭐ HexAnima's MOSS runner made it, which reads fewer knobs ([HexMossKnobs.told]). */
         val hexMoss: Boolean = false,
+        /** ⭐ A one-part clip's Keep colours: held or switched off; null where the switch does nothing ([com.abrah.nightmare.npu.WanParts.holds]). */
+        val coloursHeld: Boolean? = null,
     ) {
         /** ⭐ The live log's line. */
         val line: String get() = (listOfNotNull(model, where) + params).filter { it.isNotBlank() }.joinToString(" · ")
