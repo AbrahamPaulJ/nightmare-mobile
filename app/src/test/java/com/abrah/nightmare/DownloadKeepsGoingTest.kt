@@ -59,12 +59,25 @@ class DownloadKeepsGoingTest {
         /** A status and no body. */
         class Status(val code: Int) : Reply()
 
+        /**
+         * The range asked for, [first] bytes of it, then [then], and the connection stays open: [drips] more of the file
+         * a little at a time, or the server hangs up. ⚠ Never silent: Java on a PC closes a connection from another thread only
+         * once a waiting read has timed out (60 s here), Android at once. It ends when the client closes it ([closed]).
+         */
+        class Open(val first: Long, val drips: Boolean, val then: () -> Unit) : Reply()
+
         /** The connection closed with no answer at all. */
         object HangUp : Reply()
     }
 
     @Volatile private var reply: (Ask) -> Reply = { Reply.Bytes() }
     private val asks = AtomicInteger()
+
+    /** Connections of a [Reply.Open] that the client closed. */
+    private val closed = AtomicInteger()
+
+    /** What the last progress line said is here. */
+    private val got = AtomicLong()
 
     /** Where each request's Range started, in the order they arrived; -1 for a request with none. */
     private val asked = java.util.concurrent.CopyOnWriteArrayList<Long>()
@@ -120,6 +133,25 @@ class DownloadKeepsGoingTest {
                         out.write("HTTP/1.1 200 OK\r\n$head".toByteArray())
                         out.write(page)
                     }
+                    is Reply.Open -> {
+                        val from = start ?: 0L
+                        val to = range?.substringAfter('-')?.toLongOrNull() ?: (n - 1)
+                        val status = if (start == null) "200 OK" else "206 Partial Content\r\nContent-Range: bytes $from-$to/$n"
+                        out.write("HTTP/1.1 $status\r\nContent-Length: ${to - from + 1}\r\nConnection: close\r\n\r\n".toByteArray())
+                        out.write(body, from.toInt(), r.first.toInt())
+                        out.flush()
+                        r.then()
+                        var at = from + r.first
+                        val left = runCatching {
+                            while (r.drips && at <= to) {
+                                val size = minOf(16_384L, to - at + 1).toInt()
+                                out.write(body, at.toInt(), size)
+                                at += size
+                                Thread.sleep(5)
+                            }
+                        }.isFailure
+                        if (left) closed.incrementAndGet()
+                    }
                     is Reply.Bytes -> {
                         val ranged = start != null && !r.whole
                         val from = if (ranged) start!! - r.early else 0L
@@ -168,7 +200,7 @@ class DownloadKeepsGoingTest {
 
     /** One download of the file; what it threw, or `null` when it arrived. */
     private fun fetch(d: File, isCancelled: () -> Boolean = { false }): Throwable? = runCatching {
-        ModelInstaller.fetch(url, d, n, "downloading", { phases += it.phase }, isCancelled)
+        ModelInstaller.fetch(url, d, n, "downloading", { phases += it.phase; got.set(it.done) }, isCancelled)
     }.exceptionOrNull()
 
     private fun oneConnection() {
@@ -793,5 +825,50 @@ class DownloadKeepsGoingTest {
     private companion object {
         /** What one connection delivers before it is cut: over the 256 KB a try must bring to count. */
         const val CUT = 300_000L
+    }
+
+    /** Until [done], for at most 10 s: a server thread waiting for what the client has read. */
+    private fun until(done: () -> Boolean) {
+        val end = System.nanoTime() + 10_000_000_000L
+        while (!done() && System.nanoTime() < end) Thread.sleep(2)
+    }
+
+    /**
+     * ⭐ Stopped during its very first connection, for longer than a host counts as delivering (2 minutes), and the network
+     * not quite back: a file that was arriving has its eight tries, not the three of one that never began.
+     */
+    @Test
+    fun aLongWaitDoesNotCostADownloadItsTries() {
+        for (setUp in listOf(::oneConnection, ::fourRanges)) {
+            setUp()
+            ModelInstaller.coldForTest()
+            asks.set(0)
+            got.set(0)
+            val d = dest()
+            val ranged = ModelInstaller.parallelMinBytes < n
+            val first = if (ranged) 4 else 1
+            val held = java.util.concurrent.atomic.AtomicBoolean()
+            val naps = AtomicInteger()
+            ModelInstaller.onHold = { held.get() }
+            reply = { ask ->
+                when {
+                    ask.n <= first -> Reply.Open(CUT, drips = !ranged) {
+                        until { if (ranged) got.get() >= 4 * CUT else part(d).length() >= CUT }
+                        if (naps.get() == 0) held.set(true)
+                    }
+                    ask.n <= first * 5 -> Reply.Status(503)
+                    else -> Reply.Bytes()
+                }
+            }
+            ModelInstaller.nap = {
+                Thread.sleep(1)
+                if (held.get() && naps.incrementAndGet() == 200) {
+                    org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(130))
+                    held.set(false)
+                }
+            }
+            assertNull(fetch(d))
+            assertArrayEquals(body, d.readBytes())
+        }
     }
 }
