@@ -28,7 +28,12 @@ internal object HexMossKnobs {
     fun unread(node: Node, name: String): Boolean = name in UNREAD && on(node)
 
     /** [widgets] with the steps ending at [STEPS] and without [NOT_OFFERED] on the route: the slider, and the sweep dialog made from it. */
-    fun capped(node: Node, widgets: List<Widget>): List<Widget> =
+    fun capped(node: Node, widgets: List<Widget>): List<Widget> = capping(node, widgets.map { w ->
+        // ⭐ The number shown is the one that runs ([ownDefault]).
+        ownDefault(w, node).let { if (it == w.default) w else w.copy(default = it) }
+    })
+
+    private fun capping(node: Node, widgets: List<Widget>): List<Widget> =
         if (!on(node)) widgets else widgets.map { if (it.name == "steps") it.copy(max = STEPS.toDouble(), cutsPastMax = true, skips = NOT_OFFERED) else it }
 
     /** ⭐ What the API and the agent are told [node] takes: [capped], without the knobs nothing reads. */

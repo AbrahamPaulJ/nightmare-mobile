@@ -187,7 +187,7 @@ class Plugin(
 fun applyDefaults(widgets: List<Widget>, node: Node): Map<String, String> {
     val out = LinkedHashMap<String, String>()
     for (w in widgets) {
-        val v = node.params[w.name] ?: w.default
+        val v = node.params[w.name] ?: ownDefault(w, node)
         ?: throw IllegalArgumentException(
             "node \"${node.id}\": widget \"${w.name}\" has no value and no default"
         )
@@ -198,6 +198,16 @@ fun applyDefaults(widgets: List<Widget>, node: Node): Map<String, String> {
     // different graphs share a cache entry.
     for ((k, v) in node.params) if (k !in out) out[k] = v
     return out
+}
+
+/**
+ * ⭐ [w]'s default on [node]. A MOSS node's steps are its OWN model's, as [w] holds the selected MOSS model's or, with another family
+ * selected, the first one's: Turbo, Base and an 8-step import took SFT's 6 there. A model that is gone was made for 8, as most are.
+ */
+fun ownDefault(w: Widget, node: Node): String? {
+    val model = node.params["model"]
+    if (w.name != "steps" || model == null || (node.type != SdSampler.MOSS.name && node.type != SdSampler.MOSS_INPAINT.name)) return w.default
+    return (ModelCatalog.byId(model)?.steps ?: 8).toString()
 }
 
 /**
