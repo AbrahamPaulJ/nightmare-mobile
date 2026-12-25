@@ -804,6 +804,7 @@
     <string name="dit_i8_hmx">Runs on the NPU\'s matrix unit in its 8-bit mode on the %1$s, whose 16-bit mode gives wrong pictures, and decodes on the CPU. Checked at every start: if the 8-bit mode is wrong too, it runs with the unit off, right pictures but much slower</string>
     <string name="dit_hvx_only">On the %1$s the DiT models run on the CPU: the NPU there never finishes their first step. Slow: a 512x512 picture takes about 15 to 20 minutes</string>
     <string name="dit_chip_blocked">Does not run on the %1$s yet: every test there gave noise. If it is installed, deleting it frees the space</string>
+    <string name="not_on_chip">Does not run on the %1$s yet</string>
     <string name="wan_int8_experimental">Experimental on the %1$s: tested on another phone set up to run like it, not on a real one yet</string>
     <string name="moss_q8_note">Cleaner detail than the standard SFT. Downloads 5.7 GB instead of 3.2 GB, and the first Run also makes a 12.2 GB copy. Not tried on a real 8 Gen 1 yet</string>
     <string name="moss_fast_note">Up to 3 seconds faster per picture than your 4-step model, and 1.2 GB smaller. Downloads 3.2 GB. The same seed draws slightly different details. Afterwards you can delete the 4-step model</string>

@@ -776,6 +776,7 @@
     <string name="dit_i8_hmx">在 %1$s 上以 8 位模式使用 NPU 的矩阵单元（16 位模式出图不对），并在 CPU 上解码。每次启动都会检查：如果 8 位模式也不对，就关闭矩阵单元运行，图片正确，但慢很多</string>
     <string name="dit_hvx_only">在 %1$s 上 DiT 模型在 CPU 上运行：那里的 NPU 连第一步都无法完成。很慢：一张 512x512 的图约需 15 到 20 分钟</string>
     <string name="dit_chip_blocked">暂不支持 %1$s：在该芯片上的每项测试都只得到噪点。如已安装，删除可释放空间</string>
+    <string name="not_on_chip">暂不支持 %1$s</string>
     <string name="wan_int8_experimental">在 %1$s 上为实验性功能：已在另一台模拟其运行方式的手机上测试，尚未在真机上测试</string>
     <string name="moss_q8_note">细节比标准 SFT 更干净。下载 5.7 GB（标准版 3.2 GB），首次运行还会生成 12.2 GB 的副本。尚未在真正的 8 Gen 1 上测试</string>
     <string name="moss_fast_note">每张图比你现有的 4 步模型最多快 3 秒，体积小 1.2 GB。需下载 3.2 GB。相同种子的细节会略有不同。下载后可以删除 4 步模型</string>

@@ -426,6 +426,10 @@ data class Recipe(
     fun chipOpen(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
         minArch == 0 || caps.supportsArch(floorOn(caps)) || !caps.known || gen1RunsOn(caps)
 
+    /** ⭐ Closed here for its models alone, though its chip floor counts this phone in ([com.abrah.nightmare.ModelSpec.closedOnSChip]). */
+    fun closedOnSChip(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
+        !runsOnDevice(caps) && chipOpen(caps) && models?.invoke()?.any { it.closedOnSChip(caps) } == true
+
     /** ⭐ ...and the model's: one of [models] has a build here. ⚠ An import has no builds to ask, so having one counts. */
     private fun modelHere(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
         models?.invoke()?.any { it.isCustom || it.buildFor(caps) != null } ?: true

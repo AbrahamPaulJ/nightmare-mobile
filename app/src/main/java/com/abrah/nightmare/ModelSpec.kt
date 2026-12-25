@@ -833,6 +833,10 @@ data class ModelSpec(
     /** ⚠ See [starterPrompt]; both fields answer the same way or neither does. */
     val starterNegative: String get() = negative.ifBlank { family.negative }
 
+    /** ⭐ A model the 8 Gen 2 and 7+ Gen 3 take and a phone of their NPU generation without a right 16-bit unit does not: the 8s chips, the 7 Gen 4. */
+    fun closedOnSChip(caps: DeviceProbe.Caps): Boolean =
+        id in DitRoute.INT8_MODELS && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && caps.ditNoHmx
+
     /**
      * ⭐⭐ The best build this phone can actually load, or **null** when it can
      * load none.
@@ -847,7 +851,7 @@ data class ModelSpec(
         if (fasterOf != null && !mergedFileOn(caps)) return null
         // ⚠ Qwen Turbo on v73 is for a right fp16 unit (8 Gen 2, 7+ Gen 3). The 8s chips and the 7 Gen 4 decode it on the CPU, minutes
         // a picture: not offered there. An import still runs, as before.
-        if (id in DitRoute.INT8_MODELS && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && caps.ditNoHmx) return null
+        if (closedOnSChip(caps)) return null
         // ⭐ The GPU route ([DitGpu]): the GGUF Q4_0 build whatever the NPU's arch, the format the Adreno kernels run
         // (no FP8 there), and the one a v69 phone, which no DiT build here targets, can render at all.
         // ⭐ [DitRoute.gpu]: Auto's rule or the person's Run on pick.

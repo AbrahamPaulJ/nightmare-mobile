@@ -1,0 +1,89 @@
+package com.abrah.nightmare.ui
+
+import com.abrah.nightmare.DeviceProbe
+import com.abrah.nightmare.ModelCatalog
+import com.abrah.nightmare.ModelSpec
+import com.abrah.nightmare.R
+import com.abrah.nightmare.canvas.RECIPES
+import com.abrah.nightmare.canvas.Refusal
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * ⭐ GitHub #226 (2026-12-26): an 8s Gen 3 listed Qwen Image 2.1 Turbo under "Not for this phone" with a card that said "8 Gen 2+", "NPU INT8"
+ * and "Runs on the NPU's matrix unit in its 8-bit mode on the 8s Gen 3". Every model on every chip: a card never says it runs where it does not.
+ */
+class CardAgreesTest {
+
+    /** The chip, its NPU's arch and VTCM. The first three are the ones without a right 16-bit unit. */
+    private val chips = listOf(
+        Triple("SM8635", 73, 4), Triple("SM8735", 73, 8), Triple("SM7750", 73, 4),
+        Triple("SM8550", 73, 8), Triple("SM7675", 73, 4), Triple("SM8450", 69, 8),
+        Triple("SM8650", 75, 8), Triple("SM8750", 79, 8), Triple("SM8850", 81, 8),
+    )
+    private val runs = setOf(R.string.dit_i8_hmx, R.string.dit_no_hmx, R.string.dit_hvx_only, R.string.moss_experimental, R.string.wan_int8_experimental, R.string.wan_gen1_note)
+    private val models = (ModelCatalog.all + ModelCatalog.video).distinctBy { it.id }
+
+    private fun phones() = chips.flatMap { (soc, arch, vtcm) ->
+        listOf(8L, 12L, 16L).map { DeviceProbe.Caps(arch, vtcm, measured = true, soc = soc, ramBytes = it shl 30) }
+    }
+
+    private fun row(spec: ModelSpec, caps: DeviceProbe.Caps) = ModelRow(
+        spec = spec, build = spec.buildFor(caps), noHmx = spec.noHmxOn(caps), installed = false, selected = false, progress = null,
+        needsRam = spec.ramNeeded(caps),
+    )
+
+    @Test
+    fun aModelThisPhoneCannotTakeNeverSaysItRuns() {
+        val wrong = ArrayList<String>()
+        var closed = 0
+        for (caps in phones()) for (spec in models) {
+            val row = row(spec, caps)
+            if (!row.unsupported()) continue
+            closed++
+            val what = "${spec.id} on ${caps.soc} ${caps.ramBytes shr 30} GB"
+            // ⚠ A video model is drawn by the other card, with [int8VideoLine] as its line.
+            val lines = listOf(cardLine(row, caps), int8VideoLine(spec, caps))
+            if (lines.any { it != null && it.res in runs }) wrong += "$what says it runs"
+            if (lines[0] == null) wrong += "$what gives no reason"
+        }
+        assertTrue("the test saw closed models", closed > 20)
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    /** ⚠ The control: the lines are still there where the model does run. */
+    @Test
+    fun aModelThatRunsKeepsItsLine() {
+        val s = DeviceProbe.Caps(73, 8, measured = true, soc = "SM8735", ramBytes = 16L shl 30)
+        val seen = models.map { row(it, s) }.filter { !it.unsupported() }.mapNotNull { cardLine(it, s)?.res }.toSet()
+        assertTrue("$seen", R.string.dit_i8_hmx in seen && R.string.wan_int8_experimental in seen)
+    }
+
+    @Test
+    fun qwenNamesTheChipsItIsFor() {
+        val turbo = ModelCatalog.byId(ModelCatalog.QWEN_IMAGE_21_TURBO.id)!!
+        for ((soc, name) in listOf("SM8635" to "8s Gen 3", "SM8735" to "8s Gen 4", "SM7750" to "7 Gen 4")) {
+            val caps = DeviceProbe.Caps(73, 4, measured = true, soc = soc, ramBytes = 16L shl 30)
+            assertEquals(soc, V73_FP16_LABEL, modelChipLabel(turbo, caps))
+            assertEquals(soc, Refusal(R.string.not_on_chip, listOf(name)), cardLine(row(turbo, caps), caps))
+        }
+        for ((soc, arch) in listOf("SM8550" to 73, "SM7675" to 73, "SM8650" to 75)) {
+            val caps = DeviceProbe.Caps(arch, 8, measured = true, soc = soc, ramBytes = 16L shl 30)
+            assertNotNull(soc, turbo.buildFor(caps))
+            assertEquals(soc, "8 Gen 2+", modelChipLabel(turbo, caps))
+        }
+    }
+
+    /** ⭐ "8 Gen 2+" on a closed card or flow counts an 8s chip in: it is the same NPU generation. */
+    @Test
+    fun noClosedCardCountsThisChipIn() {
+        val wrong = ArrayList<String>()
+        for (caps in phones().filter { it.ditNoHmx && it.ramBytes shr 30 == 16L }) {
+            for (spec in models) if (row(spec, caps).unsupported() && modelChipLabel(spec, caps) == archLabel(73)) wrong += "${spec.id} on ${caps.soc}"
+            for (r in RECIPES) if (!r.runsOnDevice(caps) && flowChipLabel(r, caps) == archLabel(73)) wrong += "flow ${r.id} on ${caps.soc}"
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+}

@@ -775,6 +775,7 @@
     <string name="dit_i8_hmx">%1$s에서는 NPU의 행렬 장치를 8비트 모드로 쓰고(16비트 모드는 그림이 틀립니다) CPU에서 디코딩합니다. 시작할 때마다 확인하며, 8비트 모드도 틀리면 장치를 끄고 실행합니다(그림은 맞지만 훨씬 느립니다)</string>
     <string name="dit_hvx_only">%1$s에서는 DiT 모델이 CPU에서 돕니다: 그 NPU는 첫 스텝을 끝내지 못합니다. 느립니다: 512x512 그림 한 장에 약 15~20분</string>
     <string name="dit_chip_blocked">%1$s에서는 아직 돌지 않습니다: 거기서의 모든 테스트가 노이즈를 냈습니다. 설치되어 있다면 삭제해 공간을 확보하세요</string>
+    <string name="not_on_chip">%1$s에서는 아직 돌지 않습니다</string>
     <string name="wan_int8_experimental">%1$s에서는 실험적입니다: 같은 방식으로 돌도록 설정한 다른 폰에서 테스트했고, 실제 폰에서는 아직입니다</string>
     <string name="wan_gen1_note">%1$s에서는 실험적입니다: 텍스트나 그림으로 최대 %2$s초짜리 클립을 만들며, 같은 방식으로 돌도록 설정한 다른 폰에서 테스트했고, 실제 폰에서는 아직입니다. 첫 클립을 만들 때 NPU용 모델 사본 5.1 GB가 추가됩니다</string>
     <string name="moss_experimental">%1$s에서는 실험적입니다: 실제 폰에서는 아직 실행해 보지 않았습니다</string>
