@@ -491,7 +491,7 @@ fun SettingsScreen(
                         title = stringResource(R.string.models_moving),
                         emphasised = false,
                         status = stringResource(R.string.results_mb_progress, moving.done shr 20, moving.total shr 20),
-                        detail = moving.phase,
+                        detail = com.abrah.nightmare.phaseText(LocalContext.current, moving.phase),
                         progress = moving,
                     ) {
                         StudioOutlinedButton(onClick = onCancelInstall) { Text(stringResource(R.string.cancel)) }

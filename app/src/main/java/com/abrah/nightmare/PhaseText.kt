@@ -1,0 +1,46 @@
+package com.abrah.nightmare
+
+import android.content.Context
+
+/**
+ * ⭐ A download's phase ([ModelInstaller.Progress.phase]), or a run's ([Ops.Progress.phase]), in the app's language.
+ * ⚠ The phase itself stays English: installers and nodes pass it on and the log shows it, so only the places a person
+ * reads call this. A new phase needs its line here (`PhaseTextTest` lists the ones in the sources). What is not known is
+ * shown as it came: the video installer's label is translated already.
+ */
+internal fun phaseText(ctx: Context, phase: String): String {
+    WHOLE[phase]?.let { return ctx.getString(it) }
+    CONVERTING.matchEntire(phase)?.let { m ->
+        val (from, to) = m.destructured
+        return if (from.isEmpty()) ctx.getString(R.string.phase_converting_to, to) else ctx.getString(R.string.phase_converting_from_to, from, to)
+    }
+    SCALES.matchEntire(phase)?.let { return ctx.getString(R.string.phase_reading_scales, it.groupValues[1]) }
+    return when {
+        phase.startsWith("extracting ") -> ctx.getString(R.string.phase_extracting_file, phase.removePrefix("extracting "))
+        phase.startsWith("moving ") -> ctx.getString(R.string.phase_moving_file, phase.removePrefix("moving "))
+        else -> phase
+    }
+}
+
+private val WHOLE = mapOf(
+    "connecting" to R.string.phase_connecting,
+    "starting" to R.string.phase_starting,
+    "importing" to R.string.phase_importing,
+    "checking the file" to R.string.phase_checking_file,
+    "downloading" to R.string.phase_downloading,
+    "downloading the shared parts" to R.string.phase_downloading_shared,
+    "preparing the shared parts" to R.string.phase_preparing_shared,
+    "verifying" to R.string.phase_verifying,
+    "extracting" to R.string.phase_extracting,
+    "converting" to R.string.phase_converting,
+    "reconnecting" to R.string.phase_reconnecting,
+    // ⭐ A run's: only the ones that come with a count, because `RunLogState.stepLabel` shows no other.
+    "composing" to R.string.phase_composing,
+    "writing the melody" to R.string.phase_writing_melody,
+    "pose" to R.string.phase_pose,
+    "as is" to R.string.phase_as_is,
+)
+
+/** "converting to Q8_0", "converting 4-bit ConvRot to Q4_0". */
+private val CONVERTING = Regex("converting (?:(.+) )?to (\\S+)")
+private val SCALES = Regex("reading (\\S+) scales")

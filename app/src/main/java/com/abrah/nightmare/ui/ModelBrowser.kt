@@ -614,8 +614,9 @@ internal fun ModelCardV2(
                 } else {
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp))
                 }
+                val phase = com.abrah.nightmare.phaseText(androidx.compose.ui.platform.LocalContext.current, p.phase)
                 Text(
-                    if (p.total > 0) sizeOfTotal(p.done, p.total, gb = true) + " · " + p.phase else p.phase,
+                    if (p.total > 0) sizeOfTotal(p.done, p.total, gb = true) + " · " + phase else phase,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1046,8 +1047,9 @@ internal fun AddonCard(
                 } else {
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp))
                 }
+                val phase = com.abrah.nightmare.phaseText(androidx.compose.ui.platform.LocalContext.current, p.phase)
                 Text(
-                    if (p.total > 0) sizeOfTotal(p.done, p.total) + " · " + p.phase else p.phase,
+                    if (p.total > 0) sizeOfTotal(p.done, p.total) + " · " + phase else phase,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

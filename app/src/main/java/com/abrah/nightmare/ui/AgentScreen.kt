@@ -231,7 +231,7 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, modifier: Modifier) {
             ui.download?.let { (name, p) ->
                 item(key = "download") {
                     DownloadCard(
-                        title = name, emphasised = false, status = p.phase, detail = stringResource(R.string.agent_downloading_lora),
+                        title = name, emphasised = false, status = com.abrah.nightmare.phaseText(androidx.compose.ui.platform.LocalContext.current, p.phase), detail = stringResource(R.string.agent_downloading_lora),
                         progress = p,
                     ) { StudioOutlinedButton(onClick = act.onCancelDownload) { Text(stringResource(R.string.cancel)) } }
                 }

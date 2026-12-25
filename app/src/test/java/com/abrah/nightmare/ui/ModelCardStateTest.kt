@@ -53,4 +53,27 @@ class ModelCardStateTest {
         card(null)
         assertEquals(1, count(R.string.mb_status_incomplete))
     }
+
+    /** ⭐ What the bar is doing is said in the phone's language on both kinds of card, not as the installer wrote it. */
+    @Test @Config(qualifiers = "ja-w411dp-h891dp-xxhdpi")
+    fun theModelsBarSpeaksThePhonesLanguage() {
+        card(ModelInstaller.Progress("converting", 3_366_000_000L, 6_892_401_103L))
+        says("変換中", "converting")
+    }
+
+    @Test @Config(qualifiers = "ja-w411dp-h891dp-xxhdpi")
+    fun theAddOnsBarSpeaksThePhonesLanguage() {
+        rule.setContent {
+            NightmareTheme {
+                AddonCard("Tags", null, installed = false, sizeBytes = 10L, busy = true, progress = ModelInstaller.Progress("extracting", 0, 0),
+                    onCancel = {}, onInstall = {}, onDelete = {})
+            }
+        }
+        says("展開中", "extracting")
+    }
+
+    private fun says(there: String, never: String) {
+        assertEquals(1, rule.onAllNodesWithText(there, substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithText(never, substring = true).fetchSemanticsNodes().size)
+    }
 }

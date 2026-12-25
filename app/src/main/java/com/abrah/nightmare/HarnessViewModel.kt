@@ -9387,7 +9387,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     val keepDisabledReason: String?
         get() = if (MediaOutputNode.autosaves(canvas.workflow.graph)) {
-            "autosave is on. Every Run is kept. Turn it off on the Output node to keep by hand."
+            text(R.string.keep_off_autosave)
         } else null
 
     /**
@@ -11863,7 +11863,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⭐ The run bar's own number (item 88, [com.abrah.nightmare.canvas.RunLogState.fraction]).
                 val frac = log.fraction(ms)
                 val title = log.now?.let { app.getString(R.string.run_notice_title, it) } ?: app.getString(R.string.run_notice_running)
-                val label = log.stepLabel(app.getString(R.string.run_decoding)) ?: if (log.preparing) app.getString(R.string.run_preparing) else null
+                val label = log.stepLabel(app) ?: if (log.preparing) app.getString(R.string.run_preparing) else null
                 RunNotice.progress(app, title, RunNotice.textFor(label, ms), frac)
             }
         }

@@ -592,7 +592,7 @@ fun ModelsScreen(
                         // ⚠ The PHASE, not a percentage: a zip's uncompressed
                         // size is unknown until it is read, so there is no
                         // honest percentage to show during the unpack.
-                        importProgress?.phase ?: stringResource(R.string.importing_working),
+                        importProgress?.let { com.abrah.nightmare.phaseText(androidx.compose.ui.platform.LocalContext.current, it.phase) } ?: stringResource(R.string.importing_working),
                         style = NoteTextStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1676,7 +1676,7 @@ internal fun DownloadCard(
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
                 // ⭐ The phase under the bar: which file, or "extracting".
-                Text(progress.phase, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(com.abrah.nightmare.phaseText(androidx.compose.ui.platform.LocalContext.current, progress.phase), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         }
