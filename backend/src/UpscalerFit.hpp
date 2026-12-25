@@ -51,15 +51,26 @@ inline std::string describe(const Tensor &t) {
   return s + " " + (t.type.empty() ? "of another type" : t.type);
 }
 
+// Colours last (1x192x192x3): the same count of floats in another order. The
+// tile loop copies whole colour planes, so such a file ran and gave a
+// scrambled picture. No plane is 3 wide, so a last size of 3 is always that.
+inline bool coloursLast(const Tensor &t) {
+  return t.dims.size() > 1 && t.dims.back() == 3;
+}
+
 // Empty when the file fits: one input of 3 x 192 x 192 floats, and a first
-// output of 3 x 768 x 768. Otherwise the one sentence for the person who
+// output of 3 x 768 x 768, colours first in both. Otherwise the one sentence for the person who
 // imported the file; it reaches the app as the error of /upscale.
 inline std::string misfit(const std::vector<Tensor> &inputs,
                           const std::vector<Tensor> &outputs) {
   if (inputs.size() == 1 && !outputs.empty() && inputs[0].float32 &&
       count(inputs[0]) == kInputFloats && outputs[0].float32 &&
       count(outputs[0]) == kOutputFloats) {
-    return "";
+    if (!coloursLast(inputs[0]) && !coloursLast(outputs[0])) return "";
+    return "This upscaler does not fit: it takes " + describe(inputs[0]) +
+           " and gives " + describe(outputs[0]) +
+           ", and the app needs the colours first: 1x3x192x192 in, "
+           "1x3x768x768 out.";
   }
   const std::string takes = inputs.size() == 1
                                 ? describe(inputs[0])

@@ -57,6 +57,17 @@ int main() {
   expect(misfit({tile}, {big, floats({1, 1000})}).empty(), "a second output is never read, so it may be anything");
   expect(upscaler_fit::kInputFloats == 110592 && upscaler_fit::kOutputFloats == 1769472, "the two copies' sizes");
 
+  // Colours last: the right count of floats in the wrong order gave a scrambled picture.
+  refused({floats({1, 192, 192, 3})}, {floats({1, 768, 768, 3})},
+          "This upscaler does not fit: it takes 1x192x192x3 float and gives 1x768x768x3 float, and the app needs the "
+          "colours first: 1x3x192x192 in, 1x3x768x768 out.");
+  refused({tile}, {floats({1, 768, 768, 3})},
+          "This upscaler does not fit: it takes 1x3x192x192 float and gives 1x768x768x3 float, and the app needs the "
+          "colours first: 1x3x192x192 in, 1x3x768x768 out.");
+  refused({floats({192, 192, 3})}, {big},
+          "This upscaler does not fit: it takes 192x192x3 float and gives 1x3x768x768 float, and the app needs the "
+          "colours first: 1x3x192x192 in, 1x3x768x768 out.");
+
   // Another tile: Qualcomm's own Real-ESRGAN exports take 128 px.
   refused({floats({1, 3, 128, 128})}, {floats({1, 3, 512, 512})},
           "This upscaler does not fit: it takes 1x3x128x128 float and gives 1x3x512x512 float, and the app needs "
