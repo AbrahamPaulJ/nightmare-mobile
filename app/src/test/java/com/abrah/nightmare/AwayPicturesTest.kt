@@ -46,6 +46,7 @@ class AwayPicturesTest {
     @After
     fun reset() {
         AwayPictures.keepFree = room
+        AwayPictures.afterWrite = {}
         ClipStore.clear()
     }
 
@@ -110,6 +111,52 @@ class AwayPicturesTest {
         s.park { false }
         assertTrue("the person is back", s.bytes > 0)
         assertEquals(0, folder().size)
+    }
+
+    private fun flipAByte(f: java.io.File) = java.io.RandomAccessFile(f, "rw").use {
+        it.seek(f.length() / 2); val b = it.read(); it.seek(f.length() / 2); it.write(b xor 1)
+    }
+
+    /** ⚠⚠ A picture may exist nowhere else: it leaves memory only when its file was read back and is the same. */
+    @Test
+    fun aFileThatIsNotWhatWasWrittenLeavesThePictureInMemory() {
+        val harm = mapOf<String, (java.io.File) -> Unit>(
+            "changed" to ::flipAByte,
+            "cut short" to { f -> java.io.RandomAccessFile(f, "rw").use { it.setLength(f.length() - 1) } },
+            "gone" to { f -> check(f.delete()) },
+        )
+        for ((what, hurt) in harm) {
+            val s = ImageStore()
+            s.put(pic(1), png = byteArrayOf(1, 2, 3), id = "a")
+            ClipStore.put("clip", List(4) { pic(20 + it, 384, 10) })
+            val held = s.bytes
+            AwayPictures.afterWrite = hurt
+            s.park { true }
+            ClipStore.park { true }
+            AwayPictures.afterWrite = {}
+            assertEquals("$what: all of it still in memory", held, s.bytes)
+            assertEquals("$what: the clip too", 1, ClipStore.awake)
+            same("$what: the picture", raw(pic(1)), s.get("a"))
+            assertArrayEquals(byteArrayOf(1, 2, 3), s.png("a"))
+            assertEquals("$what: no file left", 0, folder().size)
+        }
+    }
+
+    /** ⚠ What the phone's storage does to a file later cannot be undone, but a damaged picture is never shown as the real one. */
+    @Test
+    fun aFileDamagedOrGoneLaterIsNeverShown() {
+        for ((what, hurt) in mapOf<String, (java.io.File) -> Unit>("changed" to ::flipAByte, "gone" to { f -> check(f.delete()) })) {
+            val before = folder().toSet()
+            val s = ImageStore()
+            s.put(pic(1), id = "a")
+            s.put(pic(2), id = "b")
+            s.park { true }
+            hurt((folder() - before).minByOrNull { it.name.drop(1).toLong() }!!)
+            assertNull(what, s.get("a"))
+            assertTrue("$what: a run makes it again", "a" !in s)
+            assertEquals(0L, s.bytes)
+            same("$what: the other one", raw(pic(2)), s.get("b"))
+        }
     }
 
     @Test

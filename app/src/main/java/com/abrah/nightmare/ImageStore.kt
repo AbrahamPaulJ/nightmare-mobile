@@ -29,7 +29,7 @@ class ImageStore(val limit: Int = 12) {
         /** ⭐ Null while [parked] holds the pixels ([park]). */
         var bitmap: Bitmap? = bitmap
         var parked: Parked? = null
-        var parkedPng: java.io.File? = null
+        var parkedPng: Kept? = null
 
         /** ⚠ What is in MEMORY: an entry in its files counts nothing. */
         val bytes: Long get() = (if (bitmap != null) pixels else 0L) + (png?.size ?: 0)
@@ -77,10 +77,12 @@ class ImageStore(val limit: Int = 12) {
 
     fun get(id: String): Bitmap? = synchronized(entries) { entries[id]?.let { pixelsOf(id, it) } }
 
-    /** ⭐ [e]'s picture, read back first when it is parked. ⚠ Under the lock. A file that cannot be read is an evicted entry. */
+    /** ⭐ [e]'s picture, read back first when it is parked. ⚠ Under the lock. A damaged file is an evicted entry. */
     private fun pixelsOf(id: String, e: Entry): Bitmap? {
         e.bitmap?.let { return it }
         val back = e.parked?.read()
+        // ⚠ Kept when only the memory for it was missing: the next one that asks may get it.
+        if (back == null && e.parked?.lost == false) return null
         e.parked?.delete()
         e.parked = null
         if (back == null) {
@@ -166,7 +168,7 @@ class ImageStore(val limit: Int = 12) {
         e.png?.let { return it }
         e.parkedPng?.let { f ->
             e.parkedPng = null
-            val back = runCatching { f.readBytes() }.getOrNull()
+            val back = if (f.whole()) runCatching { f.file.readBytes() }.getOrNull() else null
             f.delete()
             if (back != null) return back.also { e.png = it; held += it.size }
         }
