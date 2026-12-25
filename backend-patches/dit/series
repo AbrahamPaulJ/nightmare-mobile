@@ -210,3 +210,8 @@ backend-patches/dit/232-wan-npu-decode.sdcpp.patch
 backend-patches/dit/240-qwen21-fused-blocks.sdcpp.patch
 backend-patches/dit/250-decode-check-flat.sdcpp.patch
 backend-patches/dit/263-hexagon-conv2d-int8-rest-weights.ggml.patch
+backend-patches/dit/251-philox-stack.sdcpp.patch
+backend-patches/dit/270-fa-key-bias.ggml.patch
+backend-patches/dit/271-hexagon-fa-key-bias.ggml.patch
+backend-patches/dit/272-anima-snapref-strength-no-mask.sdcpp.patch
+backend-patches/dit/273-hexagon-exp2-f16-v79.ggml.patch
