@@ -85,7 +85,8 @@ class DownloadJob : JobService() {
             if (!used) return
             this.context = context.applicationContext
             this.text = text
-            if (running == null && !asked) ask()
+            // ⚠ One the system stopped comes back by itself. Asked for again out of sight it would only be refused.
+            if (running == null && !asked && !cut) ask()
         }
 
         /** ⭐ Nothing left to fetch. */

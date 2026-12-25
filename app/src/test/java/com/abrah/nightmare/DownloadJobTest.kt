@@ -423,4 +423,19 @@ class DownloadJobTest {
         assertEquals(10_000L, job()!!.initialBackoffMillis)
         assertEquals(JobInfo.BACKOFF_POLICY_EXPONENTIAL, job()!!.backoffPolicy)
     }
+
+    /** ⚠ The first model ends its unpacking during a wait, and the queued one takes over the job that is to come back. */
+    @Test
+    fun theNextInTheQueueWaitsForTheSameJob() {
+        vm.installing = "pose-tool"
+        val job = begin()
+        BackendIdle.hidden()
+        job.onStopJob(params)
+        scheduler.cancelAll()
+        DownloadJob.hold(app, "the next one")
+        assertNull("not asked for again", job())
+        assertTrue(DownloadJob.paused)
+        begin()
+        assertFalse(DownloadJob.paused)
+    }
 }
