@@ -1830,6 +1830,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 BackendKeepAliveService.hold(ctx, BackendKeepAliveService.DOWNLOAD, text(R.string.notification_downloading))
                 RunWakeLock.begin(ctx)
             } else if (was != null && v == null) {
+                // ⚠ The import is over: a later Repair of that model runs under the same name, and it is a download.
+                importLatch = null
                 // ⭐ The next queued model, however this one ended (done, failed, cancelled). ⚠ Begun before this one's holds
                 // are given back: Android refuses a foreground start from the background ([BackendKeepAliveService.hold]),
                 // so a queue left alone lost its hold between two models and could not take it again.
