@@ -3023,7 +3023,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         // the directory's size: an imported checkpoint has no `files` list, and
         // an imported DiT keeps 2.6 GB of what it loads in the shared directory
         // ([ModelSpec.loadedBytes]). It is the number the run bar shows too.
-        val bytes = Residency.heldBytes(spec.loadedBytes(ctx), BackendProcess.launchedKeptBytes)
+        val bytes = Residency.heldBytes(spec.loadedBytes(ctx), BackendProcess.launchedKeptBytes, BackendProcess.launchedDropsParts)
         val tooBig = Residency.releaseAfterRun(bytes, mi.totalMem)
         // ⭐ …or the phone itself was left too little to draw with ([Residency.phoneStarved]).
         val starved = !tooBig && Residency.phoneStarved(mi.availMem, mi.totalMem)
@@ -6470,7 +6470,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                         bad = true,
                     )
                     drainBackendLog()
-                }
+                } else BackendProcess.launchedNotKept?.let { say(it) }
                 return up
             }
         }

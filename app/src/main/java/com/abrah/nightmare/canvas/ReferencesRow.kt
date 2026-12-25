@@ -187,7 +187,9 @@ internal fun referenceRoomless(
     val launched = com.abrah.nightmare.BackendProcess.launchedKey
     val held = if (!relaunchFrees(launched, modelId, keyBudget)) 0L else runCatching {
         com.abrah.nightmare.ModelCatalog.byId(launched!!.model)?.let {
-            com.abrah.nightmare.Residency.heldBytes(it.loadedBytes(context), com.abrah.nightmare.BackendProcess.launchedKeptBytes)
+            com.abrah.nightmare.Residency.heldBytes(
+                it.loadedBytes(context), com.abrah.nightmare.BackendProcess.launchedKeptBytes, com.abrah.nightmare.BackendProcess.launchedDropsParts,
+            )
         } ?: 0L
     }.getOrDefault(0L)
     val room = relaunchRoom(free, held, if (held == 0L) null else runCatching { spec?.loadedBytes(context) }.getOrNull())

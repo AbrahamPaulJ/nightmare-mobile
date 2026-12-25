@@ -1243,6 +1243,8 @@ object BackendProcess {
                     maxVramOverride = readDitMaxVramOverride(context),
                 ) else null
                 launchedKeptBytes = if (memPlan?.keepDit == true) DitMemoryPlan.keptDitBytes(ditReq) else 0L
+                launchedDropsParts = memPlan?.dropsParts == true
+                launchedNotKept = memPlan?.keepNeeds?.takeIf { !memPlan.keepDit }?.let { Residency.whyNotKept(ditDevice.availBytes, it) }
                 if (launchedKeptBytes > 0L) say("the model stays loaded between pictures (${"%.1f".format(ditDevice.availBytes / 1e9)} GB free)")
                 launchedDitCeiling = if (dit) DeviceProbe.caps().let { c ->
                     DitMemoryPlan.lowArchDitBudget(spec, c.arch).takeIf { c.known && c.arch < ModelCatalog.DIT_MIN_ARCH && spec?.family != Family.WAN }
@@ -1881,6 +1883,16 @@ object BackendProcess {
     /** ⭐ What this launch keeps in memory between pictures when it runs its parts from disk ([DitMemoryPlan.keepsDit]): its DiT, else 0. */
     @Volatile
     var launchedKeptBytes = 0L
+        private set
+
+    /** ⭐ This launch holds no part of its model between pictures ([DitMemoryPlan.dropsParts]), unless [launchedKeptBytes] says so. */
+    @Volatile
+    var launchedDropsParts = false
+        private set
+
+    /** ⭐ Why this launch does not keep a model it could have kept ([Residency.whyNotKept]), for the run log; else null. */
+    @Volatile
+    var launchedNotKept: String? = null
         private set
 
     /**
