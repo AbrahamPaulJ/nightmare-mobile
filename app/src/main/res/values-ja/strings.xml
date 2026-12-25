@@ -942,7 +942,7 @@
 <string name="flow_swap_i2i_name">画像から画像: LoRA、ControlNet、IP-Adapter</string>
 <string name="flow_swap_i2i_about">Swap モデルで写真を描き直します。同じ3つが使えます。ControlNet は、別の画像を与えない限り写真自体を読みます。</string>
 <string name="flow_flux_edit_name">画像編集</string>
-<string name="flow_flux_edit_about">FLUX.2 Klein、FLUX.3 Klein、Qwen Image 2.1、Fibo 2.0 Edit、MiniMax H3 Image を 8 Gen 3 以降で使えます（8 Gen 3 ではアルファ版）。写真とプロンプトを与えると、少しずつ寄せるのではなく、画像全体をそれに沿って再レンダリングします。2枚目の画像を参照ポートに接続し、プロンプトの中で image 1、image 2 と呼んでください。</string>
+<string name="flow_flux_edit_about">写真のどこを変えるかを言葉で伝えます：「冬にして」「車を消して」。Snapdragon 8 Gen 3 以降で使えます。</string>
 <string name="flow_remove_bg_name">背景を削除</string>
 <string name="flow_remove_bg_about">写真の背景を透明にして PNG で保存します。髪や柔らかい輪郭はそのまま柔らかく残ります。Bria の RMBG 3.0、8 Gen 3 以降で使えます。</string>
 <string name="flow_snapref_name">1枚の画像からキャラクター</string>

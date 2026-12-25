@@ -946,7 +946,7 @@
     <string name="flow_swap_i2i_name">Изображение в изображение: LoRA, ControlNet, IP-Adapter</string>
     <string name="flow_swap_i2i_about">Фотография перерисовывается моделью Swap с теми же тремя возможностями. ControlNet читает саму фотографию, если не дать ему другое изображение.</string>
     <string name="flow_flux_edit_name">Редактирование изображения</string>
-    <string name="flow_flux_edit_about">FLUX.2 Klein, FLUX.3 Klein, Qwen Image 2.1, Fibo 2.0 Edit или MiniMax H3 Image на 8 Gen 3 или новее (альфа на 8 Gen 3). Фотография и промпт: всё изображение перерисовывается по нему, а не слегка изменяется. Подключите второе изображение к порту reference и назовите их image 1 и image 2 в промпте.</string>
+    <string name="flow_flux_edit_about">Напишите, что изменить на фотографии: «сделай зиму», «убери машину». Snapdragon 8 Gen 3 или новее.</string>
     <string name="flow_remove_bg_name">Удалить фон</string>
     <string name="flow_remove_bg_about">Фотография с прозрачным фоном, сохраняется как PNG. Волосы и мягкие края остаются мягкими. RMBG 3.0 от Bria, на 8 Gen 3 или новее.</string>
     <string name="flow_snapref_name">Персонаж по одной картинке</string>

@@ -957,7 +957,7 @@
     <string name="flow_swap_i2i_name">Image to image: LoRA, ControlNet, IP-Adapter</string>
     <string name="flow_swap_i2i_about">A photo re-imagined by a Swap model, with the same three. ControlNet reads the photo itself unless you give it another picture.</string>
     <string name="flow_flux_edit_name">Image edit</string>
-    <string name="flow_flux_edit_about">FLUX.2 Klein, FLUX.3 Klein, Qwen Image 2.1, Fibo 2.0 Edit or MiniMax H3 Image, on an 8 Gen 3 or newer (alpha on 8 Gen 3). A photo and a prompt: the whole picture is re-rendered to follow it, rather than nudged. Wire a second picture into the reference port and name them as image 1 and image 2 in the prompt.</string>
+    <string name="flow_flux_edit_about">Say what to change in your photo: \"make it winter\", \"remove the car\". Snapdragon 8 Gen 3 or newer.</string>
     <string name="flow_remove_bg_name">Remove background</string>
     <string name="flow_remove_bg_about">A photo with its background made transparent, saved as a PNG. Hair and soft edges stay soft. RMBG 3.0 by Bria, on an 8 Gen 3 or newer.</string>
     <string name="flow_snapref_name">Character from one picture</string>

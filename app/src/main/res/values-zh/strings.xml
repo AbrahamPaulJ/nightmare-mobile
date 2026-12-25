@@ -928,7 +928,7 @@
     <string name="flow_swap_i2i_name">图生图：LoRA、ControlNet、IP-Adapter</string>
     <string name="flow_swap_i2i_about">用 Swap 模型重新演绎照片，并支持相同的三项功能。除非提供其他图片，否则 ControlNet 会读取照片本身。</string>
     <string name="flow_flux_edit_name">图像编辑</string>
-    <string name="flow_flux_edit_about">FLUX.2 Klein、FLUX.3 Klein、Qwen Image 2.1、Fibo 2.0 Edit 或 MiniMax H3 Image，需要 8 Gen 3 或更新芯片（8 Gen 3 上为 alpha 版）。输入照片和提示词：整张图片会按提示词重新生成，而不是只做轻微调整。可将第二张图片连接到 reference 端口，并在提示词中称它们为 image 1 和 image 2。</string>
+    <string name="flow_flux_edit_about">用文字说明照片要改哪里：“改成冬天”“去掉那辆车”。需要骁龙 8 Gen 3 或更新芯片。</string>
     <string name="flow_remove_bg_name">移除背景</string>
     <string name="flow_remove_bg_about">把照片的背景变为透明，保存为 PNG。头发和柔和的边缘依然柔和。Bria 的 RMBG 3.0，需要 8 Gen 3 或更新芯片。</string>
     <string name="flow_snapref_name">一张图定角色</string>
