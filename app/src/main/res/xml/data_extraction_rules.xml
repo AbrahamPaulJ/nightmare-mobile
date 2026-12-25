@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ⭐ What a phone-to-phone transfer (Android 12+) takes along: everything but the Local API's settings, because its token lives
+     there (`ApiSettings`). The new phone makes a token of its own. ⚠ allowBackup="false" does not stop such a transfer, only a
+     cloud backup; the cloud line is here so that switching backups on one day cannot send the token there. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="nightmare_api.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="nightmare_api.xml" />
+    </device-transfer>
+</data-extraction-rules>

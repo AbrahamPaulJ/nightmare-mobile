@@ -11,7 +11,8 @@ import java.security.SecureRandom
  * can be regenerated, not a password. ⚠ Compared in constant time ([matches]).
  */
 object ApiSettings {
-    private const val FILE = "nightmare_api"
+    /** ⚠ Left out of a phone-to-phone transfer by this name (`res/xml/data_extraction_rules.xml`): the token is in it. */
+    internal const val FILE = "nightmare_api"
     private const val KEY_ON = "on"
     private const val KEY_TOKEN = "token"
     private const val KEY_CORS = "cors"
