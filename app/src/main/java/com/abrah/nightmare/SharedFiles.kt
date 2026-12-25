@@ -366,15 +366,19 @@ object SharedFiles {
         if (refs.isEmpty() && !always) return dir
         val view = File(viewsRoot, dir.name).apply { mkdirs() }
         val madeFrom = (dir.listFiles().orEmpty().filter { it.isFile } + refs.values)
+            .filter { it.name != TUNED && it.name != MADE_FROM }
             .map { "${it.name} ${it.length()} ${it.lastModified()}" }.sorted().joinToString("\n")
         val stamp = File(view, MADE_FROM)
-        if (runCatching { stamp.readText() }.getOrNull() != madeFrom) dropTree(File(view, CACHE))
-        view.listFiles().orEmpty().filter { java.nio.file.Files.isSymbolicLink(it.toPath()) || it.isFile }.forEach { it.delete() }
+        if (runCatching { stamp.readText() }.getOrNull() != madeFrom) { dropTree(File(view, CACHE)); dropTree(File(view, TUNED)) }
+        fun isLink(f: File) = java.nio.file.Files.isSymbolicLink(f.toPath())
+        view.listFiles().orEmpty().filter { isLink(it) || it.isFile && it.name != TUNED }.forEach { it.delete() }
         for (f in dir.listFiles().orEmpty()) {
-            if (f.name.endsWith(REF) || f.name.endsWith(".tmp") || f.name.endsWith(".part") || f.name == CACHE) continue
+            if (f.name.endsWith(REF) || f.name.endsWith(".tmp") || f.name.endsWith(".part") || f.name in setOf(CACHE, TUNED, MADE_FROM)) continue
+            // ⚠ A link over a name that is there throws, and the launch then falls back to the shared folder.
+            if (File(view, f.name).exists()) continue
             link(f, File(view, f.name))
         }
-        for ((name, target) in refs) if (!File(dir, name).exists()) link(target, File(view, name))
+        for ((name, target) in refs) if (!File(dir, name).exists() && !File(view, name).exists()) link(target, File(view, name))
         val shared = File(dir.parentFile, CustomModels.DIT_SHARED)
         val sharedLink = File(viewsRoot, CustomModels.DIT_SHARED)
         // ⭐ Audit A07-8: also when the link names another place: after the models folder was moved it still named the old one.
@@ -396,6 +400,12 @@ object SharedFiles {
 
     /** The backend's own folder in its `--model_dir` (`MnnUtils.hpp`, `ensureCacheDir`). */
     private const val CACHE = "cache"
+
+    /**
+     * ⭐ The GPU tuning the SDXL MNN engine writes into its `--model_dir` itself (`PipelineSdxlMnn.hpp`): kept like [CACHE], or every
+     * engine start tuned again. ⚠ Never the one in the model's own folder, which in Download any app can replace.
+     */
+    private const val TUNED = "unet.mnnc"
 
     private fun link(target: File, at: File) {
         java.nio.file.Files.createSymbolicLink(at.toPath(), target.toPath().toAbsolutePath())

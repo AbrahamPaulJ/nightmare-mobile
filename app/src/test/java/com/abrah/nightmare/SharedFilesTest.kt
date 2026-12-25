@@ -25,6 +25,11 @@ class SharedFilesTest {
     private fun part(d: File, name: String, fill: Byte = 7, last: Byte = 7, size: Int = 2_000_000): File =
         File(d, name).apply { writeBytes(ByteArray(size) { if (it == size - 1) last else fill }) }
 
+    /** ⚠ Asked of the host by itself: [SharedFiles.launchDir] failing is a failure, not a host without links. */
+    private fun assumeLinks() = assumeTrue("no symlinks on this host", runCatching {
+        java.nio.file.Files.createSymbolicLink(File(root(), "probe-link").toPath(), root().toPath())
+    }.isSuccess)
+
     private val isDit: (String) -> Boolean = { true }
     private val catalogue: (String) -> Boolean = { it == "moss_image" }
 
@@ -183,22 +188,26 @@ class SharedFilesTest {
         val words = File(tmp.root, "Download/Nightmare/embeddings").apply { mkdirs() }
         File(words, "easy.safetensors").writeText("e")
         val root = File(tmp.root, "files/launch/models")
-        val view = runCatching { SharedFiles.launchDir(root, dir, always = true) }.getOrNull()
-        assumeTrue("no symlinks on this host", view != null)
+        assumeLinks()
+        File(dir, "unet.mnnc").writeText("another app's")
+        val view = SharedFiles.launchDir(root, dir, always = true)
         assertEquals(File(root, "sd15"), view)
+        assertFalse("nor its GPU tuning", File(view, "unet.mnnc").exists())
         assertTrue(File(view, "unet.bin").isFile)
         assertFalse("the shared folder's cache is not read", File(view, "cache/prompt_x.bin").exists())
         // `main.cpp` looks two folders above --model_dir.
-        assertTrue(File(view!!.parentFile!!.parentFile, "embeddings/easy.safetensors").isFile)
+        assertTrue(File(view.parentFile!!.parentFile, "embeddings/easy.safetensors").isFile)
         // The backend's cache stays there from launch to launch, and goes when the model under this name is another one.
         File(view, "cache").mkdirs()
         File(view, "cache/prompt_y.bin").writeText("ours")
+        File(view, "unet.mnnc").writeText("ours")
         SharedFiles.launchDir(root, dir, always = true)
         assertTrue(File(view, "cache/prompt_y.bin").isFile)
+        assertEquals("the GPU is not tuned again", "ours", File(view, "unet.mnnc").readText())
         assertFalse(File(dir, "cache/prompt_y.bin").exists())
         part(dir, "unet.bin", size = 1_500_000)
         SharedFiles.launchDir(root, dir, always = true)
-        assertFalse("another model's cache", File(view, "cache/prompt_y.bin").exists())
+        assertFalse("another model's cache", File(view, "cache/prompt_y.bin").exists() || File(view, "unet.mnnc").exists())
         assertTrue("the model is untouched", File(dir, "cache/prompt_x.bin").isFile && File(words, "easy.safetensors").isFile)
     }
 }
