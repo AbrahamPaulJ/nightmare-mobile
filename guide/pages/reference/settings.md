@@ -223,7 +223,7 @@ own kernels instead, a 40 MB download the first time (MOSS adds its 89 MB decode
 HexAnima's way, with the CPU as the fallback. Each model is converted once on the phone: Anima in about 20 seconds; MOSS
 in a few minutes, into a 12 GB copy kept beside its original files. With the switch on, MOSS-Image SFT can be downloaded
 on these phones (it is otherwise for the 8 Gen 3 and newer). MOSS on this route has no
-negative prompt or CFG and takes one LoRA. If a render fails, the app turns the switch off, says so, and the next Run
+negative prompt or CFG and takes one LoRA. It runs at up to 8 steps, but not at 7, which came out soft with a woven pattern: a saved 7 runs as 8. If a render fails, the app turns the switch off, says so, and the next Run
 uses the GPU or CPU. Being tested on these phones.
 
 Wan 2.2 Turbo is experimental here: tested on another phone set up to run like these, not on a real one yet.

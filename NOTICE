@@ -486,7 +486,9 @@ MOSS-Image SFT 4-step LoRA
     akhaliq
     https://huggingface.co/akhaliq/MOSS-Image-SFT-4-steps
     Apache 2.0. Downloaded by the app at the user's request and applied at
-    run time, unmodified; not included here.
+    run time, unmodified; not included here. Also merged by this project into
+    a Q4_0 GGUF of MOSS-Image SFT (MOSS-Image SFT Fast), hosted at
+    https://huggingface.co/AbrahamPJ/nightmare-moss-image
 
 MOSS-Image 8-step DMD LoRAs (SFT and Base)
     lodestones
