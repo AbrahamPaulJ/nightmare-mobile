@@ -37,9 +37,9 @@ class ClipEndsTheDoubtTest {
         try {
             BackendProcess.renderInterrupted()
             val made = runBlocking {
-                Backend.video("a cat", "", 832, 480, 25, 24, 1L, 4, "euler", emptyList(), "", "/x.raw")
+                Ops.video("a cat", "", 832, 480, 25, 24, 1L, 4, "euler", emptyList(), "", "/x.raw")
             }
-            assertTrue("$made", made is Backend.Result.Ok)
+            assertTrue("$made", made is Ops.Result.Ok)
             assertFalse("no run was stopped just before the next refusal", BackendProcess.restartCleanInstead())
         } finally {
             server!!.close()
