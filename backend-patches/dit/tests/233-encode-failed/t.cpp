@@ -40,6 +40,7 @@ int main(int argc, char** argv) {
     sd_set_log_callback(log_cb, nullptr);
     ggml_backend_t cpu = ggml_backend_cpu_init();
     static StableDiffusionGGML engine; auto* sd = &engine; sd->n_threads = 1; sd->version = VERSION_Z_IMAGE;
+    sd->model_manager = std::make_shared<ModelManager>();  // the engine always has one; dit/275 tells it of a one-prompt request
     auto good = std::make_shared<Good>();
     if (which == "anima") { sd->version = VERSION_ANIMA; sd->cond_stage_model = std::make_shared<AnimaConditioner>(cpu); }
     else if (which == "llm") sd->cond_stage_model = std::make_shared<LLMEmbedder>(cpu, String2TensorStorage{}, VERSION_Z_IMAGE);
