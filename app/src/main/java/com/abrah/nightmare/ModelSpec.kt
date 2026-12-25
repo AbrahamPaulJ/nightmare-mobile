@@ -30,7 +30,7 @@ data class RemoteFile(
      * mirror from China, GitHub #194) and on madebyollin's GitHub as the fallback. Same bytes, same [bytes] check.
      */
     val fallbackUrl: String? = null,
-    /** ⭐ The file's sha256, for one of our own uploads: checked once, after its download ([ModelInstaller]). Null = the size alone. */
+    /** ⭐ The file's sha256, for our own uploads and a file pinned to one commit: checked once, after its download ([ModelInstaller]). Null = the size alone. */
     val sha256: String? = null,
 )
 

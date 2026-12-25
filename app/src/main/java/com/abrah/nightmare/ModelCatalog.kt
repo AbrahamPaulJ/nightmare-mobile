@@ -73,6 +73,8 @@ object ModelCatalog {
     const val FLUX1_CLIP_L = "clip_l.safetensors"
     /** ⭐ FLUX.1 Fill dev's id ([ModelSpec.fill], GitHub #183). */
     const val FLUX1_FILL = "flux1_fill"
+    /** ⭐ FLUX.1 Krea dev's id (GitHub #223). ⚠ A FLUX.1, not a Krea 2. */
+    const val FLUX1_KREA = "flux1_krea_dev"
 
     /** ⭐ MOSS-Image's own LoRA, in its folder ([ModelSpec.ownLora]). */
     const val MOSS_LORA = "dmd8.safetensors"
@@ -1641,6 +1643,26 @@ object ModelCatalog {
             fill = true,
             files = listOf(
                 RemoteFile(HF + "YarvixPA/FLUX.1-Fill-dev-GGUF/resolve/main/flux1-fill-dev-Q4_0.gguf", "dit.gguf", 6_809_920_800L),
+                RemoteFile(HF + "city96/t5-v1_1-xxl-encoder-gguf/resolve/main/t5-v1_1-xxl-encoder-Q5_K_M.gguf", "llm.gguf", 3_386_856_640L),
+                RemoteFile(HF + "comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors", FLUX1_CLIP_L, 246_144_152L),
+            ) + ZIMAGE_PARTS.filter { it.name != "llm.gguf" },
+        ),
+        // ⭐ FLUX.1 Krea dev (GitHub #223): BFL's FLUX.1 trained with Krea for photographs, a FLUX.1 by its tensors (the same 780
+        // names and shapes as `flux1_dev`), NOT a Krea 2. QuantStack's Q4_0: the same 304 Q4_0 matmuls, its small tensors F32 and
+        // ten BF16, `img_in` among them (by header, 2026-12-25). Borrows FLUX.1 dev's parts as Fill does. Guidance 4.5
+        // ([BackendProcess.ditGuidance]) is its model card's; the card names no step count, so FLUX.1 dev's 20.
+        dit(
+            FLUX1_KREA, "FLUX.1 Krea dev", Family.FLUX1, KREA2, steps = 20,
+            ownDitParts = true,
+            partsFrom = "flux1_dev",
+            minArch = DIT_MIN_ARCH,
+            minRamBytes = Prefs.RAM_12GB_CLASS_BYTES,
+            prompt = "candid photograph of an old fisherman mending a net on a harbour wall, soft overcast light",
+            files = listOf(
+                RemoteFile(
+                    HF + "QuantStack/FLUX.1-Krea-dev-GGUF/resolve/b17b5df266ee23dcdea70e027173002aac36a1c8/flux1-krea-dev-Q4_0.gguf", "dit.gguf", 6_797_337_888L,
+                    sha256 = "d3c279be141390e22732656514df4cb59afa959021a6d8188e72c1829e5986ac",
+                ),
                 RemoteFile(HF + "city96/t5-v1_1-xxl-encoder-gguf/resolve/main/t5-v1_1-xxl-encoder-Q5_K_M.gguf", "llm.gguf", 3_386_856_640L),
                 RemoteFile(HF + "comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors", FLUX1_CLIP_L, 246_144_152L),
             ) + ZIMAGE_PARTS.filter { it.name != "llm.gguf" },

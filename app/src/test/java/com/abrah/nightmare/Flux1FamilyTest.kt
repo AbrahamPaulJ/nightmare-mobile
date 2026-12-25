@@ -1,5 +1,6 @@
 package com.abrah.nightmare
 
+import com.abrah.nightmare.canvas.runsOn
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -44,6 +45,32 @@ class Flux1FamilyTest {
         // ⚠ Q4_0, the NPU's matmul format: Q6_K is ~154 s a step.
         assertTrue(spec.active.first { it.name == "dit.gguf" }.url.contains("Q4_0"))
         assertNull(spec.partsFrom)
+    }
+
+    /** ⭐ GitHub #223: FLUX.1 Krea dev is a FLUX.1 (never a Krea 2), as large, beside dev's parts, at its own card's guidance. */
+    @Test
+    fun kreaDevIsAFlux1() {
+        val dev = ModelCatalog.byId("flux1_dev")!!
+        val krea = ModelCatalog.byId(ModelCatalog.FLUX1_KREA)!!
+        assertEquals(Family.FLUX1, krea.family)
+        assertEquals("flux1_dev", krea.partsFrom)
+        val floors = { s: ModelSpec -> s.builds.map { it.minArch to it.minRamBytes } }
+        assertEquals("the same phones", floors(dev), floors(krea))
+        assertEquals(dev.steps, krea.steps)
+        assertEquals("its parts are dev's files", dev.files.filter { it.name != "dit.gguf" }, krea.files.filter { it.name != "dit.gguf" })
+        assertEquals("4.5", BackendProcess.ditGuidance(krea))
+        assertFalse(krea.fill)
+        val gb = 1_000_000_000L
+        for ((ram, free) in listOf(12 * gb to 7_300_000_000L, 16 * gb to 11 * gb, 24 * gb to 18 * gb)) {
+            assertEquals("$ram", BackendProcess.kreaBudget(dev, ram, free), BackendProcess.kreaBudget(krea, ram, free))
+        }
+        val flows = { s: ModelSpec -> com.abrah.nightmare.canvas.RECIPES.filter { it.runsOn(s) }.map { it.id } }
+        assertEquals("Use offers what it offers on dev", flows(dev), flows(krea))
+        assertTrue("txt2img" in flows(krea))
+        // A file of it brought by hand: the same tensors as dev's, and Mr.J's tab goes by the name.
+        assertEquals(CustomModels.ImportKind.Checkpoint(Family.FLUX1), CustomModels.kindOfHeader(header("double_blocks.0.img_attn.qkv", "single_blocks.0.linear1", "img_in", "txt_in", "time_in.in_layer", "vector_in.in_layer", "guidance_in.in_layer")))
+        assertEquals(Family.FLUX1, MrjCatalog.familyOfName("flux1-krea-dev-Q4_0.gguf"))
+        assertEquals(Family.KREA2, MrjCatalog.familyOfName("krea2_turbo.gguf"))
     }
 
     /**
