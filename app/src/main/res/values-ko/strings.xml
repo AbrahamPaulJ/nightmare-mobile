@@ -1150,7 +1150,7 @@
     <string name="mask_target_shoes">신발</string>
     <string name="mask_target_bag">가방</string>
     <string name="notification_downloads_channel">다운로드</string>
-    <string name="notification_progress">%1$s · %2$d%%</string>
+    <string name="notification_progress">%2$d%% · %1$s</string>
     <string name="phase_connecting">연결 중</string>
     <string name="phase_starting">시작하는 중</string>
     <string name="phase_importing">가져오는 중</string>

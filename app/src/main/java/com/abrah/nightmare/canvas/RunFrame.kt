@@ -65,42 +65,42 @@ import com.abrah.nightmare.R
 import com.abrah.nightmare.ui.MeasureTextStyle
 
 private val STEP_LABEL_SIZE = 34.sp
-private val DECODING_WORD_SIZE = 18.sp
+private val WORD_SIZE = 18.sp
 
-/** ⭐ The run frame's big label: the decode's word ([RunLogState.decoding]) in a smaller size after the step count. */
-internal fun stepLabelText(label: String, decodingWord: String, decoding: Boolean, scale: Float = 1f): AnnotatedString {
-    if (!decoding || !label.endsWith(decodingWord)) return AnnotatedString(label)
-    val head = label.removeSuffix(decodingWord).removeSuffix(" · ")
+/** ⭐ The run frame's big label: its [word] (the decode's, or a phase's: "writing the melody") in a smaller size after the count. */
+internal fun stepLabelText(label: String, word: String?, scale: Float = 1f): AnnotatedString {
+    if (word.isNullOrEmpty() || !label.endsWith(word)) return AnnotatedString(label)
+    val head = label.removeSuffix(word).removeSuffix(" · ")
     return buildAnnotatedString {
         append(head)
-        withStyle(SpanStyle(fontSize = DECODING_WORD_SIZE * scale)) { append(if (head.isEmpty()) decodingWord else " · $decodingWord") }
+        withStyle(SpanStyle(fontSize = WORD_SIZE * scale)) { append(if (head.isEmpty()) word else " · $word") }
     }
 }
 
 /**
  * ⭐ [stepLabelText] on one line in the width it is given, both sizes shrunk together until it fits. The smaller word
  * alone was not enough: `28/28 · декодирование` is 266 dp, and a 320 dp frame leaves 249 to 257 beside the clock.
- * ⚠ The word stops at 11 dp on the screen; only below that does the ellipsis cut it.
+ * ⚠ The word stops at 11 dp on the screen; only below that does the ellipsis cut it, and never the count: that stands first.
  */
 @Composable
-private fun StepLabel(label: String, decodingWord: String, decoding: Boolean, modifier: Modifier) {
+private fun StepLabel(label: String, word: String?, modifier: Modifier) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val style = LocalTextStyle.current.merge(TextStyle(fontSize = STEP_LABEL_SIZE, fontWeight = FontWeight.SemiBold))
     BoxWithConstraints(modifier) {
         val room = constraints.maxWidth
-        val scale = remember(label, decodingWord, decoding, room, density, style, measurer) {
-            val least = with(density) { 11.dp.toPx() / DECODING_WORD_SIZE.toPx() }.coerceAtMost(1f)
+        val scale = remember(label, word, room, density, style, measurer) {
+            val least = with(density) { 11.dp.toPx() / WORD_SIZE.toPx() }.coerceAtMost(1f)
             var s = 1f
             while (s > least && measurer.measure(
-                    stepLabelText(label, decodingWord, decoding, s), style.copy(fontSize = STEP_LABEL_SIZE * s),
+                    stepLabelText(label, word, s), style.copy(fontSize = STEP_LABEL_SIZE * s),
                     softWrap = false, maxLines = 1,
                 ).size.width > room
             ) s -= 0.04f
             s.coerceAtLeast(least)
         }
         Text(
-            stepLabelText(label, decodingWord, decoding, scale),
+            stepLabelText(label, word, scale),
             style = style, fontSize = STEP_LABEL_SIZE * scale, color = Color.White,
             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         )
@@ -205,10 +205,11 @@ fun RunFrame(
                 // ⚠ Review accessibility-and-small-screens-6: the label takes what the clock leaves, on one line. It went first,
                 // unweighted, so '28/28 · декодирование' (or English at a large font) wrapped and left the clock no width.
                 Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)) {
-                    val decodingWord = stringResource(R.string.run_decoding)
+                    val word = if (log.decoding) stringResource(R.string.run_decoding)
+                        else log.phase?.let { com.abrah.nightmare.phaseText(androidx.compose.ui.platform.LocalContext.current, it) }
                     StepLabel(
                         log.stepLabel(androidx.compose.ui.platform.LocalContext.current) ?: if (log.preparing) stringResource(R.string.run_preparing) else "…",
-                        decodingWord, log.decoding, Modifier.weight(1f),
+                        word, Modifier.weight(1f),
                     )
                     if (log.running && log.startedAtMs > 0L) {
                         Text(formatMs(now - log.startedAtMs), style = MeasureTextStyle, fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f))
@@ -269,10 +270,11 @@ private fun FormingLine(log: RunLogState, frac: Float?, now: Long, modifier: Mod
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
+            // ⭐ The count first, then the node at work: what does not fit is cut at the end, never the number.
             Text(
-                listOfNotNull(log.now, log.stepLabel(androidx.compose.ui.platform.LocalContext.current)).joinToString("  ").ifEmpty { stringResource(R.string.run_starting) },
+                listOfNotNull(log.stepLabel(androidx.compose.ui.platform.LocalContext.current), log.now).joinToString("  ").ifEmpty { stringResource(R.string.run_starting) },
                 style = MeasureTextStyle, fontSize = 13.sp, color = Color.White,
-                maxLines = 1, modifier = Modifier.weight(1f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp),
             )
             if (log.running && log.startedAtMs > 0L) {
                 Text(formatMs(now - log.startedAtMs), style = MeasureTextStyle, fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f))

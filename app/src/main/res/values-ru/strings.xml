@@ -1177,7 +1177,7 @@
     <string name="mask_target_shoes">Обувь</string>
     <string name="mask_target_bag">Сумка</string>
     <string name="notification_downloads_channel">Загрузки</string>
-    <string name="notification_progress">%1$s · %2$d%%</string>
+    <string name="notification_progress">%2$d%% · %1$s</string>
     <string name="phase_connecting">подключение</string>
     <string name="phase_starting">запуск</string>
     <string name="phase_importing">импорт</string>

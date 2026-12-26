@@ -1184,7 +1184,7 @@
     <string name="mask_target_shoes">Shoes</string>
     <string name="mask_target_bag">Bag</string>
     <string name="notification_downloads_channel">Downloads</string>
-    <string name="notification_progress">%1$s · %2$d%%</string>
+    <string name="notification_progress">%2$d%% · %1$s</string>
     <string name="phase_connecting">connecting</string>
     <string name="phase_starting">starting</string>
     <string name="phase_importing">importing</string>
