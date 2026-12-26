@@ -5,7 +5,7 @@ description: "Ten Android apps that make AI images on the phone itself, with a t
 
 # The best apps for offline AI image generation on Android
 
-**I make one of these apps, Nightmare Mobile, so read this with that in mind.** I say where each other app is the better choice, and
+**This page is written by the maker of Nightmare Mobile, one of these apps, so read it with that in mind.** It says where each other app is the better choice, and
 every fact about them comes from their maker's own page, linked at the end. All of it was checked on 26 December 2026.
 
 **Short answer:** it depends on your phone and on what you want.
@@ -44,12 +44,12 @@ SDAI can also use servers, so there it depends on the source you choose.
 
 </div>
 
-The licence is a real difference. Mine is free and its source code is public, but only for non-commercial use, so it is not open
+The licence is a real difference. Nightmare Mobile is free and its source code is public, but only for non-commercial use, so it is not open
 source in the strict sense. The licence of a *model* is a separate thing: some models allow only non-commercial use in any app.
 
 ## Which app can do what
 
-All ten make pictures from text. These four small tables show the rest. I checked them on 26 December 2026.
+All ten make pictures from text. These four small tables show the rest. They were checked on 26 December 2026.
 
 - **yes**: the maker's own pages or public code show it. A short word in its place means only partly, and is explained below the table.
 - **no**: the maker says so, or the app's public code or its list of supported phones leaves no doubt. **not yet**: the maker says that it
@@ -98,10 +98,10 @@ on the phone. *Eraser*: it removes things from a photo, but does not paint new o
 </div>
 
 *Reference picture* means a character, face or thing taken from a picture you give, for example with IP-Adapter, PhotoMaker or SnapRef.
-*Your own files* means ordinary `.safetensors` checkpoints that you do not have to convert first. Mine opens them for the newer families
+*Your own files* means ordinary `.safetensors` checkpoints that you do not have to convert first. Nightmare Mobile opens them for the newer families
 such as FLUX.2 Klein and Z-Image, but Stable Diffusion 1.5 and SDXL files have to be converted. Local Dream opens SD 1.5 files and can
 mix LoRAs in at that moment. Off Grid takes a zip that is already converted. SDAI allows own files only in some of its builds. HexAnima
-takes Anima files, and Box takes Stable Diffusion models in GGUF format. *Some models*: ControlNet in my app works with its SD 1.5 Swap and
+takes Anima files, and Box takes Stable Diffusion models in GGUF format. *Some models*: ControlNet in Nightmare Mobile works with its SD 1.5 Swap and
 SDXL Swap models.
 
 ### More than pictures
@@ -123,7 +123,7 @@ SDXL Swap models.
 
 </div>
 
-*Paid*: video is in the Pro version of Off Grid. *Helper only*: my app has no language model to chat with. Its chat builds picture flows for you, through an AI service or server that you
+*Paid*: video is in the Pro version of Off Grid. *Helper only*: Nightmare Mobile has no language model to chat with. Its chat builds picture flows for you, through an AI service or server that you
 connect. *Chat only*: Off Grid shares its chat model with your other devices, not its pictures.
 
 ### Phones and licence
@@ -145,13 +145,13 @@ connect. *Chat only*: Off Grid shares its chat model with your other devices, no
 
 </div>
 
-This table is about pictures. *Very little*: without a Snapdragon, my app only runs SDXL models that you import yourself. *Some chips*: by its
+This table is about pictures. *Very little*: without a Snapdragon, Nightmare Mobile only runs SDXL models that you import yourself. *Some chips*: by its
 public code, LLM Hub on Android makes pictures on the Google Tensor G5 and G6 and the MediaTek Dimensity 9400 and 9500. *Other editions*:
 Metheus has two separate test apps, for some MediaTek Dimensity devices and some Galaxy phones. A *no* under licence means that the
 source code is public, but only for non-commercial use. *Test version*: the iPhone app of Mine StableDiffusion is a beta.
 
-Did I get your app wrong, or do you know of something I missed? [Tell me](https://github.com/AbrahamPaulJ/nightmare-mobile/issues) and I
-will correct the table.
+Is your app described wrongly, or is something missing? [Open an issue](https://github.com/AbrahamPaulJ/nightmare-mobile/issues) and the
+table will be corrected.
 
 ## Nightmare Mobile
 
@@ -168,9 +168,9 @@ songs.
 ## Local Dream
 
 A Stable Diffusion app that uses the Snapdragon NPU, with the processor and graphics chip as the other way. Nightmare Mobile is
-built on its work, and I am grateful for it.
+built on its work, with thanks.
 
-- **Better than mine at:** phones without a Snapdragon, because SD 1.5 runs there on the processor or graphics chip. It reads SD 1.5
+- **Better than Nightmare Mobile at:** phones without a Snapdragon, because SD 1.5 runs there on the processor or graphics chip. It reads SD 1.5
   `.safetensors` files directly in the app. One device can also use the models of another one on your network.
 - **Know before:** SDXL on the NPU needs a Snapdragon 8 Gen 3 or newer. The newer families (Z-Image, FLUX.2 Klein, Qwen Image 2.1, Krea 2) are in
   the 3.0 alpha versions, not in a finished release yet. New alphas keep coming, many of them with the work of contributors; the maker
@@ -182,7 +182,7 @@ built on its work, and I am grateful for it.
 
 A private assistant: chat, voice, documents and pictures in one app.
 
-- **Better than mine at:** getting started. You ask for a picture in a chat, and the app chooses the fastest way for your phone. It
+- **Better than Nightmare Mobile at:** getting started. You ask for a picture in a chat, and the app chooses the fastest way for your phone. It
   also runs on iPhone and on phones without a Snapdragon, and its code has an open source licence.
 - **Know before:** its makers say that FLUX.2 Klein needs 12 GB of RAM and runs on the processor of Snapdragon phones, which is slow. On
   phones such as those with MediaTek Dimensity it runs on the graphics chip. Video belongs to its paid Pro version. Chat and pictures are free.
@@ -193,8 +193,8 @@ A private assistant: chat, voice, documents and pictures in one app.
 
 A straightforward app on top of stable-diffusion.cpp.
 
-- **Better than mine at:** files. It opens ordinary `.safetensors` and `.ckpt` checkpoints, with no conversion for an NPU. It has SD 3 and 3.5
-  and PhotoMaker, which mine does not, and an open source licence.
+- **Better than Nightmare Mobile at:** files. It opens ordinary `.safetensors` and `.ckpt` checkpoints, with no conversion for an NPU. It has SD 3 and 3.5
+  and PhotoMaker, which Nightmare Mobile does not, and an open source licence.
 - **Know before:** it works mainly on the processor. Its maker writes that Vulkan is about twice as slow as that, and that OpenCL works only on
   Adreno 7xx graphics chips. The latest release is 0.3, from April 2025. The maker gives no picture times.
 - **Choose it if** you have your own checkpoint files and want to use them as they are.
@@ -203,7 +203,7 @@ A straightforward app on top of stable-diffusion.cpp.
 
 First of all a client for picture generators that run elsewhere, and it can make pictures on the phone too.
 
-- **Better than mine at:** using a computer. It connects to AUTOMATIC1111, SwarmUI and Easy Diffusion servers and to online services such as
+- **Better than Nightmare Mobile at:** using a computer. It connects to AUTOMATIC1111, SwarmUI and Easy Diffusion servers and to online services such as
   AI Horde and Stability AI. It is on F-Droid and on iPhone, and has an open source licence.
 - **Know before:** on Android, making pictures on the phone is text to image only. The maker marks the MNN version of SD 1.5 as alpha and Bonsai as
   experimental.
@@ -213,9 +213,9 @@ First of all a client for picture generators that run elsewhere, and it can make
 
 A fast picture app with an NPU engine of its own. It was called Kroma until December 2026.
 
-- **Better than mine at:** speed with the newer picture models, by the times that its maker publishes and
-  [compares with mine](https://github.com/Pixfanthav/Metheus/blob/main/docs/RELATED-WORK.md). It also has an open source licence.
-- **Like mine,** it has a node graph, edits pictures by words, keeps a character from a picture and makes songs.
+- **Better than Nightmare Mobile at:** speed with the newer picture models, by the times that its maker publishes and
+  [compares with Nightmare Mobile](https://github.com/Pixfanthav/Metheus/blob/main/docs/RELATED-WORK.md). It also has an open source licence.
+- **Like Nightmare Mobile,** it has a node graph, edits pictures by words, keeps a character from a picture and makes songs.
 - **Know before:** it is a beta that its maker has checked on only a few phones. A phone with 12 GB of RAM is recommended, and 8 GB is not
   tested. It needs a Snapdragon 8 Gen 2 or newer; some other chips have trial support. The versions for MediaTek and Galaxy
   devices are called technical demonstrations and have two models. SD 1.5 is not in its list of models.
@@ -230,7 +230,7 @@ Another developer keeps a [version with a chat added](https://github.com/4384176
 Anime pictures on the NPU of one generation of chips. It also edits photos, runs MOSS-Image and FLUX.3 Klein,
 and makes short videos.
 
-- **Better than mine at:** the Snapdragon 8 Gen 1 and 8+ Gen 1. It is made for exactly those. My own app uses HexAnima's work for some
+- **Better than Nightmare Mobile at:** the Snapdragon 8 Gen 1 and 8+ Gen 1. It is made for exactly those. Nightmare Mobile uses HexAnima's work for some
   models on those two chips.
 - **Know before:** other chips are not supported, the 8 Gen 2, 8 Gen 3 and 8 Elite included. The Anima models are for non-commercial use.
 - **The maker's own speed:** about 7 seconds for a 512x768 picture with Anima 2B on a Xiaomi 12T Pro.
@@ -240,17 +240,17 @@ and makes short videos.
 
 A large toolbox: chat, agents, speech, pictures, video and music.
 
-- **Better than mine at:** video on phones without a Snapdragon. It uses the NPU of some MediaTek Dimensity and Google Tensor chips.
+- **Better than Nightmare Mobile at:** video on phones without a Snapdragon. It uses the NPU of some MediaTek Dimensity and Google Tensor chips.
 - **Know before:** pictures are a small part of it. On Android its public code offers Stable Diffusion 1.5 only on the Google Tensor G5 and
   G6 and the MediaTek Dimensity 9400 and 9500.
 - **The maker's own speed:** about 46 seconds for a clip of 25 frames on a Dimensity 9500.
-- **Choose it if** you want video on such a phone, or many AI tools in one place. Its licence is for non-commercial use, like mine.
+- **Choose it if** you want video on such a phone, or many AI tools in one place. Its licence is for non-commercial use, like Nightmare Mobile's.
 
 ## Box
 
 A version of Google's AI Edge Gallery with extra security.
 
-- **Better than mine at:** privacy settings: it has a switch that keeps the app off the network, and a version for phones without Google
+- **Better than Nightmare Mobile at:** privacy settings: it has a switch that keeps the app off the network, and a version for phones without Google
   services. It has an open source licence.
 - **Know before:** its recommended picture model, Bonsai Image 4B, makes 512x512 pictures on the processor. The maker says to allow a couple of
   minutes for each and about 8 GB of RAM.
@@ -264,8 +264,8 @@ same app on Android and on your computer.
 
 ## Why there is no speed ranking
 
-I have measured only my own app, on one phone. The other times are what each maker says, with other phones, models, sizes and step
-counts. They cannot be put side by side, and I have not tested the other apps against mine. If speed decides it for you, install two of them and try the same model on your own phone.
+Only Nightmare Mobile was measured for this page, on one phone. The other times are what each maker says, with other phones, models, sizes and step
+counts. They cannot be put side by side, and the other apps were not tested against Nightmare Mobile. If speed decides it for you, install two of them and try the same model on your own phone.
 
 ## How to choose in one minute
 
@@ -275,7 +275,7 @@ counts. They cannot be put side by side, and I have not tested the other apps ag
 3. **Think of the job.** One quick picture: Off Grid or Local Dream. Editing, video, music or your own flows: Nightmare Mobile.
 4. **Keep space free.** Models are 1 GB for a small one and more than 10 GB for the largest.
 
-Something wrong or out of date here, in the text or in the tables? [Tell me](https://github.com/AbrahamPaulJ/nightmare-mobile/issues) and I will correct it. The makers
+Something wrong or out of date here, in the text or in the tables? [Open an issue](https://github.com/AbrahamPaulJ/nightmare-mobile/issues) and it will be corrected. The makers
 of the other apps are welcome too.
 
 ## Sources
