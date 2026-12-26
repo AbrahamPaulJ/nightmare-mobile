@@ -1,3 +1,8 @@
+---
+title: "Use your own checkpoints on Android"
+description: "Import FLUX.2, Z-Image, Krea 2, Anima and MOSS-Image files, or converted SD 1.5 and SDXL models, into Nightmare Mobile."
+---
+
 # Bring your own model
 
 Beyond the catalogue, you can use models you converted or downloaded yourself.

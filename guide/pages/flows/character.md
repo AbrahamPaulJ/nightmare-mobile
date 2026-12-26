@@ -1,3 +1,8 @@
+---
+title: "Same character in new scenes, on Android"
+description: "Give one picture of a character and get the same character in a new scene, made on the phone, with no LoRA to train."
+---
+
 # Character from one picture
 
 One picture of a character in, the same character in a **new scene** out, with no LoRA to train or

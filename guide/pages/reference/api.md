@@ -1,3 +1,8 @@
+---
+title: "Local API: your phone as an image server"
+description: "Let other devices on your network make pictures on your phone. With an AUTOMATIC1111-style txt2img endpoint. Off by default."
+---
+
 # Local API
 
 Another device on your Wi-Fi or tailnet (a script, a desktop app, an AI agent) can run your

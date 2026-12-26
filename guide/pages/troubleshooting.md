@@ -1,3 +1,8 @@
+---
+title: "Fix problems with AI models on Android"
+description: "A download that stops, a run that fails, an app that closes: common problems in Nightmare Mobile and what to do about each."
+---
+
 # Troubleshooting
 
 Find your symptom below. If it is not here, or the fix does not work, please

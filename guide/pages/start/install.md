@@ -1,3 +1,8 @@
+---
+title: "Install the APK and check your phone"
+description: "Install the free Android app Nightmare Mobile from GitHub and see which AI models your Snapdragon phone can run. Android 12 or newer."
+---
+
 # Install and check your phone
 
 ## Get the app

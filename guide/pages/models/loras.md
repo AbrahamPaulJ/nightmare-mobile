@@ -1,3 +1,8 @@
+---
+title: "Use LoRAs and embeddings on Android"
+description: "Which LoRAs work with which model on the phone, how to add them from a file, CivitAI or Hugging Face, and how strong to set them."
+---
+
 # LoRAs and embeddings
 
 Two kinds of small add-on file change what a model draws without replacing it.

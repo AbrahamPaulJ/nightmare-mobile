@@ -1,3 +1,8 @@
+---
+title: "Edit photos with AI on Android, offline"
+description: "Change a photo by instruction, on the phone, with FLUX.2 Klein, FLUX.3 Klein or Qwen Image 2.1. For Snapdragon 8 Gen 3 or newer."
+---
+
 # Image edit
 
 *A photo and a prompt: the whole picture is re-rendered to follow it, rather than nudged.*
