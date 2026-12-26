@@ -4,6 +4,8 @@
 {% block extrahead %}
   {% set preview_title = page.meta.title if page and page.meta and page.meta.title else (page.title if page and page.title else config.site_name) %}
   {% set preview_text = page.meta.description if page and page.meta and page.meta.description else config.site_description %}
+  {#- Bing Webmaster Tools: proof that the site is ours. It has to stay. -#}
+  <meta name="msvalidate.01" content="8D66CFF78CE37297EDD5B5C828B4C7F9">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="{{ config.site_name }}">
   <meta property="og:title" content="{{ preview_title | striptags | e }}">
