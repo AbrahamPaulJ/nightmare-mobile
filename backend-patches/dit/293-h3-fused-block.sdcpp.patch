@@ -1,0 +1,148 @@
+nightmare (dit/293): MiniMax H3's block from fused ops, as FLUX.3's (dit/285): q, k and v straight in flash attention's layout, the MLP's two
+halves and their product as one op, one modulation op for two ranges of tokens. NM_H3_FUSED=1; unset, separate ops as before. A draft: not
+run on a phone, no speed is known.
+diff --git a/src/model/diffusion/minimax_h3.hpp b/src/model/diffusion/minimax_h3.hpp
+index 46d317c..4169501 100644
+--- a/src/model/diffusion/minimax_h3.hpp
++++ b/src/model/diffusion/minimax_h3.hpp
+@@ -17,6 +17,7 @@
+ 
+ #include "core/ggml_graph_cut.h"
+ #include "model/diffusion/dit.hpp"
++#include "model/diffusion/flux.hpp"
+ #include "model/diffusion/model.hpp"
+ #include "core/ggml_extend_backend.h"
+ 
+@@ -220,6 +221,21 @@ namespace MiniMaxH3 {
+                                               ggml_silu(ctx->ggml_ctx, uv[0]),
+                                               uv[1]));
+         }
++
++        // nightmare (dit/293): fc1's two halves and their product as one op, fc1's 1/128 inside it. nullptr with a LoRA on fc1.
++        ggml_tensor* forward_fused(GGMLRunnerContext* ctx, ggml_tensor* x) {
++            constexpr float x_scale = 1.f / 128.f;
++            auto fc1                = std::dynamic_pointer_cast<Linear>(blocks["fc1"]);
++            auto fc2                = std::dynamic_pointer_cast<Linear>(blocks["fc2"]);
++            fc1->set_scale(1.f);  // the helper takes no scaled layer: the op has the scale itself
++            ggml_tensor* h = fc1->forward_swiglu_rows(ctx, x, 0, fc2->in_dim(), true);
++            fc1->set_scale(x_scale);
++            if (h == nullptr || !ggml_backend_supports_op(ctx->backend, ggml_mul_mat_ex_set_swiglu_scale(h, x_scale))) {
++                return nullptr;
++            }
++            h3_htp_scale(ctx, fc2, "fc2");
++            return fc2->forward(ctx, h);
++        }
+     };
+ 
+     static ggml_tensor* attention_layout(ggml_context* ctx, ggml_tensor* x) {
+@@ -299,6 +315,43 @@ namespace MiniMaxH3 {
+             blocks["out_proj"] = std::make_shared<Linear>(inner, hidden_size, false);
+         }
+ 
++        // nightmare (dit/293): q, k and v straight in flash attention's layout, q and k normed and rotated on the way; v / 128 as before.
++        // nullptr where the backend does not take one of them.
++        ggml_tensor* forward_fused(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* pe) {
++            if (!ctx->flash_attn_enabled || pe == nullptr || pe->type != GGML_TYPE_F32 || !ggml_is_contiguous(pe) || head_dim != 128 || rot_dim != 96 ||
++                pe->ne[2] * 2 != head_dim) {
++                return nullptr;
++            }
++            constexpr float v_scale = 1.f / 128.f;
++            auto gc                 = ctx->ggml_ctx;
++            auto qkv_proj           = std::dynamic_pointer_cast<Linear>(blocks["qkv_proj"]);
++            auto out_proj           = std::dynamic_pointer_cast<Linear>(blocks["out_proj"]);
++            const int64_t inner     = heads * head_dim;
++            h3_htp_scale(ctx, qkv_proj, "qkv");
++            auto part = [&](int64_t i, const char* norm_name, ggml_type type) {
++                auto norm = norm_name ? std::dynamic_pointer_cast<H3QKNorm>(blocks[norm_name]) : nullptr;
++                return qkv_proj->forward_fused_rows(ctx, x, i * inner, inner, [&](ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) -> ggml_tensor* {
++                    ggml_tensor* ws = qkv_proj->weight_scale();
++                    if (ws != nullptr && n_lora > 2) {
++                        return nullptr;
++                    }
++                    ggml_tensor* out = ggml_mul_mat_ex_heads(gc, w, x, n_lora, down, up, scale, head_dim, norm ? norm->rope_weight(ctx) : nullptr,
++                                                             norm ? pe : nullptr, norm ? norm->epsilon() : 0.f, type);
++                    out = norm ? ggml_mul_mat_ex_set_rope_part(out) : ggml_mul_mat_ex_set_out_scale(out, v_scale);
++                    return ws != nullptr ? ggml_mul_mat_ex_set_weight_scale(out, ws, nullptr) : out;
++                });
++            };
++            ggml_tensor* q = part(0, "q_norm", GGML_TYPE_F32);
++            ggml_tensor* k = q ? part(1, "k_norm", GGML_TYPE_F16) : nullptr;
++            ggml_tensor* v = k ? part(2, nullptr, GGML_TYPE_F16) : nullptr;
++            ggml_tensor* h = v ? Flux::QKNorm::attend(ctx, q, k, v) : nullptr;
++            if (h == nullptr) {
++                return nullptr;
++            }
++            h3_htp_scale(ctx, out_proj, "out");
++            return out_proj->forward(ctx, ggml_ext_scale(gc, h, 1.f / v_scale));
++        }
++
+         ggml_tensor* forward(GGMLRunnerContext* ctx,
+                              ggml_tensor* x,
+                              ggml_tensor* pe = nullptr) {
+@@ -527,11 +580,66 @@ namespace MiniMaxH3 {
+                                                                             config.uses_adaln_curves());
+         }
+ 
++        // nightmare (dit/293): the block from fused ops, as FLUX.3's (dit/285): NM_H3_FUSED=1; unset, separate ops as before
++        ggml_tensor* forward_fused(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* t_emb, const std::vector<TokenModulationSpan>& segments, ggml_tensor* pe) {
++            static const bool on = [] { const char* e = std::getenv("NM_H3_FUSED"); return e != nullptr && std::string(e) == "1"; }();
++            if (!on || ctx->backend == nullptr || x->ne[2] != 1 || x->ne[3] != 1 || x->type != GGML_TYPE_F32 || !ggml_is_contiguous(x)) {
++                return nullptr;
++            }
++            auto attn        = std::dynamic_pointer_cast<Attention>(blocks["attn"]);
++            auto mlp         = std::dynamic_pointer_cast<MLP>(blocks["mlp"]);
++            auto projection  = std::dynamic_pointer_cast<AdaLayerNormModulation>(blocks["adaln_proj"])->forward(ctx, t_emb);
++            // neighbouring segments of one modulation are one range
++            std::vector<Flux::TokenRange> ranges[2];
++            int64_t at = 0, row = -1;
++            for (const auto& segment : segments) {
++                if (segment.start != at) {
++                    return nullptr;
++                }
++                at = segment.end;
++                if (segment.modulation_row == row) {
++                    ranges[0].back().length += segment.end - segment.start;
++                    ranges[1].back().length += segment.end - segment.start;
++                    continue;
++                }
++                row    = segment.modulation_row;
++                auto m = modulation_row(ctx->ggml_ctx, projection, config.hidden_size, 6, 3, row);
++                for (int half = 0; half < 2; ++half) {
++                    ranges[half].push_back({segment.end - segment.start, Flux::ModulationOut(m[3 * half], m[3 * half + 1], m[3 * half + 2])});
++                }
++            }
++            if (at != x->ne[1]) {
++                return nullptr;
++            }
++            for (int half = 0; half < 2; ++half) {
++                auto norm      = std::dynamic_pointer_cast<RMSNorm>(blocks[half ? "norm2" : "norm1"]);
++                ggml_tensor* h = Flux::modulate_ranges(ctx, norm->forward(ctx, x), ranges[half]);
++                if (h == nullptr) {
++                    return nullptr;
++                }
++                ggml_tensor* update = half ? mlp->forward_fused(ctx, h) : attn->forward_fused(ctx, h, pe);
++                if (update == nullptr && half == 0) {
++                    return nullptr;
++                }
++                if (update == nullptr) {  // a LoRA on fc1: only the MLP stays apart
++                    update = mlp->forward(ctx, h);
++                }
++                x = Flux::gated_residual_ranges(ctx, x, update, ranges[half]);
++                if (x == nullptr) {
++                    return nullptr;
++                }
++            }
++            return x;
++        }
++
+         ggml_tensor* forward(GGMLRunnerContext* ctx,
+                              ggml_tensor* x,
+                              ggml_tensor* t_emb,
+                              const std::vector<TokenModulationSpan>& segments,
+                              ggml_tensor* pe) {
++            if (ggml_tensor* fused = forward_fused(ctx, x, t_emb, segments, pe)) {
++                return fused;
++            }
+             auto norm1 = std::dynamic_pointer_cast<RMSNorm>(blocks["norm1"]);
+             auto norm2 = std::dynamic_pointer_cast<RMSNorm>(blocks["norm2"]);
+             auto attn  = std::dynamic_pointer_cast<Attention>(blocks["attn"]);

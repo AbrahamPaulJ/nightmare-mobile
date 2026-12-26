@@ -35,7 +35,7 @@ jobs:
           cd local-dream
           git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
           G=$PWD/app/src/main/cpp/3rdparty/stable-diffusion.cpp/ggml
-          for p in $(tr -s ' \r' '\n' < ../nightmare/backend-patches/dit/series | grep '^backend-patches/dit/.*\.ggml\.patch$' | grep -v '/291-'); do
+          for p in $(tr -s ' \r' '\n' < ../nightmare/backend-patches/dit/series | grep '^backend-patches/dit/.*\.ggml\.patch$' | sed '/\/291-/,$d'); do  # what comes after 291 is in neither tree
             git -C "$G" apply "$GITHUB_WORKSPACE/nightmare/$p"
           done
           cp -r "$G" "$RUNNER_TEMP/old"; echo "OLD_TREE=$RUNNER_TEMP/old" >> "$GITHUB_ENV"

@@ -231,3 +231,5 @@ backend-patches/dit/280-moss-snapref.sdcpp.patch
 backend-patches/dit/289-vae-decode-whole.sdcpp.patch
 backend-patches/dit/290-qwen21-tiny-decoder.sdcpp.patch
 backend-patches/dit/291-no-wait-over-memory.ggml.patch
+backend-patches/dit/292-mm-ex-part-rope.ggml.patch
+backend-patches/dit/293-h3-fused-block.sdcpp.patch

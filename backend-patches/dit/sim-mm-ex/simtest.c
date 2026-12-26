@@ -138,6 +138,7 @@ static float f8_value(uint8_t b) {
 static int EXACT = 0;
 static int XROW = 0;     // dit/140: rows 10^-3 to 10^3 in size, each judged by itself
 static int NO_ROPE = 0;  // dit/252: a row norm without a rope, no theta at all
+static float IN_SCALE = 1.0f;  // dit/292: SWIGLU's products are held times this; the result is without it
 static int I8 = 0;       // dit/136: the base product on the INT8 HMX; 2: with the rotation
 static float GELU(float x) { return EXACT ? 0.5f * x * (1 + tanhf(0.7978845608f * x * (1 + 0.044715f * x * x))) : x / (1 + expf(-1.702f * x)); }
 
@@ -149,7 +150,7 @@ static struct htp_tensor * as_f16(const float * v, int ne0, int ne1) {
 
 static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int mc, int nc, int n_lora, const int * R, const float * S,
                bool bias, bool f16_lora, int act, bool f16_out) {  // act: enum ggml_mul_mat_ex_act
-    const bool situ = act == 1, rownorm = act == 8, qknorm = act == 3 || act == 7 || rownorm, heads = act == 2 || qknorm, gelu = act == 4 || act == 5, swiglu = act == 6;
+    const bool situ = act == 1, rownorm = act == 8, qknorm = act == 3 || act == 7 || act == 9 || rownorm, heads = act == 2 || qknorm, gelu = act == 4 || act == 5, swiglu = act == 6;
     const int P = situ || swiglu ? 2 : 1, ND = N / P, HD = heads ? 128 : 0, unit = situ || swiglu ? 64 : heads ? HD : 32;
     float * W = calloc((size_t) K * N, 4);
     struct htp_tensor * w;
@@ -241,6 +242,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     if (X_SCALE != 1.0f || WS) {
         memcpy(&o.op_params[act == 6 ? 8 : 6], &X_SCALE, 4);  // dit/173: SWIGLU's is after the activation
     }
+    if (IN_SCALE != 1.0f) memcpy(&o.op_params[6], &IN_SCALE, 4);
     if (WS) {
         struct htp_tensor * t = tens(HTP_TYPE_F32, WS == 2 ? N : 1, 1, 4, (WS == 2 ? N : 1) * 4, (WS == 2 ? N : 1) * 4);
         for (int i = 0; i < (WS == 2 ? N : 1); i++) ((float *) (uintptr_t) t->data)[i] = WS0 * (1.0f + 0.3f * (i % 7));
@@ -371,10 +373,17 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
             }
         } else if (qknorm) {  // the op itself, on [head_dim, heads, tokens]
             struct htp_tensor * q = calloc(1, sizeof(*q)), * e = tens(HTP_TYPE_F32, HD, M, 4, HD * 4, (size_t) N * M * 4);
+            struct htp_tensor * nk = norm;
+            if (act == 9) {  // dit/292: the graph before it: the channels and the weight put in the neighbours' order, then the op
+                float * r = malloc((size_t) N * M * 4); memcpy(r, F, (size_t) N * M * 4);
+                nk = tens(HTP_TYPE_F32, HD, 1, 4, HD * 4, HD * 4);
+                for (int i = 0; i < N * M; i++) { const int c = i % HD, to = c < 48 ? 2 * c : c < 96 ? 2 * (c - 48) + 1 : c; F[i - c + to] = r[i]; if (i < HD) ((float *) (uintptr_t) nk->data)[to] = ((float *) (uintptr_t) norm->data)[c]; }
+                free(r);
+            }
             *q = *full; q->ne[0] = HD; q->ne[1] = N / HD; q->ne[2] = M; q->nb[1] = HD * 4; q->nb[2] = N * 4; q->nb[3] = N * M * 4;
             e->ne[2] = N / HD;
-            struct htp_ops_context k; memset(&k, 0, sizeof(k)); k.ctx = &ctx; k.op = act == 7 ? HTP_OP_QKNORM_ROPE : HTP_OP_QKNORM_ROPE_HALF; k.n_threads = ctx.n_threads;
-            k.src[0] = q; k.src[1] = norm; k.src[2] = theta; k.dst = e; memcpy(&k.op_params[0], &o.op_params[5], 4);
+            struct htp_ops_context k; memset(&k, 0, sizeof(k)); k.ctx = &ctx; k.op = act == 7 || act == 9 ? HTP_OP_QKNORM_ROPE : HTP_OP_QKNORM_ROPE_HALF; k.n_threads = ctx.n_threads;
+            k.src[0] = q; k.src[1] = nk; k.src[2] = theta; k.dst = e; memcpy(&k.op_params[0], &o.op_params[5], 4);
             if (op_qknorm_rope(&k) != HTP_STATUS_OK) printf("FARF qknorm_rope failed\n");
             for (int m = 0; m < M; m++) for (int i = 0; i < N; i++) old[m * N + i] = ((float *) (uintptr_t) e->data)[((size_t) (i / HD) * M + m) * HD + i % HD];
         } else for (int i = 0; i < ND * M; i++) old[i] = gelu ? GELU(F[i]) : F[i];
@@ -442,7 +451,12 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
 #else
             const bool near = act == 7 || rownorm;
 #endif
-            const float a0 = near ? q[2 * j] : q[j], a1 = near ? q[2 * j + 1] : q[j + HD / 2];
+#ifdef CONTROL
+            const bool part = false;
+#else
+            const bool part = act == 9 && j < 48;  // dit/292
+#endif
+            const float a0 = part ? q[j] : near || act == 9 ? q[2 * j] : q[j], a1 = part ? q[j + 48] : near || act == 9 ? q[2 * j + 1] : q[j + HD / 2];
             y[2 * j]     = a0 * t[4 * j] - a1 * t[4 * j + 2];
             y[2 * j + 1] = a0 * t[4 * j + 2] + a1 * t[4 * j];
         }
@@ -454,7 +468,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     }
     if (sim_past) { printf("FARF %d prefetches past the rotary angles\n", sim_past); keep_bad++; }
     const float rel = sqrtf(e2 / r2);
-    const int bad = keep_bad || rc != HTP_STATUS_OK || !(rel < (I8 == 2 ? (swiglu ? 0.085f : 0.06f) : I8 ? (swiglu || (situ && WS) ? 0.015f : 0.012f) : 0.004f))  /* swiglu: two such products multiplied, and no worse than the separate ops below */ || (I8 && !chain) || (chain && !(rel < (I8 ? 1.05f : 1.5f) * sqrtf(o2 / r2 + (I8 ? 1e-4f * l2 / r2 : 0)) + 1e-4f))  /* INT8: 1 % of the LoRA, whose first product is INT8 too (dit/137) */ || (heads && n_bits != 0 && !((rownorm || b) && dmax < 8e-3f * sqrtf(r2 / (ND * M)))  /* dit/252: a bias added in fp16, a norm after the store: one fp16 step of a value 8 times the rms */ && !(WS && !I8) && !(act == 7 && dmax < (f16_out ? 1e-3f : 4e-6f) * sqrtf(r2 / (ND * M))))  /* dit/161: last bits alone */  /* dit/160: fp8's scale is in the HMX's output, not a product after it: the same error, other roundings */;
+    const int bad = keep_bad || rc != HTP_STATUS_OK || !(rel < (I8 == 2 ? (swiglu ? 0.085f : 0.06f) : I8 ? (swiglu || (situ && WS) ? 0.015f : 0.012f) : 0.004f))  /* swiglu: two such products multiplied, and no worse than the separate ops below */ || (I8 && !chain) || (chain && !(rel < (I8 ? 1.05f : 1.5f) * sqrtf(o2 / r2 + (I8 ? 1e-4f * l2 / r2 : 0)) + 1e-4f))  /* INT8: 1 % of the LoRA, whose first product is INT8 too (dit/137) */ || (heads && n_bits != 0 && !((rownorm || b) && dmax < 8e-3f * sqrtf(r2 / (ND * M)))  /* dit/252: a bias added in fp16, a norm after the store: one fp16 step of a value 8 times the rms */ && !(WS && !I8) && !((act == 7 || act == 9) && dmax < (f16_out ? (act == 9 ? 2e-3f : 1e-3f) : 4e-6f) * sqrtf(r2 / (ND * M))))  /* dit/161: last bits alone; 292: one fp16 step of a value 2 to 4 times the rms */  /* dit/160: fp8's scale is in the HMX's output, not a product after it: the same error, other roundings */;
     printf("simtest %s%s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ, at most %.1e of the rms %s\n",
            wtype == HTP_TYPE_Q4_0 ? "q4_0" : wtype == HTP_TYPE_MXFP4 ? "mxfp4" : wtype == HTP_TYPE_F8_E4M3 ? "fp8" : "f16 ", I8 == 2 ? " int8 rotated" : I8 ? " int8" : "", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, act, f16_out ? "f16" : "f32", (unsigned) L.total_bytes,
            (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), chain ? sqrtf(o2 / r2) : -1.0f, n_bits, ND * M, dmax / sqrtf(r2 / (ND * M)), bad ? "WRONG" : "ok");
@@ -575,6 +589,12 @@ int main(void) {
     if (CASE == 80) { NO_ROPE = 1; I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 37, 64, 128, 0, r1, s1, false, false, 7, true); }
     // the prefetch of case 68, in the row norm
     if (CASE == 81) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 78, 64, 128, 0, r1, s1, true, false, 8, false);
+    // dit/292: MiniMax H3: the rope on the halves of 96 of 128 channels, and SWIGLU's products held / 128, alone and with a SCALE after it
+    if (CASE == 82) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 1, r1, s1, false, false, 9, false);
+    if (CASE == 83) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 37, 32, 128, 0, r1, s1, false, false, 9, true);
+    if (CASE == 84) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 9, true); }
+    if (CASE == 85) { IN_SCALE = 1.0f / 128; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 320, 70, 64, 128, 0, r1, s1, false, false, 6, false); }
+    if (CASE == 86) { IN_SCALE = X_SCALE = 1.0f / 128; I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 6, false); }
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }
