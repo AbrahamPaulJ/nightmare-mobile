@@ -66,6 +66,40 @@ class RunFrameScreenshotTest {
         }
     }
 
+    /** ⭐ The melody's count on a 360 dp phone, whole beside the clock: Russian is the longest, at a large font too. */
+    @Test
+    @Config(qualifiers = "ru-w360dp-h640dp-xxhdpi")
+    fun melodyInRussian() = melody("run-frame-melody-ru", 1f)
+
+    @Test
+    @Config(qualifiers = "ru-w360dp-h640dp-xxhdpi")
+    fun melodyInRussianLargeFont() = melody("run-frame-melody-ru-large", 1.5f)
+
+    @Test
+    @Config(qualifiers = "ja-w360dp-h640dp-xxhdpi")
+    fun melodyInJapanese() = melody("run-frame-melody-ja", 1f)
+
+    private fun melody(golden: String, font: Float) = captureRoboImage(filePath = goldenPath(this, golden)) {
+        val density = androidx.compose.ui.platform.LocalDensity.current.density
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density, font),
+        ) {
+            NightmareTheme(darkTheme = true) {
+                Surface {
+                    RunFrame(
+                        RunLogState(
+                            lines = listOf(RunLine("music", "ACE-Music V1 Flash · NPU · 60 s · 15 steps · seed 42")),
+                            now = "ACE-Music V1 Flash", step = 250 to 1500, phase = "writing the melody", startedAtMs = 1L,
+                        ),
+                        aspect = 1f,
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        fullLogOnTap = false,
+                    )
+                }
+            }
+        }
+    }
+
     /**
      * ⭐ A 1024x1024 DiT render at 3/4 with the engine's 128x128 projection come in: the picture fills the frame, the
      * run is one slim line under it (the 1.6.404 walkthrough: the frame hid it).

@@ -234,8 +234,10 @@ data class RunLogState(
      */
     val stepLabel: String?
         get() = step?.takeIf { it.second > 0 && !preparing }?.let { (s, t) ->
-            // ⭐ A phase counts real things (frames), so it says how many: "pose 12/49".
-            phase?.let { "$it $s/$t" }
+            // ⭐ A phase counts real things (frames, a song's tokens), so it says how many: "12/49 · pose".
+            // ⚠ The count comes FIRST, as in the decode's "28/28 · decoding": a line too narrow for all of it cuts the end,
+            // and the end was the number ("writing the melody 250/...", the user, 2026-12-26).
+            phase?.let { "$s/$t · $it" }
                 ?: askedSteps?.takeIf { it + 1 == t && s <= it }?.let { "$s/$it · ${s * 100 / t}%" }
                 ?: "${s * 100 / t}%"
         }
@@ -498,8 +500,10 @@ fun RunLogPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // ⚠ Weighted and wrapping: unweighted, a long name with its count took the whole row and left the clock no width.
             Text(
-                when {
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                text = when {
                     // ⚠ A percentage, not "step n/m" -- see [RunLogState.step].
                     state.now != null && state.stepLabel != null -> "${state.now}  ${state.stepLabel(androidx.compose.ui.platform.LocalContext.current)}"
                     // ⭐ Item 88: a sampler loading and reading its prompt says so, rather than "0/8 · 0%" for 13 s.

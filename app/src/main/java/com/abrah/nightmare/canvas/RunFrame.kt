@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -65,45 +66,75 @@ import com.abrah.nightmare.R
 import com.abrah.nightmare.ui.MeasureTextStyle
 
 private val STEP_LABEL_SIZE = 34.sp
-private val DECODING_WORD_SIZE = 18.sp
+private val WORD_SIZE = 18.sp
 
-/** ⭐ The run frame's big label: the decode's word ([RunLogState.decoding]) in a smaller size after the step count. */
-internal fun stepLabelText(label: String, decodingWord: String, decoding: Boolean, scale: Float = 1f): AnnotatedString {
-    if (!decoding || !label.endsWith(decodingWord)) return AnnotatedString(label)
-    val head = label.removeSuffix(decodingWord).removeSuffix(" · ")
+/** ⭐ The run frame's big label: its [word] (the decode's, or a phase's: "writing the melody") in a smaller size after the count. */
+internal fun stepLabelText(label: String, word: String?, scale: Float = 1f): AnnotatedString {
+    if (word.isNullOrEmpty() || !label.endsWith(word)) return AnnotatedString(label)
+    val head = label.removeSuffix(word).removeSuffix(" · ")
     return buildAnnotatedString {
         append(head)
-        withStyle(SpanStyle(fontSize = DECODING_WORD_SIZE * scale)) { append(if (head.isEmpty()) decodingWord else " · $decodingWord") }
+        withStyle(SpanStyle(fontSize = WORD_SIZE * scale)) { append(if (head.isEmpty()) word else " · $word") }
     }
+}
+
+/**
+ * ⚠ Pure: [label] at the widest its count gets, "3/8 · 33%" as "0/0 · 00%" and "250/1500 · …" as "0000/0000 · …", so the size and the
+ * line break chosen from it hold for every step of a count: nothing jumps at 999 to 1000.
+ */
+internal fun widestLabel(label: String, word: String?, digit: String = "0"): String {
+    val tail = word?.takeIf { it.isNotEmpty() && label.endsWith(it) }.orEmpty()
+    val head = label.removeSuffix(tail)
+    val count = Regex("""^(\d+)/(\d+)""").find(head) ?: return head.replace(Regex("""\d"""), digit) + tail
+    val total = digit.repeat(count.groupValues[2].length)
+    return "$total/$total" + head.substring(count.range.last + 1).replace(Regex("""\d+"""), digit + digit) + tail
 }
 
 /**
  * ⭐ [stepLabelText] on one line in the width it is given, both sizes shrunk together until it fits. The smaller word
  * alone was not enough: `28/28 · декодирование` is 266 dp, and a 320 dp frame leaves 249 to 257 beside the clock.
- * ⚠ The word stops at 11 dp on the screen; only below that does the ellipsis cut it.
+ * ⭐ The word stops at 11 dp on the screen: where it still does not fit, it goes under the count, whole ("Dont obscure text",
+ * the user, 2026-12-26). ⚠ Decided on [widestLabel], never on the count of the moment.
  */
 @Composable
-private fun StepLabel(label: String, decodingWord: String, decoding: Boolean, modifier: Modifier) {
+private fun StepLabel(label: String, word: String?, modifier: Modifier) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val style = LocalTextStyle.current.merge(TextStyle(fontSize = STEP_LABEL_SIZE, fontWeight = FontWeight.SemiBold))
+    // ⚠ The font's digits are not all as wide as its 0.
+    val digit = remember(style, density, measurer) { ('0'..'9').maxByOrNull { measurer.measure("$it".repeat(8), style).size.width }.toString() }
+    val widest = widestLabel(label, word, digit)
     BoxWithConstraints(modifier) {
-        val room = constraints.maxWidth
-        val scale = remember(label, decodingWord, decoding, room, density, style, measurer) {
-            val least = with(density) { 11.dp.toPx() / DECODING_WORD_SIZE.toPx() }.coerceAtMost(1f)
+        // ⚠ A little less than there is: two digits side by side are not exactly the sum of both.
+        val room = constraints.maxWidth - with(density) { 3.dp.roundToPx() }
+        val least = with(density) { 11.dp.toPx() / WORD_SIZE.toPx() }.coerceAtMost(1f)
+        /** The largest scale at which [text] fits, or null when it does not at the smallest. */
+        fun fit(size: androidx.compose.ui.unit.TextUnit, text: (Float) -> AnnotatedString): Float? {
             var s = 1f
-            while (s > least && measurer.measure(
-                    stepLabelText(label, decodingWord, decoding, s), style.copy(fontSize = STEP_LABEL_SIZE * s),
-                    softWrap = false, maxLines = 1,
-                ).size.width > room
-            ) s -= 0.04f
-            s.coerceAtLeast(least)
+            while (true) {
+                if (measurer.measure(text(s), style.copy(fontSize = size * s), softWrap = false, maxLines = 1).size.width <= room) return s
+                if (s <= least) return null
+                s = (s - 0.04f).coerceAtLeast(least)
+            }
         }
-        Text(
-            stepLabelText(label, decodingWord, decoding, scale),
-            style = style, fontSize = STEP_LABEL_SIZE * scale, color = Color.White,
-            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-        )
+        val beside = remember(widest, word, room, density, style, measurer) { fit(STEP_LABEL_SIZE) { stepLabelText(widest, word, it) } }
+        if (beside != null || word.isNullOrEmpty() || !label.endsWith(word) || label == word) {
+            val scale = beside ?: least
+            Text(
+                stepLabelText(label, word, scale),
+                style = style, fontSize = STEP_LABEL_SIZE * scale, color = Color.White,
+                maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            )
+        } else {
+            fun count(of: String) = AnnotatedString(of.removeSuffix(word).removeSuffix(" · "))
+            val (big, small) = remember(widest, word, room, density, style, measurer) {
+                (fit(STEP_LABEL_SIZE) { count(widest) } ?: least) to (fit(WORD_SIZE) { AnnotatedString(word) } ?: least)
+            }
+            Column {
+                Text(count(label), style = style, fontSize = STEP_LABEL_SIZE * big, color = Color.White, maxLines = 1, softWrap = false)
+                Text(word, style = style, fontSize = WORD_SIZE * small, color = Color.White)
+            }
+        }
     }
 }
 
@@ -205,13 +236,21 @@ fun RunFrame(
                 // ⚠ Review accessibility-and-small-screens-6: the label takes what the clock leaves, on one line. It went first,
                 // unweighted, so '28/28 · декодирование' (or English at a large font) wrapped and left the clock no width.
                 Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)) {
-                    val decodingWord = stringResource(R.string.run_decoding)
+                    val word = if (log.decoding) stringResource(R.string.run_decoding)
+                        else log.phase?.let { com.abrah.nightmare.phaseText(androidx.compose.ui.platform.LocalContext.current, it) }
                     StepLabel(
                         log.stepLabel(androidx.compose.ui.platform.LocalContext.current) ?: if (log.preparing) stringResource(R.string.run_preparing) else "…",
-                        decodingWord, log.decoding, Modifier.weight(1f),
+                        word, Modifier.weight(1f).padding(end = 4.dp),
                     )
                     if (log.running && log.startedAtMs > 0L) {
-                        Text(formatMs(now - log.startedAtMs), style = MeasureTextStyle, fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f))
+                        // ⚠ The place of "59m59s" from the start: the clock grew from "9.9s" to "10.0s" to "1m04s", and the label beside it moved.
+                        val clock = MeasureTextStyle.copy(fontSize = 13.sp)
+                        val place = rememberTextMeasurer().measure("00m00s", clock, softWrap = false, maxLines = 1).size.width
+                        Text(
+                            formatMs(now - log.startedAtMs), style = clock, color = Color.White.copy(alpha = 0.8f), maxLines = 1, softWrap = false,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                            modifier = Modifier.widthIn(min = with(LocalDensity.current) { place.toDp() }),
+                        )
                     }
                 }
                 // ⭐ A song being made can be heard before it is finished (live preview); nothing otherwise.
@@ -269,10 +308,11 @@ private fun FormingLine(log: RunLogState, frac: Float?, now: Long, modifier: Mod
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
+            // ⭐ The count first, then the node at work: what does not fit is cut at the end, never the number.
             Text(
-                listOfNotNull(log.now, log.stepLabel(androidx.compose.ui.platform.LocalContext.current)).joinToString("  ").ifEmpty { stringResource(R.string.run_starting) },
+                listOfNotNull(log.stepLabel(androidx.compose.ui.platform.LocalContext.current), log.now).joinToString("  ").ifEmpty { stringResource(R.string.run_starting) },
                 style = MeasureTextStyle, fontSize = 13.sp, color = Color.White,
-                maxLines = 1, modifier = Modifier.weight(1f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp),
             )
             if (log.running && log.startedAtMs > 0L) {
                 Text(formatMs(now - log.startedAtMs), style = MeasureTextStyle, fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f))
