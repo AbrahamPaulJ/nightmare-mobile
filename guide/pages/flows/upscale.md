@@ -1,3 +1,8 @@
+---
+title: "Upscale photos with AI on Android, offline"
+description: "Make a photo larger and sharper on the phone itself with a small upscaler model, and no upload."
+---
+
 # Upscale a photo
 
 *A picture from the gallery, enlarged. No checkpoint involved. The upscaler is its own small

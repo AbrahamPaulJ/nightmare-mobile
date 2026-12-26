@@ -1,8 +1,13 @@
+---
+title: "AI video on Android: Wan 2.2, offline"
+description: "Make clips from text or a photo on the phone with Wan 2.2, Neodragon or MiniMax H3. Which chip each needs, settings and measured times."
+---
+
 # Video
 
 *A prompt, or a prompt and a photo, into a clip. Or your photo moving like a video you choose.*
 
-There are four video models. Install any of them:
+There are six video models. These four make a clip from a prompt or a photo:
 
 | model | makes | needs |
 |---|---|---|
@@ -10,6 +15,10 @@ There are four video models. Install any of them:
 | **Wan 2.2 14B** (about 21 GB; 3.7 GB less beside Wan 2.2 Turbo) | your picture moving, or text to video through a picture first (**Text to video (14B)** below). The best motion and detail, and slow: about 9 minutes for 2 seconds at 480 × 832, 12 minutes for 1 second at 720 × 1280 (faces come out much sharper at the larger size) | Snapdragon 8 Gen 3 or newer, 12 GB of RAM (on an 8 Gen 3, up to 832 × 480) |
 | **MiniMax H3** (17.5 GB; 2.4 GB less beside Krea 2) | a clip **with sound**: speech, sound effects and music made with the picture. On an 8 Elite, up to 10.1 seconds at 384 × 384 and 3 seconds at 832 × 480 (5.2 and 2.3 on an 8 Gen 3). About 6 minutes for 3 seconds at 384 × 384 (**Text to video with sound** below) | Snapdragon 8 Gen 3 or newer, 12 GB of RAM. Not licensed for the EU, the UK, South Korea or the US |
 | **Neodragon** (about 8.6 GB) | 2 seconds at 1024 × 640 in about 25 seconds | Snapdragon 8 Elite or 8 Elite Gen 5 |
+
+The other two do one job each: **Wan 2.2 Fun Control** for [Motion transfer](#motion-transfer), and **MiniMax H3 Reference**
+(14.4 GB on top of MiniMax H3), which keeps the subject of a picture in a new scene, in
+[Text to video with sound](#text-to-video-with-sound-minimax-h3).
 
 Video has its own models; only **Text to video (14B)** also uses your picture model, for its first frame. **Models → Video** lists them all, and **Wan**
 in the family menu has Wan's models on their own page.

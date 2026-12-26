@@ -1,3 +1,8 @@
+---
+title: "Everything the app does, with measured times"
+description: "Every model and tool in Nightmare Mobile for Android, which Snapdragon chip each one needs, and times measured on a Galaxy S25 Ultra."
+---
+
 # Everything it does
 
 The whole list, with measurements (an 8 Elite is a Galaxy S25 Ultra). The rest of this guide explains each one.

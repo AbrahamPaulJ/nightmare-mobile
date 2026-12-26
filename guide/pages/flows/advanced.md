@@ -1,3 +1,8 @@
+---
+title: "LoRA, ControlNet and IP-Adapter on Android"
+description: "Use LoRAs, ControlNet and an IP-Adapter reference picture with SD 1.5 and SDXL on the phone, chosen for each picture."
+---
+
 # Advanced: LoRA, ControlNet and IP-Adapter
 
 *Text to image and image to image on a **Swap** model (SD 1.5 or SDXL), with all three tools on

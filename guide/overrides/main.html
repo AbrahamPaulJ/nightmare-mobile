@@ -1,0 +1,19 @@
+{#- The link preview a chat app or a social site shows for a page: its own title and description, one picture for all. -#}
+{% extends "base.html" %}
+
+{% block extrahead %}
+  {% set preview_title = page.meta.title if page and page.meta and page.meta.title else (page.title if page and page.title else config.site_name) %}
+  {% set preview_text = page.meta.description if page and page.meta and page.meta.description else config.site_description %}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ config.site_name }}">
+  <meta property="og:title" content="{{ preview_title | striptags | e }}">
+  <meta property="og:description" content="{{ preview_text | e }}">
+  {% if page and page.canonical_url %}
+    <meta property="og:url" content="{{ page.canonical_url }}">
+  {% endif %}
+  <meta property="og:image" content="{{ config.site_url }}assets/demo-poster.jpg">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <meta property="og:image:alt" content="Fifteen pictures made on one Galaxy S25 Ultra, each with its model and its render time">
+  <meta name="twitter:card" content="summary_large_image">
+{% endblock %}

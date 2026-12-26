@@ -1,3 +1,8 @@
+---
+title: "Image to image on Android, offline"
+description: "Turn a photo into a new version of itself on the phone, with no upload. How much to change, which model to take, and tips."
+---
+
 # Image to image
 
 *A photo from the gallery, re-imagined at the strength you choose.*

@@ -1,3 +1,8 @@
+---
+title: "Inpaint and outpaint on Android, offline"
+description: "Remove, replace or repair one part of a photo, or extend it past its edges, on the phone itself and with no upload."
+---
+
 # Inpaint
 
 *Paint over part of a photo and only that part is re-imagined.*

@@ -1,8 +1,8 @@
 # The Nightmare user guide: built by .github/workflows/guide.yml and served on GitHub Pages.
 # Local preview:  pip install mkdocs-material  &&  mkdocs serve -f guide/mkdocs.yml
-site_name: Nightmare user guide
+site_name: Nightmare Mobile
 site_url: https://abrahampaulj.github.io/nightmare-mobile/
-site_description: How to use Nightmare Mobile. Image and video generation on your phone's NPU, as a node graph.
+site_description: Free Android app that makes AI pictures, video and music on the phone itself. Offline after the model download, no account. For Snapdragon phones.
 site_author: Abraham Paul Jaison
 repo_url: https://github.com/AbrahamPaulJ/nightmare-mobile
 repo_name: nightmare-mobile
@@ -12,6 +12,8 @@ site_dir: ../site
 
 theme:
   name: material
+  # main.html adds the link preview tags (og:title, og:description, og:image).
+  custom_dir: overrides
   logo: assets/icon.png
   favicon: assets/icon.png
   icon:
@@ -60,6 +62,14 @@ nav:
   - Home: index.md
   - Demo video: demo.md
   - Everything it does: features.md
+  - How do I:
+      - Run FLUX.2 Klein on Android: howto/flux2-klein-android.md
+      - Run Stable Diffusion and SDXL offline: howto/sdxl-offline-android.md
+      - Use ComfyUI-style workflows: howto/comfyui-workflows-android.md
+      - Make AI videos with Wan 2.2: howto/ai-video-android.md
+      - Make songs with ACE-Step: howto/ai-music-android.md
+      - Check which phones can do it: howto/which-phones.md
+      - Compare apps for offline AI images: compare/offline-ai-image-apps-android.md
   - Getting started:
       - start/index.md
       - Install and check your phone: start/install.md

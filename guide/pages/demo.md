@@ -1,3 +1,8 @@
+---
+title: "Demo: 15 AI image models on one Android phone"
+description: "A 65 second video: 15 image models at their real render times on a Galaxy S25 Ultra, then editing, video, music and motion transfer."
+---
+
 # Demo video
 
 Sixty-five seconds of Nightmare on one Galaxy S25 Ultra: 15 text to image models racing at their real render

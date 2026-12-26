@@ -1,9 +1,14 @@
-# Nightmare user guide
+---
+title: "Offline AI image generator for Android, free"
+description: "Nightmare Mobile makes AI pictures, video and music on your Android phone. Free, no account, offline after the model download. For Snapdragon phones."
+---
 
-**Nightmare makes pictures and short videos on your phone, with no internet and no account.**
-Everything runs on the Snapdragon's NPU (its AI chip). You describe what you want, press
-**Run**, and the picture appears on the screen a few seconds to a few minutes later,
-depending on the model.
+# Nightmare Mobile: AI pictures, video and music on your Android phone
+
+**Nightmare Mobile is a free Android app that makes pictures, short videos and songs on the phone itself.** You download a
+model once. After that it works offline, with no account and no upload. It runs on the NPU (the AI chip) of Snapdragon
+phones: you describe what you want, press **Run**, and the picture appears a few seconds to a few minutes later, depending
+on the model.
 
 It works a little differently from most apps: every job is a small **flow** of boxes
 (**nodes**) joined by lines (**wires**): a prompt box, a generator, an output. You never have
@@ -15,15 +20,9 @@ step.
 **[Telegram group](https://t.me/nightmare_mobile)** · **[All releases](https://github.com/AbrahamPaulJ/nightmare-mobile/releases)** ·
 **[Everything it does](features.md)** · **[Report a problem](https://github.com/AbrahamPaulJ/nightmare-mobile/issues)**
 
-!!! note "This guide is a work in progress"
-    It covers everything the app does today, but some pages are still thin and the
-    screenshots are drawn by the app itself rather than taken from a real phone, so pictures
-    show as plain colour blocks. Corrections and requests are welcome on
-    [GitHub](https://github.com/AbrahamPaulJ/nightmare-mobile/issues).
-
 <figure markdown>
   ![The canvas as it first opens: a prompt node, a Text to image node and an output node](img/screen-first-run.png){ .screen }
-  <figcaption>The first screen: a Text to image flow, ready to run.</figcaption>
+  <figcaption>The first screen: a Text to image flow, ready to run. The app draws the screens in this guide itself, so pictures in them are plain blocks of colour.</figcaption>
 </figure>
 
 ## Where to start
@@ -33,7 +32,7 @@ step.
 - **New here?** Start with [Install and check your phone](start/install.md), then
   [Your first picture](start/first-picture.md). Ten minutes, most of it the download.
 - **Want a specific job?** [Flows](flows/index.md) has a page for each: edit a photo, redo
-  one area, enlarge, make a video.
+  one area, enlarge, make a video or a song.
 - **Looking up a setting?** The [Reference](reference/index.md) explains every node, knob and
   Settings switch.
 - **Something went wrong?** [Troubleshooting](troubleshooting.md) covers the common failures.
@@ -51,6 +50,8 @@ step.
 | Make a photo bigger and sharper | Upscale a photo | [Upscale](flows/upscale.md) |
 | Change a photo by instruction ("make it winter") | Image edit | [Image edit](flows/image-edit.md) |
 | A clip of up to 5 seconds from text or a photo | Text / Image to video | [Video](flows/video.md) |
+| Your picture moving like a video you choose | Motion transfer | [Video](flows/video.md#motion-transfer) |
+| A song from a description and your lyrics | Music | [Music](flows/music.md) |
 | Try many seeds or settings at once | any flow + Batch | [Batching](flows/batch.md) |
 
 ## What your phone needs
@@ -62,7 +63,7 @@ step.
 
 | chip | can run |
 |---|---|
-| Snapdragon 888 and newer | SD 1.5 models, upscaling |
+| Snapdragon 888 and newer | SD 1.5 models, upscaling; FLUX.2 Klein 4B and NitroFusion 2 on the graphics chip (GPU), slower than on a newer NPU and not yet timed on the 888 and 8 Gen 1 |
 | Snapdragon 8 Gen 1, 8+ Gen 1 | + Anima DiT (Turbo 1.1, Turbo 1.2b and 2.9B) and MOSS-Image SFT on the NPU through HexAnima's own kernels (being tested on these phones; with the switch off, Anima runs on the CPU, about 15 to 20 minutes at 512), and short Wan 2.2 Turbo clips (experimental) |
 | Snapdragon 8 Gen 2, 8s Gen 3 and newer | + Z-Image, NitroFusion 2, FLUX.2 Klein 4B and 9B, Anima DiT with Character from one picture (experimental below the 8 Elite), SD 1.5 Swap (not on the 8s Gen 3, 7 Gen 4 or 7+ Gen 3), Iris (on the 8s Gen 4, 8s Gen 3 and 7 Gen 4 with the NPU's matrix unit in its 8-bit mode, checked at every start, or off if that check fails: right pictures, but slower; Iris is not offered there); MOSS-Image and Wan 2.2 video (both experimental on these chips); on the 8 Gen 2 and 7+ Gen 3 also Qwen Image 2.1 Turbo (experimental) |
 | Snapdragon 8 Gen 3 and newer | + SDXL, Anima (12 GB), Qwen Image, MOSS-Image, FLUX.3 Klein, Image edit, Wan 2.2 video and Motion transfer; with 12 GB also Krea 2, Fibo 2.0, MiniMax H3 (video with sound), MiniMax H3 Image and Wan 2.2 14B |
@@ -78,6 +79,8 @@ The app checks your chip itself and says plainly when a model or flow cannot run
 
 ## Privacy
 
-Nothing you type or make leaves the phone. There is no account, no analytics and no upload.
-The app only goes online to download a model you asked for, and a picture only leaves when you
-share it yourself.
+Pictures, video and music are made on the phone. There is no account, no analytics and no upload, and a
+picture only leaves when you share it yourself. The app goes online only for things you ask for: to
+download a model or LoRA, to search CivitAI or Hugging Face for one (your search words go to that
+site), and for [Chat](reference/agent.md), if you turn it on with your own key (your messages go to the provider you
+chose). More in the [Privacy policy](privacy.md).

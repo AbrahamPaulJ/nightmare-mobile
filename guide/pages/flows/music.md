@@ -1,3 +1,8 @@
+---
+title: "AI songs on Android: ACE-Step, offline"
+description: "Make a song from a description and your own lyrics on the phone with ACE-Step 1.5, YuE2 or ACE-Music V1 Flash. Steps, settings and times."
+---
+
 # Music
 
 *A song from a description and your lyrics, made on the phone's NPU.*

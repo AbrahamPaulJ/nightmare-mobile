@@ -1,3 +1,8 @@
+---
+title: "Text to image on Android, offline"
+description: "How to turn a description into a picture on the phone: prompts for SD 1.5, SDXL, FLUX.2 and Z-Image, sizes, steps and settings."
+---
+
 # Text to image
 
 *A prompt in, a picture out. The one to start with.*
@@ -83,10 +88,10 @@ Roughly, on a Snapdragon 8 Elite:
 | SD 1.5 (512) | a few seconds |
 | SDXL, Anima | tens of seconds to over a minute |
 | Anima DiT (Turbo, 8 steps) | a little over half a minute at 1024 |
-| FLUX.2 Klein 4B (4 steps) | under a minute |
-| FLUX.2 Klein 9B (4 steps, 768²) | about a minute |
+| FLUX.2 Klein 4B (4 steps, 1024²) | about 21 seconds |
+| FLUX.2 Klein 9B (4 steps, 1024²) | about 41 seconds |
 | Qwen Image 2.1 (20 steps, 1024²) | about 4 minutes |
-| Qwen Image 2.1 Turbo (8 steps, 1024²) | under 2 minutes |
+| Qwen Image 2.1 Turbo (8 steps, 1024²) | about a minute |
 
 The first Run after choosing a model also loads it, which adds a few seconds (more for the
 large ones).

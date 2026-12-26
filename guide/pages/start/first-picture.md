@@ -1,3 +1,8 @@
+---
+title: "Make your first AI picture on Android"
+description: "Download one model of about 1 GB, open a ready flow, press Run: your first AI picture made on the phone itself, step by step."
+---
+
 # Your first picture
 
 This walkthrough uses **AbsoluteReality**, a realistic SD 1.5 model that runs on every
