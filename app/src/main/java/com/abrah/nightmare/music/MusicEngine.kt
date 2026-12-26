@@ -30,7 +30,7 @@ object MusicEngine {
     const val TRANSCRIBE = "yue-transcribe"
 
     /**
-     * ⭐ The CI run the files come from (private branch `ace-ci`: acestep.cpp `973517b` + ggml-hexagon, patches 001-012);
+     * ⭐ The CI run the files come from (private branch `ace-ci`: acestep.cpp `973517b` + ggml-hexagon, patches 001-015);
      * the version stamp. 004: SIN on the NPU, so the VAE's snake stays there (3 min: 159 s to 129 s on the S25). 005:
      * `ACE_MLP_SCALE` ([MusicNode]), the fp16 guard that lets the CondEncoder run on HTP0 (`docs/MUSIC.md` §8). 006:
      * `ACE_PREVIEW_PCM`, each VAE tile's audio for the live preview ([MusicPreview]). 007: a LoRA merged on the CPU (on
@@ -39,11 +39,13 @@ object MusicEngine {
      * scale on the planner's single steps. 011: weights larger than the NPU's address space are mapped in turns (XL and YuE2 on
      * v75 and v73, `docs/MUSIC.md` §12); host code only, the skels are byte for byte run 50301378137's. 012: `ace-synth` and `ace-lm` leave
      * through `_exit` once their output is closed, so exit() never runs the static destructors with the NPU session open (an exit 139
-     * after "All done" on v81, TG-017, `docs/MUSIC.md` §0c); host code only again. `yue-synth` and `yue-transcribe` (covers) from `yue-ci` run
+     * after "All done" on v81, TG-017, `docs/MUSIC.md` §0c); host code only again. 013 to 015: matmul, attention and 1D convolution on the
+     * INT8 matrix unit, on only with [MusicNode.INT8_ENV] (`docs/MUSIC.md` §13); without it an S25's song is byte for byte the one of run
+     * 51495063877, YuE2's too. Each start on the NPU prints a self-test ([MusicNode.wrongUnit]). `yue-synth` and `yue-transcribe` (covers) from `yue-ci` run
      * 51491233958 (005 is ace's 011; patch 002 `YUE_PREVIEW_PCM`, 003 the LoRA merge on the CPU, 004 a slip of the beat costs its beat and not the
      * cover, TG-056; 006 is ace's 012, the `_exit`).
      */
-    const val BUILD = "ace-ci-51495063877"
+    const val BUILD = "ace-ci-51776487689"
 
     /**
      * Every file, its exact size and sha256 as CI built it (`tools/stage_music_engine.py` checks them when staging).
@@ -52,14 +54,14 @@ object MusicEngine {
      * byte for byte (`keepDebugSymbols`), so their sizes hold on the phone.
      */
     internal val FILES: List<Triple<String, Long, String>> = listOf(
-        Triple(MAIN, 28_263_800L, "1e27cb66ae69257424cb6f3706a29c4a7fa0ebe944e8a7d96deccd87d395eff8"),
-        Triple(LM, 27_370_512L, "214ed6ebe3c941dc763cb70a19c34e7b04c3cb10d5b4d1b0c4e59c0b1005d446"),
+        Triple(MAIN, 28_333_360L, "d9438a6ca4d4be5ef408b5e7013b1a45a2a935872c5409f6e0a8e049eae8769e"),
+        Triple(LM, 27_540_200L, "823638118f1667a7a42b53c031bd45c60b93af2d20e786faa960b8a5896f1a0a"),
         Triple(YUE, 27_179_832L, "db2ee07cba235ba5ef1b9c69ea5f714b44b28bfd839ac9f5d4fd06a868604237"),
         Triple(TRANSCRIBE, 25_572_848L, "1e8e19195ca78acc4955926b3008a6ba905628657988928d337d4d2d42fd1cb6"),
-        Triple("libggml-htp-v73.so", 966_248L, "e32c9f3998972f44ce4ecd48a024e732bf3cc1ceb2511378feac5517fbd9af80"),
-        Triple("libggml-htp-v75.so", 966_248L, "a6d22446c95b6c9f19e927bf50fa7843164cc876c159066cab9b60ea3f7311b9"),
-        Triple("libggml-htp-v79.so", 986_824L, "8b5c2de602eed54436e0d1ec020084e2ed64541e2e6bb688d566e426d7c66a0b"),
-        Triple("libggml-htp-v81.so", 999_144L, "fa2def334fbb99164ea4f8bbcae61d7f771a410a57360c05928fa0312a21e47e"),
+        Triple("libggml-htp-v73.so", 1_063_496L, "fbad3966e5d719e49c9cdd2066560251e4d13b4554babf5cc60317aab0b3a958"),
+        Triple("libggml-htp-v75.so", 1_063_496L, "b0daf0c699093e41faa0ad16f7e191bec1b5f8bea2dcc10547ac2f5850e6b7c7"),
+        Triple("libggml-htp-v79.so", 1_088_136L, "c4f254eb37e06b2f7c610ce2abd07dea7f4d6bd7ad3ccf618daba020d11f95e0"),
+        Triple("libggml-htp-v81.so", 1_100_456L, "fe4ee4731a28001567cb28347bad4385b8bb8782f762e7f873553fc6df931679"),
     )
 
     /**

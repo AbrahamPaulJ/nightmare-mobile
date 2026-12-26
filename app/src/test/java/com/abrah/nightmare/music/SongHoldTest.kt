@@ -122,8 +122,10 @@ class SongHoldTest {
     /** ⚠ Every engine starts in [MusicNode.runEngine], under [MusicNode.render], the one way in: a real call takes the hold and gives it back. */
     @Test
     fun aSongIsMadeInsideItsHold() {
-        val src = File("src/main/java/com/abrah/nightmare/music/MusicNode.kt").readText()
-        assertTrue("render holds", "making { SongHold.during(context) { renderSong(context, r, images, say, onProgress) } }" in src)
+        val src = File("src/main/java/com/abrah/nightmare/music/MusicNode.kt").readText().replace("\r\n", "\n")
+        // ⭐ The hold is around every launch, so a song that takes the next route ([MusicNode.routed]) is never without one.
+        assertTrue("render holds", Regex("""making \{\n\s+SongHold\.during\(context\) \{\n\s+routed\(\{ e ->""").containsMatchIn(src))
+        assertEquals("one call from inside it, and the song's own second try", 2, Regex("""(?<!fun )renderSong\(context""").findAll(src).count())
         assertEquals("one place starts an engine", 1, Regex("ProcessBuilder\\(").findAll(src).count())
         for (f in listOf("renderSong", "renderYue", "renderFlash", "transcribe", "runEngine")) assertTrue("$f has no other way in", "private suspend fun $f(" in src)
     }

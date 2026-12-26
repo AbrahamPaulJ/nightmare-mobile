@@ -210,7 +210,15 @@ object DeviceProbe {
          * an fp16 read WRONG on a real phone counts: [DIT_FP16_WRONG_SOCS] by name, or this phone's own self-test ([hmxBad]). ⚠ Not the rest
          * of [NO_FP16_SOCS] (7+ Gen 3, 7s Gen 3): that is Qualcomm's compiler about QNN contexts, and must not take a working NPU route away.
          */
-        val musicNpuWrong: Boolean get() = ditNoHmx
+        val musicNpuWrong: Boolean get() = ditNoHmx || musicHmxBad
+
+        /**
+         * ⭐⭐ ...and of those, the chips where ACE-Step 1.5 is made on the INT8 matrix unit (engine patches 013 to 015, `docs/MUSIC.md` §13):
+         * the 8s Gen 3, 8s Gen 4, 7 Gen 4, and any v73 to v81 chip whose fp16 self-test failed, until an INT8 self-test fails here, the
+         * music engine's ([musicI8Bad]) or the picture engine's ([hmxI8Bad]). Then the CPU, as before. ⚠ Only ACE-Step: XL and YuE2 have
+         * not run in INT8, and Flash is another engine. ⚠ Measured on an S25 held to an 8s chip's settings; no real 8s phone has run it.
+         */
+        val musicInt8: Boolean get() = musicNpuWrong && qualcomm && arch in I8_HMX_ARCHES && !hmxI8Bad && !musicI8Bad && Prefs.ditInt8Hmx
 
         /** ⚠ The APK has to carry this arch's Skel, or NPU init fails whatever the model. */
         val staged: Boolean get() = arch in STAGED_ARCHES || arch in PACK_ARCHES
@@ -291,6 +299,25 @@ object DeviceProbe {
         private set
     private const val HMX_I8_BAD_KEY = "hmx_i8_self_test_bad"
 
+    /**
+     * ⭐ The MUSIC engine's own self-tests failed on this phone: its fp16 matrix unit ([musicHmxBad]) or its INT8 one ([musicI8Bad]). Kept
+     * per phone, as [hmxBad]. ⚠ Apart from the picture engine's two on purpose: another engine and other kernels, so a fault in them must
+     * not take a picture model off its NPU.
+     */
+    @Volatile
+    var musicHmxBad: Boolean = false
+        private set
+
+    @Volatile
+    var musicI8Bad: Boolean = false
+        private set
+    private const val MUSIC_HMX_BAD_KEY = "music_hmx_self_test_bad"
+    private const val MUSIC_I8_BAD_KEY = "music_hmx_i8_self_test_bad"
+
+    /** ⚠ Tests only. */
+    @androidx.annotation.VisibleForTesting
+    internal fun musicBadForTest(fp16: Boolean, int8: Boolean) { musicHmxBad = fp16; musicI8Bad = int8 }
+
     /** ⚠ Tests only. */
     @androidx.annotation.VisibleForTesting
     internal fun hmxI8BadForTest(bad: Boolean) { hmxI8Bad = bad }
@@ -300,6 +327,8 @@ object DeviceProbe {
         val prefs = context.getSharedPreferences(HMX_PREFS, Context.MODE_PRIVATE)
         hmxBad = prefs.getBoolean(HMX_BAD_KEY, false)
         hmxI8Bad = prefs.getBoolean(HMX_I8_BAD_KEY, false)
+        musicHmxBad = prefs.getBoolean(MUSIC_HMX_BAD_KEY, false)
+        musicI8Bad = prefs.getBoolean(MUSIC_I8_BAD_KEY, false)
         // ⚠⚠ Saved #8083, GitHub #123 (2026-11-15): three 8 Gen 3 phones had learned 1.25 GiB, below one block of Z-Image
         // (1.52 GB) and Krea 2 (1.41 GB), so every DiT run failed in segment 1. A cap under today's floor is lifted to it.
         ditMapCap = prefs.getString(DIT_MAP_CAP_KEY, null)?.let { stored ->
@@ -401,6 +430,15 @@ object DeviceProbe {
         context.getSharedPreferences(HMX_PREFS, Context.MODE_PRIVATE).edit().putBoolean(HMX_BAD_KEY, true).apply()
         Log.w(TAG, "HMX self-test failed on ${soc()}: DiT models run with HMX off from now on ($verdict)")
         return true
+    }
+
+    /** ⭐ The music engine's self-test said this unit is wrong ([int8], else fp16): remembered for music alone ([musicHmxBad], [musicI8Bad]). */
+    fun recordMusicSelfTest(context: Context, int8: Boolean, verdict: String) {
+        if (int8) musicI8Bad = true else musicHmxBad = true
+        RenderSettings.changed() // ⚠ The song's route changes with it: the next Run makes it again.
+        context.getSharedPreferences(HMX_PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(if (int8) MUSIC_I8_BAD_KEY else MUSIC_HMX_BAD_KEY, true).apply()
+        Log.w(TAG, "the music engine's self-test failed on ${soc()}: songs take another route from now on ($verdict)")
     }
 
     /** ⭐ The int8 self-test said this INT8 HMX is wrong ([BackendProcess.engineNpuLine]'s "hmx8"): remembered. True when NEW. */

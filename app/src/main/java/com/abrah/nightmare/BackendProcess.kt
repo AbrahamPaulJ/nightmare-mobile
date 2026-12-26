@@ -949,7 +949,13 @@ object BackendProcess {
      * v79 phone, which is how an 8 Gen 3 render is reproduced on the S25; `docs/DIT.md` §9e).
      */
     private fun readDitEnvOverride(context: Context): Map<String, String> =
-        readDiagnosticFile(context, "nightmare-dit-env.txt").orEmpty().lineSequence()
+        diagnosticEnvFile(context, "nightmare-dit-env.txt")
+
+    /** ⚠ Diagnostic: `nightmare-music-env.txt`, the same for the music engines (`GGML_HEXAGON_ARCH=73`: the S25 as an 8s chip, `docs/MUSIC.md` §13). */
+    internal fun readMusicEnvOverride(context: Context): Map<String, String> = diagnosticEnvFile(context, "nightmare-music-env.txt")
+
+    private fun diagnosticEnvFile(context: Context, name: String): Map<String, String> =
+        readDiagnosticFile(context, name).orEmpty().lineSequence()
             .mapNotNull { line -> line.trim().split('=', limit = 2).takeIf { it.size == 2 && it[0].isNotBlank() } }
             .associate { (k, v) -> k.trim() to v.trim() }
 

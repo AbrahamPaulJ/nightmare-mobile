@@ -13,7 +13,8 @@ internal object MusicLog {
     const val KEPT = "made before with the same settings: the kept song is used"
 
     /** ⚠ Pure: an engine's `--device` as Run on names it. */
-    fun where(device: String): String = if (device.startsWith("HTP")) "NPU" else device
+    fun where(device: String, int8: Boolean = false): String =
+        if (!device.startsWith("HTP")) device else if (int8) "NPU INT8" else "NPU"
 
     /** ⚠ Pure: a song's params in the order every model's line has them; [how] is the model's own part. */
     fun params(r: MusicAudio.Request, how: String): List<String> = listOfNotNull(

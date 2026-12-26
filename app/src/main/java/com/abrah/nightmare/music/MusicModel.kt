@@ -107,8 +107,9 @@ object MusicModel {
     /**
      * ⚠⚠ Pure: an NPU the music engines would run on and get wrong. [noFp16Hmx] is
      * [com.abrah.nightmare.DeviceProbe.Caps.musicNpuWrong]: the chips without fp16 ([com.abrah.nightmare.DeviceProbe.NO_FP16_SOCS]; the 8s Gen 3's and 8s Gen 4's HMX returns zeros), and any
-     * phone whose picture engine's self-test failed. These engines run every matmul there, with no self-test and no INT8 route, and they
-     * raise a song to full level at the end, so it would come out as loud noise (`docs/MUSIC.md` §12).
+     * phone where the picture engine's self-test or the music engine's own failed. On fp16 a song there comes out as loud noise, since it is
+     * raised to full level at the end (`docs/MUSIC.md` §12). ACE-Step has an INT8 route for them ([MusicNode.Route.INT8]); YuE2, its covers,
+     * XL and Flash have none.
      */
     fun npuWrong(arch: Int, noFp16Hmx: Boolean): Boolean = noFp16Hmx && arch in 73..81
 
