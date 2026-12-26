@@ -1,5 +1,5 @@
 # Adds story.cpp to the engine's own Android build: dit-engine.yml with
-#   extra_target=story  cmake_args=-DCMAKE_PROJECT_INCLUDE=$GITHUB_WORKSPACE/backend-patches/dit/tests/298-keep-encoded/phone.cmake
+#   extra_target=story  cmake_args=-DCMAKE_PROJECT_INCLUDE=$GITHUB_WORKSPACE/nightmare/backend-patches/dit/tests/298-keep-encoded/phone.cmake
 if(PROJECT_NAME STREQUAL "dit_engine")
     set(NM_STORY "${CMAKE_CURRENT_LIST_DIR}/story.cpp")
     function(nm_add_story)
