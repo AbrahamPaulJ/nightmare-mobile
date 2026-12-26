@@ -1657,7 +1657,10 @@
     <string name="snapref_two_hint">그림마다 인물 한 명. 프롬프트에 누가 있는지(1girl, 1boy 또는 2girls)와 서 있는 위치를 적고 \"solo\"는 빼세요. 옷이 섞일 수 있으니 적어 주세요.</string>
     <string name="wan_follow_picture">클립은 내 그림의 모양을 따릅니다; 이것은 픽셀 수를 정합니다(빠르게 볼 때는 832x480만큼, 선명한 얼굴에는 1280x720만큼).</string>
     <string name="video_model_h3">MiniMax H3 (소리 포함)</string>
-    <string name="h3_about">소리가 있는 비디오: 말, 효과음, 음악을 그림과 함께 MiniMax H3(FastH3, 4스텝)가 만듭니다. 프롬프트로, 또는 내 사진을 첫 프레임으로. 8 Elite에서 384x384 3초에 약 6분, 832x480에 13분. 8 Gen 3 이상, RAM 12 GB. 17.5 GB 다운로드; Krea 2가 설치돼 있으면 2.4 GB 텍스트 인코더를 공유합니다. MiniMax H3 Community License: 유럽연합, 영국, 한국, 미국에서 사용할 수 없습니다. Wi-Fi를 쓰세요.</string>
+    <string name="h3_about">소리가 있는 비디오: 말, 효과음, 음악을 그림과 함께 MiniMax H3(4스텝)가 만듭니다. 프롬프트로, 또는 내 사진을 첫 프레임으로. 8 Elite에서 384x384 3초에 약 6분, 832x480에 13분. 8 Gen 3 이상, RAM 12 GB. 17.5 GB 다운로드; Krea 2가 설치돼 있으면 2.4 GB 텍스트 인코더를 공유합니다. MiniMax H3 Community License: 유럽연합, 영국, 한국, 미국에서 사용할 수 없습니다. Wi-Fi를 쓰세요.</string>
+    <string name="h3_update_note">새 버전이 있습니다. 미세한 질감이 프레임마다 바뀌지 않고 유지됩니다. %1$s 다운로드</string>
+    <string name="update">업데이트</string>
+    <string name="phase_waiting_render">생성이 끝나기를 기다리는 중</string>
     <string name="h3_ref_about">내 그림의 피사체를 새 장면에 유지하며 소리까지 있는 비디오: MiniMax H3 노드의 참조에 그림을 연결하고 무슨 일이 일어나는지 말하세요. MiniMax H3의 참조 모델(Ref2VA, 4스텝); MiniMax H3의 다른 파일을 쓰므로 MiniMax H3를 먼저 설치하세요. 한 번에 한 구간, 첫 프레임과 참조 중 하나만. MiniMax H3보다 약 1.5~2.5배 느립니다, 매 실행에 2 GB LoRA가 얹히기 때문입니다: 내 피사체를 새 장면에 유지할 때만 쓰세요(8 Elite에서 384x384 1.6초 클립이 약 8분, 참조가 없으면 3분).</string>
     <string name="h3_ref_slower">참조가 연결됨: 이 클립은 MiniMax H3 Reference로 실행되어 일반 MiniMax H3보다 약 1.5~2.5배 느립니다(매 실행에 2 GB LoRA가 얹힘). 더 빠른 클립을 원하면 참조를 빼세요.</string>
     <string name="mb_powered_h3">Powered by MiniMax H3</string>

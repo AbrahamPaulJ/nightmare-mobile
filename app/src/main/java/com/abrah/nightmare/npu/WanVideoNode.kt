@@ -654,8 +654,8 @@ object WanVideoNode : NodeType {
     )
 
     /**
-     * ⭐ MiniMax H3 ([H3Node], `docs/MINIMAX-H3.md` §5b and §5d): 24 fps, euler on the engine's own FastH3 schedule
-     * (`dit/072`'s knots: no sigmas sent), 32 px tokens (16x VAE, patch 2), 384 to 1344 a side within ComfyUI's
+     * ⭐ MiniMax H3 ([H3Node], `docs/MINIMAX-H3.md` §5b and §5d): 24 fps, euler on the engine's own 4-step schedule
+     * (`dit/072`'s knots: no sigmas sent; the turbo file's shift is [ModelCatalog.videoShift]), 32 px tokens (16x VAE, patch 2), 384 to 1344 a side within ComfyUI's
      * 768x1344 cap, 5 s at most (124 frames, 384x384 measured at 716 s). Always streamed at a budget ([memoryBudget]).
      * ~300 KB of compute a token: 2,482 MB at 1152x640 1.6 s (8,640 tokens), 1,811 MB at 768x1344 0.9 s (7,056).
      * Its video VAE decodes whole frames in its own temporal chunks (`#2103`), so no spatial tile.
@@ -998,6 +998,8 @@ object WanVideoNode : NodeType {
         val heldOne = keepColours.takeIf { partCount == 1 && driving == null && frames > 1 && WanParts.holds(node.type, 1, startPng != null) }
         // ⚠ The decode's spatial tile changes the frames (a little), so it is part of the clip's key.
         val vaeTile = com.abrah.nightmare.BackendProcess.readWanVaeTileOverride(android) ?: vaeTileFor(w, h, prof)
+        // ⭐ MiniMax H3's two files want two schedules: read off the file that is here, once for the whole clip.
+        val flowShift = ModelCatalog.videoShift(spec, spec.dir(android))
         // ⚠ A content address of everything the clip is made from, as [VideoSampleNode] does.
         val key = sha1(
             (listOf(
@@ -1008,6 +1010,8 @@ object WanVideoNode : NodeType {
                 // seed and size named one file. Turbo's and Fun's keys stay as they were (their cached clips).
                 // ⚠ By the node, not by [profileOf]: Turbo's on an 8 Gen 2 or 8 Gen 1 is another profile of the same model.
                 modelInKey(node.type, spec.id),
+                // ⚠ The file, for H3: after an update the same prompt and seed gave back the older file's clip.
+                flowShift?.let { "flow_shift=$it" },
                 vaeTile.takeIf { it > 0 }?.let { "vae_tile=$it" },
                 "smooth=2x".takeIf { smooth },
                 // ⭐ Parts: their count, prompts and colour lock make different frames.
@@ -1123,7 +1127,7 @@ object WanVideoNode : NodeType {
         val clip = try { com.abrah.nightmare.BatteryHeat.watch(android, com.abrah.nightmare.Prefs.heatPause, ctx, { Ops.pauseVideo(it) }) {
         if ((motion == null || plan == null) && partCount > 1) runParts(
             ctx, node, spec, arch, partCount, partPrompts, keepColours, neg.text, used, w, h, clipFrames, fps, prof,
-            startPng, clipLoras, vaeTile, dir, key, raw, ::unwrap,
+            startPng, clipLoras, vaeTile, flowShift, dir, key, raw, ::unwrap,
         ) else if (motion == null || plan == null) ClipFrames.resume(marker, raw, 1, w * h * 3L, HEADER_BYTES)?.let { (_, made) ->
             ctx.say("  the frames were made by an earlier run")
             Ops.Clip(raw.absolutePath, made, w, h, fps, 0L, audioPath = rawSound.takeIf { it.isFile }?.absolutePath)
@@ -1137,6 +1141,7 @@ object WanVideoNode : NodeType {
                 onProgress = { pr -> ctx.onProgress(pr) },
                 vaeTileSize = vaeTile,
                 refPng = h3Ref,
+                flowShift = flowShift,
             ),
             raw,
         ).also { c ->
@@ -1396,7 +1401,7 @@ object WanVideoNode : NodeType {
     private suspend fun runParts(
         ctx: NodeCtx, node: Node, spec: com.abrah.nightmare.ModelSpec, arch: Int, n: Int, prompts: List<String>,
         keepColours: Boolean, negative: String, used: Long, w: Int, h: Int, frames: Int, fps: Int, prof: WanProfile,
-        startPng: ByteArray?, loras: List<Pair<String, Double>>, vaeTile: Int, dir: File, key: String, raw: File,
+        startPng: ByteArray?, loras: List<Pair<String, Double>>, vaeTile: Int, flowShift: Double?, dir: File, key: String, raw: File,
         unwrap: (Ops.Result<Ops.Clip>, File) -> Ops.Clip,
     ): Ops.Clip {
         val bytes = w * h * 3
@@ -1455,6 +1460,7 @@ object WanVideoNode : NodeType {
                             tilingArgs = if (prof.sound) "" else prof.tiling, out = partRaw.absolutePath, startPng = start, loras = loras,
                             onProgress = { pr -> ctx.onProgress(pr) },
                             vaeTileSize = vaeTile,
+                            flowShift = flowShift,
                         ),
                         partRaw,
                     )

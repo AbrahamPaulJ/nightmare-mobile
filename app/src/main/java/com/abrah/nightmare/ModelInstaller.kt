@@ -72,6 +72,11 @@ object ModelInstaller {
         build: Build,
         onProgress: (Progress) -> Unit,
         isCancelled: () -> Boolean = { false },
+        /**
+         * ⭐ The newer build over an installed older one ([ModelSpec.updateBytes]), only ever on the person's tap: without it an
+         * install takes the older one as it is. The old file is there until the new one is whole and checked.
+         */
+        update: Boolean = false,
     ) {
         // ⚠⚠⚠ ONE install per model, across every caller. The Models tab
         // guards its own button, but the headless `model_install` op does not
@@ -82,7 +87,7 @@ object ModelInstaller {
         // caller fails at once rather than waiting behind a 7 GB download.
         if (!inFlight.add(spec.id)) throw IOException("${spec.label} is already downloading")
         try {
-            installOnce(context, spec, build, onProgress, isCancelled)
+            installOnce(context, spec, build, onProgress, isCancelled, update)
         } finally {
             inFlight.remove(spec.id)
         }
@@ -100,6 +105,7 @@ object ModelInstaller {
         build: Build,
         onProgress: (Progress) -> Unit,
         isCancelled: () -> Boolean,
+        update: Boolean,
     ) {
         // ⚠ OUR folder, always — never Local Dream's, even when its copy is the one in use.
         val modelDir = spec.ownDir(context).apply { mkdirs() }
@@ -120,14 +126,15 @@ object ModelInstaller {
             BackendProcess.runtimeDir(context), DeviceProbe.runtimeLibs(QnnPack.FILES.keys.toList()),
         )
         // ⭐ Less what a donor model holds whole ([ModelSpec.partsFrom]: Fun Control's umT5 and TAEHV).
-        val fetchList = spec.toFetch(context)
+        // ⭐ An update's bar counts what it downloads, not the parts that stay.
+        val fetchList = spec.toFetch(context).let { l -> if (update) spec.missingPreferred(context).let { m -> l.filter { it.name in m } } else l }
         // ⚠⚠ What the spec calls MISSING, not every file whose size differs from the catalogue's. A user-swapped
         // `llm.gguf` its header proves whole, or a bring-your-own `dit.safetensors`, passes [ModelSpec.missing] at
         // another size; fetched again, the smaller one was Range-resumed into a file of the official LENGTH made of
         // two files' bytes (it then passed the size check and rendered garbage), the larger one deleted as junk
         // (a 6 GB fine-tune). Repair pressed for a missing VAE must touch the VAE only. ⚠ `null` = the spec reads
         // another folder (Local Dream's): fetch as before, nothing of the user's is in ours.
-        val missingNow = if (spec.dir(context) == modelDir) spec.missing(context).toSet() else null
+        val missingNow = if (spec.dir(context) == modelDir) (if (update) spec.missingPreferred(context) else spec.missing(context)).toSet() else null
         val wanted = { f: RemoteFile -> missingNow == null || f.name in missingNow }
         val packageTotal = runtimeBytes + engineBytes + fetchList.sumOf { maxOf(it.bytes, it.sourceBytes) }
         if (runtimeBytes > 0) {
@@ -173,7 +180,9 @@ object ModelInstaller {
                 if (!wanted(f)) {
                     Log.i(TAG, "kept ${f.name} (${out.length()} bytes): the spec accepts it as it is")
                 } else if (convert == null) {
-                    checked(f, out, isCancelled) { to ->
+                    checked(f, out, isCancelled, { move ->
+                        if (update) whenIdle(spec, { onProgress(Progress("waiting for the render to end", before + f.bytes, total)) }, isCancelled, move) else move()
+                    }) { to ->
                         fetchWithFallback(f.url, f.fallbackUrl, to, f.bytes, "downloading", { p ->
                             onProgress(Progress(p.phase, before + p.done, total))
                         }, isCancelled)
@@ -212,7 +221,7 @@ object ModelInstaller {
                 }
                 before += maxOf(f.bytes, f.sourceBytes)
             }
-            val missing = spec.missing(context)
+            val missing = if (update) spec.missingPreferred(context) else spec.missing(context)
             if (missing.isNotEmpty()) {
                 throw IOException("install incomplete, still missing: ${missing.joinToString()}")
             }
@@ -335,15 +344,47 @@ object ModelInstaller {
     /** Where [checked] downloads a file that has a [RemoteFile.sha256]. */
     internal fun unchecked(out: File) = File(out.path + ".unchecked")
 
-    /** What [f] still needs on the disk: its size without what a stopped download of it holds, under either name. */
+    /**
+     * What [f] still needs on the disk: its size without what a stopped download of it holds. ⚠ A file with a [RemoteFile.sha256] is
+     * downloaded under its other name only ([checked]), so what lies under [out] is another file's: MiniMax H3's older DiT is the
+     * LARGER one, and an update over it asked for no room at all.
+     */
     internal fun toFetch(f: RemoteFile, out: File): Long =
-        (f.bytes - maxOf(partialBytes(out), if (f.sha256 != null) partialBytes(unchecked(out)) else 0L)).coerceAtLeast(0L)
+        if (out.length() == f.bytes) 0L
+        else (f.bytes - partialBytes(if (f.sha256 != null) unchecked(out) else out)).coerceAtLeast(0L)
+
+    /** The [RunLock]'s name while an update puts its file in place. */
+    private const val UPDATE = "update"
+
+    /**
+     * ⭐ Runs [move], which puts a newer file under a name the backend may have open, while nothing renders and with the backend that
+     * holds [spec] let go. ⚠ The engine reads its weights off that name for as long as a clip runs, and a clip's schedule was chosen
+     * by the file it began with ([ModelCatalog.videoShift]).
+     */
+    internal fun whenIdle(spec: ModelSpec, waiting: () -> Unit, isCancelled: () -> Boolean, move: () -> Unit) {
+        while (!RunLock.tryAcquire(UPDATE)) {
+            if (isCancelled()) throw Cancelled()
+            waiting()
+            Thread.sleep(TICK_MS)
+        }
+        try {
+            if (BackendProcess.launchedKey?.model == spec.id) BackendProcess.stop()
+            move()
+        } finally {
+            RunLock.release(UPDATE)
+        }
+    }
 
     /**
      * ⭐ [fetch]es [f] into [out], through its [RemoteFile.sha256] when it has one. ⚠ Under another name until the check has passed: the
      * right size and name count as installed, so an app killed during the check would have kept an unchecked file for good.
      */
-    internal fun checked(f: RemoteFile, out: File, isCancelled: () -> Boolean = { false }, fetch: (File) -> Unit) {
+    internal fun checked(
+        f: RemoteFile, out: File, isCancelled: () -> Boolean = { false },
+        /** Runs the rename into place, now or once it may ([whenIdle]). */
+        place: (move: () -> Unit) -> Unit = { it() },
+        fetch: (File) -> Unit,
+    ) {
         val sha = f.sha256
         if (sha == null || out.length() == f.bytes) return fetch(out)
         val raw = unchecked(out)
@@ -352,7 +393,16 @@ object ModelInstaller {
             raw.delete()
             throw IOException("${f.name}: the download is damaged, try again")
         }
-        if (!raw.renameTo(out)) throw IOException("could not move ${raw.name} into place")
+        place {
+            java.nio.file.Files.move(
+                raw.toPath(), out.toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+            )
+        }
+        // ⚠ What a stopped download of the file before this one left under [out]'s own name: nothing reads it again.
+        partOf(out).delete()
+        File(out.path + ".mt").delete()
+        File(out.path + ".mt.ranges").delete()
     }
 
     /** ⭐ [fetch] from [url], then from [fallback] if that fails for any reason but a cancel (one resumable `.part` serves both). */

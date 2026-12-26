@@ -682,6 +682,8 @@ data class ModelSpec(
      * family's default. Null = the family's: NitroFusion 2 wants 6 at 2 steps, where Z-Image's default is 3.
      */
     val flowShift: String? = null,
+    /** ⭐ Its first build is a newer file of the same model: where another build is installed, the card offers it ([updateBytes]). */
+    val offersUpdate: Boolean = false,
     /**
      * ⭐ The size a node STARTS at when it takes this model — a new flow, or
      * "Use" on the Models tab — when that is not [native]. Null = [native].
@@ -1141,6 +1143,16 @@ data class ModelSpec(
 
     /** ⭐ What the build this phone PREFERS lacks, with no stand-in: what [reclaimObsolete] waits for. */
     fun missingPreferred(context: Context): List<String> = missingIn(dir(context), active)
+
+    /**
+     * ⭐ What Update downloads: the files of the newer build ([offersUpdate]) where an older build of ours is installed and works.
+     * 0 = nothing to offer. ⚠ A person's own GGUF is no older build ([missingIn] takes it as it is), so it is never offered over.
+     */
+    fun updateBytes(context: Context): Long {
+        if (!offersUpdate || !installed(context) || fromLocalDream(context)) return 0L
+        val lacks = missingPreferred(context)
+        return active.filter { it.name in lacks }.sumOf { it.bytes }
+    }
 
     private fun missingIn(d: File, wanted: List<RemoteFile>): List<String> {
         // ⚠⚠ A plain-file package is downloaded IN PLACE, so an interrupted

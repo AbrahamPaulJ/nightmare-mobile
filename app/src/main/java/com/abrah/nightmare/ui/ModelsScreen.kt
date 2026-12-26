@@ -273,6 +273,8 @@ data class ModelRow(
     val repairable: Boolean = false,
     /** ⭐ [ModelSpec.fetchBytes] — what the button will download. */
     val fetchBytes: Long = 0,
+    /** ⭐ [ModelSpec.updateBytes]: a newer file of this installed model, and what it downloads. 0 for none. */
+    val updateBytes: Long = 0,
     /** ⭐ [ModelSpec.ramNeeded] — non-zero: the chip could, the RAM cannot. */
     val needsRam: Long = 0,
     /** ⭐ [com.abrah.nightmare.ModelSpec.noHmxOn]: this chip runs it with HMX off; the row says so, ⋮ tests the NPU. */
@@ -1817,6 +1819,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.videoModelItems(
                     stringResource(R.string.cannot_run_it)
                 } else null,
                 note = int8VideoNote(wan.spec),
+                update = wan.updateBytes.takeIf { it > 0 }?.let { stringResource(R.string.h3_update_note, addonSize(it)) },
+                onUpdate = { onInstallWan(wan.spec) },
                 queued = wan.queued,
                 queueable = wan.queueable,
                 why = why?.invoke(wan),

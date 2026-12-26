@@ -1676,7 +1676,10 @@
 <string name="wan_follow_picture">クリップはあなたの画像の形状になります；ここではピクセル数を設定します（手早く試すなら 832x480 相当、顔をシャープにするなら 1280x720 相当）。</string>
 <!-- MiniMax H3 (npu/H3Node.kt), video with sound -->
 <string name="video_model_h3">MiniMax H3（音声付き）</string>
-<string name="h3_about">音声付き動画：音声、効果音、音楽を、MiniMax H3 (FastH3, 4 ステップ) が画像と一緒に生成します。プロンプトから、またはあなたの写真を最初のフレームとして生成できます。8 Elite では 384x384 で3秒に約6分、832x480 で約13分かかります。8 Gen 3 以降、RAM 12 GB が必要です。ダウンロードは 17.5 GB で、Krea 2 をインストール済みの場合はその 2.4 GB のテキストエンコーダが共有されます。MiniMax H3 Community License：欧州連合、英国、韓国、米国では使用できません。Wi-Fi をご利用ください。</string>
+<string name="h3_about">音声付き動画：音声、効果音、音楽を、MiniMax H3 (4 ステップ) が画像と一緒に生成します。プロンプトから、またはあなたの写真を最初のフレームとして生成できます。8 Elite では 384x384 で3秒に約6分、832x480 で約13分かかります。8 Gen 3 以降、RAM 12 GB が必要です。ダウンロードは 17.5 GB で、Krea 2 をインストール済みの場合はその 2.4 GB のテキストエンコーダが共有されます。MiniMax H3 Community License：欧州連合、英国、韓国、米国では使用できません。Wi-Fi をご利用ください。</string>
+<string name="h3_update_note">新しい版があります。細かな質感がフレームごとに変わらず安定します。ダウンロード %1$s</string>
+<string name="update">更新</string>
+<string name="phase_waiting_render">生成の終了を待っています</string>
 <string name="h3_ref_about">あなたの画像の被写体を新しいシーンに保つ音声付き動画：画像を MiniMax H3 ノードの reference に接続し、何が起こるかを記述してください。MiniMax H3 の参照モデル (Ref2VA, 4 ステップ) で、MiniMax H3 の他のファイルを使うため、先に MiniMax H3 をインストールしてください。一度に1パートまでで、最初のフレームと参照画像の両方は使えません。2 GB の LoRA が実行のたびに乗るため、通常の MiniMax H3 より約1.5〜2.5倍遅くなります：あなたの被写体を新しいシーンに保ちたい場合にのみ使用してください（384x384 で1.6秒のクリップは 8 Elite で約8分かかります。参照なしでは約3分です）。</string>
 <string name="h3_ref_slower">参照画像が接続されています：このクリップは MiniMax H3 Reference で実行され、通常の MiniMax H3 より約1.5〜2.5倍遅くなります（2 GB の LoRA が実行のたびに乗ります）。速いクリップにするには参照画像の接続を外してください。</string>
 <string name="mb_powered_h3">Powered by MiniMax H3</string>

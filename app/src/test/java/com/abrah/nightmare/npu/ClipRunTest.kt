@@ -10,6 +10,7 @@ import com.abrah.nightmare.GraphRun
 import com.abrah.nightmare.HarnessOps
 import com.abrah.nightmare.LoraLibrary
 import com.abrah.nightmare.LoraNotes
+import com.abrah.nightmare.ModelCatalog
 import com.abrah.nightmare.Node
 import com.abrah.nightmare.OpHost
 import com.abrah.nightmare.Ops
@@ -43,6 +44,7 @@ class ClipRunTest {
     private val warned = mutableListOf<String>()
     private val seeds = mutableListOf<Long>()
     private val sizes = mutableListOf<Pair<Int, Int>>()
+    private val shifts = mutableListOf<Double?>()
     private var onSay: (String) -> Unit = {}
     private var reachable = true
     private var relaunches = 0
@@ -58,9 +60,10 @@ class ClipRunTest {
                 prompt: String, negative: String, width: Int, height: Int, frames: Int, fps: Int,
                 seed: Long, steps: Int, sampleMethod: String, sigmas: List<Double>, tilingArgs: String,
                 out: String, startPng: ByteArray?, loras: List<Pair<String, Double>>,
-                onProgress: (Ops.Progress) -> Unit, vaeTileSize: Int, controlVideo: String?, refPng: ByteArray?,
+                onProgress: (Ops.Progress) -> Unit, vaeTileSize: Int, controlVideo: String?, refPng: ByteArray?, flowShift: Double?,
             ): Ops.Result<Ops.Clip> {
                 seeds += seed
+                shifts += flowShift
                 sizes += width to height
                 RandomAccessFile(out, "rw").use { it.setLength(20L + frames * width * height * 3L) }
                 File(out).let { raw -> File(raw.parentFile, "clip_" + raw.name.replace(".nmv", ".mp4")).mkdirs() }
@@ -145,6 +148,32 @@ class ClipRunTest {
         DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 69, vtcmMb = 8, measured = true, soc = "SM8450", ramBytes = 12L shl 30))
         val r = run(flow(params = mapOf("width" to "1280", "height" to "704")))
         assertTrue(r.error, "limit of 832x480 worth of pixels" in r.error.orEmpty())
+    }
+
+    /**
+     * ⭐ MiniMax H3's two files under one name: the turbo one gets its shift in every request of a clip, whole or in parts, and a clip of
+     * its own; FastH3 gets nothing, as before. ⚠ By the file: a request with the other's shift makes a wrong picture and no error.
+     */
+    @Test
+    fun h3sShiftFollowsTheFileThatIsInstalled() {
+        val dit = File(ModelCatalog.MINIMAX_H3.dir(ctx).apply { mkdirs() }, "dit.gguf")
+        fun put(bytes: Long) {
+            dit.delete()
+            java.nio.file.Files.newByteChannel(
+                dit.toPath(), java.nio.file.StandardOpenOption.CREATE_NEW, java.nio.file.StandardOpenOption.WRITE, java.nio.file.StandardOpenOption.SPARSE,
+            ).use { it.position(bytes - 1).write(ByteBuffer.wrap(byteArrayOf(0))) }
+        }
+        fun clip(parts: Int) = run(flow(H3Node.name, mapOf(WanParts.PARTS to "$parts", "width" to "384", "height" to "384", "seconds" to "0.9")), fresh = true)
+        try {
+            put(11_583_540_608L)
+            clip(1); clip(2)
+            assertEquals(listOf(null, null, null), shifts.toList())
+            put(ModelCatalog.H3_TURBO_DIT_BYTES)
+            clip(1); clip(2)
+            assertEquals("the older file's clip did not answer for the new one", listOf(null, null, null, 6.0, 6.0, 6.0), shifts.toList())
+        } finally {
+            dit.parentFile!!.deleteRecursively()
+        }
     }
 
     /** ⭐ A saved flow may hold a size from before Turbo had a lowest one: Run raises it, in its shape. */

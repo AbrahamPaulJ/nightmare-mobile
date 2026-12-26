@@ -349,6 +349,22 @@ open class ModelsScreenshotTest {
         )
     }
 
+    /** ⭐ MiniMax H3 with its older file ([ModelSpec.updateBytes]): works, and offers the newer one. */
+    @Test
+    fun videoModelWithAnUpdate() = shoot("models-video-update") {
+        val h3 = ModelCatalog.MINIMAX_H3
+        ModelsScreen(
+            rows = emptyList(), busy = false, error = null,
+            onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+            wans = listOf(
+                com.abrah.nightmare.ui.ModelRow(
+                    spec = h3, build = h3.best, installed = true, selected = false,
+                    onDisk = h3.builds[1].bytes, updateBytes = ModelCatalog.H3_TURBO_DIT_BYTES,
+                ),
+            ),
+        )
+    }
+
     /** A failed install has to say why — "size mismatch" is the common one. */
     @Test
     fun withAnError() = shoot("models-error") {

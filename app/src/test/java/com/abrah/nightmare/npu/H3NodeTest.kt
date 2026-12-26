@@ -321,8 +321,14 @@ class H3NodeTest {
             setOf("dit.gguf", "vae.gguf", "audio_vae.safetensors", "clipproj.safetensors", "llm.gguf"),
             spec.files.map { it.name }.toSet(),
         )
-        assertEquals(11_583_540_608L, spec.files.first { it.name == "dit.gguf" }.bytes)
-        assertTrue("AbrahamPJ/fasth3-dense-v1-q4_0-gguf" in spec.files.first { it.name == "dit.gguf" }.url)
+        // ⭐ Two builds, the turbo file first: a new download takes it, an installed FastH3 stays a build of ours. All else is the same.
+        val dits = spec.builds.map { b -> b.files.single { it.name == "dit.gguf" } }
+        assertEquals(listOf(11_564_176_320L, 11_583_540_608L), dits.map { it.bytes })
+        assertTrue("AbrahamPJ/fasth3-dense-v1-q4_0-gguf" in dits[1].url)
+        assertEquals(dits[0], spec.files.first { it.name == "dit.gguf" })
+        assertEquals("a wrong file would run with the wrong schedule", 64, dits[0].sha256?.length)
+        assertEquals(1, spec.builds.map { b -> b.files.filter { it.name != "dit.gguf" } }.distinct().size)
+        assertTrue("no other model offers an update", (ModelCatalog.all + ModelCatalog.video - spec).none { it.offersUpdate })
         // ⭐ The same encoder file as Krea 2's, so it is borrowed, not fetched twice.
         val krea = ModelCatalog.byId("krea2_turbo")!!.files.first { it.name == "llm.gguf" }
         assertEquals(krea.url, spec.files.first { it.name == "llm.gguf" }.url)
