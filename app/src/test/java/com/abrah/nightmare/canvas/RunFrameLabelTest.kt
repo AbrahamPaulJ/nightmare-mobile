@@ -106,6 +106,58 @@ class RunFrameLabelTest {
             l.getBoundingBox(at + count.length - 1).right <= l.size.width + 1f)
     }
 
+    private fun speaking(tag: String): android.content.Context = org.robolectric.RuntimeEnvironment.getApplication().let { app ->
+        app.createConfigurationContext(android.content.res.Configuration(app.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag(tag)) })
+    }
+
+    /** ⭐ The words of the card's label, beside the count or under it: no ellipsis, nothing past the edge. */
+    private fun wordIsWhole(word: String, what: String) {
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithText(word, substring = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val l = layouts.single()
+        assertFalse("$what: '$word' is cut", l.hasVisualOverflow || (0 until l.lineCount).any { l.isLineEllipsized(it) })
+    }
+
+    @Test
+    fun theLineBreakIsChosenForTheWidestCount() {
+        assertEquals("0000/0000 · composing", widestLabel("7/1500 · composing", "composing"))
+        assertEquals(widestLabel("7/1500 · pose", "pose"), widestLabel("1500/1500 · pose", "pose"))
+        assertEquals("0/0 · 00%", widestLabel("3/8 · 33%", null))
+        assertEquals("decoding", widestLabel("decoding", "decoding"))
+        assertEquals("00%", widestLabel("41%", null))
+    }
+
+    /** ⭐ Nothing jumps while a count goes up and the clock grows: the count keeps its size and its place. */
+    @Test
+    fun theLabelStaysWhereItIsWhileTheCountGoesUp() {
+        var step by androidx.compose.runtime.mutableStateOf(1)
+        var font by androidx.compose.runtime.mutableStateOf(1f)
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, font)) {
+                NightmareTheme(darkTheme = true) {
+                    Surface {
+                        RunFrame(
+                            RunLogState(now = "music", step = step to 1500, phase = "writing the melody", startedAtMs = 1L),
+                            aspect = 1f, modifier = Modifier.width(336.dp), fullLogOnTap = false,
+                        )
+                    }
+                }
+            }
+        }
+        for (f in listOf(1f, 1.3f, 2f)) {
+            font = f
+            val seen = listOf(1, 99, 999, 1000, 1500).map { n ->
+                step = n
+                rule.waitForIdle()
+                val layouts = mutableListOf<TextLayoutResult>()
+                val node = rule.onNodeWithText("$n/1500", substring = true)
+                node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+                Triple(layouts.single().layoutInput.style.fontSize, node.fetchSemanticsNode().boundsInRoot.top, layouts.single().size.height)
+            }
+            assertEquals("font $f: $seen", 1, seen.toSet().size)
+        }
+    }
+
     private fun clockWidth(): Int {
         val clock = Regex("""^-?\d+(ms|[.,]\d+s|m\d\ds)$""")
         return rule.onAllNodes(
@@ -116,13 +168,12 @@ class RunFrameLabelTest {
     /** ⭐ "writing the melody 250/..." (the user's phone, 2026-12-26): the count is whole in every language, at 360 dp, at any font size. */
     @Test
     fun aPhasesCountIsNeverCut() {
-        val app = org.robolectric.RuntimeEnvironment.getApplication()
         var case by androidx.compose.runtime.mutableStateOf(Triple("en", 1f, "pose"))
         var forming by androidx.compose.runtime.mutableStateOf(false)
         val picture = androidx.compose.ui.graphics.ImageBitmap(8, 8)
         rule.setContent {
             val (tag, font, phase) = case
-            val ctx = app.createConfigurationContext(android.content.res.Configuration(app.resources.configuration).apply { setLocale(java.util.Locale.forLanguageTag(tag)) })
+            val ctx = speaking(tag)
             CompositionLocalProvider(
                 LocalDensity provides Density(LocalDensity.current.density, font),
                 androidx.compose.ui.platform.LocalContext provides ctx,
@@ -145,6 +196,7 @@ class RunFrameLabelTest {
                 case = Triple(tag, font, phase)
                 rule.waitForIdle()
                 countIsWhole("2500/7500", "$tag, font $font, $phase, slim line $slim")
+                if (!slim) wordIsWhole(com.abrah.nightmare.phaseText(speaking(tag), phase), "$tag, font $font, $phase")
                 assertTrue("$tag, font $font, $phase, slim line $slim: the clock keeps its width", clockWidth() >= least)
             }
     }
