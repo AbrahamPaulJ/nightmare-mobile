@@ -44,6 +44,8 @@ class EncoderImportTest {
     @Test fun noRealPictureModelIsRefused() {
         assertEquals(20, models.size)
         for (f in models) {
+            // ⭐ The one video model among them has its own answer ([VideoImportTest]).
+            if ("Wan2" in f) { assertEquals(f, CustomModels.ImportKind.Video, CustomModels.kindOfHeader(table(namesOf(f)))); continue }
             val family = real.getJSONObject(f).getString("is").takeIf { it.isNotEmpty() }?.let { Family.valueOf(it) }
             assertEquals(f, CustomModels.ImportKind.Checkpoint(family), CustomModels.kindOfHeader(table(namesOf(f))))
         }

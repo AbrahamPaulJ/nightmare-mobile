@@ -59,6 +59,9 @@ Import the file with **+** (above). The app reads the file's tensor names to tel
 Klein (4B or 9B), FLUX.3 Klein, FLUX.1, Z-Image, Qwen Image 2.1, Krea 2, MOSS-Image, Fibo 2.0 and MiniMax H3 Image apart, so an Anima file from CivitAI lands on the **Anima**
 page without you choosing anything.
 
+**Video models cannot be added yet.** The app knows a Wan, HunyuanVideo, LTX Video or MiniMax H3 video file when you pick it,
+says so before it copies anything, and names the video models your phone can use. A LoRA for Wan 2.2 5B does work: see [LoRAs](loras.md).
+
 On **Family ▾ → Anima**, both kinds of Anima are listed: first the ones on the DiT engine (any
 Anima file from CivitAI), then the ones converted for the NPU (zip).
 

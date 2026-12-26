@@ -106,6 +106,7 @@ object CheckpointInstall {
         val head = runCatching { CustomModels.ditHeader(remote::open) }.getOrNull() ?: return null
         val read = CustomModels.kindOfHeader(head.json)
         if (read == CustomModels.ImportKind.TextEncoder) return IOException(context.getString(R.string.import_is_text_encoder))
+        if (read == CustomModels.ImportKind.Video) return IOException(CustomModels.videoModelText(context))
         val kind = read as? CustomModels.ImportKind.Checkpoint ?: return null
         runCatching { CustomModels.checkDit(head, kind.family ?: expect) }.exceptionOrNull()?.let { return it as? IOException }
         if (CustomModels.packedUnnamed(head)) return IOException(context.getString(R.string.import_packed_unnamed))
