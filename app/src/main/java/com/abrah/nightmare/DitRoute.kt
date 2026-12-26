@@ -102,7 +102,9 @@ object DitRoute {
     /**
      * ⭐ The NPU generations where Auto runs an [INT8_PICKS] model in INT8, each with measured pairs whose pictures passed by eye. The S25,
      * 2026-12-26, 1024², text to image, 37 to 44 °C, four pairs each with the order alternating, sampling in fp16 / INT8: FLUX.3 Klein (16 steps)
-     * 117 to 152 / 67 to 77 s, Fibo 2.0 Edit Turbo (4 steps) 65 to 87 / 34 to 41 s. Two edits each the same day.
+     * 117 to 152 / 67 to 77 s, Fibo 2.0 Edit Turbo (4 steps) 65 to 87 / 34 to 41 s.
+     * Two edit pairs each the same day, no loss seen: new words on a sign, right in all four; and "a winter night with snow", where Fibo drew the
+     * same snow in both and no night, and FLUX.3 hardly anything in both (41.3 dB between them): its own weakness (`docs/FLUX3.md` §3), not INT8's.
      * ⚠ With the fused blocks: an engine without `dit/285` and `dit/286` runs them on separate ops, unmeasured. ⚠ Not Fibo 2.0 Dev: never run.
      */
     private val INT8_PICK_AUTO: Map<String, Set<Int>> = mapOf("flux3_klein" to setOf(79), "fibo2_edit_turbo" to setOf(79))
