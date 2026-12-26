@@ -1,8 +1,8 @@
 # Nightmare Mobile
 
-**ComfyUI-style image and video generation on an Android phone, running on the Snapdragon NPU.**
-FLUX.2, Z-Image, Qwen Image, SDXL, Ideogram 4, Wan 2.2 video and over 50 more models, as a node graph made for
-touch. No server, no account, no cloud.
+**A free Android app that makes AI pictures, video and music on the phone itself.** Download a model once, then it
+works offline: no server, no account, no cloud. ComfyUI-style nodes made for touch, running on the Snapdragon NPU, with
+FLUX.2, Z-Image, Qwen Image, SDXL, Ideogram 4, Wan 2.2 video and over 50 more models.
 
 **[Download the APK](https://github.com/AbrahamPaulJ/nightmare-mobile/releases/latest)** ·
 **[Demo video](https://abrahampaulj.github.io/nightmare-mobile/demo/)** ·
@@ -139,9 +139,3 @@ behind them.
 - **[Buy Me a Coffee](https://buymeacoffee.com/abrahampaulj)**
 - **[Afdian (爱发电)](https://afdian.com/a/abrahampj)**, for supporters in China and anyone else who prefers it.
   中国用户可以通过爱发电支持。
-
-<sub>**Keywords:** on device AI, offline Stable Diffusion, ComfyUI for Android, mobile Stable
-Diffusion, local image generation, on device video generation, node editor, Qualcomm Hexagon NPU,
-Snapdragon, QNN, FLUX.2, Z-Image, Qwen Image, Krea 2, Iris, MOSS-Image, Ideogram 4, SDXL, Anima, Illustrious, ControlNet,
-IP-Adapter, LoRA, img2img, inpainting, outpainting, Segment Anything, npuforge, image to prompt,
-Danbooru tags, no cloud, private.</sub>
