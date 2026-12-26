@@ -100,6 +100,7 @@ class WanHoldTest {
             last?.let { assertTrue("frame $k: $it then $lift", abs(lift - it) < 1.8f) }
             last = lift
         }
+        assertTrue("something is held: $last", last!! > 6f)
     }
 
     /** ⭐ A sunset ends as dark and as warm as the model made it, with no jump on the way. */
@@ -109,6 +110,61 @@ class WanHoldTest {
         val out = held { sun(it) }.map(::luma)
         assertTrue("${luma(sun(n - 1))} came to ${out.last()}", out.last() < 1.2f * luma(sun(n - 1)))
         for (k in 1 until n) assertTrue("frame $k: ${out[k - 1]} then ${out[k]}", out[k - 1] - out[k] in -1.5f..6f)
+    }
+
+    /** What the hold did to the picture's colour: how far each channel's part of the whole moved, as a share of it. ⚠ The clip itself must not drift. */
+    private fun cast(made: ByteArray, out: ByteArray): Float {
+        val a = means(made); val b = means(out)
+        return (0 until 3).maxOf { abs((b[it] / b.sum()) / (a[it] / a.sum()) - 1) }
+    }
+
+    /** ⚠⚠ While the light changes no colour is let go before another: a shade went green, then blue, and a sunset through pink. */
+    @Test fun lightThatChangesTakesNoCast() {
+        fun shade(k: Int) = frame(k) { v, x, _, _ -> if (x < w * 0.65f * minOf(1f, k / 24f)) v * 0.35f else v }
+        val share = floatArrayOf(0.5f, 0.62f, 0.68f)
+        fun sun(k: Int) = frame(k) { v, _, _, c -> v * (1 - share[c] * k / (n - 1)) }
+        for ((name, make) in listOf<Pair<String, (Int) -> ByteArray>>("shade" to ::shade, "sunset" to ::sun)) {
+            val out = held { make(it) }
+            for (k in 1 until n) cast(make(k), out[k]).let { assertTrue("$name frame $k: a colour moved by ${100 * it} %", it < 0.08f) }
+            // ⚠ The camera leaves the first frame behind at about 40: the shade was lifted by 35 levels there.
+            if (name == "shade") for (k in 24 until n) assertEquals("$name frame $k", luma(make(k)), luma(out[k]), 3f)
+        }
+    }
+
+    /** ⭐ A lamp goes down to a quarter in a clip that drifts, and a fade ends black: black stays black. */
+    @Test fun blackStaysBlack() {
+        fun dark(rgb: ByteArray) = rgb.map { it.toInt() and 0xFF }.sorted()[rgb.size / 100]
+        val lamp = held { k -> frame(k) { v, _, _, c -> drift(v, c, minOf(1f, k / 16f)) * if (k >= 20) 0.25f else 1f } }
+        assertTrue("lamp: ${dark(lamp.last())}", dark(lamp.last()) <= 6)
+        val fade = held { k -> frame(k) { v, _, _, _ -> v * (1 - k / (n - 1f)) } }
+        assertTrue("fade: ${luma(fade.last())}", luma(fade.last()) < 1.5f)
+    }
+
+    /**
+     * ⭐ Five seconds of a camera that leaves the first frame far behind, in a clip that drifts: every change of reference costs a little
+     * contrast, and black came out grey. ⚠ 121 frames, as long as a clip gets.
+     */
+    @Test fun aLongPanKeepsItsContrast() {
+        val long = 121; val by = 3; val pw = w + long * by
+        val strip = FloatArray(pw * h * 3) { i -> place(i / 3 % pw, i / 3 / pw, i % 3, 0) }
+        fun pan(k: Int, much: Float) = ByteArray(w * h * 3) { i -> Math.round(drift(strip[(i / 3 / w * pw + i / 3 % w + k * by) * 3 + i % 3], i % 3, much)).coerceIn(0, 255).toByte() }
+        val out = held(long) { pan(it, minOf(1f, it / 16f)) }
+        for (k in listOf(60, 90, long - 1)) {
+            val want = pan(k, 0f); val was = pan(k, 1f)
+            fun off(a: ByteArray) = a.indices.sumOf { abs((a[it].toInt() and 0xFF) - (want[it].toInt() and 0xFF)).toDouble() } / a.size
+            assertTrue("frame $k: ${off(out[k])} off, ${off(was)} as made", off(out[k]) < 0.25 * off(was))
+        }
+    }
+
+    /**
+     * ⭐ The other limit, shown: a room that goes dark while its window stays lit looks like drift, which leaves the bright parts alone, and
+     * comes back as far as [WanHold.MOST_UP] goes. Turning Keep colours off is the way out. ⚠ In its own colours.
+     */
+    @Test fun aRoomThatGoesDarkBesideALitWindowIsTakenForDrift() {
+        fun dusk(k: Int) = frame(k) { v, _, _, _ -> if (v > 140) v else v * (1 - 0.6f * minOf(1f, k / 24f)) }
+        val out = held { dusk(it) }
+        assertTrue("${luma(dusk(n - 1))} came to ${luma(out.last())}", luma(out.last()) > luma(dusk(n - 1)) + 10)
+        assertTrue("not past the first frame's light", luma(out.last()) < luma(frame(n - 1)) + 3)
     }
 
     /** ⭐ The limit, shown: 15 % darker all over is taken for drift and mostly comes back. Turning Keep colours off is the way out. */
@@ -174,15 +230,18 @@ class WanHoldTest {
         }
     }
 
-    /** The share of light let through never turns back: a scene that gets darker comes out no brighter. */
+    /** The share brought back only falls as it gets darker (or brighter), without a jump. */
     @Test fun theLimitIsSmooth() {
-        var last = 2f
-        for (i in 0..80) {
-            val l = WanHold.light(i / 100f, 1f)
-            assertTrue("$i %: $last then $l", l <= last && last - l < 0.06f || i == 0)
-            last = l
+        for (way in listOf(1, -1)) {
+            var last = 1f
+            for (i in 0..80) {
+                val l = WanHold.share(way * i / 100f)
+                assertTrue("${way * i} %: $last then $l", l <= last && last - l < 0.11f)
+                last = l
+            }
+            assertEquals("all of the light is let through", 0f, last, 0f)
         }
-        assertEquals(1f, WanHold.light(WanHold.DRIFT, 1f), 0f)
-        assertEquals("all of it is let through", 1 - WanHold.REAL, WanHold.light(WanHold.REAL, 1f), 1e-4f)
+        assertEquals(1f, WanHold.share(WanHold.DRIFT), 0f)
+        assertEquals(0f, WanHold.share(WanHold.REAL), 0f)
     }
 }

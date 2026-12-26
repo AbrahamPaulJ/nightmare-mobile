@@ -16,8 +16,9 @@ import kotlin.math.sqrt
  * the same thing say how a level moved. Once too few are left, a later frame, whose own curve is known, is the reference.
  *
  * ⭐ Real light is told by the BRIGHT parts, which drift leaves alone: up to [DRIFT] darker is held, from [REAL] on
- * nothing is brought back, and in between it eases over, so no frame jumps. ⚠ A slow fade of less than [DRIFT] looks the
- * same as drift and is held: the switch is for that.
+ * nothing is brought back, and in between it eases over, so no frame jumps. ⚠ Two real changes look the same as drift and are
+ * held: a slow fade of less than [DRIFT], and a scene that gets darker, however much, while a window or a lamp in it stays lit.
+ * The switch is for those.
  */
 class WanHold(private val w: Int, private val h: Int) {
     private val scale = maxOf(maxOf(w, h).toFloat() / GRID, 1f)
@@ -29,9 +30,12 @@ class WanHold(private val w: Int, private val h: Int) {
     private var ref: Small? = null
     private var prev: Small? = null
     private var off = false
+    private var age = 0
+    private var part = 1f
 
-    /** What to add at each of [KNOTS], per channel: as last measured, as wanted (light let through), as done (smoothed). */
+    /** What to add at each of [KNOTS], per channel: as last measured, the drift's own ([RAMP]), as wanted (light let through), as done (smoothed). */
     private var raw = Array(3) { FloatArray(KNOTS.size) }
+    private var drift = raw
     private var want = Array(3) { FloatArray(KNOTS.size) }
     private val done = Array(3) { FloatArray(KNOTS.size) }
 
@@ -47,14 +51,16 @@ class WanHold(private val w: Int, private val h: Int) {
             return
         }
         val now = Small(seen, seen, gw, gh)
+        age++
         var m = match(a, now)
-        if (m.share < ENOUGH) {
+        val near = m.share >= ENOUGH
+        if (!near) {
             m = match(ref!!, now)
             val p = prev
             if (m.share < ENOUGH && p != null) { ref = p; m = match(p, now) }
         }
         // ⚠ Nothing in common (a cut): the last curve stays, the drift did not go away with the scene.
-        if (m.share >= LEAST) measure(m)
+        if (m.share >= LEAST) measure(m, near)
         now.first = FloatArray(3 * n) { i -> (seen[i] + at(raw[i / n], seen[i])).coerceIn(0f, 255f) }
         prev = now
         for (c in 0 until 3) for (k in KNOTS.indices) done[c][k] += SMOOTHING * (want[c][k] - done[c][k])
@@ -72,7 +78,8 @@ class WanHold(private val w: Int, private val h: Int) {
         }
     }
 
-    private fun measure(m: Match) {
+    /** [near]: the FIRST frame still shows some of it. Else, after [RAMP], the drift is known and only the light is looked at. */
+    private fun measure(m: Match, near: Boolean) {
         val count = m.was[0].size
         val y = m.seen
         val x = m.was
@@ -81,12 +88,14 @@ class WanHold(private val w: Int, private val h: Int) {
         val edge = lum.sortedArray()[(count * 9 / 10).coerceAtMost(count - 1)]
         val bright = (0 until count).filter { lum[it] >= edge }
         fun median(v: FloatArray) = FloatArray(bright.size) { v[bright[it]] }.sortedArray()[bright.size / 2]
-        val base = maxOf(median(lum), 8f)
-        want = Array(3) { c ->
-            val was = median(x[c])
-            val light = light((was - median(y[c])) / base, was / base)
-            FloatArray(KNOTS.size) { k -> ((KNOTS[k] + raw[c][k]) * light - KNOTS[k]).coerceIn(-MOST_DOWN, MOST_UP) }
-        }
+        if (near || age <= RAMP) drift = raw
+        val was = median(lum)
+        // ⚠⚠ One share for the three channels: each with its own let red go before green, and a shade came out green, then blue.
+        val now = share((was - median(FloatArray(count) { (y[0][it] + y[1][it] + y[2][it]) / 3 })) / maxOf(was, 8f))
+        // ⚠⚠ Only the first frame can say that light has come back. A newer reference is a frame plus its curve, and a curve goes by level: a
+        // bright wall in the shade and a dark one look the same to it. The picture jumped up by 35 levels when the first frame was left behind.
+        part = if (near) now else minOf(part, now)
+        want = Array(3) { c -> FloatArray(KNOTS.size) { k -> (drift[c][k] * part).coerceIn(-MOST_DOWN, if (k == 0) MOST_BLACK else MOST_UP) } }
     }
 
     /** Blocks that show the same thing in both, per channel: the frame's own levels ([seen]) and what they [was] in the first frame's light; [share] of the frame they are. */
@@ -221,12 +230,21 @@ class WanHold(private val w: Int, private val h: Int) {
         /** From this share on the light itself changed: none of it is brought back. */
         const val REAL = 0.5f
 
-        /** Drift does not brighten: more than this is the scene's. */
+        /** Drift does not brighten: up to this share is held, from three times as much on nothing is. */
         private const val RISE = 0.05f
 
         /** The most a level is moved up (the worst measured: about 45) and down. */
         const val MOST_UP = 48f
         const val MOST_DOWN = 10f
+
+        /** …and black, which drift hardly moves (10 comes out at 0): more turned it grey when a lamp went down. */
+        private const val MOST_BLACK = 12f
+
+        /**
+         * ⭐ Drift is a ramp of about 20 frames, then level. After this many it is measured again only while the FIRST frame still
+         * matches: each newer reference costs a little contrast, and over a camera move of 5 s black came out at 26.
+         */
+        private const val RAMP = 24
 
         /** How far each frame moves the correction towards what it measured: a step is nine tenths there after 5 frames, and a steady drift is followed 1.5 frames late. */
         private const val SMOOTHING = 0.4f
@@ -239,18 +257,9 @@ class WanHold(private val w: Int, private val h: Int) {
 
         private val KNOTS = floatArrayOf(0f, 32f, 72f, 128f, 192f, 255f)
 
-        /**
-         * ⭐ Pure: the share of the first frame's light a channel is brought back to, when its bright parts are darker by [fall] (a
-         * share of their brightness; under 0 = brighter). [level]: that channel's own part in them. 1 = all of it.
-         */
-        internal fun light(fall: Float, level: Float): Float {
-            val real = when {
-                fall > DRIFT -> fall - DRIFT * ((REAL - fall) / (REAL - DRIFT)).coerceIn(0f, 1f)
-                fall < -RISE -> fall + RISE
-                else -> 0f
-            }
-            return maxOf(0f, 1f - real / maxOf(level, 0.5f))
-        }
+        /** ⭐ Pure: how much of the drift is brought back when the bright parts are darker by [fall], a share of their brightness (under 0 = brighter). */
+        internal fun share(fall: Float): Float =
+            if (fall > 0) ((REAL - fall) / (REAL - DRIFT)).coerceIn(0f, 1f) else ((3 * RISE + fall) / (2 * RISE)).coerceIn(0f, 1f)
 
         /** The curve [q] over [KNOTS] at [v]. */
         private fun at(q: FloatArray, v: Float): Float {
