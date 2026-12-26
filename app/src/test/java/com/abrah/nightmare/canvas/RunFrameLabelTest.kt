@@ -115,7 +115,12 @@ class RunFrameLabelTest {
         val layouts = mutableListOf<TextLayoutResult>()
         rule.onNodeWithText(word, substring = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         val l = layouts.single()
-        assertFalse("$what: '$word' is cut in '${l.layoutInput.text.text}': needs ${l.multiParagraph.maxIntrinsicWidth}, has ${l.layoutInput.constraints}, size ${l.size}, lines ${l.lineCount}", l.hasVisualOverflow || (0 until l.lineCount).any { l.isLineEllipsized(it) })
+        // ⚠ Not hasVisualOverflow: this result is laid out again at the full width it MAY take, so a short text in a wide place reads as cut.
+        val widest = (0 until l.lineCount).maxOf { l.getLineRight(it) - l.getLineLeft(it) }
+        val says = "$what: '$word' in '${l.layoutInput.text.text}': widest line $widest, text ${l.multiParagraph.height} high, place ${l.size}, lines ${l.lineCount}"
+        assertFalse("$says: shortened", (0 until l.lineCount).any { l.isLineEllipsized(it) } || l.multiParagraph.didExceedMaxLines)
+        assertTrue("$says: past the edge", widest <= l.size.width + 1f && l.multiParagraph.height <= l.size.height + 1f)
+        assertEquals("$says: not all of it", l.layoutInput.text.length, l.getLineEnd(l.lineCount - 1))
     }
 
     @Test
