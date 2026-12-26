@@ -101,7 +101,7 @@ class PhaseTextTest {
         }
         try {
             AppLanguage.choose(app, "ja")
-            assertEquals("ダウンロード中 · 50%", line(0.5f))
+            assertEquals("50% · ダウンロード中", line(0.5f))
             assertEquals("ダウンロード中", line(null))
         } finally { DownloadNotice.clear(app) }
     }

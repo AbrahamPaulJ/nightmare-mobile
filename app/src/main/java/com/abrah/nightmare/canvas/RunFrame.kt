@@ -209,7 +209,7 @@ fun RunFrame(
                         else log.phase?.let { com.abrah.nightmare.phaseText(androidx.compose.ui.platform.LocalContext.current, it) }
                     StepLabel(
                         log.stepLabel(androidx.compose.ui.platform.LocalContext.current) ?: if (log.preparing) stringResource(R.string.run_preparing) else "…",
-                        word, Modifier.weight(1f),
+                        word, Modifier.weight(1f).padding(end = 4.dp),
                     )
                     if (log.running && log.startedAtMs > 0L) {
                         Text(formatMs(now - log.startedAtMs), style = MeasureTextStyle, fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f))
