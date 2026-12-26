@@ -63,7 +63,7 @@ that is why it is so much quicker.
 
 ## Phones without a Snapdragon
 
-On MediaTek Dimensity, Exynos and Google Tensor the app offers no downloads. Text to image and Image to image still run there
+On MediaTek Dimensity, Exynos and Google Tensor the app has no picture models to download. Text to image and Image to image still run there
 with an SDXL model in MNN format that you import yourself with the **+** beside **Models**, on the graphics chip or the
 processor. It is much slower: about 17 seconds for each step at 1024x1024 on the graphics chip of an 8 Elite, and the processor
 is about four times slower than that. If your phone has no Snapdragon, one of the other apps in our

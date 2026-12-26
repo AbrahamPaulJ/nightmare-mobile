@@ -40,6 +40,10 @@ class ImageStore(val limit: Int = 12) {
     /** Access-ordered: the least recently *used* is the one that goes. */
     private val entries = LinkedHashMap<String, Entry>(16, 0.75f, true)
 
+    /** ⭐ Where a picture [put] pushes out goes when somebody still needs it, as it is: in memory, or in its files. Null: it is forgotten. */
+    internal var spill: ImageStore? = null
+    internal var spills: (String) -> Boolean = { false }
+
     /** ⚠ Pixels plus cached PNG bytes of every entry, kept in step on each put, png, remove and eviction. */
     private var held = 0L
 
@@ -65,14 +69,20 @@ class ImageStore(val limit: Int = 12) {
             // store on a device that runs for hours is a leak nobody notices
             // until the app is killed mid-render.
             while (entries.size > limit) {
-                val it = entries.values.iterator()
-                val oldest = it.next()
-                held -= oldest.bytes
-                oldest.forget()
+                val it = entries.entries.iterator()
+                val (goes, oldest) = it.next()
                 it.remove()
+                held -= oldest.bytes
+                val to = spill?.takeIf { spills(goes) }
+                if (to == null) oldest.forget() else to.take(goes, oldest)
             }
         }
         return key
+    }
+
+    private fun take(id: String, e: Entry) = synchronized(entries) {
+        entries.put(id, e)?.let { held -= it.bytes; it.forget() }
+        held += e.bytes
     }
 
     fun get(id: String): Bitmap? = synchronized(entries) { entries[id]?.let { pixelsOf(id, it) } }

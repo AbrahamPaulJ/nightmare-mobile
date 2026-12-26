@@ -403,6 +403,11 @@ class NodeCtx(
      * plays each part as it lands, joined up to the latest (the user's ask, 2026-10-31). The node's result replaces it.
      */
     val onClipSoFar: (Value.Video) -> Unit = {},
+    /**
+     * ⭐ Stops the loaded engine for a node that needs its memory; the next keyed node loads it again. Null where the rest
+     * of the graph needs the engine as it is (something it holds, an upscale), or the runner cannot load one.
+     */
+    val freeEngine: (suspend () -> Unit)? = null,
 ) {
     /**
      * ⭐ Set by [dontCache]: this run's result must not be served again for the same params.
@@ -416,6 +421,13 @@ class NodeCtx(
         private set
 
     fun dontCache() { uncacheable = true }
+}
+
+/** ⭐ A node that never asks the engine for anything. ⚠ An Output that enlarges does. */
+internal fun runsWithoutEngine(n: Node): Boolean = when (n.type) {
+    LoadImageNode.name, PromptNode.name, com.abrah.nightmare.segment.CutoutNode.name -> true
+    MediaOutputNode.name -> !MediaOutputNode.autoUpscales(n)
+    else -> false
 }
 
 /** App resources on-device; the exact English fallback keeps headless JVM graph tests context-free. */
@@ -863,6 +875,8 @@ class Executor(
      * enough memory, a missing file) said only "could not load ContextKey(...)". Null in every JVM test.
      */
     private val switchRefusal: () -> String? = { null },
+    /** ⭐ Stops the backend, for [NodeCtx.freeEngine]. Null in every JVM test that does not ask. */
+    private val stopEngine: (suspend () -> Unit)? = null,
     /**
      * ⭐ Why a value a node made may not be shown, or null ([ContentFilter.screen], `docs/ALPHA.md` §3). Called on
      * every port of every node that RAN and of every cache hit, before the value is cached or reaches [onValue].
@@ -1184,6 +1198,12 @@ class Executor(
                             val tracked: suspend (ContextKey) -> Boolean = { k -> sw(k).also { ok -> if (ok) loaded = k } }
                             tracked
                         },
+                        freeEngine = stopEngine?.takeIf {
+                            switchKey != null && values.values.none { v -> v.values.any { it is Value.Handle } } &&
+                                scheduled.dropWhile { it.id != node.id }.drop(1).all { n ->
+                                    runsWithoutEngine(n) || runCatching { nodeTypes.getValue(n.id).contextKey(n) }.getOrNull() != null
+                                }
+                        }?.let { stop -> { stop(); loaded = null } },
                         // ⭐ The clip so far goes the way a finished value does ([onValue]); the result replaces it.
                         // ⚠ Screened like the result ([screen]): a part the filter hides is not shown (a failed
                         // look hides it too). The result's own screen still fails the node.

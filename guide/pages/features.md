@@ -11,8 +11,8 @@ The whole list, with measurements (an 8 Elite is a Galaxy S25 Ultra). The rest o
 
 Android 12 or newer, arm64, a Snapdragon with a Hexagon NPU. Models are not in the APK: pick one
 and it downloads on first use; the app shows which ones your phone can run. On a phone without a
-Snapdragon (MediaTek Dimensity, Exynos, Google Tensor) the app says so and offers no downloads: Text to image and
-Image to image still run there with an imported SDXL MNN model, on the GPU or CPU.
+Snapdragon (MediaTek Dimensity, Exynos, Google Tensor) the app says so, and no picture or video model can be downloaded: Text to image and
+Image to image still run there with an imported SDXL MNN model, on the GPU or CPU, and Remove background with its own 182 MB model.
 
 | chip | runs |
 |---|---|

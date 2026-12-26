@@ -233,6 +233,14 @@ internal class RouteHangs {
 internal fun draftRecipeId(key: String?): String? =
     key?.takeIf { it.startsWith("recipe:") }?.removePrefix("recipe:")?.substringBefore(':')?.takeIf { it.isNotBlank() }
 
+/** ⭐ Remove background on RMBG 3.0: the key of its drafts names the model after the flow; BiRefNet's names none. */
+internal fun cutsWithRmbg(graph: Graph): Boolean = graph.nodes.any { ModelCatalog.byId(it.params["model"].orEmpty())?.matte == true }
+
+/** ⚠ The flow a draft under [key] belongs to: Remove background is two, and which one opens changes with what is installed. */
+internal fun draftBuild(r: com.abrah.nightmare.canvas.Recipe, key: String): com.abrah.nightmare.canvas.Workflow =
+    if (r.id == com.abrah.nightmare.canvas.REMOVE_BG) com.abrah.nightmare.canvas.removeBgWorkflow(rmbg = ':' in key.removePrefix("recipe:"))
+    else r.build()
+
 internal fun restoredFlowName(key: String?): String? =
     key?.takeIf { it.startsWith("saved:") }?.removePrefix("saved:")?.takeIf { it.isNotBlank() }
 
@@ -588,6 +596,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             bitmaps.keys.retainAll { it in ops.images || it in shown }
         }
         bitmaps[id] = b
+        notRedrawn -= id
         return b
     }
 
@@ -620,10 +629,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val shown = shownImageIds()
         ops.images.trimTo(imageStoreBudget, shown)
         bitmaps.keys.retainAll { it in ops.images || it in shown }
+        strays.retain(shown)
     }
 
     /** ⭐ Pictures the canvas drew after the store let them go ([imageFor]): [bitmaps] held the only copy, so it is parked here. */
     private val strays = ImageStore(limit = Int.MAX_VALUE)
+
+    /**
+     * ⚠⚠ What [bitmaps] held when it was emptied and nothing has drawn since. [bitmaps] kept such a picture when the store let
+     * it go; without it the store's own copy is the last one, so it goes to [strays] instead ([ImageStore.spill]).
+     */
+    private val notRedrawn: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** ⚠ On main: the app's open cards ([backOnScreen]); a picture shared to the app gets one of its own. */
+    private var cards = 0
 
     private var awayJob: kotlinx.coroutines.Job? = null
 
@@ -653,8 +672,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * files ([AwayPictures]) and the small models close. Without it a canvas of large pictures held up to 1 GB for as long
      * as the process lived, and Android ends the biggest background apps first. ⚠ Nothing is lost: each comes back,
      * the same pixels, when it is next drawn or used.
+     *
+     * ⚠ Only when no other card of the app is in front: a new card starts before the old one stops, so the old one's stop
+     * came last and took the app on screen for one out of sight. [turning]: a rotation, which comes straight back.
      */
-    fun leftScreen() {
+    fun leftScreen(turning: Boolean = false) {
+        cards = (cards - 1).coerceAtLeast(0)
+        if (turning || cards > 0) return
         away = true
         awayJob?.cancel()
         awayJob = viewModelScope.launch {
@@ -666,6 +690,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             // ⚠ On main, as every use of [bitmaps]. An id the store still has is parked there.
             for ((id, b) in bitmaps) if (id !in ops.images) strays.put(b.asAndroidBitmap(), id = id)
+            notRedrawn += bitmaps.keys
+            ops.images.spills = { it in notRedrawn }
+            ops.images.spill = strays
             bitmaps.clear()
             // ⚠ [imageFor]'s rule for [bitmaps]: past this many, only what the canvas draws.
             if (strays.size > BITMAP_CACHE) strays.retain(shownImageIds())
@@ -687,6 +714,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ In front again ([MainActivity.onStart]). */
     fun backOnScreen() {
+        cards++
         away = false
         awayJob?.cancel()
         awayJob = null
@@ -943,7 +971,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val key = draftKey ?: return
         // ⚠ Saved #8046: never a draft of another flow under this flow's key ([draftFits]).
         val recipe = draftRecipeId(key)?.let { id -> com.abrah.nightmare.canvas.RECIPES.firstOrNull { it.id == id } }
-        if (recipe != null && !runCatching { draftFits(recipe.build().graph, canvas.workflow.graph) }.getOrDefault(true)) {
+        if (recipe != null && !runCatching { draftFits(draftBuild(recipe, key).graph, canvas.workflow.graph) }.getOrDefault(true)) {
             android.util.Log.w("Harness", "draft: the canvas is not a ${recipe.id} flow; not kept under $key")
             draftKey = null
             return
@@ -9544,8 +9572,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** @param draft false for [swapFlow], which carries the old flow's settings onto a FRESH build. */
     private fun openRecipeNow(r: com.abrah.nightmare.canvas.Recipe, draft: Boolean = true) {
-        val key = "recipe:" + r.id + if (r.usesCheckpoint) ":" + SelectedModel.id else ""
         val fresh = r.build()
+        // ⚠ RMBG 3.0 by its own name, not the selection: opening its flow selects it ([adoptGraphModel]), so the key moved with every visit.
+        val key = "recipe:" + r.id + when { cutsWithRmbg(fresh.graph) -> ":" + ModelCatalog.RMBG3; r.usesCheckpoint -> ":" + SelectedModel.id; else -> "" }
         val kept = (if (draft && keepsDraft(key, Prefs.keepFlowEdits)) loadDraft(key) else null)?.let { d ->
             // ⚠ Saved #8046: a draft of another flow kept under this key is dropped, and the flow opens fresh.
             if (draftFits(fresh.graph, d.workflow.graph)) d

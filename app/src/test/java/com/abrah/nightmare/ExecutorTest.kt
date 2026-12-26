@@ -365,6 +365,43 @@ class ExecutorTest {
     }
 
     /**
+     * ⭐ A node that needs the engine's memory may stop it: the next node on a checkpoint loads it again. ⚠ Not where the
+     * rest still needs the engine as it is: an Output that enlarges names no checkpoint and would find nothing to ask.
+     */
+    @Test
+    fun aNodeMayFreeTheEngineAndTheNextLoadsItAgain() = runBlocking {
+        val a = ContextKey("t", "picture", 512, 512)
+        fun node(typeName: String, key: ContextKey?, ins: List<Port>, act: suspend (NodeCtx) -> Unit) = object : NodeType {
+            override val name = typeName
+            override val version = "1"
+            override val category = "image"
+            override val inputs = ins
+            override val outputs = listOf(Port("image", "IMAGE"))
+            override fun contextKey(node: Node) = key
+            override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value {
+                act(ctx)
+                return inputs["image"] ?: Value.Image("p", 8, 8)
+            }
+        }
+        val port = listOf(Port("image", "IMAGE"))
+        var offered = false
+        val types = EXECUTOR_TEST_TYPES + ("pic" to node("pic", a, emptyList()) {}) + ("edit" to node("edit", a, port) {}) +
+            ("cut" to node("cut", null, port) { offered = it.freeEngine != null; it.freeEngine?.invoke() }) +
+            ("core.output" to MediaOutputNode)
+        suspend fun ran(vararg after: Node): Pair<List<ContextKey>, Int> {
+            val loads = mutableListOf<ContextKey>()
+            var stops = 0
+            val g = Graph(listOf(Node("p", "pic"), Node("c", "cut", inputs = sources("image" to "p"))) + after)
+            Executor(FakeHost(), types = types, switchKey = { k -> loads += k; true }, stopEngine = { stops++ }).run(g)
+            return loads to stops
+        }
+        assertEquals(listOf(a, a) to 1, ran(Node("e", "edit", inputs = sources("image" to "c"))))
+        assertEquals("nothing after it: not loaded again", listOf(a) to 1, ran(Node("o", "core.output", inputs = sources("media" to "c"))))
+        assertEquals(listOf(a) to 0, ran(Node("o", "core.output", mapOf("auto_upscale" to "true"), sources("media" to "c"))))
+        assertTrue("not offered", !offered)
+    }
+
+    /**
      * ⭐ Review graph-runner-3: a node whose upstream failed is BLOCKED without loading its own checkpoint, and
      * the run's error is the upstream's reason. It loaded first, and a failed load said "could not load" instead.
      */

@@ -145,7 +145,7 @@ connect. *Chat only*: Off Grid shares its chat model with your other devices, no
 
 </div>
 
-This table is about pictures. *Very little*: without a Snapdragon, Nightmare Mobile only runs SDXL models that you import yourself. *Some chips*: by its
+This table is about pictures. *Very little*: without a Snapdragon, Nightmare Mobile only makes pictures with SDXL models that you import yourself. *Some chips*: by its
 public code, LLM Hub on Android makes pictures on the Google Tensor G5 and G6 and the MediaTek Dimensity 9400 and 9500. *Other editions*:
 Metheus has two separate test apps, for some MediaTek Dimensity devices and some Galaxy phones. A *no* under licence means that the
 source code is public, but only for non-commercial use. *Test version*: the iPhone app of Mine StableDiffusion is a beta.
@@ -161,7 +161,7 @@ songs.
 - **Measured on one Galaxy S25 Ultra:** SD 1.5 in 3 to 7 seconds, SDXL in 6 to 47 seconds, FLUX.2 Klein 4B at 1024x1024 in
   21 seconds, a 2 second Wan 2.2 clip in 1 minute.
 - **Good for:** many model families in one app, editing, inpainting, ControlNet, video and music.
-- **Not good for:** phones without a Snapdragon, where it offers no downloads. It also has more to learn than a simple app, and it is
+- **Not good for:** phones without a Snapdragon, where it has no picture or video models to download. It also has more to learn than a simple app, and it is
   not for iPhone.
 - **Get it:** the APK on [GitHub](https://github.com/AbrahamPaulJ/nightmare-mobile/releases/latest).
 

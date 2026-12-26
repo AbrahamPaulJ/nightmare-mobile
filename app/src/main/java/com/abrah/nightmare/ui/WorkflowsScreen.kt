@@ -336,7 +336,8 @@ private fun RecipeCard(
                     modifier = Modifier.padding(top = 6.dp),
                 )
                 // ⭐ Open on a chip with no Snapdragon NPU ([Recipe.anyChip]), and says what it runs with: no download here will.
-                if (ok && !caps.qualcomm) {
+                // ⚠ Not a flow that takes no checkpoint: Remove background brings its own model, for any phone.
+                if (ok && !caps.qualcomm && r.usesCheckpoint) {
                     Text(
                         stringResource(R.string.flow_no_npu_route, caps.soc.ifEmpty { stringResource(R.string.flow_this_chip) }),
                         style = MaterialTheme.typography.bodySmall,

@@ -57,8 +57,8 @@ step.
 ## What your phone needs
 
 - **Android 12 or newer**, and a **Snapdragon** processor. Other chips (Exynos, Tensor,
-  MediaTek) have no supported NPU: on one, the app says so and offers no downloads. Text to image and
-  Image to image still run there with an imported SDXL MNN model, on the GPU or CPU.
+  MediaTek) have no supported NPU: on one, the app says so, and no picture or video model can be downloaded. Text to image and
+  Image to image still run there with an imported SDXL MNN model, on the GPU or CPU, and Remove background with its own 182 MB model.
 - Which models you can use depends on the chip:
 
 | chip | can run |

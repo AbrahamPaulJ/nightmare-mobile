@@ -130,6 +130,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             loadedKey = { BackendProcess.launchedKey },
             // ⭐ A failed switch says the launch's own refusal, as a failed pre-run launch does.
             switchRefusal = { BackendProcess.lastRefusal },
+            stopEngine = { stopBackend() },
             // ⭐ The NSFW output filter: a no-op while it is off ([ContentFilter.screen]).
             screen = { v -> ContentFilter.screen(ctx, images, v) },
         )
@@ -3364,6 +3365,10 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         // ⚠⚠ Review error-paths-2: the Music flow started an upscale-only server it never calls, which fetched the
         // QNN runtime first, so a song was refused offline and the server stayed resident beside the engine.
         if (namesNoKey && needsNoServer(graph)) return true
+        // ⚠ A cut whose picture is enlarged after it: the enlarging needs a server, not the model one may still hold
+        // ([com.abrah.nightmare.segment.Cutout.ROOM]). Mid-run it could not be stopped ([NodeCtx.freeEngine]).
+        val c = com.abrah.nightmare.segment.Cutout
+        if (namesNoKey && BackendProcess.launchedKey != null && graph.nodes.any { it.type == com.abrah.nightmare.segment.CutoutNode.name } && !c.hasRoom(ctx)) stopBackend()
         if (namesNoKey) return ensureBackend(noModel = true)
         return ensureBackend(preRunKeyFor(graph, types, BackendProcess.launchedKey))
     }
@@ -3372,10 +3377,13 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      * ⭐ A graph that runs with no backend process at all: a song and only what a song needs (its prompt, and the
      * output its clip passes through: [MediaOutputNode] upscales pictures only). ⚠ Any other node keeps the
      * upscale-only server, as before: which of them call it is not declared anywhere.
+     * ⭐ Or a picture cut out by BiRefNet, which runs in this process: it must work offline, and with none of the NPU's files.
      */
-    internal fun needsNoServer(graph: Graph): Boolean =
-        graph.nodes.any { it.type == com.abrah.nightmare.music.MusicNode.name } &&
-            graph.nodes.all { it.type in SERVER_FREE }
+    internal fun needsNoServer(graph: Graph): Boolean = when {
+        graph.nodes.any { it.type == com.abrah.nightmare.music.MusicNode.name } -> graph.nodes.all { it.type in SERVER_FREE }
+        graph.nodes.any { it.type == com.abrah.nightmare.segment.CutoutNode.name } -> graph.nodes.all { runsWithoutEngine(it) }
+        else -> false
+    }
 
     private val SERVER_FREE = setOf(com.abrah.nightmare.music.MusicNode.name, PromptNode.name, MediaOutputNode.name)
 

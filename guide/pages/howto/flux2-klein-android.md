@@ -70,7 +70,7 @@ minute on an 8 Elite. More in [Image edit](../flows/image-edit.md).
 
 ## Honest limits
 
-- No Snapdragon, no FLUX: on phones with MediaTek Dimensity, Exynos or Google Tensor the app offers no downloads.
+- No Snapdragon, no FLUX: on phones with MediaTek Dimensity, Exynos or Google Tensor the app has no picture models to download.
 - On chips older than the 8 Gen 2, Klein 4B runs on the graphics chip. We have not timed it there. On the S25 Ultra's
   graphics chip it is about ten times slower than on its NPU.
 - Klein 9B starts at 768x768, because at 1024x1024 Android may close it on a 12 GB phone when other apps hold memory.

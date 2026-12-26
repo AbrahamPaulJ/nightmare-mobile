@@ -77,7 +77,7 @@ Older chips are slower. The first Run after you choose a model also loads it.
 
 ## My phone has no Snapdragon
 
-The app opens, but it offers no downloads. Text to image and Image to image work with an SDXL model in MNN format that you import
+The app opens, but it has no picture or video models to download. Text to image and Image to image work with an SDXL model in MNN format that you import
 yourself. That is slow and not a good first step. Other apps are made for more kinds of phones: see our
 [comparison](../compare/offline-ai-image-apps-android.md), which says where each of them is the better choice.
 

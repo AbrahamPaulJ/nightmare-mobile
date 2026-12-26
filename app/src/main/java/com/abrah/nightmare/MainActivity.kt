@@ -150,7 +150,7 @@ class MainActivity : LanguageActivity() {
         // longer runs when the app is closed.
         if (!isChangingConfigurations) runCatching { harnessViewModel().flushAutosave() }
         // ⭐ The pictures and the small models, a minute later ([HarnessViewModel.leftScreen]).
-        if (!isChangingConfigurations) runCatching { harnessViewModel().leftScreen() }
+        runCatching { harnessViewModel().leftScreen(turning = isChangingConfigurations) }
     }
 
     /** ⚠ The process-wide view model ([AppViewModels]), the one the screen draws. */

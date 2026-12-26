@@ -46,6 +46,23 @@ class DraftFollowsModelTest {
         assertEquals("and the model chosen on the sampler", other.id, sampler().params["model"])
     }
 
+    /** ⭐ Remove background is two flows, BiRefNet's and RMBG 3.0's: each keeps its own edits, whichever one the list opens. */
+    @Test
+    fun theTwoBackgroundRemoversKeepTheirOwnEdits() {
+        val r = RECIPES.first { it.id == com.abrah.nightmare.canvas.REMOVE_BG }
+        fun open(rmbg: Boolean) = vm.openRecipe(r.copy(build = { com.abrah.nightmare.canvas.removeBgWorkflow(rmbg) }))
+        fun picture() = g().nodes.first { it.type == "core.image" }
+        for (rmbg in listOf(false, true)) {
+            open(rmbg)
+            vm.editCanvas { s -> s.setParams(picture().id, mapOf("uri" to "/none/$rmbg.png")) }
+        }
+        for (rmbg in listOf(false, true)) {
+            open(rmbg)
+            assertEquals("/none/$rmbg.png", picture().params["uri"])
+            assertEquals(rmbg, cutsWithRmbg(g()))
+        }
+    }
+
     /** ⭐ The old anime preset held "2girl"; a draft that still has it, untouched, goes on with today's. */
     @Test
     fun aDraftWithTheOldAnimeNegativeGetsTodays() {

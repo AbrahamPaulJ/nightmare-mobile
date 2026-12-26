@@ -223,6 +223,38 @@ class AwayPicturesTest {
         for ((i, f) in back.withIndex()) same("frame $i", loop[i], f.asAndroidBitmap())
     }
 
+    /** ⚠ Back in the app, a dozen new pictures push the canvas's own out of the store before it was drawn again. */
+    @Test
+    fun aPictureTheCanvasShowsOutlivesTheStoreAfterAwayToo() = withModel { vm ->
+        canvas(vm)
+        assertNotNull(vm.imageFor("now"))
+        vm.leftScreen()
+        passes(65); turn { gone(vm) }
+        assertTrue(gone(vm))
+        vm.backOnScreen()
+        repeat(vm.ops.images.limit) { vm.ops.images.put(pic(50 + it), id = "new$it") }
+        assertTrue("the store let it go", "now" !in vm.ops.images)
+        same("what the canvas draws", raw(pic(1)), vm.imageFor("now")?.asAndroidBitmap())
+    }
+
+    /** ⚠ A picture shared to the app opens a second card: it starts before the first one stops, and the app is still on screen. */
+    @Test
+    fun aSecondCardInFrontIsNotAway() = withModel { vm ->
+        canvas(vm)
+        vm.backOnScreen()
+        vm.backOnScreen()
+        vm.leftScreen()
+        passes(120); turn { gone(vm) }
+        assertTrue("the second card is in front", !gone(vm))
+        vm.leftScreen(turning = true)
+        vm.backOnScreen()
+        passes(120); turn { gone(vm) }
+        assertTrue("a rotation is no trip either", !gone(vm))
+        vm.leftScreen()
+        passes(65); turn { gone(vm) }
+        assertTrue("nothing in front any more", gone(vm))
+    }
+
     @Test
     fun aRunHoldsItOffUntilItIsOver() = withModel { vm ->
         canvas(vm)

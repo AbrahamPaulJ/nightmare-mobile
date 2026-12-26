@@ -1,5 +1,6 @@
 package com.abrah.nightmare.segment
 
+import com.abrah.nightmare.BackendProcess
 import com.abrah.nightmare.ContextKey
 import com.abrah.nightmare.Matte
 import com.abrah.nightmare.NeedsDownload
@@ -40,8 +41,11 @@ object CutoutNode : NodeType {
         }
         val photo = ctx.images.get(src.id)
             ?: throw IllegalStateException("node \"${node.id}\": the picture is no longer held. Run again")
+        val kept = withContext(Dispatchers.Default) { SubjectMatte.cachedGrey(android, photo) }
+        // ⚠ The cut peaks at 1.7 GB: a loaded engine goes first where that would leave too little, as in the mask editor's Auto.
+        if (kept == null && BackendProcess.launchedKey != null && !Cutout.hasRoom(android)) ctx.freeEngine?.invoke()
         val out = withContext(Dispatchers.Default) {
-            val matte = SubjectMatte.cachedGrey(android, photo) ?: Cutout.matte(android, photo).also { SubjectMatte.put(android, photo, it) }
+            val matte = kept ?: Cutout.matte(android, photo).also { SubjectMatte.put(android, photo, it) }
             Matte.cut(photo, matte)
         }
         return Value.Image(ctx.images.put(out), out.width, out.height)

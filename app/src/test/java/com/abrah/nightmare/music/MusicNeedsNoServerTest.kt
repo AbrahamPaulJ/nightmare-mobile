@@ -69,4 +69,14 @@ class MusicNeedsNoServerTest {
         val withMore = Graph(com.abrah.nightmare.canvas.musicWorkflow().graph.nodes + Node("img", "core.image"))
         assertFalse("any other node keeps it too", ops.needsNoServer(withMore))
     }
+
+    /** ⭐ BiRefNet runs in the app: Remove background works offline, unless its Output enlarges too. */
+    @Test
+    fun removeBackgroundNeedsNoServerEither() {
+        val cut = com.abrah.nightmare.canvas.removeBgWorkflow(rmbg = false).graph
+        assertTrue(ops.needsNoServer(cut))
+        val enlarged = Graph(cut.nodes.map { if (it.id == "output") it.copy(params = it.params + ("auto_upscale" to "true")) else it })
+        assertFalse("the engine enlarges", ops.needsNoServer(enlarged))
+        assertFalse("RMBG 3.0 is a model of the engine", ops.needsNoServer(com.abrah.nightmare.canvas.removeBgWorkflow(rmbg = true).graph))
+    }
 }
