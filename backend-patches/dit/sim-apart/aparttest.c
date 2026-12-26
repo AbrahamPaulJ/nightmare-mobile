@@ -193,9 +193,11 @@ static void more(void) {  // the row norm in two passes, its scale, a bias, a Lo
     const HVX_Vector mul = hvx_vec_splat_f32(0.37f);
     for (int k = 0; k < 4; k++) {
         for (int i = 0; i < 32; i++) out[i] = mm_ex_load_32hf((k & 1 ? (const uint8_t *) (t + 64 * i + 1) : (const uint8_t *) (th + 64 * i + 1)), k & 1, i + 1, k & 2 ? &mul : NULL);
+        uint16_t h[1024];
+        memcpy(h, out, sizeof(h));
         // a scaled fp16 factor's -0 came out as 0 and now stays -0: the same number, so the one difference that counts as none
-        for (int i = 0; k == 3 && i < 1024; i++) if (((uint16_t *) out)[i] == 0x8000) ((uint16_t *) out)[i] = 0;
-        tell("lora-16", k, 0, 0, out, sizeof(out));
+        for (int i = 0; k == 3 && i < 1024; i++) h[i] = h[i] == 0x8000 ? 0 : h[i];
+        tell("lora-16", k, 0, 0, h, sizeof(h));
     }
     mm_ex_bias_state_t b;
     memset(&b, 0, sizeof(b));

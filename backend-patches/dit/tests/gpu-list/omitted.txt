@@ -22,3 +22,4 @@
 273-hexagon-exp2-f16-v79 DSP only
 275-te-pieces speed, MOSS with its DiT kept loaded on the NPU
 280-moss-snapref a character from one picture on MOSS: the NPU engine only
+291-no-wait-over-memory DSP only
