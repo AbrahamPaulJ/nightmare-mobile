@@ -30,7 +30,11 @@ def compare(strength, dump):
     from networks.control_net_vace_anima import attach_vace_to_dit
     bf = torch.bfloat16
     f = lambda n: torch.from_numpy(np.fromfile(os.path.join(dump, n + '.bin'), dtype='f4').copy())
-    dit = anima_utils.load_anima_model('cpu', os.path.join(W, 'turbo.safetensors'), 'torch', False, 'cpu', bf).eval()
+    # the author's loader knows the training names, without ComfyUI's prefix
+    from safetensors.torch import load_file, save_file
+    named = os.path.join(W, 'turbo-named.safetensors')
+    save_file({k.removeprefix('model.diffusion_model.').removeprefix('net.'): v for k, v in load_file(os.path.join(W, 'turbo.safetensors')).items()}, named)
+    dit = anima_utils.load_anima_model('cpu', named, 'torch', False, 'cpu', bf).eval()
     wrap = attach_vace_to_dit(dit, os.path.join(W, 'control.safetensors'), strength, strict_load=True); wrap.vace.to(bf).eval()
     t = torch.load(CP, weights_only=False)
     ids = t['ids'].reshape(1, -1).long(); weights = t['w'].reshape(1, -1, 1).to(bf)
