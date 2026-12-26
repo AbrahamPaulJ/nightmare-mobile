@@ -30,19 +30,16 @@ class EngineSwitchesTest {
         assertEquals("no model", none, BackendProcess.wanFusedEnv(null, s25, noFusion = false))
     }
 
-    /** ⭐ Engine `dit/289`: every model with FLUX.2's decoder and no other, on v79's NPU. An 8 GB phone asks too: the engine looks at the free RAM. */
+    /** ⭐ Engine `dit/289`: FLUX.2 and MOSS on v79's NPU, which a phone has run; not FLUX.3 and Fibo 2.0, whose decoder it is too. An 8 GB phone asks too: the engine looks at the free RAM. */
     @Test
     fun flux2sDecodeComesInLargePiecesOnV79() {
         val on = mapOf("NM_VAE_DECODE_WHOLE" to "1500")
-        fun env(m: ModelSpec, c: DeviceProbe.Caps, noFusion: Boolean = false, elsewhere: Boolean = false) = BackendProcess.decodeWholeEnv(
-            DitMemoryPlan.plan(DitMemoryPlan.Request(m, width = 1024, height = 1024, pictures = 1), DitMemoryPlan.Device.of(c, availBytes = 8_000_000_000)).vaeTile != null,
-            c, noFusion, elsewhere,
-        )
-        val flux2Decoder = setOf(Family.FLUX2, Family.FLUX3, Family.FIBO2, Family.MOSS)
+        fun env(m: ModelSpec, c: DeviceProbe.Caps, noFusion: Boolean = false, elsewhere: Boolean = false) = BackendProcess.decodeWholeEnv(m, c, noFusion, elsewhere)
+        val run = setOf(Family.FLUX2, Family.MOSS)
         val dits = ModelCatalog.all.filter { it.isDit }
-        assertEquals("each of them is in the catalogue", flux2Decoder, dits.map { it.family }.toSet() intersect flux2Decoder)
+        assertEquals("each of them is in the catalogue", run, dits.map { it.family }.toSet() intersect run)
         for (m in dits) {
-            val want = if (m.family in flux2Decoder) on else none
+            val want = if (m.family in run) on else none
             for (c in listOf(s25, caps(79, "SM8750", ram = 7L shl 30))) assertEquals("${m.id}, ${c.ramBytes shr 30} GiB", want, env(m, c))
             for (c in others) assertEquals("${m.id} on v${c.arch} ${c.soc}", none, env(m, c))
             assertEquals("${m.id} on the GPU or the CPU", none, env(m, s25, elsewhere = true))

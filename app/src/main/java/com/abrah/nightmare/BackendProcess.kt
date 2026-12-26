@@ -140,12 +140,13 @@ object BackendProcess {
      * ⭐ Pure: engine `dit/289`, a FLUX.2 decode in the largest pieces that fit. Its group norm takes its statistics from the tile, so the
      * 256 px tiles of a run that reads a picture gave plain skies and walls square patches of another colour (`docs/VAE-TILES.md`).
      * The value is the MB that stay free: the engine reads the free RAM at the decode itself and takes one piece, two large tiles, 512 px tiles, or
-     * today's when there is no room. [tiled]: [DitMemoryPlan.vaeTile] is set. [elsewhere]: the GPU or the CPU does part of this launch.
+     * today's when there is no room. [elsewhere]: the GPU or the CPU does part of this launch.
+     * ⚠ FLUX.3 and Fibo 2.0 have the same decoder and stay with their tiles: neither has run with it.
      * ⚠ v79 only. Below it the engine has a budget of 1.5 to 2.75 GiB and a real 8 Gen 3 refused such a buffer; a buffer the DSP
      * cannot map at its first use ends the engine, which no check on the free RAM sees.
      */
-    internal fun decodeWholeEnv(tiled: Boolean, caps: DeviceProbe.Caps, noFusion: Boolean, elsewhere: Boolean): Map<String, String> =
-        if (tiled && !elsewhere && likeTheS25(caps, noFusion)) mapOf(DECODE_WHOLE_KEY to DECODE_KEEPS_MB.toString()) else emptyMap()
+    internal fun decodeWholeEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, noFusion: Boolean, elsewhere: Boolean): Map<String, String> =
+        if ((spec?.family == Family.FLUX2 || spec?.family == Family.MOSS) && !elsewhere && likeTheS25(caps, noFusion)) mapOf(DECODE_WHOLE_KEY to DECODE_KEEPS_MB.toString()) else emptyMap()
 
     /** ⭐ Engine `dit/289` ([decodeWholeEnv]). */
     const val DECODE_WHOLE_KEY = "NM_VAE_DECODE_WHOLE"
@@ -1588,7 +1589,7 @@ object BackendProcess {
                         if (!diagnosing) {
                             val noFusion = HexFallback.noFusion(context)
                             putAll(wanFusedEnv(spec, hc, noFusion))
-                            putAll(decodeWholeEnv(memPlan?.vaeTile != null, hc, noFusion, elsewhere = gpuRoute || get("NM_DIT_BACKEND") != null))
+                            putAll(decodeWholeEnv(spec, hc, noFusion, elsewhere = gpuRoute || get("NM_DIT_BACKEND") != null))
                         }
                         // ⭐ FLUX.3 Klein edits (GitHub #72): a `krea2` launch is an editor to the backend only with a
                         // vision tower (Fibo) or this, so without it the Image edit flow's picture went in as img2img at
