@@ -1,4 +1,4 @@
-# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; release dit-engine-abi111-next4-gpu; CI runs 51872301969 and 52014120369, commit 3646ea04, branch engine-next-4-release). As series, with ggml's OpenCL backend:
+# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; release dit-engine-abi111-next4-gpu; CI runs 51872301969 and 52017262158, commit 3646ea04, branch engine-next-4-release). As series, with ggml's OpenCL backend:
 #   gh workflow run dit-engine.yml --ref engine-next-4-release -f opencl=true -f patch="$(grep -v '^#' backend-patches/dit/series-gpu | tr '\n' ' ')"
 # and for the v82 one also -f cmake_args="-DCMAKE_C_FLAGS=-march=armv8.2-a+fp16+dotprod -DCMAKE_CXX_FLAGS=-march=armv8.2-a+fp16+dotprod".
 # It has its own 067, 080, 081, 085 and no 098, 101, 105, 106 (tests/gpu-list/omitted.txt says why, and check.sh there fails on a patch left out unsaid). 115 and one of 119 are -gpu copies: the same change, other context;
