@@ -1412,7 +1412,9 @@ object BackendProcess {
                     if (!upscalerOnly && spec?.family?.dit == true) {
                         // ⭐ A memory budget only evicts with `all=disk`; below v79 and Z-Image like Krea 2 too ([DitMemoryPlan.launch]).
                         // ⭐ …and on the HexAnima route, where the DiT is never computed here, so never staged ([HexAnima]).
-                        (readDitParamsOverride(context) ?: "all=disk".takeIf { memPlan?.allDisk == true || hexTiles != null })
+                        // ⭐ …and a Wan 5B held whole lets its DiT go before the decode ([DitMemoryPlan.Plan.releaseDit]).
+                        (readDitParamsOverride(context) ?: "all=disk".takeIf { memPlan?.allDisk == true || hexTiles != null }
+                            ?: "diffusion=disk".takeIf { memPlan?.releaseDit == true })
                             ?.let { add("--dit_params_backend"); add(it) }
                     }
                     // ⭐ Only meaningful WITH --lowram, as upstream passes it.

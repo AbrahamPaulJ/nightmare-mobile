@@ -74,6 +74,8 @@ object DitMemoryPlan {
         val keepDit: Boolean = false,
         val keepNeeds: Long? = null,
         val dropsParts: Boolean = false,
+        /** ⭐ The DiT is let go before the decode ([releasesDit]): `--dit_params_backend diffusion=disk`. */
+        val releaseDit: Boolean = false,
         /** ⭐ What must be free to load the model whole ([Footprint.whole] + its floor), for the run log; null = no rule applied. */
         val wholeNeeds: Long? = null,
     )
@@ -158,9 +160,29 @@ object DitMemoryPlan {
             keepDit = budget == null && keepsDit(req, device),
             keepNeeds = keepNeeds(req, device).takeIf { budget == null },
             dropsParts = budget == null && dropsParts(req, device),
+            releaseDit = budget == null && releasesDit(req, device),
             wholeNeeds = fp?.whole?.let { it + fp.floor },
         )
     }
+
+    /**
+     * ⭐⭐ A Wan 2.2 5B clip held whole on a phone below the 16 GB class lets its DiT go before the decode. The DiT is read once, stays
+     * through every step, and goes when the decode begins: no slower, unlike a budget, which streams it on each step.
+     * Why: [videoBudget] counts the weights and the steps, not the decode BESIDE the weights. On the S25 (12 GB, 2026-12-26, sd-cli)
+     * 5 s at 832x480 with FastWan ran its steps with 2.6 GB free, then fell to 1.6 when the decoder took 1.8 GB while 3.5 GB
+     * of DiT lay there for nothing. Let go, the same frames to the bit and no slower: Turbo's 5 s had 4.7 GB free in the decode, not 2.1.
+     * ⚠ Every clip pays it, short ones too: the setting belongs to the launch, a second clip reads the DiT again
+     * (~3 s), and a changed launch would cost a whole start.
+     * ⚠ Not below v79 or under a budget: those run `all=disk`, which lets it go anyway. ⚠ Not the 1.3B: 1.4 GB, its own decoder.
+     */
+    private fun releasesDit(req: Request, device: Device): Boolean {
+        val spec = req.spec ?: return false
+        return spec.family == Family.WAN && !device.belowV79 && device.ramBytes in 1 until Prefs.LOWRAM_BELOW_BYTES &&
+            maxOf(req.ditBytes, catalogueDitBytes(spec)) >= RELEASE_FROM
+    }
+
+    /** ⚠ Weights worth a second read for the next clip: the 5B's 3.0 GB, not the 1.3B's 1.4. */
+    private const val RELEASE_FROM = 2_000_000_000L
 
     /**
      * ⭐ MOSS runs `all=disk` (the backend's rule for a model with its own encoder), so its 3.6 GB DiT was dropped after every

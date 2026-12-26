@@ -381,4 +381,29 @@ class DitMemoryPlanCasesTest {
         }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
+
+    /** ⭐ 2026-12-26: which clips let their DiT go before the decode ([DitMemoryPlan.Plan.releaseDit]): the 5B, held whole, under 16 GB. */
+    @Test
+    fun aFiveBillionClipHeldWholeLetsItsDitGoBeforeTheDecode() {
+        val wan = com.abrah.nightmare.npu.WanVideoNode
+        fun p(spec: ModelSpec, w: Int, h: Int, frames: Int, arch: Int = 79, ram: Long = 11L shl 30, prof: com.abrah.nightmare.npu.WanVideoNode.WanProfile = wan.TURBO, stream: Boolean = false, max: String? = null) =
+            DitMemoryPlan.plan(
+                DitMemoryPlan.Request(spec, clip = DitMemoryPlan.Clip(wan.pinnedBytes(w, h, frames, prof), prof, stream)),
+                DitMemoryPlan.Device(arch, true, ram), maxVramOverride = max,
+            )
+        listOf(ModelCatalog.WAN22, ModelCatalog.WAN22_FUN).forEach { m ->
+            p(m, 832, 480, 121).let { assertTrue(m.id, it.releaseDit && it.budget == null && !it.allDisk) }
+            assertTrue("a launch serves short clips too", p(m, 832, 480, 25).releaseDit)
+            assertFalse("16 GB holds both", p(m, 832, 480, 121, ram = 15L shl 30).releaseDit)
+            // ⚠ Streamed: `all=disk` lets it go anyway, and the launch passes one of the two.
+            listOf(p(m, 1280, 704, 121), p(m, 832, 480, 49, stream = true), p(m, 832, 480, 49, arch = 75), p(m, 832, 480, 49, arch = 73))
+                .forEach { assertTrue("${m.id} streams", it.allDisk && !it.releaseDit) }
+            assertFalse("a diagnostic budget is left as it is", p(m, 832, 480, 49, max = "3").releaseDit)
+        }
+        assertFalse("1.4 GB, its own decoder", p(ModelCatalog.WAN21_NSFW13, 832, 480, 33, prof = wan.NSFW13).releaseDit)
+        assertFalse("always streamed", p(ModelCatalog.WAN22_A14B, 832, 480, 49, prof = wan.A14B).releaseDit)
+        ModelCatalog.builtIn.filter { it.isDit && it.family != Family.WAN }.forEach {
+            assertFalse(it.id, DitMemoryPlan.plan(DitMemoryPlan.Request(it, width = 1024, height = 1024), DitMemoryPlan.Device(79, true, 11L shl 30, 8_000_000_000L)).releaseDit)
+        }
+    }
 }

@@ -216,6 +216,7 @@ object RunFacts {
             "${gb(free)} GB free at launch" + (plan.wholeNeeds?.let { ", ${gb(it)} needed to load it whole" } ?: "")
         },
         "weights read from storage for each stage".takeIf { plan.allDisk },
+        "model let go before the decode".takeIf { plan.releaseDit },
         "stays loaded between pictures".takeIf { plan.keepDit || keepsRunners },
         "decoded in tiles".takeIf { plan.vaeTile != null },
         plan.refCapPixels?.let { "references at ${"%.1f".format(java.util.Locale.ROOT, it / 1e6)} MP at most" },
