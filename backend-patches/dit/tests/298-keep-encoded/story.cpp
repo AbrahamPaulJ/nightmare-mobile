@@ -33,7 +33,7 @@ static long free_mb() {
 }
 static std::atomic<int> kept{0}, encoded{0};
 static void on_log(sd_log_level_t, const char *t, void *) {
-  if (strstr(t, "encoder skipped")) kept++;
+  if (strstr(t, "encoded picture") && strstr(t, "encoder skipped")) kept++;      // the text encoder has a line like it
   if (strstr(t, "computing vae encode graph completed")) encoded++;
   fputs(t, stderr);
 }
