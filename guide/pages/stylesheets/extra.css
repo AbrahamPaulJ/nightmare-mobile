@@ -69,3 +69,33 @@
     hyphens: manual;
   }
 }
+
+/* The feature tables of the app comparison: equal columns, short marks, and the app names stay in view if a table scrolls. */
+.md-typeset .feat .md-typeset__table {
+  display: block;
+}
+.md-typeset .feat table:not([class]) {
+  display: table;
+  width: 100%;
+  table-layout: fixed;
+}
+.md-typeset .feat table:not([class]) th,
+.md-typeset .feat table:not([class]) td {
+  min-width: 0;
+  padding: 0.6em 0.5em;
+  vertical-align: middle;
+}
+.md-typeset .feat table:not([class]) th:first-child {
+  width: 26%;
+}
+.md-typeset .feat table:not([class]) td strong {
+  color: var(--md-typeset-a-color);
+}
+@media screen and (max-width: 44.984375em) {
+  .md-typeset .feat table:not([class]) th,
+  .md-typeset .feat table:not([class]) td {
+    padding: 0.6em 0.25em;
+    font-size: 0.6rem;
+    line-height: 1.35;
+  }
+}
