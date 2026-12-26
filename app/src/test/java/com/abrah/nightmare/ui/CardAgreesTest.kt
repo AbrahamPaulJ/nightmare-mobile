@@ -8,6 +8,7 @@ import com.abrah.nightmare.canvas.RECIPES
 import com.abrah.nightmare.canvas.Refusal
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -76,11 +77,33 @@ class CardAgreesTest {
         }
     }
 
-    /** ⭐ "8 Gen 2+" on a closed card or flow counts an 8s chip in: it is the same NPU generation. */
+    /** ⭐ The chips a badge names on an 8s chip do get the model, and the 8s chip it leaves out does not. */
+    @Test
+    fun irisAndSwapNameChipsThatTakeThem() {
+        fun caps(soc: String, arch: Int, vtcm: Int) = DeviceProbe.Caps(arch, vtcm, measured = true, soc = soc, ramBytes = 16L shl 30)
+        val iris = ModelCatalog.byId("iris_3b_turbo")!!
+        for (c in listOf(caps("SM8635", 73, 4), caps("SM8735", 73, 8), caps("SM7750", 73, 4))) {
+            assertNull(c.soc, iris.buildFor(c))
+            assertEquals(c.soc, V73_FP16_LABEL, modelChipLabel(iris, c))
+        }
+        for (c in listOf(caps("SM8550", 73, 8), caps("SM7675", 73, 4), caps("SM8650", 75, 8), caps("SM8750", 79, 8))) assertNotNull(c.soc, iris.buildFor(c))
+        for (m in ModelCatalog.swapModels) {
+            for (c in listOf(caps("SM8635", 73, 4), caps("SM7750", 73, 4), caps("SM7675", 73, 2))) {
+                assertNull("${m.id} on ${c.soc}", m.buildFor(c))
+                assertEquals("${m.id} on ${c.soc}", SWAP_V73_LABEL, modelChipLabel(m, c))
+            }
+            for (c in listOf(caps("SM8550", 73, 8), caps("SM8735", 73, 8), caps("SM8650", 75, 8), caps("SM8750", 79, 8))) assertNotNull("${m.id} on ${c.soc}", m.buildFor(c))
+        }
+    }
+
+    /**
+     * ⭐ "8 Gen 2+" on a closed card or flow counts an 8s chip in: it is the same NPU generation. ⚠ v73 only: an 8 Gen 1 (v69) has no right
+     * 16-bit unit either, and "8 Gen 2+" rightly leaves it out.
+     */
     @Test
     fun noClosedCardCountsThisChipIn() {
         val wrong = ArrayList<String>()
-        for (caps in phones().filter { it.ditNoHmx && it.ramBytes shr 30 == 16L }) {
+        for (caps in phones().filter { it.arch == 73 && it.ditNoHmx && it.ramBytes shr 30 == 16L }) {
             for (spec in models) if (row(spec, caps).unsupported() && modelChipLabel(spec, caps) == archLabel(73)) wrong += "${spec.id} on ${caps.soc}"
             for (r in RECIPES) if (!r.runsOnDevice(caps) && flowChipLabel(r, caps) == archLabel(73)) wrong += "flow ${r.id} on ${caps.soc}"
         }
