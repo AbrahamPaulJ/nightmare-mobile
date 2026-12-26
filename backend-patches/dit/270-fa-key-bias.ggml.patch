@@ -1,0 +1,147 @@
+diff --git a/include/ggml.h b/include/ggml.h
+index fa8a93e..7e98a73 100644
+--- a/include/ggml.h
++++ b/include/ggml.h
+@@ -2747,6 +2747,18 @@ extern "C" {
+             struct ggml_tensor * a,
+             int32_t              n_kv_max);
+ 
++    // nightmare (dit/270): `bias` is added to the scaled scores of the first n_keys keys of every row, as a mask with `bias` there
++    // and 0 elsewhere would, but without the mask. Only without a mask. A backend that does not know it must refuse the op.
++    GGML_API void ggml_flash_attn_ext_set_key_bias(
++            struct ggml_tensor * a,
++            int32_t              n_keys,
++            float                bias);
++
++    // the number of keys (0: none) and, where asked for, their bias
++    GGML_API int32_t ggml_flash_attn_ext_get_key_bias(
++            const struct ggml_tensor * a,
++            float                    * bias);
++
+     GGML_API void ggml_flash_attn_ext_add_sinks(
+             struct ggml_tensor * a,
+             struct ggml_tensor * sinks);
+diff --git a/src/ggml-cpu/ops.cpp b/src/ggml-cpu/ops.cpp
+index 07a3c39..cc50e5d 100644
+--- a/src/ggml-cpu/ops.cpp
++++ b/src/ggml-cpu/ops.cpp
+@@ -8768,6 +8768,9 @@ static void ggml_compute_forward_flash_attn_ext_f16_one_chunk(
+     memcpy(&max_bias,      (float *) dst->op_params + 1, sizeof(float));
+     memcpy(&logit_softcap, (float *) dst->op_params + 2, sizeof(float));
+ 
++    float         key_bias = 0.0f;  // nightmare (dit/270)
++    const int64_t n_biased = ggml_flash_attn_ext_get_key_bias(dst, &key_bias);
++
+     if (logit_softcap != 0) {
+         scale /= logit_softcap;
+     }
+@@ -8829,7 +8832,7 @@ static void ggml_compute_forward_flash_attn_ext_f16_one_chunk(
+         // ref: https://arxiv.org/pdf/2112.05682.pdf
+ 
+         for (int64_t ic = ic_start; ic < ic_end; ++ic) {
+-            const float mv = mp ? slope*GGML_CPU_FP16_TO_FP32(mp[ic]) : 0.0f;
++            const float mv = mp ? slope*GGML_CPU_FP16_TO_FP32(mp[ic]) : ic < n_biased ? key_bias : 0.0f;
+             if (mv == -INFINITY) {
+                 continue;
+             }
+@@ -9004,6 +9007,9 @@ static void ggml_compute_forward_flash_attn_ext_tiled(
+     memcpy(&max_bias,      (float *) dst->op_params + 1, sizeof(float));
+     memcpy(&logit_softcap, (float *) dst->op_params + 2, sizeof(float));
+ 
++    float         key_bias = 0.0f;  // nightmare (dit/270)
++    const int64_t n_biased = ggml_flash_attn_ext_get_key_bias(dst, &key_bias);
++
+     if (logit_softcap != 0) {
+         scale /= logit_softcap;
+     }
+@@ -9148,6 +9154,13 @@ static void ggml_compute_forward_flash_attn_ext_tiled(
+                 ggml_vec_add_f32(tile_rows * KV_TILE_SZ, KQ, KQ, mask32);
+             }
+ 
++            for (int tq = 0; ic < n_biased && tq < tile_rows; tq++) {
++                const int nb = (int)std::min((int64_t)kv_tile, n_biased - ic);
++                for (int tk = 0; tk < nb; tk++) {
++                    KQ[tq * KV_TILE_SZ + tk] += key_bias;
++                }
++            }
++
+             bool skip[Q_TILE_SZ] = {};
+ 
+             for (int tq = 0; tq < Q_TILE_SZ; tq++) {
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 0f58fad..83564b6 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -4635,6 +4635,12 @@ static bool ggml_hexagon_precompute_flash_attn_params(
+     memcpy(&max_bias,      &op->op_params[1], sizeof(float));
+     memcpy(&logit_softcap, &op->op_params[2], sizeof(float));
+ 
++    // nightmare (dit/270): a bias on the first keys, for the two HMX kernels on the tiles as they are (v73 up); else the caller masks
++    const bool key_bias = ggml_flash_attn_ext_get_key_bias(op, nullptr) > 0;
++    if (key_bias && (opt_arch < 73 || mask || max_bias != 0.0f || logit_softcap != 0.0f)) {
++        return false;
++    }
++
+     if (logit_softcap != 0.0f) {
+         scale /= logit_softcap;
+     }
+@@ -4719,6 +4725,10 @@ static bool ggml_hexagon_precompute_flash_attn_params(
+         }
+     }
+ 
++    if (key_bias) {  // dit/270: the HVX kernel does not know it
++        return false;
++    }
++
+     // Fallback to HVX
+     kparams->kernel_type = HTP_FA_KERNEL_HVX;
+     kparams->Br = 1;
+diff --git a/src/ggml-opencl/ggml-opencl.cpp b/src/ggml-opencl/ggml-opencl.cpp
+index 7fee6cf..ecade43 100644
+--- a/src/ggml-opencl/ggml-opencl.cpp
++++ b/src/ggml-opencl/ggml-opencl.cpp
+@@ -8953,6 +8953,9 @@ static bool ggml_opencl_supports_op(ggml_backend_dev_t dev, const struct ggml_te
+         case GGML_OP_MEAN:
+             return op->src[0]->type == GGML_TYPE_F32;
+         case GGML_OP_FLASH_ATTN_EXT: {
++            if (ggml_flash_attn_ext_get_key_bias(op, nullptr) > 0) {  // nightmare (dit/270): the kernels would leave it out
++                return false;
++            }
+             // The E17 compilers segfault while building FA kernels, skip E17 for now
+             if (adreno_e17_compiler_quirks(backend_ctx)) {
+                 return false;
+diff --git a/src/ggml.c b/src/ggml.c
+index ffac11e..bbd72f0 100644
+--- a/src/ggml.c
++++ b/src/ggml.c
+@@ -6070,6 +6070,30 @@ void ggml_flash_attn_ext_set_n_kv_max(
+     ggml_set_op_params_i32(a, 4, n_kv_max);
+ }
+ 
++// nightmare (dit/270): parameters 8 and 9; the DSP reads them there too (htp/flash-attn-ops.h)
++void ggml_flash_attn_ext_set_key_bias(
++        struct ggml_tensor * a,
++        int32_t              n_keys,
++        float                bias) {
++    GGML_ASSERT(a->op == GGML_OP_FLASH_ATTN_EXT);
++    GGML_ASSERT(a->src[3] == NULL);
++    GGML_ASSERT(n_keys >= 0 && n_keys <= a->src[1]->ne[1]);
++
++    ggml_set_op_params_i32(a, 8, bias != 0.0f ? n_keys : 0);
++    ggml_set_op_params_f32(a, 9, bias);
++}
++
++int32_t ggml_flash_attn_ext_get_key_bias(
++        const struct ggml_tensor * a,
++        float                    * bias) {
++    GGML_ASSERT(a->op == GGML_OP_FLASH_ATTN_EXT);
++
++    if (bias) {
++        *bias = ggml_get_op_params_f32(a, 9);
++    }
++    return ggml_get_op_params_i32(a, 8);
++}
++
+ void ggml_flash_attn_ext_add_sinks(
+         struct ggml_tensor * a,
+         struct ggml_tensor * sinks) {

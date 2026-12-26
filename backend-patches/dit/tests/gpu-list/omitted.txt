@@ -18,3 +18,7 @@
 214-hexagon-dma-24bit-bound DSP only
 215-hexagon-dma-wide-room-first DSP only
 222-hexagon-act-guard-diagnostic a diagnostic
+271-hexagon-fa-key-bias DSP only
+273-hexagon-exp2-f16-v79 DSP only
+275-te-pieces speed, MOSS with its DiT kept loaded on the NPU
+277-mm-ex-heads-prefetch-end DSP only

@@ -1,0 +1,149 @@
+diff --git a/src/model/diffusion/fibo2.hpp b/src/model/diffusion/fibo2.hpp
+index 3d0bcb2..8e8650d 100644
+--- a/src/model/diffusion/fibo2.hpp
++++ b/src/model/diffusion/fibo2.hpp
+@@ -14,6 +14,12 @@ namespace Fibo2 {
+         return ggml_add(ctx, x, ggml_mul(ctx, x, scale));
+     }
+ 
++    // nightmare (dit/286): NM_FIBO2_FUSED=1 builds the fused blocks; unset, separate ops as before
++    inline bool fused_enabled() {
++        static const bool on = [] { const char* e = getenv("NM_FIBO2_FUSED"); return e != nullptr && strcmp(e, "1") == 0; }();
++        return on;
++    }
++
+     struct Fibo2Config {
+         int64_t dim                       = 3584;
+         int64_t channels                  = 128;
+@@ -109,6 +115,33 @@ namespace Fibo2 {
+             blocks["norm_k"]   = std::make_shared<RMSNorm>(head_dim, 1e-5f);
+         }
+ 
++        // nightmare (dit/286): the self-attention's q, k and v straight in flash attention's layout, V / 128, as Z-Image's (dit/164), or nullptr
++        ggml_tensor* attend_fused(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* pe) {
++            if (!fused_enabled() || !ctx->flash_attn_enabled || ctx->backend == nullptr || pe == nullptr || pe->type != GGML_TYPE_F32 ||
++                !ggml_is_contiguous(pe) || (!fused_qkv && fused_kv)) {
++                return nullptr;
++            }
++            constexpr float v_scale = 1.f / 128.f;
++            const int64_t dim       = heads * head_dim;
++            auto norm_q             = std::dynamic_pointer_cast<RMSNorm>(blocks["norm_q"]);
++            auto norm_k             = std::dynamic_pointer_cast<RMSNorm>(blocks["norm_k"]);
++            auto heads_of           = [&](const char* name, int64_t row0, RMSNorm* norm, ggml_type type) {
++                return std::dynamic_pointer_cast<Linear>(blocks[fused_qkv ? "qkv" : name])->forward_heads_rows(
++                    ctx, x, fused_qkv ? row0 : 0, dim, head_dim, norm ? norm->rope_weight(ctx) : nullptr, norm ? pe : nullptr, norm ? norm->epsilon() : 0.f, type,
++                    norm ? 1.f : v_scale);
++            };
++            ggml_tensor* q   = heads_of("to_q", 0, norm_q.get(), GGML_TYPE_F32);
++            ggml_tensor* k   = q ? heads_of("to_k", dim, norm_k.get(), GGML_TYPE_F16) : nullptr;
++            ggml_tensor* v   = k ? heads_of("to_v", 2 * dim, nullptr, GGML_TYPE_F16) : nullptr;
++            ggml_tensor* out = v ? ggml_flash_attn_ext(ctx->ggml_ctx, q, k, v, nullptr, 1.f / sqrtf((float)head_dim), 0, 0) : nullptr;
++            if (out == nullptr || !ggml_backend_supports_op(ctx->backend, out)) {
++                return nullptr;
++            }
++            ggml_flash_attn_ext_set_prec(out, GGML_PREC_F32);
++            out = ggml_ext_scale(ctx->ggml_ctx, out, 1.f / v_scale);
++            return ggml_reshape_3d(ctx->ggml_ctx, out, dim, x->ne[1], 1);
++        }
++
+         ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* kv, ggml_tensor* pe = nullptr) {
+             auto c       = ctx->ggml_ctx;
+             // nightmare (dit/056): dit/025's Z-Image fix on Fibo, the same DiT layout. On Hexagon a matmul result
+@@ -122,6 +155,11 @@ namespace Fibo2 {
+                 }();
+                 out_proj->set_scale(htp_out_scale);
+             }
++            if (kv == x) {
++                if (ggml_tensor* y = attend_fused(ctx, x, pe)) {
++                    return out_proj->forward(ctx, y);
++                }
++            }
+             auto project = [&](const char* name, ggml_tensor* h) {
+                 return std::dynamic_pointer_cast<Linear>(blocks[name])->forward(ctx, h);
+             };
+@@ -195,6 +233,11 @@ namespace Fibo2 {
+             if (sd_backend_is(ctx->backend, "Vulkan") || sd_backend_is(ctx->backend, "ROCm")) {
+                 w2->set_force_prec_f32(true);
+             }
++            if (fused_enabled()) {  // nightmare (dit/286)
++                if (ggml_tensor* h = std::dynamic_pointer_cast<Linear>(blocks["w13"])->forward_swiglu_rows(ctx, x, 0, w2->in_dim(), true)) {
++                    return w2->forward(ctx, h);
++                }
++            }
+             x = std::dynamic_pointer_cast<Linear>(blocks["w13"])->forward(ctx, x);
+             return w2->forward(ctx, ggml_swiglu(ctx->ggml_ctx, x));
+         }
+@@ -272,7 +315,7 @@ namespace Fibo2 {
+             }
+         }
+ 
+-        ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* pe, ggml_tensor* noisy, ggml_tensor* clean, int image_start, int image_count, ggml_tensor* text = nullptr) {
++        ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* pe, ggml_tensor* noisy, ggml_tensor* clean, int image_start, int image_count, ggml_tensor* text = nullptr, ggml_tensor* zero_shift = nullptr) {
+             auto c    = ctx->ggml_ctx;
+             auto norm = [&](const char* name, ggml_tensor* h) {
+                 return std::dynamic_pointer_cast<RMSNorm>(blocks[name])->forward(ctx, h);
+@@ -296,17 +339,40 @@ namespace Fibo2 {
+                 }
+                 return m;
+             };
+-            auto h = modulate(c, norm("attention_norm1", x), select(0, false));
++            // nightmare (dit/286): one op for the two kinds of tokens in place of a scale and a gate repeated for every token
++            auto ranges = [&](int index) {
++                std::vector<Flux::TokenRange> r;
++                auto add = [&](const std::vector<ggml_tensor*>& m, int64_t count, bool gate) {
++                    if (count > 0) {
++                        r.push_back({count, gate ? Flux::ModulationOut(nullptr, nullptr, ggml_tanh(c, m[index])) : Flux::ModulationOut(zero_shift, m[index])});
++                    }
++                };
++                const bool gate = index % 2 == 1;
++                add(mc, image_start, gate);
++                add(mn, image_count, gate);
++                add(mc, x->ne[1] - image_start - image_count, gate);
++                return r;
++            };
++            const bool fused = fused_enabled() && ctx->backend != nullptr && zero_shift != nullptr && x->type == GGML_TYPE_F32 && x->ne[2] == 1 && ggml_is_contiguous(x);
++            auto scaled      = [&](ggml_tensor* t, int index) {
++                ggml_tensor* y = fused ? Flux::modulate_ranges(ctx, t, ranges(index)) : nullptr;
++                return y ? y : modulate(c, t, select(index, false));
++            };
++            auto gated = [&](ggml_tensor* base, ggml_tensor* t, int index) {
++                ggml_tensor* y = fused ? Flux::gated_residual_ranges(ctx, base, t, ranges(index)) : nullptr;
++                return y ? y : ggml_add(c, base, ggml_mul(c, t, select(index, true)));
++            };
++            auto h = scaled(norm("attention_norm1", x), 0);
+             h      = std::dynamic_pointer_cast<Attention>(blocks["attention"])->forward(ctx, h, h, pe);
+-            x      = ggml_add(c, x, ggml_mul(c, norm("attention_norm2", h), select(1, true)));
++            x      = gated(x, norm("attention_norm2", h), 1);
+             if (injection) {
+                 h = std::dynamic_pointer_cast<Attention>(blocks["cross_attention"])->forward(ctx, norm("cross_attn_norm1", x), text);
+                 h = ggml_mul(c, norm("cross_attn_norm2", h), ggml_tanh(c, params["cross_attn_gate"]));
+                 x = ggml_add(c, x, h);
+             }
+-            h = modulate(c, norm("ffn_norm1", x), select(2, false));
++            h = scaled(norm("ffn_norm1", x), 2);
+             h = std::dynamic_pointer_cast<FeedForward>(blocks["feed_forward"])->forward(ctx, h);
+-            return ggml_add(c, x, ggml_mul(c, norm("ffn_norm2", h), select(3, true)));
++            return gated(x, norm("ffn_norm2", h), 3);
+         }
+     };
+ 
+@@ -346,8 +412,9 @@ namespace Fibo2 {
+             auto noisy    = embedder->forward(ctx, t);
+             auto clean    = embedder->forward(ctx, ggml_scale(c, t, 0.f));
+             auto image_pe = ggml_ext_slice(c, pe, 3, gist_count, pe->ne[3]);
++            auto zero_shift = fused_enabled() ? ggml_ext_zeros(c, config.dim, 1, 1, 1) : nullptr;  // dit/286
+             for (int i = 0; i < config.refiner_depth; ++i) {
+-                x = std::dynamic_pointer_cast<TransformerBlock>(blocks["noise_refiner." + std::to_string(i)])->forward(ctx, x, image_pe, noisy, clean, 0, image_count);
++                x = std::dynamic_pointer_cast<TransformerBlock>(blocks["noise_refiner." + std::to_string(i)])->forward(ctx, x, image_pe, noisy, clean, 0, image_count, nullptr, zero_shift);
+                 sd::ggml_graph_cut::mark_graph_cut(x, "fibo2.noise_refiner." + std::to_string(i), "x");
+             }
+             auto bundle      = [&](int i) { return ggml_ext_slice(c, text, 0, i * config.text_dim, (i + 1) * config.text_dim); };
+@@ -357,7 +424,7 @@ namespace Fibo2 {
+             for (int i = 0; i < config.depth; ++i) {
+                 auto block   = std::dynamic_pointer_cast<TransformerBlock>(blocks["layers." + std::to_string(i)]);
+                 auto context = block->injection ? bundle(bundle_index++) : nullptr;
+-                x            = block->forward(ctx, x, pe, noisy, clean, gist_count, image_count, context);
++                x            = block->forward(ctx, x, pe, noisy, clean, gist_count, image_count, context, zero_shift);
+                 sd::ggml_graph_cut::mark_graph_cut(x, "fibo2.layers." + std::to_string(i), "x");
+             }
+             x = ggml_ext_slice(c, x, 1, gist_count, gist_count + image_count);

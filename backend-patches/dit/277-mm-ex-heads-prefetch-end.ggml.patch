@@ -1,0 +1,15 @@
+nightmare (dit/277): the fused q/k heads ask the cache for the next block of rotary angles, always four tokens of them. The last block can be
+shorter, and the request then ran up to three tokens past the end of the tensor. All chips. Test: sim-mm-ex case 68.
+
+diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
+--- a/src/ggml-hexagon/htp/hmx-mm-ex.h
++++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
+@@ -557,7 +557,7 @@ static void mm_ex_heads_worker(unsigned int n, unsigned int i, void * data) {
+         const uint32_t r0 = b * BLOCK;
+         const uint32_t r1 = hex_smin(r0 + BLOCK, st->n_rows);
+         if (st->norm) {
+-            hex_l2fetch(st->theta + (size_t) r1 * 2 * d, 2 * d * sizeof(float), 2 * d * sizeof(float), b + 1 < last ? BLOCK : 0);
++            hex_l2fetch(st->theta + (size_t) r1 * 2 * d, 2 * d * sizeof(float), 2 * d * sizeof(float), b + 1 < last ? hex_smin(BLOCK, st->n_rows - r1) : 0);
+         }
+         const __fp16 * tile_row = st->tiles + (size_t) (r0 / 32) * st->n_heads * tiles_h * HTP_MM_HMX_TILE_N_ELMS;
+         for (uint32_t h = 0; h < st->n_heads; ++h) {

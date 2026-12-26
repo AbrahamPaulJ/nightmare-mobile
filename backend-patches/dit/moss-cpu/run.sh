@@ -40,7 +40,9 @@ check qkv fp8    1 lokr  0 "RMS_NORM=4"               # a LoKr: as before
 check qkv fp8row 2 parts 0 "RMS_NORM=4"               # a scale a channel: as before
 check qkv q4_0   2 parts 1 "$X:0+2=10 $X:1+2=2"          # an edit's references: both passes' q, k, v as plain rows
 # where the backend has no MUL_MAT_EX (v73) and for q, k, v apart without a scale: node for node the graph without the patch's paths
-same() { if cmp -s <(env $1 DUMP=1 "$2" $4 "$O/a.bin") <(env $1 DUMP=1 $3 $4 "$O/b.bin") && cmp -s "$O/a.bin" "$O/b.bin"; then echo "same graph, $5: $4"; else echo "ANOTHER GRAPH, $5: $4"; fail=1; fi; }
+same() {  # both run to their end first: a crash is no graph
+  env $1 DUMP=1 "$2" $4 "$O/a.bin" > "$O/a.txt" && env $1 DUMP=1 $3 $4 "$O/b.bin" > "$O/b.txt" || { echo "CRASHED, $5: $4"; fail=1; return 0; }
+  if cmp -s "$O/a.txt" "$O/b.txt" && cmp -s "$O/a.bin" "$O/b.bin"; then echo "same graph, $5: $4"; else echo "ANOTHER GRAPH, $5: $4"; fail=1; fi; }
 for n in 0 1 2 3; do
   for r in 0 1; do same A=1 "$O/new" "env NM_MOSS_IMPORT_FUSED=0 $O/new" "split q4_0 $n parts $r" "switch on and off"; done
   for t in q4_0 fp8; do same NO_EX=1 "$O/new" "env NM_MOSS_IMPORT_FUSED=0 $O/new" "qkv $t $n parts 0" "no MUL_MAT_EX, switch on and off"; done
@@ -54,5 +56,6 @@ fi
 "$O/new" qkv fp8 2 parts 0 "$O/s.bin" > /dev/null
 for b in scale part slice; do BAD=$b "$O/new" qkv fp8 2 parts 0 "$O/f.bin" > /dev/null; e=$(cmp_ "$O/f.bin" "$O/s.bin")
   if python3 -c "import sys; sys.exit(not float('$e') > 1e-2)"; then echo "control $b: rms $e, caught"; else echo "control $b: rms $e, NOT CAUGHT"; fail=1; fi; done
-if same A=1 "$O/new" "env NM_MOSS_IMPORT_FUSED=0 $O/new" "qkv fp8 2 parts 0" "a control, these differ" | grep -q ANOTHER; then echo "control graph: caught"; else echo "control graph: NOT CAUGHT"; fail=1; fi
+(same A=1 "$O/new" "env NM_MOSS_IMPORT_FUSED=0 $O/new" "qkv fp8 2 parts 0" "a control, these differ" > "$O/c.txt")  # its "fail" is not ours
+if grep -q ANOTHER "$O/c.txt"; then echo "control graph: caught"; else echo "control graph: NOT CAUGHT"; fail=1; fi
 [ $fail = 0 ] && echo "moss-cpu: all ok" || { echo "moss-cpu: FAILED"; exit 1; }

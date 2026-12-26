@@ -1,0 +1,53 @@
+nightmare (dit/278): "the result will be wrong" was printed for every convolution without a bias (Wan's tiny decoder has some) although it was
+right: they run as CONV_2D, which reads the NPU's tiles. It is now printed only where the weight is multiplied as a plain matrix. This changes
+local-dream's own patch, which the build applies after ours. Both engines. Test: tests/278-conv-warning.
+
+diff --git a/dit/stable-diffusion.cpp.patch b/dit/stable-diffusion.cpp.patch
+--- a/dit/stable-diffusion.cpp.patch
++++ b/dit/stable-diffusion.cpp.patch
+@@ -22,7 +22,7 @@
+                  return out;
+              }
+          }
+-+        warn_if_hmx_weight_fallback(ctx);
+++        warn_if_hmx_weight_fallback(ctx, w);
+          return ggml_ext_conv_2d(ctx->ggml_ctx,
+                                  x,
+                                  w,
+@@ -71,16 +71,18 @@
+      ggml_tensor* try_forward_upscale_add(GGMLRunnerContext* ctx,
+                                           ggml_tensor* x,
+                                           ggml_tensor* residual,
+-@@ -515,6 +554,28 @@ public:
++@@ -515,6 +554,35 @@ public:
+      }
+  
+  private:
+ +    // Hexagon repacks eligible F16 1x1/3x3 weights into the HMX tile layout at
+ +    // upload time, and only the direct conv kernel reads that layout. A fallback
+ +    // to im2col + mul_mat would otherwise silently multiply scrambled weights.
+-+    void warn_if_hmx_weight_fallback(GGMLRunnerContext* ctx) {
+++    // nightmare (dit/278): only then. CONV_2D itself is fine on every route: the NPU's kernel reads the tiles, and the CPU gets the weight
+++    // back in plain order. Nor is there a tile where the weight is not F16 or the session runs no convolution (dit/221): asked with a small one.
+++    void warn_if_hmx_weight_fallback(GGMLRunnerContext* ctx, ggml_tensor* w) {
+ +        static bool warned = false;
+-+        if (warned || ctx->backend == nullptr) {
+++        if (warned || ctx->backend == nullptr || ctx->conv2d_direct_enabled || w->type != GGML_TYPE_F16) {
+ +            return;
+ +        }
+ +        const bool hmx_shape =
+@@ -89,8 +91,13 @@
+ +            in_channels % 32 == 0;
+ +        const char* name = ggml_backend_name(ctx->backend);
+ +        if (hmx_shape && name != nullptr && std::string(name).rfind("HTP", 0) == 0) {
+++            const int pad       = kernel_size.first / 2;
+++            ggml_tensor* small = ggml_new_tensor_4d(ctx->ggml_ctx, GGML_TYPE_F32, 32, 32, in_channels, 1);
+++            if (!ggml_backend_supports_op(ctx->backend, ggml_conv_2d_direct(ctx->ggml_ctx, w, small, 1, 1, pad, pad, 1, 1))) {
+++                return;
+++            }
+ +            warned = true;
+-+            LOG_ERROR("%s: conv (k=%dx%d s=%dx%d p=%dx%d) falls back from the HMX direct kernel "
+++            LOG_ERROR("%s: conv (k=%dx%d s=%dx%d p=%dx%d) runs as a plain product "
+ +                      "but its weight is HMX-repacked; the result will be wrong",
+ +                      prefix.c_str(), kernel_size.first, kernel_size.second,
+ +                      stride.first, stride.second, padding.first, padding.second);

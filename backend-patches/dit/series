@@ -1,15 +1,15 @@
-# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi111-comb250, ABI 111)
+# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi111-next3, ABI 111)
 # is xororz/local-dream v3.0.0-alpha.4 with these patches applied in this order by
-# .github/workflows/dit-engine.yml (CI run 51556847804, branch engine-combined, hexagon_tag v0.7, NDK 29.0.14206865, skels "v69 v73 v75").
+# .github/workflows/dit-engine.yml (CI run 51791497073, branch engine-next-3, hexagon_tag v0.7, NDK 29.0.14206865, skels "v69 v73 v75").
 # Pass them as the workflow's `patch` input:
 #
 #   gh workflow run dit-engine.yml -f local_dream_ref=v3.0.0-alpha.4 -f skels="v69 v73 v75" \
 #     -f patch="$(grep -v '^#' backend-patches/dit/series | tr '\n' ' ')"
 #
-# The skels in the APK (assets/ditlibs) are v69-v81 from CI 51395242628 (that run builds the same bytes) and v85 from CI 51201850555: this list + 033b-hexagon-v85-skel-only.ggml.patch
+# The skels in the APK (assets/ditlibs) are v69-v81 from that run and v85 from CI 51201850555, which is older than 271, 273 and 277: its own list + 033b-hexagon-v85-skel-only.ggml.patch
 # with hexagon_tag v0.8 (Hexagon SDK 6.7) and skels "v85". They move together: an older skel does not fit a newer engine.
 # tools/fetch_prebuilt_assets.sh fetches them from the engine's release, under the name in DitEngine.SKELS_ZIP (1.6.430 and before: ditlibs.zip).
-# Skels: ditlibs-v73conv.zip = ditlibs-no223.zip with a new v73 file (263, CI 51724981907, branch engine-wan-224); 263 changes the skels only. ditlibs-no223.zip: all six new (213, 214, 215, 222; the v85 one has 223 in it, which no engine asks a v85 phone for); 224, 230 and 231 change the engine only. 211 changes v73 to v85 (v69 is queue201's file, byte for byte), 212 the engine only. 184 and 185 change the skels only (185: v73 and v75 alone; v85's run has no 185); 190 and 192 change the engine only.
+# Skels: ditlibs-next3.zip = v69 to v81 new (263, 271, 273, 277), v85 as in ditlibs-no223.zip. ⚠ v85 without 271: the app sets NM_SNAPREF_MASK=1 there, or SnapRef's strength is left out. ditlibs-v73conv.zip before it: ditlibs-no223.zip with a new v73 file (263, CI 51724981907, branch engine-wan-224). ditlibs-no223.zip: all six new (213, 214, 215, 222; the v85 one has 223 in it, which no engine asks a v85 phone for); 224, 230 and 231 change the engine only. 211 changes v73 to v85 (v69 is queue201's file, byte for byte), 212 the engine only. 184 and 185 change the skels only (185: v73 and v75 alone; v85's run has no 185); 190 and 192 change the engine only.
 # 200 and 201 change the skels only (the DSP's work and DMA queues); 191 and 192 (SnapRef, two characters) the engine only. Test of 192: tests/192-snapref-duo.
 # Patches named spike-* are diagnostics and never shipped. Tests of 120 up: sim-mm-ex/ (dit-sim.yml); of 175, 178, 182 to 184: sim-fa-i8/ (dit-sim-fa.yml).
 # The GPU engines are built from series-gpu, on the same branch, with -f opencl=true (without it they have no GPU in them).
@@ -210,3 +210,16 @@ backend-patches/dit/232-wan-npu-decode.sdcpp.patch
 backend-patches/dit/240-qwen21-fused-blocks.sdcpp.patch
 backend-patches/dit/250-decode-check-flat.sdcpp.patch
 backend-patches/dit/263-hexagon-conv2d-int8-rest-weights.ggml.patch
+backend-patches/dit/251-philox-stack.sdcpp.patch
+backend-patches/dit/270-fa-key-bias.ggml.patch
+backend-patches/dit/271-hexagon-fa-key-bias.ggml.patch
+backend-patches/dit/272-anima-snapref-strength-no-mask.sdcpp.patch
+backend-patches/dit/273-hexagon-exp2-f16-v79.ggml.patch
+backend-patches/dit/234-zimage-scale-per-row.sdcpp.patch
+backend-patches/dit/274-te-key-size.sdcpp.patch
+backend-patches/dit/275-te-pieces.sdcpp.patch
+backend-patches/dit/233-text-encode-failed.sdcpp.patch
+backend-patches/dit/285-flux3-fused-blocks.sdcpp.patch
+backend-patches/dit/286-fibo2-fused-blocks.sdcpp.patch
+backend-patches/dit/277-mm-ex-heads-prefetch-end.ggml.patch
+backend-patches/dit/278-conv-tiles-warning.patch

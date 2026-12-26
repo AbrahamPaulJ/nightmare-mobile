@@ -32,6 +32,14 @@ static bool sim_hmx(struct hmx_queue_desc d) { d.func(d.data); return true; }
 #define hmx_queue_pop(q) ((void) 0)
 #undef work_queue_run
 #define work_queue_run(q, f, d, n) sim_run((f), (d), (n))
+// dit/277: a prefetch that starts at the rotary angles must end with them
+static uintptr_t sim_th0, sim_th1; static int sim_past;
+static void sim_fetch(const void * p, uint32_t width, uint32_t stride, uint32_t height) {
+    const uintptr_t a = (uintptr_t) p;
+    if (height && a >= sim_th0 && a <= sim_th1 && a + (size_t) stride * (height - 1) + width > sim_th1) sim_past++;
+}
+#include "hex-utils.h"
+#define hex_l2fetch(p, w, s, h) sim_fetch((p), (w), (s), (h))
 #include "matmul-ops.c"
 #include "qknorm-rope-ops.c"
 
@@ -202,6 +210,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     if (qknorm) {
         norm = tens(HTP_TYPE_F32, HD, 1, 4, HD * 4, HD * 4);
         theta = tens(HTP_TYPE_F32, 2 * HD, M, 4, HD * 8, (size_t) M * HD * 8);
+        sim_th0 = theta->data; sim_th1 = sim_th0 + (size_t) M * HD * 8;
         for (int i = 0; i < HD; i++) ((float *) (uintptr_t) norm->data)[i] = 1.0f + 0.5f * frnd();
         for (int m = 0; m < M; m++) for (int j = 0; j < HD / 2; j++) {   // [cos, -sin, sin, cos] a pair
             float * t = (float *) (uintptr_t) theta->data + m * 2 * HD + 4 * j; const float a = 0.3f * (m + 1) / (j + 1);
@@ -422,6 +431,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
      for (int nd = 0; nd < ND; nd++) { const float d = (got[nd] - line[nd]) * w; e2 += d * d; r2 += line[nd] * line[nd] * w * w;
         const float od = (old[m * ND + nd] - line[nd]) * w; o2 += od * od; n_bits += old[m * ND + nd] != got[nd]; const float g = fabsf(old[m * ND + nd] - got[nd]); dmax = g > dmax ? g : dmax; }
     }
+    if (sim_past) { printf("FARF %d prefetches past the rotary angles\n", sim_past); keep_bad++; }
     const float rel = sqrtf(e2 / r2);
     const int bad = keep_bad || rc != HTP_STATUS_OK || !(rel < (I8 == 2 ? (swiglu ? 0.085f : 0.06f) : I8 ? (swiglu || (situ && WS) ? 0.015f : 0.012f) : 0.004f))  /* swiglu: two such products multiplied, and no worse than the separate ops below */ || (I8 && !chain) || (chain && !(rel < (I8 ? 1.05f : 1.5f) * sqrtf(o2 / r2 + (I8 ? 1e-4f * l2 / r2 : 0)) + 1e-4f))  /* INT8: 1 % of the LoRA, whose first product is INT8 too (dit/137) */ || (heads && n_bits != 0 && !(WS && !I8) && !(act == 7 && dmax < (f16_out ? 1e-3f : 2e-6f) * sqrtf(r2 / (ND * M))))  /* dit/161: last bits alone */  /* dit/160: fp8's scale is in the HMX's output, not a product after it: the same error, other roundings */;
     printf("simtest %s%s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ, at most %.1e of the rms %s\n",
@@ -522,6 +532,12 @@ int main(void) {
     if (CASE == 62) { KEEP = 1; I8 = 1; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 256, 70, 64, 64, 1, r1, s1, false, true, 1, false); }
     if (CASE == 63) { I8 = 1; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 384, 70, 64, 128, 2, r4, s2, false, true, 3, false); }
     if (CASE == 64) { KEEP = 1; I8 = 2; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 3, false); }
+    // Q4_0 in INT8 at the two shapes of FLUX.3's and Fibo's blocks not above: V / 128 (dit/286), q and k on neighbours
+    if (CASE == 65) { I8 = 1; X_SCALE = 1.0f / 128; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 70, 64, 128, 0, r1, s1, false, false, 2, true); }
+    if (CASE == 66) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 7, true); }
+    if (CASE == 67) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 6, false); }
+    // dit/277: 14 rows after the first 64, so one thread has a whole block and then a short one
+    if (CASE == 68) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 78, 64, 128, 1, r1, s1, false, false, 3, false);
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }
