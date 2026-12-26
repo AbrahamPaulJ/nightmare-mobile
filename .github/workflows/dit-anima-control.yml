@@ -28,7 +28,7 @@ jobs:
           git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
           cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
           mv app/src/main/cpp/3rdparty/stable-diffusion.cpp /tmp/sd
-          for p in $(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/series" | grep -vE '/29[4-7]-'); do
+          for p in $(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/series" | grep -vE '/29[4-8]-'); do
             case "$p" in
               *.ggml.patch) patch -s -p1 -d /tmp/sd/ggml < "$GITHUB_WORKSPACE/$p" ;;
               *.sdcpp.patch) patch -s -p1 -d /tmp/sd < "$GITHUB_WORKSPACE/$p" ;;
