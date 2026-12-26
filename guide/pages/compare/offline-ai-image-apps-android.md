@@ -1,6 +1,6 @@
 ---
 title: "The best apps for offline AI image generation on Android"
-description: "Nine Android apps that make AI images on the phone itself, compared by chip, models, licence and ease of use. Written by the maker of one of them."
+description: "Ten Android apps that make AI images on the phone itself, with a table of features, chips, models and licences. Written by the maker of one of them."
 ---
 
 # The best apps for offline AI image generation on Android
@@ -14,9 +14,10 @@ every fact about them comes from their maker's own page, linked at the end. All 
 |---|---|
 | The easiest start, with chat and pictures in one app | Off Grid AI Mobile |
 | Stable Diffusion 1.5 on almost any recent phone, in a simple app | Local Dream |
-| Many model families, video, music, and flows of nodes on a Snapdragon phone | Nightmare Mobile (mine) |
+| Many model families, video, music, and flows of nodes on a Snapdragon phone | Nightmare Mobile |
 | Ordinary checkpoint files with no conversion, under an open source licence | Local Diffusion |
 | One app for your own PC server, online services and some models on the phone | SDAI |
+| Speed with newer models such as FLUX.2 Klein and Krea 2, on a recent Snapdragon phone | Metheus |
 | Anime pictures on a Snapdragon 8 Gen 1 or 8+ Gen 1 | HexAnima |
 | Video on a MediaTek Dimensity or Google Tensor phone | LLM Hub |
 | Strong privacy settings, also on a phone without Google services | Box |
@@ -30,13 +31,14 @@ SDAI can also use servers, so there it depends on the source you choose.
 
 | app | runs on | picture models | code licence |
 |---|---|---|---|
-| **Nightmare Mobile** (mine) | Android 12+, Snapdragon 888 or newer | SD 1.5, SDXL, Anima, FLUX.2 Klein, Z-Image, Qwen Image 2.1, Krea 2, MOSS-Image and more | CC BY-NC 4.0, non-commercial |
+| **Nightmare Mobile** | Android 12+, Snapdragon 888 or newer | SD 1.5, SDXL, Anima, FLUX.2 Klein, Z-Image, Qwen Image 2.1, Krea 2, MOSS-Image and more | CC BY-NC 4.0, non-commercial |
 | **Local Dream** | Snapdragon NPU, or processor and graphics chip on most recent Android phones | SD 1.5, SDXL. More in the 3.0 test versions | CC BY-NC 4.0, non-commercial |
 | **Off Grid AI Mobile** | Android and iPhone | SD 1.5 models, three SDXL models, FLUX.2 Klein 4B | MIT, open source |
 | **Local Diffusion** | Android | SD 1.x, 2.x, SDXL, SD 3 and 3.5, FLUX.1 | Apache 2.0, open source |
 | **SDAI** | Android and iPhone | On the phone: SD 1.5, SDXL, Bonsai Image 4B. Many more through servers | AGPL 3.0, open source |
+| **Metheus** | Android 12+, Snapdragon 8 Gen 2 or newer. Separate editions for some MediaTek and Galaxy devices | Krea 2, Anima, SDXL, FLUX.2 Klein, MOSS-Image, Z-Image | GPL 3.0, open source |
 | **HexAnima** | Snapdragon 8 Gen 1 and 8+ Gen 1 only | Anima, MOSS-Image, Qwen Image 2.1 Turbo, FLUX.3 Klein and others | MIT, open source |
-| **LLM Hub** | Android, iPhone, computers | Stable Diffusion | PolyForm Noncommercial 1.0.0 |
+| **LLM Hub** | Android, iPhone, computers | Stable Diffusion 1.5, on Android with a few Tensor and Dimensity chips | PolyForm Noncommercial 1.0.0 |
 | **Box** | Android 13+ | Bonsai Image 4B, FLUX.2 Klein, Z-Image Turbo, Iris 3B Turbo | Apache 2.0, open source |
 | **Mine Stable<wbr>Diffusion** | Android 11+ with Vulkan 1.2, iPhone (beta), computers | SD 1.x, 2.x, SDXL, Z-Image, SD 3.5, FLUX | GPL 3.0, open source |
 
@@ -45,7 +47,113 @@ SDAI can also use servers, so there it depends on the source you choose.
 The licence is a real difference. Mine is free and its source code is public, but only for non-commercial use, so it is not open
 source in the strict sense. The licence of a *model* is a separate thing: some models allow only non-commercial use in any app.
 
-## Nightmare Mobile (mine)
+## Which app can do what
+
+All ten make pictures from text. These four small tables show the rest. I checked them on 26 December 2026.
+
+- **yes**: the maker's own pages or public code show it. A short word in its place means only partly, and is explained below the table.
+- **no**: the maker says so, or the app's public code or its list of supported phones leaves no doubt. **not yet**: the maker says that it
+  is still missing.
+- **–**: the maker's pages do not mention it. That is not a no: the app may still do it.
+
+### Making and changing pictures
+
+<div class="fit feat" markdown>
+
+| app | Image to image | Inpaint | Outpaint | Edit by words | Upscale |
+|---|---|---|---|---|---|
+| Nightmare Mobile | **yes** | **yes** | **yes** | **yes** | **yes** |
+| Local Dream | **yes** | **yes** | – | test version | **yes** |
+| Off Grid AI Mobile | – | – | – | not yet | – |
+| Local Diffusion | **yes** | **yes** | **yes** | – | **yes** |
+| SDAI | server | server | – | – | **yes** |
+| Metheus | **yes** | **yes** | **yes** | **yes** | **yes** |
+| HexAnima | – | – | – | **yes** | **yes** |
+| LLM Hub | no | eraser | – | – | **yes** |
+| Box | – | eraser | – | – | **yes** |
+| Mine Stable<wbr>Diffusion | – | – | – | – | – |
+
+</div>
+
+*Edit by words* means that you give a photo and write what to change. *Test version*: it is in the 3.0 alphas of Local Dream. *Server*: SDAI does it through a PC server or an online service, not
+on the phone. *Eraser*: it removes things from a photo, but does not paint new ones from a prompt.
+
+### Steering the picture
+
+<div class="fit feat" markdown>
+
+| app | LoRA | Control<wbr>Net | Refer&shy;ence picture | Node graph | Your own files |
+|---|---|---|---|---|---|
+| Nightmare Mobile | **yes** | some models | **yes** | **yes** | newer models |
+| Local Dream | at import | – | test version | – | SD 1.5 |
+| Off Grid AI Mobile | – | – | – | – | converted |
+| Local Diffusion | **yes** | **yes** | **yes** | – | **yes** |
+| SDAI | server | – | – | – | some builds |
+| Metheus | **yes** | – | **yes** | **yes** | **yes** |
+| HexAnima | **yes** | – | **yes** | – | Anima |
+| LLM Hub | no | – | – | – | no |
+| Box | – | – | – | – | GGUF |
+| Mine Stable<wbr>Diffusion | **yes** | – | – | – | **yes** |
+
+</div>
+
+*Reference picture* means a character, face or thing taken from a picture you give, for example with IP-Adapter, PhotoMaker or SnapRef.
+*Your own files* means ordinary `.safetensors` checkpoints that you do not have to convert first. Mine opens them for the newer families
+such as FLUX.2 Klein and Z-Image, but Stable Diffusion 1.5 and SDXL files have to be converted. Local Dream opens SD 1.5 files and can
+mix LoRAs in at that moment. Off Grid takes a zip that is already converted. SDAI allows own files only in some of its builds. HexAnima
+takes Anima files, and Box takes Stable Diffusion models in GGUF format. *Some models*: ControlNet in my app works with its SD 1.5 Swap and
+SDXL Swap models.
+
+### More than pictures
+
+<div class="fit feat" markdown>
+
+| app | Video | Music | Chat with an AI | API for other apps |
+|---|---|---|---|---|
+| Nightmare Mobile | **yes** | **yes** | helper only | **yes** |
+| Local Dream | – | – | – | **yes** |
+| Off Grid AI Mobile | paid | – | **yes** | chat only |
+| Local Diffusion | – | – | – | – |
+| SDAI | – | – | – | – |
+| Metheus | – | **yes** | – | **yes** |
+| HexAnima | **yes** | – | – | – |
+| LLM Hub | **yes** | **yes** | **yes** | – |
+| Box | – | **yes** | **yes** | – |
+| Mine Stable<wbr>Diffusion | – | – | – | – |
+
+</div>
+
+*Paid*: video is in the Pro version of Off Grid. *Helper only*: my app has no language model to chat with. Its chat builds picture flows for you, through an AI service or server that you
+connect. *Chat only*: Off Grid shares its chat model with your other devices, not its pictures.
+
+### Phones and licence
+
+<div class="fit feat" markdown>
+
+| app | NPU for pictures | Without Snap&shy;dragon | iPhone | On F&#8209;Droid | Open source licence |
+|---|---|---|---|---|---|
+| Nightmare Mobile | **yes** | very little | no | no | no |
+| Local Dream | **yes** | **yes** | no | no | no |
+| Off Grid AI Mobile | **yes** | **yes** | **yes** | no | **yes** |
+| Local Diffusion | no | **yes** | not yet | no | **yes** |
+| SDAI | – | **yes** | **yes** | **yes** | **yes** |
+| Metheus | **yes** | other editions | no | no | **yes** |
+| HexAnima | **yes** | no | no | no | **yes** |
+| LLM Hub | **yes** | some chips | **yes** | no | no |
+| Box | – | **yes** | no | no | **yes** |
+| Mine Stable<wbr>Diffusion | – | **yes** | test version | no | **yes** |
+
+</div>
+
+This table is about pictures. *Very little*: without a Snapdragon, my app only runs SDXL models that you import yourself. *Some chips*: by its
+public code, LLM Hub on Android makes pictures on the Google Tensor G5 and G6 and the MediaTek Dimensity 9400 and 9500. *Other editions*:
+Metheus has two separate test apps, for some MediaTek Dimensity devices and some Galaxy phones. A *no* under licence means that the
+source code is public, but only for non-commercial use. *Test version*: the iPhone app of Mine StableDiffusion is a beta.
+
+Did I get your app wrong, or do you know of something I missed? [Tell me](https://github.com/AbrahamPaulJ/nightmare-mobile/issues) and I
+will correct the table.
+
+## Nightmare Mobile
 
 You put a flow together from boxes and wires, like in ComfyUI, or open a ready one and press Run. It makes pictures, short videos and
 songs.
@@ -101,9 +209,26 @@ First of all a client for picture generators that run elsewhere, and it can make
   experimental.
 - **Choose it if** a PC or an online service does the work and you want one app for all of them.
 
+## Metheus
+
+A fast picture app with an NPU engine of its own. It was called Kroma until December 2026.
+
+- **Better than mine at:** speed with the newer picture models, by the times that its maker publishes and
+  [compares with mine](https://github.com/Pixfanthav/Metheus/blob/main/docs/RELATED-WORK.md). It also has an open source licence.
+- **Like mine,** it has a node graph, edits pictures by words, keeps a character from a picture and makes songs.
+- **Know before:** it is a beta that its maker has checked on only a few phones. A phone with 12 GB of RAM is recommended, and 8 GB is not
+  tested. It needs a Snapdragon 8 Gen 2 or newer; some other chips have trial support. The versions for MediaTek and Galaxy
+  devices are called technical demonstrations and have two models. SD 1.5 is not in its list of models.
+- **The maker's own speed:** at 1024x1024 on a Snapdragon 8 Elite, about 16 seconds for FLUX.2 Klein 4B and 24 seconds for Anima Turbo,
+  both in INT8.
+- **Choose it if** you have a recent Snapdragon phone with 12 GB of RAM and want the newer picture models quickly.
+
+Another developer keeps a [version with a chat added](https://github.com/438417623wq/Metheus-kxxy). The table is about the original.
+
 ## HexAnima
 
-Anime pictures on the NPU of one generation of chips. It also edits photos and runs MOSS-Image and FLUX.3 Klein.
+Anime pictures on the NPU of one generation of chips. It also edits photos, runs MOSS-Image and FLUX.3 Klein,
+and makes short videos.
 
 - **Better than mine at:** the Snapdragon 8 Gen 1 and 8+ Gen 1. It is made for exactly those. My own app uses HexAnima's work for some
   models on those two chips.
@@ -116,6 +241,8 @@ Anime pictures on the NPU of one generation of chips. It also edits photos and r
 A large toolbox: chat, agents, speech, pictures, video and music.
 
 - **Better than mine at:** video on phones without a Snapdragon. It uses the NPU of some MediaTek Dimensity and Google Tensor chips.
+- **Know before:** pictures are a small part of it. On Android its public code offers Stable Diffusion 1.5 only on the Google Tensor G5 and
+  G6 and the MediaTek Dimensity 9400 and 9500.
 - **The maker's own speed:** about 46 seconds for a clip of 25 frames on a Dimensity 9500.
 - **Choose it if** you want video on such a phone, or many AI tools in one place. Its licence is for non-commercial use, like mine.
 
@@ -138,17 +265,17 @@ same app on Android and on your computer.
 ## Why there is no speed ranking
 
 I have measured only my own app, on one phone. The other times are what each maker says, with other phones, models, sizes and step
-counts. They cannot be put side by side, and I have not tested the other apps against mine. If speed decides it for you, install two of them
-and try the same model on your own phone.
+counts. They cannot be put side by side, and I have not tested the other apps against mine. If speed decides it for you, install two of them and try the same model on your own phone.
 
 ## How to choose in one minute
 
 1. **Look up your chip.** No Snapdragon: Local Dream, Off Grid or Local Diffusion. Snapdragon 8 Gen 1 or 8+ Gen 1: HexAnima too.
+   Snapdragon 8 Gen 2 or newer: Metheus too.
 2. **Look at your RAM.** With 8 GB, start with a Stable Diffusion 1.5 model.
 3. **Think of the job.** One quick picture: Off Grid or Local Dream. Editing, video, music or your own flows: Nightmare Mobile.
 4. **Keep space free.** Models are 1 GB for a small one and more than 10 GB for the largest.
 
-Something wrong or out of date here? [Tell me](https://github.com/AbrahamPaulJ/nightmare-mobile/issues) and I will correct it. The makers
+Something wrong or out of date here, in the text or in the tables? [Tell me](https://github.com/AbrahamPaulJ/nightmare-mobile/issues) and I will correct it. The makers
 of the other apps are welcome too.
 
 ## Sources
@@ -158,14 +285,19 @@ All read on 26 December 2026.
 - **Nightmare Mobile:** [repository](https://github.com/AbrahamPaulJ/nightmare-mobile), [what your phone needs](../features.md#what-your-phone-needs),
   [demo video with the times](../demo.md)
 - **Local Dream:** [repository](https://github.com/xororz/local-dream), [releases](https://github.com/xororz/local-dream/releases),
-  [features](https://ld-guide.chino.icu/features), [compatibility](https://ld-guide.chino.icu/compatibility)
+  [features](https://ld-guide.chino.icu/features), [compatibility](https://ld-guide.chino.icu/compatibility),
+  [its API](https://ld-guide.chino.icu/features/http-api)
 - **Off Grid AI Mobile:** [repository](https://github.com/off-grid-ai/OGAM),
   [guide to pictures](https://getoffgridai.co/articles/how-to-generate-ai-images-locally-on-your-android-phone-in-2026-no-cloud-no-subscription/),
   [guide to FLUX.2](https://getoffgridai.co/articles/how-to-run-flux-2-klein-on-your-android-phone-in-2026-offline-ai-images-no-cloud/),
   [guide to video](https://getoffgridai.co/articles/how-to-make-ai-videos-on-your-android-phone-in-2026-wan-2-2-no-credits/)
 - **Local Diffusion:** [repository](https://github.com/rmatif/Local-Diffusion), [releases](https://github.com/rmatif/Local-Diffusion/releases)
 - **SDAI:** [repository](https://github.com/ShiftHackZ/SDAI-KMP)
-- **HexAnima:** [repository](https://github.com/ayanoby/hexanima)
+- **Metheus:** [repository](https://github.com/Pixfanthav/Metheus), [releases](https://github.com/Pixfanthav/Metheus/releases),
+  [how it works](https://github.com/Pixfanthav/Metheus/blob/main/docs/HOW_IT_WORKS.md),
+  [its speed comparison](https://github.com/Pixfanthav/Metheus/blob/main/docs/RELATED-WORK.md)
+- **HexAnima:** [repository](https://github.com/ayanoby/hexanima), [releases](https://github.com/ayanoby/hexanima/releases)
 - **LLM Hub:** [repository](https://github.com/timmyy123/LLM-Hub), [licence](https://github.com/timmyy123/LLM-Hub/blob/main/LICENSE)
 - **Box:** [repository](https://github.com/jegly/Box)
 - **Mine StableDiffusion:** [repository](https://github.com/Onion99/KMP-MineStableDiffusion)
+- **The F-Droid column:** the list of apps on [f-droid.org](https://f-droid.org/packages/)
