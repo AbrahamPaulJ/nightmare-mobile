@@ -573,7 +573,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun imageFor(id: String): ImageBitmap? {
         bitmaps[id]?.let { return it }
-        val b = ops.images.get(id)?.asImageBitmap() ?: return null
+        val b = (ops.images.get(id) ?: strays.get(id)?.also { strays.remove(id) })?.asImageBitmap() ?: return null
         // ⚠⚠⚠ **Pruned to what is still LIVE.** This map only ever grew, and a
         // preview pass mints a new full-size picture per edit — so every
         // framed preview ever drawn stayed reachable from here: hundreds of MB
@@ -620,6 +620,76 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val shown = shownImageIds()
         ops.images.trimTo(imageStoreBudget, shown)
         bitmaps.keys.retainAll { it in ops.images || it in shown }
+    }
+
+    /** ⭐ Pictures the canvas drew after the store let them go ([imageFor]): [bitmaps] held the only copy, so it is parked here. */
+    private val strays = ImageStore(limit = Int.MAX_VALUE)
+
+    private var awayJob: kotlinx.coroutines.Job? = null
+
+    /** ⚠ Read by the parking thread between two pictures: a person who is back stops it. */
+    @Volatile
+    private var away = false
+
+    /** ⚠ A save, a share or a Send to that is still writing its file ([heldAway]). */
+    private val pictureWork = java.util.concurrent.atomic.AtomicInteger()
+
+    private fun kotlinx.coroutines.Job.heldAway() {
+        pictureWork.incrementAndGet()
+        invokeOnCompletion { pictureWork.decrementAndGet() }
+    }
+
+    /** ⭐ Why the pictures stay in memory although the app is out of sight, or null. */
+    internal fun awayHeldBy(): String? = when {
+        busy || RunLock.heldBy != null || BackendIdle.inUse() -> "a run"
+        installing != null -> "a download or an import"
+        previewJob?.isActive == true -> "a preview"
+        pictureWork.get() > 0 -> "a save or a share"
+        else -> null
+    }
+
+    /**
+     * ⭐⭐ Out of sight ([MainActivity.onStop]): after [BackendIdle.GRACE_MS] with nothing running, the pictures held in memory go to
+     * files ([AwayPictures]) and the small models close. Without it a canvas of large pictures held up to 1 GB for as long
+     * as the process lived, and Android ends the biggest background apps first. ⚠ Nothing is lost: each comes back,
+     * the same pixels, when it is next drawn or used.
+     */
+    fun leftScreen() {
+        away = true
+        awayJob?.cancel()
+        awayJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(BackendIdle.GRACE_MS)
+            while (true) {
+                val why = awayHeldBy() ?: break
+                android.util.Log.i("Harness", "away: pictures stay, $why is going on")
+                kotlinx.coroutines.delay(AWAY_RETRY_MS)
+            }
+            // ⚠ On main, as every use of [bitmaps]. An id the store still has is parked there.
+            for ((id, b) in bitmaps) if (id !in ops.images) strays.put(b.asAndroidBitmap(), id = id)
+            bitmaps.clear()
+            // ⚠ [imageFor]'s rule for [bitmaps]: past this many, only what the canvas draws.
+            if (strays.size > BITMAP_CACHE) strays.retain(shownImageIds())
+            // ⭐ Only copies of files on disk. ⚠ Not while one of them is what the person will come back to.
+            if (!showWorkflows && viewingResult == null && reviewing == null) trimPictureCaches()
+            withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val still = { away && awayHeldBy() == null }
+                PictureModels.releaseAll()
+                ops.images.park(still)
+                strays.park(still)
+                ClipStore.park(still)
+                AddObjects.park(still)
+                // ⚠ The pixels go with their Java objects, and nothing collects those in an app that is doing nothing.
+                if (still()) java.lang.Runtime.getRuntime().gc()
+            }
+            android.util.Log.i("Harness", "away: ${ops.images.bytes shr 20} MB of pictures left in memory")
+        }
+    }
+
+    /** ⭐ In front again ([MainActivity.onStart]). */
+    fun backOnScreen() {
+        away = false
+        awayJob?.cancel()
+        awayJob = null
     }
 
     /** ⚠ Read once: `/proc/meminfo` is a file, and this is asked on the main thread. */
@@ -987,7 +1057,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             offerFiles(files.first(), files.drop(1))
-        }
+        }.heldAway()
     }
 
     private fun offerSend(fromResult: String? = null, write: (java.io.File) -> Boolean) {
@@ -999,7 +1069,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             offerFiles(file, emptyList(), fromResult)
-        }
+        }.heldAway()
     }
 
     /** ⚠ On IO: lists the flows that take a picture, then raises the Send to dialog. */
@@ -1760,6 +1830,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 BackendKeepAliveService.hold(ctx, BackendKeepAliveService.DOWNLOAD, text(R.string.notification_downloading))
                 RunWakeLock.begin(ctx)
             } else if (was != null && v == null) {
+                // ⚠ The import is over: a later Repair of that model runs under the same name, and it is a download.
+                importLatch = null
                 // ⭐ The next queued model, however this one ended (done, failed, cancelled). ⚠ Begun before this one's holds
                 // are given back: Android refuses a foreground start from the background ([BackendKeepAliveService.hold]),
                 // so a queue left alone lost its hold between two models and could not take it again.
@@ -8479,7 +8551,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     },
                 )
             }
-        }
+        }.heldAway()
     }
 
     /**
@@ -9629,7 +9701,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * crop preview is one, so a picture on the canvas for a while may exist only in [bitmaps]. On Main.
      */
     private fun shownPixels(id: String): Bitmap? = ops.images.get(id)
-        ?: bitmaps[id]?.asAndroidBitmap()?.takeIf { !it.isRecycled }?.also { ops.images.put(it, id = id) }
+        ?: imageFor(id)?.asAndroidBitmap()?.takeIf { !it.isRecycled }?.also { ops.images.put(it, id = id) }
 
     /**
      * ⭐ A Run made a picture Results already has ([imageId], a locked seed): its looks rewrite that item. ⚠ Filed under the
@@ -9939,7 +10011,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { withContext(kotlinx.coroutines.Dispatchers.IO) { work() } }
                 .onSuccess { msg -> msg?.let(::toast) }
                 .onFailure { toast(text(R.string.share_failed, it.message.toString())) }
-        }
+        }.heldAway()
     }
 
     /** ⚠ See [clipForImage] for why the FILE decides, not a stored flag. */
@@ -10052,7 +10124,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     say("could not save. " + lastError, bad = true)
                 }
             }
-        }
+        }.heldAway()
     }
 
     /** ⭐ The kept picture being looked at full screen, or null. */
@@ -12794,6 +12866,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             for (l in looks.items) if (l.imageId != now.imageId && l.imageId != base.imageId && l.imageId != looks.previous?.imageId && lookCache.has(l.imageId)) {
                 ops.images.remove(l.imageId)
                 bitmaps.remove(l.imageId)
+                strays.remove(l.imageId)
             }
         }
 
@@ -13217,6 +13290,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         /** ⚠ Past this many, [imageFor] drops what the store has let go. */
         const val BITMAP_CACHE = 24
 
+        /** ⚠ How often [leftScreen] asks again while something holds it off. */
+        const val AWAY_RETRY_MS = 5_000L
+
 
         /** The one workflow the app keeps. Named because there will be more. */
         const val CURRENT = "current"
@@ -13577,6 +13653,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ Copies of picked files no flow or result names any more ([PickedFiles.sweep]). ⚠ At open: there is no Undo yet
         // that could bring one back.
         viewModelScope.launch(Dispatchers.IO) { runCatching { PickedFiles.sweep(app) } }
+        viewModelScope.launch(Dispatchers.IO) { runCatching { AwayPictures.open(app) } }
     }
 }
 

@@ -22,10 +22,19 @@ import java.security.MessageDigest
  */
 class ImageStore(val limit: Int = 12) {
 
-    private class Entry(val bitmap: Bitmap, var png: ByteArray?) {
+    private class Entry(bitmap: Bitmap, var png: ByteArray?) {
         /** ⚠ Read once: a bitmap recycled later reports 0, and the total would drift up. */
         private val pixels = bitmap.allocationByteCount.toLong()
-        val bytes: Long get() = pixels + (png?.size ?: 0)
+
+        /** ⭐ Null while [parked] holds the pixels ([park]). */
+        var bitmap: Bitmap? = bitmap
+        var parked: Parked? = null
+        var parkedPng: Kept? = null
+
+        /** ⚠ What is in MEMORY: an entry in its files counts nothing. */
+        val bytes: Long get() = (if (bitmap != null) pixels else 0L) + (png?.size ?: 0)
+
+        fun forget() { parked?.delete(); parkedPng?.delete(); parked = null; parkedPng = null }
     }
 
     /** Access-ordered: the least recently *used* is the one that goes. */
@@ -49,7 +58,7 @@ class ImageStore(val limit: Int = 12) {
         val key = id ?: ("img_" + hashPixels(bitmap))
         synchronized(entries) {
             val e = Entry(bitmap, png)
-            entries.put(key, e)?.let { held -= it.bytes }
+            entries.put(key, e)?.let { held -= it.bytes; it.forget() }
             held += e.bytes
             // ⚠ Bounded, and it has to be: a 512² ARGB bitmap is 1 MB of heap
             // and a canvas will hold many more nodes than this. An unbounded
@@ -57,17 +66,69 @@ class ImageStore(val limit: Int = 12) {
             // until the app is killed mid-render.
             while (entries.size > limit) {
                 val it = entries.values.iterator()
-                held -= it.next().bytes
+                val oldest = it.next()
+                held -= oldest.bytes
+                oldest.forget()
                 it.remove()
             }
         }
         return key
     }
 
-    fun get(id: String): Bitmap? = synchronized(entries) { entries[id]?.bitmap }
+    fun get(id: String): Bitmap? = synchronized(entries) { entries[id]?.let { pixelsOf(id, it) } }
+
+    /** ⭐ [e]'s picture, read back first when it is parked. ⚠ Under the lock. A damaged file is an evicted entry. */
+    private fun pixelsOf(id: String, e: Entry): Bitmap? {
+        e.bitmap?.let { return it }
+        val back = e.parked?.read()
+        // ⚠ Kept when only the memory for it was missing: the next one that asks may get it.
+        if (back == null && e.parked?.lost == false) return null
+        e.parked?.delete()
+        e.parked = null
+        if (back == null) {
+            entries.remove(id)
+            held -= e.bytes
+            e.forget()
+            return null
+        }
+        e.bitmap = back
+        held += back.allocationByteCount.toLong()
+        return back
+    }
+
+    /**
+     * ⭐⭐ Every picture to a file while the app is out of sight ([AwayPictures]): the ids stay, [contains] stays true, and [get]
+     * and [png] read back what was there. ⚠ Blocking; stops between two pictures once [still] says no. ⚠ The lock is not
+     * held while a file is written, so a picture that was replaced or removed meanwhile only loses its file.
+     */
+    internal fun park(still: () -> Boolean) {
+        for ((id, e) in synchronized(entries) { entries.entries.map { it.key to it.value } }) {
+            if (!still()) return
+            val (pixels, bytes) = synchronized(entries) { e.bitmap to e.png }
+            val file = pixels?.let { AwayPictures.park(it) }
+            val pngFile = bytes?.let { AwayPictures.park(it) }
+            val current = synchronized(entries) {
+                // ⚠ Not `entries[id]`: a read moves the entry in the order the pictures are dropped by.
+                val ours = still() && entries.entries.any { it.key == id && it.value === e }
+                if (ours) {
+                    held -= e.bytes
+                    if (file != null && e.bitmap === pixels) { e.bitmap = null; e.parked = file }
+                    if (pngFile != null && e.png === bytes) { e.png = null; e.parkedPng = pngFile }
+                    held += e.bytes
+                }
+                ours
+            }
+            if (!current) { file?.delete(); pngFile?.delete() }
+        }
+    }
+
+    /** ⭐ Forgets every picture not in [keep]. */
+    fun retain(keep: Set<String>) = synchronized(entries) {
+        for (id in entries.keys.filter { it !in keep }) entries.remove(id)?.let { held -= it.bytes; it.forget() }
+    }
 
     /** ⭐ Forget [id]: its pixels are on disk ([LookCache]) and not on screen. */
-    fun remove(id: String) { synchronized(entries) { entries.remove(id)?.let { held -= it.bytes } } }
+    fun remove(id: String) { synchronized(entries) { entries.remove(id)?.let { held -= it.bytes; it.forget() } } }
 
     /**
      * ⭐ Drops the least recently used entries not in [keep] until the store holds at most
@@ -83,8 +144,10 @@ class ImageStore(val limit: Int = 12) {
         val it = entries.entries.iterator()
         while (held > budgetBytes && it.hasNext()) {
             val (id, e) = it.next()
-            if (id in keep) continue
+            // ⚠ A parked picture gives no memory back: dropping it would only lose it.
+            if (id in keep || e.bytes == 0L) continue
             held -= e.bytes
+            e.forget()
             it.remove()
             dropped++
         }
@@ -103,12 +166,19 @@ class ImageStore(val limit: Int = 12) {
     fun png(id: String): ByteArray? = synchronized(entries) {
         val e = entries[id] ?: return null
         e.png?.let { return it }
+        e.parkedPng?.let { f ->
+            e.parkedPng = null
+            val back = if (f.whole()) runCatching { f.file.readBytes() }.getOrNull() else null
+            f.delete()
+            if (back != null) return back.also { e.png = it; held += it.size }
+        }
+        val pixels = pixelsOf(id, e) ?: return null
         val out = ByteArrayOutputStream(64 * 1024)
-        e.bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        pixels.compress(Bitmap.CompressFormat.PNG, 100, out)
         return out.toByteArray().also { e.png = it; held += it.size }
     }
 
-    fun clear() = synchronized(entries) { entries.clear(); held = 0L }
+    fun clear() = synchronized(entries) { entries.values.forEach { it.forget() }; entries.clear(); held = 0L }
 
     /**
      * PNG (or JPEG, or whatever BitmapFactory knows) bytes to a bitmap.
