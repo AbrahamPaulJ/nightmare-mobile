@@ -124,6 +124,11 @@ jobs:
         run: |
           if ! grep -q '/285-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
           JOBS=$(nproc) bash backend-patches/dit/tests/285-flux3-fibo-fused/run.sh /tmp/k/t
+      - name: 293, four MiniMax H3 blocks fused against separate, every fused op counted, no model file
+        if: ${{ !cancelled() }}
+        run: |
+          if ! grep -q '/293-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          JOBS=$(nproc) bash backend-patches/dit/tests/293-h3-fused/run.sh /tmp/k/t
   arm:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20

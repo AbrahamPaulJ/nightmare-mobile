@@ -1,6 +1,6 @@
 nightmare (dit/293): MiniMax H3's block from fused ops, as FLUX.3's (dit/285): q, k and v straight in flash attention's layout, the MLP's two
-halves and their product as one op, one modulation op for two ranges of tokens. NM_H3_FUSED=1; unset, separate ops as before. A draft: not
-run on a phone, no speed is known.
+halves and their product as one op, one modulation op for two ranges of tokens. NM_H3_FUSED=1; unset, separate ops as before. A draft.
+fc1 is made with a forced precision, which the fused helper refuses: without clearing it the MLP quietly stayed apart (tests/293-h3-fused counts).
 diff --git a/src/model/diffusion/minimax_h3.hpp b/src/model/diffusion/minimax_h3.hpp
 index 46d317c..4169501 100644
 --- a/src/model/diffusion/minimax_h3.hpp
@@ -13,7 +13,7 @@ index 46d317c..4169501 100644
  #include "model/diffusion/model.hpp"
  #include "core/ggml_extend_backend.h"
  
-@@ -220,6 +221,21 @@ namespace MiniMaxH3 {
+@@ -220,6 +221,23 @@ namespace MiniMaxH3 {
                                                ggml_silu(ctx->ggml_ctx, uv[0]),
                                                uv[1]));
          }
@@ -24,8 +24,10 @@ index 46d317c..4169501 100644
 +            auto fc1                = std::dynamic_pointer_cast<Linear>(blocks["fc1"]);
 +            auto fc2                = std::dynamic_pointer_cast<Linear>(blocks["fc2"]);
 +            fc1->set_scale(1.f);  // the helper takes no scaled layer: the op has the scale itself
++            fc1->set_force_prec_f32(false);  // nor one with a forced precision, which ggml-hexagon does not look at
 +            ggml_tensor* h = fc1->forward_swiglu_rows(ctx, x, 0, fc2->in_dim(), true);
 +            fc1->set_scale(x_scale);
++            fc1->set_force_prec_f32(true);
 +            if (h == nullptr || !ggml_backend_supports_op(ctx->backend, ggml_mul_mat_ex_set_swiglu_scale(h, x_scale))) {
 +                return nullptr;
 +            }
@@ -35,7 +37,7 @@ index 46d317c..4169501 100644
      };
  
      static ggml_tensor* attention_layout(ggml_context* ctx, ggml_tensor* x) {
-@@ -299,6 +315,43 @@ namespace MiniMaxH3 {
+@@ -299,6 +317,43 @@ namespace MiniMaxH3 {
              blocks["out_proj"] = std::make_shared<Linear>(inner, hidden_size, false);
          }
  
@@ -79,7 +81,7 @@ index 46d317c..4169501 100644
          ggml_tensor* forward(GGMLRunnerContext* ctx,
                               ggml_tensor* x,
                               ggml_tensor* pe = nullptr) {
-@@ -527,11 +580,66 @@ namespace MiniMaxH3 {
+@@ -527,11 +582,66 @@ namespace MiniMaxH3 {
                                                                              config.uses_adaln_curves());
          }
  
