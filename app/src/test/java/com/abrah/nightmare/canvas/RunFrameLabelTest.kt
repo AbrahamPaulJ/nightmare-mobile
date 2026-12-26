@@ -115,7 +115,7 @@ class RunFrameLabelTest {
         val layouts = mutableListOf<TextLayoutResult>()
         rule.onNodeWithText(word, substring = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         val l = layouts.single()
-        assertFalse("$what: '$word' is cut", l.hasVisualOverflow || (0 until l.lineCount).any { l.isLineEllipsized(it) })
+        assertFalse("$what: '$word' is cut in '${l.layoutInput.text.text}': needs ${l.multiParagraph.maxIntrinsicWidth}, has ${l.layoutInput.constraints}, size ${l.size}, lines ${l.lineCount}", l.hasVisualOverflow || (0 until l.lineCount).any { l.isLineEllipsized(it) })
     }
 
     @Test

@@ -82,12 +82,12 @@ internal fun stepLabelText(label: String, word: String?, scale: Float = 1f): Ann
  * ⚠ Pure: [label] at the widest its count gets, "3/8 · 33%" as "0/0 · 00%" and "250/1500 · …" as "0000/0000 · …", so the size and the
  * line break chosen from it hold for every step of a count: nothing jumps at 999 to 1000.
  */
-internal fun widestLabel(label: String, word: String?): String {
+internal fun widestLabel(label: String, word: String?, digit: String = "0"): String {
     val tail = word?.takeIf { it.isNotEmpty() && label.endsWith(it) }.orEmpty()
     val head = label.removeSuffix(tail)
-    val count = Regex("""^(\d+)/(\d+)""").find(head) ?: return head.replace(Regex("""\d"""), "0") + tail
-    val total = "0".repeat(count.groupValues[2].length)
-    return "$total/$total" + head.substring(count.range.last + 1).replace(Regex("""\d+"""), "00") + tail
+    val count = Regex("""^(\d+)/(\d+)""").find(head) ?: return head.replace(Regex("""\d"""), digit) + tail
+    val total = digit.repeat(count.groupValues[2].length)
+    return "$total/$total" + head.substring(count.range.last + 1).replace(Regex("""\d+"""), digit + digit) + tail
 }
 
 /**
@@ -101,9 +101,12 @@ private fun StepLabel(label: String, word: String?, modifier: Modifier) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val style = LocalTextStyle.current.merge(TextStyle(fontSize = STEP_LABEL_SIZE, fontWeight = FontWeight.SemiBold))
-    val widest = widestLabel(label, word)
+    // ⚠ The font's digits are not all as wide as its 0.
+    val digit = remember(style, density, measurer) { ('0'..'9').maxByOrNull { measurer.measure("$it".repeat(8), style).size.width }.toString() }
+    val widest = widestLabel(label, word, digit)
     BoxWithConstraints(modifier) {
-        val room = constraints.maxWidth
+        // ⚠ A little less than there is: two digits side by side are not exactly the sum of both.
+        val room = constraints.maxWidth - with(density) { 3.dp.roundToPx() }
         val least = with(density) { 11.dp.toPx() / WORD_SIZE.toPx() }.coerceAtMost(1f)
         /** The largest scale at which [text] fits, or null when it does not at the smallest. */
         fun fit(size: androidx.compose.ui.unit.TextUnit, text: (Float) -> AnnotatedString): Float? {
