@@ -9,4 +9,4 @@ d.ellipse([x - 7 * u, 14 * u, x + 7 * u, 30 * u], fill=200)
 d.rounded_rectangle([x - 9 * u, 31 * u, x + 9 * u, 60 * u], int(5 * u), fill=195)
 for s in (-1, 1): d.line([(x + s * 4 * u, 58 * u), (x + s * 7 * u, 90 * u)], fill=195, width=int(7 * u))
 d.line([(x + 8 * u, 34 * u), (x + 24 * u, 16 * u)], fill=200, width=int(5 * u)); d.line([(x - 8 * u, 34 * u), (x - 14 * u, 58 * u)], fill=190, width=int(5 * u))
-im.save(out)
+im.convert("RGB").save(out)   # the tool takes no picture of one channel
