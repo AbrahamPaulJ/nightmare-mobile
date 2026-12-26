@@ -631,7 +631,7 @@ val RECIPES: List<Recipe> = listOf(
     // that is the one installed. Its model is its own; Use on RMBG 3.0 offers only this, and opens it on that.
     Recipe(
         REMOVE_BG, "Remove background",
-        "A photo with its background made transparent, saved as a PNG. Hair and soft edges stay soft. A few seconds on any phone.",
+        "A photo with its background made transparent, saved as a PNG. Hair and soft edges stay soft. Works on any phone, in a few seconds on an 8 Elite.",
         ::removeBgWorkflow,
         usesCheckpoint = false,
         anyChip = true,

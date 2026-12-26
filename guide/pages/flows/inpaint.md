@@ -92,8 +92,8 @@ paste onto something else.
 ### Mask the subject
 
 The mask editor has a **sparkle** button. Tap it and the app finds the photo's subject, people, animals
-or things, and masks all of it, with hair and other soft edges kept soft. It takes a few seconds the first time
-on each photo, on any phone. Download the **Background Remover (BiRefNet)** in **Models**, **Tools** first (182 MB). If you
+or things, and masks all of it, with hair and other soft edges kept soft. It works on any phone, and takes
+5 to 8 seconds the first time on each photo on an 8 Elite. Download the **Background Remover (BiRefNet)** in **Models**, **Tools** first (182 MB). If you
 have only [RMBG 3.0](remove-background.md#the-large-one-rmbg-30), that one is used, about 2 minutes. Tap it again to
 take the mask away, or **Invert** to repaint the background instead of the subject. **Save
 cut-out** saves the subject with its background removed. To do only that, use the
