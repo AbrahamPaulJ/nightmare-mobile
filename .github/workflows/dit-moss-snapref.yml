@@ -1,0 +1,97 @@
+# dit/280, MOSS: a character from one picture. The graphs on the host, then the engine's CPU build against the author's own node in torch,
+# on four real blocks. Weights are fetched for the run only; nothing of them is kept or uploaded.
+name: dit-moss-snapref
+on:
+  workflow_dispatch:
+  push:
+    branches: ["dit-28*"]
+    paths: ["backend-patches/dit/280*", "backend-patches/dit/moss-cpu/**", "backend-patches/dit/tests/280-*/**", ".github/workflows/dit-moss-snapref.yml"]
+permissions:
+  contents: read
+env:
+  WORK: /tmp/work
+  T: backend-patches/dit/tests/280-moss-snapref
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: The engine's tree before and with the patch
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
+          cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          mv /tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp /tmp/sd
+          rm -f /tmp/sd/.git /tmp/sd/ggml/.git
+          for p in $(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/series"); do
+            case "$p" in
+              *280-moss-snapref*) cp -r /tmp/sd /tmp/old && (cd /tmp/sd && patch -s -p1 < "$GITHUB_WORKSPACE/$p") ;;
+              *.ggml.patch) (cd /tmp/sd/ggml && patch -s -p1 < "$GITHUB_WORKSPACE/$p") ;;
+              *.sdcpp.patch) (cd /tmp/sd && patch -s -p1 < "$GITHUB_WORKSPACE/$p") ;;
+            esac
+          done
+          test -d /tmp/old
+      - name: ComfyUI, the node, the cut weights (while the engine builds)
+        run: |
+          set -euo pipefail
+          mkdir -p "$WORK" && cd "$WORK"
+          git clone -q --depth 1 --branch v0.47.0 https://github.com/comfyanonymous/ComfyUI.git comfy
+          git clone -q https://github.com/ArcAnima/SnapRef.git node && git -C node checkout -q 9a4dbf2
+          (pip install -q torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu && pip install -q -r comfy/requirements.txt \
+            && python "$GITHUB_WORKSPACE/$T/parity/cut.py" && curl -sSfL -o vae.safetensors https://huggingface.co/realrebelai/MOSS-Image_GGUFs/resolve/main/MOSS-VAE.safetensors \
+            && touch ready) > /tmp/fetch.txt 2>&1 &
+          sudo apt-get install -qq -y ninja-build > /dev/null
+          cp -r /tmp/sd /tmp/par && python "$GITHUB_WORKSPACE/$T/parity/stub.py" /tmp/par
+          cmake -S /tmp/par -B /tmp/b -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON -DSD_WEBP=OFF -DSD_WEBM=OFF -DGGML_OPENMP=OFF \
+            -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON > /dev/null
+          cmake --build /tmp/b -j "$(nproc)" --target sd-cli > /tmp/build.txt 2>&1 || { grep -A5 'error' /tmp/build.txt | head -40; exit 1; }
+          cp "$(find /tmp/b -type f -name sd-cli | head -1)" /tmp/cli
+          wait; cat /tmp/fetch.txt | tail -20; test -e ready
+      - name: Names, mask and gain
+        run: |
+          set -euo pipefail
+          L="$(find /tmp/b -name libggml.a) $(find /tmp/b -name libggml-cpu.a) $(find /tmp/b -name libggml-base.a) -lpthread -ldl"
+          g++ -std=c++17 -O1 -w -DGGML_MAX_NAME=160 -I/tmp/sd/src -I/tmp/sd/include -I/tmp/sd/ggml/include -I/tmp/sd/ggml/src -I/tmp/sd/thirdparty \
+            "$T/t.cpp" /tmp/sd/src/name_conversion.cpp /tmp/sd/src/core/util.cpp $L -no-pie -Wl,--unresolved-symbols=ignore-all -o /tmp/t && /tmp/t
+      - name: The fused graphs against the separate ones, and MOSS without a reference node for node as before
+        if: always()
+        run: SD_TREE=/tmp/sd SD_BUILD=/tmp/b OLD_TREE=/tmp/old bash backend-patches/dit/moss-cpu/run.sh
+      - name: Against the author's node
+        if: always()
+        run: |
+          set -uo pipefail
+          test -e "$WORK/ready" || exit 1
+          bad=0
+          run() {  # layout mode strength mask lora
+            local d=/tmp/dump/$1-$2-$3-$4-$5 r="-r $WORK/ref1.png" p="a person"
+            mkdir -p "$d"; [ "$2" = duo ] && r="$r -r $WORK/ref2.png"; [ "$5" = 1 ] && p="a person<lora:lora:0.7>"
+            echo "== $1, $2, strength $3, mask $4, LoRA $5"
+            env NM_TEST_CONTEXT=$WORK/context.bin NM_SNAPREF=$WORK/engine.safetensors NM_SNAPREF_DUMP=$d NM_SNAPREF_MODE=$2 NM_SNAPREF_STRENGTH=$3 \
+              $([ "$4" = 1 ] && echo NM_SNAPREF_KEEP=$WORK/keep.pgm) \
+              /tmp/cli --diffusion-model $WORK/moss_$1.safetensors --vae $WORK/vae.safetensors --lora-model-dir $WORK -W 512 -H 512 --steps 1 --cfg-scale 1 \
+                --sampling-method euler --rng cpu -s 7 --diffusion-fa -t 4 -v $r -o /tmp/out.png -p "$p" > "$d/log.txt" 2>&1 || { tail -25 "$d/log.txt"; bad=1; return; }
+            grep -aE 'snapref|ERROR|LoRA tensors' "$d/log.txt" | cut -c1-200 | tail -8
+            python "$T/parity/oracle.py" "$d" "$@" 2>/tmp/err.txt || { grep -vE '^(Total|pytorch|Device)' /tmp/err.txt | tail -15; bad=1; }
+            rm -f "$d"/k*.bin "$d"/*v[0-9]*.bin
+          }
+          run split char 1.0 0 0
+          run qkv char 1.0 1 0
+          run split char 1.0 1 0
+          run split char 0.5 1 0
+          run split char 1.0 1 1
+          run split duo 1.0 1 0
+          echo "== strength 0 is plain MOSS, a style is refused"
+          cli() { timeout 900 /tmp/cli --diffusion-model $WORK/moss_split.safetensors --vae $WORK/vae.safetensors -W 512 -H 512 --steps 1 --cfg-scale 1 \
+            --sampling-method euler --rng cpu -s 7 --diffusion-fa -t 4 -v -p "a person" "$@"; }
+          export NM_TEST_CONTEXT=$WORK/context.bin
+          cli -o /tmp/plain.png > /tmp/l1 2>&1 && NM_SNAPREF=$WORK/engine.safetensors NM_SNAPREF_STRENGTH=0 cli -r $WORK/ref1.png -o /tmp/zero.png > /tmp/l2 2>&1 || { tail -15 /tmp/l1 /tmp/l2; bad=1; }
+          python -c "
+          import numpy as np; from PIL import Image
+          a, b = (np.asarray(Image.open(f'/tmp/{n}.png')) for n in ('plain', 'zero')); print('same picture:', (a == b).all(), 'spread', a.std()); raise SystemExit(not (a == b).all())" || bad=1
+          NM_SNAPREF=$WORK/engine.safetensors NM_SNAPREF_MODE=style cli -r $WORK/ref1.png -o /tmp/style.png > /tmp/l3 2>&1 && { echo "a style ended well"; bad=1; }
+          grep -a "takes one character" /tmp/l3 && [ ! -e /tmp/style.png ] || { echo "a style was drawn"; bad=1; }
+          exit $bad

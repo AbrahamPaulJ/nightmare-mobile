@@ -83,7 +83,8 @@ jobs:
       - name: Build its library for the CPU
         run: |
           sudo apt-get install -y -q ninja-build >/dev/null
-          cmake -S "$SD_TREE" -B "$SD_BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=OFF -DSD_WEBP=OFF -DSD_WEBM=OFF -DGGML_OPENMP=OFF >/dev/null
+          cmake -S "$SD_TREE" -B "$SD_BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=OFF -DSD_WEBP=OFF -DSD_WEBM=OFF -DGGML_OPENMP=OFF \
+            -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON >/dev/null  # never the runner's own: one with AVX512-FP16 sums f16 products in f16
           cmake --build "$SD_BUILD" --target stable-diffusion | tail -2
       - name: Fused against separate
         run: bash nightmare/backend-patches/dit/moss-cpu/run.sh
