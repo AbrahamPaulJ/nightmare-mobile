@@ -79,9 +79,9 @@ class SnapRefTest {
 
     @Test
     fun `BF16 rounds half to even`() {
-        assertEquals(0x3F80, SnapRef.bf16(Float.fromBits(0x3F808000)))
-        assertEquals(0x3F82, SnapRef.bf16(Float.fromBits(0x3F818000)))
-        assertEquals(0x3F81, SnapRef.bf16(Float.fromBits(0x3F808001)))
+        assertEquals(0x3F80, Fp8Adapter.bf16(Float.fromBits(0x3F808000)))
+        assertEquals(0x3F82, Fp8Adapter.bf16(Float.fromBits(0x3F818000)))
+        assertEquals(0x3F81, Fp8Adapter.bf16(Float.fromBits(0x3F808001)))
     }
 
     @Test(expected = IOException::class)

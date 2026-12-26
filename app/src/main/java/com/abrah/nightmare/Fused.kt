@@ -185,7 +185,7 @@ class SdSampler(
         // ⭐ Images 3 and 4 on a DiT edit (the user's call, 2026-10-21: up to 4 in all): sent after `reference`, whole,
         // bounded by [REF_MAX]. ⚠ Shown one at a time in the graph ([inputsFor]): wiring one reveals the next.
         *(if (family.edit && family.dit && !inpaint) EXTRA_REFS.map { Port(it, "IMAGE") }.toTypedArray() else emptyArray()),
-        if (SnapRef.takes(family, inpaint)) Port(SnapRef.SECOND, "IMAGE") else null,
+        if (SnapRef.takesMore(family, inpaint)) Port(SnapRef.SECOND, "IMAGE") else null,
         // ⭐⭐ SD 1.5 Swap's ControlNet picture — OPTIONAL: unwired, the picture
         // picked on the node is used ([CONTROL_IMAGE]). Swap only, for the same
         // reason `reference` is FLUX.2 only: a port that always errors is worse
@@ -1237,9 +1237,10 @@ class SdSampler(
         // ⭐ GitHub #129: the flow shift, 0 = the model's own ([SHIFT]).
         if (takesShift(family)) Widget(SHIFT, "float", "0.0", 0.0, MAX_SHIFT, fine = true, hintRes = R.string.hint_flow_shift) else null,
         // ⭐ SnapRef's two ([SnapRef]), drawn together beside its Characters choice (`canvas/SnapRefControls.kt`), only with a picture wired.
-        if (SnapRef.takes(family, inpaint)) Widget(SnapRef.TAKES, "string", SnapRef.CHARACTER, options = listOf(SnapRef.CHARACTER, SnapRef.STYLE)) else null,
+        if (SnapRef.takesMore(family, inpaint)) Widget(SnapRef.TAKES, "string", SnapRef.CHARACTER, options = listOf(SnapRef.CHARACTER, SnapRef.STYLE)) else null,
         if (SnapRef.takes(family, inpaint)) Widget(
-            SnapRef.STRENGTH, "float", "1.0", SnapRef.MIN_STRENGTH, SnapRef.MAX_STRENGTH, fine = true, hintRes = R.string.hint_ref_strength,
+            SnapRef.STRENGTH, "float", SnapRef.startStrength(family), SnapRef.MIN_STRENGTH, SnapRef.MAX_STRENGTH, fine = true,
+            hintRes = if (family == Family.MOSS) R.string.hint_ref_strength_moss else R.string.hint_ref_strength,
         ) else null,
         // ⭐ The hint goes on WIDTH alone, not on both: it describes the pair,
         // and saying it twice under two adjacent sliders is noise.
@@ -1345,7 +1346,7 @@ class SdSampler(
             // ⭐ On the NPU whatever "Runs on" says: the adapter was measured nowhere else.
             .let { k ->
                 val n = SnapRef.characters(family, inpaint, node)
-                if (n == 0) k else k.copy(snapRef = n, npu = true, snapRefStrength = SnapRef.strengthOf(p), snapRefStyle = SnapRef.style(family, inpaint, node))
+                if (n == 0) k else k.copy(snapRef = n, npu = true, snapRefStrength = SnapRef.strengthOf(p, family), snapRefStyle = SnapRef.style(family, inpaint, node))
             }
             .let { k -> if (offHexAnima(node, ModelCatalog.byId(key.model))) k.copy(ownEngine = true) else k }
         return if (editOnNpu(family, pictures, ModelCatalog.byId(key.model), DeviceProbe.caps())) withBudget.copy(npu = true) else withBudget
@@ -2585,15 +2586,27 @@ class SdSampler(
             )
         }
 
-    /** ⭐ A reference on Anima: refused by name on a chip that cannot run it, the download offered where it is missing ([SnapRef]). */
+    /** ⭐ A character reference: refused by name on a chip that cannot run it, the download offered where it is missing ([SnapRef]). */
     private fun checkSnapRef(ctx: NodeCtx, node: Node, p: Map<String, String>) {
         val app = ctx.android ?: return
-        if (!SnapRef.runsOn(DeviceProbe.caps(), DitRoute.hexAnima(ModelCatalog.byId(p["model"].orEmpty())))) {
-            throw IllegalStateException(ctx.text(R.string.snapref_needs_chip, "A character reference on Anima needs an 8 Gen 2 or newer. Remove the reference picture to render without it"))
+        if (!SnapRef.runsOn(DeviceProbe.caps(), DitRoute.hexAnima(ModelCatalog.byId(p["model"].orEmpty())), family)) {
+            throw IllegalStateException(
+                if (family == Family.MOSS) ctx.text(R.string.snapref_moss_needs_chip, "A character reference on MOSS-Image needs an 8 Elite or newer. Remove the reference picture to render without it")
+                else ctx.text(R.string.snapref_needs_chip, "A character reference on Anima needs an 8 Gen 2 or newer. Remove the reference picture to render without it"),
+            )
         }
         if (!SnapRef.isInstalledFor(app, family, inpaint, node)) {
-            throw NeedsDownload(NeedsDownload.SNAPREF, "node \"${node.id}\": ${SnapRef.LABEL} is not installed (Models, Tools)")
+            throw NeedsDownload(SnapRef.tool(family), "node \"${node.id}\": ${SnapRef.label(family)} is not installed (Models, Tools)")
         }
+    }
+
+    /** ⭐ MOSS's character picture as it goes to the engine, its cut-out written where the engine reads it ([MossSnapRef]). */
+    private fun mossReference(ctx: NodeCtx, picture: android.graphics.Bitmap, p: Map<String, String>): ByteArray {
+        val app = ctx.android
+        val sent = MossSnapRef.sent(picture, com.abrah.nightmare.segment.SubjectMatte.cached(app, picture)) { referenceRegion(it, p, "reference") }
+        if (app != null) MossSnapRef.writeMask(MossSnapRef.maskFile(app), sent.keep, sent.picture.width, sent.picture.height)
+        RunFacts.engineLine("[ref] character ${sent.picture.width}x${sent.picture.height}, ${sent.keep?.let { k -> "${k.count { (it.toInt() and 0xFF) >= 128 } * 100L / k.size} % of it kept" } ?: "not cut out"}")
+        return ImageStore.encodePng(sent.picture)
     }
 
     private suspend fun runDit(
@@ -2671,6 +2684,8 @@ class SdSampler(
                 ?: throw IllegalStateException(
                     "node \"${node.id}\": reference image ${it.id} is no longer in the store"
                 )
+            // ⭐ MOSS keeps only the character of it: the cut-out goes beside the picture ([MossSnapRef.sent]).
+            if (family == Family.MOSS && SnapRef.wired(family, inpaint, node)) return@let mossReference(ctx, bmp, p)
             val region = referenceRegion(bmp, p, "reference")
             // ⭐ …then bounded, if the node asks for it. Default [REF_ORIGINAL]
             // sends the region exactly as it is.
@@ -2712,7 +2727,7 @@ class SdSampler(
                     else "(a reference is encoded at the CANVAS, not at its own size)"
             )
         }
-        val inputs2 = SnapRef.takes(family, inpaint)
+        val inputs2 = SnapRef.takesMore(family, inpaint)
         val extraPngs = extraRefs.mapIndexed { i, r ->
             val bmp = ctx.images.get(r.id)
                 ?: throw IllegalStateException("node \"${node.id}\": reference image ${r.id} is no longer in the store")

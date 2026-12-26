@@ -1866,6 +1866,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             id == INTERP_INSTALL_ID -> interpRow = interpRow?.copy(progress = p)
             id == WHOLE_BODY_INSTALL_ID -> wholeBodyRow = wholeBodyRow?.copy(progress = p)
             id == SNAPREF_INSTALL_ID -> snapRefRow = snapRefRow?.copy(progress = p)
+            id == MOSS_SNAPREF_INSTALL_ID -> mossSnapRefRow = mossSnapRefRow?.copy(progress = p)
             id == MUSIC_INSTALL_ID -> musicRow = musicRow?.copy(progress = p)
             id == MUSIC_XL_INSTALL_ID -> musicXlRow = musicXlRow?.copy(progress = p)
             id == MUSIC_YUE_INSTALL_ID -> musicYueRow = musicYueRow?.copy(progress = p)
@@ -1981,6 +1982,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         id == INTERP_INSTALL_ID -> interpRow?.label
         id == WHOLE_BODY_INSTALL_ID -> wholeBodyRow?.label
         id == SNAPREF_INSTALL_ID -> snapRefRow?.label
+        id == MOSS_SNAPREF_INSTALL_ID -> mossSnapRefRow?.label
         id == MUSIC_INSTALL_ID -> musicRow?.label
         id == MUSIC_XL_INSTALL_ID -> musicXlRow?.label
         id == MUSIC_YUE_INSTALL_ID -> musicYueRow?.label
@@ -3325,6 +3327,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.INTERP -> "interp-tool"
                 com.abrah.nightmare.NeedsDownload.WHOLE_BODY, com.abrah.nightmare.NeedsDownload.WHOLE_BODY_PICTURE -> "wholebody-tool"
                 com.abrah.nightmare.NeedsDownload.SNAPREF -> "snapref-tool"
+                com.abrah.nightmare.NeedsDownload.SNAPREF_MOSS -> "snapref-moss-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC -> "music-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> "music-xl-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> "music-yue-tool"
@@ -3348,6 +3351,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.INTERP -> com.abrah.nightmare.npu.FrameInterp.LABEL
             com.abrah.nightmare.NeedsDownload.WHOLE_BODY, com.abrah.nightmare.NeedsDownload.WHOLE_BODY_PICTURE -> com.abrah.nightmare.pose.WholeBodyPose.LABEL
             com.abrah.nightmare.NeedsDownload.SNAPREF -> com.abrah.nightmare.SnapRef.LABEL
+            com.abrah.nightmare.NeedsDownload.SNAPREF_MOSS -> com.abrah.nightmare.MossSnapRef.LABEL
             com.abrah.nightmare.NeedsDownload.MUSIC -> text(R.string.music_tool_label)
             com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.XL_LABEL
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_LABEL
@@ -3467,6 +3471,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.INTERP -> com.abrah.nightmare.npu.FrameInterp.BYTES
             com.abrah.nightmare.NeedsDownload.WHOLE_BODY, com.abrah.nightmare.NeedsDownload.WHOLE_BODY_PICTURE -> com.abrah.nightmare.pose.WholeBodyPose.missingBytes(getApplication())
             com.abrah.nightmare.NeedsDownload.SNAPREF -> com.abrah.nightmare.SnapRef.BYTES
+            com.abrah.nightmare.NeedsDownload.SNAPREF_MOSS -> com.abrah.nightmare.MossSnapRef.BYTES
             com.abrah.nightmare.NeedsDownload.MUSIC -> com.abrah.nightmare.music.MusicModel.bytes
             com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.xlBytesNeeded(getApplication())
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_FILES.bytes
@@ -3518,6 +3523,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> wholeBodyRow != null && com.abrah.nightmare.pose.WholeBodyPose.installed
                 com.abrah.nightmare.NeedsDownload.WHOLE_BODY_PICTURE -> wholeBodyRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.SNAPREF -> snapRefRow?.installed == true && com.abrah.nightmare.SnapRef.installedForTwo
+                com.abrah.nightmare.NeedsDownload.SNAPREF_MOSS -> mossSnapRefRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC -> musicRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> musicXlRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> musicYueRow?.installed == true
@@ -3591,10 +3597,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     missingModel = MissingModel.Engine
                     return false
                 }
-                // ⭐ A character reference on Anima ([com.abrah.nightmare.SnapRef]). ⚠ Not on a chip that cannot run it: the
+                // ⭐ A character reference ([com.abrah.nightmare.SnapRef]). ⚠ Not on a chip that cannot run it: the
                 // node refuses there by name, and a download would not help.
                 if (com.abrah.nightmare.SnapRef.asks(t.family, t.inpaint, n, caps, com.abrah.nightmare.SnapRef.isInstalledFor(ctx, t.family, t.inpaint, n))) {
-                    missingModel = toolMissing(com.abrah.nightmare.NeedsDownload.SNAPREF)
+                    missingModel = toolMissing(com.abrah.nightmare.SnapRef.tool(t.family))
                     return false
                 }
                 continue
@@ -3813,6 +3819,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.INTERP -> installInterp()
                 com.abrah.nightmare.NeedsDownload.WHOLE_BODY, com.abrah.nightmare.NeedsDownload.WHOLE_BODY_PICTURE -> installWholeBody()
                 com.abrah.nightmare.NeedsDownload.SNAPREF -> installSnapRef()
+                com.abrah.nightmare.NeedsDownload.SNAPREF_MOSS -> installMossSnapRef()
                 com.abrah.nightmare.NeedsDownload.MUSIC -> installMusic()
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> installMusicXl()
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> installMusicYue()
@@ -4211,35 +4218,58 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     private val SNAPREF_INSTALL_ID = "snapref-tool"
 
+    /** ⭐ …and MOSS-Image's ([com.abrah.nightmare.MossSnapRef]), the same row for the same thing. */
+    var mossSnapRefRow by mutableStateOf<com.abrah.nightmare.ui.ToolRow?>(null)
+        private set
+
+    private val MOSS_SNAPREF_INSTALL_ID = "snapref-moss-tool"
+
     fun refreshSnapRef() {
         val ctx = getApplication<Application>()
         val sr = com.abrah.nightmare.SnapRef
+        val moss = com.abrah.nightmare.MossSnapRef
         sr.refresh(ctx)
-        if (!sr.inBuild || !(sr.installed || sr.runsOn(DeviceProbe.caps()))) { snapRefRow = null; return }
-        snapRefRow = com.abrah.nightmare.ui.ToolRow(
+        moss.refresh(ctx)
+        val caps = DeviceProbe.caps()
+        snapRefRow = if (!sr.inBuild || !(sr.installed || sr.runsOn(caps))) null else com.abrah.nightmare.ui.ToolRow(
             label = sr.LABEL,
             bytes = sr.BYTES,
             installed = sr.installed,
             onDisk = if (sr.installed) sr.bytesOnDisk(ctx) else 0L,
             progress = if (installing == SNAPREF_INSTALL_ID) installProgress else null,
         )
+        mossSnapRefRow = if (!sr.inBuild || !(moss.installed || sr.runsOn(caps, family = Family.MOSS))) null else com.abrah.nightmare.ui.ToolRow(
+            label = moss.LABEL,
+            bytes = moss.BYTES,
+            installed = moss.installed,
+            onDisk = if (moss.installed) moss.bytesOnDisk(ctx) else 0L,
+            progress = if (installing == MOSS_SNAPREF_INSTALL_ID) installProgress else null,
+        )
     }
 
-    fun installSnapRef() {
+    fun installSnapRef() = installAdapter(SNAPREF_INSTALL_ID, com.abrah.nightmare.SnapRef.LABEL, com.abrah.nightmare.SnapRef.BYTES) { p, c ->
+        com.abrah.nightmare.SnapRef.install(getApplication(), p, c)
+    }
+
+    fun installMossSnapRef() = installAdapter(MOSS_SNAPREF_INSTALL_ID, com.abrah.nightmare.MossSnapRef.LABEL, com.abrah.nightmare.MossSnapRef.BYTES) { p, c ->
+        com.abrah.nightmare.MossSnapRef.install(getApplication(), p, c)
+    }
+
+    private fun installAdapter(
+        id: String, label: String, bytes: Long, fetch: ((ModelInstaller.Progress) -> Unit, () -> Boolean) -> Unit,
+    ) {
         if (installing != null) return
-        val ctx = getApplication<Application>()
-        val sr = com.abrah.nightmare.SnapRef
-        installing = SNAPREF_INSTALL_ID
+        installing = id
         cancelInstall = false
         modelError = null
-        installProgress = ModelInstaller.Progress("starting", 0, sr.BYTES)
+        installProgress = ModelInstaller.Progress("starting", 0, bytes)
         refreshSnapRef()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                sr.install(ctx, onProgress = { p -> viewModelScope.launch { tickProgress(p) } }, isCancelled = { cancelInstall })
+                fetch({ p -> viewModelScope.launch { tickProgress(p) } }, { cancelInstall })
                 viewModelScope.launch {
-                    say("installed ${sr.LABEL}")
-                    downloadSucceeded(sr.LABEL)
+                    say("installed $label")
+                    downloadSucceeded(label)
                 }
             } catch (e: ModelInstaller.Cancelled) {
                 viewModelScope.launch {
@@ -4250,7 +4280,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
                     modelError = whyFailed(e)
-                    downloadFailed(sr.LABEL, modelError!!)
+                    downloadFailed(label, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
             } finally {
@@ -4265,6 +4295,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteSnapRef() {
         removing("deleted ${com.abrah.nightmare.SnapRef.LABEL}", { refreshSnapRef() }, { com.abrah.nightmare.SnapRef.isInstalled(getApplication()) }) { com.abrah.nightmare.SnapRef.delete(getApplication()) }
+    }
+
+    fun deleteMossSnapRef() {
+        removing("deleted ${com.abrah.nightmare.MossSnapRef.LABEL}", { refreshSnapRef() }, { com.abrah.nightmare.MossSnapRef.isInstalled(getApplication()) }) { com.abrah.nightmare.MossSnapRef.delete(getApplication()) }
     }
 
     // ---- Music's ACE-Step 1.5 ([com.abrah.nightmare.music.MusicModel]) ----------------
@@ -10529,7 +10563,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ Nor a picked file's address ([com.abrah.nightmare.canvas.sourceParams]): a song's Cover is named by its file on
             // this phone, and not at all in a share's message ([leaving]).
             if (w.name in com.abrah.nightmare.canvas.sourceParams(s) && (leaving || w.name != com.abrah.nightmare.music.MusicNode.COVER)) continue
-            // ⚠ A SnapRef row its render did not read ([SnapRef.unread]): no reference wired, or not Anima.
+            // ⚠ A SnapRef row its render did not read ([SnapRef.unread]): no reference wired, or a model without one.
             if (SnapRef.unread(s, w.name)) continue
             // ⭐ A song lists only what its page shows for its model ([com.abrah.nightmare.music.MusicNode.unusedKnobs]):
             // no Tempo or Key for YuE2, no Planner or LoRAs for ACE-Music V1 Flash, a Score and Cover for YuE2 only.

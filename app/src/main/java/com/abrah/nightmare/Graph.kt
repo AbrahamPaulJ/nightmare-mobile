@@ -273,11 +273,11 @@ data class ContextKey(
      */
     val plainStart: Boolean = false,
     /**
-     * ⭐ How many characters an Anima render reads, a picture each ([SnapRef.characters]): the engine takes the adapter and its
-     * mode at launch, so only a render with a reference has them, and every other Anima launch is exactly what it was.
+     * ⭐ How many characters an Anima or MOSS render reads, a picture each ([SnapRef.characters]): the engine takes the adapter and its
+     * mode at launch, so only a render with a reference has them, and every other launch is exactly what it was.
      */
     val snapRef: Int = 0,
-    /** ⭐ …how much they count ([SnapRef.strengthOf]), null as trained, and whether one is read for its art style alone: both the engine's at launch. */
+    /** ⭐ …how much they count ([SnapRef.strengthOf]), null as trained (never on MOSS), and whether one is read for its art style alone: both the engine's at launch. */
     val snapRefStrength: String? = null,
     val snapRefStyle: Boolean = false,
     /**

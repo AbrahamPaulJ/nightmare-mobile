@@ -65,6 +65,8 @@ class NeedsDownload(val tool: String, message: String) : Exception(message) {
         const val WHOLE_BODY_PICTURE = "dwpose-picture"
         /** ⭐ Anima's character reference ([com.abrah.nightmare.SnapRef]). */
         const val SNAPREF = "snapref"
+        /** ⭐ …and MOSS-Image's ([com.abrah.nightmare.MossSnapRef]). */
+        const val SNAPREF_MOSS = "snapref-moss"
         /** ⭐ The content filter's OpenNSFW2 ([com.abrah.nightmare.ContentFilter]), when the filter is on. */
         const val FILTER = "nsfwfilter"
         /** ⭐ Music's ACE-Step 1.5 weights ([com.abrah.nightmare.music.MusicModel]). */

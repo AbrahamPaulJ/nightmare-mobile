@@ -123,6 +123,17 @@ open class ModelsScreenshotTest {
         )
     }
 
+    /** ⭐ …and MOSS-Image's: what it is once converted, beside the download's size. */
+    @Test
+    fun mossSnapRefCard() = shoot("models-snapref-moss") {
+        ModelsScreen(
+            rows = emptyList(), busy = false, error = null,
+            onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+            mossSnapRef = com.abrah.nightmare.ui.ToolRow(MossSnapRef.LABEL, MossSnapRef.BYTES, installed = false),
+            initialKind = com.abrah.nightmare.ui.ModelKind.TOOLS,
+        )
+    }
+
     /** ⭐ A search is one list, best match first: the music cards named ACE, each its own hit, no SDXL model. */
     @Test
     fun aSearchIsOneList() {

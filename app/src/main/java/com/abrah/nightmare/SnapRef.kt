@@ -2,14 +2,8 @@ package com.abrah.nightmare
 
 import android.content.Context
 import android.util.Log
-import org.json.JSONObject
-import java.io.BufferedOutputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import java.io.RandomAccessFile
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /**
  * ⭐⭐ **SnapRef v3: a character from one picture on Anima, no LoRA** (0ppxnhximxr, CircleStone Non-Commercial, GitHub
@@ -21,6 +15,9 @@ import java.nio.ByteOrder
  * reads, as [AnimaGguf] does for the model itself. Shaped like [com.abrah.nightmare.pose.WholeBodyPose].
  *
  * ⚠⚠ Never in the other build flavour ([BuildConfig.PLAY]): the weights are non-commercial.
+ *
+ * ⭐ On MOSS-Image the same port, flow and row are SnapRef v4's, with a file, a strength and a cut-out of its own ([MossSnapRef]): what a
+ * caller asks here goes by the node's [Family].
  */
 object SnapRef {
 
@@ -92,24 +89,39 @@ object SnapRef {
     const val MIN_STRENGTH = 0.1
     const val MAX_STRENGTH = 2.0
 
-    /** ⚠ Pure: the strength as the engine reads it, or null for the trained one (1, blank, out of range). */
-    fun strengthOf(p: Map<String, String>): String? =
-        p[STRENGTH]?.trim()?.toDoubleOrNull()?.takeIf { it in MIN_STRENGTH..MAX_STRENGTH }?.let { LoraSpec.number(it) }?.takeIf { it != "1" }
+    /**
+     * ⚠ Pure: the strength as the engine reads it, or null for the trained one (1, blank, out of range).
+     * ⭐ On MOSS always said, 1 included: a blank there is [MossSnapRef.STRENGTH], not 1.
+     */
+    fun strengthOf(p: Map<String, String>, family: Family = Family.ANIMA_DIT): String? {
+        val set = p[STRENGTH]?.trim()?.toDoubleOrNull()?.takeIf { it in MIN_STRENGTH..MAX_STRENGTH }?.let { LoraSpec.number(it) }
+        return if (family == Family.MOSS) set ?: MossSnapRef.STRENGTH else set?.takeIf { it != "1" }
+    }
+
+    /** ⭐ What a new node's strength starts at. */
+    fun startStrength(family: Family): String = if (family == Family.MOSS) MossSnapRef.STRENGTH else "1.0"
 
     /** ⭐ Whether this build has it at all. */
     val inBuild: Boolean get() = !BuildConfig.PLAY
 
     /** ⭐ Whether [family] has a `reference` port for it. ⚠ The NPU DiT only: the QNN Anima is a fixed graph. */
     fun takes(family: Family, inpaint: Boolean, inBuild: Boolean = this.inBuild): Boolean =
-        inBuild && family == Family.ANIMA_DIT && !inpaint
+        inBuild && (family == Family.ANIMA_DIT || family == Family.MOSS) && !inpaint
 
-    /** ⭐ Whether this phone runs it: an 8 Gen 2 or newer, and not HexAnima's own runners ([HexAnima.wants]). */
-    fun runsOn(caps: DeviceProbe.Caps, hexAnima: Boolean = false): Boolean =
-        caps.known && caps.qualcomm && caps.arch >= MIN_ARCH && !hexAnima
+    /** ⭐ …and a second character, or an art style instead of one: Anima's alone. */
+    fun takesMore(family: Family, inpaint: Boolean): Boolean = takes(family, inpaint) && family == Family.ANIMA_DIT
+
+    /** ⭐ The adapter's name, and the download Run offers for it ([NeedsDownload.tool]). */
+    fun label(family: Family): String = if (family == Family.MOSS) MossSnapRef.LABEL else LABEL
+    fun tool(family: Family): String = if (family == Family.MOSS) NeedsDownload.SNAPREF_MOSS else NeedsDownload.SNAPREF
+
+    /** ⭐ Whether this phone runs it: an 8 Gen 2 or newer (MOSS: [MossSnapRef.MIN_ARCH]), and not HexAnima's own runners ([HexAnima.wants]). */
+    fun runsOn(caps: DeviceProbe.Caps, hexAnima: Boolean = false, family: Family = Family.ANIMA_DIT): Boolean =
+        caps.known && caps.qualcomm && caps.arch >= (if (family == Family.MOSS) MossSnapRef.MIN_ARCH else MIN_ARCH) && !hexAnima
 
     /** ⭐ Whether [node] reads its picture for the art style alone. ⚠ Only with a first picture: the style is that one's. */
     fun style(family: Family, inpaint: Boolean, node: Node): Boolean =
-        takes(family, inpaint) && node.params[TAKES] == STYLE && node.inputs[PORTS[0]] != null
+        takesMore(family, inpaint) && node.params[TAKES] == STYLE && node.inputs[PORTS[0]] != null
 
     /**
      * ⭐ How many pictures [node] reads, a character each: 0 for every node but an Anima sampler with a reference wired. ⚠ A style is
@@ -117,6 +129,7 @@ object SnapRef {
      */
     fun characters(family: Family, inpaint: Boolean, node: Node): Int = when {
         !takes(family, inpaint) -> 0
+        !takesMore(family, inpaint) -> if (node.inputs[PORTS[0]] != null) 1 else 0
         style(family, inpaint, node) -> 1
         else -> PORTS.count { node.inputs[it] != null }
     }
@@ -129,20 +142,25 @@ object SnapRef {
 
     /** ⭐ Whether Run stops to offer the download: wired, on a chip that runs it, and not here. */
     fun asks(family: Family, inpaint: Boolean, node: Node, caps: DeviceProbe.Caps, installed: Boolean): Boolean =
-        wired(family, inpaint, node) && runsOn(caps) && !installed
+        wired(family, inpaint, node) && runsOn(caps, family = family) && !installed
 
     /**
      * ⭐ What a launch for [characters] adds to the engine's environment. ⚠ The backend refuses references without the second. One
      * character at the trained strength is told nothing more, exactly as before `dit/193`.
-     * ⚠⚠ On a chip past v81 ([arch]) a strength goes by the mask, as before engine `dit/272`: the v85 library in `assets/ditlibs` is
+     * ⚠⚠ On a chip past v81 ([arch]) Anima's strength goes by the mask, as before engine `dit/272`: the v85 library in `assets/ditlibs` is
      * older than `dit/271` and would leave the strength out without an error, a picture at strength 1. Goes when that library is new.
+     * ⭐ MOSS is also told where the cut-out of each picture will be ([MossSnapRef.maskFile]).
      */
-    fun env(context: Context, characters: Int, strength: String? = null, style: Boolean = false, arch: Int = 0): Map<String, String> = buildMap {
-        put(ENV, file(context).absolutePath)
+    fun env(
+        context: Context, characters: Int, strength: String? = null, style: Boolean = false, arch: Int = 0, family: Family? = Family.ANIMA_DIT,
+    ): Map<String, String> = buildMap {
+        val moss = family == Family.MOSS
+        put(ENV, (if (moss) MossSnapRef.file(context) else file(context)).absolutePath)
+        if (moss) put("NM_SNAPREF_KEEP", MossSnapRef.maskFile(context).absolutePath)
         put("NM_DIT_NATIVE_EDIT", "1")
         if (style) put("NM_SNAPREF_MODE", STYLE) else if (characters > 1) put("NM_SNAPREF_MODE", TWO)
         strength?.let { put("NM_SNAPREF_STRENGTH", it) }
-        if (strength != null && arch > 81) put("NM_SNAPREF_MASK", "1")
+        if (!moss && strength != null && arch > 81) put("NM_SNAPREF_MASK", "1")
     }
 
     fun dir(context: Context): File = File(BackendProcess.modelsDir(context), ID)
@@ -166,7 +184,7 @@ object SnapRef {
 
     /** ⭐ …with what [node] needs: a style, like a second character, is in the whole file only, never in [FILE_ONE]. */
     fun isInstalledFor(context: Context, family: Family, inpaint: Boolean, node: Node): Boolean =
-        isInstalled(context, if (style(family, inpaint, node)) 2 else characters(family, inpaint, node))
+        if (family == Family.MOSS) MossSnapRef.isInstalled(context) else isInstalled(context, if (style(family, inpaint, node)) 2 else characters(family, inpaint, node))
 
     fun bytesOnDisk(context: Context): Long = dir(context).listFiles()?.sumOf { it.length() } ?: 0L
 
@@ -191,28 +209,8 @@ object SnapRef {
         onProgress: (ModelInstaller.Progress) -> Unit,
         isCancelled: () -> Boolean = { false },
     ) {
-        val dir = dir(context).apply { mkdirs() }
-        val source = File(dir, "source.part")
-        val made = File(dir, "$FILE.part")
-        UpscalerCatalog.download(URL, source, BYTES, onProgress, isCancelled)
-        if (source.length() != BYTES) {
-            val got = source.length()
-            source.delete()
-            throw IOException("$LABEL: downloaded $got bytes, expected $BYTES from $URL")
-        }
-        try {
-            val wrote = convert(source, made, { d, t -> onProgress(ModelInstaller.Progress("converting", d, t)) }, isCancelled)
-            if (wrote != FILE_BYTES) throw IOException("$LABEL: converted to $wrote bytes, expected $FILE_BYTES")
-            val target = File(dir, FILE)
-            if (!made.renameTo(target)) {
-                made.copyTo(target, overwrite = true)
-                made.delete()
-            }
-        } catch (e: Exception) {
-            made.delete()
-            throw e
-        }
-        source.delete()
+        val dir = dir(context)
+        Fp8Adapter.install(LABEL, URL, BYTES, File(dir, FILE), FILE_BYTES, onProgress, isCancelled, ::convert)
         stamp(context).writeText(REVISION.toString())
         File(dir, FILE_ONE).delete()
         File(dir, FILE_DUO).delete()
@@ -225,99 +223,13 @@ object SnapRef {
         refresh(context)
     }
 
-    // ---- the author's fp8 file into the engine's -------------------------
-
-    private const val SCALE = "_scale"
-    private const val MAX_HEADER = 16L shl 20
-
-    private class Entry(val name: String, val dtype: String, val shape: LongArray, val begin: Long, val end: Long) {
-        val outDtype get() = if (dtype == "F8_E4M3") "BF16" else dtype
-        val outBytes get() = if (dtype == "F8_E4M3") (end - begin) * 2 else end - begin
-    }
-
     /**
      * ⭐⭐ The author's fp8 `.safetensors` → the same weights in BF16, every branch of them: the engine reads the ones
-     * its mode names (`dit/192`, `dit/193`), and a phone that has the file never needs it twice. Each matrix is `F8_E4M3` with a factor per row beside it (`<name>_scale`, [rows, 1]); the value is
-     * `fp8 * factor` in float32 rounded to BF16, as the author's own node reads it (checked bit for bit, SnapRefTest).
-     * ⚠ The header is written by hand: `JSONObject` orders keys one way on a phone and another on a PC, and the file's
-     * size is what says it is whole. Returns the bytes written to [dst], counted after a sync ([Converter]).
+     * its mode names (`dit/192`, `dit/193`), and a phone that has the file never needs it twice ([Fp8Adapter]).
      */
     fun convert(src: File, dst: File, onProgress: (Long, Long) -> Unit, isCancelled: () -> Boolean): Long =
-        RandomAccessFile(src, "r").use { f ->
-            val lead = ByteArray(8).also(f::readFully)
-            val headerLen = ByteBuffer.wrap(lead).order(ByteOrder.LITTLE_ENDIAN).long
-            if (headerLen !in 2..MAX_HEADER) throw IOException("this is not a .safetensors file (its header claims $headerLen bytes)")
-            val header = JSONObject(String(ByteArray(headerLen.toInt()).also(f::readFully), Charsets.UTF_8))
-            val base = 8 + headerLen
-            val all = header.keys().asSequence().filter { it != "__metadata__" }.associateWith { name ->
-                val t = header.getJSONObject(name)
-                val shape = t.getJSONArray("shape")
-                val at = t.getJSONArray("data_offsets")
-                Entry(name, t.getString("dtype"), LongArray(shape.length()) { shape.getLong(it) }, at.getLong(0), at.getLong(1))
-            }
-            val keep = all.values.filter { !it.name.endsWith(SCALE) }.sortedBy { it.name }
-            if (keep.none { it.name.endsWith("mode_embed") }) throw IOException("not a SnapRef v3 adapter (no mode_embed)")
-
-            val head = StringBuilder("{\"__metadata__\":{\"format\":\"anima_ref_kv/1\"}")
-            var offset = 0L
-            for (e in keep) {
-                head.append(",\"").append(e.name).append("\":{\"dtype\":\"").append(e.outDtype).append("\",\"shape\":[")
-                    .append(e.shape.joinToString(",")).append("],\"data_offsets\":[").append(offset).append(',')
-                    .append(offset + e.outBytes).append("]}")
-                offset += e.outBytes
-            }
-            head.append('}')
-            while (head.length % 8 != 0) head.append(' ')
-            val total = offset
-
-            fun read(e: Entry): ByteArray {
-                f.seek(base + e.begin)
-                return ByteArray((e.end - e.begin).toInt()).also(f::readFully)
-            }
-            val fos = FileOutputStream(dst)
-            BufferedOutputStream(fos, 1 shl 20).use { out ->
-                val json = head.toString().toByteArray(Charsets.US_ASCII)
-                out.write(ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(json.size.toLong()).array())
-                out.write(json)
-                var done = 0L
-                for (e in keep) {
-                    if (isCancelled()) throw ModelInstaller.Cancelled()
-                    val raw = read(e)
-                    out.write(
-                        if (e.dtype != "F8_E4M3") raw else {
-                            val scale = all[e.name + SCALE] ?: throw IOException("${e.name}: no row factors beside it")
-                            widen(raw, read(scale), e.shape[0].toInt(), e.name)
-                        },
-                    )
-                    done += e.outBytes
-                    onProgress(done, total)
-                }
-                out.flush()
-                fos.fd.sync()
-                fos.channel.position()
-            }
+        Fp8Adapter.rewrite(src, dst, "anima_ref_kv/1", onProgress, isCancelled) { all ->
+            if (all.none { it.name.endsWith("mode_embed") }) throw IOException("not a SnapRef v3 adapter (no mode_embed)")
+            all.map { Fp8Adapter.Out(it.name, it) }
         }
-
-    /** [raw] (fp8, [rows] rows) times its row factors, as BF16 bytes. */
-    private fun widen(raw: ByteArray, scales: ByteArray, rows: Int, name: String): ByteArray {
-        if (scales.size != rows * 4 || raw.size % rows != 0) throw IOException("$name: ${scales.size} bytes of factors for $rows rows")
-        val factor = ByteBuffer.wrap(scales).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
-        val cols = raw.size / rows
-        val out = ByteArray(raw.size * 2)
-        for (r in 0 until rows) {
-            val s = factor.get(r)
-            for (i in r * cols until (r + 1) * cols) {
-                val b = bf16(Fp8Widen.LUT[raw[i].toInt() and 0xFF] * s)
-                out[i * 2] = b.toByte()
-                out[i * 2 + 1] = (b shr 8).toByte()
-            }
-        }
-        return out
-    }
-
-    /** float32 → BF16, round half to even, as torch casts. */
-    internal fun bf16(x: Float): Int {
-        val u = x.toRawBits()
-        return (u + 0x7FFF + ((u ushr 16) and 1)) ushr 16
-    }
 }

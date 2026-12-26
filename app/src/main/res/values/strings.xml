@@ -964,7 +964,7 @@
     <string name="flow_remove_bg_name">Remove background</string>
     <string name="flow_remove_bg_about">A photo with its background made transparent, saved as a PNG. Hair and soft edges stay soft. RMBG 3.0 by Bria, on an 8 Gen 3 or newer.</string>
     <string name="flow_snapref_name">Character from one picture</string>
-    <string name="flow_snapref_about">Draw the character of your picture in a new scene, with Anima and SnapRef. Hair and face hold; the outfit can change, so describe it in the prompt.</string>
+    <string name="flow_snapref_about">Draw the character of your picture in a new scene, with Anima or MOSS-Image and SnapRef. Hair and face hold; the outfit can change, so describe it in the prompt.</string>
     <string name="flow_t2v_name">Text to video</string>
     <string name="flow_t2v_about">A prompt into a clip. Wan 2.2 Turbo by default (minutes, much better); switch the video node to Neodragon for 2 s in about 30 s.</string>
     <string name="flow_t2v_about_gen1">A prompt into a short clip with Wan 2.2 Turbo.</string>
@@ -1687,6 +1687,10 @@
     <string name="snapref_style_hint">Only how the picture is drawn. In the prompt, say who is in the new picture and where. A picture with a character in it works best.</string>
     <string name="knob_ref_strength">Reference strength</string>
     <string name="hint_ref_strength">How much the reference picture counts. 1 is as trained, lower leaves more to the prompt. A change reloads the model, a few seconds</string>
+    <string name="snapref_moss_about">Lets MOSS-Image draw a character from one picture, with no LoRA (SnapRef v4 by 0ppxnhximxr, Apache 2.0). After the download the app converts it once to %1$d MB.</string>
+    <string name="models_delete_snapref_moss_body">Frees %1$d MB. Getting it back is a %2$d MB download. MOSS-Image will ask for it again when you give it a character picture.</string>
+    <string name="snapref_moss_needs_chip">A character reference on MOSS-Image needs an 8 Elite or newer. Remove the reference picture to render without it</string>
+    <string name="hint_ref_strength_moss">How much the reference picture counts. 1.3 is where it starts, lower leaves more to the prompt. A change reloads the model, a few seconds</string>
     <string name="snapref_characters">Characters</string>
     <string name="snapref_one">One</string>
     <string name="snapref_two">Two</string>

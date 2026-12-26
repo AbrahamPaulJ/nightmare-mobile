@@ -373,6 +373,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             "interp_install" -> interpInstall()
             "wholebody_install" -> wholeBodyInstall()
             "snapref_install" -> snapRefInstall()
+            "snapref_moss_install" -> mossSnapRefInstall()
             "detailer_install" -> detailerInstall()
             // ⭐ The content filter, headless (`docs/ALPHA.md` §3): `filter on|off`, `filter_install`, and
             // `filter_score <file>[,<file>...]` (scores and ms per picture, the cost ALPHA asks to measure).
@@ -4827,6 +4828,18 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 SnapRef.install(ctx, onProgress = { p -> if (p.total <= 0) say("  ${p.phase}") })
             }
             say("  ok   ${SnapRef.bytesOnDisk(ctx)} B at ${SnapRef.dir(ctx).absolutePath}, installed=${SnapRef.isInstalled(ctx, 2)}")
+        } catch (e: Throwable) {
+            say("  FAIL ${e.javaClass.simpleName}: ${e.message}", bad = true)
+        }
+    }
+
+    private suspend fun mossSnapRefInstall() {
+        say("snapref_moss_install: ${MossSnapRef.LABEL}, ${MossSnapRef.BYTES} B")
+        try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                MossSnapRef.install(ctx, onProgress = { p -> if (p.total <= 0) say("  ${p.phase}") })
+            }
+            say("  ok   ${MossSnapRef.bytesOnDisk(ctx)} B at ${MossSnapRef.dir(ctx).absolutePath}, installed=${MossSnapRef.isInstalled(ctx)}")
         } catch (e: Throwable) {
             say("  FAIL ${e.javaClass.simpleName}: ${e.message}", bad = true)
         }
