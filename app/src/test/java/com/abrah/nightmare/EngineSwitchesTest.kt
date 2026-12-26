@@ -33,7 +33,7 @@ class EngineSwitchesTest {
     /** ⭐ Engine `dit/289`: FLUX.2 and MOSS on v79's NPU, which a phone has run; not FLUX.3 and Fibo 2.0, whose decoder it is too. An 8 GB phone asks too: the engine looks at the free RAM. */
     @Test
     fun flux2sDecodeComesInLargePiecesOnV79() {
-        val on = mapOf("NM_VAE_DECODE_WHOLE" to "1500")
+        val on = mapOf("NM_VAE_DECODE_WHOLE" to "2000")
         fun env(m: ModelSpec, c: DeviceProbe.Caps, noFusion: Boolean = false, elsewhere: Boolean = false) = BackendProcess.decodeWholeEnv(m, c, noFusion, elsewhere)
         val run = setOf(Family.FLUX2, Family.MOSS)
         val dits = ModelCatalog.all.filter { it.isDit }

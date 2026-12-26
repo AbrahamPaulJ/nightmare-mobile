@@ -151,8 +151,9 @@ object BackendProcess {
     /** ⭐ Engine `dit/289` ([decodeWholeEnv]). */
     const val DECODE_WHOLE_KEY = "NM_VAE_DECODE_WHOLE"
 
-    /** ⭐ Two large tiles at 1024x1024 then ask for 3,160 MB free. The S25 had 3.4 to 4.1 GB there and never fell under 2,714 MB. */
-    private const val DECODE_KEEPS_MB = 1500
+    /** ⭐ At 1024x1024 two large tiles then ask for 3,660 MB free and 512 px tiles for 2,664. The S25 had 3.3 to 4.1 GB there and never fell under
+     * 2,714 MB. Either way the square patches are gone. 1500 would have let Klein's two tiles go down to about 1.7 GB. */
+    private const val DECODE_KEEPS_MB = 2000
 
     private fun unitEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, tinyDecoder: String?): Map<String, String> = when {
         spec == null -> emptyMap()
