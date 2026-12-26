@@ -67,6 +67,8 @@ class NeedsDownload(val tool: String, message: String) : Exception(message) {
         const val SNAPREF = "snapref"
         /** ⭐ …and MOSS-Image's ([com.abrah.nightmare.MossSnapRef]). */
         const val SNAPREF_MOSS = "snapref-moss"
+        /** ⭐ Remove background's BiRefNet ([com.abrah.nightmare.segment.Cutout]). */
+        const val CUTOUT = "cutout"
         /** ⭐ The content filter's OpenNSFW2 ([com.abrah.nightmare.ContentFilter]), when the filter is on. */
         const val FILTER = "nsfwfilter"
         /** ⭐ Music's ACE-Step 1.5 weights ([com.abrah.nightmare.music.MusicModel]). */
@@ -755,6 +757,8 @@ val NODE_TYPES: Map<String, NodeType> = (
         com.abrah.nightmare.portrait.AnimatePortraitNode,
         // ⭐ Music (`music.MusicNode`, ACE-Step 1.5; the engine is bundled, [com.abrah.nightmare.music.MusicEngine]).
         com.abrah.nightmare.music.MusicNode,
+        // ⭐ Remove background on BiRefNet, on the CPU.
+        com.abrah.nightmare.segment.CutoutNode,
     )).associateBy { it.name }
 
 /**

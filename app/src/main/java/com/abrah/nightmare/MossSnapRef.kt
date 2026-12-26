@@ -115,10 +115,17 @@ object MossSnapRef {
     /** The alpha of [picture] when it really cuts something out: at least a hundredth of it clear, and as much left. Else null: a photo. */
     fun cutOf(picture: Bitmap): ByteArray? {
         if (!picture.hasAlpha()) return null
-        val alpha = alphaOf(picture)
-        val clear = alpha.count { (it.toInt() and 0xFF) < 128 }
-        return alpha.takeIf { clear >= alpha.size / 100 && alpha.size - clear >= alpha.size / 100 }
+        return alphaOf(picture).takeIf(::cuts)
     }
+
+    private fun cuts(alpha: ByteArray): Boolean {
+        val clear = alpha.count { (it.toInt() and 0xFF) < 128 }
+        return clear >= alpha.size / 100 && alpha.size - clear >= alpha.size / 100
+    }
+
+    /** ⭐ An automatic cut is worth making: the picture has none of its own and none is kept. */
+    fun wantsCut(context: Context, picture: Bitmap): Boolean =
+        cutOf(picture) == null && com.abrah.nightmare.segment.SubjectMatte.cached(context, picture) == null
 
     private fun alphaOf(b: Bitmap): ByteArray {
         val px = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
@@ -130,14 +137,14 @@ object MossSnapRef {
 
     /**
      * ⭐ [picture] and its cut-out through the same crop ([region]): a transparent picture's own ([cutOf]), else [matte], a cut this phone already
-     * made of it ([com.abrah.nightmare.segment.SubjectMatte]), else none and the whole picture counts.
+     * made of it ([com.abrah.nightmare.segment.SubjectMatte]), else none and the whole picture counts, as with a cut that found nothing.
      * ⚠ A transparent one lies on white, as the author trained it; [region] flattens on black, so the white and the mask come first.
      */
     fun sent(picture: Bitmap, matte: Bitmap?, region: (Bitmap) -> Bitmap): Sent {
         val w = picture.width
         val h = picture.height
         val own = cutOf(picture)
-        val cut = own ?: matte?.let { if (it.width == w && it.height == h) it else Bitmap.createScaledBitmap(it, w, h, true) }?.let(::alphaOf)
+        val cut = own ?: matte?.let { if (it.width == w && it.height == h) it else Bitmap.createScaledBitmap(it, w, h, true) }?.let(::alphaOf)?.takeIf(::cuts)
         val flat = if (own == null) picture else Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
             android.graphics.Canvas(it).apply { drawColor(android.graphics.Color.WHITE); drawBitmap(picture, 0f, 0f, null) }
         }

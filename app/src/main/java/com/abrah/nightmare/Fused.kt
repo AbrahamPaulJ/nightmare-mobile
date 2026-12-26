@@ -2600,10 +2600,17 @@ class SdSampler(
         }
     }
 
+    /** The cut kept for [picture], made before the engine started. ⭐ A picture this same run drew is cut here, where there is room beside the engine. */
+    private fun characterCut(app: android.content.Context?, picture: android.graphics.Bitmap): android.graphics.Bitmap? {
+        val cutout = com.abrah.nightmare.segment.Cutout
+        if (app == null || !MossSnapRef.wantsCut(app, picture) || !cutout.isInstalled(app) || !cutout.hasRoom(app)) return com.abrah.nightmare.segment.SubjectMatte.cached(app, picture)
+        return try { cutout.matteFor(app, picture) } catch (e: Exception) { RunFacts.engineLine("[ref] not cut out: ${e.message}"); null }
+    }
+
     /** ⭐ MOSS's character picture as it goes to the engine, its cut-out written where the engine reads it ([MossSnapRef]). */
     private fun mossReference(ctx: NodeCtx, picture: android.graphics.Bitmap, p: Map<String, String>): ByteArray {
         val app = ctx.android
-        val sent = MossSnapRef.sent(picture, com.abrah.nightmare.segment.SubjectMatte.cached(app, picture)) { referenceRegion(it, p, "reference") }
+        val sent = MossSnapRef.sent(picture, characterCut(app, picture)) { referenceRegion(it, p, "reference") }
         if (app != null) MossSnapRef.writeMask(MossSnapRef.maskFile(app), sent.keep, sent.picture.width, sent.picture.height)
         RunFacts.engineLine("[ref] character ${sent.picture.width}x${sent.picture.height}, ${sent.keep?.let { k -> "${k.count { (it.toInt() and 0xFF) >= 128 } * 100L / k.size} % of it kept" } ?: "not cut out"}")
         return ImageStore.encodePng(sent.picture)

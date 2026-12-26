@@ -303,6 +303,18 @@ class MossSnapRefTest {
     }
 
     @Test
+    fun `an automatic cut is made once, for a photo only, and one that found nothing leaves the picture whole`() {
+        val store = com.abrah.nightmare.segment.SubjectMatte
+        val photo = picture(20, 20) { x, _ -> Color.rgb(1, 2, x) }
+        assertFalse("a transparent picture is cut already", MossSnapRef.wantsCut(app, picture(20, 20) { x, _ -> if (x < 10) Color.RED else 0 }))
+        assertTrue(MossSnapRef.wantsCut(app, photo))
+        assertNull("no remover here: nothing is made", com.abrah.nightmare.segment.Cutout.matteFor(app, photo))
+        val nothing = store.put(app, photo, picture(20, 20) { _, _ -> Color.BLACK })
+        assertFalse(MossSnapRef.wantsCut(app, photo))
+        assertNull(MossSnapRef.sent(photo, nothing) { it }.keep)
+    }
+
+    @Test
     fun `the engine finds this picture's cut-out, never the last one's`() {
         val f = MossSnapRef.maskFile(app)
         MossSnapRef.writeMask(f, byteArrayOf(0, -1, 7, 8, 9, 10), 3, 2)

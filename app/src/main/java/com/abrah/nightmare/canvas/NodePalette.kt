@@ -191,13 +191,18 @@ private fun tabTitle(tab: String): String = when (tab) {
 }
 
 @Composable
-private fun paletteName(type: NodeType): String {
-    val id = when (type.paletteName) {
+private fun paletteName(type: NodeType): String =
+    paletteNameRes(type)?.let { stringResource(it) } ?: type.paletteName.replaceFirstChar { it.uppercase() }
+
+/** ⚠ A built-in node missing here is English in every language (Remove background, 2026-12-26). */
+internal fun paletteNameRes(type: NodeType): Int? =
+    when (type.paletteName) {
         "Image" -> R.string.palette_node_image
         "Inpaint" -> R.string.palette_node_inpaint
         "Video" -> R.string.palette_node_video
         "Segment model" -> R.string.palette_node_segment_model
         "Face edit" -> R.string.palette_node_face_edit
+        com.abrah.nightmare.segment.CutoutNode.paletteName -> R.string.flow_remove_bg_name
         "Animate portrait" -> R.string.palette_node_animate
         "prompt" -> R.string.palette_node_prompt
         "output" -> R.string.palette_node_output
@@ -213,23 +218,21 @@ private fun paletteName(type: NodeType): String {
         "first_frame" -> R.string.palette_node_first_frame
         else -> null
     }
-    return id?.let { stringResource(it) }
-        ?: type.paletteName.replaceFirstChar { it.uppercase() }
-}
 
 @Composable
-private fun paletteAbout(type: NodeType): String {
-    val id = when (type.about) {
+private fun paletteAbout(type: NodeType): String = paletteAboutRes(type)?.let { stringResource(it) } ?: type.about
+
+internal fun paletteAboutRes(type: NodeType): Int? =
+    when (type.about) {
         "paint an area of a photo and re-imagine only that" -> R.string.palette_about_inpaint
         "a prompt, or a prompt and a photo, into a picture" -> R.string.palette_about_image
         "a prompt, or a prompt and a photo, into a 2 second clip" -> R.string.palette_about_video
         "wire into Inpaint, then tap objects in its mask editor to select them" -> R.string.palette_about_segment_model
         com.abrah.nightmare.portrait.FaceEditNode.about -> R.string.palette_about_face_edit
         com.abrah.nightmare.portrait.AnimatePortraitNode.about -> R.string.palette_about_animate
+        com.abrah.nightmare.segment.CutoutNode.about -> R.string.palette_about_cutout
         else -> null
     }
-    return id?.let { stringResource(it) } ?: type.about
-}
 
 // ⚠ For the wrapping chip row below — the same opt-in `RunLog`'s seed chips use.
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)

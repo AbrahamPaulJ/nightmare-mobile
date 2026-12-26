@@ -398,6 +398,10 @@ fun ModelsScreen(
     wholeBody: ToolRow? = null,
     onInstallWholeBody: () -> Unit = {},
     onDeleteWholeBody: () -> Unit = {},
+    /** ⭐ The quick background remover ([com.abrah.nightmare.segment.Cutout]). */
+    cutout: ToolRow? = null,
+    onInstallCutout: () -> Unit = {},
+    onDeleteCutout: () -> Unit = {},
     /** ⭐ Anima's character reference ([com.abrah.nightmare.SnapRef]). */
     snapRef: ToolRow? = null,
     onInstallSnapRef: () -> Unit = {},
@@ -564,6 +568,7 @@ fun ModelsScreen(
     var deletingPose by remember { mutableStateOf(false) }
     var deletingInterp by remember { mutableStateOf(false) }
     var deletingWholeBody by remember { mutableStateOf(false) }
+    var deletingCutout by remember { mutableStateOf(false) }
     var deletingSnapRef by remember { mutableStateOf(false) }
     var deletingMossSnapRef by remember { mutableStateOf(false) }
     var deletingMusic by remember { mutableStateOf(false) }
@@ -720,6 +725,14 @@ fun ModelsScreen(
                                 wholeBody, busy, onInstallWholeBody, onCancel,
                                 detail = stringResource(R.string.whole_body_about),
                             ) { deletingWholeBody = true }
+                        }
+                    })
+                    if (cutout != null) add(ModelHit(cutout.label, "tool remove background cutout cut out transparent birefnet matte subject", cutout.installed) {
+                        item {
+                            ToolCard(
+                                cutout, busy, onInstallCutout, onCancel,
+                                detail = stringResource(R.string.cutout_about),
+                            ) { deletingCutout = true }
                         }
                     })
                     if (snapRef != null) add(ModelHit(snapRef.label, "tool snapref anima character reference identity face", snapRef.installed) {
@@ -1467,6 +1480,15 @@ fun ModelsScreen(
             body = stringResource(R.string.models_delete_whole_body_body, mb(wholeBody.onDisk), mb(wholeBody.bytes)),
             onConfirm = onDeleteWholeBody,
             onDismiss = { deletingWholeBody = false },
+        )
+    }
+
+    if (deletingCutout && cutout != null) {
+        ConfirmDelete(
+            title = stringResource(R.string.models_delete_title, cutout.label),
+            body = stringResource(R.string.models_delete_cutout_body, mb(cutout.onDisk), mb(cutout.bytes)),
+            onConfirm = onDeleteCutout,
+            onDismiss = { deletingCutout = false },
         )
     }
 

@@ -454,12 +454,9 @@ internal fun MaskToolbar(
     if (!canPick && tool == MaskTool.PICK) tool = MaskTool.BRUSH
     var picking by remember { mutableStateOf(false) }
     var pickNote by remember { mutableStateOf<String?>(null) }
-    // ⭐ Auto (RMBG 3.0, GitHub #136): offered on every phone that can run it, installed or not, so a tap can say where
-    // to get it; hidden on a chip it would only refuse.
-    val canAuto = onAutoSubject != null && remember {
-        com.abrah.nightmare.ModelCatalog.byId(com.abrah.nightmare.ModelCatalog.RMBG3)
-            ?.buildFor(com.abrah.nightmare.DeviceProbe.caps()) != null
-    }
+    // ⭐ Auto (GitHub #136): offered on every phone, installed or not, so a tap can say where to get it
+    // ([com.abrah.nightmare.segment.Cutout]; RMBG 3.0 where that is the one installed).
+    val canAuto = onAutoSubject != null
     var autoBusy by remember { mutableStateOf(false) }
     var autoNote by remember { mutableStateOf<String?>(null) }
     val hasAuto = stored.ops.any { it is com.abrah.nightmare.MaskOp.Subject }
@@ -1021,7 +1018,7 @@ internal fun MaskToolbar(
         }
         if (tools && (autoBusy || autoNote != null)) {
             Text(
-                if (autoBusy) stringResource(R.string.mask_auto_working) else autoNote.orEmpty(),
+                if (autoBusy) stringResource(if (com.abrah.nightmare.segment.Cutout.rmbgInstead()) R.string.mask_auto_working else R.string.mask_auto_working_quick) else autoNote.orEmpty(),
                 style = NoteTextStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

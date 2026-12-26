@@ -196,8 +196,9 @@ class RecipeModelTest {
         for (spec in ModelCatalog.builtIn) {
             SelectedModel.set(ctx, spec.id)
             val offered = com.abrah.nightmare.canvas.RECIPES.filter { it.runsOn(spec) }
-            // A flow that needs no checkpoint is never offered for one.
-            for (r in offered) {
+            // A flow that needs no checkpoint is never offered for one. ⚠ Remove background runs without one (BiRefNet),
+            // and RMBG 3.0 opens the same flow with itself in it ([MatteTest]).
+            for (r in offered.filterNot { spec.matte && it.id == com.abrah.nightmare.canvas.REMOVE_BG }) {
                 assertTrue(
                     "${spec.id} was offered ${r.id}, which does not run on a checkpoint",
                     r.usesCheckpoint,

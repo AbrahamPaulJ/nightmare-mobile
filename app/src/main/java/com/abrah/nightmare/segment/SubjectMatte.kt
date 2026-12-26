@@ -62,6 +62,10 @@ object SubjectMatte {
         return alphaOf(grey).also { synchronized(memory) { memory[key] = it } }
     }
 
+    /** ⭐ The grey matte kept for [photo] ([put]), as [com.abrah.nightmare.Matte.cut] reads it; null when there is none. */
+    fun cachedGrey(context: Context, photo: Bitmap): Bitmap? =
+        file(context, Segmenter.photoKey(photo)).takeIf { it.isFile }?.let { android.graphics.BitmapFactory.decodeFile(it.absolutePath) }
+
     /** ⭐ Keeps [matte] (the engine's grey picture) for [photo]; returns it as ALPHA_8. */
     fun put(context: Context, photo: Bitmap, matte: Bitmap): Bitmap {
         val key = Segmenter.photoKey(photo)

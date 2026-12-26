@@ -62,11 +62,40 @@ class MatteTest {
         val edit = ModelCatalog.byId("fibo2_edit_turbo")!!
         assertFalse(RECIPES.single { it.id == REMOVE_BG }.runsOn(edit))
         assertTrue(RECIPES.single { it.id == "flux_edit" }.runsOn(edit))
-        val g = RECIPES.single { it.id == REMOVE_BG }.build().graph
+        val g = com.abrah.nightmare.canvas.removeBgWorkflow(rmbg = true).graph
         assertNull("no prompt: the instruction is fixed", g.nodes.firstOrNull { it.type == "core.prompt" })
         val s = g.byId.getValue("remove")
         assertEquals(ModelCatalog.RMBG3, s.params["model"])
         assertEquals("image", s.inputs["image"]?.node)
+    }
+
+    /** ⭐ From the Flows list it is BiRefNet's, on every phone; RMBG 3.0's only where that is the one installed. */
+    @Test
+    fun removeBackgroundOpensWithTheRemoverThisPhoneHas() {
+        val app: android.app.Application = androidx.test.core.app.ApplicationProvider.getApplicationContext()
+        val cutout = com.abrah.nightmare.segment.Cutout
+        val r = RECIPES.single { it.id == REMOVE_BG }
+        fun opens() = r.build().graph.nodes.map { it.type }
+        val quick = listOf("core.image", com.abrah.nightmare.segment.CutoutNode.name, "core.output")
+        val had = ModelCatalog.installedIds
+        try {
+            cutout.delete(app)
+            ModelCatalog.installedIds = emptyList()
+            assertEquals(quick, opens())
+            assertTrue(quick.all { it in NODE_TYPES })
+            ModelCatalog.installedIds = listOf(ModelCatalog.RMBG3)
+            assertTrue("RMBG 3.0 alone", cutout.rmbgInstead() && SdSampler.FIBO2.name in opens())
+            sparseFile(java.io.File(cutout.dir(app).apply { mkdirs() }, cutout.FILE), 10)
+            java.io.File(cutout.dir(app), ".rev").writeText("${cutout.REVISION}")
+            cutout.refresh(app)
+            assertEquals("both: the quick one", quick, opens())
+        } finally {
+            cutout.delete(app)
+            ModelCatalog.installedIds = had
+        }
+        for (caps in listOf(DeviceProbe.Caps(arch = 68, vtcmMb = 4, measured = true, soc = "SM8350"), DeviceProbe.Caps(arch = 68, vtcmMb = 0, measured = true, soc = "MT6989"))) {
+            assertTrue(caps.soc, r.runsOnDevice(caps))
+        }
     }
 
     /** ⭐ RMBG 3.0 broke at 960x1280 on the S25 (2026-11-22): every render stays within a megapixel, in the photo's shape. */

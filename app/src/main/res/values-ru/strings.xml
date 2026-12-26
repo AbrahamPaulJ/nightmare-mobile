@@ -144,7 +144,7 @@
     <string name="battery_body">Диспетчер батареи этого телефона может останавливать приложение, пока оно не на экране: это оборвёт идущую генерацию или выгрузит загруженную модель. Разрешите работу без ограничений, чтобы этого не случалось.</string>
     <string name="battery_title">Генерация в фоне</string>
     <string name="cd_pick_by_name">Автосегментация</string>
-    <string name="cd_auto_subject">Маска на объект (RMBG 3.0)</string>
+    <string name="cd_auto_subject">Маска на объект</string>
     <string name="cd_mask_picture">Маска из картинки: белое перерисовывается, чёрное остаётся</string>
     <string name="cd_redo_stroke">Повторить</string>
     <string name="embeddings_body">Обученное понятие в виде файла, а не чекпойнта: .safetensors с Civitai или похожего сайта. Назовите его в промпте, чтобы использовать.</string>
@@ -158,6 +158,7 @@
     <string name="mask_pick_show">Включить автомаску</string>
     <string name="mask_pick_working">Читаем картинку…</string>
     <string name="mask_auto_working">Ищем объект с помощью RMBG 3.0. Около 2 минут</string>
+    <string name="mask_auto_working_quick">Ищем объект. Несколько секунд</string>
     <string name="mask_auto_download">Скачайте %1$s в «Моделях», чтобы выделить объект</string>
     <string name="size_of_total">%1$s из %2$s</string>
     <string name="parser_loading">Читаем картинку: первый выбор займёт мгновение…</string>
@@ -951,7 +952,7 @@
     <string name="flow_flux_edit_name">Редактирование изображения</string>
     <string name="flow_flux_edit_about">Напишите, что изменить на фотографии: «сделай зиму», «убери машину». Snapdragon 8 Gen 3 или новее.</string>
     <string name="flow_remove_bg_name">Удалить фон</string>
-    <string name="flow_remove_bg_about">Фотография с прозрачным фоном, сохраняется как PNG. Волосы и мягкие края остаются мягкими. RMBG 3.0 от Bria, на 8 Gen 3 или новее.</string>
+    <string name="flow_remove_bg_about">Фотография с прозрачным фоном, сохраняется как PNG. Волосы и мягкие края остаются мягкими. Несколько секунд на любом телефоне.</string>
     <string name="flow_snapref_name">Персонаж по одной картинке</string>
     <string name="flow_snapref_about">Персонаж с вашей картинки в новой сцене, с помощью Anima или MOSS-Image и SnapRef. Волосы и лицо сохраняются; одежда может измениться, поэтому опишите её в промпте.</string>
     <string name="flow_t2v_name">Текст в видео</string>
@@ -1583,6 +1584,7 @@
     <string name="face_edit_failed">Правка лица не удалась. %1$s</string>
     <string name="palette_node_face_edit">Правка лица</string>
     <string name="palette_about_face_edit">улыбка, глаза, взгляд, рот и поворот головы у лиц на картинке (LivePortrait)</string>
+    <string name="palette_about_cutout">та же картинка с прозрачным фоном (BiRefNet)</string>
     <string name="references_title">Референсы</string>
     <string name="references_hint">Картинки, которые правка читает, но не перерисовывает. Картинка выше: изображение 1; назовите в промпте изображение 2, 3 или 4.</string>
     <string name="references_full">Не больше %1$d картинок вместе с основной.</string>
@@ -1684,6 +1686,8 @@
     <string name="snapref_style_hint">Только манера рисования. Напишите в промпте, кто будет на новой картинке и где. Лучше всего подходит картинка с персонажем.</string>
     <string name="knob_ref_strength">Сила референса</string>
     <string name="hint_ref_strength">Насколько учитывается картинка-референс. 1: как при обучении, меньше: больше по промпту. Изменение перезагружает модель, несколько секунд</string>
+    <string name="cutout_about">Вырезает объект из картинки и делает фон прозрачным за несколько секунд на любом телефоне. Его используют «Удалить фон», кнопка «Маска на объект» в редакторе маски и персонаж по картинке в MOSS-Image.</string>
+    <string name="models_delete_cutout_body">Освободит %1$d МБ. Чтобы вернуть, нужно скачать %2$d МБ. «Удалить фон» и «Маска на объект» снова попросят его.</string>
     <string name="snapref_moss_about">Позволяет MOSS-Image нарисовать персонажа по одной картинке, без LoRA (SnapRef v4 от 0ppxnhximxr, Apache 2.0). После загрузки приложение один раз преобразует файл, останется %1$d МБ.</string>
     <string name="models_delete_snapref_moss_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ. MOSS-Image запросит его снова, когда вы дадите ей картинку персонажа.</string>
     <string name="snapref_moss_needs_chip">Референс персонажа в MOSS-Image требует 8 Elite или новее. Уберите картинку-референс, чтобы создать изображение без неё</string>

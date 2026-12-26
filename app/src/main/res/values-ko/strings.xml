@@ -164,10 +164,11 @@
     <string name="segmenter_loading">세그멘터를 로드하는 중입니다. 그림을 처음 탭하면 잠시 걸립니다…</string>
     <string name="parser_loading">그림을 읽는 중입니다. 처음 고를 때 잠시 걸립니다…</string>
     <string name="cd_pick_by_name">자동 세그먼트</string>
-    <string name="cd_auto_subject">피사체 마스크 (RMBG 3.0)</string>
+    <string name="cd_auto_subject">피사체 마스크</string>
     <string name="cd_mask_picture">그림으로 마스크 만들기: 흰색은 다시 그리고, 검은색은 그대로 둡니다</string>
     <string name="mask_pick_working">그림을 읽는 중…</string>
     <string name="mask_auto_working">RMBG 3.0으로 피사체를 찾는 중. 약 2분</string>
+    <string name="mask_auto_working_quick">피사체를 찾는 중. 몇 초 걸립니다</string>
     <string name="mask_auto_download">피사체를 마스크하려면 모델에서 %1$s을(를) 다운로드하세요</string>
     <string name="mask_pick_hint">다시 그릴 것을 고르세요. 칩을 다시 탭하면 선택이 풀립니다. 이 플로우는 선택을 기억해 새 사진마다 적용합니다.</string>
     <string name="mask_pick_show">자동 마스크 켜기</string>
@@ -932,7 +933,7 @@
     <string name="flow_flux_edit_name">이미지 편집</string>
     <string name="flow_flux_edit_about">사진에서 바꿀 점을 글로 적으세요: “겨울로 바꿔 줘”, “자동차를 지워 줘”. Snapdragon 8 Gen 3 이상에서 쓸 수 있습니다.</string>
     <string name="flow_remove_bg_name">배경 제거</string>
-    <string name="flow_remove_bg_about">사진의 배경을 투명하게 만들어 PNG로 저장합니다. 머리카락과 부드러운 가장자리는 부드럽게 남습니다. Bria의 RMBG 3.0, 8 Gen 3 이상.</string>
+    <string name="flow_remove_bg_about">사진의 배경을 투명하게 만들어 PNG로 저장합니다. 머리카락과 부드러운 가장자리는 부드럽게 남습니다. 어떤 폰에서도 몇 초면 됩니다.</string>
     <string name="flow_snapref_name">그림 한 장으로 인물 만들기</string>
     <string name="flow_snapref_about">내 그림의 인물을 새 장면에 그립니다. Anima 또는 MOSS-Image와 SnapRef를 사용합니다. 머리와 얼굴은 유지되지만 옷은 바뀔 수 있으니 프롬프트에 적어 주세요.</string>
     <string name="flow_t2v_name">텍스트 투 비디오</string>
@@ -1550,6 +1551,7 @@
     <string name="face_edit_failed">얼굴 편집 실패. %1$s</string>
     <string name="palette_node_face_edit">얼굴 편집</string>
     <string name="palette_about_face_edit">그림 속 얼굴의 미소, 눈, 시선, 입, 고개 돌리기 (LivePortrait)</string>
+    <string name="palette_about_cutout">그림의 배경을 투명하게 만듭니다 (BiRefNet)</string>
     <string name="references_title">참조</string>
     <string name="references_hint">편집이 읽지만 다시 그리지 않는 그림. 위 그림이 이미지 1이고, 프롬프트에서 이미지 2, 3, 4를 불러 쓰세요.</string>
     <string name="references_full">기존 그림까지 모두 %1$d장까지.</string>
@@ -1650,6 +1652,8 @@
     <string name="snapref_style_hint">그림을 그린 방식만 가져옵니다. 누가 어디에 있는지는 프롬프트에 적어 주세요. 인물이 있는 그림이 가장 좋습니다.</string>
     <string name="knob_ref_strength">참조 강도</string>
     <string name="hint_ref_strength">참조 그림을 얼마나 반영할지. 1은 학습된 값이고, 낮출수록 프롬프트를 더 따릅니다. 바꾸면 모델을 다시 로드하며 몇 초 걸립니다</string>
+    <string name="cutout_about">그림에서 피사체를 오려내고 배경을 투명하게 만듭니다. 어떤 폰에서도 몇 초면 됩니다. 배경 제거, 마스크 편집기의 피사체 마스크 버튼, MOSS-Image의 캐릭터 참조가 사용합니다.</string>
+    <string name="models_delete_cutout_body">%1$d MB를 비웁니다. 다시 받으려면 %2$d MB를 다운로드해야 합니다. 배경 제거와 피사체 마스크가 다시 요청합니다.</string>
     <string name="snapref_moss_about">LoRA 없이 그림 한 장으로 MOSS-Image가 같은 인물을 그리게 합니다 (SnapRef v4, 제작 0ppxnhximxr, Apache 2.0). 다운로드한 뒤 앱이 한 번 변환하며 %1$d MB를 차지합니다.</string>
     <string name="models_delete_snapref_moss_body">%1$d MB가 확보됩니다. 다시 받으려면 %2$d MB를 다운로드해야 합니다. MOSS-Image에 인물 그림을 주면 다시 요청합니다.</string>
     <string name="snapref_moss_needs_chip">MOSS-Image의 인물 참조에는 8 Elite 이상이 필요합니다. 참조 그림을 제거하면 참조 없이 렌더할 수 있습니다</string>

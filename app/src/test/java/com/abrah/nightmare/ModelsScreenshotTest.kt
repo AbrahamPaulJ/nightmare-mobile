@@ -123,6 +123,17 @@ open class ModelsScreenshotTest {
         )
     }
 
+    /** ⭐ The quick background remover's card. */
+    @Test
+    fun cutoutCard() = shoot("models-cutout") {
+        ModelsScreen(
+            rows = emptyList(), busy = false, error = null,
+            onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+            cutout = com.abrah.nightmare.ui.ToolRow(com.abrah.nightmare.segment.Cutout.LABEL, com.abrah.nightmare.segment.Cutout.BYTES, installed = false),
+            initialKind = com.abrah.nightmare.ui.ModelKind.TOOLS,
+        )
+    }
+
     /** ⭐ …and MOSS-Image's: what it is once converted, beside the download's size. */
     @Test
     fun mossSnapRefCard() = shoot("models-snapref-moss") {
