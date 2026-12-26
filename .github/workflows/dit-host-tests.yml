@@ -102,7 +102,7 @@ jobs:
         run: |
           command -v ninja || { sudo apt-get update -q && sudo apt-get install -y -q ninja-build; }
           KEEP=/tmp/k JOBS=$(nproc) bash backend-patches/dit/tests/240-qwen21-fused/small.sh /tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
-      - name: 253 and 254, a Wan block and Anima cross-attention, fused against separate
+      - name: 253, a Wan block fused against separate
         if: ${{ !cancelled() }}
         run: |
           if grep -q '/253-' "backend-patches/dit/${{ inputs.list || (endsWith(github.ref_name, '-gpu') && 'series-gpu' || 'series') }}"; then
