@@ -116,6 +116,43 @@ object BackendProcess {
         else -> mapOf(FIBO2_FUSED_KEY to "1")
     }
 
+    /** ⭐ Pure: a chip somebody measured or the table names, v79, with fp16 HMX, whose fusions work: what the S25's runs speak for. */
+    private fun likeTheS25(caps: DeviceProbe.Caps, noFusion: Boolean): Boolean =
+        caps.qualcomm && !caps.ditNoHmx && !noFusion && caps.arch == 79 && (caps.measured || caps.soc.uppercase() in DeviceProbe.SOC_TO_ARCH)
+
+    /**
+     * ⭐ Pure: engine `dit/253`, Wan's q, k, v and first feed-forward layer as fused ops. The engine fuses only when asked, and the app
+     * asks only for [WAN_FUSED] on v79: a new Wan model or chip stays off until somebody measures it and adds it here.
+     */
+    internal fun wanFusedEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, noFusion: Boolean): Map<String, String> =
+        if (spec?.id in WAN_FUSED && likeTheS25(caps, noFusion)) mapOf(WAN_FUSED_KEY to "1") else emptyMap()
+
+    /** ⭐ Engine `dit/253`: Wan's fused ops, off unless "1" ([wanFusedEnv]). */
+    const val WAN_FUSED_KEY = "NM_WAN_FUSED"
+
+    /**
+     * ⭐ The 5B models. Turbo at 832x480 on the S25: sampling 16 % faster in 8-bit, 15 % in 16-bit; the 5B with Fun Control's speed LoRA 12 % in 8-bit.
+     * ⚠ Not measured, so off: both 14B, the 1.3B, and any of them on v81.
+     */
+    private val WAN_FUSED = setOf("wan22_ti2v_turbo", "wan22_fun5b_control")
+
+    /**
+     * ⭐ Pure: engine `dit/289`, a FLUX.2 decode in the largest pieces that fit. Its group norm takes its statistics from the tile, so the
+     * 256 px tiles of a run that reads a picture gave plain skies and walls square patches of another colour (`docs/VAE-TILES.md`).
+     * The value is the MB that stay free: the engine reads the free RAM at the decode itself and takes one piece, two large tiles, 512 px tiles, or
+     * today's when there is no room. [tiled]: [DitMemoryPlan.vaeTile] is set. [elsewhere]: the GPU or the CPU does part of this launch.
+     * ⚠ v79 only. Below it the engine has a budget of 1.5 to 2.75 GiB and a real 8 Gen 3 refused such a buffer; a buffer the DSP
+     * cannot map at its first use ends the engine, which no check on the free RAM sees.
+     */
+    internal fun decodeWholeEnv(tiled: Boolean, caps: DeviceProbe.Caps, noFusion: Boolean, elsewhere: Boolean): Map<String, String> =
+        if (tiled && !elsewhere && likeTheS25(caps, noFusion)) mapOf(DECODE_WHOLE_KEY to DECODE_KEEPS_MB.toString()) else emptyMap()
+
+    /** ⭐ Engine `dit/289` ([decodeWholeEnv]). */
+    const val DECODE_WHOLE_KEY = "NM_VAE_DECODE_WHOLE"
+
+    /** ⭐ Two large tiles at 1024x1024 then ask for 3,160 MB free. The S25 had 3.4 to 4.1 GB there and never fell under 2,714 MB. */
+    private const val DECODE_KEEPS_MB = 1500
+
     private fun unitEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, tinyDecoder: String?): Map<String, String> = when {
         spec == null -> emptyMap()
         // Auto's or the person's pick: INT8 products, fp16 HMX for the rest. ⭐ Wan's Q4_1 weights go with them.
@@ -1548,6 +1585,11 @@ object BackendProcess {
                         // would hold the whole picture, any chip ([DitMemoryPlan.launch]).
                         memPlan?.refCapPixels?.let { put("NM_REF_CAP_PIXELS", it.toString()) }
                         memPlan?.vaeTile?.let { put("NM_VAE_TILE_LATENT", it.toString()) }
+                        if (!diagnosing) {
+                            val noFusion = HexFallback.noFusion(context)
+                            putAll(wanFusedEnv(spec, hc, noFusion))
+                            putAll(decodeWholeEnv(memPlan?.vaeTile != null, hc, noFusion, elsewhere = gpuRoute || get("NM_DIT_BACKEND") != null))
+                        }
                         // ⭐ FLUX.3 Klein edits (GitHub #72): a `krea2` launch is an editor to the backend only with a
                         // vision tower (Fibo) or this, so without it the Image edit flow's picture went in as img2img at
                         // 1.0 and came back a new picture. With it the engine takes sd.cpp's own reference preset for
