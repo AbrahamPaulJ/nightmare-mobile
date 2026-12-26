@@ -222,9 +222,9 @@ class DitRouteTest {
         }
     }
 
-    /** ⭐ FLUX.3 Klein and Fibo 2.0: the row is there, Auto stays 16-bit on every chip, and only the pick fuses their blocks. */
+    /** ⭐ FLUX.3 Klein and Fibo 2.0: the row is there, Auto is INT8 only on the 8 Elite, for the two with measured pairs, and INT8 fuses their blocks. */
     @Test
-    fun flux3AndFiboInt8IsAPickAndNeverAutos() {
+    fun flux3AndFiboInt8IsAPickAndAutosWhereMeasured() {
         val keys = mapOf("flux3_klein" to BackendProcess.FLUX3_FUSED_KEY, "fibo2_edit_turbo" to BackendProcess.FIBO2_FUSED_KEY, "fibo2_dev" to BackendProcess.FIBO2_FUSED_KEY)
         assertEquals(DitRoute.INT8_PICKS, keys.keys)
         for ((id, key) in keys) for ((arch, soc) in listOf(75 to "SM8650", 79 to "SM8750", 81 to "SM8850")) {
@@ -233,7 +233,10 @@ class DitRouteTest {
             DitRoute.setForTest(emptyMap())
             assertTrue("$id: the row", RunOn.NPU_INT8 in DitRoute.rows(m))
             assertEquals("$id $soc: it can be picked", null, DitRoute.whyNot(m, RunOn.NPU_INT8, c))
-            for (on in listOf(RunOn.AUTO, RunOn.NPU)) {
+            val auto = id != "fibo2_dev" && arch == 79
+            assertEquals("$id $soc: Auto", auto, DitRoute.int8(m, c))
+            if (auto) assertEquals("$id $soc: Auto's launch", mapOf(BackendProcess.W8A8_KEY to "1", key to "1"), BackendProcess.hmxEnv(m, c))
+            for (on in if (auto) listOf(RunOn.NPU) else listOf(RunOn.AUTO, RunOn.NPU)) {
                 DitRoute.setForTest(mapOf(id to on))
                 assertFalse("$id $soc ${on.name}: 16-bit", DitRoute.int8(m, c))
                 assertEquals("$id $soc ${on.name}: the launch it had", emptyMap<String, String>(), BackendProcess.hmxEnv(m, c))
@@ -252,7 +255,7 @@ class DitRouteTest {
     fun aFailedInt8TestTurnsInt8Off() {
         DitGpu.openClForTest = true
         val int8 = ModelCatalog.all.filter { DitRoute.autoInt8(it, s25) }
-        assertEquals("every approved family, and Qwen Turbo", DitRoute.INT8_FAMILIES + Family.QWEN21, int8.map { it.family }.toSet())
+        assertEquals("every approved family, Qwen Turbo, FLUX.3 and Fibo", DitRoute.INT8_FAMILIES + Family.QWEN21 + Family.FLUX3 + Family.FIBO2, int8.map { it.family }.toSet())
         DitRoute.setForTest(int8.drop(1).associate { it.id to RunOn.NPU_INT8 })  // the first stays on Auto
         assertTrue("before: INT8, by Auto and by hand", int8.all { DitRoute.int8(it, s25) })
         // A phone that passed the test (or has not run it): no reason on any row, so the popup says nothing of a test.
