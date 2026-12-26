@@ -4290,6 +4290,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             partial = m.FILES.partial(ctx),
             onCpu = com.abrah.nightmare.music.MusicNode.saysOnCpu(com.abrah.nightmare.music.MusicNode.TURBO, DeviceProbe.caps()),
             cpuOnly = com.abrah.nightmare.music.MusicNode.saysCpuOnly(com.abrah.nightmare.music.MusicNode.TURBO, DeviceProbe.caps()),
+            // ⚠ The run's caps, the diagnostic chip file included, so the choice shows where it counts.
+            runOn = com.abrah.nightmare.music.MusicNode.runOnPick(com.abrah.nightmare.music.MusicNode.TURBO, com.abrah.nightmare.music.MusicNode.chipCaps(ctx)),
         )
     }
 
@@ -4767,6 +4769,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val name: String, val bytes: Long, val kindLabel: String, val runs: Boolean = true, val npuWrong: Boolean = false,
         /** ⭐ As [com.abrah.nightmare.ui.ToolRow.onCpu] and [com.abrah.nightmare.ui.ToolRow.cpuOnly]. */
         val onCpu: Boolean = false, val cpuOnly: Boolean = false,
+        /** ⭐ As [com.abrah.nightmare.ui.ToolRow.runOn]. */
+        val runOn: RunOn? = null,
     )
 
     var musicImportRows by mutableStateOf<List<MusicImportRow>>(emptyList())
@@ -4788,6 +4792,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     npuWrong = com.abrah.nightmare.music.MusicNode.saysNotHere(mi.idOf(name), DeviceProbe.caps(), installed = true),
                     onCpu = com.abrah.nightmare.music.MusicNode.saysOnCpu(mi.idOf(name), DeviceProbe.caps()),
                     cpuOnly = com.abrah.nightmare.music.MusicNode.saysCpuOnly(mi.idOf(name), DeviceProbe.caps()),
+                    runOn = com.abrah.nightmare.music.MusicNode.runOnPick(mi.idOf(name), com.abrah.nightmare.music.MusicNode.chipCaps(ctx)),
                 )
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) { musicImportRows = rows }
@@ -6805,6 +6810,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (BackendProcess.launchedKey?.model == spec.id && !working && RunLock.heldBy == null) stopBackend()
         say("${spec.label}: run on ${on.name.lowercase()}")
         refreshModels()
+    }
+
+    /** ⭐ Run on for an ACE-Step model ([com.abrah.nightmare.music.MusicNode.runOnPick]), by its Model value. Its engine starts anew for every song. */
+    fun setMusicRunOn(model: String, on: RunOn) {
+        DitRoute.set(getApplication(), com.abrah.nightmare.music.MusicNode.runOnId(model), on)
+        say("${com.abrah.nightmare.music.MusicNode.modelLabel(model)}: run on ${on.name.lowercase()}")
+        refreshMusic()
+        refreshMusicImports()
     }
 
     /** ⭐ An imported model's shown name ([CustomModels.Config.writeLabel]), in its own folder ([toggleMossSpeed]'s ⚠). */

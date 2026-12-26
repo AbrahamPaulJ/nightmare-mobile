@@ -89,6 +89,8 @@ data class ToolRow(
      * [onDisk] is then what those bytes take.
      */
     val partial: Boolean = false,
+    /** ⭐ ACE-Step's Run on pick, null where there is no choice ([com.abrah.nightmare.music.MusicNode.runOnPick]). */
+    val runOn: com.abrah.nightmare.RunOn? = null,
 )
 
 /**
@@ -308,6 +310,8 @@ fun ModelsScreen(
     onRename: (ModelSpec, String) -> Unit = { _, _ -> },
     /** ⭐ Run on for one DiT model ([RunOnDialog], [com.abrah.nightmare.DitRoute]). */
     onRunOn: (ModelSpec, com.abrah.nightmare.RunOn) -> Unit = { _, _ -> },
+    /** ⭐ The same for a music model, by its Model value. */
+    onRunOnMusic: (String, com.abrah.nightmare.RunOn) -> Unit = { _, _ -> },
     /** ⭐ ⋮ "Test the NPU" ([com.abrah.nightmare.HarnessViewModel.diagnoseBlank]), on a [ModelRow.noHmx] row. */
     onTestNpu: (ModelSpec) -> Unit = {},
     /** ⭐ ⋮ "8-step speed-up" on a MOSS import ([com.abrah.nightmare.HarnessViewModel.toggleMossSpeed]). */
@@ -536,6 +540,8 @@ fun ModelsScreen(
     var deleting by remember { mutableStateOf<ModelSpec?>(null) }
     // ⭐ The model whose Run on dialog is open ([RunOnDialog]).
     var runOnFor by remember { mutableStateOf<ModelSpec?>(null) }
+    // A music model's: its Model value, the name shown, the pick in force.
+    var musicRunOnFor by remember { mutableStateOf<Triple<String, String, com.abrah.nightmare.RunOn>?>(null) }
     var renaming by remember { mutableStateOf<ModelSpec?>(null) }
     // ⚠ The same pattern for the other catalogue: ONE owner of the confirm, so
     // there is exactly one place that can delete an upscaler. It shipped
@@ -810,6 +816,8 @@ fun ModelsScreen(
                                 onInstall = onInstallMusic,
                                 onDelete = { deletingMusic = true },
                                 onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.TURBO) },
+                                musicRunOn = music.runOn,
+                                onMusicRunOn = { musicRunOnFor = music.runOn?.let { Triple(com.abrah.nightmare.music.MusicNode.TURBO, music.label, it) } },
                             )
                         }
                     })
@@ -870,6 +878,8 @@ fun ModelsScreen(
                                 onDelete = { deletingMusicImport = row },
                                 // ⚠ An imported YuE2 where YuE2 does not run: no Use, as the shipped one's card ([musicCardOffer]).
                                 onUse = { onUseMusic(com.abrah.nightmare.music.MusicImports.idOf(row.name)) }.takeIf { musicCardOffer(row.runs, installed = true).use },
+                                musicRunOn = row.runOn,
+                                onMusicRunOn = { musicRunOnFor = row.runOn?.let { Triple(com.abrah.nightmare.music.MusicImports.idOf(row.name), row.name.removeSuffix(".gguf"), it) } },
                             )
                         }
                     })
@@ -1495,6 +1505,7 @@ fun ModelsScreen(
         )
     }
     runOnFor?.let { spec -> RunOnDialog(spec, onPick = { onRunOn(spec, it) }, onDismiss = { runOnFor = null }) }
+    musicRunOnFor?.let { (model, label, pick) -> MusicRunOnDialog(label, pick, onPick = { onRunOnMusic(model, it) }, onDismiss = { musicRunOnFor = null }) }
     deleting?.let { spec ->
         val row = rows.firstOrNull { it.spec.id == spec.id } ?: wans.firstOrNull { it.spec.id == spec.id }
         // ⭐ TG-023: files another model reads by reference stay (they move to it); said before the Delete.

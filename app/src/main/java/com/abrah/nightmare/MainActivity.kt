@@ -969,6 +969,7 @@ fun HarnessScreen(
                     ModelsScreen(
                         onRename = vm::renameModel,
                         onRunOn = vm::setRunOn,
+                        onRunOnMusic = vm::setMusicRunOn,
                         onTestNpu = { vm.diagnoseBlank(it.id) },
                         onToggleSpeed = vm::toggleMossSpeed,
                         rows = vm.modelRows,

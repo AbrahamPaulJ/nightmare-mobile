@@ -990,6 +990,9 @@ internal fun AddonCard(
     /** ⭐ A video model with a Run on choice ([com.abrah.nightmare.DitRoute.offered]): its row in ⋮. */
     runOn: ModelSpec? = null,
     onRunOn: (ModelSpec) -> Unit = {},
+    /** ⭐ A music model's Run on pick, null without a choice ([com.abrah.nightmare.music.MusicNode.runOnPick]). */
+    musicRunOn: com.abrah.nightmare.RunOn? = null,
+    onMusicRunOn: () -> Unit = {},
 ) {
     Card(
         Modifier.fillMaxWidth(),
@@ -1020,6 +1023,7 @@ internal fun AddonCard(
                 if ((installed || partial) && progress == null) {
                     DeleteMenu(busy = busy, onDelete = onDelete) { close ->
                         if (runOn != null) RunOnMenuItem(runOn, enabled = !busy) { close(); onRunOn(runOn) }
+                        if (musicRunOn != null && installed) RunOnMenuItem(musicRunOn, MUSIC_AUTO, enabled = !busy) { close(); onMusicRunOn() }
                     }
                 } else Spacer(Modifier.size(40.dp))
             }

@@ -54,10 +54,15 @@ internal fun runOnWhyNot(no: DitRoute.No): String = stringResource(
 /** ⭐ ⋮ → Run on, with the pick in force: a picture model's menu and a video model's ([AddonCard]) both show this row. */
 @Composable
 internal fun RunOnMenuItem(spec: ModelSpec, enabled: Boolean, onClick: () -> Unit) {
-    val pick = DitRoute.choice(spec.id)
+    RunOnMenuItem(DitRoute.choice(spec.id), routeOf(spec, DeviceProbe.caps()), enabled, onClick)
+}
+
+/** ...and a music model's: [autoRoute] is where Auto runs it here. */
+@Composable
+internal fun RunOnMenuItem(pick: RunOn, autoRoute: String, enabled: Boolean, onClick: () -> Unit) {
     androidx.compose.material3.DropdownMenuItem(
         text = {
-            Text(stringResource(R.string.run_on_menu, if (pick == RunOn.AUTO) runOnLabel(pick) + " (" + routeOf(spec, DeviceProbe.caps()) + ")" else runOnLabel(pick)))
+            Text(stringResource(R.string.run_on_menu, if (pick == RunOn.AUTO) runOnLabel(pick) + " (" + autoRoute + ")" else runOnLabel(pick)))
         },
         enabled = enabled,
         onClick = onClick,
@@ -122,6 +127,33 @@ internal fun RunOnContent(
                 enabled = enabled,
             ) { onPick(on) }
         }
+    }
+}
+
+/** ⭐ Auto's word on a music model's Run on, where it has one ([com.abrah.nightmare.music.MusicNode.runOnPick]). */
+internal const val MUSIC_AUTO = "NPU INT8"
+
+/** ⭐ **Run on** for an ACE-Step model: [RunOnDialog]'s two rows that differ there, Auto and CPU. */
+@Composable
+internal fun MusicRunOnDialog(label: String, current: RunOn, onPick: (RunOn) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.run_on_title, label)) },
+        text = { MusicRunOnContent(current) { onDismiss(); onPick(it) } },
+        confirmButton = {},
+        dismissButton = { StudioOutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** ⭐ Its rows, apart from the window as [RunOnContent]. */
+@Composable
+internal fun MusicRunOnContent(current: RunOn, modifier: Modifier = Modifier, onPick: (RunOn) -> Unit) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        RadioChoice(
+            current != RunOn.CPU, runOnLabel(RunOn.AUTO) + " " + stringResource(R.string.run_on_recommended),
+            stringResource(R.string.run_on_auto_detail, MUSIC_AUTO),
+        ) { onPick(RunOn.AUTO) }
+        RadioChoice(current == RunOn.CPU, runOnLabel(RunOn.CPU), stringResource(R.string.run_on_cpu_detail)) { onPick(RunOn.CPU) }
     }
 }
 

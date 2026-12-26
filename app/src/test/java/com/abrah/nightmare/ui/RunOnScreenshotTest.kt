@@ -43,6 +43,12 @@ class RunOnScreenshotTest {
         }
     }
 
+    /** ⭐ ACE-Step on an 8s chip: Auto and the CPU, in the same words. */
+    @Test
+    fun aceStepHasTwoRows() = captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, "run-on-music")) {
+        NightmareTheme(darkTheme = true) { Surface { MusicRunOnContent(RunOn.AUTO, Modifier.padding(16.dp)) {} } }
+    }
+
     /** A catalogue Klein 4B on an 8s Gen 4: every route offered. */
     @Test
     fun everyRouteOffered() = shoot("run-on-klein", ModelCatalog.byId("flux2_klein_4b")!!, RunOn.AUTO)

@@ -321,6 +321,20 @@ object MusicNode : NodeType {
     internal fun routeOf(model: String?, caps: DeviceProbe.Caps?): Route =
         if (isFlash(model) || isYue(model) || model == XL) chipRoute(caps) else aceRoute(caps)
 
+    /** ⭐ [DitRoute]'s key for a music model's **Run on** pick; its own prefix, so no picture model can share it. */
+    internal fun runOnId(model: String): String = "music:$model"
+
+    /**
+     * ⭐ Run on in ⋮ of [model]'s card, the pick in force or null where there is no choice. Only where Auto is the INT8 route: the one place a
+     * song could come from the NPU or, as these phones made it before, from the processor.
+     */
+    internal fun runOnPick(model: String, caps: DeviceProbe.Caps?): com.abrah.nightmare.RunOn? =
+        if (routeOf(model, caps) != Route.INT8) null
+        else com.abrah.nightmare.RunOn.CPU.takeIf { com.abrah.nightmare.DitRoute.choice(runOnId(model)) == it } ?: com.abrah.nightmare.RunOn.AUTO
+
+    /** Said when the person picked the processor ([runOnPick]). */
+    internal const val PICKED_CPU = "Run on: CPU, so the song is made on the processor"
+
     /**
      * ⭐ What an INT8 launch adds, and nothing else does: matmul, attention and convolution on the INT8 matrix unit, and nothing at all on
      * the fp16 one. The engine tests that unit at each start by itself ([wrongUnit] reads its line).
@@ -745,7 +759,8 @@ object MusicNode : NodeType {
                 "Music XL needs ${MusicModel.XL_LABEL} (${MusicModel.xlBytesNeeded(context) / 1_000_000} MB): download it in Models, Music",
             )
         }
-        val route = if (forceCpu) Route.CPU else routeOf(if (r.xl) XL else TURBO, caps)
+        val picked = runOnPick(r.imported?.let { MusicImports.idOf(it) } ?: if (r.xl) XL else TURBO, caps) == com.abrah.nightmare.RunOn.CPU
+        val route = if (forceCpu || picked) Route.CPU else routeOf(if (r.xl) XL else TURBO, caps)
         val json = MusicAudio.requestJson(r, r.imported ?: if (r.xl) MusicModel.XL_DIT else MusicModel.DIT, MusicModel.PLANNER.takeIf { planned })
         val key = sha(json + "\u0000" + MusicEngine.BUILD + "\u0000" + version + (importFile?.let { "\u0000${it.name}:${it.length()}" } ?: "") + routeKey(caps, route))
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
@@ -764,7 +779,7 @@ object MusicNode : NodeType {
         val wav = File(dir, synthReq.nameWithoutExtension + if (r.mp3) "0.mp3" else "0.wav").apply { delete() }
         val device = deviceOverride ?: if (route == Route.CPU) "CPU" else "HTP0"
         val int8 = route == Route.INT8 && device != "CPU"
-        if (deviceOverride == null && !forceCpu) cpuLine(caps, route)?.let { say(it) }
+        if (deviceOverride == null && !forceCpu) (if (picked) PICKED_CPU else cpuLine(caps, route))?.let { say(it) }
         // ⭐ The planner on HTP0 too since engine patch 009 (a 3 min plan in 31 s against 85 s on the CPU, S25): the NPU's
         // 8-bit matmul had rounded its scales in fp16, which ended plans early (`docs/MUSIC.md` §8).
         val lmDevice = lmDeviceOverride ?: device
