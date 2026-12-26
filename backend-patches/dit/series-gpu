@@ -206,3 +206,4 @@ backend-patches/dit/294-anima-depth-control.sdcpp.patch
 backend-patches/dit/295-mask-end.sdcpp.patch
 backend-patches/dit/296-control-per-picture.sdcpp.patch
 backend-patches/dit/297-control-abi112.patch
+backend-patches/dit/298-keep-encoded-pictures.sdcpp.patch

@@ -1,0 +1,128 @@
+--- /dev/null
++++ b/src/model/vae/nm_encoded_pictures.hpp
+@@ -0,0 +1,57 @@
++// nightmare (dit/298): the VAE's encoding of a picture kept for the next render of the same context.
++//
++// A series of renders often sends the same background or the same reference again, and a 1024x1024 encode takes 4 to 8 s
++// on the S25. The VAE's output is a function of the pixels, the tile settings and the VAE's weights, so it is kept under
++// all three and handed back as it was; what the VAE's own noise does with it comes after, as without the switch.
++//
++//   NM_KEEP_ENCODED=8   keep the encodings of the last 8 pictures used. Unset or 0: off, every picture is encoded.
++//
++// 1 to 4 MB a picture of 1024x1024. A rebuilt VAE or a new context starts empty. The pixels are compared by two
++// independent 64-bit hashes and their shape, not kept (12 MB each).
++#pragma once
++
++#include <cstdint>
++#include <cstdlib>
++#include <cstring>
++#include <string>
++#include "conditioning/nm_cond_cache.hpp"
++#include "core/tensor.hpp"
++#include "stable-diffusion.h"
++
++namespace nm {
++    using EncodedPictures = CondCache<sd::Tensor<float>>;
++
++    inline CondCacheConfig keep_encoded_config() {
++        const char* n = std::getenv("NM_KEEP_ENCODED");
++        CondCacheConfig c;
++        c.max_entries = n == nullptr ? 0 : static_cast<size_t>(std::strtoul(n, nullptr, 10));
++        c.max_entries = c.max_entries > 64 ? 0 : c.max_entries;  // not a number anybody means
++        c.enabled     = c.max_entries > 0;
++        return c;
++    }
++
++    inline std::string encoded_key(const sd::Tensor<float>& x, const sd_tiling_params_t& t, bool circular_x, bool circular_y, const std::string& loras) {
++        uint64_t a = 1469598103934665603ull, b = 0x9e3779b97f4a7c15ull;
++        const float* p = x.data();
++        for (int64_t i = 0; i < x.numel(); ++i) {
++            uint32_t v;
++            std::memcpy(&v, p + i, sizeof(v));
++            a = (a ^ v) * 1099511628211ull;
++            b += v;
++            b = (b ^ (b >> 30)) * 0xbf58476d1ce4e5b9ull;
++            b ^= b >> 27;
++        }
++        std::string key;
++        for (int64_t d : x.shape()) {
++            cond_key_add(key, std::to_string(d));
++        }
++        cond_key_add(key, std::to_string(a) + "/" + std::to_string(b));
++        cond_key_add(key, std::to_string(t.enabled) + std::to_string(t.temporal_tiling) + std::to_string(circular_x) + std::to_string(circular_y));
++        for (float f : {(float)t.tile_size_x, (float)t.tile_size_y, t.target_overlap, t.rel_size_x, t.rel_size_y}) {
++            cond_key_add(key, std::to_string(f));
++        }
++        cond_key_add(key, t.extra_tiling_args == nullptr ? "" : t.extra_tiling_args);
++        cond_key_add(key, loras);
++        return key;
++    }
++}  // namespace nm
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -43,6 +43,7 @@
+ #include "model/diffusion/model.hpp"
+ #include "model/vae/audio_vae.hpp"
+ #include "model/vae/ltx_vae.hpp"
++#include "model/vae/nm_encoded_pictures.hpp"
+ #include "model/vae/vae.hpp"
+ #include <cstdlib>
+ 
+@@ -239,6 +240,7 @@
+                 runtime_lora_models.clear();
+                 break;
+             case RunnerGroup::VAE:
++                nm_encoded.reset();  // nightmare (dit/298): what the old one encoded
+                 first_stage_model.reset();
+                 preview_vae.reset();
+                 audio_vae_model.reset();
+@@ -1927,6 +1929,11 @@
+         return false;
+     }
+     runner_state_.catalog_revision = model_manager->loader().revision();
++    nm_lora_state.clear();  // nightmare (dit/298)
++    for (const auto& spec : all_loras) {
++        nm::cond_key_add(nm_lora_state, spec.path + "#" + std::to_string(spec.file_id) + "/" + std::to_string(spec.file_revision) + "*" + std::to_string(spec.multiplier) +
++                                            (spec.is_high_noise ? "h" : "") + spec.tensor_name_prefix_filter);
++    }
+     int64_t t1                     = ggml_time_ms();
+     if (!all_loras.empty()) {
+         LOG_INFO("apply_loras completed, taking %.2fs", (t1 - t0) * 1.0f / 1000);
+@@ -3007,7 +3014,25 @@
+ }
+ 
+ sd::Tensor<float> StableDiffusionGGML::encode_to_vae_latents(const sd::Tensor<float>& x) {
+-    auto latents = first_stage_model->encode(n_threads, x, vae_tiling_params, circular_x, circular_y);
++    // nightmare (dit/298): NM_KEEP_ENCODED, off unless set
++    const nm::CondCacheConfig keep = nm::keep_encoded_config();
++    auto encode                    = [&]() { return first_stage_model->encode(n_threads, x, vae_tiling_params, circular_x, circular_y); };
++    sd::Tensor<float> latents;
++    if (!keep.enabled) {
++        latents = encode();
++    } else {
++        if (!nm_encoded) {
++            nm_encoded = std::make_shared<nm::EncodedPictures>();
++        }
++        auto pictures = std::static_pointer_cast<nm::EncodedPictures>(nm_encoded);
++        auto result   = nm::EncodedPictures::Result::BYPASS;
++        latents       = pictures->get_or_compute(
++            keep, nm::encoded_key(x, vae_tiling_params, circular_x, circular_y, nm_lora_state), true, encode,
++            [&](const sd::Tensor<float>& t) { return t.empty() ? keep.max_bytes + 1 : static_cast<size_t>(t.numel()) * sizeof(float); },  // a failed encode is not kept
++            &result);
++        LOG_INFO("encoded picture %lldx%lld: %s (%zu kept, %.1f MB)", (long long)x.shape()[0], (long long)x.shape()[1],
++                 result == nm::EncodedPictures::Result::HIT ? "kept from before, encoder skipped" : "new", pictures->entries(), pictures->bytes() / (1024.0 * 1024.0));
++    }
+     if (latents.empty()) {
+         return {};
+     }
+--- a/src/pipeline/diffusion_engine.h
++++ b/src/pipeline/diffusion_engine.h
+@@ -70,6 +70,8 @@
+     float ip_adapter_strength = 1.0f;
+     std::vector<std::shared_ptr<GenerationExtension>> generation_extensions;
+     std::shared_ptr<void> nm_te_cache;  // nightmare dit/119: nm::CondCache<SDCondition>, made on first use (image.cpp)
++    std::shared_ptr<void> nm_encoded;   // nightmare dit/298: nm::EncodedPictures, made on first use (encode_to_vae_latents)
++    std::string nm_lora_state;          // nightmare dit/298: the LoRAs of this render, which may reach the VAE
+     struct RuntimeLora {
+         ModelManager::LoraSpec spec;
+         SDBackendModule module;
