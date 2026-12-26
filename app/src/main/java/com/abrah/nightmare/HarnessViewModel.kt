@@ -4329,7 +4329,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             onDisk = if (sr.installed) sr.bytesOnDisk(ctx) else 0L,
             progress = if (installing == SNAPREF_INSTALL_ID) installProgress else null,
         )
-        mossSnapRefRow = if (!sr.inBuild || !(moss.installed || sr.runsOn(caps, family = Family.MOSS))) null else com.abrah.nightmare.ui.ToolRow(
+        mossSnapRefRow = if (!sr.takes(Family.MOSS, inpaint = false) || !(moss.installed || sr.runsOn(caps, family = Family.MOSS))) null else com.abrah.nightmare.ui.ToolRow(
             label = moss.LABEL,
             bytes = moss.BYTES,
             installed = moss.installed,
