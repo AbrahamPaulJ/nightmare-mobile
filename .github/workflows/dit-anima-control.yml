@@ -1,16 +1,17 @@
-# dit/294 (depth control for Anima) and dit/295 (a mask that ends early): off they change no pixel, and the branch does what its
+# dit/294 (depth control for Anima), dit/295 (a mask that ends early), dit/296 and dit/297 (both per picture, in the engine's call): off they change no pixel, and the branch does what its
 # author's torch code does. Weights are fetched for the run only (CircleStone Non-Commercial; nothing of them is kept or uploaded).
 name: dit-anima-control
 on:
   workflow_dispatch:
   push:
     branches: ["anima-depth-control*"]
-    paths: ["backend-patches/dit/29[45]*", "backend-patches/dit/tests/294-*/**", ".github/workflows/dit-anima-control.yml"]
+    paths: ["backend-patches/dit/29[4-7]*", "backend-patches/dit/tests/294-*/**", "backend-patches/dit/tests/297-*/**", ".github/workflows/dit-anima-control.yml"]
 permissions:
   contents: read
 env:
   WORK: /tmp/work
   T: backend-patches/dit/tests/294-anima-control
+  U: backend-patches/dit/tests/297-control-call
   ANIMA: https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files
   CONTROL: https://huggingface.co/TaihoC/Anima-ControlNet-VACE-Depth/resolve/4ffaa3cf5854d5eac5b13447e043d2a8ff2cc4e7/anima-vace-depth.safetensors
   FLAGS: --cfg-scale 1 --sampling-method euler --scheduler simple --rng cpu --diffusion-fa -t 4
@@ -27,25 +28,30 @@ jobs:
           git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
           cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
           mv app/src/main/cpp/3rdparty/stable-diffusion.cpp /tmp/sd
-          for p in $(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/series" | grep -vE '/29[45]-'); do
+          for p in $(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/series" | grep -vE '/29[4-7]-'); do
             case "$p" in
               *.ggml.patch) patch -s -p1 -d /tmp/sd/ggml < "$GITHUB_WORKSPACE/$p" ;;
               *.sdcpp.patch) patch -s -p1 -d /tmp/sd < "$GITHUB_WORKSPACE/$p" ;;
+              *) patch -s -p1 -d /tmp/ld/app/src/main/cpp < "$GITHUB_WORKSPACE/$p" ;;
             esac
           done
       - uses: actions/cache@v4
         with: { path: ~/.cache/ccache, key: "cli294-${{ github.sha }}", restore-keys: cli294- }
-      - name: sd-cli for the host, without the patches and with them
+      - name: sd-cli and the engine's call for the host, without the patches and with them
         run: |
           set -euo pipefail
+          C="-G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF -DGGML_CCACHE=OFF -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON"
           make_cli() {
-            cmake -S /tmp/sd -B /tmp/b -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON -DSD_WEBP=OFF -DSD_WEBM=OFF -DGGML_CCACHE=OFF \
-              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-              -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON > /dev/null
+            cmake -S /tmp/sd -B /tmp/b $C -DSD_BUILD_EXAMPLES=ON > /dev/null
             cmake --build /tmp/b -j "$(nproc)" --target sd-cli | tail -1
-            mkdir -p /tmp/up && cp "$(find /tmp/b -type f -name sd-cli | head -1)" "/tmp/up/$1"; }
+            mkdir -p /tmp/up && cp "$(find /tmp/b -type f -name sd-cli | head -1)" "/tmp/up/$1"
+            cmake -S "$GITHUB_WORKSPACE/$U" -B /tmp/c $C -DSD_BUILD_EXAMPLES=OFF -DLD=/tmp/ld/app/src/main/cpp -DSD=/tmp/sd > /dev/null
+            cmake --build /tmp/c -j "$(nproc)" --target call | tail -1; cp /tmp/c/call "/tmp/up/call-$1"; }
           make_cli old
-          for p in $(grep -E '/29[45]-' "$GITHUB_WORKSPACE/backend-patches/dit/series"); do patch -s -F0 -p1 -d /tmp/sd < "$GITHUB_WORKSPACE/$p"; done
+          for p in $(grep -E '/29[4-7]-' "$GITHUB_WORKSPACE/backend-patches/dit/series"); do
+            case "$p" in *.sdcpp.patch) d=/tmp/sd ;; *) d=/tmp/ld/app/src/main/cpp ;; esac
+            patch -s -F0 -p1 -d $d < "$GITHUB_WORKSPACE/$p"
+          done
           make_cli new
           g++ -std=c++17 -O1 -w -I/tmp/sd/src -I/tmp/sd/ggml/include "$T/t.cpp" -Wl,--unresolved-symbols=ignore-all -no-pie -o /tmp/t && /tmp/t
       - uses: actions/upload-artifact@v4
@@ -118,3 +124,93 @@ jobs:
           set -euo pipefail
           python "$T/oracle.py" text 2>/tmp/err.txt || { tail -25 /tmp/err.txt; exit 1; }
           python "$T/oracle.py" compare 0.8 /tmp/dump 2>/tmp/err.txt || { tail -25 /tmp/err.txt; exit 1; }
+
+  call:
+    needs: engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: cli, path: /tmp/up }
+      - run: bash "$T/get.sh" && pip install -q pillow numpy
+      - name: One process, a different control and mask end for every picture
+        run: |
+          set -euo pipefail
+          cd "$WORK"; TT="$GITHUB_WORKSPACE/$T"; P="$TT/prompt.txt"; python3 "$TT/depth.py" d.png 256 256
+          python3 -c "from PIL import Image; Image.open('d.png').save('d.ppm'); i=Image.new('RGB',(256,256),(90,140,200)); i.save('i.png'); i.save('i.ppm'); i.resize((128,256)).save('small.ppm'); m=Image.new('L',(256,256),0); m.paste(255,(64,64,192,192)); m.save('m.png'); m.save('m.pgm')"
+          M="turbo.safetensors te.safetensors vae.safetensors"; J="256 256 4 5 $P"; I="init=i.ppm mask=m.pgm"
+          printf '%s\n' "o-plain.ppm $J" "o-mask.ppm $J $I" | /tmp/up/call-old $M 2> old.log
+          export NM_ANIMA_CONTROL=$WORK/control.safetensors
+          printf '%s\n' "plain.ppm $J" "half.ppm $J control=d.ppm strength=0.8 cend=0.5" "plain2.ppm $J" "all.ppm $J control=d.ppm strength=0.8" \
+            "mask.ppm $J $I" "mend.ppm $J $I mend=0.5" "zero.ppm $J control=d.ppm strength=0 cend=0.5" "mask2.ppm $J $I" "both.ppm $J $I control=d.ppm strength=0.8 cend=0.5 mend=0.5" \
+            "mask3.ppm $J $I mend=1" "x.ppm $J control=small.ppm strength=0.8 fails=dimensions" "plain3.ppm $J mend=0.5" | /tmp/up/call-new $M 2> new.log || { tail -20 new.log; exit 1; }
+          cli() { local n=$1; shift; /tmp/up/new --diffusion-model turbo.safetensors --llm te.safetensors --vae vae.safetensors -W 256 -H 256 --steps 4 --cfg-scale 1 --sampling-method euler --scheduler simple --diffusion-fa -t 4 -s 5 -p "$(cat "$P")" -o $n.png "$@" > $n.log 2>&1 || { tail -20 $n.log; exit 1; }; }
+          D="--control-image d.png --control-strength 0.8"; K="-i i.png --mask m.png --strength 1"
+          NM_ANIMA_CONTROL_END=0.5 cli c-half $D; NM_MASK_END=0.5 cli c-mend $K; NM_ANIMA_CONTROL_END=0.5 NM_MASK_END=0.5 cli c-both $D $K
+          unset NM_ANIMA_CONTROL
+          printf '%s\n' "x.ppm $J control=d.ppm strength=0.8 fails=weights" "bare.ppm $J" | /tmp/up/call-new $M 2> bare.log
+          S="$TT/same.py"; R=0
+          python3 $S o-plain.ppm plain.ppm plain2.ppm plain3.ppm zero.ppm bare.ppm -half.ppm -all.ppm || R=1
+          python3 $S o-mask.ppm mask.ppm mask2.ppm mask3.ppm -mend.ppm -both.ppm || R=1
+          python3 $S c-half.png half.ppm -all.ppm || R=1
+          python3 $S c-mend.png mend.ppm || R=1
+          python3 $S c-both.png both.ppm || R=1
+          exit $R
+
+  place:
+    needs: engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: cli, path: /tmp/up }
+      - name: One empty place, its depth, and three crops of it with figures
+        run: |
+          set -euo pipefail
+          bash "$T/get.sh"; UU="$GITHUB_WORKSPACE/$U"; cd "$WORK"
+          echo "place.ppm 1216 832 10 7 $UU/place.txt" | /tmp/up/call-new turbo.safetensors te.safetensors vae.safetensors 2> log.txt || { tail -20 log.txt; exit 1; }
+          rm -f *.safetensors; pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu; pip install -q transformers pillow numpy
+          python3 "$UU/place.py" depth place.ppm depth.png; mkdir -p out; cd out; cp ../depth.png .
+          python3 -c "from PIL import Image; Image.open('../place.ppm').save('place.png')"
+          for n in wide medium close; do python3 "$UU/place.py" shot $n place.png depth.png; done
+      - uses: actions/upload-artifact@v4
+        with: { name: place, path: /tmp/work/out/, retention-days: 3 }
+
+  shot:
+    needs: place
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shot: ["wide 1216 832", "medium 1024 1024", "close 832 1216"]
+        seed: [11, 12]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: cli, path: /tmp/up }
+      - uses: actions/download-artifact@v4
+        with: { name: place, path: /tmp/place }
+      - name: The figures drawn into the crop
+        run: |
+          set -euo pipefail
+          bash "$T/get.sh"; UU="$GITHUB_WORKSPACE/$U"; cd "$WORK"; read -r N W H <<< "${{ matrix.shot }}"; I=/tmp/place/$N; mkdir -p out
+          export NM_ANIMA_CONTROL=$WORK/control.safetensors
+          echo "out/$N-${{ matrix.seed }}.ppm $W $H 10 ${{ matrix.seed }} $UU/$N.txt init=$I-place.ppm mask=$I-mask.pgm control=$I-depth.ppm strength=0.8 cend=0.5 mend=0.8" \
+            | /tmp/up/call-new turbo.safetensors te.safetensors vae.safetensors 2> log.txt || { tail -20 log.txt; exit 1; }
+          echo "SHOT=$N-${{ matrix.seed }}" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with: { name: "shot-${{ env.SHOT }}", path: /tmp/work/out/, retention-days: 3 }
+
+  sheet:
+    needs: shot
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "{place,shot-*}", merge-multiple: true, path: /tmp/s }
+      - run: pip install -q pillow numpy && cd /tmp/s && python3 "$GITHUB_WORKSPACE/$U/place.py" look sheet.jpg 11 12
+      - uses: actions/upload-artifact@v4
+        with: { name: sheet, path: /tmp/s/, retention-days: 3 }

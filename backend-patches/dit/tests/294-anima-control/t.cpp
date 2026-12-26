@@ -24,6 +24,17 @@ int main() {
     is("an end above 1", (long long)(AnimaControl::end() * 10), 10);
     setenv("NM_ANIMA_CONTROL_END", "", 1);
     is("an empty end is all", (long long)(AnimaControl::end() * 10), 10);
+    // dit/296: the request's own word first, the environment's for a request that does not say
+    auto pct = [](double v) { return (long long)(v * 100 + 0.5); };
+    setenv("NM_ANIMA_CONTROL_END", "0.3", 1); unsetenv("NM_MASK_END");
+    is("no args, the environment", pct(AnimaControl::end(nullptr)), 30);
+    is("the request over it", pct(AnimaControl::end("nm_control_end=0.500000,nm_mask_end=0.800000")), 50);
+    is("the mask's end in the same args", pct(AnimaControl::mask_end("nm_control_end=0.5,nm_mask_end=0.8")), 80);
+    is("one names the other's end only", pct(AnimaControl::mask_end("nm_control_end=0.5")), 100);
+    is("a key that only ends the same", pct(AnimaControl::mask_end("xnm_mask_end=0.1")), 100);
+    is("after another reader's key", pct(AnimaControl::mask_end("nm_h3_spectral=1,nm_mask_end=0.8")), 80);
+    int held = 0; for (int i = 1; i <= 10; i++) held += AnimaControl::active(i, 10, 0.8);
+    is("10 steps, the mask held for 8", held, 8);
     printf(bad ? "FAILED\n" : "294: steps and places OK\n");
     return bad != 0;
 }
