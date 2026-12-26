@@ -389,14 +389,17 @@ index 634cb08..91d9b01 100644
                  diffusion_params.extra = WanDiffusionExtra{vace_context.empty() ? nullptr : &vace_context,
                                                             vace_strength};
 diff --git a/src/pipeline/image.cpp b/src/pipeline/image.cpp
-index 0a65803..636fcef 100644
+index 0a65803..9b244dd 100644
 --- a/src/pipeline/image.cpp
 +++ b/src/pipeline/image.cpp
-@@ -1,3 +1,4 @@
+@@ -5,6 +5,7 @@
+ #include <algorithm>
+ #include <cmath>
+ #include <cstdlib>
 +#include "model/diffusion/anima_control.hpp"
- #include "model/diffusion/anima_snapref.hpp"
- #include "model/diffusion/moss_snapref.hpp"
- #include "generation.h"
+ #include <optional>
+ 
+ #include "core/rng.hpp"
 @@ -469,6 +470,9 @@ namespace sd::pipeline {
          latents.concat_latent            = std::move(concat_latent);
          latents.img_uncond_concat_latent = std::move(img_uncond_concat_latent);

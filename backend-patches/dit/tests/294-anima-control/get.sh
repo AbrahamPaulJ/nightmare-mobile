@@ -1,6 +1,7 @@
 #!/bin/bash
 # get.sh: the weights for one run, into $WORK, four files at once. ANIMA and CONTROL are the workflow's addresses.
 set -euo pipefail
+chmod +x /tmp/up/*   # an artifact forgets it
 sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
 mkdir -p "$WORK"; cd "$WORK"
 g() { curl -sSfL --retry 5 --retry-all-errors -o "$1" "$2"; }
