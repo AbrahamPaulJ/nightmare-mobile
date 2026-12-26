@@ -1,0 +1,78 @@
+Test only, never in a release: NM_DUMP_DIR saves a clip's text, start latent, noise, steps and final latent, NM_LOAD_DIR puts saved ones in their place.
+For comparing a phone render with the same render elsewhere, stage by stage.
+
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -1,3 +1,4 @@
++#include "pipeline/nm_dump.hpp"
+ #include "model/diffusion/anima.hpp"
+ #include "diffusion_engine.h"
+ #include "pipeline/decode_check.hpp"
+@@ -2334,6 +2335,7 @@
+     sd::Tensor<float> denoised                    = x_t;
+ 
+     auto denoise = [&](const sd::Tensor<float>& x, float sigma, int step) -> sd::guidance::GuiderOutput {
++        nm_dump(("x_step" + std::to_string(step)).c_str(), x);
+         if (get_cancel_flag() == SD_CANCEL_ALL) {
+             LOG_VERBOSE("cancelling generation");
+             return {};
+diff --git a/src/pipeline/nm_dump.hpp b/src/pipeline/nm_dump.hpp
+new file mode 100644
+--- /dev/null
++++ b/src/pipeline/nm_dump.hpp
+@@ -0,0 +1,22 @@
++#pragma once
++#include <cstdio>
++#include <cstdlib>
++#include <string>
++#include "core/tensor.hpp"
++inline void nm_dump(const char* name, const sd::Tensor<float>& t) {
++    const char* d = std::getenv("NM_DUMP_DIR");
++    if (d == nullptr || d[0] == 0 || t.empty()) return;
++    std::string p = std::string(d) + "/" + name;
++    if (FILE* f = std::fopen((p + ".f32").c_str(), "wb")) { std::fwrite(t.data(), 4, (size_t)t.numel(), f); std::fclose(f); }
++    if (FILE* f = std::fopen((p + ".shape").c_str(), "w")) { for (auto s : t.shape()) std::fprintf(f, "%lld ", (long long)s); std::fclose(f); }
++}
++inline void nm_load(const char* name, sd::Tensor<float>& t) {
++    const char* d = std::getenv("NM_LOAD_DIR");
++    if (d == nullptr || d[0] == 0 || t.empty()) return;
++    FILE* f = std::fopen((std::string(d) + "/" + name + ".f32").c_str(), "rb");
++    if (f == nullptr) return;
++    std::fseek(f, 0, SEEK_END); const long n = std::ftell(f); std::fseek(f, 0, SEEK_SET);
++    if (n == (long)t.numel() * 4) { const size_t got = std::fread(t.data(), 4, (size_t)t.numel(), f); std::printf("nm_load %s: %zu values\n", name, got); }
++    else std::printf("nm_load %s: WRONG SIZE %ld for %lld values, not loaded\n", name, n, (long long)t.numel());
++    std::fflush(stdout); std::fclose(f);
++}
+diff --git a/src/pipeline/video.cpp b/src/pipeline/video.cpp
+--- a/src/pipeline/video.cpp
++++ b/src/pipeline/video.cpp
+@@ -1,3 +1,4 @@
++#include "pipeline/nm_dump.hpp"
+ #include "generation.h"
+ 
+ #include <algorithm>
+@@ -1614,6 +1615,15 @@
+             return false;
+         }
+         LOG_VERBOSE("sample %dx%dx%d", W, H, T);
++        nm_load("text", embeds.cond.c_crossattn); nm_dump("text", embeds.cond.c_crossattn);
++        nm_load("start", x_t); nm_dump("start", x_t);
++        nm_load("noise", noise); nm_dump("noise", noise);
++        nm_load("mask", latents.denoise_mask); nm_dump("mask", latents.denoise_mask);
++        nm_load("concat", embeds.cond.c_concat); nm_dump("concat", embeds.cond.c_concat);
++        for (size_t i = 0; i < embeds.cond.c_ref_images.size(); ++i) {
++            const std::string n = "ref" + std::to_string(i);
++            nm_load(n.c_str(), embeds.cond.c_ref_images[i]); nm_dump(n.c_str(), embeds.cond.c_ref_images[i]);
++        }
+         int64_t sampling_start         = ggml_time_ms();
+         sd::Tensor<float> final_latent = sd->sample(sd->diffusion_model,
+                                                     true,
+@@ -1647,6 +1657,7 @@
+             LOG_ERROR("sampling failed after %.2fs", (sampling_end - sampling_start) * 1.0f / 1000);
+             return false;
+         }
++        nm_load("final", final_latent); nm_dump("final", final_latent);
+         LOG_INFO("sampling completed, taking %.2fs", (sampling_end - sampling_start) * 1.0f / 1000);
+ 
+         if (latent_upscale_enabled) {
