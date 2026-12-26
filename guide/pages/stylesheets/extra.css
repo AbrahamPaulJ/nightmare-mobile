@@ -54,3 +54,18 @@
   font-weight: 700;
   font-style: italic;
 }
+
+/* A four-column table that fits a phone without a sideways scroll. */
+@media screen and (max-width: 44.984375em) {
+  .md-typeset .fit table:not([class]) th,
+  .md-typeset .fit table:not([class]) td {
+    min-width: 0;
+    padding: 0.7em 0.5em;
+    overflow-wrap: break-word;
+    hyphens: auto;
+  }
+  .md-typeset .fit table:not([class]) td:first-child {
+    min-width: 4.6em;
+    hyphens: manual;
+  }
+}
