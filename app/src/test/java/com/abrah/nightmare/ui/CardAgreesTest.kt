@@ -63,7 +63,7 @@ class CardAgreesTest {
 
     @Test
     fun qwenNamesTheChipsItIsFor() {
-        val turbo = ModelCatalog.byId(ModelCatalog.QWEN_IMAGE_21_TURBO.id)!!
+        val turbo = ModelCatalog.byId("qwen_image_2_1_turbo")!!
         for ((soc, name) in listOf("SM8635" to "8s Gen 3", "SM8735" to "8s Gen 4", "SM7750" to "7 Gen 4")) {
             val caps = DeviceProbe.Caps(73, 4, measured = true, soc = soc, ramBytes = 16L shl 30)
             assertEquals(soc, V73_FP16_LABEL, modelChipLabel(turbo, caps))
