@@ -34,7 +34,7 @@ want small "1x[24x20]" no
 want one "1x[16x16]" yes
 want moss "1x[40x52]" no
 want untiled "1x[64x64]" yes
-# The app's 1500 MB: two large tiles from 3160 MB free, 512 px tiles from 2164, below that (an 8 GB phone with an edit in memory) today's tiles.
+# With 1500 MB kept (the app keeps 2000, the cases above): two large tiles from 3160 MB free, 512 px tiles from 2164, below that (an 8 GB phone with an edit in memory) today's tiles.
 KEEP=1500 want app2 "2x[64x40]" no
 KEEP=1500 want app512 "9x[32x32]" no
 KEEP=1500 want app512least "9x[32x32]" no
