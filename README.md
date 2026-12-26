@@ -64,6 +64,7 @@ is public in [`backend-patches/`](backend-patches/):
   those chips use its 8-bit mode instead; it is checked at every start, and if that is wrong too they run with it off.
 - **A faster 8-bit mode**: FLUX.2 Klein, Z-Image, MOSS-Image, Krea 2 and Anima run their big matrix products
   in INT8 on the 8 Gen 3, 8 Elite and 8 Elite Gen 5 (MOSS-Image at 8 steps, 1024x1024, Galaxy S25: 62 to 46 seconds; FLUX.2 Klein 9B, Z-Image and Krea 2 too).
+  FLUX.3 Klein and Fibo 2.0 Edit Turbo do so on the 8 Elite, about twice as fast (the steps of FLUX.3 Klein at 1024x1024: 117 to 152 seconds before, 67 to 77 now).
   It is the default there; pick NPU in **Run on** for 16-bit. Qwen Image 2.1 Turbo has it as the default on the 8 Elite
   and, experimental, on the 8 Gen 2, 7+ Gen 3 and 8 Gen 3 (tested on another chip set to their limits); on the 8 Elite Gen 5 pick NPU INT8 for it.
   Wan 2.2 Turbo has it as the default on the 8 Elite (25 frames at 1280x704: 89 to 70 seconds).

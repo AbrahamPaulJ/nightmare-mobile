@@ -53,7 +53,8 @@ node and pick under **Checkpoint**.
 **⋮ → Run on** picks where a DiT model renders: **Auto** (the app decides, and says what it picks on your
 phone), **NPU**, **GPU** or **CPU**. FLUX.2, Z-Image, MOSS-Image, Krea 2 and Anima DiT also have **NPU, faster (INT8)**: on an
 8 Gen 3, 8 Elite or 8 Elite Gen 5, Auto uses it for fp8, Q8_0 and Q4_0 files, and **NPU** is the slower 16-bit mode, with a slightly
-different picture at the same seed. A choice your phone cannot do is greyed out with the reason (no OpenCL
+different picture at the same seed. FLUX.3 Klein and Fibo 2.0 have it too: Auto uses it for FLUX.3 Klein and Fibo 2.0 Edit Turbo on an
+8 Elite, elsewhere you choose it. A choice your phone cannot do is greyed out with the reason (no OpenCL
 driver, a model family not tested on the GPU yet, weights that are not a GGUF, an NPU that hangs on these
 models). The choice is kept per model, across app updates, and the run log says which one ran. On the
 8s Gen 4 and 8s Gen 3, Auto runs FLUX.2 Klein 4B on the NPU in its 8-bit mode, imported and Mr.J's 4B models
