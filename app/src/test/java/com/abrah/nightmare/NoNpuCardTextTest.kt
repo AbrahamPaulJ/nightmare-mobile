@@ -12,6 +12,9 @@ import org.robolectric.RobolectricTestRunner
 /** ⭐ On a phone with no Snapdragon a flow's card names the imported SDXL MNN model only where the flow takes one. */
 @RunWith(RobolectricTestRunner::class)
 class NoNpuCardTextTest {
+    @get:Rule(order = FastIdle.OUTER)
+    val fastIdle = FastIdle()
+
     @get:Rule val rule = createComposeRule()
 
     private fun says(id: String, times: Int) {
