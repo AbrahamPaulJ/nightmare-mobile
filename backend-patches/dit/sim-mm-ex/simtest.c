@@ -406,6 +406,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
         }
     }
     float dmax = 0;  // the largest difference from the separate ops
+    int steps = 0;   // and in fp16 steps
     float * line = calloc(N, 4), * got = calloc(N, 4);
     for (int m = 0; m < M; m++) {
      for (int nd = 0; nd < ND; nd++) {
@@ -464,11 +465,12 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
      float w = 1.0f;
      if (XROW) { float q = 0; for (int nd = 0; nd < ND; nd++) q += line[nd] * line[nd]; w = q > 0 ? 1.0f / sqrtf(q) : 0; }
      for (int nd = 0; nd < ND; nd++) { const float d = (got[nd] - line[nd]) * w; e2 += d * d; r2 += line[nd] * line[nd] * w * w;
-        const float od = (old[m * ND + nd] - line[nd]) * w; o2 += od * od; n_bits += old[m * ND + nd] != got[nd]; const float g = fabsf(old[m * ND + nd] - got[nd]); dmax = g > dmax ? g : dmax; }
+        const float od = (old[m * ND + nd] - line[nd]) * w; o2 += od * od; n_bits += old[m * ND + nd] != got[nd]; const float g = fabsf(old[m * ND + nd] - got[nd]); dmax = g > dmax ? g : dmax;
+        if (f16_out && old[m * ND + nd] != got[nd]) { const uint16_t p = f2h(old[m * ND + nd]), q = f2h(got[nd]); const int d = (p ^ q) & 0x8000 ? (p & 0x7fff) + (q & 0x7fff) : abs((int) p - (int) q); steps = d > steps ? d : steps; } }
     }
     if (sim_past) { printf("FARF %d prefetches past the rotary angles\n", sim_past); keep_bad++; }
     const float rel = sqrtf(e2 / r2);
-    const int bad = keep_bad || rc != HTP_STATUS_OK || !(rel < (I8 == 2 ? (swiglu ? 0.085f : 0.06f) : I8 ? (swiglu || (situ && WS) ? 0.015f : 0.012f) : 0.004f))  /* swiglu: two such products multiplied, and no worse than the separate ops below */ || (I8 && !chain) || (chain && !(rel < (I8 ? 1.05f : 1.5f) * sqrtf(o2 / r2 + (I8 ? 1e-4f * l2 / r2 : 0)) + 1e-4f))  /* INT8: 1 % of the LoRA, whose first product is INT8 too (dit/137) */ || (heads && n_bits != 0 && !((rownorm || b) && dmax < 8e-3f * sqrtf(r2 / (ND * M)))  /* dit/252: a bias added in fp16, a norm after the store: one fp16 step of a value 8 times the rms */ && !(WS && !I8) && !((act == 7 || act == 9) && dmax < (f16_out ? (act == 9 ? 2e-3f : 1e-3f) : 4e-6f) * sqrtf(r2 / (ND * M))))  /* dit/161: last bits alone; 292: one fp16 step of a value 2 to 4 times the rms */  /* dit/160: fp8's scale is in the HMX's output, not a product after it: the same error, other roundings */;
+    const int bad = keep_bad || rc != HTP_STATUS_OK || !(rel < (I8 == 2 ? (swiglu ? 0.085f : 0.06f) : I8 ? (swiglu || (situ && WS) ? 0.015f : 0.012f) : 0.004f))  /* swiglu: two such products multiplied, and no worse than the separate ops below */ || (I8 && !chain) || (chain && !(rel < (I8 ? 1.05f : 1.5f) * sqrtf(o2 / r2 + (I8 ? 1e-4f * l2 / r2 : 0)) + 1e-4f))  /* INT8: 1 % of the LoRA, whose first product is INT8 too (dit/137) */ || (heads && n_bits != 0 && !((rownorm || b) && dmax < 8e-3f * sqrtf(r2 / (ND * M)))  /* dit/252: a bias added in fp16, a norm after the store: one fp16 step of a value 8 times the rms */ && !(WS && !I8) && !((act == 7 || act == 9) && (act == 9 && f16_out ? steps <= 1 : dmax < (f16_out ? 1e-3f : 4e-6f) * sqrtf(r2 / (ND * M)))))  /* dit/161: last bits alone; 292: no value more than one fp16 step off */  /* dit/160: fp8's scale is in the HMX's output, not a product after it: the same error, other roundings */;
     printf("simtest %s%s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ, at most %.1e of the rms %s\n",
            wtype == HTP_TYPE_Q4_0 ? "q4_0" : wtype == HTP_TYPE_MXFP4 ? "mxfp4" : wtype == HTP_TYPE_F8_E4M3 ? "fp8" : "f16 ", I8 == 2 ? " int8 rotated" : I8 ? " int8" : "", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, act, f16_out ? "f16" : "f32", (unsigned) L.total_bytes,
            (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), chain ? sqrtf(o2 / r2) : -1.0f, n_bits, ND * M, dmax / sqrtf(r2 / (ND * M)), bad ? "WRONG" : "ok");
