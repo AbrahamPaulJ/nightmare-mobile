@@ -1049,6 +1049,7 @@ object CustomModels {
         // spent to learn something the first kilobyte could have said.
         onProgress(ModelInstaller.Progress("checking the file", 0, 0))
         val head = ditHeader(open)
+        if (isVideoModel(head.json)) throw IOException(videoModelText(context))
         if (isTextEncoder(head.json)) throw IOException(context.getString(R.string.import_is_text_encoder))
         val variant = checkDit(head, expect = family)
         // ⚠⚠ …and what only the file's small settings tensors say, before the engine, the parts (Qwen's are 6.6 GB) and the copy: a 4-bit
@@ -1679,6 +1680,29 @@ object CustomModels {
             ")\\.weight\"",
     )
 
+    /**
+     * ⭐ A video model (GitHub #229: a Wan file met the family question, whose every answer is a picture family, and died at
+     * Run), by names read off real files on 2026-12-27: Wan 1.3B, 5B and 14B (Wan's own names and Diffusers'), HunyuanVideo
+     * (it holds FLUX.2's four names and read as Klein), LTX Video, and MiniMax H3's film model.
+     * ⚠ HunyuanImage has HunyuanVideo's names too, and `byt5_in.`: a picture model, not named here.
+     */
+    fun isVideoModel(header: String): Boolean {
+        val names = tensorTable(header)
+        fun all(vararg keys: String) = keys.all(names::contains)
+        return all("patch_embedding.", "head.modulation", "time_projection.") || all("patch_embedding.", "condition_embedder.time_proj") ||
+            (all("double_blocks.", "img_in.proj.", "individual_token_refiner.") && "byt5_in." !in names) ||
+            all("patchify_proj.", "adaln_single.") || all("video_patch_proj.", "audio_patch_proj.")
+    }
+
+    /** ⭐ What a video model's import says: that it cannot be added yet, and the video models this phone can have. */
+    fun videoModelText(context: Context, caps: DeviceProbe.Caps = DeviceProbe.caps()): String {
+        val own = with(ModelCatalog) { listOf(WAN22, WAN22_A14B_I2V, WAN22_FUN, MINIMAX_H3) }
+            .filter { !caps.known || it.buildFor(caps) != null }.map { it.label } +
+            listOfNotNull(context.getString(R.string.video_model_neodragon).takeIf { !com.abrah.nightmare.npu.VideoGate.hidden && !com.abrah.nightmare.npu.VideoGate.belowFloor(caps) })
+        return if (own.isEmpty()) context.getString(R.string.import_is_video_none)
+        else context.getString(R.string.import_is_video, own.joinToString(", "))
+    }
+
     internal fun chromaProblem(header: String): String? =
         if (!isChroma(header)) null else "this looks like a Chroma checkpoint, which Nightmare cannot run yet"
 
@@ -1779,6 +1803,7 @@ object CustomModels {
         is ImportKind.NeedsConverting -> "${kind.what}, which needs converting first"
         is ImportKind.Chroma -> "a Chroma checkpoint, which the app cannot run"
         is ImportKind.TextEncoder -> "a text encoder, not a picture model"
+        is ImportKind.Video -> "a video model, which cannot be added yet"
         is ImportKind.Music -> "a music model"
         is ImportKind.Unknown -> "a file of an unknown kind"
     }
@@ -1803,6 +1828,8 @@ object CustomModels {
         object Chroma : ImportKind
         /** ⭐ A text encoder, or its vision reader ([isTextEncoder]): refused at once. */
         object TextEncoder : ImportKind
+        /** ⭐ A video model ([isVideoModel]): refused at once, with the ones the app has ([videoModelText]). */
+        object Video : ImportKind
         /** ⭐ A music GGUF (an ACE-Step DiT or YuE2, by its own header): the Music tab's ([com.abrah.nightmare.music.MusicImports]). */
         object Music : ImportKind
         object Unknown : ImportKind
@@ -1871,6 +1898,7 @@ object CustomModels {
         wrong.firstOrNull { it.first in json }?.let { return ImportKind.NeedsConverting(it.second) }
         if (EMBEDDING_KEYS.any { "\"$it\"" in json } && whole < 4096) return ImportKind.Embedding
         if (isChroma(json)) return ImportKind.Chroma
+        if (isVideoModel(json)) return ImportKind.Video
         if (isTextEncoder(json)) return ImportKind.TextEncoder
         return ImportKind.Checkpoint(ditFamilyOf(json))
     }

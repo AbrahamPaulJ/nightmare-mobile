@@ -2454,6 +2454,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 is CustomModels.ImportKind.NeedsConverting -> modelError = text(R.string.import_needs_converting, kind.what)
                 CustomModels.ImportKind.Chroma -> modelError = text(R.string.import_is_chroma)
                 CustomModels.ImportKind.TextEncoder -> modelError = text(R.string.import_is_text_encoder)
+                CustomModels.ImportKind.Video -> modelError = CustomModels.videoModelText(ctx)
                 CustomModels.ImportKind.Unknown -> modelError = text(R.string.import_unknown)
             }
         }
@@ -6449,6 +6450,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 ).also { downloaded = it }
                 val kind = CustomModels.sniffImport(version.file?.name) { java.io.FileInputStream(f) }
                 if (kind == CustomModels.ImportKind.TextEncoder) throw java.io.IOException(ctx.getString(R.string.import_is_text_encoder))
+                if (kind == CustomModels.ImportKind.Video) throw java.io.IOException(CustomModels.videoModelText(ctx))
                 if (kind !is CustomModels.ImportKind.Checkpoint) {
                     throw java.io.IOException("this file is ${CustomModels.importKindName(kind)}, not a model this app imports")
                 }
