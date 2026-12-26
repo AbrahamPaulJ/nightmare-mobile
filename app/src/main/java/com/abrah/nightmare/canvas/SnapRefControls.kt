@@ -9,7 +9,7 @@ import com.abrah.nightmare.SdSampler
 import com.abrah.nightmare.SnapRef
 
 /**
- * ⭐ Anima's reference picture ([SnapRef]) on the node: what is taken from it, one character or two, and how strongly. Nothing
+ * ⭐ Anima's or MOSS-Image's reference picture ([SnapRef]) on the node (MOSS: how strongly, the rest is Anima's alone): what is taken from it, one character or two, and how strongly. Nothing
  * without a picture wired. ⚠ A function of its own, never inlined in `NodeInspectorBody` (the inspector's body is at ART's size limit).
  *
  * How many is never stored: the wire IS the choice ([SnapRef.characters]), so it calls what the References row calls. Two wires a
@@ -26,8 +26,9 @@ internal fun SnapRefControls(
     val style = SnapRef.style(sampler.family, sampler.inpaint, node)
     val character = stringResource(R.string.snapref_takes_character)
     val artStyle = stringResource(R.string.snapref_takes_style)
+    val more = SnapRef.takesMore(sampler.family, sampler.inpaint)
     // ⚠ Not with the second port alone wired (its first cut in Advanced): the style is the first picture's.
-    if (node.inputs[SnapRef.PORTS[0]] != null) Chooser(
+    if (more && node.inputs[SnapRef.PORTS[0]] != null) Chooser(
         label = stringResource(R.string.snapref_takes),
         hint = stringResource(if (style) R.string.snapref_style_hint else R.string.snapref_character_hint),
         options = listOf(character, artStyle),
@@ -39,7 +40,7 @@ internal fun SnapRefControls(
             } else if (it == character && style) onSetParam(SnapRef.TAKES, SnapRef.CHARACTER)
         },
     )
-    if (!style && onAddReference != null && onRemoveReference != null) {
+    if (more && !style && onAddReference != null && onRemoveReference != null) {
         val one = stringResource(R.string.snapref_one)
         val two = stringResource(R.string.snapref_two)
         Chooser(

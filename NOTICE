@@ -753,6 +753,22 @@ SnapRef v3 (Anima's character from one picture)
     The engine's reading of it (backend-patches/dit/190) follows the author's ComfyUI node,
     https://github.com/ArcAnima/SnapRef, Apache 2.0.
 
+BiRefNet-lite (background remover)
+    Peng Zheng (ZhengPeng7) et al.; 512x512 ONNX re-export by Studio Ludens
+    https://huggingface.co/ZhengPeng7/BiRefNet_lite
+    https://huggingface.co/studioludens/birefnet-lite-512
+    MIT licensed. Remove background, the mask editor's subject mask and the cut-out of a
+    character's picture; downloaded from its own repository at the user's request, unmodified;
+    not included here.
+
+SnapRef v4 for MOSS-Image (a character from one picture)
+    0ppxnhximxr
+    https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4
+    Apache 2.0. Downloaded from its own repository at the user's request; the phone keeps
+    the one-character part of it, converted. Not re-hosted and not part of the app itself.
+    The engine's reading of it (backend-patches/dit/280) follows the author's ComfyUI node,
+    https://github.com/ArcAnima/SnapRef, Apache 2.0.
+
 DWPose (RTMPose-L wholebody: the body, hands and face for the openpose
 ControlNet and for Motion transfer)
     IDEA Research (Yang et al.)

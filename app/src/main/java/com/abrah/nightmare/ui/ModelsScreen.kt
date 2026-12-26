@@ -398,10 +398,18 @@ fun ModelsScreen(
     wholeBody: ToolRow? = null,
     onInstallWholeBody: () -> Unit = {},
     onDeleteWholeBody: () -> Unit = {},
+    /** ⭐ The quick background remover ([com.abrah.nightmare.segment.Cutout]). */
+    cutout: ToolRow? = null,
+    onInstallCutout: () -> Unit = {},
+    onDeleteCutout: () -> Unit = {},
     /** ⭐ Anima's character reference ([com.abrah.nightmare.SnapRef]). */
     snapRef: ToolRow? = null,
     onInstallSnapRef: () -> Unit = {},
     onDeleteSnapRef: () -> Unit = {},
+    /** ⭐ …and MOSS-Image's ([com.abrah.nightmare.MossSnapRef]). */
+    mossSnapRef: ToolRow? = null,
+    onInstallMossSnapRef: () -> Unit = {},
+    onDeleteMossSnapRef: () -> Unit = {},
     /** ⭐ Music's ACE-Step 1.5 ([com.abrah.nightmare.music.MusicModel]); null where the build has no music engine. */
     music: ToolRow? = null,
     onInstallMusic: () -> Unit = {},
@@ -560,7 +568,9 @@ fun ModelsScreen(
     var deletingPose by remember { mutableStateOf(false) }
     var deletingInterp by remember { mutableStateOf(false) }
     var deletingWholeBody by remember { mutableStateOf(false) }
+    var deletingCutout by remember { mutableStateOf(false) }
     var deletingSnapRef by remember { mutableStateOf(false) }
+    var deletingMossSnapRef by remember { mutableStateOf(false) }
     var deletingMusic by remember { mutableStateOf(false) }
     var deletingMusicXl by remember { mutableStateOf(false) }
     var deletingMusicYue by remember { mutableStateOf(false) }
@@ -717,12 +727,28 @@ fun ModelsScreen(
                             ) { deletingWholeBody = true }
                         }
                     })
+                    if (cutout != null) add(ModelHit(cutout.label, "tool remove background cutout cut out transparent birefnet matte subject", cutout.installed) {
+                        item {
+                            ToolCard(
+                                cutout, busy, onInstallCutout, onCancel,
+                                detail = stringResource(R.string.cutout_about),
+                            ) { deletingCutout = true }
+                        }
+                    })
                     if (snapRef != null) add(ModelHit(snapRef.label, "tool snapref anima character reference identity face", snapRef.installed) {
                         item {
                             ToolCard(
                                 snapRef, busy, onInstallSnapRef, onCancel,
                                 detail = stringResource(R.string.snapref_about),
                             ) { deletingSnapRef = true }
+                        }
+                    })
+                    if (mossSnapRef != null) add(ModelHit(mossSnapRef.label, "tool snapref moss character reference identity face", mossSnapRef.installed) {
+                        item {
+                            ToolCard(
+                                mossSnapRef, busy, onInstallMossSnapRef, onCancel,
+                                detail = stringResource(R.string.snapref_moss_about, mb(com.abrah.nightmare.MossSnapRef.FILE_BYTES)),
+                            ) { deletingMossSnapRef = true }
                         }
                     })
                     if (detailer != null) add(ModelHit(detailer.label, "tool adetailer face hand fix", detailer.installed) {
@@ -1457,12 +1483,30 @@ fun ModelsScreen(
         )
     }
 
+    if (deletingCutout && cutout != null) {
+        ConfirmDelete(
+            title = stringResource(R.string.models_delete_title, cutout.label),
+            body = stringResource(R.string.models_delete_cutout_body, mb(cutout.onDisk), mb(cutout.bytes)),
+            onConfirm = onDeleteCutout,
+            onDismiss = { deletingCutout = false },
+        )
+    }
+
     if (deletingSnapRef && snapRef != null) {
         ConfirmDelete(
             title = stringResource(R.string.models_delete_title, snapRef.label),
             body = stringResource(R.string.models_delete_snapref_body, mb(snapRef.onDisk), mb(snapRef.bytes)),
             onConfirm = onDeleteSnapRef,
             onDismiss = { deletingSnapRef = false },
+        )
+    }
+
+    if (deletingMossSnapRef && mossSnapRef != null) {
+        ConfirmDelete(
+            title = stringResource(R.string.models_delete_title, mossSnapRef.label),
+            body = stringResource(R.string.models_delete_snapref_moss_body, mb(mossSnapRef.onDisk), mb(mossSnapRef.bytes)),
+            onConfirm = onDeleteMossSnapRef,
+            onDismiss = { deletingMossSnapRef = false },
         )
     }
 

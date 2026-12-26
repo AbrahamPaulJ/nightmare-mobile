@@ -1938,6 +1938,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             id == INTERP_INSTALL_ID -> interpRow = interpRow?.copy(progress = p)
             id == WHOLE_BODY_INSTALL_ID -> wholeBodyRow = wholeBodyRow?.copy(progress = p)
             id == SNAPREF_INSTALL_ID -> snapRefRow = snapRefRow?.copy(progress = p)
+            id == MOSS_SNAPREF_INSTALL_ID -> mossSnapRefRow = mossSnapRefRow?.copy(progress = p)
+            id == CUTOUT_INSTALL_ID -> cutoutRow = cutoutRow?.copy(progress = p)
             id == MUSIC_INSTALL_ID -> musicRow = musicRow?.copy(progress = p)
             id == MUSIC_XL_INSTALL_ID -> musicXlRow = musicXlRow?.copy(progress = p)
             id == MUSIC_YUE_INSTALL_ID -> musicYueRow = musicYueRow?.copy(progress = p)
@@ -2053,6 +2055,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         id == INTERP_INSTALL_ID -> interpRow?.label
         id == WHOLE_BODY_INSTALL_ID -> wholeBodyRow?.label
         id == SNAPREF_INSTALL_ID -> snapRefRow?.label
+        id == MOSS_SNAPREF_INSTALL_ID -> mossSnapRefRow?.label
+        id == CUTOUT_INSTALL_ID -> cutoutRow?.label
         id == MUSIC_INSTALL_ID -> musicRow?.label
         id == MUSIC_XL_INSTALL_ID -> musicXlRow?.label
         id == MUSIC_YUE_INSTALL_ID -> musicYueRow?.label
@@ -2164,6 +2168,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         lap("interp")
         refreshWholeBody()
         refreshSnapRef()
+        refreshCutout()
         lap("whole body")
         refreshMusic()
         refreshMusicXl()
@@ -3397,6 +3402,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.INTERP -> "interp-tool"
                 com.abrah.nightmare.NeedsDownload.WHOLE_BODY, com.abrah.nightmare.NeedsDownload.WHOLE_BODY_PICTURE -> "wholebody-tool"
                 com.abrah.nightmare.NeedsDownload.SNAPREF -> "snapref-tool"
+                com.abrah.nightmare.NeedsDownload.SNAPREF_MOSS -> "snapref-moss-tool"
+                com.abrah.nightmare.NeedsDownload.CUTOUT -> "cutout-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC -> "music-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> "music-xl-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> "music-yue-tool"
@@ -3420,6 +3427,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.INTERP -> com.abrah.nightmare.npu.FrameInterp.LABEL
             com.abrah.nightmare.NeedsDownload.WHOLE_BODY, com.abrah.nightmare.NeedsDownload.WHOLE_BODY_PICTURE -> com.abrah.nightmare.pose.WholeBodyPose.LABEL
             com.abrah.nightmare.NeedsDownload.SNAPREF -> com.abrah.nightmare.SnapRef.LABEL
+            com.abrah.nightmare.NeedsDownload.SNAPREF_MOSS -> com.abrah.nightmare.MossSnapRef.LABEL
+            com.abrah.nightmare.NeedsDownload.CUTOUT -> com.abrah.nightmare.segment.Cutout.LABEL
             com.abrah.nightmare.NeedsDownload.MUSIC -> text(R.string.music_tool_label)
             com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.XL_LABEL
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_LABEL
@@ -3539,6 +3548,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.INTERP -> com.abrah.nightmare.npu.FrameInterp.BYTES
             com.abrah.nightmare.NeedsDownload.WHOLE_BODY, com.abrah.nightmare.NeedsDownload.WHOLE_BODY_PICTURE -> com.abrah.nightmare.pose.WholeBodyPose.missingBytes(getApplication())
             com.abrah.nightmare.NeedsDownload.SNAPREF -> com.abrah.nightmare.SnapRef.BYTES
+            com.abrah.nightmare.NeedsDownload.SNAPREF_MOSS -> com.abrah.nightmare.MossSnapRef.BYTES
+            com.abrah.nightmare.NeedsDownload.CUTOUT -> com.abrah.nightmare.segment.Cutout.BYTES
             com.abrah.nightmare.NeedsDownload.MUSIC -> com.abrah.nightmare.music.MusicModel.bytes
             com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.xlBytesNeeded(getApplication())
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_FILES.bytes
@@ -3590,6 +3601,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> wholeBodyRow != null && com.abrah.nightmare.pose.WholeBodyPose.installed
                 com.abrah.nightmare.NeedsDownload.WHOLE_BODY_PICTURE -> wholeBodyRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.SNAPREF -> snapRefRow?.installed == true && com.abrah.nightmare.SnapRef.installedForTwo
+                com.abrah.nightmare.NeedsDownload.SNAPREF_MOSS -> mossSnapRefRow?.installed == true
+                com.abrah.nightmare.NeedsDownload.CUTOUT -> cutoutRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC -> musicRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> musicXlRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> musicYueRow?.installed == true
@@ -3663,10 +3676,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     missingModel = MissingModel.Engine
                     return false
                 }
-                // ⭐ A character reference on Anima ([com.abrah.nightmare.SnapRef]). ⚠ Not on a chip that cannot run it: the
+                // ⭐ A character reference ([com.abrah.nightmare.SnapRef]). ⚠ Not on a chip that cannot run it: the
                 // node refuses there by name, and a download would not help.
                 if (com.abrah.nightmare.SnapRef.asks(t.family, t.inpaint, n, caps, com.abrah.nightmare.SnapRef.isInstalledFor(ctx, t.family, t.inpaint, n))) {
-                    missingModel = toolMissing(com.abrah.nightmare.NeedsDownload.SNAPREF)
+                    missingModel = toolMissing(com.abrah.nightmare.SnapRef.tool(t.family))
                     return false
                 }
                 continue
@@ -3768,6 +3781,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 missingModel = toolMissing(need)
                 return false
             }
+        }
+        // ⭐ Remove background's BiRefNet, asked before the run as every tool is.
+        if (graph.nodes.any { it.type == com.abrah.nightmare.segment.CutoutNode.name } && !com.abrah.nightmare.segment.Cutout.isInstalled(ctx)) {
+            missingModel = toolMissing(com.abrah.nightmare.NeedsDownload.CUTOUT)
+            return false
         }
         // ⭐ Smooth motion's IFRNet: asked here, as Pose is, so a clip is never rendered and then left unsmoothed.
         // ⚠ Not on a chip with no build: the run says so and keeps the clip's own rate.
@@ -3885,6 +3903,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.INTERP -> installInterp()
                 com.abrah.nightmare.NeedsDownload.WHOLE_BODY, com.abrah.nightmare.NeedsDownload.WHOLE_BODY_PICTURE -> installWholeBody()
                 com.abrah.nightmare.NeedsDownload.SNAPREF -> installSnapRef()
+                com.abrah.nightmare.NeedsDownload.SNAPREF_MOSS -> installMossSnapRef()
+                com.abrah.nightmare.NeedsDownload.CUTOUT -> installCutout()
                 com.abrah.nightmare.NeedsDownload.MUSIC -> installMusic()
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> installMusicXl()
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> installMusicYue()
@@ -4283,35 +4303,112 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     private val SNAPREF_INSTALL_ID = "snapref-tool"
 
+    /** ⭐ …and MOSS-Image's ([com.abrah.nightmare.MossSnapRef]), the same row for the same thing. */
+    var mossSnapRefRow by mutableStateOf<com.abrah.nightmare.ui.ToolRow?>(null)
+        private set
+
+    private val MOSS_SNAPREF_INSTALL_ID = "snapref-moss-tool"
+
+    /** ⭐ …and the quick background remover's ([com.abrah.nightmare.segment.Cutout]), on every phone. */
+    var cutoutRow by mutableStateOf<com.abrah.nightmare.ui.ToolRow?>(null)
+        private set
+
+    private val CUTOUT_INSTALL_ID = "cutout-tool"
+
     fun refreshSnapRef() {
         val ctx = getApplication<Application>()
         val sr = com.abrah.nightmare.SnapRef
+        val moss = com.abrah.nightmare.MossSnapRef
         sr.refresh(ctx)
-        if (!sr.inBuild || !(sr.installed || sr.runsOn(DeviceProbe.caps()))) { snapRefRow = null; return }
-        snapRefRow = com.abrah.nightmare.ui.ToolRow(
+        moss.refresh(ctx)
+        val caps = DeviceProbe.caps()
+        snapRefRow = if (!sr.inBuild || !(sr.installed || sr.runsOn(caps))) null else com.abrah.nightmare.ui.ToolRow(
             label = sr.LABEL,
             bytes = sr.BYTES,
             installed = sr.installed,
             onDisk = if (sr.installed) sr.bytesOnDisk(ctx) else 0L,
             progress = if (installing == SNAPREF_INSTALL_ID) installProgress else null,
         )
+        mossSnapRefRow = if (!sr.inBuild || !(moss.installed || sr.runsOn(caps, family = Family.MOSS))) null else com.abrah.nightmare.ui.ToolRow(
+            label = moss.LABEL,
+            bytes = moss.BYTES,
+            installed = moss.installed,
+            onDisk = if (moss.installed) moss.bytesOnDisk(ctx) else 0L,
+            progress = if (installing == MOSS_SNAPREF_INSTALL_ID) installProgress else null,
+        )
     }
 
-    fun installSnapRef() {
-        if (installing != null) return
+    fun refreshCutout() {
         val ctx = getApplication<Application>()
-        val sr = com.abrah.nightmare.SnapRef
-        installing = SNAPREF_INSTALL_ID
+        val c = com.abrah.nightmare.segment.Cutout
+        c.refresh(ctx)
+        cutoutRow = com.abrah.nightmare.ui.ToolRow(
+            label = c.LABEL,
+            bytes = c.BYTES,
+            installed = c.installed,
+            onDisk = if (c.installed) c.bytesOnDisk(ctx) else 0L,
+            progress = if (installing == CUTOUT_INSTALL_ID) installProgress else null,
+        )
+    }
+
+    fun installCutout() = installAdapter(CUTOUT_INSTALL_ID, com.abrah.nightmare.segment.Cutout.LABEL, com.abrah.nightmare.segment.Cutout.BYTES) { p, c ->
+        com.abrah.nightmare.segment.Cutout.install(getApplication(), p, c)
+    }
+
+    fun deleteCutout() {
+        removing("deleted ${com.abrah.nightmare.segment.Cutout.LABEL}", { refreshCutout() }, { com.abrah.nightmare.segment.Cutout.isInstalled(getApplication()) }) { com.abrah.nightmare.segment.Cutout.delete(getApplication()) }
+    }
+
+    /**
+     * ⭐ The automatic cut-out of a character's picture on MOSS-Image ([com.abrah.nightmare.MossSnapRef]), made BEFORE the engine starts: the cut
+     * peaks at 1.7 GB. An engine still loaded goes first where that would leave too little ([com.abrah.nightmare.segment.Cutout.ROOM]).
+     * ⚠ Never a reason to stop: without a cut the whole picture is read.
+     */
+    private suspend fun cutCharacters() {
+        val ctx = getApplication<Application>()
+        val c = com.abrah.nightmare.segment.Cutout
+        if (!c.isInstalled(ctx)) return
+        for (n in canvas.workflow.graph.nodes) {
+            val t = typesFor(canvas.workflow.graph)[n.type] as? com.abrah.nightmare.SdSampler ?: continue
+            if (t.family != Family.MOSS || !com.abrah.nightmare.SnapRef.wired(t.family, t.inpaint, n)) continue
+            val photo = canvas.pictureInto(n.id, nodeTypes, "reference")?.let { ops.images.get(it) } ?: continue
+            if (!com.abrah.nightmare.MossSnapRef.wantsCut(ctx, photo)) continue
+            if (BackendProcess.launchedKey != null && !c.hasRoom(ctx)) ops.stopBackend()
+            try {
+                withContext(Dispatchers.Default) { c.matteFor(ctx, photo) }
+                say("character: cut out with ${c.LABEL}")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                say("character: not cut out. ${e.message}", bad = true)
+            }
+        }
+    }
+
+    fun installSnapRef() = installAdapter(SNAPREF_INSTALL_ID, com.abrah.nightmare.SnapRef.LABEL, com.abrah.nightmare.SnapRef.BYTES) { p, c ->
+        com.abrah.nightmare.SnapRef.install(getApplication(), p, c)
+    }
+
+    fun installMossSnapRef() = installAdapter(MOSS_SNAPREF_INSTALL_ID, com.abrah.nightmare.MossSnapRef.LABEL, com.abrah.nightmare.MossSnapRef.BYTES) { p, c ->
+        com.abrah.nightmare.MossSnapRef.install(getApplication(), p, c)
+    }
+
+    private fun installAdapter(
+        id: String, label: String, bytes: Long, fetch: ((ModelInstaller.Progress) -> Unit, () -> Boolean) -> Unit,
+    ) {
+        if (installing != null) return
+        installing = id
         cancelInstall = false
         modelError = null
-        installProgress = ModelInstaller.Progress("starting", 0, sr.BYTES)
+        installProgress = ModelInstaller.Progress("starting", 0, bytes)
         refreshSnapRef()
+        refreshCutout()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                sr.install(ctx, onProgress = { p -> viewModelScope.launch { tickProgress(p) } }, isCancelled = { cancelInstall })
+                fetch({ p -> viewModelScope.launch { tickProgress(p) } }, { cancelInstall })
                 viewModelScope.launch {
-                    say("installed ${sr.LABEL}")
-                    downloadSucceeded(sr.LABEL)
+                    say("installed $label")
+                    downloadSucceeded(label)
                 }
             } catch (e: ModelInstaller.Cancelled) {
                 viewModelScope.launch {
@@ -4322,7 +4419,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
                     modelError = whyFailed(e)
-                    downloadFailed(sr.LABEL, modelError!!)
+                    downloadFailed(label, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
             } finally {
@@ -4330,6 +4427,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     installing = null
                     installProgress = null
                     refreshSnapRef()
+                    refreshCutout()
                 }
             }
         }
@@ -4337,6 +4435,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteSnapRef() {
         removing("deleted ${com.abrah.nightmare.SnapRef.LABEL}", { refreshSnapRef() }, { com.abrah.nightmare.SnapRef.isInstalled(getApplication()) }) { com.abrah.nightmare.SnapRef.delete(getApplication()) }
+    }
+
+    fun deleteMossSnapRef() {
+        removing("deleted ${com.abrah.nightmare.MossSnapRef.LABEL}", { refreshSnapRef() }, { com.abrah.nightmare.MossSnapRef.isInstalled(getApplication()) }) { com.abrah.nightmare.MossSnapRef.delete(getApplication()) }
     }
 
     // ---- Music's ACE-Step 1.5 ([com.abrah.nightmare.music.MusicModel]) ----------------
@@ -7213,7 +7315,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ GUARDED: an unsaved canvas is kept as its flow's draft ([guardedOpen]) before the model changes.
         guardedOpen(recipe.labelRes?.let { r -> text(r) } ?: recipe.label) {
             use.spec?.takeIf { !it.matte }?.let { selectModel(it) }
-            openRecipeNow(recipe)
+            // ⭐ Use on RMBG 3.0 opens it on RMBG 3.0, whatever the Flows list would take ([com.abrah.nightmare.segment.Cutout.rmbgInstead]).
+            openRecipeNow(if (use.spec?.matte == true) recipe.copy(build = { com.abrah.nightmare.canvas.removeBgWorkflow(rmbg = true) }) else recipe)
             if (videoType != null) canvas.workflow.graph.nodes.firstOrNull { it.type in com.abrah.nightmare.VIDEO_MODEL_TYPES }
                 ?.let { setVideoModel(it.id, videoType) }
             if (use.upscaler != null) updateCanvas(canvas.withUpscaler(use.upscaler))
@@ -8189,7 +8292,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * ⭐ The mask editor's Auto (RMBG 3.0, GitHub #136): finds the subject of the node's photo and keeps its matte
+     * ⭐ The mask editor's Auto (BiRefNet, or RMBG 3.0 where only that is installed, GitHub #136): finds the subject of the node's photo and keeps its matte
      * ([com.abrah.nightmare.segment.SubjectMatte]); [done] gets null when the mask can take [com.abrah.nightmare.MaskOp.Subject],
      * or why not. ⚠ A run of its own: the DiT engine is relaunched on RMBG 3.0 (about a minute on an 8 Elite), so it is
      * refused while anything else runs, as any run is, and the next render relaunches its own model.
@@ -8200,6 +8303,27 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val photo = canvas.pictureInto(nodeId, nodeTypes)?.let { ops.images.get(it) }
             ?: return done(text(R.string.mask_no_picture_to_pick))
         if (com.abrah.nightmare.segment.SubjectMatte.cached(ctx, photo) != null) return done(null)
+        // ⭐ BiRefNet on the CPU, seconds and no engine launch, unless RMBG 3.0 is the one on this phone.
+        val c = com.abrah.nightmare.segment.Cutout
+        if (!c.rmbgInstead()) {
+            if (!c.isInstalled(ctx)) return done(text(R.string.mask_auto_download, c.LABEL))
+            val refused = run("auto mask", uses = { emptyList() }) {
+                try {
+                    say("auto mask: ${c.ID}")
+                    if (BackendProcess.launchedKey != null && !c.hasRoom(ctx)) ops.stopBackend()
+                    withContext(Dispatchers.Default) { c.matteFor(ctx, photo) }
+                    done(null)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    done("")
+                    throw e
+                } catch (e: Exception) {
+                    say("auto mask failed. ${e.message}", bad = true)
+                    done(text(R.string.mask_pick_failed, e.message ?: e.javaClass.simpleName))
+                }
+            }
+            refused?.let { done(it) }
+            return
+        }
         if (!spec.installed(ctx)) return done(text(R.string.mask_auto_download, spec.label))
         // ⭐ The photo's shape within a megapixel, as the Remove background flow renders it ([Matte.renderSize]).
         val (w, h) = Matte.renderSize(photo.width, photo.height, ModelCatalog.ditMax(spec.family))
@@ -10601,7 +10725,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ Nor a picked file's address ([com.abrah.nightmare.canvas.sourceParams]): a song's Cover is named by its file on
             // this phone, and not at all in a share's message ([leaving]).
             if (w.name in com.abrah.nightmare.canvas.sourceParams(s) && (leaving || w.name != com.abrah.nightmare.music.MusicNode.COVER)) continue
-            // ⚠ A SnapRef row its render did not read ([SnapRef.unread]): no reference wired, or not Anima.
+            // ⚠ A SnapRef row its render did not read ([SnapRef.unread]): no reference wired, or a model without one.
             if (SnapRef.unread(s, w.name)) continue
             // ⭐ A song lists only what its page shows for its model ([com.abrah.nightmare.music.MusicNode.unusedKnobs]):
             // no Tempo or Key for YuE2, no Planner or LoRAs for ACE-Music V1 Flash, a Score and Cover for YuE2 only.
@@ -12256,6 +12380,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // sweep's launch retargeted the flow under it: a sweep of A rendered B.
         runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime())
         if (!modelsPresentOrAsk()) return@run
+        cutCharacters()
         if (!ops.ensureBackendFor(canvas.workflow.graph, typesFor(canvas.workflow.graph))) {
             // ⚠ Review error-paths-2: `false` here told a person with only a song model "no model installed".
             runError = backendRefusal(graphNamesNoKey(canvas.workflow.graph))
@@ -12597,6 +12722,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             contextKeyModels(canvas.workflow.graph, typesFor(canvas.workflow.graph)).isEmpty()
         }.getOrDefault(false)
         if (!modelsPresentOrAsk()) return@run
+        cutCharacters()
         if (!ops.ensureBackendFor(canvas.workflow.graph, typesFor(canvas.workflow.graph))) {
             runError = backendRefusal(namesNoKey)
             return@run

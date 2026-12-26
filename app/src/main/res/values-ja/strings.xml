@@ -176,10 +176,11 @@
 <string name="segmenter_loading">セグメンターを読み込み中です。画像への最初のタップには少し時間がかかります…</string>
 <string name="parser_loading">画像を読み取り中です。最初の選択には少し時間がかかります…</string>
 <string name="cd_pick_by_name">自動セグメント</string>
-<string name="cd_auto_subject">被写体をマスク (RMBG 3.0)</string>
+<string name="cd_auto_subject">被写体をマスク</string>
 <string name="cd_mask_picture">画像からマスク: 白は描き直し、黒はそのまま</string>
 <string name="mask_pick_working">画像を読み取り中…</string>
 <string name="mask_auto_working">RMBG 3.0 で被写体を探しています。2 分ほどかかります</string>
+<string name="mask_auto_working_quick">被写体を探しています。数秒かかります</string>
 <string name="mask_auto_download">被写体をマスクするには、モデルで %1$s をダウンロードしてください</string>
 <string name="mask_pick_hint">描き直すものを選んでください。チップをもう一度タップすると解除されます。このフローは選択を記憶し、新しい写真すべてに適用します。</string>
 <string name="mask_pick_show">自動マスクを有効化</string>
@@ -947,9 +948,9 @@
 <string name="flow_flux_edit_name">画像編集</string>
 <string name="flow_flux_edit_about">写真のどこを変えるかを言葉で伝えます：「冬にして」「車を消して」。Snapdragon 8 Gen 3 以降で使えます。</string>
 <string name="flow_remove_bg_name">背景を削除</string>
-<string name="flow_remove_bg_about">写真の背景を透明にして PNG で保存します。髪や柔らかい輪郭はそのまま柔らかく残ります。Bria の RMBG 3.0、8 Gen 3 以降で使えます。</string>
+<string name="flow_remove_bg_about">写真の背景を透明にして PNG で保存します。髪や柔らかい輪郭はそのまま柔らかく残ります。どのスマホでも数秒です。</string>
 <string name="flow_snapref_name">1枚の画像からキャラクター</string>
-<string name="flow_snapref_about">画像のキャラクターを新しいシーンに描きます。Anima と SnapRef を使用します。髪と顔は保たれますが、服装は変わることがあるため、プロンプトに書いてください。</string>
+<string name="flow_snapref_about">画像のキャラクターを新しいシーンに描きます。Anima または MOSS-Image と SnapRef を使用します。髪と顔は保たれますが、服装は変わることがあるため、プロンプトに書いてください。</string>
 <string name="flow_t2v_name">テキストから動画</string>
 <string name="flow_t2v_about">プロンプトからクリップを作ります。デフォルトは Wan 2.2 Turbo（数分かかりますが格段に高品質）です。約30秒で2秒のクリップにするなら、動画ノードを Neodragon に切り替えてください。</string>
 <string name="flow_t2v_about_gen1">プロンプトから Wan 2.2 Turbo で短いクリップを作ります。</string>
@@ -1567,6 +1568,7 @@
 <string name="face_edit_failed">顔の編集に失敗しました。%1$s</string>
 <string name="palette_node_face_edit">顔を編集</string>
 <string name="palette_about_face_edit">画像の中の顔の笑顔、目、視線、口、頭の向きを調整します (LivePortrait)</string>
+<string name="palette_about_cutout">画像の背景を透明にします（BiRefNet）</string>
 <string name="references_title">参照画像</string>
 <string name="references_hint">編集時に読み取られますが、再描画はされない画像です。上の画像が画像 1 です；プロンプトで画像 2、3、4 と指定すると使えます。</string>
 <string name="references_full">ベース画像を含めて最大 %1$d 枚までです。</string>
@@ -1668,6 +1670,12 @@
 <string name="snapref_style_hint">画像の描き方だけを取り入れます。誰をどこに描くかはプロンプトに書いてください。キャラクターが描かれた画像が向いています。</string>
 <string name="knob_ref_strength">参照の強さ</string>
 <string name="hint_ref_strength">参照画像をどれだけ反映するか。1 が学習時の値で、低いほどプロンプトを優先します。変更するとモデルを再読み込みします（数秒）</string>
+<string name="cutout_about">画像から被写体を切り抜き、背景を透明にします。どのスマホでも数秒です。「背景を削除」、マスク編集の「被写体をマスク」ボタン、MOSS-Image のキャラクター参照が使います。</string>
+<string name="models_delete_cutout_body">%1$d MB を解放します。戻すには %2$d MB のダウンロードが必要です。「背景を削除」と「被写体をマスク」が再び求めます。</string>
+<string name="snapref_moss_about">LoRA なしで、1枚の画像から MOSS-Image に同じキャラクターを描かせます (SnapRef v4、作者 0ppxnhximxr、Apache 2.0)。ダウンロード後にアプリが一度だけ変換し、%1$d MB になります。</string>
+<string name="models_delete_snapref_moss_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。MOSS-Image にキャラクターの画像を渡すと再度要求されます。</string>
+<string name="snapref_moss_needs_chip">MOSS-Image のキャラクター参照には 8 Elite 以降が必要です。参照画像を外すと、参照なしでレンダリングできます</string>
+<string name="hint_ref_strength_moss">参照画像をどれだけ反映するか。初期値は 1.3 で、低いほどプロンプトを優先します。変更するとモデルを再読み込みします（数秒）</string>
 <string name="snapref_characters">キャラクター</string>
 <string name="snapref_one">1人</string>
 <string name="snapref_two">2人</string>

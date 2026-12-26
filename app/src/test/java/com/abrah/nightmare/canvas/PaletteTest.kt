@@ -30,10 +30,17 @@ class PaletteTest {
      * registered and this list is what guards the retirement.
      */
     @Test fun commonHoldsTheAgnosticNodes() = assertEquals(
-        // ⭐ 2026-10-15: the Video node (Motion transfer's driving clip) joined them; 2026-10-21 Face edit and Animate portrait (no checkpoint).
-        listOf("core.image", "core.prompt", "core.video", "core.output", "face.animate", "face.edit"),
+        // ⭐ 2026-10-15: the Video node (Motion transfer's driving clip) joined them; 2026-10-21 Face edit and Animate portrait (no checkpoint);
+        // 2026-12-26 Remove background (BiRefNet, no checkpoint either).
+        listOf("core.image", "core.prompt", "core.video", "core.output", "face.animate", "face.edit", "segment.cutout"),
         sections.getValue("common").map { it.single().name },
     )
+
+    /** ⚠ Remove background stood in English in every language: its card was not in the two lists of names. */
+    @Test fun everyCommonCardIsTranslated() {
+        for (type in sections.getValue("common").flatten()) assertTrue("${type.name} has no translated name", paletteNameRes(type) != null)
+        assertTrue(paletteAboutRes(com.abrah.nightmare.segment.CutoutNode) != null)
+    }
 
     /**
      * ⚠⚠ **`image.upscale` is DELETED, not hidden** — it is out of

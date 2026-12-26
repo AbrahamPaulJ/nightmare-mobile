@@ -141,7 +141,7 @@
     <string name="battery_body">这台手机的电池管理可能会在应用不在屏幕上时停止它，从而中断正在进行的生成，或卸载已加载的模型。允许它不受限制地运行即可避免这种情况。</string>
     <string name="battery_title">在后台继续生成</string>
     <string name="cd_pick_by_name">自动分割</string>
-    <string name="cd_auto_subject">为主体生成蒙版（RMBG 3.0）</string>
+    <string name="cd_auto_subject">为主体生成蒙版</string>
     <string name="cd_mask_picture">从图片载入蒙版：白色重绘，黑色保留</string>
     <string name="cd_redo_stroke">重做</string>
     <string name="embeddings_body">以文件形式保存的训练概念，而不是检查点，来自 Civitai 等网站的 .safetensors。在提示词中写出它的名字即可使用。</string>
@@ -155,6 +155,7 @@
     <string name="mask_pick_show">启用自动蒙版</string>
     <string name="mask_pick_working">正在读取图片…</string>
     <string name="mask_auto_working">正在用 RMBG 3.0 查找主体，大约 2 分钟</string>
+    <string name="mask_auto_working_quick">正在查找主体，只需几秒</string>
     <string name="mask_auto_download">请在“模型”中下载 %1$s，以便为主体生成蒙版</string>
     <string name="size_of_total">%1$s / %2$s</string>
     <string name="parser_loading">正在读取图片，第一次选择需要稍等…</string>
@@ -933,9 +934,9 @@
     <string name="flow_flux_edit_name">图像编辑</string>
     <string name="flow_flux_edit_about">用文字说明照片要改哪里：“改成冬天”“去掉那辆车”。需要骁龙 8 Gen 3 或更新芯片。</string>
     <string name="flow_remove_bg_name">移除背景</string>
-    <string name="flow_remove_bg_about">把照片的背景变为透明，保存为 PNG。头发和柔和的边缘依然柔和。Bria 的 RMBG 3.0，需要 8 Gen 3 或更新芯片。</string>
+    <string name="flow_remove_bg_about">把照片的背景变为透明，保存为 PNG。头发和柔和的边缘依然柔和。任何手机都只需几秒。</string>
     <string name="flow_snapref_name">一张图定角色</string>
-    <string name="flow_snapref_about">用 Anima 和 SnapRef 把你图片中的角色画进新场景。头发和脸保持一致；服装可能会变，请在提示词中描述。</string>
+    <string name="flow_snapref_about">用 Anima 或 MOSS-Image 和 SnapRef 把你图片中的角色画进新场景。头发和脸保持一致；服装可能会变，请在提示词中描述。</string>
     <string name="flow_t2v_name">文生视频</string>
     <string name="flow_t2v_about">提示词生成视频。默认使用 Wan 2.2 Turbo（需要几分钟，效果好得多）；将视频节点切换为 Neodragon 约 30 秒生成 2 秒。</string>
     <string name="flow_t2v_about_gen1">使用 Wan 2.2 Turbo 由提示词生成短视频。</string>
@@ -1553,6 +1554,7 @@
     <string name="face_edit_failed">人脸编辑失败。%1$s</string>
     <string name="palette_node_face_edit">人脸编辑</string>
     <string name="palette_about_face_edit">调整图片中人脸的微笑、眼睛、视线、嘴型和头部转动（LivePortrait）</string>
+    <string name="palette_about_cutout">将图片的背景变为透明（BiRefNet）</string>
     <string name="references_title">参考图</string>
     <string name="references_hint">编辑会读取但不重绘的图片。上方的图片是图 1；在提示词中写图 2、3 或 4 来使用它们。</string>
     <string name="references_full">连同底图最多 %1$d 张图片。</string>
@@ -1654,6 +1656,12 @@
     <string name="snapref_style_hint">只取图片的绘画方式。请在提示词中写明画谁、在哪里。有角色的图片效果最好。</string>
     <string name="knob_ref_strength">参考强度</string>
     <string name="hint_ref_strength">参考图的影响程度。1 为训练时的值，越低越听从提示词。修改后会重新加载模型，需要几秒</string>
+    <string name="cutout_about">几秒内把图片中的主体抠出来并让背景透明，任何手机都能用。“移除背景”、蒙版编辑器的“为主体生成蒙版”按钮和 MOSS-Image 的角色参考会用到它。</string>
+    <string name="models_delete_cutout_body">释放 %1$d MB。恢复需要下载 %2$d MB。“移除背景”和“为主体生成蒙版”会再次要求下载。</string>
+    <string name="snapref_moss_about">让 MOSS-Image 凭一张图片画出同一角色，无需 LoRA（SnapRef v4，作者 0ppxnhximxr，Apache 2.0）。下载后应用会转换一次，占用 %1$d MB。</string>
+    <string name="models_delete_snapref_moss_body">释放 %1$d MB。重新获取需要下载 %2$d MB。给 MOSS-Image 提供角色图片时会再次请求它。</string>
+    <string name="snapref_moss_needs_chip">MOSS-Image 的角色参考需要 8 Elite 或更新芯片。移除参考图即可不带参考生成</string>
+    <string name="hint_ref_strength_moss">参考图的影响程度。初始值为 1.3，越低越听从提示词。修改后会重新加载模型，需要几秒</string>
     <string name="snapref_characters">角色</string>
     <string name="snapref_one">一个</string>
     <string name="snapref_two">两个</string>

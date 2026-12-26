@@ -1555,8 +1555,8 @@ object BackendProcess {
                         // ⭐ MiniMax H3 Image the same (GitHub #149): `dit/100` reads the pictures as H3's reference blocks.
                         // ⚠ Not for its image to image ([ContextKey.plainStart]).
                         if (spec?.family == Family.FLUX3 || (spec?.family == Family.H3IMAGE && !plainStart)) put("NM_DIT_NATIVE_EDIT", "1")
-                        // ⭐ SnapRef on Anima (`dit/190`, [ContextKey.snapRef]): the adapter, and the backend's leave to pass a reference.
-                        if (snapRef > 0) putAll(SnapRef.env(context, snapRef, snapRefStrength, snapRefStyle, hc.arch))
+                        // ⭐ SnapRef on Anima (`dit/190`) and MOSS (`dit/280`, [ContextKey.snapRef]): the adapter, and the backend's leave to pass a reference.
+                        if (snapRef > 0) putAll(SnapRef.env(context, snapRef, snapRefStrength, snapRefStyle, hc.arch, spec?.family))
                         // ⭐⭐ Anima, on ANY chip: every fusion but `MUL_MAT_ADD` (ggml-hexagon's bit 8;
                         // 246 = the other six). That fusion computes Anima's adds wrong and the picture
                         // comes back black. ⚠ It replaced `OPFILTER=ADD` (1.6.141–145), which was right

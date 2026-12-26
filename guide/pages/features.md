@@ -99,7 +99,7 @@ Image to image still run there with an imported SDXL MNN model, on the GPU or CP
   node's **mask** input: white is redone, black is kept.
 - **Tap to select**: tap an object and the mask follows its outline (Segment Anything 2.1). **Save cut-out** saves the selection as a picture with a transparent background.
 - **Character from one picture** (SnapRef v3 on Anima): the character of one picture drawn in a new scene, with no LoRA to train or find. Hair and face hold; outfits can change. Choose Two under Characters to put a second character, from a picture of its own, in the same scene; tap either picture to crop it to its one character. Or take only its art style, and set how much the picture counts. 8 Gen 2 and newer (experimental below the 8 Elite), for non-commercial use.
-- **Remove background** (RMBG 3.0, Bria's 8B background remover): a flow that gives a photo a transparent background with hair and soft edges kept, and a button in the mask editor that masks the whole subject. About 2 minutes on an 8 Elite; 8 Gen 3 and newer with 12 GB.
+- **Remove background** (BiRefNet, 182 MB): a flow that gives a photo a transparent background with hair and soft edges kept, and a button in the mask editor that masks the whole subject. A few seconds, on any phone. Bria's 8B RMBG 3.0 does the same on an 8 Gen 3 and newer with 12 GB, in about 2 minutes on an 8 Elite.
 - **Auto mask by name**: Clothes, Face, Hair, Shoes or Bag, found in every new photo.
 - **Add Objects**: paste an object from another photo; only its edges are repainted.
 - **Image editing**: FLUX.2 Klein, FLUX.3 Klein, Qwen Image, Fibo 2.0 Edit or MiniMax H3 Image re-render a photo to follow a prompt, with up to three reference pictures (images 2 to 4), added from a References row or wired in.

@@ -184,10 +184,11 @@
     <string name="segmenter_loading">Loading the segmenter. The first tap on a picture takes a moment…</string>
     <string name="parser_loading">Reading the picture. The first pick takes a moment…</string>
     <string name="cd_pick_by_name">Auto segment</string>
-    <string name="cd_auto_subject">Mask the subject (RMBG 3.0)</string>
+    <string name="cd_auto_subject">Mask the subject</string>
     <string name="cd_mask_picture">Mask from a picture: white is repainted, black is kept</string>
     <string name="mask_pick_working">Reading the picture…</string>
     <string name="mask_auto_working">Finding the subject with RMBG 3.0. About 2 minutes</string>
+    <string name="mask_auto_working_quick">Finding the subject. A few seconds</string>
     <string name="mask_auto_download">Download %1$s in Models to mask the subject</string>
     <string name="mask_pick_hint">Pick what to repaint. Tap a chip again to let it go. This flow remembers your choice and applies it to every new photo.</string>
     <string name="mask_pick_show">Enable auto mask</string>
@@ -962,9 +963,9 @@
     <string name="flow_flux_edit_name">Image edit</string>
     <string name="flow_flux_edit_about">Say what to change in your photo: \"make it winter\", \"remove the car\". Snapdragon 8 Gen 3 or newer.</string>
     <string name="flow_remove_bg_name">Remove background</string>
-    <string name="flow_remove_bg_about">A photo with its background made transparent, saved as a PNG. Hair and soft edges stay soft. RMBG 3.0 by Bria, on an 8 Gen 3 or newer.</string>
+    <string name="flow_remove_bg_about">A photo with its background made transparent, saved as a PNG. Hair and soft edges stay soft. A few seconds on any phone.</string>
     <string name="flow_snapref_name">Character from one picture</string>
-    <string name="flow_snapref_about">Draw the character of your picture in a new scene, with Anima and SnapRef. Hair and face hold; the outfit can change, so describe it in the prompt.</string>
+    <string name="flow_snapref_about">Draw the character of your picture in a new scene, with Anima or MOSS-Image and SnapRef. Hair and face hold; the outfit can change, so describe it in the prompt.</string>
     <string name="flow_t2v_name">Text to video</string>
     <string name="flow_t2v_about">A prompt into a clip. Wan 2.2 Turbo by default (minutes, much better); switch the video node to Neodragon for 2 s in about 30 s.</string>
     <string name="flow_t2v_about_gen1">A prompt into a short clip with Wan 2.2 Turbo.</string>
@@ -1586,6 +1587,7 @@
     <string name="face_edit_failed">Face edit failed. %1$s</string>
     <string name="palette_node_face_edit">Face edit</string>
     <string name="palette_about_face_edit">smile, eyes, gaze, mouth and head turn on the faces in a picture (LivePortrait)</string>
+    <string name="palette_about_cutout">the picture with its background made transparent (BiRefNet)</string>
     <string name="references_title">References</string>
     <string name="references_hint">Pictures the edit reads but does not redraw. The picture above is image 1; name image 2, 3 or 4 in the prompt to use one.</string>
     <string name="references_full">Up to %1$d pictures in all, the base one included.</string>
@@ -1687,6 +1689,12 @@
     <string name="snapref_style_hint">Only how the picture is drawn. In the prompt, say who is in the new picture and where. A picture with a character in it works best.</string>
     <string name="knob_ref_strength">Reference strength</string>
     <string name="hint_ref_strength">How much the reference picture counts. 1 is as trained, lower leaves more to the prompt. A change reloads the model, a few seconds</string>
+    <string name="cutout_about">Cuts the subject out of a picture and makes the background transparent, in a few seconds on any phone. Remove background, the mask editor\'s Mask the subject button and a character reference on MOSS-Image use it.</string>
+    <string name="models_delete_cutout_body">Frees %1$d MB. Getting it back is a %2$d MB download. Remove background and Mask the subject will ask for it again.</string>
+    <string name="snapref_moss_about">Lets MOSS-Image draw a character from one picture, with no LoRA (SnapRef v4 by 0ppxnhximxr, Apache 2.0). After the download the app converts it once to %1$d MB.</string>
+    <string name="models_delete_snapref_moss_body">Frees %1$d MB. Getting it back is a %2$d MB download. MOSS-Image will ask for it again when you give it a character picture.</string>
+    <string name="snapref_moss_needs_chip">A character reference on MOSS-Image needs an 8 Elite or newer. Remove the reference picture to render without it</string>
+    <string name="hint_ref_strength_moss">How much the reference picture counts. 1.3 is where it starts, lower leaves more to the prompt. A change reloads the model, a few seconds</string>
     <string name="snapref_characters">Characters</string>
     <string name="snapref_one">One</string>
     <string name="snapref_two">Two</string>

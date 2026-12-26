@@ -91,10 +91,10 @@ paste onto something else.
 
 ### Mask the subject
 
-On an 8 Gen 3 or newer with 12 GB of RAM, the mask editor has a **sparkle** button. Tap it and
-**RMBG 3.0** finds the photo's subject, people, animals or things, and masks all of it, with hair
-and other soft edges kept soft. It takes about 2 minutes the first time on each photo (it is an 8B
-model; download **RMBG 3.0** in **Models** first, 4.9 GB beside Fibo 2.0 Edit Turbo). Tap it again to
+The mask editor has a **sparkle** button. Tap it and the app finds the photo's subject, people, animals
+or things, and masks all of it, with hair and other soft edges kept soft. It takes a few seconds the first time
+on each photo, on any phone. Download the **Background Remover (BiRefNet)** in **Models**, **Tools** first (182 MB). If you
+have only [RMBG 3.0](remove-background.md#the-large-one-rmbg-30), that one is used, about 2 minutes. Tap it again to
 take the mask away, or **Invert** to repaint the background instead of the subject. **Save
 cut-out** saves the subject with its background removed. To do only that, use the
 [Remove background](remove-background.md) flow.

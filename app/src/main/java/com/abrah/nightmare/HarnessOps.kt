@@ -373,6 +373,10 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             "interp_install" -> interpInstall()
             "wholebody_install" -> wholeBodyInstall()
             "snapref_install" -> snapRefInstall()
+            "snapref_moss_install" -> mossSnapRefInstall()
+            // ⭐ Remove background's BiRefNet, headless and timed: `cutout <file>[,<file>...]` writes `files/cutout/<name>_cut.png` and `_matte.png`.
+            "cutout_install" -> cutoutInstall()
+            "cutout" -> cutoutProbe(arg)
             "detailer_install" -> detailerInstall()
             // ⭐ The content filter, headless (`docs/ALPHA.md` §3): `filter on|off`, `filter_install`, and
             // `filter_score <file>[,<file>...]` (scores and ms per picture, the cost ALPHA asks to measure).
@@ -4827,6 +4831,58 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 SnapRef.install(ctx, onProgress = { p -> if (p.total <= 0) say("  ${p.phase}") })
             }
             say("  ok   ${SnapRef.bytesOnDisk(ctx)} B at ${SnapRef.dir(ctx).absolutePath}, installed=${SnapRef.isInstalled(ctx, 2)}")
+        } catch (e: Throwable) {
+            say("  FAIL ${e.javaClass.simpleName}: ${e.message}", bad = true)
+        }
+    }
+
+    private suspend fun cutoutInstall() {
+        val c = com.abrah.nightmare.segment.Cutout
+        say("cutout_install: ${c.LABEL}, ${c.BYTES} B")
+        try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                c.install(ctx, onProgress = { p -> if (p.total <= 0) say("  ${p.phase}") })
+            }
+            say("  ok   ${c.bytesOnDisk(ctx)} B at ${c.dir(ctx).absolutePath}")
+        } catch (e: Throwable) {
+            say("  FAIL ${e.javaClass.simpleName}: ${e.message}", bad = true)
+        }
+    }
+
+    /** ⭐ `cutout <file>[,<file>...]`: each picture's matte and cut-out, with the ms each took (every one opens the model). */
+    private suspend fun cutoutProbe(arg: String?) {
+        val paths = arg?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        if (paths.isEmpty()) return say("cutout: give --es arg <file>[,<file>...]", bad = true)
+        val out = java.io.File(ctx.getExternalFilesDir(null), "cutout").apply { mkdirs() }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            for (path in paths) {
+                val bmp = android.graphics.BitmapFactory.decodeFile(path)
+                if (bmp == null) { say("  $path: not a picture", bad = true); continue }
+                try {
+                    val t0 = android.os.SystemClock.elapsedRealtime()
+                    val matte = com.abrah.nightmare.segment.Cutout.matte(ctx, bmp)
+                    val t1 = android.os.SystemClock.elapsedRealtime()
+                    val cut = Matte.cut(bmp, matte)
+                    val t2 = android.os.SystemClock.elapsedRealtime()
+                    val name = java.io.File(path).nameWithoutExtension
+                    java.io.File(out, "${name}_matte.png").outputStream().use { matte.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                    java.io.File(out, "${name}_cut.png").outputStream().use { cut.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                    say("  $name ${bmp.width}x${bmp.height}: matte ${t1 - t0} ms, cut ${t2 - t1} ms, matte ${matte.width}x${matte.height}")
+                } catch (e: Throwable) {
+                    say("  $path: FAIL ${e.javaClass.simpleName}: ${e.message}", bad = true)
+                }
+            }
+            say("cutout: done")
+        }
+    }
+
+    private suspend fun mossSnapRefInstall() {
+        say("snapref_moss_install: ${MossSnapRef.LABEL}, ${MossSnapRef.BYTES} B")
+        try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                MossSnapRef.install(ctx, onProgress = { p -> if (p.total <= 0) say("  ${p.phase}") })
+            }
+            say("  ok   ${MossSnapRef.bytesOnDisk(ctx)} B at ${MossSnapRef.dir(ctx).absolutePath}, installed=${MossSnapRef.isInstalled(ctx)}")
         } catch (e: Throwable) {
             say("  FAIL ${e.javaClass.simpleName}: ${e.message}", bad = true)
         }
