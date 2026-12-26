@@ -15,7 +15,7 @@ make_it() {  # tree out
 }
 make_it "$1" $W/old; make_it "$2" $W/new
 want() {  # case, the tiles computed, whether the bytes are today's
-  local o n s=no; o=$(NM_VAE_DECODE_WHOLE=2000 $W/old $1 | head -1); n=$(NM_VAE_DECODE_WHOLE=2000 $W/new $1); [ "$o" = "$(head -1 <<< "$n")" ] && s=yes
+  local o n s=no; o=$(NM_VAE_DECODE_WHOLE=${KEEP:-2000} $W/old $1 | head -1); n=$(NM_VAE_DECODE_WHOLE=${KEEP:-2000} $W/new $1); [ "$o" = "$(head -1 <<< "$n")" ] && s=yes
   [ "$o" = "$($W/new $1)" ] || { echo "$1: without the switch not as before: $o | $($W/new $1)"; BAD=1; }
   if [[ "$(head -1 <<< "$n")" == "$1: $2 "* ]] && [ $s = $3 ]; then echo "ok $n"; else echo "WRONG, expected $2 (as today: $3), today $o, now $n"; BAD=1; fi
 }
@@ -34,6 +34,11 @@ want small "1x[24x20]" no
 want one "1x[16x16]" yes
 want moss "1x[40x52]" no
 want untiled "1x[64x64]" yes
+# The app's 1500 MB: two large tiles from 3160 MB free, 512 px tiles from 2164, below that (an 8 GB phone with an edit in memory) today's tiles.
+KEEP=1500 want app2 "2x[64x40]" no
+KEEP=1500 want app512 "9x[32x32]" no
+KEEP=1500 want app512least "9x[32x32]" no
+KEEP=1500 want app8gb "25x[16x16]" yes
 for c in other encode preview; do  # untouched, whatever they do today
   o=$(NM_VAE_DECODE_WHOLE=2000 $W/old $c); n=$(NM_VAE_DECODE_WHOLE=2000 $W/new $c); if [ -n "$o" ] && [ "$o" = "$n" ]; then echo "ok, untouched: $n"; else echo "WRONG $c: $o | $n"; BAD=1; fi; done
 [ "$(NM_VAE_DECODE_WHOLE=2000 $W/new plain | head -1 | cut -d' ' -f3)" = "$(NM_VAE_DECODE_WHOLE=2000 $W/new untiled | head -1 | cut -d' ' -f3)" ] || { echo "whole is not the untiled decode"; BAD=1; }

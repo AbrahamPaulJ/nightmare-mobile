@@ -40,6 +40,7 @@ int main(int argc, char** argv) {
     const std::string c = argc > 1 ? argv[1] : "";
     int w = 64, h = 64, tile = 16; SDVersion v = VERSION_FLUX2_KLEIN; bool encode = false, silent = false, on = true; int64_t free_mb = 1 << 20, refuse = 1 << 30;
     if (c == "room") free_mb = 4657; else if (c == "less") free_mb = 4656; else if (c == "tight") free_mb = 3659; else if (c == "none") free_mb = 2663;
+    else if (c == "app2") free_mb = 3160; else if (c == "app512") free_mb = 3159; else if (c == "app512least") free_mb = 2164; else if (c == "app8gb") free_mb = 2163;
     else if (c == "unknown") free_mb = -1; else if (c == "refused") refuse = 64 * 40; else if (c == "refused2") refuse = 1024; else if (c == "refused3") refuse = 256; else if (c == "never") refuse = 0;
     else if (c == "wide") { w = 84; h = 60; free_mb = 4500; } else if (c == "tall") { w = 60; h = 84; }
     else if (c == "small") { w = 24; h = 20; } else if (c == "one") { w = 16; h = 16; }
