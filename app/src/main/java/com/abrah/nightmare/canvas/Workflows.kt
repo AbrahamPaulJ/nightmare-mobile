@@ -643,10 +643,10 @@ val RECIPES: List<Recipe> = listOf(
     // after the two edits. ⚠ Not in the other build flavour ([RECIPES] drops it): Anima's adapter is non-commercial.
     Recipe(
         SNAPREF, "Character from one picture",
-        "Draw the character of your picture in a new scene, with Anima and SnapRef. Hair and face hold; the outfit can " +
+        "Draw the character of your picture in a new scene, with Anima or MOSS-Image and SnapRef. Hair and face hold; the outfit can " +
             "change, so describe it in the prompt.",
         ::snapRefWorkflow,
-        families = com.abrah.nightmare.Family.entries.filter { com.abrah.nightmare.SnapRef.takes(it, inpaint = false) }.toSet(),
+        families = setOf(com.abrah.nightmare.Family.ANIMA_DIT, com.abrah.nightmare.Family.MOSS),
         minArch = com.abrah.nightmare.SnapRef.MIN_ARCH,
         section = EDIT,
         labelRes = R.string.flow_snapref_name,
@@ -982,8 +982,7 @@ private const val SNAPREF_PROMPT_MOSS =
 
 /** ⚠ An unknown chip counts as able, as [Recipe.runsOnDevice] has it. */
 private fun mossCharacterHere(caps: com.abrah.nightmare.DeviceProbe.Caps = com.abrah.nightmare.DeviceProbe.caps()): Boolean =
-    com.abrah.nightmare.SnapRef.takes(com.abrah.nightmare.Family.MOSS, inpaint = false) &&
-        (!caps.known || com.abrah.nightmare.SnapRef.runsOn(caps, family = com.abrah.nightmare.Family.MOSS))
+    !caps.known || com.abrah.nightmare.SnapRef.runsOn(caps, family = com.abrah.nightmare.Family.MOSS)
 
 /** ⭐ The family [snapRefWorkflow] opens with: the selected model's where it can, else one that is installed, Anima first. */
 private fun characterFamily(): com.abrah.nightmare.Family {

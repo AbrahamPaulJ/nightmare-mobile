@@ -33,7 +33,7 @@ FLUX.2, Z-Image, Qwen Image, SDXL, Ideogram 4, Wan 2.2 video and over 50 more mo
   from CivitAI and Hugging Face, inside the app, or install [Mr.J's](https://huggingface.co/Mr-J-369) (the author of Fancy AI) phone builds from their own tab.
 - **The desktop toolbox**: inpaint and outpaint, tap to select (Segment Anything), ControlNet, IP-Adapter,
   LoRAs, hires fix, Fix faces and hands (ADetailer), editing by instruction (FLUX.2 Klein, Qwen Image,
-  Fibo 2.0, MiniMax H3 Image), background removal (BiRefNet on any phone, RMBG 3.0), one or two characters from a picture each (SnapRef on Anima, no LoRA), upscalers, seed, setting and prompt batches as grids, and A1111 `parameters` in every saved PNG.
+  Fibo 2.0, MiniMax H3 Image), background removal (BiRefNet on any phone, RMBG 3.0), one or two characters from a picture each (SnapRef on Anima, one character on MOSS-Image, no LoRA), upscalers, seed, setting and prompt batches as grids, and A1111 `parameters` in every saved PNG.
   A picture described as a prompt, and a short idea written up as a full one, by Qwen3-VL 4B on the phone.
 - **Offline and private**: nothing is uploaded, and an optional content filter (Settings, Results) holds back
   nudity on the phone. A local API (off by default) also speaks AUTOMATIC1111's

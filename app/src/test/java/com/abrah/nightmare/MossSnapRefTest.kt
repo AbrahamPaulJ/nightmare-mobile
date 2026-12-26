@@ -227,7 +227,6 @@ class MossSnapRefTest {
 
     @Test
     fun `MOSS takes one picture and a strength that starts at 1,3`() {
-        assumeTrue("shut in this version", MossSnapRef.OPEN)
         assertEquals(listOf("reference"), moss.inputs.map { it.name }.filter { it.startsWith("reference") })
         assertEquals("1.3", moss.widgets.single { it.name == SnapRef.STRENGTH }.default)
         assertTrue("no art style and no second character", moss.widgets.none { it.name == SnapRef.TAKES })
@@ -241,7 +240,6 @@ class MossSnapRefTest {
 
     @Test
     fun `a blank strength is 1,3 at the engine, and 1 is said`() {
-        assumeTrue("shut in this version", MossSnapRef.OPEN)
         val plain = moss.contextKey(node(wired = false))!!
         for (blank in listOf(null, "", "x", "0", "3")) {
             val key = moss.contextKey(if (blank == null) node() else node("ref_strength" to blank))!!
@@ -330,7 +328,6 @@ class MossSnapRefTest {
 
     @Test
     fun `an 8 Elite or newer, and Run offers MOSS's own download`() {
-        assumeTrue("shut in this version", MossSnapRef.OPEN)
         fun on(arch: Int, soc: String) = SnapRef.runsOn(elite.copy(arch = arch, soc = soc), family = Family.MOSS)
         assertTrue(on(79, "SM8750") && on(81, "SM8850"))
         assertFalse("its smaller map has not run it", on(75, "SM8650") || on(73, "SM8550"))
@@ -346,7 +343,6 @@ class MossSnapRefTest {
 
     @Test
     fun `the character flow opens with the selected MOSS model, where the chip runs it`() {
-        assumeTrue("shut in this version", MossSnapRef.OPEN)
         val r = RECIPES.single { it.id == SNAPREF }
         val spec = ModelCatalog.byId("moss_image_4step")!!
         SelectedModel.set(app, spec.id)

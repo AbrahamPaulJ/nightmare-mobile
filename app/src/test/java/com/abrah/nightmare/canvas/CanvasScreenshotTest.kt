@@ -1546,10 +1546,7 @@ open class ReferenceInspectorScreenshotTest {
     @Test @Config(qualifiers = "+h1750dp") fun animaSecondReferenceTab() = characters("anima-popup-reference-two", "reference" to "image", "reference_2" to "image_2", tab = 1)
 
     /** ⭐ MOSS-Image's reference: a strength that starts at 1.3, and neither Art style nor a second character. */
-    @Test fun mossCharacter() {
-        org.junit.Assume.assumeTrue("shut in this version", com.abrah.nightmare.MossSnapRef.OPEN)
-        characters("moss-character", "reference" to "image", type = "moss.sample", model = "moss_image_4step")
-    }
+    @Test fun mossCharacter() = characters("moss-character", "reference" to "image", type = "moss.sample", model = "moss_image_4step")
 
     private fun characters(name: String, vararg pictures: Pair<String, String>, second: Boolean = true, tab: Int? = null, params: Map<String, String> = emptyMap(),
         type: String = "animadit.sample", model: String = "anima_turbo_1_1") =

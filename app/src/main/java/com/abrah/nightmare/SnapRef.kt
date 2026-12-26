@@ -106,7 +106,7 @@ object SnapRef {
 
     /** ⭐ Whether [family] has a `reference` port for it. ⚠ The NPU DiT only: the QNN Anima is a fixed graph. */
     fun takes(family: Family, inpaint: Boolean, inBuild: Boolean = this.inBuild): Boolean =
-        inBuild && (family == Family.ANIMA_DIT || (family == Family.MOSS && MossSnapRef.OPEN)) && !inpaint
+        inBuild && (family == Family.ANIMA_DIT || family == Family.MOSS) && !inpaint
 
     /** ⭐ …and a second character, or an art style instead of one: Anima's alone. */
     fun takesMore(family: Family, inpaint: Boolean): Boolean = takes(family, inpaint) && family == Family.ANIMA_DIT

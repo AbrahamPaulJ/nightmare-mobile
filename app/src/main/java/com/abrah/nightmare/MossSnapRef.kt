@@ -15,13 +15,6 @@ import java.io.IOException
  */
 object MossSnapRef {
 
-    /**
-     * ⚠⚠ The one switch of the whole way in: the port, its settings, the flow, the download's card, Run's offer, the Local API ([SnapRef.takes]
-     * asks it, everything else asks that). Shut until the bundled engine has `dit/280`: without it the picture does nothing.
-     * ⭐ To open it with that engine, revert the commit that shut it: the texts, NOTICE and MossCharacterShutTest go with it.
-     */
-    val OPEN: Boolean = false
-
     private const val TAG = "MossSnapRef"
 
     const val ID = "snapref_moss"
@@ -77,7 +70,6 @@ object MossSnapRef {
     fun install(
         context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false },
     ) {
-        check(OPEN) { "$LABEL is not in this version" }
         installing = true
         try {
             Fp8Adapter.install(LABEL, URL, BYTES, file(context), FILE_BYTES, onProgress, isCancelled, ::convert)
