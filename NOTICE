@@ -753,6 +753,14 @@ SnapRef v3 (Anima's character from one picture)
     The engine's reading of it (backend-patches/dit/190) follows the author's ComfyUI node,
     https://github.com/ArcAnima/SnapRef, Apache 2.0.
 
+SnapRef v4 for MOSS-Image (a character from one picture)
+    0ppxnhximxr
+    https://huggingface.co/0ppxnhximxr/SnapRef-Moss-v4
+    Apache 2.0. Downloaded from its own repository at the user's request; the phone keeps
+    the one-character part of it, converted. Not re-hosted and not part of the app itself.
+    The engine's reading of it (backend-patches/dit/280) follows the author's ComfyUI node,
+    https://github.com/ArcAnima/SnapRef, Apache 2.0.
+
 DWPose (RTMPose-L wholebody: the body, hands and face for the openpose
 ControlNet and for Motion transfer)
     IDEA Research (Yang et al.)
