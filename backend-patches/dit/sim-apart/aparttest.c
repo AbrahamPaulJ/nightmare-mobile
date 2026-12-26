@@ -74,11 +74,14 @@ static void out16(void) {
             free(y);
         }
     }
+    // called through a pointer, so compiled as in the library: inlined here, clang moved a qf32 value with a plain register copy, which loses
+    // its last bit on v79 (without 291 128 of 1024 values were not the exact fp16 -> f32 conversion; the library's function has no such copy)
+    void (* volatile scattered)(float *, const __fp16 *, uint32_t, uint32_t, uint32_t, uint32_t, const struct mmid_row_mapping *, uint32_t, uint32_t, size_t, size_t, uint32_t) = transfer_output_chunk_fp16_to_fp32_scattered;
     struct mmid_row_mapping map[M];
     for (int i = 0; i < M; i++) { map[i].i1 = (i * 13) % M; map[i].i2 = i % 2; }
     for (int cne = 63; cne <= 64; cne++) {
         float * y = room(2 * S * M * 4);
-        transfer_output_chunk_fp16_to_fp32_scattered(y, t, 0, 0, M, N, map, 0, M, S * 4, S * M * 4, cne);
+        scattered(y, t, 0, 0, M, N, map, 0, M, S * 4, S * M * 4, cne);
         tell("out16-scattered", cne, 0, 0, y, 2 * S * M * 4);
         free(y);
     }
