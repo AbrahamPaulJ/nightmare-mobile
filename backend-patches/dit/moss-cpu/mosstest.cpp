@@ -1,7 +1,8 @@
 // dit/176 without a phone: one MOSS-Image block as sd.cpp builds it for a backend that takes MUL_MAT_EX (the rules of ggml-hexagon's
 // ggml_hexagon_supported_mul_mat_ex, v79), computed on the CPU. The CPU backend has no heads and no weight scale in that op, so it and
 // every plain product run as f32 loops here: fused and separate graphs then differ by rounding alone, and by anything wired wrong.
-//   mosstest <layout: split|qkv> <weight: q4_0|q8_0|fp8|fp8row> <n_lora 0..4> <lora keys: parts|whole|q8|lokr> <refs 0|1> <out.bin>
+//   mosstest <layout: split|qkv> <weight: q4_0|q8_0|fp8|fp8row> <n_lora 0..4> <lora keys: parts|whole|q8|lokr> <refs 0|1|2> <out.bin>
+//   refs 1: an edit's references (dit/047); 2: a kept reference the image reads (dit/280)
 // Prints one line of op counts and, with DUMP=1, the graph. BAD=scale|part|slice breaks the fused op on purpose.
 #include <csignal>
 #include <sys/prctl.h>
@@ -239,7 +240,8 @@ static void no_dumps() {
 int main(int argc, char** argv) {
     no_dumps();
     GGML_ASSERT(argc == 7);
-    const bool split = !strcmp(argv[1], "split"), rowscale = !strcmp(argv[2], "fp8row"), fp8 = !strncmp(argv[2], "fp8", 3), refs = atoi(argv[5]);
+    const bool split = !strcmp(argv[1], "split"), rowscale = !strcmp(argv[2], "fp8row"), fp8 = !strncmp(argv[2], "fp8", 3);
+    const int refs = atoi(argv[5]);
     const ggml_type wt = fp8 ? GGML_TYPE_F8_E4M3 : !strcmp(argv[2], "q8_0") ? GGML_TYPE_Q8_0 : GGML_TYPE_Q4_0;
     const int n_lora = atoi(argv[3]);
     const std::string keys = argv[4];
@@ -324,7 +326,37 @@ int main(int argc, char** argv) {
     auto pe = ggml_new_tensor_4d(c, GGML_TYPE_F32, 2, 2, HD / 2, M);
     memcpy(pe->data, pd.data(), pd.size() * 4);
     ggml_tensor *rk = nullptr, *rv = nullptr;
-    auto y = refs ? block.forward(&ctx, x, pe, mod, nullptr, nullptr, &rk, &rv) : nullptr;
+    auto y = refs == 1 ? block.forward(&ctx, x, pe, mod, nullptr, nullptr, &rk, &rv) : nullptr;
+#if __has_include("model/diffusion/moss_snapref.hpp")
+    if (refs == 2) {  // dit/280: one pass keeps its k and v, the next one's first 40 tokens read them with a draw LoRA of their own
+        auto draw = std::make_shared<LoraModel>("draw", cpu, cpu, nullptr, 0, VERSION_MOSS_IMAGE);
+        auto read = std::make_shared<LoraModel>("read", cpu, cpu, nullptr, 0, VERSION_MOSS_IMAGE);
+        MossSnapRef::Tap kept, tap;
+        auto pair = [&](const std::string& n, LoraModel& lm) {
+            MossSnapRef::Pair p = {ggml_new_tensor_2d(pc, GGML_TYPE_BF16, DIM, 64), ggml_new_tensor_2d(pc, GGML_TYPE_BF16, 64, DIM), 1.f};
+            fill(p.down, 0.05f, nullptr); fill(p.up, 0.05f, nullptr);
+            lm.lora_tensors["lora." + pre + n + ".weight.lora_down"] = p.down;
+            lm.lora_tensors["lora." + pre + n + ".weight.lora_up"]   = p.up;
+            return p;
+        };
+        tap.draw_q = pair(".proj.q", *draw); tap.draw_o = pair(".proj.o", *draw);
+        for (auto n : {".proj.q", ".proj.k", ".proj.v", ".proj.o"}) pair(n, *read);
+        read->preprocess_lora_tensors(names);
+        auto user = ctx.weight_adapter;
+        auto reader = loras; reader.push_back(read);
+        ctx.weight_adapter = std::make_shared<MultiLoraAdapter>(reader);
+        kept.record = true;
+        block.forward(&ctx, x, pe, mod, nullptr, nullptr, nullptr, nullptr, &kept);
+        GGML_ASSERT(kept.ok);
+        ctx.weight_adapter = user;
+        tap.k = kept.k; tap.v = kept.v; tap.layout = kept.layout; tap.image = 40;
+        auto with = loras; with.push_back(draw);
+        auto x2 = ggml_new_tensor_3d(c, GGML_TYPE_F32, DIM, M, 1);
+        for (int i = 0; i < DIM * M; i++) ((float*)x2->data)[i] = gauss(1.f);
+        y = block.forward(&ctx, x2, pe, mod, nullptr, nullptr, nullptr, nullptr, &tap, std::make_shared<MultiLoraAdapter>(with));
+        GGML_ASSERT(tap.ok);
+    } else
+#endif
     y = block.forward(&ctx, refs ? y : x, pe, mod, rk, rv);
 
     compute_and_report(c, y, loras, argv[6]);

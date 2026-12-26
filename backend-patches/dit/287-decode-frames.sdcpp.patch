@@ -1,0 +1,359 @@
+nightmare (dit/287): Wan's clip is decoded in finished 8-bit frames and never held as a whole in floats: 1.3 GB less at 1280x704 and 5 s, at the
+moment where 12 GB phones ran out. All tiles of one time window come before the next window. The same bytes. NM_DECODE_FRAMES=0 = as before.
+Test: tests/287-decode-frames.
+
+diff --git a/src/model/vae/tae.hpp b/src/model/vae/tae.hpp
+index 77726e1..453e509 100644
+--- a/src/model/vae/tae.hpp
++++ b/src/model/vae/tae.hpp
+@@ -878,6 +878,12 @@ struct TinyVideoAutoEncoder : public VAE {
+         return direction == VAETemporalDirection::DECODE && !sd_version_is_minimax_h3(version);
+     }
+ 
++    // nightmare (dit/287): not where wanvae may take the clip (dit/232)
++    bool can_decode_frames(const sd::Tensor<float>& x, const sd_tiling_params_t& tiling_params, bool circular) const override {
++        return tiling_params.temporal_tiling && !circular && x.dim() == 5 && x.shape()[2] > 1 && supports_temporal_tiling(VAETemporalDirection::DECODE) &&
++               !(taehv.z_channels == WanNpuVae::CH && WanNpuVae::configured());
++    }
++
+     int get_temporal_tile_output_scale(VAETemporalDirection direction) const override {
+         SD_UNUSED(direction);
+         int scale = 1;
+diff --git a/src/model/vae/vae.hpp b/src/model/vae/vae.hpp
+index 1f25915..7cc7d42 100644
+--- a/src/model/vae/vae.hpp
++++ b/src/model/vae/vae.hpp
+@@ -1,6 +1,8 @@
+ #ifndef __SD_MODEL_VAE_VAE_HPP__
+ #define __SD_MODEL_VAE_VAE_HPP__
+ 
++#include <functional>
++
+ #include "core/tensor_ggml.hpp"
+ #include "model/common/block.hpp"
+ #include "model/vae/vae_tiling.hpp"
+@@ -320,6 +322,73 @@ public:
+         return std::move(output);
+     }
+ 
++    // nightmare (dit/287): a clip handed over in finished frames, [W, H, frames, channels, 1] in 0..1 and in order, instead of all of it in floats
++    // (1.3 GB at 1280x704 and 5 s). Every tile is decoded by itself, so all the tiles of one time window can come before the next window: the bits
++    // are those of decode(). Only for a decoder whose tiles know nothing of each other.
++    using FrameSink = std::function<void(sd::Tensor<float>& frames, int64_t first)>;
++
++    virtual bool can_decode_frames(const sd::Tensor<float>& x, const sd_tiling_params_t& tiling_params, bool circular) const {
++        SD_UNUSED(x);
++        SD_UNUSED(tiling_params);
++        SD_UNUSED(circular);
++        return false;
++    }
++
++    bool decode_frames(int n_threads, const sd::Tensor<float>& x, const sd_tiling_params_t& tiling_params, const FrameSink& sink) {
++        const auto way         = VAETemporalDirection::DECODE;
++        const int output_scale = get_temporal_tile_output_scale(way);
++        auto config            = resolve_vae_temporal_tiling_config(tiling_params, get_default_temporal_tile_frames(way), get_default_temporal_tile_overlap(way));
++        if (output_scale > 1 && config.overlap == 0 && x.shape()[2] > config.tile_frames) {
++            LOG_WARN("%s temporal decode requires at least one overlapping latent frame; using overlap=1", get_desc().c_str());
++            config.overlap = 1;
++        }
++        const auto plan = make_vae_temporal_tile_plan(x.shape()[2], config);
++        const int scale = get_scale_factor();
++        float overlap   = 0.f;
++        int size_x = 0, size_y = 0;
++        if (tiling_params.enabled) {
++            get_tile_sizes(size_x, size_y, overlap, tiling_params, x.shape()[0], x.shape()[1]);
++            pretty_progress(0, (int)plan.tiles.size(), 0.0f);
++        }
++        std::vector<VAEFrameCarry> carry;  // one for each tile of the picture
++        bool ok = true;
++        for (const auto& tile : plan.tiles) {
++            const int64_t t0 = ggml_time_ms();
++            size_t place     = 0;
++            auto one         = [&](const sd::Tensor<float>& input) -> sd::Tensor<float> {
++                auto window = _compute(n_threads, input, true);
++                if (window.empty()) {
++                    LOG_ERROR("vae decode compute failed while processing a tile");
++                    return {};
++                }
++                if (place == carry.size()) {
++                    carry.emplace_back();
++                }
++                return finish_vae_time_window(carry[place++], window, plan, tile, output_scale);
++            };
++            const auto input = sd::ops::slice(x, 2, tile.start, tile.end);
++            auto frames      = tiling_params.enabled ? ::process_tiles_2d(input, (int)x.shape()[0] * scale, (int)x.shape()[1] * scale, scale, size_x, size_y, overlap,
++                                                                          false, false, one, true)
++                                                     : one(input);
++            if (frames.empty()) {
++                ok = false;
++                break;
++            }
++            if (scale_input) {
++                scale_tensor_to_0_1(&frames);
++            }
++            sink(frames, tile.start * output_scale);
++            if (tiling_params.enabled) {
++                pretty_progress(tile.index + 1, (int)plan.tiles.size(), (ggml_time_ms() - t0) / 1000.0f);
++            }
++        }
++        runner_end();
++        if (!ok) {
++            LOG_ERROR("vae decode compute failed");
++        }
++        return ok;
++    }
++
+     virtual sd::Tensor<float> vae_output_to_latents(const sd::Tensor<float>& vae_output, std::shared_ptr<RNG> rng) = 0;
+     virtual sd::Tensor<float> diffusion_to_vae_latents(const sd::Tensor<float>& latents)                           = 0;
+     virtual sd::Tensor<float> vae_to_diffusion_latents(const sd::Tensor<float>& latents)                           = 0;
+diff --git a/src/model/vae/vae_tiling.hpp b/src/model/vae/vae_tiling.hpp
+index d07863f..21d7f10 100644
+--- a/src/model/vae/vae_tiling.hpp
++++ b/src/model/vae/vae_tiling.hpp
+@@ -219,4 +219,81 @@ inline sd::Tensor<float> process_vae_temporal_tiles_blended(const sd::Tensor<flo
+     return output;
+ }
+ 
++// nightmare (dit/287): process_vae_temporal_tiles_blended one time window at a time. A frame is finished once no later window reaches it; only the
++// frames a later window still adds to are kept in floats. The same sums in the same order, so the same bits.
++struct VAEFrameCarry {
++    sd::Tensor<float> sums;
++    std::vector<float> weights;
++};
++
++// Adds [window], the decode of [tile], to what the windows before it left in [carry], and returns the frames that are finished now.
++inline sd::Tensor<float> finish_vae_time_window(VAEFrameCarry& carry,
++                                                const sd::Tensor<float>& window,
++                                                const VAETemporalTilePlan& plan,
++                                                const VAETemporalTile& tile,
++                                                int output_scale) {
++    const int overlap_frames  = plan.overlap > 0 ? 1 + (plan.overlap - 1) * output_scale : 0;
++    const int64_t tile_frames = 1 + (tile.end - tile.start - 1) * output_scale;
++    if (window.dim() < 3 || window.shape()[2] != tile_frames) {
++        LOG_ERROR("unexpected temporal tile output shape: expected %lld frames, got %lld",
++                  (long long)tile_frames,
++                  window.dim() < 3 ? -1LL : (long long)window.shape()[2]);
++        return {};
++    }
++    // this window begins at the first frame that was not finished before it, and ends after everything carried
++    const int64_t done  = tile.last ? tile_frames : (plan.tiles[static_cast<size_t>(tile.index) + 1].start - tile.start) * output_scale;
++    const int64_t inner = window.shape()[0] * window.shape()[1];
++    const int64_t outer = window.numel() / (inner * tile_frames);
++    const int64_t kept  = static_cast<int64_t>(carry.weights.size());
++    GGML_ASSERT(done > 0 && done <= tile_frames && kept <= tile_frames);
++
++    auto smootherstep = [](float value) {
++        return value * value * value * (value * (value * 6.f - 15.f) + 10.f);
++    };
++    std::vector<float> weights(static_cast<size_t>(tile_frames), 0.f);
++    auto sums = sd::Tensor<float>::zeros(window.shape());
++    for (int64_t frame = 0; frame < tile_frames; ++frame) {
++        float weight = 1.f;
++        if (!tile.first && overlap_frames > 0 && frame < overlap_frames) {
++            weight *= plan.cut ? 0.f
++                               : smootherstep(static_cast<float>(frame + 1) /
++                                              static_cast<float>(overlap_frames + 1));
++        }
++        if (!tile.last && overlap_frames > 0 && frame >= tile_frames - overlap_frames) {
++            weight *= smootherstep(static_cast<float>(tile_frames - frame) /
++                                   static_cast<float>(overlap_frames + 1));
++        }
++        const float before                 = frame < kept ? carry.weights[static_cast<size_t>(frame)] : 0.f;
++        weights[static_cast<size_t>(frame)] = before + weight;
++        for (int64_t o = 0; o < outer; ++o) {
++            float* to         = sums.data() + (o * tile_frames + frame) * inner;
++            const float* from = window.data() + (o * tile_frames + frame) * inner;
++            const float* was  = frame < kept ? carry.sums.data() + (o * kept + frame) * inner : nullptr;
++            for (int64_t i = 0; i < inner; ++i) {
++                to[i] = (was != nullptr ? was[i] : 0.f) + from[i] * weight;
++            }
++        }
++    }
++    carry = {};
++    for (int64_t frame = 0; frame < done; ++frame) {
++        const float weight = weights[static_cast<size_t>(frame)];
++        if (weight <= 0.f) {
++            LOG_ERROR("temporal tiling left output frame %lld uncovered", (long long)(tile.start * output_scale + frame));
++            return {};
++        }
++        for (int64_t o = 0; o < outer; ++o) {
++            float* to = sums.data() + (o * tile_frames + frame) * inner;
++            for (int64_t i = 0; i < inner; ++i) {
++                to[i] /= weight;
++            }
++        }
++    }
++    if (done == tile_frames) {
++        return sums;
++    }
++    carry.sums = sd::ops::slice(sums, 2, done, tile_frames);
++    carry.weights.assign(weights.begin() + done, weights.end());
++    return sd::ops::slice(sums, 2, 0, done);
++}
++
+ #endif  // __SD_MODEL_VAE_VAE_TILING_HPP__
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index 0c6b98c..6bf9810 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -2964,6 +2964,115 @@ sd::Tensor<float> StableDiffusionGGML::decode_first_stage(const sd::Tensor<float
+     return decoded;
+ }
+ 
++// nightmare (dit/287): the checks of decode_first_stage (dit/159, 217, 250), a frame at a time
++bool StableDiffusionGGML::decode_clip(const sd::Tensor<float>& x, int max_frames, std::vector<sd_image_t>& out) {
++    static const bool on = [] { const char* e = std::getenv("NM_DECODE_FRAMES"); return e == nullptr || atoi(e) != 0; }();
++    out.clear();
++    if (!on || !first_stage_model) {
++        return false;
++    }
++    const auto latents = first_stage_model->diffusion_to_vae_latents(x);
++    if (!first_stage_model->can_decode_frames(latents, vae_tiling_params, circular_x || circular_y)) {
++        return false;
++    }
++    static const int decode_retry = [] { const char* e = std::getenv("NM_DECODE_RETRY"); return e ? atoi(e) : 1; }();
++    struct Pass {
++        std::vector<sd_image_t> images;
++        size_t bad = 0;  // static cells in the worst frame
++        int64_t W = 0, H = 0, frames = 0;
++        std::vector<float> lo, hi;  // of each channel, all frames together
++        ~Pass() { clear(); }
++        void clear() {
++            for (auto& i : images) {
++                free(i.data);
++            }
++            images.clear();
++            lo.clear();
++            hi.clear();
++            bad    = 0;
++            frames = 0;
++        }
++        float spread() const {
++            float widest = 0.f;
++            for (size_t c = 0; c < lo.size(); ++c) {
++                widest = std::max(widest, hi[c] - lo[c]);
++            }
++            return widest;
++        }
++    };
++    auto decode = [&](Pass& pass, bool spoil) {
++        pass.clear();
++        return first_stage_model->decode_frames(n_threads, latents, vae_tiling_params, [&](sd::Tensor<float>& f, int64_t first) {
++            const int64_t W = f.shape()[0], H = f.shape()[1], n = f.shape()[2], channels = f.numel() / (W * H * n);
++            pass.W = W, pass.H = H, pass.frames += n;
++            if (spoil && first == 0) {
++                uint32_t r = 1;
++                for (int64_t y = 0; y < std::min<int64_t>(H, 96); ++y) {
++                    for (int64_t x = 0; x < std::min<int64_t>(W, 208); ++x) {
++                        r                     = r * 1664525u + 1013904223u;
++                        f.data()[y * W + x] = (r >> 31) ? 1.f : 0.f;
++                    }
++                }
++            }
++            if (decode_retry > 0) {
++                pass.bad = std::max(pass.bad, nm_static_cells_worst_frame(f.data(), W, H, n, channels));
++            }
++            pass.lo.resize((size_t)channels, INFINITY);
++            pass.hi.resize((size_t)channels, -INFINITY);
++            for (int64_t c = 0; c < channels && pass.spread() <= NM_FLAT_SPREAD; ++c) {
++                const float* v = f.data() + c * n * W * H;
++                for (int64_t i = 0; i < n * W * H; ++i) {
++                    if (std::isfinite(v[i])) {
++                        pass.lo[c] = std::min(pass.lo[c], v[i]);
++                        pass.hi[c] = std::max(pass.hi[c], v[i]);
++                    }
++                }
++            }
++            for (int64_t i = 0; i < n && (max_frames <= 0 || first + i < max_frames); ++i) {
++                pass.images.push_back(tensor_to_sd_image(f, (int)i));
++            }
++        });
++    };
++
++    Pass clip;
++    bool ok = decode(clip, decode_retry == 2);
++    while (!ok && sd::backend_fit::prepare_vae_decode_retry_tiling(vae_tiling_params, true, latents.shape()[1] >= latents.shape()[0])) {
++        ok = decode(clip, decode_retry == 2);
++    }
++    if (!ok) {
++        return true;
++    }
++    const char* family = model_version_to_str[version];
++    const int W = (int)clip.W, H = (int)clip.H;
++    if (decode_retry > 0 && clip.bad >= NM_STATIC_CELLS) {
++        Pass again;
++        if (!decode(again, false) || again.images.size() != clip.images.size()) {
++            LOG_WARN("decode check: %s %dx%d: static in %zu cells, the second pass failed, first pass kept", family, W, H, clip.bad);
++        } else {
++            bool same = true;
++            for (size_t i = 0; same && i < clip.images.size(); ++i) {
++                same = memcmp(again.images[i].data, clip.images[i].data, (size_t)W * H * clip.images[i].channel) == 0;
++            }
++            if (same) {
++                LOG_INFO("decode check: %s %dx%d: looks like static in %zu cells, but both passes agree, first pass kept", family, W, H, clip.bad);
++            } else {
++                LOG_WARN("decode check: %s %dx%d: static in %zu cells, %zu in the second pass, %s pass kept", family, W, H, clip.bad, again.bad,
++                         again.bad < clip.bad ? "second" : "first");
++                if (again.bad < clip.bad) {
++                    clip.images.swap(again.images);
++                    clip.lo.swap(again.lo);
++                    clip.hi.swap(again.hi);
++                }
++            }
++        }
++    }
++    if (clip.spread() <= NM_FLAT_SPREAD) {
++        LOG_WARN("decode check: %s %dx%d: FLAT, %d frame(s) of one colour, spread %.5f", family, W, H, (int)clip.frames, clip.spread());
++    }
++    out.swap(clip.images);
++    return true;
++}
++
+ sd::Tensor<float> StableDiffusionGGML::normalize_ltx_video_latents(const sd::Tensor<float>& x) {
+     auto ltx_vae = std::dynamic_pointer_cast<LTXVideoVAE>(first_stage_model);
+     if (!ltx_vae) {
+diff --git a/src/pipeline/diffusion_engine.h b/src/pipeline/diffusion_engine.h
+index f1742c3..0cd2161 100644
+--- a/src/pipeline/diffusion_engine.h
++++ b/src/pipeline/diffusion_engine.h
+@@ -470,6 +470,10 @@ public:
+ 
+     sd::Tensor<float> decode_first_stage(const sd::Tensor<float>& x, bool decode_video = false);
+ 
++    // nightmare (dit/287): decode_first_stage for a clip, straight into 8-bit frames, the first [max_frames] of them (0 = all). False = not this
++    // decoder or these settings, use decode_first_stage; true with an empty [out] = the decode failed.
++    bool decode_clip(const sd::Tensor<float>& x, int max_frames, std::vector<sd_image_t>& out);
++
+     sd::Tensor<float> normalize_ltx_video_latents(const sd::Tensor<float>& x);
+ 
+     sd::Tensor<float> un_normalize_ltx_video_latents(const sd::Tensor<float>& x);
+diff --git a/src/pipeline/video.cpp b/src/pipeline/video.cpp
+index 8cfaf35..08321ca 100644
+--- a/src/pipeline/video.cpp
++++ b/src/pipeline/video.cpp
+@@ -1187,7 +1187,24 @@ namespace sd::pipeline {
+                     (int)video_latent.shape()[2],
+                     (int)video_latent.shape()[3]);
+         // auto z = sd::load_tensor_from_file_as_tensor<float>("ltx_vae_z.bin");
+-        int64_t t4            = ggml_time_ms();
++        int64_t t4 = ggml_time_ms();
++        // nightmare (dit/287): in finished 8-bit frames where the decoder can, so the clip is never held in floats
++        if (std::vector<sd_image_t> frames; sd->decode_clip(video_latent, request.frames, frames)) {
++            LOG_INFO("decode_first_stage completed, taking %.2fs", (ggml_time_ms() - t4) * 1.0f / 1000);
++            sd_image_t* images = frames.empty() ? nullptr : (sd_image_t*)calloc(frames.size(), sizeof(sd_image_t));
++            if (images == nullptr) {
++                LOG_ERROR("decode_first_stage failed for video");
++                for (auto& f : frames) {
++                    free(f.data);
++                }
++                return nullptr;
++            }
++            std::copy(frames.begin(), frames.end(), images);
++            if (num_frames_out != nullptr) {
++                *num_frames_out = static_cast<int>(frames.size());
++            }
++            return images;
++        }
+         sd::Tensor<float> vid = sd->decode_first_stage(video_latent, true);
+         int64_t t5            = ggml_time_ms();
+         LOG_INFO("decode_first_stage completed, taking %.2fs", (t5 - t4) * 1.0f / 1000);
