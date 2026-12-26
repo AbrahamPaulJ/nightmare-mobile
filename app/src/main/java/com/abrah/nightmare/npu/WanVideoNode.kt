@@ -1013,7 +1013,8 @@ object WanVideoNode : NodeType {
                 // ⭐ Parts: their count, prompts and colour lock make different frames.
                 partCount.takeIf { it > 1 }?.let { "parts=$it/${partPrompts.joinToString("\u0001")}/lock=$keepColours" },
                 // ⚠ Only when held: switched off, the frames are the ones this name always had.
-                "lock=true".takeIf { heldOne == true },
+                // ⭐ The number is the way they are held: a clip 1.6.487 held (GitHub #224) is made again, not served.
+                "lock=2".takeIf { heldOne == true },
                 // ⚠⚠ The FRAMING too: `source.address()` is the unframed photo, so dragging the crop at
                 // the same seed wrote the old clip's name (GitHub #27 again), and a chain served the old
                 // film ([FilmJoin], keyed on this file's name).

@@ -13,11 +13,9 @@ package com.abrah.nightmare.npu
  * from is the first part's colour and the compounding stops. A switch, on by default ([KEEP_COLOURS]): a clip meant
  * to get darker turns it off.
  *
- * ⭐ ONE part drifts too when it starts from a picture: Turbo's clips ended at 83 to 93 % of their first frame's
- * brightness, and at 98 to 100 % held, with no more flicker (15 clips of 3 photos, the
- * authors' code with our weights, 2026-12-25). From words there was nothing to
- * hold (101 %). So one part is held on the 5B's node, from a picture only ([holds], [holdFile]), and only against drift:
- * a clip that really changes its light is left alone ([driftWeight]).
+ * ⭐ ONE part drifts too when it starts from a picture: 15 clips of 3 photos ended at 83 to 93 % of their first frame's
+ * brightness (the authors' code with our weights, 2026-12-25), a tester's at 54 % (GitHub #224). From words there was nothing
+ * to hold (101 %). So one part is held on the 5B's node, from a picture only ([holds], [holdFile]), by [WanHold].
  */
 object WanParts {
     const val PARTS = "parts"
@@ -116,36 +114,17 @@ object WanParts {
     /** ⚠ The most a channel's mean moves, as a share of the first frame's mean (the tester's worst part drifted 29%). */
     const val MAX_SHIFT = 0.4f
 
-    /** ⭐ A change up to this share is drift ([driftWeight]; 4 to 15.5 % in 30 clips of 3 photos, 2026-12-26); from twice it, none. */
-    const val DRIFT = 0.2f
-
-    /**
-     * ⭐ Pure: how much of [match] a frame of ONE part gets: 1 up to [DRIFT], 0 from twice that on, by the channel that
-     * changed most, in levels, against the first frame's brightest channel. ⚠ Not each against itself: a photo's dark channel
-     * drifts by 9 levels of 15, which let the hold go on the clip that drifts most (98.5 % back to 83.3 %, measured).
-     * ⚠⚠ A scene that really gets darker is not drift: held, a clip from a white wall that turns to a room
-     * (mean 230 to 140) had its black lifted to 118. ⚠ One weight for the three channels, or a colour cast comes in.
-     */
-    fun driftWeight(cur: Stats, anchor: Stats): Float {
-        val most = (0 until 3).maxOf { kotlin.math.abs(anchor.mean[it] - cur.mean[it]) }
-        return (2f - most / maxOf(anchor.mean.max(), 8f) / DRIFT).coerceIn(0f, 1f)
-    }
-
     /**
      * ⭐ In place: each channel of [rgb] moved from [cur] towards [anchor]: `(x - mean) * gain + target`, the gain the
      * ratio of spreads held to 1/[MAX_GAIN]..[MAX_GAIN], the target mean the anchor's within [MAX_SHIFT] of [cur]'s.
-     * [weight] is the share of both that is done; at 0 the frame is left as it is.
      */
-    fun match(rgb: ByteArray, cur: Stats, anchor: Stats, weight: Float = 1f) {
-        if (weight <= 0f) return
+    fun match(rgb: ByteArray, cur: Stats, anchor: Stats) {
         val gain = FloatArray(3) { c ->
-            val g = if (cur.sd[c] < 1f) 1f else (anchor.sd[c] / cur.sd[c]).coerceIn(1f / MAX_GAIN, MAX_GAIN)
-            if (weight >= 1f) g else 1f + (g - 1f) * weight
+            if (cur.sd[c] < 1f) 1f else (anchor.sd[c] / cur.sd[c]).coerceIn(1f / MAX_GAIN, MAX_GAIN)
         }
         val target = FloatArray(3) { c ->
             val room = MAX_SHIFT * maxOf(anchor.mean[c], 8f)
-            val shift = (anchor.mean[c] - cur.mean[c]).coerceIn(-room, room)
-            cur.mean[c] + if (weight >= 1f) shift else shift * weight
+            cur.mean[c] + (anchor.mean[c] - cur.mean[c]).coerceIn(-room, room)
         }
         // ⭐ Worked out once for each of the 256 levels, not for each of the frame's millions of values: the same bytes.
         val to = Array(3) { c -> ByteArray(256) { v -> Math.round((v - cur.mean[c]) * gain[c] + target[c]).coerceIn(0, 255).toByte() } }
@@ -162,9 +141,9 @@ object WanParts {
     /**
      * ⭐ The whole clip held to its first frame's colour. The statistics it corrects from are smoothed over frames
      * ([SMOOTHING]): a hand crossing the frame changes them for a moment, and following that would flicker.
-     * [driftOnly]: a change too large to be drift is left alone ([driftWeight]). One part's; several parts are held as before.
+     * Several parts'; one part has [WanHold].
      */
-    class Lock(private val anchor: Stats, private val driftOnly: Boolean = false) {
+    class Lock(private val anchor: Stats) {
         private var seen: Stats? = null
 
         /**
@@ -184,7 +163,7 @@ object WanParts {
                 FloatArray(3) { prev.sd[it] + SMOOTHING * (s.sd[it] - prev.sd[it]) },
             )
             seen = sm
-            match(rgb, sm, anchor, if (driftOnly) driftWeight(sm, anchor) else 1f)
+            match(rgb, sm, anchor)
         }
     }
 
@@ -195,15 +174,14 @@ object WanParts {
      */
     fun holdFile(raw: java.io.File, header: Int, w: Int, h: Int, frames: Int, step: () -> Unit = {}) {
         val buf = ByteArray(w * h * 3)
-        var lock: Lock? = null
+        val hold = WanHold(w, h)
         java.io.RandomAccessFile(raw, "rw").use { f ->
             for (k in 0 until frames) {
                 step()
                 val at = header + k.toLong() * buf.size
                 f.seek(at)
                 f.readFully(buf)
-                val l = lock ?: Lock(stats(buf), driftOnly = true).also { lock = it }
-                l.apply(buf)
+                hold.apply(buf)
                 f.seek(at)
                 f.write(buf)
             }
