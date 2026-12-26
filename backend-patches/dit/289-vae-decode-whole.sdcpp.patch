@@ -1,0 +1,102 @@
+nightmare (dit/289): with NM_VAE_DECODE_WHOLE=<MB that must stay free> a picture of FLUX.2's VAE that would be decoded in small tiles is decoded in the
+largest pieces the free memory allows: whole, two large tiles (dit/180), 512 px tiles, then the tiles asked for. Small tiles shift the colours, because
+group norm takes its statistics from the tile. A step that is refused goes one down. The encode is not touched. Unset = as before, byte for byte.
+Test: tests/289-decode-whole.
+
+diff --git a/src/model/vae/vae.hpp b/src/model/vae/vae.hpp
+index 7cc7d42..cbe7889 100644
+--- a/src/model/vae/vae.hpp
++++ b/src/model/vae/vae.hpp
+@@ -1,6 +1,8 @@
+ #ifndef __SD_MODEL_VAE_VAE_HPP__
+ #define __SD_MODEL_VAE_VAE_HPP__
+ 
++#include <cstdio>
++#include <cstdlib>
+ #include <functional>
+ 
+ #include "core/tensor_ggml.hpp"
+@@ -265,6 +267,70 @@ public:
+         return std::move(output);
+     }
+ 
++    // nightmare (dit/289): what the phone has free now, in MB, or -1
++    virtual int64_t nm_free_mb() const {
++        long long kb = -1;
++        if (FILE* f = std::fopen("/proc/meminfo", "r")) {
++            char line[128];
++            while (std::fgets(line, sizeof(line), f) != nullptr && std::sscanf(line, "MemAvailable: %lld", &kb) != 1) {
++            }
++            std::fclose(f);
++        }
++        return kb < 0 ? -1 : (int64_t)(kb >> 10);
++    }
++
++    // nightmare (dit/289): NM_VAE_DECODE_WHOLE=<MB that must stay free>. A picture of FLUX.2's VAE whose caller asked for tiles is decoded in the
++    // largest pieces the free memory allows: group norm takes its statistics from a tile, so small ones shift the colours (docs/VAE-TILES.md).
++    // Whole, two large tiles (dit/180), 512 px tiles. Empty = none fitted or was given: the caller's tiles, as without the switch.
++    // ⚠ Only a step that is refused goes on to the next. An abort of the NPU ends the process, here as in any decode.
++    sd::Tensor<float> nm_decode_larger(int n_threads, const sd::Tensor<float>& x, const sd_tiling_params_t& asked, bool circular_x, bool circular_y) {
++        static const int64_t keep = [] { const char* e = std::getenv("NM_VAE_DECODE_WHOLE"); return e != nullptr ? (int64_t)std::atoll(e) : (int64_t)0; }();
++        if (keep <= 0 || nm_in_larger_ || !sd_version_uses_flux2_vae(version) || asked.temporal_tiling || asked.rel_size_x > 0.f || asked.rel_size_y > 0.f) {
++            return {};
++        }
++        const int64_t w = x.shape()[0], h = x.shape()[1];
++        int ask_x, ask_y;
++        float overlap;
++        get_tile_sizes(ask_x, ask_y, overlap, asked, w, h);
++        for (int step = 0; step < 3; ++step) {
++            static const char* const names[] = {"whole", "in two large tiles", "in 512 px tiles"};
++            sd_tiling_params_t p             = asked;
++            if (step == 0) {
++                p.enabled = false;
++            } else if (step == 1) {
++                p.rel_size_x     = h >= w ? 1.0f : 0.625f;
++                p.rel_size_y     = h >= w ? 0.625f : 1.0f;
++                p.target_overlap = 0.4f;
++            } else {
++                p.tile_size_x = p.tile_size_y = 512 / get_scale_factor();
++            }
++            int tx = (int)w, ty = (int)h;
++            if (p.enabled) {
++                get_tile_sizes(tx, ty, overlap, p, w, h);
++            }
++            if ((int64_t)tx * ty <= (int64_t)ask_x * ask_y) {
++                break;
++            }
++            // measured: 2657 MB for 1024x1024 in one piece (S25)
++            const int64_t scale = get_scale_factor(), need = 2657 * (tx * scale) * (ty * scale) / (1024 * 1024), free_mb = nm_free_mb();
++            if (free_mb < need + keep) {
++                LOG_INFO("vae decode: not %s, %lld MB free, %lld needed and %lld kept", names[step], (long long)free_mb, (long long)need, (long long)keep);
++                continue;
++            }
++            LOG_INFO("vae decode: %s, %lld MB free, %lld needed and %lld kept", names[step], (long long)free_mb, (long long)need, (long long)keep);
++            nm_in_larger_ = true;
++            auto out      = decode(n_threads, x, p, false, circular_x, circular_y);
++            nm_in_larger_ = false;
++            if (!out.empty()) {
++                return out;
++            }
++            LOG_WARN("vae decode: %s was refused, one step down", names[step]);
++        }
++        LOG_INFO("vae decode: in the tiles asked for, %dx%d latent px", ask_x, ask_y);
++        return {};
++    }
++    bool nm_in_larger_ = false;
++
+     virtual sd::Tensor<float> decode(int n_threads,
+                                      const sd::Tensor<float>& x,
+                                      sd_tiling_params_t tiling_params,
+@@ -272,6 +338,12 @@ public:
+                                      bool circular_x   = false,
+                                      bool circular_y   = false,
+                                      bool silent       = false) {
++        if (tiling_params.enabled && !decode_video && !silent) {  // nightmare (dit/289)
++            auto larger = nm_decode_larger(n_threads, x, tiling_params, circular_x, circular_y);
++            if (!larger.empty()) {
++                return larger;
++            }
++        }
+         int64_t t0              = ggml_time_ms();
+         sd::Tensor<float> input = x;
+         sd::Tensor<float> output;

@@ -228,3 +228,4 @@ backend-patches/dit/253-wan-fused.sdcpp.patch
 backend-patches/dit/287-decode-frames.sdcpp.patch
 backend-patches/dit/288-text-key-lora-file.sdcpp.patch
 backend-patches/dit/280-moss-snapref.sdcpp.patch
+backend-patches/dit/289-vae-decode-whole.sdcpp.patch
