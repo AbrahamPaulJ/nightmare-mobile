@@ -1,0 +1,409 @@
+diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
+index 92a16fa..4ce4616 100644
+--- a/src/model/diffusion/anima.hpp
++++ b/src/model/diffusion/anima.hpp
+@@ -5,6 +5,7 @@
+ #include <cinttypes>
+ #include <cmath>
+ #include <memory>
++#include <tuple>
+ #include <utility>
+ #include <vector>
+ 
+@@ -12,6 +13,7 @@
+ #include "model/common/rope.hpp"
+ #include "model/diffusion/flux.hpp"
+ #include "model/diffusion/model.hpp"
++#include "model/diffusion/anima_control.hpp"
+ #include "model/diffusion/anima_extern.hpp"
+ #include "model/diffusion/anima_snapref.hpp"
+ 
+@@ -27,6 +29,7 @@ namespace Anima {
+         int64_t head_dim          = 128;
+         int patch_size            = 2;
+         int64_t num_layers        = 28;
++        int64_t control_layers    = 0;  // nightmare (dit/294)
+         std::vector<int> axes_dim = {44, 42, 42};
+         int theta                 = 10000;
+ 
+@@ -47,6 +50,13 @@ namespace Anima {
+                 int64_t layer_id = atoll(name.substr(start, end - start).c_str());
+                 detected_layers  = std::max(detected_layers, layer_id + 1);
+             }
++            // nightmare (dit/294): the control branch, there when its file was loaded beside the model
++            const std::string control_tag = (prefix.empty() ? "" : prefix + ".") + "control_blocks.";
++            for (auto it = tensor_storage_map.begin(); AnimaControl::enabled() && it != tensor_storage_map.end(); ++it) {
++                if (starts_with(it->first, control_tag)) {
++                    config.control_layers = std::max<int64_t>(config.control_layers, atoll(it->first.c_str() + control_tag.size()) + 1);
++                }
++            }
+             if (detected_layers > 0) {
+                 config.num_layers = detected_layers;
+                 LOG_VERBOSE("anima: num_layers = %" PRId64 ", hidden_size = %" PRId64 ", num_heads = %" PRId64 ", head_dim = %" PRId64,
+@@ -547,6 +557,35 @@ namespace Anima {
+         }
+     };
+ 
++    // nightmare (dit/294): one block of the control branch: the hint for the block it runs beside, and what the next one reads
++    struct ControlBlock : public GGMLBlock {
++        ControlBlock(int64_t hidden_size, int64_t text_embed_dim, int64_t num_heads, int64_t head_dim, bool first) {
++            blocks["block"] = std::make_shared<TransformerBlock>(hidden_size, text_embed_dim, num_heads, head_dim);
++            if (first) {
++                blocks["before_proj"] = std::make_shared<Linear>(hidden_size, hidden_size, true);
++            }
++            blocks["after_proj"] = std::make_shared<Linear>(hidden_size, hidden_size, true);
++        }
++
++        // c: the embedded control picture for the first block, the last block's c for the others. x: the model's embedded input
++        std::pair<ggml_tensor*, ggml_tensor*> forward(GGMLRunnerContext* ctx,
++                                                      ggml_tensor* c,
++                                                      ggml_tensor* x,
++                                                      ggml_tensor* encoder_hidden_states,
++                                                      ggml_tensor* embedded_timestep,
++                                                      ggml_tensor* temb,
++                                                      ggml_tensor* image_pe) {
++            auto block      = std::dynamic_pointer_cast<TransformerBlock>(blocks["block"]);
++            auto after_proj = std::dynamic_pointer_cast<Linear>(blocks["after_proj"]);
++            if (blocks.count("before_proj") != 0) {
++                auto before_proj = std::dynamic_pointer_cast<Linear>(blocks["before_proj"]);
++                c                = ggml_add(ctx->ggml_ctx, before_proj->forward(ctx, c), x);
++            }
++            c = block->forward(ctx, c, encoder_hidden_states, embedded_timestep, temb, image_pe);
++            return {after_proj->forward(ctx, c), c};
++        }
++    };
++
+     struct FinalLayer : public GGMLBlock {
+     protected:
+         int64_t hidden_size;
+@@ -592,6 +631,16 @@ namespace Anima {
+             }
+             blocks["final_layer"] = std::make_shared<FinalLayer>(config.hidden_size, config.patch_size, config.out_channels);
+             blocks["llm_adapter"] = std::make_shared<LLMAdapter>(1024, 1024, 1024, 6, 16);
++            if (config.control_layers > 0) {  // nightmare (dit/294)
++                blocks["control_embedder"] = std::make_shared<XEmbedder>((config.in_channels + 1) * config.patch_size * config.patch_size, config.hidden_size);
++                for (int i = 0; i < config.control_layers; i++) {
++                    blocks["control_blocks." + std::to_string(i)] = std::make_shared<ControlBlock>(config.hidden_size,
++                                                                                                   config.text_embed_dim,
++                                                                                                   config.num_heads,
++                                                                                                   config.head_dim,
++                                                                                                   i == 0);
++                }
++            }
+         }
+ 
+         ggml_tensor* forward(GGMLRunnerContext* ctx,
+@@ -605,7 +654,10 @@ namespace Anima {
+                              ggml_tensor* adapter_k_pe             = nullptr,
+                              std::vector<ggml_tensor*> ref_latents = {},
+                              ggml_tensor* mode_embed               = nullptr,
+-                             std::vector<AnimaSnapRef::Tap>* taps  = nullptr) {
++                             std::vector<AnimaSnapRef::Tap>* taps  = nullptr,
++                             ggml_tensor* control                  = nullptr,
++                             float control_strength                = 1.f,
++                             std::vector<ggml_tensor*>* hints      = nullptr) {
+             GGML_ASSERT(x->ne[3] == 1);
+ 
+             auto x_embedder       = std::dynamic_pointer_cast<XEmbedder>(blocks["x_embedder"]);
+@@ -631,6 +683,11 @@ namespace Anima {
+                 }
+             }
+             x = x_embedder->forward(ctx, x);
++            if (control != nullptr) {  // nightmare (dit/294): the control picture, laid out as the latent is
++                control = ggml_concat(ctx->ggml_ctx, control, ggml_ext_zeros(ctx->ggml_ctx, control->ne[0], control->ne[1], 1, control->ne[3]), 2);
++                control = DiT::pad_and_patchify(ctx, control, config.patch_size, config.patch_size);
++                control = std::dynamic_pointer_cast<XEmbedder>(blocks["control_embedder"])->forward(ctx, control);
++            }
+ 
+             auto timestep_proj     = ggml_ext_timestep_embedding(ctx->ggml_ctx, timestep, static_cast<int>(config.hidden_size));
+             auto temb              = t_embedder->forward(ctx, timestep_proj);
+@@ -666,15 +723,37 @@ namespace Anima {
+             sd::ggml_graph_cut::mark_graph_cut(embedded_timestep, "anima.prelude", "embedded_timestep");
+             sd::ggml_graph_cut::mark_graph_cut(temb, "anima.prelude", "temb");
+             sd::ggml_graph_cut::mark_graph_cut(encoder_hidden_states, "anima.prelude", "context");
++            const int64_t control_every = control == nullptr ? 0 : AnimaControl::every(config.num_layers, config.control_layers);
++            if (control != nullptr) {
++                sd::ggml_graph_cut::mark_graph_cut(control, "anima.prelude", "control");
++            }
+ 
+             for (int i = 0; i < config.num_layers; i++) {
+                 auto block = std::dynamic_pointer_cast<TransformerBlock>(blocks["blocks." + std::to_string(i)]);
++                // nightmare (dit/294): the branch's block right before the one it runs beside, so only one hint waits in memory
++                ggml_tensor* hint = nullptr;
++                if (control_every > 0 && i % control_every == 0) {
++                    const std::string name = "control_blocks." + std::to_string(i / control_every);
++                    auto branch            = std::dynamic_pointer_cast<ControlBlock>(blocks[name]);
++                    std::tie(hint, control) = branch->forward(ctx, control, x, encoder_hidden_states, embedded_timestep, temb, image_pe);
++                    if (hints != nullptr) {
++                        hints->push_back(hint);
++                    }
++                    hint = ggml_scale(ctx->ggml_ctx, hint, control_strength);
++                    sd::ggml_graph_cut::mark_graph_cut(hint, "anima." + name, "hint");
++                    if (i + control_every < config.num_layers) {
++                        sd::ggml_graph_cut::mark_graph_cut(control, "anima." + name, "c");
++                    }
++                }
+                 x          = block->forward(ctx, x, encoder_hidden_states, embedded_timestep, temb, image_pe, taps != nullptr ? &(*taps)[i] : nullptr);
+                 if (taps != nullptr && (*taps)[i].record && (*taps)[i].ok) {  // nightmare (dit/190): outputs of THIS segment; an
+                     // output that is no cut falls to the last segment, which then needs every block's weights at once
+                     sd::ggml_graph_cut::mark_graph_cut((*taps)[i].k, "anima.blocks." + std::to_string(i), "snapref_k");
+                     sd::ggml_graph_cut::mark_graph_cut((*taps)[i].v, "anima.blocks." + std::to_string(i), "snapref_v");
+                 }
++                if (hint != nullptr) {
++                    x = ggml_add(ctx->ggml_ctx, x, hint);
++                }
+                 sd::ggml_graph_cut::mark_graph_cut(x, "anima.blocks." + std::to_string(i), "x");
+             }
+             x = ggml_ext_slice(ctx->ggml_ctx, x, 1, 0, img_len);
+@@ -731,6 +810,11 @@ namespace Anima {
+             }
+         }
+ 
++        // nightmare (dit/294): this call's control picture, null when it has none
++        const sd::Tensor<float>* control = nullptr;
++        float control_strength           = 1.f;
++        bool control_dumped              = false;
++
+         AnimaConfig config;
+         AnimaNet net;
+ 
+@@ -891,6 +975,11 @@ namespace Anima {
+                 set_backend_tensor_data(adapter_k_pe, adapter_k_pe_vec.data());
+             }
+ 
++            // nightmare (dit/294): never in SnapRef's reader pass, which reads another picture
++            ggml_tensor* control_latent = control != nullptr && reader_pe == nullptr ? make_input(*control) : nullptr;
++            std::vector<ggml_tensor*> hints;
++            const bool keep_hints = control_latent != nullptr && !control_dumped && AnimaControl::env("NM_ANIMA_CONTROL_DUMP") != nullptr;
++
+             auto runner_ctx = get_context();
+             auto out        = net.forward(&runner_ctx,
+                                           x,
+@@ -903,7 +992,13 @@ namespace Anima {
+                                           adapter_k_pe,
+                                           ref_latents,
+                                           mode_embed,
+-                                          taps);
++                                          taps,
++                                          control_latent,
++                                          control_strength,
++                                          keep_hints ? &hints : nullptr);
++            for (size_t i = 0; i < hints.size(); i++) {
++                runner_ctx.cache_tensor("control.hint." + std::to_string(i), hints[i]);
++            }
+             for (size_t i = 0; reader_pe != nullptr && i < taps->size(); i++) {
+                 if ((*taps)[i].ok) {
+                     runner_ctx.cache_tensor("snapref.k." + std::to_string(i), (*taps)[i].k);
+@@ -1117,15 +1212,54 @@ namespace Anima {
+             return out;
+         }
+ 
++        // nightmare (dit/294): the call with its control picture; for the parity test the first one is written down
++        sd::Tensor<float> compute_control(int n_threads, const DiffusionParams& params, const AnimaDiffusionExtra& extra) {
++            const auto& x = *params.x;
++            if (AnimaControl::every(config.num_layers, config.control_layers) == 0) {
++                LOG_ERROR("control: %s does not fit this model (%lld blocks beside %lld)", AnimaControl::path(), (long long)config.control_layers,
++                          (long long)config.num_layers);
++                return {};
++            }
++            if (extra.control->shape()[0] != x.shape()[0] || extra.control->shape()[1] != x.shape()[1]) {
++                LOG_ERROR("control: the control picture is not the size of the picture");
++                return {};
++            }
++            AnimaDiffusionExtra inner = extra;
++            inner.control             = nullptr;
++            DiffusionParams plain     = params;
++            plain.extra               = inner;
++            struct Clear {
++                const sd::Tensor<float>*& slot;
++                ~Clear() { slot = nullptr; }
++            } clear{control};
++            control          = extra.control;
++            control_strength = extra.control_strength;
++            auto out         = compute(n_threads, plain);
++            if (!control_dumped && !out.empty() && AnimaControl::env("NM_ANIMA_CONTROL_DUMP") != nullptr) {
++                control_dumped = true;
++                AnimaControl::dump("x.bin", x.data(), x.numel() * sizeof(float));
++                AnimaControl::dump("control.bin", control->data(), control->numel() * sizeof(float));
++                AnimaControl::dump("out.bin", out.data(), out.numel() * sizeof(float));
++                for (int64_t i = 0; i < config.control_layers; i++) {
++                    auto hint = cache_.take("control.hint." + std::to_string(i));
++                    AnimaControl::dump("hint" + std::to_string(i) + ".bin", hint == nullptr ? nullptr : hint->tensor);
++                }
++            }
++            return out;
++        }
++
+         sd::Tensor<float> compute(int n_threads,
+                                   const DiffusionParams& diffusion_params) override {
+             GGML_ASSERT(diffusion_params.x != nullptr);
+             GGML_ASSERT(diffusion_params.timesteps != nullptr);
+             const auto* extra = diffusion_extra_as<AnimaDiffusionExtra>(diffusion_params);
++            if (extra->control != nullptr) {
++                return compute_control(n_threads, diffusion_params, *extra);
++            }
+             if (extra->snapref != 0) {  // nightmare (dit/190), before the v69 route, which never builds this graph
+                 return compute_snapref(n_threads, diffusion_params, *extra);
+             }
+-            if (AnimaExtern::enabled()) {  // Nightmare dit/109: the DiT on HexAnima's v69 kernels, this graph never built
++            if (AnimaExtern::enabled() && control == nullptr) {  // Nightmare dit/109: the DiT on HexAnima's v69 kernels, this graph never built
+                 return AnimaExtern::compute(*diffusion_params.x,
+                                             *diffusion_params.timesteps,
+                                             tensor_or_empty(diffusion_params.context),
+diff --git a/src/model/diffusion/anima_control.hpp b/src/model/diffusion/anima_control.hpp
+new file mode 100644
+index 0000000..3e48d68
+--- /dev/null
++++ b/src/model/diffusion/anima_control.hpp
+@@ -0,0 +1,68 @@
++#ifndef __SD_MODEL_DIFFUSION_ANIMA_CONTROL_HPP__
++#define __SD_MODEL_DIFFUSION_ANIMA_CONTROL_HPP__
++
++// nightmare (dit/294): depth control for Anima, by a VACE branch (weights: TaihoC/Anima-ControlNet-VACE-Depth; the maths is
++// networks/control_net_vace_anima.py of TaihoC/sd-scripts-animaCN, Apache-2.0). The control picture's latent has an embedder
++// of its own; N copies of an Anima block run beside every (28 / N)th block, and each adds after_proj(c) * strength to the
++// output of the block it runs beside. Inert without NM_ANIMA_CONTROL, and in a request without a control picture.
++//   NM_ANIMA_CONTROL       the branch's weights (safetensors as published)
++//   NM_ANIMA_CONTROL_END   the share of the steps it runs for, from the first: 1 (default) all, 0.5 the first half
++//   NM_ANIMA_CONTROL_DUMP  a folder for the parity test: the first call's input, control latent, hints and output
++// The picture and the strength are the request's control_image and control_strength.
++
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <string>
++#include <vector>
++
++#include "ggml-backend.h"
++#include "ggml.h"
++
++namespace AnimaControl {
++    // The published branches were trained beside 28 blocks. On a deeper Anima the places would be guesses.
++    constexpr int64_t BASE_BLOCKS = 28;
++
++    inline const char* env(const char* name) {
++        const char* v = getenv(name);
++        return v != nullptr && *v ? v : nullptr;
++    }
++    inline const char* path() { return env("NM_ANIMA_CONTROL"); }
++    inline bool enabled() { return path() != nullptr; }
++
++    inline double end() {
++        const char* p = env("NM_ANIMA_CONTROL_END");
++        return p == nullptr ? 1.0 : std::min(std::max(atof(p), 0.0), 1.0);
++    }
++    // step: one-based, negative for an evaluation between two steps
++    inline bool active(int step, size_t steps, double end) {
++        return steps > 0 && std::abs(step) - 1 < end * (double)steps - 1e-6;
++    }
++
++    // Beside which block the branch's block n runs; 0 when the counts do not fit.
++    inline int64_t every(int64_t base_blocks, int64_t control_blocks) {
++        return base_blocks == BASE_BLOCKS && control_blocks > 0 && base_blocks % control_blocks == 0 ? base_blocks / control_blocks : 0;
++    }
++
++    inline void dump(const std::string& name, const void* data, size_t bytes) {
++        const char* dir = env("NM_ANIMA_CONTROL_DUMP");
++        if (dir == nullptr) {
++            return;
++        }
++        if (FILE* f = fopen((std::string(dir) + "/" + name).c_str(), "wb")) {
++            fwrite(data, 1, bytes, f);
++            fclose(f);
++        }
++    }
++    inline void dump(const std::string& name, const ggml_tensor* tensor) {
++        if (tensor != nullptr && env("NM_ANIMA_CONTROL_DUMP") != nullptr) {
++            std::vector<uint8_t> data(ggml_nbytes(tensor));
++            ggml_backend_tensor_get(tensor, data.data(), 0, data.size());
++            dump(name, data.data(), data.size());
++        }
++    }
++}  // namespace AnimaControl
++
++#endif  // __SD_MODEL_DIFFUSION_ANIMA_CONTROL_HPP__
+diff --git a/src/model/diffusion/model.hpp b/src/model/diffusion/model.hpp
+index ac9ca53..16c92b3 100644
+--- a/src/model/diffusion/model.hpp
++++ b/src/model/diffusion/model.hpp
+@@ -89,6 +89,9 @@ struct AnimaDiffusionExtra {
+     const sd::Tensor<float>* t5_weights = nullptr;
+     // nightmare (dit/190): 0 no SnapRef, 1 this call reads the reference, 2 the negative: the target LoRA only, as trained
+     int snapref = 0;
++    // nightmare (dit/294): the control picture's latent for this step, null when it has none or the branch's steps are over
++    const sd::Tensor<float>* control = nullptr;
++    float control_strength           = 1.f;
+ };
+ 
+ struct QwenImage21DiffusionExtra {
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index 634cb08..91d9b01 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -37,6 +37,7 @@
+ #include "model/adapter/ip_adapter.hpp"
+ #include "model/adapter/lora.hpp"
+ #include "model/diffusion/animatediff.hpp"
++#include "model/diffusion/anima_control.hpp"
+ #include "model/diffusion/control.hpp"
+ #include "model/diffusion/minimax_h3.hpp"
+ #include "model/diffusion/model.hpp"
+@@ -851,6 +852,15 @@ bool StableDiffusionGGML::init_model_loader(ModelLoader& model_loader, ModelConf
+         }
+     }
+ 
++    // nightmare (dit/294): Anima's control branch, as part of the diffusion model. Another model's names would not match it.
++    if (AnimaControl::enabled() && sd_version_is_anima(model_loader.get_sd_version())) {
++        LOG_INFO("control: loading '%s'", AnimaControl::path());
++        if (!model_loader.init_from_file(AnimaControl::path(), "model.diffusion_model.")) {
++            LOG_ERROR("control: loading '%s' failed", AnimaControl::path());
++            return false;
++        }
++    }
++
+     model_loader.convert_tensors_name();
+ 
+     ggml_type wtype               = sd_type_to_ggml_type(sd_ctx_params->wtype);
+@@ -2537,6 +2547,10 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+                                           !ref_latents.empty() &&
+                                           sd_version_supports_ref_latent_img_cfg(version);
+ 
++        // nightmare (dit/294): image.cpp hands the control picture's latent here
++        const bool anima_control = sd_version_is_anima(version) && AnimaControl::enabled() && !control_image.empty() && control_strength != 0.f &&
++                                   AnimaControl::active(step, steps, AnimaControl::end());
++
+         auto run_condition = [&](const SDCondition& condition,
+                                  const sd::Tensor<float>* c_concat_override                 = nullptr,
+                                  const std::vector<int>* local_skip_layers                  = nullptr,
+@@ -2571,7 +2585,9 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+             } else if (sd_version_is_anima(version)) {
+                 diffusion_params.extra = AnimaDiffusionExtra{condition.c_t5_ids.empty() ? nullptr : &condition.c_t5_ids,
+                                                              condition.c_t5_weights.empty() ? nullptr : &condition.c_t5_weights,
+-                                                             !snapref ? 0 : diffusion_params.ref_latents->empty() ? 2 : 1};
++                                                             !snapref ? 0 : diffusion_params.ref_latents->empty() ? 2 : 1,
++                                                             anima_control ? &control_image : nullptr,
++                                                             control_strength};
+             } else if (sd_version_is_wan(version)) {
+                 diffusion_params.extra = WanDiffusionExtra{vace_context.empty() ? nullptr : &vace_context,
+                                                            vace_strength};
+diff --git a/src/pipeline/image.cpp b/src/pipeline/image.cpp
+index 0a65803..636fcef 100644
+--- a/src/pipeline/image.cpp
++++ b/src/pipeline/image.cpp
+@@ -1,3 +1,4 @@
++#include "model/diffusion/anima_control.hpp"
+ #include "model/diffusion/anima_snapref.hpp"
+ #include "model/diffusion/moss_snapref.hpp"
+ #include "generation.h"
+@@ -469,6 +470,9 @@ namespace sd::pipeline {
+         latents.concat_latent            = std::move(concat_latent);
+         latents.img_uncond_concat_latent = std::move(img_uncond_concat_latent);
+         latents.control_image            = std::move(control_image_tensor);
++        if (sd_version_is_anima(sd->version) && AnimaControl::enabled()) {  // nightmare (dit/294): the branch reads the latent
++            latents.control_image = std::move(control_latent);
++        }
+         latents.ref_images               = std::move(ref_images);
+         latents.ref_latents              = std::move(ref_latents);
+ 

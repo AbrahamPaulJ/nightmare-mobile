@@ -1,0 +1,120 @@
+# dit/294 (depth control for Anima) and dit/295 (a mask that ends early): off they change no pixel, and the branch does what its
+# author's torch code does. Weights are fetched for the run only (CircleStone Non-Commercial; nothing of them is kept or uploaded).
+name: dit-anima-control
+on:
+  workflow_dispatch:
+  push:
+    branches: ["anima-depth-control*"]
+    paths: ["backend-patches/dit/29[45]*", "backend-patches/dit/tests/294-*/**", ".github/workflows/dit-anima-control.yml"]
+permissions:
+  contents: read
+env:
+  WORK: /tmp/work
+  T: backend-patches/dit/tests/294-anima-control
+  ANIMA: https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files
+  CONTROL: https://huggingface.co/TaihoC/Anima-ControlNet-VACE-Depth/resolve/4ffaa3cf5854d5eac5b13447e043d2a8ff2cc4e7/anima-vace-depth.safetensors
+  FLAGS: --cfg-scale 1 --sampling-method euler --scheduler simple --rng cpu --diffusion-fa -t 4
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: The engine's tree up to 291
+        run: |
+          set -euo pipefail
+          sudo apt-get install -qq -y ninja-build ccache > /dev/null
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
+          cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          mv app/src/main/cpp/3rdparty/stable-diffusion.cpp /tmp/sd
+          for p in $(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/series" | grep -vE '/29[45]-'); do
+            case "$p" in
+              *.ggml.patch) patch -s -p1 -d /tmp/sd/ggml < "$GITHUB_WORKSPACE/$p" ;;
+              *.sdcpp.patch) patch -s -p1 -d /tmp/sd < "$GITHUB_WORKSPACE/$p" ;;
+            esac
+          done
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: "cli294-${{ github.sha }}", restore-keys: cli294- }
+      - name: sd-cli for the host, without the patches and with them
+        run: |
+          set -euo pipefail
+          make_cli() {
+            cmake -S /tmp/sd -B /tmp/b -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON -DSD_WEBP=OFF -DSD_WEBM=OFF -DGGML_CCACHE=OFF \
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+              -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON > /dev/null
+            cmake --build /tmp/b -j "$(nproc)" --target sd-cli | tail -1
+            mkdir -p /tmp/up && cp "$(find /tmp/b -type f -name sd-cli | head -1)" "/tmp/up/$1"; }
+          make_cli old
+          for p in $(grep -E '/29[45]-' "$GITHUB_WORKSPACE/backend-patches/dit/series"); do patch -s -F0 -p1 -d /tmp/sd < "$GITHUB_WORKSPACE/$p"; done
+          make_cli new
+          g++ -std=c++17 -O1 -w -I/tmp/sd/src -I/tmp/sd/ggml/include "$T/t.cpp" -Wl,--unresolved-symbols=ignore-all -no-pie -o /tmp/t && /tmp/t
+      - uses: actions/upload-artifact@v4
+        with: { name: cli, path: /tmp/up/, retention-days: 3 }
+
+  unchanged:
+    needs: engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [control, mask]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: cli, path: /tmp/up }
+      - run: bash "$T/get.sh" && pip install -q pillow numpy
+      - name: Off is the old engine's picture, pixel for pixel; on is not
+        run: |
+          set -euo pipefail
+          cd "$WORK"; TT="$GITHUB_WORKSPACE/$T"; python3 "$TT/depth.py" d.png 256 256
+          python3 -c "from PIL import Image; Image.new('RGB',(256,256),(90,140,200)).save('i.png'); m=Image.new('L',(256,256),0); m.paste(255,(64,64,192,192)); m.save('m.png')"
+          run() { local n=$1 b=$2; shift 2; /tmp/up/$b --diffusion-model turbo.safetensors --llm te.safetensors --vae vae.safetensors -W 256 -H 256 --steps 4 $FLAGS -s 5 -p "$(cat "$TT/prompt.txt")" -o $n.png "$@" > $n.log 2>&1 || { tail -20 $n.log; exit 1; }; }
+          C="$WORK/control.safetensors"
+          if [ ${{ matrix.part }} = control ]; then
+            run old old
+            run new new
+            NM_ANIMA_CONTROL=$C run idle new
+            NM_ANIMA_CONTROL=$C NM_ANIMA_CONTROL_END=0 run ended new --control-image d.png
+            NM_ANIMA_CONTROL=$C run zero new --control-image d.png --control-strength 0
+            NM_ANIMA_CONTROL=$C NM_ANIMA_CONTROL_END=0.5 run half new --control-image d.png --control-strength 0.8
+            grep -ah 'control' half.log | cut -c1-160 | head
+            python3 "$TT/same.py" old.png new.png idle.png ended.png zero.png -half.png
+          else
+            run mold old -i i.png --mask m.png --strength 1
+            run mnew new -i i.png --mask m.png --strength 1
+            NM_MASK_END=0.5 run mend new -i i.png --mask m.png --strength 1
+            python3 "$TT/same.py" mold.png mnew.png -mend.png
+          fi
+
+  parity:
+    needs: engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with: { name: cli, path: /tmp/up }
+      - name: Weights, ComfyUI for the text, the author's code for the branch
+        run: |
+          set -euo pipefail
+          bash "$T/get.sh" & cd /tmp
+          git clone -q --depth 1 --branch v0.43.0 https://github.com/comfyanonymous/ComfyUI.git /tmp/comfy
+          git clone -q https://github.com/TaihoC/sd-scripts-animaCN.git /tmp/author && git -C /tmp/author checkout -q 2833ecddd30c2bdf5aa56f490cb5c5461e947af5
+          pip install -q torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -q -r /tmp/comfy/requirements.txt; pip install -q diffusers accelerate opencv-python-headless einops
+          wait; ln -s /tmp/comfy "$WORK/comfy"; ln -s /tmp/author "$WORK/author"
+      - name: The engine's first step
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/dump; python "$T/depth.py" "$WORK/depth.png" 512 768; TT="$GITHUB_WORKSPACE/$T"; cd "$WORK"
+          NM_ANIMA_CONTROL=$WORK/control.safetensors NM_ANIMA_CONTROL_DUMP=/tmp/dump /tmp/up/new --diffusion-model turbo.safetensors --llm te.safetensors --vae vae.safetensors \
+            -W 512 -H 768 --steps 1 $FLAGS -s 20261227 --control-image depth.png --control-strength 0.8 -p "$(cat "$TT/prompt.txt")" -o /tmp/o.png > /tmp/log.txt 2>&1 || { tail -30 /tmp/log.txt; exit 1; }
+          grep -aE 'control|ERROR|sampling completed' /tmp/log.txt | cut -c1-200 | tail; ls -l /tmp/dump
+      - name: The author's, and the two compared
+        run: |
+          set -euo pipefail
+          python "$T/oracle.py" text 2>/tmp/err.txt || { tail -25 /tmp/err.txt; exit 1; }
+          python "$T/oracle.py" compare 0.8 /tmp/dump 2>/tmp/err.txt || { tail -25 /tmp/err.txt; exit 1; }

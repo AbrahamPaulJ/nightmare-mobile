@@ -202,3 +202,5 @@ backend-patches/dit/287-decode-frames.sdcpp.patch
 backend-patches/dit/288-text-key-lora-file.sdcpp.patch
 backend-patches/dit/289-vae-decode-whole.sdcpp.patch
 backend-patches/dit/290-qwen21-tiny-decoder.sdcpp.patch
+backend-patches/dit/294-anima-depth-control.sdcpp.patch
+backend-patches/dit/295-mask-end.sdcpp.patch
