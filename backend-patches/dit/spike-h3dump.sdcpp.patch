@@ -1,4 +1,4 @@
-Test only, never in a release: NM_DUMP_DIR saves a clip's text, start latent, noise, steps and final latent, NM_LOAD_DIR puts saved ones in their place.
+Test only, never in a release: NM_DUMP_DIR saves a clip's text, start latent, noise, steps and final latent (own_* = before a load), NM_LOAD_DIR puts saved ones in their place.
 For comparing a phone render with the same render elsewhere, stage by stage.
 
 diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
@@ -56,14 +56,14 @@ diff --git a/src/pipeline/video.cpp b/src/pipeline/video.cpp
              return false;
          }
          LOG_VERBOSE("sample %dx%dx%d", W, H, T);
-+        nm_load("text", embeds.cond.c_crossattn); nm_dump("text", embeds.cond.c_crossattn);
-+        nm_load("start", x_t); nm_dump("start", x_t);
-+        nm_load("noise", noise); nm_dump("noise", noise);
-+        nm_load("mask", latents.denoise_mask); nm_dump("mask", latents.denoise_mask);
-+        nm_load("concat", embeds.cond.c_concat); nm_dump("concat", embeds.cond.c_concat);
++        nm_dump("own_text", embeds.cond.c_crossattn); nm_load("text", embeds.cond.c_crossattn); nm_dump("text", embeds.cond.c_crossattn);
++        nm_dump("own_start", x_t); nm_load("start", x_t); nm_dump("start", x_t);
++        nm_dump("own_noise", noise); nm_load("noise", noise); nm_dump("noise", noise);
++        nm_dump("own_mask", latents.denoise_mask); nm_load("mask", latents.denoise_mask); nm_dump("mask", latents.denoise_mask);
++        nm_dump("own_concat", embeds.cond.c_concat); nm_load("concat", embeds.cond.c_concat); nm_dump("concat", embeds.cond.c_concat);
 +        for (size_t i = 0; i < embeds.cond.c_ref_images.size(); ++i) {
 +            const std::string n = "ref" + std::to_string(i);
-+            nm_load(n.c_str(), embeds.cond.c_ref_images[i]); nm_dump(n.c_str(), embeds.cond.c_ref_images[i]);
++            nm_dump(("own_" + n).c_str(), embeds.cond.c_ref_images[i]); nm_load(n.c_str(), embeds.cond.c_ref_images[i]); nm_dump(n.c_str(), embeds.cond.c_ref_images[i]);
 +        }
          int64_t sampling_start         = ggml_time_ms();
          sd::Tensor<float> final_latent = sd->sample(sd->diffusion_model,
@@ -72,7 +72,7 @@ diff --git a/src/pipeline/video.cpp b/src/pipeline/video.cpp
              LOG_ERROR("sampling failed after %.2fs", (sampling_end - sampling_start) * 1.0f / 1000);
              return false;
          }
-+        nm_load("final", final_latent); nm_dump("final", final_latent);
++        nm_dump("own_final", final_latent); nm_load("final", final_latent); nm_dump("final", final_latent);
          LOG_INFO("sampling completed, taking %.2fs", (sampling_end - sampling_start) * 1.0f / 1000);
  
          if (latent_upscale_enabled) {
