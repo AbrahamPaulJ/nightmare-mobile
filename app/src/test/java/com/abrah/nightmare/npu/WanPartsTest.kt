@@ -115,57 +115,11 @@ class WanPartsTest {
             f.writeBytes(head + frames.reduce { a, b -> a + b } + byteArrayOf(7))
             var asked = 0
             WanParts.holdFile(f, 20, 64, 64, frames.size) { asked++ }
-            val lock = WanParts.Lock(WanParts.stats(frames[0]), driftOnly = true)
-            val want = frames.map { fr -> fr.copyOf().also(lock::apply) }.reduce { a, b -> a + b }
+            val hold = WanHold(64, 64)
+            val want = frames.map { fr -> fr.copyOf().also(hold::apply) }.reduce { a, b -> a + b }
             assertArrayEquals(head + want + byteArrayOf(7), f.readBytes())
             assertEquals("a Cancel is asked for at every frame", frames.size, asked)
         } finally { f.delete() }
-    }
-
-    /** ⭐ One part is held against drift only. 17 % darker, the most measured, comes back; two channels' worth of cast too. */
-    @Test fun aDriftOfOnePartIsHeld() {
-        val first = frame(150, 120, 90)
-        val lock = WanParts.Lock(WanParts.stats(first), driftOnly = true)
-        var last = first
-        for (k in 0..40) last = frame((150 * (1 - 0.17f * k / 40)).toInt(), (120 * (1 - 0.15f * k / 40)).toInt(), (90 * (1 - 0.1f * k / 40)).toInt()).also(lock::apply)
-        val a = mean(first); val b = mean(last)
-        for (c in 0 until 3) assertEquals("channel $c", a[c], b[c], 2f)
-    }
-
-    /** ⚠⚠ A scene that truly gets darker: its black was lifted to 118 when the hold took every change for drift. */
-    @Test fun aClipThatReallyChangesItsLightIsLeftAlone() {
-        val white = WanParts.Stats(FloatArray(3) { 230f }, FloatArray(3) { 45f })
-        val room = WanParts.Stats(FloatArray(3) { 140f }, FloatArray(3) { 75f })
-        fun black(weight: Float) = ByteArray(3).also { WanParts.match(it, room, white, weight) }[0].toInt() and 0xFF
-        assertEquals("what several parts do", 118, black(1f))
-        assertTrue("${black(WanParts.driftWeight(room, white))}", black(WanParts.driftWeight(room, white)) < 20)
-        // Twice the drift and more: not one byte.
-        val night = WanParts.Stats(FloatArray(3) { 60f }, FloatArray(3) { 30f })
-        assertEquals(0f, WanParts.driftWeight(night, white), 0f)
-        // One channel is enough: red alone gone, and green and blue are not pulled either (the cast).
-        assertEquals(0f, WanParts.driftWeight(WanParts.Stats(floatArrayOf(100f, 230f, 230f), FloatArray(3) { 45f }), white), 0f)
-        // An object on grey that turns red: held, grey came out teal.
-        assertEquals(0f, WanParts.driftWeight(WanParts.Stats(floatArrayOf(150f, 80f, 80f), FloatArray(3) { 45f }), WanParts.Stats(FloatArray(3) { 100f }, FloatArray(3) { 45f })), 0f)
-        assertEquals("17 % is drift", 1f, WanParts.driftWeight(WanParts.Stats(FloatArray(3) { 230f * 0.83f }, FloatArray(3) { 45f }), white), 0f)
-    }
-
-    /** ⚠ The coffee photo's worst clip, as measured: green and blue lose half of the little they have, and that is drift. */
-    @Test fun aDarkChannelsDriftIsDrift() {
-        val first = WanParts.Stats(floatArrayOf(128.7f, 39.8f, 15.5f), floatArrayOf(61f, 38.8f, 24.2f))
-        for (later in listOf(floatArrayOf(119.6f, 21.1f, 6.2f), floatArrayOf(144.5f, 25.1f, 8.3f), floatArrayOf(118.6f, 22.5f, 6.5f)))
-            assertEquals(1f, WanParts.driftWeight(WanParts.Stats(later, floatArrayOf(65f, 35f, 19f)), first), 0f)
-    }
-
-    /** ⚠ A start from black has no spread to hold to: every frame of a fade up was a little grey. */
-    @Test fun aFadeUpFromBlackKeepsItsBlack() {
-        val first = ByteArray(3 * 64)
-        val lock = WanParts.Lock(WanParts.stats(first, 1), driftOnly = true)
-        for (k in 0..60) {
-            // Half the pixels stay black, half come up.
-            val f = ByteArray(3 * 64) { i -> if ((i / 3) % 8 < 4) 0 else (k * 4).toByte() }
-            lock.apply(f)
-            assertEquals("frame $k", 0, f[0].toInt() and 0xFF)
-        }
     }
 
     /** ⭐ The hint is one text for a clip of one part and of several. */
