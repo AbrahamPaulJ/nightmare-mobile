@@ -597,6 +597,8 @@ data class CheckpointChoice(
     val id: String,
     val label: String,
     val family: com.abrah.nightmare.Family,
+    /** ⭐ The other modes of this model that are here ([com.abrah.nightmare.MossModes]): a node on one of them shows this entry. */
+    val modes: Set<String> = emptySet(),
 )
 
 internal val FRAMES = com.abrah.nightmare.FRAMES_PICTURE_TYPES
@@ -915,7 +917,7 @@ internal fun CheckpointPicker(
     currentId: String,
     onPick: (String) -> Unit,
 ) {
-    val here = installed.firstOrNull { it.id == currentId }
+    val here = installed.firstOrNull { it.id == currentId || currentId in it.modes }
     // ⚠⚠ Families in the CATALOGUE's order, not in whatever order the installs
     // happened to land — SD 1.5 before SDXL, every time this sheet opens.
     val families = com.abrah.nightmare.Family.entries
@@ -961,7 +963,8 @@ internal fun CheckpointPicker(
                 for (m in models) {
                     DropdownMenuItem(
                         text = { Text(m.label) },
-                        onClick = { onPick(m.id); open = false },
+                        // ⚠ The model it is on already, in another mode: the run bar changes that.
+                        onClick = { if (currentId !in m.modes) onPick(m.id); open = false },
                     )
                 }
             }

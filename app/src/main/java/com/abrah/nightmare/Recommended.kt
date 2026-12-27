@@ -52,8 +52,6 @@ object Recommended {
 
     private const val ZIMAGE = "z_image_turbo"
     private const val MOSS4 = "moss_image_4step"
-    /** ⭐ Before [MOSS4] wherever it is offered ([ModelSpec.fasterOf]): [picks] takes the first that fits the chip. */
-    private const val MOSS4_FAST = ModelCatalog.MOSS_FAST
     private val EDIT = Role.EDIT to listOf("flux2_klein_4b")
     private val ANIME = Role.ANIME to listOf("anima_turbo_1_2b", "anima_turbo_1_1")
     private val FASTEST = Role.FASTEST to listOf(V1_MODEL)
@@ -61,7 +59,7 @@ object Recommended {
     /** ⭐ Per role, best first. */
     private val TABLE: Map<Chip, List<Pair<Role, List<String>>>> = mapOf(
         Chip.GEN3_UP to listOf(
-            Role.QUALITY to listOf(MOSS4_FAST, MOSS4, ZIMAGE), EDIT, ANIME, FASTEST,
+            Role.QUALITY to listOf(MOSS4, ZIMAGE), EDIT, ANIME, FASTEST,
             Role.SDXL to listOf("sdxl_dreamshaper"),
             Role.VIDEO to listOf("wan22_ti2v_turbo"),
         ),
@@ -81,7 +79,7 @@ object Recommended {
 
     fun picks(caps: DeviceProbe.Caps = DeviceProbe.caps()): List<Pick> =
         TABLE.getValue(chipOf(caps)).mapNotNull { (role, ids) ->
-            ids.mapNotNull { catalogue[it] }.firstOrNull { fits(it, caps) && (it.fasterOf == null || ModelCatalog.offersFaster(it, caps)) }?.let { Pick(role, it) }
+            ids.mapNotNull { catalogue[it] }.firstOrNull { fits(it, caps) }?.let { Pick(role, it) }
         }
 
     /** ⭐ The two models a fresh install chooses between, or null where there is no second one (the 888). */
@@ -115,7 +113,6 @@ object Recommended {
      */
     private val TIMES: Map<Pair<String, String>, Time> = mapOf(
         ("SM8750" to MOSS4) to Time(29, "1024x1024"),
-        ("SM8750" to MOSS4_FAST) to Time(25, "1024x1024"),
         ("SM8750" to "flux2_klein_4b") to Time(19, "1024x1024"),
         ("SM8750" to "anima_turbo_1_2b") to Time(29, "1024x1024"),
         ("SM8750" to V1_MODEL) to Time(3, "512x512"),

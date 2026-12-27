@@ -758,6 +758,10 @@ fun HarnessScreen(
                     vm.deviceCaps, spec, route = spec?.let { com.abrah.nightmare.ui.routeOf(it, vm.deviceCaps) }.orEmpty(),
                     onDevice = { vm.setDeviceInfoVisible(true) }, onRunOn = vm::setRunOn,
                     canChoose = !vm.working,
+                    modes = com.abrah.nightmare.ui.stepModes(vm.runModes), modesOf = spec?.let { com.abrah.nightmare.MossModes.nameOf(it) }.orEmpty(),
+                    steps = vm.runSteps, changed = vm.modeChange?.takeIf { it.first == spec?.id }?.second,
+                    onMode = { vm.setRunMode(it.id, it.label) },
+                    onDownloadMode = { m -> com.abrah.nightmare.ModelCatalog.byId(m.id)?.let { askToNotify(); vm.installModel(it) } },
                 )
             },
             onMenu = { drawerOpen = true },
@@ -859,12 +863,16 @@ fun HarnessScreen(
             // picker is for choosing between what the phone can actually run.
             installedModels = vm.modelRows
                 .filter { it.installed }
-                .map {
-                    com.abrah.nightmare.canvas.CheckpointChoice(
-                        it.spec.id, it.spec.label, it.spec.family,
-                    )
+                .let { here ->
+                    com.abrah.nightmare.MossModes.oneCard(here).map { r ->
+                        com.abrah.nightmare.canvas.CheckpointChoice(
+                            r.spec.id, r.name ?: r.spec.label, r.spec.family,
+                            modes = com.abrah.nightmare.MossModes.all(r.spec).map { it.id }.filter { id -> id != r.spec.id && here.any { it.spec.id == id } }.toSet(),
+                        )
+                    }
                 },
             onSetModel = vm::setNodeModel,
+            modeAsk = vm.modeAsk, onModeAsk = vm::answerMode,
             plannedLoads = vm.plannedLoads,
             pendingSwap = vm.pendingSwap,
             onConfirmSwap = vm::confirmSwap,
@@ -975,7 +983,7 @@ fun HarnessScreen(
                         onRunOnMusic = vm::setMusicRunOn,
                         onTestNpu = { vm.diagnoseBlank(it.id) },
                         onToggleSpeed = vm::toggleMossSpeed,
-                        rows = vm.modelRows,
+                        rows = remember(vm.modelRows) { com.abrah.nightmare.MossModes.oneCard(vm.modelRows) },
                         // ⚠ Read again with the rows: the first backend start measures the chip, a Run on pick moves a route.
                         recommended = remember(vm.modelRows) { Recommended.picks() },
                         // ⚠ The OR: this screen's buttons mean "the app is doing

@@ -74,14 +74,13 @@ Anima file from CivitAI), then the ones converted for the NPU (zip).
   runs faster. A Q8_0 `.gguf` is used as it is.
 - **MOSS-Image** uses the text encoder, VAE and tokenizer of the MOSS-Image you have installed, so
   an import costs only its own weights (without one, it downloads its own 5.6 GB). An import gets
-  the built-in's **8-step speed-up** too (the same LoRA, read from the installed MOSS-Image, 8 steps
-  and CFG 1), shown as an **8 steps** badge on its card. Switch it off with **⋮ → 8-step speed-up**
+  the built-in's **speed-up** too (the same LoRA, read from the installed MOSS-Image: 4 steps, or 8
+  with the 6 to 8 steps one, at CFG 1), shown as a badge on its card. Switch it off with **⋮ → Speed-up**
   for a fine-tune that wants its own steps: it then starts at 25 steps and CFG 3. A "Turbo" or
   "8 step" file has the speed-up built in, so it never takes it twice (the app reads that from the
   file's name) and starts at 8 steps and CFG 1. A 16-bit file that stops importing part way says
   how much of it arrived: it is usually still downloading. A Q4_0 `.gguf` such as molbal's *MOSS Image Turbo GGUF* has the 8-step speed-up
-  merged in, so nothing is added at run time (it is also in the
-  catalogue as **MOSS-Image Turbo**). For the shortest renders use the built-in 4-step MOSS-Image.
+  merged in, so nothing is added at run time. For the shortest renders use the built-in MOSS-Image SFT with 4 steps.
 - **FLUX.3 Klein** uses the text encoder, VAE and tokenizer of the FLUX.3 Klein you have installed when it holds
   all three; otherwise it copies them from your other models or downloads them (2.7 GB). It starts at 16 steps
   and CFG 1, as the distilled Klein does.
@@ -90,7 +89,7 @@ Anima file from CivitAI), then the ones converted for the NPU (zip).
 
 !!! example "Example: Moody Moss Mix (25 steps)"
     On its CivitAI page pick the **fp8** file (*V1.0 25 STEPS CFG3*, about 4.8 GB); the int8 one imports too.
-    Install MOSS-Image SFT first, then import the file with **+**, and switch **⋮ → 8-step speed-up**
+    Install MOSS-Image SFT first, then import the file with **+**, and switch **⋮ → Speed-up**
     off: it then starts at 25 steps and CFG 3, which is what it needs. About 3 min at 512x512 and 16 min at
     1024x1024 on an 8 Elite.
 

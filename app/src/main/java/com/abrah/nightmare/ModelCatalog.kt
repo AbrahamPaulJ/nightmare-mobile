@@ -1384,6 +1384,8 @@ object ModelCatalog {
         hexOnly: Boolean = false,
         /** ⚠ See [ModelSpec.fasterOf]. */
         fasterOf: String? = null,
+        /** ⚠ See [ModelSpec.retired]. */
+        retired: Boolean = false,
         /** ⭐ Its ONLY sizes, first = native ([ModelSpec.fixedSizes]); null = the free 64-px grid. */
         sizes: List<Res>? = null,
         /** ⭐ 1 for every turbo here; a base model (Anima 2.9B) wants its own. */
@@ -1416,6 +1418,7 @@ object ModelCatalog {
         partsFrom = partsFrom,
         hexOnly = hexOnly,
         fasterOf = fasterOf,
+        retired = retired,
         id = id,
         label = label,
         builds = builds ?: listOf(Build(TIER_DIT, "", files.sumOf { it.bytes }, minArch, ditVtcmFloor(minArch), minRamBytes = minRamBytes, noFp16MinArch = noFp16MinArch)),
@@ -1812,28 +1815,7 @@ object ModelCatalog {
                 RemoteFile(HF + "Qwen/Qwen3-VL-4B-Instruct/resolve/main/tokenizer.json", "tokenizer.json", 7_032_403L),
             ),
         ),
-        // ⭐⭐ MOSS-Image (OpenMOSS, Apache 2.0; `docs/MOSS.md`): the SFT DiT as Q4_0 (ours, made from realrebelai's
-        // Q8_0; the NPU runs no K-quant), Qwen3.5 9B Q4_0 and its own tokenizer.json (a vocabulary Qwen2's is not:
-        // the engine reads it via `SD_QWEN35_TOKENIZER`, [BackendProcess]), the FLUX.2 VAE, and lodestones' 8-step
-        // LoRA on every render ([ModelSpec.ownLora]). Measured on the S25 (v79, `all=disk`, engine `dit/035`): 512² 8
-        // steps 50 s, 1024² 163 s. ⭐ v75 (8 Gen 3) ALPHA since 1.6.214: right on the S25 forced to v75, 512² 133 s; a real
-        // 8 Gen 3 is owed (`docs/MOSS.md` §3b). ⭐ v73 since R2: the 8s chips on INT8, the 8 Gen 2 and 7+ Gen 3 on Auto's 16-bit
-        // route, experimental ([ModelSpec.v73ExperimentalOn]): S25 held to v73 and 2.0 GiB, 1024² 4 steps 62 s, clean. Sizes read off the files 2026-10-17.
-        dit(
-            "moss_image", "MOSS-Image SFT (6 to 8 steps)", Family.MOSS, KREA2, steps = MOSS_SFT_STEPS,
-            ownDitParts = true,
-            minArch = DIT_V73_MIN_ARCH,
-            prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
-            ownLora = MOSS_SFT_LORA,
-            files = listOf(
-                RemoteFile(HF + "AbrahamPJ/nightmare-moss-image/resolve/main/moss-image-sft-q4_0.gguf", "dit.gguf", 3_217_359_072L),
-                RemoteFile(HF + "unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_0.gguf", "llm.gguf", 5_379_417_312L),
-                RemoteFile(HF + "realrebelai/MOSS-Image_GGUFs/resolve/main/MOSS-VAE.safetensors", "vae.safetensors", 249_521_372L),
-                RemoteFile(HF + "OpenMOSS-Team/MOSS-Image-Base/resolve/main/tokenizer/tokenizer.json", "tokenizer.json", 19_989_325L),
-                // ⚠ Pinned to the commit we tested: a file called "latest" on `main` can change under every phone, at this same size.
-                RemoteFile(HF + "lodestones/MOSS-Image-SFT-8-steps-dmd/resolve/f95df83b5e90ae91ea412434b3f9b7f1c8c6314f/lora_latest.safetensors", MOSS_SFT_LORA, MOSS_OLD_LORA_BYTES),
-            ),
-        ),
+        // ⭐⭐ MOSS-Image SFT is ONE model with modes ([MossModes]). ⚠ 4 steps first: the first MOSS that is here is a new flow's.
         // ⭐ MOSS-Image SFT at 4 STEPS (akhaliq's 4-step LoRA, Apache 2.0, on SFT's Q4_0; the idea from HexAnima's notes, which
         // use darask0's data-space adapter): plain Euler at CFG 1, the engine's own schedule. S25 `sd-cli`, 1024²: 77 s against
         // 127 s at 8 steps, 1 fox of 1 on every seed tried (darask0's took 73 s, and drew 2 foxes on 2 of 3 seeds:
@@ -1857,7 +1839,8 @@ object ModelCatalog {
         // LoRA. S25, test program, mean of 4: 512² 10.0 s against 12.3, 1024² 26.0 against 28.8, and 1.19 GB less on the phone. The same
         // seed draws other details, by eye as good on six pairs. ⚠ An entry of its OWN: its DiT has the 4-step's name AND its exact
         // size, so in that folder nothing could tell the two apart, and the 4-step's may be SFT's very file. ⚠ On the 8 Elite alone
-        // ([ModelSpec.fasterOf]); everyone else keeps the 4-step entry, and so does whoever has it. The sha256 is checked for the same reason.
+        // ([ModelSpec.fasterOf]), and only by a tap on its own row: about 10 % is not worth a second 3 GB file nobody asked for.
+        // The sha256 is checked for the same reason.
         dit(
             MOSS_FAST, "MOSS-Image SFT Fast (4 steps)", Family.MOSS, KREA2, steps = 4,
             ownDitParts = true,
@@ -1872,6 +1855,43 @@ object ModelCatalog {
                 RemoteFile(HF + "OpenMOSS-Team/MOSS-Image-Base/resolve/main/tokenizer/tokenizer.json", "tokenizer.json", 19_989_325L),
             ),
         ),
+        // ⭐⭐ MOSS-Image (OpenMOSS, Apache 2.0; `docs/MOSS.md`): the SFT DiT as Q4_0 (ours, made from realrebelai's
+        // Q8_0; the NPU runs no K-quant), Qwen3.5 9B Q4_0 and its own tokenizer.json (a vocabulary Qwen2's is not:
+        // the engine reads it via `SD_QWEN35_TOKENIZER`, [BackendProcess]), the FLUX.2 VAE, and lodestones' 8-step
+        // LoRA on every render ([ModelSpec.ownLora]). Measured on the S25 (v79, `all=disk`, engine `dit/035`): 512² 8
+        // steps 50 s, 1024² 163 s. ⭐ v75 (8 Gen 3) ALPHA since 1.6.214: right on the S25 forced to v75, 512² 133 s; a real
+        // 8 Gen 3 is owed (`docs/MOSS.md` §3b). ⭐ v73 since R2: the 8s chips on INT8, the 8 Gen 2 and 7+ Gen 3 on Auto's 16-bit
+        // route, experimental ([ModelSpec.v73ExperimentalOn]): S25 held to v73 and 2.0 GiB, 1024² 4 steps 62 s, clean. Sizes read off the files 2026-10-17.
+        dit(
+            "moss_image", "MOSS-Image SFT (6 to 8 steps)", Family.MOSS, KREA2, steps = MOSS_SFT_STEPS,
+            ownDitParts = true,
+            minArch = DIT_V73_MIN_ARCH,
+            prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
+            ownLora = MOSS_SFT_LORA,
+            files = listOf(
+                RemoteFile(HF + "AbrahamPJ/nightmare-moss-image/resolve/main/moss-image-sft-q4_0.gguf", "dit.gguf", 3_217_359_072L),
+                RemoteFile(HF + "unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_0.gguf", "llm.gguf", 5_379_417_312L),
+                RemoteFile(HF + "realrebelai/MOSS-Image_GGUFs/resolve/main/MOSS-VAE.safetensors", "vae.safetensors", 249_521_372L),
+                RemoteFile(HF + "OpenMOSS-Team/MOSS-Image-Base/resolve/main/tokenizer/tokenizer.json", "tokenizer.json", 19_989_325L),
+                // ⚠ Pinned to the commit we tested: a file called "latest" on `main` can change under every phone, at this same size.
+                RemoteFile(HF + "lodestones/MOSS-Image-SFT-8-steps-dmd/resolve/f95df83b5e90ae91ea412434b3f9b7f1c8c6314f/lora_latest.safetensors", MOSS_SFT_LORA, MOSS_OLD_LORA_BYTES),
+            ),
+        ),
+        // ⭐ MOSS-Image SFT with NO speed-up: 25 steps at CFG 3, from the 4-step model's own weights ([MossModes.OFFERS_FULL] says why it is off).
+        // ⚠ Not on the 8 Gen 1: its pack has the speed-up LoRA in the slot of the weights ([ModelSpec.buildFor]).
+        *(if (!MossModes.OFFERS_FULL) emptyArray() else arrayOf(dit(
+            MossModes.FULL, "MOSS-Image SFT (Full, 25 steps)", Family.MOSS, KREA2, steps = 25, cfg = 3.0,
+            ownDitParts = true,
+            minArch = DIT_V73_MIN_ARCH,
+            partsFrom = "moss_image",
+            prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
+            files = listOf(
+                RemoteFile(HF + "AbrahamPJ/nightmare-moss-image/resolve/main/moss-image-sft-q4_0.gguf", "dit.gguf", 3_217_359_072L),
+                RemoteFile(HF + "unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_0.gguf", "llm.gguf", 5_379_417_312L),
+                RemoteFile(HF + "realrebelai/MOSS-Image_GGUFs/resolve/main/MOSS-VAE.safetensors", "vae.safetensors", 249_521_372L),
+                RemoteFile(HF + "OpenMOSS-Team/MOSS-Image-Base/resolve/main/tokenizer/tokenizer.json", "tokenizer.json", 19_989_325L),
+            ),
+        ))),
         // ⭐ MOSS-Image BASE (#6960, a tester's wish): the pre-SFT model, as Q4_0 (ours, from realrebelai's Base Q8_0,
         // 2026-10-21; the same 3,217,359,072 bytes as SFT's, the same layout), with lodestones' Base 8-step DMD LoRA
         // (CFG 1, 4-8 steps, its card). ⭐ SFT's encoder, VAE and tokenizer are BORROWED when SFT is installed
@@ -1896,11 +1916,13 @@ object ModelCatalog {
         // lodestones' 8-step LoRA merged before quantizing (CivitAI 3415613, every permission open; re-hosted on ours).
         // No run-time LoRA, so the fastest MOSS: S25 1024² 8 steps 145 s against SFT's 163 s (`docs/MOSS.md` §3).
         // Fused `proj.qkv` (Comfy-Org's layout). SFT's parts BORROWED as Base does ([ModelSpec.partsFrom]).
+        // ⭐ [ModelSpec.retired] since 1.6.489: 4 steps is sooner done and no worse. Whoever has it keeps it.
         dit(
             "moss_image_turbo", "MOSS-Image Turbo (8 steps)", Family.MOSS, KREA2, steps = 8,
             ownDitParts = true,
             minArch = DIT_V73_MIN_ARCH,
             partsFrom = "moss_image",
+            retired = true,
             prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
             files = listOf(
                 RemoteFile(HF + "AbrahamPJ/nightmare-moss-image/resolve/main/moss-image-turbo-q4_0-molbal.gguf", "dit.gguf", 3_328_170_880L),
@@ -2147,35 +2169,23 @@ object ModelCatalog {
     /** ⭐ MOSS-Image SFT at 4 steps with its LoRA merged in ([ModelSpec.fasterOf]). */
     const val MOSS_FAST = "moss_image_4step_fast"
 
-    /** ⭐ The faster file of [id] ([ModelSpec.fasterOf]), or null. */
-    fun fasterFileOf(id: String): ModelSpec? = builtIn.firstOrNull { it.fasterOf == id }
-
-    /** ⚠ The faster files the server did not have when asked since the app started: their older model is offered again meanwhile. */
-    private val notOnServer: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-
-    /** ⭐ Whether [spec] (a [ModelSpec.fasterOf]) is what a new download gets on this phone. */
-    fun offersFaster(spec: ModelSpec, caps: DeviceProbe.Caps): Boolean = spec.id !in notOnServer && spec.buildFor(caps) != null
-
-    /** ⭐ [spec]'s download was refused because the file is not there: the model to download in its place, or null for any other model. */
-    fun olderInstead(spec: ModelSpec): ModelSpec? = spec.fasterOf?.let { byId(it) }?.also { notOnServer += spec.id }
-
-    internal fun forgetNotOnServer() = notOnServer.clear()
-
     /** ⭐ The other of the two a [ModelSpec.fasterOf] makes a pair, or null. */
-    private fun otherOf(id: String): ModelSpec? = byId(id)?.let { s -> s.fasterOf?.let { byId(it) } ?: fasterFileOf(id) }
+    private fun otherOf(id: String): ModelSpec? = byId(id)?.let { s -> s.fasterOf?.let { byId(it) } ?: builtIn.firstOrNull { it.fasterOf == id } }
 
-    /** ⭐ The id to run in place of [id]: its pair's other model, when [id] is not on the phone and that one is. Null = [id] as it is. */
+    /**
+     * ⭐ The id to run in place of [id]: its pair's other model, when [id] is not on the phone and that one is. Null = [id] as it is.
+     * ⚠ The pair alone: both draw in 4 steps. 6 to 8 steps is another picture and another wait, so it never stands in for them.
+     */
     fun hereInstead(context: Context, id: String): String? {
         val other = otherOf(id) ?: return null
         return other.id.takeIf { byId(id)?.installed(context) != true && other.installed(context) }
     }
 
-    /** ⭐ Of a pair, the one a new download gets on this phone; any other model is itself. */
-    fun toDownload(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps()): ModelSpec {
-        val other = otherOf(spec.id) ?: return spec
-        val fast = if (spec.fasterOf != null) spec else other
-        return if (offersFaster(fast, caps)) fast else if (fast === spec) other else spec
-    }
+    /**
+     * ⭐ What a flow that names [spec] is offered when it is not here: the 4-step model for its Fast file, which only its own row in the window
+     * downloads, and for [ModelSpec.retired]. Any other model is itself.
+     */
+    fun toDownload(spec: ModelSpec): ModelSpec = (if (spec.retired) MossModes.FOUR else spec.fasterOf)?.let { byId(it) } ?: spec
 
     /** ⭐ The catalogue models listing [f] (same url, name, size) in any build: [ModelSpec.lentBy]'s candidates. */
     fun listers(f: RemoteFile): List<ModelSpec> = byFile[Triple(f.url, f.name, f.bytes)].orEmpty()

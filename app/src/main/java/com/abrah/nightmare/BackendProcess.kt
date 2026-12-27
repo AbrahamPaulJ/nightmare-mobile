@@ -1244,6 +1244,8 @@ object BackendProcess {
                 // ⭐ The model's own resolution ([ModelSpec.dir]) — Local Dream's folder when the
                 // files are there and not here ([LocalDreamModels]).
                 val model = ModelCatalog.byId(modelId)?.dir(context) ?: File(modelsDir(context), modelId)
+                // ⭐ A mode with every file in its sibling's folder has none of its own yet ([MossModes.FULL]).
+                if (MossModes.groupOf(modelId) != null && !model.isDirectory && ModelCatalog.byId(modelId)?.installed(context) == true) model.mkdirs()
                 // ⚠ Only an ordinary launch needs a model directory. An
                 // upscale-only server has none by definition.
                 if (!upscalerOnly && !model.isDirectory) {

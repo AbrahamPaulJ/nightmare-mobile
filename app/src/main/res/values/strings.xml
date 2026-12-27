@@ -318,7 +318,7 @@
     <string name="run_wan_gen1_picture">Wan makes clips from text only on this phone for now. Unwire the picture, or open Text to video</string>
     <string name="run_wan_streams_anyway">This clip streams its model whichever way Video: stream the model is set: it cannot be held whole on this phone\'s NPU.</string>
     <string name="run_sdxl_lowram_anyway">SDXL runs in low RAM mode on this phone whichever way the switch is set: without it SDXL fills a phone under 16 GB and Android closes apps.</string>
-    <string name="run_moss_few_steps">This MOSS model needs %1$d steps or more: with fewer, dark and flat areas can come out in blocks. The 4-step model is the one for 4 steps.</string>
+    <string name="run_moss_few_steps">This MOSS model needs %1$d steps or more: with fewer, dark and flat areas can come out in blocks. For 4 steps choose MOSS-Image SFT with 4 steps.</string>
     <string name="run_moss_few_steps_trained">This MOSS model is made for up to %1$d steps. On this chip it also works with fewer: the picture is ready sooner and looks a little different.</string>
     <string name="run_flux1_few_steps">FLUX.1 is made for 20 steps or more: with fewer, fur, skin and fine detail come out unfinished.</string>
     <string name="run_moss_pack_first">This first run makes a 12 GB copy of MOSS-Image for the NPU, which takes a few minutes. Meanwhile Android may close apps running in the background: save anything open in them first.</string>
@@ -755,7 +755,7 @@
     <string name="models_family_krea">About 9.5 GB. 12 GB phones and up, 8 Gen 3 or newer. On a 12 GB phone it renders in parts. Text to image, image to image and inpaint; no image edit. Use Wi-Fi.</string>
     <string name="models_family_animadit">About 3.2 GB. Downloads Anima\'s official 4.2 GB file and converts it on the phone, so it needs ~7.5 GB free while it installs. About half a minute a picture at 1024² on an 8 Elite, any size from 512. 8 Gen 1 or newer (on the 8 Gen 1 about a minute at 512x768). Not an edit model. Use Wi-Fi.</string>
     <string name="models_family_iris">About 5.8 GB. Downloads the official 6 GB file from speridlabs and converts it on the phone, so it needs ~10 GB free while it installs. About 1 minute a picture at 1024x1024 on an 8 Elite. No VAE. Only the sizes it was trained at (about 1 MP each). 8 Gen 2 or newer. Text to image only. Use Wi-Fi.</string>
-    <string name="models_family_moss">About 10 GB. 8 Gen 2 or newer (slower and experimental below the 8 Gen 3). A careful, detailed picture model with an 8-step speed-up applied every time. The 4-step one takes about 30 seconds at 1024x1024 on an 8 Elite. Text to image, image to image and inpaint. On an 8 Gen 1 or 8+ Gen 1, MOSS-Image SFT runs on the NPU through HexAnima\'s kernels: the first Run makes a 12 GB copy of the model for them (a few minutes, once; about 22 GB in all) and streams it, so 8 GB phones can run it. Use Wi-Fi.</string>
+    <string name="models_family_moss">About 10 GB. 8 Gen 2 or newer (slower and experimental below the 8 Gen 3). A careful, detailed picture model. MOSS-Image SFT draws in 4 steps, about 30 seconds at 1024x1024 on an 8 Elite; 6 to 8 steps is a small download more. You choose beside Run. Text to image, image to image and inpaint. On an 8 Gen 1 or 8+ Gen 1, MOSS-Image SFT runs on the NPU through HexAnima\'s kernels: the first Run makes a 12 GB copy of the model for them (a few minutes, once; about 22 GB in all) and streams it, so 8 GB phones can run it. Use Wi-Fi.</string>
     <string name="models_family_ideogram">About 11.6 GB. 12 GB phones and up, 8 Elite or newer. Best at readable text in a picture: signs, posters, labels. An 8-step speed-up applied every time. About 4 minutes at 768x768 on an 8 Elite. Text to image only. Non-commercial use only (Ideogram\'s licence). Use Wi-Fi.</string>
     <string name="models_family_flux3">About 6.2 GB. 8 Gen 3 or newer. The newest picture model from Black Forest Labs: sharp detail and good prompt following, 16 steps. About 45 seconds at 512x512 and 2 minutes at 1024x1024 on an 8 Elite. Text to image and image edit. Under the FLUX Kommunity License. Use Wi-Fi.</string>
     <string name="models_family_flux1">About 10.8 GB. 12 GB phones and up, 8 Elite or newer. Black Forest Labs\' FLUX.1 dev: about 4 minutes at 512x512 and 6 minutes at 1024x1024, 20 steps. Text to image, image to image and inpaint. FLUX.1 Krea dev is BFL\'s version for natural-looking photographs, 6.8 GB more beside dev. FLUX.1 Fill dev is BFL\'s inpainting model, 6.8 GB more beside dev: it sees the hole it fills, so new parts match their surroundings (Inpaint only). Non-commercial use only.</string>
@@ -821,7 +821,6 @@
     <string name="not_on_chip">Does not run on the %1$s yet</string>
     <string name="wan_int8_experimental">Experimental on the %1$s: tested on another phone set up to run like it, not on a real one yet</string>
     <string name="moss_q8_note">Cleaner detail than the standard SFT. Downloads 5.7 GB instead of 3.2 GB, and the first Run also makes a 12.2 GB copy. Not tried on a real 8 Gen 1 yet</string>
-    <string name="moss_fast_note">Up to 3 seconds faster per picture than your 4-step model, and 1.2 GB smaller. Downloads 3.2 GB. The same seed draws slightly different details. Afterwards you can delete the 4-step model</string>
     <string name="wan_gen1_note">Experimental on the %1$s: clips from text or a picture, up to %2$s s long, tested on another phone set up to run like it, not on a real one yet. The first clip adds a 5.1 GB copy of the model for the NPU</string>
     <string name="moss_experimental">Experimental on the %1$s: not run on a real one yet</string>
     <string name="wan_int8_blocked">Wan video on the %1$s needs the NPU\'s 8-bit mode, which is switched off or failed its check on this phone</string>
@@ -1634,7 +1633,7 @@
     <string name="flows_section_edit">Edit</string>
     <string name="flows_section_video">Video</string>
     <string name="search_clear">Clear the search</string>
-    <string name="mb_moss_speed">8-step speed-up</string>
+    <string name="mb_moss_speed">Speed-up</string>
     <string name="mb_badge_8steps">8 steps</string>
     <string name="picture_cd_save_frame">Save this frame to the gallery</string>
     <string name="clip_frame_saved">Frame saved to the gallery</string>
@@ -1961,4 +1960,24 @@
     <string name="start_model_size">Download: %1$s</string>
     <string name="start_model_picture">%1$s pictures</string>
     <string name="start_model_picture_time">%1$s in about %2$d seconds</string>
+    <string name="bar_steps_route">%1$d steps · %2$s</string>
+    <string name="bar_steps">%1$d steps</string>
+    <string name="mode_tab_steps">Steps</string>
+    <string name="mode_tab_run_on">Run on</string>
+    <string name="mode_download">Download %1$s</string>
+    <string name="mode_downloading" formatted="false">Downloading, %1$d%%</string>
+    <string name="mode_ask_title">Change to %1$s?</string>
+    <string name="mode_ask_use">Use %1$d steps, CFG %2$s</string>
+    <string name="mode_ask_keep">Keep my %1$d steps, CFG %2$s</string>
+    <string name="mode_steps_changed">Steps %1$d to %2$d</string>
+    <string name="mode_cfg_changed">CFG %1$s to %2$s</string>
+    <string name="mode_4_steps">4 steps</string>
+    <string name="mode_4_steps_detail">About half the wait of 8 steps.</string>
+    <string name="mode_8_steps">6 to 8 steps</string>
+    <string name="mode_8_steps_detail">Slower than 4 steps, with another speed-up LoRA.</string>
+    <string name="mode_full">Full</string>
+    <string name="mode_full_detail">No speed-up LoRA, 25 steps. The negative prompt works here. By far the slowest.</string>
+    <string name="mode_fast">4 steps, Fast</string>
+    <string name="mode_fast_detail" formatted="false">About 10 % quicker than 4 steps, with a file of its own. The same seed draws slightly different details.</string>
+    <string name="mode_not_with_character">Not with a character picture: that works at 4 steps.</string>
 </resources>

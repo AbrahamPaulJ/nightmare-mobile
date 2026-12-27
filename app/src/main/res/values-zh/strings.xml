@@ -295,7 +295,7 @@
     <string name="run_wan_gen1_picture">此手机上的 Wan 目前只能用文字生成视频。请断开图片，或打开“文生视频”</string>
     <string name="run_wan_streams_anyway">无论“视频：流式加载模型”如何设置，此视频都会流式加载模型：这台手机的 NPU 无法完整容纳它。</string>
     <string name="run_sdxl_lowram_anyway">无论开关如何设置，SDXL 在这台手机上都以低内存模式运行：否则在内存小于 16 GB 的手机上 SDXL 会占满内存，Android 会关闭应用。</string>
-    <string name="run_moss_few_steps">此 MOSS 模型至少需要 %1$d 步：步数更少时，暗部和平坦区域可能会出现色块。4 步请使用 4 步模型。</string>
+    <string name="run_moss_few_steps">此 MOSS 模型至少需要 %1$d 步：步数更少时，暗部和平坦区域可能会出现色块。4 步请选择 MOSS-Image SFT 的 4 步。</string>
     <string name="run_moss_few_steps_trained">此 MOSS 模型最多为 %1$d 步设计。在这款芯片上步数更少也可以：图片更快完成，效果会略有不同。</string>
     <string name="run_flux1_few_steps">FLUX.1 需要 20 步或更多：步数更少时，毛发、皮肤和细节会显得未完成。</string>
     <string name="run_moss_pack_first">首次运行会为 NPU 生成 12 GB 的 MOSS-Image 副本，需要几分钟。在此期间 Android 可能会关闭后台运行的应用：请先保存其中打开的内容。</string>
@@ -727,7 +727,7 @@
     <string name="models_family_krea">约 9.5 GB。12 GB 及以上内存的手机，8 Gen 3 或更新芯片。在 12 GB 手机上分段运行。支持文生图、图生图和局部重绘，不能编辑。请使用 Wi-Fi。</string>
     <string name="models_family_animadit">约 3.2 GB。下载 Anima 官方 4.2 GB 文件并在手机上转换，安装时需要约 7.5 GB 可用空间。8 Elite 上 1024² 每张图片约半分钟，支持 512 起的任意尺寸。需要 8 Gen 1 或更新芯片（8 Gen 1 上 512x768 约 1 分钟）。不是编辑模型。请使用 Wi-Fi。</string>
     <string name="models_family_iris">约 5.8 GB。下载 speridlabs 官方的 6 GB 文件并在手机上转换，因此安装时需要约 10 GB 可用空间。在 8 Elite 上 1024x1024 每张约 1 分钟。无 VAE。仅支持训练时的尺寸（每张约 100 万像素）。8 Gen 2 或更新。仅文生图。请使用 Wi-Fi。</string>
-    <string name="models_family_moss">约 10 GB。8 Gen 2 或更新芯片（8 Gen 3 以下较慢，属实验性）。细致、细节丰富的图像模型，每次都会应用 8 步加速。4 步版在 8 Elite 上 1024x1024 约 30 秒。文生图、图生图和局部重绘。在 8 Gen 1 / 8+ Gen 1 上，MOSS-Image SFT 通过 HexAnima 的内核在 NPU 上运行：首次运行会为其生成 12 GB 的模型副本(几分钟，仅一次；共约 22 GB)，并以流式读取，因此 8 GB 手机也能运行。请使用 Wi-Fi。</string>
+    <string name="models_family_moss">约 10 GB。8 Gen 2 或更新芯片（8 Gen 3 以下较慢，属实验性）。细致、细节丰富的图像模型。MOSS-Image SFT 用 4 步生成，在 8 Elite 上 1024x1024 约 30 秒；6 到 8 步只需再下载少量文件。在运行按钮旁选择。文生图、图生图和局部重绘。在 8 Gen 1 / 8+ Gen 1 上，MOSS-Image SFT 通过 HexAnima 的内核在 NPU 上运行：首次运行会为其生成 12 GB 的模型副本(几分钟，仅一次；共约 22 GB)，并以流式读取，因此 8 GB 手机也能运行。请使用 Wi-Fi。</string>
     <string name="models_family_ideogram">约 11.6 GB。12 GB 及以上内存的手机，8 Elite 或更新芯片。最擅长在图中写出清晰可读的文字：招牌、海报、标签。每次都会应用 8 步加速。8 Elite 上 768x768 约 4 分钟。仅文生图。仅限非商业用途（Ideogram 许可）。请使用 Wi-Fi。</string>
     <string name="models_family_flux3">约 6.2 GB。8 Gen 3 或更新芯片。Black Forest Labs 最新的图像模型：细节清晰，紧跟提示词，16 步。8 Elite 上 512x512 约 45 秒，1024x1024 约 2 分钟。文生图和图像编辑。采用 FLUX Kommunity License 许可。请使用 Wi-Fi。</string>
     <string name="models_family_flux1">约 10.8 GB。12 GB 及以上手机，8 Elite 或更新芯片。Black Forest Labs 的 FLUX.1 dev：512x512 约 4 分钟，1024x1024 约 6 分钟，20 步。文生图、图生图和局部重绘。FLUX.1 Krea dev 是 BFL 面向自然照片效果的模型，在 dev 之外再需 6.8 GB。FLUX.1 Fill dev 是 BFL 的局部重绘模型，在 dev 之外再需 6.8 GB：它能看到要填补的空洞，新内容与周围更协调（仅局部重绘）。仅限非商业用途。</string>
@@ -793,7 +793,6 @@
     <string name="not_on_chip">暂不支持 %1$s</string>
     <string name="wan_int8_experimental">在 %1$s 上为实验性功能：已在另一台模拟其运行方式的手机上测试，尚未在真机上测试</string>
     <string name="moss_q8_note">细节比标准 SFT 更干净。下载 5.7 GB（标准版 3.2 GB），首次运行还会生成 12.2 GB 的副本。尚未在真正的 8 Gen 1 上测试</string>
-    <string name="moss_fast_note">每张图比你现有的 4 步模型最多快 3 秒，体积小 1.2 GB。需下载 3.2 GB。相同种子的细节会略有不同。下载后可以删除 4 步模型</string>
     <string name="wan_gen1_note">在 %1$s 上为实验性功能：用文字或图片生成最长 %2$s 秒的视频，已在另一台模拟其运行方式的手机上测试，尚未在真机上测试。首个视频会额外生成 5.1 GB 的 NPU 模型副本</string>
     <string name="moss_experimental">在 %1$s 上为实验性功能：尚未在真机上运行过</string>
     <string name="wan_int8_blocked">在 %1$s 上生成 Wan 视频需要 NPU 的 8 位模式，而此手机上该模式已关闭或未通过检查</string>
@@ -1601,7 +1600,7 @@
     <string name="flows_section_edit">编辑</string>
     <string name="flows_section_video">视频</string>
     <string name="search_clear">清除搜索</string>
-    <string name="mb_moss_speed">8 步加速</string>
+    <string name="mb_moss_speed">加速</string>
     <string name="mb_badge_8steps">8 步</string>
     <string name="picture_cd_save_frame">将此帧保存到图库</string>
     <string name="clip_frame_saved">已将该帧保存到图库</string>
@@ -1927,4 +1926,24 @@
     <string name="start_model_size">下载大小：%1$s</string>
     <string name="start_model_picture">图片尺寸 %1$s</string>
     <string name="start_model_picture_time">%1$s，约 %2$d 秒</string>
+    <string name="bar_steps_route">%1$d 步 · %2$s</string>
+    <string name="bar_steps">%1$d 步</string>
+    <string name="mode_tab_steps">步数</string>
+    <string name="mode_tab_run_on">运行于</string>
+    <string name="mode_download">下载 %1$s</string>
+    <string name="mode_downloading" formatted="false">正在下载，%1$d%%</string>
+    <string name="mode_ask_title">改用“%1$s”？</string>
+    <string name="mode_ask_use">使用 %1$d 步，CFG %2$s</string>
+    <string name="mode_ask_keep">保留我的 %1$d 步，CFG %2$s</string>
+    <string name="mode_steps_changed">步数从 %1$d 改为 %2$d</string>
+    <string name="mode_cfg_changed">CFG 从 %1$s 改为 %2$s</string>
+    <string name="mode_4_steps">4 步</string>
+    <string name="mode_4_steps_detail">等待时间约为 8 步的一半。</string>
+    <string name="mode_8_steps">6 到 8 步</string>
+    <string name="mode_8_steps_detail">比 4 步慢，使用另一个加速 LoRA。</string>
+    <string name="mode_full">完整</string>
+    <string name="mode_full_detail">不用加速 LoRA，25 步。负面提示词在这里有效。明显最慢。</string>
+    <string name="mode_fast">4 步，Fast</string>
+    <string name="mode_fast_detail" formatted="false">比 4 步快约 10%，需要单独的文件。相同种子的细节会略有不同。</string>
+    <string name="mode_not_with_character">不能与角色图片一起使用：角色图片适用于 4 步。</string>
 </resources>

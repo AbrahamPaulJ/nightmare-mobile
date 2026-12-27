@@ -1,13 +1,7 @@
 package com.abrah.nightmare
 
-import android.os.Looper
-import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
-import java.net.InetAddress
-import java.net.ServerSocket
-import java.util.concurrent.CopyOnWriteArrayList
-import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,11 +13,10 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 
 /**
- * ⭐ MOSS-Image SFT Fast ([ModelSpec.fasterOf]): the 4-step model with its LoRA in the file. New downloads on the 8 Elite get it; an
- * installed 4-step model stays as it is, on that chip and every other; a flow that names either runs on the one that is here.
+ * ⭐ MOSS-Image SFT Fast ([ModelSpec.fasterOf]): the 4-step model with its LoRA in the file. The app never downloads or chooses it by
+ * itself; whoever has it keeps it, and a flow that names either runs on the one that is here.
  */
 @RunWith(RobolectricTestRunner::class)
 class MossFastTest {
@@ -39,7 +32,6 @@ class MossFastTest {
     @Before
     fun clean() {
         ModelCatalog.root(ctx).deleteRecursively()
-        ModelCatalog.forgetNotOnServer()
         DeviceProbe.measuredForTest(elite)
     }
 
@@ -47,10 +39,7 @@ class MossFastTest {
     @After
     fun back() {
         ModelCatalog.root(ctx).deleteRecursively()
-        ModelCatalog.forgetNotOnServer()
         DeviceProbe.measuredForTest(null)
-        Prefs.setDownloadBase(ctx, Prefs.HF_ORIGIN)
-        org.robolectric.shadows.ShadowStatFs.reset()
     }
 
     /** A file of the right length that takes no disk. */
@@ -83,17 +72,16 @@ class MossFastTest {
         assertNotNull(fast.buildFor(elite))
         assertFalse(fast.hiddenHere(elite, here = false))
         assertEquals("8 Elite", com.abrah.nightmare.ui.modelChipLabel(fast, elite))
-        assertTrue("one of the two for a new download", four.hiddenHere(elite, here = false))
-        assertFalse("an installed one keeps its card", four.hiddenHere(elite, here = true))
+        assertFalse("the 4-step model is what a new download gets", four.hiddenHere(elite, here = false))
         for (c in others + elite.copy(soc = "SM9999", arch = 81)) {
             assertNull(c.soc, fast.buildFor(c))
             assertTrue(c.soc, fast.hiddenHere(c, here = false))
             assertFalse(c.soc, four.hiddenHere(c, here = false))
-            assertSame(c.soc, four, ModelCatalog.toDownload(fast, c))
-            assertSame(c.soc, four, ModelCatalog.toDownload(four, c))
         }
-        assertSame(fast, ModelCatalog.toDownload(four, elite))
-        assertSame("no pair", sft, ModelCatalog.toDownload(sft, elite))
+        assertSame("never by itself, on its own chip too", four, ModelCatalog.toDownload(fast))
+        assertSame(four, ModelCatalog.toDownload(four))
+        assertSame("another picture, another wait", sft, ModelCatalog.toDownload(sft))
+        assertTrue(Recommended.picks(elite).none { it.spec.id == fast.id })
     }
 
     @Test
@@ -132,50 +120,5 @@ class MossFastTest {
         DeviceProbe.measuredForTest(others.first())
         install(four)
         assertEquals(four.id, ModelCatalog.hereInstead(ctx, fast.id))
-    }
-
-    /** ⭐ The server without the merged file (404): the 4-step model is downloaded in its place, and offered again. */
-    @Test
-    fun withoutTheFileOnTheServerTheOldOneIsDownloaded() {
-        for (n in DeviceProbe.runtimeLibs(QnnPack.FILES.keys.toList())) QnnPack.FILES[n]?.let { sparse(BackendProcess.runtimeDir(ctx), n, it.first) }
-        sparse(DitEngine.dir(ctx), DitEngine.FILE, DitEngine.FILE_BYTES)
-        File(DitEngine.dir(ctx), ".dit-engine").writeText(DitEngine.URL)
-        for (s in listOf(fast, four)) org.robolectric.shadows.ShadowStatFs.registerStats(s.ownDir(ctx).apply { mkdirs() }, 9_000_000, 9_000_000, 9_000_000)
-        val asked = CopyOnWriteArrayList<String>()
-        val vm = HarnessViewModel(ctx)
-        ServerSocket(0, 64, InetAddress.getLoopbackAddress()).use { server ->
-            Thread {
-                while (!server.isClosed) runCatching {
-                    server.accept().use {
-                        val r = it.getInputStream().bufferedReader(Charsets.ISO_8859_1)
-                        // ⚠ A connection opened and closed without a request asked for nothing (seen once, 2026-12-25).
-                        asked += r.readLine()?.takeIf { l -> l.isNotEmpty() } ?: return@use
-                        while (!r.readLine().isNullOrEmpty()) Unit
-                        it.getOutputStream().write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
-                    }
-                }
-            }.apply { isDaemon = true }.start()
-            Prefs.setDownloadBase(ctx, "http://127.0.0.1:${server.localPort}/")
-            ModelInstaller.coldForTest()
-            try {
-                vm.installModel(fast)
-                val until = System.currentTimeMillis() + 20_000
-                while ((vm.installing != null || asked.none { "moss-image-sft-q4_0" in it }) && System.currentTimeMillis() < until) {
-                    shadowOf(Looper.getMainLooper()).idle()
-                    Thread.sleep(10)
-                }
-                val names = asked.map { it.substringAfterLast("/main/").substringBefore(' ') }.distinct()
-                assertEquals(listOf("moss-image-sft-4step-merged-q4_0.gguf", "moss-image-sft-q4_0.gguf"), names)
-                assertTrue(vm.downloadQueue.isEmpty())
-                assertFalse("offered again", four.hiddenHere(elite, here = false))
-                assertTrue(fast.hiddenHere(elite, here = false))
-                assertSame(four, ModelCatalog.toDownload(fast, elite))
-                assertEquals("moss_image_4step", Recommended.start(elite)!!.quality.id)
-            } finally {
-                vm.viewModelScope.cancel()
-                BackendProcess.runtimeDir(ctx).deleteRecursively()
-                DitEngine.dir(ctx).deleteRecursively()
-            }
-        }
     }
 }

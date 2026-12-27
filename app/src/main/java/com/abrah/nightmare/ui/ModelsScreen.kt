@@ -289,6 +289,8 @@ data class ModelRow(
     val queued: Boolean = false,
     /** ⭐ Another model is downloading: Download stays live and queues this one. */
     val queueable: Boolean = false,
+    /** ⭐ The model's name where the card stands for every mode of it ([com.abrah.nightmare.MossModes.oneCard]); null = [ModelSpec.label]. */
+    val name: String? = null,
 )
 
 /**
@@ -1136,7 +1138,7 @@ fun ModelsScreen(
                         val card: @Composable (ModelRow) -> Unit = { row ->
                             ModelCardV2(row, busy, onInstall, onCancel, { deleting = it }, onSelect, onRename = { renaming = it }, onTestNpu = onTestNpu, onToggleSpeed = onToggleSpeed, onRunOn = { runOnFor = it }, why = null)
                         }
-                        fun checkpoint(row: ModelRow) = ModelHit(row.spec.label, typeWords(row.spec), row.installed || row.spec.isCustom) {
+                        fun checkpoint(row: ModelRow) = ModelHit(row.name ?: row.spec.label, typeWords(row.spec), row.installed || row.spec.isCustom) {
                             item(key = "s_" + row.spec.id) { card(row) }
                         }
                         fun wan(row: ModelRow) = ModelHit(row.spec.label, typeWords(row.spec) + " video motion", row.installed) {
@@ -1558,7 +1560,7 @@ fun ModelsScreen(
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val kept by androidx.compose.runtime.produceState(emptyList<com.abrah.nightmare.SharedFiles.Kept>(), spec.id) {
             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { com.abrah.nightmare.SharedFiles.wouldKeep(com.abrah.nightmare.ModelCatalog.root(ctx), spec.dir(ctx)) }.getOrDefault(emptyList())
+                runCatching { com.abrah.nightmare.MossModes.all(spec).flatMap { com.abrah.nightmare.SharedFiles.wouldKeep(com.abrah.nightmare.ModelCatalog.root(ctx), it.dir(ctx)) } }.getOrDefault(emptyList())
             }
         }
         val keptLine = if (kept.isEmpty()) "" else "\n\n" + stringResource(
@@ -1567,7 +1569,7 @@ fun ModelsScreen(
             kept.flatMap { it.by }.distinct().joinToString { id -> com.abrah.nightmare.ModelCatalog.byId(id)?.label ?: id },
         )
         ConfirmDelete(
-            title = stringResource(R.string.models_delete_title, spec.label),
+            title = stringResource(R.string.models_delete_title, row?.name ?: spec.label),
             body = run {
                 val bytes = row?.build?.bytes ?: spec.best?.bytes
                 val custom = spec.isCustom || bytes == null

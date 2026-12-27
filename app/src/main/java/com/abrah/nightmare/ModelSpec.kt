@@ -653,10 +653,13 @@ data class ModelSpec(
     /** ⭐ For HexAnima's 8 Gen 1 route: no other phone, and no other Run on, is offered it ([buildFor], [hiddenHere]). */
     val hexOnly: Boolean = false,
     /**
-     * ⭐ The model this one is a faster file of (MOSS-Image SFT Fast: the 4-step entry with its LoRA merged in): offered in its
-     * place where it was measured ([mergedFileOn]), and a flow that names either runs on the one that is here ([ModelCatalog.hereInstead]).
+     * ⭐ The model this one is a faster file of (MOSS-Image SFT Fast: the 4-step entry with its LoRA merged in): there only where it was
+     * measured ([mergedFileOn]), downloaded only from its own row in the window ([MossModes]), and a flow that names either runs on the
+     * one that is here ([ModelCatalog.hereInstead]).
      */
     val fasterOf: String? = null,
+    /** ⭐ No longer offered for a new download (MOSS-Image Turbo): whoever has it, or a part of it, keeps its card. */
+    val retired: Boolean = false,
     /**
      * ⭐ [partsFrom]'s own donor lends too: H3 Reference takes FastH3's parts, and FastH3 leaves `llm.gguf` in Krea 2's
      * folder when Krea 2 is installed (GitHub #93: `File not found: minimax_h3_fast/llm.gguf`, cured by copying it).
@@ -854,6 +857,7 @@ data class ModelSpec(
     fun buildFor(caps: DeviceProbe.Caps): Build? {
         if (hexOnly && !DitRoute.hexAnima(this, caps)) return null
         if (fasterOf != null && !mergedFileOn(caps)) return null
+        if (id == MossModes.FULL && HexAnima.chip(caps)) return null
         // ⚠ Qwen Turbo on v73 is for a right fp16 unit (8 Gen 2, 7+ Gen 3). The 8s chips and the 7 Gen 4 decode it on the CPU, minutes
         // a picture: not offered there. An import still runs, as before.
         if (closedOnSChip(caps)) return null
@@ -879,11 +883,9 @@ data class ModelSpec(
     private fun gpuBuild(): Build? =
         builds.filter { b -> b.files.any { it.name == "dit.gguf" } }.minByOrNull { it.bytes }
 
-    /** ⭐ Not even listed as "cannot run it": a [hexOnly] model on a phone without the route, unless some of it is on the phone. */
+    /** ⭐ Not even listed as "cannot run it": a [hexOnly] model on a phone without the route, a [fasterOf] file elsewhere than where it was measured, and a [retired] one, unless some of it is on the phone. */
     fun hiddenHere(caps: DeviceProbe.Caps, here: Boolean): Boolean = !here &&
-        (hexOnly && !HexAnima.wants(this, caps) || fasterOf != null && !ModelCatalog.offersFaster(this, caps) ||
-            // ⭐ …and the model a faster file replaces for a new download; an installed one keeps its card.
-            ModelCatalog.fasterFileOf(id)?.let { ModelCatalog.offersFaster(it, caps) } == true)
+        (hexOnly && !HexAnima.wants(this, caps) || fasterOf != null && !mergedFileOn(caps) || retired)
 
     /** ⭐ Where a [fasterOf] file was timed and its pictures compared: the 8 Elite's NPU (S25, 2026-12-25). ⚠ Another chip only once it was, too. */
     private fun mergedFileOn(caps: DeviceProbe.Caps): Boolean = caps.qualcomm && caps.arch == 79 && !caps.ditNoHmx
@@ -985,11 +987,14 @@ data class ModelSpec(
      * ⚠ Catalogue models only, in their sibling folders: an import or a Local Dream model lends nothing.
      */
     fun lentBy(modelDir: File, f: RemoteFile): File? {
-        if (isCustom || f.name !in readsFromParts) return null
+        // ⭐ The weights too between two modes of one model ([MossModes]): 6 to 8 steps finds them in the 4-step folder, and the launch
+        // goes there ([launchDir]). ⚠ Not on the 8 Gen 1's route, whose converter reads them in this model's own folder.
+        val weights = f.name == CustomModels.DIT_GGUF && MossModes.groupOf(id) != null && !HexAnima.wants(this)
+        if (isCustom || f.name !in readsFromParts && !weights) return null
         // ⚠ Through [ModelCatalog.listers]: a scan of every entry's [active] per missing file made the model list
         // miss its 10 s start budget (WorkflowRestoreTest, 2026-11-29).
         for (other in ModelCatalog.listers(f)) {
-            if (other.id == id || other.isCustom) continue
+            if (other.id == id || other.isCustom || weights && MossModes.groupOf(other.id) == null) continue
             if (other.active.none { it.name == f.name && it.url == f.url && it.bytes == f.bytes }) continue
             val copy = File(File(modelDir.parentFile, other.id), f.name)
             if (copy.length() == f.bytes) return copy
