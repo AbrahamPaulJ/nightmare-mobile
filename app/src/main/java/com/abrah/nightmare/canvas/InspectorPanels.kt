@@ -1054,13 +1054,21 @@ private fun EnhanceWindow(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val models = remember { vd.enhanceChoices(appCtx) }
-                if (models.size > 1) {
-                    val shippedLabel = stringResource(R.string.describe_vlm_label)
-                    val names = models.map { m ->
-                        val (name, from) = com.abrah.nightmare.vlm.PromptSources.shown(m, shippedLabel)
-                        if (from == null) name else stringResource(R.string.prompt_model_option, name, from)
+                val shippedLabel = stringResource(R.string.describe_vlm_label)
+                val names = models.map { m ->
+                    val (name, from) = com.abrah.nightmare.vlm.PromptSources.shown(m, shippedLabel)
+                    if (from == null) name else stringResource(R.string.prompt_model_option, name, from)
+                }
+                var picked by remember { mutableStateOf(vd.source(appCtx, picture = false)?.kind) }
+                if (picked == null && models.isNotEmpty()) {
+                    // ⭐ One NPU session (the 8 Gen 2): a big encoder runs only when picked, so none is shown as in use.
+                    models.forEachIndexed { i, m ->
+                        StudioTextButton(onClick = { picked = m.kind; settings.setModel(appCtx, m.kind) }) {
+                            Text(stringResource(R.string.prompt_model_use, names[i]))
+                        }
                     }
-                    var picked by remember { mutableStateOf(vd.source(appCtx, picture = false)?.kind) }
+                    ShippedModelLink(picture = false, onGetPromptModel, beforeOffer = onClose)
+                } else if (models.size > 1) {
                     Chooser(
                         stringResource(R.string.enhance_model), null, names,
                         names[models.indexOfFirst { it.kind == picked }.coerceAtLeast(0)],
@@ -1121,10 +1129,14 @@ internal fun EnhanceToggle(
     // (the text before, the text written): Undo while the box holds the second.
     var undo by remember { mutableStateOf<Pair<String, String>?>(null) }
     var ticket by remember { mutableStateOf(0) }
+    // ⭐ A tap still owed its answer: the model popup closed the dialog, and what is chosen or downloaded there writes on.
+    var owed by remember { mutableStateOf(false) }
+    val rewriting by com.abrah.nightmare.vlm.VisionDescriber.rewriting.collectAsState()
     val latest = androidx.compose.runtime.rememberUpdatedState(prompt)
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val start: () -> Unit = {
         offer = null
+        owed = true
         // ⚠⚠ GitHub #151: with the model missing, the download popup opened UNDER this dialog's spinner and showed only
         // after Cancel ("waits for several minutes"). [DescribeToggle]'s rule: step aside for the popup; the answer,
         // when the download lands, opens the dialog again.
@@ -1133,12 +1145,12 @@ internal fun EnhanceToggle(
         val mine = ++ticket
         onEnhance(kotlin.random.Random.nextInt(1, Int.MAX_VALUE)) { text ->
             if (mine != ticket) return@onEnhance
-            if (text.isNullOrBlank()) open = false else { offer = text; open = true }
+            if (text.isNullOrBlank()) open = false else { offer = text; open = true; owed = false }
         }
     }
     val close: () -> Unit = {
         if (offer == null) com.abrah.nightmare.vlm.VisionDescriber.cancel()
-        open = false; offer = null; ticket += 1
+        open = false; offer = null; owed = false; ticket += 1
     }
     val undoing = undo?.takeIf { it.second == prompt }
     Surface(
@@ -1164,7 +1176,7 @@ internal fun EnhanceToggle(
         }
     }
     if (window) EnhanceWindow(family, onGetPromptModel, onWrite = { window = false; start() }, onClose = { window = false })
-    if (!open) return
+    if (!open && !(owed && rewriting)) return
     val text = offer
     AlertDialog(
         onDismissRequest = close,

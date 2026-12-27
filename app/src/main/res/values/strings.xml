@@ -1171,6 +1171,8 @@
     <string name="prompt_model_used">Model: %1$s</string>
     <string name="prompt_model_from">Model: %1$s, from %2$s</string>
     <string name="prompt_model_download">Download %1$s</string>
+    <string name="prompt_model_use">Use %1$s</string>
+    <string name="prompt_model_did_not_load">%1$s did not load on this phone.</string>
     <string name="models_installed_named">installed %1$s</string>
     <string name="models_deleted_named">deleted %1$s</string>
     <string name="upscaler_anime_label">Anime 4x</string>

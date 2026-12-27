@@ -1154,6 +1154,8 @@
 <string name="prompt_model_used">モデル: %1$s</string>
 <string name="prompt_model_from">モデル: %1$s（%2$s から）</string>
 <string name="prompt_model_download">%1$s をダウンロード</string>
+<string name="prompt_model_use">%1$s を使う</string>
+<string name="prompt_model_did_not_load">%1$s はこのスマートフォンで読み込めませんでした。</string>
 <string name="models_installed_named">%1$s をインストールしました</string>
 <string name="models_deleted_named">%1$s を削除しました</string>
 <string name="upscaler_anime_label">アニメ 4x</string>

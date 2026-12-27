@@ -34,12 +34,12 @@ import java.io.File
 internal object PromptSources {
 
     /** What a source is. [big]: the 8B and 9B files, 4.8 to 5.4 GB, kept off the routes they cannot run on ([usable]). */
-    enum class Kind(val label: String, val big: Boolean) {
-        SHIPPED("Qwen3-VL 4B", false),
-        VL4B("Qwen3-VL 4B", false),
-        VL8B("Qwen3-VL 8B", true),
-        QWEN3_8B("Qwen3 8B", true),
-        QWEN35_9B("Qwen3.5 9B", true),
+    enum class Kind(val label: String, val big: Boolean, val layers: Int) {
+        SHIPPED("Qwen3-VL 4B", false, 36),
+        VL4B("Qwen3-VL 4B", false, 36),
+        VL8B("Qwen3-VL 8B", true, 36),
+        QWEN3_8B("Qwen3 8B", true, 36),
+        QWEN35_9B("Qwen3.5 9B", true, 32),
     }
 
     /**
@@ -113,22 +113,24 @@ internal object PromptSources {
             Source(e.kind, llm.file, e.llm.bytes, vision?.file, vision?.let { e.vision?.bytes } ?: 0L, llm.from)
         }
 
-    /** What the phone allows: two NPU sessions (v75 and newer), its RAM (0 = unknown), and the big models that failed. */
-    data class Env(val twoSessions: Boolean, val ramBytes: Long, val failedHere: (Source) -> Boolean = { false })
+    /** What the phone allows: two NPU sessions (v75 and newer) or one (v73), its RAM (0 = unknown), and the big models that failed. */
+    data class Env(
+        val twoSessions: Boolean, val ramBytes: Long, val oneSession: Boolean = false, val failedHere: (Source) -> Boolean = { false },
+    )
 
     /**
      * ⭐⭐ The skeptic's guards (TG-009):
      * - a picture needs a projector: Describe runs only on the shipped pair, the 4B with its projector (Fibo, H3 Ref) and,
      *   on the 16 GB class only, Qwen Image's 8B with its own; never on MOSS (its 918 MB projector is not installed);
      * - the 8B and 9B only where two NPU sessions open (v75 and newer): on the CPU alone (v69, a phone with no Snapdragon)
-     *   a 900-token H3 answer from 5 GB takes minutes and risks the low-memory killer, and one v73 session's ~3.5 GB
-     *   window is smaller than the file, unmeasured, so they stay off until a tester measures them;
+     *   a 900-token H3 answer from 5 GB takes minutes and risks the low-memory killer. ⭐ With one session (v73) only for
+     *   Enhance and only when the person picked it ([byChoice]; Abraham, 2026-12-28), part of it on the CPU ([npuLayers]);
      * - a big model that did not load here is passed over ([Env.failedHere]) rather than walked down to the CPU.
      */
-    fun usable(s: Source, picture: Boolean, env: Env): Boolean = when {
+    fun usable(s: Source, picture: Boolean, env: Env, byChoice: Boolean = false): Boolean = when {
         picture && s.mmproj == null -> false
         picture && s.kind.big && env.ramBytes < Prefs.LOWRAM_BELOW_BYTES -> false
-        s.kind.big && !env.twoSessions -> false
+        s.kind.big && !env.twoSessions && !(byChoice && env.oneSession && !picture) -> false
         s.kind.big && env.failedHere(s) -> false
         else -> true
     }
@@ -139,12 +141,13 @@ internal object PromptSources {
      * there; deleted, or not loading here, the order stands again.
      */
     fun pick(sources: List<Source>, picture: Boolean, env: Env, pin: Kind? = null, chosen: Kind? = null): Source? {
-        val ok = sources.filter { usable(it, picture, env) }
-        return if (pin != null) ok.firstOrNull { it.kind == pin } else ok.firstOrNull { it.kind == chosen } ?: ok.firstOrNull()
+        fun named(kind: Kind) = sources.firstOrNull { it.kind == kind && usable(it, picture, env, byChoice = true) }
+        return if (pin != null) named(pin) else chosen?.let(::named) ?: sources.firstOrNull { usable(it, picture, env) }
     }
 
     /** ⭐ What Enhance's window offers: each model once (Qwen Image's and Ideogram's 8B are the same one), in the order's order. */
-    fun choices(sources: List<Source>, env: Env): List<Source> = sources.filter { usable(it, picture = false, env) }.distinctBy { it.kind }
+    fun choices(sources: List<Source>, env: Env): List<Source> = 
+        sources.filter { usable(it, picture = false, env, byChoice = true) }.distinctBy { it.kind }
 
     /**
      * ⭐ Where [f] is installed under [root] (the models folder), or null: the folder of each catalogue model that lists it
@@ -188,8 +191,28 @@ internal object PromptSources {
      * ⭐ Memory a call needs free before it loads, or the checkpoint goes out first ([VisionDescriber.unloadFor]): the files
      * it loads plus 1 GiB (context, compute, the projector's work), never below the 5 GiB the shipped model was measured with.
      */
-    fun needFree(s: Source, withProjector: Boolean, ctxTokens: Int = CTX): Long =
-        maxOf(MIN_FREE, s.modelBytes + (if (withProjector) s.mmprojBytes else 0L) + (1L shl 30)) + (ctxTokens - CTX) * KV_BYTES
+    fun needFree(s: Source, withProjector: Boolean, ctxTokens: Int = CTX, split: Boolean = false): Long =
+        maxOf(MIN_FREE, s.modelBytes + (if (withProjector) s.mmprojBytes else 0L) + (1L shl 30)) +
+            (ctxTokens - CTX) * KV_BYTES + (if (split) SPLIT_BYTES else 0L)
+
+    /** ⭐ A second working buffer, the CPU's, when a model is split: the NPU's measured 446 MiB (`docs/FLORENCE.md` §6), rounded up. */
+    private const val SPLIT_BYTES = 512L shl 20
+
+    /**
+     * ⭐ How many layers go to the NPU: all, but for a big model on ONE session, whose ~3.5 GB window is smaller than the file.
+     * There [WINDOW_WEIGHTS] of it, counted with the file's average layer, which its two token tables make larger than a real
+     * one: 24 of an 8B's 36 (~2.4 GiB) and 19 of the 9B's 32 (~2.2 GiB), the context and working memory beside them. The rest
+     * runs on the CPU.
+     */
+    fun npuLayers(s: Source, devices: String): Int = when {
+        devices == "none" -> 0
+        splits(s, devices) -> (WINDOW_WEIGHTS * s.kind.layers / s.modelBytes).toInt()
+        else -> 99
+    }
+
+    fun splits(s: Source, devices: String): Boolean = s.kind.big && devices == "HTP0"
+
+    private const val WINDOW_WEIGHTS = 3L shl 30
 
     /** The context every call loads with, in tokens. */
     const val CTX = 4096

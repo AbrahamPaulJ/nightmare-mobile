@@ -1137,6 +1137,8 @@
     <string name="prompt_model_used">모델: %1$s</string>
     <string name="prompt_model_from">모델: %1$s (%2$s에서)</string>
     <string name="prompt_model_download">%1$s 다운로드</string>
+    <string name="prompt_model_use">%1$s 사용</string>
+    <string name="prompt_model_did_not_load">이 폰에서 %1$s 모델을 불러오지 못했습니다.</string>
     <string name="models_installed_named">%1$s 설치됨</string>
     <string name="models_deleted_named">%1$s 삭제됨</string>
     <string name="upscaler_anime_label">애니 4x</string>
