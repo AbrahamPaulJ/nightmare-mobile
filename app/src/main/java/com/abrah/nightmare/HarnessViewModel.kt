@@ -9703,7 +9703,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * ⭐⭐ Swap to [recipe] keeping what both flows share (the user's pick, 2026-10-11): the prompt
-     * and negative, the sampler's seed, steps, CFG, sampler, size, LoRAs and Hires fix / Enlarge,
+     * and negative, the sampler's seed and variation, steps, CFG, shift, sampler, size, LoRAs, Hires fix / Enlarge and Fix faces / hands,
      * and the picture when the new flow takes one. Only a knob the NEW sampler declares is
      * written, so a key the new type does not have is dropped, never smuggled in.
      * ⚠ The picture lands quietly ([quietFrames]): no crop window over a swap.
@@ -9726,8 +9726,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val declared = nodeTypes[sampler.type]?.widgets?.map { it.name }?.toSet().orEmpty()
         val keep = setOf(
             "seed", "steps", "cfg", "scheduler", "width", "height", "aspect", "loras",
-            com.abrah.nightmare.SdSampler.HIRES, com.abrah.nightmare.SdSampler.ENLARGE,
-        )
+            SdSampler.HIRES, SdSampler.ENLARGE, SdSampler.SUBSEED, SdSampler.SUBSEED_STRENGTH, SdSampler.SHIFT, SdSampler.MATCH_COLORS,
+        ) + com.abrah.nightmare.detail.Detailer.PARAMS
         var next = canvas.setParams(sampler.id, oldSampler.params.filterKeys { it in keep && it in declared })
         val prompt = g.nodes.firstOrNull { it.type == "core.prompt" }
         if (prompt != null && oldPrompt != null) {

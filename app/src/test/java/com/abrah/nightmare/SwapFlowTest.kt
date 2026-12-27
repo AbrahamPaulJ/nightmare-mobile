@@ -201,4 +201,21 @@ class SwapFlowTest {
         vm.setVideoModel(video.id, a14)
         assertEquals(before, g().nodes.first { it.id == video.inputs["prompt"]?.node }.params["prompt"])
     }
+
+    /** ⭐ Fix faces and hands with their strength, and the variation seed: a swap turned them off without a word. */
+    @Test
+    fun aSwapKeepsFixFacesAndTheVariation() {
+        opened("txt2img")
+        val set = mapOf(
+            com.abrah.nightmare.detail.Detailer.FIX_FACES to "true", com.abrah.nightmare.detail.Detailer.FIX_HANDS to "true",
+            com.abrah.nightmare.detail.Detailer.DETAIL_DENOISE to "0.55", com.abrah.nightmare.detail.Detailer.FIX_SEED to "77",
+            SdSampler.SUBSEED to "99", SdSampler.SUBSEED_STRENGTH to "0.3",
+        )
+        vm.editCanvas { s -> s.setParams(sampler().id, set) }
+        vm.swapFlow(RECIPES.first { it.id == "img2img" })
+        val declared = NODE_TYPES.getValue(sampler().type).widgets.map { it.name }.toSet()
+        assertTrue("the new flow has them", com.abrah.nightmare.detail.Detailer.FIX_FACES in declared && SdSampler.SUBSEED in declared)
+        for ((k, v) in set) if (k in declared) assertEquals(k, v, sampler().params[k])
+        assertTrue("nothing the new sampler does not have", set.keys.none { it !in declared && it in sampler().params })
+    }
 }
