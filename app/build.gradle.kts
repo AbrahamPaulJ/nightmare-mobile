@@ -331,7 +331,9 @@ tasks.withType<Test>().configureEach {
     // ⭐ 2026-12-17, one A/B each on a 55-class run: C1 only (no C2 compile threads, the JVMs live ~60 s and spend it
     // loading classes) 118 s to 102 s; no bytecode verification (a Robolectric sandbox defines thousands of classes
     // through its own loader, and each is verified) 102 s to 93 s.
-    jvmArgs("-XX:TieredStopAtLevel=1", "-Xverify:none")
+    // ⚠ C1 only also cuts the JVM's code cache from 240 to 48 MB, and a JVM's 30 classes outgrew it on 2026-12-27: "Out of space in
+    // CodeCache for method handle intrinsic" ended Gradle's test loop, and the suite stood still without a word. Reserved, not used.
+    jvmArgs("-XX:TieredStopAtLevel=1", "-XX:ReservedCodeCacheSize=192m", "-Xverify:none")
     if (project.hasProperty("testOrder")) testLogging { events("started") }
     // ⭐ What the tests open by path instead of from the class path. Undeclared, a change to only these (a re-recorded
     // golden, a string, an engine patch) left the task "unchanged": Gradle restored the old verdict from its build cache.

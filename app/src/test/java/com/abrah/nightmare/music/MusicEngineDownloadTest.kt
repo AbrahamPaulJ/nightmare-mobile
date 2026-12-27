@@ -6,6 +6,7 @@ import com.abrah.nightmare.HexAnima
 import com.abrah.nightmare.ModelInstaller
 import com.abrah.nightmare.Prefs
 import com.abrah.nightmare.SharedFiles
+import com.abrah.nightmare.sparseFile
 import java.io.File
 import java.io.IOException
 import java.util.zip.ZipEntry
@@ -69,14 +70,14 @@ class MusicEngineDownloadTest {
 
     @Test fun aBuildThatCarriesTheFilesStartsThemItself() {
         val p = MusicEngine.FLASH_PACK
-        for ((n, size, _) in p.files) java.io.RandomAccessFile(File(libs, MusicEngine.flashJniName(n)), "rw").use { it.setLength(size) }
+        for ((n, size, _) in p.files) sparseFile(File(libs, MusicEngine.flashJniName(n)), size)
         assertTrue(MusicEngine.bundled(app, p))
         assertEquals(listOf(File(libs, "libflash_cli.so").absolutePath), MusicEngine.command(app, MusicEngine.FLASH))
         assertFalse("each engine for itself", MusicEngine.bundled(app, MusicEngine.MUSIC))
         // A build may carry a part of a pack, for the models it offers. The old, unstripped program is no part of it.
         File(libs, "libflash_ggml-htp-v73.so").delete()
         assertTrue(MusicEngine.bundled(app, p))
-        java.io.RandomAccessFile(File(libs, "libflash_cli.so"), "rw").use { it.setLength(28_000_000) }
+        sparseFile(File(libs, "libflash_cli.so"), 28_000_000)
         assertFalse(MusicEngine.bundled(app, p))
     }
 

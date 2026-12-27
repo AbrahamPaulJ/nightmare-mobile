@@ -37,7 +37,7 @@ class AnimaControlTest {
     @Before fun elite() = DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750"))
     @After fun back() { DeviceProbe.measuredForTest(null); file.delete() }
 
-    private fun install() { file.parentFile!!.mkdirs(); java.io.RandomAccessFile(file, "rw").use { it.setLength(595_906_144L) } }
+    private fun install() = sparseFile(file, 595_906_144L)
 
     private fun node(vararg p: Pair<String, String>, wires: Map<String, Source> = emptyMap()) =
         Node("a", anima.name, mapOf("model" to "anima_turbo_1_1", "width" to "832", "height" to "1216", *p), wires)
