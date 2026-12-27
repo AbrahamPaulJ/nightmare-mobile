@@ -544,6 +544,12 @@ class FusedSamplerTest {
         assertEquals(Outcome.BLOCKED, r.runs.first { it.id == "inp" }.outcome)
         assertEquals("the picture upstream is made", Outcome.RAN, r.runs.first { it.id == "gen" }.outcome)
         assertEquals("only the generate sampled", 1, host.samples)
+        // ⭐ …and its line in the run log is not a fault's: no "blocked", not in red.
+        val waits = r.runs.first { it.id == "inp" }
+        val line = com.abrah.nightmare.canvas.runLineOf(waits.id, waits.outcome, waits.ms, waits.detail, waits.waits)
+        assertFalse(line.text, line.bad || "blocked" in line.text)
+        val stuck = com.abrah.nightmare.canvas.runLineOf("x", Outcome.BLOCKED, 0, "waiting on y")
+        assertTrue("one after a failure stays red", stuck.bad && "blocked" in stuck.text)
 
         val photo = exec(RecordingHost()).run(graph(photo = photoFile()))
         assertEquals("a photo with nothing painted now refuses too", "sample", photo.waiting?.first)

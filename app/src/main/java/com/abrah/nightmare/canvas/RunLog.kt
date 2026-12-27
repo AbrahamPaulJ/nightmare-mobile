@@ -759,7 +759,7 @@ private const val AUTOSCROLL_SLACK = 24
 internal const val MAX_LINES = 40
 
 /** How a finished node reads in the log. */
-fun runLineOf(id: String, outcome: Outcome, ms: Long, detail: String): RunLine = RunLine(
+fun runLineOf(id: String, outcome: Outcome, ms: Long, detail: String, waits: Boolean = false): RunLine = RunLine(
     id = id,
     text = when (outcome) {
         // ⚠⚠ The DETAIL is shown, not dropped. It used to be kept only for a
@@ -776,9 +776,10 @@ fun runLineOf(id: String, outcome: Outcome, ms: Long, detail: String): RunLine =
         // model rather than a stale cache.
         Outcome.CACHED -> "cached" + brief(detail)
         Outcome.FAILED -> "failed: $detail"
-        Outcome.BLOCKED -> "blocked: $detail"
+        // ⭐ Waiting for the person ([com.abrah.nightmare.NeedsInput]): the sentence says what to do, and it is no fault, so not in red.
+        Outcome.BLOCKED -> if (waits) detail else "blocked: $detail"
     },
-    bad = outcome == Outcome.FAILED || outcome == Outcome.BLOCKED,
+    bad = outcome == Outcome.FAILED || outcome == Outcome.BLOCKED && !waits,
 )
 
 /**

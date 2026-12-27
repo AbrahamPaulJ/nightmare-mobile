@@ -98,6 +98,8 @@ data class NodeRun(
     val outcome: Outcome,
     val ms: Long,
     val detail: String,
+    /** ⭐ A [Outcome.BLOCKED] that waits for the person ([NeedsInput]), itself or a node before it: nothing went wrong. */
+    val waits: Boolean = false,
 )
 
 data class GraphRun(
@@ -1084,7 +1086,8 @@ class Executor(
                 val missing = node.inputs.filterValues { resolve(it) == null }
                 if (missing.isNotEmpty()) {
                     val r = NodeRun(node.id, node.type, Outcome.BLOCKED, 0,
-                        "waiting on " + missing.values.joinToString(", "))
+                        "waiting on " + missing.values.joinToString(", "),
+                        waits = missing.values.all { s -> runs.any { it.id == s.node && it.waits } })
                     runs += r; onNode(r)
                     continue
                 }
@@ -1255,7 +1258,7 @@ class Executor(
                 } catch (e: NeedsInput) {
                     // ⭐ Waiting on a person — BLOCKED, and no graph error.
                     waiting = waiting ?: (node.id to (e.message ?: "needs you"))
-                    NodeRun(node.id, node.type, Outcome.BLOCKED, 0, e.message ?: "needs you")
+                    NodeRun(node.id, node.type, Outcome.BLOCKED, 0, e.message ?: "needs you", waits = true)
                 } catch (e: ContentBlocked) {
                     // ⭐ Not a bug: no error report, only the reason.
                     stopped = stopped ?: "${node.id}: ${e.message}"

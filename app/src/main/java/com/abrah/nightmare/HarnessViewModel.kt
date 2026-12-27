@@ -12437,7 +12437,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         runLog = log.copy(
             lines = log.lines +
-                com.abrah.nightmare.canvas.runLineOf(logName(n.id), n.outcome, n.ms, humanized(n.detail)),
+                com.abrah.nightmare.canvas.runLineOf(logName(n.id), n.outcome, n.ms, humanized(n.detail), n.waits),
             now = null,
             step = null,
             progressKey = null,
