@@ -281,4 +281,11 @@ class PromptTagsTest {
         assertEquals("What a dog!| Is it a cat?", delete("What a dog! It s|its. Is it a cat?"))
         assertEquals("A dog!|", delete("A dog! A c|at."))
     }
+
+    /** ⚠ On Android `\\d` matches every script's digits, and such a weight closed the app. A PC's does not, so the pattern itself is read. */
+    @Test
+    fun aWeightInOtherDigitsIsText() {
+        assertEquals(false, "\\d" in PromptTags.NUMBER.pattern)
+        assertEquals("hat:１.３" to 1.1, PromptTags.parse("(hat:１.３)"))
+    }
 }

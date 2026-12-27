@@ -201,7 +201,8 @@ object PromptTags {
         return -1
     }
 
-    private val NUMBER = Regex("""-?\d+(\.\d+)?""")
+    /** ⚠ `[0-9]`: on Android `\d` is every script's digits, and `toDouble()` throws on "１.３". */
+    internal val NUMBER = Regex("""-?[0-9]+(\.[0-9]+)?""")
 
     /** (bare tag, weight): `(t:1.3)` is 1.3, `((t))` 1.2, `[t]` 0.9, `t` 1.0. ⚠ Counted in tenths, so no step drifts. */
     internal fun parse(content: String): Pair<String, Double> {
