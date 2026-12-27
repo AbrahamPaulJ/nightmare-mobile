@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -630,12 +629,12 @@ fun ModelsScreen(
                     // of unpacking reads as a hang.
                     val p = importProgress
                     if (p != null && p.total > 0) {
-                        LinearProgressIndicator(
-                            progress = { p.fraction },
+                        StudioLinearProgress(
+                            { p.fraction },
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         )
                     } else {
-                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                        StudioLinearProgress(null, Modifier.fillMaxWidth().padding(top = 8.dp))
                     }
                 }
             }
@@ -1712,12 +1711,12 @@ internal fun DownloadCard(
                 // ⚠ Indeterminate while the total is unknown — an unzip. A bar
                 // parked at 100% through a minute of unpacking reads as a hang.
                 if (progress.total > 0) {
-                    LinearProgressIndicator(
-                        progress = { progress.fraction },
+                    StudioLinearProgress(
+                        { progress.fraction },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     )
                 } else {
-                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                    StudioLinearProgress(null, Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
                 // ⭐ The phase under the bar: which file, or "extracting".
                 Text(com.abrah.nightmare.phaseText(androidx.compose.ui.platform.LocalContext.current, progress.phase), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)

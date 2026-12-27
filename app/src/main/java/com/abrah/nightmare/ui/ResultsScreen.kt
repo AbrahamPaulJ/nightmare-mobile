@@ -282,7 +282,7 @@ fun ResultsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    androidx.compose.material3.CircularProgressIndicator(
+                    StudioCircularProgress(
                         Modifier.size(16.dp), strokeWidth = 2.dp,
                     )
                     Text(
@@ -1751,7 +1751,7 @@ fun UpscalePicker(
                 val tooBig = stringResource(R.string.upscale_scale_too_big, com.abrah.nightmare.UpscaleNode.MAX_OUT_EDGE)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (s in 2..com.abrah.nightmare.UpscaleNode.NATIVE_SCALE) {
-                        androidx.compose.material3.FilterChip(
+                        StudioFilterChip(
                             selected = scale == s,
                             onClick = {
                                 if (fits(s)) upscaleScale = s
@@ -1843,13 +1843,17 @@ internal fun UpscaleSplitButton(
 ) {
     val choose = onChoose?.takeIf { u.slot != null && u.choices.size > 1 }
     val shape = if (choose != null) {
-        RoundedCornerShape(topStart = Radius.control, bottomStart = Radius.control, topEnd = 4.dp, bottomEnd = 4.dp)
-    } else RoundedCornerShape(Radius.control)
+        RoundedCornerShape(topStart = splitCorner(), bottomStart = splitCorner(), topEnd = 4.dp, bottomEnd = 4.dp)
+    } else RoundedCornerShape(splitCorner())
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
         main(shape)
         if (choose != null) UpscalerDropdownPart(u, buttonName, filled, choose)
     }
 }
+
+/** ⭐ The split button's outer corners: Expressive's pill (half of 48dp) with the Material 3 style on. Its 4dp joint is the same in both. */
+@Composable
+private fun splitCorner() = if (LocalMaterial3.current) 24.dp else Radius.control
 
 /**
  * ⭐⭐ **The dropdown half of an upscale button** (GitHub #189, the user 2026-12-17): joined to the main part's right
@@ -1866,7 +1870,7 @@ private fun UpscalerDropdownPart(
 ) {
     val slot = u.slot ?: return
     var open by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = Radius.control, bottomEnd = Radius.control)
+    val shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = splitCorner(), bottomEnd = splitCorner())
     val pad = PaddingValues(0.dp)
     val icon: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.upscale_cd_choose_model, buttonName))

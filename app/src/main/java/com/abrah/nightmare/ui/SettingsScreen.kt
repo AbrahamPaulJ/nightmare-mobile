@@ -1105,7 +1105,6 @@ private fun ApiSection(
             }
             com.abrah.nightmare.ui.StudioButton(
                 onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(api.token)) },
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f),
             ) { Text(stringResource(R.string.api_copy)) }
         }
@@ -1160,9 +1159,9 @@ private fun TagDictionaryCard(
         )
         if (progress != null) {
             if (progress.total > 0) {
-                androidx.compose.material3.LinearProgressIndicator(progress = { progress.fraction }, modifier = Modifier.fillMaxWidth())
+                StudioLinearProgress({ progress.fraction }, modifier = Modifier.fillMaxWidth())
             } else {
-                androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                StudioLinearProgress(null, Modifier.fillMaxWidth())
             }
             StudioOutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
         } else {

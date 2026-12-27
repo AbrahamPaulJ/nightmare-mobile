@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -228,9 +227,9 @@ fun RunFrame(
                         maxLines = 1, modifier = Modifier.weight(1f),
                     )
                     if (frac != null) {
-                        CircularProgressIndicator(progress = { frac }, modifier = Modifier.size(22.dp), strokeWidth = 3.dp, color = Color.White)
+                        com.abrah.nightmare.ui.StudioCircularProgress(progress = { frac }, modifier = Modifier.size(22.dp), strokeWidth = 3.dp, color = Color.White)
                     } else {
-                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 3.dp, color = Color.White)
+                        com.abrah.nightmare.ui.StudioCircularProgress(Modifier.size(22.dp), strokeWidth = 3.dp, color = Color.White)
                     }
                 }
                 // ⚠ Review accessibility-and-small-screens-6: the label takes what the clock leaves, on one line. It went first,

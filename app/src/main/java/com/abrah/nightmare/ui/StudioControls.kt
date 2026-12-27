@@ -39,9 +39,9 @@ import androidx.compose.ui.unit.dp
  */
 private val ControlShape = RoundedCornerShape(Radius.control)
 
-/** ⭐ Material 3 style ([LocalMaterial3]): Material's own pill; Violet Studio's 12dp corners otherwise. */
+/** ⭐ Material 3 style ([LocalMaterial3]): Expressive's pill, whose corners tighten while it is pressed. */
 @Composable
-private fun controlShape(): Shape = if (LocalMaterial3.current) androidx.compose.foundation.shape.CircleShape else ControlShape
+private fun controlShapes(shape: Shape?) = if (shape == null) ButtonDefaults.shapes() else ButtonDefaults.shapes(shape = shape)
 private val MainControlHeight = 48.dp
 
 /** ⭐ The primary action: a violet fill, white label. One per surface. */
@@ -50,17 +50,18 @@ fun StudioButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = controlShape(),
+    shape: Shape? = null,
     colors: ButtonColors = ButtonDefaults.buttonColors(),
     elevation: ButtonElevation? = ButtonDefaults.buttonElevation(),
     border: BorderStroke? = null,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
-) = Button(
-    onClick, modifier.heightIn(min = MainControlHeight), enabled, shape, colors, elevation, border,
-    contentPadding, interactionSource, content,
-)
+) {
+    val m = modifier.heightIn(min = MainControlHeight)
+    if (LocalMaterial3.current) Button(onClick, controlShapes(shape), m, enabled, colors, elevation, border, contentPadding, interactionSource, content)
+    else Button(onClick, m, enabled, shape ?: ControlShape, colors, elevation, border, contentPadding, interactionSource, content)
+}
 
 /** ⭐ The secondary action: an edge with 3:1 contrast and a violet label. */
 @Composable
@@ -68,7 +69,7 @@ fun StudioOutlinedButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = controlShape(),
+    shape: Shape? = null,
     colors: ButtonColors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.studio.accentText),
     elevation: ButtonElevation? = null,
     border: BorderStroke? = BorderStroke(
@@ -78,10 +79,11 @@ fun StudioOutlinedButton(
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
-) = OutlinedButton(
-    onClick, modifier.heightIn(min = MainControlHeight), enabled, shape, colors, elevation, border,
-    contentPadding, interactionSource, content,
-)
+) {
+    val m = modifier.heightIn(min = MainControlHeight)
+    if (LocalMaterial3.current) OutlinedButton(onClick, controlShapes(shape), m, enabled, colors, elevation, border, contentPadding, interactionSource, content)
+    else OutlinedButton(onClick, m, enabled, shape ?: ControlShape, colors, elevation, border, contentPadding, interactionSource, content)
+}
 
 /**
  * ⭐ The compact action: a button inside a row of controls (Change, Files, Reveal, Stop). ⚠ Material's
@@ -97,7 +99,7 @@ fun StudioTextButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = controlShape(),
+    shape: Shape? = null,
     colors: ButtonColors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.studio.accentText),
     elevation: ButtonElevation? = null,
     border: BorderStroke? = BorderStroke(
@@ -107,10 +109,10 @@ fun StudioTextButton(
     contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
-) = OutlinedButton(
-    onClick, modifier, enabled, shape, colors, elevation, border,
-    contentPadding, interactionSource, content,
-)
+) {
+    if (LocalMaterial3.current) OutlinedButton(onClick, controlShapes(shape), modifier, enabled, colors, elevation, border, contentPadding, interactionSource, content)
+    else OutlinedButton(onClick, modifier, enabled, shape ?: ControlShape, colors, elevation, border, contentPadding, interactionSource, content)
+}
 
 /** ⭐ A tonal fill (`secondaryContainer`): a selected or emphasised secondary. */
 @Composable
@@ -118,17 +120,18 @@ fun StudioTonalButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = controlShape(),
+    shape: Shape? = null,
     colors: ButtonColors = ButtonDefaults.filledTonalButtonColors(),
     elevation: ButtonElevation? = ButtonDefaults.filledTonalButtonElevation(),
     border: BorderStroke? = null,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
-) = FilledTonalButton(
-    onClick, modifier.heightIn(min = MainControlHeight), enabled, shape, colors, elevation, border,
-    contentPadding, interactionSource, content,
-)
+) {
+    val m = modifier.heightIn(min = MainControlHeight)
+    if (LocalMaterial3.current) FilledTonalButton(onClick, controlShapes(shape), m, enabled, colors, elevation, border, contentPadding, interactionSource, content)
+    else FilledTonalButton(onClick, m, enabled, shape ?: ControlShape, colors, elevation, border, contentPadding, interactionSource, content)
+}
 
 /** ⭐ A destructive confirm: the error fill with its own `onError` label (6.9:1, not white's 2.5). */
 @Composable

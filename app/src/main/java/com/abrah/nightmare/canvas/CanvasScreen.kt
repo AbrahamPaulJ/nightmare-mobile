@@ -1554,7 +1554,6 @@ private fun RunBar(
         val addNode: @Composable () -> Unit = {
             StudioOutlinedButton(
                 onClick = onAdd,
-                shape = RoundedCornerShape(12.dp),
                 // ⚠ 14 rather than M3's 24: the label is two characters and a word.
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             ) {
@@ -1820,7 +1819,6 @@ private fun SelectionBar(
         if (count < total) {
             StudioOutlinedButton(
                 onClick = onSelectAll,
-                shape = RoundedCornerShape(12.dp),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
             ) { Text(stringResource(R.string.all), fontSize = 12.sp) }
         }
@@ -1861,7 +1859,6 @@ private fun SelectionBar(
 private fun CancelRunButton(onCancelRun: () -> Unit, modifier: Modifier) {
     StudioButton(
         onClick = onCancelRun,
-        shape = RoundedCornerShape(12.dp),
         // ⚠ The SAME width as Run — it replaces it in place, and a
         // button that resizes as it changes job makes the bar jump
         // mid-render.
@@ -1906,7 +1903,6 @@ internal fun RunButton(
             StudioButton(
                 onClick = { scope.launch { com.abrah.nightmare.FinishNow.ask() } },
                 enabled = com.abrah.nightmare.FinishNow.enabled,
-                shape = RoundedCornerShape(12.dp),
                 modifier = each,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             ) {
@@ -1919,7 +1915,6 @@ internal fun RunButton(
         StudioButton(
             onClick = onRun,
             enabled = !busy,
-            shape = RoundedCornerShape(12.dp),
             // ⭐⭐ **About 60% wider than it wraps to** — the user's call,
             // 2026-09-22. It is the button pressed on every single
             // render and it was the smallest thing on the bar.

@@ -40,7 +40,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -236,7 +235,7 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, modifier: Modifier) {
                     ) { StudioOutlinedButton(onClick = act.onCancelDownload) { Text(stringResource(R.string.cancel)) } }
                 }
             }
-            if (ui.busy && live == null && ui.download == null) item { LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp)) }
+            if (ui.busy && live == null && ui.download == null) item { StudioLinearProgress(null, Modifier.fillMaxWidth().padding(vertical = 8.dp)) }
         }
         // ⭐ "N new messages" — a tap goes to the FIRST of them, not the end.
         firstUnseen?.let { from ->

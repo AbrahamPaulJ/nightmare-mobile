@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -116,8 +115,8 @@ internal fun rememberPickCopy(): PickCopy {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val share = copy.share
-                    if (share == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    else LinearProgressIndicator(progress = { share }, modifier = Modifier.fillMaxWidth())
+                    if (share == null) com.abrah.nightmare.ui.StudioLinearProgress(null, Modifier.fillMaxWidth())
+                    else com.abrah.nightmare.ui.StudioLinearProgress({ share }, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {},

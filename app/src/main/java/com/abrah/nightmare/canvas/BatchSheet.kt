@@ -16,7 +16,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -131,7 +130,7 @@ fun BatchSheet(
                 ) {
                     for (c in choices) {
                         val on = picked == c
-                        FilterChip(
+                        com.abrah.nightmare.ui.StudioFilterChip(
                             selected = on,
                             onClick = { picked = c },
                             label = {

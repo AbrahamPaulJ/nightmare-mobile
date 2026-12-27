@@ -56,8 +56,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -858,7 +856,7 @@ internal fun DescribeToggle(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp))
+                        com.abrah.nightmare.ui.StudioCircularProgress(Modifier.size(24.dp))
                         Text(stringResource(R.string.describe_working), style = MaterialTheme.typography.bodyMedium)
                     }
                     // ⭐ The vision model's answer as it is written (GitHub #120): tens of seconds of a bare spinner read as a hang.
@@ -1191,7 +1189,7 @@ internal fun EnhanceToggle(
             ) {
                 if (text == null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp))
+                        com.abrah.nightmare.ui.StudioCircularProgress(Modifier.size(24.dp))
                         Text(stringResource(R.string.enhance_working), style = MaterialTheme.typography.bodyMedium)
                     }
                     val live by com.abrah.nightmare.vlm.VisionDescriber.live.collectAsState()
@@ -1373,7 +1371,7 @@ internal fun BatchDialog(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             for (o in widget.options.orEmpty()) {
-                                FilterChip(
+                                com.abrah.nightmare.ui.StudioFilterChip(
                                     selected = o in chosen,
                                     onClick = {
                                         chosen = if (o in chosen) chosen - o else chosen + o
@@ -1807,7 +1805,7 @@ private fun DrawPanel(
     if (l == null) {
         Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
             if (unreadable) Text(stringResource(R.string.objects_this_unreadable), color = MaterialTheme.colorScheme.error)
-            else androidx.compose.material3.CircularProgressIndicator()
+            else com.abrah.nightmare.ui.StudioCircularProgress()
         }
     } else {
         DrawPanelBody(l.first, l.second, onSave, title, note, scroll)

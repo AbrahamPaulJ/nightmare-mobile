@@ -267,7 +267,9 @@ fun NightmareTheme(
     MaterialTheme(
         colorScheme = scheme,
         // ⭐ Material 3 style: Material's defaults, the system typeface (Roboto, or the phone maker's) and its shapes.
-        typography = if (material3) Typography() else InterTypography,
+        // ⭐ TG-081: Expressive's springs and its emphasized headings; off, Material's standard motion, as before.
+        motionScheme = if (material3) androidx.compose.material3.MotionScheme.expressive() else androidx.compose.material3.MotionScheme.standard(),
+        typography = if (material3) expressiveTypography() else InterTypography,
         shapes = if (material3) androidx.compose.material3.Shapes() else StudioShapes,
     ) {
         androidx.compose.runtime.CompositionLocalProvider(

@@ -37,7 +37,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -1470,8 +1469,8 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                     }
                 )
                 if (progress != null) {
-                    androidx.compose.material3.LinearProgressIndicator(
-                        progress = { progress.fraction },
+                    com.abrah.nightmare.ui.StudioLinearProgress(
+                        { progress.fraction },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     val (done1, total1) = com.abrah.nightmare.ui.progressSizes(progress.done, progress.total, inGb)
@@ -1617,8 +1616,8 @@ private fun SampleProgress(progress: Pair<Int, Int>) {
             style = MeasureTextStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        LinearProgressIndicator(
-            progress = { if (total > 0) step.toFloat() / total else 0f },
+        com.abrah.nightmare.ui.StudioLinearProgress(
+            { if (total > 0) step.toFloat() / total else 0f },
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -1766,7 +1765,6 @@ private fun Op(label: String, busy: Boolean, modifier: Modifier, onClick: () -> 
         onClick = onClick,
         enabled = !busy,
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
     ) { Text(label, fontSize = 13.sp) }
 }
@@ -1782,7 +1780,6 @@ private fun Stub(
         onClick = { onNotWired(op, step) },
         enabled = !busy,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.outlinedButtonColors(
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ),

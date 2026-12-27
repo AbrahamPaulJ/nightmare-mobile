@@ -33,8 +33,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -605,7 +603,7 @@ internal fun MaskToolbar(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
               for (n in listOf(com.abrah.nightmare.AddObjects.IMAGE_LAYER) + objectLayers) {
-                  FilterChip(
+                  com.abrah.nightmare.ui.StudioFilterChip(
                       selected = active == n,
                       onClick = { layer = n; selected = null },
                       label = {
@@ -988,7 +986,7 @@ internal fun MaskToolbar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 com.abrah.nightmare.segment.Parser.TARGETS.forEach { t ->
-                    FilterChip(
+                    com.abrah.nightmare.ui.StudioFilterChip(
                         selected = t.id in picked,
                         // ⚠ One at a time: a second pick while the first is
                         // still parsing would queue a second pass over the same

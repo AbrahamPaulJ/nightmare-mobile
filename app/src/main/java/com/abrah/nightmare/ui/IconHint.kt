@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonColors
@@ -138,7 +137,11 @@ fun HintIconButton(
     content: @Composable () -> Unit,
 ) {
     val h = rememberIconHint(hint)
-    OwnTarget { IconButton(onClick, modifier.iconTarget().iconHint(h, onHold, holdLabel), enabled, colors) { content(); IconHintBubble(h) } }
+    val m = modifier.iconTarget().iconHint(h, onHold, holdLabel)
+    OwnTarget {
+        if (LocalMaterial3.current) IconButton(onClick, IconButtonDefaults.shapes(), m, enabled, colors) { content(); IconHintBubble(h) }
+        else IconButton(onClick, m, enabled, colors) { content(); IconHintBubble(h) }
+    }
 }
 
 @Composable
@@ -152,7 +155,11 @@ fun HintFilledIconButton(
     content: @Composable () -> Unit,
 ) {
     val h = rememberIconHint(hint)
-    OwnTarget { FilledIconButton(onClick, modifier.iconTarget().iconHint(h), enabled, shape, colors) { content(); IconHintBubble(h) } }
+    val m = modifier.iconTarget().iconHint(h)
+    OwnTarget {
+        if (LocalMaterial3.current) FilledIconButton(onClick, IconButtonDefaults.shapes(shape = shape), m, enabled, colors) { content(); IconHintBubble(h) }
+        else FilledIconButton(onClick, m, enabled, shape, colors) { content(); IconHintBubble(h) }
+    }
 }
 
 /** ⭐ A tool chip whose label is only an icon (the mask, object and drawing tools). */
@@ -167,5 +174,5 @@ fun HintFilterChip(
     shape: Shape = FilterChipDefaults.shape,
 ) {
     val h = rememberIconHint(hint)
-    FilterChip(selected, onClick, label = { label(); IconHintBubble(h) }, modifier = modifier.iconHint(h), enabled = enabled, shape = shape)
+    StudioFilterChip(selected, onClick, label = { label(); IconHintBubble(h) }, modifier = modifier.iconHint(h), enabled = enabled, shape = shape)
 }
