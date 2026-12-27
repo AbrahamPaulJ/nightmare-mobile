@@ -194,6 +194,8 @@ interface OpHost {
         onProgress: (Ops.Progress) -> Unit,
         /** ⭐ The engine's sampler by name ([ModelCatalog.DIT_SAMPLERS]); null = the backend's Euler. */
         scheduler: String? = null,
+        /** ⭐ Anima's depth picture ([AnimaControl]). */
+        control: DepthControl? = null,
     ): Ops.Result<Ops.Decoded> = Ops.Result.Err(501, "this host cannot run a whole-render model")
 
     /**
@@ -309,11 +311,12 @@ object BackendHost : OpHost {
         loras: List<Pair<String, Double>>,
         onProgress: (Ops.Progress) -> Unit,
         scheduler: String?,
+        control: DepthControl?,
     ) = Ops.generate(
         prompt = prompt, negative = negative, steps = steps, cfg = cfg, seed = seed,
         width = width, height = height, imagePng = imagePng, denoise = denoise,
         maskPng = maskPng, referencePngs = referencePngs, loras = loras,
-        onProgress = onProgress, scheduler = scheduler, pixels = true,
+        onProgress = onProgress, scheduler = scheduler, pixels = true, control = control,
     )
 
     override suspend fun ultrafix(

@@ -25,7 +25,8 @@ inline GenerationRequest parseGenerationRequest(const nlohmann::json &json,
                                                 bool controlnet,
                                                 bool img2img_available,
                                                 bool reference_edit_available,
-                                                bool ultrafix_supported) {
+                                                bool ultrafix_supported,
+                                                bool depth_control_available = false) {
   GenerationRequest req;
 
   if (!json.contains("prompt")) throw std::invalid_argument("Missing 'prompt'");
@@ -151,6 +152,29 @@ inline GenerationRequest parseGenerationRequest(const nlohmann::json &json,
       req.has_control = true;
     }
     req.controlnet_path = json.value("controlnet", std::string());
+  } else if (depth_control_available && json.contains("control_image")) {
+    // nightmare: Anima's depth picture. Refused at any other size: the engine
+    // takes it at the canvas, and a resize here would hide a caller's mistake.
+    try {
+      const std::string dec_str = base64_decode(json["control_image"].get<std::string>());
+      const std::vector<uint8_t> dec_buf(dec_str.begin(), dec_str.end());
+      int iw = 0, ih = 0, ic = 0;
+      if (!stbi_info_from_memory(dec_buf.data(), (int)dec_buf.size(), &iw, &ih, &ic))
+        throw std::runtime_error("not an image");
+      if (iw != req.width || ih != req.height)
+        throw std::runtime_error("it is " + std::to_string(iw) + "x" + std::to_string(ih) +
+                                 ", the picture " + std::to_string(req.width) + "x" +
+                                 std::to_string(req.height));
+      decode_reference_image(dec_buf, req.dit_control_rgb, iw, ih);
+      if (req.dit_control_rgb.empty()) throw std::runtime_error("decode failed");
+    } catch (const std::exception &e) {
+      throw std::invalid_argument("Err proc control_image: " + std::string(e.what()));
+    }
+    req.control_strength = json.value("control_strength", 0.8f);
+    req.control_end = json.value("control_end", 0.5f);
+    if (!(req.control_strength >= 0.0f && req.control_strength <= 2.0f) ||
+        !(req.control_end > 0.0f && req.control_end <= 1.0f))
+      throw std::invalid_argument("control_strength must be 0 to 2 and control_end over 0, at most 1");
   } else if (json.contains("control_image")) {
     throw std::invalid_argument("'control_image' requires --type controlnet");
   }

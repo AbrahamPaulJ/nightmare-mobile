@@ -3806,6 +3806,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     missingModel = toolMissing(com.abrah.nightmare.SnapRef.tool(t.family))
                     return false
                 }
+                // ⭐ …and its ControlNet ([com.abrah.nightmare.AnimaControl]): before the launch, which takes the file.
+                if (com.abrah.nightmare.AnimaControl.asks(t.family, t.inpaint, n, caps, ControlNetCatalog.isInstalled(ctx, com.abrah.nightmare.AnimaControl.ID))) {
+                    missingModel = toolMissing(com.abrah.nightmare.AnimaControl.ID)
+                    return false
+                }
                 continue
             }
             // ⚠⚠ A model half-way through a folder move is ON the phone: never
@@ -8229,7 +8234,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // untouched region (the whole picture) is left alone: it is fitted to
         // whatever shape the render has ([com.abrah.nightmare.canvas.pictureRegion]).
         for (n in after.workflow.graph.nodes) {
-            if (!com.abrah.nightmare.SdSampler.isSwapType(n.type)) continue
+            if (!com.abrah.nightmare.SdSampler.hasControlNet(n.type)) continue
             val old = before.workflow.graph.byId[n.id] ?: continue
             val type = types[n.type]
             val oldSize = com.abrah.nightmare.canvas.framingOutSize(old, type)
@@ -8240,6 +8245,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 Triple("reference", ::refCropRectOf) { r: com.abrah.nightmare.canvas.CropRect -> r.asRefParams() },
             )
             for ((port, rectOf, params) in regions) {
+                // ⚠ Anima's `reference` is a character's crop, of no shape of the render's.
+                if (port == "reference" && !com.abrah.nightmare.SdSampler.isSwapType(n.type)) continue
                 val now = out.workflow.graph.byId[n.id] ?: continue
                 val rect = rectOf(now)
                 if (rect == com.abrah.nightmare.canvas.CropRect.WHOLE || rect != rectOf(old)) continue
@@ -11470,7 +11477,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 if (applyDrivingLoop(graph, n)) live += n.id
                 continue
             }
-            if (!com.abrah.nightmare.SdSampler.isSwapType(n.type)) continue
+            if (!com.abrah.nightmare.SdSampler.hasControlNet(n.type)) continue
             val p = com.abrah.nightmare.applyDefaults(nodeTypes[n.type]?.widgets.orEmpty(), n)
             val cn = p[com.abrah.nightmare.SdSampler.CONTROLNET].orEmpty()
             if (cn.isBlank() || cn == com.abrah.nightmare.SwapInputs.NONE) continue
@@ -11484,6 +11491,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 p["x"], p["y"], p["w"], p["h"], p[com.abrah.nightmare.CropNode.PAD],
                 p[com.abrah.nightmare.SdSampler.CTL_X], p[com.abrah.nightmare.SdSampler.CTL_Y],
                 p[com.abrah.nightmare.SdSampler.CTL_W], p[com.abrah.nightmare.SdSampler.CTL_H],
+                // ⚠ Anima's figure is drawn for the render's own shape.
+                p["width"].takeIf { n.type == com.abrah.nightmare.SdSampler.ANIMA_DIT.name }, p["height"].takeIf { n.type == com.abrah.nightmare.SdSampler.ANIMA_DIT.name },
             ).joinToString("|")
             if (hintSigs[n.id] == sig && n.id in canvas.controlHints) continue
             if (hintPending[n.id] == sig) continue

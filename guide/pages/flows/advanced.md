@@ -29,6 +29,16 @@ into both ControlNet and IP-Adapter: then a new image node takes the new picture
 empties the control's image node and keeps it, so the next picture goes back into it. Switch ControlNet to **none** and its wire and image node are removed
 (your img2img photo always stays).
 
+With **openpose**, the tile also has **Ready poses**: eight figures, from standing to kneeling. Tap one and it
+becomes the control picture; no photo is needed.
+
+### On Anima
+
+Anima has the same **ControlNet** tile, with **depth** and **openpose** (no canny). Its ControlNet reads depth,
+so for a pose the tile shows a plain figure in shades of grey instead of coloured lines. It is one download of
+596 MB for both, by [TaihoC](https://huggingface.co/TaihoC/Anima-ControlNet-VACE-Depth), for non-commercial
+use, and needs an 8 Gen 2 or newer (experimental below the 8 Elite). A picture takes a ControlNet or a [character reference](character.md), not both.
+
 ## IP-Adapter
 
 Pick **plus** (subject and style) or **face** in the IP-Adapter tile. A new **image** node is
@@ -38,7 +48,7 @@ tile has no picture it shows a **+**.
 
 You can also wire pictures in on the canvas: dragging an image into the generator's
 **reference** dot switches IP-Adapter on (Plus), and into **control** switches ControlNet on
-(canny), if they were off. The generator node shows what the ControlNet sees, whether edges, a depth
+(canny, or openpose on Anima), if they were off. The generator node shows what the ControlNet sees, whether edges, a depth
 map or a skeleton, next to its picture.
 
 ## Cropping a ControlNet or reference picture

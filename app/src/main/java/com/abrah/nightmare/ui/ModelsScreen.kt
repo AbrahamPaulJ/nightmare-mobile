@@ -781,11 +781,7 @@ fun ModelsScreen(
                                     when {
                                         type.startsWith(com.abrah.nightmare.IpAdapter.ROW_PREFIX) ->
                                             if ("sdxl_" in type) R.string.ip_about_sdxl else R.string.ip_about
-                                        // ⚠ Below v79: leaves out cn_about_sdxl's Illustrious claim; a phone with no NPU room is told after the run (`npuSpaceRefused`, review strings-2).
-                                        "sdxl_" in type && com.abrah.nightmare.DeviceProbe.caps().let { it.known && it.arch < 79 } ->
-                                            R.string.cn_about_sdxl_v75
-                                        "sdxl_" in type -> R.string.cn_about_sdxl
-                                        else -> R.string.cn_about
+                                        else -> com.abrah.nightmare.canvas.controlNetAbout(type)
                                     },
                                 ),
                             ) { deletingControlNet = type }

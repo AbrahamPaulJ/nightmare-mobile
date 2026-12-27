@@ -266,6 +266,19 @@
 <string name="wan_stream_hint">Wan はモデルをメモリに保持せず、ストレージからストリーミングします。約30%遅くなります。動画が色のグリッドやノイズになる場合はオンにしてください</string>
 <string name="cn_label">ControlNet</string>
 <string name="cn_hint">canny は写真のエッジを検出し、openpose はポーズを、depth は写真の深度を検出します。既成のスケルトンや深度マップを使うこともできます</string>
+<string name="cn_hint_anima">openpose は写真のポーズを、depth は写真の深度を検出します。既成のスケルトンや深度マップを使うこともできます</string>
+<string name="cn_about_anima">Anima 向けの ControlNet で、depth と openpose を1つのファイルで扱います。作者 TaihoC、非商用利用のみ。</string>
+<string name="cn_ready_poses">既成のポーズ</string>
+<string name="pose_standing">立つ</string>
+<string name="pose_hands_on_hips">腰に手</string>
+<string name="pose_waving">手を振る</string>
+<string name="pose_arms_up">両手を上げる</string>
+<string name="pose_walking">歩く</string>
+<string name="pose_running">走る</string>
+<string name="pose_sitting">座る</string>
+<string name="pose_kneeling">片膝をつく</string>
+<string name="anima_control_or_character">Anima では ControlNet とキャラクター参照を1枚の画像で同時に使えません。ControlNet を none にするか、参照画像を外してください</string>
+<string name="anima_control_needs_chip">Anima の ControlNet には 8 Gen 2 以降が必要です。ControlNet を none にすると、なしでレンダリングできます</string>
 <string name="cn_not_installed">%1$s ControlNet はまだこのスマホにインストールされていません。</string>
 <string name="cn_from_wire">control に接続された画像を使用しています。</string>
 <string name="cn_pick">画像を選択</string>
@@ -277,7 +290,7 @@
 <string name="cn_no_picture_photo">まだ画像がありません。写真を選ぶか、control に画像を接続してください。ここでエッジが検出されます。</string>
 <string name="cn_no_picture_hint">まだ画像がありません。既成のヒント画像を選ぶか、control に画像を接続してください。</string>
 <string name="detailer_about">画像ノードの「顔を修正」と「手を修正」のために、完成した画像から顔と手を検出します（ADetailer、Bingsu による YOLOv8 モデル）。</string>
-<string name="pose_about">人物を検出します。SD 1.5 Swap の ControlNet 用に写真の openpose スケルトンを作り、モーション転送が追従する人物を捉えます。既成のスケルトンには何も必要ありません。</string>
+<string name="pose_about">人物を検出します。ControlNet 用に写真の openpose スケルトンを作り、モーション転送が追従する人物を捉えます。既成のスケルトンには何も必要ありません。</string>
 <string name="cn_from_photo">ノード自身の写真を、その切り取りウィンドウで切り取って使用しています。別の写真を使う場合は画像を選択してください。</string>
 <string name="cn_pose_from_photo">写真からのポーズ</string>
 <string name="cn_pose_body">体</string>
@@ -286,7 +299,7 @@
 <string name="cn_pose_missing">この画像は写真です。ポーズを検出するにはポーズ検出器が必要です。</string>
 <string name="cn_whole_missing">この画像は写真です。手と顔を読み取るには DWPose が必要です。</string>
 <string name="cn_no_picture_pose">まだ画像がありません。人物の写真、既成のスケルトン、または control への画像の接続のいずれかを行ってください。</string>
-<string name="depth_about">写真を深度マップに変換し、SD 1.5 Swap の depth ControlNet に使います。既成の深度マップには何も必要ありません。</string>
+<string name="depth_about">写真を深度マップに変換し、depth ControlNet に使います。既成の深度マップには何も必要ありません。</string>
 <string name="cn_depth_missing">この画像は写真です。深度マップを作るには深度推定器が必要です。</string>
 <string name="cn_no_picture_depth">まだ画像がありません。写真か既成の深度マップを選ぶか、control に画像を接続してください。</string>
 <string name="cn_not_for_chip">このスマホのチップ向けにビルドされた %1$s ControlNet はまだありません。</string>
@@ -1672,7 +1685,7 @@
 <string name="run_frames_kept">クリップのレンダリングは終わっており、フレームは1日間、または一時ファイルを消去するまで保存されます。もう一度「実行」を押すと、レンダリングし直さずに仕上げます</string>
 <string name="interp_about">各ペアの間に新しいフレームを生成して Wan クリップのフレームレートを2倍にします。動画ノードのスムーズモーションスイッチ用です (IFRNet, MIT)。</string>
 <string name="models_delete_interp_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。スムーズモーションがオンの動画ノードは再度要求します。</string>
-<string name="whole_body_about">人物の体・手・顔を読み取ります (DWPose, Apache 2.0)。Swap モデルの openpose と、モーション転送の Pose モードの全フレームで使います。</string>
+<string name="whole_body_about">人物の体・手・顔を読み取ります (DWPose, Apache 2.0)。openpose ControlNet と、モーション転送の Pose モードの全フレームで使います。</string>
 <string name="models_delete_whole_body_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。Pose モードのモーション転送と、手と顔も読み取る openpose は再度要求します。</string>
 <string name="snapref_about">LoRA なしで、1枚の画像から Anima に同じキャラクターを描かせます (SnapRef v3、作者 0ppxnhximxr、CircleStone 非商用ライセンス: 商用利用不可)。</string>
 <string name="models_delete_snapref_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。Anima にキャラクターの画像を渡すと再度要求されます。</string>

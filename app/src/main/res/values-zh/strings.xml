@@ -251,6 +251,19 @@
     <string name="wan_stream_hint">Wan 从存储中流式读取模型，而不是常驻内存。大约慢30%。如果视频出现彩色网格或噪点，请开启</string>
     <string name="cn_label">ControlNet</string>
     <string name="cn_hint">canny 提取照片的边缘，openpose 找出姿势，depth 估计深度；也可直接使用现成的骨架或深度图</string>
+    <string name="cn_hint_anima">openpose 找出照片中的姿势，depth 估计深度；也可直接使用现成的骨架或深度图</string>
+    <string name="cn_about_anima">Anima 的 ControlNet，depth 和 openpose 共用一个文件。作者 TaihoC，仅限非商业用途。</string>
+    <string name="cn_ready_poses">现成姿势</string>
+    <string name="pose_standing">站立</string>
+    <string name="pose_hands_on_hips">双手叉腰</string>
+    <string name="pose_waving">挥手</string>
+    <string name="pose_arms_up">举起双手</string>
+    <string name="pose_walking">行走</string>
+    <string name="pose_running">奔跑</string>
+    <string name="pose_sitting">坐着</string>
+    <string name="pose_kneeling">单膝跪地</string>
+    <string name="anima_control_or_character">Anima 一次只能使用 ControlNet 或角色参考之一。将 ControlNet 设为 none，或移除参考图</string>
+    <string name="anima_control_needs_chip">Anima 的 ControlNet 需要 8 Gen 2 或更新芯片。将 ControlNet 设为 none 即可不带它生成</string>
     <string name="cn_not_installed">此手机尚未安装 %1$s ControlNet。</string>
     <string name="cn_from_wire">使用连接到 control 的图片。</string>
     <string name="cn_pick">选择图片</string>
@@ -262,7 +275,7 @@
     <string name="cn_no_picture_photo">还没有图片：选择一张照片，或将图片连接到 control。边缘在这里提取。</string>
     <string name="cn_no_picture_hint">还没有图片：选择一张现成的提示图，或将图片连接到 control。</string>
     <string name="detailer_about">在生成好的图片中找出面部和手部，供“图片”节点的“修复面部”和“修复手部”使用（ADetailer，Bingsu 的 YOLOv8 模型）。</string>
-    <string name="pose_about">查找人物：为 SD 1.5 Swap 的 ControlNet 从照片生成 openpose 骨架，并找到动作迁移要跟随的人。现成的骨架无需此模型。</string>
+    <string name="pose_about">查找人物：为 ControlNet 从照片生成 openpose 骨架，并找到动作迁移要跟随的人。现成的骨架无需此模型。</string>
     <string name="cn_from_photo">使用节点自己的照片，按其裁剪框裁剪。选择另一张图片即可替换。</string>
     <string name="cn_pose_from_photo">从照片读取姿势</string>
     <string name="cn_pose_body">身体</string>
@@ -271,7 +284,7 @@
     <string name="cn_pose_missing">这是一张照片：要从中找出姿势，需要姿势检测器。</string>
     <string name="cn_whole_missing">这是一张照片：要读取手和脸，需要 DWPose。</string>
     <string name="cn_no_picture_pose">还没有图片：选择一张人物照片或现成的骨架，或将图片连接到 control。</string>
-    <string name="depth_about">为 SD 1.5 Swap 的 depth ControlNet 将照片转换为深度图。现成的深度图无需此模型。</string>
+    <string name="depth_about">为 depth ControlNet 将照片转换为深度图。现成的深度图无需此模型。</string>
     <string name="cn_depth_missing">这是一张照片：要从中生成深度图，需要深度估计器。</string>
     <string name="cn_no_picture_depth">还没有图片：选择一张照片或现成的深度图，或将图片连接到 control。</string>
     <string name="cn_not_for_chip">尚未为此手机的芯片构建 %1$s ControlNet。</string>
@@ -1658,7 +1671,7 @@
     <string name="run_frames_kept">视频已生成，帧会保留一天，或保留到你清理临时文件为止。再次点按“运行”即可直接完成，无需重新生成</string>
     <string name="interp_about">在每两帧之间插入一帧，使 Wan 视频的帧率翻倍，供视频节点上的“平滑运动”开关使用（IFRNet，MIT）。</string>
     <string name="models_delete_interp_body">释放 %1$d MB。重新获取需要下载 %2$d MB。开启平滑运动的视频节点会再次请求它。</string>
-    <string name="whole_body_about">读取人物的身体、手和脸（DWPose，Apache 2.0）：用于 Swap 模型的 openpose，以及动作迁移姿势模式的每一帧。</string>
+    <string name="whole_body_about">读取人物的身体、手和脸（DWPose，Apache 2.0）：用于 openpose ControlNet，以及动作迁移姿势模式的每一帧。</string>
     <string name="models_delete_whole_body_body">释放 %1$d MB。重新获取需要下载 %2$d MB。姿势模式的动作迁移以及读取手和脸的 openpose 会再次请求它。</string>
     <string name="snapref_about">让 Anima 凭一张图片画出同一角色，无需 LoRA（SnapRef v3，作者 0ppxnhximxr，CircleStone 非商业许可：不可用于商业用途）。</string>
     <string name="models_delete_snapref_body">释放 %1$d MB。重新获取需要下载 %2$d MB。给 Anima 提供角色图片时会再次请求它。</string>

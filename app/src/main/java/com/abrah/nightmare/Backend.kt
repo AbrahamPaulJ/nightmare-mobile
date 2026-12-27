@@ -908,6 +908,8 @@ object Ops {
         scheduler: String? = null,
         /** ⭐ The caller takes [Decoded.bitmap]: the picture may come as plain pixels ([RawPicture]), and [Decoded.png] is then empty. */
         pixels: Boolean = false,
+        /** ⭐ Anima's depth picture, at exactly [width] x [height] ([AnimaControl]). ⚠ Refused by a backend launched without [ContextKey.control]. */
+        control: DepthControl? = null,
         onProgress: (Progress) -> Unit = {},
     ): Result<Decoded> {
         val format = RawPicture.format(pixels, width, height)
@@ -962,6 +964,11 @@ object Ops {
                             }
                         },
                     )
+                }
+                if (control != null) {
+                    put("control_image", android.util.Base64.encodeToString(control.png, android.util.Base64.NO_WRAP))
+                    put("control_strength", control.strength)
+                    put("control_end", control.end)
                 }
                 if (referencePngs.isNotEmpty()) {
                     put(

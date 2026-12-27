@@ -58,7 +58,7 @@ object OpenPoseRender {
      * `draw_bodypose`'s `limbSeq`, converted from 1-based to 0-based indices.
      * Seventeen limbs for eighteen joints -- limb `i` takes `COLORS[i]`.
      */
-    private val LIMBS = arrayOf(
+    internal val LIMBS = arrayOf(
         intArrayOf(1, 2), intArrayOf(1, 5), intArrayOf(2, 3), intArrayOf(3, 4),
         intArrayOf(5, 6), intArrayOf(6, 7), intArrayOf(1, 8), intArrayOf(8, 9),
         intArrayOf(9, 10), intArrayOf(1, 11), intArrayOf(11, 12), intArrayOf(12, 13),
@@ -91,6 +91,10 @@ object OpenPoseRender {
         }
 
         val count: Int get() = present.count { it }
+
+        /** A copy with every joint put through [mx] and [my]: from one picture's coordinates to another's. */
+        fun moved(mx: (Float) -> Float, my: (Float) -> Float): Pose =
+            Pose().also { o -> for (i in 0 until JOINTS) if (present[i]) o.set(i, mx(x[i]), my(y[i])) }
 
         /**
          * A copy scaled about the **canvas centre** and then shifted.
@@ -229,7 +233,7 @@ object OpenPoseRender {
     }
 
     /** ⭐ One person's 133 points as the 18 joints [render] draws. */
-    private fun bodyOf(p: FloatArray, width: Int, height: Int, threshold: Float): Pose {
+    internal fun bodyOf(p: FloatArray, width: Int, height: Int, threshold: Float = WHOLE_BODY_THRESHOLD): Pose {
         fun ok(i: Int) = p[i * 3 + 2] >= threshold
         val body = Pose()
         for (op in 0 until JOINTS) {

@@ -285,12 +285,14 @@ data class ContextKey(
      * and Fix faces ended in its refusal. Launch-bound like [npu]: such a node gets our own engine, the next plain one the route.
      */
     val ownEngine: Boolean = false,
+    /** ⭐ This render is steered by a depth picture ([AnimaControl]): the engine takes the weights for it at launch. */
+    val control: Boolean = false,
 ) {
     override fun toString() = "$type/$model/${width}x$height" + (memoryBudget?.let { " (budget $it GiB)" } ?: "") +
         (if (npu) " (NPU)" else "") + (flowShift?.let { " (shift $it)" } ?: "") + (if (plainStart) " (image to image)" else "") +
         (when (snapRef) { 0 -> ""; 1 -> if (snapRefStyle) " (SnapRef, style)" else " (SnapRef)"; else -> " (SnapRef, $snapRef characters)" }) +
         (snapRefStrength?.let { " (reference strength $it)" } ?: "") +
-        (if (ownEngine) " (own engine)" else "")
+        (if (ownEngine) " (own engine)" else "") + (if (control) " (ControlNet)" else "")
 }
 
 /**

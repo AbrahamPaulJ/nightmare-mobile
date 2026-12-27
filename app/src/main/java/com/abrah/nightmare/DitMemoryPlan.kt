@@ -57,6 +57,8 @@ object DitMemoryPlan {
         /** ⭐ …read for its art style, and with a strength of its own ([ContextKey.snapRefStyle], [ContextKey.snapRefStrength]). */
         val snapRefStyle: Boolean = false,
         val snapRefWeighed: Boolean = false,
+        /** ⭐ Anima steered by a depth picture ([AnimaControl], [ContextKey.control]): 0.6 GB of weights beside the model. */
+        val control: Boolean = false,
     )
 
     /**
@@ -414,7 +416,7 @@ object DitMemoryPlan {
             // ⭐ MiniMax H3 Image: an 11.6 GB DiT, held by no phone, streams on every one ([H3_IMAGE_BUDGET]).
             Family.H3IMAGE -> Footprint(null, listOf(H3_IMAGE_BUDGET to 0L))
             // ⭐ Anima with a character reference ([snapRefFootprint]); plain Anima keeps the rule it always had, the import one below.
-            Family.ANIMA_DIT -> if (req.snapRef > 0) snapRefFootprint(req) else importFootprint(spec, req.ditBytes)
+            Family.ANIMA_DIT -> if (req.snapRef > 0) snapRefFootprint(req) else if (req.control) controlFootprint(req) else importFootprint(spec, req.ditBytes)
             Family.FIBO2 -> Footprint(FIBO_WHOLE + importExtra(req), listOf("4" to 0L))
             Family.FLUX1 -> Footprint(FLUX1_WHOLE + importExtra(req), listOf("4" to 0L))
             // ⚠ Krea 2 keeps its two measured whole costs and the 12 GB tester's 1.5 GB floor ([KREA_WHOLE]).
@@ -485,6 +487,15 @@ object DitMemoryPlan {
             listOf(SNAPREF_BUDGET to 0L),
         )
     }
+
+    /**
+     * ⭐ Anima with its ControlNet ([AnimaControl]), whole: 4.5 and 5.0 GB at 1152x896 against 3.7 and 4.3 without (S25, 12 GB, 2026-12-27, the engine's own
+     * tool, two pictures each). ⚠ Streamed below that, as a character reference is; that way was not measured.
+     */
+    private fun controlFootprint(req: Request): Footprint =
+        Footprint((CONTROL_BASE + SNAPREF_PER_MP * req.width.toLong() * req.height / 1_000_000.0).toLong(), listOf(SNAPREF_BUDGET to 0L))
+
+    private const val CONTROL_BASE = 4_500_000_000.0
 
     private const val SNAPREF_BASE = 4_100_000_000.0
     private const val SNAPREF_PER_MP = 500_000_000.0

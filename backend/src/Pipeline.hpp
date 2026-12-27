@@ -89,6 +89,13 @@ struct GenerationRequest {
   // of being noised into the generation latent.
   std::vector<ReferenceImage> reference_images;
 
+  // nightmare: the depth picture that steers an Anima DiT (DitEngine.h's
+  // control_image_rgb): RGB8, exactly width x height, near is bright. Its
+  // strength is control_strength below; control_end is the share of the steps
+  // it acts for.
+  std::vector<uint8_t> dit_control_rgb;
+  float control_end = 0.5f;
+
   // LoRA adapters, applied by the engine for this generation only. Empty for
   // every family but the DiT ones.
   std::vector<LoraRef> loras;
@@ -286,6 +293,8 @@ class Pipeline {
   virtual bool initialize() = 0;
   virtual bool supportsImg2Img() const = 0;
   virtual bool supportsReferenceEditing() const { return false; }
+  // nightmare: whether /generate takes a depth picture (dit_control_rgb).
+  virtual bool supportsDepthControl() const { return false; }
   // nightmare: ends the picture being drawn after the step that runs now and keeps it (PipelineDit). Called without the
   // generation mutex, which the drawing holds.
   virtual bool finishNow() { return false; }

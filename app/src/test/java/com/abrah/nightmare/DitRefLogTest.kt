@@ -404,7 +404,7 @@ class FiboInpaintTest {
     }
 }
 
-private class WholeRenderHost : OpHost {
+internal class WholeRenderHost : OpHost {
     /** The last scheduler a whole render was sent. */
     var scheduler: String? = null
 
@@ -420,6 +420,7 @@ private class WholeRenderHost : OpHost {
 
     /** The last whole render's picture. */
     var image: ByteArray? = null
+    var control: DepthControl? = null
 
     /** The step the whole renders end after, of how many ([FinishNow]), and how many were made. */
     var finished: Pair<Int, Int>? = null
@@ -434,8 +435,10 @@ private class WholeRenderHost : OpHost {
         loras: List<Pair<String, Double>>,
         onProgress: (Ops.Progress) -> Unit,
         scheduler: String?,
+        control: DepthControl?,
     ): Ops.Result<Ops.Decoded> {
         this.scheduler = scheduler
+        this.control = control
         this.prompt = prompt
         this.refs = referencePngs
         this.mask = maskPng

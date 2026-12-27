@@ -35,7 +35,7 @@ import com.abrah.nightmare.SwapInputs
  */
 internal fun CanvasState.swapWired(nodeId: String, name: String, value: String, before: CanvasState): CanvasState {
     val node = workflow.graph.byId[nodeId] ?: return this
-    if (!SdSampler.isSwapType(node.type)) return this
+    if (!SdSampler.hasControlNet(node.type)) return this
     val was = before.workflow.graph.byId[nodeId]?.params
     return when (name) {
         SdSampler.CONTROLNET -> {
@@ -179,20 +179,21 @@ private fun CanvasState.withPictureNode(nodeId: String, port: String, base: Stri
 /**
  * ⭐⭐ A picture wired into a Swap node's `reference` or `control` ON THE CANVAS
  * switches that tool on when it is off — IP-Adapter to Plus, ControlNet to canny
- * (reported 2026-10-01: *"when i connect reference image from graph view, why
+ * (openpose on Anima, which reads no edges; reported 2026-10-01: *"when i connect reference image from graph view, why
  * tf ipadapter selection is still none?"*). A wire is the person saying "use
  * this"; leaving the tool at none made it a wire that does nothing. ⚠ A tool
  * already on keeps its choice.
  */
 internal fun com.abrah.nightmare.Graph.switchingOnFor(nodeId: String, port: String): com.abrah.nightmare.Graph {
     val n = byId[nodeId] ?: return this
-    if (!SdSampler.isSwapType(n.type)) return this
+    if (!SdSampler.hasControlNet(n.type)) return this
     return when (port) {
-        "reference" -> if (n.params[SdSampler.IP_ADAPTER] == IpAdapter.NONE) {
+        // ⚠ Anima's `reference` is a character ([com.abrah.nightmare.SnapRef]), not this.
+        "reference" -> if (SdSampler.isSwapType(n.type) && n.params[SdSampler.IP_ADAPTER] == IpAdapter.NONE) {
             withParam(nodeId, SdSampler.IP_ADAPTER, IpAdapter.PLUS)
         } else this
         SdSampler.CONTROL -> if (n.params[SdSampler.CONTROLNET].orEmpty().ifBlank { SwapInputs.NONE } == SwapInputs.NONE) {
-            withParam(nodeId, SdSampler.CONTROLNET, SwapInputs.CANNY)
+            withParam(nodeId, SdSampler.CONTROLNET, if (SdSampler.isSwapType(n.type)) SwapInputs.CANNY else SwapInputs.OPENPOSE)
         } else this
         else -> this
     }
@@ -207,9 +208,9 @@ internal fun com.abrah.nightmare.Graph.switchingOnFor(nodeId: String, port: Stri
  */
 internal fun com.abrah.nightmare.Graph.switchingOffFor(nodeId: String, port: String): com.abrah.nightmare.Graph {
     val n = byId[nodeId] ?: return this
-    if (!SdSampler.isSwapType(n.type) || n.inputs[port] != null) return this
+    if (!SdSampler.hasControlNet(n.type) || n.inputs[port] != null) return this
     return when (port) {
-        "reference" -> withParam(nodeId, SdSampler.IP_ADAPTER, IpAdapter.NONE)
+        "reference" -> if (SdSampler.isSwapType(n.type)) withParam(nodeId, SdSampler.IP_ADAPTER, IpAdapter.NONE) else this
         SdSampler.CONTROL -> withParam(nodeId, SdSampler.CONTROLNET, SwapInputs.NONE)
         else -> this
     }

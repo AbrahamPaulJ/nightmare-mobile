@@ -129,12 +129,15 @@ object PoseDetector {
      * An empty skeleton (no one found) is black, which is the ControlNet's
      * "no pose" and is logged, not refused.
      */
-    fun skeleton(context: Context, square: Bitmap): Bitmap? {
+    fun skeleton(context: Context, square: Bitmap): Bitmap? =
+        people(context, square)?.let { OpenPoseRender.render(it, square.width, square.height) }
+
+    /** ⭐ …the joints themselves, for a ControlNet that reads no skeleton ([DepthFigure]). ⚠ Blocking. */
+    fun people(context: Context, square: Bitmap): List<OpenPoseRender.Pose>? {
         idle.begin()
         try {
             val m = model(context) ?: return null
-            val people = PoseModel.detectIn(m, square)
-            return OpenPoseRender.render(people, square.width, square.height)
+            return PoseModel.detectIn(m, square)
         } finally {
             idle.end()
         }

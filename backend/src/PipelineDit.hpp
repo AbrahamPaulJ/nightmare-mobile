@@ -240,6 +240,11 @@ class PipelineDit : public Pipeline {
     return img2img_enabled_ && isNativeEditModel();
   }
   bool supportsUltrafix() const override { return false; }
+  // nightmare: only a launch that gave the engine the branch's weights.
+  bool supportsDepthControl() const override {
+    const char *weights = std::getenv("NM_ANIMA_CONTROL");
+    return weights && *weights;
+  }
   bool supportsVideo() const { return kind_ == DIT_MODEL_WAN; }
   // nightmare (050): MiniMax-H3 (the launch with an audio VAE): frames on its 17k+5 grid, sides multiples of 32
   // (its VAE downsamples 16x, its DiT patches 2x2), and a soundtrack.
@@ -445,6 +450,15 @@ class PipelineDit : public Pipeline {
       params.reference_widths = reference_widths.data();
       params.reference_heights = reference_heights.data();
       params.reference_image_count = static_cast<int>(reference_ptrs.size());
+    }
+    // nightmare: the depth picture. The engine reads its weights at creation
+    // (NM_ANIMA_CONTROL), so a launch without them fails this call by name.
+    if (!req.dit_control_rgb.empty()) {
+      params.control_image_rgb = req.dit_control_rgb.data();
+      params.control_width = req.width;
+      params.control_height = req.height;
+      params.control_strength = req.control_strength;
+      params.control_end = req.control_end;
     }
     // The engine only keeps POINTERS into these, so they have to outlive the
     // generate() call below -- the same reason reference_ptrs is declared out

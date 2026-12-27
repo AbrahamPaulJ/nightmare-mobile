@@ -6537,6 +6537,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             snapRefStrength = want?.snapRefStrength, snapRefStyle = want?.snapRefStyle == true,
             onPrepare = { say(it) },
             ownEngine = want?.ownEngine == true,
+            control = want?.control == true,
         )) {
             is BackendProcess.Start.Failed -> {
                 say("start failed. ${r.why}", bad = true)
