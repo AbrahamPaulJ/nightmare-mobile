@@ -889,6 +889,10 @@
 <string name="upscale_pictures_only">アップスケールは画像に使えます。クリップには使えません</string>
 <string name="upscale_too_big">アップスケールには大きすぎます：%1$dx%2$d。長辺が最大 %3$d px までの画像のみです（2倍後は %4$d px）。</string>
 <string name="run_already_running">すでに何かが実行中です。終わってからもう一度お試しください</string>
+<string name="run_download_named">%1$s をダウンロード中です。終わってから実行してください</string>
+<string name="run_download_video">動画モデルをダウンロード中です。終わってから実行してください</string>
+<string name="run_download_other">モデルをダウンロード中です。終わってから実行してください</string>
+<string name="run_models_moving">モデルを移動中です。終わってから実行してください</string>
 <string name="models_finish_move">%1$s はまだ一部がもう一方のモデルフォルダにあります。設定 → モデル → モデルのフォルダで移動を完了してください</string>
 <string name="models_use_named">%1$s を使う</string>
 <string name="models_use_video">動画モデルを使う</string>

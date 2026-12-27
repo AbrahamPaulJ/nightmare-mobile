@@ -3782,7 +3782,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ The popup, with its progress ([downloadShownAgain]); the chat gets the sentence, it has no use for a popup.
             if (!agentRunning) return false
             missingModel = null
-            runError = "${m.label} is downloading. Run once it has finished"
+            runError = text(R.string.run_download_named, m.label)
         } else runAskedFor = m
         return false
     }
@@ -13870,8 +13870,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (installing != null && !runsBesideDownload(installing, uses)) {
             val what = if (installing == VIDEO_INSTALL_ID) "the video models"
                 else ModelCatalog.byId(installing.orEmpty())?.label ?: "a model"
-            val why = if (installing == MOVE_ID) "models are moving. Run once they have"
-                else "$what is downloading. Run once it has finished"
+            val named = ModelCatalog.byId(installing.orEmpty())?.label
+            val why = when {
+                installing == MOVE_ID -> text(R.string.run_models_moving)
+                installing == VIDEO_INSTALL_ID -> text(R.string.run_download_video)
+                named != null -> text(R.string.run_download_named, named)
+                else -> text(R.string.run_download_other)
+            }
             // ⚠ Not on the run bar for the housekeeping a rotation re-fires (`health`):
             // nobody pressed Run, and the bar said "X is downloading. Run once…".
             // ⭐ A Run of the canvas whose own model is on its way gets that download's popup in place of the line.
@@ -13882,7 +13887,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (busy) {
             say("$label ignored. Already running", bad = true)
-            return "something is already running. Try again when it finishes"
+            return text(R.string.run_already_running)
         }
         // ⭐ The API may be rendering on the same backend ([RunLock]).
         if (!RunLock.tryAcquire(BackendIdle.CANVAS, reentrant = true)) {

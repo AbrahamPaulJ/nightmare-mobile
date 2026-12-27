@@ -37,4 +37,20 @@ class RunBesideDownloadTest {
         assertTrue("\u0000video" in vm.canvasModels())
         assertFalse(vm.runsBesideDownload("\u0000video", vm::canvasModels))
     }
+
+    /** ⭐ Why Run did nothing, in the phone's language: these three were English everywhere. */
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "ru")
+    fun theReasonIsInThePhonesLanguage() {
+        val vm = HarnessViewModel(app)
+        for (id in listOf("absolutereality", "\u0000video", "pose-tool", "\u0000move")) {
+            vm.installing = id
+            val why = vm.run("upscale") {}
+            assertTrue("$id: $why", why != null && why.any { it in 'а'..'я' } && "Run once" !in why)
+        }
+        vm.installing = null
+        vm.busy = true
+        assertTrue(vm.run("upscale") {}!!.any { it in 'а'..'я' })
+        vm.busy = false
+    }
 }

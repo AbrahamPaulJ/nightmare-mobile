@@ -903,6 +903,10 @@
     <string name="upscale_pictures_only">Upscale works on pictures, not clips</string>
     <string name="upscale_too_big">Too big to upscale: %1$dx%2$d. Pictures up to %3$d px on the long edge only (%4$d px after 2x).</string>
     <string name="run_already_running">something is already running. Try again when it finishes</string>
+    <string name="run_download_named">%1$s is downloading. Run once it has finished</string>
+    <string name="run_download_video">The video models are downloading. Run once they have finished</string>
+    <string name="run_download_other">A model is downloading. Run once it has finished</string>
+    <string name="run_models_moving">The models are being moved. Run once that has finished</string>
     <string name="models_finish_move">%1$s is partly still in the other models folder. Finish the move in Settings → Models → Models folder</string>
     <string name="models_use_named">Use %1$s</string>
     <string name="models_use_video">Use the video models</string>

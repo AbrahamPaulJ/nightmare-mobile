@@ -874,6 +874,10 @@
     <string name="upscale_pictures_only">업스케일은 클립이 아니라 그림에만 됩니다</string>
     <string name="upscale_too_big">업스케일하기에 너무 큽니다: %1$dx%2$d. 긴 변 %3$d px까지의 그림만 됩니다(2배 후 %4$d px).</string>
     <string name="run_already_running">무언가가 이미 실행 중입니다. 끝나면 다시 시도하세요</string>
+    <string name="run_download_named">%1$s 다운로드 중입니다. 끝나면 실행하세요</string>
+    <string name="run_download_video">비디오 모델 다운로드 중입니다. 끝나면 실행하세요</string>
+    <string name="run_download_other">모델 다운로드 중입니다. 끝나면 실행하세요</string>
+    <string name="run_models_moving">모델을 옮기는 중입니다. 끝나면 실행하세요</string>
     <string name="models_finish_move">%1$s의 일부가 아직 다른 모델 폴더에 있습니다. 설정 → 모델 → 모델 폴더에서 이동을 마치세요</string>
     <string name="models_use_named">%1$s 사용</string>
     <string name="models_use_video">비디오 모델 사용</string>
