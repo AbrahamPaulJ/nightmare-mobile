@@ -1488,6 +1488,7 @@ object WanVideoNode : NodeType {
                     check(c.width == w && c.height == h) { "part ${pi + 1} came back ${c.width}x${c.height}, not ${w}x$h" }
                     // ⭐ No smoothing across the join ([WanParts.Lock.restart]).
                     if (pi > 0) lock?.restart()
+                    val firstFrame = if (pi == 0) 0 else total - 1
                     RandomAccessFile(partRaw, "r").use { f ->
                         // ⚠ A later part's frame 0 IS its start picture, the clip's last frame: dropped, not shown twice.
                         for (k in (if (pi == 0) 0 else 1) until c.frames) {
@@ -1504,7 +1505,7 @@ object WanVideoNode : NodeType {
                     }
                     all.fd.sync()
                     c.audioPath?.let { File(it) }?.let { pcm ->
-                        AudioMux.appendPart(pcm, audioRaw, audioFmt, dropFrames = if (pi == 0) 0 else 1, fps = fps, part = pi)
+                        AudioMux.appendPart(pcm, audioRaw, audioFmt, firstFrame = firstFrame, fps = fps, part = pi)
                         pcm.delete()
                     }
                     marker.writeText("${pi + 1} $total")
