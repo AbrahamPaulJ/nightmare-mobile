@@ -304,6 +304,7 @@ private fun RecipeCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
+        androidx.compose.foundation.layout.BoxWithConstraints { val narrow = maxWidth < NARROW_CARD; Column {
         Row(
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -355,14 +356,22 @@ private fun RecipeCard(
                     )
                 }
             }
-            if (ok) {
-                com.abrah.nightmare.ui.StudioButton(onClick = onOpen, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.flows_open))
-                }
-            }
+            if (ok && !narrow) OpenFlow(onOpen)
         }
+        if (ok && narrow) OpenFlow(onOpen, Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
+        } }
+    }
+}
+
+/** A card narrower than this (a 320 dp phone) has [OpenFlow] under its text: beside it, names broke inside a word. */
+private val NARROW_CARD = 300.dp
+
+@Composable
+private fun OpenFlow(onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    com.abrah.nightmare.ui.StudioButton(onClick = onOpen, modifier = modifier, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
+        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+        androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
+        Text(stringResource(R.string.flows_open))
     }
 }
 
