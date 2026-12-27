@@ -72,9 +72,9 @@ class OwnBodyTest {
     private fun skeleton(p: ReadyPose, w: Int = 512, h: Int = 1024) = OpenPoseRender.render(listOf(p.pose(w.toFloat() / h)), w, h)
 
     /** What [OwnBody.posed] does with these [readings], the seeds it drew and what it said. */
-    private fun run(vararg readings: BodyMeasure.Reading?, picture: Bitmap? = skeleton(ReadyPose.WALKING), key: String = "k", seeds: ArrayList<Int> = ArrayList(), said: ArrayList<String> = ArrayList(), progress: ArrayList<Ops.Progress> = ArrayList()): OwnBody.Posed? = runBlocking {
+    private fun run(vararg readings: BodyMeasure.Reading?, picture: Bitmap? = skeleton(ReadyPose.WALKING), key: String = "k", seeds: ArrayList<Int> = ArrayList(), said: ArrayList<String> = ArrayList(), progress: ArrayList<Ops.Progress> = ArrayList(), warned: ArrayList<String> = ArrayList()): OwnBody.Posed? = runBlocking {
         val left = readings.toMutableList()
-        val ctx = NodeCtx(WholeRenderHost(), ImageStore(), app, onProgress = { progress += it }, say = { said += it })
+        val ctx = NodeCtx(WholeRenderHost(), ImageStore(), app, onProgress = { progress += it }, say = { said += it }, warn = { said += it; warned += it })
         OwnBody.posed(ctx, picture, mapOf("seed" to "7", "steps" to "12"), key, "a girl", need = { null }, read = { _, _, step -> step(1); left.removeAt(0) }) { _, seed, steps, report ->
             assertEquals("the node's own schedule", 12, steps)
             seeds += seed
@@ -102,8 +102,9 @@ class OwnBodyTest {
         val seeds = ArrayList<Int>()
         assertNotNull(run(refused(), refused(), ok(), seeds = seeds))
         assertEquals(listOf(7, 100_007, 200_007), seeds)
-        val said = ArrayList<String>(); seeds.clear()
-        assertNull(run(refused(), refused(), refused(), key = "b", seeds = seeds, said = said))
+        val said = ArrayList<String>(); val warned = ArrayList<String>(); seeds.clear()
+        assertNull(run(refused(), refused(), refused(), key = "b", seeds = seeds, said = said, warned = warned))
+        assertEquals("told, not only logged, as Fix faces does", listOf(app.getString(R.string.run_body_not_measured)), warned)
         assertEquals(app.getString(R.string.run_body_not_measured), said.last())
         assertNull("not tried again for the same person", run(key = "b", seeds = seeds))
         assertEquals(3, seeds.size)
@@ -162,7 +163,9 @@ class OwnBodyTest {
         assertNotNull(real.control)
         assertEquals(7 to 12, real.seed to real.steps)
         assertEquals("facing the viewer, looking at viewer, 1girl, full body, garden", real.prompt)
-        assertEquals("kept for Info", PoseWords.WORDS, RunFacts.snapshot().parts.lastOrNull()?.words)
+        val part = RunFacts.snapshot().parts.last()
+        assertEquals("kept for Info", PoseWords.WORDS, part.words)
+        assertTrue("…and that it was the plain figure", part.plainBody && part.person != null)
         val off = node(SdSampler.CONTROLNET to "openpose")
         assertEquals("the same launch, so the same memory plan", anima.contextKey(off), anima.contextKey(node(*on)))
         Unit
@@ -220,6 +223,80 @@ class OwnBodyTest {
         assertEquals(key(), key(p + (SdSampler.CONTROL_STRENGTH to "0.5") + (SdSampler.CONTROL_IMAGE to "x")))
         val others = listOf(key(p + ("seed" to "8")), key(p + ("model" to "n")), key(p + ("loras" to "a:0.5")), key(text = "a boy"), key(w = 768), key(refs = listOf(byteArrayOf(1))), key(refs = listOf(byteArrayOf(2))))
         assertEquals(others.size, (others - key()).toSet().size)
+    }
+
+    /** The flow a page shows: a person, a pose and a picture of the character. */
+    private fun page(vararg p: Pair<String, String>, text: String = "a girl", pose: String = "walking", face: String = "/x/face.png", id: String = "a") = Graph(listOf(
+        Node("prompt", "core.prompt", mapOf("prompt" to text, "negative" to "")),
+        Node("pose", "core.image", mapOf("uri" to "/x/drawings/pose_${pose}_512x1024.png")),
+        Node("face", "core.image", mapOf("uri" to face)),
+        node(*on, *p, wires = sources("prompt" to "prompt", SdSampler.CONTROL to "pose", "reference" to "face")).copy(id = id),
+    ))
+    private fun seen(g: Graph, prefix: String = "") = OwnBody.shown(g, g.nodes.last(), prefix)
+    private fun ran(g: Graph, asRan: Graph = g, key: String = "k") = OwnBody.drawn(g, asRan, g.nodes.last().id, key, "")
+
+    @Test
+    fun `the figure on show is this person's, and only this person's`() {
+        assertEquals(OwnBody.Shown(OwnBody.Seen.NOT_YET, null), seen(page()))
+        val body = run(ok())!!.body
+        ran(page())
+        assertEquals(OwnBody.Shown(OwnBody.Seen.MEASURED, body), seen(page()))
+        for ((what, same) in mapOf(
+            "another pose" to page(pose = "sitting"), "its strength" to page(SdSampler.CONTROL_STRENGTH to "0.4"),
+            "the node's name" to page(id = "b"), "a fix afterwards" to page(com.abrah.nightmare.detail.Detailer.FIX_FACES to "true"),
+        )) assertEquals(what, OwnBody.Seen.MEASURED, seen(same)!!.seen)
+        for ((what, other) in mapOf(
+            "prompt" to page(text = "a boy"), "seed" to page("seed" to "8"), "a random seed" to page("seed" to "0"), "model" to page("model" to "anima_base_1_0"),
+            "size" to page("width" to "1024"), "steps" to page("steps" to "10"), "LoRA" to page(SdSampler.LORAS to "x:1"), "character" to page(face = "/x/other.png"),
+            "how it is cut" to page(SdSampler.REF_W to "0.5"),
+        )) assertEquals(what, OwnBody.Shown(OwnBody.Seen.NOT_YET, null), seen(other))
+        assertEquals("the model's fixed prompt", OwnBody.Seen.NOT_YET, seen(page(), prefix = "90s look")!!.seen)
+        assertNull("switched off", seen(page(OwnBody.PARAM to "false")))
+        assertNull("a photo", seen(page().let { g -> Graph(g.nodes.map { if (it.id == "pose") it.copy(params = mapOf("uri" to "/sdcard/me.png")) else it }) }))
+        OwnBody.forget()
+        assertEquals("the app was restarted", OwnBody.Seen.NOT_YET, seen(page())!!.seen)
+    }
+
+    @Test
+    fun `a random seed shows the last run's person, and its lock keeps them`() {
+        val body = run(ok())!!.body
+        ran(page("seed" to "0"), asRan = page("seed" to "4242"))
+        assertEquals(OwnBody.Shown(OwnBody.Seen.LAST_RUN, body), seen(page("seed" to "0")))
+        assertEquals("no seed written is a random one", OwnBody.Seen.LAST_RUN, seen(page("seed" to ""))!!.seen)
+        assertEquals("locked", OwnBody.Shown(OwnBody.Seen.MEASURED, body), seen(page("seed" to "4242")))
+        run(refused(), refused(), refused(), key = "next")
+        ran(page("seed" to "0"), asRan = page("seed" to "77"), key = "next")
+        assertEquals("the next run could not measure", OwnBody.Shown(OwnBody.Seen.REFUSED, null), seen(page("seed" to "0")))
+        assertEquals("the one before is still known", OwnBody.Seen.MEASURED, seen(page("seed" to "4242"))!!.seen)
+    }
+
+    @Test
+    fun `a whole Run tells the page whose body it used`() = runBlocking {
+        sparseFile(SwapInputs.controlnetFile(app, AnimaControl.ID), 595_906_144L)
+        toolsHere()
+        val ops = HarnessOps(app, object : HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} })
+        val host = Recorder()
+        ops.host = host; ops.relaunch = { true }
+        val g = graph(readyPosePicture(app, ReadyPose.STANDING, 512, 1024), *on)
+        val n = g.nodes.last()
+        // Measured in an earlier run, under the name the run itself gives this person.
+        val body = run(ok(), key = OwnBody.key(anima.effectiveParams(n), Value.Prompt("1girl, full body, garden", "blurry"), 512, 1024, emptyList()))!!.body
+        assertEquals(OwnBody.Seen.NOT_YET, OwnBody.shown(g, n)!!.seen)
+        assertNull(ops.runWorkflow(com.abrah.nightmare.canvas.Workflow(g, emptyMap())).error)
+        assertEquals("known: no first drawing", 1, host.asked.size)
+        assertEquals(OwnBody.Shown(OwnBody.Seen.MEASURED, body), OwnBody.shown(app, g, n))
+    }
+
+    @Test
+    fun `the page draws the very picture the engine reads`() {
+        val g = page(); val n = g.nodes.last(); val picture = skeleton(ReadyPose.WALKING)
+        val posed = run(ok())!!
+        ran(g)
+        fun page(person: OwnBody.Shown?) = SdSampler.controlHintFor(app, n, anima.effectiveParams(n), picture, null, person = person)!!.bitmap!!
+        fun run(own: OwnBody.Posed?) = SwapInputs.depthHint(app, picture, SwapInputs.OPENPOSE, SdSampler.controlFrame(n, anima.effectiveParams(n), false), 512, 1024, own = own).bitmap!!
+        assertTrue("on the body", page(seen(g)).sameAs(run(posed)))
+        assertTrue("without one", page(OwnBody.Shown(OwnBody.Seen.NOT_YET, null)).sameAs(run(null)))
+        assertFalse("and the two differ", run(posed).sameAs(run(null)))
     }
 
     @Test

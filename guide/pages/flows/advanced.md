@@ -41,7 +41,9 @@ picture](character.md): that character, in this pose.
 
 On Anima (text to image) a switch under the poses, **Keep the person's body**, keeps your person's own build: the person
 is drawn once without the pose, measured, and the pose is drawn with those measures. Another pose with the same prompt
-and seed skips the first drawing. If the body cannot be measured, the plain figure is used and the run log says so. It
+and seed skips the first drawing. **What the ControlNet sees** shows the figure the model gets: with a random seed the
+one of the last run, and the plain one until the person was measured (the app forgets it when it closes). If the body
+cannot be measured, the plain figure is used, and a warning, the run log and Info say so. It
 needs DWPose, the Auto Segmenter and Segment Anything 2.1 (about 286 MB together, less if you have some of them).
 
 If your prompt says nothing about the direction, the app adds "facing the viewer, looking at viewer" for a ready pose. Info

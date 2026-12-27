@@ -2,6 +2,9 @@ package com.abrah.nightmare
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import com.abrah.nightmare.pose.BodyMeasure
 import com.abrah.nightmare.pose.BodyReader
 import com.abrah.nightmare.pose.BodyShape
@@ -84,16 +87,115 @@ object OwnBody {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, BodyShape?>) = size > 32
     }
 
-    internal fun forget() = synchronized(known) { known.clear() }
+    internal fun forget() { synchronized(known) { known.clear(); ran.clear() }; revision++ }
+
+    /** What the figure on show is worth ([shown]). */
+    enum class Seen {
+        /** This very person was measured. */
+        MEASURED,
+        /** ⭐ A random seed: the person of the last Run; the next one is another. */
+        LAST_RUN,
+        /** Drawn [TRIES] times and never measured: the run took the plain figure. */
+        REFUSED,
+        NOT_YET,
+    }
+
+    /** ⭐ …and its [body], null = the plain figure. */
+    data class Shown(val seen: Seen, val body: BodyShape?)
+
+    /** The person ([key]) a Run drew for these [settings]; [last] = with a seed it rolled itself. */
+    private class Ran(val key: String, val last: Boolean)
+
+    private val ran = object : LinkedHashMap<String, Ran>(16, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Ran>) = size > 64
+    }
+
+    /** ⚠ Read by [shown], so that a page that is open follows a Run. */
+    private var revision by mutableIntStateOf(0)
+
+    /**
+     * ⭐ Sampler [node] of [flow] ended, having drawn on the person [key]; [asRan] is the flow with the seeds this Run rolled. Kept under both, so
+     * that the figure stays when the rolled seed is locked.
+     */
+    internal fun drawn(flow: Graph, asRan: Graph, node: String, key: String, prefix: String) {
+        val asked = settings(flow, flow.byId[node] ?: return, prefix)
+        val used = settings(asRan, asRan.byId[node] ?: return, prefix)
+        synchronized(known) {
+            ran[used] = Ran(key, last = false)
+            if (asked != used) ran[asked] = Ran(key, last = true)
+        }
+        revision++
+    }
+
+    /**
+     * ⭐⭐ Which figure the ControlNet gets for [node] as it stands: the ONE answer for its page and its picture on the canvas. Null = this switch
+     * has no say (off, no ready pose, another model). ⚠ Any setting that changes the person goes back to [Seen.NOT_YET]; another pose does not.
+     */
+    fun shown(graph: Graph, node: Node, prefix: String = ""): Shown? {
+        val type = NODE_TYPES[node.type] as? SdSampler ?: return null
+        if (!asks(type.family, type.inpaint, graph, node)) return null
+        revision
+        return synchronized(known) {
+            val r = ran[settings(graph, node, prefix)]
+            if (r == null || r.key !in known) Shown(Seen.NOT_YET, null)
+            else known[r.key]?.let { Shown(if (r.last) Seen.LAST_RUN else Seen.MEASURED, it) } ?: Shown(Seen.REFUSED, null)
+        }
+    }
+
+    /** …with the fixed prompt [node]'s model has ([PromptPrefix]). */
+    fun shown(context: Context, graph: Graph, node: Node): Shown? =
+        if (!node.params[PARAM].equals("true", ignoreCase = true)) null else shown(graph, node, prefixOf(context, node))
+
+    internal fun prefixOf(context: Context, node: Node): String =
+        PromptPrefix.get(context, applyDefaults(NODE_TYPES[node.type]?.widgets.orEmpty(), node)["model"].orEmpty())
+
+    /** ⭐ The settings of a sampler that change the person, for [key] and [settings] alike. */
+    private val PERSON = listOf("model", "seed", "steps", "cfg", "scheduler", SdSampler.SHIFT, SdSampler.LORAS, SnapRef.TAKES, SnapRef.STRENGTH)
+
+    /** …and how its reference pictures are cut, which [key] sees in their bytes. */
+    private val CUTS = listOf(SdSampler.REF_X, SdSampler.REF_Y, SdSampler.REF_W, SdSampler.REF_H, SdSampler.REF_MAX) + SnapRef.CROP2
+
+    /** Texts and pictures as one name, each with its length, so that two never run together. */
+    private class Name {
+        private val sha = java.security.MessageDigest.getInstance("SHA-256")
+        fun add(s: String) { val b = s.toByteArray(); sha.update(java.nio.ByteBuffer.allocate(4).putInt(b.size).array()); sha.update(b) }
+        fun add(b: ByteArray) { add("${b.size}"); sha.update(b) }
+        override fun toString() = sha.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * ⚠ Pure: the same person as [key], but from the flow alone, before anything ran: the page has no picture's bytes. Everything wired into [node]
+     * counts, whatever is upstream of it, but not the pose; no node's name does.
+     */
+    internal fun settings(graph: Graph, node: Node, prefix: String): String {
+        val p = NODE_TYPES[node.type]?.effectiveParams(node) ?: node.params
+        val name = Name()
+        name.add(prefix); name.add("${p["width"]} ${p["height"]}")
+        for (k in PERSON + CUTS) name.add(p[k].orEmpty().ifBlank { if (k == "seed") "0" else "" })
+        val seen = LinkedHashMap<String, Int>()
+        fun walk(n: Node) {
+            for ((port, from) in n.inputs.toSortedMap()) {
+                if (n === node && port == SdSampler.CONTROL) continue
+                name.add(port); name.add(from.port.orEmpty())
+                seen[from.node]?.let { name.add("again $it"); continue }
+                seen[from.node] = seen.size
+                val up = graph.byId[from.node] ?: continue
+                name.add(up.type)
+                for ((k, v) in up.params.toSortedMap()) if (!k.startsWith(BatchParams.PREFIX)) { name.add(k); name.add(v) }
+                walk(up)
+            }
+        }
+        walk(node)
+        return name.toString()
+    }
 
     /** ⚠ Every setting that changes the person; never the pose or how strongly it steers. */
     internal fun key(p: Map<String, String>, prompt: Value.Prompt, w: Int, h: Int, references: List<ByteArray>): String {
-        val sha = java.security.MessageDigest.getInstance("SHA-256")
-        fun add(s: String) { val b = s.toByteArray(); sha.update(java.nio.ByteBuffer.allocate(4).putInt(b.size).array()); sha.update(b) }
-        add(prompt.positive); add(prompt.negative); add("$w $h")
-        for (k in listOf("model", "seed", "steps", "cfg", "scheduler", SdSampler.SHIFT, SdSampler.LORAS, SnapRef.TAKES, SnapRef.STRENGTH)) add(p[k].orEmpty())
-        for (r in references) { add("${r.size}"); sha.update(r) }
-        return sha.digest().joinToString("") { "%02x".format(it) }
+        val name = Name()
+        name.add(prompt.positive); name.add(prompt.negative); name.add("$w $h")
+        for (k in PERSON) name.add(p[k].orEmpty())
+        for (r in references) name.add(r)
+        return name.toString()
     }
 
     /**
@@ -114,7 +216,7 @@ object OwnBody {
         }
         need(app)?.let { throw NeedsDownload(it, "keeping the person's body needs its tools first (Models, Tools)") }
         synchronized(known) { if (key in known) known[key] to true else null }?.let { (body, _) ->
-            ctx.say(if (body != null) ctx.text(R.string.run_body_known, "the person's body is known from an earlier run") else plainFigure(ctx))
+            if (body != null) ctx.say(ctx.text(R.string.run_body_known, "the person's body is known from an earlier run")) else plainFigure(ctx)
             return body?.let { Posed(pose, it) }
         }
         val steps = p["steps"]?.toIntOrNull() ?: 10
@@ -131,7 +233,7 @@ object OwnBody {
             }
             made.recycle()
             // ⚠ A tool that would not open is not the drawing's fault: another seed changes nothing, and the next Run may try again.
-            if (reading == null) { ctx.say(plainFigure(ctx)); return null }
+            if (reading == null) { ctx.dontCache(); plainFigure(ctx); return null }
             val body = reading.share?.takeIf { reading.ok }?.let { withContext(Dispatchers.Default) { BodyShape.of(it, reading.cloth) } }
             if (body == null) android.util.Log.i("OwnBody", "try ${t + 1}: ${reading.why}")
             if (body != null) {
@@ -141,11 +243,15 @@ object OwnBody {
             }
         }
         synchronized(known) { known[key] = null }
-        ctx.say(plainFigure(ctx))
+        plainFigure(ctx)
         return null
     }
 
-    private fun plainFigure(ctx: NodeCtx) = ctx.text(R.string.run_body_not_measured, "the body could not be measured: the pose uses the plain figure")
+    /** ⭐ A warning, as Fix faces gives when it could not do what its switch promises. */
+    private fun plainFigure(ctx: NodeCtx) = ctx.warn(ctx.text(R.string.run_body_not_measured, "The body could not be measured: the pose uses the plain figure"))
+
+    /** ⭐ What a run leaves beside where sampler [id] ran ([com.abrah.nightmare.canvas.Result.ranOn]) when it took the plain figure all the same. */
+    fun mark(id: String): String = "$id#plainbody"
 
     /** ⚠ English, as every phase ([phaseText]). */
     const val DRAWING = "drawing the person"

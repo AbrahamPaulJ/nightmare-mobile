@@ -8068,6 +8068,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         nodeRanOn.remove(FinishNow.mark(from))?.let { nodeRanOn[FinishNow.mark(to)] = it }
         nodeRanOn.remove(variationMark(from))?.let { nodeRanOn[variationMark(to)] = it }
         nodeRanOn.remove(PoseWords.mark(from))?.let { nodeRanOn[PoseWords.mark(to)] = it }
+        nodeRanOn.remove(OwnBody.mark(from))?.let { nodeRanOn[OwnBody.mark(to)] = it }
         nodeRanOn.remove(com.abrah.nightmare.npu.WanParts.mark(from))?.let { nodeRanOn[com.abrah.nightmare.npu.WanParts.mark(to)] = it }
         // ⚠ Asked before the looks themselves are renamed. The original above all: what a look took is counted from it.
         val looks = live.workflow.graph.nodes.filter { it.type == MediaOutputNode.name }.flatMap { postLooks.of(it.id)?.items.orEmpty() }
@@ -11086,7 +11087,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 else -> when (val r = InfoKnobs.row(w, v, p, facts)) {
                     InfoKnobs.Row.Omit -> null
                     // ⭐ A switch in words, in the person's language: never "true" or "false".
-                    is InfoKnobs.Row.Switch -> text(if (r.on) R.string.info_on else R.string.info_off)
+                    is InfoKnobs.Row.Switch -> text(when {
+                        !r.on -> R.string.info_off
+                        w.name == OwnBody.PARAM && OwnBody.mark(s.id) in ranOn -> R.string.info_on_plain_figure
+                        else -> R.string.info_on
+                    })
                     is InfoKnobs.Row.Value -> if (song) musicKnobValue(w.name, r.text, p) else com.abrah.nightmare.canvas.choiceWord(w.name, r.text, getApplication())
                 }?.takeIf { it.isNotBlank() }?.let {
                     // ⚠ The Cover has no knob label (the page draws it as its song picker, titled "Cover (YuE2)"): that title,
@@ -11680,8 +11685,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val photoId = canvas.pictureInto(n.id, nodeTypes)
             if (wiredId == null && photoId == null) continue
             live += n.id
+            val person = OwnBody.shown(getApplication(), graph, n)
             val sig = listOf(
-                wiredId, photoId, cn, p[com.abrah.nightmare.SdSampler.POSE_DETECTOR], com.abrah.nightmare.pose.WholeBodyPose.pictures,
+                wiredId, photoId, cn, person?.body?.let(System::identityHashCode), p[com.abrah.nightmare.SdSampler.POSE_DETECTOR], com.abrah.nightmare.pose.WholeBodyPose.pictures,
                 com.abrah.nightmare.SdSampler.controlIsPhoto(n),
                 p["x"], p["y"], p["w"], p["h"], p[com.abrah.nightmare.CropNode.PAD],
                 p[com.abrah.nightmare.SdSampler.CTL_X], p[com.abrah.nightmare.SdSampler.CTL_Y],
@@ -11700,7 +11706,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     runCatching {
                         val hint = com.abrah.nightmare.SdSampler.controlHintFor(
                             getApplication(), n, p,
-                            wiredId?.let { ops.images.get(it) }, photoId?.let { ops.images.get(it) },
+                            wiredId?.let { ops.images.get(it) }, photoId?.let { ops.images.get(it) }, person = person,
                         )?.bitmap ?: return@runCatching null
                         ops.images.put(hint) to hint.width.toFloat() / hint.height.coerceAtLeast(1)
                     }.getOrNull()
@@ -12481,6 +12487,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             part?.finished?.let { nodeRanOn[FinishNow.mark(n.id)] = it } ?: nodeRanOn.remove(FinishNow.mark(n.id))
             rolledVariationIn(n.detail)?.let { nodeRanOn[variationMark(n.id)] = it } ?: nodeRanOn.remove(variationMark(n.id))
             part?.words?.let { nodeRanOn[PoseWords.mark(n.id)] = it } ?: nodeRanOn.remove(PoseWords.mark(n.id))
+            if (part?.plainBody == true) nodeRanOn[OwnBody.mark(n.id)] = "true" else nodeRanOn.remove(OwnBody.mark(n.id))
+            // ⭐ The node's small control picture shows the figure this run used.
+            if (part?.person != null) applyControlHints(canvas.workflow.graph)
         }
         // ⭐ Item 88: a node that counted steps teaches [RunProgress] its split, and the next node's clock starts now.
         val log = runLog

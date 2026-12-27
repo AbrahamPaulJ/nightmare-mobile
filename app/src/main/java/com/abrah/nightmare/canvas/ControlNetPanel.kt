@@ -152,6 +152,8 @@ internal class ControlHint(
     val bitmap: ImageBitmap?, val missing: String?,
     /** ⭐ [SwapInputs.Hint.nobody], and [SwapInputs.Hint.ready]. */
     val nobody: Boolean = false, val ready: Boolean = false,
+    /** ⭐ Whose body the figure in [bitmap] has ([com.abrah.nightmare.OwnBody.shown]), null where that switch has no say. */
+    val person: com.abrah.nightmare.OwnBody.Seen? = null,
 )
 
 /**
@@ -174,6 +176,7 @@ internal fun rememberControlHint(
     poseInstalled: Boolean,
     depthInstalled: Boolean,
     wholeBodyReady: Boolean = false,
+    person: com.abrah.nightmare.OwnBody.Shown? = null,
 ): ControlHint? {
     val ctx = LocalContext.current
     val live = com.abrah.nightmare.applyDefaults(type?.widgets.orEmpty(), node)
@@ -186,16 +189,16 @@ internal fun rememberControlHint(
     val frame = if (photo != null && fromPhoto) SdSampler.swapFrame(node.type, live) else null
     val region = listOf(SdSampler.CTL_X, SdSampler.CTL_Y, SdSampler.CTL_W, SdSampler.CTL_H).map { live[it] }
     val aspect = SdSampler.swapAspect(node, live)
-    return rememberOffMain(node.id, "control hint", cn, uri, wired, photo, frame, region, aspect, poseInstalled, depthInstalled, detector, wholeBodyReady, keep = true, settleMs = 500,
+    return rememberOffMain(node.id, "control hint", cn, uri, wired, photo, frame, region, aspect, poseInstalled, depthInstalled, detector, wholeBodyReady, person, keep = true, settleMs = 500,
         // ⭐ A tester, 2026-10-13: the estimate started the moment a photo was added, and a drag
         // released then regrabbed waited behind it. Now it waits for the crop too, and a moved
         // crop stops the running estimate ([com.abrah.nightmare.pose.DepthEstimator.cancel]).
         settleFirst = true, onCancel = { t -> com.abrah.nightmare.pose.DepthEstimator.cancel(t); com.abrah.nightmare.pose.WholeBodyPose.cancel(t) }) {
         if (cn == SwapInputs.NONE) return@rememberOffMain null
         val picked = if (wired == null) uri.takeIf { it.isNotBlank() }?.let { AddObjects.load(ctx, it) } else null
-        val made = SdSampler.controlHintFor(ctx, node, live, wired?.asAndroidBitmap(), photo?.asAndroidBitmap(), picked)
+        val made = SdSampler.controlHintFor(ctx, node, live, wired?.asAndroidBitmap(), photo?.asAndroidBitmap(), picked, person)
             ?: return@rememberOffMain null
-        ControlHint(made.bitmap?.asImageBitmap(), made.missing, made.nobody, made.ready)
+        ControlHint(made.bitmap?.asImageBitmap(), made.missing, made.nobody, made.ready, person?.seen)
     }
 }
 
@@ -411,6 +414,13 @@ internal fun ControlNetPanel(
         if (!off && hint?.nobody == true) ErrorNotice(stringResource(R.string.cn_nobody))
         if (shown != null) {
             Text(stringResource(R.string.cn_sees), style = MaterialTheme.typography.titleSmall)
+            // ⭐ Whose body it is, unless it is simply this person's ([com.abrah.nightmare.OwnBody.shown]).
+            when (hint.person) {
+                com.abrah.nightmare.OwnBody.Seen.LAST_RUN -> R.string.cn_body_last_run
+                com.abrah.nightmare.OwnBody.Seen.NOT_YET -> R.string.cn_body_not_yet
+                com.abrah.nightmare.OwnBody.Seen.REFUSED -> R.string.run_body_not_measured
+                com.abrah.nightmare.OwnBody.Seen.MEASURED, null -> null
+            }?.let { Text(stringResource(it), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             // ⭐ ⬇ Save the map itself — a canny / depth / pose picture is worth
             // keeping and loading back into an image node (asked for 2026-10-05).
             // The SAME `PictureActions` every picture's row is (`docs/UI.md` §8.3),

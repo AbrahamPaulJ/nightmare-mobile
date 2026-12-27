@@ -292,6 +292,8 @@
     <string name="anima_control_needs_chip">Anima의 ControlNet에는 8 Gen 2 이상이 필요합니다. ControlNet을 none으로 하면 없이 렌더할 수 있습니다</string>
     <string name="cn_not_installed">%1$s ControlNet이 아직 이 폰에 설치되어 있지 않습니다.</string>
     <string name="cn_sees">ControlNet이 보는 것</string>
+    <string name="cn_body_last_run">이전 실행의 체형입니다. 무작위 시드는 매번 다른 인물을 그립니다.</string>
+    <string name="cn_body_not_yet">인물의 체형은 첫 실행 뒤에 반영됩니다.</string>
     <string name="cn_saved">컨트롤 그림을 갤러리에 저장했습니다</string>
     <string name="cn_save_failed">컨트롤 그림을 저장하지 못했습니다:</string>
     <string name="detailer_about">완성된 그림에서 얼굴과 손을 찾아 이미지 노드의 얼굴 보정과 손 보정에 씁니다 (ADetailer, Bingsu의 YOLOv8 모델).</string>
@@ -875,6 +877,7 @@
     <string name="title_t2v_nsfw13">텍스트 투 비디오 (NSFW 1.3B)</string>
     <string name="info_length">길이</string>
     <string name="info_on">켜짐</string>
+    <string name="info_on_plain_figure">켜짐, 기본 인형 사용</string>
     <string name="info_off">꺼짐</string>
     <string name="info_length_frames">%1$s초, %2$d프레임, %3$d fps</string>
     <string name="info_length_seconds">%1$s초</string>

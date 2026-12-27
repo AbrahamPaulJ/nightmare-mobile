@@ -304,6 +304,8 @@
 <string name="anima_control_needs_chip">Anima の ControlNet には 8 Gen 2 以降が必要です。ControlNet を none にすると、なしでレンダリングできます</string>
 <string name="cn_not_installed">%1$s ControlNet はまだこのスマホにインストールされていません。</string>
 <string name="cn_sees">ControlNet が見ているもの</string>
+<string name="cn_body_last_run">前回の実行の体型です。ランダムなシードでは毎回別の人物が描かれます。</string>
+<string name="cn_body_not_yet">人物の体型は最初の実行の後に反映されます。</string>
 <string name="cn_saved">コントロール画像をギャラリーに保存しました</string>
 <string name="cn_save_failed">コントロール画像を保存できませんでした:</string>
 <string name="detailer_about">画像ノードの「顔を修正」と「手を修正」のために、完成した画像から顔と手を検出します（ADetailer、Bingsu による YOLOv8 モデル）。</string>
@@ -890,6 +892,7 @@
 <string name="title_t2v_nsfw13">テキストから動画 (NSFW 1.3B)</string>
 <string name="info_length">長さ</string>
 <string name="info_on">オン</string>
+<string name="info_on_plain_figure">オン、標準の人形を使用</string>
 <string name="info_off">オフ</string>
 <string name="info_length_frames">%1$s 秒、%2$d フレーム、%3$d fps</string>
 <string name="info_length_seconds">%1$s 秒</string>

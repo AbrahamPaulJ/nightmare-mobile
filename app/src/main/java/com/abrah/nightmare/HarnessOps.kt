@@ -3236,6 +3236,12 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // MODEL rather than from anything written in the graph. This line
             // is the only place the four ever appear together.
             onNode = { n ->
+                // ⭐ Whose body this sampler's pose was drawn on, for its page and its picture on the canvas ([OwnBody.shown]).
+                if (n.outcome == Outcome.RAN && isSampler(n.type)) RunFacts.snapshot().parts.lastOrNull()?.person?.let { person ->
+                    val flow = workflow.graph
+                    val asRan = Graph(flow.nodes.map { f -> nodes.firstOrNull { it.id == f.id }?.let { f.copy(params = it.params) } ?: f })
+                    flow.byId[n.id]?.let { OwnBody.drawn(flow, asRan, n.id, person, OwnBody.prefixOf(ctx, it)) }
+                }
                 val recipe = if (n.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES) {
                     workflow.graph.byId[n.id]
                         // ⚠ This node's type supplies the defaults that actually ran.

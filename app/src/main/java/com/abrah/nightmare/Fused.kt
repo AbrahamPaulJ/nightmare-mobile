@@ -434,6 +434,8 @@ class SdSampler(
             wired: android.graphics.Bitmap?,
             photo: android.graphics.Bitmap?,
             picked: android.graphics.Bitmap? = null,
+            /** ⭐ The body the run would draw a ready pose on ([OwnBody.shown]). */
+            person: OwnBody.Shown? = null,
         ): SwapInputs.Hint? {
             val cn = p[CONTROLNET].orEmpty().ifBlank { SwapInputs.NONE }
             if (cn == SwapInputs.NONE) return null
@@ -446,6 +448,7 @@ class SdSampler(
                 return SwapInputs.depthHint(
                     context, raw, cn, controlFrame(node, p, photo != null), ModelCatalog.ditSnap(w, max), ModelCatalog.ditSnap(h, max),
                     p[POSE_DETECTOR].orEmpty().ifBlank { SwapInputs.POSE_BODY },
+                    own = person?.body?.let { b -> com.abrah.nightmare.pose.ReadyPose.of(raw)?.let { OwnBody.Posed(it, b) } },
                 )
             }
             // ⚠⚠ At the RUN's size ([SwapInputs.sizeFor] the node's family): the default 512 showed
@@ -2866,7 +2869,8 @@ class SdSampler(
         val scheduler = p["scheduler"]?.takeIf { it in ModelCatalog.schedulersFor(family) }
         // ⭐ The person drawn once and measured first ([OwnBody]), in the engine as it is.
         val own = if (!OwnBody.on(family, inpaint, node)) null else {
-            OwnBody.posed(ctx, control, p, OwnBody.key(p, prompt, w, h, references), prompt.positive) { text, seed, steps, onProgress ->
+            val person = OwnBody.key(p, prompt, w, h, references)
+            OwnBody.posed(ctx, control, p, person, prompt.positive) { text, seed, steps, onProgress ->
                 PictureModels.releaseAll()
                 val r = ctx.host.generate(
                     prompt = text, negative = prompt.negative, steps = steps, cfg = p["cfg"]?.toDoubleOrNull() ?: 1.0, seed = seed, width = w, height = h, imagePng = null, denoise = 1.0,
@@ -2876,7 +2880,7 @@ class SdSampler(
                     is Ops.Result.Ok -> r.value.picture() ?: throw IllegalStateException("node \"${node.id}\": the engine's picture would not decode")
                     is Ops.Result.Err -> throw OpFailure("generate", r.code, r.body)
                 }
-            }
+            }.also { RunFacts.person(person, plain = it == null) }
         }
         // ⭐ Before the picture models are let go: this may need one of them.
         val steered = if (AnimaControl.on(family, node)) depthControl(ctx, node, p, control, photo != null, w, h, own) else null

@@ -38,6 +38,10 @@ object RunFacts {
         val finished: String? = null,
         /** ⭐ Words the app put into the prompt itself ([PoseWords]). */
         val words: String? = null,
+        /** ⭐ [OwnBody]: the person its pose was to be drawn on, by [OwnBody.key]; null with the switch off. */
+        val person: String? = null,
+        /** …and the plain figure was taken all the same. */
+        val plainBody: Boolean = false,
     ) {
         /** ⭐ The live log's line. */
         val line: String get() = (listOfNotNull(model, where) + params).filter { it.isNotBlank() }.joinToString(" · ")
@@ -104,6 +108,12 @@ object RunFacts {
     @Synchronized
     fun wordsAdded(words: String) {
         if (parts.isNotEmpty()) parts[parts.lastIndex] = parts.last().copy(words = words)
+    }
+
+    /** ⭐ [OwnBody]: the model that is drawing was to use the body of the person [key]; [plain] = it got the plain figure. */
+    @Synchronized
+    fun person(key: String, plain: Boolean) {
+        if (parts.isNotEmpty()) parts[parts.lastIndex] = parts.last().copy(person = key, plainBody = plain)
     }
 
     /** ⭐ A text the report must not carry: a score sung from the lyrics, a compiled layout. */

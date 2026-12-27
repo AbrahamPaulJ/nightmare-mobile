@@ -34,7 +34,7 @@ open class EmptyPicturesScreenshotTest {
 
     private enum class Pic { NONE, OWN, PHOTO }
 
-    private fun control(name: String, anima: Boolean, kind: String, pic: Pic, open: Boolean, photo: Boolean = false, dark: Boolean = true) {
+    private fun control(name: String, anima: Boolean, kind: String, pic: Pic, open: Boolean, photo: Boolean = false, dark: Boolean = true, person: com.abrah.nightmare.OwnBody.Shown? = null) {
         val type = if (anima) "animadit.sample" else SdSampler.SDXL_SWAP.name
         val family = if (anima) Family.ANIMA_DIT else Family.SDXL_SWAP
         val figure = OpenPoseRender.render(listOf(ReadyPose.WAVING.pose(832f / 1216)), 832, 1216).asImageBitmap()
@@ -47,13 +47,13 @@ open class EmptyPicturesScreenshotTest {
         }
         captureRoboImage(filePath = goldenPath(this, name)) {
             NightmareTheme(darkTheme = dark) { Surface(Modifier.fillMaxSize()) { androidx.compose.runtime.CompositionLocalProvider(
-                LocalControlUri provides (if (pic == Pic.OWN && kind == "openpose") "/x/drawings/pose_waving_832x1216.png" else ""),
+                LocalControlUri provides (if (pic == Pic.OWN && kind == "openpose") "/x/drawings/pose_waving_832x1216.png" else ""), LocalPerson provides person,
             ) {
                 NodeInspectorBody(
                     nodeId = "generate",
                     node = Node("generate", type, mapOf(
                         "model" to if (anima) "anima_turbo_1_1" else "mine_swap", "width" to "832", "height" to "1216",
-                        SdSampler.CONTROLNET to kind, SdSampler.IP_ADAPTER to "none",
+                        SdSampler.CONTROLNET to kind, SdSampler.IP_ADAPTER to "none", com.abrah.nightmare.OwnBody.PARAM to (person != null).toString(),
                     ), wires),
                     type = NODE_TYPES[type],
                     onSetParam = { _, _, _ -> }, onDelete = {}, onReset = {},
@@ -82,6 +82,15 @@ open class EmptyPicturesScreenshotTest {
     @Test fun onAnima() = control("cn-on-anima", true, "openpose", Pic.OWN, open = true)
     /** ⭐ …all of it: "Keep the person's body" stands under the poses. */
     @Test @Config(qualifiers = "w411dp-h1600dp-xxhdpi") fun onAnimaWhole() = control("cn-on-anima-whole", true, "openpose", Pic.OWN, open = true)
+    /** ⭐ …switched on: whose body the figure has, in one line under its title. */
+    private val broad = com.abrah.nightmare.pose.BodyShape.of(com.abrah.nightmare.pose.BodyShape.ofFigure(com.abrah.nightmare.pose.BodyShape.NEUTRAL).also { it[com.abrah.nightmare.pose.Part.WAIST.ordinal] *= 1.6; it[com.abrah.nightmare.pose.Part.HIP_WIDTH.ordinal] *= 1.4 }, emptyList())
+    private fun body(name: String, seen: com.abrah.nightmare.OwnBody.Seen, dark: Boolean = true) = control(name, true, "openpose", Pic.OWN, open = true, dark = dark,
+        person = com.abrah.nightmare.OwnBody.Shown(seen, broad.takeIf { seen == com.abrah.nightmare.OwnBody.Seen.MEASURED || seen == com.abrah.nightmare.OwnBody.Seen.LAST_RUN }))
+    @Test @Config(qualifiers = "w411dp-h1600dp-xxhdpi") fun bodyMeasured() = body("cn-body-measured", com.abrah.nightmare.OwnBody.Seen.MEASURED)
+    @Test @Config(qualifiers = "w411dp-h1600dp-xxhdpi") fun bodyLastRun() = body("cn-body-last-run", com.abrah.nightmare.OwnBody.Seen.LAST_RUN, dark = false)
+    @Test @Config(qualifiers = "w411dp-h1600dp-xxhdpi") fun bodyNotYet() = body("cn-body-not-yet", com.abrah.nightmare.OwnBody.Seen.NOT_YET)
+    @Test @Config(qualifiers = "ru-w320dp-h1600dp-xxhdpi") fun bodyLastRunNarrow() = body("cn-body-last-run-narrow-ru", com.abrah.nightmare.OwnBody.Seen.LAST_RUN)
+    @Test @Config(qualifiers = "ja-w320dp-h1600dp-xxhdpi") fun bodyRefusedNarrow() = body("cn-body-refused-narrow-ja", com.abrah.nightmare.OwnBody.Seen.REFUSED, dark = false)
     @Test fun onSwap() = control("cn-on-swap", false, "canny", Pic.OWN, open = true)
     /** The picked pose is marked, and nothing asks what reads a photo. */
     @Test fun onSwapPose() = control("cn-on-swap-pose", false, "openpose", Pic.OWN, open = true)

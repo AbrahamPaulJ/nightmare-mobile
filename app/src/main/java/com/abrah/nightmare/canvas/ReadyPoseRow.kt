@@ -51,6 +51,9 @@ internal fun readyPoseOf(uri: String): ReadyPose? = if (!isReadyPose(uri)) null
 /** ⭐ The picture wired into `control` of the node on show, by its address. ⚠ A local: one more parameter of the node page's body costs registers ([ToolHandle]). */
 internal val LocalControlUri = androidx.compose.runtime.staticCompositionLocalOf { "" }
 
+/** ⭐ …and whose body that pose gets ([com.abrah.nightmare.OwnBody.shown]), a local for the same reason. */
+internal val LocalPerson = androidx.compose.runtime.staticCompositionLocalOf<com.abrah.nightmare.OwnBody.Shown?> { null }
+
 /** ⭐ The size a ready pose is drawn at for [node]: the hint's own, so it goes in pixel for pixel. */
 internal fun readyPoseSize(node: com.abrah.nightmare.Node, live: Map<String, String>): Pair<Int, Int> =
     com.abrah.nightmare.SwapInputs.aspectBox(

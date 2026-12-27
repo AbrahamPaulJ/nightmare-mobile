@@ -289,6 +289,8 @@
     <string name="anima_control_needs_chip">Anima 的 ControlNet 需要 8 Gen 2 或更新芯片。将 ControlNet 设为 none 即可不带它生成</string>
     <string name="cn_not_installed">此手机尚未安装 %1$s ControlNet。</string>
     <string name="cn_sees">ControlNet 看到的内容</string>
+    <string name="cn_body_last_run">来自上次运行。随机种子每次都会画出不同的人物。</string>
+    <string name="cn_body_not_yet">人物的体型会在第一次运行后出现。</string>
     <string name="cn_saved">控制图已保存到图库</string>
     <string name="cn_save_failed">无法保存控制图：</string>
     <string name="detailer_about">在生成好的图片中找出面部和手部，供“图片”节点的“修复面部”和“修复手部”使用（ADetailer，Bingsu 的 YOLOv8 模型）。</string>
@@ -876,6 +878,7 @@
     <string name="title_t2v_nsfw13">文生视频（NSFW 1.3B）</string>
     <string name="info_length">时长</string>
     <string name="info_on">已开启</string>
+    <string name="info_on_plain_figure">已开启，使用了普通人形</string>
     <string name="info_off">已关闭</string>
     <string name="info_length_frames">%1$s 秒，%2$d 帧，%3$d fps</string>
     <string name="info_length_seconds">%1$s 秒</string>

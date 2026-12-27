@@ -491,7 +491,10 @@ fun NodeInspector(
             com.abrah.nightmare.MediaOutputNode.takesVideo(state.workflow.graph, node, types)
         ) stringResource(R.string.output_clip_no_upscale) else null
         val controlUri = node.inputs[com.abrah.nightmare.SdSampler.CONTROL]?.node?.let { state.workflow.graph.byId[it] }?.params?.get("uri").orEmpty()
-        androidx.compose.runtime.CompositionLocalProvider(LocalControlUri provides controlUri) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            LocalControlUri provides controlUri,
+            LocalPerson provides com.abrah.nightmare.OwnBody.shown(androidx.compose.ui.platform.LocalContext.current, state.workflow.graph, node),
+        ) {
         NodeInspectorBody(
             nodeId, node, type, onSetParam, onSetParams, onEditMask, onDelete,
             runFrame = runFrame,
@@ -2106,6 +2109,7 @@ internal fun NodeInspectorBody(
                 node, type, controlSource, cropSource,
                 poseRow?.installed == true, depthRow?.installed == true,
                 wholeBody?.row?.installed == true,
+                LocalPerson.current,
             )
         } else null
         // ⭐ "Empty" = switched off or no picture to read: a + rather than grey.
