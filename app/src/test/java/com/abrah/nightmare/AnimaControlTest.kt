@@ -192,6 +192,8 @@ class AnimaControlTest {
         assertNull("off sends nothing", host.control)
     }
 
+    // ⚠ NATIVE: the mask is an ALPHA_8 bitmap, which Robolectric's plain mode cannot read.
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test
     fun `an inpaint sends the mask and the pose, at the picture's own size`() = runBlocking {
         install()
