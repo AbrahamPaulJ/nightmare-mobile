@@ -74,8 +74,8 @@ open class ModelsTabTest {
                         modifier = Modifier.padding(horizontal = 12.dp),
                         initialKind = kind,
                         livePortrait = if (extras) tool("LivePortrait", 500, true) else null,
-                        upscalers = com.abrah.nightmare.UpscalerCatalog.all.take(if (extras) 2 else 0).mapIndexed { i, s ->
-                            UpscalerRow(s, s.best, installed = i == 0, onDisk = if (i == 0) 67L shl 20 else 0L)
+                        upscalers = com.abrah.nightmare.UpscalerCatalog.ALL.take(if (extras) 2 else 0).mapIndexed { i, s ->
+                            UpscalerRow(s, s.builds.first(), installed = i == 0, onDisk = if (i == 0) 67L shl 20 else 0L)
                         },
                         segmenter = tool("Segment Anything 2.1", 89),
                         parser = tool("Auto Segmenter (ATR)", 105),
