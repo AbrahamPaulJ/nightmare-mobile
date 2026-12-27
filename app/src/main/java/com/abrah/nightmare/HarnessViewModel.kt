@@ -12486,8 +12486,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val log = runLog
         val clock = android.os.SystemClock.elapsedRealtime()
         val stepped = log.prepMs != null
-        // ⚠ A picture ended early ([FinishNow]) teaches nothing: its steps are not the model's.
-        if (stepped && n.outcome == Outcome.RAN && FinishNow.mark(n.id) !in nodeRanOn) {
+        // ⚠ A picture ended early ([FinishNow]) teaches nothing: its steps are not the model's. Nor does one that drew a person beside it first.
+        if (stepped && !log.besideSeen && n.outcome == Outcome.RAN && FinishNow.mark(n.id) !in nodeRanOn) {
             // ⭐ TG-019: a DiT that reached its decode also teaches how long the decode took (last step to node end, or
             // to a video's first frame).
             com.abrah.nightmare.canvas.RunProgress.record(log.progressKey, log.prepMs!!, clock - log.clockOrigin(),
@@ -12513,24 +12513,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val key = node?.takeIf { isSampler(it.type) }?.let { n ->
             (NODE_TYPES[n.type]?.effectiveParams(n) ?: n.params)["model"]?.takeIf { it.isNotBlank() } ?: n.type
         }
-        runLog = runLog.copy(now = logName(id), step = null, phase = null, progressKey = key, prepMs = null,
+        runLog = runLog.copy(now = logName(id), step = null, phase = null, progressKey = key, prepMs = null, besideSeen = false,
             lastIsDecode = key?.let { ModelCatalog.byId(it) }?.isDit == true)
     }
 
     /** ⭐ A node's step count; the first real step fixes how long it prepared (item 88). */
     private fun logProgress(id: String, step: Int, total: Int) {
-        val log = runLog
-        val clock = android.os.SystemClock.elapsedRealtime()
-        val prep = log.prepMs ?: if (step >= 1 && log.progressKey != null) clock - log.clockOrigin() else null
-        // ⭐ TG-019: a DiT's last step landed, so its decode starts now and the bar's last slot fills by time from here.
-        // A repeat of the same count keeps the first time; any other count is not the decode.
-        val decodeFrom = when {
-            !(log.lastIsDecode && step >= 1 && step == total - 1) -> 0L
-            log.decodeFromMs > 0L && log.step == (step to total) -> log.decodeFromMs
-            else -> clock
-        }
-        runLog = log.copy(now = logName(id), step = step to total, askedSteps = askedStepsOf(id), prepMs = prep,
-            decodeFromMs = decodeFrom, decodedMs = log.decodedAfter(step, total, clock))
+        runLog = runLog.counted(logName(id), step, total, askedStepsOf(id), android.os.SystemClock.elapsedRealtime())
     }
 
     /** ⭐ A node's own line into the live log: Run and a sweep both. ⚠ Trimmed: the log sets its own indent. */
@@ -12797,7 +12786,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 },
                 onNode = ::noteNodeRun,
                 onProgress = { id, step, total ->
-                    canvasStatus[id] = NodeStatus(progress = step to total)
+                    canvasStatus[id] = NodeStatus(progress = runLog.nodeStep(step, total))
                     logProgress(id, step, total)
                 },
                 onPhase = { _, ph -> if (runLog.phase != ph) runLog = runLog.copy(phase = ph) },
@@ -13130,7 +13119,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
             },
             onProgress = { id, step, total ->
-                canvasStatus[id] = NodeStatus(progress = step to total)
+                canvasStatus[id] = NodeStatus(progress = runLog.nodeStep(step, total))
                 logProgress(id, step, total)
             },
             onPhase = { _, ph -> if (runLog.phase != ph) runLog = runLog.copy(phase = ph) },

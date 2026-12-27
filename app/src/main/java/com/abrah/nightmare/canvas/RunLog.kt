@@ -176,8 +176,36 @@ data class RunLogState(
      * [decoding]. 0 when that has not happened.
      */
     val decodedMs: Long = 0L,
+    /** ⭐ This node drew or measured something beside its picture first ([beside]), so its times are not the model's. */
+    val besideSeen: Boolean = false,
 ) {
     val running: Boolean get() = startedAtMs > 0L
+
+    /**
+     * ⭐ The count is not the picture's: the person drawn once without the pose, and measured ([com.abrah.nightmare.OwnBody]). The label
+     * says so with its own count; the bar stays in the preparing part, or it ran forward here and fell back when the picture began.
+     */
+    val beside: Boolean get() = phase == com.abrah.nightmare.OwnBody.DRAWING || phase == com.abrah.nightmare.OwnBody.MEASURING
+
+    /** ⭐ What the node's own small bar draws of a count: nothing done yet while it is [beside] the picture. */
+    fun nodeStep(step: Int, total: Int): Pair<Int, Int> = (if (beside) 0 else step) to total
+
+    /** ⭐ The state after the count [step] of [total] lands at [clock] (`elapsedRealtime`) on the node called [name]. */
+    fun counted(name: String, step: Int, total: Int, asked: Int?, clock: Long): RunLogState {
+        if (beside) return copy(now = name, step = step to total, askedSteps = asked, decodeFromMs = 0L, decodedMs = 0L, besideSeen = true)
+        // ⭐ TG-019: a DiT's last step landed, so its decode starts now and the bar's last slot fills by time from here.
+        // A repeat of the same count keeps the first time; any other count is not the decode.
+        val decodeFrom = when {
+            !(lastIsDecode && step >= 1 && step == total - 1) -> 0L
+            decodeFromMs > 0L && this.step == (step to total) -> decodeFromMs
+            else -> clock
+        }
+        return copy(
+            now = name, step = step to total, askedSteps = asked,
+            prepMs = prepMs ?: if (step >= 1 && progressKey != null) clock - clockOrigin() else null,
+            decodeFromMs = decodeFrom, decodedMs = decodedAfter(step, total, clock),
+        )
+    }
 
     /**
      * ⭐ [decodedMs] after the count [step] of [total] lands at [clock] (`elapsedRealtime`), this state being the one
@@ -223,7 +251,7 @@ data class RunLogState(
         if (stepsDone && progressKey == null && step == null) return 1f
         val origin = if (clockFromMs > 0L) clockFromMs - startedAtMs else 0L
         val decodingFor = if (decoding && decodeFromMs > 0L) elapsedMs - (decodeFromMs - startedAtMs) else null
-        return RunProgress.fraction(step, elapsedMs - origin, RunProgress.of(progressKey), decodingFor)
+        return RunProgress.fraction(step.takeUnless { beside }, elapsedMs - origin, RunProgress.of(progressKey), decodingFor)
     }
     val idle: Boolean get() = !running && lines.isEmpty() && totalMs == null
 

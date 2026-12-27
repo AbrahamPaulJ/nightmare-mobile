@@ -147,4 +147,36 @@ class RunProgressTest {
         assertTrue(!dit.decoding)
         assertEquals(RunProgress.fraction(6 to 9, 0, null), dit.fraction(50_000), 1e-4f)
     }
+
+    @Test
+    fun thePersonDrawnFirstNeitherFillsTheBarNorTeachesIt() {
+        // "Keep the person's body" (OwnBody): 4 of 11 of a first drawing, three steps of measuring, then the picture.
+        RunProgress.record("anima", 5_000, 40_000)
+        val share = 5_000f / 40_000f
+        var log = RunLogState(startedAtMs = 1_000, progressKey = "anima", lastIsDecode = true)
+        var last = 0f
+        fun land(phase: String?, step: Int, total: Int, at: Long) {
+            log = log.copy(phase = phase).counted("generate", step, total, 10, 1_000 + at)
+            val f = log.fraction(at)
+            assertTrue("$phase $step/$total: $f after $last", f >= last)
+            last = f
+        }
+        for (i in 1..4) land(OwnBody.DRAWING, i, 11, 3_000L * i)
+        assertTrue("$last stays in the preparing part", last < share)
+        assertEquals("the label still counts it", "4/11 · ${OwnBody.DRAWING}", log.stepLabel)
+        assertEquals("nor does the node's own bar run ahead", 0 to 11, log.nodeStep(4, 11))
+        // ⚠ 10 of 11 is a decode elsewhere, never here.
+        land(OwnBody.DRAWING, 10, 11, 13_000)
+        assertEquals(0L, log.decodeFromMs)
+        for (i in 1..3) land(OwnBody.MEASURING, i, 3, 14_000L + i)
+        assertNull("the picture has not begun", log.prepMs)
+        assertTrue(last < share)
+        for (i in 1..10) land(null, i, 11, 20_000L + 3_000L * i)
+        assertEquals(1 to 11, log.nodeStep(1, 11))
+        assertEquals("then as always", RunProgress.fraction(10 to 11, 50_000, RunProgress.of("anima"), 0), log.fraction(50_000), 1e-4f)
+        assertTrue("its times are not the model's", log.besideSeen)
+        val plain = RunLogState(startedAtMs = 1_000, progressKey = "anima").counted("generate", 1, 11, 10, 6_000)
+        assertTrue(!plain.besideSeen)
+        assertEquals(5_000L, plain.prepMs)
+    }
 }
