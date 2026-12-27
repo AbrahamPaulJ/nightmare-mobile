@@ -98,6 +98,15 @@ internal fun pictureRegion(rect: CropRect, srcW: Int, srcH: Int, aspect: Float):
  */
 class ToolHandle(val row: com.abrah.nightmare.ui.ToolRow?, val onInstall: () -> Unit, val onDelete: () -> Unit)
 
+/** ⭐ What a ControlNet's card says it is for, by its id ([com.abrah.nightmare.ControlNetCatalog.idFor]): one answer, for the node's tab and for Models. */
+internal fun controlNetAbout(id: String): Int = when {
+    id == com.abrah.nightmare.AnimaControl.ID -> R.string.cn_about_anima
+    // ⚠ Below v79: leaves out cn_about_sdxl's Illustrious claim; a phone with no NPU room is told after the run (`npuSpaceRefused`, review strings-2).
+    "sdxl_" in id && com.abrah.nightmare.DeviceProbe.caps().let { it.known && it.arch < 79 } -> R.string.cn_about_sdxl_v75
+    "sdxl_" in id -> R.string.cn_about_sdxl
+    else -> R.string.cn_about
+}
+
 /** What the ControlNet tile shows: the hint, or which estimator it is waiting for. */
 internal class ControlHint(val bitmap: ImageBitmap?, val missing: String?)
 
@@ -190,6 +199,8 @@ internal fun ControlNetPanel(
     // ⭐ A pick lands in the wired image node, or a new one (`SwapWiring.kt`).
     val pick = rememberImagePick { onSetParam(SdSampler.CONTROL_IMAGE, it) }
     val fromPhoto = SdSampler.controlIsPhoto(node)
+    val family = (type as? SdSampler)?.family
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var cropping by androidx.compose.runtime.saveable.rememberSaveable(node.id) {
         androidx.compose.runtime.mutableStateOf(false)
     }
@@ -201,8 +212,8 @@ internal fun ControlNetPanel(
     ) {
         Chooser(
             label = stringResource(R.string.cn_label),
-            hint = stringResource(R.string.cn_hint),
-            options = SwapInputs.TYPES,
+            hint = stringResource(if (SwapInputs.CANNY in SwapInputs.typesFor(family)) R.string.cn_hint else R.string.cn_hint_anima),
+            options = SwapInputs.typesFor(family),
             current = cn,
             onPick = { onSetParam(SdSampler.CONTROLNET, it) },
         )
@@ -210,7 +221,7 @@ internal fun ControlNetPanel(
         // ⭐ The ControlNet itself: downloaded HERE when missing (`docs/UI.md` §8.1),
         // or said plainly when no build exists for this phone's chip.
         // ⭐ SDXL Swap's own ControlNet (`sdxl_<type>`), SD 1.5's by its bare type.
-        val cnId = com.abrah.nightmare.ControlNetCatalog.idFor((type as? SdSampler)?.family, cn)
+        val cnId = com.abrah.nightmare.ControlNetCatalog.idFor(family, cn)
         val cnRow = cnRows[cnId]
         if (cnRow == null) {
             // ⚠ A file already on disk (a 370 MB canny fetched before GitHub #168's gate) is no reason to stay silent:
@@ -227,9 +238,24 @@ internal fun ControlNetPanel(
                 busy = busy,
                 onInstall = { onInstallControlNet?.invoke(cnId) },
                 onCancel = { onCancelPose?.invoke() },
-                detail = stringResource(R.string.cn_about),
+                detail = stringResource(controlNetAbout(cnId)),
                 onDelete = { onDeleteControlNet?.invoke(cnId) },
             )
+        }
+        // ⭐ Ready figures, the same eight for every model. The skeleton is drawn at the hint's own size, so it goes in pixel for pixel.
+        val saveFailed = stringResource(R.string.save_failed)
+        if (cn == SwapInputs.OPENPOSE) ReadyPoseRow { pose ->
+            val aspect = SdSampler.swapAspect(node, live)
+            val (w, h) = SwapInputs.aspectBox(if (family == com.abrah.nightmare.Family.SD15_SWAP) SwapInputs.SIZE else 1024, aspect)
+            scope.launch {
+                val made = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { readyPosePicture(ctx, pose, w, h) } }
+                made.onSuccess {
+                    cropping = false
+                    // ⚠ The whole figure: the crop of the picture before it is not this one's.
+                    onSetParams(CropRect.WHOLE.asCtlParams().toMap())
+                    onSetParam(SdSampler.CONTROL_IMAGE, it)
+                }.onFailure { android.widget.Toast.makeText(ctx, saveFailed.format(it.message), android.widget.Toast.LENGTH_SHORT).show() }
+            }
         }
         // ⭐ What reads the pose out of a photo (GitHub #214): the labels say what each one reads.
         val whole = cn == SwapInputs.OPENPOSE && live[SdSampler.POSE_DETECTOR] == SwapInputs.POSE_WHOLE
@@ -326,7 +352,6 @@ internal fun ControlNetPanel(
             // with only the download offered, and ABOVE the picture (§8.18).
             val savedMsg = stringResource(R.string.cn_saved)
             val failedMsg = stringResource(R.string.cn_save_failed)
-            val scope = androidx.compose.runtime.rememberCoroutineScope()
             Row {
                 PictureActions(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -364,7 +389,7 @@ internal fun ControlNetPanel(
                 contentDescription = stringResource(R.string.cn_sees),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(1f)
+                    .aspectRatio(shown.width.toFloat() / shown.height)
                     .clip(RoundedCornerShape(10.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )

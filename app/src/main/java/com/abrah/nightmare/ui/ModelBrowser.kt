@@ -253,8 +253,10 @@ internal fun flowChipLabel(r: com.abrah.nightmare.canvas.Recipe, caps: com.abrah
  * ⭐ Null where this phone runs it off the NPU: the GPU or CPU pill beside it says how, and the badge would name a chip
  * above the phone's own (the user, 2026-12-24).
  */
-internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DeviceProbe.Caps): String? =
-    if (spec.hexOnly) GEN1_LABEL
+internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DeviceProbe.Caps, oneOfModes: Boolean = false): String? =
+    // ⭐ A card that stands for every mode of a model: the chips the model runs on, not Fast's one ([com.abrah.nightmare.MossModes]).
+    if (oneOfModes && spec.fasterOf != null) modelChipLabel(ModelCatalog.byId(spec.fasterOf) ?: spec, caps)
+    else if (spec.hexOnly) GEN1_LABEL
     else if (spec.fasterOf != null) ELITE_LABEL
     else if (spec.buildFor(caps) != null && !routeOf(spec, caps).startsWith("NPU")) null
     else if (spec.builds.none { caps.supportsArch(it.minArch) } && com.abrah.nightmare.HexAnima.wants(spec, caps)) GEN1_LABEL
@@ -586,7 +588,7 @@ internal fun ModelCardV2(
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
-                        spec.label,
+                        row.name ?: spec.label,
                         style = MaterialTheme.typography.titleMedium,
                         color = if (dim) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     )
@@ -695,8 +697,6 @@ internal fun recommendedRows(
     picks: List<com.abrah.nightmare.Recommended.Pick>,
     rows: List<ModelRow>,
 ): List<Pair<com.abrah.nightmare.Recommended.Pick, ModelRow>> = picks.mapNotNull { p ->
-    // ⭐ Not to someone who has the model it is a faster file of: its own card says so, once ([ModelSpec.fasterOf]).
-    if (p.spec.fasterOf != null && rows.any { it.spec.id == p.spec.fasterOf && it.installed }) return@mapNotNull null
     rows.firstOrNull { it.spec.id == p.spec.id && !it.installed && it.progress == null && it.build != null }?.let { p to it }
 }
 
@@ -774,7 +774,7 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
     // takes Klein 4B's FP8 (v79) and the card read "8 Elite+" for a model the 8 Gen 3 runs too
     // (the user, 2026-10-10); SD 1.5 read "8 Gen 2+" for models whose `_min` build runs from the 888.
     // ⭐ ...except on an 8s chip that has a floor of its own ([com.abrah.nightmare.Build.noFp16MinArch]).
-    val chip = modelChipLabel(spec, com.abrah.nightmare.DeviceProbe.caps())
+    val chip = modelChipLabel(spec, com.abrah.nightmare.DeviceProbe.caps(), oneOfModes = row.name != null)
     val (dot, word) = when {
         row.selected && row.installed -> MaterialTheme.colorScheme.primary to stringResource(R.string.mb_status_in_use)
         row.installed -> Color(0xFF34C38F) to stringResource(R.string.mb_status_installed)
@@ -803,15 +803,9 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        val ctx = androidx.compose.ui.platform.LocalContext.current
-        // ⭐ The faster file of a model that is here ([com.abrah.nightmare.ModelSpec.fasterOf]): what changing to it gives and costs.
-        val changeTo = androidx.compose.runtime.remember(row) {
-            spec.fasterOf != null && !row.installed && com.abrah.nightmare.ModelCatalog.byId(spec.fasterOf)?.installed(ctx) == true
-        }
         // ⚠ The facts the old card said in words, kept where they matter.
         val note = when {
             spec.id == com.abrah.nightmare.HexAnima.MOSS_Q8_ID -> stringResource(R.string.moss_q8_note)
-            changeTo -> stringResource(R.string.moss_fast_note)
             else -> cardLine(row, com.abrah.nightmare.DeviceProbe.caps())?.let { stringResource(it.res, *it.args.toTypedArray()).trim().removePrefix("·").trim() }
         }
         note?.let {

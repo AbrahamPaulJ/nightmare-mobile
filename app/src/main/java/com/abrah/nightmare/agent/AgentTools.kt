@@ -299,7 +299,7 @@ class AgentTools(
             throw e
         }
         val swapEdits = req.params.flatMap { (id, p) -> p.map { (k, v) -> Triple(id, k, v) } }
-            .filter { (id, _, _) -> g.byId[id]?.type?.let { SdSampler.isSwapType(it) } == true }
+            .filter { (id, _, _) -> g.byId[id]?.type?.let { SdSampler.hasControlNet(it) } == true }
         val result = g
         host.edit { s ->
             // ⭐ A Swap node's ControlNet / IP-Adapter edits wire their picture nodes exactly as the

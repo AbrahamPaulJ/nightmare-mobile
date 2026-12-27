@@ -62,13 +62,13 @@ Image to image still run there with an imported SDXL MNN model, on the GPU or CP
 ## Models
 - **56 picture checkpoints in the catalogue**, and six video models: SD 1.5, SD 1.5 Swap, SDXL, SDXL Swap, Anima and the DiT family, each downloaded on demand. A **Community** tab under SDXL and SDXL Swap lists models converted by community members on an 8 Gen 3, so they run on the 8 Gen 3 and newer; they are hosted on their converters' own pages.
 - **FLUX.2 Klein 4B / 9B, Z-Image Turbo, NitroFusion 2, Qwen Image 2.1 (and its 8-step Turbo), Krea 2 Turbo, Anima Turbo 1.1 and 1.2b, Anima 2.9B (preview)**: any size from 512 to 2048 in 64 px steps, no reload to change it.
-- **MOSS-Image SFT** (6 to 8 steps): OpenMOSS's 5B model (the SFT release) with a 9B text encoder (Qwen3.5) and lodestones' 8-step speed-up applied every time. Careful, detailed pictures. It starts at 6 steps and takes up to 8: at 1024x1024 on an 8 Elite, about 43 s with 6 and 52 s with 8. About 10 GB. Text to image, Image to image and Inpaint.
-- **MOSS-Image SFT** (4 steps): the same model with akhaliq's 4-step speed-up: about half the time of 8 steps: about 30 s at 1024x1024 on an 8 Elite. It shares the encoder and decoder with the 8-step model when that is installed.
-- **MOSS-Image SFT Fast** (4 steps, 8 Elite only): the 4-step model as one file, with akhaliq's speed-up merged in: 1.2 GB less storage, and up to 3 seconds sooner at 1024x1024. The same seed gives slightly different details. An installed 4-step model stays, and its card offers the change.
+- **MOSS-Image SFT**: OpenMOSS's 5B model (the SFT release) with a 9B text encoder (Qwen3.5). Careful, detailed pictures. Text to image, Image to image and Inpaint. One model with several ways to run it: tap the card right of the seed above Run, and choose under **Steps**. A way that is not on the phone yet has a **Download** button there with its size.
+    - **4 steps**, the one you get: about 30 s at 1024x1024 on an 8 Elite, with akhaliq's speed-up. About 10 GB.
+    - **6 to 8 steps**: lodestones' speed-up, 1.2 GB more. Starts at 6 steps: about 43 s with 6 and 52 s with 8.
+    - **4 steps, Fast** (8 Elite only): akhaliq's speed-up merged into a model file of its own, 3.2 GB more. About 10 percent quicker; the same seed gives slightly different details.
 - **MOSS-Image Base** (8 steps): the same model before its SFT training, with lodestones' 8-step speed-up for it. It shares
   its text encoder, VAE and tokenizer with MOSS-Image SFT, so with SFT installed it is a 4.4 GB download. Text to image, Image to image and Inpaint.
-- **MOSS-Image Turbo** (8 steps): molbal's GGUF of MOSS-Image SFT with the 8-step speed-up merged in, so nothing is added at run time. For the shortest wait pick MOSS-Image SFT (4 steps) instead. With SFT
-  installed it is a 3.3 GB download. Text to image, Image to image and Inpaint.
+- **MOSS-Image Turbo** (8 steps) is no longer offered for download. If you have it, it stays and works as before.
 - **MOSS-Image Layout**: every MOSS node has **Layout** under **More options**: draw a box for each thing in the picture and say what
   it is (an object, a character, or text with its exact words), and MOSS puts it there. A layout from ComfyUI's
   MOSS Layout Prompt node can be pasted into the prompt instead. Boxes resize from any corner, snap to the picture's
@@ -119,6 +119,8 @@ Image to image still run there with an imported SDXL MNN model, on the GPU or CP
 - **LoRAs per render**: on Anima and the Swap models, and on FLUX.2, Z-Image, Qwen Image and Krea 2 (where a LoRA can make a render noticeably slower): tick, set strength (slid from -2 to 2 on the DiT models, or typed from -10 to 10 there), no reload. A note per LoRA keeps its trigger words.
 - **Get LoRAs in the app**: search CivitAI and Hugging Face filtered to the model's family (SD 1.5, SDXL, Anima, FLUX.2 Klein, Z-Image, Qwen 2.1, Krea 2, MOSS-Image), or paste a link; hash-checked downloads.
 - **SD 1.5 Swap and SDXL Swap**: npuforge conversions whose LoRA, **ControlNet** (canny, depth, openpose) and **IP-Adapter** (Plus, Face) are chosen per render; pose and depth are found from a photo on the phone. The pose can be the body alone or, with DWPose, body, hands and face.
+- **ControlNet on Anima**: a pose or a depth map steers Anima too, with the same tile as on the Swap models (depth and openpose, 596 MB for both). 8 Gen 2 and newer (experimental below the 8 Elite), for non-commercial use. A character picture can go with it: the character in the pose.
+- **Ready poses**: eight figures to pick a pose from, on Anima and the Swap models, with no photo and no detector to download.
 - **ControlNet on the Snapdragon 8s Gen 4**: SD 1.5 Swap has its own canny, depth and openpose builds for this chip. They are new and not yet confirmed on one. SDXL Swap has none there, and the 8s Gen 3 and 7 Gen 4 have none yet.
 - **Embeddings**: import a textual inversion and name it in a prompt.
 

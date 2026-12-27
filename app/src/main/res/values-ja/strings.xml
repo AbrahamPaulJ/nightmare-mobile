@@ -266,6 +266,18 @@
 <string name="wan_stream_hint">Wan はモデルをメモリに保持せず、ストレージからストリーミングします。約30%遅くなります。動画が色のグリッドやノイズになる場合はオンにしてください</string>
 <string name="cn_label">ControlNet</string>
 <string name="cn_hint">canny は写真のエッジを検出し、openpose はポーズを、depth は写真の深度を検出します。既成のスケルトンや深度マップを使うこともできます</string>
+<string name="cn_hint_anima">openpose は写真のポーズを、depth は写真の深度を検出します。既成のスケルトンや深度マップを使うこともできます</string>
+<string name="cn_about_anima">Anima 向けの ControlNet で、depth と openpose を1つのファイルで扱います。作者 TaihoC、非商用利用のみ。</string>
+<string name="cn_ready_poses">既成のポーズ</string>
+<string name="pose_standing">立つ</string>
+<string name="pose_hands_on_hips">腰に手</string>
+<string name="pose_waving">手を振る</string>
+<string name="pose_arms_up">両手を上げる</string>
+<string name="pose_walking">歩く</string>
+<string name="pose_running">走る</string>
+<string name="pose_sitting">座る</string>
+<string name="pose_kneeling">片膝をつく</string>
+<string name="anima_control_needs_chip">Anima の ControlNet には 8 Gen 2 以降が必要です。ControlNet を none にすると、なしでレンダリングできます</string>
 <string name="cn_not_installed">%1$s ControlNet はまだこのスマホにインストールされていません。</string>
 <string name="cn_from_wire">control に接続された画像を使用しています。</string>
 <string name="cn_pick">画像を選択</string>
@@ -277,7 +289,7 @@
 <string name="cn_no_picture_photo">まだ画像がありません。写真を選ぶか、control に画像を接続してください。ここでエッジが検出されます。</string>
 <string name="cn_no_picture_hint">まだ画像がありません。既成のヒント画像を選ぶか、control に画像を接続してください。</string>
 <string name="detailer_about">画像ノードの「顔を修正」と「手を修正」のために、完成した画像から顔と手を検出します（ADetailer、Bingsu による YOLOv8 モデル）。</string>
-<string name="pose_about">人物を検出します。SD 1.5 Swap の ControlNet 用に写真の openpose スケルトンを作り、モーション転送が追従する人物を捉えます。既成のスケルトンには何も必要ありません。</string>
+<string name="pose_about">人物を検出します。ControlNet 用に写真の openpose スケルトンを作り、モーション転送が追従する人物を捉えます。既成のスケルトンには何も必要ありません。</string>
 <string name="cn_from_photo">ノード自身の写真を、その切り取りウィンドウで切り取って使用しています。別の写真を使う場合は画像を選択してください。</string>
 <string name="cn_pose_from_photo">写真からのポーズ</string>
 <string name="cn_pose_body">体</string>
@@ -286,7 +298,7 @@
 <string name="cn_pose_missing">この画像は写真です。ポーズを検出するにはポーズ検出器が必要です。</string>
 <string name="cn_whole_missing">この画像は写真です。手と顔を読み取るには DWPose が必要です。</string>
 <string name="cn_no_picture_pose">まだ画像がありません。人物の写真、既成のスケルトン、または control への画像の接続のいずれかを行ってください。</string>
-<string name="depth_about">写真を深度マップに変換し、SD 1.5 Swap の depth ControlNet に使います。既成の深度マップには何も必要ありません。</string>
+<string name="depth_about">写真を深度マップに変換し、depth ControlNet に使います。既成の深度マップには何も必要ありません。</string>
 <string name="cn_depth_missing">この画像は写真です。深度マップを作るには深度推定器が必要です。</string>
 <string name="cn_no_picture_depth">まだ画像がありません。写真か既成の深度マップを選ぶか、control に画像を接続してください。</string>
 <string name="cn_not_for_chip">このスマホのチップ向けにビルドされた %1$s ControlNet はまだありません。</string>
@@ -310,7 +322,7 @@
 <string name="run_wan_gen1_picture">この端末の Wan は、今のところテキストからのみ動画を作ります。画像の接続を外すか、「テキストから動画」を開いてください</string>
 <string name="run_wan_streams_anyway">このクリップは「動画：モデルをストリーミング」の設定にかかわらずモデルをストリーミングします。このスマートフォンの NPU では全体を保持できません。</string>
 <string name="run_sdxl_lowram_anyway">このスマートフォンでは、スイッチの設定にかかわらず SDXL は低 RAM モードで実行されます。そうしないと、16 GB 未満のスマートフォンでは SDXL がメモリを使い切り、Android がアプリを終了させてしまいます。</string>
-<string name="run_moss_few_steps">この MOSS モデルには %1$d ステップ以上が必要です。それより少ないと、暗く平坦な部分がブロック状になることがあります。4 ステップには 4 ステップ用モデルをお使いください。</string>
+<string name="run_moss_few_steps">この MOSS モデルには %1$d ステップ以上が必要です。それより少ないと、暗く平坦な部分がブロック状になることがあります。4 ステップには MOSS-Image SFT の 4 ステップをお使いください。</string>
 <string name="run_moss_few_steps_trained">この MOSS モデルは最大 %1$d ステップ用に作られています。このチップではそれより少ないステップでも使えます。画像は早くでき、見た目は少し変わります。</string>
 <string name="run_flux1_few_steps">FLUX.1 は 20 ステップ以上用に作られています。それより少ないと、毛並みや肌、細部の仕上がりが不十分になります。</string>
 <string name="run_moss_pack_first">この最初の実行では、NPU 用に MOSS-Image の 12 GB のコピーを作るため数分かかります。その間、Android がバックグラウンドのアプリを閉じることがあります。開いている内容は先に保存してください。</string>
@@ -741,7 +753,7 @@
 <string name="models_family_krea">約 9.5 GB。RAM 12 GB 以上の端末、8 Gen 3 以降。12 GB の端末では部分ごとにレンダリングします。テキストから画像、画像から画像、インペイントに対応し、画像編集はできません。Wi-Fi をお使いください。</string>
 <string name="models_family_animadit">約 3.2 GB。Anima の公式 4.2 GB ファイルをダウンロードして端末上で変換するため、インストール中は約 7.5 GB の空きが必要です。8 Elite では 1024² で画像1枚あたり約 30 秒、512 からの任意のサイズ。8 Gen 1 以降（8 Gen 1 では 512x768 で約 1 分）。編集用モデルではありません。Wi-Fi をお使いください。</string>
 <string name="models_family_iris">約 5.8 GB。speridlabs の公式 6 GB ファイルをダウンロードして端末上で変換するため、インストール中は約 10 GB の空きが必要です。8 Elite で 1024x1024、画像1枚あたり約 1 分。VAE なし。学習されたサイズ（各約 1 MP）でのみ動作します。8 Gen 2 以降。テキストから画像のみ。Wi-Fi をお使いください。</string>
-<string name="models_family_moss">約 10 GB。8 Gen 2 以降（8 Gen 3 より前は低速で試験的）。8ステップ高速化が常時適用される、丁寧で精細な画像モデルです。4ステップ版は 8 Elite で 1024x1024 が約 30 秒。テキストから画像、画像から画像、インペイント。8 Gen 1 / 8+ Gen 1 では MOSS-Image SFT が HexAnima のカーネルで NPU 上で動きます。最初の実行でモデルの 12 GB のコピーを作り(数分、一度だけ。合計約 22 GB)、ストリーミングで読み込むので 8 GB のスマートフォンでも動きます。Wi-Fi をお使いください。</string>
+<string name="models_family_moss">約 10 GB。8 Gen 2 以降（8 Gen 3 より前は低速で試験的）。丁寧で精細な画像モデルです。MOSS-Image SFT は4ステップで描き、8 Elite で 1024x1024 が約 30 秒。6〜8ステップは少しの追加ダウンロードで使えます。実行ボタンの横で選びます。テキストから画像、画像から画像、インペイント。8 Gen 1 / 8+ Gen 1 では MOSS-Image SFT が HexAnima のカーネルで NPU 上で動きます。最初の実行でモデルの 12 GB のコピーを作り(数分、一度だけ。合計約 22 GB)、ストリーミングで読み込むので 8 GB のスマートフォンでも動きます。Wi-Fi をお使いください。</string>
 <string name="models_family_ideogram">約 11.6 GB。RAM 12 GB 以上の端末、8 Elite 以降。画像内の読みやすい文字が最も得意です：看板、ポスター、ラベル。8ステップ高速化が常時適用されます。8 Elite で 768x768、約 4 分。テキストから画像のみ。非商用利用のみ（Ideogram のライセンス）。Wi-Fi をお使いください。</string>
 <string name="models_family_flux3">約 6.2 GB。8 Gen 3 以降。Black Forest Labs の最新の画像モデル：シャープな精細さと優れたプロンプト追従性、16ステップ。8 Elite で 512x512 約 45 秒、1024x1024 約 2 分。テキストから画像と画像編集。FLUX Kommunity License の下で提供されます。Wi-Fi をお使いください。</string>
 <string name="models_family_flux1">約 10.8 GB。RAM 12 GB 以上の端末、8 Elite 以降。Black Forest Labs の FLUX.1 dev：512x512 で約 4 分、1024x1024 で約 6 分、20ステップ。テキストから画像、画像から画像、インペイント。FLUX.1 Krea dev は自然な写真向けの BFL のモデルで、dev に加えて 6.8 GB。FLUX.1 Fill dev は BFL のインペイント専用モデルで、dev に加えて 6.8 GB：埋める穴を見て描くので、新しい部分が周囲になじみます（インペイントのみ）。非商用利用のみ。</string>
@@ -807,7 +819,6 @@
 <string name="not_on_chip">まだ %1$s では動作しません</string>
 <string name="wan_int8_experimental">%1$s では実験的な対応です：同じ動作に設定した別の端末で確認済みで、実機ではまだ確認していません</string>
 <string name="moss_q8_note">標準の SFT より細部がきれいです。ダウンロードは 3.2 GB ではなく 5.7 GB で、最初の実行で 12.2 GB のコピーも作ります。実際の 8 Gen 1 ではまだ確認していません</string>
-<string name="moss_fast_note">今お使いの4ステップモデルより1枚あたり最大 3 秒速く、容量も 1.2 GB 小さくなります。ダウンロードは 3.2 GB です。同じシードでも細部が少し変わります。ダウンロード後は4ステップモデルを削除できます</string>
 <string name="wan_gen1_note">%1$s では実験的な対応です：テキストまたは画像から最長 %2$s 秒のクリップを作ります。同じ動作に設定した別の端末で確認済みで、実機ではまだ確認していません。最初のクリップで、NPU 用に 5.1 GB のモデルのコピーが追加されます</string>
 <string name="moss_experimental">%1$s では実験的な対応です：実機ではまだ動かしていません</string>
 <string name="wan_int8_blocked">%1$s での Wan 動画には NPU の 8 ビットモードが必要ですが、この端末ではオフになっているか、チェックに失敗しました</string>
@@ -1617,7 +1628,7 @@
 <string name="flows_section_edit">編集</string>
 <string name="flows_section_video">動画</string>
 <string name="search_clear">検索をクリア</string>
-<string name="mb_moss_speed">8ステップ高速化</string>
+<string name="mb_moss_speed">高速化</string>
 <string name="mb_badge_8steps">8 ステップ</string>
 <string name="picture_cd_save_frame">このフレームをギャラリーに保存</string>
 <string name="clip_frame_saved">フレームをギャラリーに保存しました</string>
@@ -1675,7 +1686,7 @@
 <string name="run_frames_kept">クリップのレンダリングは終わっており、フレームは1日間、または一時ファイルを消去するまで保存されます。もう一度「実行」を押すと、レンダリングし直さずに仕上げます</string>
 <string name="interp_about">各ペアの間に新しいフレームを生成して Wan クリップのフレームレートを2倍にします。動画ノードのスムーズモーションスイッチ用です (IFRNet, MIT)。</string>
 <string name="models_delete_interp_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。スムーズモーションがオンの動画ノードは再度要求します。</string>
-<string name="whole_body_about">人物の体・手・顔を読み取ります (DWPose, Apache 2.0)。Swap モデルの openpose と、モーション転送の Pose モードの全フレームで使います。</string>
+<string name="whole_body_about">人物の体・手・顔を読み取ります (DWPose, Apache 2.0)。openpose ControlNet と、モーション転送の Pose モードの全フレームで使います。</string>
 <string name="models_delete_whole_body_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。Pose モードのモーション転送と、手と顔も読み取る openpose は再度要求します。</string>
 <string name="snapref_about">LoRA なしで、1枚の画像から Anima に同じキャラクターを描かせます (SnapRef v3、作者 0ppxnhximxr、CircleStone 非商用ライセンス: 商用利用不可)。</string>
 <string name="models_delete_snapref_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。Anima にキャラクターの画像を渡すと再度要求されます。</string>
@@ -1944,4 +1955,23 @@
     <string name="start_model_size">ダウンロード：%1$s</string>
     <string name="start_model_picture">画像サイズ %1$s</string>
     <string name="start_model_picture_time">%1$s を約 %2$d 秒で</string>
+    <string name="bar_steps_route">%1$dステップ · %2$s</string>
+    <string name="bar_steps">%1$dステップ</string>
+    <string name="mode_tab_steps">ステップ</string>
+    <string name="mode_tab_run_on">実行先</string>
+    <string name="mode_download">%1$s をダウンロード</string>
+    <string name="mode_downloading" formatted="false">ダウンロード中、%1$d%%</string>
+    <string name="mode_ask_title">「%1$s」に変更しますか？</string>
+    <string name="mode_ask_use">%1$dステップ、CFG %2$s を使う</string>
+    <string name="mode_ask_keep">自分の %1$dステップ、CFG %2$s のまま</string>
+    <string name="mode_steps_changed">ステップ %1$d から %2$d</string>
+    <string name="mode_cfg_changed">CFG %1$s から %2$s</string>
+    <string name="mode_4_steps">4ステップ</string>
+    <string name="mode_4_steps_detail">待ち時間は8ステップの約半分です。</string>
+    <string name="mode_8_steps">6〜8ステップ</string>
+    <string name="mode_8_steps_detail">4ステップより遅く、別の高速化 LoRA を使います。</string>
+    <string name="mode_full">フル</string>
+    <string name="mode_full_detail">高速化 LoRA なし、25ステップ。ネガティブプロンプトが効きます。ほかよりずっと遅くなります。</string>
+    <string name="mode_fast">4ステップ、Fast</string>
+    <string name="mode_fast_detail" formatted="false">4ステップより約 10 % 速く、専用のファイルを使います。同じシードでも細部が少し変わります。</string>
 </resources>

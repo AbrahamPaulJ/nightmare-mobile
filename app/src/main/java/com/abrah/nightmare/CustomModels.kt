@@ -183,6 +183,18 @@ object CustomModels {
         }
     }
 
+    /**
+     * ⭐ The steps that LoRA was made for. ⚠ The 4-step model's has the 8-step one's old NAME: an import beside it alone ran a 4-step LoRA
+     * at 8 steps. Its length tells them apart.
+     */
+    internal fun mossSpeedSteps(dir: File): Int {
+        val name = mossSpeedLora(dir) ?: return 8
+        val donor = runCatching { File(dir, PARTS_FROM_FILE).readText().trim() }.getOrNull()?.takeIf { isValidName(it) }
+        val file = SharedFiles.resolve(dir, name) ?: donor?.let { File(File(dir.parentFile, it), name) } ?: return 8
+        val four = ModelCatalog.byId(MossModes.FOUR)
+        return if (name == ModelCatalog.MOSS_LORA && four != null && file.length() == four.files.firstOrNull { it.name == name }?.bytes) four.steps else 8
+    }
+
     fun mossSpeedOn(dir: File): Boolean = mossSpeedAvailable(dir) && !File(dir, MOSS_NO_SPEED_MARK).isFile
 
     fun setMossSpeed(dir: File, on: Boolean) {
@@ -540,7 +552,7 @@ object CustomModels {
     private fun dirDefaults(dir: File, family: Family): Defaults = when {
         family == Family.ANIMA_DIT && File(dir, ANIMA29_MARK).isFile -> Defaults("euler", 28, 4.0)
         // ⭐ The speed-up on ([mossSpeedOn]): the built-in's recipe.
-        family == Family.MOSS && mossSpeedOn(dir) -> Defaults("euler", 8, 1.0)
+        family == Family.MOSS && mossSpeedOn(dir) -> Defaults("euler", mossSpeedSteps(dir), 1.0)
         // ⭐ An imported MOSS runs without the built-in's LoRA: a base fine-tune unless its name says few-step
         // (25 steps at CFG 3, Moody Moss Mix's card and the DeBand quality variants').
         family == Family.MOSS && File(dir, MOSS_MARK).isFile && !mossIsFewStep(dir) ->

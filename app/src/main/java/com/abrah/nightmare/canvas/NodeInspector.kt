@@ -2095,8 +2095,9 @@ internal fun NodeInspectorBody(
         // from the phone 2026-09-30.
         val swapFamily = (type as? com.abrah.nightmare.SdSampler)?.family
         // ⭐ ControlNet and IP-Adapter on both Swap families (SDXL: backends 023, 024).
-        val swap = swapFamily == com.abrah.nightmare.Family.SD15_SWAP || swapFamily == com.abrah.nightmare.Family.SDXL_SWAP
-        val ipSwap = swap
+        val ipSwap = swapFamily == com.abrah.nightmare.Family.SD15_SWAP || swapFamily == com.abrah.nightmare.Family.SDXL_SWAP
+        // ⭐ …and the ControlNet tile on Anima ([com.abrah.nightmare.AnimaControl]), the same panel.
+        val swap = com.abrah.nightmare.SdSampler.hasControlNet(node.type)
         val controlHint = if (swap) {
             rememberControlHint(
                 node, type, controlSource, cropSource,

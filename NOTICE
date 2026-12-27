@@ -771,6 +771,13 @@ SnapRef v3 (Anima's character from one picture)
     The engine's reading of it (backend-patches/dit/190) follows the author's ComfyUI node,
     https://github.com/ArcAnima/SnapRef, Apache 2.0.
 
+Anima ControlNet VACE Depth (Anima's ControlNet: depth and openpose)
+    TaihoC
+    https://huggingface.co/TaihoC/Anima-ControlNet-VACE-Depth
+    CircleStone Labs Non-Commercial License (a derivative of CircleStone Labs' Anima).
+    Downloaded from its own repository at the user's request, unmodified; not re-hosted
+    and not part of the app itself.
+
 BiRefNet-lite (background remover)
     Peng Zheng (ZhengPeng7) et al.; 512x512 ONNX re-export by Studio Ludens
     https://huggingface.co/ZhengPeng7/BiRefNet_lite

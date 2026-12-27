@@ -91,26 +91,26 @@ open class RecommendedScreenshotTest {
         assertEquals("not in Available as well", 1, count("DreamShaper XL"))
     }
 
-    /** ⭐ Built-in MOSS as an 8 Gen 2 shows it: the four offered, each with the plain line, none of them recommended. */
+    /** ⭐ Built-in MOSS as an 8 Gen 2 shows it: MOSS-Image SFT, one card for its modes, and Base, each with the plain line, none of them recommended. */
     @Test
     @Config(qualifiers = "+h1500dp")
     fun mossOnAn8Gen2SaysItIsExperimental() {
         val g2 = DeviceProbe.Caps(73, 8, true, "SM8550", ramBytes = 11L shl 30)
         try {
             DeviceProbe.measuredForTest(g2)
-            val moss = ModelCatalog.builtIn.filter { it.family == Family.MOSS && !it.hiddenHere(g2, here = false) }
-            assertEquals(4, moss.size)
+            val moss = MossModes.oneCard(ModelCatalog.builtIn.filter { it.family == Family.MOSS && !it.hiddenHere(g2, here = false) }.map { ModelRow(it, it.buildFor(g2), false, false, noHmx = it.noHmxOn(g2)) }, g2)
+            assertEquals(listOf(MossModes.FOUR, "moss_image_base"), moss.map { it.spec.id })
             show {
                 LibraryScreen(tab = LibraryTab.MODELS, onTab = {}, flows = {}, models = {
                     ModelsScreen(
-                        rows = moss.map { ModelRow(it, it.buildFor(g2), false, false, noHmx = it.noHmxOn(g2)) },
+                        rows = moss,
                         busy = false, error = null,
                         onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
                         recommended = Recommended.picks(g2), caps = g2,
                     )
                 })
             }
-            assertEquals(4, count(text(R.string.moss_experimental, "8 Gen 2")))
+            assertEquals(2, count(text(R.string.moss_experimental, "8 Gen 2")))
             assertEquals("Z-Image stays the pick", 0, count(text(R.string.rec_why)))
             capture("models-moss-8gen2")
         } finally {
@@ -281,7 +281,7 @@ open class RecommendedScreenshotTest {
         capture("dialog-start-model")
         assertEquals(1, count(text(R.string.start_model_picture_time, "512x512", 3)))
         rule.onNode(hasText(text(R.string.start_model_quality)) and hasClickAction()).performClick()
-        assertEquals(ModelCatalog.MOSS_FAST, picked)
+        assertEquals(MossModes.FOUR, picked)
     }
 }
 

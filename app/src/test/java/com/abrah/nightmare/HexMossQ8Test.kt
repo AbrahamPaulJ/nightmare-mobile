@@ -68,7 +68,7 @@ class HexMossQ8Test {
     @Test
     fun theQ4StaysTheDefaultAndOnlyThePictureModelDiffers() {
         val moss = ModelCatalog.all.filter { it.family == Family.MOSS && !it.isCustom }.map { it.id }
-        assertEquals("a new flow takes the first", HexAnima.MOSS_ID, moss.first())
+        assertEquals("a new flow takes the first", MossModes.FOUR, moss.first())
         assertEquals(q4.files.drop(1), q8.files.drop(1))
         assertEquals(listOf("dit.gguf"), (q8.files - q4.files.toSet()).map { it.name })
         assertEquals(q4.steps, q8.steps)

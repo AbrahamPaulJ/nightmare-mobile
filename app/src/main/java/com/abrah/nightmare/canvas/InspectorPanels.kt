@@ -517,7 +517,8 @@ internal fun InpaintPopupBody(
             .padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        // ⭐ ControlNet alone gets no bar (Abraham, 2026-12-27); a lone Crop or Layout keeps its own.
+        if (labels != listOf(stringResource(R.string.cn_label))) Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             // ⭐ Two tabs SIDE BY SIDE, each half the row, in the pill style
             // of [com.abrah.nightmare.ui.SwipeTabs].
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

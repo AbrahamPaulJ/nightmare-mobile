@@ -254,6 +254,18 @@
     <string name="wan_stream_hint">Wan은 모델을 메모리에 두지 않고 저장소에서 스트리밍합니다. 약 30% 느립니다. 비디오가 색 격자나 노이즈로 나오면 켜세요</string>
     <string name="cn_label">ControlNet</string>
     <string name="cn_hint">canny는 사진의 윤곽을, openpose는 자세를, depth는 사진의 깊이를 찾습니다. 또는 미리 만든 스켈레톤이나 깊이 맵을 넣을 수도 있습니다</string>
+    <string name="cn_hint_anima">openpose는 사진의 자세를, depth는 사진의 깊이를 찾습니다. 또는 미리 만든 스켈레톤이나 깊이 맵을 넣을 수도 있습니다</string>
+    <string name="cn_about_anima">Anima용 ControlNet으로, 파일 하나로 depth와 openpose를 모두 씁니다. 제작 TaihoC, 비상업적 용도만 가능합니다.</string>
+    <string name="cn_ready_poses">준비된 자세</string>
+    <string name="pose_standing">서기</string>
+    <string name="pose_hands_on_hips">허리에 손</string>
+    <string name="pose_waving">손 흔들기</string>
+    <string name="pose_arms_up">두 팔 들기</string>
+    <string name="pose_walking">걷기</string>
+    <string name="pose_running">달리기</string>
+    <string name="pose_sitting">앉기</string>
+    <string name="pose_kneeling">한쪽 무릎 꿇기</string>
+    <string name="anima_control_needs_chip">Anima의 ControlNet에는 8 Gen 2 이상이 필요합니다. ControlNet을 none으로 하면 없이 렌더할 수 있습니다</string>
     <string name="cn_not_installed">%1$s ControlNet이 아직 이 폰에 설치되어 있지 않습니다.</string>
     <string name="cn_from_wire">컨트롤에 연결된 그림을 사용합니다.</string>
     <string name="cn_pick">그림 고르기</string>
@@ -265,7 +277,7 @@
     <string name="cn_no_picture_photo">아직 그림이 없습니다: 사진을 고르거나 컨트롤에 연결하세요. 윤곽은 여기서 찾습니다.</string>
     <string name="cn_no_picture_hint">아직 그림이 없습니다: 미리 만든 힌트 이미지를 고르거나 컨트롤에 연결하세요.</string>
     <string name="detailer_about">완성된 그림에서 얼굴과 손을 찾아 이미지 노드의 얼굴 보정과 손 보정에 씁니다 (ADetailer, Bingsu의 YOLOv8 모델).</string>
-    <string name="pose_about">사람을 찾습니다: SD 1.5 Swap의 ControlNet용 사진 openpose 스켈레톤, 그리고 모션 트랜스퍼가 따라갈 사람. 미리 만든 스켈레톤은 아무것도 필요 없습니다.</string>
+    <string name="pose_about">사람을 찾습니다: ControlNet용 사진 openpose 스켈레톤, 그리고 모션 트랜스퍼가 따라갈 사람. 미리 만든 스켈레톤은 아무것도 필요 없습니다.</string>
     <string name="cn_from_photo">노드 자체의 사진을 크롭 창으로 잘라 사용합니다. 다른 그림을 쓰려면 그림을 고르세요.</string>
     <string name="cn_pose_from_photo">사진에서 자세 읽기</string>
     <string name="cn_pose_body">몸</string>
@@ -274,7 +286,7 @@
     <string name="cn_pose_missing">이 그림은 사진입니다: 자세를 찾으려면 자세 검출기가 필요합니다.</string>
     <string name="cn_whole_missing">이 그림은 사진입니다: 손과 얼굴을 읽으려면 DWPose가 필요합니다.</string>
     <string name="cn_no_picture_pose">아직 그림이 없습니다: 사람 사진이나 미리 만든 스켈레톤을 고르거나 컨트롤에 연결하세요.</string>
-    <string name="depth_about">사진을 SD 1.5 Swap의 depth ControlNet용 깊이 맵으로 바꿉니다. 미리 만든 깊이 맵은 아무것도 필요 없습니다.</string>
+    <string name="depth_about">사진을 depth ControlNet용 깊이 맵으로 바꿉니다. 미리 만든 깊이 맵은 아무것도 필요 없습니다.</string>
     <string name="cn_depth_missing">이 그림은 사진입니다: 깊이 맵을 만들려면 깊이 추정기가 필요합니다.</string>
     <string name="cn_no_picture_depth">아직 그림이 없습니다: 사진이나 미리 만든 깊이 맵을 고르거나 컨트롤에 연결하세요.</string>
     <string name="cn_not_for_chip">이 폰의 칩에 맞춰 만든 %1$s ControlNet이 아직 없습니다.</string>
@@ -298,7 +310,7 @@
     <string name="run_wan_gen1_picture">이 폰의 Wan은 지금은 텍스트로만 클립을 만듭니다. 그림을 빼거나 텍스트 투 비디오를 여세요</string>
     <string name="run_wan_streams_anyway">이 클립은 “비디오: 모델 스트리밍” 설정과 상관없이 모델을 스트리밍합니다: 이 폰의 NPU에 통째로 올릴 수 없습니다.</string>
     <string name="run_sdxl_lowram_anyway">이 폰에서 SDXL은 스위치 설정과 상관없이 저용량 RAM 모드로 실행됩니다: 없으면 SDXL이 16 GB 미만 폰을 가득 채워 Android가 앱을 닫습니다.</string>
-    <string name="run_moss_few_steps">이 MOSS 모델은 %1$d 스텝 이상이 필요합니다: 더 적으면 어둡고 평평한 영역이 블록으로 나올 수 있습니다. 4 스텝에는 4스텝 모델을 쓰세요.</string>
+    <string name="run_moss_few_steps">이 MOSS 모델은 %1$d 스텝 이상이 필요합니다: 더 적으면 어둡고 평평한 영역이 블록으로 나올 수 있습니다. 4 스텝에는 MOSS-Image SFT의 4스텝을 쓰세요.</string>
     <string name="run_moss_few_steps_trained">이 MOSS 모델은 최대 %1$d 스텝용입니다. 이 칩에서는 더 적은 스텝으로도 작동합니다: 이미지가 더 빨리 나오고 모습이 조금 달라집니다.</string>
     <string name="run_flux1_few_steps">FLUX.1은 20 스텝 이상용입니다: 더 적으면 털, 피부, 미세 디테일이 미완성으로 나옵니다.</string>
     <string name="run_dit_all_cpu">이 폰은 %1$s을(를) CPU에서 실행합니다: 이 폰의 NPU는 이 모델을 돌릴 수 없고 GPU 경로도 받지 않습니다. 스텝마다 몇 분씩, 큰 그림은 한 시간이 넘게 걸릴 수 있습니다(한 테스터의 1024x1024 18스텝은 96분 걸렸습니다). 캔버스를 줄이거나 스텝을 줄이면 더 빨리 끝납니다.</string>
@@ -726,7 +738,7 @@
     <string name="models_family_krea">약 9.5 GB. 12 GB 폰 이상, 8 Gen 3 이상. 12 GB 폰에서는 나눠서 렌더합니다. 텍스트 투 이미지, 이미지 투 이미지, 인페인트를 하며 이미지 편집은 하지 않습니다. Wi-Fi를 쓰세요.</string>
     <string name="models_family_animadit">약 3.2 GB. Anima 공식 4.2 GB 파일을 받아 폰에서 변환하므로 설치하는 동안 약 7.5 GB 여유가 필요합니다. 8 Elite에서 1024² 그림 한 장에 약 30초, 512부터 아무 크기나. 8 Gen 1 이상(8 Gen 1에서는 512x768에 약 1분). 편집 모델이 아닙니다. Wi-Fi를 쓰세요.</string>
     <string name="models_family_iris">약 5.8 GB. speridlabs에서 공식 6 GB 파일을 받아 폰에서 변환하므로 설치하는 동안 약 10 GB 여유가 필요합니다. 8 Elite에서 1024x1024 한 장에 약 1분. VAE 없음. 학습된 크기만(각 약 1 MP). 8 Gen 2 이상. 텍스트 투 이미지 전용. Wi-Fi를 쓰세요.</string>
-    <string name="models_family_moss">약 10 GB. 8 Gen 2 이상(8 Gen 3 아래에서는 더 느리고 실험적). 8단계 가속이 항상 적용되는, 세심하고 디테일한 이미지 모델입니다. 4단계 모델은 8 Elite에서 1024x1024에 약 30초 걸립니다. 텍스트 투 이미지, 이미지 투 이미지, 인페인트를 합니다. 8 Gen 1 / 8+ Gen 1에서는 MOSS-Image SFT가 HexAnima의 커널로 NPU에서 실행됩니다. 첫 실행 때 모델의 12 GB 사본을 만들고(몇 분, 한 번만; 모두 약 22 GB) 스트리밍으로 읽으므로 8 GB 휴대폰에서도 실행됩니다. Wi-Fi를 사용하세요.</string>
+    <string name="models_family_moss">약 10 GB. 8 Gen 2 이상(8 Gen 3 아래에서는 더 느리고 실험적). 세심하고 디테일한 이미지 모델입니다. MOSS-Image SFT는 4스텝으로 그리며 8 Elite에서 1024x1024에 약 30초 걸립니다. 6~8스텝은 조금만 더 다운로드하면 됩니다. 실행 버튼 옆에서 고릅니다. 텍스트 투 이미지, 이미지 투 이미지, 인페인트를 합니다. 8 Gen 1 / 8+ Gen 1에서는 MOSS-Image SFT가 HexAnima의 커널로 NPU에서 실행됩니다. 첫 실행 때 모델의 12 GB 사본을 만들고(몇 분, 한 번만; 모두 약 22 GB) 스트리밍으로 읽으므로 8 GB 휴대폰에서도 실행됩니다. Wi-Fi를 사용하세요.</string>
     <string name="models_family_ideogram">약 11.6 GB. 12 GB 폰 이상, 8 Elite 이상. 그림 속에서 읽히는 글자(간판, 포스터, 라벨)에 가장 강합니다. 매번 8스텝 가속이 적용됩니다. 8 Elite에서 768x768에 약 4분. 텍스트 투 이미지 전용. 비상업적 사용만(Ideogram 라이선스). Wi-Fi를 쓰세요.</string>
     <string name="models_family_flux3">약 6.2 GB. 8 Gen 3 이상. Black Forest Labs의 최신 그림 모델로 선명한 디테일과 좋은 프롬프트 반영, 16스텝. 8 Elite에서 512x512에 약 45초, 1024x1024에 2분. 텍스트 투 이미지와 이미지 편집. FLUX Kommunity License 적용. Wi-Fi를 쓰세요.</string>
     <string name="models_family_flux1">약 10.8 GB. 12 GB 폰 이상, 8 Elite 이상. Black Forest Labs의 FLUX.1 dev: 512x512에 약 4분, 1024x1024에 6분, 20스텝. 텍스트 투 이미지, 이미지 투 이미지, 인페인트. FLUX.1 Krea dev는 자연스러운 사진을 위한 BFL의 모델로, dev 외에 6.8 GB가 더 필요합니다. FLUX.1 Fill dev는 BFL의 인페인트 모델로, dev 외에 6.8 GB가 더 필요합니다: 채울 구멍을 보고 그리므로 새 부분이 주변과 어울립니다 (인페인트 전용). 비상업적 사용만.</string>
@@ -794,7 +806,6 @@
     <string name="wan_gen1_note">%1$s에서는 실험적입니다: 텍스트나 그림으로 최대 %2$s초짜리 클립을 만들며, 같은 방식으로 돌도록 설정한 다른 폰에서 테스트했고, 실제 폰에서는 아직입니다. 첫 클립을 만들 때 NPU용 모델 사본 5.1 GB가 추가됩니다</string>
     <string name="moss_experimental">%1$s에서는 실험적입니다: 실제 폰에서는 아직 실행해 보지 않았습니다</string>
     <string name="moss_q8_note">일반 SFT보다 디테일이 깔끔합니다. 다운로드는 3.2 GB가 아니라 5.7 GB이고, 첫 실행 때 12.2 GB 사본도 만듭니다. 실제 8 Gen 1에서는 아직 실행해 보지 않았습니다</string>
-    <string name="moss_fast_note">지금 쓰는 4스텝 모델보다 이미지당 최대 3초 빠르고 용량도 1.2 GB 작습니다. 다운로드는 3.2 GB입니다. 같은 시드라도 세부가 조금 달라집니다. 다운로드한 뒤에는 4스텝 모델을 삭제해도 됩니다</string>
     <string name="wan_int8_blocked">%1$s에서 Wan 비디오에는 NPU의 8비트 모드가 필요한데, 이 폰에서는 꺼져 있거나 검사에 실패했습니다</string>
     <string name="int8_blocked">%1$s에는 NPU의 8비트 모드가 필요한데, 이 폰에서는 꺼져 있거나 검사에 실패했습니다</string>
     <string name="text_only_here">%2$s에서 %1$s은(는) 프롬프트만으로 그림을 만듭니다. 그림을 제거하거나 다른 모델을 고르세요</string>
@@ -1599,7 +1610,7 @@
     <string name="flows_section_edit">편집</string>
     <string name="flows_section_video">비디오</string>
     <string name="search_clear">검색 지우기</string>
-    <string name="mb_moss_speed">8스텝 가속</string>
+    <string name="mb_moss_speed">가속</string>
     <string name="mb_badge_8steps">8 스텝</string>
     <string name="picture_cd_save_frame">이 프레임을 갤러리에 저장</string>
     <string name="clip_frame_saved">프레임을 갤러리에 저장했습니다</string>
@@ -1657,7 +1668,7 @@
     <string name="run_frames_kept">클립 렌더는 끝났고 프레임은 하루 동안, 또는 임시 파일을 정리할 때까지 보관됩니다. 실행을 다시 누르면 다시 렌더하지 않고 마무리합니다</string>
     <string name="interp_about">매 쌍 사이에 새 프레임을 넣어 Wan 클립의 프레임 레이트를 두 배로 만듭니다, 비디오 노드의 부드러운 모션 스위치용 (IFRNet, MIT).</string>
     <string name="models_delete_interp_body">%1$d MB가 확보됩니다. 다시 받으려면 %2$d MB를 다운로드해야 합니다. 부드러운 모션이 켜진 비디오 노드가 그것을 다시 요청합니다.</string>
-    <string name="whole_body_about">사람의 몸, 손, 얼굴을 읽습니다 (DWPose, Apache 2.0): Swap 모델의 openpose와 모션 트랜스퍼 자세 모드의 모든 프레임에 사용합니다.</string>
+    <string name="whole_body_about">사람의 몸, 손, 얼굴을 읽습니다 (DWPose, Apache 2.0): openpose ControlNet과 모션 트랜스퍼 자세 모드의 모든 프레임에 사용합니다.</string>
     <string name="models_delete_whole_body_body">%1$d MB가 확보됩니다. 다시 받으려면 %2$d MB를 다운로드해야 합니다. 자세 모드의 모션 트랜스퍼와 손, 얼굴까지 읽는 openpose가 다시 요청합니다.</string>
     <string name="snapref_about">LoRA 없이 그림 한 장으로 Anima가 같은 인물을 그리게 합니다 (SnapRef v3, 제작 0ppxnhximxr, CircleStone 비상업 라이선스: 상업적 사용 불가).</string>
     <string name="models_delete_snapref_body">%1$d MB가 확보됩니다. 다시 받으려면 %2$d MB를 다운로드해야 합니다. Anima에 인물 그림을 주면 다시 요청합니다.</string>
@@ -1924,4 +1935,23 @@
     <string name="start_model_size">다운로드: %1$s</string>
     <string name="start_model_picture">그림 크기 %1$s</string>
     <string name="start_model_picture_time">%1$s, 약 %2$d초</string>
+    <string name="bar_steps_route">%1$d스텝 · %2$s</string>
+    <string name="bar_steps">%1$d스텝</string>
+    <string name="mode_tab_steps">스텝</string>
+    <string name="mode_tab_run_on">실행 위치</string>
+    <string name="mode_download">%1$s 다운로드</string>
+    <string name="mode_downloading" formatted="false">다운로드 중, %1$d%%</string>
+    <string name="mode_ask_title">“%1$s”(으)로 바꿀까요?</string>
+    <string name="mode_ask_use">%1$d스텝, CFG %2$s 사용</string>
+    <string name="mode_ask_keep">내 %1$d스텝, CFG %2$s 유지</string>
+    <string name="mode_steps_changed">스텝 %1$d에서 %2$d(으)로</string>
+    <string name="mode_cfg_changed">CFG %1$s에서 %2$s(으)로</string>
+    <string name="mode_4_steps">4스텝</string>
+    <string name="mode_4_steps_detail">기다리는 시간이 8스텝의 절반쯤입니다.</string>
+    <string name="mode_8_steps">6~8스텝</string>
+    <string name="mode_8_steps_detail">4스텝보다 느리고, 다른 가속 LoRA를 씁니다.</string>
+    <string name="mode_full">전체</string>
+    <string name="mode_full_detail">가속 LoRA 없이 25스텝. 네거티브 프롬프트가 작동합니다. 가장 느립니다.</string>
+    <string name="mode_fast">4스텝, Fast</string>
+    <string name="mode_fast_detail" formatted="false">4스텝보다 약 10 % 빠르고 전용 파일을 씁니다. 같은 시드라도 세부가 조금 달라집니다.</string>
 </resources>

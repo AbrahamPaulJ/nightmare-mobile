@@ -57,6 +57,8 @@ object ControlNetCatalog {
         val family: Family = Family.SD15_SWAP,
         val byArch: Map<Int, Build> = emptyMap(),
         val base: String = BASE,
+        /** ⭐ What the file must be, where it comes from somebody else's page. */
+        val sha256: String? = null,
     ) {
         /** ⭐ The key of its file, its download row and its install — [idFor]. */
         val id: String get() = idFor(family, type)
@@ -67,9 +69,14 @@ object ControlNetCatalog {
      * that already exist), SDXL's are `sdxl_<type>` — a different network for the same idea.
      */
     fun idFor(family: Family?, type: String): String =
-        if (family == Family.SDXL_SWAP) "sdxl_$type" else type
+        when (family) {
+            Family.SDXL_SWAP -> "sdxl_$type"
+            // ⭐ One file for both of Anima's kinds.
+            Family.ANIMA_DIT -> AnimaControl.ID
+            else -> type
+        }
 
-    val ENTRIES = listOf(
+    val ENTRIES = listOfNotNull(
         // ⭐ Our own build (2026-09-30) — AI Hub's canny is v79-only.
         Entry(
             SwapInputs.CANNY, "Canny ControlNet",
@@ -122,6 +129,13 @@ object ControlNetCatalog {
                 81 to Build("openpose/controlnet_v81.bin", 1_294_060_600L),
             ),
         ),
+        // ⭐ Anima's ([AnimaControl]): the author's own file, at one revision. ⚠ Non-commercial: left out of some builds.
+        Entry(
+            SwapInputs.DEPTH, "Anima ControlNet",
+            v73 = Build("anima-vace-depth.safetensors", 595_906_144L), min = null, family = Family.ANIMA_DIT,
+            base = "https://huggingface.co/TaihoC/Anima-ControlNet-VACE-Depth/resolve/4ffaa3cf5854d5eac5b13447e043d2a8ff2cc4e7",
+            sha256 = "29762e7037bd74b70abaa832c79d10159d5e7e0612045961318e304eb50e802d",
+        ).takeIf { AnimaControl.inBuild },
     )
 
     /** The entry for [id] ([idFor]). */
@@ -130,6 +144,8 @@ object ControlNetCatalog {
     /** This phone's build of [id], or null when there is none for its chip. */
     fun buildFor(id: String, caps: DeviceProbe.Caps = DeviceProbe.caps()): Build? {
         val e = entry(id) ?: return null
+        // ⭐ Not a QNN context: it runs where our own engine runs Anima's extras.
+        if (e.family == Family.ANIMA_DIT) return e.v73.takeIf { AnimaControl.runsOn(caps) }
         // ⚠ A chip known not to be a Snapdragon (MediaTek, Exynos, Tensor) loads no QNN context and opens no Swap flow.
         if (!caps.qualcomm) return null
         // ⚠ A known chip with no Skel here (an 8 Elite Gen 6) runs no context at all.
@@ -194,6 +210,10 @@ object ControlNetCatalog {
             val got = part.length()
             part.delete()
             throw IOException("${entry(type)?.label}: downloaded $got bytes, expected ${b.bytes}")
+        }
+        if (!LoraInstall.matches(part, entry(type)?.sha256)) {
+            part.delete()
+            throw IOException("${entry(type)?.label}: the download is damaged (SHA-256 does not match). Download again.")
         }
         target.delete()
         if (!part.renameTo(target)) {

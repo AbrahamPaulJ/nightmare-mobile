@@ -1700,6 +1700,77 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 .firstNotNullOfOrNull { id -> ModelCatalog.byId(id)?.takeIf { DitRoute.offered(it) } }
         }
 
+    /** ⭐ The nodes the run bar's model is on. */
+    private fun modeNodes(id: String): List<com.abrah.nightmare.Node> = canvas.workflow.graph.nodes.filter { it.params["model"] == id && isSampler(it.type) }
+
+    /** ⭐ [runOnSpec]'s modes for the run bar's window ([MossModes.states]); empty for a model with one way to run. */
+    val runModes: List<MossModes.State>
+        get() = runOnSpec?.let { spec ->
+            if (MossModes.groupOf(spec.id) == null) return@let emptyList()
+            MossModes.states(spec.id, modelRows)
+        }.orEmpty()
+
+    /** ⭐ The steps on the run bar's card: the first of its nodes'. */
+    val runSteps: Int
+        get() = runOnSpec?.let { spec -> modeNodes(spec.id).firstOrNull()?.params?.get("steps")?.trim()?.toIntOrNull() ?: spec.steps } ?: 0
+
+    /** ⭐ What the last change of mode did, for the model it changed to: said until the next Run or another flow. */
+    var modeChange by mutableStateOf<Pair<String, com.abrah.nightmare.ui.ModeChange>?>(null)
+        private set
+
+    /** ⭐ Steps or CFG set by hand and a mode with others: asked, never guessed. */
+    data class ModeQuestion(val id: String, val label: String, val change: com.abrah.nightmare.ui.ModeChange)
+
+    var modeAsk by mutableStateOf<ModeQuestion?>(null)
+        private set
+
+    /** ⭐ The run bar's window: the open flow's model in the mode [id]. */
+    fun setRunMode(id: String, label: String) {
+        val from = runOnSpec ?: return
+        val to = ModelCatalog.byId(id)?.takeIf { it !== from } ?: return
+        val node = modeNodes(from.id).firstOrNull() ?: return
+        val change = com.abrah.nightmare.ui.ModeChange(
+            (node.params["steps"]?.trim()?.toIntOrNull() ?: from.steps) to to.steps, (node.params["cfg"]?.trim()?.toDoubleOrNull() ?: from.cfg) to to.cfg,
+        )
+        // ⚠ 4 steps and Fast have the same numbers: nothing would be replaced, so nothing is asked and nothing is touched.
+        val same = from.steps == to.steps && from.cfg == to.cfg
+        val byHand = modeNodes(from.id).any { n -> MossModes.setByHand(n.params, from) || MODE_KNOBS.any { !n.params[BatchParams.keyFor(it)].isNullOrBlank() } }
+        if (!same && byHand) modeAsk = ModeQuestion(id, label, change) else applyRunMode(from, to, if (same) null else change, keep = same)
+    }
+
+    /** ⭐ The answer to [modeAsk]: the new mode's numbers, the person's own, or no change of mode at all. */
+    fun answerMode(replace: Boolean?) {
+        val q = modeAsk ?: return
+        modeAsk = null
+        val from = runOnSpec ?: return
+        applyRunMode(from, ModelCatalog.byId(q.id) ?: return, q.change.takeIf { replace == true }, keep = !(replace ?: return))
+    }
+
+    private fun applyRunMode(from: ModelSpec, to: ModelSpec, change: com.abrah.nightmare.ui.ModeChange?, keep: Boolean) {
+        if (refuseWhileRendering(MossModes.nameOf(to))) return
+        val ids = modeNodes(from.id).map { it.id }.toSet()
+        // ⭐ Run on is one pick for the model: the mode it goes to takes the one it had.
+        if (DitRoute.choice(to.id) != DitRoute.choice(from.id)) DitRoute.set(getApplication(), to.id, DitRoute.choice(from.id))
+        editCanvas { s ->
+            s.copy(workflow = s.workflow.copy(graph = Graph(s.workflow.graph.nodes.map { n ->
+                if (n.id !in ids) n else {
+                    val p = n.params.toMutableMap()
+                    p["model"] = to.id
+                    // ⚠ Written down either way: a node without the number would take the new mode's.
+                    if (keep) { p.getOrPut("steps") { from.steps.toString() }; p.getOrPut("cfg") { from.cfg.toString() } }
+                    else { p["steps"] = to.steps.toString(); p["cfg"] = to.cfg.toString(); MODE_KNOBS.forEach { p.remove(BatchParams.keyFor(it)) } }
+                    n.copy(params = p)
+                }
+            })))
+        }
+        refreshLoad()
+        say("${MossModes.nameOf(to)}: ${to.label}")
+        // ⭐ As the node's own picker does ([applyNodeModel]): the selection and the draft follow.
+        if (!busy) { adoptGraphModel(canvas.workflow); rekeyDraft() }
+        saveWorkflow()
+        modeChange = change?.takeIf { it.steps.first != it.steps.second || it.cfg.first != it.cfg.second }?.let { to.id to it }
+    }
+
     private fun labelOf(spec: com.abrah.nightmare.ModelSpec): String {
         // ⚠⚠ From the last refresh, not the DISK: this getter is read during
         // composition, and `installed()` stats every file of the spec —
@@ -2668,15 +2739,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     say("download cancelled", bad = true)
                 }
             } catch (e: Exception) {
-                // ⭐ The faster file is not on the server: the model it replaces is downloaded instead, first in the queue.
-                val older = if (e is ModelInstaller.NotOnServer) ModelCatalog.olderInstead(spec) else null
                 viewModelScope.launch {
-                    if (older != null) {
-                        say("${spec.label} is not on the server. Downloading ${older.label}", bad = true)
-                        (missingModel as? MissingModel.Checkpoint)?.takeIf { it.offer.id == spec.id }?.let { missingModel = it.copy(offer = older) }
-                        if (!older.installed(ctx)) downloadQueue = listOf(older.id) + (downloadQueue - older.id)
-                        return@launch
-                    }
                     ErrorReport.record(e)
                     modelError = whyFailed(e)
                     downloadFailed(spec.label, modelError!!)
@@ -3760,6 +3823,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     missingModel = toolMissing(com.abrah.nightmare.SnapRef.tool(t.family))
                     return false
                 }
+                // ⭐ …and its ControlNet ([com.abrah.nightmare.AnimaControl]): before the launch, which takes the file.
+                if (com.abrah.nightmare.AnimaControl.asks(t.family, n, caps, ControlNetCatalog.isInstalled(ctx, com.abrah.nightmare.AnimaControl.ID))) {
+                    missingModel = toolMissing(com.abrah.nightmare.AnimaControl.ID)
+                    return false
+                }
                 continue
             }
             // ⚠⚠ A model half-way through a folder move is ON the phone: never
@@ -3769,10 +3837,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 return false
             }
             // ⭐ An import that lost a part is offered its own repair, not another model ([CustomModels.repair]).
-            // ⭐ Of a pair, the one this phone downloads; the flow follows it on the next Run (above), so it is no substitute.
-            val pair = spec?.takeIf { !it.isCustom && !it.partial(ctx) }?.let { ModelCatalog.toDownload(it, caps) }?.takeIf { it !== spec && it.buildFor(caps) != null }
-            if (pair != null) {
-                missingModel = MissingModel.Checkpoint(id, pair, substitute = false)
+            // ⭐ Not the Fast file, and not a model that is no longer offered: the 4-step one ([ModelCatalog.toDownload]). ⚠ A flow of the Fast
+            // file follows it by itself on the next Run (above); one of another model is changed, and the popup says so.
+            val instead = spec?.takeIf { !it.isCustom && !it.partial(ctx) }?.let { ModelCatalog.toDownload(it) }?.takeIf { it !== spec && it.buildFor(caps) != null }
+            if (instead != null) {
+                missingModel = MissingModel.Checkpoint(id, instead, substitute = spec.fasterOf == null)
                 return false
             }
             val offer = spec?.takeIf { if (it.isCustom) CustomModels.repairBytes(ctx, it) != null else it.buildFor(caps) != null }
@@ -7085,7 +7154,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             var next = canvas
             for (n in g.nodes) if (n.params["model"] == spec.id) next = next.resetSamplerDefaults(n.id, types)
             canvas = next
-            say("${spec.label}: 8-step speed-up ${if (on) "on" else "off"}")
+            say("${spec.label}: speed-up ${if (on) "on" else "off"}")
         }
     }
 
@@ -7096,10 +7165,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun setRunOn(spec: ModelSpec, on: RunOn) {
         val ctx = getApplication<Application>()
-        DitRoute.set(ctx, spec.id, on)
+        // ⭐ One pick for the model, whichever mode it is in ([MossModes]).
+        val modes = MossModes.all(spec).map { it.id }
+        modes.forEach { DitRoute.set(ctx, it, on) }
         runOnEpoch++
         DitEngine.refresh(ctx)
-        if (BackendProcess.launchedKey?.model == spec.id && !working && RunLock.heldBy == null) stopBackend()
+        if (BackendProcess.launchedKey?.model in modes && !working && RunLock.heldBy == null) stopBackend()
         say("${spec.label}: run on ${on.name.lowercase()}")
         refreshModels()
     }
@@ -7151,7 +7222,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // 2026-10-05). Everything after it — the selection, the log — is main.
         viewModelScope.launch {
             val gone = withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { ModelInstaller.delete(ctx, spec) }
+                // ⭐ One card, every mode's files. Each hands what another still needs on, so the last one leaves only what a model outside reads.
+                runCatching { MossModes.all(spec).filter { it.id == spec.id || it.ownDir(ctx).isDirectory }.flatMap { ModelInstaller.delete(ctx, it) } }
             }
             gone.fold(
                 onSuccess = { kept -> afterDelete(ctx, spec, kept) },
@@ -7166,7 +7238,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun afterDelete(ctx: Application, spec: ModelSpec, kept: List<SharedFiles.Kept> = emptyList()) {
         try {
-            say("deleted ${spec.label}" + SharedFiles.keptNote(kept))
+            say("deleted ${MossModes.nameOf(spec)}" + SharedFiles.keptNote(kept))
+            val gone = MossModes.all(spec).map { it.id }
             // ⚠⚠ The SELECTION has to move with it. `SelectedModel` names a
             // catalogue entry, which still resolves after the files are gone --
             // so deleting the selected model left it selected, every new node
@@ -7174,18 +7247,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // held a mixture the user could not edit and could not run. The
             // executor reported that as "needs 2 backend contexts", which
             // describes our roadmap rather than their graph.
-            if (SelectedModel.id == spec.id) {
-                val next = ModelCatalog.installed(ctx).firstOrNull { it.id != spec.id }
+            if (SelectedModel.id in gone) {
+                val next = ModelCatalog.installed(ctx).firstOrNull { it.id !in gone }
                     ?: ModelCatalog.byId(V1_MODEL)
                 // ⭐ Saved #8050 (b): a saved flow that never named the deleted model is left as saved. [selectModel]
                 // retargets every node on the canvas, so the open flow read as edited ("ruined, as if never saved").
                 // Only a canvas that runs the deleted model is moved to the next one.
-                val canvasUses = canvas.workflow.graph.nodes.any { it.params["model"] == spec.id }
+                val canvasUses = canvas.workflow.graph.nodes.any { it.params["model"] in gone }
                 if (next != null && canvasUses) selectModel(next)
                 else if (next != null) {
                     SelectedModel.set(ctx, next.id)
                     say("model set to ${next.label}")
-                    if (BackendProcess.launchedKey?.model == spec.id) stopBackend()
+                    if (BackendProcess.launchedKey?.model in gone) stopBackend()
                 }
             }
         } catch (e: Exception) {
@@ -7607,6 +7680,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Throwable) {
             return
         }
+        modeChange = null
+        modeAsk = null
         val named = contextKeyModels(w.graph, types)
         // ⚠⚠ **The resolution is adopted too, and on its own.** A saved graph
         // stores `width`/`height` on every backend node, so opening one at 768²
@@ -8213,7 +8288,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // untouched region (the whole picture) is left alone: it is fitted to
         // whatever shape the render has ([com.abrah.nightmare.canvas.pictureRegion]).
         for (n in after.workflow.graph.nodes) {
-            if (!com.abrah.nightmare.SdSampler.isSwapType(n.type)) continue
+            if (!com.abrah.nightmare.SdSampler.hasControlNet(n.type)) continue
             val old = before.workflow.graph.byId[n.id] ?: continue
             val type = types[n.type]
             val oldSize = com.abrah.nightmare.canvas.framingOutSize(old, type)
@@ -8224,6 +8299,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 Triple("reference", ::refCropRectOf) { r: com.abrah.nightmare.canvas.CropRect -> r.asRefParams() },
             )
             for ((port, rectOf, params) in regions) {
+                // ⚠ Anima's `reference` is a character's crop, of no shape of the render's.
+                if (port == "reference" && !com.abrah.nightmare.SdSampler.isSwapType(n.type)) continue
                 val now = out.workflow.graph.byId[n.id] ?: continue
                 val rect = rectOf(now)
                 if (rect == com.abrah.nightmare.canvas.CropRect.WHOLE || rect != rectOf(old)) continue
@@ -11454,7 +11531,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 if (applyDrivingLoop(graph, n)) live += n.id
                 continue
             }
-            if (!com.abrah.nightmare.SdSampler.isSwapType(n.type)) continue
+            if (!com.abrah.nightmare.SdSampler.hasControlNet(n.type)) continue
             val p = com.abrah.nightmare.applyDefaults(nodeTypes[n.type]?.widgets.orEmpty(), n)
             val cn = p[com.abrah.nightmare.SdSampler.CONTROLNET].orEmpty()
             if (cn.isBlank() || cn == com.abrah.nightmare.SwapInputs.NONE) continue
@@ -11468,6 +11545,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 p["x"], p["y"], p["w"], p["h"], p[com.abrah.nightmare.CropNode.PAD],
                 p[com.abrah.nightmare.SdSampler.CTL_X], p[com.abrah.nightmare.SdSampler.CTL_Y],
                 p[com.abrah.nightmare.SdSampler.CTL_W], p[com.abrah.nightmare.SdSampler.CTL_H],
+                // ⚠ Anima's figure is drawn for the render's own shape.
+                p["width"].takeIf { !com.abrah.nightmare.SdSampler.isSwapType(n.type) }, p["height"].takeIf { !com.abrah.nightmare.SdSampler.isSwapType(n.type) },
             ).joinToString("|")
             if (hintSigs[n.id] == sig && n.id in canvas.controlHints) continue
             if (hintPending[n.id] == sig) continue
@@ -12809,6 +12888,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         fitChainedImageToImage()
         canvasStatus.clear()
         runError = null
+        modeChange = null
         runAskedFor = null
         // ⚠ `elapsedRealtime`, not `currentTimeMillis`: a clock correction
         // mid-render must not make the timer jump or go backwards.
@@ -13524,6 +13604,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun notWired(op: String, step: String) = say("$op. Not wired yet ($step)", bad = true)
 
     private companion object {
+        /** ⭐ What a mode of a model brings ([MossModes]): these two and nothing else. */
+        val MODE_KNOBS = listOf("steps", "cfg")
+
         /** ⚠ The shade's own tick — see [tickProgress]. */
         const val NOTICE_TICK_MS = 1000L
 

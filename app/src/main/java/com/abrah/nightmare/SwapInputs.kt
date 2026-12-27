@@ -40,6 +40,9 @@ object SwapInputs {
      */
     val TYPES = listOf(NONE, CANNY, DEPTH, OPENPOSE)
 
+    /** ⭐ …for a node of [family]: no edges for Anima, whose ControlNet reads depth ([AnimaControl]). */
+    fun typesFor(family: Family?): List<String> = if (family == Family.ANIMA_DIT) TYPES - CANNY else TYPES
+
     /**
      * ⭐ What reads the pose out of a photo (GitHub #214): [POSE_BODY] is MoveNet, the body's joints; [POSE_WHOLE] is DWPose,
      * body, hands and face, with a people finder of its own ([com.abrah.nightmare.pose.WholeBodyPose.skeleton]).
@@ -141,6 +144,43 @@ object SwapInputs {
         return Hint(out)
     }
 
+    /**
+     * ⭐⭐ The same hint for a ControlNet that reads depth alone ([AnimaControl]), at the render's own [width] x [height] and
+     * with no bars: a pose as the figures' depth ([com.abrah.nightmare.pose.DepthFigure]), a depth map or a photo's depth as [hint] makes it.
+     * The joints come from the same detectors, or out of a ready-made skeleton ([com.abrah.nightmare.pose.SkeletonReader]).
+     */
+    fun depthHint(
+        context: Context?, src: Bitmap, type: String, frame: Frame?, width: Int, height: Int, poseDetector: String = POSE_BODY,
+    ): Hint {
+        val side = maxOf(width, height)
+        val aspect = width.toFloat() / height
+        val left = (side - width) / 2
+        val top = (side - height) / 2
+        if (type != OPENPOSE) {
+            val square = hint(context, src, type, frame, side, aspect).let { it.bitmap ?: return it }
+            return Hint(if (width == height) square else Bitmap.createBitmap(square, left, top, width, height))
+        }
+        val f = frame ?: WHOLE
+        val at = placement(src.width, src.height, f, side, aspect)
+            ?: return Hint(com.abrah.nightmare.pose.DepthFigure.render(emptyList(), width, height))
+        // ⚠ The joints on the part of the picture that is in the frame, then moved to where that part lands.
+        val people = if (com.abrah.nightmare.pose.PoseDetector.looksLikeSkeleton(src)) {
+            com.abrah.nightmare.pose.SkeletonReader.people(src).map { p ->
+                p.moved({ x -> (x - at.part.x) / at.part.w }, { y -> (y - at.part.y) / at.part.h })
+            }
+        } else {
+            val whole = poseDetector == POSE_WHOLE
+            val piece = CropNode.render(src, at.part.x, at.part.y, at.part.w, at.part.h, at.w, at.h, null).first
+            when {
+                context == null -> null
+                whole -> com.abrah.nightmare.pose.WholeBodyPose.people(context, piece)
+                else -> com.abrah.nightmare.pose.PoseDetector.people(context, piece)
+            } ?: return Hint(null, missing = if (whole) POSE_WHOLE else OPENPOSE)
+        }
+        val placed = people.map { p -> p.moved({ x -> (at.left - left + x * at.w) / width }, { y -> (at.top - top + y * at.h) / height }) }
+        return Hint(com.abrah.nightmare.pose.DepthFigure.render(placed, width, height))
+    }
+
     private val WHOLE = Frame(0f, 0f, 1f, 1f, null)
 
     /**
@@ -191,6 +231,38 @@ object SwapInputs {
 
     /** ⭐ The hint's side: SD 1.5's ControlNet is a 512² graph, SDXL's a 1024² one (backend 023). */
     fun sizeFor(family: Family): Int = if (family == Family.SDXL_SWAP) 1024 else SIZE
+
+    /** What the run log says while the hint of [type] is made. */
+    fun saying(type: String): String = when (type) {
+        CANNY -> "finding the edges"
+        OPENPOSE -> "finding the pose"
+        DEPTH -> "finding the depth"
+        else -> "reading the $type hint"
+    }
+
+    fun noPicture(type: String) = NeedsInput(
+        "ControlNet $type needs a picture. Pick one on the node or wire one into control, " +
+            "or set ControlNet to none",
+    )
+
+    /** The picture [made] holds, or the download it waits for. */
+    fun pictureOf(made: Hint): Bitmap = made.bitmap ?: throw NeedsDownload(
+        when (made.missing) {
+            DEPTH -> NeedsDownload.DEPTH
+            POSE_WHOLE -> NeedsDownload.WHOLE_BODY_PICTURE
+            else -> NeedsDownload.POSE
+        },
+        if (made.missing == POSE_WHOLE) {
+            "openpose needs ${com.abrah.nightmare.pose.WholeBodyPose.LABEL} to read the hands and face in a photo. " +
+                "download it on the ControlNet tab or in Models, Tools (a ready-made skeleton needs nothing)"
+        } else if (made.missing == DEPTH) {
+            "depth needs the ${com.abrah.nightmare.pose.DepthEstimator.LABEL} to read a photo. " +
+                "download it on the ControlNet tab or in Models, Tools (a ready-made depth map needs nothing)"
+        } else {
+            "openpose needs the ${com.abrah.nightmare.pose.PoseDetector.LABEL} to read a photo. " +
+                "download it on the ControlNet tab or in Models, Tools (a ready-made skeleton needs nothing)"
+        },
+    )
 
     /**
      * ⚠ Edges of a picture SMALLER than the hint are found at its own size and
@@ -327,36 +399,9 @@ object SwapInputs {
             }
             throw NeedsDownload(id, "download the $type ControlNet first. On the node's ControlNet tab or in Models, Tools")
         }
-        control ?: throw NeedsInput(
-            "ControlNet $type needs a picture. Pick one on the node or wire one into control, " +
-                "or set ControlNet to none",
-        )
-        say(
-            when (type) {
-                CANNY -> "finding the edges"
-                OPENPOSE -> "finding the pose"
-                DEPTH -> "finding the depth"
-                else -> "reading the $type hint"
-            },
-        )
-        val made = hint(context, control, type, frame, sizeFor(spec.family), aspect, poseDetector)
-        val bitmap = made.bitmap ?: throw NeedsDownload(
-            when (made.missing) {
-                DEPTH -> NeedsDownload.DEPTH
-                POSE_WHOLE -> NeedsDownload.WHOLE_BODY_PICTURE
-                else -> NeedsDownload.POSE
-            },
-            if (made.missing == POSE_WHOLE) {
-                "openpose needs ${com.abrah.nightmare.pose.WholeBodyPose.LABEL} to read the hands and face in a photo. " +
-                    "download it on the ControlNet tab or in Models, Tools (a ready-made skeleton needs nothing)"
-            } else if (made.missing == DEPTH) {
-                "depth needs the ${com.abrah.nightmare.pose.DepthEstimator.LABEL} to read a photo. " +
-                    "download it on the ControlNet tab or in Models, Tools (a ready-made depth map needs nothing)"
-            } else {
-                "openpose needs the ${com.abrah.nightmare.pose.PoseDetector.LABEL} to read a photo. " +
-                    "download it on the ControlNet tab or in Models, Tools (a ready-made skeleton needs nothing)"
-            },
-        )
+        control ?: throw noPicture(type)
+        say(saying(type))
+        val bitmap = pictureOf(hint(context, control, type, frame, sizeFor(spec.family), aspect, poseDetector))
         val png = ImageStore.encodePng(bitmap)
         return Ops.TemplateInputs(
             loraDir = loraDir, loraStrength = loraStrength,

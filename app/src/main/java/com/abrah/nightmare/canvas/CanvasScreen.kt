@@ -229,6 +229,9 @@ fun CanvasScreen(
     suggestedName: String = "",
     /** ⭐ Installed checkpoints as `id to label`, for a sampler's own picker. */
     installedModels: List<CheckpointChoice> = emptyList(),
+    /** ⭐ A change of mode that would replace steps or CFG set by hand, waiting for the person ([com.abrah.nightmare.ui.ModeAsk]); true = replace, false = keep, null = neither. */
+    modeAsk: com.abrah.nightmare.HarnessViewModel.ModeQuestion? = null,
+    onModeAsk: (Boolean?) -> Unit = {},
     onSetModel: (String, String) -> Unit = { _, _ -> },
     /** ⭐ Backend relaunches this graph will cost, said before Run. */
     plannedLoads: Int = 0,
@@ -835,6 +838,9 @@ fun CanvasScreen(
     // says nothing about it; the golden below is what will notice next time.
     pendingSwap?.let { swap ->
         ModelSwapDialog(swap, onConfirmSwap, onCancelSwap)
+    }
+    modeAsk?.let { q ->
+        com.abrah.nightmare.ui.ModeAsk(q.label, q.change, onReplace = { onModeAsk(true) }, onKeep = { onModeAsk(false) }, onDismiss = { onModeAsk(null) })
     }
 
     // ⭐ Fullscreen. A 190-unit node preview is a thumbnail; this is where a

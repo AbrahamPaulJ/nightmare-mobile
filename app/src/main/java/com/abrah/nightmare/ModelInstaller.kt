@@ -799,9 +799,6 @@ object ModelInstaller {
      */
     internal open class NoRetry(message: String?, cause: Throwable? = null) : IOException(message, cause)
 
-    /** ⭐ The server has no such file for us (Hugging Face answers 401 for a repo that is gone, 404 for a file): [ModelCatalog.olderInstead]. */
-    internal class NotOnServer(message: String) : NoRetry(message)
-
     /** ⚠ The phone's own storage failing (full, the folder gone): no other connection mends that, and no other address ([toTell]). */
     private class Storage(cause: IOException) : NoRetry(cause.message, cause)
 
@@ -985,7 +982,6 @@ object ModelInstaller {
      */
     private fun refused(code: Int, url: String): IOException =
         if (code == 408 || code == 429 || code >= 500) Busy(code, url)
-        else if (code == 401 || code == 404 || code == 410) NotOnServer("HTTP $code for ${shown(url)}")
         else NoRetry("HTTP $code for ${shown(url)}")
 
     /**

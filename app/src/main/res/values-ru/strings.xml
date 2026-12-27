@@ -254,6 +254,18 @@
     <string name="wan_stream_hint">Wan читает модель из памяти устройства, а не держит её в ОЗУ. Примерно на 30% медленнее. Включите, если видео выходит цветной сеткой или шумом</string>
     <string name="cn_label">ControlNet</string>
     <string name="cn_hint">canny находит контуры фото, openpose находит позу, depth определяет глубину; также можно взять готовый скелет или карту глубины</string>
+    <string name="cn_hint_anima">openpose находит позу, depth определяет глубину по фото; также можно взять готовый скелет или карту глубины</string>
+    <string name="cn_about_anima">ControlNet для Anima, один файл для depth и openpose. Автор: TaihoC, для некоммерческого использования.</string>
+    <string name="cn_ready_poses">Готовые позы</string>
+    <string name="pose_standing">Стоит</string>
+    <string name="pose_hands_on_hips">Руки на поясе</string>
+    <string name="pose_waving">Машет рукой</string>
+    <string name="pose_arms_up">Руки вверх</string>
+    <string name="pose_walking">Идёт</string>
+    <string name="pose_running">Бежит</string>
+    <string name="pose_sitting">Сидит</string>
+    <string name="pose_kneeling">На колене</string>
+    <string name="anima_control_needs_chip">ControlNet для Anima требует 8 Gen 2 или новее. Выберите none в ControlNet, чтобы создать изображение без него</string>
     <string name="cn_not_installed">ControlNet %1$s ещё не установлен на этом телефоне.</string>
     <string name="cn_from_wire">Используется изображение, подключённое к control.</string>
     <string name="cn_pick">Выбрать изображение</string>
@@ -265,7 +277,7 @@
     <string name="cn_no_picture_photo">Изображения ещё нет: выберите фото или подключите его к control. Контуры найдутся здесь.</string>
     <string name="cn_no_picture_hint">Изображения ещё нет: выберите готовую подсказку или подключите её к control.</string>
     <string name="detailer_about">Находит лица и руки на готовой картинке для «Исправить лица» и «Исправить руки» на узле «Изображение» (ADetailer, модели YOLOv8 от Bingsu).</string>
-    <string name="pose_about">Находит людей: скелет openpose из фото для ControlNet в SD 1.5 Swap и человека, за которым следует «Перенос движения». Готовому скелету ничего не нужно.</string>
+    <string name="pose_about">Находит людей: скелет openpose из фото для ControlNet и человека, за которым следует «Перенос движения». Готовому скелету ничего не нужно.</string>
     <string name="cn_from_photo">Используется фото самого узла, обрезанное его рамкой. Выберите изображение, чтобы взять другое.</string>
     <string name="cn_pose_from_photo">Поза из фото</string>
     <string name="cn_pose_body">Тело</string>
@@ -274,7 +286,7 @@
     <string name="cn_pose_missing">Это фото: чтобы найти в нём позу, нужен детектор поз.</string>
     <string name="cn_whole_missing">Это фото: чтобы прочитать руки и лицо, нужна DWPose.</string>
     <string name="cn_no_picture_pose">Изображения ещё нет: выберите фото человека или готовый скелет, либо подключите его к control.</string>
-    <string name="depth_about">Превращает фото в карту глубины для ControlNet depth в SD 1.5 Swap. Готовой карте глубины ничего не нужно.</string>
+    <string name="depth_about">Превращает фото в карту глубины для ControlNet depth. Готовой карте глубины ничего не нужно.</string>
     <string name="cn_depth_missing">Это фото: чтобы построить по нему карту глубины, нужен оценщик глубины.</string>
     <string name="cn_no_picture_depth">Изображения ещё нет: выберите фото или готовую карту глубины, либо подключите её к control.</string>
     <string name="cn_not_for_chip">ControlNet %1$s для чипа этого телефона ещё не собран.</string>
@@ -298,7 +310,7 @@
     <string name="run_wan_gen1_picture">На этом телефоне Wan пока делает клипы только из текста. Отсоедините картинку или откройте «Текст в видео»</string>
     <string name="run_wan_streams_anyway">Этот клип читает модель из памяти устройства при любом положении переключателя «Видео: потоковая загрузка модели»: NPU этого телефона не может удержать её целиком.</string>
     <string name="run_sdxl_lowram_anyway">SDXL на этом телефоне работает в режиме малой памяти при любом положении переключателя: без него SDXL заполняет память телефона с объёмом меньше 16 ГБ, и Android закрывает приложения.</string>
-    <string name="run_moss_few_steps">Эта модель MOSS требует не меньше %1$d шагов: при меньшем числе тёмные и ровные области могут получаться блоками. Для 4 шагов есть 4-шаговая модель.</string>
+    <string name="run_moss_few_steps">Эта модель MOSS требует не меньше %1$d шагов: при меньшем числе тёмные и ровные области могут получаться блоками. Для 4 шагов выберите MOSS-Image SFT с 4 шагами.</string>
     <string name="run_moss_few_steps_trained">Эта модель MOSS рассчитана максимум на %1$d шагов. На этом чипе она работает и с меньшим числом: изображение готово быстрее и выглядит немного иначе.</string>
     <string name="run_flux1_few_steps">FLUX.1 рассчитана на 20 шагов и больше: при меньшем числе шерсть, кожа и мелкие детали получаются недоработанными.</string>
     <string name="run_moss_pack_first">При этом первом запуске для NPU создаётся копия MOSS-Image на 12 ГБ, это займёт несколько минут. Тем временем Android может закрыть приложения в фоне: сначала сохраните в них всё открытое.</string>
@@ -742,7 +754,7 @@
     <string name="models_family_krea">Около 9,5 ГБ. Телефоны с 12 ГБ и больше, 8 Gen 3 или новее. На телефоне с 12 ГБ модель работает по частям. Текст в изображение, изображение в изображение и инпейнт; редактировать не умеет. Используйте Wi-Fi.</string>
     <string name="models_family_animadit">Около 3,2 ГБ. Загружает официальный файл Anima (4,2 ГБ) и конвертирует его на телефоне, поэтому при установке нужно ~7,5 ГБ свободного места. Около полуминуты на изображение 1024² на 8 Elite, любой размер от 512. 8 Gen 1 или новее (на 8 Gen 1 около минуты на 512x768). Не модель редактирования. Используйте Wi-Fi.</string>
     <string name="models_family_iris">Около 5,8 ГБ. Загружает официальный файл speridlabs (6 ГБ) и конвертирует его на телефоне, поэтому при установке нужно ~10 ГБ свободного места. Около 1 минуты на картинку 1024x1024 на 8 Elite. Без VAE. Только размеры, на которых модель обучена (около 1 Мп). 8 Gen 2 или новее. Только текст в картинку. Используйте Wi-Fi.</string>
-    <string name="models_family_moss">Около 10 ГБ. 8 Gen 2 или новее (ниже 8 Gen 3 медленнее и экспериментально). Тщательная, детальная модель с 8-шаговым ускорением, которое применяется всегда. С 4 шагами около 30 секунд на 1024x1024 на 8 Elite. Текст в изображение, изображение в изображение и инпейнт. На 8 Gen 1 и 8+ Gen 1 MOSS-Image SFT работает на NPU через ядра HexAnima: при первом запуске создаётся копия модели на 12 ГБ (несколько минут, один раз; всего около 22 ГБ), и она читается потоком, поэтому подойдут и телефоны с 8 ГБ. Используйте Wi-Fi.</string>
+    <string name="models_family_moss">Около 10 ГБ. 8 Gen 2 или новее (ниже 8 Gen 3 медленнее и экспериментально). Тщательная, детальная модель. MOSS-Image SFT рисует за 4 шага, около 30 секунд на 1024x1024 на 8 Elite; для 6–8 шагов нужна ещё небольшая загрузка. Выбор рядом с кнопкой запуска. Текст в изображение, изображение в изображение и инпейнт. На 8 Gen 1 и 8+ Gen 1 MOSS-Image SFT работает на NPU через ядра HexAnima: при первом запуске создаётся копия модели на 12 ГБ (несколько минут, один раз; всего около 22 ГБ), и она читается потоком, поэтому подойдут и телефоны с 8 ГБ. Используйте Wi-Fi.</string>
     <string name="models_family_ideogram">Около 11,6 ГБ. Телефоны с 12 ГБ и больше, 8 Elite или новее. Лучше всех пишет читаемый текст на картинке: вывески, постеры, надписи. 8-шаговое ускорение применяется всегда. Около 4 минут при 768x768 на 8 Elite. Только текст в изображение. Только некоммерческое использование (лицензия Ideogram). Используйте Wi-Fi.</string>
     <string name="models_family_flux3">Около 6,2 ГБ. 8 Gen 3 или новее. Новейшая модель Black Forest Labs: чёткие детали и точное следование промпту, 16 шагов. Около 45 секунд на 512x512 и 2 минуты на 1024x1024 на 8 Elite. Текст в изображение и редактирование фото. Лицензия FLUX Kommunity License. Используйте Wi-Fi.</string>
     <string name="models_family_flux1">Около 10,8 ГБ. Телефоны от 12 ГБ, 8 Elite или новее. FLUX.1 dev от Black Forest Labs: около 4 минут при 512x512 и 6 минут при 1024x1024, 20 шагов. Текст в изображение, изображение в изображение и инпейнт. FLUX.1 Krea dev, модель BFL для естественных фотографий, ещё 6,8 ГБ рядом с dev. FLUX.1 Fill dev, модель BFL для инпейнта, ещё 6,8 ГБ рядом с dev: она видит дыру, которую заполняет, и новое совпадает с окружением (только инпейнт). Только для некоммерческого использования.</string>
@@ -808,7 +820,6 @@
     <string name="not_on_chip">Пока не работает на %1$s</string>
     <string name="wan_int8_experimental">На %1$s экспериментально: проверено на другом телефоне, настроенном работать как он, но ещё не на настоящем</string>
     <string name="moss_q8_note">Детали чище, чем у обычной SFT. Загрузка 5,7 ГБ вместо 3,2 ГБ, а первый запуск создаёт ещё копию на 12,2 ГБ. На настоящем 8 Gen 1 пока не проверено</string>
-    <string name="moss_fast_note">До 3 секунд быстрее на картинку, чем ваша 4-шаговая модель, и на 1,2 ГБ меньше. Загрузка 3,2 ГБ. При том же сиде детали немного другие. После загрузки 4-шаговую модель можно удалить</string>
     <string name="wan_gen1_note">На %1$s экспериментально: клипы из текста или картинки длиной до %2$s с; проверено на другом телефоне, настроенном работать как он, но ещё не на настоящем. Первый клип добавит копию модели для NPU, 5,1 ГБ</string>
     <string name="moss_experimental">На %1$s экспериментально: на настоящем ещё не запускалось</string>
     <string name="wan_int8_blocked">Для видео Wan на %1$s нужен 8-битный режим NPU, а он выключен или не прошёл проверку на этом телефоне</string>
@@ -1633,7 +1644,7 @@
     <string name="flows_section_edit">Редактирование</string>
     <string name="flows_section_video">Видео</string>
     <string name="search_clear">Очистить поиск</string>
-    <string name="mb_moss_speed">Ускорение до 8 шагов</string>
+    <string name="mb_moss_speed">Ускорение</string>
     <string name="mb_badge_8steps">8 шагов</string>
     <string name="picture_cd_save_frame">Сохранить этот кадр в галерею</string>
     <string name="clip_frame_saved">Кадр сохранён в галерею</string>
@@ -1691,7 +1702,7 @@
     <string name="run_frames_kept">Клип отрендерен, его кадры хранятся сутки или до очистки временных файлов. Нажмите «Запуск» ещё раз, чтобы закончить его без нового рендера</string>
     <string name="interp_about">Удваивает частоту кадров клипа Wan, добавляя новый кадр между каждой парой, для переключателя «Плавное движение» на видеоузлах (IFRNet, MIT).</string>
     <string name="models_delete_interp_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ. Видеоузел с включённым плавным движением снова попросит её.</string>
-    <string name="whole_body_about">Считывает тело, руки и лицо людей (DWPose, Apache 2.0): для openpose в Swap-моделях и с каждого кадра для режима Поза в Переносе движения.</string>
+    <string name="whole_body_about">Считывает тело, руки и лицо людей (DWPose, Apache 2.0): для ControlNet openpose и с каждого кадра для режима Поза в Переносе движения.</string>
     <string name="models_delete_whole_body_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ. Перенос движения в режиме Поза и openpose с руками и лицом снова попросят её.</string>
     <string name="snapref_about">Позволяет Anima нарисовать персонажа по одной картинке, без LoRA (SnapRef v3 от 0ppxnhximxr, лицензия CircleStone Non-Commercial: не для коммерческого использования).</string>
     <string name="models_delete_snapref_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ. Anima запросит его снова, когда вы дадите ей картинку персонажа.</string>
@@ -1964,4 +1975,23 @@
     <string name="start_model_picture">Картинки %1$s</string>
     <string name="start_model_picture_time">%1$s примерно за %2$d с</string>
     <string name="app_name">Nightmare</string>
+    <string name="bar_steps_route">Шагов: %1$d · %2$s</string>
+    <string name="bar_steps">Шагов: %1$d</string>
+    <string name="mode_tab_steps">Шаги</string>
+    <string name="mode_tab_run_on">Где запускать</string>
+    <string name="mode_download">Загрузить %1$s</string>
+    <string name="mode_downloading" formatted="false">Загрузка, %1$d%%</string>
+    <string name="mode_ask_title">Перейти на «%1$s»?</string>
+    <string name="mode_ask_use">Взять новые: шагов %1$d, CFG %2$s</string>
+    <string name="mode_ask_keep">Оставить мои: шагов %1$d, CFG %2$s</string>
+    <string name="mode_steps_changed">Шаги: с %1$d на %2$d</string>
+    <string name="mode_cfg_changed">CFG: с %1$s на %2$s</string>
+    <string name="mode_4_steps">4 шага</string>
+    <string name="mode_4_steps_detail">Ждать примерно вдвое меньше, чем с 8 шагами.</string>
+    <string name="mode_8_steps">От 6 до 8 шагов</string>
+    <string name="mode_8_steps_detail">Медленнее 4 шагов, с другой LoRA ускорения.</string>
+    <string name="mode_full">Полный</string>
+    <string name="mode_full_detail">Без LoRA ускорения, 25 шагов. Здесь работает негативный промпт. Намного медленнее остальных.</string>
+    <string name="mode_fast">4 шага, Fast</string>
+    <string name="mode_fast_detail" formatted="false">Примерно на 10 % быстрее 4 шагов, с отдельным файлом. При том же сиде детали немного другие.</string>
 </resources>
