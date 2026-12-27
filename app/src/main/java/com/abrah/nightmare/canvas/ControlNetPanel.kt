@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,8 +58,7 @@ internal fun rememberFramedPhoto(node: Node, type: NodeType?, photo: ImageBitmap
  * ⭐⭐ The RENDER's shape ([SdSampler.swapAspect]) and the inpaint crop's √2
  * zoom-out (the user's call, 2026-10-08) — [com.abrah.nightmare.PadRule.PAD]:
  * the bars are real pixels, black, as the hint and the reference send them.
- * ⚠ An untouched region (the whole picture) opens as the whole picture fitted
- * in that shape ([wholePhotoFraming]) — what the run reads for it.
+ * ⚠ An untouched region (the whole picture) opens as what the run reads for it ([pictureRegion]).
  */
 @Composable
 internal fun PictureCrop(
@@ -88,9 +88,49 @@ internal fun PictureCrop(
     }
 }
 
-/** ⭐ A ControlNet / IP-Adapter region as framed: the untouched whole picture is the picture fitted in [aspect]. */
+/**
+ * ⭐ A ControlNet picture's region as framed: an untouched one fills the render's shape with its middle, no bars (the user, 2026-12-28:
+ * the black bars of a fitted one went to the ControlNet as "nothing here").
+ */
 internal fun pictureRegion(rect: CropRect, srcW: Int, srcH: Int, aspect: Float): CropRect =
-    if (rect == CropRect.WHOLE) wholePhotoFraming(srcW, srcH, aspect, com.abrah.nightmare.PadRule.PAD) else rect
+    if (rect == CropRect.WHOLE) wholePhotoFraming(srcW, srcH, aspect, com.abrah.nightmare.PadRule.NEVER) else rect
+
+/**
+ * ⭐ What IP-Adapter reads of its picture: a square, with no bars. Untouched, that is the middle of a wide picture and the TOP of a
+ * tall one, where the head is: the middle square of a 9:16 portrait drops its first 22%, the face with it.
+ */
+internal fun referenceRegion(rect: CropRect, srcW: Int, srcH: Int): CropRect =
+    if (rect != CropRect.WHOLE) rect else wholePhotoFraming(srcW, srcH, 1f, com.abrah.nightmare.PadRule.NEVER).copy(y = 0f)
+
+/** …and the shape its crop window keeps: that square, or the render's shape a crop saved before 1.6.489 has. */
+internal fun referenceAspect(rect: CropRect, srcW: Int, srcH: Int): Float {
+    if (rect == CropRect.WHOLE || rect.h <= 0f || srcH <= 0) return 1f
+    val a = rect.w * srcW / (rect.h * srcH)
+    // ⚠ The stored numbers are rounded, so a square one is not exactly 1.
+    return if (a in 0.98f..1.02f) 1f else a
+}
+
+/** ⭐ The two places any picture comes from, as [PictureSources] cells. */
+@Composable
+internal fun photoAndFileSources(pick: ImagePick): List<PictureSource> = listOf(
+    PictureSource(R.string.pick_photos_title, R.string.pick_photos_sub, pick.photos) { SourceIcon(androidx.compose.ui.res.painterResource(R.drawable.ic_gallery)) },
+    PictureSource(R.string.pick_files_title, R.string.pick_files_sub, pick.files) {
+        SourceIcon(androidx.compose.ui.graphics.vector.rememberVectorPainter(com.abrah.nightmare.ui.FolderIcon))
+    },
+)
+
+/**
+ * ⭐ The row of a picture a tool reads, the Image node's own: photos and files replace it, the bin takes it out, which switches the
+ * tool off ([controlOff], [ipOff]). Null [pick] = nothing but the bin. ⚠ It wraps: Crop does not fit beside three tiles at 320 dp.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun PictureInUse(pick: ImagePick?, onClear: () -> Unit, cropping: Boolean, onCrop: (() -> Unit)?) {
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (pick == null) RemovePictureTile(onClear) else ImageActions(onPick = pick, onClear = onClear, tiles = true)
+        onCrop?.let { StudioOutlinedButton(onClick = it) { Text(stringResource(if (cropping) R.string.crop_done else R.string.crop)) } }
+    }
+}
 
 /**
  * ⭐ A Models, Tools download as a panel offers it. ⚠ One object, not three parameters: every parameter of the node page's body
@@ -108,7 +148,11 @@ internal fun controlNetAbout(id: String): Int = when {
 }
 
 /** What the ControlNet tile shows: the hint, or which estimator it is waiting for. */
-internal class ControlHint(val bitmap: ImageBitmap?, val missing: String?)
+internal class ControlHint(
+    val bitmap: ImageBitmap?, val missing: String?,
+    /** ⭐ [SwapInputs.Hint.nobody], and [SwapInputs.Hint.ready]. */
+    val nobody: Boolean = false, val ready: Boolean = false,
+)
 
 /**
  * ⭐⭐ The hint an SD 1.5 Swap node's ControlNet will see, made by the SAME
@@ -151,7 +195,7 @@ internal fun rememberControlHint(
         val picked = if (wired == null) uri.takeIf { it.isNotBlank() }?.let { AddObjects.load(ctx, it) } else null
         val made = SdSampler.controlHintFor(ctx, node, live, wired?.asAndroidBitmap(), photo?.asAndroidBitmap(), picked)
             ?: return@rememberOffMain null
-        ControlHint(made.bitmap?.asImageBitmap(), made.missing)
+        ControlHint(made.bitmap?.asImageBitmap(), made.missing, made.nobody, made.ready)
     }
 }
 
@@ -194,30 +238,58 @@ internal fun ControlNetPanel(
 ) {
     val ctx = LocalContext.current
     val live = com.abrah.nightmare.applyDefaults(type?.widgets.orEmpty(), node)
-    val cn = live[SdSampler.CONTROLNET].orEmpty().ifBlank { SwapInputs.NONE }
     val uri = live[SdSampler.CONTROL_IMAGE].orEmpty()
-    // ⭐ A pick lands in the wired image node, or a new one (`SwapWiring.kt`).
-    val pick = rememberImagePick { onSetParam(SdSampler.CONTROL_IMAGE, it) }
     val fromPhoto = SdSampler.controlIsPhoto(node)
     val family = (type as? SdSampler)?.family
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var cropping by androidx.compose.runtime.saveable.rememberSaveable(node.id) {
         androidx.compose.runtime.mutableStateOf(false)
     }
+    // ⭐⭐ ControlNet is OFF exactly when it has no picture (the user, 2026-12-28), so None is not a choice: until there is one, the
+    // kind tapped is only remembered here, and the first picture switches it on ([swapWired] wires it).
+    val stored = live[SdSampler.CONTROLNET].orEmpty()
+    val none = stored !in SwapInputs.kindsFor(family) || (wired == null && uri.isBlank() && !(fromPhoto && photo != null))
+    // ⚠ One that is on is always among them, a saved flow's pose from a photo on Anima too.
+    val kinds = SwapInputs.offeredFor(family, node).let { if (none || stored in it) it else it + stored }
+    // ⭐ On Anima a photo is depth's and a ready pose is the pose's, so the two never share a picture: tapping the other kind shows
+    // what it can take, and the picture in use stays until another is picked.
+    val anima = family == com.abrah.nightmare.Family.ANIMA_DIT
+    // ⭐ …and a ready pose is a pose on every model: under Depth or Canny it was read as a photo of a stick figure.
+    val posed = readyPoseOf(LocalControlUri.current)
+    val apart = anima || posed != null
+    var chosen by androidx.compose.runtime.saveable.rememberSaveable(node.id) { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val cn = chosen?.takeIf { it in kinds } ?: stored.takeIf { it in kinds } ?: kinds.first()
+    /** ⚠ …so "off" is also the kind being looked at having no picture yet. */
+    val off = none || cn != stored
+    val poseOnly = anima && cn == SwapInputs.OPENPOSE
+    val land = { picture: String ->
+        chosen = null
+        if (stored != cn) onSetParam(SdSampler.CONTROLNET, cn)
+        onSetParam(SdSampler.CONTROL_IMAGE, picture)
+    }
+    // ⭐ A pick lands in the wired image node, or a new one (`SwapWiring.kt`).
+    val pick = rememberImagePick(onPicked = land)
     // ⚠⚠ NOT `verticalScroll`: the popup body already scrolls its panel, and a
     // scrolling column inside it crashes the tab on open (the golden caught it).
     Column(
         Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        val pose = stringResource(R.string.cn_pose)
         Chooser(
             label = stringResource(R.string.cn_label),
-            hint = stringResource(if (SwapInputs.CANNY in SwapInputs.typesFor(family)) R.string.cn_hint else R.string.cn_hint_anima),
-            options = SwapInputs.typesFor(family),
-            current = cn,
-            onPick = { onSetParam(SdSampler.CONTROLNET, it) },
+            hint = stringResource(when (cn) {
+                SwapInputs.CANNY -> R.string.cn_kind_canny
+                SwapInputs.OPENPOSE -> if (anima) R.string.cn_kind_pose else R.string.cn_kind_openpose
+                else -> R.string.cn_kind_depth
+            }),
+            options = kinds.map { if (anima && it == SwapInputs.OPENPOSE) pose else it },
+            current = if (poseOnly) pose else cn,
+            onPick = { label ->
+                val kind = if (label == pose) SwapInputs.OPENPOSE else label
+                if (none || apart) chosen = kind else onSetParam(SdSampler.CONTROLNET, kind)
+            },
         )
-        if (cn == SwapInputs.NONE) return@Column
         // ⭐ The ControlNet itself: downloaded HERE when missing (`docs/UI.md` §8.1),
         // or said plainly when no build exists for this phone's chip.
         // ⭐ SDXL Swap's own ControlNet (`sdxl_<type>`), SD 1.5's by its bare type.
@@ -230,9 +302,12 @@ internal fun ControlNetPanel(
                 com.abrah.nightmare.ControlNetCatalog.buildFor(cnId) == null
             ) {
                 ErrorNotice(stringResource(R.string.cn_not_for_chip, cn))
+                // ⚠ Nothing below would do anything here; a picture already in can still go.
+                if (!off) PictureInUse(null, onClear = { onSetParam(SdSampler.CONTROLNET, SwapInputs.NONE) }, false, null)
+                return@Column
             }
         } else if (!cnRow.installed || cnRow.progress != null) {
-            ErrorNotice(stringResource(R.string.cn_not_installed, cn))
+            ErrorNotice(stringResource(R.string.cn_not_installed, if (anima) "Anima" else cn))
             com.abrah.nightmare.ui.ToolCard(
                 row = cnRow,
                 busy = busy,
@@ -244,22 +319,22 @@ internal fun ControlNetPanel(
         }
         // ⭐ Ready figures, the same eight for every model. The skeleton is drawn at the hint's own size, so it goes in pixel for pixel.
         val saveFailed = stringResource(R.string.save_failed)
-        if (cn == SwapInputs.OPENPOSE) ReadyPoseRow { pose ->
-            val aspect = SdSampler.swapAspect(node, live)
-            val (w, h) = SwapInputs.aspectBox(if (family == com.abrah.nightmare.Family.SD15_SWAP) SwapInputs.SIZE else 1024, aspect)
+        // ⚠ Text to image only ([readyPosesFor]).
+        if (cn == SwapInputs.OPENPOSE && readyPosesFor(node)) ReadyPoseRow(posed.takeUnless { off }) { pose ->
+            val (w, h) = readyPoseSize(node, live)
             scope.launch {
                 val made = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { readyPosePicture(ctx, pose, w, h) } }
                 made.onSuccess {
                     cropping = false
                     // ⚠ The whole figure: the crop of the picture before it is not this one's.
                     onSetParams(CropRect.WHOLE.asCtlParams().toMap())
-                    onSetParam(SdSampler.CONTROL_IMAGE, it)
+                    land(it)
                 }.onFailure { android.widget.Toast.makeText(ctx, saveFailed.format(it.message), android.widget.Toast.LENGTH_SHORT).show() }
             }
         }
         // ⭐ What reads the pose out of a photo (GitHub #214): the labels say what each one reads.
         val whole = cn == SwapInputs.OPENPOSE && live[SdSampler.POSE_DETECTOR] == SwapInputs.POSE_WHOLE
-        if (cn == SwapInputs.OPENPOSE && type?.widgets?.any { it.name == SdSampler.POSE_DETECTOR } == true) {
+        if (cn == SwapInputs.OPENPOSE && !anima && (off || hint?.ready != true) && type?.widgets?.any { it.name == SdSampler.POSE_DETECTOR } == true) {
             val body = stringResource(R.string.cn_pose_body)
             val wholeLabel = stringResource(R.string.cn_pose_whole)
             Chooser(
@@ -270,45 +345,31 @@ internal fun ControlNetPanel(
                 onPick = { onSetParam(SdSampler.POSE_DETECTOR, if (it == wholeLabel) SwapInputs.POSE_WHOLE else SwapInputs.POSE_BODY) },
             )
         }
-        type?.widgets?.firstOrNull { it.name == SdSampler.CONTROL_STRENGTH }?.let { w ->
+        if (!off) type?.widgets?.firstOrNull { it.name == SdSampler.CONTROL_STRENGTH }?.let { w ->
             SliderRow(
                 widget = w,
                 current = live[w.name].orEmpty(),
                 onSet = { onSetParam(w.name, it) },
             )
         }
-        when {
-            wired != null -> Text(
-                stringResource(R.string.cn_from_wire),
-                style = NoteTextStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            uri.isBlank() && photo != null -> Text(
-                stringResource(R.string.cn_from_photo),
-                style = NoteTextStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        // ⭐⭐ Always offered, wired or not (2026-10-01): Replace writes into the
-        // wired picture node — or a new one, when the wire is the node's own
-        // photo — and Clear unwires it. Crop is the picture's own region, for
-        // any picture that is not the photo.
-        val own = (wired != null && !fromPhoto) || uri.isNotBlank()
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // ⚠ Destructive first, primary last (`docs/UI.md` §8.1).
-            if (own) {
-                StudioOutlinedButton(onClick = { onSetParam(SdSampler.CONTROL_IMAGE, ""); cropping = false }) {
-                    Text(stringResource(R.string.cn_clear))
-                }
-            }
-            if (wired != null && !fromPhoto) {
-                StudioOutlinedButton(onClick = { cropping = !cropping }) {
-                    Text(stringResource(if (cropping) R.string.crop_done else R.string.crop))
-                }
-            }
-            StudioButton(onClick = pick) {
-                Text(stringResource(if (!own) R.string.cn_pick else R.string.cn_replace))
-            }
+        if (off && !poseOnly) {
+            // ⭐ Where the picture can come from, the empty Image node's cells; the node's own photo first where it has one.
+            val own = photo?.takeIf { "image" in node.inputs }
+            PictureSources(listOfNotNull(
+                own?.let { p ->
+                    PictureSource(R.string.cn_use_photo, R.string.cn_use_photo_sub, {
+                        // ⚠ Off first: an empty picture node still wired in would keep the photo out.
+                        onSetParam(SdSampler.CONTROLNET, SwapInputs.NONE); onSetParam(SdSampler.CONTROLNET, cn); chosen = null
+                    }) {
+                        Image(p, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(28.dp).clip(RoundedCornerShape(4.dp)))
+                    }
+                },
+            ) + photoAndFileSources(pick))
+        } else if (!off) {
+            if (fromPhoto) Text(stringResource(R.string.cn_from_photo), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // ⚠ No photo for Anima's pose, and nothing to crop on a ready one: another pose is a tap above.
+            PictureInUse(pick.takeUnless { poseOnly }, onClear = { cropping = false; onSetParam(SdSampler.CONTROLNET, SwapInputs.NONE) },
+                cropping, onCrop = { cropping = !cropping }.takeIf { wired != null && !fromPhoto && posed == null })
         }
         if (cropping && wired != null && !fromPhoto) {
             PictureCrop(
@@ -343,7 +404,9 @@ internal fun ControlNetPanel(
                 )
             }
         }
-        val shown = hint?.bitmap
+        // ⚠ Not while it is off: the hint of a picture just taken out may still be on its way out.
+        val shown = hint?.bitmap?.takeUnless { off }
+        if (!off && hint?.nobody == true) ErrorNotice(stringResource(R.string.cn_nobody))
         if (shown != null) {
             Text(stringResource(R.string.cn_sees), style = MaterialTheme.typography.titleSmall)
             // ⭐ ⬇ Save the map itself — a canny / depth / pose picture is worth
@@ -365,7 +428,7 @@ internal fun ControlNetPanel(
                                 runCatching {
                                     com.abrah.nightmare.ImageSaver.saveBitmap(
                                         ctx, shown.asAndroidBitmap(),
-                                        "nightmare-control-$cn-" + System.currentTimeMillis(),
+                                        "nightmare-control-${if (anima) SwapInputs.DEPTH else cn}-" + System.currentTimeMillis(),
                                     )
                                 }
                             }
@@ -392,19 +455,6 @@ internal fun ControlNetPanel(
                     .aspectRatio(shown.width.toFloat() / shown.height)
                     .clip(RoundedCornerShape(10.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
-            )
-        } else if (wired == null && uri.isBlank() && photo == null) {
-            Text(
-                stringResource(
-                    when (cn) {
-                        SwapInputs.CANNY -> R.string.cn_no_picture_photo
-                        SwapInputs.OPENPOSE -> R.string.cn_no_picture_pose
-                        SwapInputs.DEPTH -> R.string.cn_no_picture_depth
-                        else -> R.string.cn_no_picture_hint
-                    },
-                ),
-                style = NoteTextStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

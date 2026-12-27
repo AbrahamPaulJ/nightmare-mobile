@@ -158,6 +158,8 @@ internal data class EditorTile(
      * the same as a null [thumb], which is also "still drawing".
      */
     val empty: Boolean = false,
+    /** ⭐ Nothing to show until something is downloaded, which its tab offers: the download arrow, not a grey slot that reads as still drawing. */
+    val waits: Boolean = false,
     /**
      * ⭐ Why this model cannot use it ([com.abrah.nightmare.ModelFeatures.missingReason]):
      * the tile is drawn dimmed and its tab shows this sentence instead of [panel].
@@ -353,8 +355,27 @@ internal fun InpaintEditors(
     if (tiles.isEmpty()) return
     val tabs = tiles.filter { it.onTap == null }
     val labels = tabs.map { it.label }
+    // ⭐⭐ A tile with a picture is as tall as its picture; one still EMPTY is a line of one control's height (the user, 2026-12-28:
+    // "dont use up all this height"). Beside pictures the empty ones share one column, so the row grows no taller for them.
+    val (empty, filled) = tiles.partition { it.thumb == null && it.empty }
+    val openTile: (EditorTile) -> Unit = { tile -> tile.onTap?.invoke() ?: run { open = tabs.indexOf(tile) } }
+    val emptyLines: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            empty.chunked(2).forEach { two ->
+                Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    two.forEach { EmptyPictureRow(it.label, Modifier.weight(1f).fillMaxHeight(), it.unavailable != null) { openTile(it) } }
+                }
+            }
+        }
+    }
+    if (filled.isEmpty()) emptyLines()
+    else androidx.compose.foundation.layout.BoxWithConstraints { val wide = maxWidth; Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // ⚠ Every picture keeps the width of its own name ("ControlNet" broke in two at 320 dp). Where a whole line beside them leaves less,
+    // the empty ones take a picture's own share, name above a plus; where even that is too narrow they go below.
+    val lines = filled.size <= empty.size || wide >= 80.dp * filled.size + 12.dp * filled.size + 120.dp
+    val beside = lines || (wide - 12.dp * filled.size) / (filled.size + 1) >= 78.dp
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        tiles.forEach { tile ->
+        filled.forEach { tile ->
             Column(
                 // ⚠ Dimmed, never removed (`docs/UI.md` §8.18): still tappable — it opens on the reason.
                 Modifier.weight(1f).then(if (tile.unavailable != null) Modifier.alpha(0.38f) else Modifier),
@@ -379,20 +400,11 @@ internal fun InpaintEditors(
                         .aspectRatio(outAspect)
                         .clip(RoundedCornerShape(10.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable { tile.onTap?.invoke() ?: run { open = tabs.indexOf(tile) } }
+                        .clickable { openTile(tile) }
                 val thumb = tile.thumb
-                if (thumb == null && tile.empty) {
-                    val choose = rememberIconHint(stringResource(R.string.inspector_cd_choose_tile, tile.label))
-                    Box(Modifier.iconHint(choose).then(thumbModifier), contentAlignment = Alignment.Center) {
-                        IconHintBubble(choose)
-                        Icon(
-                            Icons.Filled.Add,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(36.dp),
-                        )
-                    }
-                } else if (thumb == null) Box(thumbModifier)
+                if (thumb == null) Box(thumbModifier, contentAlignment = Alignment.Center) {
+                    if (tile.waits) Icon(com.abrah.nightmare.ui.DownloadIcon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp))
+                }
                 else androidx.compose.foundation.Image(
                     bitmap = thumb,
                     contentDescription = stringResource(R.string.inspector_cd_edit_tile, tile.label.lowercase()),
@@ -401,11 +413,20 @@ internal fun InpaintEditors(
                 )
             }
         }
+        if (empty.isNotEmpty() && beside) Column(
+            // ⚠ Never narrower than "IP-Adapter" and its plus: beside three pictures an equal share was 45 dp on a small phone.
+            if (filled.size <= empty.size) Modifier.weight(empty.size.toFloat()) else if (lines) Modifier.width(120.dp) else Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            empty.forEach { EmptyPictureRow(it.label, Modifier.fillMaxWidth(), it.unavailable != null, stacked = !lines) { openTile(it) } }
+        }
         // ⚠⚠ The SAME half width when there is only one tile. Drawn full
         // width, a lone Crop preview looked exactly like the inline crop editor
         // it replaced, and read as "no popup" on the phone (2026-09-17).
         if (tiles.size == 1) Spacer(Modifier.weight(1f))
     }
+    if (empty.isNotEmpty() && !beside) emptyLines()
+    } }
     // ⚠ Clamped: the tile list shrinks the moment a wire is pulled, and an
     // index kept across that would open a tab that is no longer there.
     if (tabs.isEmpty()) return
@@ -425,6 +446,37 @@ internal fun InpaintEditors(
     val dialogH = rememberDialogHeight()
     com.abrah.nightmare.ui.PullDownSheet(onDismiss = { open = null }) {
         Box(Modifier.fillMaxWidth().height(dialogH * 0.92f)) { body() }
+    }
+}
+
+/**
+ * ⭐⭐ A picture input with no picture yet: its name and a plus on one line, the whole of it the target. ONE function for every such
+ * place (the tiles above, a DiT edit's [ReferencesRow]). [dim] is an input this model cannot use, still tappable for the reason.
+ */
+@Composable
+internal fun EmptyPictureRow(
+    label: String, modifier: Modifier = Modifier, dim: Boolean = false,
+    /** ⭐ The name above the plus, as a picture's stands above it: for a place too narrow for both on one line. */
+    stacked: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val choose = rememberIconHint(stringResource(R.string.inspector_cd_choose_tile, label))
+    Box(modifier.alpha(if (dim) 0.38f else 1f).iconHint(choose)) {
+        IconHintBubble(choose)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (stacked) Text(label, style = MaterialTheme.typography.titleSmall)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(com.abrah.nightmare.ui.Radius.control))
+                .border(1.dp, MaterialTheme.studio.controlBorder, RoundedCornerShape(com.abrah.nightmare.ui.Radius.control))
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!stacked) Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        }
+        }
     }
 }
 
@@ -1687,7 +1739,7 @@ internal fun DrawControls(
     if (uri.isBlank() && drawing.isBlank()) return
     if (buttons) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (uri.isNotBlank()) {
-            com.abrah.nightmare.ui.LabeledAction(Icons.Filled.Edit, stringResource(R.string.draw_on_picture), { open = true })
+            com.abrah.nightmare.ui.LabeledAction(com.abrah.nightmare.ui.EaselIcon, stringResource(R.string.draw_on_picture), { open = true })
         }
         if (drawing.isNotBlank()) {
             com.abrah.nightmare.ui.LabeledAction(Icons.Filled.Delete, stringResource(R.string.draw_clear_drawing), { onSaveDrawing(null) })

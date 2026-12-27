@@ -89,13 +89,15 @@ internal fun ReferencesRow(
     val pickReplace = rememberImagePick { uri -> replacing?.let { onReplace(it, uri) }; replacing = null }
     val full = stringResource(R.string.references_full, com.abrah.nightmare.SdSampler.MAX_REFERENCES)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(R.string.references_title), style = MaterialTheme.typography.titleSmall)
+        // ⭐ None yet: one line, as every empty picture ([EmptyPictureRow]).
+        if (slots.isEmpty()) EmptyPictureRow(stringResource(R.string.references_title), dim = roomless != null) { if (roomless != null) onToast(roomless) else pickNew() }
+        else Text(stringResource(R.string.references_title), style = MaterialTheme.typography.titleSmall)
         Text(
             stringResource(R.string.references_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (slots.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             slots.forEachIndexed { i, s ->
                 Box(
                     Modifier.size(64.dp).clip(RoundedCornerShape(10.dp))

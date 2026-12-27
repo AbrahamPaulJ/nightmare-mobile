@@ -51,6 +51,8 @@ object InfoKnobs {
         val padded: Boolean = false,
         val colours: Boolean = false,
         val features: Set<String>? = null,
+        /** The ControlNet's picture is a ready pose, which no detector read ([com.abrah.nightmare.canvas.readyPoseOf]). */
+        val readyPose: Boolean = false,
     )
 
     /** Written by the caller itself, not by this rule. */
@@ -117,7 +119,7 @@ object InfoKnobs {
             SdSampler.CONTROL_STRENGTH, SdSampler.CONTROL_IMAGE ->
                 cn && p[SdSampler.CONTROLNET].orEmpty().ifBlank { SwapInputs.NONE } != SwapInputs.NONE
             // ⚠ Only openpose reads a pose out of the photo.
-            SdSampler.POSE_DETECTOR -> cn && p[SdSampler.CONTROLNET] == SwapInputs.OPENPOSE
+            SdSampler.POSE_DETECTOR -> cn && !f.readyPose && p[SdSampler.CONTROLNET] == SwapInputs.OPENPOSE
             // ⚠ IP-Adapter reads a reference, wired or picked, and nothing without one.
             SdSampler.IP_ADAPTER -> ip && ipReference
             SdSampler.IP_SCALE, SdSampler.IP_IMAGE -> ip && ipReference && p[SdSampler.IP_ADAPTER] != IpAdapter.NONE

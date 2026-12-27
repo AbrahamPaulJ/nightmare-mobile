@@ -490,6 +490,8 @@ fun NodeInspector(
         val clipNoUpscale = if (node.type == com.abrah.nightmare.MediaOutputNode.name &&
             com.abrah.nightmare.MediaOutputNode.takesVideo(state.workflow.graph, node, types)
         ) stringResource(R.string.output_clip_no_upscale) else null
+        val controlUri = node.inputs[com.abrah.nightmare.SdSampler.CONTROL]?.node?.let { state.workflow.graph.byId[it] }?.params?.get("uri").orEmpty()
+        androidx.compose.runtime.CompositionLocalProvider(LocalControlUri provides controlUri) {
         NodeInspectorBody(
             nodeId, node, type, onSetParam, onSetParams, onEditMask, onDelete,
             runFrame = runFrame,
@@ -819,6 +821,7 @@ fun NodeInspector(
                 } else null,
             onInfo = detailsOf?.takeIf { previewId != null }?.let { d -> { d(nodeId) } },
         )
+        }
         if (showingBeforeInfo && detailsOf != null) {
             com.abrah.nightmare.ui.ResultInfoDialog(detailsOf(nodeId)) {
                 showingBeforeInfo = false
@@ -2106,8 +2109,8 @@ internal fun NodeInspectorBody(
             )
         } else null
         // ⭐ "Empty" = switched off or no picture to read: a + rather than grey.
-        val cnOff = node.params[com.abrah.nightmare.SdSampler.CONTROLNET].orEmpty()
-            .ifBlank { com.abrah.nightmare.SwapInputs.NONE } == com.abrah.nightmare.SwapInputs.NONE
+        // ⚠ A type this family does not read is off too: the run ignores it ([com.abrah.nightmare.AnimaControl.kind]).
+        val cnOff = node.params[com.abrah.nightmare.SdSampler.CONTROLNET].orEmpty() !in com.abrah.nightmare.SwapInputs.kindsFor(swapFamily)
         val controlEmpty = cnOff || (controlSource == null && cropSource == null &&
             node.params[com.abrah.nightmare.SdSampler.CONTROL_IMAGE].isNullOrBlank())
         // ⭐⭐ What this conversion kept ([com.abrah.nightmare.ModelFeatures]): a dropped
@@ -2119,6 +2122,7 @@ internal fun NodeInspectorBody(
         val controlTile = if (!swap) null else EditorTile(
             androidx.compose.ui.res.stringResource(com.abrah.nightmare.R.string.cn_label), controlHint?.bitmap,
             empty = controlEmpty,
+            waits = controlHint?.missing != null,
             unavailable = cnMissing,
         ) {
             ControlNetPanel(
@@ -2145,7 +2149,6 @@ internal fun NodeInspectorBody(
                 node, type, refSource, ipSquare,
                 busy = busy, rows = cnRows,
                 onInstall = onInstallControlNet, onCancel = onCancelParser, onDelete = onDeleteControlNet,
-                photo = cropSource,
                 onSetParams = { onSetParams(nodeId, it) },
             ) { k, v -> onSetParam(nodeId, k, v) }
         }
@@ -2373,7 +2376,6 @@ internal fun NodeInspectorBody(
                 current = node.params["uri"].orEmpty(),
                 onPicked = { uri -> onSetParam(nodeId, "uri", uri) },
                 onClear = onClearImage,
-                emptyHeight = pictureCap(),
                 onBlank = { afterBlank = true; onBlankPicture() },
                 onDraw = { drawRequest++ },
                 onPickedMany = onPickPictures,

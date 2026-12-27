@@ -74,8 +74,11 @@ object IpAdapter {
      */
     const val NONE = "none"
 
-    /** ⭐ What the node's chooser offers: off, then the adapters ([adapterFor] picks the family's head). */
+    /** ⭐ What a node can hold: off, then the adapters ([adapterFor] picks the family's head). */
     val CHOICES = listOf(NONE, PLUS, FACE)
+
+    /** ⭐ …and what its tile offers: off is having no picture, not a choice (the user, 2026-12-28). */
+    val KINDS = listOf(PLUS, FACE)
 
     /** The token slots the template was built with. */
     const val TOKENS = 16

@@ -875,7 +875,15 @@ data class CanvasState(
                 ),
             ),
             message = null,
-        )
+        ).let { s ->
+            // ⭐ ControlNet back at none takes its picture along, as switching it off does ([controlOff]).
+            val n = s.workflow.graph.byId[nodeId]
+            if (n != null && com.abrah.nightmare.SdSampler.CONTROL in n.inputs && n.params[com.abrah.nightmare.SdSampler.CONTROLNET] == com.abrah.nightmare.SwapInputs.NONE) s.controlOff(nodeId) else s
+        }.let { s ->
+            // ⭐ …and IP-Adapter its own. ⚠ Its declared default is Plus, for flows older than None, so a reset says off itself.
+            val n = s.workflow.graph.byId[nodeId]
+            if (n != null && com.abrah.nightmare.SdSampler.isSwapType(n.type) && com.abrah.nightmare.SdSampler.IP_ADAPTER !in keep) s.ipOff(nodeId) else s
+        }
     }
 
     /**

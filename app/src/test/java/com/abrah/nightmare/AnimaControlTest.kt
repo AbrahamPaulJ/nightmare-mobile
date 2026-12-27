@@ -105,9 +105,9 @@ class AnimaControlTest {
     }
 
     @Test
-    fun `a wire into control reads a pose, and one into reference stays a character`() {
+    fun `a wire into control reads depth, and one into reference stays a character`() {
         val g = Graph(listOf(node(wires = sources(SdSampler.CONTROL to "p", "reference" to "p")), Node("p", "core.image")))
-        assertEquals("openpose", g.switchingOnFor("a", SdSampler.CONTROL).byId["a"]!!.params[SdSampler.CONTROLNET])
+        assertEquals("depth", g.switchingOnFor("a", SdSampler.CONTROL).byId["a"]!!.params[SdSampler.CONTROLNET])
         assertEquals(g, g.switchingOnFor("a", "reference"))
         val off = Graph(listOf(node(SdSampler.CONTROLNET to "depth")))
         assertEquals("none", off.switchingOffFor("a", SdSampler.CONTROL).byId["a"]!!.params[SdSampler.CONTROLNET])

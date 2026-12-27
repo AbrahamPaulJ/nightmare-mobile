@@ -15,41 +15,39 @@ them: **LoRA** in its settings, **ControlNet** and **IP-Adapter** as tiles besid
 
 ## ControlNet
 
-Pick a type (**canny**, **depth** or **openpose**) in the ControlNet tile. The picture it reads
-is **wired into the generator's `control` input** so you can see it on the canvas:
+ControlNet is on when it has a picture, and off when it has none. Tap the **ControlNet** line on the generator,
+pick a type (**canny**, **depth** or **openpose**), then where the picture comes from:
 
-- In **image to image**, the photo you are re-imagining is wired in. ControlNet follows it.
-- In **text to image**, a new **image** node appears, wired in; tap it (or **Choose picture**
-  in the tile) and pick the control picture.
+- **Choose from photos** or **Choose from files**, for a picture of its own.
+- **Use this photo**, in image to image and Inpaint: the photo you are working on. ControlNet follows its crop.
+- **Ready poses**, in text to image with **openpose**: eight figures, from standing to kneeling. Tap one; no photo
+  is needed.
 
-To use a **different** control picture, tap **Replace** in the tile, or change the picture on
-its image node on the canvas. Replace puts the picture into the control's own image node. It
-never changes a picture something else uses. Your img2img photo, or one image node you wired
-into both ControlNet and IP-Adapter: then a new image node takes the new picture. **Remove**
-empties the control's image node and keeps it, so the next picture goes back into it. Switch ControlNet to **none** and its wire and image node are removed
-(your img2img photo always stays).
+The picture is **wired into the generator's `control` input**, so you can see it on the canvas. A picture of its own
+gets its own image node.
 
-With **openpose**, the tile also has **Ready poses**: eight figures, from standing to kneeling. Tap one and it
-becomes the control picture; no photo is needed.
+Once there is a picture, the tile has the strength and the same buttons a photo has: **Photos** and **Files** choose
+another one, and the red bin takes it out, which switches ControlNet off. A new picture never changes one that
+something else uses, and the photo you are working on always stays.
 
 ### On Anima
 
-Anima has the same **ControlNet** tile, with **depth** and **openpose** (no canny). Its ControlNet reads depth,
-so for a pose the tile shows a plain figure in shades of grey instead of coloured lines. It is one download of
-596 MB for both, by [TaihoC](https://huggingface.co/TaihoC/Anima-ControlNet-VACE-Depth), for non-commercial
+Anima has the same **ControlNet** tile, with **Depth** and, in text to image, **Pose**. Depth takes a photo or a
+depth map and keeps what is near and what is far. Pose is for the eight ready poses: its ControlNet reads depth, so
+the tile shows a plain figure in shades of grey instead of coloured lines. It is one download of 568 MB for both, by
+[TaihoC](https://huggingface.co/TaihoC/Anima-ControlNet-VACE-Depth), for non-commercial
 use, and needs an 8 Gen 2 or newer (experimental below the 8 Elite). It goes together with a [character
 picture](character.md): that character, in this pose.
 
 ## IP-Adapter
 
-Pick **plus** (subject and style) or **face** in the IP-Adapter tile. A new **image** node is
-wired into the generator's `reference` input. Choose the reference picture there or with
-**Choose picture** in the tile. **none** switches it off again and removes that image node. While a
-tile has no picture it shows a **+**.
+IP-Adapter works the same way: on when it has a picture, off when it has none. Tap the **IP-Adapter** line, pick
+**plus** (subject and style) or **face**, then choose the picture from your photos or files. It gets its own image
+node, wired into the generator's `reference` input. The red bin takes it out again.
 
 You can also wire pictures in on the canvas: dragging an image into the generator's
 **reference** dot switches IP-Adapter on (Plus), and into **control** switches ControlNet on
-(canny, or openpose on Anima), if they were off. The generator node shows what the ControlNet sees, whether edges, a depth
+(canny, or depth on Anima), if they were off. The generator node shows what the ControlNet sees, whether edges, a depth
 map or a skeleton, next to its picture.
 
 ## Cropping a ControlNet or reference picture
@@ -58,10 +56,11 @@ When the picture is not your img2img photo, the tile has a **Crop** button. It o
 crop window as everywhere else: drag to move, pinch to zoom. It is shaped like the render, so change
 the generator's aspect ratio and the window (and a crop you made) follows. You can zoom *out*
 past the picture's edges, as in inpaint, to make its subject smaller; the empty part is sent
-black. Until you crop, the whole picture is used. In **image to image** your photo is drawn
-**underneath**, as it will be rendered, with the control or reference picture see-through on
-top, so you can line them up. **Done** closes it. IP-Adapter reads a square, so a crop that
-is not square reaches it with black bars above and below (or at the sides).
+black. Until you crop, a ControlNet picture fills the frame: its middle is used, and what does not fit is cut at the
+sides or at the top and bottom. In **image to image** your photo is drawn
+**underneath**, as it will be rendered, with the control picture see-through on
+top, so you can line them up. **Done** closes it. IP-Adapter reads a square, so its crop window is square: until you
+crop, it takes the middle of a wide picture and the top of a tall one, where the face usually is.
 
 An **empty** ControlNet or IP-Adapter picture does not stop a Run: the run log warns and
 renders without it. An empty image-to-image photo renders from the prompt alone (an inpaint

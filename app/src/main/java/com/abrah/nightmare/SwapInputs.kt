@@ -43,6 +43,17 @@ object SwapInputs {
     /** ⭐ …for a node of [family]: no edges for Anima, whose ControlNet reads depth ([AnimaControl]). */
     fun typesFor(family: Family?): List<String> = if (family == Family.ANIMA_DIT) TYPES - CANNY else TYPES
 
+    /** ⭐ …and what its tile offers: [NONE] is having no picture, not a choice (the user, 2026-12-28). */
+    fun kindsFor(family: Family?): List<String> = typesFor(family) - NONE
+
+    /**
+     * ⭐ …of those, what [node]'s tile lets a person choose. Anima reads depth, so a photo goes there through depth alone, in one
+     * step; its pose is for the ready poses, which are text to image's (the user, 2026-12-28: a pose found in a photo and then
+     * drawn as a grey figure stacked two sets of errors). ⚠ A flow or an API call that holds openpose with a photo still draws.
+     */
+    fun offeredFor(family: Family?, node: Node): List<String> =
+        if (family == Family.ANIMA_DIT && !com.abrah.nightmare.canvas.readyPosesFor(node)) kindsFor(family) - OPENPOSE else kindsFor(family)
+
     /**
      * ⭐ What reads the pose out of a photo (GitHub #214): [POSE_BODY] is MoveNet, the body's joints; [POSE_WHOLE] is DWPose,
      * body, hands and face, with a people finder of its own ([com.abrah.nightmare.pose.WholeBodyPose.skeleton]).
@@ -55,14 +66,23 @@ object SwapInputs {
     fun computes(type: String): Boolean = type == CANNY || type == OPENPOSE || type == DEPTH
 
     /** The node's crop window — [CropNode.render]'s params, normalised to the source. */
-    data class Frame(val x: Float, val y: Float, val w: Float, val h: Float, val pad: String?)
+    data class Frame(
+        val x: Float, val y: Float, val w: Float, val h: Float, val pad: String?,
+        /** ⭐ The whole picture here means its middle, filling the render's shape ([com.abrah.nightmare.canvas.pictureRegion]). */
+        val fill: Boolean = false,
+    )
 
     /**
      * What [hint] made. [bitmap] null with [missing] set: a photo whose kind
      * needs an estimator that is not installed ([OPENPOSE], [POSE_WHOLE] or [DEPTH]) — the
      * caller offers that download.
      */
-    class Hint(val bitmap: Bitmap?, val missing: String? = null)
+    class Hint(val bitmap: Bitmap?, val missing: String? = null,
+        /** ⭐ A photo in which no person was found: an all-black pose, which steers the picture by nothing. */
+        val nobody: Boolean = false,
+        /** ⭐ The picture was a skeleton or a depth map already ([isReady]): no detector read it. */
+        val ready: Boolean = false,
+    )
 
     /** ⭐ IP-Adapter's default strength — diffusers' examples use 0.5–0.7 for Plus. */
     const val IP_SCALE_DEFAULT = 0.6
@@ -113,11 +133,7 @@ object SwapInputs {
         poseDetector: String = POSE_BODY,
     ): Hint {
         val whole = type == OPENPOSE && poseDetector == POSE_WHOLE
-        val ready = when (type) {
-            OPENPOSE -> com.abrah.nightmare.pose.PoseDetector.looksLikeSkeleton(src)
-            DEPTH -> com.abrah.nightmare.pose.DepthEstimator.looksLikeDepthMap(src)
-            else -> true
-        }
+        val ready = type == CANNY || isReady(type, src)
         var missing = false
         fun transform(b: Bitmap): Bitmap? = when {
             type == CANNY -> cannyOf(b)
@@ -141,7 +157,7 @@ object SwapInputs {
         }
         if (piece == null || missing) return Hint(null, missing = if (whole) POSE_WHOLE else type)
         android.graphics.Canvas(out).drawBitmap(piece, p.left.toFloat(), p.top.toFloat(), null)
-        return Hint(out)
+        return Hint(out, nobody = type == OPENPOSE && !ready && allBlack(piece), ready = type != CANNY && ready)
     }
 
     /**
@@ -158,13 +174,14 @@ object SwapInputs {
         val top = (side - height) / 2
         if (type != OPENPOSE) {
             val square = hint(context, src, type, frame, side, aspect).let { it.bitmap ?: return it }
-            return Hint(if (width == height) square else Bitmap.createBitmap(square, left, top, width, height))
+            return Hint(if (width == height) square else Bitmap.createBitmap(square, left, top, width, height), ready = isReady(type, src))
         }
         val f = frame ?: WHOLE
         val at = placement(src.width, src.height, f, side, aspect)
             ?: return Hint(com.abrah.nightmare.pose.DepthFigure.render(emptyList(), width, height))
         // ⚠ The joints on the part of the picture that is in the frame, then moved to where that part lands.
-        val people = if (com.abrah.nightmare.pose.PoseDetector.looksLikeSkeleton(src)) {
+        val ready = isReady(type, src)
+        val people = if (ready) {
             com.abrah.nightmare.pose.SkeletonReader.people(src).map { p ->
                 p.moved({ x -> (x - at.part.x) / at.part.w }, { y -> (y - at.part.y) / at.part.h })
             }
@@ -178,7 +195,23 @@ object SwapInputs {
             } ?: return Hint(null, missing = if (whole) POSE_WHOLE else OPENPOSE)
         }
         val placed = people.map { p -> p.moved({ x -> (at.left - left + x * at.w) / width }, { y -> (at.top - top + y * at.h) / height }) }
-        return Hint(com.abrah.nightmare.pose.DepthFigure.render(placed, width, height))
+        return Hint(com.abrah.nightmare.pose.DepthFigure.render(placed, width, height), nobody = people.isEmpty(), ready = ready)
+    }
+
+    /** ⭐ Is [src] a finished skeleton or depth map, which goes in as it is? One answer for the hint, its tile and the run log. */
+    fun isReady(type: String, src: Bitmap): Boolean = when (type) {
+        OPENPOSE -> com.abrah.nightmare.pose.PoseDetector.looksLikeSkeleton(src)
+        DEPTH -> com.abrah.nightmare.pose.DepthEstimator.looksLikeDepthMap(src)
+        else -> false
+    }
+
+    private fun allBlack(b: Bitmap): Boolean {
+        val row = IntArray(b.width)
+        for (y in 0 until b.height) {
+            b.getPixels(row, 0, b.width, 0, y, b.width, 1)
+            if (row.any { it and 0xFFFFFF != 0 }) return false
+        }
+        return true
     }
 
     private val WHOLE = Frame(0f, 0f, 1f, 1f, null)
@@ -199,7 +232,10 @@ object SwapInputs {
      */
     internal class Placement(val part: Frame, val left: Int, val top: Int, val w: Int, val h: Int)
 
-    internal fun placement(srcW: Int, srcH: Int, frame: Frame, size: Int, aspect: Float): Placement? {
+    internal fun placement(srcW: Int, srcH: Int, given: Frame, size: Int, aspect: Float): Placement? {
+        val frame = if (!given.fill) given else com.abrah.nightmare.canvas.pictureRegion(
+            com.abrah.nightmare.canvas.CropRect(given.x, given.y, given.w, given.h), srcW, srcH, aspect,
+        ).let { Frame(it.x, it.y, it.w, it.h, given.pad) }
         val (bw, bh) = aspectBox(size, aspect)
         val pw = frame.w * srcW
         val ph = frame.h * srcH
@@ -232,37 +268,35 @@ object SwapInputs {
     /** ⭐ The hint's side: SD 1.5's ControlNet is a 512² graph, SDXL's a 1024² one (backend 023). */
     fun sizeFor(family: Family): Int = if (family == Family.SDXL_SWAP) 1024 else SIZE
 
-    /** What the run log says while the hint of [type] is made. */
-    fun saying(type: String): String = when (type) {
-        CANNY -> "finding the edges"
-        OPENPOSE -> "finding the pose"
-        DEPTH -> "finding the depth"
-        else -> "reading the $type hint"
-    }
+    /** What the run log says while the hint of [type] is made. ⚠ A [ready] skeleton or depth map is used, nothing is found in it. */
+    fun saying(context: Context, type: String, ready: Boolean): String = context.getString(when (type) {
+        CANNY -> R.string.run_cn_edges
+        OPENPOSE -> if (ready) R.string.run_cn_pose_ready else R.string.run_cn_pose
+        else -> if (ready) R.string.run_cn_depth_ready else R.string.run_cn_depth
+    })
 
-    fun noPicture(type: String) = NeedsInput(
-        "ControlNet $type needs a picture. Pick one on the node or wire one into control, " +
-            "or set ControlNet to none",
+    fun noPicture(type: String, context: Context?) = NeedsInput(
+        context?.getString(R.string.run_cn_no_picture) ?: "ControlNet $type needs a picture. Choose one on the ControlNet tile",
     )
 
     /** The picture [made] holds, or the download it waits for. */
-    fun pictureOf(made: Hint): Bitmap = made.bitmap ?: throw NeedsDownload(
+    fun pictureOf(made: Hint, context: Context?): Bitmap = made.bitmap ?: throw NeedsDownload(
         when (made.missing) {
             DEPTH -> NeedsDownload.DEPTH
             POSE_WHOLE -> NeedsDownload.WHOLE_BODY_PICTURE
             else -> NeedsDownload.POSE
         },
         if (made.missing == POSE_WHOLE) {
-            "openpose needs ${com.abrah.nightmare.pose.WholeBodyPose.LABEL} to read the hands and face in a photo. " +
-                "download it on the ControlNet tab or in Models, Tools (a ready-made skeleton needs nothing)"
+            readerNeeded(context, com.abrah.nightmare.pose.WholeBodyPose.LABEL)
         } else if (made.missing == DEPTH) {
-            "depth needs the ${com.abrah.nightmare.pose.DepthEstimator.LABEL} to read a photo. " +
-                "download it on the ControlNet tab or in Models, Tools (a ready-made depth map needs nothing)"
+            readerNeeded(context, com.abrah.nightmare.pose.DepthEstimator.LABEL)
         } else {
-            "openpose needs the ${com.abrah.nightmare.pose.PoseDetector.LABEL} to read a photo. " +
-                "download it on the ControlNet tab or in Models, Tools (a ready-made skeleton needs nothing)"
+            readerNeeded(context, com.abrah.nightmare.pose.PoseDetector.LABEL)
         },
     )
+
+    private fun readerNeeded(context: Context?, label: String): String =
+        context?.getString(R.string.run_cn_reader, label) ?: "ControlNet needs $label to read a photo. Download it on the ControlNet tile or in Models, Tools"
 
     /**
      * ⚠ Edges of a picture SMALLER than the hint are found at its own size and
@@ -379,7 +413,7 @@ object SwapInputs {
                 )
             }
             if (!IpAdapter.isInstalled(context, ipAdapter)) {
-                throw NeedsDownload(IpAdapter.rowKey(ipAdapter), "download IP-Adapter first. On the node's IP-Adapter tab or in Models, Tools")
+                throw NeedsDownload(IpAdapter.rowKey(ipAdapter), context.getString(R.string.run_ip_download))
             }
             IpAdapter.ipDir(context, modelDir, ref, ipAdapter, ipScale, say).absolutePath
         }
@@ -395,13 +429,15 @@ object SwapInputs {
         // context that failed at LOAD, mid-run, instead of offering this phone's download.
         if (!ControlNetCatalog.isInstalled(context, id)) {
             if (ControlNetCatalog.buildFor(id) == null) {
-                throw NeedsInput("the $type ControlNet is not available for this model or phone yet")
+                throw NeedsInput(context.getString(R.string.cn_not_for_chip, type))
             }
-            throw NeedsDownload(id, "download the $type ControlNet first. On the node's ControlNet tab or in Models, Tools")
+            throw NeedsDownload(id, context.getString(R.string.run_cn_download, type))
         }
-        control ?: throw noPicture(type)
-        say(saying(type))
-        val bitmap = pictureOf(hint(context, control, type, frame, sizeFor(spec.family), aspect, poseDetector))
+        control ?: throw noPicture(type, context)
+        say(saying(context, type, isReady(type, control)))
+        val made = hint(context, control, type, frame, sizeFor(spec.family), aspect, poseDetector)
+        if (made.nobody) say(context.getString(R.string.cn_nobody))
+        val bitmap = pictureOf(made, context)
         val png = ImageStore.encodePng(bitmap)
         return Ops.TemplateInputs(
             loraDir = loraDir, loraStrength = loraStrength,

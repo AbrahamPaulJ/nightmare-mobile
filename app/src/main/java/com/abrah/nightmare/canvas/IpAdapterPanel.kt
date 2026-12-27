@@ -1,12 +1,9 @@
 package com.abrah.nightmare.canvas
 
-import com.abrah.nightmare.ui.StudioButton
-import com.abrah.nightmare.ui.StudioOutlinedButton
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,12 +45,11 @@ internal fun rememberIpSquare(node: Node, type: NodeType?, wired: ImageBitmap?):
     val region = listOf(SdSampler.REF_X, SdSampler.REF_Y, SdSampler.REF_W, SdSampler.REF_H).map { live[it] }
     // ⚠ Off reads nothing, so it shows nothing ([IpAdapter.NONE]).
     val off = live[SdSampler.IP_ADAPTER] == IpAdapter.NONE
-    val aspect = SdSampler.swapAspect(node, live)
-    return rememberOffMain(node.id, "ip square", uri, wired, region, off, aspect, keep = true) {
+    return rememberOffMain(node.id, "ip square", uri, wired, region, off, keep = true) {
         if (off) return@rememberOffMain null
-        val src = wired?.asAndroidBitmap()?.let { b -> SdSampler.ipReference(b, node, live) } ?: uri.takeIf { it.isNotBlank() }?.let { AddObjects.load(ctx, it) }
+        val src = wired?.asAndroidBitmap() ?: uri.takeIf { it.isNotBlank() }?.let { AddObjects.load(ctx, it) }
             ?: return@rememberOffMain null
-        IpAdapter.square(src).asImageBitmap()
+        IpAdapter.square(SdSampler.ipReference(src, node, live)).asImageBitmap()
     }
 }
 
@@ -76,8 +72,6 @@ internal fun IpAdapterPanel(
     onInstall: ((String) -> Unit)? = null,
     onCancel: (() -> Unit)? = null,
     onDelete: ((String) -> Unit)? = null,
-    /** The node's photo, drawn under the reference while it is cropped. */
-    photo: ImageBitmap? = null,
     onSetParams: (Map<String, String>) -> Unit = {},
     onSetParam: (String, String) -> Unit,
 ) {
@@ -86,9 +80,16 @@ internal fun IpAdapterPanel(
     }
     val ctx = LocalContext.current
     val live = com.abrah.nightmare.applyDefaults(type?.widgets.orEmpty(), node)
-    val adapter = live[SdSampler.IP_ADAPTER].orEmpty().ifBlank { IpAdapter.PLUS }
+    val stored = live[SdSampler.IP_ADAPTER].orEmpty().ifBlank { IpAdapter.PLUS }
     val uri = live[SdSampler.IP_IMAGE].orEmpty()
-    val pick = rememberImagePick { onSetParam(SdSampler.IP_IMAGE, it) }
+    // ⭐⭐ OFF exactly when it has no picture, as [ControlNetPanel]: until there is one the adapter tapped is only remembered.
+    val off = stored == IpAdapter.NONE || (wired == null && uri.isBlank())
+    var chosen by androidx.compose.runtime.saveable.rememberSaveable(node.id) { androidx.compose.runtime.mutableStateOf(IpAdapter.PLUS) }
+    val adapter = if (stored in IpAdapter.KINDS && !off) stored else chosen
+    val pick = rememberImagePick {
+        if (stored != adapter) onSetParam(SdSampler.IP_ADAPTER, adapter)
+        onSetParam(SdSampler.IP_IMAGE, it)
+    }
     val spec = ModelCatalog.byId(live["model"].orEmpty())
     val modelDir = spec?.dir(ctx)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -104,11 +105,10 @@ internal fun IpAdapterPanel(
         Chooser(
             label = stringResource(R.string.ip_label),
             hint = stringResource(R.string.ip_hint),
-            options = IpAdapter.CHOICES,
+            options = IpAdapter.KINDS,
             current = adapter,
-            onPick = { onSetParam(SdSampler.IP_ADAPTER, it) },
+            onPick = { chosen = it; if (!off) onSetParam(SdSampler.IP_ADAPTER, it) },
         )
-        if (adapter == IpAdapter.NONE) return@Column
         // ⭐ The head for this model's family ([IpAdapter.adapterFor]): SDXL Swap reads its own.
         val head = IpAdapter.adapterFor(spec?.family, adapter)
         val row = rows[IpAdapter.rowKey(head)]
@@ -123,45 +123,21 @@ internal fun IpAdapterPanel(
                 onDelete = { onDelete?.invoke(IpAdapter.rowKey(head)) },
             )
         }
-        type?.widgets?.firstOrNull { it.name == SdSampler.IP_SCALE }?.let { w ->
+        if (!off) type?.widgets?.firstOrNull { it.name == SdSampler.IP_SCALE }?.let { w ->
             SliderRow(widget = w, current = live[w.name].orEmpty(), onSet = { onSetParam(w.name, it) })
         }
-        if (wired != null) {
-            Text(
-                stringResource(R.string.ip_from_wire),
-                style = NoteTextStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        // ⭐⭐ Always offered (2026-10-01): Replace writes into the wired picture
-        // node (`SwapWiring.kt`), Clear unwires it, Crop is its REF region.
-        val own = wired != null || uri.isNotBlank()
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // ⚠ Destructive first, primary last (`docs/UI.md` §8.1).
-            if (own) {
-                StudioOutlinedButton(onClick = { onSetParam(SdSampler.IP_IMAGE, ""); cropping = false }) {
-                    Text(stringResource(R.string.cn_clear))
-                }
-            }
-            if (wired != null) {
-                StudioOutlinedButton(onClick = { cropping = !cropping }) {
-                    Text(stringResource(if (cropping) R.string.crop_done else R.string.crop))
-                }
-            }
-            StudioButton(onClick = pick) {
-                Text(stringResource(if (!own) R.string.cn_pick else R.string.cn_replace))
-            }
-        }
-        if (cropping && wired != null) {
+        if (off) PictureSources(photoAndFileSources(pick))
+        else PictureInUse(pick, onClear = { cropping = false; onSetParam(SdSampler.IP_ADAPTER, IpAdapter.NONE) }, cropping, onCrop = { cropping = !cropping }.takeIf { wired != null })
+        if (cropping && wired != null && !off) {
             PictureCrop(
                 source = wired,
-                rect = refCropRectOf(node),
+                rect = referenceRegion(refCropRectOf(node), wired.width, wired.height),
                 onChange = { r -> onSetParams(r.asRefParams().toMap()) },
-                underlay = rememberFramedPhoto(node, type, photo),
-                aspect = SdSampler.swapAspect(node, live),
+                underlay = null,
+                aspect = referenceAspect(refCropRectOf(node), wired.width, wired.height),
             )
         }
-        if (square != null) {
+        if (square != null && !off) {
             Text(stringResource(R.string.ip_sees), style = MaterialTheme.typography.titleSmall)
             Image(
                 bitmap = square,
@@ -171,12 +147,6 @@ internal fun IpAdapterPanel(
                     .aspectRatio(1f)
                     .clip(RoundedCornerShape(10.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
-            )
-        } else {
-            Text(
-                stringResource(R.string.ip_no_picture),
-                style = NoteTextStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

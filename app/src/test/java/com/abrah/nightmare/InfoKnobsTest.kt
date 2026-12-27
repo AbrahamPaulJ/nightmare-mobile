@@ -9,6 +9,7 @@ import com.abrah.nightmare.npu.WanParts
 import com.abrah.nightmare.npu.WanVideoNode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -76,6 +77,10 @@ class InfoKnobsTest {
             val r = rows(SdSampler.SD15_SWAP, mapOf(SdSampler.CONTROLNET to cn, SdSampler.POSE_DETECTOR to SwapInputs.POSE_WHOLE))
             assertEquals(cn, listed, SdSampler.POSE_DETECTOR in r)
         }
+        // ⭐ A ready pose was read by nobody.
+        val posed = rows(SdSampler.SD15_SWAP, mapOf(SdSampler.CONTROLNET to SwapInputs.OPENPOSE), Facts(readyPose = true))
+        assertFalse(SdSampler.POSE_DETECTOR in posed)
+        assertTrue(SdSampler.CONTROLNET in posed)
     }
 
     @Test

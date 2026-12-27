@@ -3130,7 +3130,11 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         RunFacts.begin(workflow.graph)
         // ⭐⭐ An empty ControlNet / IP-Adapter / image-to-image picture is a
         // warning, not a failed run ([skipEmptyPictures], the user's call, 2026-10-08).
-        val (runnable, skipped) = skipEmptyPictures(workflow.graph)
+        val (fitting, skipped) = skipEmptyPictures(workflow.graph)
+        // ⭐ …and a ready pose picked for another shape is drawn for this one ([com.abrah.nightmare.canvas.withPosesFitted]).
+        val runnable = runCatching {
+            com.abrah.nightmare.canvas.withPosesFitted(fitting, NODE_TYPES) { pose, w, h -> com.abrah.nightmare.canvas.readyPosePicture(ctx, pose, w, h) }
+        }.getOrDefault(fitting)
         for (s in skipped) {
             val swap = workflow.graph.byId[s.consumer]?.type?.let { SdSampler.isSwapType(it) } == true
             val line = when (s.port) {

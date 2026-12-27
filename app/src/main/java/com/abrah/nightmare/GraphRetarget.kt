@@ -1,5 +1,7 @@
 package com.abrah.nightmare
 
+import com.abrah.nightmare.canvas.droppingLostPictures
+
 /**
  * ⭐⭐ [graph] pointed at [spec] — every context-key knob rewritten ([contextKeyRetarget]) and
  * every sampler of ANOTHER family retyped to [spec]'s own ([SdSampler.typeFor]). The ONE
@@ -31,5 +33,5 @@ fun retargetedGraph(graph: Graph, types: Map<String, NodeType>, spec: ModelSpec,
             val params = BatchParams.afterRetype(n.params + p + size, newType, types)
             n.copy(type = newType, params = params, inputs = if (ports == null) n.inputs else n.inputs.filterKeys { it in ports })
         },
-    )
+    ).droppingLostPictures(graph)
 }

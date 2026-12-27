@@ -118,18 +118,18 @@ class SwapWiringTest {
         assertEquals(3, picked.workflow.graph.nodes.size)
     }
 
-    /** ⭐ Remove empties the picture and KEEPS node and wire, so the next pick goes back in. */
+    /** ⭐ IP-Adapter has no picture = it is off (the user, 2026-12-28); the next pick wires a node of its own again. */
     @Test
-    fun removeThenPickReusesTheSameNode() {
+    fun removeSwitchesIpAdapterOff() {
         val s = state(i2i = false).edit(SdSampler.IP_ADAPTER, IpAdapter.PLUS)
             .edit(SdSampler.IP_IMAGE, "content://face")
         val id = s.input("reference")!!
         val removed = s.edit(SdSampler.IP_IMAGE, "")
-        assertEquals(id, removed.input("reference"))
-        assertEquals("", removed.workflow.graph.byId[id]!!.params["uri"])
-        val again = removed.edit(SdSampler.IP_IMAGE, "content://other")
-        assertEquals(id, again.input("reference"))
-        assertEquals("content://other", again.workflow.graph.byId[id]!!.params["uri"])
+        assertNull(removed.input("reference"))
+        assertNull(removed.workflow.graph.byId[id])
+        assertEquals(IpAdapter.NONE, removed.workflow.graph.byId["generate"]!!.params[SdSampler.IP_ADAPTER])
+        val again = removed.edit(SdSampler.IP_ADAPTER, IpAdapter.FACE).edit(SdSampler.IP_IMAGE, "content://other")
+        assertEquals("content://other", again.workflow.graph.byId[again.input("reference")!!]!!.params["uri"])
         assertEquals("no extra node", s.workflow.graph.nodes.size, again.workflow.graph.nodes.size)
     }
 

@@ -2,6 +2,8 @@ package com.abrah.nightmare
 
 import com.abrah.nightmare.canvas.CropRect
 import com.abrah.nightmare.canvas.pictureRegion
+import com.abrah.nightmare.canvas.referenceAspect
+import com.abrah.nightmare.canvas.referenceRegion
 import com.abrah.nightmare.canvas.wholePhotoFraming
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -56,13 +58,38 @@ class SwapPictureFramingTest {
     }
 
     @Test
-    fun anUntouchedRegionOpensAsTheWholePictureFitted() {
+    fun anUntouchedControlPictureFillsTheFrameWithItsMiddle() {
         assertEquals(
-            wholePhotoFraming(1000, 500, 1f, PadRule.PAD),
+            wholePhotoFraming(1000, 500, 1f, PadRule.NEVER),
             pictureRegion(CropRect.WHOLE, 1000, 500, 1f),
         )
         val moved = CropRect(0.1f, 0.1f, 0.5f, 0.5f)
         assertSame(moved, pictureRegion(moved, 1000, 500, 1f))
+        // ⭐ As the run places it: no bars, whatever the two shapes are. A crop of its own is still where it was.
+        for ((w, h, aspect) in listOf(Triple(2170, 1000, 1f), Triple(1000, 2170, 1f), Triple(1000, 1000, 832f / 1216), Triple(1000, 1000, 1.75f))) {
+            val whole = SwapInputs.Frame(0f, 0f, 1f, 1f, null, fill = true)
+            val p = SwapInputs.placement(w, h, whole, 1024, aspect)!!
+            val (bw, bh) = SwapInputs.aspectBox(1024, aspect)
+            assertEquals("$w x $h in $aspect", bw.toFloat(), p.w.toFloat(), 1f)
+            assertEquals("$w x $h in $aspect", bh.toFloat(), p.h.toFloat(), 1f)
+            assertEquals("not stretched", p.part.w * w / (p.part.h * h), aspect, 0.01f)
+        }
+        val own = SwapInputs.Frame(0f, 0f, 1f, 0.5f, null)
+        val a = SwapInputs.placement(1000, 1000, own, 512, 1f)!!; val b = SwapInputs.placement(1000, 1000, own.copy(fill = true), 512, 1f)!!
+        assertEquals(listOf(a.left, a.top, a.w, a.h), listOf(b.left, b.top, b.w, b.h))
+    }
+
+    /** ⭐ IP-Adapter reads a square: the middle of a wide picture, the top of a tall one, where the head is. A saved crop stays. */
+    @Test
+    fun ipAdapterReadsASquareWithNoBars() {
+        assertEquals(CropRect(0.25f, 0f, 0.5f, 1f), referenceRegion(CropRect.WHOLE, 2000, 1000))
+        assertEquals(CropRect(0f, 0f, 1f, 0.5f), referenceRegion(CropRect.WHOLE, 1000, 2000))
+        assertEquals(CropRect.WHOLE, referenceRegion(CropRect.WHOLE, 800, 800))
+        assertEquals(1f, referenceAspect(CropRect.WHOLE, 2000, 1000), 0f)
+        assertEquals("a square one, rounded", 1f, referenceAspect(CropRect(0.1f, 0.1f, 0.333f, 0.667f), 2000, 1000), 0f)
+        val saved = CropRect(0.1f, 0.05f, 0.8f, 0.8f)
+        assertSame(saved, referenceRegion(saved, 1000, 1500))
+        assertEquals("it keeps its shape", 1000f / 1500, referenceAspect(saved, 1000, 1500), 0.001f)
     }
 
     // --- empty optional pictures --------------------------------------------------------
