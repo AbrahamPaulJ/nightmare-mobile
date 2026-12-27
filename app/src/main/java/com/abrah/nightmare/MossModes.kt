@@ -16,8 +16,8 @@ object MossModes {
     const val TURBO = "moss_image_turbo"
 
     /**
-     * ⭐ The ONE switch for Full (25 steps at CFG 3, no speed-up). ⚠ Off: its pictures were clearly worse than 4 steps' on the S25 (pure
-     * black 13 % of a picture against 2, 2026-12-27) and the reason is not known. On = it is in the catalogue, the window and the card.
+     * ⭐ The ONE switch for Full (25 steps at CFG 3, no speed-up). ⚠ Off: its pictures were clearly worse than 4 steps' on the S25, and neither
+     * 16-bit, a negative prompt nor CFG 2 changed that (2026-12-27, `docs/MOSS.md` §4c). An import that wants 25 steps keeps them.
      */
     const val OFFERS_FULL = false
 
