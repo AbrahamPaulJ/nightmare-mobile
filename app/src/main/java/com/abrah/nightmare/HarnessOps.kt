@@ -1956,6 +1956,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         // ⭐ Optional lines before the prompt: `@size=896x1152`, `@steps=6`, `@loras=<name>@1.0,…` ([SdSampler.LORAS]),
         // `@reference=<file>` (a character on Anima, [SnapRef]; `<file>+<file>` for two), `@crop2=x,y,w,h` (the part of the second),
         // `@strength=0.5` and `@takes=style` ([SnapRef.STRENGTH], [SnapRef.TAKES]).
+        // `@pose=waving` (a ready pose by its name, wired as its tile wires it), `@keep_body=true` with it (the person's own build).
         val opts = job.drop(2).takeWhile { it.startsWith("@") }.associate { it.drop(1).substringBefore('=').trim() to it.substringAfter('=').trim() }
         val size = opts["size"]?.let { Res.fromLabel(it) ?: return say("bench: no size in \"$it\"", bad = true) }
         val prompt = job.drop(2).dropWhile { it.startsWith("@") }.joinToString("\n").trim()
@@ -1969,11 +1970,14 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             say("bench $tag: " + (error ?: "${json.optLong("render_ms")} ms render, ${json.optLong("backend_ms")} ms backend"), bad = error != null)
         }
         val refs = opts["reference"]?.split('+').orEmpty()
+        val pose = opts["pose"]?.let { n ->
+            com.abrah.nightmare.pose.ReadyPose.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } ?: return finish("no ready pose \"$n\"")
+        }
         val w0 = if (refs.isEmpty()) com.abrah.nightmare.canvas.defaultWorkflow() else com.abrah.nightmare.canvas.snapRefWorkflow().let { w ->
             // ⭐ The second character the way the inspector adds it.
             if (refs.size < 2) w else com.abrah.nightmare.canvas.CanvasState(w).addReference("character", refs[1], types).workflow
         }
-        val g = w0.graph.copy(
+        val drawn = w0.graph.copy(
                 nodes = w0.graph.nodes.map {
                     when {
                         it.type == "core.prompt" -> it.copy(params = it.params + ("prompt" to prompt))
@@ -1998,6 +2002,15 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                     }
                 }
             )
+        val g = if (pose == null) drawn else {
+            val n = drawn.nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }
+            val (pw, ph) = com.abrah.nightmare.canvas.readyPoseSize(n, applyDefaults(types[n.type]?.widgets.orEmpty(), n))
+            val uri = com.abrah.nightmare.canvas.readyPosePicture(ctx, pose, pw, ph)
+            drawn.copy(nodes = drawn.nodes.map {
+                if (it.id != n.id) it
+                else it.copy(params = it.params + (SdSampler.CONTROLNET to SwapInputs.OPENPOSE) + listOfNotNull(opts["keep_body"]?.let { v -> "keep_body" to v }))
+            } + Node("control", LoadImageNode.name, mapOf("uri" to uri))).connected(n.id, SdSampler.CONTROL, "control")
+        }
         val sampler = g.nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }
         val live = runCatching { applyDefaults(types[sampler.type]?.widgets.orEmpty(), sampler) }.getOrDefault(sampler.params)
         val promptNode = g.nodes.firstOrNull { it.type == "core.prompt" }
@@ -2006,7 +2019,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             .put("negative", promptNode?.params?.get("negative").orEmpty())
             .put("sampler_node", sampler.type).put("params", org.json.JSONObject(live.filterKeys { it != "lora" }))
             .put("width", live["width"]?.toIntOrNull() ?: 0).put("height", live["height"]?.toIntOrNull() ?: 0)
-        val key = if (opts["reference"] != null) launchKeyFor(g, types, BackendProcess.launchedKey) else contextKeyModels(g, types).singleOrNull()?.let { m ->
+        val key = if (opts["reference"] != null || pose != null) launchKeyFor(g, types, BackendProcess.launchedKey) else contextKeyModels(g, types).singleOrNull()?.let { m ->
             contextKeyResolutions(g, types).singleOrNull()?.let { res ->
                 ContextKey(ModelCatalog.backendTypeOf(m), m, res.width, res.height)
             }
