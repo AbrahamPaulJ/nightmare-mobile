@@ -3,6 +3,10 @@ package com.abrah.nightmare
 import com.abrah.nightmare.canvas.asCtlParams
 import com.abrah.nightmare.canvas.asRefParams
 import com.abrah.nightmare.canvas.ctlCropRectOf
+import com.abrah.nightmare.canvas.droppingLostPictures
+import com.abrah.nightmare.canvas.carryingTools
+import com.abrah.nightmare.canvas.offWhereEmptied
+import com.abrah.nightmare.canvas.withoutEmptyControl
 import com.abrah.nightmare.canvas.refCropRectOf
 import com.abrah.nightmare.canvas.asParams
 import com.abrah.nightmare.canvas.knobLabel
@@ -1424,7 +1428,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    fun openWorkflow(w: Workflow, view: com.abrah.nightmare.canvas.SavedView? = null) {
+    fun openWorkflow(saved: Workflow, view: com.abrah.nightmare.canvas.SavedView? = null) {
+        // ⭐ A ControlNet type saved with no picture opens as off ([withoutEmptyControl]).
+        val w = saved.withoutEmptyControl()
         // ⚠ Derived on the way in: a workflow written before the sizes existed,
         // or by hand, must arrive correct rather than at the first edit.
         // ⚠⚠ The view the file recorded, or a FRESH one -- never the view the
@@ -3790,6 +3796,70 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         return false
     }
 
+    /**
+     * ⭐ The download [n]'s ControlNet or IP-Adapter waits for, or null: the file, and the detector its photo needs. ⚠ A picture not in
+     * memory yet is not judged here; the run still says it ([com.abrah.nightmare.SwapInputs.pictureOf]).
+     */
+    internal fun swapToolMissing(ctx: Application, n: Node, spec: ModelSpec): String? {
+        if (!SdSampler.hasControlNet(n.type)) return null
+        val p = com.abrah.nightmare.applyDefaults(nodeTypes[n.type]?.widgets.orEmpty(), n)
+        val features = spec.featureSet ?: com.abrah.nightmare.ModelFeatures.defaultFor(spec.family)
+        val swap = SdSampler.isSwapType(n.type)
+        if (swap && com.abrah.nightmare.ModelFeatures.IP_ADAPTER in features && n.inputs["reference"] != null && p[SdSampler.IP_ADAPTER] != com.abrah.nightmare.IpAdapter.NONE &&
+            com.abrah.nightmare.IpAdapter.supports(spec.dir(ctx))
+        ) {
+            val head = com.abrah.nightmare.IpAdapter.adapterFor(spec.family, p[SdSampler.IP_ADAPTER].orEmpty().ifBlank { com.abrah.nightmare.IpAdapter.PLUS })
+            if (!com.abrah.nightmare.IpAdapter.isInstalled(ctx, head)) return com.abrah.nightmare.IpAdapter.rowKey(head)
+        }
+        val kind = p[SdSampler.CONTROLNET].orEmpty()
+        if (kind !in com.abrah.nightmare.SwapInputs.kindsFor(spec.family) || (swap && com.abrah.nightmare.ModelFeatures.CONTROLNET !in features)) return null
+        val id = ControlNetCatalog.idFor(spec.family, kind)
+        // ⚠ No build for this chip: the run says so by name, and a download would not help.
+        if (ControlNetCatalog.buildFor(id) == null) return null
+        if (!ControlNetCatalog.isInstalled(ctx, id)) return id
+        return detectorMissing(ctx, n, p)
+    }
+
+    /** ⭐ …and the detector [n]'s photo is read with, when it is not here. Null for a ready skeleton or depth map, which needs none. */
+    internal fun detectorMissing(ctx: Application, n: Node, p: Map<String, String>): String? {
+        val kind = p[SdSampler.CONTROLNET].orEmpty()
+        val reader = when {
+            kind == com.abrah.nightmare.SwapInputs.DEPTH -> com.abrah.nightmare.NeedsDownload.DEPTH.takeUnless { com.abrah.nightmare.pose.DepthEstimator.isInstalled(ctx) }
+            kind != com.abrah.nightmare.SwapInputs.OPENPOSE -> null
+            p[SdSampler.POSE_DETECTOR] == com.abrah.nightmare.SwapInputs.POSE_WHOLE -> com.abrah.nightmare.NeedsDownload.WHOLE_BODY_PICTURE.takeUnless { com.abrah.nightmare.pose.WholeBodyPose.isInstalled(ctx) }
+            else -> com.abrah.nightmare.NeedsDownload.POSE.takeUnless { com.abrah.nightmare.pose.PoseDetector.isInstalled(ctx) }
+        } ?: return null
+        val port = if (n.inputs[SdSampler.CONTROL] != null) SdSampler.CONTROL else "image"
+        val picture = canvas.pictureInto(n.id, nodeTypes, port)?.let { ops.images.get(it) } ?: return null
+        return reader.takeUnless { com.abrah.nightmare.SwapInputs.isReady(kind, picture) }
+    }
+
+    /** ⭐ Ready poses drawn again for a changed size or shape ([com.abrah.nightmare.canvas.withPosesFitted]), so the tile shows what runs. */
+    private fun fitPoses() {
+        val g = canvas.workflow.graph
+        if (posesFitting || g == posesTried) return
+        if (g.nodes.none { it.type == LoadImageNode.name && com.abrah.nightmare.canvas.isReadyPose(it.params["uri"].orEmpty()) }) return
+        posesTried = g
+        posesFitting = true
+        viewModelScope.launch {
+            val fitted = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    com.abrah.nightmare.canvas.withPosesFitted(g, nodeTypes) { pose, w, h -> com.abrah.nightmare.canvas.readyPosePicture(getApplication(), pose, w, h) }
+                }.getOrDefault(g)
+            }
+            posesFitting = false
+            // ⚠ Only the pictures' addresses, and only where the old one still stands: the person went on editing meanwhile.
+            for (n in fitted.nodes) {
+                val was = g.byId[n.id]?.params?.get("uri")
+                val now = n.params["uri"] ?: continue
+                if (now != was && canvas.workflow.graph.byId[n.id]?.params?.get("uri") == was) editCanvas { it.setParam(n.id, "uri", now) }
+            }
+        }
+    }
+
+    private var posesFitting = false
+    private var posesTried: Graph? = null
+
     /** The checks behind [modelsPresentOrAsk]: sets [missingModel] for the first model not here. */
     private fun firstMissingOrAsk(): Boolean {
         val ctx = getApplication<Application>()
@@ -3800,7 +3870,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val graph = canvas.workflow.graph
         val types = typesFor(graph)
         val caps = DeviceProbe.caps()
-        for (n in graph.nodes) {
+        // ⭐ The flow as it will run: a tool whose picture is empty is left out, so nothing is asked for it.
+        for (n in skipEmptyPictures(graph).first.nodes) {
             val t = types[n.type] as? SdSampler ?: continue
             val id = com.abrah.nightmare.applyDefaults(t.widgets, n)["model"].orEmpty()
             val spec = ModelCatalog.byId(id)
@@ -3828,6 +3899,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     missingModel = toolMissing(com.abrah.nightmare.AnimaControl.ID)
                     return false
                 }
+                // ⭐ …and what a ControlNet or an IP-Adapter still needs on any model, before the start and not from inside the run.
+                swapToolMissing(ctx, n, spec)?.let { missingModel = toolMissing(it); return false }
                 continue
             }
             // ⚠⚠ A model half-way through a folder move is ON the phone: never
@@ -7772,7 +7845,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 (types[graph.byId[id]?.type] as? SdSampler)?.family?.let { it != spec.family } == true
             }
             editCanvas { s ->
-                s.copy(workflow = s.workflow.copy(graph = com.abrah.nightmare.retargetedGraph(s.workflow.graph, types, spec, res)))
+                val next = com.abrah.nightmare.retargetedGraph(s.workflow.graph, types, spec, res)
+                s.copy(workflow = s.workflow.copy(graph = next, positions = s.workflow.positions.filterKeys { it in next.byId }))
             }
             say(
                 "  retargeted ${changes.size} node${if (changes.size == 1) "" else "s"} on the canvas" +
@@ -7876,7 +7950,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             ?.let { (from, to) -> live.renameNode(from, to) }
             ?.takeIf { it.workflow.graph == edited.workflow.graph }
             ?: live
-        val after = paintedOnGenerated(before, refitFramings(before, edited))
+        val after = paintedOnGenerated(before, refitFramings(before, edited.offWhereEmptied(before)))
         offerSwitchedOn(before.workflow.graph, after.workflow.graph)
         markNewPictures(before, after)
         // ⭐ …and what is kept HERE by the node's name goes to the new one, before the old name's is dropped below.
@@ -7904,6 +7978,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             objectRenders.remove(id)
         }
         updateCanvas(after)
+        // ⭐⭐ A picture taken out of its node stops being shown, whichever control took it out. The map is ours
+        // ([updateCanvas]) and [resolvePreviews] only ever adds, so the edit alone left the old picture on the tile.
+        val emptied = after.workflow.graph.nodes.filter {
+            it.type == LoadImageNode.name && it.params["uri"].isNullOrBlank() &&
+                !before.workflow.graph.byId[it.id]?.params?.get("uri").isNullOrBlank()
+        }.map { it.id }.toSet()
+        if (emptied.isNotEmpty()) {
+            canvas = canvas.copy(previews = canvas.previews - emptied, rendered = canvas.rendered - emptied)
+            previewSigs.keys.removeAll(emptied)
+        }
     }
 
     /**
@@ -8283,10 +8367,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             )
             out = out.setParams(n.id, fitted.asParams().toMap())
         }
-        // ⭐⭐ …and a Swap node's ControlNet / IP-Adapter regions, which take the
-        // render's shape too (`PictureCrop`, the user's call, 2026-10-08). ⚠ An
-        // untouched region (the whole picture) is left alone: it is fitted to
-        // whatever shape the render has ([com.abrah.nightmare.canvas.pictureRegion]).
+        // ⭐⭐ …and a ControlNet picture's region, which takes the render's shape too (`PictureCrop`, the user's call, 2026-10-08). ⚠ An
+        // untouched one is left alone: it fills whatever shape the render has ([com.abrah.nightmare.canvas.pictureRegion]). An
+        // IP-Adapter's is a square of its own ([com.abrah.nightmare.canvas.referenceRegion]).
         for (n in after.workflow.graph.nodes) {
             if (!com.abrah.nightmare.SdSampler.hasControlNet(n.type)) continue
             val old = before.workflow.graph.byId[n.id] ?: continue
@@ -8294,22 +8377,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val oldSize = com.abrah.nightmare.canvas.framingOutSize(old, type)
             val newSize = com.abrah.nightmare.canvas.framingOutSize(n, type)
             if (oldSize == newSize || newSize.first <= 0 || newSize.second <= 0) continue
-            val regions = listOf(
-                Triple(com.abrah.nightmare.SdSampler.CONTROL, ::ctlCropRectOf) { r: com.abrah.nightmare.canvas.CropRect -> r.asCtlParams() },
-                Triple("reference", ::refCropRectOf) { r: com.abrah.nightmare.canvas.CropRect -> r.asRefParams() },
+            val rect = ctlCropRectOf(out.workflow.graph.byId[n.id] ?: continue)
+            if (rect == com.abrah.nightmare.canvas.CropRect.WHOLE || rect != ctlCropRectOf(old)) continue
+            val src = after.pictureInto(n.id, nodeTypes, com.abrah.nightmare.SdSampler.CONTROL)?.let { ops.images.get(it) } ?: continue
+            val fitted = com.abrah.nightmare.canvas.refitToSize(
+                rect, src.width, src.height, newSize.first.toFloat() / newSize.second, com.abrah.nightmare.PadRule.PAD,
             )
-            for ((port, rectOf, params) in regions) {
-                // ⚠ Anima's `reference` is a character's crop, of no shape of the render's.
-                if (port == "reference" && !com.abrah.nightmare.SdSampler.isSwapType(n.type)) continue
-                val now = out.workflow.graph.byId[n.id] ?: continue
-                val rect = rectOf(now)
-                if (rect == com.abrah.nightmare.canvas.CropRect.WHOLE || rect != rectOf(old)) continue
-                val src = after.pictureInto(n.id, nodeTypes, port)?.let { ops.images.get(it) } ?: continue
-                val fitted = com.abrah.nightmare.canvas.refitToSize(
-                    rect, src.width, src.height, newSize.first.toFloat() / newSize.second, com.abrah.nightmare.PadRule.PAD,
-                )
-                out = out.setParams(n.id, params(fitted).toMap())
-            }
+            out = out.setParams(n.id, fitted.asCtlParams().toMap())
         }
         return out
     }
@@ -9515,9 +9589,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     else -> it
                 }
             }
-        )
+        ).droppingLostPictures(g)
         canvas = canvas.copy(
-            workflow = canvas.workflow.copy(graph = next),
+            workflow = canvas.workflow.copy(graph = next, positions = canvas.workflow.positions.filterKeys { it in next.byId }),
             // ⭐ Open the crop on the new framing — only when there is a picture.
             cropRequest = if (photo != null) nodeId to ++cropSerial
             else canvas.cropRequest,
@@ -9662,6 +9736,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 mapOf("uri" to uri, LoadImageNode.DRAWING to oldImage?.params?.get(LoadImageNode.DRAWING).orEmpty()),
             )
         }
+        // ⭐ …and ControlNet, IP-Adapter and Anima's character, with their pictures: they were lost without a word.
+        next = next.carryingTools(oldSampler, old, sampler.id)
         editCanvas { next }
         say("swapped to ${recipe.labelRes?.let { text(it) } ?: recipe.label}, settings carried over")
     }
@@ -10914,6 +10990,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             padded = padded,
             colours = com.abrah.nightmare.npu.WanParts.mark(s.id) in ranOn,
             // ⚠ A feature the Swap model's conversion dropped is ignored by the render ([SdSampler]'s swapInputs).
+            readyPose = com.abrah.nightmare.canvas.readyPoseOf(s.inputs[SdSampler.CONTROL]?.node?.let { g.byId[it] }?.params?.get("uri").orEmpty()) != null,
             features = (type as? SdSampler)?.takeIf { it.family == Family.SD15_SWAP || it.family == Family.SDXL_SWAP }
                 ?.let { t -> ModelCatalog.byId(p["model"].orEmpty())?.featureSet ?: ModelFeatures.defaultFor(t.family) },
         )
@@ -11524,7 +11601,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * [com.abrah.nightmare.SdSampler.controlHintFor] the tile draws. Off the main
      * thread (a depth map is ~1 s), skipped unless something it reads changed.
      */
-    private fun applyControlHints(graph: com.abrah.nightmare.Graph) {
+    internal fun applyControlHints(graph: com.abrah.nightmare.Graph) {
+        fitPoses()
         val live = mutableSetOf<String>()
         for (n in graph.nodes) {
             if (n.type == com.abrah.nightmare.npu.WanFunNode.name || n.type == com.abrah.nightmare.portrait.AnimatePortraitNode.name) {
@@ -11545,6 +11623,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 p["x"], p["y"], p["w"], p["h"], p[com.abrah.nightmare.CropNode.PAD],
                 p[com.abrah.nightmare.SdSampler.CTL_X], p[com.abrah.nightmare.SdSampler.CTL_Y],
                 p[com.abrah.nightmare.SdSampler.CTL_W], p[com.abrah.nightmare.SdSampler.CTL_H],
+                // ⚠ The shape the hint is placed in, and the size it is made at: a changed aspect kept the old hint on the canvas.
+                com.abrah.nightmare.SdSampler.swapAspect(n, p), p["model"],
                 // ⚠ Anima's figure is drawn for the render's own shape.
                 p["width"].takeIf { !com.abrah.nightmare.SdSampler.isSwapType(n.type) }, p["height"].takeIf { !com.abrah.nightmare.SdSampler.isSwapType(n.type) },
             ).joinToString("|")

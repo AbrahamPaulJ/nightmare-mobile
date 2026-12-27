@@ -468,24 +468,22 @@ class SdSampler(
             else SwapInputs.Frame(
                 p[CTL_X]?.toFloatOrNull() ?: 0f, p[CTL_Y]?.toFloatOrNull() ?: 0f,
                 p[CTL_W]?.toFloatOrNull() ?: 1f, p[CTL_H]?.toFloatOrNull() ?: 1f,
-                CropNode.PAD_BLACK,
+                CropNode.PAD_BLACK, fill = true,
             )
 
         /**
-         * ⭐⭐ The IP-Adapter reference as the encoder will read it — the `reference` picture cut
-         * by [REF_X]'s region (black past the picture: it may be zoomed out √2, like an inpaint
-         * frame), then letterboxed SQUARE ([IpAdapter.square] centre-crops, and a region shaped
-         * like the render would lose its sides). ONE function for the run and the tile.
+         * ⭐⭐ The IP-Adapter reference as the encoder will read it — the picture cut by [REF_X]'s region (black past the
+         * picture: it may be zoomed out √2), which is a square with no bars until the person frames it
+         * ([com.abrah.nightmare.canvas.referenceRegion]). A region of another shape, saved before 1.6.489, is letterboxed
+         * square as it was ([IpAdapter.square] centre-crops, and would lose its sides). ONE function for the run and the tile.
          */
         fun ipReference(src: android.graphics.Bitmap, node: Node, p: Map<String, String>): android.graphics.Bitmap {
-            // ⚠ The untouched region is the whole picture FITTED in the render's shape — what
-            // the crop window opens on ([com.abrah.nightmare.canvas.pictureRegion]).
-            val r = com.abrah.nightmare.canvas.pictureRegion(
+            val r = com.abrah.nightmare.canvas.referenceRegion(
                 com.abrah.nightmare.canvas.CropRect(
                     p[REF_X]?.toFloatOrNull() ?: 0f, p[REF_Y]?.toFloatOrNull() ?: 0f,
                     p[REF_W]?.toFloatOrNull() ?: 1f, p[REF_H]?.toFloatOrNull() ?: 1f,
                 ),
-                src.width, src.height, swapAspect(node, p),
+                src.width, src.height,
             )
             val region = CropNode.render(src, r.x, r.y, r.w, r.h, 0, 0, CropNode.PAD_BLACK).first
             val side = maxOf(region.width, region.height)
@@ -2544,20 +2542,16 @@ class SdSampler(
             // ⭐ The photo follows the node's crop window; any OTHER control picture
             // its own region ([CTL_X]) — both placed in the render's aspect box ([controlFrame]).
             val control = controlPicture(ctx, inputs, p, type)
-            // ⭐ The IP-Adapter reference: the `reference` wire cut by the node's
-            // REF region, letterboxed square ([ipReference]), else the picture
-            // picked on the node (which CLIP centre-crops square).
-            val reference = refWired?.let { r ->
-                val bmp = ctx.images.get(r.id)
-                    ?: throw IllegalStateException("node \"${node.id}\": image ${r.id} is no longer in the store")
-                ipReference(bmp, node, p)
+            // ⭐ The IP-Adapter reference: the `reference` wire, else the picture picked on the node, cut square ([ipReference]).
+            val reference = (refWired?.let { r ->
+                ctx.images.get(r.id) ?: throw IllegalStateException("node \"${node.id}\": image ${r.id} is no longer in the store")
             } ?: refPicked?.let {
                 AddObjects.load(android, it)
                     ?: throw NeedsInput(ctx.text(
                         R.string.run_ip_adapter_picture_missing,
                         "the IP-Adapter picture can no longer be read. Pick it again",
                     ))
-            }
+            })?.let { ipReference(it, node, p) }
             SwapInputs.resolve(
                 android, spec, loras, type,
                 p[CONTROL_STRENGTH]?.toDoubleOrNull() ?: 1.0, control,
@@ -2594,18 +2588,19 @@ class SdSampler(
                 "Anima's ControlNet needs an 8 Gen 2 or newer. Set ControlNet to none to render without it"))
         }
         if (!ControlNetCatalog.isInstalled(app, AnimaControl.ID)) {
-            throw NeedsDownload(AnimaControl.ID, "download Anima's ControlNet first. On the node's ControlNet tab or in Models, Tools")
+            throw NeedsDownload(AnimaControl.ID, app.getString(R.string.run_cn_download, "Anima"))
         }
     }
 
     /** ⭐ [picture] as the depth picture the engine is steered by: made at [w] x [h], and [place]d on the canvas when that is another size. */
     private suspend fun depthControl(ctx: NodeCtx, node: Node, p: Map<String, String>, picture: android.graphics.Bitmap?, hasPhoto: Boolean, w: Int, h: Int, place: (android.graphics.Bitmap) -> android.graphics.Bitmap = { it }): DepthControl {
         val type = AnimaControl.kind(family, node)
-        picture ?: throw SwapInputs.noPicture(type)
-        ctx.say(SwapInputs.saying(type))
+        picture ?: throw SwapInputs.noPicture(type, ctx.android)
+        ctx.say(ctx.android?.let { SwapInputs.saying(it, type, SwapInputs.isReady(type, picture)) } ?: type)
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             val hint = SwapInputs.depthHint(ctx.android, picture, type, controlFrame(node, p, hasPhoto), w, h, p[POSE_DETECTOR].orEmpty().ifBlank { SwapInputs.POSE_BODY })
-            DepthControl(ImageStore.encodePng(place(SwapInputs.pictureOf(hint))), p[CONTROL_STRENGTH]?.toDoubleOrNull() ?: AnimaControl.STRENGTH.toDouble())
+            if (hint.nobody) ctx.say(ctx.text(R.string.cn_nobody, "No person found in this picture."))
+            DepthControl(ImageStore.encodePng(place(SwapInputs.pictureOf(hint, ctx.android))), p[CONTROL_STRENGTH]?.toDoubleOrNull() ?: AnimaControl.STRENGTH.toDouble())
         }
     }
 

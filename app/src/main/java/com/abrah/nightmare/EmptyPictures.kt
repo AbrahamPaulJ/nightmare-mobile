@@ -26,7 +26,13 @@ fun skipEmptyPictures(graph: Graph): Pair<Graph, List<SkippedPicture>> {
         val reads = graph.nodes.flatMap { n ->
             n.inputs.filterValues { it.node == empty.id }.keys.map { n to it }
         }
-        if (reads.isEmpty() || !reads.all { (n, port) -> optionalPicture(n.type, port) }) continue
+        // ⭐ One nothing reads (its wire was deleted, or another picture dragged onto it) has no say in the render: left out,
+        // unless it is all there is, where the person ran the picture itself.
+        if (reads.isEmpty()) {
+            if (graph.nodes.any { it.type != LoadImageNode.name }) g = g.copy(nodes = g.nodes.filterNot { it.id == empty.id })
+            continue
+        }
+        if (!reads.all { (n, port) -> optionalPicture(n.type, port) }) continue
         for ((n, port) in reads) {
             g = g.disconnected(n.id, port).switchingOffFor(n.id, port)
             skipped += SkippedPicture(empty.id, n.id, port)
