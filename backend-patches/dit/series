@@ -17,6 +17,7 @@
 # engine only, 231 the CPU convolution, 224 the CPU decode of one picture by a Wan-family decoder (Anima, Qwen Image, Wan): a third of the time, a sixth (Wan 2.1's kind) to a half (Wan 2.2) of the memory, the values slightly different. 222 changes both and is a diagnostic, off unless NM_ACT_GUARD=1. 223 is LEFT OUT of this list: it changes pictures (branch engine-pin-audit230 has it). Tests: dit-host-tests.yml; of 222: dit-sim-ops.yml; of 224: dit-vae-cpu.yml.
 # 252 changes both, 253, 280 and 287 to 290 the engine only. 253 is off unless NM_WAN_FUSED=1, 289 unless NM_VAE_DECODE_WHOLE is set. 254 (Anima) is LEFT OUT.
 # 291 changes the skels only (v79 and v81 compile to the same code), 292 both, 293 to 300 the engine only. 298 is off unless it is asked for. ⚠ 297 is interface 112: engine and backend move together. The cost of 291 below v79 is counted on the simulator, not measured on a phone.
+# 301 and 301b (engine only, not in next6): MiniMax H3 leaves a clip's last latents in a file and goes on from another's. Interface 113, which also answers 112: such an engine serves the backend of today, and `backend-patches/060-*` (already in `backend/src`) asks for 113, then 112.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -243,3 +244,5 @@ backend-patches/dit/298-keep-encoded-pictures.sdcpp.patch
 backend-patches/dit/299-keep-counts-batches.ggml.patch
 backend-patches/dit/300-finish-now.sdcpp.patch
 backend-patches/dit/300b-finish-now.patch
+backend-patches/dit/301-h3-continue.sdcpp.patch
+backend-patches/dit/301b-h3-continue-abi113.patch

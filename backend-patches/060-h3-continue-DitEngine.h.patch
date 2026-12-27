@@ -1,0 +1,39 @@
+diff --git a/include/DitEngine.h b/include/DitEngine.h
+index ee6cf981..a505194e 100644
+--- a/include/DitEngine.h
++++ b/include/DitEngine.h
+@@ -44,7 +44,15 @@ extern "C" {
+ // 112: a control picture for Anima (depth), its strength and end, and the
+ // inpaint mask's end, appended to dit_gen_params (111's layout is a prefix of
+ // 112's).
+-#define DIT_ENGINE_ABI_VERSION 112
++//
++// 113: a MiniMax-H3 clip can leave its last latents in a file and go on from
++// another's, appended to dit_video_params (112's layout is a prefix of 113's,
++// and nothing else moved). Since then the engine also answers a request for
++// DIT_ENGINE_ABI_OLDEST and reads nothing newer than what was asked for, and
++// the core asks for it when the engine is too old for its own: an app and an
++// engine one step apart still work, without the new part.
++#define DIT_ENGINE_ABI_VERSION 113
++#define DIT_ENGINE_ABI_OLDEST 112
+ 
+ // Name of the single symbol the core resolves after dlopen.
+ #define DIT_ENGINE_ENTRY_SYMBOL "dit_engine_get_api"
+@@ -226,6 +234,17 @@ typedef struct {
+   // Receives the soundtrack of a model that makes one (MiniMax-H3); NULL drops
+   // it. Gets generate_video's user_data.
+   dit_audio_cb on_audio;
++  // --- ABI 113: MiniMax-H3, a clip that goes on where another one ended ---
++  // A file this clip's last picture and sound latents (22 frames, or 5 when it
++  // has no more) are left in for the next one; NULL for none. The clip is not
++  // failed when it cannot be written: look whether the file is there.
++  const char *keep_latents_path;
++  // Such a file, of the same size and frame rate: this clip's first
++  // continue_frames frames (5 or 22) are its last ones, picture and sound, held
++  // through every step and decoded again with the rest. Not with a start image;
++  // a reference picture may come along. NULL for none.
++  const char *continue_latents_path;
++  int continue_frames;
+ } dit_video_params;
+ 
+ // One decoded frame, RGB8, valid only during the call. Frames arrive in order

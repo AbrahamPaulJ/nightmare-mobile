@@ -131,6 +131,27 @@ static void registerVideoEndpoint(httplib::Server &svr, PipelineDit *pipeline,
         decode_reference_image(dec_buf, req->ref_rgb, req->ref_width, req->ref_height);
         if (req->ref_rgb.empty()) throw std::invalid_argument("ref_image is not a picture");
       }
+      // nightmare (060): MiniMax-H3 from clip to clip. "keep_latents" names a file this clip's last latents are left in,
+      // "continue_latents" one of an earlier clip of the same size: its last "continue_frames" frames, picture and sound,
+      // are this clip's first ones again and are held through every step. What is new begins after them.
+      req->keep_latents = json.value("keep_latents", std::string());
+      req->continue_latents = json.value("continue_latents", std::string());
+      req->continue_frames = json.value("continue_frames", 5);
+      if (!req->keep_latents.empty() || !req->continue_latents.empty()) {
+        if (!pipeline->isH3()) throw std::invalid_argument("this model does not go on from another clip's latents");
+        if (req->keep_latents == out || (!req->keep_latents.empty() && req->keep_latents == req->continue_latents))
+          throw std::invalid_argument("keep_latents needs a file of its own");
+      }
+      if (!req->continue_latents.empty()) {
+        if (!req->start_rgb.empty())
+          throw std::invalid_argument("a clip that goes on from another takes no start image");
+        if (req->continue_frames != 5 && req->continue_frames != 22)
+          throw std::invalid_argument("continue_frames must be 5 or 22");
+        if (req->continue_frames >= req->frames)
+          throw std::invalid_argument("a clip must be longer than what it goes on from");
+        if (!std::ifstream(req->continue_latents, std::ios::binary))
+          throw std::invalid_argument("continue_latents is not there: " + req->continue_latents);
+      }
       if (json.contains("loras")) {
         for (const auto &entry : json["loras"]) {
           LoraRef lora;
@@ -150,7 +171,8 @@ static void registerVideoEndpoint(httplib::Server &svr, PipelineDit *pipeline,
                 << " Seed:" << req->seed
                 << " I2V:" << !req->start_rgb.empty()
                 << " Control:" << req->control_count
-                << " Ref:" << !req->ref_rgb.empty() << std::endl;
+                << " Ref:" << !req->ref_rgb.empty()
+                << " Continues:" << (req->continue_latents.empty() ? 0 : req->continue_frames) << std::endl;
       res.set_header("Content-Type", "text/event-stream");
       res.set_header("Cache-Control", "no-cache");
       res.set_header("Connection", "keep-alive");
@@ -241,6 +263,10 @@ static void registerVideoEndpoint(httplib::Server &svr, PipelineDit *pipeline,
                 c["audio_sample_rate"] = result.audio_sample_rate;
                 c["audio_channels"] = result.audio_channels;
               }
+              // Only when it is there: the engine does not fail a finished clip over it.
+              if (!req->keep_latents.empty() && std::ifstream(req->keep_latents, std::ios::binary))
+                c["latents_path"] = req->keep_latents;
+              if (!req->continue_latents.empty()) c["continued_frames"] = req->continue_frames;
               std::string ev = "event: complete\ndata: " + c.dump() + "\n\n";
               sink.write(ev.c_str(), ev.size());
               sink.done();

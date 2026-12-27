@@ -1,0 +1,16 @@
+diff --git a/src/main.cpp b/src/main.cpp
+index dfd252d2..88483631 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -836,9 +836,10 @@ static std::vector<uint8_t> ggmlUpscale(const std::vector<uint8_t> &rgb, int w,
+   if (!handle) throw std::runtime_error(std::string("cannot load the DiT engine: ") + dlerror());
+   auto get_api = reinterpret_cast<dit_engine_get_api_fn>(dlsym(handle, "dit_engine_get_api"));
+   const dit_engine_api *api = get_api ? get_api(DIT_ENGINE_ABI_VERSION) : nullptr;
++  if (!api && get_api) api = get_api(DIT_ENGINE_ABI_OLDEST);  // nightmare (060): upscale() is older than either
+   if (!api || !api->upscale)
+     throw std::runtime_error("the installed DiT engine has no upscaler (needs ABI " +
+-                             std::to_string(DIT_ENGINE_ABI_VERSION) + ")");
++                             std::to_string(DIT_ENGINE_ABI_OLDEST) + ")");
+   dit_upscale_params p{};
+   p.model_path = model.c_str();
+   p.backend = device.c_str();

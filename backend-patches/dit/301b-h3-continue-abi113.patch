@@ -1,0 +1,101 @@
+diff --git a/dit/DitEngine.cpp b/dit/DitEngine.cpp
+index 0435a11..799723a 100644
+--- a/dit/DitEngine.cpp
++++ b/dit/DitEngine.cpp
+@@ -8,6 +8,7 @@
+ 
+ #include <algorithm>
+ #include <atomic>
++#include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
+ #include <limits>
+@@ -38,6 +39,9 @@ struct ActiveGeneration {
+ 
+ ActiveGeneration g_active;
+ 
++// nightmare (ABI 113): the interface the core asked for. What came after it is not in the structs it hands over.
++std::atomic<int> g_core_abi{DIT_ENGINE_ABI_VERSION};
++
+ // nightmare (dit/300), "Finish now". Asked from another thread than the one that draws, so only these two cross over: the
+ // progress callback, on the drawing thread, hands the ask to stable-diffusion.cpp.
+ std::atomic<bool> g_drawing{false};
+@@ -589,6 +593,29 @@ bool engine_generate_video(dit_ctx *ctx, const dit_video_params *params,
+     gen.ref_images_count = 1;
+   }
+ 
++  // nightmare (ABI 113): MiniMax-H3 from one clip's last latents into the next.
++  if (g_core_abi.load() >= 113) {
++    if (params->keep_latents_path && params->keep_latents_path[0]) {
++      // An older clip's end under this name must not pass for this one's.
++      std::remove(params->keep_latents_path);
++      gen.nm_keep_latents = params->keep_latents_path;
++    }
++    if (params->continue_latents_path && params->continue_latents_path[0]) {
++      if (gen.init_image.data) {
++        ctx->last_error = "a clip that goes on from another takes no start image";
++        return false;
++      }
++      FILE *held = std::fopen(params->continue_latents_path, "rb");
++      if (!held) {
++        ctx->last_error = "the latents to go on from are not there";
++        return false;
++      }
++      std::fclose(held);
++      gen.nm_continue_latents = params->continue_latents_path;
++      gen.nm_continue_frames = params->continue_frames;
++    }
++  }
++
+   gen.vae_tiling_params.temporal_tiling = params->temporal_tiling;
+   if (params->tiling_args && params->tiling_args[0])
+     gen.vae_tiling_params.extra_tiling_args = params->tiling_args;
+@@ -746,7 +773,8 @@ const dit_engine_api g_api = {
+ 
+ extern "C" __attribute__((visibility("default"))) const dit_engine_api *dit_engine_get_api(
+     int requested_abi_version) {
+-  if (requested_abi_version != DIT_ENGINE_ABI_VERSION) return nullptr;
++  if (requested_abi_version < DIT_ENGINE_ABI_OLDEST || requested_abi_version > DIT_ENGINE_ABI_VERSION) return nullptr;
++  g_core_abi = requested_abi_version;
+   return &g_api;
+ }
+ 
+diff --git a/include/DitEngine.h b/include/DitEngine.h
+index e0380a2..88021e4 100644
+--- a/include/DitEngine.h
++++ b/include/DitEngine.h
+@@ -44,7 +44,15 @@ extern "C" {
+ // 112: a control picture for Anima (depth), its strength and end, and the
+ // inpaint mask's end, appended to dit_gen_params (111's layout is a prefix of
+ // 112's).
+-#define DIT_ENGINE_ABI_VERSION 112
++//
++// 113: a MiniMax-H3 clip can leave its last latents in a file and go on from
++// another's, appended to dit_video_params (112's layout is a prefix of 113's,
++// and nothing else moved). Since then the engine also answers a request for
++// DIT_ENGINE_ABI_OLDEST and reads nothing newer than what was asked for, and
++// the core asks for it when the engine is too old for its own: an app and an
++// engine one step apart still work, without the new part.
++#define DIT_ENGINE_ABI_VERSION 113
++#define DIT_ENGINE_ABI_OLDEST 112
+ 
+ // Name of the single symbol the core resolves after dlopen.
+ #define DIT_ENGINE_ENTRY_SYMBOL "dit_engine_get_api"
+@@ -226,6 +234,17 @@ typedef struct {
+   // Receives the soundtrack of a model that makes one (MiniMax-H3); NULL drops
+   // it. Gets generate_video's user_data.
+   dit_audio_cb on_audio;
++  // --- ABI 113: MiniMax-H3, a clip that goes on where another one ended ---
++  // A file this clip's last picture and sound latents (22 frames, or 5 when it
++  // has no more) are left in for the next one; NULL for none. The clip is not
++  // failed when it cannot be written: look whether the file is there.
++  const char *keep_latents_path;
++  // Such a file, of the same size and frame rate: this clip's first
++  // continue_frames frames (5 or 22) are its last ones, picture and sound, held
++  // through every step and decoded again with the rest. Not with a start image;
++  // a reference picture may come along. NULL for none.
++  const char *continue_latents_path;
++  int continue_frames;
+ } dit_video_params;
+ 
+ // One decoded frame, RGB8, valid only during the call. Frames arrive in order
