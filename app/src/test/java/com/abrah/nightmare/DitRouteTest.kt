@@ -272,7 +272,7 @@ class DitRouteTest {
 
     /**
      * ⭐ Qwen's fused blocks (engine `dit/240`) run with INT8 alone. Everywhere else the launch turns them off, so the 16-bit pick
-     * draws the picture 1.6.483 drew at that seed, and the 8s chips get the graph they were tested with.
+     * draws the picture 1.6.483 drew at that seed. ⭐ The 8s chips run Turbo in INT8 alone: fused, as it was measured there (GitHub #226).
      */
     @Test
     fun qwenKeepsItsOldGraphOutsideInt8() {
@@ -291,7 +291,9 @@ class DitRouteTest {
         DitRoute.setForTest(emptyMap())
         val s8 = BackendProcess.hmxEnv(qwenTurbo, s8g4)
         assertEquals("an 8s Gen 4: its own INT8 route", "1", s8[BackendProcess.W8A8_KEY])
-        assertEquals("...on the old graph", "0", s8[BackendProcess.QWEN21_FUSED_KEY])
+        assertFalse("...fused", BackendProcess.QWEN21_FUSED_KEY in s8)
+        val import = import(CustomModels.DIT_GGUF, Family.QWEN21)
+        assertEquals("...an import on the old graph, as before", "0", BackendProcess.hmxEnv(import, s8g4)[BackendProcess.QWEN21_FUSED_KEY])
         assertEquals("Diagnose's NPU legs", mapOf(off), BackendProcess.qwenFusedEnv(qwenTurbo, int8 = false))
         assertEquals("Diagnose's 16-bit leg is the 16-bit pick", "0", BlankDiagnosis.BITS16.env[BackendProcess.QWEN21_FUSED_KEY])
         val base = ModelCatalog.byId("qwen_image_2_1")!!

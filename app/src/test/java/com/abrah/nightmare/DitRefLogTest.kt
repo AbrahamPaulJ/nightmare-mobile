@@ -44,7 +44,7 @@ class DitRefLogTest {
         exec().run(g, onLog = { _, text -> said += text })
 
     private fun photoFile(): String {
-        val f = tmp.newFile("photo.png")
+        val f = java.io.File(tmp.root, "photo.png")
         f.writeBytes(ditSolidPng(64, 64, 0xFF3366AA.toInt()))
         return f.absolutePath
     }
@@ -126,6 +126,34 @@ class DitRefLogTest {
                 .also { android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size, it) }.outWidth
         }
         assertEquals(listOf(16, 24, 32), widths)
+    }
+
+    /** ⭐ GitHub #226: on the 8s chips Qwen Image 2.1 Turbo works from a prompt alone, whatever wired the picture (a saved flow, the API, the agent). */
+    @Test
+    fun qwenTurboOnAnSChipRefusesAnyPicture() = runBlocking {
+        val turbo = mapOf("model" to "qwen_image_2_1_turbo")
+        val s8 = DeviceProbe.Caps(73, 4, true, "SM8635", ramBytes = 11L shl 30)
+        try {
+            DeviceProbe.measuredForTest(s8)
+            val plain = run(graph(SdSampler.QWEN21.name, extra = turbo))
+            assertTrue("from a prompt: ${plain.error}", plain.error == null)
+            for (g in listOf(
+                graph(SdSampler.QWEN21.name, photo = photoFile(), extra = turbo),
+                graph(SdSampler.QWEN21.name, reference = photoFile(), extra = turbo),
+                graph(SdSampler.QWEN21_INPAINT.name, photo = photoFile(), extra = turbo),
+            )) {
+                host.prompt = null
+                val r = run(g)
+                assertTrue("${r.error}", "works from a prompt alone on the 8s Gen 3" in r.error.orEmpty())
+                assertEquals("nothing reached the engine", null, host.prompt)
+            }
+            // ⚠ The control: an 8 Gen 2 reads the picture as before.
+            DeviceProbe.measuredForTest(s8.copy(vtcmMb = 8, soc = "SM8550"))
+            val gen2 = run(graph(SdSampler.QWEN21.name, photo = photoFile(), extra = turbo))
+            assertTrue("${gen2.error}", gen2.error == null)
+        } finally {
+            DeviceProbe.measuredForTest(null)
+        }
     }
 
     /**

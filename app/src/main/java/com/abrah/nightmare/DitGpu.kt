@@ -157,6 +157,15 @@ object DitGpu {
         9_848_636L,
     )
 
+    /**
+     * ⭐ For Qwen Image 2.1's VAE (engine `dit/290`), on the 8s chips with Turbo alone ([ModelSpec.qwenOnSChip]). S25 held to them, 1024x1024: 120 s
+     * a picture against 351 with the full decoder on the CPU. ⚠ A file of the MODEL ([ModelCatalog.QWEN21_TAE]), not of the engine: no other model wants it.
+     */
+    val TAEQI21 = Tae(
+        "taeqi2_1.safetensors",
+        "https://huggingface.co/madebyollin/taeqi2_1/resolve/5d62f11fee0068b4df7bd699ddab685e32174010/taeqi2_1.safetensors", 30_591_264L,
+    )
+
     val ALL = listOf(TAEF2, TAEF1)
 
     fun taeFor(spec: ModelSpec): Tae? = when (spec.family) {
@@ -177,17 +186,20 @@ object DitGpu {
      */
     fun int8TinyDecoder(context: Context, spec: ModelSpec?): String? {
         val tae = int8Tae(spec) ?: return null
-        return taeFile(context, tae).takeIf { Prefs.ditTaesd && it.length() == tae.bytes }?.absolutePath
+        val file = if (tae == TAEQI21) File(spec!!.dir(context), tae.file) else taeFile(context, tae)
+        return file.takeIf { Prefs.ditTaesd && it.length() == tae.bytes }?.absolutePath
     }
 
     /**
      * ⭐ Which one: Anima's Wan-space [HexAnima.TAEW21], Z-Image's [TAEF1] (Telegram #9493: a real 8s Gen 3 spent 295 of a
-     * picture's 452 s in the full VAE on its CPU). Null for the families whose own decoder runs on the INT8 unit
+     * picture's 452 s in the full VAE on its CPU), Qwen Image 2.1 Turbo's [TAEQI21]. ⚠ Not the Qwen base or an import, which nobody ran there
+     * with it. Null for the families whose own decoder runs on the INT8 unit
      * ([BackendProcess.int8Decode]) or has no tiny one here.
      */
     fun int8Tae(spec: ModelSpec?): Tae? = when (spec?.family) {
         Family.ANIMA_DIT -> HexAnima.TAEW21
         Family.ZIMAGE -> TAEF1
+        Family.QWEN21 -> TAEQI21.takeIf { spec.id in DitRoute.INT8_MODELS }
         else -> null
     }
 
@@ -204,7 +216,8 @@ object DitGpu {
     ): String? {
         int8TinyDecoder(context, spec)?.let { return it }
         val tae = int8Tae(spec) ?: return null
-        if (!Prefs.ditTaesd || !spec!!.i8HmxOn(caps)) return null
+        // ⚠ The model's own file: a missing one is the model's Repair, and no copy beside the engine.
+        if (!Prefs.ditTaesd || !spec!!.i8HmxOn(caps) || tae == TAEQI21) return null
         synchronized(taeTried) {
             if (taeTried[tae.file]?.let { now - it < TAE_RETRY_MS } == true) return null
             taeTried[tae.file] = now

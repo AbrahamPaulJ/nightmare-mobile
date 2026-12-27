@@ -737,6 +737,9 @@ internal fun cardLine(row: ModelRow, caps: com.abrah.nightmare.DeviceProbe.Caps)
     val chip = com.abrah.nightmare.DeviceProbe.chipName(caps.soc)
     return when {
         here && spec.int8VideoOn(caps) -> int8VideoLine(spec, caps)
+        // ⭐ Qwen Image 2.1 Turbo on the 8s chips (GitHub #226), installed or not where its 8-bit unit is off or failed.
+        spec.qwenOnSChip(caps) && spec.int8Blocked(caps) -> Refusal(R.string.int8_blocked, listOf(spec.label))
+        here && spec.qwenOnSChip(caps) -> Refusal(R.string.wan_int8_experimental, listOf(chip))
         // ⭐ A model that runs on the 8 Gen 2 and 7+ Gen 3 but has not been on a real one.
         here && spec.v73ExperimentalOn(caps) -> Refusal(R.string.moss_experimental, listOf(chip))
         // ⚠ Not before the NPU has been measured: a 7 Gen 4 reads as the v68 floor until then, and the line for phones below v73 is not true of it.

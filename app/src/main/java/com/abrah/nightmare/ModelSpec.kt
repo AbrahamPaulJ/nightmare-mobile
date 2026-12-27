@@ -413,9 +413,11 @@ data class Build(
     val noFp16MinArch: Int = 0,
     /** ⭐ A context compiled for a chip with fp16, which a [DeviceProbe.NO_FP16_SOCS] chip refuses at load (GitHub #168): never offered there. */
     val needsFp16: Boolean = false,
+    /** ⭐ The build of the chips whose 16-bit unit is wrong ([DeviceProbe.DIT_FP16_WRONG_SOCS]) and of no other: Qwen Image 2.1 Turbo with its small decoder. */
+    val fp16WrongOnly: Boolean = false,
 ) {
     fun runsOn(caps: DeviceProbe.Caps): Boolean =
-        ((caps.supportsArch(minArch) && caps.vtcmMb >= minVtcmMb && !(needsFp16 && caps.noNpuFp16)) || noFp16RunsOn(caps)) && ramOk(caps)
+        (!fp16WrongOnly || caps.ditFp16Wrong) && ((caps.supportsArch(minArch) && caps.vtcmMb >= minVtcmMb && !(needsFp16 && caps.noNpuFp16)) || noFp16RunsOn(caps)) && ramOk(caps)
 
     /** ⚠ See [noFp16MinArch]. ⚠ The build's own VTCM floor counts: the 8s Gen 3 has 4 MB, and an 8 MB context cannot load there. */
     fun noFp16RunsOn(caps: DeviceProbe.Caps): Boolean =
@@ -769,6 +771,20 @@ data class ModelSpec(
     fun int8VideoBlocked(caps: DeviceProbe.Caps): Boolean = int8VideoOn(caps) && !caps.ditI8Hmx
 
     /**
+     * ⭐ Qwen Image 2.1 Turbo on the 8s Gen 3, 8s Gen 4 and 7 Gen 4 (GitHub #226): experimental, measured on the S25 held to their limits
+     * (INT8 unit alone, 4 MB of VTCM, 2.0 GiB): 1024x1024 in 120 s with the small decoder ([DitGpu.TAEQI21]) on the NPU, 351 s with the full one on
+     * the CPU; free memory never under 3.3 GB, against 1.6. ⚠ By name only: an 8 Gen 2 whose self-test failed was not measured.
+     */
+    fun qwenOnSChip(caps: DeviceProbe.Caps): Boolean =
+        id in DitRoute.INT8_MODELS && caps.qualcomm && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && caps.ditFp16Wrong
+
+    /** ⭐ ...and there it makes pictures from a prompt alone: nothing that reads a picture was measured, and the small decoder would read it too. */
+    fun textOnlyOn(caps: DeviceProbe.Caps): Boolean = qwenOnSChip(caps)
+
+    /** ⭐ ...and it needs the INT8 unit, as Wan does ([int8VideoBlocked]): switched off or failed, nobody has run it. */
+    fun int8Blocked(caps: DeviceProbe.Caps): Boolean = int8VideoBlocked(caps) || (qwenOnSChip(caps) && !caps.ditI8Hmx)
+
+    /**
      * ⭐ GitHub #219 (the owner's call, 2026-12-24): a video model with no 8-bit route here ([int8VideoOn]) on a phone whose fp16 HMX
      * is wrong is refused in one sentence, not launched into a clip of one flat colour. Wan 2.2 14B (both), NSFW Wan 1.3B, MiniMax H3
      * and H3 Reference: none has an INT8 route proven on the 8s chips (all are v75 and up, so never offered there), so all four are
@@ -838,9 +854,9 @@ data class ModelSpec(
     /** ⚠ See [starterPrompt]; both fields answer the same way or neither does. */
     val starterNegative: String get() = negative.ifBlank { family.negative }
 
-    /** ⭐ A model the 8 Gen 2 and 7+ Gen 3 take and a phone of their NPU generation without a right 16-bit unit does not: the 8s chips, the 7 Gen 4. */
+    /** ⭐ A model the 8 Gen 2 and 7+ Gen 3 take and one of them whose 16-bit unit failed its self-test does not. ⚠ The 8s chips and the 7 Gen 4 have a build of their own ([qwenOnSChip]). */
     fun closedOnSChip(caps: DeviceProbe.Caps): Boolean =
-        id in DitRoute.INT8_MODELS && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && caps.ditNoHmx
+        id in DitRoute.INT8_MODELS && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && caps.ditNoHmx && !qwenOnSChip(caps)
 
     /**
      * ⭐⭐ The best build this phone can actually load, or **null** when it can
@@ -854,8 +870,8 @@ data class ModelSpec(
     fun buildFor(caps: DeviceProbe.Caps): Build? {
         if (hexOnly && !DitRoute.hexAnima(this, caps)) return null
         if (fasterOf != null && !mergedFileOn(caps)) return null
-        // ⚠ Qwen Turbo on v73 is for a right fp16 unit (8 Gen 2, 7+ Gen 3). The 8s chips and the 7 Gen 4 decode it on the CPU, minutes
-        // a picture: not offered there. An import still runs, as before.
+        // ⚠ Qwen Turbo on v73 is for a right fp16 unit (8 Gen 2, 7+ Gen 3), or for the 8s chips and the 7 Gen 4 with their own build
+        // ([qwenOnSChip]). A phone that only failed the self-test decodes it on the CPU, minutes a picture: not offered there.
         if (closedOnSChip(caps)) return null
         // ⭐ The GPU route ([DitGpu]): the GGUF Q4_0 build whatever the NPU's arch, the format the Adreno kernels run
         // (no FP8 there), and the one a v69 phone, which no DiT build here targets, can render at all.
@@ -872,7 +888,8 @@ data class ModelSpec(
         if (isDit && caps.qualcomm && BackendProcess.ditOnCpu(caps)) {
             builds.firstOrNull { it.minArch <= ModelCatalog.DIT_V69_MIN_ARCH && it.ramOk(caps) }?.let { return it }
         }
-        return builds.firstOrNull { it.runsOn(caps) }?.takeIf { !chipBlocked(caps) }
+        val mine = builds.filter { it.runsOn(caps) }
+        return (mine.firstOrNull { it.fp16WrongOnly } ?: mine.firstOrNull())?.takeIf { !chipBlocked(caps) }
     }
 
     /** ⚠ The smallest build whose DiT is a GGUF (`dit.gguf`): Q4_0 for Klein 4B and Z-Image. */
@@ -897,7 +914,7 @@ data class ModelSpec(
      * ([BackendProcess]) except under Diagnose. Lift it if an engine makes HMX right there (the HMX self-test).
      */
     fun chipBlocked(caps: DeviceProbe.Caps): Boolean =
-        (family == Family.IRIS && caps.ditNoHmx) || int8VideoBlocked(caps) || videoFp16Blocked(caps) || noEngineFor(caps)
+        (family == Family.IRIS && caps.ditNoHmx) || int8Blocked(caps) || videoFp16Blocked(caps) || noEngineFor(caps)
 
     /**
      * ⭐ [chipBlocked] because the model needs the 16-bit mode this phone gets wrong, and nobody has run it there: the sentence says that
@@ -1137,7 +1154,8 @@ data class ModelSpec(
         val want = missingIn(d, active)
         if (want.isEmpty() || !isDit || builds.size < 2 || DitGpu.runs(this)) return want
         val caps = DeviceProbe.caps()
-        if (chipBlocked(caps)) return want
+        // ⚠ A build made for this chip has no stand-in: the other one lacks the small decoder, and only that is fetched (31 MB).
+        if (chipBlocked(caps) || buildFor(caps)?.fp16WrongOnly == true) return want
         val standIn = builds.firstOrNull { b ->
             b.files.isNotEmpty() && b.files != active && b.runsOn(caps) && missingIn(d, b.files).isEmpty()
         }

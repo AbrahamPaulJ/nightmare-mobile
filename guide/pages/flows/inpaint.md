@@ -48,7 +48,7 @@ converted in npuforge with **Inpaint** ticked is one too.
 pixels around it, so it can fill a large area (remove a person, add a window) and the new part fits. It runs at Denoise
 1.0 and opens only in Inpaint. Describe what should be there (`a red wooden door`), not a change. 8 Elite or newer, 12 GB.
 
-**Z-Image**, **Qwen Image**, **Krea 2**, **Anima DiT**, **FLUX.1 dev**, **FLUX.1 Krea dev** and **MOSS-Image** inpaint as well, by redrawing the area around your
+**Z-Image**, **Qwen Image**, **Krea 2**, **Anima DiT**, **FLUX.1 dev**, **FLUX.1 Krea dev** and **MOSS-Image** inpaint as well (Qwen Image 2.1 Turbo not on the 8s Gen 3, 8s Gen 4 and 7 Gen 4), by redrawing the area around your
 mask at the **Denoise** strength and blending the result back along the mask. They do not see
 the hole the way an inpainting model does, so they are best for changing what is there
 (Denoise 0.5–0.8) rather than filling a large empty area.

@@ -2612,6 +2612,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 text(R.string.models_no_engine_arch, spec.label, DeviceProbe.caps().arch)
             else if (spec.int8VideoBlocked(DeviceProbe.caps()))
                 text(R.string.wan_int8_blocked, DeviceProbe.chipName(DeviceProbe.caps().soc))
+            else if (spec.int8Blocked(DeviceProbe.caps()))
+                text(R.string.int8_blocked, spec.label)
             // ⭐ GitHub #219: a model with no 8-bit route, on a phone whose fp16 is wrong ([ModelSpec.fp16Refused]).
             else if (spec.fp16Refused(DeviceProbe.caps()))
                 text(R.string.video_fp16_blocked, spec.label)
@@ -3729,6 +3731,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val t = types[n.type] as? SdSampler ?: continue
             val id = com.abrah.nightmare.applyDefaults(t.widgets, n)["model"].orEmpty()
             val spec = ModelCatalog.byId(id)
+            // ⭐ Said before anything loads or downloads: Qwen Image 2.1 Turbo on an 8s chip whose 8-bit unit is off or failed.
+            if (spec?.int8Blocked(caps) == true) {
+                runError = text(R.string.int8_blocked, spec.label)
+                return false
+            }
             if (spec != null && spec.installed(ctx)) {
                 // ⭐⭐ Weights present is not "ready" for a DiT family: the
                 // engine that runs them is a download too, and an app update

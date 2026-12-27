@@ -103,7 +103,10 @@ object BackendProcess {
      * the person's pick ([DitRoute.int8]).
      */
     internal fun hmxEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, tinyDecoder: String? = null): Map<String, String> =
-        unitEnv(spec, caps, tinyDecoder) + qwenFusedEnv(spec, DitRoute.int8(spec, caps)) + fusedEnv(spec, DitRoute.int8(spec, caps))
+        unitEnv(spec, caps, tinyDecoder) + qwenFusedEnv(spec, DitRoute.int8(spec, caps) || int8Turbo(spec, caps)) + fusedEnv(spec, DitRoute.int8(spec, caps))
+
+    /** ⭐ Qwen Image 2.1 Turbo on the INT8 unit alone: measured there with its fused blocks. ⚠ An import keeps the old graph, as it always ran. */
+    private fun int8Turbo(spec: ModelSpec?, caps: DeviceProbe.Caps): Boolean = spec != null && spec.qwenOnSChip(caps) && spec.i8HmxOn(caps)
 
     /** ⭐ Pure: [QWEN21_FUSED_KEY] off for every Qwen Image 2.1 launch that does not run in [int8]; empty for the rest. */
     internal fun qwenFusedEnv(spec: ModelSpec?, int8: Boolean): Map<String, String> =
@@ -887,8 +890,8 @@ object BackendProcess {
      * stacks two copies (four on a real 8 Gen 2), full-frame and at tile 16 alike; with `vae=CPU` it is the v79
      * picture, 180 s against 64. ⚠ Only a known v73-class chip: v75 and up decode it right, v69 runs all on the CPU.
      */
-    internal fun v73CpuVae(spec: ModelSpec?, caps: DeviceProbe.Caps): Boolean =
-        QwenDecode.onCpu(spec, caps)
+    internal fun v73CpuVae(spec: ModelSpec?, caps: DeviceProbe.Caps, small: Boolean = false): Boolean =
+        QwenDecode.onCpu(spec, caps, small = small)
 
     /** ⭐ This launch decodes Qwen on a v73 NPU ([QwenDecode]): only then is a failed or wrong picture held against it. */
     @Volatile
@@ -1389,7 +1392,7 @@ object BackendProcess {
                 // ⭐ A model this chip cannot run in any way we have ([ModelSpec.chipBlocked]): refused, not 3 minutes
                 // of noise. ⚠ Not under Diagnose: ⋮ Test the NPU is how a fix for it would be found.
                 if (!upscalerOnly && !diagnosing && spec?.chipBlocked(DeviceProbe.caps()) == true) return@withContext Start.Failed(
-                    if (spec.int8VideoBlocked(DeviceProbe.caps())) "${spec.label} needs the NPU's 8-bit mode here, which is switched off or failed its check on this phone"
+                    if (spec.int8Blocked(DeviceProbe.caps())) "${spec.label} needs the NPU's 8-bit mode here, which is switched off or failed its check on this phone"
                     // ⭐ GitHub #219: a model with no 8-bit route, on a phone whose fp16 is wrong ([ModelSpec.fp16Refused]).
                     else if (spec.fp16Refused(DeviceProbe.caps())) context.getString(R.string.video_fp16_blocked, spec.label)
                     else "${spec.label} does not run on the ${DeviceProbe.chipName(DeviceProbe.caps().soc)} yet: " +
@@ -1528,7 +1531,7 @@ object BackendProcess {
                         if (ditOnCpu(DeviceProbe.caps()) && !diagnosing) put("NM_DIT_BACKEND", BlankDiagnosis.CPU_ALL)
                         // ⭐ GitHub #143: Qwen 2.1's decode on a v73 NPU (8 Gen 2, 8s Gen 3, 8s Gen 4) stacks the picture
                         // into copies, full-frame or tiled. On the CPU it is the v79 picture ([v73CpuVae], `docs/DEVICES.md` §3b).
-                        if (v73CpuVae(spec, hc) && !diagnosing) put("NM_DIT_BACKEND", BlankDiagnosis.CPU_VAE)
+                        if (v73CpuVae(spec, hc, small = "NM_DIT_TAESD" in this) && !diagnosing) put("NM_DIT_BACKEND", BlankDiagnosis.CPU_VAE)
                         // ⭐ The NPU's HVX thread count: video's 4 ([hvxEnv]). The v69 trial's 3 is Diagnose-only since the
                         // HexAnima route took [Prefs.v69Npu] (GitHub #104). ⚠ Before the diagnostic file, which still beats it.
                         putAll(hvxEnv(spec?.family, false))

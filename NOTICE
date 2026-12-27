@@ -598,6 +598,12 @@ TAEHV (Wan 2.2's video decoder)
     https://github.com/madebyollin/taehv
     MIT licensed. Downloaded by the app at the user's request; not included here.
 
+TAEQI2.1 (tiny decoder for Qwen Image 2.1's VAE)
+    madebyollin
+    https://huggingface.co/madebyollin/taeqi2_1
+    MIT licensed. Downloaded with Qwen Image 2.1 Turbo on the Snapdragon 8s Gen 3,
+    8s Gen 4 and 7 Gen 4; not included here.
+
 taef2 and taef1 (tiny decoders for the FLUX.2 and FLUX.1 VAEs)
     madebyollin
     https://huggingface.co/madebyollin/taef2

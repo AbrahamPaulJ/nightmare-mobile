@@ -1436,7 +1436,7 @@ internal fun NodeInspectorBody(
                 installed = if ((type as? com.abrah.nightmare.SdSampler)?.inpaint == true) {
                     // ⚠ …and never a background remover (RMBG 3.0 is Fibo's family since `fibo2.inpaint`, GitHub #179).
                     installedModels.filter { com.abrah.nightmare.SdSampler.canInpaint(it.family) &&
-                        com.abrah.nightmare.ModelCatalog.byId(it.id)?.matte != true }
+                        com.abrah.nightmare.ModelCatalog.byId(it.id)?.let { m -> !m.matte && !m.textOnlyOn(com.abrah.nightmare.DeviceProbe.caps()) } != false }
                     // ⚠ A Fill model only where there is a mask ([com.abrah.nightmare.ModelSpec.fill], GitHub #183).
                 } else installedModels.filter { com.abrah.nightmare.ModelCatalog.byId(it.id)?.fill != true },
                 currentId = node.params["model"].orEmpty(),

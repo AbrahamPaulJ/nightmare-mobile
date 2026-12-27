@@ -98,6 +98,8 @@ class StagedLibsTest {
             val patches = StagedLibs.listedPatches(root, File(root, "backend-patches/dit/$list"))
             assertEquals(list, emptyList<String>(), StagedLibs.fusedProblems(patches, source("BackendProcess.kt")))
             assertEquals(list, emptyList<String>(), StagedLibs.snapRefProblems(patches, app))
+            // ⭐ Qwen's small decoder ([DitGpu.TAEQI21]): an engine without dit/290 cannot read its file, and the 8s chips have no other quick way.
+            assertTrue("$list has dit/290", "f16 = version == VERSION_QWEN_IMAGE_2_1" in patches)
         }
     }
 

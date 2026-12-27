@@ -27,6 +27,7 @@ class QwenDecodeTest {
         assertTrue("the switch is off: today's CPU decode", QwenDecode.onCpu(qwen, gen2, npu = false))
         assertFalse(QwenDecode.onCpu(qwen, gen2, npu = true))
         assertTrue("fp16 is wrong on the 8s Gen 3", QwenDecode.onCpu(qwen, gen8s, npu = true))
+        assertFalse("...but the small decoder runs in INT8", QwenDecode.onCpu(qwen, gen8s, npu = true, small = true))
         for (npu in listOf(true, false)) {
             assertFalse("v75 always had the NPU", QwenDecode.onCpu(qwen, DeviceProbe.Caps(75, 8, measured = true, soc = "SM8650"), npu))
             assertFalse("Qwen alone", QwenDecode.onCpu(ModelCatalog.byId("krea2_turbo"), gen2, npu))
@@ -44,6 +45,7 @@ class QwenDecodeTest {
         assertFalse(QwenDecode.trial || QwenDecode.staleLaunch(true))
         assertNotNull(QwenDecode.failed(true, true, dead, start + retry))
         assertTrue(QwenDecode.onCpu(qwen, gen2, npu = true))
+        assertTrue("the small decoder goes to the CPU too", QwenDecode.onCpu(qwen, gen8s, npu = true, small = true))
         assertTrue("the engine that runs is replaced", QwenDecode.staleLaunch(true))
         assertFalse("the new one stays", QwenDecode.staleLaunch(false))
     }
