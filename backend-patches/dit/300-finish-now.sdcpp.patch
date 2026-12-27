@@ -1,0 +1,96 @@
+diff --git a/include/stable-diffusion.h b/include/stable-diffusion.h
+index 8f34ca6..963a799 100644
+--- a/include/stable-diffusion.h
++++ b/include/stable-diffusion.h
+@@ -517,7 +517,9 @@ enum sd_cancel_mode_t {
+     // Finish the current image sample, then skip additional batch latents and return completed images.
+     SD_CANCEL_NEW_LATENTS,
+     // Clear a pending cancellation request.
+-    SD_CANCEL_RESET
++    SD_CANCEL_RESET,
++    // nightmare (dit/300): end the current sampling after its last whole step and return that step's denoised prediction.
++    SD_FINISH_STEP
+ };
+ 
+ SD_API void sd_cancel_generation(sd_ctx_t* sd_ctx, enum sd_cancel_mode_t mode);
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index 634cb08..cd83785 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -2436,12 +2436,33 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+                                                         : sampling_init_latent;
+     sd::Tensor<float> denoised                    = x_t;
+ 
++    // nightmare (dit/300), "Finish now": the last whole step's x0, full size and masked, and whether it became the result.
++    sd::Tensor<float> nm_last_x0;
++    bool nm_finished                         = false;
++    const std::vector<int64_t> nm_full_shape = x_t.shape();
++
+     auto denoise = [&](const sd::Tensor<float>& x, float sigma, int step) -> sd::guidance::GuiderOutput {
+         if (get_cancel_flag() == SD_CANCEL_ALL) {
+             LOG_VERBOSE("cancelling generation");
+             return {};
+         }
+ 
++        // nightmare (dit/300): asked to finish, the DiT is not run again. The samplers walk through their remaining steps in
++        // no time on the same prediction, and what they make of it is dropped below: the ones that remember earlier steps
++        // (LMS, iPNDM) would not land on it. Never before a whole step of this pass is done.
++        if (nm_finished || (get_cancel_flag() == SD_FINISH_STEP && !nm_last_x0.empty() && nm_last_x0.shape() == x.shape())) {
++            if (!nm_finished) {
++                LOG_INFO("finishing now: step %d of %d is not run", std::abs(step), (int)steps);
++            }
++            nm_finished = true;
++            sd::guidance::GuiderOutput output;
++            output.pred = nm_last_x0;
++            if (needs_uncond_denoised) {
++                output.pred_uncond = nm_last_x0;
++            }
++            return output;
++        }
++
+         if (step == 1 || step == -1) {
+             pretty_progress(0, (int)steps, 0);
+             last_progress_us = ggml_time_us();
+@@ -2500,6 +2521,9 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+             if (preview_needed && sd_should_preview_denoised()) {
+                 preview_image(step, denoised, version, preview.mode, preview.callback, preview.data, false);
+             }
++            if (step > 0 && denoised.shape() == nm_full_shape) {
++                nm_last_x0 = denoised;  // dit/300
++            }
+             report_sample_progress(step, steps, terminal_sigma_is_zero, &last_progress_us);
+             sd::guidance::GuiderOutput output;
+             output.pred = denoised;
+@@ -2732,6 +2756,9 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+         if (preview_needed && sd_should_preview_denoised()) {
+             preview_image(step, denoised, version, preview.mode, preview.callback, preview.data, false);
+         }
++        if (step > 0 && denoised.shape() == nm_full_shape) {
++            nm_last_x0 = denoised;  // dit/300: a two-evaluation sampler's first half (step < 0) is not a whole step
++        }
+         report_sample_progress(step, steps, terminal_sigma_is_zero, &last_progress_us);
+         output.pred = denoised;
+         return output;
+@@ -2850,6 +2877,9 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+     }
+ 
+     auto x0 = std::move(x0_opt);
++    if (nm_finished && nm_last_x0.shape() == x0.shape()) {
++        x0 = nm_last_x0;  // dit/300
++    }
+     sd_sample::log_sample_cache_summary(cache_runtime, steps);
+     if (inverse_noise_scaling) {
+         x0 = denoiser->inverse_noise_scaling(sigmas[sigmas.size() - 1], x0);
+diff --git a/src/stable-diffusion.cpp b/src/stable-diffusion.cpp
+index c7d93b7..36cf839 100644
+--- a/src/stable-diffusion.cpp
++++ b/src/stable-diffusion.cpp
+@@ -645,7 +645,7 @@ void free_sd_ctx(sd_ctx_t* sd_ctx) {
+ 
+ SD_API void sd_cancel_generation(sd_ctx_t* sd_ctx, enum sd_cancel_mode_t mode) {
+     if (sd_ctx && sd_ctx->sd) {
+-        if (mode < SD_CANCEL_ALL || mode > SD_CANCEL_RESET) {
++        if (mode < SD_CANCEL_ALL || mode > SD_FINISH_STEP) {
+             mode = SD_CANCEL_ALL;
+         }
+         sd_ctx->sd->set_cancel_flag(mode);
