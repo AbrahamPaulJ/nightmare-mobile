@@ -126,7 +126,26 @@ object AudioMux {
     }
 
     /** ⭐ The same with the soundtrack already in hand: a Music render's song ([com.abrah.nightmare.music.MusicNode]). */
-    fun muxPcm(clip: File, sound: Pcm, log: (String) -> Unit): Boolean {
+    fun muxPcm(clip: File, sound: Pcm, log: (String) -> Unit): Boolean =
+        muxSound(clip, sound.rate, sound.channels, sound.samples.size.toLong(), log) { into, from, n -> into.put(sound.samples, from.toInt(), n) }
+
+    /** ⭐ The same from a WAV [FilmSound] wrote, read as the encoder takes it: a long film's sound never sits in memory. */
+    internal fun muxWav(clip: File, wav: File, log: (String) -> Unit): Boolean {
+        val t = FilmSound.wav(wav) ?: run { log("  sound: the film's sound file is not one"); return false }
+        return java.io.RandomAccessFile(wav, "r").use { f ->
+            muxSound(clip, t.rate, t.channels, t.frames * t.channels, log) { into, from, n ->
+                val b = ByteArray(n * 2)
+                f.seek(t.start + from * 2)
+                f.readFully(b)
+                into.put(ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer())
+            }
+        }
+    }
+
+    /** [samples] 16-bit samples of sound, interleaved by channel, into [clip]: [put] writes n of them from the given one on. */
+    private fun muxSound(
+        clip: File, rate: Int, channels: Int, samples: Long, log: (String) -> Unit, put: (java.nio.ShortBuffer, Long, Int) -> Unit,
+    ): Boolean {
         val tmp = File(clip.parentFile, clip.name + ".audio")
         val video = MediaExtractor()
         var codec: MediaCodec? = null
@@ -137,7 +156,7 @@ object AudioMux {
             }
             video.selectTrack(vt)
             val vf = video.getTrackFormat(vt)
-            val fmt = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sound.rate, sound.channels).apply {
+            val fmt = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, channels).apply {
                 setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
                 setInteger(MediaFormat.KEY_BIT_RATE, AAC_BITRATE)
                 // ⚠ 256 KB, not 16: each input buffer is a round trip to the codec service, and 30 s of 48 kHz stereo in
@@ -151,7 +170,7 @@ object AudioMux {
             val packets = ArrayList<Pair<ByteArray, Long>>()
             var outFormat: MediaFormat? = null
             val info = MediaCodec.BufferInfo()
-            var fed = 0
+            var fed = 0L
             var inputDone = false
             while (true) {
                 if (!inputDone) {
@@ -159,13 +178,13 @@ object AudioMux {
                     if (ii >= 0) {
                         val buf = c.getInputBuffer(ii)!!
                         buf.clear()
-                        val n = minOf(buf.capacity() / 2 / sound.channels * sound.channels, sound.samples.size - fed)
-                        val pts = (fed / sound.channels).toLong() * 1_000_000L / sound.rate
+                        val n = minOf((buf.capacity() / 2 / channels * channels).toLong(), samples - fed).toInt()
+                        val pts = fed / channels * 1_000_000L / rate
                         if (n <= 0) {
                             c.queueInputBuffer(ii, 0, 0, pts, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             inputDone = true
                         } else {
-                            buf.order(ByteOrder.nativeOrder()).asShortBuffer().put(sound.samples, fed, n)
+                            put(buf.order(ByteOrder.nativeOrder()).asShortBuffer(), fed, n)
                             c.queueInputBuffer(ii, 0, n * 2, pts, 0)
                             fed += n
                         }
@@ -219,7 +238,7 @@ object AudioMux {
                 runCatching { muxer.release() }
             }
             check(tmp.renameTo(clip) || (tmp.copyTo(clip, overwrite = true).exists() && tmp.delete())) { "could not write ${clip.name}" }
-            log("  sound: ${"%.1f".format(sound.seconds)} s at ${sound.rate / 1000} kHz, ${if (sound.channels == 2) "stereo" else "${sound.channels} channels"}")
+            log("  sound: ${"%.1f".format(samples.toDouble() / channels / rate)} s at ${rate / 1000} kHz, ${if (channels == 2) "stereo" else "$channels channels"}")
             true
         } catch (e: Exception) {
             tmp.delete()
@@ -295,7 +314,7 @@ object AudioMux {
     }
 
     /** ⚠ 3 ms: no click where a part begins loud, and short enough for the first sound of a word. */
-    private const val FADE_IN_S = 0.003f
+    internal const val FADE_IN_S = 0.003f
 
     /** ⭐ The end of [into] as it was before the last join mixed over it: int64 frames held then, and the samples. */
     internal fun tailOf(into: File) = File(into.path + ".tail")
