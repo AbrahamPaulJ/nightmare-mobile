@@ -85,6 +85,8 @@
     <string name="run_finished_early">已提前完成，停在第 %1$d 步，共 %2$d 步</string>
     <string name="info_finished_early">提前完成</string>
     <string name="info_finished_step">第 %1$d 步，共 %2$d 步</string>
+    <string name="info_words_added">已加入提示词</string>
+    <string name="run_words_added">已加入提示词：%1$s</string>
     <string name="stop_run_title">停止本次运行？</string>
     <string name="stop_run_body">已运行 %1$s。已完成的节点会保留结果，再次运行会从那里继续。</string>
     <string name="stop_run_confirm">停止</string>

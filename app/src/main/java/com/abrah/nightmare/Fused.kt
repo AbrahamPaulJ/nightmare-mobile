@@ -2867,15 +2867,23 @@ class SdSampler(
         if (matte && png == null) {
             throw IllegalArgumentException(ctx.text(R.string.run_matte_needs_photo, "node \"%1\$s\": wire in a photo to remove its background", node.id))
         }
+        val loras = lorasFor(ctx, p[LORAS], ModelCatalog.byId(p["model"].orEmpty()) ?: defaultSpec())
+        val scheduler = p["scheduler"]?.takeIf { it in ModelCatalog.schedulersFor(family) }
         // ⭐ Before the picture models are let go: this may need one of them.
         val steered = if (AnimaControl.on(family, node)) depthControl(ctx, node, p, control, photo != null, w, h) else null
+        val front = control?.takeIf { PoseWords.PLAIN && steered != null }?.let { com.abrah.nightmare.pose.ReadyPose.of(it) }
+        val text = front?.let { PoseWords.facing(prompt.positive, it) } ?: prompt.positive
+        if (text != prompt.positive) {
+            RunFacts.wordsAdded(PoseWords.WORDS)
+            ctx.say(ctx.text(R.string.run_words_added, "added to the prompt: %1\$s", PoseWords.WORDS))
+        }
         // ⚠ The same release as [runDitMasked]: a DiT checkpoint needs the RAM more than a warm model.
         PictureModels.releaseAll()
         // ⚠ A matte within a megapixel whatever the canvas ([Matte.renderSize]): above it RMBG 3.0 breaks. The engine
         // resizes the picture to it, and [matteCut] scales the matte back to the photo.
         val (rw, rh) = if (matte) Matte.renderSize(w, h, ModelCatalog.ditMax(family)) else w to h
         val r = ctx.host.generate(
-            prompt = if (matte) Matte.INSTRUCTION else prompt.positive,
+            prompt = if (matte) Matte.INSTRUCTION else text,
             negative = if (matte) "" else prompt.negative,
             steps = p["steps"]?.toIntOrNull() ?: 4,
             cfg = p["cfg"]?.toDoubleOrNull() ?: 1.0,
@@ -2885,11 +2893,11 @@ class SdSampler(
             imagePng = png.takeUnless { photoAsRef },
             denoise = denoise,
             referencePngs = references,
-            loras = lorasFor(ctx, p[LORAS], ModelCatalog.byId(p["model"].orEmpty()) ?: defaultSpec()),
+            loras = loras,
             onProgress = ctx.onProgress,
             // ⭐ The node's sampler (GitHub #19) and, since engine ABI 108, its schedule (`euler_karras`, backend 038);
             // an SD id from an old flow is Euler at the backend.
-            scheduler = p["scheduler"]?.takeIf { it in ModelCatalog.schedulersFor(family) },
+            scheduler = scheduler,
             control = steered,
         )
         val out = when (r) {

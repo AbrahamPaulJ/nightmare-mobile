@@ -7923,6 +7923,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         nodeRanOn.remove(from)?.let { nodeRanOn[to] = it }
         nodeRanOn.remove(HexMossKnobs.mark(from))?.let { nodeRanOn[HexMossKnobs.mark(to)] = it }
         nodeRanOn.remove(FinishNow.mark(from))?.let { nodeRanOn[FinishNow.mark(to)] = it }
+        nodeRanOn.remove(PoseWords.mark(from))?.let { nodeRanOn[PoseWords.mark(to)] = it }
         nodeRanOn.remove(com.abrah.nightmare.npu.WanParts.mark(from))?.let { nodeRanOn[com.abrah.nightmare.npu.WanParts.mark(to)] = it }
         // ⚠ Asked before the looks themselves are renamed. The original above all: what a look took is counted from it.
         val looks = live.workflow.graph.nodes.filter { it.type == MediaOutputNode.name }.flatMap { postLooks.of(it.id)?.items.orEmpty() }
@@ -10963,6 +10964,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         // ⚠ A video node has no `model` knob (the node IS the model), so the loop above never named it.
+        ranOn[PoseWords.mark(s.id)]?.let { out += text(R.string.info_words_added) to it }
         if (samplers.size == 1 && type?.widgets.orEmpty().none { it.name == "model" }) modelOf(s, types)?.let { out += text(R.string.knob_model) to it }
         // ⚠ A song's picture is its 512x512 waveform cover: a size that says nothing about the song. Its Length does.
         if (width > 0 && !song) out += text(R.string.palette_node_output) to "${width}x$height"
@@ -11110,6 +11112,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val fields = mutableListOf<Pair<String, String>>()
             p["steps"]?.let { fields += "Steps" to it }
             s?.let { FinishNow.read(ranOn, it.id) }?.let { (at, of) -> fields += "Finished early" to "step $at of $of" }
+            s?.let { ranOn[PoseWords.mark(it.id)] }?.let { fields += "Added to the prompt" to it }
             p["scheduler"]?.takeIf { it.isNotBlank() }?.let { v ->
                 val (base, sfx) = ModelCatalog.splitScheduler(v)
                 fields += "Sampler" to ModelCatalog.samplerName(base)
@@ -12336,6 +12339,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val held = com.abrah.nightmare.npu.WanParts.mark(n.id)
             part?.coloursHeld?.let { nodeRanOn[held] = it.toString() } ?: nodeRanOn.remove(held)
             part?.finished?.let { nodeRanOn[FinishNow.mark(n.id)] = it } ?: nodeRanOn.remove(FinishNow.mark(n.id))
+            part?.words?.let { nodeRanOn[PoseWords.mark(n.id)] = it } ?: nodeRanOn.remove(PoseWords.mark(n.id))
         }
         // ⭐ Item 88: a node that counted steps teaches [RunProgress] its split, and the next node's clock starts now.
         val log = runLog

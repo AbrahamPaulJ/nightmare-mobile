@@ -85,6 +85,8 @@
     <string name="run_finished_early">завершено досрочно, после шага %1$d из %2$d</string>
     <string name="info_finished_early">Завершено досрочно</string>
     <string name="info_finished_step">шаг %1$d из %2$d</string>
+    <string name="info_words_added">Добавлено к промпту</string>
+    <string name="run_words_added">добавлено к промпту: %1$s</string>
     <string name="stop_run_title">Остановить запуск?</string>
     <string name="stop_run_body">Он идёт уже %1$s. Готовые узлы сохраняют результаты, и новый запуск продолжит с них.</string>
     <string name="stop_run_confirm">Остановить</string>

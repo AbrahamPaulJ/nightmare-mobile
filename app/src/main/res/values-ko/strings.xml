@@ -91,6 +91,8 @@
     <string name="run_finished_early">일찍 완성했습니다 (%2$d스텝 중 %1$d스텝 후)</string>
     <string name="info_finished_early">일찍 완성</string>
     <string name="info_finished_step">%2$d스텝 중 %1$d스텝</string>
+    <string name="info_words_added">프롬프트에 추가됨</string>
+    <string name="run_words_added">프롬프트에 추가했습니다: %1$s</string>
     <string name="stop_run_title">실행을 중지할까요?</string>
     <string name="stop_run_body">%1$s 동안 실행 중입니다. 이미 끝난 노드는 결과를 그대로 가지므로, 다시 실행하면 그 지점부터 이어집니다.</string>
     <string name="stop_run_confirm">중지</string>
