@@ -1085,7 +1085,8 @@ static void registerOpEndpoints(httplib::Server &svr, Pipeline *pipeline) {
       GenerationRequest req = parseGenerationRequest(
           json, pipeline->isSdxl(), pipeline->isAnima(),
           pipeline->isControlNet(), pipeline->supportsImg2Img(),
-          pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix());
+          pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix(),
+          pipeline->supportsDepthControl());
 
       const auto t0 = std::chrono::steady_clock::now();
       Conditioning cond;
@@ -1208,7 +1209,8 @@ static void registerOpEndpoints(httplib::Server &svr, Pipeline *pipeline) {
       auto req = std::make_shared<GenerationRequest>(parseGenerationRequest(
           json, pipeline->isSdxl(), pipeline->isAnima(),
           pipeline->isControlNet(), pipeline->supportsImg2Img(),
-          pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix()));
+          pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix(),
+          pipeline->supportsDepthControl()));
 
       // ⭐ A conditioning handed in by the graph: `encode_text` as a wire.
       //
@@ -1738,7 +1740,8 @@ static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
       auto req = std::make_shared<GenerationRequest>(parseGenerationRequest(
           json, pipeline->isSdxl(), pipeline->isAnima(),
           pipeline->isControlNet(), pipeline->supportsImg2Img(),
-          pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix()));
+          pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix(),
+          pipeline->supportsDepthControl()));
 
       std::cout << "Req Rcvd: P:" << req->prompt
                 << " NP:" << req->negative_prompt << " S:" << req->steps
