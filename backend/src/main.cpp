@@ -1725,6 +1725,12 @@ static void registerOpEndpoints(httplib::Server &svr, Pipeline *pipeline) {
 }
 
 static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
+  // "Finish now": the picture being drawn ends after the step that runs now and comes back over its own /generate stream.
+  // ⚠ No generation lock: the drawing holds it until it is done.
+  svr.Post("/finish", [pipeline](const httplib::Request &, httplib::Response &res) {
+    const bool ok = pipeline->finishNow();
+    res.set_content(nlohmann::json{{"finishing", ok}}.dump(), "application/json");
+  });
   svr.Post("/generate", [pipeline](const httplib::Request &request,
                                    httplib::Response &res) {
     try {
@@ -1755,6 +1761,7 @@ static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
                   *req, [&sink, &req](int s, int t, const std::string &img) {
                     nlohmann::json p = {
                         {"type", "progress"}, {"step", s}, {"total_steps", t}};
+                    if (req->finish_offered) p["can_finish"] = true;
                     if (!img.empty()) {
                       p["image"] = img;
                       p["format"] = req->preview_format;
@@ -1789,6 +1796,10 @@ static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
                   {"channels", result.channels},
                   {"generation_time_ms", result.generation_time_ms},
                   {"first_step_time_ms", result.first_step_time_ms}};
+              if (result.finished_at > 0) {
+                c["finished_at"] = result.finished_at;
+                c["steps_planned"] = result.steps_planned;
+              }
               std::string ev = "event: complete\ndata: " + c.dump() + "\n\n";
               auto send_start = std::chrono::high_resolution_clock::now();
               sink.write(ev.c_str(), ev.size());

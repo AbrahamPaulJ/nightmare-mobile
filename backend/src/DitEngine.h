@@ -40,7 +40,11 @@ extern "C" {
 // 110: MiniMax-H3 video with audio -- dit_ctx_params.audio_vae_path and
 // dit_video_params.on_audio appended (108's layout is a prefix of 110's). 109
 // is skipped: the shelved FlashVSR branch used it.
-#define DIT_ENGINE_ABI_VERSION 111
+//
+// 112: a control picture for Anima (depth), its strength and end, and the
+// inpaint mask's end, appended to dit_gen_params (111's layout is a prefix of
+// 112's).
+#define DIT_ENGINE_ABI_VERSION 112
 
 // Name of the single symbol the core resolves after dlopen.
 #define DIT_ENGINE_ENTRY_SYMBOL "dit_engine_get_api"
@@ -136,6 +140,22 @@ typedef struct {
   // stable-diffusion.cpp's schedule by name ("karras", "exponential", ...);
   // NULL or "" keeps the model's own.
   const char *scheduler;
+  // --- ABI 112 ---
+  // Anima depth control: RGB8, near is bright, exactly width x height; NULL
+  // for none. The engine must have been created with the branch's weights in
+  // NM_ANIMA_CONTROL, or the call fails.
+  const uint8_t *control_image_rgb;
+  int control_width;
+  int control_height;
+  // What the branch adds is multiplied by this; 0 is off.
+  float control_strength;
+  // The share of the steps the branch runs for, from the first: 0.5 is the
+  // first half. 0 is unset: every step.
+  float control_end;
+  // The share of the steps the inpaint mask holds for: at 0.8 the last fifth
+  // is drawn without it, over the seam, and what it protected drifts a little.
+  // 0 is unset: to the end.
+  float mask_end;
 } dit_gen_params;
 
 // Called for sampling and for long auxiliary work so callers can still cancel
@@ -274,6 +294,16 @@ typedef struct {
 const dit_engine_api *dit_engine_get_api(int requested_abi_version);
 
 typedef const dit_engine_api *(*dit_engine_get_api_fn)(int);
+
+// --- Optional, looked up by name; an engine before dit/300 has neither ---
+// Ends the picture generate() is drawing after its last whole step (the first one at the earliest): the denoised prediction
+// of that step is decoded and returned as the picture. From any thread. False when none is being drawn.
+bool dit_engine_finish(void);
+// The step the last generate() was ended after, 0 when it ran its whole schedule. Read after generate() returned.
+int dit_engine_finished_at(void);
+
+typedef bool (*dit_engine_finish_fn)(void);
+typedef int (*dit_engine_finished_at_fn)(void);
 
 #ifdef __cplusplus
 }
