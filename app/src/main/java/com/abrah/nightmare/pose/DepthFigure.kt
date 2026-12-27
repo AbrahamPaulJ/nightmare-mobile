@@ -146,19 +146,27 @@ object DepthFigure {
                     val n = hypot(dx, dy)
                     if (n < s(.08f)) c.moved(0f, s(TORSO)) else (if (dx < 0) -1f else 1f).let { k -> c.moved(-k * dy / n * s(TORSO), k * dx / n * s(TORSO)) }
                 }
+                // ⭐ Ribs, waist and hips, each side of the middle line. ⚠ The outline is copied as it is: a trunk as wide at the waist as at the
+                // chest gave people like boxes (2026-12-27). From the side the two sides fall together and the middle carries the width.
                 if (chest != null && hips != null) {
-                    limb(chest.toward(hips, .22f), .064f, hips, .058f)
-                    for ((sh, hip) in listOf(shR to hipR0, shL to hipL0)) {
-                        val top = (if (sh != null) chest.toward(sh, .6f) else chest).toward(hips, .14f)
-                        limb(top, .050f, hip ?: hips, .046f)
+                    val waist = chest.toward(hips, .62f)
+                    limb(chest.toward(hips, .26f), .062f, waist, .052f)
+                    limb(waist, .052f, hips, .056f)
+                    for ((sh, hip0) in listOf(shR to hipR0, shL to hipL0)) {
+                        val hip = hip0 ?: if (hips0 == null && sh != null) hips.moved((sh.x - chest.x) * .6f, (sh.y - chest.y) * .6f) else hips
+                        val ribs = (if (sh != null) chest.toward(sh, .52f) else chest).toward(hips, .17f)
+                        val side = waist.moved((hip.x - hips.x) * .42f, (hip.y - hips.y) * .42f)
+                        if (sh != null) limb(chest.toward(hips, .14f), .050f, chest.toward(sh, .80f).toward(hips, .09f), .034f)
+                        limb(ribs, .049f, side, .044f)
+                        limb(side, .044f, hips.toward(hip, .76f), .044f)
                     }
                 }
-                limb(shR, .034f, shL)
 
                 // ---- the head, on its neck
                 val nose = at(0)
                 val eyes = mid(at(14), at(15)); val ears = mid(at(16), at(17))
-                val both = at(16) != null && at(17) != null
+                // ⚠ Two ears at one place are a head from the side, not its middle: the running figure's nose hung in the air before it.
+                val both = at(16) != null && at(17) != null && dist(at(16), at(17)) > s(.03f)
                 val head = when {
                     both -> ears
                     ears != null && (nose ?: eyes) != null -> ears.toward((nose ?: eyes)!!, .4f)
@@ -173,6 +181,9 @@ object DepthFigure {
                     if (chest != null) limb(chest, .034f, head, .032f)
                     if (nose != null) limbs += Limb(nose.moved(0f, 0f, s(.05f) * max(0f, face)), s(.012f), nose.moved(0f, -s(.02f), s(.045f) * max(0f, face)), s(.010f))
                 }
+
+                // ---- the shoulders slope down from the neck; with no head to see, from the chest.
+                if (chest != null) for (sh in listOf(shR, shL)) limb(if (head != null) chest.toward(head, .28f) else chest, .026f, sh, .028f)
 
                 // ---- the arms. ⚠ A hand over the trunk is before it when we see the front, behind it when we see the back.
                 for ((sh, el0, wr0) in listOf(Triple(shR, at(3), at(4)), Triple(shL, at(6), at(7)))) {
@@ -193,7 +204,7 @@ object DepthFigure {
                 for ((hip, kn0, an0) in listOf(Triple(hipR0, at(9), at(10)), Triple(hipL0, at(12), at(13)))) {
                     if (hip == null || kn0 == null) continue
                     val kn = kn0.moved(0f, 0f, sign * out(hip, kn0, THIGH))
-                    limb(hip, .046f, kn, .036f)
+                    limb(if (hips != null) hip.toward(hips, .2f) else hip, .045f, kn, .036f)
                     if (an0 == null) continue
                     val an = an0.moved(0f, 0f, kn.z - sign * out(kn0, an0, SHIN))
                     limb(kn, .034f, an, .025f)

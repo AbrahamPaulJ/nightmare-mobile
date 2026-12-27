@@ -168,6 +168,50 @@ class AnimaControlTest {
         assertTrue("${sat(9)} against ${sat(1)}", sat(9) > sat(1) + 15)
     }
 
+    /** The runs of figure along one row of the picture, as shares of the person's height: (from, to), the middle of the picture at 0. */
+    private fun outline(p: OpenPoseRender.Pose, w: Int, h: Int, y: Float, tall: Float): List<Pair<Float, Float>> {
+        val d = DepthFigure.depth(listOf(p), w, h)
+        val row = (y * h).toInt() * w
+        // ⚠ The floor is behind a figure: what is brighter than the floor at the edge of the same row is the person.
+        val floor = d[row].toInt() and 0xFF
+        val on = (0 until w).filter { (d[row + it].toInt() and 0xFF) > floor + 8 }
+        val runs = ArrayList<Pair<Int, Int>>()
+        for (x in on) if (runs.isNotEmpty() && runs.last().second == x - 1) runs[runs.lastIndex] = runs.last().first to x else runs += x to x
+        return runs.map { (a, b) -> (a - w / 2f) / (tall * h) to (b - w / 2f) / (tall * h) }
+    }
+
+    /** ⚠ 2026-12-27: a trunk as wide at the waist as at the chest, arms stuck to it: the people drawn from it were boxes. */
+    @Test
+    fun `a standing figure has a waist, and its arms hang free`() {
+        for ((w, h) in listOf(512 to 1024, 1024 to 1024)) {
+            val p = ReadyPose.STANDING.pose(w.toFloat() / h)
+            val tall = (p.y[10] - p.y[1]) / .77f
+            fun at(share: Float) = outline(p, w, h, p.y[1] + (share - .18f) * tall, tall)
+            val waist = at(.38f)
+            assertEquals("arm, trunk, arm: $waist", 3, waist.size)
+            val trunk = waist[1].let { it.second - it.first }
+            assertTrue("the waist $trunk", trunk in .12f..0.17f)
+            assertTrue("air beside it: $waist", waist[1].first - waist[0].second > .03f && waist[2].first - waist[1].second > .03f)
+            val chest = at(.24f).let { it.last().second - it.first().first }
+            assertTrue("the shoulders $chest against the waist $trunk", chest > 1.5f * trunk)
+        }
+    }
+
+    @Test
+    fun `shoulders slope from the neck, and a head from the side keeps its nose`() {
+        val w = 1024; val h = 1024
+        val p = ReadyPose.STANDING.pose(1f)
+        val d = DepthFigure.depth(listOf(p), w, h)
+        fun top(x: Float) = (0 until h).first { (d[it * w + (x * w).toInt()].toInt() and 0xFF) > 150 }
+        val near = top(p.x[1] + (p.x[5] - p.x[1]) * .45f); val far = top(p.x[5])
+        assertTrue("$near then $far", far - near > 10)
+        // ⚠ The nose of the running figure hung in the air before its head.
+        val run = ReadyPose.RUNNING.pose(1f)
+        val r = DepthFigure.depth(listOf(run), w, h)
+        val y = (run.y[0] * h).toInt()
+        for (x in (run.x[0] * w).toInt()..(run.x[16] * w).toInt()) assertTrue("a hole at $x", (r[y * w + x].toInt() and 0xFF) > 150)
+    }
+
     private fun graph(uri: String, vararg p: Pair<String, String>) = Graph(
         listOf(
             Node("prompt", "core.prompt", mapOf("prompt" to "a girl", "negative" to "")),
