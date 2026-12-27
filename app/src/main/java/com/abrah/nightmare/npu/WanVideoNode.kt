@@ -1411,7 +1411,7 @@ object WanVideoNode : NodeType {
         // ⭐ MiniMax H3's parts each have a soundtrack: joined beside the frames ([AudioMux.appendPart]).
         val audioRaw = File(dir, "wan_$key.audio")
         val audioFmt = File(dir, "wan_$key.audio.fmt")
-        if (resume == null) { audioRaw.delete(); audioFmt.delete() }
+        if (resume == null) AudioMux.forgetParts(audioRaw, audioFmt)
         var total = 0
         var ms = 0L
         var start = startPng
@@ -1485,7 +1485,7 @@ object WanVideoNode : NodeType {
                     }
                     all.fd.sync()
                     c.audioPath?.let { File(it) }?.let { pcm ->
-                        AudioMux.appendPart(pcm, audioRaw, audioFmt, dropFrames = if (pi == 0) 0 else 1, fps = fps)
+                        AudioMux.appendPart(pcm, audioRaw, audioFmt, dropFrames = if (pi == 0) 0 else 1, fps = fps, part = pi)
                         pcm.delete()
                     }
                     marker.writeText("${pi + 1} $total")

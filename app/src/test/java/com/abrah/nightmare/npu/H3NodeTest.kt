@@ -265,31 +265,101 @@ class H3NodeTest {
         assertTrue(H3Prompt.forPart("a beach", "the tide comes in", 22).startsWith("subject_definitions:\nN/A"))
     }
 
-    @Test
-    fun partSoundtracksJoinInSync() {
-        val dir = java.nio.file.Files.createTempDirectory("h3parts").toFile()
-        fun nma1(rate: Int, ch: Int, vararg v: Float): java.io.File {
+    /** ⭐ Parts at 2400 Hz stereo, 24 fps: a video frame is 100 sample frames of sound, the fade-in the first 7.2 of them. */
+    private class Film(val dir: java.io.File, name: String) {
+        val into = java.io.File(dir, "$name.audio")
+        val fmt = java.io.File(dir, "$name.fmt")
+
+        fun part(k: Int, v: FloatArray) {
             val b = ByteBuffer.allocate(20 + v.size * 4).order(ByteOrder.LITTLE_ENDIAN)
-            b.put("NMA1".toByteArray()).putInt(rate).putInt(ch).putLong((v.size / ch).toLong())
+            b.put("NMA1".toByteArray()).putInt(2400).putInt(2).putLong((v.size / 2).toLong())
             v.forEach { b.putFloat(it) }
-            return java.io.File(dir, "p${System.nanoTime()}.pcm").apply { writeBytes(b.array()) }
+            val pcm = java.io.File(dir, "part.pcm").apply { writeBytes(b.array()) }
+            AudioMux.appendPart(pcm, into, fmt, dropFrames = if (k == 0) 0 else 1, fps = 24, part = k)
         }
-        val into = java.io.File(dir, "all.audio")
-        val fmt = java.io.File(dir, "all.fmt")
-        // 4 Hz mono at 2 fps: one video frame is 2 samples. Part 2's first frame is dropped, and its sound with it.
-        AudioMux.appendPart(nma1(4, 1, 1f, 2f, 3f, 4f), into, fmt, dropFrames = 0, fps = 2)
-        AudioMux.appendPart(nma1(4, 1, 9f, 9f, 5f, 6f), into, fmt, dropFrames = 1, fps = 2)
-        val out = AudioMux.finishParts(into, fmt, java.io.File(dir, "film.pcm"))!!
-        val pcm = AudioMux.readNma1(out.readBytes())!!
-        assertEquals(4, pcm.rate)
-        assertEquals(listOf(1f, 2f, 3f, 4f, 5f, 6f).map { (it.coerceIn(-1f, 1f) * 32767f).toInt().toShort() }, pcm.samples.toList())
-        // A resumed run trims back to the parts it finished: re-appending part 2 does not double it.
-        AudioMux.appendPart(nma1(4, 1, 1f, 2f), into, fmt, 0, 2)
-        java.io.File(dir, "x").writeText("")
-        fmt.writeText("4 1 2")
-        AudioMux.appendPart(nma1(4, 1, 9f, 9f, 5f, 6f), into, fmt, 1, 2)
-        assertEquals("4 1 4", fmt.readText())
-        dir.deleteRecursively()
+
+        fun finish(): ByteArray {
+            val f = AudioMux.finishParts(into, fmt, java.io.File(dir, "film.pcm"))!!.readBytes()
+            assertEquals("nothing stays behind", listOf("film.pcm", "part.pcm"), dir.list()!!.sorted().filter { !it.startsWith("kept") })
+            return f
+        }
+    }
+
+    private fun films(run: (java.io.File) -> Unit) {
+        val dir = java.nio.file.Files.createTempDirectory("h3parts").toFile()
+        try { run(dir) } finally { dir.deleteRecursively() }
+    }
+
+    private val threeParts = List(3) { p -> FloatArray(2 * 500) { i -> 0.5f * kotlin.math.sin((i + 137 * p) * 0.7f) } }
+
+    private fun samples(nma1: ByteArray): FloatArray =
+        ByteBuffer.wrap(nma1, 20, nma1.size - 20).slice().order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().let { b -> FloatArray(b.remaining()).also { b.get(it) } }
+
+    @Test
+    fun partSoundtracksJoinInSync() = films { dir ->
+        val film = Film(dir, "a")
+        threeParts.forEachIndexed { k, v -> film.part(k, v) }
+        val bytes = film.finish()
+        assertEquals("a later part is one video frame shorter, as its pictures are", 500 + 400 + 400, AudioMux.readNma1(bytes)!!.samples.size / 2)
+        val s = samples(bytes)
+        // Outside the shared frame every sample is the part's own, at the place its picture has.
+        for (i in 0 until 400 * 2) assertEquals(threeParts[0][i], s[i], 0f)
+        for (i in 100 * 2 until 400 * 2) assertEquals(threeParts[1][i], s[400 * 2 + i], 0f)
+        for (i in 100 * 2 until 500 * 2) assertEquals(threeParts[2][i], s[800 * 2 + i], 0f)
+        // In it the old sound goes out in a straight line and the new one is whole after 3 ms.
+        for (i in listOf(8, 50, 99)) assertEquals(threeParts[0][(400 + i) * 2] * (1 - i / 99f) + threeParts[1][i * 2], s[(400 + i) * 2], 1e-6f)
+        assertEquals("no click at the start", threeParts[0][400 * 2], s[400 * 2], 0f)
+    }
+
+    @Test
+    fun aWordThatBeginsInTheSharedFrameIsHeard() = films { dir ->
+        // ⚠ The "f" of "favourite" lay in the first 42 ms of part 3 and was cut (2026-12-27).
+        val film = Film(dir, "a")
+        val word = FloatArray(2 * 500) { i -> if (i / 2 in 20 until 60) 0.4f else 0f }
+        film.part(0, FloatArray(2 * 500))
+        film.part(1, word)
+        val s = samples(film.finish())
+        for (i in 0 until 100) assertEquals("sample $i", if (i in 20 until 60) 0.4f else 0f, s[(400 + i) * 2 + 1], 0f)
+    }
+
+    @Test
+    fun onePartAloneIsUnchanged() = films { dir ->
+        val film = Film(dir, "a")
+        film.part(0, threeParts[0])
+        assertTrue(threeParts[0].contentEquals(samples(film.finish())))
+    }
+
+    @Test
+    fun aRunStoppedAnywhereInAJoinGivesTheSameFilm() = films { dir ->
+        val whole = Film(dir, "a").let { f -> threeParts.forEachIndexed { k, v -> f.part(k, v) }; f.finish() }
+        for (again in 0..2) {
+            // Stopped after the join, before the part was marked as done: it is joined once more.
+            val done = Film(dir, "b")
+            threeParts.forEachIndexed { k, v -> done.part(k, v); if (k == again) done.part(k, v) }
+            assertTrue("part $again joined twice", whole.contentEquals(done.finish()))
+            // Stopped inside the join: the sound is mixed, the note beside it is still the one from before.
+            val broken = Film(dir, "c")
+            threeParts.forEachIndexed { k, v ->
+                val note = broken.fmt.takeIf { it.isFile }?.readText()
+                broken.part(k, v)
+                if (k == again) {
+                    if (note == null) broken.fmt.delete() else broken.fmt.writeText(note)
+                    broken.part(k, v)
+                }
+            }
+            assertTrue("stopped inside the join of part $again", whole.contentEquals(broken.finish()))
+        }
+    }
+
+    @Test
+    fun aFilmBegunByAnOlderVersionGoesOn() = films { dir ->
+        // Its note has three numbers and no part, and there is no kept end.
+        val whole = Film(dir, "a").let { f -> threeParts.forEachIndexed { k, v -> f.part(k, v) }; f.finish() }
+        val f = Film(dir, "b")
+        f.part(0, threeParts[0])
+        f.fmt.writeText("2400 2 500")
+        f.part(1, threeParts[1]); f.part(2, threeParts[2])
+        assertTrue(whole.contentEquals(f.finish()))
     }
 
     @Test

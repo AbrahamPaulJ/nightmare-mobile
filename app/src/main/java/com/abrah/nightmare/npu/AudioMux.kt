@@ -234,33 +234,90 @@ object AudioMux {
 
     private const val AAC_BITRATE = 192_000
     /**
-     * ⭐ A PART's soundtrack ([pcm], backend 050's NMA1) appended to the film's ([into], float32 interleaved), its first
-     * [dropFrames] video frames' worth of samples left out: a later part's frame 0 repeats the clip's last frame and is
-     * dropped ([WanVideoNode]'s parts), so its sound goes too and the joins stay in sync. [fmt] holds "rate channels
-     * frames" of what [into] holds, rewritten after each part, so a resumed run trims [into] back to it first.
+     * ⭐ Part [part]'s soundtrack ([pcm], backend 050's NMA1) joined to the film's ([into], float32 interleaved). A later part's frame 0
+     * repeats the clip's last frame and is dropped ([WanVideoNode]'s parts), so its first [dropFrames] frames of sound lie OVER the end
+     * of what is there: the old sound fades out while the new one comes in at once ([mixInto]). The film's length is the pictures'.
+     * ⚠ Those samples were cut until 1.6.489: a word that began in them lost its first sound (the "f" of "favourite", 2026-12-27).
+     *
+     * ⚠ [fmt] holds "rate channels frames part framesBefore" of what [into] holds, written last. A run stopped anywhere in here, or before
+     * the caller marked the part as done, joins it again: [into] is trimmed back, and its end put back as it was before the mix ([tailOf]).
      */
-    fun appendPart(pcm: File, into: File, fmt: File, dropFrames: Int, fps: Int) {
+    fun appendPart(pcm: File, into: File, fmt: File, dropFrames: Int, fps: Int, part: Int) {
         val bytes = pcm.readBytes()
         if (bytes.size < 20 || String(bytes, 0, 4, Charsets.US_ASCII) != "NMA1") return
         val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         b.position(4)
         val rate = b.int
         val channels = b.int
-        val frames = b.long
-        val have = ((bytes.size - 20) / 4 / channels.coerceAtLeast(1)).toLong()
-        val drop = (rate.toLong() * dropFrames / fps.coerceAtLeast(1)).coerceAtMost(minOf(frames, have))
-        val keep = minOf(frames, have) - drop
-        val held = partFrames(fmt)
+        val frames = minOf(b.long, ((bytes.size - 20) / 4 / channels.coerceAtLeast(1)).toLong())
+        val drop = (rate.toLong() * dropFrames / fps.coerceAtLeast(1)).coerceAtMost(frames)
+        val was = runCatching { fmt.readText().trim().split(' ').map { it.toLong() } }.getOrDefault(emptyList())
+        val held = (if (was.getOrNull(3) == part.toLong()) was.getOrNull(4) else was.getOrNull(2)) ?: 0L
+        val lap = minOf(drop, held)
+        val frame = channels * 4
+        val tail = tailOf(into)
         java.io.RandomAccessFile(into, "rw").use { f ->
-            f.setLength(held * channels * 4)
-            f.seek(f.length())
-            f.write(bytes, 20 + (drop * channels * 4).toInt(), (keep * channels * 4).toInt())
+            f.setLength(held * frame)
+            if (lap > 0) {
+                val at = (held - lap) * frame
+                val end = readTail(tail, held, (lap * frame).toInt()) ?: ByteArray((lap * frame).toInt()).also {
+                    f.seek(at); f.readFully(it)
+                    writeTail(tail, held, it)
+                }
+                mixInto(end, bytes, 20 + ((drop - lap) * frame).toInt(), rate, channels)
+                f.seek(at); f.write(end)
+            }
+            f.seek(held * frame)
+            f.write(bytes, 20 + (drop * frame).toInt(), ((frames - drop) * frame).toInt())
+            f.fd.sync()
         }
-        fmt.writeText("$rate $channels ${held + keep}")
+        fmt.writeText("$rate $channels ${held + frames - drop} $part $held")
     }
 
-    private fun partFrames(fmt: File): Long =
-        runCatching { fmt.readText().trim().split(' ')[2].toLong() }.getOrDefault(0L)
+    /** ⚠ Pure: [end]'s float32 samples fade out in a straight line, 1 to 0, and [next]'s from [at] on are added, whole after [FADE_IN_S]. */
+    internal fun mixInto(end: ByteArray, next: ByteArray, at: Int, rate: Int, channels: Int) {
+        val a = ByteBuffer.wrap(end).order(ByteOrder.LITTLE_ENDIAN)
+        val b = ByteBuffer.wrap(next).order(ByteOrder.LITTLE_ENDIAN)
+        val n = end.size / 4 / channels
+        for (i in 0 until n) {
+            val out = if (n > 1) 1f - i.toFloat() / (n - 1) else 1f
+            val come = (i / (rate * FADE_IN_S)).coerceAtMost(1f)
+            for (c in 0 until channels) {
+                val k = (i * channels + c) * 4
+                a.putFloat(k, a.getFloat(k) * out + b.getFloat(at + k) * come)
+            }
+        }
+    }
+
+    /** ⚠ 3 ms: no click where a part begins loud, and short enough for the first sound of a word. */
+    private const val FADE_IN_S = 0.003f
+
+    /** ⭐ The end of [into] as it was before the last join mixed over it: int64 frames held then, and the samples. */
+    internal fun tailOf(into: File) = File(into.path + ".tail")
+
+    private fun readTail(tail: File, held: Long, size: Int): ByteArray? {
+        val t = runCatching { tail.readBytes() }.getOrNull()?.takeIf { it.size == 8 + size } ?: return null
+        return if (ByteBuffer.wrap(t).order(ByteOrder.LITTLE_ENDIAN).long == held) t.copyOfRange(8, t.size) else null
+    }
+
+    /** ⚠ Whole or not there, and on the disk before the caller mixes: a half one would be mixed over a second time. */
+    private fun writeTail(tail: File, held: Long, end: ByteArray) {
+        val tmp = File(tail.path + ".tmp")
+        java.io.FileOutputStream(tmp).use { o ->
+            o.write(ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(held).array())
+            o.write(end)
+            o.fd.sync()
+        }
+        tail.delete()
+        check(tmp.renameTo(tail)) { "could not write ${tail.name}" }
+    }
+
+    /** ⭐ A new film: nothing of an earlier one's sound stays. */
+    fun forgetParts(into: File, fmt: File) {
+        into.delete()
+        fmt.delete()
+        tailOf(into).delete()
+    }
 
     /** ⭐ The joined parts' soundtrack ([appendPart]) as one NMA1 file at [out], or null when no part had sound. */
     fun finishParts(into: File, fmt: File, out: File): File? {
@@ -273,8 +330,7 @@ object AudioMux {
             o.write(head.array())
             into.inputStream().use { i -> i.copyTo(o) }
         }
-        into.delete()
-        fmt.delete()
+        forgetParts(into, fmt)
         return out
     }
 }
