@@ -83,8 +83,15 @@
     <string name="cancel_run">取消</string>
     <string name="finish_now">立即完成</string>
     <string name="run_finished_early">已提前完成，停在第 %1$d 步，共 %2$d 步</string>
+    <string name="run_body_drawing">先不带姿势画一次人物，用来测量体型</string>
+    <string name="run_body_measuring">正在测量体型</string>
+    <string name="run_body_known">人物的体型在之前的运行中已经测量过</string>
+    <string name="run_body_not_measured">无法测量体型：姿势使用普通人形</string>
+    <string name="run_body_not_ready_pose">保持人物体型只适用于现成姿势：使用普通人形</string>
     <string name="info_finished_early">提前完成</string>
     <string name="info_finished_step">第 %1$d 步，共 %2$d 步</string>
+    <string name="info_words_added">已加入提示词</string>
+    <string name="run_words_added">已加入提示词：%1$s</string>
     <string name="stop_run_title">停止本次运行？</string>
     <string name="stop_run_body">已运行 %1$s。已完成的节点会保留结果，再次运行会从那里继续。</string>
     <string name="stop_run_confirm">停止</string>
@@ -277,6 +284,8 @@
     <string name="pose_running">奔跑</string>
     <string name="pose_sitting">坐着</string>
     <string name="pose_kneeling">单膝跪地</string>
+    <string name="cn_keep_body">保持人物体型</string>
+    <string name="cn_keep_body_hint">姿势会采用人物自己的体型。会先画一次人物，所以每张图耗时更长。</string>
     <string name="anima_control_needs_chip">Anima 的 ControlNet 需要 8 Gen 2 或更新芯片。将 ControlNet 设为 none 即可不带它生成</string>
     <string name="cn_not_installed">此手机尚未安装 %1$s ControlNet。</string>
     <string name="cn_sees">ControlNet 看到的内容</string>
@@ -1213,6 +1222,8 @@
     <string name="phase_composing">正在作曲</string>
     <string name="phase_writing_melody">正在写旋律</string>
     <string name="phase_pose">姿势</string>
+    <string name="phase_drawing_person">正在画人物</string>
+    <string name="phase_measuring">正在测量</string>
     <string name="phase_as_is">原样</string>
     <string name="keep_off_autosave">自动保存已开启，每次运行都会保留。要手动保留，请在输出节点上关闭它。</string>
     <string name="notification_ready_to_use">可以使用了</string>

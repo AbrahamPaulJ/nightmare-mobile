@@ -36,6 +36,8 @@ object RunFacts {
         val coloursHeld: Boolean? = null,
         /** ⭐ [FinishNow]: "5/8", the step its picture ended after, of how many. */
         val finished: String? = null,
+        /** ⭐ Words the app put into the prompt itself ([PoseWords]). */
+        val words: String? = null,
     ) {
         /** ⭐ The live log's line. */
         val line: String get() = (listOfNotNull(model, where) + params).filter { it.isNotBlank() }.joinToString(" · ")
@@ -96,6 +98,12 @@ object RunFacts {
     @Synchronized
     fun finishedEarly(at: Int, of: Int) {
         if (parts.isNotEmpty()) parts[parts.lastIndex] = parts.last().copy(finished = "$at/$of")
+    }
+
+    /** ⭐ [PoseWords]: the model that is drawing was told [words] as well. */
+    @Synchronized
+    fun wordsAdded(words: String) {
+        if (parts.isNotEmpty()) parts[parts.lastIndex] = parts.last().copy(words = words)
     }
 
     /** ⭐ A text the report must not carry: a score sung from the lyrics, a compiled layout. */

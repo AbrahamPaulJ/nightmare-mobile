@@ -1009,7 +1009,7 @@ class SdSampler(
      */
     override val widgets get() = when {
         // ⭐ Anima's ControlNet: the Swap models' own knobs ([AnimaControl]).
-        AnimaControl.takes(family) -> ditWidgets() + controlWidgets()
+        AnimaControl.takes(family) -> ditWidgets() + controlWidgets() + listOfNotNull(Widget(OwnBody.PARAM, "bool", "false").takeIf { !inpaint })
         family.dit -> ditWidgets()
         family == Family.SD15_SWAP -> baseWidgets() + lorasWidget() + controlWidgets() + ipWidgets()
         // ⭐ LoRA + ControlNet + IP-Adapter (backends 023, 024).
@@ -2593,12 +2593,12 @@ class SdSampler(
     }
 
     /** ⭐ [picture] as the depth picture the engine is steered by: made at [w] x [h], and [place]d on the canvas when that is another size. */
-    private suspend fun depthControl(ctx: NodeCtx, node: Node, p: Map<String, String>, picture: android.graphics.Bitmap?, hasPhoto: Boolean, w: Int, h: Int, place: (android.graphics.Bitmap) -> android.graphics.Bitmap = { it }): DepthControl {
+    private suspend fun depthControl(ctx: NodeCtx, node: Node, p: Map<String, String>, picture: android.graphics.Bitmap?, hasPhoto: Boolean, w: Int, h: Int, own: OwnBody.Posed? = null, place: (android.graphics.Bitmap) -> android.graphics.Bitmap = { it }): DepthControl {
         val type = AnimaControl.kind(family, node)
         picture ?: throw SwapInputs.noPicture(type, ctx.android)
         ctx.say(ctx.android?.let { SwapInputs.saying(it, type, SwapInputs.isReady(type, picture)) } ?: type)
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            val hint = SwapInputs.depthHint(ctx.android, picture, type, controlFrame(node, p, hasPhoto), w, h, p[POSE_DETECTOR].orEmpty().ifBlank { SwapInputs.POSE_BODY })
+            val hint = SwapInputs.depthHint(ctx.android, picture, type, controlFrame(node, p, hasPhoto), w, h, p[POSE_DETECTOR].orEmpty().ifBlank { SwapInputs.POSE_BODY }, own)
             if (hint.nobody) ctx.say(ctx.text(R.string.cn_nobody, "No person found in this picture."))
             DepthControl(ImageStore.encodePng(place(SwapInputs.pictureOf(hint, ctx.android))), p[CONTROL_STRENGTH]?.toDoubleOrNull() ?: AnimaControl.STRENGTH.toDouble())
         }
@@ -2862,15 +2862,37 @@ class SdSampler(
         if (matte && png == null) {
             throw IllegalArgumentException(ctx.text(R.string.run_matte_needs_photo, "node \"%1\$s\": wire in a photo to remove its background", node.id))
         }
+        val loras = lorasFor(ctx, p[LORAS], ModelCatalog.byId(p["model"].orEmpty()) ?: defaultSpec())
+        val scheduler = p["scheduler"]?.takeIf { it in ModelCatalog.schedulersFor(family) }
+        // ⭐ The person drawn once and measured first ([OwnBody]), in the engine as it is.
+        val own = if (!OwnBody.on(family, inpaint, node)) null else {
+            OwnBody.posed(ctx, control, p, OwnBody.key(p, prompt, w, h, references), prompt.positive) { text, seed, steps, onProgress ->
+                PictureModels.releaseAll()
+                val r = ctx.host.generate(
+                    prompt = text, negative = prompt.negative, steps = steps, cfg = p["cfg"]?.toDoubleOrNull() ?: 1.0, seed = seed, width = w, height = h, imagePng = null, denoise = 1.0,
+                    referencePngs = references, loras = loras, onProgress = onProgress, scheduler = scheduler,
+                )
+                when (r) {
+                    is Ops.Result.Ok -> r.value.picture() ?: throw IllegalStateException("node \"${node.id}\": the engine's picture would not decode")
+                    is Ops.Result.Err -> throw OpFailure("generate", r.code, r.body)
+                }
+            }
+        }
         // ⭐ Before the picture models are let go: this may need one of them.
-        val steered = if (AnimaControl.on(family, node)) depthControl(ctx, node, p, control, photo != null, w, h) else null
+        val steered = if (AnimaControl.on(family, node)) depthControl(ctx, node, p, control, photo != null, w, h, own) else null
+        val front = own?.pose?.takeIf { PoseWords.OWN_BODY } ?: control?.takeIf { PoseWords.PLAIN && own == null && steered != null }?.let { com.abrah.nightmare.pose.ReadyPose.of(it) }
+        val text = front?.let { PoseWords.facing(prompt.positive, it) } ?: prompt.positive
+        if (text != prompt.positive) {
+            RunFacts.wordsAdded(PoseWords.WORDS)
+            ctx.say(ctx.text(R.string.run_words_added, "added to the prompt: %1\$s", PoseWords.WORDS))
+        }
         // ⚠ The same release as [runDitMasked]: a DiT checkpoint needs the RAM more than a warm model.
         PictureModels.releaseAll()
         // ⚠ A matte within a megapixel whatever the canvas ([Matte.renderSize]): above it RMBG 3.0 breaks. The engine
         // resizes the picture to it, and [matteCut] scales the matte back to the photo.
         val (rw, rh) = if (matte) Matte.renderSize(w, h, ModelCatalog.ditMax(family)) else w to h
         val r = ctx.host.generate(
-            prompt = if (matte) Matte.INSTRUCTION else prompt.positive,
+            prompt = if (matte) Matte.INSTRUCTION else text,
             negative = if (matte) "" else prompt.negative,
             steps = p["steps"]?.toIntOrNull() ?: 4,
             cfg = p["cfg"]?.toDoubleOrNull() ?: 1.0,
@@ -2880,11 +2902,11 @@ class SdSampler(
             imagePng = png.takeUnless { photoAsRef },
             denoise = denoise,
             referencePngs = references,
-            loras = lorasFor(ctx, p[LORAS], ModelCatalog.byId(p["model"].orEmpty()) ?: defaultSpec()),
+            loras = loras,
             onProgress = ctx.onProgress,
             // ⭐ The node's sampler (GitHub #19) and, since engine ABI 108, its schedule (`euler_karras`, backend 038);
             // an SD id from an old flow is Euler at the backend.
-            scheduler = p["scheduler"]?.takeIf { it in ModelCatalog.schedulersFor(family) },
+            scheduler = scheduler,
             control = steered,
         )
         val out = when (r) {

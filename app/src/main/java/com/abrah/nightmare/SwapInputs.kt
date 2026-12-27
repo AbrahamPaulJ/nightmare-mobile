@@ -167,6 +167,8 @@ object SwapInputs {
      */
     fun depthHint(
         context: Context?, src: Bitmap, type: String, frame: Frame?, width: Int, height: Int, poseDetector: String = POSE_BODY,
+        /** ⭐ The ready pose [src] shows, on a measured body ([OwnBody]). */
+        own: OwnBody.Posed? = null,
     ): Hint {
         val side = maxOf(width, height)
         val aspect = width.toFloat() / height
@@ -180,8 +182,12 @@ object SwapInputs {
         val at = placement(src.width, src.height, f, side, aspect)
             ?: return Hint(com.abrah.nightmare.pose.DepthFigure.render(emptyList(), width, height))
         // ⚠ The joints on the part of the picture that is in the frame, then moved to where that part lands.
-        val ready = isReady(type, src)
-        val people = if (ready) {
+        // ⭐ A ready pose is taken from the list, not read back from its picture: it has a front, and Walking is another one here.
+        val drawn = own?.pose ?: com.abrah.nightmare.pose.ReadyPose.of(src)
+        val ready = drawn != null || isReady(type, src)
+        val people = if (drawn != null) {
+            listOf(drawn.forDepth(src.width.toFloat() / src.height).moved({ x -> (x - at.part.x) / at.part.w }, { y -> (y - at.part.y) / at.part.h }))
+        } else if (ready) {
             com.abrah.nightmare.pose.SkeletonReader.people(src).map { p ->
                 p.moved({ x -> (x - at.part.x) / at.part.w }, { y -> (y - at.part.y) / at.part.h })
             }
@@ -195,7 +201,7 @@ object SwapInputs {
             } ?: return Hint(null, missing = if (whole) POSE_WHOLE else OPENPOSE)
         }
         val placed = people.map { p -> p.moved({ x -> (at.left - left + x * at.w) / width }, { y -> (at.top - top + y * at.h) / height }) }
-        return Hint(com.abrah.nightmare.pose.DepthFigure.render(placed, width, height), nobody = people.isEmpty(), ready = ready)
+        return Hint(com.abrah.nightmare.pose.DepthFigure.render(placed, width, height, own?.body, front = drawn != null), nobody = people.isEmpty(), ready = ready)
     }
 
     /** ⭐ Is [src] a finished skeleton or depth map, which goes in as it is? One answer for the hint, its tile and the run log. */

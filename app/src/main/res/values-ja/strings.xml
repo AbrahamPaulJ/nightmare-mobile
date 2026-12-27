@@ -96,8 +96,15 @@
 <string name="cancel_run">キャンセル</string>
 <string name="finish_now">ここで完成</string>
 <string name="run_finished_early">途中で完成しました（ステップ %1$d/%2$d の後）</string>
+<string name="run_body_drawing">体型を測るため、ポーズなしで人物を一度描いています</string>
+<string name="run_body_measuring">体型を測っています</string>
+<string name="run_body_known">人物の体型は前回の実行で測定済みです</string>
+<string name="run_body_not_measured">体型を測れませんでした。標準の人形のポーズを使います</string>
+<string name="run_body_not_ready_pose">人物の体型を保てるのは既成のポーズだけです。標準の人形を使います</string>
 <string name="info_finished_early">途中で完成</string>
 <string name="info_finished_step">ステップ %1$d/%2$d</string>
+<string name="info_words_added">プロンプトに追加</string>
+<string name="run_words_added">プロンプトに追加しました：%1$s</string>
 <string name="stop_run_title">この実行を停止しますか？</string>
 <string name="stop_run_body">%1$s の間実行しています。すでに完了したノードの結果は残るため、再実行するとそこから続行できます。</string>
 <string name="stop_run_confirm">停止</string>
@@ -292,6 +299,8 @@
 <string name="pose_running">走る</string>
 <string name="pose_sitting">座る</string>
 <string name="pose_kneeling">片膝をつく</string>
+<string name="cn_keep_body">人物の体型を保つ</string>
+<string name="cn_keep_body_hint">ポーズを人物本来の体型に合わせます。先に人物を一度描くため、時間がかかります。</string>
 <string name="anima_control_needs_chip">Anima の ControlNet には 8 Gen 2 以降が必要です。ControlNet を none にすると、なしでレンダリングできます</string>
 <string name="cn_not_installed">%1$s ControlNet はまだこのスマホにインストールされていません。</string>
 <string name="cn_sees">ControlNet が見ているもの</string>
@@ -1227,6 +1236,8 @@
 <string name="phase_composing">作曲中</string>
 <string name="phase_writing_melody">メロディを作成中</string>
 <string name="phase_pose">Pose</string>
+<string name="phase_drawing_person">人物を描画中</string>
+<string name="phase_measuring">測定中</string>
 <string name="phase_as_is">As is</string>
 <string name="keep_off_autosave">自動保存がオンです。実行のたびに保持されます。自分で選んで保持するには、出力ノードでオフにしてください。</string>
 <string name="notification_ready_to_use">使用できます</string>

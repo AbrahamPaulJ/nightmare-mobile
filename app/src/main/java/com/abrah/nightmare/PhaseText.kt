@@ -39,6 +39,8 @@ private val WHOLE = mapOf(
     "composing" to R.string.phase_composing,
     "writing the melody" to R.string.phase_writing_melody,
     "pose" to R.string.phase_pose,
+    OwnBody.DRAWING to R.string.phase_drawing_person,
+    OwnBody.MEASURING to R.string.phase_measuring,
     "as is" to R.string.phase_as_is,
 )
 

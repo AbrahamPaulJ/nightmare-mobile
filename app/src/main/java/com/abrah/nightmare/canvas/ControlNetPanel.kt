@@ -332,6 +332,8 @@ internal fun ControlNetPanel(
                 }.onFailure { android.widget.Toast.makeText(ctx, saveFailed.format(it.message), android.widget.Toast.LENGTH_SHORT).show() }
             }
         }
+        // ⭐ …drawn on the person's own body, on Anima alone ([com.abrah.nightmare.OwnBody]).
+        if (anima && cn == SwapInputs.OPENPOSE && readyPosesFor(node)) KeepBodySwitch(live, posed.takeUnless { off }, onSetParam)
         // ⭐ What reads the pose out of a photo (GitHub #214): the labels say what each one reads.
         val whole = cn == SwapInputs.OPENPOSE && live[SdSampler.POSE_DETECTOR] == SwapInputs.POSE_WHOLE
         if (cn == SwapInputs.OPENPOSE && !anima && (off || hint?.ready != true) && type?.widgets?.any { it.name == SdSampler.POSE_DETECTOR } == true) {

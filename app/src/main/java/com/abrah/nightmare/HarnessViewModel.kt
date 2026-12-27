@@ -3585,9 +3585,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         },
     )
 
+    /** ⭐ [toolMissing], and the two tools that are a [MissingModel] of their own. */
+    private fun missingFor(key: String): MissingModel = when (key) {
+        com.abrah.nightmare.NeedsDownload.SEGMENTER -> MissingModel.Segment
+        com.abrah.nightmare.NeedsDownload.PARSER -> MissingModel.Parse
+        else -> toolMissing(key)
+    }
+
     /** ⭐ A run that failed for want of a download: the popup, not only the error line. */
     private fun offerDownloadFor(r: GraphRun) {
-        r.missing?.let { missingModel = toolMissing(it) }
+        r.missing?.let { missingModel = missingFor(it) }
     }
 
     private var missingModelState by mutableStateOf<MissingModel?>(null)
@@ -3642,6 +3649,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 (on(SdSampler.TAP_SELECT) || on(com.abrah.nightmare.AddObjects.ENABLE)) &&
                     !com.abrah.nightmare.segment.Segmenter.isInstalled(ctx) ->
                     label(if (on(SdSampler.TAP_SELECT)) SdSampler.TAP_SELECT else com.abrah.nightmare.AddObjects.ENABLE) to MissingModel.Segment
+                on(com.abrah.nightmare.OwnBody.PARAM) && com.abrah.nightmare.OwnBody.missing(ctx) != null ->
+                    label(com.abrah.nightmare.OwnBody.PARAM) to missingFor(com.abrah.nightmare.OwnBody.missing(ctx)!!)
                 on(SdSampler.PICK_SELECT) && !com.abrah.nightmare.segment.Parser.isInstalled(ctx) ->
                     label(SdSampler.PICK_SELECT) to MissingModel.Parse
                 n.type == com.abrah.nightmare.npu.WanFunNode.name &&
@@ -3909,6 +3918,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // ⭐ …and what a ControlNet or an IP-Adapter still needs on any model, before the start and not from inside the run.
                 swapToolMissing(ctx, n, spec)?.let { missingModel = toolMissing(it); return false }
+                // ⭐ …and what measures the person ([com.abrah.nightmare.OwnBody]), one after the other.
+                if (com.abrah.nightmare.OwnBody.asks(t.family, t.inpaint, graph, n)) com.abrah.nightmare.OwnBody.missing(ctx)?.let {
+                    missingModel = missingFor(it)
+                    return false
+                }
                 continue
             }
             // ⚠⚠ A model half-way through a folder move is ON the phone: never
@@ -4194,7 +4208,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ And a translation the same way: left pending, it fired whenever the model landed
         // later, on whatever node then had that id.
         (missingModel as? MissingModel.Translate)?.let { if (installing != it.installId) pendingTranslation = null }
-        missingModel = null
+        // ⭐ Keep the person's body needs three tools: with one here, OK offers the next, so its switch is ready before the first Run.
+        val knob = missingForKnob
+        val next = if (missingInstalled && knob == com.abrah.nightmare.OwnBody.PARAM.knobLabel(getApplication())) com.abrah.nightmare.OwnBody.missing(getApplication()) else null
+        missingModel = next?.let { missingFor(it) }
+        if (next != null) missingForKnob = knob
     }
 
     // ---- the segmenter (docs/SEGMENTER.md) ---------------------------------
@@ -8049,6 +8067,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         nodeRanOn.remove(HexMossKnobs.mark(from))?.let { nodeRanOn[HexMossKnobs.mark(to)] = it }
         nodeRanOn.remove(FinishNow.mark(from))?.let { nodeRanOn[FinishNow.mark(to)] = it }
         nodeRanOn.remove(variationMark(from))?.let { nodeRanOn[variationMark(to)] = it }
+        nodeRanOn.remove(PoseWords.mark(from))?.let { nodeRanOn[PoseWords.mark(to)] = it }
         nodeRanOn.remove(com.abrah.nightmare.npu.WanParts.mark(from))?.let { nodeRanOn[com.abrah.nightmare.npu.WanParts.mark(to)] = it }
         // ⚠ Asked before the looks themselves are renamed. The original above all: what a look took is counted from it.
         val looks = live.workflow.graph.nodes.filter { it.type == MediaOutputNode.name }.flatMap { postLooks.of(it.id)?.items.orEmpty() }
@@ -11082,6 +11101,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         // ⚠ A video node has no `model` knob (the node IS the model), so the loop above never named it.
+        ranOn[PoseWords.mark(s.id)]?.let { out += text(R.string.info_words_added) to it }
         if (samplers.size == 1 && type?.widgets.orEmpty().none { it.name == "model" }) modelOf(s, types)?.let { out += text(R.string.knob_model) to it }
         // ⚠ A song's picture is its 512x512 waveform cover: a size that says nothing about the song. Its Length does.
         if (width > 0 && !song) out += text(R.string.palette_node_output) to "${width}x$height"
@@ -11229,6 +11249,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val fields = mutableListOf<Pair<String, String>>()
             p["steps"]?.let { fields += "Steps" to it }
             s?.let { FinishNow.read(ranOn, it.id) }?.let { (at, of) -> fields += "Finished early" to "step $at of $of" }
+            s?.let { ranOn[PoseWords.mark(it.id)] }?.let { fields += "Added to the prompt" to it }
             p["scheduler"]?.takeIf { it.isNotBlank() }?.let { v ->
                 val (base, sfx) = ModelCatalog.splitScheduler(v)
                 fields += "Sampler" to ModelCatalog.samplerName(base)
@@ -12459,6 +12480,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             part?.coloursHeld?.let { nodeRanOn[held] = it.toString() } ?: nodeRanOn.remove(held)
             part?.finished?.let { nodeRanOn[FinishNow.mark(n.id)] = it } ?: nodeRanOn.remove(FinishNow.mark(n.id))
             rolledVariationIn(n.detail)?.let { nodeRanOn[variationMark(n.id)] = it } ?: nodeRanOn.remove(variationMark(n.id))
+            part?.words?.let { nodeRanOn[PoseWords.mark(n.id)] = it } ?: nodeRanOn.remove(PoseWords.mark(n.id))
         }
         // ⭐ Item 88: a node that counted steps teaches [RunProgress] its split, and the next node's clock starts now.
         val log = runLog

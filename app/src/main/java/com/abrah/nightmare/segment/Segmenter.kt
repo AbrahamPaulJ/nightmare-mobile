@@ -223,6 +223,22 @@ object Segmenter {
         }
     }
 
+    /**
+     * ⭐ [taps]' masks on [photo] one by one, for a reader that joins them itself ([com.abrah.nightmare.pose.BodyReader]); nothing is kept. False when the
+     * segmenter is not installed or failed to open. ⚠ Blocking.
+     */
+    internal fun logits(context: Context, photo: Bitmap, taps: List<Pair<Float, Float>>, each: (Int, SegmentModel.Logits) -> Unit): Boolean {
+        idle.begin()
+        try {
+            val m = model(context) ?: return false
+            val key = photoKey(photo)
+            for ((i, t) in taps.withIndex()) m.logits(photo, key, t.first, t.second)?.let { each(i, it) }
+            return true
+        } finally {
+            idle.end()
+        }
+    }
+
     private fun segmentWith(
         context: Context,
         photo: Bitmap,

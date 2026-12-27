@@ -25,19 +25,6 @@ import org.json.JSONObject
  */
 class A1111(private val core: ApiCore) {
 
-    internal companion object {
-        /** ⚠ Names a model had in an earlier version: a program set to one of them got error 400 after the update. */
-        val OLD_NAMES = mapOf(
-            "MOSS-Image SFT (8 steps)" to com.abrah.nightmare.HexAnima.MOSS_ID,
-            "MOSS-Image SFT Q8_0 (8 steps, cleaner detail)" to com.abrah.nightmare.HexAnima.MOSS_Q8_ID,
-        )
-
-        /** ⚠ Pure: the one of [models] that [name] means: its id, today's name, or an older one. */
-        fun named(models: List<ModelSpec>, name: String): ModelSpec? =
-            models.firstOrNull { it.id == name || it.label == name } ?: OLD_NAMES[name]?.let { id -> models.firstOrNull { it.id == id } }
-    }
-
-
     /** The model `sd_model_checkpoint` named over `/options`; null = the app's selected one. */
     @Volatile
     private var checkpoint: String? = null
@@ -179,6 +166,16 @@ class A1111(private val core: ApiCore) {
     }
 
     companion object {
+        /** ⚠ Names a model had in an earlier version: a program set to one of them got error 400 after the update. */
+        internal val OLD_NAMES = mapOf(
+            "MOSS-Image SFT (8 steps)" to com.abrah.nightmare.HexAnima.MOSS_ID,
+            "MOSS-Image SFT Q8_0 (8 steps, cleaner detail)" to com.abrah.nightmare.HexAnima.MOSS_Q8_ID,
+        )
+
+        /** ⚠ Pure: the one of [models] that [name] means: its id, today's name, or an older one. */
+        internal fun named(models: List<ModelSpec>, name: String): ModelSpec? =
+            models.firstOrNull { it.id == name || it.label == name } ?: OLD_NAMES[name]?.let { id -> models.firstOrNull { it.id == id } }
+
         /** ⚠ Pure: what the picture was made with. [runner]: HexAnima's MOSS one, which reads fewer ([HexMossKnobs.told]). */
         internal fun used(ran: Map<String, String>, runner: Boolean) = JSONObject(com.abrah.nightmare.HexMossKnobs.told(ran, runner).let { t ->
             // ⚠ This picture was made just now, so a 7 ran as 8 ([com.abrah.nightmare.HexMossKnobs.settled]).

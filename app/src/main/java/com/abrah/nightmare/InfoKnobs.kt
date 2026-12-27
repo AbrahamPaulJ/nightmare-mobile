@@ -122,6 +122,8 @@ object InfoKnobs {
                 cn && p[SdSampler.CONTROLNET].orEmpty().ifBlank { SwapInputs.NONE } != SwapInputs.NONE
             // ⚠ Only openpose reads a pose out of the photo.
             SdSampler.POSE_DETECTOR -> cn && !f.readyPose && p[SdSampler.CONTROLNET] == SwapInputs.OPENPOSE
+            // ⚠ Only a ready pose in text to image is drawn on the person's own body.
+            OwnBody.PARAM -> cn && p[SdSampler.CONTROLNET] == SwapInputs.OPENPOSE && !f.image
             // ⚠ IP-Adapter reads a reference, wired or picked, and nothing without one.
             SdSampler.IP_ADAPTER -> ip && ipReference
             SdSampler.IP_SCALE, SdSampler.IP_IMAGE -> ip && ipReference && p[SdSampler.IP_ADAPTER] != IpAdapter.NONE
