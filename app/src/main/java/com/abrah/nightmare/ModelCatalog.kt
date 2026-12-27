@@ -2397,7 +2397,11 @@ object ModelCatalog {
      * picture and no error. ⚠ The exact size: a person's own GGUF, FastH3 and H3 Reference keep the engine's.
      */
     fun videoShift(spec: ModelSpec, dir: File): Double? =
-        H3_TURBO_SHIFT.takeIf { spec.id == MINIMAX_H3.id && File(dir, CustomModels.DIT_GGUF).length() == H3_TURBO_DIT_BYTES }
+        H3_TURBO_SHIFT.takeIf { isH3Turbo(spec, dir) }
+
+    /** ⭐ [dir] holds H3's turbo file, by its exact size: [videoShift]'s rule, and the only H3 whose fused blocks a phone has run. */
+    fun isH3Turbo(spec: ModelSpec?, dir: File): Boolean =
+        spec?.id == MINIMAX_H3.id && File(dir, CustomModels.DIT_GGUF).length() == H3_TURBO_DIT_BYTES
 
     /** ⭐ H3's files beside its DiT, the same for both. */
     private val H3_PARTS: List<RemoteFile> get() = listOf(

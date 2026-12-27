@@ -134,6 +134,17 @@ object BackendProcess {
     const val WAN_FUSED_KEY = "NM_WAN_FUSED"
 
     /**
+     * ⭐ Pure: engine `dit/293`, MiniMax H3's blocks from fused ops, for the turbo file ([ModelCatalog.isH3Turbo]) on v79. Measured on the S25
+     * (2026-12-27, 1280x704, 22 frames): 54 to 60 s a step against 83 to 104 in 16-bit, 33.3 dB from a graphics card's clip; 8-bit drawn and looked at
+     * too. ⚠ Not run, so off: FastH3's file, H3 Reference, H3 Image, a person's own GGUF, v81.
+     */
+    internal fun h3FusedEnv(turboFile: Boolean, caps: DeviceProbe.Caps, noFusion: Boolean): Map<String, String> =
+        if (turboFile && likeTheS25(caps, noFusion)) mapOf(H3_FUSED_KEY to "1") else emptyMap()
+
+    /** ⭐ Engine `dit/293`: H3's fused blocks, off unless "1" ([h3FusedEnv]). */
+    const val H3_FUSED_KEY = "NM_H3_FUSED"
+
+    /**
      * ⭐ The 5B models. Turbo at 832x480 on the S25: sampling 16 % faster in 8-bit, 15 % in 16-bit; the 5B with Fun Control's speed LoRA 12 % in 8-bit.
      * ⚠ Not measured, so off: both 14B, the 1.3B, and any of them on v81.
      */
@@ -1593,6 +1604,7 @@ object BackendProcess {
                         if (!diagnosing) {
                             val noFusion = HexFallback.noFusion(context)
                             putAll(wanFusedEnv(spec, hc, noFusion))
+                            putAll(h3FusedEnv(ModelCatalog.isH3Turbo(spec, model), hc, noFusion))
                             putAll(decodeWholeEnv(spec, hc, noFusion, elsewhere = gpuRoute || get("NM_DIT_BACKEND") != null))
                         }
                         // ⭐ FLUX.3 Klein edits (GitHub #72): a `krea2` launch is an editor to the backend only with a

@@ -30,6 +30,16 @@ class EngineSwitchesTest {
         assertEquals("no model", none, BackendProcess.wanFusedEnv(null, s25, noFusion = false))
     }
 
+    /** ⭐ Engine `dit/293`. ⚠ A chip is added with its measurement, never to make this pass. Which file it is: [H3UpdateTest]. */
+    @Test
+    fun h3sFusedBlocksAreForTheTurboFileOnV79() {
+        val on = mapOf("NM_H3_FUSED" to "1")
+        for (c in listOf(s25, caps(79, "SM9999", measured = true))) assertEquals(c.soc, on, BackendProcess.h3FusedEnv(true, c, noFusion = false))
+        for (c in others) assertEquals("v${c.arch} ${c.soc}", none, BackendProcess.h3FusedEnv(true, c, noFusion = false))
+        assertEquals("another file", none, BackendProcess.h3FusedEnv(false, s25, noFusion = false))
+        assertEquals("fusions are off on this phone", none, BackendProcess.h3FusedEnv(true, s25, noFusion = true))
+    }
+
     /** ⭐ Engine `dit/289`: FLUX.2 and MOSS on v79's NPU, which a phone has run; not FLUX.3 and Fibo 2.0, whose decoder it is too. An 8 GB phone asks too: the engine looks at the free RAM. */
     @Test
     fun flux2sDecodeComesInLargePiecesOnV79() {
