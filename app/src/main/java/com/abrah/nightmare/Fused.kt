@@ -3102,10 +3102,13 @@ class SdSampler(
         is Ops.Result.Err -> throw OpFailure("vae_encode", r.code, r.body)
     }
 
-    /** ⭐ The node's variation seed, or null when its strength is 0 (the plain seed, bit for bit). */
+    /**
+     * ⭐ The node's variation seed, or null when its strength is 0 (the plain seed, bit for bit). ⚠ Read as the seed is ([seedOf]): a
+     * number past 2^31 or with a space was 0, the same picture for all of them. A 0 was rolled before this ([rollsVariationSeed]).
+     */
     private fun variationOf(p: Map<String, String>): Ops.Variation? {
         val strength = p[SUBSEED_STRENGTH]?.toDoubleOrNull()?.takeIf { it > 0.0 } ?: return null
-        return Ops.Variation(p[SUBSEED]?.toIntOrNull() ?: 0, strength.coerceAtMost(1.0))
+        return Ops.Variation(seedOf(p[SUBSEED]), strength.coerceAtMost(1.0))
     }
 
     private suspend fun sample(

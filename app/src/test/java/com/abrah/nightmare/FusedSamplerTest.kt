@@ -351,6 +351,46 @@ class FusedSamplerTest {
         assertNull(seedRoll(SdSampler.SD15.name, "abc", "0", null, java.util.Random(1)))
     }
 
+    /** ⭐ The variation seed is read as the seed is: past 2^31, or with a space, it was 0, one and the same picture for all of them. */
+    @Test
+    fun aLargeVariationSeedIsSentNotZero() = runBlocking {
+        for ((typed, sent) in listOf("4294967295" to 4294967295L, "2147483648" to 2147483648L, " 42 " to 42L)) {
+            val host = RecordingHost()
+            exec(host).run(graph(type = SdSampler.SD15.name, params = mapOf(SdSampler.SUBSEED to typed, SdSampler.SUBSEED_STRENGTH to "0.3")))
+            assertEquals(typed, sent, host.variations.single()!!.subseed.toLong() and 0xFFFFFFFFL)
+        }
+    }
+
+    /**
+     * ⭐ A variation seed of 0 is a new one each Run, as the seed's 0 is: it was sent as the real seed 0, so every Run made the same
+     * picture. The number used is in the node's line, and in Info ([VariationSeedInfoTest]).
+     */
+    @Test
+    fun aVariationSeedOfZeroIsANewOneEachRun() = runBlocking {
+        val host = RecordingHost()
+        val ops = HarnessOps(ApplicationProvider.getApplicationContext(), object : HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} })
+        ops.host = host
+        ops.relaunch = { true }
+        suspend fun run(vararg params: Pair<String, String>): String {
+            val lines = mutableListOf<String>()
+            val w = com.abrah.nightmare.canvas.Workflow(graph(type = SdSampler.SD15.name, params = mapOf("seed" to "5", *params)), emptyMap())
+            assertNull(ops.runWorkflow(w, onNode = { if (it.id == "sample") lines += it.detail }).error)
+            return lines.last()
+        }
+        val said = List(2) { run(SdSampler.SUBSEED to "0", SdSampler.SUBSEED_STRENGTH to "0.3") }
+        val sent = host.variations.map { it!!.subseed }
+        assertEquals("the second Run is a picture of its own", 2, sent.toSet().size)
+        assertTrue("$sent", sent.all { it > 0 })
+        assertEquals(sent.map { "$it" }, said.map { rolledVariationIn(it) })
+        // A number typed stays, and with no strength there is nothing to roll: the picture is served again.
+        assertNull(rolledVariationIn(run(SdSampler.SUBSEED to "7", SdSampler.SUBSEED_STRENGTH to "0.3")))
+        assertEquals(7, host.variations.last()!!.subseed)
+        val before = host.samples
+        repeat(2) { run(SdSampler.SUBSEED to "0", SdSampler.SUBSEED_STRENGTH to "0.0") }
+        assertEquals(before + 1, host.samples)
+        assertNull(host.variations.last())
+    }
+
     /**
      * ⚠ Two samplers on one prompt encode the text TWICE, and that is the cost
      * §5.7 accepts: a conditioning belongs to the checkpoint that made it, so
@@ -729,6 +769,7 @@ private class RecordingHost : OpHost {
     var lastScheduler: String? = null
     var lastTemplate: Ops.TemplateInputs? = null
     var lastSeed: Int? = null
+    val variations = mutableListOf<Ops.Variation?>()
     var blendA: String? = null
     var blendB: String? = null
     var lastEncodePng: ByteArray? = null
@@ -772,6 +813,7 @@ private class RecordingHost : OpHost {
         lastInpaintMask = inpaintMask
         lastScheduler = scheduler
         lastSeed = seed
+        variations += variation
         lastTemplate = template
         val id = "lat_" + listOf(condHandle, steps, cfg, seed, width, height, latentHandle.orEmpty())
             .joinToString("|").hashCode().toUInt().toString(16)

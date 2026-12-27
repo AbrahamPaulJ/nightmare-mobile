@@ -924,7 +924,7 @@
     <string name="hint_fixed_family_shape">this family renders a fixed %1$s and crops to shape. It costs no reload, but a wider picture is not a bigger one</string>
     <string name="knob_subseed">Variation seed</string>
     <string name="knob_subseed_strength">Variation strength</string>
-    <string name="hint_subseed">A second seed, mixed in by Variation strength: the same picture, nudged.</string>
+    <string name="hint_subseed">A second seed, mixed in by Variation strength: the same picture, nudged. 0 = a new one every Run.</string>
     <string name="hint_subseed_strength">How much of the variation seed: 0 is the seed alone, small values (0.05 to 0.3) keep the picture and change details, 1 is the variation seed alone.</string>
     <string name="hint_seed_picture">0 = a new picture every Run. Type the seed shown on the node to get that one back.</string>
     <string name="hint_sampler">the sampler; a distilled model usually needs the one its author published</string>

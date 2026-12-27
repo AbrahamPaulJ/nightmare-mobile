@@ -71,6 +71,14 @@ class ClipFramesTest {
         assertNull(RunResume.pinsFor(ctx, key))
     }
 
+    /** ⭐ The picture a clip starts from can have a rolled variation seed: lost, the picture and so the clip were others. */
+    @Test
+    fun aRolledVariationSeedComesBackToo() {
+        val key = RunResume.keyOf(clip)
+        RunResume.begun(ctx, key, mapOf("v" to 42), emptyMap(), mapOf("s" to 5), carriesOn = true, resumable = true)
+        assertEquals(mapOf("v" to mapOf("seed" to "42"), "s" to mapOf("subseed" to "5")), RunResume.pinsFor(ctx, key))
+    }
+
     @Test
     fun aKilledRunStillWordsTheNoticeAndAnotherFlowLeavesItsRecord() {
         val key = RunResume.keyOf(clip)

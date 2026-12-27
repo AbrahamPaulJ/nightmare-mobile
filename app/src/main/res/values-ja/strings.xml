@@ -909,7 +909,7 @@
 <string name="hint_fixed_family_shape">このファミリーは固定の %1$s でレンダリングし、形に合わせて切り抜きます。再読み込みは不要ですが、横に広い画像が大きな画像になるわけではありません</string>
 <string name="knob_subseed">バリエーションシード</string>
 <string name="knob_subseed_strength">バリエーションの強さ</string>
-<string name="hint_subseed">バリエーションの強さで混ぜ込まれる、もう1つのシードです：同じ画像を少しだけ変えます。</string>
+<string name="hint_subseed">バリエーションの強さで混ぜ込まれる、もう1つのシードです：同じ画像を少しだけ変えます。0 = 実行のたびに新しいシードになります。</string>
 <string name="hint_subseed_strength">バリエーションシードの混ぜ具合です：0 はシードのみ、小さい値（0.05〜0.3）では画像を保ちながら細部が変わり、1 はバリエーションシードのみです。</string>
 <string name="hint_seed_picture">0 = 実行のたびに新しい画像。ノードに表示されたシードを入力すると、その画像を取り戻せます。</string>
 <string name="hint_sampler">サンプラーです。蒸留モデルでは通常、作者が公開したものが必要です</string>

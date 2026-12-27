@@ -145,7 +145,8 @@ class A1111(private val core: ApiCore) {
         // ⭐ A1111's variation seed, where the model takes one (not a DiT, backend 037).
         val strength = o.optDouble("subseed_strength", 0.0)
         if (strength > 0.0 && !spec.isDit) {
-            out["subseed"] = o.optLong("subseed", -1L).takeIf { it >= 0 }?.toString() ?: kotlin.random.Random.nextInt(1, Int.MAX_VALUE).toString()
+            // ⚠ 0 is random here ([com.abrah.nightmare.rollsVariationSeed]): rolled now, so the answer names the one that was used.
+            out["subseed"] = o.optLong("subseed", -1L).takeIf { it > 0 }?.toString() ?: kotlin.random.Random.nextInt(1, Int.MAX_VALUE).toString()
             out["subseed_strength"] = strength.coerceIn(0.0, 1.0).toString()
         }
         samplerFor(spec, o.optString("sampler_name").ifBlank { o.optString("sampler_index") }, o.optString("scheduler"))

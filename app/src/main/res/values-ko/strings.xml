@@ -894,7 +894,7 @@
     <string name="hint_fixed_family_shape">이 계열은 고정된 %1$s로 렌더링하고 모양에 맞춰 자릅니다. 다시 로드할 필요는 없지만, 더 넓은 그림이 더 큰 그림은 아닙니다</string>
     <string name="knob_subseed">변화 시드</string>
     <string name="knob_subseed_strength">변화 강도</string>
-    <string name="hint_subseed">두 번째 시드로, 변화 강도만큼 섞입니다: 같은 그림을 살짝 밀어 줍니다.</string>
+    <string name="hint_subseed">두 번째 시드로, 변화 강도만큼 섞입니다: 같은 그림을 살짝 밀어 줍니다. 0 = 실행할 때마다 새 시드입니다.</string>
     <string name="hint_subseed_strength">변화 시드를 얼마나 섞을지: 0이면 시드만, 작은 값(0.05~0.3)은 그림을 유지하고 디테일을 바꾸며, 1이면 변화 시드만 씁니다.</string>
     <string name="hint_seed_picture">0 = 실행할 때마다 새 그림. 노드에 보이는 시드를 입력하면 그 그림을 다시 얻습니다.</string>
     <string name="hint_sampler">샘플러. 증류 모델은 보통 제작자가 공개한 것을 써야 합니다</string>
