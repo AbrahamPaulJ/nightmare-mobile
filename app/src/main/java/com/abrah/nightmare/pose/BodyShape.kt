@@ -6,10 +6,15 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-/** The parts of a body that are measured: ten lengths, then seven half widths ([width]). */
-enum class Part(val width: Boolean = false) {
+/**
+ * The parts of a body that are measured: ten lengths, seven half widths ([width]), and for each limb its thickest part and its lower end
+ * ([muscle]): as a factor those two are shares of the limb's own width, 1 = a straight limb.
+ */
+enum class Part(val width: Boolean = false, val muscle: Boolean = false) {
     HEAD_NECK, HEAD, HEAD_WIDTH, TRUNK, THIGH, SHIN, UPPER_ARM, FOREARM, SHOULDERS, HIPS,
     CHEST(true), WAIST(true), HIP_WIDTH(true), UPPER_ARM_R(true), FOREARM_R(true), THIGH_R(true), SHIN_R(true),
+    UPPER_ARM_MOST(muscle = true), FOREARM_MOST(muscle = true), THIGH_MOST(muscle = true), SHIN_MOST(muscle = true),
+    ELBOW(muscle = true), WRIST(muscle = true), KNEE(muscle = true), ANKLE(muscle = true),
 }
 
 /** Cloth between the legs at [level] (0 the hips, 1 the knees, 2 the ankles): its [half] width in heights. */
@@ -28,6 +33,13 @@ class BodyShape(private val by: DoubleArray, val cloth: List<Cloth> = emptyList(
 
         /** The figure itself, standing, read with the same code: so a factor means the same on both sides. */
         private val ruler by lazy { ofFigure(NEUTRAL) }
+
+        /** ⭐ A limb has a muscle when its thickest part is this much thicker than the rest of it: ordinary people keep straight limbs. */
+        private const val BULGE = 1.1
+        private val LIMBS = listOf(
+            Triple(Part.UPPER_ARM_R, Part.UPPER_ARM_MOST, Part.ELBOW), Triple(Part.FOREARM_R, Part.FOREARM_MOST, Part.WRIST),
+            Triple(Part.THIGH_R, Part.THIGH_MOST, Part.KNEE), Triple(Part.SHIN_R, Part.SHIN_MOST, Part.ANKLE),
+        )
 
         private const val W = 800
         private const val H = 1600
@@ -52,7 +64,7 @@ class BodyShape(private val by: DoubleArray, val cloth: List<Cloth> = emptyList(
             val notes = ArrayList<String>()
             val m = DoubleArray(PARTS.size) { 1.0 }
             val got = DoubleArray(PARTS.size) { share[it] / base[it] }
-            for (p in PARTS) if (!p.width) {
+            for (p in PARTS) if (!p.width && !p.muscle) {
                 val f = got[p.ordinal]
                 if (f > .55 && f < 1.8) m[p.ordinal] = f else notes += "${p.name.lowercase()} not usable"
             }
@@ -74,7 +86,14 @@ class BodyShape(private val by: DoubleArray, val cloth: List<Cloth> = emptyList(
             }
             // ⭐ As tall as the figure: the reader's joints lie a little elsewhere, and the sum of the parts must be one height.
             val n = 1 / (.18 * m[Part.HEAD_NECK.ordinal] + .32 * m[Part.TRUNK.ordinal] + .23 * m[Part.THIGH.ordinal] + .22 * m[Part.SHIN.ordinal] + .05)
-            return BodyShape(DoubleArray(PARTS.size) { m[it] * n }, cloth.map { Cloth(it.level, it.half * n) }, notes)
+            // ⭐ Muscles, as shares of the limb's own width: a limb that is thickest in one place is thinner at its end.
+            for ((r, most, end) in LIMBS) {
+                val b = got[most.ordinal] / m[r.ordinal]; val e = got[end.ordinal] / m[r.ordinal]
+                if (!fine(r) || b.isNaN() || b <= BULGE) continue
+                m[most.ordinal] = minOf(b, 1.5, 2.8 / (m[r.ordinal] * n))
+                if (!e.isNaN()) m[end.ordinal] = e.coerceIn(.6, 1.0)
+            }
+            return BodyShape(DoubleArray(PARTS.size) { if (PARTS[it].muscle) m[it] else m[it] * n }, cloth.map { Cloth(it.level, it.half * n) }, notes)
         }
     }
 }
@@ -175,9 +194,39 @@ object BodyMeasure {
         val fromX = max(0, (nose.x - reach).toInt()); val toX = min(w - 1, (nose.x + reach).toInt())
         fun crown(y: Int) = (fromX..toX).any { x -> on(x, y) && !(labels != null && labels.at(HAT, x, y) > .5) }
         val noseY = nose.y.coerceIn(0.0, h - 1.0).toInt()
-        val top = (0 until noseY).firstOrNull { crown(it) } ?: noseY
+        val tip = (0 until noseY).firstOrNull { crown(it) } ?: noseY
         val first = mask.indexOfFirst { it } / w
         val last = mask.indexOfLast { it } / w
+
+        /** How far the outline goes from [a] along [dir]: the last solid pixel before 2 % of [far] that is empty. */
+        fun walk(a: V, dir: V, far: Double): Double {
+            var miss = 0.0; var solid = 0.0
+            val gap = max(2.0, far * .02)
+            var i = 0.0
+            while (i < far) {
+                if (on(Math.rint(a.x + dir.x * i).toInt(), Math.rint(a.y + dir.y * i).toInt())) { solid = i; miss = 0.0 }
+                else { miss += .5; if (miss > gap) break }
+                i += .5
+            }
+            return solid
+        }
+
+        // ---- ⭐ hair that stands up is no head: the crown is the last row over the eyes where the outline is still half a face wide across the middle.
+        // Counted as head it made the whole body a tenth smaller (two tall bangs, 2026-12-28).
+        val jaw = (23 until 40).filter { score(it) >= SURE }.map { raw(it) }
+        val face = if (jaw.size > 8) (jaw.maxOf { it.x } - jaw.minOf { it.x }) / 2 else null
+        val top = if (face == null || !good[14] || !good[15]) tip else {
+            val cx = Math.rint((at[14].x + at[15].x) / 2).toInt()
+            val eyesY = ((at[14].y + at[15].y) / 2).toInt()
+            var solid = eyesY
+            for (y in eyesY downTo 0) {
+                val from = V(cx.toDouble(), y.toDouble())
+                if (walk(from, V(1.0, 0.0), face) + walk(from, V(-1.0, 0.0), face) < face || (cx - 2..cx + 2).none { on(it, y) }) break
+                solid = y
+            }
+            // ⚠ A forehead is never that low: a hole in the outline is no crown.
+            if (solid - tip > .03 * (last - tip) && eyesY - solid > .5 * (jaw.maxOf { it.y } - eyesY)) solid else tip
+        }
 
         // ---- refused: ⚠ a toe or a hair at the edge does no harm. Cut is a foot of which less than 2.5 % of the body shows under the ankle, or less head
         // over the eyes than under them.
@@ -186,7 +235,7 @@ object BodyMeasure {
         val eye = (at[14].y + at[15].y) / 2
         val low = whole.maxOf { at[it[2]].y }
         if (last >= h - 3 && h - low < .025 * (low - top)) why += Why.FEET_CUT
-        if (first <= 2 && chin != null && eye - top < .9 * (chin.y - eye)) why += Why.HEAD_CUT
+        if (first <= 2 && chin != null && eye - tip < .9 * (chin.y - eye)) why += Why.HEAD_CUT
         val bend = whole.minOf { (a, b, c) ->
             Math.toDegrees(kotlin.math.acos((((at[b] - at[a]) dot (at[c] - at[b])) / max(d(a, b) * d(b, c), 1e-6)).coerceIn(-1.0, 1.0)))
         }
@@ -208,22 +257,7 @@ object BodyMeasure {
         r[Part.UPPER_ARM] = longer(2 to 3, 5 to 6); r[Part.FOREARM] = longer(3 to 4, 6 to 7)
         r[Part.SHOULDERS] = joint; r[Part.HIPS] = d(8, 11) / 2
 
-        /** How far the outline goes from [a] along [dir]: the last solid pixel before 2 % of [far] that is empty. */
-        fun walk(a: V, dir: V, far: Double): Double {
-            var miss = 0.0; var solid = 0.0
-            val gap = max(2.0, far * .02)
-            var i = 0.0
-            while (i < far) {
-                if (on(Math.rint(a.x + dir.x * i).toInt(), Math.rint(a.y + dir.y * i).toInt())) { solid = i; miss = 0.0 }
-                else { miss += .5; if (miss > gap) break }
-                i += .5
-            }
-            return solid
-        }
-
         // ---- the head's width at the eyes: the outline, but never more than 1.35 faces (hair that stands off or hangs is no head)
-        val jaw = (23 until 40).filter { score(it) >= SURE }.map { raw(it).x }
-        val face = if (jaw.size > 8) (jaw.max() - jaw.min()) / 2 else null
         val eyes = (at[14] + at[15]) * .5
         val headHalf = (walk(eyes, V(1.0, 0.0), .5 * trunkLen) + walk(eyes, V(-1.0, 0.0), .5 * trunkLen)) / 2
         r[Part.HEAD_WIDTH] = min(headHalf, if (face != null && face > 0) 1.35 * face else .5 * head)
@@ -261,11 +295,15 @@ object BodyMeasure {
             val seen = v.filter { !it.isNaN() }
             return if (seen.size == 2 && seen.max() > 1.6 * seen.min()) seen.min() else median(seen)
         }
-        /** Half the thickness of a limb: from its line to the outline, on the side away from the trunk. */
-        fun limb(a1: Int, b1: Int, a2: Int, b2: Int, middle: V, vararg ts: Double): Double = two(listOf(a1 to b1, a2 to b2).filter { (a, b) -> good[a] && good[b] }.map { (a, b) ->
+        /** Across the limb from [a] to [b], away from the trunk. */
+        fun outward(a: Int, b: Int, middle: V): V {
             val v = (at[b] - at[a]).let { it * (1 / max(it.len, 1.0)) }
             val away = side * (if ((at[a] - middle) dot side < 0) -1.0 else 1.0)
-            val out = V(v.y, -v.x).let { if (it dot away > 0) it else it * -1.0 }
+            return V(v.y, -v.x).let { if (it dot away > 0) it else it * -1.0 }
+        }
+        /** Half the thickness of a limb: from its line to the outline, on the side away from the trunk. */
+        fun limb(a1: Int, b1: Int, a2: Int, b2: Int, middle: V, vararg ts: Double): Double = two(listOf(a1 to b1, a2 to b2).filter { (a, b) -> good[a] && good[b] }.map { (a, b) ->
+            val out = outward(a, b, middle)
             median(ts.map { t -> run(at[a].to(at[b], t), out, .35 * trunkLen) })
         })
         r[Part.UPPER_ARM_R] = limb(2, 3, 5, 6, neck, .45, .6, .75)
@@ -314,6 +352,23 @@ object BodyMeasure {
         val hidden = cloth.lastOrNull()?.level ?: 0.0
         if (hidden < .4) r[Part.THIGH_R] = limb(8, 9, 11, 12, hips, .5, .6, .7)
         if (hidden < 1.2) r[Part.SHIN_R] = limb(9, 10, 12, 13, hips, .3, .45, .6)
+
+        /**
+         * ⭐ Half the thickness of a limb at one place of it: both sides count where the inner one is free. ⚠ Where a hand hangs beside a thigh nothing is read.
+         */
+        fun thick(a1: Int, b1: Int, a2: Int, b2: Int, middle: V, vararg ts: Double): Double = two(listOf(a1 to b1, a2 to b2).filter { (a, b) -> good[a] && good[b] }.map { (a, b) ->
+            val out = outward(a, b, middle)
+            median(ts.map { t ->
+                val q = at[a].to(at[b], t)
+                val n = run(q, out, .35 * trunkLen)
+                if (a in intArrayOf(8, 11) && beside(q, out, n, 0.0) < n) Double.NaN
+                else run(q, out * -1.0, .35 * trunkLen).let { i -> if (i < 1.6 * n) (n + i) / 2 else n }
+            })
+        })
+        r[Part.UPPER_ARM_MOST] = thick(2, 3, 5, 6, neck, .15, .22, .3); r[Part.ELBOW] = thick(2, 3, 5, 6, neck, .9)
+        r[Part.FOREARM_MOST] = thick(3, 4, 6, 7, neck, .2, .3, .4); r[Part.WRIST] = thick(3, 4, 6, 7, neck, .85, .9)
+        if (hidden < .3) { r[Part.THIGH_MOST] = thick(8, 9, 11, 12, hips, .35, .45, .55); r[Part.KNEE] = thick(8, 9, 11, 12, hips, .9, 1.0) }
+        if (hidden < 1.2) { r[Part.SHIN_MOST] = thick(9, 10, 12, 13, hips, .25, .35, .45); r[Part.ANKLE] = thick(9, 10, 12, 13, hips, .8, .9) }
         return Reading(why, r, cloth, hem, tall)
     }
 }
