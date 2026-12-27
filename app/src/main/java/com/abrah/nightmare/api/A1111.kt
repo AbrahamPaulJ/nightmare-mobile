@@ -25,6 +25,19 @@ import org.json.JSONObject
  */
 class A1111(private val core: ApiCore) {
 
+    internal companion object {
+        /** ⚠ Names a model had in an earlier version: a program set to one of them got error 400 after the update. */
+        val OLD_NAMES = mapOf(
+            "MOSS-Image SFT (8 steps)" to com.abrah.nightmare.HexAnima.MOSS_ID,
+            "MOSS-Image SFT Q8_0 (8 steps, cleaner detail)" to com.abrah.nightmare.HexAnima.MOSS_Q8_ID,
+        )
+
+        /** ⚠ Pure: the one of [models] that [name] means: its id, today's name, or an older one. */
+        fun named(models: List<ModelSpec>, name: String): ModelSpec? =
+            models.firstOrNull { it.id == name || it.label == name } ?: OLD_NAMES[name]?.let { id -> models.firstOrNull { it.id == id } }
+    }
+
+
     /** The model `sd_model_checkpoint` named over `/options`; null = the app's selected one. */
     @Volatile
     private var checkpoint: String? = null
@@ -79,7 +92,7 @@ class A1111(private val core: ApiCore) {
     /** ⚠ A1111 titles look like `name.safetensors [hash]`: matched on the id inside. */
     private fun modelNamed(title: String): ModelSpec {
         val bare = title.substringBefore(" [").substringBeforeLast(".safetensors").trim()
-        return imageModels().firstOrNull { it.id == bare || it.label == bare }
+        return named(imageModels(), bare)
             ?: throw ApiError(400, "no installed model \"$title\". GET /sdapi/v1/sd-models lists them")
     }
 

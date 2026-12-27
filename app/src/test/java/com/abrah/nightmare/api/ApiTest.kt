@@ -485,4 +485,15 @@ class ApiTest {
             s.stop()
         }
     }
+
+    /** ⭐ A program that asks for MOSS SFT by its 1.6.485 name still gets it. */
+    @Test
+    fun aModelsOldNameStillNamesIt() {
+        val all = com.abrah.nightmare.ModelCatalog.all
+        assertEquals("moss_image", A1111.named(all, "MOSS-Image SFT (8 steps)")?.id)
+        assertEquals(com.abrah.nightmare.HexAnima.MOSS_Q8_ID, A1111.named(all, "MOSS-Image SFT Q8_0 (8 steps, cleaner detail)")?.id)
+        assertEquals("today's name and the id as before", "moss_image", A1111.named(all, all.first { it.id == "moss_image" }.label)?.id)
+        assertEquals(null, A1111.named(all, "MOSS-Image SFT (99 steps)"))
+        assertEquals("not installed, not offered", null, A1111.named(emptyList(), "MOSS-Image SFT (8 steps)"))
+    }
 }
