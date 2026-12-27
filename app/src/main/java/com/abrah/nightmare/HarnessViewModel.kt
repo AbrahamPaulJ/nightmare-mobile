@@ -3512,7 +3512,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         /** ⭐ One of the prompt's describe models (`docs/FLORENCE.md`) — asked at the first tap, like [Translate]. */
-        data class Describe(val model: com.abrah.nightmare.DescribeModel) : MissingModel {
+        data class Describe(
+            val model: com.abrah.nightmare.DescribeModel,
+            /** ⭐ Asked by Enhance, on the same model: the popup's words are Enhance's. */
+            val forEnhance: Boolean = false,
+        ) : MissingModel {
             override val label get() = model.label
             override val installId get() = model.installId
         }
@@ -5827,7 +5831,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (!vd.canEnhance(ctx)) {
             pendingDescribe = Pair({ enhancePrompt(nodeId, param, seed, done) }, { done(null) })
             refreshDescribe()
-            missingModel = MissingModel.Describe(vd.missingFor(ctx, picture = false))
+            missingModel = MissingModel.Describe(vd.missingFor(ctx, picture = false), forEnhance = true)
             return
         }
         val target = com.abrah.nightmare.vlm.PromptEnhance.targetFor(canvas.workflow.graph, nodeId)
@@ -5854,12 +5858,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⭐ TG-009: the Enhance and Describe dialogs' link while an image model's encoder stands in: the shipped model's
      * download popup, nothing to run after it.
      */
-    fun offerPromptModel() {
+    fun offerPromptModel(forEnhance: Boolean) {
         val vd = com.abrah.nightmare.vlm.VisionDescriber
         if (vd.isInstalled(getApplication())) return
         cancelPendingDescribe()
         refreshDescribe()
-        missingModel = MissingModel.Describe(vd)
+        missingModel = MissingModel.Describe(vd, forEnhance)
     }
 
     // ---- prompt translation (docs/TRANSLATE.md) ----------------------------

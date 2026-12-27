@@ -98,13 +98,13 @@ class PromptGatesTest {
         val vm = HarnessViewModel(app)
         try {
             vm.enhancePrompt("none", "prompt", 1) {}
-            assertEquals(HarnessViewModel.MissingModel.Describe(vd), vm.missingModel)
+            assertEquals(HarnessViewModel.MissingModel.Describe(vd, forEnhance = true), vm.missingModel)
             vm.describePicture("none", DescribeMode.VLM_PROSE) {}
             assertEquals(HarnessViewModel.MissingModel.Describe(vd), vm.missingModel)
 
             encoder()
             vm.enhancePrompt("none", "prompt", 1) {}
-            assertEquals(HarnessViewModel.MissingModel.Describe(VlmEngineModel), vm.missingModel)
+            assertEquals(HarnessViewModel.MissingModel.Describe(VlmEngineModel, forEnhance = true), vm.missingModel)
             // A picture needs a projector: the shipped model is asked for.
             vm.describePicture("none", DescribeMode.VLM_PROSE) {}
             assertEquals(HarnessViewModel.MissingModel.Describe(vd), vm.missingModel)

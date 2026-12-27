@@ -1413,7 +1413,7 @@ fun HarnessScreen(
  * lands; Hide lets the download continue with the popup closed.
  */
 @Composable
-private fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessViewModel) {
+internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessViewModel) {
     val displayLabel = if (m is HarnessViewModel.MissingModel.Describe) vm.describeLabel(m.model) else m.label
     val bytes = vm.missingBytes(m)
     // ⭐ As the model's own card counts it ([com.abrah.nightmare.ui.gb2]).
@@ -1436,7 +1436,7 @@ private fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessView
                     m is HarnessViewModel.MissingModel.Translate ->
                         androidx.compose.ui.res.stringResource(R.string.translate_needs_title)
                     m is HarnessViewModel.MissingModel.Describe ->
-                        androidx.compose.ui.res.stringResource(R.string.describe_needs_title)
+                        androidx.compose.ui.res.stringResource(if (m.forEnhance) R.string.enhance_needs_title else R.string.describe_needs_title)
                     else -> stringResource(R.string.model_needed_title)
                 }
             )
@@ -1457,7 +1457,7 @@ private fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessView
                                 vm.translateRows[m.source]?.label ?: displayLabel, size,
                             )
                         m is HarnessViewModel.MissingModel.Describe ->
-                            androidx.compose.ui.res.stringResource(R.string.describe_needs_body, vm.describeLabel(m.model), size)
+                            androidx.compose.ui.res.stringResource(if (m.forEnhance) R.string.enhance_needs_body else R.string.describe_needs_body, vm.describeLabel(m.model), size)
                         repair.isNotEmpty() -> androidx.compose.ui.res.stringResource(
                             R.string.repair_body, displayLabel, repair.joinToString(), size,
                         )

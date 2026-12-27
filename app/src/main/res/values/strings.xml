@@ -446,6 +446,8 @@
     <string name="describe_empty">the model wrote nothing for this picture. Try another picture, or another choice under Write</string>
     <string name="describe_needs_title">Describing needs a model</string>
     <string name="describe_needs_body">%1$s writes a prompt from a picture, on this phone, offline. Download it (%2$s)? The picture is described as soon as it lands.</string>
+    <string name="enhance_needs_title">Enhancing a prompt needs a model</string>
+    <string name="enhance_needs_body">%1$s writes a fuller prompt, on this phone, offline. Download it (%2$s)?</string>
     <string name="describe_about">Writes a prompt from a picture: the picture button on a prompt. Florence-2 PromptGen (Microsoft, MiaoshouAI), run offline on the CPU.</string>
     <string name="describe_tags">Tags</string>
     <string name="describe_tags_hint">Danbooru tags, for anime models like Illustrious, Anima and Pony.</string>
