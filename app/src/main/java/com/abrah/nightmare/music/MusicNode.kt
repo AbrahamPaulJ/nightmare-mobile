@@ -449,15 +449,13 @@ object MusicNode : NodeType {
         onLine: (String) -> Unit = {},
     ) = coroutineScope {
         val cmd = if (exeName == MusicEngine.FLASH) {
-            listOf(MusicEngine.exe(context, exeName).absolutePath) + requireNotNull(flashArgs)
-        } else if (exeName == MusicEngine.TRANSCRIBE) listOf(
-            MusicEngine.exe(context, exeName).absolutePath,
+            MusicEngine.command(context, exeName) + requireNotNull(flashArgs)
+        } else if (exeName == MusicEngine.TRANSCRIBE) MusicEngine.command(context, exeName) + listOf(
             "--model", MusicModel.COVER_FILES.file(context, MusicModel.COVER_TRANSCRIBER).absolutePath,
             "--audio", request.absolutePath,
             "--device", device,
             "--out", expect.absolutePath,
-        ) else if (exeName == MusicEngine.YUE) listOf(
-            MusicEngine.exe(context, exeName).absolutePath,
+        ) else if (exeName == MusicEngine.YUE) MusicEngine.command(context, exeName) + listOf(
             "--model", (yueModel ?: MusicModel.yueFile(context, MusicModel.YUE_LM)).absolutePath,
             "--vae", MusicModel.yueFile(context, MusicModel.YUE_VAE).absolutePath,
             "--request", request.absolutePath,
@@ -467,7 +465,7 @@ object MusicNode : NodeType {
             (if (scoreOut != null) listOf("--score", scoreOut.absolutePath) else emptyList()) +
             (if (notesOnly) listOf("--tokens-only") else emptyList()) +
             (if (lmSeq > 0) listOf("--max-seq", lmSeq.toString()) else emptyList()) else buildList {
-            add(MusicEngine.exe(context, exeName).absolutePath)
+            addAll(MusicEngine.command(context, exeName))
             add("--models"); add((modelsDir ?: MusicModel.dir(context)).absolutePath)
             add("--request"); add(request.absolutePath)
             // ⚠⚠ Always named, "CPU" too: without `--device` the engine takes the best device it finds, and in the app it
@@ -494,8 +492,8 @@ object MusicNode : NodeType {
             // registered and `--device HTP0` was refused (exit 1 with the usage: the first in-app run, 2026-12-02; the
             // same binary ran from the shell, whose linker config already allows /vendor).
             environment()["LD_LIBRARY_PATH"] = listOf(engineDir, "/system/lib64", "/vendor/lib64").joinToString(":")
-            // ⭐ Where ggml-hexagon looks for its skel first (`htp_lib_dir`): ours, real names; next to the executable sit
-            // only the `libace_*` copies.
+            // ⭐ Where ggml-hexagon looks for its skel first (`htp_lib_dir`): ours, real names. ⚠ It would look beside the executable
+            // next, which is the system's linker for a downloaded engine ([MusicEngine.command]).
             environment()["GGML_HEXAGON_LIBHTP_DIR"] = engineDir
             // ⚠ Every core: its default is half (`hardware_concurrency / 2`), and the VAE's CPU share ran 2x slower in the
             // app than the CLI's runs with `ACE_THREADS=8` (30 s song: VAE 37.8 s against 19.2 s, S25, 2026-12-02).
@@ -740,6 +738,18 @@ object MusicNode : NodeType {
         try { return block() } finally { songs.decrementAndGet() }
     }
 
+    /**
+     * ⭐ The download popup for [pack] alone, for someone who has the models from a version that carried the engine. ⚠ Asked after the
+     * look for a kept song, which plays without an engine, so here and not before the run ([downloadFor]).
+     */
+    private fun needEngine(context: Context, pack: MusicEngine.Pack) {
+        if (MusicEngine.isInstalled(context, pack)) return
+        throw com.abrah.nightmare.NeedsDownload(
+            if (pack === MusicEngine.FLASH_PACK) com.abrah.nightmare.NeedsDownload.MUSIC_FLASH_ENGINE else com.abrah.nightmare.NeedsDownload.MUSIC_ENGINE,
+            "This song needs the ${pack.label} (${(pack.bytes + 500_000) / 1_000_000} MB), which is now a download of its own: download it and run again",
+        )
+    }
+
     private suspend fun renderSong(
         context: Context,
         r: MusicAudio.Request,
@@ -749,8 +759,6 @@ object MusicNode : NodeType {
         /** ⭐ ACE-Step on the processor whatever its route: the INT8 one just failed. */
         forceCpu: Boolean = false,
     ): Value.Video = withContext(Dispatchers.IO) {
-        if (!MusicEngine.inThisBuild) throw IllegalStateException("Music is not in this build")
-        if (!MusicEngine.isInstalled(context)) throw IllegalStateException("the music engine is missing from this build")
         // ⭐ YuE2 reads only its own files ([MusicModel.YUE_FILES]): it must not ask for ACE-Step's 4.4 GB (Saved #8958).
         if (r.yue) return@withContext renderYue(context, r, images, say, onProgress, forceCpu)
         if (r.flash) return@withContext renderFlash(context, r, images, say, onProgress)
@@ -787,6 +795,7 @@ object MusicNode : NodeType {
         if (out.length() > 0) {
             posterFrom(out)?.let { say(MusicLog.KEPT); return@withContext Value.Video(out.absolutePath, frames, SIDE, SIDE, images.put(it)) }
         }
+        needEngine(context, MusicEngine.MUSIC)
         if (r.xl && caps != null && MusicModel.xlChecksRam(caps.arch, chipDevice(caps))) requireRam(context, MusicModel.XL_LABEL, MusicModel.XL_RAM, say)
         else freeMemoryFor(context, say, if (r.xl) MusicModel.unloadBelow(MusicModel.XL_RAM) else 4L shl 30)
         val adapters = adaptersFor(context, r, dir, key, say)
@@ -871,7 +880,6 @@ object MusicNode : NodeType {
     ): Value.Video = withContext(Dispatchers.IO) {
         val caps = chipCaps(context)
         if (caps == null || !MusicModel.flashRuns(caps.arch, caps.known, caps.musicNpuWrong)) throw IllegalStateException(FLASH_NEEDS_NPU)
-        if (!MusicEngine.isFlashInstalled(context)) throw IllegalStateException("ACE-Music V1 Flash's engine is missing from this build")
         if (!MusicModel.isFlashInstalled(context)) {
             throw com.abrah.nightmare.NeedsDownload(
                 com.abrah.nightmare.NeedsDownload.MUSIC_FLASH,
@@ -889,6 +897,7 @@ object MusicNode : NodeType {
         if (out.length() > 0) {
             posterFrom(out)?.let { say(MusicLog.KEPT); return@withContext Value.Video(out.absolutePath, MusicAudio.frames(r.seconds.toDouble(), FPS), SIDE, SIDE, images.put(it)) }
         }
+        needEngine(context, MusicEngine.FLASH_PACK)
         // ⚠ Its parts are loaded one after another and still reach 3.8 GB with the NPU's buffers ([MusicModel.FLASH_RAM]).
         freeMemoryFor(context, say, need = MusicModel.unloadBelow(MusicModel.FLASH_RAM))
         val wav = File(dir, "flash_$key.wav").apply { delete() }
@@ -973,6 +982,7 @@ object MusicNode : NodeType {
         if (out.length() > 0) {
             posterFrom(out)?.let { say(MusicLog.KEPT); return@withContext Value.Video(out.absolutePath, MusicAudio.frames(r.seconds.toDouble(), FPS), SIDE, SIDE, images.put(it)) }
         }
+        needEngine(context, MusicEngine.MUSIC)
         requireRam(context, MusicModel.YUE_LABEL, MusicModel.yueRam((yueModel ?: MusicModel.yueFile(context, MusicModel.YUE_LM)).length(), MusicAudio.yueCacheBytes(r)), say, MusicModel.YUE_FLOOR)
         val adapters = adaptersFor(context, r, dir, key, say)
         val reqFile = File(dir, "yue_$key.json").apply { writeText(json) }
@@ -1055,6 +1065,7 @@ object MusicNode : NodeType {
             say("the cover's score, transcribed before")
             return abc.readText().also { RunFacts.keepPrivate(it) }
         }
+        needEngine(context, MusicEngine.MUSIC)
         // ⚠ `yue-transcribe` reads WAV only ("Not a valid WAV buffer" on a tester's MP3s, 1.6.409), and not every WAV: any other song is
         // streamed into a 16-bit WAV file here first ([MusicAudio.decodeToWav]).
         val audio = File(dir, "cover_$key.wav")

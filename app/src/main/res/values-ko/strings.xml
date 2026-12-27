@@ -1796,6 +1796,7 @@
     <string name="flow_music_name">음악</string>
     <string name="flow_music_about">스타일 설명과 가사로 노래를, 폰에서 ACE-Step 1.5가 만듭니다. 8 Elite에서 30초 음악에 약 1분.</string>
     <string name="music_tool_label">음악 (ACE-Step 1.5)</string>
+    <string name="music_engine_label">음악 엔진</string>
     <string name="music_about">설명과 가사로 노래를 NPU에서 만듭니다: ACE-Step 1.5 turbo(MIT), 그 텍스트 인코더, VAE, 그리고 내 가사에 멜로디를 쓰는 플래너. 사용을 누르면 음악 플로우가 열립니다.</string>
     <string name="music_on_cpu">이 폰에서는 칩의 NPU가 소리를 잘못 계산하므로 대신 CPU에서 실행됩니다. 노래를 만드는 데 더 오래 걸립니다.</string>
     <string name="music_cpu_only">이 폰에서는 CPU에서 실행됩니다. 노래를 만드는 데 더 오래 걸립니다.</string>

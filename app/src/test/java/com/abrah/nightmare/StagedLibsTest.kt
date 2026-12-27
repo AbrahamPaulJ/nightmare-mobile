@@ -75,6 +75,11 @@ class StagedLibsTest {
         val music = com.abrah.nightmare.music.MusicEngine
         val want = music.FILES.associate { music.jniName(it.first) to it.third } + music.FLASH_FILES.associate { music.flashJniName(it.first) to it.third }
         assertEquals(want, StagedLibs.musicPins(source("music/MusicEngine.kt")))
+        // They are a download: a build without one of them is right, one with the unstripped files of before is not.
+        val dir = tmp.newFolder("jni")
+        assertEquals(emptyList<String>(), StagedLibs.musicProblems(source("music/MusicEngine.kt"), dir))
+        File(dir, "libace_synth.so").writeText("28 MB")
+        assertEquals(want.size, StagedLibs.musicProblems(source("music/MusicEngine.kt"), dir).size)
     }
 
     /** ⭐ Qwen Image 2.1's fused blocks are on in the engine and were checked in INT8 only: 16-bit must turn them off. */

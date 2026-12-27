@@ -115,8 +115,8 @@ and helper, with its authors and licence: **[credits](https://abrahampaulj.githu
 
 Everything needed for an APK that renders is here or fetched at a pinned version: the C++ inference server is in
 [`backend/`](backend/) and `bash backend/build.sh` builds it (Android NDK 27.2, Rust, CMake; it fetches its vendor
-sources and about 3 MB of Qualcomm's QAIRT 2.49 headers). The QNN runtime and the DiT engine are not in the APK:
-the app downloads them for the phone's NPU at first use. Step by step for Linux, WSL and Windows:
+sources and about 3 MB of Qualcomm's QAIRT 2.49 headers). The QNN runtime, the DiT engine and the music
+engines are not in the APK: the app downloads them at first use. Step by step for Linux, WSL and Windows:
 **[docs/BUILDING.md](docs/BUILDING.md)**.
 
 ## Licence

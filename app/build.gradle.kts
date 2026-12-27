@@ -195,13 +195,9 @@ android {
             // packaging is right before the binary arrives.
             useLegacyPackaging = true
             keepDebugSymbols += "**/libstable_diffusion_core.so"
-            // ⭐ The music engine's Hexagon skels ship byte for byte (MusicEngine checks their exact sizes; a host strip
-            // must never touch a DSP ELF). Its executables (libace_synth, libace_lm, libyue_synth) are stripped like any
-            // lib: 28 MB to ~2.5 MB each, the same programs.
-            keepDebugSymbols += "**/libace_ggml-htp-*.so"
-            // ⭐ ACE-Music V1 Flash's skels and the NDK's libomp.so it loads (MusicEngine.FLASH_FILES): byte for byte too.
-            keepDebugSymbols += "**/libflash_ggml-htp-*.so"
-            keepDebugSymbols += "**/libflash_omp.so"
+            // ⭐ The music engines are a download (MusicEngine.MUSIC, FLASH_PACK). A build that carries them has them stripped already
+            // (tools/pack_music_engine.py --stage), and MusicEngine checks their exact sizes.
+            keepDebugSymbols += listOf("**/libace_*.so", "**/libyue_*.so", "**/libflash_*.so")
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -275,7 +271,7 @@ val checkStagedLibs = tasks.register("checkStagedLibs") {
         val core = if (!ours || localBackend) emptyList()
             else nightmare.StagedLibs.coreProblems(corePin.readText(), tree, File(jni, "libstable_diffusion_core.so"))
         val dit = nightmare.StagedLibs.ditProblems(File(kt, "DitEngine.kt").readText(), ditlibs, ours)
-        val music = nightmare.StagedLibs.musicProblems(File(kt, "music/MusicEngine.kt").readText(), jni, ours)
+        val music = nightmare.StagedLibs.musicProblems(File(kt, "music/MusicEngine.kt").readText(), jni)
         val fused = listOf("series", "series-gpu").flatMap {
             val patches = nightmare.StagedLibs.listedPatches(root, File(root, "backend-patches/dit/$it"))
             nightmare.StagedLibs.fusedProblems(patches, File(kt, "BackendProcess.kt").readText()) +
@@ -287,7 +283,7 @@ val checkStagedLibs = tasks.register("checkStagedLibs") {
                 .append("Fix: pwsh tools/stage_backend.ps1 (it copies them from LocalDream/dit-engine-<pin>/assets/ditlibs), or bash tools/fetch_prebuilt_assets.sh\n")
                 .append("A NEW engine pin? Update DitEngine.SKELS in the same commit, and upload the six files beside the engine, under the name in DitEngine.SKELS_ZIP.\n")
             if (music.isNotEmpty()) append("\n$jni does not match MusicEngine.FILES / FLASH_FILES:\n  ${music.joinToString("\n  ")}\n")
-                .append("Fix: python tools/stage_music_engine.py. A new music engine? Update FILES / FLASH_FILES in the same commit.\n")
+                .append("Fix: delete these files (libace_*, libyue_*, libflash_*): the app downloads its music engines. A build that is to carry them: python tools/pack_music_engine.py --stage $jni\n")
             if (core.isNotEmpty()) append("\nThe C++ backend is not the pinned one:\n  ${core.joinToString("\n  ")}\n")
                 .append("Fix: pwsh tools/stage_backend.ps1 -FromCI (it stages the CI build of this backend/ and writes app/backend-core.txt; commit that file).\n")
                 .append("Testing a backend built here? Add -PlocalBackend.\n")

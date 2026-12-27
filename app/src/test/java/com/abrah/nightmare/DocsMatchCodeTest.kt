@@ -48,14 +48,13 @@ class DocsMatchCodeTest {
     }
 
     /**
-     * ⭐ The NDK's `libomp.so` ships in the APK as it is, for ACE-Music V1 Flash ([MusicEngine.FLASH_FILES]): a copy of LLVM's
+     * ⭐ The NDK's `libomp.so` comes as it is with ACE-Music V1 Flash's engine ([MusicEngine.FLASH_FILES]): a copy of LLVM's
      * OpenMP runtime, not code compiled into ours, so NOTICE and the credits page name it.
      */
     @Test
-    fun noticeNamesTheBundledOpenMpRuntime() {
+    fun noticeNamesTheOpenMpRuntime() {
         assertTrue("Flash no longer ships libomp.so: drop this test and the NOTICE entry", MusicEngine.FLASH_FILES.any { it.first == "libomp.so" })
-        val jni = MusicEngine.flashJniName("libomp.so")
-        assertTrue("NOTICE does not name $jni", jni in File("../NOTICE").readText())
+        assertTrue("NOTICE does not name libomp.so", "libomp.so" in File("../NOTICE").readText())
         assertTrue("credits.md does not name libomp.so", "libomp.so" in File("../guide/pages/credits.md").readText())
     }
 }

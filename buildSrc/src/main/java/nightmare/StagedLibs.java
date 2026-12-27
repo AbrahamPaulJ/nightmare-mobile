@@ -90,8 +90,9 @@ public final class StagedLibs {
         return problems(ditPins(ditEngineKt), ditlibs, Pattern.compile(".*\\.so"), required);
     }
 
-    public static List<String> musicProblems(String musicEngineKt, File jniLibs, boolean required) throws IOException {
-        return problems(musicPins(musicEngineKt), jniLibs, MUSIC_LIB, required);
+    /** The music engines are a download, so none in jniLibs is right; a build that carries them carries all of them, as pinned. */
+    public static List<String> musicProblems(String musicEngineKt, File jniLibs) throws IOException {
+        return problems(musicPins(musicEngineKt), jniLibs, MUSIC_LIB, false);
     }
 
     private static final Pattern CORE_PIN = Pattern.compile("(?m)^([0-9a-f]{40}) ([0-9a-f]{64})\\s*$");
