@@ -443,6 +443,8 @@
 <string name="describe_empty">モデルはこの画像について何も書きませんでした。別の画像か、「記述」で別の選択肢を試してください</string>
 <string name="describe_needs_title">説明にはモデルが必要です</string>
 <string name="describe_needs_body">%1$s は画像からプロンプトを生成します。このスマートフォン上でオフラインで動作します。ダウンロードしますか（%2$s）？ダウンロードが完了するとすぐに画像の説明が生成されます。</string>
+<string name="enhance_needs_title">プロンプトの強化にはモデルが必要です</string>
+<string name="enhance_needs_body">%1$s はプロンプトをより詳しく書き直します。このスマートフォン上でオフラインで動作します。ダウンロードしますか（%2$s）？</string>
 <string name="describe_about">画像からプロンプトを生成します：プロンプトの画像ボタンから使います。Florence-2 PromptGen（Microsoft、MiaoshouAI）を CPU でオフライン実行します。</string>
 <string name="describe_tags">タグ</string>
 <string name="describe_tags_hint">Illustrious、Anima、Pony などのアニメモデル向けの Danbooru タグです。</string>

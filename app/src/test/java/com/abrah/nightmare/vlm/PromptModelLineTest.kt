@@ -64,13 +64,14 @@ class PromptModelLineTest {
         File(engine, ".vlm-engine").writeText(VlmEngine.URL)
 
         var offered = 0
+        var forEnhance = false
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 EnhanceToggle(
                     prompt = "a cat",
                     onEnhance = { _, done -> done("A cat asleep on a red sofa, soft window light.") },
                     onWrite = {},
-                    onGetPromptModel = { offered++ },
+                    onGetPromptModel = { offered++; forEnhance = it },
                 )
             }
         }
@@ -83,8 +84,31 @@ class PromptModelLineTest {
         rule.onNodeWithText(link).performClick()
         rule.waitForIdle()
         assertEquals("the shipped model's download popup is asked for", 1, offered)
+        assertEquals("in Enhance's words", true, forEnhance)
         // ⭐ The dialog steps aside, so the popup is not opened under it.
         rule.onNodeWithText(link).assertDoesNotExist()
+    }
+
+    /** ⭐ The popup says what was tapped: Enhance runs on Describe's model, and it said "Describing needs a model" for both. */
+    @Test
+    fun thePopupSaysEnhanceWhenEnhanceAsked() {
+        val vm = com.abrah.nightmare.HarnessViewModel(app)
+        rule.setContent { NightmareTheme(darkTheme = true) { vm.missingModel?.let { com.abrah.nightmare.MissingModelDialog(it, vm) } } }
+        val enhance = app.getString(R.string.enhance_needs_title)
+        val describe = app.getString(R.string.describe_needs_title)
+        fun says(yes: String, no: String) {
+            rule.waitForIdle()
+            rule.onNodeWithText(yes).assertExists()
+            rule.onNodeWithText(no).assertDoesNotExist()
+        }
+        rule.runOnIdle { vm.enhancePrompt("none", "prompt", 1) {} }
+        says(enhance, describe)
+        rule.runOnIdle { vm.describePicture("none", com.abrah.nightmare.DescribeMode.VLM_PROSE) {} }
+        says(describe, enhance)
+        rule.runOnIdle { vm.offerPromptModel(forEnhance = true) }
+        says(enhance, describe)
+        rule.runOnIdle { vm.offerPromptModel(forEnhance = false) }
+        says(describe, enhance)
     }
 
     private fun engine() {

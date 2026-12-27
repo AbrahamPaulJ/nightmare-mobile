@@ -431,6 +431,8 @@
     <string name="describe_empty">модель ничего не написала об этой картинке. Попробуйте другую картинку или другой вариант в «Писать»</string>
     <string name="describe_needs_title">Для описания нужна модель</string>
     <string name="describe_needs_body">%1$s пишет промпт по картинке, на телефоне без интернета. Скачать (%2$s)? Картинка опишется, как только загрузка закончится.</string>
+    <string name="enhance_needs_title">Для улучшения промпта нужна модель</string>
+    <string name="enhance_needs_body">%1$s пишет более подробный промпт, на телефоне без интернета. Скачать (%2$s)?</string>
     <string name="describe_about">Пишет промпт по картинке: кнопка с картинкой у промпта. Florence-2 PromptGen (Microsoft, MiaoshouAI), без интернета, на CPU.</string>
     <string name="describe_tags">Теги</string>
     <string name="describe_tags_hint">Теги Danbooru, для аниме-моделей вроде Illustrious, Anima и Pony.</string>

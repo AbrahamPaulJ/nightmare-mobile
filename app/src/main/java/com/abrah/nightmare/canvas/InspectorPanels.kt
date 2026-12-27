@@ -767,7 +767,7 @@ internal fun DescribeToggle(
     /** ⭐ The negative box's button: one mode ([com.abrah.nightmare.DescribeMode.VLM_FLAWS]), no choosers. */
     negative: Boolean = false,
     /** ⭐ TG-009: the shipped prompt model's download, from [PromptModelLine]. */
-    onGetPromptModel: (() -> Unit)? = null,
+    onGetPromptModel: ((forEnhance: Boolean) -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     // ⭐ Opens on the checkpoint's kind (tags for an anime model) — the user's call, 2026-10-08.
@@ -1007,7 +1007,7 @@ internal fun TranslateToggle(undo: Boolean, onClick: () -> Unit, modifier: Modif
  * on the phone: the tap itself asks for the download.
  */
 @Composable
-internal fun PromptModelLine(picture: Boolean, onGetPromptModel: (() -> Unit)?, beforeOffer: () -> Unit) {
+internal fun PromptModelLine(picture: Boolean, onGetPromptModel: ((forEnhance: Boolean) -> Unit)?, beforeOffer: () -> Unit) {
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val source = remember(picture) { com.abrah.nightmare.vlm.VisionDescriber.source(appCtx, picture) } ?: return
     val shippedLabel = stringResource(R.string.describe_vlm_label)
@@ -1017,15 +1017,15 @@ internal fun PromptModelLine(picture: Boolean, onGetPromptModel: (() -> Unit)?, 
         style = NoteTextStyle,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    if (!source.shipped) ShippedModelLink(onGetPromptModel, beforeOffer)
+    if (!source.shipped) ShippedModelLink(picture, onGetPromptModel, beforeOffer)
 }
 
 /** ⭐ The shipped prompt model's download. ⚠ None once it is on the phone: an encoder can then be the person's own pick ([EnhanceWindow]). */
 @Composable
-private fun ShippedModelLink(onGetPromptModel: (() -> Unit)?, beforeOffer: () -> Unit) {
+private fun ShippedModelLink(picture: Boolean, onGetPromptModel: ((forEnhance: Boolean) -> Unit)?, beforeOffer: () -> Unit) {
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     if (onGetPromptModel == null || remember { com.abrah.nightmare.vlm.VisionDescriber.isInstalled(appCtx) }) return
-    StudioTextButton(onClick = { beforeOffer(); onGetPromptModel() }) {
+    StudioTextButton(onClick = { beforeOffer(); onGetPromptModel(!picture) }) {
         Text(stringResource(R.string.prompt_model_download, stringResource(R.string.describe_vlm_label)))
     }
 }
@@ -1038,7 +1038,7 @@ private fun ShippedModelLink(onGetPromptModel: (() -> Unit)?, beforeOffer: () ->
 @Composable
 private fun EnhanceWindow(
     family: com.abrah.nightmare.vlm.PromptEnhance.Instructions,
-    onGetPromptModel: (() -> Unit)?,
+    onGetPromptModel: ((forEnhance: Boolean) -> Unit)?,
     onWrite: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -1067,7 +1067,7 @@ private fun EnhanceWindow(
                         onPick = { n -> models[names.indexOf(n)].kind.let { picked = it; settings.setModel(appCtx, it) } },
                         variesInLength = true,
                     )
-                    ShippedModelLink(onGetPromptModel, beforeOffer = onClose)
+                    ShippedModelLink(picture = false, onGetPromptModel, beforeOffer = onClose)
                 } else {
                     PromptModelLine(picture = false, onGetPromptModel = onGetPromptModel, beforeOffer = onClose)
                 }
@@ -1111,7 +1111,7 @@ internal fun EnhanceToggle(
     onEnhance: (seed: Int, done: (String?) -> Unit) -> Unit,
     onWrite: (String) -> Unit,
     /** ⭐ TG-009: the shipped prompt model's download, from [PromptModelLine]. */
-    onGetPromptModel: (() -> Unit)? = null,
+    onGetPromptModel: ((forEnhance: Boolean) -> Unit)? = null,
     /** ⭐ Whose instructions the hold's window edits: the family this prompt feeds. */
     family: com.abrah.nightmare.vlm.PromptEnhance.Instructions = com.abrah.nightmare.vlm.PromptEnhance.Instructions.PROSE,
 ) {
