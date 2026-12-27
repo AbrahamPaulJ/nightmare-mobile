@@ -26,21 +26,22 @@ class ColoursRecordTest {
 
     @After fun stop() = vm.viewModelScope.cancel()
 
-    private fun flow() = Workflow(
+    private fun flow(parts: Int = 1) = Workflow(
         Graph(listOf(
             Node("photo", LoadImageNode.name, mapOf("uri" to "/a.png")),
             Node("words", "core.prompt", mapOf("prompt" to "a red fox")),
-            Node("clip", WanVideoNode.name, mapOf("seed" to "5", "seconds" to "1"), mapOf("prompt" to Source("words", "prompt"), "image" to Source("photo", "image"))),
+            Node("clip", WanVideoNode.name, mapOf("seed" to "5", "seconds" to "1", WanParts.PARTS to "$parts"), mapOf("prompt" to Source("words", "prompt"), "image" to Source("photo", "image"))),
             Node("output", MediaOutputNode.name, inputs = mapOf("media" to Source("clip", "video"))),
         )),
         emptyMap(),
     )
 
-    /** What Info says for Keep colours on a clip whose run recorded [held]; its node renamed to [name] before it is kept. */
-    private fun row(held: Boolean?, name: String? = null): String? {
-        vm.openWorkflow(flow())
+    /** What Info says for Keep colours on a clip of [parts] whose run recorded [held], or that they [wentOn] from latents; its node renamed to [name] before it is kept. */
+    private fun row(held: Boolean?, name: String? = null, parts: Int = 1, wentOn: Boolean = false): String? {
+        vm.openWorkflow(flow(parts))
         RunFacts.begin(vm.canvas.workflow.graph)
         RunFacts.add(RunFacts.Part("Wan 2.2 Turbo", where = "GPU", coloursHeld = held))
+        if (wentOn) RunFacts.partsWentOn()
         vm.noteNodeRun(NodeRun("clip", WanVideoNode.name, Outcome.RAN, 1000, "seed 5"))
         if (name != null) vm.editCanvas { it.renameNode("clip", name) }
         val id = vm.ops.images.put(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))
@@ -51,7 +52,7 @@ class ColoursRecordTest {
             Thread.sleep(10)
         }
         val info = vm.detailsOf(vm.kept.first { it.imageId == id }).toMap()
-        assertFalse("the mark is no route: $info", info.values.any { it == "true" || it == "false" })
+        assertFalse("the mark is no route: $info", info.values.any { it == "true" || it == "false" || it == WanParts.WENT_ON })
         return info[WanParts.KEEP_COLOURS.knobLabel(app)]
     }
 
@@ -64,4 +65,11 @@ class ColoursRecordTest {
 
     @Test
     fun aRunThatRecordedNothingClaimsNothing() = assertEquals(null, row(held = null))
+
+    /** ⭐ Parts that went on from each other's latents were not held ([WanParts.HELD]): the switch did nothing, and Info does not name it. */
+    @Test
+    fun partsThatWentOnFromLatentsDoNotNameTheSwitch() = assertEquals(null, row(held = null, parts = 3, wentOn = true))
+
+    @Test
+    fun partsJoinedAsBeforeNameIt() = assertFalse(row(held = null, parts = 3).isNullOrBlank())
 }
