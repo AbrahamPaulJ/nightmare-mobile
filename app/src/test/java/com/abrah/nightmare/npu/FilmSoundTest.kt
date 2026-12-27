@@ -222,6 +222,8 @@ class FilmSoundTest {
         val b = File(dir, "b.mp4")
         assertEquals("a.mp4\u0000b.mp4", FilmSound.keyOf(a, b, sound = false))
         assertNotEquals(FilmSound.keyOf(a, b, sound = false), FilmSound.keyOf(a, b, sound = true))
+        // ⭐ A silent one whose pictures had another rate played at the wrong speed: made again too.
+        assertEquals(3, listOf(FilmSound.keyOf(a, b, false), FilmSound.keyOf(a, b, true), FilmSound.keyOf(a, b, false, otherRate = true)).toSet().size)
     }
 
     /** ⚠ Encoded again at 32 a second, a film of 24 played a third too fast: its sound could not have stayed with it. */

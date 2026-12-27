@@ -78,7 +78,7 @@ object FilmJoin {
 
     /**
      * Joins [film] and [part] into [out]: the film without its last frame, then all of the part. [keepTime]: a film at another rate than
-     * [fps] keeps its speed when it is encoded again ([pictures]), which its sound needs.
+     * [fps] keeps its speed when it is encoded again ([pictures]): silent, it only played too fast or too slow, and its sound could not stay with it.
      */
     fun join(
         film: File, part: File, out: File, fps: Int, log: (String) -> Unit = { Log.i(TAG, it) },

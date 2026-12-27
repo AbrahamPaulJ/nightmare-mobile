@@ -1381,12 +1381,14 @@ object WanVideoNode : NodeType {
             if (prevFilm != null) {
                 // ⭐ The film's sound ([FilmSound]): the film so far's, then this part's. A film without any is made as it always was.
                 val hasSound = FilmSound.of(prevFilm) || FilmSound.of(out)
-                val film = File(dir, "film_" + sha1(FilmSound.keyOf(prevFilm, out, hasSound)) + ".mp4")
+                // ⭐ A film at another rate than this part keeps its speed, silent or not.
+                val otherRate = FilmJoin.fpsOf(prevFilm).let { it != null && it != outFps }
+                val film = File(dir, "film_" + sha1(FilmSound.keyOf(prevFilm, out, hasSound, otherRate)) + ".mp4")
                 // ⚠ One whose sound failed, or was cancelled, is made again: it was served silent from then on.
                 filmFrames = if (film.isFile && (!hasSound || FilmSound.hasTrack(film))) FilmJoin.frames(film) else {
                     val j = FilmJoin.join(
                         prevFilm, out, film, outFps, com.abrah.nightmare.RunFacts.videoSink(TAG, ctx.say),
-                        VideoWriter.cancelledWith(job), keepTime = hasSound,
+                        VideoWriter.cancelledWith(job), keepTime = hasSound || otherRate,
                     )
                     ctx.say("  joined onto the film so far: ${j.frames} frames (${"%.1f".format(j.frames.toDouble() / outFps)} s)" +
                         if (j.copied) "" else ", re-encoded")

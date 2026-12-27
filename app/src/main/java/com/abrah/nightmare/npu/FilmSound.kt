@@ -39,8 +39,12 @@ object FilmSound {
     /** ⚠ A name [ClipFrames.stale] clears after a day, should the app be killed in the middle. */
     private fun scratch(clip: File, what: String) = File(clip.parentFile, "wan_${what}_${clip.name}.audio")
 
-    /** ⚠ Pure: what a film's name is made of. With sound it differs, so a film an older version made silent is made again. */
-    fun keyOf(film: File, part: File, sound: Boolean): String = film.name + "\u0000" + part.name + if (sound) "\u0000sound" else ""
+    /**
+     * ⚠ Pure: what a film's name is made of. With sound it differs, so a film an older version made silent is made again, and so is a
+     * silent one whose pictures had another rate than the new part's ([otherRate]): encoded again, it played at the wrong speed.
+     */
+    fun keyOf(film: File, part: File, sound: Boolean, otherRate: Boolean = false): String =
+        film.name + "\u0000" + part.name + if (sound) "\u0000sound" else if (otherRate) "\u0000time" else ""
 
     /** Whether [clip] has sound to bring into a film. */
     fun of(clip: File): Boolean = kept(clip) != null || hasTrack(clip)
