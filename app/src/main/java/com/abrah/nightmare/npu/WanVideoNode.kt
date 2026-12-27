@@ -1368,6 +1368,8 @@ object WanVideoNode : NodeType {
                     com.abrah.nightmare.RunFacts.videoSink(TAG, ctx.say)(it)
                 }
             }
+            // ⭐ Kept beside the clip too, for the film of one that continues it ([FilmSound]).
+            FilmSound.keep(out, clip.audioPath?.let { File(it) }, com.abrah.nightmare.RunFacts.videoSink(TAG, ctx.say))
             val posterId = ctx.images.put(poster, id = VideoWriter.posterIdFor(out))
             // ⭐⭐ A CHAIN (GitHub #29, the user's call 2026-10-15): started from a video node's last
             // frame, this clip CONTINUES that node's film, so `video` is the film so far and the last
@@ -1377,14 +1379,20 @@ object WanVideoNode : NodeType {
             var filmFrames = if (session != null) FrameInterp.doubled(clip.frames) else clip.frames
             var filmPoster = posterId
             if (prevFilm != null) {
-                val film = File(dir, "film_" + sha1(prevFilm.name + "\u0000" + out.name) + ".mp4")
-                filmFrames = if (film.isFile) FilmJoin.frames(film) else {
+                // ⭐ The film's sound ([FilmSound]): the film so far's, then this part's. A film without any is made as it always was.
+                val hasSound = FilmSound.of(prevFilm) || FilmSound.of(out)
+                val film = File(dir, "film_" + sha1(FilmSound.keyOf(prevFilm, out, hasSound)) + ".mp4")
+                // ⚠ One whose sound failed, or was cancelled, is made again: it was served silent from then on.
+                filmFrames = if (film.isFile && (!hasSound || FilmSound.hasTrack(film))) FilmJoin.frames(film) else {
                     val j = FilmJoin.join(
                         prevFilm, out, film, outFps, com.abrah.nightmare.RunFacts.videoSink(TAG, ctx.say),
-                        VideoWriter.cancelledWith(coroutineContext[kotlinx.coroutines.Job]),
+                        VideoWriter.cancelledWith(job), keepTime = hasSound,
                     )
                     ctx.say("  joined onto the film so far: ${j.frames} frames (${"%.1f".format(j.frames.toDouble() / outFps)} s)" +
                         if (j.copied) "" else ", re-encoded")
+                    if (hasSound) FilmSound.put(
+                        android, film, prevFilm, out, j, VideoWriter.cancelledWith(job), com.abrah.nightmare.RunFacts.videoSink(TAG, ctx.say),
+                    )
                     j.frames
                 }
                 filmFile = film

@@ -70,13 +70,19 @@ object FilmJoin {
         }
     }
 
-    /** ⭐ What a join made: the film's frame count, and whether the samples were copied. */
-    data class Joined(val frames: Int, val copied: Boolean)
+    /**
+     * ⭐ What a join made: the film's frame count, and whether the samples were copied. For its sound ([FilmSound]): when the part's
+     * first picture shows, how long one picture lasts, and the film's length.
+     */
+    data class Joined(val frames: Int, val copied: Boolean, val partAtUs: Long, val frameUs: Long, val endUs: Long)
 
-    /** Joins [film] and [part] into [out]: the film without its last frame, then all of the part. */
+    /**
+     * Joins [film] and [part] into [out]: the film without its last frame, then all of the part. [keepTime]: a film at another rate than
+     * [fps] keeps its speed when it is encoded again ([pictures]), which its sound needs.
+     */
     fun join(
         film: File, part: File, out: File, fps: Int, log: (String) -> Unit = { Log.i(TAG, it) },
-        isCancelled: () -> Boolean = { false },
+        isCancelled: () -> Boolean = { false }, keepTime: Boolean = false,
     ): Joined {
         val tmp = File(out.parentFile, out.name + ".part")
         tmp.delete()
@@ -84,7 +90,7 @@ object FilmJoin {
             log("  join: copying failed (${e.message}); re-encoding")
             null
         }
-        val joined = copied ?: reencode(film, part, tmp, fps, log, isCancelled)
+        val joined = copied ?: reencode(film, part, tmp, fps, log, isCancelled, keepTime)
         check(tmp.renameTo(out) || (tmp.copyTo(out, overwrite = true).exists() && tmp.delete())) { "could not write ${out.name}" }
         return joined
     }
@@ -157,12 +163,13 @@ object FilmJoin {
                 }
                 copy(a, ta.size - 1, 0L)
                 // The part starts one frame after the film's last KEPT frame.
-                copy(b, tb.size, ta[ta.size - 2] + frameUs - tb[0])
+                val partAt = ta[ta.size - 2] + frameUs
+                copy(b, tb.size, partAt - tb[0])
                 muxer.stop()
+                return Joined(ta.size - 1 + tb.size, copied = true, partAt, frameUs, partAt + tb.last() - tb[0] + frameUs)
             } finally {
                 runCatching { muxer.release() }
             }
-            return Joined(ta.size - 1 + tb.size, copied = true)
         } finally {
             a.extractor.release()
             b.extractor.release()
@@ -187,18 +194,41 @@ object FilmJoin {
         override fun close() { runCatching { r.release() } }
     }
 
-    private fun reencode(film: File, part: File, out: File, fps: Int, log: (String) -> Unit, isCancelled: () -> Boolean): Joined {
+    /**
+     * ⚠ Pure: which of a film's pictures shows at each step of [fps], for pictures shown at [timesUs]. The last one is left out: the part's
+     * first stands there. At the film's own rate that is every picture once; MiniMax H3's 24 fps in a 32 fps film shows every third one twice.
+     */
+    internal fun pictures(timesUs: List<Long>, fps: Int): IntArray {
+        val ts = timesUs.sorted()
+        val keep = ts.size - 1
+        val n = Math.round((ts[keep] - ts[0]) * fps / 1e6).toInt()
+        var j = 0
+        return IntArray(n) { i ->
+            // ⚠ A quarter of a step late: a time rounded by a microsecond is still its own picture.
+            val t = ts[0] + ((i + 0.25) * 1e6 / fps).toLong()
+            while (j + 1 < keep && ts[j + 1] <= t) j++
+            j
+        }
+    }
+
+    private fun reencode(
+        film: File, part: File, out: File, fps: Int, log: (String) -> Unit, isCancelled: () -> Boolean, keepTime: Boolean,
+    ): Joined {
         Frames(film).use { a ->
             Frames(part).use { b ->
                 check(a.count >= 2 && b.count >= 1) { "cannot read the frames to join" }
-                val keep = a.count - 1
+                val shown = if (!keepTime) null else runCatching {
+                    val t = open(film)
+                    try { times(t) } finally { t.extractor.release() }
+                }.getOrNull()?.takeIf { it.size == a.count }?.let { pictures(it, fps) }
+                val keep = shown?.size ?: (a.count - 1)
                 val total = keep + b.count
                 val first = a.at(0)
                 // ⚠ Cancellable like every other encode: the join was the one caller that passed none.
                 VideoWriter.encode(total, first.width, first.height, fps, out, log, isCancelled) { i ->
-                    if (i < keep) a.at(i) else b.at(i - keep)
+                    if (i < keep) a.at(shown?.get(i) ?: i) else b.at(i - keep)
                 }
-                return Joined(total, copied = false)
+                return Joined(total, copied = false, keep * 1_000_000L / fps, 1_000_000L / fps, total * 1_000_000L / fps)
             }
         }
     }
