@@ -9,7 +9,7 @@ import android.content.Context
  * TaihoC's weights, non-commercial, so in the GitHub build alone, and fetched from the author's page at one revision, checked by
  * its SHA-256 ([ControlNetCatalog]). The engine takes them at launch ([ContextKey.control]) and a picture per render (interface 112).
  *
- * ⚠ Not with a character picture ([SnapRef]) in one render: never measured together, so refused by name.
+ * ⭐ Together with a character picture ([SnapRef]) and with a mask (the Inpaint node): both drawn on the S25, 2026-12-27.
  */
 object AnimaControl {
 
@@ -25,20 +25,20 @@ object AnimaControl {
     val inBuild: Boolean get() = !BuildConfig.PLAY
 
     /** ⭐ Whether an [family] node has it at all. ⚠ The NPU DiT only: the QNN Anima is a fixed graph. */
-    fun takes(family: Family?, inpaint: Boolean, inBuild: Boolean = this.inBuild): Boolean = inBuild && family == Family.ANIMA_DIT && !inpaint
+    fun takes(family: Family?, inBuild: Boolean = this.inBuild): Boolean = inBuild && family == Family.ANIMA_DIT
 
     /** ⭐ What [node] is steered by, [SwapInputs.NONE] for nothing. ⚠ canny too: a kind this model does not read, left by another. */
-    fun kind(family: Family?, inpaint: Boolean, node: Node): String =
-        node.params[SdSampler.CONTROLNET]?.takeIf { takes(family, inpaint) && it in SwapInputs.typesFor(family) } ?: SwapInputs.NONE
+    fun kind(family: Family?, node: Node): String =
+        node.params[SdSampler.CONTROLNET]?.takeIf { takes(family) && it in SwapInputs.typesFor(family) } ?: SwapInputs.NONE
 
-    fun on(family: Family?, inpaint: Boolean, node: Node): Boolean = kind(family, inpaint, node) != SwapInputs.NONE
+    fun on(family: Family?, node: Node): Boolean = kind(family, node) != SwapInputs.NONE
 
     /** ⭐ The chips SnapRef runs on, by the same rule: our own engine on an NPU it was measured on. */
     fun runsOn(caps: DeviceProbe.Caps, hexAnima: Boolean = false): Boolean = SnapRef.runsOn(caps, hexAnima)
 
     /** ⭐ Whether Run stops to offer the download. */
-    fun asks(family: Family, inpaint: Boolean, node: Node, caps: DeviceProbe.Caps, installed: Boolean): Boolean =
-        on(family, inpaint, node) && runsOn(caps) && !installed
+    fun asks(family: Family, node: Node, caps: DeviceProbe.Caps, installed: Boolean): Boolean =
+        on(family, node) && runsOn(caps) && !installed
 
     fun env(context: Context): Map<String, String> = mapOf(ENV to SwapInputs.controlnetFile(context, ID).absolutePath)
 }

@@ -297,7 +297,7 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
             if (com.abrah.nightmare.SnapRef.wired(t.family, t.inpaint, n) && !com.abrah.nightmare.SnapRef.isInstalledFor(ctx, t.family, t.inpaint, n)) {
                 return "node \"${n.id}\" reads a picture with ${com.abrah.nightmare.SnapRef.label(t.family)}, which is not installed. Run the flow once in the app to download it, or unwire its reference"
             }
-            if (com.abrah.nightmare.AnimaControl.asks(t.family, t.inpaint, n, DeviceProbe.caps(), ControlNetCatalog.isInstalled(ctx, com.abrah.nightmare.AnimaControl.ID))) {
+            if (com.abrah.nightmare.AnimaControl.asks(t.family, n, DeviceProbe.caps(), ControlNetCatalog.isInstalled(ctx, com.abrah.nightmare.AnimaControl.ID))) {
                 return "node \"${n.id}\" is steered by Anima's ControlNet, which is not installed. Run the flow once in the app to download it, or set its controlnet to none"
             }
         }

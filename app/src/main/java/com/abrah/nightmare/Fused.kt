@@ -192,7 +192,7 @@ class SdSampler(
         // than no port.
         // ⭐ SDXL Swap too since 1.6.101 (backend 023).
         // ⭐ …and Anima's ([AnimaControl]).
-        if (family == Family.SD15_SWAP || family == Family.SDXL_SWAP || AnimaControl.takes(family, inpaint)) Port(CONTROL, "IMAGE") else null,
+        if (family == Family.SD15_SWAP || family == Family.SDXL_SWAP || AnimaControl.takes(family)) Port(CONTROL, "IMAGE") else null,
     )
     override val outputs = listOf(Port("image", "IMAGE"))
 
@@ -439,7 +439,7 @@ class SdSampler(
             if (cn == SwapInputs.NONE) return null
             val raw = wired ?: picked ?: photo ?: return null
             // ⭐ Anima's reads depth, at the render's own size ([AnimaControl]): by the node's type, since its model may be an import's.
-            if (node.type == ANIMA_DIT.name) {
+            if (!isSwapType(node.type)) {
                 if (cn !in SwapInputs.typesFor(Family.ANIMA_DIT)) return null
                 val (w, h) = framedSize(node.copy(params = p))
                 val max = ModelCatalog.ditMax(Family.ANIMA_DIT)
@@ -780,7 +780,7 @@ class SdSampler(
             type == SDXL_SWAP.name || type == SDXL_SWAP_INPAINT.name
 
         /** ⭐ …and every node with the ControlNet tile: those, and Anima's ([AnimaControl]), which has no IP-Adapter. */
-        fun hasControlNet(type: String): Boolean = isSwapType(type) || (AnimaControl.inBuild && type == ANIMA_DIT.name)
+        fun hasControlNet(type: String): Boolean = isSwapType(type) || (AnimaControl.inBuild && (type == ANIMA_DIT.name || type == ANIMA_DIT_INPAINT.name))
 
         /**
          * ⭐ What a port is CALLED on screen. On a Swap node `reference` is IP-Adapter's picture,
@@ -1011,7 +1011,7 @@ class SdSampler(
      */
     override val widgets get() = when {
         // ⭐ Anima's ControlNet: the Swap models' own knobs ([AnimaControl]).
-        AnimaControl.takes(family, inpaint) -> ditWidgets() + controlWidgets()
+        AnimaControl.takes(family) -> ditWidgets() + controlWidgets()
         family.dit -> ditWidgets()
         family == Family.SD15_SWAP -> baseWidgets() + lorasWidget() + controlWidgets() + ipWidgets()
         // ⭐ LoRA + ControlNet + IP-Adapter (backends 023, 024).
@@ -1364,7 +1364,7 @@ class SdSampler(
                 val n = SnapRef.characters(family, inpaint, node)
                 if (n == 0) k else k.copy(snapRef = n, npu = true, snapRefStrength = SnapRef.strengthOf(p, family), snapRefStyle = SnapRef.style(family, inpaint, node))
             }
-            .let { k -> if (AnimaControl.on(family, inpaint, node)) k.copy(control = true, npu = true) else k }
+            .let { k -> if (AnimaControl.on(family, node)) k.copy(control = true, npu = true) else k }
             .let { k -> if (offHexAnima(node, ModelCatalog.byId(key.model))) k.copy(ownEngine = true) else k }
         return if (editOnNpu(family, pictures, ModelCatalog.byId(key.model), DeviceProbe.caps())) withBudget.copy(npu = true) else withBudget
     }
@@ -1720,16 +1720,16 @@ class SdSampler(
         // one, which first needs the mask this function builds below. That
         // path rejoins at [runDitMasked] and returns before any op endpoint is
         // touched. `docs/MODELS.md` §9.
+        if (AnimaControl.on(family, node)) checkControl(ctx, node, p)
         if (family.dit && !inpaint) {
             if (SnapRef.wired(family, inpaint, node)) checkSnapRef(ctx, node, p)
-            if (AnimaControl.on(family, inpaint, node)) checkControl(ctx, node, p)
             return runDit(
                 ctx, node, p, prompt,
                 inputs["image"] as? Value.Image,
                 inputs["reference"] as? Value.Image,
                 w, h,
                 // ⚠ The engine reads the LAST picture for a style: a second one still wired is left out.
-                control = if (AnimaControl.on(family, inpaint, node)) controlPicture(ctx, inputs, p, AnimaControl.kind(family, inpaint, node)) else null,
+                control = if (AnimaControl.on(family, node)) controlPicture(ctx, inputs, p, AnimaControl.kind(family, node)) else null,
                 extraRefs = (listOf(SnapRef.SECOND).filter { !SnapRef.style(family, inpaint, node) } + EXTRA_REFS).mapNotNull { inputs[it] as? Value.Image },
             )
         }
@@ -2091,7 +2091,12 @@ class SdSampler(
             val patchBmp = when {
                 family == Family.FLUX2 -> runDitEditCut(ctx, node, p, boxed, sentPng, inputs, w, h)
                 family == Family.FIBO2 && fiboMode != FIBO_REDRAW -> runDitEditCut(ctx, node, p, boxed, sentPng, emptyMap(), w, h)
-                else -> runDitMasked(ctx, node, p, boxed, sentPng, maskPng, w, h)
+                else -> runDitMasked(
+                    ctx, node, p, boxed, sentPng, maskPng, w, h,
+                    control = if (!AnimaControl.on(family, node)) null else depthControl(
+                        ctx, node, p, controlPicture(ctx, inputs, p, AnimaControl.kind(family, node)), hasPhoto = true, cut.image.width, cut.image.height,
+                    ) { hint -> padToCanvas(hintInCut(hint, cut.rect, frame.width, frame.height), w, h) },
+                )
             }
             if (p[DUMP_PATCH].equals("true", ignoreCase = true)) dumpPatch(ctx, sentPng, maskPng, patchBmp)
             return finishInpaint(ctx, node, p, photoIn, frame, frameRect, cut, patchBmp)
@@ -2355,6 +2360,8 @@ class SdSampler(
         maskPng: ByteArray,
         w: Int,
         h: Int,
+        /** ⭐ Anima's ControlNet ([AnimaControl]), at this canvas. Fix faces sends none: the hint describes the whole picture. */
+        control: DepthControl? = null,
     ): android.graphics.Bitmap {
         ctx.say(ctx.text(R.string.run_repainting_marked_area, "repainting the area you marked"))
         // ⚠⚠ The mask is made: let the CPU picture models go before the DiT renders, as a Swap
@@ -2379,6 +2386,7 @@ class SdSampler(
             // ⭐ The node's sampler (GitHub #19) and, since engine ABI 108, its schedule (`euler_karras`, backend 038);
             // an SD id from an old flow is Euler at the backend.
             scheduler = p["scheduler"]?.takeIf { it in ModelCatalog.schedulersFor(family) },
+            control = control,
         )
         warnPartialLoras(ctx, p[LORAS])
         val out = when (r) {
@@ -2589,15 +2597,26 @@ class SdSampler(
         }
     }
 
-    /** ⭐ [picture] as the depth picture the engine is steered by, exactly the canvas. */
-    private suspend fun depthControl(ctx: NodeCtx, node: Node, p: Map<String, String>, picture: android.graphics.Bitmap?, hasPhoto: Boolean, w: Int, h: Int): DepthControl {
-        val type = AnimaControl.kind(family, inpaint, node)
+    /** ⭐ [picture] as the depth picture the engine is steered by: made at [w] x [h], and [place]d on the canvas when that is another size. */
+    private suspend fun depthControl(ctx: NodeCtx, node: Node, p: Map<String, String>, picture: android.graphics.Bitmap?, hasPhoto: Boolean, w: Int, h: Int, place: (android.graphics.Bitmap) -> android.graphics.Bitmap = { it }): DepthControl {
+        val type = AnimaControl.kind(family, node)
         picture ?: throw SwapInputs.noPicture(type)
         ctx.say(SwapInputs.saying(type))
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             val hint = SwapInputs.depthHint(ctx.android, picture, type, controlFrame(node, p, hasPhoto), w, h, p[POSE_DETECTOR].orEmpty().ifBlank { SwapInputs.POSE_BODY })
-            DepthControl(ImageStore.encodePng(SwapInputs.pictureOf(hint)), p[CONTROL_STRENGTH]?.toDoubleOrNull() ?: AnimaControl.STRENGTH.toDouble())
+            DepthControl(ImageStore.encodePng(place(SwapInputs.pictureOf(hint))), p[CONTROL_STRENGTH]?.toDoubleOrNull() ?: AnimaControl.STRENGTH.toDouble())
         }
+    }
+
+    /** ⭐ "Only masked": the part of the whole frame's [hint] that lies under the cut [rect] (in a [fw] x [fh] frame's pixels), at the hint's own size. */
+    private fun hintInCut(hint: android.graphics.Bitmap, rect: IntArray, fw: Int, fh: Int): android.graphics.Bitmap {
+        if (rect[2] >= fw && rect[3] >= fh) return hint
+        val x = (rect[0] * hint.width / fw).coerceIn(0, hint.width - 1)
+        val y = (rect[1] * hint.height / fh).coerceIn(0, hint.height - 1)
+        val part = android.graphics.Bitmap.createBitmap(
+            hint, x, y, (rect[2] * hint.width / fw).coerceIn(1, hint.width - x), (rect[3] * hint.height / fh).coerceIn(1, hint.height - y),
+        )
+        return android.graphics.Bitmap.createScaledBitmap(part, hint.width, hint.height, true)
     }
 
     /**
@@ -2838,7 +2857,7 @@ class SdSampler(
             throw IllegalArgumentException(ctx.text(R.string.run_matte_needs_photo, "node \"%1\$s\": wire in a photo to remove its background", node.id))
         }
         // ⭐ Before the picture models are let go: this may need one of them.
-        val steered = if (AnimaControl.on(family, inpaint, node)) depthControl(ctx, node, p, control, photo != null, w, h) else null
+        val steered = if (AnimaControl.on(family, node)) depthControl(ctx, node, p, control, photo != null, w, h) else null
         // ⚠ The same release as [runDitMasked]: a DiT checkpoint needs the RAM more than a warm model.
         PictureModels.releaseAll()
         // ⚠ A matte within a megapixel whatever the canvas ([Matte.renderSize]): above it RMBG 3.0 breaks. The engine

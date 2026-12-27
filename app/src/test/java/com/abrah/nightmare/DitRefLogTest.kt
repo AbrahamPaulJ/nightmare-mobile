@@ -473,7 +473,7 @@ internal class WholeRenderHost : OpHost {
         Ops.Result.Err(501, "no")
 }
 
-private fun ditSolidPng(w: Int, h: Int, color: Int): ByteArray {
+internal fun ditSolidPng(w: Int, h: Int, color: Int): ByteArray {
     val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
     bmp.eraseColor(color)
     val out = java.io.ByteArrayOutputStream()

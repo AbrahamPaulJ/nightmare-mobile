@@ -3807,7 +3807,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     return false
                 }
                 // ⭐ …and its ControlNet ([com.abrah.nightmare.AnimaControl]): before the launch, which takes the file.
-                if (com.abrah.nightmare.AnimaControl.asks(t.family, t.inpaint, n, caps, ControlNetCatalog.isInstalled(ctx, com.abrah.nightmare.AnimaControl.ID))) {
+                if (com.abrah.nightmare.AnimaControl.asks(t.family, n, caps, ControlNetCatalog.isInstalled(ctx, com.abrah.nightmare.AnimaControl.ID))) {
                     missingModel = toolMissing(com.abrah.nightmare.AnimaControl.ID)
                     return false
                 }
@@ -11492,7 +11492,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 p[com.abrah.nightmare.SdSampler.CTL_X], p[com.abrah.nightmare.SdSampler.CTL_Y],
                 p[com.abrah.nightmare.SdSampler.CTL_W], p[com.abrah.nightmare.SdSampler.CTL_H],
                 // ⚠ Anima's figure is drawn for the render's own shape.
-                p["width"].takeIf { n.type == com.abrah.nightmare.SdSampler.ANIMA_DIT.name }, p["height"].takeIf { n.type == com.abrah.nightmare.SdSampler.ANIMA_DIT.name },
+                p["width"].takeIf { !com.abrah.nightmare.SdSampler.isSwapType(n.type) }, p["height"].takeIf { !com.abrah.nightmare.SdSampler.isSwapType(n.type) },
             ).joinToString("|")
             if (hintSigs[n.id] == sig && n.id in canvas.controlHints) continue
             if (hintPending[n.id] == sig) continue

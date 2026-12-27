@@ -51,8 +51,10 @@ class AnimaControlTest {
         assertEquals("0.8", anima.widgets.first { it.name == SdSampler.CONTROL_STRENGTH }.default)
         assertTrue(anima.inputs.any { it.name == SdSampler.CONTROL })
         for (t in listOf(SdSampler.ZIMAGE, SdSampler.ANIMA)) assertFalse(t.name, t.widgets.any { it.name == SdSampler.CONTROLNET } || t.inputs.any { it.name == SdSampler.CONTROL })
-        assertFalse("not its inpaint", AnimaControl.takes(Family.ANIMA_DIT, inpaint = true))
-        assertFalse("not in that build.", AnimaControl.takes(Family.ANIMA_DIT, false, inBuild = false))
+        assertFalse("not in that build.", AnimaControl.takes(Family.ANIMA_DIT, inBuild = false))
+        // ⭐ Its Inpaint has the tile as a Swap model's has (Abraham: no differences between the two).
+        assertEquals(anima.widgets.map { it.name }.filter { it.startsWith("control") }, SdSampler.ANIMA_DIT_INPAINT.widgets.map { it.name }.filter { it.startsWith("control") })
+        for (t in listOf(SdSampler.SDXL_SWAP_INPAINT, SdSampler.ANIMA_DIT_INPAINT)) assertTrue(t.name, SdSampler.hasControlNet(t.name) && t.inputs.any { it.name == SdSampler.CONTROL })
     }
 
     @Test
@@ -191,12 +193,32 @@ class AnimaControlTest {
     }
 
     @Test
+    fun `an inpaint sends the mask and the pose, at the picture's own size`() = runBlocking {
+        install()
+        val host = WholeRenderHost()
+        val uri = readyPosePicture(app, ReadyPose.STANDING, 832, 1216)
+        val photo = java.io.File(app.cacheDir, "photo.png").apply { writeBytes(ditSolidPng(832, 1216, 0xFF3366AA.toInt())) }.absolutePath
+        val white = java.io.File(app.cacheDir, "mask.png").apply { writeBytes(ditSolidPng(832, 1216, -1)) }.absolutePath
+        val g = graph(uri, SdSampler.CONTROLNET to "openpose")
+        val inpaint = Graph(
+            g.nodes.map { n -> if (n.id != "a") n else n.copy(type = SdSampler.ANIMA_DIT_INPAINT.name, inputs = n.inputs + sources("image" to "photo", "mask" to "white")) } +
+                Node("photo", "core.image", mapOf("uri" to photo)) + Node("white", "core.image", mapOf("uri" to white)),
+        )
+        Executor(host, android = app).run(inpaint)
+        val b = host.control!!.let { BitmapFactory.decodeByteArray(it.png, 0, it.png.size) }
+        assertNotNull(host.mask)
+        val sent = BitmapFactory.decodeByteArray(host.image!!, 0, host.image!!.size)
+        assertEquals(sent.width to sent.height, b.width to b.height)
+        assertTrue("the figure is in it", (b.getPixel(b.width / 2, b.height / 3) and 0xFF) > 180)
+    }
+
+    @Test
     fun `not downloaded says so before the engine is asked`() = runBlocking {
         val host = WholeRenderHost()
         val uri = readyPosePicture(app, ReadyPose.WAVING, 832, 1216)
         val on = SdSampler.CONTROLNET to "openpose"
         val missing = runCatching { Executor(host, android = app).run(graph(uri, on)) }
-        assertTrue(AnimaControl.asks(Family.ANIMA_DIT, false, node(on), DeviceProbe.caps(), installed = false))
+        assertTrue(AnimaControl.asks(Family.ANIMA_DIT, node(on), DeviceProbe.caps(), installed = false))
         assertEquals("nothing was rendered: $missing", 0, host.renders)
     }
 }
