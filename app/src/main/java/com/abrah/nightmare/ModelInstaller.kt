@@ -766,6 +766,12 @@ object ModelInstaller {
 
     private class RangesRefused : NoRetry("the server ignored a Range request")
 
+    /**
+     * ⭐ The same answer to a download that holds bytes already: a drop, asked again under [Patience] with every byte kept. ⚠⚠ As
+     * [RangesRefused] it deleted what all four ranges held: one such answer took a download back to 0 after gigabytes.
+     */
+    private class WholeFile : IOException("the server answered a Range request with the whole file")
+
     /** ⚠ A connection still alive but barely moving ([StallWatch]); a fresh one resumes the file. */
     private class Stalled : IOException("the download slowed to a crawl")
 
@@ -1122,6 +1128,8 @@ object ModelInstaller {
         val stop = java.util.concurrent.atomic.AtomicBoolean(false)
         val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
         val link = Link()
+        // Whether this host gave a range since this call began. One that never does is left for one connection.
+        val gave = java.util.concurrent.atomic.AtomicBoolean(false)
         // How many ranges are in a pause between two tries: the bar says so when that is every range still at work.
         val waiting = java.util.concurrent.atomic.AtomicInteger(0)
         // ⚠ Live connections, disconnected on cancel: a worker blocked in `read` otherwise waits out the 60 s read
@@ -1169,7 +1177,7 @@ object ModelInstaller {
                     link.answered = true
                     // ⚠⚠ A whole file here, or another one below, ends every range and deletes what all four hold: a
                     // [Page] is told apart from both first.
-                    if (code == HttpURLConnection.HTTP_OK) throw if (answersWithPage(conn, held())) Page() else RangesRefused()
+                    if (code == HttpURLConnection.HTTP_OK) throw if (answersWithPage(conn, held())) Page() else if (held() > 0) WholeFile() else RangesRefused()
                     // ⚠ downloads-2: a total other than ours is another file; its ranges would be cut at our length.
                     if (code == HttpURLConnection.HTTP_PARTIAL || code == HTTP_RANGE_NOT_SATISFIABLE) {
                         val total = rangeTotal(conn)
@@ -1180,7 +1188,8 @@ object ModelInstaller {
                     // ⚠ A connection closed for [onHold] can come back as an answer that is none.
                     if (code != HttpURLConnection.HTTP_PARTIAL) throw if (onHold()) Held() else refused(code, url)
                     // ⚠ A 206 for another offset would be written at ours (see [stream]).
-                    if (rangeStart(conn).let { it >= 0 && it != pos }) throw RangesRefused()
+                    if (rangeStart(conn).let { it >= 0 && it != pos }) throw if (held() > 0) WholeFile() else RangesRefused()
+                    gave.set(true)
                     local { java.io.RandomAccessFile(mt, "rw") }.use { raf ->
                         local { raf.seek(pos) }
                         try {
@@ -1291,7 +1300,9 @@ object ModelInstaller {
             }
             // ⚠ Nothing gained: let one connection try instead (a host that refuses ranges,
             // or limits connections). Something gained: fail now, resume next time.
-            if (t is RangesRefused || got == startedWith && startedWith == 0L) {
+            // ⚠ …and a host that gave no range at all through a whole row of tries never will: a part begun elsewhere cannot be
+            // finished there, only the file as a whole.
+            if (t is RangesRefused || got == startedWith && startedWith == 0L || t is Spent && t.last is WholeFile && !gave.get()) {
                 Log.i(TAG, "${dest.name}: parallel download not possible (${t.message}); one connection")
                 mt.delete()
                 side.delete()

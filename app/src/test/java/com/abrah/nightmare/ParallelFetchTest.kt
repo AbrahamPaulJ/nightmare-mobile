@@ -29,6 +29,9 @@ class ParallelFetchTest {
     private lateinit var server: ServerSocket
     private val ranged = AtomicInteger()
     @Volatile private var honourRanges = true
+    /** This many requests for a range get the whole file. */
+    private val wholes = AtomicInteger()
+    private val asked = java.util.concurrent.ConcurrentLinkedQueue<Int>()
     /** `/page`: a mirror's error page, answered with a 200 to every request; [pageLength] says whether it names its size. */
     private val page = ByteArray(1_500) { 'x'.code.toByte() }
     @Volatile private var pageLength = true
@@ -77,7 +80,8 @@ class ParallelFetchTest {
         } else if (path == "/new") {
             out.write("HTTP/1.1 200 OK\r\nContent-Length: ${newer.size}\r\nConnection: close\r\n\r\n".toByteArray())
             out.write(newer)
-        } else if (range != null && honourRanges) {
+        } else if (range != null && honourRanges && wholes.getAndDecrement() <= 0) {
+            asked += range.removePrefix("bytes=").substringBefore('-').toInt()
             ranged.incrementAndGet()
             val (a, b) = range.removePrefix("bytes=").split('-')
             val start = a.toInt()
@@ -229,5 +233,52 @@ class ParallelFetchTest {
         assertEquals(1_000L, ModelInstaller.partialBytes(d))
         d.writeBytes(ByteArray(4_000))
         assertEquals(4_000L, ModelInstaller.partialBytes(d))
+    }
+
+    /** A `.mt` with the first half of each of its four ranges. */
+    private fun halfDone(d: File) {
+        val n = body.size.toLong()
+        val starts = LongArray(4) { n * it / 4 }
+        val done = LongArray(4) { (n * (it + 1) / 4 - starts[it]) / 2 }
+        java.io.RandomAccessFile(File(d.path + ".mt"), "rw").use { raf ->
+            raf.setLength(n)
+            for (i in 0 until 4) { raf.seek(starts[i]); raf.write(body, starts[i].toInt(), done[i].toInt()) }
+        }
+        File(d.path + ".mt.ranges").writeText(done.joinToString(" "))
+    }
+
+    /** ⭐ One answer with the whole file, to a download that holds bytes: they stay, and none is asked for twice. */
+    @Test
+    fun oneWholeFileAnswerKeepsWhatArrived() {
+        val nap = ModelInstaller.nap
+        ModelInstaller.nap = {}
+        try {
+            val d = dest()
+            halfDone(d)
+            wholes.set(2)
+            ModelInstaller.fetch(url, d, body.size.toLong(), "downloading", {})
+            assertArrayEquals(body, d.readBytes())
+            val n = body.size.toLong()
+            val halves = (0 until 4).map { i -> (n * i / 4 + (n * (i + 1) / 4 - n * i / 4) / 2).toInt() }
+            assertEquals("only the second halves were asked for", halves, asked.sorted())
+        } finally {
+            ModelInstaller.nap = nap
+        }
+    }
+
+    /** ⚠ A part begun on a host with ranges, then a host that has none: it still arrives, over one connection. */
+    @Test
+    fun aHostWithoutRangesStillFinishesAPartBegunElsewhere() {
+        val nap = ModelInstaller.nap
+        ModelInstaller.nap = {}
+        try {
+            val d = dest()
+            halfDone(d)
+            honourRanges = false
+            ModelInstaller.fetch(url, d, body.size.toLong(), "downloading", {})
+            assertArrayEquals(body, d.readBytes())
+        } finally {
+            ModelInstaller.nap = nap
+        }
     }
 }
