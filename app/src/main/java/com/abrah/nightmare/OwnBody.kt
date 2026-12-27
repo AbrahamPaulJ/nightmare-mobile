@@ -177,7 +177,8 @@ object OwnBody {
             for ((port, from) in n.inputs.toSortedMap()) {
                 if (n === node && port == SdSampler.CONTROL) continue
                 name.add(port); name.add(from.port.orEmpty())
-                seen[from.node]?.let { name.add("again $it"); continue }
+                val before = seen[from.node]
+                if (before != null) { name.add("again $before"); continue }
                 seen[from.node] = seen.size
                 val up = graph.byId[from.node] ?: continue
                 name.add(up.type)
