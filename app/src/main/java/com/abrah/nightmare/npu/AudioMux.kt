@@ -259,6 +259,7 @@ object AudioMux {
      * ⚠ By the picture's place, never after the sound that is there: MiniMax H3 makes its sound in 25 ms steps, so 56 frames (2333.3 ms)
      * come with 2325.0 ms of it and 22, 73 or 124 with 8.3 ms too much. Put end to end, ten parts were 75 ms out of step.
      * ⚠ Those samples were cut until 1.6.489: a word that began in them lost its first sound (the "f" of "favourite", 2026-12-27).
+     * ⭐ The new part begins with near silence: the room tone from before the join is added over it ([JoinTone]).
      *
      * ⚠ [fmt] holds "rate channels frames part framesBefore" of what [into] holds, written last. A run stopped anywhere in here, or before
      * the caller marked the part as done, joins it again: [into] is trimmed back, and its end put back as it was before the mix ([tailOf]).
@@ -279,24 +280,47 @@ object AudioMux {
         val frame = channels * 4
         val tail = tailOf(into)
         java.io.RandomAccessFile(into, "rw").use { f ->
+            fun read(from: Long, frames: Long) = ByteArray((frames * frame).toInt()).also { f.seek(from * frame); f.readFully(it) }
             f.setLength(held * frame)
+            // ⚠ Joined before: its end first goes back to what it was, so that everything below sees what it saw the first time.
+            val kept = readTail(tail, held)?.takeIf { it.size <= held * frame }
+            if (kept != null) {
+                f.seek(held * frame - kept.size); f.write(kept)
+                f.fd.sync()
+            }
+            val pastFrom = (start - JoinTone.before(rate)).coerceAtLeast(0)
+            val past = FloatArray(((start - pastFrom) * channels).toInt())
+            if (held > pastFrom) floats(read(pastFrom, minOf(held, start) - pastFrom), 0).copyInto(past)
+            val tone = JoinTone.of(past, floats(bytes, 20, (minOf(frames, JoinTone.after(rate).toLong()) * channels).toInt()), rate, channels)
+            // ⚠ The tone comes in before the join: the end that is kept begins there too.
+            val from = (start - (tone?.lead ?: 0)).coerceAtLeast(0)
+            if (held > from) read(from, held - from).let { if (kept?.size != it.size) writeTail(tail, held, it) }
             if (lap > 0) {
-                val at = start * frame
-                val end = readTail(tail, held, (lap * frame).toInt()) ?: ByteArray((lap * frame).toInt()).also {
-                    f.seek(at); f.readFully(it)
-                    writeTail(tail, held, it)
-                }
+                val end = read(start, lap)
                 mixInto(end, bytes, 20, rate, channels)
-                f.seek(at); f.write(end)
+                f.seek(start * frame); f.write(end)
             }
             // ⚠ A gap before it (the part before had no sound, or less of it) is silence; an old end past this part's is cut.
             f.setLength((start + lap) * frame)
             f.seek((start + lap) * frame)
             f.write(bytes, 20 + (lap * frame).toInt(), ((frames - lap) * frame).toInt())
+            if (tone != null) {
+                val under = read(from, minOf(start - tone.lead + tone.frames, start + frames) - from)
+                val b = ByteBuffer.wrap(under).order(ByteOrder.LITTLE_ENDIAN)
+                for (i in 0 until under.size / frame) for (c in 0 until channels) {
+                    val k = (i * channels + c) * 4
+                    b.putFloat(k, b.getFloat(k) + tone.at(from + i - start, c))
+                }
+                f.seek(from * frame); f.write(under)
+            }
             f.fd.sync()
         }
         fmt.writeText("$rate $channels ${start + frames} $part $held")
     }
+
+    /** [n] little-endian float32 samples of [bytes] from [at] on. */
+    private fun floats(bytes: ByteArray, at: Int, n: Int = (bytes.size - at) / 4): FloatArray =
+        FloatArray(n).also { ByteBuffer.wrap(bytes, at, n * 4).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(it) }
 
     /** ⚠ Pure: [end]'s float32 samples fade out in a straight line, 1 to 0, and [next]'s from [at] on are added, whole after [FADE_IN_S]. */
     internal fun mixInto(end: ByteArray, next: ByteArray, at: Int, rate: Int, channels: Int) {
@@ -316,11 +340,14 @@ object AudioMux {
     /** ⚠ 3 ms: no click where a part begins loud, and short enough for the first sound of a word. */
     internal const val FADE_IN_S = 0.003f
 
-    /** ⭐ The end of [into] as it was before the last join mixed over it: int64 frames held then, and the samples. */
+    /**
+     * ⭐ The end of [into] as it was before the last join mixed over it: int64 frames held then, and the samples up to there. ⚠ Any length: one
+     * an older version kept is shorter, it had no room tone before the join.
+     */
     internal fun tailOf(into: File) = File(into.path + ".tail")
 
-    private fun readTail(tail: File, held: Long, size: Int): ByteArray? {
-        val t = runCatching { tail.readBytes() }.getOrNull()?.takeIf { it.size == 8 + size } ?: return null
+    private fun readTail(tail: File, held: Long): ByteArray? {
+        val t = runCatching { tail.readBytes() }.getOrNull()?.takeIf { it.size > 8 } ?: return null
         return if (ByteBuffer.wrap(t).order(ByteOrder.LITTLE_ENDIAN).long == held) t.copyOfRange(8, t.size) else null
     }
 

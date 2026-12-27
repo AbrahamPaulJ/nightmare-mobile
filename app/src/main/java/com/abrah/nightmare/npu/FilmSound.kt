@@ -42,9 +42,10 @@ object FilmSound {
     /**
      * ⚠ Pure: what a film's name is made of. With sound it differs, so a film an older version made silent is made again, and so is a
      * silent one whose pictures had another rate than the new part's ([otherRate]): encoded again, it played at the wrong speed.
+     * ⚠ The number is the way the sounds are laid ([lay]): change it with them, or the film made the old way is served.
      */
     fun keyOf(film: File, part: File, sound: Boolean, otherRate: Boolean = false): String =
-        film.name + "\u0000" + part.name + if (sound) "\u0000sound" else if (otherRate) "\u0000time" else ""
+        film.name + "\u0000" + part.name + if (sound) "\u0000sound=2" else if (otherRate) "\u0000time" else ""
 
     /** Whether [clip] has sound to bring into a film. */
     fun of(clip: File): Boolean = kept(clip) != null || hasTrack(clip)
@@ -116,7 +117,8 @@ object FilmSound {
      *
      * ⚠ The rule of the parts of one clip ([AudioMux.appendPart]): the new sound begins at its own first picture, never after the sound
      * that is there. That picture stands where the film's last one was, so the old sound has one picture ([lapUs]) more: it fades out there
-     * under the new one. What is longer than its pictures is cut, what is shorter is followed by silence.
+     * under the new one. What is longer than its pictures is cut, what is shorter is followed by silence. ⭐ A MiniMax H3 clip begins with near
+     * silence: the room tone from before the join is added over it ([JoinTone]). Only H3's clips have a sound here, so [next] is always one.
      */
     internal fun lay(
         old: Track?, next: Track?, partAtUs: Long, lapUs: Long, endUs: Long, out: File, stopped: () -> Boolean = { false },
@@ -134,6 +136,14 @@ object FilmSound {
             MusicAudio.WavSink(tmp, stopped).use { sink ->
                 old?.let { Reader(it, rate) }.use { a ->
                     next?.let { Reader(it, rate) }.use { b ->
+                        val tone = if (a == null || b == null) null else {
+                            val from = (at - JoinTone.before(rate)).coerceAtLeast(0)
+                            val heard = minOf(end - at, next!!.frames * rate / next.rate, JoinTone.after(rate).toLong()).coerceAtLeast(0)
+                            JoinTone.of(
+                                FloatArray(((at - from) * channels).toInt()) { a.at(from + it / channels, it % channels) },
+                                FloatArray((heard * channels).toInt()) { b.at((it / channels).toLong(), it % channels) }, rate, channels,
+                            )
+                        }
                         var i = 0L
                         while (i < end) {
                             val n = minOf(BLOCK.toLong(), end - i).toInt()
@@ -155,6 +165,7 @@ object FilmSound {
                                     var v = 0f
                                     if (a != null && goes > 0f) v += a.at(k, c) * goes
                                     if (b != null && comes > 0f) v += b.at(into, c) * comes
+                                    if (tone != null) v += tone.at(into, c)
                                     block.putShort((v.coerceIn(-1f, 1f) * 32767f).let { Math.round(it) }.toShort())
                                 }
                             }
