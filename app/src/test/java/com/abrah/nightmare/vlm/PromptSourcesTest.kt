@@ -29,7 +29,7 @@ class PromptSourcesTest {
     private val gib = 1L shl 30
     private val v79 = Env(twoSessions = true, ramBytes = 11L * gib)     // a 12 GB S25
     private val v79big = Env(twoSessions = true, ramBytes = 15L * gib)  // a 16 GB phone
-    private val v73 = Env(twoSessions = false, ramBytes = 15L * gib)    // one session
+    private val v73 = Env(twoSessions = false, ramBytes = 15L * gib, oneSession = true)    // one session
     private val cpu = Env(twoSessions = false, ramBytes = 11L * gib)    // v69 or no Snapdragon
 
     private val shipped = Source(Kind.SHIPPED, File("/m/qwen3vl4b/model.gguf"), 2_369_548_000L, File("/m/qwen3vl4b/mmproj.gguf"), 453_974_368L)
@@ -101,7 +101,7 @@ class PromptSourcesTest {
         val moss = phone(false, PromptSources.QWEN35_9B to "moss_image")
         assertNull(PromptSources.pick(moss, true, v79big))
         assertEquals(Kind.QWEN35_9B, PromptSources.pick(moss, false, v79)?.kind)
-        // ⚠ Off the CPU-only routes (v69, no Snapdragon) and one-session v73 until measured.
+        // ⚠ Off the CPU-only routes (v69, no Snapdragon); on one-session v73 never by itself.
         assertNull(PromptSources.pick(moss, false, cpu))
         assertNull(PromptSources.pick(moss, false, v73))
         // ⚠ …and passed over once it did not load here.
@@ -321,10 +321,47 @@ class PromptSourcesTest {
     fun thePickedModelWritesWhileItIsThere() {
         val s = phone(true, PromptSources.VL4B to "Krea 2", PromptSources.VL8B to "Qwen", PromptSources.VL8B_UNSLOTH to "Ideogram", PromptSources.QWEN35_9B to "MOSS")
         assertEquals(listOf(Kind.SHIPPED, Kind.VL4B, Kind.VL8B, Kind.QWEN35_9B), PromptSources.choices(s, v79).map { it.kind })
-        assertEquals(listOf(Kind.SHIPPED, Kind.VL4B), PromptSources.choices(s, v73).map { it.kind })
+        assertEquals("not on the CPU alone", listOf(Kind.SHIPPED, Kind.VL4B), PromptSources.choices(s, cpu).map { it.kind })
         assertEquals(Kind.QWEN35_9B, PromptSources.pick(s, false, v79, chosen = Kind.QWEN35_9B)?.kind)
         assertEquals("gone: the order again", Kind.SHIPPED, PromptSources.pick(s, false, v79, chosen = Kind.QWEN3_8B)?.kind)
-        assertEquals("it cannot run here", Kind.SHIPPED, PromptSources.pick(s, false, v73, chosen = Kind.QWEN35_9B)?.kind)
+        assertEquals("it cannot run here", Kind.SHIPPED, PromptSources.pick(s, false, cpu, chosen = Kind.QWEN35_9B)?.kind)
+    }
+
+    /** ⭐ Abraham, 2026-12-28: on one NPU session (the 8 Gen 2) a big encoder is offered, runs when picked, and only for Enhance. */
+    @Test
+    fun oneSessionRunsABigModelOnlyWhenPicked() {
+        val s = phone(false, PromptSources.QWEN3_8B to "Klein 9B", PromptSources.VL8B to "Qwen", PromptSources.VL8B_VISION to "Qwen")
+        assertNull("never by itself", PromptSources.pick(s, false, v73))
+        assertEquals(listOf(Kind.VL8B, Kind.QWEN3_8B), PromptSources.choices(s, v73).map { it.kind })
+        assertEquals(Kind.QWEN3_8B, PromptSources.pick(s, false, v73, chosen = Kind.QWEN3_8B)?.kind)
+        assertNull("Describe stays as it was", PromptSources.pick(s, true, v73, chosen = Kind.VL8B))
+        assertNull("the CPU alone never", PromptSources.pick(s, false, cpu, chosen = Kind.QWEN3_8B))
+        assertEquals("the harness's pin counts as a pick", Kind.QWEN3_8B, PromptSources.pick(s, false, v73, pin = Kind.QWEN3_8B)?.kind)
+        // It did not load: not run, not offered.
+        val failed = v73.copy(failedHere = { it.kind == Kind.QWEN3_8B })
+        assertNull(PromptSources.pick(s, false, failed, chosen = Kind.QWEN3_8B))
+        assertEquals(listOf(Kind.VL8B), PromptSources.choices(s, failed).map { it.kind })
+    }
+
+    /** ⭐ One session's window holds part of a big file; the rest is the CPU's, with a working buffer of its own to pay for. */
+    @Test
+    fun aBigModelOnOneSessionIsSplit() {
+        val klein = phone(false, PromptSources.QWEN3_8B to "Klein 9B").single()
+        val moss = phone(false, PromptSources.QWEN35_9B to "MOSS").single()
+        val krea = phone(false, PromptSources.VL4B to "Krea 2").single()
+        assertEquals(24, PromptSources.npuLayers(klein, "HTP0"))
+        assertEquals(19, PromptSources.npuLayers(moss, "HTP0"))
+        for (s in listOf(klein, moss)) {
+            assertTrue(PromptSources.npuLayers(s, "HTP0") * (s.modelBytes / s.kind.layers) <= 3 * gib)
+            assertEquals("two sessions hold it whole", 99, PromptSources.npuLayers(s, VisionDescriber.TWO_SESSIONS))
+            assertEquals(PromptSources.needFree(s, false) + gib / 2, PromptSources.needFree(s, false, split = true))
+        }
+        for (s in listOf(krea, shipped)) {
+            assertEquals("a 4B fits one window, as before", 99, PromptSources.npuLayers(s, "HTP0"))
+            assertFalse(PromptSources.splits(s, "HTP0"))
+        }
+        assertEquals(0, PromptSources.npuLayers(shipped, "none"))
+        assertEquals(PromptSources.QWEN3_8B.bytes + 3 * gib / 2, PromptSources.needFree(klein, false, split = true))
     }
 
     /** ⚠ Unchanged at the usual context; a larger one asks for its own room. */

@@ -180,6 +180,69 @@ class PromptModelLineTest {
         assertEquals("Describe keeps the order", null, VisionDescriber.source(app, picture = true))
     }
 
+    private fun klein9b(): String {
+        VisionDescriber.devicesOverride = "HTP0"
+        sparseFile(File(root(), "flux2_klein_9b/llm.gguf"), PromptSources.QWEN3_8B.bytes)
+        engine()
+        return app.getString(R.string.prompt_model_option, PromptSources.Kind.QWEN3_8B.label, ModelCatalog.byId("flux2_klein_9b")!!.label)
+    }
+
+    /** ⭐ One NPU session: the window offers the big encoder and says nothing is in use until it is picked. */
+    @Test
+    fun onOneSessionTheWindowOffersTheBigEncoder() {
+        val use = app.getString(R.string.prompt_model_use, klein9b())
+        sparkle(mutableListOf())
+        hold()
+        assertNull(VisionDescriber.source(app, picture = false))
+        com.github.takahirom.roborazzi.captureScreenRoboImage(com.abrah.nightmare.goldenPath(this, "enhance-window-one-session"))
+        rule.onNodeWithText(use).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(use).assertDoesNotExist()
+        assertEquals(PromptSources.Kind.QWEN3_8B, VisionDescriber.source(app, picture = false)?.kind)
+        val from = ModelCatalog.byId("flux2_klein_9b")!!.label
+        rule.onNodeWithText(app.getString(R.string.prompt_model_from, PromptSources.Kind.QWEN3_8B.label, from)).assertExists()
+    }
+
+    /** ⭐ The popup with that offer: three buttons, stacked, none cut at 320 dp. */
+    @Test
+    fun thePopupOffersTheBigEncoder() {
+        val use = app.getString(R.string.prompt_model_use, klein9b())
+        val vm = com.abrah.nightmare.HarnessViewModel(app)
+        vm.enhancePrompt("none", "prompt", 1) {}
+        rule.setContent { NightmareTheme(darkTheme = true) { vm.missingModel?.let { com.abrah.nightmare.MissingModelDialog(it, vm) } } }
+        rule.waitForIdle()
+        rule.onNodeWithText(use).assertExists()
+        com.github.takahirom.roborazzi.captureScreenRoboImage(com.abrah.nightmare.goldenPath(this, "enhance-popup-one-session"))
+        rule.runOnIdle { vm.promptModelFailed(PromptSources.Kind.QWEN3_8B) {} }
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.prompt_model_did_not_load, "Qwen3 8B")).assertExists()
+        rule.onNodeWithText(app.getString(R.string.download)).assertExists()
+    }
+
+    /** ⭐ What the popup set going shows its progress: the dialog had stepped aside for it, and a big model takes a while. */
+    @Test
+    fun theDialogComesBackWhileThePickedModelWrites() {
+        klein9b()
+        var answer: ((String?) -> Unit)? = null
+        rule.setContent {
+            NightmareTheme(darkTheme = true) { EnhanceToggle(prompt = "a cat", onEnhance = { _, done -> answer = done }, onWrite = {}) }
+        }
+        rule.onNodeWithContentDescription(app.getString(R.string.enhance_action)).performClick()
+        rule.waitForIdle()
+        val working = app.getString(R.string.enhance_working)
+        rule.onNodeWithText(working).assertDoesNotExist()
+        try {
+            rule.runOnIdle { VisionDescriber.rewriting.value = true }
+            rule.waitForIdle()
+            rule.onNodeWithText(working).assertExists()
+            rule.runOnIdle { VisionDescriber.rewriting.value = false; answer!!("A cat asleep.") }
+            rule.waitForIdle()
+            rule.onNodeWithText("A cat asleep.").assertExists()
+        } finally {
+            VisionDescriber.rewriting.value = false
+        }
+    }
+
     /** ⭐ A screen reader has no hold: the window is a named action on the button. */
     @Test
     fun theHoldIsANamedAction() {

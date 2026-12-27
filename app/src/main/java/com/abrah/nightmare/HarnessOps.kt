@@ -4665,14 +4665,19 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
     }
 
     /**
-     * `enhance <target>[:<source>]|<idea>` (or `|@<file>`): the sparkle's own call, twice. [source] pins one installed model
-     * (TG-009: `shipped`, `vl4b`, `vl8b`, `qwen3_8b`, `qwen35_9b`), else the app's order picks; the source used and the
-     * phone's lowest free memory are printed.
+     * `enhance <target>[:<source>[:<sessions>]]|<idea>` (or `|@<file>`): the sparkle's own call, twice. [source] pins one
+     * installed model (TG-009: `shipped`, `vl4b`, `vl8b`, `qwen3_8b`, `qwen35_9b`), else the app's order picks; `one` runs it
+     * on one NPU session as the 8 Gen 2 does, `reset` goes back to the chip's own; the source used and the phone's lowest
+     * free memory are printed.
      */
     private suspend fun enhanceProbe(arg: String?) {
         val pe = com.abrah.nightmare.vlm.PromptEnhance
         val head = arg.orEmpty().substringBefore('|').trim()
-        com.abrah.nightmare.vlm.VisionDescriber.sourcePin = com.abrah.nightmare.vlm.PromptSources.kindNamed(head.substringAfter(':', "").ifEmpty { null })
+        com.abrah.nightmare.vlm.VisionDescriber.sourcePin = com.abrah.nightmare.vlm.PromptSources.kindNamed(head.split(':').getOrNull(1)?.ifEmpty { null })
+        when (head.split(':').getOrNull(2)) {
+            "one" -> com.abrah.nightmare.vlm.VisionDescriber.devicesOverride = "HTP0"
+            "reset" -> { com.abrah.nightmare.vlm.VisionDescriber.devicesOverride = null; com.abrah.nightmare.vlm.VisionDescriber.forgetDevices(ctx) }
+        }
         val target = com.abrah.nightmare.vlm.PromptEnhance.Target.entries.firstOrNull { it.name.equals(head.substringBefore(':'), ignoreCase = true) }
             ?: return say("enhance: target is one of ${com.abrah.nightmare.vlm.PromptEnhance.Target.entries.joinToString { it.name.lowercase() }}", bad = true)
         var idea = arg.orEmpty().substringAfter('|', "").trim()

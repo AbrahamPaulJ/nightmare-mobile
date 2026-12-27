@@ -1131,6 +1131,8 @@
     <string name="prompt_model_used">模型：%1$s</string>
     <string name="prompt_model_from">模型：%1$s（来自 %2$s）</string>
     <string name="prompt_model_download">下载 %1$s</string>
+    <string name="prompt_model_use">使用 %1$s</string>
+    <string name="prompt_model_did_not_load">%1$s 无法在此手机上加载。</string>
     <string name="models_installed_named">已安装 %1$s</string>
     <string name="models_deleted_named">已删除 %1$s</string>
     <string name="upscaler_anime_label">动漫 4x</string>

@@ -208,8 +208,10 @@ object VisionDescriber : DescribeModel {
 
     private fun env(ctx: Context): PromptSources.Env {
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
+        val devices = devicesOverride ?: caps?.let { devicesFor(it) }
         return PromptSources.Env(
-            twoSessions = (devicesOverride ?: caps?.let { devicesFor(it) }) == TWO_SESSIONS,
+            twoSessions = devices == TWO_SESSIONS,
+            oneSession = devices == "HTP0",
             ramBytes = caps?.ramBytes ?: 0L,
             failedHere = { learnedDevices(ctx, it) == "none" },
         )
@@ -271,6 +273,9 @@ object VisionDescriber : DescribeModel {
      * of seconds and a spinner that long reads as a hang. Empty between describes.
      */
     val live = kotlinx.coroutines.flow.MutableStateFlow("")
+
+    /** ⭐ Enhance is writing: its dialog comes back when a tap on the model popup started it ([com.abrah.nightmare.canvas.EnhanceToggle]). */
+    internal val rewriting = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     private val asks = Asks()
 
@@ -369,7 +374,12 @@ object VisionDescriber : DescribeModel {
      */
     fun rewrite(context: Context, ask: VisionPrompts.Ask, onPart: (String) -> Unit = {}): String {
         val ctx = context.applicationContext
-        return run(ctx, sourceFor(ctx, picture = false), asks.next(), ask, null, 0, 0, onPart)
+        rewriting.value = true
+        try {
+            return run(ctx, sourceFor(ctx, picture = false), asks.next(), ask, null, 0, 0, onPart)
+        } finally {
+            rewriting.value = false
+        }
     }
 
     private fun run(
@@ -395,7 +405,7 @@ object VisionDescriber : DescribeModel {
         // ⚠ Still loaded from the answer before: its memory is taken already, and asking for it again stopped the checkpoint for nothing,
         // or refused a second Describe during a render for want of memory it did not need.
         val ctxTokens = if (picture) PromptSources.CTX else PromptSources.ctxFor(ask)
-        if (!stillLoaded(ctx, loadKey(source, projector, first, ctxTokens))) freeMemoryFor(ctx, PromptSources.needFree(source, projector, ctxTokens))
+        if (!stillLoaded(ctx, loadKey(source, projector, first, ctxTokens))) freeMemoryFor(ctx, PromptSources.needFree(source, projector, ctxTokens, PromptSources.splits(source, devices)))
         var route = first
         var npuError: String? = null
         // ⚠ Only a model that IS there: a missing or cut-short file fails on every route, and the phone would then
@@ -426,6 +436,7 @@ object VisionDescriber : DescribeModel {
                     if (remembersBigFailure(msg, big, route == first, fileOk, pinned)) {
                         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                             .putString(PromptSources.prefKey(KEY_DEVICES, source), "none").apply()
+                        throw DidNotLoad(source.kind, msg, e)
                     }
                     throw e
                 }
@@ -460,6 +471,9 @@ object VisionDescriber : DescribeModel {
     internal fun remembersBigFailure(error: String, big: Boolean, firstRoute: Boolean, fileOk: Boolean, pinned: Boolean): Boolean =
         big && fileOk && !pinned &&
             (error.startsWith(LOAD_FAILED) || (firstRoute && (error == PROCESS_ENDED || error.startsWith(CONTEXT_FAILED))))
+
+    /** ⭐ A big model that did not load here, and is passed over from now on: the view model says so and offers the download. */
+    internal class DidNotLoad(val kind: PromptSources.Kind, message: String, cause: Throwable) : IOException(message, cause)
 
     /** The engine's words for a model it could not open (`engines/vlm/nmvlm.cpp`). */
     private const val LOAD_FAILED = "could not load the model"
@@ -518,7 +532,7 @@ object VisionDescriber : DescribeModel {
             putString(VlmService.K_MMPROJ, if (projector) source.mmproj?.path.orEmpty() else "")
             putInt(VlmService.K_CTX, ctxTokens)
             putInt(VlmService.K_THREADS, 6)
-            putInt(VlmService.K_NPU_LAYERS, if (devices == "none") 0 else 99)
+            putInt(VlmService.K_NPU_LAYERS, PromptSources.npuLayers(source, devices))
             putBoolean(VlmService.K_VISION_NPU, route.visionNpu)
             putInt(VlmService.K_IMAGE_TOKENS, imageTokens(route.visionNpu))
             putString(VlmService.K_RGB, rgbFile?.path.orEmpty())

@@ -3516,6 +3516,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val model: com.abrah.nightmare.DescribeModel,
             /** ⭐ Asked by Enhance, on the same model: the popup's words are Enhance's. */
             val forEnhance: Boolean = false,
+            /** ⭐ The sentence that says a picked model did not load here ([com.abrah.nightmare.vlm.VisionDescriber.DidNotLoad]). */
+            val failed: String? = null,
+            /** ⭐ Installed models Enhance may run on when picked, never by themselves ([com.abrah.nightmare.vlm.PromptSources.choices]). */
+            val instead: List<PromptChoice> = emptyList(),
         ) : MissingModel {
             override val label get() = model.label
             override val installId get() = model.installId
@@ -5831,7 +5835,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (!vd.canEnhance(ctx)) {
             pendingDescribe = Pair({ enhancePrompt(nodeId, param, seed, done) }, { done(null) })
             refreshDescribe()
-            missingModel = MissingModel.Describe(vd.missingFor(ctx, picture = false), forEnhance = true)
+            // ⭐ On one NPU session (the 8 Gen 2) a big encoder is offered beside the download; elsewhere there is none to offer here.
+            val instead = if (vd.source(ctx, picture = false) == null) promptChoices() else emptyList()
+            missingModel = MissingModel.Describe(vd.missingFor(ctx, picture = false), forEnhance = true, instead = instead)
             return
         }
         val target = com.abrah.nightmare.vlm.PromptEnhance.targetFor(canvas.workflow.graph, nodeId)
@@ -5848,10 +5854,40 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (refusedText(out.exceptionOrNull())) return@launch done(null)
             out.onSuccess { done(it) }.onFailure { e ->
                 ErrorReport.record(e)
-                toast(ctx.getString(com.abrah.nightmare.R.string.enhance_failed, e.message ?: e.javaClass.simpleName))
                 done(null)
+                if (e is com.abrah.nightmare.vlm.VisionDescriber.DidNotLoad) promptModelFailed(e.kind) { enhancePrompt(nodeId, param, seed, done) }
+                else toast(ctx.getString(com.abrah.nightmare.R.string.enhance_failed, e.message ?: e.javaClass.simpleName))
             }
         }
+    }
+
+    /** ⭐ A model Enhance can be told to run on: its [com.abrah.nightmare.vlm.PromptSources.Kind] by name, and as a person reads it. */
+    data class PromptChoice(val kind: String, val label: String)
+
+    private fun promptChoices(): List<PromptChoice> =
+        com.abrah.nightmare.vlm.VisionDescriber.enhanceChoices(getApplication()).filter { !it.shipped }.map {
+            PromptChoice(it.kind.name, it.from?.let { from -> text(R.string.prompt_model_option, it.kind.label, from) } ?: it.kind.label)
+        }
+
+    /** ⭐ A picked model did not load, and is not offered again: said in one sentence, with the usual download unless that is here. */
+    internal fun promptModelFailed(kind: com.abrah.nightmare.vlm.PromptSources.Kind, again: () -> Unit) {
+        val said = text(R.string.prompt_model_did_not_load, kind.label)
+        val vd = com.abrah.nightmare.vlm.VisionDescriber
+        if (vd.isInstalled(getApplication())) return toast(said)
+        cancelPendingDescribe()
+        pendingDescribe = Pair(again, {})
+        refreshDescribe()
+        missingModel = MissingModel.Describe(vd, forEnhance = true, failed = said, instead = promptChoices())
+    }
+
+    /** ⭐ The popup's "Use …": picked as in Enhance's window, and what was asked for goes on. */
+    fun usePromptModel(choice: PromptChoice) {
+        val ctx = getApplication<Application>()
+        com.abrah.nightmare.vlm.PromptSources.kindNamed(choice.kind)?.let { com.abrah.nightmare.vlm.EnhanceSettings.setModel(ctx, it) }
+        val go = pendingDescribe?.first
+        pendingDescribe = null
+        missingModel = null
+        go?.invoke()
     }
 
     /**

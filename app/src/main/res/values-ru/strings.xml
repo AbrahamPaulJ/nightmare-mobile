@@ -1155,6 +1155,8 @@
     <string name="prompt_model_used">Модель: %1$s</string>
     <string name="prompt_model_from">Модель: %1$s, из %2$s</string>
     <string name="prompt_model_download">Скачать %1$s</string>
+    <string name="prompt_model_use">Использовать %1$s</string>
+    <string name="prompt_model_did_not_load">Модель %1$s не загрузилась на этом телефоне.</string>
     <string name="models_installed_named">установлено: %1$s</string>
     <string name="models_deleted_named">удалено: %1$s</string>
     <string name="upscaler_anime_label">Аниме 4x</string>

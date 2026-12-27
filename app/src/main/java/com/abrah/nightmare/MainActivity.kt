@@ -1425,6 +1425,8 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
     val repair = remember(m, done) { vm.repairOf(m) }
     // ⭐ Asked by switching a knob on ([HarnessViewModel.offerSwitchedOn]): named, and nothing to Run after.
     val knob = vm.missingForKnob
+    // ⭐ Enhance's other models, before anything is downloading ([HarnessViewModel.MissingModel.Describe.instead]).
+    val instead = (m as? HarnessViewModel.MissingModel.Describe)?.instead.orEmpty().takeIf { progress == null && !done }.orEmpty()
     androidx.compose.material3.AlertDialog(
         onDismissRequest = { vm.dismissMissingModel() },
         title = {
@@ -1443,6 +1445,7 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                (m as? HarnessViewModel.MissingModel.Describe)?.failed?.takeIf { !done }?.let { Text(it) }
                 Text(
                     when {
                         done && (knob != null || m is HarnessViewModel.MissingModel.Translate || m is HarnessViewModel.MissingModel.Describe) -> stringResource(R.string.model_downloaded)
@@ -1496,6 +1499,19 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                 progress != null -> com.abrah.nightmare.ui.StudioButton(onClick = { vm.dismissMissingModel() }) {
                     Text(stringResource(R.string.model_hide))
                 }
+                instead.isNotEmpty() -> com.abrah.nightmare.ui.DialogButtonStack {
+                    com.abrah.nightmare.ui.StudioButton(onClick = { vm.downloadMissingModel() }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.download))
+                    }
+                    instead.forEach { c ->
+                        com.abrah.nightmare.ui.StudioOutlinedButton(onClick = { vm.usePromptModel(c) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.prompt_model_use, c.label), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
+                    }
+                    com.abrah.nightmare.ui.StudioOutlinedButton(onClick = { vm.dismissMissingModel() }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.model_not_now))
+                    }
+                }
                 else -> com.abrah.nightmare.ui.StudioButton(onClick = { vm.downloadMissingModel() }) {
                     Text(androidx.compose.ui.res.stringResource(if (repair.isNotEmpty()) R.string.repair else R.string.download))
                 }
@@ -1506,7 +1522,7 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                 com.abrah.nightmare.ui.StudioOutlinedButton(onClick = { vm.cancelModelInstall(); vm.dismissMissingModel() }) {
                     Text(stringResource(R.string.model_cancel_download))
                 }
-            } else if (!done) {
+            } else if (!done && instead.isEmpty()) {
                 com.abrah.nightmare.ui.StudioOutlinedButton(onClick = { vm.dismissMissingModel() }) {
                     Text(stringResource(R.string.model_not_now))
                 }

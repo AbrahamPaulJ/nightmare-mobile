@@ -93,6 +93,45 @@ class PromptGatesTest {
         assertEquals(File(root(), "fibo2_dev/llm_vision.gguf"), s.mmproj)
     }
 
+    /** ⭐ The 8 Gen 2 with only FLUX.2 Klein 9B here: the popup offers its encoder beside the download, and a pick goes on. */
+    @Test
+    fun onOneSessionThePopupOffersTheBigEncoder() {
+        vd.devicesOverride = "HTP0"
+        sparseFile(File(root(), "flux2_klein_9b/llm.gguf"), PromptSources.QWEN3_8B.bytes)
+        engine()
+        val klein = ModelCatalog.byId("flux2_klein_9b")!!.label
+        val vm = HarnessViewModel(app)
+        try {
+            assertFalse("never by itself", vd.canEnhance(app))
+            vm.enhancePrompt("none", "prompt", 1) {}
+            val m = vm.missingModel as HarnessViewModel.MissingModel.Describe
+            assertSame(vd, m.model)
+            assertEquals(listOf(app.getString(com.abrah.nightmare.R.string.prompt_model_option, "Qwen3 8B", klein)), m.instead.map { it.label })
+            // Describe is offered nothing but the download.
+            vm.describePicture("none", DescribeMode.VLM_PROSE) {}
+            assertEquals(HarnessViewModel.MissingModel.Describe(vd), vm.missingModel)
+
+            // ⭐ Picked with no engine here: what was asked goes on, to the engine's own few MB.
+            VlmEngine.dir(app).deleteRecursively()
+            vm.enhancePrompt("none", "prompt", 1) {}
+            vm.usePromptModel((vm.missingModel as HarnessViewModel.MissingModel.Describe).instead.single())
+            assertEquals(PromptSources.Kind.QWEN3_8B, vd.source(app, picture = false)?.kind)
+            assertEquals(HarnessViewModel.MissingModel.Describe(VlmEngineModel, forEnhance = true), vm.missingModel)
+
+            // ⭐ It did not load: remembered ([VisionDescriber]'s pref), said in a sentence, not offered again.
+            app.getSharedPreferences("vlm", 0).edit().putString("devices:llm.gguf:${PromptSources.QWEN3_8B.bytes}", "none").commit()
+            vm.promptModelFailed(PromptSources.Kind.QWEN3_8B) {}
+            val f = vm.missingModel as HarnessViewModel.MissingModel.Describe
+            assertEquals(app.getString(com.abrah.nightmare.R.string.prompt_model_did_not_load, "Qwen3 8B"), f.failed)
+            assertSame("the usual download", vd, f.model)
+            assertTrue(f.instead.isEmpty())
+            assertEquals(null, vd.source(app, picture = false))
+        } finally {
+            vm.viewModelScope.cancel()
+            EnhanceSettings.setModel(app, PromptSources.Kind.SHIPPED)
+        }
+    }
+
     @Test
     fun theViewModelsPopupAsksForWhatIsMissing() {
         val vm = HarnessViewModel(app)
