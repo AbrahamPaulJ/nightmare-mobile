@@ -159,6 +159,9 @@ object ModelCatalog {
      */
     const val H3_IMAGE_MAX_PIXELS = 3072 * 3072
 
+    /** ⭐ Where a new MiniMax H3 Image node starts, ours or an import (TG-080, the user 2026-12-27). 1024x1024 stays a pick. */
+    val H3_IMAGE_START = Res(1536, 1536)
+
     /** ⭐ The most pixels [family] renders, or null where the sides alone decide. */
     // ⭐ H3 Image's by THIS phone's budget ([DitMemoryPlan.h3ImageMaxPixels]): 9.4 MP at v79's 4 GiB, ~5.9 MP at v75's 2.75.
     fun ditMaxPixels(family: Family?): Int? = if (family == Family.H3IMAGE) DitMemoryPlan.h3ImageMaxPixelsHere() else null
@@ -2043,6 +2046,7 @@ object ModelCatalog {
         // 6 steps at CFG 1: the engine blends the heads on its own six sigmas ("Normal" schedule). ⚠ v79 until v75 is run.
         dit(
             "minimax_h3_image", "MiniMax H3 Image", Family.H3IMAGE, KREA2, steps = 6,
+            startRes = H3_IMAGE_START,
             ownDitParts = true,
             partsFrom = "krea2_turbo",
             minArch = DIT_GGML_MIN_ARCH,

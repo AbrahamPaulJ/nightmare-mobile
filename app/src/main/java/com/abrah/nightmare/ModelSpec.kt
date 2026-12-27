@@ -816,8 +816,11 @@ data class ModelSpec(
     /** ⚠ [resolutions] is never empty; the constructor default is one entry. */
     val native: Res get() = resolutions.first()
 
-    /** ⭐ Where a node starts — [startRes], else [native]. */
-    val bornAt: Res get() = startRes ?: native
+    /**
+     * ⭐ Where a node starts: [startRes], else [native]. ⚠ Never over what this phone renders ([ModelCatalog.keptSize]): MiniMax H3
+     * Image's 1536x1536 is more than the smallest budget a phone can learn holds, and a new node must not open on a refusal.
+     */
+    val bornAt: Res get() = startRes?.let { if (isDit) ModelCatalog.keptSize(this, it.width, it.height) else it } ?: native
 
     /**
      * ⭐⭐ **What a new prompt node opens on for this checkpoint** — its own

@@ -9301,11 +9301,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         params["model"] = spec.id
         // ⭐⭐ "Keep my settings" keeps the SIZE too, pulled inside what the new model renders
         // (GitHub #33, the user's call 2026-10-15: clamped, not reset). Taking the model's
-        // settings takes its native size, as before.
-        val size = if (takeRecipe) spec.native else {
+        // settings takes the size it starts at ([ModelSpec.bornAt]).
+        val size = if (takeRecipe) spec.bornAt else {
             val w0 = node.params["width"]?.toIntOrNull()
             val h0 = node.params["height"]?.toIntOrNull()
-            if (w0 != null && h0 != null) ModelCatalog.keptSize(spec, w0, h0) else spec.native
+            if (w0 != null && h0 != null) ModelCatalog.keptSize(spec, w0, h0) else spec.bornAt
         }
         params["width"] = size.width.toString()
         params["height"] = size.height.toString()

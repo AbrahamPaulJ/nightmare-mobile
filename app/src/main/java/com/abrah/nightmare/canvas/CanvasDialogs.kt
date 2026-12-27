@@ -323,7 +323,7 @@ internal fun ModelSwapDialog(
                             swap.spec.label,
                             swap.spec.family.label,
                             from.label,
-                            swap.spec.native,
+                            swap.spec.bornAt,
                         ),
                         style = NoteTextStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -18,6 +18,8 @@ import java.io.File
  *   three entries and H3 Ref also install its f16 vision projector, so Describe can run there too;
  * - Qwen3-VL-8B Instruct Q4_0: Qwen Image 2.1 (bartowski, with its f16 projector) and Ideogram 4 (unsloth, none);
  * - Qwen3-8B Q4_0 (bartowski): FLUX.2 Klein 9B; Qwen3.5-9B Q4_0 (unsloth): the four MOSS models. Text only.
+ * ⚠ Not FLUX.2 Klein 4B's nor Z-Image's (TG-079): that `llm.gguf` is Qwen3-4B's weights alone. It has no metadata at all (no
+ *   architecture, tokenizer or chat template) and PyTorch's tensor names, so llama.cpp cannot load it.
  *
  * Each file is matched by the catalogue's exact url, name and size, so a person's own file is never used, and found in
  * the folder of any catalogue model that lists it (a file is ONE file wherever it is listed, `docs/ALPHA.md` §2), its

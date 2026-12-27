@@ -358,15 +358,15 @@ class RecipeModelTest {
         assertTrue("SD 1.5 was offered the FLUX edit", "flux_edit" !in sdOffered)
     }
 
-    /** ⭐ GitHub #149: MiniMax H3 Image is offered Image edit, at the size its edits need, AND Image to image, at its own. */
+    /** ⭐ GitHub #149: MiniMax H3 Image is offered Image edit, at the size its edits need, AND Image to image, all at the size it starts at (TG-080). */
     @Test
     fun h3ImageIsOfferedBothPictureFlowsAtItsEditSize() {
         val h3 = ModelCatalog.byId("minimax_h3_image")!!
         val offered = com.abrah.nightmare.canvas.RECIPES.filter { it.runsOn(h3) }.map { it.id }
         assertTrue("$offered", "flux_edit" in offered && "img2img" in offered)
         SelectedModel.set(ctx, h3.id)
-        for ((flow, size) in listOf(com.abrah.nightmare.canvas.fluxEditWorkflow() to "1536x1536", img2imgWorkflow() to "1024x1024",
-            com.abrah.nightmare.canvas.defaultWorkflow() to "1024x1024")) {
+        for ((flow, size) in listOf(com.abrah.nightmare.canvas.fluxEditWorkflow() to "1536x1536", img2imgWorkflow() to "1536x1536",
+            com.abrah.nightmare.canvas.defaultWorkflow() to "1536x1536")) {
             val n = samplerOf(flow)
             assertEquals(SdSampler.H3IMAGE.name, n.type)
             assertEquals(size, "${n.params["width"]}x${n.params["height"]}")

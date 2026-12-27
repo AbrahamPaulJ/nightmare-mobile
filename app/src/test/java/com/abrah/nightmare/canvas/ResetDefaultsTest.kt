@@ -70,4 +70,21 @@ class ResetDefaultsTest {
         val after = s0.resetNode("gen", NODE_TYPES).workflow.graph.byId.getValue("gen").params
         assertEquals("0", after["seed"])
     }
+
+    /** ⭐ TG-080: MiniMax H3 Image starts at 1536x1536 from the palette and after Reset too; a saved node keeps its size. */
+    @Test
+    fun h3ImageStartsAtItsOwnSizeFromThePaletteAndAfterReset() {
+        fun size(n: Node) = "${n.params["width"]}x${n.params["height"]}"
+        val type = SdSampler.H3IMAGE
+        val empty = CanvasState(workflow = Workflow(Graph(emptyList()), emptyMap()))
+        val added = empty.addNode(type, Pt(0f, 0f))
+        val node = added.workflow.graph.nodes.single()
+        assertEquals("1536x1536", size(node))
+        val picked = node.copy(params = node.params + mapOf("width" to "1024", "height" to "1024"))
+        val s = CanvasState(workflow = Workflow(Graph(listOf(picked)), emptyMap()))
+        assertEquals("1024x1024", size(s.resetSamplerDefaults(node.id, NODE_TYPES).workflow.graph.nodes.single()))
+        assertEquals("1536x1536", size(s.resetNodeForItsModel(node.id, NODE_TYPES).workflow.graph.nodes.single()))
+        // The other DiTs start where they did.
+        assertEquals("1024x1024", size(empty.addNode(SdSampler.KREA2, Pt(0f, 0f)).workflow.graph.nodes.single()))
+    }
 }

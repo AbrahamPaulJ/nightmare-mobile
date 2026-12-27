@@ -560,7 +560,7 @@ object CustomModels {
     private fun customSpec(
         dir: File, cfg: Config, family: Family, klein9b: Boolean, weights: String,
     ): ModelSpec = ModelSpec(
-        startRes = if (klein9b) Res(768, 768) else null,
+        startRes = if (klein9b) Res(768, 768) else if (family == Family.H3IMAGE) ModelCatalog.H3_IMAGE_START else null,
         // ⚠ Qwen and Krea 2 read their own directory only (backend 013/014);
         // a 9B's encoder is not the family's shared one.
         ownDitParts = klein9b || family == Family.QWEN21 || family == Family.KREA2 || family == Family.ANIMA_DIT ||

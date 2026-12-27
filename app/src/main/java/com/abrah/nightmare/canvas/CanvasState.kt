@@ -852,9 +852,7 @@ data class CanvasState(
         overlay: Map<String, String> = emptyMap(),
     ): CanvasState {
         val node = workflow.graph.byId[nodeId] ?: return this
-        val defaults = types[node.type]?.widgets.orEmpty()
-            .mapNotNull { w -> w.default?.let { w.name to it } }
-            .toMap()
+        val defaults = types[node.type]?.let { startParams(it) }.orEmpty()
             .filterKeys { it !in keep }
             .let { d -> d + overlay.filterKeys { it in d } }
         if (defaults.isEmpty()) return this
@@ -923,6 +921,18 @@ data class CanvasState(
     fun closePalette() = copy(showPalette = false)
 
     /**
+     * ⭐ What a node of [type] starts with: every declared default, and the size of a DiT that has a starting size of its own (MiniMax H3
+     * Image, Klein 9B: [com.abrah.nightmare.ModelSpec.startRes]), as in a new flow. ⚠ Not the widget's default: that one also stands in
+     * for a saved node with no size written down.
+     */
+    private fun startParams(type: NodeType): Map<String, String> {
+        val defaults = type.widgets.mapNotNull { w -> w.default?.let { w.name to it } }.toMap()
+        val at = com.abrah.nightmare.ModelCatalog.byId(defaults["model"].orEmpty())
+            ?.takeIf { it.isDit && it.startRes != null && "width" in defaults && "height" in defaults }?.bornAt ?: return defaults
+        return defaults + mapOf("width" to at.width.toString(), "height" to at.height.toString())
+    }
+
+    /**
      * Add a node of [type] at [at] (world space).
      *
      * ⚠ Every widget's default is written into the node's params. A node that
@@ -940,7 +950,7 @@ data class CanvasState(
         val node = com.abrah.nightmare.Node(
             id = id,
             type = type.name,
-            params = type.widgets.mapNotNull { w -> w.default?.let { w.name to it } }.toMap(),
+            params = startParams(type),
         )
         return copy(
             // ⚠ `copy`: keeps the other nodes' sizes and prose lines ([cloneSelected]'s note).

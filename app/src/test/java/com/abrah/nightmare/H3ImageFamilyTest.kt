@@ -74,4 +74,38 @@ class H3ImageFamilyTest {
         assertEquals(4096, SdSampler.H3IMAGE.widgets.first { it.name == "width" }.max?.toInt())
         assertEquals(2048, SdSampler.KREA2.widgets.first { it.name == "width" }.max?.toInt())
     }
+
+    /** ⭐ TG-080: a new node starts at 1536x1536, an import too; the launch key and a saved node with no size stay at 1024. */
+    @Test
+    fun h3ImageStartsAt1536() {
+        assertEquals(Res(1536, 1536), spec.bornAt)
+        assertEquals(ModelCatalog.DIT_RES, spec.native)
+        assertEquals("1024", SdSampler.H3IMAGE.widgets.first { it.name == "width" }.default)
+        assertEquals("1024x1024 stays a pick", Res(1024, 1024), ModelCatalog.keptSize(spec, 1024, 1024))
+        // Every budget a phone launches it at holds the start but the smallest one a phone can learn, where keptSize brings it down.
+        val start = 1536 * 1536
+        for (gib in listOf("4", "2.75", "2.25", "1.75", "1.5")) assertTrue(gib, DitMemoryPlan.h3ImageMaxPixels(gib) >= start)
+        val least = DitMemoryPlan.h3ImageMaxPixels("1.25")
+        assertTrue("$least", least in 1024 * 1024 until start)
+    }
+
+    /** ⚠ …and on a phone that learned the smallest budget for it, a new node starts at the largest square that budget holds. */
+    @Test
+    fun h3ImageStartsSmallerWhereItsBudgetIsTheSmallest() {
+        val f = DeviceProbe::class.java.getDeclaredField("ditMapCaps").apply { isAccessible = true }
+        val was = f.get(DeviceProbe)
+        val caps = DeviceProbe.Caps(arch = 75, vtcmMb = 8, measured = true, soc = "SM8650", ramBytes = 11L shl 30)
+        try {
+            DeviceProbe.measuredForTest(caps)
+            f.set(DeviceProbe, mapOf(spec.id to "1.25"))
+            val at = spec.bornAt
+            assertTrue("$at", ModelCatalog.ditAreaFits(spec.family, at.width, at.height))
+            assertEquals(Res(1280, 1280), at)
+            f.set(DeviceProbe, mapOf(spec.id to "1.75"))
+            assertEquals(Res(1536, 1536), spec.bornAt)
+        } finally {
+            f.set(DeviceProbe, was)
+            DeviceProbe.measuredForTest(null)
+        }
+    }
 }
