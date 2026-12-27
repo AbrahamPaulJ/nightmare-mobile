@@ -37,7 +37,7 @@ class YueNotesTest {
 
     private fun probe(prefill: Int, step: Int) = clock(
         "[AR] Semantic prefill: $prefill ms, CFG=1.00, top_k=100, budget=3, songs=1, batch=1",
-        "[AR] Semantic: 3 tokens over 1 songs, 5 steps, 1.2 s (${step + prefill / 5}.0 ms/step)",
+        "[AR] Semantic: 3 tokens over 1 songs, 4 steps, 1.1 s (${step + prefill / 4.0} ms/step)",
     )
 
     @Test fun aNotesTimeIsReadWithoutThePrefill() {

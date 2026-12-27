@@ -17,10 +17,10 @@ import java.util.Locale
 internal object YueNotes {
     enum class Side { CPU, NPU }
 
-    /** ⚠ An estimate, not measured: the NPU has to be this much faster, since a probe of 5 notes is a rough one. */
+    /** ⚠ An estimate, not measured: the NPU has to be this much faster, since a probe of 4 steps is a rough one. */
     const val NPU_AT_MOST = 0.9
 
-    /** 3 notes (25 a second, a little over so that the engine's rounding down keeps the third) and the 2 that close them. */
+    /** 3 notes (25 a second, a little over so that the engine's rounding down keeps the third) and the step that closes them. */
     const val PROBE_SECONDS = "0.13"
 
     /** ⚠ An estimate: about 5 s on an S25 with loading. A phone that takes longer than this keeps the processor. */
