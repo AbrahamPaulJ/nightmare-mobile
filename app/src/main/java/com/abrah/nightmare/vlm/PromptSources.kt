@@ -1,7 +1,9 @@
 package com.abrah.nightmare.vlm
 
+import com.abrah.nightmare.CustomModels
 import com.abrah.nightmare.HexAnima
 import com.abrah.nightmare.ModelCatalog
+import com.abrah.nightmare.ModelSpec
 import com.abrah.nightmare.Prefs
 import com.abrah.nightmare.RemoteFile
 import com.abrah.nightmare.SharedFiles
@@ -21,9 +23,10 @@ import java.io.File
  * ⚠ Not FLUX.2 Klein 4B's nor Z-Image's (TG-079): that `llm.gguf` is Qwen3-4B's weights alone. It has no metadata at all (no
  *   architecture, tokenizer or chat template) and PyTorch's tensor names, so llama.cpp cannot load it.
  *
- * Each file is matched by the catalogue's exact url, name and size, so a person's own file is never used, and found in
- * the folder of any catalogue model that lists it (a file is ONE file wherever it is listed, `docs/ALPHA.md` §2), its
- * [SharedFiles] reference followed. A projector pairs only with the model of its own repository, wherever each lives:
+ * Each file is matched by the catalogue's exact url, name and size, and found in the folder of any catalogue model that
+ * lists it (a file is ONE file wherever it is listed, `docs/ALPHA.md` §2), its [SharedFiles] reference followed. ⭐ In an
+ * import's folder (TG-079: an imported Klein 9B downloads that same encoder) its size and its two ends must be the
+ * published file's ([ENDS]), so a person's own file of the same name is never used. A projector pairs only with the model of its own repository, wherever each lives:
  * Fibo 2.0 Dev and H3 Ref usually hold the projector while the 4B sits in Krea 2's or FastH3's folder.
  *
  * Pure apart from [copyIn], so the order and every guard are tested without a phone (`PromptSourcesTest`).
@@ -75,6 +78,20 @@ internal object PromptSources {
     val VL8B_UNSLOTH = RemoteFile(HF + "unsloth/Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen3-VL-8B-Instruct-Q4_0.gguf", "llm.gguf", 4_787_333_984L)
     val QWEN3_8B = RemoteFile(HF + "bartowski/Qwen_Qwen3-8B-GGUF/resolve/main/Qwen_Qwen3-8B-Q4_0.gguf", "llm.gguf", 4_787_332_640L)
     val QWEN35_9B = RemoteFile(HF + "unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_0.gguf", "llm.gguf", 5_379_417_312L)
+
+    /**
+     * ⭐ [SharedFiles.endsDigest] of each published file: the first 4 MiB hold the GGUF header (architecture, tokenizer, chat
+     * template), the last 4 its last weights. A fine-tune, another quant or a slimmed file ends differently.
+     */
+    val ENDS: Map<RemoteFile, String> = mapOf(
+        VL4B to "b9a095d448453f7573bdb188f8fbc09c",
+        VL4B_VISION to "37c3c17c4e149cd8f1c63d98e7ddbdfc",
+        VL8B to "b4eee99dbf56de57d95798008bc84007",
+        VL8B_VISION to "59cdb06038131389bbf28b5e8ff13571",
+        VL8B_UNSLOTH to "0f4432d442a1c6fd58ce2197679115dd",
+        QWEN3_8B to "584398001fb22a97e98eff3c265306b1",
+        QWEN35_9B to "27f721634e005bbbbe0aac79f165c852",
+    )
 
     /** ⭐ The owner's order after the shipped model: the 4B first (the shipped model's size), then the 8Bs, then MOSS's 9B. */
     val ENCODERS: List<Encoder> = listOf(
@@ -134,18 +151,37 @@ internal object PromptSources {
      * by url, name and size ([ModelCatalog.listers]), the file itself at its exact size or the one its `.ref` points at.
      * ⚠ A slimmed MOSS folder is skipped ([HexAnima.mossSlimmed]): its `llm.gguf` is a header and a hole of the same length,
      * which passes every size check and holds no weights.
+     * ⭐ Last, the folders of [imports], where the size is not enough: [endsOf] must say it is the published file.
      */
-    fun copyIn(root: File, f: RemoteFile): Copy? {
+    fun copyIn(
+        root: File, f: RemoteFile, imports: List<ModelSpec> = CustomModels.registered, endsOf: (File) -> String? = ::endsOf,
+    ): Copy? {
         for (spec in ModelCatalog.listers(f)) {
             if (spec.isCustom) continue
-            val dir = File(root, spec.id)
-            val file = File(dir, f.name).takeIf { it.length() == f.bytes }
-                ?: SharedFiles.target(dir, f.name)?.takeIf { it.length() == f.bytes }
-                ?: continue
-            if (HexAnima.mossSlimmed(dir) || HexAnima.mossSlimmed(file.parentFile ?: dir)) continue
-            return Copy(file, spec.label)
+            return Copy(wholeIn(File(root, spec.id), f) ?: continue, spec.label)
+        }
+        val known = ENDS[f] ?: return null
+        for (spec in imports) {
+            val file = wholeIn(File(root, spec.id), f) ?: continue
+            if (endsOf(file) == known) return Copy(file, spec.label)
         }
         return null
+    }
+
+    /** [f] as [dir]'s model reads it, at its exact size and not slimmed. */
+    private fun wholeIn(dir: File, f: RemoteFile): File? {
+        val file = File(dir, f.name).takeIf { it.length() == f.bytes }
+            ?: SharedFiles.target(dir, f.name)?.takeIf { it.length() == f.bytes }
+            ?: return null
+        return file.takeUnless { HexAnima.mossSlimmed(dir) || HexAnima.mossSlimmed(file.parentFile ?: dir) }
+    }
+
+    private val ends = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** ⚠ Reads 8 MiB, once per file as it is now: the dialogs ask which model they run on each time they open. */
+    private fun endsOf(file: File): String? {
+        val key = "${file.path}|${file.length()}|${file.lastModified()}"
+        return ends[key] ?: runCatching { SharedFiles.endsDigest(file) }.getOrNull()?.also { ends[key] = it }
     }
 
     /**
