@@ -168,6 +168,7 @@ object PromptTags {
                 }
                 // ⚠ "love live! \\(series\\)" is one tag: prose never goes on with an escaped bracket.
                 c in "!?" && behind == '\\' -> false
+                c in "!?" && inShortTag(text, i) -> false
                 c in "!?" -> behind?.isLowerCase() != true || '\n' in text.substring(after, text.indexOf(behind, after))
                 else -> true
             }
@@ -176,6 +177,14 @@ object PromptTags {
         }
         return ends
     }
+
+    /** ⭐ "Love Live! Sunshine": the piece between commas around [i] is a few words with no full stop, so its "!" is part of a name. */
+    private fun inShortTag(text: String, i: Int): Boolean {
+        val piece = text.substring(text.lastIndexOfAny(charArrayOf(',', '\n'), i) + 1, text.indexOfAny(charArrayOf(',', '\n'), i).let { if (it < 0) text.length else it })
+        return '.' !in piece && piece.trim().split(Regex("\\s+")).size <= SHORT_TAG_WORDS
+    }
+
+    private const val SHORT_TAG_WORDS = 4
 
     /** Where the bracket that opens [s] is closed; -1 when it never is. A bracket after a backslash is part of a name. */
     private fun partner(s: String, open: Char, close: Char): Int {
