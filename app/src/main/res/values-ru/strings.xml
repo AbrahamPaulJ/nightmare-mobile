@@ -1991,5 +1991,4 @@
     <string name="mode_full_detail">Без LoRA ускорения, 25 шагов. Здесь работает негативный промпт. Намного медленнее остальных.</string>
     <string name="mode_fast">4 шага, Fast</string>
     <string name="mode_fast_detail" formatted="false">Примерно на 10 % быстрее 4 шагов, с отдельным файлом. При том же сиде детали немного другие.</string>
-    <string name="mode_not_with_character">Не с картинкой персонажа: она работает с 4 шагами.</string>
 </resources>

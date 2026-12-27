@@ -96,27 +96,20 @@ class MossModesTest {
     @Test fun fullIsOffInOnePlace() {
         assertFalse(MossModes.OFFERS_FULL)
         assertNull(ModelCatalog.byId(MossModes.FULL))
-        assertTrue(MossModes.states(MossModes.FOUR, rows(), character = false).none { it.kind == MossModes.Kind.FULL })
+        assertTrue(MossModes.states(MossModes.FOUR, rows()).none { it.kind == MossModes.Kind.FULL })
     }
 
     // ---- the window ----
 
     @Test fun theWindowsRows() {
         install(four)
-        fun kinds(c: DeviceProbe.Caps) = MossModes.states(MossModes.FOUR, rows(c), false).map { it.kind to (it.fetch > 0) }
+        fun kinds(c: DeviceProbe.Caps) = MossModes.states(MossModes.FOUR, rows(c)).map { it.kind to (it.fetch > 0) }
         assertEquals(listOf(MossModes.Kind.FOUR to false, MossModes.Kind.SIX to true, MossModes.Kind.FAST to true), kinds(elite))
-        assertEquals("the lora alone", six.active.first { it.name == six.ownLora }.bytes, MossModes.states(MossModes.FOUR, rows(), false).first { it.kind == MossModes.Kind.SIX }.fetch)
+        assertEquals("the lora alone", six.active.first { it.name == six.ownLora }.bytes, MossModes.states(MossModes.FOUR, rows()).first { it.kind == MossModes.Kind.SIX }.fetch)
         DeviceProbe.measuredForTest(gen3)
         assertEquals("Fast is for the 8 Elite", listOf(MossModes.Kind.FOUR to false, MossModes.Kind.SIX to true), kinds(gen3))
-        assertTrue(MossModes.states("moss_image_base", rows(gen3), false).isEmpty())
-        assertTrue(MossModes.states("z_image_turbo", rows(gen3), false).isEmpty())
-    }
-
-    /** ⭐ A character picture was tried at 4 steps alone; a flow that is on 6 to 8 already is not taken off it. */
-    @Test fun withACharacterPicture() {
-        val refused = { id: String -> MossModes.states(id, rows(), character = true).filter { it.refused }.map { it.kind } }
-        assertEquals(listOf(MossModes.Kind.SIX), refused(MossModes.FOUR))
-        assertEquals(emptyList<MossModes.Kind>(), refused(MossModes.SIX))
+        assertTrue(MossModes.states("moss_image_base", rows(gen3)).isEmpty())
+        assertTrue(MossModes.states("z_image_turbo", rows(gen3)).isEmpty())
     }
 
     // ---- one test per old id ----
@@ -181,7 +174,7 @@ class MossModesTest {
         DeviceProbe.measuredForTest(c)
         if (six.buildFor(c) == null) return // the route is not in this build
         assertEquals(MossModes.SIX, MossModes.head(MossModes.groupOf(MossModes.SIX)!!, c))
-        assertTrue(MossModes.states(MossModes.SIX, rows(c), false).isEmpty())
+        assertTrue(MossModes.states(MossModes.SIX, rows(c)).isEmpty())
     }
 
     /** ⚠ Two LoRAs of one name: an import takes the steps of the one its donor holds. */

@@ -84,14 +84,13 @@ object MossModes {
             params["cfg"]?.trim()?.toDoubleOrNull().let { it != null && it != spec.cfg }
 
     /** ⭐ A mode of the open flow's model as the window shows it: [fetch] is what is still to be downloaded, 0 = ready. */
-    class State(val id: String, val kind: Kind, val fetch: Long, val fraction: Float?, val queued: Boolean, val refused: Boolean)
+    class State(val id: String, val kind: Kind, val fetch: Long, val fraction: Float?, val queued: Boolean)
 
     /**
      * ⭐ The window's rows for a node on [id], from the Models page's [rows] (never the disk: it is read while drawing). Empty when there is
-     * nothing to choose: another model, or the 8 Gen 1, whose route has 6 to 8 steps alone. ⚠ [character]: a character picture is wired,
-     * which was only ever tried at 4 steps.
+     * nothing to choose: another model, or the 8 Gen 1, whose route has 6 to 8 steps alone.
      */
-    fun states(id: String, rows: List<com.abrah.nightmare.ui.ModelRow>, character: Boolean): List<State> {
+    fun states(id: String, rows: List<com.abrah.nightmare.ui.ModelRow>): List<State> {
         val group = groupOf(id) ?: return emptyList()
         return group.ids.mapNotNull { m ->
             val row = rows.firstOrNull { it.spec.id == m }?.takeIf { it.installed || it.build != null } ?: return@mapNotNull null
@@ -99,7 +98,6 @@ object MossModes {
             State(
                 m, kind, fetch = if (row.installed) 0L else row.fetchBytes.takeIf { it > 0 } ?: row.build?.bytes ?: 0L,
                 fraction = row.progress?.fraction, queued = row.queued,
-                refused = character && row.spec.steps != 4 && m != id,
             )
         }.takeIf { it.size > 1 }.orEmpty()
     }

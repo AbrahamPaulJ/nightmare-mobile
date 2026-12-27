@@ -1971,5 +1971,4 @@
     <string name="mode_full_detail">高速化 LoRA なし、25ステップ。ネガティブプロンプトが効きます。ほかよりずっと遅くなります。</string>
     <string name="mode_fast">4ステップ、Fast</string>
     <string name="mode_fast_detail" formatted="false">4ステップより約 10 % 速く、専用のファイルを使います。同じシードでも細部が少し変わります。</string>
-    <string name="mode_not_with_character">キャラクターの画像とは使えません。4ステップで使えます。</string>
 </resources>

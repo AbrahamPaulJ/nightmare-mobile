@@ -55,10 +55,10 @@ class StepModesScreenshotTest {
 
     /** [eight], [fast]: what each still has to download. */
     @Composable
-    private fun modes(eight: Long = 0, fast: Long = 0, coming: Float? = null, character: Boolean = false) = com.abrah.nightmare.ui.stepModes(listOf(
-        MossModes.State(MossModes.FOUR, MossModes.Kind.FOUR, 0L, null, false, false),
-        MossModes.State(MossModes.SIX, MossModes.Kind.SIX, eight, coming, false, character),
-        MossModes.State(MossModes.FAST, MossModes.Kind.FAST, fast, null, coming != null, false),
+    private fun modes(eight: Long = 0, fast: Long = 0, coming: Float? = null) = com.abrah.nightmare.ui.stepModes(listOf(
+        MossModes.State(MossModes.FOUR, MossModes.Kind.FOUR, 0L, null, false),
+        MossModes.State(MossModes.SIX, MossModes.Kind.SIX, eight, coming, false),
+        MossModes.State(MossModes.FAST, MossModes.Kind.FAST, fast, null, coming != null),
     ))
 
     private fun bar(name: String, dark: Boolean = true) = captureRoboImage(filePath = goldenPath(this, name)) {
@@ -84,12 +84,12 @@ class StepModesScreenshotTest {
     @Test @Config(qualifiers = "w320dp-h1000dp-xxhdpi") fun barAt320() = bar("modes-bar-w320")
 
     /** The window as [com.abrah.nightmare.ui.ModeDialog] has it, drawn in place: Roborazzi cannot reach a dialog. */
-    private fun window(name: String, tab: Int, dark: Boolean, eight: Long = 0, fast: Long = 0, coming: Float? = null, character: Boolean = false) = captureRoboImage(filePath = goldenPath(this, name)) {
+    private fun window(name: String, tab: Int, dark: Boolean, eight: Long = 0, fast: Long = 0, coming: Float? = null) = captureRoboImage(filePath = goldenPath(this, name)) {
         NightmareTheme(darkTheme = dark) { Surface {
             Surface(Modifier.padding(16.dp), shape = RoundedCornerShape(Radius.sheet), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text("MOSS-Image SFT", style = MaterialTheme.typography.headlineSmall)
-                    ModeContent(four, S25_CAPS, RunOn.AUTO, modes(eight, fast, coming, character), four.id, tab, {}, {}, {}, {})
+                    ModeContent(four, S25_CAPS, RunOn.AUTO, modes(eight, fast, coming), four.id, tab, {}, {}, {}, {})
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { StudioOutlinedButton(onClick = {}) { Text(stringResource(R.string.cancel)) } }
                 }
             }
@@ -120,9 +120,8 @@ class StepModesScreenshotTest {
     @Test fun partsMissingLight() = window("modes-missing-light", 0, false, eight = bytes(ModelCatalog.MOSS_SFT_LORA), fast = bytes("dit.gguf"))
     @Test @Config(qualifiers = "w320dp-h1000dp-xxhdpi") fun partsMissingAt320() = window("modes-missing-w320", 0, true, eight = bytes(ModelCatalog.MOSS_SFT_LORA), fast = bytes("dit.gguf"))
 
-    /** ⭐ One is coming and one waits behind it; and a flow with a character picture. */
+    /** ⭐ One is coming and one waits behind it. */
     @Test fun downloading() = window("modes-downloading", 0, true, eight = bytes(ModelCatalog.MOSS_SFT_LORA), fast = bytes("dit.gguf"), coming = 0.42f)
-    @Test fun withACharacter() = window("modes-character", 0, true, fast = bytes("dit.gguf"), character = true)
     @Test @Config(qualifiers = "ru-w360dp-h1000dp-xxhdpi") fun missingInRussian() = window("modes-missing-ru", 0, true, eight = bytes(ModelCatalog.MOSS_SFT_LORA), fast = bytes("dit.gguf"))
     @Test @Config(qualifiers = "ja-w360dp-h1000dp-xxhdpi") fun missingInJapanese() = window("modes-missing-ja", 0, true, eight = bytes(ModelCatalog.MOSS_SFT_LORA), fast = bytes("dit.gguf"))
     @Test @Config(qualifiers = "ru-w412dp-h900dp-xxhdpi") fun barInRussian() = bar("modes-bar-ru")

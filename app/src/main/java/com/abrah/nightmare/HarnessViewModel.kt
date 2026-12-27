@@ -1707,7 +1707,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     val runModes: List<MossModes.State>
         get() = runOnSpec?.let { spec ->
             if (MossModes.groupOf(spec.id) == null) return@let emptyList()
-            MossModes.states(spec.id, modelRows, character = modeNodes(spec.id).any { SnapRef.wired(spec.family, (NODE_TYPES[it.type] as? SdSampler)?.inpaint == true, it) })
+            MossModes.states(spec.id, modelRows)
         }.orEmpty()
 
     /** ⭐ The steps on the run bar's card: the first of its nodes'. */

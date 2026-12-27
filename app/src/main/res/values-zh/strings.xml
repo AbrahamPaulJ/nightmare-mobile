@@ -1957,5 +1957,4 @@
     <string name="mode_full_detail">不用加速 LoRA，25 步。负面提示词在这里有效。明显最慢。</string>
     <string name="mode_fast">4 步，Fast</string>
     <string name="mode_fast_detail" formatted="false">比 4 步快约 10%，需要单独的文件。相同种子的细节会略有不同。</string>
-    <string name="mode_not_with_character">不能与角色图片一起使用：角色图片适用于 4 步。</string>
 </resources>

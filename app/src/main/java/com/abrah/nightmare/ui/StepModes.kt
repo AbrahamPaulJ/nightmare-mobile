@@ -38,9 +38,9 @@ import com.abrah.nightmare.RunOn
 
 /**
  * ⭐ One way to run a model: its catalogue id, its name, one line of what differs, and what is still to be downloaded (0 = ready).
- * [wait] stands in place of the Download button while it comes. [refused]: it cannot be chosen for this flow, and [detail] says why.
+ * [wait] stands in place of the Download button while it comes.
  */
-data class StepMode(val id: String, val label: String, val detail: String, val fetch: Long = 0L, val wait: String? = null, val refused: Boolean = false)
+data class StepMode(val id: String, val label: String, val detail: String, val fetch: Long = 0L, val wait: String? = null)
 
 /** ⭐ [MossModes.states] in words. */
 @Composable
@@ -52,9 +52,8 @@ internal fun stepModes(states: List<MossModes.State>): List<StepMode> = states.m
         MossModes.Kind.FAST -> R.string.mode_fast to R.string.mode_fast_detail
     }
     StepMode(
-        s.id, stringResource(label), stringResource(if (s.refused) R.string.mode_not_with_character else detail), s.fetch,
+        s.id, stringResource(label), stringResource(detail), s.fetch,
         wait = s.fraction?.let { stringResource(R.string.mode_downloading, (it * 100).toInt()) } ?: if (s.queued) stringResource(R.string.download_queued) else null,
-        refused = s.refused,
     )
 }
 
@@ -118,9 +117,9 @@ internal fun ModeContent(
             if (tab == 0) Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 for (m in modes) Column {
                     // ⚠ A mode with a missing part is not chosen by a tap: it is downloaded first, from its own button, which says how much.
-                    RadioChoice(m.id == current, m.label, m.detail, enabled = m.fetch == 0L && !m.refused) { onMode(m) }
+                    RadioChoice(m.id == current, m.label, m.detail, enabled = m.fetch == 0L) { onMode(m) }
                     if (m.wait != null) Text(m.wait, Modifier.padding(start = Space.xl + Space.s), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else if (m.fetch > 0 && !m.refused) StudioTextButton(onClick = { onDownload(m) }, modifier = Modifier.padding(start = Space.xl + Space.s)) { Text(stringResource(R.string.mode_download, gb2(m.fetch))) }
+                    else if (m.fetch > 0) StudioTextButton(onClick = { onDownload(m) }, modifier = Modifier.padding(start = Space.xl + Space.s)) { Text(stringResource(R.string.mode_download, gb2(m.fetch))) }
                 }
             } else RunOnContent(spec, caps, runOn, onPick = onRunOn)
         }

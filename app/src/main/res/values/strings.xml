@@ -1991,5 +1991,4 @@
     <string name="mode_full_detail">No speed-up LoRA, 25 steps. The negative prompt works here. By far the slowest.</string>
     <string name="mode_fast">4 steps, Fast</string>
     <string name="mode_fast_detail" formatted="false">About 10 % quicker than 4 steps, with a file of its own. The same seed draws slightly different details.</string>
-    <string name="mode_not_with_character">Not with a character picture: that works at 4 steps.</string>
 </resources>
