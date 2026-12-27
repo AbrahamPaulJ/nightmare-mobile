@@ -2108,7 +2108,8 @@ object BackendProcess {
 
     /** ⭐ This launch followed an abnormal end, and has not rendered since: its first map failure teaches nothing. */
     @Volatile
-    private var launchAfterAbnormalEnd = false
+    internal var launchAfterAbnormalEnd = false
+        private set
 
     /** ⭐ A map failure asked for a clean restart instead of a smaller budget ([takeCleanRestart]). */
     @Volatile

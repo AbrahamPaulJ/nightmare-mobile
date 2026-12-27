@@ -99,10 +99,10 @@ object QwenDecode {
         return toCpu("stopped", counts = !doubt)
     }
 
-    /** ⭐ A finished picture in one colour ([flat]) or in bands. The person's sentence, or null when the decode is not the cause. */
-    internal fun wrong(onNpu: Boolean, flat: Boolean, bands: Boolean): String? = when {
+    /** ⭐ A finished picture in one colour ([flat]) or in bands. [doubt] as in [failed]. The person's sentence, or null when the decode is not the cause. */
+    internal fun wrong(onNpu: Boolean, flat: Boolean, bands: Boolean, doubt: Boolean = false): String? = when {
         !flat && (!bands || bandsAreReal) -> null
-        onNpu -> toCpu(if (flat) "gave a blank picture" else "gave a picture in bands", counts = true)
+        onNpu -> toCpu(if (flat) "gave a blank picture" else "gave a picture in bands", counts = !doubt)
         // ⚠ The CPU did the same: it was not the decode, so the NPU has it back.
         else -> { if (trial) { trial = false; if (!flat) bandsAreReal = true }; null }
     }

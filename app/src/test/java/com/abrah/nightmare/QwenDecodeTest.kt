@@ -86,6 +86,15 @@ class QwenDecodeTest {
         assertEquals(0, saved)
     }
 
+    /** ⭐ …and the same for a picture that came out wrong: blank or in bands, straight after a Cancel. */
+    @Test fun aWrongPictureRightAfterACancelIsNotCounted() {
+        QwenDecode.resetForTest()
+        repeat(3) { assertNotNull(QwenDecode.wrong(true, flat = true, bands = false, doubt = true)); goodOnCpu() }
+        assertFalse(QwenDecode.cpuLearned)
+        repeat(2) { assertNotNull(QwenDecode.wrong(true, flat = true, bands = false)); goodOnCpu() }
+        assertTrue("in no doubt it counts, as before", QwenDecode.cpuLearned)
+    }
+
     @Test fun outOfMemoryTwiceInARowGoesToTheCpu() {
         QwenDecode.resetForTest()
         val killed = dead.copy(code = 137)

@@ -1053,7 +1053,7 @@ object Ops {
             if (raw) decodeMs = (built - unpacked) / 1_000_000
             checkMs = (System.nanoTime() - built) / 1_000_000
         }
-        if (BackendProcess.launchedV73Qwen) QwenDecode.wrong(BackendProcess.launchedNpuDecode, blank != null, blank == null && qwenInBands(bitmap, sent))?.let { return Result.Err(200, it) }
+        if (BackendProcess.launchedV73Qwen) QwenDecode.wrong(BackendProcess.launchedNpuDecode, blank != null, blank == null && qwenInBands(bitmap, sent), doubt = BackendProcess.launchAfterAbnormalEnd)?.let { return Result.Err(200, it) }
         blank?.let { return Result.Err(200, it) }
         return Result.Ok(Decoded(if (raw) ByteArray(0) else sent, "", j.optLong("generation_time_ms"), wireMs, bitmap,
             finished = (j.optInt("finished_at") to j.optInt("steps_planned")).takeIf { (at, of) -> at in 1 until of }))
