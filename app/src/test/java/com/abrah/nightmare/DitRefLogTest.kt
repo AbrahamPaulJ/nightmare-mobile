@@ -93,6 +93,22 @@ class DitRefLogTest {
         assertEquals("euler_karras", host.scheduler)
     }
 
+    /** ⭐ TG-078: a picture ended early says so, and the next Run with the same settings draws the whole one. */
+    @Test
+    fun aPictureEndedEarlyIsNotServedAgain() = runBlocking {
+        val ex = exec()
+        val g = graph(SdSampler.ZIMAGE.name)
+        host.finished = 2 to 4
+        ex.run(g, onLog = { _, text -> said += text })
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        assertTrue("$said", app.getString(R.string.run_finished_early, 2, 4) in said)
+        host.finished = null
+        ex.run(g)
+        assertEquals("the early picture came back from the cache", 2, host.renders)
+        ex.run(g)
+        assertEquals("the control: a whole one is kept", 2, host.renders)
+    }
+
     /** ⭐ Images 2 to 4 (2026-10-21): `reference`, `reference_3`, `reference_4`, sent to the host in that order. */
     @Test
     fun threeReferencesReachTheHostInOrder() = runBlocking {
@@ -405,6 +421,10 @@ private class WholeRenderHost : OpHost {
     /** The last whole render's picture. */
     var image: ByteArray? = null
 
+    /** The step the whole renders end after, of how many ([FinishNow]), and how many were made. */
+    var finished: Pair<Int, Int>? = null
+    var renders = 0
+
     override suspend fun residentHandles(): Set<String> = emptySet()
 
     override suspend fun generate(
@@ -421,7 +441,7 @@ private class WholeRenderHost : OpHost {
         this.mask = maskPng
         this.denoise = denoise
         this.image = imagePng
-        return Ops.Result.Ok(Ops.Decoded(ditSolidPng(width, height, 0xFF112233.toInt()), "sha", 1L, 2L))
+        return Ops.Result.Ok(Ops.Decoded(ditSolidPng(width, height, 0xFF112233.toInt()), "sha", 1L, 2L, finished = finished.also { renders++ }))
     }
 
     override suspend fun latentBlend(a: String, b: String, maskPng: ByteArray) =

@@ -81,6 +81,10 @@
     <string name="run_preparing">подготовка</string>
     <string name="run_decoding">декодирование</string>
     <string name="cancel_run">Отмена</string>
+    <string name="finish_now">Завершить</string>
+    <string name="run_finished_early">завершено досрочно, после шага %1$d из %2$d</string>
+    <string name="info_finished_early">Завершено досрочно</string>
+    <string name="info_finished_step">шаг %1$d из %2$d</string>
     <string name="stop_run_title">Остановить запуск?</string>
     <string name="stop_run_body">Он идёт уже %1$s. Готовые узлы сохраняют результаты, и новый запуск продолжит с них.</string>
     <string name="stop_run_confirm">Остановить</string>
@@ -1529,8 +1533,8 @@
     <string name="import_needs_converting">Похоже, это %1$s. Такие модели сначала нужно преобразовать для NPU (npuforge), затем импортировать полученный zip.</string>
     <string name="import_is_chroma">Похоже, это чекпойнт Chroma. Nightmare пока не может его запускать.</string>
     <string name="import_is_text_encoder">Этот файл это текстовый кодировщик или его часть: он читает промпт и не создаёт изображений. Выберите файл самой модели.</string>
-    <string name="import_is_video">Это видеомодель, а свои видеомодели пока добавить нельзя: на этом телефоне доступны %1$s.</string>
-    <string name="import_is_video_none">Это видеомодель, а свои видеомодели пока добавить нельзя.</string>
+    <string name="import_is_video">Это видеомодель, а свои видеомодели добавить нельзя: на этом телефоне доступны %1$s.</string>
+    <string name="import_is_video_none">Это видеомодель, а свои видеомодели добавить нельзя.</string>
     <string name="import_unknown">Не удалось понять, что это за файл. Приложение импортирует преобразованный zip, чекпойнт .safetensors или .gguf или апскейлер (.pth, .safetensors или .bin).</string>
     <string name="models_section_anima_dit">На движке DiT: любой файл Anima с CivitAI</string>
     <string name="models_section_anima_qnn">Преобразованные для NPU (zip)</string>

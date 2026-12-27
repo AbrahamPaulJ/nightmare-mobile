@@ -63,6 +63,14 @@ Tap the **Text to image** node:
 | **Schedule** | How the noise steps are spaced: **Normal**, **Karras** or **Exponential** (SD 1.5, SDXL and the DiT models but Wan and Iris; not with LCM), and on the DiT models also **SGM Uniform**, **Bong Tangent**, **Simple**, **Beta**, **Beta57**, **Linear Quadratic** and **Radiance Shift**. Linear Quadratic spends half its steps near full noise, so it wants 20 steps or more. Normal is each model's own. On a 4- or 8-step DiT model Karras and Exponential come out murky at those steps: give them about 12 | Many turbo and hyper SDXL models recommend Exponential |
 | **Resolution** / **Aspect** / **Width, Height** | The picture's size | Depends on the family. Below |
 
+### Ending a picture early
+
+While FLUX.2, Z-Image, Qwen Image, Krea 2, Anima DiT or another model of the DiT engine draws, **Finish now** stands
+beside **Cancel**. The picture ends after the step that is running and is kept as it is by then: the earlier you press,
+the softer and rougher it is. The next Run with the same settings draws all the steps. In a batch it ends the picture
+being drawn and the others go on; **Cancel** ends everything. ⓘ **What made this** names the step it ended after. SD 1.5,
+SDXL on the NPU and video have no such button.
+
 ### Size, per family
 
 - **SD 1.5**: pick a **Resolution** from the sizes the model supports (512 square up to 1024,

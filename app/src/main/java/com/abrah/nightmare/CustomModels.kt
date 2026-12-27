@@ -1694,7 +1694,7 @@ object CustomModels {
             all("patchify_proj.", "adaln_single.") || all("video_patch_proj.", "audio_patch_proj.")
     }
 
-    /** ⭐ What a video model's import says: that it cannot be added yet, and the video models this phone can have. */
+    /** ⭐ What a video model's import says: that it cannot be added, and the video models this phone can have. */
     fun videoModelText(context: Context, caps: DeviceProbe.Caps = DeviceProbe.caps()): String {
         val own = with(ModelCatalog) { listOf(WAN22, WAN22_A14B_I2V, WAN22_FUN, MINIMAX_H3) }
             .filter { !caps.known || it.buildFor(caps) != null }.map { it.label } +
@@ -1803,7 +1803,7 @@ object CustomModels {
         is ImportKind.NeedsConverting -> "${kind.what}, which needs converting first"
         is ImportKind.Chroma -> "a Chroma checkpoint, which the app cannot run"
         is ImportKind.TextEncoder -> "a text encoder, not a picture model"
-        is ImportKind.Video -> "a video model, which cannot be added yet"
+        is ImportKind.Video -> "a video model, which cannot be added"
         is ImportKind.Music -> "a music model"
         is ImportKind.Unknown -> "a file of an unknown kind"
     }

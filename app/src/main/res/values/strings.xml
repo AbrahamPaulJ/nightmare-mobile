@@ -100,6 +100,10 @@
     <string name="run_preparing">preparing</string>
     <string name="run_decoding">decoding</string>
     <string name="cancel_run">Cancel</string>
+    <string name="finish_now">Finish now</string>
+    <string name="run_finished_early">finished early, after step %1$d of %2$d</string>
+    <string name="info_finished_early">Finished early</string>
+    <string name="info_finished_step">step %1$d of %2$d</string>
     <string name="stop_run_title">Stop this run?</string>
     <string name="stop_run_body">It has been running for %1$s. Nodes that already finished keep their results, so Run again carries on from them.</string>
     <string name="stop_run_confirm">Stop</string>
@@ -1532,8 +1536,8 @@
     <string name="import_needs_converting">That looks like %1$s. Those need converting for the NPU first (npuforge), then import the zip it makes.</string>
     <string name="import_is_chroma">This looks like a Chroma checkpoint, which Nightmare cannot run yet.</string>
     <string name="import_is_text_encoder">This file is a text encoder, or a part of one: it reads the prompt and makes no pictures. Choose the picture model\'s own file.</string>
-    <string name="import_is_video">This is a video model, and your own video models cannot be added yet: the ones for this phone are %1$s.</string>
-    <string name="import_is_video_none">This is a video model, and your own video models cannot be added yet.</string>
+    <string name="import_is_video">This is a video model, and your own video models cannot be added: the ones for this phone are %1$s.</string>
+    <string name="import_is_video_none">This is a video model, and your own video models cannot be added.</string>
     <string name="import_unknown">Could not tell what that file is. The app imports a converted zip, a .safetensors or .gguf checkpoint, or an upscaler (.pth, .safetensors or .bin).</string>
     <string name="models_section_anima_dit">On the DiT engine: any Anima file from CivitAI</string>
     <string name="models_section_anima_qnn">Converted for the NPU (zip)</string>

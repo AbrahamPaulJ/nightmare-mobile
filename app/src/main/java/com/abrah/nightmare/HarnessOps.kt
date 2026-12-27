@@ -361,6 +361,11 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             "models_place" -> modelsPlaceProbe(arg)
             "dit_edit" -> ditEdit(arg)
             "dit_bench" -> ditBench(arg)
+            // ⭐ TG-078: the next pictures end after this step, as the Finish now button does it; 0 = off.
+            "finish_at" -> {
+                FinishNow.harnessAt = arg?.trim()?.toIntOrNull() ?: 0
+                say("finish_at ${FinishNow.harnessAt}")
+            }
             "ckpt_get" -> checkpointGet(arg)
             // ⭐ TG-046: the picture forming on or off ([Prefs.ditLivePreview], the Settings switch), for a timed A/B.
             "live_preview" -> {
@@ -1495,8 +1500,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         when (r) {
             is Ops.Result.Err -> say("dit_bench ${spec.id} $mode,$steps FAILED after $ms ms. Http ${r.code} ${explainOpFailure(r.code, r.body).take(200)}", bad = true)
             is Ops.Result.Ok -> {
-                java.io.File(dir, "${spec.id}_${mode}_$steps.png").writeBytes(r.value.png)
-                say("dit_bench ${spec.id} $mode,$steps ${res.width}x${res.height}  $ms ms")
+                val early = r.value.finished?.let { (at, of) -> "_ended$at" to ", ended after step $at of $of" }
+                java.io.File(dir, "${spec.id}_${mode}_$steps${early?.first.orEmpty()}.png").writeBytes(r.value.png)
+                say("dit_bench ${spec.id} $mode,$steps ${res.width}x${res.height}  $ms ms${early?.second.orEmpty()}")
             }
         }
     }

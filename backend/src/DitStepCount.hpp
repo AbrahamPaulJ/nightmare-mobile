@@ -41,6 +41,9 @@ struct DitStepCount {
     sampled = std::max(sampled, s);
     return true;
   }
+
+  // "Finish now" (dit/300) saves something: the schedule has begun and a whole step comes after the one that runs now.
+  bool worthFinishing() const { return started && sampled + 1 < steps; }
 };
 
 #endif  // DITSTEPCOUNT_HPP

@@ -1624,6 +1624,7 @@ private fun RunBar(
                 busy = busy, onRun = onRun, onCancelRun = onCancelRun,
                 modifier = if (sideways) Modifier.padding(horizontal = 8.dp).defaultMinSize(minWidth = RUN_WIDTH)
                 else Modifier.weight(1f),
+                wraps = sideways,
             )
             // ⭐ The seed locks and RAM, between Run and the locks. ⚠ The ONE [SeedChipRow]: it wraps inside its share.
             if (sideways) Box(Modifier.weight(1f).padding(end = 8.dp)) {
@@ -1844,6 +1845,31 @@ private fun SelectionBar(
     }
 }
 
+/** Cancel, as [RunButton] draws it alone or beside Finish now. */
+@Composable
+private fun CancelRunButton(onCancelRun: () -> Unit, modifier: Modifier) {
+    StudioButton(
+        onClick = onCancelRun,
+        shape = RoundedCornerShape(12.dp),
+        // ⚠ The SAME width as Run — it replaces it in place, and a
+        // button that resizes as it changes job makes the bar jump
+        // mid-render.
+        modifier = modifier,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Text(
+            stringResource(R.string.cancel_run),
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
 /**
  * ⭐⭐⭐ **Run, becoming Cancel while a render is in flight** — THE one drawing
  * of it. The canvas bar and the node sheet's pinned bar both call this (the
@@ -1856,29 +1882,28 @@ internal fun RunButton(
     onRun: () -> Unit,
     onCancelRun: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    /** Its width is its own (the sideways bar), so the two buttons of a DiT's run do not share a given one. */
+    wraps: Boolean = false,
 ) {
     val runModifier = modifier
-    if (busy && onCancelRun != null) {
-        StudioButton(
-            onClick = onCancelRun,
-            shape = RoundedCornerShape(12.dp),
-            // ⚠ The SAME width as Run — it replaces it in place, and a
-            // button that resizes as it changes job makes the bar jump
-            // mid-render.
-            modifier = runModifier,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-            ),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            Text(
-                stringResource(R.string.cancel_run),
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false,
-            )
+    // ⭐ TG-078: [FinishNow] beside Cancel, while the engine that is drawing can. Cancel first, as in every row (docs/UI.md).
+    if (busy && onCancelRun != null && com.abrah.nightmare.FinishNow.shown) {
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val each = if (wraps) Modifier else Modifier.weight(1f)
+            CancelRunButton(onCancelRun, each)
+            StudioButton(
+                onClick = { scope.launch { com.abrah.nightmare.FinishNow.ask() } },
+                enabled = com.abrah.nightmare.FinishNow.enabled,
+                shape = RoundedCornerShape(12.dp),
+                modifier = each,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Text(stringResource(R.string.finish_now), fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
         }
+    } else if (busy && onCancelRun != null) {
+        CancelRunButton(onCancelRun, runModifier)
     } else {
         StudioButton(
             onClick = onRun,

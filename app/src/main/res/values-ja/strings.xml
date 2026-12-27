@@ -94,6 +94,10 @@
 <string name="run_preparing">準備中</string>
 <string name="run_decoding">デコード中</string>
 <string name="cancel_run">キャンセル</string>
+<string name="finish_now">ここで完成</string>
+<string name="run_finished_early">途中で完成しました（ステップ %1$d/%2$d の後）</string>
+<string name="info_finished_early">途中で完成</string>
+<string name="info_finished_step">ステップ %1$d/%2$d</string>
 <string name="stop_run_title">この実行を停止しますか？</string>
 <string name="stop_run_body">%1$s の間実行しています。すでに完了したノードの結果は残るため、再実行するとそこから続行できます。</string>
 <string name="stop_run_confirm">停止</string>
@@ -1513,8 +1517,8 @@
 <string name="import_needs_converting">それは %1$s のようです。これらは先に NPU 用に変換（npuforge）してから、生成された zip をインポートする必要があります。</string>
 <string name="import_is_chroma">これは Chroma のチェックポイントのようです。Nightmare はまだ実行できません。</string>
 <string name="import_is_text_encoder">このファイルはテキストエンコーダ、またはその一部です。プロンプトを読むためのもので、画像は生成しません。画像モデル本体のファイルを選んでください。</string>
-<string name="import_is_video">これは動画モデルです。独自の動画モデルはまだ追加できません。このスマートフォンで使える動画モデル：%1$s。</string>
-<string name="import_is_video_none">これは動画モデルです。独自の動画モデルはまだ追加できません。</string>
+<string name="import_is_video">これは動画モデルです。独自の動画モデルは追加できません。このスマートフォンで使える動画モデル：%1$s。</string>
+<string name="import_is_video_none">これは動画モデルです。独自の動画モデルは追加できません。</string>
 <string name="import_unknown">そのファイルが何か判別できませんでした。このアプリは、変換済み zip、.safetensors または .gguf のチェックポイント、アップスケーラー（.pth、.safetensors、.bin）をインポートできます。</string>
 <string name="models_section_anima_dit">DiT エンジン用：CivitAI の任意の Anima ファイル</string>
 <string name="models_section_anima_qnn">NPU 用に変換済み (zip)</string>

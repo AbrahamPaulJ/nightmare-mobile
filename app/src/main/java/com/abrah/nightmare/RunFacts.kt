@@ -34,6 +34,8 @@ object RunFacts {
         val hexMoss: Boolean = false,
         /** ⭐ A one-part clip's Keep colours: held or switched off; null where the switch does nothing ([com.abrah.nightmare.npu.WanParts.holds]). */
         val coloursHeld: Boolean? = null,
+        /** ⭐ [FinishNow]: "5/8", the step its picture ended after, of how many. */
+        val finished: String? = null,
     ) {
         /** ⭐ The live log's line. */
         val line: String get() = (listOfNotNull(model, where) + params).filter { it.isNotBlank() }.joinToString(" · ")
@@ -41,7 +43,7 @@ object RunFacts {
         /** ⭐ The full log's lines. */
         val full: List<String>
             get() = listOfNotNull(
-                (listOf(modelId?.let { "$model [$it]" } ?: model) + listOfNotNull(where) + params)
+                (listOf(modelId?.let { "$model [$it]" } ?: model) + listOfNotNull(where) + params + listOfNotNull(finished?.let { "finished early at step $it" }))
                     .filter { it.isNotBlank() }.joinToString(" · "),
                 engine?.let { "  engine: $it" },
                 memory.takeIf { it.isNotEmpty() }?.let { "  memory: " + it.joinToString("; ") },
@@ -88,6 +90,12 @@ object RunFacts {
     fun add(part: Part): String {
         parts += part
         return part.line
+    }
+
+    /** ⭐ [FinishNow]: the model that is drawing ended its picture after step [at] of [of]. */
+    @Synchronized
+    fun finishedEarly(at: Int, of: Int) {
+        if (parts.isNotEmpty()) parts[parts.lastIndex] = parts.last().copy(finished = "$at/$of")
     }
 
     /** ⭐ A text the report must not carry: a score sung from the lyrics, a compiled layout. */

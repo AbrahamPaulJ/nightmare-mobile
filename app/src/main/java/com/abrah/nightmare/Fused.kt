@@ -2286,7 +2286,7 @@ class SdSampler(
         )
         warnPartialLoras(ctx, p[LORAS])
         val out = when (r) {
-            is Ops.Result.Ok -> r.value
+            is Ops.Result.Ok -> r.value.also { finishedEarly(ctx, it) }
             is Ops.Result.Err -> throw OpFailure("generate", r.code, r.body)
         }
         return out.picture()
@@ -2363,7 +2363,7 @@ class SdSampler(
         )
         warnPartialLoras(ctx, p[LORAS])
         val out = when (r) {
-            is Ops.Result.Ok -> r.value
+            is Ops.Result.Ok -> r.value.also { finishedEarly(ctx, it) }
             is Ops.Result.Err -> throw OpFailure("generate", r.code, r.body)
         }
         return out.picture()
@@ -2575,6 +2575,14 @@ class SdSampler(
             engine = launch?.engine, memory = launch?.memory.orEmpty(), backend = true, dit = family.dit,
         )))
         if (launch != null) BackendProcess.notKeptForPicture()?.let { ctx.say(it) }
+    }
+
+    /** ⭐ [FinishNow]: said in the run log and kept with the picture. ⚠ Never served again from the cache: the settings ask for the whole run. */
+    private fun finishedEarly(ctx: NodeCtx, d: Ops.Decoded) {
+        val (at, of) = d.finished ?: return
+        ctx.dontCache()
+        RunFacts.finishedEarly(at, of)
+        ctx.say(ctx.text(R.string.run_finished_early, "finished early, after step %1\$d of %2\$d", at, of))
     }
 
     /** ⚠ Pure: the run log's words for [p]. [hexMoss]: only what that runner read. */
@@ -2805,7 +2813,7 @@ class SdSampler(
             scheduler = p["scheduler"]?.takeIf { it in ModelCatalog.schedulersFor(family) },
         )
         val out = when (r) {
-            is Ops.Result.Ok -> r.value
+            is Ops.Result.Ok -> r.value.also { finishedEarly(ctx, it) }
             is Ops.Result.Err -> throw OpFailure("generate", r.code, r.body)
         }
         val t0 = System.nanoTime()

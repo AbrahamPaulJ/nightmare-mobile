@@ -81,6 +81,10 @@
     <string name="run_preparing">准备中</string>
     <string name="run_decoding">解码中</string>
     <string name="cancel_run">取消</string>
+    <string name="finish_now">立即完成</string>
+    <string name="run_finished_early">已提前完成，停在第 %1$d 步，共 %2$d 步</string>
+    <string name="info_finished_early">提前完成</string>
+    <string name="info_finished_step">第 %1$d 步，共 %2$d 步</string>
     <string name="stop_run_title">停止本次运行？</string>
     <string name="stop_run_body">已运行 %1$s。已完成的节点会保留结果，再次运行会从那里继续。</string>
     <string name="stop_run_confirm">停止</string>
@@ -1499,8 +1503,8 @@
     <string name="import_needs_converting">这看起来是%1$s。这类模型需要先为 NPU 转换（npuforge），再导入生成的 zip。</string>
     <string name="import_is_chroma">这看起来是 Chroma 检查点，Nightmare 目前还无法运行。</string>
     <string name="import_is_text_encoder">这个文件是文本编码器或其中一部分：它只读取提示词，不生成图片。请选择图像模型本身的文件。</string>
-    <string name="import_is_video">这是视频模型，目前还不能添加自己的视频模型；这部手机可用的视频模型有：%1$s。</string>
-    <string name="import_is_video_none">这是视频模型，目前还不能添加自己的视频模型。</string>
+    <string name="import_is_video">这是视频模型，不能添加自己的视频模型；这部手机可用的视频模型有：%1$s。</string>
+    <string name="import_is_video_none">这是视频模型，不能添加自己的视频模型。</string>
     <string name="import_unknown">无法识别这个文件。应用可以导入转换好的 zip、.safetensors 或 .gguf 检查点，或放大模型（.pth、.safetensors 或 .bin）。</string>
     <string name="models_section_anima_dit">在 DiT 引擎上：CivitAI 上的任意 Anima 文件</string>
     <string name="models_section_anima_qnn">为 NPU 转换（zip）</string>

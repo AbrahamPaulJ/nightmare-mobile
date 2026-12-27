@@ -32,6 +32,9 @@ struct GenerationResult {
   int channels;
   int generation_time_ms;
   int first_step_time_ms;
+  // nightmare: the step the picture was ended after with "Finish now", of how many; 0 when it ran whole.
+  int finished_at = 0;
+  int steps_planned = 0;
   // Set instead of image_data when GenerationRequest::return_latent is on, i.e.
   // the sample() op. Already scaled for the VAE (latentsToVae applied), so a
   // later vae_decode feeds it straight to the decoder graph.

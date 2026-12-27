@@ -69,13 +69,15 @@ class HexMossRecordsTest {
     }
 
     /** One run of [w] whose newest model part says who made it, kept as a run keeps it. */
-    private fun kept(w: Workflow, hexMoss: Boolean): Result {
+    private fun kept(w: Workflow, hexMoss: Boolean, finished: Pair<Int, Int>? = null): Result {
         vm.updateCanvas(vm.canvas.copy(workflow = w))
         RunFacts.begin(w.graph)
         RunFacts.add(RunFacts.Part("MOSS", where = "NPU", hexMoss = hexMoss))
+        finished?.let { (at, of) -> RunFacts.finishedEarly(at, of) }
         vm.noteNodeRun(NodeRun(w.sampler().id, SdSampler.MOSS.name, Outcome.RAN, 1000, "seed 42"))
         val out = w.graph.nodes.first { it.type == MediaOutputNode.name }.id
-        val id = vm.ops.images.put(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))
+        // ⚠ A picture's id is its pixels: two that must be told apart need different ones.
+        val id = vm.ops.images.put(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { if (finished != null) eraseColor(0xFF336699.toInt()) })
         vm.keepLanded(mapOf(out to Value.Image(id, 8, 8)), w)
         until { vm.kept.any { it.imageId == id } }
         return vm.kept.first { it.imageId == id }
@@ -120,6 +122,21 @@ class HexMossRecordsTest {
         assertEquals(null, tags.cfg)
         assertTrue(tags.samplers.isEmpty())
         assertEquals("", tags.negative)
+    }
+
+    /** ⭐ TG-078 ([FinishNow]): the steps asked for stay, and beside them the step it ended after. A whole run says nothing. */
+    @Test
+    fun aPictureEndedEarlySaysAfterWhichStep() {
+        val label = app.getString(R.string.info_finished_early)
+        val early = kept(flow(), hexMoss = false, finished = 5 to 20)
+        val info = vm.detailsOf(early).toMap()
+        assertEquals("20", info["steps".knobLabel(app)])
+        assertEquals(app.getString(R.string.info_finished_step, 5, 20), info[label])
+        assertEquals("where it ran is one row, not the mark's", "NPU", info["Ran on"])
+        assertTrue("Finished early: step 5 of 20" in vm.resultPngInfo(early.id, always = true)!!.parameters)
+        val whole = kept(flow(), hexMoss = false)
+        assertFalse(label in vm.detailsOf(whole).toMap())
+        assertFalse("Finished early" in vm.resultPngInfo(whole.id, always = true)!!.parameters)
     }
 
     /** ⚠ An S25's picture looked at on an 8 Gen 1: the records follow the run, not the phone in the hand. */
