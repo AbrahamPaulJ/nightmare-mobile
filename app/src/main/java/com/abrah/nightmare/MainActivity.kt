@@ -761,7 +761,7 @@ fun HarnessScreen(
                     modes = com.abrah.nightmare.ui.stepModes(vm.runModes), modesOf = spec?.let { com.abrah.nightmare.MossModes.nameOf(it) }.orEmpty(),
                     steps = vm.runSteps, changed = vm.modeChange?.takeIf { it.first == spec?.id }?.second,
                     onMode = { vm.setRunMode(it.id, it.label) },
-                    onDownloadMode = { m -> com.abrah.nightmare.ModelCatalog.byId(m.id)?.let { askToNotify(); vm.installModel(it) } },
+                    onDownloadMode = { m -> com.abrah.nightmare.ModelCatalog.byId(m.id)?.let(vm::installModel) },
                 )
             },
             onMenu = { drawerOpen = true },
