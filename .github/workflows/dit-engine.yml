@@ -88,10 +88,11 @@ jobs:
   t-fa: { needs: which, if: "needs.which.outputs.list == 'series'", uses: ./.github/workflows/dit-sim-fa.yml }
   t-w8a8: { needs: which, if: "needs.which.outputs.list == 'series'", uses: ./.github/workflows/dit-sim-w8a8.yml }
   t-ops: { needs: which, if: "needs.which.outputs.list == 'series'", uses: ./.github/workflows/dit-sim-ops.yml }
+  t-apart: { needs: which, if: "needs.which.outputs.list == 'series'", uses: ./.github/workflows/dit-sim-apart.yml }
   t-snapref: { needs: which, if: "needs.which.outputs.list == 'series'", uses: ./.github/workflows/dit-snapref-test.yml }
   # ⚠ The run is green only when this is: publish nothing from a red run (dit-vae-cpu, 224's time and memory, stays by hand).
   may-it-be-published:
-    needs: [which, build, t-host, t-sim, t-fa, t-w8a8, t-ops, t-snapref]
+    needs: [which, build, t-host, t-sim, t-fa, t-w8a8, t-ops, t-apart, t-snapref]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

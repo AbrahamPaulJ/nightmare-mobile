@@ -1,7 +1,7 @@
 """The last job of dit-engine.yml: may this engine be published? Reads the jobs' results from NEEDS, exit 1 when a test failed or never ran."""
 import json, os, sys
 
-SIM = ["t-sim", "t-fa", "t-w8a8", "t-ops", "t-snapref"]
+SIM = ["t-sim", "t-fa", "t-w8a8", "t-ops", "t-apart", "t-snapref"]
 
 
 def problems(needs):

@@ -1,0 +1,48 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index e2e3564..d8dfb7d 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -117,7 +117,7 @@ static std::atomic<int> nm_w8a8_routed{0};
+ 
+ // nightmare (dit/166): with W8A8, an fp8 weight's INT8 tiles are kept in its own memory (matmul-ops.h). 0: made anew in every op.
+ static int              opt_w8a8_keep = 1;
+-static std::atomic<int> nm_keep_wasted{0};  // weights stored and reloaded before any op fetched them: streamed, so storing only costs
++static std::atomic<int> nm_keep_wasted{0};  // weights stored and reloaded before anything fetched them: streamed, so storing only costs
+ #define NM_KEEP_MAX_WASTED 16
+ static bool             nm_keep_allowed = true;  // dit/170
+ 
+@@ -2312,6 +2312,7 @@ static void ggml_hexagon_keep_weights(const htp_opnode & node, htp_op_desc & o)
+     int mode[2] = { -1, -1 }, tail[2] = { 0, 0 };
+     ggml_hexagon_tensor_extra * extras[2] = { nullptr, nullptr };
+     size_t first[2] = { 0, 0 }, count[2] = { 0, 0 };
++    bool   several  = false;
+     for (size_t i = 0; i < inputs.size(); i++) {
+         const ggml_tensor * t = inputs[i];
+         if (!t || t->type != GGML_TYPE_F8_E4M3) {
+@@ -2339,6 +2340,9 @@ static void ggml_hexagon_keep_weights(const htp_opnode & node, htp_op_desc & o)
+             }
+             continue;
+         }
++        // dit/299: an op whose rows take several batches fetches in all but the first what that one stored. The store has paid then, also when
++        // the weight is read again before the next op: it is no waste, and is worth it after any number of wasted ones.
++        several = inputs.size() > 1 && inputs[1] && inputs[1]->ne[1] > kp->m_chunk;
+         const size_t row = htp_mm_w8a8_keep_tail_bytes((uint32_t) w->ne[0]), offs = (size_t) ((const char *) t->data - (const char *) w->data);
+         extras[s] = extra;
+         first[s]  = offs / (32 * w->nb[1]);
+@@ -2351,7 +2355,7 @@ static void ggml_hexagon_keep_weights(const htp_opnode & node, htp_op_desc & o)
+         if (have != 0 && have != count[s]) {
+             GGML_ABORT("ggml-hex: %s is kept in INT8 in part of these columns only\n", w->name);
+         }
+-        mode[s] = have ? HTP_MM_W8A8_KEEP_FETCH : nm_keep_allowed && nm_keep_wasted.load() < NM_KEEP_MAX_WASTED ? HTP_MM_W8A8_KEEP_STORE : 0;
++        mode[s] = have ? HTP_MM_W8A8_KEEP_FETCH : nm_keep_allowed && (several || nm_keep_wasted.load() < NM_KEEP_MAX_WASTED) ? HTP_MM_W8A8_KEEP_STORE : 0;
+     }
+     if (mode[0] <= 0 && mode[1] <= 0) {
+         return;
+@@ -2367,6 +2371,7 @@ static void ggml_hexagon_keep_weights(const htp_opnode & node, htp_op_desc & o)
+             const ggml_tensor * t = inputs[s ? gate : 0], * w = t->view_src ? t->view_src : t;
+             extras[s]->kept.resize((size_t) w->ne[1] / 32, 0);
+             std::fill_n(extras[s]->kept.begin() + first[s], count[s], (uint8_t) 1);
++            extras[s]->kept_fetched |= several;
+         } else {
+             extras[s]->kept_fetched = true;
+         }

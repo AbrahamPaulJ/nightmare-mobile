@@ -1,0 +1,93 @@
+# dit/298: NM_KEEP_ENCODED keeps a picture's VAE encoding for the next render of the same context. Every picture has to be the same with it, without it, and with
+# room for one picture only; the counts say that the encoder was really skipped, and only for the same picture. Weights are fetched for the run only.
+name: dit-keep-encoded
+on:
+  workflow_dispatch:
+  push:
+    branches: ["anima-depth-control*"]
+    paths: ["backend-patches/dit/298*", "backend-patches/dit/tests/298-*/**", ".github/workflows/dit-keep-encoded.yml"]
+permissions:
+  contents: read
+env:
+  WORK: /tmp/work
+  A: backend-patches/dit/tests/294-anima-control
+  T: backend-patches/dit/tests/298-keep-encoded
+  ANIMA: https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files
+  CONTROL: https://huggingface.co/TaihoC/Anima-ControlNet-VACE-Depth/resolve/4ffaa3cf5854d5eac5b13447e043d2a8ff2cc4e7/anima-vace-depth.safetensors
+  KLEIN: https://huggingface.co/zhiyuanasad/flux2_klein_adreno/resolve/main
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: "story298-${{ github.sha }}", restore-keys: "story298-\ncli294-" }
+      - name: story, with the whole list
+        run: |
+          set -euo pipefail
+          sudo apt-get install -qq -y ninja-build ccache > /dev/null
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
+          cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          mv app/src/main/cpp/3rdparty/stable-diffusion.cpp /tmp/sd; cd "$GITHUB_WORKSPACE"
+          for p in $(grep -v '^#' backend-patches/dit/series); do
+            case "$p" in *.ggml.patch) patch -s -p1 -d /tmp/sd/ggml < "$p" ;; *.sdcpp.patch) patch -s -p1 -d /tmp/sd < "$p" ;; esac
+          done
+          g++ -std=c++17 -O1 -w -DGGML_MAX_NAME=160 -I/tmp/sd/src -I/tmp/sd/include -I/tmp/sd/ggml/include "$T/t.cpp" -Wl,--unresolved-symbols=ignore-all -no-pie -o /tmp/t && /tmp/t
+          cmake -S "$T" -B /tmp/b -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=OFF -DSD_WEBP=OFF -DSD_WEBM=OFF -DGGML_CCACHE=OFF -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON -DSD=/tmp/sd > /dev/null
+          cmake --build /tmp/b -j "$(nproc)" --target story | tail -1; mkdir /tmp/up; cp /tmp/b/story /tmp/up/
+      - uses: actions/upload-artifact@v4
+        with: { name: story, path: /tmp/up/, retention-days: 3 }
+
+  same:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [anima, klein]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: story, path: /tmp/up }
+      - name: Off, on, and on with room for one
+        run: |
+          set -euo pipefail
+          chmod +x /tmp/up/story; pip install -q pillow numpy; mkdir -p "$WORK"; TT="$GITHUB_WORKSPACE/$T"; AA="$GITHUB_WORKSPACE/$A"; P="$AA/prompt.txt"
+          if [ ${{ matrix.model }} = anima ]; then bash "$A/get.sh"; else
+            cd "$WORK"; for f in diffusion_model.gguf llm.gguf vae.safetensors; do curl -sSfL --retry 5 -o $f "$KLEIN/$f"; done
+            printf '%s  %s\n' 7d6fa5759f5a7443c0cc3dbba2bcf0978803beee9b1a967a091a50b6685f4936 diffusion_model.gguf d16827df1afc5231db8811bdc8b6ca7f4f845600f6ebca55ec0f6ae53ea8b481 llm.gguf \
+              d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5 vae.safetensors | sha256sum -c -; fi
+          cd "$WORK"; python3 - <<'X'
+          import numpy as np
+          from PIL import Image, ImageDraw
+          r = np.random.default_rng(3); pic = lambda w, h: Image.fromarray(r.integers(30, 220, (h // 32, w // 32, 3), np.uint8)).resize((w, h), Image.BICUBIC)
+          a = pic(256, 256); a.save('a.ppm'); b = a.copy(); b.putpixel((9, 9), tuple(min(255, v + 1) for v in b.getpixel((9, 9)))); b.save('a1.ppm'); pic(256, 256).save('b.ppm'); pic(256, 256).save('c.ppm')
+          pic(192, 128).save('place.ppm'); pic(128, 128).save('thing.ppm'); pic(128, 128).save('other.ppm')
+          for n, x in (('d', 60), ('e', 120)):
+              d = Image.linear_gradient('L').resize((256, 256)); ImageDraw.Draw(d).ellipse((x, 60, x + 70, 230), fill=220); d.convert('RGB').save(n + '.ppm')
+          m = Image.new('L', (256, 256), 0); m.paste(255, (64, 64, 192, 192)); m.save('m.pgm')
+          X
+          J="256 256 2"
+          if [ ${{ matrix.model }} = anima ]; then
+            export NM_ANIMA_CONTROL=$WORK/control.safetensors; M="turbo.safetensors te.safetensors vae.safetensors anima - -"; C="mask=m.pgm strength=0.8 cend=0.5 mend=0.8"
+            # the place again; another figure; another place; back; the place with one value of one pixel changed; no place at all; the place in tiles, twice
+            jobs() { printf '%s\n' "$1-1.ppm $J 5 $P init=a.ppm control=d.ppm $C" "$1-2.ppm $J 6 $P init=a.ppm control=e.ppm $C" "$1-3.ppm $J 7 $P init=b.ppm control=e.ppm $C" "$1-4.ppm $J 5 $P init=a.ppm control=d.ppm $C" \
+              "$1-5.ppm $J 5 $P init=a1.ppm control=d.ppm $C" "$1-6.ppm $J 8 $P" "$1-7.ppm $J 5 $P init=a.ppm control=d.ppm $C tile=16" "$1-8.ppm $J 9 $P init=a.ppm control=d.ppm $C tile=16"; }
+            OFF="2+0 2+0 2+0 2+0 2+0 0+0 2+0 2+0"; ON="2+0 1+1 1+1 0+2 1+1 0+0 2+0 0+2"; ONE="2+0 2+0 2+0 2+0 2+0 0+0 2+0 2+0"; N="1 2 3 4 5 6 7 8"
+          else
+            M="diffusion_model.gguf llm.gguf vae.safetensors klein - -"
+            # a new picture each time, the same place and thing; then another thing; then the place first; then the engine's own sizes
+            jobs() { printf '%s\n' "$1-1.ppm $J 5 $P ref=a.ppm,place.ppm,thing.ppm resize=0" "$1-2.ppm $J 6 $P ref=b.ppm,place.ppm,thing.ppm resize=0" "$1-3.ppm $J 7 $P ref=c.ppm,place.ppm,other.ppm resize=0" \
+              "$1-4.ppm $J 7 $P ref=place.ppm,thing.ppm resize=0" "$1-5.ppm $J 5 $P ref=a.ppm,place.ppm,thing.ppm"; }
+            OFF="3+0 3+0 3+0 2+0 3+0"; ON="3+0 1+2 2+1 0+2 2+1"; ONE="$OFF"; N="1 2 3 4 5"
+          fi
+          run() { jobs $1 | /tmp/up/story $M > $1.txt 2> $1.log || { cat $1.txt; tail -20 $1.log; exit 1; }; cat $1.txt; }
+          run off; NM_KEEP_ENCODED=8 run on; NM_KEEP_ENCODED=1 run one
+          grep -a "encoded picture" on.log | cut -c1-140; R=0
+          python3 "$TT/check.py" off.txt $OFF || R=1; python3 "$TT/check.py" on.txt $ON || R=1; python3 "$TT/check.py" one.txt $ONE || R=1
+          for i in $N; do python3 "$AA/same.py" off-$i.ppm on-$i.ppm one-$i.ppm || R=1; done
+          python3 "$AA/same.py" off-1.ppm -off-2.ppm -off-3.ppm || R=1
+          exit $R

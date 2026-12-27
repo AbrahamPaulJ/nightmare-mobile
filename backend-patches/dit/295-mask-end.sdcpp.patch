@@ -1,0 +1,20 @@
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index 91d9b01..baf8a62 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -2742,7 +2742,14 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+         if (cache_runtime.spectrum_enabled) {
+             cache_runtime.spectrum.update(denoised);
+         }
+-        if (!denoise_mask.empty() && !nm_low_step) {
++        // nightmare (dit/295): NM_MASK_END=0.8 lets the last fifth of the steps draw without the mask, over the seam it leaves.
++        // What the mask protected drifts a little then: the caller lays the given picture back over it.
++        static const double mask_end = [] {
++            const char* e = std::getenv("NM_MASK_END");
++            return e != nullptr && *e ? std::atof(e) : 1.0;
++        }();
++        const bool mask_over = mask_end < 1.0 && std::abs(step) - 1 >= mask_end * (double)steps - 1e-6;
++        if (!denoise_mask.empty() && !nm_low_step && !mask_over) {
+             denoised = denoised * denoise_mask + sampling_init_latent * (1.0f - denoise_mask);
+         }
+         if (preview_needed && sd_should_preview_denoised()) {

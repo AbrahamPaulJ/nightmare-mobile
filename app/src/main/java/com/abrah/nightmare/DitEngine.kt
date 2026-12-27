@@ -243,7 +243,13 @@ object DitEngine {
     // `GGML_HEXAGON_HMX_I8ONLY` are set: the 8s Gen 3 / 8s Gen 4 route ([BackendProcess.hmxEnv]). CI 49223728850, branch
     // `dit-115-w8a8`, byte-identical to the S25 A/B kit, where with both unset MOSS and Anima rendered the anima113
     // pictures byte for byte (`docs/ENGINE-PERF.md` §5a). ABI 111; skels v69-v81 rebuilt (`../LocalDream/dit-engine-i8hmx115`).
-    // ⭐ Current: next4 = next3 + `dit/252` and `dit/253` (Wan's blocks fused, off unless `NM_WAN_FUSED` is "1": [BackendProcess.wanFusedEnv]), `dit/280` (one
+    // ⭐ Current: next6 = next4 + `dit/291` (below v79 no value waits in a DSP register across a memory access), `dit/292` and `dit/293` (MiniMax H3's blocks fused, v75 to
+    // v81), `dit/294` to `dit/297` (a control picture for Anima and a mask's end, per request), `dit/298` (an input picture's encoding kept; off by default), `dit/299` (weights
+    // stored for INT8 go on being stored when a model runs in pieces) and `dit/300` ("Finish now": [FinishNow]). ⚠ ABI 112: the backend must be built with this `DitEngine.h`,
+    // an older engine beside it is refused. NEW skels v69 to v81; v85 keeps its old one, where the fused products are refused (`opt_arch > 81`).
+    // ⚠ The cost of 291 on a real 8 Gen 2 or 8 Gen 3 is counted on the simulator, not measured. CI 52053840893, branch `engine-next-6` (3a79ba4b); GPU 52053844346 and
+    // 52053848946 (v82), the same commit; v85 51201850555.
+    // Before it, since 1.6.488 (never released on its own): next4 = next3 + `dit/252` and `dit/253` (Wan's blocks fused, off unless `NM_WAN_FUSED` is "1": [BackendProcess.wanFusedEnv]), `dit/280` (one
     // character from a picture on MOSS-Image, [MossSnapRef]; the NPU engine only), `dit/287` (a Wan clip decoded into finished frames: 1.3 GB less at 1280x704 and
     // 5 s, the same bytes), `dit/288` (a LoRA replaced under its name no longer meets the old one's text), `dit/289` (a FLUX.2 decode in large pieces, off unless
     // `NM_VAE_DECODE_WHOLE` is set: [BackendProcess.decodeWholeEnv]) and `dit/290` (Qwen Image 2.1's tiny decoder; nothing here uses it yet). NEW skels v69 to v81 (252).
@@ -288,7 +294,7 @@ object DitEngine {
     // wrapper only: the skels are 1.6.431's, byte for byte. CI 50613999498, branch `dit-190-snapref`; GPU 50614011240 and
     // 50614021137 (v82), branch `dit-190-gpu`. ABI 111.
     private const val NPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-next4/dit-engine-abi111-next4.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi112-next6/dit-engine-abi112-next6.zip"
 
     /**
      * ⭐⭐ The Hexagon skels that go with [NPU_URL] and both GPU engines, by sha256: the files `assets/ditlibs` must hold. A dev or
@@ -297,11 +303,11 @@ object DitEngine {
      * `tools/fetch_prebuilt_assets.sh` finds it. The script and the build read this list: keep one entry a line.
      */
     internal val SKELS: Map<String, String> = mapOf(
-        "libggml-htp-v69.so" to "083db3bb36a202599e812a9d16fae70d835a7d291703c68bd41d9def1437de27",
-        "libggml-htp-v73.so" to "f2b821cde111eb5554b66bd483ce14826d2083df1a88e3a7903602bcbb96ab82",
-        "libggml-htp-v75.so" to "5981c17c7a2cbc0a84c7d0b8e300f67cf1187dacf2e0d8ebe23097915be4e283",
-        "libggml-htp-v79.so" to "9c2895581f1fcd59221c61888c0efc12bf80f245be0c5804b76895cc4621f83b",
-        "libggml-htp-v81.so" to "6394b848a398f6d869d41ceb43806b6bbf6acd2a3f95780d1c34ed28b326109c",
+        "libggml-htp-v69.so" to "9233a51add1dc9bc4e625f087893c7225c3000be91ade8bf42fa24f4bd368bcd",
+        "libggml-htp-v73.so" to "fc48a9c3940c7668dbcec327c93ff6a0c022e0022a4470785e456a53292caf6e",
+        "libggml-htp-v75.so" to "09c0c4979ca12e563ac45feb188bffbb008995c584cf84e28a911f2b1dcdeaee",
+        "libggml-htp-v79.so" to "544334cad3797622106e0cb647d95b6962bd899716078038a31699a8f5bda1fb",
+        "libggml-htp-v81.so" to "7b37e696c7e3d4ae3c43eb8ca289371e8fec204774395b8dd6e6c484f99a1b1f",
         "libggml-htp-v85.so" to "589ca1c488ffee629fca343200e0114af3e301e173317514a2606484a74a4b67",
     )
 
@@ -309,7 +315,7 @@ object DitEngine {
      * ⭐ The archive of [SKELS] on the engine's GitHub release, read by `tools/fetch_prebuilt_assets.sh`. ⚠ Skels that change while the
      * engine does not go up under a NEW name, never over the old file: every tag fetches the name it carries (v1.6.430: `ditlibs.zip`).
      */
-    internal const val SKELS_ZIP = "ditlibs-next4.zip"
+    internal const val SKELS_ZIP = "ditlibs-next6.zip"
 
     /**
      * ⭐⭐ The GPU variant ([DitGpu]): the same patch line + ggml's OpenCL backend with the Adreno kernels and `dit/067`
@@ -318,7 +324,7 @@ object DitEngine {
      * Still ABI 110. Its own tag and file name, so the stamp tells the two apart and a switch re-fetches.
      */
     private const val GPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-next4-gpu/dit-engine-abi111-next4-gpu.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi112-next6-gpu/dit-engine-abi112-next6-gpu.zip"
 
     /**
      * ⭐ The GPU variant built `-march=armv8.2-a+fp16+dotprod` (GitHub #147): the same patches, for cores without the int8
@@ -327,10 +333,10 @@ object DitEngine {
      * [GPU_URL]: a new GPU engine is built twice, the second time with that `cmake_args`.
      */
     private const val GPU_V82_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-next4-gpu-v82/dit-engine-abi111-next4-gpu-v82.zip"
-    private const val GPU_V82_BYTES = 24_198_464L
-    private const val GPU_V82_FILE_BYTES = 59_446_736L
-    private const val GPU_V82_SHA256 = "1a9652775b1596cf15a1630250addab49869f220b0a1b692b73ff5c92b01f01d"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi112-next6-gpu-v82/dit-engine-abi112-next6-gpu-v82.zip"
+    private const val GPU_V82_BYTES = 24_211_901L
+    private const val GPU_V82_FILE_BYTES = 59_472_320L
+    private const val GPU_V82_SHA256 = "7015e59fa038a76b9ba7b090c69ed7d7115c767d7c00ecda817eb8ee96c43e87"
 
     /** ⭐ Which of the two this phone runs: the GPU's wherever [DitGpu.wanted]. */
     private val gpu: Boolean get() = DitGpu.wanted()
@@ -382,13 +388,13 @@ object DitEngine {
 
     /** ⚠ The ARCHIVE's size, measured off the file that was uploaded. */
     val BYTES: Long get() = current().bytes
-    private const val NPU_BYTES = 23_545_691L
-    private const val NPU_SHA256 = "b26723c217945fa4f45c96095d1c1c69bbdb73976831d81fcdbd8e6213451ab8"
+    private const val NPU_BYTES = 23_562_248L
+    private const val NPU_SHA256 = "ec3b837ea8231586b2a79af246c1ce71fe84006836daf414f13fc01ad681e9a6"
 
     /** The unpacked `.so`, checked after extraction. */
     /** ⚠ Public so a test can build an engine fixture without the network. */
     val FILE_BYTES: Long get() = if (v82) GPU_V82_FILE_BYTES else if (gpu) GPU_FILE_BYTES else NPU_FILE_BYTES
-    private const val NPU_FILE_BYTES = 56_674_864L
+    private const val NPU_FILE_BYTES = 56_710_264L
 
     /**
      * ⭐ The GPU variant: CI 41781422175 (branch `gpu-110`), the NPU list + 067 + 080 + 081 + `085`, `opencl=true`.
@@ -410,9 +416,9 @@ object DitEngine {
     // (`dit/025`). The plain Adreno Q4_0 GEMM accumulates in half8, so every Z-Image-family model (NitroFusion 2) came out
     // a flat green frame on any GPU without the dense DP4A kernel (item 84, an 8s Gen 4; the S25 with it off).
     // CI 44389663044, branch `dit-099-engine`. Still ABI 111, the wrapper only; the NPU engine is unchanged.
-    private const val GPU_BYTES = 24_199_629L
-    private const val GPU_FILE_BYTES = 59_448_848L
-    private const val GPU_SHA256 = "8ea6b65bfa161367d58a0c17a5d790e69bf727629cb1ea371c22947a9a5a5003"
+    private const val GPU_BYTES = 24_212_412L
+    private const val GPU_FILE_BYTES = 59_474_400L
+    private const val GPU_SHA256 = "15b15c7957b8a4b69c4ebdaf86bb5bfaf32d49659a63ee20e12292cd02527860"
 
     /**
      * ⚠ A deviation from [com.abrah.nightmare.segment.Segmenter], which checks

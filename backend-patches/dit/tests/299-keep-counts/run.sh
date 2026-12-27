@@ -1,0 +1,13 @@
+#!/bin/bash
+# run.sh <ggml tree>: are INT8 weights still stored after pictures whose weights came in pieces? The host's own rule (ggml_hexagon_keep_weights) and
+# its count, taken out of ggml-hexagon.cpp, with the batches of rows its own solver chooses.
+set -e
+H=$(cd "$(dirname "$0")" && pwd); B=$(mktemp -d); S="$1/src/ggml-hexagon"; tr -d '\r' < "$S/ggml-hexagon.cpp" > $B/h.cpp
+{ grep -E '^(static .*(opt_w8a8|opt_w8a8_keep|nm_w8a8_force|nm_keep_wasted|nm_keep_allowed)[ {=]|#define NM_KEEP_MAX_WASTED)' $B/h.cpp
+  sed -n '/^struct ggml_hexagon_tensor_extra {/,/^};/p' $B/h.cpp
+  sed -n '/^static size_t ggml_hexagon_keep_tail_size(/,/^}/p' $B/h.cpp
+  sed -n '/^static void ggml_hexagon_keep_weights(/,/^}/p' $B/h.cpp; } > $B/keep.inc
+[ "$(grep -c 'drop_kept()\|HTP_MM_W8A8_KEEP_STORE\|^static size_t ggml_hexagon_keep_tail_size' $B/keep.inc)" -ge 4 ] || { echo "the host's code was not found"; exit 3; }
+cp "$H/t.cpp" $B; ${CXX:-g++} -std=c++17 -O1 -w -fpermissive -I$B -I"$1/include" -I"$S" -I"$S/htp" $B/t.cpp ${CFLAGS_EXTRA:-} -o $B/t || exit 3
+[ -z "$SYNTAX_ONLY" ] || exit 0
+$B/t

@@ -1,0 +1,62 @@
+--- a/src/model/diffusion/anima_control.hpp
++++ b/src/model/diffusion/anima_control.hpp
+@@ -8,7 +8,9 @@
+ //   NM_ANIMA_CONTROL       the branch's weights (safetensors as published)
+ //   NM_ANIMA_CONTROL_END   the share of the steps it runs for, from the first: 1 (default) all, 0.5 the first half
+ //   NM_ANIMA_CONTROL_DUMP  a folder for the parity test: the first call's input, control latent, hints and output
+-// The picture and the strength are the request's control_image and control_strength.
++// The picture and the strength are the request's control_image and control_strength. nightmare (dit/296): the end, and the
++// mask's end (dit/295), are the request's too, as extra_sample_args: nm_control_end=0.5,nm_mask_end=0.8. The environment
++// answers for a request that does not say.
+ 
+ #include <algorithm>
+ #include <cmath>
+@@ -32,10 +34,21 @@
+     inline const char* path() { return env("NM_ANIMA_CONTROL"); }
+     inline bool enabled() { return path() != nullptr; }
+ 
+-    inline double end() {
+-        const char* p = env("NM_ANIMA_CONTROL_END");
++    // nightmare (dit/296): a share of the steps, from the request's "key=value,..." or else from the environment; 1 when neither says
++    inline double share(const char* args, const char* key, const char* fallback) {
++        const std::string text = args == nullptr ? "" : args;
++        const std::string tag  = std::string(key) + "=";
++        const char* p          = env(fallback);
++        for (size_t at = 0; (at = text.find(tag, at)) != std::string::npos; at += tag.size()) {
++            if (at == 0 || text[at - 1] == ',' || text[at - 1] == ';' || text[at - 1] == ' ') {
++                p = text.c_str() + at + tag.size();
++                break;
++            }
++        }
+         return p == nullptr ? 1.0 : std::min(std::max(atof(p), 0.0), 1.0);
+     }
++    inline double end(const char* args = nullptr) { return share(args, "nm_control_end", "NM_ANIMA_CONTROL_END"); }
++    inline double mask_end(const char* args = nullptr) { return share(args, "nm_mask_end", "NM_MASK_END"); }
+     // step: one-based, negative for an evaluation between two steps
+     inline bool active(int step, size_t steps, double end) {
+         return steps > 0 && std::abs(step) - 1 < end * (double)steps - 1e-6;
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -2549,7 +2549,7 @@
+ 
+         // nightmare (dit/294): image.cpp hands the control picture's latent here
+         const bool anima_control = sd_version_is_anima(version) && AnimaControl::enabled() && !control_image.empty() && control_strength != 0.f &&
+-                                   AnimaControl::active(step, steps, AnimaControl::end());
++                                   AnimaControl::active(step, steps, AnimaControl::end(extra_sample_args));
+ 
+         auto run_condition = [&](const SDCondition& condition,
+                                  const sd::Tensor<float>* c_concat_override                 = nullptr,
+@@ -2744,11 +2744,8 @@
+         }
+         // nightmare (dit/295): NM_MASK_END=0.8 lets the last fifth of the steps draw without the mask, over the seam it leaves.
+         // What the mask protected drifts a little then: the caller lays the given picture back over it.
+-        static const double mask_end = [] {
+-            const char* e = std::getenv("NM_MASK_END");
+-            return e != nullptr && *e ? std::atof(e) : 1.0;
+-        }();
+-        const bool mask_over = mask_end < 1.0 && std::abs(step) - 1 >= mask_end * (double)steps - 1e-6;
++        const double mask_end = AnimaControl::mask_end(extra_sample_args);  // dit/296: per request
++        const bool mask_over  = mask_end < 1.0 && !AnimaControl::active(step, steps, mask_end);
+         if (!denoise_mask.empty() && !nm_low_step && !mask_over) {
+             denoised = denoised * denoise_mask + sampling_init_latent * (1.0f - denoise_mask);
+         }

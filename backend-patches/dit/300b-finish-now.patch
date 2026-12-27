@@ -1,0 +1,114 @@
+diff --git a/dit/DitEngine.cpp b/dit/DitEngine.cpp
+index af780be..c22eebb 100644
+--- a/dit/DitEngine.cpp
++++ b/dit/DitEngine.cpp
+@@ -7,6 +7,7 @@
+ #include "DitEngine.h"
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <cstdlib>
+ #include <cstring>
+ #include <limits>
+@@ -32,10 +33,17 @@ struct ActiveGeneration {
+   bool cancelled = false;
+   bool sampling = false;
+   int sampling_steps = 0;
++  int steps_done = 0;  // nightmare (dit/300): the last whole sampling step
+ };
+ 
+ ActiveGeneration g_active;
+ 
++// nightmare (dit/300), "Finish now". Asked from another thread than the one that draws, so only these two cross over: the
++// progress callback, on the drawing thread, hands the ask to stable-diffusion.cpp.
++std::atomic<bool> g_drawing{false};
++std::atomic<bool> g_finish{false};
++std::atomic<int> g_finished_at{0};
++
+ dit_log_cb g_log_cb = nullptr;
+ void *g_log_user_data = nullptr;
+ 
+@@ -116,6 +124,12 @@ void forward_progress(int step, int steps, float time, void *) {
+     // the next step boundary, so record it for the generate() return path.
+     g_active.cancelled = true;
+     if (g_active.ctx && g_active.ctx->sd) sd_cancel_generation(g_active.ctx->sd, SD_CANCEL_ALL);
++    return;
++  }
++  if (routed_steps > 0) g_active.steps_done = step;
++  // ⚠ Never over a cancel: that one throws the picture away.
++  if (g_finish.load() && !g_active.cancelled && g_active.sampling && g_active.ctx && g_active.ctx->sd) {
++    sd_cancel_generation(g_active.ctx->sd, SD_FINISH_STEP);
+   }
+ }
+ 
+@@ -374,14 +388,21 @@ bool engine_generate(dit_ctx *ctx, const dit_gen_params *params, dit_progress_cb
+ 
+   sd_image_t *images = nullptr;
+   int image_count = 0;
++  g_finished_at = 0;
++  g_finish = false;
++  g_drawing = true;
+   const bool ok = generate_image(ctx->sd, &gen, &images, &image_count);
++  g_drawing = false;
++  const bool finish_asked = g_finish.exchange(false);
++  // Asked during the last step, it changed nothing: the picture is whole.
++  if (ok && finish_asked && g_active.steps_done > 0 && g_active.steps_done < sampling_steps) g_finished_at = g_active.steps_done;
+ 
+   sd_set_progress_callback(nullptr, nullptr);
+   sd_set_preview_callback(nullptr, PREVIEW_NONE, 0, false, false, nullptr);
+   const bool cancelled = g_active.cancelled;
+   g_active = ActiveGeneration{};
+   // Clear the sticky cancel flag so the context stays usable afterwards.
+-  if (cancelled) sd_cancel_generation(ctx->sd, SD_CANCEL_RESET);
++  if (cancelled || finish_asked) sd_cancel_generation(ctx->sd, SD_CANCEL_RESET);
+ 
+   if (!ok || image_count < 1 || !images || !images[0].data) {
+     ctx->last_error = cancelled ? "cancelled" : "generate_image failed";
+@@ -701,3 +722,13 @@ extern "C" __attribute__((visibility("default"))) const dit_engine_api *dit_engi
+   if (requested_abi_version != DIT_ENGINE_ABI_VERSION) return nullptr;
+   return &g_api;
+ }
++
++// nightmare (dit/300): two symbols of their own, not two more fields of the table, so the ABI number stays and a core meets
++// an engine without them as before (dlsym answers null: no button). See include/DitEngine.h.
++extern "C" __attribute__((visibility("default"))) bool dit_engine_finish(void) {
++  if (!g_drawing) return false;
++  g_finish = true;
++  return true;
++}
++
++extern "C" __attribute__((visibility("default"))) int dit_engine_finished_at(void) { return g_finished_at; }
+diff --git a/dit/dit_engine.map b/dit/dit_engine.map
+index ff19568..a5767e4 100644
+--- a/dit/dit_engine.map
++++ b/dit/dit_engine.map
+@@ -5,6 +5,8 @@
+ {
+   global:
+     dit_engine_get_api;
++    dit_engine_finish;
++    dit_engine_finished_at;
+   local:
+     *;
+ };
+diff --git a/include/DitEngine.h b/include/DitEngine.h
+index fd96cd0..a917444 100644
+--- a/include/DitEngine.h
++++ b/include/DitEngine.h
+@@ -275,6 +275,16 @@ const dit_engine_api *dit_engine_get_api(int requested_abi_version);
+ 
+ typedef const dit_engine_api *(*dit_engine_get_api_fn)(int);
+ 
++// --- Optional, looked up by name; an engine before dit/300 has neither ---
++// Ends the picture generate() is drawing after its last whole step (the first one at the earliest): the denoised prediction
++// of that step is decoded and returned as the picture. From any thread. False when none is being drawn.
++bool dit_engine_finish(void);
++// The step the last generate() was ended after, 0 when it ran its whole schedule. Read after generate() returned.
++int dit_engine_finished_at(void);
++
++typedef bool (*dit_engine_finish_fn)(void);
++typedef int (*dit_engine_finished_at_fn)(void);
++
+ #ifdef __cplusplus
+ }
+ #endif

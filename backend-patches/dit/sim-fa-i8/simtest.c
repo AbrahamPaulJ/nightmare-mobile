@@ -61,7 +61,9 @@ static int run(uint8_t * vtcm, size_t vtcm_size, int n, int kv, int d, float amp
     }
     const double peaked = sqrt(e[0] / t[0]), flat = sqrt(e[1] / t[1]);
     const int bad = !(peaked < 0.03) || !(flat < 0.03) || !(dot > 0);
-    printf("simtest fa-i8 q %d kv %d d %d amp %.1f waves of %u parts %u bias %.2f on %u: rel-err even rows %.4f odd rows %.4f %s\n", n, kv, d, amp, (unsigned) w, (unsigned) parts, bias, (unsigned) n_bias, peaked, flat,
+    uint32_t hash = 2166136261u;  // of the output, as convtest.c: sim-apart compares two builds by it
+    for (size_t i = 0; i < (size_t) n * DV * 4; i++) hash = (hash ^ ((const uint8_t *) y)[i]) * 16777619u;
+    printf("simtest fa-i8 q %d kv %d d %d amp %.1f waves of %u parts %u bias %.2f on %u: rel-err even rows %.4f odd rows %.4f hash %08x %s\n", n, kv, d, amp, (unsigned) w, (unsigned) parts, bias, (unsigned) n_bias, peaked, flat, (unsigned) hash,
            bad ? "WRONG" : "ok");
     return bad;
 }
