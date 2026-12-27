@@ -1699,6 +1699,7 @@ class SdSampler(
         sayModel(ctx, p, w, h, wiredPicture = inputs["image"] != null)
         if (laid != null) ctx.say(ctx.text(R.string.run_moss_layout, "rendering with its layout"))
         val prompt = if (laid != null) Value.Prompt(laid, neg.text) else plain
+        checkTextOnly(ctx, p, inputs.values.any { it is Value.Image })
         // ⭐⭐ A DiT model renders whole, so it leaves here — EXCEPT an inpaint
         // one, which first needs the mask this function builds below. That
         // path rejoins at [runDitMasked] and returns before any op endpoint is
@@ -2585,6 +2586,16 @@ class SdSampler(
                 denoise = t["denoise"].takeIf { wiredPicture }, loras = t[LORAS],
             )
         }
+
+    /** ⭐ A picture wired to a model that makes pictures from a prompt alone on this chip ([ModelSpec.textOnlyOn]): refused by name, whatever wired it. */
+    private fun checkTextOnly(ctx: NodeCtx, p: Map<String, String>, picture: Boolean) {
+        val caps = DeviceProbe.caps()
+        val spec = ModelCatalog.byId(p["model"].orEmpty())?.takeIf { picture && it.textOnlyOn(caps) } ?: return
+        throw IllegalStateException(ctx.text(
+            R.string.text_only_here, "%1\$s works from a prompt alone on the %2\$s. Remove the picture, or choose another model",
+            spec.label, DeviceProbe.chipName(caps.soc),
+        ))
+    }
 
     /** ⭐ A character reference: refused by name on a chip that cannot run it, the download offered where it is missing ([SnapRef]). */
     private fun checkSnapRef(ctx: NodeCtx, node: Node, p: Map<String, String>) {

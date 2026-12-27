@@ -55,9 +55,12 @@ object QwenDecode {
     internal fun decode(stored: String?, engine: String): Int =
         stored?.split('|')?.takeIf { it.size == 2 && it[0] == engine }?.get(1)?.toIntOrNull() ?: 0
 
-    /** ⚠ Pure but for what was learned: this launch decodes on the CPU. */
-    internal fun onCpu(spec: ModelSpec?, caps: DeviceProbe.Caps, npu: Boolean = NPU_ON_V73): Boolean =
-        applies(spec, caps) && (!npu || caps.ditNoHmx || cpuLearned || trial)
+    /**
+     * ⚠ Pure but for what was learned: this launch decodes on the CPU. ⭐ [small]: it has the small decoder ([DitGpu.TAEQI21]), the one thing of
+     * Qwen's that decodes on an NPU without a right fp16 unit. ⚠ After a failure that decoder runs on the CPU, 3.4 s on the S25.
+     */
+    internal fun onCpu(spec: ModelSpec?, caps: DeviceProbe.Caps, npu: Boolean = NPU_ON_V73, small: Boolean = false): Boolean =
+        applies(spec, caps) && (!npu || (caps.ditNoHmx && !small) || cpuLearned || trial)
 
     /** ⚠ Pure: a launch with this `NM_DIT_BACKEND` decodes on the NPU (unset: everything does). */
     internal fun vaeOnNpu(backend: String?): Boolean = backend == null || "vae=HTP0" in backend

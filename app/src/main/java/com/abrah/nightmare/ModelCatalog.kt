@@ -300,6 +300,14 @@ object ModelCatalog {
         RemoteFile(HF + "Qwen/Qwen3-VL-8B-Instruct/resolve/main/tokenizer.json", "tokenizer.json", 7_032_403L),
         RemoteFile(HF + "Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors", "vae.safetensors", 675_509_688L),
     )
+    /**
+     * ⭐ Turbo's small decoder on the 8s Gen 3, 8s Gen 4 and 7 Gen 4 ([ModelSpec.qwenOnSChip], [DitGpu.TAEQI21]): a file of the model there, so the
+     * download, Repair and Delete are the model's own. ⚠ Pinned to one commit and checked by sha256: `main` can change under the app.
+     */
+    val QWEN21_TAE = RemoteFile(
+        DitGpu.TAEQI21.url, DitGpu.TAEQI21.file, DitGpu.TAEQI21.bytes,
+        sha256 = "6578b31cc5e336233a2c842eba61b56425bbcac97c7088705f7c7db93291887e",
+    )
     /** ⭐ Qwen Image 2.1's package — a DiT of either build and the VLM's vision tower (`main.cpp`, 013). */
     val QWEN21_REQUIRED = listOf("dit.gguf", "llm.gguf", "llm_vision.gguf", "vae.safetensors", "tokenizer.json")
     /** ⭐ Qwen's parts beside its DiT, for an import whose DiT may be either format. */
@@ -1479,7 +1487,7 @@ object ModelCatalog {
      * models that rendered right on the S25 forced to the v73 skel (`GGML_HEXAGON_ARCH=73`, the app's
      * below-v79 env plus `SWIGLU` on the CPU, `docs/DEVICES.md` §3b): Z-Image Turbo's Q4_0 build,
      * FLUX.2 Klein 9B, Anima Turbo 1.1, Iris 3B Turbo (and Klein 4B's Q4_0, below). ⚠ NOT Krea 2 (the v73 skel faults in a matmul whose
-     * activation rows pass 64 KB), the Qwen Image 2.1 base (Turbo opened on the 8 Gen 2 and 7+ Gen 3, [QwenDecode]), Wan, imports or the
+     * activation rows pass 64 KB), the Qwen Image 2.1 base (Turbo opened on the 8 Gen 2 and 7+ Gen 3, [QwenDecode], and on the 8s chips, [ModelSpec.qwenOnSChip]), Wan, imports or the
      * edit flow (not run). Klein 4B's Q4_0 since 1.6.257: a tester's import of one rendered on a real 8s Gen 4.
      */
     const val DIT_V73_MIN_ARCH = 73
@@ -2129,13 +2137,22 @@ object ModelCatalog {
         // phone with both holds the 6.6 GB of parts twice (FUSE has no links; [CustomModels.ditPartsPlan]).
         // ⚠ Turbo was distilled on its own 8 sigmas; the engine sends sd.cpp's shift 3, which looked the same
         // on the S25 (one prompt). The exact schedule needs an ABI 107 engine.
-        dit(
-            "qwen_image_2_1_turbo", "Qwen Image 2.1 Turbo", Family.QWEN21, QWEN21, steps = 8,
-            prompt = "a lovely cat holding a sign that says 'Qwen Image 2.1',",
-            ownDitParts = true,
-            minArch = DIT_V73_MIN_ARCH,  // ⭐ the 8 Gen 2 family, experimental ([ModelSpec.v73ExperimentalOn]); its decode: [QwenDecode]
-            files = listOf(QWEN21_TURBO_Q4) + QWEN21_SHARED,
-        ),
+        run {
+            val turbo = listOf(QWEN21_TURBO_Q4) + QWEN21_SHARED
+            val small = turbo + QWEN21_TAE
+            dit(
+                "qwen_image_2_1_turbo", "Qwen Image 2.1 Turbo", Family.QWEN21, QWEN21, steps = 8,
+                prompt = "a lovely cat holding a sign that says 'Qwen Image 2.1',",
+                ownDitParts = true,
+                files = turbo,
+                builds = listOf(
+                    // ⭐ Every other phone; the 8 Gen 2 family experimental ([ModelSpec.v73ExperimentalOn]), its decode: [QwenDecode].
+                    Build(TIER_DIT, "", turbo.sumOf { it.bytes }, DIT_V73_MIN_ARCH, ditVtcmFloor(DIT_V73_MIN_ARCH), files = turbo),
+                    // ⭐ The 8s Gen 3, 8s Gen 4 and 7 Gen 4, experimental: the same files and the small decoder ([ModelSpec.qwenOnSChip]).
+                    Build(TIER_DIT, "", small.sumOf { it.bytes }, DIT_V73_MIN_ARCH, ditVtcmFloor(DIT_V73_MIN_ARCH), files = small, fp16WrongOnly = true),
+                ),
+            )
+        },
     )
 
     /**

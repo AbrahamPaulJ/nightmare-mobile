@@ -168,10 +168,10 @@ open class RecommendedScreenshotTest {
         }
     }
 
-    /** ⭐ GitHub #226: Qwen Image 2.1 under "Not for this phone" on an 8s Gen 3 names that chip, and says nothing of how it runs. */
+    /** ⭐ GitHub #226: on an 8s Gen 3 Qwen Image 2.1 Turbo is offered as experimental; the base, under "Not for this phone", names that chip and says nothing of how it runs. */
     @Test
     @Config(qualifiers = "+h1500dp")
-    fun qwenOnAnSChipSaysItDoesNotRunThere() {
+    fun qwenOnAnSChipOffersTurboAlone() {
         val s8 = DeviceProbe.Caps(73, 4, true, "SM8635", ramBytes = 11L shl 30)
         try {
             DeviceProbe.measuredForTest(s8)
@@ -186,11 +186,12 @@ open class RecommendedScreenshotTest {
                     )
                 })
             }
-            rule.onNodeWithText(text(R.string.mb_section_unsupported, 2)).performClick()
+            rule.onNodeWithText(text(R.string.mb_section_unsupported, 1)).performClick()
             rule.waitForIdle()
-            assertEquals(2, count(text(R.string.not_on_chip, "8s Gen 3")))
+            assertEquals(1, count(text(R.string.not_on_chip, "8s Gen 3")))
+            assertEquals(1, count(text(R.string.wan_int8_experimental, "8s Gen 3")))
             assertEquals(0, count(text(R.string.dit_i8_hmx, "8s Gen 3")))
-            assertEquals(0, count("8 Gen 2+"))
+            assertEquals(1, count("8 Gen 2+"))
             capture("models-qwen-8s")
         } finally {
             DeviceProbe.measuredForTest(null)

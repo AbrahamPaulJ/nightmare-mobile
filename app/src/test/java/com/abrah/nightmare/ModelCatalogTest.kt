@@ -374,8 +374,9 @@ class ModelCatalogTest {
         assertEquals(16, BackendProcess.vaeTile(klein9))
         // ⭐ GitHub #167: MOSS (the FLUX.2 VAE) died the same way, image to image at 640x832 on an S25 Ultra.
         assertEquals(16, BackendProcess.vaeTile(ModelCatalog.byId("moss_image")))
-        // ⭐ GitHub #143: Qwen decodes on the CPU on a known v73 chip without a right fp16 unit ([QwenDecode]).
+        // ⭐ GitHub #143: Qwen decodes on the CPU on a known v73 chip without a right fp16 unit ([QwenDecode]), but for the small decoder.
         val qwen = ModelCatalog.byId("qwen_image_2_1_turbo")
+        assertEquals(false, BackendProcess.v73CpuVae(qwen, DeviceProbe.Caps(73, 8, measured = true, soc = "SM8635"), small = true))
         assertEquals(true, BackendProcess.v73CpuVae(qwen, DeviceProbe.Caps(73, 8, measured = true, soc = "SM8635")))
         assertEquals(false, BackendProcess.v73CpuVae(qwen, DeviceProbe.Caps(73, 8, measured = true, soc = "SM8550")))
         assertEquals(false, BackendProcess.v73CpuVae(qwen, DeviceProbe.Caps(75, 8, measured = true, soc = "SM8650")))
@@ -636,7 +637,12 @@ class ModelCatalogTest {
         }
         assertEquals(ModelCatalog.QWEN21_SHARED, turbo.files.drop(1))
         assertEquals(ModelCatalog.QWEN21_REQUIRED.sorted(), turbo.requiredFiles.sorted())
-        assertEquals(turbo.files.sumOf { it.bytes }, turbo.builds.single().bytes)
+        // ⭐ ...and a second build of the same files and the small decoder, which no chip but the 8s ones and the 7 Gen 4 takes ([QwenSChipTest]).
+        val (plain, small) = turbo.builds
+        assertEquals(turbo.files, plain.files)
+        assertEquals(turbo.files + ModelCatalog.QWEN21_TAE, small.files)
+        for (b in turbo.builds) assertEquals(b.files.sumOf { it.bytes }, b.bytes)
+        assertEquals(plain, turbo.best)
         // ⚠ The base keeps its id and its two builds: flows and installs made before point at it.
         assertEquals(2, ModelCatalog.byId("qwen_image_2_1")!!.builds.size)
     }

@@ -500,6 +500,8 @@ fun Recipe.runsOn(spec: com.abrah.nightmare.ModelSpec): Boolean {
     }
     // ⭐ A Fill model runs only where there is a mask ([ModelSpec.fill], GitHub #183).
     if (spec.fill && !wantsMask) return false
+    // ⭐ ...and never a model that makes pictures from a prompt alone on this chip ([com.abrah.nightmare.ModelSpec.textOnlyOn], GitHub #226).
+    if (wantsMask && spec.textOnlyOn(com.abrah.nightmare.DeviceProbe.caps())) return false
     return !wantsMask || com.abrah.nightmare.SdSampler.canInpaint(spec.family)
 }
 

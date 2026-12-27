@@ -246,7 +246,7 @@ object DitEngine {
     // ⭐ Current: next4 = next3 + `dit/252` and `dit/253` (Wan's blocks fused, off unless `NM_WAN_FUSED` is "1": [BackendProcess.wanFusedEnv]), `dit/280` (one
     // character from a picture on MOSS-Image, [MossSnapRef]; the NPU engine only), `dit/287` (a Wan clip decoded into finished frames: 1.3 GB less at 1280x704 and
     // 5 s, the same bytes), `dit/288` (a LoRA replaced under its name no longer meets the old one's text), `dit/289` (a FLUX.2 decode in large pieces, off unless
-    // `NM_VAE_DECODE_WHOLE` is set: [BackendProcess.decodeWholeEnv]) and `dit/290` (Qwen Image 2.1's tiny decoder; nothing here uses it yet). NEW skels v69 to v81 (252).
+    // `NM_VAE_DECODE_WHOLE` is set: [BackendProcess.decodeWholeEnv]) and `dit/290` (Qwen Image 2.1's tiny decoder, [DitGpu.TAEQI21]: Turbo on the 8s chips). NEW skels v69 to v81 (252).
     // ⚠ `dit/291` is NOT in it: its cost on a phone is not measured. ⚠ v85 keeps its old skel: `NM_SNAPREF_MASK` there ([SnapRef.env]), and 252 is refused.
     // CI 51872285221, branch `engine-next-4-release` (3646ea04); GPU 51872301969 and 52017262158 (v82), the same commit; v85 51201850555. ABI 111.
     // Before it, since 1.6.487: next3 = comb250 + `dit/270` to `dit/272` (SnapRef on Anima at a strength other than 1 without the mask: 37.7 s for 47.0 on the S25,

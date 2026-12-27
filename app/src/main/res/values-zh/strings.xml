@@ -719,7 +719,7 @@
     <string name="models_family_anima">每个约 4.3 GB，解包时约需 9 GB 可用空间。速度较慢，每张图片约 80 秒。渲染时请关闭其他应用并使用 Wi-Fi。</string>
     <string name="models_family_flux2">Klein 4B 约 6.7 GB（8 Gen 2、8s Gen 3、8s Gen 4 上 5.1 GB，8 Gen 3 上 6.9 GB），所有骁龙芯片都能运行（8 Gen 2 以下用 GPU）。Klein 9B 约 10.7 GB 且更慢，需要 8 Gen 2 或更新芯片。编辑照片需要 8 Gen 3 或更新芯片。尺寸可在 512 到 2048 之间选择。请使用 Wi-Fi。</string>
     <string name="models_family_zimage">8 Elite 或更新芯片上约 8.8 GB；8 Gen 3 和 8 Gen 2 上为更小的 Q4_0 版本。请使用 Wi-Fi。</string>
-    <string name="models_family_qwen">约 10.8 GB。支持 8 Gen 3 或更新芯片；Turbo 也支持 8 Gen 2 和 7+ Gen 3（实验性）。可编辑和生成，速度比 FLUX.2 慢。请使用 Wi-Fi。</string>
+    <string name="models_family_qwen">约 10.8 GB。支持 8 Gen 3 或更新芯片；Turbo 也支持 8 Gen 2、7+ Gen 3、8s Gen 3、8s Gen 4 和 7 Gen 4（实验性）。可编辑和生成，速度比 FLUX.2 慢。请使用 Wi-Fi。</string>
     <string name="models_family_krea">约 9.5 GB。12 GB 及以上内存的手机，8 Gen 3 或更新芯片。在 12 GB 手机上分段运行。支持文生图、图生图和局部重绘，不能编辑。请使用 Wi-Fi。</string>
     <string name="models_family_animadit">约 3.2 GB。下载 Anima 官方 4.2 GB 文件并在手机上转换，安装时需要约 7.5 GB 可用空间。8 Elite 上 1024² 每张图片约半分钟，支持 512 起的任意尺寸。需要 8 Gen 1 或更新芯片（8 Gen 1 上 512x768 约 1 分钟）。不是编辑模型。请使用 Wi-Fi。</string>
     <string name="models_family_iris">约 5.8 GB。下载 speridlabs 官方的 6 GB 文件并在手机上转换，因此安装时需要约 10 GB 可用空间。在 8 Elite 上 1024x1024 每张约 1 分钟。无 VAE。仅支持训练时的尺寸（每张约 100 万像素）。8 Gen 2 或更新。仅文生图。请使用 Wi-Fi。</string>
@@ -793,6 +793,8 @@
     <string name="wan_gen1_note">在 %1$s 上为实验性功能：用文字或图片生成最长 %2$s 秒的视频，已在另一台模拟其运行方式的手机上测试，尚未在真机上测试。首个视频会额外生成 5.1 GB 的 NPU 模型副本</string>
     <string name="moss_experimental">在 %1$s 上为实验性功能：尚未在真机上运行过</string>
     <string name="wan_int8_blocked">在 %1$s 上生成 Wan 视频需要 NPU 的 8 位模式，而此手机上该模式已关闭或未通过检查</string>
+    <string name="int8_blocked">%1$s 需要 NPU 的 8 位模式，而此手机上该模式已关闭或未通过检查</string>
+    <string name="text_only_here">在 %2$s 上，%1$s 只能根据提示词生成图片。请移除图片，或选择其他模型</string>
     <string name="video_fp16_blocked">%1$s 需要 NPU 的 16 位模式，而此手机上该模式会给出错误结果</string>
     <string name="run_hmx_wrong_stop">此手机上 NPU 的矩阵单元未通过检查，而 %1$s 没有其他运行方式</string>
     <string name="test_npu">测试 NPU</string>
@@ -1712,7 +1714,7 @@
     <string name="dit_gpu">用 GPU 运行 DiT 模型</string>
     <string name="dit_gpu_hint">FLUX.2 Klein 4B 在图形芯片（Adreno）上生成，而不是 NPU。比 8 Gen 2 更旧的手机无论此开关如何都会对 Klein 4B 使用它：在那里它取代 CPU，CPU 每张图最多要 20 分钟。会下载第二个引擎（23 MB）和 Q4_0 模型。比能用的 NPU 慢；生成时屏幕仍可操作。在 8s Gen 3、8s Gen 4 和 7 Gen 4 上，FLUX.2 Klein 4B 使用 NPU，除非在该模型的“运行于”里选 GPU。</string>
     <string name="dit_taesd">快速解码器</string>
-    <string name="dit_taesd_hint">用一个很小的解码器把完成的图片转成像素，1024x1024 约 15 秒，接近完整解码器。用于在 GPU 上运行的模型，以及 8s Gen 3、8s Gen 4 和 7 Gen 4 上的 Z-Image 和 Anima。关闭则使用模型的完整解码器，在那里需要几分钟。</string>
+    <string name="dit_taesd_hint">用一个很小的解码器把完成的图片转成像素，1024x1024 约 15 秒，接近完整解码器。用于在 GPU 上运行的模型，以及 8s Gen 3、8s Gen 4 和 7 Gen 4 上的 Z-Image、Anima 和 Qwen Image 2.1 Turbo。关闭则使用模型的完整解码器，在那里需要几分钟。</string>
     <string name="speed_title">速度</string>
     <string name="speed_note">用少许细节换取更短的生成时间。</string>
     <string name="dit_spectrum">预测部分步骤（Anima、MOSS-Image，8 步及以上）</string>

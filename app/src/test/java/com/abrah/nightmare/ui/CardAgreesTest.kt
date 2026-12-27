@@ -67,8 +67,13 @@ class CardAgreesTest {
         val turbo = ModelCatalog.byId("qwen_image_2_1_turbo")!!
         for ((soc, name) in listOf("SM8635" to "8s Gen 3", "SM8735" to "8s Gen 4", "SM7750" to "7 Gen 4")) {
             val caps = DeviceProbe.Caps(73, 4, measured = true, soc = soc, ramBytes = 16L shl 30)
-            assertEquals(soc, V73_FP16_LABEL, modelChipLabel(turbo, caps))
-            assertEquals(soc, Refusal(R.string.not_on_chip, listOf(name)), cardLine(row(turbo, caps), caps))
+            assertEquals(soc, "8 Gen 2+", modelChipLabel(turbo, caps))
+            assertEquals(soc, Refusal(R.string.wan_int8_experimental, listOf(name)), cardLine(row(turbo, caps), caps))
+            // ⭐ The base model stays closed there.
+            val base = ModelCatalog.byId("qwen_image_2_1")!!
+            assertNull(soc, base.buildFor(caps))
+            assertEquals(soc, "8 Gen 3+", modelChipLabel(base, caps))
+            assertEquals(soc, Refusal(R.string.not_on_chip, listOf(name)), cardLine(row(base, caps), caps))
         }
         for ((soc, arch) in listOf("SM8550" to 73, "SM7675" to 73, "SM8650" to 75)) {
             val caps = DeviceProbe.Caps(arch, 8, measured = true, soc = soc, ramBytes = 16L shl 30)
