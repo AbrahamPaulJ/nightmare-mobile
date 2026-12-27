@@ -3181,11 +3181,16 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         try {
         return executor.run(
             Graph(nodes),
-            onStart = onStart,
+            onStart = { id, type ->
+                RunWakeLock.moved("$id starts")
+                onStart(id, type)
+            },
             onPhase = onPhase,
             onValue = onValue,
             onPreview = onPreview,
             onProgress = { id, step, total ->
+                // ⭐ A long run keeps the CPU awake for as long as it moves, not for its first hour alone.
+                RunWakeLock.moved("$id $step/$total")
                 sink.progress(step to total)
                 onProgress(id, step, total)
             },

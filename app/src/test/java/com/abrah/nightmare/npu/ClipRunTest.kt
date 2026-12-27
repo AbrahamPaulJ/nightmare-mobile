@@ -49,6 +49,7 @@ class ClipRunTest {
     private var reachable = true
     private var relaunches = 0
     private var onVideo: (raw: File) -> Unit = {}
+    private var onSteps: ((Ops.Progress) -> Unit) -> Unit = {}
     /** Frames the engine says it made beyond the ones in its file. */
     private var tooMany = 0
 
@@ -70,6 +71,7 @@ class ClipRunTest {
                 val pcm = File("$out.pcm").takeIf { sampleMethod == "euler" }?.apply {
                     writeBytes(ByteBuffer.allocate(20 + 4 * 480).order(ByteOrder.LITTLE_ENDIAN).put("NMA1".toByteArray()).putInt(48000).putInt(1).putLong(480).array())
                 }
+                onSteps(onProgress)
                 onVideo(File(out))
                 return Ops.Result.Ok(Ops.Clip(out, frames + tooMany, width, height, fps, 1L, audioPath = pcm?.path))
             }
@@ -101,6 +103,27 @@ class ClipRunTest {
     }
 
     private fun promised() = warned.any { "frames are kept for a day" in it }
+
+    /**
+     * ⭐ The hold on the CPU was one hour for a whole Run, and a clip in parts takes longer: with the screen off the phone slept in the
+     * middle of it. ⚠ An engine that hangs says its last step over and over: that is no progress, and the phone may sleep.
+     */
+    @Test
+    fun aLongClipKeepsTheCpuAwakeWhileItMovesAndAHungOneDoesNot() {
+        com.abrah.nightmare.RunWakeLock.resetForTest()
+        fun minutes(n: Long) = org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(n))
+        val held = mutableListOf<Boolean>()
+        onSteps = { tell ->
+            for (s in 1..3) { minutes(50); tell(Ops.Progress(s, 4, 0L)) }
+            minutes(50)
+            held += com.abrah.nightmare.RunWakeLock.heldForTest()
+            repeat(3) { tell(Ops.Progress(3, 4, 0L)); minutes(5) }
+            held += com.abrah.nightmare.RunWakeLock.heldForTest()
+        }
+        run()
+        assertEquals("200 minutes in and moving, then over an hour at one step", listOf(true, false), held)
+        assertFalse("given back at the end", com.abrah.nightmare.RunWakeLock.heldForTest())
+    }
 
     @Test
     fun aRunThatStopsBeforeTheClipLeavesItsFramesToTheNext() {

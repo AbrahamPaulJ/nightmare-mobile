@@ -11,7 +11,7 @@ import android.os.PowerManager
  * 4 mins". The foreground service keeps the process alive but not the CPU awake, so with the
  * screen off the phone slept and the render waited. A PARTIAL lock: the screen still turns off.
  * ⚠ Counted, so a nested run (a batch calling [HarnessOps.runWorkflow] per item) holds one lock;
- * ⚠ capped at [MAX_MS] so a hung run cannot drain the battery overnight.
+ * ⚠ capped at [MAX_MS] so a hung run cannot drain the battery overnight; one that moves is held on ([moved]).
  * ⚠ A download needs it most between two tries ([ModelInstaller]): the pause is slept on a clock that stops with the CPU,
  * and with the connection gone no packet comes in to wake it.
  */
@@ -19,6 +19,8 @@ object RunWakeLock {
     private const val MAX_MS = 60 * 60 * 1000L
     private var lock: PowerManager.WakeLock? = null
     private var holders = 0
+    private var lastStep: String? = null
+    private var movedAt = 0L
 
     @Synchronized
     fun begin(context: Context) {
@@ -42,6 +44,23 @@ object RunWakeLock {
         lock?.let { held -> runCatching { held.acquire(MAX_MS) } }
     }
 
+    /**
+     * ⭐ A run got to [step] ("v pose 3/49"): held for [MAX_MS] from here. ⚠ Only a step it had not just told: an engine that says the
+     * same one over and over is not getting on, and lets the phone sleep. ⚠ A clip in parts passes the hour with one Run, and the
+     * phone slept in the middle of it with the screen off. At most one renewal a minute: a tracked video tells every frame.
+     */
+    @Synchronized
+    fun moved(step: String) {
+        if (step == lastStep) return
+        lastStep = step
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (movedAt != 0L && now - movedAt < MOVED_TICK_MS) return
+        movedAt = now
+        renew()
+    }
+
+    private const val MOVED_TICK_MS = 60_000L
+
     @Synchronized
     fun end() {
         if (holders == 0) return
@@ -49,6 +68,8 @@ object RunWakeLock {
         if (holders > 0) return
         runCatching { lock?.takeIf { it.isHeld }?.release() }
         lock = null
+        lastStep = null
+        movedAt = 0L
     }
 
     /** ⚠ Tests only. */
@@ -59,6 +80,8 @@ object RunWakeLock {
     @Synchronized
     internal fun resetForTest() {
         holders = 0
+        lastStep = null
+        movedAt = 0L
         runCatching { lock?.takeIf { it.isHeld }?.release() }
         lock = null
     }
