@@ -26,6 +26,18 @@ object WanParts {
     val KNOBS = setOf(PARTS, PART_PROMPTS, KEEP_COLOURS)
 
     /**
+     * ⭐⭐ MiniMax H3's parts go on from LATENTS (`dit/301`, engine interface 113; measured 2026-12-28): the last [HELD] frames of a part, picture
+     * and sound, are the first ones of the next and are held through every step. So a later part shows its frames from [HELD] on, and
+     * takes no start picture. It happens by itself: every part but the last is asked for its latents, and when part 1 comes back without
+     * them (an older engine) the film is joined as Wan's are. ⚠ [KEEP_COLOURS] does nothing then: it changes frames, and the next part does
+     * not start from frames, so every join would show a step. The wall of the test clip did not drift without it.
+     */
+    const val HELD = 5
+
+    /** ⚠ Pure: the frames of a film of [parts] parts of [frames] each: a later part repeats one frame of the film, or [HELD] when it [goesOn]. */
+    fun filmFrames(parts: Int, frames: Int, goesOn: Boolean): Int = frames + (parts - 1) * (frames - if (goesOn) HELD else 1)
+
+    /**
      * ⭐ Pure: whether [KEEP_COLOURS] has anything to do on a [type] node's clip: always with several parts, and with one
      * part only on the 5B's node when a [picture] starts it. ⚠ The 14B, the NSFW 1.3B and MiniMax H3 were not measured
      * with one part, so theirs stays as the model made it. ⚠ Turbo was; with FastWan, on the same node, it was not.

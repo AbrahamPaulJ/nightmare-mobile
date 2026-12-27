@@ -1125,6 +1125,8 @@ object Ops {
         val serverMs: Long,
         /** ⭐ MiniMax H3's soundtrack beside the frames (backend 050): "NMA1", int32 LE rate and channels, int64 frames, f32. */
         val audioPath: String? = null,
+        /** ⭐ Where the clip's last latents are (`keepLatents`), or null when the engine left none: it is older than interface 113. */
+        val latentsPath: String? = null,
     )
 
     /**
@@ -1161,6 +1163,12 @@ object Ops {
          * engine reads `NM_DIT_FLOW_SHIFT` for pictures only.
          */
         flowShift: Double? = null,
+        /**
+         * ⭐ MiniMax H3 (backend 060): a file the clip's last picture and sound latents go to, and such a file of the clip before, whose last
+         * [com.abrah.nightmare.npu.WanParts.HELD] frames are this clip's first. ⚠ [continueLatents] never with [startPng]: refused.
+         */
+        keepLatents: String? = null,
+        continueLatents: String? = null,
     ): Result<Clip> {
         val body = JSONObject()
             .put("prompt", prompt)
@@ -1187,6 +1195,10 @@ object Ops {
                     put("image", android.util.Base64.encodeToString(startPng, android.util.Base64.NO_WRAP))
                 }
                 if (controlVideo != null) put("control_video", controlVideo)
+                if (keepLatents != null) put("keep_latents", keepLatents)
+                if (continueLatents != null) {
+                    put("continue_latents", continueLatents).put("continue_frames", com.abrah.nightmare.npu.WanParts.HELD)
+                }
                 if (refPng != null) {
                     put("ref_image", android.util.Base64.encodeToString(refPng, android.util.Base64.NO_WRAP))
                 }
@@ -1227,6 +1239,7 @@ object Ops {
                 j.optString("path", out), j.optInt("frames"), j.optInt("width"), j.optInt("height"),
                 j.optInt("fps", fps), j.optLong("generation_time_ms"),
                 audioPath = j.optString("audio_path").takeIf { it.isNotEmpty() },
+                latentsPath = j.optString("latents_path").takeIf { it.isNotEmpty() },
             )
         )
     }

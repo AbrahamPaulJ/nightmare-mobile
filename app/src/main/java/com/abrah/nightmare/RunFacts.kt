@@ -34,6 +34,8 @@ object RunFacts {
         val hexMoss: Boolean = false,
         /** ⭐ A one-part clip's Keep colours: held or switched off; null where the switch does nothing ([com.abrah.nightmare.npu.WanParts.holds]). */
         val coloursHeld: Boolean? = null,
+        /** ⭐ Its parts went on from each other's latents ([com.abrah.nightmare.npu.WanParts.HELD]), where Keep colours does nothing. */
+        val partsWentOn: Boolean = false,
         /** ⭐ [FinishNow]: "5/8", the step its picture ended after, of how many. */
         val finished: String? = null,
         /** ⭐ Words the app put into the prompt itself ([PoseWords]). */
@@ -102,6 +104,12 @@ object RunFacts {
     @Synchronized
     fun finishedEarly(at: Int, of: Int) {
         if (parts.isNotEmpty()) parts[parts.lastIndex] = parts.last().copy(finished = "$at/$of")
+    }
+
+    /** ⭐ The clip that is made joins its parts by their latents ([com.abrah.nightmare.npu.WanParts.HELD]). */
+    @Synchronized
+    fun partsWentOn() {
+        if (parts.isNotEmpty()) parts[parts.lastIndex] = parts.last().copy(partsWentOn = true)
     }
 
     /** ⭐ [PoseWords]: the model that is drawing was told [words] as well. */

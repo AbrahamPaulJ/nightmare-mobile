@@ -261,10 +261,15 @@ object AudioMux {
      * ⚠ Those samples were cut until 1.6.489: a word that began in them lost its first sound (the "f" of "favourite", 2026-12-27).
      * ⭐ The new part begins with near silence: the room tone from before the join is added over it ([JoinTone]).
      *
+     * ⭐ [again] pictures above 0: the part goes on from the latents of the one before ([WanParts.HELD]), so its first [again] pictures, from
+     * [firstFrame] on, are the film's last ones and BOTH hold the same sound there. The old one stays until [CROSS_S] before its end and
+     * goes over in a straight line, the two adding to 1: faded as above it was up to 6 dB louder for a moment. No tone: there is no hole.
+     * ⚠ That sound begins at a 25 ms step of the engine, not at the picture ([heldStart]): laid by the picture it was 8.3 ms off itself.
+     *
      * ⚠ [fmt] holds "rate channels frames part framesBefore" of what [into] holds, written last. A run stopped anywhere in here, or before
      * the caller marked the part as done, joins it again: [into] is trimmed back, and its end put back as it was before the mix ([tailOf]).
      */
-    fun appendPart(pcm: File, into: File, fmt: File, firstFrame: Int, fps: Int, part: Int) {
+    fun appendPart(pcm: File, into: File, fmt: File, firstFrame: Int, fps: Int, part: Int, again: Int = 0) {
         val bytes = pcm.readBytes()
         if (bytes.size < 20 || String(bytes, 0, 4, Charsets.US_ASCII) != "NMA1") return
         val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
@@ -273,10 +278,14 @@ object AudioMux {
         val channels = b.int
         val frames = minOf(b.long, ((bytes.size - 20) / 4 / channels.coerceAtLeast(1)).toLong())
         val perSecond = fps.coerceAtLeast(1)
-        val start = (rate.toLong() * firstFrame + perSecond / 2) / perSecond
+        fun at(picture: Int) = (rate.toLong() * picture + perSecond / 2) / perSecond
+        val start = if (again > 0) heldStart(firstFrame, perSecond, rate) else at(firstFrame)
         val was = runCatching { fmt.readText().trim().split(' ').map { it.toLong() } }.getOrDefault(emptyList())
         val held = (if (was.getOrNull(3) == part.toLong()) was.getOrNull(4) else was.getOrNull(2)) ?: 0L
-        val lap = (held - start).coerceIn(0L, frames)
+        // ⚠ The sound that is there can end before the last picture does (56 frames: 8.3 ms) or after it: over at the earlier of the two.
+        val lap = ((if (again > 0) minOf(held, at(firstFrame + again)) else held) - start).coerceIn(0L, frames)
+        // Where in the shared stretch the old sound begins to go.
+        val stays = if (again > 0) (lap - (rate * CROSS_S).toLong()).coerceAtLeast(0) else 0L
         val frame = channels * 4
         val tail = tailOf(into)
         java.io.RandomAccessFile(into, "rw").use { f ->
@@ -291,14 +300,14 @@ object AudioMux {
             val pastFrom = (start - JoinTone.before(rate)).coerceAtLeast(0)
             val past = FloatArray(((start - pastFrom) * channels).toInt())
             if (held > pastFrom) floats(read(pastFrom, minOf(held, start) - pastFrom), 0).copyInto(past)
-            val tone = JoinTone.of(past, floats(bytes, 20, (minOf(frames, JoinTone.after(rate).toLong()) * channels).toInt()), rate, channels)
+            val tone = if (again > 0) null else JoinTone.of(past, floats(bytes, 20, (minOf(frames, JoinTone.after(rate).toLong()) * channels).toInt()), rate, channels)
             // ⚠ The tone comes in before the join: the end that is kept begins there too.
-            val from = (start - (tone?.lead ?: 0)).coerceAtLeast(0)
+            val from = (start + stays - (tone?.lead ?: 0)).coerceAtLeast(0)
             if (held > from) read(from, held - from).let { if (kept?.size != it.size) writeTail(tail, held, it) }
             if (lap > 0) {
-                val end = read(start, lap)
-                mixInto(end, bytes, 20, rate, channels)
-                f.seek(start * frame); f.write(end)
+                val end = read(start + stays, lap - stays)
+                if (again > 0) crossInto(end, bytes, 20 + (stays * frame).toInt(), channels) else mixInto(end, bytes, 20, rate, channels)
+                f.seek((start + stays) * frame); f.write(end)
             }
             // ⚠ A gap before it (the part before had no sound, or less of it) is silence; an old end past this part's is cut.
             f.setLength((start + lap) * frame)
@@ -336,6 +345,30 @@ object AudioMux {
             }
         }
     }
+
+    /** ⚠ Pure: [end]'s float32 samples go over into [next]'s from [at] on in a straight line, the two always adding to 1. */
+    internal fun crossInto(end: ByteArray, next: ByteArray, at: Int, channels: Int) {
+        val a = ByteBuffer.wrap(end).order(ByteOrder.LITTLE_ENDIAN)
+        val b = ByteBuffer.wrap(next).order(ByteOrder.LITTLE_ENDIAN)
+        val n = end.size / 4 / channels
+        for (i in 0 until n) {
+            val come = (i + 0.5f) / n
+            for (c in 0 until channels) {
+                val k = (i * channels + c) * 4
+                a.putFloat(k, a.getFloat(k) * (1f - come) + b.getFloat(at + k) * come)
+            }
+        }
+    }
+
+    /** ⚠ Pure: the sample a part that goes on from latents begins at, by the engine's own rule (`lround(frame * 40 / fps)` steps of 25 ms). */
+    internal fun heldStart(firstFrame: Int, fps: Int, rate: Int): Long =
+        Math.round(firstFrame * SOUND_STEPS / fps.toDouble()) * rate / SOUND_STEPS.toInt()
+
+    /** MiniMax H3's sound latents a second. */
+    private const val SOUND_STEPS = 40.0
+
+    /** 50 ms from one part's sound into the next one's where both hold the same ([appendPart]). */
+    private const val CROSS_S = 0.05
 
     /** ⚠ 3 ms: no click where a part begins loud, and short enough for the first sound of a word. */
     internal const val FADE_IN_S = 0.003f
