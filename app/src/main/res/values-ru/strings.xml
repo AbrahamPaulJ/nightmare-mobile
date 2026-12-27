@@ -83,6 +83,11 @@
     <string name="cancel_run">Отмена</string>
     <string name="finish_now">Завершить</string>
     <string name="run_finished_early">завершено досрочно, после шага %1$d из %2$d</string>
+    <string name="run_body_drawing">рисую персонажа один раз без позы, чтобы измерить телосложение</string>
+    <string name="run_body_measuring">измеряю телосложение</string>
+    <string name="run_body_known">телосложение персонажа известно из прошлого запуска</string>
+    <string name="run_body_not_measured">телосложение измерить не удалось: поза использует обычную фигуру</string>
+    <string name="run_body_not_ready_pose">телосложение сохраняется только с готовой позой: используется обычная фигура</string>
     <string name="info_finished_early">Завершено досрочно</string>
     <string name="info_finished_step">шаг %1$d из %2$d</string>
     <string name="info_words_added">Добавлено к промпту</string>
@@ -267,6 +272,8 @@
     <string name="pose_running">Бежит</string>
     <string name="pose_sitting">Сидит</string>
     <string name="pose_kneeling">На колене</string>
+    <string name="cn_keep_body">Сохранить телосложение</string>
+    <string name="cn_keep_body_hint">Поза берёт телосложение вашего персонажа. Сначала персонаж рисуется один раз без позы, поэтому нужно больше времени.</string>
     <string name="anima_control_needs_chip">ControlNet для Anima требует 8 Gen 2 или новее. Выберите none в ControlNet, чтобы создать изображение без него</string>
     <string name="cn_not_installed">ControlNet %1$s ещё не установлен на этом телефоне.</string>
     <string name="cn_from_wire">Используется изображение, подключённое к control.</string>
@@ -1226,6 +1233,8 @@
     <string name="phase_composing">сочинение</string>
     <string name="phase_writing_melody">написание мелодии</string>
     <string name="phase_pose">поза</string>
+    <string name="phase_drawing_person">рисую персонажа</string>
+    <string name="phase_measuring">измеряю</string>
     <string name="phase_as_is">как есть</string>
     <string name="keep_off_autosave">Автосохранение включено: сохраняется каждый запуск. Чтобы сохранять вручную, выключите его на узле «Результат».</string>
     <string name="notification_ready_to_use">готово к работе</string>

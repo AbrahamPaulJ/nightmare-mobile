@@ -69,8 +69,8 @@ class PhaseTextTest {
     fun aRunsPhaseIsSaidInTheAppsLanguage() {
         val counted = Regex("Ops\\.Progress\\((?!0, 0)[^\"]*?phase = \"([^\"]+)\"")
         val said = main.walk().filter { it.extension == "kt" }.flatMap { f -> f.readLines().flatMap { l -> counted.findAll(l).map { it.groupValues[1] } } }.toSet() +
-            com.abrah.nightmare.npu.WanFun.Mode.entries.map { it.id.replace('_', ' ') }
-        assertEquals(setOf("composing", "writing the melody", "pose", "as is"), said)
+            com.abrah.nightmare.npu.WanFun.Mode.entries.map { it.id.replace('_', ' ') } + OwnBody.DRAWING + OwnBody.MEASURING
+        assertEquals(setOf("composing", "writing the melody", "pose", "as is", "drawing the person", "measuring"), said)
         for (p in said) {
             val log = RunLogState(step = 12 to 49, phase = p, startedAtMs = 1L)
             assertEquals("12/49 · $p", log.stepLabel(speaking("en")))

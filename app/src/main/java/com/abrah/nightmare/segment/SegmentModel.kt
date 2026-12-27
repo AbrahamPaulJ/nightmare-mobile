@@ -142,7 +142,19 @@ class SegmentModel private constructor(
      * trap — a decoder with no trunk is indistinguishable from "no object").
      */
     @Synchronized
-    fun segment(x: Float, y: Float): Segmentation? {
+    fun segment(x: Float, y: Float): Segmentation? = decode(x, y) { masks, scores, px, py, emb -> toSegmentation(masks, scores, px, py, emb) }
+
+    /** ⭐ A tap's three masks as they are, smoothed: over 0 is in the mask. On a grid [size] wide, of which the picture fills [fx] x [fy]. */
+    class Logits(val masks: List<FloatArray>, val size: Int, val fx: Float, val fy: Float)
+
+    /** ⭐ …for a reader that puts several taps together itself ([com.abrah.nightmare.pose.BodyReader]). ⚠ Token 0 is left out, as below. */
+    @Synchronized
+    fun logits(image: Bitmap, key: Long, x: Float, y: Float): Logits? {
+        encode(image, key)
+        return decode(x, y) { masks, _, _, _, emb -> Logits((1 until TOKENS).map { smoothed(masks, it * MASK_DIM * MASK_DIM) }, MASK_DIM, emb.fx, emb.fy) }
+    }
+
+    private fun <T> decode(x: Float, y: Float, made: (ByteBuffer, ByteBuffer, Float, Float, Embedding) -> T?): T? {
         val emb = embedding ?: return null
         // Into the padded square's coordinates.
         val px = x * emb.fx
@@ -171,7 +183,7 @@ class SegmentModel private constructor(
                             "sparse_embedding" to sparse,
                         ),
                     ).use { dr ->
-                        toSegmentation(
+                        made(
                             (dr.get(0) as OnnxTensor).byteBuffer,
                             (dr.get(1) as OnnxTensor).byteBuffer,
                             px, py, emb,
@@ -241,11 +253,24 @@ class SegmentModel private constructor(
      * the raw logits stipples every soft boundary (AUTOMASK §6).
      */
     private fun decodeToken(masks: ByteBuffer, base: Int, tapX: Float, tapY: Float): ByteArray {
+        val soft = smoothed(masks, base)
+        val alpha = ByteArray(soft.size)
+        for (i in soft.indices) {
+            // A narrow ramp either side of the cut: the region is stretched
+            // to the output later, and a soft edge survives that better.
+            val t = (soft[i] / EDGE_BAND + 0.5f).coerceIn(0f, 1f)
+            alpha[i] = (t * t * (3f - 2f * t) * 255f).roundToInt().toByte()
+        }
+        isolateTapComponent(alpha, tapX, tapY)
+        return alpha
+    }
+
+    private fun smoothed(masks: ByteBuffer, base: Int): FloatArray {
         val n = MASK_DIM * MASK_DIM
         val logits = FloatArray(n) {
             ((masks.get(base + it).toInt() and 0xFF) - MASK_ZP) * MASK_SCALE
         }
-        val alpha = ByteArray(n)
+        val out = FloatArray(n)
         for (y in 0 until MASK_DIM) {
             for (x in 0 until MASK_DIM) {
                 var sum = 0f
@@ -260,14 +285,10 @@ class SegmentModel private constructor(
                         count++
                     }
                 }
-                // A narrow ramp either side of the cut: the region is stretched
-                // to the output later, and a soft edge survives that better.
-                val t = ((sum / count) / EDGE_BAND + 0.5f).coerceIn(0f, 1f)
-                alpha[y * MASK_DIM + x] = (t * t * (3f - 2f * t) * 255f).roundToInt().toByte()
+                out[y * MASK_DIM + x] = sum / count
             }
         }
-        isolateTapComponent(alpha, tapX, tapY)
-        return alpha
+        return out
     }
 
     /**

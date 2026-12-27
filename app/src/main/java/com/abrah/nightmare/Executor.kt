@@ -63,6 +63,9 @@ class NeedsDownload(val tool: String, message: String) : Exception(message) {
         const val WHOLE_BODY = "dwpose"
         /** ⭐ The same download for the openpose ControlNet, which also needs its people finder ([com.abrah.nightmare.pose.WholeBodyPose.readsPictures]). */
         const val WHOLE_BODY_PICTURE = "dwpose-picture"
+        /** ⭐ The Auto Segmenter and Segment Anything 2.1, for a person's own body ([OwnBody]). */
+        const val PARSER = "atrparse"
+        const val SEGMENTER = "sam2"
         /** ⭐ Anima's character reference ([com.abrah.nightmare.SnapRef]). */
         const val SNAPREF = "snapref"
         /** ⭐ …and MOSS-Image's ([com.abrah.nightmare.MossSnapRef]). */

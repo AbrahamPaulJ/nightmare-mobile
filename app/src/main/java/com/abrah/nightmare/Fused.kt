@@ -1011,7 +1011,7 @@ class SdSampler(
      */
     override val widgets get() = when {
         // ⭐ Anima's ControlNet: the Swap models' own knobs ([AnimaControl]).
-        AnimaControl.takes(family) -> ditWidgets() + controlWidgets()
+        AnimaControl.takes(family) -> ditWidgets() + controlWidgets() + listOfNotNull(Widget(OwnBody.PARAM, "bool", "false").takeIf { !inpaint })
         family.dit -> ditWidgets()
         family == Family.SD15_SWAP -> baseWidgets() + lorasWidget() + controlWidgets() + ipWidgets()
         // ⭐ LoRA + ControlNet + IP-Adapter (backends 023, 024).
@@ -2599,12 +2599,12 @@ class SdSampler(
     }
 
     /** ⭐ [picture] as the depth picture the engine is steered by: made at [w] x [h], and [place]d on the canvas when that is another size. */
-    private suspend fun depthControl(ctx: NodeCtx, node: Node, p: Map<String, String>, picture: android.graphics.Bitmap?, hasPhoto: Boolean, w: Int, h: Int, place: (android.graphics.Bitmap) -> android.graphics.Bitmap = { it }): DepthControl {
+    private suspend fun depthControl(ctx: NodeCtx, node: Node, p: Map<String, String>, picture: android.graphics.Bitmap?, hasPhoto: Boolean, w: Int, h: Int, own: OwnBody.Posed? = null, place: (android.graphics.Bitmap) -> android.graphics.Bitmap = { it }): DepthControl {
         val type = AnimaControl.kind(family, node)
         picture ?: throw SwapInputs.noPicture(type)
         ctx.say(SwapInputs.saying(type))
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            val hint = SwapInputs.depthHint(ctx.android, picture, type, controlFrame(node, p, hasPhoto), w, h, p[POSE_DETECTOR].orEmpty().ifBlank { SwapInputs.POSE_BODY })
+            val hint = SwapInputs.depthHint(ctx.android, picture, type, controlFrame(node, p, hasPhoto), w, h, p[POSE_DETECTOR].orEmpty().ifBlank { SwapInputs.POSE_BODY }, own)
             DepthControl(ImageStore.encodePng(place(SwapInputs.pictureOf(hint))), p[CONTROL_STRENGTH]?.toDoubleOrNull() ?: AnimaControl.STRENGTH.toDouble())
         }
     }
@@ -2869,9 +2869,23 @@ class SdSampler(
         }
         val loras = lorasFor(ctx, p[LORAS], ModelCatalog.byId(p["model"].orEmpty()) ?: defaultSpec())
         val scheduler = p["scheduler"]?.takeIf { it in ModelCatalog.schedulersFor(family) }
+        // ⭐ The person drawn once and measured first ([OwnBody]), in the engine as it is.
+        val own = if (!OwnBody.on(family, inpaint, node)) null else {
+            OwnBody.posed(ctx, control, p, OwnBody.key(p, prompt, w, h, references), prompt.positive) { text, seed, steps, onProgress ->
+                PictureModels.releaseAll()
+                val r = ctx.host.generate(
+                    prompt = text, negative = prompt.negative, steps = steps, cfg = p["cfg"]?.toDoubleOrNull() ?: 1.0, seed = seed, width = w, height = h, imagePng = null, denoise = 1.0,
+                    referencePngs = references, loras = loras, onProgress = onProgress, scheduler = scheduler,
+                )
+                when (r) {
+                    is Ops.Result.Ok -> r.value.picture() ?: throw IllegalStateException("node \"${node.id}\": the engine's picture would not decode")
+                    is Ops.Result.Err -> throw OpFailure("generate", r.code, r.body)
+                }
+            }
+        }
         // ⭐ Before the picture models are let go: this may need one of them.
-        val steered = if (AnimaControl.on(family, node)) depthControl(ctx, node, p, control, photo != null, w, h) else null
-        val front = control?.takeIf { PoseWords.PLAIN && steered != null }?.let { com.abrah.nightmare.pose.ReadyPose.of(it) }
+        val steered = if (AnimaControl.on(family, node)) depthControl(ctx, node, p, control, photo != null, w, h, own) else null
+        val front = own?.pose?.takeIf { PoseWords.OWN_BODY } ?: control?.takeIf { PoseWords.PLAIN && own == null && steered != null }?.let { com.abrah.nightmare.pose.ReadyPose.of(it) }
         val text = front?.let { PoseWords.facing(prompt.positive, it) } ?: prompt.positive
         if (text != prompt.positive) {
             RunFacts.wordsAdded(PoseWords.WORDS)

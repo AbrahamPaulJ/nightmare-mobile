@@ -151,6 +151,8 @@ object SwapInputs {
      */
     fun depthHint(
         context: Context?, src: Bitmap, type: String, frame: Frame?, width: Int, height: Int, poseDetector: String = POSE_BODY,
+        /** ⭐ The ready pose [src] shows, on a measured body ([OwnBody]). */
+        own: OwnBody.Posed? = null,
     ): Hint {
         val side = maxOf(width, height)
         val aspect = width.toFloat() / height
@@ -165,7 +167,7 @@ object SwapInputs {
             ?: return Hint(com.abrah.nightmare.pose.DepthFigure.render(emptyList(), width, height))
         // ⚠ The joints on the part of the picture that is in the frame, then moved to where that part lands.
         // ⭐ A ready pose is taken from the list, not read back from its picture: it has a front, and Walking is another one here.
-        val ready = com.abrah.nightmare.pose.ReadyPose.of(src)
+        val ready = own?.pose ?: com.abrah.nightmare.pose.ReadyPose.of(src)
         val people = if (ready != null) {
             listOf(ready.forDepth(src.width.toFloat() / src.height).moved({ x -> (x - at.part.x) / at.part.w }, { y -> (y - at.part.y) / at.part.h }))
         } else if (com.abrah.nightmare.pose.PoseDetector.looksLikeSkeleton(src)) {
@@ -182,7 +184,7 @@ object SwapInputs {
             } ?: return Hint(null, missing = if (whole) POSE_WHOLE else OPENPOSE)
         }
         val placed = people.map { p -> p.moved({ x -> (at.left - left + x * at.w) / width }, { y -> (at.top - top + y * at.h) / height }) }
-        return Hint(com.abrah.nightmare.pose.DepthFigure.render(placed, width, height, front = ready != null))
+        return Hint(com.abrah.nightmare.pose.DepthFigure.render(placed, width, height, own?.body, front = ready != null))
     }
 
     private val WHOLE = Frame(0f, 0f, 1f, 1f, null)

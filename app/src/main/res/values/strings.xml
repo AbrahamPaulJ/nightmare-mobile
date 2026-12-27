@@ -102,6 +102,11 @@
     <string name="cancel_run">Cancel</string>
     <string name="finish_now">Finish now</string>
     <string name="run_finished_early">finished early, after step %1$d of %2$d</string>
+    <string name="run_body_drawing">drawing the person once without the pose, to measure the body</string>
+    <string name="run_body_measuring">measuring the body</string>
+    <string name="run_body_known">the person\'s body is known from an earlier run</string>
+    <string name="run_body_not_measured">the body could not be measured: the pose uses the plain figure</string>
+    <string name="run_body_not_ready_pose">keeping the person\'s body works with a ready pose only: the plain figure is used</string>
     <string name="info_finished_early">Finished early</string>
     <string name="info_finished_step">step %1$d of %2$d</string>
     <string name="info_words_added">Added to the prompt</string>
@@ -287,6 +292,8 @@
     <string name="pose_running">Running</string>
     <string name="pose_sitting">Sitting</string>
     <string name="pose_kneeling">Kneeling</string>
+    <string name="cn_keep_body">Keep the person\'s body</string>
+    <string name="cn_keep_body_hint">The pose takes on your person\'s own build. The person is drawn once first, so a picture takes longer.</string>
     <string name="anima_control_needs_chip">Anima\'s ControlNet needs an 8 Gen 2 or newer. Set ControlNet to none to render without it</string>
     <string name="cn_not_installed">The %1$s ControlNet is not installed on this phone yet.</string>
     <string name="cn_from_wire">Using the picture wired into control.</string>
@@ -1233,6 +1240,8 @@
     <string name="phase_composing">composing</string>
     <string name="phase_writing_melody">writing the melody</string>
     <string name="phase_pose">pose</string>
+    <string name="phase_drawing_person">drawing the person</string>
+    <string name="phase_measuring">measuring</string>
     <string name="phase_as_is">as is</string>
     <string name="keep_off_autosave">autosave is on. Every Run is kept. Turn it off on the Output node to keep by hand.</string>
     <string name="notification_ready_to_use">ready to use</string>

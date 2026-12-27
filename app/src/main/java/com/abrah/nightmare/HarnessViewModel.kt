@@ -3571,9 +3571,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         },
     )
 
+    /** ⭐ [toolMissing], and the two tools that are a [MissingModel] of their own. */
+    private fun missingFor(key: String): MissingModel = when (key) {
+        com.abrah.nightmare.NeedsDownload.SEGMENTER -> MissingModel.Segment
+        com.abrah.nightmare.NeedsDownload.PARSER -> MissingModel.Parse
+        else -> toolMissing(key)
+    }
+
     /** ⭐ A run that failed for want of a download: the popup, not only the error line. */
     private fun offerDownloadFor(r: GraphRun) {
-        r.missing?.let { missingModel = toolMissing(it) }
+        r.missing?.let { missingModel = missingFor(it) }
     }
 
     private var missingModelState by mutableStateOf<MissingModel?>(null)
@@ -3628,6 +3635,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 (on(SdSampler.TAP_SELECT) || on(com.abrah.nightmare.AddObjects.ENABLE)) &&
                     !com.abrah.nightmare.segment.Segmenter.isInstalled(ctx) ->
                     label(if (on(SdSampler.TAP_SELECT)) SdSampler.TAP_SELECT else com.abrah.nightmare.AddObjects.ENABLE) to MissingModel.Segment
+                on(com.abrah.nightmare.OwnBody.PARAM) && com.abrah.nightmare.OwnBody.missing(ctx) != null ->
+                    label(com.abrah.nightmare.OwnBody.PARAM) to missingFor(com.abrah.nightmare.OwnBody.missing(ctx)!!)
                 on(SdSampler.PICK_SELECT) && !com.abrah.nightmare.segment.Parser.isInstalled(ctx) ->
                     label(SdSampler.PICK_SELECT) to MissingModel.Parse
                 n.type == com.abrah.nightmare.npu.WanFunNode.name &&
@@ -3826,6 +3835,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⭐ …and its ControlNet ([com.abrah.nightmare.AnimaControl]): before the launch, which takes the file.
                 if (com.abrah.nightmare.AnimaControl.asks(t.family, n, caps, ControlNetCatalog.isInstalled(ctx, com.abrah.nightmare.AnimaControl.ID))) {
                     missingModel = toolMissing(com.abrah.nightmare.AnimaControl.ID)
+                    return false
+                }
+                // ⭐ …and what measures the person ([com.abrah.nightmare.OwnBody]), one after the other.
+                if (com.abrah.nightmare.OwnBody.asks(t.family, t.inpaint, graph, n)) com.abrah.nightmare.OwnBody.missing(ctx)?.let {
+                    missingModel = missingFor(it)
                     return false
                 }
                 continue
@@ -4113,7 +4127,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ And a translation the same way: left pending, it fired whenever the model landed
         // later, on whatever node then had that id.
         (missingModel as? MissingModel.Translate)?.let { if (installing != it.installId) pendingTranslation = null }
-        missingModel = null
+        // ⭐ Keep the person's body needs three tools: with one here, OK offers the next, so its switch is ready before the first Run.
+        val knob = missingForKnob
+        val next = if (missingInstalled && knob == com.abrah.nightmare.OwnBody.PARAM.knobLabel(getApplication())) com.abrah.nightmare.OwnBody.missing(getApplication()) else null
+        missingModel = next?.let { missingFor(it) }
+        if (next != null) missingForKnob = knob
     }
 
     // ---- the segmenter (docs/SEGMENTER.md) ---------------------------------

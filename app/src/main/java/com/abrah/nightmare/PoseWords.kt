@@ -11,6 +11,8 @@ import com.abrah.nightmare.pose.ReadyPose
 object PoseWords {
     /** With the plain figure. */
     internal const val PLAIN = true
+    /** With [OwnBody] on. */
+    internal const val OWN_BODY = true
 
     internal const val WORDS = "facing the viewer, looking at viewer"
 
