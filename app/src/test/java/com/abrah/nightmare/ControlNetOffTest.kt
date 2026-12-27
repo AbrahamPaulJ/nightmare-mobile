@@ -172,6 +172,69 @@ class ControlNetOffTest {
         assertNull("an empty picture is left out of the run", vm.swapToolMissing(app, empty, spec))
     }
 
+    /** ⭐ …and for IP-Adapter's files, on a model converted with it. */
+    @Test fun `Run asks for IP-Adapter when it is missing`() {
+        val spec = ModelCatalog.builtIn.first { it.family == Family.SDXL_SWAP && ModelFeatures.IP_ADAPTER in (it.featureSet ?: ModelFeatures.defaultFor(it.family)) }
+        val on = CanvasState(flow(SdSampler.SDXL_SWAP, false)).edit(SdSampler.IP_ADAPTER, IpAdapter.FACE).edit(SdSampler.IP_IMAGE, "/face.png")
+        assertNull("a conversion without it", vm.swapToolMissing(app, on.node(), spec))
+        java.io.File(spec.dir(app).apply { mkdirs() }, IpAdapter.TARGETS_FILE).writeText("x")
+        assertEquals(IpAdapter.rowKey(IpAdapter.adapterFor(Family.SDXL_SWAP, IpAdapter.FACE)), vm.swapToolMissing(app, on.node(), spec))
+        assertNull("off", vm.swapToolMissing(app, on.edit(SdSampler.IP_ADAPTER, IpAdapter.NONE).node(), spec))
+    }
+
+    private fun photo() = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888).apply {
+        for (y in 0 until 64) for (x in 0 until 64) setPixel(x, y, android.graphics.Color.rgb(x * 4, y * 4, if ((x / 8 + y / 8) % 2 == 0) 200 else 20))
+    }
+
+    /** ⭐ A photo needs the detector its tile names; a finished skeleton needs none, and canny never does. */
+    @Test fun `Run asks for the detector a photo needs`() {
+        fun asked(kind: String, picture: android.graphics.Bitmap, detector: String = SwapInputs.POSE_BODY): String? {
+            val on = CanvasState(flow(SdSampler.SDXL_SWAP, false)).edit(SdSampler.CONTROLNET, kind).edit(SdSampler.CONTROL_IMAGE, "/c.png")
+                .setParam("a", SdSampler.POSE_DETECTOR, detector)
+            vm.openWorkflow(flow(SdSampler.SDXL_SWAP, false))
+            vm.updateCanvas(on.copy(previews = mapOf(on.node().inputs[SdSampler.CONTROL]!!.node to (vm.ops.images.put(picture) to 1f))))
+            return vm.detectorMissing(app, vm.canvas.node(), vm.canvas.node().params)
+        }
+        val skeleton = com.abrah.nightmare.pose.OpenPoseRender.render(listOf(com.abrah.nightmare.pose.ReadyPose.WAVING.pose(1f)), 512, 512)
+        assertEquals(NeedsDownload.DEPTH, asked("depth", photo()))
+        assertEquals(NeedsDownload.POSE, asked("openpose", photo()))
+        assertEquals(NeedsDownload.WHOLE_BODY_PICTURE, asked("openpose", photo(), SwapInputs.POSE_WHOLE))
+        assertNull(asked("openpose", skeleton))
+        assertNull(asked("canny", photo()))
+    }
+
+    private fun waitFor(what: String, done: () -> Boolean) {
+        val end = System.currentTimeMillis() + 10_000
+        while (!done()) {
+            assertTrue(what, System.currentTimeMillis() < end)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+    }
+
+    /** ⭐ A changed aspect: the canvas shows what the ControlNet sees at the NEW shape, and a ready pose is drawn for it. */
+    @Test fun `the canvas follows a changed shape`() {
+        val model = ModelCatalog.builtIn.first { it.family == Family.SDXL_SWAP }.id
+        val drawn = com.abrah.nightmare.canvas.readyPosePicture(app, com.abrah.nightmare.pose.ReadyPose.WAVING, 1024, 1024)
+        val on = CanvasState(flow(SdSampler.SDXL_SWAP, false)).edit(SdSampler.CONTROLNET, "canny").edit(SdSampler.CONTROL_IMAGE, "/c.png").setParams("a", mapOf("model" to model, "aspect" to "1:1"))
+        val control = on.node().inputs[SdSampler.CONTROL]!!.node
+        vm.openWorkflow(flow(SdSampler.SDXL_SWAP, false))
+        vm.updateCanvas(on.copy(previews = mapOf(control to (vm.ops.images.put(photo()) to 1f))))
+        // ⚠ Called here as the preview step calls it: that step itself starts the plugins' engine, which a PC does not have.
+        fun edit(id: String, k: String, v: String) { vm.editCanvas { it.setParam(id, k, v) }; vm.applyControlHints(vm.canvas.workflow.graph) }
+        edit("a", "steps", "9")
+        waitFor("a hint") { "a" in vm.canvas.controlHints }
+        val square = vm.canvas.controlHints.getValue("a").first
+        edit("a", "aspect", "9:16")
+        waitFor("a new hint for the new aspect") { vm.canvas.controlHints["a"]?.first.let { it != null && it != square } }
+
+        edit(control, "uri", drawn)
+        waitFor("the pose drawn again") { vm.canvas.workflow.graph.byId.getValue(control).params["uri"] != drawn }
+        val uri = vm.canvas.workflow.graph.byId.getValue(control).params["uri"]!!
+        assertEquals(com.abrah.nightmare.pose.ReadyPose.WAVING, com.abrah.nightmare.canvas.readyPoseOf(uri))
+        assertTrue(uri, uri.endsWith("x1024.png") && java.io.File(uri).length() > 0)
+    }
+
     /** ⭐ On Anima a photo is depth's, and the pose is the ready poses' (the user, 2026-12-28). */
     @Test fun `what each tile offers`() {
         fun offered(t: SdSampler, photo: Boolean) = SwapInputs.offeredFor(t.family, flow(t, photo).graph.byId.getValue("a"))

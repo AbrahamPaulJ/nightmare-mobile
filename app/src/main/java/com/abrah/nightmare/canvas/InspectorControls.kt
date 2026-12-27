@@ -1227,6 +1227,7 @@ internal fun SliderRow(
 internal const val THUMB_MAX_EDGE = 384
 
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun ChoiceRow(
     label: String,
@@ -1240,13 +1241,11 @@ internal fun ChoiceRow(
         // ⚠ The same label style as a slider's (`bodyMedium`), not the hint's:
         // a knob's name reads alike whichever control draws it (§7.4).
         Text(label, style = MaterialTheme.typography.bodyMedium)
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        // ⭐ It wraps: scrolled sideways, the last choice was cut at 320 dp (Openpose), and nothing said there was more.
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (o in options) {
                 FilterChip(
+                    modifier = Modifier.align(Alignment.CenterVertically),
                     selected = o == current,
                     onClick = { onPick(o) },
                     // ⚠ A chip is pressed, so it is Capitalised (§7.1). The VALUE
@@ -1257,7 +1256,7 @@ internal fun ChoiceRow(
                 )
             }
             // ⭐ Right after the last choice ("As is" on Motion transfer).
-            onInfo?.let { ChoiceInfoButton(label, it) }
+            onInfo?.let { Box(Modifier.align(Alignment.CenterVertically)) { ChoiceInfoButton(label, it) } }
         }
         hint?.let {
             Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)

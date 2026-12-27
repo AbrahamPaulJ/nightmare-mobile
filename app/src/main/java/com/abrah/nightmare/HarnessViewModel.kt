@@ -3817,6 +3817,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ No build for this chip: the run says so by name, and a download would not help.
         if (ControlNetCatalog.buildFor(id) == null) return null
         if (!ControlNetCatalog.isInstalled(ctx, id)) return id
+        return detectorMissing(ctx, n, p)
+    }
+
+    /** ⭐ …and the detector [n]'s photo is read with, when it is not here. Null for a ready skeleton or depth map, which needs none. */
+    internal fun detectorMissing(ctx: Application, n: Node, p: Map<String, String>): String? {
+        val kind = p[SdSampler.CONTROLNET].orEmpty()
         val reader = when {
             kind == com.abrah.nightmare.SwapInputs.DEPTH -> com.abrah.nightmare.NeedsDownload.DEPTH.takeUnless { com.abrah.nightmare.pose.DepthEstimator.isInstalled(ctx) }
             kind != com.abrah.nightmare.SwapInputs.OPENPOSE -> null
@@ -11595,7 +11601,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * [com.abrah.nightmare.SdSampler.controlHintFor] the tile draws. Off the main
      * thread (a depth map is ~1 s), skipped unless something it reads changed.
      */
-    private fun applyControlHints(graph: com.abrah.nightmare.Graph) {
+    internal fun applyControlHints(graph: com.abrah.nightmare.Graph) {
         fitPoses()
         val live = mutableSetOf<String>()
         for (n in graph.nodes) {
