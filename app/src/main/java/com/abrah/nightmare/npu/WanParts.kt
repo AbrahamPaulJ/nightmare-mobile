@@ -8,10 +8,10 @@ package com.abrah.nightmare.npu
  *
  * ⚠⚠ The drift is the MODEL's, not the codec's: the tester's 3-part clip went from a mean of 71 to ~25 (R/G 1.15 to
  * 2.0), while 8 round trips of its first frame through TAEHV moved it 1.2 (PC, 2026-10-27, `docs/VIDEO-GGML.md` §10).
- * Each part drifts a little and the next starts from that, so it compounds. [WanHold] holds every frame to the first one's
- * colours BEFORE the next part starts from it, so the compounding stops. A switch, on by default ([KEEP_COLOURS]): a clip
- * meant to get darker turns it off. ⚠ Up to 1.6.489 the whole frame's mean and spread were held: a man in a yellow jumper walked away
- * from a bright window, and the white wall went from 163/156/147 to 154/136/117 (2026-12-28).
+ * Each part drifts a little and the next starts from that, so it compounds. [Lock] holds every frame's per-channel
+ * mean and spread to the first frame's, gently ([MAX_GAIN], [MAX_SHIFT]), so the start frame each part continues
+ * from is the first part's colour and the compounding stops. A switch, on by default ([KEEP_COLOURS]): a clip meant
+ * to get darker turns it off.
  *
  * ⭐ ONE part drifts too when it starts from a picture: 15 clips of 3 photos ended at 83 to 93 % of their first frame's
  * brightness (the authors' code with our weights, 2026-12-25), a tester's at 54 % (GitHub #224). From words there was nothing
@@ -108,6 +108,65 @@ object WanParts {
         return Stats(mean, sd)
     }
 
+    /** ⚠ The most a frame's spread is scaled, either way: a frame meant to look different is nudged, never repainted. */
+    const val MAX_GAIN = 1.25f
+
+    /** ⚠ The most a channel's mean moves, as a share of the first frame's mean (the tester's worst part drifted 29%). */
+    const val MAX_SHIFT = 0.4f
+
+    /**
+     * ⭐ In place: each channel of [rgb] moved from [cur] towards [anchor]: `(x - mean) * gain + target`, the gain the
+     * ratio of spreads held to 1/[MAX_GAIN]..[MAX_GAIN], the target mean the anchor's within [MAX_SHIFT] of [cur]'s.
+     */
+    fun match(rgb: ByteArray, cur: Stats, anchor: Stats) {
+        val gain = FloatArray(3) { c ->
+            if (cur.sd[c] < 1f) 1f else (anchor.sd[c] / cur.sd[c]).coerceIn(1f / MAX_GAIN, MAX_GAIN)
+        }
+        val target = FloatArray(3) { c ->
+            val room = MAX_SHIFT * maxOf(anchor.mean[c], 8f)
+            cur.mean[c] + (anchor.mean[c] - cur.mean[c]).coerceIn(-room, room)
+        }
+        // ⭐ Worked out once for each of the 256 levels, not for each of the frame's millions of values: the same bytes.
+        val to = Array(3) { c -> ByteArray(256) { v -> Math.round((v - cur.mean[c]) * gain[c] + target[c]).coerceIn(0, 255).toByte() } }
+        val (r, g, b) = to
+        var i = 0
+        while (i + 2 < rgb.size) {
+            rgb[i] = r[rgb[i].toInt() and 0xFF]
+            rgb[i + 1] = g[rgb[i + 1].toInt() and 0xFF]
+            rgb[i + 2] = b[rgb[i + 2].toInt() and 0xFF]
+            i += 3
+        }
+    }
+
+    /**
+     * ⭐ The whole clip held to its first frame's colour. The statistics it corrects from are smoothed over frames
+     * ([SMOOTHING]): a hand crossing the frame changes them for a moment, and following that would flicker.
+     * Several parts'; one part has [WanHold].
+     */
+    class Lock(private val anchor: Stats) {
+        private var seen: Stats? = null
+
+        /**
+         * ⚠⚠ At every join: the new part's first frame is corrected by its OWN statistics. Smoothed across the join, a
+         * part that came out 17 brighter than the frame it started from flashed and faded over 6 frames (S25, the
+         * tester's 3 parts, 2026-10-27: 67.3 → 84.7 → 78.8 → 74.7 … 67.9): the smoothing's lag, not the model's.
+         */
+        fun restart() {
+            seen = null
+        }
+
+        fun apply(rgb: ByteArray) {
+            val s = stats(rgb)
+            val prev = seen
+            val sm = if (prev == null) s else Stats(
+                FloatArray(3) { prev.mean[it] + SMOOTHING * (s.mean[it] - prev.mean[it]) },
+                FloatArray(3) { prev.sd[it] + SMOOTHING * (s.sd[it] - prev.sd[it]) },
+            )
+            seen = sm
+            match(rgb, sm, anchor)
+        }
+    }
+
     /**
      * ⭐ A one-part clip's frame file held in place: [frames] frames of [w]x[h] packed RGB after a [header]. ⚠ One frame in
      * memory at a time (2.7 MB at 1280x704), never the clip (327 MB for 121 frames). ⚠ A file left half way is neither the
@@ -131,4 +190,7 @@ object WanParts {
             f.fd.sync()
         }
     }
+
+    /** ⚠ How far each frame's statistics move the smoothed ones: 0.3, about a third of a second at 24 fps. */
+    const val SMOOTHING = 0.3f
 }

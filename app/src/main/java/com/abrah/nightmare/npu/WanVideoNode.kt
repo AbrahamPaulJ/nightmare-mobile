@@ -1014,8 +1014,8 @@ object WanVideoNode : NodeType {
                 flowShift?.let { "flow_shift=$it" },
                 vaeTile.takeIf { it > 0 }?.let { "vae_tile=$it" },
                 "smooth=2x".takeIf { smooth },
-                // ⭐ Parts: their count, prompts and colour lock make different frames. ⚠ The number is the way they are held ([WanHold]).
-                partCount.takeIf { it > 1 }?.let { "parts=$it/${partPrompts.joinToString("\u0001")}/lock=" + if (keepColours) "3" else "false" },
+                // ⭐ Parts: their count, prompts and colour lock make different frames.
+                partCount.takeIf { it > 1 }?.let { "parts=$it/${partPrompts.joinToString("\u0001")}/lock=$keepColours" },
                 // ⚠ Only when held: switched off, the frames are the ones this name always had.
                 // ⭐ The number is the way they are held: a clip 1.6.487 held (GitHub #224) is made again, not served.
                 "lock=2".takeIf { heldOne == true },
@@ -1424,7 +1424,7 @@ object WanVideoNode : NodeType {
     /**
      * ⭐⭐ A clip in [n] parts ([WanParts]): part k on [prompts]'s k-th line, seed [used] + k, starting on the last frame
      * of part k - 1 (whose duplicate first frame is dropped), all written into [raw]. With [keepColours] every frame is
-     * held to the first frame's colours ([WanHold]) BEFORE the next part starts from it, so the drift cannot
+     * held to the first frame's colours ([WanParts.Lock]) BEFORE the next part starts from it, so the drift cannot
      * compound. Resumable as Motion transfer's parts are: a marker after each part, the same node run again carries on.
      */
     private suspend fun runParts(
@@ -1443,7 +1443,7 @@ object WanVideoNode : NodeType {
         var total = 0
         var ms = 0L
         var start = startPng
-        val hold = if (keepColours) WanHold(w, h) else null
+        var lock: WanParts.Lock? = null
         val buf = ByteArray(bytes)
         RandomAccessFile(raw, "rw").use { all ->
             if (resume == null) {
@@ -1453,10 +1453,12 @@ object WanVideoNode : NodeType {
             } else {
                 total = resume.second
                 ctx.say("  resuming: parts 1 to ${resume.first} were made by an earlier run")
-                // ⚠ Held to frame 0, which is never changed; the rest begins at the join below.
-                if (hold != null) {
+                // ⚠ The anchor is frame 0, and the smoothing restarts from the last frame the clip has.
+                if (keepColours) {
                     all.seek(HEADER_BYTES.toLong()); all.readFully(buf)
-                    hold.apply(buf)
+                    lock = WanParts.Lock(WanParts.stats(buf))
+                    all.seek(HEADER_BYTES + (total - 1).toLong() * bytes); all.readFully(buf)
+                    lock.apply(buf.copyOf())
                 }
             }
             for (pi in 0 until n) {
@@ -1466,8 +1468,6 @@ object WanVideoNode : NodeType {
                     all.seek(HEADER_BYTES + (total - 1).toLong() * bytes)
                     all.readFully(buf)
                     start = pngOfRgb(buf, w, h)
-                    // ⚠ From the picture the part starts on, as it stands in the file: a resumed run sees the same one.
-                    hold?.join(buf)
                     // ⭐ 8 Gen 3: every clip from a fresh backend, and a part is a clip (the rule in [runClip]).
                     if (freshBackendPerClip(arch, spec)) {
                         ctx.say("  a fresh backend for part ${pi + 1}")
@@ -1496,13 +1496,18 @@ object WanVideoNode : NodeType {
                     )
                     ms += c.serverMs
                     check(c.width == w && c.height == h) { "part ${pi + 1} came back ${c.width}x${c.height}, not ${w}x$h" }
+                    // ⭐ No smoothing across the join ([WanParts.Lock.restart]).
+                    if (pi > 0) lock?.restart()
                     val firstFrame = if (pi == 0) 0 else total - 1
                     RandomAccessFile(partRaw, "r").use { f ->
                         // ⚠ A later part's frame 0 IS its start picture, the clip's last frame: dropped, not shown twice.
                         for (k in (if (pi == 0) 0 else 1) until c.frames) {
                             f.seek(HEADER_BYTES + k.toLong() * bytes)
                             f.readFully(buf)
-                            hold?.apply(buf)
+                            if (keepColours) {
+                                val l = lock ?: WanParts.Lock(WanParts.stats(buf)).also { lock = it }
+                                l.apply(buf)
+                            }
                             all.seek(HEADER_BYTES + total.toLong() * bytes)
                             all.write(buf)
                             total++
