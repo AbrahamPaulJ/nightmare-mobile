@@ -1,4 +1,5 @@
-// dit/293: four MiniMax H3 blocks with random weights on the CPU, over 1 or 2 ranges of tokens (a picture, a picture after its text).
+// dit/293: four MiniMax H3 blocks with random weights on the CPU, over 1 to 4 ranges of tokens: a picture; a picture after its text;
+// a clip (text, sound, frames); a clip from a start picture (text, that picture, sound, frames). A clip has a timestep each for frames, sound and start picture.
 // usage: t <ranges> <out.bin>; prints the ops of its graph. NM_H3_FUSED=1: the fused blocks.
 #include <cstdio>
 #include <random>
@@ -24,7 +25,7 @@ int main(int, char** argv) {
         blocks[i]->get_param_tensors(weights, "b" + std::to_string(i));
     }
     auto x  = ggml_new_tensor_3d(pc, GGML_TYPE_F32, dim, n, 1);
-    auto t  = ggml_new_tensor_2d(pc, GGML_TYPE_F32, c.time_embed_dim, 1);
+    auto t  = ggml_new_tensor_2d(pc, GGML_TYPE_F32, c.time_embed_dim, kinds > 2 ? 4 : 1);
     auto pe = ggml_new_tensor_4d(pc, GGML_TYPE_F32, 2, 2, hd / 2, n);
     ggml_backend_alloc_ctx_tensors(pc, cpu);
     std::mt19937 rng(7);
@@ -45,7 +46,9 @@ int main(int, char** argv) {
     ggml_backend_tensor_set(pe, rope.data(), 0, ggml_nbytes(pe));
     std::vector<MiniMaxH3::TokenModulationSpan> spans;
     if (kinds == 1) spans = {{0, n, 0}};
-    else spans = {{0, 24, 1}, {24, 40, 0}, {40, n, 0}};  // two neighbours of one modulation are one range
+    else if (kinds == 2) spans = {{0, 24, 1}, {24, 40, 0}, {40, n, 0}};  // two neighbours of one modulation are one range
+    else if (kinds == 3) spans = {{0, 24, 1}, {24, 36, 5}, {36, n, 0}};  // rows as build_layout gives them: timestep * 3 + 0 picture, 1 text, 2 sound
+    else spans = {{0, 24, 1}, {24, 44, 6}, {44, 56, 5}, {56, n, 0}};
     GGMLRunnerContext ctx;
     ctx.backend = cpu; ctx.ggml_ctx = gc; ctx.flash_attn_enabled = true;
     ggml_tensor* out = x;
