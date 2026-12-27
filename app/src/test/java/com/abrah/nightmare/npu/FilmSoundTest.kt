@@ -133,6 +133,27 @@ class FilmSoundTest {
         for (i in 0 until 30_000) for (c in 0..1) assertEquals(v(i, c), s.at(i, c), 1e-4f)
     }
 
+    /** ⭐ A MiniMax H3 clip begins with near silence: the room from before the join goes on under it ([JoinTone]). */
+    @Test
+    fun theRoomGoesOnWhereAnH3ClipContinuesTheFilm() {
+        val r = java.util.Random(1)
+        fun room() = (r.nextGaussian() * 0.003).toFloat()
+        val rate = 9600
+        val old = track("a", rate / 2, rate) { _, _ -> room() }
+        val next = track("b", rate, rate) { i, _ -> if (i < rate / 5) 0f else room() }
+        assertTrue(FilmSound.lay(old, next, us(11), us(1), us(35), out))
+        val s = hear()
+        assertEquals("as long as the film", rate * 35 / 24, s.frames)
+        fun level(from: Int) = kotlin.math.sqrt((from until from + 480).sumOf { s.at(it).toDouble().let { v -> v * v } } / 480)
+        // The hole after the old sound has gone: 42 to 200 ms after the join.
+        for (k in 0..2) assertEquals(0.003, level(rate * 11 / 24 + 410 + k * 480), 0.0009)
+        // Alone, without a film before it, its start stays as it is.
+        out.delete()
+        assertTrue(FilmSound.lay(null, next, us(11), us(1), us(35), out))
+        val alone = hear()
+        assertTrue((4410 until 4410 + 1900).all { alone.at(it) == 0f })
+    }
+
     private fun joined(film: Int, part: Int) = FilmJoin.Joined(film - 1 + part, true, us(film - 1), us(1), us(film - 1 + part))
 
     private fun put(
