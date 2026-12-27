@@ -28,7 +28,7 @@ object RunResume {
      * ⭐ Motion transfer resumes across a kill ([WanFunNode]'s parts), and so does any Wan clip made in parts.
      * ⚠ Audit A12-4: a clip in parts keeps its finished parts under a key that holds the seed, as Motion transfer
      * does, but its rolled seed was not kept: after a kill in part 3 the next Run rolled again and part 1 started over.
-     * Only the kill: a Cancel or a failure still clears the seeds, as the rule above says.
+     * Only the kill, the app's or its engine's ([framesKept]): a Cancel or any other failure clears the seeds, as the rule above says.
      */
     fun resumable(nodes: List<Node>): Boolean = nodes.any {
         it.type == WanFunNode.name || (it.type in WAN_CLIPS && WanParts.countOf(it.params) > 1)
@@ -38,7 +38,8 @@ object RunResume {
     fun hasClip(nodes: List<Node>): Boolean = nodes.any { it.type == WanFunNode.name || it.type in WAN_CLIPS }
 
     /**
-     * ⭐ Audit A12-5: the clip nodes whose frames this run left waiting for their encode ([ClipFrames]), and those whose
+     * ⭐ Audit A12-5: the clip nodes whose frames this run left waiting for their encode ([ClipFrames]) or for their other parts
+     * (the engine died in one), and those whose
      * frames are gone (the clip is out, or its encode was cancelled). ⚠ By node: a run that fails or is cancelled before
      * it reaches the waiting clip says nothing about it, and must not forget the seeds that name its frames.
      */

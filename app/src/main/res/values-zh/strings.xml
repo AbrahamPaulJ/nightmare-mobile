@@ -1670,6 +1670,7 @@
     <string name="run_smooth_size">平滑运动最大支持 1280x736 或 736x1280；%1$s 超出。视频保持 %2$s fps</string>
     <string name="run_smooth_failed">平滑运动失败（%1$s）。视频保持 %2$s fps</string>
     <string name="run_frames_kept">视频已生成，帧会保留一天，或保留到你清理临时文件为止。再次点按“运行”即可直接完成，无需重新生成</string>
+    <string name="run_parts_kept">%2$s 段中已生成 %1$s 段，会保留一天，或保留到你清理临时文件为止。再次点按“运行”即可从这里继续</string>
     <string name="interp_about">在每两帧之间插入一帧，使 Wan 视频的帧率翻倍，供视频节点上的“平滑运动”开关使用（IFRNet，MIT）。</string>
     <string name="models_delete_interp_body">释放 %1$d MB。重新获取需要下载 %2$d MB。开启平滑运动的视频节点会再次请求它。</string>
     <string name="whole_body_about">读取人物的身体、手和脸（DWPose，Apache 2.0）：用于 openpose ControlNet，以及动作迁移姿势模式的每一帧。</string>
