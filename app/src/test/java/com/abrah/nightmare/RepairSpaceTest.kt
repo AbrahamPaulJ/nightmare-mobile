@@ -65,4 +65,34 @@ class RepairSpaceTest {
         val e = repair(held = 0)
         assertTrue("$e", e?.message.orEmpty().startsWith("not enough free space"))
     }
+
+    /** ⭐ Parts an import lacks come over the network: under Android's transfer job, which goes when they are here. */
+    @Test
+    fun thePartsOfAnImportAreFetchedUnderTheTransferJob() {
+        val jobs = ctx.getSystemService(android.app.job.JobScheduler::class.java)
+        val nap = ModelInstaller.nap
+        try {
+            DownloadJob.resetForTest()
+            DownloadJob.enabled = true
+            jobs.cancelAll()
+            Prefs.setDownloadBase(ctx, "http://127.0.0.1:1/")
+            var during = 0
+            ModelInstaller.nap = { during = maxOf(during, jobs.allPendingJobs.size) }
+            val dir = File(ModelCatalog.root(ctx), "krea_b").apply { mkdirs() }
+            File(dir, "dit.gguf").writeBytes(ByteArray(1000))
+            File(dir, CustomModels.KREA2_MARK).createNewFile()
+            for (f in krea.files.filter { it.name == "vae.safetensors" || it.name == "llm.gguf" }) sparseFile(File(dir, f.name), f.bytes)
+            CustomModels.scan(ctx)
+            val blocks = ((1L shl 30) / 4096).toInt()
+            ShadowStatFs.registerStats(dir.absolutePath, blocks, blocks, blocks)
+            val e = runCatching { CustomModels.repair(ctx, CustomModels.registered.first { it.id == "krea_b" }) }.exceptionOrNull()
+            assertTrue("no server there: $e", e is java.io.IOException)
+            assertEquals("held while it fetches", 1, during)
+            assertEquals("and given back", 0, jobs.allPendingJobs.size)
+        } finally {
+            ModelInstaller.nap = nap
+            Prefs.setDownloadBase(ctx, Prefs.HF_ORIGIN)
+            DownloadJob.resetForTest()
+        }
+    }
 }

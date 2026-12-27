@@ -121,6 +121,18 @@ object DownloadNotice {
         runCatching { nm.notify(ID, n) }
     }
 
+    /**
+     * ⭐ At app start: a row that still claims a download is under way, left by a process Android ended. ⚠ An ongoing one
+     * only: "Ready to use" and "failed" stay until the person has seen them.
+     */
+    fun clearLeftover(ctx: Context) {
+        if (live) return
+        runCatching {
+            val nm = manager(ctx) ?: return
+            if (nm.activeNotifications.any { it.id == ID && it.isOngoing }) nm.cancel(ID)
+        }
+    }
+
     /** ⚠ For a cancel: there is no outcome to report, so the row goes. */
     fun clear(ctx: Context) {
         live = false

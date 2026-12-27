@@ -34,6 +34,9 @@ class DownloadAwakeTest {
     fun fresh() {
         RunWakeLock.resetForTest()
         BackendKeepAliveService.resetForTest()
+        // ⚠ The service's path, also in a build that uses the job (`DownloadJobTest` has that one).
+        DownloadJob.resetForTest()
+        DownloadJob.enabled = false
     }
 
     /** ⚠ Robolectric records a start and never delivers it, and a start on its way is never stopped: Android's part, done here. */
@@ -52,6 +55,7 @@ class DownloadAwakeTest {
         vm.installing = null
         RunWakeLock.resetForTest()
         BackendKeepAliveService.resetForTest()
+        DownloadJob.resetForTest()
         ModelInstaller.nap = savedNap
         DeviceProbe.measuredForTest(null)
         Prefs.setDownloadBase(app, Prefs.HF_ORIGIN)

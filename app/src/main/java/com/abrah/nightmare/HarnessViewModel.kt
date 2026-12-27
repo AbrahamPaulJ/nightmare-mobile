@@ -1855,7 +1855,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             installingState = v
             val ctx = getApplication<Application>()
             if (was == null && v != null) {
-                BackendKeepAliveService.hold(ctx, BackendKeepAliveService.DOWNLOAD, text(R.string.notification_downloading))
+                holdDownload(ctx, v)
                 RunWakeLock.begin(ctx)
             } else if (was != null && v == null) {
                 // ⚠ The import is over: a later Repair of that model runs under the same name, and it is a download.
@@ -1864,11 +1864,33 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // are given back: Android refuses a foreground start from the background ([BackendKeepAliveService.hold]),
                 // so a queue left alone lost its hold between two models and could not take it again.
                 if (downloadQueue.isNotEmpty()) viewModelScope.launch { startNextQueued() }
-                if (installingState == null) BackendKeepAliveService.release(ctx, BackendKeepAliveService.DOWNLOAD)
+                if (installingState == null) {
+                    DownloadJob.release()
+                    BackendKeepAliveService.release(ctx, BackendKeepAliveService.DOWNLOAD)
+                }
                 RunWakeLock.end()
             }
             if (was != v) markQueue()
         }
+
+    /**
+     * ⭐ The hold for [id]: Android's transfer job for what comes over the network ([DownloadJob]), the service for the
+     * rest, and for everything where the job is not used. ⚠ The new hold is asked for BEFORE the other kind is given
+     * back: a queued download behind an import starts in the background.
+     */
+    private fun holdDownload(ctx: Application, id: String) {
+        val line = text(R.string.notification_downloading)
+        if (DownloadJob.used && overNetwork(id)) {
+            DownloadJob.hold(ctx, line)
+            BackendKeepAliveService.release(ctx, BackendKeepAliveService.DOWNLOAD)
+        } else {
+            BackendKeepAliveService.hold(ctx, BackendKeepAliveService.DOWNLOAD, line)
+            DownloadJob.release()
+        }
+    }
+
+    /** ⚠ An import and a move read the phone's own files. Mr.J's models are imports too, and come from the network. */
+    private fun overNetwork(id: String): Boolean = id != MOVE_ID && (id != importLatch || id.startsWith("mrj_"))
 
     /**
      * ⭐⭐ Model downloads waiting for the one in flight, in tap order (a tester's ask, 2026-10-16: "after
@@ -2007,8 +2029,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // 150 ms tick costs one file write per job rather than one per tick.
         CrashReport.mark(getApplication(), "downloading ${downloadLabel(id)}")
         val now = android.os.SystemClock.uptimeMillis()
-        if (now - lastNoticeAt >= NOTICE_TICK_MS) {
+        // ⚠ Whether it waits is said at once: a wait for the system is told once ([ModelInstaller]), and inside that second
+        // it was lost, so the shade read "downloading 43%" for hours. ⚠ Not every phase: unpacking names each file.
+        val waits = p.phase == ModelInstaller.RECONNECTING
+        if (now - lastNoticeAt >= NOTICE_TICK_MS || waits != noticeWaits) {
             lastNoticeAt = now
+            noticeWaits = waits
             DownloadNotice.progress(
                 getApplication(), downloadLabel(id), p.phase,
                 p.fraction.takeIf { p.total > 0 },
@@ -2062,6 +2088,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }.getOrDefault("rendering")
 
     private var lastNoticeAt = 0L
+    private var noticeWaits = false
     private var lastAwakeAt = 0L
 
     /** ⚠ What the shade and the toast call the thing downloading — one lookup for all four installers. */
@@ -13817,6 +13844,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ `runCatching`: a diagnostic must never be the thing that stops the
         // app opening ([DeviceProbe] makes the same promise).
         crashReport = runCatching { CrashReport.pending(app) }.getOrNull()
+        DownloadNotice.clearLeftover(app)
         refreshModels()
         // ⭐ …and a models move the last process died in the middle of.
         resumeMove()

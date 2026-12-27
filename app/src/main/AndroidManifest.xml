@@ -37,6 +37,8 @@
     <!-- Keeps the CPU awake while a render or a download runs with the screen off (RunWakeLock). -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Android's own job for a download the person started (DownloadJob), on Android 14 and newer, in the builds that use it. -->
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
 
     <!-- ⚠ For BackendKeepAliveService's Settings-page suggestion. Sideload
          distribution (CLAUDE.md), so the Play policy that gates this permission
@@ -257,6 +259,12 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="keeps a loaded model resident while the app is backgrounded" />
         </service>
+        <!-- DownloadJob: holds the process while a model downloads, on Android 14 and newer, where the build uses it
+             (BuildConfig.TRANSFER_JOB); BackendKeepAliveService does it otherwise. -->
+        <service
+            android:name=".DownloadJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- VlmService: picture to prompt with a vision model (GitHub #120), in a process of its own so it
              gets its own NPU library path and its 5 GB end with it. Bound by this app only. -->
         <service

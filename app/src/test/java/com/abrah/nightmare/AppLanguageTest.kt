@@ -352,7 +352,8 @@ class AppLanguageTest {
         // ⚠ A service in a process of its own (the vision model's) reads no text and has no language to follow.
         val services = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_SERVICES)
             .services.orEmpty()
-            .filter { it.name.startsWith("com.abrah.nightmare.") && ':' !in it.processName }
+            // ⚠ A job cannot extend [LanguageService]: [DownloadJob] answers for its own texts (`DownloadJobTest`).
+            .filter { it.name.startsWith("com.abrah.nightmare.") && ':' !in it.processName && it.name != DownloadJob::class.java.name }
             .map { it.name }
         assertTrue("found only $services; is the list read right?", services.size >= 3)
         assertEquals(

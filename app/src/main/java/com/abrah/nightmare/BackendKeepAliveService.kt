@@ -48,6 +48,8 @@ class BackendKeepAliveService : LanguageService() {
         // tapped), so no new startForeground; the model goes unless a run is using it ([BackendIdle.freeNow]).
         if (intent?.action == ACTION_FREE) {
             BackendIdle.freeNow("Free memory in the notification")
+            // ⚠ The same button on a download's own notification ([DownloadJob]) starts a service nothing holds: it ends here.
+            if (synchronized(holders) { starting == 0 && holders.isEmpty() }) stopSelf(startId)
             return START_NOT_STICKY
         }
         // ⚠ FIRST, before anything else can throw — same trap OpService's own
@@ -192,7 +194,8 @@ class BackendKeepAliveService : LanguageService() {
             Intent(launch).setClassName(context, MainActivity.EXIT_ENTRY)
                 .putExtra(MainActivity.EXTRA_EXIT, true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
-        private fun notification(context: Context, text: String): Notification {
+        /** ⚠ [DownloadJob] shows the same one. */
+        internal fun notification(context: Context, text: String): Notification {
             val nm = context.getSystemService(NotificationManager::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 nm.createNotificationChannel(
