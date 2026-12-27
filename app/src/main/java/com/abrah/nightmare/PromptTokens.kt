@@ -205,25 +205,27 @@ object PromptTokens {
         return Count(used, budget.max)
     }
 
+    /** ⚠ The ports text travels on: a picture or a clip wired into a sampler says nothing about its maker's words. */
+    private val TEXT_PORTS = setOf("prompt", "cond")
+
     /**
-     * ⭐ The budget for prompt node [nodeId]: the TIGHTEST of every sampler it
-     * feeds, or the selected model's family when it feeds nothing yet.
+     * ⭐ The budget for the prose of node [nodeId]: the TIGHTEST of every sampler its text
+     * feeds, or the selected model's family for a Prompt node that feeds nothing yet.
      *
      * ⚠ Tightest, because a prompt shared between an SD 1.5 sampler and an Anima
      * one is cut at 77 on the first — the number that matters is the one where
      * the text stops being read.
      */
     fun budgetFor(graph: Graph, nodeId: String): Budget? {
-        val consumers = graph.nodes.filter { n -> n.inputs.values.any { it.node == nodeId } }
+        val consumers = graph.nodes.filter { n -> n.inputs.any { (port, from) -> port in TEXT_PORTS && from.node == nodeId } }
         // ⚠ Wan reads umT5, whose tokenizer this counter does not have: no number beats a wrong one.
         if (consumers.any { it.type in com.abrah.nightmare.WAN_TYPES }) return null
         val budgets = consumers.mapNotNull { budgetOf(it) }
         if (budgets.isNotEmpty()) return budgets.minBy { it.max }
-        // ⚠⚠ The selected model is the fallback for a prompt that feeds NO sampler yet, never for
-        // one feeding a sampler that has no count. GitHub #25: a prompt into FLUX.2 Klein 9B showed
-        // `67/77` because the Klein node's null budget was dropped above and the top bar's SDXL
-        // model answered instead.
-        if (consumers.any { it.type in SAMPLER_TYPES }) return null
+        // ⚠⚠ The selected model answers for ONE case, a Prompt node wired to nothing. GitHub #25: a prompt into
+        // FLUX.2 Klein 9B showed `67/77`, the top bar's SDXL model. The Music node's Lyrics showed `976/512`,
+        // Anima's: a node with words of its own (Music, a video node's part prompts, a plugin's) is no image prompt.
+        if (consumers.isNotEmpty() || graph.byId[nodeId]?.type != PromptNode.name) return null
         return specBudget(SelectedModel.spec)
     }
 
