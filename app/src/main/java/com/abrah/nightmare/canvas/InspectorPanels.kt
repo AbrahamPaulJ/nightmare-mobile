@@ -133,6 +133,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.items
 import com.abrah.nightmare.ui.MeasureTextStyle
 import com.abrah.nightmare.ui.fadingEdges
@@ -520,8 +521,11 @@ internal fun InpaintPopupBody(
         // ⭐ ControlNet alone gets no bar (Abraham, 2026-12-27); a lone Crop or Layout keeps its own.
         if (labels != listOf(stringResource(R.string.cn_label))) Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             // ⭐ Two tabs SIDE BY SIDE, each half the row, in the pill style
-            // of [com.abrah.nightmare.ui.SwipeTabs].
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // of [com.abrah.nightmare.ui.SwipeTabs]. ⚠ Three on a narrow phone or with large text: a second line, all pills as
+            // tall. Cut to one, "Reference 1" and "Reference 2" both read "Reference" (2026-12-27).
+            // ⚠ Only then: filled always, every popup's pills grow from 40 dp to the 48 dp of their touch area.
+            var wrapped by remember(labels, androidx.compose.ui.platform.LocalConfiguration.current) { mutableStateOf(false) }
+            Row(Modifier.weight(1f).height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 labels.forEachIndexed { i, label ->
                     val on = tab == i
                     androidx.compose.material3.Surface(
@@ -530,7 +534,7 @@ internal fun InpaintPopupBody(
                         color = if (on) MaterialTheme.colorScheme.secondaryContainer
                         else androidx.compose.ui.graphics.Color.Transparent,
                         border = if (on) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).then(if (wrapped) Modifier.fillMaxHeight() else Modifier),
                     ) {
                         Text(
                             label,
@@ -538,8 +542,9 @@ internal fun InpaintPopupBody(
                             color = if (on) MaterialTheme.colorScheme.onSecondaryContainer
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            maxLines = 1,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                            maxLines = 2,
+                            onTextLayout = { if (it.lineCount > 1) wrapped = true },
+                            modifier = (if (wrapped) Modifier.fillMaxSize().wrapContentHeight() else Modifier.fillMaxWidth()).padding(vertical = 10.dp),
                         )
                     }
                 }
