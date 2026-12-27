@@ -49,8 +49,8 @@ object MusicEngine {
 
     /**
      * ⭐ The run `yue-synth` comes from (the same private line, `yue/`): yue-ci's 001 to 006, 007 (the decoder's upsampling as convs the INT8 unit
-     * has, only with [MusicNode.INT8_ENV]), 008 (`--tokens-only`, [YueNotes]) and ace's 013 to 015. ⚠ Not in a kept song's key: without a switch
-     * run 51875254837, the same but for 008, sang an S25's song byte for byte as the one before it. [YueNotes] is timed again when it changes.
+     * has, only with [MusicNode.INT8_ENV]), 008 (`--tokens-only`, the notes alone) and ace's 013 to 015. ⚠ Not in a kept song's key: without a switch
+     * run 51875254837, the same but for 008, sang an S25's song byte for byte as the one before it.
      */
     const val YUE_BUILD = "ace-ci-52038692320"
 

@@ -443,7 +443,7 @@ object MusicNode : NodeType {
         flashArgs: List<String>? = null,
         /** ⭐ On the NPU's INT8 unit alone ([Route.INT8]); a self-test against it ends the run with [UnitWrong]. */
         int8: Boolean = false,
-        /** ⭐ YuE2 stops once its notes are written: [expect] is then the request a second launch makes the sound from ([YueNotes]). */
+        /** ⭐ YuE2 stops once its notes are written: [expect] is then the request a second launch makes the sound from ([renderYue]). */
         notesOnly: Boolean = false,
         /** ⭐ Every line the engine prints, as it comes. */
         onLine: (String) -> Unit = {},
@@ -928,7 +928,12 @@ object MusicNode : NodeType {
 
     /**
      * ⭐ YuE2 3B ([MusicModel.YUE_FILES]): one `yue-synth` run, then the same clip as ACE-Step's. ⭐⭐ On the INT8 route two of them, the notes on
-     * the processor and the sound on the NPU, unless this phone's NPU was found the faster one at notes ([YueNotes]).
+     * the processor and the sound on the NPU. A note is one row through the model, which the INT8 matrix unit does not take (it wants 5), so the
+     * NPU writes it on its vector units, with the 2.2 GB of weights mapped in turns. An S25 held to an 8s chip's settings (2026-12-27): the notes
+     * of a 10 s song in 51 s on the processor and 76 s on the NPU, of a 60 s song in 192 and 283; and the split leaves 0.7 GB more memory free.
+     * ⚠⚠ No 8s phone has run it: there both sides are slower, and that the processor stays ahead is an estimate.
+     * ⚠ Do not ask a short probe on the NPU: 4 notes took 68 ms each where a song's took 112 to 153. A probe has a small cache, so 1 or 2 pieces of
+     * the weights are mapped anew for a note, and 5 to 8 in a song (38 to 46 ms of each note).
      */
     private suspend fun renderYue(
         context: Context,
@@ -962,7 +967,6 @@ object MusicNode : NodeType {
                 ?: throw IllegalStateException("the imported music model \"$name\" is gone: import it again, or choose another Model"))
         }
         val route = routeOf(YUE, caps)
-        // ⚠ Which side writes the notes is not in the key: a song kept from before this phone's choice ([YueNotes]) is the same request's.
         val key = sha(json + "\u0000" + MusicEngine.BUILD + "\u0000yue\u0000" + version + (yueModel?.let { "\u0000${it.name}:${it.length()}" } ?: "") + routeKey(caps, route))
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
         val out = File(dir, "music_$key.mp4")
@@ -975,7 +979,7 @@ object MusicNode : NodeType {
         val wav = File(dir, "yue_$key" + if (r.mp3) ".mp3" else ".wav").apply { delete() }
         val device = deviceOverride ?: if (route == Route.CPU) "CPU" else "HTP0"
         val int8 = route == Route.INT8 && device != "CPU"
-        val split = int8 && YueNotes.sideOf(context) != YueNotes.Side.NPU
+        val split = int8
         if (deviceOverride == null) cpuLine(caps, route)?.let { say(it) }
         // ⭐ The sung score carries the lyrics, so no report may ([RunFacts.keepPrivate]).
         RunFacts.keepPrivate(r.score)
@@ -996,14 +1000,13 @@ object MusicNode : NodeType {
         val scoreOut = File(dir, "yue_$key.abc").takeIf { r.planner && r.score.isBlank() }?.apply { delete() }
         val t0 = System.currentTimeMillis()
         val notes = File(dir, "yue_${key}_notes.json").apply { delete() }
-        val took = YueNotes.Clock()
         // ⭐ The score as sung: the person's, or the one just written. The second launch keeps room for it and not for a score yet to come.
         var sung = r
         try {
             if (split) {
                 runEngine(
                     context, MusicEngine.YUE, reqFile, "CPU", dir, notes, say, onProgress, adapters = adapters, yueModel = yueModel, scoreOut = scoreOut,
-                    lmSeq = MusicAudio.yueSeq(r), notesOnly = true, onLine = took::on,
+                    lmSeq = MusicAudio.yueSeq(r), notesOnly = true,
                 )
                 scoreOut?.takeIf { it.length() > 0 }?.let { sung = r.copy(score = it.readText()) }
             }
@@ -1025,41 +1028,7 @@ object MusicNode : NodeType {
             f.readLines().forEach { say("  $it") }
             f.delete()
         }
-        val clip = clipOf(context, r, key, dir, out, wav, t0, images, say, onProgress)
-        // ⚠ After the song: a Cancel in here finds it again as a kept one.
-        if (split && YueNotes.sideOf(context) == null) chooseNotesSide(context, sung, took, yueModel, dir, key, onProgress)
-        clip
-    }
-
-    /**
-     * ⭐ Once on a phone, after its first INT8 song: [YueNotes.PROBE_SECONDS] of notes to the same words and score on the NPU, against what the
-     * processor just [took]. The faster side writes this phone's notes from now on. ⚠ A probe that fails chooses the processor, which works.
-     */
-    private suspend fun chooseNotesSide(
-        context: Context, r: MusicAudio.Request, took: YueNotes.Clock, yueModel: File?, dir: File, key: String, onProgress: (Ops.Progress) -> Unit,
-    ) {
-        val req = File(dir, "yue_${key}_probe.json").apply { writeText(YueNotes.probeJson(r)) }
-        val out = File(dir, "yue_${key}_probe_notes.json").apply { delete() }
-        val npu = YueNotes.Clock()
-        try {
-            onProgress(Ops.Progress(0, 0, 0L, phase = "timing this phone's NPU once"))
-            kotlinx.coroutines.withTimeoutOrNull(YueNotes.PROBE_MOST_MS) {
-                runEngine(
-                    context, MusicEngine.YUE, req, "HTP0", dir, out, say = {}, onProgress = {}, yueModel = yueModel, lmSeq = MusicAudio.yueSeq(r),
-                    int8 = true, notesOnly = true, onLine = npu::on,
-                )
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "the NPU's probe stopped: ${e.message}")
-        } finally {
-            req.delete()
-            out.delete()
-        }
-        val side = YueNotes.choose(took, npu)
-        RunFacts.engineLine("[YuE2 notes: processor $took; NPU $npu; from now on $side]")
-        YueNotes.remember(context, side)
+        clipOf(context, r, key, dir, out, wav, t0, images, say, onProgress)
     }
 
     /**

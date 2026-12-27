@@ -186,10 +186,9 @@ object MusicAudio {
 
     /**
      * ⚠ Pure: yue2.cpp's request (`docs/ARCHITECTURE.md` of yue2.cpp): the description as its style tags, the lyrics,
-     * the length, one seed for the tokens and the noise, the flow-matching steps, and the score on or off. [duration] in seconds
-     * is the song's own but for [YueNotes]' probe.
+     * the length, one seed for the tokens and the noise, the flow-matching steps, and the score on or off.
      */
-    fun yueRequestJson(r: Request, duration: String = r.seconds.toString()): String {
+    fun yueRequestJson(r: Request): String {
         val fields = buildList {
             add("style" to str(r.caption.trim()))
             add("lyrics" to str(r.lyrics.trim()))
@@ -197,7 +196,7 @@ object MusicAudio {
             // does not turn it off.
             if (r.score.isNotBlank()) add("abc" to str(r.score.trim()))
             add("cot" to str(if (r.planner || r.score.isNotBlank()) "full" else "off"))
-            add("duration" to duration)
+            add("duration" to r.seconds.toString())
             add("lm_seed" to r.seed.toString())
             add("seed" to r.seed.toString())
             add("steps" to r.steps.coerceIn(1, STEPS_MAX).toString())
