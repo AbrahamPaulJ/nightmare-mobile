@@ -1584,7 +1584,9 @@ internal fun familyFreeGb(family: Family): String? = when (family) {
  * each family TAB used to open with, said BEFORE gigabytes are downloaded.
  */
 @Composable
-private fun familyNote(family: Family): String = stringResource(when (family) {
+private fun familyNote(family: Family): String = stringResource(familyNoteRes(family))
+
+internal fun familyNoteRes(family: Family): Int = when (family) {
         Family.SD15 -> R.string.models_family_sd15
         // ⭐ Two defaults, or any conversion of your own.
         Family.SD15_SWAP -> R.string.models_family_sd15_swap
@@ -1626,8 +1628,11 @@ private fun familyNote(family: Family): String = stringResource(when (family) {
         // ⚠ The free-space figure is the one that surprises:
         // the archive and its unpacked copy are both on disk
         // at once, so a 3.5 GB download needs ~7.5 GB free.
+        Family.SDXL -> R.string.models_family_other
+        // ⚠ Plain files straight into place, so nothing about unpacking.
+        Family.WAN -> R.string.models_family_wan
         else -> R.string.models_family_other
-})
+}
 
 /**
  * ⭐⭐⭐ ONE row for every downloadable thing — checkpoint, upscaler, video.

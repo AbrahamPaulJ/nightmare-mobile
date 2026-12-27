@@ -35,4 +35,22 @@ class FamilyNoteTest {
         }
         assertEquals("", problems.joinToString("\n"))
     }
+
+    /** ⭐ The general note ("3.5 GB, 7.5 GB free while it unpacks") is SDXL's: any other family with a page has its own words. */
+    @Test
+    fun onlySdxlHasTheGeneralNote() {
+        val with = ModelCatalog.builtIn.map { it.family }.toSet()
+        assertEquals(setOf(Family.SDXL), with.filter { com.abrah.nightmare.ui.familyNoteRes(it) == R.string.models_family_other }.toSet())
+    }
+
+    /** ⚠ The sizes in Wan's note are the catalogue's. */
+    @Test
+    fun wansNoteHasTheCataloguesSizes() {
+        val note = english.getValue("models_family_wan")
+        fun gb(id: String) = ModelCatalog.byId(id)!!.best!!.bytes / 1e9
+        val said = Regex("[0-9]+(\\.[0-9]+)?").findAll(note.replace("Wan 2.2", "Wan").replace("14B", "")).map { it.value.trimEnd('.') }.toList()
+        val one = { v: Double -> String.format(java.util.Locale.ROOT, "%.1f", v) }
+        val whole = { v: Double -> String.format(java.util.Locale.ROOT, "%.0f", v) }
+        assertEquals(listOf(one(gb("wan22_ti2v_turbo")), one(gb("wan22_fun5b_control")), whole(gb("wan22_i2v_a14b")), whole(gb("wan22_t2v_a14b")), "3.7"), said)
+    }
 }
