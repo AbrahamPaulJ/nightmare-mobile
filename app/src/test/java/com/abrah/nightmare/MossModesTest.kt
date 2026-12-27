@@ -241,4 +241,15 @@ class MossModesTest {
         vm.setRunMode(MossModes.SIX, "6 to 8 steps")
         assertEquals("a pick from before the modes", RunOn.NPU, DitRoute.choice(MossModes.SIX))
     }
+
+    /** ⭐ Delete takes every mode, so what brings them back is all of them, not the one the card stands for. */
+    @Test
+    fun theDeleteWindowNamesEveryModesDownload() {
+        val spec = ModelCatalog.byId(MossModes.FOUR)!!
+        val row = com.abrah.nightmare.ui.ModelRow(spec = spec, build = spec.best, installed = true, selected = false, onDisk = spec.best!!.bytes + 3_217_359_072L)
+        assertEquals(row.onDisk, com.abrah.nightmare.ui.backBytes(row, spec))
+        assertEquals("one mode alone", spec.best!!.bytes, com.abrah.nightmare.ui.backBytes(row.copy(onDisk = spec.best!!.bytes - 5), spec))
+        val other = ModelCatalog.byId("qwen_image_2_1_turbo")!!
+        assertEquals("any other model as before", other.best!!.bytes, com.abrah.nightmare.ui.backBytes(row.copy(spec = other, build = other.best, onDisk = 99L shl 30), other))
+    }
 }

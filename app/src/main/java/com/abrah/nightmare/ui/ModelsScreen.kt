@@ -1550,7 +1550,7 @@ fun ModelsScreen(
         ConfirmDelete(
             title = stringResource(R.string.models_delete_title, row?.name ?: spec.label),
             body = run {
-                val bytes = row?.build?.bytes ?: spec.best?.bytes
+                val bytes = backBytes(row, spec)
                 val custom = spec.isCustom || bytes == null
                 stringResource(
                     when {
@@ -1566,6 +1566,12 @@ fun ModelsScreen(
             onDismiss = { deleting = null },
         )
     }
+}
+
+/** ⚠ Pure: the download that brings [spec] back. MOSS's card stands for every mode, and Delete takes them all: what they hold together. */
+internal fun backBytes(row: ModelRow?, spec: com.abrah.nightmare.ModelSpec): Long? {
+    val one = row?.build?.bytes ?: spec.best?.bytes ?: return null
+    return if (com.abrah.nightmare.MossModes.groupOf(spec.id) == null) one else maxOf(one, row?.onDisk ?: 0L)
 }
 
 /**
