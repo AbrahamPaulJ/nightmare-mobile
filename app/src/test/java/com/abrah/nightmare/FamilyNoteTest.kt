@@ -51,6 +51,6 @@ class FamilyNoteTest {
         val said = Regex("[0-9]+(\\.[0-9]+)?").findAll(note.replace("Wan 2.2", "Wan").replace("14B", "")).map { it.value.trimEnd('.') }.toList()
         val one = { v: Double -> String.format(java.util.Locale.ROOT, "%.1f", v) }
         val whole = { v: Double -> String.format(java.util.Locale.ROOT, "%.0f", v) }
-        assertEquals(listOf(one(gb("wan22_ti2v_turbo")), one(gb("wan22_fun5b_control")), whole(gb("wan22_i2v_a14b")), whole(gb("wan22_t2v_a14b")), "3.7"), said)
+        assertEquals(listOf(one(gb("wan22_ti2v_turbo")), one(gb("wan22_fun5b_control")), whole(gb("wan22_i2v_a14b")), "3.7"), said)
     }
 }

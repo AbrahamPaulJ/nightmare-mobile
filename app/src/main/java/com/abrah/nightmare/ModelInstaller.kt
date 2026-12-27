@@ -1128,8 +1128,6 @@ object ModelInstaller {
         val stop = java.util.concurrent.atomic.AtomicBoolean(false)
         val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
         val link = Link()
-        // Whether this host gave a range since this call began. One that never does is left for one connection.
-        val gave = java.util.concurrent.atomic.AtomicBoolean(false)
         // How many ranges are in a pause between two tries: the bar says so when that is every range still at work.
         val waiting = java.util.concurrent.atomic.AtomicInteger(0)
         // ⚠ Live connections, disconnected on cancel: a worker blocked in `read` otherwise waits out the 60 s read
@@ -1189,7 +1187,6 @@ object ModelInstaller {
                     if (code != HttpURLConnection.HTTP_PARTIAL) throw if (onHold()) Held() else refused(code, url)
                     // ⚠ A 206 for another offset would be written at ours (see [stream]).
                     if (rangeStart(conn).let { it >= 0 && it != pos }) throw if (held() > 0) WholeFile() else RangesRefused()
-                    gave.set(true)
                     local { java.io.RandomAccessFile(mt, "rw") }.use { raf ->
                         local { raf.seek(pos) }
                         try {
@@ -1300,9 +1297,8 @@ object ModelInstaller {
             }
             // ⚠ Nothing gained: let one connection try instead (a host that refuses ranges,
             // or limits connections). Something gained: fail now, resume next time.
-            // ⚠ …and a host that gave no range at all through a whole row of tries never will: a part begun elsewhere cannot be
-            // finished there, only the file as a whole.
-            if (t is RangesRefused || got == startedWith && startedWith == 0L || t is Spent && t.last is WholeFile && !gave.get()) {
+            // ⚠ …and a host that answers a whole row of tries with the whole file gives no ranges now: the file can only be had whole.
+            if (t is RangesRefused || got == startedWith && startedWith == 0L || t is Spent && t.last is WholeFile) {
                 Log.i(TAG, "${dest.name}: parallel download not possible (${t.message}); one connection")
                 mt.delete()
                 side.delete()

@@ -80,6 +80,8 @@ open class EmptyPicturesScreenshotTest {
     @Test fun sheetPose() = control("cn-sheet-anima-pose", true, "openpose", Pic.NONE, open = true)
     @Test fun onAnimaDepth() = control("cn-on-anima-depth", true, "depth", Pic.OWN, open = true)
     @Test fun onAnima() = control("cn-on-anima", true, "openpose", Pic.OWN, open = true)
+    /** ⭐ …all of it: "Keep the person's body" stands under the poses. */
+    @Test @Config(qualifiers = "w411dp-h1600dp-xxhdpi") fun onAnimaWhole() = control("cn-on-anima-whole", true, "openpose", Pic.OWN, open = true)
     @Test fun onSwap() = control("cn-on-swap", false, "canny", Pic.OWN, open = true)
     /** The picked pose is marked, and nothing asks what reads a photo. */
     @Test fun onSwapPose() = control("cn-on-swap-pose", false, "openpose", Pic.OWN, open = true)

@@ -178,9 +178,15 @@ object PromptTags {
         return ends
     }
 
-    /** ⭐ "Love Live! Sunshine": the piece between commas around [i] is a few words with no full stop, so its "!" is part of a name. */
+    /**
+     * ⭐ "Love Live! Sunshine": the piece between commas around [i] is a few words with no full stop, so its "!" is part of a name.
+     * ⚠ Only beside a comma: "A dog!" on a line of its own is a sentence.
+     */
     private fun inShortTag(text: String, i: Int): Boolean {
-        val piece = text.substring(text.lastIndexOfAny(charArrayOf(',', '\n'), i) + 1, text.indexOfAny(charArrayOf(',', '\n'), i).let { if (it < 0) text.length else it })
+        val from = text.lastIndexOfAny(charArrayOf(',', '\n'), i)
+        val to = text.indexOfAny(charArrayOf(',', '\n'), i).let { if (it < 0) text.length else it }
+        if (text.getOrNull(from) != ',' && text.getOrNull(to) != ',') return false
+        val piece = text.substring(from + 1, to)
         return '.' !in piece && piece.trim().split(Regex("\\s+")).size <= SHORT_TAG_WORDS
     }
 
