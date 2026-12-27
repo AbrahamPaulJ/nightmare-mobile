@@ -59,6 +59,8 @@ class DeadKnobsTest {
         assertTrue("the 14B was not measured", hidden(WanA14Node.name, photo))
         assertTrue("nor MiniMax H3", hidden(H3Node.name, photo))
         assertFalse("three parts", hidden(WanA14Node.name, emptyMap(), WanParts.PARTS to "3"))
+        // ⭐ MiniMax H3's go on from latents once the pinned engine can ([WanParts.goesOn]): the switch goes with the pin.
+        assertTrue("H3 in parts", hidden(H3Node.name, emptyMap(), WanParts.PARTS to "3") == WanParts.goesOn(H3Node.name))
         assertTrue("no second part, no prompt for it", hiddenKnob(Node("v", WanVideoNode.name, inputs = photo), WanParts.PART_PROMPTS))
     }
 

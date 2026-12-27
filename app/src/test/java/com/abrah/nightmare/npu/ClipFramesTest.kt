@@ -96,7 +96,8 @@ class ClipFramesTest {
         fun f(name: String, age: Long) = File(ctx.cacheDir, name).apply { writeText("x"); setLastModified(now - age) }
         val day = 24L * 60 * 60 * 1000
         val old = f("wan_a.nmv", 2 * day)
-        val files = listOf(old, f("wan_b.nmv", day / 2), f("wan_mine.nmv", 2 * day), f("clip_wan_a.mp4", 2 * day))
-        assertEquals(listOf(old), ClipFrames.stale(files, now, "mine"))
+        val gone = listOf(old, f("wan_a_p2.lat", 2 * day), f("wan_a_p2.lat.part", 2 * day), f("wan_a.audio.tail", 2 * day))
+        val files = gone + listOf(f("wan_b.nmv", day / 2), f("wan_mine.nmv", 2 * day), f("wan_too_p1.lat", 2 * day), f("clip_wan_a.mp4", 2 * day))
+        assertEquals(gone, ClipFrames.stale(files, now, "mine", "too"))
     }
 }

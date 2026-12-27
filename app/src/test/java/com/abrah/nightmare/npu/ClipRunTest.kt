@@ -54,6 +54,10 @@ class ClipRunTest {
     private var instead: () -> Ops.Result<Ops.Clip>? = { null }
     /** Frames the engine says it made beyond the ones in its file. */
     private var tooMany = 0
+    /** Whether the engine leaves the latents it is asked for: one of interface 113 does, an older one does not. */
+    private var leaves: () -> Boolean = { false }
+    /** What each request of a clip in parts asked for: from a picture, the latents to leave and to go on from, by the end of their names. */
+    private val asked = mutableListOf<String>()
 
     private val ops = HarnessOps(ctx, object : HarnessOps.Sink { override fun say(text: String, bad: Boolean) { onSay(text) } }).apply {
         relaunch = { relaunches++; true }
@@ -64,8 +68,12 @@ class ClipRunTest {
                 seed: Long, steps: Int, sampleMethod: String, sigmas: List<Double>, tilingArgs: String,
                 out: String, startPng: ByteArray?, loras: List<Pair<String, Double>>,
                 onProgress: (Ops.Progress) -> Unit, vaeTileSize: Int, controlVideo: String?, refPng: ByteArray?, flowShift: Double?,
+                keepLatents: String?, continueLatents: String?,
             ): Ops.Result<Ops.Clip> {
                 seeds += seed
+                fun end(path: String?) = path?.substringAfterLast('_') ?: "-"
+                asked += (if (startPng != null) "picture" else "-") + " " + end(keepLatents) + " " + end(continueLatents)
+                continueLatents?.let { assertTrue("$it is there and whole", ClipFrames.latentsWhole(File(it))) }
                 shifts += flowShift
                 sizes += width to height
                 RandomAccessFile(out, "rw").use { it.setLength(20L + frames * width * height * 3L) }
@@ -76,10 +84,15 @@ class ClipRunTest {
                 instead()?.let { return it }
                 onSteps(onProgress)
                 onVideo(File(out))
-                return Ops.Result.Ok(Ops.Clip(out, frames + tooMany, width, height, fps, 1L, audioPath = pcm?.path))
+                val left = keepLatents?.takeIf { leaves() }?.also { File(it).writeBytes(latents()) }
+                return Ops.Result.Ok(Ops.Clip(out, frames + tooMany, width, height, fps, 1L, audioPath = pcm?.path, latentsPath = left))
             }
         }
     }
+
+    /** A small file of latents, whole by its own header ([ClipFrames.latentsWhole]). */
+    private fun latents(): ByteArray = ByteBuffer.allocate(36 + 4 * (2 * 2 * 7 * 24 + 37 * 64)).order(ByteOrder.LITTLE_ENDIAN)
+        .put("NMH3".toByteArray()).putInt(1).putInt(2).putInt(2).putInt(7).putInt(24).putInt(37).putInt(22).putInt(24).array()
 
     @Before @After
     fun clean() {
@@ -329,6 +342,7 @@ class ClipRunTest {
     /** ⚠ The parts' sound is joined after the last part and before the encode: a full disk there lost the seeds. */
     @Test
     fun aFailureJoiningThePartsSoundKeepsTheClip() {
+        leaves = { true }
         onVideo = { raw -> File(raw.parentFile, raw.name.replace(Regex("_p\\d+\\.nmv"), ".nmv.pcm")).mkdirs() }
         val w = flow(H3Node.name, mapOf(WanParts.PARTS to "2", "width" to "384", "height" to "384", "seconds" to "0.9"))
         val r = run(w)
@@ -336,6 +350,105 @@ class ClipRunTest {
         assertTrue("${r.error} $warned", promised())
         run(w)
         assertEquals(2, seeds.size)
+    }
+
+    /** MiniMax H3 in three parts of 22 frames; every frame of the engine is one value, 10 for part 1's first one, 11 for its second, 60 for part 2's. */
+    private fun h3InThree(vararg params: Pair<String, String>): Workflow {
+        onVideo = { raw ->
+            val part = Regex("_p(\\d+)\\.nmv").find(raw.name)!!.groupValues[1].toInt()
+            val bytes = 384 * 384 * 3
+            RandomAccessFile(raw, "rw").use { f ->
+                for (k in 0 until 22) { f.seek(20 + k.toLong() * bytes); f.write(ByteArray(bytes) { (10 + 50 * part + k).toByte() }) }
+            }
+        }
+        return flow(H3Node.name, mapOf(WanParts.PARTS to "3", "width" to "384", "height" to "384", "seconds" to "0.9") + params)
+    }
+
+    private fun files(ending: String) = video.listFiles().orEmpty().filter { it.name.endsWith(ending) }
+
+    /** The value of each frame in the kept film. */
+    private fun film(): List<Int> {
+        val raw = files(".nmv").single()
+        val bytes = 384 * 384 * 3L
+        return RandomAccessFile(raw, "r").use { f -> List(((f.length() - 20) / bytes).toInt()) { k -> f.seek(20 + k * bytes); f.read() } }
+    }
+
+    /** ⭐⭐ An engine that leaves latents: the next part goes on from them, shows its frames from the sixth on and takes no picture. */
+    @Test
+    fun h3sPartsGoOnFromLatents() {
+        leaves = { true }
+        val r = run(h3InThree())
+        assertEquals("${r.error}", listOf("- p1.lat -", "- p2.lat p1.lat", "- - p2.lat"), asked)
+        assertEquals((10..31) + (65..81) + (115..131), film())
+        assertEquals("3 56 3", files(".parts").single().readText())
+        assertEquals("the latents went with the last part", emptyList<File>(), files(".lat"))
+        assertTrue("Info does not name Keep colours", com.abrah.nightmare.RunFacts.snapshot().parts.last().partsWentOn)
+        assertTrue("$warned", promised())
+    }
+
+    /** ⭐ An engine that leaves none: the film as it always was, a picture for each later part and one frame less, and its own name. */
+    @Test
+    fun h3sPartsOnAnOlderEngineAreJoinedAsBefore() {
+        run(h3InThree(WanParts.KEEP_COLOURS to "false"))
+        assertEquals(listOf("- p1.lat -", "picture - -", "picture - -"), asked)
+        assertEquals((10..31) + (61..81) + (111..131), film())
+        assertEquals("3 64", files(".parts").single().readText())
+        assertFalse(com.abrah.nightmare.RunFacts.snapshot().parts.last().partsWentOn)
+    }
+
+    /** The engine is killed in part 3 of three; [between] happens; Run again. What the second Run asked for. */
+    private fun h3KilledInPartThree(between: () -> Unit): List<String> {
+        val w = h3InThree()
+        instead = { if (seeds.size == 3) { exited(byApp = false); Ops.Result.Err(-1, "EOFException: no message") } else null }
+        run(w)
+        assertTrue("$warned", warned.any { "2 of 3 parts are made" in it })
+        instead = { null }
+        between()
+        run(w)
+        assertEquals("with the seeds it had", List(3) { seeds[0] + it }.takeLast(seeds.size - 3), seeds.drop(3))
+        return asked.drop(3)
+    }
+
+    @Test
+    fun aStoppedFilmGoesOnFromTheLatentsOfItsLastPart() {
+        leaves = { true }
+        val again = h3KilledInPartThree {
+            assertEquals("2 39 2", files(".parts").single().readText())
+            assertEquals(listOf("p2.lat"), files(".lat").map { it.name.substringAfterLast('_') })
+        }
+        assertEquals(listOf("- - p2.lat"), again)
+        assertEquals((10..31) + (65..81) + (115..131), film())
+    }
+
+    /** ⚠⚠ Never joined the old way in the middle: without whole latents the film is made from the start. */
+    @Test
+    fun aStoppedFilmWithoutItsLatentsStartsOver() {
+        leaves = { true }
+        val again = h3KilledInPartThree { files(".lat").single().let { it.writeBytes(it.readBytes().copyOf(1000)) } }
+        assertEquals(listOf("- p1.lat -", "- p2.lat p1.lat", "- - p2.lat"), again)
+        assertEquals((10..31) + (65..81) + (115..131), film())
+    }
+
+    /** ⭐ A film begun with an older engine is finished its own way after the update. */
+    @Test
+    fun aFilmBegunTheOldWayIsFinishedThatWay() {
+        val again = h3KilledInPartThree { leaves = { true } }
+        assertEquals(listOf("picture - -"), again)
+        assertEquals("3 64", files(".parts").single().readText())
+    }
+
+    /** ⚠ A full disk after part 2: the part is not counted, and Run again makes it once more. */
+    @Test
+    fun aPartWhoseLatentsWereNotKeptIsMadeAgain() {
+        leaves = { seeds.size != 2 }
+        val w = h3InThree()
+        val r = run(w)
+        assertEquals("${r.error}", 2, seeds.size)
+        assertTrue("$warned", warned.any { "1 of 3 parts are made" in it })
+        assertEquals("1 22 1", files(".parts").single().readText())
+        run(w)
+        assertEquals(listOf("- p2.lat p1.lat", "- - p2.lat"), asked.drop(2))
+        assertEquals((10..31) + (65..81) + (115..131), film())
     }
 
     /** ⭐ Audit A05-4: the first render rewrites an F32 LoRA in place; the same file downloaded again is still the same one. */
