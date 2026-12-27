@@ -52,6 +52,11 @@ struct VideoRequest {
   std::vector<uint8_t> ref_rgb;
   int ref_width = 0;
   int ref_height = 0;
+  // nightmare (060): MiniMax-H3 (ABI 113). A file this clip's last latents are left in, and another clip's that this one
+  // goes on from: its last `continue_frames` frames (5 or 22) are this clip's first. Empty for neither.
+  std::string keep_latents;
+  std::string continue_latents;
+  int continue_frames = 5;
 };
 
 struct VideoResult {
@@ -147,6 +152,8 @@ class PipelineDit : public Pipeline {
     if (handle_) dlclose(handle_);
   }
 
+  bool finishNow() override { return finish_ != nullptr && finish_(); }
+
   bool initialize() override {
     handle_ = dlopen(engine_path_.c_str(), RTLD_NOW | RTLD_LOCAL);
     if (!handle_) {
@@ -160,11 +167,24 @@ class PipelineDit : public Pipeline {
       return false;
     }
     api_ = get_api(DIT_ENGINE_ABI_VERSION);
+    continues_ = api_ != nullptr;
+    // nightmare (060): an engine from before 113 is asked for what it speaks; only going on from latents is then missing.
+    if (!api_) api_ = get_api(DIT_ENGINE_ABI_OLDEST);
     if (!api_) {
       QNN_ERROR("engine ABI mismatch; core wants v%d", DIT_ENGINE_ABI_VERSION);
       return false;
     }
     api_->set_log_callback(&PipelineDit::forwardLog, nullptr);
+    // "Finish now" (dit/300). Null on an older engine, and left null on the MOSS runner's route, a program of its own that
+    // hands back a finished picture only: the app then offers no button.
+    {
+      const char *moss = std::getenv("NM_MOSS_EXTERN");
+      if (moss == nullptr || moss[0] == '\0') {
+        finish_ = reinterpret_cast<dit_engine_finish_fn>(dlsym(handle_, "dit_engine_finish"));
+        finished_at_ = reinterpret_cast<dit_engine_finished_at_fn>(dlsym(handle_, "dit_engine_finished_at"));
+        if (!finished_at_) finish_ = nullptr;
+      }
+    }
 
     dit_ctx_params params{};
     params.kind = kind_;
@@ -228,10 +248,17 @@ class PipelineDit : public Pipeline {
     return img2img_enabled_ && isNativeEditModel();
   }
   bool supportsUltrafix() const override { return false; }
+  // nightmare: only a launch that gave the engine the branch's weights.
+  bool supportsDepthControl() const override {
+    const char *weights = std::getenv("NM_ANIMA_CONTROL");
+    return weights && *weights;
+  }
   bool supportsVideo() const { return kind_ == DIT_MODEL_WAN; }
   // nightmare (050): MiniMax-H3 (the launch with an audio VAE): frames on its 17k+5 grid, sides multiples of 32
   // (its VAE downsamples 16x, its DiT patches 2x2), and a soundtrack.
   bool isH3() const { return !audio_vae_path_.empty(); }
+  // nightmare (060): H3 on an engine that speaks ABI 113.
+  bool supportsContinue() const { return continues_ && isH3(); }
 
   VideoResult generateVideo(const VideoRequest &req,
                             const ProgressCallback &progress_callback,
@@ -244,6 +271,14 @@ class PipelineDit : public Pipeline {
         req.start_rgb.size() !=
             static_cast<size_t>(req.width) * req.height * 3)
       throw std::invalid_argument("start image is not width x height");
+
+    const bool continues = !req.continue_latents.empty();
+    // An engine before 113 leaves no latents behind; the "complete" event then names none, and the app joins the old way.
+    if (continues && !supportsContinue())
+      throw std::invalid_argument(isH3() ? "this engine cannot go on from another clip's latents (needs ABI 113)"
+                                         : "this model does not go on from another clip's latents");
+    if (continues && !req.start_rgb.empty())
+      throw std::invalid_argument("a clip that goes on from another takes no start image");
 
     api_->set_preview_interval(ctx_, req.preview_stride);
 
@@ -283,6 +318,11 @@ class PipelineDit : public Pipeline {
       params.ref_width = req.ref_width;
       params.ref_height = req.ref_height;
     }
+    if (!req.keep_latents.empty()) params.keep_latents_path = req.keep_latents.c_str();
+    if (continues) {
+      params.continue_latents_path = req.continue_latents.c_str();
+      params.continue_frames = req.continue_frames;
+    }
     std::vector<const char *> lora_paths;
     std::vector<float> lora_multipliers;
     for (const auto &lora : req.loras) {
@@ -305,7 +345,7 @@ class PipelineDit : public Pipeline {
                                  : std::max(1, req.steps);
     QNN_INFO("[dit] video %dx%dx%d fps=%d steps=%d %s vae_tile=%d/%.2f control=%d ref=%d",
              req.width, req.height, req.frames, req.fps, callbacks.sample_steps,
-             req.start_rgb.empty() ? "t2v" : "i2v", req.vae_tile_size,
+             continues ? "continued" : req.start_rgb.empty() ? "t2v" : "i2v", req.vae_tile_size,
              req.vae_tile_overlap, req.control_count, req.ref_rgb.empty() ? 0 : 1);
     const auto start = std::chrono::high_resolution_clock::now();
     const bool ok = api_->generate_video(
@@ -434,6 +474,15 @@ class PipelineDit : public Pipeline {
       params.reference_heights = reference_heights.data();
       params.reference_image_count = static_cast<int>(reference_ptrs.size());
     }
+    // nightmare: the depth picture. The engine reads its weights at creation
+    // (NM_ANIMA_CONTROL), so a launch without them fails this call by name.
+    if (!req.dit_control_rgb.empty()) {
+      params.control_image_rgb = req.dit_control_rgb.data();
+      params.control_width = req.width;
+      params.control_height = req.height;
+      params.control_strength = req.control_strength;
+      params.control_end = req.control_end;
+    }
     // The engine only keeps POINTERS into these, so they have to outlive the
     // generate() call below -- the same reason reference_ptrs is declared out
     // here rather than inside the if.
@@ -550,6 +599,7 @@ class PipelineDit : public Pipeline {
       const char *moss = std::getenv("NM_MOSS_EXTERN");
       callbacks.count.jumps = moss != nullptr && moss[0] != '\0';
     }
+    callbacks.can_finish = finish_ != nullptr;
     const auto start = std::chrono::high_resolution_clock::now();
 
     // RGB8, or RGBA8 for Qwen Image 2.1, whose VAE carries a native alpha
@@ -610,6 +660,8 @@ class PipelineDit : public Pipeline {
     result.channels = out_channels;
     result.generation_time_ms = static_cast<int>(total);
     result.first_step_time_ms = callbacks.first_step_ms;
+    if (finish_ != nullptr && (result.finished_at = finished_at_()) > 0)
+      result.steps_planned = callbacks.count.steps;
     return result;
   }
 
@@ -681,6 +733,8 @@ class PipelineDit : public Pipeline {
     DitStepCount count;
     bool full_sampling_schedule = false;
     int pre_sample_steps = 0;
+    // The engine can end a picture early and keep it.
+    bool can_finish = false;
   };
 
   struct VideoCallbacks {
@@ -874,6 +928,7 @@ class PipelineDit : public Pipeline {
                              : 0;
 
     try {
+      cb->req->finish_offered = cb->can_finish && cb->count.worthFinishing();
       (*cb->progress)(reported, scale, cb->preview_b64);
       cb->preview_b64.clear();
       return true;
@@ -924,7 +979,10 @@ class PipelineDit : public Pipeline {
   const std::string audio_vae_path_;
 
   void *handle_ = nullptr;
+  dit_engine_finish_fn finish_ = nullptr;
+  dit_engine_finished_at_fn finished_at_ = nullptr;
   const dit_engine_api *api_ = nullptr;
+  bool continues_ = false;  // nightmare (060): the engine answered to ABI 113
   dit_ctx *ctx_ = nullptr;
 };
 

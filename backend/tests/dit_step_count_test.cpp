@@ -114,6 +114,18 @@ int main() {
     expect(shown[1] == 2 && shown.back() == 8, "the scaled route moves");
   }
 
+  // "Finish now" is offered while a whole step would be saved: not before sampling, not in the last step.
+  {
+    DitStepCount c;
+    expect(!c.worthFinishing(), "nothing to finish before sampling");
+    c.offer(0, 3, 3, 3);
+    expect(c.worthFinishing(), "in step 1 of 3");
+    c.offer(1, 3, 3, 3);
+    expect(c.worthFinishing(), "in step 2 of 3");
+    c.offer(2, 3, 3, 3);
+    expect(!c.worthFinishing(), "in the last step");
+  }
+
   if (failures) {
     std::printf("dit_step_count_test: %d failure(s)\n", failures);
     return 1;

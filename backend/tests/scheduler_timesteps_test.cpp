@@ -13,6 +13,9 @@
 // numpy's rounding (half to even, and arange's delta), which a plain
 // std::round gets wrong by 1.
 //
+// It also runs DPM++ multistep the way the pipeline does img2img, from every
+// step the denoise setting can name (native review 4).
+//
 // `scheduler_timesteps_test --dump` prints the trailing list for 1 to 50 steps,
 // for a full comparison with numpy.
 #include <cmath>
@@ -92,6 +95,39 @@ template <class S>
 static std::unique_ptr<S> euler(const char *spacing) {
   return std::make_unique<S>(1000, 0.00085f, 0.012f, "scaled_linear", "epsilon",
                              spacing, 0, false, false);
+}
+
+// One img2img run as Pipeline.hpp makes it: the picture is given the noise of
+// step `start`, then a step is taken at every timestep from there on. The model
+// is one that knows the clean picture, so the last step has to return it.
+struct Img2Img {
+  int first_index = 0;  // the scheduler's place after the first step
+  bool in_step = true;  // it stays the loop's own place all the way
+  bool clean = true;    // the last step returns the picture (never so for a NaN)
+};
+
+static Img2Img img2img(DPMSolverMultistepScheduler &s, int n, int start) {
+  const std::vector<float> picture = {0.7f, -0.4f, 0.1f};
+  const std::vector<float> noise = {0.3f, 1.1f, -0.8f};
+  const std::vector<size_t> shape = {1, 1, 1, 3};
+  const xt::xarray<float> x0 = xt::adapt(picture, shape);
+  s.set_timesteps(n);
+  s.set_begin_index(start);
+  const List ts = toList(s.get_timesteps());
+  const xt::xarray<int> t = {ts[size_t(start)]};
+  xt::xarray<float> x = s.add_noise(x0, xt::adapt(noise, shape), t);
+  Img2Img r;
+  for (int i = start; i < n; ++i) {
+    const float sigma = s.get_sigmas()(size_t(i));
+    const float alpha = 1.0f / std::sqrt(sigma * sigma + 1.0f);
+    const xt::xarray<float> eps = (x - alpha * x0) / (sigma * alpha);
+    x = xt::eval(s.step(eps, ts[size_t(i)], x).prev_sample);
+    if (i == start) r.first_index = int(s.get_step_index());
+    if (int(s.get_step_index()) != i + 1) r.in_step = false;
+  }
+  for (size_t k = 0; k < picture.size(); ++k)
+    if (!(std::fabs(x(0, 0, 0, k) - picture[k]) <= 1e-3f)) r.clean = false;
+  return r;
 }
 
 static std::unique_ptr<LCMScheduler> lcm(bool trailing) {
@@ -183,6 +219,77 @@ int main(int argc, char **argv) {
     l->set_timesteps(n);
     expectList("LCM", n, toList(l->get_timesteps()), want);
     ++checks;
+  }
+
+  // DPM++ multistep in img2img starts at the step the pipeline names (native
+  // review 4). Karras and exponential timesteps are rounded, so the last ones
+  // repeat. Looked up by its timestep, a start among them was taken one step
+  // off, and the last step ran past the end of the schedule: a broken picture.
+  {
+    DPMSolverMultistepScheduler d(1000, 0.00085f, 0.012f, "scaled_linear", 2,
+                                  "epsilon", "leading", false, "dpmsolver++");
+    d.set_exponential_sigmas(true);
+    d.set_timesteps(30);
+    const List all = toList(d.get_timesteps());
+    // The repeat this is about: without one the runs below would prove nothing.
+    expectList("DPM++ 2M Exponential, the last four", 30,
+               List(all.end() - 4, all.end()), {3, 1, 1, 0});
+    ++checks;
+  }
+  struct Sampler {
+    const char *name;
+    int order;
+    const char *algorithm;
+  };
+  struct Schedule {
+    const char *name;
+    bool karras, exponential;
+  };
+  const std::vector<Sampler> samplers = {
+      {"DPM++ 2M", 2, "dpmsolver++"},
+      {"DPM++ 2M SDE", 2, "sde-dpmsolver++"},
+      {"DPM++ 3M", 3, "dpmsolver++"},
+      {"DPM++ 3M SDE", 3, "sde-dpmsolver++"}};
+  const std::vector<Schedule> schedules = {{"", false, false},
+                                           {" Karras", true, false},
+                                           {" Exponential", false, true}};
+  for (const Sampler &a : samplers) {
+    for (const Schedule &b : schedules) {
+      for (const char *spacing : {"leading", "trailing"}) {
+        DPMSolverMultistepScheduler d(1000, 0.00085f, 0.012f, "scaled_linear",
+                                      a.order, "epsilon", spacing, b.karras,
+                                      a.algorithm);
+        d.set_exponential_sigmas(b.exponential);
+        const std::string what =
+            std::string(a.name) + b.name + " (" + spacing + ")";
+        for (int n : {20, 29, 30, 40, 45, 50, 60}) {
+          int wrong = 0;
+          for (int start = 0; start < n; ++start) {
+            const Img2Img r = img2img(d, n, start);
+            if (r.in_step && r.clean) continue;
+            if (wrong++ == 0) {
+              ++failures;
+              std::printf(
+                  "FAIL %s img2img, %d steps from step %d: the scheduler is at "
+                  "%d after one step, want %d; the last step %s the picture\n",
+                  what.c_str(), n, start, r.first_index, start + 1,
+                  r.clean ? "returns" : "does not return");
+            }
+          }
+          if (wrong > 1)
+            std::printf("     and from %d other steps of the %d\n", wrong - 1,
+                        n);
+
+          // Text to image names no start, and begins at the first step.
+          d.set_timesteps(n);
+          const xt::xarray<float> x = xt::ones<float>({1, 1, 1, 3});
+          d.step(x, int(std::lround(d.get_timesteps()(0))), x);
+          expectNear((what + " text to image, place after one step").c_str(), n,
+                     double(d.get_step_index()), 1, 0);
+          checks += 2;
+        }
+      }
+    }
   }
 
   if (failures) {

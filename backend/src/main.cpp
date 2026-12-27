@@ -836,9 +836,10 @@ static std::vector<uint8_t> ggmlUpscale(const std::vector<uint8_t> &rgb, int w, 
   if (!handle) throw std::runtime_error(std::string("cannot load the DiT engine: ") + dlerror());
   auto get_api = reinterpret_cast<dit_engine_get_api_fn>(dlsym(handle, "dit_engine_get_api"));
   const dit_engine_api *api = get_api ? get_api(DIT_ENGINE_ABI_VERSION) : nullptr;
+  if (!api && get_api) api = get_api(DIT_ENGINE_ABI_OLDEST);  // nightmare (060): upscale() is older than either
   if (!api || !api->upscale)
     throw std::runtime_error("the installed DiT engine has no upscaler (needs ABI " +
-                             std::to_string(DIT_ENGINE_ABI_VERSION) + ")");
+                             std::to_string(DIT_ENGINE_ABI_OLDEST) + ")");
   dit_upscale_params p{};
   p.model_path = model.c_str();
   p.backend = device.c_str();
@@ -1085,7 +1086,8 @@ static void registerOpEndpoints(httplib::Server &svr, Pipeline *pipeline) {
       GenerationRequest req = parseGenerationRequest(
           json, pipeline->isSdxl(), pipeline->isAnima(),
           pipeline->isControlNet(), pipeline->supportsImg2Img(),
-          pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix());
+          pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix(),
+          pipeline->supportsDepthControl());
 
       const auto t0 = std::chrono::steady_clock::now();
       Conditioning cond;
@@ -1208,7 +1210,8 @@ static void registerOpEndpoints(httplib::Server &svr, Pipeline *pipeline) {
       auto req = std::make_shared<GenerationRequest>(parseGenerationRequest(
           json, pipeline->isSdxl(), pipeline->isAnima(),
           pipeline->isControlNet(), pipeline->supportsImg2Img(),
-          pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix()));
+          pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix(),
+          pipeline->supportsDepthControl()));
 
       // ⭐ A conditioning handed in by the graph: `encode_text` as a wire.
       //
@@ -1725,6 +1728,12 @@ static void registerOpEndpoints(httplib::Server &svr, Pipeline *pipeline) {
 }
 
 static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
+  // "Finish now": the picture being drawn ends after the step that runs now and comes back over its own /generate stream.
+  // ⚠ No generation lock: the drawing holds it until it is done.
+  svr.Post("/finish", [pipeline](const httplib::Request &, httplib::Response &res) {
+    const bool ok = pipeline->finishNow();
+    res.set_content(nlohmann::json{{"finishing", ok}}.dump(), "application/json");
+  });
   svr.Post("/generate", [pipeline](const httplib::Request &request,
                                    httplib::Response &res) {
     try {
@@ -1732,7 +1741,8 @@ static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
       auto req = std::make_shared<GenerationRequest>(parseGenerationRequest(
           json, pipeline->isSdxl(), pipeline->isAnima(),
           pipeline->isControlNet(), pipeline->supportsImg2Img(),
-          pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix()));
+          pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix(),
+          pipeline->supportsDepthControl()));
 
       std::cout << "Req Rcvd: P:" << req->prompt
                 << " NP:" << req->negative_prompt << " S:" << req->steps
@@ -1755,6 +1765,7 @@ static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
                   *req, [&sink, &req](int s, int t, const std::string &img) {
                     nlohmann::json p = {
                         {"type", "progress"}, {"step", s}, {"total_steps", t}};
+                    if (req->finish_offered) p["can_finish"] = true;
                     if (!img.empty()) {
                       p["image"] = img;
                       p["format"] = req->preview_format;
@@ -1789,6 +1800,10 @@ static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
                   {"channels", result.channels},
                   {"generation_time_ms", result.generation_time_ms},
                   {"first_step_time_ms", result.first_step_time_ms}};
+              if (result.finished_at > 0) {
+                c["finished_at"] = result.finished_at;
+                c["steps_planned"] = result.steps_planned;
+              }
               std::string ev = "event: complete\ndata: " + c.dump() + "\n\n";
               auto send_start = std::chrono::high_resolution_clock::now();
               sink.write(ev.c_str(), ev.size());

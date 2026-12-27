@@ -381,7 +381,13 @@ class DPMSolverMultistepScheduler : public Scheduler {
     }
 
     if (!step_index_) {
-      step_index_ = index_for_timestep(timestep);
+      // nightmare (native review 4): img2img names its start
+      // (set_begin_index), as in diffusers and in our other schedulers. ⚠ The
+      // lookup takes the second of two equal timesteps, and Karras and
+      // exponential ones are rounded, so the last ones repeat (1, 1, 0): the
+      // run was a step off its own noise and ran past the end of the schedule.
+      step_index_ = begin_index_.has_value() ? begin_index_.value()
+                                             : index_for_timestep(timestep);
     }
 
     xt::xarray<float> converted_output =
