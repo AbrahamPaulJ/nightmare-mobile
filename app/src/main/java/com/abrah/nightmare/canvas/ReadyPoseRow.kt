@@ -39,9 +39,14 @@ internal fun readyPosesFor(node: com.abrah.nightmare.Node): Boolean = "image" !i
 /** ⭐ Whether [uri] is a figure [readyPosePicture] drew. */
 internal fun isReadyPose(uri: String): Boolean = java.io.File(uri).let { it.name.startsWith("pose_") && it.parentFile?.name == "drawings" }
 
-/** ⭐ …and which one: `pose_waving_832x1216.png`. */
+/** ⭐ The file of [pose] at a size: `pose_waving_r2_832x1216.png`. Another [ReadyPose.REVISION] is another file. */
+internal fun readyPoseName(pose: ReadyPose, width: Int, height: Int): String = "pose_${pose.name.lowercase()}_r${ReadyPose.REVISION}_${width}x$height.png"
+
+private val REVISION_END = Regex("_r\\d+$")
+
+/** ⭐ …and which one a file is, of any revision and of none, as the first ones were named: `pose_waving_832x1216.png`. */
 internal fun readyPoseOf(uri: String): ReadyPose? = if (!isReadyPose(uri)) null
-    else java.io.File(uri).name.removePrefix("pose_").substringBeforeLast('_').let { n -> ReadyPose.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } }
+    else java.io.File(uri).name.removePrefix("pose_").substringBeforeLast('_').replace(REVISION_END, "").let { n -> ReadyPose.entries.firstOrNull { it.name.equals(n, ignoreCase = true) } }
 
 /** ⭐ The picture wired into `control` of the node on show, by its address. ⚠ A local: one more parameter of the node page's body costs registers ([ToolHandle]). */
 internal val LocalControlUri = androidx.compose.runtime.staticCompositionLocalOf { "" }
@@ -55,7 +60,7 @@ internal fun readyPoseSize(node: com.abrah.nightmare.Node, live: Map<String, Str
 
 /**
  * ⭐ [graph] with every ready pose drawn for the shape its sampler renders at NOW: a size or a shape changed after the pick left the
- * figure standing small in the middle, with the old one's bars. The same graph when all of them fit. ⚠ Blocking when one is redrawn.
+ * figure standing small in the middle, with the old one's bars. So is one drawn before its figure changed ([ReadyPose.REVISION]). The same graph when all of them fit. ⚠ Blocking when one is redrawn.
  */
 internal fun withPosesFitted(graph: com.abrah.nightmare.Graph, types: Map<String, com.abrah.nightmare.NodeType>, draw: (ReadyPose, Int, Int) -> String): com.abrah.nightmare.Graph {
     var g = graph
@@ -65,7 +70,7 @@ internal fun withPosesFitted(graph: com.abrah.nightmare.Graph, types: Map<String
         val uri = graph.byId[from]?.params?.get("uri").orEmpty()
         val pose = readyPoseOf(uri) ?: continue
         val (w, h) = readyPoseSize(n, com.abrah.nightmare.applyDefaults(types[n.type]?.widgets.orEmpty(), n))
-        if (uri.endsWith("_${w}x$h.png")) continue
+        if (java.io.File(uri).name == readyPoseName(pose, w, h)) continue
         g = g.withParam(from, "uri", draw(pose, w, h))
     }
     return g
@@ -99,7 +104,7 @@ internal fun ReadyPoseRow(picked: ReadyPose? = null, onPick: (ReadyPose) -> Unit
  * so picking it again writes nothing. ⚠ Blocking. Throws when it cannot be written.
  */
 internal fun readyPosePicture(context: android.content.Context, pose: ReadyPose, width: Int, height: Int): String {
-    val f = java.io.File(java.io.File(context.filesDir, "drawings"), "pose_${pose.name.lowercase()}_${width}x$height.png")
+    val f = java.io.File(java.io.File(context.filesDir, "drawings"), readyPoseName(pose, width, height))
     if (f.length() == 0L) {
         val part = java.io.File(f.path + ".part")
         com.abrah.nightmare.writePng(part, OpenPoseRender.render(listOf(pose.pose(width.toFloat() / height)), width, height))

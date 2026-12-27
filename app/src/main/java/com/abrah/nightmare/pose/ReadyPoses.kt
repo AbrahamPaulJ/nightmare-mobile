@@ -39,6 +39,12 @@ enum class ReadyPose(val label: Int, private val joints: String, /** For a model
 
     companion object {
         /**
+         * ⚠ Raise it when a joint of any figure changes: it is in the name of the drawn file ([com.abrah.nightmare.canvas.readyPoseName]), which is kept
+         * for good. Without it a phone goes on using the old drawing, and [of] no longer knows that as the figure.
+         */
+        const val REVISION = 2
+
+        /**
          * ⭐ Which ready figure [picture] shows, or null: a skeleton of one person whose body lies where that figure's does. ⚠ Found by its joints, not
          * its file name: the picture reaches a run through a wire, a shared flow or the Local API.
          */

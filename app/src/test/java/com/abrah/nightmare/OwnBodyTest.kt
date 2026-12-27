@@ -119,7 +119,29 @@ class OwnBodyTest {
         val two = OpenPoseRender.render(listOf(ReadyPose.WAVING, ReadyPose.STANDING).mapIndexed { i, p -> p.pose(1f).transformed(.8f, if (i == 0) -.2f else .2f, 0f) }, 1024, 1024)
         for (p in listOf(null, two, Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888))) assertNull(run(picture = p, seeds = seeds))
         assertTrue(seeds.isEmpty())
-        for (p in ReadyPose.entries) for ((w, h) in listOf(512 to 1024, 832 to 1216, 1024 to 704)) assertEquals("$p $w", p, ReadyPose.of(skeleton(p, w, h)))
+        for (p in ReadyPose.entries) for ((w, h) in listOf(512 to 1024, 832 to 1216, 1024 to 704, 1024 to 1024, 1216 to 832)) assertEquals("$p $w", p, ReadyPose.of(skeleton(p, w, h)))
+    }
+
+    /** ⚠ Red here: a joint changed. Raise [ReadyPose.REVISION], then put the new number and sum in: phones keep the old drawings under the old number. */
+    @Test
+    fun `a changed figure has a new revision`() {
+        val joints = ReadyPose.entries.joinToString("\n") { p ->
+            val at = p.pose(1f)
+            p.name + (0..17).joinToString("") { " %.4f,%.4f".format(java.util.Locale.ROOT, at.x[it], at.y[it]) }
+        }
+        val sum = java.security.MessageDigest.getInstance("SHA-256").digest(joints.toByteArray()).take(6).joinToString("") { "%02x".format(it) }
+        assertEquals("2 34396891aa6c", "${ReadyPose.REVISION} $sum")
+    }
+
+    /** ⭐ The figure's drawing of an older revision is on the phone, at this size: the run draws its own and measures the person. */
+    @Test
+    fun `an old drawing on the phone is not taken for the figure`() = runBlocking {
+        val old = java.io.File(java.io.File(app.filesDir, "drawings"), "pose_standing_1024x1024.png").apply { parentFile!!.mkdirs(); writeText("an old drawing") }
+        val now = java.io.File(readyPosePicture(app, ReadyPose.STANDING, 1024, 1024))
+        assertTrue(now.name, now != old && now.length() > 100)
+        assertEquals(ReadyPose.STANDING, ReadyPose.of(android.graphics.BitmapFactory.decodeFile(now.path)))
+        val g = graph(old.path, *on)
+        assertTrue("its tools are still asked for", OwnBody.asks(Family.ANIMA_DIT, false, g, g.nodes.last()))
     }
 
     @Test

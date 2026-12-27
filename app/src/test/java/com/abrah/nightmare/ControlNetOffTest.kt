@@ -255,13 +255,14 @@ class ControlNetOffTest {
         }
     }
 
+    private val REV = com.abrah.nightmare.pose.ReadyPose.REVISION
     private val pose = "/files/drawings/pose_waving_1024x1024.png"
 
     @Test fun `a ready pose is drawn again for the shape of the render`() {
-        for ((t, file) in listOf(SdSampler.SDXL_SWAP to "pose_waving_1024x1024.png", SdSampler.SD15_SWAP to "pose_waving_512x512.png")) {
+        for ((t, file) in listOf(SdSampler.SDXL_SWAP to "pose_waving_r${REV}_1024x1024.png", SdSampler.SD15_SWAP to "pose_waving_r${REV}_512x512.png")) {
             val s = CanvasState(flow(t, false)).edit(SdSampler.CONTROLNET, "openpose").edit(SdSampler.CONTROL_IMAGE, "/files/drawings/$file")
                 .setParams("a", mapOf("model" to ModelCatalog.builtIn.first { it.family == t.family }.id))
-            val draw = { p: com.abrah.nightmare.pose.ReadyPose, w: Int, h: Int -> "/files/drawings/pose_${p.name.lowercase()}_${w}x$h.png" }
+            val draw = { p: com.abrah.nightmare.pose.ReadyPose, w: Int, h: Int -> "/files/drawings/" + com.abrah.nightmare.canvas.readyPoseName(p, w, h) }
             // ⚠ SDXL Swap is a fixed square cut to its aspect; SD 1.5 Swap's shape is its own width and height.
             fun uriAt(w: Int, h: Int): String {
                 val shape = if (t == SdSampler.SDXL_SWAP) mapOf("aspect" to "$w:$h") else mapOf("width" to "${w * 64}", "height" to "${h * 64}")
@@ -269,7 +270,15 @@ class ControlNetOffTest {
                 return g.byId[g.byId.getValue("a").inputs[SdSampler.CONTROL]!!.node]!!.params["uri"]!!.substringAfterLast('/')
             }
             assertEquals("the same shape: as picked", file, uriAt(1, 1))
-            val (w, h) = uriAt(9, 16).removePrefix("pose_waving_").removeSuffix(".png").split('x').map { it.toInt() }
+            // ⚠ A figure that changed since: the phone still holds the old drawing under the old name, at this very size.
+            for (old in listOf(file.replace("_r$REV", ""), file.replace("_r$REV", "_r1"))) {
+                assertEquals(old, com.abrah.nightmare.pose.ReadyPose.WAVING, com.abrah.nightmare.canvas.readyPoseOf("/files/drawings/$old"))
+                val was = s.edit(SdSampler.CONTROL_IMAGE, "/files/drawings/$old").setParams("a", if (t == SdSampler.SDXL_SWAP) mapOf("aspect" to "1:1") else mapOf("width" to "512", "height" to "512")).workflow.graph
+                val g = com.abrah.nightmare.canvas.withPosesFitted(was, NODE_TYPES, draw)
+                assertEquals("drawn again: $old", "/files/drawings/$file", g.byId[g.byId.getValue("a").inputs[SdSampler.CONTROL]!!.node]!!.params["uri"])
+                assertSame("once", g, com.abrah.nightmare.canvas.withPosesFitted(g, NODE_TYPES, draw))
+            }
+            val (w, h) = uriAt(9, 16).removePrefix("pose_waving_r${REV}_").removeSuffix(".png").split('x').map { it.toInt() }
             assertEquals(file.substringAfterLast('x').removeSuffix(".png").toInt(), h)
             assertEquals("${w}x$h", 9f / 16, w.toFloat() / h, 0.03f)
         }
