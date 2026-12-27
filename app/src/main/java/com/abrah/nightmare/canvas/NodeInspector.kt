@@ -1523,7 +1523,7 @@ internal fun NodeInspectorBody(
             )
         }
         if (node.type == com.abrah.nightmare.music.MusicNode.name &&
-            com.abrah.nightmare.music.MusicNode.isYue(node.params[com.abrah.nightmare.music.MusicNode.MODEL])
+            com.abrah.nightmare.music.MusicNode.showsCover(node.params, com.abrah.nightmare.DeviceProbe.caps())
         ) songRow()
 
         val canSweepHere = canSweep

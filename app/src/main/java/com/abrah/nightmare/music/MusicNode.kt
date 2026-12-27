@@ -122,10 +122,17 @@ object MusicNode : NodeType {
      */
     fun runsOn(model: String?, caps: DeviceProbe.Caps): Boolean = when {
         isFlash(model) -> MusicModel.flashRuns(caps.arch, caps.known, caps.musicNpuWrong)
-        isYue(model) -> MusicModel.yueRuns(caps.arch, caps.musicNpuWrong)
+        isYue(model) -> MusicModel.yueRuns(caps.arch, caps.musicNpuWrong, caps.musicInt8)
         model == XL -> MusicModel.xlRuns(caps.arch, caps.known, caps.musicNpuWrong)
         else -> true
     }
+
+    /** ⚠ Pure: whether this chip runs YuE2's covers ([MusicModel.coversRun]): not where YuE2 itself is made in INT8. */
+    fun coversOn(caps: DeviceProbe.Caps): Boolean = MusicModel.coversRun(caps.arch, caps.musicNpuWrong)
+
+    /** ⚠ Pure: whether the page shows YuE2's Cover: where covers run ([coversOn]), and wherever one is set, so it can be cleared. */
+    fun showsCover(params: Map<String, String>, caps: DeviceProbe.Caps): Boolean =
+        isYue(params[MODEL]) && (coversOn(caps) || !params[COVER].isNullOrBlank())
 
     /**
      * ⚠ Pure: the Model choices this chip runs ([runsOn]), as the Models tab shows them. The node's [current] value always
@@ -138,7 +145,7 @@ object MusicNode : NodeType {
     /**
      * ⚠ Pure: whether [model]'s card in Models says "it does not run on this phone: this chip's NPU gets the sound wrong"
      * (`music_not_here`). Only for a model this chip does not run ([runsOn]), and only where that NPU is the whole reason:
-     * - YuE2, its covers and an imported YuE2 wherever they do not run, [installed] or not ([MusicModel.yueRuns]).
+     * - YuE2 and an imported YuE2 wherever they do not run, [installed] or not ([MusicModel.yueRuns]); its covers by [coversOn].
      * - XL once it is installed (review round four): its card has no Use there and said nothing. Not installed, it keeps
      *   "this device cannot run it" alone. [MusicModel.xlRuns] refuses a known chip for that NPU and nothing else.
      * - Flash once it is installed, and only where that NPU is wrong. ⚠ It is also refused below v79 and on a chip nobody knows
@@ -307,29 +314,29 @@ object MusicNode : NodeType {
     /** ⭐ How a song is made: on the NPU as it is, on the NPU's INT8 matrix unit alone ([INT8_ENV]), or on the processor. */
     internal enum class Route { NPU, INT8, CPU }
 
-    /** ⚠ Pure: the route of a model without an INT8 one (XL, YuE2, its covers): [chipDevice]. */
+    /** ⚠ Pure: the route of a model without an INT8 one (XL, YuE2's covers): [chipDevice]. */
     internal fun chipRoute(caps: DeviceProbe.Caps?): Route = if (chipDevice(caps) == "CPU") Route.CPU else Route.NPU
 
     /**
-     * ⭐⭐ Pure: ACE-Step 1.5's route here, an imported one's too: [chipRoute], but INT8 on a chip whose fp16 is wrong and whose INT8 unit
+     * ⭐⭐ Pure: ACE-Step 1.5's and YuE2's route here, an imported one's too: [chipRoute], but INT8 on a chip whose fp16 is wrong and whose INT8 unit
      * is not ([DeviceProbe.Caps.musicInt8], `docs/MUSIC.md` §13). A real 8s Gen 3 took 15 minutes for a 90 s song on the processor.
      */
     internal fun aceRoute(caps: DeviceProbe.Caps?): Route =
         if (caps != null && caps.known && caps.musicInt8) Route.INT8 else chipRoute(caps)
 
-    /** ⚠ Pure: [model]'s route (a Model value): [aceRoute] for ACE-Step 1.5 and an imported one, else [chipRoute]. */
+    /** ⚠ Pure: [model]'s route (a Model value): [aceRoute] for ACE-Step 1.5, YuE2 and an imported one of either, else [chipRoute]. */
     internal fun routeOf(model: String?, caps: DeviceProbe.Caps?): Route =
-        if (isFlash(model) || isYue(model) || model == XL) chipRoute(caps) else aceRoute(caps)
+        if (isFlash(model) || model == XL) chipRoute(caps) else aceRoute(caps)
 
     /** ⭐ [DitRoute]'s key for a music model's **Run on** pick; its own prefix, so no picture model can share it. */
     internal fun runOnId(model: String): String = "music:$model"
 
     /**
      * ⭐ Run on in ⋮ of [model]'s card, the pick in force or null where there is no choice. Only where Auto is the INT8 route: the one place a
-     * song could come from the NPU or, as these phones made it before, from the processor.
+     * song could come from the NPU or, as these phones made it before, from the processor. ⚠ Not YuE2: it never runs wholly there ([MusicModel.yueRuns]).
      */
     internal fun runOnPick(model: String, caps: DeviceProbe.Caps?): com.abrah.nightmare.RunOn? =
-        if (routeOf(model, caps) != Route.INT8) null
+        if (isYue(model) || routeOf(model, caps) != Route.INT8) null
         else com.abrah.nightmare.RunOn.CPU.takeIf { com.abrah.nightmare.DitRoute.choice(runOnId(model)) == it } ?: com.abrah.nightmare.RunOn.AUTO
 
     /** Said when the person picked the processor ([runOnPick]). */
@@ -436,6 +443,8 @@ object MusicNode : NodeType {
         flashArgs: List<String>? = null,
         /** ⭐ On the NPU's INT8 unit alone ([Route.INT8]); a self-test against it ends the run with [UnitWrong]. */
         int8: Boolean = false,
+        /** ⭐ YuE2 stops once its notes are written: [expect] is then the request a second launch makes the sound from ([YueNotes]). */
+        notesOnly: Boolean = false,
         /** ⭐ Every line the engine prints, as it comes. */
         onLine: (String) -> Unit = {},
     ) = coroutineScope {
@@ -456,6 +465,7 @@ object MusicNode : NodeType {
             "--out", expect.absolutePath,
         ) + (if (adapters != null) listOf("--adapters", adapters.absolutePath) else emptyList()) +
             (if (scoreOut != null) listOf("--score", scoreOut.absolutePath) else emptyList()) +
+            (if (notesOnly) listOf("--tokens-only") else emptyList()) +
             (if (lmSeq > 0) listOf("--max-seq", lmSeq.toString()) else emptyList()) else buildList {
             add(MusicEngine.exe(context, exeName).absolutePath)
             add("--models"); add((modelsDir ?: MusicModel.dir(context)).absolutePath)
@@ -646,16 +656,23 @@ object MusicNode : NodeType {
 
     /**
      * ⚠ Pure: whether [line] from [exeName] says its work is done and its output whole: `[Ace-Synth] All done` after the
-     * song, `[Ace-LM] Total` after the plan, `[Synth] Done` after a YuE2 song, and Flash's `audio_out=` once its WAV is
+     * song, `[Ace-LM] Total` after the plan, `[Synth] Done` after a YuE2 song (`[Synth] Tokens only` after its notes alone), and Flash's `audio_out=` once its WAV is
      * renamed into place (flash-ci 010 flushes that line at once; before it, the line came out only at exit).
      */
     internal fun finishedLine(exeName: String, line: String): Boolean =
         line.startsWith("[Ace-Synth] All done") || line.startsWith("[Ace-LM] Total") || line.startsWith("[Synth] Done") ||
+            line.startsWith("[Synth] Tokens only") ||
             (exeName == MusicEngine.FLASH && line.startsWith("audio_out="))
 
     /** ⭐ Said when YuE2 is chosen where the NPU gets its sound wrong ([MusicModel.yueRuns]), before any download. */
     internal const val YUE_NOT_HERE = "YuE2 does not run on this phone: this chip's NPU gets the sound wrong, and YuE2 is " +
         "not ready for the processor yet. Choose ACE-Step 1.5 in the Music node's Model"
+
+    /** Said when the engine could not test the INT8 unit this once (no memory for it): not remembered, so the next run tries again. */
+    internal const val YUE_NOT_NOW = "YuE2 could not start on this phone's NPU this time: run it again, or choose ACE-Step 1.5 in the Music node's Model"
+
+    /** ⭐ Said when a Cover is set where YuE2 runs and its covers do not ([coversOn]), before any download. */
+    internal const val COVER_NOT_HERE = "covers do not run on this phone: this chip's NPU gets them wrong. Clear the Cover in the Music node to make a song without it"
 
     /** ⭐ Said when XL is chosen where the NPU gets its sound wrong ([MusicModel.xlRuns]), before any download. */
     internal const val XL_NOT_HERE = "ACE-Step 1.5 XL does not run on this phone: this chip's NPU gets the sound wrong. " +
@@ -735,7 +752,7 @@ object MusicNode : NodeType {
         if (!MusicEngine.inThisBuild) throw IllegalStateException("Music is not in this build")
         if (!MusicEngine.isInstalled(context)) throw IllegalStateException("the music engine is missing from this build")
         // ⭐ YuE2 reads only its own files ([MusicModel.YUE_FILES]): it must not ask for ACE-Step's 4.4 GB (Saved #8958).
-        if (r.yue) return@withContext renderYue(context, r, images, say, onProgress)
+        if (r.yue) return@withContext renderYue(context, r, images, say, onProgress, forceCpu)
         if (r.flash) return@withContext renderFlash(context, r, images, say, onProgress)
         val caps = chipCaps(context)
         if (r.xl) {
@@ -909,17 +926,24 @@ object MusicNode : NodeType {
         clipOf(context, r, key, dir, out, wav, t0, images, say, onProgress)
     }
 
-    /** ⭐ YuE2 3B ([MusicModel.YUE_FILES]): one `yue-synth` run, then the same clip as ACE-Step's. */
+    /**
+     * ⭐ YuE2 3B ([MusicModel.YUE_FILES]): one `yue-synth` run, then the same clip as ACE-Step's. ⭐⭐ On the INT8 route two of them, the notes on
+     * the processor and the sound on the NPU, unless this phone's NPU was found the faster one at notes ([YueNotes]).
+     */
     private suspend fun renderYue(
         context: Context,
         r0: MusicAudio.Request,
         images: ImageStore,
         say: (String) -> Unit,
         onProgress: (Ops.Progress) -> Unit,
+        /** The INT8 unit's test spoke against this launch ([routed]). ⚠ No song on the processor here, as ACE-Step's: [MusicModel.yueRuns]. */
+        int8Refused: Boolean = false,
     ): Value.Video = withContext(Dispatchers.IO) {
         val caps = chipCaps(context)
         // ⚠ The harness's device override still runs it, for measuring.
-        if (deviceOverride == null && caps != null && !MusicModel.yueRuns(caps.arch, caps.musicNpuWrong)) throw IllegalStateException(YUE_NOT_HERE)
+        if (deviceOverride == null && caps != null && !MusicModel.yueRuns(caps.arch, caps.musicNpuWrong, caps.musicInt8)) throw IllegalStateException(YUE_NOT_HERE)
+        if (int8Refused) throw IllegalStateException(YUE_NOT_NOW)
+        if (deviceOverride == null && caps != null && r0.cover.isNotBlank() && r0.score.isBlank() && !coversOn(caps)) throw IllegalStateException(COVER_NOT_HERE)
         yueDownload(r0.imported == null, MusicModel.isYueInstalled(context), MusicModel.isYueVaeInstalled(context))?.let { need ->
             throw com.abrah.nightmare.NeedsDownload(
                 need,
@@ -937,7 +961,9 @@ object MusicNode : NodeType {
             (MusicImports.file(context, MusicImports.idOf(name))
                 ?: throw IllegalStateException("the imported music model \"$name\" is gone: import it again, or choose another Model"))
         }
-        val key = sha(json + "\u0000" + MusicEngine.BUILD + "\u0000yue\u0000" + version + (yueModel?.let { "\u0000${it.name}:${it.length()}" } ?: "") + routeKey(caps))
+        val route = routeOf(YUE, caps)
+        // ⚠ Which side writes the notes is not in the key: a song kept from before this phone's choice ([YueNotes]) is the same request's.
+        val key = sha(json + "\u0000" + MusicEngine.BUILD + "\u0000yue\u0000" + version + (yueModel?.let { "\u0000${it.name}:${it.length()}" } ?: "") + routeKey(caps, route))
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
         val out = File(dir, "music_$key.mp4")
         if (out.length() > 0) {
@@ -947,12 +973,14 @@ object MusicNode : NodeType {
         val adapters = adaptersFor(context, r, dir, key, say)
         val reqFile = File(dir, "yue_$key.json").apply { writeText(json) }
         val wav = File(dir, "yue_$key" + if (r.mp3) ".mp3" else ".wav").apply { delete() }
-        val device = deviceOverride ?: chipDevice(caps)
-        if (deviceOverride == null) cpuLine(caps)?.let { say(it) }
+        val device = deviceOverride ?: if (route == Route.CPU) "CPU" else "HTP0"
+        val int8 = route == Route.INT8 && device != "CPU"
+        val split = int8 && YueNotes.sideOf(context) != YueNotes.Side.NPU
+        if (deviceOverride == null) cpuLine(caps, route)?.let { say(it) }
         // ⭐ The sung score carries the lyrics, so no report may ([RunFacts.keepPrivate]).
         RunFacts.keepPrivate(r.score)
         say(RunFacts.add(RunFacts.Part(
-            model = r.imported ?: MusicModel.YUE_LABEL, where = MusicLog.where(device),
+            model = r.imported ?: MusicModel.YUE_LABEL, where = MusicLog.where(device, int8),
             params = MusicLog.params(
                 r, when {
                     r0.score.isNotBlank() -> "singing your score"
@@ -960,20 +988,35 @@ object MusicNode : NodeType {
                     r.planner -> "writes its own score"
                     else -> "no score"
                 },
-            ),
-            engine = MusicEngine.BUILD,
+            ) + (if (split) listOf("composing on CPU") else emptyList()),
+            engine = MusicEngine.YUE_BUILD,
         )))
         onProgress(Ops.Progress(0, 0, 0L, phase = if (r.score.isNotBlank()) "singing your score" else if (r.planner) "writing the score" else "composing"))
         // ⭐ The score YuE2 writes, kept to show in the run log (P4), when it writes one.
         val scoreOut = File(dir, "yue_$key.abc").takeIf { r.planner && r.score.isBlank() }?.apply { delete() }
         val t0 = System.currentTimeMillis()
+        val notes = File(dir, "yue_${key}_notes.json").apply { delete() }
+        val took = YueNotes.Clock()
+        // ⭐ The score as sung: the person's, or the one just written. The second launch keeps room for it and not for a score yet to come.
+        var sung = r
         try {
-            runEngine(context, MusicEngine.YUE, reqFile, device, dir, wav, say, onProgress, File(dir, "preview.pcm"), adapters, yueModel, scoreOut, lmSeq = MusicAudio.yueSeq(r))
+            if (split) {
+                runEngine(
+                    context, MusicEngine.YUE, reqFile, "CPU", dir, notes, say, onProgress, adapters = adapters, yueModel = yueModel, scoreOut = scoreOut,
+                    lmSeq = MusicAudio.yueSeq(r), notesOnly = true, onLine = took::on,
+                )
+                scoreOut?.takeIf { it.length() > 0 }?.let { sung = r.copy(score = it.readText()) }
+            }
+            runEngine(
+                context, MusicEngine.YUE, if (split) notes else reqFile, device, dir, wav, say, onProgress, File(dir, "preview.pcm"), adapters, yueModel,
+                scoreOut.takeIf { !split }, lmSeq = MusicAudio.yueSeq(sung), int8 = int8,
+            )
         } catch (e: CancellationException) {
             wav.delete()
             throw e
         } finally {
             adapters?.deleteRecursively()
+            notes.delete()
         }
         reqFile.delete()
         scoreOut?.takeIf { it.length() > 0 }?.let { f ->
@@ -982,7 +1025,41 @@ object MusicNode : NodeType {
             f.readLines().forEach { say("  $it") }
             f.delete()
         }
-        clipOf(context, r, key, dir, out, wav, t0, images, say, onProgress)
+        val clip = clipOf(context, r, key, dir, out, wav, t0, images, say, onProgress)
+        // ⚠ After the song: a Cancel in here finds it again as a kept one.
+        if (split && YueNotes.sideOf(context) == null) chooseNotesSide(context, sung, took, yueModel, dir, key, onProgress)
+        clip
+    }
+
+    /**
+     * ⭐ Once on a phone, after its first INT8 song: [YueNotes.PROBE_SECONDS] of notes to the same words and score on the NPU, against what the
+     * processor just [took]. The faster side writes this phone's notes from now on. ⚠ A probe that fails chooses the processor, which works.
+     */
+    private suspend fun chooseNotesSide(
+        context: Context, r: MusicAudio.Request, took: YueNotes.Clock, yueModel: File?, dir: File, key: String, onProgress: (Ops.Progress) -> Unit,
+    ) {
+        val req = File(dir, "yue_${key}_probe.json").apply { writeText(YueNotes.probeJson(r)) }
+        val out = File(dir, "yue_${key}_probe_notes.json").apply { delete() }
+        val npu = YueNotes.Clock()
+        try {
+            onProgress(Ops.Progress(0, 0, 0L, phase = "timing this phone's NPU once"))
+            kotlinx.coroutines.withTimeoutOrNull(YueNotes.PROBE_MOST_MS) {
+                runEngine(
+                    context, MusicEngine.YUE, req, "HTP0", dir, out, say = {}, onProgress = {}, yueModel = yueModel, lmSeq = MusicAudio.yueSeq(r),
+                    int8 = true, notesOnly = true, onLine = npu::on,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "the NPU's probe stopped: ${e.message}")
+        } finally {
+            req.delete()
+            out.delete()
+        }
+        val side = YueNotes.choose(took, npu)
+        RunFacts.engineLine("[YuE2 notes: processor $took; NPU $npu; from now on $side]")
+        YueNotes.remember(context, side)
     }
 
     /**

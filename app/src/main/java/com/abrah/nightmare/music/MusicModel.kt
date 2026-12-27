@@ -108,16 +108,20 @@ object MusicModel {
      * ⚠⚠ Pure: an NPU the music engines would run on and get wrong. [noFp16Hmx] is
      * [com.abrah.nightmare.DeviceProbe.Caps.musicNpuWrong]: the chips without fp16 ([com.abrah.nightmare.DeviceProbe.NO_FP16_SOCS]; the 8s Gen 3's and 8s Gen 4's HMX returns zeros), and any
      * phone where the picture engine's self-test or the music engine's own failed. On fp16 a song there comes out as loud noise, since it is
-     * raised to full level at the end (`docs/MUSIC.md` §12). ACE-Step has an INT8 route for them ([MusicNode.Route.INT8]); YuE2, its covers,
-     * XL and Flash have none.
+     * raised to full level at the end (`docs/MUSIC.md` §12). ACE-Step 1.5 and YuE2 have an INT8 route for them ([MusicNode.Route.INT8]); YuE2's
+     * covers, XL and Flash have none.
      */
     fun npuWrong(arch: Int, noFp16Hmx: Boolean): Boolean = noFp16Hmx && arch in 73..81
 
     /**
-     * ⚠ Pure: whether YuE2 and its covers are offered: not where [npuWrong]. Their 3.8 GB model on a phone's CPU is not
-     * measured; ACE-Step's is, so that one moves to the CPU instead ([MusicNode.deviceFor]).
+     * ⚠ Pure: whether YuE2 is offered: where [npuWrong] only on the INT8 route ([int8] is [com.abrah.nightmare.DeviceProbe.Caps.musicInt8]).
+     * ⚠ Never wholly on such a phone's CPU, as ACE-Step is: a 10 s song took an S25 176 s at 8 steps, 106 s of them the sound's, and the
+     * app asks for 32 (2026-12-27).
      */
-    fun yueRuns(arch: Int, noFp16Hmx: Boolean): Boolean = !npuWrong(arch, noFp16Hmx)
+    fun yueRuns(arch: Int, noFp16Hmx: Boolean, int8: Boolean = false): Boolean = !npuWrong(arch, noFp16Hmx) || int8
+
+    /** ⚠ Pure: whether YuE2's covers are offered: never where [npuWrong], since `yue-transcribe` has no INT8 kernels. */
+    fun coversRun(arch: Int, noFp16Hmx: Boolean): Boolean = !npuWrong(arch, noFp16Hmx)
 
     /** What XL still needs: the shared files too when the base set is missing. */
     fun xlBytesNeeded(context: Context): Long = XL_FILES.bytes + if (isInstalled(context)) 0L else bytes

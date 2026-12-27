@@ -7,7 +7,9 @@ checked against `MusicEngine.FILES` (exact size and sha256) and copied as `Music
 run `MusicEngine.FLASH_BUILD`, its `hex/` folder) are checked against `MusicEngine.FLASH_FILES` and staged as
 `MusicEngine.flashJniName`: `flash-cli` <- `audiocpp_cli` -> `libflash_cli.so`, `libomp.so` -> `libflash_omp.so`.
 
-    python tools/stage_music_engine.py [--ace <dir>] [--yue <dir>] [--flash <dir>]
+    python tools/stage_music_engine.py [--ace <dir>] [--yue <dir>] [--yue-synth <dir>] [--flash <dir>]
+
+`yue-synth` is `MusicEngine.YUE_BUILD`'s, `yue-transcribe` (--yue) still the older run's.
 """
 import argparse
 import hashlib
@@ -41,6 +43,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ace", default=os.path.join(ROOT, "..", "acestep", "ace-ci-51776487689", "ace-engine-hexagon"))
     ap.add_argument("--yue", default=os.path.join(ROOT, "..", "acestep", "yue-ci-51491233958", "yue-engine-hexagon"))
+    ap.add_argument("--yue-synth", default=os.path.join(ROOT, "..", "acestep", "ace-ci-52038692320", "yue-synth-int8"))
     ap.add_argument("--flash", default=os.path.join(ROOT, "..", "LocalDream", "flash-f2", "ci-51491687746-p010", "hex"))
     a = ap.parse_args()
     kt = open(SRC, encoding="utf-8").read()
@@ -52,7 +55,7 @@ def main():
     os.makedirs(JNI, exist_ok=True)
     for n, size, sha in files:
         name = {"MAIN": "ace-synth", "LM": "ace-lm", "YUE": "yue-synth", "TRANSCRIBE": "yue-transcribe"}.get(n, n.strip('"'))
-        src = os.path.join(a.yue if name.startswith("yue-") else a.ace, name)
+        src = os.path.join(a.yue_synth if name == "yue-synth" else a.yue if name.startswith("yue-") else a.ace, name)
         if not os.path.isfile(src):
             sys.exit(f"{src} missing: download the ace-ci artifact first")
         if os.path.getsize(src) != int(size.replace("_", "")) or sha256(src) != sha:

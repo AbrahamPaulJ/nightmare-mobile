@@ -3808,7 +3808,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.music.MusicNode.downloadFor(
                     com.abrah.nightmare.music.MusicNode.effectiveParams(n)[com.abrah.nightmare.music.MusicNode.MODEL],
                     ace, xl, yue, m.xlRuns(caps.arch, caps.known, caps.musicNpuWrong), flash, m.flashRuns(caps.arch, caps.known, caps.musicNpuWrong),
-                    m.yueRuns(caps.arch, caps.musicNpuWrong), yueVae,
+                    m.yueRuns(caps.arch, caps.musicNpuWrong, caps.musicInt8), yueVae,
                 )
             }
             if (need != null) {
@@ -5076,8 +5076,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             onDisk = if (ok) m.coverOnDisk(ctx) else m.COVER_FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_COVER_INSTALL_ID) installProgress else null,
             partial = m.COVER_FILES.partial(ctx),
-            supported = com.abrah.nightmare.music.MusicNode.runsOn(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps()),
-            npuWrong = com.abrah.nightmare.music.MusicNode.saysNotHere(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps(), ok),
+            // ⚠ Not YuE2's own answer: an 8s chip runs YuE2 in INT8 and not its covers.
+            supported = com.abrah.nightmare.music.MusicNode.coversOn(DeviceProbe.caps()),
+            npuWrong = !com.abrah.nightmare.music.MusicNode.coversOn(DeviceProbe.caps()),
             cpuOnly = com.abrah.nightmare.music.MusicNode.saysCpuOnly(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps()),
         )
     }

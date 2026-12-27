@@ -23,7 +23,7 @@ object MusicEngine {
     /** ⭐ The planner LM's executable: lyrics and caption into audio codes, which [MAIN] renders from. */
     const val LM = "ace-lm"
 
-    /** ⭐ YuE2's whole pipeline (yue2.cpp, CI branch `yue-ci`, run in [BUILD]); it shares the ACE skels (same ggml). */
+    /** ⭐ YuE2's whole pipeline (yue2.cpp, run [YUE_BUILD]); it shares the ACE skels (same ggml). */
     const val YUE = "yue-synth"
 
     /** ⭐ P4: a recording into its score (SheetSage2 on MERT-v2), which a YuE2 cover sings ([MusicModel.COVER_FILES]). */
@@ -41,11 +41,18 @@ object MusicEngine {
      * through `_exit` once their output is closed, so exit() never runs the static destructors with the NPU session open (an exit 139
      * after "All done" on v81, TG-017, `docs/MUSIC.md` §0c); host code only again. 013 to 015: matmul, attention and 1D convolution on the
      * INT8 matrix unit, on only with [MusicNode.INT8_ENV] (`docs/MUSIC.md` §13); without it an S25's song is byte for byte the one of run
-     * 51495063877, YuE2's too. Each start on the NPU prints a self-test ([MusicNode.wrongUnit]). `yue-synth` and `yue-transcribe` (covers) from `yue-ci` run
-     * 51491233958 (005 is ace's 011; patch 002 `YUE_PREVIEW_PCM`, 003 the LoRA merge on the CPU, 004 a slip of the beat costs its beat and not the
+     * 51495063877, YuE2's too. Each start on the NPU prints a self-test ([MusicNode.wrongUnit]). `yue-transcribe` (covers) from `yue-ci` run
+     * 51491233958 (`yue-synth` has the same patches and [YUE_BUILD]'s; 005 is ace's 011; patch 002 `YUE_PREVIEW_PCM`, 003 the LoRA merge on the CPU, 004 a slip of the beat costs its beat and not the
      * cover, TG-056; 006 is ace's 012, the `_exit`).
      */
     const val BUILD = "ace-ci-51776487689"
+
+    /**
+     * ⭐ The run `yue-synth` comes from (the same private line, `yue/`): yue-ci's 001 to 006, 007 (the decoder's upsampling as convs the INT8 unit
+     * has, only with [MusicNode.INT8_ENV]), 008 (`--tokens-only`, [YueNotes]) and ace's 013 to 015. ⚠ Not in a kept song's key: without a switch
+     * run 51875254837, the same but for 008, sang an S25's song byte for byte as the one before it. [YueNotes] is timed again when it changes.
+     */
+    const val YUE_BUILD = "ace-ci-52038692320"
 
     /**
      * Every file, its exact size and sha256 as CI built it (`tools/stage_music_engine.py` checks them when staging).
@@ -56,7 +63,7 @@ object MusicEngine {
     internal val FILES: List<Triple<String, Long, String>> = listOf(
         Triple(MAIN, 28_333_360L, "d9438a6ca4d4be5ef408b5e7013b1a45a2a935872c5409f6e0a8e049eae8769e"),
         Triple(LM, 27_540_200L, "823638118f1667a7a42b53c031bd45c60b93af2d20e786faa960b8a5896f1a0a"),
-        Triple(YUE, 27_179_832L, "db2ee07cba235ba5ef1b9c69ea5f714b44b28bfd839ac9f5d4fd06a868604237"),
+        Triple(YUE, 27_271_816L, "631283c4cef9d5bcae98e0a6d8a6ec99b7d01776399422b01ff47d7401f0eae4"),
         Triple(TRANSCRIBE, 25_572_848L, "1e8e19195ca78acc4955926b3008a6ba905628657988928d337d4d2d42fd1cb6"),
         Triple("libggml-htp-v73.so", 1_063_496L, "fbad3966e5d719e49c9cdd2066560251e4d13b4554babf5cc60317aab0b3a958"),
         Triple("libggml-htp-v75.so", 1_063_496L, "b0daf0c699093e41faa0ad16f7e191bec1b5f8bea2dcc10547ac2f5850e6b7c7"),
