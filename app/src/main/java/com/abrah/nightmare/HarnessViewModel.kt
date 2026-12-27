@@ -11051,6 +11051,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             padHidden = padRuleOf(s).hidesPadChoice,
             padded = padded,
             colours = com.abrah.nightmare.npu.WanParts.mark(s.id) in ranOn,
+            wentOn = ranOn[com.abrah.nightmare.npu.WanParts.mark(s.id)] == com.abrah.nightmare.npu.WanParts.WENT_ON,
             // ⚠ A feature the Swap model's conversion dropped is ignored by the render ([SdSampler]'s swapInputs).
             readyPose = com.abrah.nightmare.canvas.readyPoseOf(s.inputs[SdSampler.CONTROL]?.node?.let { g.byId[it] }?.params?.get("uri").orEmpty()) != null,
             features = (type as? SdSampler)?.takeIf { it.family == Family.SD15_SWAP || it.family == Family.SDXL_SWAP }
@@ -12483,7 +12484,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             part?.where?.let { nodeRanOn[n.id] = it } ?: nodeRanOn.remove(n.id)
             if (part?.hexMoss == true) nodeRanOn[HexMossKnobs.mark(n.id)] = "true" else nodeRanOn.remove(HexMossKnobs.mark(n.id))
             val held = com.abrah.nightmare.npu.WanParts.mark(n.id)
-            part?.coloursHeld?.let { nodeRanOn[held] = it.toString() } ?: nodeRanOn.remove(held)
+            val colours = if (part?.partsWentOn == true) com.abrah.nightmare.npu.WanParts.WENT_ON else part?.coloursHeld?.toString()
+            colours?.let { nodeRanOn[held] = it } ?: nodeRanOn.remove(held)
             part?.finished?.let { nodeRanOn[FinishNow.mark(n.id)] = it } ?: nodeRanOn.remove(FinishNow.mark(n.id))
             rolledVariationIn(n.detail)?.let { nodeRanOn[variationMark(n.id)] = it } ?: nodeRanOn.remove(variationMark(n.id))
             part?.words?.let { nodeRanOn[PoseWords.mark(n.id)] = it } ?: nodeRanOn.remove(PoseWords.mark(n.id))

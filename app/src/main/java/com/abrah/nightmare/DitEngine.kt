@@ -352,6 +352,12 @@ object DitEngine {
 
     val URL: String get() = if (v82) GPU_V82_URL else if (gpu) GPU_URL else NPU_URL
 
+    /** ⭐ The interface (`DIT_ENGINE_ABI_VERSION`) the pinned engine speaks, read off its release's name, so it moves with the pin. */
+    val INTERFACE: Int get() = interfaceOf(URL)
+
+    /** ⚠ Pure: "…/dit-engine-abi112-next6.zip" is 112; 0 for a name that does not say. */
+    internal fun interfaceOf(url: String): Int = Regex("-abi(\\d+)-").find(url)?.groupValues?.get(1)?.toInt() ?: 0
+
     /**
      * ⭐ The same archive, byte for byte, on Hugging Face, where every model already comes from.
      * A user report (2026-10-14): `Unable to resolve host "github.com"`, and the engine was the one

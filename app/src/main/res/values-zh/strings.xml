@@ -1688,6 +1688,7 @@
     <string name="knob_keep_colours">保持色彩</string>
     <string name="hint_wan_parts">把视频分成最多 10 段生成，每段时长等于“秒数”，并从上一段的最后一帧开始。每段耗时与一个视频相同。</string>
     <string name="hint_wan_parts_short">每段耗时与一个视频相同。</string>
+    <string name="hint_h3_parts">把视频分成最多 10 段生成。从第 2 段起，每段的画面和声音都从上一段的最后一刻接着继续，因此增加的时长比“秒数”少 0.2 秒。每段耗时与一个视频相同。</string>
     <string name="hint_wan_part_prompts">第 2 段起每段发生什么，每行一段。空行或缺少的行沿用上一段；第 1 段使用提示词节点。</string>
     <string name="hint_wan_keep_colours">让视频保持第一帧的色彩，不会逐渐变暗或发红。如果视频本来就要改变光线，请关闭。</string>
     <string name="run_smooth_chip">平滑运动需要骁龙 8 Gen 3 或更新的芯片。视频保持 %1$s fps</string>

@@ -97,6 +97,8 @@ object H3Node : NodeType {
         // wired picture works as H3's first frame; the soundtracks join with the frames. Then the framing of a wired picture.
         // ⭐ LoRAs since 1.6.269 (a tester's ask): CivitAI's H3 LoRAs bind ([WanVideoNode.runClip]).
     ) + WanVideoNode.widgets.filter { it.name in WanParts.KNOBS || it.name in FRAMING || it.name == com.abrah.nightmare.SdSampler.LORAS }
+        // ⭐ Its later parts repeat five frames where Wan's repeat one ([WanParts.HELD]).
+        .map { if (it.name == WanParts.PARTS && WanParts.goesOn(name)) it.copy(hintRes = R.string.hint_h3_parts) else it }
 
     private val FRAMING = setOf("x", "y", "w", "h")
 

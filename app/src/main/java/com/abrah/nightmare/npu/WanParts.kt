@@ -37,13 +37,16 @@ object WanParts {
     /** ⚠ Pure: the frames of a film of [parts] parts of [frames] each: a later part repeats one frame of the film, or [HELD] when it [goesOn]. */
     fun filmFrames(parts: Int, frames: Int, goesOn: Boolean): Int = frames + (parts - 1) * (frames - if (goesOn) HELD else 1)
 
+    /** ⚠ Pure: whether a [type] node's parts go on from latents ([HELD]) with an engine of [engine]. For the page; the run asks the engine itself. */
+    fun goesOn(type: String, engine: Int = com.abrah.nightmare.DitEngine.INTERFACE): Boolean = type == H3Node.name && engine >= 113
+
     /**
-     * ⭐ Pure: whether [KEEP_COLOURS] has anything to do on a [type] node's clip: always with several parts, and with one
+     * ⭐ Pure: whether [KEEP_COLOURS] has anything to do on a [type] node's clip: with several parts that do not go on from latents ([goesOn]), and with one
      * part only on the 5B's node when a [picture] starts it. ⚠ The 14B, the NSFW 1.3B and MiniMax H3 were not measured
      * with one part, so theirs stays as the model made it. ⚠ Turbo was; with FastWan, on the same node, it was not.
      */
-    fun holds(type: String, parts: Int, picture: Boolean): Boolean =
-        parts > 1 || (picture && type == WanVideoNode.name)
+    fun holds(type: String, parts: Int, picture: Boolean, goesOn: Boolean = goesOn(type)): Boolean =
+        (parts > 1 && !goesOn) || (picture && type == WanVideoNode.name)
 
     /** ⭐ [holds] for a [node] on the page, by its own Parts and wires. */
     fun holds(node: com.abrah.nightmare.Node): Boolean = holds(node.type, countOf(node.params), node.inputs["image"] != null)
@@ -53,6 +56,9 @@ object WanParts {
      * held, "false" switched off. ⚠ A clip made before one part was held has none, so its Info does not claim it was.
      */
     fun mark(id: String): String = "$id#colours"
+
+    /** ⭐ …and what [mark] says for a clip whose parts went on from latents: the switch did nothing, so its Info does not name it. */
+    const val WENT_ON = "latents"
 
     fun countOf(p: Map<String, String>): Int = (p[PARTS]?.toIntOrNull() ?: 1).coerceIn(1, MAX)
 
