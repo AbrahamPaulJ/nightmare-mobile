@@ -1,0 +1,12 @@
+Test only, never in a release: a clip written as numbered pictures keeps its sound too, as sound.wav beside them.
+
+--- a/examples/cli/main.cpp
++++ b/examples/cli/main.cpp
+@@ -534,6 +534,7 @@
+             }
+         }
+         LOG_INFO("%d/%d images saved", sucessful_reults, num_results);
++        write_audio_sidecar(base_path.parent_path() / "sound.wav");
+         return sucessful_reults != 0;
+     }
+ 
