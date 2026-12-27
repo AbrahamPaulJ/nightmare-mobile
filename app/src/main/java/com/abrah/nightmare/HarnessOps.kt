@@ -425,6 +425,18 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // ⭐ The prompt enhancer, headless and timed (docs/FLORENCE.md §7): `--es arg "h3_text|a cat says hello"`;
             // the idea may be a file path (`@/data/local/tmp/idea.txt`) for text the shell would mangle.
             "enhance" -> enhanceProbe(arg)
+            // ⭐ The instructions the window of the sparkle keeps, headless: `moss|<text>` or `moss|@<file>`; nothing after the | = built-in.
+            "enhance_rules" -> {
+                val pe = com.abrah.nightmare.vlm.PromptEnhance
+                val family = com.abrah.nightmare.vlm.PromptEnhance.Instructions.entries.firstOrNull { it.name.equals(arg.orEmpty().substringBefore('|').trim(), ignoreCase = true) }
+                var text = arg.orEmpty().substringAfter('|', "").trim()
+                if (text.startsWith("@")) text = runCatching { java.io.File(text.drop(1)).readText() }.getOrDefault("")
+                if (family == null) say("enhance_rules: moss, h3, tags or prose, then |", bad = true)
+                else {
+                    com.abrah.nightmare.vlm.EnhanceSettings.setOwn(ctx, family, text.ifEmpty { pe.builtIn(family) })
+                    say("enhance_rules ${family.name.lowercase()}: ${if (text.isEmpty()) "built-in" else "${text.length} characters of one's own"}")
+                }
+            }
             // ⭐ Music (ACE-Step 1.5): where its files go, the 3.7 GB download, and one song through the Music
             // flow, timed. `music` takes `--es arg "caption|seconds|seed|lyrics|device"`, every part optional; lyrics
             // may be `@name`, a file in the app's external files (text the shell would mangle); device `CPU` for the A/B.
@@ -4612,7 +4624,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 val t = System.nanoTime()
                 // ⭐ The button's own path, its screening included ([com.abrah.nightmare.vlm.PromptEnhance.write]); the raw answer kept for an unusable one.
                 var answer = ""
-                val (out, minFree) = lowestFreeDuring { runCatching { pe.write(target, idea, seed = 1000 + k) { ask -> vd.rewrite(ctx, ask).also { answer = it } } } }
+                val (out, minFree) = lowestFreeDuring { runCatching { pe.write(target, idea, seed = 1000 + k, own = com.abrah.nightmare.vlm.EnhanceSettings.own(ctx, target.instructions)) { ask -> vd.rewrite(ctx, ask).also { answer = it } } } }
                 val raw = out.map { answer }
                 val ms = (System.nanoTime() - t) / 1_000_000
                 raw.onFailure { e -> say("  enhance ${target.name.lowercase()} FAILED in $ms ms: ${e.message}", bad = true) }

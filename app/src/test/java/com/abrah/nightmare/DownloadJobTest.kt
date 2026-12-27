@@ -100,7 +100,7 @@ class DownloadJobTest {
         vm.installing = "pose-tool"
         assertNull(job())
         assertEquals(1, keepAliveStarts())
-        assertFalse("the public build ships with it off", BuildConfig.TRANSFER_JOB && !BuildConfig.PLAY)
+        assertTrue("it is on since 1.6.489 (the owner, 2026-12-27)", BuildConfig.TRANSFER_JOB)
     }
 
     /** ⚠ Android 13 has no such job, whatever the build says. */
