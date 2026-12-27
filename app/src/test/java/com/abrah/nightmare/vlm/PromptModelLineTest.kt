@@ -1,5 +1,10 @@
 package com.abrah.nightmare.vlm
 
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -14,6 +19,7 @@ import com.abrah.nightmare.ui.NightmareTheme
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -47,6 +53,7 @@ class PromptModelLineTest {
         VisionDescriber.sourcePin = null
         VisionDescriber.devicesOverride = null
         VisionDescriber.forgetDevices(app)
+        app.getSharedPreferences("vlm", 0).edit().clear().commit()
     }
 
     @Test
@@ -78,5 +85,100 @@ class PromptModelLineTest {
         assertEquals("the shipped model's download popup is asked for", 1, offered)
         // ⭐ The dialog steps aside, so the popup is not opened under it.
         rule.onNodeWithText(link).assertDoesNotExist()
+    }
+
+    private fun engine() {
+        val engine = VlmEngine.dir(app).apply { mkdirs() }
+        for ((name, bytes) in VlmEngine.FILES) sparseFile(File(engine, name), bytes)
+        File(engine, ".vlm-engine").writeText(VlmEngine.URL)
+    }
+
+    private fun sparkle(writes: MutableList<Int>) = rule.setContent {
+        NightmareTheme(darkTheme = true) {
+            EnhanceToggle(
+                prompt = "a cat", onEnhance = { seed, _ -> writes += seed }, onWrite = {}, onGetPromptModel = {},
+                family = PromptEnhance.Instructions.MOSS,
+            )
+        }
+    }
+
+    private fun hold() {
+        rule.onNodeWithContentDescription(app.getString(R.string.enhance_action)).performTouchInput { longClick() }
+        rule.waitForIdle()
+    }
+
+    /** ⭐ The user, 2026-12-27: a hold opens the window and writes nothing; what is typed there is kept, and Reset takes it back. */
+    @Test
+    fun aHoldOpensTheInstructionsAndKeepsWhatIsTyped() {
+        sparseFile(File(root(), "krea2_turbo/llm.gguf"), PromptSources.VL4B.bytes)
+        engine()
+        val writes = mutableListOf<Int>()
+        sparkle(writes)
+        hold()
+        assertEquals("a hold writes nothing", 0, writes.size)
+        rule.onNodeWithText(app.getString(R.string.enhance_rules_moss)).assertExists()
+        rule.onNodeWithText(app.getString(R.string.enhance_default)).assertDoesNotExist()
+        // One model on the phone: named, no choice.
+        rule.onNodeWithText(app.getString(R.string.enhance_model)).assertDoesNotExist()
+
+        val field = rule.onNode(hasSetTextAction())
+        field.performTextReplacement("Write a haiku.")
+        rule.waitForIdle()
+        assertEquals("Write a haiku.", EnhanceSettings.own(app, PromptEnhance.Instructions.MOSS))
+        assertNull("one text per family", EnhanceSettings.own(app, PromptEnhance.Instructions.PROSE))
+        rule.onNodeWithText(app.getString(R.string.enhance_default)).performScrollTo().performClick()
+        rule.waitForIdle()
+        assertNull(EnhanceSettings.own(app, PromptEnhance.Instructions.MOSS))
+
+        rule.onNodeWithText(app.getString(R.string.enhance_write)).performClick()
+        rule.waitForIdle()
+        assertEquals("Write writes", 1, writes.size)
+        rule.onNodeWithText(app.getString(R.string.enhance_rules_moss)).assertDoesNotExist()
+    }
+
+    /** ⭐ More than one prompt model: a choice, remembered, and what a plain tap runs on. */
+    @Test
+    fun theWindowPicksTheModel() {
+        VisionDescriber.devicesOverride = VisionDescriber.TWO_SESSIONS
+        sparseFile(File(root(), "krea2_turbo/llm.gguf"), PromptSources.VL4B.bytes)
+        val nine = ModelCatalog.listers(PromptSources.QWEN35_9B).first { !it.isCustom }
+        sparseFile(File(root(), nine.id + "/llm.gguf"), PromptSources.QWEN35_9B.bytes)
+        engine()
+        sparkle(mutableListOf())
+        assertEquals(PromptSources.Kind.VL4B, VisionDescriber.source(app, picture = false)?.kind)
+        hold()
+        val first = app.getString(R.string.prompt_model_option, PromptSources.Kind.VL4B.label, ModelCatalog.byId("krea2_turbo")!!.label)
+        rule.onNodeWithText(first).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.prompt_model_option, PromptSources.Kind.QWEN35_9B.label, nine.label)).performClick()
+        rule.waitForIdle()
+        assertEquals(PromptSources.Kind.QWEN35_9B, VisionDescriber.source(app, picture = false)?.kind)
+        assertEquals("Describe keeps the order", null, VisionDescriber.source(app, picture = true))
+    }
+
+    /** ⭐ A screen reader has no hold: the window is a named action on the button. */
+    @Test
+    fun theHoldIsANamedAction() {
+        sparkle(mutableListOf())
+        val node = rule.onNodeWithContentDescription(app.getString(R.string.enhance_action)).fetchSemanticsNode()
+        val action = node.config[androidx.compose.ui.semantics.SemanticsActions.OnLongClick]
+        assertEquals(app.getString(R.string.enhance_window), action.label)
+        rule.runOnIdle { action.action!!.invoke() }
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.enhance_rules_moss)).assertExists()
+    }
+
+    /** The window at 320 dp, changed instructions and a choice of models. */
+    @Test
+    fun theWindowIsDrawn() {
+        VisionDescriber.devicesOverride = VisionDescriber.TWO_SESSIONS
+        sparseFile(File(root(), "krea2_turbo/llm.gguf"), PromptSources.VL4B.bytes)
+        val nine = ModelCatalog.listers(PromptSources.QWEN35_9B).first { !it.isCustom }
+        sparseFile(File(root(), nine.id + "/llm.gguf"), PromptSources.QWEN35_9B.bytes)
+        engine()
+        EnhanceSettings.setOwn(app, PromptEnhance.Instructions.MOSS, PromptEnhance.builtIn(PromptEnhance.Instructions.MOSS) + "\nAlways at night.")
+        sparkle(mutableListOf())
+        hold()
+        com.github.takahirom.roborazzi.captureScreenRoboImage(com.abrah.nightmare.goldenPath(this, "enhance-window"))
     }
 }

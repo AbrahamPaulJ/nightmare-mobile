@@ -199,14 +199,20 @@ object VisionDescriber : DescribeModel {
     }
 
     /** ⭐⭐ The source a call runs on ([PromptSources.pick]): a picture for Describe, none for Enhance. Null = none here. */
-    internal fun source(ctx: Context, picture: Boolean): PromptSources.Source? {
+    internal fun source(ctx: Context, picture: Boolean): PromptSources.Source? =
+        // ⭐ Enhance alone has a choice (the user, 2026-12-27); Describe keeps the order.
+        PromptSources.pick(sources(ctx), picture, env(ctx), sourcePin, if (picture) null else EnhanceSettings.model(ctx))
+
+    /** ⭐ The models Enhance's window offers ([PromptSources.choices]). */
+    internal fun enhanceChoices(ctx: Context): List<PromptSources.Source> = PromptSources.choices(sources(ctx), env(ctx))
+
+    private fun env(ctx: Context): PromptSources.Env {
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
-        val env = PromptSources.Env(
+        return PromptSources.Env(
             twoSessions = (devicesOverride ?: caps?.let { devicesFor(it) }) == TWO_SESSIONS,
             ramBytes = caps?.ramBytes ?: 0L,
             failedHere = { learnedDevices(ctx, it) == "none" },
         )
-        return PromptSources.pick(sources(ctx), picture, env, sourcePin)
     }
 
     /** ⭐ Enhance can run now: a source and the engine. */
@@ -388,7 +394,8 @@ object VisionDescriber : DescribeModel {
         val first = Route(devices, visionNpu = !visionOnCpu && !learnedVisionCpu(ctx, source) && devices != "none")
         // ⚠ Still loaded from the answer before: its memory is taken already, and asking for it again stopped the checkpoint for nothing,
         // or refused a second Describe during a render for want of memory it did not need.
-        if (!stillLoaded(ctx, loadKey(source, projector, first))) freeMemoryFor(ctx, PromptSources.needFree(source, projector))
+        val ctxTokens = if (picture) PromptSources.CTX else PromptSources.ctxFor(ask)
+        if (!stillLoaded(ctx, loadKey(source, projector, first, ctxTokens))) freeMemoryFor(ctx, PromptSources.needFree(source, projector, ctxTokens))
         var route = first
         var npuError: String? = null
         // ⚠ Only a model that IS there: a missing or cut-short file fails on every route, and the phone would then
@@ -397,9 +404,9 @@ object VisionDescriber : DescribeModel {
         val pinned = devicesOverride != null
         while (true) {
             try {
-                val key = loadKey(source, projector, route)
+                val key = loadKey(source, projector, route, ctxTokens)
                 loaded?.let { if (it.second != key) loaded = null }
-                val answer = runOn(ctx, n, source, projector, route, ask, rgbFile, w, h, onPart)
+                val answer = runOn(ctx, n, source, projector, route, ctxTokens, ask, rgbFile, w, h, onPart)
                 loaded = processes(ctx).firstOrNull()?.let { it to key }
                 // ⭐ Remembered only once it has LOADED (and read the picture) there, for this model only.
                 val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -436,9 +443,10 @@ object VisionDescriber : DescribeModel {
     @Volatile
     private var loaded: Pair<Int, String>? = null
 
-    /** What makes [VlmService] load again when it changes: the files, the sessions, where the encoder runs. */
-    private fun loadKey(s: PromptSources.Source, projector: Boolean, r: Route): String =
-        listOf(modelOverride ?: s.model.path, if (projector) s.mmproj?.path else null, r.devices, r.visionNpu, imageTokens(r.visionNpu)).joinToString("|")
+    /** What makes [VlmService] load again when it changes: the files, the sessions, where the encoder runs, the context's size. */
+    private fun loadKey(s: PromptSources.Source, projector: Boolean, r: Route, ctxTokens: Int): String =
+        listOf(modelOverride ?: s.model.path, if (projector) s.mmproj?.path else null, r.devices, r.visionNpu, imageTokens(r.visionNpu), ctxTokens)
+            .joinToString("|")
 
     private fun stillLoaded(ctx: Context, key: String): Boolean = loaded?.let { (pid, k) -> k == key && pid in processes(ctx) } == true
 
@@ -495,7 +503,7 @@ object VisionDescriber : DescribeModel {
     private var sentDevices: String? = null
 
     private fun runOn(
-        ctx: Context, n: Int, source: PromptSources.Source, projector: Boolean, route: Route, ask: VisionPrompts.Ask,
+        ctx: Context, n: Int, source: PromptSources.Source, projector: Boolean, route: Route, ctxTokens: Int, ask: VisionPrompts.Ask,
         rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit,
     ): String {
         val devices = route.devices
@@ -508,7 +516,7 @@ object VisionDescriber : DescribeModel {
             putString(VlmService.K_MODEL, modelOverride ?: source.model.path)
             // ⭐ Empty: the model loads alone (engine 4), a text-only source or Enhance on an image model's encoder.
             putString(VlmService.K_MMPROJ, if (projector) source.mmproj?.path.orEmpty() else "")
-            putInt(VlmService.K_CTX, 4096)
+            putInt(VlmService.K_CTX, ctxTokens)
             putInt(VlmService.K_THREADS, 6)
             putInt(VlmService.K_NPU_LAYERS, if (devices == "none") 0 else 99)
             putBoolean(VlmService.K_VISION_NPU, route.visionNpu)

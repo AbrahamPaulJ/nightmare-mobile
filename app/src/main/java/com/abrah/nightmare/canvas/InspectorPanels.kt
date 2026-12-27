@@ -959,17 +959,92 @@ internal fun PromptModelLine(picture: Boolean, onGetPromptModel: (() -> Unit)?, 
         style = NoteTextStyle,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    if (!source.shipped && onGetPromptModel != null) {
-        StudioTextButton(onClick = { beforeOffer(); onGetPromptModel() }) {
-            Text(stringResource(R.string.prompt_model_download, shippedLabel))
-        }
+    if (!source.shipped) ShippedModelLink(onGetPromptModel, beforeOffer)
+}
+
+/** ⭐ The shipped prompt model's download. ⚠ None once it is on the phone: an encoder can then be the person's own pick ([EnhanceWindow]). */
+@Composable
+private fun ShippedModelLink(onGetPromptModel: (() -> Unit)?, beforeOffer: () -> Unit) {
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    if (onGetPromptModel == null || remember { com.abrah.nightmare.vlm.VisionDescriber.isInstalled(appCtx) }) return
+    StudioTextButton(onClick = { beforeOffer(); onGetPromptModel() }) {
+        Text(stringResource(R.string.prompt_model_download, stringResource(R.string.describe_vlm_label)))
     }
 }
+
+/**
+ * ⭐⭐ What a hold on the sparkle opens (the user, 2026-12-21: "a window showing the model and can we include a system prompt",
+ * 2026-12-27): the model that writes, a choice when the phone has more than one, and the instructions for [family], the
+ * person's to change. ⚠ Kept as they are typed ([com.abrah.nightmare.vlm.EnhanceSettings]), so a plain tap uses them too.
+ */
+@Composable
+private fun EnhanceWindow(
+    family: com.abrah.nightmare.vlm.PromptEnhance.Instructions,
+    onGetPromptModel: (() -> Unit)?,
+    onWrite: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val settings = com.abrah.nightmare.vlm.EnhanceSettings
+    val vd = com.abrah.nightmare.vlm.VisionDescriber
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val builtIn = remember(family) { com.abrah.nightmare.vlm.PromptEnhance.builtIn(family) }
+    var text by remember(family) { mutableStateOf(settings.own(appCtx, family) ?: builtIn) }
+    val set: (String) -> Unit = { text = it; settings.setOwn(appCtx, family, it) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.enhance_action)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val models = remember { vd.enhanceChoices(appCtx) }
+                if (models.size > 1) {
+                    val shippedLabel = stringResource(R.string.describe_vlm_label)
+                    val names = models.map { m ->
+                        val (name, from) = com.abrah.nightmare.vlm.PromptSources.shown(m, shippedLabel)
+                        if (from == null) name else stringResource(R.string.prompt_model_option, name, from)
+                    }
+                    var picked by remember { mutableStateOf(vd.source(appCtx, picture = false)?.kind) }
+                    Chooser(
+                        stringResource(R.string.enhance_model), null, names,
+                        names[models.indexOfFirst { it.kind == picked }.coerceAtLeast(0)],
+                        onPick = { n -> models[names.indexOf(n)].kind.let { picked = it; settings.setModel(appCtx, it) } },
+                        variesInLength = true,
+                    )
+                    ShippedModelLink(onGetPromptModel, beforeOffer = onClose)
+                } else {
+                    PromptModelLine(picture = false, onGetPromptModel = onGetPromptModel, beforeOffer = onClose)
+                }
+                androidx.compose.material3.OutlinedTextField(
+                    value = text,
+                    onValueChange = set,
+                    label = { Text(stringResource(family.label)) },
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    minLines = 4,
+                    maxLines = 12,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (text != builtIn) {
+                    StudioTextButton(onClick = { set(builtIn) }) { Text(stringResource(R.string.enhance_default)) }
+                }
+            }
+        },
+        confirmButton = { com.abrah.nightmare.ui.StudioButton(onClick = onWrite) { Text(stringResource(R.string.enhance_write)) } },
+        dismissButton = { StudioOutlinedButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
+    )
+}
+
+private val com.abrah.nightmare.vlm.PromptEnhance.Instructions.label: Int
+    get() = when (this) {
+        com.abrah.nightmare.vlm.PromptEnhance.Instructions.MOSS -> R.string.enhance_rules_moss
+        com.abrah.nightmare.vlm.PromptEnhance.Instructions.H3 -> R.string.enhance_rules_h3
+        com.abrah.nightmare.vlm.PromptEnhance.Instructions.TAGS -> R.string.enhance_rules_tags
+        com.abrah.nightmare.vlm.PromptEnhance.Instructions.PROSE -> R.string.enhance_rules_prose
+    }
 
 /**
  * ⭐⭐ The prompt enhancer's button (`docs/FLORENCE.md` §7): Qwen3-VL rewrites the prompt into what the wired checkpoint
  * reads, the answer streaming in a dialog as the describe button's does; the result is SHOWN with Use it, Try again (a
  * new seed) and Cancel, never written unread. Once used, the slot is Undo while the box still holds the result.
+ * ⭐ A hold opens [EnhanceWindow], on Undo too: that is when a person has read an answer and wants other instructions.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -979,7 +1054,10 @@ internal fun EnhanceToggle(
     onWrite: (String) -> Unit,
     /** ⭐ TG-009: the shipped prompt model's download, from [PromptModelLine]. */
     onGetPromptModel: (() -> Unit)? = null,
+    /** ⭐ Whose instructions the hold's window edits: the family this prompt feeds. */
+    family: com.abrah.nightmare.vlm.PromptEnhance.Instructions = com.abrah.nightmare.vlm.PromptEnhance.Instructions.PROSE,
 ) {
+    var window by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
     var offer by remember { mutableStateOf<String?>(null) }
     // (the text before, the text written): Undo while the box holds the second.
@@ -1016,6 +1094,8 @@ internal fun EnhanceToggle(
             },
             hint = stringResource(if (undoing != null) R.string.enhance_undo else R.string.enhance_action),
             modifier = Modifier.size(32.dp),
+            onHold = { window = true },
+            holdLabel = stringResource(R.string.enhance_window),
         ) {
             Icon(
                 if (undoing != null) com.abrah.nightmare.ui.UndoIcon else com.abrah.nightmare.ui.SparkleIcon,
@@ -1025,6 +1105,7 @@ internal fun EnhanceToggle(
             )
         }
     }
+    if (window) EnhanceWindow(family, onGetPromptModel, onWrite = { window = false; start() }, onClose = { window = false })
     if (!open) return
     val text = offer
     AlertDialog(

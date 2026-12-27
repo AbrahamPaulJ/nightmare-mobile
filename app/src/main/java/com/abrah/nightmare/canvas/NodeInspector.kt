@@ -560,6 +560,7 @@ fun NodeInspector(
                 describePictures(state, types, imageFor)
             } else emptyList(),
             describeDefault = com.abrah.nightmare.DescribeMode.defaultFor(state.workflow.graph, nodeId),
+            enhanceFamily = com.abrah.nightmare.vlm.PromptEnhance.targetFor(state.workflow.graph, nodeId).instructions,
             describeVision = com.abrah.nightmare.DescribeMode.visionFor(state.workflow.graph, nodeId)
                 .takeIf { com.abrah.nightmare.vlm.VisionDescriber in com.abrah.nightmare.DescribeMode.models },
             installedModels = installedModels,
@@ -1071,6 +1072,8 @@ internal fun NodeInspectorBody(
      * model is not offered, and no chip is drawn.
      */
     describeVision: com.abrah.nightmare.DescribeMode? = null,
+    /** ⭐ Whose instructions a hold on the sparkle opens ([EnhanceToggle]). */
+    enhanceFamily: com.abrah.nightmare.vlm.PromptEnhance.Instructions = com.abrah.nightmare.vlm.PromptEnhance.Instructions.PROSE,
     /** ⚠ Whether a mode's model is on the phone — the tests answer for it. */
     describeReady: (com.abrah.nightmare.DescribeMode) -> Boolean = { it.ready() },
     installedModels: List<CheckpointChoice> = emptyList(),
@@ -3194,6 +3197,7 @@ internal fun NodeInspectorBody(
                 if (name == "prompt" && onEnhance != null && current.isNotBlank()) {
                     EnhanceToggle(
                         prompt = current,
+                        family = enhanceFamily,
                         onEnhance = { seed, done -> onEnhance(nodeId, name, seed, done) },
                         onGetPromptModel = onGetPromptModel,
                         onWrite = { text ->

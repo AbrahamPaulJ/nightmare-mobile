@@ -206,6 +206,15 @@
     <string name="translate_undo">번역 실행 취소</string>
     <string name="enhance_action">프롬프트 확장</string>
     <string name="enhance_undo">확장 실행 취소</string>
+    <string name="enhance_model">모델</string>
+    <string name="prompt_model_option">%1$s (%2$s에서)</string>
+    <string name="enhance_window">모델과 지시문</string>
+    <string name="enhance_write">쓰기</string>
+    <string name="enhance_default">기본값으로 초기화</string>
+    <string name="enhance_rules_moss">MOSS-Image용 지시문</string>
+    <string name="enhance_rules_h3">MiniMax H3용 지시문</string>
+    <string name="enhance_rules_tags">태그를 읽는 모델용 지시문</string>
+    <string name="enhance_rules_prose">문장을 읽는 모델용 지시문</string>
     <string name="enhance_working">폰에서 더 자세한 프롬프트를 쓰는 중…</string>
     <string name="enhance_use">사용</string>
     <string name="enhance_again">다시 시도</string>

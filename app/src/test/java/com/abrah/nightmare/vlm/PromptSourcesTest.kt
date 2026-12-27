@@ -280,4 +280,23 @@ class PromptSourcesTest {
         assertEquals("A cat.", PromptSources.stripThink("The user wants a cat.</think>\nA cat."))
         assertFalse(PromptSources.stripThink("<think>a</think>A dog <think>b").contains("think"))
     }
+
+    /** ⭐ Enhance's window (the user, 2026-12-27): the pick goes first while it is there, and each model is offered once. */
+    @Test
+    fun thePickedModelWritesWhileItIsThere() {
+        val s = phone(true, PromptSources.VL4B to "Krea 2", PromptSources.VL8B to "Qwen", PromptSources.VL8B_UNSLOTH to "Ideogram", PromptSources.QWEN35_9B to "MOSS")
+        assertEquals(listOf(Kind.SHIPPED, Kind.VL4B, Kind.VL8B, Kind.QWEN35_9B), PromptSources.choices(s, v79).map { it.kind })
+        assertEquals(listOf(Kind.SHIPPED, Kind.VL4B), PromptSources.choices(s, v73).map { it.kind })
+        assertEquals(Kind.QWEN35_9B, PromptSources.pick(s, false, v79, chosen = Kind.QWEN35_9B)?.kind)
+        assertEquals("gone: the order again", Kind.SHIPPED, PromptSources.pick(s, false, v79, chosen = Kind.QWEN3_8B)?.kind)
+        assertEquals("it cannot run here", Kind.SHIPPED, PromptSources.pick(s, false, v73, chosen = Kind.QWEN35_9B)?.kind)
+    }
+
+    /** ⚠ Unchanged at the usual context; a larger one asks for its own room. */
+    @Test
+    fun aLargerContextAsksForMoreMemory() {
+        assertEquals(PromptSources.needFree(shipped, true), PromptSources.needFree(shipped, true, PromptSources.CTX))
+        // 4096 tokens of 147,456 bytes each.
+        assertEquals(603_979_776L, PromptSources.needFree(shipped, true, 2 * PromptSources.CTX) - PromptSources.needFree(shipped, true))
+    }
 }

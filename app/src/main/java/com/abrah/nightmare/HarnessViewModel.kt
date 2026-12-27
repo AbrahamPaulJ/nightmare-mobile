@@ -5683,7 +5683,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val out = runCatching {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    com.abrah.nightmare.vlm.PromptEnhance.write(target, idea, seed) { vd.rewrite(ctx, it) }
+                    com.abrah.nightmare.vlm.PromptEnhance.write(
+                        target, idea, seed, com.abrah.nightmare.vlm.EnhanceSettings.own(ctx, target.instructions),
+                    ) { vd.rewrite(ctx, it) }
                         ?: throw java.io.IOException(ctx.getString(com.abrah.nightmare.R.string.enhance_unusable))
                 }
             }

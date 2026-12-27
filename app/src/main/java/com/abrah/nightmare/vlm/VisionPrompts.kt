@@ -79,6 +79,11 @@ object VisionPrompts {
         return stripped(raw).replace(Regex("\\s+"), " ").takeIf { it.isNotBlank() }
     }
 
+    /** ⭐ [prose] with its line breaks kept: MOSS draws words where they break, and a person's own instructions may ask for paragraphs. */
+    internal fun lines(raw: String): String? =
+        stripped(raw.replace("\r", "")).replace(Regex("[ \t]+"), " ").replace(Regex(" ?\n ?"), "\n").replace(Regex("\n{3,}"), "\n\n")
+            .takeIf { it.isNotBlank() }
+
     /** What is not the answer itself: fences, bold marks, a preamble, the quotes around it. ⚠ Its lines are kept. */
     private fun stripped(raw: String): String {
         var s = raw.replace(Regex("```[a-z]*"), "").replace("**", "").trim()

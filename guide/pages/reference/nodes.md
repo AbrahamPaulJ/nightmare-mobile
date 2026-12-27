@@ -60,7 +60,10 @@ On phones with 10 GB of RAM or more there is a fourth choice, **Qwen3-VL**: sent
 under **Write as** (about 15 s, a layout up to a minute). In the Default view **Negative** is a heading while it holds the
 model's own text: tap it to open the box. On the **Negative** box the same button lists what looks wrong in a
 picture, as a negative prompt. The **sparkle** button, **Enhance the prompt**, turns your idea into a fuller prompt with the
-same Qwen3-VL model: use it, try again, or undo it afterwards.
+same Qwen3-VL model: use it, try again, or undo it afterwards. Press and hold the sparkle to open its window: the model that
+writes (a choice when more than one prompt model is on the phone) and the instructions it follows. There is one set each for
+MOSS-Image, MiniMax H3, models that read tags and models that read sentences. Your changes are kept and used by a plain tap
+too; **Reset to default** brings the built-in instructions back.
 
 <figure markdown>
   ![A prompt with the describe and translate buttons](../img/inspector-prompt-describe.png){ .screen }

@@ -22,6 +22,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -32,6 +33,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -44,6 +46,8 @@ import kotlinx.coroutines.delay
  * Every icon button in the app is a [HintIconButton], [HintFilledIconButton] or [HintFilterChip], and anything else that is
  * only an icon calls [iconHint] and [IconHintBubble]. ⚠ Never Material's own: `IconHintTest` reads the source and fails on one.
  * [text] is also the screen reader's, so an icon inside has `contentDescription = null`.
+ * ⭐ The one exception is a button whose hold opens its settings ([HintIconButton]'s `onHold`, the prompt's sparkle): the window
+ * says the hint as its title, and a screen reader gets the hold as a named action.
  */
 @Stable
 class IconHint(val text: String) {
@@ -55,9 +59,13 @@ class IconHint(val text: String) {
 fun rememberIconHint(text: String): IconHint = remember(text) { IconHint(text) }
 
 /** ⚠ Goes BEFORE the clickable: it watches the finger first, and takes the release after a hold so that it presses nothing. */
-fun Modifier.iconHint(hint: IconHint): Modifier = composed {
+fun Modifier.iconHint(hint: IconHint, onHold: (() -> Unit)? = null, holdLabel: String? = null): Modifier = composed {
     val haptic = LocalHapticFeedback.current
-    semantics { contentDescription = hint.text }.pointerInput(hint) {
+    val hold = rememberUpdatedState(onHold)
+    semantics {
+        contentDescription = hint.text
+        if (onHold != null) onLongClick(holdLabel) { onHold(); true }
+    }.pointerInput(hint) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             // ⚠ A scroll or a drag that takes the finger ends the wait, as a lift does.
@@ -66,8 +74,8 @@ fun Modifier.iconHint(hint: IconHint): Modifier = composed {
             }
             if (ended != null) return@awaitEachGesture
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            hint.held = true
-            hint.shown = true
+            val opens = hold.value
+            if (opens != null) opens() else { hint.held = true; hint.shown = true }
             try {
                 do {
                     val e = awaitPointerEvent(PointerEventPass.Initial)
@@ -124,10 +132,13 @@ fun HintIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     colors: IconButtonColors = IconButtonDefaults.iconButtonColors(),
+    /** ⭐ What a hold opens in place of the hint's bubble; [holdLabel] names it for a screen reader. */
+    onHold: (() -> Unit)? = null,
+    holdLabel: String? = null,
     content: @Composable () -> Unit,
 ) {
     val h = rememberIconHint(hint)
-    OwnTarget { IconButton(onClick, modifier.iconTarget().iconHint(h), enabled, colors) { content(); IconHintBubble(h) } }
+    OwnTarget { IconButton(onClick, modifier.iconTarget().iconHint(h, onHold, holdLabel), enabled, colors) { content(); IconHintBubble(h) } }
 }
 
 @Composable

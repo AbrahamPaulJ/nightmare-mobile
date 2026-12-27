@@ -226,6 +226,15 @@
     <string name="translate_undo">Undo translation</string>
     <string name="enhance_action">Enhance the prompt</string>
     <string name="enhance_undo">Undo the enhance</string>
+    <string name="enhance_model">Model</string>
+    <string name="prompt_model_option">%1$s, from %2$s</string>
+    <string name="enhance_window">Model and instructions</string>
+    <string name="enhance_write">Write</string>
+    <string name="enhance_default">Reset to default</string>
+    <string name="enhance_rules_moss">Instructions for MOSS-Image</string>
+    <string name="enhance_rules_h3">Instructions for MiniMax H3</string>
+    <string name="enhance_rules_tags">Instructions for models that read tags</string>
+    <string name="enhance_rules_prose">Instructions for models that read sentences</string>
     <string name="enhance_working">Writing a fuller prompt on the phone…</string>
     <string name="enhance_use">Use it</string>
     <string name="enhance_again">Try again</string>

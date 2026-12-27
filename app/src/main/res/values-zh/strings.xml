@@ -203,6 +203,15 @@
     <string name="translate_undo">撤销翻译</string>
     <string name="enhance_action">优化提示词</string>
     <string name="enhance_undo">撤销优化</string>
+    <string name="enhance_model">模型</string>
+    <string name="prompt_model_option">%1$s（来自 %2$s）</string>
+    <string name="enhance_window">模型和指令</string>
+    <string name="enhance_write">撰写</string>
+    <string name="enhance_default">恢复默认</string>
+    <string name="enhance_rules_moss">MOSS-Image 的指令</string>
+    <string name="enhance_rules_h3">MiniMax H3 的指令</string>
+    <string name="enhance_rules_tags">读取标签的模型的指令</string>
+    <string name="enhance_rules_prose">读取句子的模型的指令</string>
     <string name="enhance_working">正在手机上撰写更完整的提示词…</string>
     <string name="enhance_use">使用</string>
     <string name="enhance_again">再试一次</string>

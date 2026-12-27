@@ -206,6 +206,15 @@
     <string name="translate_undo">Отменить перевод</string>
     <string name="enhance_action">Улучшить промпт</string>
     <string name="enhance_undo">Отменить улучшение</string>
+    <string name="enhance_model">Модель</string>
+    <string name="prompt_model_option">%1$s, из %2$s</string>
+    <string name="enhance_window">Модель и инструкции</string>
+    <string name="enhance_write">Написать</string>
+    <string name="enhance_default">Вернуть по умолчанию</string>
+    <string name="enhance_rules_moss">Инструкции для MOSS-Image</string>
+    <string name="enhance_rules_h3">Инструкции для MiniMax H3</string>
+    <string name="enhance_rules_tags">Инструкции для моделей, которые читают теги</string>
+    <string name="enhance_rules_prose">Инструкции для моделей, которые читают предложения</string>
     <string name="enhance_working">Пишу подробный промпт на телефоне…</string>
     <string name="enhance_use">Использовать</string>
     <string name="enhance_again">Ещё вариант</string>

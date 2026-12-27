@@ -119,7 +119,7 @@ class VlmService : Service() {
                     VlmNative.nativeInit(engine, d.getString(K_DEVICES, "none"))
                     inited = true
                 }
-                val key = d.getString(K_MODEL) + "|" + d.getString(K_MMPROJ) + "|" + d.getBoolean(K_VISION_NPU) + "|" + d.getInt(K_IMAGE_TOKENS)
+                val key = d.getString(K_MODEL) + "|" + d.getString(K_MMPROJ) + "|" + d.getBoolean(K_VISION_NPU) + "|" + d.getInt(K_IMAGE_TOKENS) + "|" + d.getInt(K_CTX)
                 if (handle != 0L && key != loadedKey) {
                     VlmNative.nativeFree(handle)
                     handle = 0L

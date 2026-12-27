@@ -14,7 +14,13 @@ import com.abrah.nightmare.npu.VideoPrompts
 object PromptEnhance {
 
     /** What the answer must be: [H3_TEXT], [H3_FIRST_FRAME] and [H3_REFERENCE] are H3's three runs ([H3Node]). */
-    enum class Target { PROSE, TAGS, H3_TEXT, H3_FIRST_FRAME, H3_REFERENCE }
+    enum class Target(val instructions: Instructions) {
+        PROSE(Instructions.PROSE), TAGS(Instructions.TAGS), MOSS(Instructions.MOSS),
+        H3_TEXT(Instructions.H3), H3_FIRST_FRAME(Instructions.H3), H3_REFERENCE(Instructions.H3),
+    }
+
+    /** ⭐ Whose instructions the window edits, one text each ([EnhanceSettings]): H3's three runs share theirs. */
+    enum class Instructions { PROSE, TAGS, MOSS, H3 }
 
     /** ⭐ The target for [promptNode]: an H3 node it feeds by what that node has wired, else [DescribeMode.visionFor]'s rule. */
     fun targetFor(graph: Graph, promptNode: String): Target {
@@ -26,7 +32,12 @@ object PromptEnhance {
                 else -> Target.H3_TEXT
             }
         }
-        return if (DescribeMode.visionFor(graph, promptNode) == DescribeMode.VLM_TAGS) Target.TAGS else Target.PROSE
+        return when (DescribeMode.visionFor(graph, promptNode)) {
+            DescribeMode.VLM_TAGS -> Target.TAGS
+            // ⭐ The vision chip writes MOSS a layout; the enhancer writes it sentences ([MOSS_RULES]).
+            DescribeMode.VLM_LAYOUT -> Target.MOSS
+            else -> Target.PROSE
+        }
     }
 
     private const val SYSTEM =
@@ -56,29 +67,75 @@ Nothing before the first section or after the last one. This is an example of th
             "retention_analysis is: Picture 1: keep their face, hair, clothing and colours exactly; the setting, the " +
             "light and their motion are new."
 
-    /** ⭐ The ask for [idea]. [seed]: a new one per tap, so Try again writes another version. */
-    fun ask(target: Target, idea: String, seed: Int): VisionPrompts.Ask {
+    private val PROSE_RULES =
+        "Rewrite this idea as one detailed prompt for an image generator: the main subject first, then their " +
+            "appearance, clothing, pose and expression, the setting, the lighting, the colours, the camera angle " +
+            "and framing, and the medium or art style. One paragraph of plain sentences, no lists, no title, at " +
+            "most 120 words."
+
+    private val TAGS_RULES =
+        "Rewrite this idea as Danbooru tags for an anime image generator, most important first, separated by " +
+            "commas: the people as Danbooru counts them (1girl, 1boy, 2girls), then hair, eyes, clothing, pose, " +
+            "expression, objects, background, lighting, composition and art style. Keep every tag the idea " +
+            "already has. Lower case, spaces instead of underscores, at most 40 tags, nothing but the tags, on " +
+            "one line."
+
+    /**
+     * ⭐ MOSS-Image's own (the user, 2026-12-21: "a large prompt for how to make a prompt for MOSS models"). After its makers'
+     * guide and enhancer (github.com/OpenMOSS/MOSS-Image, USERGUIDE.md and skills/moss-image-prompt-enhancer): English prose,
+     * visible choices, no quality words, the words to draw quoted exactly with their line breaks. Their layouts stay the
+     * Layout row's and Describe's: a 4B model asked for boxes and sentences at once does neither well.
+     */
+    private val MOSS_RULES = """
+Rewrite the idea as one detailed prompt in English for MOSS-Image, an image model that reads plain sentences and draws readable text.
+
+Describe what can be seen, in this order:
+- The kind of picture and its framing: a photograph, an illustration, a poster, a sign, a page; a wide view, a close-up, seen from above.
+- The main subject: who or what it is, how many, what they do, and their look, clothing, pose and expression.
+- The place around them, and where things stand: left, right, above, behind, in front, and how large.
+- The light, the colours, the materials, the mood, and the art style in plain words.
+
+Words drawn in the picture:
+- Only when the idea gives words, asks for text, or is a thing that carries text, such as a poster, a sign or a book cover. Otherwise the picture has no text, and you do not mention text at all.
+- Put the words in double quotes, exactly as the idea gives them: the same language, spelling, capitals and punctuation. Never translate them.
+- Say where the words stand, how large they are, their colour and their lettering.
+- When there are several lines, start a new line inside the quotes for each.
+- When the idea asks for a poster or a sign and gives no words, write short real words that fit it, never a stand-in such as "title here".
+
+Rules:
+- Keep everything the idea says: the subjects, their number, the action, the style, and what it wants left out. Add detail only where the idea leaves a gap.
+- An idea that asks for a plain or minimal picture stays plain.
+- Full sentences. No tags, no lists, no headings, no coordinates, no JSON.
+- No praise words such as masterpiece, best quality, highly detailed or 8k: they show nothing.
+- Between 80 and 200 words.
+
+This is an example of the form, for a different idea, "a bakery sign that says Fresh Bread":
+A close-up photograph of a wooden sign hanging outside a small village bakery in the early morning. The sign is a dark oak board on two short black chains, slightly weathered at the edges. Across its middle stand the words "Fresh Bread" in large cream hand-painted letters with rounded ends, and a small painted ear of wheat lies under them. Behind the sign, on the right and out of focus, warm yellow light falls from the shop window onto a shelf of round loaves. The street on the left is still blue and empty. Soft natural light, muted browns and creams, a calm and homely mood.
+""".trim()
+
+    /** ⭐ The instructions the window shows for [family] until the person writes their own ([EnhanceSettings]). */
+    fun builtIn(family: Instructions): String = when (family) {
+        Instructions.MOSS -> MOSS_RULES
+        Instructions.H3 -> H3_RULES + "\n\n" + VideoPrompts.H3
+        Instructions.TAGS -> TAGS_RULES
+        Instructions.PROSE -> PROSE_RULES
+    }
+
+    /**
+     * ⭐ The ask for [idea]. [seed]: a new one per tap, so Try again writes another version. [own]: the person's instructions
+     * in place of [builtIn], null for none. ⚠ [SYSTEM] stands in front of either, and [MinorSafety][com.abrah.nightmare.MinorSafety]
+     * reads the idea and the answer whatever they say ([write]).
+     */
+    fun ask(target: Target, idea: String, seed: Int, own: String? = null): VisionPrompts.Ask {
         val text = idea.trim()
+        val rules = own ?: builtIn(target.instructions)
+        fun most(tokens: Int) = if (own == null) tokens else maxOf(tokens, OWN_TOKENS)
         return when (target) {
-            Target.PROSE -> VisionPrompts.Ask(
-                SYSTEM,
-                "Rewrite this idea as one detailed prompt for an image generator: the main subject first, then their " +
-                    "appearance, clothing, pose and expression, the setting, the lighting, the colours, the camera angle " +
-                    "and framing, and the medium or art style. One paragraph of plain sentences, no lists, no title, at " +
-                    "most 120 words.\n\nThe idea: $text",
-                320, temp = 0.7f, seed = seed,
-            )
-            Target.TAGS -> VisionPrompts.Ask(
-                SYSTEM,
-                "Rewrite this idea as Danbooru tags for an anime image generator, most important first, separated by " +
-                    "commas: the people as Danbooru counts them (1girl, 1boy, 2girls), then hair, eyes, clothing, pose, " +
-                    "expression, objects, background, lighting, composition and art style. Keep every tag the idea " +
-                    "already has. Lower case, spaces instead of underscores, at most 40 tags, nothing but the tags, on " +
-                    "one line.\n\nThe idea: $text",
-                220, temp = 0.6f, seed = seed,
-            )
+            Target.PROSE -> VisionPrompts.Ask(SYSTEM, "$rules\n\nThe idea: $text", most(320), temp = 0.7f, seed = seed)
+            Target.TAGS -> VisionPrompts.Ask(SYSTEM, "$rules\n\nThe idea: $text", most(220), temp = 0.6f, seed = seed)
+            Target.MOSS -> VisionPrompts.Ask(SYSTEM + "\n\n" + rules, "The idea: $text", most(600), temp = 0.7f, seed = seed)
             Target.H3_TEXT, Target.H3_FIRST_FRAME, Target.H3_REFERENCE -> VisionPrompts.Ask(
-                SYSTEM + "\n\n" + H3_RULES + "\n\n" + VideoPrompts.H3,
+                SYSTEM + "\n\n" + rules,
                 when (target) {
                     Target.H3_FIRST_FRAME -> RETAIN_FRAME
                     Target.H3_REFERENCE -> RETAIN_REF
@@ -89,13 +146,16 @@ Nothing before the first section or after the last one. This is an example of th
         }
     }
 
+    /** The longest answer to a person's own instructions, which may ask for more than the built-in ones do: H3's own. */
+    private const val OWN_TOKENS = 900
+
     /**
      * ⭐⭐ The whole enhance: [idea] screened before the model sees it, [run] (the model), [finish], and the answer screened
      * before anyone can use it ([com.abrah.nightmare.MinorSafety.Refused] either way). Null = an unusable answer.
      */
-    fun write(target: Target, idea: String, seed: Int, run: (VisionPrompts.Ask) -> String): String? {
+    fun write(target: Target, idea: String, seed: Int, own: String? = null, run: (VisionPrompts.Ask) -> String): String? {
         com.abrah.nightmare.MinorSafety.require(idea)
-        return finish(target, run(ask(target, idea, seed)), idea)?.let(com.abrah.nightmare.MinorSafety::require)
+        return finish(target, run(ask(target, idea, seed, own)), idea, own != null)?.let(com.abrah.nightmare.MinorSafety::require)
     }
 
     private val H3_SECTIONS = listOf(
@@ -107,12 +167,24 @@ Nothing before the first section or after the last one. This is an example of th
      * ⭐ The answer, cleaned for the prompt box; null when nothing usable came back. H3: from the first section on, and
      * only with all six (a cut-off answer is not offered: the run wraps a plain prompt in its own sections, `H3Prompt`).
      * ⚠ [idea]: its own "no shoes" is asked for, not the model naming what is absent, and stays among the tags.
+     * ⚠ [own]: a person's own instructions may ask for another form. Such an answer is offered as written: the tag cleaner
+     * drops every sentence over 60 characters, and an H3 prompt without sections is one the run wraps itself.
      */
-    fun finish(target: Target, raw: String, idea: String = ""): String? {
+    fun finish(target: Target, raw: String, idea: String = "", own: Boolean = false): String? {
         // The model writes em and en dashes between clauses; the box gets commas.
         val text = raw.replace(Regex("\\s*[\u2014\u2013]\\s*"), ", ")
+        if (own) {
+            val asWritten = when (target) {
+                Target.PROSE, Target.MOSS -> true
+                Target.TAGS -> text.split(',', '\n').any { it.trim().length > 60 }
+                else -> H3_SECTIONS.none { it.removeSuffix(":") in text.lowercase() }
+            }
+            if (asWritten) return VisionPrompts.lines(text)
+        }
         return when (target) {
             Target.PROSE -> VisionPrompts.prose(text)
+            // ⚠ Its line breaks stay: inside the quotes they are where the drawn words break.
+            Target.MOSS -> VisionPrompts.lines(text)
             Target.TAGS -> VisionPrompts.tags(text, keep = idea)
             Target.H3_TEXT -> h3(text)
             Target.H3_FIRST_FRAME -> h3(text)?.let { pictured(it, "S1 is the main person in the first frame, exactly as they appear there.") }

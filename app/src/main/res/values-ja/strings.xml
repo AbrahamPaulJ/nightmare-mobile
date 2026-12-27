@@ -218,6 +218,15 @@
 <string name="translate_undo">翻訳を元に戻す</string>
 <string name="enhance_action">プロンプトを強化</string>
 <string name="enhance_undo">強化を元に戻す</string>
+<string name="enhance_model">モデル</string>
+<string name="prompt_model_option">%1$s（%2$s から）</string>
+<string name="enhance_window">モデルと指示</string>
+<string name="enhance_write">作成</string>
+<string name="enhance_default">デフォルトにリセット</string>
+<string name="enhance_rules_moss">MOSS-Image への指示</string>
+<string name="enhance_rules_h3">MiniMax H3 への指示</string>
+<string name="enhance_rules_tags">タグを読むモデルへの指示</string>
+<string name="enhance_rules_prose">文章を読むモデルへの指示</string>
 <string name="enhance_working">端末で詳しいプロンプトを作成中…</string>
 <string name="enhance_use">使う</string>
 <string name="enhance_again">もう一度</string>

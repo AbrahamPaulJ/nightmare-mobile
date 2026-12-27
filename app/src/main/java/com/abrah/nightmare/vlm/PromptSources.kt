@@ -11,7 +11,7 @@ import java.io.File
  * ⭐⭐ TG-009: which language model Enhance and Describe run on. The owner's answer (2026-12-24, "installed encoder as
  * fallback"): the shipped model ([VisionDescriber.FILES]) whenever it is downloaded; only when it is not, the text
  * encoder an installed image model already has, so no 2.8 GB download is needed. The dialog names the model in use and
- * keeps the download one tap away. No Settings choice.
+ * keeps the download one tap away. No Settings choice; for Enhance, its window picks among those on the phone ([choices]).
  *
  * The encoders are stock llama.cpp chat GGUFs that keep their output head (`docs/FLORENCE.md` §8):
  * - Qwen3-VL-4B Instruct Q4_0 (bartowski): Krea 2, FLUX.3 Klein, Iris, Fibo 2.0, MiniMax H3 Image, H3 and H3 Ref; Fibo's
@@ -118,12 +118,16 @@ internal object PromptSources {
 
     /**
      * ⭐ The source a call runs on: the first [usable] one, the shipped download first. [pin] (the harness's A/B) takes
-     * that kind if it is installed and usable, in place of the order.
+     * that kind if it is installed and usable, in place of the order. [chosen] (Enhance's window) goes first while it is
+     * there; deleted, or not loading here, the order stands again.
      */
-    fun pick(sources: List<Source>, picture: Boolean, env: Env, pin: Kind? = null): Source? {
+    fun pick(sources: List<Source>, picture: Boolean, env: Env, pin: Kind? = null, chosen: Kind? = null): Source? {
         val ok = sources.filter { usable(it, picture, env) }
-        return if (pin != null) ok.firstOrNull { it.kind == pin } else ok.firstOrNull()
+        return if (pin != null) ok.firstOrNull { it.kind == pin } else ok.firstOrNull { it.kind == chosen } ?: ok.firstOrNull()
     }
+
+    /** ⭐ What Enhance's window offers: each model once (Qwen Image's and Ideogram's 8B are the same one), in the order's order. */
+    fun choices(sources: List<Source>, env: Env): List<Source> = sources.filter { usable(it, picture = false, env) }.distinctBy { it.kind }
 
     /**
      * ⭐ Where [f] is installed under [root] (the models folder), or null: the folder of each catalogue model that lists it
@@ -148,8 +152,23 @@ internal object PromptSources {
      * ⭐ Memory a call needs free before it loads, or the checkpoint goes out first ([VisionDescriber.unloadFor]): the files
      * it loads plus 1 GiB (context, compute, the projector's work), never below the 5 GiB the shipped model was measured with.
      */
-    fun needFree(s: Source, withProjector: Boolean): Long =
-        maxOf(MIN_FREE, s.modelBytes + (if (withProjector) s.mmprojBytes else 0L) + (1L shl 30))
+    fun needFree(s: Source, withProjector: Boolean, ctxTokens: Int = CTX): Long =
+        maxOf(MIN_FREE, s.modelBytes + (if (withProjector) s.mmprojBytes else 0L) + (1L shl 30)) + (ctxTokens - CTX) * KV_BYTES
+
+    /** The context every call loads with, in tokens. */
+    const val CTX = 4096
+
+    /** A token's keys and values in a Qwen3 4B or 8B: 36 layers x 8 heads x 128 x 2, 16 bit. */
+    private const val KV_BYTES = 36L * 8 * 128 * 2 * 2
+
+    /**
+     * ⭐ The context [ask] needs: twice the usual one for long instructions of the person's own. Counted from the bytes, 3 to a
+     * token: English has about 4, Russian and Chinese 3 to 5, so it errs toward more room.
+     */
+    fun ctxFor(ask: VisionPrompts.Ask): Int {
+        val tokens = (ask.system.toByteArray().size + ask.user.toByteArray().size) / 3 + ask.maxTokens
+        return if (tokens > CTX) 2 * CTX else CTX
+    }
 
     /** The shipped model's measured floor (`docs/FLORENCE.md` §6), unchanged for it. */
     const val MIN_FREE = 5L shl 30
