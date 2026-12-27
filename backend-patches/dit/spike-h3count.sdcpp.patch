@@ -1,0 +1,25 @@
+Test only, never in a release: a line for every MiniMax H3 block built: fused, separate, or fused with its MLP apart. Goes after 293.
+
+diff --git a/src/model/diffusion/minimax_h3.hpp b/src/model/diffusion/minimax_h3.hpp
+index 79687e2..a3551bb 100644
+--- a/src/model/diffusion/minimax_h3.hpp
++++ b/src/model/diffusion/minimax_h3.hpp
+@@ -624,6 +624,7 @@ namespace MiniMaxH3 {
+                     return nullptr;
+                 }
+                 if (update == nullptr) {  // a LoRA on fc1: only the MLP stays apart
++                    LOG_INFO("nm_h3_block: its MLP stays apart");
+                     update = mlp->forward(ctx, h);
+                 }
+                 x = Flux::gated_residual_ranges(ctx, x, update, ranges[half]);
+@@ -640,8 +641,10 @@ namespace MiniMaxH3 {
+                              const std::vector<TokenModulationSpan>& segments,
+                              ggml_tensor* pe) {
+             if (ggml_tensor* fused = forward_fused(ctx, x, t_emb, segments, pe)) {
++                LOG_INFO("nm_h3_block: fused, %d tokens in %d segments", (int)x->ne[1], (int)segments.size());
+                 return fused;
+             }
++            LOG_INFO("nm_h3_block: separate, %d tokens in %d segments", (int)x->ne[1], (int)segments.size());
+             auto norm1 = std::dynamic_pointer_cast<RMSNorm>(blocks["norm1"]);
+             auto norm2 = std::dynamic_pointer_cast<RMSNorm>(blocks["norm2"]);
+             auto attn  = std::dynamic_pointer_cast<Attention>(blocks["attn"]);
