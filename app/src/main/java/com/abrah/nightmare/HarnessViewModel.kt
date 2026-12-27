@@ -5594,6 +5594,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 bytes = if (ok) IpAdapter.bytesOnDisk(ctx) else IpAdapter.bytesToFetch(ctx, a),
                 installed = ok,
                 onDisk = if (ok) IpAdapter.bytesOnDisk(ctx) else 0L,
+                sharedDisk = "ip_adapter",
                 progress = if (installing == CN_INSTALL_PREFIX + key) installProgress else null,
             )
         }

@@ -1702,7 +1702,7 @@
     <string name="h3_update_note">有新版本。细小纹理在帧与帧之间保持稳定。下载 %1$s</string>
     <string name="update">更新</string>
     <string name="phase_waiting_render">正在等待生成结束</string>
-    <string name="h3_ref_about">带声音的视频，把你图片中的主体放进新的场景：把图片连接到 MiniMax H3 节点的 reference 输入，并描述发生的事情。MiniMax H3 的参考模型（Ref2VA，4 步）；它使用 MiniMax H3 的其他文件，所以请先安装 MiniMax H3。只能生成一段，第一帧和参考图只能二选一。比 MiniMax H3 慢约 1.5 到 2.5 倍，因为每次运行都会加载一个 2 GB 的 LoRA：只在需要把你的主体放进新场景时使用（在 8 Elite 上，384x384 的 1.6 秒视频约需 8 分钟，不用参考图约 3 分钟）。</string>
+    <string name="h3_ref_about">带声音的视频，把你图片中的主体放进新的场景：把图片连接到 MiniMax H3 节点的 reference 输入，并描述发生的事情。MiniMax H3 的参考模型（Ref2VA，4 步）；它会自行下载所需的全部文件；如果已安装 MiniMax H3，则共用它的文件。只能生成一段，第一帧和参考图只能二选一。比 MiniMax H3 慢约 1.5 到 2.5 倍，因为每次运行都会加载一个 2 GB 的 LoRA：只在需要把你的主体放进新场景时使用（在 8 Elite 上，384x384 的 1.6 秒视频约需 8 分钟，不用参考图约 3 分钟）。</string>
     <string name="h3_ref_slower">已连接参考图：此视频由 MiniMax H3 Reference 生成，比普通 MiniMax H3 慢约 1.5 到 2.5 倍（每次运行都会加载一个 2 GB 的 LoRA）。断开参考图可以更快生成。</string>
     <string name="mb_powered_h3">Powered by MiniMax H3</string>
     <string name="licence_h3_title">MiniMax H3 Community License</string>
@@ -1960,4 +1960,16 @@
     <string name="mode_full_detail">不用加速 LoRA，25 步。负面提示词在这里有效。明显最慢。</string>
     <string name="mode_fast">4 步，Fast</string>
     <string name="mode_fast_detail" formatted="false">比 4 步快约 10%，需要单独的文件。相同种子的细节会略有不同。</string>
+    <string name="mb_tool_kind">类别：%1$s</string>
+    <string name="mb_all_tools">全部工具</string>
+    <string name="mb_tools_reference">参考图</string>
+    <string name="mb_tools_pose">姿势和深度</string>
+    <string name="mb_tools_mask">蒙版和抠图</string>
+    <string name="mb_tools_prompt">由图片写提示词</string>
+    <string name="mb_section_tools">已安装的工具 (%1$d) · %2$s</string>
+    <string name="mb_family_free">安装期间需要约 %1$s GB 可用空间。</string>
+    <string name="music_flash_terms">下载即表示接受它的许可证和可接受使用政策。</string>
+    <string name="h3_terms">不得在欧盟、英国、韩国或美国使用。</string>
+    <string name="parser_about">按名称选中照片中的衣服、脸、头发、鞋子或包，并自动应用到每张新照片。请在蒙版编辑器中打开“启用自动蒙版”。</string>
+    <string name="describe_vlm_about">根据图片写提示词，并采用所用模型训练时的风格；也可以把看起来不对的地方列成负面提示词：提示词上的图片按钮。Qwen3-VL 4B（Apache 2.0），在 NPU 上离线运行。</string>
 </resources>

@@ -29,16 +29,16 @@ class MusicCardTest {
                     for (onCpu in listOf(false, true)) {
                         val row = ToolRow(label = "Music (ACE-Step 1.5)", bytes = 4_376_000_000, installed = onCpu, onDisk = 4_376_000_000, onCpu = onCpu)
                         AddonCard(
-                            title = row.label, detail = musicDetail(R.string.music_about, row), installed = row.installed, sizeBytes = row.bytes,
+                            title = row.label, detail = androidx.compose.ui.res.stringResource(R.string.music_about), note = musicNote(row.onCpu, row.npuWrong, row.cpuOnly), installed = row.installed, sizeBytes = row.bytes,
                             busy = false, progress = null, onCancel = {}, onInstall = {}, onDelete = {}, onUse = {},
                         )
                     }
                     for (installed in listOf(false, true)) {
                         val row = ToolRow(label = "YuE2 3B", bytes = 4_340_000_000, installed = installed, onDisk = 4_340_000_000, supported = false, npuWrong = true)
                         AddonCard(
-                            title = row.label, detail = musicDetail(R.string.music_yue_about, row), installed = row.installed, sizeBytes = row.bytes,
+                            title = row.label, detail = androidx.compose.ui.res.stringResource(R.string.music_yue_about), note = musicNote(row.onCpu, row.npuWrong, row.cpuOnly), installed = row.installed, sizeBytes = row.bytes,
                             busy = false, progress = null, onCancel = {}, onInstall = null, onDelete = {}, onUse = null,
-                            unsupportedNote = if (installed) null else androidx.compose.ui.res.stringResource(R.string.cannot_run_it),
+                            unsupportedNote = if (installed) null else musicNote(row.onCpu, row.npuWrong, row.cpuOnly),
                         )
                     }
                 }

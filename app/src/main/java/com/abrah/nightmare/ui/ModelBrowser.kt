@@ -56,6 +56,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -167,8 +169,35 @@ internal class ModelHit(
     val name: String,
     val type: String,
     val installed: Boolean,
+    /** ⭐ A tool's category and row ([toolsOf], [installedTools]); null on every other card. */
+    val tool: Pair<ToolKind, ToolRow>? = null,
     val show: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 )
+
+/**
+ * ⭐ The Tools tab's categories (the user, 2026-12-28: "quickly select a category for eg: controlnets, taggers etc, but not
+ * too specific"). ⚠ Broad on purpose: a new tool joins one of these before it gets its own.
+ */
+enum class ToolKind { ALL, CONTROLNET, REFERENCE, POSE_DEPTH, MASK, PROMPT, POST }
+
+/** ⭐ The categories to choose from, each with how many tools it holds here: All, then only those with one. */
+internal fun toolCounts(tools: List<ModelHit>): List<Pair<ToolKind, Int>> =
+    ToolKind.entries.map { k -> k to tools.count { k == ToolKind.ALL || it.tool?.first == k } }
+        .filter { it.first == ToolKind.ALL || it.second > 0 }
+
+/** ⭐ The tools under [kind]; all of them when its last one has gone (a delete can take its row away, audit A13-9's rule). */
+internal fun toolsOf(tools: List<ModelHit>, kind: ToolKind): List<ModelHit> = tools.filter { it.tool?.first == kind }.ifEmpty { tools }
+
+/** ⭐ The tools that take space on this phone, for the row under Installed in All: installed, or what a stopped download left. */
+internal fun installedTools(tools: List<ModelHit>): List<ModelHit> =
+    tools.filter { h -> h.tool?.second?.let { it.installed || (it.partial && it.progress == null) } == true }
+
+/** ⚠ What they take together. The IP-Adapters share one folder and each row holds its whole size ([ToolRow.sharedDisk]): counted once. */
+internal fun toolBytes(tools: List<ModelHit>): Long {
+    val rows = tools.mapNotNull { it.tool?.second }
+    return rows.filter { it.sharedDisk == null }.sumOf { it.onDisk } +
+        rows.filter { it.sharedDisk != null }.groupBy { it.sharedDisk }.values.sumOf { same -> same.maxOf { it.onDisk } }
+}
 
 /** ⭐ The hits for [query], best first: by [searchRank], then installed, then the order given. */
 internal fun searchHits(cards: List<ModelHit>, query: String): List<ModelHit> =
@@ -436,6 +465,89 @@ internal fun FamilyMenu(
     onMusic: () -> Unit = {},
     onPick: (Family) -> Unit,
 ) {
+    BrowserMenu(stringResource(R.string.mb_family, stringResource(R.string.mb_all_families))) { close ->
+        for ((group, members) in counts.groupBy { it.first.isModern() }.toSortedMap()) {
+            Text(
+                stringResource(if (group) R.string.mb_group_dit else R.string.mb_group_classic),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+            for ((f, n) in members) {
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(10.dp).clip(CircleShape).background(familyColor(f)))
+                            Spacer(Modifier.width(10.dp))
+                            Text(pageLabel(f), modifier = Modifier.weight(1f))
+                            Text(
+                                n.toString(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    },
+                    onClick = { close(); onPick(f) },
+                )
+            }
+        }
+        if (music > 0) {
+            androidx.compose.material3.HorizontalDivider()
+            DropdownMenuItem(
+                text = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiary))
+                        Spacer(Modifier.width(10.dp))
+                        Text(kindLabel(ModelKind.MUSIC), modifier = Modifier.weight(1f))
+                        Text(
+                            music.toString(),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                },
+                onClick = { close(); onMusic() },
+            )
+        }
+    }
+}
+
+/** ⭐ The Tools tab's category chooser: [FamilyMenu]'s button and list. Picking one filters the list in place. */
+@Composable
+internal fun ToolKindMenu(counts: List<Pair<ToolKind, Int>>, selected: ToolKind, onPick: (ToolKind) -> Unit) {
+    BrowserMenu(stringResource(R.string.mb_tool_kind, toolKindLabel(selected))) { close ->
+        for ((k, n) in counts) DropdownMenuItem(
+            modifier = Modifier.semantics { this.selected = k == selected },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        toolKindLabel(k), modifier = Modifier.weight(1f),
+                        color = if (k == selected) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(n.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                }
+            },
+            onClick = { close(); onPick(k) },
+        )
+    }
+}
+
+@Composable
+internal fun toolKindLabel(k: ToolKind): String = stringResource(
+    when (k) {
+        ToolKind.ALL -> R.string.mb_all_tools
+        ToolKind.CONTROLNET -> R.string.cn_label
+        ToolKind.REFERENCE -> R.string.mb_tools_reference
+        ToolKind.POSE_DEPTH -> R.string.mb_tools_pose
+        ToolKind.MASK -> R.string.mb_tools_mask
+        ToolKind.PROMPT -> R.string.mb_tools_prompt
+        ToolKind.POST -> R.string.post_processing
+    },
+)
+
+/** ⭐ The button and the list behind it, for [FamilyMenu] and [ToolKindMenu]. [rows] is handed what closes the list. */
+@Composable
+private fun BrowserMenu(label: String, rows: @Composable (close: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     var widthPx by remember { mutableStateOf(0) }
     Box(Modifier.fillMaxWidth()) {
@@ -445,7 +557,7 @@ internal fun FamilyMenu(
             modifier = Modifier.fillMaxWidth().onSizeChanged { widthPx = it.width },
         ) {
             Text(
-                stringResource(R.string.mb_family, stringResource(R.string.mb_all_families)),
+                label,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -462,49 +574,7 @@ internal fun FamilyMenu(
                 .width(with(LocalDensity.current) { widthPx.toDp() })
                 .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.6f).dp),
         ) {
-            for ((group, members) in counts.groupBy { it.first.isModern() }.toSortedMap()) {
-                Text(
-                    stringResource(if (group) R.string.mb_group_dit else R.string.mb_group_classic),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                )
-                for ((f, n) in members) {
-                    DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(10.dp).clip(CircleShape).background(familyColor(f)))
-                                Spacer(Modifier.width(10.dp))
-                                Text(pageLabel(f), modifier = Modifier.weight(1f))
-                                Text(
-                                    n.toString(),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            }
-                        },
-                        onClick = { open = false; onPick(f) },
-                    )
-                }
-            }
-            if (music > 0) {
-                androidx.compose.material3.HorizontalDivider()
-                DropdownMenuItem(
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiary))
-                            Spacer(Modifier.width(10.dp))
-                            Text(kindLabel(ModelKind.MUSIC), modifier = Modifier.weight(1f))
-                            Text(
-                                music.toString(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                    },
-                    onClick = { open = false; onMusic() },
-                )
-            }
+            rows { open = false }
         }
     }
 }
@@ -963,7 +1033,7 @@ internal fun DeleteMenu(busy: Boolean, onDelete: () -> Unit, rows: @Composable (
 /**
  * ⭐⭐⭐ **An add-on's card** — a video model, an upscaler, a tool (segmenter, parser, pose, depth,
  * describe, ControlNet, IP-Adapter): [ModelCardV2]'s shape, so the Video, Upscalers and Tools tabs
- * match the checkpoint tabs (the user, 2026-10-09: "still legacy"). Name, what it is for and ⋮ on
+ * match the checkpoint tabs (the user, 2026-10-09: "still legacy"). Name, (i) with what it is for and ⋮ on
  * top; the status dot with its size and the one action below; progress under that.
  * ⚠ Delete lives in ⋮ as on a checkpoint; [onDelete] only ASKS (each caller's confirm).
  */
@@ -986,7 +1056,11 @@ internal fun AddonCard(
     /** Some files present, some not: an "Incomplete" dot and Repair. */
     partial: Boolean = false,
     unsupportedNote: String? = null,
-    /** ⭐ A plain line under the status, on a card that works ([int8VideoNote]). */
+    /** ⭐ False: [detail] stays written on the card. Only where a tool is offered beside the work it is for ([ToolCard]), never in Models. */
+    detailInInfo: Boolean = true,
+    /** ⭐ What a person agrees to by tapping Download ([downloadTerms]): on the card while it is not installed, never only behind the (i). */
+    terms: String? = null,
+    /** ⭐ A plain line over the status, on a card that works ([int8VideoNote]). */
     note: String? = null,
     /** ⭐ What a newer file of this installed model does better ([ModelRow.updateBytes]): a line and its Update button, null for none. */
     update: String? = null,
@@ -1011,10 +1085,16 @@ internal fun AddonCard(
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = if (why == null) 12.dp else 4.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(
-                        title, style = MaterialTheme.typography.titleMedium,
-                        color = if (unsupportedNote != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    )
+                    // ⭐ What it is, behind the (i) (the user, 2026-12-28: "huge text like this is annoying").
+                    val about = detail?.takeIf { it.isNotBlank() }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            title, style = MaterialTheme.typography.titleMedium,
+                            color = if (unsupportedNote != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (detailInInfo && about != null) InfoBubble(title, about)
+                    }
                     if (badges.isNotEmpty()) {
                         FlowRow(
                             Modifier.padding(top = 6.dp),
@@ -1022,7 +1102,7 @@ internal fun AddonCard(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) { badges.forEach { Badge(it) } }
                     }
-                    detail?.takeIf { it.isNotBlank() }?.let {
+                    about?.takeIf { !detailInInfo }?.let {
                         Text(
                             it, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),
@@ -1034,7 +1114,14 @@ internal fun AddonCard(
                         if (runOn != null) RunOnMenuItem(runOn, enabled = !busy) { close(); onRunOn(runOn) }
                         if (musicRunOn != null && installed) RunOnMenuItem(musicRunOn, MUSIC_AUTO, enabled = !busy) { close(); onMusicRunOn() }
                     }
-                } else Spacer(Modifier.size(40.dp))
+                } else Spacer(Modifier.width(40.dp))
+            }
+            // ⭐ Over the status and its button, across the whole card: beside the button a line became seven on a 320dp phone.
+            listOfNotNull(unsupportedNote ?: note, terms?.takeIf { !installed && onInstall != null }).forEach {
+                Text(
+                    it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp, end = 8.dp),
+                )
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -1051,9 +1138,6 @@ internal fun AddonCard(
                             listOfNotNull(word, sizeBytes?.let(::addonSize)).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
-                    (unsupportedNote ?: note)?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 when {
@@ -1114,33 +1198,29 @@ internal fun sizeOfTotal(done: Long, total: Long, gb: Boolean = false): String =
 
 /** ⭐ A family page's header: back, the family's name, its count, its note. */
 @Composable
-internal fun FamilyHeader(family: Family, count: Int, note: String, onBack: () -> Unit) = PageHeader(
+internal fun FamilyHeader(family: Family, count: Int, note: String, needs: String?, onBack: () -> Unit) = PageHeader(
     pageLabel(family),
     stringResource(if (family.isModern()) R.string.mb_group_dit else R.string.mb_group_classic) +
         " · " + stringResource(R.string.mb_models_count, count),
-    familyColor(family), note, onBack,
+    familyColor(family), note, needs, onBack,
 )
 
-/** ⭐ The header of any page the Family menu opens: a family's, and Music's. */
+/**
+ * ⭐ The header of any page the Family menu opens: a family's, and Music's. [note] is behind the (i) beside the name (the user,
+ * 2026-12-28); ⚠ [needs], the free space an install takes beyond the download, stays in sight.
+ */
 @Composable
-internal fun PageHeader(title: String, subtitle: String, color: Color, note: String, onBack: () -> Unit) {
+internal fun PageHeader(title: String, subtitle: String, color: Color, note: String, needs: String? = null, onBack: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
-        BackRow(title, subtitle, onBack) {
+        BackRow(title, subtitle, onBack, info = note) {
             Box(Modifier.padding(end = 8.dp).size(12.dp).clip(CircleShape).background(color))
         }
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        ) {
-            Text(
-                note,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp),
-            )
-        }
-        Spacer(Modifier.height(4.dp))
+        if (needs != null) Text(
+            needs,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 4.dp),
+        )
     }
 }
 
@@ -1155,6 +1235,8 @@ internal fun BackRow(
     title: String,
     subtitle: String?,
     onBack: () -> Unit,
+    /** ⭐ What the page is about, behind an (i) beside [title]; null draws none. */
+    info: String? = null,
     trailing: @Composable () -> Unit = {},
 ) {
     Row(
@@ -1169,13 +1251,17 @@ internal fun BackRow(
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.mb_back))
         }
         Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (info != null) InfoBubble(title, info)
+            }
             if (subtitle != null) {
                 Text(
                     subtitle,

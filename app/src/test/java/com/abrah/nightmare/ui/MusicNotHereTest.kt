@@ -16,7 +16,7 @@ import org.junit.Test
  * ⭐ Review round four: an installed ACE-Step 1.5 XL and an imported YuE2 on a chip whose NPU gets songs wrong had a card
  * with no Use and not a word why. YuE2's own card says it there (`music_not_here`: "It does not run on this phone: this
  * chip's NPU gets the sound wrong. ACE-Step 1.5 runs here."). Theirs say the same sentence in the same place, the card's
- * text ([musicDetail]). The rule is [MusicNode.saysNotHere]; a row's [ToolRow.npuWrong] carries it to the card.
+ * status ([musicNote]). The rule is [MusicNode.saysNotHere]; a row's [ToolRow.npuWrong] carries it to the card.
  */
 class MusicNotHereTest {
 
@@ -143,7 +143,7 @@ class MusicNotHereTest {
 
     /**
      * ⚠ The cards are Compose and the rows are built in the view model: that XL's and an import's card take their text
-     * from [musicDetail] as YuE2's does, and every row its flag from [MusicNode.saysNotHere], is read from the source, as
+     * from [musicNote] as YuE2's does, and every row its flag from [MusicNode.saysNotHere], is read from the source, as
      * `CancelledRunKeepsTest` reads a `finally`.
      */
     @Test
@@ -155,14 +155,13 @@ class MusicNotHereTest {
             assertTrue("$model has a card", use > 0)
             return cards.substring(cards.lastIndexOf("item {", use), use)
         }
-        // ⚠ The control: the card they copy.
-        assertTrue("musicDetail(R.string.music_yue_about, musicYue)" in cardOf("YUE"))
-        assertTrue("XL's card text goes through musicDetail: ${cardOf("XL")}", "musicDetail(R.string.music_xl_about, musicXl)" in cardOf("XL"))
-        assertTrue("Flash's too", "musicDetail(R.string.music_flash_about, musicFlash)" in cardOf("FLASH"))
-        assertTrue(
-            "an import's card text too",
-            "musicDetail(stringResource(R.string.music_import_about, row.kindLabel), row.onCpu, row.npuWrong, row.cpuOnly)" in cards,
-        )
+        // ⭐ One card for all four: it reads the line off its row, and it is on the card, not behind the (i).
+        val one = ui.substringAfter("private fun MusicModelCard(").substringBefore("\n}\n")
+        assertTrue("val note = musicNote(row.onCpu, row.npuWrong, row.cpuOnly)" in one)
+        assertTrue("note = note," in one)
+        for (model in listOf("YUE", "XL", "FLASH")) assertTrue("$model's card is that one", "MusicModelCard(" in cardOf(model))
+        assertTrue("ACE-Step's own", "note = musicNote(music.onCpu, music.npuWrong, music.cpuOnly)" in cards)
+        assertTrue("an import's", "note = musicNote(row.onCpu, row.npuWrong, row.cpuOnly)" in cards)
 
         val vm = File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText().replace("\r\n", "\n")
         fun body(name: String): String {
