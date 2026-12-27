@@ -24,6 +24,7 @@ class BodyVectorsTest {
         "headneck" to Part.HEAD_NECK, "hh" to Part.HEAD, "hw" to Part.HEAD_WIDTH, "trunk" to Part.TRUNK, "thigh" to Part.THIGH, "shin" to Part.SHIN, "ua" to Part.UPPER_ARM,
         "fa" to Part.FOREARM, "sh" to Part.SHOULDERS, "hip" to Part.HIPS, "w_chest" to Part.CHEST, "w_waist" to Part.WAIST, "w_hip" to Part.HIP_WIDTH, "r_ua" to Part.UPPER_ARM_R,
         "r_fa" to Part.FOREARM_R, "r_th" to Part.THIGH_R, "r_sn" to Part.SHIN_R,
+        "b_ua" to Part.UPPER_ARM_MOST, "b_fa" to Part.FOREARM_MOST, "b_th" to Part.THIGH_MOST, "b_sn" to Part.SHIN_MOST, "e_ua" to Part.ELBOW, "e_fa" to Part.WRIST, "e_th" to Part.KNEE, "e_sn" to Part.ANKLE,
     )
 
     private fun grey(f: File): Triple<IntArray, Int, Int> {
@@ -67,7 +68,7 @@ class BodyVectorsTest {
             val factors = want.getJSONObject("factors")
             println("$name factors " + names.map { (k, p) -> "$k ${factors.getDouble(k)} ${"%.6f".format(body[p])}" })
             println("$name cloth ${factors.getJSONArray("cloth")} | ${body.cloth.map { it.level to it.half }}")
-            for ((k, p) in names) if (abs(factors.getDouble(k) - body[p]) > factorLimit(p)) faults += "$name factor $k ${factors.getDouble(k)} is ${body[p]}"
+            faults += wrongFactors(names, factors, body).map { "$name $it" }
             assertEquals("$name cloth", factors.getJSONArray("cloth").length(), body.cloth.size)
             // ⭐ Drawn with the Python's own body, so that the picture says something about the drawing alone.
             val given = BodyShape(DoubleArray(Part.entries.size).also { d -> for ((k, p) in names) d[p.ordinal] = factors.getDouble(k) },

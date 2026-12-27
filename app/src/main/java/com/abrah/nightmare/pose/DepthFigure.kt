@@ -241,6 +241,18 @@ object DepthFigure {
 
                 val limbs = ArrayList<Limb>()
                 fun limb(a: P?, ra: Float, b: P?, rb: Float = ra) { if (a != null && b != null) limbs += Limb(a, s(ra), b, s(rb)) }
+                /**
+                 * ⭐ A limb with its muscle: thickest at [at] of its way, thinner at its end. ⚠ Not one that points at the viewer: seen from its end a thicker
+                 * part looks like a ball. [root]: its start, held to the hips' width.
+                 */
+                fun bulge(a: P, ra: Float, b: P, rb: Float, width: Part, most: Part, end: Part, at: Float, toUs: Float, root: Float = ra * m(width)) {
+                    val r = m(width); val thick = m(most); val low = m(end)
+                    if (toUs > 0f || thick == 1f && low == 1f && root == ra * r) { limb(a, ra * r, b, rb * r); return }
+                    val c = a.toward(b, at)
+                    val middle = (ra + (rb - ra) * at) * r * thick
+                    limb(a, root, c, middle)
+                    limb(c, middle, b, rb * r * low)
+                }
 
                 // ---- the trunk. ⚠ A picture cut at the waist has no hips: the trunk goes on down, square to the shoulders.
                 val chest = neck ?: mid(shR0, shL0)
@@ -298,40 +310,53 @@ object DepthFigure {
                 }
 
                 // ---- the shoulders slope down from the neck; with no head to see, from the chest.
-                val ra = m(Part.UPPER_ARM_R); val rf = m(Part.FOREARM_R)
+                val ra = m(Part.UPPER_ARM_R)
                 if (chest != null) for (sh in listOf(shR, shL)) limb(if (head != null) chest.toward(head, .28f) else chest, .026f, sh, .028f * ra)
 
                 // ---- the arms. ⚠ A hand over the trunk is before it when we see the front, behind it when we see the back. A hair under .10: the hands on
                 // the hips lie at exactly .10, and rounding put one before the trunk and the other beside it.
                 for ((sh, el0, wr0) in listOf(Triple(shR, at(3), at(4)), Triple(shL, at(6), at(7)))) {
                     if (sh == null || el0 == null) continue
-                    val el = el0.moved(0f, 0f, sh.z + sign * .5f * out(if (sh === shR) 3 else 6, sh, el0, UPPER_ARM))
-                    limb(sh, .029f * ra, el, .025f * ra)
+                    val upper = out(if (sh === shR) 3 else 6, sh, el0, UPPER_ARM)
+                    val el = el0.moved(0f, 0f, sh.z + sign * .5f * upper)
+                    bulge(sh, .029f, el, .025f, Part.UPPER_ARM_R, Part.UPPER_ARM_MOST, Part.ELBOW, .3f, upper)
                     if (wr0 == null) continue
-                    val over = chest != null && hips != null && distanceTo(wr0, chest, hips) < s(.0999f * max(1f, m(Part.WAIST))) && wr0.y > chest.y - s(.02f)
-                    val reach = el.z + sign * out(if (sh === shR) 4 else 7, el0, wr0, FOREARM)
+                    // ⭐ …and on a measured body, before the trunk only where it is so on the plain figure: the limit goes with the trunk's width at the hand's
+                    // height. ⚠ It did not, and the hands of a narrow woman lay on her belly (2026-12-28). Someone sitting has them on the thighs.
+                    val room = if (shape == null || chest == null || hips == null) 1f else if (fit!!.out[if (sh === shR) 9 else 12] > 0f) max(1f, m(Part.WAIST)) else {
+                        val dx = hips.x - chest.x; val dy = hips.y - chest.y
+                        val t = (((wr0.x - chest.x) * dx + (wr0.y - chest.y) * dy) / max(dx * dx + dy * dy, 1f)).coerceIn(.17f, 1f)
+                        halfWidth(shape, t) / halfWidth(BodyShape.NEUTRAL, t)
+                    }
+                    val over = chest != null && hips != null && distanceTo(wr0, chest, hips) < s(.0999f * room) && wr0.y > chest.y - s(.02f)
+                    val lower = out(if (sh === shR) 4 else 7, el0, wr0, FOREARM)
+                    val reach = el.z + sign * lower
                     // ⚠ A hand on a thick waist lies before it, one at its side only as far as beside a plain one.
                     val front = if (shape == null || chest == null || hips == null) s(.085f) else {
                         val middle = chest.toward(hips, ((wr0.y - chest.y) / max(hips.y - chest.y, 1f)).coerceIn(0f, 1f))
                         if (abs(wr0.x - middle.x) > .75f * s(halfWidth(shape, .8f))) s(.085f) else s(.085f * max(1f, m(Part.WAIST)))
                     }
                     val wr = wr0.moved(0f, 0f, if (!over || abs(face) < .35f) reach else if (sign > 0) max(reach, front) else min(reach, -front))
-                    limb(el, .025f * rf, wr, .019f * rf)
+                    bulge(el, .025f, wr, .019f, Part.FOREARM_R, Part.FOREARM_MOST, Part.WRIST, .3f, lower)
                     limbs += Limb(wr, s(.021f), (.38f / m(Part.FOREARM)).let { k -> wr.moved((wr0.x - el0.x) * k, (wr0.y - el0.y) * k, (wr.z - el.z) * k) }, s(.021f))
                 }
 
                 // ---- the legs: a short thigh comes at us (sitting), a short shin goes back (kneeling)
                 val side = if (abs(face) >= .35f || nose == null) 0f else ((nose.x - (ears ?: chest ?: nose).x) / s(.05f)).coerceIn(-1f, 1f)
-                val rt = m(Part.THIGH_R); val rs = m(Part.SHIN_R)
+                val rt = m(Part.THIGH_R)
                 val bones = ArrayList<Triple<P, P, P>>(2)
                 var soles: Float? = null
                 for ((hip, kn0, an0) in listOf(Triple(hipR0, at(9), at(10)), Triple(hipL0, at(12), at(13)))) {
                     if (hip == null || kn0 == null) continue
-                    val kn = kn0.moved(0f, 0f, hip.z + sign * out(if (hip === hipR0) 9 else 12, hip, kn0, THIGH))
-                    limb(if (hips != null) hip.toward(hips, .2f) else hip, .045f * rt, kn, .036f * rt)
+                    val thigh = out(if (hip === hipR0) 9 else 12, hip, kn0, THIGH)
+                    val kn = kn0.moved(0f, 0f, hip.z + sign * thigh)
+                    // ⚠ A thick thigh does not make the hips wide: a strong man's came out 11 % too wide.
+                    val root = if (shape == null) .045f * rt else min(.045f * rt, max(.7f * .045f * rt, .125f * m(Part.HIP_WIDTH) - .056f * m(Part.HIPS)))
+                    bulge(if (hips != null) hip.toward(hips, .2f) else hip, .045f, kn, .036f, Part.THIGH_R, Part.THIGH_MOST, Part.KNEE, .4f, thigh, root)
                     if (an0 == null) continue
-                    val an = an0.moved(0f, 0f, kn.z - sign * out(if (hip === hipR0) 10 else 13, kn0, an0, SHIN))
-                    limb(kn, .034f * rs, an, .025f * rs)
+                    val shin = out(if (hip === hipR0) 10 else 13, kn0, an0, SHIN)
+                    val an = an0.moved(0f, 0f, kn.z - sign * shin)
+                    bulge(kn, .034f, an, .025f, Part.SHIN_R, Part.SHIN_MOST, Part.ANKLE, .35f, shin)
                     bones += Triple(hip, kn, an)
                     if (turned != null && sign > 0) {
                         // ⭐ Toes that come at the viewer lie nearer and lower in the picture; a turned body shows its foot from the side.

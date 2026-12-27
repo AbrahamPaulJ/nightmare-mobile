@@ -15,7 +15,23 @@ import kotlin.math.abs
  * How near a factor must be to the Python's. ⚠ An arm is so thin that one pixel of the figure's outline is .03 of its width, and the Python itself goes
  * from 1.777 to 1.807 for shares that differ by one in 10 000 (measured on the long coat). The shares have their own, narrow limit.
  */
-internal fun factorLimit(p: Part) = if (p == Part.UPPER_ARM_R || p == Part.FOREARM_R) .035 else .02
+internal fun factorLimit(p: Part) = if (p == Part.UPPER_ARM_R || p == Part.FOREARM_R || p.muscle) .035 else .02
+
+/**
+ * ⚠ A limb has a muscle from 1.1 times its width on, and an arm's width moves by [factorLimit]: at that edge one side has the muscle and the other a straight
+ * limb. The Python's [want] and the app's [got] of the thickest part, one of them 1.
+ */
+internal fun atTheEdge(want: Double, got: Double) = minOf(want, got) == 1.0 && maxOf(want, got) < 1.1 + .035
+internal val MOST_OF = mapOf(Part.ELBOW to Part.UPPER_ARM_MOST, Part.WRIST to Part.FOREARM_MOST, Part.KNEE to Part.THIGH_MOST, Part.ANKLE to Part.SHIN_MOST)
+
+/** The factors of [got] that are not the Python's, by the Python's names. */
+internal fun wrongFactors(names: Map<String, Part>, want: JSONObject, got: BodyShape): List<String> {
+    val by = names.entries.associate { (k, p) -> p to want.getDouble(k) }
+    return names.filter { (k, p) ->
+        val most = MOST_OF[p] ?: p
+        abs(want.getDouble(k) - got[p]) > factorLimit(p) && !(p.muscle && atTheEdge(by.getValue(most), got[most]))
+    }.map { (k, p) -> "factor $k ${want.getDouble(k)} is ${got[p]}" }
+}
 
 /** ⭐ [BodyMeasure], [BodyShape] and the refitted [DepthFigure] against the Python they come from (`tools/pose-body/vectors.py`). */
 @RunWith(RobolectricTestRunner::class)
@@ -27,6 +43,7 @@ class BodyMeasureTest {
         "headneck" to Part.HEAD_NECK, "hh" to Part.HEAD, "hw" to Part.HEAD_WIDTH, "trunk" to Part.TRUNK, "thigh" to Part.THIGH, "shin" to Part.SHIN, "ua" to Part.UPPER_ARM,
         "fa" to Part.FOREARM, "sh" to Part.SHOULDERS, "hip" to Part.HIPS, "w_chest" to Part.CHEST, "w_waist" to Part.WAIST, "w_hip" to Part.HIP_WIDTH, "r_ua" to Part.UPPER_ARM_R,
         "r_fa" to Part.FOREARM_R, "r_th" to Part.THIGH_R, "r_sn" to Part.SHIN_R,
+        "b_ua" to Part.UPPER_ARM_MOST, "b_fa" to Part.FOREARM_MOST, "b_th" to Part.THIGH_MOST, "b_sn" to Part.SHIN_MOST, "e_ua" to Part.ELBOW, "e_fa" to Part.WRIST, "e_th" to Part.KNEE, "e_sn" to Part.ANKLE,
     )
     private val reasons = mapOf("feet cut off" to BodyMeasure.Why.FEET_CUT, "head cut off" to BodyMeasure.Why.HEAD_CUT, "legs bent" to BodyMeasure.Why.LEGS_BENT, "the outline leaks" to BodyMeasure.Why.LEAK)
 
@@ -60,14 +77,13 @@ class BodyMeasureTest {
             val want = o.getJSONObject("share")
             for ((k, p) in names) {
                 val got = r.share!![p.ordinal]
-                if (want.isNull(k)) { if (!got.isNaN()) faults += "person $i $k: $got" } else if (!(abs(want.getDouble(k) - got) <= 2e-4)) faults += "person $i $k ${want.getDouble(k)} is $got"
+                if (want.isNull(k)) { if (!got.isNaN()) faults += "person $i $k: $got" } else if (!(abs(want.getDouble(k) - got) <= if (p.muscle) 4e-4 else 2e-4)) faults += "person $i $k ${want.getDouble(k)} is $got"
             }
             assertEquals("person $i hem", o.getDouble("hem"), r.hem, 1e-6)
             val c = o.getJSONArray("cloth")
             assertEquals("person $i cloth", c.length(), r.cloth.size)
             for ((j, q) in r.cloth.withIndex()) assertEquals("person $i cloth $j", c.getJSONArray(j).getDouble(1), q.half, 2e-4)
-            val wf = o.getJSONObject("factors")
-            for ((k, p) in names) if (abs(wf.getDouble(k) - f[p]) > factorLimit(p)) faults += "person $i factor $k ${wf.getDouble(k)} is ${f[p]}"
+            faults += wrongFactors(names, o.getJSONObject("factors"), f).map { "person $i $it" }
         }
         assertTrue(faults.joinToString("\n"), faults.isEmpty())
     }
@@ -106,6 +122,19 @@ class BodyMeasureTest {
             if (bad > k / 300) faults += "$name: $bad of $k depths differ"
         }
         assertTrue(faults.joinToString("\n"), faults.isEmpty())
+    }
+
+    @Test
+    fun `hair that stands up is no head, and only a muscular limb is thicker in the middle`() {
+        val people = v.getJSONArray("people").objects()
+        val strong = people.filter { o -> o.getJSONObject("factors").getDouble("b_ua") > 1.1 }
+        assertEquals(3, strong.size)
+        val (plain, tall) = strong.take(2).map { read(it) }
+        val rows = strong.take(2).map { it.getJSONArray("mask").getInt(0) / it.getInt("w") }
+        assertTrue("the hair stands ${rows[0] - rows[1]} px over the head", rows[0] - rows[1] > 40)
+        assertEquals(plain.height, tall.height, .02 * plain.height)
+        val round = BodyShape.of(read(people[1]).let { it.share!! }, emptyList())
+        for (p in Part.entries) if (p.muscle) assertEquals("$p", 1.0, round[p], 0.0)
     }
 
     @Test
