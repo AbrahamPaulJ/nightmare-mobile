@@ -23,3 +23,5 @@
 275-te-pieces speed, MOSS with its DiT kept loaded on the NPU
 280-moss-snapref a character from one picture on MOSS: the NPU engine only
 291-no-wait-over-memory DSP only
+292-mm-ex-part-rope DSP only
+293-h3-fused-block MiniMax H3, a draft for the NPU
