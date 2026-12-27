@@ -60,7 +60,7 @@ class FirstRunWordsTest {
             vm.installing = "\u0000move" // HarnessViewModel.MOVE_ID
             assertNotNull(vm.runCanvas())
             assertEquals(null, vm.missingModel)
-            assertTrue(vm.runError.orEmpty(), "moving" in vm.runError.orEmpty())
+            assertEquals(app.getString(R.string.run_models_moving), vm.runError)
         } finally { vm.viewModelScope.cancel(); vm.installing = null }
     }
 
