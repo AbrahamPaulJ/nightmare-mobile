@@ -204,7 +204,8 @@ class AnimaControlTest {
             g.nodes.map { n -> if (n.id != "a") n else n.copy(type = SdSampler.ANIMA_DIT_INPAINT.name, inputs = n.inputs + sources("image" to "photo", "mask" to "white")) } +
                 Node("photo", "core.image", mapOf("uri" to photo)) + Node("white", "core.image", mapOf("uri" to white)),
         )
-        Executor(host, android = app).run(inpaint)
+        val run = Executor(host, android = app).run(inpaint)
+        assertNotNull("no depth picture was sent: $run", host.control)
         val b = host.control!!.let { BitmapFactory.decodeByteArray(it.png, 0, it.png.size) }
         assertNotNull(host.mask)
         val sent = BitmapFactory.decodeByteArray(host.image!!, 0, host.image!!.size)
