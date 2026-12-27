@@ -277,7 +277,6 @@
 <string name="pose_running">走る</string>
 <string name="pose_sitting">座る</string>
 <string name="pose_kneeling">片膝をつく</string>
-<string name="anima_control_or_character">Anima では ControlNet とキャラクター参照を1枚の画像で同時に使えません。ControlNet を none にするか、参照画像を外してください</string>
 <string name="anima_control_needs_chip">Anima の ControlNet には 8 Gen 2 以降が必要です。ControlNet を none にすると、なしでレンダリングできます</string>
 <string name="cn_not_installed">%1$s ControlNet はまだこのスマホにインストールされていません。</string>
 <string name="cn_from_wire">control に接続された画像を使用しています。</string>

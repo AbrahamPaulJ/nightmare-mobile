@@ -265,7 +265,6 @@
     <string name="pose_running">달리기</string>
     <string name="pose_sitting">앉기</string>
     <string name="pose_kneeling">한쪽 무릎 꿇기</string>
-    <string name="anima_control_or_character">Anima는 그림 한 장에 ControlNet과 인물 참조를 함께 쓸 수 없습니다. ControlNet을 none으로 하거나 참조 그림을 제거하세요</string>
     <string name="anima_control_needs_chip">Anima의 ControlNet에는 8 Gen 2 이상이 필요합니다. ControlNet을 none으로 하면 없이 렌더할 수 있습니다</string>
     <string name="cn_not_installed">%1$s ControlNet이 아직 이 폰에 설치되어 있지 않습니다.</string>
     <string name="cn_from_wire">컨트롤에 연결된 그림을 사용합니다.</string>

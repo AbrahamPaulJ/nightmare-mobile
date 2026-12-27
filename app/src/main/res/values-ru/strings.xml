@@ -265,7 +265,6 @@
     <string name="pose_running">Бежит</string>
     <string name="pose_sitting">Сидит</string>
     <string name="pose_kneeling">На колене</string>
-    <string name="anima_control_or_character">Anima принимает либо ControlNet, либо референс персонажа, но не оба сразу. Выберите none в ControlNet или уберите картинку-референс</string>
     <string name="anima_control_needs_chip">ControlNet для Anima требует 8 Gen 2 или новее. Выберите none в ControlNet, чтобы создать изображение без него</string>
     <string name="cn_not_installed">ControlNet %1$s ещё не установлен на этом телефоне.</string>
     <string name="cn_from_wire">Используется изображение, подключённое к control.</string>

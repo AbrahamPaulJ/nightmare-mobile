@@ -37,7 +37,8 @@ becomes the control picture; no photo is needed.
 Anima has the same **ControlNet** tile, with **depth** and **openpose** (no canny). Its ControlNet reads depth,
 so for a pose the tile shows a plain figure in shades of grey instead of coloured lines. It is one download of
 596 MB for both, by [TaihoC](https://huggingface.co/TaihoC/Anima-ControlNet-VACE-Depth), for non-commercial
-use, and needs an 8 Gen 2 or newer (experimental below the 8 Elite). A picture takes a ControlNet or a [character reference](character.md), not both.
+use, and needs an 8 Gen 2 or newer (experimental below the 8 Elite). It goes together with a [character
+picture](character.md): that character, in this pose.
 
 ## IP-Adapter
 

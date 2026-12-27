@@ -79,6 +79,8 @@ class AnimaControlTest {
         val plain = anima.contextKey(node())!!
         assertEquals(plain, anima.contextKey(node(SdSampler.CONTROLNET to "none", SdSampler.CONTROL_STRENGTH to "0.4")))
         assertEquals("edges, left by another model", plain, anima.contextKey(node(SdSampler.CONTROLNET to "canny")))
+        val both = node(SdSampler.CONTROLNET to "openpose", wires = sources("reference" to "p"))
+        assertEquals("a character with it", 1 to true, anima.contextKey(both)!!.let { it.snapRef to it.control })
         for (k in listOf("depth", "openpose")) assertEquals(k, plain.copy(control = true, npu = true), anima.contextKey(node(SdSampler.CONTROLNET to k)))
         assertEquals(mapOf("NM_ANIMA_CONTROL" to file.absolutePath), AnimaControl.env(app))
     }
@@ -92,6 +94,12 @@ class AnimaControlTest {
         assertNull(plan(false, 5_000_000_000L))
         assertNull(plan(true, 8_000_000_000L))
         assertEquals("2", plan(true, 5_000_000_000L))
+        // ⭐ Together with a character: dearer than either, never refused.
+        fun whole(control: Boolean, characters: Int) = DitMemoryPlan.footprint(
+            DitMemoryPlan.Request(spec, width = 1024, height = 1024, control = control, snapRef = characters), DitMemoryPlan.Device(79, true, 12_000_000_000L, 0L),
+        )!!.whole!!
+        assertTrue(whole(true, 1) > maxOf(whole(true, 0), whole(false, 1)))
+        assertTrue(whole(true, 2) > whole(true, 1))
     }
 
     @Test
@@ -158,11 +166,11 @@ class AnimaControlTest {
         assertTrue("${sat(9)} against ${sat(1)}", sat(9) > sat(1) + 15)
     }
 
-    private fun graph(uri: String, vararg p: Pair<String, String>, reference: Boolean = false) = Graph(
+    private fun graph(uri: String, vararg p: Pair<String, String>) = Graph(
         listOf(
             Node("prompt", "core.prompt", mapOf("prompt" to "a girl", "negative" to "")),
             Node("pose", "core.image", mapOf("uri" to uri)),
-            node("seed" to "1", "steps" to "10", *p, wires = sources("prompt" to "prompt", SdSampler.CONTROL to "pose") + (if (reference) sources("reference" to "pose") else emptyMap())),
+            node("seed" to "1", "steps" to "10", *p, wires = sources("prompt" to "prompt", SdSampler.CONTROL to "pose")),
         ),
     )
 
@@ -183,14 +191,12 @@ class AnimaControlTest {
     }
 
     @Test
-    fun `not here, or beside a character, says so before the engine is asked`() = runBlocking {
+    fun `not downloaded says so before the engine is asked`() = runBlocking {
         val host = WholeRenderHost()
         val uri = readyPosePicture(app, ReadyPose.WAVING, 832, 1216)
         val on = SdSampler.CONTROLNET to "openpose"
         val missing = runCatching { Executor(host, android = app).run(graph(uri, on)) }
         assertTrue(AnimaControl.asks(Family.ANIMA_DIT, false, node(on), DeviceProbe.caps(), installed = false))
-        install()
-        val both = runCatching { Executor(host, android = app).run(graph(uri, on, reference = true)) }
-        assertEquals("nothing was rendered: $missing $both", 0, host.renders)
+        assertEquals("nothing was rendered: $missing", 0, host.renders)
     }
 }

@@ -262,7 +262,6 @@
     <string name="pose_running">奔跑</string>
     <string name="pose_sitting">坐着</string>
     <string name="pose_kneeling">单膝跪地</string>
-    <string name="anima_control_or_character">Anima 一次只能使用 ControlNet 或角色参考之一。将 ControlNet 设为 none，或移除参考图</string>
     <string name="anima_control_needs_chip">Anima 的 ControlNet 需要 8 Gen 2 或更新芯片。将 ControlNet 设为 none 即可不带它生成</string>
     <string name="cn_not_installed">此手机尚未安装 %1$s ControlNet。</string>
     <string name="cn_from_wire">使用连接到 control 的图片。</string>

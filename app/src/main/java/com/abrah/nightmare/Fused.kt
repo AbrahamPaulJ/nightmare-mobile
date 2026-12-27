@@ -2579,10 +2579,6 @@ class SdSampler(
 
     /** ⭐ Anima's ControlNet ([AnimaControl]): refused by name where it cannot run, the download offered where it is missing. */
     private fun checkControl(ctx: NodeCtx, node: Node, p: Map<String, String>) {
-        if (SnapRef.wired(family, inpaint, node)) {
-            throw IllegalStateException(ctx.text(R.string.anima_control_or_character,
-                "Anima takes a ControlNet or a character reference, not both in one picture. Set ControlNet to none, or remove the reference picture"))
-        }
         val app = ctx.android ?: return
         if (!AnimaControl.runsOn(DeviceProbe.caps(), DitRoute.hexAnima(ModelCatalog.byId(p["model"].orEmpty())))) {
             throw IllegalStateException(ctx.text(R.string.anima_control_needs_chip,
