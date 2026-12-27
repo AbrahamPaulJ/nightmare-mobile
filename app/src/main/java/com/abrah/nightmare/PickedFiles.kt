@@ -45,6 +45,13 @@ object PickedFiles {
     /** ⚠ `\/` in a flow's JSON, `\\\/` in a flow inside a result's. */
     private val NAMED = Regex("""$DIR[/\\]+([0-9a-f]{$HASH})(?![0-9a-f])""")
 
+    /** ⭐ Pictures shared into the app, sent to a flow or placed by the chat: written here by their three makers, swept as the picks are. */
+    const val SENT = "sent"
+
+    /** ⚠ Only names the app gives such a copy: any other file in the folder is not ours to delete. */
+    private val SENT_NAME = Regex("""(?:sent|shared|agent)_[0-9a-z_]+\.(?:png|img)""")
+    private val NAMED_SENT = Regex("""$SENT[/\\]+(${SENT_NAME.pattern})""")
+
     /** ⚠ A pick that finds an old copy again and a sweep that is about to delete it. */
     private val LOCK = Any()
 
@@ -159,10 +166,13 @@ object PickedFiles {
      */
     fun sweep(context: Context, now: Long = System.currentTimeMillis()): Int {
         val old = dir(context).listFiles().orEmpty().filter { now - usedAt(it) > UNNAMED_MS }
-        if (old.isEmpty()) return 0
+        val sent = File(context.filesDir, SENT).listFiles().orEmpty()
+            .filter { it.isFile && SENT_NAME.matches(it.name) && now - usedAt(it) > UNNAMED_MS }
+        if (old.isEmpty() && sent.isEmpty()) return 0
         val named = HashSet<String>()
+        val namedSent = HashSet<String>()
         // ⚠ The canvas's own autosave is one of the workflows. Every `.json` name, one half written included.
-        for (place in listOf("workflows", "drafts", "results")) {
+        for (place in listOf("workflows", "drafts", "results", "api/results", "agent/results")) {
             val folder = File(context.filesDir, place)
             val files = folder.listFiles()
             if (files == null) {
@@ -177,12 +187,14 @@ object PickedFiles {
                     return 0
                 }
                 NAMED.findAll(text).forEach { named += it.groupValues[1] }
+                NAMED_SENT.findAll(text).forEach { namedSent += it.groupValues[1] }
             }
         }
         var gone = 0
         for (f in old) synchronized(LOCK) {
             if (f.name !in named && now - usedAt(f) > UNNAMED_MS && f.deleteRecursively()) gone++
         }
+        for (f in sent) if (f.name !in namedSent && now - usedAt(f) > UNNAMED_MS && f.delete()) gone++
         return gone
     }
 

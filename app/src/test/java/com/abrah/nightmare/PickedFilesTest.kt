@@ -257,4 +257,39 @@ class PickedFilesTest {
         until("it lands") { landed != null }
         assertEquals("clip.mp4", File(landed!!).name)
     }
+
+    /** ⭐ `sent/` (shared pictures, Send to a flow, the chat's) by the same rule. It was never cleaned at all. */
+    @Test
+    fun aSentPictureIsDeletedOnlyWhenNothingNamesIt() {
+        val dir = File(app.filesDir, "sent").apply { mkdirs() }
+        fun sent(name: String) = File(dir, name).apply { writeBytes(bytes(100)) }
+        val inFlow = sent("sent_1700000000001.png")
+        val inDraft = sent("shared_1700000000002_0.img")
+        val inResult = sent("agent_${"a1".repeat(12)}.png")
+        val inApi = sent("sent_1700000000004.png")
+        val loose = listOf(sent("sent_1700000000005.png"), sent("shared_1700000000005_1.img"), sent("agent_${"b2".repeat(12)}.png"))
+        val notOurs = sent("holiday.png")
+        val flows = WorkflowStore(File(app.filesDir, "workflows"))
+        flows.save("mine", flow(inFlow.path), NODE_TYPES)
+        WorkflowStore(File(app.filesDir, "drafts")).save("img2img", flow(inDraft.path), NODE_TYPES)
+        val bmp = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)
+        ResultsStore(File(app.filesDir, "results")).keep(bmp, null, flow(inResult.path), NODE_TYPES, "1", null, "p")
+        ResultsStore(File(app.filesDir, "api/results")).keep(bmp, null, flow(inApi.path), NODE_TYPES, "1", null, "p")
+        val later = System.currentTimeMillis() + day + 60_000
+
+        assertEquals("nothing in its first day", 0, PickedFiles.sweep(app))
+        // ⚠ A flow that cannot be read may name any of them: nothing goes. (A folder where the file should be cannot be read as one.)
+        val drafts = File(app.filesDir, "drafts")
+        val aside = File(app.filesDir, "drafts_aside")
+        assertTrue(drafts.renameTo(aside) && drafts.createNewFile())
+        assertEquals("a folder that will not list", 0, PickedFiles.sweep(app, later))
+        assertTrue(drafts.delete() && aside.renameTo(drafts))
+
+        assertEquals("every one nothing names", loose.size, PickedFiles.sweep(app, later))
+        assertTrue(loose.none { it.exists() })
+        for (f in listOf(inFlow, inDraft, inResult, inApi, notOurs)) assertTrue("${f.name} stays", f.isFile)
+        flows.delete("mine")
+        assertEquals("its flow was deleted", 1, PickedFiles.sweep(app, later))
+        assertFalse(inFlow.exists())
+    }
 }
