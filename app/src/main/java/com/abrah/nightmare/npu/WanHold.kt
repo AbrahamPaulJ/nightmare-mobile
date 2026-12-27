@@ -5,7 +5,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
- * ⭐⭐ Keep colours on a clip of ONE part (GitHub #224): each frame's drift measured on what the picture still shows, and undone.
+ * ⭐⭐ Keep colours, on a clip of one part (GitHub #224) and of several ([join]): each frame's drift measured on what the picture still shows, and undone.
  *
  * The drift, read off the parts of a tester's clips that did not move: dark tones are crushed and bright ones stay (24 → 9,
  * 40 → 20, 80 → 58, 160 → 157, 205 → 206), green and blue more than red, so a clip gets darker AND redder.
@@ -76,6 +76,24 @@ class WanHold(private val w: Int, private val h: Int) {
             rgb[i + 2] = b[rgb[i + 2].toInt() and 0xFF]
             i += 3
         }
+    }
+
+    /**
+     * ⭐ The next frames are a new part's, which the model made from [start], the clip's last frame as it is held. ⚠ The drift begins again from
+     * nothing there, so the old curve would brighten the new part. The first frame stays what everything is held to; once it is out of sight,
+     * [start] takes over. ⚠ Nothing else is carried over: a clip resumed from its first and last frame goes on to the byte.
+     */
+    fun join(start: ByteArray) {
+        if (off || anchor == null) return
+        val seen = shrink(start)
+        ref = Small(seen, seen, gw, gh)
+        prev = ref
+        raw = Array(3) { FloatArray(KNOTS.size) }
+        drift = raw
+        want = Array(3) { FloatArray(KNOTS.size) }
+        done.forEach { it.fill(0f) }
+        age = 0
+        part = 1f
     }
 
     /** [near]: the FIRST frame still shows some of it. Else, after [RAMP], the drift is known and only the light is looked at. */
