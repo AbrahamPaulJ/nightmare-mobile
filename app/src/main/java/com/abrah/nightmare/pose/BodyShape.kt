@@ -29,6 +29,7 @@ class BodyShape(private val by: DoubleArray, val cloth: List<Cloth> = emptyList(
 
     companion object {
         private val PARTS = Part.entries
+        private val TRUNK_WIDTHS = listOf(Part.CHEST, Part.WAIST, Part.HIP_WIDTH)
         val NEUTRAL = BodyShape(DoubleArray(PARTS.size) { 1.0 })
 
         /** The figure itself, standing, read with the same code: so a factor means the same on both sides. */
@@ -57,7 +58,7 @@ class BodyShape(private val by: DoubleArray, val cloth: List<Cloth> = emptyList(
 
         /**
          * ⭐⭐ Shares of the height ([BodyMeasure.Reading.share]) as factors. What could not be read, or is no body's, takes the person's own middle:
-         * lengths 1, widths the median of the widths that were read.
+         * lengths 1, widths the median of the widths that were read, a part of the trunk that of the trunk.
          */
         fun of(share: DoubleArray, cloth: List<Cloth>): BodyShape {
             val base = ruler
@@ -71,7 +72,9 @@ class BodyShape(private val by: DoubleArray, val cloth: List<Cloth> = emptyList(
             fun fine(p: Part) = got[p.ordinal] > .5 && got[p.ordinal] < 2.6
             val widths = PARTS.filter { it.width }
             val build = widths.filter { fine(it) }.map { got[it.ordinal] }.let { if (it.isEmpty()) 1.0 else BodyMeasure.median(it) }
-            for (p in widths) if (fine(p)) m[p.ordinal] = got[p.ordinal] else { m[p.ordinal] = build; notes += "${p.name.lowercase()} hidden" }
+            // ⚠ A hidden part of the trunk goes by the rest of the trunk: a hero's arms made his hidden hips as wide, and the figure shrank to fit the picture.
+            val trunk = TRUNK_WIDTHS.filter { fine(it) }.map { got[it.ordinal] }.let { if (it.isEmpty()) build else BodyMeasure.median(it) }
+            for (p in widths) if (fine(p)) m[p.ordinal] = got[p.ordinal] else { m[p.ordinal] = if (p in TRUNK_WIDTHS) trunk else build; notes += "${p.name.lowercase()} hidden" }
 
             // ⭐ The figure is measured with the same ruler and corrected until it reads like the person. ⚠ Not the chest: beside it the arms are the
             // limit in both, so it would run away; and never far from what was read.
@@ -160,13 +163,59 @@ object BodyMeasure {
 
     private fun cell(v: Double, size: Int) = v.coerceIn(0.0, size - 1.0).toInt()
 
+    private val LIMBS = listOf(2 to 3, 3 to 4, 5 to 6, 6 to 7, 8 to 9, 9 to 10, 11 to 12, 12 to 13)
+
+    private fun places(p: FloatArray): Array<V> {
+        fun raw(i: Int) = V(p[i * 3].toDouble(), p[i * 3 + 1].toDouble())
+        return Array(18) { i -> if (BODY[i] >= 0) raw(BODY[i]) else (raw(5) + raw(6)) * .5 }
+    }
+
+    private fun sure(p: FloatArray) = BooleanArray(18) { i -> (if (BODY[i] >= 0) p[BODY[i] * 3 + 2] else min(p[5 * 3 + 2], p[6 * 3 + 2])) >= SURE }
+
+    /**
+     * ⭐ Does the clothes reader know this person's clothes? Along the bones of every limb it must see a person: ordinary people have that everywhere. On a
+     * hero's costume it leaves whole arms out, and what it leaves out was cut off the outline (All Might, 2026-12-28).
+     */
+    private fun strange(at: Array<V>, good: BooleanArray, some: BooleanArray, w: Int, h: Int): Boolean = LIMBS.any { (a, b) ->
+        good[a] && good[b] && (0..20).count { i ->
+            val q = at[a] + (at[b] - at[a]) * (i / 20.0)
+            some[Math.rint(q.y).toInt().coerceIn(0, h - 1) * w + Math.rint(q.x).toInt().coerceIn(0, w - 1)]
+        } < .9 * 21
+    }
+
+    /** Where a person with these bones may be when the clothes say nothing: .09 of the height round every bone, the trunk's sides and the hands too. */
+    private fun around(near: BooleanArray, at: Array<V>, good: BooleanArray, tall: Double, w: Int, h: Int) {
+        for ((a, b) in LIMBS + listOf(1 to 0, 2 to 5, 8 to 11, 2 to 8, 5 to 11)) if (good[a] && good[b])
+            line(near, w, h, at[a], at[b] + (at[b] - at[a]) * (if (b == 4 || b == 7) .45 else 0.0), Math.rint(.09 * tall))
+    }
+
+    /** Everything within [half] of the line from [from] to [to]. */
+    private fun line(into: BooleanArray, w: Int, h: Int, from: V, to: V, half: Double) {
+        val way = to - from; val sq = max(way dot way, 1e-6)
+        for (y in max(0, (min(from.y, to.y) - half).toInt())..min(h - 1, (max(from.y, to.y) + half).toInt() + 1))
+            for (x in max(0, (min(from.x, to.x) - half).toInt())..min(w - 1, (max(from.x, to.x) + half).toInt() + 1)) {
+                val o = V(x.toDouble(), y.toDouble()) - from
+                if ((o - way * ((o dot way) / sq).coerceIn(0.0, 1.0)).len <= half) into[y * w + x] = true
+            }
+    }
+
+    /**
+     * ⭐ For [BodyOutline]: [near], where SAM's masks may lie, with the room round the bones when the clothes reader does not know the clothes in [some].
+     * ⚠ Without it a costume's arms were thrown away tap by tap (7 of 13 kept).
+     */
+    internal fun mayBe(p: FloatArray, some: BooleanArray, near: BooleanArray, w: Int, h: Int): BooleanArray {
+        val at = places(p); val good = sure(p)
+        if (good[1] && good[8] && good[11] && strange(at, good, some, w, h)) around(near, at, good, ((at[8] + at[11]) * .5 - at[1]).len / .32, w, h)
+        return near
+    }
+
     /** [p]: x, y, score of 133 points in pixels; [mask]: true = person, [w] x [h]; [labels] null = no clothes reader. */
     fun read(p: FloatArray, outline: BooleanArray, w: Int, h: Int, labels: Labels?): Reading {
         var mask = outline
         fun score(i: Int) = p[i * 3 + 2]
         fun raw(i: Int) = V(p[i * 3].toDouble(), p[i * 3 + 1].toDouble())
-        val at = Array(18) { i -> if (BODY[i] >= 0) raw(BODY[i]) else (raw(5) + raw(6)) * .5 }
-        val good = BooleanArray(18) { i -> if (BODY[i] >= 0) score(BODY[i]) >= SURE else min(score(5), score(6)) >= SURE }
+        val at = places(p)
+        val good = sure(p)
         fun d(a: Int, b: Int) = (at[a] - at[b]).len
         fun on(x: Int, y: Int) = x in 0 until w && y in 0 until h && mask[y * w + x]
 
@@ -266,16 +315,10 @@ object BodyMeasure {
         // ---- ⭐ the outline checked: it may leave the clothes reader's person by 1 % of the height, and near a bone by an arm's thickness more. The rest is
         // a leak into the background: cut away, and too much of it refuses the drawing.
         if (labels != null) {
-            val near = Masks.grown(BooleanArray(w * h) { 1 - labels.at(NOBODY, it % w, it / w) > .5 }, w, h, Math.rint(.01 * tall).toInt())
-            val half = Math.rint(.045 * tall)
-            for ((a, b) in listOf(2 to 3, 3 to 4, 5 to 6, 6 to 7, 8 to 9, 9 to 10, 11 to 12, 12 to 13, 1 to 0)) if (good[a] && good[b]) {
-                val from = at[a]; val way = at[b] - from; val sq = max(way dot way, 1e-6)
-                for (y in max(0, (min(from.y, at[b].y) - half).toInt())..min(h - 1, (max(from.y, at[b].y) + half).toInt() + 1))
-                    for (x in max(0, (min(from.x, at[b].x) - half).toInt())..min(w - 1, (max(from.x, at[b].x) + half).toInt() + 1)) {
-                        val o = V(x.toDouble(), y.toDouble()) - from
-                        if ((o - way * ((o dot way) / sq).coerceIn(0.0, 1.0)).len <= half) near[y * w + x] = true
-                    }
-            }
+            val some = BooleanArray(w * h) { 1 - labels.at(NOBODY, it % w, it / w) > .5 }
+            val near = Masks.grown(some, w, h, Math.rint(.01 * tall).toInt())
+            for ((a, b) in LIMBS + (1 to 0)) if (good[a] && good[b]) line(near, w, h, at[a], at[b], Math.rint(.045 * tall))
+            if (strange(at, good, some, w, h)) around(near, at, good, tall, w, h)
             val all = mask.count { it }
             val kept = BooleanArray(w * h) { mask[it] && near[it] }
             if (all - kept.count { it } > .15 * all) why += Why.LEAK

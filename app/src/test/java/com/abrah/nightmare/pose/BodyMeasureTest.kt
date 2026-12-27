@@ -138,6 +138,46 @@ class BodyMeasureTest {
     }
 
     @Test
+    fun `a costume the clothes reader does not know keeps its arms`() {
+        val o = v.getJSONArray("people").objects().first { it.getJSONObject("factors").getDouble("b_ua") > 1.1 }
+        val w = o.getInt("w"); val h = o.getInt("h"); val g = o.getInt("grid")
+        val p = o.getJSONArray("points").let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } }
+        val person = mask(o.getJSONArray("mask"), w * h)
+        // Everything left and right of the trunk, from the shoulders to the knees, is "background" to the clothes reader.
+        val neck = (p[5 * 3] + p[6 * 3]) / 2; val reach = .5f * (p[5 * 3] - p[6 * 3])
+        fun known(x: Int, y: Int) = kotlin.math.abs(x - neck) < reach || y < p[5 * 3 + 1] || y > p[13 * 3 + 1]
+        fun labels(all: Boolean) = BodyMeasure.Labels(FloatArray(18 * g * g).also { a ->
+            for (i in 0 until g * g) { val x = (i % g * 2 + 1) * w / (2 * g); val y = (i / g * 2 + 1) * h / (2 * g); a[(if (person[y * w + x] && (all || known(x, y))) 4 else 0) * g * g + i] = 1f }
+        }, g, g, w, h)
+        val want = BodyMeasure.read(p, person, w, h, labels(true)); val got = BodyMeasure.read(p, person, w, h, labels(false))
+        assertTrue("${got.why}", got.ok)
+        for (part in listOf(Part.UPPER_ARM_R, Part.FOREARM_R, Part.UPPER_ARM_MOST, Part.HIP_WIDTH, Part.WAIST)) assertEquals("$part", want.share!![part.ordinal], got.share!![part.ordinal], .04 * want.share!![part.ordinal])
+
+        // The same for SAM's masks: the whole person is kept, the whole picture is not, whether the clothes are known or not.
+        val d = 256
+        fun logits(m: (Int) -> Boolean) = com.abrah.nightmare.segment.SegmentModel.Logits(
+            listOf(FloatArray(d * d) { i -> val x = (i % d * 2 + 1) * h / (2 * d); val y = (i / d * 2 + 1) * h / (2 * d); if (x < w && y < h && m(y * w + x)) 5f else -5f }), d, w.toFloat() / h, 1f)
+        val tap = neck to (p[5 * 3 + 1] + p[11 * 3 + 1]) / 2
+        for (all in listOf(true, false)) {
+            val some = BooleanArray(w * h) { i -> person[i] && (all || known(i % w, i / w)) }
+            val c = BodyOutline.Collector(some, w, h, p)
+            c.add(tap, logits { true }); assertEquals("the whole picture", 0, c.kept)
+            c.add(tap, logits { person[it] }); assertEquals("the person, clothes known: $all", 1, c.kept)
+        }
+    }
+
+    /** ⚠ His arms gave his hidden hips their width (1.8), and the figure shrank until it fitted the picture. */
+    @Test
+    fun `hidden hips go by the trunk, not by thick arms`() {
+        val o = v.getJSONArray("people").objects().first { it.getJSONObject("factors").getDouble("b_ua") > 1.1 }
+        val share = read(o).share!!.copyOf()
+        val chest = BodyShape.of(share, emptyList()).let { minOf(it[Part.CHEST], it[Part.WAIST]) }
+        share[Part.HIP_WIDTH.ordinal] = Double.NaN
+        val b = BodyShape.of(share, emptyList())
+        assertTrue("hips ${b[Part.HIP_WIDTH]}, arms ${b[Part.UPPER_ARM_R]}", b[Part.HIP_WIDTH] < chest * 1.1 && b[Part.HIP_WIDTH] < b[Part.UPPER_ARM_R] - .2)
+    }
+
+    @Test
     fun `nobody to measure says why`() {
         val none = BodyMeasure.read(FloatArray(399), BooleanArray(64 * 128), 64, 128, null)
         assertFalse(none.ok)

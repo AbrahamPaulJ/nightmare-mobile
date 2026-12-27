@@ -28,7 +28,7 @@ object BodyReader {
         step(3)
         val some = BodyOutline.dressed(labels, w, h)
         val taps = BodyOutline.taps(p, w, h)
-        val sam = BodyOutline.Collector(some, w, h)
+        val sam = BodyOutline.Collector(some, w, h, p)
         val used = try { Segmenter.logits(context, picture, taps.map { (x, y) -> x / w to y / h }) { i, m -> step(3); sam.add(taps[i], m) } } finally { Segmenter.trim() }
         if (!used) return null
         val r = BodyMeasure.read(p, sam.outline(taps), w, h, BodyMeasure.Labels(labels.probs, labels.w, labels.h, w, h))
@@ -64,8 +64,8 @@ internal object BodyOutline {
     }
 
     /** SAM's masks put together: of each tap's the largest that stays inside the clothes reader's person, a little fatter. */
-    class Collector(private val some: BooleanArray, private val w: Int, private val h: Int) {
-        private val near = Masks.grown(some, w, h, 12)
+    class Collector(private val some: BooleanArray, private val w: Int, private val h: Int, points: FloatArray) {
+        private val near = BodyMeasure.mayBe(points, some, Masks.grown(some, w, h, 12), w, h)
         private val all = BooleanArray(w * h)
         var kept = 0; private set
 
