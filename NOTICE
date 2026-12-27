@@ -434,7 +434,18 @@ RMBG 3.0
     app at the user's request; not included here. Text encoder, vision tower and VAE as for
     Fibo 2.0 Edit Turbo.
 
-MiniMax H3 (FastH3 4-step Preview v1 Dense)
+MiniMax H3 (4 steps, lightx2v's turbo LoRA v1.3 merged)
+    MiniMax; LoRA by lightx2v; pruned weights by Comfy-Org; merged and quantized by this project
+    https://huggingface.co/MiniMaxAI/MiniMax-H3
+    https://huggingface.co/lightx2v/Minimax-h3-Turbo
+    https://huggingface.co/Comfy-Org/MiniMax-H3
+    https://huggingface.co/AbrahamPJ/minimax-h3-turbo-q4_0-gguf
+    The same licence, terms, VAEs and text encoder as the entry below. Modified: lightx2v's
+    4-step LoRA (minimax_h3_fl2v_turbo_4step_v1.3_768p) merged into Comfy-Org's BF16 weights,
+    the large matrices stored as Q4_0. Downloaded by the app at the user's request; not
+    included here.
+
+MiniMax H3 (FastH3 4-step Preview v1 Dense), the file of installs made before the one above
     MiniMax; distilled by FastVideo; GGUF by Gestura, requantized by this project
     https://huggingface.co/MiniMaxAI/MiniMax-H3
     https://huggingface.co/FastVideo/FastVideo-FastH3-4-step-Preview-v1-Dense-DataFree

@@ -2327,9 +2327,11 @@ object ModelCatalog {
     const val H3 = "h3"
 
     /**
-     * ⭐⭐ **MiniMax H3** (MiniMax, MiniMax H3 Community License; `NOTICE`), as FastVideo's FastH3 4-step Preview v1 Dense:
-     * a video WITH SOUND (speech, effects, music) from text, one DiT over video and stereo audio tokens
-     * (`docs/MINIMAX-H3.md`). Our Q4_0 of Gestura's FastH3 GGUF (the NPU runs Q4_0, not their Q4_K), Gestura's Q8_0 video VAE,
+     * ⭐⭐ **MiniMax H3** (MiniMax, MiniMax H3 Community License; `NOTICE`), as MiniMax's own weights with lightx2v's 4-step
+     * turbo LoRA v1.3 merged in ([H3_TURBO_DIT]), or, where it was installed before that, FastVideo's FastH3 4-step Preview v1
+     * Dense ([H3_FAST_DIT]): a stand-in that goes on working ([ModelSpec.missing]) and is offered the newer file ([ModelSpec.updateBytes]).
+     * A video WITH SOUND (speech, effects, music) from text, one DiT over video and stereo audio tokens
+     * (`docs/MINIMAX-H3.md`). Our Q4_0 of either (the NPU runs Q4_0), Gestura's Q8_0 video VAE,
      * Comfy's fp32 audio VAE, and Qwen3-VL-4B as the text encoder through NicoLab28's ClipProj v3.1 (MIT) in place of
      * H3's own 32B (the user's call, 2026-10-29: 2.4 GB against 13 GB, the same scene). The 4B is Krea 2's when Krea 2
      * is installed ([ModelSpec.partsFrom]). 4 steps, euler, CFG 1, 24 fps on a 17k+5 frame grid ([npu.H3Node]).
@@ -2344,15 +2346,44 @@ object ModelCatalog {
         partsFrom = "krea2_turbo",
         minArch = DIT_GGML_MIN_ARCH,
         minRamBytes = Prefs.RAM_12GB_CLASS_BYTES,
-        files = listOf(
-            RemoteFile(HF + "AbrahamPJ/fasth3-dense-v1-q4_0-gguf/resolve/main/fasth3_dense_v1_euler4_q4_0.gguf", "dit.gguf", 11_583_540_608L),
-            RemoteFile(HF + "ZawShiShawn/Gestura-MiniMax-H3-VAE-GGUF/resolve/main/split/vae/minimax_h3_video_vae_Q8_0.gguf", "vae.gguf", 2_936_962_688L),
-            RemoteFile(HF + "Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_audio_vae_fp32.safetensors", "audio_vae.safetensors", 605_254_808L),
-            RemoteFile(HF + "NicoLab28/ClipProj-MiniMax-H3/resolve/main/mmh3-4b-ClipProj-v3.1.safetensors", H3_CLIPPROJ, 26_256_128L),
-            RemoteFile(HF + "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-4B-Instruct-Q4_0.gguf", "llm.gguf", 2_375_774_112L),
-        ),
+        files = listOf(H3_TURBO_DIT) + H3_PARTS,
+        // ⚠ The turbo file first: what a new download takes, and what an installed FastH3 is offered.
+        builds = listOf(listOf(H3_TURBO_DIT) + H3_PARTS, listOf(H3_FAST_DIT) + H3_PARTS).map { f ->
+            Build(TIER_DIT, "", f.sumOf { it.bytes }, DIT_GGML_MIN_ARCH, ditVtcmFloor(DIT_GGML_MIN_ARCH), minRamBytes = Prefs.RAM_12GB_CLASS_BYTES, files = f)
+        },
     ).copy(
+        offersUpdate = true,
         licence = ModelLicence(R.string.licence_h3_title, R.string.licence_h3_terms, "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"),
+    )
+
+    /** ⭐ MiniMax H3's DiT: the base with lightx2v's 4-step LoRA v1.3 merged, Q4_0. ⚠ It needs [H3_TURBO_SHIFT] sent with every clip. */
+    private val H3_TURBO_DIT: RemoteFile get() = RemoteFile(
+        HF + "AbrahamPJ/minimax-h3-turbo-q4_0-gguf/resolve/main/h3_turbo_4step_v13_q4_0.gguf", "dit.gguf", H3_TURBO_DIT_BYTES,
+        sha256 = "43b79aea0b24087b420ff2def959d723334bc9edf05a3c27d532a572c62c2571",
+    )
+    internal const val H3_TURBO_DIT_BYTES = 11_564_176_320L
+
+    /** ⭐ …and FastH3's, offered until the turbo file: its time table holds the steps of the engine's own shift 12 only. */
+    private val H3_FAST_DIT: RemoteFile get() = RemoteFile(
+        HF + "AbrahamPJ/fasth3-dense-v1-q4_0-gguf/resolve/main/fasth3_dense_v1_euler4_q4_0.gguf", "dit.gguf", 11_583_540_608L,
+    )
+
+    /** ⭐ The turbo LoRA's video shift. The sound's is 3 in the engine for every H3. */
+    private const val H3_TURBO_SHIFT = 6.0
+
+    /**
+     * ⚠⚠ The video shift [spec]'s clips need sent, by the FILE in [dir] and never by the model: the other shift makes a wrong
+     * picture and no error. ⚠ The exact size: a person's own GGUF, FastH3 and H3 Reference keep the engine's.
+     */
+    fun videoShift(spec: ModelSpec, dir: File): Double? =
+        H3_TURBO_SHIFT.takeIf { spec.id == MINIMAX_H3.id && File(dir, CustomModels.DIT_GGUF).length() == H3_TURBO_DIT_BYTES }
+
+    /** ⭐ H3's files beside its DiT, the same for both. */
+    private val H3_PARTS: List<RemoteFile> get() = listOf(
+        RemoteFile(HF + "ZawShiShawn/Gestura-MiniMax-H3-VAE-GGUF/resolve/main/split/vae/minimax_h3_video_vae_Q8_0.gguf", "vae.gguf", 2_936_962_688L),
+        RemoteFile(HF + "Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_audio_vae_fp32.safetensors", "audio_vae.safetensors", 605_254_808L),
+        RemoteFile(HF + "NicoLab28/ClipProj-MiniMax-H3/resolve/main/mmh3-4b-ClipProj-v3.1.safetensors", H3_CLIPPROJ, 26_256_128L),
+        RemoteFile(HF + "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-4B-Instruct-Q4_0.gguf", "llm.gguf", 2_375_774_112L),
     )
 
     /** ⭐ ClipProj's file in an H3 package: FastH3's backend reads it by name, H3 Image's launch passes its path. */

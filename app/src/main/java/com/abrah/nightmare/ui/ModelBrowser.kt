@@ -991,6 +991,9 @@ internal fun AddonCard(
     unsupportedNote: String? = null,
     /** ⭐ A plain line under the status, on a card that works ([int8VideoNote]). */
     note: String? = null,
+    /** ⭐ What a newer file of this installed model does better ([ModelRow.updateBytes]): a line and its Update button, null for none. */
+    update: String? = null,
+    onUpdate: () -> Unit = {},
     /** ⭐ [ModelRow.queued] / [ModelRow.queueable], for a model row drawn on this card (Wan). */
     queued: Boolean = false,
     queueable: Boolean = false,
@@ -1068,6 +1071,16 @@ internal fun AddonCard(
                     else -> StudioOutlinedButton(onClick = onInstall, enabled = !busy || queueable) {
                         Text(stringResource(if (partial) R.string.repair else R.string.download))
                     }
+                }
+            }
+            if (update != null && installed && progress == null) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        update, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    )
+                    if (queued) QueuedButton(onUpdate)
+                    else StudioOutlinedButton(onClick = onUpdate, enabled = !busy || queueable) { Text(stringResource(R.string.update)) }
                 }
             }
             progress?.let { p ->

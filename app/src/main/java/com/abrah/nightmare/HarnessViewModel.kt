@@ -2268,6 +2268,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     selected = spec.id == selected,
                     progress = null,
                     onDisk = if (here) spec.bytesOnDisk(ctx) else 0,
+                    updateBytes = if (here) spec.updateBytes(ctx) else 0L,
                     // ⚠ Only read for a custom row, but computed for every one: a
                     // conditional here would be a second place that knows what
                     // `isCustom` means, and it is one cheap `exists()` per file.
@@ -2602,9 +2603,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         refreshModels()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
+                // ⭐ Asked of an installed model, only its card's Update asks ([ModelSpec.updateBytes]).
+                val update = build != null && spec.updateBytes(ctx) > 0L
                 if (build == null) CustomModels.repair(ctx, spec, { p -> viewModelScope.launch { tickProgress(p) } }, { cancelInstall })
                 else ModelInstaller.install(
-                    ctx, spec, build,
+                    ctx, spec, build, update = update,
                     onProgress = { p ->
                         // ⚠ Hopped to the main thread: this fires from the
                         // download loop, and Compose state written off it is a
@@ -2614,6 +2617,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     isCancelled = { cancelInstall },
                 )
                 viewModelScope.launch {
+                    // ⚠ The clips held in memory are the older file's: the same flow run again showed one of them.
+                    if (update) ops.dropNodeCache()
                     say("installed ${spec.label}")
                     downloadSucceeded(spec.label)
                     // ⭐ First model in becomes the one in use. Otherwise a user

@@ -216,6 +216,8 @@ interface OpHost {
         onProgress: (Ops.Progress) -> Unit, vaeTileSize: Int = 0,
         /** ⭐ Wan Fun Control: an NMV1 control video's path, and the reference picture (backend 033). */
         controlVideo: String? = null, refPng: ByteArray? = null,
+        /** ⭐ See [Ops.video]. */
+        flowShift: Double? = null,
     ): Ops.Result<Ops.Clip> = Ops.Result.Err(501, "this host cannot run a video model")
 
     /**
@@ -255,12 +257,13 @@ object BackendHost : OpHost {
         seed: Long, steps: Int, sampleMethod: String, sigmas: List<Double>, tilingArgs: String,
         out: String, startPng: ByteArray?, loras: List<Pair<String, Double>>,
         onProgress: (Ops.Progress) -> Unit, vaeTileSize: Int,
-        controlVideo: String?, refPng: ByteArray?,
+        controlVideo: String?, refPng: ByteArray?, flowShift: Double?,
     ) = Ops.video(
         prompt = prompt, negative = negative, width = width, height = height, frames = frames,
         fps = fps, seed = seed, steps = steps, sampleMethod = sampleMethod, sigmas = sigmas,
         tilingArgs = tilingArgs, out = out, startPng = startPng, loras = loras,
         onProgress = onProgress, vaeTileSize = vaeTileSize, controlVideo = controlVideo, refPng = refPng,
+        flowShift = flowShift,
     )
 
     override suspend fun upscale(rgb: ByteArray, width: Int, height: Int, upscalerPath: String) =

@@ -1146,6 +1146,11 @@ object Ops {
         /** ⭐ Backend 033: an NMV1 control video's PATH (too big for base64) and the reference picture. */
         controlVideo: String? = null,
         refPng: ByteArray? = null,
+        /**
+         * ⭐ The video schedule's shift for this clip ([ModelCatalog.videoShift]), or null for the engine's own. ⚠ A request field: the
+         * engine reads `NM_DIT_FLOW_SHIFT` for pictures only.
+         */
+        flowShift: Double? = null,
     ): Result<Clip> {
         val body = JSONObject()
             .put("prompt", prompt)
@@ -1160,6 +1165,7 @@ object Ops {
             .put("sample_method", sampleMethod)
             // ⭐ None = the engine's own schedule (MiniMax H3's FastH3 knots, `dit/072`).
             .apply { if (sigmas.isNotEmpty()) put("sigmas", org.json.JSONArray(sigmas)) }
+            .apply { if (flowShift != null) put("flow_shift", flowShift) }
             // ⭐ No tiling args = whole-clip decode in the VAE's own chunks (MiniMax H3's).
             .put("temporal_tiling", tilingArgs.isNotEmpty())
             .put("tiling_args", tilingArgs)
