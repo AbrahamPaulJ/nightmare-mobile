@@ -120,6 +120,7 @@ Image to image still run there with an imported SDXL MNN model, on the GPU or CP
 - **Get LoRAs in the app**: search CivitAI and Hugging Face filtered to the model's family (SD 1.5, SDXL, Anima, FLUX.2 Klein, Z-Image, Qwen 2.1, Krea 2, MOSS-Image), or paste a link; hash-checked downloads.
 - **SD 1.5 Swap and SDXL Swap**: npuforge conversions whose LoRA, **ControlNet** (canny, depth, openpose) and **IP-Adapter** (Plus, Face) are chosen per render; pose and depth are found from a photo on the phone. The pose can be the body alone or, with DWPose, body, hands and face.
 - **ControlNet on Anima**: a pose or a depth map steers Anima too, with the same tile as on the Swap models (depth and openpose, 596 MB for both). 8 Gen 2 and newer (experimental below the 8 Elite), for non-commercial use. A character picture can go with it: the character in the pose.
+- **Finish now**: beside Cancel while a DiT engine model draws a picture, it ends the picture after the step that is running and keeps it ([how](flows/text-to-image.md#ending-a-picture-early)).
 - **Ready poses**: eight figures to pick a pose from, on Anima and the Swap models, with no photo and no detector to download.
 - **ControlNet on the Snapdragon 8s Gen 4**: SD 1.5 Swap has its own canny, depth and openpose builds for this chip. They are new and not yet confirmed on one. SDXL Swap has none there, and the 8s Gen 3 and 7 Gen 4 have none yet.
 - **Embeddings**: import a textual inversion and name it in a prompt.
