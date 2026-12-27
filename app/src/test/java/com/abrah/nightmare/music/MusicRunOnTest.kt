@@ -23,7 +23,8 @@ class MusicRunOnTest {
 
     @Test fun offeredOnlyWhereTheInt8RouteIs() {
         for (m in listOf(MusicNode.TURBO, import)) assertEquals(RunOn.AUTO, MusicNode.runOnPick(m, gen8s))
-        for (m in listOf(MusicNode.XL, MusicNode.YUE, MusicNode.FLASH)) assertNull("$m does not run there", MusicNode.runOnPick(m, gen8s))
+        for (m in listOf(MusicNode.XL, MusicNode.FLASH)) assertNull("$m does not run there", MusicNode.runOnPick(m, gen8s))
+        assertNull("YuE2 runs there and has no choice: never wholly on the processor", MusicNode.runOnPick(MusicNode.YUE, gen8s))
         for (c in listOf(caps("SM8550", 73), caps("SM8650", 75), caps("SM8750", 79), caps("SM8850", 81), caps("SM8975", 85), caps("SM8450", 69), null)) {
             for (m in listOf(MusicNode.TURBO, MusicNode.XL, MusicNode.YUE, MusicNode.FLASH, import)) assertNull("$m on ${c?.soc}", MusicNode.runOnPick(m, c))
         }

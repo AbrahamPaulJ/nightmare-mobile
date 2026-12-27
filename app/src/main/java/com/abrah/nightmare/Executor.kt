@@ -83,6 +83,9 @@ class NeedsDownload(val tool: String, message: String) : Exception(message) {
         const val MUSIC_COVER = "yue2-cover"
         /** ⭐ Music's ACE-Music V1 Flash ([com.abrah.nightmare.music.MusicModel.FLASH_FILES]), its own folder. */
         const val MUSIC_FLASH = "ace-music-flash"
+        /** ⭐ A music engine alone ([com.abrah.nightmare.music.MusicEngine.MUSIC], [com.abrah.nightmare.music.MusicEngine.FLASH_PACK]): the models are here. */
+        const val MUSIC_ENGINE = "music-engine"
+        const val MUSIC_FLASH_ENGINE = "flash-engine"
     }
 }
 

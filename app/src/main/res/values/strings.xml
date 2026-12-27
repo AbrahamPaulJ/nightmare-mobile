@@ -1877,6 +1877,7 @@
     <string name="flow_music_name">Music</string>
     <string name="flow_music_about">A song from a description of its style and your lyrics, made on the phone by ACE-Step 1.5. About a minute for 30 s of music on an 8 Elite.</string>
     <string name="music_tool_label">Music (ACE-Step 1.5)</string>
+    <string name="music_engine_label">Music engine</string>
     <string name="music_about">Makes songs from a description and lyrics, on the NPU: ACE-Step 1.5 turbo (MIT), its text encoder, VAE and the planner that writes the melody for your words. Use opens the Music flow.</string>
     <string name="music_on_cpu">On this phone it runs on the processor instead, because this chip\'s NPU gets the sound wrong. Songs take longer.</string>
     <string name="music_cpu_only">On this phone it runs on the processor. Songs take longer.</string>

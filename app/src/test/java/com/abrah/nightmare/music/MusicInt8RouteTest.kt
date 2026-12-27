@@ -18,8 +18,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * ⭐⭐ ACE-Step on the chips whose fp16 matrix unit is wrong (8s Gen 3, 8s Gen 4, 7 Gen 4, a failed self-test) is made on the NPU's INT8 unit,
- * and on the processor when that fails (`docs/MUSIC.md` §13). A real 8s Gen 3 took 15 minutes for a 90 s song. Every other chip's launch
+ * ⭐⭐ ACE-Step and YuE2 on the chips whose fp16 matrix unit is wrong (8s Gen 3, 8s Gen 4, 7 Gen 4, a failed self-test) is made on the NPU's INT8 unit,
+ * and ACE-Step on the processor when that fails (`docs/MUSIC.md` §13; YuE2's two halves: [YueNotesTest]). A real 8s Gen 3 took 15 minutes for a 90 s song. Every other chip's launch
  * stays what it was.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -37,10 +37,14 @@ class MusicInt8RouteTest {
         app.getSharedPreferences("device_probe", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
-    @Test fun aChipWithoutFp16MakesAceStepInInt8AndNothingElse() {
+    @Test fun aChipWithoutFp16MakesAceStepAndYue2InInt8AndNothingElse() {
         for (c in gen8s) {
-            for (m in listOf(MusicNode.TURBO, import, null)) assertEquals("$m on ${c.soc}", Route.INT8, MusicNode.routeOf(m, c))
-            for (m in listOf(MusicNode.XL, MusicNode.YUE, MusicNode.FLASH)) {
+            for (m in listOf(MusicNode.TURBO, MusicNode.YUE, import, null)) {
+                assertTrue("$m on ${c.soc}", MusicNode.runsOn(m, c))
+                assertEquals("$m on ${c.soc}", Route.INT8, MusicNode.routeOf(m, c))
+            }
+            assertFalse("covers have no INT8 kernels", MusicNode.coversOn(c))
+            for (m in listOf(MusicNode.XL, MusicNode.FLASH)) {
                 assertFalse("$m has not run in INT8: not offered on ${c.soc}", MusicNode.runsOn(m, c))
                 assertEquals("$m on ${c.soc}", Route.CPU, MusicNode.routeOf(m, c))
             }
@@ -61,6 +65,7 @@ class MusicInt8RouteTest {
         val c = gen8s.first()
         DeviceProbe.musicBadForTest(fp16 = false, int8 = true)
         assertEquals("the music engine's INT8 test failed", Route.CPU, MusicNode.aceRoute(c))
+        assertFalse("YuE2 is not made wholly on such a phone's processor: minutes for 10 s", MusicNode.runsOn(MusicNode.YUE, c))
         DeviceProbe.musicBadForTest(fp16 = false, int8 = false)
         DeviceProbe.hmxI8BadForTest(true)
         assertEquals("the picture engine's did", Route.CPU, MusicNode.aceRoute(c))
@@ -68,7 +73,8 @@ class MusicInt8RouteTest {
         for (g in good) {
             DeviceProbe.musicBadForTest(fp16 = true, int8 = false)
             assertEquals("${g.soc}, fp16 wrong at the music engine's own test", Route.INT8, MusicNode.aceRoute(g))
-            assertFalse("${g.soc}: YuE2 would be noise", MusicNode.runsOn(MusicNode.YUE, g))
+            assertEquals("${g.soc}: YuE2 too", Route.INT8, MusicNode.routeOf(MusicNode.YUE, g))
+            assertFalse("${g.soc}: its covers would be noise", MusicNode.coversOn(g))
             assertFalse("${g.soc}: a picture model keeps its NPU", g.ditNoHmx)
             DeviceProbe.musicBadForTest(fp16 = true, int8 = true)
             assertEquals(g.soc, Route.CPU, MusicNode.aceRoute(g))

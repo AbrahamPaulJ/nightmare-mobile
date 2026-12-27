@@ -23,7 +23,7 @@ class MusicCardOfferTest {
     /** The 8 Elite (the S25): every music model runs on its NPU. */
     private val elite = caps(79, "SM8750")
 
-    /** The 8s Gen 3: its NPU gets songs wrong ([DeviceProbe.Caps.musicNpuWrong]), so only ACE-Step 1.5 runs there, on the CPU. */
+    /** The 8s Gen 3: its NPU gets songs wrong ([DeviceProbe.Caps.musicNpuWrong]), so only ACE-Step 1.5 and YuE2 run there, in INT8. */
     private val gen8s3 = caps(73, "SM8635")
 
     private val models = listOf(MusicNode.XL, MusicNode.YUE, MusicNode.FLASH)
@@ -45,13 +45,26 @@ class MusicCardOfferTest {
     }
 
     @Test
+    fun anEightSChipIsOfferedYue2() {
+        assertEquals(download, offer(MusicNode.YUE, gen8s3, installed = false))
+        assertEquals(use, offer(MusicNode.YUE, gen8s3, installed = true))
+    }
+
+    @Test
     fun aPhoneThatCannotRunTheModelIsOfferedNeither() {
-        for (m in models) {
+        for (m in models - MusicNode.YUE) {
             assertEquals("$m, not installed: no download of gigabytes, and the card says this device cannot run it", saysItCannotRun, offer(m, gen8s3, installed = false))
             // ⭐ The fault: XL's and Flash's cards showed Use here.
             assertEquals("$m, installed: nothing but Delete in its menu", onlyDelete, offer(m, gen8s3, installed = true))
         }
-        assertEquals("ACE-Step 1.5 runs there, on the processor", use, offer(MusicNode.TURBO, gen8s3, installed = true))
+        try {
+            DeviceProbe.musicBadForTest(fp16 = false, int8 = true)
+            assertEquals("YuE2 once its INT8 unit is wrong too", saysItCannotRun, offer(MusicNode.YUE, gen8s3, installed = false))
+            assertEquals(onlyDelete, offer(MusicNode.YUE, gen8s3, installed = true))
+            assertEquals("ACE-Step 1.5 runs there, on the processor", use, offer(MusicNode.TURBO, gen8s3, installed = true))
+        } finally {
+            DeviceProbe.musicBadForTest(fp16 = false, int8 = false)
+        }
     }
 
     /** Each model by its own gate: an 8 Gen 3 runs XL and YuE2 and has no NPU route for Flash, an unknown chip the same. */
@@ -76,8 +89,8 @@ class MusicCardOfferTest {
         for (m in models) assertEquals(m, use, offer(m, elite, installed = true))
         try {
             DeviceProbe.hmxBadForTest(true)
-            for (m in models) assertEquals("$m after the failed self-test", onlyDelete, offer(m, elite, installed = true))
-            assertEquals("ACE-Step 1.5 moved to the processor and keeps Use", use, offer(MusicNode.TURBO, elite, installed = true))
+            for (m in models - MusicNode.YUE) assertEquals("$m after the failed self-test", onlyDelete, offer(m, elite, installed = true))
+            for (m in listOf(MusicNode.TURBO, MusicNode.YUE)) assertEquals("$m moved to INT8 and keeps Use", use, offer(m, elite, installed = true))
         } finally {
             DeviceProbe.hmxBadForTest(false)
         }
@@ -92,9 +105,12 @@ class MusicCardOfferTest {
             val yue = MusicImports.idOf("fine.gguf")
             val ace = MusicImports.idOf("mine.gguf")
             assertTrue(musicCardOffer(MusicNode.runsOn(yue, elite), installed = true).use)
+            assertTrue(musicCardOffer(MusicNode.runsOn(yue, gen8s3), installed = true).use)
+            DeviceProbe.musicBadForTest(fp16 = false, int8 = true)
             assertFalse("no Use where YuE2 does not run", musicCardOffer(MusicNode.runsOn(yue, gen8s3), installed = true).use)
             assertTrue(musicCardOffer(MusicNode.runsOn(ace, gen8s3), installed = true).use)
         } finally {
+            DeviceProbe.musicBadForTest(fp16 = false, int8 = false)
             MusicImports.kinds = before
         }
     }

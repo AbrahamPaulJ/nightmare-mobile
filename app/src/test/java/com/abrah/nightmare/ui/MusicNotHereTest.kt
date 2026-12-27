@@ -25,8 +25,17 @@ class MusicNotHereTest {
     /** The 8 Elite: every music model runs on its NPU. */
     private val elite = caps(79, "SM8750")
 
-    /** The 8s Gen 3: its NPU gets songs wrong ([DeviceProbe.Caps.musicNpuWrong]), so XL, YuE2 and Flash do not run there. */
+    /** The 8s Gen 3: its NPU gets songs wrong ([DeviceProbe.Caps.musicNpuWrong]), so XL and Flash do not run there. YuE2 does, in INT8, until that fails. */
     private val gen8s3 = caps(73, "SM8635")
+
+    private fun withoutInt8(block: () -> Unit) {
+        try {
+            DeviceProbe.musicBadForTest(fp16 = false, int8 = true)
+            block()
+        } finally {
+            DeviceProbe.musicBadForTest(fp16 = false, int8 = false)
+        }
+    }
 
     private val phones = listOf(
         elite, gen8s3, caps(73, "SM8735"), caps(75, "SM8650"), caps(73, "SM8550"), caps(69, "SM8450"), caps(81, "SM8850"),
@@ -65,25 +74,43 @@ class MusicNotHereTest {
             val yue = MusicImports.idOf("fine.gguf")
             val ace = MusicImports.idOf("mine.gguf")
             // ⭐ The fault: no Use and not a word why.
-            assertTrue(MusicNode.saysNotHere(yue, gen8s3, installed = true))
-            assertFalse("where YuE2 runs", MusicNode.saysNotHere(yue, elite, installed = true))
+            withoutInt8 { assertTrue(MusicNode.saysNotHere(yue, gen8s3, installed = true)) }
+            for (c in listOf(elite, gen8s3)) assertFalse("where YuE2 runs", MusicNode.saysNotHere(yue, c, installed = true))
             assertFalse("an imported ACE-Step runs there, on the processor", MusicNode.saysNotHere(ace, gen8s3, installed = true))
         } finally {
             MusicImports.kinds = before
         }
     }
 
-    /** ⚠ The control: YuE2's and its covers' cards say it exactly where they did, installed or not. */
+    /** ⚠ YuE2's card says it where neither its 16-bit nor its INT8 route is there, installed or not; its covers' wherever the 16-bit one is wrong. */
     @Test
-    fun yue2SaysItWhereItDidBefore() {
-        for (phone in phones) for (installed in eitherWay) {
-            assertEquals(
+    fun yue2SaysItWhereItHasNoRouteAndItsCoversWhereTheyDid() {
+        fun check() = phones.forEach { phone ->
+            for (installed in eitherWay) assertEquals(
                 "${phone.soc}, installed $installed",
-                !MusicModel.yueRuns(phone.arch, phone.musicNpuWrong),
+                !MusicModel.yueRuns(phone.arch, phone.musicNpuWrong, phone.musicInt8),
                 MusicNode.saysNotHere(MusicNode.YUE, phone, installed),
             )
+            assertEquals("covers on ${phone.soc}", !MusicModel.npuWrong(phone.arch, phone.musicNpuWrong), MusicNode.coversOn(phone))
         }
-        for (installed in eitherWay) assertTrue(MusicNode.saysNotHere(MusicNode.YUE, gen8s3, installed))
+        check()
+        for (installed in eitherWay) assertFalse(MusicNode.saysNotHere(MusicNode.YUE, gen8s3, installed))
+        assertFalse(MusicNode.coversOn(gen8s3))
+        withoutInt8 {
+            check()
+            for (installed in eitherWay) assertTrue(MusicNode.saysNotHere(MusicNode.YUE, gen8s3, installed))
+        }
+    }
+
+    /** Where covers do not run the page has no Cover, but one that a flow brought stays to be cleared. */
+    @Test
+    fun theCoverIsShownWhereItRunsOrIsSet() {
+        fun shows(c: DeviceProbe.Caps, vararg p: Pair<String, String>) = MusicNode.showsCover(mapOf(*p), c)
+        val yue = MusicNode.MODEL to MusicNode.YUE
+        assertTrue(shows(elite, yue))
+        assertFalse(shows(gen8s3, yue))
+        assertTrue(shows(gen8s3, yue, MusicNode.COVER to "content://song"))
+        assertFalse("ACE-Step has none", shows(elite, MusicNode.MODEL to MusicNode.TURBO, MusicNode.COVER to "content://song"))
     }
 
     /** ⚠ The sentence gives one reason, so it is said only where that is the reason: never of a model that runs. */
@@ -148,7 +175,7 @@ class MusicNotHereTest {
         assertTrue("XL's row", "$says$node.XL, DeviceProbe.caps(), ok)" in body("refreshMusicXl"))
         assertTrue("Flash's row", "$says$node.FLASH, DeviceProbe.caps(), ok)" in body("refreshMusicFlash"))
         assertTrue("YuE2's row", "$says$node.YUE, DeviceProbe.caps(), ok)" in body("refreshMusicYue"))
-        assertTrue("the covers' row", "$says$node.YUE, DeviceProbe.caps(), ok)" in body("refreshMusicCover"))
+        assertTrue("the covers' row", "npuWrong = !$node.coversOn(DeviceProbe.caps())" in body("refreshMusicCover"))
         assertTrue("an import's row", "${says}mi.idOf(name), DeviceProbe.caps(), installed = true)" in body("refreshMusicImports"))
     }
 }

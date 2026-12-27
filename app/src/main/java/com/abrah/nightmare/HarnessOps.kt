@@ -441,6 +441,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // flow, timed. `music` takes `--es arg "caption|seconds|seed|lyrics|device"`, every part optional; lyrics
             // may be `@name`, a file in the app's external files (text the shell would mangle); device `CPU` for the A/B.
             "music_where" -> musicWhere()
+            "music_engine_sideload" -> musicEngineSideload(arg)
+            "music_engine_start" -> musicEngineStart()
             "music_install" -> musicInstall()
             "music_install_xl" -> musicInstallXl()
             "music_install_yue" -> musicInstallYue()
@@ -4299,10 +4301,59 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
     private fun musicWhere() {
         val m = com.abrah.nightmare.music.MusicModel
         val e = com.abrah.nightmare.music.MusicEngine
-        say("music_where: build ${e.BUILD}, in this build ${e.inThisBuild}")
-        say("  engine ${e.exe(ctx).absolutePath} (${e.exe(ctx).length()} B), installed ${e.isInstalled(ctx)}")
-        say("  skels  ${e.dir(ctx).absolutePath}")
+        say("music_where: build ${e.BUILD}, YuE2 ${e.YUE_BUILD}, Flash ${e.FLASH_BUILD}")
+        for (p in listOf(e.MUSIC, e.FLASH_PACK)) {
+            say("  ${p.label}: installed ${e.isInstalled(ctx, p)}, ${if (e.bundled(ctx, p)) "in this build" else "downloaded"}, ${p.dir(ctx).absolutePath}")
+            for ((name, _, _) in p.files.filter { p.isProgram(it.first) }) say("    ${e.command(ctx, name).joinToString(" ")} (${e.exe(ctx, name).length()} B)")
+        }
         say("  model  ${m.dir(ctx).absolutePath}, installed ${m.isInstalled(ctx)} (${m.bytesOnDisk(ctx)} of ${m.bytes} B)")
+    }
+
+    /**
+     * `music_engine_sideload [remove]`: the engines' archives from the app's external files folder, under their release names, before they are
+     * hosted; `remove` takes the downloaded engines away again, as a phone that just updated the app has them.
+     */
+    private fun musicEngineSideload(arg: String?) {
+        val e = com.abrah.nightmare.music.MusicEngine
+        for (p in listOf(e.MUSIC, e.FLASH_PACK)) {
+            if (arg?.trim() == "remove") {
+                p.dir(ctx).deleteRecursively()
+                say("music_engine_sideload: ${p.label} removed, installed ${e.isInstalled(ctx, p)}")
+                continue
+            }
+            val f = java.io.File(ctx.getExternalFilesDir(null), p.url.substringAfterLast('/'))
+            if (!f.isFile) { say("music_engine_sideload: no ${f.name}", bad = true); continue }
+            try {
+                e.installFrom(ctx, p, f)
+                say("music_engine_sideload: ${p.label} from ${f.name}, installed ${e.isInstalled(ctx, p)}")
+            } catch (x: Exception) {
+                say("music_engine_sideload FAILED for ${f.name}. ${x.message}", bad = true)
+            }
+        }
+    }
+
+    /**
+     * `music_engine_start`: each program of both engines started the way a song starts it, without a model: it prints its usage and ends. What
+     * an exec() refusal or a library the linker cannot find looks like is no usage but one line of the system's.
+     */
+    private suspend fun musicEngineStart() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val e = com.abrah.nightmare.music.MusicEngine
+        for (p in listOf(e.MUSIC, e.FLASH_PACK)) for ((name, _, _) in p.files.filter { p.isProgram(it.first) }) {
+            try {
+                val q = ProcessBuilder(e.command(ctx, name)).redirectErrorStream(true).directory(ctx.cacheDir).apply {
+                    environment()["LD_LIBRARY_PATH"] = "${p.dir(ctx).absolutePath}:/system/lib64:/vendor/lib64"
+                }.start()
+                q.outputStream.close()
+                val said = java.util.concurrent.FutureTask { q.inputStream.bufferedReader().readText() }.also { Thread(it).start() }
+                val ended = q.waitFor(20, java.util.concurrent.TimeUnit.SECONDS)
+                if (!ended) q.destroyForcibly()
+                val lines = said.get(5, java.util.concurrent.TimeUnit.SECONDS).lines().filter { it.isNotBlank() }
+                say("music_engine_start: $name ${if (ended) "exit ${q.exitValue()}" else "still running, ended"}, ${lines.size} lines: ${lines.take(3).joinToString(" | ").take(300)}")
+            } catch (x: Exception) {
+                say("music_engine_start: $name FAILED ${x.message}", bad = true)
+            }
+        }
+        say("music_engine_start: over")
     }
 
     /** `music_install`: ACE-Step 1.5's three GGUFs (3.7 GB), each to its exact size. */

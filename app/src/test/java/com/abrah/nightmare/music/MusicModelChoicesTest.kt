@@ -29,11 +29,11 @@ class MusicModelChoicesTest {
     }
 
     @Test
-    fun anEightSGen3IsOfferedOnlyAceStep() {
-        // ⚠ Its fp16 NPU makes songs wrong (MusicModel.npuWrong): XL, YuE2 and Flash are all refused there.
-        assertEquals(listOf(MusicNode.TURBO), MusicNode.modelsOffered(all, MusicNode.TURBO, caps(73, "SM8635")))
+    fun anEightSGen3IsOfferedAceStepAndYue2() {
+        // ⚠ Its fp16 NPU makes songs wrong (MusicModel.npuWrong): XL and Flash are refused there, ACE-Step 1.5 and YuE2 are made in INT8.
+        assertEquals(listOf(MusicNode.TURBO, MusicNode.YUE), MusicNode.modelsOffered(all, MusicNode.TURBO, caps(73, "SM8635")))
         // ⚠ ...and the 7 Gen 4's (DeviceProbe.Caps.musicNpuWrong). The 7+ Gen 3 and 7s Gen 3, which only a compiler calls wrong, keep theirs.
-        assertEquals(listOf(MusicNode.TURBO), MusicNode.modelsOffered(all, MusicNode.TURBO, caps(73, "SM7750")))
+        assertEquals(listOf(MusicNode.TURBO, MusicNode.YUE), MusicNode.modelsOffered(all, MusicNode.TURBO, caps(73, "SM7750")))
         for (soc in listOf("SM7675", "SM7635")) {
             assertEquals(soc, listOf(MusicNode.TURBO, MusicNode.XL, MusicNode.YUE), MusicNode.modelsOffered(all, MusicNode.TURBO, caps(73, soc)))
         }

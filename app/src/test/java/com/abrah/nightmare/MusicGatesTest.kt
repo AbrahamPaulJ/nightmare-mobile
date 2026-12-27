@@ -97,7 +97,9 @@ class MusicGatesTest {
         for ((soc, name) in listOf("SM8635" to "8s Gen 3", "SM8735" to "8s Gen 4", "SM7750" to "7 Gen 4")) {
             assertEquals(name, "CPU", MusicNode.chipDevice(caps(soc, 73)))
             assertEquals("$name, from the table alone", "CPU", MusicNode.chipDevice(caps(soc, 73, measured = false)))
-            assertFalse("YuE2 and covers are not offered on the $name", caps(soc, 73).let { MusicModel.yueRuns(it.arch, it.musicNpuWrong) })
+            assertTrue("YuE2 in INT8 on the $name", caps(soc, 73).let { MusicModel.yueRuns(it.arch, it.musicNpuWrong, it.musicInt8) })
+            assertFalse("not in 16-bit", caps(soc, 73).let { MusicModel.yueRuns(it.arch, it.musicNpuWrong) })
+            assertFalse("covers are not offered on the $name", caps(soc, 73).let { MusicModel.coversRun(it.arch, it.musicNpuWrong) })
             assertFalse("XL stays blocked on the $name", caps(soc, 73).let { MusicModel.xlRuns(it.arch, it.known, it.musicNpuWrong) })
             assertNotEquals("the noise kept from before is not played again", "", MusicNode.routeKey(caps(soc, 73)))
             assertEquals("not every core for minutes", MusicNode.CPU_THREADS, MusicNode.threadsMost("CPU", caps(soc, 73)))
@@ -107,7 +109,7 @@ class MusicGatesTest {
             assertEquals("$soc keeps its kept songs", "", MusicNode.routeKey(caps(soc, arch)))
             assertEquals("$soc keeps its threads", 8, MusicNode.threadsMost("HTP0", caps(soc, arch)))
             // ⚠ The same chip with a failed self-test: the CPU, and neither XL nor Flash (its DiT on the CPU rebooted the S25).
-            assertTrue("$soc keeps YuE2", caps(soc, arch).let { MusicModel.yueRuns(it.arch, it.musicNpuWrong) })
+            assertTrue("$soc keeps YuE2 and its covers", caps(soc, arch).let { MusicModel.yueRuns(it.arch, it.musicNpuWrong) && MusicModel.coversRun(it.arch, it.musicNpuWrong) })
             assertEquals("$soc, self-test failed", "CPU", MusicNode.deviceFor(arch, noFp16Hmx = true))
             assertFalse(MusicModel.xlRuns(arch, known = true, noFp16Hmx = true))
             assertFalse(MusicModel.flashRuns(arch, known = true, noFp16Hmx = true))

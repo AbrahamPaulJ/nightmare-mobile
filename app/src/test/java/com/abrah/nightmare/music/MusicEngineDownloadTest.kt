@@ -1,0 +1,136 @@
+package com.abrah.nightmare.music
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.HexAnima
+import com.abrah.nightmare.ModelInstaller
+import com.abrah.nightmare.Prefs
+import com.abrah.nightmare.SharedFiles
+import java.io.File
+import java.io.IOException
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** ⭐⭐ The music engines are a download ([MusicEngine.MUSIC], [MusicEngine.FLASH_PACK]) unless the build carries them. */
+@RunWith(RobolectricTestRunner::class)
+class MusicEngineDownloadTest {
+    private val app: Context get() = ApplicationProvider.getApplicationContext()
+    private val skel = "libggml-htp-v79.so"
+    private lateinit var libs: File
+
+    @Before fun noLibs() {
+        libs = File(app.cacheDir, "libs").apply { deleteRecursively(); mkdirs() }
+        app.applicationInfo.nativeLibraryDir = libs.absolutePath
+    }
+
+    @After fun clean() {
+        for (p in listOf(MusicEngine.MUSIC, MusicEngine.FLASH_PACK, pack(File("none"), 0))) p.dir(app).deleteRecursively()
+    }
+
+    private fun zip(vararg files: Pair<String, String>) = File(app.cacheDir, "e.zip").apply {
+        ZipOutputStream(outputStream()).use { z -> files.forEach { (n, t) -> z.putNextEntry(ZipEntry(n)); z.write(t.toByteArray()); z.closeEntry() } }
+    }
+
+    /** A program of 7 bytes and a skel of 4, as [zip] makes them. */
+    private fun pack(zip: File, bytes: Long = zip.length(), sha: String = if (zip.isFile) SharedFiles.sha256(zip) else "") = MusicEngine.Pack(
+        "Test engine", "https://github.com/x/test-engine-1.zip", bytes, sha,
+        listOf(Triple(MusicEngine.MAIN, 7L, ""), Triple(skel, 4L, "")), "ci-1", "test-engine", ".test-engine", MusicEngine::jniName,
+    )
+
+    @Test fun githubFirstAndTheMirrorSettingHuggingFaceFirst() {
+        for (p in listOf(MusicEngine.MUSIC, MusicEngine.FLASH_PACK)) {
+            assertEquals(listOf(p.url, p.hfUrl), MusicEngine.sources(p, Prefs.HF_ORIGIN))
+            assertEquals(listOf(p.hfUrl, p.url), MusicEngine.sources(p, Prefs.HF_MIRROR))
+            assertEquals("one archive under one name on both", p.url.substringAfterLast('/'), p.hfUrl.substringAfterLast('/'))
+            assertTrue("the mirror setting rewrites only this address", p.hfUrl.startsWith(Prefs.HF_ORIGIN))
+            assertEquals("the release is named as its file", p.url.substringAfterLast('/').removeSuffix(".zip"), p.url.substringBeforeLast('/').substringAfterLast('/'))
+        }
+    }
+
+    /** ⭐ An app may not start a file of its own data folder: the system's linker does. The names are the ones the bundled files had. */
+    @Test fun aDownloadedProgramIsStartedThroughTheLinker() {
+        for ((name, file) in listOf(
+            MusicEngine.MAIN to "music-engine/libace_synth.so", MusicEngine.LM to "music-engine/libace_lm.so",
+            MusicEngine.YUE to "music-engine/libyue_synth.so", MusicEngine.TRANSCRIBE to "music-engine/libyue_transcribe.so",
+            MusicEngine.FLASH to "flash-engine/libflash_cli.so",
+        )) assertEquals(listOf(HexAnima.LINKER, File(app.filesDir, file).absolutePath), MusicEngine.command(app, name))
+        val run = File("src/main/java/com/abrah/nightmare/music/MusicNode.kt").readText()
+        assertFalse("every start goes through command()", "MusicEngine.exe(" in run)
+    }
+
+    @Test fun aBuildThatCarriesTheFilesStartsThemItself() {
+        val p = MusicEngine.FLASH_PACK
+        for ((n, size, _) in p.files) java.io.RandomAccessFile(File(libs, MusicEngine.flashJniName(n)), "rw").use { it.setLength(size) }
+        assertTrue(MusicEngine.bundled(app, p))
+        assertEquals(listOf(File(libs, "libflash_cli.so").absolutePath), MusicEngine.command(app, MusicEngine.FLASH))
+        assertFalse("each engine for itself", MusicEngine.bundled(app, MusicEngine.MUSIC))
+        // A build may carry a part of a pack, for the models it offers. The old, unstripped program is no part of it.
+        File(libs, "libflash_ggml-htp-v73.so").delete()
+        assertTrue(MusicEngine.bundled(app, p))
+        java.io.RandomAccessFile(File(libs, "libflash_cli.so"), "rw").use { it.setLength(28_000_000) }
+        assertFalse(MusicEngine.bundled(app, p))
+    }
+
+    /** ⭐ After the update: the models are here, and of the engine only the old version's links, which lead nowhere. */
+    @Test fun whatAnOlderVersionLeftIsNoEngineAndIsReplaced() {
+        val z = zip("LICENSES.txt" to "MIT", "libace_synth.so" to "program", skel to "skel")
+        val p = pack(z)
+        p.dir(app).mkdirs()
+        File(p.dir(app), skel).writeText("")
+        p.stamp(app).writeText("ci-1")
+        assertFalse(MusicEngine.isInstalled(app, p))
+        MusicEngine.installFrom(app, p, z)
+        assertTrue(MusicEngine.isInstalled(app, p))
+        assertEquals("program", p.file(app, MusicEngine.MAIN).readText())
+        assertEquals("the pushed archive stays, nothing else is left", setOf("libace_synth.so", skel, ".test-engine"), p.dir(app).list()!!.toSet())
+        // The next archive has a new address: this one is no longer the engine.
+        p.stamp(app).writeText("https://github.com/x/test-engine-0.zip")
+        assertFalse(MusicEngine.isInstalled(app, p))
+    }
+
+    @Test fun aWrongArchiveIsRefusedAndNotKept() {
+        val z = zip("libace_synth.so" to "program", skel to "skel")
+        for (p in listOf(pack(z, sha = "0".repeat(64)), pack(z, bytes = z.length() + 1))) {
+            assertThrows(IOException::class.java) { MusicEngine.installFrom(app, p, z) }
+            assertFalse(MusicEngine.isInstalled(app, p))
+            assertEquals(emptyList<String>(), p.dir(app).list()!!.toList())
+        }
+        val short = zip("libace_synth.so" to "program")
+        assertThrows("a file is missing in it", IOException::class.java) { MusicEngine.installFrom(app, pack(short), short) }
+        assertFalse(MusicEngine.isInstalled(app, pack(short)))
+    }
+
+    /** ⭐ Installed once, a model's download reports its own numbers and nothing is asked of the network. */
+    @Test fun aModelsDownloadAsksForTheEngineOnlyWhenItIsNotHere() {
+        val z = zip("libace_synth.so" to "program", skel to "skel")
+        val p = pack(z)
+        MusicEngine.installFrom(app, p, z)
+        val seen = mutableListOf<ModelInstaller.Progress>()
+        MusicEngine.withEngine(app, p, 100, { seen += it }, { false }) { it(ModelInstaller.Progress("downloading", 40, 100)) }
+        assertEquals(listOf(ModelInstaller.Progress("downloading", 40, 100)), seen)
+        val model = File("src/main/java/com/abrah/nightmare/music/MusicModel.kt").readText()
+        assertEquals("ACE-Step, XL, YuE2, its VAE and its covers", 5, Regex("MusicEngine\\.MUSIC, ").findAll(model).count())
+        assertEquals(1, Regex("MusicEngine\\.FLASH_PACK, ").findAll(model).count())
+    }
+
+    /** ⭐ A song made before plays without an engine, so each route looks for it first and asks for the engine after. */
+    @Test fun aKeptSongIsLookedForBeforeTheEngineIsAskedFor() {
+        val src = File("src/main/java/com/abrah/nightmare/music/MusicNode.kt").readText()
+        for ((from, kept) in listOf("suspend fun renderSong(" to "MusicLog.KEPT", "suspend fun renderFlash(" to "MusicLog.KEPT", "suspend fun renderYue(" to "MusicLog.KEPT", "suspend fun transcribe(" to "transcribed before")) {
+            val at = src.indexOf(from)
+            assertTrue(from, at > 0)
+            val engine = src.indexOf("needEngine(context", at)
+            assertTrue("$from looks for the kept one first", src.indexOf(kept, at) in at until engine)
+            assertTrue("$from asks before it starts the engine", engine < src.indexOf("runEngine(", at))
+        }
+    }
+}
