@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.ContentFilter
@@ -63,7 +64,7 @@ open class ModelsTabTest {
     )
 
     /** Every tool there is; [here]: a pose detector and a ControlNet are on the phone. */
-    private fun models(kind: ModelKind? = null, here: Boolean = false, rows: List<ModelRow> = emptyList(), wans: List<ModelRow> = emptyList()) {
+    private fun models(kind: ModelKind? = null, here: Boolean = false, rows: List<ModelRow> = emptyList(), wans: List<ModelRow> = emptyList(), extras: Boolean = false) {
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 Surface(color = MaterialTheme.colorScheme.background) {
@@ -72,6 +73,10 @@ open class ModelsTabTest {
                         onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
                         modifier = Modifier.padding(horizontal = 12.dp),
                         initialKind = kind,
+                        livePortrait = if (extras) tool("LivePortrait", 500, true) else null,
+                        upscalers = com.abrah.nightmare.UpscalerCatalog.all.take(if (extras) 2 else 0).mapIndexed { i, s ->
+                            UpscalerRow(s, s.best, installed = i == 0, onDisk = if (i == 0) 67L shl 20 else 0L)
+                        },
                         segmenter = tool("Segment Anything 2.1", 89),
                         parser = tool("Auto Segmenter (ATR)", 105),
                         pose = tool("Pose Detector (MoveNet)", 12, here && poseHere.value), onDeletePose = { deleted++; poseHere.value = false },
@@ -224,5 +229,14 @@ open class ModelsTabTest {
     fun noToolNoRow() {
         models(rows = listOf(video(ModelCatalog.all.first { it.builds.isNotEmpty() })))
         rule.onAllNodesWithText("Installed tools", substring = true).assertCountEquals(0)
+    }
+
+    /** ⭐ An upscaler and LivePortrait on the phone take space too: both in the row, each counted once. */
+    @Test
+    fun upscalersAndLivePortraitAreInTheRow() {
+        models(rows = listOf(video(ModelCatalog.all.first { it.builds.isNotEmpty() }, here = true)), here = true, extras = true)
+        rule.onNodeWithText("Installed tools (4) · 933 MB").performClick()
+        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("LivePortrait"))
+        rule.onNodeWithText("LivePortrait").assertExists()
     }
 }

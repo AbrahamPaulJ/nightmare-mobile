@@ -767,7 +767,7 @@ fun ModelsScreen(
         } }
         // ⭐ LivePortrait is a MODEL with its own tab and a Use, as the upscalers have (the user, 2026-10-21), not a Tools row.
         val faceCards: () -> List<ModelHit> = { buildList {
-                    if (livePortrait != null) add(ModelHit(livePortrait.label, "liveportrait face edit smile expression head portrait animate", livePortrait.installed) {
+                    if (livePortrait != null) add(ModelHit(livePortrait.label, "liveportrait face edit smile expression head portrait animate", livePortrait.installed, onDisk = livePortrait.onDisk) {
                         item {
                             AddonCard(
                                 title = livePortrait.label,
@@ -1223,7 +1223,11 @@ fun ModelsScreen(
                     }
                     // ⭐ The tools on this phone, closed under Installed (the user, 2026-12-28: "people will delete models and the
                     // tools stay behind"). ⚠ Outside the block above: with every model gone they are all that is left.
-                    val toolsIn = if (allVideo) installedTools(toolCards()) else emptyList()
+                    // ⭐ …and the upscalers and LivePortrait: they keep their own tabs, and left on the phone nobody saw them here.
+                    val toolsIn = if (!allVideo) emptyList() else installedTools(toolCards()) + faceCards().filter { it.installed } +
+                        upscalers.filter { it.installed }.map { u ->
+                            ModelHit(upscalerNames[u.spec.id] ?: u.spec.label, "", true, onDisk = u.onDisk) { upscalerItems(listOf(u)) }
+                        }
                     if (toolsIn.isNotEmpty()) {
                         item {
                             SectionHeader(

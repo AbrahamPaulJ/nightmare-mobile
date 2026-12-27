@@ -171,6 +171,8 @@ internal class ModelHit(
     val installed: Boolean,
     /** ⭐ A tool's category and row ([toolsOf], [installedTools]); null on every other card. */
     val tool: Pair<ToolKind, ToolRow>? = null,
+    /** What an installed card that is no tool takes, for "Installed tools" ([toolBytes]): an upscaler, LivePortrait. */
+    val onDisk: Long = 0L,
     val show: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 )
 
@@ -195,7 +197,7 @@ internal fun installedTools(tools: List<ModelHit>): List<ModelHit> =
 /** ⚠ What they take together. The IP-Adapters share one folder and each row holds its whole size ([ToolRow.sharedDisk]): counted once. */
 internal fun toolBytes(tools: List<ModelHit>): Long {
     val rows = tools.mapNotNull { it.tool?.second }
-    return rows.filter { it.sharedDisk == null }.sumOf { it.onDisk } +
+    return tools.filter { it.tool == null }.sumOf { it.onDisk } + rows.filter { it.sharedDisk == null }.sumOf { it.onDisk } +
         rows.filter { it.sharedDisk != null }.groupBy { it.sharedDisk }.values.sumOf { same -> same.maxOf { it.onDisk } }
 }
 
