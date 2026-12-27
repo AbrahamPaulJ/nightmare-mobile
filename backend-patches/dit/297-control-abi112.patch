@@ -1,0 +1,74 @@
+--- a/dit/DitEngine.cpp
++++ b/dit/DitEngine.cpp
+@@ -258,6 +258,33 @@
+   if (params->scheduler && params->scheduler[0])
+     gen.sample_params.scheduler = str_to_scheduler(params->scheduler);
+ 
++  // nightmare (ABI 112): the control picture and the two ends, for this picture alone. A picture that names none of them
++  // leaves gen as it was. The string outlives the generate call: gen points into it.
++  std::string step_args = gen.sample_params.extra_sample_args ? gen.sample_params.extra_sample_args : "";
++  const auto step_arg = [&](const char *key, float value) {
++    if (value > 0.0f) step_args += (step_args.empty() ? "" : ",") + std::string(key) + "=" + std::to_string(value);
++  };
++  if (params->control_image_rgb && params->control_strength != 0.0f) {
++    const char *weights = std::getenv("NM_ANIMA_CONTROL");
++    if (!weights || !weights[0]) {
++      ctx->last_error = "control picture without control weights";
++      return false;
++    }
++    // stable-diffusion.cpp would stretch it, and the pose with it
++    if (params->control_width != params->width || params->control_height != params->height) {
++      ctx->last_error = "control picture dimensions do not match the picture";
++      return false;
++    }
++    gen.control_image.width = static_cast<uint32_t>(params->control_width);
++    gen.control_image.height = static_cast<uint32_t>(params->control_height);
++    gen.control_image.channel = 3;
++    gen.control_image.data = const_cast<uint8_t *>(params->control_image_rgb);
++    gen.control_strength = params->control_strength;
++    step_arg("nm_control_end", params->control_end);
++  }
++  if (params->mask_image) step_arg("nm_mask_end", params->mask_end);
++  if (!step_args.empty()) gen.sample_params.extra_sample_args = step_args.c_str();
++
+   if (params->init_image_rgb && params->init_width > 0 && params->init_height > 0) {
+     gen.init_image.width = static_cast<uint32_t>(params->init_width);
+     gen.init_image.height = static_cast<uint32_t>(params->init_height);
+--- a/include/DitEngine.h
++++ b/include/DitEngine.h
+@@ -40,7 +40,11 @@
+ // 110: MiniMax-H3 video with audio -- dit_ctx_params.audio_vae_path and
+ // dit_video_params.on_audio appended (108's layout is a prefix of 110's). 109
+ // is skipped: the shelved FlashVSR branch used it.
+-#define DIT_ENGINE_ABI_VERSION 111
++//
++// 112: a control picture for Anima (depth), its strength and end, and the
++// inpaint mask's end, appended to dit_gen_params (111's layout is a prefix of
++// 112's).
++#define DIT_ENGINE_ABI_VERSION 112
+ 
+ // Name of the single symbol the core resolves after dlopen.
+ #define DIT_ENGINE_ENTRY_SYMBOL "dit_engine_get_api"
+@@ -136,6 +140,22 @@
+   // stable-diffusion.cpp's schedule by name ("karras", "exponential", ...);
+   // NULL or "" keeps the model's own.
+   const char *scheduler;
++  // --- ABI 112 ---
++  // Anima depth control: RGB8, near is bright, exactly width x height; NULL
++  // for none. The engine must have been created with the branch's weights in
++  // NM_ANIMA_CONTROL, or the call fails.
++  const uint8_t *control_image_rgb;
++  int control_width;
++  int control_height;
++  // What the branch adds is multiplied by this; 0 is off.
++  float control_strength;
++  // The share of the steps the branch runs for, from the first: 0.5 is the
++  // first half. 0 is unset: every step.
++  float control_end;
++  // The share of the steps the inpaint mask holds for: at 0.8 the last fifth
++  // is drawn without it, over the seam, and what it protected drifts a little.
++  // 0 is unset: to the end.
++  float mask_end;
+ } dit_gen_params;
+ 
+ // Called for sampling and for long auxiliary work so callers can still cancel
