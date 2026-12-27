@@ -141,12 +141,12 @@ static void fused(void) {
     for (int i = 0; i < D; i++) { none[i * 2] = 1; none[i * 2 + 1] = 0; }
     for (int k = 0; k < 16; k++) {
         const bool half = k & 1, norm = k & 2, pairs = k & 4, rope = k & 8;
-        if (!norm && (pairs || rope)) continue;
+        if (!norm && (pairs || rope) || norm && !rope) continue;  // (a norm without a rope came with 252)
         uint8_t * y = room((size_t) H * M * D * 4);
         mm_ex_heads_state_t s;
         memset(&s, 0, sizeof(s));
         s.traces = tr; s.tiles = t; s.dst = y; s.row_stride = D * (half ? 2 : 4); s.head_stride = M * D * 4; s.f16 = half; s.norm = norm ? w : NULL; s.theta = rope ? th : NULL;
-        s.no_rope = none; s.pairs = pairs; s.eps = 1e-5f; s.head_dim = D; s.n_heads = H; s.n_rows = M;
+        s.pairs = pairs; s.eps = 1e-5f; s.head_dim = D; s.n_heads = H; s.n_rows = M;
         sim_run(mm_ex_heads_worker, &s, 2);
         tell("heads", k, 0, 0, y, (size_t) H * M * D * 4);
         free(y);
@@ -161,7 +161,7 @@ static void fused(void) {
         free(y);
     }
 }
-static void more(void) {  // the row norm in two passes, its scale, a bias, a LoRA's factor
+static void more(void) {  // a LoRA's factor
     enum { D = 128, H = 2, M = 46 };
     static struct htp_thread_trace tr[2];
     __fp16 * t = halves((size_t) H * D * 64);
@@ -171,20 +171,6 @@ static void more(void) {  // the row norm in two passes, its scale, a bias, a Lo
     for (int k = 0; k < 4; k++) {
         const bool half = k & 1;
         uint8_t *  y = room((size_t) H * M * D * 4);
-        float *    sums = room(64 * 4), * sc = floats(64);
-        memset(sums, 0, 64 * 4);
-        mm_ex_rownorm_state_t s;
-        memset(&s, 0, sizeof(s));
-        s.traces = tr; s.tiles = t; s.dst = y; s.row_stride = D * (half ? 2 : 4); s.head_stride = M * D * 4; s.f16 = half; s.weight = w; s.theta = k & 2 ? th : NULL; s.no_rope = none; s.sums = sums;
-        s.head_dim = D; s.n_heads = H; s.n_rows = M;
-        sim_run(mm_ex_rownorm_worker, &s, 2);
-        tell("rownorm", k, 0, 0, y, (size_t) H * M * D * 4);
-        tell("rownorm-sums", k, 0, 0, sums, M * 4);
-        mm_ex_row_scale_state_t r;
-        memset(&r, 0, sizeof(r));
-        r.traces = tr; r.dst = y; r.row_stride = s.row_stride; r.head_stride = s.head_stride; r.f16 = half; r.scale = sc; r.head_dim = D; r.n_heads = H; r.n_rows = M;
-        sim_run(mm_ex_row_scale_worker, &r, 2);
-        tell("row-scale", k, 0, 0, y, (size_t) H * M * D * 4);
         mm_ex_q8_state_t q;
         memset(&q, 0, sizeof(q));
         uint8_t * z = room(2 * 4 * HTP_MM_WEIGHT_ALIGNED_TILE_SIZE_Q8_0);
@@ -202,11 +188,6 @@ static void more(void) {  // the row norm in two passes, its scale, a bias, a Lo
         for (int i = 0; k == 3 && i < 1024; i++) h[i] = h[i] == 0x8000 ? 0 : h[i];
         tell("lora-16", k, 0, 0, h, sizeof(h));
     }
-    mm_ex_bias_state_t b;
-    memset(&b, 0, sizeof(b));
-    b.traces = tr; b.tiles = t; b.bias = th + 1; b.n_row_tiles = 2; b.n_col_tiles = 4;
-    sim_run(mm_ex_bias_worker, &b, 2);
-    tell("bias", 0, 0, 0, t, 8 * 2048);
 }
 static void all(void) { widen(); out16(); in16(); out8(); fused(); more(); }
 

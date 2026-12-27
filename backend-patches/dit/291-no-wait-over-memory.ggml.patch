@@ -254,7 +254,7 @@ index a1eda1c..3ffe35d 100644
          }
      }
 diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
-index 3d6e7ff..4516393 100644
+index 83d3981..f36fcb6 100644
 --- a/src/ggml-hexagon/htp/hmx-mm-ex.h
 +++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
 @@ -35,12 +35,30 @@ static inline HVX_Vector mm_ex_load_32hf(const uint8_t * p, bool f16, uint32_t n
@@ -300,7 +300,7 @@ index 3d6e7ff..4516393 100644
              hvx_vmemu(out0 + c * 32) = Q6_V_lo_W(r);
              if (out1) {
                  hvx_vmemu(out1 + c * 32) = Q6_V_hi_W(r);
-@@ -510,9 +529,10 @@ static inline __attribute__((always_inline)) void mm_ex_norm_rope_rows(uint8_t *
+@@ -509,9 +528,10 @@ static inline __attribute__((always_inline)) void mm_ex_norm_rope_rows(uint8_t *
              const float *        t       = theta[s] + c * 128;
              const HVX_Vector     t0      = Q6_V_lo_W(Q6_W_vdeal_VVR(hvx_vmemu(t + 32), hvx_vmemu(t), -4));
              const HVX_Vector     t1      = Q6_V_lo_W(Q6_W_vdeal_VVR(hvx_vmemu(t + 96), hvx_vmemu(t + 64), -4));
@@ -312,7 +312,7 @@ index 3d6e7ff..4516393 100644
              if (pairs) {
                  const HVX_VectorPair xp = Q6_W_vdeal_VVR(r1, r0, -4);
                  r0 = Q6_V_lo_W(xp);
-@@ -527,10 +547,13 @@ static inline __attribute__((always_inline)) void mm_ex_norm_rope_rows(uint8_t *
+@@ -526,10 +546,13 @@ static inline __attribute__((always_inline)) void mm_ex_norm_rope_rows(uint8_t *
              const HVX_Vector x1_s = Q6_Vqf32_vmpy_VsfVsf(xo, Q6_V_hi_W(cos_sin));
              const HVX_Vector even = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vsub_Vqf32Vqf32(x0_c, x1_s));
              const HVX_Vector odd  = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vadd_Vqf32Vqf32(x0_s, x1_c));
@@ -328,7 +328,7 @@ index 3d6e7ff..4516393 100644
                  hvx_vmemu(out[s] + c * 256)       = Q6_V_lo_W(p);
                  hvx_vmemu(out[s] + c * 256 + 128) = Q6_V_hi_W(p);
              }
-@@ -572,11 +595,11 @@ static void mm_ex_heads_worker(unsigned int n, unsigned int i, void * data) {
+@@ -571,11 +594,11 @@ static void mm_ex_heads_worker(unsigned int n, unsigned int i, void * data) {
                  }
                  for (uint32_t c = 0; c < tiles_h; ++c) {
                      const HVX_Vector * t = (const HVX_Vector *) (ht + (size_t) c * HTP_MM_HMX_TILE_N_ELMS) + (r0 % 32) / 2;
@@ -345,7 +345,7 @@ index 3d6e7ff..4516393 100644
                  }
                  mm_ex_norm_rope_rows(out, (const HVX_Vector(*)[8]) rows, st->norm, th, d, v_inv_d, v_eps, st->f16, st->pairs);
                  continue;
-@@ -598,10 +621,10 @@ static void mm_ex_heads_worker(unsigned int n, unsigned int i, void * data) {
+@@ -597,10 +620,10 @@ static void mm_ex_heads_worker(unsigned int n, unsigned int i, void * data) {
                      continue;
                  }
                  for (uint32_t c = 0; c < tiles_h; ++c) {
@@ -359,95 +359,7 @@ index 3d6e7ff..4516393 100644
                      }
                  }
              }
-@@ -630,7 +653,9 @@ static void mm_ex_bias_worker(unsigned int n, unsigned int i, void * data) {
-     for (uint32_t u = first; u < last; ++u) {
-         const uint32_t c = u / st->n_row_tiles, r = u % st->n_row_tiles;
-         if (u == first || r == 0) {  // a tile's vector holds two rows, a column's two values side by side
--            const HVX_Vector f = hvx_vmemu(st->bias + (size_t) c * 32);
-+            HVX_APART();
-+            HVX_Vector f = hvx_vmemu(st->bias + (size_t) c * 32);
-+            HVX_APART1(f);
-             b = hvx_vec_f32_to_f16_shuff(f, f);
-         }
-         HVX_Vector * t = (HVX_Vector *) (st->tiles + ((size_t) r * st->n_col_tiles + c) * HTP_MM_HMX_TILE_N_ELMS);
-@@ -691,21 +716,25 @@ static void mm_ex_rownorm_worker(unsigned int n, unsigned int i, void * data) {
-                 #pragma unroll
-                 for (uint32_t t = 0; t < 2; ++t) {
-                     const HVX_Vector * v = (const HVX_Vector *) (ht + (size_t) (c + t) * HTP_MM_HMX_TILE_N_ELMS) + (r0 % 32) / 2;
--                    const HVX_VectorPair p = Q6_Wqf32_vmpy_VhfVhf(v[0], one), q = Q6_Wqf32_vmpy_VhfVhf(v[1], one);
--                    x[t][0] = Q6_Vsf_equals_Vqf32(Q6_V_lo_W(p));
--                    x[t][1] = Q6_Vsf_equals_Vqf32(Q6_V_hi_W(p));
--                    x[t][2] = Q6_Vsf_equals_Vqf32(Q6_V_lo_W(q));
--                    x[t][3] = Q6_Vsf_equals_Vqf32(Q6_V_hi_W(q));
-+                    const HVX_VectorPair p = hvx_vec_widen_f16(v[0], one), q = hvx_vec_widen_f16(v[1], one);
-+                    x[t][0] = Q6_V_lo_W(p);
-+                    x[t][1] = Q6_V_hi_W(p);
-+                    x[t][2] = Q6_V_lo_W(q);
-+                    x[t][3] = Q6_V_hi_W(q);
-                 }
-                 const float * w = st->weight + (size_t) h * d + (size_t) c * 32;
--                const HVX_VectorPair wp = Q6_W_vdeal_VVR(hvx_vec_mul_f32_f32(hvx_vmemu(w + 32), gain), hvx_vec_mul_f32_f32(hvx_vmemu(w), gain), -4);
-+                HVX_Vector     w0 = hvx_vmemu(w), w1 = hvx_vmemu(w + 32);
-+                HVX_APART2(w0, w1);
-+                HVX_VectorPair wp = Q6_W_vdeal_VVR(hvx_vec_mul_f32_f32(w1, gain), hvx_vec_mul_f32_f32(w0, gain), -4);
-+                HVX_APART1(wp);
-                 #pragma unroll
-                 for (uint32_t s = 0; s < BLOCK; ++s) {
-+                    const float *        t       = th[s] + (size_t) c * 64;
-+                    HVX_Vector           t0      = Q6_V_lo_W(Q6_W_vdeal_VVR(hvx_vmemu(t + 32), hvx_vmemu(t), -4));
-+                    HVX_Vector           t1      = Q6_V_lo_W(Q6_W_vdeal_VVR(hvx_vmemu(t + 96), hvx_vmemu(t + 64), -4));
-+                    HVX_APART4(t0, t1, x[0][s], x[1][s]);
-                     acc[s] = hvx_vec_add_f32_f32(acc[s], hvx_vec_mul_f32_f32(x[0][s], x[0][s]));
-                     acc[s] = hvx_vec_add_f32_f32(acc[s], hvx_vec_mul_f32_f32(x[1][s], x[1][s]));
--                    const float *        t       = th[s] + (size_t) c * 64;
--                    const HVX_Vector     t0      = Q6_V_lo_W(Q6_W_vdeal_VVR(hvx_vmemu(t + 32), hvx_vmemu(t), -4));
--                    const HVX_Vector     t1      = Q6_V_lo_W(Q6_W_vdeal_VVR(hvx_vmemu(t + 96), hvx_vmemu(t + 64), -4));
-                     const HVX_VectorPair cos_sin = Q6_W_vdeal_VVR(t1, t0, -4);
-                     const HVX_VectorPair xp      = Q6_W_vdeal_VVR(x[1][s], x[0][s], -4);
-                     const HVX_Vector     xe      = hvx_vec_mul_f32_f32(Q6_V_lo_W(xp), Q6_V_lo_W(wp));
-@@ -714,14 +743,18 @@ static void mm_ex_rownorm_worker(unsigned int n, unsigned int i, void * data) {
-                                                                                                 Q6_Vqf32_vmpy_VsfVsf(xo, Q6_V_hi_W(cos_sin))));
-                     const HVX_Vector     odd     = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vadd_Vqf32Vqf32(Q6_Vqf32_vmpy_VsfVsf(xe, Q6_V_hi_W(cos_sin)),
-                                                                                                 Q6_Vqf32_vmpy_VsfVsf(xo, Q6_V_lo_W(cos_sin))));
-+                    HVX_APART1(acc[s]);
-                     if (r0 + s >= r1) {
-                         continue;  // the tile's padding
-                     }
-                     uint8_t * out = st->dst + (size_t) h * st->head_stride + (size_t) (r0 + s) * st->row_stride;
--                    const HVX_VectorPair p = Q6_W_vshuff_VVR(odd, even, -4);
-+                    HVX_VectorPair p = Q6_W_vshuff_VVR(odd, even, -4);
-                     if (st->f16) {
--                        hvx_vmemu(out + (size_t) c * 64) = hvx_vec_f32_to_f16(Q6_V_lo_W(p), Q6_V_hi_W(p));
-+                        HVX_Vector h16 = hvx_vec_f32_to_f16(Q6_V_lo_W(p), Q6_V_hi_W(p));
-+                        HVX_APART1(h16);
-+                        hvx_vmemu(out + (size_t) c * 64) = h16;
-                     } else {
-+                        HVX_APART1(p);
-                         hvx_vmemu(out + (size_t) c * 128)       = Q6_V_lo_W(p);
-                         hvx_vmemu(out + (size_t) c * 128 + 128) = Q6_V_hi_W(p);
-                     }
-@@ -769,11 +802,16 @@ static void mm_ex_row_scale_worker(unsigned int n, unsigned int i, void * data)
-             const HVX_Vector s = hvx_vec_splat_f32(st->scale[r]);
-             for (uint32_t o = 0; o < bytes; o += 128) {
-                 if (st->f16) {
--                    const HVX_VectorPair w = Q6_Wqf32_vmpy_VhfVhf(hvx_vmemu(p + o), one);
--                    hvx_vmemu(p + o) = hvx_vec_f32_to_f16_shuff(hvx_vec_mul_f32_f32(Q6_Vsf_equals_Vqf32(Q6_V_lo_W(w)), s),
--                                                                hvx_vec_mul_f32_f32(Q6_Vsf_equals_Vqf32(Q6_V_hi_W(w)), s));
-+                    const HVX_VectorPair w = hvx_vec_widen_f16(hvx_vmemu(p + o), one);
-+                    HVX_Vector           v = hvx_vec_f32_to_f16_shuff(hvx_vec_mul_f32_f32(Q6_V_lo_W(w), s), hvx_vec_mul_f32_f32(Q6_V_hi_W(w), s));
-+                    HVX_APART1(v);
-+                    hvx_vmemu(p + o) = v;
-                 } else {
--                    hvx_vmemu(p + o) = hvx_vec_mul_f32_f32(hvx_vmemu(p + o), s);
-+                    HVX_Vector v = hvx_vmemu(p + o);
-+                    HVX_APART1(v);
-+                    v = hvx_vec_mul_f32_f32(v, s);
-+                    HVX_APART1(v);
-+                    hvx_vmemu(p + o) = v;
-                 }
-             }
-         }
-@@ -857,10 +895,11 @@ static void mm_ex_q8_tiles_worker(unsigned int n, unsigned int i, void * data) {
+@@ -685,10 +708,11 @@ static void mm_ex_q8_tiles_worker(unsigned int n, unsigned int i, void * data) {
          for (uint32_t kt = kt0; kt < kt1; ++kt) {
              uint8_t * tile = st->dst + ((size_t) ct * st->n_k_tiles + kt) * HTP_MM_WEIGHT_ALIGNED_TILE_SIZE_Q8_0;
              __fp16    sc[64] __attribute__((aligned(128)));  // one vector store to VTCM, not 32 scalar ones
