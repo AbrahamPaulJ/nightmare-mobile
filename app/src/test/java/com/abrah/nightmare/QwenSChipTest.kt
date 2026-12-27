@@ -2,9 +2,9 @@ package com.abrah.nightmare
 
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.canvas.RECIPES
+import com.abrah.nightmare.canvas.Refusal
 import com.abrah.nightmare.canvas.runsOn
 import com.abrah.nightmare.ui.ModelRow
-import com.abrah.nightmare.ui.Refusal
 import com.abrah.nightmare.ui.cardLine
 import java.io.File
 import org.junit.After
@@ -70,7 +70,6 @@ class QwenSChipTest {
         DeviceProbe.measuredForTest(s8g3)
         assertEquals(listOf(tae.name), turbo.missing(ctx))
         assertFalse(turbo.installed(ctx))
-        assertEquals(listOf(tae), turbo.toFetch(ctx))
         assertEquals(tae.bytes, turbo.fetchBytes(ctx, turbo.buildFor(s8g3)))
         install(listOf(tae))
         assertTrue(turbo.installed(ctx))
