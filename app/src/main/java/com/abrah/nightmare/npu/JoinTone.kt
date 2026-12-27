@@ -26,8 +26,8 @@ internal object JoinTone {
     /** Below -80 dB it is no room but the silent start of the part before. */
     private const val SILENT_DB = -80.0
 
-    /** Above -35 dB the quietest stretch is speech or music, and repeating it would be heard. */
-    private const val LOUD_DB = -35.0
+    /** Above -50 dB the quietest stretch can be speech, and repeating it would be heard: a voice was at -41 and -45 dB there, six rooms at -56 to -65 (2026-12-28). */
+    private const val LOUD_DB = -50.0
 
     /** The new part has its room when it is within 6 dB of the old one: two rooms are never quite as loud. */
     private const val UNDER_DB = 6.0

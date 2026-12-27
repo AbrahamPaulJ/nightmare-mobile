@@ -30,6 +30,11 @@ class JoinToneTest {
 
     private fun voice(ms: Int, rate: Int = 32_000) = FloatArray(rate / 100 * ms / 10 * 2) { i -> 0.3f * sin(i / 2 * 2 * PI * 220 / rate).toFloat() }
 
+    private fun FloatArray.quietedTo(db: Double): FloatArray {
+        val by = (10.0.pow(db / 20) / kotlin.math.sqrt(sumOf { it.toDouble() * it } / size)).toFloat()
+        return FloatArray(size) { this[it] * by }
+    }
+
     private fun tone(past: FloatArray, next: FloatArray, rate: Int = 32_000) =
         JoinTone.of(past.takeLast(JoinTone.before(rate) * 2).toFloatArray(), next.take(JoinTone.after(rate) * 2).toFloatArray(), rate, 2)
 
@@ -74,6 +79,9 @@ class JoinToneTest {
     fun aLoudSceneIsLeftAlone() {
         assertNull("a loud room", tone(room(2000, -30.0, 1), silence(200) + room(1000, -30.0, 2)))
         assertNull("music or speech to the end", tone(voice(2000), silence(200) + voice(1000)))
+        // ⚠ Measured on real clips: the quietest stretch before a join was a voice at -41 and -45 dB, and it would come again as the room.
+        assertNull("a quiet voice to the end", tone(voice(2000).quietedTo(-43.0), silence(200) + room(1000, -55.0, 2)))
+        assertNotNull("the same as quiet as a room", tone(voice(2000).quietedTo(-56.0), silence(200) + room(1000, -55.0, 2)))
         assertNull("no room at all", tone(silence(2000), silence(200) + voice(1000)))
         assertNull("too little to take from", tone(room(100, -55.0, 1), silence(1000)))
     }
@@ -159,7 +167,7 @@ class JoinToneTest {
 
     // The parts of one clip on disk: 24 pictures a second at 3,200 sound frames, 25 pictures and a silent start of 200 ms a part.
 
-    private val each = List(3) { k -> (if (k == 0) FloatArray(0) else silence(200, 3200)) + room(if (k == 0) 1050 else 850, -50.0, 10L + k, 3200) }
+    private val each = List(3) { k -> (if (k == 0) FloatArray(0) else silence(200, 3200)) + room(if (k == 0) 1050 else 850, -55.0, 10L + k, 3200) }
 
     private class Clip(val dir: File, name: String) {
         val into = File(dir, "$name.audio")
@@ -186,7 +194,7 @@ class JoinToneTest {
         each.forEachIndexed { k, v -> c.part(k, v) }
         val s = c.samples()
         assertEquals("as long as it was", (2 * 3200 + 3360) * 2, s.size)
-        for (join in listOf(1000, 2000)) for (l in levels(s, join + 50, 15, 3200)) assertEquals("the hole at $join ms", -50.0, l, 3.0)
+        for (join in listOf(1000, 2000)) for (l in levels(s, join + 50, 15, 3200)) assertEquals("the hole at $join ms", -55.0, l, 3.0)
         // What the tone does not reach is each part's own.
         for (i in 3200 * 4 / 10 until 3200 * 9 / 10) assertEquals(each[1][i * 2], s[(3200 + i) * 2], 0f)
     }
