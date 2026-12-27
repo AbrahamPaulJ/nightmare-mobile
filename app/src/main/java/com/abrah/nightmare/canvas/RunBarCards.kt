@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,10 +31,10 @@ import com.abrah.nightmare.ui.Radius
 import com.abrah.nightmare.ui.studio
 
 /**
- * ⭐⭐ The two small cards right of the seed (the user, 2026-12-19): this phone's NPU, and where the flow's model runs.
+ * ⭐⭐ Right of the seed (the user, 2026-12-19): this phone's NPU, and where the flow's model runs.
  *
- * ⚠ The rule, one for every model type: **a card on the run bar opens something**. The NPU is the phone's, so its card is
- * on every flow. The mode card is there only where Run on exists ([com.abrah.nightmare.DitRoute.offered], the DiT picture
+ * ⚠ The rule, one for every model type: **a card on the run bar opens something**. The NPU is no card since 2026-12-27 (the user: "much
+ * more subtle", needed only in debugging screenshots): dim text on every flow, whose tap still opens the Device page. The mode card is there only where Run on exists ([com.abrah.nightmare.DitRoute.offered], the DiT picture
  * models, and Wan on an 8 Elite): SD 1.5, SDXL, other video and music have one route and nothing to choose, so they show none.
  */
 data class RunCards(
@@ -57,10 +58,11 @@ internal fun htpOf(caps: DeviceProbe.Caps): String? = if (caps.qualcomm && caps.
 internal fun RunBarCards(cards: RunCards) {
     var choosing by remember(cards.spec?.id) { mutableStateOf(false) }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        BarCard(
-            stringResource(R.string.bar_htp, htpOf(cards.caps) ?: stringResource(R.string.bar_htp_none)),
-            onClickLabel = stringResource(R.string.device_title),
-            onClick = cards.onDevice,
+        Text(
+            htpOf(cards.caps) ?: stringResource(R.string.bar_htp, stringResource(R.string.bar_htp_none)),
+            Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.device_title), onClick = cards.onDevice)
+                .heightIn(min = 28.dp).wrapContentHeight().padding(horizontal = 4.dp),
+            style = MeasureTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), maxLines = 1, softWrap = false,
         )
         if (cards.spec != null) BarCard(
             cards.route,

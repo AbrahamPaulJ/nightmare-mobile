@@ -86,7 +86,7 @@ class RunBarCardsTest {
                 RunBarCards(RunCards(S25_CAPS, moss, "NPU INT8", onDevice = { device++ }, onRunOn = { _, on -> picked = on }))
             }
         }
-        rule.onNodeWithText("HTP: v79").performClick()
+        rule.onNodeWithText("v79").performClick()
         assertEquals(1, device)
         rule.onNodeWithText("NPU INT8").performClick()
         rule.onNodeWithText("Run ${moss.label} on").assertIsDisplayed()
@@ -103,7 +103,7 @@ class RunBarCardsTest {
         rule.setContent { NightmareTheme { RunBarCards(RunCards(S25_CAPS, moss, "NPU INT8", onDevice = { device++ }, canChoose = false)) } }
         rule.onNodeWithText("NPU INT8").performClick()
         rule.onNodeWithText("Run ${moss.label} on").assertDoesNotExist()
-        rule.onNodeWithText("HTP: v79").performClick()
+        rule.onNodeWithText("v79").performClick()
         assertEquals(1, device)
     }
 
