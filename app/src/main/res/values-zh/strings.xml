@@ -899,7 +899,7 @@
     <string name="hint_fixed_family_shape">此系列以固定的 %1$s 渲染并裁剪为所选形状，无需重新加载，但更宽的图片并不代表更大的图片</string>
     <string name="knob_subseed">变化种子</string>
     <string name="knob_subseed_strength">变化强度</string>
-    <string name="hint_subseed">第二个种子，按变化强度混入：同一张图片，略作改变。</string>
+    <string name="hint_subseed">第二个种子，按变化强度混入：同一张图片，略作改变。0 = 每次运行换一个新种子。</string>
     <string name="hint_subseed_strength">变化种子的比例：0 只用主种子，小值（0.05 到 0.3）保留画面、改变细节，1 只用变化种子。</string>
     <string name="hint_seed_picture">0 = 每次运行生成新图片。输入节点上显示的种子可再次生成该图片。</string>
     <string name="hint_sampler">采样器；蒸馏模型通常需要作者发布时指定的采样器</string>
@@ -1673,6 +1673,7 @@
     <string name="run_smooth_size">平滑运动最大支持 1280x736 或 736x1280；%1$s 超出。视频保持 %2$s fps</string>
     <string name="run_smooth_failed">平滑运动失败（%1$s）。视频保持 %2$s fps</string>
     <string name="run_frames_kept">视频已生成，帧会保留一天，或保留到你清理临时文件为止。再次点按“运行”即可直接完成，无需重新生成</string>
+    <string name="run_parts_kept">%2$s 段中已生成 %1$s 段，会保留一天，或保留到你清理临时文件为止。再次点按“运行”即可从这里继续</string>
     <string name="interp_about">在每两帧之间插入一帧，使 Wan 视频的帧率翻倍，供视频节点上的“平滑运动”开关使用（IFRNet，MIT）。</string>
     <string name="models_delete_interp_body">释放 %1$d MB。重新获取需要下载 %2$d MB。开启平滑运动的视频节点会再次请求它。</string>
     <string name="whole_body_about">读取人物的身体、手和脸（DWPose，Apache 2.0）：用于 openpose ControlNet，以及动作迁移姿势模式的每一帧。</string>
@@ -1705,7 +1706,7 @@
     <string name="h3_update_note">有新版本。细小纹理在帧与帧之间保持稳定。下载 %1$s</string>
     <string name="update">更新</string>
     <string name="phase_waiting_render">正在等待生成结束</string>
-    <string name="h3_ref_about">带声音的视频，把你图片中的主体放进新的场景：把图片连接到 MiniMax H3 节点的 reference 输入，并描述发生的事情。MiniMax H3 的参考模型（Ref2VA，4 步）；它使用 MiniMax H3 的其他文件，所以请先安装 MiniMax H3。只能生成一段，第一帧和参考图只能二选一。比 MiniMax H3 慢约 1.5 到 2.5 倍，因为每次运行都会加载一个 2 GB 的 LoRA：只在需要把你的主体放进新场景时使用（在 8 Elite 上，384x384 的 1.6 秒视频约需 8 分钟，不用参考图约 3 分钟）。</string>
+    <string name="h3_ref_about">带声音的视频，把你图片中的主体放进新的场景：把图片连接到 MiniMax H3 节点的 reference 输入，并描述发生的事情。MiniMax H3 的参考模型（Ref2VA，4 步）；它会自行下载所需的全部文件；如果已安装 MiniMax H3，则共用它的文件。只能生成一段，第一帧和参考图只能二选一。比 MiniMax H3 慢约 1.5 到 2.5 倍，因为每次运行都会加载一个 2 GB 的 LoRA：只在需要把你的主体放进新场景时使用（在 8 Elite 上，384x384 的 1.6 秒视频约需 8 分钟，不用参考图约 3 分钟）。</string>
     <string name="h3_ref_slower">已连接参考图：此视频由 MiniMax H3 Reference 生成，比普通 MiniMax H3 慢约 1.5 到 2.5 倍（每次运行都会加载一个 2 GB 的 LoRA）。断开参考图可以更快生成。</string>
     <string name="mb_powered_h3">Powered by MiniMax H3</string>
     <string name="licence_h3_title">MiniMax H3 Community License</string>
@@ -1963,4 +1964,16 @@
     <string name="mode_full_detail">不用加速 LoRA，25 步。负面提示词在这里有效。明显最慢。</string>
     <string name="mode_fast">4 步，Fast</string>
     <string name="mode_fast_detail" formatted="false">比 4 步快约 10%，需要单独的文件。相同种子的细节会略有不同。</string>
+    <string name="mb_tool_kind">类别：%1$s</string>
+    <string name="mb_all_tools">全部工具</string>
+    <string name="mb_tools_reference">参考图</string>
+    <string name="mb_tools_pose">姿势和深度</string>
+    <string name="mb_tools_mask">蒙版和抠图</string>
+    <string name="mb_tools_prompt">由图片写提示词</string>
+    <string name="mb_section_tools">已安装的工具 (%1$d) · %2$s</string>
+    <string name="mb_family_free">安装期间需要约 %1$s GB 可用空间。</string>
+    <string name="music_flash_terms">下载即表示接受它的许可证和可接受使用政策。</string>
+    <string name="h3_terms">不得在欧盟、英国、韩国或美国使用。</string>
+    <string name="parser_about">按名称选中照片中的衣服、脸、头发、鞋子或包，并自动应用到每张新照片。请在蒙版编辑器中打开“启用自动蒙版”。</string>
+    <string name="describe_vlm_about">根据图片写提示词，并采用所用模型训练时的风格；也可以把看起来不对的地方列成负面提示词：提示词上的图片按钮。Qwen3-VL 4B（Apache 2.0），在 NPU 上离线运行。</string>
 </resources>

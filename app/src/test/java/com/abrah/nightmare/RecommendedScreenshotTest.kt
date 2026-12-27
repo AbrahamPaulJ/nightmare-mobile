@@ -10,6 +10,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.abrah.nightmare.ui.LibraryScreen
@@ -254,7 +257,8 @@ open class RecommendedScreenshotTest {
         rule.onNode(item).performClickAfterScroll()
         capture("models-music-page")
         assertEquals(1, count("ACE-Step 1.5"))
-        rule.onNode(androidx.compose.ui.test.hasContentDescription(text(R.string.mb_back))).performClick()
+        // ⚠ On the arrow: the row's middle is the (i) beside the name on a 320dp phone.
+        rule.onNode(androidx.compose.ui.test.hasContentDescription(text(R.string.mb_back))).performTouchInput { click(centerLeft + androidx.compose.ui.geometry.Offset(28.dp.toPx(), 0f)) }
         rule.waitForIdle()
         assertEquals(1, count(text(R.string.mb_family, text(R.string.mb_all_families))))
     }

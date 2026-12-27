@@ -928,7 +928,7 @@
     <string name="hint_fixed_family_shape">this family renders a fixed %1$s and crops to shape. It costs no reload, but a wider picture is not a bigger one</string>
     <string name="knob_subseed">Variation seed</string>
     <string name="knob_subseed_strength">Variation strength</string>
-    <string name="hint_subseed">A second seed, mixed in by Variation strength: the same picture, nudged.</string>
+    <string name="hint_subseed">A second seed, mixed in by Variation strength: the same picture, nudged. 0 = a new one every Run.</string>
     <string name="hint_subseed_strength">How much of the variation seed: 0 is the seed alone, small values (0.05 to 0.3) keep the picture and change details, 1 is the variation seed alone.</string>
     <string name="hint_seed_picture">0 = a new picture every Run. Type the seed shown on the node to get that one back.</string>
     <string name="hint_sampler">the sampler; a distilled model usually needs the one its author published</string>
@@ -1706,6 +1706,7 @@
     <string name="run_smooth_size">Smooth motion works up to 1280x736 or 736x1280; %1$s is larger. The clip stays at %2$s fps</string>
     <string name="run_smooth_failed">Smooth motion failed (%1$s). The clip stays at %2$s fps</string>
     <string name="run_frames_kept">The clip is rendered and its frames are kept for a day, or until you clean temp files. Press Run again to finish it without rendering</string>
+    <string name="run_parts_kept">%1$s of %2$s parts are made and kept for a day, or until you clean temp files. Press Run again to go on from there</string>
     <string name="interp_about">Doubles a Wan clip\'s frame rate with a new frame between every pair, for the Smooth motion switch on the video nodes (IFRNet, MIT).</string>
     <string name="models_delete_interp_body">Frees %1$d MB. Getting it back is a %2$d MB download. A video node with Smooth motion on will ask for it again.</string>
     <string name="whole_body_about">Reads people\'s body, hands and face (DWPose, Apache 2.0): for the openpose ControlNet, and in every frame for Motion transfer\'s Pose mode.</string>
@@ -1738,7 +1739,7 @@
     <string name="h3_update_note">A newer version is ready. Fine textures stay steady from one frame to the next. %1$s download</string>
     <string name="update">Update</string>
     <string name="phase_waiting_render">waiting for the render to end</string>
-    <string name="h3_ref_about">Video with sound that keeps the subject of YOUR picture in a new scene: wire a picture into the MiniMax H3 node\'s reference and say what happens. MiniMax H3\'s reference model (Ref2VA, 4 steps); it uses MiniMax H3\'s other files, so install MiniMax H3 first. One part at a time, and a first frame or a reference, not both. About 1.5 to 2.5 times slower than MiniMax H3, because a 2 GB LoRA rides on every run: use it only to keep YOUR subject in a new scene (a 1.6 s clip at 384x384 takes about 8 minutes on an 8 Elite, against 3 without a reference).</string>
+    <string name="h3_ref_about">Video with sound that keeps the subject of YOUR picture in a new scene: wire a picture into the MiniMax H3 node\'s reference and say what happens. MiniMax H3\'s reference model (Ref2VA, 4 steps); it downloads everything it needs, and shares MiniMax H3\'s files when that is installed. One part at a time, and a first frame or a reference, not both. About 1.5 to 2.5 times slower than MiniMax H3, because a 2 GB LoRA rides on every run: use it only to keep YOUR subject in a new scene (a 1.6 s clip at 384x384 takes about 8 minutes on an 8 Elite, against 3 without a reference).</string>
     <string name="h3_ref_slower">Reference wired: this clip runs on MiniMax H3 Reference, about 1.5 to 2.5 times slower than plain MiniMax H3 (a 2 GB LoRA rides on every run). Unwire the reference for a faster clip.</string>
     <string name="mb_powered_h3">Powered by MiniMax H3</string>
     <string name="licence_h3_title">MiniMax H3 Community License</string>
@@ -1997,4 +1998,16 @@
     <string name="mode_full_detail">No speed-up LoRA, 25 steps. The negative prompt works here. By far the slowest.</string>
     <string name="mode_fast">4 steps, Fast</string>
     <string name="mode_fast_detail" formatted="false">About 10 % quicker than 4 steps, with a file of its own. The same seed draws slightly different details.</string>
+    <string name="mb_tool_kind">Category: %1$s</string>
+    <string name="mb_all_tools">All tools</string>
+    <string name="mb_tools_reference">Reference picture</string>
+    <string name="mb_tools_pose">Pose and depth</string>
+    <string name="mb_tools_mask">Masks and cutouts</string>
+    <string name="mb_tools_prompt">Prompt from a picture</string>
+    <string name="mb_section_tools">Installed tools (%1$d) · %2$s</string>
+    <string name="mb_family_free">Needs about %1$s GB free while it installs.</string>
+    <string name="music_flash_terms">Downloading it means accepting its licence and Acceptable Use Policy.</string>
+    <string name="h3_terms">Not for use in the EU, the UK, South Korea or the US.</string>
+    <string name="parser_about">Selects clothes, face, hair, shoes or a bag in a photo by name, on every new photo by itself. Turn on “Enable auto mask” in the mask editor.</string>
+    <string name="describe_vlm_about">Writes a prompt from a picture, in the style the model it feeds was trained on, or lists what looks wrong in it as a negative prompt: the picture button on a prompt. Qwen3-VL 4B (Apache 2.0), run offline on the NPU.</string>
 </resources>

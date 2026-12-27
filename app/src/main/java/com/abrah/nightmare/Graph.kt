@@ -796,6 +796,25 @@ fun seedRoll(type: String, written: String?, default: String?, pinned: String?, 
     return pinned?.toIntOrNull()?.takeIf { it > 0 } ?: (rng.nextInt(Int.MAX_VALUE - 1) + 1)
 }
 
+/** ⭐ A Run gives [n], a node of [type], a new variation seed: it takes one, its strength is above 0 and the seed is 0 (or no number). */
+fun rollsVariationSeed(type: NodeType?, n: Node): Boolean =
+    type?.widgets?.any { it.name == SdSampler.SUBSEED } == true &&
+        (n.params[SdSampler.SUBSEED_STRENGTH]?.toDoubleOrNull() ?: 0.0) > 0.0 && seedOf(n.params[SdSampler.SUBSEED]) == 0
+
+/** ⭐ The mark a run leaves beside where sampler [id] ran ([com.abrah.nightmare.canvas.Result.ranOn]): the variation seed it rolled. */
+fun variationMark(id: String): String = "$id#subseed"
+
+/** ⚠ Pure: sampler [id]'s [params] as its records name them: a random variation seed is the one that was used ([variationMark]). */
+fun withRolledVariation(params: Map<String, String>, ranOn: Map<String, String>, id: String): Map<String, String> {
+    val used = ranOn[variationMark(id)] ?: return params
+    return if (seedOf(params[SdSampler.SUBSEED]) == 0) params + (SdSampler.SUBSEED to used) else params
+}
+
+/** ⭐ The variation seed a run rolled, in its node's line (`HarnessOps.runRolled`): `"seed 1  variation seed 2  …"`. */
+fun rolledVariationIn(detail: String): String? = ROLLED_VARIATION.find(detail)?.groupValues?.get(1)
+
+private val ROLLED_VARIATION = Regex("""(?:^|\s)variation seed (\d+)""")
+
 /**
  * Builds a [Node.inputs] map from the compact wire spelling.
  *

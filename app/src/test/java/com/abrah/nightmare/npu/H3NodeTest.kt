@@ -265,8 +265,8 @@ class H3NodeTest {
         assertTrue(H3Prompt.forPart("a beach", "the tide comes in", 22).startsWith("subject_definitions:\nN/A"))
     }
 
-    /** ⭐ Parts at 2400 Hz stereo, 24 fps: a video frame is 100 sample frames of sound, the fade-in the first 7.2 of them. */
-    private class Film(val dir: java.io.File, name: String) {
+    /** ⭐ Parts of [pictures] frames at 2400 Hz stereo, 24 fps: a video frame is 100 sample frames of sound, the fade-in the first 7.2 of them. */
+    private class Film(val dir: java.io.File, name: String, val pictures: Int = 5) {
         val into = java.io.File(dir, "$name.audio")
         val fmt = java.io.File(dir, "$name.fmt")
 
@@ -275,7 +275,7 @@ class H3NodeTest {
             b.put("NMA1".toByteArray()).putInt(2400).putInt(2).putLong((v.size / 2).toLong())
             v.forEach { b.putFloat(it) }
             val pcm = java.io.File(dir, "part.pcm").apply { writeBytes(b.array()) }
-            AudioMux.appendPart(pcm, into, fmt, dropFrames = if (k == 0) 0 else 1, fps = 24, part = k)
+            AudioMux.appendPart(pcm, into, fmt, firstFrame = k * (pictures - 1), fps = 24, part = k)
         }
 
         fun finish(): ByteArray {
@@ -309,6 +309,24 @@ class H3NodeTest {
         // In it the old sound goes out in a straight line and the new one is whole after 3 ms.
         for (i in listOf(8, 50, 99)) assertEquals(threeParts[0][(400 + i) * 2] * (1 - i / 99f) + threeParts[1][i * 2], s[(400 + i) * 2], 1e-6f)
         assertEquals("no click at the start", threeParts[0][400 * 2], s[400 * 2], 0f)
+    }
+
+    /**
+     * ⭐ Ten parts of the default length and of 3 s, whose sound is 8.3 ms shorter and longer than their pictures (the engine's own rule:
+     * 25 ms steps, `lround(frames * 40 / 24)`). A click in each part's 11th frame is heard at that frame's time, in the last part too.
+     */
+    @Test
+    fun tenPartsStayInStepWithTheirPictures() = films { dir ->
+        for (pictures in listOf(56, 73)) {
+            val steps = Math.round(pictures * 40.0 / 24)
+            val film = Film(dir, "kept$pictures", pictures)
+            val click = 10 * 100
+            repeat(10) { k -> film.part(k, FloatArray(2 * (steps * 60).toInt()) { i -> if (i / 2 == click) 0.7f else 0f }) }
+            val s = samples(film.finish())
+            val heard = (0 until s.size / 2).filter { s[it * 2] == 0.7f }
+            assertEquals("$pictures frames", List(10) { k -> (k * (pictures - 1) + 10) * 100 }, heard)
+            java.io.File(dir, "film.pcm").delete()
+        }
     }
 
     @Test

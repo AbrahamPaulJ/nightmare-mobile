@@ -898,7 +898,7 @@
     <string name="hint_fixed_family_shape">이 계열은 고정된 %1$s로 렌더링하고 모양에 맞춰 자릅니다. 다시 로드할 필요는 없지만, 더 넓은 그림이 더 큰 그림은 아닙니다</string>
     <string name="knob_subseed">변화 시드</string>
     <string name="knob_subseed_strength">변화 강도</string>
-    <string name="hint_subseed">두 번째 시드로, 변화 강도만큼 섞입니다: 같은 그림을 살짝 밀어 줍니다.</string>
+    <string name="hint_subseed">두 번째 시드로, 변화 강도만큼 섞입니다: 같은 그림을 살짝 밀어 줍니다. 0 = 실행할 때마다 새 시드입니다.</string>
     <string name="hint_subseed_strength">변화 시드를 얼마나 섞을지: 0이면 시드만, 작은 값(0.05~0.3)은 그림을 유지하고 디테일을 바꾸며, 1이면 변화 시드만 씁니다.</string>
     <string name="hint_seed_picture">0 = 실행할 때마다 새 그림. 노드에 보이는 시드를 입력하면 그 그림을 다시 얻습니다.</string>
     <string name="hint_sampler">샘플러. 증류 모델은 보통 제작자가 공개한 것을 써야 합니다</string>
@@ -1669,6 +1669,7 @@
     <string name="run_smooth_size">부드러운 모션은 1280x736이나 736x1280까지 됩니다; %1$s은(는) 더 큽니다. 클립은 %2$s fps로 유지됩니다</string>
     <string name="run_smooth_failed">부드러운 모션에 실패했습니다 (%1$s). 클립은 %2$s fps로 유지됩니다</string>
     <string name="run_frames_kept">클립 렌더는 끝났고 프레임은 하루 동안, 또는 임시 파일을 정리할 때까지 보관됩니다. 실행을 다시 누르면 다시 렌더하지 않고 마무리합니다</string>
+    <string name="run_parts_kept">%2$s개 구간 중 %1$s개가 만들어졌고 하루 동안, 또는 임시 파일을 정리할 때까지 보관됩니다. 실행을 다시 누르면 그다음부터 이어집니다</string>
     <string name="interp_about">매 쌍 사이에 새 프레임을 넣어 Wan 클립의 프레임 레이트를 두 배로 만듭니다, 비디오 노드의 부드러운 모션 스위치용 (IFRNet, MIT).</string>
     <string name="models_delete_interp_body">%1$d MB가 확보됩니다. 다시 받으려면 %2$d MB를 다운로드해야 합니다. 부드러운 모션이 켜진 비디오 노드가 그것을 다시 요청합니다.</string>
     <string name="whole_body_about">사람의 몸, 손, 얼굴을 읽습니다 (DWPose, Apache 2.0): openpose ControlNet과 모션 트랜스퍼 자세 모드의 모든 프레임에 사용합니다.</string>
@@ -1700,7 +1701,7 @@
     <string name="h3_update_note">새 버전이 있습니다. 미세한 질감이 프레임마다 바뀌지 않고 유지됩니다. %1$s 다운로드</string>
     <string name="update">업데이트</string>
     <string name="phase_waiting_render">생성이 끝나기를 기다리는 중</string>
-    <string name="h3_ref_about">내 그림의 피사체를 새 장면에 유지하며 소리까지 있는 비디오: MiniMax H3 노드의 참조에 그림을 연결하고 무슨 일이 일어나는지 말하세요. MiniMax H3의 참조 모델(Ref2VA, 4스텝); MiniMax H3의 다른 파일을 쓰므로 MiniMax H3를 먼저 설치하세요. 한 번에 한 구간, 첫 프레임과 참조 중 하나만. MiniMax H3보다 약 1.5~2.5배 느립니다, 매 실행에 2 GB LoRA가 얹히기 때문입니다: 내 피사체를 새 장면에 유지할 때만 쓰세요(8 Elite에서 384x384 1.6초 클립이 약 8분, 참조가 없으면 3분).</string>
+    <string name="h3_ref_about">내 그림의 피사체를 새 장면에 유지하며 소리까지 있는 비디오: MiniMax H3 노드의 참조에 그림을 연결하고 무슨 일이 일어나는지 말하세요. MiniMax H3의 참조 모델(Ref2VA, 4스텝); 필요한 파일을 모두 스스로 내려받으며, MiniMax H3가 설치되어 있으면 그 파일을 함께 씁니다. 한 번에 한 구간, 첫 프레임과 참조 중 하나만. MiniMax H3보다 약 1.5~2.5배 느립니다, 매 실행에 2 GB LoRA가 얹히기 때문입니다: 내 피사체를 새 장면에 유지할 때만 쓰세요(8 Elite에서 384x384 1.6초 클립이 약 8분, 참조가 없으면 3분).</string>
     <string name="h3_ref_slower">참조가 연결됨: 이 클립은 MiniMax H3 Reference로 실행되어 일반 MiniMax H3보다 약 1.5~2.5배 느립니다(매 실행에 2 GB LoRA가 얹힘). 더 빠른 클립을 원하면 참조를 빼세요.</string>
     <string name="mb_powered_h3">Powered by MiniMax H3</string>
     <string name="licence_h3_title">MiniMax H3 Community License</string>
@@ -1957,4 +1958,16 @@
     <string name="mode_full_detail">가속 LoRA 없이 25스텝. 네거티브 프롬프트가 작동합니다. 가장 느립니다.</string>
     <string name="mode_fast">4스텝, Fast</string>
     <string name="mode_fast_detail" formatted="false">4스텝보다 약 10 % 빠르고 전용 파일을 씁니다. 같은 시드라도 세부가 조금 달라집니다.</string>
+    <string name="mb_tool_kind">분류: %1$s</string>
+    <string name="mb_all_tools">모든 도구</string>
+    <string name="mb_tools_reference">참조 그림</string>
+    <string name="mb_tools_pose">자세와 깊이</string>
+    <string name="mb_tools_mask">마스크와 오려내기</string>
+    <string name="mb_tools_prompt">그림에서 프롬프트</string>
+    <string name="mb_section_tools">설치된 도구 (%1$d) · %2$s</string>
+    <string name="mb_family_free">설치하는 동안 약 %1$s GB의 여유 공간이 필요합니다.</string>
+    <string name="music_flash_terms">내려받으면 그 라이선스와 허용 사용 정책에 동의하는 것입니다.</string>
+    <string name="h3_terms">유럽연합, 영국, 한국, 미국에서 사용할 수 없습니다.</string>
+    <string name="parser_about">사진에서 옷, 얼굴, 머리카락, 신발, 가방을 이름으로 선택하고 새 사진에도 자동으로 적용합니다. 마스크 편집기에서 “자동 마스크 켜기”를 켜세요.</string>
+    <string name="describe_vlm_about">그림에서 프롬프트를, 쓰는 모델이 학습한 스타일로 씁니다. 어색한 점을 네거티브 프롬프트로 정리할 수도 있습니다: 프롬프트의 그림 버튼. Qwen3-VL 4B(Apache 2.0)를 NPU에서 오프라인으로 실행합니다.</string>
 </resources>

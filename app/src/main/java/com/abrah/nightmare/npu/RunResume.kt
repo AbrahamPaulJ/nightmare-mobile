@@ -19,6 +19,7 @@ object RunResume {
     private const val KEY_SEEDS = "seeds"
     private const val KEY_AT = "at"
     private const val KEY_FIX = "fix"
+    private const val KEY_VARIATION = "variation"
     private const val KEY_WAITING = "waiting"
     private const val KEY_RUNNING = "running"
     /** ⚠ A day: a record older than that is from a run nobody is coming back to, and must not word a later crash. */
@@ -28,7 +29,7 @@ object RunResume {
      * ⭐ Motion transfer resumes across a kill ([WanFunNode]'s parts), and so does any Wan clip made in parts.
      * ⚠ Audit A12-4: a clip in parts keeps its finished parts under a key that holds the seed, as Motion transfer
      * does, but its rolled seed was not kept: after a kill in part 3 the next Run rolled again and part 1 started over.
-     * Only the kill: a Cancel or a failure still clears the seeds, as the rule above says.
+     * Only the kill, the app's or its engine's ([framesKept]): a Cancel or any other failure clears the seeds, as the rule above says.
      */
     fun resumable(nodes: List<Node>): Boolean = nodes.any {
         it.type == WanFunNode.name || (it.type in WAN_CLIPS && WanParts.countOf(it.params) > 1)
@@ -38,7 +39,8 @@ object RunResume {
     fun hasClip(nodes: List<Node>): Boolean = nodes.any { it.type == WanFunNode.name || it.type in WAN_CLIPS }
 
     /**
-     * ⭐ Audit A12-5: the clip nodes whose frames this run left waiting for their encode ([ClipFrames]), and those whose
+     * ⭐ Audit A12-5: the clip nodes whose frames this run left waiting for their encode ([ClipFrames]) or for their other parts
+     * (the engine died in one), and those whose
      * frames are gone (the clip is out, or its encode was cancelled). ⚠ By node: a run that fails or is cancelled before
      * it reaches the waiting clip says nothing about it, and must not forget the seeds that name its frames.
      */
@@ -56,11 +58,14 @@ object RunResume {
     fun framesKept(node: String) { kept += node }
     fun framesGone(node: String) { gone += node }
 
-    /** ⭐ A run starts. [seeds] and [fix] are saved at once only for a flow whose PARTS outlive a kill ([resumable]). */
-    fun begun(context: Context, key: String, seeds: Map<String, Int>, fix: Map<String, Int>, carriesOn: Boolean, resumable: Boolean) {
+    /** ⭐ A run starts. [seeds], [fix] and [variation] are saved at once only for a flow whose PARTS outlive a kill ([resumable]). */
+    fun begun(
+        context: Context, key: String, seeds: Map<String, Int>, fix: Map<String, Int>, variation: Map<String, Int> = emptyMap(),
+        carriesOn: Boolean, resumable: Boolean,
+    ) {
         kept.clear(); gone.clear()
         this.carriesOn = carriesOn
-        if (resumable) save(context, key, seeds, fix, waitingOf(context, key, seeds, fix), running = true)
+        if (resumable) save(context, key, seeds, fix, variation, waitingOf(context, key, seeds, fix, variation), running = true)
     }
 
     /**
@@ -68,18 +73,23 @@ object RunResume {
      * earlier one. ⚠ A kept record is not a killed run ([pending]), so it never words a crash notice. Another flow's
      * record is left alone.
      */
-    fun ended(context: Context, key: String, seeds: Map<String, Int>, fix: Map<String, Int> = emptyMap()) {
-        val waiting = waitingOf(context, key, seeds, fix) + kept - gone
-        if (waiting.isNotEmpty()) save(context, key, seeds, fix, waiting)
+    fun ended(
+        context: Context, key: String, seeds: Map<String, Int>, fix: Map<String, Int> = emptyMap(), variation: Map<String, Int> = emptyMap(),
+    ) {
+        val waiting = waitingOf(context, key, seeds, fix, variation) + kept - gone
+        if (waiting.isNotEmpty()) save(context, key, seeds, fix, variation, waiting)
         else if (prefs(context).getString(KEY_GRAPH, null) == key) clear(context)
         kept.clear(); gone.clear()
         carriesOn = true
     }
 
     /** ⚠ Only with these very seeds: frames made with others are not this run's to find. */
-    private fun waitingOf(context: Context, key: String, seeds: Map<String, Int>, fix: Map<String, Int>): Set<String> = prefs(context).let { p ->
+    private fun waitingOf(
+        context: Context, key: String, seeds: Map<String, Int>, fix: Map<String, Int>, variation: Map<String, Int>,
+    ): Set<String> = prefs(context).let { p ->
         if (!fresh(context) || p.getString(KEY_GRAPH, null) != key ||
-            p.getString(KEY_SEEDS, null) != text(seeds) || p.getString(KEY_FIX, null).orEmpty() != text(fix)
+            p.getString(KEY_SEEDS, null) != text(seeds) || p.getString(KEY_FIX, null).orEmpty() != text(fix) ||
+            p.getString(KEY_VARIATION, null).orEmpty() != text(variation)
         ) emptySet()
         else p.getStringSet(KEY_WAITING, null).orEmpty().toSet()
     }
@@ -94,15 +104,17 @@ object RunResume {
 
     private fun text(m: Map<String, Int>) = m.toSortedMap().entries.joinToString(",") { "${it.key}=${it.value}" }
 
-    /** ⚠ [fix]: the rolled Fix seeds. The picture a clip starts from is part of its key, and a new face is a new picture. */
+    /** ⚠ [fix] and [variation]: the other rolled seeds. The picture a clip starts from is part of its key, and a new face is a new picture. */
     private fun save(
-        context: Context, key: String, seeds: Map<String, Int>, fix: Map<String, Int>, waiting: Set<String>, running: Boolean = false,
+        context: Context, key: String, seeds: Map<String, Int>, fix: Map<String, Int>, variation: Map<String, Int>, waiting: Set<String>,
+        running: Boolean = false,
     ) {
-        if (seeds.isEmpty() && fix.isEmpty()) return
+        if (seeds.isEmpty() && fix.isEmpty() && variation.isEmpty()) return
         prefs(context).edit()
             .putString(KEY_GRAPH, key)
             .putString(KEY_SEEDS, text(seeds))
             .putString(KEY_FIX, text(fix))
+            .putString(KEY_VARIATION, text(variation))
             .putLong(KEY_AT, System.currentTimeMillis())
             .putStringSet(KEY_WAITING, waiting)
             .putBoolean(KEY_RUNNING, running)
@@ -125,7 +137,9 @@ object RunResume {
         if (!fresh(context) || p.getString(KEY_GRAPH, null) != key) return null
         val seeds = parse(p.getString(KEY_SEEDS, null))
         val fix = parse(p.getString(KEY_FIX, null), com.abrah.nightmare.detail.Detailer.FIX_SEED)
-        return (seeds.keys + fix.keys).associateWith { seeds[it].orEmpty() + fix[it].orEmpty() }.takeIf { it.isNotEmpty() }
+        val variation = parse(p.getString(KEY_VARIATION, null), com.abrah.nightmare.SdSampler.SUBSEED)
+        return (seeds.keys + fix.keys + variation.keys)
+            .associateWith { seeds[it].orEmpty() + fix[it].orEmpty() + variation[it].orEmpty() }.takeIf { it.isNotEmpty() }
     }
 
     /** ⚠ Pure, so it is JVM-tested: `a=1,b=2` to `{a: {seed: 1}, b: {seed: 2}}`, junk dropped. */

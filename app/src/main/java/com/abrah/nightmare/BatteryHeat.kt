@@ -4,9 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * ⭐⭐ **Heat on a video render** (the user, 2026-10-30: "a proper warning for all video models about heating, it can
@@ -27,6 +30,8 @@ object BatteryHeat {
 
     fun resumeAt(pauseAt: Double) = pauseAt - RESUME_GAP
     private const val POLL_MS = 10_000L
+    private const val END_TRIES = 3
+    private const val END_WAIT_MS = 1_000L
 
     /** The battery's temperature in °C, or null where the phone does not say. */
     fun celsius(context: Context): Double? = runCatching {
@@ -66,23 +71,29 @@ object BatteryHeat {
      * is already at [WARN_AT], the pause when [pause] is on, and a warning after it when the clip took the battery
      * to [PAUSE_AT]. [setPaused] is backend 051's `/pause`; it is sent again on every poll while paused, so a part
      * that starts a new request (which clears the pause) is held too. Always left unpaused.
+     * ⚠ [setPaused] says whether the engine took it. A release it did not take is sent again on every poll until it does, and
+     * [END_TRIES] times at the end: sent once and lost, the clip waited between two steps for ever, on a cool phone.
      */
     suspend fun <T> watch(
         context: Context,
         pause: Boolean,
         ctx: NodeCtx,
-        setPaused: suspend (Boolean) -> Unit,
+        setPaused: suspend (Boolean) -> Boolean,
         pauseAt: Double = Prefs.heatPauseAt.toDouble(),
+        pollMs: Long = POLL_MS,
         render: suspend () -> T,
     ): T {
         val start = warnIfWarm(context, ctx)
         var peak = start ?: 0.0
         var paused = false
+        // ⚠ The engine may be holding: a pause was sent, taken or not (its answer can be lost), and no release was taken since.
+        var held = false
+        suspend fun release() { if (runCatching { setPaused(false) }.getOrDefault(false)) held = false }
         return try {
             coroutineScope {
                 val watcher = launch {
                     while (true) {
-                        delay(POLL_MS)
+                        delay(pollMs)
                         val c = celsius(context) ?: continue
                         peak = maxOf(peak, c)
                         if (!pause) continue
@@ -94,18 +105,29 @@ object BatteryHeat {
                         } else if (!next && paused) {
                             ctx.say("  battery at ${format(c)} °C: carrying on")
                         }
-                        if (next || paused) runCatching { setPaused(next) }
+                        if (next) {
+                            held = true
+                            runCatching { setPaused(true) }
+                        } else if (held) release()
                         paused = next
                     }
                 }
                 try {
                     render()
                 } finally {
-                    watcher.cancel()
+                    // ⚠ Joined: a pause on its way would land after the release below.
+                    withContext(NonCancellable) { watcher.cancelAndJoin() }
                 }
             }
         } finally {
-            if (paused) runCatching { setPaused(false) }
+            // ⚠ NonCancellable: after a Cancel every call that waits throws at once, and nothing was sent at all.
+            withContext(NonCancellable) {
+                for (i in 1..END_TRIES) {
+                    if (!held) break
+                    release()
+                    if (held && i < END_TRIES) delay(minOf(pollMs, END_WAIT_MS))
+                }
+            }
             warnIfHot(peak, ctx, pauseAt)
         }
     }

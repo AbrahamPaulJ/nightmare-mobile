@@ -81,6 +81,8 @@ object InfoKnobs {
         com.abrah.nightmare.npu.WanParts.PARTS to 1.0,
         // ⚠ 0 rolls a new fix seed each Run, and that one is not kept: "Fix seed: 0" names no seed that was used.
         com.abrah.nightmare.detail.Detailer.FIX_SEED to 0.0,
+        // ⚠ The same, for a picture whose rolled one is not known; a kept one's is ([withRolledVariation]).
+        SdSampler.SUBSEED to 0.0,
     )
 
     /** ⭐ A choice that means off or automatic. */

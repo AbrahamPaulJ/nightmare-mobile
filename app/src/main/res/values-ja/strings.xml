@@ -913,7 +913,7 @@
 <string name="hint_fixed_family_shape">このファミリーは固定の %1$s でレンダリングし、形に合わせて切り抜きます。再読み込みは不要ですが、横に広い画像が大きな画像になるわけではありません</string>
 <string name="knob_subseed">バリエーションシード</string>
 <string name="knob_subseed_strength">バリエーションの強さ</string>
-<string name="hint_subseed">バリエーションの強さで混ぜ込まれる、もう1つのシードです：同じ画像を少しだけ変えます。</string>
+<string name="hint_subseed">バリエーションの強さで混ぜ込まれる、もう1つのシードです：同じ画像を少しだけ変えます。0 = 実行のたびに新しいシードになります。</string>
 <string name="hint_subseed_strength">バリエーションシードの混ぜ具合です：0 はシードのみ、小さい値（0.05〜0.3）では画像を保ちながら細部が変わり、1 はバリエーションシードのみです。</string>
 <string name="hint_seed_picture">0 = 実行のたびに新しい画像。ノードに表示されたシードを入力すると、その画像を取り戻せます。</string>
 <string name="hint_sampler">サンプラーです。蒸留モデルでは通常、作者が公開したものが必要です</string>
@@ -1687,6 +1687,7 @@
 <string name="run_smooth_size">スムーズモーションは最大 1280x736 または 736x1280 まで対応します；%1$s はそれより大きいです。クリップは %2$s fps のままです</string>
 <string name="run_smooth_failed">スムーズモーションに失敗しました（%1$s）。クリップは %2$s fps のままです</string>
 <string name="run_frames_kept">クリップのレンダリングは終わっており、フレームは1日間、または一時ファイルを消去するまで保存されます。もう一度「実行」を押すと、レンダリングし直さずに仕上げます</string>
+<string name="run_parts_kept">%2$s パート中 %1$s パートはできており、1日間、または一時ファイルを消去するまで保存されます。もう一度「実行」を押すと、続きから再開します</string>
 <string name="interp_about">各ペアの間に新しいフレームを生成して Wan クリップのフレームレートを2倍にします。動画ノードのスムーズモーションスイッチ用です (IFRNet, MIT)。</string>
 <string name="models_delete_interp_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。スムーズモーションがオンの動画ノードは再度要求します。</string>
 <string name="whole_body_about">人物の体・手・顔を読み取ります (DWPose, Apache 2.0)。openpose ControlNet と、モーション転送の Pose モードの全フレームで使います。</string>
@@ -1719,7 +1720,7 @@
 <string name="h3_update_note">新しい版があります。細かな質感がフレームごとに変わらず安定します。ダウンロード %1$s</string>
 <string name="update">更新</string>
 <string name="phase_waiting_render">生成の終了を待っています</string>
-<string name="h3_ref_about">あなたの画像の被写体を新しいシーンに保つ音声付き動画：画像を MiniMax H3 ノードの reference に接続し、何が起こるかを記述してください。MiniMax H3 の参照モデル (Ref2VA, 4 ステップ) で、MiniMax H3 の他のファイルを使うため、先に MiniMax H3 をインストールしてください。一度に1パートまでで、最初のフレームと参照画像の両方は使えません。2 GB の LoRA が実行のたびに乗るため、通常の MiniMax H3 より約1.5〜2.5倍遅くなります：あなたの被写体を新しいシーンに保ちたい場合にのみ使用してください（384x384 で1.6秒のクリップは 8 Elite で約8分かかります。参照なしでは約3分です）。</string>
+<string name="h3_ref_about">あなたの画像の被写体を新しいシーンに保つ音声付き動画：画像を MiniMax H3 ノードの reference に接続し、何が起こるかを記述してください。MiniMax H3 の参照モデル (Ref2VA, 4 ステップ) で、必要なファイルはすべて自分でダウンロードし、MiniMax H3 がインストール済みならそのファイルを共有します。一度に1パートまでで、最初のフレームと参照画像の両方は使えません。2 GB の LoRA が実行のたびに乗るため、通常の MiniMax H3 より約1.5〜2.5倍遅くなります：あなたの被写体を新しいシーンに保ちたい場合にのみ使用してください（384x384 で1.6秒のクリップは 8 Elite で約8分かかります。参照なしでは約3分です）。</string>
 <string name="h3_ref_slower">参照画像が接続されています：このクリップは MiniMax H3 Reference で実行され、通常の MiniMax H3 より約1.5〜2.5倍遅くなります（2 GB の LoRA が実行のたびに乗ります）。速いクリップにするには参照画像の接続を外してください。</string>
 <string name="mb_powered_h3">Powered by MiniMax H3</string>
 <string name="licence_h3_title">MiniMax H3 Community License</string>
@@ -1977,4 +1978,16 @@
     <string name="mode_full_detail">高速化 LoRA なし、25ステップ。ネガティブプロンプトが効きます。ほかよりずっと遅くなります。</string>
     <string name="mode_fast">4ステップ、Fast</string>
     <string name="mode_fast_detail" formatted="false">4ステップより約 10 % 速く、専用のファイルを使います。同じシードでも細部が少し変わります。</string>
+    <string name="mb_tool_kind">カテゴリ：%1$s</string>
+    <string name="mb_all_tools">すべてのツール</string>
+    <string name="mb_tools_reference">参照画像</string>
+    <string name="mb_tools_pose">Pose と深度</string>
+    <string name="mb_tools_mask">マスクと切り抜き</string>
+    <string name="mb_tools_prompt">画像からプロンプト</string>
+    <string name="mb_section_tools">インストール済みのツール（%1$d）· %2$s</string>
+    <string name="mb_family_free">インストール中に約 %1$s GB の空き容量が必要です。</string>
+    <string name="music_flash_terms">ダウンロードすると、そのライセンスと利用ポリシーに同意したことになります。</string>
+    <string name="h3_terms">欧州連合、英国、韓国、米国では使用できません。</string>
+    <string name="parser_about">写真の服、顔、髪、靴、バッグを名前で選択し、新しい写真にも自動で適用します。マスクエディタで「自動マスクを有効化」をオンにしてください。</string>
+    <string name="describe_vlm_about">画像からプロンプトを、使うモデルが学習したスタイルで生成します。おかしく見える点をネガティブプロンプトとして書き出すこともできます：プロンプトの画像ボタンから使います。Qwen3-VL 4B（Apache 2.0）を NPU でオフライン実行します。</string>
 </resources>

@@ -1064,7 +1064,8 @@ object WanVideoNode : NodeType {
         // THIS process already served a clip: the first after a launch goes straight through.
         // ⚠ Not for a clip whose frames are all made: only the encode is left, and a restart that failed cost it its seeds.
         val allParts = if (motion != null && plan != null) WanFun.partsOf(plan.frames, WanFun.partFramesFor(w, h)).size else partCount
-        fun allMade() = ClipFrames.resume(marker, raw, allParts, w * h * 3L, HEADER_BYTES)?.first == allParts
+        fun partsMade() = ClipFrames.resume(marker, raw, allParts, w * h * 3L, HEADER_BYTES)?.first ?: 0
+        fun allMade() = partsMade() == allParts
         val madeBefore = allMade()
         if (!madeBefore && freshBackendPerClip(arch, spec) && com.abrah.nightmare.BackendProcess.processId.let { it != null && it == servedBy }) {
             ctx.say("  a fresh backend for this clip")
@@ -1083,6 +1084,9 @@ object WanVideoNode : NodeType {
             ctx.warn(ctx.text(R.string.run_frames_kept, "The clip is rendered and its frames are kept for a day, or until you clean temp files. Press Run again to finish it without rendering"))
             return true
         }
+        // ⭐ The engine died, or did not come back between two parts: the next Run as it is goes on after the finished ones. Only the
+        // app's own death did, and a random seed made part 1 again. ⚠ Not after a refusal the person has to change something for.
+        var goesOnAsItIs = false
         fun unwrap(r: Ops.Result<Ops.Clip>, file: File): Ops.Clip = when (r) {
             is Ops.Result.Ok -> r.value
             is Ops.Result.Err -> {
@@ -1091,6 +1095,7 @@ object WanVideoNode : NodeType {
                 // crashes right after (SIGSEGV), and testers saw only "EOFException" (GitHub #20).
                 val log = com.abrah.nightmare.BackendProcess.newestLaunch()
                 if (gen1) com.abrah.nightmare.HexAnima.wanFailure(log)?.let { why ->
+                    goesOnAsItIs = true
                     throw IllegalStateException("node \"${node.id}\": Wan stopped on this phone's NPU ($why). Press Run to try again")
                 }
                 // ⚠ The engine can also refuse and LIVE: `cannot make enough memory available … need 4847 MB
@@ -1106,6 +1111,7 @@ object WanVideoNode : NodeType {
                 if (refused && !ownLengths && weightsRefused(mine)) {
                     if (com.abrah.nightmare.BackendProcess.restartCleanInstead()) throw IllegalStateException("node \"${node.id}\": " + com.abrah.nightmare.busyAfterStop(r.body))
                     com.abrah.nightmare.BackendProcess.learnDitMapLimit()?.let { cap ->
+                        goesOnAsItIs = secondsThatFit(w, h, clipLoras.size, ram, arch, prof, cap) >= pass / fps
                         throw IllegalStateException("node \"${node.id}\": " +
                             learnedAdvice(cap, w, h, pass / fps, loras.size, clipLoras.size, ram, arch, prof) + " [${r.body}]")
                     }
@@ -1119,6 +1125,7 @@ object WanVideoNode : NodeType {
                             ) + " [${r.body}]"
                     )
                 }
+                goesOnAsItIs = r.code == -1 && com.abrah.nightmare.BackendProcess.endedByItself()
                 throw IllegalStateException("node \"${node.id}\": ${com.abrah.nightmare.explainOpFailure(r.code, r.body)}",
                     RuntimeException("generate_video failed http ${r.code}. ${r.body}"))  // the report's stack keeps the answer as it came
             }
@@ -1128,7 +1135,7 @@ object WanVideoNode : NodeType {
         val clip = try { com.abrah.nightmare.BatteryHeat.watch(android, com.abrah.nightmare.Prefs.heatPause, ctx, { Ops.pauseVideo(it) }) {
         if ((motion == null || plan == null) && partCount > 1) runParts(
             ctx, node, spec, arch, partCount, partPrompts, keepColours, neg.text, used, w, h, clipFrames, fps, prof,
-            startPng, clipLoras, vaeTile, flowShift, dir, key, raw, ::unwrap,
+            startPng, clipLoras, vaeTile, flowShift, dir, key, raw, ::unwrap, noRestart = { goesOnAsItIs = true },
         ) else if (motion == null || plan == null) ClipFrames.resume(marker, raw, 1, w * h * 3L, HEADER_BYTES)?.let { (_, made) ->
             ctx.say("  the frames were made by an earlier run")
             Ops.Clip(raw.absolutePath, made, w, h, fps, 0L, audioPath = rawSound.takeIf { it.isFile }?.absolutePath)
@@ -1208,6 +1215,7 @@ object WanVideoNode : NodeType {
                         ctx.say("  a fresh backend for part ${pi + 1}")
                         com.abrah.nightmare.BackendProcess.stop()
                         if (ctx.switchKey?.invoke(keyFor(node, spec)) != true) {
+                            goesOnAsItIs = true
                             throw IllegalStateException("node \"${node.id}\": the backend did not restart for part ${pi + 1}")
                         }
                         servedBy = com.abrah.nightmare.BackendProcess.processId
@@ -1284,7 +1292,17 @@ object WanVideoNode : NodeType {
         }
         } catch (e: Exception) {
             // ⚠ After the last part, before the encode: joining the parts' sound can fill the disk.
-            keepFrames(cancelled = e is kotlinx.coroutines.CancellationException || coroutineContext[kotlinx.coroutines.Job]?.isActive == false)
+            val cancelled = e is kotlinx.coroutines.CancellationException || coroutineContext[kotlinx.coroutines.Job]?.isActive == false
+            if (!keepFrames(cancelled)) {
+                val made = partsMade()
+                if (goesOnAsItIs && !cancelled && RunResume.carriesOn && made in 1 until allParts) {
+                    RunResume.framesKept(node.id)
+                    ctx.warn(ctx.text(R.string.run_parts_kept,
+                        "%1\$s of %2\$s parts are made and kept for a day, or until you clean temp files. Press Run again to go on from there",
+                        made.toString(), allParts.toString()))
+                    // ⚠ Seeds an earlier death had kept do not outlive a Cancel or a refusal.
+                } else if (made < allParts) RunResume.framesGone(node.id)
+            }
             throw e
         }
         ctx.say("${clip.frames} frames in ${"%.1f".format(clip.serverMs / 1000.0)} s. Encoding")
@@ -1403,7 +1421,7 @@ object WanVideoNode : NodeType {
         ctx: NodeCtx, node: Node, spec: com.abrah.nightmare.ModelSpec, arch: Int, n: Int, prompts: List<String>,
         keepColours: Boolean, negative: String, used: Long, w: Int, h: Int, frames: Int, fps: Int, prof: WanProfile,
         startPng: ByteArray?, loras: List<Pair<String, Double>>, vaeTile: Int, flowShift: Double?, dir: File, key: String, raw: File,
-        unwrap: (Ops.Result<Ops.Clip>, File) -> Ops.Clip,
+        unwrap: (Ops.Result<Ops.Clip>, File) -> Ops.Clip, noRestart: () -> Unit,
     ): Ops.Clip {
         val bytes = w * h * 3
         val marker = File(dir, "wan_$key.parts")
@@ -1445,6 +1463,7 @@ object WanVideoNode : NodeType {
                         ctx.say("  a fresh backend for part ${pi + 1}")
                         com.abrah.nightmare.BackendProcess.stop()
                         if (ctx.switchKey?.invoke(keyFor(node, spec)) != true) {
+                            noRestart()
                             throw IllegalStateException("node \"${node.id}\": the backend did not restart for part ${pi + 1}")
                         }
                         servedBy = com.abrah.nightmare.BackendProcess.processId
@@ -1469,6 +1488,7 @@ object WanVideoNode : NodeType {
                     check(c.width == w && c.height == h) { "part ${pi + 1} came back ${c.width}x${c.height}, not ${w}x$h" }
                     // ⭐ No smoothing across the join ([WanParts.Lock.restart]).
                     if (pi > 0) lock?.restart()
+                    val firstFrame = if (pi == 0) 0 else total - 1
                     RandomAccessFile(partRaw, "r").use { f ->
                         // ⚠ A later part's frame 0 IS its start picture, the clip's last frame: dropped, not shown twice.
                         for (k in (if (pi == 0) 0 else 1) until c.frames) {
@@ -1485,7 +1505,7 @@ object WanVideoNode : NodeType {
                     }
                     all.fd.sync()
                     c.audioPath?.let { File(it) }?.let { pcm ->
-                        AudioMux.appendPart(pcm, audioRaw, audioFmt, dropFrames = if (pi == 0) 0 else 1, fps = fps, part = pi)
+                        AudioMux.appendPart(pcm, audioRaw, audioFmt, firstFrame = firstFrame, fps = fps, part = pi)
                         pcm.delete()
                     }
                     marker.writeText("${pi + 1} $total")

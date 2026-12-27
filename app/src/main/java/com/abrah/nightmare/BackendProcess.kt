@@ -419,6 +419,9 @@ object BackendProcess {
         return describeExit(exit.code)
     }
 
+    /** ⭐ The engine ended by itself: killed or crashed, not stopped by this app and not one that only stopped answering. */
+    fun endedByItself(): Boolean = awaitExit(1_500) && lastExit?.byApp != true
+
     /** ⚠ Pure, so the JVM tests reach it: Android's 128 + signal convention. */
     fun describeExit(code: Int): String? = when (code) {
         0 -> null

@@ -235,14 +235,16 @@ object AudioMux {
     private const val AAC_BITRATE = 192_000
     /**
      * ⭐ Part [part]'s soundtrack ([pcm], backend 050's NMA1) joined to the film's ([into], float32 interleaved). A later part's frame 0
-     * repeats the clip's last frame and is dropped ([WanVideoNode]'s parts), so its first [dropFrames] frames of sound lie OVER the end
-     * of what is there: the old sound fades out while the new one comes in at once ([mixInto]). The film's length is the pictures'.
+     * repeats the clip's last frame and is dropped ([WanVideoNode]'s parts), so its sound begins at that frame, the film's [firstFrame]
+     * (0 for part 1), OVER the end of what is there: the old sound fades out while the new one comes in at once ([mixInto]).
+     * ⚠ By the picture's place, never after the sound that is there: MiniMax H3 makes its sound in 25 ms steps, so 56 frames (2333.3 ms)
+     * come with 2325.0 ms of it and 22, 73 or 124 with 8.3 ms too much. Put end to end, ten parts were 75 ms out of step.
      * ⚠ Those samples were cut until 1.6.489: a word that began in them lost its first sound (the "f" of "favourite", 2026-12-27).
      *
      * ⚠ [fmt] holds "rate channels frames part framesBefore" of what [into] holds, written last. A run stopped anywhere in here, or before
      * the caller marked the part as done, joins it again: [into] is trimmed back, and its end put back as it was before the mix ([tailOf]).
      */
-    fun appendPart(pcm: File, into: File, fmt: File, dropFrames: Int, fps: Int, part: Int) {
+    fun appendPart(pcm: File, into: File, fmt: File, firstFrame: Int, fps: Int, part: Int) {
         val bytes = pcm.readBytes()
         if (bytes.size < 20 || String(bytes, 0, 4, Charsets.US_ASCII) != "NMA1") return
         val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
@@ -250,28 +252,31 @@ object AudioMux {
         val rate = b.int
         val channels = b.int
         val frames = minOf(b.long, ((bytes.size - 20) / 4 / channels.coerceAtLeast(1)).toLong())
-        val drop = (rate.toLong() * dropFrames / fps.coerceAtLeast(1)).coerceAtMost(frames)
+        val perSecond = fps.coerceAtLeast(1)
+        val start = (rate.toLong() * firstFrame + perSecond / 2) / perSecond
         val was = runCatching { fmt.readText().trim().split(' ').map { it.toLong() } }.getOrDefault(emptyList())
         val held = (if (was.getOrNull(3) == part.toLong()) was.getOrNull(4) else was.getOrNull(2)) ?: 0L
-        val lap = minOf(drop, held)
+        val lap = (held - start).coerceIn(0L, frames)
         val frame = channels * 4
         val tail = tailOf(into)
         java.io.RandomAccessFile(into, "rw").use { f ->
             f.setLength(held * frame)
             if (lap > 0) {
-                val at = (held - lap) * frame
+                val at = start * frame
                 val end = readTail(tail, held, (lap * frame).toInt()) ?: ByteArray((lap * frame).toInt()).also {
                     f.seek(at); f.readFully(it)
                     writeTail(tail, held, it)
                 }
-                mixInto(end, bytes, 20 + ((drop - lap) * frame).toInt(), rate, channels)
+                mixInto(end, bytes, 20, rate, channels)
                 f.seek(at); f.write(end)
             }
-            f.seek(held * frame)
-            f.write(bytes, 20 + (drop * frame).toInt(), ((frames - drop) * frame).toInt())
+            // ⚠ A gap before it (the part before had no sound, or less of it) is silence; an old end past this part's is cut.
+            f.setLength((start + lap) * frame)
+            f.seek((start + lap) * frame)
+            f.write(bytes, 20 + (lap * frame).toInt(), ((frames - lap) * frame).toInt())
             f.fd.sync()
         }
-        fmt.writeText("$rate $channels ${held + frames - drop} $part $held")
+        fmt.writeText("$rate $channels ${start + frames} $part $held")
     }
 
     /** ⚠ Pure: [end]'s float32 samples fade out in a straight line, 1 to 0, and [next]'s from [at] on are added, whole after [FADE_IN_S]. */

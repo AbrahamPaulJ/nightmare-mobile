@@ -1247,6 +1247,7 @@ internal fun MaskToolbar(
                                     busy = busy,
                                     onInstall = { onInstallParser?.invoke() },
                                     onCancel = { onCancelParser?.invoke() },
+                                    detail = stringResource(R.string.parser_about),
                                     onDelete = { onDeleteParser?.invoke() },
                                 )
                             }

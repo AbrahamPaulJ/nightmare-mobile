@@ -5667,6 +5667,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 bytes = if (ok) IpAdapter.bytesOnDisk(ctx) else IpAdapter.bytesToFetch(ctx, a),
                 installed = ok,
                 onDisk = if (ok) IpAdapter.bytesOnDisk(ctx) else 0L,
+                sharedDisk = "ip_adapter",
                 progress = if (installing == CN_INSTALL_PREFIX + key) installProgress else null,
             )
         }
@@ -8007,6 +8008,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         nodeRanOn.remove(from)?.let { nodeRanOn[to] = it }
         nodeRanOn.remove(HexMossKnobs.mark(from))?.let { nodeRanOn[HexMossKnobs.mark(to)] = it }
         nodeRanOn.remove(FinishNow.mark(from))?.let { nodeRanOn[FinishNow.mark(to)] = it }
+        nodeRanOn.remove(variationMark(from))?.let { nodeRanOn[variationMark(to)] = it }
         nodeRanOn.remove(com.abrah.nightmare.npu.WanParts.mark(from))?.let { nodeRanOn[com.abrah.nightmare.npu.WanParts.mark(to)] = it }
         // ⚠ Asked before the looks themselves are renamed. The original above all: what a look took is counted from it.
         val looks = live.workflow.graph.nodes.filter { it.type == MediaOutputNode.name }.flatMap { postLooks.of(it.id)?.items.orEmpty() }
@@ -10954,7 +10956,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         val type = types[s.type]
         val runner = HexMossKnobs.marked(ranOn, s.id)
-        val p = HexMossKnobs.told(applyDefaults(type?.widgets.orEmpty(), s), runner)
+        val p = withRolledVariation(HexMossKnobs.told(applyDefaults(type?.widgets.orEmpty(), s), runner), ranOn, s.id)
         out += text(R.string.info_node) to (type?.titleFor(s)?.localizedTitle(getApplication()) ?: s.type)
         s.inputs["prompt"]?.node?.let { g.byId[it] }?.params?.let { HexMossKnobs.told(it, runner) }?.let { pp ->
             // ⭐ A row of its own (audit CK-B1), so the prompt that goes back to a flow is the one that was typed.
@@ -11178,7 +11180,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val s = order.lastOrNull { isSampler(it.type) && (reach == null || it.id in reach) }
             val type = s?.let { types[it.type] }
             val runner = s != null && HexMossKnobs.marked(ranOn, s.id)
-            val p = HexMossKnobs.told(s?.let { applyDefaults(type?.widgets.orEmpty(), it) }.orEmpty(), runner)
+            val p = HexMossKnobs.told(s?.let { withRolledVariation(applyDefaults(type?.widgets.orEmpty(), it), ranOn, it.id) }.orEmpty(), runner)
             val promptNode = s?.inputs?.get("prompt")?.node?.let { g.byId[it] }
             val prompt = promptNode?.params?.get("prompt").orEmpty()
             val negative = if (runner) "" else promptNode?.params?.get("negative").orEmpty()
@@ -12416,6 +12418,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val held = com.abrah.nightmare.npu.WanParts.mark(n.id)
             part?.coloursHeld?.let { nodeRanOn[held] = it.toString() } ?: nodeRanOn.remove(held)
             part?.finished?.let { nodeRanOn[FinishNow.mark(n.id)] = it } ?: nodeRanOn.remove(FinishNow.mark(n.id))
+            rolledVariationIn(n.detail)?.let { nodeRanOn[variationMark(n.id)] = it } ?: nodeRanOn.remove(variationMark(n.id))
         }
         // ⭐ Item 88: a node that counted steps teaches [RunProgress] its split, and the next node's clock starts now.
         val log = runLog

@@ -110,3 +110,8 @@ class Narrow320LooksRow : com.abrah.nightmare.canvas.LooksRowTest()
 @Config(qualifiers = "w384dp-h832dp-xxhdpi")
 class Narrow384LooksRow : com.abrah.nightmare.canvas.LooksRowTest()
 
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w320dp-h690dp-xxhdpi")
+class Narrow320ModelsTab : com.abrah.nightmare.ui.ModelsTabTest()

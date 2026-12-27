@@ -2968,7 +2968,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         /** ⭐ TG-046: a sampler's picture forming ([Executor.run]'s `onPreview`). */
         onPreview: (String, ByteArray) -> Unit = { _, _ -> },
         /**
-         * ⭐ Seeds to use THIS run instead of rolling, by node: `seed` and `fix_seed` (the Output node's Apply now,
+         * ⭐ Seeds to use THIS run instead of rolling, by node: `seed`, `fix_seed` and `subseed` (the Output node's Apply now,
          * which reruns on the last run's seeds so only the Output step works). Reported as rolled, so the run bar's
          * locks still find them; never written into the flow.
          */
@@ -3107,7 +3107,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             val fix = if (rollsFixSeed(n)) mapOf(com.abrah.nightmare.detail.Detailer.FIX_SEED to (rng.nextInt(Int.MAX_VALUE - 1) + 1).toString()) else emptyMap()
             val default = types[n.type]?.widgets?.firstOrNull { it.name == "seed" }?.default
             val seed = seedRoll(n.type, n.params["seed"], default, null, rng)?.let { mapOf("seed" to it.toString()) }.orEmpty()
-            n.copy(params = n.params + fix + seed)
+            val variation = if (rollsVariationSeed(types[n.type], n)) mapOf(SdSampler.SUBSEED to (rng.nextInt(Int.MAX_VALUE - 1) + 1).toString()) else emptyMap()
+            n.copy(params = n.params + fix + seed + variation)
         })
     }
 
@@ -3148,6 +3149,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         }
         val rolled = mutableMapOf<String, Int>()
         val rolledFix = mutableMapOf<String, Int>()
+        val rolledVariation = mutableMapOf<String, Int>()
         // ⭐ A Motion transfer run Android killed: the same flow, Run again, takes its seeds back so its kept parts
         // are found ([com.abrah.nightmare.npu.RunResume]). ⚠ Only when nothing else pinned this run's seeds.
         val resumable = com.abrah.nightmare.npu.RunResume.resumable(runnable.nodes)
@@ -3162,13 +3164,19 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // ⭐ The Fix seed rolls like the picture's ([com.abrah.nightmare.detail.Detailer.FIX_SEED], 0 = a new face
             // each Run), only while a fix is on: rolling it with no fix would make an unchanged flow full price.
             val pin = pinned[n.id].orEmpty()
-            @Suppress("NAME_SHADOWING")
-            val n = if (rollsFixSeed(n)) {
+            val fixed = if (rollsFixSeed(n)) {
                 val s = pin[com.abrah.nightmare.detail.Detailer.FIX_SEED]?.toIntOrNull()?.takeIf { it > 0 }
                     ?: (java.util.Random().nextInt(Int.MAX_VALUE - 1) + 1)
                 rolledFix[n.id] = s
                 n.copy(params = n.params + (com.abrah.nightmare.detail.Detailer.FIX_SEED to s.toString()))
             } else n
+            // ⭐ The variation seed too: its 0 was sent as the real seed 0, so every Run nudged the picture the same way.
+            @Suppress("NAME_SHADOWING")
+            val n = if (rollsVariationSeed(nodeTypes()[n.type], fixed)) {
+                val s = pin[SdSampler.SUBSEED]?.toIntOrNull()?.takeIf { it > 0 } ?: (java.util.Random().nextInt(Int.MAX_VALUE - 1) + 1)
+                rolledVariation[n.id] = s
+                fixed.copy(params = fixed.params + (SdSampler.SUBSEED to s.toString()))
+            } else fixed
             // ⚠ The default comes from the node's own type: two samplers declare
             // a `seed` widget and hardcoding one would read the wrong default.
             val seedDefault = nodeTypes()[n.type]?.widgets
@@ -3181,15 +3189,20 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         if (rolled.isNotEmpty()) {
             say("rolled seed: " + rolled.entries.joinToString { "${it.key}=${it.value}" })
         }
-        com.abrah.nightmare.npu.RunResume.begun(ctx, resumeKey, rolled, rolledFix, carriesOn = !freshNextTime, resumable = resumable)
+        com.abrah.nightmare.npu.RunResume.begun(ctx, resumeKey, rolled, rolledFix, rolledVariation, carriesOn = !freshNextTime, resumable = resumable)
         try {
         return executor.run(
             Graph(nodes),
-            onStart = onStart,
+            onStart = { id, type ->
+                RunWakeLock.moved("$id starts")
+                onStart(id, type)
+            },
             onPhase = onPhase,
             onValue = onValue,
             onPreview = onPreview,
             onProgress = { id, step, total ->
+                // ⭐ A long run keeps the CPU awake for as long as it moves, not for its first hour alone.
+                RunWakeLock.moved("$id $step/$total")
                 sink.progress(step to total)
                 onProgress(id, step, total)
             },
@@ -3238,7 +3251,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                     ""
                 }
                 val seeded = rolled[n.id]?.let { "seed $it  " }.orEmpty() +
-                    rolledFix[n.id]?.let { "fix seed $it  " }.orEmpty()
+                    rolledFix[n.id]?.let { "fix seed $it  " }.orEmpty() +
+                    rolledVariation[n.id]?.let { "variation seed $it  " }.orEmpty()
                 onNode(
                     if (seeded.isEmpty() && recipe.isEmpty()) n
                     else n.copy(detail = "$seeded${n.detail}$recipe")
@@ -3262,7 +3276,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         }
         } finally {
             // ⚠ However it ended (done, failed, cancelled): only a killed process, or finished frames, keeps the seeds.
-            if (hasClip) com.abrah.nightmare.npu.RunResume.ended(ctx, resumeKey, rolled, rolledFix)
+            if (hasClip) com.abrah.nightmare.npu.RunResume.ended(ctx, resumeKey, rolled, rolledFix, rolledVariation)
         }
     }
 

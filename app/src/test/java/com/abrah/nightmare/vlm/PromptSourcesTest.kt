@@ -189,6 +189,41 @@ class PromptSourcesTest {
         assertNull(PromptSources.copyIn(root, PromptSources.VL4B))
     }
 
+    /** ⭐ TG-079: an imported Klein 9B holds the catalogue's encoder, and only that very file counts. */
+    @Test
+    fun anImportsEncoderIsUsedWhenItIsThePublishedFile() {
+        val root = root()
+        val import = ModelCatalog.byId("flux2_klein_9b")!!.copy(id = "my_klein", label = "My Klein", isCustom = true)
+        val llm = File(root, "my_klein/llm.gguf")
+        sparseFile(llm, PromptSources.QWEN3_8B.bytes)
+        val published = PromptSources.ENDS.getValue(PromptSources.QWEN3_8B)
+        fun copy(ends: String?) = PromptSources.copyIn(root, PromptSources.QWEN3_8B, listOf(import)) { ends }
+        val c = copy(published)!!
+        assertEquals(llm, c.file)
+        assertEquals("named by the import", "My Klein", c.from)
+        // ⚠ The person's own file of that name and size: read for real, its ends are not the published ones.
+        assertNull(PromptSources.copyIn(root, PromptSources.QWEN3_8B, listOf(import)))
+        assertNull("unreadable", copy(null))
+        assertNull("another file's ends", copy(PromptSources.ENDS.getValue(PromptSources.VL8B)))
+        // The built-in's own copy names it first.
+        sparseFile(File(root, "flux2_klein_9b/llm.gguf"), PromptSources.QWEN3_8B.bytes)
+        assertEquals(ModelCatalog.byId("flux2_klein_9b")!!.label, copy(published)!!.from)
+        // A reference in the import's folder is followed, as in any other.
+        File(root, "my_klein2").mkdirs()
+        SharedFiles.writeRef(File(root, "my_klein2"), "llm.gguf", llm)
+        File(root, "flux2_klein_9b").deleteRecursively()
+        assertEquals(llm, PromptSources.copyIn(root, PromptSources.QWEN3_8B, listOf(import.copy(id = "my_klein2"))) { published }!!.file)
+        assertNull("one byte short", run { sparseFile(llm, PromptSources.QWEN3_8B.bytes - 1); copy(published) })
+    }
+
+    @Test
+    fun everyEncoderHasItsPublishedEnds() {
+        val files = PromptSources.ENCODERS.flatMap { listOfNotNull(it.llm, it.vision) }
+        assertEquals(files.toSet(), PromptSources.ENDS.keys)
+        assertEquals("no two the same", files.size, PromptSources.ENDS.values.toSet().size)
+        assertTrue(PromptSources.ENDS.values.all { it.matches(Regex("[0-9a-f]{32}")) })
+    }
+
     @Test
     fun aReferenceIsFollowed() {
         val root = root()

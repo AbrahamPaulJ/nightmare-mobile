@@ -1,0 +1,228 @@
+package com.abrah.nightmare.ui
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import com.abrah.nightmare.ContentFilter
+import com.abrah.nightmare.Family
+import com.abrah.nightmare.ImageCaption
+import com.abrah.nightmare.ImageTagger
+import com.abrah.nightmare.IpAdapter
+import com.abrah.nightmare.ModelCatalog
+import com.abrah.nightmare.MossSnapRef
+import com.abrah.nightmare.SnapRef
+import com.abrah.nightmare.goldenPath
+import com.abrah.nightmare.vlm.VisionDescriber
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * ⭐ The Models tab of 1.6.489 (the user, 2026-12-28): descriptions behind the (i), a category chooser for the tools, and the
+ * tools on this phone under Installed. ⚠ Through [ModelsScreen] and the words on it only, so each test also runs, and fails,
+ * on the screen as it was.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+open class ModelsTabTest {
+
+    @get:Rule(order = com.abrah.nightmare.FastIdle.OUTER)
+    val fastIdle = com.abrah.nightmare.FastIdle()
+
+    @get:Rule
+    val rule = createComposeRule()
+
+    private var deleted = 0
+
+    /** ⚠ State, as the view model's: a delete takes the row off the screen that is open. */
+    private val poseHere = mutableStateOf(true)
+
+    private fun tool(label: String, mb: Long, here: Boolean = false) = ToolRow(label, mb shl 20, installed = here, onDisk = if (here) mb shl 20 else 0L)
+
+    private fun video(spec: com.abrah.nightmare.ModelSpec, here: Boolean = false) = ModelRow(
+        spec = spec, build = spec.best, installed = here, selected = false, fetchBytes = spec.best!!.bytes, onDisk = if (here) spec.best!!.bytes else 0L,
+    )
+
+    /** Every tool there is; [here]: a pose detector and a ControlNet are on the phone. */
+    private fun models(kind: ModelKind? = null, here: Boolean = false, rows: List<ModelRow> = emptyList(), wans: List<ModelRow> = emptyList()) {
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    ModelsScreen(
+                        rows = rows, wans = wans, busy = false, error = null,
+                        onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        initialKind = kind,
+                        segmenter = tool("Segment Anything 2.1", 89),
+                        parser = tool("Auto Segmenter (ATR)", 105),
+                        pose = tool("Pose Detector (MoveNet)", 12, here && poseHere.value), onDeletePose = { deleted++; poseHere.value = false },
+                        interp = tool("Smooth motion (IFRNet)", 21),
+                        wholeBody = tool("Whole-body pose (DWPose)", 165),
+                        cutout = tool("Background Remover (BiRefNet)", 180),
+                        snapRef = tool(SnapRef.LABEL, 900),
+                        mossSnapRef = tool(MossSnapRef.LABEL, 900),
+                        detailer = tool("Face and hand detector (ADetailer)", 24),
+                        filter = tool(ContentFilter.LABEL, 23),
+                        depth = tool("Depth Estimator (Depth Anything V2 Small)", 95),
+                        describe = mapOf(
+                            ImageCaption to tool("Describe (Florence-2 PromptGen)", 270),
+                            ImageTagger to tool("Tags (WD ViT v3)", 380),
+                            VisionDescriber to tool("Smart describe (Qwen3-VL 4B)", 2700),
+                        ),
+                        controlnets = mapOf(
+                            "canny" to tool("Canny ControlNet", 354, here), "depth" to tool("Depth ControlNet", 354), "openpose" to tool("Openpose ControlNet", 354),
+                            "sdxl_canny" to tool("SDXL Canny ControlNet", 1200), "sdxl_depth" to tool("SDXL Depth ControlNet", 1200),
+                            "sdxl_openpose" to tool("SDXL Openpose ControlNet", 1200), "anima_vace" to tool("Anima ControlNet", 568),
+                        ) + IpAdapter.ADAPTERS.associate { IpAdapter.rowKey(it) to tool(IpAdapter.label(it), 900) },
+                    )
+                }
+            }
+        }
+    }
+
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    private fun capture(name: String) {
+        rule.waitForIdle()
+        com.github.takahirom.roborazzi.captureScreenRoboImage(goldenPath(this, name))
+    }
+
+    /** A: twelve lines off the card, all of them in the bubble, and what a person must read before Download still in sight. */
+    @Test
+    fun aDescriptionIsBehindTheInfoButton() {
+        models(ModelKind.VIDEO, wans = listOf(video(ModelCatalog.MINIMAX_H3), video(ModelCatalog.MINIMAX_H3_REF)))
+        capture("models-tab-video")
+        rule.onAllNodesWithText("Video with sound", substring = true).assertCountEquals(0)
+        rule.onAllNodesWithText("Powered by MiniMax H3").assertCountEquals(2)
+        rule.onAllNodesWithText("Not for use in the EU, the UK, South Korea or the US.").assertCountEquals(2)
+        val info = rule.onNodeWithContentDescription("About MiniMax H3 Reference")
+        info.assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        info.performClick()
+        rule.onNodeWithText("Video with sound that keeps the subject", substring = true).assertExists()
+        capture("models-tab-info-open")
+    }
+
+    /** A: a card that is installed has nothing left to accept. */
+    @Test
+    fun theLicenceLineGoesOnceItIsInstalled() {
+        models(ModelKind.VIDEO, wans = listOf(video(ModelCatalog.MINIMAX_H3, here = true)))
+        rule.onNodeWithContentDescription("About MiniMax H3").assertExists()
+        rule.onAllNodesWithText("Not for use in the EU", substring = true).assertCountEquals(0)
+    }
+
+    /** A: a family's page says what it is behind the (i) too; the free space stays on it. */
+    @Test
+    fun aFamilysPageKeepsOnlyItsFreeSpace() {
+        models(rows = listOf(video(ModelCatalog.all.first { it.family == Family.ANIMA_DIT && it.builds.isNotEmpty() })))
+        rule.onNodeWithText("Family: All families").performClick()
+        rule.onAllNodesWithText("Anima").onFirst().performClick()
+        capture("models-tab-family-page")
+        rule.onAllNodesWithText("About 3.2 GB.", substring = true).assertCountEquals(0)
+        rule.onNodeWithText("Needs about 7.5 GB free while it installs.").assertExists()
+        rule.onNodeWithContentDescription("About Anima").performClick()
+        rule.onNodeWithText("About 3.2 GB.", substring = true).assertExists()
+    }
+
+    /** B: the chooser counts each category and leaves only its tools on the list. */
+    @Test
+    fun aCategoryLeavesOnlyItsTools() {
+        models(ModelKind.TOOLS)
+        capture("models-tab-tools")
+        rule.onNodeWithText("Category: All tools").performClick()
+        capture("models-tab-tools-menu")
+        rule.onNodeWithText("Masks and cutouts").performClick()
+        rule.onNodeWithText("Category: Masks and cutouts").assertExists()
+        for (l in listOf("Segment Anything 2.1", "Auto Segmenter (ATR)", "Background Remover (BiRefNet)")) rule.onNodeWithText(l).assertExists()
+        rule.onAllNodesWithText("Pose Detector (MoveNet)").assertCountEquals(0)
+        capture("models-tab-tools-masks")
+    }
+
+    /** C: closed at first, how many and how much on its header; open, the same cards with the same Delete, which asks. */
+    @Test
+    fun toolsOnThePhoneAreListedUnderInstalled() {
+        models(rows = listOf(video(ModelCatalog.all.first { it.builds.isNotEmpty() }, here = true)), here = true)
+        capture("models-tab-installed-tools")
+        rule.onNodeWithText("Installed (1)").assertExists()
+        rule.onAllNodesWithText("Pose Detector (MoveNet)").assertCountEquals(0)
+        rule.onNodeWithText("Installed tools (2) · 366 MB").performClick()
+        rule.onNodeWithText("Canny ControlNet").assertExists()
+        rule.onAllNodesWithText("Smooth motion (IFRNet)").assertCountEquals(0)
+        rule.onNodeWithText("Installed · 12 MB").assertExists()
+        capture("models-tab-installed-tools-open")
+        rule.onAllNodes(hasContentDescription("More"))[1].performClick()
+        rule.onNodeWithText("Delete").performClick()
+        assertEquals("it asks first", 0, deleted)
+        rule.onNodeWithText("Delete Pose Detector (MoveNet)?").assertExists()
+        rule.onAllNodesWithText("Delete").onFirst().performClick()
+        assertEquals(1, deleted)
+        // ⭐ Still open, and the header counts what is left.
+        rule.onNodeWithText("Installed tools (1) · 354 MB").assertExists()
+        rule.onNodeWithText("Canny ControlNet").assertExists()
+        rule.onAllNodesWithText("Pose Detector (MoveNet)").assertCountEquals(0)
+    }
+
+    /** C: a search and a family's page are about something else: the row is on neither. */
+    @Test
+    fun aSearchAndAFamilysPageDoNotShowTheRow() {
+        models(rows = listOf(video(ModelCatalog.all.first { it.family == Family.ANIMA_DIT && it.builds.isNotEmpty() }, here = true)), here = true)
+        rule.onNodeWithText("Installed tools (2) · 366 MB").assertExists()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("anima")
+        rule.onAllNodesWithText("Installed tools", substring = true).assertCountEquals(0)
+        rule.onNodeWithContentDescription("Clear the search").performClick()
+        rule.onNodeWithText("Installed tools (2) · 366 MB").assertExists()
+        rule.onNodeWithText("Family: All families").performClick()
+        rule.onAllNodesWithText("Anima").onFirst().performClick()
+        rule.onNodeWithContentDescription("About Anima").assertExists()
+        rule.onAllNodesWithText("Installed tools", substring = true).assertCountEquals(0)
+    }
+
+    /** ⚠ Auto Segmenter's card had Segment Anything's words, Smart describe's Florence's: every tool explains itself. */
+    @Test
+    fun autoSegmenterHasItsOwnText() {
+        models(ModelKind.TOOLS)
+        rule.onNodeWithContentDescription("About Auto Segmenter (ATR)").performClick()
+        rule.onNodeWithText("Enable auto mask", substring = true).assertExists()
+    }
+
+    @Test
+    fun smartDescribeHasItsOwnText() {
+        models(ModelKind.TOOLS)
+        rule.onNodeWithText("Category: All tools").performClick()
+        rule.onNodeWithText("Prompt from a picture").performClick()
+        rule.onNodeWithContentDescription("About Smart describe (Qwen3-VL 4B)").performClick()
+        rule.onNodeWithText("Qwen3-VL 4B (Apache 2.0)", substring = true).assertExists()
+    }
+
+    /** C: every model deleted, the tools left behind: that is when nobody saw them. */
+    @Test
+    fun theyShowWithNoModelInstalled() {
+        models(rows = listOf(video(ModelCatalog.all.first { it.builds.isNotEmpty() })), here = true)
+        rule.onAllNodesWithText("Installed (", substring = true).assertCountEquals(0)
+        rule.onNodeWithText("Installed tools (2) · 366 MB").assertExists()
+    }
+
+    /** ⚠ The control: no tool on the phone, no row. */
+    @Test
+    fun noToolNoRow() {
+        models(rows = listOf(video(ModelCatalog.all.first { it.builds.isNotEmpty() })))
+        rule.onAllNodesWithText("Installed tools", substring = true).assertCountEquals(0)
+    }
+}

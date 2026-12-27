@@ -131,4 +131,51 @@ class PromptTokensTest {
         PromptTokens.Budget.ANIMA,
         PromptTokens.budgetFor(graph(Node("s", "anima.sample", inputs = sources("prompt" to "p"))), "p"),
     )
+
+    private fun withAnimaSelected(check: () -> Unit) {
+        // ⚠ By reflection: [SelectedModel.set] wants a Context, and this is a plain JVM test.
+        val id = SelectedModel::class.java.getDeclaredField("id").apply { isAccessible = true }
+        val before = SelectedModel.id
+        id.set(SelectedModel, ModelCatalog.builtIn.first { it.family == Family.ANIMA }.id)
+        try { check() } finally { id.set(SelectedModel, before) }
+    }
+
+    /** ⚠ A tester's Lyrics said `976/512` in red: Anima's budget, from the top bar. Lyrics and Score are the Music node's own. */
+    @Test fun theMusicNodesOwnWordsHaveNoCount() = withAnimaSelected {
+        val music = Node("m", "music.sample", inputs = sources("prompt" to "p"))
+        assertNull(PromptTokens.budgetFor(graph(music), "m"))
+        assertNull("wired to its Output", PromptTokens.budgetFor(graph(music, Node("o", "core.output", inputs = sources("media" to "m"))), "m"))
+    }
+
+    @Test fun aPromptIntoMusicHasNoCount() = withAnimaSelected {
+        assertNull(PromptTokens.budgetFor(graph(Node("m", "music.sample", inputs = sources("prompt" to "p"))), "p"))
+    }
+
+    /** ⭐ Shared with a picture: the picture's sampler is the one that cuts. */
+    @Test fun aPromptIntoMusicAndAPictureCountsForThePicture() = withAnimaSelected {
+        val both = graph(
+            Node("m", "music.sample", inputs = sources("prompt" to "p")),
+            Node("s", "sdxl.sample", inputs = sources("prompt" to "p")),
+        )
+        assertEquals(PromptTokens.Budget.CLIP, PromptTokens.budgetFor(both, "p"))
+    }
+
+    /** ⚠ The same fall-through: a video node's part prompts, and a node whose PICTURE goes into an image sampler. */
+    @Test fun aVideoNodesPartPromptsHaveNoCount() = withAnimaSelected {
+        for (type in WAN_TYPES) {
+            val g = graph(
+                Node("w", type, inputs = sources("prompt" to "p")),
+                Node("s", "sdxl.sample", inputs = sources("image" to "w")),
+            )
+            assertNull(type, PromptTokens.budgetFor(g, "w"))
+        }
+    }
+
+    @Test fun aPromptThatFeedsNothingFollowsTheSelectedModel() = withAnimaSelected {
+        assertEquals(PromptTokens.Budget.ANIMA, PromptTokens.budgetFor(graph(), "p"))
+    }
+
+    @Test fun aPromptIntoAnImageSamplerIgnoresTheSelectedModel() = withAnimaSelected {
+        assertEquals(PromptTokens.Budget.CLIP, PromptTokens.budgetFor(graph(Node("s", "sdxl.sample", inputs = sources("prompt" to "p"))), "p"))
+    }
 }

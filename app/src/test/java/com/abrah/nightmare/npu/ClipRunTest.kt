@@ -49,6 +49,9 @@ class ClipRunTest {
     private var reachable = true
     private var relaunches = 0
     private var onVideo: (raw: File) -> Unit = {}
+    private var onSteps: ((Ops.Progress) -> Unit) -> Unit = {}
+    /** What the engine answers instead of the [seeds]' newest clip, or null for the clip. */
+    private var instead: () -> Ops.Result<Ops.Clip>? = { null }
     /** Frames the engine says it made beyond the ones in its file. */
     private var tooMany = 0
 
@@ -70,6 +73,8 @@ class ClipRunTest {
                 val pcm = File("$out.pcm").takeIf { sampleMethod == "euler" }?.apply {
                     writeBytes(ByteBuffer.allocate(20 + 4 * 480).order(ByteOrder.LITTLE_ENDIAN).put("NMA1".toByteArray()).putInt(48000).putInt(1).putLong(480).array())
                 }
+                instead()?.let { return it }
+                onSteps(onProgress)
                 onVideo(File(out))
                 return Ops.Result.Ok(Ops.Clip(out, frames + tooMany, width, height, fps, 1L, audioPath = pcm?.path))
             }
@@ -83,6 +88,7 @@ class ClipRunTest {
         RunResume.clear(ctx)
         DeviceProbe.measuredForTest(null)
         process(null)
+        BackendProcess.exitForTest(null, null)
     }
 
     private fun process(p: Process?) = BackendProcess::class.java.getDeclaredField("process").run { isAccessible = true; set(BackendProcess, p) }
@@ -101,6 +107,27 @@ class ClipRunTest {
     }
 
     private fun promised() = warned.any { "frames are kept for a day" in it }
+
+    /**
+     * ⭐ The hold on the CPU was one hour for a whole Run, and a clip in parts takes longer: with the screen off the phone slept in the
+     * middle of it. ⚠ An engine that hangs says its last step over and over: that is no progress, and the phone may sleep.
+     */
+    @Test
+    fun aLongClipKeepsTheCpuAwakeWhileItMovesAndAHungOneDoesNot() {
+        com.abrah.nightmare.RunWakeLock.resetForTest()
+        fun minutes(n: Long) = org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(n))
+        val held = mutableListOf<Boolean>()
+        onSteps = { tell ->
+            for (s in 1..3) { minutes(50); tell(Ops.Progress(s, 4, 0L)) }
+            minutes(50)
+            held += com.abrah.nightmare.RunWakeLock.heldForTest()
+            repeat(3) { tell(Ops.Progress(3, 4, 0L)); minutes(5) }
+            held += com.abrah.nightmare.RunWakeLock.heldForTest()
+        }
+        run()
+        assertEquals("200 minutes in and moving, then over an hour at one step", listOf(true, false), held)
+        assertFalse("given back at the end", com.abrah.nightmare.RunWakeLock.heldForTest())
+    }
 
     @Test
     fun aRunThatStopsBeforeTheClipLeavesItsFramesToTheNext() {
@@ -174,6 +201,63 @@ class ClipRunTest {
         } finally {
             dit.parentFile!!.deleteRecursively()
         }
+    }
+
+    /** A clip in three parts with a random seed, whose engine gives [answer] in part 3; then Run again. The seeds each Run asked for. */
+    private fun stoppedInPartThree(answer: () -> Ops.Result<Ops.Clip>): Pair<List<Long>, List<Long>> {
+        val w = flow(params = mapOf(WanParts.PARTS to "3"))
+        instead = { if (seeds.size == 3) answer() else null }
+        run(w)
+        val first = seeds.toList()
+        firstSaid = warned.toList()
+        instead = { null }
+        run(w)
+        return first to seeds.drop(first.size)
+    }
+
+    private var firstSaid = emptyList<String>()
+
+    private fun exited(byApp: Boolean) {
+        val p = ProcessBuilder("java", "-version").start().also { it.waitFor() }
+        BackendProcess.exitForTest(p, BackendProcess.Exit(if (byApp) 143 else 137, 0L, byApp, System.identityHashCode(p)))
+    }
+
+    /** ⭐ Android kills the engine before it kills the app, and only the app's death kept the seed: an hour of parts was made again. */
+    @Test
+    fun anEngineKilledInPartThreeGoesOnFromPartThree() {
+        val (first, second) = stoppedInPartThree { exited(byApp = false); Ops.Result.Err(-1, "EOFException: no message") }
+        assertEquals(3, first.size)
+        assertEquals("part 3 alone, with its own seed", listOf(first[0] + 2), second)
+        assertTrue("$firstSaid", firstSaid.any { "2 of 3 parts are made" in it })
+        // ⚠ The clip is whole and waits for its encode; once it is out the next Run rolls again ([ClipFramesTest]).
+        assertTrue(promised())
+    }
+
+    /** ⚠ An engine this app stopped, and a refusal (the person must change something), begin again with a new seed, as before. */
+    @Test
+    fun aRefusalOrAStoppedEngineBeginsAgain() {
+        val (first, second) = stoppedInPartThree { Ops.Result.Err(200, "generate_video failed") }
+        assertEquals(3, second.size)
+        assertNotEquals(first[0], second[0])
+        clean(); seeds.clear()
+        val (third, fourth) = stoppedInPartThree { exited(byApp = true); Ops.Result.Err(-1, "EOFException: no message") }
+        assertEquals(3, fourth.size)
+        assertNotEquals(third[0], fourth[0])
+    }
+
+    /** ⚠ The Run that goes on is cancelled: its kept seed goes with it, as a Cancel's always does. */
+    @Test
+    fun aCancelAfterTheEngineDiedBeginsAgain() {
+        val w = flow(params = mapOf(WanParts.PARTS to "3"))
+        instead = { if (seeds.size == 2) { exited(byApp = false); Ops.Result.Err(-1, "EOFException: no message") } else null }
+        run(w)
+        instead = { throw kotlinx.coroutines.CancellationException("Cancel") }
+        runCatching { run(w) }
+        assertEquals("the second Run went on at part 2", seeds[0] + 1, seeds[2])
+        instead = { null }
+        run(w)
+        assertEquals(6, seeds.size)
+        assertNotEquals(seeds[0], seeds[3])
     }
 
     /** ⭐ A saved flow may hold a size from before Turbo had a lowest one: Run raises it, in its shape. */
