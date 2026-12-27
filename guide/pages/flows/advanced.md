@@ -39,6 +39,14 @@ the tile shows a plain figure in shades of grey instead of coloured lines. It is
 use, and needs an 8 Gen 2 or newer (experimental below the 8 Elite). It goes together with a [character
 picture](character.md): that character, in this pose.
 
+On Anima (text to image) a switch under the poses, **Keep the person's body**, keeps your person's own build: the person
+is drawn once without the pose, measured, and the pose is drawn with those measures. Another pose with the same prompt
+and seed skips the first drawing. If the body cannot be measured, the plain figure is used and the run log says so. It
+needs DWPose, the Auto Segmenter and Segment Anything 2.1 (about 286 MB together, less if you have some of them).
+
+If your prompt says nothing about the direction, the app adds "facing the viewer, looking at viewer" for a ready pose. Info
+shows it, and your prompt stays as you typed it.
+
 ## IP-Adapter
 
 IP-Adapter works the same way: on when it has a picture, off when it has none. Tap the **IP-Adapter** line, pick
