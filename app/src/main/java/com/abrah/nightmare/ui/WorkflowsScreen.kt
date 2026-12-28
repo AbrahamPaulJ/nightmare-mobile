@@ -324,24 +324,11 @@ private fun RecipeCard(
                 Icon(recipeIcon(r.id), contentDescription = null, tint = MaterialTheme.studio.accentText.copy(alpha = fade), modifier = Modifier.size(24.dp))
             }
             if (tile) androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val name = r.labelRes?.let { stringResource(it) } ?: r.label
-                    Text(
-                        name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = fade),
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    InfoBubble(name, r.aboutOn(caps)?.let { stringResource(it) } ?: r.about)
-                }
-                androidx.compose.foundation.layout.FlowRow(
-                    Modifier.padding(top = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (r.minArch > 68) Badge(flowChipLabel(r, caps))
-                    // ⚠ No section badge: the section is the card around this one (its heading).
-                }
+            val name = r.labelRes?.let { stringResource(it) } ?: r.label
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = fade))
+                // ⚠ No section badge: the section is the card around this one (its heading). ⚠ No empty row either: the name stood above its (i).
+                if (r.minArch > 68) androidx.compose.foundation.layout.Box(Modifier.padding(top = 6.dp)) { Badge(flowChipLabel(r, caps)) }
                 if (r.costRes != null) Text(
                     stringResource(r.costRes),
                     style = MaterialTheme.typography.bodySmall,
@@ -368,6 +355,8 @@ private fun RecipeCard(
                     )
                 }
             }
+            // ⭐ One column of (i)s down the list, directly left of Open.
+            InfoBubble(name, r.aboutOn(caps)?.let { stringResource(it) } ?: r.about, Modifier.padding(end = if (ok) 8.dp else 0.dp))
             // ⭐ On the name's row at every width, as Use on a model's card (2026-12-28: under the name it left room for three flows).
             if (ok) OpenFlow(onOpen, wordsFit)
         }

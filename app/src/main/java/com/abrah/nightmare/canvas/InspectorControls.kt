@@ -1676,20 +1676,11 @@ internal fun SwapFlowDialog(
                 Text(stringResource(R.string.swap_flow_note), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 for (f in flows) {
                     val r = f.recipe
-                    Surface(
-                        onClick = { if (!f.current) onPick(r) },
-                        shape = RoundedCornerShape(12.dp),
+                    com.abrah.nightmare.ui.ChoiceWithInfo(
+                        (r.labelRes?.let { stringResource(it) } ?: r.label) + if (f.current) "  ·  " + stringResource(R.string.swap_flow_current) else "",
+                        r.aboutOn()?.let { stringResource(it) } ?: r.about,
                         color = if (f.current) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                            com.abrah.nightmare.ui.NameWithInfo(
-                                (r.labelRes?.let { stringResource(it) } ?: r.label) +
-                                    if (f.current) "  ·  " + stringResource(R.string.swap_flow_current) else "",
-                                r.aboutOn()?.let { stringResource(it) } ?: r.about,
-                            )
-                        }
-                    }
+                    ) { if (!f.current) onPick(r) }
                 }
             }
         },

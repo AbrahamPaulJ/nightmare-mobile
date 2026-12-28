@@ -542,16 +542,7 @@ fun ModelsScreen(
                     // use THIS one" — so Use on Z-Image offered Inpaint, which
                     // Z-Image has no type for. Reported 2026-09-20.
                     for (r in p.offer) {
-                        Surface(
-                            onClick = { onConfirmUse(p.spec, r) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                NameWithInfo(r.labelRes?.let { stringResource(it) } ?: r.label, r.aboutOn()?.let { stringResource(it) } ?: r.about)
-                            }
-                        }
+                        ChoiceWithInfo(r.labelRes?.let { stringResource(it) } ?: r.label, r.aboutOn()?.let { stringResource(it) } ?: r.about) { onConfirmUse(p.spec, r) }
                     }
                     // ⚠⚠ No "Keep the flow on the canvas" row: removed for good by the user,
                     // 2026-10-11 (it went 2026-10-10, came back on one user's report, and went

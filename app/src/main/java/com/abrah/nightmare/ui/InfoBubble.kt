@@ -118,16 +118,36 @@ internal class BesideAnchor(private val margin: Int, private val clear: Int = 0,
     }
 }
 
-/** ⭐ A setting's name with its (i) right after it. The name wraps before it pushes the (i) away. */
+/**
+ * ⭐ A setting's name with its (i) right after it. The name wraps before it pushes the (i) away.
+ * [column]: a row of a LIST, whose (i)s stand under each other at the right edge and the name has the rest (Abraham, 2026-12-28: "just align
+ * them all right"). ⚠ Not for a name that stands alone: there the (i) belongs beside the word.
+ */
 @Composable
-fun NameWithInfo(name: String, info: String?, modifier: Modifier = Modifier, enabled: Boolean = true, small: Boolean = false, style: androidx.compose.ui.text.TextStyle? = null) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+fun NameWithInfo(
+    name: String, info: String?, modifier: Modifier = Modifier, enabled: Boolean = true, small: Boolean = false,
+    style: androidx.compose.ui.text.TextStyle? = null, column: Boolean = false,
+) {
+    Row(if (column) modifier.fillMaxWidth() else modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(
             name, style = style ?: if (small) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
             color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = Modifier.weight(1f, fill = column),
         )
         if (!info.isNullOrBlank()) InfoBubble(name, info)
+    }
+}
+
+/** ⭐ One choice of a window's list (the Use window, the change of flow): a tap anywhere on it chooses, its (i) at the right edge only explains. */
+@Composable
+internal fun ChoiceWithInfo(name: String, info: String?, color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.surfaceVariant, onClick: () -> Unit) {
+    androidx.compose.material3.Surface(
+        onClick = onClick, shape = androidx.compose.foundation.shape.RoundedCornerShape(Radius.control), color = color, modifier = Modifier.fillMaxWidth(),
+    ) {
+        // ⚠ 4 dp at the end: the (i) brings 11 of its own.
+        Row(Modifier.heightIn(min = 48.dp).padding(start = 14.dp, end = Space.xs, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            NameWithInfo(name, info, column = true)
+        }
     }
 }
 

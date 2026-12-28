@@ -1121,14 +1121,7 @@ internal fun AddonCard(
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
                     // ⭐ What it is, behind the (i) (the user, 2026-12-28: "huge text like this is annoying").
                     val about = detail?.takeIf { it.isNotBlank() }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            title, style = MaterialTheme.typography.titleMedium,
-                            color = if (unsupportedNote != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (about != null) InfoBubble(title, about)
-                    }
+                    NameWithInfo(title, about, enabled = unsupportedNote == null, style = MaterialTheme.typography.titleMedium, column = true)
                     if (badges.isNotEmpty()) {
                         FlowRow(
                             Modifier.padding(top = 6.dp),

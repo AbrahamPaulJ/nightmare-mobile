@@ -1774,7 +1774,7 @@ fun UpscalePicker(
                     val upscalerAbout = u.spec.aboutRes?.let { stringResource(it) } ?: u.spec.about
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            NameWithInfo(upscalerLabel, upscalerAbout)
+                            NameWithInfo(upscalerLabel, upscalerAbout, column = true)
                             // ⭐ GitHub #189: the model behind the button, as Settings names it.
                             if (u.slot != null) {
                                 Text(
