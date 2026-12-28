@@ -17,47 +17,71 @@ index 22b26da..29661c2 100644
          return EXIT_SUCCESS;
 diff --git a/examples/cli/nmdecode.h b/examples/cli/nmdecode.h
 new file mode 100644
-index 0000000..2de1653
+index 0000000..2c00ab9
 --- /dev/null
 +++ b/examples/cli/nmdecode.h
-@@ -0,0 +1,40 @@
-+// nightmare, test builds only: `sd-cli nmdecode <wan21|qwen21> <vae file> <latent, raw f32> <w> <h> <HTP0|CPU> <out, raw f32> [times]`:
-+// one stored latent through the full decoder and nothing else, so no diffusion model is needed.
+@@ -0,0 +1,64 @@
++// nightmare, test builds only: `sd-cli nmdecode <encode|decode> <wan21|qwen21|flux1> <vae file> <in> <w> <h> <HTP0|CPU> <out> [times]`:
++// one picture (planar RGB, raw f32 of -1 to 1, w x h) into a latent, or that latent through the full decoder. No diffusion model is needed.
 +#pragma once
++#include <unistd.h>
 +#include <cstdio>
 +#include <fstream>
-+#include <unistd.h>
++#include "model/vae/auto_encoder_kl.hpp"
 +#include "model/vae/wan_vae.hpp"
 +#include "model_manager.h"
 +
-+static int nm_decode(int argc, const char* argv[]) {
-+    if (argc < 9) { printf("nmdecode: arguments\n"); return 2; }
-+    const bool qwen = std::string(argv[2]) == "qwen21";
-+    const int64_t w = atoi(argv[5]), h = atoi(argv[6]), c = qwen ? 64 : 16;
-+    const SDVersion version = qwen ? VERSION_QWEN_IMAGE_2_1 : VERSION_WAN2;
-+    std::vector<float> in((size_t)(w * h * c));
-+    std::ifstream f(argv[4], std::ios::binary);
-+    if (!f.read((char*)in.data(), in.size() * 4)) { printf("nmdecode: the latent is too short\n"); return 2; }
-+    ggml_backend_t backend = std::string(argv[7]) == "CPU" ? sd_backend_cpu_init() : ggml_backend_init_by_name(argv[7], nullptr);
-+    if (!backend) { printf("nmdecode: no %s\n", argv[7]); return 3; }
-+    ModelLoader loader;
-+    if (!loader.init_from_file(argv[3], "first_stage_model.")) { printf("nmdecode: cannot read the file\n"); return 3; }
-+    auto manager = std::make_shared<ModelManager>();
-+    auto vae     = std::make_shared<WAN::WanVAERunner>(backend, loader.get_tensor_storage_map(), "first_stage_model", true, version, manager);
-+    vae->set_conv2d_direct_enabled(true);
++struct NmWan : WAN::WanVAERunner {
++    using WAN::WanVAERunner::WanVAERunner;
++    sd::Tensor<float> nm(int t, const sd::Tensor<float>& z, bool d) { return _compute(t, z, d); }
++};
++struct NmKl : AutoEncoderKL {
++    using AutoEncoderKL::AutoEncoderKL;
++    sd::Tensor<float> nm(int t, const sd::Tensor<float>& z, bool d) { return _compute(t, z, d); }
++};
++
++template <typename V>
++static int nm_run(V& vae, std::shared_ptr<ModelManager> manager, ModelLoader& loader, ggml_backend_t backend, const char* argv[], int times) {
++    const bool dec = std::string(argv[2]) == "decode", qwen = std::string(argv[3]) == "qwen21";
++    const int64_t f = qwen ? 16 : 8, w = atoi(argv[6]) / (dec ? f : 1), h = atoi(argv[7]) / (dec ? f : 1), c = dec ? (qwen ? 64 : 16) : 3, C = dec ? c : (qwen ? 4 : 3);
++    vae.set_conv2d_direct_enabled(true);
 +    if (!manager->set_loader(loader) ||
-+        !manager->register_runner_params(ModelComponent::VAE, *vae, ModelManager::ResidencyMode::ParamBackend, backend, backend) ||
++        !manager->register_runner_params(ModelComponent::VAE, vae, ModelManager::ResidencyMode::ParamBackend, backend, backend) ||
 +        !manager->validate_registered_tensors()) { printf("nmdecode: the weights do not fit\n"); return 3; }
++    std::vector<float> in((size_t)(w * h * C), 1.0f);  // Qwen's fourth channel: opaque
++    std::ifstream file(argv[5], std::ios::binary);
++    if (!file.read((char*)in.data(), w * h * c * 4)) { printf("nmdecode: the input is too short\n"); return 2; }
 +    auto z = sd::Tensor<float>::from_vector(in);
-+    z.reshape_({w, h, 1, c});
-+    for (int i = 0; i < (argc > 9 ? atoi(argv[9]) : 1); i++) {
++    z.reshape_({w, h, C, 1});
++    for (int i = 0; i < times; i++) {
 +        const int64_t t0 = ggml_time_ms();
-+        auto out = vae->_compute(atoi(getenv("NM_THREADS") ? getenv("NM_THREADS") : "4"), z, true);
-+        if (out.empty()) { printf("nmdecode: the decode failed\n"); return 4; }
-+        printf("nmdecode: %s %lldx%lld on %s, %.2f s, %lldx%lldx%lldx%lld\n", argv[2], (long long)w, (long long)h, argv[7], (ggml_time_ms() - t0) / 1000.0,
-+               (long long)out.shape()[0], (long long)out.shape()[1], (long long)out.shape()[2], (long long)out.shape()[3]);
-+        std::ofstream(argv[8], std::ios::binary).write((const char*)out.data(), out.numel() * 4);
++        auto out         = vae.nm(getenv("NM_THREADS") ? atoi(getenv("NM_THREADS")) : 4, z, dec);
++        if (out.empty()) { printf("nmdecode: it failed\n"); return 4; }
++        printf("nmdecode: %s %s on %s, %.2f s,", argv[2], argv[3], argv[8], (ggml_time_ms() - t0) / 1000.0);
++        for (int64_t n : out.shape()) printf(" %lld", (long long)n);
++        printf("\n");
++        // the mean alone of an encoder that gives mean and variance; the picture without a fourth channel
++        std::ofstream(argv[9], std::ios::binary).write((const char*)out.data(), out.shape()[0] * out.shape()[1] * (dec ? 3 : qwen ? 64 : 16) * 4);
 +    }
 +    fflush(stdout);
 +    _exit(0);
++}
++
++static int nm_decode(int argc, const char* argv[]) {
++    if (argc < 10) { printf("nmdecode: arguments\n"); return 2; }
++    const std::string kind = argv[3];
++    ggml_backend_t backend = std::string(argv[8]) == "CPU" ? sd_backend_cpu_init() : ggml_backend_init_by_name(argv[8], nullptr);
++    if (!backend) { printf("nmdecode: no %s\n", argv[8]); return 3; }
++    ModelLoader loader;
++    const std::string P = "first_stage_model";
++    if (kind == "flux1" ? !loader.init_from_file_and_convert_name(argv[4], "vae.", VERSION_FLUX) : !loader.init_from_file(argv[4], P + ".")) { printf("nmdecode: cannot read the file\n"); return 3; }
++    const int times = argc > 10 ? atoi(argv[10]) : 1;
++    const bool dec  = std::string(argv[2]) == "decode";
++    auto manager    = std::make_shared<ModelManager>();
++    if (kind == "flux1") {
++        NmKl v(backend, loader.get_tensor_storage_map(), P, dec, false, VERSION_FLUX, manager);
++        return nm_run(v, manager, loader, backend, argv, times);
++    }
++    NmWan v(backend, loader.get_tensor_storage_map(), P, dec, kind == "qwen21" ? VERSION_QWEN_IMAGE_2_1 : VERSION_WAN2, manager);
++    return nm_run(v, manager, loader, backend, argv, times);
 +}
