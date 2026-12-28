@@ -35,6 +35,9 @@ val keystoreProps = Properties().apply {
 android {
     namespace = "com.abrah.nightmare"
     // Compose 1.13 refuses anything under 37.1 (measured 2026-12-28). It changes nothing on the phone.
+    // The compiler of libnmqnn, libnmjs and libnmmp3, named so that a new Android Gradle plugin
+    // cannot change it: 9.4 would take NDK 28.2 (clang 19), 1.6.491 was built with this one (clang 18).
+    ndkVersion = "27.0.12077973"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }
