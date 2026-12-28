@@ -221,11 +221,31 @@ class DitRouteTest {
         }
     }
 
+    /** ⭐ MiniMax H3 Image: INT8 is Auto's on the 8 Elite, where its pictures were looked at, and a pick on v75 and v81. An import of it has no such row. */
+    @Test
+    fun h3ImageInt8IsAutosOnlyWhereMeasured() {
+        val m = ModelCatalog.byId("minimax_h3_image")!!
+        for ((arch, soc) in listOf(75 to "SM8650", 79 to "SM8750", 81 to "SM8850")) {
+            val c = s25.copy(arch = arch, soc = soc)
+            DitRoute.setForTest(emptyMap())
+            assertTrue("$soc: the row", RunOn.NPU_INT8 in DitRoute.rows(m))
+            assertEquals("$soc: it can be picked", null, DitRoute.whyNot(m, RunOn.NPU_INT8, c))
+            assertEquals("$soc: Auto", arch == 79, DitRoute.int8(m, c))
+            assertEquals("$soc: its launch", if (arch == 79) mapOf(BackendProcess.W8A8_KEY to "1") else emptyMap<String, String>(), BackendProcess.hmxEnv(m, c))
+            DitRoute.setForTest(mapOf(m.id to RunOn.NPU_INT8))
+            assertEquals("$soc: the pick, with no other family's switch", mapOf(BackendProcess.W8A8_KEY to "1"), BackendProcess.hmxEnv(m, c))
+            DitRoute.setForTest(mapOf(m.id to RunOn.NPU))
+            assertEquals("$soc: 16-bit by hand", false, DitRoute.int8(m, c))
+        }
+        DitRoute.setForTest(emptyMap())
+        assertTrue("an import", RunOn.NPU_INT8 !in DitRoute.rows(m.copy(id = "custom_h3")))
+    }
+
     /** ⭐ FLUX.3 Klein and Fibo 2.0: the row is there, Auto is INT8 only on the 8 Elite, for the two with measured pairs, and INT8 fuses their blocks. */
     @Test
     fun flux3AndFiboInt8IsAPickAndAutosWhereMeasured() {
         val keys = mapOf("flux3_klein" to BackendProcess.FLUX3_FUSED_KEY, "fibo2_edit_turbo" to BackendProcess.FIBO2_FUSED_KEY, "fibo2_dev" to BackendProcess.FIBO2_FUSED_KEY)
-        assertEquals(DitRoute.INT8_PICKS, keys.keys)
+        assertEquals(DitRoute.INT8_PICKS - "minimax_h3_image", keys.keys)
         for ((id, key) in keys) for ((arch, soc) in listOf(75 to "SM8650", 79 to "SM8750", 81 to "SM8850")) {
             val m = ModelCatalog.byId(id)!!
             val c = s25.copy(arch = arch, soc = soc)
@@ -254,7 +274,7 @@ class DitRouteTest {
     fun aFailedInt8TestTurnsInt8Off() {
         DitGpu.openClForTest = true
         val int8 = ModelCatalog.all.filter { DitRoute.autoInt8(it, s25) }
-        assertEquals("every approved family, Qwen Turbo, FLUX.3 and Fibo", DitRoute.INT8_FAMILIES + Family.QWEN21 + Family.FLUX3 + Family.FIBO2, int8.map { it.family }.toSet())
+        assertEquals("every approved family, Qwen Turbo, FLUX.3, Fibo and H3 Image", DitRoute.INT8_FAMILIES + Family.QWEN21 + Family.FLUX3 + Family.FIBO2 + Family.H3IMAGE, int8.map { it.family }.toSet())
         DitRoute.setForTest(int8.drop(1).associate { it.id to RunOn.NPU_INT8 })  // the first stays on Auto
         assertTrue("before: INT8, by Auto and by hand", int8.all { DitRoute.int8(it, s25) })
         // A phone that passed the test (or has not run it): no reason on any row, so the popup says nothing of a test.

@@ -125,6 +125,7 @@ object BackendProcess {
     internal fun fusedEnv(spec: ModelSpec?, int8: Boolean): Map<String, String> = when {
         !int8 || spec?.id !in DitRoute.INT8_PICKS -> emptyMap()
         spec?.family == Family.FLUX3 -> mapOf(FLUX3_FUSED_KEY to "1")
+        spec?.family == Family.H3IMAGE -> emptyMap()  // fused in fp16 too, by [h3FusedEnv]
         else -> mapOf(FIBO2_FUSED_KEY to "1")
     }
 
@@ -145,10 +146,11 @@ object BackendProcess {
     /**
      * ⭐ Pure: engine `dit/293`, MiniMax H3's blocks from fused ops, for the turbo file ([ModelCatalog.isH3Turbo]) on v79. Measured on the S25
      * (2026-12-27, 1280x704, 22 frames): 54 to 60 s a step against 83 to 104 in 16-bit, 33.3 dB from a graphics card's clip; 8-bit drawn and looked at
-     * too. ⚠ Not run, so off: FastH3's file, H3 Reference, H3 Image, a person's own GGUF, v81.
+     * too. H3 Image the same (2026-12-29): 1024² in 59 to 65 s against 75 to 77, the lowest free memory no lower.
+     * ⚠ Not run, so off: FastH3's file, H3 Reference, a person's own GGUF, v81.
      */
-    internal fun h3FusedEnv(turboFile: Boolean, caps: DeviceProbe.Caps, noFusion: Boolean): Map<String, String> =
-        if (turboFile && likeTheS25(caps, noFusion)) mapOf(H3_FUSED_KEY to "1") else emptyMap()
+    internal fun h3FusedEnv(measuredFile: Boolean, caps: DeviceProbe.Caps, noFusion: Boolean): Map<String, String> =
+        if (measuredFile && likeTheS25(caps, noFusion)) mapOf(H3_FUSED_KEY to "1") else emptyMap()
 
     /** ⭐ Engine `dit/293`: H3's fused blocks, off unless "1" ([h3FusedEnv]). */
     const val H3_FUSED_KEY = "NM_H3_FUSED"
@@ -1638,7 +1640,7 @@ object BackendProcess {
                         if (!diagnosing) {
                             val noFusion = HexFallback.noFusion(context)
                             putAll(wanFusedEnv(spec, hc, noFusion))
-                            putAll(h3FusedEnv(ModelCatalog.isH3Turbo(spec, model), hc, noFusion))
+                            putAll(h3FusedEnv(ModelCatalog.h3FusedRan(spec, model), hc, noFusion))
                             putAll(decodeWholeEnv(spec, hc, noFusion, elsewhere = gpuRoute || get("NM_DIT_BACKEND") != null))
                         }
                         // ⭐ FLUX.3 Klein edits (GitHub #72): a `krea2` launch is an editor to the backend only with a

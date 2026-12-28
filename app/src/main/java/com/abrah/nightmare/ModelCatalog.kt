@@ -2458,9 +2458,12 @@ object ModelCatalog {
     fun videoShift(spec: ModelSpec, dir: File): Double? =
         H3_TURBO_SHIFT.takeIf { isH3Turbo(spec, dir) || (spec.id == MINIMAX_H3_REF.id && spec.ownLoraFile(dir)?.name == H3_REF_LORA) }
 
-    /** ⭐ [dir] holds H3's turbo file, by its exact size: [videoShift]'s rule, and the only H3 whose fused blocks a phone has run. */
+    /** ⭐ [dir] holds H3's turbo file, by its exact size: [videoShift]'s rule. */
     fun isH3Turbo(spec: ModelSpec?, dir: File): Boolean =
         spec?.id == MINIMAX_H3.id && File(dir, CustomModels.DIT_GGUF).length() == H3_TURBO_DIT_BYTES
+
+    /** ⭐ An H3 whose fused blocks a phone has run ([BackendProcess.h3FusedEnv]): the turbo file, and H3 Image's own. ⚠ Not an import. */
+    fun h3FusedRan(spec: ModelSpec?, dir: File): Boolean = isH3Turbo(spec, dir) || spec?.id == "minimax_h3_image"
 
     /** ⭐ H3's files beside its DiT, the same for both. */
     private val H3_PARTS: List<RemoteFile> get() = listOf(

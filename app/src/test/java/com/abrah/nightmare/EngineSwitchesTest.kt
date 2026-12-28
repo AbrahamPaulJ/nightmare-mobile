@@ -36,6 +36,9 @@ class EngineSwitchesTest {
         val on = mapOf("NM_H3_FUSED" to "1")
         for (c in listOf(s25, caps(79, "SM9999", measured = true))) assertEquals(c.soc, on, BackendProcess.h3FusedEnv(true, c, noFusion = false))
         for (c in others) assertEquals("v${c.arch} ${c.soc}", none, BackendProcess.h3FusedEnv(true, c, noFusion = false))
+        val dir = java.io.File("no-such-folder")
+        assertTrue("H3 Image", ModelCatalog.h3FusedRan(ModelCatalog.byId("minimax_h3_image"), dir))
+        for (m in ModelCatalog.all.filter { it.id != "minimax_h3_image" }) assertEquals(m.id, false, ModelCatalog.h3FusedRan(m, dir))
         assertEquals("another file", none, BackendProcess.h3FusedEnv(false, s25, noFusion = false))
         assertEquals("fusions are off on this phone", none, BackendProcess.h3FusedEnv(true, s25, noFusion = true))
     }
