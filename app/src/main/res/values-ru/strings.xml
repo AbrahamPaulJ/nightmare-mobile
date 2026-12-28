@@ -2015,8 +2015,8 @@
     <string name="mode_8_steps">От 6 до 8 шагов</string>
     <string name="mode_8_steps_detail">Медленнее 4 шагов, с другой LoRA ускорения.</string>
     <string name="mode_full">Полный, 50 шагов</string>
-    <string name="mode_full_detail">Без LoRA ускорения. Здесь работает негативный промпт. Намного медленнее остальных: около 8 минут на картинку 1024x1024 на 8 Elite.</string>
-    <string name="moss_update_note">Доступна новая версия. Детали чище, и появляется режим «Полный, 50 шагов». Загрузка %1$s</string>
+    <string name="mode_full_detail">Без LoRA ускорения. Около 8 минут на картинку 1024x1024 на 8 Elite.</string>
+    <string name="moss_update_note">Обновление: чище детали и режим «Полный, 50 шагов». %1$s</string>
     <string name="mode_fast">4 шага, Fast</string>
     <string name="mode_fast_detail" formatted="false">Примерно на 10 % быстрее, с отдельным файлом.</string>
     <string name="mb_tool_kind">Категория: %1$s</string>

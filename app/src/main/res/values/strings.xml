@@ -2015,8 +2015,8 @@
     <string name="mode_8_steps">6 to 8 steps</string>
     <string name="mode_8_steps_detail">Slower than 4 steps, with another speed-up LoRA.</string>
     <string name="mode_full">Full, 50 steps</string>
-    <string name="mode_full_detail">No speed-up LoRA. The negative prompt works here. By far the slowest: about 8 minutes for a 1024x1024 picture on an 8 Elite.</string>
-    <string name="moss_update_note">A newer version is ready. Cleaner detail, and it adds Full, 50 steps. %1$s download</string>
+    <string name="mode_full_detail">No speed-up LoRA. About 8 minutes for a 1024x1024 picture on an 8 Elite.</string>
+    <string name="moss_update_note">Update: cleaner detail and Full, 50 steps. %1$s</string>
     <string name="mode_fast">4 steps, Fast</string>
     <string name="mode_fast_detail" formatted="false">About 10 % quicker, with a file of its own.</string>
     <string name="mb_tool_kind">Category: %1$s</string>

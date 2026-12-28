@@ -186,6 +186,8 @@ class AgentCanvasTest {
     /** ⭐ Audit A07-7: a Run that only opened the download popup says so, and is not answered with the picture before it. */
     @Test
     fun aRunThatOnlyAskedForADownloadIsAnError() {
+        // ⚠ The model is the process's: one an earlier test picked, and this host cannot run, is refused with no popup.
+        com.abrah.nightmare.SelectedModel.set(app, com.abrah.nightmare.V1_MODEL)
         opened("txt2img")
         // ⚠ Off the main thread, as the agent is: [VmCanvasHost.run] waits for a job that needs it.
         val host = VmCanvasHost(vm)
@@ -197,7 +199,7 @@ class AgentCanvasTest {
             Thread.sleep(10)
         }
         assertFalse("the run ended", t.isAlive)
-        assertTrue("the popup is up", vm.missingModel != null)
+        assertTrue("the popup is up: said=$said error=${vm.runError} lock=${com.abrah.nightmare.RunLock.heldBy} ${com.abrah.nightmare.DeviceProbe.caps()}", vm.missingModel != null)
         assertTrue(said.orEmpty(), "not installed" in said.orEmpty())
     }
 

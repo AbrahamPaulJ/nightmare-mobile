@@ -393,16 +393,16 @@ private fun openWordsFit(card: androidx.compose.ui.unit.Dp, word: androidx.compo
 @Composable
 private fun OpenFlow(onOpen: () -> Unit, words: Boolean) {
     val open = stringResource(R.string.flows_open)
-    com.abrah.nightmare.ui.StudioButton(
-        onClick = onOpen,
-        modifier = if (words) Modifier else Modifier.width(48.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = if (words) 12.dp else 0.dp),
+    // ⭐ Only the icon where the word has no room: a hold says it, as on every icon button.
+    if (!words) com.abrah.nightmare.ui.HintFilledIconButton(
+        onClick = onOpen, hint = open, modifier = Modifier.size(48.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(com.abrah.nightmare.ui.Radius.control),
+    ) { Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp)) }
+    else com.abrah.nightmare.ui.StudioButton(
+        onClick = onOpen, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
     ) {
-        Icon(Icons.Filled.PlayArrow, contentDescription = if (words) null else open, modifier = Modifier.size(18.dp))
-        if (words) {
-            androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
-            Text(open)
-        }
+        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+        androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
+        Text(open)
     }
 }
 

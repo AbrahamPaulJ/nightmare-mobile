@@ -1995,8 +1995,8 @@
     <string name="mode_8_steps">6〜8ステップ</string>
     <string name="mode_8_steps_detail">4ステップより遅く、別の高速化 LoRA を使います。</string>
     <string name="mode_full">フル、50ステップ</string>
-    <string name="mode_full_detail">高速化 LoRA なし。ネガティブプロンプトが効きます。ほかよりずっと遅く、8 Elite で 1024x1024 の画像1枚に約8分かかります。</string>
-    <string name="moss_update_note">新しい版があります。細部がきれいになり、「フル、50ステップ」が加わります。ダウンロード %1$s</string>
+    <string name="mode_full_detail">高速化 LoRA なし。8 Elite で 1024x1024 の画像1枚に約8分かかります。</string>
+    <string name="moss_update_note">更新: 細部がきれいになり、「フル、50ステップ」を追加。%1$s</string>
     <string name="mode_fast">4ステップ、Fast</string>
     <string name="mode_fast_detail" formatted="false">約 10 % 速く、専用のファイルを使います。</string>
     <string name="mb_tool_kind">カテゴリ：%1$s</string>
