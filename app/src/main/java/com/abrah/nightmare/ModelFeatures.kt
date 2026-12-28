@@ -95,7 +95,7 @@ object ModelFeatures {
             IP_ADAPTER -> "IP-Adapter"
             else -> "inpaint"
         }
-        val hosted = !spec.isCustom && feature in (spec.features ?: defaultFor(spec.family))
+        val hosted = !spec.isCustom && feature in spec.offeredFeatures(DeviceProbe.caps())
         return (if (hosted) R.string.feature_missing_builtin else R.string.feature_missing_convert) to name
     }
 

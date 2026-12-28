@@ -100,10 +100,8 @@ fun DeviceSheet(caps: DeviceProbe.Caps, onDismiss: () -> Unit) {
                 if (tiers != null) Field(stringResource(R.string.device_sd15_build), tiers.removePrefix("_"))
                 Field(
                     "SDXL",
-                    if (ModelCatalog.sdxlModels.first().buildFor(caps) != null) stringResource(R.string.device_supported)
-                    // ⚠ Names the requirement rather than saying "no": xororz
-                    // publishes SDXL as _8gen3 only, so this is a property of
-                    // what exists upstream, not a choice of ours.
+                    if (ModelCatalog.sdxlRunsOn(caps)) stringResource(R.string.device_supported)
+                    // ⚠ Names the smallest requirement of any SDXL file we offer (SdxlOldChipBuildsTest holds the two together).
                     else stringResource(R.string.device_sdxl_requirement),
                 )
 

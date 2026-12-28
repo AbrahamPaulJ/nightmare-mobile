@@ -292,6 +292,9 @@ const val V73_FP16_LABEL = "8 Gen 2, 7+ Gen 3, 8 Gen 3+"
  */
 const val SWAP_V73_LABEL = "8 Gen 2, 8s Gen 4, 8 Gen 3+"
 
+/** ⭐ ...and our SDXL models, whose smallest file needs 4 MB of it, so the 8s Gen 3 has one too. */
+const val SDXL_V73_LABEL = "8 Gen 2, 8s Gen 3+, 8 Gen 3+"
+
 /**
  * ⭐ The badge of what every chip from the 8 Gen 1 up runs, read on a newer phone: the 8 Gen 1 by its own route, the rest on the app's
  * engine. MOSS-Image SFT read "8 Gen 2+" on an S25 (Abraham, 2026-12-28). ⚠ Not on another v69 chip (the 7+ Gen 2): it has no such route,
@@ -320,7 +323,8 @@ internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DevicePro
     // ⚠ "8s Gen 3+" only when no build opens v73 to every chip: SD 1.5 Swap has one, and its 8s build is not for the 8s Gen 3.
     else if (spec.builds.any { it.noFp16RunsOn(caps) } && spec.builds.none { it.minArch <= ModelCatalog.DIT_V73_MIN_ARCH }) S_CHIPS_LABEL
     else if (spec.closedOnSChip(caps)) V73_FP16_LABEL
-    else if (caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && spec.builds.any { it.tier == ModelCatalog.TIER_SWAP_V73 } && spec.builds.none { it.runsOn(caps) }) SWAP_V73_LABEL
+    else if (caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && spec.builds.any { it.tier == ModelCatalog.TIER_SWAP_V73 } && spec.builds.none { it.runsOn(caps) })
+        (if (spec.builds.any { it.tier == ModelCatalog.TIER_SDXL_4MB }) SDXL_V73_LABEL else SWAP_V73_LABEL)
     // ⭐ A card that stands for every mode: one mode with the route is enough (6 to 8 steps, for MOSS-Image SFT).
     else fromGen1(
         spec.builds.minOfOrNull { it.minArch } ?: spec.minHtpArch,

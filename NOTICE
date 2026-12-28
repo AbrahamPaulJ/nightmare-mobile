@@ -859,10 +859,12 @@ AbsoluteReality v1.8.1, CuteYukiMix, Anything V5 (the SD 1.5 Swap defaults)
     (CreativeML OpenRAIL-M for SD 1.5 derivatives; CuteYukiMix's CivitAI page
     grants no extra permissions).
 
-Illustrious XL v1.0, Juggernaut XL Ragnarok (the SDXL Swap defaults)
+Illustrious XL v1.0, Juggernaut XL Ragnarok (SDXL and SDXL Swap)
     OnomaAI Research; RunDiffusion
     Converted with npuforge as SDXL Swap v2 and re-hosted at
-    https://huggingface.co/AbrahamPJ/nightmare-sdxl-swap-models. Illustrious
+    https://huggingface.co/AbrahamPJ/nightmare-sdxl-swap-models, and as plain
+    SDXL and SDXL Swap for older chips at
+    https://huggingface.co/AbrahamPJ/nightmare-sdxl. Illustrious
     XL v1.0 is under CreativeML Open RAIL++-M; Juggernaut XL under CreativeML
     Open RAIL-M with RunDiffusion's terms (no paid API deployment without
     their licence). Each licence's use restrictions apply.

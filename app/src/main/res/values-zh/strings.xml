@@ -482,7 +482,7 @@
     <string name="device_of_total">%1$d / %2$d</string>
     <string name="device_sd15_build">SD 1.5 版本</string>
     <string name="device_supported">支持</string>
-    <string name="device_sdxl_requirement">需要 v75+ 和 8 MB，尚未发布其他版本</string>
+    <string name="device_sdxl_requirement">需要 v73+ 和 4 MB</string>
     <string name="device_measure_note">首次启动后端时会进行实测；在此之前使用对照表查询，未列出的芯片将按支持的最旧型号推测。</string>
     <string name="send_to_title">发送到</string>
     <string name="send_to_this_flow">当前流程</string>

@@ -485,7 +485,7 @@
     <string name="device_of_total">%1$d из %2$d</string>
     <string name="device_sd15_build">сборка SD 1.5</string>
     <string name="device_supported">поддерживается</string>
-    <string name="device_sdxl_requirement">нужна v75+ с 8 МБ: других сборок нет</string>
+    <string name="device_sdxl_requirement">нужна v73+ с 4 МБ</string>
     <string name="device_measure_note">Точные данные появятся после первого запуска бэкенда; пока используется таблица, а отсутствующий в ней чип считается самым старым из поддерживаемых.</string>
     <string name="send_to_title">Отправить в</string>
     <string name="send_to_this_flow">Эта схема</string>

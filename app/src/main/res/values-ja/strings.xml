@@ -496,7 +496,7 @@
 <string name="device_of_total">%2$d 中 %1$d</string>
 <string name="device_sd15_build">SD 1.5 ビルド</string>
 <string name="device_supported">対応</string>
-<string name="device_sdxl_requirement">v75 以上で 8 MB が必要です。他のビルドは公開されていません</string>
+<string name="device_sdxl_requirement">v73 以上で 4 MB が必要です</string>
 <string name="device_measure_note">バックエンドの初回起動時に測定されます。それまでは表引きの値で、リストにないチップは対応する最古のものとみなされます。</string>
 <string name="send_to_title">送信先</string>
 <string name="send_to_this_flow">このフロー</string>
