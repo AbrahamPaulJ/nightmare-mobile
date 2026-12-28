@@ -18,7 +18,9 @@ import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -61,6 +63,11 @@ private fun Modifier.inHeightOf(slot: Dp) = layout { measurable, constraints ->
     layout(p.width, h) { p.place(0, (h - p.height) / 2) }
 }
 
+/** Android's "Remove animations" (or animator scale 0). Read as state: a change while the app is open counts at once. */
+@Composable
+internal fun animationsRemoved(): Boolean =
+    rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor == 0f
+
 /** ⭐ A spinner, or a ring when [progress] is known. Expressive's morphing shape, or its wavy ring, when the switch is on. */
 @Composable
 fun StudioCircularProgress(
@@ -70,7 +77,9 @@ fun StudioCircularProgress(
     strokeWidth: Dp = ProgressIndicatorDefaults.CircularStrokeWidth,
 ) {
     val c = if (color == Color.Unspecified) ProgressIndicatorDefaults.circularColor else color
-    val expressive = LocalMaterial3.current
+    // ⚠ The morphing shape changes on a timer of its own, so it goes on jumping every 650 ms with animations removed.
+    // The plain spinner and both waves stand still then.
+    val expressive = LocalMaterial3.current && !(progress == null && animationsRemoved())
     when {
         expressive && progress == null -> LoadingIndicator(modifier, color = c)
         expressive && progress != null -> {
