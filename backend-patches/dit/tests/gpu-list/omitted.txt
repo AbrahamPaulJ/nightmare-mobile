@@ -27,3 +27,4 @@
 293-h3-fused-block MiniMax H3, a draft for the NPU
 301-h3-continue MiniMax H3 goes on from latents: the NPU engine only
 301b-h3-continue-abi113 its interface: the backend asks the GPU engine for 112
+311-hmx-queue-drain DSP only

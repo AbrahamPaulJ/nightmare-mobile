@@ -1,0 +1,245 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -6551,21 +6551,24 @@
+     // nightmare (dit/178): the INT8 HMX where fp16 HMX is wrong
+     if (opt_hmx_i8only) {
+         struct cv_i8_layout L;
+-        if (causal3d || !cv_i8_solve(&L, kh * kw * ic, oc, sess->n_threads, sess->vtcm_size)) {
++        // dit/302: a causal 3D convolution of one frame too, and a wide layer in parts (added up in f32: not into an f16 output)
++        const uint32_t parts = cv_i8_solve_parts(&L, kh * kw, ic_padded, oc, sess->n_threads, sess->vtcm_size);
++        if (parts == 0 || (parts > 1 && op->type != GGML_TYPE_F32)) {
+             return false;
+         }
+         memset(kparams, 0, sizeof(*kparams));
+         kparams->kw                = kw;
+         kparams->kh                = kh;
+-        kparams->kd                = 1;
++        kparams->kd                = kd;
+         kparams->ic                = ic;
+-        kparams->ic_padded         = ic;
++        kparams->ic_padded         = ic_padded / parts;
++        kparams->activation_group_channels = 1;  // any number of channels: zeros up to the next 32
+         kparams->oc                = oc;
+         kparams->tile_w            = L.groups;
+         kparams->n_tiles_per_block = L.nct;
+         kparams->n_tiles           = (oc + 31u) / 32u;
+         kparams->vtcm_size         = (uint32_t) L.total;
+-        kparams->flags             = HTP_CONV2D_W8A8 | ((op->op == GGML_OP_CONV_2D_BIAS || op->src[2] != nullptr) ? HTP_CONV2D_BIAS : 0) |
++        kparams->flags             = HTP_CONV2D_W8A8 | (causal3d ? HTP_CONV2D_CAUSAL3D : 0) | ((op->op == GGML_OP_CONV_2D_BIAS || op->src[2] != nullptr) ? HTP_CONV2D_BIAS : 0) |
+                                      (op->op == GGML_OP_CONV_2D_UPSCALE && ggml_get_op_params_i32(op, 6) == 2 ? HTP_CONV2D_UPSCALE2 : 0);
+         return true;
+     }
+@@ -6756,7 +6759,8 @@
+     const struct ggml_tensor * weight = op->src[0];
+     const struct ggml_tensor * src = op->src[1];
+     const struct ggml_tensor * bias = op->src[2];
+-    if (sess->n_hmx == 0 || opt_hmx_i8only || !weight || !src || weight->type != GGML_TYPE_F16 ||
++    static const char * i83_env = getenv("NM_CONV3D_I8");  // dit/302: 0 leaves these to the CPU on an INT8-only chip, as before
++    if (!ggml_hexagon_conv2d_can_run(sess) || (opt_hmx_i8only && i83_env && atoi(i83_env) == 0) || !weight || !src || weight->type != GGML_TYPE_F16 ||
+         (src->type != GGML_TYPE_F32 && src->type != GGML_TYPE_F16) ||
+         (op->type != GGML_TYPE_F32 && op->type != GGML_TYPE_F16) ||
+         (src->type == GGML_TYPE_F16 && op->type != GGML_TYPE_F16) ||
+diff --git a/src/ggml-hexagon/htp/conv2d-w8a8.c b/src/ggml-hexagon/htp/conv2d-w8a8.c
+--- a/src/ggml-hexagon/htp/conv2d-w8a8.c
++++ b/src/ggml-hexagon/htp/conv2d-w8a8.c
+@@ -13,6 +13,9 @@
+ // ⭐ dit/263: up to 16 output channels leave half a tile of 32 free, so what the rounding leaves goes there as weights with scales of
+ // their own, and the two halves are added when a pixel is stored. The same products, no more memory.
+ //
++// dit/302: also the causal 3D convolution of one frame (the Wan and Qwen Image decoders). Before the first frame there are only zeros, so
++// the kernel's last time slice is all that counts, and that is a 2D convolution. A layer too wide for the VTCM goes in parts of its input.
++//
+ // The tile layouts and hmx_w8a8_emit_scales_and_bias are those of llama.cpp's W8A8 kernels (ggml/src/ggml-hexagon/htp,
+ // MIT License, Copyright (c) 2023-2026 The ggml authors). The rest is ours.
+ 
+@@ -40,6 +43,11 @@
+ #include "hmx-w8a8-compat.h"
+ #include "hmx-w8a8-utils.h"
+ 
++#ifndef HVX_APART1  // a list of patches without dit/291 (the GPU engine's)
++#define HVX_APART1(a)    ((void) 0)
++#define HVX_APART2(a, b) ((void) 0)
++#endif
++
+ #ifndef CV_I8_STRIP
+ #define CV_I8_STRIP (1u << 20)  // bytes of a strip
+ #endif
+@@ -48,6 +56,9 @@
+     uint8_t *           vtcm;
+     struct cv_i8_layout L;
+     uint32_t            w, h, ic, oc, ks, n_threads;  // w, h: of the output
++    uint32_t            ic_real;      // dit/302: the source's channels; up to the next 32 there are zeros (Qwen Image 2.1's last stage has 144)
++    uint32_t            ic_all, ic0;  // with those: ic of them at a time, from ic0 on
++    uint32_t            kd;      // time slices of a plain weight, of which the last counts; 1 in a tiled one
+     uint32_t            up;      // 2: the source is half as wide and high, each pixel stands for 2 x 2 (nearest)
+     const __fp16 *      weight;  // [oc][ic][ks][ks], or the host's tiles for the fp16 HMX (repack_conv2d_f16_hmx_data)
+     bool                tiled;
+@@ -86,11 +97,18 @@
+     const uint32_t cb = s->ic / 32;
+     const uint32_t kk = s->ks * s->ks;
+     if (s->tiled) {
++        const uint32_t ab = s->ic_all / 32;
+         *step = 2;
+-        return s->weight + ((size_t) (o / 32) * s->L.kt + kt) * 1024 + (o % 32) / 2 * 64 + (o & 1);
++        return s->weight + ((size_t) (o / 32) * kk * ab + kt / cb * ab + s->ic0 / 32 + kt % cb) * 1024 + (o % 32) / 2 * 64 + (o & 1);
+     }
+-    *step = kk;
+-    return s->weight + ((size_t) o * s->ic + kt % cb * 32) * kk + kt / cb;
++    *step = kk * s->kd;
++    return s->weight + (((size_t) o * s->ic_real + s->ic0 + kt % cb * 32) * s->kd + s->kd - 1) * kk + kt / cb;
++}
++
++// how many of the 32 weights at tap tile kt are there: a plain weight has none for the zeros after the last channel
++static inline uint32_t cv_i8_weight_n(const cv_i8_state * s, uint32_t kt) {
++    const uint32_t c = s->ic0 + kt % (s->ic / 32) * 32;
++    return s->tiled ? 32 : c >= s->ic_real ? 0 : hex_smin(32, s->ic_real - c);
+ }
+ 
+ // weight i of output channel c at tap tile kt; for a rest (dit/263), what its first byte, already in the tile, left of it
+@@ -121,7 +139,8 @@
+         uint32_t step;
+         for (uint32_t kt = 0; kt < s->L.kt; ++kt) {
+             const __fp16 * w = cv_i8_weight_at(s, o, kt, &step);
+-            for (uint32_t i = 0; i < 32; ++i) {
++            const uint32_t n = cv_i8_weight_n(s, kt);
++            for (uint32_t i = 0; i < n; ++i) {
+                 mx = fmaxf(mx, fabsf(cv_i8_weight_part(wt, d, kt, c, i, (float) w[i * step], rest)));
+             }
+         }
+@@ -133,7 +152,8 @@
+         for (uint32_t kt = 0; kt < s->L.kt; ++kt) {
+             const __fp16 * w  = cv_i8_weight_at(s, o, kt, &step);
+             uint8_t *      to = wt + (size_t) kt * CV_I8_WTILE + c * 4;
+-            for (uint32_t i = 0; i < 32; ++i) {
++            const uint32_t n  = cv_i8_weight_n(s, kt);
++            for (uint32_t i = 0; i < n; ++i) {
+                 const float v           = cv_i8_weight_part(wt, d, kt, c, i, (float) w[i * step], rest) * inv;
+                 const int   q           = (int) (v + (v < 0 ? -0.5f : 0.5f));
+                 to[i / 4 * 128 + i % 4] = (uint8_t) (int8_t) q;
+@@ -152,7 +172,7 @@
+ }
+ 
+ static inline const uint8_t * cv_i8_src_row(const cv_i8_state * s, uint32_t c, uint32_t y) {
+-    return s->src + ((size_t) c * (s->h / s->up) + y / s->up) * (s->w / s->up) * (s->src_f16 ? 2 : 4);
++    return s->src + ((size_t) (s->ic0 + c) * (s->h / s->up) + y / s->up) * (s->w / s->up) * (s->src_f16 ? 2 : 4);
+ }
+ 
+ // row y of the strip is the row above it once more
+@@ -162,6 +182,9 @@
+ 
+ static void cv_i8_strip_max(cv_i8_state * s, uint32_t c, HVX_Vector * mx) {
+     const int pad = (int) cv_i8_pad(s);
++    if (s->ic0 + c >= s->ic_real) {
++        return;
++    }
+     for (int r = 0; r < (int) s->rows + 2 * pad; ++r) {
+         const int y = (int) s->y0 - pad + r;
+         if (y < 0 || y >= (int) s->h || cv_i8_row_again(s, r, y)) {
+@@ -204,7 +227,7 @@
+             *(HVX_Vector *) (hi + i) = Q6_Vb_vsplat_R(0x80);
+             *(HVX_Vector *) (lo + i) = Q6_V_vzero();
+         }
+-        if (y < 0 || y >= (int) s->h) {
++        if (y < 0 || y >= (int) s->h || s->ic0 + c >= s->ic_real) {
+             continue;
+         }
+         const uint8_t * p = cv_i8_src_row(s, c, (uint32_t) y);
+@@ -317,7 +340,7 @@
+     const HVX_Vector m_lo  = hvx_vec_mul_f32_f32(*(const HVX_Vector *) col, v_xs);
+     const HVX_Vector m_hi  = hvx_vec_mul_f32_f32(m_lo, hvx_vec_splat_f32(256.0f));
+     HVX_Vector       v_add = hvx_vec_mul_f32_f32(*(const HVX_Vector *) (col + 32), v_xs);
+-    if (s->bias) {
++    if (s->bias && s->ic0 == 0) {
+         float b[32] __attribute__((aligned(128)));
+         for (uint32_t c = 0; c < 32; ++c) {
+             const uint32_t o = (s->ct0 + ct) * 32 + c;
+@@ -370,7 +393,23 @@
+             }
+         } else {
+             for (uint32_t i = 0; i < 4 && i * 32 < n; ++i) {
+-                hvx_vec_store_u(d + i * 128, hex_smin(128, (n - i * 32) * 4), part[i][c]);
++                const uint32_t bytes = hex_smin(128, (n - i * 32) * 4);
++                HVX_Vector     v     = part[i][c];
++                if (s->ic0) {  // dit/302: onto what the parts before gave. Not a byte past the row is read
++                    float was[32] __attribute__((aligned(128)));
++                    HVX_Vector p;
++                    if (bytes == 128) {
++                        p = *(const HVX_UVector *) (d + i * 128);
++                    } else {
++                        memset(was, 0, sizeof(was));
++                        memcpy(was, d + i * 128, bytes);
++                        p = *(const HVX_Vector *) was;
++                    }
++                    HVX_APART2(v, p);
++                    v = hvx_vec_add_f32_f32(v, p);
++                    HVX_APART1(v);
++                }
++                hvx_vec_store_u(d + i * 128, bytes, v);
+             }
+         }
+     }
+@@ -506,6 +545,7 @@
+         return false;
+     }
+     const uint32_t ct_all = (s->oc + 31) / 32;
++    for (s->ic0 = 0; s->ic0 < s->ic_all; s->ic0 += s->ic)
+     for (s->ct0 = 0; s->ct0 < ct_all; s->ct0 += s->L.nct) {
+         s->nct     = hex_smin(s->L.nct, ct_all - s->ct0);
+         s->phase   = 0;
+@@ -560,17 +600,25 @@
+     s.up        = (kp->flags & HTP_CONV2D_UPSCALE2) ? 2 : 1;
+     s.w         = src->ne[0] * s.up;
+     s.h         = src->ne[1] * s.up;
+-    s.ic        = kp->ic;
++    s.ic_real   = kp->ic;
++    s.ic_all    = (kp->ic + 31) & ~31u;
++    s.ic        = kp->ic_padded;  // of a part (dit/302)
++    s.kd        = 1;
+     s.oc        = kp->oc;
+     s.ks        = kp->kw;
+     s.weight    = (const __fp16 *) weight->data;
+     s.tiled     = true;  // every 2D convolution weight is, with no flag to say so: op_conv2d's fp16 path takes it for granted too
++    if (kp->flags & HTP_CONV2D_CAUSAL3D) {  // dit/302: one with a single time slice was laid out as tiles when it was loaded, and says so
++        s.tiled = (weight->flags & HTP_TENSOR_CONV2D) != 0;
++        s.kd    = s.tiled ? 1 : kp->kd;
++    }
+     s.bias      = (kp->flags & HTP_CONV2D_BIAS) ? (const float *) octx->src[2]->data : NULL;
+     s.src       = (const uint8_t *) src->data;
+     s.dst       = (uint8_t *) dst->data;
+     s.src_f16   = src->type == HTP_TYPE_F16;
+     s.dst_f16   = dst->type == HTP_TYPE_F16;
+-    if (s.n_threads > 16 || kp->kw != kp->kh || (kp->flags & ~(HTP_CONV2D_BIAS | HTP_CONV2D_W8A8 | HTP_CONV2D_UPSCALE2)) != 0 || dst->ne[0] != s.w ||
++    if (s.n_threads > 16 || kp->kw != kp->kh || (kp->flags & ~(HTP_CONV2D_BIAS | HTP_CONV2D_W8A8 | HTP_CONV2D_UPSCALE2 | HTP_CONV2D_CAUSAL3D)) != 0 ||
++        s.ic == 0 || s.ic_all % s.ic != 0 || (s.ic != s.ic_all && s.dst_f16) || dst->ne[0] != s.w ||
+         dst->ne[1] != s.h) {
+         return HTP_STATUS_NO_SUPPORT;
+     }
+diff --git a/src/ggml-hexagon/htp/conv2d-w8a8.h b/src/ggml-hexagon/htp/conv2d-w8a8.h
+--- a/src/ggml-hexagon/htp/conv2d-w8a8.h
++++ b/src/ggml-hexagon/htp/conv2d-w8a8.h
+@@ -48,6 +48,10 @@
+     L->total       = at;
+ }
+ 
++// dit/302: a wide layer (Qwen Image 2.1's decoder: 1,152 channels, 3x3) does not fit in 4 MB of VTCM. Its input channels then go in
++// `parts` equal turns, and what each gives is added up. The fewest parts that fit; 0 when nothing does.
++#define CV_I8_MAX_PARTS 8u
++
+ // all the output channels at once if one group fits beside them, else as many as leave room for one; false when nothing fits
+ static inline bool cv_i8_solve(struct cv_i8_layout * L, uint32_t k, uint32_t oc, uint32_t n_threads, size_t vtcm) {
+     for (uint32_t nct = (oc + 31) / 32; nct > 0; --nct) {
+@@ -61,4 +65,13 @@
+     return false;
+ }
+ 
++static inline uint32_t cv_i8_solve_parts(struct cv_i8_layout * L, uint32_t kk, uint32_t ic, uint32_t oc, uint32_t n_threads, size_t vtcm) {
++    for (uint32_t parts = 1; parts <= CV_I8_MAX_PARTS; ++parts) {
++        if (ic % (32 * parts) == 0 && cv_i8_solve(L, kk * (ic / parts), oc, n_threads, vtcm)) {
++            return parts;
++        }
++    }
++    return 0;
++}
++
+ #endif

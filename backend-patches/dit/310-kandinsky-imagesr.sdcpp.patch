@@ -1,0 +1,640 @@
+diff --git a/include/stable-diffusion.h b/include/stable-diffusion.h
+index e5931b0..c1f8215 100644
+--- a/include/stable-diffusion.h
++++ b/include/stable-diffusion.h
+@@ -554,6 +554,30 @@ SD_API bool upscale(upscaler_ctx_t* upscaler_ctx,
+ 
+ SD_API int get_upscale_factor(upscaler_ctx_t* upscaler_ctx);
+ 
++// nightmare (dit/310): Kandinsky ImageSR 2.0, a picture made sharper at its own size or enlarged 2 or 4 times. Loads its files, runs, and frees them.
++typedef struct {
++    const char* model_path;
++    const char* vae_path;  // FLUX.1's, or taef1 with tiny_vae
++    bool tiny_vae;
++    sd_image_t image;      // RGB
++    int factor;            // 1, 2 or 4
++    int creativity;        // 0 to 8, 4 is the model's own default
++    bool keep_colours;     // the picture's own colours are put back
++    int n_threads;
++    bool enable_mmap;
++    float max_vram;        // GiB for the model's weights and work at once, the rest waits on disk; 0: no limit
++    const char* backend;         // as in sd_ctx_params_t
++    const char* params_backend;
++    // before each step of `total` (every tile is encoded, run and decoded), and once at the end; false stops the run
++    bool (*on_step)(int done, int total, void* user_data);
++    void* user_data;
++} nm_restore_params_t;
++
++enum { NM_RESTORE_OK = 0, NM_RESTORE_FAILED = 1, NM_RESTORE_CANCELLED = 2 };
++
++// image->data is malloc'd, freed by the caller
++SD_API int nm_restore(const nm_restore_params_t* params, sd_image_t* image);
++
+ typedef struct adetailer_ctx_t adetailer_ctx_t;
+ 
+ typedef struct {
+diff --git a/src/core/ggml_extend.cpp b/src/core/ggml_extend.cpp
+index bffa3ec..c2667fb 100644
+--- a/src/core/ggml_extend.cpp
++++ b/src/core/ggml_extend.cpp
+@@ -589,7 +589,9 @@ ggml_tensor* ggml_ext_attention_ext(ggml_context* ctx,
+                 mask_in = ggml_repeat(ctx, mask_in,
+                                       ggml_new_tensor_4d(ctx, mask_in->type, mask_in->ne[0], L_q, mask_in->ne[2], mask_in->ne[3]));
+             }
+-            mask_in = ggml_cast(ctx, mask_in, GGML_TYPE_F16);
++            if (mask_in->type != GGML_TYPE_F16 || !ggml_is_contiguous(mask_in)) {
++                mask_in = ggml_cast(ctx, mask_in, GGML_TYPE_F16);
++            }
+         }
+ 
+         auto out = ggml_flash_attn_ext(ctx, q_in, k_in, v_in, mask_in, scale / kv_scale, 0, 0);
+diff --git a/src/kandinsky_sr.cpp b/src/kandinsky_sr.cpp
+new file mode 100755
+index 0000000..e80a550
+--- /dev/null
++++ b/src/kandinsky_sr.cpp
+@@ -0,0 +1,298 @@
++// nightmare (dit/310): a picture made sharper by Kandinsky ImageSR 2.0, at its own size or 2 or 4 times it. The way of the model's own
++// pipeline: tiles of 1024 px that overlap by a quarter, each enlarged (bicubic), encoded, moved by ONE step from the timestep of its
++// creativity to 0, decoded, and blended under a Hann window.
++#include <algorithm>
++#include <cmath>
++#include <cstdlib>
++#include <cstring>
++#include <memory>
++#include <string>
++#include <vector>
++
++#include "core/ggml_extend_backend.h"
++#include "core/util.h"
++#include "model/diffusion/kandinsky_sr.hpp"
++#include "model/vae/auto_encoder_kl.hpp"
++#include "model/vae/tae.hpp"
++#include "model_loader.h"
++#include "model_manager.h"
++#include "stable-diffusion.h"
++
++namespace {
++    constexpr int TILE         = 1024;
++    constexpr float VAE_SCALE  = 0.3611f;
++    constexpr float TINY_SHIFT = 0.1159f * VAE_SCALE;  // the tiny VAE speaks FLUX's shifted latents, this model knows no shift
++
++    float timestep_of(int factor, int creativity) {
++        static const float x1[] = {5, 15, 25, 35, 50, 70, 86, 100, 118};
++        static const float x2[] = {70, 86, 118, 134, 150, 180, 210, 270, 300};
++        static const float x4[] = {170, 188.5f, 207, 225.5f, 244, 278, 312, 346, 380};
++        return (factor == 1 ? x1 : factor == 2 ? x2 : x4)[creativity];
++    }
++
++    // where the tiles start on one axis: `side` long, three quarters apart, the last one flush with the end
++    std::vector<int> tile_starts(int length, int side) {
++        const int stride = 3 * side / 4;
++        std::vector<int> starts;
++        for (int at = 0;; at += stride) {
++            starts.push_back(std::min(at, length - side));
++            if (at + side >= length) {
++                return starts;
++            }
++        }
++    }
++
++    // sin2 over the tile, held at 1 on a half that no other tile overlaps
++    std::vector<float> tile_window(bool first, bool last) {
++        std::vector<float> w(TILE);
++        for (int i = 0; i < TILE; ++i) {
++            const double s = std::sin(M_PI * i / TILE);
++            w[i]           = (first && i < TILE / 2) || (last && i >= TILE / 2) ? 1.f : (float)(s * s);
++        }
++        return w;
++    }
++
++    // Three box blurs of radius r with the edge held, on one plane
++    void blur(std::vector<float>& p, int w, int h, int r) {
++        std::vector<float> line(std::max(w, h));
++        auto pass = [&](float* at, int n, int step) {
++            double sum = 0;
++            auto get   = [&](int i) { return line[std::min(std::max(i, 0), n - 1)]; };
++            for (int i = 0; i < n; ++i) {
++                line[i] = at[(size_t)i * step];
++            }
++            for (int i = -r; i <= r; ++i) {
++                sum += get(i);
++            }
++            for (int i = 0; i < n; ++i) {
++                at[(size_t)i * step] = (float)(sum / (2 * r + 1));
++                sum += get(i + r + 1) - get(i - r);
++            }
++        };
++        for (int k = 0; k < 3; ++k) {
++            for (int y = 0; y < h; ++y) {
++                pass(&p[(size_t)y * w], w, 1);
++            }
++            for (int x = 0; x < w; ++x) {
++                pass(&p[x], h, w);
++            }
++        }
++    }
++
++    // The picture's own colours back: what differs between it and the result once both are blurred is added to the result. Fine detail stays.
++    // rgb: interleaved, 0..1, factor times the input's size.
++    void keep_colours(std::vector<float>& rgb, const uint8_t* in, int w, int h, int factor) {
++        const int W = w * factor, r = std::max(2, std::max(w, h) / 64);
++        for (int c = 0; c < 3; ++c) {
++            std::vector<float> diff((size_t)w * h);
++            for (int y = 0; y < h; ++y) {
++                for (int x = 0; x < w; ++x) {
++                    float sum = 0;
++                    for (int j = 0; j < factor; ++j) {
++                        for (int i = 0; i < factor; ++i) {
++                            sum += rgb[((size_t)(y * factor + j) * W + x * factor + i) * 3 + c];
++                        }
++                    }
++                    diff[(size_t)y * w + x] = in[((size_t)y * w + x) * 3 + c] / 255.f - sum / (factor * factor);
++                }
++            }
++            blur(diff, w, h, r);
++            for (int y = 0; y < h * factor; ++y) {
++                const float fy = std::min(std::max((y + 0.5f) / factor - 0.5f, 0.f), h - 1.f);
++                const int y0 = (int)fy, y1 = std::min(y0 + 1, h - 1);
++                for (int x = 0; x < W; ++x) {
++                    const float fx = std::min(std::max((x + 0.5f) / factor - 0.5f, 0.f), w - 1.f);
++                    const int x0 = (int)fx, x1 = std::min(x0 + 1, w - 1);
++                    const float a = fx - x0, b = fy - y0;
++                    rgb[((size_t)y * W + x) * 3 + c] += (1 - b) * ((1 - a) * diff[(size_t)y0 * w + x0] + a * diff[(size_t)y0 * w + x1]) +
++                                                        b * ((1 - a) * diff[(size_t)y1 * w + x0] + a * diff[(size_t)y1 * w + x1]);
++                }
++            }
++        }
++    }
++
++    struct Restorer {
++        SDBackendManager backends;
++        std::shared_ptr<ModelManager> manager;
++        std::shared_ptr<KandinskySR::Runner> dit;
++        std::shared_ptr<VAE> vae;
++        bool tiny = false;
++
++        ~Restorer() {
++            manager.reset();  // it holds pointers into the runners
++        }
++
++        bool load(const nm_restore_params_t& p) {
++            std::string error;
++            if (!backends.init(SAFE_STR(p.backend), SAFE_STR(p.params_backend), nullptr, &error)) {
++                LOG_ERROR("restore: backend config failed: %s", error.c_str());
++                return false;
++            }
++            for (auto module : {SDBackendModule::DIFFUSION, SDBackendModule::VAE}) {
++                if (backends.runtime_backend(module) == nullptr || backends.params_backend(module) == nullptr) {
++                    LOG_ERROR("restore: no %s backend", sd_backend_module_name(module));
++                    return false;
++                }
++            }
++            tiny    = p.tiny_vae;
++            manager = std::make_shared<ModelManager>();
++            manager->set_n_threads(p.n_threads);
++            manager->set_enable_mmap(p.enable_mmap);
++            ModelLoader loader;
++            // FLUX's version is for the names of its VAE, the model's own pass as they are
++            if (!loader.init_from_file_and_convert_name(p.model_path, "", VERSION_FLUX) || !loader.init_from_file_and_convert_name(p.vae_path, tiny ? "tae." : "vae.")) {
++                LOG_ERROR("restore: a file cannot be read");
++                return false;
++            }
++            if (loader.get_tensor_storage_map().count("visual_transformer_blocks.0.visual_modulation_table") == 0) {
++                LOG_ERROR("restore: '%s' is not Kandinsky ImageSR 2.0", p.model_path);
++                return false;
++            }
++            const auto& tensors = loader.get_tensor_storage_map();
++            dit                 = std::make_shared<KandinskySR::Runner>(backends.runtime_backend(SDBackendModule::DIFFUSION), tensors, manager);
++            dit->set_flash_attention_enabled(true);
++            dit->set_max_graph_vram_bytes((size_t)(std::max(p.max_vram, 0.f) * 1024 * 1024 * 1024));
++            auto vae_backend = backends.runtime_backend(SDBackendModule::VAE);
++            if (tiny) {
++                vae = std::make_shared<TinyImageAutoEncoder>(vae_backend, tensors, "decoder.layers", false, VERSION_FLUX, manager);
++            } else {
++                vae = std::make_shared<AutoEncoderKL>(vae_backend, tensors, "first_stage_model", false, false, VERSION_FLUX, manager);
++            }
++            vae->set_flash_attention_enabled(true);  // the full VAE's one attention overflows in fp16 without it (green stripes on the S25)
++            vae->set_conv2d_direct_enabled(true);  // a 1024 tile decodes in under half the memory
++            std::map<std::string, ggml_tensor*> dit_params, vae_params;
++            dit->get_param_tensors(dit_params);
++            vae->get_param_tensors(vae_params);
++            auto add = [&](ModelComponent what, std::map<std::string, ggml_tensor*>& params, SDBackendModule module) {
++                return manager->register_param_tensors(what, std::move(params),
++                                                       backends.params_backend_is_disk(module) ? ModelManager::ResidencyMode::Disk : ModelManager::ResidencyMode::ParamBackend,
++                                                       backends.runtime_backend(module), backends.params_backend(module));
++            };
++            if (!manager->set_loader(loader) || !add(ModelComponent::Diffusion, dit_params, SDBackendModule::DIFFUSION) ||
++                !add(ModelComponent::VAE, vae_params, SDBackendModule::VAE) || !manager->validate_registered_tensors()) {
++                LOG_ERROR("restore: the weights do not fit the model");
++                return false;
++            }
++            return true;
++        }
++
++        // One tile out of the picture, [1024, 1024, 3, 1] in 0..1
++        sd::Tensor<float> cut(const nm_restore_params_t& p, int x0, int y0) {
++            const int w = (int)p.image.width, h = (int)p.image.height, side = TILE / p.factor;
++            sd::Tensor<float> in({side, side, 3, 1});
++            for (int c = 0; c < 3; ++c) {
++                for (int y = 0; y < side; ++y) {
++                    for (int x = 0; x < side; ++x) {
++                        // a picture smaller than a tile goes on with its last row and column
++                        const size_t at                        = (size_t)std::min(y0 + y, h - 1) * w + std::min(x0 + x, w - 1);
++                        in[((int64_t)c * side + y) * side + x] = p.image.data[at * 3 + c] / 255.f;
++                    }
++                }
++            }
++            if (p.factor == 1) {
++                return in;
++            }
++            return sd::ops::clamp(sd::ops::interpolate(in, std::vector<int64_t>{TILE, TILE, 3, 1}, sd::ops::InterpolateMode::Bicubic), 0.f, 1.f);
++        }
++
++        // ⚠ Every tile through one part before the next part: the 4 GB model and the VAE's 2 to 7 GB of work are never in memory together,
++        // and each part is loaded once. A tile waits as 1 MB of latent.
++        int run(const nm_restore_params_t& p, sd_image_t* image) {
++            const int w = (int)p.image.width, h = (int)p.image.height, f = p.factor;
++            const int side = TILE / f;
++            const auto xs = tile_starts(std::max(w, side), side), ys = tile_starts(std::max(h, side), side);
++            const float t = timestep_of(f, p.creativity);
++            const int W = w * f, H = h * f, tiles = (int)(xs.size() * ys.size());
++            LOG_INFO("restore: %dx%d to %dx%d, creativity %d, %d tiles, %s model, %s VAE", w, h, W, H, p.creativity, tiles, dit->model.flash ? "Flash" : "full", tiny ? "tiny" : "full");
++            const sd_tiling_params_t whole{};
++            std::vector<sd::Tensor<float>> latents(tiles);
++            std::vector<float> sum((size_t)W * H * 3, 0.f), weight((size_t)W * H, 0.f);
++            const char* names[] = {"encode", "model", "decode"};
++            for (int part = 0; part < 3; ++part) {
++                const int64_t t0 = ggml_time_ms();
++                for (int n = 0; n < tiles; ++n) {
++                    if (p.on_step != nullptr && !p.on_step(part * tiles + n, 3 * tiles, p.user_data)) {
++                        return NM_RESTORE_CANCELLED;
++                    }
++                    const size_t col = n % xs.size(), row = n / xs.size();
++                    auto& latent = latents[n];
++                    bool ok      = true;
++                    if (part == 0) {
++                        latent = vae->encode(p.n_threads, cut(p, xs[col], ys[row]), whole);
++                        ok     = !latent.empty();
++                        if (ok) {
++                            // tiny: FLUX's shift out. Full: the posterior's mode
++                            latent = tiny ? latent + TINY_SHIFT : sd::ops::chunk(latent, 2, 2)[0] * VAE_SCALE;
++                        }
++                    } else if (part == 1) {
++                        const auto v = dit->velocity(p.n_threads, latent, KandinskySR::row_of(t));
++                        ok           = !v.empty();
++                        if (ok) {
++                            latent = latent - v * (t / 1000.f);
++                        }
++                    } else {
++                        const auto out = vae->decode(p.n_threads, tiny ? latent - TINY_SHIFT : latent / VAE_SCALE, whole);
++                        ok             = out.numel() == (int64_t)TILE * TILE * 3;
++                        if (ok) {
++                            latent        = {};
++                            const auto wx = tile_window(col == 0, col + 1 == xs.size()), wy = tile_window(row == 0, row + 1 == ys.size());
++                            const int X = xs[col] * f, Y = ys[row] * f;
++                            for (int y = 0; y < TILE && Y + y < H; ++y) {
++                                for (int x = 0; x < TILE && X + x < W; ++x) {
++                                    const size_t at = (size_t)(Y + y) * W + X + x;
++                                    const float k   = wx[x] * wy[y];
++                                    weight[at] += k;
++                                    for (int c = 0; c < 3; ++c) {
++                                        sum[at * 3 + c] += k * out[((int64_t)c * TILE + y) * TILE + x];
++                                    }
++                                }
++                            }
++                        }
++                    }
++                    if (!ok) {
++                        LOG_ERROR("restore: %s of tile %d of %d failed", names[part], n + 1, tiles);
++                        return NM_RESTORE_FAILED;
++                    }
++                }
++                part == 1 ? dit->runner_end() : vae->runner_end();
++                LOG_INFO("restore: %s %.2fs", names[part], (ggml_time_ms() - t0) / 1000.f);
++            }
++            if (p.on_step != nullptr) {
++                p.on_step(3 * tiles, 3 * tiles, p.user_data);
++            }
++            for (size_t i = 0; i < weight.size(); ++i) {
++                for (int c = 0; c < 3; ++c) {
++                    sum[i * 3 + c] /= weight[i];
++                }
++            }
++            if (p.keep_colours) {
++                keep_colours(sum, p.image.data, w, h, f);
++            }
++            auto* data = (uint8_t*)malloc(sum.size());
++            if (data == nullptr) {
++                return NM_RESTORE_FAILED;
++            }
++            for (size_t i = 0; i < sum.size(); ++i) {
++                data[i] = (uint8_t)std::lround(std::min(std::max(sum[i], 0.f), 1.f) * 255.f);
++            }
++            *image = {(uint32_t)W, (uint32_t)H, 3, data};
++            return NM_RESTORE_OK;
++        }
++    };
++}  // namespace
++
++int nm_restore(const nm_restore_params_t* p, sd_image_t* image) {
++    if (p == nullptr || image == nullptr || p->model_path == nullptr || p->vae_path == nullptr || p->image.data == nullptr || p->image.channel != 3 ||
++        p->image.width < 1 || p->image.height < 1 || (p->factor != 1 && p->factor != 2 && p->factor != 4) || p->creativity < 0 || p->creativity > 8) {
++        LOG_ERROR("restore: invalid parameters");
++        return NM_RESTORE_FAILED;
++    }
++    ggml_log_set(sd_ggml_log_callback, nullptr);
++    try {
++        Restorer restorer;
++        return restorer.load(*p) ? restorer.run(*p, image) : NM_RESTORE_FAILED;
++    } catch (const std::exception& e) {
++        LOG_ERROR("restore: %s", e.what());
++        return NM_RESTORE_FAILED;
++    }
++}
+diff --git a/src/model/diffusion/kandinsky_sr.hpp b/src/model/diffusion/kandinsky_sr.hpp
+new file mode 100755
+index 0000000..4571df4
+--- /dev/null
++++ b/src/model/diffusion/kandinsky_sr.hpp
+@@ -0,0 +1,258 @@
++#ifndef __SD_MODEL_DIFFUSION_KANDINSKY_SR_HPP__
++#define __SD_MODEL_DIFFUSION_KANDINSKY_SR_HPP__
++
++#include <algorithm>
++#include <cmath>
++#include <iterator>
++#include <limits>
++
++#include "core/ggml_extend_backend.h"
++#include "core/ggml_graph_cut.h"
++#include "model/common/ggml_block.hpp"
++#include "model/common/rope.hpp"
++#include "model/diffusion/dit.hpp"
++
++// nightmare (dit/310): Kandinsky ImageSR 2.0 (kandinskylab, MIT), the 4B model of 50 blocks and Flash, a 2B one of 47: a picture's latent in, one velocity out. No text and no
++// noise: the modulation of its 26 timesteps is baked into the file. After leejet/stable-diffusion.cpp's PR 2455 (MIT); Flash after the makers' own
++// fast.py (MIT): fewer heads and narrower blocks, one more linear before block 35, and a token looks at the 31x31 around it only.
++namespace KandinskySR {
++    // the file's rows, in the flow's 0..1000 units
++    static constexpr float TIMESTEPS[] = {5, 10, 15, 20, 25, 35, 50, 70, 86, 100, 118, 134, 150,
++                                          170, 180, 188.5f, 207, 210, 225.5f, 244, 270, 278, 300, 312, 346, 380};
++    static constexpr int ROWS     = static_cast<int>(std::size(TIMESTEPS));
++    static constexpr int DIM      = 2560;
++    static constexpr int HEAD_DIM = 128;
++    static constexpr int TIME_DIM = 512;
++    static constexpr int LATENT   = 128;  // a tile's side, 1024 px
++    static constexpr int BRIDGE   = 35;   // Flash: the block its extra linear comes before
++    static constexpr int WINDOW   = 31;   // Flash: the side of what a token looks at
++
++    // Flash's window as a mask over the tile's tokens, [to, from]. At the edge it is moved inside, not cut.
++    inline sd::Tensor<float> window_mask() {
++        constexpr int side = LATENT / 2;
++        sd::Tensor<float> mask({side * side, side * side});
++        auto starts = [](int at) { return std::min(std::max(at - WINDOW / 2, 0), side - WINDOW); };
++        for (int from = 0; from < side * side; ++from) {
++            const int y0 = starts(from / side), x0 = starts(from % side);
++            for (int to = 0; to < side * side; ++to) {
++                const int y = to / side - y0, x = to % side - x0;
++                mask[(int64_t)from * side * side + to] = y >= 0 && y < WINDOW && x >= 0 && x < WINDOW ? 0.f : -INFINITY;
++            }
++        }
++        return mask;
++    }
++
++    inline int row_of(float timestep) {
++        for (int i = 0; i < ROWS; ++i) {
++            if (std::abs(TIMESTEPS[i] - timestep) <= 1e-2f) {
++                return i;
++            }
++        }
++        return -1;
++    }
++
++    // x if this backend can run it. The CPU takes the plain way below: that is the reference the NPU's is held against.
++    inline ggml_tensor* on_npu(GGMLRunnerContext* ctx, ggml_tensor* x) {
++        return ctx->backend != nullptr && !sd_backend_is_cpu(ctx->backend) && ggml_backend_supports_op(ctx->backend, x) ? x : nullptr;
++    }
++
++    // norm(x) * (1 + scale) + shift
++    inline ggml_tensor* modulate(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* shift, ggml_tensor* scale) {
++        auto g = ctx->ggml_ctx;
++        x      = ggml_norm(g, x, 1e-5f);
++        if (auto fused = on_npu(ctx, ggml_modulate(g, x, scale, shift, x->ne[1], nullptr, nullptr))) {
++            return fused;
++        }
++        return ggml_add(g, ggml_add(g, x, ggml_mul(g, x, scale)), shift);
++    }
++
++    // x + y * gate
++    inline ggml_tensor* gated(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* y, ggml_tensor* gate) {
++        auto g = ctx->ggml_ctx;
++        if (auto fused = on_npu(ctx, ggml_gated_residual(g, x, y, gate, x->ne[1], nullptr))) {
++            return fused;
++        }
++        return ggml_add(g, x, ggml_mul(g, y, gate));
++    }
++
++    class Block : public GGMLBlock {
++        const int heads_;
++        const bool flash_;
++
++        void init_params(ggml_context* ctx, const String2TensorStorage&, std::string) override {
++            params["visual_modulation_table"] = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, 6 * DIM, ROWS);
++            params["xattn_bias_table"]        = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, DIM, ROWS);
++        }
++
++        ggml_tensor* run(GGMLRunnerContext* ctx, const char* name, ggml_tensor* x) {
++            return std::static_pointer_cast<UnaryBlock>(blocks.at(name))->forward(ctx, x);
++        }
++
++        ggml_tensor* heads(GGMLRunnerContext* ctx, ggml_tensor* x) {
++            return ggml_reshape_4d(ctx->ggml_ctx, x, HEAD_DIM, heads_, x->ne[1], 1);
++        }
++
++    public:
++        Block(int heads, int ff_dim, bool flash)
++            : heads_(heads), flash_(flash) {
++            const int inner = heads * HEAD_DIM;
++            if (flash) {
++                blocks["self_attention.qkv"] = std::make_shared<Linear>(DIM, 3 * inner);
++            } else {
++                for (const char* name : {"to_query", "to_key", "to_value"}) {
++                    blocks[std::string("self_attention.") + name] = std::make_shared<Linear>(DIM, inner);
++                }
++            }
++            blocks["self_attention.out_layer"] = std::make_shared<Linear>(inner, DIM);
++            for (const char* name : {"query_norm", "key_norm"}) {
++                blocks[std::string("self_attention.") + name] = std::make_shared<RMSNorm>(HEAD_DIM, std::numeric_limits<float>::epsilon());
++            }
++            blocks["feed_forward.in_layer"]  = std::make_shared<Linear>(DIM, ff_dim, false);
++            blocks["feed_forward.out_layer"] = std::make_shared<Linear>(ff_dim, DIM, false);
++        }
++
++        ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* pe, ggml_tensor* mask, int row) {
++            auto g     = ctx->ggml_ctx;
++            auto table = params.at("visual_modulation_table");
++            auto part  = [&](int i) {
++                return ggml_view_1d(g, table, DIM, row * table->nb[1] + i * DIM * table->nb[0]);
++            };
++            auto h = modulate(ctx, x, part(0), part(1));
++            ggml_tensor *q, *k, *v;
++            if (flash_) {
++                auto qkv = ggml_ext_chunk(g, run(ctx, "self_attention.qkv", h), 3, 0);
++                q        = heads(ctx, qkv[0]);
++                k        = heads(ctx, qkv[1]);
++                v        = heads(ctx, qkv[2]);
++            } else {
++                q = heads(ctx, run(ctx, "self_attention.to_query", h));
++                k = heads(ctx, run(ctx, "self_attention.to_key", h));
++                v = heads(ctx, run(ctx, "self_attention.to_value", h));
++            }
++            // norm and rope as one op where the backend has it (both or neither)
++            auto qn = std::static_pointer_cast<RMSNorm>(blocks.at("self_attention.query_norm"));
++            auto kn = std::static_pointer_cast<RMSNorm>(blocks.at("self_attention.key_norm"));
++            auto qr = sd_backend_is_cpu(ctx->backend) ? nullptr : qn->try_forward_rope(ctx, q, pe);
++            auto kr = qr != nullptr ? kn->try_forward_rope(ctx, k, pe) : nullptr;
++            if (kr != nullptr) {
++                h = ggml_ext_attention_ext(g, ctx->backend, qr, kr, v, heads_, mask, true, ctx->flash_attn_enabled, 1.f / 128.f);
++            } else {
++                h = Rope::attention(ctx, qn->forward(ctx, q), kn->forward(ctx, k), v, pe, mask);
++            }
++            x = gated(ctx, x, run(ctx, "self_attention.out_layer", h), part(2));
++
++            // what is left of the text attention: one vector for each timestep
++            auto bias = params.at("xattn_bias_table");
++            x         = ggml_add(g, x, ggml_view_1d(g, bias, DIM, row * bias->nb[1]));
++
++            h = modulate(ctx, x, part(3), part(4));
++            h = feed_up(ctx, h);
++            return gated(ctx, x, run(ctx, "feed_forward.out_layer", h), part(5));
++        }
++
++    private:
++        // The model's GELU is the exact one (erf), which the NPU does not have: there it is ggml's, in the linear's own op where that fits
++        ggml_tensor* feed_up(GGMLRunnerContext* ctx, ggml_tensor* x) {
++            auto g    = ctx->ggml_ctx;
++            auto up   = std::static_pointer_cast<Linear>(blocks.at("feed_forward.in_layer"));
++            if (sd_backend_is_cpu(ctx->backend) && getenv("NM_KSR_GELU") == nullptr) {
++                return ggml_gelu_erf(g, up->forward(ctx, x));
++            }
++            auto fused = up->forward_fused(ctx, x, [&](ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** lora_up, const float* scale) {
++                return ggml_mul_mat_ex(g, w, x, nullptr, n_lora, down, lora_up, scale, GGML_MUL_MAT_EX_GELU);
++            });
++            return fused != nullptr ? fused : ggml_ext_gelu(g, up->forward(ctx, x), true);
++        }
++    };
++
++    class Transformer : public GGMLBlock {
++        void init_params(ggml_context* ctx, const String2TensorStorage&, std::string) override {
++            params["time_embed_table"] = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, TIME_DIM, ROWS);
++            if (flash) {
++                params["bridge_bias"] = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, DIM);
++            }
++        }
++
++        int depth = 0;
++
++    public:
++        const bool flash;
++
++        // The shape is the file's own: how many blocks, and each one's heads and width
++        explicit Transformer(const String2TensorStorage& tensors)
++            : flash(tensors.count("bridge.weight") > 0) {
++            blocks["visual_embeddings.in_layer"]     = std::make_shared<Linear>(64, DIM);
++            blocks["out_layer.modulation.out_layer"] = std::make_shared<Linear>(TIME_DIM, 2 * DIM);
++            blocks["out_layer.out_layer"]            = std::make_shared<Linear>(DIM, 64);
++            if (flash) {
++                blocks["bridge"] = std::make_shared<Linear>(DIM, DIM, false);
++            }
++            for (;; ++depth) {
++                const std::string name = "visual_transformer_blocks." + std::to_string(depth);
++                const auto out = tensors.find(name + ".self_attention.out_layer.weight"), up = tensors.find(name + ".feed_forward.in_layer.weight");
++                if (out == tensors.end() || up == tensors.end()) {
++                    break;
++                }
++                blocks[name] = std::make_shared<Block>(static_cast<int>(out->second.ne[0] / HEAD_DIM), static_cast<int>(up->second.ne[1]), flash);
++            }
++        }
++
++        ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* latent, ggml_tensor* pe, ggml_tensor* mask, int row) {
++            auto g   = ctx->ggml_ctx;
++            auto run = [&](const char* name, ggml_tensor* x) {
++                return std::static_pointer_cast<UnaryBlock>(blocks.at(name))->forward(ctx, x);
++            };
++            // in: (patch y, patch x, channel), out: (channel, patch y, patch x)
++            auto x = run("visual_embeddings.in_layer", DiT::patchify(g, latent, 2, 2, false));
++            if (mask != nullptr) {
++                mask = ggml_cast(g, mask, GGML_TYPE_F16);  // once, not in every block
++            }
++            for (int i = 0; i < depth; ++i) {
++                if (flash && i == BRIDGE) {
++                    x = ggml_add(g, ggml_add(g, x, run("bridge", x)), params.at("bridge_bias"));
++                }
++                x = std::static_pointer_cast<Block>(blocks.at("visual_transformer_blocks." + std::to_string(i)))->forward(ctx, x, pe, mask, row);
++                sd::ggml_graph_cut::mark_graph_cut(x, "kandinsky_sr.block." + std::to_string(i), "x");
++            }
++            auto table = params.at("time_embed_table");
++            auto time  = ggml_silu(g, ggml_cont(g, ggml_view_1d(g, table, TIME_DIM, row * table->nb[1])));
++            auto m     = run("out_layer.modulation.out_layer", time);
++            x          = modulate(ctx, x, ggml_view_1d(g, m, DIM, 0), ggml_view_1d(g, m, DIM, DIM * m->nb[0]));
++            return DiT::unpatchify(g, run("out_layer.out_layer", x), latent->ne[1] / 2, latent->ne[0] / 2, 2, 2, true);
++        }
++    };
++
++    struct Runner : public GGMLRunner {
++        Transformer model;
++        sd::Tensor<float> pe, mask;
++
++        Runner(ggml_backend_t backend, const String2TensorStorage& tensors, std::shared_ptr<RunnerWeightManager> manager)
++            : GGMLRunner(backend, manager), model(tensors) {
++            const auto ids = Rope::gen_flux_img_ids(LATENT, LATENT, 2, 1, 3);
++            pe             = sd::Tensor<float>({2, 2, HEAD_DIM / 2, static_cast<int64_t>(ids.size())},
++                                               Rope::embed_nd(ids, 1, 10000.f, {32, 48, 48}));
++            if (model.flash) {
++                mask = window_mask();
++            }
++            model.init(params_ctx, tensors, "");
++        }
++
++        std::string get_desc() override { return "Kandinsky ImageSR"; }
++
++        void get_param_tensors(std::map<std::string, ggml_tensor*>& tensors) { model.get_param_tensors(tensors, ""); }
++
++        // latent: [128, 128, 16, 1]. Empty when the backend refused.
++        sd::Tensor<float> velocity(int n_threads, const sd::Tensor<float>& latent, int row) {
++            auto graph = [&]() {
++                auto gf  = new_graph_custom(1 << 14);
++                auto ctx = get_context();
++                ggml_build_forward_expand(gf, model.forward(&ctx, make_input(latent), make_input(pe), model.flash ? make_input(mask) : nullptr, row));
++                return gf;
++            };
++            // the weights stay for the next tile
++            return restore_trailing_singleton_dims(GGMLRunner::compute(graph, n_threads, false), 4);
++        }
++    };
++}  // namespace KandinskySR
++
++#endif  // __SD_MODEL_DIFFUSION_KANDINSKY_SR_HPP__
+diff --git a/src/model/vae/tae.hpp b/src/model/vae/tae.hpp
+index 62494c6..30be58a 100644
+--- a/src/model/vae/tae.hpp
++++ b/src/model/vae/tae.hpp
+@@ -323,7 +323,7 @@ public:
+     }
+ };
+ 
+-ggml_tensor*
++inline ggml_tensor*
+ patchify(ggml_context* ctx,
+          ggml_tensor* x,
+          int64_t patch_size,
+@@ -353,7 +353,7 @@ patchify(ggml_context* ctx,
+     return x;
+ }
+ 
+-ggml_tensor* unpatchify(ggml_context* ctx,
++inline ggml_tensor* unpatchify(ggml_context* ctx,
+                         ggml_tensor* x,
+                         int64_t patch_size,
+                         int64_t b = 1) {

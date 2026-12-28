@@ -138,6 +138,8 @@ static float f8_value(uint8_t b) {
 static int EXACT = 0;
 static int XROW = 0;     // dit/140: rows 10^-3 to 10^3 in size, each judged by itself
 static int NO_ROPE = 0;  // dit/252: a row norm without a rope, no theta at all
+#define EXPN(g) expf(fminf(-(g), 80.0f))  // the simulator's expf gives 0 for a very large argument
+static float XMAG = 1.0f;  // the rows of x times this: products past what fp16 holds
 static float IN_SCALE = 1.0f;  // dit/292: SWIGLU's products are held times this; the result is without it
 static int I8 = 0;       // dit/136: the base product on the INT8 HMX; 2: with the rotation
 static float GELU(float x) { return EXACT ? 0.5f * x * (1 + tanhf(0.7978845608f * x * (1 + 0.044715f * x * x))) : x / (1 + expf(-1.702f * x)); }
@@ -201,7 +203,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     }
     struct htp_tensor * x = tens(HTP_TYPE_F32, K, M, 4, K * 4, (size_t) K * M * 4);
     float * X = (float *) (uintptr_t) x->data;
-    for (int i = 0; i < K * M; i++) X[i] = h2f(f2h(frnd() * (1.0f + i % 3))) * (XROW ? powf(10.0f, (float) (i / K % 7) - 3.0f) : 1.0f);
+    for (int i = 0; i < K * M; i++) X[i] = h2f(f2h(frnd() * (1.0f + i % 3))) * (XROW ? powf(10.0f, (float) (i / K % 7) - 3.0f) : 1.0f) * XMAG;
     struct htp_tensor * dst = tens(HTP_TYPE_F32, ND, M, 4, ND * 4, (size_t) ND * M * 4);
     struct htp_tensor * norm = NULL, * theta = NULL;
     if (heads) {
@@ -232,7 +234,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
         memcpy((void *) (uintptr_t) half[s]->data, (const uint8_t *) (uintptr_t) w->data + (size_t) s * ND * w->nb[1], (size_t) ND * w->nb[1]);
     }
 #ifdef CONTROL
-    if (swiglu) { struct htp_tensor * t = half[0]; half[0] = half[1]; half[1] = t; }  // the check must notice value and gate changed places
+    if (swiglu && CASE != 87) { struct htp_tensor * t = half[0]; half[0] = half[1]; half[1] = t; }  // the check must notice value and gate changed places
 #endif
     o.src[0] = half[0]; o.src[1] = x; o.src[2] = b; o.dst = dst; o.op_params[0] = n_lora; o.op_params[4] = act; if (norm) { o.src[2] = norm; o.src[9] = theta; const float eps = 1e-6f; memcpy(&o.op_params[5], &eps, 4); }
     if (swiglu) o.src[9] = half[1];
@@ -353,12 +355,12 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
         if (act == 1) {
             for (int m = 0; m < M; m++) for (int i = 0; i < ND; i++) {
                 const float v = F[m * N + i], g = F[m * N + ND + i];
-                old[m * ND + i] = 4 * tanhf(g / 4) / (1 + expf(-g)) * 25 * tanhf(v / 25);
+                old[m * ND + i] = 4 * tanhf(g / 4) / (1 + EXPN(g)) * 25 * tanhf(v / 25);
             }
         } else if (swiglu) {
             for (int m = 0; m < M; m++) for (int i = 0; i < ND; i++) {
                 const float v = F[m * N + i], g = F[m * N + ND + i];
-                old[m * ND + i] = v * g / (1 + expf(-g)) * X_SCALE;
+                old[m * ND + i] = v * g / (1 + EXPN(g)) * X_SCALE;
             }
         } else if (rownorm) {  // Wan's RMS_NORM, MUL and rope, in plain floats
             const float * nw = (const float *) (uintptr_t) norm->data;
@@ -396,6 +398,8 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
             }
         }
     }
+    float big = 0; for (int i = 0; i < K; i++) big = fmaxf(big, fabsf(X[i]));
+    if (XMAG != 1.0f) printf("largest of x's first row %.0f\n", big);
     float * Z[3];
     for (int l = 0; l < n_lora; l++) {
         Z[l] = calloc((size_t) M * R[l], 4);
@@ -423,7 +427,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
 #endif
         part[s] = ref + lo; l2 += lo * lo;
       }
-      const float ref = situ ? 4 * tanhf(part[1] / 4) / (1 + expf(-part[1])) * 25 * tanhf(part[0] / 25) : swiglu ? part[0] * part[1] / (1 + expf(-part[1])) : gelu ? GELU(part[0]) : part[0];
+      const float ref = situ ? 4 * tanhf(part[1] / 4) / (1 + EXPN(part[1])) * 25 * tanhf(part[0] / 25) : swiglu ? part[0] * part[1] / (1 + EXPN(part[1])) : gelu ? GELU(part[0]) : part[0];
 #ifdef CONTROL
       line[nd] = ref;  // the check must notice a scale taken off again
 #else
@@ -597,6 +601,15 @@ int main(void) {
     if (CASE == 84) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 9, true); }
     if (CASE == 85) { IN_SCALE = 1.0f / 128; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 320, 70, 64, 128, 0, r1, s1, false, false, 6, false); }
     if (CASE == 86) { IN_SCALE = X_SCALE = 1.0f / 128; I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 6, false); }
+    // MiniMax H3 Image in INT8: products to about 2e5, which only fit fp16 / 128, and more than one K group (its fc1 is 5376 wide)
+#ifdef CONTROL
+#define GUARD 1.0f  // the check must notice products that did not fit
+#else
+#define GUARD (1.0f / 128)
+#endif
+    if (CASE == 87) { IN_SCALE = GUARD; XMAG = 20000.0f; I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 6, false); }
+    if (CASE == 88) { X_SCALE = 1.0f / 128; XMAG = 20000.0f; I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 70, 64, 128, 0, r1, s1, false, false, 2, true); }
+    if (CASE == 89) { IN_SCALE = 1.0f / 128; I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 2304, 128, 34, 64, 64, 0, r1, s1, false, false, 6, false); }
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }

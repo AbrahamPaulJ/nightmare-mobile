@@ -1,0 +1,102 @@
+diff --git a/dit/DitEngine.cpp b/dit/DitEngine.cpp
+index 799723a..261b6eb 100644
+--- a/dit/DitEngine.cpp
++++ b/dit/DitEngine.cpp
+@@ -787,3 +787,47 @@ extern "C" __attribute__((visibility("default"))) bool dit_engine_finish(void) {
+ }
+ 
+ extern "C" __attribute__((visibility("default"))) int dit_engine_finished_at(void) { return g_finished_at; }
++
++// nightmare (dit/310)
++extern "C" __attribute__((visibility("default"))) int dit_engine_restore(const dit_restore_params *params, uint8_t **out_rgb,
++                                                                        int *out_width, int *out_height) {
++  if (!params || params->size < sizeof(dit_restore_params) || !params->rgb || params->width <= 0 || params->height <= 0 ||
++      !out_rgb || !out_width || !out_height) {
++    g_create_error = "restore: invalid parameters";
++    return 1;
++  }
++  struct Tiles {
++    const dit_restore_params *params;
++  } tiles{params};
++  nm_restore_params_t p{};
++  p.model_path = params->model_path;
++  p.vae_path = params->vae_path;
++  p.tiny_vae = params->tiny_vae != 0;
++  p.image = {static_cast<uint32_t>(params->width), static_cast<uint32_t>(params->height), 3, const_cast<uint8_t *>(params->rgb)};
++  p.factor = params->factor;
++  p.creativity = params->creativity;
++  p.keep_colours = params->keep_colours != 0;
++  p.n_threads = params->n_threads > 0 ? params->n_threads : 4;
++  p.enable_mmap = params->enable_mmap != 0;
++  const char *max_vram = std::getenv("DIT_MAX_VRAM");  // as every other model here
++  p.max_vram = params->max_vram >= 0.f ? params->max_vram : max_vram ? static_cast<float>(std::atof(max_vram)) : 0.f;
++  p.backend = params->backend;
++  p.params_backend = params->params_backend;
++  if (params->on_step) {
++    p.on_step = [](int done, int total, void *user_data) {
++      const auto *own = static_cast<const Tiles *>(user_data)->params;
++      return own->on_step(done, total, own->user_data) != 0;
++    };
++    p.user_data = &tiles;
++  }
++  sd_image_t image{};
++  const int result = nm_restore(&p, &image);
++  if (result != NM_RESTORE_OK) {
++    g_create_error = result == NM_RESTORE_CANCELLED ? "cancelled" : "restore failed";
++    return result;
++  }
++  *out_rgb = image.data;
++  *out_width = static_cast<int>(image.width);
++  *out_height = static_cast<int>(image.height);
++  return 0;
++}
+diff --git a/dit/dit_engine.map b/dit/dit_engine.map
+index a5767e4..8622af6 100644
+--- a/dit/dit_engine.map
++++ b/dit/dit_engine.map
+@@ -7,6 +7,7 @@
+     dit_engine_get_api;
+     dit_engine_finish;
+     dit_engine_finished_at;
++    dit_engine_restore;
+   local:
+     *;
+ };
+diff --git a/include/DitEngine.h b/include/DitEngine.h
+index 88021e4..f95792f 100644
+--- a/include/DitEngine.h
++++ b/include/DitEngine.h
+@@ -324,6 +324,33 @@ int dit_engine_finished_at(void);
+ typedef bool (*dit_engine_finish_fn)(void);
+ typedef int (*dit_engine_finished_at_fn)(void);
+ 
++// nightmare (dit/310): Kandinsky ImageSR 2.0, a picture made sharper at its own size or 2 or 4 times it. A symbol of its own, as
++// the two above and for the same reason. size: sizeof(dit_restore_params) of the caller, so that fields can be added at the end.
++typedef struct {
++  uint32_t size;
++  const char *model_path;
++  const char *vae_path;
++  int tiny_vae;          // vae_path is taef1, not FLUX.1's
++  const uint8_t *rgb;
++  int width;
++  int height;
++  int factor;            // 1, 2 or 4
++  int creativity;        // 0 to 8, 4 is the model's own default
++  int keep_colours;      // the picture's own colours are put back
++  int n_threads;
++  int enable_mmap;
++  const char *backend;   // as in dit_engine_params
++  const char *params_backend;
++  // before each step (every tile is encoded, run and decoded), and once at the end; 0 stops the run
++  int (*on_step)(int done, int total, void *user_data);
++  void *user_data;
++  float max_vram;        // GiB of the model on the accelerator at once; 0 all of it, below 0 what DIT_MAX_VRAM says
++} dit_restore_params;
++
++// 0 and *out_rgb (freed with free_image of the table), 1 failed (last_error(nullptr) says why), 2 stopped by on_step
++int dit_engine_restore(const dit_restore_params *params, uint8_t **out_rgb, int *out_width, int *out_height);
++typedef int (*dit_engine_restore_fn)(const dit_restore_params *, uint8_t **, int *, int *);
++
+ #ifdef __cplusplus
+ }
+ #endif

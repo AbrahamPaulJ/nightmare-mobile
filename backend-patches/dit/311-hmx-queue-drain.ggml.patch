@@ -1,0 +1,15 @@
+nightmare (dit/311): a matrix unit job counts as done only when its last stores into VTCM have landed. The queue marked it done as soon as its
+function returned, and an HVX thread could then read a tile that was still on its way. From upstream llama.cpp (MIT, ggml-hexagon/htp/hmx-queue.c,
+"drain HMX VTCM stores before signaling completion to HVX workers"). Every job of the matrix unit goes through this queue; no other thread locks it.
+diff --git a/src/ggml-hexagon/htp/hmx-queue.c b/src/ggml-hexagon/htp/hmx-queue.c
+--- a/src/ggml-hexagon/htp/hmx-queue.c
++++ b/src/ggml-hexagon/htp/hmx-queue.c
+@@ -49,6 +49,8 @@
+                     hmx_lock(q);
+                     htp_trace_event_start(q->trace, HTP_TRACE_EVT_HMX_COMP, ir);
+                     d->func(d->data);
++                    // nightmare (dit/311), from upstream llama.cpp: the job's last stores into VTCM land before an HVX thread is told it is done
++                    asm volatile("syncht" ::: "memory");
+                     htp_trace_event_stop(q->trace, HTP_TRACE_EVT_HMX_COMP, ir);
+                     break;
+             }
