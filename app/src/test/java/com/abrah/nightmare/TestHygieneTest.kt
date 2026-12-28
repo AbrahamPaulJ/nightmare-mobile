@@ -43,7 +43,9 @@ class TestHygieneTest {
     @Test
     fun noTestClassPinsItsOwnSdk() {
         assertTrue("test sources not found from ${File(".").absolutePath}", sources.isDirectory)
-        val pin = Regex("""@Config\([^)]*\bsdk\s*=""")
+        // ⚠ The long spelling too: DownloadJobTest wrote it, and cost 8 s a run (2026-12-29).
+        val pin = Regex("""@(org\.robolectric\.annotation\.)?Config\([^)]*\bsdk\s*=""")
+        for (s in listOf("@Config(sdk = [33])", "@org.robolectric.annotation.Config(sdk = [33])")) assertTrue(s, pin.containsMatchIn(s))
         val all = sources.walk().filter { it.isFile && it.extension == "kt" && it.name != "TestHygieneTest.kt" }.toList()
         // ⚠ The control: a scan that finds no @Config at all would pass for the wrong reason.
         val configured = all.count { "@Config(" in it.readText() }

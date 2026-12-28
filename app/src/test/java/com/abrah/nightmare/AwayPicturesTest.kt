@@ -198,6 +198,23 @@ class AwayPicturesTest {
 
     private fun gone(vm: HarnessViewModel) = vm.ops.images.bytes == 0L && ClipStore.awake == 0
 
+    /**
+     * ⭐ Whether the pictures were told to go. The view model does that on the main thread, before the files are written, so after
+     * [passes] it is already known: a "nothing went" waits for nothing. (Waiting for [gone] there sat out 5 s, five times a run.)
+     */
+    private fun told(vm: HarnessViewModel) = vm.ops.images.spill != null
+
+    private fun stays(what: String, vm: HarnessViewModel) {
+        assertTrue(what, !told(vm))
+        assertTrue(what, !gone(vm))
+    }
+
+    private fun goes(what: String, vm: HarnessViewModel) {
+        assertTrue("$what: the control, [told] sees it", told(vm))
+        turn { gone(vm) }
+        assertTrue(what, gone(vm))
+    }
+
     private fun withModel(test: (HarnessViewModel) -> Unit) {
         val vm = HarnessViewModel(app)
         try { test(vm) } finally { vm.viewModelScope.cancel() }
@@ -208,10 +225,10 @@ class AwayPicturesTest {
         canvas(vm)
         val loop = ClipStore.get("clip")!!.map { raw(it.asAndroidBitmap()) }
         vm.leftScreen()
-        passes(55); turn { gone(vm) }
-        assertTrue("a trip to the photo picker costs nothing", !gone(vm))
-        passes(10); turn { gone(vm) }
-        assertTrue("nothing left in memory", gone(vm))
+        passes(55)
+        stays("a trip to the photo picker costs nothing", vm)
+        passes(10)
+        goes("nothing left in memory", vm)
         turn { folder().size >= 5 }
 
         vm.backOnScreen()
@@ -244,15 +261,15 @@ class AwayPicturesTest {
         vm.backOnScreen()
         vm.backOnScreen()
         vm.leftScreen()
-        passes(120); turn { gone(vm) }
-        assertTrue("the second card is in front", !gone(vm))
+        passes(120)
+        stays("the second card is in front", vm)
         vm.leftScreen(turning = true)
         vm.backOnScreen()
-        passes(120); turn { gone(vm) }
-        assertTrue("a rotation is no trip either", !gone(vm))
+        passes(120)
+        stays("a rotation is no trip either", vm)
         vm.leftScreen()
-        passes(65); turn { gone(vm) }
-        assertTrue("nothing in front any more", gone(vm))
+        passes(65)
+        goes("nothing in front any more", vm)
     }
 
     @Test
@@ -261,11 +278,11 @@ class AwayPicturesTest {
         vm.busy = true
         assertEquals("a run", vm.awayHeldBy())
         vm.leftScreen()
-        passes(300); turn { gone(vm) }
-        assertTrue("not under a run", !gone(vm))
+        passes(300)
+        stays("not under a run", vm)
         vm.busy = false
-        passes(6); turn { gone(vm) }
-        assertTrue("and soon after it", gone(vm))
+        passes(6)
+        goes("and soon after it", vm)
     }
 
     @Test
@@ -293,8 +310,8 @@ class AwayPicturesTest {
         vm.leftScreen()
         passes(30)
         vm.backOnScreen()
-        passes(120); turn { gone(vm) }
-        assertTrue(!gone(vm))
+        passes(120)
+        stays("back in time", vm)
         assertEquals(0, folder().size)
     }
 }

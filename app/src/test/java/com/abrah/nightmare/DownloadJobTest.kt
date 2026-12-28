@@ -5,6 +5,7 @@ import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.net.NetworkCapabilities
+import android.os.Build
 import android.os.Looper
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
@@ -22,6 +23,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadow.api.Shadow
+import org.robolectric.util.ReflectionHelpers
 
 /**
  * ⭐ A download's hold on Android 14 and newer ([DownloadJob]): the job holds, the download never waits for it to start,
@@ -103,15 +105,21 @@ class DownloadJobTest {
         assertTrue("it is on since 1.6.489 (the owner, 2026-12-27)", BuildConfig.TRANSFER_JOB)
     }
 
-    /** ⚠ Android 13 has no such job, whatever the build says. */
+    /** ⚠ Android 13 has no such job, whatever the build says. Only the number is changed: an Android 13 of its own took 8 s to start. */
     @Test
-    @org.robolectric.annotation.Config(sdk = [33])
     fun androidThirteenKeepsTheService() {
-        vm.installing = "pose-tool"
-        assertNull(job())
-        assertEquals(1, keepAliveStarts())
-        BackendIdle.visible()
-        assertNull(job())
+        val real = Build.VERSION.SDK_INT
+        ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", 33)
+        try {
+            assertFalse(DownloadJob.used)
+            vm.installing = "pose-tool"
+            assertNull(job())
+            assertEquals(1, keepAliveStarts())
+            BackendIdle.visible()
+            assertNull(job())
+        } finally {
+            ReflectionHelpers.setStaticField(Build.VERSION::class.java, "SDK_INT", real)
+        }
     }
 
     /** ⚠ Android allows the job for network transfers only. */

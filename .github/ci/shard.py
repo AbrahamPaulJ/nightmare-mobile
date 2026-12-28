@@ -6,7 +6,8 @@ Every top-level class compiled from app/src/test goes to exactly one of n shards
 (tools/test_lanes.py: the order Gradle hands classes to its 3 test JVMs, balanced from measured times), classes it
 does not list follow alphabetically. The classes go out three at a time (one per JVM, keeping the lanes'
 interleaving) in snake order, 1..n then n..1: lanes.txt starts with the heaviest classes, and plain round robin gave
-shard 1 twice shard 2's test time (546 s against 274 s, run 51507372725). ResultsFullscreenTest is left out: it has its own task (app/build.gradle.kts).
+shard 1 twice shard 2's test time (546 s against 274 s, run 51507372725).
+ResultsFullscreenTest goes through as any other class: app/build.gradle.kts runs it last wherever it lands.
 A class with a nested class (Outer$Inner) also gets the pattern Outer$*, so nested test classes run with it.
 Helper classes that hold no test are listed too; Gradle runs only what is a test.
 """
@@ -24,7 +25,6 @@ for d, _, files in os.walk(root):
         top.add(outer)
         if inner[:1].isupper():
             nested.add(outer)
-top = {c for c in top if not c.endswith("ResultsFullscreenTest")}
 if not top:
     sys.exit("no compiled test classes under %s" % root)
 

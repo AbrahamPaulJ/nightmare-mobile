@@ -348,14 +348,8 @@ tasks.withType<Test>().configureEach {
     )) inputs.dir(dir).withPropertyName("read.$name").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
-// ⭐⭐ `ResultsFullscreenTest` runs in its OWN JVM, after the main unit tests. It
-// composes the real `HarnessScreen` (sheet window, view model, viewer Dialog), and
-// in the shared JVM something it starts outlived it: later Compose classes failed
-// "Compose did not get idle" in the full suite only (2026-10-01). Isolated, it
-// still runs on every `testDebugUnitTest` / `verifyRoborazziDebug`.
 afterEvaluate {
     val base = tasks.named<Test>("testDebugUnitTest")
-    base.configure { filter { excludeTestsMatching("*ResultsFullscreenTest") } }
 
     // ⭐ The jars before the four class folders (2026-12-25): a Robolectric sandbox looks up every one of its thousands of
     // library classes on this path itself, and asked Windows for a file in each folder first.
@@ -371,9 +365,13 @@ afterEvaluate {
     // than its share); this copies the compiled classes into one directory per rank, in that order, for Gradle to scan.
     // A class missing from the list still runs (last). Refresh the list after adding or slowing many classes:
     // `python tools/test_lanes.py --check` fails when more than 10 are missing.
+    // ⭐⭐ `ResultsFullscreenTest` is the LAST class of all, whatever the list says. It composes the real `HarnessScreen` (sheet window,
+    // view model, viewer Dialog), and something it starts outlived it: later Compose classes in its JVM failed "Compose did not get
+    // idle" (2026-10-01). It had a task and a JVM of its own for that, 48 s after everything else. Behind the last class no other
+    // follows in its JVM; [FastIdle] fails one that does.
     val lanes = file("src/test/lanes.txt")
-    if (lanes.exists()) {
-        val order = lanes.readLines().filter { it.isNotBlank() && !it.startsWith("#") }
+    run {
+        val order = if (lanes.exists()) lanes.readLines().filter { it.isNotBlank() && !it.startsWith("#") } else emptyList()
         val rank = order.withIndex().associate { (i, name) -> name to i }
         val laneRoot = layout.buildDirectory.dir("test-lanes")
         val compiled = base.get().testClassesDirs
@@ -383,43 +381,50 @@ afterEvaluate {
             includeEmptyDirs = false
             eachFile {
                 val outer = relativePath.pathString.removeSuffix(".class").substringBefore('$').replace('/', '.')
-                relativePath = RelativePath(true, "%04d".format(rank[outer] ?: order.size), *relativePath.segments)
+                relativePath = RelativePath(true, "%04d".format(if (outer.endsWith(".ResultsFullscreenTest")) order.size + 1 else rank[outer] ?: order.size), *relativePath.segments)
             }
         }
         base.configure {
-            testClassesDirs = files((0..order.size).map { laneRoot.get().dir("%04d".format(it)).asFile }).builtBy(laned)
+            testClassesDirs = files((0..order.size + 1).map { laneRoot.get().dir("%04d".format(it)).asFile }).builtBy(laned)
         }
     }
     // ⭐ A full run's per-class times outlive the next filtered run (2026-12-24): a `--tests` rerun replaces the XML
     // folder with its few classes, and the full run's times, which `tools/test_lanes.py` needs, were lost. Each run of
     // 200+ classes, passed or not, is copied to build/test-times/<when>/; the newest 3 are kept. A finalizer, so the
     // test task itself stays as it was (cacheable), and it does nothing when the tests were up to date.
+    // ⭐ The PC's clock, free RAM and Defender beside them (`tools/test_load.ps1`): the same code has taken 71 s and 13 min here, and
+    // without this nobody could say afterwards whether it was the tests or the machine. Windows only; it never fails a run.
+    val load = layout.buildDirectory.file("test-load.csv").get().asFile
+    val sampler = rootProject.file("tools/test_load.ps1")
+    var sampling: Process? = null
+    base.configure {
+        doFirst {
+            load.delete()
+            if (System.getProperty("os.name").startsWith("Windows")) runCatching {
+                sampling = ProcessBuilder(
+                    "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", sampler.path,
+                    "-Out", load.path, "-Parent", ProcessHandle.current().pid().toString(),
+                ).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+            }
+        }
+    }
     val keepTimes = tasks.register("keepTestTimes") {
         val xmlDir = base.get().reports.junitXml.outputLocation
         val keptTimes = layout.buildDirectory.dir("test-times")
         doLast {
+            val sampled = sampling != null
+            sampling?.destroy()
+            sampling = null
             val xmls = xmlDir.get().asFile.listFiles().orEmpty().filter { it.name.startsWith("TEST-") && it.name.endsWith(".xml") }
             if (xmls.size >= 200) {
                 val root = keptTimes.get().asFile
                 val into = File(root, SimpleDateFormat("yyyyMMdd-HHmmss").format(Date()))
                 into.mkdirs()
                 xmls.forEach { it.copyTo(File(into, it.name), overwrite = true) }
+                if (sampled && load.exists()) load.copyTo(File(into, "load.csv"), overwrite = true)
                 root.listFiles().orEmpty().filter { it.isDirectory }.sortedByDescending { it.name }.drop(3).forEach { it.deleteRecursively() }
             }
         }
     }
     base.configure { finalizedBy(keepTimes) }
-    val isolated = tasks.register<Test>("testResultsFullscreen") {
-        val b = base.get()
-        testClassesDirs = b.testClassesDirs
-        classpath = b.classpath
-        jvmArgumentProviders.addAll(b.jvmArgumentProviders)
-        jvmArgs(b.jvmArgs ?: emptyList<String>())
-        systemProperties(b.systemProperties)
-        javaLauncher.set(b.javaLauncher)
-        dependsOn(b.dependsOn)
-        mustRunAfter(b)
-        filter { includeTestsMatching("*ResultsFullscreenTest") }
-    }
-    base.configure { finalizedBy(isolated) }
 }

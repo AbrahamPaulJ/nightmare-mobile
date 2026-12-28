@@ -69,6 +69,10 @@ class FastIdle : ExternalResource() {
     }
 
     override fun before() {
+        // ⚠ Its windows outlive it, and a later class would only say "did not get idle": it must be the last (app/build.gradle.kts).
+        val last = ResultsFullscreenTest::class.java.name
+        if (testClass == last) System.setProperty(LAST_RAN, "yes")
+        else check(System.getProperty(LAST_RAN) == null) { "$testClass runs after $last in one JVM: that class must be the last" }
         // ⚠⚠ A class's FIRST test gets [COLD_SECONDS] (2026-11-04): its first composition loads and JITs a whole screen
         // (ModelsScreen, ResultsScreen, HarnessScreen), and on a loaded PC that alone passed 5 s: the first test of
         // ResultsFullscreen, ResultsDelete and VideoDeleteConfirm failed "did not get idle" while the class's next
@@ -99,6 +103,9 @@ class FastIdle : ExternalResource() {
         const val OUTER = -2
 
         const val SECONDS = 5L
+
+        /** ⚠ A system property: each Robolectric sandbox has its own copy of this class, and the JVM is what they share. */
+        internal const val LAST_RAN = "nightmare.test.last.ran"
 
         /** ⚠ The first test of each class: a cold screen's first composition, not a leak ([before]). */
         const val COLD_SECONDS = 30L

@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
 /**
@@ -172,8 +173,9 @@ class BodyMeasureTest {
      */
     @Test
     fun `a glove does not let a cape in`() {
-        var tried = 0; var compared = 0
-        for (o in v.getJSONArray("people").objects().filter { it.getJSONObject("factors").getDouble("b_ua") <= 1.1 }) {
+        val tried = AtomicInteger(); val compared = AtomicInteger()
+        // Side by side, as above: each person is read a dozen times.
+        v.getJSONArray("people").objects().filter { it.getJSONObject("factors").getDouble("b_ua") <= 1.1 }.parallelStream().forEach { o ->
             val w = o.getInt("w"); val h = o.getInt("h"); val g = o.getInt("grid")
             val p = o.getJSONArray("points").let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } }
             val person = mask(o.getJSONArray("mask"), w * h)
@@ -203,14 +205,14 @@ class BodyMeasureTest {
                 return BodyMeasure.read(p, BooleanArray(w * h) { person[it] || cape[it] }, w, h, BodyMeasure.Labels(a, g, g, w, h))
             }
             val one = listOf(7 to 9); val both = listOf(7 to 9, 8 to 10)
-            if (!read(emptyList(), null).ok) continue
-            tried++
+            if (!read(emptyList(), null).ok) return@forEach
+            tried.incrementAndGet()
             for (wide in listOf(null, .02f, .05f, .12f)) {
                 val plain = read(emptyList(), wide); val gloved = read(one, wide)
                 if (wide == null) assertTrue("one glove: ${gloved.why}", gloved.ok)
                 assertTrue("one glove lets a cape of $wide in", plain.ok || !gloved.ok)
                 if (gloved.ok) for (part in listOf(Part.UPPER_ARM_R, Part.FOREARM_R, Part.THIGH_R, Part.SHIN_R)) {
-                    if (wide != null) compared++
+                    if (wide != null) compared.incrementAndGet()
                     assertFalse("$part, cape $wide: ${plain.share!![part.ordinal]} ${gloved.share!![part.ordinal]}", gloved.share!![part.ordinal] > 1.05 * plain.share!![part.ordinal])
                 }
             }
@@ -230,8 +232,8 @@ class BodyMeasureTest {
                 assertFalse("a whole costume, cape $wide: $thigh, trunk $trunk", thigh > maxOf(1.51 * .0351 * trunk[trunk.size / 2], .0465))
             }
         }
-        assertTrue("capes compared: $compared", compared > 0)
-        assertTrue("people tried: $tried", tried > 0)
+        assertTrue("capes compared: $compared", compared.get() > 0)
+        assertTrue("people tried: $tried", tried.get() > 0)
     }
 
     /** ⚠ His arms gave his hidden hips their width (1.8), and the figure shrank until it fitted the picture. */

@@ -35,7 +35,8 @@ def simple(name):
 
 def test_classes():
     """Full names of the top-level test classes in app/src/test: a class with a @Test, or one extending such a class
-    (the Narrow* subclasses). ResultsFullscreenTest is left out: it has its own JVM and task."""
+    (the Narrow* subclasses). ResultsFullscreenTest is left out: app/build.gradle.kts runs it last of all, whatever
+    the list says."""
     has_test, runnable, supers = {}, {}, {}
     top = re.compile(r"^((?:(?:open|abstract|internal|private|data) )*)class (\w+)([^\n{]*)", re.M)
     for path in glob.glob(os.path.join(src, "**", "*.kt"), recursive=True):
@@ -97,7 +98,7 @@ cost = {}
 for path in reports:
     text = open(path, encoding="utf-8").read()
     m = re.search(r'<testsuite name="([^"]+)" tests="(\d+)".*?time="([\d.]+)"', text)
-    if m and "ResultsFullscreenTest" not in m[1]:  # its own JVM and task
+    if m and "ResultsFullscreenTest" not in m[1]:  # always the last class, not placed by this list
         cost[m[1]] = float(m[3])
 
 # Robolectric classes: declared with the runner, or extending one that is (the Narrow* subclasses).

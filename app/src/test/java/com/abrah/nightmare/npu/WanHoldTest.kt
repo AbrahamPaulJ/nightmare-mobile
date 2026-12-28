@@ -14,7 +14,16 @@ class WanHoldTest {
     private val n = 48
     private val wide = w + n
 
-    companion object { private val scenes = HashMap<Int, FloatArray>() }
+    companion object {
+        /** ⚠ Read from several threads ([made]). */
+        private val scenes = java.util.concurrent.ConcurrentHashMap<Int, FloatArray>()
+
+        // The drift's two curves, red and the others: once, not two arrays for every value of every frame.
+        private val RED_FROM = floatArrayOf(0f, 26f, 40f, 59f, 88f, 114f, 160f, 205f, 255f)
+        private val RED_TO = floatArrayOf(0f, 18f, 30f, 43f, 75f, 96f, 158f, 206f, 255f)
+        private val REST_FROM = floatArrayOf(0f, 10f, 24f, 40f, 60f, 80f, 115f, 160f, 205f, 255f)
+        private val REST_TO = floatArrayOf(0f, 0f, 9f, 20f, 36f, 58f, 98f, 157f, 206f, 255f)
+    }
 
     /** A height at every place, that repeats nowhere: random at the corners of a grid [size] wide, smooth between them. */
     private fun bumps(x: Float, y: Float, size: Int, seed: Int): Float {
@@ -36,7 +45,7 @@ class WanHoldTest {
     }
 
     /** Each scene is worked out once for the class: a frame of it is then only read. */
-    private fun scene(kind: Int): FloatArray = scenes.getOrPut(kind) {
+    private fun scene(kind: Int): FloatArray = scenes.computeIfAbsent(kind) {
         FloatArray(wide * (h + n) * 3) { i -> place(i / 3 % wide, i / 3 / wide, i % 3, kind) }
     }
 
@@ -51,23 +60,28 @@ class WanHoldTest {
     }
 
     private fun curve(from: FloatArray, to: FloatArray, v: Float): Float {
-        val j = (1 until from.size - 1).firstOrNull { v < from[it] } ?: (from.size - 1)
+        var j = 1
+        while (j < from.size - 1 && !(v < from[j])) j++
         return to[j - 1] + (to[j] - to[j - 1]) * (v - from[j - 1]) / (from[j] - from[j - 1])
     }
 
     /** The drift read off the tester's clips: dark tones crushed, bright ones kept, green and blue more than red. */
     private fun drift(v: Float, c: Int, t: Float): Float {
-        val d = if (c == 0) curve(floatArrayOf(0f, 26f, 40f, 59f, 88f, 114f, 160f, 205f, 255f), floatArrayOf(0f, 18f, 30f, 43f, 75f, 96f, 158f, 206f, 255f), v)
-        else curve(floatArrayOf(0f, 10f, 24f, 40f, 60f, 80f, 115f, 160f, 205f, 255f), floatArrayOf(0f, 0f, 9f, 20f, 36f, 58f, 98f, 157f, 206f, 255f), v)
+        val d = if (c == 0) curve(RED_FROM, RED_TO, v) else curve(REST_FROM, REST_TO, v)
         return v + (d - v) * t
     }
 
     private fun means(rgb: ByteArray) = WanParts.stats(rgb, 1).mean
     private fun luma(rgb: ByteArray) = means(rgb).let { 0.299f * it[0] + 0.587f * it[1] + 0.114f * it[2] }
 
+    /** The clip as the model made it, its frames side by side: [make] may only read what they share. */
+    private fun made(frames: Int = n, make: (Int) -> ByteArray): List<ByteArray> =
+        (0 until frames).toList().parallelStream().map { make(it) }.toList()
+
+    /** ⚠ The hold itself frame after frame, in order: each one builds on the one before. */
     private fun held(frames: Int = n, make: (Int) -> ByteArray): List<ByteArray> {
         val hold = WanHold(w, h)
-        return (0 until frames).map { make(it).also(hold::apply) }
+        return made(frames, make).onEach(hold::apply)
     }
 
     /** ⭐⭐ Once and twice what the tester's clips show: the second is past every limit the old hold had. */
@@ -92,8 +106,8 @@ class WanHoldTest {
     @Test fun theHoldDoesNotFlicker() {
         val hold = WanHold(w, h)
         var last: Float? = null
-        for (k in 0 until n) {
-            val f = frame(k) { v, _, _, c -> drift(v, c, minOf(1f, k / 16f) + if (k % 2 == 0) 0.06f else -0.06f) }
+        val clip = made { k -> frame(k) { v, _, _, c -> drift(v, c, minOf(1f, k / 16f) + if (k % 2 == 0) 0.06f else -0.06f) } }
+        for ((k, f) in clip.withIndex()) {
             val before = luma(f)
             hold.apply(f)
             val lift = luma(f) - before
@@ -125,9 +139,10 @@ class WanHoldTest {
         fun sun(k: Int) = frame(k) { v, _, _, c -> v * (1 - share[c] * k / (n - 1)) }
         for ((name, make) in listOf<Pair<String, (Int) -> ByteArray>>("shade" to ::shade, "sunset" to ::sun)) {
             val out = held { make(it) }
-            for (k in 1 until n) cast(make(k), out[k]).let { assertTrue("$name frame $k: a colour moved by ${100 * it} %", it < 0.08f) }
+            val own = made { make(it) }
+            for (k in 1 until n) cast(own[k], out[k]).let { assertTrue("$name frame $k: a colour moved by ${100 * it} %", it < 0.08f) }
             // ⚠ The camera leaves the first frame behind at about 40: the shade was lifted by 35 levels there.
-            if (name == "shade") for (k in 24 until n) assertEquals("$name frame $k", luma(make(k)), luma(out[k]), 3f)
+            if (name == "shade") for (k in 24 until n) assertEquals("$name frame $k", luma(own[k]), luma(out[k]), 3f)
         }
     }
 

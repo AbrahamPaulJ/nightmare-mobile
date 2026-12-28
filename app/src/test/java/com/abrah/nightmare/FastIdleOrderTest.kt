@@ -48,4 +48,20 @@ class FastIdleOrderTest {
         rule.setContent { Text("drawn") }
         rule.onAllNodesWithText("drawn").assertCountEquals(1)
     }
+
+    /** ⚠ [ResultsFullscreenTest] shares a JVM now: a class that runs after it must say so, not hang on what it left. */
+    @Test
+    fun aClassAfterTheLastOneFails() {
+        var ran = false
+        val body = object : org.junit.runners.model.Statement() { override fun evaluate() { ran = true } }
+        val me = org.junit.runner.Description.createTestDescription(FastIdleOrderTest::class.java, "x")
+        System.setProperty(FastIdle.LAST_RAN, "yes")
+        try {
+            val said = org.junit.Assert.assertThrows(IllegalStateException::class.java) { FastIdle().apply(body, me).evaluate() }
+            assertTrue(said.message, "must be the last" in said.message!!)
+        } finally {
+            System.clearProperty(FastIdle.LAST_RAN)
+        }
+        assertTrue("the test itself does not run", !ran)
+    }
 }
