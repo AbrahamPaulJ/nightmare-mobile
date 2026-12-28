@@ -2,6 +2,7 @@ package com.abrah.nightmare.canvas
 
 import com.abrah.nightmare.ui.HintIconButton
 import com.abrah.nightmare.ui.IconHintBubble
+import com.abrah.nightmare.ui.StudioTextField
 import com.abrah.nightmare.ui.iconHint
 import com.abrah.nightmare.ui.rememberIconHint
 import com.abrah.nightmare.ui.studio
@@ -62,7 +63,6 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Text
@@ -1080,7 +1080,7 @@ private fun EnhanceWindow(
                 } else {
                     PromptModelLine(picture = false, onGetPromptModel = onGetPromptModel, beforeOffer = onClose)
                 }
-                androidx.compose.material3.OutlinedTextField(
+                StudioTextField(
                     value = text,
                     onValueChange = set,
                     label = { Text(stringResource(family.label)) },
@@ -1352,7 +1352,7 @@ internal fun BatchDialog(
                             stringResource(R.string.inspector_sweep_prompts_note, com.abrah.nightmare.BatchParams.MAX_PER_AXIS),
                             style = NoteTextStyle,
                         )
-                        OutlinedTextField(
+                        StudioTextField(
                             value = listText,
                             onValueChange = { listText = it },
                             minLines = 4,
@@ -1891,7 +1891,7 @@ internal fun LoraSuggestions(
             .padding(vertical = 2.dp),
     ) {
         for (f in found) {
-            androidx.compose.material3.SuggestionChip(
+            com.abrah.nightmare.ui.StudioSuggestionChip(
                 onClick = { onPick(f) },
                 label = { Text(f.substringBeforeLast('.'), style = MaterialTheme.typography.labelMedium, maxLines = 1) },
             )
@@ -1929,7 +1929,7 @@ internal fun TagSuggestions(value: TextFieldValue, onPick: (IntRange, String) ->
             .padding(vertical = 2.dp),
     ) {
         for (s in found) {
-            androidx.compose.material3.SuggestionChip(
+            com.abrah.nightmare.ui.StudioSuggestionChip(
                 onClick = { onPick(range, s.tag) },
                 label = {
                     Text(

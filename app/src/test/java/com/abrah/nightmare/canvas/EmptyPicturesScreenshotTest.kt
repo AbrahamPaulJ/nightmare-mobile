@@ -15,7 +15,7 @@ import com.abrah.nightmare.pose.OpenPoseRender
 import com.abrah.nightmare.pose.ReadyPose
 import com.abrah.nightmare.ui.NightmareTheme
 import com.abrah.nightmare.ui.ToolRow
-import com.github.takahirom.roborazzi.captureRoboImage
+import com.abrah.nightmare.drawGolden
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -45,7 +45,7 @@ open class EmptyPicturesScreenshotTest {
             if (pic == Pic.OWN) put(SdSampler.CONTROL, Source("control"))
             if (pic == Pic.PHOTO) put(SdSampler.CONTROL, Source("photo"))
         }
-        captureRoboImage(filePath = goldenPath(this, name)) {
+        drawGolden(filePath = goldenPath(this, name)) {
             NightmareTheme(darkTheme = dark) { Surface(Modifier.fillMaxSize()) { androidx.compose.runtime.CompositionLocalProvider(
                 LocalControlUri provides (if (pic == Pic.OWN && kind == "openpose") "/x/drawings/pose_waving_832x1216.png" else ""), LocalPerson provides person,
             ) {
@@ -96,7 +96,7 @@ open class EmptyPicturesScreenshotTest {
     @Test fun onSwapPose() = control("cn-on-swap-pose", false, "openpose", Pic.OWN, open = true)
 
     /** ⭐ A photo with nobody in it, said where its black hint is shown. */
-    @Test fun nobody() = captureRoboImage(filePath = goldenPath(this, "cn-nobody")) {
+    @Test fun nobody() = drawGolden(filePath = goldenPath(this, "cn-nobody")) {
         val black = android.graphics.Bitmap.createBitmap(256, 256, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.BLACK) }.asImageBitmap()
         NightmareTheme(darkTheme = true) { Surface {
             ControlNetPanel(
@@ -122,7 +122,7 @@ open class EmptyPicturesScreenshotTest {
     private fun ip(name: String, on: Boolean, tab: Int?, inpaint: Boolean = false, dark: Boolean = true) {
         val type = if (inpaint) SdSampler.SDXL_SWAP_INPAINT.name else SdSampler.SDXL_SWAP.name
         val base = stripeSource(832, 1216)
-        captureRoboImage(filePath = goldenPath(this, name)) {
+        drawGolden(filePath = goldenPath(this, name)) {
             NightmareTheme(darkTheme = dark) { Surface(Modifier.fillMaxSize()) {
                 NodeInspectorBody(
                     nodeId = "generate",
@@ -150,7 +150,7 @@ open class EmptyPicturesScreenshotTest {
     /** Three pictures and an empty one: its name keeps to a picture's share, and the row grows no taller for it. */
     @Test fun ipOffInInpaint() = ip("ip-off-inpaint", false, null, inpaint = true)
 
-    private fun image(name: String, uri: String, dark: Boolean) = captureRoboImage(filePath = goldenPath(this, name)) {
+    private fun image(name: String, uri: String, dark: Boolean) = drawGolden(filePath = goldenPath(this, name)) {
         NightmareTheme(darkTheme = dark) { Surface(Modifier.fillMaxSize()) {
             NodeInspectorBody(
                 nodeId = "image", node = Node("image", "core.image", mapOf("uri" to uri)), type = NODE_TYPES["core.image"],
@@ -164,7 +164,7 @@ open class EmptyPicturesScreenshotTest {
     @Test fun imageRow() = image("picture-row", "/x/335011.jpg", true)
     @Test fun imageRowLight() = image("picture-row-light", "/x/335011.jpg", false)
 
-    @Test fun referencesEmpty() = captureRoboImage(filePath = goldenPath(this, "references-empty")) {
+    @Test fun referencesEmpty() = drawGolden(filePath = goldenPath(this, "references-empty")) {
         NightmareTheme(darkTheme = true) { Surface { ReferencesRow(emptyList(), null, {}, { _, _ -> }, {}) } }
     }
 }

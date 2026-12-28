@@ -1,5 +1,6 @@
 package com.abrah.nightmare.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -42,14 +43,15 @@ class ExpressiveTest {
         "tonal" to { m -> StudioTonalButton({}, m) { Text("Use") } },
     )
 
-    /** ⚠ The clock stands still: a wave and a spinner never settle. Both styles side by side, one content per test. */
+    /** ⚠ The clock stands still: a wave and a spinner never settle. Both styles side by side, one content per test.
+     * ⚠ The tag sits on a box AROUND the part: a bar's own node also counts 10dp above and below that only a screen reader sees. */
     @Test
     fun noPartIsTallerWithTheSwitchOn() {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             Column {
                 for (on in listOf(false, true)) NightmareTheme(darkTheme = true, material3 = on) {
-                    Column { for ((name, part) in parts) part(Modifier.testTag("$name $on")) }
+                    Column { for ((name, part) in parts) Box(Modifier.testTag("$name $on")) { part(Modifier) } }
                 }
             }
         }

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +33,7 @@ import com.abrah.nightmare.BatchValues
 import com.abrah.nightmare.Graph
 import com.abrah.nightmare.NodeType
 import com.abrah.nightmare.ui.NoteTextStyle
+import com.abrah.nightmare.ui.StudioTextField
 
 /**
  * ⭐⭐ **Build a sweep, and see what it costs before it starts.**
@@ -140,7 +140,7 @@ fun BatchSheet(
                         )
                     }
                 }
-                OutlinedTextField(
+                StudioTextField(
                     value = text,
                     onValueChange = { text = it },
                     label = { Text(stringResource(R.string.batch_values)) },

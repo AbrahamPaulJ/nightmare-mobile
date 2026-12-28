@@ -1,6 +1,7 @@
 package com.abrah.nightmare.canvas
 
 import com.abrah.nightmare.ui.HintIconButton
+import com.abrah.nightmare.ui.StudioTextField
 import com.abrah.nightmare.ui.studio
 import com.abrah.nightmare.ui.StudioOutlinedButton
 import com.abrah.nightmare.ui.StudioTextButton
@@ -17,7 +18,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
@@ -312,7 +312,7 @@ fun LoraPickerContent(
                 }
             }
             if (items.size >= 8) {
-                OutlinedTextField(
+                StudioTextField(
                     value = query, onValueChange = { query = it }, singleLine = true,
                     placeholder = { Text(stringResource(R.string.lora_search_installed)) },
                     modifier = Modifier.fillMaxWidth(),
@@ -539,7 +539,7 @@ fun LoraNoteDialog(
         text = {
             // ⚠ Scrolls: an AlertDialog does not scroll its own text slot (as [BatchSheet]).
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                StudioTextField(
                     value = text,
                     onValueChange = { text = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -582,7 +582,7 @@ fun LoraNoteDialog(
                     }
                     newFolder?.let { typed ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
+                            StudioTextField(
                                 value = typed,
                                 onValueChange = { newFolder = it },
                                 singleLine = true,
@@ -689,7 +689,7 @@ internal fun LoraWeightDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.lora_weight_title)) },
         text = {
-            OutlinedTextField(
+            StudioTextField(
                 value = text,
                 onValueChange = { text = it },
                 singleLine = true,

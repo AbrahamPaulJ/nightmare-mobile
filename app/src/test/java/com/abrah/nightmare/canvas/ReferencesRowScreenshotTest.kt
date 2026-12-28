@@ -6,7 +6,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.goldenPath
 import com.abrah.nightmare.ui.NightmareTheme
-import com.github.takahirom.roborazzi.captureRoboImage
+import com.abrah.nightmare.drawGolden
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -22,7 +22,7 @@ class ReferencesRowScreenshotTest {
     private fun pic(c: Int) = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
         .apply { eraseColor(c) }.asImageBitmap()
 
-    private fun shot(name: String, n: Int) = captureRoboImage(filePath = goldenPath(this, name)) {
+    private fun shot(name: String, n: Int) = drawGolden(filePath = goldenPath(this, name)) {
         NightmareTheme(darkTheme = true) {
             androidx.compose.material3.Surface {
                 androidx.compose.foundation.layout.Box(Modifier.padding(16.dp)) {

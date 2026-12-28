@@ -42,7 +42,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -527,7 +526,7 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
             },
         )
         if (provider == Provider.CUSTOM) {
-            OutlinedTextField(
+            StudioTextField(
                 value = base, onValueChange = { base = it.trim() }, singleLine = true,
                 label = { Text(stringResource(R.string.agent_base_url)) },
                 placeholder = { Text("http://192.168.0.10:8080/v1") },
@@ -535,7 +534,7 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        OutlinedTextField(
+        StudioTextField(
             value = key, onValueChange = { key = it.trim() }, singleLine = true,
             label = { Text(stringResource(R.string.agent_key)) },
             placeholder = { if (config.keySavedFor(provider, base)) Text(stringResource(R.string.agent_key_saved)) },
@@ -545,7 +544,7 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
         provider.keyPage?.let { page ->
             StudioTextButton(onClick = { runCatching { uri.openUri(page) } }) { Text(stringResource(R.string.agent_get_key, provider.label)) }
         }
-        OutlinedTextField(
+        StudioTextField(
             value = model, onValueChange = { model = it.trim() }, singleLine = true,
             label = { Text(stringResource(R.string.agent_model)) },
             placeholder = { Text(stringResource(R.string.agent_model_search)) },
@@ -580,14 +579,14 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
             }
         }
         // ⭐ The person's own instructions, added to the agent's — style, language, what to allow.
-        OutlinedTextField(
+        StudioTextField(
             value = instructions, onValueChange = { instructions = it },
             label = { Text(stringResource(R.string.agent_instructions)) },
             placeholder = { Text(stringResource(R.string.agent_instructions_hint)) },
             minLines = 3, maxLines = 8,
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
+        StudioTextField(
             value = profileName, onValueChange = { profileName = it }, singleLine = true,
             label = { Text(stringResource(R.string.agent_profile_name)) },
             modifier = Modifier.fillMaxWidth(),

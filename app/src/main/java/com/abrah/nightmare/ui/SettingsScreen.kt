@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
@@ -569,7 +568,7 @@ fun SettingsScreen(
                     androidx.compose.runtime.LaunchedEffect(customPicked) {
                         if (customPicked) runCatching { focus.requestFocus() }
                     }
-                    OutlinedTextField(
+                    StudioTextField(
                         value = custom,
                         onValueChange = { custom = it; customPicked = true },
                         singleLine = true,
@@ -1348,7 +1347,7 @@ private fun accentName(a: Prefs.Accent): Int = when (a) {
 @Composable
 private fun ShareNameField(name: String, onSave: (String) -> Unit) {
     var text by remember(name) { mutableStateOf(name) }
-    OutlinedTextField(
+    StudioTextField(
         value = text,
         onValueChange = { text = it.take(Prefs.SHARE_NAME_MAX) },
         singleLine = true,

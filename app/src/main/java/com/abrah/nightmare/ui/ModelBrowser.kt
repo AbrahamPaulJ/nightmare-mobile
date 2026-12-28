@@ -42,7 +42,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -441,7 +440,7 @@ internal fun SearchBox(
     /** ⭐ Enter — the LoRA browser searches at once instead of waiting out its debounce. */
     onSubmit: (() -> Unit)? = null,
 ) {
-    OutlinedTextField(
+    StudioTextField(
         value = query,
         onValueChange = onQuery,
         modifier = modifier.fillMaxWidth(),

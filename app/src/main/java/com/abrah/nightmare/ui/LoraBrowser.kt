@@ -34,7 +34,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -660,7 +659,7 @@ private fun VersionCard(
 internal fun CivitaiKeyField(key: String, onSave: (String) -> Unit) {
     var text by remember(key) { mutableStateOf(key) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
+        StudioTextField(
             value = text,
             onValueChange = { text = it.trim() },
             singleLine = true,

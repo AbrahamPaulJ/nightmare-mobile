@@ -7,7 +7,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import com.abrah.nightmare.ui.LoraBrowserContent
 import com.abrah.nightmare.ui.NightmareTheme
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.json.JSONObject
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,7 +42,7 @@ class LoraBrowserScreenshotTest {
         start: LoraSources.Target = LoraSources.Target.SD15,
         search: (LoraSources.Target) -> LoraSources.Page,
     ) {
-        captureRoboImage(filePath = goldenPath(this, name)) {
+        drawGolden(filePath = goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) {
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
                     LoraBrowserContent(

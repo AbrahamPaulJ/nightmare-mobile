@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -55,6 +54,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import com.abrah.nightmare.ui.StudioTextField
 import com.abrah.nightmare.ui.studio
 import com.abrah.nightmare.MossLayout
 import com.abrah.nightmare.R
@@ -408,7 +408,7 @@ private fun BoxCard(
             labels[MossLayout.LABELS.indexOf(b.label).coerceAtLeast(0)],
             { picked -> onSelect(); onChange(b.copy(label = MossLayout.LABELS[labels.indexOf(picked).coerceAtLeast(0)])) },
         )
-        OutlinedTextField(
+        StudioTextField(
             value = b.caption,
             onValueChange = { onChange(b.copy(caption = it)) },
             label = { Text(stringResource(R.string.layout_caption)) },
@@ -437,7 +437,7 @@ private fun BoxCard(
             }
         }
         if (b.label == "text") {
-            OutlinedTextField(
+            StudioTextField(
                 value = b.text,
                 onValueChange = { onChange(b.copy(text = it)) },
                 label = { Text(stringResource(R.string.layout_words)) },
@@ -454,7 +454,7 @@ private fun BoxCard(
 private fun PxField(label: String, value: Int, modifier: Modifier, onSet: (Int) -> Unit) {
     var text by remember(value) { mutableStateOf(value.toString()) }
     fun set() { text.trim().toIntOrNull()?.takeIf { it != value && it >= 0 }?.let(onSet) }
-    OutlinedTextField(
+    StudioTextField(
         value = text,
         onValueChange = { text = it.filter(Char::isDigit).take(5) },
         label = { Text(label) },

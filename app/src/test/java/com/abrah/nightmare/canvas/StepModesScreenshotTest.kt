@@ -32,7 +32,7 @@ import com.abrah.nightmare.ui.Radius
 import com.abrah.nightmare.ui.SCREEN_GUTTER
 import com.abrah.nightmare.ui.StepMode
 import com.abrah.nightmare.ui.StudioOutlinedButton
-import com.github.takahirom.roborazzi.captureRoboImage
+import com.abrah.nightmare.drawGolden
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -63,7 +63,7 @@ class StepModesScreenshotTest {
         MossModes.State(MossModes.FAST, MossModes.Kind.FAST, fast, null, coming != null),
     ))
 
-    private fun bar(name: String, dark: Boolean = true) = captureRoboImage(filePath = goldenPath(this, name)) {
+    private fun bar(name: String, dark: Boolean = true) = drawGolden(filePath = goldenPath(this, name)) {
         NightmareTheme(darkTheme = dark) { Surface {
             Column(Modifier.padding(SCREEN_GUTTER), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val random = SeedState(null, nodeId = "a"); val locked = random.copy(value = "1312268168")
@@ -86,7 +86,7 @@ class StepModesScreenshotTest {
     @Test @Config(qualifiers = "w320dp-h1000dp-xxhdpi") fun barAt320() = bar("modes-bar-w320")
 
     /** The window as [com.abrah.nightmare.ui.ModeDialog] has it, drawn in place: Roborazzi cannot reach a dialog. */
-    private fun window(name: String, tab: Int, dark: Boolean, eight: Long = 0, fast: Long = 0, coming: Float? = null) = captureRoboImage(filePath = goldenPath(this, name)) {
+    private fun window(name: String, tab: Int, dark: Boolean, eight: Long = 0, fast: Long = 0, coming: Float? = null) = drawGolden(filePath = goldenPath(this, name)) {
         NightmareTheme(darkTheme = dark) { Surface {
             Surface(Modifier.padding(16.dp), shape = RoundedCornerShape(Radius.sheet), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -99,7 +99,7 @@ class StepModesScreenshotTest {
     }
 
     /** Steps and CFG were set by hand before the change. */
-    private fun ask(name: String, dark: Boolean) = captureRoboImage(filePath = goldenPath(this, name)) {
+    private fun ask(name: String, dark: Boolean) = drawGolden(filePath = goldenPath(this, name)) {
         NightmareTheme(darkTheme = dark) { Surface {
             Surface(Modifier.padding(16.dp), shape = RoundedCornerShape(Radius.sheet), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -128,7 +128,7 @@ class StepModesScreenshotTest {
     @Test @Config(qualifiers = "ja-w360dp-h1000dp-xxhdpi") fun missingInJapanese() = window("modes-missing-ja", 0, true, eight = bytes(ModelCatalog.MOSS_SFT_LORA), fast = bytes("dit.gguf"))
     @Test @Config(qualifiers = "ru-w412dp-h900dp-xxhdpi") fun barInRussian() = bar("modes-bar-ru")
 
-    private fun models(name: String, dark: Boolean, rows: List<ModelRow>) = captureRoboImage(filePath = goldenPath(this, name)) {
+    private fun models(name: String, dark: Boolean, rows: List<ModelRow>) = drawGolden(filePath = goldenPath(this, name)) {
         NightmareTheme(darkTheme = dark) { Surface {
             LibraryScreen(tab = LibraryTab.MODELS, onTab = {}, models = {
                 ModelsScreen(rows = rows, busy = false, error = null, onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {})

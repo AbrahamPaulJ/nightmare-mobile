@@ -6,7 +6,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.R
-import com.github.takahirom.roborazzi.captureRoboImage
+import com.abrah.nightmare.drawGolden
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -22,7 +22,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class MusicCardTest {
 
-    private fun shoot(name: String) = captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
+    private fun shoot(name: String) = drawGolden(filePath = com.abrah.nightmare.goldenPath(this, name)) {
         NightmareTheme(darkTheme = true) {
             Surface {
                 Column(Modifier.padding(12.dp)) {

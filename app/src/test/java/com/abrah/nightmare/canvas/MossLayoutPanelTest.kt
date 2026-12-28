@@ -6,7 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import com.abrah.nightmare.MossLayout
 import com.abrah.nightmare.goldenPath
 import com.abrah.nightmare.ui.NightmareTheme
-import com.github.takahirom.roborazzi.captureRoboImage
+import com.abrah.nightmare.drawGolden
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,7 +33,7 @@ class MossLayoutPanelTest {
 
     /** ⭐ Four boxes in their three colours, numbered; the empty text box flagged under its card. */
     @Test
-    fun theEditor() = captureRoboImage(filePath = goldenPath(this, "moss-layout")) {
+    fun theEditor() = drawGolden(filePath = goldenPath(this, "moss-layout")) {
         NightmareTheme(darkTheme = true) {
             androidx.compose.material3.Surface(androidx.compose.ui.Modifier.fillMaxSize()) {
                 androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())) {
@@ -46,7 +46,7 @@ class MossLayoutPanelTest {
     /** ⭐ The user's phone, 2026-11-19: at a narrow width the buttons move to a second line whole (Clear was "Cle / ar"). */
     @Test
     @Config(qualifiers = "w320dp-h1200dp-xxhdpi")
-    fun atANarrowWidth() = captureRoboImage(filePath = goldenPath(this, "moss-layout-w320")) {
+    fun atANarrowWidth() = drawGolden(filePath = goldenPath(this, "moss-layout-w320")) {
         NightmareTheme(darkTheme = true) {
             androidx.compose.material3.Surface(androidx.compose.ui.Modifier.fillMaxSize()) {
                 androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())) {

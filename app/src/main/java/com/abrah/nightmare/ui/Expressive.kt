@@ -12,7 +12,10 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProgressIndicatorDefaults
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -23,6 +26,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -93,12 +97,22 @@ fun StudioFilterChip(
     if (LocalMaterial3.current) {
         FilterChip(selected, onClick, label, FilterChipDefaults.shapes(), modifier, enabled, leadingIcon)
     } else {
-        FilterChip(selected, onClick, label, modifier, enabled, leadingIcon, shape = shape)
+        // ⚠ The edge by name: material3 1.5 draws it in `outlineVariant`, too faint for a chip nobody picked yet.
+        val edge = FilterChipDefaults.filterChipBorder(enabled, selected, borderColor = MaterialTheme.colorScheme.outline)
+        FilterChip(selected, onClick, label, modifier, enabled, leadingIcon, shape = shape, border = edge)
     }
 }
 
+/** ⭐ A suggestion under the prompt box (a tag, a LoRA). ⚠ Its edge by name, as [StudioFilterChip]'s. */
+@Composable
+fun StudioSuggestionChip(onClick: () -> Unit, label: @Composable () -> Unit) {
+    if (LocalMaterial3.current) SuggestionChip(onClick, label)
+    else SuggestionChip(onClick, label, border = SuggestionChipDefaults.suggestionChipBorder(true, borderColor = MaterialTheme.colorScheme.outline))
+}
+
 /** ⭐ Material's type with the headings and labels in their emphasized weight: the same sizes, so nothing grows taller. */
-internal fun expressiveTypography(): Typography = Typography().let { t ->
+/** ⚠ Never plain `Typography()`: Kotlin picks an older constructor there, whose emphasized styles are copies of the normal ones. */
+internal fun expressiveTypography(): Typography = Typography(fontFamily = FontFamily.SansSerif).let { t ->
     t.copy(
         headlineSmall = t.headlineSmallEmphasized,
         titleLarge = t.titleLargeEmphasized, titleMedium = t.titleMediumEmphasized, titleSmall = t.titleSmallEmphasized,

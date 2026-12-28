@@ -2,6 +2,7 @@ package com.abrah.nightmare.canvas
 
 import com.abrah.nightmare.ui.HintIconButton
 import com.abrah.nightmare.ui.IconHintBubble
+import com.abrah.nightmare.ui.StudioTextField
 import com.abrah.nightmare.ui.iconHint
 import com.abrah.nightmare.ui.rememberIconHint
 import com.abrah.nightmare.ui.studio
@@ -67,7 +68,6 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Text
@@ -921,7 +921,7 @@ internal fun CheckpointPicker(
     var open by remember { mutableStateOf(false) }
 
     ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
-        OutlinedTextField(
+        StudioTextField(
             value = here?.label ?: currentId,
             onValueChange = {},
             readOnly = true,
@@ -1059,7 +1059,7 @@ internal fun ChoiceDropdown(
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
     ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }, modifier = Modifier.weight(1f)) {
-        OutlinedTextField(
+        StudioTextField(
             value = current,
             onValueChange = {},
             readOnly = true,

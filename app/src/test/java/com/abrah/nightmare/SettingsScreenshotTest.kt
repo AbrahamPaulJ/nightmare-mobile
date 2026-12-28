@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import com.abrah.nightmare.ui.NightmareTheme
 import com.abrah.nightmare.ui.SettingsScreen
 import com.abrah.nightmare.ui.ToolRow
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,7 +32,7 @@ open class SettingsScreenshotTest {
         upscalers: Map<UpscaleSlot, String>? = null,
         focus: com.abrah.nightmare.ui.SettingsFocus? = null,
     ) =
-        captureRoboImage(filePath = goldenPath(this, name)) {
+        drawGolden(filePath = goldenPath(this, name)) {
             NightmareTheme(darkTheme = dark, black = black, accent = accent) {
                 // ⚠ The sheet supplies the content colour in the app; without a
                 // Surface every heading here draws black on black.

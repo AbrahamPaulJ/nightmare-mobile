@@ -8,7 +8,7 @@ import androidx.compose.ui.unit.IntSize
 import com.abrah.nightmare.LoadImageNode
 import com.abrah.nightmare.goldenPath
 import com.abrah.nightmare.ui.NightmareTheme
-import com.github.takahirom.roborazzi.captureRoboImage
+import com.abrah.nightmare.drawGolden
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -86,7 +86,7 @@ class DrawWindowTest {
             DrawStroke(listOf(Offset(120f, 330f), Offset(200f, 180f), Offset(280f, 330f)), android.graphics.Color.rgb(121, 85, 72), 22f, 1f, 0f, false),
             DrawStroke(listOf(Offset(520f, 120f), Offset(560f, 100f), Offset(600f, 120f)), android.graphics.Color.YELLOW, 60f, 0.8f, 14f, false),
         )
-        captureRoboImage(filePath = goldenPath(this, "draw-window")) {
+        drawGolden(filePath = goldenPath(this, "draw-window")) {
             NightmareTheme(darkTheme = true) {
                 androidx.compose.material3.Surface(
                     androidx.compose.ui.Modifier.fillMaxSize(),

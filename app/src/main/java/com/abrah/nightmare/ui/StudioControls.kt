@@ -10,17 +10,30 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonElevation
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 
 /**
  * ⭐⭐⭐ **THE buttons** (the review, 2026-10-22; `docs/UI.md` §8.9a). Every screen calls these,
@@ -44,6 +57,16 @@ private val ControlShape = RoundedCornerShape(Radius.control)
 private fun controlShapes(shape: Shape?) = if (shape == null) ButtonDefaults.shapes() else ButtonDefaults.shapes(shape = shape)
 private val MainControlHeight = 48.dp
 
+/** ⚠ Violet Studio's greyed-out button: material3 1.5 made its label dimmer ("Save", "Running") and its fill fainter. */
+@Composable
+private fun ButtonColors.violet(filled: Boolean): ButtonColors {
+    val on = MaterialTheme.colorScheme.onSurface
+    return copy(
+        disabledContainerColor = if (filled) on.copy(alpha = 0.12f) else disabledContainerColor,
+        disabledContentColor = on.copy(alpha = 0.38f),
+    )
+}
+
 /** ⭐ The primary action: a violet fill, white label. One per surface. */
 @Composable
 fun StudioButton(
@@ -60,7 +83,7 @@ fun StudioButton(
 ) {
     val m = modifier.heightIn(min = MainControlHeight)
     if (LocalMaterial3.current) Button(onClick, controlShapes(shape), m, enabled, colors, elevation, border, contentPadding, interactionSource, content)
-    else Button(onClick, m, enabled, shape ?: ControlShape, colors, elevation, border, contentPadding, interactionSource, content)
+    else Button(onClick, m, enabled, shape ?: ControlShape, colors.violet(filled = true), elevation, border, contentPadding, interactionSource, content)
 }
 
 /** ⭐ The secondary action: an edge with 3:1 contrast and a violet label. */
@@ -82,7 +105,7 @@ fun StudioOutlinedButton(
 ) {
     val m = modifier.heightIn(min = MainControlHeight)
     if (LocalMaterial3.current) OutlinedButton(onClick, controlShapes(shape), m, enabled, colors, elevation, border, contentPadding, interactionSource, content)
-    else OutlinedButton(onClick, m, enabled, shape ?: ControlShape, colors, elevation, border, contentPadding, interactionSource, content)
+    else OutlinedButton(onClick, m, enabled, shape ?: ControlShape, colors.violet(filled = false), elevation, border, contentPadding, interactionSource, content)
 }
 
 /**
@@ -111,7 +134,7 @@ fun StudioTextButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     if (LocalMaterial3.current) OutlinedButton(onClick, controlShapes(shape), modifier, enabled, colors, elevation, border, contentPadding, interactionSource, content)
-    else OutlinedButton(onClick, modifier, enabled, shape ?: ControlShape, colors, elevation, border, contentPadding, interactionSource, content)
+    else OutlinedButton(onClick, modifier, enabled, shape ?: ControlShape, colors.violet(filled = false), elevation, border, contentPadding, interactionSource, content)
 }
 
 /** ⭐ A tonal fill (`secondaryContainer`): a selected or emphasised secondary. */
@@ -130,7 +153,7 @@ fun StudioTonalButton(
 ) {
     val m = modifier.heightIn(min = MainControlHeight)
     if (LocalMaterial3.current) FilledTonalButton(onClick, controlShapes(shape), m, enabled, colors, elevation, border, contentPadding, interactionSource, content)
-    else FilledTonalButton(onClick, m, enabled, shape ?: ControlShape, colors, elevation, border, contentPadding, interactionSource, content)
+    else FilledTonalButton(onClick, m, enabled, shape ?: ControlShape, colors.violet(filled = true), elevation, border, contentPadding, interactionSource, content)
 }
 
 /** ⭐ A destructive confirm: the error fill with its own `onError` label (6.9:1, not white's 2.5). */
@@ -169,3 +192,83 @@ fun dangerOutlinedColors(): ButtonColors =
 @Composable
 fun DialogButtonStack(content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.s), content = content)
+
+/**
+ * ⭐ THE outlined text field: Material's, with the same parameters. ⚠ Since material3 1.5 a field with a label keeps half of
+ * OUR `bodySmall` line (18sp) free above its edge, where 1.3.1 kept half of Material's (16sp): every such field grew by
+ * 1dp and pushed the rest of its form down. [labelRoom] takes that back.
+ */
+@Composable
+fun StudioTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    readOnly: Boolean = false,
+    textStyle: TextStyle = LocalTextStyle.current,
+    label: @Composable (() -> Unit)? = null,
+    placeholder: @Composable (() -> Unit)? = null,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    trailingIcon: @Composable (() -> Unit)? = null,
+    prefix: @Composable (() -> Unit)? = null,
+    suffix: @Composable (() -> Unit)? = null,
+    supportingText: @Composable (() -> Unit)? = null,
+    isError: Boolean = false,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    singleLine: Boolean = false,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    minLines: Int = 1,
+    interactionSource: MutableInteractionSource? = null,
+    shape: Shape = OutlinedTextFieldDefaults.shape,
+    colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
+) = OutlinedTextField(
+    value, onValueChange, if (label == null) modifier else modifier.labelRoom(), enabled, readOnly, textStyle, label, placeholder,
+    leadingIcon, trailingIcon, prefix, suffix, supportingText, isError, visualTransformation, keyboardOptions, keyboardActions,
+    singleLine, maxLines, minLines, interactionSource, shape, colors,
+)
+
+/** The same field for a caller that keeps the cursor and the selection. */
+@Composable
+fun StudioTextField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    readOnly: Boolean = false,
+    textStyle: TextStyle = LocalTextStyle.current,
+    label: @Composable (() -> Unit)? = null,
+    placeholder: @Composable (() -> Unit)? = null,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    trailingIcon: @Composable (() -> Unit)? = null,
+    prefix: @Composable (() -> Unit)? = null,
+    suffix: @Composable (() -> Unit)? = null,
+    supportingText: @Composable (() -> Unit)? = null,
+    isError: Boolean = false,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    singleLine: Boolean = false,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    minLines: Int = 1,
+    interactionSource: MutableInteractionSource? = null,
+    shape: Shape = OutlinedTextFieldDefaults.shape,
+    colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
+) = OutlinedTextField(
+    value, onValueChange, if (label == null) modifier else modifier.labelRoom(), enabled, readOnly, textStyle, label, placeholder,
+    leadingIcon, trailingIcon, prefix, suffix, supportingText, isError, visualTransformation, keyboardOptions, keyboardActions,
+    singleLine, maxLines, minLines, interactionSource, shape, colors,
+)
+
+/** Half of what our label line has over Material's 16sp, cut from the top. Zero with the Material 3 style on. */
+@Composable
+private fun Modifier.labelRoom(): Modifier {
+    val line = MaterialTheme.typography.bodySmall.lineHeight
+    return layout { measurable, c ->
+        val cut = if (line.isSp) ((line.toPx() - 16.sp.toPx()) / 2).roundToInt().coerceAtLeast(0) else 0
+        fun Int.plusCut() = if (this == Constraints.Infinity) this else this + cut
+        val p = measurable.measure(c.copy(minHeight = if (c.minHeight == 0) 0 else c.minHeight + cut, maxHeight = c.maxHeight.plusCut()))
+        layout(p.width, p.height - cut) { p.place(0, -cut) }
+    }
+}

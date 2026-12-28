@@ -5,7 +5,6 @@ import com.abrah.nightmare.ui.LoadState
 import com.abrah.nightmare.ui.NightmareTheme
 import com.abrah.nightmare.ui.ShellDrawer
 import com.abrah.nightmare.ui.ShellLoad
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -22,7 +21,7 @@ import org.robolectric.annotation.GraphicsMode
 class ShellDrawerScreenshotTest {
 
     private fun shoot(name: String, flow: String, dirty: Boolean, load: ShellLoad?) =
-        captureRoboImage(filePath = goldenPath(this, name)) {
+        drawGolden(filePath = goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) {
                 androidx.compose.material3.Surface(
                     androidx.compose.ui.Modifier.fillMaxSize(),

@@ -6,7 +6,6 @@ import com.abrah.nightmare.ui.LibraryTab
 import com.abrah.nightmare.ui.ModelRow
 import com.abrah.nightmare.ui.ModelsScreen
 import com.abrah.nightmare.ui.NightmareTheme
-import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.compose.ui.graphics.asImageBitmap
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,10 +40,11 @@ open class ModelsScreenshotTest {
     private fun shoot(
         name: String,
         tab: LibraryTab = LibraryTab.MODELS,
+        dark: Boolean = true,
         body: @Composable () -> Unit,
     ) {
-        captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
-            NightmareTheme(darkTheme = true) {
+        drawGolden(filePath = com.abrah.nightmare.goldenPath(this, name)) {
+            NightmareTheme(darkTheme = dark) {
                 LibraryScreen(
                     tab = tab,
                     onTab = {},
@@ -415,7 +415,12 @@ open class ModelsScreenshotTest {
      * blaming the phone for a truncated zip.
      */
     @Test
-    fun importedModelsAndTheImportCard() = shoot("models-imported") {
+    fun importedModelsAndTheImportCard() = imported("models-imported", dark = true)
+
+    @Test
+    fun theImportCardInLight() = imported("models-imported-light", dark = false)
+
+    private fun imported(name: String, dark: Boolean) = shoot(name, dark = dark) {
         val custom = listOf(
             ModelRow(
                 spec = customSpec("my-sd15-mix", Family.SD15),
@@ -570,7 +575,7 @@ open class ModelsScreenshotTest {
             )
         }
         val thumbs = items.associate { it.id to pic(colours[items.indexOf(it) % colours.size]) }
-        captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
+        drawGolden(filePath = com.abrah.nightmare.goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) {
                 LibraryScreen(
                     tab = LibraryTab.RESULTS, onTab = {},

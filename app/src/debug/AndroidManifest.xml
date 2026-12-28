@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug and tests only. Compose's test library gives the window its tests draw in a light theme; the pictures
+     are of our app, so that window takes the app's own. No dev or release build has this activity. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <activity
+            android:name="androidx.activity.ComponentActivity"
+            android:theme="@style/Theme.Nightmare"
+            tools:replace="android:theme" />
+    </application>
+</manifest>
