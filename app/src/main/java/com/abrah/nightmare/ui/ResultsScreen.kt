@@ -166,6 +166,8 @@ fun ResultsScreen(
     /** ⚠ Thumbnails are decoded lazily by the caller and may not be ready yet. */
     thumbnailFor: (String) -> ImageBitmap?,
     onOpenFlow: (Result) -> Unit,
+    /** ⭐ False while a run has the canvas: Open flow is greyed, its hold still says what it is. */
+    canOpenFlow: Boolean = true,
     /**
      * ⭐ Open [Result] full screen, with the list the grid shows (Favourites and the filter applied): the one a swipe
      * pages through. GitHub #137: a favourite's swipe ran on into pictures that were not favourites.
@@ -636,11 +638,11 @@ fun ResultsScreen(
                 // than the seven icons before it — for no difference in what it
                 // does. ⚠ Still the flow ICON and never the words (the user,
                 // 2026-09-17, twice).
-                HintIconButton(onClick = { onOpenFlow(shown) }, hint = stringResource(R.string.open_flow), modifier = small) {
+                HintIconButton(onClick = { onOpenFlow(shown) }, hint = stringResource(R.string.open_flow), modifier = small, enabled = canOpenFlow) {
                     Icon(
                         ShareFlowIcon,
                         contentDescription = null,
-                        tint = onSurface,
+                        tint = if (canOpenFlow) onSurface else onSurface.copy(alpha = 0.38f),
                     )
                 }
             }
@@ -859,6 +861,8 @@ fun ResultViewer(
     detailsFor: (Result) -> List<Pair<String, String>>,
     onDismiss: () -> Unit,
     onOpenFlow: (Result) -> Unit,
+    /** ⭐ False while a run has the canvas: Open flow is greyed, its hold still says what it is. */
+    canOpenFlow: Boolean = true,
     /** ⭐ GitHub #33: what its Info can send to the open flow ([InfoTransfer]). */
     transferFor: (Result) -> InfoTransfer? = { null },
     /** ⭐ Diagnose from its Info ([ResultInfoDialog]): null where it cannot be. */
@@ -1273,11 +1277,11 @@ fun ResultViewer(
             // twice: the icon was clipped away and only the fill was left.
             // Exactly the overflow that made the ⓘ a dot on the inspector row
             // (`PictureActions`), which is why the whole row is 32dp now.
-            HintIconButton(onClick = { onOpenFlow(current) }, hint = stringResource(R.string.open_flow), modifier = viewerIcon) {
+            HintIconButton(onClick = { onOpenFlow(current) }, hint = stringResource(R.string.open_flow), modifier = viewerIcon, enabled = canOpenFlow) {
                 Icon(
                     ShareFlowIcon,
                     contentDescription = null,
-                    tint = androidx.compose.ui.graphics.Color.White,
+                    tint = androidx.compose.ui.graphics.Color.White.copy(alpha = if (canOpenFlow) 1f else 0.38f),
                 )
             }
         }

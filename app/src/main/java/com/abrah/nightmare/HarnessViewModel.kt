@@ -13919,7 +13919,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * selected or a flow opened in that wait retargeted or replaced the flow it was about to render.
      * ⚠ Not for the other labels: they never start a run log, and Use must select at once beside a health check.
      */
-    private var renderStarting = false
+    private var renderStarting by mutableStateOf(false)  // state: a greyed Open flow must come back when it ends
 
     /** ⭐ Whether the engine was stuck when Cancel was pressed ([cancelRun]); read by [run]'s cancel, cleared at its end. */
     private var stuckAtCancel = false
