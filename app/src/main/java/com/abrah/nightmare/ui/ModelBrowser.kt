@@ -274,7 +274,7 @@ fun archLabel(arch: Int): String = when {
  */
 const val S_CHIPS_LABEL = "8s Gen 3+"
 
-/** ⭐ ...and a flow only its 8 Gen 1 route opens ([com.abrah.nightmare.canvas.Recipe.gen1Model]). ⚠ Not "8 Gen 1+": the 8 Gen 2 has no such route. */
+/** ⭐ ...and a flow only its 8 Gen 1 route opens ([com.abrah.nightmare.canvas.Recipe.gen1Model]). ⚠ "8 Gen 1+" is for a newer phone to read ([fromGen1]). */
 const val GEN1_LABEL = "8 Gen 1"
 
 /** ⭐ ...and a faster file only the 8 Elite is offered ([com.abrah.nightmare.ModelSpec.fasterOf]). ⚠ Not "8 Elite+": no newer chip has run one. */
@@ -292,9 +292,17 @@ const val V73_FP16_LABEL = "8 Gen 2, 7+ Gen 3, 8 Gen 3+"
  */
 const val SWAP_V73_LABEL = "8 Gen 2, 8s Gen 4, 8 Gen 3+"
 
+/**
+ * ⭐ The badge of what every chip from the 8 Gen 1 up runs, read on a newer phone: the 8 Gen 1 by its own route, the rest on the app's
+ * engine. MOSS-Image SFT read "8 Gen 2+" on an S25 (Abraham, 2026-12-28). ⚠ Not on another v69 chip (the 7+ Gen 2): it has no such route,
+ * and "8 Gen 1+" would count it in.
+ */
+private fun fromGen1(floor: Int, gen1: Boolean, caps: com.abrah.nightmare.DeviceProbe.Caps): String =
+    archLabel(if (gen1 && floor == ModelCatalog.DIT_V73_MIN_ARCH && caps.arch >= floor) 69 else floor)
+
 /** ⭐ A flow's chip badge on this phone. */
 internal fun flowChipLabel(r: com.abrah.nightmare.canvas.Recipe, caps: com.abrah.nightmare.DeviceProbe.Caps): String =
-    if (r.gen1RunsOn(caps)) GEN1_LABEL else if (r.closedOnSChip(caps)) V73_FP16_LABEL else if (r.floorOn(caps) != r.minArch) S_CHIPS_LABEL else archLabel(r.minArch)
+    if (r.gen1RunsOn(caps)) GEN1_LABEL else if (r.closedOnSChip(caps)) V73_FP16_LABEL else if (r.floorOn(caps) != r.minArch) S_CHIPS_LABEL else fromGen1(r.minArch, r.gen1Model != null, caps)
 
 /**
  * ⭐ A model's: the LOWEST floor of any build ([StatusLine]). ⭐ ...or [GEN1_LABEL] where only its 8 Gen 1 route runs it
@@ -304,7 +312,7 @@ internal fun flowChipLabel(r: com.abrah.nightmare.canvas.Recipe, caps: com.abrah
  */
 internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DeviceProbe.Caps, oneOfModes: Boolean = false): String? =
     // ⭐ A card that stands for every mode of a model: the chips the model runs on, not Fast's one ([com.abrah.nightmare.MossModes]).
-    if (oneOfModes && spec.fasterOf != null) modelChipLabel(ModelCatalog.byId(spec.fasterOf) ?: spec, caps)
+    if (oneOfModes && spec.fasterOf != null) modelChipLabel(ModelCatalog.byId(spec.fasterOf)!!, caps, oneOfModes = true)
     else if (spec.hexOnly) GEN1_LABEL
     else if (spec.fasterOf != null) ELITE_LABEL
     else if (spec.buildFor(caps) != null && !routeOf(spec, caps).startsWith("NPU")) null
@@ -315,7 +323,11 @@ internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DevicePro
     // ⭐ Iris needs the right 16-bit unit too ([com.abrah.nightmare.ModelSpec.chipBlocked]).
     else if (spec.family == Family.IRIS && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && caps.ditNoHmx) V73_FP16_LABEL
     else if (caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && spec.builds.any { it.tier == ModelCatalog.TIER_SWAP_V73 } && spec.builds.none { it.runsOn(caps) }) SWAP_V73_LABEL
-    else archLabel(spec.builds.minOfOrNull { it.minArch } ?: spec.minHtpArch)
+    // ⭐ A card that stands for every mode: one mode with the route is enough (6 to 8 steps, for MOSS-Image SFT).
+    else fromGen1(
+        spec.builds.minOfOrNull { it.minArch } ?: spec.minHtpArch,
+        (if (oneOfModes) com.abrah.nightmare.MossModes.all(spec) else listOf(spec)).any(com.abrah.nightmare.HexAnima::runsOnGen1), caps,
+    )
 
 /** ⭐ Which group a family sits in on the Family menu. */
 fun Family.isModern(): Boolean = dit

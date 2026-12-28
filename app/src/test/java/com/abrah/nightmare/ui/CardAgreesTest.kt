@@ -109,8 +109,8 @@ class CardAgreesTest {
     fun noClosedCardCountsThisChipIn() {
         val wrong = ArrayList<String>()
         for (caps in phones().filter { it.arch == 73 && it.ditNoHmx && it.ramBytes shr 30 == 16L }) {
-            for (spec in models) if (row(spec, caps).unsupported() && modelChipLabel(spec, caps) == archLabel(73)) wrong += "${spec.id} on ${caps.soc}"
-            for (r in RECIPES) if (!r.runsOnDevice(caps) && flowChipLabel(r, caps) == archLabel(73)) wrong += "flow ${r.id} on ${caps.soc}"
+            for (spec in models) if (row(spec, caps).unsupported() && modelChipLabel(spec, caps) in setOf(archLabel(73), archLabel(69))) wrong += "${spec.id} on ${caps.soc}"
+            for (r in RECIPES) if (!r.runsOnDevice(caps) && flowChipLabel(r, caps) in setOf(archLabel(73), archLabel(69))) wrong += "flow ${r.id} on ${caps.soc}"
         }
         assertEquals(emptyList<String>(), wrong)
     }

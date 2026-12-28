@@ -67,7 +67,7 @@ class HexWanTest {
         for (f in listOf(t2v, i2v)) assertFalse("${f.id} on the 7+ Gen 2", f.runsOnDevice(caps("SM7475", 69)))
         // The 8 Gen 2 opens them on our own engine, under its own badge.
         for (f in listOf(t2v, i2v)) assertTrue("${f.id} on the 8 Gen 2", f.runsOnDevice(caps("SM8550", 73)) && !f.gen1RunsOn(caps("SM8550", 73)))
-        for (soc in listOf("SM8550" to 73, "SM8750" to 79)) assertEquals("8 Gen 2+", flowChipLabel(t2v, caps(soc.first, soc.second)))
+        for (soc in listOf("SM8550" to 73, "SM8750" to 79)) for (f in listOf(t2v, i2v)) assertEquals("8 Gen 1+", flowChipLabel(f, caps(soc.first, soc.second)))
         Prefs.v69Npu = false
         assertFalse(t2v.runsOnDevice(gen1))
     }
@@ -288,10 +288,28 @@ class HexWanTest {
         for (spec in listOf(moss, wan)) {
             assertNotNull(spec.id, spec.buildFor(gen1))
             assertEquals(spec.id, GEN1_LABEL, modelChipLabel(spec, gen1))
-            // The chips that run it on our own engine keep the lowest floor of its builds.
-            for (soc in listOf("SM8550" to 73, "SM8750" to 79)) assertEquals("${spec.id} on ${soc.first}", "8 Gen 2+", modelChipLabel(spec, caps(soc.first, soc.second)))
+            // The chips that run it on our own engine count the 8 Gen 1 in.
+            for (soc in listOf("SM8550" to 73, "SM8735" to 73, "SM8750" to 79)) assertEquals("${spec.id} on ${soc.first}", "8 Gen 1+", modelChipLabel(spec, caps(soc.first, soc.second)))
         }
         Prefs.v69Npu = false
         assertEquals("the switch off: no route", "8 Gen 2+", modelChipLabel(moss, gen1))
+    }
+
+    /** ⭐ On a newer phone "8 Gen 1+" is on what has the 8 Gen 1 route and on nothing else; its flows say what its cards do. */
+    @Test
+    fun aNewerPhoneCountsTheEightGenOneInWhereItHasARoute() {
+        val card = MossModes.all(ModelCatalog.byId(HexAnima.MOSS_ID)!!)
+        assertTrue("$card", card.size >= 3)
+        for ((soc, arch) in listOf("SM8750" to 79, "SM8550" to 73, "SM8735" to 73)) {
+            val c = caps(soc, arch)
+            for (mode in card) assertEquals("the one card, standing for ${mode.id} on $soc", "8 Gen 1+", modelChipLabel(mode, c, oneOfModes = true))
+            val said = (ModelCatalog.all + ModelCatalog.video).distinctBy { it.id }.filter { modelChipLabel(it, c) == "8 Gen 1+" }.map { it.id }.toSet()
+            assertEquals(soc, setOf(HexAnima.MOSS_ID, HexAnima.WAN_ID, "anima_turbo_1_1", "anima_turbo_1_2b", "anima_29b_preview"), said)
+            assertEquals(soc, setOf(T2V, I2V), RECIPES.filter { flowChipLabel(it, c) == "8 Gen 1+" }.map { it.id }.toSet())
+        }
+        // ⚠ The 8 Gen 1 itself keeps its own words, and a v69 chip with no route is not counted in.
+        for (mode in card.filter { it.id == HexAnima.MOSS_ID }) assertEquals(GEN1_LABEL, modelChipLabel(mode, gen1, oneOfModes = true))
+        for (r in listOf(T2V, I2V)) assertEquals("8 Gen 2+", flowChipLabel(RECIPES.first { it.id == r }, caps("SM7475", 69)))
+        assertEquals("8 Gen 2+", modelChipLabel(wan, caps("SM7475", 69)))
     }
 }

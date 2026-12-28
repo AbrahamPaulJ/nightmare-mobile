@@ -194,6 +194,12 @@ object HexAnima {
 
     const val WAN_ID = "wan22_ti2v_turbo"
 
+    /**
+     * ⭐ Whether [spec] runs on an 8 Gen 1 through this route, whatever phone asks: what its chip badge says on a newer one
+     * ([com.abrah.nightmare.ui.modelChipLabel]). ⚠ Not [wants], which answers for the phone in the hand, its switch and its harness.
+     */
+    fun runsOnGen1(spec: ModelSpec): Boolean = spec.family == Family.ANIMA_DIT || spec.id == MOSS_ID || spec.id == MOSS_Q8_ID || spec.id == WAN_ID
+
     /** The kernels' folder of [spec]'s family under `dsp/` ([skelDir]): every one of them holds the same file name. */
     fun skelFamily(spec: ModelSpec?): String = if (wantsWan(spec)) "wan" else if (wantsMossSpec(spec)) "moss" else "anima"
 

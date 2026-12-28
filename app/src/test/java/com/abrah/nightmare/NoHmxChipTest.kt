@@ -178,18 +178,18 @@ class NoHmxChipTest {
         }
     }
 
-    /** ⭐ Wan and MOSS run on all of v73, so every phone reads "8 Gen 2+"; the 14B still reads "8 Gen 3+". */
+    /** ⭐ Wan and MOSS run on all of v73, and on the 8 Gen 1 by its own route, so a newer phone reads "8 Gen 1+"; the 14B still reads "8 Gen 3+". */
     @Test
     fun theBadgeSays8Gen2WhereAllOfV73Runs() {
         val s = caps("SM8635")
         val gen3 = DeviceProbe.Caps(arch = 75, vtcmMb = 8, measured = true, soc = "SM8650")
         val wan = com.abrah.nightmare.canvas.RECIPES.first { it.id == com.abrah.nightmare.canvas.I2V }
-        assertEquals("8 Gen 2+", com.abrah.nightmare.ui.flowChipLabel(wan, s))
-        assertEquals("8 Gen 2+", com.abrah.nightmare.ui.flowChipLabel(wan, gen3))
+        assertEquals("8 Gen 1+", com.abrah.nightmare.ui.flowChipLabel(wan, s))
+        assertEquals("8 Gen 1+", com.abrah.nightmare.ui.flowChipLabel(wan, gen3))
         val moss = ModelCatalog.all.first { it.family == Family.MOSS && it.buildFor(s) != null }
         assertEquals("8 Gen 2+", com.abrah.nightmare.ui.modelChipLabel(moss, s))
         assertEquals("8 Gen 2+", com.abrah.nightmare.ui.modelChipLabel(moss, gen3))
-        assertEquals("8 Gen 2+", com.abrah.nightmare.ui.modelChipLabel(ModelCatalog.WAN22, s))
+        assertEquals("8 Gen 1+", com.abrah.nightmare.ui.modelChipLabel(ModelCatalog.WAN22, s))
         assertEquals("8 Gen 3+", com.abrah.nightmare.ui.modelChipLabel(ModelCatalog.WAN22_A14B_I2V, s))
     }
 
