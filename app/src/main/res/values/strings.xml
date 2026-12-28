@@ -506,7 +506,7 @@
     <string name="device_of_total">%1$d of %2$d</string>
     <string name="device_sd15_build">SD 1.5 build</string>
     <string name="device_supported">supported</string>
-    <string name="device_sdxl_requirement">needs v75+ with 8 MB. No other build is published</string>
+    <string name="device_sdxl_requirement">needs v73+ with 4 MB</string>
     <string name="device_measure_note">Measured on the first backend start; until then this is a table lookup, and an unlisted chip is assumed to be the oldest we support.</string>
     <string name="send_to_title">Send to</string>
     <string name="send_to_this_flow">This flow</string>

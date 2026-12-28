@@ -481,7 +481,7 @@
     <string name="device_of_total">%1$d / %2$d</string>
     <string name="device_sd15_build">SD 1.5 빌드</string>
     <string name="device_supported">지원됨</string>
-    <string name="device_sdxl_requirement">8 MB가 있는 v75 이상이 필요합니다. 다른 빌드는 배포되지 않습니다</string>
+    <string name="device_sdxl_requirement">4 MB가 있는 v73 이상이 필요합니다</string>
     <string name="device_measure_note">첫 백엔드 시작 때 측정합니다. 그전까지는 표를 보고, 표에 없는 칩은 지원하는 가장 오래된 것으로 가정합니다.</string>
     <string name="send_to_title">보내기</string>
     <string name="send_to_this_flow">이 플로우</string>

@@ -1141,6 +1141,10 @@ object ModelCatalog {
         listOf(Build(TIER_SDXL_V75, "$name$TIER_SDXL_V75.zip", bytesV75, minArch = 75, minVtcmMb = 8, needsFp16 = true, archiveBase = SDXL_OWN_BASE_URL)) +
             sdxlV73(name, bytes, bytes4mb)
 
+    /** ⭐ Phone details' SDXL line: is there a file for this phone, plain or Swap? ⚠ Not [sdxlModels] alone, which are all for the 8 Gen 3 and newer. */
+    fun sdxlRunsOn(caps: DeviceProbe.Caps): Boolean =
+        builtIn.any { (it.family == Family.SDXL || it.family == Family.SDXL_SWAP) && it.buildFor(caps) != null }
+
     const val SDXL_OWN_BASE_URL = "https://huggingface.co/AbrahamPJ/nightmare-sdxl/resolve/main/"
 
     const val SDXL_SWAP_BASE_URL = "https://huggingface.co/AbrahamPJ/nightmare-sdxl-swap-models/resolve/main/"

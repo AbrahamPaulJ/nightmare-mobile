@@ -1,5 +1,6 @@
 package com.abrah.nightmare
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -79,6 +80,29 @@ class SdxlOldChipBuildsTest {
         for (m in ModelCatalog.plainSdxlModels + ModelCatalog.sdxlSwapModels) for (b in m.builds) {
             val base = if (b.minArch < 79) ModelCatalog.SDXL_OWN_BASE_URL else ModelCatalog.SDXL_SWAP_BASE_URL
             assertEquals(base + b.archive, m.url(b))
+        }
+    }
+
+    /** ⭐ Phone details' SDXL line. The 7+ Gen 3 and 7s Gen 3 have 2 MB, the 8 Gen 1 and 888 an older NPU. */
+    @Test
+    fun phoneDetailsSayWhatTheCatalogueOffers() {
+        for (c in listOf(chip("SM8550", 73), chip("SM8635", 73, vtcm = 4), chip("SM8735", 73), chip("SM8650", 75), chip("SM8750", 79))) {
+            assertTrue(c.soc, ModelCatalog.sdxlRunsOn(c))
+        }
+        for (c in listOf(chip("SM7675", 73, vtcm = 2), chip("SM7635", 73, vtcm = 2), chip("SM8450", 69), chip("SM8350", 68))) {
+            assertFalse(c.soc, ModelCatalog.sdxlRunsOn(c))
+        }
+    }
+
+    /** ⚠ "needs v73+ with 4 MB" in five languages is the smallest file's own requirement. */
+    @Test
+    fun theRequirementInTheTextIsTheSmallestFiles() {
+        val all = (ModelCatalog.sdxlModels + ModelCatalog.plainSdxlModels + ModelCatalog.sdxlSwapModels).flatMap { it.builds }
+        assertEquals(73 to 4, all.minOf { it.minArch } to all.minOf { it.minVtcmMb })
+        val res = listOf("src/main/res", "app/src/main/res").map(::File).first { it.isDirectory }
+        for (l in listOf("", "-ru", "-zh", "-ja", "-ko")) {
+            val line = res.resolve("values$l/strings.xml").readLines().single { "\"device_sdxl_requirement\"" in it }
+            assertTrue(l, "v73" in line && Regex("4 (MB|МБ)").containsMatchIn(line))
         }
     }
 
