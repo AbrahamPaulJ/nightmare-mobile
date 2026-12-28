@@ -116,7 +116,14 @@ class MusicEngineDownloadTest {
         assertFalse(MusicEngine.refresh(app, none, { error("nothing was fetched") }))
         assertTrue(MusicEngine.isInstalled(app, none))
         assertEquals("older", p.file(app, MusicEngine.MAIN).readText())
-        MusicEngine.installFrom(app, p, z)
+        // A new archive that is not whole changes no file, and one cut off between two renames leaves an engine too.
+        val short = zip("libace_synth.so" to "program")
+        assertThrows(IOException::class.java) { MusicEngine.installFrom(app, pack(short, before = p.before), short) }
+        assertEquals("older", p.file(app, MusicEngine.MAIN).readText())
+        p.file(app, MusicEngine.MAIN).writeText("program")
+        assertTrue(MusicEngine.isInstalled(app, p))
+        assertFalse(MusicEngine.isNewest(app, p))
+        MusicEngine.installFrom(app, p, zip("libace_synth.so" to "program", skel to "skel"))
         assertTrue(MusicEngine.isNewest(app, p))
         assertTrue(MusicEngine.refresh(app, p, { error("nothing to fetch") }))
         // Another older archive, or one with a file cut short, is no engine.
@@ -166,7 +173,7 @@ class MusicEngineDownloadTest {
         MusicEngine.withEngine(app, p, 100, { seen += it }, { false }) { it(ModelInstaller.Progress("downloading", 40, 100)) }
         assertEquals(listOf(ModelInstaller.Progress("downloading", 40, 100)), seen)
         val model = File("src/main/java/com/abrah/nightmare/music/MusicModel.kt").readText()
-        assertEquals("ACE-Step, XL, YuE2, its VAE and its covers", 5, Regex("MusicEngine\\.MUSIC, ").findAll(model).count())
+        assertEquals("ACE-Step, XL, YuE2, its VAE and its covers", 5, Regex("MusicEngine\\.music, ").findAll(model).count())
         assertEquals(1, Regex("MusicEngine\\.FLASH_PACK, ").findAll(model).count())
     }
 

@@ -156,6 +156,30 @@ object MusicEngine {
         before = RELEASES + "music-engine-1/music-engine-1.zip" to FILES.associate { (n, size, _) -> n to if (n == YUE) 2_398_768L else size },
     )
 
+    /**
+     * ⭐ [MAIN] and [LM] once more, built for ARMv8.2 (`-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16`, else the same source and patches): for a phone
+     * whose cores lack the int8 matrix instructions ([com.abrah.nightmare.CpuFeatures.hasI8mm]: the 888, a Pixel 6), where the programs of [FILES]
+     * stop with SIGILL (as the DiT engine did, GitHub #147). ⚠ No skels: no NPU these run on has such cores. ⚠ [YUE], [TRANSCRIBE] and [FLASH] have
+     * no such build and never start there ([startsHere]).
+     */
+    internal val V82_FILES: List<Triple<String, Long, String>> = listOf(
+        Triple(MAIN, 2_484_568L, "0a3caae81297d8f5f61b19a4d22b1f677a4fcbe02418c93494dd1f9199e7385d"),
+        Triple(LM, 2_278_696L, "ad024a0534359557c5a278fec98698f4bd2d530da615a155886a086089478729"),
+    )
+
+    /** ⭐ [V82_FILES]: ACE-Step 1.5 alone. */
+    internal val MUSIC_V82 = Pack(
+        "Music engine", RELEASES + "music-engine-2/music-engine-2-v82.zip", 2_157_938L,
+        "3451765850adba1d3110b7e8f6a2d515e0608925e64df194f38adeed340e15c2",
+        V82_FILES, BUILD, "music-engine-v82", ".music-engine", ::jniName,
+    )
+
+    /** ⭐ The archive with [MAIN] and [LM] this phone's cores can run. */
+    internal val music: Pack get() = if (com.abrah.nightmare.CpuFeatures.hasI8mm) MUSIC else MUSIC_V82
+
+    /** ⚠ Whether [name] was built for this phone's cores: a program that was not dies of SIGILL at its first matrix product. */
+    internal fun startsHere(name: String): Boolean = com.abrah.nightmare.CpuFeatures.let { it.hasI8mm || it.runsV82 && V82_FILES.any { f -> f.first == name } }
+
     /** ⭐ ACE-Music V1 Flash: [FLASH_FILES]. */
     internal val FLASH_PACK = Pack(
         "ACE-Music V1 Flash engine", RELEASES + "flash-engine-1/flash-engine-1.zip", 3_576_950L,
@@ -163,9 +187,9 @@ object MusicEngine {
         FLASH_FILES, FLASH_BUILD, "flash-engine", ".flash-engine", ::flashJniName,
     )
 
-    internal fun packOf(name: String): Pack = if (name == FLASH) FLASH_PACK else MUSIC
+    internal fun packOf(name: String): Pack = if (name == FLASH) FLASH_PACK else music
 
-    fun dir(context: Context): File = MUSIC.dir(context)
+    fun dir(context: Context): File = music.dir(context)
 
     /** ⭐ Flash's folder: its skels and `libomp.so` under their real names (`ADSP_LIBRARY_PATH`, `LD_LIBRARY_PATH`). */
     fun flashDir(context: Context): File = FLASH_PACK.dir(context)
@@ -184,6 +208,7 @@ object MusicEngine {
 
     /** ⭐ What starts [name]: the program itself where the build carries it, the system's linker with it where it was downloaded. */
     fun command(context: Context, name: String): List<String> = exe(context, name).let {
+        check(startsHere(name)) { MusicNode.oldCores() }  // ⚠ the last gate: the models it serves are not offered here ([MusicNode.runsOn])
         if (it.parentFile == packOf(name).dir(context)) listOf(com.abrah.nightmare.HexAnima.LINKER, it.absolutePath) else listOf(it.absolutePath)
     }
 
@@ -203,8 +228,9 @@ object MusicEngine {
     internal fun isNewest(context: Context, pack: Pack): Boolean =
         bundled(context, pack) || version(context, pack) == pack.url && pack.files.all { pack.file(context, it.first).length() == it.second }
 
+    /** ⚠ A file may be the new archive's already: [unpack] cut off between two of its renames. Every program runs with every skel of the two. */
     private fun hasBefore(context: Context, pack: Pack): Boolean = pack.before?.let { (url, sizes) ->
-        version(context, pack) == url && sizes.all { (n, size) -> pack.file(context, n).length() == size }
+        version(context, pack) == url && pack.files.all { (n, size, _) -> pack.file(context, n).length().let { it == sizes[n] || it == size } }
     } == true
 
     /**
@@ -227,7 +253,7 @@ object MusicEngine {
     /** ⭐ The build of `yue-synth` on this phone, for the run log. */
     internal fun yueBuild(context: Context): String = if (isNewest(context, MUSIC)) YUE_BUILD else YUE_BUILD_1
 
-    fun isInstalled(context: Context): Boolean = isInstalled(context, MUSIC)
+    fun isInstalled(context: Context): Boolean = isInstalled(context, music)
 
     fun isFlashInstalled(context: Context): Boolean = isInstalled(context, FLASH_PACK)
 
@@ -282,7 +308,8 @@ object MusicEngine {
     }
 
     /**
-     * ⚠ Each file to `.part`, then renamed over the old one: a song being made may have that mapped, and a link of an older version
+     * ⚠ Every file to `.part` first, and only when all are here and whole are they renamed over the old ones: a download that breaks leaves the
+     * engine before it ([Pack.before]) as it was. A rename, because a song being made may have the old file mapped, and a link of an older version
      * is replaced itself, never written through.
      */
     private fun unpack(context: Context, pack: Pack, zip: File, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
@@ -301,14 +328,15 @@ object MusicEngine {
                     tmp.delete()
                     throw IOException("$name: unpacked $n bytes, expected $size")
                 }
-                Files.move(tmp.toPath(), File(pack.dir(context), name).toPath(), StandardCopyOption.REPLACE_EXISTING)
                 got += name
             }
         }
         val missing = want.keys - got
         if (missing.isNotEmpty()) throw IOException("the engine archive had no ${missing.joinToString()}")
+        for (name in got) Files.move(File(pack.dir(context), "$name.part").toPath(), File(pack.dir(context), name).toPath(), StandardCopyOption.REPLACE_EXISTING)
         zip.delete()
         pack.stamp(context).writeText(pack.url)
+        if (pack === MUSIC_V82) MUSIC.dir(context).deleteRecursively()  // engine 1 from before could only crash on these cores
         Log.i(TAG, "installed ${pack.label} (${pack.unpacked} bytes)")
     }
 

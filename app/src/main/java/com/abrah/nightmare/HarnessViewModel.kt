@@ -3688,7 +3688,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE_VAE -> com.abrah.nightmare.music.MusicModel.YUE_VAE_FILES.bytes
             com.abrah.nightmare.NeedsDownload.MUSIC_FLASH -> com.abrah.nightmare.music.MusicModel.FLASH_FILES.bytes
             com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> com.abrah.nightmare.music.MusicModel.COVER_FILES.bytes
-            com.abrah.nightmare.NeedsDownload.MUSIC_ENGINE -> com.abrah.nightmare.music.MusicEngine.MUSIC.bytes
+            com.abrah.nightmare.NeedsDownload.MUSIC_ENGINE -> com.abrah.nightmare.music.MusicEngine.music.bytes
             com.abrah.nightmare.NeedsDownload.MUSIC_FLASH_ENGINE -> com.abrah.nightmare.music.MusicEngine.FLASH_PACK.bytes
             com.abrah.nightmare.NeedsDownload.FILTER -> com.abrah.nightmare.ContentFilter.BYTES
             else -> cnRows[m.key]?.bytes ?: 0L
@@ -3991,11 +3991,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val yue = m.isYueInstalled(ctx)
             val yueVae = m.isYueVaeInstalled(ctx)
             val flash = m.isFlashInstalled(ctx)
+            fun runs(model: String) = com.abrah.nightmare.music.MusicNode.runsOn(model, caps)
             val need = musicNodes.firstNotNullOfOrNull { n ->
-                com.abrah.nightmare.music.MusicNode.downloadFor(
-                    com.abrah.nightmare.music.MusicNode.effectiveParams(n)[com.abrah.nightmare.music.MusicNode.MODEL],
-                    ace, xl, yue, m.xlRuns(caps.arch, caps.known, caps.musicNpuWrong), flash, m.flashRuns(caps.arch, caps.known, caps.musicNpuWrong),
-                    m.yueRuns(caps.arch, caps.musicNpuWrong, caps.musicInt8), yueVae,
+                val model = com.abrah.nightmare.music.MusicNode.effectiveParams(n)[com.abrah.nightmare.music.MusicNode.MODEL]
+                // ⚠ No 4.4 GB for a phone whose processor cannot run even ACE-Step: the run says so itself.
+                if (!runs(model.orEmpty())) null else com.abrah.nightmare.music.MusicNode.downloadFor(
+                    model,
+                    ace, xl, yue, runs(com.abrah.nightmare.music.MusicNode.XL), flash, runs(com.abrah.nightmare.music.MusicNode.FLASH),
+                    runs(com.abrah.nightmare.music.MusicNode.YUE), yueVae,
                 )
             }
             if (need != null) {
@@ -4687,6 +4690,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             onDisk = if (ok) m.bytesOnDisk(ctx) else m.FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_INSTALL_ID) installProgress else null,
             partial = m.FILES.partial(ctx),
+            // ⭐ False on cores older than the armv8.2 build's alone ([CpuFeatures.runsV82]).
+            supported = com.abrah.nightmare.music.MusicNode.runsOn(com.abrah.nightmare.music.MusicNode.TURBO, DeviceProbe.caps()),
             onCpu = com.abrah.nightmare.music.MusicNode.saysOnCpu(com.abrah.nightmare.music.MusicNode.TURBO, DeviceProbe.caps()),
             cpuOnly = com.abrah.nightmare.music.MusicNode.saysCpuOnly(com.abrah.nightmare.music.MusicNode.TURBO, DeviceProbe.caps()),
             // ⚠ The run's caps, the diagnostic chip file included, so the choice shows where it counts.
@@ -5092,7 +5097,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun installMusicEngine(m: MissingModel.Tool) {
         if (installing != null) return
         val ctx = getApplication<Application>()
-        val pack = if (m.key == com.abrah.nightmare.NeedsDownload.MUSIC_FLASH_ENGINE) com.abrah.nightmare.music.MusicEngine.FLASH_PACK else com.abrah.nightmare.music.MusicEngine.MUSIC
+        val pack = if (m.key == com.abrah.nightmare.NeedsDownload.MUSIC_FLASH_ENGINE) com.abrah.nightmare.music.MusicEngine.FLASH_PACK else com.abrah.nightmare.music.MusicEngine.music
         installing = m.installId
         cancelInstall = false
         modelError = null
@@ -5305,7 +5310,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             partial = m.COVER_FILES.partial(ctx),
             // ⚠ Not YuE2's own answer: an 8s chip runs YuE2 in INT8 and not its covers.
             supported = com.abrah.nightmare.music.MusicNode.coversOn(DeviceProbe.caps()),
-            npuWrong = !com.abrah.nightmare.music.MusicNode.coversOn(DeviceProbe.caps()),
+            npuWrong = CpuFeatures.hasI8mm && !com.abrah.nightmare.music.MusicNode.coversOn(DeviceProbe.caps()),
             cpuOnly = com.abrah.nightmare.music.MusicNode.saysCpuOnly(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps()),
         )
     }

@@ -4352,7 +4352,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         val m = com.abrah.nightmare.music.MusicModel
         val e = com.abrah.nightmare.music.MusicEngine
         say("music_where: build ${e.BUILD}, YuE2 ${e.YUE_BUILD}, Flash ${e.FLASH_BUILD}")
-        for (p in listOf(e.MUSIC, e.FLASH_PACK)) {
+        for (p in listOf(e.music, e.FLASH_PACK.takeIf { CpuFeatures.hasI8mm }).filterNotNull()) {
             say("  ${p.label}: installed ${e.isInstalled(ctx, p)}, ${if (e.bundled(ctx, p)) "in this build" else "downloaded"}, ${p.dir(ctx).absolutePath}")
             for ((name, _, _) in p.files.filter { p.isProgram(it.first) }) say("    ${e.command(ctx, name).joinToString(" ")} (${e.exe(ctx, name).length()} B)")
         }
@@ -4365,7 +4365,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      */
     private fun musicEngineSideload(arg: String?) {
         val e = com.abrah.nightmare.music.MusicEngine
-        for (p in listOf(e.MUSIC, e.FLASH_PACK)) {
+        for (p in listOf(e.music, e.FLASH_PACK.takeIf { CpuFeatures.hasI8mm }).filterNotNull()) {
             if (arg?.trim() == "remove") {
                 p.dir(ctx).deleteRecursively()
                 say("music_engine_sideload: ${p.label} removed, installed ${e.isInstalled(ctx, p)}")
@@ -4388,7 +4388,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      */
     private suspend fun musicEngineStart() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val e = com.abrah.nightmare.music.MusicEngine
-        for (p in listOf(e.MUSIC, e.FLASH_PACK)) for ((name, _, _) in p.files.filter { p.isProgram(it.first) }) {
+        for (p in listOf(e.music, e.FLASH_PACK.takeIf { CpuFeatures.hasI8mm }).filterNotNull()) for ((name, _, _) in p.files.filter { p.isProgram(it.first) }) {
             try {
                 val q = ProcessBuilder(e.command(ctx, name)).redirectErrorStream(true).directory(ctx.cacheDir).apply {
                     environment()["LD_LIBRARY_PATH"] = "${p.dir(ctx).absolutePath}:/system/lib64:/vendor/lib64"

@@ -35,6 +35,12 @@ MUSIC = [
     ("ace", "libggml-htp-v79.so", "c4f254eb37e06b2f7c610ce2abd07dea7f4d6bd7ad3ccf618daba020d11f95e0", None),
     ("ace", "libggml-htp-v81.so", "fe4ee4731a28001567cb28347bad4385b8bb8782f762e7f873553fc6df931679", None),
 ]
+# ACE-Step 1.5's two programs for cores without the int8 matrix instructions (`MusicEngine.V82_FILES`): the same source, patches and flags as `ace`
+# but `-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16`, built and stripped by hand (docs/MUSIC.md). Never staged: no build carries them.
+V82 = [
+    ("ace_v82", "v82-ace-synth", "0a3caae81297d8f5f61b19a4d22b1f677a4fcbe02418c93494dd1f9199e7385d", "libace_synth.so"),
+    ("ace_v82", "v82-ace-lm", "ad024a0534359557c5a278fec98698f4bd2d530da615a155886a086089478729", "libace_lm.so"),
+]
 FLASH = [
     ("flash", "audiocpp_cli", "eade229367e044baf94bd1a482d33d2d0bdd17726718d515a27cb875aae8cc21", "libflash_cli.so"),
     ("flash", "libomp.so", "b0b507bb9e89360304272ba335d5fb2f6661f88842c2b3c749474cb7b8acda76", None),
@@ -84,6 +90,8 @@ def main():
     ap.add_argument("--ace", default=os.path.join(CC, "acestep", "ace-ci-51776487689", "ace-engine-hexagon"))
     ap.add_argument("--yue", default=os.path.join(CC, "acestep", "yue-ci-51491233958", "yue-engine-hexagon"))
     ap.add_argument("--yue-synth", default=os.path.join(CC, "acestep", "yue-009-1"))
+    ap.add_argument("--ace-v82", default=os.path.join(CC, "acestep", "ace-v82-1"))
+    ap.add_argument("--only", choices=("music", "music-v82", "flash"), help="this archive alone")
     ap.add_argument("--flash", default=os.path.join(CC, "LocalDream", "flash-f2", "ci-51491687746-p010", "hex"))
     ap.add_argument("--ndk", default=os.path.join(os.environ.get("LOCALAPPDATA", ""), "Android", "Sdk", "ndk", "29.0.14206865"))
     ap.add_argument("--out")
@@ -97,7 +105,9 @@ def main():
     kt = open(SRC, encoding="utf-8").read()
     bad = False
     with tempfile.TemporaryDirectory() as tmp:
-        for key, files, licence in (("music", MUSIC, "music.txt"), ("flash", FLASH, "flash.txt")):
+        for key, files, licence in (("music", MUSIC, "music.txt"), ("music-v82", V82, "music.txt"), ("flash", FLASH, "flash.txt")):
+            if (a.only and key != a.only) or (key == "music-v82" and not a.out):
+                continue
             made = os.path.join(tmp, key)
             make(files, vars(a), strip, made)
             for n in sorted(os.listdir(made)):
@@ -106,15 +116,15 @@ def main():
                 ok = re.search(rf'{size}, "{sha}"', kt) is not None
                 bad |= not ok
                 print(f"{key}  {n}  {size}, \"{sha}\"  {'pinned' if ok else 'NOT WHAT MusicEngine.kt PINS'}")
-                if a.stage:
+                if a.stage and key != "music-v82":
                     # A build that carries the engines keeps them under names of their own: both have a libggml-htp-v79.so.
                     to = n if n.startswith(("libace_", "libyue_", "libflash_")) else ("libace_" if key == "music" else "libflash_") + n[3:]
                     os.makedirs(a.stage, exist_ok=True)
                     shutil.copyfile(p, os.path.join(a.stage, to))
             if a.out:
-                name = re.search(rf'/({key}-engine-\d+\.zip)"', kt)
+                name = re.search(r'/(music-engine-\d+-v82\.zip)"' if key == "music-v82" else rf'/({key}-engine-\d+\.zip)"', kt)
                 if not name:
-                    sys.exit(f"MusicEngine.kt names no {key}-engine archive")
+                    sys.exit(f"MusicEngine.kt names no archive for {key}")
                 os.makedirs(a.out, exist_ok=True)
                 out = os.path.join(a.out, name.group(1))
                 pack(made, licence, out)

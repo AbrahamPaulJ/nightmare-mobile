@@ -137,7 +137,7 @@ object MusicModel {
     fun isXlPartial(context: Context): Boolean = ModelFiles.incomplete(isXlInstalled(context), XL_FILES.leftBytes(context))
 
     fun installXl(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) {
-        MusicEngine.withEngine(context, MusicEngine.MUSIC, FILES.bytes, onProgress, isCancelled) { FILES.install(context, LABEL, it, isCancelled) }
+        MusicEngine.withEngine(context, MusicEngine.music, FILES.bytes, onProgress, isCancelled) { FILES.install(context, LABEL, it, isCancelled) }
         XL_FILES.install(context, XL_LABEL, onProgress, isCancelled)
     }
 
@@ -168,7 +168,7 @@ object MusicModel {
     fun isYueVaeInstalled(context: Context): Boolean = YUE_VAE_FILES.isInstalled(context)
 
     fun installYueVae(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) =
-        MusicEngine.withEngine(context, MusicEngine.MUSIC, YUE_VAE_FILES.bytes, onProgress, isCancelled) { YUE_VAE_FILES.install(context, YUE_VAE_LABEL, it, isCancelled) }
+        MusicEngine.withEngine(context, MusicEngine.music, YUE_VAE_FILES.bytes, onProgress, isCancelled) { YUE_VAE_FILES.install(context, YUE_VAE_LABEL, it, isCancelled) }
 
     /**
      * ⭐ P4, YuE2 covers: the SheetSage2 transcriber (m-a-p, CC BY-NC 4.0) and the MERT-v2 audio encoder it runs on, at
@@ -187,7 +187,7 @@ object MusicModel {
     fun coverOnDisk(context: Context): Long = COVER_FILES.files.sumOf { (p, _) -> COVER_FILES.file(context, p).length() }
 
     fun installCover(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) =
-        MusicEngine.withEngine(context, MusicEngine.MUSIC, COVER_FILES.bytes, onProgress, isCancelled) { COVER_FILES.install(context, COVER_LABEL, it, isCancelled) }
+        MusicEngine.withEngine(context, MusicEngine.music, COVER_FILES.bytes, onProgress, isCancelled) { COVER_FILES.install(context, COVER_LABEL, it, isCancelled) }
 
     /** ⚠ downloads-5: [ModelInstaller.discard], as [deleteYue]: a plain delete left a stopped download's `.part` / `.mt` beside it. */
     fun deleteCover(context: Context) {
@@ -245,7 +245,7 @@ object MusicModel {
     fun yueFile(context: Context, name: String): File = YUE_FILES.file(context, name)
 
     fun installYue(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) =
-        MusicEngine.withEngine(context, MusicEngine.MUSIC, YUE_FILES.bytes, onProgress, isCancelled) { YUE_FILES.install(context, YUE_LABEL, it, isCancelled) }
+        MusicEngine.withEngine(context, MusicEngine.music, YUE_FILES.bytes, onProgress, isCancelled) { YUE_FILES.install(context, YUE_LABEL, it, isCancelled) }
 
     /** ⚠ Audit V2-1: never the folder: it took the covers' 1.0 GB with it, and their card went on saying Installed. */
     fun deleteYue(context: Context) {
@@ -266,7 +266,7 @@ object MusicModel {
     fun bytesOnDisk(context: Context): Long = FILES.files.sumOf { (p, _) -> FILES.file(context, p).length() }
 
     fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) =
-        MusicEngine.withEngine(context, MusicEngine.MUSIC, FILES.bytes, onProgress, isCancelled) { FILES.install(context, LABEL, it, isCancelled) }
+        MusicEngine.withEngine(context, MusicEngine.music, FILES.bytes, onProgress, isCancelled) { FILES.install(context, LABEL, it, isCancelled) }
 
     /**
      * ⚠ ACE-Step's own files, a stopped download's included, never the folder: XL (5.3 GB) is in it, and the question before

@@ -174,7 +174,8 @@ class MusicNotHereTest {
         assertTrue("XL's row", "$says$node.XL, DeviceProbe.caps(), ok)" in body("refreshMusicXl"))
         assertTrue("Flash's row", "$says$node.FLASH, DeviceProbe.caps(), ok)" in body("refreshMusicFlash"))
         assertTrue("YuE2's row", "$says$node.YUE, DeviceProbe.caps(), ok)" in body("refreshMusicYue"))
-        assertTrue("the covers' row", "npuWrong = !$node.coversOn(DeviceProbe.caps())" in body("refreshMusicCover"))
+        // ⭐ On cores without the int8 matrix instructions the processor is why, so the NPU is not blamed ([MusicNode.saysNotHere] does the same for the others).
+        assertTrue("the covers' row", "npuWrong = CpuFeatures.hasI8mm && !$node.coversOn(DeviceProbe.caps())" in body("refreshMusicCover"))
         assertTrue("an import's row", "${says}mi.idOf(name), DeviceProbe.caps(), installed = true)" in body("refreshMusicImports"))
     }
 }

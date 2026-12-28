@@ -13,9 +13,25 @@ object CpuFeatures {
      * ⚠ EVERY core must have it: a thread moves between big and little cores, and one core without the instruction is a
      * SIGILL whenever a matmul lands there. True when the file cannot be read: the shipped engine is the default.
      */
-    val hasI8mm: Boolean by lazy {
-        runCatching { java.io.File("/proc/cpuinfo").readText() }.getOrNull()?.let { allCoresHave(it, "i8mm") } ?: true
-    }
+    val hasI8mm: Boolean get() = i8mmForTest ?: readI8mm
+
+    /** Tests only: a phone with or without them. */
+    @androidx.annotation.VisibleForTesting internal var i8mmForTest: Boolean? = null
+
+    private val cpuinfo: String? by lazy { runCatching { java.io.File("/proc/cpuinfo").readText() }.getOrNull() }
+
+    private val readI8mm: Boolean by lazy { cpuinfo?.let { allCoresHave(it, "i8mm") } ?: true }
+
+    /** ⭐ Every core runs the armv8.2 builds (dotprod and fp16): cores older than the Cortex-A55 and A76 do not. Unreadable reads as yes, as [hasI8mm]. */
+    val runsV82: Boolean get() = v82ForTest ?: readV82
+
+    /** Tests only, as [i8mmForTest]. */
+    @androidx.annotation.VisibleForTesting internal var v82ForTest: Boolean? = null
+
+    private val readV82: Boolean by lazy { cpuinfo?.let(::hasV82) ?: true }
+
+    /** ⚠ Pure, for the test: what `-march=armv8.2-a+dotprod+fp16` lets the compiler use. */
+    fun hasV82(cpuinfo: String): Boolean = listOf("asimddp", "asimdhp", "fphp", "atomics").all { allCoresHave(cpuinfo, it) }
 
     /** ⚠ Pure, for the test: every `Features` line lists [feature]; no Features line at all reads as yes. */
     fun allCoresHave(cpuinfo: String, feature: String): Boolean {
