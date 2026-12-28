@@ -1,0 +1,63 @@
+diff --git a/examples/cli/main.cpp b/examples/cli/main.cpp
+index 22b26da..29661c2 100644
+--- a/examples/cli/main.cpp
++++ b/examples/cli/main.cpp
+@@ -638,7 +638,12 @@ static bool apply_adetailer(sd_ctx_t* sd_ctx,
+     return true;
+ }
+ 
++#include "nmdecode.h"
++
+ int main(int argc, const char* argv[]) {
++    if (argc > 1 && std::string(argv[1]) == "nmdecode") {
++        return nm_decode(argc, argv);
++    }
+     if (argc > 1 && std::string(argv[1]) == "--version") {
+         std::cout << version_string() << "\n";
+         return EXIT_SUCCESS;
+diff --git a/examples/cli/nmdecode.h b/examples/cli/nmdecode.h
+new file mode 100644
+index 0000000..2de1653
+--- /dev/null
++++ b/examples/cli/nmdecode.h
+@@ -0,0 +1,40 @@
++// nightmare, test builds only: `sd-cli nmdecode <wan21|qwen21> <vae file> <latent, raw f32> <w> <h> <HTP0|CPU> <out, raw f32> [times]`:
++// one stored latent through the full decoder and nothing else, so no diffusion model is needed.
++#pragma once
++#include <cstdio>
++#include <fstream>
++#include <unistd.h>
++#include "model/vae/wan_vae.hpp"
++#include "model_manager.h"
++
++static int nm_decode(int argc, const char* argv[]) {
++    if (argc < 9) { printf("nmdecode: arguments\n"); return 2; }
++    const bool qwen = std::string(argv[2]) == "qwen21";
++    const int64_t w = atoi(argv[5]), h = atoi(argv[6]), c = qwen ? 64 : 16;
++    const SDVersion version = qwen ? VERSION_QWEN_IMAGE_2_1 : VERSION_WAN2;
++    std::vector<float> in((size_t)(w * h * c));
++    std::ifstream f(argv[4], std::ios::binary);
++    if (!f.read((char*)in.data(), in.size() * 4)) { printf("nmdecode: the latent is too short\n"); return 2; }
++    ggml_backend_t backend = std::string(argv[7]) == "CPU" ? sd_backend_cpu_init() : ggml_backend_init_by_name(argv[7], nullptr);
++    if (!backend) { printf("nmdecode: no %s\n", argv[7]); return 3; }
++    ModelLoader loader;
++    if (!loader.init_from_file(argv[3], "first_stage_model.")) { printf("nmdecode: cannot read the file\n"); return 3; }
++    auto manager = std::make_shared<ModelManager>();
++    auto vae     = std::make_shared<WAN::WanVAERunner>(backend, loader.get_tensor_storage_map(), "first_stage_model", true, version, manager);
++    vae->set_conv2d_direct_enabled(true);
++    if (!manager->set_loader(loader) ||
++        !manager->register_runner_params(ModelComponent::VAE, *vae, ModelManager::ResidencyMode::ParamBackend, backend, backend) ||
++        !manager->validate_registered_tensors()) { printf("nmdecode: the weights do not fit\n"); return 3; }
++    auto z = sd::Tensor<float>::from_vector(in);
++    z.reshape_({w, h, 1, c});
++    for (int i = 0; i < (argc > 9 ? atoi(argv[9]) : 1); i++) {
++        const int64_t t0 = ggml_time_ms();
++        auto out = vae->_compute(atoi(getenv("NM_THREADS") ? getenv("NM_THREADS") : "4"), z, true);
++        if (out.empty()) { printf("nmdecode: the decode failed\n"); return 4; }
++        printf("nmdecode: %s %lldx%lld on %s, %.2f s, %lldx%lldx%lldx%lld\n", argv[2], (long long)w, (long long)h, argv[7], (ggml_time_ms() - t0) / 1000.0,
++               (long long)out.shape()[0], (long long)out.shape()[1], (long long)out.shape()[2], (long long)out.shape()[3]);
++        std::ofstream(argv[8], std::ios::binary).write((const char*)out.data(), out.numel() * 4);
++    }
++    fflush(stdout);
++    _exit(0);
++}
