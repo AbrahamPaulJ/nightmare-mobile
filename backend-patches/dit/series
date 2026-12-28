@@ -18,6 +18,7 @@
 # 252 changes both, 253, 280 and 287 to 290 the engine only. 253 is off unless NM_WAN_FUSED=1, 289 unless NM_VAE_DECODE_WHOLE is set. 254 (Anima) is LEFT OUT.
 # 291 changes the skels only (v79 and v81 compile to the same code), 292 both, 293 to 300 the engine only. 298 is off unless it is asked for. ⚠ 297 is interface 112: engine and backend move together. The cost of 291 below v79 is counted on the simulator, not measured on a phone.
 # 301 and 301b (engine only, not in next6): MiniMax H3 leaves a clip's last latents in a file and goes on from another's. Interface 113, which also answers 112: such an engine serves the backend of today, and `backend-patches/060-*` (already in `backend/src`) asks for 113, then 112.
+# 311 (skels only, all of them): a matrix unit job is done when its stores have landed, as upstream llama.cpp (MIT) does it. v85: its own list (above) and 311 behind it.
 # 310 and 310b (engine only): Kandinsky ImageSR 2.0, which redraws a picture in tiles at its own size or 2 or 4 times it, through a function of its own (dit_engine_restore). Nothing else calls it, and the interface number stays.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
@@ -250,3 +251,4 @@ backend-patches/dit/301b-h3-continue-abi113.patch
 backend-patches/dit/302-hexagon-conv3d-int8.ggml.patch
 backend-patches/dit/310-kandinsky-imagesr.sdcpp.patch
 backend-patches/dit/310b-kandinsky-imagesr.patch
+backend-patches/dit/311-hmx-queue-drain.ggml.patch

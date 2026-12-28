@@ -29,3 +29,4 @@
 301b-h3-continue-abi113 its interface: the backend asks the GPU engine for 112
 310-kandinsky-imagesr Kandinsky ImageSR: the NPU engine only
 310b-kandinsky-imagesr its function in the engine
+311-hmx-queue-drain DSP only
