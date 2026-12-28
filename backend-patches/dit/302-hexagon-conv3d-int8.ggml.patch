@@ -1,8 +1,7 @@
 diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
-index e2e3564..a26c266 100644
 --- a/src/ggml-hexagon/ggml-hexagon.cpp
 +++ b/src/ggml-hexagon/ggml-hexagon.cpp
-@@ -6541,21 +6541,24 @@ static bool ggml_hexagon_precompute_conv2d_params(
+@@ -6551,21 +6551,24 @@
      // nightmare (dit/178): the INT8 HMX where fp16 HMX is wrong
      if (opt_hmx_i8only) {
          struct cv_i8_layout L;
@@ -31,7 +30,7 @@ index e2e3564..a26c266 100644
                                       (op->op == GGML_OP_CONV_2D_UPSCALE && ggml_get_op_params_i32(op, 6) == 2 ? HTP_CONV2D_UPSCALE2 : 0);
          return true;
      }
-@@ -6746,7 +6749,8 @@ static bool ggml_hexagon_supported_conv3d_causal(
+@@ -6756,7 +6759,8 @@
      const struct ggml_tensor * weight = op->src[0];
      const struct ggml_tensor * src = op->src[1];
      const struct ggml_tensor * bias = op->src[2];
@@ -42,7 +41,6 @@ index e2e3564..a26c266 100644
          (op->type != GGML_TYPE_F32 && op->type != GGML_TYPE_F16) ||
          (src->type == GGML_TYPE_F16 && op->type != GGML_TYPE_F16) ||
 diff --git a/src/ggml-hexagon/htp/conv2d-w8a8.c b/src/ggml-hexagon/htp/conv2d-w8a8.c
-index fde3d47..47e4c46 100644
 --- a/src/ggml-hexagon/htp/conv2d-w8a8.c
 +++ b/src/ggml-hexagon/htp/conv2d-w8a8.c
 @@ -13,6 +13,9 @@
@@ -55,7 +53,19 @@ index fde3d47..47e4c46 100644
  // The tile layouts and hmx_w8a8_emit_scales_and_bias are those of llama.cpp's W8A8 kernels (ggml/src/ggml-hexagon/htp,
  // MIT License, Copyright (c) 2023-2026 The ggml authors). The rest is ours.
  
-@@ -48,6 +51,9 @@ typedef struct {
+@@ -40,6 +43,11 @@
+ #include "hmx-w8a8-compat.h"
+ #include "hmx-w8a8-utils.h"
+ 
++#ifndef HVX_APART1  // a list of patches without dit/291 (the GPU engine's)
++#define HVX_APART1(a)    ((void) 0)
++#define HVX_APART2(a, b) ((void) 0)
++#endif
++
+ #ifndef CV_I8_STRIP
+ #define CV_I8_STRIP (1u << 20)  // bytes of a strip
+ #endif
+@@ -48,6 +56,9 @@
      uint8_t *           vtcm;
      struct cv_i8_layout L;
      uint32_t            w, h, ic, oc, ks, n_threads;  // w, h: of the output
@@ -65,7 +75,7 @@ index fde3d47..47e4c46 100644
      uint32_t            up;      // 2: the source is half as wide and high, each pixel stands for 2 x 2 (nearest)
      const __fp16 *      weight;  // [oc][ic][ks][ks], or the host's tiles for the fp16 HMX (repack_conv2d_f16_hmx_data)
      bool                tiled;
-@@ -86,11 +92,18 @@ static inline const __fp16 * cv_i8_weight_at(const cv_i8_state * s, uint32_t o,
+@@ -86,11 +97,18 @@
      const uint32_t cb = s->ic / 32;
      const uint32_t kk = s->ks * s->ks;
      if (s->tiled) {
@@ -87,7 +97,7 @@ index fde3d47..47e4c46 100644
  }
  
  // weight i of output channel c at tap tile kt; for a rest (dit/263), what its first byte, already in the tile, left of it
-@@ -121,7 +134,8 @@ static void cv_i8_weight_tile(cv_i8_state * s, uint32_t ct) {
+@@ -121,7 +139,8 @@
          uint32_t step;
          for (uint32_t kt = 0; kt < s->L.kt; ++kt) {
              const __fp16 * w = cv_i8_weight_at(s, o, kt, &step);
@@ -97,7 +107,7 @@ index fde3d47..47e4c46 100644
                  mx = fmaxf(mx, fabsf(cv_i8_weight_part(wt, d, kt, c, i, (float) w[i * step], rest)));
              }
          }
-@@ -133,7 +147,8 @@ static void cv_i8_weight_tile(cv_i8_state * s, uint32_t ct) {
+@@ -133,7 +152,8 @@
          for (uint32_t kt = 0; kt < s->L.kt; ++kt) {
              const __fp16 * w  = cv_i8_weight_at(s, o, kt, &step);
              uint8_t *      to = wt + (size_t) kt * CV_I8_WTILE + c * 4;
@@ -107,7 +117,7 @@ index fde3d47..47e4c46 100644
                  const float v           = cv_i8_weight_part(wt, d, kt, c, i, (float) w[i * step], rest) * inv;
                  const int   q           = (int) (v + (v < 0 ? -0.5f : 0.5f));
                  to[i / 4 * 128 + i % 4] = (uint8_t) (int8_t) q;
-@@ -152,7 +167,7 @@ static void cv_i8_weight_tile(cv_i8_state * s, uint32_t ct) {
+@@ -152,7 +172,7 @@
  }
  
  static inline const uint8_t * cv_i8_src_row(const cv_i8_state * s, uint32_t c, uint32_t y) {
@@ -116,7 +126,7 @@ index fde3d47..47e4c46 100644
  }
  
  // row y of the strip is the row above it once more
-@@ -162,6 +177,9 @@ static inline bool cv_i8_row_again(const cv_i8_state * s, int r, int y) {
+@@ -162,6 +182,9 @@
  
  static void cv_i8_strip_max(cv_i8_state * s, uint32_t c, HVX_Vector * mx) {
      const int pad = (int) cv_i8_pad(s);
@@ -126,7 +136,7 @@ index fde3d47..47e4c46 100644
      for (int r = 0; r < (int) s->rows + 2 * pad; ++r) {
          const int y = (int) s->y0 - pad + r;
          if (y < 0 || y >= (int) s->h || cv_i8_row_again(s, r, y)) {
-@@ -204,7 +222,7 @@ static void cv_i8_strip_quant(cv_i8_state * s, uint32_t c) {
+@@ -204,7 +227,7 @@
              *(HVX_Vector *) (hi + i) = Q6_Vb_vsplat_R(0x80);
              *(HVX_Vector *) (lo + i) = Q6_V_vzero();
          }
@@ -135,7 +145,7 @@ index fde3d47..47e4c46 100644
              continue;
          }
          const uint8_t * p = cv_i8_src_row(s, c, (uint32_t) y);
-@@ -317,7 +335,7 @@ static void cv_i8_store(cv_i8_state * s, uint32_t wave, uint32_t g, uint32_t ct,
+@@ -317,7 +340,7 @@
      const HVX_Vector m_lo  = hvx_vec_mul_f32_f32(*(const HVX_Vector *) col, v_xs);
      const HVX_Vector m_hi  = hvx_vec_mul_f32_f32(m_lo, hvx_vec_splat_f32(256.0f));
      HVX_Vector       v_add = hvx_vec_mul_f32_f32(*(const HVX_Vector *) (col + 32), v_xs);
@@ -144,7 +154,7 @@ index fde3d47..47e4c46 100644
          float b[32] __attribute__((aligned(128)));
          for (uint32_t c = 0; c < 32; ++c) {
              const uint32_t o = (s->ct0 + ct) * 32 + c;
-@@ -370,7 +388,23 @@ static void cv_i8_store(cv_i8_state * s, uint32_t wave, uint32_t g, uint32_t ct,
+@@ -370,7 +393,23 @@
              }
          } else {
              for (uint32_t i = 0; i < 4 && i * 32 < n; ++i) {
@@ -169,7 +179,7 @@ index fde3d47..47e4c46 100644
              }
          }
      }
-@@ -506,6 +540,7 @@ static bool cv_i8_conv(struct htp_context * ctx, cv_i8_state * s) {
+@@ -506,6 +545,7 @@
          return false;
      }
      const uint32_t ct_all = (s->oc + 31) / 32;
@@ -177,7 +187,7 @@ index fde3d47..47e4c46 100644
      for (s->ct0 = 0; s->ct0 < ct_all; s->ct0 += s->L.nct) {
          s->nct     = hex_smin(s->L.nct, ct_all - s->ct0);
          s->phase   = 0;
-@@ -560,17 +595,25 @@ int hmx_conv2d_w8a8(struct htp_ops_context * octx) {
+@@ -560,17 +600,25 @@
      s.up        = (kp->flags & HTP_CONV2D_UPSCALE2) ? 2 : 1;
      s.w         = src->ne[0] * s.up;
      s.h         = src->ne[1] * s.up;
@@ -206,10 +216,9 @@ index fde3d47..47e4c46 100644
          return HTP_STATUS_NO_SUPPORT;
      }
 diff --git a/src/ggml-hexagon/htp/conv2d-w8a8.h b/src/ggml-hexagon/htp/conv2d-w8a8.h
-index 267060c..aa15133 100644
 --- a/src/ggml-hexagon/htp/conv2d-w8a8.h
 +++ b/src/ggml-hexagon/htp/conv2d-w8a8.h
-@@ -48,6 +48,10 @@ static inline void cv_i8_layout_build(struct cv_i8_layout * L, uint32_t k, uint3
+@@ -48,6 +48,10 @@
      L->total       = at;
  }
  
@@ -220,7 +229,7 @@ index 267060c..aa15133 100644
  // all the output channels at once if one group fits beside them, else as many as leave room for one; false when nothing fits
  static inline bool cv_i8_solve(struct cv_i8_layout * L, uint32_t k, uint32_t oc, uint32_t n_threads, size_t vtcm) {
      for (uint32_t nct = (oc + 31) / 32; nct > 0; --nct) {
-@@ -61,4 +65,13 @@ static inline bool cv_i8_solve(struct cv_i8_layout * L, uint32_t k, uint32_t oc,
+@@ -61,4 +65,13 @@
      return false;
  }
  
