@@ -83,14 +83,33 @@ is public in [`backend-patches/`](backend-patches/):
 Android 12 or newer and a Snapdragon with a Hexagon NPU. Models are not in the APK: each one downloads when you
 pick it, and the app shows which ones your phone can run.
 
-| chip | runs, among others |
-|---|---|
-| Snapdragon 888 and newer | SD 1.5 |
-| 8 Gen 1, 8+ Gen 1 | Anima, MOSS-Image and short Wan 2.2 Turbo clips on the NPU through HexAnima's kernels (being tested; Wan is experimental); FLUX.2 Klein 4B and NitroFusion 2 on the GPU |
-| 8 Gen 2, 8s Gen 3, 8s Gen 4 | Z-Image Turbo, NitroFusion 2, FLUX.2 Klein 4B and 9B, Anima Turbo, Iris (not on the 8s chips), MOSS-Image (slower than on an 8 Gen 3; experimental on the 8 Gen 2), Wan 2.2 video (experimental); also Qwen Image 2.1 Turbo (experimental; text to image only on the 8s chips) |
-| 8 Gen 3 and newer | SDXL, Qwen Image 2.1, MOSS-Image, FLUX.3 Klein, Wan 2.2 video; Krea 2, Fibo 2.0 Edit and Dev, MiniMax H3 and MiniMax H3 Image with 12 GB of RAM |
-| 8 Elite and newer | all of the above, plus Ideogram 4, FLUX.1 dev, Krea dev and Fill with 12 GB of RAM, and Neodragon video |
-| 8 Elite Gen 6 | the DiT models, and since 1.6.424 SD 1.5, SDXL and the other NPU models too (not yet confirmed on one: please report) |
+| Snapdragon | SD 1.5 | Anima | FLUX.2 Klein | MOSS | Z-Image | Qwen Image 2.1 | Iris | SDXL |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| 888, 888+, 7+&nbsp;Gen&nbsp;2 | ✅ | ✅ | ✅ |   |   |   |   |   |
+| 8&nbsp;Gen&nbsp;1, 8+&nbsp;Gen&nbsp;1 | ✅ | ✅ | ✅ | ✅ |   |   |   |   |
+| 7+&nbsp;Gen&nbsp;3, 7s&nbsp;Gen&nbsp;3 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |   |
+| 7&nbsp;Gen&nbsp;4, 8s&nbsp;Gen&nbsp;3, 8s&nbsp;Gen&nbsp;4 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |   | ✅ |
+| 8&nbsp;Gen&nbsp;2 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 8&nbsp;Gen&nbsp;3 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 8&nbsp;Elite, 8&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;6 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+
+| Snapdragon | Music | Wan 2.2 | MiniMax H3 \* | FLUX.3 Klein | Krea 2 \* | Fibo 2 \* | Ideo&shy;gram 4 \* | FLUX.1 \* | Neo&shy;dragon |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| 888, 888+, 7+&nbsp;Gen&nbsp;2 | ✅ |   |   |   |   |   |   |   |   |
+| 8&nbsp;Gen&nbsp;1, 8+&nbsp;Gen&nbsp;1 | ✅ | ✅ |   |   |   |   |   |   |   |
+| 7+&nbsp;Gen&nbsp;3, 7s&nbsp;Gen&nbsp;3 | ✅ | ✅ |   |   |   |   |   |   |   |
+| 7&nbsp;Gen&nbsp;4, 8s&nbsp;Gen&nbsp;3, 8s&nbsp;Gen&nbsp;4 | ✅ | ✅ |   |   |   |   |   |   |   |
+| 8&nbsp;Gen&nbsp;2 | ✅ | ✅ |   |   |   |   |   |   |   |
+| 8&nbsp;Gen&nbsp;3 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |   |   |   |
+| 8&nbsp;Elite, 8&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;6 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+
+\* needs a phone with 12 GB of RAM.
+
+- **888, 7+ Gen 2, 8 Gen 1 and 8+ Gen 1**: FLUX.2 Klein is the 4B model, on the GPU, and NitroFusion 2 runs there too. The NPU
+  runs Anima, MOSS-Image and Wan 2.2 Turbo on the 8 Gen 1 and 8+ Gen 1 through HexAnima's kernels; on the 888 and 7+ Gen 2 Anima runs on the CPU,
+  15 to 20 minutes for a 512x512 picture.
+- **8 Gen 2, 7 Gen 4 and the 8s chips**: SDXL is the community's converted models, listed in the app. Below the 8 Gen 3, Qwen Image 2.1 is
+  the Turbo model, and on the 7 Gen 4 and the 8s chips it makes pictures from text only.
 
 Without a Snapdragon (MediaTek Dimensity, Exynos, Google Tensor) Text to image and Image to image still run with
 an imported SDXL MNN model, on the GPU or CPU, and Remove background with its own small model. The [full table](https://abrahampaulj.github.io/nightmare-mobile/features/#what-your-phone-needs)
