@@ -19,6 +19,7 @@ import org.json.JSONObject
  * | `POST /run` | [RunRequest]; JSON at the end, or server-sent events with `"stream": true` |
  * | `GET /results/<run>/<file>` | a result picture or clip |
  * | `POST /cancel` | stops the API's render |
+ * | `POST /describe` | [DescribeRequest]: a question about a picture, answered by the vision model (also `/vlm`) |
  * | `/sdapi/v1/…` | Automatic1111's txt2img, sd-models, options, samplers, progress ([A1111]) |
  *
  * ⚠ The HTTP shell only: every command is [ApiCore]'s, which the in-app agent calls too.
@@ -75,11 +76,13 @@ class NightmareApi(private val ctx: Context) {
             req.method == "GET" && parts.size == 2 && parts[0] == "flows" -> res.json(200, core.flowSchema(parts[1]).toString())
             req.method == "POST" && parts == listOf("run") -> run(RunRequest.parse(req.text()), res)
             req.method == "POST" && parts == listOf("cancel") -> res.json(200, core.cancel().toString())
+            req.method == "POST" && (parts == listOf("describe") || parts == listOf("vlm")) ->
+                res.json(200, core.describe(DescribeRequest.parse(req.text())).toString())
             req.method == "GET" && parts.size == 3 && parts[0] == "results" -> {
                 val f = core.resultFile(parts[1], parts[2])
                 res.send(200, if (f.name.endsWith(".mp4")) "video/mp4" else "image/png", f.readBytes())
             }
-            parts.isEmpty() || parts[0] !in setOf("models", "flows", "run", "cancel", "results") ->
+            parts.isEmpty() || parts[0] !in setOf("models", "flows", "run", "cancel", "results", "describe", "vlm") ->
                 throw ApiError(404, "no such endpoint: ${req.path}")
             else -> throw ApiError(405, "${req.method} is not allowed on ${req.path}")
         }

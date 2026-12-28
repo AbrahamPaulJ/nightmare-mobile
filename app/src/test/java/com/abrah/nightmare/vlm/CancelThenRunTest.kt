@@ -202,6 +202,42 @@ class CancelThenRunTest {
         assertFalse(ShadowProcess.wasKilled(4203))
     }
 
+    /** ⭐ GitHub #233: the local API's `unload` ends the process with the answer in hand, and its picture file does not stay. */
+    @Test
+    fun aPictureQuestionThatUnloadsIsAnsweredAndThenEndsTheProcess() {
+        answer = "a red fox in snow"
+        vlmProcess(ctx, 4209)
+        var out: Result<String>? = null
+        var early = true
+        val photo = android.graphics.Bitmap.createBitmap(40, 24, android.graphics.Bitmap.Config.ARGB_8888)
+        Thread {
+            out = runCatching {
+                VisionDescriber.onlyIfIdle {
+                    try { VisionDescriber.look(ctx, photo, VisionPrompts.question("What is it?", 50)) } finally {
+                        VisionDescriber.trim()
+                        early = ShadowProcess.wasKilled(4209)
+                    }
+                }
+            }
+        }.start()
+        until("answered") { out != null }
+        assertEquals("a red fox in snow", out!!.getOrThrow())
+        assertFalse("not under the answer", early)
+        assertTrue(ShadowProcess.wasKilled(4209))
+        assertEquals(emptyList<String>(), ctx.cacheDir.list().orEmpty().filter { it.startsWith("vlm-in-") })
+    }
+
+    /** ⭐ …and the API switched off under its question (its worker interrupted) stops the model's writing. */
+    @Test
+    fun aQuestionWhoseCallerIsGoneIsStopped() {
+        vlmProcess(ctx, 4210)
+        val t = Thread { runCatching { VisionDescriber.rewrite(ctx, VisionPrompts.Ask("system", "user", maxTokens = 50)) } }.apply { start() }
+        until("asked") { VlmService.MSG_DESCRIBE in got }
+        t.interrupt()
+        until("told to stop") { VlmService.MSG_STOP in got }
+        t.join()
+    }
+
     /** ⚠ Android reuses pids: a new process with a killed one's number is not one that is going. */
     @Test
     fun aNewProcessWithAKilledOnesNumberIsAnsweredAtOnce() {

@@ -42,6 +42,7 @@ section shows **Allow access**. Tailscale and apps on the phone itself work with
 | `POST /run` | runs a flow as described below |
 | `GET /results/<run>/<file>` | a result picture (PNG) or clip (MP4) |
 | `POST /cancel` | stops the API's render |
+| `POST /describe` | asks the phone's vision model about a picture ([below](#asking-about-a-picture)); `POST /vlm` is the same call |
 
 ## Apps that speak Automatic1111's API
 
@@ -95,3 +96,34 @@ which. Nothing runs. An empty picture is skipped the way the Run button skips it
 `warnings`). One render at a time: while the app itself is rendering, `/run` answers `409`.
 
 Results are kept for the last 20 runs. They are not added to the app's Results.
+
+## Asking about a picture
+
+`POST /describe` puts a question about a picture to Qwen3-VL 4B, the model behind **Describe**, and answers with text.
+Download it in the app first (**Models → Tools**); the API never starts a download.
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" -X POST http://PHONE:8820/describe -d '{
+  "image": "/results/<run>/output.png",
+  "prompt": "Is the face sharp, and how many fingers does each hand show?",
+  "max_tokens": 200
+}'
+```
+
+The answer is `{"text": "…", "ms": 1830}`.
+
+- **`image`**: a PNG or JPEG in base64, or the `url` of a result picture of this API, so it need not be downloaded and sent back.
+  A clip is not read: send one of its frames.
+- **`prompt`**: your question; or **`style`**: what Describe writes, `prose`, `tags`, `layout` (MOSS-Image) or `flaws` (a negative prompt). One of the two.
+- **`max_tokens`**: the longest answer, 1 to 1024. A question gets 256 unless you say otherwise.
+- **`unload`**: `true` ends the model after this answer, which frees about 4 GB for the next render. Otherwise it stays loaded for 90 seconds.
+
+| answer | why |
+|---|---|
+| `400` | the body, the prompt or the picture cannot be used; the sentence says what is wrong |
+| `401` | no token, or a wrong one |
+| `404` | no such result |
+| `409` | not now: a picture or a song is being made and there is no memory for both, or another answer is being written. Try again later |
+| `503` | the model is not installed, or cannot run on this phone |
+
+A `/run` that arrives while an answer is being written waits for it, then renders.

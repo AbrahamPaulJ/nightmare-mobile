@@ -380,6 +380,7 @@ class MiniHttp(
             200 -> "OK"; 204 -> "No Content"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 404 -> "Not Found"
             405 -> "Method Not Allowed"; 409 -> "Conflict"; 411 -> "Length Required"; 413 -> "Payload Too Large"
             431 -> "Request Header Fields Too Large"; 500 -> "Internal Server Error"
+            503 -> "Service Unavailable"
             else -> "Status"
         }
 
