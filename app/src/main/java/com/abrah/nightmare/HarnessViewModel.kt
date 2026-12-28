@@ -1717,43 +1717,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             MossModes.states(spec.id, modelRows)
         }.orEmpty()
 
-    /** ⭐ The steps on the run bar's card: the first of its nodes'. */
-    val runSteps: Int
-        get() = runOnSpec?.let { spec -> modeNodes(spec.id).firstOrNull()?.params?.get("steps")?.trim()?.toIntOrNull() ?: spec.steps } ?: 0
-
-    /** ⭐ What the last change of mode did, for the model it changed to: said until the next Run or another flow. */
-    var modeChange by mutableStateOf<Pair<String, com.abrah.nightmare.ui.ModeChange>?>(null)
-        private set
-
-    /** ⭐ Steps or CFG set by hand and a mode with others: asked, never guessed. */
-    data class ModeQuestion(val id: String, val label: String, val change: com.abrah.nightmare.ui.ModeChange)
-
-    var modeAsk by mutableStateOf<ModeQuestion?>(null)
-        private set
-
-    /** ⭐ The run bar's window: the open flow's model in the mode [id]. */
-    fun setRunMode(id: String, label: String) {
+    /** ⭐ The run bar's window: the open flow's model in the mode [id], with that mode's own steps and CFG (Abraham, 2026-12-29: set quietly, nothing asked). */
+    fun setRunMode(id: String) {
         val from = runOnSpec ?: return
         val to = ModelCatalog.byId(id)?.takeIf { it !== from } ?: return
-        val node = modeNodes(from.id).firstOrNull() ?: return
-        val change = com.abrah.nightmare.ui.ModeChange(
-            (node.params["steps"]?.trim()?.toIntOrNull() ?: from.steps) to to.steps, (node.params["cfg"]?.trim()?.toDoubleOrNull() ?: from.cfg) to to.cfg,
-        )
-        // ⚠ 4 steps and Fast have the same numbers: nothing would be replaced, so nothing is asked and nothing is touched.
-        val same = from.steps == to.steps && from.cfg == to.cfg
-        val byHand = modeNodes(from.id).any { n -> MossModes.setByHand(n.params, from) || MODE_KNOBS.any { !n.params[BatchParams.keyFor(it)].isNullOrBlank() } }
-        if (!same && byHand) modeAsk = ModeQuestion(id, label, change) else applyRunMode(from, to, if (same) null else change, keep = same)
-    }
-
-    /** ⭐ The answer to [modeAsk]: the new mode's numbers, the person's own, or no change of mode at all. */
-    fun answerMode(replace: Boolean?) {
-        val q = modeAsk ?: return
-        modeAsk = null
-        val from = runOnSpec ?: return
-        applyRunMode(from, ModelCatalog.byId(q.id) ?: return, q.change.takeIf { replace == true }, keep = !(replace ?: return))
-    }
-
-    private fun applyRunMode(from: ModelSpec, to: ModelSpec, change: com.abrah.nightmare.ui.ModeChange?, keep: Boolean) {
+        // ⚠ 4 steps and Fast have the same numbers: the person's own stay.
+        val keep = from.steps == to.steps && from.cfg == to.cfg
         if (refuseWhileRendering(MossModes.nameOf(to))) return
         val ids = modeNodes(from.id).map { it.id }.toSet()
         // ⭐ Run on is one pick for the model: the mode it goes to takes the one it had.
@@ -1783,7 +1752,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ As the node's own picker does ([applyNodeModel]): the selection and the draft follow.
         if (!busy) { adoptGraphModel(canvas.workflow); rekeyDraft() }
         saveWorkflow()
-        modeChange = change?.takeIf { it.steps.first != it.steps.second || it.cfg.first != it.cfg.second }?.let { to.id to it }
     }
 
     private fun labelOf(spec: com.abrah.nightmare.ModelSpec): String {
@@ -7833,8 +7801,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Throwable) {
             return
         }
-        modeChange = null
-        modeAsk = null
         val named = contextKeyModels(w.graph, types)
         // ⚠⚠ **The resolution is adopted too, and on its own.** A saved graph
         // stores `width`/`height` on every backend node, so opening one at 768²
@@ -13054,7 +13020,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         fitChainedImageToImage()
         canvasStatus.clear()
         runError = null
-        modeChange = null
         runAskedFor = null
         // ⚠ `elapsedRealtime`, not `currentTimeMillis`: a clock correction
         // mid-render must not make the timer jump or go backwards.

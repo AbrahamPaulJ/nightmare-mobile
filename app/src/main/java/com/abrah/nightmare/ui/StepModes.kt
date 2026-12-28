@@ -38,9 +38,9 @@ import com.abrah.nightmare.RunOn
 
 /**
  * ⭐ One way to run a model: its catalogue id, its name, one line of what differs, and what is still to be downloaded (0 = ready).
- * [wait] stands in place of the Download button while it comes.
+ * [wait] stands in place of the Download button while it comes. [bar] is the name on the run bar, where room is short.
  */
-data class StepMode(val id: String, val label: String, val detail: String, val fetch: Long = 0L, val wait: String? = null)
+data class StepMode(val id: String, val label: String, val detail: String, val fetch: Long = 0L, val wait: String? = null, val bar: String = label)
 
 /** ⭐ [MossModes.states] in words. */
 @Composable
@@ -54,37 +54,9 @@ internal fun stepModes(states: List<MossModes.State>): List<StepMode> = states.m
     StepMode(
         s.id, stringResource(label), stringResource(detail), s.fetch,
         wait = s.fraction?.let { stringResource(R.string.mode_downloading, (it * 100).toInt()) } ?: if (s.queued) stringResource(R.string.download_queued) else null,
+        bar = stringResource(if (s.kind == MossModes.Kind.FULL) R.string.mode_full_bar else label),
     )
 }
-
-/** ⭐ What the change of a mode did to the node: "Steps 4 to 25, CFG 1 to 3". A number that stays is not named. */
-data class ModeChange(val steps: Pair<Int, Int>, val cfg: Pair<Double, Double>)
-
-@Composable
-internal fun modeChangeLine(c: ModeChange): String {
-    return listOfNotNull(
-        c.steps.takeIf { it.first != it.second }?.let { stringResource(R.string.mode_steps_changed, it.first, it.second) },
-        c.cfg.takeIf { it.first != it.second }?.let { stringResource(R.string.mode_cfg_changed, cfgText(it.first), cfgText(it.second)) },
-    ).joinToString(", ")
-}
-
-/** ⭐ Steps or CFG were set by hand: the change of mode asks before it replaces them. */
-@Composable
-internal fun ModeAsk(mode: String, change: ModeChange, onReplace: () -> Unit, onKeep: () -> Unit, onDismiss: () -> Unit) = AlertDialog(
-    onDismissRequest = onDismiss,
-    title = { Text(stringResource(R.string.mode_ask_title, mode)) },
-    text = { ModeAskContent(change, onReplace, onKeep, onDismiss) },
-    confirmButton = {},
-)
-
-@Composable
-internal fun ModeAskContent(change: ModeChange, onReplace: () -> Unit, onKeep: () -> Unit, onDismiss: () -> Unit) = DialogButtonStack {
-    StudioButton(onReplace, Modifier.fillMaxWidth()) { Text(stringResource(R.string.mode_ask_use, change.steps.second, cfgText(change.cfg.second))) }
-    StudioOutlinedButton(onKeep, Modifier.fillMaxWidth()) { Text(stringResource(R.string.mode_ask_keep, change.steps.first, cfgText(change.cfg.first))) }
-    StudioOutlinedButton(onDismiss, Modifier.fillMaxWidth()) { Text(stringResource(R.string.cancel)) }
-}
-
-private fun cfgText(d: Double) = if (d == d.toLong().toDouble()) d.toLong().toString() else d.toString()
 
 /** ⭐ The mode card's window for a model with modes: Steps, open first, and Run on, the rows [RunOnDialog] has. */
 @Composable

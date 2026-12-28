@@ -759,8 +759,7 @@ fun HarnessScreen(
                     onDevice = { vm.setDeviceInfoVisible(true) }, onRunOn = vm::setRunOn, onDecoder = vm::setDecoder,
                     canChoose = !vm.working,
                     modes = com.abrah.nightmare.ui.stepModes(vm.runModes), modesOf = spec?.let { com.abrah.nightmare.MossModes.nameOf(it) }.orEmpty(),
-                    steps = vm.runSteps, changed = vm.modeChange?.takeIf { it.first == spec?.id }?.second,
-                    onMode = { vm.setRunMode(it.id, it.label) },
+                    onMode = { vm.setRunMode(it.id) },
                     onDownloadMode = { m -> com.abrah.nightmare.ModelCatalog.byId(m.id)?.let(vm::installModel) },
                 )
             },
@@ -872,7 +871,6 @@ fun HarnessScreen(
                     }
                 },
             onSetModel = vm::setNodeModel,
-            modeAsk = vm.modeAsk, onModeAsk = vm::answerMode,
             plannedLoads = vm.plannedLoads,
             pendingSwap = vm.pendingSwap,
             onConfirmSwap = vm::confirmSwap,

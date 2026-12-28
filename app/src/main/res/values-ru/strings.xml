@@ -326,7 +326,7 @@
     <string name="run_wan_gen1_picture">На этом телефоне Wan пока делает клипы только из текста. Отсоедините картинку или откройте «Текст в видео»</string>
     <string name="run_wan_streams_anyway">Этот клип читает модель из памяти устройства при любом положении переключателя «Видео: потоковая загрузка модели»: NPU этого телефона не может удержать её целиком.</string>
     <string name="run_sdxl_lowram_anyway">SDXL на этом телефоне работает в режиме малой памяти при любом положении переключателя: без него SDXL заполняет память телефона с объёмом меньше 16 ГБ, и Android закрывает приложения.</string>
-    <string name="run_moss_few_steps">Эта модель MOSS требует не меньше %1$d шагов: при меньшем числе тёмные и ровные области могут получаться блоками. Для 4 шагов выберите MOSS-Image SFT с 4 шагами.</string>
+    <string name="run_moss_few_steps">Эта модель MOSS требует не меньше %1$d шагов: при меньшем числе тёмные и ровные области могут получаться блоками. Для 4 шагов выберите модель MOSS-Image SFT на 4 шага.</string>
     <string name="run_moss_few_steps_trained">Эта модель MOSS рассчитана максимум на %1$d шагов. На этом чипе она работает и с меньшим числом: изображение готово быстрее и выглядит немного иначе.</string>
     <string name="run_flux1_few_steps">FLUX.1 рассчитана на 20 шагов и больше: при меньшем числе шерсть, кожа и мелкие детали получаются недоработанными.</string>
     <string name="run_moss_pack_first">При этом первом запуске для NPU создаётся копия MOSS-Image на 12 ГБ, это займёт несколько минут. Тем временем Android может закрыть приложения в фоне: сначала сохраните в них всё открытое.</string>
@@ -770,7 +770,7 @@
     <string name="models_family_qwen">Около 10,8 ГБ. 8 Gen 3 или новее; Turbo также на 8 Gen 2, 7+ Gen 3, 8s Gen 3, 8s Gen 4 и 7 Gen 4 (экспериментально). Редактирует и генерирует; медленнее FLUX.2. Используйте Wi-Fi.</string>
     <string name="models_family_krea">Около 9,5 ГБ. Телефоны с 12 ГБ и больше, 8 Gen 3 или новее. На телефоне с 12 ГБ модель работает по частям. Текст в изображение, изображение в изображение и инпейнт; редактировать не умеет. Используйте Wi-Fi.</string>
     <string name="models_family_animadit">Около 3,2 ГБ. Загружает официальный файл Anima (4,2 ГБ) и конвертирует его на телефоне, поэтому при установке нужно ~7,5 ГБ свободного места. Около полуминуты на изображение 1024² на 8 Elite, любой размер от 512. 8 Gen 1 или новее (на 8 Gen 1 около минуты на 512x768). Не модель редактирования. Используйте Wi-Fi.</string>
-    <string name="models_family_moss">Около 10 ГБ. 8 Gen 2 или новее (ниже 8 Gen 3 медленнее и экспериментально). Тщательная, детальная модель. MOSS-Image SFT рисует за 4 шага, около 30 секунд на 1024x1024 на 8 Elite; для 6–8 шагов нужна ещё небольшая загрузка. Выбор рядом с кнопкой запуска. Текст в изображение, изображение в изображение и инпейнт. На 8 Gen 1 и 8+ Gen 1 MOSS-Image SFT работает на NPU через ядра HexAnima: при первом запуске создаётся копия модели на 12 ГБ (несколько минут, один раз; всего около 22 ГБ), и она читается потоком, поэтому подойдут и телефоны с 8 ГБ. Используйте Wi-Fi.</string>
+    <string name="models_family_moss">Около 10 ГБ. 8 Gen 2 или новее (ниже 8 Gen 3 медленнее и экспериментально). Тщательная, детальная модель. Модель MOSS-Image SFT на 4 шага рисует 1024x1024 около 30 секунд на 8 Elite; для модели на 6–8 шагов нужна ещё небольшая загрузка. Выбор рядом с кнопкой запуска. Текст в изображение, изображение в изображение и инпейнт. На 8 Gen 1 и 8+ Gen 1 MOSS-Image SFT работает на NPU через ядра HexAnima: при первом запуске создаётся копия модели на 12 ГБ (несколько минут, один раз; всего около 22 ГБ), и она читается потоком, поэтому подойдут и телефоны с 8 ГБ. Используйте Wi-Fi.</string>
     <string name="models_family_ideogram">Около 11,6 ГБ. Телефоны с 12 ГБ и больше, 8 Elite или новее. Лучше всех пишет читаемый текст на картинке: вывески, постеры, надписи. 8-шаговое ускорение применяется всегда. Около 4 минут при 768x768 на 8 Elite. Только текст в изображение. Только некоммерческое использование (лицензия Ideogram). Используйте Wi-Fi.</string>
     <string name="models_family_wan">Wan 2.2 Turbo занимает 6,7 ГБ, Fun Control 7,4 ГБ, Wan 2.2 14B 21 ГБ. Текстовый энкодер на 3,7 ГБ у них общий и скачивается один раз. Используйте Wi-Fi.</string>
     <string name="models_family_flux3">Около 6,2 ГБ. 8 Gen 3 или новее. Новейшая модель Black Forest Labs: чёткие детали и точное следование промпту, 16 шагов. Около 45 секунд на 512x512 и 2 минуты на 1024x1024 на 8 Elite. Текст в изображение и редактирование фото. Лицензия FLUX Kommunity License. Используйте Wi-Fi.</string>
@@ -1999,26 +1999,24 @@
     <string name="start_model_picture">Картинки %1$s</string>
     <string name="start_model_picture_time">%1$s примерно за %2$d с</string>
     <string name="app_name">Nightmare</string>
-    <string name="bar_steps_route">Шагов: %1$d · %2$s</string>
-    <string name="bar_steps">Шагов: %1$d</string>
     <string name="mode_tab_steps">Шаги</string>
     <string name="mode_tab_run_on">Где запускать</string>
     <string name="mode_download">Загрузить %1$s</string>
     <string name="mode_downloading" formatted="false">Загрузка, %1$d%%</string>
-    <string name="mode_ask_title">Перейти на «%1$s»?</string>
-    <string name="mode_ask_use">Взять новые: шагов %1$d, CFG %2$s</string>
-    <string name="mode_ask_keep">Оставить мои: шагов %1$d, CFG %2$s</string>
-    <string name="mode_steps_changed">Шаги: с %1$d на %2$d</string>
-    <string name="mode_cfg_changed">CFG: с %1$s на %2$s</string>
-    <string name="mode_4_steps">4 шага</string>
-    <string name="mode_4_steps_detail">Ждать примерно вдвое меньше, чем с 8 шагами.</string>
-    <string name="mode_8_steps">От 6 до 8 шагов</string>
-    <string name="mode_8_steps_detail">Медленнее 4 шагов, с другой LoRA ускорения.</string>
-    <string name="mode_full">Полный, 50 шагов</string>
-    <string name="mode_full_detail">Без LoRA ускорения. Около 8 минут на картинку 1024x1024 на 8 Elite.</string>
-    <string name="moss_update_note">Обновление: чище детали и режим «Полный, 50 шагов». %1$s</string>
-    <string name="mode_fast">4 шага, Fast</string>
+    <string name="mode_4_steps">Модель на 4 шага</string>
+    <string name="mode_4_steps_detail">С LoRA ускорения на 4 шага: ждать примерно вдвое меньше, чем с 8 шагами.</string>
+    <string name="mode_8_steps">Модель на 6–8 шагов</string>
+    <string name="mode_8_steps_detail">С другой LoRA ускорения. Медленнее модели на 4 шага.</string>
+    <string name="mode_full">Полная модель, 50 шагов</string>
+    <string name="mode_full_detail">Исходная модель, без LoRA ускорения. Около 8 минут на картинку 1024x1024 на 8 Elite.</string>
+    <string name="moss_update_note">Обновление: чище детали и полная модель на 50 шагов. %1$s</string>
+    <string name="mode_fast">Модель на 4 шага, Fast</string>
     <string name="mode_fast_detail" formatted="false">Примерно на 10 % быстрее, с отдельным файлом.</string>
+    <string name="mode_full_bar">Полная модель</string>
+    <string name="steps_from_to">от %1$d до %2$d</string>
+    <string name="recommended_for">Рекомендуется для %1$s: %2$s</string>
+    <string name="recommended_4_step">Рекомендуется для модели на 4 шага: %1$s</string>
+    <string name="recommended_8_step">Рекомендуется для модели на 6–8 шагов: %1$s</string>
     <string name="mb_tool_kind">Категория: %1$s</string>
     <string name="mb_all_tools">Все инструменты</string>
     <string name="mb_tools_reference">Референс</string>

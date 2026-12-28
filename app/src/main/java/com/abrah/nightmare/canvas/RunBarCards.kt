@@ -54,10 +54,6 @@ data class RunCards(
     val modes: List<com.abrah.nightmare.ui.StepMode> = emptyList(),
     /** ⭐ The window's title: the model, whichever mode it is in. */
     val modesOf: String = "",
-    /** ⭐ The steps the node is set to, on the card. */
-    val steps: Int = 0,
-    /** ⭐ What the last change of mode did to the node, until the next Run. */
-    val changed: com.abrah.nightmare.ui.ModeChange? = null,
     val onMode: (com.abrah.nightmare.ui.StepMode) -> Unit = {},
     val onDownloadMode: (com.abrah.nightmare.ui.StepMode) -> Unit = {},
 )
@@ -77,7 +73,7 @@ internal fun RunBarCards(cards: RunCards) {
             style = MeasureTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f), maxLines = 1, softWrap = false,
         )
         if (cards.spec != null) BarCard(
-            if (cards.modes.isEmpty()) cards.route else stepsLabel(cards.steps, cards.route),
+            cards.modes.firstOrNull { it.id == cards.spec.id }?.let { modeLabel(it.bar, cards.route) } ?: cards.route,
             onClickLabel = if (cards.modes.isEmpty()) stringResource(R.string.run_on_title, cards.spec.label) else cards.modesOf,
             onClick = { choosing = true },
             enabled = cards.canChoose,
@@ -92,13 +88,10 @@ internal fun RunBarCards(cards: RunCards) {
     )
 }
 
-/** ⭐ "4 steps · NPU INT8", shorter where it would not stand beside a locked seed (measured in `StepModesScreenshotTest`). */
+/** ⭐ "4-step model · NPU INT8", the name alone where both would not stand beside a locked seed (measured in `StepModesScreenshotTest`). */
 @Composable
-private fun stepsLabel(steps: Int, route: String): String {
-    val width = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-    return if (width < 364) stringResource(R.string.bar_steps, steps)
-    else stringResource(R.string.bar_steps_route, steps, if (width < 392) route.removePrefix("NPU ") else route)
-}
+private fun modeLabel(mode: String, route: String): String =
+    if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 392) mode else "$mode · $route"
 
 /**
  * ⭐ The compact button's look ([com.abrah.nightmare.ui.StudioTextButton]: an outlined edge, the accent label) at the seed

@@ -956,7 +956,7 @@ internal fun SeedChipRow(
     if (seeds.map { it.nodeId }.distinct().size == 1) seeds.forEach { chip(it) } else SeedsSummary(seeds, chip)
     cards?.let { RunBarCards(it) }
     ram?.let { RamPill(it) }
-    cards?.changed?.let { Text(com.abrah.nightmare.ui.modeChangeLine(it), Modifier.fillMaxWidth().padding(start = 10.dp), style = com.abrah.nightmare.ui.NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+    }
 }
 
 /**

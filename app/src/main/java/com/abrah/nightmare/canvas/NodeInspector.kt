@@ -2899,13 +2899,15 @@ internal fun NodeInspectorBody(
                 continue
             }
             if (why == null && w.numeric && w.min != null && w.max != null) {
+                val made = madeFor(com.abrah.nightmare.ModelCatalog.byId(node.params["model"].orEmpty()), w.name, node.params[w.name] ?: w.default.orEmpty())
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f)) {
                         SliderRow(
                             widget = w,
                             current = node.params[w.name] ?: w.default.orEmpty(),
                             onSet = { onSetParam(nodeId, w.name, it) },
                         )
+                        made?.let { MadeForLine(it) }
                     }
                     if (batchable) {
                         BatchToggle(

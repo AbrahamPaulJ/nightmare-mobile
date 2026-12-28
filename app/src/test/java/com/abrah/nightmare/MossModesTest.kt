@@ -184,10 +184,10 @@ class MossModesTest {
                 )), emptyMap())) }
             }
             fun neg() = vm.canvas.workflow.graph.byId.getValue("p").params["negative"]
-            vm.setRunMode(MossModes.FULL, "Full, 50 steps")
+            vm.setRunMode(MossModes.FULL)
             assertEquals("50" to "3.0", vm.p("steps") to vm.p("cfg"))
             assertEquals(then, neg())
-            vm.setRunMode(MossModes.FOUR, "4 steps")
+            vm.setRunMode(MossModes.FOUR)
             assertEquals(back, neg())
             assertEquals("a cat", vm.canvas.workflow.graph.byId.getValue("p").params["prompt"])
         }
@@ -298,32 +298,24 @@ class MossModesTest {
 
     @Test fun theNumbersComeWithTheMode() {
         val vm = vm(mapOf("model" to MossModes.FOUR, "steps" to "4", "cfg" to "1.0"))
-        vm.setRunMode(MossModes.SIX, "6 to 8 steps")
-        assertNull("nothing set by hand, nothing asked", vm.modeAsk)
+        vm.setRunMode(MossModes.SIX)
         assertEquals(MossModes.SIX to "6", vm.p("model") to vm.p("steps"))
-        assertEquals(6, vm.runSteps)
-        assertEquals(MossModes.SIX to com.abrah.nightmare.ui.ModeChange(4 to 6, 1.0 to 1.0), vm.modeChange)
     }
 
-    @Test fun numbersSetByHandAreAskedAbout() {
-        val vm = vm(mapOf("model" to MossModes.SIX, "steps" to "8"))
-        vm.setRunMode(MossModes.FOUR, "4 steps")
-        assertNotNull(vm.modeAsk)
-        assertEquals("not before the answer", MossModes.SIX, vm.p("model"))
-        vm.answerMode(null)
-        assertEquals(MossModes.SIX to "8", vm.p("model") to vm.p("steps"))
-        vm.setRunMode(MossModes.FOUR, "4 steps"); vm.answerMode(false)
-        assertEquals(MossModes.FOUR to "8", vm.p("model") to vm.p("steps"))
-        assertNull(vm.modeChange)
-        vm.setRunMode(MossModes.SIX, "6 to 8 steps"); vm.answerMode(true)
-        assertEquals(MossModes.SIX to "6", vm.p("model") to vm.p("steps"))
+    /** ⭐ Always the new model's numbers, also over the person's own and an armed sweep; nothing is asked. */
+    @Test fun numbersSetByHandGiveWay() {
+        val sweep = BatchParams.keyFor("steps")
+        val vm = vm(mapOf("model" to MossModes.SIX, "steps" to "8", "cfg" to "1.5", sweep to "6,7,8"))
+        vm.setRunMode(MossModes.FOUR)
+        assertEquals(listOf(MossModes.FOUR, "4", "1.0", null), listOf(vm.p("model"), vm.p("steps"), vm.p("cfg"), vm.p(sweep)))
+        vm.setRunMode(MossModes.FULL)
+        assertEquals(listOf(MossModes.FULL, "50", "3.0"), listOf(vm.p("model"), vm.p("steps"), vm.p("cfg")))
     }
 
     /** 4 steps and Fast start at the same numbers: a person's own stay, unasked. */
     @Test fun toFastNothingIsTouched() {
         val vm = vm(mapOf("model" to MossModes.FOUR, "steps" to "5"))
-        vm.setRunMode(MossModes.FAST, "4 steps, Fast")
-        assertNull(vm.modeAsk)
+        vm.setRunMode(MossModes.FAST)
         assertEquals(MossModes.FAST to "5", vm.p("model") to vm.p("steps"))
     }
 
@@ -332,7 +324,7 @@ class MossModesTest {
         vm.setRunOn(four, RunOn.NPU)
         assertEquals(RunOn.NPU, DitRoute.choice(MossModes.SIX))
         DitRoute.set(ctx, MossModes.SIX, RunOn.AUTO)
-        vm.setRunMode(MossModes.SIX, "6 to 8 steps")
+        vm.setRunMode(MossModes.SIX)
         assertEquals("a pick from before the modes", RunOn.NPU, DitRoute.choice(MossModes.SIX))
     }
 

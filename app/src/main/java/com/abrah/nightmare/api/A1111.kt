@@ -170,6 +170,12 @@ class A1111(private val core: ApiCore) {
         internal val OLD_NAMES = mapOf(
             "MOSS-Image SFT (8 steps)" to com.abrah.nightmare.HexAnima.MOSS_ID,
             "MOSS-Image SFT Q8_0 (8 steps, cleaner detail)" to com.abrah.nightmare.HexAnima.MOSS_Q8_ID,
+            // ⭐ Until 1.6.491.
+            "MOSS-Image SFT (4 steps)" to com.abrah.nightmare.MossModes.FOUR,
+            "MOSS-Image SFT (6 to 8 steps)" to com.abrah.nightmare.MossModes.SIX,
+            "MOSS-Image SFT (Full, 50 steps)" to com.abrah.nightmare.MossModes.FULL,
+            "MOSS-Image SFT Fast (4 steps)" to com.abrah.nightmare.MossModes.FAST,
+            "MOSS-Image SFT Q8_0 (6 to 8 steps, cleaner detail)" to com.abrah.nightmare.HexAnima.MOSS_Q8_ID,
         )
 
         /** ⚠ Pure: the one of [models] that [name] means: its id, today's name, or an older one. */

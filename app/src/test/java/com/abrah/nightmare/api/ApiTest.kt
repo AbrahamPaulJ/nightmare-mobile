@@ -493,6 +493,7 @@ class ApiTest {
         assertEquals("moss_image", A1111.named(all, "MOSS-Image SFT (8 steps)")?.id)
         assertEquals(com.abrah.nightmare.HexAnima.MOSS_Q8_ID, A1111.named(all, "MOSS-Image SFT Q8_0 (8 steps, cleaner detail)")?.id)
         assertEquals("today's name and the id as before", "moss_image", A1111.named(all, all.first { it.id == "moss_image" }.label)?.id)
+        assertEquals("a name until 1.6.491", com.abrah.nightmare.MossModes.FOUR, A1111.named(all + com.abrah.nightmare.ModelCatalog.byId(com.abrah.nightmare.MossModes.FOUR)!!, "MOSS-Image SFT (4 steps)")?.id)
         assertEquals(null, A1111.named(all, "MOSS-Image SFT (99 steps)"))
         assertEquals("not installed, not offered", null, A1111.named(emptyList(), "MOSS-Image SFT (8 steps)"))
     }

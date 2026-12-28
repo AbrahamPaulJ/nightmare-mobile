@@ -1815,7 +1815,7 @@ object ModelCatalog {
         // 127 s at 8 steps, 1 fox of 1 on every seed tried (darask0's took 73 s, and drew 2 foxes on 2 of 3 seeds:
         // `docs/MOSS.md` §2). SFT's encoder, VAE and tokenizer BORROWED as Base does; the DiT is its own copy, as Base's is.
         dit(
-            "moss_image_4step", "MOSS-Image SFT (4 steps)", Family.MOSS, KREA2, steps = 4,
+            "moss_image_4step", "MOSS-Image SFT (4-step model)", Family.MOSS, KREA2, steps = 4,
             ownDitParts = true,
             minArch = DIT_V73_MIN_ARCH,
             partsFrom = "moss_image",
@@ -1836,7 +1836,7 @@ object ModelCatalog {
         // ([ModelSpec.fasterOf]), and only by a tap on its own row: about 10 % is not worth a second 3 GB file nobody asked for.
         // The sha256 is checked for the same reason.
         dit(
-            MOSS_FAST, "MOSS-Image SFT Fast (4 steps)", Family.MOSS, KREA2, steps = 4,
+            MOSS_FAST, "MOSS-Image SFT Fast (4-step model)", Family.MOSS, KREA2, steps = 4,
             ownDitParts = true,
             minArch = DIT_V73_MIN_ARCH,
             partsFrom = "moss_image",
@@ -1857,7 +1857,7 @@ object ModelCatalog {
         // 8 Gen 3 is owed (`docs/MOSS.md` §3b). ⭐ v73 since R2: the 8s chips on INT8, the 8 Gen 2 and 7+ Gen 3 on Auto's 16-bit
         // route, experimental ([ModelSpec.v73ExperimentalOn]): S25 held to v73 and 2.0 GiB, 1024² 4 steps 62 s, clean. Sizes read off the files 2026-10-17.
         dit(
-            "moss_image", "MOSS-Image SFT (6 to 8 steps)", Family.MOSS, KREA2, steps = MOSS_SFT_STEPS,
+            "moss_image", "MOSS-Image SFT (6 to 8-step model)", Family.MOSS, KREA2, steps = MOSS_SFT_STEPS,
             ownDitParts = true,
             minArch = DIT_V73_MIN_ARCH,
             prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
@@ -1875,7 +1875,7 @@ object ModelCatalog {
         // build). S25, INT8, 1024x1024: 480 s, about 2.5 GB of memory left free (2026-12-28, `docs/MOSS.md` §4c). ⚠ Measured on v79 alone.
         // ⚠ Not on the 8 Gen 1: its pack has the speed-up LoRA in the slot of the weights ([ModelSpec.buildFor]).
         *(if (!MossModes.OFFERS_FULL) emptyArray() else arrayOf(dit(
-            MossModes.FULL, "MOSS-Image SFT (Full, 50 steps)", Family.MOSS, KREA2, steps = 50, cfg = 3.0,
+            MossModes.FULL, "MOSS-Image SFT (Full model, 50 steps)", Family.MOSS, KREA2, steps = 50, cfg = 3.0,
             ownDitParts = true,
             minArch = DIT_V73_MIN_ARCH,
             partsFrom = "moss_image",
@@ -1930,7 +1930,7 @@ object ModelCatalog {
         // Q4_0 its NPU or GPU has kernels for. Ours, from OpenMOSS's own weights (`engines/moss/make_q8.py`). ⚠ AFTER the others:
         // the first MOSS here is a new flow's model. SFT's encoder, VAE, tokenizer and LoRA BORROWED as Base does.
         dit(
-            HexAnima.MOSS_Q8_ID, "MOSS-Image SFT Q8_0 (6 to 8 steps, cleaner detail)", Family.MOSS, KREA2, steps = MOSS_SFT_STEPS,
+            HexAnima.MOSS_Q8_ID, "MOSS-Image SFT Q8_0 (6 to 8-step model, cleaner detail)", Family.MOSS, KREA2, steps = MOSS_SFT_STEPS,
             ownDitParts = true,
             minArch = DIT_V73_MIN_ARCH,
             partsFrom = "moss_image",

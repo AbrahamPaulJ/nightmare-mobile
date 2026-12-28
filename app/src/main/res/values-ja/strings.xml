@@ -338,7 +338,7 @@
 <string name="run_wan_gen1_picture">この端末の Wan は、今のところテキストからのみ動画を作ります。画像の接続を外すか、「テキストから動画」を開いてください</string>
 <string name="run_wan_streams_anyway">このクリップは「動画：モデルをストリーミング」の設定にかかわらずモデルをストリーミングします。このスマートフォンの NPU では全体を保持できません。</string>
 <string name="run_sdxl_lowram_anyway">このスマートフォンでは、スイッチの設定にかかわらず SDXL は低 RAM モードで実行されます。そうしないと、16 GB 未満のスマートフォンでは SDXL がメモリを使い切り、Android がアプリを終了させてしまいます。</string>
-<string name="run_moss_few_steps">この MOSS モデルには %1$d ステップ以上が必要です。それより少ないと、暗く平坦な部分がブロック状になることがあります。4 ステップには MOSS-Image SFT の 4 ステップをお使いください。</string>
+<string name="run_moss_few_steps">この MOSS モデルには %1$d ステップ以上が必要です。それより少ないと、暗く平坦な部分がブロック状になることがあります。4 ステップには MOSS-Image SFT の4ステップモデルをお使いください。</string>
 <string name="run_moss_few_steps_trained">この MOSS モデルは最大 %1$d ステップ用に作られています。このチップではそれより少ないステップでも使えます。画像は早くでき、見た目は少し変わります。</string>
 <string name="run_flux1_few_steps">FLUX.1 は 20 ステップ以上用に作られています。それより少ないと、毛並みや肌、細部の仕上がりが不十分になります。</string>
 <string name="run_moss_pack_first">この最初の実行では、NPU 用に MOSS-Image の 12 GB のコピーを作るため数分かかります。その間、Android がバックグラウンドのアプリを閉じることがあります。開いている内容は先に保存してください。</string>
@@ -769,7 +769,7 @@
 <string name="models_family_qwen">約 10.8 GB。8 Gen 3 以降（Turbo は 8 Gen 2、7+ Gen 3、8s Gen 3、8s Gen 4、7 Gen 4 でも可、試験的）。編集と生成ができます。FLUX.2 より低速です。Wi-Fi をお使いください。</string>
 <string name="models_family_krea">約 9.5 GB。RAM 12 GB 以上の端末、8 Gen 3 以降。12 GB の端末では部分ごとにレンダリングします。テキストから画像、画像から画像、インペイントに対応し、画像編集はできません。Wi-Fi をお使いください。</string>
 <string name="models_family_animadit">約 3.2 GB。Anima の公式 4.2 GB ファイルをダウンロードして端末上で変換するため、インストール中は約 7.5 GB の空きが必要です。8 Elite では 1024² で画像1枚あたり約 30 秒、512 からの任意のサイズ。8 Gen 1 以降（8 Gen 1 では 512x768 で約 1 分）。編集用モデルではありません。Wi-Fi をお使いください。</string>
-<string name="models_family_moss">約 10 GB。8 Gen 2 以降（8 Gen 3 より前は低速で試験的）。丁寧で精細な画像モデルです。MOSS-Image SFT は4ステップで描き、8 Elite で 1024x1024 が約 30 秒。6〜8ステップは少しの追加ダウンロードで使えます。実行ボタンの横で選びます。テキストから画像、画像から画像、インペイント。8 Gen 1 / 8+ Gen 1 では MOSS-Image SFT が HexAnima のカーネルで NPU 上で動きます。最初の実行でモデルの 12 GB のコピーを作り(数分、一度だけ。合計約 22 GB)、ストリーミングで読み込むので 8 GB のスマートフォンでも動きます。Wi-Fi をお使いください。</string>
+<string name="models_family_moss">約 10 GB。8 Gen 2 以降（8 Gen 3 より前は低速で試験的）。丁寧で精細な画像モデルです。MOSS-Image SFT の4ステップモデルは 8 Elite で 1024x1024 が約 30 秒。6〜8ステップモデルは少しの追加ダウンロードで使えます。実行ボタンの横で選びます。テキストから画像、画像から画像、インペイント。8 Gen 1 / 8+ Gen 1 では MOSS-Image SFT が HexAnima のカーネルで NPU 上で動きます。最初の実行でモデルの 12 GB のコピーを作り(数分、一度だけ。合計約 22 GB)、ストリーミングで読み込むので 8 GB のスマートフォンでも動きます。Wi-Fi をお使いください。</string>
 <string name="models_family_ideogram">約 11.6 GB。RAM 12 GB 以上の端末、8 Elite 以降。画像内の読みやすい文字が最も得意です：看板、ポスター、ラベル。8ステップ高速化が常時適用されます。8 Elite で 768x768、約 4 分。テキストから画像のみ。非商用利用のみ（Ideogram のライセンス）。Wi-Fi をお使いください。</string>
 <string name="models_family_wan">Wan 2.2 Turbo は 6.7 GB、Fun Control は 7.4 GB、Wan 2.2 14B は 21 GB。3.7 GB のテキストエンコーダーは共用で、ダウンロードは一度だけです。Wi-Fi をお使いください。</string>
 <string name="models_family_flux3">約 6.2 GB。8 Gen 3 以降。Black Forest Labs の最新の画像モデル：シャープな精細さと優れたプロンプト追従性、16ステップ。8 Elite で 512x512 約 45 秒、1024x1024 約 2 分。テキストから画像と画像編集。FLUX Kommunity License の下で提供されます。Wi-Fi をお使いください。</string>
@@ -1979,26 +1979,24 @@
     <string name="start_model_size">ダウンロード：%1$s</string>
     <string name="start_model_picture">画像サイズ %1$s</string>
     <string name="start_model_picture_time">%1$s を約 %2$d 秒で</string>
-    <string name="bar_steps_route">%1$dステップ · %2$s</string>
-    <string name="bar_steps">%1$dステップ</string>
     <string name="mode_tab_steps">ステップ</string>
     <string name="mode_tab_run_on">実行先</string>
     <string name="mode_download">%1$s をダウンロード</string>
     <string name="mode_downloading" formatted="false">ダウンロード中、%1$d%%</string>
-    <string name="mode_ask_title">「%1$s」に変更しますか？</string>
-    <string name="mode_ask_use">%1$dステップ、CFG %2$s を使う</string>
-    <string name="mode_ask_keep">自分の %1$dステップ、CFG %2$s のまま</string>
-    <string name="mode_steps_changed">ステップ %1$d から %2$d</string>
-    <string name="mode_cfg_changed">CFG %1$s から %2$s</string>
-    <string name="mode_4_steps">4ステップ</string>
-    <string name="mode_4_steps_detail">待ち時間は8ステップの約半分です。</string>
-    <string name="mode_8_steps">6〜8ステップ</string>
-    <string name="mode_8_steps_detail">4ステップより遅く、別の高速化 LoRA を使います。</string>
-    <string name="mode_full">フル、50ステップ</string>
-    <string name="mode_full_detail">高速化 LoRA なし。8 Elite で 1024x1024 の画像1枚に約8分かかります。</string>
-    <string name="moss_update_note">更新: 細部がきれいになり、「フル、50ステップ」を追加。%1$s</string>
-    <string name="mode_fast">4ステップ、Fast</string>
+    <string name="mode_4_steps">4ステップモデル</string>
+    <string name="mode_4_steps_detail">4ステップ用の高速化 LoRA を使います。待ち時間は8ステップの約半分です。</string>
+    <string name="mode_8_steps">6〜8ステップモデル</string>
+    <string name="mode_8_steps_detail">別の高速化 LoRA を使います。4ステップモデルより遅くなります。</string>
+    <string name="mode_full">フルモデル、50ステップ</string>
+    <string name="mode_full_detail">元のモデルで、高速化 LoRA なし。8 Elite で 1024x1024 の画像1枚に約8分かかります。</string>
+    <string name="moss_update_note">更新: 細部がきれいになり、フルモデル（50ステップ）を追加。%1$s</string>
+    <string name="mode_fast">4ステップモデル、Fast</string>
     <string name="mode_fast_detail" formatted="false">約 10 % 速く、専用のファイルを使います。</string>
+    <string name="mode_full_bar">フルモデル</string>
+    <string name="steps_from_to">%1$d〜%2$d</string>
+    <string name="recommended_for">%1$s の推奨値: %2$s</string>
+    <string name="recommended_4_step">4ステップモデルの推奨値: %1$s</string>
+    <string name="recommended_8_step">6〜8ステップモデルの推奨値: %1$s</string>
     <string name="mb_tool_kind">カテゴリ：%1$s</string>
     <string name="mb_all_tools">すべてのツール</string>
     <string name="mb_tools_reference">参照画像</string>

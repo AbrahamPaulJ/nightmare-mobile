@@ -21,7 +21,6 @@ import com.abrah.nightmare.RunOn
 import com.abrah.nightmare.goldenPath
 import com.abrah.nightmare.ui.LibraryScreen
 import com.abrah.nightmare.ui.LibraryTab
-import com.abrah.nightmare.ui.ModeChange
 import com.abrah.nightmare.ui.ModeContent
 import com.abrah.nightmare.ui.ModelRow
 import com.abrah.nightmare.ui.ModelsScreen
@@ -41,7 +40,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** ⭐ A model with modes: the card right of the seed, its window's two tabs, and the line after a change. */
+/** ⭐ A model with modes: the card right of the seed and its window's two tabs. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h900dp-xxhdpi")
@@ -68,11 +67,11 @@ class StepModesScreenshotTest {
             Column(Modifier.padding(SCREEN_GUTTER), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val random = SeedState(null, nodeId = "a"); val locked = random.copy(value = "1312268168")
                 val ram = "RAM 2.8 / 11.6 GB free · CPU 40° GPU 40° NPU 38° · Battery 31°"
-                val card = RunCards(S25_CAPS, four, "NPU INT8", modes = modes(), modesOf = "MOSS-Image SFT", steps = 4)
+                val card = RunCards(S25_CAPS, four, "NPU INT8", modes = modes(), modesOf = "MOSS-Image SFT")
+                val six = card.copy(spec = sft); val full = card.copy(spec = ModelCatalog.byId(MossModes.FULL)!!); val fast = card.copy(spec = ModelCatalog.byId(MossModes.FAST)!!)
                 for ((seed, cards, r) in listOf(
                     Triple(random, card, null), Triple(locked, card, null), Triple(random, card, ram),
-                    Triple(random, card.copy(steps = 6, changed = ModeChange(4 to 6, 1.0 to 1.0)), null),
-                    Triple(locked, card.copy(steps = 6, changed = ModeChange(4 to 6, 1.0 to 1.0)), ram),
+                    Triple(locked, six, null), Triple(random, six, ram), Triple(locked, full, null), Triple(locked, fast, null),
                     // A model with one way to run: as before.
                     Triple(random, RunCards(S25_CAPS, ModelCatalog.byId("z_image_turbo"), "NPU INT8"), null),
                 )) PanelCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(PANEL_PAD)) { SeedChipRow(listOf(seed), {}, emptyList(), {}, r, cards) } }
@@ -97,20 +96,6 @@ class StepModesScreenshotTest {
             }
         } }
     }
-
-    /** Steps and CFG were set by hand before the change. */
-    private fun ask(name: String, dark: Boolean) = captureRoboImage(filePath = goldenPath(this, name)) {
-        NightmareTheme(darkTheme = dark) { Surface {
-            Surface(Modifier.padding(16.dp), shape = RoundedCornerShape(Radius.sheet), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(stringResource(R.string.mode_ask_title, stringResource(R.string.mode_8_steps)), style = MaterialTheme.typography.headlineSmall)
-                    com.abrah.nightmare.ui.ModeAskContent(ModeChange(5 to 6, 1.5 to 1.0), {}, {}, {})
-                }
-            }
-        } }
-    }
-    @Test fun askDark() = ask("modes-ask", true)
-    @Test fun askLight() = ask("modes-ask-light", false)
 
     @Test fun steps() = window("modes-steps", 0, true)
     @Test fun stepsLight() = window("modes-steps-light", 0, false)

@@ -93,14 +93,6 @@ object MossModes {
             .map { java.io.File(it.ownDir(context), old.name) }.filter { it.length() == old.bytes }
     }
 
-    /**
-     * ⭐ The person's own numbers: [params]' steps or CFG set to something else than [spec] starts at. ⚠ A number that is there is no proof
-     * by itself: choosing a model writes its recipe into the node.
-     */
-    fun setByHand(params: Map<String, String>, spec: ModelSpec): Boolean =
-        params["steps"]?.trim()?.toIntOrNull().let { it != null && it != spec.steps } ||
-            params["cfg"]?.trim()?.toDoubleOrNull().let { it != null && it != spec.cfg }
-
     /** ⭐ A mode of the open flow's model as the window shows it: [fetch] is what is still to be downloaded, 0 = ready. */
     class State(val id: String, val kind: Kind, val fetch: Long, val fraction: Float?, val queued: Boolean)
 

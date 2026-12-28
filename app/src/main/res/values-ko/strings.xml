@@ -326,7 +326,7 @@
     <string name="run_wan_gen1_picture">이 폰의 Wan은 지금은 텍스트로만 클립을 만듭니다. 그림을 빼거나 텍스트 투 비디오를 여세요</string>
     <string name="run_wan_streams_anyway">이 클립은 “비디오: 모델 스트리밍” 설정과 상관없이 모델을 스트리밍합니다: 이 폰의 NPU에 통째로 올릴 수 없습니다.</string>
     <string name="run_sdxl_lowram_anyway">이 폰에서 SDXL은 스위치 설정과 상관없이 저용량 RAM 모드로 실행됩니다: 없으면 SDXL이 16 GB 미만 폰을 가득 채워 Android가 앱을 닫습니다.</string>
-    <string name="run_moss_few_steps">이 MOSS 모델은 %1$d 스텝 이상이 필요합니다: 더 적으면 어둡고 평평한 영역이 블록으로 나올 수 있습니다. 4 스텝에는 MOSS-Image SFT의 4스텝을 쓰세요.</string>
+    <string name="run_moss_few_steps">이 MOSS 모델은 %1$d 스텝 이상이 필요합니다: 더 적으면 어둡고 평평한 영역이 블록으로 나올 수 있습니다. 4 스텝에는 MOSS-Image SFT의 4스텝 모델을 쓰세요.</string>
     <string name="run_moss_few_steps_trained">이 MOSS 모델은 최대 %1$d 스텝용입니다. 이 칩에서는 더 적은 스텝으로도 작동합니다: 이미지가 더 빨리 나오고 모습이 조금 달라집니다.</string>
     <string name="run_flux1_few_steps">FLUX.1은 20 스텝 이상용입니다: 더 적으면 털, 피부, 미세 디테일이 미완성으로 나옵니다.</string>
     <string name="run_dit_all_cpu">이 폰은 %1$s을(를) CPU에서 실행합니다: 이 폰의 NPU는 이 모델을 돌릴 수 없고 GPU 경로도 받지 않습니다. 스텝마다 몇 분씩, 큰 그림은 한 시간이 넘게 걸릴 수 있습니다(한 테스터의 1024x1024 18스텝은 96분 걸렸습니다). 캔버스를 줄이거나 스텝을 줄이면 더 빨리 끝납니다.</string>
@@ -754,7 +754,7 @@
     <string name="models_family_qwen">약 10.8 GB. 8 Gen 3 이상(Turbo는 8 Gen 2, 7+ Gen 3, 8s Gen 3, 8s Gen 4, 7 Gen 4에서도 가능, 실험적). 편집과 생성을 모두 하며 FLUX.2보다 느립니다. Wi-Fi를 쓰세요.</string>
     <string name="models_family_krea">약 9.5 GB. 12 GB 폰 이상, 8 Gen 3 이상. 12 GB 폰에서는 나눠서 렌더합니다. 텍스트 투 이미지, 이미지 투 이미지, 인페인트를 하며 이미지 편집은 하지 않습니다. Wi-Fi를 쓰세요.</string>
     <string name="models_family_animadit">약 3.2 GB. Anima 공식 4.2 GB 파일을 받아 폰에서 변환하므로 설치하는 동안 약 7.5 GB 여유가 필요합니다. 8 Elite에서 1024² 그림 한 장에 약 30초, 512부터 아무 크기나. 8 Gen 1 이상(8 Gen 1에서는 512x768에 약 1분). 편집 모델이 아닙니다. Wi-Fi를 쓰세요.</string>
-    <string name="models_family_moss">약 10 GB. 8 Gen 2 이상(8 Gen 3 아래에서는 더 느리고 실험적). 세심하고 디테일한 이미지 모델입니다. MOSS-Image SFT는 4스텝으로 그리며 8 Elite에서 1024x1024에 약 30초 걸립니다. 6~8스텝은 조금만 더 다운로드하면 됩니다. 실행 버튼 옆에서 고릅니다. 텍스트 투 이미지, 이미지 투 이미지, 인페인트를 합니다. 8 Gen 1 / 8+ Gen 1에서는 MOSS-Image SFT가 HexAnima의 커널로 NPU에서 실행됩니다. 첫 실행 때 모델의 12 GB 사본을 만들고(몇 분, 한 번만; 모두 약 22 GB) 스트리밍으로 읽으므로 8 GB 휴대폰에서도 실행됩니다. Wi-Fi를 사용하세요.</string>
+    <string name="models_family_moss">약 10 GB. 8 Gen 2 이상(8 Gen 3 아래에서는 더 느리고 실험적). 세심하고 디테일한 이미지 모델입니다. MOSS-Image SFT의 4스텝 모델은 8 Elite에서 1024x1024에 약 30초 걸립니다. 6~8스텝 모델은 조금만 더 다운로드하면 됩니다. 실행 버튼 옆에서 고릅니다. 텍스트 투 이미지, 이미지 투 이미지, 인페인트를 합니다. 8 Gen 1 / 8+ Gen 1에서는 MOSS-Image SFT가 HexAnima의 커널로 NPU에서 실행됩니다. 첫 실행 때 모델의 12 GB 사본을 만들고(몇 분, 한 번만; 모두 약 22 GB) 스트리밍으로 읽으므로 8 GB 휴대폰에서도 실행됩니다. Wi-Fi를 사용하세요.</string>
     <string name="models_family_ideogram">약 11.6 GB. 12 GB 폰 이상, 8 Elite 이상. 그림 속에서 읽히는 글자(간판, 포스터, 라벨)에 가장 강합니다. 매번 8스텝 가속이 적용됩니다. 8 Elite에서 768x768에 약 4분. 텍스트 투 이미지 전용. 비상업적 사용만(Ideogram 라이선스). Wi-Fi를 쓰세요.</string>
     <string name="models_family_wan">Wan 2.2 Turbo는 6.7 GB, Fun Control은 7.4 GB, Wan 2.2 14B는 21 GB입니다. 3.7 GB 텍스트 인코더는 함께 쓰며 한 번만 다운로드합니다. Wi-Fi를 쓰세요.</string>
     <string name="models_family_flux3">약 6.2 GB. 8 Gen 3 이상. Black Forest Labs의 최신 그림 모델로 선명한 디테일과 좋은 프롬프트 반영, 16스텝. 8 Elite에서 512x512에 약 45초, 1024x1024에 2분. 텍스트 투 이미지와 이미지 편집. FLUX Kommunity License 적용. Wi-Fi를 쓰세요.</string>
@@ -1959,26 +1959,24 @@
     <string name="start_model_size">다운로드: %1$s</string>
     <string name="start_model_picture">그림 크기 %1$s</string>
     <string name="start_model_picture_time">%1$s, 약 %2$d초</string>
-    <string name="bar_steps_route">%1$d스텝 · %2$s</string>
-    <string name="bar_steps">%1$d스텝</string>
     <string name="mode_tab_steps">스텝</string>
     <string name="mode_tab_run_on">실행 위치</string>
     <string name="mode_download">%1$s 다운로드</string>
     <string name="mode_downloading" formatted="false">다운로드 중, %1$d%%</string>
-    <string name="mode_ask_title">“%1$s”(으)로 바꿀까요?</string>
-    <string name="mode_ask_use">%1$d스텝, CFG %2$s 사용</string>
-    <string name="mode_ask_keep">내 %1$d스텝, CFG %2$s 유지</string>
-    <string name="mode_steps_changed">스텝 %1$d에서 %2$d(으)로</string>
-    <string name="mode_cfg_changed">CFG %1$s에서 %2$s(으)로</string>
-    <string name="mode_4_steps">4스텝</string>
-    <string name="mode_4_steps_detail">기다리는 시간이 8스텝의 절반쯤입니다.</string>
-    <string name="mode_8_steps">6~8스텝</string>
-    <string name="mode_8_steps_detail">4스텝보다 느리고, 다른 가속 LoRA를 씁니다.</string>
-    <string name="mode_full">전체, 50스텝</string>
-    <string name="mode_full_detail">가속 LoRA를 쓰지 않습니다. 8 Elite에서 1024x1024 그림 한 장에 약 8분 걸립니다.</string>
-    <string name="moss_update_note">업데이트: 더 깨끗한 디테일과 “전체, 50스텝”. %1$s</string>
-    <string name="mode_fast">4스텝, Fast</string>
+    <string name="mode_4_steps">4스텝 모델</string>
+    <string name="mode_4_steps_detail">4스텝용 가속 LoRA를 씁니다. 기다리는 시간이 8스텝의 절반쯤입니다.</string>
+    <string name="mode_8_steps">6~8스텝 모델</string>
+    <string name="mode_8_steps_detail">다른 가속 LoRA를 씁니다. 4스텝 모델보다 느립니다.</string>
+    <string name="mode_full">전체 모델, 50스텝</string>
+    <string name="mode_full_detail">원본 모델로, 가속 LoRA를 쓰지 않습니다. 8 Elite에서 1024x1024 그림 한 장에 약 8분 걸립니다.</string>
+    <string name="moss_update_note">업데이트: 더 깨끗한 디테일과 전체 모델(50스텝). %1$s</string>
+    <string name="mode_fast">4스텝 모델, Fast</string>
     <string name="mode_fast_detail" formatted="false">약 10 % 빠르고 전용 파일을 씁니다.</string>
+    <string name="mode_full_bar">전체 모델</string>
+    <string name="steps_from_to">%1$d~%2$d</string>
+    <string name="recommended_for">%1$s 권장값: %2$s</string>
+    <string name="recommended_4_step">4스텝 모델 권장값: %1$s</string>
+    <string name="recommended_8_step">6~8스텝 모델 권장값: %1$s</string>
     <string name="mb_tool_kind">분류: %1$s</string>
     <string name="mb_all_tools">모든 도구</string>
     <string name="mb_tools_reference">참조 그림</string>
