@@ -80,12 +80,29 @@ class LocalDreamModelsTest {
         assertTrue(File(ld, "cuteyukimix/unet.bin").isFile)
     }
 
+    /** ⭐ Its SDXL built-ins are in this catalogue too, under other ids: one row each, on Local Dream's files, and an old flow's name still works. */
     @Test
-    fun itsImportsAndSdxlBuiltInsAreScannedWithTheirFolders() {
+    fun itsSdxlBuiltInsAreTheCataloguesOwn() {
+        val ids = mapOf(
+            "cyber_realistic_v10" to "sdxl_cyberrealistic", "cyber_realistic_v10_dmd2" to "sdxl_cyber_realistic_v10_dmd2",
+            "illustrious_v16" to "sdxl_illustrious", "illustrious_v16_dmd2" to "sdxl_illustrious_v16_dmd2",
+        )
+        for ((folder, id) in ids) File(ld, folder).apply { mkdirs() }.let { d -> ModelCatalog.byId(id)!!.active.forEach { File(d, it.name).writeBytes(byteArrayOf(1)) }; ModelCatalog.SDXL_REQUIRED.forEach { File(d, it).writeBytes(byteArrayOf(1)) }; File(d, "SDXL").createNewFile() }
+        CustomModels.scan(ctx)
+        for ((folder, id) in ids) {
+            val spec = ModelCatalog.byId(id)!!
+            assertEquals("$folder: one row", listOf(id), ModelCatalog.all.filter { it.label == spec.label }.map { it.id })
+            assertTrue(spec.installed(ctx))
+            assertEquals(File(ld, folder).canonicalPath, spec.dir(ctx).canonicalPath)
+            assertTrue(spec.fromLocalDream(ctx))
+            assertEquals("a flow saved with the folder's name", id, ModelCatalog.byId(folder)?.id)
+        }
+    }
+
+    @Test
+    fun itsImportsAreScannedWithTheirFolders() {
         // An import with Local Dream's own marker…
         File(ld, "my_sdxl").apply { mkdirs(); File(this, "SDXL").createNewFile() }
-        // …a built-in SDXL this catalogue lacks (no marker — known by id)…
-        File(ld, "illustrious_v16").mkdirs()
         // …a CPU model (skipped: no CPU path here)…
         File(ld, "cpu_one").apply { mkdirs(); File(this, "finished").createNewFile(); File(this, "unet.mnn").writeBytes(byteArrayOf(1)) }
         // …a folder with no marker at all (not guessed)…
@@ -96,8 +113,6 @@ class LocalDreamModelsTest {
         val imp = assertNotNull(found["my_sdxl"]).let { found["my_sdxl"]!! }
         assertEquals(Family.SDXL, imp.family)
         assertEquals(File(ld, "my_sdxl").absolutePath, imp.home)
-        assertEquals("Illustrious v16", found["illustrious_v16"]!!.label)
-        assertEquals(Family.SDXL, found["illustrious_v16"]!!.family)
         assertNull(found["cpu_one"])
         assertNull(found["mystery"])
         assertNull("a catalogue id was scanned as an import", found["anythingv5"])
