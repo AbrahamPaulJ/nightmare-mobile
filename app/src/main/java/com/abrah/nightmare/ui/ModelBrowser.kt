@@ -470,10 +470,12 @@ internal fun SearchBox(
 @Composable
 internal fun Badge(text: String, color: Color? = null) {
     val c = color ?: MaterialTheme.colorScheme.onSurfaceVariant
+    val scheme = MaterialTheme.colorScheme
+    val onTint = if (color != null && LocalMaterial3.current) remember(color, scheme) { scheme.readableOnTint(color) } else c
     Text(
         text,
         style = MaterialTheme.typography.labelMedium,
-        color = c,
+        color = onTint,
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
             .background(if (color != null) c.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHighest)

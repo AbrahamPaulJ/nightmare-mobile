@@ -221,13 +221,17 @@ fun StudioTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     minLines: Int = 1,
     interactionSource: MutableInteractionSource? = null,
-    shape: Shape = OutlinedTextFieldDefaults.shape,
+    shape: Shape = studioFieldShape(),
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
 ) = OutlinedTextField(
     value, onValueChange, if (label == null) modifier else modifier.labelRoom(), enabled, readOnly, textStyle, label, placeholder,
     leadingIcon, trailingIcon, prefix, suffix, supportingText, isError, visualTransformation, keyboardOptions, keyboardActions,
     singleLine, maxLines, minLines, interactionSource, shape, colors,
 )
+
+/** ⭐ 12dp with either style: Material's own 4dp corners look square beside Expressive's pills and the app's cards. */
+@Composable
+private fun studioFieldShape(): Shape = if (LocalMaterial3.current) RoundedCornerShape(Radius.control) else OutlinedTextFieldDefaults.shape
 
 /** The same field for a caller that keeps the cursor and the selection. */
 @Composable
@@ -253,7 +257,7 @@ fun StudioTextField(
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     minLines: Int = 1,
     interactionSource: MutableInteractionSource? = null,
-    shape: Shape = OutlinedTextFieldDefaults.shape,
+    shape: Shape = studioFieldShape(),
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
 ) = OutlinedTextField(
     value, onValueChange, if (label == null) modifier else modifier.labelRoom(), enabled, readOnly, textStyle, label, placeholder,

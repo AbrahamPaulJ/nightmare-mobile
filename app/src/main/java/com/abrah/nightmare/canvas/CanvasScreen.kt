@@ -1282,14 +1282,16 @@ private fun ViewSwitch(
         else -> com.abrah.nightmare.ui.GraphIcon to R.string.view_graph
     }
     var menu by remember { mutableStateOf(false) }
-    val outer = RoundedCornerShape(12.dp)
+    // ⭐ A pill like every other filled button with the Material 3 style on.
+    val pill = com.abrah.nightmare.ui.LocalMaterial3.current
+    val outer = if (pill) RoundedCornerShape(50) else RoundedCornerShape(12.dp)
     val on = MaterialTheme.colorScheme.onPrimary
     Box {
         Row(
             Modifier.height(48.dp).clip(outer)
                 .border(1.dp, MaterialTheme.colorScheme.outline, outer)
                 .padding(3.dp)
-                .clip(RoundedCornerShape(9.dp))
+                .clip(if (pill) outer else RoundedCornerShape(9.dp))
                 .background(MaterialTheme.colorScheme.primary),
             verticalAlignment = Alignment.CenterVertically,
         ) {

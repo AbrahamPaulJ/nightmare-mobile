@@ -1,6 +1,9 @@
 package com.abrah.nightmare
 
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import com.abrah.nightmare.ui.LibraryScreen
 import com.abrah.nightmare.ui.LibraryTab
 import com.abrah.nightmare.ui.ModelRow
@@ -37,6 +40,17 @@ open class ModelsScreenshotTest {
      * window insets any more. A golden of the bare body would pin a composition
      * no user can reach — and would not have caught the header at all.
      */
+    /**
+     * ⚠ The library leaves its background to the sheet it lies on ([com.abrah.nightmare.ui.PullDownSheet]); in light, dark headings
+     * vanished on the test window's own dark one. The dark pictures stay as they were.
+     */
+    @Composable
+    private fun OnItsSheet(content: @Composable () -> Unit) {
+        val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+        if (scheme.surface.luminance() < 0.5f) content()
+        else androidx.compose.foundation.layout.Box(Modifier.background(scheme.surfaceContainerLow)) { content() }
+    }
+
     private fun shoot(
         name: String,
         tab: LibraryTab = LibraryTab.MODELS,
@@ -45,12 +59,12 @@ open class ModelsScreenshotTest {
     ) {
         drawGolden(filePath = com.abrah.nightmare.goldenPath(this, name)) {
             NightmareTheme(darkTheme = dark) {
-                LibraryScreen(
+                OnItsSheet { LibraryScreen(
                     tab = tab,
                     onTab = {},
                     models = { if (tab == LibraryTab.MODELS) body() },
                     flows = { if (tab == LibraryTab.FLOWS) body() },
-                )
+                ) }
             }
         }
     }
@@ -577,7 +591,7 @@ open class ModelsScreenshotTest {
         val thumbs = items.associate { it.id to pic(colours[items.indexOf(it) % colours.size]) }
         drawGolden(filePath = com.abrah.nightmare.goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) {
-                LibraryScreen(
+                OnItsSheet { LibraryScreen(
                     tab = LibraryTab.RESULTS, onTab = {},
                     models = {}, flows = {},
                     results = {
@@ -590,7 +604,7 @@ open class ModelsScreenshotTest {
                             selected = selected,
                         )
                     },
-                )
+                ) }
             }
         }
     }
