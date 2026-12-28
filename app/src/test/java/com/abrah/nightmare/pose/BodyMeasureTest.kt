@@ -166,6 +166,60 @@ class BodyMeasureTest {
         }
     }
 
+    /**
+     * ⚠ One glove under a cape the clothes reader misses loosened the outline round every limb: slim people got thighs of 2.2 to 2.5 (2026-12-28).
+     * One glove changes nothing now, and two of them do not let a wide cape through as thick arms.
+     */
+    @Test
+    fun `a glove does not let a cape in`() {
+        var tried = 0; var compared = 0
+        for (o in v.getJSONArray("people").objects().filter { it.getJSONObject("factors").getDouble("b_ua") <= 1.1 }) {
+            val w = o.getInt("w"); val h = o.getInt("h"); val g = o.getInt("grid")
+            val p = o.getJSONArray("points").let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } }
+            val person = mask(o.getJSONArray("mask"), w * h)
+            fun x(i: Int) = p[i * 3]
+            fun y(i: Int) = p[i * 3 + 1]
+            val tall = ((y(11) + y(12)) / 2 - (y(5) + y(6)) / 2) / .32f
+            /** From .6 of the forearm to past the hand, within .05 of the height. */
+            fun glove(e: Int, k: Int, px: Int, py: Int): Boolean {
+                val dx = x(k) - x(e); val dy = y(k) - y(e)
+                val t = (((px - x(e)) * dx + (py - y(e)) * dy) / (dx * dx + dy * dy)).coerceIn(.6f, 1.4f)
+                return Math.hypot((px - x(e) - dx * t).toDouble(), (py - y(e) - dy * t).toDouble()) < .05 * tall
+            }
+            fun read(gloves: List<Pair<Int, Int>>, wide: Float?): BodyMeasure.Reading {
+                val left = minOf(x(5), x(6)); val right = maxOf(x(5), x(6))
+                val cape = BooleanArray(w * h) { i -> wide != null && i / w > y(5) && i / w < (y(13) + y(14)) / 2 && i % w > left - wide * tall && i % w < right + wide * tall }
+                val a = FloatArray(18 * g * g)
+                for (i in 0 until g * g) {
+                    val px = (i % g * 2 + 1) * w / (2 * g); val py = (i / g * 2 + 1) * h / (2 * g)
+                    a[(if (person[py * w + px] && gloves.none { (e, k) -> glove(e, k, px, py) }) 4 else 0) * g * g + i] = 1f
+                }
+                return BodyMeasure.read(p, BooleanArray(w * h) { person[it] || cape[it] }, w, h, BodyMeasure.Labels(a, g, g, w, h))
+            }
+            val one = listOf(7 to 9); val both = listOf(7 to 9, 8 to 10)
+            if (!read(emptyList(), null).ok) continue
+            tried++
+            for (wide in listOf(null, .02f, .05f, .12f)) {
+                val plain = read(emptyList(), wide); val gloved = read(one, wide)
+                if (wide == null) assertTrue("one glove: ${gloved.why}", gloved.ok)
+                assertTrue("one glove lets a cape of $wide in", plain.ok || !gloved.ok)
+                if (gloved.ok) for (part in listOf(Part.UPPER_ARM_R, Part.FOREARM_R, Part.THIGH_R, Part.SHIN_R)) {
+                    if (wide != null) compared++
+                    assertFalse("$part, cape $wide: ${plain.share!![part.ordinal]} ${gloved.share!![part.ordinal]}", gloved.share!![part.ordinal] > 1.05 * plain.share!![part.ordinal])
+                }
+            }
+            // Two gloves: the forearms may be read past the clothes reader's edge, up to 1.5 times the other limbs, each against the plain figure's; else no further than .045 of the height from the bone, as with known clothes.
+            val b = read(both, .12f)
+            if (b.ok) {
+                val others = listOf(Part.UPPER_ARM_R to .0273, Part.THIGH_R to .0351, Part.SHIN_R to .0310).map { (k, plain) -> b.share!![k.ordinal] / plain }.filter { !it.isNaN() }.sorted()
+                val arm = b.share!![Part.FOREARM_R.ordinal]
+                assertTrue("two gloves: $arm, others $others", arm <= maxOf(1.51 * .0225 * others[others.size / 2], .0465))
+            }
+        }
+        assertTrue("capes compared: $compared", compared > 0)
+        assertTrue("people tried: $tried", tried > 0)
+    }
+
     /** ⚠ His arms gave his hidden hips their width (1.8), and the figure shrank until it fitted the picture. */
     @Test
     fun `hidden hips go by the trunk, not by thick arms`() {
