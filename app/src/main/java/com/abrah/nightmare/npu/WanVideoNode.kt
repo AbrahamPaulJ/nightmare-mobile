@@ -150,8 +150,9 @@ object WanVideoNode : NodeType {
         // budget audit, §4 item 1): a clip that failed to map below v79 learned a smaller budget, the person was told to
         // press Run again, and the same 2.75 launched. ⚠ This model's OWN cap only, not the phone-wide one 1.6.285-1.6.313
         // learned from pictures ([com.abrah.nightmare.DeviceProbe.ownDitMapCap]): a clip never read that before either.
-        val budget = clipBudget(spec, pinnedBytes(w, h, passFrames(node, p), prof), prof)
-        return ContextKey(spec.backendType, spec.id, spec.native.width, spec.native.height, budget)
+        val pinned = pinnedBytes(w, h, passFrames(node, p), prof)
+        return ContextKey(spec.backendType, spec.id, spec.native.width, spec.native.height, clipBudget(spec, pinned, prof))
+            .also { it.clip = com.abrah.nightmare.DitMemoryPlan.Clip(pinned, prof, com.abrah.nightmare.Prefs.wanStream) }
     }
 
     /**

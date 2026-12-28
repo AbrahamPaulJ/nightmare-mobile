@@ -6649,6 +6649,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             onPrepare = { say(it) },
             ownEngine = want?.ownEngine == true,
             control = want?.control == true,
+            clip = want?.clip,
         )) {
             is BackendProcess.Start.Failed -> {
                 say("start failed. ${r.why}", bad = true)

@@ -288,6 +288,13 @@ data class ContextKey(
     /** ⭐ This render is steered by a depth picture ([AnimaControl]): the engine takes the weights for it at launch. */
     val control: Boolean = false,
 ) {
+    /**
+     * ⭐ The clip this launch is for: a Wan clip streams when little memory is free AT LAUNCH ([DitMemoryPlan.footprint]).
+     * ⚠ In the body on purpose, so it is no part of the key: free memory falls once the model is loaded, and a key that followed it
+     * would relaunch the backend for the second clip. A copy() loses it, and that launch holds the clip whole, as before.
+     */
+    var clip: DitMemoryPlan.Clip? = null
+
     override fun toString() = "$type/$model/${width}x$height" + (memoryBudget?.let { " (budget $it GiB)" } ?: "") +
         (if (npu) " (NPU)" else "") + (flowShift?.let { " (shift $it)" } ?: "") + (if (plainStart) " (image to image)" else "") +
         (when (snapRef) { 0 -> ""; 1 -> if (snapRefStyle) " (SnapRef, style)" else " (SnapRef)"; else -> " (SnapRef, $snapRef characters)" }) +

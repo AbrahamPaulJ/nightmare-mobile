@@ -353,6 +353,27 @@ object DitMemoryPlan {
         else -> null
     }
 
+    /**
+     * ⭐⭐ A Wan 2.2 5B clip that [videoBudget] would hold whole, streamed when too little memory is free at launch: 12 GB phones ended such
+     * clips at 1.7 to 1.9 GB free, 1.44 at the worst. Up to the last step a clip took its [Clip.pinnedBytes] plus 733 MB
+     * (832x480, 25 frames) and 410 MB (121 frames) on the S25 (`docs/VIDEO-GGML.md` §4); the decode takes less, the DiT is gone by then ([releasesDit]).
+     * ⚠ Streaming costs about 30 % (832x480 5 s: 196 s of steps against 152), so the floor is [WAN_FLOOR], not [FLOOR].
+     * ⚠ Not the 1.3B: 1.4 GB of weights, which the smallest budget would hold whole anyway. Not below v79 or the 14B: always a key budget.
+     */
+    private fun wanFootprint(req: Request, device: Device): Footprint? {
+        val clip = req.clip ?: return null
+        if (device.availBytes <= 0L) return null  // not read: whole, as before
+        if (device.belowV79 || clip.profile.alwaysStream || clip.profile.sound || clip.profile.ditBytes < RELEASE_FROM) return null
+        val streamed = videoBudget(clip.pinnedBytes, device.ramBytes, device.knownArch, stream = true, clip.profile) ?: return null
+        return Footprint(clip.pinnedBytes + WAN_BESIDE, listOf(streamed to 0L), WAN_FLOOR)
+    }
+
+    /** ⭐ What a whole Wan clip takes over its weights and compute: 733 MB, the larger of the two measured. */
+    private const val WAN_BESIDE = 733L shl 20
+
+    /** ⚠ What a whole Wan clip must leave free: [KREA12_FLOOR]'s 1.5 GB. At [FLOOR] a 5 s clip would stream below 7.4 GB free, most of a 12 GB phone's days. */
+    internal const val WAN_FLOOR = 1_500_000_000L
+
     private const val H3_BUDGET = "4.5"
 
     /** ⚠ H3's budget past [WanVideoNode.WanProfile.maxTokens]: only the 10.1 s clip at 384² or smaller (v79+) gets there. */
@@ -417,6 +438,8 @@ object DitMemoryPlan {
             Family.H3IMAGE -> Footprint(null, listOf(H3_IMAGE_BUDGET to 0L))
             // ⭐ Anima with a character reference ([snapRefFootprint]); plain Anima keeps the rule it always had, the import one below.
             Family.ANIMA_DIT -> if (req.control) controlFootprint(req) else if (req.snapRef > 0) snapRefFootprint(req) else importFootprint(spec, req.ditBytes)
+            // ⭐ A Wan 2.2 5B clip, held whole only where that leaves [WAN_FLOOR] free ([wanFootprint]).
+            Family.WAN -> wanFootprint(req, device)
             Family.FIBO2 -> Footprint(FIBO_WHOLE + importExtra(req), listOf("4" to 0L))
             Family.FLUX1 -> Footprint(FLUX1_WHOLE + importExtra(req), listOf("4" to 0L))
             // ⚠ Krea 2 keeps its two measured whole costs and the 12 GB tester's 1.5 GB floor ([KREA_WHOLE]).
