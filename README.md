@@ -83,25 +83,25 @@ is public in [`backend-patches/`](backend-patches/):
 Android 12 or newer and a Snapdragon with a Hexagon NPU. Models are not in the APK: each one downloads when you
 pick it, and the app shows which ones your phone can run.
 
-| Snapdragon | SD 1.5 | Anima | FLUX.2 Klein | MOSS | Z-Image | Qwen Image 2.1 | SDXL |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| 888, 888+, 7+&nbsp;Gen&nbsp;2 | ✅ | ✅ | ✅ |   |   |   |   |
-| 8&nbsp;Gen&nbsp;1, 8+&nbsp;Gen&nbsp;1 | ✅ | ✅ | ✅ | ✅ |   |   |   |
-| 7+&nbsp;Gen&nbsp;3, 7s&nbsp;Gen&nbsp;3 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |   |
-| 7&nbsp;Gen&nbsp;4, 8s&nbsp;Gen&nbsp;3, 8s&nbsp;Gen&nbsp;4 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 8&nbsp;Gen&nbsp;2 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 8&nbsp;Gen&nbsp;3 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| 8&nbsp;Elite, 8&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;6 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-
-| Snapdragon | Music | Wan 2.2 | MiniMax H3 \* | FLUX.3 Klein | Krea 2 \* | Fibo 2 \* | Ideo&shy;gram 4 \* | FLUX.1 \* | Neo&shy;dragon |
+| Snapdragon | SD 1.5 | SDXL | Anima | MOSS | Z-Image | Qwen Image 2.1 | FLUX.1 \* | FLUX.2 Klein | FLUX.3 Klein |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| 888, 888+, 7+&nbsp;Gen&nbsp;2 | ✅ |   |   |   |   |   |   |   |   |
-| 8&nbsp;Gen&nbsp;1, 8+&nbsp;Gen&nbsp;1 | ✅ | ✅ |   |   |   |   |   |   |   |
-| 7+&nbsp;Gen&nbsp;3, 7s&nbsp;Gen&nbsp;3 | ✅ | ✅ |   |   |   |   |   |   |   |
-| 7&nbsp;Gen&nbsp;4, 8s&nbsp;Gen&nbsp;3, 8s&nbsp;Gen&nbsp;4 | ✅ | ✅ |   |   |   |   |   |   |   |
-| 8&nbsp;Gen&nbsp;2 | ✅ | ✅ |   |   |   |   |   |   |   |
-| 8&nbsp;Gen&nbsp;3 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |   |   |   |
+| 888, 888+, 7+&nbsp;Gen&nbsp;2 | ✅ |   | ✅ |   |   |   |   | ✅ |   |
+| 8&nbsp;Gen&nbsp;1, 8+&nbsp;Gen&nbsp;1 | ✅ |   | ✅ | ✅ |   |   |   | ✅ |   |
+| 7+&nbsp;Gen&nbsp;3, 7s&nbsp;Gen&nbsp;3 | ✅ |   | ✅ | ✅ | ✅ | ✅ |   | ✅ |   |
+| 7&nbsp;Gen&nbsp;4, 8s&nbsp;Gen&nbsp;3, 8s&nbsp;Gen&nbsp;4 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |   | ✅ |   |
+| 8&nbsp;Gen&nbsp;2 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |   | ✅ |   |
+| 8&nbsp;Gen&nbsp;3 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |   | ✅ | ✅ |
 | 8&nbsp;Elite, 8&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;6 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+
+| Snapdragon | Music | Wan 2.2 | MiniMax H3 \* | Krea 2 \* | Fibo 2 \* | Ideo&shy;gram 4 \* | Neo&shy;dragon |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| 888, 888+, 7+&nbsp;Gen&nbsp;2 | ✅ |   |   |   |   |   |   |
+| 8&nbsp;Gen&nbsp;1, 8+&nbsp;Gen&nbsp;1 | ✅ | ✅ |   |   |   |   |   |
+| 7+&nbsp;Gen&nbsp;3, 7s&nbsp;Gen&nbsp;3 | ✅ | ✅ |   |   |   |   |   |
+| 7&nbsp;Gen&nbsp;4, 8s&nbsp;Gen&nbsp;3, 8s&nbsp;Gen&nbsp;4 | ✅ | ✅ |   |   |   |   |   |
+| 8&nbsp;Gen&nbsp;2 | ✅ | ✅ |   |   |   |   |   |
+| 8&nbsp;Gen&nbsp;3 | ✅ | ✅ | ✅ | ✅ | ✅ |   |   |
+| 8&nbsp;Elite, 8&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;6 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 \* needs a phone with 12 GB of RAM.
 
