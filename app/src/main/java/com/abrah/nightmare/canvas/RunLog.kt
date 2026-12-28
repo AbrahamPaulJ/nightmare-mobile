@@ -621,8 +621,8 @@ fun RunLogPanel(
                     }
                     shown?.let {
                         com.abrah.nightmare.ui.ErrorDetails(
-                            it, onDismiss = { shown = null },
-                            title = if (failed != null) R.string.err_details else R.string.full_log,
+                            it, if (failed != null) com.abrah.nightmare.ErrorReport.Kind.ERROR else com.abrah.nightmare.ErrorReport.Kind.LOG,
+                            onDismiss = { shown = null },
                         )
                     }
                 }

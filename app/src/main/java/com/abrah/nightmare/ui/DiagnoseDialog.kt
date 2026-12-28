@@ -23,7 +23,7 @@ import com.abrah.nightmare.R
 @Composable
 fun DiagnoseDialog(step: Int, total: Int, what: String, report: String?, onCancel: () -> Unit, onClose: () -> Unit) {
     if (report != null) {
-        ErrorDetails(report, onDismiss = onClose, title = R.string.diagnose)
+        ErrorDetails(report, com.abrah.nightmare.ErrorReport.Kind.LOG, onDismiss = onClose, title = R.string.diagnose)
         return
     }
     AlertDialog(

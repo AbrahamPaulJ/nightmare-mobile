@@ -278,6 +278,12 @@ internal fun FullscreenImage(
     var viewerLeft by remember { mutableStateOf(0f) }
     val swipe = rememberViewerSwipe()
     val swipeZone = viewerSwipeZone(bands, frameOf(image, 1f, Offset.Zero).top)
+    // ⭐ The node's own pictures, one page each; null with a clip or a single picture, whose whole surface closes.
+    val pager = if (videoPath != null || pages.size <= 1) null else androidx.compose.foundation.pager.rememberPagerState(
+        initialPage = pageIndex.coerceIn(0, pages.size - 1),
+        pageCount = { pages.size },
+    )
+    val edgeTap = pager?.let { edgeTapPages(it, frameScope) }
     // ⚠ Read inside gestures that outlive a composition.
     val frame = androidx.compose.runtime.rememberUpdatedState(Triple(comparing, topPx, bottomPx))
 
@@ -303,6 +309,7 @@ internal fun FullscreenImage(
                     offset = offsetState,
                     bounds = { box },
                     onDismiss = onDismiss,
+                    onEdgeTap = edgeTap,
                     centre = { Offset(box.width / 2f, frame.value.second + (box.height - frame.value.second - frame.value.third) / 2f) },
                     onPicture = { !frame.value.first || it.y < box.height - frame.value.third },
                 ),
@@ -335,7 +342,7 @@ internal fun FullscreenImage(
                         .viewerPicture(scale, offset, chromeless = chromeless, top = roomTop, bottom = roomBottom),
                 )
             }
-        } else if (pages.size > 1) {
+        } else if (pager != null) {
             // ⭐⭐⭐ **Swipe between this node's pictures** — Received ⇄ Made,
             // the user's call 2026-09-22: *"in fullscreen i want to swipe to
             // upscaled img and backwards when zoomed out"*.
@@ -344,10 +351,6 @@ internal fun FullscreenImage(
             // the Results viewer: a horizontal drag on a ZOOMED picture has to
             // pan it, not flick to the next one, or examining an edge throws
             // away the zoom that was just set up.
-            val pager = androidx.compose.foundation.pager.rememberPagerState(
-                initialPage = pageIndex.coerceIn(0, pages.size - 1),
-                pageCount = { pages.size },
-            )
             // ⚠⚠ The swipe MOVES `state.viewing`, so the action row above is
             // rebound to the picture now on screen. Without this, Keep and the
             // bin would go on acting on whichever picture the viewer opened on.
@@ -875,7 +878,7 @@ internal fun Modifier.viewerZoom(
             if (onEdgeTap == null) Modifier else Modifier.pointerInput(key) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    if (scale.value > 1.01f) return@awaitEachGesture
+                    if (scale.value > 1.01f || !onPicture(down.position)) return@awaitEachGesture
                     val side = when {
                         down.position.x < size.width * EDGE_TAP -> -1
                         down.position.x > size.width * (1f - EDGE_TAP) -> 1
@@ -892,6 +895,16 @@ internal fun Modifier.viewerZoom(
 
 /** ⭐ How much of the viewer's width, on each side, is a tap to the previous or next picture ([viewerZoom]). */
 internal const val EDGE_TAP = 0.3f
+
+/**
+ * ⭐ What an edge tap does in both viewers: the picture before or after, and nothing at the first and the last.
+ * ⚠ A JUMP, not `animateScrollToPage`: the tester asked for no animation (Saved #7314), and a jump cannot be
+ * cancelled half way by the next quick tap (the Results grid's lesson, 2026-10-10).
+ */
+internal fun edgeTapPages(pager: androidx.compose.foundation.pager.PagerState, scope: kotlinx.coroutines.CoroutineScope): (Int) -> Unit = { side ->
+    val to = pager.currentPage + side
+    if (to in 0 until pager.pageCount) scope.launch { pager.scrollToPage(to) }
+}
 
 internal fun Modifier.viewerPicture(
     scale: Float,

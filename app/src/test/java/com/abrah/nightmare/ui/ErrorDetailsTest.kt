@@ -60,12 +60,22 @@ class ErrorDetailsTest {
         rule.onNodeWithContentDescription("Share a report of this run").performClick()
         rule.onNodeWithText("Full log").assertIsDisplayed()
         rule.onNodeWithText("Error details").assertDoesNotExist()
+        rule.onNodeWithText("Share").performClick()
+        assertEquals("nightmare-log", shared())
+        rule.onNodeWithContentDescription("Share a report of this run").performClick()
         rule.onNodeWithText("Close").performClick()
         bad.value = true
         rule.onNodeWithContentDescription("Share a report of this run").performClick()
         rule.onNodeWithText("Error details").assertIsDisplayed()
-        assertEquals(listOf(null, "generate: failed"), asked)
+        rule.onNodeWithText("Share").performClick()
+        assertEquals("nightmare-error", shared())
+        assertEquals(listOf(null, null, "generate: failed"), asked)
     }
+
+    /** The kind in the name of the file the tap wrote ([com.abrah.nightmare.Share.report]). */
+    private fun shared(): String = java.io.File(
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().cacheDir, "share",
+    ).list()!!.single().split('-').take(2).joinToString("-")
 
     /** ⭐ Results > Info: its button and the window it opens have one name. */
     @Test

@@ -199,6 +199,60 @@ class ViewerCompareTest {
         assertEquals(0, closed)
     }
 
+    private fun tap(x: Float, y: Float = 0.5f) {
+        rule.onNodeWithTag("viewer").performTouchInput { down(Offset(width * x, height * y)); up() }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+    }
+
+    /** ⭐ The user, 2026-12-28: a tap at the side goes to the node's picture before or after, as in Results. */
+    @Test
+    fun aTapAtTheSideGoesToThePictureBeforeOrAfter() {
+        show(pages = true)
+        assertEquals(1, page)
+        tap(0.1f)
+        assertEquals("the one before, and the buttons follow it", 0, page)
+        tap(0.1f)
+        assertEquals("nothing before the first", 0, page)
+        tap(0.9f)
+        assertEquals("the one after", 1, page)
+        tap(0.9f)
+        assertEquals("nothing after the last", 1, page)
+        assertEquals("a side tap never closes", 0, closed)
+        tap(0.5f)
+        assertEquals("the middle does", 1, closed)
+        assertEquals(1, page)
+    }
+
+    @Test
+    fun zoomedInATapAtTheSideStays() {
+        show(pages = true)
+        pinchIn()
+        tap(0.1f)
+        assertEquals(1, page)
+        assertEquals(0, closed)
+    }
+
+    @Test
+    fun withOnePictureTheSideClosesToo() {
+        show()
+        tap(0.1f)
+        assertEquals(1, closed)
+    }
+
+    /** ⚠ The bottom frame is the slider's: a tap there, beside the strip or on it, brings no other picture. */
+    @Test
+    fun aTapInTheSlidersFrameBringsNoOtherPicture() {
+        show(pages = true)
+        val strip = handle().fetchSemanticsNode().boundsInRoot
+        val h = rule.onRoot().fetchSemanticsNode().boundsInRoot.height
+        tap(0.1f, strip.center.y / h)
+        assertEquals("on the strip", 1, page)
+        tap(0.1f, (h - 4f) / h)
+        assertEquals("under it", 1, page)
+        assertEquals(0, closed)
+    }
+
     private fun swipe(from: Offset, by: Offset, steps: Int = 12) {
         rule.onNodeWithTag("viewer").performTouchInput {
             down(from)

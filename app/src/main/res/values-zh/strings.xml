@@ -345,6 +345,8 @@
     <string name="err_details">错误详情</string>
     <string name="err_details_note">分享前请先检查。报告中不包含你的提示词。</string>
     <string name="err_share">分享</string>
+    <string name="share_log">分享日志</string>
+    <string name="share_error_report">分享错误报告</string>
     <string name="err_copy">复制</string>
     <string name="ram_tight">" · 可能超出此手机的内存"</string>
     <string name="pick_files">文件</string>

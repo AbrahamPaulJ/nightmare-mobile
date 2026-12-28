@@ -118,7 +118,7 @@ fun ErrorNotice(
     val diagnose = LocalBlankDiagnose.current
     shown?.let {
         ErrorDetails(
-            it, onDismiss = { shown = null },
+            it, com.abrah.nightmare.ErrorReport.Kind.ERROR, onDismiss = { shown = null },
             onDiagnose = diagnose?.takeIf { BLANK_PICTURE_MARK in text }?.let { d -> { shown = null; d() } },
         )
     }
@@ -133,11 +133,13 @@ fun ErrorNotice(
 @Composable
 fun ErrorDetails(
     text: String,
+    /** ⭐ Names the shared file, and the window unless [title] does. No default: a good run's log was shared as an error (1.6.489). */
+    kind: com.abrah.nightmare.ErrorReport.Kind,
     onDismiss: () -> Unit,
     /** ⭐ A blank picture's report offers Diagnose first ([com.abrah.nightmare.BlankDiagnosis]). */
     onDiagnose: (() -> Unit)? = null,
     /** ⭐ "Full log" for a run that did not fail (the user, 2026-12-19: "Error details" on a good run misleads). */
-    title: Int = R.string.err_details,
+    title: Int = if (kind == com.abrah.nightmare.ErrorReport.Kind.LOG) R.string.full_log else R.string.err_details,
 ) {
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
@@ -177,7 +179,7 @@ fun ErrorDetails(
             DialogButtonStack {
                 val wide = Modifier.fillMaxWidth()
                 StudioButton(onClick = {
-                    runCatching { com.abrah.nightmare.Share.report(ctx, text) }
+                    runCatching { com.abrah.nightmare.Share.report(ctx, text, kind) }
                     onDismiss()
                 }, modifier = wide) { Text(stringResource(R.string.err_share)) }
                 StudioOutlinedButton(onClick = { clipboard.setText(AnnotatedString(text)) }, modifier = wide) {

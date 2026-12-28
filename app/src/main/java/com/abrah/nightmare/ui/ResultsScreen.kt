@@ -953,12 +953,7 @@ fun ResultViewer(
     val pictureCentre = androidx.compose.runtime.rememberUpdatedState(
         androidx.compose.ui.geometry.Offset(box.width / 2f, roomTopPx + (box.height - roomTopPx - roomBottomPx) / 2f),
     )
-    // ⭐ A JUMP, not `animateScrollToPage`: the tester asked for no animation (Saved #7314), and a jump cannot be
-    // cancelled half way by the next quick tap (the Results grid's lesson, 2026-10-10).
-    val edgeTap: (Int) -> Unit = { side ->
-        val to = pager.currentPage + side
-        if (to in items.indices) frameScope.launch { pager.scrollToPage(to) }
-    }
+    val edgeTap = com.abrah.nightmare.canvas.edgeTapPages(pager, frameScope)
 
     Box(
         Modifier
@@ -1553,7 +1548,7 @@ fun ResultInfoDialog(
     var askingDiagnose by remember { mutableStateOf(false) }
     var showingLog by remember { mutableStateOf(false) }
     if (showingLog && log != null) {
-        ErrorDetails(log, onDismiss = { showingLog = false }, title = R.string.full_log)
+        ErrorDetails(log, com.abrah.nightmare.ErrorReport.Kind.LOG, onDismiss = { showingLog = false })
         return
     }
     if (askingDiagnose && onDiagnose != null) {

@@ -368,6 +368,8 @@
     <string name="err_details">Error details</string>
     <string name="err_details_note">Check it before you share it. Your prompt is left out.</string>
     <string name="err_share">Share</string>
+    <string name="share_log">Share log</string>
+    <string name="share_error_report">Share error report</string>
     <string name="err_copy">Copy</string>
     <string name="ram_tight">" · likely too big for this phone\'s RAM"</string>
     <string name="pick_files">Files</string>

@@ -346,6 +346,8 @@
     <string name="err_details">오류 세부 정보</string>
     <string name="err_details_note">공유하기 전에 확인하세요. 프롬프트는 빠집니다.</string>
     <string name="err_share">공유</string>
+    <string name="share_log">로그 공유</string>
+    <string name="share_error_report">오류 보고서 공유</string>
     <string name="err_copy">복사</string>
     <string name="ram_tight">" · 이 폰의 RAM에 비해 클 수 있음"</string>
     <string name="pick_files">파일</string>

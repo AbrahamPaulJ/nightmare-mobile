@@ -360,6 +360,8 @@
 <string name="err_details">エラーの詳細</string>
 <string name="err_details_note">共有する前に内容を確認してください。プロンプトは含まれていません。</string>
 <string name="err_share">共有</string>
+<string name="share_log">ログを共有</string>
+<string name="share_error_report">エラーレポートを共有</string>
 <string name="err_copy">コピー</string>
 <string name="ram_tight">" · このスマートフォンの RAM には大きすぎる可能性があります"</string>
 <string name="pick_files">ファイル</string>

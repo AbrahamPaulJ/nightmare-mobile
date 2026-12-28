@@ -104,7 +104,7 @@ object Share {
     }
 
     /**
-     * ⭐ An error report ([ErrorReport]) as a `.txt`. ⚠ A file, not
+     * ⭐ A report ([ErrorReport]) as a `.txt`, named and titled by its [kind] ([ErrorReport.fileName]). ⚠ A file, not
      * `EXTRA_TEXT`: 400 log lines overflow a chat message, and Copy in the
      * dialog already covers pasting.
      *
@@ -113,12 +113,10 @@ object Share {
      * split into a dozen messages that drowned the chat. A generic type
      * arrives as the document it is; the `.txt` name still opens as text.
      */
-    fun report(context: Context, text: String) {
-        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
-            .format(java.util.Date())
-        val f = File(staging(context), "nightmare-error-$stamp.txt")
+    fun report(context: Context, text: String, kind: ErrorReport.Kind) {
+        val f = File(staging(context), ErrorReport.fileName(kind, text))
         f.writeText(text)
-        send(context, uriFor(context, f), "application/octet-stream", "Share error report")
+        send(context, uriFor(context, f), "application/octet-stream", context.getString(kind.share))
     }
 
     /**

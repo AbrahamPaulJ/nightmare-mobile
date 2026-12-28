@@ -348,6 +348,8 @@
     <string name="err_details">Подробности ошибки</string>
     <string name="err_details_note">Проверьте перед отправкой. Ваш промпт в отчёт не входит.</string>
     <string name="err_share">Поделиться</string>
+    <string name="share_log">Поделиться журналом</string>
+    <string name="share_error_report">Поделиться отчётом об ошибке</string>
     <string name="err_copy">Копировать</string>
     <string name="ram_tight">" · скорее всего, слишком велика для памяти телефона"</string>
     <string name="pick_files">Файлы</string>

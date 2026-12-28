@@ -288,6 +288,43 @@ object ErrorReport {
     /** ⚠ A version and its code, so a later log line that happens to start with "app:" is not read as one. */
     private val APP_LINE = Regex("(?m)^app: (\\d+(?:\\.\\w+)+) \\(\\d+\\)")
 
+    /** ⭐ What a shared report is (the user, 2026-12-28: "Not everything is an error"). ⚠ Said by who opens it, never read out of the text. */
+    enum class Kind(internal val word: String, internal val share: Int) {
+        LOG("log", R.string.share_log),
+        ERROR("error", R.string.share_error_report),
+    }
+
+    /** ⭐ `nightmare-log-anima-turbo-1-1-1.6.490-20261228-1450.txt`: the model, version and time are the report's own, so a kept log names its run. */
+    internal fun fileName(kind: Kind, report: String, now: Date = Date()): String {
+        val at = TIME_LINE.find(report)?.destructured?.let { (y, mo, d, h, mi) -> "$y$mo$d-$h$mi" }
+            ?: SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(now)
+        return listOfNotNull("nightmare", kind.word, modelWord(report), versionIn(report) ?: BuildConfig.VERSION_NAME, at).joinToString("-") + ".txt"
+    }
+
+    /**
+     * ⚠⚠ Only a name the APP gave goes into a file name: a catalogue id, or one of [OWN_LABELS]. An import, or a model that is
+     * no longer here, is `own-model`: its name is the user's file's. Null when the report has none.
+     */
+    private fun modelWord(report: String): String? {
+        val from = APP_LINE.find(report)?.range?.last ?: return null
+        val said = MODEL_LINE.find(report, from)?.groupValues?.get(1)?.trim() ?: return null
+        if (said == "none") return null
+        val id = MODEL_ID.find(said)?.groupValues?.get(1) ?: said
+        val name = ModelCatalog.byId(id)?.takeIf { !it.isCustom }?.id ?: said.takeIf { it in OWN_LABELS } ?: return "own-model"
+        return name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-').take(24).trimEnd('-')
+    }
+
+    /** ⭐ What [RunFacts.Part.model] says for a model that is not in the catalogue and is the app's own. */
+    private val OWN_LABELS = setOf(
+        com.abrah.nightmare.music.MusicModel.LABEL, com.abrah.nightmare.music.MusicModel.XL_LABEL,
+        com.abrah.nightmare.music.MusicModel.FLASH_LABEL, com.abrah.nightmare.music.MusicModel.YUE_LABEL,
+        com.abrah.nightmare.music.MusicModel.COVER_LABEL, "Neodragon", "LivePortrait",
+    )
+
+    private val TIME_LINE = Regex("(?m)^time: (\\d{4})-(\\d\\d)-(\\d\\d) (\\d\\d):(\\d\\d)")
+    private val MODEL_LINE = Regex("(?m)^model: (.*)$")
+    private val MODEL_ID = Regex("\\[([^\\[\\]]+)\\] · [^·]* · [^·]*$")
+
     /** ⭐ The report's text — what the dialog shows and what Share sends, byte for byte. */
     fun render(f: Facts, prompts: Collection<String>): String {
         val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
