@@ -5592,7 +5592,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         val plugin = try {
             Plugin.fromDir(dir)
         } catch (e: Exception) {
-            say("plugin_latent: no pack at ${dir.absolutePath}. Push examples/latent-mix " +
+            say("plugin_latent: no pack at ${dir.absolutePath}. Push docs/examples/latent-mix " +
                 "there first (${e.message})", bad = true)
             return
         }
@@ -6001,7 +6001,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      * image→image node it finds onto the end of a real render.
      *
      * ```
-     * adb push examples/center-square /sdcard/Android/data/com.abrah.nightmare/files/plugins/
+     * adb push docs/examples/center-square /sdcard/Android/data/com.abrah.nightmare/files/plugins/
      * ```
      *
      * ⚠ Generic on purpose. An op that knew the example pack's node name would

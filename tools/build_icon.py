@@ -1,7 +1,7 @@
 """
 Rebuild the launcher assets from `icon-source.png`.
 
-    python tools/build_icon.py            # icon.png + app/src/main/res/mipmap-*
+    python tools/build_icon.py            # docs/icon.png + app/src/main/res/mipmap-*
 
 ⚠⚠ **The source is a FINISHED square icon**, full bleed: a purple gradient, a
 black horse running off the left and bottom edges, a white four-point star for
@@ -217,18 +217,18 @@ def compose(size, background):
 # ⚠ The source itself, resized, with the corners as transparency. Nothing is
 # recomposed: the drawing is already the square icon, and re-deriving it would
 # only be a chance to get it wrong.
-print("icon.png:")
+print("docs/icon.png:")
 CORNER = 0.18
 icon = img.resize((1024, 1024), Image.LANCZOS)
 rr = Image.new("L", (1024 * SS, 1024 * SS), 0)
 ImageDraw.Draw(rr).rounded_rectangle([0, 0, 1024 * SS - 1, 1024 * SS - 1],
                                      radius=round(CORNER * 1024) * SS, fill=255)
 icon.putalpha(rr.resize((1024, 1024), Image.LANCZOS))
-# ⚠ Written to a temp file and renamed: saving straight over icon.png fails with
+# ⚠ Written to a temp file and renamed: saving straight over docs/icon.png fails with
 # "Invalid argument" whenever anything on Windows still has the old file open —
 # a preview pane is enough — and the whole run is otherwise wasted.
-icon.save("icon.png.tmp", format="PNG")
-os.replace("icon.png.tmp", "icon.png")
+icon.save("docs/icon.png.tmp", format="PNG")
+os.replace("docs/icon.png.tmp", "docs/icon.png")
 print(f"  1024px, corner radius {CORNER * 100:.0f}%")
 
 # --- 2. the launcher assets ------------------------------------------------

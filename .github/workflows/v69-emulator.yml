@@ -57,7 +57,7 @@ jobs:
             pip install -q diffusers==0.40.0 transformers; curl -fsSL --retry 5 -o diffusion_pytorch_model.safetensors "$VAE_URL"; curl -fsSL --retry 5 -o config.json "$CFG_URL"
             echo "c3bdf94dc67ec69b30ea9fe1fa8340085679cae64d019f7c7e4a9921f1a7f17a  diffusion_pytorch_model.safetensors" | sha256sum -c -
           else curl -fsSL --retry 5 -O "$TAEHV/taehv.py"; curl -fsSL --retry 5 -O "$TAEHV/safetensors/taew2_1.safetensors"; [ "$(stat -c %s taew2_1.safetensors)" = 22642902 ]; fi
-          cd "$GITHUB_WORKSPACE"; python engines/hexanima/emulator_check.py prep ${{ matrix.kind }} "$RUNNER_TEMP/w" "$RUNNER_TEMP/z" icon.png media/screens.jpg
+          cd "$GITHUB_WORKSPACE"; python engines/hexanima/emulator_check.py prep ${{ matrix.kind }} "$RUNNER_TEMP/w" "$RUNNER_TEMP/z" docs/icon.png docs/media/screens.jpg
       - name: On the emulated DSP
         run: |
           set -uo pipefail

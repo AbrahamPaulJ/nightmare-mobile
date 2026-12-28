@@ -12,7 +12,7 @@ nodes made for touch. Download a model once: after that, no server, no account, 
 **[Report a problem](https://github.com/AbrahamPaulJ/nightmare-mobile/issues)**
 
 <p align="center">
-  <a href="https://abrahampaulj.github.io/nightmare-mobile/demo/"><img src="media/demo-race.jpg" alt="15 text to image models racing on one Galaxy S25 Ultra, from Anything V5 in 3 seconds to Krea 2 Turbo in 1 minute 54; links to the 65 second demo video"></a>
+  <a href="https://abrahampaulj.github.io/nightmare-mobile/demo/"><img src="docs/media/demo-race.jpg" alt="15 text to image models racing on one Galaxy S25 Ultra, from Anything V5 in 3 seconds to Krea 2 Turbo in 1 minute 54; links to the 65 second demo video"></a>
 </p>
 
 ## Why it is worth a look
@@ -40,7 +40,7 @@ nodes made for touch. Download a model once: after that, no server, no account, 
   `/sdapi/v1/txt2img`, so other apps can use your phone as their image generator.
 
 <p align="center">
-  <img src="media/screens.jpg" alt="Nine screens of the app on a phone: a picture from a text prompt, the node graph, a MiniMax H3 clip with sound, painting an inpaint mask, a render in progress, sending a picture to another flow, the Models and Flows pages, and Results">
+  <img src="docs/media/screens.jpg" alt="Nine screens of the app on a phone: a picture from a text prompt, the node graph, a MiniMax H3 clip with sound, painting an inpaint mask, a render in progress, sending a picture to another flow, the Models and Flows pages, and Results">
 </p>
 
 **[Everything it does](https://abrahampaulj.github.io/nightmare-mobile/features/)**, with measurements, and the **[user guide](https://abrahampaulj.github.io/nightmare-mobile/)**, which explains each part.

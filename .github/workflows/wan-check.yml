@@ -86,7 +86,7 @@ jobs:
           T="$RUNNER_TEMP"; export NM_WAN_EXTERN="$T/wanrun" NM_WAN_PACK="$T/pack" NM_WAN_CHECK=1 NM_MOSS_TIMEOUT=1200   # the stand-in NPU needs about 12 s a block
           curl -fsSL -o "$T/fox.png" https://raw.githubusercontent.com/${{ github.repository }}/wan-check-fox/start.png
           one() {   # TAG W H FRAMES BLOCKS i2v|t2v SCENE f32|f16
-            local PIC="$GITHUB_WORKSPACE/media/demo-race.jpg" P="A red racing car on a wet track at sunset, spray behind its wheels, the camera follows it from the side."
+            local PIC="$GITHUB_WORKSPACE/docs/media/demo-race.jpg" P="A red racing car on a wet track at sunset, spray behind its wheels, the camera follows it from the side."
             if [ "$7" = fox ]; then PIC="$T/fox.png"; P="Cinematic nature footage of a red fox trotting through fresh deep snow in a pine forest at sunrise. Its thick orange fur and white chest catch the low golden light, and small clumps of snow fly up from its paws with every step. Tall dark pines with snow on their branches stand behind it, softly out of focus. The camera follows the fox smoothly from the side at eye level. Natural colours, sharp focus on the fox, gentle haze between the trees."; fi
             unset NM_FAKE_FP16; [ "$8" = f32 ] || export NM_FAKE_FP16=1
             export NM_WAN_WORK="$T/w-$1"; mkdir -p "$NM_WAN_WORK"; local I="" S=""; if [ "$6" = i2v ]; then I="-i $PIC"; S="first=0"; fi
