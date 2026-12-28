@@ -1730,6 +1730,7 @@
     <string name="video_model_h3">MiniMax H3（带声音）</string>
     <string name="h3_about">带声音的视频：语音、音效和音乐由 MiniMax H3（4 步）与画面一起生成。可以只用提示词，也可以用你的照片作为第一帧。在 8 Elite 上，384x384 的 3 秒约 6 分钟，832x480 约 13 分钟。需要 8 Gen 3 或更新的芯片和 12 GB 内存。下载 17.5 GB；已安装 Krea 2 时共用其 2.4 GB 文本编码器。MiniMax H3 Community License：不得在欧盟、英国、韩国或美国使用。请使用 Wi-Fi。</string>
     <string name="h3_update_note">有新版本。细小纹理在帧与帧之间保持稳定。下载 %1$s</string>
+    <string name="h3_ref_update_note">有新版本。颜色更准确，面部更干净。下载 %1$s</string>
     <string name="update">更新</string>
     <string name="phase_waiting_render">正在等待生成结束</string>
     <string name="h3_ref_about">带声音的视频，把你图片中的主体放进新的场景：把图片连接到 MiniMax H3 节点的 reference 输入，并描述发生的事情。MiniMax H3 的参考模型（Ref2VA，4 步）；它会自行下载所需的全部文件；如果已安装 MiniMax H3，则共用它的文件。只能生成一段，第一帧和参考图只能二选一。比 MiniMax H3 慢约 1.5 到 2.5 倍，因为每次运行都会加载一个 2 GB 的 LoRA：只在需要把你的主体放进新场景时使用（在 8 Elite 上，384x384 的 1.6 秒视频约需 8 分钟，不用参考图约 3 分钟）。</string>

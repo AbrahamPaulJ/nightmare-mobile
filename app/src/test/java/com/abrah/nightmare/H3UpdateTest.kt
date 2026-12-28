@@ -104,10 +104,33 @@ class H3UpdateTest {
         assertTrue(ModelCatalog.isH3Turbo(h3, h3.dir(ctx)))
         for (m in ModelCatalog.all + ModelCatalog.video) if (m.id != h3.id) assertFalse(m.id, ModelCatalog.isH3Turbo(m, h3.dir(ctx)))
         assertFalse(ModelCatalog.isH3Turbo(null, h3.dir(ctx)))
-        assertNull("H3 Reference keeps the engine's", ModelCatalog.videoShift(ModelCatalog.MINIMAX_H3_REF, h3.dir(ctx)))
         dit.delete()
         assertFalse(h3.installed(ctx))
         assertEquals("a download, not an update", 0L, h3.updateBytes(ctx))
+    }
+
+    /** ⚠ Its two LoRAs are of one size and want two shifts: the wrong pair is a wrong picture and no error. */
+    @Test
+    fun h3ReferenceGoesOnWithItsOldLoraAndEachHasItsOwnShift() {
+        val ref = ModelCatalog.MINIMAX_H3_REF
+        val own = ref.ownDir(ctx)
+        val new = ref.files.first { it.name == ModelCatalog.H3_REF_LORA }
+        for (f in ref.builds.last().files) sparse(own, f.name, f.bytes)
+        assertTrue("no Repair: ${ref.missing(ctx)}", ref.installed(ctx))
+        assertEquals(ModelCatalog.H3_REF_LORA_OLD, ref.ownLoraFile(own)?.name)
+        assertNull("v0.1 keeps the engine's", ModelCatalog.videoShift(ref, own))
+        assertEquals("the one file", new.bytes, ref.updateBytes(ctx))
+        sparse(own, new.name, new.bytes / 2)
+        assertEquals("half a download changes nothing", ModelCatalog.H3_REF_LORA_OLD, ref.ownLoraFile(own)?.name)
+        assertNull(ModelCatalog.videoShift(ref, own))
+        assertFalse(ModelCatalog.reclaimOldH3RefLora(own, ref.missingPreferred(ctx).isEmpty()))
+        sparse(own, new.name, new.bytes)
+        assertEquals(new.name, ref.ownLoraFile(own)?.name)
+        assertEquals(6.0, ModelCatalog.videoShift(ref, own)!!, 0.0)
+        assertEquals("nothing newer", 0L, ref.updateBytes(ctx))
+        assertTrue(ModelCatalog.reclaimOldH3RefLora(own, ref.missingPreferred(ctx).isEmpty()))
+        assertTrue("still whole: ${ref.missing(ctx)}", ref.installed(ctx))
+        assertFalse(File(own, ModelCatalog.H3_REF_LORA_OLD).exists())
     }
 
     @Test

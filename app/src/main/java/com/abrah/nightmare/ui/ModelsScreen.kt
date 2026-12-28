@@ -1849,7 +1849,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.videoModelItems(
                 } else null,
                 note = int8VideoNote(wan.spec),
                 terms = downloadTerms(wan.spec)?.let { stringResource(it) },
-                update = wan.updateBytes.takeIf { it > 0 }?.let { stringResource(R.string.h3_update_note, addonSize(it)) },
+                update = wan.updateBytes.takeIf { it > 0 }?.let { stringResource(if (wan.spec.id == com.abrah.nightmare.ModelCatalog.MINIMAX_H3_REF.id) R.string.h3_ref_update_note else R.string.h3_update_note, addonSize(it)) },
                 onUpdate = { onInstallWan(wan.spec) },
                 queued = wan.queued,
                 queueable = wan.queueable,

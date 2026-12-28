@@ -330,6 +330,9 @@ object ModelCatalog {
      * theirs. ⚠ Built-in dir only: an import's DiT is its weights.
      */
     fun reclaimObsolete(context: Context) {
+        if (MINIMAX_H3_REF.dir(context) == MINIMAX_H3_REF.ownDir(context) && reclaimOldH3RefLora(MINIMAX_H3_REF.ownDir(context), MINIMAX_H3_REF.missingPreferred(context).isEmpty())) {
+            android.util.Log.i("ModelCatalog", "reclaimed $H3_REF_LORA_OLD. $H3_REF_LORA replaces it")
+        }
         byId("moss_image")?.let { spec ->
             if (spec.dir(context) == spec.ownDir(context) && reclaimOldMossLora(spec.ownDir(context), spec.missing(context).isEmpty())) {
                 android.util.Log.i("ModelCatalog", "reclaimed ${spec.label} $MOSS_LORA. $MOSS_SFT_LORA replaces it")
@@ -1466,6 +1469,8 @@ object ModelCatalog {
         cfg: Double = 1.0,
         /** ⚠ See [ModelSpec.ownLora]. */
         ownLora: String? = null,
+        /** ⚠ See [ModelSpec.ownLoraOlder]. */
+        ownLoraOlder: String? = null,
         anima29: Boolean = false,
         /** ⚠ See [ModelSpec.gpu]. */
         gpu: Boolean = false,
@@ -1480,7 +1485,7 @@ object ModelCatalog {
     ) = ModelSpec(
         matte = matte,
         fill = fill,
-        ownLora = ownLora,
+        ownLora = ownLora, ownLoraOlder = ownLoraOlder,
         anima29 = anima29,
         flowShift = flowShift,
         gpu = gpu,
@@ -2447,10 +2452,11 @@ object ModelCatalog {
 
     /**
      * ⚠⚠ The video shift [spec]'s clips need sent, by the FILE in [dir] and never by the model: the other shift makes a wrong
-     * picture and no error. ⚠ The exact size: a person's own GGUF, FastH3 and H3 Reference keep the engine's.
+     * picture and no error. ⚠ The exact size: a person's own GGUF and FastH3 keep the engine's. ⭐ H3 Reference goes by the LoRA a launch
+     * sends ([ModelSpec.ownLoraFile]): 6 with v1.0, the engine's with v0.1.
      */
     fun videoShift(spec: ModelSpec, dir: File): Double? =
-        H3_TURBO_SHIFT.takeIf { isH3Turbo(spec, dir) }
+        H3_TURBO_SHIFT.takeIf { isH3Turbo(spec, dir) || (spec.id == MINIMAX_H3_REF.id && spec.ownLoraFile(dir)?.name == H3_REF_LORA) }
 
     /** ⭐ [dir] holds H3's turbo file, by its exact size: [videoShift]'s rule, and the only H3 whose fused blocks a phone has run. */
     fun isH3Turbo(spec: ModelSpec?, dir: File): Boolean =
@@ -2467,13 +2473,40 @@ object ModelCatalog {
     /** ⭐ ClipProj's file in an H3 package: FastH3's backend reads it by name, H3 Image's launch passes its path. */
     const val H3_CLIPPROJ = "clipproj.safetensors"
 
-    /** ⭐ H3 Reference's own LoRA ([ModelSpec.ownLora]): Comfy-Org's 4-step turbo for the Ref2VA DiT. */
-    const val H3_REF_LORA = "ref2v_turbo4.safetensors"
+    /** ⭐ H3 Reference's own LoRA ([ModelSpec.ownLora]): lightx2v's 4-step turbo v1.0 for the Ref2VA DiT. ⚠ It needs [H3_TURBO_SHIFT] ([videoShift]). */
+    const val H3_REF_LORA = "ref2v_turbo4_v10.safetensors"
+
+    /** ⭐ …and v0.1, which runs on the engine's own shift: where it is installed it goes on until Update. ⚠ Both files are of ONE size: only the name tells them apart. */
+    const val H3_REF_LORA_OLD = "ref2v_turbo4.safetensors"
+    private const val H3_REF_LORA_BYTES = 1_956_193_000L
+
+    /** The old LoRA in [dir] goes once the build that replaces it is whole ([whole]). True = it was deleted. ⚠ Only at the exact size. */
+    internal fun reclaimOldH3RefLora(dir: File, whole: Boolean): Boolean =
+        whole && File(dir, H3_REF_LORA_OLD).let { it.length() == H3_REF_LORA_BYTES && it.delete() }
+
+    /** Everything of H3 Reference but its LoRA. */
+    private val H3_REF_REST: List<RemoteFile> get() = listOf(
+        RemoteFile(HF + "AbrahamPJ/minimax-h3-ref2va-pruned-q4_0-gguf/resolve/main/h3_ref2va_pruned_q4_0.gguf", "dit.gguf", H3_REF_DIT_BYTES),
+        RemoteFile(HF + "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen_Qwen3-VL-4B-Instruct-f16.gguf", "llm_vision.gguf", 836_180_256L),
+        // ⭐ FastH3's parts, all but its DiT: borrowed when FastH3 holds them ([ModelSpec.borrows]), as Fun Control lists
+        // Wan's, so H3 Reference on its own installs whole instead of failing at launch (GitHub #93).
+    ) + MINIMAX_H3.files.filter { it.name != "dit.gguf" }
+
+    private val H3_REF_FILES: List<RemoteFile> get() = listOf(
+        RemoteFile(
+            HF + "lightx2v/Minimax-h3-Turbo/resolve/main/minimax_h3_ref2v_turbo_4step_v1.0_768p_comfyui_bf16.safetensors", H3_REF_LORA, H3_REF_LORA_BYTES,
+            sha256 = "b4da466e43588004097dfbcde245ccc439c34a26bc997cb76a0b53a1d549ea0d",
+        ),
+    ) + H3_REF_REST
+
+    private val H3_REF_FILES_OLD: List<RemoteFile> get() = listOf(
+        RemoteFile(HF + "Comfy-Org/MiniMax-H3/resolve/main/loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors", H3_REF_LORA_OLD, H3_REF_LORA_BYTES),
+    ) + H3_REF_REST
 
     /**
      * ⭐⭐ **MiniMax H3 Reference** (GitHub #82): H3's Ref2VA weights, a clip that keeps a PICTURE's subject in a new
      * scene, with sound. Abiray's pruned Ref2VA Q4_K_M requantized to the NPU's Q4_0 (ours, on AbrahamPJ's Hugging Face,
-     * as FastH3's is), run at 4 steps by Comfy-Org's ref2v turbo LoRA ([H3_REF_LORA]). Everything else is FastH3's
+     * as FastH3's is), run at 4 steps by lightx2v's ref2v turbo LoRA ([H3_REF_LORA]). Everything else is FastH3's
      * ([ModelSpec.partsFrom], backend 055): the encoder, both VAEs, ClipProj; plus bartowski's Qwen3-VL-4B vision tower,
      * which reads the picture as Picture 1 (sd.cpp's H3 conditioner). Chosen by [npu.H3Node] when a reference is wired.
      */
@@ -2483,16 +2516,16 @@ object ModelCatalog {
         ownDitParts = true,
         partsFrom = "minimax_h3_fast",
         ownLora = H3_REF_LORA,
+        ownLoraOlder = H3_REF_LORA_OLD,
         minArch = DIT_GGML_MIN_ARCH,
         minRamBytes = Prefs.RAM_12GB_CLASS_BYTES,
-        files = listOf(
-            RemoteFile(HF + "AbrahamPJ/minimax-h3-ref2va-pruned-q4_0-gguf/resolve/main/h3_ref2va_pruned_q4_0.gguf", "dit.gguf", H3_REF_DIT_BYTES),
-            RemoteFile(HF + "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen_Qwen3-VL-4B-Instruct-f16.gguf", "llm_vision.gguf", 836_180_256L),
-            RemoteFile(HF + "Comfy-Org/MiniMax-H3/resolve/main/loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors", H3_REF_LORA, 1_956_193_000L),
-            // ⭐ FastH3's parts, all but its DiT: borrowed when FastH3 holds them ([ModelSpec.borrows]), as Fun Control lists
-            // Wan's, so H3 Reference on its own installs whole instead of failing at launch (GitHub #93).
-        ) + MINIMAX_H3.files.filter { it.name != "dit.gguf" },
+        files = H3_REF_FILES,
+        // ⚠ The newer LoRA first, as [MINIMAX_H3]'s two files.
+        builds = listOf(H3_REF_FILES, H3_REF_FILES_OLD).map { f ->
+            Build(TIER_DIT, "", f.sumOf { it.bytes }, DIT_GGML_MIN_ARCH, ditVtcmFloor(DIT_GGML_MIN_ARCH), minRamBytes = Prefs.RAM_12GB_CLASS_BYTES, files = f)
+        },
     ).copy(
+        offersUpdate = true,
         partsChain = true,
         licence = ModelLicence(R.string.licence_h3_title, R.string.licence_h3_terms, "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE"),
     )

@@ -665,6 +665,8 @@ data class ModelSpec(
      * about 1/1000 of a Q4_0 rounding step, so a merge into the shipped Q4_0 erases it (measured 2026-10-18).
      */
     val ownLora: String? = null,
+    /** ⭐ The name of the LoRA [ownLora] replaced: it is sent where the newer one is not here yet ([ownLoraFile], H3 Reference). */
+    val ownLoraOlder: String? = null,
     /**
      * ⭐ Anima 2.9B (40 blocks), built-in or imported ([CustomModels.ANIMA29_MARK]): its LoRAs are filed apart from
      * Anima 2B's ([LoraLibrary.Base.ANIMA29], Telegram #8323, 2026-11-20: 2B LoRAs do not all work on it).
@@ -935,7 +937,9 @@ data class ModelSpec(
 
     /** ⭐ [ownLora] on disk: this model's own copy, else its donor's (a MOSS import's speed-up). Null when neither. */
     fun ownLoraFile(modelDir: File): File? = ownLora?.let { name ->
-        SharedFiles.resolve(modelDir, name) ?: donorDir(modelDir)?.let { File(it, name) }?.takeIf { it.isFile }
+        // ⚠ Whole by its size: the newer one is downloaded in place, and half of it must not take over from the older.
+        fun whole(n: String) = SharedFiles.resolve(modelDir, n)?.takeIf { f -> ownLoraOlder == null || builds.flatMap { it.files }.any { it.name == n && it.bytes == f.length() } }
+        whole(name) ?: ownLoraOlder?.let { whole(it) } ?: donorDir(modelDir)?.let { File(it, name) }?.takeIf { it.isFile }
     }
 
     /**
