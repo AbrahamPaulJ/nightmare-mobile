@@ -186,13 +186,19 @@ class BodyMeasureTest {
                 val t = (((px - x(e)) * dx + (py - y(e)) * dy) / (dx * dx + dy * dy)).coerceIn(.6f, 1.4f)
                 return Math.hypot((px - x(e) - dx * t).toDouble(), (py - y(e) - dy * t).toDouble()) < .05 * tall
             }
-            fun read(gloves: List<Pair<Int, Int>>, wide: Float?): BodyMeasure.Reading {
+            /** On a limb, within .06 of the height. */
+            fun limb(px: Int, py: Int) = listOf(5 to 7, 7 to 9, 6 to 8, 8 to 10, 11 to 13, 13 to 15, 12 to 14, 14 to 16).any { (a, b) ->
+                val dx = x(b) - x(a); val dy = y(b) - y(a)
+                val t = (((px - x(a)) * dx + (py - y(a)) * dy) / (dx * dx + dy * dy)).coerceIn(0f, 1.2f)
+                Math.hypot((px - x(a) - dx * t).toDouble(), (py - y(a) - dy * t).toDouble()) < .06 * tall
+            }
+            fun read(gloves: List<Pair<Int, Int>>, wide: Float?, costume: Boolean = false): BodyMeasure.Reading {
                 val left = minOf(x(5), x(6)); val right = maxOf(x(5), x(6))
                 val cape = BooleanArray(w * h) { i -> wide != null && i / w > y(5) && i / w < (y(13) + y(14)) / 2 && i % w > left - wide * tall && i % w < right + wide * tall }
                 val a = FloatArray(18 * g * g)
                 for (i in 0 until g * g) {
                     val px = (i % g * 2 + 1) * w / (2 * g); val py = (i / g * 2 + 1) * h / (2 * g)
-                    a[(if (person[py * w + px] && gloves.none { (e, k) -> glove(e, k, px, py) }) 4 else 0) * g * g + i] = 1f
+                    a[(if (person[py * w + px] && gloves.none { (e, k) -> glove(e, k, px, py) } && !(costume && limb(px, py))) 4 else 0) * g * g + i] = 1f
                 }
                 return BodyMeasure.read(p, BooleanArray(w * h) { person[it] || cape[it] }, w, h, BodyMeasure.Labels(a, g, g, w, h))
             }
@@ -214,6 +220,14 @@ class BodyMeasureTest {
                 val others = listOf(Part.UPPER_ARM_R to .0273, Part.THIGH_R to .0351, Part.SHIN_R to .0310).map { (k, plain) -> b.share!![k.ordinal] / plain }.filter { !it.isNaN() }.sorted()
                 val arm = b.share!![Part.FOREARM_R.ordinal]
                 assertTrue("two gloves: $arm, others $others", arm <= maxOf(1.51 * .0225 * others[others.size / 2], .0465))
+            }
+            // No limb known at all: the trunk is the measure.
+            for (wide in listOf(.05f, .12f)) {
+                val c = read(emptyList(), wide, costume = true)
+                if (!c.ok) continue
+                val trunk = listOf(Part.CHEST to .0967, Part.WAIST to .0804, Part.HIP_WIDTH to .1053).map { (k, plain) -> c.share!![k.ordinal] / plain }.filter { !it.isNaN() }.sorted()
+                val thigh = c.share!![Part.THIGH_R.ordinal]
+                assertFalse("a whole costume, cape $wide: $thigh, trunk $trunk", thigh > maxOf(1.51 * .0351 * trunk[trunk.size / 2], .0465))
             }
         }
         assertTrue("capes compared: $compared", compared > 0)

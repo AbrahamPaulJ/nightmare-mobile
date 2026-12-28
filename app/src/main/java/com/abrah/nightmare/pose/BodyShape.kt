@@ -420,11 +420,13 @@ object BodyMeasure {
 
         // ⚠ What was read with that room may be a cape. More than 1.5 times as thick as the middle of the limbs whose clothes are known (each against the plain
         // figure's): the room is taken back, and the picture is read, or refused, without it.
+        // No limb known (a whole costume): the trunk, which never gets room, is the measure (a cape gave slim people thighs of 2.3). Not even that: no room.
         if (free.isNotEmpty()) {
             val limbs = listOf(Triple(UPPER_ARMS, Part.UPPER_ARM_R, .0273), Triple(FOREARMS, Part.FOREARM_R, .0225), Triple(THIGHS, Part.THIGH_R, .0351), Triple(SHINS, Part.SHIN_R, .0310))
             val (unknown, known) = limbs.map { (b, part, plain) -> b.any { it in free } to r[part.ordinal] / plain }.partition { it.first }
-            val usual = median(known.map { it.second })
-            if (!usual.isNaN() && unknown.any { it.second > 1.5 * usual }) return read(p, outline, w, h, labels, false)
+            val usual = median(known.map { it.second }).takeIf { !it.isNaN() }
+                ?: median(listOf(Part.CHEST to .0967, Part.WAIST to .0804, Part.HIP_WIDTH to .1053).map { (part, plain) -> r[part.ordinal] / plain })
+            if (usual.isNaN() || unknown.any { it.second > 1.5 * usual }) return read(p, outline, w, h, labels, false)
         }
 
         /**
