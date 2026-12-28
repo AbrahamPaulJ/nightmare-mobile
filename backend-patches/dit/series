@@ -246,3 +246,4 @@ backend-patches/dit/300-finish-now.sdcpp.patch
 backend-patches/dit/300b-finish-now.patch
 backend-patches/dit/301-h3-continue.sdcpp.patch
 backend-patches/dit/301b-h3-continue-abi113.patch
+backend-patches/dit/302-hexagon-conv3d-int8.ggml.patch
