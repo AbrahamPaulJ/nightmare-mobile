@@ -1,11 +1,11 @@
 ---
-title: "Offline AI image generator for Android, free"
-description: "Nightmare Mobile makes AI pictures, video and music on your Android phone. Free, no account, offline after the model download. For Snapdragon phones."
+title: "Local AI image generation on Android, offline and free"
+description: "On-device AI image generation on Android: Stable Diffusion, SDXL, FLUX.2, Z-Image and more, plus video and music. Free, no account, offline after the model download. For Snapdragon phones."
 ---
 
-# Nightmare Mobile: AI pictures, video and music on your Android phone
+# Nightmare Mobile: local AI image generation on Android
 
-**Nightmare Mobile is a free Android app that makes pictures, short videos and songs on the phone itself.** You download a
+**Nightmare Mobile is a free Android app for on-device AI image generation, short videos and songs.** You download a
 model once. After that it works offline, with no account and no upload. It runs on the NPU (the AI chip) of Snapdragon
 phones: you describe what you want, press **Run**, and the picture appears a few seconds to a few minutes later, depending
 on the model.
