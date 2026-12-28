@@ -165,6 +165,12 @@ object BodyMeasure {
 
     private val LIMBS = listOf(2 to 3, 3 to 4, 5 to 6, 6 to 7, 8 to 9, 9 to 10, 11 to 12, 12 to 13)
 
+    /** The lines that have to be unknown together: both upper arms, forearms, thighs, shins. */
+    private val UPPER_ARMS = listOf(2 to 3, 5 to 6)
+    private val FOREARMS = listOf(3 to 4, 6 to 7)
+    private val THIGHS = listOf(8 to 9, 11 to 12)
+    private val SHINS = listOf(9 to 10, 12 to 13)
+
     private fun places(p: FloatArray): Array<V> {
         fun raw(i: Int) = V(p[i * 3].toDouble(), p[i * 3 + 1].toDouble())
         return Array(18) { i -> if (BODY[i] >= 0) raw(BODY[i]) else (raw(5) + raw(6)) * .5 }
@@ -173,20 +179,23 @@ object BodyMeasure {
     private fun sure(p: FloatArray) = BooleanArray(18) { i -> (if (BODY[i] >= 0) p[BODY[i] * 3 + 2] else min(p[5 * 3 + 2], p[6 * 3 + 2])) >= SURE }
 
     /**
-     * ⭐ Does the clothes reader know this person's clothes? Along the bones of every limb it must see a person: ordinary people have that everywhere. On a
-     * hero's costume it leaves whole arms out, and what it leaves out was cut off the outline (All Might, 2026-12-28).
+     * ⭐ The bones in clothes the clothes reader does not know: it sees less than .9 of them as a person. Ordinary people have none. On a hero's costume it
+     * leaves whole arms out, and what it leaves out was cut off the outline (All Might, 2026-12-28).
+     * ⚠ A limb counts only when NEITHER side of the body is known: one glove says nothing about the body (a glove under a cape gave slim people thighs of 2.3).
+     * ⚠ Never the trunk: SAM on the phone fills the gaps between his arms and his body, and room round the hips read them out to the arms (1.68, not .99).
      */
-    private fun strange(at: Array<V>, good: BooleanArray, some: BooleanArray, w: Int, h: Int): Boolean = LIMBS.any { (a, b) ->
-        good[a] && good[b] && (0..20).count { i ->
+    private fun strange(at: Array<V>, good: BooleanArray, some: BooleanArray, w: Int, h: Int): Set<Pair<Int, Int>> {
+        fun unknown(a: Int, b: Int) = (0..20).count { i ->
             val q = at[a] + (at[b] - at[a]) * (i / 20.0)
             some[Math.rint(q.y).toInt().coerceIn(0, h - 1) * w + Math.rint(q.x).toInt().coerceIn(0, w - 1)]
         } < .9 * 21
+        return listOf(UPPER_ARMS, FOREARMS, THIGHS, SHINS).map { g -> g.filter { (a, b) -> good[a] && good[b] } }
+            .filter { g -> g.all { (a, b) -> unknown(a, b) } }.flatten().toSet()
     }
 
-    /** Where a person with these bones may be when the clothes say nothing: .09 of the height round every bone, the trunk's sides and the hands too. */
-    private fun around(near: BooleanArray, at: Array<V>, good: BooleanArray, tall: Double, w: Int, h: Int) {
-        for ((a, b) in LIMBS + listOf(1 to 0, 2 to 5, 8 to 11, 2 to 8, 5 to 11)) if (good[a] && good[b])
-            line(near, w, h, at[a], at[b] + (at[b] - at[a]) * (if (b == 4 || b == 7) .45 else 0.0), Math.rint(.09 * tall))
+    /** Where a person may be when the clothes say nothing: .09 of the height round these [bones], a forearm's hand too. */
+    private fun around(near: BooleanArray, at: Array<V>, bones: Collection<Pair<Int, Int>>, tall: Double, w: Int, h: Int) {
+        for ((a, b) in bones) line(near, w, h, at[a], at[b] + (at[b] - at[a]) * (if (b == 4 || b == 7) .45 else 0.0), Math.rint(.09 * tall))
     }
 
     /** Everything within [half] of the line from [from] to [to]. */
@@ -205,19 +214,22 @@ object BodyMeasure {
      */
     internal fun mayBe(p: FloatArray, some: BooleanArray, near: BooleanArray, w: Int, h: Int): BooleanArray {
         val at = places(p); val good = sure(p)
-        if (good[1] && good[8] && good[11] && strange(at, good, some, w, h)) around(near, at, good, ((at[8] + at[11]) * .5 - at[1]).len / .32, w, h)
+        around(near, at, strange(at, good, some, w, h), ((at[8] + at[11]) * .5 - at[1]).len / .32, w, h)
         return near
     }
 
     /** [p]: x, y, score of 133 points in pixels; [mask]: true = person, [w] x [h]; [labels] null = no clothes reader. */
-    fun read(p: FloatArray, outline: BooleanArray, w: Int, h: Int, labels: Labels?): Reading {
+    fun read(p: FloatArray, outline: BooleanArray, w: Int, h: Int, labels: Labels?): Reading = read(p, outline, w, h, labels, true)
+
+    /** [room]: limbs in clothes the clothes reader does not know may be read past what it sees ([strange]). */
+    private fun read(p: FloatArray, outline: BooleanArray, w: Int, h: Int, labels: Labels?, room: Boolean): Reading {
         var mask = outline
         fun score(i: Int) = p[i * 3 + 2]
         fun raw(i: Int) = V(p[i * 3].toDouble(), p[i * 3 + 1].toDouble())
         val at = places(p)
         val good = sure(p)
         fun d(a: Int, b: Int) = (at[a] - at[b]).len
-        fun on(x: Int, y: Int) = x in 0 until w && y in 0 until h && mask[y * w + x]
+        fun on(x: Int, y: Int, m: BooleanArray = mask) = x in 0 until w && y in 0 until h && m[y * w + x]
 
         val why = ArrayList<Why>()
         val legs = listOf(intArrayOf(8, 9, 10), intArrayOf(11, 12, 13))
@@ -248,12 +260,12 @@ object BodyMeasure {
         val last = mask.indexOfLast { it } / w
 
         /** How far the outline goes from [a] along [dir]: the last solid pixel before 2 % of [far] that is empty. */
-        fun walk(a: V, dir: V, far: Double): Double {
+        fun walk(a: V, dir: V, far: Double, m: BooleanArray = mask): Double {
             var miss = 0.0; var solid = 0.0
             val gap = max(2.0, far * .02)
             var i = 0.0
             while (i < far) {
-                if (on(Math.rint(a.x + dir.x * i).toInt(), Math.rint(a.y + dir.y * i).toInt())) { solid = i; miss = 0.0 }
+                if (on(Math.rint(a.x + dir.x * i).toInt(), Math.rint(a.y + dir.y * i).toInt(), m)) { solid = i; miss = 0.0 }
                 else { miss += .5; if (miss > gap) break }
                 i += .5
             }
@@ -314,21 +326,28 @@ object BodyMeasure {
 
         // ---- ⭐ the outline checked: it may leave the clothes reader's person by 1 % of the height, and near a bone by an arm's thickness more. The rest is
         // a leak into the background: cut away, and too much of it refuses the drawing.
+        var free = emptySet<Pair<Int, Int>>()
+        var seen = BooleanArray(0)
         if (labels != null) {
             val some = BooleanArray(w * h) { 1 - labels.at(NOBODY, it % w, it / w) > .5 }
             val near = Masks.grown(some, w, h, Math.rint(.01 * tall).toInt())
             for ((a, b) in LIMBS + (1 to 0)) if (good[a] && good[b]) line(near, w, h, at[a], at[b], Math.rint(.045 * tall))
-            if (strange(at, good, some, w, h)) around(near, at, good, tall, w, h)
-            val all = mask.count { it }
-            val kept = BooleanArray(w * h) { mask[it] && near[it] }
-            if (all - kept.count { it } > .15 * all) why += Why.LEAK
-            mask = kept
+            if (room) free = strange(at, good, some, w, h)
+            val all = outline.count { it }
+            val roomy = if (free.isEmpty()) near else near.copyOf().also { around(it, at, free, tall, w, h) }
+            if (outline.indices.count { outline[it] && !roomy[it] } > .15 * all) why += Why.LEAK
+            seen = near
+            mask = BooleanArray(w * h) { outline[it] && near[it] }
+        }
+        /** ⭐ The outline for one part: with room round that part's own [bones] when they are unknown, and never round another's. */
+        fun own(bones: List<Pair<Int, Int>>): BooleanArray = bones.filter { it in free }.let { b ->
+            if (b.isEmpty()) mask else seen.copyOf().also { around(it, at, b, tall, w, h) }.let { n -> BooleanArray(w * h) { outline[it] && n[it] } }
         }
 
         // ---- widths. ⚠ Beside the trunk the arm's own line is the limit; a run that ends in hair says nothing about the body
         fun hair(q: V) = labels != null && labels.at(HAIR, cell(q.x, w), cell(q.y, h)) > .5
-        fun run(a: V, dir: V, far: Double): Double {
-            var n = walk(a, dir, far)
+        fun run(a: V, dir: V, far: Double, m: BooleanArray = mask): Double {
+            var n = walk(a, dir, far, m)
             if (!hair(a + dir * max(0.0, n - 2))) return n
             while (n > 0 && hair(a + dir * n)) n -= 1
             return if (n > .6 * joint) n else Double.NaN
@@ -345,12 +364,15 @@ object BodyMeasure {
             return V(v.y, -v.x).let { if (it dot away > 0) it else it * -1.0 }
         }
         /** Half the thickness of a limb: from its line to the outline, on the side away from the trunk. */
-        fun limb(a1: Int, b1: Int, a2: Int, b2: Int, middle: V, vararg ts: Double): Double = two(listOf(a1 to b1, a2 to b2).filter { (a, b) -> good[a] && good[b] }.map { (a, b) ->
-            val out = outward(a, b, middle)
-            median(ts.map { t -> run(at[a].to(at[b], t), out, .35 * trunkLen) })
-        })
-        r[Part.UPPER_ARM_R] = limb(2, 3, 5, 6, neck, .45, .6, .75)
-        r[Part.FOREARM_R] = limb(3, 4, 6, 7, neck, .3, .5, .7)
+        fun limb(bones: List<Pair<Int, Int>>, middle: V, vararg ts: Double): Double {
+            val m = own(bones)
+            return two(bones.filter { (a, b) -> good[a] && good[b] }.map { (a, b) ->
+                val out = outward(a, b, middle)
+                median(ts.map { t -> run(at[a].to(at[b], t), out, .35 * trunkLen, m) })
+            })
+        }
+        r[Part.UPPER_ARM_R] = limb(UPPER_ARMS, neck, .45, .6, .75)
+        r[Part.FOREARM_R] = limb(FOREARMS, neck, .3, .5, .7)
 
         val arms = listOf(2 to 3, 3 to 4, 5 to 6, 6 to 7).filter { (a, b) -> good[a] && good[b] }.map { (a, b) -> at[a] to at[b] } +
             listOf(3 to 4, 6 to 7).filter { (a, b) -> good[a] && good[b] }.map { (a, b) -> at[b] to at[b] + (at[b] - at[a]) * .75 }
@@ -393,25 +415,37 @@ object BodyMeasure {
             }
         }
         val hidden = cloth.lastOrNull()?.level ?: 0.0
-        if (hidden < .4) r[Part.THIGH_R] = limb(8, 9, 11, 12, hips, .5, .6, .7)
-        if (hidden < 1.2) r[Part.SHIN_R] = limb(9, 10, 12, 13, hips, .3, .45, .6)
+        if (hidden < .4) r[Part.THIGH_R] = limb(THIGHS, hips, .5, .6, .7)
+        if (hidden < 1.2) r[Part.SHIN_R] = limb(SHINS, hips, .3, .45, .6)
+
+        // ⚠ What was read with that room may be a cape. More than 1.5 times as thick as the middle of the limbs whose clothes are known (each against the plain
+        // figure's): the room is taken back, and the picture is read, or refused, without it.
+        if (free.isNotEmpty()) {
+            val limbs = listOf(Triple(UPPER_ARMS, Part.UPPER_ARM_R, .0273), Triple(FOREARMS, Part.FOREARM_R, .0225), Triple(THIGHS, Part.THIGH_R, .0351), Triple(SHINS, Part.SHIN_R, .0310))
+            val (unknown, known) = limbs.map { (b, part, plain) -> b.any { it in free } to r[part.ordinal] / plain }.partition { it.first }
+            val usual = median(known.map { it.second })
+            if (!usual.isNaN() && unknown.any { it.second > 1.5 * usual }) return read(p, outline, w, h, labels, false)
+        }
 
         /**
          * ⭐ Half the thickness of a limb at one place of it: both sides count where the inner one is free. ⚠ Where a hand hangs beside a thigh nothing is read.
          */
-        fun thick(a1: Int, b1: Int, a2: Int, b2: Int, middle: V, vararg ts: Double): Double = two(listOf(a1 to b1, a2 to b2).filter { (a, b) -> good[a] && good[b] }.map { (a, b) ->
-            val out = outward(a, b, middle)
-            median(ts.map { t ->
-                val q = at[a].to(at[b], t)
-                val n = run(q, out, .35 * trunkLen)
-                if (a in intArrayOf(8, 11) && beside(q, out, n, 0.0) < n) Double.NaN
-                else run(q, out * -1.0, .35 * trunkLen).let { i -> if (i < 1.6 * n) (n + i) / 2 else n }
+        fun thick(bones: List<Pair<Int, Int>>, middle: V, vararg ts: Double): Double {
+            val m = own(bones)
+            return two(bones.filter { (a, b) -> good[a] && good[b] }.map { (a, b) ->
+                val out = outward(a, b, middle)
+                median(ts.map { t ->
+                    val q = at[a].to(at[b], t)
+                    val n = run(q, out, .35 * trunkLen, m)
+                    if (a in intArrayOf(8, 11) && beside(q, out, n, 0.0) < n) Double.NaN
+                    else run(q, out * -1.0, .35 * trunkLen, m).let { i -> if (i < 1.6 * n) (n + i) / 2 else n }
+                })
             })
-        })
-        r[Part.UPPER_ARM_MOST] = thick(2, 3, 5, 6, neck, .15, .22, .3); r[Part.ELBOW] = thick(2, 3, 5, 6, neck, .9)
-        r[Part.FOREARM_MOST] = thick(3, 4, 6, 7, neck, .2, .3, .4); r[Part.WRIST] = thick(3, 4, 6, 7, neck, .85, .9)
-        if (hidden < .3) { r[Part.THIGH_MOST] = thick(8, 9, 11, 12, hips, .35, .45, .55); r[Part.KNEE] = thick(8, 9, 11, 12, hips, .9, 1.0) }
-        if (hidden < 1.2) { r[Part.SHIN_MOST] = thick(9, 10, 12, 13, hips, .25, .35, .45); r[Part.ANKLE] = thick(9, 10, 12, 13, hips, .8, .9) }
+        }
+        r[Part.UPPER_ARM_MOST] = thick(UPPER_ARMS, neck, .15, .22, .3); r[Part.ELBOW] = thick(UPPER_ARMS, neck, .9)
+        r[Part.FOREARM_MOST] = thick(FOREARMS, neck, .2, .3, .4); r[Part.WRIST] = thick(FOREARMS, neck, .85, .9)
+        if (hidden < .3) { r[Part.THIGH_MOST] = thick(THIGHS, hips, .35, .45, .55); r[Part.KNEE] = thick(THIGHS, hips, .9, 1.0) }
+        if (hidden < 1.2) { r[Part.SHIN_MOST] = thick(SHINS, hips, .25, .35, .45); r[Part.ANKLE] = thick(SHINS, hips, .8, .9) }
         return Reading(why, r, cloth, hem, tall)
     }
 }
