@@ -300,12 +300,13 @@ object VisionDescriber : DescribeModel {
 
     /**
      * ⭐ [block] as the one question at work, or [Busy]: a caller on the network is told, where the app's own dialogs wait their turn.
-     * ⚠ Never while a Run waits in [release]: a script asking without a pause slipped in between two looks of its wait, and the
-     * checkpoint would load beside the answer.
+     * ⚠ Never [whileLaunching]: a script asking without a pause slipped in between two looks of a Run's wait ([release]), or into the
+     * seconds after it, when the memory the checkpoint is about to take still looks free. The app's own Describe is not held to it:
+     * on a phone with room for both it works in those seconds too.
      */
     internal fun <T> onlyIfIdle(block: () -> T): T {
         synchronized(answering) {
-            if (releasing > 0) throw Busy(RENDERING)
+            if (launching > 0) throw Busy(RENDERING)
             if (answering.get() > 0) throw Busy(ANSWERING)
             answering.incrementAndGet()
         }
@@ -313,8 +314,14 @@ object VisionDescriber : DescribeModel {
         return whileAnswering { answering.decrementAndGet(); block() }
     }
 
-    /** How many Runs wait in [release]. Guarded by [answering]. */
-    private var releasing = 0
+    /** How many launches are under way ([whileLaunching]; one can be inside another). Guarded by [answering]. */
+    private var launching = 0
+
+    /** ⭐ [block] makes room for a checkpoint and starts it: until it is up (or has failed), [onlyIfIdle] lets no question in. */
+    internal suspend fun <T> whileLaunching(block: suspend () -> T): T {
+        synchronized(answering) { launching++ }
+        try { return block() } finally { synchronized(answering) { launching-- } }
+    }
 
     internal const val ANSWERING = "the vision model is writing another answer. Try again when it is done"
 
@@ -330,13 +337,8 @@ object VisionDescriber : DescribeModel {
      */
     suspend fun release(context: Context) {
         appContext = context.applicationContext
-        synchronized(answering) { releasing++ }
-        try {
-            awaitAnswer()
-            trim()
-        } finally {
-            synchronized(answering) { releasing-- }
-        }
+        awaitAnswer()
+        trim()
         val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(GONE_S)
         // ⚠ Bounded: a process that will not go must not hold every Run.
         while (stillEnding(context) && System.nanoTime() < until) kotlinx.coroutines.delay(50)
@@ -535,8 +537,8 @@ object VisionDescriber : DescribeModel {
         }
         // ⚠ AUTO_CREATE: after a failed load the service instance is gone (each call unbinds) but the PROCESS is not.
         if (runCatching { ctx.bindService(Intent(ctx, VlmService::class.java), conn, Context.BIND_AUTO_CREATE) }.getOrDefault(false)) {
-            gone.await(5, TimeUnit.SECONDS)
-            runCatching { ctx.unbindService(conn) }
+            // ⚠ The wait throws when the local API is switched off under it.
+            try { gone.await(5, TimeUnit.SECONDS) } finally { runCatching { ctx.unbindService(conn) } }
         }
     }
 

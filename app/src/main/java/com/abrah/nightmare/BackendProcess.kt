@@ -1872,10 +1872,17 @@ object BackendProcess {
         kill: (Int) -> Unit = { android.os.Process.killProcess(it) },
     ) {
         p.destroy()
-        if (p.waitFor(graceMs, java.util.concurrent.TimeUnit.MILLISECONDS)) return
-        val pid = pidIn(p.toString())
-        if (pid != null && p.isAlive && ours(pid)) runCatching { kill(pid) } else runCatching { p.destroyForcibly() }
-        p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
+        // ⚠ The local API switched off interrupts its thread here: no more grace then, but it is ended all the same.
+        var interrupted = false
+        try {
+            val gone = try { p.waitFor(graceMs, java.util.concurrent.TimeUnit.MILLISECONDS) } catch (e: InterruptedException) { interrupted = true; false }
+            if (gone) return
+            val pid = pidIn(p.toString())
+            if (pid != null && p.isAlive && ours(pid)) runCatching { kill(pid) } else runCatching { p.destroyForcibly() }
+            p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt()
+        }
     }
 
     internal fun pidIn(text: String): Int? = Regex("""\bpid=(\d+)""").find(text)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 1 }
