@@ -399,9 +399,9 @@ private fun ChatRow(item: ChatItem, act: AgentActions) {
                     // ⚠ The safe option first and the action last, where the thumb lands — §8.1's order.
                     item.options.asReversed().forEachIndexed { i, o ->
                         if (i == item.options.size - 1) {
-                            StudioButton(onClick = { act.onAnswer(item.id, o) }, shape = RoundedCornerShape(12.dp)) { Text(o) }
+                            StudioButton(onClick = { act.onAnswer(item.id, o) }) { Text(o) }
                         } else {
-                            StudioOutlinedButton(onClick = { act.onAnswer(item.id, o) }, shape = RoundedCornerShape(12.dp)) { Text(o) }
+                            StudioOutlinedButton(onClick = { act.onAnswer(item.id, o) }) { Text(o) }
                         }
                     }
                 }

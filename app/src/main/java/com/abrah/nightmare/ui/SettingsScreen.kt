@@ -787,7 +787,7 @@ fun SettingsScreen(
                 if (!batteryUnrestricted) {
                     StudioCard {
                         SectionHeading(stringResource(R.string.battery_title), note = stringResource(R.string.battery_body))
-                        StudioOutlinedButton(onClick = onRequestBatteryUnrestricted, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
+                        StudioOutlinedButton(onClick = onRequestBatteryUnrestricted) {
                             Text(stringResource(R.string.battery_allow))
                         }
                     }
@@ -1100,7 +1100,7 @@ private fun ApiSection(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // ⚠ Destructive first, primary last (`docs/UI.md` §8.1). Rotating asks: clients holding
             // the old token stop working.
-            StudioOutlinedButton(onClick = { rotating = true }, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+            StudioOutlinedButton(onClick = { rotating = true }, modifier = Modifier.weight(1f)) {
                 Text(stringResource(R.string.api_regenerate))
             }
             com.abrah.nightmare.ui.StudioButton(

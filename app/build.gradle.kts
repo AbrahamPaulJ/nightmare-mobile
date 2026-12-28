@@ -34,9 +34,10 @@ val keystoreProps = Properties().apply {
 
 android {
     namespace = "com.abrah.nightmare"
-    // ⚠ Not 37 like the target: AGP 8.7.3 cannot find platforms;android-37.0 and the first that can, 9.1.1, brings Gradle 9 and a
-    // new Kotlin and R8 (measured 2026-12-19). It changes nothing on the phone; a newer constant is written as a literal.
-    compileSdk = 37
+    // Compose 1.13 refuses anything under 37.1 (measured 2026-12-28). It changes nothing on the phone.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.abrah.nightmare"
