@@ -51,7 +51,9 @@ class ExactComparatorTest {
             val p = (0x80808080.toInt() and (0xFF shl (8 * channel)).inv()) or (from shl (8 * channel))
             val q = (p and (0xFF shl (8 * channel)).inv()) or ((from + step) shl (8 * channel))
             val n = both(picture(3, 2, AwtPicture.TYPE_INT_ARGB) { _, _ -> p }, picture(3, 2, AwtPicture.TYPE_INT_ARGB) { x, _ -> if (x == 1) q else p })
-            assertEquals("step $step", if (step >= 2) 2 else 0, n.pixelDifferences)
+            // A pixel that is not there at all has no colour, so one step up from it brings the whole colour.
+            val appears = channel == 3 && from == 0 && step > 0
+            assertEquals("channel $channel from $from step $step", if (step >= 2 || appears) 2 else 0, n.pixelDifferences)
         }
     }
 }

@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.RandomAccessFile
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -48,7 +47,7 @@ class KandinskyUpscalerTest {
 
     private fun installKandinsky() {
         install(spec.id, "upscaler.gguf")
-        RandomAccessFile(File(spec.dir(ctx), spec.decoder!!.name), "rw").use { it.setLength(spec.decoder!!.bytes) }
+        sparseFile(File(spec.dir(ctx), spec.decoder!!.name), spec.decoder!!.bytes)
         UpscalerCatalog.refresh(ctx)
     }
 

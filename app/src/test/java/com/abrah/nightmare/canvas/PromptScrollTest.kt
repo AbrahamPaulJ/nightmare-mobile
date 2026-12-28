@@ -71,14 +71,14 @@ class PromptScrollTest {
 
     private var field = hasSetTextAction() and hasText("Sentence number 1 of", substring = true)
 
-    /** How far the text is scrolled inside its box, from the box's own scroller. */
+    /** How far the text is scrolled inside its box, from the box's own scroller. ⚠ `getChildren$` ends in the name of Compose's module: another in 1.7, 1.12 and 1.13. */
     private fun inside(): Float {
         fun find(n: Any): Any? {
             val mods = (n as androidx.compose.ui.layout.LayoutInfo).getModifierInfo()
             mods.firstOrNull { it.modifier.javaClass.simpleName == "VerticalScrollLayoutModifier" }?.let { m ->
                 return m.modifier.javaClass.getDeclaredField("scrollerPosition").apply { isAccessible = true }.get(m.modifier)
             }
-            val kids = n.javaClass.methods.first { it.name == "getChildren\$ui_release" }.invoke(n) as List<*>
+            val kids = n.javaClass.methods.first { it.name.startsWith("getChildren\$") }.invoke(n) as List<*>
             return kids.firstNotNullOfOrNull { it?.let(::find) }
         }
         val s = find(rule.onNode(field).fetchSemanticsNode().layoutInfo)!!

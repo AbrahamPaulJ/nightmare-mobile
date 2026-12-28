@@ -40,7 +40,7 @@ class MissingPopupTest {
                 if (alone) {
                     val d = slow.ownDir(app).apply { mkdirs() }
                     java.io.File(d, slow.fileName).writeText("x")
-                    java.io.RandomAccessFile(java.io.File(d, slow.decoder!!.name), "rw").use { it.setLength(slow.decoder!!.bytes) }
+                    sparseFile(java.io.File(d, slow.decoder!!.name), slow.decoder!!.bytes)
                 }
                 UpscalerCatalog.refresh(app)
                 assertEquals(alone, slow.id in UpscalerCatalog.installedIds)

@@ -111,13 +111,16 @@ class ExactComparator(
             val i = y * left.width
             val j = y * right.width
             for (x in 0 until w) {
-                val p = a[i + x]
-                val q = b[j + x]
+                val p = seen(a[i + x])
+                val q = seen(b[j + x])
                 if (p != q && Color(p).distance(Color(q)) > original.maxDistance) differ++
             }
         }
         return ImageComparator.ComparisonResult(differ, width * height, width, height)
     }
+
+    /** A pixel nobody can see has no colour, as Roborazzi reads it since 1.57 (`DifferBufferedImage.getPixel`). */
+    private fun seen(argb: Int): Int = if (argb ushr 24 == 0) 0 else argb
 }
 
 /** ⚠ By name: the tests compile against Android's classes, which have no `java.awt`, and Roborazzi's wrapper is a run-time dependency. */

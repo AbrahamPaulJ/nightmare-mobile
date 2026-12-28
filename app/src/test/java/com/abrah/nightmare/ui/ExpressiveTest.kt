@@ -31,6 +31,9 @@ import org.robolectric.RobolectricTestRunner
 /** ⭐ TG-081: the "Material 3 style" switch is Material 3 Expressive, and it takes no more room than Violet Studio. */
 @RunWith(RobolectricTestRunner::class)
 class ExpressiveTest {
+    @get:Rule(order = com.abrah.nightmare.FastIdle.OUTER)
+    val fastIdle = com.abrah.nightmare.FastIdle()
+
     @get:Rule
     val rule = createComposeRule()
 
