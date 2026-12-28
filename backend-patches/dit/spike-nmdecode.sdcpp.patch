@@ -17,10 +17,10 @@ index 22b26da..29661c2 100644
          return EXIT_SUCCESS;
 diff --git a/examples/cli/nmdecode.h b/examples/cli/nmdecode.h
 new file mode 100644
-index 0000000..2c00ab9
+index 0000000..961cf7a
 --- /dev/null
 +++ b/examples/cli/nmdecode.h
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,79 @@
 +// nightmare, test builds only: `sd-cli nmdecode <encode|decode> <wan21|qwen21|flux1> <vae file> <in> <w> <h> <HTP0|CPU> <out> [times]`:
 +// one picture (planar RGB, raw f32 of -1 to 1, w x h) into a latent, or that latent through the full decoder. No diffusion model is needed.
 +#pragma once
@@ -34,10 +34,24 @@ index 0000000..2c00ab9
 +struct NmWan : WAN::WanVAERunner {
 +    using WAN::WanVAERunner::WanVAERunner;
 +    sd::Tensor<float> nm(int t, const sd::Tensor<float>& z, bool d) { return _compute(t, z, d); }
++    // NM_TILE=<latent px>: in tiles that overlap by a quarter, as the app's engine asks for them
++    sd::Tensor<float> nm_tiles(int t, const sd::Tensor<float>& z, int tile) {
++        sd_tiling_params_t p = {};
++        p.enabled            = true;
++        const int f          = get_scale_factor();
++        return tiled_compute(z, t, (int)z.shape()[0] * f, (int)z.shape()[1] * f, f, tile, tile, 0.25f, false, false, true, p, "a tile failed", true);
++    }
 +};
 +struct NmKl : AutoEncoderKL {
 +    using AutoEncoderKL::AutoEncoderKL;
 +    sd::Tensor<float> nm(int t, const sd::Tensor<float>& z, bool d) { return _compute(t, z, d); }
++    // NM_TILE=<latent px>: in tiles that overlap by a quarter, as the app's engine asks for them
++    sd::Tensor<float> nm_tiles(int t, const sd::Tensor<float>& z, int tile) {
++        sd_tiling_params_t p = {};
++        p.enabled            = true;
++        const int f          = get_scale_factor();
++        return tiled_compute(z, t, (int)z.shape()[0] * f, (int)z.shape()[1] * f, f, tile, tile, 0.25f, false, false, true, p, "a tile failed", true);
++    }
 +};
 +
 +template <typename V>
@@ -55,7 +69,8 @@ index 0000000..2c00ab9
 +    z.reshape_({w, h, C, 1});
 +    for (int i = 0; i < times; i++) {
 +        const int64_t t0 = ggml_time_ms();
-+        auto out         = vae.nm(getenv("NM_THREADS") ? atoi(getenv("NM_THREADS")) : 4, z, dec);
++        const int threads = getenv("NM_THREADS") ? atoi(getenv("NM_THREADS")) : 4, tile = getenv("NM_TILE") ? atoi(getenv("NM_TILE")) : 0;
++        auto out          = dec && tile > 0 ? vae.nm_tiles(threads, z, tile) : vae.nm(threads, z, dec);
 +        if (out.empty()) { printf("nmdecode: it failed\n"); return 4; }
 +        printf("nmdecode: %s %s on %s, %.2f s,", argv[2], argv[3], argv[8], (ggml_time_ms() - t0) / 1000.0);
 +        for (int64_t n : out.shape()) printf(" %lld", (long long)n);
