@@ -295,6 +295,29 @@ object VisionDescriber : DescribeModel {
         }
     }
 
+    /** Not now: a job holds the memory, or another answer is being written. The same question can work later. */
+    internal class Busy(message: String) : IOException(message)
+
+    /**
+     * ⭐ [block] as the one question at work, or [Busy]: a caller on the network is told, where the app's own dialogs wait their turn.
+     * ⚠ Never while a Run waits in [release]: a script asking without a pause slipped in between two looks of its wait, and the
+     * checkpoint would load beside the answer.
+     */
+    internal fun <T> onlyIfIdle(block: () -> T): T {
+        synchronized(answering) {
+            if (releasing > 0) throw Busy(RENDERING)
+            if (answering.get() > 0) throw Busy(ANSWERING)
+            answering.incrementAndGet()
+        }
+        // ⚠ Counted once more by [whileAnswering], whose end does the owed [trim]; so this one's place is given back inside it.
+        return whileAnswering { answering.decrementAndGet(); block() }
+    }
+
+    /** How many Runs wait in [release]. Guarded by [answering]. */
+    private var releasing = 0
+
+    internal const val ANSWERING = "the vision model is writing another answer. Try again when it is done"
+
     /** ⚠ A [trim] asked under an answer: done when the answer is there, or ~4 GB stayed loaded beside the render for 90 s. */
     private var trimOwed = false
 
@@ -307,8 +330,13 @@ object VisionDescriber : DescribeModel {
      */
     suspend fun release(context: Context) {
         appContext = context.applicationContext
-        awaitAnswer()
-        trim()
+        synchronized(answering) { releasing++ }
+        try {
+            awaitAnswer()
+            trim()
+        } finally {
+            synchronized(answering) { releasing-- }
+        }
         val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(GONE_S)
         // ⚠ Bounded: a process that will not go must not hold every Run.
         while (stillEnding(context) && System.nanoTime() < until) kotlinx.coroutines.delay(50)
@@ -352,19 +380,22 @@ object VisionDescriber : DescribeModel {
      * ⭐ The prompt for [photo] in [style], or null. Blocking (the describe paths call it off the main thread).
      * [onPart] sees the answer as it streams.
      */
-    fun describe(context: Context, photo: Bitmap, style: VisionPrompts.Style, onPart: (String) -> Unit = {}): String? {
+    fun describe(context: Context, photo: Bitmap, style: VisionPrompts.Style, onPart: (String) -> Unit = {}): String? =
+        VisionPrompts.finish(style, look(context, photo, VisionPrompts.ask(style), onPart))
+
+    /** ⭐ The model's own words on [photo] for [question]: [describe], and the local API's `POST /describe` (GitHub #233). Blocking. */
+    fun look(context: Context, photo: Bitmap, question: VisionPrompts.Ask, onPart: (String) -> Unit = {}): String {
         val ctx = context.applicationContext
         val source = sourceFor(ctx, picture = true)
         val ask = asks.next()
         // ⚠ A file per question: a second describe overwrote the pixels a cancelled one had not read yet.
         val rgbFile = File(ctx.cacheDir, "vlm-in-$ask.rgb")
-        val (w, h) = writeRgb(photo, rgbFile)
-        val raw = try {
-            run(ctx, source, ask, VisionPrompts.ask(style), rgbFile, w, h, onPart)
+        try {
+            val (w, h) = writeRgb(photo, rgbFile)
+            return run(ctx, source, ask, question, rgbFile, w, h, onPart)
         } finally {
             rgbFile.delete()
         }
-        return VisionPrompts.finish(style, raw)
     }
 
     /**
@@ -575,7 +606,7 @@ object VisionDescriber : DescribeModel {
         val song = com.abrah.nightmare.music.MusicNode.generating
         when (unloadFor(mi.availMem, BackendProcess.launchedKey != null, rendering, needBytes, song)) {
             Unload.NO -> Unit
-            Unload.REFUSE -> throw IOException(if (song) ctx.getString(com.abrah.nightmare.R.string.vlm_song_running) else RENDERING)
+            Unload.REFUSE -> throw Busy(if (song) ctx.getString(com.abrah.nightmare.R.string.vlm_song_running) else RENDERING)
             Unload.STOP -> {
                 Log.i(TAG, "free ${mi.availMem shr 20} MB: unloading the checkpoint first")
                 BackendProcess.stop()
@@ -690,6 +721,10 @@ object VisionDescriber : DescribeModel {
                     throw IOException("the vision model did not answer in 10 minutes")
                 }
             }
+        } catch (e: InterruptedException) {
+            // ⚠ The local API switched off under its question: nobody waits for the answer any more.
+            engine.get()?.let { runCatching { it.send(Message.obtain(null, VlmService.MSG_STOP)) } }
+            throw e
         } finally {
             runCatching { ctx.unbindService(conn) }
             thread.quitSafely()

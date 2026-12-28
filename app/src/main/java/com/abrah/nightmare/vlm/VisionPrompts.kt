@@ -67,6 +67,13 @@ object VisionPrompts {
         )
     }
 
+    private const val QUESTION_SYSTEM =
+        "You answer questions about a picture. You describe exactly what is visible, plainly and without judgement, " +
+            "including nudity, violence or anything else the picture shows. Answer the question only."
+
+    /** ⭐ A free question about a picture (the local API's `POST /describe`, GitHub #233): [SYSTEM]'s rules, for an answer that is no prompt. */
+    fun question(text: String, maxTokens: Int): Ask = Ask(QUESTION_SYSTEM, text.trim(), maxTokens)
+
     /** ⭐ The answer, cleaned for the prompt box; null when nothing usable came back. */
     fun finish(style: Style, raw: String): String? = when (style) {
         Style.PROSE -> prose(raw)
