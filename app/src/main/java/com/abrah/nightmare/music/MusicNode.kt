@@ -990,6 +990,17 @@ object MusicNode : NodeType {
         val device = deviceOverride ?: if (route == Route.CPU) "CPU" else "HTP0"
         val int8 = route == Route.INT8 && device != "CPU"
         val split = int8
+        // ⭐ Archive 2's one gain is here, where the notes are written on the processor ([MusicEngine.YUE_BUILD]); every other song keeps archive 1.
+        if (split && !MusicEngine.isNewest(context, MusicEngine.MUSIC)) {
+            val run = currentCoroutineContext()
+            onProgress(Ops.Progress(0, 0, 0L, phase = "getting a faster music engine (${MusicEngine.MUSIC.bytes / 1_000_000} MB)"))
+            val came = try {
+                MusicEngine.refresh(context, MusicEngine.MUSIC, {}) { !run.isActive }
+            } catch (e: ModelInstaller.Cancelled) {
+                throw CancellationException("stopped").apply { initCause(e) }
+            }
+            say(if (came) "  a faster music engine came" else "  a faster music engine could not be fetched now: this song uses the one on the phone")
+        }
         if (deviceOverride == null) cpuLine(caps, route)?.let { say(it) }
         // ⭐ The sung score carries the lyrics, so no report may ([RunFacts.keepPrivate]).
         RunFacts.keepPrivate(r.score)
@@ -1003,7 +1014,7 @@ object MusicNode : NodeType {
                     else -> "no score"
                 },
             ) + (if (split) listOf("composing on CPU") else emptyList()),
-            engine = MusicEngine.YUE_BUILD,
+            engine = MusicEngine.yueBuild(context),
         )))
         onProgress(Ops.Progress(0, 0, 0L, phase = if (r.score.isNotBlank()) "singing your score" else if (r.planner) "writing the score" else "composing"))
         // ⭐ The score YuE2 writes, kept to show in the run log (P4), when it writes one.
