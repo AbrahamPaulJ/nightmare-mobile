@@ -1,11 +1,13 @@
 package com.abrah.nightmare
 
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.io.IOException
 import java.net.ServerSocket
 import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -120,6 +122,35 @@ class MossUpdateTest {
         val e = assertThrows(IOException::class.java) { install(small()) }
         assertTrue(e.message, e.message!!.startsWith("not enough free space"))
         assertEquals(emptyList<String>(), asked.toList())
+    }
+
+    /** ⭐ 1.6.491 on the S25: an update stopped at 0.52 of 3.03 GB, and the whole older file was refused until the app was killed. */
+    @Test
+    fun aRunGoesOnWithTheOldFileWhileTheNewOneDownloads() {
+        val whole = four.bytesOnDisk(ctx)
+        // The newer file on its way, as a parallel download reserves it.
+        File(dit.path + ".unchecked.mt").writeBytes(ByteArray(9_000))
+        File(dit.path + ".unchecked.mt.ranges").writeText("1 2 3 4")
+        val vm = HarnessViewModel(ctx.applicationContext as android.app.Application)
+        try {
+            fun runs(downloading: String, used: String) = vm.runsBesideDownload(downloading) { listOf(used) }
+            assertTrue(runs(MossModes.FOUR, MossModes.FOUR))
+            assertEquals("the size on the card, and what a launch loads", whole, four.bytesOnDisk(ctx))
+            assertFalse("Full has no file to go on with", runs(MossModes.FULL, MossModes.FULL))
+            assertFalse("a mode that was never whole is no update", runs(MossModes.SIX, MossModes.SIX))
+            File(four.ownDir(ctx), "vae.safetensors").delete()
+            assertFalse("a part is missing: it is a repair", runs(MossModes.FOUR, MossModes.FOUR))
+        } finally { vm.viewModelScope.cancel() }
+    }
+
+    /** ⭐ The seconds of the swap itself: a Run then is told of the download, not of a render nobody started. */
+    @Test
+    fun aRunDuringTheSwapIsToldOfTheDownload() {
+        val vm = HarnessViewModel(ctx.applicationContext as android.app.Application)
+        assertTrue(RunLock.tryAcquire(ModelInstaller.UPDATE))
+        try {
+            assertEquals(ctx.getString(R.string.run_download_other), vm.run("canvas") {})
+        } finally { RunLock.release(ModelInstaller.UPDATE); vm.viewModelScope.cancel() }
     }
 
     /** ⚠ The engine reads its weights off that name while a clip runs, and the clip's schedule is the old file's. */

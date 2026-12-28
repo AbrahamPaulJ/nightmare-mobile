@@ -1458,9 +1458,9 @@ data class ModelSpec(
             (ModelCatalog.ditMaxPixels(family)?.let { ", up to ${it / 1_000_000.0} megapixels" } ?: "")
         else availableResolutions(context).joinToString(", ")
 
-    /** What this model occupies on disk, or 0 when it is not installed. */
+    /** What this model occupies on disk, or 0 when it is not installed. ⚠ Not a half download beside it: [loadedBytes] counts from this. */
     fun bytesOnDisk(context: Context): Long =
-        dir(context).walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        dir(context).walkTopDown().filter { it.isFile && !ModelInstaller.isPartial(it.name) }.sumOf { it.length() }
 
     /**
      * ⭐⭐⭐ **What a LAUNCH of this model brings into memory** — which is

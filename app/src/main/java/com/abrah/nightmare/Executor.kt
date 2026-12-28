@@ -799,10 +799,13 @@ val NODE_TYPES: Map<String, NodeType> = (
 class NodeCache(private val limit: Int = 16) {
     private val entries = LinkedHashMap<String, Value>(16, 0.75f, true)
 
-    val size get() = entries.size
+    // ⚠ Every access is locked: a download that ends beside a run empties this ([HarnessOps.dropNodeCache]) while the run reads it.
+    val size @Synchronized get() = entries.size
 
+    @Synchronized
     fun get(key: String): Value? = entries[key]
 
+    @Synchronized
     fun put(key: String, value: Value) {
         entries[key] = value
         while (entries.size > limit) {
@@ -826,12 +829,14 @@ class NodeCache(private val limit: Int = 16) {
      * decode's key still matches and the decode is skipped. The device check
      * predicts exactly that.
      */
+    @Synchronized
     fun prune(alive: (Value) -> Boolean): Int {
         val gone = entries.filterValues { !alive(it) }.keys.toList()
         gone.forEach { entries.remove(it) }
         return gone.size
     }
 
+    @Synchronized
     fun clear() = entries.clear()
 }
 

@@ -13844,6 +13844,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // every DiT run needs that engine: wait for it.
         val spec = ModelCatalog.byId(downloading)
         if (spec?.isDit == true && !DitEngine.isInstalled(getApplication())) return false
+        // ⭐ An Update of a model that is whole here (MOSS-Image SFT, MiniMax H3): the run goes on with the file it has. The newer one lands
+        // under another name, and takes its place only while nothing runs and with the backend let go ([ModelInstaller.whenIdle]).
+        if (spec?.offersUpdate == true && spec.installed(getApplication())) return true
         return runCatching { downloading !in uses() }.getOrDefault(false)
     }
 
@@ -13971,7 +13974,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             say("$label ignored. The API is rendering", bad = true)
             // ⚠ Review four: as with a download above, not on the run bar for the check a rotation or an app open
             // fires. Nobody pressed Run, and the bar said in red to run again when the API finishes.
-            val why = text(R.string.api_busy_rendering)
+            // ⚠ …or an update is putting its file in place, seconds while the engine stops: no render to wait for.
+            val why = text(if (RunLock.heldBy == ModelInstaller.UPDATE) R.string.run_download_other else R.string.api_busy_rendering)
             if (label != "health") runError = why
             return why
         }
