@@ -30,7 +30,7 @@ on:
     paths-ignore:
       - "**/*.md"
       - "guide/**"
-      - "media/**"
+      - "docs/**"
       - "engines/**"
       - ".github/ISSUE_TEMPLATE/**"
   schedule:
