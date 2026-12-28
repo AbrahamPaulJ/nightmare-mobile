@@ -645,6 +645,9 @@ internal fun SectionHeader(
  * ⚠ Delete lives in ⋮. On the model in use it stops the backend first and selects another
  * ([com.abrah.nightmare.ModelInstaller.delete], GitHub #56).
  */
+/** ⭐ Over a card's name where a ⋮ stands beside it: the name's own 8 in the ⋮'s 40 dp line bring the rest, so names start at one height with or without a ⋮. */
+private val CARD_TOP_MENU = 4.dp
+
 /**
  * ⭐ Whether a Use button is live, provided by `MainActivity` from [com.abrah.nightmare.HarnessViewModel.canUse].
  * ⚠ Not `busy`: that includes a download, and a run goes ahead beside a download since GitHub #68, so Use must too
@@ -682,42 +685,41 @@ internal fun ModelCardV2(
         ),
         border = if (row.selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)) else null,
     ) {
-        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = if (why == null) 12.dp else 4.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text(
-                        row.name ?: spec.label,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (dim) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    )
-                    FlowRow(
-                        Modifier.padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Badge(spec.family.label, familyColor(spec.family))
-                        Badge("${spec.native.width}×${spec.native.height}")
-                        // ⭐ NPU, GPU or CPU on this phone ([routeOf]).
-                        // ⚠ Not where it cannot run: "NPU INT8" stood on a card under "Not for this phone" (GitHub #226).
-                        if (!row.unsupported()) Badge(routeOf(spec, com.abrah.nightmare.DeviceProbe.caps()))
-                        if (spec.isInpaintModel()) Badge(stringResource(R.string.mb_kind_inpaint), MaterialTheme.colorScheme.primary)
-                        // ⭐ What a Swap conversion takes per render ([ModelFeatures]) — what its node offers.
-                        if (spec.family == Family.SD15_SWAP || spec.family == Family.SDXL_SWAP) {
-                            if (ModelFeatures.LORA in spec.featureSet) Badge("LoRA")
-                            if (ModelFeatures.CONTROLNET in spec.featureSet) Badge(stringResource(R.string.cn_label))
-                            if (ModelFeatures.IP_ADAPTER in spec.featureSet) Badge(stringResource(R.string.ip_label))
-                        }
-                        if (spec.isCustom && !row.fromLocalDream) Badge(stringResource(R.string.mb_sub_imported))
-                        // ⭐ An import running the built-in's 8-step LoRA ([com.abrah.nightmare.CustomModels.mossSpeedOn]).
-                        if (spec.isCustom && spec.ownLora != null) Badge(stringResource(R.string.mb_badge_8steps), MaterialTheme.colorScheme.primary)
-                        // ⭐ Converted by a community member, hosted on their page ([ModelCatalog.communityModels]).
-                        if (spec.community) Badge(stringResource(R.string.mb_sub_community), MaterialTheme.colorScheme.tertiary)
-                        // ⭐ MiniMax-H3-Image's licence asks for its name on the product, as H3's video card shows H3's.
-                        if (spec.family == com.abrah.nightmare.Family.H3IMAGE) Badge(stringResource(R.string.mb_powered_h3img))
-                        if (row.fromLocalDream) Badge(stringResource(R.string.mb_local_dream), MaterialTheme.colorScheme.tertiary)
-                    }
-                }
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = CARD_TOP_MENU, bottom = if (why == null) 12.dp else 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    row.name ?: spec.label,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (dim) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp).padding(vertical = 8.dp),
+                )
                 ModelMenu(row, busy, onInstall, onDelete, onRename, onTestNpu, onToggleSpeed, onRunOn)
+            }
+            FlowRow(
+                Modifier.padding(end = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Badge(spec.family.label, familyColor(spec.family))
+                Badge("${spec.native.width}×${spec.native.height}")
+                // ⭐ NPU, GPU or CPU on this phone ([routeOf]).
+                // ⚠ Not where it cannot run: "NPU INT8" stood on a card under "Not for this phone" (GitHub #226).
+                if (!row.unsupported()) Badge(routeOf(spec, com.abrah.nightmare.DeviceProbe.caps()))
+                if (spec.isInpaintModel()) Badge(stringResource(R.string.mb_kind_inpaint), MaterialTheme.colorScheme.primary)
+                // ⭐ What a Swap conversion takes per render ([ModelFeatures]) — what its node offers.
+                if (spec.family == Family.SD15_SWAP || spec.family == Family.SDXL_SWAP) {
+                    if (ModelFeatures.LORA in spec.featureSet) Badge("LoRA")
+                    if (ModelFeatures.CONTROLNET in spec.featureSet) Badge(stringResource(R.string.cn_label))
+                    if (ModelFeatures.IP_ADAPTER in spec.featureSet) Badge(stringResource(R.string.ip_label))
+                }
+                if (spec.isCustom && !row.fromLocalDream) Badge(stringResource(R.string.mb_sub_imported))
+                // ⭐ An import running the built-in's 8-step LoRA ([com.abrah.nightmare.CustomModels.mossSpeedOn]).
+                if (spec.isCustom && spec.ownLora != null) Badge(stringResource(R.string.mb_badge_8steps), MaterialTheme.colorScheme.primary)
+                // ⭐ Converted by a community member, hosted on their page ([ModelCatalog.communityModels]).
+                if (spec.community) Badge(stringResource(R.string.mb_sub_community), MaterialTheme.colorScheme.tertiary)
+                // ⭐ MiniMax-H3-Image's licence asks for its name on the product, as H3's video card shows H3's.
+                if (spec.family == com.abrah.nightmare.Family.H3IMAGE) Badge(stringResource(R.string.mb_powered_h3img))
+                if (row.fromLocalDream) Badge(stringResource(R.string.mb_local_dream), MaterialTheme.colorScheme.tertiary)
             }
             Row(
                 Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -1120,22 +1122,16 @@ internal fun AddonCard(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
-        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = if (why == null) 12.dp else 4.dp)) {
-            // ⭐ No empty slot where a card has no ⋮: its (i) ends where its Download button ends.
-            val menu = (installed || partial) && progress == null
-            Row(verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f).padding(end = if (menu) 8.dp else 0.dp)) {
-                    // ⭐ What it is, behind the (i) (the user, 2026-12-28: "huge text like this is annoying").
-                    val about = detail?.takeIf { it.isNotBlank() }
-                    NameWithInfo(title, about, enabled = unsupportedNote == null, style = MaterialTheme.typography.titleMedium, column = true)
-                    if (badges.isNotEmpty()) {
-                        FlowRow(
-                            Modifier.padding(top = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) { badges.forEach { Badge(it) } }
-                    }
-                }
+        // ⭐ No empty slot where a card has no ⋮: its (i) ends where its Download button ends.
+        val menu = (installed || partial) && progress == null
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = if (menu) CARD_TOP_MENU else 12.dp, bottom = if (why == null) 12.dp else 4.dp)) {
+            // ⭐ Name, (i) and ⋮ on one line, whatever the name's height (measured on the S25: the ⋮ hung 8 dp under the (i)).
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // ⭐ What it is, behind the (i) (the user, 2026-12-28: "huge text like this is annoying").
+                NameWithInfo(
+                    title, detail, if (menu) Modifier.weight(1f).padding(end = 8.dp).padding(vertical = 8.dp) else Modifier.weight(1f), enabled = unsupportedNote == null,
+                    style = MaterialTheme.typography.titleMedium, column = true,
+                )
                 if (menu) {
                     DeleteMenu(busy = busy, onDelete = onDelete) { close ->
                         if (runOn != null) RunOnMenuItem(runOn, enabled = !busy) { close(); onRunOn(runOn) }
@@ -1143,6 +1139,11 @@ internal fun AddonCard(
                     }
                 }
             }
+            if (badges.isNotEmpty()) FlowRow(
+                Modifier.padding(top = if (menu) 0.dp else 6.dp, end = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) { badges.forEach { Badge(it) } }
             // ⭐ Over the status and its button, across the whole card: beside the button a line became seven on a 320dp phone.
             listOfNotNull(unsupportedNote ?: note, terms?.takeIf { !installed && onInstall != null }).forEach {
                 Text(
