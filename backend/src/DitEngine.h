@@ -324,6 +324,33 @@ int dit_engine_finished_at(void);
 typedef bool (*dit_engine_finish_fn)(void);
 typedef int (*dit_engine_finished_at_fn)(void);
 
+// nightmare (dit/310): Kandinsky ImageSR 2.0, a picture made sharper at its own size or 2 or 4 times it. A symbol of its own, as
+// the two above and for the same reason. size: sizeof(dit_restore_params) of the caller, so that fields can be added at the end.
+typedef struct {
+  uint32_t size;
+  const char *model_path;
+  const char *vae_path;
+  int tiny_vae;          // vae_path is taef1, not FLUX.1's
+  const uint8_t *rgb;
+  int width;
+  int height;
+  int factor;            // 1, 2 or 4
+  int creativity;        // 0 to 8, 4 is the model's own default
+  int keep_colours;      // the picture's own colours are put back
+  int n_threads;
+  int enable_mmap;
+  const char *backend;   // as in dit_engine_params
+  const char *params_backend;
+  // before each step (every tile is encoded, run and decoded), and once at the end; 0 stops the run
+  int (*on_step)(int done, int total, void *user_data);
+  void *user_data;
+  float max_vram;        // GiB of the model on the accelerator at once; 0 all of it, below 0 what DIT_MAX_VRAM says
+} dit_restore_params;
+
+// 0 and *out_rgb (freed with free_image of the table), 1 failed (last_error(nullptr) says why), 2 stopped by on_step
+int dit_engine_restore(const dit_restore_params *params, uint8_t **out_rgb, int *out_width, int *out_height);
+typedef int (*dit_engine_restore_fn)(const dit_restore_params *, uint8_t **, int *, int *);
+
 #ifdef __cplusplus
 }
 #endif

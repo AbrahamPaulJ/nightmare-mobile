@@ -1,8 +1,10 @@
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
@@ -857,6 +859,79 @@ static std::vector<uint8_t> ggmlUpscale(const std::vector<uint8_t> &rgb, int w, 
   *out_w = ow;
   *out_h = oh;
   *factor = f;
+  return v;
+}
+
+// nightmare (061): Kandinsky ImageSR 2.0 (engine patch dit/310), a diffusion upscaler that works for a minute or more: how far it
+// is, for GET /upscale_progress. Every tile is encoded, run and decoded, and each of those is a step.
+static std::atomic<int> g_restore_done{0}, g_restore_total{0};
+
+// Bytes the phone can give now, as Android counts it; 0 when it cannot be read.
+static uint64_t memAvailable() {
+  std::ifstream f("/proc/meminfo");
+  std::string key, unit;
+  uint64_t kb = 0;
+  while (f >> key >> kb >> unit)
+    if (key == "MemAvailable:") return kb * 1024;
+  return 0;
+}
+
+// The model stays whole in memory when the phone has room for it, else 1 GiB of it at a time. ⚠ Read for every picture: what is free
+// changes with the other apps. Measured on the S25 Ultra with the 2.1 GB Flash: whole it takes 2.2 GB of what was free, at 1 GiB
+// 1.3 GB, and at 2 GiB as much as whole. KEEP_FREE is what stays for Android and the other apps.
+static float restoreMaxVram(const std::string &model) {
+  constexpr uint64_t KEEP_FREE = 2200ull << 20;
+  std::error_code ec;
+  const auto size = std::filesystem::file_size(model, ec);
+  const uint64_t free = memAvailable();
+  const bool whole = !ec && free >= size + KEEP_FREE;
+  QNN_INFO("restore: %llu MB free, the model %s", (unsigned long long)(free >> 20), whole ? "stays in memory" : "1 GiB at a time");
+  return whole ? 0.f : 1.f;
+}
+
+static std::vector<uint8_t> restoreWithEngine(const std::vector<uint8_t> &rgb, int w, int h, const std::string &model,
+                                              const std::string &device, int factor, const std::function<bool()> &gone,
+                                              int *out_w, int *out_h) {
+  void *handle = dlopen(g_dit_engine_path.c_str(), RTLD_NOW | RTLD_LOCAL);
+  if (!handle) throw std::runtime_error(std::string("cannot load the DiT engine: ") + dlerror());
+  auto restore = reinterpret_cast<dit_engine_restore_fn>(dlsym(handle, "dit_engine_restore"));
+  auto get_api = reinterpret_cast<dit_engine_get_api_fn>(dlsym(handle, "dit_engine_get_api"));
+  const dit_engine_api *api = get_api ? get_api(DIT_ENGINE_ABI_VERSION) : nullptr;
+  if (!api && get_api) api = get_api(DIT_ENGINE_ABI_OLDEST);
+  if (!restore || !api) throw std::runtime_error("the installed DiT engine is too old for this upscaler");
+  // The small decoder (taef1) lies beside the model.
+  const std::string vae = (std::filesystem::path(model).parent_path() / "taef1.safetensors").string();
+  dit_restore_params p{};
+  p.size = sizeof(p);
+  p.model_path = model.c_str();
+  p.vae_path = vae.c_str();
+  p.tiny_vae = 1;
+  p.rgb = rgb.data();
+  p.width = w;
+  p.height = h;
+  p.factor = factor;
+  p.creativity = 4;
+  p.keep_colours = 1;
+  p.n_threads = 4;
+  p.enable_mmap = 1;
+  p.backend = device.c_str();
+  p.params_backend = "all=disk";
+  p.max_vram = restoreMaxVram(model);
+  g_restore_done = 0;
+  g_restore_total = 0;
+  p.on_step = [](int done, int total, void *user) -> int {
+    g_restore_done = done;
+    g_restore_total = total;
+    return (*static_cast<const std::function<bool()> *>(user))() ? 0 : 1;
+  };
+  p.user_data = const_cast<std::function<bool()> *>(&gone);
+  uint8_t *out = nullptr;
+  const int result = restore(&p, &out, out_w, out_h);
+  g_restore_total = 0;
+  if (result == 2) throw std::runtime_error("upscale cancelled");
+  if (result != 0 || !out) throw std::runtime_error(std::string("upscale failed: ") + api->last_error(nullptr));
+  std::vector<uint8_t> v(out, out + static_cast<size_t>(*out_w) * *out_h * 3);
+  api->free_image(out);
   return v;
 }
 
@@ -1885,6 +1960,7 @@ static void registerUpscaleEndpoint(httplib::Server &svr) {
       }
       // nightmare (054): an imported ESRGAN, run by the DiT engine.
       bool is_ggml_model = false;
+      bool is_restore_model = false;  // nightmare (061): Kandinsky ImageSR
       {
         std::string lower = upscaler_path;
         std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
@@ -1892,7 +1968,9 @@ static void registerUpscaleEndpoint(httplib::Server &svr) {
           const size_t n = std::strlen(s);
           return lower.size() >= n && lower.compare(lower.size() - n, n, s) == 0;
         };
-        is_ggml_model = ends(".pth") || ends(".safetensors");      }
+        is_ggml_model = ends(".pth") || ends(".safetensors");
+        is_restore_model = ends(".gguf");
+      }
 
       QNN_INFO("Binary upscale request: %dx%d, upscaler: %s, type: %s%s",
                original_width, original_height, upscaler_path.c_str(),
@@ -1914,7 +1992,8 @@ static void registerUpscaleEndpoint(httplib::Server &svr) {
       int process_height = original_height;
       std::vector<uint8_t> process_image = image_data;
 
-      if (std::min(original_width, original_height) < min_size) {
+      // nightmare (061): the diffusion upscaler takes any size (a small picture goes on with its last row and column).
+      if (!is_restore_model && std::min(original_width, original_height) < min_size) {
         QNN_INFO("Image too small (%dx%d), resizing to min edge %d",
                  original_width, original_height, min_size);
         process_image =
@@ -1935,7 +2014,17 @@ static void registerUpscaleEndpoint(httplib::Server &svr) {
       int factor = 4;
       std::vector<uint8_t> ggml_rgb;
 
-      if (is_ggml_model) {
+      if (is_restore_model) {
+        // ⚠ Not on the CPU by itself: a picture would take hours there. The app opens it in an upscale-only process.
+        const std::string device = req.has_header("X-Upscaler-Device") ? req.get_header_value("X-Upscaler-Device") : "HTP0";
+        if (!g_dit_process && device != "CPU")
+          throw std::runtime_error("this upscaler needs a process of its own, and this one holds a model on the NPU");
+        factor = req.has_header("X-Upscaler-Factor") ? std::stoi(req.get_header_value("X-Upscaler-Factor")) : 4;
+        if (factor != 1 && factor != 2 && factor != 4) throw std::invalid_argument("X-Upscaler-Factor must be 1, 2 or 4");
+        int ow = 0, oh = 0;
+        ggml_rgb = restoreWithEngine(process_image, process_width, process_height, upscaler_path, device, factor,
+                                     req.is_connection_closed, &ow, &oh);
+      } else if (is_ggml_model) {
         const std::string device = req.has_header("X-Upscaler-Device")
                                        ? req.get_header_value("X-Upscaler-Device")
                                        : (g_dit_process ? "HTP0" : "CPU");
@@ -1986,7 +2075,7 @@ static void registerUpscaleEndpoint(httplib::Server &svr) {
       int final_width = original_width * factor;
       int final_height = original_height * factor;
       std::vector<uint8_t> final_rgb =
-          is_ggml_model ? std::move(ggml_rgb) : std::vector<uint8_t>(upscaled.begin(), upscaled.end());
+          is_ggml_model || is_restore_model ? std::move(ggml_rgb) : std::vector<uint8_t>(upscaled.begin(), upscaled.end());
 
       if (upscaled_width != final_width || upscaled_height != final_height) {
         QNN_INFO("Resizing output from %dx%d to %dx%d", upscaled_width,
@@ -2041,6 +2130,14 @@ static void registerUpscaleEndpoint(httplib::Server &svr) {
       res.status = 500;
       res.set_content(err.dump(), "application/json");
     }
+  });
+}
+
+// nightmare (061): the steps of the diffusion upscaler at work; total 0 = none is.
+static void registerUpscaleProgress(httplib::Server &svr) {
+  svr.Get("/upscale_progress", [](const httplib::Request &, httplib::Response &res) {
+    nlohmann::json j = {{"done", g_restore_done.load()}, {"total", g_restore_total.load()}};
+    res.set_content(j.dump(), "application/json");
   });
 }
 
@@ -2255,6 +2352,7 @@ int main(int argc, char **argv) {
     registerVideoEndpoint(svr, static_cast<PipelineDit *>(pipeline.get()),
                           g_generation_mutex);
   registerUpscaleEndpoint(svr);
+  registerUpscaleProgress(svr);
   // Wan has no tokenizer in the core (its umT5 one is inside the engine).
   if (text_encoder && !opts.isVideo())
     registerTokenizeEndpoint(svr, text_encoder.get());
