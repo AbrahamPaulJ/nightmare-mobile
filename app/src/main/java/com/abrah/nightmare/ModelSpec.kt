@@ -1288,7 +1288,8 @@ data class ModelSpec(
      */
     fun wanted(name: String): Boolean =
         name in requiredFiles || name == "vae_encoder.bin" || name.endsWith(".patch") ||
-            name == IpAdapter.TARGETS_FILE || name == ModelFeatures.FILE
+            // ⚠ An empty file: without it a v-prediction model is run as an ordinary one and draws noise.
+            name == IpAdapter.TARGETS_FILE || name == ModelFeatures.FILE || name == BackendProcess.V_PRED_MARKER
 
     fun installed(context: Context): Boolean = missing(context).isEmpty()
 

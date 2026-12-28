@@ -806,6 +806,10 @@ object ModelCatalog {
     /** ⚠ AnythingV5 and CuteYukiMix share it upstream; QteaMix does NOT (it is chibi). */
     private const val P_ANIME_GIRL =
         "masterpiece, best quality, 1girl, solo, cute, white hair,"
+    /** ⚠ Shared by the two made for portraits of people. */
+    private const val P_PORTRAIT =
+        "RAW photo, best quality, realistic, photo-realistic, masterpiece, " +
+            "1girl, upper body, facing front, portrait, white shirt"
     private const val P_QTEA =
         "chibi, best quality, 1girl, solo, cute, pink hair,"
 
@@ -1172,8 +1176,7 @@ object ModelCatalog {
         sd15(
             "chilloutmix", "ChilloutMix", "ChilloutMix",
             1_069_856_038L, 1_073_617_353L, 1_007_485_231L,
-            prompt = "RAW photo, best quality, realistic, photo-realistic, masterpiece, " +
-                "1girl, upper body, facing front, portrait, white shirt",
+            prompt = P_PORTRAIT,
             negative = NEG_CHILLOUT,
         ),
         sd15(
@@ -1186,6 +1189,23 @@ object ModelCatalog {
             1_056_615_116L, 1_061_160_208L, 995_347_176L,
             prompt = P_QTEA, negative = NEG_ANIME,
         ),
+        // ⭐ A model with numbers of its own has its maker's: steps, CFG and sampler from their page (docs/MODELS.md).
+        // ⭐ The rest of his repository (Abraham, 2026-12-29), by name. ⚠ The first graph sizes a file brings are read from its patches.
+        sd15("counterfeitv30", "Counterfeit v3.0", "counterfeitV30", 1_034_414_820L, 1_034_536_350L, 1_157_039_313L, prompt = P_ANIME_GIRL, negative = NEG_ANIME),
+        sd15("crosskemono25", "CrossKemono 2.5", "CrossKemono2.5", 1_068_054_709L, 1_072_385_058L, 1_006_705_044L, prompt = P_ANIME_GIRL, negative = NEG_ANIME),
+        sd15("darksushiv4", "Dark Sushi v4", "DarkSushiV4", 1_033_065_066L, 1_033_284_420L, 1_157_705_057L, prompt = P_ANIME_GIRL, negative = NEG_ANIME),
+        sd15("dreamshaperv8", "DreamShaper v8", "DreamShaperV8", 1_032_290_626L, 1_032_481_706L, 1_154_529_244L, prompt = Family.SD15.prompt, negative = Family.SD15.negative),
+        sd15("hyperspirev5", "HyperSpire v5", "HyperSpireV5", 1_067_653_544L, 1_071_984_420L, 1_005_874_378L, prompt = P_ANIME_GIRL, negative = NEG_ANIME).copy(steps = 10, cfg = 4.0, scheduler = "dpm_sde"),
+        sd15("majicmixrealisticv7", "majicMIX realistic v7", "MajicmixRealisticV7", 1_055_975_131L, 1_059_073_569L, 993_001_718L, prompt = P_PORTRAIT, negative = NEG_CHILLOUT).copy(steps = 25, scheduler = "euler"),
+        sd15("meinamixv12", "MeinaMix v12", "MeinaMixV12", 1_031_765_133L, 1_032_314_916L, 1_156_786_441L, prompt = P_ANIME_GIRL, negative = NEG_ANIME),
+        sd15("mistoonanimev3", "MistoonAnime v3", "MistoonAnimeV3", 1_052_577_511L, 1_057_071_590L, 990_892_974L, prompt = P_ANIME_GIRL, negative = NEG_ANIME),
+        sd15("naianimev2", "NAI Anime v2", "NaiAnimeV2", 1_052_105_518L, 1_055_448_913L, 989_892_898L, prompt = P_ANIME_GIRL, negative = NEG_ANIME),
+        sd15("neverendingdreamv122", "NeverEnding Dream v1.22", "NeverEndingDreamV122", 1_031_689_930L, 1_032_366_907L, 1_156_937_629L, prompt = Family.SD15.prompt, negative = Family.SD15.negative),
+        sd15("realisianv6", "Realisian v6", "RealisianV6", 1_043_759_055L, 1_044_639_038L, 1_166_389_677L, prompt = P_ABSOLUTE, negative = NEG_ABSOLUTE).copy(steps = 12, cfg = 3.0, scheduler = "dpmpp_sde_karras"),
+        sd15("realisticvisionhyper", "Realistic Vision Hyper", "RealisticVisionHyper", 1_068_141_522L, 1_072_234_959L, 1_005_957_458L, prompt = P_ABSOLUTE, negative = NEG_ABSOLUTE).copy(steps = 6, cfg = 1.5, scheduler = "dpmpp_sde_karras"),
+        sd15("superinvinciblev2", "SuperInvincible v2", "superinvinciblev2", 1_032_658_974L, 1_033_102_184L, 1_157_436_046L, prompt = P_ANIME_GIRL, negative = NEG_ANIME),
+        sd15("sweetmixv22flat", "SweetMix v2.2 Flat", "SweetMixV22Flat", 1_032_146_162L, 1_032_689_513L, 1_157_637_084L, prompt = P_ANIME_GIRL, negative = NEG_ANIME),
+        sd15("unstableillusion", "unStable Illusion", "unStableIllusion", 1_069_134_400L, 1_072_504_395L, 1_006_709_026L, prompt = Family.SD15.prompt, negative = Family.SD15.negative),
     )
 
     // ---- SDXL ------------------------------------------------------------
@@ -1267,12 +1287,11 @@ object ModelCatalog {
         lowram = true,
     )
 
-    /**
-     * ⚠ A curated spread rather than all 46 in the repo — each is ~3.7 GB, and
-     * the list is only useful if a user can tell the entries apart. These are
-     * DreamUI's own ten, in its order. Adding another is one line: id, label,
-     * filename, byte size from the HF listing.
-     */
+    /** ⭐ One with DMD2 merged in: LCM, 8 steps, CFG 1, as the `config.json` in each of his archives says. */
+    private fun sdxlDmd(id: String, label: String, archive: String, bytes: Long, prompt: String = P_SDXL, negative: String = NEG_GENERAL) =
+        sdxl(id, label, archive, bytes, prompt, negative).copy(scheduler = "lcm", steps = 8, cfg = 1.0)
+
+    /** ⚠ All 46 of the repo (Abraham, 2026-12-29); the first ten are DreamUI's, in its order. */
     val sdxlModels: List<ModelSpec> = listOf(
         sdxl("sdxl_base", "SDXL Base 1.0", "sdxl_base_qnn2.28$SDXL_TIER.zip", 3_753_226_114L),
         sdxl("sdxl_dreamshaper", "DreamShaper XL", "dreamshaper_qnn2.28$SDXL_TIER.zip", 3_753_755_544L),
@@ -1292,6 +1311,43 @@ object ModelCatalog {
         sdxl("sdxl_animagine", "Animagine v4", "animagine_v4_qnn2.28$SDXL_TIER.zip", 3_752_469_362L),
         sdxl("sdxl_pony", "Pony Diffusion v6 XL", "ponydiffusion_v6xl_qnn2.28$SDXL_TIER.zip", 3_725_876_252L),
         sdxl("sdxl_novaanime", "NovaAnime v19", "novaanime_v19_qnn2.28$SDXL_TIER.zip", 3_732_162_768L),
+        // ⭐ The rest of his repository (Abraham, 2026-12-29), by name.
+        sdxl("sdxl_anikawa_v4", "AniKawa v4", "anikawa_v4_qnn2.28$SDXL_TIER.zip", 3_729_112_783L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME).copy(steps = 28),
+        sdxl("sdxl_chenkinnoob_v05", "ChenkinNoob v0.5", "chenkinnoob_v0.5_qnn2.28$SDXL_TIER.zip", 3_448_038_228L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME).copy(steps = 28, cfg = 5.5, scheduler = "euler_a"),
+        sdxlDmd("sdxl_chenkinnoob_v05_dmd2", "ChenkinNoob v0.5 DMD2", "chenkinnoob_v0.5_dmd2_qnn2.28$SDXL_TIER.zip", 3_456_740_577L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME),
+        sdxl("sdxl_counterfeit_v25", "CounterfeitXL v2.5", "counterfeit_v2.5_qnn2.28$SDXL_TIER.zip", 3_750_506_037L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME),
+        sdxlDmd("sdxl_cyber_realistic_v10_dmd2", "CyberRealistic v10 DMD2", "cyber_realistic_v10_dmd2_qnn2.28$SDXL_TIER.zip", 3_745_395_451L, prompt = P_CYBERREALISTIC),
+        sdxl("sdxl_furrytoonmix_v3", "FurryToonMix v3", "furrytoonmix_v3_qnn2.28$SDXL_TIER.zip", 3_728_917_179L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME),
+        sdxl("sdxl_gonzalomo_v7", "GonzaLomo v7", "gonzalomo_v7_qnn2.28$SDXL_TIER.zip", 3_748_103_946L).copy(steps = 25, cfg = 4.0, scheduler = "dpm_sde"),
+        sdxlDmd("sdxl_gonzalomo_v7_dmd2", "GonzaLomo v7 DMD2", "gonzalomo_v7_dmd2_qnn2.28$SDXL_TIER.zip", 3_746_696_804L),
+        sdxl("sdxl_illustrij_v21", "illustriJ v21", "illustrij_v21_qnn2.28$SDXL_TIER.zip", 3_716_099_909L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME).copy(cfg = 5.0),
+        sdxlDmd("sdxl_illustrious_v16_dmd2", "Illustrious v16 DMD2", "illustrious_v16_dmd2_qnn2.28$SDXL_TIER.zip", 3_722_127_035L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME),
+        sdxl("sdxl_illustrious_v17", "Illustrious v17", "illustrious_v17_qnn2.28$SDXL_TIER.zip", 3_723_557_978L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME).copy(steps = 25, cfg = 6.0, scheduler = "euler_a"),
+        sdxlDmd("sdxl_illustrious_v17_dmd2", "Illustrious v17 DMD2", "illustrious_v17_dmd2_qnn2.28$SDXL_TIER.zip", 3_720_464_362L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME),
+        sdxl("sdxl_intorealism_ultra_v11", "IntoRealism Ultra v11", "intorealism_ultra_v11_qnn2.28$SDXL_TIER.zip", 3_745_911_651L).copy(steps = 10, cfg = 1.5, scheduler = "euler_a_karras"),
+        sdxlDmd("sdxl_juggernaut_dmd2", "Juggernaut XL DMD2", "juggernaut_dmd2_qnn2.28$SDXL_TIER.zip", 3_748_655_389L),
+        sdxl("sdxl_lemonsugarmix_v3", "LemonSugarMix v3", "lemonsugarmix_v3_qnn2.28$SDXL_TIER.zip", 3_722_930_867L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME),
+        sdxl("sdxl_miaomiao_harem_v2", "MiaoMiao Harem v2", "miaomiao_harem_v2_qnn2.28$SDXL_TIER.zip", 3_445_585_440L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME).copy(steps = 30, cfg = 5.0, scheduler = "euler_a_exponential"),
+        sdxl("sdxl_miaomiao_realskin_v14", "MiaoMiao RealSkin v1.4", "miaomiao_realskin_v1.4_qnn2.28$SDXL_TIER.zip", 3_461_578_277L, prompt = P_ILLUSTRIOUS).copy(steps = 30, cfg = 5.0, scheduler = "euler_a_exponential"),
+        sdxl("sdxl_noobai_vpred", "NoobAI v-pred", "noobai_vpred_qnn2.28$SDXL_TIER.zip", 3_443_971_931L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME).copy(steps = 28, cfg = 5.0, scheduler = "euler"),
+        sdxl("sdxl_nova_orange_rex_v1", "Nova Orange Rex v1", "nova_orange_rex_v1_qnn2.28$SDXL_TIER.zip", 3_723_477_809L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME).copy(steps = 25, cfg = 4.0, scheduler = "euler_a"),
+        sdxl("sdxl_novaanime_v18", "NovaAnime v18", "novaanime_v18_qnn2.28$SDXL_TIER.zip", 3_724_396_542L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME).copy(steps = 25, cfg = 5.0, scheduler = "euler_a"),
+        sdxlDmd("sdxl_novaanime_v19_dmd2", "NovaAnime v19 DMD2", "novaanime_v19_dmd2_qnn2.28$SDXL_TIER.zip", 3_733_213_121L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME),
+        sdxl("sdxl_novafurry_v18", "NovaFurry v18", "novafurry_v18_qnn2.28$SDXL_TIER.zip", 3_724_017_895L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME).copy(steps = 25, cfg = 4.0, scheduler = "euler_a"),
+        sdxl("sdxl_perfect_deliberate_v9", "Perfect Deliberate v9", "perfect_deliberate_v9_qnn2.28$SDXL_TIER.zip", 3_724_959_205L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME).copy(steps = 25, cfg = 6.0, scheduler = "euler_a"),
+        sdxl("sdxl_perfection_realistic_v8", "Perfection Realistic v8", "perfection_realistic_v8_qnn2.28$SDXL_TIER.zip", 3_735_902_139L, prompt = P_ILLUSTRIOUS).copy(steps = 24, cfg = 4.0, scheduler = "dpm3_sde"),
+        sdxl("sdxl_pppanimix_v20", "PPP AniMix v20", "pppanimix_v20_qnn2.28$SDXL_TIER.zip", 3_731_176_662L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME),
+        sdxl("sdxl_prefect_illustrious_v8", "Prefect Illustrious v8", "prefect_illustrious_v8_qnn2.28$SDXL_TIER.zip", 3_732_606_258L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME).copy(steps = 25, cfg = 5.5, scheduler = "euler_a"),
+        sdxl("sdxl_raehoshi_v10", "Raehoshi v10", "raehoshi_v10_qnn2.28$SDXL_TIER.zip", 3_737_860_487L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME).copy(steps = 25, cfg = 6.0, scheduler = "euler_a"),
+        sdxlDmd("sdxl_raehoshi_v10_dmd2", "Raehoshi v10 DMD2", "raehoshi_v10_dmd2_qnn2.28$SDXL_TIER.zip", 3_739_505_928L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME),
+        sdxlDmd("sdxl_realvis_xl_v5_dmd2", "RealVis XL v5 DMD2", "realvis_xl_v5_dmd2_qnn2.28$SDXL_TIER.zip", 3_504_486_107L),
+        sdxl("sdxl_reed_xxx_v14", "Reed XXX v14", "reed_xxx_v14_qnn2.28$SDXL_TIER.zip", 3_727_643_206L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME).copy(mature = true, steps = 30, cfg = 7.0, scheduler = "euler_a"),
+        sdxl("sdxl_rin_anime_blend_v4", "Rin Anime Blend v4", "rin_anime_blend_v4_qnn2.28$SDXL_TIER.zip", 3_727_548_766L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME).copy(steps = 25, cfg = 5.0, scheduler = "euler_a"),
+        sdxl("sdxl_rin_animepopcute_v4", "Rin AnimePopCute v4", "rin_animepopcute_v4_qnn2.28$SDXL_TIER.zip", 3_735_458_342L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME).copy(steps = 25, cfg = 5.0, scheduler = "euler_a"),
+        sdxlDmd("sdxl_rin_animepopcute_v4_dmd2", "Rin AnimePopCute v4 DMD2", "rin_animepopcute_v4_dmd2_qnn2.28$SDXL_TIER.zip", 3_736_410_551L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME),
+        sdxl("sdxl_rin_featherfall_v4", "Rin Featherfall v4", "rin_featherfall_v4_qnn2.28$SDXL_TIER.zip", 3_736_269_305L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME).copy(steps = 25, cfg = 5.0, scheduler = "euler_a"),
+        sdxl("sdxl_rin_flanime_v4", "Rin Flanime v4", "rin_flanime_v4_qnn2.28$SDXL_TIER.zip", 3_734_846_226L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME).copy(steps = 25, cfg = 5.0, scheduler = "euler_a"),
+        sdxlDmd("sdxl_rin_flanime_v4_dmd2", "Rin Flanime v4 DMD2", "rin_flanime_v4_dmd2_qnn2.28$SDXL_TIER.zip", 3_735_667_929L, prompt = P_ILLUSTRIOUS, negative = NEG_ANIME),
     )
 
     /**

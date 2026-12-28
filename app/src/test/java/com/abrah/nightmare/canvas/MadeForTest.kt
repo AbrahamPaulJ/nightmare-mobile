@@ -45,6 +45,21 @@ class MadeForTest {
         assertNull("no number yet", says("krea2_turbo", "steps", ""))
     }
 
+    /** ⭐ A range from the maker's page, CFG over 1 too. */
+    @Test
+    fun theMakersRangeIsSilentInside() {
+        val m = "sdxl_intorealism_ultra_v11"
+        for (n in listOf("6", "10", "12")) assertNull(n, says(m, "steps", n))
+        assertEquals(6.0 to 12.0, says(m, "steps", "25"))
+        for (n in listOf("1.5", "2.0")) assertNull(n, says(m, "cfg", n))
+        assertEquals(1.5 to 2.0, says(m, "cfg", "7.5"))
+        assertEquals("one with DMD2, from its archive", 8.0 to 8.0, says("sdxl_juggernaut_dmd2", "steps", "25"))
+        assertNull("its page allows 30 steps too", says("hyperspirev5", "steps", "30"))
+        assertNull("no speed-up inside", says("realisianv6", "steps", "30"))
+        // What the app sets by itself never gets the line.
+        for (spec in ModelCatalog.builtIn) for ((k, v) in listOf("steps" to "${spec.steps}", "cfg" to "${spec.cfg}")) assertNull("${spec.id} $k", madeFor(spec, k, v))
+    }
+
     /** ⚠ Where any number is a matter of taste nothing is said. */
     @Test
     fun ordinaryModelsAreLeftAlone() {
@@ -60,6 +75,7 @@ class MadeForTest {
                 for ((type, id, knob, v) in listOf(
                     listOf(SdSampler.MOSS.name, MossModes.FOUR, "steps", "4"), listOf(SdSampler.MOSS.name, MossModes.FOUR, "steps", "20"), listOf(SdSampler.MOSS.name, MossModes.FOUR, "cfg", "3.0"),
                     listOf(SdSampler.MOSS.name, MossModes.SIX, "steps", "4"), listOf(SdSampler.KREA2.name, "krea2_turbo", "steps", "20"),
+                    listOf(SdSampler.SDXL.name, "sdxl_intorealism_ultra_v11", "cfg", "7.5"),
                 )) Column {
                     SliderRow(NODE_TYPES.getValue(type).widgets.first { it.name == knob }, v, {})
                     madeFor(ModelCatalog.byId(id), knob, v)?.let { MadeForLine(it) }

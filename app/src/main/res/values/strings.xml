@@ -1195,6 +1195,8 @@
     <string name="upscaler_ultrasharp_about">4x-UltraSharp by Kim2091, the full model: lots of detail, keeps texture. Photos and art.</string>
     <string name="upscaler_winky_label">Winky 4x</string>
     <string name="upscaler_winky_about">WinkyUpscaler 2 Detailed by zyromay: natural skin, hair and leaves. Photos.</string>
+    <string name="upscaler_kandinsky_label">Kandinsky 4x</string>
+    <string name="upscaler_kandinsky_about">Kandinsky ImageSR 2.0 Flash: redraws skin, hair and fine detail. Takes a minute or more. Photos and art.</string>
     <string name="upscaler_choice_title">Upscale buttons</string>
     <string name="upscaler_choice_note">The model behind the Realistic and Anime buttons, wherever you upscale. One not on the phone yet shows a Download button in the upscale window.</string>
     <string name="upscaler_choice_realistic">Realistic upscaler</string>
@@ -2011,9 +2013,9 @@
     <string name="mode_full_detail">The original, no speed-up LoRA. About 8 minutes for a 1024x1024 picture on an 8 Elite.</string>
     <string name="moss_update_note">Update: cleaner detail and the full model, 50 steps. %1$s</string>
     <string name="mode_fast">4-step model, Fast</string>
-    <string name="mode_fast_detail" formatted="false">About 10 % quicker, with a file of its own.</string>
+    <string name="mode_fast_detail" formatted="false">About 10 % quicker than the 4-step model.</string>
     <string name="mode_full_bar">Full model</string>
-    <string name="steps_from_to">%1$d to %2$d</string>
+    <string name="steps_from_to">%1$s to %2$s</string>
     <string name="recommended_for">Recommended for %1$s: %2$s</string>
     <string name="recommended_4_step">Recommended for the 4-step model: %1$s</string>
     <string name="recommended_8_step">Recommended for the 6 to 8-step model: %1$s</string>

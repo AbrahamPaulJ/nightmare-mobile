@@ -1178,6 +1178,8 @@
 <string name="upscaler_ultrasharp_about">Kim2091 による 4x-UltraSharp のフルモデル: 細部が豊かで質感を残します。写真にもイラストにも。</string>
 <string name="upscaler_winky_label">Winky 4x</string>
 <string name="upscaler_winky_about">zyromay による WinkyUpscaler 2 Detailed: 肌や髪、葉を自然に仕上げます。写真向けです。</string>
+<string name="upscaler_kandinsky_label">Kandinsky 4x</string>
+<string name="upscaler_kandinsky_about">Kandinsky ImageSR 2.0 Flash: 肌や髪、細部を描き直します。1分以上かかります。写真にもイラストにも。</string>
 <string name="upscaler_choice_title">アップスケールボタン</string>
 <string name="upscaler_choice_note">「実写 4x」と「アニメ 4x」ボタンが使うモデルです。どこでアップスケールしても適用されます。端末にまだないモデルは、アップスケール画面にダウンロードボタンが出ます。</string>
 <string name="upscaler_choice_realistic">実写用アップスケーラー</string>
@@ -1991,9 +1993,9 @@
     <string name="mode_full_detail">元のモデルで、高速化 LoRA なし。8 Elite で 1024x1024 の画像1枚に約8分かかります。</string>
     <string name="moss_update_note">更新: 細部がきれいになり、フルモデル（50ステップ）を追加。%1$s</string>
     <string name="mode_fast">4ステップモデル、Fast</string>
-    <string name="mode_fast_detail" formatted="false">約 10 % 速く、専用のファイルを使います。</string>
+    <string name="mode_fast_detail" formatted="false">4ステップモデルより約 10 % 速くなります。</string>
     <string name="mode_full_bar">フルモデル</string>
-    <string name="steps_from_to">%1$d〜%2$d</string>
+    <string name="steps_from_to">%1$s〜%2$s</string>
     <string name="recommended_for">%1$s の推奨値: %2$s</string>
     <string name="recommended_4_step">4ステップモデルの推奨値: %1$s</string>
     <string name="recommended_8_step">6〜8ステップモデルの推奨値: %1$s</string>

@@ -1161,6 +1161,8 @@
     <string name="upscaler_ultrasharp_about">Kim2091의 4x-UltraSharp 전체 모델: 디테일이 풍부하고 질감을 살립니다. 사진과 그림 모두.</string>
     <string name="upscaler_winky_label">Winky 4x</string>
     <string name="upscaler_winky_about">zyromay의 WinkyUpscaler 2 Detailed: 피부, 머리카락, 나뭇잎이 자연스럽습니다. 사진용.</string>
+    <string name="upscaler_kandinsky_label">Kandinsky 4x</string>
+    <string name="upscaler_kandinsky_about">Kandinsky ImageSR 2.0 Flash: 피부, 머리카락, 세밀한 부분을 다시 그립니다. 1분 이상 걸립니다. 사진과 그림 모두.</string>
     <string name="upscaler_choice_title">업스케일 버튼</string>
     <string name="upscaler_choice_note">리얼과 애니 버튼이 쓰는 모델로, 어디서 업스케일하든 적용됩니다. 아직 폰에 없는 모델은 업스케일 창에 다운로드 버튼이 나옵니다.</string>
     <string name="upscaler_choice_realistic">리얼 업스케일러</string>
@@ -1971,9 +1973,9 @@
     <string name="mode_full_detail">원본 모델로, 가속 LoRA를 쓰지 않습니다. 8 Elite에서 1024x1024 그림 한 장에 약 8분 걸립니다.</string>
     <string name="moss_update_note">업데이트: 더 깨끗한 디테일과 전체 모델(50스텝). %1$s</string>
     <string name="mode_fast">4스텝 모델, Fast</string>
-    <string name="mode_fast_detail" formatted="false">약 10 % 빠르고 전용 파일을 씁니다.</string>
+    <string name="mode_fast_detail" formatted="false">4스텝 모델보다 약 10 % 빠릅니다.</string>
     <string name="mode_full_bar">전체 모델</string>
-    <string name="steps_from_to">%1$d~%2$d</string>
+    <string name="steps_from_to">%1$s~%2$s</string>
     <string name="recommended_for">%1$s 권장값: %2$s</string>
     <string name="recommended_4_step">4스텝 모델 권장값: %1$s</string>
     <string name="recommended_8_step">6~8스텝 모델 권장값: %1$s</string>

@@ -1188,6 +1188,8 @@
     <string name="upscaler_ultrasharp_about">4x-UltraSharp от Kim2091, полная модель: много деталей, сохраняет текстуру. Фото и рисунки.</string>
     <string name="upscaler_winky_label">Winky 4x</string>
     <string name="upscaler_winky_about">WinkyUpscaler 2 Detailed от zyromay: естественные кожа, волосы и листва. Для фотографий.</string>
+    <string name="upscaler_kandinsky_label">Kandinsky 4x</string>
+    <string name="upscaler_kandinsky_about">Kandinsky ImageSR 2.0 Flash: заново прорисовывает кожу, волосы и мелкие детали. Занимает минуту или больше. Фото и рисунки.</string>
     <string name="upscaler_choice_title">Кнопки увеличения</string>
     <string name="upscaler_choice_note">Модель за кнопками «Реализм» и «Аниме», где бы вы ни увеличивали. Если её ещё нет на телефоне, в окне увеличения будет кнопка «Скачать».</string>
     <string name="upscaler_choice_realistic">Апскейлер для реализма</string>
@@ -2011,9 +2013,9 @@
     <string name="mode_full_detail">Исходная модель, без LoRA ускорения. Около 8 минут на картинку 1024x1024 на 8 Elite.</string>
     <string name="moss_update_note">Обновление: чище детали и полная модель на 50 шагов. %1$s</string>
     <string name="mode_fast">Модель на 4 шага, Fast</string>
-    <string name="mode_fast_detail" formatted="false">Примерно на 10 % быстрее, с отдельным файлом.</string>
+    <string name="mode_fast_detail" formatted="false">Примерно на 10 % быстрее модели на 4 шага.</string>
     <string name="mode_full_bar">Полная модель</string>
-    <string name="steps_from_to">от %1$d до %2$d</string>
+    <string name="steps_from_to">от %1$s до %2$s</string>
     <string name="recommended_for">Рекомендуется для %1$s: %2$s</string>
     <string name="recommended_4_step">Рекомендуется для модели на 4 шага: %1$s</string>
     <string name="recommended_8_step">Рекомендуется для модели на 6–8 шагов: %1$s</string>

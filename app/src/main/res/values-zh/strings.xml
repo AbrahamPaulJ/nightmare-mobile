@@ -1164,6 +1164,8 @@
     <string name="upscaler_ultrasharp_about">Kim2091 的 4x-UltraSharp 完整版：细节丰富，保留纹理。适合照片和绘画。</string>
     <string name="upscaler_winky_label">Winky 4x</string>
     <string name="upscaler_winky_about">zyromay 的 WinkyUpscaler 2 Detailed：皮肤、头发和树叶更自然。适合照片。</string>
+    <string name="upscaler_kandinsky_label">Kandinsky 4x</string>
+    <string name="upscaler_kandinsky_about">Kandinsky ImageSR 2.0 Flash：重绘皮肤、头发和细节。需要一分钟或更久。适合照片和绘画。</string>
     <string name="upscaler_choice_title">放大按钮</string>
     <string name="upscaler_choice_note">“写实”和“动漫”按钮背后的模型，在任何放大处都生效。尚未下载的模型会在放大窗口里显示下载按钮。</string>
     <string name="upscaler_choice_realistic">写实放大模型</string>
@@ -1977,9 +1979,9 @@
     <string name="mode_full_detail">原版模型，不用加速 LoRA。在 8 Elite 上一张 1024x1024 图片约需 8 分钟。</string>
     <string name="moss_update_note">更新：细节更干净，新增完整模型（50 步）。%1$s</string>
     <string name="mode_fast">4 步模型，Fast</string>
-    <string name="mode_fast_detail" formatted="false">快约 10%，需要单独的文件。</string>
+    <string name="mode_fast_detail" formatted="false">比 4 步模型快约 10%。</string>
     <string name="mode_full_bar">完整模型</string>
-    <string name="steps_from_to">%1$d 到 %2$d</string>
+    <string name="steps_from_to">%1$s 到 %2$s</string>
     <string name="recommended_for">%1$s 推荐值：%2$s</string>
     <string name="recommended_4_step">4 步模型推荐值：%1$s</string>
     <string name="recommended_8_step">6 到 8 步模型推荐值：%1$s</string>

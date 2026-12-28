@@ -17,15 +17,28 @@ internal data class MadeFor(val spec: ModelSpec, val from: Double, val to: Doubl
 private const val FEW_STEPS = 16
 
 /**
+ * ⭐ Steps and CFG as the maker's page gives them, where that is a range or not CFG 1 (docs/MODELS.md). ⚠ Only models with a speed-up inside.
+ * HyperSpire is not here: its page allows it as an ordinary model too, at 30 steps and more.
+ */
+private val MAKERS = mapOf(
+    "realisticvisionhyper" to (4.0..6.0 to 1.5..2.0),
+    "sdxl_intorealism_ultra_v11" to (6.0..12.0 to 1.5..2.0),
+    "sdxl_gonzalomo_v7_dmd2" to (8.0..20.0 to 1.0..2.5),
+)
+
+/**
  * ⚠ Pure: what [spec] is made for on the Steps or CFG slider, while [current] is something else; null when there is nothing to say.
- * ⭐ Only a model made for few steps at CFG 1 (turbo, distilled, DMD2): for the others any number is a matter of taste.
+ * ⭐ Only a model made for few steps (turbo, distilled, DMD2, Hyper): for the others any number is a matter of taste.
  * ⚠ Not an import: what its file is made for is not known.
  */
 internal fun madeFor(spec: ModelSpec?, knob: String, current: String): MadeFor? {
-    if (spec == null || spec.isCustom || spec.steps > FEW_STEPS || spec.cfg != 1.0) return null
+    if (spec == null || spec.isCustom) return null
+    val maker = MAKERS[spec.id]
+    if (maker == null && (spec.steps > FEW_STEPS || spec.cfg != 1.0)) return null
     val good = when (knob) {
-        "cfg" -> 1.0..1.0
+        "cfg" -> maker?.second ?: 1.0..1.0
         "steps" -> when {
+            maker != null -> maker.first
             MossModes.kindOf(spec.id) == MossModes.Kind.SIX -> 6.0..8.0
             spec.id == "nitrofusion2" -> 1.0..2.0
             // ⭐ Anima Turbo's own card: 8 to 12.
@@ -38,12 +51,14 @@ internal fun madeFor(spec: ModelSpec?, knob: String, current: String): MadeFor? 
     return if (now in good) null else MadeFor(spec, good.start, good.endInclusive)
 }
 
+/** 8 and 1.5, never 8.0. */
+private fun plain(v: Double) = if (v == Math.floor(v)) v.toInt().toString() else v.toString()
+
 /** ⭐ "Recommended for the 4-step model: 4", under the slider (Abraham, 2026-12-29). It never blocks. */
 @Composable
 internal fun MadeForLine(made: MadeFor) {
-    val from = made.from.toInt()
-    val to = made.to.toInt()
-    val value = if (from == to) from.toString() else stringResource(R.string.steps_from_to, from, to)
+    val from = plain(made.from)
+    val value = if (made.from == made.to) from else stringResource(R.string.steps_from_to, from, plain(made.to))
     Text(
         when (MossModes.kindOf(made.spec.id)) {
             MossModes.Kind.FOUR, MossModes.Kind.FAST -> stringResource(R.string.recommended_4_step, value)
