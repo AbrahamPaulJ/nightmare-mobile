@@ -300,7 +300,7 @@ data class ModelRow(
     val needsRam: Long = 0,
     /** ⭐ [com.abrah.nightmare.ModelSpec.noHmxOn]: this chip runs it with HMX off; the row says so, ⋮ tests the NPU. */
     val noHmx: Boolean = false,
-    /** ⭐ [com.abrah.nightmare.ModelSpec.npuTestOn]: ⋮ offers Diagnose (Iris too, which keeps HMX). */
+    /** ⭐ [com.abrah.nightmare.ModelSpec.npuTestOn]: ⋮ offers Diagnose. */
     val npuTest: Boolean = false,
     /** ⭐ [com.abrah.nightmare.CustomModels.ramTight] — an import that Android will likely close. */
     val ramTight: Boolean = false,
@@ -1565,7 +1565,6 @@ internal fun backBytes(row: ModelRow?, spec: com.abrah.nightmare.ModelSpec): Lon
 internal fun familyFreeGb(family: Family): String? = when (family) {
     Family.ANIMA -> "9"
     Family.ANIMA_DIT, Family.SDXL -> "7.5"
-    Family.IRIS -> "10"
     else -> null
 }
 
@@ -1603,8 +1602,6 @@ internal fun familyNoteRes(family: Family): Int = when (family) {
         Family.KREA2 -> R.string.models_family_krea
         // ⚠ The 4.2 GB download and the converted 2.3 GB are on disk at once.
         Family.ANIMA_DIT -> R.string.models_family_animadit
-        // ⚠ The 6 GB download and the converted 3.4 GB are on disk at once, like Anima's.
-        Family.IRIS -> R.string.models_family_iris
         // ⚠ Its 9B text encoder makes it a 10 GB download, and it is slow: measured times, said up front.
         Family.MOSS -> R.string.models_family_moss
         // ⚠ The same shape as MOSS: a 10.5 GB download (an 8B encoder) and minutes a picture, said up front.

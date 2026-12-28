@@ -5,7 +5,7 @@ import java.io.IOException
 
 /**
  * ⭐⭐ NSFW-API's NSFW_Wan_1.3b (a Wan 2.1 T2V 1.3B fine-tune, `exp_e14`, BF16 `.safetensors`) → the GGUF the
- * DiT engine runs. Nothing re-hosted: the phone downloads NSFW-API's file and converts it once, like [IrisGguf].
+ * DiT engine runs. Nothing re-hosted: the phone downloads NSFW-API's file and converts it once, like [AnimaGguf].
  *
  * ⭐ Q8_0 for every matrix whose rows are a multiple of 32 (all 306 of the 1.3B's: 1536, 8960, 4096 wide); F32
  * for the rest: 1-D norms and biases, the per-block `modulation` [1, 6, 1536] the engine adds to F32 time

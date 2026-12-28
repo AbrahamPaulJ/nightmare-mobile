@@ -136,13 +136,6 @@ enum class Family(
      */
     ANIMA_DIT("Anima DiT", GP_ANIMA, GP_ANIMA_NEG, "animadit", dit = true),
     /**
-     * ⭐⭐ **Iris 3B Turbo** on the DiT engine (`docs/IRIS.md`, engine `dit/022`): a pixel-space
-     * model, so NO VAE, the Qwen3-VL-4B text encoder Krea 2 uses, and 4 steps on Turbo's own
-     * schedule (the engine's Iris default). ⚠ Text to image only, and only at its trained sizes
-     * ([ModelSpec.fixedSizes]).
-     */
-    IRIS("Iris", GP_DIT, GP_DIT_NEG, "iris", dit = true),
-    /**
      * ⭐⭐ **MOSS-Image** (OpenMOSS, Apache 2.0) on the DiT engine (`docs/MOSS.md`, engine `dit/028`): a 5B DiT,
      * Qwen3.5 9B as its text encoder, the FLUX.2 VAE, and lodestones' 8-step DMD LoRA applied on EVERY render
      * ([ModelSpec.ownLora]). Text to image and inpaint ([SdSampler.MOSS_INPAINT]).
@@ -265,9 +258,6 @@ internal const val GP_SDXL_NEG =
     "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, " +
         "fewer digits, cropped, worst quality, low quality, normal quality, " +
         "jpeg artifacts, signature, watermark, username, blurry,"
-
-/** ⭐ The chips where Iris was run and every leg gave noise ([ModelSpec.fp16Refused]). */
-private val IRIS_NOISE_SOCS = setOf("SM8735", "SM8635")
 
 /**
  * Where a model runs.
@@ -701,9 +691,8 @@ data class ModelSpec(
      */
     val startRes: Res? = null,
     /**
-     * ⭐⭐ A DiT that renders ONLY its [resolutions], not the 64-px grid. Iris 3B Turbo was distilled
-     * at ~1 MP in seven shapes, and below that its 16-px patches decode apart into visible blocks
-     * (512² blocky on the CPU and the NPU alike, 1024² clean; `docs/IRIS.md`). So the size panel
+     * ⭐⭐ A DiT that renders ONLY its [resolutions], not the 64-px grid. For one distilled
+     * at a few shapes, which decodes apart into blocks at any other. So the size panel
      * offers the list, and [ModelCatalog.keptSize] / `runDit` pick from it instead of snapping.
      */
     val fixedSizes: Boolean = false,
@@ -734,12 +723,12 @@ data class ModelSpec(
 
     /**
      * ⭐ A chip where this model runs with the NPU's matrix unit off ([DeviceProbe.DIT_NO_HMX_SOCS]): a note on the row.
-     * ⚠⚠ Not Iris: with HMX off it ABORTS (`dsp-rsp NO-SUPPORT`, the S25 at v79, 2026-10-18): HVX matmuls take only
-     * Q4_0 / Q4_1 / Q8_0 / IQ4_NL / MXFP4 weights (`matmul-ops.c`) and Iris keeps BF16 rows (`docs/IRIS.md` §4).
+     * ⚠⚠ With HMX off a model that keeps BF16 rows ABORTS (`dsp-rsp NO-SUPPORT`): HVX matmuls take only
+     * Q4_0 / Q4_1 / Q8_0 / IQ4_NL / MXFP4 weights (`matmul-ops.c`).
      * ⚠ Of the video models, only those with an INT8 route ([int8VideoOn]).
      */
     fun noHmxOn(caps: DeviceProbe.Caps): Boolean =
-        isDit && family != Family.IRIS && caps.ditNoHmx && (family != Family.WAN || int8VideoOn(caps))
+        isDit && caps.ditNoHmx && (family != Family.WAN || int8VideoOn(caps))
 
     /**
      * ⭐ Wan 2.2 Turbo and Fun Control where fp16 HMX is wrong: they run on INT8 HMX alone ([BackendProcess.hmxEnv], engine `dit/211`),
@@ -805,7 +794,7 @@ data class ModelSpec(
     fun i8HmxOn(caps: DeviceProbe.Caps): Boolean = noHmxOn(caps) && caps.ditI8Hmx
 
     /**
-     * ⭐ ⋮ Test the NPU on this chip: every [noHmxOn] model, and Iris, whose static there was the DiT's.
+     * ⭐ ⋮ Test the NPU on this chip: every [noHmxOn] picture model.
      * ⚠ Not below v73: the 8 Gen 1's skel has no HMX to test (`dit/034`), so the legs would only fail.
      */
     fun npuTestOn(caps: DeviceProbe.Caps): Boolean =
@@ -911,23 +900,11 @@ data class ModelSpec(
     private fun mergedFileOn(caps: DeviceProbe.Caps): Boolean = caps.qualcomm && caps.arch == 79 && !caps.ditNoHmx
 
     /**
-     * ⭐ This chip cannot run this model in any way we have: Iris 3B Turbo on a [DeviceProbe.DIT_NO_HMX_SOCS] chip. ⚠ Iris is a DiT on our
-     * engine, not a QNN context, so [DeviceProbe.NO_FP16_SOCS] says nothing about it: a 7+ Gen 3 is offered it until its self-test fails.
-     * ⚠⚠ Why (an 8s Gen 4's ⋮ Test the NPU, 1.6.195, 2026-10-18, `docs/DEVICES.md` §3b): noise in every leg, and with
-     * HMX off it aborts (its BF16 rows, [noHmxOn]); made to run, HVX alone would be ~an hour a picture. So [buildFor]
-     * offers no build (dimmed, install refused), an installed copy is told so, and its launch is refused
-     * ([BackendProcess]) except under Diagnose. Lift it if an engine makes HMX right there (the HMX self-test).
+     * ⭐ This chip cannot run this model in any way we have. So [buildFor] offers no build (dimmed, install refused), an installed
+     * copy is told so, and its launch is refused ([BackendProcess]) except under Diagnose.
      */
     fun chipBlocked(caps: DeviceProbe.Caps): Boolean =
-        (family == Family.IRIS && caps.ditNoHmx) || int8Blocked(caps) || videoFp16Blocked(caps) || noEngineFor(caps)
-
-    /**
-     * ⭐ [chipBlocked] because the model needs the 16-bit mode this phone gets wrong, and nobody has run it there: the sentence says that
-     * and not "every test there gave noise", which was measured for Iris on the 8s chips alone ([IRIS_NOISE_SOCS]). The video models
-     * ([videoFp16Blocked]), and Iris on a 7 Gen 4 or a phone whose self-test failed. ⚠ Not v69 to v72: no matrix unit there by design.
-     */
-    fun fp16Refused(caps: DeviceProbe.Caps): Boolean = videoFp16Blocked(caps) ||
-        (family == Family.IRIS && caps.ditNoHmx && caps.arch !in 69 until ModelCatalog.DIT_V73_MIN_ARCH && caps.soc.uppercase() !in IRIS_NOISE_SOCS)
+        int8Blocked(caps) || videoFp16Blocked(caps) || noEngineFor(caps)
 
     /**
      * ⭐ A DiT model on an NPU the engine has no skel for. ⚠ v85 (the 8 Elite Gen 6) was the case (Hexagon SDK 6.6
@@ -1042,13 +1019,13 @@ data class ModelSpec(
 
     /**
      * ⭐ The files this model's backend type reads from `--wan_parts` when its own folder lacks them (`main.cpp`:
-     * 040 for krea2 / Qwen / Iris and their tokenizer, 055 for H3, 033 for Wan). ⚠⚠ Only these may be lent by a
+     * 040 for krea2 / Qwen and their tokenizer, 055 for H3, 033 for Wan). ⚠⚠ Only these may be lent by a
      * model that is not a declared donor: FLUX.2 Klein and Z-Image read their own folder or `_dit_shared` and
      * never the parts folder, so Klein borrowing Fibo's identical VAE would install fine and fail to launch.
      */
     internal val readsFromParts: Set<String>
         get() = when (backendType) {
-            ModelCatalog.KREA2, ModelCatalog.QWEN21, ModelCatalog.IRIS ->
+            ModelCatalog.KREA2, ModelCatalog.QWEN21 ->
                 setOf("llm.gguf", "llm_vision.gguf", "vae.safetensors", "tokenizer.json")
             ModelCatalog.H3 -> setOf("llm.gguf", "llm_vision.gguf", "vae.gguf", "audio_vae.safetensors", "clipproj.safetensors")
             ModelCatalog.WAN -> setOf("umt5.gguf", "tae.safetensors")
@@ -1059,7 +1036,7 @@ data class ModelSpec(
      * ⭐ The `--wan_parts` folders a launch passes: [donorDirs] as before, unless a part is lent by a model that is
      * not a declared donor ([lentBy]); then FIRST a folder of symbolic links to every borrowed part, app-private
      * (`/sdcard`'s FUSE makes no links), which backend 040 / 055 read like any donor folder. ⚠ Single-folder
-     * families (krea2, Qwen, Iris, Wan) read only the first, so the link folder holds every borrowed part.
+     * families (krea2, Qwen, Wan) read only the first, so the link folder holds every borrowed part.
      */
     fun partsDirs(context: Context, modelDir: File): List<File> {
         val declared = donorDirs(modelDir)
@@ -1420,7 +1397,7 @@ data class ModelSpec(
         // ([backendContextKey]). ⚠ [native] is untouched — it stays
         // [ModelCatalog.DIT_RES], because that is what the context key is
         // pinned to and what a new node is born at.
-        // ⭐ ...except a [fixedSizes] DiT (Iris), which serves exactly its list.
+        // ⭐ ...except a [fixedSizes] DiT, which serves exactly its list.
         if (isDit) return if (fixedSizes) resolutions else listOf(native)
         if (!servesPatches) return resolutions
         val found = dir(context).listFiles().orEmpty()

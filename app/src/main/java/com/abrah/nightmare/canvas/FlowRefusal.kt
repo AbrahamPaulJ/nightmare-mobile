@@ -20,7 +20,7 @@ internal fun flowRefusal(r: Recipe, caps: DeviceProbe.Caps, chip: String): Refus
     val models = r.models?.invoke().orEmpty()
     val ram = models.map { it.ramNeeded(caps) }.filter { it > 0 }.minOrNull()
     if (ram != null) return Refusal(R.string.needs_ram_gb, listOf(Prefs.ramClassGb(ram)))
-    return models.singleOrNull()?.takeIf { it.fp16Refused(caps) }?.let { Refusal(R.string.video_fp16_blocked, listOf(it.label)) }
+    return models.singleOrNull()?.takeIf { it.videoFp16Blocked(caps) }?.let { Refusal(R.string.video_fp16_blocked, listOf(it.label)) }
         ?: Refusal(R.string.cannot_run_it)
 }
 

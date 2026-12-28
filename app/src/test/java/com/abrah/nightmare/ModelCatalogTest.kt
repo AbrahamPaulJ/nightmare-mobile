@@ -267,8 +267,7 @@ class ModelCatalogTest {
                 // ⚠ `klein`/`zimage` since 2026-09-19 (backend-patches/007).
                 // ⚠ `qwen21` since 2026-09-27 (backend-patches/013).
                 // ⚠ `krea2` since 2026-09-28 (backend-patches/014).
-                // ⚠ `iris` since 2026-10-16 (backend-patches/035).
-                spec.backendType in listOf("sd15npu", "sd15npu_inpaint", "sdxl", "anima", "klein", "zimage", "qwen21", "krea2", "iris"),
+                spec.backendType in listOf("sd15npu", "sd15npu_inpaint", "sdxl", "anima", "klein", "zimage", "qwen21", "krea2"),
             )
             assertTrue("${spec.id} has no required files", spec.requiredFiles.isNotEmpty())
             assertTrue("${spec.id} has no resolution", spec.resolutions.isNotEmpty())
@@ -585,7 +584,7 @@ class ModelCatalogTest {
         // ⭐ Klein 4B's Q4_0 since 1.6.257: a tester's Q4_0 import rendered on a real 8s Gen 4 (Saved #7439).
         assertEquals("flux-2-klein-4b-Q4_0.gguf", ModelCatalog.byId("flux2_klein_4b")!!.buildFor(v73)!!.files.first { it.name == "dit.gguf" }.url.substringAfterLast('/'))
         // ⭐ Wan 2.2 Turbo and Fun Control since 1.6.480 (`docs/VIDEO-GGML.md`).
-        for (id in listOf("flux2_klein_9b", "anima_turbo_1_1", "anima_turbo_1_2b", "iris_3b_turbo", "wan22_ti2v_turbo", "wan22_fun5b_control")) {
+        for (id in listOf("flux2_klein_9b", "anima_turbo_1_1", "anima_turbo_1_2b", "wan22_ti2v_turbo", "wan22_fun5b_control")) {
             assertTrue("$id on v73", ModelCatalog.byId(id)!!.buildFor(v73) != null)
         }
         // ⭐ v69 (8 Gen 1), alpha: only what rendered right on the S25 forced to the v69 skel (`docs/DEVICES.md` §3c).

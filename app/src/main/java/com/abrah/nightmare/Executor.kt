@@ -954,7 +954,8 @@ class Executor(
         for (n in order) {
             nodeTypes[n.id] = types[n.type]
                 ?: return GraphRun(emptyList(), emptyMap(), sinceMs(),
-                    "node \"${n.id}\": unknown type \"${n.type}\"")
+                    com.abrah.nightmare.canvas.REMOVED_TYPES[n.type]?.let { "$it is no longer in the app. Use another model in this flow." }
+                        ?: "node \"${n.id}\": unknown type \"${n.type}\"")
         }
 
         // ⚠ A wire naming an output port the upstream type does not declare is

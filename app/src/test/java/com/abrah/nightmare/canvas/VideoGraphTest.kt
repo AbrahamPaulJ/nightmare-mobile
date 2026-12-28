@@ -115,8 +115,6 @@ class VideoGraphTest {
         assertTrue(isSampler("wan.sample"))
         // 2026-10-15: `wanfun.sample`, Motion transfer (Wan 2.2 Fun Control).
         assertTrue(isSampler("wanfun.sample"))
-        // 2026-10-16: `iris.sample`, Iris 3B Turbo (`docs/IRIS.md`).
-        assertTrue(isSampler("iris.sample"))
         // 2026-10-18: `moss.sample`, MOSS-Image (`docs/MOSS.md`).
         assertTrue(isSampler("moss.sample"))
         // GitHub #100: `moss.inpaint`, the masked render Fix faces already sends.

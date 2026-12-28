@@ -12,7 +12,7 @@ import java.nio.ByteOrder
 
 /**
  * ⭐⭐ An official `.safetensors` DiT → the GGUF the DiT engine runs, on the phone. ONE writer for
- * every model that needs it ([AnimaGguf], [IrisGguf]); a model brings only its [Rule].
+ * every model that needs it ([AnimaGguf], [MossGguf], [WanGguf]); a model brings only its [Rule].
  *
  * ⚠ Output is reproducible byte for byte: tensors are written in sorted name order (org.json does
  * not keep the file's), offsets aligned to 32. Dims are ggml-order (the safetensors shape reversed).
@@ -30,7 +30,7 @@ object SafetensorsGguf {
     /**
      * What a model decides per tensor.
      * ⚠⚠ An abstract CLASS, never an interface with default bodies: 1.6.272's R8 merged AnimaGguf's and MossGguf's
-     * rules (and IrisGguf's and WanGguf's) into one class each and dropped the empty default [decoded] from both, so
+     * rules (and two more) into one class each and dropped the empty default [decoded] from both, so
      * every Anima download and MOSS / Z-Image import died with `AbstractMethodError` in the release build only
      * (GitHub #77, #86). Inherited methods survive the merge. `tools/check_dex_abstract.py` finds the bug in an APK.
      */

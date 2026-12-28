@@ -1014,6 +1014,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun sayNotes(loaded: com.abrah.nightmare.canvas.LoadedWorkflow) {
         loaded.notes.forEach { say(it); toast(it) }
+        com.abrah.nightmare.canvas.removedModel(loaded.workflow.graph.nodes)?.let { say("this flow uses $it, which is gone"); toast(text(R.string.flow_model_removed, it)) }
     }
 
     // ---- send a picture into a flow -------------------------------------
@@ -2701,8 +2702,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 text(R.string.wan_int8_blocked, DeviceProbe.chipName(DeviceProbe.caps().soc))
             else if (spec.int8Blocked(DeviceProbe.caps()))
                 text(R.string.int8_blocked, spec.label)
-            // ⭐ GitHub #219: a model with no 8-bit route, on a phone whose fp16 is wrong ([ModelSpec.fp16Refused]).
-            else if (spec.fp16Refused(DeviceProbe.caps()))
+            // ⭐ GitHub #219: a model with no 8-bit route, on a phone whose fp16 is wrong ([ModelSpec.videoFp16Blocked]).
+            else if (spec.videoFp16Blocked(DeviceProbe.caps()))
                 text(R.string.video_fp16_blocked, spec.label)
             else if (spec.chipBlocked(DeviceProbe.caps()))
                 text(R.string.models_not_on_chip, spec.label, DeviceProbe.chipName(DeviceProbe.caps().soc))
@@ -3961,6 +3962,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             missingModel = MissingModel.Checkpoint(id, offer, substitute = offer.id != id)
             return false
         }
+        com.abrah.nightmare.canvas.removedModel(graph.nodes)?.let { runError = text(R.string.flow_model_removed, it); return false }
         // ⭐ Wan video names no `model` param: its one model is [ModelCatalog.WAN22], and the
         // same popup offers it — then the engine, which ABI 106 brings for every DiT model.
         for (wan in graph.nodes.mapNotNull { com.abrah.nightmare.npu.WanVideoNode.specOf(it) }.distinct()) {

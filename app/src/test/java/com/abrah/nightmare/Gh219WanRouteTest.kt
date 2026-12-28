@@ -220,8 +220,8 @@ class Gh219WanRouteTest {
             DeviceProbe.hmxBadForTest(bad)
             for (spec in ModelCatalog.all.filter { it.isDit && it.family != Family.WAN }) for (c in chips) {
                 val what = "${spec.id} on ${c.soc}, fp16 failed: $bad"
-                assertEquals(what, spec.family != Family.IRIS && c.ditNoHmx, spec.noHmxOn(c))
-                assertEquals(what, (spec.family == Family.IRIS && c.ditNoHmx) || spec.noEngineFor(c), spec.chipBlocked(c))
+                assertEquals(what, c.ditNoHmx, spec.noHmxOn(c))
+                assertEquals(what, spec.noEngineFor(c), spec.chipBlocked(c))
             }
         }
     }

@@ -16,7 +16,7 @@ import java.io.File
  * keeps the download one tap away. No Settings choice; for Enhance, its window picks among those on the phone ([choices]).
  *
  * The encoders are stock llama.cpp chat GGUFs that keep their output head (`docs/FLORENCE.md` §8):
- * - Qwen3-VL-4B Instruct Q4_0 (bartowski): Krea 2, FLUX.3 Klein, Iris, Fibo 2.0, MiniMax H3 Image, H3 and H3 Ref; Fibo's
+ * - Qwen3-VL-4B Instruct Q4_0 (bartowski): Krea 2, FLUX.3 Klein, Fibo 2.0, MiniMax H3 Image, H3 and H3 Ref; Fibo's
  *   three entries and H3 Ref also install its f16 vision projector, so Describe can run there too;
  * - Qwen3-VL-8B Instruct Q4_0: Qwen Image 2.1 (bartowski, with its f16 projector) and Ideogram 4 (unsloth, none);
  * - Qwen3-8B Q4_0 (bartowski): FLUX.2 Klein 9B; Qwen3.5-9B Q4_0 (unsloth): the four MOSS models. Text only.

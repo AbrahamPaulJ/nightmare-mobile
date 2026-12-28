@@ -322,6 +322,7 @@ object CustomModels {
      */
     fun scan(context: Context): List<ModelSpec> {
         runCatching { recoverReplaced(context) }
+        runCatching { clearRemoved(context) }
         val builtIn = ModelCatalog.builtIn.map { it.id }.toSet()
         // ⚠ Without case, as the storage matches folder names (audit A02-2).
         val builtInLower = builtIn.mapTo(HashSet()) { it.lowercase() }
@@ -529,8 +530,6 @@ object CustomModels {
         Family.WAN -> Defaults("lcm", 4, 1.0)
         // Anima's official turbo: CFG 1, 8–12 steps; the QNN packages' 10.
         Family.ANIMA_DIT -> Defaults("euler", 10, 1.0)
-        // Iris 3B Turbo: 4 steps at cfg 1, its model card's (`docs/IRIS.md`).
-        Family.IRIS -> Defaults("euler", 4, 1.0)
         // MOSS-Image with its 8-step LoRA: 8 steps, no CFG (lodestones' card).
         Family.MOSS -> Defaults("euler", 8, 1.0)
         // Ideogram 4 with its TurboTime LoRA: 8 steps, no CFG (ostris' card, the measured run).
@@ -623,8 +622,6 @@ object CustomModels {
             Family.KREA2 -> ModelCatalog.KREA2
             // ⚠ Krea 2's launch on purpose: "own files, no edit" (ModelCatalog's entry).
             Family.ANIMA_DIT -> ModelCatalog.KREA2
-            // ⚠ Unreachable: nothing imports an Iris checkpoint (only the catalogue builds it).
-            Family.IRIS -> ModelCatalog.IRIS
             // ⭐ An imported MOSS-Image ([MOSS_MARK]): the built-in's launch (the engine reads MOSS off the weights).
             Family.MOSS -> ModelCatalog.KREA2
             // ⚠ Unreachable, as MOSS: only the catalogue builds Ideogram 4.
@@ -647,8 +644,6 @@ object CustomModels {
                 Family.SDXL, Family.SDXL_SWAP -> ModelCatalog.SDXL_NPU_RES
                 Family.ANIMA -> ModelCatalog.ANIMA_NPU_RES
                 Family.FLUX2, Family.ZIMAGE, Family.QWEN21, Family.KREA2, Family.ANIMA_DIT, Family.WAN, Family.MOSS, Family.IDEOGRAM, Family.FLUX3, Family.FLUX1, Family.FIBO2, Family.H3IMAGE -> ModelCatalog.DIT_RES
-                // ⚠ Unreachable, as for `backendType`; the catalogue entry carries [ModelCatalog.IRIS_SIZES].
-                Family.IRIS -> ModelCatalog.IRIS_SIZES.first()
             },
         ),
         requiredFiles = when (family) {
@@ -660,8 +655,6 @@ object CustomModels {
             // ⚠ The weights by the name actually on disk — a `.gguf` import
             // has no `dit.safetensors`, and would read as incomplete forever.
             Family.FLUX2, Family.ZIMAGE, Family.KREA2, Family.ANIMA_DIT -> listOf(weights) + DIT_PARTS
-            // ⚠ No VAE: Iris renders pixels (backend 035).
-            Family.IRIS -> listOf(weights, "llm.gguf", "tokenizer.json")
             // ⭐ No LoRA here: the speed-up's is the DONOR's file ([mossSpeedOn]), never copied.
             Family.MOSS -> listOf(weights) + DIT_PARTS
             Family.IDEOGRAM -> listOf(weights) + DIT_PARTS + ModelCatalog.IDEOGRAM_LORA
@@ -690,8 +683,6 @@ object CustomModels {
             Family.KREA2 -> false
             // ⚠ The same launch as Krea 2 (all=disk); 3.1 GB of parts fit anyway.
             Family.ANIMA_DIT -> false
-            // ⚠ The same launch as Krea 2 (all=disk).
-            Family.IRIS -> false
             // ⚠ The same launch as Krea 2 (all=disk), as measured.
             Family.MOSS -> false
             // ⚠ The same launch as Krea 2 (all=disk), as measured.
@@ -977,6 +968,24 @@ object CustomModels {
         val all = dir.listFiles().orEmpty()
         return all.any { it.name == "$DIT_GGUF.part" || it.name == "${ModelSpec.DIT_WEIGHTS}.part" } &&
             all.all { f -> f.isFile && f.name.removeSuffix(SharedFiles.REF).removeSuffix(".part").let { it == DIT_GGUF || it == ModelSpec.DIT_WEIGHTS || it == PARTS_FROM_FILE || SharedFiles.isPart(it) } }
+    }
+
+    /** ⭐ Models this app no longer has. Their folders are GBs that no row could delete. */
+    private val REMOVED = listOf("iris_3b_turbo")
+
+    /**
+     * ⭐ A [REMOVED] model's folder goes, but for the parts another model reads ([SharedFiles.handOver], as Delete does it).
+     * ⚠ Only one that no family matches: an import of the same name is somebody's own model. A part that cannot be handed
+     * over throws, and the folder stays for the next scan.
+     */
+    internal fun clearRemoved(context: Context) {
+        val root = ModelCatalog.root(context)
+        for (dir in REMOVED.map { File(root, it) }.filter { it.isDirectory && specFor(it) == null }) {
+            val kept = SharedFiles.handOver(root, dir)
+            val whole = dir.deleteRecursively()
+            SharedFiles.dropLaunchDirs(context, dir.name)
+            Log.i(TAG, "cleared ${dir.name}, a model this app no longer has (whole: $whole, kept for others: ${kept.joinToString { it.name }})")
+        }
     }
 
     /**
@@ -1446,8 +1455,7 @@ object CustomModels {
 
     /** ⭐ Which import [dir] is, for its parts: [DitVariant.defaultFor] but for a Klein 9B; null for a family that is not a DiT. */
     private fun variantOf(spec: ModelSpec, dir: File): DitVariant? = when {
-        !spec.isCustom || !spec.isDit || spec.home != null || spec.family == Family.WAN || spec.family == Family.IDEOGRAM ||
-            spec.family == Family.IRIS -> null
+        !spec.isCustom || !spec.isDit || spec.home != null || spec.family == Family.WAN || spec.family == Family.IDEOGRAM -> null
         File(dir, KLEIN9B_MARK).isFile -> DitVariant.KLEIN_9B
         else -> DitVariant.defaultFor(spec.family)
     }

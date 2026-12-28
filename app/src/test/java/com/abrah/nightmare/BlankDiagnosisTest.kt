@@ -88,29 +88,29 @@ class BlankDiagnosisTest {
 
     @Test
     fun noiseKeepsTheShippedLaunchAndSkipsTheDecodeLegs() {
-        val noise = BlankDiagnosis.legsAfter(Verdict.NOISE, shipped = true, hasVae = true)
+        val noise = BlankDiagnosis.legsAfter(Verdict.NOISE, shipped = true)
         assertTrue(noise.none { it.id in BlankDiagnosis.DECODE_ONLY || it.id == "baseline" })
         assertTrue(noise.any { it.id == "te_cpu" } && noise.any { it.id == "dit_cpu" })
         // ⭐ A clean shipped render (HMX off) goes on to the CULPRIT legs: HMX on, the decode on the CPU in every one.
-        val culprit = BlankDiagnosis.legsAfter(Verdict.CLEAN, shipped = true, hasVae = true)
+        val culprit = BlankDiagnosis.legsAfter(Verdict.CLEAN, shipped = true)
         assertEquals("vae_cpu", culprit.first().id)
         assertTrue(culprit.all { it.env["NM_DIT_BACKEND"]?.endsWith("vae=CPU") == true })
         assertTrue(culprit.none { it.id in setOf("baseline", "no_hmx", "cpu_conv", "cpu_group_norm", "cpu_pad") })
         assertEquals("CPU_VAE plus its op group", "FLASH_ATTN_EXT|SOFT_MAX", culprit.first { it.id == "cpu_attention" }.env[BlankDiagnosis.OPFILTER_ADD])
-        // Iris (no VAE): never the decode legs; a clean control elsewhere: nothing to find.
-        val iris = BlankDiagnosis.legsAfter(Verdict.NOISE, shipped = false, hasVae = false)
-        assertTrue(iris.isNotEmpty() && iris.none { it.id in BlankDiagnosis.DECODE_ONLY })
-        assertEquals("diffusion=HTP0,te=CPU,vae=HTP0", iris.first { it.id == "te_cpu" }.env["NM_DIT_BACKEND"])
-        assertTrue(BlankDiagnosis.legsAfter(Verdict.CLEAN, shipped = false, hasVae = true).isEmpty())
+        // Noise: never the decode legs; a clean control elsewhere: nothing to find.
+        val other = BlankDiagnosis.legsAfter(Verdict.NOISE, shipped = false)
+        assertTrue(other.isNotEmpty() && other.none { it.id in BlankDiagnosis.DECODE_ONLY })
+        assertEquals("diffusion=HTP0,te=CPU,vae=HTP0", other.first { it.id == "te_cpu" }.env["NM_DIT_BACKEND"])
+        assertTrue(BlankDiagnosis.legsAfter(Verdict.CLEAN, shipped = false).isEmpty())
         // ⭐ Where the shipped launch decodes on the INT8 NPU, the first leg is that launch with the decode on the CPU, shipped in all else.
-        val int8 = BlankDiagnosis.legsAfter(Verdict.FLAT, shipped = true, hasVae = true, int8Decode = true)
+        val int8 = BlankDiagnosis.legsAfter(Verdict.FLAT, shipped = true, int8Decode = true)
         assertEquals(BlankDiagnosis.SHIPPED_CPU_DECODE, int8.first())
-        assertEquals(BlankDiagnosis.legsAfter(Verdict.FLAT, shipped = true, hasVae = true), int8.drop(1))
+        assertEquals(BlankDiagnosis.legsAfter(Verdict.FLAT, shipped = true), int8.drop(1))
         assertEquals(listOf("shipped_vae_cpu"), int8.filter(BlankDiagnosis::keepsShipped).map { it.id })
         assertEquals(mapOf("NM_DIT_BACKEND" to BlankDiagnosis.CPU_VAE), int8.first().env)
         // ⚠ The control: a clean shipped picture has no decode to suspect.
-        assertFalse(BlankDiagnosis.legsAfter(Verdict.CLEAN, shipped = true, hasVae = true, int8Decode = true).any(BlankDiagnosis::keepsShipped))
-        assertEquals(BlankDiagnosis.LEGS.drop(1), BlankDiagnosis.legsAfter(Verdict.FLAT, shipped = false, hasVae = true))
+        assertFalse(BlankDiagnosis.legsAfter(Verdict.CLEAN, shipped = true, int8Decode = true).any(BlankDiagnosis::keepsShipped))
+        assertEquals(BlankDiagnosis.LEGS.drop(1), BlankDiagnosis.legsAfter(Verdict.FLAT, shipped = false))
     }
 
     @Test
@@ -118,13 +118,13 @@ class BlankDiagnosisTest {
         val shipped = Outcome(BlankDiagnosis.SHIPPED, Verdict.NOISE, 1000, "")
         val c = BlankDiagnosis.conclusion(listOf(shipped) + run("te_cpu" to Verdict.NOISE, "dit_cpu" to Verdict.CLEAN, "no_fusion" to Verdict.CLEAN))
         assertTrue(c, c.startsWith("The DiT on the NPU makes it noise.") && "Clean with: op fusions off." in c)
-        val r = BlankDiagnosis.Run(listOf(shipped), 11, 1024).report("Iris 3B Turbo")
-        assertTrue(r, r.lines().first() == "diagnosis (1 of 11 legs): Iris 3B Turbo, 1024x1024, 2 steps, seed 42")
+        val r = BlankDiagnosis.Run(listOf(shipped), 11, 1024).report("Krea 2 Turbo")
+        assertTrue(r, r.lines().first() == "diagnosis (1 of 11 legs): Krea 2 Turbo, 1024x1024, 2 steps, seed 42")
     }
 
     @Test
     fun theCulpritLegsNameTheOpGroupToKeepOffHmx() {
-        val legs = BlankDiagnosis.legsAfter(Verdict.CLEAN, shipped = true, hasVae = true).associateBy { it.id }
+        val legs = BlankDiagnosis.legsAfter(Verdict.CLEAN, shipped = true).associateBy { it.id }
         fun o(id: String, v: Verdict) = Outcome(legs.getValue(id), v, 1000, "")
         val shipped = Outcome(BlankDiagnosis.SHIPPED, Verdict.CLEAN, 1000, "")
         val c = BlankDiagnosis.conclusion(
@@ -142,7 +142,7 @@ class BlankDiagnosisTest {
         // ⚠ The real lines (an 8s Gen 4, Z-Image, 1.6.195): every HMX leg "clean" by grain, and the report said
         // "only the decode needed HMX off". The shipped picture, the seed's noise decoded (nine legs byte for
         // byte), and the DiT on the CPU with the text encoder on HMX (a picture, another one).
-        val legs = BlankDiagnosis.legsAfter(Verdict.CLEAN, shipped = true, hasVae = true).associateBy { it.id }
+        val legs = BlankDiagnosis.legsAfter(Verdict.CLEAN, shipped = true).associateBy { it.id }
         fun o(id: String, thumb: String) = Outcome(legs.getValue(id), Verdict.CLEAN, 1000, "mean 128, spread 55.5, grain 0.34, 8x8 $thumb")
         val shipped = Outcome(
             BlankDiagnosis.SHIPPED, Verdict.CLEAN, 1000,
@@ -165,32 +165,30 @@ class BlankDiagnosisTest {
     /** ⭐ A picture's Diagnose (Boingo's v81 Klein artefacts): each leg one change on the shipped launch. */
     @Test
     fun aPicturesLegsAreOneChangeEachOnTheShippedLaunch() {
-        val legs = BlankDiagnosis.pictureLegs(hasVae = true, shippedNoHmx = false).map { it.id }
+        val legs = BlankDiagnosis.pictureLegs(shippedNoHmx = false).map { it.id }
         // ⚠ No `baseline`: the control is the shipped picture itself.
         assertTrue("baseline" !in legs)
         assertEquals(BlankDiagnosis.LEGS.size - 1, legs.size)
-        // ⚠ Iris has no VAE; a no-HMX chip's HMX legs are its shipped launch.
-        val iris = BlankDiagnosis.pictureLegs(hasVae = false, shippedNoHmx = true).map { it.id }
-        assertTrue(BlankDiagnosis.DECODE_ONLY.none { it in iris })
-        assertTrue("no_hmx" !in iris && "hvx_matmul" !in iris)
+        // ⚠ A no-HMX chip's HMX legs are its shipped launch.
+        val noHmx = BlankDiagnosis.pictureLegs(shippedNoHmx = true).map { it.id }
+        assertTrue("no_hmx" !in noHmx && "hvx_matmul" !in noHmx)
     }
 
     /** ⭐ What each choice of a picture's Diagnose runs (the user, 2026-12-20). */
     @Test
     fun eachDepthRunsWhatItSays() {
-        fun ids(d: BlankDiagnosis.Depth, int8: Boolean = true, unfused: Boolean = false, vae: Boolean = true) =
-            BlankDiagnosis.pictureRun(d, vae, shippedNoHmx = false, int8 = int8, unfused = unfused).map { it.id }
+        fun ids(d: BlankDiagnosis.Depth, int8: Boolean = true, unfused: Boolean = false) =
+            BlankDiagnosis.pictureRun(d, shippedNoHmx = false, int8 = int8, unfused = unfused).map { it.id }
         assertEquals(listOf("shipped"), ids(BlankDiagnosis.Depth.SPEED))
         assertEquals(listOf("shipped", "bits16", "te_cpu", "vae_cpu", "no_fusion"), ids(BlankDiagnosis.Depth.QUICK))
-        // ⚠ Not INT8 by choice: no 16-bit leg. Below v79 the shipped launch has no fusions to turn off. Iris has no decode.
+        // ⚠ Not INT8 by choice: no 16-bit leg. Below v79 the shipped launch has no fusions to turn off.
         assertEquals(listOf("shipped", "te_cpu", "vae_cpu"), ids(BlankDiagnosis.Depth.QUICK, int8 = false, unfused = true))
-        assertEquals(listOf("shipped", "te_cpu", "no_fusion"), ids(BlankDiagnosis.Depth.QUICK, int8 = false, vae = false))
         val full = ids(BlankDiagnosis.Depth.FULL, int8 = false)
-        assertEquals(listOf("shipped") + BlankDiagnosis.pictureLegs(hasVae = true, shippedNoHmx = false).map { it.id }, full)
+        assertEquals(listOf("shipped") + BlankDiagnosis.pictureLegs(shippedNoHmx = false).map { it.id }, full)
         assertEquals(full.size + 1, ids(BlankDiagnosis.Depth.FULL).size)
         // ⭐ The first render is the shipped launch, timed; no other leg is.
         assertEquals("1", BlankDiagnosis.PICTURE_CONTROL.env[OpTotals.PROFILE])
-        assertTrue(BlankDiagnosis.pictureRun(BlankDiagnosis.Depth.FULL, true, false, true, false).drop(1).none { OpTotals.PROFILE in it.env })
+        assertTrue(BlankDiagnosis.pictureRun(BlankDiagnosis.Depth.FULL, false, true, false).drop(1).none { OpTotals.PROFILE in it.env })
     }
 
     @Test

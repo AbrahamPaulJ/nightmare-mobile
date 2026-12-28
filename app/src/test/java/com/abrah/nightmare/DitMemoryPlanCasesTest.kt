@@ -252,7 +252,7 @@ class DitMemoryPlanCasesTest {
         assertFalse("below v79 it streams", p("moss_image_4step", 4_500_000_000L, arch = 75).dropsParts)
         assertFalse("the GPU route was not measured", p("moss_image_4step", 4_500_000_000L, gpu = true).dropsParts)
         assertFalse("an import keeps the count by its files", p("moss_image", 4_500_000_000L, import = 3_300_000_000L).dropsParts)
-        for (m in listOf("qwen_image_2_1_turbo", "krea2_turbo", "flux2_klein_4b", "flux2_klein_9b", "z_image_turbo", "anima_turbo_1_1", "iris_3b_turbo")) {
+        for (m in listOf("qwen_image_2_1_turbo", "krea2_turbo", "flux2_klein_4b", "flux2_klein_9b", "z_image_turbo", "anima_turbo_1_1")) {
             val other = p(m, 4_500_000_000L)
             assertFalse("$m: not measured, counted as before", other.dropsParts)
             assertEquals("$m has no sentence either", null, other.keepNeeds)

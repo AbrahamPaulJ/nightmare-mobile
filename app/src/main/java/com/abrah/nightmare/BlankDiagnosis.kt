@@ -94,7 +94,7 @@ object BlankDiagnosis {
     /** ⭐ Pure: a leg that is one change on the SHIPPED launch whatever the control said. */
     fun keepsShipped(leg: Leg): Boolean = leg.id == SHIPPED_CPU_DECODE.id
 
-    /** ⭐ Legs about the decode alone: left out for noise, and for a model with no VAE (Iris). */
+    /** ⭐ Legs about the decode alone: left out for noise. */
     val DECODE_ONLY = setOf("vae_cpu", "cpu_conv", "cpu_group_norm", "cpu_pad")
 
     /** ⭐ The engine's device spec with the decode on the CPU: the culprit legs keep a known-good decode. */
@@ -106,7 +106,7 @@ object BlankDiagnosis {
 
     /**
      * ⭐ Pure: the legs after the control. [control] is how it came out; [shipped], whether the control was
-     * [SHIPPED] (so the NPU with HMX is still untested); [hasVae], false for Iris. Empty: nothing to find.
+     * [SHIPPED] (so the NPU with HMX is still untested). Empty: nothing to find.
      * ⚠ After a noisy control the legs keep the shipped launch ([HarnessOps.diagnoseBlank]), each one change on it.
      * ⭐⭐ After a CLEAN shipped control (HMX off, 1.6.193): the CULPRIT legs. HMX back on, the decode on the CPU
      * throughout ([CPU_VAE]), and one op group off HMX per leg; `vae_cpu` is their control (HMX everywhere in the
@@ -114,19 +114,19 @@ object BlankDiagnosis {
      * DiT did, so none could ever have come back clean. HMX off is slow at full size (Anima 2.9B 1024² 2 steps:
      * 756 s of sampling on the S25 against ~30), so the op group to keep off HMX is the fast fix.
      */
-    fun legsAfter(control: Verdict, shipped: Boolean, hasVae: Boolean, int8Decode: Boolean = false): List<Leg> {
+    fun legsAfter(control: Verdict, shipped: Boolean, int8Decode: Boolean = false): List<Leg> {
         // ⭐ The INT8 decode is the newest part of that launch, so it is the first suspect ([SHIPPED_CPU_DECODE]).
-        if (int8Decode && shipped && hasVae && control != Verdict.CLEAN) return listOf(SHIPPED_CPU_DECODE) + legsAfter(control, shipped, hasVae)
+        if (int8Decode && shipped && control != Verdict.CLEAN) return listOf(SHIPPED_CPU_DECODE) + legsAfter(control, shipped)
         val noise = control == Verdict.NOISE
         if (control == Verdict.CLEAN && !shipped) return emptyList()
-        if (control == Verdict.CLEAN && hasVae) {
+        if (control == Verdict.CLEAN) {
             return LEGS.filter { it.id !in DECODE_ONLY && it.id != "baseline" && it.id != "no_hmx" }.map { leg ->
                 val backend = leg.env["NM_DIT_BACKEND"]
                 leg.copy(env = leg.env + ("NM_DIT_BACKEND" to (backend?.replace("vae=HTP0", "vae=CPU") ?: CPU_VAE)))
             }.let { listOf(LEGS.first { it.id == "vae_cpu" }) + it }
         }
         val legs = if (shipped && !noise) LEGS else LEGS.drop(1)
-        return legs.filter { (hasVae && !noise) || it.id !in DECODE_ONLY }
+        return legs.filter { !noise || it.id !in DECODE_ONLY }
     }
 
     /** ⭐ [WRONG]: a picture, but not the control's (the culprit legs only, [against]). */
@@ -281,10 +281,10 @@ object BlankDiagnosis {
      * ⚠ Why (Boingo's SM8850, TG #6213-6240): Klein on v81 came back with blown colours, grain and two glitch bars at
      * the right, and clean on the S25 (v79). A fault that shows at the picture's own size and inputs is missed by the
      * blank check's 256², 2 steps. `baseline` is left out: on every chip it is the control, except a no-HMX one, where
-     * the HMX legs are the shipped launch too ([shippedNoHmx]). The decode legs need a VAE ([hasVae]: not Iris).
+     * the HMX legs are the shipped launch too ([shippedNoHmx]).
      */
-    fun pictureLegs(hasVae: Boolean, shippedNoHmx: Boolean): List<Leg> = LEGS.filter {
-        it.id != "baseline" && (hasVae || it.id !in DECODE_ONLY) && !(shippedNoHmx && it.id in HMX_LEGS)
+    fun pictureLegs(shippedNoHmx: Boolean): List<Leg> = LEGS.filter {
+        it.id != "baseline" && !(shippedNoHmx && it.id in HMX_LEGS)
     }
 
     /** ⭐ How much of a picture's Diagnose to run: the choice its dialog offers, in its order (the user, 2026-12-20). */
@@ -300,8 +300,8 @@ object BlankDiagnosis {
      * ⭐ Pure: every render of a picture's Diagnose at [depth], the control first. [int8]: the shipped launch is INT8 by choice ([BITS16]).
      * [unfused]: it runs without op fusions already (every chip below v79), so Quick leaves that leg out; Full keeps its known list.
      */
-    fun pictureRun(depth: Depth, hasVae: Boolean, shippedNoHmx: Boolean, int8: Boolean, unfused: Boolean): List<Leg> {
-        val all = listOfNotNull(BITS16.takeIf { int8 }) + pictureLegs(hasVae, shippedNoHmx)
+    fun pictureRun(depth: Depth, shippedNoHmx: Boolean, int8: Boolean, unfused: Boolean): List<Leg> {
+        val all = listOfNotNull(BITS16.takeIf { int8 }) + pictureLegs(shippedNoHmx)
         return listOf(PICTURE_CONTROL) + when (depth) {
             Depth.SPEED -> emptyList()
             Depth.QUICK -> all.filter { it.id == BITS16.id || (it.id in QUICK_LEGS && !(unfused && it.id == "no_fusion")) }
@@ -311,7 +311,7 @@ object BlankDiagnosis {
 
     /** [pictureRun] for [spec] on this phone, as it would launch now. */
     fun pictureRun(depth: Depth, spec: ModelSpec, caps: DeviceProbe.Caps, noFusion: Boolean): List<Leg> = pictureRun(
-        depth, hasVae = spec.family != Family.IRIS, shippedNoHmx = spec.noHmxOn(caps),
+        depth, shippedNoHmx = spec.noHmxOn(caps),
         int8 = DitRoute.int8(spec, caps) && !spec.i8HmxOn(caps),
         unfused = noFusion || (caps.known && caps.arch < ModelCatalog.DIT_MIN_ARCH),
     )

@@ -66,8 +66,6 @@ object ModelCatalog {
     const val QWEN21 = "qwen21"
     /** ⭐ Krea 2 Turbo (the fork's e70d89b, backend-patches/014). */
     const val KREA2 = "krea2"
-    /** ⭐ Iris 3B Turbo (backend-patches/035): Krea 2's own-files launch with no VAE file. */
-    const val IRIS = "iris"
 
     /** ⭐ FLUX.1's CLIP-L, in its folder; its T5 is the package's `llm.gguf` (`dit/092`). */
     const val FLUX1_CLIP_L = "clip_l.safetensors"
@@ -132,14 +130,6 @@ object ModelCatalog {
     /** ⭐ Ideogram 4's own LoRA, in its folder ([ModelSpec.ownLora]): ostris' TurboTime, its few-step distillation. */
     const val IDEOGRAM_LORA = "turbotime.safetensors"
 
-    /**
-     * ⭐⭐ Iris 3B Turbo's training buckets, square first (the model card): its ONLY sizes
-     * ([ModelSpec.fixedSizes]). Multiples of 16, which is all the engine needs; most are off [DIT_STEP]'s grid.
-     */
-    val IRIS_SIZES = listOf(
-        Res(1024, 1024), Res(896, 1200), Res(1200, 896), Res(896, 1344), Res(1344, 896),
-        Res(752, 1344), Res(1344, 752),
-    )
     /** ⚠ The size a NEW node starts at, and the context key's constant size. */
     val DIT_RES = Res(1024, 1024)
     /**
@@ -474,11 +464,11 @@ object ModelCatalog {
      * ⭐ The DiT families take the engine's own samplers by name (backend 029,
      * GitHub #19): [DIT_SAMPLERS], and since engine ABI 108 (`dit/032`, a tester's wish
      * 2026-10-19) Karras and Exponential too ([DIT_SCHEDULERS]). ⚠ Not Wan (its video
-     * request has no schedule) and not Iris (its own Turbo sigmas).
+     * request has no schedule).
      */
     fun schedulersFor(family: Family): List<String> = when {
         family == Family.ANIMA -> listOf("euler", "euler_a")
-        family == Family.WAN || family == Family.IRIS -> DIT_COMMON_SAMPLER_IDS
+        family == Family.WAN -> DIT_COMMON_SAMPLER_IDS
         // ⭐ H3 Image alone has the spectral sampler ([H3_SPECTRAL]).
         family == Family.H3IMAGE -> DIT_SCHEDULERS + H3_SPECTRAL
         family.dit -> DIT_SCHEDULERS
@@ -1509,7 +1499,7 @@ object ModelCatalog {
      * ⭐ v73 (8 Gen 2, 8s Gen 4, and the 8s Gen 3 under [DIT_V73_MIN_VTCM_MB]), ALPHA, for the
      * models that rendered right on the S25 forced to the v73 skel (`GGML_HEXAGON_ARCH=73`, the app's
      * below-v79 env plus `SWIGLU` on the CPU, `docs/DEVICES.md` §3b): Z-Image Turbo's Q4_0 build,
-     * FLUX.2 Klein 9B, Anima Turbo 1.1, Iris 3B Turbo (and Klein 4B's Q4_0, below). ⚠ NOT Krea 2 (the v73 skel faults in a matmul whose
+     * FLUX.2 Klein 9B, Anima Turbo 1.1 (and Klein 4B's Q4_0, below). ⚠ NOT Krea 2 (the v73 skel faults in a matmul whose
      * activation rows pass 64 KB), the Qwen Image 2.1 base (Turbo opened on the 8 Gen 2 and 7+ Gen 3, [QwenDecode], and on the 8s chips, [ModelSpec.qwenOnSChip]), Wan, imports or the
      * edit flow (not run). Klein 4B's Q4_0 since 1.6.257: a tester's import of one rendered on a real 8s Gen 4.
      */
@@ -1819,30 +1809,6 @@ object ModelCatalog {
                 RemoteFile(HF + "AbrahamPJ/nightmare-anima-turbo-lora/resolve/main/anima29_turbo_remapped.safetensors", ANIMA29_TURBO_LORA, 148_911_854L),
             ),
         ),
-        // ⭐⭐ Iris 3B Turbo (speridlabs, Apache 2.0; `docs/IRIS.md`): a pixel-space DiT, so no
-        // VAE, and Krea 2's Qwen3-VL-4B text encoder. 4 steps on Turbo's own schedule, which the
-        // engine's Iris default reproduces exactly (`dit/022`). The official BF16 is converted on the
-        // phone ([IrisGguf]), nothing re-hosted; sizes HEAD-checked 2026-10-16.
-        //
-        // ⚠ Only its trained sizes ([IRIS_SIZES]): at 512² its patches decode apart into blocks.
-        // ⚠ Needs `GGML_HEXAGON_OPFUSION` without MUL_MAT_ADD, as Anima does ([BackendProcess]).
-        // ⚠ Offered from v73 ([DIT_V73_MIN_ARCH]) like every DiT here, with the same below-v79 env; never run
-        // below v79 yet.
-        dit(
-            "iris_3b_turbo", "Iris 3B Turbo", Family.IRIS, IRIS, steps = 4,
-            ownDitParts = true,
-            minArch = DIT_V73_MIN_ARCH,
-            sizes = IRIS_SIZES,
-            files = listOf(
-                RemoteFile(
-                    HF + "speridlabs/iris-3b/resolve/main/turbo/model.safetensors",
-                    "dit.gguf", IrisGguf.TURBO_BYTES,
-                    sourceBytes = 5_975_089_200L, convert = IrisGguf.converter,
-                ),
-                RemoteFile(HF + "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-4B-Instruct-Q4_0.gguf", "llm.gguf", 2_375_774_112L),
-                RemoteFile(HF + "Qwen/Qwen3-VL-4B-Instruct/resolve/main/tokenizer.json", "tokenizer.json", 7_032_403L),
-            ),
-        ),
         // ⭐⭐ MOSS-Image SFT is ONE model with modes ([MossModes]). ⚠ 4 steps first: the first MOSS that is here is a new flow's.
         // ⭐ MOSS-Image SFT at 4 STEPS (akhaliq's 4-step LoRA, Apache 2.0, on SFT's Q4_0; the idea from HexAnima's notes, which
         // use darask0's data-space adapter): plain Euler at CFG 1, the engine's own schedule. S25 `sd-cli`, 1024²: 77 s against
@@ -1980,7 +1946,7 @@ object ModelCatalog {
             ),
         ),
         // ⭐⭐ FLUX.3 Image Klein (Black Forest Labs, 5.6B, FLUX Kommunity License; `NOTICE`): leejet's Q4_0 DiT (every
-        // matmul Q4_0, the NPU's), Krea 2's and Iris' Qwen3-VL-4B Q4_0 encoder and tokenizer.json (the engine reads
+        // matmul Q4_0, the NPU's), Krea 2's Qwen3-VL-4B Q4_0 encoder and tokenizer.json (the engine reads
         // layers 4 to 32 through Qwen3-VL's template, `dit/042`), and Klein's FLUX.2 VAE from the same url as Ideogram's
         // (BFL's own comfy repo is gated). The distilled model: 16 steps at CFG 1, euler (upstream's docs/flux3.md).
         // Launched as `--type krea2`, the engine reads FLUX.3 off the weights. Sizes read off the files 2026-10-25.

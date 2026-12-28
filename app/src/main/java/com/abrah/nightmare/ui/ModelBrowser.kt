@@ -320,8 +320,6 @@ internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DevicePro
     // ⚠ "8s Gen 3+" only when no build opens v73 to every chip: SD 1.5 Swap has one, and its 8s build is not for the 8s Gen 3.
     else if (spec.builds.any { it.noFp16RunsOn(caps) } && spec.builds.none { it.minArch <= ModelCatalog.DIT_V73_MIN_ARCH }) S_CHIPS_LABEL
     else if (spec.closedOnSChip(caps)) V73_FP16_LABEL
-    // ⭐ Iris needs the right 16-bit unit too ([com.abrah.nightmare.ModelSpec.chipBlocked]).
-    else if (spec.family == Family.IRIS && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && caps.ditNoHmx) V73_FP16_LABEL
     else if (caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && spec.builds.any { it.tier == ModelCatalog.TIER_SWAP_V73 } && spec.builds.none { it.runsOn(caps) }) SWAP_V73_LABEL
     // ⭐ A card that stands for every mode: one mode with the route is enough (6 to 8 steps, for MOSS-Image SFT).
     else fromGen1(
@@ -869,9 +867,7 @@ internal fun cardLine(row: ModelRow, caps: com.abrah.nightmare.DeviceProbe.Caps)
         )
         // ⭐ A DiT model on v85: its engine is not built for that NPU yet ([com.abrah.nightmare.ModelSpec.noEngineFor]).
         spec.noEngineFor(caps) -> Refusal(R.string.dit_no_engine_arch, listOf(caps.arch))
-        // ⭐ ...and Iris where nobody has run it: what it lacks, not "every test there gave noise" ([com.abrah.nightmare.ModelSpec.fp16Refused]).
-        spec.fp16Refused(caps) -> Refusal(R.string.video_fp16_blocked, listOf(spec.label))
-        // ⭐ Installed or not ([com.abrah.nightmare.ModelSpec.chipBlocked]): Iris on an 8s Gen 3/4.
+        // ⭐ Installed or not ([com.abrah.nightmare.ModelSpec.chipBlocked]).
         spec.chipBlocked(caps) -> Refusal(R.string.dit_chip_blocked, listOf(chip))
         row.ramTight -> Refusal(R.string.ram_tight)
         spec.isCustom && row.missing.isNotEmpty() -> Refusal(R.string.incomplete_missing, listOf(row.missing.joinToString()))

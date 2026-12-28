@@ -17,7 +17,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * ⭐ [SafetensorsGguf] with [IrisGguf]'s rule on a miniature Iris: the trunk MLP padded to 256,
+ * ⭐ [SafetensorsGguf] with a rule that pads, on a miniature model: the trunk MLP padded to 256,
  * Q8_0 where rows allow, BF16 copied through, and a file [GgufHeader] proves whole. And
  * [AnimaGguf]'s rule still refuses a file that is not Anima.
  */
@@ -56,7 +56,22 @@ class SafetensorsGgufTest {
     private fun t(name: String, vararg shape: Long) =
         T(name, shape, FloatArray(shape.fold(1L) { a, b -> a * b }.toInt()) { (it % 7) - 3f })
 
-    private val iris = listOf(
+    /** A model whose MLP is padded to 256 and whose text embedder stays BF16. */
+    private val padding = object : SafetensorsGguf.Rule() {
+        private val mlp = Regex("""^(?:blocks\.\d+\.mlp_x|y_embedder\.refiner\.blocks\.\d+\.mlp)\.(w1|w2)\.weight$""")
+        override fun check(names: List<String>) {
+            if ("y_embedder.layer_pool.weight" !in names) throw IOException("not this model")
+        }
+        override fun outShape(name: String, shape: LongArray): LongArray {
+            val m = mlp.matchEntire(name) ?: return shape
+            val axis = if (m.groupValues[1] == "w2") 1 else 0
+            return shape.copyOf().also { it[axis] = (it[axis] + 255) / 256 * 256 }
+        }
+        override fun type(name: String, outShape: LongArray, dtype: String): Int =
+            if (outShape.size == 1 || name.startsWith("y_embedder.") || outShape.last() % 32 != 0L) SafetensorsGguf.BF16 else SafetensorsGguf.Q8_0
+    }
+
+    private val padded = listOf(
         t("blocks.0.mlp_x.w1.weight", 300, 64),
         t("blocks.0.mlp_x.w2.weight", 64, 300),
         t("blocks.0.norm_x1.weight", 64),
@@ -68,10 +83,10 @@ class SafetensorsGgufTest {
     )
 
     @Test
-    fun irisPadsTheTrunkMlpAndProvesWhole() {
-        val src = safetensors(iris)
+    fun aRuleThatPadsProvesWhole() {
+        val src = safetensors(padded)
         val dst = File(tmp.root, "dit.gguf")
-        val (plan, _) = SafetensorsGguf.plan(src, IrisGguf.rule)
+        val (plan, _) = SafetensorsGguf.plan(src, padding)
         val by = plan.associateBy { it.name }
         assertArrayEquals(longArrayOf(512, 64), by.getValue("blocks.0.mlp_x.w1.weight").outShape)
         assertArrayEquals(longArrayOf(64, 512), by.getValue("blocks.0.mlp_x.w2.weight").outShape)
@@ -86,21 +101,21 @@ class SafetensorsGgufTest {
         assertEquals(SafetensorsGguf.BF16, by.getValue("y_embedder.refiner.blocks.0.mlp.w2.weight").type)
 
         var last = 0L to 0L
-        IrisGguf.convert(src, dst, { d, total -> last = d to total }, { false })
+        SafetensorsGguf.convert(src, dst, padding, { d, total -> last = d to total }, { false })
         assertEquals(last.second, last.first)
         assertTrue("the header must account for every byte", GgufHeader.isComplete(dst))
         assertEquals(setOf("Q8_0", "BF16"), GgufHeader.parse(dst.readBytes()).types)
     }
 
     @Test
-    fun irisPaddedColumnsAreZero() {
+    fun paddedColumnsAreZero() {
         val src = safetensors(listOf(t("blocks.0.mlp_x.w2.weight", 64, 300), t("y_embedder.layer_pool.weight", 1, 12),
             t("pixel_blocks.0.compress.weight", 32, 64)))
         val dst = File(tmp.root, "dit.gguf")
-        IrisGguf.convert(src, dst, { _, _ -> }, { false })
+        SafetensorsGguf.convert(src, dst, padding, { _, _ -> }, { false })
         val bytes = dst.readBytes()
         // ⚠ Sorted names put w2 first, so its data starts where the tensor data does.
-        val (plan, _) = SafetensorsGguf.plan(src, IrisGguf.rule)
+        val (plan, _) = SafetensorsGguf.plan(src, padding)
         assertEquals("blocks.0.mlp_x.w2.weight", plan.first().name)
         val base = bytes.size - plan.sumOf { (it.outBytes + 31) / 32 * 32 }
         // Row 0: 512 values = 16 Q8_0 blocks of 34 bytes; values 300..511 are padding.
@@ -143,7 +158,7 @@ class SafetensorsGgufTest {
     @Test
     fun aWrongFileIsRefusedBeforeAnyWrite() {
         val src = safetensors(listOf(t("blocks.0.mlp_x.w1.weight", 300, 64)))
-        for (rule in listOf(IrisGguf.rule, AnimaGguf.rule)) {
+        for (rule in listOf(padding, AnimaGguf.rule)) {
             try {
                 SafetensorsGguf.plan(src, rule)
                 fail("accepted a file that is not this model")

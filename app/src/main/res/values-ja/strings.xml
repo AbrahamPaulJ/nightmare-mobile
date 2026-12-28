@@ -712,6 +712,7 @@
 <string name="inspector_drop_upscaled_title">アップスケール済みの画像を破棄しますか？</string>
 <string name="inspector_drop_upscaled_body">上のオリジナルがこのノードの出力になります。自動アップスケールはオンのままなので、次の実行で再びアップスケールされます。</string>
 <string name="inspector_unknown_node_type">不明なノードタイプです。そのプラグインは読み込まれていますか？</string>
+<string name="flow_model_removed">%1$s はこのアプリから削除されました。このフローでは別のモデルを使ってください。</string>
 <string name="inspector_no_widgets">このノードにはウィジェットがありません</string>
 <string name="inspector_reset_node">ノードをリセット</string>
 <string name="inspector_delete_node">ノードを削除</string>
@@ -768,7 +769,6 @@
 <string name="models_family_qwen">約 10.8 GB。8 Gen 3 以降（Turbo は 8 Gen 2、7+ Gen 3、8s Gen 3、8s Gen 4、7 Gen 4 でも可、試験的）。編集と生成ができます。FLUX.2 より低速です。Wi-Fi をお使いください。</string>
 <string name="models_family_krea">約 9.5 GB。RAM 12 GB 以上の端末、8 Gen 3 以降。12 GB の端末では部分ごとにレンダリングします。テキストから画像、画像から画像、インペイントに対応し、画像編集はできません。Wi-Fi をお使いください。</string>
 <string name="models_family_animadit">約 3.2 GB。Anima の公式 4.2 GB ファイルをダウンロードして端末上で変換するため、インストール中は約 7.5 GB の空きが必要です。8 Elite では 1024² で画像1枚あたり約 30 秒、512 からの任意のサイズ。8 Gen 1 以降（8 Gen 1 では 512x768 で約 1 分）。編集用モデルではありません。Wi-Fi をお使いください。</string>
-<string name="models_family_iris">約 5.8 GB。speridlabs の公式 6 GB ファイルをダウンロードして端末上で変換するため、インストール中は約 10 GB の空きが必要です。8 Elite で 1024x1024、画像1枚あたり約 1 分。VAE なし。学習されたサイズ（各約 1 MP）でのみ動作します。8 Gen 2 以降。テキストから画像のみ。Wi-Fi をお使いください。</string>
 <string name="models_family_moss">約 10 GB。8 Gen 2 以降（8 Gen 3 より前は低速で試験的）。丁寧で精細な画像モデルです。MOSS-Image SFT は4ステップで描き、8 Elite で 1024x1024 が約 30 秒。6〜8ステップは少しの追加ダウンロードで使えます。実行ボタンの横で選びます。テキストから画像、画像から画像、インペイント。8 Gen 1 / 8+ Gen 1 では MOSS-Image SFT が HexAnima のカーネルで NPU 上で動きます。最初の実行でモデルの 12 GB のコピーを作り(数分、一度だけ。合計約 22 GB)、ストリーミングで読み込むので 8 GB のスマートフォンでも動きます。Wi-Fi をお使いください。</string>
 <string name="models_family_ideogram">約 11.6 GB。RAM 12 GB 以上の端末、8 Elite 以降。画像内の読みやすい文字が最も得意です：看板、ポスター、ラベル。8ステップ高速化が常時適用されます。8 Elite で 768x768、約 4 分。テキストから画像のみ。非商用利用のみ（Ideogram のライセンス）。Wi-Fi をお使いください。</string>
 <string name="models_family_wan">Wan 2.2 Turbo は 6.7 GB、Fun Control は 7.4 GB、Wan 2.2 14B は 21 GB。3.7 GB のテキストエンコーダーは共用で、ダウンロードは一度だけです。Wi-Fi をお使いください。</string>

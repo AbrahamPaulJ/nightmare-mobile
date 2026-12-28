@@ -45,7 +45,7 @@ class PromptSourcesTest {
     @Test
     fun everyEncoderIsTheCataloguesOwnFile() {
         fun ids(f: com.abrah.nightmare.RemoteFile) = ModelCatalog.listers(f).map { it.id }.toSet()
-        assertTrue(ids(PromptSources.VL4B).containsAll(setOf("krea2_turbo", "iris_3b_turbo", "flux3_klein", "fibo2_edit_turbo", "minimax_h3_fast")))
+        assertTrue(ids(PromptSources.VL4B).containsAll(setOf("krea2_turbo", "flux3_klein", "fibo2_edit_turbo", "minimax_h3_fast")))
         assertTrue(ids(PromptSources.VL4B_VISION).containsAll(setOf("fibo2_edit_turbo", "fibo2_dev", "rmbg3", "minimax_h3_ref")))
         assertTrue("qwen_image_2_1" in ids(PromptSources.VL8B))
         assertTrue("qwen_image_2_1" in ids(PromptSources.VL8B_VISION))
@@ -229,8 +229,8 @@ class PromptSourcesTest {
         val root = root()
         val kept = File(root, "my_import/llm.gguf")
         sparseFile(kept, PromptSources.VL4B.bytes)
-        File(root, "iris_3b_turbo").mkdirs()
-        SharedFiles.writeRef(File(root, "iris_3b_turbo"), "llm.gguf", kept)
+        File(root, "flux3_klein").mkdirs()
+        SharedFiles.writeRef(File(root, "flux3_klein"), "llm.gguf", kept)
         assertEquals(kept, PromptSources.copyIn(root, PromptSources.VL4B)?.file)
     }
 

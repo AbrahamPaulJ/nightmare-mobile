@@ -48,7 +48,7 @@ class ToolKindsTest {
     /** ⚠ The free space on a family's page is its note's own number, in every language (a comma in Russian). */
     @Test
     fun theFreeSpaceLineAgreesWithTheNote() {
-        val notes = mapOf(Family.ANIMA to "anima", Family.ANIMA_DIT to "animadit", Family.IRIS to "iris", Family.SDXL to "other")
+        val notes = mapOf(Family.ANIMA to "anima", Family.ANIMA_DIT to "animadit", Family.SDXL to "other")
         assertEquals(notes.keys, Family.entries.filter { familyFreeGb(it) != null }.toSet())
         for (dir in listOf("values", "values-ja", "values-ko", "values-ru", "values-zh")) {
             val xml = File("src/main/res/$dir/strings.xml").readText()

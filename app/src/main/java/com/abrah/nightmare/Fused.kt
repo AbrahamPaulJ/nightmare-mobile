@@ -385,7 +385,7 @@ class SdSampler(
         const val MAX_SHIFT = 20.0
 
         /** ⚠ Pure: the families whose sampler is a flow and takes [SHIFT]: every DiT picture model. */
-        fun takesShift(family: Family): Boolean = family.dit && family != Family.WAN && family != Family.IRIS
+        fun takesShift(family: Family): Boolean = family.dit && family != Family.WAN
 
         /** ⚠ Pure: the node's shift as the engine reads it, or null for the model's own (0, blank, nonsense). */
         fun shiftOf(p: Map<String, String>): String? =
@@ -806,12 +806,6 @@ class SdSampler(
         val KREA2 = SdSampler("krea2.sample", Family.KREA2, inpaint = false)
         /** ⭐ Anima on the DiT engine (`docs/ANIMA-GGML.md`) — text to image, like Krea 2. */
         val ANIMA_DIT = SdSampler("animadit.sample", Family.ANIMA_DIT, inpaint = false)
-        /**
-         * ⭐ Iris 3B Turbo (`docs/IRIS.md`) — text to image, like Krea 2. ⚠ No `iris.inpaint`: an
-         * inpaint renders a cut of any size, and Iris is only right at its trained sizes
-         * ([ModelSpec.fixedSizes]); it stays out until a masked render is measured.
-         */
-        val IRIS = SdSampler("iris.sample", Family.IRIS, inpaint = false)
         /** ⭐ MOSS-Image (`docs/MOSS.md`): its 8-step LoRA always on ([ModelSpec.ownLora]); inpaint is [MOSS_INPAINT]. */
         val MOSS = SdSampler("moss.sample", Family.MOSS, inpaint = false)
         /** ⭐ Ideogram 4 (`docs/ROADMAP.md`) — text to image only, its TurboTime LoRA always on ([ModelSpec.ownLora]). */
@@ -902,7 +896,7 @@ class SdSampler(
         const val DUMP_PATCH = "dump_patch"
 
         val ALL = listOf(
-            SD15, SD15_SWAP, SDXL, SDXL_SWAP, ANIMA, FLUX2, ZIMAGE, QWEN21, KREA2, ANIMA_DIT, IRIS, MOSS, IDEOGRAM, FLUX3, FLUX1, FIBO2, H3IMAGE,
+            SD15, SD15_SWAP, SDXL, SDXL_SWAP, ANIMA, FLUX2, ZIMAGE, QWEN21, KREA2, ANIMA_DIT, MOSS, IDEOGRAM, FLUX3, FLUX1, FIBO2, H3IMAGE,
             SD15_INPAINT, SD15_SWAP_INPAINT, SDXL_INPAINT, SDXL_SWAP_INPAINT, ANIMA_INPAINT,
             ZIMAGE_INPAINT, QWEN21_INPAINT, KREA2_INPAINT, ANIMA_DIT_INPAINT, MOSS_INPAINT, FLUX2_INPAINT,
             FLUX1_INPAINT, FIBO2_INPAINT,
@@ -1541,10 +1535,10 @@ class SdSampler(
     /**
      * ⭐ Where Fix faces / Fix hands are offered ([com.abrah.nightmare.detail.Detailer]): every family with
      * a masked render. ⚠ Not inpaint (it IS the hand-made version), not Swap (its redraw needs the run's
-     * ControlNet pack), not Iris (no VAE to mask through) or Wan (a video).
+     * ControlNet pack) or Wan (a video).
      */
     private val offersDetail: Boolean
-        get() = !inpaint && family !in setOf(Family.IRIS, Family.WAN, Family.IDEOGRAM, Family.FLUX3, Family.FLUX1, Family.FIBO2, Family.H3IMAGE)
+        get() = !inpaint && family !in setOf(Family.WAN, Family.IDEOGRAM, Family.FLUX3, Family.FLUX1, Family.FIBO2, Family.H3IMAGE)
 
     /** ⭐ True when [node] will run the detail pass: what the Run's up-front tool check asks. */
     internal fun detailWanted(node: Node): Boolean = offersDetail && effectiveParams(node).let { p ->
@@ -1569,9 +1563,9 @@ class SdSampler(
     }
 
     private fun detailWidgets(): List<Widget> = listOfNotNull(
-        // ⭐ On every sampler but Wan and Iris: it acts on image to image, inpaint and Fix faces / hands.
+        // ⭐ On every sampler but Wan: it acts on image to image, inpaint and Fix faces / hands.
         Widget(MATCH_COLORS, "bool", "false", hintRes = R.string.hint_match_colours)
-            .takeIf { family != Family.WAN && family != Family.IRIS && family != Family.MOSS && family != Family.IDEOGRAM && family != Family.FLUX3 && family != Family.FLUX1 && family != Family.FIBO2 && family != Family.H3IMAGE },
+            .takeIf { family != Family.WAN && family != Family.MOSS && family != Family.IDEOGRAM && family != Family.FLUX3 && family != Family.FLUX1 && family != Family.FIBO2 && family != Family.H3IMAGE },
     ) + if (!offersDetail) emptyList() else listOf(
         Widget(com.abrah.nightmare.detail.Detailer.FIX_FACES, "bool", "false", hintRes = R.string.hint_fix_faces),
         Widget(com.abrah.nightmare.detail.Detailer.FIX_HANDS, "bool", "false", hintRes = R.string.hint_fix_hands),
@@ -2713,7 +2707,7 @@ class SdSampler(
     ): Value {
         // ⚠ [ModelCatalog.ditSnap], not a local copy: the size control offers
         // only grid values and this must agree with it ([ModelCatalog.DIT_STEP]).
-        // ⭐ A [ModelSpec.fixedSizes] model (Iris) takes its listed size nearest the request instead:
+        // ⭐ A [ModelSpec.fixedSizes] model takes its listed size nearest the request instead:
         // the grid would turn 752 into 768, a size it was never trained at.
         val fixed = ModelCatalog.byId(p["model"].orEmpty())?.takeIf { it.fixedSizes }
         val kept = fixed?.let { ModelCatalog.keptSize(it, w0, h0) }

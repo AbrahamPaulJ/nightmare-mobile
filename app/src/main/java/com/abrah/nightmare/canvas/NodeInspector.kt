@@ -1596,7 +1596,7 @@ internal fun NodeInspectorBody(
             ?.takeIf { it.isDit && node.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }
         val ditPanel: @Composable () -> Unit = ditPanel@{
             val spec = ditSpec ?: return@ditPanel
-            // ⭐ A [com.abrah.nightmare.ModelSpec.fixedSizes] model (Iris) renders only its list, so it
+            // ⭐ A [com.abrah.nightmare.ModelSpec.fixedSizes] model renders only its list, so it
             // gets the resolution dropdown every listed-size model has, not the free sliders.
             if (spec.fixedSizes) {
                 val cur = com.abrah.nightmare.Res(
@@ -2483,7 +2483,8 @@ internal fun NodeInspectorBody(
             // knobs and a node whose type failed to load look identical
             // otherwise, and one of those is a bug.
             Text(
-                if (type == null) stringResource(R.string.inspector_unknown_node_type)
+                if (type == null) REMOVED_TYPES[node.type]?.let { stringResource(R.string.flow_model_removed, it) }
+                    ?: stringResource(R.string.inspector_unknown_node_type)
                 else stringResource(R.string.inspector_no_widgets),
                 style = NoteTextStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

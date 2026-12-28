@@ -123,7 +123,7 @@ internal fun RunOnContent(
         for (on in DitRoute.rows(spec)) {
             val no = DitRoute.whyNot(spec, on, caps)
             val detail = no?.let {
-                if (it == DitRoute.No.CHIP_BLOCKED && spec.fp16Refused(caps)) stringResource(R.string.video_fp16_blocked, spec.label) else runOnWhyNot(it)
+                if (it == DitRoute.No.CHIP_BLOCKED && spec.videoFp16Blocked(caps)) stringResource(R.string.video_fp16_blocked, spec.label) else runOnWhyNot(it)
             } ?: when (on) {
                 RunOn.AUTO -> stringResource(if (!autoInt8) R.string.run_on_auto_detail else R.string.run_on_auto_int8_detail, autoRoute)
                 RunOn.NPU -> stringResource(if (!autoInt8) R.string.run_on_npu_detail else R.string.run_on_npu_16bit_detail)

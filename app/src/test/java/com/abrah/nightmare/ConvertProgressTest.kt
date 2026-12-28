@@ -24,7 +24,7 @@ class ConvertProgressTest {
 
     @Test
     fun everyConvertedDownloadGoesFromNothingToItsWholeSource() {
-        assertTrue("Anima, Anima 2.9B and Iris are converted: ${converted.map { it.first }}", converted.size >= 4)
+        assertTrue("Anima and Anima 2.9B are converted: ${converted.map { it.first }}", converted.size >= 3)
         for ((id, f) in converted) {
             var last = 0L
             for (i in 0..200) {

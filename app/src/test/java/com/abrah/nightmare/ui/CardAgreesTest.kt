@@ -84,14 +84,8 @@ class CardAgreesTest {
 
     /** ⭐ The chips a badge names on an 8s chip do get the model, and the 8s chip it leaves out does not. */
     @Test
-    fun irisAndSwapNameChipsThatTakeThem() {
+    fun swapNamesChipsThatTakeIt() {
         fun caps(soc: String, arch: Int, vtcm: Int) = DeviceProbe.Caps(arch, vtcm, measured = true, soc = soc, ramBytes = 16L shl 30)
-        val iris = ModelCatalog.byId("iris_3b_turbo")!!
-        for (c in listOf(caps("SM8635", 73, 4), caps("SM8735", 73, 8), caps("SM7750", 73, 4))) {
-            assertNull(c.soc, iris.buildFor(c))
-            assertEquals(c.soc, V73_FP16_LABEL, modelChipLabel(iris, c))
-        }
-        for (c in listOf(caps("SM8550", 73, 8), caps("SM7675", 73, 4), caps("SM8650", 75, 8), caps("SM8750", 79, 8))) assertNotNull(c.soc, iris.buildFor(c))
         for (m in ModelCatalog.swapModels) {
             for (c in listOf(caps("SM8635", 73, 4), caps("SM7750", 73, 4), caps("SM7675", 73, 2))) {
                 assertNull("${m.id} on ${c.soc}", m.buildFor(c))

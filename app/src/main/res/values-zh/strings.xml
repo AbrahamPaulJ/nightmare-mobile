@@ -698,6 +698,7 @@
     <string name="inspector_drop_upscaled_title">移除放大后的图片？</string>
     <string name="inspector_drop_upscaled_body">上方原图将成为此节点的输出。自动放大仍保持开启，因此下次运行会再次放大。</string>
     <string name="inspector_unknown_node_type">未知节点类型，对应插件是否已加载？</string>
+    <string name="flow_model_removed">应用已不再包含 %1$s，请在此流程中改用其他模型。</string>
     <string name="inspector_no_widgets">此节点没有控件</string>
     <string name="inspector_reset_node">重置节点</string>
     <string name="inspector_delete_node">删除节点</string>
@@ -754,7 +755,6 @@
     <string name="models_family_qwen">约 10.8 GB。支持 8 Gen 3 或更新芯片；Turbo 也支持 8 Gen 2、7+ Gen 3、8s Gen 3、8s Gen 4 和 7 Gen 4（实验性）。可编辑和生成，速度比 FLUX.2 慢。请使用 Wi-Fi。</string>
     <string name="models_family_krea">约 9.5 GB。12 GB 及以上内存的手机，8 Gen 3 或更新芯片。在 12 GB 手机上分段运行。支持文生图、图生图和局部重绘，不能编辑。请使用 Wi-Fi。</string>
     <string name="models_family_animadit">约 3.2 GB。下载 Anima 官方 4.2 GB 文件并在手机上转换，安装时需要约 7.5 GB 可用空间。8 Elite 上 1024² 每张图片约半分钟，支持 512 起的任意尺寸。需要 8 Gen 1 或更新芯片（8 Gen 1 上 512x768 约 1 分钟）。不是编辑模型。请使用 Wi-Fi。</string>
-    <string name="models_family_iris">约 5.8 GB。下载 speridlabs 官方的 6 GB 文件并在手机上转换，因此安装时需要约 10 GB 可用空间。在 8 Elite 上 1024x1024 每张约 1 分钟。无 VAE。仅支持训练时的尺寸（每张约 100 万像素）。8 Gen 2 或更新。仅文生图。请使用 Wi-Fi。</string>
     <string name="models_family_moss">约 10 GB。8 Gen 2 或更新芯片（8 Gen 3 以下较慢，属实验性）。细致、细节丰富的图像模型。MOSS-Image SFT 用 4 步生成，在 8 Elite 上 1024x1024 约 30 秒；6 到 8 步只需再下载少量文件。在运行按钮旁选择。文生图、图生图和局部重绘。在 8 Gen 1 / 8+ Gen 1 上，MOSS-Image SFT 通过 HexAnima 的内核在 NPU 上运行：首次运行会为其生成 12 GB 的模型副本(几分钟，仅一次；共约 22 GB)，并以流式读取，因此 8 GB 手机也能运行。请使用 Wi-Fi。</string>
     <string name="models_family_ideogram">约 11.6 GB。12 GB 及以上内存的手机，8 Elite 或更新芯片。最擅长在图中写出清晰可读的文字：招牌、海报、标签。每次都会应用 8 步加速。8 Elite 上 768x768 约 4 分钟。仅文生图。仅限非商业用途（Ideogram 许可）。请使用 Wi-Fi。</string>
     <string name="models_family_wan">Wan 2.2 Turbo 为 6.7 GB，Fun Control 为 7.4 GB，Wan 2.2 14B 为 21 GB。它们共用一个 3.7 GB 的文本编码器，只下载一次。请使用 Wi-Fi。</string>

@@ -29,11 +29,11 @@ object BackendProcess {
 
     private const val TAG = "BackendProcess"
 
-    /** ⭐ Anima's and Iris's ggml-hexagon fusions: all but `MUL_MAT_ADD` (bit 8) — see the launch env. */
+    /** ⭐ Anima's ggml-hexagon fusions: all but `MUL_MAT_ADD` (bit 8) — see the launch env. */
     internal const val ANIMA_OPFUSION = "246"
 
     /** ⭐ The families whose adds `MUL_MAT_ADD` computes wrong — see the launch env. */
-    internal val NO_MM_ADD_FUSION = setOf(Family.ANIMA_DIT, Family.IRIS)
+    internal val NO_MM_ADD_FUSION = setOf(Family.ANIMA_DIT)
 
     /** ⭐ The pixels a wired reference is encoded at below v79 (~0.5 MP, 724²) — see the launch env. */
     internal const val REF_CAP_PIXELS = 524_288
@@ -1411,8 +1411,8 @@ object BackendProcess {
                 // of noise. ⚠ Not under Diagnose: ⋮ Test the NPU is how a fix for it would be found.
                 if (!upscalerOnly && !diagnosing && spec?.chipBlocked(DeviceProbe.caps()) == true) return@withContext Start.Failed(
                     if (spec.int8Blocked(DeviceProbe.caps())) "${spec.label} needs the NPU's 8-bit mode here, which is switched off or failed its check on this phone"
-                    // ⭐ GitHub #219: a model with no 8-bit route, on a phone whose fp16 is wrong ([ModelSpec.fp16Refused]).
-                    else if (spec.fp16Refused(DeviceProbe.caps())) context.getString(R.string.video_fp16_blocked, spec.label)
+                    // ⭐ GitHub #219: a model with no 8-bit route, on a phone whose fp16 is wrong ([ModelSpec.videoFp16Blocked]).
+                    else if (spec.videoFp16Blocked(DeviceProbe.caps())) context.getString(R.string.video_fp16_blocked, spec.label)
                     else "${spec.label} does not run on the ${DeviceProbe.chipName(DeviceProbe.caps().soc)} yet: " +
                         "every way of running it there gives noise"
                 )
@@ -1632,16 +1632,13 @@ object BackendProcess {
                         // adapted layer, and a LoRA render ×2.7 (148 s at 1024²). This: 74 s, pictures
                         // byte-identical with and without a LoRA, at v79 and the S25 forced to v75
                         // (`docs/ANIMA-GGML.md` §3).
-                        // ⭐ Iris too: a Linear's bias then a second add (a block bias, a position table)
-                        // rendered noise on the NPU and right on the CPU; with this mask, the same
-                        // picture in the same 52 s at 512² (`docs/IRIS.md`).
                         if (spec?.family in NO_MM_ADD_FUSION) put("GGML_HEXAGON_OPFUSION", ANIMA_OPFUSION)
                         // ⭐ A chip that ran short of VTCM runs unfused ([HexFallback]).
                         if (HexFallback.noFusion(context)) put("GGML_HEXAGON_OPFUSION", "0")
                         // ⭐⭐ Below v79, unfused: the 8 Gen 3 regression from 1.6.251 to 1.6.272 (Wan 2.2 14B all noise,
                         // Fibo failing; Saved #7721-7761). Below v79 every DiT streams, and a streamed graph fused NOTHING
                         // until `dit/060` (1.6.256), which turned `MUL_MAT_ADD` on for them, the fusion that computes adds
-                        // wrong for Anima and Iris above. Off is 1.6.251's state. The S25 forced to v75 (Wan 14B 480x832
+                        // wrong for Anima above. Off is 1.6.251's state. The S25 forced to v75 (Wan 14B 480x832
                         // 1 s): the same 700 MB compute, sampling 126 s against 138 fused, both clean; a real 8 Gen 3 owed.
                         if (belowV79) put("GGML_HEXAGON_OPFUSION", "0")
                         // ⭐ MOSS-Image's Qwen3.5 is not Qwen2's vocabulary: the engine reads its tokenizer.json from here

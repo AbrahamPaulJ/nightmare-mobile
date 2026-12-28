@@ -170,7 +170,6 @@ class DitRouteTest {
                 Case("an fp8 import", fp8, s25, true),
                 Case("a Q4_0 import", import(CustomModels.DIT_GGUF), s25, true),
                 Case("a 16-bit or K-quant import", fp8.copy(int8Helps = false), s25, false),
-                Case("Iris, not approved", ModelCatalog.byId("iris_3b_turbo")!!, s25, false),
                 Case("Wan 2.2 Turbo on an 8 Elite", ModelCatalog.WAN22, s25, true),
                 Case("Wan 2.2 Turbo on an 8 Gen 3, not measured", ModelCatalog.WAN22, g3, false),
                 Case("Wan 2.2 Turbo on an 8 Elite Gen 5, not measured", ModelCatalog.WAN22, g5, false),

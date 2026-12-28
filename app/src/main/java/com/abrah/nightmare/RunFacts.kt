@@ -260,10 +260,10 @@ object RunFacts {
     /**
      * ⚠ Pure: which decoder a picture DiT's launch really got, read off its environment [env], and the person's choice ([full], [DitDecoder]). A real 8s Gen 4
      * spent 275 of 408 s in the full one on its CPU, and its log did not say why (TG-085, 2026-12-28).
-     * ⚠ Null for what decodes another way: video, Iris (no decoder), HexAnima's route ([ownRoute]).
+     * ⚠ Null for what decodes another way: video, HexAnima's route ([ownRoute]).
      */
     fun decoder(family: Family?, env: Map<String, String>, full: Boolean, ownRoute: Boolean = false): String? {
-        if (family == null || family == Family.WAN || family == Family.IRIS || ownRoute) return null
+        if (family == null || family == Family.WAN || ownRoute) return null
         val on = env["NM_DIT_BACKEND"]?.let { Regex("vae=([A-Za-z]+)").find(it)?.groupValues?.get(1) } ?: "HTP"
         val where = when { on == "CPU" -> "CPU"; on.startsWith("GPU") -> "GPU"; else -> "NPU" }
         return "decoder: ${if (env["NM_DIT_TAESD"].isNullOrEmpty()) "full" else "small"}, on the $where (${if (full) "Full" else "Auto"})"
