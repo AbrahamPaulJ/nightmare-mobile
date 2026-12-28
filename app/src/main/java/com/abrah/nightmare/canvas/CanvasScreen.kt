@@ -855,10 +855,7 @@ fun CanvasScreen(
     // which is ambiguous whenever two nodes hold the same picture (see
     // [CanvasState.viewingNode]). The fallback covers a viewer opened from
     // somewhere that has no node, and nothing else.
-    val viewedNode = state.viewingNode
-        ?: state.viewing?.let { id ->
-            state.previews.entries.firstOrNull { it.value.first == id }?.key
-        }
+    val viewedNode = state.viewedNode
     val viewedType = viewedNode?.let { state.workflow.graph.byId[it] }?.type
     val viewedIsPhoto = viewedType == "core.image"
     /**
@@ -1058,6 +1055,9 @@ fun CanvasScreen(
                         if (next != id) onEdit { st -> st.copy(viewing = next) }
                     }
                 },
+                // ⭐ An Output's looks: the edges step through them as the arrows under its frame do. ⚠ Never beside [pages]: only the
+                // retired `image.upscale` still has a pair.
+                looks = viewedNode?.takeIf { n -> state.previews[n]?.first == id }?.let { n -> postLooks?.let { looksNav(it, n, imageFor) } },
                 // The before/after line of the inspector, on the output's own picture only (a tester, Saved #9529).
                 compare = viewedNode
                     ?.takeIf { n -> state.previews[n]?.first.let { it != null && (it == id || it in viewedPages) } }

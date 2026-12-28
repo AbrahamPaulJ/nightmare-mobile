@@ -105,6 +105,14 @@ data class Looks(val items: List<Look>, val at: Int = 0) {
     }
 }
 
+/** ⭐ [nodeId] shows the current one of [looks]. ⚠ A viewer open on any of them follows: the look it left may leave memory next, and it would close. */
+fun CanvasState.showing(nodeId: String, looks: Looks): CanvasState = copy(
+    previews = previews + (nodeId to (looks.current.imageId to looks.current.aspect)),
+    rendered = rendered + (nodeId to looks.current.imageId),
+    beforePreviews = beforePreviews - nodeId,
+    viewing = if (viewedNode == nodeId && looks.items.any { it.imageId == viewing }) looks.current.imageId else viewing,
+)
+
 /**
  * ⭐⭐ The looks' pixels on disk, so a dozen upscaled pictures are not held in memory. In the cache folder and bounded
  * ([maxBytes]): the oldest files go first. ⚠ Written beside and renamed, so a file that is there is whole.

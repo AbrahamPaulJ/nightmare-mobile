@@ -13350,14 +13350,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         override fun ranWith(imageId: String, nodeId: String) = ranFlows[imageId]?.graph?.byId?.get(nodeId)?.let(PostSteps::read)
 
         override fun show(nodeId: String, looks: Looks) {
-            val c = this@HarnessViewModel.canvas
             val now = looks.current
             val base = looks.original
-            this@HarnessViewModel.canvas = c.copy(
-                previews = c.previews + (nodeId to (now.imageId to now.aspect)),
-                rendered = c.rendered + (nodeId to now.imageId),
-                beforePreviews = c.beforePreviews - nodeId,
-            )
+            this@HarnessViewModel.canvas = this@HarnessViewModel.canvas.showing(nodeId, looks)
             // ⚠ The others are on disk: a dozen enlarged pictures in memory is 700 MB.
             for (l in looks.items) if (l.imageId != now.imageId && l.imageId != base.imageId && l.imageId != looks.previous?.imageId && lookCache.has(l.imageId)) {
                 ops.images.remove(l.imageId)

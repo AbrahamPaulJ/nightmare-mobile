@@ -279,6 +279,9 @@ data class CanvasState(
     val framePending: Boolean = true,
 ) {
 
+    /** ⭐ Whose picture the fullscreen viewer holds: [viewingNode], or for a viewer opened without one the first node that shows it. */
+    val viewedNode: String? get() = viewingNode ?: viewing?.let { id -> previews.entries.firstOrNull { it.value.first == id }?.key }
+
     private fun boxes(types: Map<String, NodeType>) = layout(workflow, types, previews, beforePreviews, controlHints)
 
     /**

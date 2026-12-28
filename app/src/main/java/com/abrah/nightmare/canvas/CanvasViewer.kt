@@ -228,6 +228,8 @@ internal fun FullscreenImage(
      *  With the buttons hidden ([ViewerBands.hidden]) the picture stands alone, without the line. */
     compare: CompareWith? = null,
     comparePage: Int = 0,
+    /** ⭐ The looks tried on this Output's picture ([LooksNav]): with more than one, an edge tap steps through them. */
+    looks: LooksNav? = null,
 ) {
     // ⭐ The player behind a clip, for ⋯ Save this frame ([com.abrah.nightmare.ui.saveClipFrame]).
     val clipHandle = com.abrah.nightmare.ui.rememberClipHandle()
@@ -269,7 +271,10 @@ internal fun FullscreenImage(
     val hasStrip = compare != null && videoPath == null && !chromeless && !bands.hidden
     val comparing = hasStrip && (if (pages.size > 1) shownPage else pageIndex) == comparePage
     val line = remember(compare?.before) { CompareLine() }
-    val (roomTop, roomBottom) = bands.room(strip = hasStrip)
+    // ⚠ The original look has nothing to compare: it keeps the strip's room, or each step would resize the picture.
+    val manyLooks = videoPath == null && !chromeless && (looks?.count ?: 0) > 1
+    val stripRoom = hasStrip || manyLooks && !bands.hidden
+    val (roomTop, roomBottom) = bands.room(strip = stripRoom)
     val density = LocalDensity.current
     val sidePx = with(density) { VIEWER_SIDE.toPx() }
     val topPx = with(density) { (if (chromeless) VIEWER_SIDE else roomTop).toPx() }
@@ -283,7 +288,9 @@ internal fun FullscreenImage(
         initialPage = pageIndex.coerceIn(0, pages.size - 1),
         pageCount = { pages.size },
     )
-    val edgeTap = pager?.let { edgeTapPages(it, frameScope) }
+    // ⚠ The looks are read when the tap comes: the gesture outlives the composition that built it.
+    val looksNow = androidx.compose.runtime.rememberUpdatedState(looks)
+    val edgeTap = pager?.let { edgeTapPages(it, frameScope) } ?: if (manyLooks) { side: Int -> looksNow.value?.step(side) ?: Unit } else null
     // ⚠ Read inside gestures that outlive a composition.
     val frame = androidx.compose.runtime.rememberUpdatedState(Triple(comparing, topPx, bottomPx))
 
@@ -508,7 +515,7 @@ internal fun FullscreenImage(
             // ⭐ A clip's seek bar first, nearest the picture ([com.abrah.nightmare.ui.ClipSeekBar], TG-050); Results the same.
             if (videoPath != null) com.abrah.nightmare.ui.ClipSeekBar(clipHandle, Modifier.fillMaxWidth().padding(horizontal = 12.dp))
             if (comparing) CompareStrip(line, frameOf(if (pages.size > 1) pages[shownPage] else image, scale, offset), box, { viewerLeft }, compare?.choice == true)
-            else if (hasStrip) Spacer(Modifier.height(48.dp))
+            else if (stripRoom) Spacer(Modifier.height(48.dp))
             // ⚠ The lock goes INSIDE the seed's own container, not in the
             // loose row: a lock icon beside save and delete has no visible subject.
             // ⚠⚠ Shown whenever a SAMPLER is upstream, not only when a seed is

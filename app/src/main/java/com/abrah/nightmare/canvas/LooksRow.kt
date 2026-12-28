@@ -57,7 +57,16 @@ internal class LooksNav(
     val sizeRoom: Int = 0,
     /** ⭐ Counts the switches that changed the picture ([PostLooks.asked]): each brings the page to it. */
     val asked: Int = 0,
-)
+) {
+    /**
+     * ⭐ An edge tap in the fullscreen viewer: the arrow of that side (-1 back, 1 forward; Abraham, 2026-12-28). ⚠ Nothing at the first and
+     * the last look, nor while one is being enlarged: the arrows rest then too, and a step would stop it.
+     */
+    fun step(side: Int) {
+        if (upscaling) return
+        if (side < 0 && at > 0) onBack() else if (side > 0 && at < count - 1) onForward()
+    }
+}
 
 internal fun looksNav(looks: PostLooks, nodeId: String, imageFor: (String) -> ImageBitmap?): LooksNav? {
     val l = looks.of(nodeId) ?: return null
