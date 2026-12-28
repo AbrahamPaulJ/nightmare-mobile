@@ -6,11 +6,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 
 /** ⭐ A shared report's file is named after what it is: a good run's log was `nightmare-error-…` (the user, 2026-12-28). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
 class ReportFileNameTest {
 
     private fun report(model: String, error: String? = null) =

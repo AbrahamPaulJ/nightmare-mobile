@@ -29,8 +29,10 @@ import org.robolectric.annotation.GraphicsMode
 /** ⭐ No flow's name is cut inside a word, at the phone widths in use: the (i) beside it took the room (1.6.490). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35])
 class FlowNameWrapTest {
+    @get:Rule(order = FastIdle.OUTER)
+    val fastIdle = FastIdle()
+
     @get:Rule val rule = createComposeRule()
 
     @Test @Config(qualifiers = "w420dp-h6000dp-mdpi")
