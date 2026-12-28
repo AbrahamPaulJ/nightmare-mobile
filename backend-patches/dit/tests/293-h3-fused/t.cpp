@@ -1,5 +1,6 @@
-// dit/293: four MiniMax H3 blocks with random weights on the CPU, over 1 to 4 ranges of tokens: a picture; a picture after its text;
+// dit/293: four MiniMax H3 blocks with random weights on the CPU, over 1 to 5 or 7 ranges of tokens: a picture; a picture after its text;
 // a clip (text, sound, frames); a clip from a start picture (text, that picture, sound, frames). A clip has a timestep each for frames, sound and start picture.
+// 5 and 7: an edit of one picture and of two: what the text encoder saw of a picture counts as picture inside the text, the pictures given follow the text as one range.
 // usage: t <ranges> <out.bin>; prints the ops of its graph. NM_H3_FUSED=1: the fused blocks.
 #include <cstdio>
 #include <random>
@@ -48,7 +49,10 @@ int main(int, char** argv) {
     if (kinds == 1) spans = {{0, n, 0}};
     else if (kinds == 2) spans = {{0, 24, 1}, {24, 40, 0}, {40, n, 0}};  // two neighbours of one modulation are one range
     else if (kinds == 3) spans = {{0, 24, 1}, {24, 36, 5}, {36, n, 0}};  // rows as build_layout gives them: timestep * 3 + 0 picture, 1 text, 2 sound
-    else spans = {{0, 24, 1}, {24, 44, 6}, {44, 56, 5}, {56, n, 0}};
+    else if (kinds == 4) spans = {{0, 24, 1}, {24, 44, 6}, {44, 56, 5}, {56, n, 0}};
+    else if (kinds == 5) spans = {{0, 7, 1}, {7, 31, 0}, {31, 36, 1}, {36, 60, 6}, {60, n, 0}};
+    else if (kinds == 7) spans = {{0, 5, 1}, {5, 17, 0}, {17, 20, 1}, {20, 32, 0}, {32, 36, 1}, {36, 50, 6}, {50, 60, 6}, {60, n, 0}};
+    else return 2;
     GGMLRunnerContext ctx;
     ctx.backend = cpu; ctx.ggml_ctx = gc; ctx.flash_attn_enabled = true;
     ggml_tensor* out = x;

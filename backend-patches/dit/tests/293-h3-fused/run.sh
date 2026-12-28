@@ -1,6 +1,6 @@
 #!/bin/bash
 # dit/293 without any model file: four MiniMax H3 blocks, fused against the separate ops. On the phone the MLP once stayed apart and nothing said so,
-# so the ops are counted: 16 MUL_MAT_EX, 4 of them the MLP's, and 8 MODULATE (16 for a clip: an op takes two ranges, a clip has 3 or 4). Broken copies must be caught. usage: run.sh <the tree 240's small.sh built with KEEP>
+# so the ops are counted: 16 MUL_MAT_EX, 4 of them the MLP's, and 8 MODULATE (an op takes two ranges: 16 for a clip, which has 3 or 4, 24 and 32 for an edit of one picture and of two, 5 and 7). Broken copies must be caught. usage: run.sh <the tree 240's small.sh built with KEEP>
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); cd "$1"
 trap 'echo "FAIL: line $LINENO, exit $?"' ERR
@@ -24,7 +24,7 @@ def run(prog, k, on):
     return dict(zip(o.split()[::2], map(int, o.split()[1::2]))), array.array("f", open("o293.bin", "rb").read())
 def err(a, s): return (sum((x - y)**2 for x, y in zip(a, s)) / sum(y*y for y in s))**.5
 bad = 0; none = dict(ex=0, swiglu=0, modulate=0, gated=0)
-for k in (1, 2, 3, 4):
+for k in (1, 2, 3, 4, 5, 7):
     want = dict(ex=16, swiglu=4, modulate=8 * ((k + 1) // 2), gated=8 * ((k + 1) // 2))
     so, s = run("t293", k, "0"); fo, f = run("t293", k, "1"); e = err(f, s)
     if run("t293", k, "") != (so, s): print(k, "ranges: unset is not the separate graph"); bad += 1
