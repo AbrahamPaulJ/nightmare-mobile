@@ -28,7 +28,7 @@ theme. The colours of node types and model families stay the same whatever you p
 reads the same on every phone.
 
 **Material 3 style**, under the colours, switches the whole app to Google's Material Design 3 look: rounder
-buttons, the phone's own typeface and, on Android 12 and up, the colours of your wallpaper.
+buttons, livelier progress bars, the phone's own typeface and, on Android 12 and up, the colours of your wallpaper. Off by default.
 
 ### Views
 
@@ -123,8 +123,8 @@ each one, and the choice holds wherever you upscale: Results, the canvas, the ou
 **Upscale** card, Hires fix and Enlarge.
 
 - **Realistic upscaler**: the built-in 4x UltraSharp V2 Lite (default), **Remacri 4x**,
-  **UltraSharp 4x** (the full model), **Winky 4x**, or an upscaler you imported.
-- **Anime upscaler**: the built-in RealESRGAN x4plus anime 6B (default), **UltraSharp 4x**, or an
+  **UltraSharp 4x** (the full model), **Winky 4x**, **Kandinsky 4x**, or an upscaler you imported.
+- **Anime upscaler**: the built-in RealESRGAN x4plus anime 6B (default), **UltraSharp 4x**, **Kandinsky 4x**, or an
   upscaler you imported.
 
 The same choice is one tap away in any upscale window: the arrow joined to each button's right side

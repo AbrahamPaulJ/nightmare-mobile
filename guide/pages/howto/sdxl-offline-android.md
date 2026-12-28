@@ -9,7 +9,7 @@ description: "Run Stable Diffusion 1.5 and SDXL on the phone itself with the fre
 1 GB and runs on a Snapdragon 888 or newer. SDXL is about 3.5 GB and needs a Snapdragon 8 Gen 2, 8s Gen 3 or newer. After the download,
 both work without a connection. On a Galaxy S25 Ultra, SD 1.5 takes 3 to 7 seconds and SDXL 6 to 47 seconds a picture.
 
-Checked against app version 1.6.486, December 2026.
+Checked against app version 1.6.492, December 2026.
 
 ## Which one should I take?
 
@@ -47,6 +47,7 @@ Measured on one Galaxy S25 Ultra (Snapdragon 8 Elite), October to December 2026.
 | AbsoluteReality | SD 1.5 | 7 s |
 | CuteYukiMix | SD 1.5 | 7 s |
 | Rin Flanime DMD2 | SDXL, made for few steps | 6 s |
+| Juggernaut XL DMD2 | SDXL, made for few steps | 19 s |
 | Juggernaut XL | SDXL | 25 s |
 | Illustrious XL | SDXL | 47 s |
 
@@ -73,6 +74,7 @@ is about four times slower than that. If your phone has no Snapdragon, one of th
 
 - SD 1.5 and SDXL read English only. A prompt in Russian or Chinese can be translated on the phone first.
 - A phone with less than 16 GB of RAM loads SDXL in parts, to leave memory for your other apps.
+- The SDXL files for the 8 Gen 2, 8s Gen 3 and 8s Gen 4 have only been run on a Galaxy S25 Ultra so far.
 - SDXL draws a 1024 square and crops it. If you want any width and height, use [FLUX.2 Klein](flux2-klein-android.md) or
   Z-Image.
 

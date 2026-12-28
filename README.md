@@ -1,7 +1,7 @@
 # Nightmare Mobile: local AI image generation on Android
 
 **A free Android app for on-device AI image generation, video and music, fully offline.** Run Stable Diffusion 1.5, SDXL,
-FLUX.2, Z-Image, Qwen Image, Ideogram 4 and Wan 2.2 video on the Snapdragon NPU: over 60 ready models, plus your own from
+FLUX.2, Z-Image, Qwen Image, Ideogram 4 and Wan 2.2 video on the Snapdragon NPU: over 110 ready models, plus your own from
 CivitAI, with ComfyUI-style nodes made for touch. Download a model once: after that, no server, no account, no cloud.
 
 **[Download the APK](https://github.com/AbrahamPaulJ/nightmare-mobile/releases/latest)** ·
@@ -19,7 +19,7 @@ CivitAI, with ComfyUI-style nodes made for touch. Download a model once: after t
 
 - **The most models, and the widest choice**: more ready to download than any other app in our
   [comparison of ten](https://abrahampaulj.github.io/nightmare-mobile/compare/offline-ai-image-apps-android/) (December 2026).
-  - **Over 60 in the app**, from more than 15 families: pictures, video and music.
+  - **Over 110 in the app**, from more than 15 families: 109 for pictures, 6 for video and 4 for music.
   - **Over 60 more from [Mr.J](https://huggingface.co/Mr-J-369)** (the author of Fancy AI), in their own tab.
   - **Your own, from CivitAI**: over 1,000 checkpoints there are FLUX.2 Klein, Z-Image, Krea 2, Anima or MOSS-Image, the
     families you can import with no conversion. Thousands of SD 1.5 and SDXL ones can be converted on a PC with
@@ -40,8 +40,9 @@ CivitAI, with ComfyUI-style nodes made for touch. Download a model once: after t
   from CivitAI and Hugging Face, inside the app.
 - **The desktop toolbox**: inpaint and outpaint, tap to select (Segment Anything), ControlNet, IP-Adapter,
   LoRAs, hires fix, Fix faces and hands (ADetailer), editing by instruction (FLUX.2 Klein, Qwen Image,
-  Fibo 2.0, MiniMax H3 Image), background removal (BiRefNet on any phone, RMBG 3.0), one or two characters from a picture each (SnapRef on Anima, one character on MOSS-Image, no LoRA), upscalers, seed, setting and prompt batches as grids, and A1111 `parameters` in every saved PNG.
+  Fibo 2.0, MiniMax H3 Image), background removal (BiRefNet on any phone, RMBG 3.0), one or two characters from a picture each (SnapRef on Anima, one character on MOSS-Image, no LoRA), upscalers (Kandinsky ImageSR 2.0 Flash redraws fine detail, Winky and others take seconds), seed, setting and prompt batches as grids, and A1111 `parameters` in every saved PNG.
   A picture described as a prompt, and a short idea written up as a full one, by Qwen3-VL 4B on the phone.
+- **Your look**: dark, black or light with an accent colour, or the Material 3 style with your wallpaper's colours and your phone's font.
 - **Offline and private**: nothing is uploaded, and an optional content filter (Settings, Results) holds back
   nudity on the phone. A local API (off by default) also speaks AUTOMATIC1111's
   `/sdapi/v1/txt2img`, so other apps can use your phone as their image generator.
@@ -58,7 +59,7 @@ The app started from Local Dream's NPU server (SD 1.5 and SDXL) and its early Di
 Z-Image). The rest is Nightmare's own work: the server's source is in [`backend/`](backend/), and every engine change
 is public in [`backend-patches/`](backend-patches/):
 
-- **Most of the models, brought to the phone here**: Qwen Image 2.1, Krea 2, Anima, MOSS-Image, Iris, Ideogram 4,
+- **Most of the models, brought to the phone here**: Qwen Image 2.1, Krea 2, Anima, MOSS-Image, Ideogram 4,
   FLUX.3 Klein, Fibo 2.0 Edit and Dev, FLUX.1 dev, Krea dev and Fill, and MiniMax H3 Image, and all of the video: Wan 2.2 5B and 14B, motion transfer (Wan 2.2
   Fun Control) and MiniMax H3 with sound. Where the engine lacked a model or ran it wrong on the NPU, we ported or
   fixed it: more than 180 patches to stable-diffusion.cpp and ggml's Hexagon backend.
@@ -71,7 +72,8 @@ is public in [`backend-patches/`](backend-patches/):
   those chips use its 8-bit mode instead; it is checked at every start, and if that is wrong too they run with it off.
 - **A faster 8-bit mode**: FLUX.2 Klein, Z-Image, MOSS-Image, Krea 2 and Anima run their big matrix products
   in INT8 on the 8 Gen 3, 8 Elite and 8 Elite Gen 5 (MOSS-Image at 8 steps, 1024x1024, Galaxy S25: 62 to 46 seconds; FLUX.2 Klein 9B, Z-Image and Krea 2 too).
-  FLUX.3 Klein and Fibo 2.0 Edit Turbo do so on the 8 Elite, almost twice as fast (the steps of FLUX.3 Klein at 1024x1024: 117 to 152 seconds before, 67 to 77 now).
+  FLUX.3 Klein and Fibo 2.0 Edit Turbo do so on the 8 Elite, almost twice as fast (the steps of FLUX.3 Klein at 1024x1024: 117 to 152 seconds before, 67 to 77 now), and MiniMax H3 Image too
+  (6 steps on a Galaxy S25 Ultra: 1024x1024 in 54 to 61 seconds, before 75 to 77; 2048x3072 in 3:18, before 6:47).
   It is the default there; pick NPU in **Run on** for 16-bit. Qwen Image 2.1 Turbo has it as the default on the 8 Elite
   and, experimental, on the 8 Gen 2, 7+ Gen 3 and 8 Gen 3 (tested on another chip set to their limits); on the 8 Elite Gen 5 pick NPU INT8 for it.
   On the 8s Gen 3, 8s Gen 4 and 7 Gen 4 it is experimental too, for text to image: a small decoder finishes the picture on the NPU.
@@ -116,8 +118,8 @@ pick it, and the app shows which ones your phone can run.
 - **888, 7+ Gen 2, 8 Gen 1 and 8+ Gen 1**: FLUX.2 Klein is the 4B model, on the GPU, and NitroFusion 2 runs there too. The NPU
   runs Anima, MOSS-Image and Wan 2.2 Turbo on the 8 Gen 1 and 8+ Gen 1 through HexAnima's kernels; on the 888 and 7+ Gen 2 Anima runs on the CPU,
   15 to 20 minutes for a 512x512 picture.
-- **8 Gen 2, 7 Gen 4 and the 8s chips**: SDXL is Illustrious XL and Juggernaut XL Ragnarok, plain or with LoRA (SDXL Swap), and
-  the community's converted models, listed in the app. On any chip, an SDXL model in MNN format that you import runs on the GPU instead, slower. Below the 8 Gen 3, Qwen Image 2.1 is
+- **8 Gen 2, 7 Gen 4 and the 8s chips**: SDXL is Illustrious XL and Juggernaut XL Ragnarok, plain or with LoRA (SDXL Swap), in files made
+  for these chips that have only been run on a Galaxy S25 Ultra so far, and Mr.J's SDXL builds, in his tab. On any chip, an SDXL model in MNN format that you import runs on the GPU instead, slower. Below the 8 Gen 3, Qwen Image 2.1 is
   the Turbo model, and on the 7 Gen 4 and the 8s chips it makes pictures from text only.
 
 Without a Snapdragon (MediaTek Dimensity, Exynos, Google Tensor) Text to image and Image to image still run with

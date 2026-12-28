@@ -6,10 +6,10 @@ description: "Which Snapdragon chips and how much RAM and storage you need to ma
 # Which Android phones can make AI images offline?
 
 **For Nightmare Mobile: a phone with a Snapdragon 888 or newer and Android 12 or newer makes Stable Diffusion 1.5 pictures. For SDXL
-you need a Snapdragon 8 Gen 3 or newer, and for the largest models also 12 GB of RAM.** Phones with MediaTek Dimensity, Exynos or
+you need a Snapdragon 8 Gen 2, 8s Gen 3 or newer, and for the largest models also 12 GB of RAM.** Phones with MediaTek Dimensity, Exynos or
 Google Tensor can use only a small part of the app. You need a connection to download a model, and none after that.
 
-Checked against app version 1.6.486, December 2026.
+Checked against app version 1.6.492, December 2026.
 
 ## By chip
 
@@ -21,7 +21,7 @@ Each row can do what the rows above it can, unless it says otherwise.
 |---|---|---|---|
 | 888 and newer | SD 1.5. FLUX.2 Klein 4B and NitroFusion 2 on the graphics chip | no | processor, slow, not timed yet; not on the 888 and 888+ |
 | 8 Gen 1, 8+ Gen 1 | also Anima and MOSS-Image on the NPU (being tested) | Wan 2.2 Turbo, up to 2 seconds (experimental) | processor, slow, not timed yet |
-| 8 Gen 2 | also SDXL (Illustrious XL and Juggernaut XL Ragnarok), Z-Image Turbo, FLUX.2 Klein 9B, Iris, Qwen Image 2.1 Turbo (experimental) | Wan 2.2 Turbo (experimental) | NPU |
+| 8 Gen 2 | also SDXL (Illustrious XL and Juggernaut XL Ragnarok, not tried on a real one yet), Z-Image Turbo, FLUX.2 Klein 9B, Qwen Image 2.1 Turbo (experimental) | Wan 2.2 Turbo (experimental) | NPU |
 | 8s Gen 3, 8s Gen 4 | SDXL (Illustrious XL and Juggernaut XL Ragnarok, not tried on a real one yet), Z-Image Turbo, FLUX.2 Klein 4B and 9B, Anima, MOSS-Image (experimental), Qwen Image 2.1 Turbo from a prompt (experimental) | Wan 2.2 Turbo (experimental) | ACE-Step 1.5 (not tried on a real one yet) |
 | 8 Gen 3 | also every SDXL model, Qwen Image 2.1, FLUX.3 Klein, editing a photo by instruction. With 12 GB: Krea 2, Fibo 2.0, MiniMax H3 Image | Wan 2.2 Turbo (alpha). With 12 GB: Wan 2.2 14B, MiniMax H3 with sound | NPU |
 | 8 Elite, 8 Elite Gen 5 | also, with 12 GB: Ideogram 4 and FLUX.1 dev | also Neodragon | NPU |
@@ -70,6 +70,7 @@ Measured on one Galaxy S25 Ultra, October to December 2026:
 | FLUX.2 Klein 4B picture, 1024x1024 | 21 s |
 | Z-Image Turbo picture, 1024x1024 | 57 s |
 | Krea 2 Turbo picture, 1024x1024 | 1 min 54 s |
+| MiniMax H3 Image picture, 1024x1024, 6 steps | 54 to 61 s |
 | 2 second clip at 832x480, Wan 2.2 Turbo | 1 min |
 | 30 second song, ACE-Step 1.5 | 50 s |
 

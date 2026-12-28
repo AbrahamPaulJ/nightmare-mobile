@@ -140,6 +140,15 @@ WinkyUpscaler 2 (the Detailed weights)
     https://huggingface.co/AbrahamPJ/nightmare-upscalers.
     Downloaded by the app at the user's request; not included here.
 
+Kandinsky ImageSR 2.0 Flash (the Kandinsky 4x upscaler)
+    Kandinsky Lab
+    https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-Flash
+    https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-Flash-GGUF
+    MIT licensed. The authors' own Q8_0 GGUF, run by this project's port to the DiT
+    engine (backend-patches/dit/310). Its pictures are read and written by taef1
+    (madebyollin, MIT, https://huggingface.co/madebyollin/taef1). Both downloaded
+    unchanged from their authors' pages at the user's request; not included here.
+
 Neodragon
     Qualcomm AI Research
     https://huggingface.co/Qualcomm-AI-Research/Neodragon
@@ -180,7 +189,8 @@ DiT engine (libdit_engine.so and its Hexagon skels)
     app; the skels ship in the APK. The 8 Gen 1 (v69) and 8 Elite Gen 6 (v85) skels
     are built by this project from the same sources (backend-patches/dit/033, 034;
     v85 with Hexagon SDK 6.7, as local-dream v3.0.0-alpha.6 does). Runs FLUX.2 Klein 4B and 9B, Z-Image Turbo,
-    Qwen Image 2.1, Krea 2 Turbo, Iris 3B Turbo, Anima, MOSS-Image, Ideogram 4 and Fibo 2.0 on the NPU. Not included in this repository.
+    Qwen Image 2.1, Krea 2 Turbo, Anima, MOSS-Image, Ideogram 4 and Fibo 2.0 on the NPU, and the
+    Kandinsky upscaler. Not included in this repository.
 
 DiT engine, GPU variant (OpenCL on Adreno)
     The engine above built with ggml's OpenCL backend and its Adreno kernels (Qualcomm,
@@ -400,14 +410,6 @@ Krea 2 Turbo
     information, visit https://krea.ai/krea-2-licensing.
     Downloaded by the app at the user's request, unmodified; not included here.
 
-Iris 3B Turbo
-    speridlabs
-    https://huggingface.co/speridlabs/iris-3b
-    Apache License 2.0. Downloaded by the app at the user's request and
-    converted to GGUF on the phone (Q8_0, the MLP hidden size zero-padded);
-    not included here. Its text encoder is Qwen3-VL-4B-Instruct (Apache 2.0),
-    as for Krea 2 Turbo.
-
 FLUX.3 Image Klein
     Black Forest Labs; GGUF by leejet
     https://huggingface.co/black-forest-labs/flux-3-image-klein
@@ -481,8 +483,9 @@ MiniMax H3 Reference (Ref2VA)
     https://huggingface.co/AbrahamPJ/minimax-h3-ref2va-pruned-q4_0-gguf
     Under the MiniMax H3 Community License above (the same terms and territory). Modified:
     Abiray's Q4_K_M requantized to Q4_0, and the shapes of tensors stored flattened in its
-    ComfyUI-GGUF header restored. Run at 4 steps with Comfy-Org's ref2v turbo LoRA
-    (https://huggingface.co/Comfy-Org/MiniMax-H3, the same licence); the picture is read by
+    ComfyUI-GGUF header restored. Run at 4 steps with lightx2v's ref2v turbo LoRA v1.0
+    (https://huggingface.co/lightx2v/Minimax-h3-Turbo, the same licence; installs from before
+    1.6.492: Comfy-Org's ref2v turbo LoRA, https://huggingface.co/Comfy-Org/MiniMax-H3); the picture is read by
     Qwen3-VL-4B-Instruct's vision tower (Apache 2.0) as bartowski's GGUF
     (https://huggingface.co/bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF). Everything else is
     MiniMax H3's. Downloaded by the app at the user's request; not included here.
@@ -844,7 +847,20 @@ IP-Adapter Plus / Plus Face (SD 1.5) and the CLIP ViT-H/14 image encoder
     https://huggingface.co/AbrahamPJ/nightmare-ip-adapter. Downloaded at the
     user's request.
 
-AbsoluteReality, Anything V5, ChilloutMix, CuteYukiMix, QteaMix (SD 1.5)
+SD 1.5: AbsoluteReality, Anything V5, ChilloutMix, Counterfeit v3.0, CrossKemono 2.5, CuteYukiMix,
+Dark Sushi v4, DreamShaper v8, HyperSpire v5, majicMIX realistic v7, MeinaMix v12, MistoonAnime v3,
+NAI Anime v2, NeverEnding Dream v1.22, QteaMix, Realisian v6, Realistic Vision Hyper,
+SuperInvincible v2, SweetMix v2.2 Flat, unStable Illusion
+SDXL: SDXL Base 1.0, DreamShaper XL, Juggernaut XL, RealVis XL v5, epiCRealism XL,
+CyberRealistic v10, Illustrious v16, Animagine v4, Pony Diffusion v6 XL, NovaAnime v19, AniKawa
+v4, ChenkinNoob v0.5, ChenkinNoob v0.5 DMD2, CounterfeitXL v2.5, CyberRealistic v10 DMD2,
+FurryToonMix v3, GonzaLomo v7, GonzaLomo v7 DMD2, illustriJ v21, Illustrious v16 DMD2,
+Illustrious v17, Illustrious v17 DMD2, IntoRealism Ultra v11, Juggernaut XL DMD2, LemonSugarMix
+v3, MiaoMiao Harem v2, MiaoMiao RealSkin v1.4, NoobAI v-pred, Nova Orange Rex v1, NovaAnime v18,
+NovaAnime v19 DMD2, NovaFurry v18, Perfect Deliberate v9, Perfection Realistic v8, PPP AniMix
+v20, Prefect Illustrious v8, Raehoshi v10, Raehoshi v10 DMD2, RealVis XL v5 DMD2, Reed XXX v14,
+Rin Anime Blend v4, Rin AnimePopCute v4, Rin AnimePopCute v4 DMD2, Rin Featherfall v4, Rin
+Flanime v4, Rin Flanime v4 DMD2
     Their authors
     Converted and published by xororz (https://huggingface.co/xororz). Each
     checkpoint's own licence and its author's permissions apply. Downloaded by

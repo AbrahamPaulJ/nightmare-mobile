@@ -25,14 +25,14 @@ The model families read prompts differently:
 |---|---|---|
 | SD 1.5, SDXL | short tags, most important first | `portrait of an old sailor, weathered face, rim light, 35mm` |
 | Anima, Anima DiT | anime-style tags | `1girl, silver hair, school uniform, cherry blossoms` |
-| FLUX.2, Z-Image, Qwen Image, Krea 2, Iris | plain sentences | `An old sailor smiling at the camera, late afternoon light behind him.` |
+| FLUX.2, Z-Image, Qwen Image, Krea 2 | plain sentences | `An old sailor smiling at the camera, late afternoon light behind him.` |
 
 - For SD 1.5 and SDXL you can weight a phrase: `(red scarf:1.3)` for more, `(hat:0.7)` for
   less.
 - Words you want on every picture from one model (its quality tags, a style you like) go in
   **Prefix** above the prompt box (tap it to open; it stays open for a model that has one). They are added before your prompt every time
   that model renders, in any flow, and are kept on the phone for that model only.
-- FLUX.2, Z-Image, Qwen Image, Krea 2, Iris and Anima DiT are run at **CFG 1**, where the **negative prompt is not read
+- FLUX.2, Z-Image, Qwen Image, Krea 2 and Anima DiT are run at **CFG 1**, where the **negative prompt is not read
   at all**. Put what you want in the prompt instead.
 - A prompt in **Russian or Chinese** can be translated to English on the phone with the
   **文A** button on the prompt box (SD 1.5 and SDXL only read English). See
@@ -59,8 +59,8 @@ Tap the **Text to image** node:
 | **Steps** | How many refinement passes | More is slower; each model opens on the number its author recommends |
 | **CFG** | How strictly the prompt is followed | Too high burns colours; turbo/distilled models want ~1–2 |
 | **Seed** | The starting noise | `0` = a new picture every Run. Type a seed shown on a node to get that picture back |
-| **Scheduler** | The sampling method. SD 1.5 and SDXL: DPM++ 2M, DPM++ 2M SDE, DPM++ 3M, DPM++ 3M SDE, DPM++ SDE (two model runs a step, so twice as slow), Euler, Euler A, LCM, LCM Trailing (DMD2) (for DMD2 models). Anima: Euler, Euler A. FLUX.2, Z-Image, Qwen Image, Krea 2, Iris and Anima DiT: Euler, Euler A, Heun, DPM++ 2M, DPM++ 2M SDE, ER-SDE, Res Multistep, iPNDM, LCM. MiniMax H3 Image also: Euler Spectral (the fine-detail noise re-drawn on the middle steps) | Use what the model's author recommends; turbo models usually want Euler (DiT) or LCM |
-| **Schedule** | How the noise steps are spaced: **Normal**, **Karras** or **Exponential** (SD 1.5, SDXL and the DiT models but Wan and Iris; not with LCM), and on the DiT models also **SGM Uniform**, **Bong Tangent**, **Simple**, **Beta**, **Beta57**, **Linear Quadratic** and **Radiance Shift**. Linear Quadratic spends half its steps near full noise, so it wants 20 steps or more. Normal is each model's own. On a 4- or 8-step DiT model Karras and Exponential come out murky at those steps: give them about 12 | Many turbo and hyper SDXL models recommend Exponential |
+| **Scheduler** | The sampling method. SD 1.5 and SDXL: DPM++ 2M, DPM++ 2M SDE, DPM++ 3M, DPM++ 3M SDE, DPM++ SDE (two model runs a step, so twice as slow), Euler, Euler A, LCM, LCM Trailing (DMD2) (for DMD2 models). Anima: Euler, Euler A. FLUX.2, Z-Image, Qwen Image, Krea 2 and Anima DiT: Euler, Euler A, Heun, DPM++ 2M, DPM++ 2M SDE, ER-SDE, Res Multistep, iPNDM, LCM. MiniMax H3 Image also: Euler Spectral (the fine-detail noise re-drawn on the middle steps) | Use what the model's author recommends; turbo models usually want Euler (DiT) or LCM |
+| **Schedule** | How the noise steps are spaced: **Normal**, **Karras** or **Exponential** (SD 1.5, SDXL and the DiT models but Wan; not with LCM), and on the DiT models also **SGM Uniform**, **Bong Tangent**, **Simple**, **Beta**, **Beta57**, **Linear Quadratic** and **Radiance Shift**. Linear Quadratic spends half its steps near full noise, so it wants 20 steps or more. Normal is each model's own. On a 4- or 8-step DiT model Karras and Exponential come out murky at those steps: give them about 12 | Many turbo and hyper SDXL models recommend Exponential |
 | **Resolution** / **Aspect** / **Width, Height** | The picture's size | Depends on the family. Below |
 
 ### Ending a picture early
@@ -100,6 +100,8 @@ Roughly, on a Snapdragon 8 Elite:
 | FLUX.2 Klein 9B (4 steps, 1024²) | about 41 seconds |
 | Qwen Image 2.1 (20 steps, 1024²) | about 4 minutes |
 | Qwen Image 2.1 Turbo (8 steps, 1024²) | about a minute |
+| MiniMax H3 Image (6 steps, 1024², Galaxy S25 Ultra) | 54 to 61 seconds |
+| MiniMax H3 Image (6 steps, 2048 × 3072, Galaxy S25 Ultra) | 3 min 18 s |
 
 The first Run after choosing a model also loads it, which adds a few seconds (more for the
 large ones).
