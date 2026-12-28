@@ -1340,7 +1340,8 @@ internal fun NodeInspectorBody(
             val editingName = renaming
             if (editingName == null) {
                 Text(
-                    nodeId,
+                    // ⭐ A sampler's job in the person's language, not its generated id ("generate"); a typed name wins.
+                    localizedNodeName(node, com.abrah.nightmare.NODE_TYPES, LocalContext.current).primary,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 20.sp,
                     modifier = Modifier.align(Alignment.CenterVertically).renameOnDoubleTap(

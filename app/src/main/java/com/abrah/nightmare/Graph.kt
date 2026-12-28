@@ -663,6 +663,9 @@ fun nodeNameOf(node: Node, types: Map<String, NodeType> = NODE_TYPES): NodeName 
         // ([SdSampler.jobFor]). The family is the half a person can also read
         // off the checkpoint field, so it is the half that gives way.
         NodeName(sampler.jobFor(node), sampler.family.label)
+    } else if (type != null && node.type in VIDEO_SAMPLER_TYPES && isAutoNodeId(node.id, types)) {
+        // ⭐ The video, H3 and Music nodes the same: "Text to video", not "video" (2026-12-29). Their titles carry no family.
+        NodeName(title, null)
     } else {
         NodeName(node.id, title.takeIf { it != node.id })
     }
