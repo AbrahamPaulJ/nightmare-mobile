@@ -29,7 +29,7 @@ class H3ReferenceNoteTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private val note = "Reference wired: this clip runs on MiniMax H3 Reference"
+    private val note = "With a reference: 1.5 to 2.5 times slower."
 
     private fun show(node: Node) = rule.setContent {
         NodeInspectorBody(nodeId = node.id, node = node, type = NODE_TYPES[H3Node.name], onSetParam = { _, _, _ -> }, onDelete = {}, onReset = {})
@@ -47,7 +47,7 @@ class H3ReferenceNoteTest {
         assertEquals(0, rule.onAllNodesWithText(note, substring = true).fetchSemanticsNodes().size)
     }
 
-    private val editNote = "Edits with MiniMax H3 Image are drawn at about 2.4 megapixels"
+    private val editNote = "Edits under about 1536x1536 come out smeared."
 
     private fun showImage(inputs: Map<String, Source>) = rule.setContent {
         val type = com.abrah.nightmare.SdSampler.H3IMAGE

@@ -1,5 +1,7 @@
 package com.abrah.nightmare.canvas
 
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performClick
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -26,6 +28,13 @@ class WanSheetTest {
     @get:Rule
     val rule = createComposeRule()
 
+    /** ⭐ The size advice is behind the (i) beside Width (the user, 2026-12-28): one (i), and not a word of it before the tap. */
+    private fun sizeAdvice() {
+        rule.onAllNodesWithText("Recommended:", substring = true).assertCountEquals(0)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("About Width", substring = true)).performScrollTo().performClick()
+        rule.waitForIdle()
+    }
+
     @Test
     fun theWanSizeIsDrawnOnce() {
         val wan = com.abrah.nightmare.npu.WanVideoNode
@@ -43,6 +52,7 @@ class WanSheetTest {
         }
         rule.onAllNodesWithText("Width", substring = true).assertCountEquals(1)
         rule.onAllNodesWithText("Height", substring = true).assertCountEquals(1)
+        sizeAdvice()
         rule.onAllNodesWithText("the size Wan 2.2 is made for", substring = true).assertCountEquals(1)
         // ⭐ The LoRA row, as on the image nodes (1.6.162; 1.6.160 shipped Wan LoRAs as prompt tags only).
         org.junit.Assert.assertTrue(
@@ -93,6 +103,7 @@ class WanSheetTest {
                 )
             }
         }
+        sizeAdvice()
         rule.onAllNodesWithText("for faces and fine detail", substring = true).assertCountEquals(1)
         rule.onAllNodesWithText("the size Wan 2.2 is made for", substring = true).assertCountEquals(0)
         rule.onAllNodesWithText("Smooth motion").assertCountEquals(1)

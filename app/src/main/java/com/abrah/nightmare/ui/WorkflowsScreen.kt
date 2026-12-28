@@ -102,6 +102,7 @@ fun WorkflowsScreen(
             ),
             modifier = Modifier.padding(top = 8.dp),
         ) { page ->
+            val besideFrom = openBesideFrom(recipes.map { r -> r.labelRes?.let { stringResource(it) } ?: r.label })
             LazyColumn(
                 // ⚠ No `navigationBarsPadding()` here any more: [LibraryScreen]
                 // applies it for all three tabs, and both would double it.
@@ -132,7 +133,7 @@ fun WorkflowsScreen(
                                     // "Unsupported" treatment for a whole flow
                                     // ([Recipe.runsOnDevice]).
                                     val ok = r.runsOnDevice(caps)
-                                    RecipeCard(r, ok, caps) { onOpenRecipe(r) }
+                                    RecipeCard(r, ok, caps, besideFrom) { onOpenRecipe(r) }
                                 }
                             }
                         }
@@ -293,6 +294,8 @@ private fun RecipeCard(
     r: Recipe,
     ok: Boolean,
     caps: com.abrah.nightmare.DeviceProbe.Caps,
+    /** [openBesideFrom]: a card narrower than this has [OpenFlow] under its text. */
+    besideFrom: androidx.compose.ui.unit.Dp,
     onOpen: () -> Unit,
 ) {
     val fade = if (ok) 1f else 0.45f
@@ -304,7 +307,7 @@ private fun RecipeCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
-        androidx.compose.foundation.layout.BoxWithConstraints { val narrow = maxWidth < NARROW_CARD; Column {
+        androidx.compose.foundation.layout.BoxWithConstraints { val narrow = maxWidth < besideFrom; Column {
         Row(
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -317,7 +320,7 @@ private fun RecipeCard(
                 Icon(recipeIcon(r.id), contentDescription = null, tint = MaterialTheme.studio.accentText.copy(alpha = fade), modifier = Modifier.size(24.dp))
             }
             androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Column(Modifier.weight(1f).padding(end = if (narrow) 0.dp else 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val name = r.labelRes?.let { stringResource(it) } ?: r.label
                     Text(
@@ -368,8 +371,26 @@ private fun RecipeCard(
     }
 }
 
-/** A card narrower than this (a 320 dp phone) has [OpenFlow] under its text: beside it, names broke inside a word. */
-private val NARROW_CARD = 300.dp
+/**
+ * ⭐ The card width from which [OpenFlow] fits beside the longest WORD of these names; under it, names broke inside a word.
+ * ⚠ Measured, not a number: a Russian word is a third longer than an English one, and the font size is the user's.
+ */
+@Composable
+private fun openBesideFrom(names: List<String>): androidx.compose.ui.unit.Dp {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val name = MaterialTheme.typography.titleMedium
+    val label = MaterialTheme.typography.labelLarge
+    val open = stringResource(R.string.flows_open)
+    return remember(names, open, density, name, label, measurer) {
+        // Chinese, Japanese and Korean break between any two characters: no word there sets a width.
+        val words = names.flatMap { it.split(' ') }.distinct().filter { w -> w.none { it.code >= 0x2E80 } }
+        val word = words.maxOfOrNull { measurer.measure(it, name, softWrap = false).size.width } ?: 0
+        val button = measurer.measure(open, label, softWrap = false).size.width
+        // The row's own: 12 + icon 48 + 12, the (i) 40, 8 before the button, 12 after; the button's: 24 + icon 18 + 4 + 24.
+        with(density) { (word + button).toDp() } + 132.dp + 70.dp + 2.dp
+    }
+}
 
 @Composable
 private fun OpenFlow(onOpen: () -> Unit, modifier: Modifier = Modifier) {

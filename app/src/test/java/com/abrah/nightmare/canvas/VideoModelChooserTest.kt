@@ -1,5 +1,7 @@
 package com.abrah.nightmare.canvas
 
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performClick
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -104,7 +106,7 @@ class VideoModelChooserTest {
         )
     }
 
-    /** ⭐ The node sheet itself, on an 8 Gen 3: the chooser is drawn, and its hint does not name Neodragon. */
+    /** ⭐ The node sheet itself, on an 8 Gen 3: the chooser is drawn and opens, and does not offer Neodragon. */
     @Test
     fun theSheetOfAnEightGen3ShowsTheChooser() {
         DeviceProbe.measuredForTest(caps(75, "SM8650"))
@@ -122,15 +124,12 @@ class VideoModelChooserTest {
                 )
             }
         }
-        assertEquals(
-            "the Model chooser's hint",
-            1,
-            rule.onAllNodesWithText("is the best and slowest", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size,
-        )
-        assertEquals(
-            "Neodragon is not offered here",
-            0,
-            rule.onAllNodesWithText("Neodragon is the fastest", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size,
-        )
+        fun count(t: String) = rule.onAllNodesWithText(t, substring = true, useUnmergedTree = true).fetchSemanticsNodes().size
+        assertEquals("no text under the chooser (the user, 2026-12-28)", 0, count("is the best and slowest"))
+        // ⭐ Opened: the 14B is there for a wired picture, Neodragon is not.
+        rule.onNode(androidx.compose.ui.test.hasText("Model") and androidx.compose.ui.test.hasClickAction()).performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals("the chooser opens", 1, count("Wan 2.2 14B"))
+        assertEquals("Neodragon is not offered here", 0, count("Neodragon"))
     }
 }
