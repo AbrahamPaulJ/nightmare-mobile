@@ -102,11 +102,12 @@ fun WorkflowsScreen(
             ),
             modifier = Modifier.padding(top = 8.dp),
         ) { page ->
-            val besideFrom = openBesideFrom(recipes.map { r -> r.labelRes?.let { stringResource(it) } ?: r.label })
+            val words = longestWord(recipes.map { r -> r.labelRes?.let { stringResource(it) } ?: r.label })
             LazyColumn(
                 // ⚠ No `navigationBarsPadding()` here any more: [LibraryScreen]
                 // applies it for all three tabs, and both would double it.
                 Modifier.fillMaxWidth().padding(top = 10.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LocalSheetTail.current),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (page == 0) {
@@ -133,7 +134,7 @@ fun WorkflowsScreen(
                                     // "Unsupported" treatment for a whole flow
                                     // ([Recipe.runsOnDevice]).
                                     val ok = r.runsOnDevice(caps)
-                                    RecipeCard(r, ok, caps, besideFrom) { onOpenRecipe(r) }
+                                    RecipeCard(r, ok, caps, words) { onOpenRecipe(r) }
                                 }
                             }
                         }
@@ -294,8 +295,8 @@ private fun RecipeCard(
     r: Recipe,
     ok: Boolean,
     caps: com.abrah.nightmare.DeviceProbe.Caps,
-    /** [openBesideFrom]: a card narrower than this has [OpenFlow] under its text. */
-    besideFrom: androidx.compose.ui.unit.Dp,
+    /** [longestWord]: where it does not fit beside the button's word, [OpenFlow] is its arrow alone. */
+    words: androidx.compose.ui.unit.Dp,
     onOpen: () -> Unit,
 ) {
     val fade = if (ok) 1f else 0.45f
@@ -307,20 +308,23 @@ private fun RecipeCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
-        androidx.compose.foundation.layout.BoxWithConstraints { val narrow = maxWidth < besideFrom; Column {
+        androidx.compose.foundation.layout.BoxWithConstraints {
+        val wordsFit = openWordsFit(maxWidth, words)
+        // ⚠ The narrowest phones, or a long word: no picture before the name, or the name breaks inside a word even beside the arrow alone.
+        val tile = maxWidth >= words + 132.dp + 48.dp + 2.dp
         Row(
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            androidx.compose.foundation.layout.Box(
+            if (tile) androidx.compose.foundation.layout.Box(
                 Modifier.size(48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(recipeIcon(r.id), contentDescription = null, tint = MaterialTheme.studio.accentText.copy(alpha = fade), modifier = Modifier.size(24.dp))
             }
-            androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f).padding(end = if (narrow) 0.dp else 8.dp)) {
+            if (tile) androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val name = r.labelRes?.let { stringResource(it) } ?: r.label
                     Text(
@@ -364,40 +368,52 @@ private fun RecipeCard(
                     )
                 }
             }
-            if (ok && !narrow) OpenFlow(onOpen)
+            // ⭐ On the name's row at every width, as Use on a model's card (2026-12-28: under the name it left room for three flows).
+            if (ok) OpenFlow(onOpen, wordsFit)
         }
-        if (ok && narrow) OpenFlow(onOpen, Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp))
-        } }
+        }
     }
 }
 
 /**
- * ⭐ The card width from which [OpenFlow] fits beside the longest WORD of these names; under it, names broke inside a word.
+ * ⭐ The longest WORD of these names: names wrap between words, never inside one.
  * ⚠ Measured, not a number: a Russian word is a third longer than an English one, and the font size is the user's.
  */
 @Composable
-private fun openBesideFrom(names: List<String>): androidx.compose.ui.unit.Dp {
+private fun longestWord(names: List<String>): androidx.compose.ui.unit.Dp {
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val name = MaterialTheme.typography.titleMedium
-    val label = MaterialTheme.typography.labelLarge
-    val open = stringResource(R.string.flows_open)
-    return remember(names, open, density, name, label, measurer) {
+    val style = MaterialTheme.typography.titleMedium
+    return remember(names, density, style, measurer) {
         // Chinese, Japanese and Korean break between any two characters: no word there sets a width.
         val words = names.flatMap { it.split(' ') }.distinct().filter { w -> w.none { it.code >= 0x2E80 } }
-        val word = words.maxOfOrNull { measurer.measure(it, name, softWrap = false).size.width } ?: 0
-        val button = measurer.measure(open, label, softWrap = false).size.width
-        // The row's own: 12 + icon 48 + 12, the (i) 40, 8 before the button, 12 after; the button's: 24 + icon 18 + 4 + 24.
-        with(density) { (word + button).toDp() } + 132.dp + 70.dp + 2.dp
+        with(density) { (words.maxOfOrNull { measurer.measure(it, style, softWrap = false).size.width } ?: 0).toDp() }
     }
 }
 
+/** ⭐ Whether a card this wide holds the longest word, the (i) and the button with its word. The same for every card, so they line up. */
 @Composable
-private fun OpenFlow(onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    com.abrah.nightmare.ui.StudioButton(onClick = onOpen, modifier = modifier, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
-        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-        androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
-        Text(stringResource(R.string.flows_open))
+private fun openWordsFit(card: androidx.compose.ui.unit.Dp, word: androidx.compose.ui.unit.Dp): Boolean {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val open = with(density) { measurer.measure(stringResource(R.string.flows_open), MaterialTheme.typography.labelLarge, softWrap = false).size.width.toDp() }
+    // The row's own: 12 + icon 48 + 12, the (i) 40, 8 before the button, 12 after; the button's: 12 + icon 18 + 4 + 12.
+    return card >= word + open + 132.dp + 46.dp + 2.dp
+}
+
+@Composable
+private fun OpenFlow(onOpen: () -> Unit, words: Boolean) {
+    val open = stringResource(R.string.flows_open)
+    com.abrah.nightmare.ui.StudioButton(
+        onClick = onOpen,
+        modifier = if (words) Modifier else Modifier.width(48.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = if (words) 12.dp else 0.dp),
+    ) {
+        Icon(Icons.Filled.PlayArrow, contentDescription = if (words) null else open, modifier = Modifier.size(18.dp))
+        if (words) {
+            androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
+            Text(open)
+        }
     }
 }
 

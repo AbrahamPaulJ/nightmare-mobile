@@ -676,6 +676,7 @@ fun ResultsScreen(
             columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(RESULT_THUMB_MIN),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LocalSheetTail.current),
             modifier = gridModifier,
         ) {
             items(items.size, key = { items[it].id }) { i ->

@@ -108,6 +108,12 @@ object ShellAnchors {
 /** ⭐ The bars of the sheet's window, for what is drawn over the sheet (`ShellDrawer`): null in the activity, where Compose's own insets work. */
 internal val LocalSheetBars = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.foundation.layout.PaddingValues?> { null }
 
+/**
+ * ⭐ What a list in a sheet with `listToBar` adds to its content padding: the list runs down to the navigation bar, and its last row still
+ * scrolls clear of it. 0 everywhere else, so a list may always read it.
+ */
+internal val LocalSheetTail = androidx.compose.runtime.staticCompositionLocalOf { 0.dp }
+
 /** ⚠ The gap above the sheet, under the status bar: tall enough to aim a thumb at. */
 private val GAP = 56.dp
 
@@ -137,6 +143,11 @@ fun PullDownSheet(
      * put it, so it sits exactly over the dimmed one. Null draws none.
      */
     onMenu: (() -> Unit)? = null,
+    /**
+     * ⭐ The body ends in a list that pads its own end by [LocalSheetTail] (the user's phone, 2026-12-28: a clear band the bar's height
+     * stood empty over it in every sheet). False: a body with buttons at its foot keeps that band free under them.
+     */
+    listToBar: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -289,25 +300,28 @@ fun PullDownSheet(
                 if (!sideways) androidx.compose.foundation.layout.Spacer(Modifier.height(BAR_GAP))
                 // ⚠ CONSUMED as well as padded: the bodies' own `navigationBarsPadding()`
                 // (Library, node sheet, Settings) then read zero instead of doubling it.
-                val padded = androidx.compose.foundation.layout.PaddingValues(bottom = bottomPad)
+                val padded = androidx.compose.foundation.layout.PaddingValues(bottom = if (listToBar) bottomPad else bottomPad + insets.band)
                 Column(
                     Modifier
                         .weight(1f, fill = false)
                         .padding(padded)
                         .absolutePadding(left = insets.left, right = insets.right)
                         .consumeWindowInsets(padded),
-                ) { content() }
+                ) { androidx.compose.runtime.CompositionLocalProvider(LocalSheetTail provides if (listToBar) insets.band + Space.l else 0.dp) { content() } }
             }
             // ⚠ Drawn over the whole window, so it pads by the bars itself, and here only the sheet knows them.
             androidx.compose.runtime.CompositionLocalProvider(
-                LocalSheetBars provides androidx.compose.foundation.layout.PaddingValues(top = insets.top, bottom = bottomPad),
+                LocalSheetBars provides androidx.compose.foundation.layout.PaddingValues(top = insets.top, bottom = bottomPad + insets.band),
             ) { overlay() }
         }
     }
 }
 
 private data class SheetInsets(
+    /** The nav bar, or the keyboard when it is up. */
     val bottom: androidx.compose.ui.unit.Dp,
+    /** ⭐ The clear room over the bar: under the content, or inside its list ([LocalSheetTail]). */
+    val band: androidx.compose.ui.unit.Dp,
     val top: androidx.compose.ui.unit.Dp,
     val left: androidx.compose.ui.unit.Dp,
     val right: androidx.compose.ui.unit.Dp,
@@ -326,6 +340,7 @@ private data class SheetInsets(
 private fun sheetInsets(window: android.view.Window?, sideways: Boolean): SheetInsets {
     val density = LocalDensity.current
     var px by remember { mutableStateOf(0) }
+    var bandPx by remember { mutableStateOf(0) }
     var topPx by remember { mutableStateOf(0) }
     var leftPx by remember { mutableStateOf(0) }
     var rightPx by remember { mutableStateOf(0) }
@@ -346,7 +361,8 @@ private fun sheetInsets(window: android.view.Window?, sideways: Boolean): SheetI
                 // the bar read as the bar covering it. So: the bar, PLUS a clear
                 // band the bar's height above it. With the keyboard up, its top.
                 // ⚠ Sideways that band is the room the picture needs, and there is no bar for it to stand clear of.
-                val want = if (ime > nav) ime else if (sideways) nav else nav * 2
+                val want = maxOf(ime, nav)
+                val band = if (ime > nav || sideways) 0 else nav
                 // ⚠ The camera hole, and the buttons while swiped in, sit at a SIDE when sideways: zero upright.
                 val sides = insets.getInsets(
                     androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout(),
@@ -354,9 +370,10 @@ private fun sheetInsets(window: android.view.Window?, sideways: Boolean): SheetI
                 topPx = sides.top
                 leftPx = sides.left
                 rightPx = sides.right
-                if (want != px) {
+                if (want != px || band != bandPx) {
                     px = want
-                    android.util.Log.i("NmSheet", "inset nav=$nav ime=$ime -> $px px")
+                    bandPx = band
+                    android.util.Log.i("NmSheet", "inset nav=$nav ime=$ime -> $px px and $bandPx clear")
                 }
                 // ⚠⚠ CONSUMED here: the dialog decor's own layout is
                 // `fitsSystemWindows`, and handed these it padded the content
@@ -368,5 +385,5 @@ private fun sheetInsets(window: android.view.Window?, sideways: Boolean): SheetI
         }
         onDispose { decor?.let { androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(it, null) } }
     }
-    return with(density) { SheetInsets(px.toDp(), topPx.toDp(), leftPx.toDp(), rightPx.toDp()) }
+    return with(density) { SheetInsets(px.toDp(), bandPx.toDp(), topPx.toDp(), leftPx.toDp(), rightPx.toDp()) }
 }

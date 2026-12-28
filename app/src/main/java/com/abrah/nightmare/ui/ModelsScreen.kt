@@ -930,6 +930,7 @@ fun ModelsScreen(
         LazyColumn(
             Modifier.fillMaxWidth().padding(top = 8.dp),
             state = listState,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LocalSheetTail.current),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             when {
@@ -1772,6 +1773,7 @@ private fun VideoModelsTab(
     androidx.compose.runtime.LaunchedEffect(Unit) { onProbe() }
     LazyColumn(
         Modifier.fillMaxWidth().padding(top = 10.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LocalSheetTail.current),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         videoModelItems(row, busy, onInstall, onCancel, onConfirmDelete, onUse, wans, onInstallWan, onDeleteWan, onUseWan, onRunOnWan = onRunOnWan)

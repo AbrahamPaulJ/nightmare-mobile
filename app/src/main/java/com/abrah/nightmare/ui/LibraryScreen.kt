@@ -99,7 +99,8 @@ fun LibraryScreen(
         val sideways = shortWindow()
         Column(
             modifier.fillMaxSize().navigationBarsPadding()
-                .then(if (sideways) Modifier.padding(horizontal = 12.dp, vertical = 4.dp) else Modifier.padding(16.dp)),
+                // ⚠ No room of its own at the foot: each list pads its end by [LocalSheetTail].
+                .then(if (sideways) Modifier.padding(horizontal = 12.dp, vertical = 4.dp) else Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)),
         ) {
             // ⭐⭐ Models and Flows as TWO CARDS at the top, the open one selected (the user, 2026-10-23: "go to Flows
             // from Models and vice versa, both cards on top and we can toggle"); each list's "+" after them.

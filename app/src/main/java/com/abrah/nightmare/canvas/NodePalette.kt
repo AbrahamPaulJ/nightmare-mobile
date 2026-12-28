@@ -52,7 +52,7 @@ fun NodePalette(
     onDismiss: () -> Unit,
 ) {
     // ⚠ The app's own sheet, not Material's: that one is a dialog too, where `navigationBarsPadding()` may read 0.
-    com.abrah.nightmare.ui.PullDownSheet(onDismiss = onDismiss) {
+    com.abrah.nightmare.ui.PullDownSheet(onDismiss = onDismiss, listToBar = true) {
         // ⚠ Three quarters of the screen, whatever the tab — never the page's own height.
         val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
         NodePaletteContent(types, onPick, height = (screen * 0.75f).dp)
@@ -98,7 +98,7 @@ fun NodePaletteContent(
                 Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(top = 10.dp, bottom = 20.dp),
+                    .padding(top = 10.dp, bottom = maxOf(20.dp, com.abrah.nightmare.ui.LocalSheetTail.current)),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 for (card in tabs[page].second) PaletteCard(card, onPick, Modifier.fillMaxWidth())

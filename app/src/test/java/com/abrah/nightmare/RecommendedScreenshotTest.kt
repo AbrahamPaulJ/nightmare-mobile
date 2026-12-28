@@ -189,9 +189,12 @@ open class RecommendedScreenshotTest {
                     )
                 })
             }
-            rule.onNodeWithText(text(R.string.mb_section_unsupported, 1)).performClick()
-            rule.waitForIdle()
-            assertEquals(1, count(text(R.string.not_on_chip, "8s Gen 3")))
+            // One tap, one turn: open, shut, open.
+            for (shown in listOf(1, 0, 1)) {
+                rule.onNodeWithText(text(R.string.mb_section_unsupported, 1)).performClick()
+                rule.waitForIdle()
+                assertEquals(shown, count(text(R.string.not_on_chip, "8s Gen 3")))
+            }
             assertEquals(1, count(text(R.string.wan_int8_experimental, "8s Gen 3")))
             assertEquals(0, count(text(R.string.dit_i8_hmx_short, "8s Gen 3")))
             assertEquals(1, count("8 Gen 2+"))
