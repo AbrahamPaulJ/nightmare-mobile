@@ -1974,8 +1974,9 @@
     <string name="mode_4_steps_detail">기다리는 시간이 8스텝의 절반쯤입니다.</string>
     <string name="mode_8_steps">6~8스텝</string>
     <string name="mode_8_steps_detail">4스텝보다 느리고, 다른 가속 LoRA를 씁니다.</string>
-    <string name="mode_full">전체</string>
-    <string name="mode_full_detail">가속 LoRA 없이 25스텝. 네거티브 프롬프트가 작동합니다. 가장 느립니다.</string>
+    <string name="mode_full">전체, 50스텝</string>
+    <string name="mode_full_detail">가속 LoRA를 쓰지 않습니다. 네거티브 프롬프트가 작동합니다. 가장 느리며, 8 Elite에서 1024x1024 그림 한 장에 약 8분 걸립니다.</string>
+    <string name="moss_update_note">새 버전이 있습니다. 디테일이 더 깨끗해지고 “전체, 50스텝”이 추가됩니다. %1$s 다운로드</string>
     <string name="mode_fast">4스텝, Fast</string>
     <string name="mode_fast_detail" formatted="false">약 10 % 빠르고 전용 파일을 씁니다.</string>
     <string name="mb_tool_kind">분류: %1$s</string>

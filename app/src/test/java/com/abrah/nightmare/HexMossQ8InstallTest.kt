@@ -65,7 +65,7 @@ class HexMossQ8InstallTest {
         sparse(DitEngine.dir(ctx), DitEngine.FILE, DitEngine.FILE_BYTES)
         File(DitEngine.dir(ctx), ".dit-engine").writeText(DitEngine.URL)
         q8.ownDir(ctx).let { d -> org.robolectric.shadows.ShadowStatFs.registerStats(d, 1_000_000, 500_000, 500_000) }
-        for (f in q4.files) sparse(q4.ownDir(ctx), f.name, f.bytes)
+        for (f in q4.active) sparse(q4.ownDir(ctx), f.name, f.bytes)
     }
 
     @After

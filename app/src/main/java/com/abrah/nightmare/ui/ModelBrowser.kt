@@ -726,6 +726,10 @@ internal fun ModelCardV2(
                 StatusLine(row, Modifier.weight(1f))
                 ModelAction(row, busy, onInstall, onCancel, onUse)
             }
+            // ⭐ MOSS-Image SFT's newer weights, the only picture model with one ([ModelRow.updateBytes]).
+            if (row.updateBytes > 0 && row.installed && row.progress == null) UpdateRow(
+                stringResource(R.string.moss_update_note, addonSize(row.updateBytes)), row.queued, enabled = !busy || row.queueable,
+            ) { onInstall(row.updateSpec ?: spec) }
             row.progress?.let { p ->
                 if (p.total > 0) {
                     LinearProgressIndicator(progress = { p.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp))
@@ -1175,16 +1179,7 @@ internal fun AddonCard(
                     }
                 }
             }
-            if (update != null && installed && progress == null) {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        update, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(end = 8.dp),
-                    )
-                    if (queued) QueuedButton(onUpdate)
-                    else StudioOutlinedButton(onClick = onUpdate, enabled = !busy || queueable) { Text(stringResource(R.string.update)) }
-                }
-            }
+            if (update != null && installed && progress == null) UpdateRow(update, queued, enabled = !busy || queueable, onUpdate)
             progress?.let { p ->
                 if (p.total > 0) {
                     LinearProgressIndicator(progress = { p.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp))
@@ -1199,6 +1194,19 @@ internal fun AddonCard(
             }
             why?.let { WhyRow(it) }
         }
+    }
+}
+
+/** ⭐ A newer file of an installed model: what it does better, and its button. */
+@Composable
+private fun UpdateRow(text: String, queued: Boolean, enabled: Boolean, onUpdate: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(end = 8.dp),
+        )
+        if (queued) QueuedButton(onUpdate)
+        else StudioOutlinedButton(onClick = onUpdate, enabled = enabled) { Text(stringResource(R.string.update)) }
     }
 }
 

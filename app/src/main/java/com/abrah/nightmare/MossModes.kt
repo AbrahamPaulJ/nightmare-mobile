@@ -16,10 +16,10 @@ object MossModes {
     const val TURBO = "moss_image_turbo"
 
     /**
-     * ⭐ The ONE switch for Full (25 steps at CFG 3, no speed-up). ⚠ Off: its pictures were clearly worse than 4 steps' on the S25, and neither
-     * 16-bit, a negative prompt nor CFG 2 changed that (2026-12-27, `docs/MOSS.md` §4c). An import that wants 25 steps keeps them.
+     * ⭐ The ONE switch for Full (50 steps at CFG 3, no speed-up). ⚠ On the newer weights alone ([ModelCatalog.MOSS_SFT_DIT]): on the older
+     * file its pictures were clearly worse than 4 steps' (2026-12-27, `docs/MOSS.md` §4c), so [ModelSpec] never runs it there.
      */
-    const val OFFERS_FULL = false
+    const val OFFERS_FULL = true
 
     /** What a mode is, for its row in the window. */
     enum class Kind { FOUR, SIX, FULL, FAST }
@@ -48,9 +48,9 @@ object MossModes {
     /** ⭐ Whether [id] stands for its model where models are COUNTED: one of a group, every other model. */
     fun counts(id: String, caps: DeviceProbe.Caps): Boolean = groupOf(id)?.let { head(it, caps) == id } ?: true
 
-    /** ⭐ What a new download of the model gets: 4 steps, and 6 to 8 on the 8 Gen 1, whose route runs that one alone. ⚠ Never Fast: only a tap on its own row. */
+    /** ⭐ What a new download of the model gets: 4 steps, and 6 to 8 on the 8 Gen 1, whose route runs that one alone. ⚠ Never Fast or Full: only a tap on its own row. */
     fun head(group: Group, caps: DeviceProbe.Caps): String =
-        group.ids.firstOrNull { it != FAST && ModelCatalog.byId(it)?.buildFor(caps) != null } ?: group.ids.first()
+        group.ids.firstOrNull { it != FAST && it != FULL && ModelCatalog.byId(it)?.buildFor(caps) != null } ?: group.ids.first()
 
     /**
      * ⭐ One card a model: the rows of a group as one, at the place of the first. It stands for the mode that is here (4 steps before the
@@ -63,16 +63,34 @@ object MossModes {
             if (!done.add(group)) return@mapNotNull null
             val mine = group.ids.mapNotNull { id -> rows.firstOrNull { it.spec.id == id } }
             val head = head(group, caps)
-            val stands = mine.firstOrNull { it.installed && it.selected } ?: mine.firstOrNull { it.installed }
+            // ⚠ Full stands for the model only where the person chose it or nothing else is here: Use must not open minutes of waiting by itself.
+            val stands = mine.firstOrNull { it.installed && it.selected } ?: mine.firstOrNull { it.installed && it.spec.id != FULL } ?: mine.firstOrNull { it.installed }
                 ?: mine.firstOrNull { it.progress != null } ?: mine.firstOrNull { it.queued } ?: mine.firstOrNull { it.partial } ?: mine.firstOrNull { it.spec.id == head } ?: mine.first()
+            // ⭐ One newer file for every mode: the card offers it whichever mode it stands for, Fast too.
+            val newer = stands.takeIf { it.updateBytes > 0 } ?: mine.firstOrNull { it.updateBytes > 0 }
             stands.copy(
                 name = group.name,
+                updateBytes = newer?.updateBytes ?: 0L,
+                updateSpec = newer?.spec,
                 selected = mine.any { it.selected },
                 progress = mine.firstNotNullOfOrNull { it.progress },
                 queued = mine.any { it.queued },
                 onDisk = mine.sumOf { it.onDisk },
             )
         }
+    }
+
+    /**
+     * ⭐ The older weights nothing reads any more: every mode's own copy of them, once the newer file is whole in some mode's folder, for they all
+     * read that one ([ModelSpec.launchDir]). ⚠ By the build that lists them: Fast's file has the older one's exact size and is another file.
+     */
+    fun oldWeights(context: android.content.Context): List<java.io.File> {
+        val modes = SFT.ids.mapNotNull { ModelCatalog.byId(it) }
+        val new = ModelCatalog.MOSS_SFT_DIT
+        if (modes.none { java.io.File(it.ownDir(context), new.name).length() == new.bytes }) return emptyList()
+        val old = ModelCatalog.MOSS_SFT_OLD_DIT
+        return modes.filter { m -> m.offersUpdate && new in m.active }
+            .map { java.io.File(it.ownDir(context), old.name) }.filter { it.length() == old.bytes }
     }
 
     /**

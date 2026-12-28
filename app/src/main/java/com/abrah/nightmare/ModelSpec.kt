@@ -885,7 +885,10 @@ data class ModelSpec(
         // made from exactly these files on the phone, whatever arch the ggml builds ask. A tester's 8 Gen 1 "cannot
         // download it" (2026-12-13). Streamed by `mossrun`, so no RAM floor beyond the build's own.
         // ⭐ Wan 2.2 Turbo the same: its pack is made from this very `dit.gguf` ([HexAnima.prepareWan]).
-        if ((family == Family.MOSS || family == Family.WAN) && DitRoute.hexAnima(this, caps)) builds.firstOrNull { it.ramOk(caps) }?.let { return it }
+        // ⚠ MOSS's OLDER build there: the pack is made from that file, and nobody has made one from the newer ([ModelCatalog.MOSS_SFT_DIT]).
+        if ((family == Family.MOSS || family == Family.WAN) && DitRoute.hexAnima(this, caps)) {
+            (if (family == Family.MOSS) builds.asReversed() else builds).firstOrNull { it.ramOk(caps) }?.let { return it }
+        }
         // ⭐⭐ The CPU route ([BackendProcess.ditOnCpu]): a Snapdragon below v73 renders a DiT on the CPU, so the NPU's
         // arch says nothing about it. The 888 (v68) was refused Anima Turbo and 2.9B as "needs v69" while the 8 Gen 1
         // ran them on the same CPU route (the user's S21 FE, 2026-11-21). The v69-tier builds, on RAM alone.
@@ -896,9 +899,9 @@ data class ModelSpec(
         return (mine.firstOrNull { it.fp16WrongOnly } ?: mine.firstOrNull())?.takeIf { !chipBlocked(caps) }
     }
 
-    /** ⚠ The smallest build whose DiT is a GGUF (`dit.gguf`): Q4_0 for Klein 4B and Z-Image. */
+    /** ⚠ The smallest build whose DiT is a GGUF (`dit.gguf`): Q4_0 for Klein 4B and Z-Image. ⚠ Not where the second is only the older file ([offersUpdate]). */
     private fun gpuBuild(): Build? =
-        builds.filter { b -> b.files.any { it.name == "dit.gguf" } }.minByOrNull { it.bytes }
+        builds.filter { b -> b.files.any { it.name == "dit.gguf" } }.let { l -> if (offersUpdate) l.firstOrNull() else l.minByOrNull { it.bytes } }
 
     /** ⭐ Not even listed as "cannot run it": a [hexOnly] model on a phone without the route, a [fasterOf] file elsewhere than where it was measured, and a [retired] one, unless some of it is on the phone. */
     fun hiddenHere(caps: DeviceProbe.Caps, here: Boolean): Boolean = !here &&
@@ -1012,12 +1015,30 @@ data class ModelSpec(
         // miss its 10 s start budget (WorkflowRestoreTest, 2026-11-29).
         for (other in ModelCatalog.listers(f)) {
             if (other.id == id || other.isCustom || weights && MossModes.groupOf(other.id) == null) continue
-            if (other.active.none { it.name == f.name && it.url == f.url && it.bytes == f.bytes }) continue
+            // ⭐ A mode's older weights are lent too ([olderHere]): 6 to 8 steps goes on with the file 4 steps came with.
+            if ((if (weights) other.files + other.builds.flatMap { it.files } else other.active).none { it.name == f.name && it.url == f.url && it.bytes == f.bytes }) continue
             val copy = File(File(modelDir.parentFile, other.id), f.name)
             if (copy.length() == f.bytes) return copy
         }
         return null
     }
+
+    /**
+     * ⭐ The older build of a mode ([MossModes], [offersUpdate]) while its weights are on the phone, here or in another mode's folder, and the newer
+     * ones are nowhere. ⚠ Everything that asks what is missing, fetched or launched goes by [filesHere], so nothing is downloaded over a file
+     * that works; Update alone asks for the newer one. ⚠ Full has no older build: it never runs on that file.
+     */
+    private fun olderHere(modelDir: File): Build? {
+        if (!offersUpdate || MossModes.groupOf(id) == null) return null
+        fun at(f: RemoteFile) = File(modelDir, f.name).length() == f.bytes || lentBy(modelDir, f) != null
+        val now = active.firstOrNull { it.name == CustomModels.DIT_GGUF } ?: return null
+        if (at(now)) return null
+        val caps = DeviceProbe.caps()
+        return builds.firstOrNull { b -> now !in b.files && b.runsOn(caps) && b.files.any { it.name == now.name && at(it) } }
+    }
+
+    /** ⭐ What this phone runs the model from: [active], or an older mode's files ([olderHere]). */
+    internal fun filesHere(modelDir: File): List<RemoteFile> = olderHere(modelDir)?.files ?: active
 
     /**
      * ⭐ The files this model's backend type reads from `--wan_parts` when its own folder lacks them (`main.cpp`:
@@ -1065,7 +1086,7 @@ data class ModelSpec(
                 if (other.id == id || other.isCustom) continue
                 val theirs = File(modelDir.parentFile, other.id)
                 if (!theirs.isDirectory) continue
-                val want = other.active.firstOrNull { it.name == f.name && it.url == f.url && it.bytes == f.bytes } ?: continue
+                val want = other.filesHere(theirs).firstOrNull { it.name == f.name && it.url == f.url && it.bytes == f.bytes } ?: continue
                 if (File(theirs, want.name).length() == want.bytes) continue
                 // ⚠ Still lent by someone else once this folder goes: nothing to do.
                 val elsewhere = other.lenderOf(theirs, want)
@@ -1096,10 +1117,11 @@ data class ModelSpec(
      * launch exited with its usage text (S25, 2026-11-09). [ownLoraFile] still finds this model's own LoRA first.
      */
     fun launchDir(modelDir: File): File =
-        active.firstOrNull { it.name == "dit.gguf" }?.takeIf { borrows(modelDir, it) }?.let { lenderOf(modelDir, it)?.parentFile } ?: modelDir
+        filesHere(modelDir).firstOrNull { it.name == "dit.gguf" }?.takeIf { borrows(modelDir, it) }?.let { lenderOf(modelDir, it)?.parentFile } ?: modelDir
 
-    /** ⭐ What an install must fetch: [active] less what the donor holds whole. */
-    fun toFetch(context: Context): List<RemoteFile> = ownDir(context).let { d -> active.filterNot { borrows(d, it) } }
+    /** ⭐ What an install must fetch: [filesHere], or for an [update] the newest files, less what the donor holds whole. */
+    fun toFetch(context: Context, update: Boolean = false): List<RemoteFile> =
+        ownDir(context).let { d -> (if (update) active else filesHere(d)).filterNot { borrows(d, it) } }
 
     /**
      * ⭐ The RAM this model needs when RAM is the ONLY reason [buildFor] is null
@@ -1157,7 +1179,7 @@ data class ModelSpec(
     fun missing(context: Context): List<String> {
         val d = dir(context)
         // ⭐ The small decoder alone is no reason for Repair: the launch fetches it ([DitGpu.launchTinyDecoder]) and decodes with the full one meanwhile.
-        val want = missingIn(d, active).let { if (it == listOf(ModelCatalog.QWEN21_TAE.name)) emptyList() else it }
+        val want = missingIn(d, filesHere(d)).let { if (it == listOf(ModelCatalog.QWEN21_TAE.name)) emptyList() else it }
         if (want.isEmpty() || !isDit || builds.size < 2 || DitGpu.runs(this)) return want
         val caps = DeviceProbe.caps()
         // ⚠ A build made for this chip has no stand-in: the other one lacks the small decoder, and only that is fetched (31 MB).
@@ -1222,7 +1244,8 @@ data class ModelSpec(
                     // the Adreno rendered with weights the catalogue measured as wrong there. [missing]'s stand-in
                     // rule still calls it installed off the GPU route. ⚠ The Q4_0 then downloads OVER `dit.gguf`:
                     // back on the NPU the Q4_0 stands in, and the Q8_0 is gone until a repair.
-                    it.name == CustomModels.DIT_GGUF && builds.any { b -> b.files.any { o -> o.name == it.name && o.bytes == len } } -> true
+                    // ⚠ …nor in the size another mode came with: Full refuses the older weights, whatever folder they are in.
+                    it.name == CustomModels.DIT_GGUF && MossModes.all(this).flatMap { m -> m.builds }.any { b -> b.files.any { o -> o.name == it.name && o.bytes == len } } -> true
                     it.name.endsWith(".gguf", ignoreCase = true) && len > 0L -> !GgufHeader.isComplete(f)
                     else -> true
                 }
@@ -1315,7 +1338,8 @@ data class ModelSpec(
             // promised ~5.6 GB more than it fetched, and the free-space story disagreed with the bar.
             val own = ownDir(context)
             toFetch(context).sumOf { f ->
-                val have = File(own, f.name).takeIf { it.isFile }?.length() ?: 0L
+                // ⚠ A file with a sha256 is downloaded under another name ([ModelInstaller.checked]): one of another size here is no part of it.
+                val have = File(own, f.name).takeIf { it.isFile }?.length()?.takeIf { f.sha256 == null || it == f.bytes } ?: 0L
                 (f.bytes - have).coerceAtLeast(0L)
             }
         } else build?.bytes ?: 0L

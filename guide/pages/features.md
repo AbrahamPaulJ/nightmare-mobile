@@ -66,6 +66,7 @@ Image to image still run there with an imported SDXL MNN model, on the GPU or CP
     - **4 steps**, the one you get: about 30 s at 1024x1024 on an 8 Elite, with akhaliq's speed-up. About 10 GB.
     - **6 to 8 steps**: lodestones' speed-up, 1.2 GB more. Starts at 6 steps: about 43 s with 6 and 52 s with 8.
     - **4 steps, Fast** (8 Elite only): akhaliq's speed-up merged into a model file of its own, 3.2 GB more. About 10 percent quicker; the same seed gives slightly different details.
+    - **Full, 50 steps**: no speed-up, and the negative prompt works. By far the slowest: about 8 minutes at 1024x1024 on an 8 Elite. It needs the newer model file, 3.3 GB; if you have the older one, **Update** on the model's card brings the newer one for every way but Fast, and until then the others go on as before.
 - **MOSS-Image Base** (8 steps): the same model before its SFT training, with lodestones' 8-step speed-up for it. It shares
   its text encoder, VAE and tokenizer with MOSS-Image SFT, so with SFT installed it is a 4.4 GB download. Text to image, Image to image and Inpaint.
 - **MOSS-Image Turbo** (8 steps) is no longer offered for download. If you have it, it stays and works as before.

@@ -416,7 +416,7 @@ class H3NodeTest {
         assertEquals(dits[0], spec.files.first { it.name == "dit.gguf" })
         assertEquals("a wrong file would run with the wrong schedule", 64, dits[0].sha256?.length)
         assertEquals(1, spec.builds.map { b -> b.files.filter { it.name != "dit.gguf" } }.distinct().size)
-        assertTrue("no other model offers an update", (ModelCatalog.all + ModelCatalog.video - spec).none { it.offersUpdate })
+        assertTrue("no other model offers an update", (ModelCatalog.all + ModelCatalog.video - spec).none { it.offersUpdate && it.id !in listOf("moss_image_4step", "moss_image") })
         // ⭐ The same encoder file as Krea 2's, so it is borrowed, not fetched twice.
         val krea = ModelCatalog.byId("krea2_turbo")!!.files.first { it.name == "llm.gguf" }
         assertEquals(krea.url, spec.files.first { it.name == "llm.gguf" }.url)

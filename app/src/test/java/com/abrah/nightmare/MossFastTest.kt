@@ -63,7 +63,7 @@ class MossFastTest {
         assertNull(fast.ownLora)
         assertEquals(four.steps, fast.steps)
         assertTrue("a file of the 4-step's size must be checked by its bytes", fast.files.first { it.name == "dit.gguf" }.sha256?.length == 64)
-        assertEquals("the trap this entry exists for", four.files.first().bytes, fast.files.first().bytes)
+        assertEquals("the trap this entry exists for", ModelCatalog.MOSS_SFT_OLD_DIT.bytes, fast.files.first().bytes)
         assertEquals("NPU INT8", com.abrah.nightmare.ui.routeOf(fast, elite, RunOn.AUTO))
     }
 

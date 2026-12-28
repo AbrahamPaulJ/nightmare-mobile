@@ -241,11 +241,13 @@ class DitMemoryPlanCasesTest {
         fun p(model: String, avail: Long, arch: Int = 79, ram: Long = gb12, import: Long = 0L, gpu: Boolean = false) =
             planOf(Case("drops", arch, ram, avail, model, 512, 512, importBytes = import, gpu = gpu, expect = ""))
         for (m in listOf("moss_image", "moss_image_4step", "moss_image_4step_fast")) {
+            // The DiT this entry downloads, and 2.5 GB of room.
+            val needs = ModelCatalog.byId(m)!!.files.first { it.name == "dit.gguf" }.bytes + 2_500_000_000L
             val low = p(m, 4_500_000_000L)
             assertTrue(m, low.dropsParts && !low.keepDit)
-            assertEquals("$m needs its DiT and the room", 5_717_359_072L, low.keepNeeds)
-            assertTrue("$m at exactly that is kept", p(m, 5_717_359_072L).keepDit)
-            assertFalse("$m one byte under is not", p(m, 5_717_359_071L).keepDit)
+            assertEquals("$m needs its DiT and the room", needs, low.keepNeeds)
+            assertTrue("$m at exactly that is kept", p(m, needs).keepDit)
+            assertFalse("$m one byte under is not", p(m, needs - 1).keepDit)
         }
         assertFalse("below v79 it streams", p("moss_image_4step", 4_500_000_000L, arch = 75).dropsParts)
         assertFalse("the GPU route was not measured", p("moss_image_4step", 4_500_000_000L, gpu = true).dropsParts)

@@ -294,6 +294,8 @@ data class ModelRow(
     val fetchBytes: Long = 0,
     /** ⭐ [ModelSpec.updateBytes]: a newer file of this installed model, and what it downloads. 0 for none. */
     val updateBytes: Long = 0,
+    /** ⭐ The mode whose Update that is, on a card that stands for several ([com.abrah.nightmare.MossModes.oneCard]); null = [spec]. */
+    val updateSpec: ModelSpec? = null,
     /** ⭐ [ModelSpec.ramNeeded] — non-zero: the chip could, the RAM cannot. */
     val needsRam: Long = 0,
     /** ⭐ [com.abrah.nightmare.ModelSpec.noHmxOn]: this chip runs it with HMX off; the row says so, ⋮ tests the NPU. */

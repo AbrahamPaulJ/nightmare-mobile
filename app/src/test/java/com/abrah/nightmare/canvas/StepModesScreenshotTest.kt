@@ -58,6 +58,8 @@ class StepModesScreenshotTest {
     private fun modes(eight: Long = 0, fast: Long = 0, coming: Float? = null) = com.abrah.nightmare.ui.stepModes(listOf(
         MossModes.State(MossModes.FOUR, MossModes.Kind.FOUR, 0L, null, false),
         MossModes.State(MossModes.SIX, MossModes.Kind.SIX, eight, coming, false),
+        // ⭐ Where the parts are missing the phone has the older weights: Full needs the newer.
+        MossModes.State(MossModes.FULL, MossModes.Kind.FULL, if (eight > 0) ModelCatalog.MOSS_SFT_DIT.bytes else 0L, null, false),
         MossModes.State(MossModes.FAST, MossModes.Kind.FAST, fast, null, coming != null),
     ))
 
@@ -142,5 +144,9 @@ class StepModesScreenshotTest {
     ), S25_CAPS)
 
     @Test @Config(qualifiers = "w412dp-h1300dp-xxhdpi") fun modelsPage() = models("modes-models", true, rows)
+    /** ⭐ The older weights are here: the card offers the newer ones. */
+    @Test @Config(qualifiers = "w360dp-h1300dp-xxhdpi") fun modelsPageUpdate() = models("modes-models-update", true, MossModes.oneCard(listOf(
+        row(four.id, here = true, size = four.builds[1].bytes).copy(updateBytes = ModelCatalog.MOSS_SFT_DIT.bytes), row(MossModes.SIX), row("moss_image_base"),
+    ), S25_CAPS))
     @Test @Config(qualifiers = "w412dp-h1300dp-xxhdpi") fun modelsPageLight() = models("modes-models-light", false, rows)
 }

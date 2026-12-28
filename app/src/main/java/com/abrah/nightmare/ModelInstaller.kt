@@ -127,7 +127,7 @@ object ModelInstaller {
         )
         // ⭐ Less what a donor model holds whole ([ModelSpec.partsFrom]: Fun Control's umT5 and TAEHV).
         // ⭐ An update's bar counts what it downloads, not the parts that stay.
-        val fetchList = spec.toFetch(context).let { l -> if (update) spec.missingPreferred(context).let { m -> l.filter { it.name in m } } else l }
+        val fetchList = spec.toFetch(context, update).let { l -> if (update) spec.missingPreferred(context).let { m -> l.filter { it.name in m } } else l }
         // ⚠⚠ What the spec calls MISSING, not every file whose size differs from the catalogue's. A user-swapped
         // `llm.gguf` its header proves whole, or a bring-your-own `dit.safetensors`, passes [ModelSpec.missing] at
         // another size; fetched again, the smaller one was Range-resumed into a file of the official LENGTH made of
@@ -226,6 +226,12 @@ object ModelInstaller {
                 throw IOException("install incomplete, still missing: ${missing.joinToString()}")
             }
             Log.i(TAG, "installed ${spec.id} (${spec.bytesOnDisk(context)} bytes)")
+            // ⭐ MOSS's newer weights are in, whole and checked: no mode reads the older ones again, so they go, with nothing rendering from them.
+            if (MossModes.groupOf(spec.id) != null) MossModes.oldWeights(context).takeIf { it.isNotEmpty() }?.let { old ->
+                whenIdle(spec, { onProgress(Progress("waiting for the render to end", total, total)) }, isCancelled) {
+                    old.forEach { if (it.delete()) Log.i(TAG, "removed ${it.parentFile?.name}'s older ${it.name}: the newer one is here") }
+                }
+            }
             return
         }
 
@@ -368,7 +374,8 @@ object ModelInstaller {
             Thread.sleep(TICK_MS)
         }
         try {
-            if (BackendProcess.launchedKey?.model == spec.id) BackendProcess.stop()
+            // ⚠ Any mode of it: they read one file ([MossModes]).
+            if (MossModes.all(spec).any { it.id == BackendProcess.launchedKey?.model }) BackendProcess.stop()
             move()
         } finally {
             RunLock.release(UPDATE)

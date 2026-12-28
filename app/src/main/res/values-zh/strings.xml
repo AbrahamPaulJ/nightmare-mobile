@@ -1980,8 +1980,9 @@
     <string name="mode_4_steps_detail">等待时间约为 8 步的一半。</string>
     <string name="mode_8_steps">6 到 8 步</string>
     <string name="mode_8_steps_detail">比 4 步慢，使用另一个加速 LoRA。</string>
-    <string name="mode_full">完整</string>
-    <string name="mode_full_detail">不用加速 LoRA，25 步。负面提示词在这里有效。明显最慢。</string>
+    <string name="mode_full">完整，50 步</string>
+    <string name="mode_full_detail">不用加速 LoRA。负面提示词在这里有效。明显最慢：在 8 Elite 上一张 1024x1024 图片约需 8 分钟。</string>
+    <string name="moss_update_note">有新版本。细节更干净，并新增“完整，50 步”。下载 %1$s</string>
     <string name="mode_fast">4 步，Fast</string>
     <string name="mode_fast_detail" formatted="false">快约 10%，需要单独的文件。</string>
     <string name="mb_tool_kind">类别：%1$s</string>

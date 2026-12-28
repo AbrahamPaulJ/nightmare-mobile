@@ -1770,6 +1770,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
             })))
         }
+        // ⭐ Full starts from a negative prompt of its own: the app's text gives way to it and comes back, a person's own stays.
+        if (from.starterNegative != to.starterNegative) {
+            val fed = canvas.workflow.graph.nodes.filter { it.id in ids }.flatMap { it.inputs.values }.map { it.node }.toSet()
+            modelPromptRetarget(canvas.workflow.graph, typesFor(canvas.workflow.graph), to).filterKeys { it in fed }.forEach { (id, text) ->
+                text["negative"]?.let { neg -> editCanvas { s -> s.setParam(id, "negative", neg) } }
+            }
+        }
         refreshLoad()
         say("${MossModes.nameOf(to)}: ${to.label}")
         // ⭐ As the node's own picker does ([applyNodeModel]): the selection and the draft follow.
@@ -2727,7 +2734,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 )
                 viewModelScope.launch {
                     // ⚠ The clips held in memory are the older file's: the same flow run again showed one of them.
-                    if (update) ops.dropNodeCache()
+                    // ⚠ A MOSS mode's download can bring the newer weights to the others ([MossModes]).
+                    if (update || MossModes.groupOf(spec.id) != null) ops.dropNodeCache()
                     say("installed ${spec.label}")
                     downloadSucceeded(spec.label)
                     // ⭐ First model in becomes the one in use. Otherwise a user

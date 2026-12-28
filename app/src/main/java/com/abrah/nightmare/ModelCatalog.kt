@@ -80,6 +80,24 @@ object ModelCatalog {
     const val MOSS_LORA = "dmd8.safetensors"
 
     /**
+     * ⭐ MOSS-Image SFT's weights for every mode but Fast ([MossModes]): plain Q4_0 as before, each block matrix rounded for its output and the
+     * modulation and in/out layers in Q8_0 (ours, `docs/MOSS.md` §4c). Closer to the unrounded model at 4, 8 and 50 steps, and what Full needs.
+     */
+    val MOSS_SFT_DIT = RemoteFile(
+        HF + "AbrahamPJ/nightmare-moss-image/resolve/main/moss-image-sft-q4_0-gptq.gguf", "dit.gguf", 3_255_889_824L,
+        sha256 = "2ebd42b27140b63a8cdca320108a4cd8b05728ea03d817fce84f0aafeee6d4ab",
+    )
+
+    /** ⭐ …and the file before it: whoever has it goes on with it at 4 and 6 to 8 steps ([ModelSpec.filesHere]) and is offered the newer. ⚠ Fast's file has this size too. */
+    val MOSS_SFT_OLD_DIT = RemoteFile(HF + "AbrahamPJ/nightmare-moss-image/resolve/main/moss-image-sft-q4_0.gguf", "dit.gguf", 3_217_359_072L)
+
+    /** ⭐ A mode with its older file as a second build ([ModelSpec.offersUpdate]). */
+    private fun ModelSpec.withOldMossWeights(): ModelSpec {
+        val old = files.map { if (it == MOSS_SFT_DIT) MOSS_SFT_OLD_DIT else it }
+        return copy(offersUpdate = true, builds = builds.first().let { b -> listOf(b.copy(files = files), b.copy(bytes = old.sumOf { it.bytes }, files = old)) })
+    }
+
+    /**
      * ⭐ MOSS-Image SFT's own LoRA since GitHub #94: lodestones' `lora_latest`, at 1.0 ([ModelSpec.ownLora] is sent at full
      * strength). The tester's prompt and seed, S25, 1024²: `lora.safetensors` at 1.0 gives the red skin they reported, this
      * one natural skin at the same speed; its card's 0.7 stays red (the user's pick from the pictures, 2026-11-09, `docs/MOSS.md`).
@@ -327,6 +345,8 @@ object ModelCatalog {
                 android.util.Log.i("ModelCatalog", "reclaimed ${spec.label} $MOSS_LORA. $MOSS_SFT_LORA replaces it")
             }
         }
+        // ⭐ What an app closed between the two left behind ([ModelInstaller]): never under a backend that runs a mode.
+        if (BackendProcess.launchedKey?.model?.let { MossModes.groupOf(it) } == null) MossModes.oldWeights(context).forEach { it.delete() }
         for (id in SHARED_DIR_BUILDS) {
             val spec = byId(id) ?: continue
             if (spec.dir(context) != spec.ownDir(context) || spec.missingPreferred(context).isNotEmpty()) continue
@@ -1836,13 +1856,13 @@ object ModelCatalog {
             prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
             ownLora = MOSS_LORA,
             files = listOf(
-                RemoteFile(HF + "AbrahamPJ/nightmare-moss-image/resolve/main/moss-image-sft-q4_0.gguf", "dit.gguf", 3_217_359_072L),
+                MOSS_SFT_DIT,
                 RemoteFile(HF + "unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_0.gguf", "llm.gguf", 5_379_417_312L),
                 RemoteFile(HF + "realrebelai/MOSS-Image_GGUFs/resolve/main/MOSS-VAE.safetensors", "vae.safetensors", 249_521_372L),
                 RemoteFile(HF + "OpenMOSS-Team/MOSS-Image-Base/resolve/main/tokenizer/tokenizer.json", "tokenizer.json", 19_989_325L),
                 RemoteFile(HF + "akhaliq/MOSS-Image-SFT-4-steps/resolve/main/moss_image_sft_4step_v2.0.safetensors", MOSS_LORA, 1_189_176_752L),
             ),
-        ),
+        ).withOldMossWeights(),
         // ⭐ The 4-step model with its LoRA merged into the weights BEFORE quantizing (ours, `LocalDream/moss-fast-1225`): no run-time
         // LoRA. S25, test program, mean of 4: 512² 10.0 s against 12.3, 1024² 26.0 against 28.8, and 1.19 GB less on the phone. The same
         // seed draws other details, by eye as good on six pairs. ⚠ An entry of its OWN: its DiT has the 4-step's name AND its exact
@@ -1877,29 +1897,30 @@ object ModelCatalog {
             prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
             ownLora = MOSS_SFT_LORA,
             files = listOf(
-                RemoteFile(HF + "AbrahamPJ/nightmare-moss-image/resolve/main/moss-image-sft-q4_0.gguf", "dit.gguf", 3_217_359_072L),
+                MOSS_SFT_DIT,
                 RemoteFile(HF + "unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_0.gguf", "llm.gguf", 5_379_417_312L),
                 RemoteFile(HF + "realrebelai/MOSS-Image_GGUFs/resolve/main/MOSS-VAE.safetensors", "vae.safetensors", 249_521_372L),
                 RemoteFile(HF + "OpenMOSS-Team/MOSS-Image-Base/resolve/main/tokenizer/tokenizer.json", "tokenizer.json", 19_989_325L),
                 // ⚠ Pinned to the commit we tested: a file called "latest" on `main` can change under every phone, at this same size.
                 RemoteFile(HF + "lodestones/MOSS-Image-SFT-8-steps-dmd/resolve/f95df83b5e90ae91ea412434b3f9b7f1c8c6314f/lora_latest.safetensors", MOSS_SFT_LORA, MOSS_OLD_LORA_BYTES),
             ),
-        ),
-        // ⭐ MOSS-Image SFT with NO speed-up: 25 steps at CFG 3, from the 4-step model's own weights ([MossModes.OFFERS_FULL] says why it is off).
+        ).withOldMossWeights(),
+        // ⭐ MOSS-Image SFT with NO speed-up: 50 steps at CFG 3 with a negative prompt, from the modes' newer weights and never the older file (one
+        // build). S25, INT8, 1024x1024: 480 s, about 2.5 GB of memory left free (2026-12-28, `docs/MOSS.md` §4c). ⚠ Measured on v79 alone.
         // ⚠ Not on the 8 Gen 1: its pack has the speed-up LoRA in the slot of the weights ([ModelSpec.buildFor]).
         *(if (!MossModes.OFFERS_FULL) emptyArray() else arrayOf(dit(
-            MossModes.FULL, "MOSS-Image SFT (Full, 25 steps)", Family.MOSS, KREA2, steps = 25, cfg = 3.0,
+            MossModes.FULL, "MOSS-Image SFT (Full, 50 steps)", Family.MOSS, KREA2, steps = 50, cfg = 3.0,
             ownDitParts = true,
             minArch = DIT_V73_MIN_ARCH,
             partsFrom = "moss_image",
             prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
             files = listOf(
-                RemoteFile(HF + "AbrahamPJ/nightmare-moss-image/resolve/main/moss-image-sft-q4_0.gguf", "dit.gguf", 3_217_359_072L),
+                MOSS_SFT_DIT,
                 RemoteFile(HF + "unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_0.gguf", "llm.gguf", 5_379_417_312L),
                 RemoteFile(HF + "realrebelai/MOSS-Image_GGUFs/resolve/main/MOSS-VAE.safetensors", "vae.safetensors", 249_521_372L),
                 RemoteFile(HF + "OpenMOSS-Team/MOSS-Image-Base/resolve/main/tokenizer/tokenizer.json", "tokenizer.json", 19_989_325L),
             ),
-        ))),
+        ).copy(negative = "worst quality, bad anatomy, watermark, jpeg artifact"))),
         // ⭐ MOSS-Image BASE (#6960, a tester's wish): the pre-SFT model, as Q4_0 (ours, from realrebelai's Base Q8_0,
         // 2026-10-21; the same 3,217,359,072 bytes as SFT's, the same layout), with lodestones' Base 8-step DMD LoRA
         // (CFG 1, 4-8 steps, its card). ⭐ SFT's encoder, VAE and tokenizer are BORROWED when SFT is installed

@@ -36,7 +36,7 @@ class MossModesTest {
     }
     @After fun back() {
         ModelCatalog.root(ctx).deleteRecursively()
-        for (id in listOf(MossModes.FOUR, MossModes.SIX, MossModes.FAST)) DitRoute.set(ctx, id, RunOn.AUTO)
+        for (id in listOf(MossModes.FOUR, MossModes.SIX, MossModes.FULL, MossModes.FAST)) DitRoute.set(ctx, id, RunOn.AUTO)
         DeviceProbe.measuredForTest(null)
     }
 
@@ -93,10 +93,104 @@ class MossModesTest {
         assertFalse(base.borrows(base.ownDir(ctx), base.active.first { it.name == "dit.gguf" }))
     }
 
-    @Test fun fullIsOffInOnePlace() {
-        assertFalse(MossModes.OFFERS_FULL)
-        assertNull(ModelCatalog.byId(MossModes.FULL))
-        assertTrue(MossModes.states(MossModes.FOUR, rows()).none { it.kind == MossModes.Kind.FULL })
+    // ---- the older weights, the newer ones, and Full ----
+
+    private val full get() = spec(MossModes.FULL)
+    private val old get() = ModelCatalog.MOSS_SFT_OLD_DIT.bytes
+    private val new get() = ModelCatalog.MOSS_SFT_DIT.bytes
+    private fun dit(s: ModelSpec, bytes: Long) = sparse(s.ownDir(ctx), "dit.gguf", bytes)
+    private fun oldPhone() { install(four); dit(four, old) }
+    private fun fetches(c: DeviceProbe.Caps = elite) = MossModes.states(MossModes.FOUR, rows(c)).associate { it.kind to it.fetch }
+
+    @Test fun fullIsFiftyStepsWithANegativePrompt() {
+        assertEquals(50 to 3.0, full.steps to full.cfg)
+        assertEquals("worst quality, bad anatomy, watermark, jpeg artifact", full.starterNegative)
+        assertNull("no speed-up", full.ownLora)
+        assertEquals("the newer file and no other", listOf(ModelCatalog.MOSS_SFT_DIT), full.files.filter { it.name == "dit.gguf" })
+    }
+
+    /** ⭐ What Abraham was promised: the older file goes on at 4 and 6 to 8 steps, nothing comes by itself, and Full asks for its download. */
+    @Test fun theOlderFileGoesOnWorking() {
+        oldPhone()
+        assertTrue(four.installed(ctx))
+        assertEquals("nothing by itself", emptyList<String>() to 0L, four.missing(ctx) to four.fetchBytes(ctx, four.best))
+        assertEquals("the newer file alone", new, four.updateBytes(ctx))
+        assertEquals("6 to 8 is its LoRA and no second file", listOf(ModelCatalog.MOSS_SFT_LORA), install(six))
+        assertEquals(four.ownDir(ctx), six.launchDir(six.ownDir(ctx)))
+        assertFalse(full.installed(ctx))
+        assertEquals(mapOf(MossModes.Kind.FOUR to 0L, MossModes.Kind.SIX to 0L, MossModes.Kind.FULL to new, MossModes.Kind.FAST to old), fetches())
+        val card = MossModes.oneCard(rows()).first { it.name != null }
+        assertEquals(MossModes.FOUR, card.spec.id)
+        assertEquals("a lost encoder is repaired alone", listOf("llm.gguf"), File(four.ownDir(ctx), "llm.gguf").delete().let { four.missing(ctx) })
+    }
+
+    /** ⚠ Full never runs on the older file, not even with it in its own folder. */
+    @Test fun fullRefusesTheOlderFile() {
+        oldPhone(); dit(full, old)
+        assertFalse(full.installed(ctx))
+        assertEquals(listOf("dit.gguf"), full.missing(ctx))
+        assertEquals("all of it, not the difference", new, full.fetchBytes(ctx, full.best))
+    }
+
+    /** ⭐ The newer file once: every mode has its weights, from one copy, and there is nothing to update. */
+    @Test fun theNewerFileServesEveryMode() {
+        install(four); install(six)
+        assertEquals("all three from one copy", emptyList<String>(), install(full))
+        assertEquals(four.ownDir(ctx), full.launchDir(full.ownDir(ctx).apply { mkdirs() }))
+        assertEquals(listOf(0L, 0L), listOf(four, six).map { it.updateBytes(ctx) })
+        assertEquals(1, MossModes.all(four).count { File(it.ownDir(ctx), "dit.gguf").isFile })
+        assertEquals("the app never picks it", MossModes.FOUR, MossModes.head(MossModes.groupOf(MossModes.FOUR)!!, elite))
+    }
+
+    /** ⭐ Asked for from Full's own row, the newer file lands in Full's folder: the others read it there and their older copies are named to go. */
+    @Test fun fullsDownloadIsTheUpdateOfAll() {
+        oldPhone(); install(six); dit(six, old); install(fast)
+        assertEquals("not before the newer is here", emptyList<File>(), MossModes.oldWeights(ctx))
+        assertEquals(listOf("dit.gguf"), install(full))
+        assertEquals("never Fast's, which has the same size", setOf(four, six).map { File(it.ownDir(ctx), "dit.gguf") }.toSet(), MossModes.oldWeights(ctx).toSet())
+        assertTrue(four.installed(ctx) && six.installed(ctx))
+        assertEquals("even before they go", full.ownDir(ctx), four.launchDir(four.ownDir(ctx)))
+        ModelCatalog.reclaimObsolete(ctx)
+        assertEquals(setOf(MossModes.FULL, MossModes.FAST), MossModes.all(four).filter { File(it.ownDir(ctx), "dit.gguf").isFile }.map { it.id }.toSet())
+        assertTrue(listOf(four, six, full, fast).all { it.installed(ctx) })
+    }
+
+    @Test fun theCardOffersTheUpdateWhicheverModeItStandsFor() {
+        val h = listOf(four, fast).map { ModelRow(it, it.best, installed = true, selected = it.id == MossModes.FAST, updateBytes = if (it.id == MossModes.FOUR) new else 0L) }
+        val card = MossModes.oneCard(h).single()
+        assertEquals(Triple(MossModes.FAST, new, MossModes.FOUR), Triple(card.spec.id, card.updateBytes, card.updateSpec?.id))
+        val f = listOf(full, fast).map { ModelRow(it, it.best, installed = true, selected = false) }
+        assertEquals("Use opens no 8 minutes by itself", MossModes.FAST, MossModes.oneCard(f).single().spec.id)
+    }
+
+    /** ⚠ The 8 Gen 1's pack is made from the older file: it is neither offered the newer nor asked for it. */
+    @Test fun gen1KeepsItsFile() {
+        val c = DeviceProbe.Caps(69, 8, true, "SM8450", ramBytes = 11L shl 30)
+        DeviceProbe.measuredForTest(c)
+        assertNotNull("the route is on", six.buildFor(c))
+        assertEquals(ModelCatalog.MOSS_SFT_OLD_DIT, six.active.first { it.name == "dit.gguf" })
+        install(six)
+        assertEquals(0L, six.updateBytes(ctx))
+        assertNull(full.buildFor(c))
+    }
+
+    /** ⭐ Full brings its negative prompt over the app's own text; a person's stays. */
+    @Test fun fullBringsItsNegativePrompt() {
+        for ((had, then, back) in listOf(Triple(four.starterNegative, full.starterNegative, four.starterNegative), Triple("no dogs", "no dogs", "no dogs"))) {
+            val vm = HarnessViewModel(ctx).also { vm ->
+                vm.editCanvas { CanvasState(Workflow(Graph(listOf(
+                    Node("p", PromptNode.name, params = mapOf("prompt" to "a cat", "negative" to had)),
+                    Node("s", SdSampler.MOSS.name, params = mapOf("width" to "512", "height" to "512", "model" to MossModes.FOUR, "steps" to "4", "cfg" to "1.0"), inputs = mapOf("prompt" to Source("p", "prompt"))),
+                )), emptyMap())) }
+            }
+            fun neg() = vm.canvas.workflow.graph.byId.getValue("p").params["negative"]
+            vm.setRunMode(MossModes.FULL, "Full, 50 steps")
+            assertEquals("50" to "3.0", vm.p("steps") to vm.p("cfg"))
+            assertEquals(then, neg())
+            vm.setRunMode(MossModes.FOUR, "4 steps")
+            assertEquals(back, neg())
+            assertEquals("a cat", vm.canvas.workflow.graph.byId.getValue("p").params["prompt"])
+        }
     }
 
     // ---- the window ----
@@ -104,10 +198,10 @@ class MossModesTest {
     @Test fun theWindowsRows() {
         install(four)
         fun kinds(c: DeviceProbe.Caps) = MossModes.states(MossModes.FOUR, rows(c)).map { it.kind to (it.fetch > 0) }
-        assertEquals(listOf(MossModes.Kind.FOUR to false, MossModes.Kind.SIX to true, MossModes.Kind.FAST to true), kinds(elite))
+        assertEquals(listOf(MossModes.Kind.FOUR to false, MossModes.Kind.SIX to true, MossModes.Kind.FULL to false, MossModes.Kind.FAST to true), kinds(elite))
         assertEquals("the lora alone", six.active.first { it.name == six.ownLora }.bytes, MossModes.states(MossModes.FOUR, rows()).first { it.kind == MossModes.Kind.SIX }.fetch)
         DeviceProbe.measuredForTest(gen3)
-        assertEquals("Fast is for the 8 Elite", listOf(MossModes.Kind.FOUR to false, MossModes.Kind.SIX to true), kinds(gen3))
+        assertEquals("Fast is for the 8 Elite", listOf(MossModes.Kind.FOUR to false, MossModes.Kind.SIX to true, MossModes.Kind.FULL to false), kinds(gen3))
         assertTrue(MossModes.states("moss_image_base", rows(gen3)).isEmpty())
         assertTrue(MossModes.states("z_image_turbo", rows(gen3)).isEmpty())
     }

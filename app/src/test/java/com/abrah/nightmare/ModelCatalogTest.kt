@@ -460,8 +460,10 @@ class ModelCatalogTest {
             sft.files.forEach { f -> sparseFile(java.io.File(donor, f.name), f.bytes) }
             val borrowed = base.files.filter { base.borrows(own, it) }.map { it.name }
             assertEquals(listOf("llm.gguf", "vae.safetensors", "tokenizer.json"), borrowed)
-            // ⚠ The trap: SFT's DiT and LoRA are exactly Base's sizes.
-            assertEquals(base.files.first { it.name == "dit.gguf" }.bytes, sft.files.first { it.name == "dit.gguf" }.bytes)
+            // ⚠ The trap: SFT's older DiT and its LoRA are exactly Base's sizes.
+            assertEquals(base.files.first { it.name == "dit.gguf" }.bytes, ModelCatalog.MOSS_SFT_OLD_DIT.bytes)
+            sparseFile(java.io.File(donor, "dit.gguf"), ModelCatalog.MOSS_SFT_OLD_DIT.bytes)
+            assertEquals(false, base.borrows(own, base.files.first { it.name == "dit.gguf" }))
         } finally {
             root.deleteRecursively()
         }
