@@ -1186,6 +1186,8 @@
     <string name="upscaler_remacri_about">4x-Remacri от foolhardy: сохраняет плёночное зерно, текстуру кожи и ткани. Полный ESRGAN.</string>
     <string name="upscaler_ultrasharp_label">UltraSharp 4x</string>
     <string name="upscaler_ultrasharp_about">4x-UltraSharp от Kim2091, полная модель: много деталей, сохраняет текстуру. Фото и рисунки.</string>
+    <string name="upscaler_winky_label">Winky 4x</string>
+    <string name="upscaler_winky_about">WinkyUpscaler 2 Detailed от zyromay: естественные кожа, волосы и листва. Для фотографий.</string>
     <string name="upscaler_choice_title">Кнопки увеличения</string>
     <string name="upscaler_choice_note">Модель за кнопками «Реализм» и «Аниме», где бы вы ни увеличивали. Если её ещё нет на телефоне, в окне увеличения будет кнопка «Скачать».</string>
     <string name="upscaler_choice_realistic">Апскейлер для реализма</string>

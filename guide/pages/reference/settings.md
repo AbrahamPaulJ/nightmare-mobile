@@ -123,7 +123,7 @@ each one, and the choice holds wherever you upscale: Results, the canvas, the ou
 **Upscale** card, Hires fix and Enlarge.
 
 - **Realistic upscaler**: the built-in 4x UltraSharp V2 Lite (default), **Remacri 4x**,
-  **UltraSharp 4x** (the full model), or an upscaler you imported.
+  **UltraSharp 4x** (the full model), **Winky 4x**, or an upscaler you imported.
 - **Anime upscaler**: the built-in RealESRGAN x4plus anime 6B (default), **UltraSharp 4x**, or an
   upscaler you imported.
 

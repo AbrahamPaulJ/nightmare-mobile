@@ -12,7 +12,7 @@ model.*
 
 ## First: install an upscaler
 
-**Models → Upscalers.** Four are offered:
+**Models → Upscalers.** Five are offered:
 
 | upscaler | size | best for |
 |---|---|---|
@@ -20,6 +20,7 @@ model.*
 | **4x UltraSharp V2 Lite** | 21–24 MB | Photos (the Realistic button) |
 | **Remacri 4x** | 64 MB | Photos with film grain, skin and fabric texture: it keeps them where the others smooth them away |
 | **UltraSharp 4x** (the full model) | 64 MB | Lots of detail on photos and art |
+| **Winky 4x** (WinkyUpscaler 2 Detailed) | 12–17 MB | Photos with skin, hair and leaves: natural, without added patterns |
 
 The upscale window always shows two buttons, **Realistic** and **Anime**. Each says which model it
 runs. Which model that is can be changed right there: the small **arrow joined to the right side of
@@ -27,7 +28,7 @@ a button** opens the upscalers that fit it, and choosing one makes it that butto
 same choice as [Settings → Models → Upscale buttons](../reference/settings.md#upscale-buttons), so
 the two always agree. Until you change it, the buttons run the two built-in upscalers.
 
-On a phone without a Snapdragon the built-in two cannot run. The buttons are then **Remacri 4x** (Realistic) and
+On a phone without a Snapdragon the built-in two and Winky 4x cannot run. The buttons are then **Remacri 4x** (Realistic) and
 **UltraSharp 4x** (Anime), which run on the processor and take longer.
 
 <figure markdown>

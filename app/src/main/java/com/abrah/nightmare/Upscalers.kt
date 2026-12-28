@@ -142,7 +142,7 @@ object UpscalerCatalog {
     const val BASE_URL = "https://huggingface.co/xororz/upscaler/resolve/main/"
 
     /** ⭐ Our mirror of the ESRGANs in [ALL] that `xororz/upscaler` does not carry, at a pinned commit (#189). */
-    const val HOSTED = "https://huggingface.co/AbrahamPJ/nightmare-upscalers/resolve/005ba26d5c793113a3ae68000959ea82e2bfcc00/"
+    const val HOSTED = "https://huggingface.co/AbrahamPJ/nightmare-upscalers/resolve/a27b935a3216953c4d6f9b3f1dc6268630eea94c/"
 
     /**
      * ⚠⚠ The SAME three tiers the checkpoints use, deliberately.
@@ -232,6 +232,31 @@ object UpscalerCatalog {
             fileName = "upscaler.pth",
             // ⭐ Its author: "Any, it's universal".
             slots = setOf(UpscaleSlot.REALISTIC, UpscaleSlot.ANIME),
+        ),
+        // ⭐ Our own QNN 2.28 conversion (8-bit weights, 16-bit activations) of the author's weights, for the same three tiers.
+        UpscalerSpec(
+            id = "upscaler_winky",
+            label = "Winky 4x",
+            about = "WinkyUpscaler 2 Detailed by zyromay: natural skin, hair and leaves. Photos.",
+            remoteDir = "",
+            builds = listOf(
+                UpscalerBuild(
+                    "8gen2", 12_520_776L, ARCH_8GEN2, 8, url = HOSTED + "winkyupscaler2_detailed_8gen2.bin",
+                    sha256 = "6412e0855e5f5df1bcc12491d3c3518aeb1a62597da8e5bb1b66eb86575cf500",
+                ),
+                UpscalerBuild(
+                    "8gen1", 17_657_160L, ARCH_8GEN1, 8, url = HOSTED + "winkyupscaler2_detailed_8gen1.bin",
+                    sha256 = "f6ca6f6401c959586db59a6b6d8cce70bfd6c03e1da7cf8a49a8dfec8406b294",
+                ),
+                UpscalerBuild(
+                    "min", 17_669_456L, ARCH_MIN, 2, url = HOSTED + "winkyupscaler2_detailed_min.bin",
+                    sha256 = "b17ad2242c1dfc478f6fba7f6a216786f21043c27ae67c54f95f6852573efdfb",
+                ),
+            ),
+            labelRes = R.string.upscaler_winky_label,
+            aboutRes = R.string.upscaler_winky_about,
+            slots = setOf(UpscaleSlot.REALISTIC),
+            model = "WinkyUpscaler 2 Detailed",
         ),
     )
 

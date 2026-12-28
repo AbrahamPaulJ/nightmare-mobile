@@ -130,6 +130,16 @@ Realistic upscaler)
     with credit, at https://huggingface.co/AbrahamPJ/nightmare-upscalers.
     Downloaded by the app at the user's request; not included here.
 
+WinkyUpscaler 2 (the Detailed weights)
+    Copyright 2026 Luca Castelli (zyromay / Winky, https://getwinky.me)
+    https://github.com/zyromay/WinkyUpscaler-2
+    Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+    Changed: converted to Qualcomm context binaries with 8-bit weights, and
+    the enlarged copy of the picture inside the network is padded by the
+    resize itself. Hosted, with the licence and this notice, at
+    https://huggingface.co/AbrahamPJ/nightmare-upscalers.
+    Downloaded by the app at the user's request; not included here.
+
 Neodragon
     Qualcomm AI Research
     https://huggingface.co/Qualcomm-AI-Research/Neodragon

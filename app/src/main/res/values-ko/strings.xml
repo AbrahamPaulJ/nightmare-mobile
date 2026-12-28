@@ -1159,6 +1159,8 @@
     <string name="upscaler_remacri_about">foolhardy의 4x-Remacri: 필름 그레인과 피부, 옷감 질감을 살립니다. 전체 크기 ESRGAN.</string>
     <string name="upscaler_ultrasharp_label">UltraSharp 4x</string>
     <string name="upscaler_ultrasharp_about">Kim2091의 4x-UltraSharp 전체 모델: 디테일이 풍부하고 질감을 살립니다. 사진과 그림 모두.</string>
+    <string name="upscaler_winky_label">Winky 4x</string>
+    <string name="upscaler_winky_about">zyromay의 WinkyUpscaler 2 Detailed: 피부, 머리카락, 나뭇잎이 자연스럽습니다. 사진용.</string>
     <string name="upscaler_choice_title">업스케일 버튼</string>
     <string name="upscaler_choice_note">리얼과 애니 버튼이 쓰는 모델로, 어디서 업스케일하든 적용됩니다. 아직 폰에 없는 모델은 업스케일 창에 다운로드 버튼이 나옵니다.</string>
     <string name="upscaler_choice_realistic">리얼 업스케일러</string>

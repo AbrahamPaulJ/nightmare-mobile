@@ -46,12 +46,23 @@ class UpscalerChoiceTest {
     fun eachButtonListsWhatFitsIt() {
         val realistic = UpscalerChoice.options(UpscaleSlot.REALISTIC).map { it.id }
         val anime = UpscalerChoice.options(UpscaleSlot.ANIME).map { it.id }
-        assertEquals(listOf("upscaler_realistic", "upscaler_remacri", "upscaler_ultrasharp"), realistic)
+        assertEquals(listOf("upscaler_realistic", "upscaler_remacri", "upscaler_ultrasharp", "upscaler_winky"), realistic)
         assertEquals(listOf("upscaler_anime", "upscaler_ultrasharp"), anime)
         // ⭐ An import fits both: nothing says what it was trained on.
         install("my_esrgan", "upscaler.pth")
         assertTrue("my_esrgan" in UpscalerChoice.options(UpscaleSlot.REALISTIC).map { it.id })
         assertTrue("my_esrgan" in UpscalerChoice.options(UpscaleSlot.ANIME).map { it.id })
+    }
+
+    /** Our own QNN build: one file for each tier, pinned, the newest a chip can load, and nothing for a chip without the NPU. */
+    @Test
+    fun winkyHasAPinnedBuildForEachTier() {
+        val spec = UpscalerCatalog.byId("upscaler_winky")!!
+        assertEquals(listOf("8gen2", "8gen1", "min"), spec.builds.map { it.tier })
+        assertEquals(3, spec.builds.map { it.sha256 }.toSet().size)
+        for (b in spec.builds) assertTrue(b.sha256!!.length == 64 && b.url == UpscalerCatalog.HOSTED + "winkyupscaler2_detailed_${b.tier}.bin")
+        fun tier(arch: Int, vtcm: Int) = spec.buildFor(DeviceProbe.Caps(arch, vtcm, measured = true, soc = "SM8750"))?.tier
+        assertEquals(listOf("8gen2", "8gen2", "8gen1", "min", "min"), listOf(tier(79, 8), tier(73, 8), tier(69, 8), tier(69, 2), tier(68, 2)))
     }
 
     @Test

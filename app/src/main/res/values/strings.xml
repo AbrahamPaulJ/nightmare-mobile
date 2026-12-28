@@ -1193,6 +1193,8 @@
     <string name="upscaler_remacri_about">4x-Remacri by foolhardy: keeps film grain, skin and fabric texture. A full ESRGAN.</string>
     <string name="upscaler_ultrasharp_label">UltraSharp 4x</string>
     <string name="upscaler_ultrasharp_about">4x-UltraSharp by Kim2091, the full model: lots of detail, keeps texture. Photos and art.</string>
+    <string name="upscaler_winky_label">Winky 4x</string>
+    <string name="upscaler_winky_about">WinkyUpscaler 2 Detailed by zyromay: natural skin, hair and leaves. Photos.</string>
     <string name="upscaler_choice_title">Upscale buttons</string>
     <string name="upscaler_choice_note">The model behind the Realistic and Anime buttons, wherever you upscale. One not on the phone yet shows a Download button in the upscale window.</string>
     <string name="upscaler_choice_realistic">Realistic upscaler</string>

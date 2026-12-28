@@ -1162,6 +1162,8 @@
     <string name="upscaler_remacri_about">foolhardy 的 4x-Remacri：保留胶片颗粒、皮肤和布料纹理。完整的 ESRGAN。</string>
     <string name="upscaler_ultrasharp_label">UltraSharp 4x</string>
     <string name="upscaler_ultrasharp_about">Kim2091 的 4x-UltraSharp 完整版：细节丰富，保留纹理。适合照片和绘画。</string>
+    <string name="upscaler_winky_label">Winky 4x</string>
+    <string name="upscaler_winky_about">zyromay 的 WinkyUpscaler 2 Detailed：皮肤、头发和树叶更自然。适合照片。</string>
     <string name="upscaler_choice_title">放大按钮</string>
     <string name="upscaler_choice_note">“写实”和“动漫”按钮背后的模型，在任何放大处都生效。尚未下载的模型会在放大窗口里显示下载按钮。</string>
     <string name="upscaler_choice_realistic">写实放大模型</string>
