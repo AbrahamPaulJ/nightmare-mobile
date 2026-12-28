@@ -17,12 +17,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,17 +45,14 @@ import com.abrah.nightmare.ui.SwipeTabs
  * palette, and docs/CLAUDE.md decided the palette is a sheet when the canvas was
  * still a plan.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NodePalette(
     types: Map<String, NodeType>,
     onPick: (NodeType) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
+    // ⚠ The app's own sheet, not Material's: that one is a dialog too, where `navigationBarsPadding()` may read 0.
+    com.abrah.nightmare.ui.PullDownSheet(onDismiss = onDismiss) {
         // ⚠ Three quarters of the screen, whatever the tab — never the page's own height.
         val screen = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
         NodePaletteContent(types, onPick, height = (screen * 0.75f).dp)
@@ -66,7 +60,7 @@ fun NodePalette(
 }
 
 /**
- * ⭐ The sheet's content, separate so a golden can draw it (a `ModalBottomSheet`
+ * ⭐ The sheet's content, separate so a golden can draw it (a sheet
  * is a window of its own and a screenshot test cannot reach it).
  *
  * ⚠⚠ A FIXED height — [SwipeTabs] with `fillHeight`. Sized by its page, the sheet

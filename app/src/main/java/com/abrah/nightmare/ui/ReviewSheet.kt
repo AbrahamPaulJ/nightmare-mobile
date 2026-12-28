@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -63,9 +62,11 @@ fun ReviewSheet(
         if (index + 1 < ids.size) index++ else finish()
     }
 
-    Dialog(onDismissRequest = ::finish, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = ::finish, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(
-            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                // ⚠ Never `safeDrawingPadding()` here: it is 0 inside a dialog, and Delete and Keep sat under the nav bar (2026-12-28).
+                .padding(fullScreenDialogPadding())
                 .padding(horizontal = SCREEN_GUTTER, vertical = Space.s),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

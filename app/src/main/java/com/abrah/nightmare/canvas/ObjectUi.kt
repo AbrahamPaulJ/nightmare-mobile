@@ -203,15 +203,14 @@ internal fun ObjectChooser(
     val canTap = tapEnabled && Segmenter.installed
     val canPick = pickEnabled && Parser.installed
 
-    val height = rememberDialogHeight()
-    Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxWidth().height(height), color = MaterialTheme.colorScheme.background) {
+    Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             // ⚠⚠⚠ **Cancel and Done are PINNED under the content**, which scrolls
             // above them. They were the last item in one scrolling column, and
             // with Auto mask on its chips pushed them off the bottom — where a
             // drag could not reach them, because the picture takes every drag for
             // the brush. Reported 2026-09-24.
-            Column(Modifier.fillMaxSize().padding(16.dp)) {
+            Column(Modifier.fillMaxSize().padding(com.abrah.nightmare.ui.fullScreenDialogPadding()).padding(16.dp)) {
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -389,8 +388,9 @@ internal fun rememberMaskPicture(node: com.abrah.nightmare.Node, wired: ImageBit
 }
 
 /**
- * ⭐⭐⭐ **How tall a full-height `Dialog` may be** — the frame the system
- * actually gives a window, not the display.
+ * ⭐⭐⭐ **How tall a part of a [com.abrah.nightmare.ui.PullDownSheet] may be** — the frame the system
+ * actually gives a window, not the display. ⚠ A full-screen `Dialog` of its own takes
+ * [com.abrah.nightmare.ui.fullScreenDialogPadding] instead (`FullScreenWindowTest`).
  *
  * ⚠⚠⚠ A Compose `Dialog` measures its content against the DISPLAY (2340 px on
  * the S25 Ultra) and asks for a window that size, but the window manager
@@ -401,8 +401,6 @@ internal fun rememberMaskPicture(node: com.abrah.nightmare.Node, wired: ImageBit
  * frame [0,96][1080,2205]) on 2026-09-24, after a `decorFitsSystemWindows`
  * and `systemBarsPadding()` fix changed nothing.
  *
- * ⚠ Every full-height dialog sizes itself with this, so none of them depends
- * on the display and the window agreeing.
  */
 @Composable
 internal fun rememberDialogHeight(): androidx.compose.ui.unit.Dp {

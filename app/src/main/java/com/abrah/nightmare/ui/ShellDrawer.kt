@@ -148,7 +148,8 @@ fun ShellDrawer(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
                 Column(
-                    Modifier.statusBarsPadding().navigationBarsPadding()
+                    // ⚠ Over an open sheet Compose's insets are 0: the sheet says where its bars are.
+                    (LocalSheetBars.current?.let { Modifier.padding(it) } ?: Modifier.statusBarsPadding().navigationBarsPadding())
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),

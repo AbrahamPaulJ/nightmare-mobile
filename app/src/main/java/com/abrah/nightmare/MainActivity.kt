@@ -1179,12 +1179,10 @@ fun HarnessScreen(
             vm.viewingResult?.let { _ ->
                 if (vm.viewingSet.isNotEmpty()) androidx.compose.ui.window.Dialog(
                     onDismissRequest = { vm.closeResult() },
-                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
                 ) {
-                    // ⚠ Sized by the window's real frame, not the display —
-                    // the full-height Dialog trap ([rememberDialogHeight]).
-                    val viewerHeight = com.abrah.nightmare.canvas.rememberDialogHeight()
-                    Box(Modifier.fillMaxWidth().height(viewerHeight)) { com.abrah.nightmare.ui.ResultViewer(
+                    // ⚠ The viewer's own `navigationBarsPadding()` is 0 inside a dialog, so its buttons are kept clear of the bar here.
+                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).padding(com.abrah.nightmare.ui.fullScreenDialogPadding())) { com.abrah.nightmare.ui.ResultViewer(
                         onToggleFavourite = vm::toggleResultFavourite,
                         items = vm.viewingSet,
                         startIndex = vm.viewingIndex,

@@ -105,6 +105,9 @@ object ShellAnchors {
     var menu by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
 }
 
+/** ⭐ The bars of the sheet's window, for what is drawn over the sheet (`ShellDrawer`): null in the activity, where Compose's own insets work. */
+internal val LocalSheetBars = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.foundation.layout.PaddingValues?> { null }
+
 /** ⚠ The gap above the sheet, under the status bar: tall enough to aim a thumb at. */
 private val GAP = 56.dp
 
@@ -295,7 +298,10 @@ fun PullDownSheet(
                         .consumeWindowInsets(padded),
                 ) { content() }
             }
-            overlay()
+            // ⚠ Drawn over the whole window, so it pads by the bars itself, and here only the sheet knows them.
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalSheetBars provides androidx.compose.foundation.layout.PaddingValues(top = insets.top, bottom = bottomPad),
+            ) { overlay() }
         }
     }
 }
