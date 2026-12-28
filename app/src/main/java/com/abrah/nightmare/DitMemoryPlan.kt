@@ -357,7 +357,8 @@ object DitMemoryPlan {
      * ⭐⭐ A Wan 2.2 5B clip that [videoBudget] would hold whole, streamed when too little memory is free at launch: 12 GB phones ended such
      * clips at 1.7 to 1.9 GB free, 1.44 at the worst. Up to the last step a clip took its [Clip.pinnedBytes] plus 733 MB
      * (832x480, 25 frames) and 410 MB (121 frames) on the S25 (`docs/VIDEO-GGML.md` §4); the decode takes less, the DiT is gone by then ([releasesDit]).
-     * ⚠ Streaming costs about 30 % (832x480 5 s: 196 s of steps against 152), so the floor is [WAN_FLOOR], not [FLOOR].
+     * ⭐ Streamed, the same clip to the bit (S25, INT8, 832x480, 121 frames, one run each, 2026-12-29): 125 s against 120, and 3,865 MB free at the
+     * lowest against 3,040. ⚠ In 16-bit on an older engine it was 196 s of steps against 152, so the floor is [WAN_FLOOR], not [FLOOR].
      * ⚠ Not the 1.3B: 1.4 GB of weights, which the smallest budget would hold whole anyway. Not below v79 or the 14B: always a key budget.
      */
     private fun wanFootprint(req: Request, device: Device): Footprint? {
