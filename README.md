@@ -1,8 +1,8 @@
 # Nightmare Mobile: local AI image generation on Android
 
 **A free Android app for on-device AI image generation, video and music, fully offline.** Run Stable Diffusion 1.5, SDXL,
-FLUX.2, Z-Image, Qwen Image, Ideogram 4, Wan 2.2 video and over 50 more models on the Snapdragon NPU, with ComfyUI-style
-nodes made for touch. Download a model once: after that, no server, no account, no cloud.
+FLUX.2, Z-Image, Qwen Image, Ideogram 4 and Wan 2.2 video on the Snapdragon NPU: over 60 ready models, plus your own from
+CivitAI, with ComfyUI-style nodes made for touch. Download a model once: after that, no server, no account, no cloud.
 
 **[Download the APK](https://github.com/AbrahamPaulJ/nightmare-mobile/releases/latest)** ·
 **[Demo video](https://abrahampaulj.github.io/nightmare-mobile/demo/)** ·
@@ -17,7 +17,14 @@ nodes made for touch. Download a model once: after that, no server, no account, 
 
 ## Why it is worth a look
 
-- **15 models, one phone, real times** (a Galaxy S25 Ultra, above): SD 1.5 in 3 to 7 s, SDXL at 1024x1024 in
+- **The most models, and the widest choice**: more ready to download than any other app in our
+  [comparison of ten](https://abrahampaulj.github.io/nightmare-mobile/compare/offline-ai-image-apps-android/) (December 2026).
+  - **Over 60 in the app**, from more than 15 families: pictures, video and music.
+  - **Over 60 more from [Mr.J](https://huggingface.co/Mr-J-369)** (the author of Fancy AI), in their own tab.
+  - **Your own, from CivitAI**: over 1,000 checkpoints there are FLUX.2 Klein, Z-Image, Krea 2, Anima or MOSS-Image, the
+    families you can import with no conversion. Thousands of SD 1.5 and SDXL ones can be converted on a PC with
+    [npuforge](https://github.com/AbrahamPaulJ/npuforge).
+- **Fast, with real times** (a Galaxy S25 Ultra, above): SD 1.5 in 3 to 7 s, SDXL at 1024x1024 in
   6 to 47 s, FLUX.2 Klein 4B and NitroFusion 2 in under 25 s, MOSS-Image in 29 s (4 steps) or 46 s (8 steps),
   Z-Image Turbo and Qwen Image 2.1 Turbo in about a minute, Krea 2 Turbo in under 2.
 - **Video too**: Wan 2.2 makes a 5 s clip at 832x480 in under 3 minutes, MiniMax H3 makes clips with speech,
@@ -30,7 +37,7 @@ nodes made for touch. Download a model once: after that, no server, no account, 
   want a picture. Every result reopens as the flow that made it.
 - **Your own models**: a CivitAI FLUX.2, Z-Image, Qwen Image, Krea 2, Anima or MOSS-Image fine-tune
   (`.safetensors` or GGUF) runs as it is, with no conversion. Search and download checkpoints from CivitAI, and LoRAs
-  from CivitAI and Hugging Face, inside the app, or install [Mr.J's](https://huggingface.co/Mr-J-369) (the author of Fancy AI) phone builds from their own tab.
+  from CivitAI and Hugging Face, inside the app.
 - **The desktop toolbox**: inpaint and outpaint, tap to select (Segment Anything), ControlNet, IP-Adapter,
   LoRAs, hires fix, Fix faces and hands (ADetailer), editing by instruction (FLUX.2 Klein, Qwen Image,
   Fibo 2.0, MiniMax H3 Image), background removal (BiRefNet on any phone, RMBG 3.0), one or two characters from a picture each (SnapRef on Anima, one character on MOSS-Image, no LoRA), upscalers, seed, setting and prompt batches as grids, and A1111 `parameters` in every saved PNG.
