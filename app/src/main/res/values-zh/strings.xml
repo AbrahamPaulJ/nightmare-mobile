@@ -1754,8 +1754,6 @@
     <string name="dit_v69_npu_hint_short">下载 40 MB，之后每个模型 2.5 到 12 GB。</string>
     <string name="dit_gpu">用 GPU 运行 DiT 模型</string>
     <string name="dit_gpu_hint">FLUX.2 Klein 4B 在图形芯片（Adreno）上生成，而不是 NPU。比 8 Gen 2 更旧的手机无论此开关如何都会对 Klein 4B 使用它：在那里它取代 CPU，CPU 每张图最多要 20 分钟。会下载第二个引擎（23 MB）和 Q4_0 模型。比能用的 NPU 慢；生成时屏幕仍可操作。在 8s Gen 3、8s Gen 4 和 7 Gen 4 上，FLUX.2 Klein 4B 使用 NPU，除非在该模型的“运行于”里选 GPU。</string>
-    <string name="dit_taesd">快速解码器</string>
-    <string name="dit_taesd_hint">用一个很小的解码器把完成的图片转成像素，1024x1024 约 15 秒，接近完整解码器。用于在 GPU 上运行的模型，以及 8s Gen 3、8s Gen 4 和 7 Gen 4 上的 Z-Image、Anima 和 Qwen Image 2.1 Turbo。关闭则使用模型的完整解码器，在那里需要几分钟。</string>
     <string name="speed_title">速度</string>
     <string name="dit_spectrum">预测部分步骤（Anima、MOSS-Image，8 步及以上）</string>
     <string name="dit_spectrum_hint" formatted="false">前 4 步之后，部分步骤根据之前的步骤预测，而不是实际计算。约快 15% 到 30%，画面相同，略微柔和。少于 8 步的生成不受影响。</string>
@@ -1845,6 +1843,10 @@
     <string name="run_on_int8_failed">这台手机自检时 INT8 计算结果有误，因此已停用。</string>
     <string name="run_on_gpu_detail">Adreno GPU。如果手机上还没有 GPU 引擎，会先下载。</string>
     <string name="run_on_cpu_detail">全部在 CPU 上运行：较慢，但任何手机都能运行。</string>
+    <string name="decoder_title">解码器</string>
+    <string name="decoder_auto_detail">小而快，接近完整解码器。</string>
+    <string name="decoder_full">完整</string>
+    <string name="decoder_full_detail">模型自带的完整解码器，在这里慢得多。</string>
     <string name="run_on_no_opencl">这台手机没有 GPU 运行所需的 OpenCL 驱动。</string>
     <string name="run_on_gpu_failed">这台手机的 GPU 无法启动引擎。</string>
     <string name="run_on_untested">这个模型系列还没有在 GPU 上测试过。</string>

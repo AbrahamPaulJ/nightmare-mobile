@@ -29,7 +29,7 @@ class DitGpuTest {
         DitGpu.openClForTest = null
         DitEngine.downloadForTest = null
         Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, false)
-        Prefs.setLowRam(ctx, Prefs.KEY_DIT_TAESD, true)
+        DitDecoder.set(ctx, "flux2_klein_4b", false)
         DeviceProbe.measuredForTest(null)
         ModelCatalog.root(ctx).deleteRecursively()
         DitEngine.dir(ctx).deleteRecursively()
@@ -359,7 +359,7 @@ class DitGpuTest {
     fun theLaunchEnvironmentCarriesTheDeviceTheCutsAndTheDecoder() {
         DitGpu.openClForTest = true
         Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, true)
-        val tae = DitGpu.taeFile(ctx, DitGpu.TAEF2).apply { parentFile?.mkdirs(); writeBytes(ByteArray(4)) }
+        val tae = DitGpu.taeFile(ctx, DitGpu.TAEF2).also { sparseFile(it, DitGpu.TAEF2.bytes) }
         val env = DitGpu.launchEnv(ctx, klein, caps(79))
         assertEquals(DitGpu.BACKEND, env["NM_DIT_BACKEND"])
         // ⚠ An SM8450 (Adreno 730) is not the measured GPU: plain kernels, smaller dispatches (grey and an ANR there).
@@ -380,8 +380,8 @@ class DitGpuTest {
         assertFalse("an 8 GB phone keeps the small decode buffer", "NM_DIT_VAE_DIRECT" in env)
         val roomy = DitGpu.launchEnv(ctx, klein, caps(79).copy(ramBytes = 12L shl 30))
         assertEquals("a 12 GB phone takes the faster decode", "0", roomy["NM_DIT_VAE_DIRECT"])
-        Prefs.setLowRam(ctx, Prefs.KEY_DIT_TAESD, false)
-        assertFalse("the full VAE when the switch is off", "NM_DIT_TAESD" in DitGpu.launchEnv(ctx, klein, caps(79)))
+        DitDecoder.set(ctx, klein.id, true)
+        assertFalse("the full VAE when Full is chosen", "NM_DIT_TAESD" in DitGpu.launchEnv(ctx, klein, caps(79)))
         Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, false)
         assertTrue("off the route: nothing changes", DitGpu.launchEnv(ctx, klein, caps(79)).isEmpty())
     }

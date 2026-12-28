@@ -30,7 +30,7 @@ class TinyDecoderRetryTest {
     fun reset() {
         DitGpu.taeTried.clear()
         for (t in listOf(HexAnima.TAEW21, DitGpu.TAEF1)) DitGpu.taeFile(ctx, t).delete()
-        Prefs.setLowRam(ctx, Prefs.KEY_DIT_TAESD, true)
+        DitDecoder.set(ctx, anima.id, false)
     }
 
     @Test
@@ -57,8 +57,8 @@ class TinyDecoderRetryTest {
     fun onlyWhereTheLaunchWouldUseIt() {
         launch(caps = s25)
         launch(spec = ModelCatalog.all.first { it.family == Family.FLUX2 })
-        Prefs.setLowRam(ctx, Prefs.KEY_DIT_TAESD, false)
+        DitDecoder.set(ctx, anima.id, true)
         launch()
-        assertEquals("an S25, another family, the tiny decoder turned off", 0, queued.size)
+        assertEquals("an S25, another family, Full", 0, queued.size)
     }
 }

@@ -89,7 +89,7 @@ class StepModesScreenshotTest {
             Surface(Modifier.padding(16.dp), shape = RoundedCornerShape(Radius.sheet), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text("MOSS-Image SFT", style = MaterialTheme.typography.headlineSmall)
-                    ModeContent(four, S25_CAPS, RunOn.AUTO, modes(eight, fast, coming), four.id, tab, {}, {}, {}, {})
+                    ModeContent(four, S25_CAPS, RunOn.AUTO, false, modes(eight, fast, coming), four.id, tab, {}, {}, {}, {}, {})
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { StudioOutlinedButton(onClick = {}) { Text(stringResource(R.string.cancel)) } }
                 }
             }

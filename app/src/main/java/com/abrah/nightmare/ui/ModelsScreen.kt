@@ -333,6 +333,8 @@ fun ModelsScreen(
     onRename: (ModelSpec, String) -> Unit = { _, _ -> },
     /** ⭐ Run on for one DiT model ([RunOnDialog], [com.abrah.nightmare.DitRoute]). */
     onRunOn: (ModelSpec, com.abrah.nightmare.RunOn) -> Unit = { _, _ -> },
+    /** ⭐ …and its Decoder there, Full or Auto ([com.abrah.nightmare.DitDecoder]). */
+    onDecoder: (ModelSpec, Boolean) -> Unit = { _, _ -> },
     /** ⭐ The same for a music model, by its Model value. */
     onRunOnMusic: (String, com.abrah.nightmare.RunOn) -> Unit = { _, _ -> },
     /** ⭐ ⋮ "Test the NPU" ([com.abrah.nightmare.HarnessViewModel.diagnoseBlank]), on a [ModelRow.noHmx] row. */
@@ -1519,7 +1521,7 @@ fun ModelsScreen(
             onConfirm = { name -> onRename(spec, name); renaming = null },
         )
     }
-    runOnFor?.let { spec -> RunOnDialog(spec, onPick = { onRunOn(spec, it) }, onDismiss = { runOnFor = null }) }
+    runOnFor?.let { spec -> RunOnDialog(spec, onPick = { onRunOn(spec, it) }, onDecoder = { onDecoder(spec, it) }, onDismiss = { runOnFor = null }) }
     musicRunOnFor?.let { (model, label, pick) -> MusicRunOnDialog(label, pick, onPick = { onRunOnMusic(model, it) }, onDismiss = { musicRunOnFor = null }) }
     deleting?.let { spec ->
         val row = rows.firstOrNull { it.spec.id == spec.id } ?: wans.firstOrNull { it.spec.id == spec.id }

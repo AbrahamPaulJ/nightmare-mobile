@@ -1156,7 +1156,8 @@ data class ModelSpec(
      */
     fun missing(context: Context): List<String> {
         val d = dir(context)
-        val want = missingIn(d, active)
+        // ⭐ The small decoder alone is no reason for Repair: the launch fetches it ([DitGpu.launchTinyDecoder]) and decodes with the full one meanwhile.
+        val want = missingIn(d, active).let { if (it == listOf(ModelCatalog.QWEN21_TAE.name)) emptyList() else it }
         if (want.isEmpty() || !isDit || builds.size < 2 || DitGpu.runs(this)) return want
         val caps = DeviceProbe.caps()
         // ⚠ A build made for this chip has no stand-in: the other one lacks the small decoder, and only that is fetched (31 MB).

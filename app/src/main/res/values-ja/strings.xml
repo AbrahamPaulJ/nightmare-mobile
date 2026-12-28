@@ -1768,8 +1768,6 @@
 <string name="dit_v69_npu_hint_short">40 MB のダウンロード、その後モデルごとに 2.5〜12 GB。</string>
 <string name="dit_gpu">DiT モデルで GPU を使用</string>
 <string name="dit_gpu_hint">FLUX.2 Klein 4B を、NPU の代わりにグラフィックスチップ (Adreno) で生成します。8 Gen 2 より古い端末では、この設定にかかわらず Klein 4B に GPU を使います：そこでは CPU の代わりとなり、CPU では1枚に最大20分かかりました。2つ目のエンジン (23 MB) と Q4_0 モデルのダウンロードが必要です。動作する NPU よりは遅いですが、生成中も画面は応答し続けます。8s Gen 3、8s Gen 4、7 Gen 4 では、FLUX.2 Klein 4B はモデルの「実行先」で GPU を選ばない限り NPU を使います。</string>
-<string name="dit_taesd">高速デコーダ</string>
-<string name="dit_taesd_hint">完成した画像を、小さなデコーダで 1024x1024 でも約15秒でピクセルに変換します。完全なデコーダに近い品質です。GPU で動くモデルと、8s Gen 3 / 8s Gen 4 / 7 Gen 4 の Z-Image、Anima、Qwen Image 2.1 Turbo が対象です。オフの場合はモデルの完全なデコーダを使い、そちらは数分かかります。</string>
 <string name="speed_title">速度</string>
 <string name="dit_spectrum">一部のステップを予測 (Anima、MOSS-Image、8 ステップ以上)</string>
 <string name="dit_spectrum_hint">最初の4ステップの後、一部のステップは実行せずにそれまでの結果から予測します。約15〜30パーセント速くなり、同じ画像が少し柔らかくなります。8 ステップ未満の生成は変わりません。</string>
@@ -1859,6 +1857,10 @@
     <string name="run_on_int8_failed">この端末のテストで INT8 の計算結果が正しくなかったため、使えません。</string>
     <string name="run_on_gpu_detail">Adreno の GPU。この端末にまだなければ GPU 用エンジンをダウンロードします。</string>
     <string name="run_on_cpu_detail">すべて CPU で実行します。遅いですが、どの端末でも動きます。</string>
+    <string name="decoder_title">デコーダ</string>
+    <string name="decoder_auto_detail">小さくて高速。完全なデコーダに近い品質です。</string>
+    <string name="decoder_full">完全</string>
+    <string name="decoder_full_detail">モデル本来のデコーダ。この端末ではかなり遅くなります。</string>
     <string name="run_on_no_opencl">この端末には GPU で実行するのに必要な OpenCL ドライバーがありません。</string>
     <string name="run_on_gpu_failed">この端末の GPU ではエンジンが起動しませんでした。</string>
     <string name="run_on_untested">このモデルファミリーは、まだ GPU で試していません。</string>

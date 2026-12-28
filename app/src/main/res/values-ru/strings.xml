@@ -1784,8 +1784,6 @@
     <string name="dit_v69_npu_hint_short">Загрузка 40 МБ, затем от 2,5 до 12 ГБ на модель.</string>
     <string name="dit_gpu">GPU для моделей DiT</string>
     <string name="dit_gpu_hint">FLUX.2 Klein 4B рисует на графическом чипе (Adreno) вместо NPU. Телефоны старше 8 Gen 2 используют его для Klein 4B независимо от переключателя: там он заменяет CPU, которому требовалось до 20 минут на картинку. Скачиваются второй движок (23 МБ) и модель Q4_0. Медленнее рабочего NPU; экран во время работы отвечает. На 8s Gen 3, 8s Gen 4 и 7 Gen 4 FLUX.2 Klein 4B работает на NPU, если не выбрать GPU в меню модели «Где запускать».</string>
-    <string name="dit_taesd">Быстрый декодер</string>
-    <string name="dit_taesd_hint">Превращает готовую картинку в пиксели маленьким декодером примерно за 15 секунд при 1024x1024, почти как полный. Для моделей на GPU, а на 8s Gen 3, 8s Gen 4 и 7 Gen 4 также для Z-Image, Anima и Qwen Image 2.1 Turbo. Выключено: полный декодер модели, который там работает минуты.</string>
     <string name="speed_title">Скорость</string>
     <string name="dit_spectrum">Предсказывать часть шагов (Anima, MOSS-Image, от 8 шагов)</string>
     <string name="dit_spectrum_hint">После первых 4 шагов часть шагов предсказывается по предыдущим, а не вычисляется. Примерно на 15–30 процентов быстрее, та же картинка, чуть мягче. Генерации меньше 8 шагов не меняются.</string>
@@ -1875,6 +1873,10 @@
     <string name="run_on_int8_failed">Проверка на этом телефоне показала, что INT8 считает неверно, поэтому он отключён.</string>
     <string name="run_on_gpu_detail">GPU Adreno. Если на телефоне ещё нет движка для GPU, он будет скачан.</string>
     <string name="run_on_cpu_detail">Всё на CPU: медленно, но работает везде.</string>
+    <string name="decoder_title">Декодер</string>
+    <string name="decoder_auto_detail">Маленький и быстрый, почти как полный.</string>
+    <string name="decoder_full">Полный</string>
+    <string name="decoder_full_detail">Собственный декодер модели. Здесь намного медленнее.</string>
     <string name="run_on_no_opencl">На этом телефоне нет драйвера OpenCL, нужного для GPU.</string>
     <string name="run_on_gpu_failed">GPU этого телефона не запустил движок.</string>
     <string name="run_on_untested">Это семейство моделей ещё не проверено на GPU.</string>

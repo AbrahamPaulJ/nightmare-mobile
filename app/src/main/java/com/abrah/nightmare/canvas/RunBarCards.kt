@@ -46,6 +46,8 @@ data class RunCards(
     /** ⭐ The sidebar's Device popup ([com.abrah.nightmare.ui.DeviceSheet]). */
     val onDevice: () -> Unit = {},
     val onRunOn: (ModelSpec, RunOn) -> Unit = { _, _ -> },
+    /** ⭐ Decoder: Full (true) or Auto ([com.abrah.nightmare.DitDecoder]), in the same window. */
+    val onDecoder: (ModelSpec, Boolean) -> Unit = { _, _ -> },
     /** ⚠ False while the app works, as the Models page's Run on is: the mode card dims and cannot be tapped. */
     val canChoose: Boolean = true,
     /** ⭐ The ways [spec] can run ([com.abrah.nightmare.ui.StepMode]); empty for a model with one way, whose card and window stay as they were. */
@@ -84,9 +86,9 @@ internal fun RunBarCards(cards: RunCards) {
     // ⭐ The SAME popup as the model's ⋮ on the Models page.
     if (choosing && cards.spec != null && cards.modes.isNotEmpty()) com.abrah.nightmare.ui.ModeDialog(
         cards.spec, cards.modesOf, cards.modes, cards.spec.id, onMode = cards.onMode, onDownload = cards.onDownloadMode,
-        onRunOn = { cards.onRunOn(cards.spec, it) }, onDismiss = { choosing = false },
+        onRunOn = { cards.onRunOn(cards.spec, it) }, onDecoder = { cards.onDecoder(cards.spec, it) }, onDismiss = { choosing = false },
     ) else if (choosing && cards.spec != null) com.abrah.nightmare.ui.RunOnDialog(
-        cards.spec, onPick = { cards.onRunOn(cards.spec, it) }, onDismiss = { choosing = false },
+        cards.spec, onPick = { cards.onRunOn(cards.spec, it) }, onDecoder = { cards.onDecoder(cards.spec, it) }, onDismiss = { choosing = false },
     )
 }
 

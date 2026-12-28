@@ -569,7 +569,7 @@ object DitEngine {
         // ⚠ The variant this install fetched, not the live switch: a flip during the download would skip them or fetch them for nothing.
         if (v.url != NPU_URL) DitGpu.installTaes(context, onProgress, isCancelled)
         // ⭐ Anima's and Z-Image's tiny decoders on the INT8-only chips. ⚠ The engine is in and works without it, so a failed fetch is only logged.
-        if (DeviceProbe.caps().ditI8Hmx && Prefs.ditTaesd) {
+        if (DeviceProbe.caps().ditI8Hmx) {
             runCatching { DitGpu.installInt8Tae(context, onProgress, isCancelled) }.onFailure { Log.w(TAG, "tiny decoders: ${it.message}; Anima and Z-Image decode on the CPU without them") }
         }
         refresh(context)

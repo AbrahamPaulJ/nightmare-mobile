@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -16,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.DeviceProbe
+import com.abrah.nightmare.DitDecoder
+import com.abrah.nightmare.DitGpu
 import com.abrah.nightmare.DitRoute
 import com.abrah.nightmare.ModelSpec
 import com.abrah.nightmare.R
@@ -78,12 +82,18 @@ internal fun RunOnMenuItem(pick: RunOn, autoRoute: String, enabled: Boolean, onC
 internal fun RunOnDialog(
     spec: ModelSpec,
     onPick: (RunOn) -> Unit,
+    onDecoder: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.run_on_title, spec.label)) },
-        text = { RunOnContent(spec, DeviceProbe.caps(), DitRoute.choice(spec.id)) { onDismiss(); onPick(it) } },
+        text = {
+            RunOnContent(
+                spec, DeviceProbe.caps(), DitRoute.choice(spec.id), DitDecoder.full(spec.id), Modifier.verticalScroll(rememberScrollState()),
+                onDecoder = { onDismiss(); onDecoder(it) },
+            ) { onDismiss(); onPick(it) }
+        },
         confirmButton = {},
         dismissButton = { StudioOutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
@@ -98,7 +108,9 @@ internal fun RunOnContent(
     spec: ModelSpec,
     caps: DeviceProbe.Caps,
     current: RunOn,
+    fullDecoder: Boolean,
     modifier: Modifier = Modifier,
+    onDecoder: (Boolean) -> Unit,
     onPick: (RunOn) -> Unit,
 ) {
     // ⚠ What Auto picks is what Auto WOULD pick, not the current pick's route.
@@ -126,6 +138,14 @@ internal fun RunOnContent(
                 detail = detail,
                 enabled = enabled,
             ) { onPick(on) }
+        }
+        // ⭐ Decoder ([DitDecoder]): only where this model has a small one on the route in force, so where the choice changes something.
+        if (DitGpu.smallTae(spec, caps, current) != null) {
+            Column(Modifier.padding(top = Space.s)) { SectionHeading(stringResource(R.string.decoder_title)) }
+            RadioChoice(
+                !fullDecoder, stringResource(R.string.run_on_auto) + " " + stringResource(R.string.run_on_recommended), stringResource(R.string.decoder_auto_detail),
+            ) { onDecoder(false) }
+            RadioChoice(fullDecoder, stringResource(R.string.decoder_full), stringResource(R.string.decoder_full_detail)) { onDecoder(true) }
         }
     }
 }

@@ -110,7 +110,8 @@ object Prefs {
             p.edit().remove(OLD_KEY_V69_TRIAL).apply { if (routes) putBoolean(KEY_V69_NPU, false) }.apply()
         }
         v69Npu = p.getBoolean(KEY_V69_NPU, true)
-        ditTaesd = p.getBoolean(KEY_DIT_TAESD, true)
+        // ⭐ The "Fast decoder" switch is gone ([DitDecoder]): an old "off" is forgotten, a restored one too.
+        if (p.contains(OLD_KEY_FAST_DECODER)) p.edit().remove(OLD_KEY_FAST_DECODER).apply()
         ditSpectrum = p.getBoolean(KEY_DIT_SPECTRUM, false)
         ditInt8Hmx = p.getBoolean(KEY_DIT_INT8_HMX, true)
         pngInfo = p.getBoolean(KEY_PNG_INFO, true)
@@ -577,12 +578,8 @@ object Prefs {
     /** ⚠ Test only (the harness's `hexanima_force`): the route on a chip HexAnima does not list, e.g. the S25's v73+ drain. */
     @Volatile var hexAnimaForce: Boolean = false
 
-    /** ⭐ On the GPU route, the tiny decoder instead of the VAE ([DitGpu.Tae], the user 2026-10-31): on by default. */
-    const val KEY_DIT_TAESD = "dit_fast_decoder"
-
-    /** ⚠ [KEY_DIT_TAESD] held in memory, as [ditGpu]. */
-    @Volatile var ditTaesd: Boolean = true
-        private set
+    /** ⚠ The switch before [DitDecoder], removed at [load] and read by nothing. */
+    internal const val OLD_KEY_FAST_DECODER = "dit_fast_decoder"
 
     /**
      * ⭐ Spectrum (GitHub #98, the user's call 2026-11-10: a setting, off by default): from step 5 on, an Anima render of
@@ -683,7 +680,6 @@ object Prefs {
         val chipTemps: Boolean = false,
         val ditGpu: Boolean = false,
         val v69Npu: Boolean = false,
-        val ditTaesd: Boolean = true,
         val ditSpectrum: Boolean = false,
         val pngInfo: Boolean = true,
         val keepFlowEdits: Boolean = true,
@@ -717,7 +713,6 @@ object Prefs {
             // ⭐ The route's own answer, so the switch cannot read off on a phone whose Auto is on the GPU.
             ditGpu = DitGpu.switchOn(),
             v69Npu = read(KEY_V69_NPU, true),
-            ditTaesd = read(KEY_DIT_TAESD, true),
             ditSpectrum = read(KEY_DIT_SPECTRUM, false),
             pngInfo = read(KEY_PNG_INFO, true),
             keepFlowEdits = read(KEY_KEEP_FLOW_EDITS, true),
@@ -732,7 +727,6 @@ object Prefs {
         val was = when (key) {
             KEY_DIT_INT8_HMX -> ditInt8Hmx
             KEY_DIT_SPECTRUM -> ditSpectrum
-            KEY_DIT_TAESD -> ditTaesd
             // ⚠ As it stood on screen: turned off where the chip's default had it on, the route moves too.
             KEY_DIT_GPU -> DitGpu.switchOn()
             KEY_V69_NPU -> v69Npu
@@ -745,7 +739,6 @@ object Prefs {
         if (key == KEY_CHIP_TEMPS) chipTemps = on
         if (key == KEY_DIT_GPU) { ditGpu = on; ditGpuSetByHand = true }
         if (key == KEY_V69_NPU) v69Npu = on
-        if (key == KEY_DIT_TAESD) ditTaesd = on
         if (key == KEY_DIT_SPECTRUM) ditSpectrum = on
         if (key == KEY_DIT_INT8_HMX) ditInt8Hmx = on
         if (key == KEY_PNG_INFO) pngInfo = on

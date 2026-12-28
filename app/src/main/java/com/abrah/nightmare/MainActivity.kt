@@ -756,7 +756,7 @@ fun HarnessScreen(
             runCards = vm.runOnSpec.let { spec ->
                 com.abrah.nightmare.canvas.RunCards(
                     vm.deviceCaps, spec, route = spec?.let { com.abrah.nightmare.ui.routeOf(it, vm.deviceCaps) }.orEmpty(),
-                    onDevice = { vm.setDeviceInfoVisible(true) }, onRunOn = vm::setRunOn,
+                    onDevice = { vm.setDeviceInfoVisible(true) }, onRunOn = vm::setRunOn, onDecoder = vm::setDecoder,
                     canChoose = !vm.working,
                     modes = com.abrah.nightmare.ui.stepModes(vm.runModes), modesOf = spec?.let { com.abrah.nightmare.MossModes.nameOf(it) }.orEmpty(),
                     steps = vm.runSteps, changed = vm.modeChange?.takeIf { it.first == spec?.id }?.second,
@@ -980,6 +980,7 @@ fun HarnessScreen(
                     ModelsScreen(
                         onRename = vm::renameModel,
                         onRunOn = vm::setRunOn,
+                        onDecoder = vm::setDecoder,
                         onRunOnMusic = vm::setMusicRunOn,
                         onTestNpu = { vm.diagnoseBlank(it.id) },
                         onToggleSpeed = vm::toggleMossSpeed,

@@ -494,7 +494,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ Spectrum is a launch variable of the Anima DiT ([BackendProcess.ditSpeedEnv]).
             Prefs.KEY_DIT_SPECTRUM -> { s -> s.family in BackendProcess.SPECTRUM_FAMILIES }
             // ⭐ The GPU route ([DitGpu]) changes the engine variant, the build and the launch env of every DiT.
-            Prefs.KEY_DIT_GPU, Prefs.KEY_DIT_TAESD, Prefs.KEY_V69_NPU, Prefs.KEY_DIT_INT8_HMX -> { s -> s.isDit }
+            Prefs.KEY_DIT_GPU, Prefs.KEY_V69_NPU, Prefs.KEY_DIT_INT8_HMX -> { s -> s.isDit }
             else -> { _ -> false }
         }
         if (key == Prefs.KEY_DIT_GPU || key == Prefs.KEY_V69_NPU) {
@@ -1757,6 +1757,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ids = modeNodes(from.id).map { it.id }.toSet()
         // ⭐ Run on is one pick for the model: the mode it goes to takes the one it had.
         if (DitRoute.choice(to.id) != DitRoute.choice(from.id)) DitRoute.set(getApplication(), to.id, DitRoute.choice(from.id))
+        DitDecoder.set(getApplication(), to.id, DitDecoder.full(from.id))
         editCanvas { s ->
             s.copy(workflow = s.workflow.copy(graph = Graph(s.workflow.graph.nodes.map { n ->
                 if (n.id !in ids) n else {
@@ -7304,6 +7305,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         DitEngine.refresh(ctx)
         if (BackendProcess.launchedKey?.model in modes && !working && RunLock.heldBy == null) stopBackend()
         say("${spec.label}: run on ${on.name.lowercase()}")
+        refreshModels()
+    }
+
+    /** ⭐ Decoder: Auto or Full for one DiT model ([DitDecoder]), from Run on's window. A running engine with the other one is let go, as in [setRunOn]. */
+    fun setDecoder(spec: ModelSpec, full: Boolean) {
+        val modes = MossModes.all(spec).map { it.id }
+        modes.forEach { DitDecoder.set(getApplication(), it, full) }
+        runOnEpoch++
+        if (BackendProcess.launchedKey?.model in modes && !working && RunLock.heldBy == null) stopBackend()
+        say("${spec.label}: decoder ${if (full) "full" else "auto"}")
         refreshModels()
     }
 

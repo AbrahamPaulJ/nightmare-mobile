@@ -68,6 +68,13 @@ On an 8 Elite, Wan 2.2 Turbo and Fun Control have it too. It pays off for large 
 Turbo at 1280 × 704 went from 89 to 70 seconds, at 832 × 480 it was 3 to 14 % faster, and the clip differs slightly at the
 same seed. **Auto** uses it for Wan 2.2 Turbo; pick **NPU** for 16-bit. For Fun Control Auto stays 16-bit.
 
+### Decoder
+
+Where the full decoder of a model would run on the CPU, the app uses a small, fast one: FLUX.2 Klein on the GPU, and Z-Image, Anima
+and Qwen Image 2.1 Turbo on the 8s Gen 3, 8s Gen 4 and 7 Gen 4. For those models the same window has **Decoder**: **Auto** is the
+small one, close to the full one, and **Full** is the model's own, much slower there. On other phones the choice is not shown, because the
+full decoder already runs on the NPU.
+
 ## Delete
 
 **⋮ → Delete** asks first, and tells you how many MB it frees and how much it would cost to

@@ -90,15 +90,15 @@ private fun cfgText(d: Double) = if (d == d.toLong().toDouble()) d.toLong().toSt
 @Composable
 internal fun ModeDialog(
     spec: ModelSpec, title: String, modes: List<StepMode>, current: String,
-    onMode: (StepMode) -> Unit, onDownload: (StepMode) -> Unit, onRunOn: (RunOn) -> Unit, onDismiss: () -> Unit,
+    onMode: (StepMode) -> Unit, onDownload: (StepMode) -> Unit, onRunOn: (RunOn) -> Unit, onDecoder: (Boolean) -> Unit, onDismiss: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(0) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            ModeContent(spec, DeviceProbe.caps(), DitRoute.choice(spec.id), modes, current, tab, { tab = it },
-                onMode = { onDismiss(); onMode(it) }, onDownload = { onDismiss(); onDownload(it) }, onRunOn = { onDismiss(); onRunOn(it) })
+            ModeContent(spec, DeviceProbe.caps(), DitRoute.choice(spec.id), com.abrah.nightmare.DitDecoder.full(spec.id), modes, current, tab, { tab = it },
+                onMode = { onDismiss(); onMode(it) }, onDownload = { onDismiss(); onDownload(it) }, onRunOn = { onDismiss(); onRunOn(it) }, onDecoder = { onDismiss(); onDecoder(it) })
         },
         confirmButton = {},
         dismissButton = { StudioOutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
@@ -108,8 +108,8 @@ internal fun ModeDialog(
 /** ⚠ Apart from the window, as [RunOnContent] is: a screenshot test cannot reach inside one. */
 @Composable
 internal fun ModeContent(
-    spec: ModelSpec, caps: DeviceProbe.Caps, runOn: RunOn, modes: List<StepMode>, current: String, tab: Int, onTab: (Int) -> Unit,
-    onMode: (StepMode) -> Unit, onDownload: (StepMode) -> Unit, onRunOn: (RunOn) -> Unit,
+    spec: ModelSpec, caps: DeviceProbe.Caps, runOn: RunOn, fullDecoder: Boolean, modes: List<StepMode>, current: String, tab: Int, onTab: (Int) -> Unit,
+    onMode: (StepMode) -> Unit, onDownload: (StepMode) -> Unit, onRunOn: (RunOn) -> Unit, onDecoder: (Boolean) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
         PillTabs(listOf(stringResource(R.string.mode_tab_steps), stringResource(R.string.mode_tab_run_on)), tab, onTab)
@@ -121,7 +121,7 @@ internal fun ModeContent(
                     if (m.wait != null) Text(m.wait, Modifier.padding(start = Space.xl + Space.s), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     else if (m.fetch > 0) StudioTextButton(onClick = { onDownload(m) }, modifier = Modifier.padding(start = Space.xl + Space.s)) { Text(stringResource(R.string.mode_download, gb2(m.fetch))) }
                 }
-            } else RunOnContent(spec, caps, runOn, onPick = onRunOn)
+            } else RunOnContent(spec, caps, runOn, fullDecoder, onDecoder = onDecoder, onPick = onRunOn)
         }
     }
 }

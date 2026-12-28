@@ -34,11 +34,11 @@ class RunOnScreenshotTest {
     @After
     fun reset() { DitGpu.openClForTest = null; DitRoute.int8ForTest = null }
 
-    private fun shoot(name: String, spec: ModelSpec, pick: RunOn, caps: DeviceProbe.Caps = s8g4) {
+    private fun shoot(name: String, spec: ModelSpec, pick: RunOn, caps: DeviceProbe.Caps = s8g4, full: Boolean = false) {
         DitGpu.openClForTest = true
         captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) {
-                Surface { RunOnContent(spec, caps, pick, Modifier.padding(16.dp)) {} }
+                Surface { RunOnContent(spec, caps, pick, full, Modifier.padding(16.dp), onDecoder = {}) {} }
             }
         }
     }
@@ -52,6 +52,10 @@ class RunOnScreenshotTest {
     /** A catalogue Klein 4B on an 8s Gen 4: every route offered. */
     @Test
     fun everyRouteOffered() = shoot("run-on-klein", ModelCatalog.byId("flux2_klein_4b")!!, RunOn.AUTO)
+
+    /** ⭐ Qwen Turbo on an 8s Gen 4: under Run on, the decoder it uses there and the full one. */
+    @Test
+    fun theDecoderWhereThereIsASmallOne() = shoot("run-on-decoder", ModelCatalog.byId("qwen_image_2_1_turbo")!!, RunOn.AUTO)
 
     /** ⭐ INT8 on an 8 Elite: Auto says it is INT8 and how to get 16-bit, the NPU row that it is the 16-bit one. */
     @Test

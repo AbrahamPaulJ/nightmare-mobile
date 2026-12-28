@@ -38,7 +38,7 @@ class QwenSChipTest {
         DeviceProbe.hmxI8BadForTest(false)
         DitGpu.taeTried.clear()
         QwenDecode.resetForTest()
-        Prefs.setLowRam(ctx, Prefs.KEY_DIT_TAESD, true)
+        DitDecoder.set(ctx, turbo.id, false)
         Prefs.setLowRam(ctx, Prefs.KEY_DIT_INT8_HMX, true)
         turbo.ownDir(ctx).deleteRecursively()
     }
@@ -68,8 +68,8 @@ class QwenSChipTest {
         DeviceProbe.measuredForTest(caps("SM8550"))
         assertTrue("an 8 Gen 2 has it all", turbo.installed(ctx))
         DeviceProbe.measuredForTest(s8g3)
-        assertEquals(listOf(tae.name), turbo.missing(ctx))
-        assertFalse(turbo.installed(ctx))
+        assertEquals("the launch fetches it, it is no Repair", emptyList<String>(), turbo.missing(ctx))
+        assertTrue(turbo.installed(ctx))
         assertEquals(tae.bytes, turbo.fetchBytes(ctx, turbo.buildFor(s8g3)))
         install(listOf(tae))
         assertTrue(turbo.installed(ctx))
@@ -86,27 +86,31 @@ class QwenSChipTest {
             ), env)
             assertFalse(BackendProcess.v73CpuVae(turbo, c, small = true))
         }
-        assertEquals("Fast decoder off: the full one on the CPU", BlankDiagnosis.CPU_VAE, BackendProcess.hmxEnv(turbo, s8g3)["NM_DIT_BACKEND"])
+        assertEquals("Full: the model's own on the CPU", BlankDiagnosis.CPU_VAE, BackendProcess.hmxEnv(turbo, s8g3)["NM_DIT_BACKEND"])
         assertNull("the base has no small decoder", DitGpu.int8Tae(base))
         assertNull("nor has an import", DitGpu.int8Tae(turbo.copy(id = "my_import", isCustom = true)))
         assertFalse("the 8 Gen 2 never decodes with it", "NM_DIT_TAESD" in BackendProcess.hmxEnv(turbo, caps("SM8550"), "/x/t"))
-        // ⚠ Missing at a launch: Repair's job, no copy beside the engine.
-        assertNull(DitGpu.launchTinyDecoder(ctx, turbo, s8g3, background = { it() }) { error("fetched ${it.file}") })
+        // ⭐ Missing or damaged at a launch: fetched beside it, as Anima's.
+        val asked = mutableListOf<String>()
+        sparseFile(File(turbo.ownDir(ctx), tae.name), tae.bytes - 1)
+        assertNull(DitGpu.launchTinyDecoder(ctx, turbo, s8g3, background = { it() }) { asked += it.file })
+        assertEquals(listOf(tae.name), asked)
         install(listOf(tae))
-        Prefs.setLowRam(ctx, Prefs.KEY_DIT_TAESD, false)
+        assertEquals("the next launch has it", File(turbo.ownDir(ctx), tae.name).absolutePath, DitGpu.launchTinyDecoder(ctx, turbo, s8g3))
+        DitDecoder.set(ctx, turbo.id, true)
         assertNull(DitGpu.int8TinyDecoder(ctx, turbo))
     }
 
-    /** ⭐ TG-085: the full log says which decoder a launch got and where, and whether Fast decoder is on. */
+    /** ⭐ TG-085: the full log says which decoder a launch got and where, and whose choice it was. */
     @Test
     fun theLogSaysWhichDecoderTheLaunchGot() {
         val s8g4 = caps("SM8735")
-        fun line(small: String?, fast: Boolean) = RunFacts.decoder(turbo.family, BackendProcess.hmxEnv(turbo, s8g4, small), fast)
-        assertEquals("decoder: small, on the NPU; Fast decoder on", line("/x/taeqi2_1.safetensors", true))
-        assertEquals("decoder: full, on the CPU; Fast decoder off", line(null, false))
-        assertEquals("the file is missing", "decoder: full, on the CPU; Fast decoder on", line(null, true))
-        assertEquals("decoder: full, on the NPU; Fast decoder on", RunFacts.decoder(Family.FLUX2, emptyMap(), true))
-        assertEquals("decoder: small, on the CPU; Fast decoder on", RunFacts.decoder(Family.FLUX2, mapOf("NM_DIT_BACKEND" to DitGpu.BACKEND, "NM_DIT_TAESD" to "/x/t"), true))
+        fun line(small: String?, full: Boolean) = RunFacts.decoder(turbo.family, BackendProcess.hmxEnv(turbo, s8g4, small), full)
+        assertEquals("decoder: small, on the NPU (Auto)", line("/x/taeqi2_1.safetensors", false))
+        assertEquals("decoder: full, on the CPU (Full)", line(null, true))
+        assertEquals("the file is missing", "decoder: full, on the CPU (Auto)", line(null, false))
+        assertEquals("decoder: full, on the NPU (Auto)", RunFacts.decoder(Family.FLUX2, emptyMap(), false))
+        assertEquals("decoder: small, on the CPU (Auto)", RunFacts.decoder(Family.FLUX2, mapOf("NM_DIT_BACKEND" to DitGpu.BACKEND, "NM_DIT_TAESD" to "/x/t"), false))
         assertNull("a clip has its own", RunFacts.decoder(Family.WAN, emptyMap(), true))
         assertNull(RunFacts.decoder(Family.ANIMA_DIT, emptyMap(), true, ownRoute = true))
     }

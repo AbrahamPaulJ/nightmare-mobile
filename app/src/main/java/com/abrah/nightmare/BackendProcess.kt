@@ -1537,6 +1537,7 @@ object BackendProcess {
                         else putAll(qwenFusedEnv(spec, int8 = false))  // Diagnose's NPU legs get no INT8 switch, so they are 16-bit
                         launchedI8Hmx = !diagnosing && spec?.i8HmxOn(hc) == true
                         launchedInt8Pick = !diagnosing && DitRoute.int8(spec, hc)
+                        launchedSmall = if (diagnosing) null else DitGpu.smallNow(context, spec, hc)
                         // ⭐ GitHub #219: what a relaunch after a failed self-test is compared with ([hmxRoute]).
                         launchedHmxRoute = if (diagnosing) null else hmxRoute(spec, hc, gpuRoute)
                         // ⭐ The DiT stays loaded between pictures where it fits ([DitMemoryPlan.keepsDit], engine `dit/171`).
@@ -1716,7 +1717,7 @@ object BackendProcess {
                     engine = if (dit) DitEngine.pin + (if (hexTiles != null) " + HexAnima" else "") else QnnPack.SDK,
                     memory = if (dit && memPlan != null) {
                         RunFacts.ditMemory(memPlan, spectrum = "NM_SPECTRUM" in env, keepsRunners = "NM_KEEP_RUNNERS" in env, availBytes = ditDevice.availBytes) +
-                            listOfNotNull(RunFacts.decoder(spec.family, env, Prefs.ditTaesd, ownRoute = hexTiles != null))
+                            listOfNotNull(RunFacts.decoder(spec.family, env, DitDecoder.full(spec.id), ownRoute = hexTiles != null))
                     } else RunFacts.qnnMemory("--lowram" in cmd),
                 )
                 launched?.let { say("running: ${it.where}; engine ${it.engine}; ${it.memory.joinToString("; ")}") }
@@ -1972,6 +1973,16 @@ object BackendProcess {
     @Volatile
     private var launchedI8Hmx = false
 
+    /** ⭐ The small decoder's file this launch could take ([DitGpu.smallNow]); null = the full one. */
+    @Volatile
+    private var launchedSmall: String? = null
+
+    /**
+     * ⭐ Pure: the running engine decodes with the other decoder than the next Run should: Auto or Full was chosen since ([DitDecoder]), or the
+     * missing file came in ([DitGpu.launchTinyDecoder]). ⚠ Not in [ContextKey], as [i8HmxStale]'s; both go through [HarnessOps.ensureBackend].
+     */
+    internal fun decoderStale(launched: String?, now: String?): Boolean = launched != now
+
     /** ⭐ This launch ran INT8, Auto's or picked ([DitRoute.int8]). */
     @Volatile
     private var launchedInt8Pick = false
@@ -2020,7 +2031,7 @@ object BackendProcess {
     /** [i8HmxStale] against the running process, with the caps as a launch reads them. */
     fun i8HmxStale(context: Context, spec: ModelSpec?): Boolean =
         spec != null && spec.isDit && hmxCaps(context, DeviceProbe.caps()).let {
-            i8HmxStale(launchedI8Hmx, spec, it) || launchedInt8Pick != DitRoute.int8(spec, it)
+            i8HmxStale(launchedI8Hmx, spec, it) || launchedInt8Pick != DitRoute.int8(spec, it) || decoderStale(launchedSmall, DitGpu.smallNow(context, spec, it))
         }
 
     /**

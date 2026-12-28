@@ -1787,8 +1787,6 @@
     <string name="dit_v69_npu_hint_short">A 40 MB download, then 2.5 to 12 GB a model.</string>
     <string name="dit_gpu">Use the GPU for DiT models</string>
     <string name="dit_gpu_hint">FLUX.2 Klein 4B renders on the graphics chip (Adreno) instead of the NPU. Phones older than the 8 Gen 2 use it for Klein 4B whatever this says: there it replaces the CPU, which took up to 20 minutes a picture. A second engine (23 MB) and the Q4_0 model download. Slower than a working NPU; the screen keeps responding while it renders. On the 8s Gen 3, 8s Gen 4 and 7 Gen 4, FLUX.2 Klein 4B uses the NPU unless you pick the GPU in its Run on menu.</string>
-    <string name="dit_taesd">Fast decoder</string>
-    <string name="dit_taesd_hint">Turns the finished picture into pixels with a tiny decoder in about 15 seconds at 1024x1024, close to the full one. For models on the GPU, and Z-Image, Anima and Qwen Image 2.1 Turbo on the 8s Gen 3, 8s Gen 4 and 7 Gen 4. Off uses the full decoder of the model, which takes minutes there.</string>
     <string name="speed_title">Speed</string>
     <string name="dit_spectrum">Predict some steps (Anima, MOSS-Image, 8 steps or more)</string>
     <string name="dit_spectrum_hint">After the first 4 steps, some steps are predicted from the earlier ones instead of being run. About 15 to 30 percent faster, the same picture a little softer. Renders under 8 steps are not changed.</string>
@@ -1878,6 +1876,10 @@
     <string name="run_on_int8_failed">INT8 gave wrong numbers in this phone\'s own test, so it is off here.</string>
     <string name="run_on_gpu_detail">The Adreno GPU. Downloads the GPU engine if this phone does not have it yet.</string>
     <string name="run_on_cpu_detail">Every part on the CPU: slow, but it runs anywhere.</string>
+    <string name="decoder_title">Decoder</string>
+    <string name="decoder_auto_detail">Small and fast, close to the full one.</string>
+    <string name="decoder_full">Full</string>
+    <string name="decoder_full_detail">The model\'s own decoder. Much slower here.</string>
     <string name="run_on_no_opencl">This phone has no OpenCL driver, which the GPU route needs.</string>
     <string name="run_on_gpu_failed">This phone\'s GPU would not start the engine.</string>
     <string name="run_on_untested">This model family is not tested on the GPU yet.</string>

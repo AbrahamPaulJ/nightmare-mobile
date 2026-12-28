@@ -349,10 +349,12 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // ⭐ GitHub #104, HexAnima's v69 route ([HexAnima]): `--es arg force_on|force_off|status|sideload[:file.zip]`.
             // force_on takes the route on a chip HexAnima does not list (the S25 runs its v73+ drain skel).
             "hexanima" -> hexAnimaOp(arg)
-            // ⭐ The GPU route ([DitGpu]) on or off as Settings does it: `--es arg on|off`, then `--es arg taesd_off|taesd_on`.
+            // ⭐ The GPU route ([DitGpu]) on or off as Settings does it: `--es arg on|off`.
             "dit_gpu" -> ditGpu(arg)
             // ⭐ Run on, headless: `run_on <id>:<auto|npu|gpu|cpu>` sets it, `run_on <id>` reads it ([DitRoute]).
             "run_on" -> runOn(arg)
+            // ⭐ The decoder, headless: `decoder <id>:<auto|full>` sets it, `decoder <id>` reads it ([DitDecoder]).
+            "decoder" -> decoder(arg)
             // ⭐ Prompt translation, timed (`docs/TRANSLATE.md`). `--es arg "ru|красная шляпа, 8k"`;
             // no arg runs a fixed Russian and Chinese set.
             "translate" -> translateProbe(arg)
@@ -1811,6 +1813,19 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         )
     }
 
+    /** ⭐ `--es arg <id>[:auto|full]`: a model's decoder ([DitDecoder]), and the small one this phone has for it. */
+    private fun decoder(arg: String?) {
+        val (id, what) = (arg ?: "").split(':', limit = 2).let { it[0].trim() to it.getOrNull(1)?.trim()?.lowercase() }
+        val spec = ModelCatalog.byId(id)
+        if (spec == null || what !in listOf(null, "auto", "full")) return say("decoder: --es arg <id>[:auto|full]", bad = true)
+        if (what != null) {
+            DitDecoder.set(ctx, spec.id, what == "full")
+            BackendProcess.stop()
+        }
+        val caps = DeviceProbe.caps()
+        say("decoder: ${spec.id} pick=${if (DitDecoder.full(spec.id)) "full" else "auto"} small=${DitGpu.smallTae(spec, caps)?.file ?: "none"} now=${DitGpu.smallNow(ctx, spec, caps) ?: "full"}")
+    }
+
     /**
      * ⭐ One timed Text to image render as a person gets it (the demo video's speed table, 2026-10-24): the selected
      * model's own flow, steps, cfg, scheduler, size and negative, with the prompt and seed from `bench/job.txt`
@@ -1826,15 +1841,14 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
     private fun ditGpu(arg: String?) {
         when (arg?.trim()) {
             "on", "off" -> Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, arg.trim() == "on")
-            "taesd_on", "taesd_off" -> Prefs.setLowRam(ctx, Prefs.KEY_DIT_TAESD, arg.trim() == "taesd_on")
             null, "" -> Unit
-            else -> return say("dit_gpu: arg is on|off|taesd_on|taesd_off", bad = true)
+            else -> return say("dit_gpu: arg is on|off", bad = true)
         }
         DitEngine.refresh(ctx)
         BackendProcess.stop()
         val klein = ModelCatalog.byId("flux2_klein_4b")
         say(
-            "dit_gpu: pref=${Prefs.ditGpu} switch=${DitGpu.switchOn()} taesd=${Prefs.ditTaesd} openCl=${DitGpu.hasOpenCl} wanted=${DitGpu.wanted()} " +
+            "dit_gpu: pref=${Prefs.ditGpu} switch=${DitGpu.switchOn()} openCl=${DitGpu.hasOpenCl} wanted=${DitGpu.wanted()} " +
                 "engine=${DitEngine.URL.substringAfterLast('/')} installed=${DitEngine.isInstalled(ctx)} " +
                 "taes=${DitGpu.taesPresent(ctx)} klein build=${klein?.buildFor(DeviceProbe.caps())?.bytes}",
         )

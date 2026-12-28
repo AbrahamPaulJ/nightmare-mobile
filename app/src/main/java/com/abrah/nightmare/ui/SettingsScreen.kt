@@ -781,10 +781,6 @@ fun SettingsScreen(
                             stringResource(R.string.dit_gpu), stringResource(R.string.dit_gpu_hint),
                             lowRam.ditGpu, { onLowRam(Prefs.KEY_DIT_GPU, it) },
                         )
-                        com.abrah.nightmare.canvas.BoolKnobRow(
-                            stringResource(R.string.dit_taesd), stringResource(R.string.dit_taesd_hint),
-                            lowRam.ditTaesd, { onLowRam(Prefs.KEY_DIT_TAESD, it) },
-                        )
                     }
                 }
                 // ⭐ Shown only while the battery manager may stop the app — see BackendKeepAliveService.
