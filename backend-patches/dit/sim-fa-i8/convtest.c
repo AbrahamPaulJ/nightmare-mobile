@@ -51,9 +51,15 @@ static int run(uint8_t * vtcm, size_t vtcm_size, int w, int h, int ic, int oc, i
     memset(&s, 0, sizeof(s));
     s.vtcm = vtcm; s.n_threads = 1; s.w = w; s.h = h; s.ic = ic; s.oc = oc; s.ks = ks; s.up = up;
     s.weight = given; s.tiled = tiled; s.bias = bias ? b : NULL; s.src = f16 ? (void *) xh : (void *) x; s.src_f16 = f16; s.dst = out16 ? (void *) yh : (void *) y; s.dst_f16 = out16;
+#ifdef CV_I8_MAX_PARTS
     const uint32_t parts = cv_i8_solve_parts(&s.L, kk, icp, oc, 1, vtcm_size);
+#else  // a tree without dit/302 (sim-apart): one part, whole channels
+    const uint32_t parts = cv_i8_solve(&s.L, ic * kk, oc, 1, vtcm_size) ? 1 : 0;
+#endif
     if (parts != PARTS) { printf("simtest conv-i8: solve FAILED, %u parts\n", (unsigned) parts); return 1; }
+#ifdef CV_I8_MAX_PARTS
     s.ic_real = ic; s.ic_all = icp; s.ic = icp / parts; s.kd = KD;
+#endif
     memset(vtcm, 0x55, s.L.total);  // stale
     if (!cv_i8_conv(NULL, &s)) { printf("simtest conv-i8: conv FAILED\n"); return 1; }
     if (out16) for (int i = 0; i < oc * w * h; i++) y[i] = yh[i] == (__fp16) 12344.0f ? 12345.0f : (float) yh[i];
