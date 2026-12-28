@@ -1121,8 +1121,10 @@ internal fun AddonCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = if (why == null) 12.dp else 4.dp)) {
+            // ⭐ No empty slot where a card has no ⋮: its (i) ends where its Download button ends.
+            val menu = (installed || partial) && progress == null
             Row(verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Column(Modifier.weight(1f).padding(end = if (menu) 8.dp else 0.dp)) {
                     // ⭐ What it is, behind the (i) (the user, 2026-12-28: "huge text like this is annoying").
                     val about = detail?.takeIf { it.isNotBlank() }
                     NameWithInfo(title, about, enabled = unsupportedNote == null, style = MaterialTheme.typography.titleMedium, column = true)
@@ -1134,12 +1136,12 @@ internal fun AddonCard(
                         ) { badges.forEach { Badge(it) } }
                     }
                 }
-                if ((installed || partial) && progress == null) {
+                if (menu) {
                     DeleteMenu(busy = busy, onDelete = onDelete) { close ->
                         if (runOn != null) RunOnMenuItem(runOn, enabled = !busy) { close(); onRunOn(runOn) }
                         if (musicRunOn != null && installed) RunOnMenuItem(musicRunOn, MUSIC_AUTO, enabled = !busy) { close(); onMusicRunOn() }
                     }
-                } else Spacer(Modifier.width(40.dp))
+                }
             }
             // ⭐ Over the status and its button, across the whole card: beside the button a line became seven on a 320dp phone.
             listOfNotNull(unsupportedNote ?: note, terms?.takeIf { !installed && onInstall != null }).forEach {
