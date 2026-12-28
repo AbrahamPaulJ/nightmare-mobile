@@ -15,7 +15,7 @@ Checked against app version 1.6.486, December 2026.
 
 - **Chip:** the app makes ACE-Step songs on the NPU (the phone's AI chip) of the Snapdragon 8 Gen 2, 8 Gen 3, 8 Elite and 8 Elite
   Gen 5. On the 8s Gen 3, 8s Gen 4 and 7 Gen 4 it uses the NPU's 8-bit mode, which we have not tried on a real one yet. Older Snapdragons use
-  the processor; we have not timed a song on one.
+  the processor; we have not timed a song on one. Music does not work on the 888 and 888+ yet.
 - **Storage:** about 4.4 GB.
 - **System:** Android 12 or newer.
 

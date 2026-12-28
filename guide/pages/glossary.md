@@ -1,7 +1,7 @@
 # Glossary
 
 **CFG**: "classifier-free guidance": how strictly the model follows the prompt. Higher is more
-literal; too high burns the colours. FLUX.2, Z-Image, Qwen Image, Krea 2, Iris and Anima DiT are made for 1.
+literal; too high burns the colours. FLUX.2, Z-Image, Qwen Image, Krea 2 and Anima DiT are made for 1.
 
 **Checkpoint**: a model file (or set of files) that draws pictures. Used interchangeably with
 *model*.
@@ -10,8 +10,7 @@ literal; too high burns the colours. FLUX.2, Z-Image, Qwen Image, Krea 2, Iris a
 it completely.
 
 **DiT**: "diffusion transformer", the newer kind of image model: FLUX.2, Z-Image, Qwen
-Image, Krea 2 and Iris. They read full sentences and draw any size from 512 to 2048 (MiniMax H3 Image to 4096 a side, 9.4 megapixels), except
-Iris, which draws only the sizes it was trained at.
+Image, Krea 2 and more. They read full sentences and draw any size from 512 to 2048 (MiniMax H3 Image to 4096 a side, 9.4 megapixels).
 
 **Edit model**: a model that takes a photo as a clean reference and changes it to follow an
 instruction: FLUX.2 Klein, FLUX.3 Klein, Qwen Image 2.1, Fibo 2.0 Edit and MiniMax H3 Image.
@@ -19,7 +18,7 @@ instruction: FLUX.2 Klein, FLUX.3 Klein, Qwen Image 2.1, Fibo 2.0 Edit and MiniM
 **Embedding**: a tiny file holding one trained concept, used by writing its name in a prompt.
 
 **Family**: a group of models that work the same way, such as SD 1.5, SDXL, Anima, FLUX.2, Z-Image,
-Qwen Image, Krea 2, MOSS-Image or Iris.
+Qwen Image, Krea 2 or MOSS-Image.
 
 **Flow**: a set of nodes wired together for one job. The app ships ready-made ones; you can
 save your own.
@@ -46,7 +45,7 @@ sweet spot.
 **Scheduler**: the method used for those passes (Euler, DPM, LCM…). Mostly a matter of what
 the model was made for.
 
-**Upscaler**: a small model that enlarges a picture and sharpens it.
+**Upscaler**: a model that enlarges a picture and sharpens it. Most are small and quick; Kandinsky 4x is large and redraws fine detail.
 
 **VAE**: the part of a model that turns its internal image into pixels and back.
 

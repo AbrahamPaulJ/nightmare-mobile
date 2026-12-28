@@ -74,13 +74,13 @@ this picture*.
 
 MiniMax H3 Image is made for big pictures, and an edit below about 1536 × 1536 comes out smeared. So its edits start at
 2.4 megapixels in any shape (1536 × 1536, or 2048 × 1152 for a wide photo); a smaller size is raised, and the run log says
-so. An edit at 1536 × 1536 takes about 5 minutes on an 8 Elite, about 8 with a reference. The photo and every reference are read at 1024 pixels on their short edge. **Reference size** raises
+so. An edit at 1536 × 1536 with 6 steps takes 3 min 28 s on a Galaxy S25 Ultra, longer with a reference. The photo and every reference are read at 1024 pixels on their short edge. **Reference size** raises
 that for the references (1536 or 2048) when the model misses small detail, at the price of a slower run. It reads the prompt
 as text only, so describe what is in a reference as well as numbering it ("the tabby cat from image 2"). With a reference it
 may redraw the scene from a new angle; to keep the photo's exact framing, edit with the photo alone.
 
 It is in [Image to image](image-to-image.md) too, where denoise starts at 0.65. There the photo is only the starting point,
-so any size works, 1024 × 1024 takes about 2 minutes, and the picture is re-imagined rather than edited.
+so any size works, and the picture is re-imagined rather than edited.
 
 ## Denoise and padding
 

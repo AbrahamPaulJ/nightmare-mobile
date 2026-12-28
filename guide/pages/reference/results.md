@@ -68,7 +68,7 @@ In **ⓘ What made this**, the rows you can reuse are tinted: the **picture**, i
 
 ## Diagnose a picture that came out wrong
 
-On a picture from a DiT model that is still installed (FLUX.2, Z-Image, Qwen, Krea 2, Anima DiT, Iris, MOSS, Ideogram, FLUX.3, FLUX.1, Fibo 2.0, MiniMax H3 Image),
+On a picture from a DiT model that is still installed (FLUX.2, Z-Image, Qwen, Krea 2, Anima DiT, MOSS, Ideogram, FLUX.3, FLUX.1, Fibo 2.0, MiniMax H3 Image),
 **ⓘ What made this** also offers **Diagnose**. Use it when a model makes broken pictures on your
 phone (blown colours, grain, stripes) that it does not make elsewhere, or when a picture took much
 longer than it should.
