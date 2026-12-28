@@ -185,7 +185,7 @@ class DescribeApiTest {
         assertEquals(409 to VisionDescriber.ANSWERING, post(body("prompt" to "And this?")))
         val launched = CountDownLatch(1)
         // What `/run` waits in before it launches anything ([com.abrah.nightmare.HarnessOps.ensureBackendFor]).
-        val run = Thread { kotlinx.coroutines.runBlocking { VisionDescriber.release(ctx) }; launched.countDown() }.apply { start() }
+        val run = Thread { kotlinx.coroutines.runBlocking { VisionDescriber.whileLaunching { VisionDescriber.release(ctx) } }; launched.countDown() }.apply { start() }
         while (post(body("prompt" to "And this?")).second != VisionDescriber.RENDERING) Thread.sleep(20)
         assertEquals("the run waits", 1L, launched.count)
         go.countDown()

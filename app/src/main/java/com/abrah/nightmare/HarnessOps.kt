@@ -3425,7 +3425,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         graph: Graph,
         /** ⚠ The caller's registry — the VM avoids building the plugin host for a plugin-free graph. */
         types: Map<String, NodeType> = nodeTypes(),
-    ): Boolean {
+    ): Boolean = com.abrah.nightmare.vlm.VisionDescriber.whileLaunching { makeRoomAndLaunch(graph, types) }
+
+    private suspend fun makeRoomAndLaunch(graph: Graph, types: Map<String, NodeType>): Boolean {
         // ⚠⚠ The prompt's describe models hold up to ~2 GB at their peak and their
         // idle window is a minute, and "describe, then Run" is the flow they exist
         // for — a checkpoint load must not meet them (`PictureModels`' lmkd note).
@@ -6536,7 +6538,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         want: ContextKey? = null,
         upscalerOnly: Boolean = false,
         restorer: Boolean = false,
-    ): Boolean {
+    ): Boolean = com.abrah.nightmare.vlm.VisionDescriber.whileLaunching { launchTested(want, upscalerOnly, restorer) }
+
+    private suspend fun launchTested(want: ContextKey?, upscalerOnly: Boolean, restorer: Boolean): Boolean {
         var launched = launchOnce(want, upscalerOnly, restorer)
         // ⭐⭐ The engine's self-tests ([DeviceProbe.hmxBad], [DeviceProbe.hmxI8Bad], the user's call 2026-10-19): a verdict learned
         // now moves the model to another route, so start again on it. ⭐ Engine `dit/105` (GitHub #105): a failed HMX lock ends the
