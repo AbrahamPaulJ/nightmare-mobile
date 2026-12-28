@@ -139,9 +139,9 @@
     <string name="video">Video</string>
     <string name="video_models">Neodragon</string>
     <string name="video_models_note">One download of %1$s GB. It resumes.</string>
-    <string name="video_about">Text and image to video on the NPU. No backend, no checkpoint.</string>
-    <string name="wan_about">Text and image to video with Wan 2.2: 5 second clips at 832x480 or 1280x704. Slower than Neodragon and much better. 6.25 GB: the Wan 2.2 Turbo DiT, its umT5 text encoder and a small decoder.</string>
-    <string name="wan_about_gen1">Text and image to video with Wan 2.2. 6.25 GB: the Wan 2.2 Turbo DiT, its umT5 text encoder and a small decoder.</string>
+    <string name="video_about">Makes a short video from text or a picture. The fastest video model here, but Wan 2.2 looks better.</string>
+    <string name="wan_about">Text and image to video with Wan 2.2: 5 second clips at 832x480 or 1280x704. Slower than Neodragon and much better. 6.25 GB.</string>
+    <string name="wan_about_gen1">Text and image to video with Wan 2.2. 6.25 GB.</string>
     <string name="wan14_i2v_about">Image to video with Wan 2.2 14B: your picture moving, with the motion and detail of the 14B. Open Image to video and choose Wan 2.2 14B as its model, or use the Text to video (14B) flow. About 9 minutes for 2 seconds at 480x832 and 12 minutes for 1 second at 720x1280 on an 8 Elite; faces come out much sharper at the larger size. 8 Gen 3 or newer (up to 832x480 on an 8 Gen 3), 12 GB phones and up. About 21 GB (two 8.6 GB models with the 4-step speed-up built in); with Wan 2.2 Turbo installed its text encoder is shared. Use Wi-Fi.</string>
     <string name="wan13_nsfw_about">Text to video for adult content with NSFW Wan 1.3B, a Wan 2.1 fine-tune made by the community (NSFW-API). Text only, no picture in. Slower than Wan 2.2 Turbo for the same length: about 2 minutes for 2 seconds at 832x480 on an 8 Elite. 8 Elite or newer. A 2.8 GB download, converted to 1.5 GB on the phone, plus a 91 MB speed-up; with Wan 2.2 Turbo installed its 3.7 GB text encoder is shared. Use Wi-Fi.</string>
     <string name="size_of_total">%1$s of %2$s</string>
@@ -999,9 +999,9 @@
     <string name="flow_inpaint_name">Inpaint: paint an area to redo</string>
     <string name="flow_inpaint_about">Paint over part of a photo and only that part is re-imagined. Open the sampler and tap Mask to paint.</string>
     <string name="flow_upscale_name">Upscale a photo</string>
-    <string name="flow_upscale_about">A picture from the gallery, enlarged 4x. No checkpoint involved. The upscaler is its own small model, installed under Models.</string>
+    <string name="flow_upscale_about">A picture from the gallery, enlarged 4x. The upscaler is its own small model, installed under Models.</string>
     <string name="flow_face_edit_name">Edit a face</string>
-    <string name="flow_face_edit_about">The faces in a photo, changed with sliders: smile, eyes, gaze, mouth and head turn. No checkpoint involved.</string>
+    <string name="flow_face_edit_about">The faces in a photo, changed with sliders: smile, eyes, gaze, mouth and head turn.</string>
     <string name="flow_swap_t2i_name">Text to image: LoRA, ControlNet, IP-Adapter</string>
     <string name="flow_swap_t2i_about">A Swap model (SD 1.5 or SDXL) with LoRAs, a ControlNet and an IP-Adapter reference, all chosen per render on the sampler. Switch each on in its tile.</string>
     <string name="flow_swap_i2i_name">Image to image: LoRA, ControlNet, IP-Adapter</string>
@@ -1646,7 +1646,7 @@
     <string name="references_remove">Remove image %1$d</string>
     <string name="references_no_room">About %1$d MB is free. Another reference at %2$s would likely run out of memory: lower the size or close other apps.</string>
     <string name="flow_animate_name">Animate a portrait</string>
-    <string name="flow_animate_about">A photo of a face moving the way a face moves in a video you choose. No checkpoint involved.</string>
+    <string name="flow_animate_about">A photo of a face moving the way a face moves in a video you choose.</string>
     <string name="palette_node_animate">Animate portrait</string>
     <string name="palette_about_animate">a photo of a face moved like the face in a video you choose (LivePortrait)</string>
     <!-- review fixes (2026-10-22): canvas, inspector, ui -->
@@ -1914,7 +1914,7 @@
     <string name="flow_music_about">A song from a description of its style and your lyrics, made on the phone by ACE-Step 1.5. About a minute for 30 s of music on an 8 Elite.</string>
     <string name="music_tool_label">Music (ACE-Step 1.5)</string>
     <string name="music_engine_label">Music engine</string>
-    <string name="music_about">Makes songs from a description and lyrics, on the NPU: ACE-Step 1.5 turbo (MIT), its text encoder, VAE and the planner that writes the melody for your words. Use opens the Music flow.</string>
+    <string name="music_about">Makes songs from a description and lyrics, on the NPU: ACE-Step 1.5 turbo (MIT). Use opens the Music flow.</string>
     <string name="music_on_cpu">On this phone it runs on the processor instead, because this chip\'s NPU gets the sound wrong. Songs take longer.</string>
     <string name="music_cpu_only">On this phone it runs on the processor. Songs take longer.</string>
     <string name="music_not_here">It does not run on this phone: this chip\'s NPU gets the sound wrong. ACE-Step 1.5 runs here.</string>

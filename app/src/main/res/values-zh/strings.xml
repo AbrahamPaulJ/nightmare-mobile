@@ -169,9 +169,9 @@
     <string name="size_of_total">%1$s / %2$s</string>
     <string name="parser_loading">正在读取图片，第一次选择需要稍等…</string>
     <string name="video">视频</string>
-    <string name="video_about">在 NPU 上由文字和图片生成视频。无需后端，无需检查点。</string>
-    <string name="wan_about">使用 Wan 2.2 由文字和图片生成视频：5 秒视频，832x480 或 1280x704。比 Neodragon 慢，但效果好得多。共 6.25 GB：Wan 2.2 Turbo DiT、umT5 文本编码器和一个小型解码器。</string>
-    <string name="wan_about_gen1">使用 Wan 2.2 由文字和图片生成视频。共 6.25 GB：Wan 2.2 Turbo DiT、umT5 文本编码器和一个小型解码器。</string>
+    <string name="video_about">由文字或图片生成短视频。这里最快的视频模型，但 Wan 2.2 的画面更好。</string>
+    <string name="wan_about">使用 Wan 2.2 由文字和图片生成视频：5 秒视频，832x480 或 1280x704。比 Neodragon 慢，但效果好得多。共 6.25 GB。</string>
+    <string name="wan_about_gen1">使用 Wan 2.2 由文字和图片生成视频。共 6.25 GB。</string>
     <string name="wan14_i2v_about">使用 Wan 2.2 14B 由图片生成视频：让你的图片动起来，具有 14B 的动作和细节。打开“图生视频”并选择 Wan 2.2 14B 作为模型，或使用“文生视频（14B）”流程。8 Elite 上 480x832 的 2 秒约 9 分钟，720x1280 的 1 秒约 12 分钟；尺寸越大，人脸越清晰。需要 8 Gen 3 或更新芯片（8 Gen 3 上最大 832x480）、12 GB 及以上内存。约 21 GB（两个 8.6 GB 模型，内置 4 步加速）；如已安装 Wan 2.2 Turbo，则共用它的文本编码器。请使用 Wi-Fi。</string>
     <string name="wan13_nsfw_about">使用 NSFW Wan 1.3B 由文字生成成人内容视频，这是社区（NSFW-API）基于 Wan 2.1 微调的模型。仅文字输入，不接受图片。相同时长下比 Wan 2.2 Turbo 慢：8 Elite 上 832x480 的 2 秒约 2 分钟。需要 8 Elite 或更新芯片。下载 2.8 GB，在手机上转换为 1.5 GB，另加 91 MB 加速模型；如已安装 Wan 2.2 Turbo，则共用它 3.7 GB 的文本编码器。请使用 Wi-Fi。</string>
     <string name="video_delete_body">将释放 %1$d MB。要找回它们需要下载 %2$d MB。在重新安装之前，所有视频流程都无法运行。</string>
@@ -970,9 +970,9 @@
     <string name="flow_inpaint_name">局部重绘：绘制要重做的区域</string>
     <string name="flow_inpaint_about">在照片的一部分上涂抹，仅重新生成该区域。打开采样器并点按“蒙版”进行绘制。</string>
     <string name="flow_upscale_name">放大照片</string>
-    <string name="flow_upscale_about">将图库中的图片放大 4 倍。无需检查点。放大模型是独立的小型模型，可在“模型”中安装。</string>
+    <string name="flow_upscale_about">将图库中的图片放大 4 倍。放大模型是独立的小型模型，可在“模型”中安装。</string>
     <string name="flow_face_edit_name">编辑人脸</string>
-    <string name="flow_face_edit_about">用滑块调整照片中的人脸：微笑、眼睛、视线、嘴型和头部转动。无需检查点。</string>
+    <string name="flow_face_edit_about">用滑块调整照片中的人脸：微笑、眼睛、视线、嘴型和头部转动。</string>
     <string name="flow_swap_t2i_name">文生图：LoRA、ControlNet、IP-Adapter</string>
     <string name="flow_swap_t2i_about">使用 Swap 模型（SD 1.5 或 SDXL），并在采样器上按每次渲染选择 LoRA、ControlNet 和 IP-Adapter 参考图。可在各自区域中开启。</string>
     <string name="flow_swap_i2i_name">图生图：LoRA、ControlNet、IP-Adapter</string>
@@ -1613,7 +1613,7 @@
     <string name="references_remove">移除图 %1$d</string>
     <string name="references_no_room">大约还有 %1$d MB 可用内存。在 %2$s 下再加一张参考图很可能内存不足：请降低尺寸或关闭其他应用。</string>
     <string name="flow_animate_name">让肖像动起来</string>
-    <string name="flow_animate_about">照片中的人脸按照你选择的视频中人脸的动作运动。无需检查点。</string>
+    <string name="flow_animate_about">照片中的人脸按照你选择的视频中人脸的动作运动。</string>
     <string name="palette_node_animate">肖像动画</string>
     <string name="palette_about_animate">让照片中的人脸像所选视频中的人脸一样运动（LivePortrait）</string>
     <!-- review fixes (2026-10-22): canvas, inspector, ui -->
@@ -1881,7 +1881,7 @@
     <string name="flow_music_about">根据风格描述和你的歌词，由 ACE-Step 1.5 在手机上生成歌曲。在 8 Elite 上 30 秒音乐约需 1 分钟。</string>
     <string name="music_tool_label">音乐（ACE-Step 1.5）</string>
     <string name="music_engine_label">音乐引擎</string>
-    <string name="music_about">根据描述和歌词在 NPU 上生成歌曲：ACE-Step 1.5 turbo（MIT）及其文本编码器、VAE，以及为歌词谱写旋律的规划器。“使用”会打开音乐流程。</string>
+    <string name="music_about">根据描述和歌词在 NPU 上生成歌曲：ACE-Step 1.5 turbo（MIT）。“使用”会打开音乐流程。</string>
     <string name="music_on_cpu">在这部手机上改用处理器（CPU）运行，因为这款芯片的 NPU 会算错声音。生成歌曲需要更长时间。</string>
     <string name="music_cpu_only">在这部手机上用处理器（CPU）运行。生成歌曲需要更长时间。</string>
     <string name="music_not_here">它无法在这部手机上运行：这款芯片的 NPU 会算错声音。ACE-Step 1.5 可以运行。</string>
