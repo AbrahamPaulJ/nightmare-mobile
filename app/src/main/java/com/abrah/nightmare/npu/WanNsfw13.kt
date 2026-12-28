@@ -37,7 +37,7 @@ object WanNsfw13Node : NodeType {
         when (it.name) {
             "seconds" -> it.copy(
                 default = DEFAULT_SECONDS.toString(), max = WanVideoNode.NSFW13.maxSeconds.toDouble(),
-                hintRes = R.string.hint_wan13_seconds,
+                hintRes = R.string.hint_wan13_seconds, noteRes = R.string.hint_wan13_seconds_short,
             )
             "width" -> it.copy(hintRes = R.string.hint_wan13_size, step = WanVideoNode.NSFW13.grid)
             "height" -> it.copy(step = WanVideoNode.NSFW13.grid)

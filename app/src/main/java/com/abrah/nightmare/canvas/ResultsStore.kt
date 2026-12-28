@@ -770,7 +770,7 @@ class ResultsStore(
         fun told(p: Map<String, String>) = com.abrah.nightmare.HexMossKnobs.told(p, runner)
         g.nodes.firstOrNull { it.type == "sd.clip_encode" }?.params?.let(::told)?.let { p ->
             p["prompt"]?.takeIf { it.isNotBlank() }?.let { out += "prompt" to it }
-            p["negative"]?.takeIf { it.isNotBlank() }?.let { out += "negative" to it }
+            p["negative"]?.takeIf { it.isNotBlank() && !(sampler != null && com.abrah.nightmare.NegativePrompt.neverReads(sampler)) }?.let { out += "negative" to it }
         }
         sampler?.params?.let(::told)?.let { p ->
             p["model"]?.let { out += "model" to it }

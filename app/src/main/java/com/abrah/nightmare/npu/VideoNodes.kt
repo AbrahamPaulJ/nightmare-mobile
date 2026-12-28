@@ -110,7 +110,7 @@ object VideoSampleNode : NodeType {
         // beyond that.
         Widget(
             "seed", "int", "0",
-            hintRes = R.string.hint_seed_clip,
+            hintRes = R.string.hint_seed,
         ),
         Widget(
             "upscale", "bool", "true",

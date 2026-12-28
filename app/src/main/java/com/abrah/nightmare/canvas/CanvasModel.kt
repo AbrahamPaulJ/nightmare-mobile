@@ -756,8 +756,8 @@ fun layout(
         // was no way to see that the other exists without opening the
         // inspector. Both captions always show; an empty box reads as empty.
         val prose = type?.prose
-            // ⚠ …unless nothing it feeds can read one ([com.abrah.nightmare.HexMossKnobs]): the page has no such box either.
-            ?.filterNot { it == "negative" && com.abrah.nightmare.HexMossKnobs.negativeUnread(workflow.graph, n.id) }
+            // ⚠ …unless nothing it feeds can read one ([com.abrah.nightmare.NegativePrompt]): the page has no such box either.
+            ?.filterNot { it == "negative" && com.abrah.nightmare.NegativePrompt.unread(workflow.graph, n.id) }
             ?.takeIf { it.isNotEmpty() }
             ?.map { field -> field to n.params[field].orEmpty() }
             ?.let { fields ->

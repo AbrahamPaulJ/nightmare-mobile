@@ -131,7 +131,7 @@ class DescribeDialogTest {
     fun anAnimeCheckpointOpensOnTags() {
         show("", default = com.abrah.nightmare.DescribeMode.TAGS)
         rule.onNodeWithContentDescription("Describe a picture").performClick()
-        rule.onNodeWithText("Danbooru tags, for anime models like Illustrious, Anima and Pony.").assertIsDisplayed()
+        rule.onNodeWithText("Danbooru tags, for anime models.").assertIsDisplayed()
         rule.onNodeWithText("photo").performClick()
         assertEquals("img-1" to com.abrah.nightmare.DescribeMode.TAGS, asked)
     }

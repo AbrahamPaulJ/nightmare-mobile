@@ -8,6 +8,7 @@ import com.abrah.nightmare.BatchParams
 import com.abrah.nightmare.Graph
 import com.abrah.nightmare.HexAnima
 import com.abrah.nightmare.HexMossKnobs
+import com.abrah.nightmare.NegativePrompt
 import com.abrah.nightmare.Node
 import com.abrah.nightmare.NodeType
 import com.abrah.nightmare.Prefs
@@ -93,13 +94,13 @@ class HexMossKnobsTest {
         fun graph(vararg fed: Node) = Graph(listOf(Node("p", PromptNode.name)) + fed)
         val wire = mapOf("prompt" to Source("p"))
         val onRoute = moss(inputs = wire)
-        assertTrue(HexMossKnobs.negativeUnread(graph(onRoute), "p"))
-        assertFalse("a prompt that feeds nothing yet keeps both boxes", HexMossKnobs.negativeUnread(graph(), "p"))
+        assertTrue(NegativePrompt.unread(graph(onRoute), "p"))
+        assertFalse("a prompt that feeds nothing yet keeps both boxes", NegativePrompt.unread(graph(), "p"))
         assertFalse(
             "a second model still reads it",
-            HexMossKnobs.negativeUnread(graph(onRoute, Node("sd", SdSampler.SD15.name, inputs = wire)), "p"),
+            NegativePrompt.unread(graph(onRoute, Node("sd", SdSampler.SD15.name, inputs = wire)), "p"),
         )
-        offRoute { assertFalse(HexMossKnobs.negativeUnread(graph(onRoute), "p")) }
+        offRoute { assertFalse(NegativePrompt.unread(graph(onRoute), "p")) }
     }
 
     /** ⚠ The same MOSS on the same phone takes our own engine for these, which reads every knob. */

@@ -83,10 +83,16 @@ fun ScreenTitle(title: String, modifier: Modifier = Modifier, actions: @Composab
 
 /** ⭐ A section heading inside a screen or a card, with an optional line under it. */
 @Composable
-fun SectionHeading(title: String, supporting: String? = null) {
+fun SectionHeading(
+    title: String,
+    /** ⭐ What the section is about, behind the (i) (the user, 2026-12-28). */
+    info: String? = null,
+    /** ⭐ A value or a state, which stays visible. */
+    note: String? = null,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-        supporting?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        NameWithInfo(title, info, style = MaterialTheme.typography.titleMedium)
+        note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
@@ -139,6 +145,8 @@ fun SwitchRow(
      * user's report 2026-10-23). The caller puts its own `Spacer(Modifier.weight(1f))` before the button.
      */
     hug: Boolean = false,
+    /** ⚠ What must be seen at once: why the switch is locked, or a short line of what it costs. [hint] is behind the (i). */
+    note: String? = null,
 ) {
     Row(
         (if (hug) modifier else modifier.fillMaxWidth()).heightIn(min = 48.dp)
@@ -149,11 +157,8 @@ fun SwitchRow(
         // ⚠ Hugging, the label still WRAPS when the line is short (fill = false): unweighted it kept its width and the
         // switch was squeezed into "Run" at 320dp.
         Column(if (hug) Modifier.weight(1f, fill = false) else Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                label, style = MaterialTheme.typography.bodyLarge,
-                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            NameWithInfo(label, hint, enabled = enabled)
+            note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         Spacer(Modifier.width(12.dp))
         StudioSwitch(checked, onChange, enabled)

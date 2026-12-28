@@ -147,6 +147,9 @@ internal fun controlNetAbout(id: String): Int = when {
     else -> R.string.cn_about
 }
 
+/** ⭐ …and the licence line that stays on its card, null for none. */
+internal fun controlNetTerms(id: String): Int? = R.string.terms_non_commercial.takeIf { id == com.abrah.nightmare.AnimaControl.ID }
+
 /** What the ControlNet tile shows: the hint, or which estimator it is waiting for. */
 internal class ControlHint(
     val bitmap: ImageBitmap?, val missing: String?,
@@ -281,7 +284,8 @@ internal fun ControlNetPanel(
         val pose = stringResource(R.string.cn_pose)
         Chooser(
             label = stringResource(R.string.cn_label),
-            hint = stringResource(when (cn) {
+            hint = null,
+            note = stringResource(when (cn) {
                 SwapInputs.CANNY -> R.string.cn_kind_canny
                 SwapInputs.OPENPOSE -> if (anima) R.string.cn_kind_pose else R.string.cn_kind_openpose
                 else -> R.string.cn_kind_depth
@@ -317,6 +321,7 @@ internal fun ControlNetPanel(
                 onInstall = { onInstallControlNet?.invoke(cnId) },
                 onCancel = { onCancelPose?.invoke() },
                 detail = stringResource(controlNetAbout(cnId)),
+                terms = controlNetTerms(cnId),
                 onDelete = { onDeleteControlNet?.invoke(cnId) },
             )
         }

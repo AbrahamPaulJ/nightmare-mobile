@@ -57,7 +57,7 @@
 <string name="theme_dark">ダーク</string>
 <string name="theme_light">ライト</string>
 <string name="battery_title">バックグラウンドでも描画を続ける</string>
-<string name="battery_body">このスマホのバッテリー管理により、画面に表示されていない間にアプリが停止され、描画中の処理が終了したり、読み込んだモデルが破棄されたりすることがあります。バックグラウンドでの実行を無制限に許可すると、これを防げます。</string>
+<string name="battery_body">画面に表示されていない間に、描画が停止されることがあります。</string>
 <string name="battery_allow">バックグラウンドで許可</string>
 <!-- Flows. -->
 <string name="flows_import">フローをインポート</string>
@@ -115,7 +115,7 @@
 <!-- The output shape controls on the model in use. -->
 <string name="resolution">解像度</string>
 <string name="shape">形状</string>
-<string name="resolution_reloads">サイズが変わるとグラフも変わります。バックエンドは次回の実行時に再読み込みされます。</string>
+<string name="resolution_reloads">サイズを変えると、次回の実行時にモデルを再読み込みします。</string>
 <string name="shape_is_free">このモデルは1つのサイズで描画し、形状に合わせて切り取ります。再読み込みは不要です。</string>
 <string name="unsupported">未対応</string>
 <string name="installed_mb">インストール済み · %1$d MB</string>
@@ -128,12 +128,11 @@
 <string name="cannot_run_it">このデバイスでは実行できません</string>
 <string name="needs_ram_gb">RAM %1$d GB のスマホが必要です</string>
 <string name="upscalers">アップスケーラー</string>
-<string name="upscalers_note">各 8〜24 MB です。出力ノードで自動アップスケールをオンにするか、結果から画像をアップスケールします。</string>
 <string name="import_upscaler_title">アップスケーラーをインポート</string>
 <string name="import_upscaler_body">変換済みのアップスケーラーの重みファイル（.bin）です。アーキテクチャのチェックは行いません。読み込めるかどうかは試すまでわかりません。</string>
 <string name="video">動画</string>
 <string name="video_models">Neodragon</string>
-<string name="video_models_note">%1$s GB を21個のパートに分けてダウンロードします。中断しても再開できるため、接続が切れてもそのファイル分だけの損失で済みます。</string>
+<string name="video_models_note">%1$s GB のダウンロード。中断しても再開できます。</string>
 <string name="video_about">NPU 上でのテキストから動画と画像から動画です。バックエンドもチェックポイントもありません。</string>
 <string name="wan_about">Wan 2.2 によるテキストから動画と画像から動画です。832x480 または 1280x704 で5秒のクリップを生成します。Neodragon より遅いですが、品質ははるかに上です。6.25 GB の内訳は、Wan 2.2 Turbo DiT、その umT5 テキストエンコーダ、小さなデコーダです。</string>
 <string name="wan_about_gen1">Wan 2.2 によるテキストから動画と画像から動画です。6.25 GB の内訳は、Wan 2.2 Turbo DiT、その umT5 テキストエンコーダ、小さなデコーダです。</string>
@@ -157,9 +156,8 @@
     </plurals>
 <string name="cd_tap_object">オブジェクトを選択</string>
 <string name="mask_tap_working">オブジェクトを探しています…</string>
-<string name="mask_tap_hint">オブジェクトをタップすると選択できます。もう一度タップすると範囲が広がり、さらにもう一度タップすると解除されます。</string>
+<string name="mask_tap_hint">オブジェクトをタップ。もう一度で範囲が広がります。</string>
 <string name="tools">ツール</string>
-<string name="tools_note">小さなヘルパーと追加機能です。必要になるとフローがダウンロードを案内します。</string>
 <string name="segmenter_about">インペイントのマスク内でオブジェクトをタップして選択します。マスクエディタで “Enable tap to select” をオンにしてください。</string>
 <string name="loras_title">LoRA</string>
 <string name="lora_experimental">このモデルに LoRA を使うと、描画が目に見えて遅くなることがあります。</string>
@@ -176,7 +174,7 @@
 <string name="source_custom_hint">ベースアドレス</string>
 <!-- Clean temp files, ported from upstream. -->
 <string name="clean_temp_title">一時ファイルをクリーン</string>
-<string name="clean_temp_body">途中までダウンロードしたファイルと作業用ファイルです。モデル、画像、フロー、埋め込みには一切触れません。</string>
+<string name="clean_temp_body">モデル、画像、フローには一切触れません。</string>
 <string name="clean_temp_action">一時ファイルを探す</string>
 <string name="clean_temp_none">クリーンするものはありません。</string>
 <string name="clean_temp_confirm">%1$d MB の一時ファイルを削除しますか？</string>
@@ -193,14 +191,14 @@
 <string name="mask_auto_working">RMBG 3.0 で被写体を探しています。2 分ほどかかります</string>
 <string name="mask_auto_working_quick">被写体を探しています。数秒かかります</string>
 <string name="mask_auto_download">被写体をマスクするには、モデルで %1$s をダウンロードしてください</string>
-<string name="mask_pick_hint">描き直すものを選んでください。チップをもう一度タップすると解除されます。このフローは選択を記憶し、新しい写真すべてに適用します。</string>
+<string name="mask_pick_hint">描き直すものを選んでください。新しい写真にも適用します。</string>
 <string name="mask_pick_show">自動マスクを有効化</string>
 <string name="mask_layer_image">レイヤー 1 · 画像</string>
 <string name="mask_layer_objects">レイヤー %1$d</string>
 <string name="objects_max_layers">%1$d レイヤーを超えることはできません</string>
 <string name="objects_select_first">まずオブジェクトをタップして選択してください</string>
 <string name="objects_already_placed">このレイヤーはすでに配置された状態のままです</string>
-<string name="objects_layer_hint">オブジェクトをタップして選択 · ドラッグで移動 · 2本指でサイズ変更と回転</string>
+<string name="objects_layer_hint">ドラッグで移動 · 2本指でサイズ変更と回転</string>
 <string name="objects_place_hint">ドラッグで移動 · ピンチでサイズ変更</string>
 <string name="objects_more">あと %1$d 件</string>
 <string name="objects_cutting">オブジェクトを切り抜いています…</string>
@@ -220,7 +218,7 @@
 <string name="cd_keep_placement">この配置を保持</string>
 <string name="cd_drop_object">このオブジェクトを破棄</string>
 <string name="upscale_title">アップスケール</string>
-<string name="upscale_body">拡大した画像は新しいアイテムとして保持され、元の画像はそのまま残ります。</string>
+<string name="upscale_body">新しいアイテムとして保持され、元の画像は残ります。</string>
 <string name="upscale_scale_too_big">そのサイズは %1$d px を超えてしまいます。小さいものを選んでください</string>
 <string name="translate_ru">ロシア語 → 英語</string>
 <string name="translate_zh">中国語 → 英語</string>
@@ -300,7 +298,7 @@
 <string name="pose_sitting">座る</string>
 <string name="pose_kneeling">片膝をつく</string>
 <string name="cn_keep_body">人物の体型を保つ</string>
-<string name="cn_keep_body_hint">ポーズを人物本来の体型に合わせます。先に人物を一度描くため、時間がかかります。</string>
+<string name="cn_keep_body_hint">人物本来の体型に合わせます。時間がかかります。</string>
 <string name="anima_control_needs_chip">Anima の ControlNet には 8 Gen 2 以降が必要です。ControlNet を none にすると、なしでレンダリングできます</string>
 <string name="cn_not_installed">%1$s ControlNet はまだこのスマホにインストールされていません。</string>
 <string name="cn_sees">ControlNet が見ているもの</string>
@@ -310,7 +308,7 @@
 <string name="cn_save_failed">コントロール画像を保存できませんでした:</string>
 <string name="detailer_about">画像ノードの「顔を修正」と「手を修正」のために、完成した画像から顔と手を検出します（ADetailer、Bingsu による YOLOv8 モデル）。</string>
 <string name="pose_about">人物を検出します。ControlNet 用に写真の openpose スケルトンを作り、モーション転送が追従する人物を捉えます。既成のスケルトンには何も必要ありません。</string>
-<string name="cn_from_photo">ノード自身の写真を、その切り取りウィンドウで切り取って使用しています。別の写真を使う場合は画像を選択してください。</string>
+<string name="cn_from_photo">ノード自身の写真を使用しています。</string>
 <string name="cn_pose_from_photo">写真からのポーズ</string>
 <string name="cn_pose_body">体</string>
 <string name="cn_pose_whole">体・手・顔</string>
@@ -367,7 +365,7 @@
 <string name="pick_files">ファイル</string>
 <string name="crop">切り抜き</string>
 <string name="crop_done">完了</string>
-<string name="crop_over_photo">ドラッグで移動 · ピンチでズーム · 下に写真が表示されています</string>
+<string name="crop_over_photo">ドラッグで移動 · ピンチでズーム</string>
 <string name="crop_gestures">ドラッグで移動 · ピンチでズーム</string>
 <!-- Models browser (2026-10-05) -->
 <string name="mb_kind_all">すべて</string>
@@ -375,7 +373,6 @@
 <string name="mb_kind_edit">編集</string>
 <string name="mb_kind_inpaint">インペイント</string>
 <string name="mb_kind_faces">顔</string>
-<string name="faces_note">画像や動画の中の顔を動かすモデルです。NPU で実行されます。「使う」を押すと、そのモデルでフローを開きます。</string>
 <string name="mb_search_hint">モデルを検索、例：\"anime\"、\"inpaint\"、\"flux\"</string>
 <string name="mb_family">ファミリー：%1$s</string>
 <string name="mb_all_families">すべてのファミリー</string>
@@ -429,7 +426,7 @@
 <string name="lb_err_network">サイトに接続できませんでした：%1$s</string>
 <string name="lb_err_gated">この Hugging Face リポジトリはアクセス制限付きです。アプリがダウンロードできるのは公開リポジトリだけです。</string>
 <string name="lb_err_other_family">この LoRA は %1$s 用です。</string>
-<string name="lb_key_banner">ほとんどの CivitAI LoRA は、無料の API キーでのみダウンロードできます：civitai.com → Account settings → API Keys。</string>
+<string name="lb_key_banner">ほとんどのダウンロードには無料の CivitAI キーが必要です。</string>
 <string name="lb_key_link_checkpoints">一部のチェックポイントには CivitAI キーが必要です：設定で追加</string>
 <string name="lb_key_label">CivitAI API キー</string>
 <string name="lb_key_saved">キーを保存しました</string>
@@ -458,12 +455,13 @@
 <string name="enhance_needs_body">%1$s はプロンプトをより詳しく書き直します。このスマートフォン上でオフラインで動作します。ダウンロードしますか（%2$s）？</string>
 <string name="describe_about">画像からプロンプトを生成します：プロンプトの画像ボタンから使います。Florence-2 PromptGen（Microsoft、MiaoshouAI）を CPU でオフライン実行します。</string>
 <string name="describe_tags">タグ</string>
-<string name="describe_tags_hint">Illustrious、Anima、Pony などのアニメモデル向けの Danbooru タグです。</string>
+<string name="describe_tags_hint">アニメモデル向けの Danbooru タグです。</string>
 <string name="describe_words_hint">写真モデル、SDXL、FLUX.2 向けの文章形式です。</string>
 <string name="describe_vlm_form">書き方</string>
 <string name="describe_vlm_prose">文章</string>
 <string name="describe_flaws_hint">Qwen3-VL が選んだ画像を見て、おかしく見える点（ぼやけ、余分な指、透かしなど）をネガティブプロンプトとして書き出します。</string>
 <string name="describe_vlm_hint">端末上のビジョンモデルで画像を読み、接続したモデルが読む形で書きます。アニメモデルにはタグ、MOSS-Image にはレイアウト、それ以外には文章。ほかより遅く、文章やタグは約15秒、レイアウトは約1分かかります。</string>
+<string name="describe_vlm_hint_short">約15秒、レイアウトは約1分。</string>
 <string name="tagger_about">アニメモデル向けに画像から Danbooru タグを生成します：プロンプトの画像ボタンから「タグ」を使います。SmilingWolf の WD tagger を CPU でオフライン実行します。</string>
 <string name="tag_heavier">強く：重み +0.1</string>
 <string name="tag_lighter">弱く：重み −0.1</string>
@@ -537,7 +535,7 @@
 <string name="picture_clear_kept_body">ノードは空に戻ります。自動保存で保持されていた場合、履歴からも削除されます。保持したコピーやスター付きのコピーは残ります。</string>
 <string name="picture_clear_unsaved_body">ノードは空に戻ります。ギャラリーには保存されていません。シードを固定していない限り、実行すると別のものが生成されます。</string>
 <string name="objects_choose">オブジェクトを選択</string>
-<string name="objects_choose_hint">取り出したい部分をマスクしてください。離れた領域は別々のオブジェクトになり、それぞれ個別に配置されます。</string>
+<string name="objects_choose_hint">取り出したい部分をマスク。1つの領域が1つのオブジェクトです。</string>
 <string name="objects_this_unreadable">この写真は読み取れません。別の写真を選んでください</string>
 <string name="objects_opening_photo">写真を開いています…</string>
 <string name="objects_reading_photo">写真を読み取っています…</string>
@@ -557,8 +555,8 @@
 <string name="lora_delete_body">このスマートフォンから削除されます。これを指定しているノードは、再追加するかチェックを外すまで実行できません。</string>
 <string name="results_cd_remove_favourite">お気に入りから削除</string>
 <string name="results_cd_upscale_picture">この画像をアップスケール</string>
-<string name="results_empty">まだ何も保持されていません。\n\n何かを実行して、スターまたはディスクのボタンを押してください。生成したグラフも一緒に保持されるため、後で画像を見るだけでなくフロー全体を開き直せます。</string>
-<string name="results_empty_autosave">作成した画像はすべて、生成したフローと一緒にここに保持されます。矢印のボタンでギャラリーに保存できます。</string>
+<string name="results_empty">まだ何も保持されていません。スターまたはディスクのボタンを押してください。</string>
+<string name="results_empty_autosave">作成した画像はすべてここに保持されます。</string>
 <string name="results_upscaling_notice">%1$s でアップスケール中… 新しい結果としてここに表示されます。</string>
 <string name="results_favourites">お気に入り</string>
 <string name="results_cd_filter">これらの結果を絞り込む</string>
@@ -669,9 +667,7 @@
 <string name="live_preview_title">生成途中のプレビュー</string>
 <string name="live_preview_note">DiT モデル（Anima、MOSS、FLUX.2、Z-Image など）のレンダリング中に画像ができていく様子を表示し、うまくいかないレンダリングを早めに止められます。</string>
 <string name="live_preview_label">生成途中の画像を表示</string>
-<string name="live_preview_hint">各ステップで出力ノードに簡易プレビューを表示します。実測では、オンでもオフでもレンダリング時間は同じで、完成画像も同一です。</string>
 <string name="png_info_title">保存される画像</string>
-<string name="png_info_note">画像がアプリの外に出るときに一緒に記録される情報です。</string>
 <string name="png_info">作り方を画像に書き込む</string>
 <string name="png_info_hint">プロンプト、モデル、シード、ステップ、サンプラー、LoRA、端末、そしてフロー全体を PNG に記録します。CivitAI や A1111 で読み取れるほか、別の端末で画像をインポートしたときに Nightmare が読み戻します。また、その画像が AI で作られたことも示します。</string>
 <string name="share_credit">共有する画像に Nightmare のクレジットを入れる</string>
@@ -681,6 +677,7 @@
 <string name="share_credit_named">Created by %1$s with %2$s</string>
 <string name="share_text">作り方をテキストでも送る</string>
 <string name="share_text_hint">画像を共有すると、その情報表示の内容（プロンプト、ネガティブ、モデル、シード、ステップ、サンプラー、サイズ、時間）もメッセージのテキストとして送られます。Telegram や WhatsApp などのチャットアプリでは画像と一緒に表示されます。</string>
+<string name="share_text_hint_short">プロンプト、シード、設定をテキストで送ります。</string>
 <string name="run_notice_channel">生成の進行状況</string>
 <string name="run_notice_title">%1$s を実行中</string>
 <string name="run_notice_running">生成中</string>
@@ -693,18 +690,18 @@
 <string name="inspector_reference_size">参照サイズ</string>
 <string name="inspector_reference">参照</string>
 <string name="inspector_reference_hint">モデルが読み取る、この画像の部分です。描き直されることはなく、独自の形を保ちます。出力サイズに合わせて変形されることはありません。</string>
-<string name="inspector_reference_denoise_warning">⚠ デノイズは %1$s です。参照が接続されている場合、1.0 未満ではあなたの画像が出発点として使われ、同時に「それを保つように」という参照としても使われます。そのため、結果はたいてい元のまま戻ってきます。編集するにはデノイズを 1.0 に設定してください。</string>
-<string name="h3_edit_note">MiniMax H3 Image の編集は約 240 万画素（1536x1536）以上で描きます。それより小さいとぼやけます。8 Elite で約 5 分、参照があるとさらにかかります。</string>
+<string name="inspector_reference_denoise_warning">⚠ デノイズは %1$s です：結果はたいてい元のままです。1.0 に設定してください。</string>
+<string name="h3_edit_note">約 1536x1536 より小さいとぼやけます。8 Elite で約 5 分。</string>
 <string name="h3_edit_no_room">MiniMax H3 Image では、これらの画像がこの端末に収まりません。参照を減らすか、小さくしてください。</string>
-<string name="inspector_picture_too_small">この画像は %1$dx%2$d で、求められている %3$dx%4$d より小さいです。帯の部分は切り抜きではなく余白です。拡大しても柔らかくなるだけです。</string>
+<string name="inspector_picture_too_small">画像が %3$dx%4$d より小さいため、帯の部分は余白です。</string>
 <string name="inspector_crop_locked">固定中 · 移動やズームには固定を解除</string>
 <string name="inspector_crop_locked_out">固定中 · 移動やズームには固定を解除 · 出力 %1$dx%2$d</string>
 <string name="inspector_crop_gestures_out">ドラッグで移動 · ピンチでズーム · 出力 %1$dx%2$d</string>
-<string name="inspector_crop_gestures_frame">ドラッグで移動 · ピンチでズーム · フレームがそのままのサイズで出力になります</string>
+<string name="inspector_crop_gestures_frame">ドラッグで移動 · ピンチでズーム</string>
 <string name="inspector_allow_padding">余白を許可</string>
 <string name="inspector_enable_auto_crop">自動切り抜きを有効化</string>
 <string name="inspector_mask">マスク</string>
-<string name="inspector_no_picture_to_paint">まだ描く画像がありません。このノードに画像を接続すると、作業できるようになり次第ここに画像が表示されます。</string>
+<string name="inspector_no_picture_to_paint">このノードに画像を接続すると描けます。</string>
 <string name="inspector_no_picture_load">まだ画像がありません。接続先の Load Image ノードで画像を選んでください。</string>
 <string name="inspector_wire_image">このノードに画像を接続するとフレームを決められます。</string>
 <string name="inspector_original">オリジナル</string>
@@ -785,8 +782,8 @@
 <string name="models_model_name">モデル名</string>
 <string name="models_name_reserved">それは内蔵モデルの名前です。別の名前を選んでください。</string>
 <string name="models_name_invalid">スラッシュ、コロン、先頭のドットは使えません。</string>
-<string name="models_name_empty_hint">空欄にするとファイルの名前が使われます。これはフォルダ名になり、すべてのワークフローに保存される id になります。</string>
-<string name="models_name_hint">これはフォルダ名になり、これを使うすべてのワークフローに保存される id になります。</string>
+<string name="models_name_empty_hint">空欄にするとファイルの名前が使われます。</string>
+<string name="models_name_hint">これはすべてのフローでモデルの id になります。</string>
 <string name="models_pick_file">ファイルを選ぶ</string>
 <string name="models_pick_zip">zip を選ぶ</string>
 <string name="settings_delete_translation_body">%1$d MB 空きます。取り戻すには %2$d MB のダウンロードが必要で、次に翻訳するときに求められます。</string>
@@ -831,13 +828,15 @@
 <string name="models_no_engine_arch">%1$s はまだこの端末の NPU（v%2$d）では動作しません：これらのモデルが使うエンジンがまだビルドされていません。SD 1.5、SDXL、Anima のモデルは動作します</string>
 <string name="dit_no_engine_arch">この NPU（v%1$d）にはまだ対応していません：これらのモデルが使うエンジンがまだビルドされていません</string>
 <string name="dit_no_hmx">%1$s では NPU の行列ユニットをオフにして動作し、CPU でデコードします：正しい画像になりますが、はるかに低速です（8s Gen 4 の Z-Image：512 で約 23 分、1024 で約 47 分）。⋮ 「NPU をテスト」はより速い修正方法を見つける助けになります</string>
+<string name="dit_no_hmx_short">%1$s では正しい画像になりますが、はるかに低速です</string>
 <string name="dit_i8_hmx">%1$s では NPU の行列ユニットを 8 ビットモードで使い（16 ビットモードでは画像が正しくなりません）、CPU でデコードします。起動のたびに確認し、8 ビットモードも正しくなければユニットをオフにして動作します（画像は正しいものの、ずっと遅くなります）</string>
-<string name="dit_hvx_only">%1$s では DiT モデルは CPU で動作します：そこの NPU は最初のステップを終えられません。低速です：512x512 の画像に約 15〜20 分かかります</string>
+<string name="dit_i8_hmx_short">%1$s では NPU の 8 ビットモードで動作します</string>
+<string name="dit_hvx_only">%1$s では CPU で動作：512x512 で約 15〜20 分</string>
 <string name="dit_chip_blocked">まだ %1$s では動作しません：そこでのテストはどれもノイズになりました。インストールされている場合は、削除すると容量が空きます</string>
 <string name="not_on_chip">まだ %1$s では動作しません</string>
 <string name="wan_int8_experimental">%1$s では実験的な対応です：同じ動作に設定した別の端末で確認済みで、実機ではまだ確認していません</string>
-<string name="moss_q8_note">標準の SFT より細部がきれいです。ダウンロードは 3.2 GB ではなく 5.7 GB で、最初の実行で 12.2 GB のコピーも作ります。実際の 8 Gen 1 ではまだ確認していません</string>
-<string name="wan_gen1_note">%1$s では実験的な対応です：テキストまたは画像から最長 %2$s 秒のクリップを作ります。同じ動作に設定した別の端末で確認済みで、実機ではまだ確認していません。最初のクリップで、NPU 用に 5.1 GB のモデルのコピーが追加されます</string>
+<string name="moss_q8_note">5.7 GB。最初の実行で 12.2 GB のコピーも作ります</string>
+<string name="wan_gen1_note">%1$s では実験的な対応です、最長 %2$s 秒</string>
 <string name="moss_experimental">%1$s では実験的な対応です：実機ではまだ動かしていません</string>
 <string name="wan_int8_blocked">%1$s での Wan 動画には NPU の 8 ビットモードが必要ですが、この端末ではオフになっているか、チェックに失敗しました</string>
 <string name="int8_blocked">%1$s には NPU の 8 ビットモードが必要ですが、この端末ではオフになっているか、チェックに失敗しました</string>
@@ -850,7 +849,7 @@
 <string name="diagnose_starting">開始中…</string>
 <string name="diagnose_progress">%2$d 件中 %1$d 件：%3$s</string>
 <string name="diagnose_keep_open">アプリを開いたままにしてください。完了するとレポートが開きます。いつものように共有してください。</string>
-<string name="diagnose_picture_note">診断ではこの画像を、その設定とシードで再レンダリングし、レンダリングしたすべての画像を結果に1つのグループとして保持して、送信できるレポートを開きます。</string>
+<string name="diagnose_picture_note">この画像を再レンダリングし、レポートを開きます。</string>
 <string name="diagnose_speed">速度チェック</string>
 <string name="diagnose_speed_detail">そのまま1回レンダリングし、処理の各部分の時間を測ります。時間がかかりすぎた画像向けです。</string>
 <string name="diagnose_quick">クイックチェック</string>
@@ -934,7 +933,6 @@
 <string name="knob_subseed_strength">バリエーションの強さ</string>
 <string name="hint_subseed">バリエーションの強さで混ぜ込まれる、もう1つのシードです：同じ画像を少しだけ変えます。0 = 実行のたびに新しいシードになります。</string>
 <string name="hint_subseed_strength">バリエーションシードの混ぜ具合です：0 はシードのみ、小さい値（0.05〜0.3）では画像を保ちながら細部が変わり、1 はバリエーションシードのみです。</string>
-<string name="hint_seed_picture">0 = 実行のたびに新しい画像。ノードに表示されたシードを入力すると、その画像を取り戻せます。</string>
 <string name="hint_sampler">サンプラーです。蒸留モデルでは通常、作者が公開したものが必要です</string>
 <string name="hint_prompt_cond">描く内容です：サンプラーは cond 配線を通じてこれを読みます</string>
 <string name="hint_what_draw">描く内容</string>
@@ -966,7 +964,7 @@
 <string name="hint_flow_shift">フローシフト。0 はモデル独自の値を使います（Z-Image は 3、NitroFusion 2 は 6）。高いほどステップを構図に多く使い、低いほど細部に使います。変更するとモデルを再読み込みします（数秒）</string>
 <string name="hint_dit_size">どちらの辺も %1$d ピクセル単位のステップで任意のサイズにできます。再読み込みは不要で、画像が大きいほど比例して時間がかかります</string>
 <string name="hint_dit_shape">幅と高さを、ほぼ同じ大きさでこの形に設定します。下のスライダーで微調整できます。再読み込みは不要です</string>
-<string name="hint_fixed_sizes">このモデルが学習したサイズのみです。他のサイズではブロック状になります。再読み込みは不要です</string>
+<string name="hint_fixed_sizes">このモデルが学習したサイズのみです。</string>
 <string name="hint_loras">このチェックポイントの上に適用されるアダプター</string>
 <string name="hint_controlnet">canny は写真の輪郭を見つけます。depth と openpose は出来合いの深度マップやポーズスケルトンを使います</string>
 <string name="hint_ip_adapter">plus は参照画像の被写体とスタイルをコピーします。face は顔に追従します</string>
@@ -974,10 +972,7 @@
 <string name="hint_auto_upscale">保持する前に結果を拡大します。上の画像は拡大前のままです</string>
 <string name="hint_upscale_scale">どれだけ大きくするか。4096 px を超える画像は、収まる最大のサイズになります</string>
 <string name="hint_video_prompt">何を動かすか</string>
-<string name="hint_seed_first_frame">0 = 実行のたびに新しい最初のフレームになります。ノードに表示されたシードを入力すると、そのフレームに戻ります。</string>
 <string name="hint_encoding_noise_clip">クリップのシードではなく、エンコード時のノイズです。結果への影響はわずかなので、固定したままにしてください。重要なのはサンプルノードのシードです。</string>
-<string name="hint_seed_clip_that_one">0 = 実行のたびに新しいクリップになります。ノードに表示されたシードを入力すると、そのクリップに戻ります。</string>
-<string name="hint_seed_clip">0 = 実行のたびに新しいクリップになります。ノードに表示されたシードを入力すると戻ります。</string>
 <string name="hint_video_upscale">QuickSRNet で 1024x640 へ2倍に拡大します。オフの場合は 512x320 でレンダリングし、少し速くなります。</string>
 <string name="hint_video_save">MP4 を Movies/Nightmare に書き出します。アプリのキャッシュより長く残ります</string>
 <string name="flow_txt2img_name">テキストから画像</string>
@@ -1012,6 +1007,7 @@
 <string name="flow_i2v_about">画像をクリップの最初のフレームにして、プロンプトの指定どおりに動かします。デフォルトは Wan 2.2 Turbo です。速さを求めるなら動画ノードで Neodragon を選んでください。</string>
 <string name="flow_i2v_about_gen1">画像を短いクリップの最初のフレームにして、プロンプトの指定どおりに Wan 2.2 Turbo で動かします。</string>
 <string name="hint_wan_seconds">クリップの長さ（秒）で、各秒24フレームです。0 にすると静止画1枚になります。480p で5秒だと、8 Elite で約3分かかります。</string>
+<string name="hint_wan_seconds_short">480p で5秒：8 Elite で約3分。</string>
 <string name="hint_wan_seconds_gen1">クリップの長さ（秒）で、1秒あたり24フレームです。短いほど早く終わります。</string>
 <string name="hint_wan_size">推奨: 1280x704 または 704x1280。Wan 2.2 が想定しているサイズです。832x480 または 480x832 は約3倍速いですが、柔らかく見えたり歪んだりすることがあります。1280x704 分のピクセル数までの任意の形が使え、超えるともう一方の辺が縮みます。8 Gen 2 と 7+ Gen 3 では最大 832x480 です。</string>
 <string name="hint_wan14_size">推奨: 顔や細部には 1280x720 または 720x1280（8 Elite で1秒に約12分）。まず試すなら 832x480 または 480x832（1秒に約5分）ですが、顔は柔らかくなります。1280x720 分のピクセル数までの任意の形が使え、超えるともう一方の辺が縮みます。</string>
@@ -1284,7 +1280,7 @@
 <string name="api_title">API</string>
 <string name="api_note">同じ Wi-Fi や tailnet 上の別のデバイスから、あなたのフローを実行できます：スクリプト、デスクトップアプリ、AI エージェントなど。/info 以外のすべての呼び出しには、下のトークンが必要です。</string>
 <string name="api_switch">ローカルネットワークで待ち受ける</string>
-<string name="api_switch_hint">ポート %1$d。デフォルトはオフです。待ち受け中は通知が表示されます。</string>
+<string name="api_switch_hint">ポート %1$d。オンの間は通知が表示されます。</string>
 <string name="api_token_label">トークン（Authorization: Bearer … として送信）</string>
 <string name="api_copy">トークンをコピー</string>
 <string name="api_cors">ブラウザページからのアクセスを許可</string>
@@ -1299,6 +1295,7 @@
 <string name="delete_busy_rendering">API またはエージェントが描画中です。描画が終わってから削除してください</string>
 <string name="agent_title">チャット</string>
 <string name="agent_note">エージェントは、あなた自身のキーで使う AI モデルです。インストール済みの内容を読み取り、フローを選び、プロンプトを書いて、ここで実行します。あなたのメッセージとツールの応答は、選んだプロバイダーに送信されます。画像は端末の外に出ません。LoRA やチェックポイントの設定を探すときは、検索語が CivitAI または Hugging Face に送信されます。</string>
+<string name="agent_note_short">メッセージはプロバイダーへ、画像は端末の外に出ません。</string>
 <string name="agent_provider">プロバイダー</string>
 <string name="agent_base_url">アドレス（OpenAI 互換、/v1 で終わるもの）</string>
 <string name="agent_openrouter_credits">OpenRouter：このキーはこのモデルのクレジットを使い切りました。openrouter.ai/settings/credits でクレジットを追加するか、無料モデル（名前に :free が付きます）を選んでください。</string>
@@ -1395,7 +1392,7 @@
 <string name="draw_on_picture">描く</string>
 <string name="draw_blank">白紙ページ</string>
 <string name="swap_flow">フローを切り替え</string>
-<string name="swap_flow_note">このモデルの別のフローを開きます。プロンプト、シード、サイズ、LoRA、画像は引き継がれます。</string>
+<string name="swap_flow_note">プロンプト、設定、画像は引き継がれます。</string>
 <string name="swap_flow_current">現在開いています</string>
 <string name="remove_input">入力を削除</string>
 <string name="remove_input_title">テキストから画像に戻しますか？</string>
@@ -1461,7 +1458,6 @@
 <string name="settings_models">モデル</string>
 <string name="settings_results">結果</string>
 <string name="share_title">共有</string>
-<string name="share_note">共有する画像に何を添えるかです。</string>
 <string name="prompt_expand">全画面で編集</string>
 <string name="prompt_expand_done">完了</string>
 <string name="cutout_save">切り抜きを保存</string>
@@ -1472,10 +1468,10 @@
 <string name="tag_autocomplete">タグ補完</string>
 <string name="tag_autocomplete_hint">入力中にプロンプト欄の下にタグ候補を表示します</string>
 <string name="tag_dictionary">タグ辞書</string>
-<string name="tag_dictionary_none">未インストールです。Danbooru のタグリスト（3.4 MB）をダウンロードするか、tag,category,count,aliases 形式の CSV をインポートしてください。</string>
+<string name="tag_dictionary_none">未インストールです。ダウンロード（3.4 MB）するか、CSV をインポートしてください。</string>
 <string name="tag_dictionary_status">%1$s · タグ %2$d 件</string>
 <string name="tag_translation">翻訳辞書（任意）</string>
-<string name="tag_translation_none">未インポートです。tag,translation 形式の CSV があれば、自分の言語で入力してタグを探せます。</string>
+<string name="tag_translation_none">未インポートです。自分の言語でタグを探せます。</string>
 <string name="tag_translation_status">%1$s · %2$d 件</string>
 <string name="tag_import">CSV をインポート</string>
 <string name="tag_replace">置き換え</string>
@@ -1490,8 +1486,6 @@
 <string name="video_model_neodragon">Neodragon</string>
 <string name="video_model_wan14">Wan 2.2 14B</string>
 <string name="video_model_nsfw13">NSFW Wan 1.3B</string>
-<string name="hint_video_model">Wan 2.2 Turbo は見た目がずっと良く、数分かかります。Wan 2.2 14B（画像から動画）は最高品質で最も遅いです。NSFW Wan 1.3B（テキストから動画）はアダルトコンテンツ向けのコミュニティモデルです。MiniMax H3 は音・セリフ・音楽付きでクリップを作ります（テキストから動画、または画像から動画）。Neodragon は最速で、2 秒を約 30 秒で作ります</string>
-<string name="hint_video_model_no_neodragon">Wan 2.2 Turbo は数分かかります。Wan 2.2 14B（画像から動画）は最高品質で最も遅いです。NSFW Wan 1.3B（テキストから動画）はアダルトコンテンツ向けのコミュニティモデルです。MiniMax H3 は音・セリフ・音楽付きでクリップを作ります（テキストから動画、または画像から動画）</string>
 <string name="flow_motion_name">モーション転送</string>
 <string name="flow_motion_about">選んだ動画のようにあなたの画像が動きます：Wan 2.2 Fun Control で、そのポーズをフレームごとに再現します。</string>
 <string name="video_in_none">動画が選ばれていません</string>
@@ -1501,7 +1495,6 @@
 <string name="pick_copying">ファイルをアプリにコピー中</string>
 <string name="video_in_choose">動画を選ぶ</string>
 <string name="video_in_clear">動画を外す</string>
-<string name="hint_motion_mode">動画を動きに変える方法：Pose は全身・手・顔を読み取ります（DWPose）。As is は、すでにあるポーズ動画や深度動画を使います</string>
 <string name="wan_motion_pose">Pose</string>
 <string name="wan_motion_as_is">As is</string>
 <string name="cd_info_about">%1$s の説明</string>
@@ -1511,15 +1504,15 @@
 <string name="motion_info_as_is">すでに制御用動画になっているもの向け：別のアプリで作ったポーズの骨格や深度マップ。そのフレームがそのまま入ります。通常の動画ではうまくいきません。</string>
 <string name="motion_info_note">Pose には Pose Detector と Whole-body pose（モデル → ツール）が必要です。</string>
 <string name="driving_tab">動画</string>
-<string name="driving_none">Video ノードを \"control\" につないで動画を選んでください：その動きがあなたの画像の動きになります。</string>
+<string name="driving_none">Video ノードを \"control\" につないでください。</string>
 <string name="driving_reading">動画を読み込んでいます…</string>
 <string name="driving_unreadable">この端末ではその動画を読めません。Video ノードで別の動画を選んでください。</string>
 <string name="driving_window">動画の範囲</string>
 <string name="driving_window_value">%1$.1f 秒から %2$.1f 秒：%3$.1f 秒のクリップ、%4$d フレーム</string>
-<string name="driving_window_hint">どちらかの端をドラッグしてください。選んだ範囲がクリップの長さになります（最大 30 秒）。</string>
+<string name="driving_window_hint">どちらかの端をドラッグしてください。最大 30 秒。</string>
 <string name="driving_crop_note">ボックスはその範囲の最初のフレーム上に描かれ、クリップの形で、すべてのフレームを同じように切り取ります。</string>
-<string name="driving_follow_note">「人物を追う」がオンです：切り取りはすべてのフレームで人物に合わせて動くため、このボックスは使われません。手動で切り取るには、ノードの設定でオフにしてください。</string>
-<string name="driving_parts">%1$d 個のパートで作成され、各パートは前のパートの終わりから始まります。</string>
+<string name="driving_follow_note">「人物を追う」がオンです：切り取りの設定は不要です。</string>
+<string name="driving_parts">つながった %1$d 個のパートで作成されます。</string>
 <string name="lora_model_family">モデル</string>
 <string name="lora_folder">フォルダ</string>
 <string name="lora_folder_none">なし</string>
@@ -1541,8 +1534,11 @@
 <string name="import_add_cd">モデルをインポート</string>
 <string name="import_body">ファイルを選ぶと、アプリがそれが何かを判別します。</string>
 <string name="import_kind_file">CivitAI または Hugging Face から入手したチェックポイントファイル（.safetensors または .gguf）：Anima、FLUX.2、FLUX.3、Z-Image、Qwen Image、Krea 2、MOSS-Image、Fibo 2.0。そのまま使用でき、変換は不要です。</string>
+<string name="import_kind_file_short">チェックポイント：.safetensors または .gguf</string>
 <string name="import_kind_zip">変換済みの zip：SD 1.5、SDXL、Anima のいずれかを、PC または npuforge で NPU 用に変換したものです。</string>
+<string name="import_kind_zip_short">変換済みの zip：SD 1.5、SDXL、Anima</string>
 <string name="import_kind_upscaler">アップスケーラー：ESRGAN の .pth または .safetensors、あるいは NPU 用に変換した .bin です。</string>
+<string name="import_kind_upscaler_short">アップスケーラー：.pth、.safetensors、.bin</string>
 <string name="import_choose_file">ファイルを選択</string>
 <string name="import_other_upscaler">それはアプリが実行できない種類のアップスケーラーです（DAT、SwinIR など）。このアプリは ESRGAN アップスケーラーを .pth または .safetensors で実行します。</string>
 <string name="flow_no_npu_route">%1$s には Snapdragon NPU がありません。このフローは、インポートした SDXL MNN モデルで実行されます。</string>
@@ -1608,7 +1604,7 @@
 <string name="face_edit_done">完了</string>
 <string name="face_edit_nothing_changed">まだ変更されていません。画像をタップして顔を編集してください。</string>
 <string name="animate_driver_title">ドライビング動画</string>
-<string name="animate_driver_none">Video ノードを \"driver\" に接続し、顔のある動画を選んでください：ポートレートがその動きに合わせて動きます。</string>
+<string name="animate_driver_none">顔のある Video ノードを \"driver\" に接続してください。</string>
 <string name="face_edit_group_eyes">目</string>
 <string name="face_edit_group_mouth">口</string>
 <string name="face_edit_group_head">頭</string>
@@ -1633,7 +1629,7 @@
 <!-- review fixes (2026-10-22): canvas, inspector, ui -->
 <string name="inspector_sweep_count">個数：%1$d</string>
 <string name="inspector_sweep_seeds">%1$d 回実行し、それぞれ新しいランダムシードを使います</string>
-<string name="inspector_sweep_prompts_note">1 行に 1 つのプロンプト、最大 %1$d 個。画像ごとに次のプロンプトを使い、ノードのほかの設定はそのままです。</string>
+<string name="inspector_sweep_prompts_note">1 行に 1 つのプロンプト、最大 %1$d 個。</string>
 <string name="inspector_sweep_prompts">%1$d 回の実行、プロンプトごとに 1 回</string>
 <string name="output_auto_upscale_on">この出力はすでにすべての生成結果を拡大します。選択するには自動アップスケールをオフにしてください</string>
 <string name="inspector_sweep_this">この設定をバッチ処理</string>
@@ -1658,7 +1654,7 @@
 <string name="clip_cd_seek">クリップの再生位置</string>
 <string name="clip_frame_failed">このフレームは保存できませんでした</string>
 <string name="theme_black">ブラック (AMOLED)</string>
-<string name="theme_black_note">完全な黒の背景によるダークテーマ：OLED 画面で電力を節約できます</string>
+<string name="theme_black_note">完全な黒の背景、OLED 画面向け</string>
 <string name="accent_title">アクセントカラー</string>
 <string name="accent_note">ボタン、ハイライト、選択中のノードの色です。ノードやモデルの色は変わりません。</string>
 <string name="accent_violet">バイオレット</string>
@@ -1677,7 +1673,9 @@
 <string name="sampling_cfg_value">CFG %1$s</string>
 <string name="sampling_shift_value">シフト %1$s</string>
 <string name="hint_wan14_seconds">クリップの長さ（秒）で、各秒は16フレームです。1〜3秒。720x1280 で1秒の生成には 8 Elite で約12分かかります。さらに、秒数が増えるほど1秒あたりの時間は長くなります：720p で3秒だと1時間かかることがあります。</string>
+<string name="hint_wan14_seconds_short">720x1280 で1秒：8 Elite で約12分。</string>
 <string name="hint_wan13_seconds">クリップの長さ（秒）で、各秒は16フレームです。0〜5秒で、0 は静止画です。832x480 で2秒の生成には 8 Elite で約2分かかります。さらに、秒数が増えるほど1秒あたりの時間は長くなります。</string>
+<string name="hint_wan13_seconds_short">832x480 で2秒：8 Elite で約2分。</string>
 <string name="knob_smooth">スムーズモーション</string>
 <string name="knob_motion_fps">フレームレート</string>
 <string name="hint_motion_fps">ドライビング動画を読み取る頻度です。24 は Wan 自体のレートで、最もきれいに見えます。12 と 8 は速くなりますが動きの刻みが大きくなります：スムーズモーションがその間を補完します。</string>
@@ -1701,6 +1699,7 @@
 <string name="knob_part_prompts">パートプロンプト</string>
 <string name="knob_keep_colours">色を保持</string>
 <string name="hint_wan_parts">最大10個のパートで長いクリップを作ります。各パートは「秒数」と同じ長さで、前のパートの最終フレームから始まります。各パートの生成にはクリップ1本分と同じ時間がかかります。</string>
+<string name="hint_wan_parts_short">各パートにクリップ1本分の時間がかかります。</string>
 <string name="hint_wan_part_prompts">パート2以降で起こることを、パートごとに1行ずつ書きます。空行または行が無い場合は前のパートを繰り返します；パート1はプロンプトノードを使います。</string>
 <string name="hint_wan_keep_colours">クリップを最初のフレームの色に合わせるため、徐々に暗くなったり赤くなったりしません。明るさが変化する想定のクリップではオフにしてください。</string>
 <string name="run_smooth_chip">スムーズモーションには Snapdragon 8 Gen 3 以降が必要です。クリップは %1$s fps のままです</string>
@@ -1733,7 +1732,7 @@
 <string name="snapref_two">2人</string>
 <string name="snapref_one_hint">2人: 画像をもう1枚追加し、1枚に1人ずつ。</string>
 <string name="snapref_two_hint">1枚の画像に1人ずつ。プロンプトには誰がいるか (1girl, 1boy または 2girls) と立ち位置を書き、「solo」は外してください。服装は混ざることがあるため、書いておいてください。</string>
-<string name="wan_follow_picture">クリップはあなたの画像の形状になります；ここではピクセル数を設定します（手早く試すなら 832x480 相当、顔をシャープにするなら 1280x720 相当）。</string>
+<string name="wan_follow_picture">クリップはあなたの画像の形状になります。</string>
 <!-- MiniMax H3 (npu/H3Node.kt), video with sound -->
 <string name="video_model_h3">MiniMax H3（音声付き）</string>
 <string name="h3_about">音声付き動画：音声、効果音、音楽を、MiniMax H3 (4 ステップ) が画像と一緒に生成します。プロンプトから、またはあなたの写真を最初のフレームとして生成できます。8 Elite では 384x384 で3秒に約6分、832x480 で約13分かかります。8 Gen 3 以降、RAM 12 GB が必要です。ダウンロードは 17.5 GB で、Krea 2 をインストール済みの場合はその 2.4 GB のテキストエンコーダが共有されます。MiniMax H3 Community License：欧州連合、英国、韓国、米国では使用できません。Wi-Fi をご利用ください。</string>
@@ -1741,7 +1740,7 @@
 <string name="update">更新</string>
 <string name="phase_waiting_render">生成の終了を待っています</string>
 <string name="h3_ref_about">あなたの画像の被写体を新しいシーンに保つ音声付き動画：画像を MiniMax H3 ノードの reference に接続し、何が起こるかを記述してください。MiniMax H3 の参照モデル (Ref2VA, 4 ステップ) で、必要なファイルはすべて自分でダウンロードし、MiniMax H3 がインストール済みならそのファイルを共有します。一度に1パートまでで、最初のフレームと参照画像の両方は使えません。2 GB の LoRA が実行のたびに乗るため、通常の MiniMax H3 より約1.5〜2.5倍遅くなります：あなたの被写体を新しいシーンに保ちたい場合にのみ使用してください（384x384 で1.6秒のクリップは 8 Elite で約8分かかります。参照なしでは約3分です）。</string>
-<string name="h3_ref_slower">参照画像が接続されています：このクリップは MiniMax H3 Reference で実行され、通常の MiniMax H3 より約1.5〜2.5倍遅くなります（2 GB の LoRA が実行のたびに乗ります）。速いクリップにするには参照画像の接続を外してください。</string>
+<string name="h3_ref_slower">参照画像あり：約1.5〜2.5倍遅くなります。</string>
 <string name="mb_powered_h3">Powered by MiniMax H3</string>
 <string name="licence_h3_title">MiniMax H3 Community License</string>
 <string name="licence_h3_terms">MiniMax H3 は MiniMax が作成し、MiniMax H3 Community License のもとで共有されています。ダウンロードすると、そのライセンスに同意したことになります。要点は次のとおりです：\n\n• 欧州連合、英国、韓国、米国での使用は対象外です。そこではダウンロードも使用もしないでください。\n• これで作成して公開するものには、AI で作成されたことを明記しなければなりません。\n• そのクリップを他の AI モデルの学習や改善に使うことはできません。\n• その利用ポリシーが適用されます：違法または有害なものは禁止です。\n\nNightmare は、このモデルを使用する箇所に \"Powered by MiniMax H3\" と表示します。</string>
@@ -1752,24 +1751,23 @@
 <string name="licence_accept">同意してダウンロード</string>
 <string name="hint_h3_size">384x384 が最速です。最大で 768x1344 相当のピクセル数まで；サイズが大きいほど収まる秒数は少なくなります（下の注記に条件が書かれています）。384 未満にはしないでください：小さいクリップは色が失われます。</string>
 <string name="hint_h3_seconds">クリップの長さ（秒）で、H3 独自の刻みです：0.9〜5.2秒（24 fps で22〜124フレーム）。8 Elite 以降では、384x384 以下なら 10.1秒にもできます。384x384 で3.0秒の生成には 8 Elite で約6分かかります；サイズが大きいほど、最長のクリップは短くなります。</string>
+<string name="hint_h3_seconds_short">384x384 で3秒：8 Elite で約6分。</string>
 <string name="hint_prompt_h3">MiniMax H3 は、例のようにプロンプトをセクションで読み取ります：subject_definitions（画面に映る人物とその声：S1 is a woman in her thirties with a calm, low voice）、detailed_description（シーン、カメラ、長さ、そして発話される言葉を &lt;d&gt;[English] Hello there.&lt;/d&gt; のように記述。言語は問いません）、overall_soundscape（音：rain on the window）、non_diegetic_music（BGM。無しの場合は N/A）。セクションを省略するには N/A と書きます。1行だけのシンプルなプロンプトでも機能しますが、その場合はセリフも音楽もありません。</string>
 <!-- Heat on a video render (BatteryHeat.kt) -->
 <string name="heat_title">発熱</string>
-<string name="heat_note">動画の生成ではスマホのプロセッサが数分間忙しく働き、端末が熱くなります。チップは自身を保護しますが、バッテリーはそうではなく、約 45 °C を超える熱はバッテリーの劣化を早めます。バッテリーが温かいと、実行ログで警告されます。</string>
 <string name="heat_pause">バッテリーが熱いときは動画を一時停止</string>
 <string name="heat_pause_hint">動画の生成は、バッテリーが下の温度に達するとステップの合間に待機し、5 °C 冷めると再開します。暖かい部屋では遅くなりますが、バッテリーには優しくなります。クリップが数秒で終わる Neodragon は対象外です。</string>
 <string name="heat_pause_at">一時停止の温度</string>
 <string name="heat_pause_at_hint">40 °C はバッテリーに最も優しく、停止は最も多くなります。50 °C は停止が最も少なく、45 °C を超えるとバッテリーの劣化が早まります。</string>
 <string name="gpu_title">GPU</string>
-<string name="gpu_note">NPU で DiT モデルを実行できない端末向け、およびグラフィックスチップを試したい方向けです。</string>
 <string name="dit_v69_npu">Anima、MOSS、Wan を NPU で実行 (HexAnima カーネル)</string>
 <string name="dit_v69_npu_hint">このチップでは Anima、MOSS-Image、Wan 2.2 Turbo を HexAnima のカーネルで NPU 実行します。初回に 40 MB をダウンロードし、モデルごとに一度だけ変換済み重みを作成します(Anima は約 2.5 GB、Wan は 5.1 GB、MOSS-Image は 12 GB で元のファイルも残ります)。画像のデコードも NPU で行います。画像の生成に失敗した場合、アプリはこの設定をオフにし、次回の実行では GPU または CPU を使います。Wan はこの設定がオンのときだけ、このチップで動作します。他の DiT モデルは GPU または CPU で実行されます。</string>
+<string name="dit_v69_npu_hint_short">40 MB のダウンロード、その後モデルごとに 2.5〜12 GB。</string>
 <string name="dit_gpu">DiT モデルで GPU を使用</string>
 <string name="dit_gpu_hint">FLUX.2 Klein 4B を、NPU の代わりにグラフィックスチップ (Adreno) で生成します。8 Gen 2 より古い端末では、この設定にかかわらず Klein 4B に GPU を使います：そこでは CPU の代わりとなり、CPU では1枚に最大20分かかりました。2つ目のエンジン (23 MB) と Q4_0 モデルのダウンロードが必要です。動作する NPU よりは遅いですが、生成中も画面は応答し続けます。8s Gen 3、8s Gen 4、7 Gen 4 では、FLUX.2 Klein 4B はモデルの「実行先」で GPU を選ばない限り NPU を使います。</string>
 <string name="dit_taesd">高速デコーダ</string>
 <string name="dit_taesd_hint">完成した画像を、小さなデコーダで 1024x1024 でも約15秒でピクセルに変換します。完全なデコーダに近い品質です。GPU で動くモデルと、8s Gen 3 / 8s Gen 4 / 7 Gen 4 の Z-Image、Anima、Qwen Image 2.1 Turbo が対象です。オフの場合はモデルの完全なデコーダを使い、そちらは数分かかります。</string>
 <string name="speed_title">速度</string>
-<string name="speed_note">少しのディテールと引き換えに、生成を短くします。</string>
 <string name="dit_spectrum">一部のステップを予測 (Anima、MOSS-Image、8 ステップ以上)</string>
 <string name="dit_spectrum_hint">最初の4ステップの後、一部のステップは実行せずにそれまでの結果から予測します。約15〜30パーセント速くなり、同じ画像が少し柔らかくなります。8 ステップ未満の生成は変わりません。</string>
 <string name="run_heat_start">このクリップの開始前、バッテリーは %1$s °C です。長い動画生成は端末を熱くし、熱はバッテリーを劣化させます：充電器から外し、日光を避け、手に持って熱いと感じたら中止してください。設定 → パフォーマンス で、バッテリーが熱い間は生成を一時停止できます</string>
@@ -1814,7 +1812,6 @@
 <string name="layout_clear">クリア</string>
 <string name="layout_clear_title">レイアウトをクリアしますか？</string>
 <string name="layout_clear_body">%1$d 個のボックスと、その内容がすべて削除されます。プロンプトは保持されます。</string>
-<string name="layout_box_hint">ボックス %1$d の中身：種類と見た目。画像のその部分のプロンプトに書き込まれます。</string>
 <string name="layout_box_title">ボックス %1$d</string>
 <string name="layout_delete_box">ボックス %1$d を削除</string>
 <string name="layout_kind">種類</string>
@@ -1827,7 +1824,6 @@
 <string name="dit_area_too_big">%1$dx%2$d は、このモデルが端末でレンダリングできる大きさを超えています。形は自由ですが、合計 %3$dx%4$d ピクセル以内にしてください：3840x2160（4K）なら収まります。</string>
     <string name="full_log">ログ全体</string>
     <string name="filter_title">コンテンツフィルター</string>
-    <string name="filter_note">表示や保存の前に、ヌードを含む結果を隠します。</string>
     <string name="filter_switch">ヌードをフィルター</string>
     <string name="filter_switch_hint">すべての画像と動画を端末上で確認します。フィルターに引っかかった結果は、説明付きで実行を止めます。</string>
     <string name="filter_about">コンテンツフィルター用に、各結果のヌード度を端末上で判定します（OpenNSFW2、MIT、Yahoo の open_nsfw に基づく）。</string>
@@ -1849,10 +1845,8 @@
     <string name="run_on_recommended">（おすすめ）</string>
     <string name="run_on_auto_detail">アプリが決めます。この端末では: %1$s。</string>
     <string name="run_on_npu_detail">Snapdragon の NPU。</string>
-    <string name="run_on_auto_int8_detail">アプリが決めます。この端末では: %1$s。16ビットより速く、同じシードでも画像が少し変わります。16ビットにするには NPU を選んでください。</string>
-    <string name="run_on_npu_16bit_detail">Snapdragon の NPU（16ビット）。INT8 より遅く、同じシードでも画像が少し変わります。</string>
-    <string name="run_on_auto_int8_video_detail">アプリが決めます。この端末では: %1$s。16ビットより速く、同じシードでもクリップが少し変わります。16ビットにするには NPU を選んでください。</string>
-    <string name="run_on_npu_16bit_video_detail">Snapdragon の NPU（16ビット）。INT8 より遅く、同じシードでもクリップが少し変わります。</string>
+    <string name="run_on_auto_int8_detail">この端末では: %1$s。16ビットより速いです。</string>
+    <string name="run_on_npu_16bit_detail">16ビット。INT8 より遅いです。</string>
     <string name="run_on_int8">NPU、高速 (INT8)</string>
     <string name="run_on_int8_detail">より速くなります。同じシードでも画像が少し変わります。</string>
     <string name="run_on_int8_video_detail">大きいクリップで速くなります。同じシードでもクリップが少し変わります。</string>
@@ -1880,16 +1874,16 @@
     <string name="notification_exit">終了</string>
     <!-- Music (ACE-Step 1.5) -->
 <string name="hint_prompt_wan_t2v">背景と光も書くか、✨ をタップしてください。</string>
-<string name="hint_prompt_music">曲のスタイル：ジャンル、楽器、声、雰囲気、テンポ。歌詞は「音楽」ノードに書きます</string>
-<string name="hint_negative_music">「音楽」では使われません</string>
+<string name="hint_prompt_music">曲のスタイル。歌詞は「音楽」ノードに書きます。</string>
     <string name="knob_lyrics">歌詞</string>
     <string name="knob_bpm">テンポ (BPM)</string>
     <string name="knob_key">キー</string>
     <string name="hint_music_lyrics">歌う歌詞を1行ずつ。[Verse] や [Chorus] などのセクション指定が役立ちます。空欄ならインストゥルメンタルになります。</string>
+    <string name="hint_music_lyrics_short">1行ずつ。空欄ならインストゥルメンタル。</string>
     <string name="hint_music_seconds">曲の長さ。8 Eliteで30秒の曲は、ACE-Step 1.5なら約1分、YuE2やACE-Music V1 Flashなら約2分でできます。長い曲ほど、その分時間がかかります。</string>
+    <string name="hint_music_seconds_short">8 Elite で30秒の曲に約1〜2分。</string>
     <string name="hint_music_bpm">テンポ（1分あたりの拍数、30〜300）。0ならモデルが決めます。</string>
     <string name="hint_music_key">曲のキー。auto なら説明に合わせてモデルが決めます。</string>
-    <string name="hint_music_seed">0なら毎回新しい曲。数字を固定すると同じ曲をもう一度作れます。</string>
     <string name="flow_music_name">音楽</string>
     <string name="flow_music_about">スタイルの説明と歌詞から、ACE-Step 1.5 が端末上で曲を作ります。8 Elite で30秒の曲に約1分。</string>
     <string name="music_tool_label">音楽（ACE-Step 1.5）</string>
@@ -1899,7 +1893,6 @@
     <string name="music_cpu_only">この端末では CPU で動きます。曲の生成に時間がかかります。</string>
     <string name="music_not_here">この端末では動きません。チップの NPU が音を正しく計算できないためです。ACE-Step 1.5 は動きます。</string>
     <string name="mb_kind_music">音楽</string>
-    <string name="music_note">説明と歌詞から曲を作るモデルです。NPU で動きます。「使う」で音楽フローが開きます。</string>
     <string name="models_delete_music_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。音楽フローは再度要求します。</string>
     <string name="knob_planner">プランナー</string>
     <string name="knob_mp3">MP3 でも保存</string>
@@ -1908,11 +1901,10 @@
     <string name="hint_music_mp3">曲を MP3 ファイルとして端末の Music/Nightmare にも保存します。</string>
     <string name="material3_label">Material 3 スタイル</string>
     <string name="material3_hint">Google の Material Design 3 の見た目：丸いボタン、端末のフォント、Android 12 以降では壁紙の色。上のアクセントカラーの代わりになります。</string>
-    <string name="hint_music_model">音楽モデル。ACE-Step 1.5 XL：より豊かな曲、別途 5.3 GB、遅め。YuE2 3B：別の声とスタイル、別途 4.3 GB、さらに遅め。ACE-Music V1 Flash：テンポ、キー、構成を自分で決める、別途 4.9 GB。</string>
     <string name="music_xl_about">音楽用の大きな ACE-Step 1.5（XL turbo、MIT）：より厚みと細部のある曲。生成は遅めです。追加モデルで、上の ACE-Step 1.5 のテキストエンコーダ、音声デコーダ、プランナーを使います。「音楽」ノードのモデルで選びます。</string>
     <string name="jump_to_result">結果に戻る</string>
     <string name="mb_kind_mrj">Mr.J</string>
-    <string name="mrj_note">Mr.J（Fancy AI）が端末の NPU 向けに作ったモデル：Q4_0 GGUF の DiT、SD 1.5 と SDXL のビルド、アップスケーラー。一覧は彼の Hugging Face から直接読み込みます。それぞれインポートとして入り、各ファミリーに表示されます。</string>
+    <string name="mrj_note">Mr.J のモデル。一覧は彼の Hugging Face から直接読み込みます。</string>
     <string name="mrj_loading">Mr.J の一覧を読み込み中…</string>
     <string name="mrj_failed">一覧を読み込めませんでした：%1$s</string>
     <string name="mrj_stale">一覧を更新できなかったため、前回読み込んだ一覧を表示しています。</string>
@@ -1936,12 +1928,13 @@
     <string name="music_import_about">GGUF ファイルからインポートした %1$s 用の音楽モデル。「音楽」ノードのモデルで選びます。</string>
     <string name="music_import_delete_body">%1$d MB を解放します。再び使うには、ファイルをもう一度インポートします。</string>
     <string name="import_kind_music">音楽モデル：ACE-Step 1.5 の DiT または YuE2 の GGUF。「音楽」タブに入ります。</string>
+    <string name="import_kind_music_short">音楽モデル：ACE-Step 1.5 または YuE2</string>
     <string name="hint_music_score">YuE2 のみ：YuE2 が書く代わりに歌わせる ABC 記譜の楽譜。空のまま実行すると、書いた楽譜が実行ログに出ます。ここにコピーし、音符やコードを変えて再実行します。</string>
     <string name="knob_score">楽譜（ABC）</string>
     <string name="music_cover_about">YuE2 のカバー用：SheetSage2（m-a-p、CC BY-NC 4.0）が MERT-v2 音声エンコーダで、選んだ曲を楽譜にします。曲は「音楽」ノードのカバーで選びます。</string>
     <string name="music_cover_title">カバー（YuE2）</string>
     <string name="music_cover_choose">曲を選ぶ</string>
-    <string name="music_cover_none">曲なし。YuE2 が自分でメロディを書きます。曲を選ぶと、そのメロディで歌詞を歌います。</string>
+    <string name="music_cover_none">曲なし：YuE2 が自分でメロディを書きます。</string>
     <string name="music_cover_clear">カバーの曲を外す</string>
     <string name="music_cover_unreadable">この音声ファイルを読み込めませんでした: %1$s。MP3、M4A、OGG、FLAC、WAV をお試しください。</string>
     <string name="music_cover_no_space">スマホの空き容量が足りないため、この曲を読み込めませんでした。</string>
@@ -1954,7 +1947,7 @@
     <plurals name="upscale_batch_title">
         <item quantity="other">%1$d 枚の画像をアップスケール</item>
     </plurals>
-    <string name="upscale_batch_body">1 枚ずつ順に処理し、それぞれ新しい項目として保持します。元の画像は残ります。クリップと、その倍率では大きすぎる画像はスキップされます。キャンセルで停止できます。</string>
+    <string name="upscale_batch_body">それぞれ新しい項目として保持し、元の画像は残ります。</string>
     <string name="upscale_model_using">使用中：%1$s</string>
     <string name="upscale_cd_choose_model">%1$s のモデルを選ぶ</string>
 <string name="fold_expanded">展開済み</string>
@@ -1997,7 +1990,7 @@
     <string name="mode_full">フル</string>
     <string name="mode_full_detail">高速化 LoRA なし、25ステップ。ネガティブプロンプトが効きます。ほかよりずっと遅くなります。</string>
     <string name="mode_fast">4ステップ、Fast</string>
-    <string name="mode_fast_detail" formatted="false">4ステップより約 10 % 速く、専用のファイルを使います。同じシードでも細部が少し変わります。</string>
+    <string name="mode_fast_detail" formatted="false">約 10 % 速く、専用のファイルを使います。</string>
     <string name="mb_tool_kind">カテゴリ：%1$s</string>
     <string name="mb_all_tools">すべてのツール</string>
     <string name="mb_tools_reference">参照画像</string>
@@ -2012,4 +2005,10 @@
     <string name="h3_terms">欧州連合、英国、韓国、米国では使用できません。</string>
     <string name="parser_about">写真の服、顔、髪、靴、バッグを名前で選択し、新しい写真にも自動で適用します。マスクエディタで「自動マスクを有効化」をオンにしてください。</string>
     <string name="describe_vlm_about">画像からプロンプトを、使うモデルが学習したスタイルで生成します。おかしく見える点をネガティブプロンプトとして書き出すこともできます：プロンプトの画像ボタンから使います。Qwen3-VL 4B（Apache 2.0）を NPU でオフライン実行します。</string>
+    <string name="hint_seed">0 = 実行のたびに新しい結果。ノードに表示されたシードを入力すると、同じものを再現できます。</string>
+    <string name="translation_title">プロンプトの翻訳</string>
+    <string name="ld_folder_title">Local Dream のフォルダ</string>
+    <string name="ultrafix_quality_label">品質用プロンプトを使う</string>
+    <string name="flow_h3ref_cost">8 Elite で1.6秒に約8分。</string>
+    <string name="terms_non_commercial">非商用利用のみ。</string>
 </resources>

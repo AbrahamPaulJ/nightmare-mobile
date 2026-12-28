@@ -1778,7 +1778,7 @@ fun UpscalePicker(
                     val upscalerAbout = u.spec.aboutRes?.let { stringResource(it) } ?: u.spec.about
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(upscalerLabel, color = MaterialTheme.colorScheme.onSurface)
+                            NameWithInfo(upscalerLabel, upscalerAbout)
                             // ⭐ GitHub #189: the model behind the button, as Settings names it.
                             if (u.slot != null) {
                                 Text(
@@ -1786,7 +1786,6 @@ fun UpscalePicker(
                                     style = NoteTextStyle, color = MaterialTheme.studio.accentText, maxLines = 1,
                                 )
                             }
-                            Text(upscalerAbout, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                         }
                         // ⭐ GitHub #189: a SPLIT button ([UpscaleSplitButton], the one the Output node's Upscale
                         // dialog draws too). The main part acts (Use, or the download).
@@ -1815,9 +1814,9 @@ fun UpscalePicker(
                 onUltraFix?.let { go ->
                     val big = width == null || height == null || minOf(width, height) >= 512
                     androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                    Text(stringResource(R.string.ultrafix_section), style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        stringResource(if (big) R.string.ultrafix_about else R.string.ultrafix_needs),
+                    NameWithInfo(stringResource(R.string.ultrafix_section), stringResource(R.string.ultrafix_about), style = MaterialTheme.typography.titleSmall)
+                    if (!big) Text(
+                        stringResource(R.string.ultrafix_needs),
                         style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     StudioOutlinedButton(onClick = go, enabled = big) { Text(stringResource(R.string.ultrafix_open)) }

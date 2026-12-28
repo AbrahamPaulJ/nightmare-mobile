@@ -284,6 +284,7 @@ internal fun OutputPostSetting(
         Chooser(
             label = w.name.localizedKnobLabel(),
             hint = w.localizedHint(),
+            note = w.localizedNote(),
             options = names,
             current = names.getOrNull(options.indexOf(current)) ?: current,
             onPick = { label -> onSet(options.getOrNull(names.indexOf(label)) ?: label) },
@@ -305,7 +306,7 @@ private fun OutputUpscalerButtons(
     buttons: com.abrah.nightmare.ui.UpscaleButtons,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(com.abrah.nightmare.ui.Space.s)) {
-        Text(w.name.localizedKnobLabel(), style = MaterialTheme.typography.bodyMedium)
+        com.abrah.nightmare.ui.NameWithInfo(w.name.localizedKnobLabel(), w.localizedHint(), small = true)
         for (u in buttons.rows) {
             val slot = u.slot ?: continue
             val shown = com.abrah.nightmare.UpscalerChoice.builtIn(slot)
@@ -325,7 +326,6 @@ private fun OutputUpscalerButtons(
                 )
             }
         }
-        w.localizedHint()?.let { Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
@@ -697,10 +697,8 @@ internal fun VideoModelChooser(node: com.abrah.nightmare.Node, onSetVideoModel: 
     val types = keys.associateWith { names.getValue(it) }
     Chooser(
         label = stringResource(R.string.video_model),
-        // ⭐ The hint names Neodragon only where Neodragon is offered.
-        hint = stringResource(
-            if (com.abrah.nightmare.npu.VideoGate.VIDEO_TYPE in keys) R.string.hint_video_model else R.string.hint_video_model_no_neodragon,
-        ),
+        // ⚠ No text under a Model dropdown (the user, 2026-12-28).
+        hint = null,
         options = types.values.toList(),
         current = types[node.type] ?: types.values.first(),
         onPick = { label -> types.entries.firstOrNull { it.value == label }?.let { onSetVideoModel(it.key) } },
@@ -882,20 +880,17 @@ internal fun LoraRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(
+            com.abrah.nightmare.ui.NameWithInfo(
                 if (why != null) stringResource(R.string.knob_locked, widget.name.localizedKnobLabel())
                 else widget.name.localizedKnobLabel(),
-                style = MaterialTheme.typography.bodyMedium,
+                widget.localizedHint(), small = true,
             )
             Text(
                 // ⚠⚠⚠ The REASON beats everything when the knob is locked — a
                 // row that still reads "adapters applied on top of this
                 // checkpoint" over a dead button is the lie the lock exists to
                 // stop.
-                // ⚠⚠ Otherwise the HINT when nothing is picked, not the word
-                // "None". The golden for this row showed it bare, and a bare row
-                // is where the old text field's one useful sentence went.
-                why ?: if (entries.isEmpty()) widget.localizedHint() ?: stringResource(R.string.inspector_none)
+                why ?: if (entries.isEmpty()) stringResource(R.string.inspector_none)
                 else com.abrah.nightmare.LoraSpec.summary(entries),
                 style = NoteTextStyle,
                 // ⚠ Not error red: a LOCKED knob is information, not a failure (`docs/UI.md` §8.5).
@@ -1021,11 +1016,13 @@ internal fun Chooser(
      * (Motion transfer's Mode, the user's call 2026-10-15). Null draws none.
      */
     onInfo: (() -> Unit)? = null,
+    /** ⭐ The short line that stays visible under the choices; [hint] is behind the (i). */
+    note: String? = null,
 ) {
     if (variesInLength || options.size > CHIP_LIMIT) {
-        ChoiceDropdown(label, hint, options, current, onPick, onInfo)
+        ChoiceDropdown(label, hint, options, current, onPick, onInfo, note)
     } else {
-        ChoiceRow(label, hint, options, current, onPick, onInfo)
+        ChoiceRow(label, hint, options, current, onPick, onInfo, note)
     }
 }
 
@@ -1058,6 +1055,7 @@ internal fun ChoiceDropdown(
     current: String,
     onPick: (String) -> Unit,
     onInfo: (() -> Unit)? = null,
+    note: String? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1068,7 +1066,7 @@ internal fun ChoiceDropdown(
             readOnly = true,
             label = { Text(label) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
-            supportingText = hint?.let {
+            supportingText = note?.let {
                 {
                     Text(
                         it,
@@ -1091,6 +1089,7 @@ internal fun ChoiceDropdown(
         }
     }
     onInfo?.let { ChoiceInfoButton(label, it) }
+    if (hint != null) com.abrah.nightmare.ui.InfoBubble(label, hint)
     }
 }
 
@@ -1126,8 +1125,6 @@ internal fun SliderRow(
     label: String? = null,
     /** Printed after the value: " °C". */
     unit: String = "",
-    /** ⭐ In a fold: the hint sits behind an (i) after the label ([com.abrah.nightmare.ui.InfoBubble]), not under the track. */
-    compact: Boolean = false,
 ) {
     val min = widget.min!!.toFloat()
     val max = widget.max!!.toFloat()
@@ -1179,7 +1176,7 @@ internal fun SliderRow(
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         com.abrah.nightmare.ui.NameWithInfo(
             "$name   $readout",
-            widget.localizedHint().takeIf { compact }, small = true,
+            widget.localizedHint(), small = true,
         )
         Slider(
             // ⭐ The thumb sits where the readout says, also for a number the run raises ([Widget.leastAboveZero]).
@@ -1206,7 +1203,7 @@ internal fun SliderRow(
             onValueChangeFinished = onCommit ?: {},
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = name; stateDescription = readout },
         )
-        if (!compact) widget.localizedHint()?.let {
+        widget.localizedNote()?.let {
             Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -1236,11 +1233,12 @@ internal fun ChoiceRow(
     current: String,
     onPick: (String) -> Unit,
     onInfo: (() -> Unit)? = null,
+    note: String? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         // ⚠ The same label style as a slider's (`bodyMedium`), not the hint's:
         // a knob's name reads alike whichever control draws it (§7.4).
-        Text(label, style = MaterialTheme.typography.bodyMedium)
+        com.abrah.nightmare.ui.NameWithInfo(label, hint, small = true)
         // ⭐ It wraps: scrolled sideways, the last choice was cut at 320 dp (Openpose), and nothing said there was more.
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (o in options) {
@@ -1258,7 +1256,7 @@ internal fun ChoiceRow(
             // ⭐ Right after the last choice ("As is" on Motion transfer).
             onInfo?.let { Box(Modifier.align(Alignment.CenterVertically)) { ChoiceInfoButton(label, it) } }
         }
-        hint?.let {
+        note?.let {
             Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -1685,15 +1683,10 @@ internal fun SwapFlowDialog(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                            Text(
+                            com.abrah.nightmare.ui.NameWithInfo(
                                 (r.labelRes?.let { stringResource(it) } ?: r.label) +
                                     if (f.current) "  ·  " + stringResource(R.string.swap_flow_current) else "",
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
                                 r.aboutOn()?.let { stringResource(it) } ?: r.about,
-                                style = NoteTextStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -2036,9 +2029,11 @@ internal fun BoolKnobRow(
     checked: Boolean,
     onChange: (Boolean) -> Unit,
     enabled: Boolean = true,
+    /** ⚠ Why it is locked, or its one short line: always visible, where [hint] is behind the (i). */
+    note: String? = null,
 ) {
     // ⭐ Violet Studio (2026-10-08): every bool is the shared switch row, label left, Switch right.
-    com.abrah.nightmare.ui.SwitchRow(label, hint, checked, onChange, enabled = enabled)
+    com.abrah.nightmare.ui.SwitchRow(label, hint, checked, onChange, enabled = enabled, note = note)
 }
 
 /**

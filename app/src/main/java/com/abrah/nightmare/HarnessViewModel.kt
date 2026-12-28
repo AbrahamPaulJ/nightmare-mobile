@@ -1192,7 +1192,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 ?: cg.nodes.firstOrNull { it.type == "core.prompt" }?.id
             if (promptId != null) {
                 pp["prompt"]?.takeIf { it.isNotBlank() }?.let { s = s.setParam(promptId, "prompt", it); carried += "prompt" }
-                pp["negative"]?.takeIf { it.isNotBlank() }?.let { s = s.setParam(promptId, "negative", it); carried += "negative" }
+                pp["negative"]?.takeIf { it.isNotBlank() && !NegativePrompt.neverReads(src) }?.let { s = s.setParam(promptId, "negative", it); carried += "negative" }
             }
             if (loras.isNotEmpty() && types[dst.type]?.widgets?.any { it.name == SdSampler.LORAS } == true) {
                 val dstFamily = ModelCatalog.byId(dst.params["model"].orEmpty())?.family
@@ -10713,7 +10713,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val negative = StringBuilder()
             for (n in g.nodes) {
                 n.params["prompt"]?.let { prompt.append(it).append(' ') }
-                n.params["negative"]?.takeUnless { HexMossKnobs.negativeUnread(g, n.id, runner) }?.let { negative.append(it).append(' ') }
+                n.params["negative"]?.takeUnless { NegativePrompt.unread(g, n.id, runner) }?.let { negative.append(it).append(' ') }
             }
             val on = setOf(SdSampler.HIRES, SdSampler.ENLARGE, MediaOutputNode.UPSCALE)
             ResultTags(
@@ -11022,8 +11022,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ A row of its own (audit CK-B1), so the prompt that goes back to a flow is the one that was typed.
             fixed[s.id]?.let { out += text(R.string.info_fixed_prompt) to it }
             pp["prompt"]?.takeIf { it.isNotBlank() }?.let { out += text(R.string.transfer_prompt) to it }
-            // ⚠ Music reads no negative (its box says "not used by Music"): a song lists none, nor offers it to Use.
-            if (!song) pp["negative"]?.takeIf { it.isNotBlank() }?.let { out += text(R.string.transfer_negative) to it }
+            // ⚠ What did not read one lists none, nor offers it to Use.
+            if (!NegativePrompt.neverReads(s)) pp["negative"]?.takeIf { it.isNotBlank() }?.let { out += text(R.string.transfer_negative) to it }
         }
         // ⭐⭐ Which knobs are listed and how they read: [InfoKnobs] (the owner, 2026-12-24: a setting that was not applied
         // is left out, not shown as "false"). ⚠ A knob for a picture that is not wired did nothing, so it is not listed
@@ -11248,7 +11248,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val p = HexMossKnobs.told(s?.let { withRolledVariation(applyDefaults(type?.widgets.orEmpty(), it), ranOn, it.id) }.orEmpty(), runner)
             val promptNode = s?.inputs?.get("prompt")?.node?.let { g.byId[it] }
             val prompt = promptNode?.params?.get("prompt").orEmpty()
-            val negative = if (runner) "" else promptNode?.params?.get("negative").orEmpty()
+            val negative = if (runner || (s != null && NegativePrompt.neverReads(s))) "" else promptNode?.params?.get("negative").orEmpty()
             val seed = s?.let { n -> p["seed"]?.takeIf { it != "0" && it.isNotBlank() } ?: rolled(n.id) }
             val model = s?.let { modelOf(it, types) }
             val fields = mutableListOf<Pair<String, String>>()

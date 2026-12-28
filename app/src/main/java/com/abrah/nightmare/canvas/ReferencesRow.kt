@@ -90,13 +90,11 @@ internal fun ReferencesRow(
     val full = stringResource(R.string.references_full, com.abrah.nightmare.SdSampler.MAX_REFERENCES)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // ⭐ None yet: one line, as every empty picture ([EmptyPictureRow]).
-        if (slots.isEmpty()) EmptyPictureRow(stringResource(R.string.references_title), dim = roomless != null) { if (roomless != null) onToast(roomless) else pickNew() }
-        else Text(stringResource(R.string.references_title), style = MaterialTheme.typography.titleSmall)
-        Text(
-            stringResource(R.string.references_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        val about = stringResource(R.string.references_hint)
+        if (slots.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+            EmptyPictureRow(stringResource(R.string.references_title), Modifier.weight(1f), dim = roomless != null) { if (roomless != null) onToast(roomless) else pickNew() }
+            com.abrah.nightmare.ui.InfoBubble(stringResource(R.string.references_title), about)
+        } else com.abrah.nightmare.ui.NameWithInfo(stringResource(R.string.references_title), about, style = MaterialTheme.typography.titleSmall)
         if (slots.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             slots.forEachIndexed { i, s ->
                 Box(

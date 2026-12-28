@@ -60,7 +60,7 @@
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
     <string name="battery_title">Keep rendering in the background</string>
-    <string name="battery_body">This phone\'s battery manager may stop the app while it is not on screen, which can end a render in progress or drop the model that was loaded. Allowing it to run unrestricted keeps that from happening.</string>
+    <string name="battery_body">The phone may stop a render while it is off screen.</string>
     <string name="battery_allow">Allow in background</string>
 
     <!-- Flows. -->
@@ -121,7 +121,7 @@
     <!-- The output shape controls on the model in use. -->
     <string name="resolution">Resolution</string>
     <string name="shape">Shape</string>
-    <string name="resolution_reloads">A different size is a different graph. The backend reloads on the next Run.</string>
+    <string name="resolution_reloads">Another size reloads the model on the next Run.</string>
     <string name="shape_is_free">This model renders one size and crops to shape. No reload.</string>
     <string name="unsupported">Unsupported</string>
     <string name="installed_mb">installed · %1$d MB</string>
@@ -134,12 +134,11 @@
     <string name="cannot_run_it">this device cannot run it</string>
     <string name="needs_ram_gb">needs a phone with %1$d GB of RAM</string>
     <string name="upscalers">Upscalers</string>
-    <string name="upscalers_note">8-24 MB each. Tick Auto upscale on an output node, or upscale a picture from Results.</string>
     <string name="import_upscaler_title">Import an upscaler</string>
     <string name="import_upscaler_body">A converted upscaler weight file (.bin). No arch check. It either loads or it doesn\'t.</string>
     <string name="video">Video</string>
     <string name="video_models">Neodragon</string>
-    <string name="video_models_note">One download of %1$s GB, in 21 parts. It resumes, so a dropped connection costs only the file it was on.</string>
+    <string name="video_models_note">One download of %1$s GB. It resumes.</string>
     <string name="video_about">Text and image to video on the NPU. No backend, no checkpoint.</string>
     <string name="wan_about">Text and image to video with Wan 2.2: 5 second clips at 832x480 or 1280x704. Slower than Neodragon and much better. 6.25 GB: the Wan 2.2 Turbo DiT, its umT5 text encoder and a small decoder.</string>
     <string name="wan_about_gen1">Text and image to video with Wan 2.2. 6.25 GB: the Wan 2.2 Turbo DiT, its umT5 text encoder and a small decoder.</string>
@@ -165,9 +164,8 @@
     </plurals>
     <string name="cd_tap_object">Select an object</string>
     <string name="mask_tap_working">Finding the object…</string>
-    <string name="mask_tap_hint">Tap an object to select it. Tap it again for more of it, and once more to let it go.</string>
+    <string name="mask_tap_hint">Tap an object. Tap it again for more of it.</string>
     <string name="tools">Tools</string>
-    <string name="tools_note">Small helpers and add-ons. A flow asks for one when it needs it.</string>
     <string name="segmenter_about">Tap an object in an Inpaint mask to select it. Turn on “Enable tap to select” in the mask editor.</string>
     <string name="loras_title">LoRAs</string>
     <string name="lora_experimental">A LoRA on this model can make a render noticeably slower.</string>
@@ -184,7 +182,7 @@
     <string name="source_custom_hint">Base address</string>
     <!-- Clean temp files, ported from upstream. -->
     <string name="clean_temp_title">Clean temp files</string>
-    <string name="clean_temp_body">Part-finished downloads and scratch files. Your models, pictures, flows and embeddings are never touched.</string>
+    <string name="clean_temp_body">Never your models, pictures or flows.</string>
     <string name="clean_temp_action">Look for temp files</string>
     <string name="clean_temp_none">Nothing to clean.</string>
     <string name="clean_temp_confirm">Delete %1$d MB of temp files?</string>
@@ -201,14 +199,14 @@
     <string name="mask_auto_working">Finding the subject with RMBG 3.0. About 2 minutes</string>
     <string name="mask_auto_working_quick">Finding the subject. A few seconds</string>
     <string name="mask_auto_download">Download %1$s in Models to mask the subject</string>
-    <string name="mask_pick_hint">Pick what to repaint. Tap a chip again to let it go. This flow remembers your choice and applies it to every new photo.</string>
+    <string name="mask_pick_hint">Pick what to repaint. Kept for every new photo.</string>
     <string name="mask_pick_show">Enable auto mask</string>
     <string name="mask_layer_image">Layer 1 · image</string>
     <string name="mask_layer_objects">Layer %1$d</string>
     <string name="objects_max_layers">Cannot exceed %1$d layers</string>
     <string name="objects_select_first">Tap an object to select it first</string>
     <string name="objects_already_placed">This layer is already as it was placed</string>
-    <string name="objects_layer_hint">tap an object to select it · drag to move · two fingers to resize and turn</string>
+    <string name="objects_layer_hint">drag to move · two fingers to resize and turn</string>
     <string name="objects_place_hint">drag to move · pinch to resize</string>
     <string name="objects_more">%1$d more</string>
     <string name="objects_cutting">cutting out the objects…</string>
@@ -228,7 +226,7 @@
     <string name="cd_keep_placement">Keep this placement</string>
     <string name="cd_drop_object">Drop this object</string>
     <string name="upscale_title">Upscale</string>
-    <string name="upscale_body">The enlarged picture is kept as a new item; this one stays.</string>
+    <string name="upscale_body">Kept as a new item; this one stays.</string>
     <string name="upscale_scale_too_big">That size would pass %1$d px. Pick a smaller one</string>
     <string name="translate_ru">Russian → English</string>
     <string name="translate_zh">Chinese → English</string>
@@ -294,7 +292,7 @@
     <string name="run_ip_download">IP-Adapter is not on this phone yet. Download it on the IP-Adapter tile or in Models, Tools</string>
     <string name="cn_kind_canny">Follows the edges in the picture</string>
     <string name="cn_kind_openpose">Copies the pose from a photo or a skeleton</string>
-    <string name="cn_kind_depth">Keeps what is near and what is far, from a photo or a depth map</string>
+    <string name="cn_kind_depth">Keeps near and far, from a photo or depth map</string>
     <string name="cn_use_photo">Use this photo</string>
     <string name="cn_use_photo_sub">The one on this node</string>
     <string name="cn_about_anima">A ControlNet for Anima, one file for depth and the ready poses. By TaihoC, for non-commercial use.</string>
@@ -308,7 +306,7 @@
     <string name="pose_sitting">Sitting</string>
     <string name="pose_kneeling">Kneeling</string>
     <string name="cn_keep_body">Keep the person\'s body</string>
-    <string name="cn_keep_body_hint">The pose takes on your person\'s own build. The person is drawn once first, so a picture takes longer.</string>
+    <string name="cn_keep_body_hint">Keeps their build. Each picture takes longer.</string>
     <string name="anima_control_needs_chip">Anima\'s ControlNet needs an 8 Gen 2 or newer. Set ControlNet to none to render without it</string>
     <string name="cn_not_installed">The %1$s ControlNet is not installed on this phone yet.</string>
     <string name="cn_sees">What the ControlNet sees</string>
@@ -318,7 +316,7 @@
     <string name="cn_save_failed">Could not save the control picture:</string>
     <string name="detailer_about">Finds faces and hands in a finished picture for Fix faces and Fix hands on the image node (ADetailer, YOLOv8 models by Bingsu).</string>
     <string name="pose_about">Finds people: a photo\'s openpose skeleton for ControlNet, and the person Motion transfer follows. A ready-made skeleton needs nothing.</string>
-    <string name="cn_from_photo">Using the node\'s own photo, cut by its crop window. Choose a picture to use another one.</string>
+    <string name="cn_from_photo">Using the node\'s own photo.</string>
     <string name="cn_pose_from_photo">Pose from a photo</string>
     <string name="cn_pose_body">Body</string>
     <string name="cn_pose_whole">Body, hands and face</string>
@@ -375,7 +373,7 @@
     <string name="pick_files">Files</string>
     <string name="crop">Crop</string>
     <string name="crop_done">Done</string>
-    <string name="crop_over_photo">drag to move · pinch to zoom · your photo shows underneath</string>
+    <string name="crop_over_photo">drag to move · pinch to zoom</string>
     <string name="crop_gestures">drag to move · pinch to zoom</string>
     <!-- Models browser (2026-10-05) -->
     <string name="mb_kind_all">All</string>
@@ -383,7 +381,6 @@
     <string name="mb_kind_edit">Edit</string>
     <string name="mb_kind_inpaint">Inpaint</string>
     <string name="mb_kind_faces">Faces</string>
-    <string name="faces_note">Models that move the faces in your pictures and videos, on the NPU. Use opens a flow with it.</string>
     <string name="mb_search_hint">Search models, e.g. \"anime\", \"inpaint\", \"flux\"</string>
     <string name="mb_family">Family: %1$s</string>
     <string name="mb_all_families">All families</string>
@@ -437,7 +434,7 @@
     <string name="lb_err_network">Could not reach the site: %1$s</string>
     <string name="lb_err_gated">This Hugging Face repo is gated: the app downloads only open repos.</string>
     <string name="lb_err_other_family">This LoRA is made for %1$s.</string>
-    <string name="lb_key_banner">Most CivitAI LoRAs download only with your free API key: civitai.com → Account settings → API Keys.</string>
+    <string name="lb_key_banner">Most downloads need your free CivitAI key.</string>
     <string name="lb_key_link_checkpoints">Some checkpoints need a CivitAI key: add it in Settings</string>
     <string name="lb_key_label">CivitAI API key</string>
     <string name="lb_key_saved">Key saved</string>
@@ -466,13 +463,14 @@
     <string name="enhance_needs_body">%1$s writes a fuller prompt, on this phone, offline. Download it (%2$s)?</string>
     <string name="describe_about">Writes a prompt from a picture: the picture button on a prompt. Florence-2 PromptGen (Microsoft, MiaoshouAI), run offline on the CPU.</string>
     <string name="describe_tags">Tags</string>
-    <string name="describe_tags_hint">Danbooru tags, for anime models like Illustrious, Anima and Pony.</string>
+    <string name="describe_tags_hint">Danbooru tags, for anime models.</string>
     <string name="describe_words_hint">Sentences, for photo models, SDXL and FLUX.2.</string>
     <string name="describe_vlm" translatable="false">Qwen3-VL</string>
     <string name="describe_vlm_form">Write as</string>
     <string name="describe_vlm_prose">Sentences</string>
     <string name="describe_flaws_hint">Qwen3-VL looks at the picture you pick and lists what looks wrong in it (blur, extra fingers, a watermark and the like) as a negative prompt.</string>
     <string name="describe_vlm_hint">Reads the picture with a vision model on your phone and writes it the way the wired model reads: tags for anime models, a layout for MOSS-Image, sentences for the rest. Slower than the others: about 15 seconds for sentences or tags, a minute for a layout.</string>
+    <string name="describe_vlm_hint_short">About 15 seconds; a layout takes a minute.</string>
     <string name="tagger_about">Writes Danbooru tags from a picture, for anime models: the picture button on a prompt, Tags. SmilingWolf\'s WD tagger, run offline on the CPU.</string>
     <string name="tag_heavier">Heavier: weight +0.1</string>
     <string name="tag_lighter">Lighter: weight −0.1</string>
@@ -547,7 +545,7 @@
     <string name="picture_clear_kept_body">The node goes back to empty. If autosave kept it, it goes from History too; a copy you kept or starred stays.</string>
     <string name="picture_clear_unsaved_body">The node goes back to empty. It has NOT been saved to the gallery, and Run will make a different one unless the seed is locked.</string>
     <string name="objects_choose">Choose your object(s)</string>
-    <string name="objects_choose_hint">Mask what to take. Separate areas become separate objects, each placed on its own.</string>
+    <string name="objects_choose_hint">Mask what to take, one area per object.</string>
     <string name="objects_this_unreadable">this photo cannot be read. Pick another</string>
     <string name="objects_opening_photo">opening the photo…</string>
     <string name="objects_reading_photo">reading the photo…</string>
@@ -567,8 +565,8 @@
     <string name="lora_delete_body">It is removed from this phone. Any node that names it refuses to run until you add it again or untick it.</string>
     <string name="results_cd_remove_favourite">remove from favourites</string>
     <string name="results_cd_upscale_picture">upscale this picture</string>
-    <string name="results_empty">Nothing kept yet.\n\nRun something and press the star or the disk. The flow that made it is kept too, so you can reopen the whole flow later instead of just looking at the picture.</string>
-    <string name="results_empty_autosave">Every picture you make is kept here, with the flow that made it. The arrow saves it to your gallery.</string>
+    <string name="results_empty">Nothing kept yet. Press the star or the disk.</string>
+    <string name="results_empty_autosave">Every picture you make is kept here.</string>
     <string name="results_upscaling_notice">Upscaling with %1$s… it appears here as a new result.</string>
     <string name="results_favourites">Favourites</string>
     <string name="results_cd_filter">filter these results</string>
@@ -683,9 +681,7 @@
     <string name="live_preview_title">Picture forming</string>
     <string name="live_preview_note">Watch the picture take shape while a DiT model (Anima, MOSS, FLUX.2, Z-Image and others) renders, so a bad start can be stopped early.</string>
     <string name="live_preview_label">Show the picture forming</string>
-    <string name="live_preview_hint">A rough preview on the Output node at every step. Measured: renders take the same time with it on or off, and the finished picture is identical.</string>
     <string name="png_info_title">Saved pictures</string>
-    <string name="png_info_note">What a picture carries when it leaves the app.</string>
     <string name="png_info">Write how it was made into the picture</string>
     <string name="png_info_hint">Prompt, model, seed, steps, sampler, LoRAs, phone and the whole flow, in the PNG. CivitAI and A1111 read it, and Nightmare reads it back when you import the picture on another phone. It also marks the picture as AI-made.</string>
     <string name="share_credit">Credit Nightmare on shared pictures</string>
@@ -695,6 +691,7 @@
     <string name="share_credit_named">Created by %1$s with %2$s</string>
     <string name="share_text">Send how it was made as text</string>
     <string name="share_text_hint">Sharing a picture also sends everything its Info shows (prompt, negative, model, seed, steps, sampler, size, times) as the message text, which chat apps such as Telegram and WhatsApp show with the picture.</string>
+    <string name="share_text_hint_short">Sends the prompt, seed and settings as text.</string>
     <string name="run_notice_channel">Generation progress</string>
     <string name="run_notice_title">Running %1$s</string>
     <string name="run_notice_running">Generating</string>
@@ -707,18 +704,18 @@
     <string name="inspector_reference_size">Reference size</string>
     <string name="inspector_reference">Reference</string>
     <string name="inspector_reference_hint">the part of this picture the model reads. It is not redrawn, and it keeps its own shape. It is never fitted to your output size.</string>
-    <string name="inspector_reference_denoise_warning">⚠ Denoise is %1$s. With a reference wired, anything below 1.0 uses your picture as the starting point AND as a reference telling the model to keep it. So the result usually comes back unchanged. Set Denoise to 1.0 to edit.</string>
-    <string name="h3_edit_note">Edits with MiniMax H3 Image are drawn at about 2.4 megapixels (1536x1536) or more: smaller ones come out smeared. About 5 minutes on an 8 Elite, longer with references.</string>
+    <string name="inspector_reference_denoise_warning">⚠ Denoise is %1$s: the picture usually comes back unchanged. Set it to 1.0.</string>
+    <string name="h3_edit_note">Edits under about 1536x1536 come out smeared. About 5 minutes on an 8 Elite.</string>
     <string name="h3_edit_no_room">MiniMax H3 Image cannot fit these pictures on this phone. Use fewer references, or smaller ones.</string>
-    <string name="inspector_picture_too_small">this picture is %1$dx%2$d, smaller than the %3$dx%4$d being asked for. The bars are padding, not a crop. Enlarging it instead would only make it soft.</string>
+    <string name="inspector_picture_too_small">The picture is smaller than %3$dx%4$d: the bars are padding.</string>
     <string name="inspector_crop_locked">locked · unlock to move or zoom</string>
     <string name="inspector_crop_locked_out">locked · unlock to move or zoom · out %1$dx%2$d</string>
     <string name="inspector_crop_gestures_out">drag to move · pinch to zoom · out %1$dx%2$d</string>
-    <string name="inspector_crop_gestures_frame">drag to move · pinch to zoom · the frame is the output, at its own size</string>
+    <string name="inspector_crop_gestures_frame">drag to move · pinch to zoom</string>
     <string name="inspector_allow_padding">Allow padding</string>
     <string name="inspector_enable_auto_crop">Enable auto crop</string>
     <string name="inspector_mask">Mask</string>
-    <string name="inspector_no_picture_to_paint">no picture to paint on yet. Wire an image into this node, and the picture appears here as soon as it can be worked out.</string>
+    <string name="inspector_no_picture_to_paint">Wire an image into this node to paint on it.</string>
     <string name="inspector_no_picture_load">No picture yet. Choose one on the Load Image node this is wired to.</string>
     <string name="inspector_wire_image">Wire an image into this node to frame it.</string>
     <string name="inspector_original">Original</string>
@@ -799,8 +796,8 @@
     <string name="models_model_name">Model name</string>
     <string name="models_name_reserved">That is a built-in model\'s name; pick another.</string>
     <string name="models_name_invalid">No slashes, colons or leading dots.</string>
-    <string name="models_name_empty_hint">Leave it empty to use the file\'s name. It becomes the folder name and the id saved into every workflow.</string>
-    <string name="models_name_hint">This becomes the folder name and the id saved into every workflow that uses it.</string>
+    <string name="models_name_empty_hint">Empty = the file\'s name.</string>
+    <string name="models_name_hint">This becomes the model\'s id in every flow.</string>
     <string name="models_pick_file">Pick the file</string>
     <string name="models_pick_zip">Pick a zip</string>
     <string name="settings_delete_translation_body">Frees %1$d MB. Getting it back is a %2$d MB download, asked for the next time you translate.</string>
@@ -845,13 +842,15 @@
     <string name="models_no_engine_arch">%1$s does not run on this phone\'s NPU (v%2$d) yet: the engine these models use has not been built for it. The SD 1.5, SDXL and Anima models run</string>
     <string name="dit_no_engine_arch">Not on this NPU (v%1$d) yet: the engine these models use has not been built for it</string>
     <string name="dit_no_hmx">Runs with the NPU\'s matrix unit off and decodes on the CPU on the %1$s: right pictures, but much slower (Z-Image on an 8s Gen 4: about 23 min at 512, 47 min at 1024). ⋮ Test the NPU helps find a faster fix</string>
+    <string name="dit_no_hmx_short">Right pictures, but much slower on the %1$s</string>
     <string name="dit_i8_hmx">Runs on the NPU\'s matrix unit in its 8-bit mode on the %1$s, whose 16-bit mode gives wrong pictures, and decodes on the CPU. Checked at every start: if the 8-bit mode is wrong too, it runs with the unit off, right pictures but much slower</string>
-    <string name="dit_hvx_only">On the %1$s the DiT models run on the CPU: the NPU there never finishes their first step. Slow: a 512x512 picture takes about 15 to 20 minutes</string>
+    <string name="dit_i8_hmx_short">In the NPU\'s 8-bit mode on the %1$s</string>
+    <string name="dit_hvx_only">On the CPU on the %1$s: 15 to 20 minutes at 512x512</string>
     <string name="dit_chip_blocked">Does not run on the %1$s yet: every test there gave noise. If it is installed, deleting it frees the space</string>
     <string name="not_on_chip">Does not run on the %1$s yet</string>
     <string name="wan_int8_experimental">Experimental on the %1$s: tested on another phone set up to run like it, not on a real one yet</string>
-    <string name="moss_q8_note">Cleaner detail than the standard SFT. Downloads 5.7 GB instead of 3.2 GB, and the first Run also makes a 12.2 GB copy. Not tried on a real 8 Gen 1 yet</string>
-    <string name="wan_gen1_note">Experimental on the %1$s: clips from text or a picture, up to %2$s s long, tested on another phone set up to run like it, not on a real one yet. The first clip adds a 5.1 GB copy of the model for the NPU</string>
+    <string name="moss_q8_note">5.7 GB, and the first Run adds a 12.2 GB copy</string>
+    <string name="wan_gen1_note">Experimental on the %1$s, up to %2$s s</string>
     <string name="moss_experimental">Experimental on the %1$s: not run on a real one yet</string>
     <string name="wan_int8_blocked">Wan video on the %1$s needs the NPU\'s 8-bit mode, which is switched off or failed its check on this phone</string>
     <string name="int8_blocked">%1$s needs the NPU\'s 8-bit mode, which is switched off or failed its check on this phone</string>
@@ -864,7 +863,7 @@
     <string name="diagnose_starting">Starting…</string>
     <string name="diagnose_progress">%1$d of %2$d: %3$s</string>
     <string name="diagnose_keep_open">Keep the app open. The report opens when it is done; share it as usual.</string>
-    <string name="diagnose_picture_note">Diagnose renders this picture again with its own settings and seed, keeps every render in Results as one group, and opens a report to send.</string>
+    <string name="diagnose_picture_note">Renders this picture again and opens a report.</string>
     <string name="diagnose_speed">Speed check</string>
     <string name="diagnose_speed_detail">Renders it once and times each part of the work. For a picture that took too long.</string>
     <string name="diagnose_quick">Quick check</string>
@@ -949,7 +948,6 @@
     <string name="knob_subseed_strength">Variation strength</string>
     <string name="hint_subseed">A second seed, mixed in by Variation strength: the same picture, nudged. 0 = a new one every Run.</string>
     <string name="hint_subseed_strength">How much of the variation seed: 0 is the seed alone, small values (0.05 to 0.3) keep the picture and change details, 1 is the variation seed alone.</string>
-    <string name="hint_seed_picture">0 = a new picture every Run. Type the seed shown on the node to get that one back.</string>
     <string name="hint_sampler">the sampler; a distilled model usually needs the one its author published</string>
     <string name="hint_prompt_cond">what to draw: the sampler reads it through the cond wire</string>
     <string name="hint_what_draw">what to draw</string>
@@ -981,7 +979,7 @@
     <string name="hint_flow_shift">Flow shift. 0 uses the model\'s own (Z-Image 3, NitroFusion 2 6). Higher spends more of the steps on the layout, lower on fine detail. A change reloads the model, a few seconds</string>
     <string name="hint_dit_size">any size in %1$d-pixel steps, either edge. No reload, and a bigger picture takes proportionally longer</string>
     <string name="hint_dit_shape">sets Width and Height to this shape at about the same size. The sliders below fine-tune it. No reload</string>
-    <string name="hint_fixed_sizes">only the sizes this model was trained at. Other sizes come out in blocks. No reload</string>
+    <string name="hint_fixed_sizes">Only the sizes this model was trained at.</string>
     <string name="hint_loras">adapters applied on top of this checkpoint</string>
     <string name="hint_controlnet">canny finds the edges of a photo; depth and openpose take a ready-made depth map or pose skeleton</string>
     <string name="hint_ip_adapter">plus copies the reference\'s subject and style; face follows a face</string>
@@ -989,10 +987,7 @@
     <string name="hint_auto_upscale">enlarge the result before keeping it. The picture above stays as the before</string>
     <string name="hint_upscale_scale">how much larger: a picture that would pass 4096 px gets the largest size that fits</string>
     <string name="hint_video_prompt">what to animate</string>
-    <string name="hint_seed_first_frame">0 = a new first frame every Run. Type the seed shown on the node to get that one back.</string>
     <string name="hint_encoding_noise_clip">encoding noise, not the clip seed. It changes the result only slightly, so leave it fixed. The sample node\'s seed is the one that matters.</string>
-    <string name="hint_seed_clip_that_one">0 = a new clip every Run. Type the seed shown on the node to get that one back.</string>
-    <string name="hint_seed_clip">0 = a new clip every Run. Type the seed shown on the node to get it back.</string>
     <string name="hint_video_upscale">2x to 1024x640 with QuickSRNet. Off renders 512x320 and is a little faster.</string>
     <string name="hint_video_save">write an MP4 to Movies/Nightmare, which outlives the app\'s cache</string>
     <string name="flow_txt2img_name">Text to image</string>
@@ -1027,6 +1022,7 @@
     <string name="flow_i2v_about">A picture as the first frame of a clip, moving the way the prompt says. Wan 2.2 Turbo by default; Neodragon on the video node for speed.</string>
     <string name="flow_i2v_about_gen1">A picture as the first frame of a short clip, moving the way the prompt says, with Wan 2.2 Turbo.</string>
     <string name="hint_wan_seconds">Clip length in seconds, 24 frames each; 0 makes one still picture. 5 s at 480p takes about 3 minutes on an 8 Elite.</string>
+    <string name="hint_wan_seconds_short">5 s at 480p: about 3 minutes on an 8 Elite.</string>
     <string name="hint_wan_seconds_gen1">Clip length in seconds, 24 frames each. A shorter clip is done sooner.</string>
     <string name="hint_wan_size">Recommended: 1280x704 or 704x1280, the size Wan 2.2 is made for. 832x480 or 480x832 is about three times faster but can look soft or distorted. Any shape up to 1280x704 worth of pixels; the other side shrinks when you pass it. On the 8 Gen 2 and 7+ Gen 3 the most is 832x480.</string>
     <string name="hint_wan14_size">Recommended: 1280x720 or 720x1280 for faces and fine detail (about 12 minutes for 1 second on an 8 Elite). 832x480 or 480x832 to try an idea first (about 5 minutes for 1 second), but faces come out soft. Any shape up to 1280x720 worth of pixels; the other side shrinks when you pass it.</string>
@@ -1301,7 +1297,7 @@
     <string name="api_title">API</string>
     <string name="api_note">Lets another device on your Wi-Fi or tailnet run your flows: a script, a desktop app, an AI agent. Every call but /info needs the token below.</string>
     <string name="api_switch">Listen on the local network</string>
-    <string name="api_switch_hint">Port %1$d. Off by default; a notification shows while it listens.</string>
+    <string name="api_switch_hint">Port %1$d. A notification shows while it is on.</string>
     <string name="api_token_label">Token (send as Authorization: Bearer …)</string>
     <string name="api_copy">Copy token</string>
     <string name="api_cors">Allow browser pages</string>
@@ -1316,6 +1312,7 @@
     <string name="delete_busy_rendering">The API or the agent is rendering. Delete it when the render finishes</string>
     <string name="agent_title">Chat</string>
     <string name="agent_note">The agent is an AI model you bring your own key for. It reads what is installed, picks a flow, writes the prompt and runs it here. Your messages and its tools’ answers are sent to the provider you choose; pictures stay on the phone. When it looks for a LoRA or a checkpoint\'s settings, the search words go to CivitAI or Hugging Face.</string>
+    <string name="agent_note_short">Messages go to your provider; pictures stay here.</string>
     <string name="agent_provider">Provider</string>
     <string name="agent_base_url">Address (OpenAI-compatible, ending in /v1)</string>
     <string name="agent_openrouter_credits">OpenRouter: this key has run out of credits for this model. Add credits at openrouter.ai/settings/credits, or pick a free model (its name ends in :free).</string>
@@ -1414,7 +1411,7 @@
     <string name="draw_on_picture">Draw</string>
     <string name="draw_blank">Blank page</string>
     <string name="swap_flow">Swap flow</string>
-    <string name="swap_flow_note">Open another flow for this model. The prompt, seed, size, LoRAs and picture come with you.</string>
+    <string name="swap_flow_note">Your prompt, settings and picture come with you.</string>
     <string name="swap_flow_current">open now</string>
     <string name="remove_input">Remove input</string>
     <string name="remove_input_title">Back to text to image?</string>
@@ -1480,7 +1477,6 @@
     <string name="settings_models">Models</string>
     <string name="settings_results">Results</string>
     <string name="share_title">Sharing</string>
-    <string name="share_note">What goes out with a picture you share.</string>
     <string name="prompt_expand">Edit in full screen</string>
     <string name="prompt_expand_done">Done</string>
     <string name="cutout_save">Save cut-out</string>
@@ -1491,10 +1487,10 @@
     <string name="tag_autocomplete">Tag autocomplete</string>
     <string name="tag_autocomplete_hint">Suggest tags under a prompt box while you type</string>
     <string name="tag_dictionary">Tag dictionary</string>
-    <string name="tag_dictionary_none">Not installed. Download Danbooru\'s tag list (3.4 MB), or import a CSV of tag,category,count,aliases.</string>
+    <string name="tag_dictionary_none">Not installed. Download it (3.4 MB) or import a CSV.</string>
     <string name="tag_dictionary_status">%1$s · %2$d tags</string>
     <string name="tag_translation">Translation dictionary (optional)</string>
-    <string name="tag_translation_none">Not imported. A CSV of tag,translation lets you find tags by typing in your own language.</string>
+    <string name="tag_translation_none">Not imported. Find tags in your own language.</string>
     <string name="tag_translation_status">%1$s · %2$d entries</string>
     <string name="tag_import">Import CSV</string>
     <string name="tag_replace">Replace</string>
@@ -1509,8 +1505,6 @@
     <string name="video_model_neodragon">Neodragon</string>
     <string name="video_model_wan14">Wan 2.2 14B</string>
     <string name="video_model_nsfw13">NSFW Wan 1.3B</string>
-    <string name="hint_video_model">Wan 2.2 Turbo looks much better and takes minutes; Wan 2.2 14B (Image to video) is the best and slowest; NSFW Wan 1.3B (Text to video) is a community model for adult content; MiniMax H3 makes the clip with its sound, speech and music, in Text to video or Image to video; Neodragon is the fastest, 2 s in about 30 s</string>
-    <string name="hint_video_model_no_neodragon">Wan 2.2 Turbo takes minutes; Wan 2.2 14B (Image to video) is the best and slowest; NSFW Wan 1.3B (Text to video) is a community model for adult content; MiniMax H3 makes the clip with its sound, speech and music, in Text to video or Image to video</string>
     <string name="flow_motion_name">Motion transfer</string>
     <string name="flow_motion_about">Your picture moving like a video you choose: its pose, frame by frame, with Wan 2.2 Fun Control.</string>
     <string name="video_in_none">No video chosen</string>
@@ -1520,7 +1514,6 @@
     <string name="pick_copying">Copying the file into the app</string>
     <string name="video_in_choose">Choose a video</string>
     <string name="video_in_clear">Remove the video</string>
-    <string name="hint_motion_mode">How the video becomes the motion: Pose reads the whole body, hands and face (DWPose), As is uses a pose or depth video you already have</string>
     <string name="wan_motion_pose">Pose</string>
     <string name="wan_motion_as_is">As is</string>
     <string name="cd_info_about">About %1$s</string>
@@ -1530,15 +1523,15 @@
     <string name="motion_info_as_is">For a video that already is a control video: a pose skeleton or a depth map made in another app. Its frames go in untouched. An ordinary video here will not work well.</string>
     <string name="motion_info_note">Pose needs the Pose Detector and Whole-body pose (Models, Tools).</string>
     <string name="driving_tab">Video</string>
-    <string name="driving_none">Wire a Video node into \"control\" and choose a video: its motion is what your picture does.</string>
+    <string name="driving_none">Wire a Video node into \"control\".</string>
     <string name="driving_reading">Reading the video…</string>
     <string name="driving_unreadable">This phone cannot read that video. Choose another one in the Video node.</string>
     <string name="driving_window">Part of the video</string>
     <string name="driving_window_value">%1$.1f s to %2$.1f s: a %3$.1f s clip, %4$d frames</string>
-    <string name="driving_window_hint">Drag either end. The part you choose is the clip\'s length, up to 30 s.</string>
+    <string name="driving_window_hint">Drag either end. Up to 30 s.</string>
     <string name="driving_crop_note">The box is drawn on the first frame of that part and cuts every frame the same way, at the clip\'s shape.</string>
-    <string name="driving_follow_note">Follow the person is on: the crop moves with the person on every frame, so this box is not used. Turn it off in the node\'s settings to crop by hand.</string>
-    <string name="driving_parts">Made in %1$d parts, each starting where the one before ended.</string>
+    <string name="driving_follow_note">Follow the person is on: no crop to set.</string>
+    <string name="driving_parts">Made in %1$d joined parts.</string>
     <string name="lora_model_family">Model</string>
     <string name="lora_folder">Folder</string>
     <string name="lora_folder_none">None</string>
@@ -1560,8 +1553,11 @@
     <string name="import_add_cd">Import a model</string>
     <string name="import_body">Pick a file and the app works out what it is.</string>
     <string name="import_kind_file">A checkpoint file (.safetensors or .gguf) from CivitAI or Hugging Face: Anima, FLUX.2, FLUX.3, Z-Image, Qwen Image, Krea 2, MOSS-Image or Fibo 2.0. Used as it is, no conversion.</string>
+    <string name="import_kind_file_short">A checkpoint: .safetensors or .gguf</string>
     <string name="import_kind_zip">A converted zip: SD 1.5, SDXL or Anima, converted for the NPU on a PC or with npuforge.</string>
+    <string name="import_kind_zip_short">A converted zip: SD 1.5, SDXL or Anima</string>
     <string name="import_kind_upscaler">An upscaler: ESRGAN as a .pth or .safetensors, or a .bin converted for the NPU.</string>
+    <string name="import_kind_upscaler_short">An upscaler: .pth, .safetensors or .bin</string>
     <string name="import_choose_file">Choose a file</string>
     <string name="import_other_upscaler">That is an upscaler of a kind the app cannot run (DAT, SwinIR and similar). It runs ESRGAN upscalers, as a .pth or .safetensors.</string>
     <string name="flow_no_npu_route">%1$s has no Snapdragon NPU. This flow runs with an imported SDXL MNN model.</string>
@@ -1627,7 +1623,7 @@
     <string name="face_edit_done">Done</string>
     <string name="face_edit_nothing_changed">Nothing changed yet. Tap the picture to edit the face.</string>
     <string name="animate_driver_title">Driving video</string>
-    <string name="animate_driver_none">Wire a Video node into \"driver\" and choose a video with a face: the portrait moves the way it moves.</string>
+    <string name="animate_driver_none">Wire a Video node with a face into \"driver\".</string>
     <string name="face_edit_group_eyes">Eyes</string>
     <string name="face_edit_group_mouth">Mouth</string>
     <string name="face_edit_group_head">Head</string>
@@ -1652,7 +1648,7 @@
     <!-- review fixes (2026-10-22): canvas, inspector, ui -->
     <string name="inspector_sweep_count">How many: %1$d</string>
     <string name="inspector_sweep_seeds">%1$d runs, each with a new random seed</string>
-    <string name="inspector_sweep_prompts_note">One prompt per line, up to %1$d. Each picture takes the next one; everything else on the node stays as it is.</string>
+    <string name="inspector_sweep_prompts_note">One prompt per line, up to %1$d.</string>
     <string name="inspector_sweep_prompts">%1$d runs, one for each prompt</string>
     <string name="output_auto_upscale_on">this output already enlarges every render. Untick auto upscale to choose</string>
     <string name="inspector_sweep_this">batch this setting</string>
@@ -1677,7 +1673,7 @@
     <string name="clip_cd_seek">Position in the clip</string>
     <string name="clip_frame_failed">This frame could not be saved</string>
     <string name="theme_black">Black (AMOLED)</string>
-    <string name="theme_black_note">Dark with true-black backgrounds: saves power on OLED screens</string>
+    <string name="theme_black_note">True-black backgrounds, for OLED screens</string>
     <string name="accent_title">Accent colour</string>
     <string name="accent_note">Buttons, highlights and the selected node. Node and model colours stay the same.</string>
     <string name="accent_violet">Violet</string>
@@ -1696,7 +1692,9 @@
     <string name="sampling_cfg_value">CFG %1$s</string>
     <string name="sampling_shift_value">shift %1$s</string>
     <string name="hint_wan14_seconds">Clip length in seconds, 16 frames each. 1 to 3. 1 s at 720x1280 takes about 12 minutes on an 8 Elite, and each second more takes longer than the last: 3 s at 720p can take an hour.</string>
+    <string name="hint_wan14_seconds_short">1 s at 720x1280: about 12 minutes on an 8 Elite.</string>
     <string name="hint_wan13_seconds">Clip length in seconds, 16 frames each. 0 to 5, 0 is a still. 2 s at 832x480 takes about 2 minutes on an 8 Elite, and each second more takes longer than the last.</string>
+    <string name="hint_wan13_seconds_short">2 s at 832x480: about 2 minutes on an 8 Elite.</string>
     <string name="knob_smooth">Smooth motion</string>
     <string name="knob_motion_fps">Frame rate</string>
     <string name="hint_motion_fps">How often the driving video is read. 24 is Wan\'s own rate and looks best. 12 and 8 are faster but move in bigger jumps: Smooth motion fills them in.</string>
@@ -1720,6 +1718,7 @@
     <string name="knob_part_prompts">Part prompts</string>
     <string name="knob_keep_colours">Keep colours</string>
     <string name="hint_wan_parts">A longer clip in up to 10 parts, each as long as Seconds and starting on the last frame of the part before. Each part takes as long as one clip.</string>
+    <string name="hint_wan_parts_short">Each part takes as long as one clip.</string>
     <string name="hint_wan_part_prompts">What happens in part 2 onwards, one line per part. A blank or missing line repeats the part before; part 1 uses the Prompt node.</string>
     <string name="hint_wan_keep_colours">Holds the clip to the first frame\'s colours, so it does not slowly turn darker or redder. Turn it off for a clip meant to change its light.</string>
     <string name="run_smooth_chip">Smooth motion needs a Snapdragon 8 Gen 3 or newer. The clip stays at %1$s fps</string>
@@ -1752,7 +1751,7 @@
     <string name="snapref_two">Two</string>
     <string name="snapref_one_hint">Two: a second picture, one character in each.</string>
     <string name="snapref_two_hint">One character in each picture. In the prompt, say who is there (1girl, 1boy or 2girls) and where they stand, without \"solo\". Outfits can mix, so describe them.</string>
-    <string name="wan_follow_picture">The clip takes your picture\'s shape; these set how many pixels (832x480 worth for a quick try, 1280x720 worth for sharp faces).</string>
+    <string name="wan_follow_picture">The clip takes your picture\'s shape.</string>
     <!-- MiniMax H3 (npu/H3Node.kt), video with sound -->
     <string name="video_model_h3">MiniMax H3 (with sound)</string>
     <string name="h3_about">Video with sound: speech, sound effects and music, made together with the picture by MiniMax H3 (4 steps). From a prompt, or from your photo as the first frame. About 6 minutes for 3 seconds at 384x384 on an 8 Elite, 13 minutes at 832x480. 8 Gen 3 or newer, 12 GB of RAM. A 17.5 GB download; with Krea 2 installed its 2.4 GB text encoder is shared. MiniMax H3 Community License: not for use in the European Union, the United Kingdom, South Korea or the United States. Use Wi-Fi.</string>
@@ -1760,7 +1759,7 @@
     <string name="update">Update</string>
     <string name="phase_waiting_render">waiting for the render to end</string>
     <string name="h3_ref_about">Video with sound that keeps the subject of YOUR picture in a new scene: wire a picture into the MiniMax H3 node\'s reference and say what happens. MiniMax H3\'s reference model (Ref2VA, 4 steps); it downloads everything it needs, and shares MiniMax H3\'s files when that is installed. One part at a time, and a first frame or a reference, not both. About 1.5 to 2.5 times slower than MiniMax H3, because a 2 GB LoRA rides on every run: use it only to keep YOUR subject in a new scene (a 1.6 s clip at 384x384 takes about 8 minutes on an 8 Elite, against 3 without a reference).</string>
-    <string name="h3_ref_slower">Reference wired: this clip runs on MiniMax H3 Reference, about 1.5 to 2.5 times slower than plain MiniMax H3 (a 2 GB LoRA rides on every run). Unwire the reference for a faster clip.</string>
+    <string name="h3_ref_slower">With a reference: 1.5 to 2.5 times slower.</string>
     <string name="mb_powered_h3">Powered by MiniMax H3</string>
     <string name="licence_h3_title">MiniMax H3 Community License</string>
     <string name="licence_h3_terms">MiniMax H3 is made by MiniMax and shared under the MiniMax H3 Community License. Downloading it means you accept that licence. In short:\n\n• It does not cover use in the European Union, the United Kingdom, South Korea or the United States. Do not download or use it there.\n• Anything you make with it and share publicly must say clearly that it was made by AI.\n• Its clips may not be used to train or improve other AI models.\n• Its acceptable use policy applies: nothing unlawful or harmful.\n\nNightmare shows \"Powered by MiniMax H3\" where it uses the model.</string>
@@ -1771,24 +1770,23 @@
     <string name="licence_accept">I accept, download</string>
     <string name="hint_h3_size">384x384 is the quickest. Up to 768x1344 worth of pixels; a larger size fits fewer seconds (the note below says when). Nothing under 384: smaller clips lose their colours.</string>
     <string name="hint_h3_seconds">Clip length in seconds, in H3\'s own steps: 0.9 to 5.2 (22 to 124 frames at 24 fps), and 10.1 at 384x384 or smaller on an 8 Elite or newer. 3.0 at 384x384 takes about 6 minutes on an 8 Elite; the larger the size, the shorter the longest clip.</string>
+    <string name="hint_h3_seconds_short">3 s at 384x384: about 6 minutes on an 8 Elite.</string>
     <string name="hint_prompt_h3">MiniMax H3 reads its prompt in sections, as in the example: subject_definitions (who is on camera and how they sound: S1 is a woman in her thirties with a calm, low voice), detailed_description (the scene, the camera, the length, and the words said out loud as &lt;d&gt;[English] Hello there.&lt;/d&gt;, any language), overall_soundscape (the sounds: rain on the window) and non_diegetic_music (background music, or N/A for none). Write N/A in a section to leave it out. A plain one-line prompt works too, with no speech and no music.</string>
     <!-- Heat on a video render (BatteryHeat.kt) -->
     <string name="heat_title">Heat</string>
-    <string name="heat_note">A video render keeps the phone\'s processors busy for minutes and the phone gets hot. The chip protects itself; the battery does not, and heat above about 45 °C wears it out faster. The run log warns when the battery is warm.</string>
     <string name="heat_pause">Pause video when the battery is hot</string>
     <string name="heat_pause_hint">A video render waits between steps when the battery reaches the temperature below and carries on when it is 5 °C cooler. Slower in a warm room, easier on the battery. Not for Neodragon, whose clips take seconds.</string>
     <string name="heat_pause_at">Pause at</string>
     <string name="heat_pause_at_hint">40 °C is kindest to the battery and pauses most; 50 °C pauses least, and above 45 °C a battery wears faster.</string>
     <string name="gpu_title">GPU</string>
-    <string name="gpu_note">For phones whose NPU cannot run the DiT models, and for anyone who wants to try the graphics chip.</string>
     <string name="dit_v69_npu">NPU for Anima, MOSS and Wan (HexAnima kernels)</string>
     <string name="dit_v69_npu_hint">On this chip Anima, MOSS-Image and Wan 2.2 Turbo run on the NPU through HexAnima\'s kernels: a 40 MB download the first time, then converted weights made once per model (about 2.5 GB for Anima, 5.1 GB for Wan, 12 GB for MOSS-Image, kept beside its original files). Pictures are decoded on the NPU too. If a picture fails, the app turns this off and the next Run uses the GPU or CPU. Wan runs on this chip only while this is on. Other DiT models use the GPU or CPU.</string>
+    <string name="dit_v69_npu_hint_short">A 40 MB download, then 2.5 to 12 GB a model.</string>
     <string name="dit_gpu">Use the GPU for DiT models</string>
     <string name="dit_gpu_hint">FLUX.2 Klein 4B renders on the graphics chip (Adreno) instead of the NPU. Phones older than the 8 Gen 2 use it for Klein 4B whatever this says: there it replaces the CPU, which took up to 20 minutes a picture. A second engine (23 MB) and the Q4_0 model download. Slower than a working NPU; the screen keeps responding while it renders. On the 8s Gen 3, 8s Gen 4 and 7 Gen 4, FLUX.2 Klein 4B uses the NPU unless you pick the GPU in its Run on menu.</string>
     <string name="dit_taesd">Fast decoder</string>
     <string name="dit_taesd_hint">Turns the finished picture into pixels with a tiny decoder in about 15 seconds at 1024x1024, close to the full one. For models on the GPU, and Z-Image, Anima and Qwen Image 2.1 Turbo on the 8s Gen 3, 8s Gen 4 and 7 Gen 4. Off uses the full decoder of the model, which takes minutes there.</string>
     <string name="speed_title">Speed</string>
-    <string name="speed_note">Shorter renders for a little detail.</string>
     <string name="dit_spectrum">Predict some steps (Anima, MOSS-Image, 8 steps or more)</string>
     <string name="dit_spectrum_hint">After the first 4 steps, some steps are predicted from the earlier ones instead of being run. About 15 to 30 percent faster, the same picture a little softer. Renders under 8 steps are not changed.</string>
     <string name="run_heat_start">The battery is at %1$s °C before this clip. Long video renders heat the phone, and heat wears the battery: keep it off the charger and out of the sun, and stop if it gets hot to hold. Settings, Performance can pause a render while the battery is hot</string>
@@ -1833,7 +1831,6 @@
     <string name="layout_clear">Clear</string>
     <string name="layout_clear_title">Clear the layout?</string>
     <string name="layout_clear_body">All %1$d boxes and what they say are removed. The prompt is kept.</string>
-    <string name="layout_box_hint">What is in box %1$d: the kind, and what it looks like. Written into the prompt for that part of the picture.</string>
     <string name="layout_box_title">Box %1$d</string>
     <string name="layout_delete_box">Delete box %1$d</string>
     <string name="layout_kind">What it is</string>
@@ -1846,7 +1843,6 @@
     <string name="dit_area_too_big">%1$dx%2$d is more than this model can render on a phone. Keep it to %3$dx%4$d pixels or fewer, in any shape: 3840x2160 (4K) fits.</string>
     <string name="full_log">Full log</string>
     <string name="filter_title">Content filter</string>
-    <string name="filter_note">Hides nude results before they are shown or saved.</string>
     <string name="filter_switch">Filter nudity</string>
     <string name="filter_switch_hint">Every picture and video is checked on the phone. One the filter flags stops the Run with a note instead.</string>
     <string name="filter_about">Scores each result for nudity on the phone, for the content filter (OpenNSFW2, MIT, after open_nsfw by Yahoo).</string>
@@ -1868,10 +1864,8 @@
     <string name="run_on_recommended">(recommended)</string>
     <string name="run_on_auto_detail">The app decides. On this phone: %1$s.</string>
     <string name="run_on_npu_detail">The Snapdragon NPU.</string>
-    <string name="run_on_auto_int8_detail">The app decides. On this phone: %1$s, faster than 16-bit with a slightly different picture at the same seed. For 16-bit, pick NPU.</string>
-    <string name="run_on_npu_16bit_detail">The Snapdragon NPU in 16-bit. Slower than INT8. The same seed gives a slightly different picture.</string>
-    <string name="run_on_auto_int8_video_detail">The app decides. On this phone: %1$s, faster than 16-bit. The clip differs slightly at the same seed. For 16-bit, pick NPU.</string>
-    <string name="run_on_npu_16bit_video_detail">The Snapdragon NPU in 16-bit. Slower than INT8. The clip differs slightly at the same seed.</string>
+    <string name="run_on_auto_int8_detail">On this phone: %1$s, faster than 16-bit.</string>
+    <string name="run_on_npu_16bit_detail">In 16-bit. Slower than INT8.</string>
     <string name="run_on_int8">NPU, faster (INT8)</string>
     <string name="run_on_int8_detail">Faster. The picture changes a little at the same seed.</string>
     <string name="run_on_int8_video_detail">Faster for large clips. The clip differs slightly at the same seed.</string>
@@ -1899,16 +1893,16 @@
     <string name="notification_exit">Exit</string>
     <!-- Music (ACE-Step 1.5) -->
     <string name="hint_prompt_wan_t2v">Describe the background and the light too, or tap ✨.</string>
-    <string name="hint_prompt_music">the style of the song: genre, instruments, voice, mood and tempo. The words go in the Music node</string>
-    <string name="hint_negative_music">not used by Music</string>
+    <string name="hint_prompt_music">The song\'s style. The words go in the Music node.</string>
     <string name="knob_lyrics">Lyrics</string>
     <string name="knob_bpm">Tempo (bpm)</string>
     <string name="knob_key">Key</string>
     <string name="hint_music_lyrics">The words to sing, one line each. Sections such as [Verse] and [Chorus] help. Leave it empty for an instrumental.</string>
+    <string name="hint_music_lyrics_short">One line each. Empty = an instrumental.</string>
     <string name="hint_music_seconds">How long the song is. On an 8 Elite, 30 s takes about 1 minute with ACE-Step 1.5 and about 2 minutes with YuE2 or ACE-Music V1 Flash; a longer song takes longer in proportion.</string>
+    <string name="hint_music_seconds_short">30 s takes about 1 to 2 minutes on an 8 Elite.</string>
     <string name="hint_music_bpm">Tempo in beats a minute, 30 to 300. 0 lets the model choose.</string>
     <string name="hint_music_key">The song\'s key. auto lets the model choose, from the description.</string>
-    <string name="hint_music_seed">0 makes a new song each run; keep a number to make the same one again.</string>
     <string name="flow_music_name">Music</string>
     <string name="flow_music_about">A song from a description of its style and your lyrics, made on the phone by ACE-Step 1.5. About a minute for 30 s of music on an 8 Elite.</string>
     <string name="music_tool_label">Music (ACE-Step 1.5)</string>
@@ -1918,7 +1912,6 @@
     <string name="music_cpu_only">On this phone it runs on the processor. Songs take longer.</string>
     <string name="music_not_here">It does not run on this phone: this chip\'s NPU gets the sound wrong. ACE-Step 1.5 runs here.</string>
     <string name="mb_kind_music">Music</string>
-    <string name="music_note">Models that make songs from a description and lyrics, on the NPU. Use opens the Music flow.</string>
     <string name="models_delete_music_body">Frees %1$d MB. Getting it back is a %2$d MB download. The Music flow will ask for it again.</string>
     <string name="knob_planner">Planner</string>
     <string name="knob_mp3">Also save as MP3</string>
@@ -1927,11 +1920,10 @@
     <string name="hint_music_mp3">Also save the song as an MP3 file in Music/Nightmare on the phone.</string>
     <string name="material3_label">Material 3 style</string>
     <string name="material3_hint">Google\'s Material Design 3 look: rounder buttons, the phone\'s own typeface and, on Android 12 and newer, colours from your wallpaper. It replaces the accent colour above.</string>
-    <string name="hint_music_model">The music model. ACE-Step 1.5 XL: richer songs, a separate 5.3 GB download, and slower. YuE2 3B: another singer and style, a separate 4.3 GB download, slower still. ACE-Music V1 Flash: it plans tempo, key and structure itself, a separate 4.9 GB download.</string>
     <string name="music_xl_about">The larger ACE-Step 1.5 (XL turbo, MIT) for Music: fuller, more detailed songs, slower to make. An add-on: it uses the text encoder, sound decoder and planner of ACE-Step 1.5 above. Choose it with the Music node\'s Model.</string>
     <string name="jump_to_result">Back to the result</string>
     <string name="mb_kind_mrj">Mr.J</string>
-    <string name="mrj_note">Checkpoints made by Mr.J (Fancy AI) for phone NPUs: DiT models as Q4_0 GGUF, SD 1.5 and SDXL builds and upscalers, read live from his Hugging Face. Each installs as an import and appears with its family.</string>
+    <string name="mrj_note">Mr.J\'s models, read live from his Hugging Face.</string>
     <string name="mrj_loading">Loading Mr.J\'s list…</string>
     <string name="mrj_failed">Could not load the list: %1$s</string>
     <string name="mrj_stale">Could not refresh the list, so this is the one loaded last.</string>
@@ -1955,12 +1947,13 @@
     <string name="music_import_about">Imported music model for %1$s, from a GGUF file. Choose it in the Music node\'s Model.</string>
     <string name="music_import_delete_body">Frees %1$d MB. To use it again, import the file again.</string>
     <string name="import_kind_music">A music model: an ACE-Step 1.5 DiT or a YuE2 GGUF. It goes to the Music tab.</string>
+    <string name="import_kind_music_short">A music model: ACE-Step 1.5 or YuE2</string>
     <string name="hint_music_score">YuE2 only: a score in ABC notation to sing instead of the one YuE2 would write. Each run with this empty puts the score it wrote in the run log: copy it here, change notes or chords, and run again.</string>
     <string name="knob_score">Score (ABC)</string>
     <string name="music_cover_about">For YuE2 covers: SheetSage2 (m-a-p, CC BY-NC 4.0) turns a song you pick into its score, on the MERT-v2 audio encoder. Pick the song in the Music node\'s Cover.</string>
     <string name="music_cover_title">Cover (YuE2)</string>
     <string name="music_cover_choose">Choose a song</string>
-    <string name="music_cover_none">No song. YuE2 writes its own melody; pick a song to sing your words to its melody instead.</string>
+    <string name="music_cover_none">No song: YuE2 writes its own melody.</string>
     <string name="music_cover_clear">Clear the Cover song</string>
     <string name="music_cover_unreadable">This audio file could not be read: %1$s. Try an MP3, M4A, OGG, FLAC or WAV.</string>
     <string name="music_cover_no_space">The phone does not have enough free space to read this song.</string>
@@ -1974,7 +1967,7 @@
         <item quantity="one">Upscale %1$d picture</item>
         <item quantity="other">Upscale %1$d pictures</item>
     </plurals>
-    <string name="upscale_batch_body">One after another, each kept as a new item; the originals stay. Clips and pictures too big for the size are skipped. Cancel stops the run.</string>
+    <string name="upscale_batch_body">Each is kept as a new item; the originals stay.</string>
     <string name="upscale_model_using">Using %1$s</string>
     <string name="upscale_cd_choose_model">choose the model for %1$s</string>
     <string name="fold_expanded">Expanded</string>
@@ -2017,7 +2010,7 @@
     <string name="mode_full">Full</string>
     <string name="mode_full_detail">No speed-up LoRA, 25 steps. The negative prompt works here. By far the slowest.</string>
     <string name="mode_fast">4 steps, Fast</string>
-    <string name="mode_fast_detail" formatted="false">About 10 % quicker than 4 steps, with a file of its own. The same seed draws slightly different details.</string>
+    <string name="mode_fast_detail" formatted="false">About 10 % quicker, with a file of its own.</string>
     <string name="mb_tool_kind">Category: %1$s</string>
     <string name="mb_all_tools">All tools</string>
     <string name="mb_tools_reference">Reference picture</string>
@@ -2032,4 +2025,10 @@
     <string name="h3_terms">Not for use in the EU, the UK, South Korea or the US.</string>
     <string name="parser_about">Selects clothes, face, hair, shoes or a bag in a photo by name, on every new photo by itself. Turn on “Enable auto mask” in the mask editor.</string>
     <string name="describe_vlm_about">Writes a prompt from a picture, in the style the model it feeds was trained on, or lists what looks wrong in it as a negative prompt: the picture button on a prompt. Qwen3-VL 4B (Apache 2.0), run offline on the NPU.</string>
+    <string name="hint_seed">0 = a new one every Run. Type the seed shown on the node to get that one back.</string>
+    <string name="translation_title">Prompt translation</string>
+    <string name="ld_folder_title">Local Dream\'s folder</string>
+    <string name="ultrafix_quality_label">Use a quality prompt</string>
+    <string name="flow_h3ref_cost">About 8 minutes for 1.6 s on an 8 Elite.</string>
+    <string name="terms_non_commercial">Non-commercial use only.</string>
 </resources>

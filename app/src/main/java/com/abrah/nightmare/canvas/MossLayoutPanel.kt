@@ -88,9 +88,9 @@ internal fun MossLayoutPanel(param: String?, w: Int, h: Int, backdrop: ImageBitm
     )
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // ⭐ [backdrop] = MOSS Inpaint (GitHub #159): the boxes are drawn on the photo and each one is repainted.
-        Text(
-            stringResource(if (backdrop != null) R.string.layout_note_inpaint else R.string.layout_note),
-            style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        com.abrah.nightmare.ui.NameWithInfo(
+            stringResource(R.string.layout_tab), stringResource(if (backdrop != null) R.string.layout_note_inpaint else R.string.layout_note),
+            style = MaterialTheme.typography.titleSmall,
         )
         LayoutCanvas(layout, selected, w, h, backdrop, onSelect = { selected = it }, onDone = { commit(it) })
         // ⚠ A FlowRow: on a narrow phone a button moves to a second line whole instead of its label wrapping (the user,
@@ -403,8 +403,6 @@ private fun BoxCard(
                 Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
             }
         }
-        // ⚠ Once, under the first card: what a card is for, not repeated on every one.
-        if (i == 0) Text(stringResource(R.string.layout_box_hint, i + 1), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Chooser(
             stringResource(R.string.layout_kind), null, labels,
             labels[MossLayout.LABELS.indexOf(b.label).coerceAtLeast(0)],

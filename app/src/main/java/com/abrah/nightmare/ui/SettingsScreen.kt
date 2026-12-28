@@ -384,15 +384,15 @@ fun SettingsScreen(
                 // tab's Tools page draws, so a download here has its size, bar and
                 // Cancel (`docs/UI.md` §8.2).
                 Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        stringResource(R.string.translation_note),
-                        style = NoteTextStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // ⚠ The two cards say nothing of their own: what they are is here, once.
+                    NameWithInfo(
+                        stringResource(R.string.translation_title), stringResource(R.string.translation_note) + " " + stringResource(R.string.translate_about),
+                        style = MaterialTheme.typography.labelLarge,
                     )
                     for ((source, row) in translateRows.orEmpty()) {
                         ToolCard(
                             row, installing, { onInstallTranslation(source) }, onCancelInstall,
-                            detail = stringResource(R.string.translate_about),
+                            detail = "",
                         ) { deletingTranslation = source }
                     }
                 }
@@ -448,12 +448,7 @@ fun SettingsScreen(
                 Modifier.fillMaxWidth().padding(top = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(stringResource(R.string.models_folder), style = MaterialTheme.typography.labelLarge)
-                Text(
-                    stringResource(R.string.models_folder_note),
-                    style = NoteTextStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                NameWithInfo(stringResource(R.string.models_folder), stringResource(R.string.models_folder_note), style = MaterialTheme.typography.labelLarge)
                 val inDownload = modelsPlace == com.abrah.nightmare.ModelStorage.Place.DOWNLOAD
                 SourceRow(
                     label = stringResource(R.string.models_folder_app),
@@ -468,11 +463,7 @@ fun SettingsScreen(
                     onSelect = { onModelsPlace(com.abrah.nightmare.ModelStorage.Place.DOWNLOAD) },
                 )
                 // ⭐ Local Dream's folder, used in place (`LocalDreamModels`) — needs the same access.
-                Text(
-                    stringResource(R.string.ld_folder_note),
-                    style = NoteTextStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                NameWithInfo(stringResource(R.string.ld_folder_title), stringResource(R.string.ld_folder_note), style = NoteTextStyle)
                 if (inDownload && !storageAccess) {
                     Text(
                         stringResource(R.string.models_folder_no_access),
@@ -531,15 +522,7 @@ fun SettingsScreen(
                 Modifier.fillMaxWidth().padding(top = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    stringResource(R.string.download_source),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                Text(
-                    stringResource(R.string.download_source_note),
-                    style = NoteTextStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                NameWithInfo(stringResource(R.string.download_source), stringResource(R.string.download_source_note), style = MaterialTheme.typography.labelLarge)
                 // ⚠ Radios, not chips: the custom row owns a text field, which
                 // no chip can hold. Same three-way shape as the theme above.
                 val base = downloadBase
@@ -625,12 +608,7 @@ fun SettingsScreen(
                         .onGloballyPositioned { civitaiY = it.positionInParent().y.toInt() },
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(stringResource(R.string.lb_civitai_title), style = MaterialTheme.typography.labelLarge)
-                    Text(
-                        stringResource(R.string.lb_civitai_note),
-                        style = NoteTextStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    NameWithInfo(stringResource(R.string.lb_civitai_title), stringResource(R.string.lb_civitai_note), style = MaterialTheme.typography.labelLarge)
                     CivitaiKeyField(civitaiKey, onCivitaiKey)
                     com.abrah.nightmare.canvas.BoolKnobRow(
                         stringResource(R.string.lb_mature), stringResource(R.string.lb_mature_hint),
@@ -665,7 +643,7 @@ fun SettingsScreen(
             // ⭐ The content filter (the user's call, 2026-11-29: opt-in here, always on in the other build flavour).
             if (contentFilterRow != null) {
                 StudioCard {
-                    SectionHeading(stringResource(R.string.filter_title), stringResource(R.string.filter_note))
+                    SectionHeading(stringResource(R.string.filter_title))
                     com.abrah.nightmare.canvas.BoolKnobRow(
                         stringResource(R.string.filter_switch), stringResource(R.string.filter_switch_hint),
                         contentFilter, onContentFilter,
@@ -681,7 +659,7 @@ fun SettingsScreen(
             if (lowRam != null) {
                 // ⭐ GitHub #106: what made a picture, written into it when it is saved or shared ([Prefs.pngInfo]).
                 StudioCard {
-                    SectionHeading(stringResource(R.string.png_info_title), stringResource(R.string.png_info_note))
+                    SectionHeading(stringResource(R.string.png_info_title))
                     com.abrah.nightmare.canvas.BoolKnobRow(
                         stringResource(R.string.png_info), stringResource(R.string.png_info_hint),
                         lowRam.pngInfo, { onLowRam(Prefs.KEY_PNG_INFO, it) },
@@ -692,7 +670,7 @@ fun SettingsScreen(
                 // ⭐ What goes out with a shared picture (the user, 2026-11-14): the credit strip (on by default, a name
                 // optional) and its Info as the message text (off by default).
                 StudioCard {
-                    SectionHeading(stringResource(R.string.share_title), stringResource(R.string.share_note))
+                    SectionHeading(stringResource(R.string.share_title))
                     com.abrah.nightmare.canvas.BoolKnobRow(
                         stringResource(R.string.share_credit), stringResource(R.string.share_credit_hint),
                         lowRam.shareCredit, { onLowRam(Prefs.KEY_SHARE_CREDIT, it) },
@@ -702,6 +680,7 @@ fun SettingsScreen(
                     com.abrah.nightmare.canvas.BoolKnobRow(
                         stringResource(R.string.share_text), stringResource(R.string.share_text_hint),
                         lowRam.shareText, { onLowRam(Prefs.KEY_SHARE_TEXT, it) },
+                        note = stringResource(R.string.share_text_hint_short),
                     )
                 }
             }
@@ -714,18 +693,21 @@ fun SettingsScreen(
                         // ⭐ Under 16 GB it is on and cannot be turned off ([Prefs.forcesSdxlLowRam], LIST-N4 item 39).
                         val sdxlForced = Prefs.forcesSdxlLowRam(com.abrah.nightmare.DeviceProbe.caps().ramBytes)
                         com.abrah.nightmare.canvas.BoolKnobRow(
-                            stringResource(R.string.sdxl_lowram), stringResource(R.string.sdxl_lowram_hint),
+                            stringResource(R.string.sdxl_lowram), stringResource(R.string.sdxl_lowram_hint).takeUnless { sdxlForced },
                             lowRam.sdxl || sdxlForced, { onLowRam(Prefs.KEY_SDXL_LOWRAM, it) },
                             enabled = !sdxlForced,
+                            // ⚠ Locked on: the text is the reason, so it is not behind the (i).
+                            note = stringResource(R.string.sdxl_lowram_hint).takeIf { sdxlForced },
                         )
                         com.abrah.nightmare.canvas.BoolKnobRow(
                             stringResource(R.string.anima_lowram), stringResource(R.string.anima_lowram_hint),
                             lowRam.anima, { onLowRam(Prefs.KEY_ANIMA_LOWRAM, it) },
                         )
                         com.abrah.nightmare.canvas.BoolKnobRow(
-                            stringResource(R.string.anima_seq_dit), stringResource(R.string.anima_seq_dit_hint),
+                            stringResource(R.string.anima_seq_dit), stringResource(R.string.anima_seq_dit_hint).takeIf { lowRam.anima },
                             lowRam.animaSeqDit, { onLowRam(Prefs.KEY_ANIMA_SEQ_DIT, it) },
                             enabled = lowRam.anima,
+                            note = stringResource(R.string.anima_seq_dit_hint).takeUnless { lowRam.anima },
                         )
                         com.abrah.nightmare.canvas.BoolKnobRow(
                             stringResource(R.string.wan_stream), stringResource(R.string.wan_stream_hint),
@@ -734,7 +716,7 @@ fun SettingsScreen(
                     }
                     // ⭐ Spectrum (GitHub #98, [Prefs.ditSpectrum]): time for a little detail, opt-in.
                     StudioCard {
-                        SectionHeading(stringResource(R.string.speed_title), stringResource(R.string.speed_note))
+                        SectionHeading(stringResource(R.string.speed_title))
                         com.abrah.nightmare.canvas.BoolKnobRow(
                             stringResource(R.string.dit_spectrum), stringResource(R.string.dit_spectrum_hint),
                             lowRam.ditSpectrum, { onLowRam(Prefs.KEY_DIT_SPECTRUM, it) },
@@ -742,7 +724,7 @@ fun SettingsScreen(
                     }
                     // ⭐ Heat on a video render ([com.abrah.nightmare.BatteryHeat]): the battery's sake, opt-in.
                     StudioCard {
-                        SectionHeading(stringResource(R.string.heat_title), stringResource(R.string.heat_note))
+                        SectionHeading(stringResource(R.string.heat_title))
                         com.abrah.nightmare.canvas.BoolKnobRow(
                             stringResource(R.string.heat_pause), stringResource(R.string.heat_pause_hint),
                             lowRam.heatPause, { onLowRam(Prefs.KEY_HEAT_PAUSE, it) },
@@ -788,12 +770,13 @@ fun SettingsScreen(
                         com.abrah.nightmare.canvas.BoolKnobRow(
                             stringResource(R.string.dit_v69_npu), stringResource(R.string.dit_v69_npu_hint),
                             lowRam.v69Npu, { onLowRam(Prefs.KEY_V69_NPU, it) },
+                            note = stringResource(R.string.dit_v69_npu_hint_short),
                         )
                     }
                     // ⭐ The DiT models on the GPU ([com.abrah.nightmare.DitGpu], the user 2026-10-31): only where an
                     // OpenCL driver exists, the one place the route can go.
                     if (com.abrah.nightmare.DitGpu.hasOpenCl) StudioCard {
-                        SectionHeading(stringResource(R.string.gpu_title), stringResource(R.string.gpu_note))
+                        SectionHeading(stringResource(R.string.gpu_title))
                         com.abrah.nightmare.canvas.BoolKnobRow(
                             stringResource(R.string.dit_gpu), stringResource(R.string.dit_gpu_hint),
                             lowRam.ditGpu, { onLowRam(Prefs.KEY_DIT_GPU, it) },
@@ -807,7 +790,7 @@ fun SettingsScreen(
                 // ⭐ Shown only while the battery manager may stop the app — see BackendKeepAliveService.
                 if (!batteryUnrestricted) {
                     StudioCard {
-                        SectionHeading(stringResource(R.string.battery_title), stringResource(R.string.battery_body))
+                        SectionHeading(stringResource(R.string.battery_title), note = stringResource(R.string.battery_body))
                         StudioOutlinedButton(onClick = onRequestBatteryUnrestricted, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
                             Text(stringResource(R.string.battery_allow))
                         }
@@ -1084,8 +1067,8 @@ private fun ApiSection(
     StudioCard {
         SectionHeading(stringResource(R.string.api_title), stringResource(R.string.api_note))
         com.abrah.nightmare.canvas.BoolKnobRow(
-            stringResource(R.string.api_switch), stringResource(R.string.api_switch_hint, com.abrah.nightmare.api.ApiSettings.PORT),
-            api.on, onApi,
+            stringResource(R.string.api_switch), null,
+            api.on, onApi, note = stringResource(R.string.api_switch_hint, com.abrah.nightmare.api.ApiSettings.PORT),
         )
         if (!api.on) return@StudioCard
         if (api.lanBlocked) {
@@ -1254,8 +1237,7 @@ internal fun UpscalerChoiceSection(
     onChoose: (com.abrah.nightmare.UpscaleSlot, String) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(R.string.upscaler_choice_title), style = MaterialTheme.typography.labelLarge)
-        Text(stringResource(R.string.upscaler_choice_note), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        NameWithInfo(stringResource(R.string.upscaler_choice_title), stringResource(R.string.upscaler_choice_note), style = MaterialTheme.typography.labelLarge)
         // ⭐ Realistic first, as the user names them ("Realistic and Anime").
         for (slot in listOf(com.abrah.nightmare.UpscaleSlot.REALISTIC, com.abrah.nightmare.UpscaleSlot.ANIME)) {
             val options = upscalerChoiceOptions(slot, rows)
@@ -1391,10 +1373,10 @@ private fun LivePreviewCard() {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var on by remember { mutableStateOf(Prefs.ditLivePreview) }
     StudioCard {
-        SectionHeading(stringResource(R.string.live_preview_title), stringResource(R.string.live_preview_note))
+        SectionHeading(stringResource(R.string.live_preview_title))
         SwitchRow(
             label = stringResource(R.string.live_preview_label),
-            hint = stringResource(R.string.live_preview_hint),
+            hint = stringResource(R.string.live_preview_note),
             checked = on,
             onChange = { v -> on = v; Prefs.setDitLivePreview(ctx, v) },
         )

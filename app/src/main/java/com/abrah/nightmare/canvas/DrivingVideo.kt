@@ -226,8 +226,7 @@ internal fun DrivingVideoPanel(
                 pad = com.abrah.nightmare.CropNode.PAD_BLACK,
                 rule = com.abrah.nightmare.PadRule.PAD,
             )
-            Text(stringResource(R.string.crop_gestures), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(stringResource(R.string.driving_crop_note), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            com.abrah.nightmare.ui.NameWithInfo(stringResource(R.string.crop_gestures), stringResource(R.string.driving_crop_note), style = NoteTextStyle)
         }
     }
 }

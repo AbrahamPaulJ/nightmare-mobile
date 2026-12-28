@@ -89,8 +89,8 @@ object H3Node : NodeType {
             step = WanVideoNode.H3.grid, hintRes = R.string.hint_h3_size),
         Widget("height", "int", DEFAULT_H.toString(), WanVideoNode.H3.minSide.toDouble(), WanVideoNode.H3.maxSide.toDouble(),
             step = WanVideoNode.H3.grid),
-        Widget("seed", "int", "0", hintRes = R.string.hint_seed_clip),
-        Widget("seconds", "string", label(framesFor(DEFAULT_SECONDS)), options = LENGTH_LABELS, hintRes = R.string.hint_h3_seconds),
+        Widget("seed", "int", "0", hintRes = R.string.hint_seed),
+        Widget("seconds", "string", label(framesFor(DEFAULT_SECONDS)), options = LENGTH_LABELS, hintRes = R.string.hint_h3_seconds, noteRes = R.string.hint_h3_seconds_short),
         // ⭐ Every video node's (the user, 2026-10-29): the soundtrack keeps its length, so it stays in sync.
         Widget(WanVideoNode.SMOOTH, "bool", "false", hintRes = R.string.hint_wan_smooth),
         // ⭐ Parts (the user, 2026-10-30): each part starts on the last frame of the one before, as Wan's, now that a

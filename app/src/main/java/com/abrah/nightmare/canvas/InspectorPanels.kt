@@ -881,14 +881,16 @@ internal fun DescribeToggle(
         )
         else -> AlertDialog(
             onDismissRequest = close,
-            title = { Text(stringResource(R.string.describe_action)) },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.describe_action), modifier = Modifier.weight(1f, fill = false))
+                    if (negative) com.abrah.nightmare.ui.InfoBubble(stringResource(R.string.describe_action), stringResource(R.string.describe_flaws_hint))
+                }
+            },
             text = {
                 // ⚠ Scrolls: an AlertDialog does not scroll its own text slot (as [BatchSheet]).
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (negative) Text(
-                        stringResource(R.string.describe_flaws_hint), style = NoteTextStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ) else {
+                    if (!negative) {
                     val words = mapOf(
                         com.abrah.nightmare.DescribeMode.SHORT to stringResource(R.string.describe_short),
                         com.abrah.nightmare.DescribeMode.DETAILED to stringResource(R.string.describe_detailed),
@@ -899,9 +901,10 @@ internal fun DescribeToggle(
                     val vision = mode.vision != null
                     Chooser(
                         label = stringResource(R.string.describe_length),
-                        hint = stringResource(
+                        hint = stringResource(R.string.describe_vlm_hint).takeIf { vision },
+                        note = stringResource(
                             when {
-                                vision -> R.string.describe_vlm_hint
+                                vision -> R.string.describe_vlm_hint_short
                                 mode == com.abrah.nightmare.DescribeMode.TAGS -> R.string.describe_tags_hint
                                 else -> R.string.describe_words_hint
                             },
@@ -1668,6 +1671,10 @@ internal class KeptPictures<K>(private val maxEntries: Int, private val maxBytes
 internal fun Widget.localizedHint(): String? =
     hintRes?.let { stringResource(it, *hintArgs.toTypedArray()) } ?: hint
 
+/** ⭐ [Widget.noteRes], the line that stays visible. */
+@Composable
+internal fun Widget.localizedNote(): String? = noteRes?.let { stringResource(it) }
+
 @Composable
 internal fun String.localizedKnobLabel(): String = knobLabel(LocalContext.current)
 
@@ -1819,10 +1826,11 @@ internal fun DrawPanelBody(
 ) {
     // ⚠ Scrolls on a short phone; the canvas consumes its own drag, so drawing never scrolls.
     Column(if (scroll) Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier) {
-        DrawWindow(photo = photo, existing = layer, onSave = onSave, title = title)
-        note?.let {
-            Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
-        }
+        com.abrah.nightmare.ui.NameWithInfo(
+            title ?: stringResource(R.string.draw_title), note, Modifier.padding(horizontal = 16.dp),
+            style = if (title != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
+        )
+        DrawWindow(photo = photo, existing = layer, onSave = onSave)
     }
 }
 

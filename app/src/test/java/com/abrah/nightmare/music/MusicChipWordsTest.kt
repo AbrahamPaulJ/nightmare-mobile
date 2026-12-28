@@ -8,15 +8,13 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * ⭐ Review music-2: the Model hint said XL "needs an 8 Elite or newer", though XL runs on the 8 Gen 1, 8 Gen 2 and
- * 8 Gen 3 ([MusicModel.xlRuns]), and that Flash does, though an 8 Elite Gen 6 (v85) is refused ([MusicModel.flashRuns]).
- * The hint names no chip now (a chip that cannot run a model is told so when it tries), and the refusal names the chips
- * Flash runs on.
+ * ⭐ Review music-2: what the Music models say of chips. An 8 Elite Gen 6 (v85) is refused Flash ([MusicModel.flashRuns]):
+ * the refusal names the chips Flash runs on, and its card names none.
  */
 class MusicChipWordsTest {
     private val res = File("src/main/res")
 
-    private fun hint(folder: String, name: String = "hint_music_model"): String {
+    private fun hint(folder: String, name: String): String {
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(res, "$folder/strings.xml"))
         val all = doc.documentElement.getElementsByTagName("string")
         for (i in 0 until all.length) {
@@ -24,14 +22,6 @@ class MusicChipWordsTest {
             if (e.getAttribute("name") == name) return e.textContent
         }
         throw AssertionError("$folder has no $name")
-    }
-
-    @Test
-    fun theModelHintNamesNoChipInAnyLanguage() {
-        assertTrue("XL runs below the 8 Elite", MusicModel.xlRuns(75, true) && MusicModel.xlRuns(73, true))
-        val problems = listOf("values", "values-ja", "values-ko", "values-ru", "values-zh")
-            .map { it to hint(it) }.filter { (_, t) -> "8 Elite" in t }.map { (f, t) -> "$f: $t" }
-        assertEquals("", problems.joinToString("\n"))
     }
 
     /**

@@ -38,11 +38,7 @@ internal object HexMossKnobs {
 
     /** ⭐ What the API and the agent are told [node] takes: [capped], without the knobs nothing reads. */
     fun offered(graph: Graph, node: Node, widgets: List<Widget>): List<Widget> =
-        capped(node, widgets).filterNot { unread(node, it.name) || (it.name == "negative" && negativeUnread(graph, node.id)) }
-
-    /** ⭐ Everything prompt node [promptId] feeds is a MOSS on the route ([made]), so nobody reads its negative prompt. */
-    fun negativeUnread(graph: Graph, promptId: String, made: (Node) -> Boolean = ::on): Boolean =
-        graph.nodes.filter { n -> n.inputs.values.any { it.node == promptId } }.let { fed -> fed.isNotEmpty() && fed.all(made) }
+        capped(node, widgets).filterNot { unread(node, it.name) || (it.name == "negative" && NegativePrompt.unread(graph, node.id)) }
 
     /**
      * ⭐ [graph] as a run starts it: a kept [NOT_OFFERED] is written as [STEPS] in the flow itself, so the picture's records say 8.

@@ -31,7 +31,7 @@ Holds the text. Both boxes are shown on the node itself; tap one to edit it.
 | setting | what it does |
 |---|---|
 | **Prompt** | What to draw |
-| **Negative** | What to keep out of the picture (ignored at CFG 1. FLUX.2, Z-Image, Qwen Image) |
+| **Negative** | What to keep out of the picture (ignored at CFG 1. FLUX.2, Z-Image, Qwen Image). The box is shown only where a model it feeds can read it: not for video, Music or the background remover. What you typed is kept and is back with a model that reads it |
 
 A token count under each box tells you how much of the model's prompt limit you have used.
 While you edit a box, a row of buttons under it works on the tag your cursor is in: **↑** and

@@ -501,7 +501,7 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 4.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(stringResource(R.string.agent_note), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        NameWithInfo(stringResource(R.string.agent_note_short), stringResource(R.string.agent_note), style = NoteTextStyle)
         // ⭐ Saved setups — tap one to use it, ✕ to forget it (the user's call, 2026-10-08).
         if (ui.profiles.isNotEmpty()) {
             Text(stringResource(R.string.agent_profiles), style = MaterialTheme.typography.labelLarge)

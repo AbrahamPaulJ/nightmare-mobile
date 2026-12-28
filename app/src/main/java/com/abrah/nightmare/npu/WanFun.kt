@@ -250,7 +250,7 @@ object WanFunNode : NodeType {
     } + listOf(
         Widget(
             WanVideoNode.MOTION_MODE, "string", WanFun.Mode.POSE.id,
-            options = WanFun.Mode.entries.map { it.id }, hintRes = R.string.hint_motion_mode,
+            options = WanFun.Mode.entries.map { it.id },
         ),
         // ⭐⭐ The long-video knobs (the user's calls, 2026-10-27; `docs/VIDEO-GGML.md` §7).
         Widget(WanFun.MOTION_FPS, "string", WanFun.FPS_CHOICES.first(), options = WanFun.FPS_CHOICES, hintRes = R.string.hint_motion_fps),

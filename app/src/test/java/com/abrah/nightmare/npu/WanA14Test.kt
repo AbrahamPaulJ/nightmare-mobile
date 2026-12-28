@@ -212,6 +212,7 @@ class WanA14Test {
         assertEquals("1", w.getValue("seconds").default)
         assertEquals(1.0, w.getValue("seconds").min!!, 0.0)
         assertEquals(com.abrah.nightmare.R.string.hint_wan14_seconds, w.getValue("seconds").hintRes)
+        assertEquals("what a second costs stays visible", com.abrah.nightmare.R.string.hint_wan14_seconds_short, w.getValue("seconds").noteRes)
         assertEquals("false", w.getValue(WanVideoNode.FOLLOW_PICTURE).default)
         // The 5B keeps its LoRAs and its own seconds hint.
         val turbo = WanVideoNode.widgets.associateBy { it.name }

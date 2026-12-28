@@ -40,8 +40,7 @@ fun FreeSpaceSection(
     var checking by remember { mutableStateOf<String?>(null) }
     var found by remember { mutableStateOf<List<SharedFiles.Dup>?>(null) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(R.string.dup_title), style = MaterialTheme.typography.labelLarge)
-        Text(stringResource(R.string.dup_body), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        NameWithInfo(stringResource(R.string.dup_title), stringResource(R.string.dup_body), style = MaterialTheme.typography.labelLarge)
         StudioOutlinedButton(
             enabled = !scanning && !busy,
             onClick = {

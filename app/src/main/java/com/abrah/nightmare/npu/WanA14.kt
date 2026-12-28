@@ -40,7 +40,7 @@ object WanA14Node : NodeType {
         when (it.name) {
             "seconds" -> it.copy(
                 default = DEFAULT_SECONDS.toString(), min = 1.0, max = WanVideoNode.A14B.maxSeconds.toDouble(),
-                hintRes = R.string.hint_wan14_seconds,
+                hintRes = R.string.hint_wan14_seconds, noteRes = R.string.hint_wan14_seconds_short,
             )
             "width" -> it.copy(hintRes = R.string.hint_wan14_size, step = WanVideoNode.A14B.grid)
             "height" -> it.copy(step = WanVideoNode.A14B.grid)

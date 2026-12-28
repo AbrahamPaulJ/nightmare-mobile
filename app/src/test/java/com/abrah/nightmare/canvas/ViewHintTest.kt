@@ -7,7 +7,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -50,16 +49,18 @@ class ViewHintTest {
     private fun holdAndSee(view: String, sentence: String, picture: String? = null) {
         val name = rule.onNode(hasContentDescription("$view. $sentence", substring = true))
         rule.onAllNodesWithText(sentence, substring = true).assertCountEquals(0)
-        rule.mainClock.autoAdvance = false
-        name.performTouchInput { longClick() }
-        rule.mainClock.advanceTimeBy(200)
+        // ⭐ The finger stays down for the picture, as in [IconHintShotsTest].
+        name.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(700)
+        rule.waitForIdle()
         rule.onNodeWithText(sentence, substring = true).assertExists()
-        // ⚠ The hold presses nothing: the list of views stays closed.
-        rule.onAllNodesWithText("Chat").assertCountEquals(1)
         if (picture != null) com.github.takahirom.roborazzi.captureScreenRoboImage(goldenPath(this, picture))
+        name.performTouchInput { up() }
         rule.mainClock.advanceTimeBy(3_000)
+        rule.waitForIdle()
         rule.onAllNodesWithText(sentence, substring = true).assertCountEquals(0)
-        rule.mainClock.autoAdvance = true
+        // ⚠ The hold presses nothing: the list of views stays closed.
+        rule.onAllNodesWithText("Chat").assertCountEquals(0)
     }
 
     @Test
@@ -76,17 +77,18 @@ class ViewHintTest {
     @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
     fun theHintFitsANarrowPhone() {
         screen(dark = false)
-        rule.mainClock.autoAdvance = false
-        rule.onNode(hasContentDescription("По одному шагу", substring = true)).performTouchInput { longClick() }
-        rule.mainClock.advanceTimeBy(200)
+        rule.onNode(hasContentDescription("По одному шагу", substring = true)).performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(700)
+        rule.waitForIdle()
+        rule.onNodeWithText("По одному шагу", substring = true).assertExists()
         com.github.takahirom.roborazzi.captureScreenRoboImage(goldenPath(this, "view-hint-narrow-ru"))
-        rule.mainClock.autoAdvance = true
     }
 
     @Test
     fun aTapStillOpensTheList() {
         screen()
+        rule.onAllNodesWithText("Advanced").assertCountEquals(0)
         rule.onNode(hasContentDescription("Default. ", substring = true)).performClick()
-        rule.onAllNodesWithText("Advanced").assertCountEquals(2)
+        rule.onAllNodesWithText("Advanced").assertCountEquals(1)
     }
 }

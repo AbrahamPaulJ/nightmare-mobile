@@ -554,9 +554,7 @@ fun NodeInspector(
                 state.workflow.graph.nodes.any { n -> n.type == com.abrah.nightmare.npu.H3Node.name && n.inputs.values.any { it.node == nodeId } }
             } ?: R.string.hint_prompt_music.takeIf { feedsMusic(state.workflow.graph, nodeId) }
                 ?: R.string.hint_prompt_wan_t2v.takeIf { feedsWanTextToVideo(state.workflow.graph, nodeId) },
-            // ⭐ …and a prompt into Music says what it is for: it showed the picture hints (Saved #8751).
-            negativeHint = R.string.hint_negative_music.takeIf { feedsMusic(state.workflow.graph, nodeId) },
-            negativeUnread = com.abrah.nightmare.HexMossKnobs.negativeUnread(state.workflow.graph, nodeId),
+            negativeUnread = com.abrah.nightmare.NegativePrompt.unread(state.workflow.graph, nodeId),
             // ⭐ The one picture model this prompt feeds: its fixed prompt is edited above the prompt ([PromptPrefixRow]).
             prefixModel = prefixModelFor(state.workflow.graph, nodeId),
             // ⭐ …and so are the LoRAs its chips offer first ([com.abrah.nightmare.PromptLoras.hintFor]).
@@ -1062,7 +1060,6 @@ internal fun NodeInspectorBody(
     /** ⭐ The picture model whose fixed prompt ([com.abrah.nightmare.PromptPrefix]) a Prompt node shows above its prompt. */
     prefixModel: com.abrah.nightmare.ModelSpec? = null,
     /** ⭐ The negative box's hint when what it feeds reads none (Music), else the widget's. */
-    negativeHint: Int? = null,
     /** ⭐ No negative box at all: what this prompt feeds cannot read one ([com.abrah.nightmare.HexMossKnobs]). */
     negativeUnread: Boolean = false,
     /** ⭐ The wired Prompt node's text, part 1 in [PartPromptsNote]. */
@@ -1607,7 +1604,8 @@ internal fun NodeInspectorBody(
                 )
                 Chooser(
                     label = stringResource(R.string.resolution),
-                    hint = stringResource(R.string.hint_fixed_sizes),
+                    hint = null,
+                    note = stringResource(R.string.hint_fixed_sizes),
                     options = spec.resolutions.map { it.toString() },
                     current = com.abrah.nightmare.ModelCatalog.keptSize(spec, cur.width, cur.height).toString(),
                     onPick = { l -> com.abrah.nightmare.Res.fromLabel(l)?.let(onSetResolution) },
@@ -1750,7 +1748,8 @@ internal fun NodeInspectorBody(
                 // length is the CHECKPOINT's is always a dropdown there.
                 Chooser(
                     label = stringResource(R.string.resolution),
-                    hint = stringResource(R.string.resolution_reloads),
+                    hint = null,
+                    note = stringResource(R.string.resolution_reloads),
                     options = resolutions.map { it.toString() },
                     current = current,
                     onPick = { l -> com.abrah.nightmare.Res.fromLabel(l)?.let(onSetResolution) },
@@ -1809,24 +1808,17 @@ internal fun NodeInspectorBody(
                 ?.let { w ->
                     Chooser(
                         label = stringResource(R.string.inspector_reference_size),
-                        hint = w.localizedHint(),
+                        // ⭐ What the reference is, too: the window has no other place for its (i).
+                        hint = listOfNotNull(w.localizedHint(), stringResource(R.string.inspector_reference_hint)).joinToString("\n\n"),
                         options = w.options.orEmpty(),
                         current = node.params[w.name] ?: w.default.orEmpty(),
                         onPick = { onSetParam(nodeId, w.name, it) },
                         variesInLength = true,
                     )
                 }
-            if (!popup) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.inspector_reference),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Text(
-                stringResource(R.string.inspector_reference_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (!popup || snapRefNode) com.abrah.nightmare.ui.NameWithInfo(
+                stringResource(R.string.inspector_reference), stringResource(R.string.inspector_reference_hint),
+                Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleSmall,
             )
             // ⭐⭐⭐ **The one combination that quietly does nothing.**
             //
@@ -2783,6 +2775,7 @@ internal fun NodeInspectorBody(
                 Chooser(
                     label = w.name.localizedKnobLabel(),
                     hint = w.localizedHint(),
+                    note = w.localizedNote(),
                     options = options.map(shown),
                     current = shown(node.params[w.name] ?: w.default.orEmpty()),
                     onPick = { label -> pick(options.firstOrNull { shown(it) == label } ?: label) },
@@ -2868,7 +2861,8 @@ internal fun NodeInspectorBody(
                 BoolKnobRow(
                     label = if (why != null) stringResource(R.string.knob_locked, w.name.localizedKnobLabel())
                     else w.name.localizedKnobLabel(),
-                    hint = why ?: w.localizedHint(),
+                    hint = w.localizedHint(),
+                    note = why ?: w.localizedNote(),
                     checked = (node.params[w.name] ?: w.default).equals("true", ignoreCase = true),
                     enabled = why == null,
                     onChange = { v -> if (why == null) onSetParam(nodeId, w.name, v.toString()) },
@@ -2909,7 +2903,6 @@ internal fun NodeInspectorBody(
                             widget = w,
                             current = node.params[w.name] ?: w.default.orEmpty(),
                             onSet = { onSetParam(nodeId, w.name, it) },
-                            compact = pass == 2,
                         )
                     }
                     if (batchable) {
@@ -3062,13 +3055,7 @@ internal fun NodeInspectorBody(
                             )
                             }
                         } else {
-                            Text(
-                                why ?: promptHint?.takeIf { w.name == "prompt" }?.let { stringResource(it) }
-                                    ?: negativeHint?.takeIf { w.name == "negative" }?.let { stringResource(it) } ?: w.localizedHint().orEmpty(),
-                                style = NoteTextStyle,
-                                // ⚠ Not error red: a LOCKED knob is information, not a failure (`docs/UI.md` §8.5).
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            ProseNote(w, why, promptHint)
                         }
                     },
                     singleLine = !isProse,
@@ -3113,13 +3100,13 @@ internal fun NodeInspectorBody(
                 readOnly = why != null,
                 enabled = why == null,
                 label = { ProseLabel(w.name, why, if (isProse) com.abrah.nightmare.PromptTokens.count(if (wanted) seeded.value.text else current, promptBudget) else null) },
-                trailingIcon = if (pass == 2 && why == null) w.localizedHint()?.let { { com.abrah.nightmare.ui.InfoBubble(w.name.localizedKnobLabel(), it) } } else null,
-                supportingText = if (pass == 2 && why == null) null else ({
+                trailingIcon = if (why == null) w.localizedHint()?.let { { com.abrah.nightmare.ui.InfoBubble(w.name.localizedKnobLabel(), it) } } else null,
+                supportingText = if (why == null && w.noteRes == null && w.localizedHint() != null) null else ({
                     val range = if (w.min != null && w.max != null) {
                         "  ${w.min}..${w.max}"
                     } else ""
                     Text(
-                        why ?: w.localizedHint() ?: (w.type + range),
+                        why ?: w.localizedNote() ?: (w.type + range),
                         style = NoteTextStyle,
                         // ⚠ Not error red: a LOCKED knob is information, not a failure (`docs/UI.md` §8.5).
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -3158,7 +3145,8 @@ internal fun NodeInspectorBody(
                 val show: (String) -> Unit = { text ->
                     seeded.value = TextFieldValue(text, TextRange(text.length))
                 }
-                Row(Modifier.align(Alignment.TopEnd)) {
+                Row(Modifier.align(Alignment.TopEnd), verticalAlignment = Alignment.CenterVertically) {
+                ProseInfo(w, promptHint)
                 // ⚠ Keyed: what it saves over a restart must not open on another node's box.
                 androidx.compose.runtime.key(nodeId, name) {
                     PromptExpandButton(name.localizedKnobLabel(), current) { text -> onSetParam(nodeId, name, text); show(text) }
@@ -3300,6 +3288,30 @@ internal fun PromptPrefixRow(spec: com.abrah.nightmare.ModelSpec) {
         maxLines = if (focused) 3 else 1,
         modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
     )
+}
+
+/** ⭐ The line under a text box: why it is locked, else its one short line. ⚠ Outside [NodeInspectorBody], as every block that can be. */
+@Composable
+private fun ProseNote(w: Widget, why: String?, promptHint: Int?) {
+    val own = promptHint?.takeIf { w.name == "prompt" }
+    val line = why ?: if (own != null && own != R.string.hint_prompt_h3) stringResource(own) else if (own != null) null else w.localizedNote()
+    // ⚠ Not error red: a LOCKED knob is information, not a failure (`docs/UI.md` §8.5).
+    if (line != null) Text(line, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** ⭐ A text box's (i), first in the row on its border: MiniMax H3's sections on a prompt that feeds it, else the box's own text. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ProseInfo(w: Widget, promptHint: Int?) {
+    val text = if (w.name == "prompt" && promptHint == R.string.hint_prompt_h3) stringResource(promptHint) else w.localizedHint()
+    // ⚠ The look and the place of [PromptExpandButton] beside it: bare, the field's border ran through it.
+    if (text != null) androidx.compose.material3.Surface(
+        color = androidx.compose.material3.BottomSheetDefaults.ContainerColor,
+        shape = androidx.compose.foundation.shape.CircleShape,
+        modifier = Modifier.padding(end = 8.dp).offset(y = (-8).dp),
+    ) {
+        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { com.abrah.nightmare.ui.InfoBubble(w.name.localizedKnobLabel(), text) }
+    }
 }
 
 /** ⭐ Whether prompt node [nodeId] feeds a Music node ([com.abrah.nightmare.music.MusicNode]). */

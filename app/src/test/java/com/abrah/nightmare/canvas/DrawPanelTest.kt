@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.abrah.nightmare.FastIdle
 import com.abrah.nightmare.ui.NightmareTheme
 import org.junit.Rule
@@ -41,6 +42,9 @@ class DrawPanelTest {
                 }
             }
         }
+        // ⭐ What it is for is behind the (i) beside the title.
+        rule.onNode(androidx.compose.ui.test.hasContentDescription("About Draw")).performClick()
+        rule.waitForIdle()
         rule.onNodeWithText("note").assertExists()
     }
 }

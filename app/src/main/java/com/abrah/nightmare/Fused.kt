@@ -60,11 +60,11 @@ object PromptNode : NodeType {
     override val widgets get() = listOf(
         Widget(
             "prompt", "string", SelectedModel.spec.starterPrompt,
-            hintRes = R.string.hint_what_draw,
+            noteRes = R.string.hint_what_draw,
         ),
         Widget(
             "negative", "string", SelectedModel.spec.starterNegative,
-            hintRes = R.string.hint_negative,
+            noteRes = R.string.hint_negative,
         ),
     )
 
@@ -1075,7 +1075,7 @@ class SdSampler(
         // rather than returning the cached picture unchanged.
         Widget(
             "seed", "int", "0",
-            hintRes = R.string.hint_seed_picture,
+            hintRes = R.string.hint_seed,
         ),
         // ⭐ A1111's variation seed (backend 037; a tester's wish, 2026-10-19): a picture you like, nudged. ⚠ Not on a
         // DiT model (`ditWidgets()` is built from this list): its engine takes no second seed yet.

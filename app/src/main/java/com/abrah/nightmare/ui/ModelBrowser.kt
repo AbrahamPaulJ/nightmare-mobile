@@ -603,9 +603,10 @@ private fun BrowserMenu(label: String, rows: @Composable (close: () -> Unit) -> 
 internal fun SectionHeader(
     text: String,
     collapsed: Boolean? = null,
-    onToggle: (() -> Unit)? = null,
     /** ⭐ What the section has of its own, right of its name (the installed models' sort). */
     trailing: (@Composable () -> Unit)? = null,
+    /** ⚠ LAST: callers pass it as the block after the brackets. With [trailing] last, that block was DRAWN: it ran on every frame. */
+    onToggle: (() -> Unit)? = null,
 ) {
     Row(
         Modifier
@@ -895,12 +896,26 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
             )
         }
         // ⚠ The facts the old card said in words, kept where they matter.
-        val note = when {
-            spec.id == com.abrah.nightmare.HexAnima.MOSS_Q8_ID -> stringResource(R.string.moss_q8_note)
-            else -> cardLine(row, com.abrah.nightmare.DeviceProbe.caps())?.let { stringResource(it.res, *it.args.toTypedArray()).trim().removePrefix("·").trim() }
-        }
+        val line = cardLine(row, com.abrah.nightmare.DeviceProbe.caps())
+        val full = line?.let { stringResource(it.res, *it.args.toTypedArray()).trim().removePrefix("·").trim() }
+        val short = when (line?.res) {
+            R.string.dit_i8_hmx -> R.string.dit_i8_hmx_short
+            R.string.dit_no_hmx -> R.string.dit_no_hmx_short
+            else -> null
+        }?.let { stringResource(it, *line!!.args.toTypedArray()) }
+        val note = if (spec.id == com.abrah.nightmare.HexAnima.MOSS_Q8_ID) stringResource(R.string.moss_q8_note) else short ?: full
         note?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (it == short && full != null) InfoBubble(spec.label, full)
+            }
+        }
+        // ⭐ What Download accepts, before it, as on the add-on cards ([downloadTerms]).
+        downloadTerms(spec)?.takeIf { !row.installed && row.build != null }?.let {
+            Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -1077,8 +1092,6 @@ internal fun AddonCard(
     /** Some files present, some not: an "Incomplete" dot and Repair. */
     partial: Boolean = false,
     unsupportedNote: String? = null,
-    /** ⭐ False: [detail] stays written on the card. Only where a tool is offered beside the work it is for ([ToolCard]), never in Models. */
-    detailInInfo: Boolean = true,
     /** ⭐ What a person agrees to by tapping Download ([downloadTerms]): on the card while it is not installed, never only behind the (i). */
     terms: String? = null,
     /** ⭐ A plain line over the status, on a card that works ([int8VideoNote]). */
@@ -1114,7 +1127,7 @@ internal fun AddonCard(
                             color = if (unsupportedNote != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        if (detailInInfo && about != null) InfoBubble(title, about)
+                        if (about != null) InfoBubble(title, about)
                     }
                     if (badges.isNotEmpty()) {
                         FlowRow(
@@ -1122,12 +1135,6 @@ internal fun AddonCard(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) { badges.forEach { Badge(it) } }
-                    }
-                    about?.takeIf { !detailInInfo }?.let {
-                        Text(
-                            it, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),
-                        )
                     }
                 }
                 if ((installed || partial) && progress == null) {
@@ -1231,7 +1238,7 @@ internal fun FamilyHeader(family: Family, count: Int, note: String, needs: Strin
  * 2026-12-28); ⚠ [needs], the free space an install takes beyond the download, stays in sight.
  */
 @Composable
-internal fun PageHeader(title: String, subtitle: String, color: Color, note: String, needs: String? = null, onBack: () -> Unit) {
+internal fun PageHeader(title: String, subtitle: String, color: Color, note: String?, needs: String? = null, onBack: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         BackRow(title, subtitle, onBack, info = note) {
             Box(Modifier.padding(end = 8.dp).size(12.dp).clip(CircleShape).background(color))

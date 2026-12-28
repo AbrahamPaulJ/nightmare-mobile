@@ -318,11 +318,16 @@ private fun RecipeCard(
             }
             androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(
-                    r.labelRes?.let { stringResource(it) } ?: r.label,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = fade),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val name = r.labelRes?.let { stringResource(it) } ?: r.label
+                    Text(
+                        name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = fade),
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    InfoBubble(name, r.aboutOn(caps)?.let { stringResource(it) } ?: r.about)
+                }
                 androidx.compose.foundation.layout.FlowRow(
                     Modifier.padding(top = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -330,8 +335,8 @@ private fun RecipeCard(
                     if (r.minArch > 68) Badge(flowChipLabel(r, caps))
                     // ⚠ No section badge: the section is the card around this one (its heading).
                 }
-                Text(
-                    r.aboutOn(caps)?.let { stringResource(it) } ?: r.about,
+                if (r.costRes != null) Text(
+                    stringResource(r.costRes),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = fade),
                     modifier = Modifier.padding(top = 6.dp),

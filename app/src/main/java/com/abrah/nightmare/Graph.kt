@@ -334,7 +334,7 @@ data class Widget(
      */
     val locked: String? = null,
     /**
-     * One line saying what this knob is FOR, shown under the field.
+     * What this knob is FOR, behind the (i) beside its name (the user, 2026-12-28); a line to be seen at once is [noteRes].
      *
      * ⚠ Needed because two nodes can carry a knob of the same name doing
      * different jobs -- `sample` and `vae_encode` both have a `seed`, and only
@@ -342,6 +342,8 @@ data class Widget(
      * expected to infer that from the name.
      */
     val hint: String? = null,
+    /** ⭐ The one short line that stays visible under the control (a time, a limit), where [hintRes] is behind the (i). */
+    @androidx.annotation.StringRes val noteRes: Int? = null,
     /**
      * The values this knob may take, when they are a short fixed set.
      *

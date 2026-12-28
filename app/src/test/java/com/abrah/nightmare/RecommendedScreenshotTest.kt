@@ -139,7 +139,7 @@ open class RecommendedScreenshotTest {
                 })
             }
             assertEquals(2, count(text(R.string.wan_int8_experimental, "8s Gen 3")))
-            assertEquals(0, count(text(R.string.dit_i8_hmx, "8s Gen 3")))
+            assertEquals(0, count(text(R.string.dit_i8_hmx_short, "8s Gen 3")))
             capture("models-video-8s")
         } finally {
             DeviceProbe.measuredForTest(null)
@@ -193,7 +193,7 @@ open class RecommendedScreenshotTest {
             rule.waitForIdle()
             assertEquals(1, count(text(R.string.not_on_chip, "8s Gen 3")))
             assertEquals(1, count(text(R.string.wan_int8_experimental, "8s Gen 3")))
-            assertEquals(0, count(text(R.string.dit_i8_hmx, "8s Gen 3")))
+            assertEquals(0, count(text(R.string.dit_i8_hmx_short, "8s Gen 3")))
             assertEquals(1, count("8 Gen 2+"))
             capture("models-qwen-8s")
         } finally {

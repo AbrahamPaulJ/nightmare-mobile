@@ -161,7 +161,7 @@ internal fun FaceEditSheet(
         ) {
             com.abrah.nightmare.ui.SectionHeading(
                 stringResource(R.string.face_edit_title),
-                if (installed) stringResource(R.string.face_edit_hold_hint) else stringResource(R.string.face_edit_not_installed),
+                note = if (installed) stringResource(R.string.face_edit_hold_hint) else stringResource(R.string.face_edit_not_installed),
             )
             // ⭐ Pinch to zoom, double tap in and out, drag to pan once zoomed: the fullscreen viewers' gesture
             // ([viewerZoom]); a tester, Saved #7316: "make the photo zoomable, everything is very small".

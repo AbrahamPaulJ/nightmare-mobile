@@ -101,7 +101,7 @@
     <string name="importing_working">正在读取压缩包</string>
     <string name="resolution">分辨率</string>
     <string name="shape">比例</string>
-    <string name="resolution_reloads">尺寸不同，计算图也不同。下次运行时后端会重新加载。</string>
+    <string name="resolution_reloads">更换尺寸后，下次运行会重新加载模型。</string>
     <string name="shape_is_free">此模型仅渲染单一尺寸并裁剪成比例，无需重新加载。</string>
     <string name="unsupported">不支持</string>
     <string name="installed_mb">已安装 · %1$d MB</string>
@@ -114,7 +114,6 @@
     <string name="cannot_run_it">本机无法运行</string>
     <string name="needs_ram_gb">需要 %1$d GB 内存的手机</string>
     <string name="upscalers">放大模型</string>
-    <string name="upscalers_note">每个 8-24 MB。在输出节点勾选“自动放大”，或在“结果”中放大图片。</string>
 
     <string name="cd_paint">绘制</string>
     <string name="cd_erase">擦除</string>
@@ -129,9 +128,8 @@
     </plurals>
     <string name="cd_tap_object">选择物体</string>
     <string name="mask_tap_working">正在查找物体…</string>
-    <string name="mask_tap_hint">点按物体即可选中。再点一次选中更多，再点一次取消选择。</string>
+    <string name="mask_tap_hint">点按物体。再点一次选中更多。</string>
     <string name="tools">工具</string>
-    <string name="tools_note">小助手和附加组件。流程需要时会提示下载。</string>
     <string name="segmenter_about">在“局部重绘”的蒙版中点按物体即可选中。请在蒙版编辑器中打开“启用点按选择”。</string>
     <string name="download_source">下载源</string>
     <string name="download_source_note">从哪里下载模型文件。如果 Hugging Face 在你所在的地区很慢或无法访问，请修改此项。它对所有模型、放大模型、分割模型和视频模型都生效。</string>
@@ -140,7 +138,7 @@
     <string name="source_custom">自定义</string>
     <string name="source_custom_hint">基础地址</string>
     <string name="clean_temp_title">清理临时文件</string>
-    <string name="clean_temp_body">未完成的下载和临时文件。不会动你的模型、图片、流程和嵌入。</string>
+    <string name="clean_temp_body">不会动你的模型、图片和流程。</string>
     <string name="clean_temp_action">查找临时文件</string>
     <string name="clean_temp_none">没有需要清理的文件。</string>
     <string name="clean_temp_confirm">删除 %1$d MB 临时文件？</string>
@@ -149,7 +147,7 @@
     <string name="flow_unsupported">%1$s 的 HTP 为 v%2$d，而此流程需要 v%3$d（骁龙 %4$s）。</string>
     <string name="segmenter_loading">正在加载分割模型，对一张图片的首次点选需要稍等…</string>
     <string name="battery_allow">允许后台运行</string>
-    <string name="battery_body">这台手机的电池管理可能会在应用不在屏幕上时停止它，从而中断正在进行的生成，或卸载已加载的模型。允许它不受限制地运行即可避免这种情况。</string>
+    <string name="battery_body">应用不在屏幕上时，手机可能会中断生成。</string>
     <string name="battery_title">在后台继续生成</string>
     <string name="cd_pick_by_name">自动分割</string>
     <string name="cd_auto_subject">为主体生成蒙版</string>
@@ -162,7 +160,7 @@
     <string name="loras_body">以小型适配器文件保存的风格或角色，叠加在检查点之上。可用 ⋮ 放入文件夹。在采样器节点的“LoRA”参数中选择。</string>
     <string name="loras_title">LoRA</string>
     <string name="lora_experimental">在此模型上使用 LoRA 可能会让生成明显变慢。</string>
-    <string name="mask_pick_hint">选择要重绘的内容。再点一次标签即可取消。此流程会记住你的选择，并应用到每张新照片。</string>
+    <string name="mask_pick_hint">选择要重绘的内容。会应用到每张新照片。</string>
     <string name="mask_pick_show">启用自动蒙版</string>
     <string name="mask_pick_working">正在读取图片…</string>
     <string name="mask_auto_working">正在用 RMBG 3.0 查找主体，大约 2 分钟</string>
@@ -179,13 +177,13 @@
     <string name="video_delete_body">将释放 %1$d MB。要找回它们需要下载 %2$d MB。在重新安装之前，所有视频流程都无法运行。</string>
     <string name="video_delete_title">删除视频模型？</string>
     <string name="video_models">Neodragon</string>
-    <string name="video_models_note">一次下载 %1$s GB，分 21 个部分。支持断点续传，断线只损失当时正在下载的那个文件。</string>
+    <string name="video_models_note">一次下载 %1$s GB。支持断点续传。</string>
     <string name="mask_layer_image">图层 1 · 图像</string>
     <string name="mask_layer_objects">图层 %1$d</string>
     <string name="objects_max_layers">最多 %1$d 个图层</string>
     <string name="objects_select_first">请先点按一个物体选中它</string>
     <string name="objects_already_placed">此图层已是刚放置时的样子</string>
-    <string name="objects_layer_hint">点按物体选中 · 拖动移动 · 双指缩放和旋转</string>
+    <string name="objects_layer_hint">拖动移动 · 双指缩放和旋转</string>
     <string name="objects_place_hint">拖动移动 · 双指缩放</string>
     <string name="objects_more">还有 %1$d 个</string>
     <string name="objects_cutting">正在抠出物体…</string>
@@ -205,7 +203,7 @@
     <string name="cd_keep_placement">保留这个位置</string>
     <string name="cd_drop_object">放弃这个物体</string>
     <string name="upscale_title">放大</string>
-    <string name="upscale_body">放大后的图片会另存为新的一项，这张保留不变。</string>
+    <string name="upscale_body">另存为新的一项，这张保留不变。</string>
     <string name="upscale_scale_too_big">这个倍数会超过 %1$d 像素，请选小一点的</string>
     <string name="translate_ru">俄语 → 英语</string>
     <string name="translate_zh">中文 → 英语</string>
@@ -285,7 +283,7 @@
     <string name="pose_sitting">坐着</string>
     <string name="pose_kneeling">单膝跪地</string>
     <string name="cn_keep_body">保持人物体型</string>
-    <string name="cn_keep_body_hint">姿势会采用人物自己的体型。会先画一次人物，所以每张图耗时更长。</string>
+    <string name="cn_keep_body_hint">保持人物的体型。每张图耗时更长。</string>
     <string name="anima_control_needs_chip">Anima 的 ControlNet 需要 8 Gen 2 或更新芯片。将 ControlNet 设为 none 即可不带它生成</string>
     <string name="cn_not_installed">此手机尚未安装 %1$s ControlNet。</string>
     <string name="cn_sees">ControlNet 看到的内容</string>
@@ -295,7 +293,7 @@
     <string name="cn_save_failed">无法保存控制图：</string>
     <string name="detailer_about">在生成好的图片中找出面部和手部，供“图片”节点的“修复面部”和“修复手部”使用（ADetailer，Bingsu 的 YOLOv8 模型）。</string>
     <string name="pose_about">查找人物：为 ControlNet 从照片生成 openpose 骨架，并找到动作迁移要跟随的人。现成的骨架无需此模型。</string>
-    <string name="cn_from_photo">使用节点自己的照片，按其裁剪框裁剪。选择另一张图片即可替换。</string>
+    <string name="cn_from_photo">使用节点自己的照片。</string>
     <string name="cn_pose_from_photo">从照片读取姿势</string>
     <string name="cn_pose_body">身体</string>
     <string name="cn_pose_whole">身体、手和脸</string>
@@ -352,7 +350,7 @@
     <string name="pick_files">文件</string>
     <string name="crop">裁剪</string>
     <string name="crop_done">完成</string>
-    <string name="crop_over_photo">拖动移动 · 双指缩放 · 下层显示你的照片</string>
+    <string name="crop_over_photo">拖动移动 · 双指缩放</string>
     <string name="crop_gestures">拖动移动 · 双指缩放</string>
     <!-- Models browser (2026-10-05) -->
     <string name="mb_kind_all">全部</string>
@@ -360,7 +358,6 @@
     <string name="mb_kind_edit">编辑</string>
     <string name="mb_kind_inpaint">局部重绘</string>
     <string name="mb_kind_faces">人脸</string>
-    <string name="faces_note">在 NPU 上让图片和视频中的人脸动起来的模型。点“使用”打开相应流程。</string>
     <string name="mb_search_hint">搜索模型，例如 \"anime\"、\"inpaint\"、\"flux\"</string>
     <string name="mb_family">系列：%1$s</string>
     <string name="mb_all_families">全部系列</string>
@@ -414,7 +411,7 @@
     <string name="lb_err_network">无法连接到网站：%1$s</string>
     <string name="lb_err_gated">此 Hugging Face 仓库需要申请访问权限：本应用只下载公开仓库。</string>
     <string name="lb_err_other_family">此 LoRA 适用于 %1$s。</string>
-    <string name="lb_key_banner">大多数 CivitAI 的 LoRA 需要你的免费 API 密钥才能下载：civitai.com → Account settings → API Keys。</string>
+    <string name="lb_key_banner">大多数下载需要你的免费 CivitAI 密钥。</string>
     <string name="lb_key_link_checkpoints">部分模型需要 CivitAI 密钥：在设置中添加</string>
     <string name="lb_key_label">CivitAI API 密钥</string>
     <string name="lb_key_saved">密钥已保存</string>
@@ -443,12 +440,13 @@
     <string name="enhance_needs_body">%1$s 把提示词写得更详细，在手机上离线运行。要下载吗（%2$s）？</string>
     <string name="describe_about">根据图片写提示词：提示词上的图片按钮。Florence-2 PromptGen（微软、MiaoshouAI），在 CPU 上离线运行。</string>
     <string name="describe_tags">标签</string>
-    <string name="describe_tags_hint">Danbooru 标签，适用于 Illustrious、Anima、Pony 等动漫模型。</string>
+    <string name="describe_tags_hint">Danbooru 标签，适用于动漫模型。</string>
     <string name="describe_words_hint">句子，适用于写实模型、SDXL 和 FLUX.2。</string>
     <string name="describe_vlm_form">写成</string>
     <string name="describe_vlm_prose">句子</string>
     <string name="describe_flaws_hint">Qwen3-VL 会查看你选的图片，把其中看起来不对的地方（模糊、多余的手指、水印等）列成负面提示词。</string>
     <string name="describe_vlm_hint">用手机上的视觉模型读图，并按所连模型的读法来写：动漫模型写标签，MOSS-Image 写布局，其余写句子。比其他方式慢：句子或标签约 15 秒，布局约一分钟。</string>
+    <string name="describe_vlm_hint_short">约 15 秒；布局约一分钟。</string>
     <string name="tagger_about">根据图片写 Danbooru 标签，适用于动漫模型：提示词上的图片按钮，选“标签”。SmilingWolf 的 WD tagger，在 CPU 上离线运行。</string>
     <string name="tag_heavier">加重：权重 +0.1</string>
     <string name="tag_lighter">减轻：权重 −0.1</string>
@@ -523,7 +521,7 @@
     <string name="picture_clear_kept_body">节点将恢复为空。如果自动保存曾保留它，它也会从历史记录中移除；你手动保留或收藏的副本仍会保留。</string>
     <string name="picture_clear_unsaved_body">节点将恢复为空。它尚未保存到图库；除非种子已锁定，否则再次运行会生成不同的结果。</string>
     <string name="objects_choose">选择物体</string>
-    <string name="objects_choose_hint">用蒙版涂出要提取的内容。分开的区域会成为单独的物体，并各自放置。</string>
+    <string name="objects_choose_hint">用蒙版涂出要提取的内容，每个物体一块区域。</string>
     <string name="objects_this_unreadable">无法读取此照片，请选择另一张</string>
     <string name="objects_opening_photo">正在打开照片…</string>
     <string name="objects_reading_photo">正在读取照片…</string>
@@ -543,8 +541,8 @@
     <string name="lora_delete_body">它将从此手机移除。任何使用它的节点都将拒绝运行，直到你重新添加或取消勾选它。</string>
     <string name="results_cd_remove_favourite">从收藏中移除</string>
     <string name="results_cd_upscale_picture">放大此图片</string>
-    <string name="results_empty">还没有保留任何结果。\n\n运行后按星标或磁盘图标。生成它的流程也会一并保留，之后可以重新打开整个流程，而不只是查看图片。</string>
-    <string name="results_empty_autosave">你生成的每张图片都会连同生成它的流程保留在这里。点箭头可将它保存到图库。</string>
+    <string name="results_empty">还没有保留任何结果。按星标或磁盘图标。</string>
+    <string name="results_empty_autosave">你生成的每张图片都会保留在这里。</string>
     <string name="results_upscaling_notice">正在用 %1$s 放大…完成后会作为新结果显示在这里。</string>
     <string name="results_favourites">收藏</string>
     <string name="results_cd_filter">筛选这些结果</string>
@@ -655,9 +653,7 @@
     <string name="live_preview_title">生成过程预览</string>
     <string name="live_preview_note">在 DiT 模型（Anima、MOSS、FLUX.2、Z-Image 等）生成时观看图片逐步成形，以便尽早停止不理想的生成。</string>
     <string name="live_preview_label">显示生成过程</string>
-    <string name="live_preview_hint">每一步在输出节点上显示粗略预览。实测：开启与关闭时生成耗时相同，最终图片完全一致。</string>
     <string name="png_info_title">保存的图片</string>
-    <string name="png_info_note">图片离开应用时携带的信息。</string>
     <string name="png_info">把生成方式写入图片</string>
     <string name="png_info_hint">提示词、模型、种子、步数、采样器、LoRA、手机和完整的流程，写在 PNG 里。CivitAI 和 A1111 能读取，在另一部手机上导入图片时 Nightmare 也会读回。同时标明这是 AI 生成的图片。</string>
     <string name="share_credit">在分享的图片上署名 Nightmare</string>
@@ -667,6 +663,7 @@
     <string name="share_credit_named">%1$s 使用 %2$s 创作</string>
     <string name="share_text">以文字发送生成参数</string>
     <string name="share_text_hint">分享图片时，同时把“信息”里显示的全部内容（提示词、负面提示词、模型、种子、步数、采样器、尺寸、耗时）作为消息文字发送，Telegram、WhatsApp 等聊天应用会把它显示在图片旁。</string>
+    <string name="share_text_hint_short">以文字发送提示词、种子和设置。</string>
     <string name="run_notice_channel">生成进度</string>
     <string name="run_notice_title">正在运行 %1$s</string>
     <string name="run_notice_running">正在生成</string>
@@ -679,18 +676,18 @@
     <string name="inspector_reference_size">参考图尺寸</string>
     <string name="inspector_reference">参考图</string>
     <string name="inspector_reference_hint">模型读取的图片区域。它不会被重绘，并保留自身形状，不会适配输出尺寸。</string>
-    <string name="inspector_reference_denoise_warning">⚠ 当前降噪为 %1$s。连接参考图时，低于 1.0 会同时把图片作为起点和要求保留的参考，因此结果通常几乎不变。要进行编辑，请将降噪设为 1.0。</string>
-    <string name="h3_edit_note">MiniMax H3 Image 的编辑会以约 240 万像素（1536x1536）或更大的尺寸绘制：更小的结果会模糊。8 Elite 上约 5 分钟，使用参考图时更久。</string>
+    <string name="inspector_reference_denoise_warning">⚠ 当前降噪为 %1$s：图片通常几乎不变。请设为 1.0。</string>
+    <string name="h3_edit_note">小于约 1536x1536 的编辑会模糊。8 Elite 上约 5 分钟。</string>
     <string name="h3_edit_no_room">MiniMax H3 Image 在这台手机上放不下这些图片。请减少参考图，或使用更小的参考图。</string>
-    <string name="inspector_picture_too_small">此图片为 %1$dx%2$d，小于要求的 %3$dx%4$d，条带是填充，不是裁剪。直接放大只会使图片变模糊。</string>
+    <string name="inspector_picture_too_small">图片小于 %3$dx%4$d：条带是填充。</string>
     <string name="inspector_crop_locked">已锁定 · 解锁后可移动或缩放</string>
     <string name="inspector_crop_locked_out">已锁定 · 解锁后可移动或缩放 · 输出 %1$dx%2$d</string>
     <string name="inspector_crop_gestures_out">拖动以移动 · 双指缩放 · 输出 %1$dx%2$d</string>
-    <string name="inspector_crop_gestures_frame">拖动以移动 · 双指缩放 · 边框即输出，并使用自身尺寸</string>
+    <string name="inspector_crop_gestures_frame">拖动以移动 · 双指缩放</string>
     <string name="inspector_allow_padding">允许填充</string>
     <string name="inspector_enable_auto_crop">启用自动裁剪</string>
     <string name="inspector_mask">蒙版</string>
-    <string name="inspector_no_picture_to_paint">还没有可绘制的图片，将图像连接到此节点，解析后图片会显示在这里。</string>
+    <string name="inspector_no_picture_to_paint">将图像连接到此节点即可绘制。</string>
     <string name="inspector_no_picture_load">还没有图片，请在与此处连接的“图片”节点上选择一张。</string>
     <string name="inspector_wire_image">将图像连接到此节点以进行取景。</string>
     <string name="inspector_original">原图</string>
@@ -771,8 +768,8 @@
     <string name="models_model_name">模型名称</string>
     <string name="models_name_reserved">这是内置模型的名称，请换一个。</string>
     <string name="models_name_invalid">不能包含斜杠、冒号或开头的点。</string>
-    <string name="models_name_empty_hint">留空将使用文件名。该名称会成为文件夹名和保存到每个流程中的 ID。</string>
-    <string name="models_name_hint">该名称会成为文件夹名和所有使用它的流程中保存的 ID。</string>
+    <string name="models_name_empty_hint">留空将使用文件名。</string>
+    <string name="models_name_hint">该名称会成为模型在所有流程中的 ID。</string>
     <string name="models_pick_file">选择文件</string>
     <string name="models_pick_zip">选择 zip</string>
     <string name="settings_delete_translation_body">释放 %1$d MB。重新获取需要下载 %2$d MB，下次翻译时会询问。</string>
@@ -817,13 +814,15 @@
     <string name="models_no_engine_arch">%1$s 暂不能在此手机的 NPU（v%2$d）上运行：这些模型使用的引擎尚未为它构建。SD 1.5、SDXL 和 Anima 模型可以运行</string>
     <string name="dit_no_engine_arch">暂不支持此 NPU（v%1$d）：这些模型使用的引擎尚未为它构建</string>
     <string name="dit_no_hmx">在 %1$s 上关闭 NPU 的矩阵单元并在 CPU 上解码：图片正确，但慢很多（8s Gen 4 上的 Z-Image：512 约 23 分钟，1024 约 47 分钟）。⋮ 中的“测试 NPU”可以帮助找到更快的解决办法</string>
+    <string name="dit_no_hmx_short">在 %1$s 上图片正确，但慢很多</string>
     <string name="dit_i8_hmx">在 %1$s 上以 8 位模式使用 NPU 的矩阵单元（16 位模式出图不对），并在 CPU 上解码。每次启动都会检查：如果 8 位模式也不对，就关闭矩阵单元运行，图片正确，但慢很多</string>
-    <string name="dit_hvx_only">在 %1$s 上 DiT 模型在 CPU 上运行：那里的 NPU 连第一步都无法完成。很慢：一张 512x512 的图约需 15 到 20 分钟</string>
+    <string name="dit_i8_hmx_short">在 %1$s 上使用 NPU 的 8 位模式</string>
+    <string name="dit_hvx_only">在 %1$s 上用 CPU 运行：512x512 约 15 到 20 分钟</string>
     <string name="dit_chip_blocked">暂不支持 %1$s：在该芯片上的每项测试都只得到噪点。如已安装，删除可释放空间</string>
     <string name="not_on_chip">暂不支持 %1$s</string>
     <string name="wan_int8_experimental">在 %1$s 上为实验性功能：已在另一台模拟其运行方式的手机上测试，尚未在真机上测试</string>
-    <string name="moss_q8_note">细节比标准 SFT 更干净。下载 5.7 GB（标准版 3.2 GB），首次运行还会生成 12.2 GB 的副本。尚未在真正的 8 Gen 1 上测试</string>
-    <string name="wan_gen1_note">在 %1$s 上为实验性功能：用文字或图片生成最长 %2$s 秒的视频，已在另一台模拟其运行方式的手机上测试，尚未在真机上测试。首个视频会额外生成 5.1 GB 的 NPU 模型副本</string>
+    <string name="moss_q8_note">5.7 GB，首次运行还会生成 12.2 GB 的副本</string>
+    <string name="wan_gen1_note">在 %1$s 上为实验性功能，最长 %2$s 秒</string>
     <string name="moss_experimental">在 %1$s 上为实验性功能：尚未在真机上运行过</string>
     <string name="wan_int8_blocked">在 %1$s 上生成 Wan 视频需要 NPU 的 8 位模式，而此手机上该模式已关闭或未通过检查</string>
     <string name="int8_blocked">%1$s 需要 NPU 的 8 位模式，而此手机上该模式已关闭或未通过检查</string>
@@ -836,7 +835,7 @@
     <string name="diagnose_starting">正在开始…</string>
     <string name="diagnose_progress">第 %1$d / %2$d 项：%3$s</string>
     <string name="diagnose_keep_open">请保持应用打开。完成后会打开报告，照常分享即可。</string>
-    <string name="diagnose_picture_note">诊断会用这张图自己的设置和种子重新生成，把所有图片作为一组保存在结果里，并打开一份可发送的报告。</string>
+    <string name="diagnose_picture_note">重新生成这张图并打开一份报告。</string>
     <string name="diagnose_speed">速度检查</string>
     <string name="diagnose_speed_detail">按原样生成一次，并为每一部分计时。适合耗时过长的图片。</string>
     <string name="diagnose_quick">快速检查</string>
@@ -920,7 +919,6 @@
     <string name="knob_subseed_strength">变化强度</string>
     <string name="hint_subseed">第二个种子，按变化强度混入：同一张图片，略作改变。0 = 每次运行换一个新种子。</string>
     <string name="hint_subseed_strength">变化种子的比例：0 只用主种子，小值（0.05 到 0.3）保留画面、改变细节，1 只用变化种子。</string>
-    <string name="hint_seed_picture">0 = 每次运行生成新图片。输入节点上显示的种子可再次生成该图片。</string>
     <string name="hint_sampler">采样器；蒸馏模型通常需要作者发布时指定的采样器</string>
     <string name="hint_prompt_cond">要绘制的内容，采样器通过 cond 连线读取</string>
     <string name="hint_what_draw">要绘制的内容</string>
@@ -952,7 +950,7 @@
     <string name="hint_flow_shift">流偏移（shift）。0 使用模型自己的值（Z-Image 为 3，NitroFusion 2 为 6）。越高，越多步数用于构图；越低，越多用于细节。修改后会重新加载模型，需要几秒</string>
     <string name="hint_dit_size">任一边均可按 %1$d 像素步长设置尺寸，无需重新加载，图片越大耗时按比例增加</string>
     <string name="hint_dit_shape">将宽度和高度设为此比例，尺寸大致不变。下方滑块可微调。无需重新加载</string>
-    <string name="hint_fixed_sizes">仅限此模型训练时使用的尺寸。其他尺寸会出现块状瑕疵。无需重新加载</string>
+    <string name="hint_fixed_sizes">仅限此模型训练时使用的尺寸。</string>
     <string name="hint_loras">叠加在此检查点上的适配器</string>
     <string name="hint_controlnet">canny 查找照片边缘；depth 和 openpose 接收现成的深度图或姿势骨架</string>
     <string name="hint_ip_adapter">plus 复制参考图的主体和风格；face 跟随人脸</string>
@@ -960,10 +958,7 @@
     <string name="hint_auto_upscale">保留前先放大结果，上方图片仍作为放大前版本</string>
     <string name="hint_upscale_scale">放大倍数：若图片会超过 4096 px，则使用可容纳的最大尺寸</string>
     <string name="hint_video_prompt">要制作动画的内容</string>
-    <string name="hint_seed_first_frame">0 = 每次运行生成新的首帧。输入节点上显示的种子可再次生成该帧。</string>
     <string name="hint_encoding_noise_clip">编码噪声，不是视频种子，它只会轻微改变结果，建议保持固定。真正重要的是 sample 节点的种子。</string>
-    <string name="hint_seed_clip_that_one">0 = 每次运行生成新视频。输入节点上显示的种子可再次生成该视频。</string>
-    <string name="hint_seed_clip">0 = 每次运行生成新视频。输入节点上显示的种子可再次生成它。</string>
     <string name="hint_video_upscale">使用 QuickSRNet 放大 2 倍至 1024x640。关闭时渲染 512x320，速度稍快。</string>
     <string name="hint_video_save">将 MP4 写入 Movies/Nightmare，不受应用缓存清理影响</string>
     <string name="flow_txt2img_name">文生图</string>
@@ -998,6 +993,7 @@
     <string name="flow_i2v_about">以图片为第一帧，按提示词运动。默认使用 Wan 2.2 Turbo；为了速度可在视频节点选择 Neodragon。</string>
     <string name="flow_i2v_about_gen1">以图片为短视频的第一帧，使用 Wan 2.2 Turbo 按提示词运动。</string>
     <string name="hint_wan_seconds">视频时长（秒），每秒 24 帧；0 生成一张静止图片。在 8 Elite 上，480p 5 秒约需 3 分钟。</string>
+    <string name="hint_wan_seconds_short">8 Elite 上 480p 的 5 秒约需 3 分钟。</string>
     <string name="hint_wan_seconds_gen1">视频时长（秒），每秒 24 帧。越短完成得越快。</string>
     <string name="hint_wan_size">推荐：1280x704 或 704x1280，Wan 2.2 的设计尺寸。832x480 或 480x832 约快三倍，但可能模糊或变形。任意比例，像素总数不超过 1280x704；超出时另一边会自动缩小。8 Gen 2 和 7+ Gen 3 上最大 832x480。</string>
     <string name="hint_wan14_size">推荐：1280x720 或 720x1280，人脸和细节最清晰（8 Elite 上 1 秒约 12 分钟）。可先用 832x480 或 480x832 试想法（1 秒约 5 分钟），但人脸会偏模糊。任意比例，像素总数不超过 1280x720；超出时另一边会自动缩小。</string>
@@ -1270,7 +1266,7 @@
     <string name="api_title">API</string>
     <string name="api_note">让同一 Wi-Fi 或 tailnet 中的其他设备运行你的流程：脚本、电脑程序或 AI 代理。除 /info 外的每次调用都需要下面的令牌。</string>
     <string name="api_switch">在局域网上监听</string>
-    <string name="api_switch_hint">端口 %1$d。默认关闭；监听时会显示通知。</string>
+    <string name="api_switch_hint">端口 %1$d。开启时会显示通知。</string>
     <string name="api_token_label">令牌（以 Authorization: Bearer … 发送）</string>
     <string name="api_copy">复制令牌</string>
     <string name="api_cors">允许浏览器网页</string>
@@ -1285,6 +1281,7 @@
     <string name="delete_busy_rendering">API 或代理正在生成，完成后再删除</string>
     <string name="agent_title">对话</string>
     <string name="agent_note">代理是使用你自己密钥的 AI 模型。它会查看已安装的内容、选择流程、编写提示词并在这里运行。你的消息和它的工具返回的结果会发送给你选择的服务商；图片都留在手机上。它查找 LoRA 或检查点的设置时，搜索词会发送到 CivitAI 或 Hugging Face。</string>
+    <string name="agent_note_short">消息会发送给服务商；图片留在手机上。</string>
     <string name="agent_provider">服务商</string>
     <string name="agent_base_url">地址（兼容 OpenAI，以 /v1 结尾）</string>
     <string name="agent_openrouter_credits">OpenRouter：此密钥的额度不足以使用这个模型。请在 openrouter.ai/settings/credits 充值，或选择免费模型（名称以 :free 结尾）。</string>
@@ -1381,7 +1378,7 @@
     <string name="draw_on_picture">绘制</string>
     <string name="draw_blank">空白画布</string>
     <string name="swap_flow">切换流程</string>
-    <string name="swap_flow_note">为此模型打开另一个流程。提示词、种子、尺寸、LoRA 和图片会一起带过去。</string>
+    <string name="swap_flow_note">提示词、设置和图片会一起带过去。</string>
     <string name="swap_flow_current">当前</string>
     <string name="remove_input">移除输入</string>
     <string name="remove_input_title">返回文生图？</string>
@@ -1447,7 +1444,6 @@
     <string name="settings_models">模型</string>
     <string name="settings_results">结果</string>
     <string name="share_title">分享</string>
-    <string name="share_note">分享图片时一起发送的内容。</string>
     <string name="prompt_expand">全屏编辑</string>
     <string name="prompt_expand_done">完成</string>
     <string name="cutout_save">保存抠图</string>
@@ -1458,10 +1454,10 @@
     <string name="tag_autocomplete">标签自动补全</string>
     <string name="tag_autocomplete_hint">输入提示词时在输入框下方推荐标签</string>
     <string name="tag_dictionary">标签词典</string>
-    <string name="tag_dictionary_none">未安装。下载 Danbooru 标签列表（3.4 MB），或导入 tag,category,count,aliases 格式的 CSV。</string>
+    <string name="tag_dictionary_none">未安装。下载（3.4 MB）或导入 CSV。</string>
     <string name="tag_dictionary_status">%1$s · %2$d 个标签</string>
     <string name="tag_translation">翻译词典（可选）</string>
-    <string name="tag_translation_none">未导入。导入 tag,译文 格式的 CSV 后，可用你的语言查找标签。</string>
+    <string name="tag_translation_none">未导入。可用你的语言查找标签。</string>
     <string name="tag_translation_status">%1$s · %2$d 条</string>
     <string name="tag_import">导入 CSV</string>
     <string name="tag_replace">替换</string>
@@ -1476,8 +1472,6 @@
     <string name="video_model_neodragon">Neodragon</string>
     <string name="video_model_wan14">Wan 2.2 14B</string>
     <string name="video_model_nsfw13">NSFW Wan 1.3B</string>
-    <string name="hint_video_model">Wan 2.2 Turbo 效果好得多，需要几分钟；Wan 2.2 14B（“图生视频”）效果最好也最慢；NSFW Wan 1.3B（“文生视频”）是社区的成人内容模型；MiniMax H3 生成带声音、语音和音乐的视频，用于“文生视频”或“图生视频”；Neodragon 最快，约 30 秒生成 2 秒</string>
-    <string name="hint_video_model_no_neodragon">Wan 2.2 Turbo 需要几分钟；Wan 2.2 14B（“图生视频”）效果最好也最慢；NSFW Wan 1.3B（“文生视频”）是社区的成人内容模型；MiniMax H3 生成带声音、语音和音乐的视频，用于“文生视频”或“图生视频”</string>
     <string name="flow_motion_name">动作迁移</string>
     <string name="flow_motion_about">让你的图片像所选视频一样运动：逐帧跟随其姿势，使用 Wan 2.2 Fun Control。</string>
     <string name="video_in_none">未选择视频</string>
@@ -1487,7 +1481,6 @@
     <string name="pick_copying">正在将文件复制到应用中</string>
     <string name="video_in_choose">选择视频</string>
     <string name="video_in_clear">移除视频</string>
-    <string name="hint_motion_mode">视频如何决定动作：姿势读取全身、手和脸（DWPose），原样直接使用你已有的姿势或深度视频</string>
     <string name="wan_motion_pose">姿势</string>
     <string name="wan_motion_as_is">原样</string>
     <string name="cd_info_about">关于%1$s</string>
@@ -1497,15 +1490,15 @@
     <string name="motion_info_as_is">用于本身已是控制视频的视频：在其他应用中做好的姿势骨架或深度图。帧原样送入。普通视频在这里效果不好。</string>
     <string name="motion_info_note">姿势需要 Pose Detector 和 Whole-body pose（“模型 → 工具”）。</string>
     <string name="driving_tab">视频</string>
-    <string name="driving_none">把一个视频节点连到 \"control\" 并选择视频：你的图片会照着它的动作动。</string>
+    <string name="driving_none">把一个视频节点连到 \"control\"。</string>
     <string name="driving_reading">正在读取视频…</string>
     <string name="driving_unreadable">这台手机无法读取这个视频。请在视频节点里换一个。</string>
     <string name="driving_window">视频片段</string>
     <string name="driving_window_value">%1$.1f 秒到 %2$.1f 秒：%3$.1f 秒的片段，%4$d 帧</string>
-    <string name="driving_window_hint">拖动任意一端。所选片段就是视频的长度，最多 30 秒。</string>
+    <string name="driving_window_hint">拖动任意一端。最多 30 秒。</string>
     <string name="driving_crop_note">框画在这一段的第一帧上，并按视频的画面比例以同样方式裁剪每一帧。</string>
-    <string name="driving_follow_note">已开启“跟随人物”：每一帧的裁剪都会随人物移动，所以不使用这个框。在节点设置中关闭它即可手动裁剪。</string>
-    <string name="driving_parts">分 %1$d 段生成，每段从上一段结束处开始。</string>
+    <string name="driving_follow_note">已开启“跟随人物”：无需设置裁剪。</string>
+    <string name="driving_parts">分 %1$d 段连续生成。</string>
     <string name="lora_model_family">模型</string>
     <string name="lora_folder">文件夹</string>
     <string name="lora_folder_none">无</string>
@@ -1527,8 +1520,11 @@
     <string name="import_add_cd">导入模型</string>
     <string name="import_body">选择一个文件，应用会自动识别它是什么。</string>
     <string name="import_kind_file">检查点文件（.safetensors 或 .gguf），来自 CivitAI 或 Hugging Face：Anima、FLUX.2、FLUX.3、Z-Image、Qwen Image、Krea 2、MOSS-Image 或 Fibo 2.0。直接使用，无需转换。</string>
+    <string name="import_kind_file_short">检查点：.safetensors 或 .gguf</string>
     <string name="import_kind_zip">转换好的 zip：SD 1.5、SDXL 或 Anima，已在电脑上或用 npuforge 为 NPU 转换。</string>
+    <string name="import_kind_zip_short">转换好的 zip：SD 1.5、SDXL 或 Anima</string>
     <string name="import_kind_upscaler">放大模型：ESRGAN 的 .pth 或 .safetensors，或已为 NPU 转换的 .bin。</string>
+    <string name="import_kind_upscaler_short">放大模型：.pth、.safetensors 或 .bin</string>
     <string name="import_choose_file">选择文件</string>
     <string name="import_other_upscaler">这种放大模型应用无法运行（DAT、SwinIR 等）。应用支持 ESRGAN 放大模型，格式为 .pth 或 .safetensors。</string>
     <string name="flow_no_npu_route">%1$s 没有骁龙 NPU。此流程可使用导入的 SDXL MNN 模型运行。</string>
@@ -1594,7 +1590,7 @@
     <string name="face_edit_done">完成</string>
     <string name="face_edit_nothing_changed">尚未更改。点按图片即可编辑人脸。</string>
     <string name="animate_driver_title">驱动视频</string>
-    <string name="animate_driver_none">将“视频”节点接入 \"driver\" 并选择一个有人脸的视频：肖像会照着它动。</string>
+    <string name="animate_driver_none">将有人脸的“视频”节点接入 \"driver\"。</string>
     <string name="face_edit_group_eyes">眼睛</string>
     <string name="face_edit_group_mouth">嘴</string>
     <string name="face_edit_group_head">头部</string>
@@ -1619,7 +1615,7 @@
     <!-- review fixes (2026-10-22): canvas, inspector, ui -->
     <string name="inspector_sweep_count">数量：%1$d</string>
     <string name="inspector_sweep_seeds">%1$d 次运行，每次使用新的随机种子</string>
-    <string name="inspector_sweep_prompts_note">每行一个提示词，最多 %1$d 个。每张图片依次使用下一个；节点上的其他设置不变。</string>
+    <string name="inspector_sweep_prompts_note">每行一个提示词，最多 %1$d 个。</string>
     <string name="inspector_sweep_prompts">%1$d 次运行，每个提示词一次</string>
     <string name="output_auto_upscale_on">此输出已自动放大每次生成的图片。取消勾选“自动放大”后才能选择</string>
     <string name="inspector_sweep_this">批量处理此参数</string>
@@ -1644,7 +1640,7 @@
     <string name="clip_cd_seek">视频中的位置</string>
     <string name="clip_frame_failed">无法保存此帧</string>
     <string name="theme_black">纯黑 (AMOLED)</string>
-    <string name="theme_black_note">纯黑背景的深色主题：在 OLED 屏幕上更省电</string>
+    <string name="theme_black_note">纯黑背景，适合 OLED 屏幕</string>
     <string name="accent_title">强调色</string>
     <string name="accent_note">按钮、高亮和选中的节点。节点和模型的颜色保持不变。</string>
     <string name="accent_violet">紫色</string>
@@ -1663,7 +1659,9 @@
     <string name="sampling_cfg_value">CFG %1$s</string>
     <string name="sampling_shift_value">偏移 %1$s</string>
     <string name="hint_wan14_seconds">视频时长（秒），每秒 16 帧。1 到 3 秒。8 Elite 上 720x1280 的 1 秒约 12 分钟，每多一秒都比上一秒更久：720p 的 3 秒可能要一小时。</string>
+    <string name="hint_wan14_seconds_short">8 Elite 上 720x1280 的 1 秒约 12 分钟。</string>
     <string name="hint_wan13_seconds">视频时长（秒），每秒 16 帧。0 到 5 秒，0 为单帧。8 Elite 上 832x480 的 2 秒约 2 分钟，每多一秒都比上一秒更久。</string>
+    <string name="hint_wan13_seconds_short">8 Elite 上 832x480 的 2 秒约 2 分钟。</string>
     <string name="knob_smooth">平滑运动</string>
     <string name="knob_motion_fps">帧率</string>
     <string name="hint_motion_fps">读取驱动视频的频率。24 是 Wan 自己的帧率，效果最好。12 和 8 更快，但动作跳跃更大：平滑运动可以补上。</string>
@@ -1687,6 +1685,7 @@
     <string name="knob_part_prompts">各段提示词</string>
     <string name="knob_keep_colours">保持色彩</string>
     <string name="hint_wan_parts">把视频分成最多 10 段生成，每段时长等于“秒数”，并从上一段的最后一帧开始。每段耗时与一个视频相同。</string>
+    <string name="hint_wan_parts_short">每段耗时与一个视频相同。</string>
     <string name="hint_wan_part_prompts">第 2 段起每段发生什么，每行一段。空行或缺少的行沿用上一段；第 1 段使用提示词节点。</string>
     <string name="hint_wan_keep_colours">让视频保持第一帧的色彩，不会逐渐变暗或发红。如果视频本来就要改变光线，请关闭。</string>
     <string name="run_smooth_chip">平滑运动需要骁龙 8 Gen 3 或更新的芯片。视频保持 %1$s fps</string>
@@ -1719,7 +1718,7 @@
     <string name="snapref_two">两个</string>
     <string name="snapref_one_hint">两个：再加一张图片，每张一个角色。</string>
     <string name="snapref_two_hint">每张图片一个角色。在提示词中写明有谁（1girl, 1boy 或 2girls）以及各自的位置，不要写“solo”。服装可能会混淆，请描述清楚。</string>
-    <string name="wan_follow_picture">视频采用你的图片的比例；这里设置像素数量（832x480 用于快速尝试，1280x720 让人脸更清晰）。</string>
+    <string name="wan_follow_picture">视频采用你的图片的比例。</string>
     <!-- MiniMax H3 (npu/H3Node.kt), video with sound -->
     <string name="video_model_h3">MiniMax H3（带声音）</string>
     <string name="h3_about">带声音的视频：语音、音效和音乐由 MiniMax H3（4 步）与画面一起生成。可以只用提示词，也可以用你的照片作为第一帧。在 8 Elite 上，384x384 的 3 秒约 6 分钟，832x480 约 13 分钟。需要 8 Gen 3 或更新的芯片和 12 GB 内存。下载 17.5 GB；已安装 Krea 2 时共用其 2.4 GB 文本编码器。MiniMax H3 Community License：不得在欧盟、英国、韩国或美国使用。请使用 Wi-Fi。</string>
@@ -1727,7 +1726,7 @@
     <string name="update">更新</string>
     <string name="phase_waiting_render">正在等待生成结束</string>
     <string name="h3_ref_about">带声音的视频，把你图片中的主体放进新的场景：把图片连接到 MiniMax H3 节点的 reference 输入，并描述发生的事情。MiniMax H3 的参考模型（Ref2VA，4 步）；它会自行下载所需的全部文件；如果已安装 MiniMax H3，则共用它的文件。只能生成一段，第一帧和参考图只能二选一。比 MiniMax H3 慢约 1.5 到 2.5 倍，因为每次运行都会加载一个 2 GB 的 LoRA：只在需要把你的主体放进新场景时使用（在 8 Elite 上，384x384 的 1.6 秒视频约需 8 分钟，不用参考图约 3 分钟）。</string>
-    <string name="h3_ref_slower">已连接参考图：此视频由 MiniMax H3 Reference 生成，比普通 MiniMax H3 慢约 1.5 到 2.5 倍（每次运行都会加载一个 2 GB 的 LoRA）。断开参考图可以更快生成。</string>
+    <string name="h3_ref_slower">使用参考图：慢约 1.5 到 2.5 倍。</string>
     <string name="mb_powered_h3">Powered by MiniMax H3</string>
     <string name="licence_h3_title">MiniMax H3 Community License</string>
     <string name="licence_h3_terms">MiniMax H3 由 MiniMax 制作，按 MiniMax H3 Community License 发布。下载即表示你接受该许可。简要来说：\n\n• 许可不适用于欧盟、英国、韩国和美国。请勿在这些地区下载或使用。\n• 用它制作并公开分享的内容必须清楚标明由 AI 生成。\n• 它生成的视频不得用于训练或改进其他 AI 模型。\n• 须遵守其可接受使用政策：不得用于违法或有害用途。\n\nNightmare 在使用该模型的地方显示“Powered by MiniMax H3”。</string>
@@ -1738,24 +1737,23 @@
     <string name="licence_accept">接受并下载</string>
     <string name="hint_h3_size">384x384 最快。面积最多相当于 768x1344；尺寸越大，能容纳的秒数越少（下方提示会说明）。不要小于 384：更小的视频会失去颜色。</string>
     <string name="hint_h3_seconds">视频长度（秒），按 H3 自己的步长：0.9 到 5.2（24 帧每秒，22 到 124 帧），在 8 Elite 及更新的芯片上 384x384 或更小时还有 10.1。在 8 Elite 上 384x384 的 3.0 秒约需 6 分钟；尺寸越大，最长的视频越短。</string>
+    <string name="hint_h3_seconds_short">8 Elite 上 384x384 的 3 秒约需 6 分钟。</string>
     <string name="hint_prompt_h3">MiniMax H3 按段落读取提示词，如示例所示：subject_definitions（画面中是谁、声音如何：S1 is a woman in her thirties with a calm, low voice）、detailed_description（场景、镜头、时长，以及说出的台词，写成 &lt;d&gt;[Chinese] 你好。&lt;/d&gt;，任何语言）、overall_soundscape（声音：雨打在窗上）和 non_diegetic_music（背景音乐，不要就写 N/A）。在某段写 N/A 即可省略。普通的一行提示词也可以，只是没有对白和音乐。</string>
     <!-- Heat on a video render (BatteryHeat.kt) -->
     <string name="heat_title">发热</string>
-    <string name="heat_note">生成视频会让手机处理器满载数分钟，手机会发热。芯片会自我保护，电池不会：超过约 45 °C 会加快电池老化。电池温度偏高时，运行日志会提醒。</string>
     <string name="heat_pause">电池过热时暂停视频</string>
     <string name="heat_pause_hint">电池达到下方设定的温度时，视频在步骤之间等待，降低 5 °C 后继续。在温暖的房间里会更慢，但更爱护电池。不适用于 Neodragon，它的视频只需几秒。</string>
     <string name="heat_pause_at">暂停温度</string>
     <string name="heat_pause_at_hint">40 °C 最爱护电池，但暂停最多；50 °C 暂停最少，而超过 45 °C 电池损耗会加快。</string>
     <string name="gpu_title">GPU</string>
-    <string name="gpu_note">适用于 NPU 无法运行 DiT 模型的手机，也适合想试试图形芯片的用户。</string>
     <string name="dit_v69_npu">用 NPU 运行 Anima、MOSS 和 Wan（HexAnima 内核）</string>
     <string name="dit_v69_npu_hint">在此芯片上，Anima、MOSS-Image 和 Wan 2.2 Turbo 通过 HexAnima 的内核在 NPU 上运行：首次下载 40 MB，然后每个模型只转换一次权重（Anima 约 2.5 GB，Wan 约 5.1 GB，MOSS-Image 约 12 GB，保存在原始文件旁边）。图片也在 NPU 上解码。如果图片生成失败，应用会关闭此选项，下次运行将使用 GPU 或 CPU。只有打开此选项时，Wan 才能在此芯片上运行。其他 DiT 模型使用 GPU 或 CPU。</string>
+    <string name="dit_v69_npu_hint_short">下载 40 MB，之后每个模型 2.5 到 12 GB。</string>
     <string name="dit_gpu">用 GPU 运行 DiT 模型</string>
     <string name="dit_gpu_hint">FLUX.2 Klein 4B 在图形芯片（Adreno）上生成，而不是 NPU。比 8 Gen 2 更旧的手机无论此开关如何都会对 Klein 4B 使用它：在那里它取代 CPU，CPU 每张图最多要 20 分钟。会下载第二个引擎（23 MB）和 Q4_0 模型。比能用的 NPU 慢；生成时屏幕仍可操作。在 8s Gen 3、8s Gen 4 和 7 Gen 4 上，FLUX.2 Klein 4B 使用 NPU，除非在该模型的“运行于”里选 GPU。</string>
     <string name="dit_taesd">快速解码器</string>
     <string name="dit_taesd_hint">用一个很小的解码器把完成的图片转成像素，1024x1024 约 15 秒，接近完整解码器。用于在 GPU 上运行的模型，以及 8s Gen 3、8s Gen 4 和 7 Gen 4 上的 Z-Image、Anima 和 Qwen Image 2.1 Turbo。关闭则使用模型的完整解码器，在那里需要几分钟。</string>
     <string name="speed_title">速度</string>
-    <string name="speed_note">用少许细节换取更短的生成时间。</string>
     <string name="dit_spectrum">预测部分步骤（Anima、MOSS-Image，8 步及以上）</string>
     <string name="dit_spectrum_hint" formatted="false">前 4 步之后，部分步骤根据之前的步骤预测，而不是实际计算。约快 15% 到 30%，画面相同，略微柔和。少于 8 步的生成不受影响。</string>
     <string name="run_heat_start">开始这段视频前电池已达 %1$s °C。长时间生成视频会让手机发热，而发热会损耗电池：不要边充电边生成，避免阳光直射，烫手时请停止。在“设置 → 性能”中可以设置电池过热时暂停生成</string>
@@ -1800,7 +1798,6 @@
     <string name="layout_clear">清空</string>
     <string name="layout_clear_title">清空布局？</string>
     <string name="layout_clear_body">将删除全部 %1$d 个框及其说明。提示词保留。</string>
-    <string name="layout_box_hint">框 %1$d 里是什么：类型和外观。写入提示词，用于画面的这一部分。</string>
     <string name="layout_box_title">框 %1$d</string>
     <string name="layout_delete_box">删除框 %1$d</string>
     <string name="layout_kind">类型</string>
@@ -1813,7 +1810,6 @@
     <string name="dit_area_too_big">%1$dx%2$d 超出了此模型在手机上能生成的大小。总像素请不超过 %3$dx%4$d，任意比例均可：3840x2160（4K）可以。</string>
     <string name="full_log">完整日志</string>
     <string name="filter_title">内容过滤</string>
-    <string name="filter_note">在显示或保存之前隐藏裸露的结果。</string>
     <string name="filter_switch">过滤裸露内容</string>
     <string name="filter_switch_hint">每张图片和每段视频都在手机上检查。被过滤器标记的结果会停止本次运行并给出说明。</string>
     <string name="filter_about">在手机上为每个结果评估裸露程度，供内容过滤使用（OpenNSFW2，MIT，基于 Yahoo 的 open_nsfw）。</string>
@@ -1835,10 +1831,8 @@
     <string name="run_on_recommended">（推荐）</string>
     <string name="run_on_auto_detail">由应用决定。在这台手机上：%1$s。</string>
     <string name="run_on_npu_detail">骁龙 NPU。</string>
-    <string name="run_on_auto_int8_detail">由应用决定。在这台手机上：%1$s，比 16 位更快，但同一种子的画面会略有不同。需要 16 位请选择 NPU。</string>
-    <string name="run_on_npu_16bit_detail">骁龙 NPU，16 位模式，比 INT8 慢。同一种子的图片会略有不同。</string>
-    <string name="run_on_auto_int8_video_detail">由应用决定。在这台手机上：%1$s，比 16 位更快。同一种子的视频会略有不同。需要 16 位请选择 NPU。</string>
-    <string name="run_on_npu_16bit_video_detail">骁龙 NPU，16 位模式，比 INT8 慢。同一种子的视频会略有不同。</string>
+    <string name="run_on_auto_int8_detail">在这台手机上：%1$s，比 16 位更快。</string>
+    <string name="run_on_npu_16bit_detail">16 位模式，比 INT8 慢。</string>
     <string name="run_on_int8">NPU，更快（INT8）</string>
     <string name="run_on_int8_detail">速度更快，同一种子的画面会略有变化。</string>
     <string name="run_on_int8_video_detail">大尺寸视频更快，同一种子的画面会略有不同。</string>
@@ -1866,16 +1860,16 @@
     <string name="notification_exit">退出</string>
     <!-- Music (ACE-Step 1.5) -->
     <string name="hint_prompt_wan_t2v">也请描述背景和光线，或点按 ✨。</string>
-    <string name="hint_prompt_music">歌曲的风格：曲风、乐器、人声、情绪和节奏。歌词写在“音乐”节点里</string>
-    <string name="hint_negative_music">“音乐”不使用此项</string>
+    <string name="hint_prompt_music">歌曲的风格。歌词写在“音乐”节点里。</string>
     <string name="knob_lyrics">歌词</string>
     <string name="knob_bpm">速度 (BPM)</string>
     <string name="knob_key">调性</string>
     <string name="hint_music_lyrics">要唱的歌词，每行一句。[Verse]、[Chorus] 等段落标记会有帮助。留空则生成纯音乐。</string>
+    <string name="hint_music_lyrics_short">每行一句。留空则生成纯音乐。</string>
     <string name="hint_music_seconds">歌曲时长。在 8 Elite 上，30 秒的歌用 ACE-Step 1.5 约需 1 分钟，用 YuE2 或 ACE-Music V1 Flash 约需 2 分钟；歌越长，所需时间按比例增加。</string>
+    <string name="hint_music_seconds_short">8 Elite 上 30 秒约需 1 到 2 分钟。</string>
     <string name="hint_music_bpm">速度（每分钟节拍数，30 到 300）。0 表示由模型决定。</string>
     <string name="hint_music_key">歌曲的调性。auto 由模型根据描述决定。</string>
-    <string name="hint_music_seed">0 每次生成新歌；固定一个数字可再次生成同一首。</string>
     <string name="flow_music_name">音乐</string>
     <string name="flow_music_about">根据风格描述和你的歌词，由 ACE-Step 1.5 在手机上生成歌曲。在 8 Elite 上 30 秒音乐约需 1 分钟。</string>
     <string name="music_tool_label">音乐（ACE-Step 1.5）</string>
@@ -1885,7 +1879,6 @@
     <string name="music_cpu_only">在这部手机上用处理器（CPU）运行。生成歌曲需要更长时间。</string>
     <string name="music_not_here">它无法在这部手机上运行：这款芯片的 NPU 会算错声音。ACE-Step 1.5 可以运行。</string>
     <string name="mb_kind_music">音乐</string>
-    <string name="music_note">根据描述和歌词生成歌曲的模型，在 NPU 上运行。“使用”会打开音乐流程。</string>
     <string name="models_delete_music_body">释放 %1$d MB。重新获取需要下载 %2$d MB。音乐流程会再次请求它。</string>
     <string name="knob_planner">规划器</string>
     <string name="knob_mp3">同时保存为 MP3</string>
@@ -1894,11 +1887,10 @@
     <string name="hint_music_mp3">同时将歌曲保存为 MP3 文件，位于手机的 Music/Nightmare。</string>
     <string name="material3_label">Material 3 风格</string>
     <string name="material3_hint">Google Material Design 3 外观：更圆的按钮、手机自带字体，以及在 Android 12 及以上使用壁纸颜色。它会替代上方的强调色。</string>
-    <string name="hint_music_model">音乐模型。ACE-Step 1.5 XL：歌曲更丰富，需另外下载 5.3 GB，速度更慢。YuE2 3B：不同的嗓音和风格，需另外下载 4.3 GB，更慢。ACE-Music V1 Flash：自己规划速度、调性和结构，需另外下载 4.9 GB。</string>
     <string name="music_xl_about">更大的 ACE-Step 1.5（XL turbo，MIT）用于音乐：歌曲更饱满、细节更多，生成更慢。这是附加组件：使用上方 ACE-Step 1.5 的文本编码器、声音解码器和规划器。在“音乐”节点的“模型”中选择。</string>
     <string name="jump_to_result">回到结果</string>
     <string name="mb_kind_mrj">Mr.J</string>
-    <string name="mrj_note">Mr.J（Fancy AI）为手机 NPU 制作的模型：Q4_0 GGUF 的 DiT 模型、SD 1.5 和 SDXL 版本以及放大模型，列表直接读取自他的 Hugging Face。每个都作为导入安装，并出现在所属系列中。</string>
+    <string name="mrj_note">Mr.J 的模型，列表直接读取自他的 Hugging Face。</string>
     <string name="mrj_loading">正在加载 Mr.J 的列表…</string>
     <string name="mrj_failed">无法加载列表：%1$s</string>
     <string name="mrj_stale">无法刷新列表，当前显示的是上次加载的列表。</string>
@@ -1922,12 +1914,13 @@
     <string name="music_import_about">从 GGUF 文件导入的 %1$s 音乐模型。在“音乐”节点的模型中选择它。</string>
     <string name="music_import_delete_body">释放 %1$d MB。要再次使用，请重新导入该文件。</string>
     <string name="import_kind_music">音乐模型：ACE-Step 1.5 DiT 或 YuE2 GGUF，放入“音乐”标签页。</string>
+    <string name="import_kind_music_short">音乐模型：ACE-Step 1.5 或 YuE2</string>
     <string name="hint_music_score">仅 YuE2：用 ABC 记谱法写的乐谱，代替 YuE2 自己写的。此处为空时，每次运行都会把它写的乐谱放进运行日志：复制到这里，修改音符或和弦，再运行。</string>
     <string name="knob_score">乐谱 (ABC)</string>
     <string name="music_cover_about">用于 YuE2 翻唱：SheetSage2（m-a-p，CC BY-NC 4.0）借助 MERT-v2 音频编码器把你选的歌曲转成乐谱。在“音乐”节点的翻唱中选歌。</string>
     <string name="music_cover_title">翻唱（YuE2）</string>
     <string name="music_cover_choose">选择歌曲</string>
-    <string name="music_cover_none">未选歌曲。YuE2 会自己写旋律；选一首歌，就用它的旋律唱你的歌词。</string>
+    <string name="music_cover_none">未选歌曲：YuE2 会自己写旋律。</string>
     <string name="music_cover_clear">清除翻唱歌曲</string>
     <string name="music_cover_unreadable">无法读取此音频文件：%1$s。请试试 MP3、M4A、OGG、FLAC 或 WAV。</string>
     <string name="music_cover_no_space">手机可用空间不足，无法读取这首歌。</string>
@@ -1940,7 +1933,7 @@
     <plurals name="upscale_batch_title">
         <item quantity="other">放大 %1$d 张图片</item>
     </plurals>
-    <string name="upscale_batch_body">逐张放大，每张都保存为新项目，原图保留。视频片段和在所选倍数下过大的图片会被跳过。取消可停止。</string>
+    <string name="upscale_batch_body">每张都保存为新项目，原图保留。</string>
     <string name="upscale_model_using">使用 %1$s</string>
     <string name="upscale_cd_choose_model">选择%1$s使用的模型</string>
     <string name="fold_expanded">已展开</string>
@@ -1983,7 +1976,7 @@
     <string name="mode_full">完整</string>
     <string name="mode_full_detail">不用加速 LoRA，25 步。负面提示词在这里有效。明显最慢。</string>
     <string name="mode_fast">4 步，Fast</string>
-    <string name="mode_fast_detail" formatted="false">比 4 步快约 10%，需要单独的文件。相同种子的细节会略有不同。</string>
+    <string name="mode_fast_detail" formatted="false">快约 10%，需要单独的文件。</string>
     <string name="mb_tool_kind">类别：%1$s</string>
     <string name="mb_all_tools">全部工具</string>
     <string name="mb_tools_reference">参考图</string>
@@ -1998,4 +1991,10 @@
     <string name="h3_terms">不得在欧盟、英国、韩国或美国使用。</string>
     <string name="parser_about">按名称选中照片中的衣服、脸、头发、鞋子或包，并自动应用到每张新照片。请在蒙版编辑器中打开“启用自动蒙版”。</string>
     <string name="describe_vlm_about">根据图片写提示词，并采用所用模型训练时的风格；也可以把看起来不对的地方列成负面提示词：提示词上的图片按钮。Qwen3-VL 4B（Apache 2.0），在 NPU 上离线运行。</string>
+    <string name="hint_seed">0 = 每次运行都生成新的结果。输入节点上显示的种子即可重现。</string>
+    <string name="translation_title">提示词翻译</string>
+    <string name="ld_folder_title">Local Dream 的文件夹</string>
+    <string name="ultrafix_quality_label">使用质量提示词</string>
+    <string name="flow_h3ref_cost">8 Elite 上 1.6 秒约需 8 分钟。</string>
+    <string name="terms_non_commercial">仅限非商业用途。</string>
 </resources>

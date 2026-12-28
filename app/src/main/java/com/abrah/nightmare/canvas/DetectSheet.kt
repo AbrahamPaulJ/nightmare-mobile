@@ -125,12 +125,11 @@ private fun DetectPanel(
         val boxes = found.orEmpty()
         val kept = Detailer.chosen(boxes.filter { it.score >= set.conf }, picture.width, picture.height)
         DetectPicture(picture, boxes, kept, set)
-        Text(
+        com.abrah.nightmare.ui.NameWithInfo(
             if (found == null) stringResource(R.string.detect_looking)
             else stringResource(R.string.detect_found, boxes.count { it.score >= set.conf }, kept.size),
-            style = MaterialTheme.typography.bodyMedium,
+            stringResource(R.string.detect_legend), small = true,
         )
-        Note(stringResource(R.string.detect_legend))
     }
     SliderRow(
         Widget(kConf, "float", Detailer.Settings().conf.toString(), Detailer.CONF_RANGE.start.toDouble(), Detailer.CONF_RANGE.endInclusive.toDouble(), hintRes = R.string.hint_detect_conf),

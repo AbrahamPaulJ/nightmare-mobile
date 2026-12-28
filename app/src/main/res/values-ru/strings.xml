@@ -101,7 +101,7 @@
     <string name="importing_working">чтение архива</string>
     <string name="resolution">Разрешение</string>
     <string name="shape">Форма</string>
-    <string name="resolution_reloads">Другой размер означает другой граф: бэкенд перезагрузится при следующем запуске.</string>
+    <string name="resolution_reloads">Другой размер перезагрузит модель при следующем запуске.</string>
     <string name="shape_is_free">Эта модель рендерит один размер и обрезает его под выбранную форму. Без перезагрузки.</string>
     <string name="unsupported">Не поддерживается</string>
     <string name="installed_mb">установлено · %1$d МБ</string>
@@ -114,7 +114,6 @@
     <string name="cannot_run_it">это устройство не сможет её запустить</string>
     <string name="needs_ram_gb">нужен телефон с %1$d ГБ оперативной памяти</string>
     <string name="upscalers">Апскейлеры</string>
-    <string name="upscalers_note">По 8-24 МБ. Включите «Автоувеличение» на узле «Результат» или увеличьте картинку из «Результатов».</string>
 
     <string name="cd_paint">Рисовать</string>
     <string name="cd_erase">Стирать</string>
@@ -132,9 +131,8 @@
     </plurals>
     <string name="cd_tap_object">Выбрать объект</string>
     <string name="mask_tap_working">Ищем объект…</string>
-    <string name="mask_tap_hint">Коснитесь объекта, чтобы выбрать его. Повторное касание увеличивает область, ещё одно снимает выбор.</string>
+    <string name="mask_tap_hint">Коснитесь объекта. Ещё раз, чтобы взять больше.</string>
     <string name="tools">Инструменты</string>
-    <string name="tools_note">Небольшие помощники и дополнения. Схема сама предложит нужное, когда оно понадобится.</string>
     <string name="segmenter_about">Коснитесь объекта в маске узла «Инпейнтинг», чтобы выбрать его. В редакторе маски включите «Включить выбор касанием».</string>
     <string name="download_source">Источник загрузки</string>
     <string name="download_source_note">Откуда скачиваются файлы моделей. Измените, если Hugging Face работает медленно или недоступен: настройка действует для всех моделей, апскейлеров, сегментатора и видеомоделей.</string>
@@ -143,7 +141,7 @@
     <string name="source_custom">Свой адрес</string>
     <string name="source_custom_hint">Базовый адрес</string>
     <string name="clean_temp_title">Очистить временные файлы</string>
-    <string name="clean_temp_body">Незавершённые загрузки и временные файлы. Модели, картинки, схемы и эмбеддинги не трогаются.</string>
+    <string name="clean_temp_body">Модели, картинки и схемы не трогаются.</string>
     <string name="clean_temp_action">Найти временные файлы</string>
     <string name="clean_temp_none">Нечего удалять.</string>
     <string name="clean_temp_confirm">Удалить %1$d МБ временных файлов?</string>
@@ -152,7 +150,7 @@
     <string name="flow_unsupported">%1$s: это HTP v%2$d, а этой схеме нужен v%3$d (Snapdragon %4$s).</string>
     <string name="segmenter_loading">Загрузка сегментатора: первое касание по снимку займёт мгновение…</string>
     <string name="battery_allow">Разрешить в фоне</string>
-    <string name="battery_body">Диспетчер батареи этого телефона может останавливать приложение, пока оно не на экране: это оборвёт идущую генерацию или выгрузит загруженную модель. Разрешите работу без ограничений, чтобы этого не случалось.</string>
+    <string name="battery_body">Телефон может остановить генерацию, пока приложение не на экране.</string>
     <string name="battery_title">Генерация в фоне</string>
     <string name="cd_pick_by_name">Автосегментация</string>
     <string name="cd_auto_subject">Маска на объект</string>
@@ -165,7 +163,7 @@
     <string name="loras_body">Стиль или персонаж в виде небольшого файла-адаптера поверх чекпойнта. Раскладывайте их по папкам через ⋮. Выберите нужную в параметре «LoRA» узла сэмплера.</string>
     <string name="loras_title">LoRA</string>
     <string name="lora_experimental">LoRA на этой модели может заметно замедлить генерацию.</string>
-    <string name="mask_pick_hint">Выберите, что перерисовать. Коснитесь метки ещё раз, чтобы снять её. Схема запомнит выбор и применит его к каждому новому снимку.</string>
+    <string name="mask_pick_hint">Выберите, что перерисовать. Запомнится для новых снимков.</string>
     <string name="mask_pick_show">Включить автомаску</string>
     <string name="mask_pick_working">Читаем картинку…</string>
     <string name="mask_auto_working">Ищем объект с помощью RMBG 3.0. Около 2 минут</string>
@@ -182,13 +180,13 @@
     <string name="video_delete_body">Освободит %1$d МБ. Чтобы вернуть их, придётся скачать %2$d МБ. Пока вы не установите их снова, ни одна схема с видео не запустится.</string>
     <string name="video_delete_title">Удалить видеомодели?</string>
     <string name="video_models">Neodragon</string>
-    <string name="video_models_note">Одна загрузка на %1$s ГБ из 21 части. Она докачивается: при обрыве связи заново скачивается только текущий файл.</string>
+    <string name="video_models_note">Одна загрузка на %1$s ГБ. Она докачивается.</string>
     <string name="mask_layer_image">Слой 1 · изображение</string>
     <string name="mask_layer_objects">Слой %1$d</string>
     <string name="objects_max_layers">Нельзя больше %1$d слоёв</string>
     <string name="objects_select_first">Сначала коснитесь объекта, чтобы выбрать его</string>
     <string name="objects_already_placed">Слой уже такой, каким был размещён</string>
-    <string name="objects_layer_hint">коснитесь объекта, чтобы выбрать · тяните, чтобы сдвинуть · двумя пальцами: размер и поворот</string>
+    <string name="objects_layer_hint">тяните, чтобы сдвинуть · двумя пальцами: размер и поворот</string>
     <string name="objects_place_hint">тяните, чтобы сдвинуть · щипок: размер</string>
     <string name="objects_more">ещё %1$d</string>
     <string name="objects_cutting">вырезаем объекты…</string>
@@ -208,7 +206,7 @@
     <string name="cd_keep_placement">Оставить так</string>
     <string name="cd_drop_object">Отбросить этот объект</string>
     <string name="upscale_title">Увеличение</string>
-    <string name="upscale_body">Увеличенная картинка сохранится отдельно; эта останется.</string>
+    <string name="upscale_body">Сохранится отдельно; эта останется.</string>
     <string name="upscale_scale_too_big">Такой размер превысит %1$d пикс. Выберите меньше</string>
     <string name="translate_ru">Русский → английский</string>
     <string name="translate_zh">Китайский → английский</string>
@@ -274,7 +272,7 @@
     <string name="run_ip_download">IP-Adapter ещё не загружен на этот телефон. Скачайте его на плитке IP-Adapter или в разделе «Модели», «Инструменты»</string>
     <string name="cn_kind_canny">Следует контурам изображения</string>
     <string name="cn_kind_openpose">Повторяет позу с фото или скелета</string>
-    <string name="cn_kind_depth">Сохраняет, что ближе и что дальше: с фото или карты глубины</string>
+    <string name="cn_kind_depth">Сохраняет ближнее и дальнее: с фото или карты глубины</string>
     <string name="cn_use_photo">Взять это фото</string>
     <string name="cn_use_photo_sub">Фото этого узла</string>
     <string name="cn_about_anima">ControlNet для Anima, один файл для глубины и готовых поз. Автор: TaihoC, для некоммерческого использования.</string>
@@ -288,7 +286,7 @@
     <string name="pose_sitting">Сидит</string>
     <string name="pose_kneeling">На колене</string>
     <string name="cn_keep_body">Сохранить телосложение</string>
-    <string name="cn_keep_body_hint">Поза берёт телосложение вашего персонажа. Сначала персонаж рисуется один раз без позы, поэтому нужно больше времени.</string>
+    <string name="cn_keep_body_hint">Сохраняет телосложение. Каждая картинка дольше.</string>
     <string name="anima_control_needs_chip">ControlNet для Anima требует 8 Gen 2 или новее. Выберите none в ControlNet, чтобы создать изображение без него</string>
     <string name="cn_not_installed">ControlNet %1$s ещё не установлен на этом телефоне.</string>
     <string name="cn_sees">Что видит ControlNet</string>
@@ -298,7 +296,7 @@
     <string name="cn_save_failed">Не удалось сохранить управляющее изображение:</string>
     <string name="detailer_about">Находит лица и руки на готовой картинке для «Исправить лица» и «Исправить руки» на узле «Изображение» (ADetailer, модели YOLOv8 от Bingsu).</string>
     <string name="pose_about">Находит людей: скелет openpose из фото для ControlNet и человека, за которым следует «Перенос движения». Готовому скелету ничего не нужно.</string>
-    <string name="cn_from_photo">Используется фото самого узла, обрезанное его рамкой. Выберите изображение, чтобы взять другое.</string>
+    <string name="cn_from_photo">Используется фото самого узла.</string>
     <string name="cn_pose_from_photo">Поза из фото</string>
     <string name="cn_pose_body">Тело</string>
     <string name="cn_pose_whole">Тело, руки и лицо</string>
@@ -355,7 +353,7 @@
     <string name="pick_files">Файлы</string>
     <string name="crop">Обрезать</string>
     <string name="crop_done">Готово</string>
-    <string name="crop_over_photo">перетащите · масштаб щипком · под картинкой ваше фото</string>
+    <string name="crop_over_photo">перетащите · масштаб щипком</string>
     <string name="crop_gestures">перетащите · масштаб щипком</string>
     <!-- Models browser (2026-10-05) -->
     <string name="mb_kind_all">Все</string>
@@ -363,7 +361,6 @@
     <string name="mb_kind_edit">Правка</string>
     <string name="mb_kind_inpaint">Инпейнтинг</string>
     <string name="mb_kind_faces">Лица</string>
-    <string name="faces_note">Модели, которые двигают лица на ваших картинках и видео, на NPU. «Выбрать» открывает схему с ней.</string>
     <string name="mb_search_hint">Поиск моделей, напр. «anime», «inpaint», «flux»</string>
     <string name="mb_family">Семейство: %1$s</string>
     <string name="mb_all_families">Все семейства</string>
@@ -417,7 +414,7 @@
     <string name="lb_err_network">Не удалось связаться с сайтом: %1$s</string>
     <string name="lb_err_gated">Этот репозиторий Hugging Face закрыт: приложение скачивает только открытые репозитории.</string>
     <string name="lb_err_other_family">Эта LoRA сделана для %1$s.</string>
-    <string name="lb_key_banner">Большинство LoRA с CivitAI скачиваются только с вашим бесплатным API-ключом: civitai.com → Account settings → API Keys.</string>
+    <string name="lb_key_banner">Для большинства загрузок нужен ваш бесплатный ключ CivitAI.</string>
     <string name="lb_key_link_checkpoints">Некоторым чекпойнтам нужен ключ CivitAI: добавьте его в Настройках</string>
     <string name="lb_key_label">API-ключ CivitAI</string>
     <string name="lb_key_saved">Ключ сохранён</string>
@@ -446,12 +443,13 @@
     <string name="enhance_needs_body">%1$s пишет более подробный промпт, на телефоне без интернета. Скачать (%2$s)?</string>
     <string name="describe_about">Пишет промпт по картинке: кнопка с картинкой у промпта. Florence-2 PromptGen (Microsoft, MiaoshouAI), без интернета, на CPU.</string>
     <string name="describe_tags">Теги</string>
-    <string name="describe_tags_hint">Теги Danbooru, для аниме-моделей вроде Illustrious, Anima и Pony.</string>
+    <string name="describe_tags_hint">Теги Danbooru, для аниме-моделей.</string>
     <string name="describe_words_hint">Предложения, для фото-моделей, SDXL и FLUX.2.</string>
     <string name="describe_vlm_form">Как писать</string>
     <string name="describe_vlm_prose">Предложения</string>
     <string name="describe_flaws_hint">Qwen3-VL смотрит на выбранную картинку и перечисляет, что в ней выглядит неправильно (размытие, лишние пальцы, водяной знак и т. п.), как негативный промпт.</string>
     <string name="describe_vlm_hint">Читает картинку моделью зрения прямо на телефоне и пишет так, как читает подключённая модель: теги для аниме-моделей, разметку для MOSS-Image, предложения для остальных. Медленнее остальных: около 15 секунд на предложения или теги, минута на разметку.</string>
+    <string name="describe_vlm_hint_short">Около 15 секунд; разметка занимает минуту.</string>
     <string name="tagger_about">Пишет теги Danbooru по картинке, для аниме-моделей: кнопка с картинкой у промпта, «Теги». WD tagger от SmilingWolf, без интернета, на CPU.</string>
     <string name="tag_heavier">Сильнее: вес +0,1</string>
     <string name="tag_lighter">Слабее: вес −0,1</string>
@@ -526,7 +524,7 @@
     <string name="picture_clear_kept_body">Узел снова станет пустым. Автоматически сохранённая копия также исчезнет из истории; копия, сохранённая вручную или отмеченная звёздочкой, останется.</string>
     <string name="picture_clear_unsaved_body">Узел снова станет пустым. Результат НЕ сохранён в галерее, а следующий запуск создаст другой, если сид не закреплён.</string>
     <string name="objects_choose">Выберите объект(ы)</string>
-    <string name="objects_choose_hint">Замаскируйте нужное. Отдельные области станут отдельными объектами и будут размещены по отдельности.</string>
+    <string name="objects_choose_hint">Замаскируйте нужное: одна область на объект.</string>
     <string name="objects_this_unreadable">это фото не читается: выберите другое</string>
     <string name="objects_opening_photo">открываю фото…</string>
     <string name="objects_reading_photo">читаю фото…</string>
@@ -546,8 +544,8 @@
     <string name="lora_delete_body">LoRA будет удалена с телефона. Все называющие её узлы откажутся запускаться, пока вы не добавите её снова или не снимете флажок.</string>
     <string name="results_cd_remove_favourite">убрать из избранного</string>
     <string name="results_cd_upscale_picture">увеличить это изображение</string>
-    <string name="results_empty">Пока ничего не сохранено.\n\nЗапустите генерацию и нажмите звёздочку или диск. Схема, создавшая результат, тоже сохраняется, чтобы позже можно было открыть всю схему, а не только посмотреть изображение.</string>
-    <string name="results_empty_autosave">Каждая созданная картинка остаётся здесь вместе со схемой, которая её создала. Стрелка сохраняет её в галерею.</string>
+    <string name="results_empty">Пока ничего не сохранено. Нажмите звёздочку или диск.</string>
+    <string name="results_empty_autosave">Каждая созданная картинка остаётся здесь.</string>
     <string name="results_upscaling_notice">Увеличиваю с помощью %1$s… Новый результат появится здесь.</string>
     <string name="results_favourites">Избранное</string>
     <string name="results_cd_filter">фильтровать результаты</string>
@@ -670,9 +668,7 @@
     <string name="live_preview_title">Картинка в процессе</string>
     <string name="live_preview_note">Смотрите, как картинка складывается, пока работает DiT-модель (Anima, MOSS, FLUX.2, Z-Image и другие), чтобы вовремя остановить неудачный запуск.</string>
     <string name="live_preview_label">Показывать картинку в процессе</string>
-    <string name="live_preview_hint">Грубый предпросмотр на узле «Результат» на каждом шаге. Измерено: с ним и без него генерация занимает одинаковое время, а готовая картинка та же самая.</string>
     <string name="png_info_title">Сохранённые картинки</string>
-    <string name="png_info_note">Что картинка несёт с собой, покидая приложение.</string>
     <string name="png_info">Записывать в картинку, как она сделана</string>
     <string name="png_info_hint">Промпт, модель, сид, шаги, сэмплер, LoRA, телефон и вся схема, внутри PNG. CivitAI и A1111 это читают, а Nightmare прочитает при импорте картинки на другом телефоне. Ещё это помечает картинку как сделанную ИИ.</string>
     <string name="share_credit">Подпись Nightmare на картинках, которыми вы делитесь</string>
@@ -682,6 +678,7 @@
     <string name="share_credit_named">Автор: %1$s, сделано в %2$s</string>
     <string name="share_text">Отправлять параметры текстом</string>
     <string name="share_text_hint">Когда вы делитесь картинкой, вместе с ней отправляется всё, что показывают «Сведения» (промпт, негативный промпт, модель, сид, шаги, сэмплер, размер, время), как текст сообщения: Telegram, WhatsApp и другие мессенджеры показывают его с картинкой.</string>
+    <string name="share_text_hint_short">Отправляет промпт, сид и настройки текстом.</string>
     <string name="run_notice_channel">Ход генерации</string>
     <string name="run_notice_title">Идёт: %1$s</string>
     <string name="run_notice_running">Генерация</string>
@@ -694,18 +691,18 @@
     <string name="inspector_reference_size">Размер референса</string>
     <string name="inspector_reference">Референс</string>
     <string name="inspector_reference_hint">часть изображения, которую читает модель. Она не перерисовывается, сохраняет свою форму и не подгоняется под размер результата.</string>
-    <string name="inspector_reference_denoise_warning">⚠ Шумоподавление: %1$s. Если подключён референс, значение ниже 1,0 одновременно использует изображение как исходник и как указание сохранить его, поэтому результат обычно не меняется. Для редактирования поставьте «Шумоподавление» на 1,0.</string>
-    <string name="h3_edit_note">Редактирование в MiniMax H3 Image рисуется примерно от 2,4 мегапикселя (1536x1536): меньшие результаты выходят смазанными. Около 5 минут на 8 Elite, с референсами дольше.</string>
+    <string name="inspector_reference_denoise_warning">⚠ Шумоподавление: %1$s. Картинка обычно не меняется. Поставьте 1,0.</string>
+    <string name="h3_edit_note">Меньше примерно 1536x1536 выходит смазанно. Около 5 минут на 8 Elite.</string>
     <string name="h3_edit_no_room">MiniMax H3 Image не может уместить эти изображения на этом телефоне. Используйте меньше референсов или референсы меньшего размера.</string>
-    <string name="inspector_picture_too_small">это изображение имеет размер %1$dx%2$d, меньше требуемых %3$dx%4$d: полосы являются заполнением, а не обрезкой. Увеличение только сделало бы изображение размытым.</string>
+    <string name="inspector_picture_too_small">Изображение меньше %3$dx%4$d: полосы являются заполнением.</string>
     <string name="inspector_crop_locked">заблокировано · разблокируйте для перемещения и масштаба</string>
     <string name="inspector_crop_locked_out">заблокировано · разблокируйте для перемещения и масштаба · результат %1$dx%2$d</string>
     <string name="inspector_crop_gestures_out">перетаскивайте · масштабируйте щипком · результат %1$dx%2$d</string>
-    <string name="inspector_crop_gestures_frame">перетаскивайте · масштабируйте щипком · рамка является результатом в собственном размере</string>
+    <string name="inspector_crop_gestures_frame">перетаскивайте · масштабируйте щипком</string>
     <string name="inspector_allow_padding">Разрешить заполнение</string>
     <string name="inspector_enable_auto_crop">Включить автообрезку</string>
     <string name="inspector_mask">Маска</string>
-    <string name="inspector_no_picture_to_paint">пока нет изображения для рисования: подключите изображение к этому узлу, и оно появится здесь после обработки.</string>
+    <string name="inspector_no_picture_to_paint">Подключите изображение к этому узлу, чтобы рисовать на нём.</string>
     <string name="inspector_no_picture_load">Изображения пока нет: выберите его в подключённом узле загрузки изображения.</string>
     <string name="inspector_wire_image">Подключите изображение к узлу, чтобы кадрировать его.</string>
     <string name="inspector_original">Оригинал</string>
@@ -786,8 +783,8 @@
     <string name="models_model_name">Название модели</string>
     <string name="models_name_reserved">Это название встроенной модели; выберите другое.</string>
     <string name="models_name_invalid">Без косых черт, двоеточий и точек в начале.</string>
-    <string name="models_name_empty_hint">Оставьте пустым, чтобы использовать имя файла. Оно станет именем папки и идентификатором в каждой схеме.</string>
-    <string name="models_name_hint">Это станет именем папки и идентификатором во всех схемах, где используется модель.</string>
+    <string name="models_name_empty_hint">Пусто = имя файла.</string>
+    <string name="models_name_hint">Это станет идентификатором модели во всех схемах.</string>
     <string name="models_pick_file">Выбрать файл</string>
     <string name="models_pick_zip">Выбрать zip</string>
     <string name="settings_delete_translation_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ и будет предложена при следующем переводе.</string>
@@ -832,13 +829,15 @@
     <string name="models_no_engine_arch">%1$s пока не работает на NPU этого телефона (v%2$d): движок этих моделей для него ещё не собран. Модели SD 1.5, SDXL и Anima работают</string>
     <string name="dit_no_engine_arch">Пока не на этом NPU (v%1$d): движок этих моделей для него ещё не собран</string>
     <string name="dit_no_hmx">На %1$s работает с выключенным матричным блоком NPU и декодирует на CPU: картинки правильные, но намного медленнее (Z-Image на 8s Gen 4: около 23 мин при 512, 47 мин при 1024). ⋮ Проверить NPU поможет найти более быстрое решение</string>
+    <string name="dit_no_hmx_short">Картинки правильные, но на %1$s намного медленнее</string>
     <string name="dit_i8_hmx">На %1$s работает на матричном блоке NPU в 8-битном режиме (16-битный даёт неверные картинки) и декодирует на CPU. Проверяется при каждом запуске: если и 8-битный режим неверен, блок выключается, картинки верные, но намного медленнее</string>
-    <string name="dit_hvx_only">На %1$s DiT-модели работают на CPU: NPU там не завершает даже первый шаг. Медленно: картинка 512x512 занимает примерно 15–20 минут</string>
+    <string name="dit_i8_hmx_short">На %1$s в 8-битном режиме NPU</string>
+    <string name="dit_hvx_only">На %1$s работает на CPU: 15–20 минут при 512x512</string>
     <string name="dit_chip_blocked">Пока не работает на %1$s: каждый тест там давал шум. Если модель установлена, удаление освободит место</string>
     <string name="not_on_chip">Пока не работает на %1$s</string>
     <string name="wan_int8_experimental">На %1$s экспериментально: проверено на другом телефоне, настроенном работать как он, но ещё не на настоящем</string>
-    <string name="moss_q8_note">Детали чище, чем у обычной SFT. Загрузка 5,7 ГБ вместо 3,2 ГБ, а первый запуск создаёт ещё копию на 12,2 ГБ. На настоящем 8 Gen 1 пока не проверено</string>
-    <string name="wan_gen1_note">На %1$s экспериментально: клипы из текста или картинки длиной до %2$s с; проверено на другом телефоне, настроенном работать как он, но ещё не на настоящем. Первый клип добавит копию модели для NPU, 5,1 ГБ</string>
+    <string name="moss_q8_note">5,7 ГБ, и первый запуск добавит копию на 12,2 ГБ</string>
+    <string name="wan_gen1_note">На %1$s экспериментально, до %2$s с</string>
     <string name="moss_experimental">На %1$s экспериментально: на настоящем ещё не запускалось</string>
     <string name="wan_int8_blocked">Для видео Wan на %1$s нужен 8-битный режим NPU, а он выключен или не прошёл проверку на этом телефоне</string>
     <string name="int8_blocked">Для %1$s нужен 8-битный режим NPU, а он выключен или не прошёл проверку на этом телефоне</string>
@@ -851,7 +850,7 @@
     <string name="diagnose_starting">Запуск…</string>
     <string name="diagnose_progress">%1$d из %2$d: %3$s</string>
     <string name="diagnose_keep_open">Не закрывайте приложение. Отчёт откроется по окончании; отправьте его как обычно.</string>
-    <string name="diagnose_picture_note">Диагностика заново рисует эту картинку с её же настройками и сидом, сохраняет все варианты в «Результатах» одной группой и открывает отчёт для отправки.</string>
+    <string name="diagnose_picture_note">Заново рисует эту картинку и открывает отчёт.</string>
     <string name="diagnose_speed">Проверка скорости</string>
     <string name="diagnose_speed_detail">Один раз рисует её как есть и замеряет время каждой части работы. Если картинка рисовалась слишком долго.</string>
     <string name="diagnose_quick">Быстрая проверка</string>
@@ -938,7 +937,6 @@
     <string name="knob_subseed_strength">Сила вариации</string>
     <string name="hint_subseed">Второй сид; сколько его подмешать, задаёт «Сила вариации»: та же картинка, слегка изменённая. 0 = новый при каждом запуске.</string>
     <string name="hint_subseed_strength">Доля сида вариации: 0 только основной сид, малые значения (0,05–0,3) сохраняют картинку и меняют детали, 1 только сид вариации.</string>
-    <string name="hint_seed_picture">0 = новое изображение при каждом запуске. Введите сид с узла, чтобы вернуть это изображение.</string>
     <string name="hint_sampler">сэмплер; дистиллированной модели обычно нужен опубликованный её автором</string>
     <string name="hint_prompt_cond">что рисовать: сэмплер читает это через провод cond</string>
     <string name="hint_what_draw">что рисовать</string>
@@ -970,7 +968,7 @@
     <string name="hint_flow_shift">Сдвиг потока. 0: собственный у модели (Z-Image 3, NitroFusion 2 6). Больше: больше шагов уходит на композицию, меньше: на мелкие детали. Изменение перезагружает модель, несколько секунд</string>
     <string name="hint_dit_size">любая сторона с шагом %1$d пикс.: без перезагрузки; большее изображение требует пропорционально больше времени</string>
     <string name="hint_dit_shape">ставит ширину и высоту под эту форму примерно того же размера. Ползунки ниже уточняют. Без перезагрузки</string>
-    <string name="hint_fixed_sizes">только размеры, на которых обучена эта модель. На других картинка распадается на блоки. Без перезагрузки</string>
+    <string name="hint_fixed_sizes">Только размеры, на которых обучена эта модель.</string>
     <string name="hint_loras">адаптеры поверх этого чекпойнта</string>
     <string name="hint_controlnet">canny находит края фото; depth и openpose принимают готовую карту глубины или скелет позы</string>
     <string name="hint_ip_adapter">plus копирует объект и стиль референса; face следует за лицом</string>
@@ -978,10 +976,7 @@
     <string name="hint_auto_upscale">увеличить результат перед сохранением: изображение выше остаётся версией до увеличения</string>
     <string name="hint_upscale_scale">во сколько раз увеличить: если изображение превысит 4096 пикс., используется наибольший допустимый размер</string>
     <string name="hint_video_prompt">что анимировать</string>
-    <string name="hint_seed_first_frame">0 = новый первый кадр при каждом запуске. Введите сид с узла, чтобы вернуть этот кадр.</string>
     <string name="hint_encoding_noise_clip">шум кодирования, а не сид клипа: он меняет результат лишь немного, поэтому оставьте его фиксированным. Важен сид сэмплера.</string>
-    <string name="hint_seed_clip_that_one">0 = новый клип при каждом запуске. Введите сид с узла, чтобы вернуть этот клип.</string>
-    <string name="hint_seed_clip">0 = новый клип при каждом запуске. Введите сид с узла, чтобы вернуть его.</string>
     <string name="hint_video_upscale">Увеличение 2x до 1024x640 с QuickSRNet. Если выключено, рендерится 512x320 немного быстрее.</string>
     <string name="hint_video_save">записать MP4 в Movies/Nightmare, где он переживёт очистку кеша приложения</string>
     <string name="flow_txt2img_name">Текст в изображение</string>
@@ -1016,6 +1011,7 @@
     <string name="flow_i2v_about">Картинка становится первым кадром клипа и движется так, как сказано в промпте. По умолчанию Wan 2.2 Turbo; для скорости выберите Neodragon на узле «Видео».</string>
     <string name="flow_i2v_about_gen1">Картинка становится первым кадром короткого клипа и движется так, как сказано в промпте, с Wan 2.2 Turbo.</string>
     <string name="hint_wan_seconds">Длина клипа в секундах, 24 кадра в секунду; 0 даёт одну неподвижную картинку. 5 с при 480p занимают около 3 мин на 8 Elite.</string>
+    <string name="hint_wan_seconds_short">5 с при 480p: около 3 минут на 8 Elite.</string>
     <string name="hint_wan_seconds_gen1">Длина клипа в секундах, 24 кадра в секунду. Чем короче клип, тем быстрее он готов.</string>
     <string name="hint_wan_size">Рекомендуется 1280x704 или 704x1280, размер, на который рассчитан Wan 2.2. 832x480 или 480x832 примерно втрое быстрее, но может выглядеть размыто или с искажениями. Любая форма до 1280x704 пикселей; другая сторона уменьшается, если превысить предел. На 8 Gen 2 и 7+ Gen 3 не больше 832x480.</string>
     <string name="hint_wan14_size">Рекомендуется 1280x720 или 720x1280 для лиц и мелких деталей (около 12 минут на 1 секунду на 8 Elite). 832x480 или 480x832, чтобы сначала проверить идею (около 5 минут на 1 секунду), но лица выходят размытыми. Любая форма до 1280x720 пикселей; другая сторона уменьшается, если превысить предел.</string>
@@ -1294,7 +1290,7 @@
     <string name="api_title">API</string>
     <string name="api_note">Позволяет другому устройству в вашей Wi-Fi или tailnet запускать ваши схемы: скрипту, программе на ПК, ИИ-агенту. Каждый вызов, кроме /info, требует токен ниже.</string>
     <string name="api_switch">Слушать локальную сеть</string>
-    <string name="api_switch_hint">Порт %1$d. По умолчанию выключено; пока слушает, видно уведомление.</string>
+    <string name="api_switch_hint">Порт %1$d. Пока включено, видно уведомление.</string>
     <string name="api_token_label">Токен (отправлять как Authorization: Bearer …)</string>
     <string name="api_copy">Скопировать токен</string>
     <string name="api_cors">Разрешить веб-страницы</string>
@@ -1309,6 +1305,7 @@
     <string name="delete_busy_rendering">Сейчас рисует API или агент: удалите, когда закончит</string>
     <string name="agent_title">Чат</string>
     <string name="agent_note">Агент работает через ИИ-модель с вашим собственным ключом. Он смотрит, что установлено, выбирает схему, пишет промпт и запускает её здесь. Ваши сообщения и ответы его инструментов отправляются выбранному провайдеру; картинки остаются на телефоне. Когда он ищет LoRA или настройки чекпойнта, слова поиска отправляются на CivitAI или Hugging Face.</string>
+    <string name="agent_note_short">Сообщения идут провайдеру; картинки остаются здесь.</string>
     <string name="agent_provider">Провайдер</string>
     <string name="agent_base_url">Адрес (совместимый с OpenAI, оканчивается на /v1)</string>
     <string name="agent_openrouter_credits">OpenRouter: на этом ключе закончились средства для этой модели. Пополните баланс на openrouter.ai/settings/credits или выберите бесплатную модель (её имя оканчивается на :free).</string>
@@ -1411,7 +1408,7 @@
     <string name="draw_on_picture">Рисовать</string>
     <string name="draw_blank">Чистый лист</string>
     <string name="swap_flow">Сменить схему</string>
-    <string name="swap_flow_note">Открыть другую схему для этой модели. Промпт, сид, размер, LoRA и изображение переносятся.</string>
+    <string name="swap_flow_note">Промпт, настройки и изображение переносятся.</string>
     <string name="swap_flow_current">открыт сейчас</string>
     <string name="remove_input">Убрать вход</string>
     <string name="remove_input_title">Вернуться к режиму «Текст в изображение»?</string>
@@ -1477,7 +1474,6 @@
     <string name="settings_models">Модели</string>
     <string name="settings_results">Результаты</string>
     <string name="share_title">Отправка</string>
-    <string name="share_note">Что уходит вместе с картинкой, которой вы делитесь.</string>
     <string name="prompt_expand">Редактировать на весь экран</string>
     <string name="prompt_expand_done">Готово</string>
     <string name="cutout_save">Сохранить вырезанный объект</string>
@@ -1488,10 +1484,10 @@
     <string name="tag_autocomplete">Автодополнение тегов</string>
     <string name="tag_autocomplete_hint">Подсказывать теги под полем промпта при вводе</string>
     <string name="tag_dictionary">Словарь тегов</string>
-    <string name="tag_dictionary_none">Не установлен. Скачайте список тегов Danbooru (3,4 МБ) или импортируйте CSV вида tag,category,count,aliases.</string>
+    <string name="tag_dictionary_none">Не установлен. Скачайте (3,4 МБ) или импортируйте CSV.</string>
     <string name="tag_dictionary_status">%1$s · тегов: %2$d</string>
     <string name="tag_translation">Словарь переводов (необязательно)</string>
-    <string name="tag_translation_none">Не импортирован. CSV вида tag,перевод позволяет искать теги на вашем языке.</string>
+    <string name="tag_translation_none">Не импортирован. Ищите теги на вашем языке.</string>
     <string name="tag_translation_status">%1$s · записей: %2$d</string>
     <string name="tag_import">Импорт CSV</string>
     <string name="tag_replace">Заменить</string>
@@ -1506,8 +1502,6 @@
     <string name="video_model_neodragon">Neodragon</string>
     <string name="video_model_wan14">Wan 2.2 14B</string>
     <string name="video_model_nsfw13">NSFW Wan 1.3B</string>
-    <string name="hint_video_model">Wan 2.2 Turbo выглядит намного лучше и занимает минуты; Wan 2.2 14B («Изображение в видео») лучше всех и медленнее всех; NSFW Wan 1.3B («Текст в видео»): модель сообщества для взрослого контента; MiniMax H3 создаёт клип сразу со звуком, речью и музыкой, в «Текст в видео» или «Изображение в видео»; Neodragon быстрее всех, 2 с примерно за 30 с</string>
-    <string name="hint_video_model_no_neodragon">Wan 2.2 Turbo занимает минуты; Wan 2.2 14B («Изображение в видео») лучше всех и медленнее всех; NSFW Wan 1.3B («Текст в видео») это модель сообщества для взрослого контента; MiniMax H3 создаёт ролик сразу со звуком, речью и музыкой, в «Текст в видео» или «Изображение в видео»</string>
     <string name="flow_motion_name">Перенос движения</string>
     <string name="flow_motion_about">Ваша картинка двигается как выбранное видео: его поза, кадр за кадром, с Wan 2.2 Fun Control.</string>
     <string name="video_in_none">Видео не выбрано</string>
@@ -1517,7 +1511,6 @@
     <string name="pick_copying">Файл копируется в приложение</string>
     <string name="video_in_choose">Выбрать видео</string>
     <string name="video_in_clear">Убрать видео</string>
-    <string name="hint_motion_mode">Как видео задаёт движение: Поза считывает всё тело, руки и лицо (DWPose), Как есть берёт уже готовое видео позы или глубины</string>
     <string name="wan_motion_pose">Поза</string>
     <string name="wan_motion_as_is">Как есть</string>
     <string name="cd_info_about">Подробнее: %1$s</string>
@@ -1527,15 +1520,15 @@
     <string name="motion_info_as_is">Для видео, которое уже является управляющим: скелет позы или карта глубины, сделанные в другом приложении. Кадры идут без изменений. Обычное видео здесь сработает плохо.</string>
     <string name="motion_info_note">Для режима «Поза» нужны Pose Detector и Whole-body pose («Модели → Инструменты»).</string>
     <string name="driving_tab">Видео</string>
-    <string name="driving_none">Подключите узел «Видео» к \"control\" и выберите видео: ваша картинка повторит его движение.</string>
+    <string name="driving_none">Подключите узел «Видео» к \"control\".</string>
     <string name="driving_reading">Читаем видео…</string>
     <string name="driving_unreadable">Телефон не может прочитать это видео. Выберите другое в узле «Видео».</string>
     <string name="driving_window">Часть видео</string>
     <string name="driving_window_value">с %1$.1f с по %2$.1f с: клип %3$.1f с, кадров: %4$d</string>
-    <string name="driving_window_hint">Тяните любой край. Выбранная часть и есть длина клипа, до 30 с.</string>
+    <string name="driving_window_hint">Тяните любой край. До 30 с.</string>
     <string name="driving_crop_note">Рамка задаётся на первом кадре этой части и одинаково обрезает каждый кадр, в форме клипа.</string>
-    <string name="driving_follow_note">Включено «Следить за человеком»: кадрирование движется вместе с человеком на каждом кадре, поэтому эта рамка не используется. Выключите это в настройках узла, чтобы кадрировать вручную.</string>
-    <string name="driving_parts">Создаётся из %1$d частей, каждая начинается там, где закончилась предыдущая.</string>
+    <string name="driving_follow_note">«Следить за человеком» включено: рамка не нужна.</string>
+    <string name="driving_parts">Создаётся из %1$d соединённых частей.</string>
     <string name="lora_model_family">Модель</string>
     <string name="lora_folder">Папка</string>
     <string name="lora_folder_none">Нет</string>
@@ -1557,8 +1550,11 @@
     <string name="import_add_cd">Импорт модели</string>
     <string name="import_body">Выберите файл, приложение само определит, что это.</string>
     <string name="import_kind_file">Файл чекпойнта (.safetensors или .gguf) с CivitAI или Hugging Face: Anima, FLUX.2, FLUX.3, Z-Image, Qwen Image, Krea 2, MOSS-Image или Fibo 2.0. Используется как есть, без преобразования.</string>
+    <string name="import_kind_file_short">Чекпойнт: .safetensors или .gguf</string>
     <string name="import_kind_zip">Преобразованный zip: SD 1.5, SDXL или Anima, преобразованные для NPU на ПК или в npuforge.</string>
+    <string name="import_kind_zip_short">Преобразованный zip: SD 1.5, SDXL или Anima</string>
     <string name="import_kind_upscaler">Апскейлер: ESRGAN в .pth или .safetensors либо .bin, преобразованный для NPU.</string>
+    <string name="import_kind_upscaler_short">Апскейлер: .pth, .safetensors или .bin</string>
     <string name="import_choose_file">Выбрать файл</string>
     <string name="import_other_upscaler">Это апскейлер того типа, который приложение не запускает (DAT, SwinIR и подобные). Поддерживаются апскейлеры ESRGAN в .pth или .safetensors.</string>
     <string name="flow_no_npu_route">У %1$s нет NPU Snapdragon. Эта схема работает с импортированной моделью SDXL MNN.</string>
@@ -1624,7 +1620,7 @@
     <string name="face_edit_done">Готово</string>
     <string name="face_edit_nothing_changed">Пока ничего не изменено. Нажмите на картинку, чтобы править лицо.</string>
     <string name="animate_driver_title">Ведущее видео</string>
-    <string name="animate_driver_none">Подключите узел «Видео» к \"driver\" и выберите видео с лицом: портрет будет двигаться так же.</string>
+    <string name="animate_driver_none">Подключите узел «Видео» с лицом к \"driver\".</string>
     <string name="face_edit_group_eyes">Глаза</string>
     <string name="face_edit_group_mouth">Рот</string>
     <string name="face_edit_group_head">Голова</string>
@@ -1649,7 +1645,7 @@
     <!-- review fixes (2026-10-22): canvas, inspector, ui -->
     <string name="inspector_sweep_count">Сколько: %1$d</string>
     <string name="inspector_sweep_seeds">Запусков: %1$d, у каждого новый случайный сид</string>
-    <string name="inspector_sweep_prompts_note">Один промпт на строку, до %1$d. Каждая картинка берёт следующий; остальное на узле не меняется.</string>
+    <string name="inspector_sweep_prompts_note">Один промпт на строку, до %1$d.</string>
     <string name="inspector_sweep_prompts">Запусков: %1$d, по одному на каждый промпт</string>
     <string name="output_auto_upscale_on">этот выход уже увеличивает каждый результат. Снимите автоувеличение, чтобы выбрать</string>
     <string name="inspector_sweep_this">серия по этому параметру</string>
@@ -1674,7 +1670,7 @@
     <string name="clip_cd_seek">Позиция в клипе</string>
     <string name="clip_frame_failed">Не удалось сохранить этот кадр</string>
     <string name="theme_black">Чёрная (AMOLED)</string>
-    <string name="theme_black_note">Тёмная с настоящим чёрным фоном: экономит заряд на OLED-экранах</string>
+    <string name="theme_black_note">Настоящий чёрный фон, для OLED-экранов</string>
     <string name="accent_title">Цвет акцента</string>
     <string name="accent_note">Кнопки, выделение и выбранный узел. Цвета узлов и моделей не меняются.</string>
     <string name="accent_violet">Фиолетовый</string>
@@ -1693,7 +1689,9 @@
     <string name="sampling_cfg_value">CFG %1$s</string>
     <string name="sampling_shift_value">сдвиг %1$s</string>
     <string name="hint_wan14_seconds">Длина клипа в секундах, 16 кадров в секунду. От 1 до 3. 1 с при 720x1280 занимает около 12 минут на 8 Elite, и каждая следующая секунда дольше предыдущей: 3 с при 720p может занять час.</string>
+    <string name="hint_wan14_seconds_short">1 с при 720x1280: около 12 минут на 8 Elite.</string>
     <string name="hint_wan13_seconds">Длина клипа в секундах, 16 кадров в секунду. От 0 до 5, 0 означает один кадр. 2 с при 832x480 занимают около 2 минут на 8 Elite, и каждая следующая секунда дольше предыдущей.</string>
+    <string name="hint_wan13_seconds_short">2 с при 832x480: около 2 минут на 8 Elite.</string>
     <string name="knob_smooth">Плавное движение</string>
     <string name="knob_motion_fps">Частота кадров</string>
     <string name="hint_motion_fps">Как часто считывается ведущее видео. 24: родная частота Wan, так лучше всего. 12 и 8 быстрее, но движение идёт большими скачками: «Плавное движение» их заполняет.</string>
@@ -1717,6 +1715,7 @@
     <string name="knob_part_prompts">Промпты частей</string>
     <string name="knob_keep_colours">Сохранять цвета</string>
     <string name="hint_wan_parts">Длинный клип максимум из 10 частей: каждая длиной в «Секунды» и начинается с последнего кадра предыдущей. Каждая часть создаётся столько же времени, сколько один клип.</string>
+    <string name="hint_wan_parts_short">Каждая часть создаётся столько же, сколько один клип.</string>
     <string name="hint_wan_part_prompts">Что происходит в частях со 2-й, по строке на часть. Пустая или отсутствующая строка повторяет предыдущую часть; часть 1 берёт промпт из узла «Промпт».</string>
     <string name="hint_wan_keep_colours">Держит клип в цветах первого кадра, чтобы он не темнел и не краснел постепенно. Выключите для клипа, где свет должен меняться.</string>
     <string name="run_smooth_chip">Плавному движению нужен Snapdragon 8 Gen 3 или новее. Клип остаётся %1$s кадров/с</string>
@@ -1749,7 +1748,7 @@
     <string name="snapref_two">Два</string>
     <string name="snapref_one_hint">Два: вторая картинка, по одному персонажу на каждой.</string>
     <string name="snapref_two_hint">По одному персонажу на картинке. Напишите в промпте, кто в кадре (1girl, 1boy или 2girls) и где стоит, без \"solo\". Одежда может перемешаться, поэтому опишите её.</string>
-    <string name="wan_follow_picture">Клип принимает форму вашей картинки; эти ползунки задают число пикселей (832x480 для быстрой пробы, 1280x720 для чётких лиц).</string>
+    <string name="wan_follow_picture">Клип принимает форму вашей картинки.</string>
     <!-- MiniMax H3 (npu/H3Node.kt), video with sound -->
     <string name="video_model_h3">MiniMax H3 (со звуком)</string>
     <string name="h3_about">Видео со звуком: речь, звуковые эффекты и музыка создаются вместе с изображением моделью MiniMax H3 (4 шага). Из промпта или из вашего фото как первого кадра. Около 6 минут на 3 секунды в 384x384 на 8 Elite, 13 минут в 832x480. 8 Gen 3 или новее, 12 ГБ ОЗУ. Загрузка 17,5 ГБ; если установлена Krea 2, её текстовый кодировщик (2,4 ГБ) используется совместно. Лицензия MiniMax H3 Community License: не для использования в Европейском союзе, Великобритании, Южной Корее и США. Используйте Wi-Fi.</string>
@@ -1757,7 +1756,7 @@
     <string name="update">Обновить</string>
     <string name="phase_waiting_render">ожидание конца генерации</string>
     <string name="h3_ref_about">Видео со звуком, в котором объект с ВАШЕЙ картинки оказывается в новой сцене: подключите картинку ко входу reference узла MiniMax H3 и опишите, что происходит. Модель референсов MiniMax H3 (Ref2VA, 4 шага); она сама загружает всё нужное, а если MiniMax H3 установлена, использует её файлы. Одна часть за раз, и либо первый кадр, либо референс, не оба сразу. Примерно в 1,5–2,5 раза медленнее MiniMax H3, потому что к каждому запуску добавляется LoRA на 2 ГБ: используйте её, только чтобы перенести ВАШ объект в новую сцену (клип 1,6 с в 384x384 занимает около 8 минут на 8 Elite, против 3 без референса).</string>
-    <string name="h3_ref_slower">Подключён референс: клип делается моделью MiniMax H3 Reference, примерно в 1,5–2,5 раза медленнее обычной MiniMax H3 (к каждому запуску добавляется LoRA на 2 ГБ). Отключите референс, чтобы клип получился быстрее.</string>
+    <string name="h3_ref_slower">С референсом: в 1,5–2,5 раза медленнее.</string>
     <string name="mb_powered_h3">Powered by MiniMax H3</string>
     <string name="licence_h3_title">Лицензия MiniMax H3 Community License</string>
     <string name="licence_h3_terms">MiniMax H3 создана компанией MiniMax и распространяется по лицензии MiniMax H3 Community License. Загружая модель, вы принимаете эту лицензию. Кратко:\n\n• Лицензия не распространяется на Европейский союз, Великобританию, Южную Корею и США. Не загружайте и не используйте модель там.\n• Всё, что вы создаёте с её помощью и публикуете, должно быть ясно помечено как созданное ИИ.\n• Её клипы нельзя использовать для обучения или улучшения других моделей ИИ.\n• Действуют её правила допустимого использования: ничего незаконного или вредного.\n\nNightmare показывает «Powered by MiniMax H3» там, где использует эту модель.</string>
@@ -1768,24 +1767,23 @@
     <string name="licence_accept">Принимаю, загрузить</string>
     <string name="hint_h3_size">384x384 быстрее всего. До 768x1344 пикселей по площади; чем больше размер, тем меньше секунд помещается (об этом скажет заметка ниже). Не меньше 384: в меньших клипах портятся цвета.</string>
     <string name="hint_h3_seconds">Длина клипа в секундах, шагами самой H3: от 0,9 до 5,2 (от 22 до 124 кадров при 24 кадрах/с), и 10,1 в 384x384 и меньше на 8 Elite и новее. 3,0 в 384x384 занимают около 6 минут на 8 Elite; чем больше размер, тем короче самый длинный клип.</string>
+    <string name="hint_h3_seconds_short">3 с в 384x384: около 6 минут на 8 Elite.</string>
     <string name="hint_prompt_h3">MiniMax H3 читает промпт по разделам, как в примере: subject_definitions (кто в кадре и как звучит голос: S1 is a woman in her thirties with a calm, low voice), detailed_description (сцена, камера, длина и слова, сказанные вслух, как &lt;d&gt;[Russian] Привет.&lt;/d&gt;, на любом языке), overall_soundscape (звуки: дождь по стеклу) и non_diegetic_music (фоновая музыка или N/A, если не нужна). Напишите N/A в разделе, чтобы его пропустить. Обычный однострочный промпт тоже работает, без речи и музыки.</string>
     <!-- Heat on a video render (BatteryHeat.kt) -->
     <string name="heat_title">Нагрев</string>
-    <string name="heat_note">Видео загружает процессоры телефона на минуты, и телефон нагревается. Чип защищает себя сам, аккумулятор нет: нагрев выше примерно 45 °C изнашивает его быстрее. Журнал запуска предупреждает, когда аккумулятор тёплый.</string>
     <string name="heat_pause">Пауза видео при горячем аккумуляторе</string>
     <string name="heat_pause_hint">Видео ждёт между шагами, когда аккумулятор нагревается до температуры, заданной ниже, и продолжает, когда он остынет на 5 °C. В тёплой комнате дольше, зато бережнее к аккумулятору. Не для Neodragon: его клипы занимают секунды.</string>
     <string name="heat_pause_at">Пауза при</string>
     <string name="heat_pause_at_hint">40 °C бережнее всего к аккумулятору, но пауз больше; при 50 °C пауз меньше всего, а выше 45 °C аккумулятор изнашивается быстрее.</string>
     <string name="gpu_title">GPU</string>
-    <string name="gpu_note">Для телефонов, чей NPU не запускает модели DiT, и для всех, кто хочет попробовать графический чип.</string>
     <string name="dit_v69_npu">NPU для Anima, MOSS и Wan (ядра HexAnima)</string>
     <string name="dit_v69_npu_hint">На этом чипе Anima, MOSS-Image и Wan 2.2 Turbo работают на NPU через ядра HexAnima: при первом запуске загружается 40 МБ, затем для каждой модели один раз создаются преобразованные веса (около 2,5 ГБ для Anima, 5,1 ГБ для Wan, 12 ГБ для MOSS-Image, хранятся рядом с исходными файлами). Изображения тоже декодируются на NPU. Если не удалось создать изображение, приложение выключит этот параметр, и следующий запуск пойдёт на GPU или CPU. Wan работает на этом чипе, только пока параметр включён. Другие модели DiT используют GPU или CPU.</string>
+    <string name="dit_v69_npu_hint_short">Загрузка 40 МБ, затем от 2,5 до 12 ГБ на модель.</string>
     <string name="dit_gpu">GPU для моделей DiT</string>
     <string name="dit_gpu_hint">FLUX.2 Klein 4B рисует на графическом чипе (Adreno) вместо NPU. Телефоны старше 8 Gen 2 используют его для Klein 4B независимо от переключателя: там он заменяет CPU, которому требовалось до 20 минут на картинку. Скачиваются второй движок (23 МБ) и модель Q4_0. Медленнее рабочего NPU; экран во время работы отвечает. На 8s Gen 3, 8s Gen 4 и 7 Gen 4 FLUX.2 Klein 4B работает на NPU, если не выбрать GPU в меню модели «Где запускать».</string>
     <string name="dit_taesd">Быстрый декодер</string>
     <string name="dit_taesd_hint">Превращает готовую картинку в пиксели маленьким декодером примерно за 15 секунд при 1024x1024, почти как полный. Для моделей на GPU, а на 8s Gen 3, 8s Gen 4 и 7 Gen 4 также для Z-Image, Anima и Qwen Image 2.1 Turbo. Выключено: полный декодер модели, который там работает минуты.</string>
     <string name="speed_title">Скорость</string>
-    <string name="speed_note">Быстрее, ценой небольшой потери деталей.</string>
     <string name="dit_spectrum">Предсказывать часть шагов (Anima, MOSS-Image, от 8 шагов)</string>
     <string name="dit_spectrum_hint">После первых 4 шагов часть шагов предсказывается по предыдущим, а не вычисляется. Примерно на 15–30 процентов быстрее, та же картинка, чуть мягче. Генерации меньше 8 шагов не меняются.</string>
     <string name="run_heat_start">Аккумулятор нагрет до %1$s °C ещё до этого клипа. Долгие видео нагревают телефон, а нагрев изнашивает аккумулятор: не держите его на зарядке и на солнце и остановитесь, если его горячо держать. В разделе «Настройки → Производительность» можно ставить видео на паузу, пока аккумулятор горячий</string>
@@ -1830,7 +1828,6 @@
     <string name="layout_clear">Очистить</string>
     <string name="layout_clear_title">Очистить разметку?</string>
     <string name="layout_clear_body">Все рамки (%1$d) и их описания будут удалены. Промпт останется.</string>
-    <string name="layout_box_hint">Что в рамке %1$d: тип и как это выглядит. Добавляется в промпт для этой части картинки.</string>
     <string name="layout_box_title">Рамка %1$d</string>
     <string name="layout_delete_box">Удалить рамку %1$d</string>
     <string name="layout_kind">Что это</string>
@@ -1843,7 +1840,6 @@
     <string name="dit_area_too_big">%1$dx%2$d больше, чем эта модель может отрисовать на телефоне. Не больше %3$dx%4$d пикселей, в любой пропорции: 3840x2160 (4K) подходит.</string>
     <string name="full_log">Полный журнал</string>
     <string name="filter_title">Фильтр контента</string>
-    <string name="filter_note">Скрывает откровенные результаты до того, как они будут показаны или сохранены.</string>
     <string name="filter_switch">Фильтровать наготу</string>
     <string name="filter_switch_hint">Каждое изображение и видео проверяется на телефоне. Если фильтр срабатывает, запуск останавливается с пояснением.</string>
     <string name="filter_about">Оценивает каждый результат на наготу прямо на телефоне, для фильтра контента (OpenNSFW2, MIT, на основе open_nsfw от Yahoo).</string>
@@ -1865,10 +1861,8 @@
     <string name="run_on_recommended">(рекомендуется)</string>
     <string name="run_on_auto_detail">Выбирает приложение. На этом телефоне: %1$s.</string>
     <string name="run_on_npu_detail">NPU Snapdragon.</string>
-    <string name="run_on_auto_int8_detail">Выбирает приложение. На этом телефоне: %1$s, быстрее 16-битного режима, но при том же сиде картинка немного другая. Для 16 бит выберите NPU.</string>
-    <string name="run_on_npu_16bit_detail">NPU Snapdragon в 16-битном режиме. Медленнее, чем INT8. При том же сиде картинка немного другая.</string>
-    <string name="run_on_auto_int8_video_detail">Выбирает приложение. На этом телефоне: %1$s, быстрее 16-битного режима. При том же сиде клип немного отличается. Для 16 бит выберите NPU.</string>
-    <string name="run_on_npu_16bit_video_detail">NPU Snapdragon в 16-битном режиме. Медленнее, чем INT8. При том же сиде клип немного отличается.</string>
+    <string name="run_on_auto_int8_detail">На этом телефоне: %1$s, быстрее 16-битного режима.</string>
+    <string name="run_on_npu_16bit_detail">В 16-битном режиме. Медленнее, чем INT8.</string>
     <string name="run_on_int8">NPU, быстрее (INT8)</string>
     <string name="run_on_int8_detail">Быстрее. При том же сиде картинка немного меняется.</string>
     <string name="run_on_int8_video_detail">Быстрее для больших клипов. При том же сиде клип немного отличается.</string>
@@ -1896,16 +1890,16 @@
     <string name="notification_exit">Выйти</string>
     <!-- Music (ACE-Step 1.5) -->
     <string name="hint_prompt_wan_t2v">Опишите также фон и свет или нажмите ✨.</string>
-    <string name="hint_prompt_music">стиль песни: жанр, инструменты, голос, настроение и темп. Текст песни пишется в узле «Музыка»</string>
-    <string name="hint_negative_music">в «Музыке» не используется</string>
+    <string name="hint_prompt_music">Стиль песни. Текст песни пишется в узле «Музыка».</string>
     <string name="knob_lyrics">Слова</string>
     <string name="knob_bpm">Темп (BPM)</string>
     <string name="knob_key">Тональность</string>
     <string name="hint_music_lyrics">Слова песни, по одной строке. Помогают разделы вроде [Verse] и [Chorus]. Оставьте пустым для инструментала.</string>
+    <string name="hint_music_lyrics_short">По одной строке. Пусто = инструментал.</string>
     <string name="hint_music_seconds">Длина песни. На 8 Elite 30 с создаются примерно за 1 минуту с ACE-Step 1.5 и примерно за 2 минуты с YuE2 или ACE-Music V1 Flash; более длинная песня создаётся пропорционально дольше.</string>
+    <string name="hint_music_seconds_short">30 с создаются за 1–2 минуты на 8 Elite.</string>
     <string name="hint_music_bpm">Темп в ударах в минуту, от 30 до 300. 0: модель выберет сама.</string>
     <string name="hint_music_key">Тональность песни. auto: модель выберет сама по описанию.</string>
-    <string name="hint_music_seed">0 даёт новую песню при каждом запуске; задайте число, чтобы сделать ту же ещё раз.</string>
     <string name="flow_music_name">Музыка</string>
     <string name="flow_music_about">Песня по описанию стиля и вашим словам, созданная на телефоне моделью ACE-Step 1.5. Около минуты на 30 с музыки на 8 Elite.</string>
     <string name="music_tool_label">Музыка (ACE-Step 1.5)</string>
@@ -1915,7 +1909,6 @@
     <string name="music_cpu_only">На этом телефоне она работает на процессоре. Песни создаются дольше.</string>
     <string name="music_not_here">На этом телефоне она не работает: NPU этого чипа искажает звук. ACE-Step 1.5 работает.</string>
     <string name="mb_kind_music">Музыка</string>
-    <string name="music_note">Модели, которые создают песни по описанию и тексту, на NPU. «Выбрать» открывает схему «Музыка».</string>
     <string name="models_delete_music_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ. Схема «Музыка» снова попросит её.</string>
     <string name="knob_planner">Планировщик</string>
     <string name="knob_mp3">Сохранить MP3</string>
@@ -1924,11 +1917,10 @@
     <string name="hint_music_mp3">Также сохранить песню как файл MP3 в Music/Nightmare на телефоне.</string>
     <string name="material3_label">Стиль Material 3</string>
     <string name="material3_hint">Вид Google Material Design 3: более круглые кнопки, шрифт телефона и, на Android 12 и новее, цвета из обоев. Заменяет цвет акцента выше.</string>
-    <string name="hint_music_model">Модель музыки. ACE-Step 1.5 XL: более богатые песни, отдельная загрузка 5,3 ГБ, медленнее. YuE2 3B: другой голос и стиль, отдельная загрузка 4,3 ГБ, ещё медленнее. ACE-Music V1 Flash: сама планирует темп, тональность и структуру, отдельная загрузка 4,9 ГБ.</string>
     <string name="music_xl_about">Большая ACE-Step 1.5 (XL turbo, MIT) для музыки: более полные и детальные песни, создаются дольше. Дополнение: использует текстовый кодировщик, звуковой декодер и планировщик ACE-Step 1.5 выше. Выбирается в поле «Модель» узла «Музыка».</string>
     <string name="jump_to_result">К результату</string>
     <string name="mb_kind_mrj">Mr.J</string>
-    <string name="mrj_note">Модели от Mr.J (Fancy AI) для NPU телефона: DiT в Q4_0 GGUF, сборки SD 1.5 и SDXL и апскейлеры, список берётся прямо с его Hugging Face. Каждая ставится как импорт и появляется в своём семействе.</string>
+    <string name="mrj_note">Модели Mr.J, список прямо с его Hugging Face.</string>
     <string name="mrj_loading">Загрузка списка Mr.J…</string>
     <string name="mrj_failed">Не удалось загрузить список: %1$s</string>
     <string name="mrj_stale">Не удалось обновить список, показан загруженный в прошлый раз.</string>
@@ -1952,12 +1944,13 @@
     <string name="music_import_about">Импортированная музыкальная модель для %1$s из файла GGUF. Выберите её в поле «Модель» узла «Музыка».</string>
     <string name="music_import_delete_body">Освободит %1$d МБ. Чтобы снова использовать, импортируйте файл ещё раз.</string>
     <string name="import_kind_music">Музыкальная модель: DiT ACE-Step 1.5 или GGUF YuE2. Она попадёт во вкладку «Музыка».</string>
+    <string name="import_kind_music_short">Музыкальная модель: ACE-Step 1.5 или YuE2</string>
     <string name="hint_music_score">Только YuE2: партитура в нотации ABC, которую он споёт вместо своей. Каждый запуск с пустым полем пишет его партитуру в журнал запуска: скопируйте её сюда, измените ноты или аккорды и запустите снова.</string>
     <string name="knob_score">Партитура (ABC)</string>
     <string name="music_cover_about">Для каверов YuE2: SheetSage2 (m-a-p, CC BY-NC 4.0) превращает выбранную песню в партитуру с помощью аудиокодировщика MERT-v2. Песню выбирают в поле «Кавер» узла «Музыка».</string>
     <string name="music_cover_title">Кавер (YuE2)</string>
     <string name="music_cover_choose">Выбрать песню</string>
-    <string name="music_cover_none">Песни нет. YuE2 пишет свою мелодию; выберите песню, чтобы спеть ваши слова на её мелодию.</string>
+    <string name="music_cover_none">Песни нет: YuE2 пишет свою мелодию.</string>
     <string name="music_cover_clear">Убрать песню для кавера</string>
     <string name="music_cover_unreadable">Не удалось прочитать этот аудиофайл: %1$s. Попробуйте MP3, M4A, OGG, FLAC или WAV.</string>
     <string name="music_cover_no_space">На телефоне не хватает свободного места, чтобы прочитать эту песню.</string>
@@ -1973,7 +1966,7 @@
         <item quantity="many">Увеличить %1$d изображений</item>
         <item quantity="other">Увеличить %1$d изображения</item>
     </plurals>
-    <string name="upscale_batch_body">По очереди, каждое сохраняется как новый элемент; оригиналы остаются. Клипы и слишком большие для выбранного размера изображения пропускаются. Отмена останавливает работу.</string>
+    <string name="upscale_batch_body">Каждое сохраняется отдельно; оригиналы остаются.</string>
     <string name="upscale_model_using">Модель: %1$s</string>
     <string name="upscale_cd_choose_model">выбрать модель для %1$s</string>
     <string name="fold_expanded">Развёрнуто</string>
@@ -2017,7 +2010,7 @@
     <string name="mode_full">Полный</string>
     <string name="mode_full_detail">Без LoRA ускорения, 25 шагов. Здесь работает негативный промпт. Намного медленнее остальных.</string>
     <string name="mode_fast">4 шага, Fast</string>
-    <string name="mode_fast_detail" formatted="false">Примерно на 10 % быстрее 4 шагов, с отдельным файлом. При том же сиде детали немного другие.</string>
+    <string name="mode_fast_detail" formatted="false">Примерно на 10 % быстрее, с отдельным файлом.</string>
     <string name="mb_tool_kind">Категория: %1$s</string>
     <string name="mb_all_tools">Все инструменты</string>
     <string name="mb_tools_reference">Референс</string>
@@ -2032,4 +2025,10 @@
     <string name="h3_terms">Не для использования в ЕС, Великобритании, Южной Корее и США.</string>
     <string name="parser_about">Выбирает на фото одежду, лицо, волосы, обувь или сумку по названию, и сама делает это на каждом новом снимке. Включите «Включить автомаску» в редакторе маски.</string>
     <string name="describe_vlm_about">Пишет промпт по картинке в том стиле, на котором обучена нужная модель, или перечисляет, что выглядит неправильно, как негативный промпт: кнопка с картинкой у промпта. Qwen3-VL 4B (Apache 2.0), без интернета, на NPU.</string>
+    <string name="hint_seed">0 = новый результат при каждом запуске. Введите сид, показанный на узле, чтобы получить тот же.</string>
+    <string name="translation_title">Перевод промпта</string>
+    <string name="ld_folder_title">Папка Local Dream</string>
+    <string name="ultrafix_quality_label">Промпт для качества</string>
+    <string name="flow_h3ref_cost">Около 8 минут на 1,6 с на 8 Elite.</string>
+    <string name="terms_non_commercial">Только для некоммерческого использования.</string>
 </resources>

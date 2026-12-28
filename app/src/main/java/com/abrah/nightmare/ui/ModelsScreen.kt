@@ -122,7 +122,10 @@ internal fun musicNote(onCpu: Boolean, npuWrong: Boolean, cpuOnly: Boolean): Str
 internal val FLASH_TERMS: Int? = R.string.music_flash_terms
 internal fun downloadTerms(spec: ModelSpec): Int? = when (spec) {
     com.abrah.nightmare.ModelCatalog.MINIMAX_H3, com.abrah.nightmare.ModelCatalog.MINIMAX_H3_REF -> R.string.h3_terms
-    else -> null
+    // ⚠ An import is the person's own file: nothing is downloaded, and its licence is not ours to name.
+    else -> R.string.terms_non_commercial.takeIf {
+        !spec.isCustom && spec.family in setOf(com.abrah.nightmare.Family.IDEOGRAM, com.abrah.nightmare.Family.FLUX1, com.abrah.nightmare.Family.FIBO2)
+    }
 }
 
 /**
@@ -544,12 +547,7 @@ fun ModelsScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                Text(r.labelRes?.let { stringResource(it) } ?: r.label, fontWeight = FontWeight.Medium)
-                                Text(
-                                    r.aboutOn()?.let { stringResource(it) } ?: r.about,
-                                    style = NoteTextStyle,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                NameWithInfo(r.labelRes?.let { stringResource(it) } ?: r.label, r.aboutOn()?.let { stringResource(it) } ?: r.about)
                             }
                         }
                     }
@@ -720,9 +718,9 @@ fun ModelsScreen(
         // ⭐ The Tools, Upscale and Video cards as item blocks, so their tabs and the search (#6288)
         // show the SAME cards. [match] takes a card's searchable words.
         val toolCards: () -> List<ModelHit> = { buildList {
-                    fun tool(kind: ToolKind, row: ToolRow?, words: String, onInstall: () -> Unit, detail: @Composable () -> String, onDelete: () -> Unit) {
+                    fun tool(kind: ToolKind, row: ToolRow?, words: String, onInstall: () -> Unit, detail: @Composable () -> String, terms: Int? = null, onDelete: () -> Unit) {
                         if (row != null) add(ModelHit(row.label, "tool $words", row.installed, tool = kind to row) {
-                            item { ToolCard(row, busy, onInstall, onCancel, detail = detail(), detailInInfo = true, onDelete = onDelete) }
+                            item { ToolCard(row, busy, onInstall, onCancel, detail = detail(), terms = terms, onDelete = onDelete) }
                         })
                     }
                     tool(ToolKind.MASK, segmenter, "select segment mask", onInstallSegmenter, { stringResource(R.string.segmenter_about) }) { deletingSegmenter = true }
@@ -734,7 +732,7 @@ fun ModelsScreen(
                         onInstallWholeBody, { stringResource(R.string.whole_body_about) },
                     ) { deletingWholeBody = true }
                     tool(ToolKind.MASK, cutout, "remove background cutout cut out transparent birefnet matte subject", onInstallCutout, { stringResource(R.string.cutout_about) }) { deletingCutout = true }
-                    tool(ToolKind.REFERENCE, snapRef, "snapref anima character reference identity face", onInstallSnapRef, { stringResource(R.string.snapref_about) }) { deletingSnapRef = true }
+                    tool(ToolKind.REFERENCE, snapRef, "snapref anima character reference identity face", onInstallSnapRef, { stringResource(R.string.snapref_about) }, R.string.terms_non_commercial) { deletingSnapRef = true }
                     tool(
                         ToolKind.REFERENCE, mossSnapRef, "snapref moss character reference identity face", onInstallMossSnapRef,
                         { stringResource(R.string.snapref_moss_about, mb(com.abrah.nightmare.MossSnapRef.FILE_BYTES)) },
@@ -753,6 +751,7 @@ fun ModelsScreen(
                                     else com.abrah.nightmare.canvas.controlNetAbout(type),
                                 )
                             },
+                            com.abrah.nightmare.canvas.controlNetTerms(type),
                         ) { deletingControlNet = type }
                     }
                     tool(ToolKind.POSE_DEPTH, depth, "depth", onInstallDepth, { stringResource(R.string.depth_about) }) { deletingDepth = true }
@@ -828,6 +827,7 @@ fun ModelsScreen(
                                 onInstall = onInstallMusicYue,
                                 onDelete = { deletingMusicYue = true },
                                 onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.YUE) },
+                                terms = R.string.terms_non_commercial,
                             )
                         }
                     })
@@ -850,6 +850,7 @@ fun ModelsScreen(
                                 onInstall = onInstallMusicCover,
                                 onDelete = { deletingMusicCover = true },
                                 onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.YUE) },
+                                terms = R.string.terms_non_commercial,
                             )
                         }
                     })
@@ -934,20 +935,13 @@ fun ModelsScreen(
                     item {
                         PageHeader(
                             kindLabel(ModelKind.MUSIC), stringResource(R.string.mb_models_count, musicCount),
-                            MaterialTheme.colorScheme.tertiary, stringResource(R.string.music_note),
+                            MaterialTheme.colorScheme.tertiary, null,
                         ) { musicPage = false }
                     }
                     musicCards().forEach { it.show(this) }
                     item { androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 16.dp)) }
                 }
                 fp == null && kind == ModelKind.TOOLS -> {
-                    item {
-                        Text(
-                            stringResource(R.string.tools_note),
-                            style = NoteTextStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                     val tools = toolCards()
                     val counts = toolCounts(tools)
                     // ⚠ Its last tool may just have been deleted, and the category with it.
@@ -957,23 +951,9 @@ fun ModelsScreen(
                     toolsOf(tools, picked).forEach { it.show(this) }
                 }
                 fp == null && kind == ModelKind.UPSCALE -> {
-                    item {
-                        Text(
-                            stringResource(R.string.upscalers_note),
-                            style = NoteTextStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                     upscalerItems(upscalers)
                 }
                 fp == null && kind == ModelKind.FACES -> {
-                    item {
-                        Text(
-                            stringResource(R.string.faces_note),
-                            style = NoteTextStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                     faceCards().forEach { it.show(this) }
                 }
                 fp == null && kind == ModelKind.MRJ && mrjRows != null -> {
@@ -1047,13 +1027,6 @@ fun ModelsScreen(
                     }
                 }
                 fp == null && kind == ModelKind.MUSIC -> {
-                    item {
-                        Text(
-                            stringResource(R.string.music_note),
-                            style = NoteTextStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                     musicCards().forEach { it.show(this) }
                 }
                 else -> {
@@ -1943,8 +1916,8 @@ internal fun ToolCard(
     onCancel: () -> Unit,
     /** ⚠ What the model is for — the segmenter's line unless the caller says. */
     detail: String = stringResource(R.string.segmenter_about),
-    /** ⭐ True in Models, where the cards stand in a long list. A panel's or Settings' one card says what it is for at once. */
-    detailInInfo: Boolean = false,
+    /** ⭐ The licence line that stays on the card until it is installed ([AddonCard]). */
+    terms: Int? = null,
     onDelete: () -> Unit,
 ) {
     AddonCard(
@@ -1958,7 +1931,7 @@ internal fun ToolCard(
         onInstall = onInstall,
         onDelete = onDelete,
         partial = row.partial,
-        detailInInfo = detailInInfo,
+        terms = terms?.let { stringResource(it) },
     )
 }
 

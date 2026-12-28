@@ -32,10 +32,9 @@ fun UltraFixDialog(start: UltraFix.Params, onConfirm: (UltraFix.Params) -> Unit,
     val denoiseMax = minOf(UltraFix.DENOISE_STEPS_MAX, p.steps)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.ultrafix_title)) },
+        title = { NameWithInfo(stringResource(R.string.ultrafix_title), stringResource(R.string.ultrafix_note), style = MaterialTheme.typography.headlineSmall) },
         text = {
             Column(androidx.compose.ui.Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(R.string.ultrafix_about), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(stringResource(R.string.ultrafix_steps, p.steps), style = MaterialTheme.typography.titleSmall)
                 Slider(
                     value = p.steps.toFloat(),
@@ -53,13 +52,12 @@ fun UltraFixDialog(start: UltraFix.Params, onConfirm: (UltraFix.Params) -> Unit,
                 )
                 // ⭐ The app's one bool control (`docs/UI.md` §8.9a).
                 SwitchRow(
-                    label = stringResource(R.string.ultrafix_quality),
-                    hint = null,
+                    label = stringResource(R.string.ultrafix_quality_label),
+                    hint = stringResource(R.string.ultrafix_quality),
                     checked = p.qualityPrompt,
                     onChange = { p = p.copy(qualityPrompt = it) },
                 )
                 StudioTextButton(onClick = { p = UltraFix.Params() }) { Text(stringResource(R.string.ultrafix_restore)) }
-                Text(stringResource(R.string.ultrafix_note), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         // ⚠ Cancel left, the doing one right (`docs/UI.md` §8.1).

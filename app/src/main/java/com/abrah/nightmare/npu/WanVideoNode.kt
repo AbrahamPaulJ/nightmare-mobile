@@ -94,15 +94,15 @@ object WanVideoNode : NodeType {
         // ⭐ The image nodes' LoRA picker (`NodeInspector`'s LoRA row, drawn at the top, never in the
         // knob loop); merged with the prompt's `<lora:…>` tags in [runPorts].
         Widget(com.abrah.nightmare.SdSampler.LORAS, "string", ""),
-        Widget("seed", "int", "0", hintRes = R.string.hint_seed_clip),
+        Widget("seed", "int", "0", hintRes = R.string.hint_seed),
         // ⭐ 0 = ONE frame, a still picture (a tester's wish, 2026-10-19: "1 frame Wan 2.2, basically a txt to img").
         // ⭐ The 8 Gen 1's few lengths are chips, as MiniMax H3's ([gen1Lengths]).
         if (onGen1()) Widget("seconds", "string", GEN1_DEFAULT, options = gen1Lengths().keys.toList(), hintRes = R.string.hint_wan_seconds_gen1)
-        else Widget("seconds", "int", "5", 0.0, MAX_SECONDS.toDouble(), hintRes = R.string.hint_wan_seconds),
+        else Widget("seconds", "int", "5", 0.0, MAX_SECONDS.toDouble(), hintRes = R.string.hint_wan_seconds, noteRes = R.string.hint_wan_seconds_short),
         // ⭐ Twice the frames, a new one between every pair ([FrameInterp], the user's call 2026-10-26). Every Wan node.
         Widget(SMOOTH, "bool", "false", hintRes = R.string.hint_wan_smooth),
         // ⭐ Up to 10 parts, each starting on the last frame of the one before ([WanParts], the user's call 2026-10-27).
-        Widget(WanParts.PARTS, "int", "1", 1.0, WanParts.MAX.toDouble(), hintRes = R.string.hint_wan_parts),
+        Widget(WanParts.PARTS, "int", "1", 1.0, WanParts.MAX.toDouble(), hintRes = R.string.hint_wan_parts, noteRes = R.string.hint_wan_parts_short),
         Widget(WanParts.PART_PROMPTS, "string", "", hintRes = R.string.hint_wan_part_prompts),
         Widget(WanParts.KEEP_COLOURS, "bool", "true", hintRes = R.string.hint_wan_keep_colours),
         // ⭐ The framing, exactly as [VideoSampleNode] carries it.
@@ -796,7 +796,8 @@ object WanVideoNode : NodeType {
         // lookup ([PromptLoras.resolve] in the LoRA folder), sent with the request. ⚠ A LoRA fits its own model: a 5B
         // one on the 5B, a 14B one (Wan 2.1 or 2.2) on the 14B (the engine logs what it bound).
         val pos = PromptLoras.extract(wired.positive)
-        val neg = PromptLoras.extract(wired.negative)
+        // ⚠ No clip reads a negative prompt, and its box is hidden ([com.abrah.nightmare.NegativePrompt]): a `<lora:…>` left in one does nothing either.
+        val neg = PromptLoras.extract("")
         val loraDir = com.abrah.nightmare.BackendProcess.lorasDir(android)
         val installed = loraDir.list()?.toList().orEmpty()
         // ⭐⭐ Motion transfer takes NO LoRAs (the user's call, 2026-10-15): it has no picker, and its

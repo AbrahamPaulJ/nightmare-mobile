@@ -16,7 +16,8 @@ internal fun KeepBodySwitch(live: Map<String, String>, posed: ReadyPose?, onSetP
     if (posed == null) return
     SwitchRow(
         label = stringResource(R.string.cn_keep_body),
-        hint = stringResource(R.string.cn_keep_body_hint),
+        hint = null,
+        note = stringResource(R.string.cn_keep_body_hint),
         checked = live[OwnBody.PARAM].equals("true", ignoreCase = true),
         onChange = { onSetParam(OwnBody.PARAM, it.toString()) },
     )

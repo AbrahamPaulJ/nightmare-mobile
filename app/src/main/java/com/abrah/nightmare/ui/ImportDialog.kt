@@ -73,10 +73,13 @@ fun ImportDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.import_body), style = MaterialTheme.typography.bodyMedium)
-                for (res in listOf(R.string.import_kind_file, R.string.import_kind_zip, R.string.import_kind_upscaler, R.string.import_kind_music)) {
-                    Row(verticalAlignment = Alignment.Top) {
+                for ((res, more) in listOf(
+                    R.string.import_kind_file_short to R.string.import_kind_file, R.string.import_kind_zip_short to R.string.import_kind_zip,
+                    R.string.import_kind_upscaler_short to R.string.import_kind_upscaler, R.string.import_kind_music_short to R.string.import_kind_music,
+                )) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("•", color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 8.dp))
-                        Text(stringResource(res), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        NameWithInfo(stringResource(res), stringResource(more), style = NoteTextStyle)
                     }
                 }
                 if (onFindOnline != null) {

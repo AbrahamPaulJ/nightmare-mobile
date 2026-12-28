@@ -113,8 +113,8 @@ internal fun RunOnContent(
             val detail = no?.let {
                 if (it == DitRoute.No.CHIP_BLOCKED && spec.fp16Refused(caps)) stringResource(R.string.video_fp16_blocked, spec.label) else runOnWhyNot(it)
             } ?: when (on) {
-                RunOn.AUTO -> stringResource(if (!autoInt8) R.string.run_on_auto_detail else if (video) R.string.run_on_auto_int8_video_detail else R.string.run_on_auto_int8_detail, autoRoute)
-                RunOn.NPU -> stringResource(if (!autoInt8) R.string.run_on_npu_detail else if (video) R.string.run_on_npu_16bit_video_detail else R.string.run_on_npu_16bit_detail)
+                RunOn.AUTO -> stringResource(if (!autoInt8) R.string.run_on_auto_detail else R.string.run_on_auto_int8_detail, autoRoute)
+                RunOn.NPU -> stringResource(if (!autoInt8) R.string.run_on_npu_detail else R.string.run_on_npu_16bit_detail)
                 RunOn.NPU_INT8 -> stringResource(if (video) R.string.run_on_int8_video_detail else R.string.run_on_int8_detail)
                 RunOn.GPU -> stringResource(R.string.run_on_gpu_detail)
                 RunOn.CPU -> stringResource(R.string.run_on_cpu_detail)

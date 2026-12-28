@@ -400,6 +400,8 @@ data class Recipe(
     val models: (() -> List<com.abrah.nightmare.ModelSpec>)? = null,
     /** ⭐ [aboutRes] there: what it says of other phones' models and lengths is not true on one. */
     @androidx.annotation.StringRes val gen1AboutRes: Int? = null,
+    /** ⭐ The one line that stays on its card, what a run costs; [aboutRes] is behind the (i) (the user, 2026-12-28). */
+    @androidx.annotation.StringRes val costRes: Int? = null,
 ) {
 
     /** ⭐ What this flow says of itself on this phone. */
@@ -698,6 +700,7 @@ val RECIPES: List<Recipe> = listOf(
         section = VIDEO,
         labelRes = R.string.flow_h3ref_name,
         aboutRes = R.string.flow_h3ref_about,
+        costRes = R.string.flow_h3ref_cost,
     ),
     // ⭐⭐ Text to video on Wan 2.2 14B: the picture model in the top bar makes the first frame, the 14B animates it
     // (the user's call, 2026-10-25: one 14B download, its image to video experts, not two 17 GB pairs). After the

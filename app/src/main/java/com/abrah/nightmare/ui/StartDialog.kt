@@ -59,7 +59,7 @@ fun StartModelDialog(start: Recommended.Start, caps: DeviceProbe.Caps, onPick: (
 private fun StartCard(title: String, spec: ModelSpec, caps: DeviceProbe.Caps, onPick: (ModelSpec) -> Unit) =
     StudioCard(onClick = { onPick(spec) }) {
         Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-            SectionHeading(title, spec.label)
+            SectionHeading(title, note = spec.label)
             // ⭐ What a tap gets (the size, and the time where it was measured on this chip), so the choice means something.
             val time = Recommended.timeOf(spec, caps)
             Text(

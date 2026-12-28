@@ -111,7 +111,7 @@ internal object OldSampleNode : NodeType {
         // instead of returning the cached picture unchanged.
         Widget(
             "seed", "int", "0",
-            hintRes = R.string.hint_seed_picture,
+            hintRes = R.string.hint_seed,
         ),
         // ⚠ Only read when `latent` is connected. 1.0 renoises completely,
         // which is txt2img with extra steps -- the backend defaults to 0.6 for

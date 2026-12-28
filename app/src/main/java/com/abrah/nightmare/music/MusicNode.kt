@@ -221,13 +221,13 @@ object MusicNode : NodeType {
     // ⚠ A getter: the Model choices grow with the user's imports ([MusicImports.ids], P3).
     override val widgets get() = listOf(
         // ⭐ The DiT: the 2B turbo, or XL turbo, a separate 5.3 GB download (Saved #8745); then any imported music GGUF.
-        Widget(MODEL, "string", TURBO, options = listOf(TURBO, XL, YUE, FLASH) + MusicImports.ids, hintRes = R.string.hint_music_model),
-        Widget(LYRICS, "string", "", hintRes = R.string.hint_music_lyrics),
-        Widget(SECONDS, "string", DEFAULT_SECONDS, options = LENGTHS, hintRes = R.string.hint_music_seconds),
+        Widget(MODEL, "string", TURBO, options = listOf(TURBO, XL, YUE, FLASH) + MusicImports.ids),
+        Widget(LYRICS, "string", "", hintRes = R.string.hint_music_lyrics, noteRes = R.string.hint_music_lyrics_short),
+        Widget(SECONDS, "string", DEFAULT_SECONDS, options = LENGTHS, hintRes = R.string.hint_music_seconds, noteRes = R.string.hint_music_seconds_short),
         // ⭐ 1 to 29 run at 30, and the slider says so ([BPM_MIN], review knob-parity-8).
         Widget(BPM, "int", "0", 0.0, 300.0, hintRes = R.string.hint_music_bpm, leastAboveZero = BPM_MIN),
         Widget(KEY, "string", MusicAudio.AUTO_KEY, options = MusicAudio.KEYS, hintRes = R.string.hint_music_key),
-        Widget("seed", "int", "0", hintRes = R.string.hint_music_seed),
+        Widget("seed", "int", "0", hintRes = R.string.hint_seed),
         // ⭐ Testers' asks (Saved #8752-8754): skip the planner, the steps, and the song as an MP3 file.
         Widget(PLANNER, "bool", "true", hintRes = R.string.hint_music_planner),
         // ⭐ 0 = the model's own: 8 for ACE-Step, 32 for YuE2 (the user, 2026-12-09: params by the exact model). It was 8 for

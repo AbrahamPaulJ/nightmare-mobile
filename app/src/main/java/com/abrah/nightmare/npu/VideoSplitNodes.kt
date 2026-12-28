@@ -224,7 +224,7 @@ object VideoFirstFrameNode : VideoNode() {
     override val outputs = listOf(Port("image", "IMAGE"))
 
     override val widgets = listOf(
-        Widget("seed", "int", "0", hintRes = R.string.hint_seed_first_frame),
+        Widget("seed", "int", "0", hintRes = R.string.hint_seed),
     )
 
     /** ⚠ It makes exactly the size the video path animates. */
@@ -319,7 +319,7 @@ object VideoSampleSplitNode : VideoNode() {
     override val outputs = listOf(Port("latent", "VIDEO_LATENT"))
 
     override val widgets = listOf(
-        Widget("seed", "int", "0", hintRes = R.string.hint_seed_clip_that_one),
+        Widget("seed", "int", "0", hintRes = R.string.hint_seed),
     )
 
     override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value =
