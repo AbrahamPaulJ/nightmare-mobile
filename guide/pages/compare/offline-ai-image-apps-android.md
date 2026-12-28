@@ -173,7 +173,7 @@ built on its work, with thanks.
 
 - **Better than Nightmare Mobile at:** phones without a Snapdragon, because SD 1.5 runs there on the processor or graphics chip. It reads SD 1.5
   `.safetensors` files directly in the app. One device can also use the models of another one on your network.
-- **Know before:** SDXL on the NPU needs a Snapdragon 8 Gen 3 or newer. The newer families (Z-Image, FLUX.2 Klein, Qwen Image 2.1, Krea 2) are in
+- **Know before:** SDXL on the NPU needs a Snapdragon 8 Gen 2, 8s Gen 3 or newer, and most SDXL models the 8 Gen 3. The newer families (Z-Image, FLUX.2 Klein, Qwen Image 2.1, Krea 2) are in
   the 3.0 alpha versions, not in a finished release yet. New alphas keep coming, many of them with the work of contributors; the maker
   writes that they have little time for it themselves.
 - **The maker's own speed:** about 6 to 7 seconds for SDXL with a DMD2 model, on a device with 16 GB of RAM or more.

@@ -415,6 +415,13 @@ data class Build(
     val needsFp16: Boolean = false,
     /** ⭐ The build of the chips whose 16-bit unit is wrong ([DeviceProbe.DIT_FP16_WRONG_SOCS]) and of no other: Qwen Image 2.1 Turbo with its small decoder. */
     val fp16WrongOnly: Boolean = false,
+    /**
+     * ⭐ What THIS build takes per render where it differs from the model's other builds ([ModelSpec.features]); null = the model's own.
+     * Illustrious XL Swap has ControlNet and IP-Adapter in its v79 file and LoRA alone in its v73 ones.
+     */
+    val features: Set<String>? = null,
+    /** ⭐ Where this archive is when it is not in the model's own repo ([ModelSpec.baseUrl]): the SDXL Swap models' v73 files. */
+    val archiveBase: String? = null,
 ) {
     fun runsOn(caps: DeviceProbe.Caps): Boolean =
         (!fp16WrongOnly || caps.ditFp16Wrong) && ((caps.supportsArch(minArch) && caps.vtcmMb >= minVtcmMb && !(needsFp16 && caps.noNpuFp16)) || noFp16RunsOn(caps)) && ramOk(caps)
@@ -727,7 +734,11 @@ data class ModelSpec(
     val features: Set<String>? = null,
 ) {
     /** ⭐ [features], or the family's default when the spec does not say ([ModelFeatures]). */
-    val featureSet: Set<String> get() = ModelFeatures.installed(id) ?: features ?: ModelFeatures.defaultFor(family)
+    val featureSet: Set<String> get() = ModelFeatures.installed(id) ?: offeredFeatures(DeviceProbe.caps())
+
+    /** ⭐ What the file this phone would download takes ([Build.features]), whatever is installed. */
+    fun offeredFeatures(caps: DeviceProbe.Caps): Set<String> =
+        (if (builds.any { it.features != null }) buildFor(caps)?.features else null) ?: features ?: ModelFeatures.defaultFor(family)
 
     /** ⭐ Rendered by the DiT engine through `/generate` — see [Family.dit]. */
     val isDit: Boolean get() = family.dit
@@ -1144,7 +1155,7 @@ data class ModelSpec(
      */
     val best: Build? get() = builds.firstOrNull()
 
-    fun url(b: Build): String = baseUrl + b.archive
+    fun url(b: Build): String = (b.archiveBase ?: baseUrl) + b.archive
 
     /**
      * ⭐⭐ Where this model's files are: [home] if it has one; else this app's own folder — unless

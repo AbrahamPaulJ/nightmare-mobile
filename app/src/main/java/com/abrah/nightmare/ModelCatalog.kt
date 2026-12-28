@@ -917,7 +917,7 @@ object ModelCatalog {
     // ⚠ `by lazy`, not a getter (it rebuilt the list per call) and not a plain
     // val (it would read the lists below before they are initialised).
     val builtIn: List<ModelSpec> by lazy {
-        sd15Models + swapModels + sdxlModels +
+        sd15Models + swapModels + sdxlModels + plainSdxlModels +
             // ⚠ An entry whose archive size is not known yet (still uploading) is
             // not offered: `missing()` checks exact sizes, so it could not install.
             sdxlSwapModels.filter { m -> m.builds.all { it.bytes > 0 } } +
@@ -1067,12 +1067,14 @@ object ModelCatalog {
         sdxlSwap(
             "illustrious_xl_swap", "Illustrious XL Swap",
             "illustrious_xl_v1_swap_v3_v79.zip", ILLUSTRIOUS_SWAP_BYTES,
+            v73 = sdxlV73("illustrious_xl_v1_swap_lora", 3_959_334_371L, 4_097_812_465L, setOf(ModelFeatures.LORA)),
             prompt = P_ILLUSTRIOUS, negative = NEG_ANIME,
             features = setOf(ModelFeatures.LORA, ModelFeatures.CONTROLNET, ModelFeatures.IP_ADAPTER),
         ),
         sdxlSwap(
             "juggernaut_xl_swap", "Juggernaut XL Swap",
             "juggernaut_xl_ragnarok_swap_v2_v79.zip", JUGGERNAUT_SWAP_BYTES,
+            v73 = sdxlV73("juggernaut_xl_ragnarok_swap_lora", 3_959_334_371L, 4_097_841_142L),
             prompt = P_SDXL, negative = NEG_GENERAL,
         ),
     )
@@ -1081,10 +1083,12 @@ object ModelCatalog {
         id: String, label: String, archive: String, bytes: Long,
         prompt: String, negative: String,
         features: Set<String>? = null,
+        /** ⭐ The files of the chips below the 8 Elite ([sdxlV73]). */
+        v73: List<Build> = emptyList(),
     ) = ModelSpec(
         id = id,
         label = label,
-        builds = listOf(Build(TIER_DIT, archive, bytes, DIT_MIN_ARCH, 8)),
+        builds = listOf(Build(TIER_DIT, archive, bytes, DIT_MIN_ARCH, 8)) + v73,
         prompt = prompt,
         negative = negative,
         features = features,
@@ -1098,6 +1102,46 @@ object ModelCatalog {
         lowram = true,
         promptTokens = 462,
     )
+
+    /**
+     * ⭐⭐ Plain SDXL of our own (the user, 2026-12-29), made with npuforge's PC kit from the checkpoints the Swap versions came from: the
+     * first SDXL the 8 Gen 2 and the 8s chips are offered. ⚠ Not [sdxlModels]' "Illustrious v16" (WAI) and "Juggernaut XL", other checkpoints.
+     */
+    val plainSdxlModels: List<ModelSpec> = listOf(
+        plainSdxl("illustrious_xl_v1", "Illustrious XL", sdxlOwn("illustrious_xl_v1", 3_921_681_519L, 3_921_792_131L, 4_048_603_037L), P_ILLUSTRIOUS, NEG_ANIME, promptTokens = 462),
+        plainSdxl("juggernaut_xl_ragnarok", "Juggernaut XL Ragnarok", sdxlOwn("juggernaut_xl_ragnarok", 3_916_436_817L, 3_916_440_918L, 4_047_835_375L), P_SDXL, NEG_GENERAL, promptTokens = 231),
+    )
+
+    /**
+     * ⚠ Illustrious is npuforge's SWAP graph with every extra left out, hence 462 tokens: the plain template's ranges come from one photo
+     * checkpoint, and Illustrious drew grey and smeared through it (the S25, 2026-12-29). Juggernaut draws right through the plain one, 231.
+     */
+    private fun plainSdxl(id: String, label: String, builds: List<Build>, prompt: String, negative: String, promptTokens: Int) =
+        sdxl(id, label, "", 0L, prompt, negative).copy(
+            builds = builds,
+            baseUrl = SDXL_OWN_BASE_URL,
+            // ⚠ Without `qnn_context.txt` the backend reads either as 77 ([SDXL_SWAP_V2_REQUIRED]'s trap).
+            requiredFiles = SDXL_REQUIRED + CustomModels.LONG_CONTEXT_FILE,
+            promptTokens = promptTokens,
+            tier = TIER_SWAP_V73,
+            minHtpArch = 73,
+        )
+
+    /**
+     * ⭐ One SDXL model's two v73 files. ⚠ Best first: the 8 MB one asks for fp16 at load, so [Build.needsFp16] keeps it from the 8s chips
+     * whatever their VTCM; the 4 MB one (soc 68, integer VAE) is theirs, and any other chip's whose NPU has 4 MB. A 2 MB chip gets neither.
+     */
+    private fun sdxlV73(name: String, bytes: Long, bytes4mb: Long, features: Set<String>? = null): List<Build> = listOf(
+        Build(TIER_SWAP_V73, "$name$TIER_SWAP_V73.zip", bytes, minArch = 73, minVtcmMb = 8, needsFp16 = true, features = features, archiveBase = SDXL_OWN_BASE_URL),
+        Build(TIER_SDXL_4MB, "$name$TIER_SDXL_4MB.zip", bytes4mb, minArch = 73, minVtcmMb = 4, features = features, archiveBase = SDXL_OWN_BASE_URL),
+    )
+
+    /** ⭐ The plain models have a file for the 8 Gen 3 and newer too. */
+    private fun sdxlOwn(name: String, bytesV75: Long, bytes: Long, bytes4mb: Long): List<Build> =
+        listOf(Build(TIER_SDXL_V75, "$name$TIER_SDXL_V75.zip", bytesV75, minArch = 75, minVtcmMb = 8, needsFp16 = true, archiveBase = SDXL_OWN_BASE_URL)) +
+            sdxlV73(name, bytes, bytes4mb)
+
+    const val SDXL_OWN_BASE_URL = "https://huggingface.co/AbrahamPJ/nightmare-sdxl/resolve/main/"
 
     const val SDXL_SWAP_BASE_URL = "https://huggingface.co/AbrahamPJ/nightmare-sdxl-swap-models/resolve/main/"
 
@@ -1474,6 +1518,12 @@ object ModelCatalog {
 
     /** ⭐ SD 1.5 Swap for the 8s Gen 4: compiled for soc 85, integer VAE, no fp16 asked for. ⚠ Needs 8 MB of VTCM, so not the 8s Gen 3's. */
     const val TIER_SWAP_NO_FP16 = "_v73_nofp16"
+
+    /** ⭐ SDXL for the 8s Gen 3 and 8s Gen 4: compiled for soc 68 with 4 MB of VTCM, integer VAE, no fp16 asked for. */
+    const val TIER_SDXL_4MB = "_v73_4mb"
+
+    /** ⭐ Our plain SDXL for the 8 Gen 3 and newer. */
+    const val TIER_SDXL_V75 = "_v75"
 
     /**
      * ⭐⭐⭐ **The HTP arch a DiT model and the video models need** — v79,

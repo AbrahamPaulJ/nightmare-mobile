@@ -6,7 +6,7 @@ description: "Run Stable Diffusion 1.5 and SDXL on the phone itself with the fre
 # How do I run Stable Diffusion or SDXL offline on Android?
 
 **Install the free app Nightmare Mobile, download one model over Wi-Fi, and press Run.** Stable Diffusion 1.5 is about
-1 GB and runs on a Snapdragon 888 or newer. SDXL is about 3.5 GB and needs a Snapdragon 8 Gen 3 or newer. After the download,
+1 GB and runs on a Snapdragon 888 or newer. SDXL is about 3.5 GB and needs a Snapdragon 8 Gen 2, 8s Gen 3 or newer. After the download,
 both work without a connection. On a Galaxy S25 Ultra, SD 1.5 takes 3 to 7 seconds and SDXL 6 to 47 seconds a picture.
 
 Checked against app version 1.6.486, December 2026.
@@ -15,7 +15,7 @@ Checked against app version 1.6.486, December 2026.
 
 | | Stable Diffusion 1.5 | SDXL |
 |---|---|---|
-| Chip | Snapdragon 888 or newer | Snapdragon 8 Gen 3 or newer |
+| Chip | Snapdragon 888 or newer | Snapdragon 8 Gen 2, 8s Gen 3 or newer; most SDXL models need the 8 Gen 3 |
 | Download, each model | about 1 GB | about 3.5 GB |
 | Picture size | 512 up to 1024, depending on the model | 1024x1024, cropped to the shape you choose |
 | Good for | Speed, phones with 8 GB of RAM | Sharper pictures, better composition |
