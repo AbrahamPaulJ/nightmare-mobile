@@ -1450,7 +1450,10 @@ object Ops {
     internal fun upscalerDevice(caps: DeviceProbe.Caps): Map<String, String> =
         if (caps.qualcomm) emptyMap() else mapOf("X-Upscaler-Device" to "CPU")
 
-    /** ⚠ 4096x4096 is 36 tiles or more, some minutes on an 8 Elite and longer on the chips before it. */
+    /**
+     * ⚠ Tiles of 1024 px, 768 apart: 4096x4096 is 25 of them, 196 s on the S25 Ultra (2026-12-29). The most the app asks for is 49: 3x of a
+     * 1365 px picture is its 4x made smaller, about 6.5 minutes there by the same rate. The rest is room for the slower chips.
+     */
     private const val RESTORE_TIMEOUT_MS = 1_800_000
 
     /**

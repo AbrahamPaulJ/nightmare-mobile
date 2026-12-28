@@ -1162,7 +1162,7 @@
     <string name="upscaler_winky_label">Winky 4x</string>
     <string name="upscaler_winky_about">zyromay의 WinkyUpscaler 2 Detailed: 피부, 머리카락, 나뭇잎이 자연스럽습니다. 사진용.</string>
     <string name="upscaler_kandinsky_label">Kandinsky 4x</string>
-    <string name="upscaler_kandinsky_about">Kandinsky ImageSR 2.0 Flash: 피부, 머리카락, 세밀한 부분을 다시 그립니다. 1분 이상 걸립니다. 사진과 그림 모두.</string>
+    <string name="upscaler_kandinsky_about">Kandinsky ImageSR 2.0 Flash: 피부, 머리카락, 세밀한 부분을 다시 그립니다. 1024x1024는 8 Elite에서 약 3분 걸립니다. 사진과 그림 모두.</string>
     <string name="upscaler_choice_title">업스케일 버튼</string>
     <string name="upscaler_choice_note">리얼과 애니 버튼이 쓰는 모델로, 어디서 업스케일하든 적용됩니다. 아직 폰에 없는 모델은 업스케일 창에 다운로드 버튼이 나옵니다.</string>
     <string name="upscaler_choice_realistic">리얼 업스케일러</string>

@@ -70,6 +70,15 @@ class KandinskyUpscalerTest {
         assertFalse("8 Gen 1", runs("SM8450", 69))
     }
 
+    /** ⚠ It ran with none of these until 2026-12-29: another mode than the one looked at on a phone. */
+    @Test
+    fun itsEngineStartsInTheModeItWasLookedAtIn() {
+        fun env(soc: String, arch: Int, noFusion: Boolean = false) = BackendProcess.restorerEnv(DeviceProbe.Caps(arch, 8, measured = true, soc = soc), noFusion)
+        assertEquals(mapOf("GGML_HEXAGON_W8A8" to "1", "GGML_HEXAGON_OPFUSION" to "246"), env("SM8750", 79))
+        assertEquals("0", env("SM8750", 79, noFusion = true)["GGML_HEXAGON_OPFUSION"])
+        assertEquals("below v79 unfused", "0", env("SM8650", 75)["GGML_HEXAGON_OPFUSION"])
+    }
+
     @Test
     fun aButtonRunsItAndARenderNeverDoes() {
         installKandinsky()

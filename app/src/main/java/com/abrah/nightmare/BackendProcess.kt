@@ -203,6 +203,14 @@ object BackendProcess {
     }
 
     /**
+     * ⭐ Pure: what an upscale-only launch gets for the diffusion upscaler ([UpscalerSpec.diffusion], engine `dit/310`): a DiT, so the 8-bit
+     * matrix unit and the fusions it was measured with on the S25 (2026-12-29). ⚠ The engine reads these once, when it first opens the NPU: hence a
+     * launch of its own ([restorerServer]) and not a header of the request. ⚠ Below v79 unfused, as every DiT there.
+     */
+    internal fun restorerEnv(caps: DeviceProbe.Caps, noFusion: Boolean): Map<String, String> =
+        upscalerHmxEnv(caps) + mapOf(W8A8_KEY to "1", "GGML_HEXAGON_OPFUSION" to if (noFusion || (caps.known && caps.arch < ModelCatalog.DIT_MIN_ARCH)) "0" else ANIMA_OPFUSION)
+
+    /**
      * ⭐ Pure: on an INT8-only chip this model's own decoder runs on the NPU too (engine `dit/178`, the INT8 2D convolution).
      * The FLUX.2 decoder (MOSS-Image, FLUX.2 Klein): S25 forced to v73, 896x1152, in one piece: 4.8 s against 112 s on the
      * CPU, 55.6 dB between the two, and 852 MB. ⭐ Wan 2.2's tiny TAEHV too: 7.6 s for 25 frames, 16.5 s for 49.
@@ -539,6 +547,11 @@ object BackendProcess {
      */
     @Volatile
     var upscalerServer: Boolean = false
+        private set
+
+    /** ⭐ …and that it was started for the diffusion upscaler ([restorerEnv]); it serves the others too. */
+    @Volatile
+    var restorerServer: Boolean = false
         private set
 
     /**
@@ -1206,6 +1219,8 @@ object BackendProcess {
          * honestly reports nothing held.
          */
         upscalerOnly: Boolean = false,
+        /** ⭐ …for the diffusion upscaler ([restorerEnv]). */
+        restorer: Boolean = false,
         /** ⭐ [ContextKey.memoryBudget]: `DIT_MAX_VRAM` and `all=disk` for this launch. */
         memoryBudget: String? = null,
         /** ⭐ [ContextKey.npu]: no GPU route for this launch, whatever the setting. */
@@ -1520,7 +1535,7 @@ object BackendProcess {
                         ).joinToString(":"),
                     )
                     put("DSP_LIBRARY_PATH", runtime.absolutePath)
-                    if (upscalerOnly) putAll(upscalerHmxEnv(hmxCaps(context, DeviceProbe.caps())))
+                    if (upscalerOnly) hmxCaps(context, DeviceProbe.caps()).let { c -> putAll(if (restorer) restorerEnv(c, HexFallback.noFusion(context)) else upscalerHmxEnv(c)) }
                     // ⭐⭐ ggml-hexagon asks FastRPC for its skel by bare name, so
                     // the runtime dir holding the skels AND the platform
                     // defaults must both be on the DSP search path — dropping
@@ -1745,6 +1760,7 @@ object BackendProcess {
                     ModelCatalog.backendTypeOf(modelId), modelId, res.width, res.height, memoryBudget, npu, flowShift, plainStart, snapRef, snapRefStrength, snapRefStyle, ownEngine, control,
                 )
                 upscalerServer = upscalerOnly
+                restorerServer = upscalerOnly && restorer
                 appContext = context.applicationContext
                 // ⭐⭐ Hold the process priority up for as long as this backend
                 // is resident — not just while a render is in flight. See
@@ -1814,6 +1830,7 @@ object BackendProcess {
                     process = null
                     launchedKey = null
                     upscalerServer = false
+                    restorerServer = false
                     // ⚠ Same guard as the rest of this block: only when THIS
                     // is still the live process. A relaunch already replaced
                     // it and already re-started the keep-alive service for
@@ -1866,6 +1883,7 @@ object BackendProcess {
             process = null
             launchedKey = null
             upscalerServer = false
+            restorerServer = false
             was
         }
         appContext?.let { BackendKeepAliveService.release(it, BackendKeepAliveService.BACKEND) }

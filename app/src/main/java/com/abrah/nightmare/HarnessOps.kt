@@ -132,8 +132,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             switchRefusal = { BackendProcess.lastRefusal },
             stopEngine = { stopBackend() },
             upscaleServer = {
-                if (BackendProcess.upscalerServer && Backend.probe("/health").code == 200) true
-                else { stopBackend(); ensureUpscaleServer() }
+                if (BackendProcess.restorerServer && Backend.probe("/health").code == 200) true
+                else { stopBackend(); say("starting an upscale-only backend for the diffusion upscaler…"); launchBackend(upscalerOnly = true, restorer = true) }
             },
             // ⭐ The NSFW output filter: a no-op while it is off ([ContentFilter.screen]).
             screen = { v -> ContentFilter.screen(ctx, images, v) },
@@ -6535,8 +6535,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
     suspend fun launchBackend(
         want: ContextKey? = null,
         upscalerOnly: Boolean = false,
+        restorer: Boolean = false,
     ): Boolean {
-        var launched = launchOnce(want, upscalerOnly)
+        var launched = launchOnce(want, upscalerOnly, restorer)
         // ⭐⭐ The engine's self-tests ([DeviceProbe.hmxBad], [DeviceProbe.hmxI8Bad], the user's call 2026-10-19): a verdict learned
         // now moves the model to another route, so start again on it. ⭐ Engine `dit/105` (GitHub #105): a failed HMX lock ends the
         // launch inside the self-test, so the launch itself failed; it is the self-test's failure all the same.
@@ -6565,14 +6566,14 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 // ⭐ The next launch refuses it in its own sentence ([ModelSpec.chipBlocked]): Wan whose 8-bit test failed too.
                 AfterSelfTest.REFUSED -> {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
-                    return launchOnce(want, upscalerOnly)
+                    return launchOnce(want, upscalerOnly, restorer)
                 }
                 AfterSelfTest.RELAUNCH -> {
                     // ⚠ No route of its own (Diagnose): the next launch's is the leg's, so no claim about it.
                     say(relaunchWords(now.takeIf { before != null }, before))
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
                     relaunches++
-                    launched = launchOnce(want, upscalerOnly)
+                    launched = launchOnce(want, upscalerOnly, restorer)
                 }
             }
         }
@@ -6585,24 +6586,24 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         if (DitGpu.learnFailed(ctx, BackendProcess.tail())) {
             say("this phone's GPU would not start the engine. Starting again on the CPU: slower, but it runs")
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
-            return launchOnce(want, upscalerOnly)
+            return launchOnce(want, upscalerOnly, restorer)
         }
         // ⭐ A v85 guess whose skel would not load (GitHub #62): once more on the V81 runtime the APK carries.
         if (DeviceProbe.learnPackFallback(ctx, BackendProcess.tail())) {
             say("this phone's NPU would not take the v85 runtime. Starting again as v${DeviceProbe.PACK_FALLBACK_ARCH}")
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop(); BackendProcess.forgetRuntime() }
-            return launchOnce(want, upscalerOnly)
+            return launchOnce(want, upscalerOnly, restorer)
         }
         // ⭐ ...and the reverse: on the v81 fallback the DSP asked for the V85 stub, so it IS a v85 (a real SM8975).
         if (DeviceProbe.unlearnPackFallback(ctx, BackendProcess.tail())) {
             say("this phone's NPU is a v${DeviceProbe.caps().arch}, not a v${DeviceProbe.PACK_FALLBACK_ARCH}. Starting again on its own runtime")
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop(); BackendProcess.forgetRuntime() }
-            return launchOnce(want, upscalerOnly)
+            return launchOnce(want, upscalerOnly, restorer)
         }
         if (upscalerOnly || !SpillFill.learn(ctx, modelId)) return false
         say("this checkpoint needs ${SpillFill.describe(ctx, modelId)}. Starting again with it")
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
-        return launchOnce(want, upscalerOnly)
+        return launchOnce(want, upscalerOnly, restorer)
     }
 
     /** ⭐ Why the backend serving [target] must be started again all the same, in words for the log; null when it is fit. */
@@ -6634,6 +6635,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
     private suspend fun launchOnce(
         want: ContextKey?,
         upscalerOnly: Boolean,
+        restorer: Boolean,
     ): Boolean {
         val models = BackendProcess.modelsDir(ctx)
         say("models dir: ${models.absolutePath}")
@@ -6641,7 +6643,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         val res = want?.let { Res(it.width, it.height) } ?: SelectedModel.res
         when (val r = BackendProcess.start(
             ctx, modelId = modelId, port = Backend.PORT, res = res,
-            upscalerOnly = upscalerOnly, memoryBudget = want?.memoryBudget, npu = want?.npu == true,
+            upscalerOnly = upscalerOnly, restorer = restorer, memoryBudget = want?.memoryBudget, npu = want?.npu == true,
             flowShift = want?.flowShift, plainStart = want?.plainStart == true, snapRef = want?.snapRef ?: 0,
             snapRefStrength = want?.snapRefStrength, snapRefStyle = want?.snapRefStyle == true,
             onPrepare = { say(it) },

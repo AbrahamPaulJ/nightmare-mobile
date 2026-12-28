@@ -276,7 +276,7 @@ object UpscalerCatalog {
         UpscalerSpec(
             id = "upscaler_kandinsky",
             label = "Kandinsky 4x",
-            about = "Kandinsky ImageSR 2.0 Flash: redraws skin, hair and fine detail. Takes a minute or more. Photos and art.",
+            about = "Kandinsky ImageSR 2.0 Flash: redraws skin, hair and fine detail. About 3 minutes for 1024x1024 on an 8 Elite. Photos and art.",
             remoteDir = "",
             builds = listOf(
                 // ⚠ v75: the fp16 matrix unit its decoder needs. Not below: the 8 Gen 2 and 8s chips compute fp16 wrong or not at all there.
