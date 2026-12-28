@@ -126,7 +126,7 @@ with [happyyzy's Hexagon work](https://github.com/happyyzy/stable-diffusion.cpp)
 [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp), [yue2.cpp](https://github.com/ServeurpersoCom/yue2.cpp) and [audio.cpp](https://github.com/0xShug0/audio.cpp). The Mr.J tab offers
 phone builds by [Mr.J](https://huggingface.co/Mr-J-369), the author of Fancy AI, whose GPU and upscaler patches
 the DiT engine carries too. On a Snapdragon 8 Gen 1 / 8+ Gen 1, Anima, MOSS-Image and Wan 2.2 Turbo run on the NPU through
-[HexAnima](https://github.com/ayanoby/hexanima) (ayanoby, MIT)'s own Hexagon kernels, built from source and downloaded
+[HexAnima](https://github.com/ayanoby/hexanima) ([ayanoby](https://github.com/ayanoby), MIT)'s own Hexagon kernels, built from source and downloaded
 by those phones only. The engine's INT8 and fused-operation speed work learned from [Pixfanthav](https://github.com/Pixfanthav)'s
 [Metheus](https://github.com/Pixfanthav/Kroma) and its engine [Kengine](https://github.com/Pixfanthav/Kengine): we studied its design and wrote our own code. Every engine, model
 and helper, with its authors and licence: **[credits](https://abrahampaulj.github.io/nightmare-mobile/credits/)** and [NOTICE](NOTICE).
