@@ -131,6 +131,10 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // ⭐ A failed switch says the launch's own refusal, as a failed pre-run launch does.
             switchRefusal = { BackendProcess.lastRefusal },
             stopEngine = { stopBackend() },
+            upscaleServer = {
+                if (BackendProcess.upscalerServer && Backend.probe("/health").code == 200) true
+                else { stopBackend(); ensureUpscaleServer() }
+            },
             // ⭐ The NSFW output filter: a no-op while it is off ([ContentFilter.screen]).
             screen = { v -> ContentFilter.screen(ctx, images, v) },
         )

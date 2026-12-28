@@ -2989,7 +2989,7 @@ class SdSampler(
             return img
         }
         ctx.say(ctx.text(R.string.run_hires_upscaling, "hires fix: upscaling ×2"))
-        val big = UpscaleNode.upscaleTo(ctx, node.id, img, upscaler, 2)
+        val big = UpscaleNode.upscaleTo(ctx, node.id, img, upscaler, 2, quick = true)
         val native = spec.native
         val square = ContextKey(ModelCatalog.backendTypeOf(spec.id), spec.id, native.width, native.height)
         if (backendContextKey(node) != square && ctx.switchKey?.invoke(square) != true) {
@@ -3054,7 +3054,7 @@ class SdSampler(
             return img
         }
         ctx.say(ctx.text(R.string.run_enlarging, "enlarging ×2"))
-        return UpscaleNode.upscaleTo(ctx, node.id, img, upscaler, 2)
+        return UpscaleNode.upscaleTo(ctx, node.id, img, upscaler, 2, quick = true)
     }
 
     private fun keepPhotoOnly(ctx: NodeCtx, node: Node, p: Map<String, String>, img: Value.Image): Value.Image {

@@ -46,8 +46,8 @@ class UpscalerChoiceTest {
     fun eachButtonListsWhatFitsIt() {
         val realistic = UpscalerChoice.options(UpscaleSlot.REALISTIC).map { it.id }
         val anime = UpscalerChoice.options(UpscaleSlot.ANIME).map { it.id }
-        assertEquals(listOf("upscaler_realistic", "upscaler_remacri", "upscaler_ultrasharp", "upscaler_winky"), realistic)
-        assertEquals(listOf("upscaler_anime", "upscaler_ultrasharp"), anime)
+        assertEquals(listOf("upscaler_realistic", "upscaler_remacri", "upscaler_ultrasharp", "upscaler_winky", "upscaler_kandinsky"), realistic)
+        assertEquals(listOf("upscaler_anime", "upscaler_ultrasharp", "upscaler_kandinsky"), anime)
         // ⭐ An import fits both: nothing says what it was trained on.
         install("my_esrgan", "upscaler.pth")
         assertTrue("my_esrgan" in UpscalerChoice.options(UpscaleSlot.REALISTIC).map { it.id })

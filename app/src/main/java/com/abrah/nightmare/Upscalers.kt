@@ -54,10 +54,15 @@ data class UpscalerBuild(
     val sha256: String? = null,
     /** ⭐ An ESRGAN the DiT engine runs (ggml, CPU/GPU): no HTP arch or VTCM gate. */
     val anyChip: Boolean = false,
+    /** ⭐ Not on a chip whose fp16 matrix unit is missing or wrong ([DeviceProbe.Caps.ditNoHmx]). */
+    val fp16Unit: Boolean = false,
 ) {
     fun runsOn(caps: DeviceProbe.Caps): Boolean =
-        anyChip || (caps.supportsArch(minArch) && caps.vtcmMb >= minVtcmMb)
+        anyChip || (caps.qualcomm || !fp16Unit) && !(fp16Unit && caps.ditNoHmx) && (caps.supportsArch(minArch) && caps.vtcmMb >= minVtcmMb)
 }
+
+/** ⭐ A second file an upscaler needs beside its model, under this [name]: Kandinsky's small decoder. */
+data class UpscalerPart(val name: String, val url: String, val bytes: Long, val sha256: String)
 
 /**
  * One upscaler, as the catalogue holds it.
@@ -86,12 +91,20 @@ data class UpscalerSpec(
     val slots: Set<UpscaleSlot> = UpscaleSlot.entries.toSet(),
     /** ⭐ The model's own name where [label] is a button's ("Realistic 4x"): what Settings lists it as. */
     val model: String? = null,
+    /**
+     * ⭐ A diffusion model that redraws the picture tile by tile (Kandinsky, engine `dit/310`), with its decoder: a minute or more where the
+     * others take seconds. ⚠ It runs in an upscale-only backend of its own ([NodeCtx.ownUpscaler]), and never for Hires fix or
+     * Enlarge, which run inside a render ([UpscalerChoice.resolve]'s quick).
+     */
+    val decoder: UpscalerPart? = null,
 ) {
+    val diffusion: Boolean get() = decoder != null
+
     /** ⭐ An imported ESRGAN, run by the DiT engine rather than QNN ([UpscalerCatalog.GGML_FILES]). */
     val ggml: Boolean get() = fileName != UpscalerCatalog.FILE_NAME
 
     /** ⭐ A chip with no Snapdragon NPU runs only the engine's upscalers; a `.bin` is a QNN file. */
-    fun runsOn(caps: DeviceProbe.Caps): Boolean = caps.qualcomm || ggml
+    fun runsOn(caps: DeviceProbe.Caps): Boolean = if (diffusion) buildFor(caps) != null else caps.qualcomm || ggml
 
     fun dir(context: Context): File {
         val own = ownDir(context)
@@ -119,9 +132,10 @@ data class UpscalerSpec(
      * half-written file from a killed download is present and useless, and the
      * failure it causes surfaces inside QNN rather than here.
      */
-    fun installed(context: Context): Boolean = file(context).let { it.exists() && it.length() > 0 }
+    fun installed(context: Context): Boolean = file(context).let { it.exists() && it.length() > 0 } &&
+        (decoder == null || File(dir(context), decoder.name).length() == decoder.bytes)
 
-    fun bytesOnDisk(context: Context): Long = file(context).takeIf { it.exists() }?.length() ?: 0L
+    fun bytesOnDisk(context: Context): Long = file(context).takeIf { it.exists() }?.length()?.plus(decoder?.bytes ?: 0L) ?: 0L
 
     fun buildFor(caps: DeviceProbe.Caps): UpscalerBuild? = builds.firstOrNull { it.runsOn(caps) }
 
@@ -257,6 +271,30 @@ object UpscalerCatalog {
             aboutRes = R.string.upscaler_winky_about,
             slots = setOf(UpscaleSlot.REALISTIC),
             model = "WinkyUpscaler 2 Detailed",
+        ),
+        // ⭐ Its makers' own GGUF, and madebyollin's small FLUX decoder, each from its own page.
+        UpscalerSpec(
+            id = "upscaler_kandinsky",
+            label = "Kandinsky 4x",
+            about = "Kandinsky ImageSR 2.0 Flash: redraws skin, hair and fine detail. Takes a minute or more. Photos and art.",
+            remoteDir = "",
+            builds = listOf(
+                // ⚠ v75: the fp16 matrix unit its decoder needs. Not below: the 8 Gen 2 and 8s chips compute fp16 wrong or not at all there.
+                UpscalerBuild(
+                    "Q8_0", 2_198_999_776L, ModelCatalog.DIT_GGML_MIN_ARCH, 8,
+                    url = "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-Flash-GGUF/resolve/main/Kandinsky-ImageSR-2.0-Flash-Q8_0.gguf",
+                    sha256 = "44cc74a132d8f06a570b2ec6954d8542772bf0b54e9314bf576a871991af80b9", fp16Unit = true,
+                ),
+            ),
+            labelRes = R.string.upscaler_kandinsky_label,
+            aboutRes = R.string.upscaler_kandinsky_about,
+            fileName = "upscaler.gguf",
+            slots = setOf(UpscaleSlot.REALISTIC, UpscaleSlot.ANIME),
+            model = "Kandinsky ImageSR 2.0 Flash",
+            decoder = UpscalerPart(
+                "taef1.safetensors", "https://huggingface.co/madebyollin/taef1/resolve/main/diffusion_pytorch_model.safetensors",
+                9_848_636L, "47a6c2bff850da04b267cab70fe3553fef57255eb9a8e76852baa0a87850e54d",
+            ),
         ),
     )
 
@@ -457,6 +495,17 @@ object UpscalerCatalog {
         val part = File(dir, "${spec.fileName}.part")
         val url = build.url ?: "$BASE_URL${spec.remoteDir}/upscaler_${build.tier}.bin"
 
+        // ⭐ The small one first: with the model there and no decoder, a card would read Installed and could not run.
+        spec.decoder?.let { d ->
+            val to = File(dir, d.name)
+            if (to.length() != d.bytes) {
+                val p = File(dir, "${d.name}.part")
+                download(d.url, p, d.bytes, onProgress, isCancelled)
+                val got = sha256(p)
+                if (got != d.sha256) { p.delete(); throw IOException("${spec.label}: sha256 of ${d.name} is $got, expected ${d.sha256}. The download is corrupt") }
+                if (!p.renameTo(to)) throw IOException("could not finish writing ${to.name}")
+            }
+        }
         download(url, part, build.bytes, onProgress, isCancelled)
 
         // ⚠⚠ Renamed only once the bytes are all there. `installed()` tests the
@@ -501,7 +550,8 @@ object UpscalerCatalog {
      * start-up update and never costs a run a wait for the network. ⚠ Blocking, network.
      */
     fun ensureEngine(context: Context, spec: UpscalerSpec?, isCancelled: () -> Boolean = { false }) {
-        if (spec?.ggml != true || DitEngine.file(context).length() > 0L) return
+        // ⚠ The diffusion one needs an engine that has it, so there an older file is brought up to date.
+        if (spec?.ggml != true || if (spec.diffusion) DitEngine.isInstalled(context) else DitEngine.file(context).length() > 0L) return
         try {
             DitEngine.install(context, onProgress = {}, isCancelled)
         } catch (e: ModelInstaller.Cancelled) {
@@ -599,10 +649,12 @@ object UpscalerChoice {
      * ⭐⭐⭐ The spec [id] runs as. A button: its [wanted] model when installed, else the built-in (a chosen model
      * deleted, never downloaded or an import gone falls back, rather than failing a flow that worked yesterday).
      * Null only for an id nothing knows.
+     *
+     * ⭐ [quick]: for Hires fix and Enlarge, inside a render: never the diffusion one, whose place the button's built-in takes.
      */
-    fun resolve(context: Context, id: String): UpscalerSpec? {
+    fun resolve(context: Context, id: String, quick: Boolean = false): UpscalerSpec? {
         val slot = UpscaleSlot.of(id) ?: return UpscalerCatalog.byId(id)
-        val wanted = wanted(slot)
+        val wanted = wanted(slot).takeUnless { quick && it.diffusion } ?: builtIn(slot)
         // ⚠ The built-in only where it runs: elsewhere the wanted model stays named, so the run says what to download.
         return wanted.takeIf { it.installed(context) } ?: builtIn(slot).takeIf { it.runsOn(DeviceProbe.caps()) } ?: wanted
     }
@@ -619,7 +671,7 @@ object UpscalerChoice {
 
     /** ⭐ [resolve] with no disk access, for a widgets getter: by [UpscalerCatalog.installedIds]. */
     private fun resolveCached(slot: UpscaleSlot): String =
-        wanted(slot).id.takeIf { it in UpscalerCatalog.installedIds } ?: slot.id
+        wanted(slot).takeUnless { it.diffusion }?.id?.takeIf { it in UpscalerCatalog.installedIds } ?: slot.id
 
     /**
      * ⭐⭐ The upscaler Hires fix and Enlarge run, and a new node's default: the first BUTTON whose model is installed
@@ -628,7 +680,7 @@ object UpscalerChoice {
      */
     fun auto(): String? =
         UpscaleSlot.entries.firstOrNull { resolveCached(it) in UpscalerCatalog.installedIds }?.id
-            ?: UpscalerCatalog.installedIds.firstOrNull()
+            ?: UpscalerCatalog.installedIds.firstOrNull { UpscalerCatalog.byId(it)?.diffusion != true }
 
     /**
      * ⭐⭐ The Upscaler row of a picture's Info (GitHub #189): the model it ran, as Settings names it, from the stamp

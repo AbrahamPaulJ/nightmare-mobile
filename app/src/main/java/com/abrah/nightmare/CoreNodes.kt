@@ -677,6 +677,8 @@ object UpscaleNode : NodeType {
         upscalerId: String,
         /** ⭐ 2, 3 or 4 — the upscaler's 4x result is scaled down to it. Already capped ([fittingScale]). */
         scale: Int = NATIVE_SCALE,
+        /** ⭐ Inside a render: never the diffusion upscaler ([UpscalerChoice.resolve]). */
+        quick: Boolean = false,
     ): Value.Image {
         val src = ctx.images.get(image.id)
             ?: throw IllegalStateException(
@@ -687,7 +689,7 @@ object UpscaleNode : NodeType {
                 "node \"$nodeId\": upscaling needs a platform context to find the weights"
             )
         // ⭐⭐ THE resolve (#189): a button id runs the model Settings chose for it, falling back to its built-in.
-        val spec = UpscalerChoice.resolve(android, upscalerId)
+        val spec = UpscalerChoice.resolve(android, upscalerId, quick)
         val id = spec?.id ?: upscalerId
         val path = UpscalerCatalog.pathFor(android, id)
             ?: throw IllegalArgumentException(
@@ -712,13 +714,22 @@ object UpscaleNode : NodeType {
             params = listOf("${src.width}x${src.height} to ${src.width * scale}x${src.height * scale}"),
             engine = if (path.endsWith(".bin")) QnnPack.SDK else DitEngine.pin, backend = true,
         )))
-        return when (val r = ctx.host.upscale(rgb, src.width, src.height, path)) {
+        val r = if (spec?.diffusion == true) {
+            if (ctx.ownUpscaler?.invoke() != true) {
+                throw IllegalStateException(
+                    "node \"$nodeId\": ${spec.label} needs an engine of its own, and it could not be started here. Upscale the finished picture in Results"
+                )
+            }
+            // ⭐ 2x is a quarter of the work; 3x is the 4x picture made smaller, as with the others.
+            ctx.host.restore(rgb, src.width, src.height, path, if (scale == 2) 2 else NATIVE_SCALE, ctx.onProgress)
+        } else ctx.host.upscale(rgb, src.width, src.height, path)
+        return when (r) {
             is Ops.Result.Ok -> {
                 val four = android_graphics_decode(r.value.jpeg)
                     ?: throw IllegalStateException(
                         "node \"$nodeId\": the upscaler returned bytes that will not decode"
                     )
-                val bmp = if (scale >= NATIVE_SCALE) four
+                val bmp = if (four.width == src.width * scale && four.height == src.height * scale) four
                 else scaledTo(four, src.width * scale, src.height * scale)
                 Value.Image(ctx.images.put(bmp), bmp.width, bmp.height)
             }

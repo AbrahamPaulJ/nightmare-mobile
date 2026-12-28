@@ -1,6 +1,7 @@
 package com.abrah.nightmare
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -1449,6 +1450,32 @@ object Ops {
     internal fun upscalerDevice(caps: DeviceProbe.Caps): Map<String, String> =
         if (caps.qualcomm) emptyMap() else mapOf("X-Upscaler-Device" to "CPU")
 
+    /** ⚠ 4096x4096 is 36 tiles or more, some minutes on an 8 Elite and longer on the chips before it. */
+    private const val RESTORE_TIMEOUT_MS = 1_800_000
+
+    /**
+     * ⭐ [upscale] through the diffusion upscaler (`/upscale` with a `.gguf`, backend 061), enlarging [factor] 2 or 4 times.
+     * ⚠ That request answers once, at the end, so its steps are asked for beside it.
+     */
+    suspend fun restore(
+        rgb: ByteArray, width: Int, height: Int, upscalerPath: String, factor: Int, onProgress: (Progress) -> Unit,
+    ): Result<Upscaled> = kotlinx.coroutines.coroutineScope {
+        val t0 = System.nanoTime()
+        val watch = launch {
+            while (true) {
+                kotlinx.coroutines.delay(1_000)
+                val j = runCatching { JSONObject(Backend.probe("/upscale_progress").body) }.getOrNull() ?: continue
+                val total = j.optInt("total")
+                if (total > 0) onProgress(Progress(j.optInt("done"), total, (System.nanoTime() - t0) / 1_000_000))
+            }
+        }
+        try {
+            upscale(rgb, width, height, upscalerPath, mapOf("X-Upscaler-Factor" to factor.toString()), RESTORE_TIMEOUT_MS)
+        } finally {
+            watch.cancel()
+        }
+    }
+
     /**
      * ⭐⭐ 4x a picture on the NPU, through the upscaler at [upscalerPath].
      *
@@ -1474,6 +1501,9 @@ object Ops {
         width: Int,
         height: Int,
         upscalerPath: String,
+        /** ⭐ What the diffusion upscaler is asked for beside the picture ([restore]). */
+        more: Map<String, String> = emptyMap(),
+        readTimeoutMs: Int = UPSCALE_TIMEOUT_MS,
     ): Result<Upscaled> {
         val want = 3L * width * height
         // ⚠ Checked HERE, not left to the server. The backend throws a 400 with
@@ -1492,8 +1522,8 @@ object Ops {
                 "X-Image-Width" to width.toString(),
                 "X-Image-Height" to height.toString(),
                 "X-Upscaler-Path" to upscalerPath,
-            ) + upscalerDevice(DeviceProbe.caps()),
-            readTimeoutMs = UPSCALE_TIMEOUT_MS,
+            ) + upscalerDevice(DeviceProbe.caps()) + more,
+            readTimeoutMs = readTimeoutMs,
         )
         if (r.code != 200) return Result.Err(r.code, r.text)
         return Result.Ok(

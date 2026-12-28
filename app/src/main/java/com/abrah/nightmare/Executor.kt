@@ -256,6 +256,11 @@ interface OpHost {
         height: Int,
         upscalerPath: String,
     ): Ops.Result<Ops.Upscaled>
+
+    /** ⭐ The same through the diffusion upscaler, at [factor] 2 or 4, with its steps told as it goes. */
+    suspend fun restore(
+        rgb: ByteArray, width: Int, height: Int, upscalerPath: String, factor: Int, onProgress: (Ops.Progress) -> Unit,
+    ): Ops.Result<Ops.Upscaled> = Ops.Result.Err(-1, "this host has no diffusion upscaler")
 }
 
 /** The real one. */
@@ -279,6 +284,10 @@ object BackendHost : OpHost {
 
     override suspend fun upscale(rgb: ByteArray, width: Int, height: Int, upscalerPath: String) =
         Ops.upscale(rgb, width, height, upscalerPath)
+
+    override suspend fun restore(
+        rgb: ByteArray, width: Int, height: Int, upscalerPath: String, factor: Int, onProgress: (Ops.Progress) -> Unit,
+    ) = Ops.restore(rgb, width, height, upscalerPath, factor, onProgress)
 
     override suspend fun sample(
         steps: Int, cfg: Double, seed: Int,
@@ -423,6 +432,12 @@ class NodeCtx(
      * of the graph needs the engine as it is (something it holds, an upscale), or the runner cannot load one.
      */
     val freeEngine: (suspend () -> Unit)? = null,
+    /**
+     * ⭐ Puts an upscale-only backend in the loaded engine's place, for the diffusion upscaler ([UpscalerSpec.diffusion]): it needs the
+     * NPU and the memory to itself. False: it did not start. The next keyed node loads its model again. Null where the graph still
+     * holds something in the engine.
+     */
+    val ownUpscaler: (suspend () -> Boolean)? = null,
 ) {
     /**
      * ⭐ Set by [dontCache]: this run's result must not be served again for the same params.
@@ -895,6 +910,8 @@ class Executor(
      * enough memory, a missing file) said only "could not load ContextKey(...)". Null in every JVM test.
      */
     private val switchRefusal: () -> String? = { null },
+    /** ⭐ Starts the upscale-only backend, for [NodeCtx.ownUpscaler]. */
+    private val upscaleServer: (suspend () -> Boolean)? = null,
     /** ⭐ Stops the backend, for [NodeCtx.freeEngine]. Null in every JVM test that does not ask. */
     private val stopEngine: (suspend () -> Unit)? = null,
     /**
@@ -1226,6 +1243,8 @@ class Executor(
                                     runsWithoutEngine(n) || runCatching { nodeTypes.getValue(n.id).contextKey(n) }.getOrNull() != null
                                 }
                         }?.let { stop -> { stop(); loaded = null } },
+                        ownUpscaler = upscaleServer?.takeIf { switchKey != null && values.values.none { v -> v.values.any { it is Value.Handle } } }
+                            ?.let { up -> { up().also { loaded = null } } },
                         // ⭐ The clip so far goes the way a finished value does ([onValue]); the result replaces it.
                         // ⚠ Screened like the result ([screen]): a part the filter hides is not shown (a failed
                         // look hides it too). The result's own screen still fails the node.
