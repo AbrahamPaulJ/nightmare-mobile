@@ -243,7 +243,10 @@ object DitEngine {
     // `GGML_HEXAGON_HMX_I8ONLY` are set: the 8s Gen 3 / 8s Gen 4 route ([BackendProcess.hmxEnv]). CI 49223728850, branch
     // `dit-115-w8a8`, byte-identical to the S25 A/B kit, where with both unset MOSS and Anima rendered the anima113
     // pictures byte for byte (`docs/ENGINE-PERF.md` §5a). ABI 111; skels v69-v81 rebuilt (`../LocalDream/dit-engine-i8hmx115`).
-    // ⭐ Current: next6 = next4 + `dit/291` (below v79 no value waits in a DSP register across a memory access), `dit/292` and `dit/293` (MiniMax H3's blocks fused, v75 to
+    // ⭐ Current: next7 = next6 + `dit/301` and `dit/301b` (a MiniMax H3 clip leaves its last latents in a file, or goes on from another one's, picture and sound:
+    // [com.abrah.nightmare.npu.WanParts.HELD]). ABI 113, and it answers a backend that asks for 112. The wrapper only: the skels are next6's, byte for byte.
+    // ⚠ The GPU engines stay next6's (112): on them H3's parts are joined by the last frame, as before. CI 52178040870, branch `engine-next-7` (0cc15f10).
+    // Before it, since 1.6.489: next6 = next4 + `dit/291` (below v79 no value waits in a DSP register across a memory access), `dit/292` and `dit/293` (MiniMax H3's blocks fused, v75 to
     // v81), `dit/294` to `dit/297` (a control picture for Anima and a mask's end, per request), `dit/298` (an input picture's encoding kept; off by default), `dit/299` (weights
     // stored for INT8 go on being stored when a model runs in pieces) and `dit/300` ("Finish now": [FinishNow]). ⚠ ABI 112: the backend must be built with this `DitEngine.h`,
     // an older engine beside it is refused. NEW skels v69 to v81; v85 keeps its old one, where the fused products are refused (`opt_arch > 81`).
@@ -294,7 +297,7 @@ object DitEngine {
     // wrapper only: the skels are 1.6.431's, byte for byte. CI 50613999498, branch `dit-190-snapref`; GPU 50614011240 and
     // 50614021137 (v82), branch `dit-190-gpu`. ABI 111.
     private const val NPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi112-next6/dit-engine-abi112-next6.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi113-next7/dit-engine-abi113-next7.zip"
 
     /**
      * ⭐⭐ The Hexagon skels that go with [NPU_URL] and both GPU engines, by sha256: the files `assets/ditlibs` must hold. A dev or
@@ -394,13 +397,13 @@ object DitEngine {
 
     /** ⚠ The ARCHIVE's size, measured off the file that was uploaded. */
     val BYTES: Long get() = current().bytes
-    private const val NPU_BYTES = 23_562_248L
-    private const val NPU_SHA256 = "ec3b837ea8231586b2a79af246c1ce71fe84006836daf414f13fc01ad681e9a6"
+    private const val NPU_BYTES = 23_567_370L
+    private const val NPU_SHA256 = "f6e4c294445c2494ab157c31c7f697c33628798ade3388795274ec26ac6826dc"
 
     /** The unpacked `.so`, checked after extraction. */
     /** ⚠ Public so a test can build an engine fixture without the network. */
     val FILE_BYTES: Long get() = if (v82) GPU_V82_FILE_BYTES else if (gpu) GPU_FILE_BYTES else NPU_FILE_BYTES
-    private const val NPU_FILE_BYTES = 56_710_264L
+    private const val NPU_FILE_BYTES = 56_720_448L
 
     /**
      * ⭐ The GPU variant: CI 41781422175 (branch `gpu-110`), the NPU list + 067 + 080 + 081 + `085`, `opencl=true`.

@@ -205,7 +205,8 @@ A picture on **image** is the clip's first frame; a picture on **reference** is 
 | **Smooth motion** | Twice the frames, as on the Wan nodes |
 | **Seed** | `0` = a new clip every Run |
 | **LoRAs** | LoRAs made for MiniMax H3 |
-| **Parts**, **Crop**, **Model** | As on Wan video |
+| **Parts** | 1 to 10. Each part after the first goes on from the last moment of the one before, picture and sound, so it adds 0.2 seconds less than **Seconds** |
+| **Crop**, **Model** | As on Wan video |
 
 Powered by MiniMax H3 (MiniMax H3 Community License: not for the EU, the UK, South Korea or the US).
 
