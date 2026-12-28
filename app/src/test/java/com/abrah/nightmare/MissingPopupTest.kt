@@ -20,6 +20,56 @@ class MissingPopupTest {
     /** ⚠ The scope first: clearing `installing` starts the next queued download in it. */
     @org.junit.After fun stop() { vm.viewModelScope.cancel(); vm.installing = null }
 
+    /**
+     * ⭐ Hires fix and Enlarge never run the diffusion upscaler: it is not offered for them, and having it alone still asks for one they can
+     * use, at the switch and at Run. It was offered (2.2 GB), and the render then said that no upscaler was installed.
+     */
+    @Test
+    fun hiresFixAndEnlargeAskForAnUpscalerTheyCanUse() {
+        val slow = UpscalerCatalog.byId("upscaler_kandinsky")!!
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(79, 8, measured = true, soc = "SM8750"))
+        try {
+            for (s in UpscaleSlot.entries) Prefs.setUpscalerForTest(s, slow.id)
+            val w = com.abrah.nightmare.canvas.defaultWorkflow()
+            val at = w.graph.nodes.first { NODE_TYPES[it.type] is SdSampler }
+            ModelCatalog.byId(at.params["model"].orEmpty())?.let { m ->
+                val d = m.dir(app).apply { mkdirs() }
+                m.requiredFiles.forEach { java.io.File(d, it).writeText("") }
+            }
+            for (alone in listOf(false, true)) {
+                if (alone) {
+                    val d = slow.ownDir(app).apply { mkdirs() }
+                    java.io.File(d, slow.fileName).writeText("x")
+                    java.io.RandomAccessFile(java.io.File(d, slow.decoder!!.name), "rw").use { it.setLength(slow.decoder!!.bytes) }
+                }
+                UpscalerCatalog.refresh(app)
+                assertEquals(alone, slow.id in UpscalerCatalog.installedIds)
+                for (knob in listOf(SdSampler.HIRES, SdSampler.ENLARGE)) {
+                    vm.missingModel = null
+                    vm.openWorkflow(w)
+                    val now = vm.canvas
+                    val on = now.workflow.graph.nodes.map { n -> if (n.id == at.id) n.copy(params = n.params + (knob to "true")) else n }
+                    vm.updateCanvas(now.copy(workflow = now.workflow.copy(graph = Graph(on))))
+                    fun asked() = (vm.missingModel as? HarnessViewModel.MissingModel.Upscale)?.spec
+                    assertEquals("$knob switched on, installed alone: $alone", false, asked()?.diffusion)
+                    if (knob == SdSampler.ENLARGE) continue  // this node has Hires fix, so its Run reads that one
+                    vm.missingModel = null
+                    vm.runCanvas()
+                    val until = System.currentTimeMillis() + 20_000
+                    while (vm.missingModel == null && vm.busy && System.currentTimeMillis() < until) {
+                        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(5)
+                    }
+                    assertEquals("$knob at Run, installed alone: $alone, got ${vm.missingModel} ${vm.runError}", false, asked()?.diffusion)
+                }
+            }
+        } finally {
+            for (s in UpscaleSlot.entries) Prefs.setUpscalerForTest(s, null)
+            BackendProcess.modelsDir(app).deleteRecursively()
+            UpscalerCatalog.refresh(app)
+            DeviceProbe.measuredForTest(null)
+        }
+    }
+
     /** ⭐ Audit V1-6: the face editor opens when its model lands with the popup hidden, and never on another popup. */
     @Test
     fun theFaceEditorOpensWhenItsModelLandsAndNotOnALaterPopup() {

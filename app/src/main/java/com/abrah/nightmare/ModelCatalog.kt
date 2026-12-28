@@ -2284,6 +2284,7 @@ object ModelCatalog {
      * the video row need [video]; a checkpoint list must keep reading [all].
      */
     fun byId(id: String): ModelSpec? = all.firstOrNull { it.id == id } ?: video.firstOrNull { it.id == id }
+        ?: LocalDreamModels.SDXL_BUILT_INS[id]?.let { now -> all.firstOrNull { it.id == now } }
 
     /** ⭐ MOSS-Image SFT at 4 steps with its LoRA merged in ([ModelSpec.fasterOf]). */
     const val MOSS_FAST = "moss_image_4step_fast"

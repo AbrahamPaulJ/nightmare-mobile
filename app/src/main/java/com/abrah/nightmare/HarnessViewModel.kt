@@ -3619,7 +3619,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val ask: Pair<String, MissingModel>? = when {
                 (on(d.FIX_FACES) || on(d.FIX_HANDS)) && !com.abrah.nightmare.detail.PartDetector.isInstalled(ctx) ->
                     label(if (on(d.FIX_FACES)) d.FIX_FACES else d.FIX_HANDS) to toolMissing(com.abrah.nightmare.NeedsDownload.DETAILER)
-                (on(SdSampler.HIRES) || on(SdSampler.ENLARGE)) && UpscalerCatalog.installedIds.isEmpty() ->
+                (on(SdSampler.HIRES) || on(SdSampler.ENLARGE)) && UpscalerChoice.auto() == null ->
                     defaultUpscaler()?.let { label(if (on(SdSampler.HIRES)) SdSampler.HIRES else SdSampler.ENLARGE) to MissingModel.Upscale(it) }
                 on(MediaOutputNode.UPSCALE) -> UpscalerChoice.missing(ctx, MediaOutputNode.effectiveParams(n)[MediaOutputNode.UPSCALER].orEmpty())
                     ?.takeIf { it.buildFor(DeviceProbe.caps()) != null }
@@ -3655,9 +3655,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** ⭐ The upscaler Hires fix and Enlarge offer: the first this phone has a build of, as the Output's Upscale offers. */
+    /** ⭐ The upscaler Hires fix and Enlarge offer: the first this phone has a build of, never the diffusion one, which they do not run. */
     private fun defaultUpscaler(): UpscalerSpec? =
-        UpscaleSlot.entries.map { UpscalerChoice.wanted(it) }.firstOrNull { it.buildFor(DeviceProbe.caps()) != null }
+        UpscaleSlot.entries.map { s -> UpscalerChoice.wanted(s).takeUnless { it.diffusion } ?: UpscalerChoice.builtIn(s) }.firstOrNull { it.buildFor(DeviceProbe.caps()) != null }
 
     /** ⭐ Bytes the download will cost, for the popup's sentence. */
     fun missingBytes(m: MissingModel): Long = when (m) {
@@ -4042,7 +4042,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ Hires fix and Enlarge need an upscaler: asked here too, where they used to skip with a run-log
         // line nobody saw (2026-10-17).
         val enlarging = graph.nodes.any { n -> (nodeTypes[n.type] as? com.abrah.nightmare.SdSampler)?.upscalerWanted(n) == true }
-        if (enlarging && UpscalerCatalog.installedIds.isEmpty()) defaultUpscaler()?.let {
+        if (enlarging && UpscalerChoice.auto() == null) defaultUpscaler()?.let {
             missingModel = MissingModel.Upscale(it)
             return false
         }

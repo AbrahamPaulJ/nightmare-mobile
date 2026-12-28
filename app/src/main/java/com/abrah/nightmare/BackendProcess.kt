@@ -216,10 +216,11 @@ object BackendProcess {
     /**
      * ⭐ Pure: what an upscale-only launch gets for the diffusion upscaler ([UpscalerSpec.diffusion], engine `dit/310`): a DiT, so the 8-bit
      * matrix unit and the fusions it was measured with on the S25 (2026-12-29). ⚠ The engine reads these once, when it first opens the NPU: hence a
-     * launch of its own ([restorerServer]) and not a header of the request. ⚠ Below v79 unfused, as every DiT there.
+     * launch of its own ([restorerServer]) and not a header of the request. ⚠ Below v79 unfused, as every DiT there. ⚠ INT8 by [DitRoute]'s
+     * rule: v75 to v81, and not once this phone's INT8 self-test failed; elsewhere it runs in 16 bit.
      */
     internal fun restorerEnv(caps: DeviceProbe.Caps, noFusion: Boolean): Map<String, String> =
-        upscalerHmxEnv(caps) + mapOf(W8A8_KEY to "1", "GGML_HEXAGON_OPFUSION" to if (noFusion || (caps.known && caps.arch < ModelCatalog.DIT_MIN_ARCH)) "0" else ANIMA_OPFUSION)
+        upscalerHmxEnv(caps) + (if (caps.arch in 75..81 && !DeviceProbe.hmxI8Bad) mapOf(W8A8_KEY to "1") else emptyMap()) + mapOf("GGML_HEXAGON_OPFUSION" to if (noFusion || (caps.known && caps.arch < ModelCatalog.DIT_MIN_ARCH)) "0" else ANIMA_OPFUSION)
 
     /**
      * ⭐ Pure: on an INT8-only chip this model's own decoder runs on the NPU too (engine `dit/178`, the INT8 2D convolution).

@@ -12,8 +12,8 @@ import java.io.File
  * - A **catalogue** model whose id both apps share (the SD 1.5 five, Z-Image, FLUX.2 Klein 4B,
  *   Qwen 2.1, the upscalers) resolves to Local Dream's folder when this app's own copy is not
  *   complete there ([ModelSpec.dir]) — same files, same names, same sources.
- * - Local Dream's **imports** (its `SDXL` / `ZIMAGE` / `KLEIN` / `npucustom` markers) and its
- *   SDXL built-ins this catalogue lacks ([SDXL_BUILT_INS]) are scanned by [CustomModels.scan].
+ * - Its SDXL built-ins are in this catalogue under other ids ([SDXL_BUILT_INS]), and resolve the same way.
+ * - Local Dream's **imports** (its `SDXL` / `ZIMAGE` / `KLEIN` / `npucustom` markers) are scanned by [CustomModels.scan].
  *
  * ⚠ Nothing here is written or deleted ([ModelInstaller.delete] refuses). The backend's caches go to the
  * launch's own folder of links ([SharedFiles.launchDir]).
@@ -23,12 +23,15 @@ object LocalDreamModels {
     /** ⚠ Local Dream's own folder name under `Download/` (`ModelStorage.PUBLIC_FOLDER` there). */
     const val FOLDER = "LocalDream"
 
-    /** ⭐ Local Dream's SDXL built-ins this catalogue has no entry for — their family and name. */
+    /**
+     * ⭐ Local Dream's SDXL built-ins, folder to this catalogue's id: the same archives. ⚠ Until 1.6.492 each was a row of its own beside the
+     * catalogue's, which offered 3.7 GB already here; a flow saved with that row names the folder ([ModelCatalog.byId]).
+     */
     val SDXL_BUILT_INS = mapOf(
-        "cyber_realistic_v10" to "CyberRealistic v10",
-        "cyber_realistic_v10_dmd2" to "CyberRealistic v10 DMD2",
-        "illustrious_v16" to "Illustrious v16",
-        "illustrious_v16_dmd2" to "Illustrious v16 DMD2",
+        "cyber_realistic_v10" to "sdxl_cyberrealistic",
+        "cyber_realistic_v10_dmd2" to "sdxl_cyber_realistic_v10_dmd2",
+        "illustrious_v16" to "sdxl_illustrious",
+        "illustrious_v16_dmd2" to "sdxl_illustrious_v16_dmd2",
     )
 
     /** `Download/LocalDream/models`. ⚠ A test may point it elsewhere ([rootOverride]). */
@@ -45,7 +48,8 @@ object LocalDreamModels {
 
     /** Local Dream's folder for [id], when there is one. */
     fun dirFor(id: String): File? =
-        if (!available()) null else File(root(), id).takeIf { it.isDirectory }
+        if (!available()) null
+        else (listOf(id) + SDXL_BUILT_INS.filterValues { it == id }.keys).map { File(root(), it) }.firstOrNull { it.isDirectory }
 
     /** ⚠ True for anything inside Local Dream's folder — never ours to write or delete. */
     fun owns(dir: File): Boolean {

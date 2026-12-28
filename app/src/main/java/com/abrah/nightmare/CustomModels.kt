@@ -322,7 +322,8 @@ object CustomModels {
      */
     fun scan(context: Context): List<ModelSpec> {
         runCatching { recoverReplaced(context) }
-        runCatching { clearRemoved(context) }
+        runCatching { clearRemoved(context) }.onFailure { Log.w(TAG, "a removed model's folder stays: ${it.message}") }
+        runCatching { freeTakenNames(ModelCatalog.root(context)) }
         val builtIn = ModelCatalog.builtIn.map { it.id }.toSet()
         // ⚠ Without case, as the storage matches folder names (audit A02-2).
         val builtInLower = builtIn.mapTo(HashSet()) { it.lowercase() }
@@ -354,7 +355,7 @@ object CustomModels {
 
     /**
      * ⭐⭐ Local Dream's own models in its public folder ([LocalDreamModels]): its imports (by its
-     * markers — never a guess, never a marker written) and its SDXL built-ins this catalogue lacks.
+     * markers — never a guess, never a marker written). Its SDXL built-ins are this catalogue's own ([LocalDreamModels.SDXL_BUILT_INS]).
      * Each carries its folder as [ModelSpec.home]. ⚠ An id this app already has (a built-in, or
      * one of our imports) is skipped: ours wins, and a catalogue id resolves to Local Dream's copy
      * through [ModelSpec.dir] anyway. ⚠ An SD 1.5 CPU (MNN) model is skipped ([isCpuOnly]): this app runs
@@ -363,14 +364,13 @@ object CustomModels {
     private fun localDream(taken: Set<String>): List<ModelSpec> {
         if (!LocalDreamModels.available()) return emptyList()
         return LocalDreamModels.root().listFiles().orEmpty()
-            .filter { it.isDirectory && it.name !in taken && !it.name.startsWith("_") }
+            .filter { it.isDirectory && it.name !in taken && it.name !in LocalDreamModels.SDXL_BUILT_INS && !it.name.startsWith("_") }
             .filterNot { isCpuOnly(it) }
             .mapNotNull { dir ->
-                val family = LocalDreamModels.SDXL_BUILT_INS[dir.name]?.let { Family.SDXL }
-                    ?: UPSTREAM_MARKS.firstOrNull { (name, _) -> File(dir, name).isFile }?.second
+                val family = UPSTREAM_MARKS.firstOrNull { (name, _) -> File(dir, name).isFile }?.second
                     ?: return@mapNotNull null
                 val cfg = Config.read(dir)
-                val label = LocalDreamModels.SDXL_BUILT_INS[dir.name] ?: cfg.label ?: dir.name
+                val label = cfg.label ?: dir.name
                 longIf(dir, customSpec(dir, cfg, swapIf(dir, family)))
                     .copy(label = label, home = dir.absolutePath)
             }
@@ -970,8 +970,45 @@ object CustomModels {
             all.all { f -> f.isFile && f.name.removeSuffix(SharedFiles.REF).removeSuffix(".part").let { it == DIT_GGUF || it == ModelSpec.DIT_WEIGHTS || it == PARTS_FROM_FILE || SharedFiles.isPart(it) } }
     }
 
-    /** ⭐ Models this app no longer has. Their folders are GBs that no row could delete. */
-    private val REMOVED = listOf("iris_3b_turbo")
+    /**
+     * ⭐ Models this app no longer has, each with the files other models read from it ([ModelSpec.lentBy]). Their folders are GBs that no row
+     * could delete. ⚠ The files as the catalogue listed them: the model is in it no more, so nobody else knows whose they were.
+     */
+    private val REMOVED = mapOf(
+        "iris_3b_turbo" to listOf(
+            RemoteFile("https://huggingface.co/bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-4B-Instruct-Q4_0.gguf", "llm.gguf", 2_375_774_112L),
+            RemoteFile("https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct/resolve/main/tokenizer.json", "tokenizer.json", 7_032_403L),
+        ),
+    )
+
+    /**
+     * ⭐ Every catalogue model with a folder here that has no copy of [f] of its own and finds none elsewhere gets a reference to [dir]'s, which
+     * [SharedFiles.handOver] then follows. ⚠ Download writes none, the lending is read from the catalogue: a removed Iris took its text encoder
+     * from Krea 2, Klein, Fibo 2 and MiniMax H3 with it.
+     */
+    private fun referReaders(root: File, dir: File, f: RemoteFile) {
+        val src = File(dir, f.name).takeIf { it.length() == f.bytes } ?: return
+        for (m in ModelCatalog.all + ModelCatalog.video) {
+            val theirs = File(root, m.id)
+            if (m.isCustom || !theirs.isDirectory) continue
+            val want = m.filesHere(theirs).firstOrNull { it.name == f.name && it.url == f.url && it.bytes == f.bytes } ?: continue
+            if (SharedFiles.resolve(theirs, want.name)?.length() == want.bytes || m.lenderOf(theirs, want) != null) continue
+            SharedFiles.writeRef(theirs, want.name, src)
+        }
+    }
+
+    /**
+     * ⭐ An import whose name a built-in of 1.6.492 took gets a free one (`_2`): under the old one it left the list, and the built-in's Download and
+     * Delete acted on it. ⚠ Known by the `SDXL` marker, which a zip import keeps and a download never unpacks ([ModelSpec.wanted]). An SD 1.5
+     * import and a download hold the same files, so those are left alone. ⚠ The first ten SDXL are older: no import could take their names.
+     */
+    private fun freeTakenNames(root: File) {
+        val new = (ModelCatalog.sdxlModels.drop(10) + ModelCatalog.plainSdxlModels).mapTo(HashSet()) { it.id }
+        for (dir in root.listFiles().orEmpty().filter { it.name.lowercase() in new && it.name !in replacing && File(it, "SDXL").isFile }) {
+            val name = nameFromFile(dir.name, root.list().orEmpty().toSet() + ModelCatalog.builtIn.map { it.id })
+            Log.i(TAG, "'${dir.name}' is now a built-in's name; the import becomes '$name' (${dir.renameTo(File(root, name))})")
+        }
+    }
 
     /**
      * ⭐ A [REMOVED] model's folder goes, but for the parts another model reads ([SharedFiles.handOver], as Delete does it).
@@ -980,7 +1017,10 @@ object CustomModels {
      */
     internal fun clearRemoved(context: Context) {
         val root = ModelCatalog.root(context)
-        for (dir in REMOVED.map { File(root, it) }.filter { it.isDirectory && specFor(it) == null }) {
+        for ((id, lent) in REMOVED) {
+            val dir = File(root, id)
+            if (!dir.isDirectory || specFor(dir) != null) continue
+            lent.forEach { referReaders(root, dir, it) }
             val kept = SharedFiles.handOver(root, dir)
             val whole = dir.deleteRecursively()
             SharedFiles.dropLaunchDirs(context, dir.name)
