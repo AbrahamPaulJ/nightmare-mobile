@@ -38,6 +38,7 @@ class KandinskyUpscalerTest {
         for (s in UpscaleSlot.entries) Prefs.setUpscalerForTest(s, null)
         BackendProcess.modelsDir(ctx).deleteRecursively()
         UpscalerCatalog.refresh(ctx)
+        DeviceProbe.hmxI8BadForTest(false)
     }
 
     private fun install(id: String, file: String) {
@@ -77,6 +78,16 @@ class KandinskyUpscalerTest {
         assertEquals(mapOf("GGML_HEXAGON_W8A8" to "1", "GGML_HEXAGON_OPFUSION" to "246"), env("SM8750", 79))
         assertEquals("0", env("SM8750", 79, noFusion = true)["GGML_HEXAGON_OPFUSION"])
         assertEquals("below v79 unfused", "0", env("SM8650", 75)["GGML_HEXAGON_OPFUSION"])
+    }
+
+    /** ⭐ INT8 by [DitRoute]'s rule: never where this phone's products came out wrong, nor on a chip it was never offered on. */
+    @Test
+    fun itAsksForInt8OnlyWhereTheOtherModelsMay() {
+        fun int8(arch: Int) = BackendProcess.restorerEnv(DeviceProbe.Caps(arch, 8, measured = true, soc = "SM8750"), false)["GGML_HEXAGON_W8A8"]
+        assertEquals(listOf("1", "1", "1", null), listOf(75, 79, 81, 85).map(::int8))
+        assertTrue("still offered there", spec.runsOn(DeviceProbe.Caps(85, 8, measured = true, soc = "")))
+        DeviceProbe.hmxI8BadForTest(true)
+        try { assertNull("the self-test failed here", int8(79)) } finally { DeviceProbe.hmxI8BadForTest(false) }
     }
 
     @Test
