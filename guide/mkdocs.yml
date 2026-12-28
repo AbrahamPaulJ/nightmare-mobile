@@ -2,7 +2,7 @@
 # Local preview:  pip install mkdocs-material  &&  mkdocs serve -f guide/mkdocs.yml
 site_name: Nightmare Mobile
 site_url: https://abrahampaulj.github.io/nightmare-mobile/
-site_description: Free Android app that makes AI pictures, video and music on the phone itself. Offline after the model download, no account. For Snapdragon phones.
+site_description: Free Android app for local, on-device AI image generation, video and music. Offline after the model download, no account. For Snapdragon phones.
 site_author: Abraham Paul Jaison
 repo_url: https://github.com/AbrahamPaulJ/nightmare-mobile
 repo_name: nightmare-mobile
