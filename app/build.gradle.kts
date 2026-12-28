@@ -209,11 +209,10 @@ android {
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 dependencies {
-    // Ã¢Å¡Â  Compose BOM 2024.10.01 gives material3 1.3.1, which is NOT Material 3
-    // Expressive (needs 1.4+). Pinned here anyway because this exact set is
-    // already in the Gradle cache, so the first build proves the scaffold rather
-    // than dependency resolution. The Expressive bump is a separate, isolated
-    // change -- see docs/UI.md section 1.
+    // Compose BOM 2026.11.01 gives material3 1.5.0, the first set here with Material 3
+    // Expressive. The app shows it only with the "Material 3 style" switch on; with the
+    // switch off the parts in ui/StudioControls.kt keep the violet look. A new BOM can
+    // move either look: record every picture before and after it.
     implementation(platform("androidx.compose:compose-bom:2026.11.01"))
     // ⭐ Prompt translation (Russian/Chinese → English) — Foxlet, built FROM SOURCE
     // into app/libs by tools/build_foxlet.sh and gitignored like jniLibs
