@@ -38,8 +38,10 @@ public final class StagedLibs {
         return pins;
     }
 
-    /** `MusicEngine.FILES` and `FLASH_FILES`: file name in jniLibs (as `jniName` and `flashJniName` make it) to sha256. */
-    public static Map<String, String> musicPins(String musicEngineKt) {
+    /** `MusicEngine.FILES` and `FLASH_FILES`: file name in jniLibs (as `jniName` and `flashJniName` make it) to sha256.
+     * ⚠ Not `V82_FILES`: the same two names built for older cores, only ever a download. Read too, they took the place of the real pins; bundled, they are refused as wrong files. */
+    public static Map<String, String> musicPins(String source) {
+        String musicEngineKt = source.replaceFirst("(?s)val V82_FILES\\b.*?\\n    \\)", "");
         Map<String, String> pins = new LinkedHashMap<>();
         int flash = musicEngineKt.indexOf("val FLASH_FILES");
         Matcher m = MUSIC_PIN.matcher(musicEngineKt);

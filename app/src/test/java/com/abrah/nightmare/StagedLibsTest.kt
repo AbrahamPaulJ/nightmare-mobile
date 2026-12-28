@@ -80,6 +80,9 @@ class StagedLibsTest {
         assertEquals(emptyList<String>(), StagedLibs.musicProblems(source("music/MusicEngine.kt"), dir))
         File(dir, "libace_synth.so").writeText("28 MB")
         assertEquals(want.size, StagedLibs.musicProblems(source("music/MusicEngine.kt"), dir).size)
+        assertTrue("the wrong file itself", StagedLibs.musicProblems(source("music/MusicEngine.kt"), dir).any { "libace_synth.so" in it })
+        // The build for older cores has the same names and is only ever a download: bundled, it is a wrong file like any other.
+        for ((name, _, sha) in music.V82_FILES) assertTrue(name, StagedLibs.musicPins(source("music/MusicEngine.kt"))[music.jniName(name)].let { it != null && it != sha })
     }
 
     /** ⭐ Qwen Image 2.1's fused blocks are on in the engine and were checked in INT8 only: 16-bit must turn them off. */
