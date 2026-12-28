@@ -261,14 +261,17 @@ fun StudioTextField(
     singleLine, maxLines, minLines, interactionSource, shape, colors,
 )
 
-/** Half of what our label line has over Material's 16sp, cut from the top. Zero with the Material 3 style on. */
+/**
+ * Leaves 8sp above the edge, as 1.3.1 did, for the half line 1.5 leaves. Nothing with the Material 3 style on at the normal size.
+ * ⚠ Not `(line - 16sp) / 2`: Android enlarges big text less than small, so at a large font this can also ADD a little.
+ */
 @Composable
 private fun Modifier.labelRoom(): Modifier {
     val line = MaterialTheme.typography.bodySmall.lineHeight
     return layout { measurable, c ->
-        val cut = if (line.isSp) ((line.toPx() - 16.sp.toPx()) / 2).roundToInt().coerceAtLeast(0) else 0
-        fun Int.plusCut() = if (this == Constraints.Infinity) this else this + cut
-        val p = measurable.measure(c.copy(minHeight = if (c.minHeight == 0) 0 else c.minHeight + cut, maxHeight = c.maxHeight.plusCut()))
+        val cut = if (line.isSp) (line.toPx() / 2 - 8.sp.toPx()).roundToInt() else 0
+        fun Int.plusCut() = if (this == Constraints.Infinity) this else (this + cut).coerceAtLeast(0)
+        val p = measurable.measure(c.copy(minHeight = if (c.minHeight == 0) 0 else c.minHeight.plusCut(), maxHeight = c.maxHeight.plusCut()))
         layout(p.width, p.height - cut) { p.place(0, -cut) }
     }
 }
