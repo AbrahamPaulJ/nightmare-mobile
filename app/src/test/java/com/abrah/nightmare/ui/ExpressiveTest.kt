@@ -3,6 +3,7 @@ package com.abrah.nightmare.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
@@ -11,6 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +63,39 @@ class ExpressiveTest {
         fun h(tag: String): Dp = rule.onNodeWithTag(tag).getUnclippedBoundsInRoot().height
         val taller = parts.keys.filter { h("$it true") > h("$it false") + 0.5.dp }.map { "$it: ${h("$it false")} -> ${h("$it true")}" }
         assertEquals(emptyList<String>(), taller)
+    }
+
+    /** ⭐ A finger finds every control as easily as before: at least 48dp each way, with the switch off and on. */
+    @Test
+    fun everyControlKeepsA48dpTarget() {
+        val controls: Map<String, @Composable () -> Unit> = mapOf(
+            "chip" to { StudioFilterChip(false, {}, { Text("2x") }) },
+            "picked chip" to { StudioFilterChip(true, {}, { Text("2x") }) },
+            "suggestion" to { StudioSuggestionChip({}) { Text("long hair") } },
+            "icon chip" to { HintFilterChip(false, {}, "Brush", { Box(Modifier.size(18.dp)) }) },
+            "icon" to { HintIconButton({}, "Share") { Box(Modifier.size(24.dp)) } },
+            "filled icon" to { HintFilledIconButton({}, "Send") { Box(Modifier.size(24.dp)) } },
+            "button" to { StudioButton({}) { Text("Run") } },
+            "outlined" to { StudioOutlinedButton({}) { Text("OK") } },
+            "compact" to { StudioTextButton({}) { Text("OK") } },
+            "tonal" to { StudioTonalButton({}) { Text("Use") } },
+        )
+        rule.setContent {
+            Column {
+                for (on in listOf(false, true)) NightmareTheme(darkTheme = true, material3 = on) {
+                    for ((name, c) in controls) Box(Modifier.testTag("$name $on").padding(24.dp)) { c() }
+                }
+            }
+        }
+        rule.waitForIdle()
+        val small = mutableListOf<String>()
+        for (on in listOf(false, true)) for (name in controls.keys) {
+            val n = rule.onNode(hasClickAction() and hasAnyAncestor(hasTestTag("$name $on"))).fetchSemanticsNode()
+            val t = n.touchBoundsInRoot
+            val d = n.layoutInfo.density.density
+            if (t.width / d < 47.5f || t.height / d < 47.5f) small += "$name $on: ${t.width / d} x ${t.height / d}"
+        }
+        assertEquals(emptyList<String>(), small)
     }
 
     @Test
