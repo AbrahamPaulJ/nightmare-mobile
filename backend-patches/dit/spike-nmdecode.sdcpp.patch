@@ -17,10 +17,10 @@ index 22b26da..29661c2 100644
          return EXIT_SUCCESS;
 diff --git a/examples/cli/nmdecode.h b/examples/cli/nmdecode.h
 new file mode 100644
-index 0000000..961cf7a
+index 0000000..0d3fc24
 --- /dev/null
 +++ b/examples/cli/nmdecode.h
-@@ -0,0 +1,79 @@
+@@ -0,0 +1,85 @@
 +// nightmare, test builds only: `sd-cli nmdecode <encode|decode> <wan21|qwen21|flux1> <vae file> <in> <w> <h> <HTP0|CPU> <out> [times]`:
 +// one picture (planar RGB, raw f32 of -1 to 1, w x h) into a latent, or that latent through the full decoder. No diffusion model is needed.
 +#pragma once
@@ -30,6 +30,7 @@ index 0000000..961cf7a
 +#include "model/vae/auto_encoder_kl.hpp"
 +#include "model/vae/wan_vae.hpp"
 +#include "model_manager.h"
++#include "name_conversion.h"
 +
 +struct NmWan : WAN::WanVAERunner {
 +    using WAN::WanVAERunner::WanVAERunner;
@@ -90,6 +91,11 @@ index 0000000..961cf7a
 +    ModelLoader loader;
 +    const std::string P = "first_stage_model";
 +    if (kind == "flux1" ? !loader.init_from_file_and_convert_name(argv[4], "vae.", VERSION_FLUX) : !loader.init_from_file(argv[4], P + ".")) { printf("nmdecode: cannot read the file\n"); return 3; }
++    // every name once on this thread, as the engine does it before its loader's threads start: name_conversion.cpp fills its tables at first use without a lock, and
++    // four threads that came first together corrupted the heap (seen on the PC and on the S25)
++    for (SDVersion v : {loader.get_sd_version(), VERSION_WAN2, VERSION_QWEN_IMAGE_2_1, VERSION_FLUX}) {
++        for (const auto& e : loader.get_tensor_storage_map()) { convert_tensor_name(e.first, v); }
++    }
 +    const int times = argc > 10 ? atoi(argv[10]) : 1;
 +    const bool dec  = std::string(argv[2]) == "decode";
 +    auto manager    = std::make_shared<ModelManager>();
