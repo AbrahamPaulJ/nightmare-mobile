@@ -14,7 +14,7 @@ class Gh220UpscalerRouteTest {
     private fun caps(soc: String, arch: Int, vtcm: Int = 8) =
         DeviceProbe.Caps(arch = arch, vtcmMb = vtcm, measured = true, soc = soc, ramBytes = 8L shl 30)
 
-    private val int8 = mapOf(BackendProcess.W8A8_KEY to "1", BackendProcess.I8ONLY_KEY to "1")
+    private val int8 = mapOf(BackendProcess.W8A8_KEY to "1", BackendProcess.I8ONLY_KEY to "1", BackendProcess.CONV3D_I8_KEY to "0")
 
     @After
     fun reset() {

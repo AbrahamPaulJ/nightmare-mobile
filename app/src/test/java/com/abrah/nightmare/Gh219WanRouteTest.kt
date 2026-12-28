@@ -21,7 +21,7 @@ class Gh219WanRouteTest {
     private val two = listOf(ModelCatalog.WAN22, ModelCatalog.WAN22_FUN)
 
     /** The 8s chips' Wan launch: INT8 alone, Wan's Q4_1 weights on it, the TAE decode on the INT8 NPU ([BackendProcess.int8Decode]). */
-    private val i8Wan = mapOf(BackendProcess.W8A8_KEY to "1", BackendProcess.I8ONLY_KEY to "1", BackendProcess.W8A8_Q4_1_KEY to "1")
+    private val i8Wan = mapOf(BackendProcess.W8A8_KEY to "1", BackendProcess.I8ONLY_KEY to "1", BackendProcess.CONV3D_I8_KEY to "0", BackendProcess.W8A8_Q4_1_KEY to "1")
 
     /** The 8 Gen 2's experimental Wan launch: INT8 products beside a right fp16 HMX. */
     private val v73Wan = mapOf(BackendProcess.W8A8_KEY to "1", BackendProcess.W8A8_Q4_1_KEY to "1")

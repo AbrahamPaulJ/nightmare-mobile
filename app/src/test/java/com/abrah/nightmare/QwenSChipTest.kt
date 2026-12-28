@@ -82,7 +82,7 @@ class QwenSChipTest {
         for (c in sChips) {
             val env = BackendProcess.hmxEnv(turbo, c, "/x/${tae.name}")
             assertEquals(c.soc, mapOf(
-                BackendProcess.W8A8_KEY to "1", BackendProcess.I8ONLY_KEY to "1", "NM_DIT_TAESD" to "/x/${tae.name}",
+                BackendProcess.W8A8_KEY to "1", BackendProcess.I8ONLY_KEY to "1", BackendProcess.CONV3D_I8_KEY to "0", "NM_DIT_TAESD" to "/x/${tae.name}",
             ), env)
             assertFalse(BackendProcess.v73CpuVae(turbo, c, small = true))
         }

@@ -311,10 +311,10 @@ class NoHmxChipTest {
     @Test
     fun theSChipsLaunchOnInt8HmxUntilItsSelfTestFails() {
         val i8 = mapOf(
-            BackendProcess.W8A8_KEY to "1", BackendProcess.I8ONLY_KEY to "1", "NM_DIT_BACKEND" to BlankDiagnosis.CPU_VAE,
+            BackendProcess.W8A8_KEY to "1", BackendProcess.I8ONLY_KEY to "1", BackendProcess.CONV3D_I8_KEY to "0", "NM_DIT_BACKEND" to BlankDiagnosis.CPU_VAE,
         )
         // ⭐ The FLUX.2 decoder runs on the INT8 unit too (engine dit/178): nothing sends it to the CPU.
-        val i8All = mapOf(BackendProcess.W8A8_KEY to "1", BackendProcess.I8ONLY_KEY to "1")
+        val i8All = mapOf(BackendProcess.W8A8_KEY to "1", BackendProcess.I8ONLY_KEY to "1", BackendProcess.CONV3D_I8_KEY to "0")
         val off = mapOf(BackendProcess.NO_HMX_KEY to "0", "NM_DIT_BACKEND" to BlankDiagnosis.CPU_VAE)
         val anima = ModelCatalog.byId("anima_turbo_1_1")!!
         val moss = ModelCatalog.byId("moss_image")!!
@@ -372,7 +372,7 @@ class NoHmxChipTest {
         val z = BackendProcess.hmxEnv(zimage, caps("SM8635"), "/x/taef1.safetensors")
         assertEquals("/x/taef1.safetensors", z["NM_DIT_TAESD"])
         assertNull("the decode stays on the NPU", z["NM_DIT_BACKEND"])
-        assertEquals(mapOf("NM_DIT_BACKEND" to BlankDiagnosis.CPU_VAE), BackendProcess.hmxEnv(zimage, caps("SM8635")).filterKeys { it.startsWith("NM_") })
+        assertEquals(mapOf(BackendProcess.CONV3D_I8_KEY to "0", "NM_DIT_BACKEND" to BlankDiagnosis.CPU_VAE), BackendProcess.hmxEnv(zimage, caps("SM8635")).filterKeys { it.startsWith("NM_") })
         assertTrue("the 8 Gen 3 is left as it was", BackendProcess.hmxEnv(zimage, caps("SM8650"), "/x/t").isEmpty())
         assertEquals(DitGpu.TAEF1, DitGpu.int8Tae(zimage))
         assertNull(DitGpu.int8Tae(ModelCatalog.byId("moss_image")!!))

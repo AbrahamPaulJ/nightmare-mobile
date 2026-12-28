@@ -82,6 +82,15 @@ object BackendProcess {
     /** ⭐ Engine `dit/115`: HMX stays on but runs no fp16 kernel; flash attention, convolutions and the rest take HVX. */
     const val I8ONLY_KEY = "GGML_HEXAGON_HMX_I8ONLY"
 
+    /**
+     * ⭐ Engine `dit/302`: one frame of a 3D convolution (the full Wan and Qwen decoders, Wan's start picture) on the INT8 unit. ⚠ The engine has it ON
+     * unless "0", and only where [I8ONLY_KEY] is set, so the app says "0" there ([I8_UNIT]) until its pictures have been judged on a phone.
+     */
+    const val CONV3D_I8_KEY = "NM_CONV3D_I8"
+
+    /** ⚠ The one place that asks the DiT engine for the INT8 unit alone: never [I8ONLY_KEY] without [CONV3D_I8_KEY] (`Int8UnitTest`). */
+    internal val I8_UNIT = mapOf(I8ONLY_KEY to "1", CONV3D_I8_KEY to "0")
+
     /** ⭐ Engine `dit/211`: Q4_1 weights through INT8 HMX too. Wan alone sets it ([hmxEnv]). */
     const val W8A8_Q4_1_KEY = "GGML_HEXAGON_W8A8_Q4_1"
 
@@ -177,7 +186,7 @@ object BackendProcess {
         !spec.noHmxOn(caps) -> emptyMap()
         spec.i8HmxOn(caps) -> buildMap {
             put(W8A8_KEY, "1")
-            put(I8ONLY_KEY, "1")
+            putAll(I8_UNIT)
             // ⭐ Wan's 30 Q4_1 weights are 88 % of a step on HVX: 376 s of sampling without this, 27.5 with it (`docs/ENGINE-PERF.md` §6d).
             if (spec.family == Family.WAN) put(W8A8_Q4_1_KEY, "1")
             when {
@@ -198,7 +207,7 @@ object BackendProcess {
      */
     internal fun upscalerHmxEnv(caps: DeviceProbe.Caps): Map<String, String> = when {
         !caps.qualcomm || !caps.ditNoHmx || caps.arch < ModelCatalog.DIT_V73_MIN_ARCH -> emptyMap()
-        caps.ditI8Hmx -> mapOf(W8A8_KEY to "1", I8ONLY_KEY to "1")
+        caps.ditI8Hmx -> mapOf(W8A8_KEY to "1") + I8_UNIT
         else -> mapOf(NO_HMX_KEY to "0")
     }
 
