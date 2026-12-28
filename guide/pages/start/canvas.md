@@ -15,9 +15,8 @@ controls around it.
 | ☰ (menu) | Opens the sidebar. See below |
 | 💾 (save) | Save this flow under a name. It is pre-filled with the flow it came from. |
 | 🖼 (results) | Opens [Results](../reference/results.md), every picture you kept, the same as Results in the sidebar |
-| **View button** (e.g. **Default ⇄**) | The view you are in. Tap **⇄** for the next view (Chat, Default, Advanced, round again), or tap the name to pick one from a list. See below |
+| **View button** (e.g. **Default ⇄**) | The view you are in. Tap **⇄** for the next view (Chat, Default, Advanced, round again), or tap the name to pick one from a list. Hold the name to read what the view you are in is for. See below |
 | **Current model** | The model the flow renders with. Tap it to open Models |
-| **ⓘ** | What each of the three views is |
 
 ### Three views of one flow
 

@@ -67,7 +67,7 @@ class NarrowPhoneTest {
 
     private fun assertDrawn() {
         screen()
-        for (cd in listOf("save this flow", "Menu", "What the three views are")) {
+        for (cd in listOf("save this flow", "Menu", "Next view")) {
             val b = rule.onNodeWithContentDescription(cd).getBoundsInRoot()
             assertTrue("$cd squeezed to ${b.width}", b.width >= 24.dp)
         }

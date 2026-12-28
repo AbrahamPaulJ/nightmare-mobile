@@ -1341,7 +1341,6 @@
         <item quantity="other">새 메시지 %d개</item>
     </plurals>
     <string name="shell_menu">메뉴</string>
-    <string name="views_info_cd">세 가지 보기가 무엇인지</string>
     <string name="current_model">현재 모델</string>
     <string name="cd_zoom_lock">확대/축소 잠금</string>
     <string name="cd_zoom_unlock">확대/축소 잠금 해제</string>
@@ -1349,11 +1348,9 @@
     <string name="cd_pan_unlock">캔버스 이동 잠금 해제</string>
     <string name="views_next_cd">다음 보기</string>
     <string name="views_choose_cd">보기 고르기</string>
-    <string name="views_info_title">한 플로우의 세 가지 보기</string>
     <string name="views_info_chat">말로 그림을 부탁하세요. 직접 키를 가져다 쓰는 AI 모델이 플로우를 만들고, 실행하고, 결과를 여기에 보여 줍니다. 설정에서 켜거나 끌 수 있습니다.</string>
     <string name="views_info_default">한 번에 한 단계씩: 프롬프트, 그림 설정, 결과. 시작하기 쉬운 길.</string>
     <string name="views_info_advanced">플로우 전체를 연결된 상자로. 노드를 추가하고 연결해 직접 플로우를 만드세요.</string>
-    <string name="views_info_note">셋 다 같은 플로우를 보여 줍니다. 언제든 바꾸세요; 어느 보기에서든 실행됩니다.</string>
     <string name="drawer_current_flow">현재 플로우</string>
     <string name="drawer_model">모델</string>
     <string name="drawer_save_flow">플로우 저장</string>
@@ -1988,6 +1985,8 @@
     <string name="mb_tools_mask">마스크와 오려내기</string>
     <string name="mb_tools_prompt">그림에서 프롬프트</string>
     <string name="mb_section_tools">설치된 도구 (%1$d) · %2$s</string>
+    <string name="mb_sort_in_use">사용 중 먼저</string>
+    <string name="mb_sort_largest">큰 순</string>
     <string name="mb_family_free">설치하는 동안 약 %1$s GB의 여유 공간이 필요합니다.</string>
     <string name="music_flash_terms">내려받으면 그 라이선스와 허용 사용 정책에 동의하는 것입니다.</string>
     <string name="h3_terms">유럽연합, 영국, 한국, 미국에서 사용할 수 없습니다.</string>

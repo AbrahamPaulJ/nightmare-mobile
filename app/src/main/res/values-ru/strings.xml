@@ -1374,7 +1374,6 @@
         <item quantity="other">%d новых сообщения</item>
     </plurals>
     <string name="shell_menu">Меню</string>
-    <string name="views_info_cd">Что такое три вида</string>
     <string name="current_model">Текущая модель</string>
     <string name="cd_zoom_lock">Закрепить масштаб</string>
     <string name="cd_zoom_unlock">Открепить масштаб</string>
@@ -1382,11 +1381,9 @@
     <string name="cd_pan_unlock">Открепить холст</string>
     <string name="views_next_cd">Следующий вид</string>
     <string name="views_choose_cd">Выбрать вид</string>
-    <string name="views_info_title">Три вида одной схемы</string>
     <string name="views_info_chat">Просите картинки словами. ИИ-модель с вашим ключом собирает схему, запускает её и показывает результат здесь. Включается и выключается в настройках.</string>
     <string name="views_info_default">По одному шагу: промпт, затем настройки картинки, затем результат. Самый простой путь.</string>
     <string name="views_info_advanced">Вся схема соединёнными блоками. Добавляйте узлы, соединяйте их и собирайте свои схемы.</string>
-    <string name="views_info_note">Все три показывают одну и ту же схему. Переключайтесь когда угодно; «Запуск» работает в каждом.</string>
     <string name="drawer_current_flow">Текущая схема</string>
     <string name="drawer_model">Модель</string>
     <string name="drawer_save_flow">Сохранить схему</string>
@@ -2028,6 +2025,8 @@
     <string name="mb_tools_mask">Маски и вырезание</string>
     <string name="mb_tools_prompt">Промпт по картинке</string>
     <string name="mb_section_tools">Установленные инструменты (%1$d) · %2$s</string>
+    <string name="mb_sort_in_use">Сначала используемая</string>
+    <string name="mb_sort_largest">Сначала большие</string>
     <string name="mb_family_free">На время установки нужно около %1$s ГБ свободного места.</string>
     <string name="music_flash_terms">Загружая её, вы принимаете её лицензию и правила допустимого использования.</string>
     <string name="h3_terms">Не для использования в ЕС, Великобритании, Южной Корее и США.</string>

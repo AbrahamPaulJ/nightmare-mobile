@@ -12,6 +12,9 @@ models, upscalers and tools too.
 The list has three parts: **Installed** (the model in use first), **Available**, and, folded
 away at the bottom, **Not for this phone**: models your chip or RAM cannot run.
 
+To see what takes the most space, tap **In use first** beside **Installed** and pick **Largest first**. It sorts
+**Installed tools**, under the models, too.
+
 **All** has two more. **Recommended**, after Installed, is the best model of each kind for your
 phone's chip that you do not have yet: best quality, quick edits, anime, the smallest, SDXL and
 video, where the chip runs them. Tap **Why is this recommended?** on a card for what it is best at

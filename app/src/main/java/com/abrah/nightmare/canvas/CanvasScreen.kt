@@ -99,7 +99,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
@@ -1114,7 +1113,7 @@ fun CanvasScreen(
 
 /**
  * ⭐⭐⭐ The shell (the user's sidebar mock, 2026-10-09): ☰ · the brand · Save · Results, then the three VIEWS
- * as one segmented toggle with an ⓘ that says what each is. Models / Flows / Results, the flow's
+ * in one button; a hold on its name says what the current one is ([ViewSwitch]). Models / Flows / Results, the flow's
  * name, the model and RAM moved to the sidebar (`ui/ShellDrawer.kt`); RAM also sits beside the
  * seed. ⚠ It replaced a 3 × 2 tile grid and a status row (`docs/LEGACY.md` §9).
  * ⚠ The recipes' TOP clears this header (`Workflows.kt`): chrome and node positions go together.
@@ -1136,7 +1135,6 @@ private fun TopBar(
     /** ⭐ The build, beside the name (the user, 2026-10-09: "show version number in main page"). */
     version: String = "",
 ) {
-    var explaining by remember { mutableStateOf(false) }
     // ⭐⭐ The toggle lights on the TAP's frame; the view is switched on the next one — drawing a
     // whole view in the same frame held the highlight back (the user, 2026-10-08).
     // ⚠ The tap's own pick wins until the view has changed; otherwise the view itself. Never a
@@ -1177,12 +1175,6 @@ private fun TopBar(
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = if (sideways) 1 else 3,
                 overflow = TextOverflow.Ellipsis,
-            )
-        }
-        HintIconButton(onClick = { explaining = true }, hint = stringResource(R.string.views_info_cd)) {
-            Icon(
-                Icons.Outlined.Info, contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp),
             )
         }
     }
@@ -1244,7 +1236,6 @@ private fun TopBar(
             content = viewsAndModel,
         )
     }
-    if (explaining) ViewsInfoDialog { explaining = false }
 }
 
 /** ⚠ The brand's room in the one row a sideways phone has. */
@@ -1273,6 +1264,8 @@ internal fun belowChrome(runBar: androidx.compose.ui.unit.Dp): WindowInsets =
  * name gets the room the three-part toggle took. ⚠ Two targets in one pill, the user's call: the
  * ⇄ steps to the next view (Chat, Default, Advanced, round again); the icon and name open a menu
  * of all three. It replaced the segmented toggle (`docs/LEGACY.md` §9).
+ * ⭐ A hold on the name says what the current view is, as a hold on the ⇄ says what that does (the user, 2026-12-28). It was an
+ * ⓘ after the model's name, which read as the model's.
  */
 @Composable
 private fun ViewSwitch(
@@ -1301,11 +1294,22 @@ private fun ViewSwitch(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val choose = stringResource(R.string.views_choose_cd)
+            val name = stringResource(glyph(selected).second)
+            val about = rememberIconHint(stringResource(
+                when (selected) {
+                    com.abrah.nightmare.MainView.AGENT -> R.string.views_info_chat
+                    com.abrah.nightmare.MainView.NODES -> R.string.views_info_default
+                    else -> R.string.views_info_advanced
+                },
+            ))
             // ⭐ ONE width for every view (the user, 2026-10-14: "remain the same size"): every
             // view's icon and name are laid out in the same Box, the others invisible, so the
             // widest name in this locale sets it and the current one is centred in it.
             Box(
                 Modifier.fillMaxHeight()
+                    // ⚠ The hint is the button's description too: without its name first a screen reader would not say which view this is.
+                    .semantics { contentDescription = "$name. ${about.text}" }
+                    .iconHint(about)
                     .clickable(onClickLabel = choose) { menu = true }
                     .padding(start = 12.dp, end = 4.dp),
                 contentAlignment = Alignment.Center,
@@ -1324,6 +1328,7 @@ private fun ViewSwitch(
                         )
                     }
                 }
+                IconHintBubble(about)
             }
             val next = rememberIconHint(stringResource(R.string.views_next_cd))
             Box(

@@ -93,7 +93,10 @@ data class ToolRow(
     val runOn: com.abrah.nightmare.RunOn? = null,
     /** ⭐ The folder it shares with other rows, each saying the folder's whole size in [onDisk] (the IP-Adapters): [toolBytes] counts it once. */
     val sharedDisk: String? = null,
-)
+) {
+    /** ⭐ The size on its card, and what an installed tool is sorted by ([InstalledSort]). */
+    val shownBytes: Long get() = if (installed) onDisk else bytes
+}
 
 /**
  * ⚠ Pure: the line a music card adds to its text, or null: it runs on the processor here ([ToolRow.onCpu], [ToolRow.cpuOnly]), or not at
@@ -160,7 +163,7 @@ private fun MusicModelCard(
         title = row.label,
         detail = detail,
         installed = row.installed,
-        sizeBytes = if (row.installed) row.onDisk else row.bytes,
+        sizeBytes = row.shownBytes,
         busy = busy,
         progress = row.progress,
         partial = row.partial,
@@ -679,6 +682,7 @@ fun ModelsScreen(
     var mrjSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(MrjSort.NEWEST) }
     var showUnsupported by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         var showTools by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        var installedSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(InstalledSort.IN_USE) }
         var toolKind by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ToolKind.ALL) }
         val kinds = buildList {
             add(ModelKind.ALL)
@@ -1216,26 +1220,37 @@ fun ModelsScreen(
                         items(dlRows, key = { "d_" + it.spec.id }) { card(it, null) }
                         videoPart(null, dlWans)
                     }
-                    if (nIn > 0) {
-                        item { SectionHeader(stringResource(R.string.mb_section_installed, nIn)) }
-                        items(sec.installed, key = { "i_" + it.spec.id }) { card(it, null) }
-                        videoPart(neoIn, wansIn)
-                    }
-                    // ⭐ The tools on this phone, closed under Installed (the user, 2026-12-28: "people will delete models and the
-                    // tools stay behind"). ⚠ Outside the block above: with every model gone they are all that is left.
-                    // ⭐ …and the upscalers and LivePortrait: they keep their own tabs, and left on the phone nobody saw them here.
                     val toolsIn = if (!allVideo) emptyList() else installedTools(toolCards()) + faceCards().filter { it.installed } +
                         upscalers.filter { it.installed }.map { u ->
                             ModelHit(upscalerNames[u.spec.id] ?: u.spec.label, "", true, onDisk = u.onDisk) { upscalerItems(listOf(u)) }
                         }
+                    // ⭐ One sort for both (the user, 2026-12-28), on the first of their headers and only where there is something to sort.
+                    val sorter: (@Composable () -> Unit)? = if (nIn < 2 && toolsIn.size < 2) null else ({
+                        PillMenu(InstalledSort.entries, installedSort, { stringResource(it.label) }) { installedSort = it }
+                    })
+                    if (nIn > 0) {
+                        item { SectionHeader(stringResource(R.string.mb_section_installed, nIn), trailing = sorter) }
+                        // ⚠ The checkpoints and the video models are one list by size, each still drawn as its own card.
+                        val cards = buildList<Pair<Long, androidx.compose.foundation.lazy.LazyListScope.() -> Unit>> {
+                            for (row in sec.installed) add((row.shownBytes() ?: 0L) to { item(key = "i_" + row.spec.id) { card(row, null) } })
+                            if (neoIn != null) add(neoIn.installedBytes to { videoPart(neoIn, emptyList()) })
+                            for (wan in wansIn) add(wan.onDisk to { videoPart(null, listOf(wan)) })
+                        }
+                        for ((_, show) in installedSort.of(cards) { it.first }) show(this)
+                    }
+                    // ⭐ The tools on this phone, closed under Installed (the user, 2026-12-28: "people will delete models and the
+                    // tools stay behind"). ⚠ Outside the block above: with every model gone they are all that is left.
+                    // ⭐ …and the upscalers and LivePortrait: they keep their own tabs, and left on the phone nobody saw them here.
                     if (toolsIn.isNotEmpty()) {
                         item {
                             SectionHeader(
                                 stringResource(R.string.mb_section_tools, toolsIn.size, addonSize(toolBytes(toolsIn))),
                                 collapsed = !showTools,
-                            ) { showTools = !showTools }
+                                onToggle = { showTools = !showTools },
+                                trailing = sorter.takeIf { nIn == 0 },
+                            )
                         }
-                        if (showTools) toolsIn.forEach { it.show(this) }
+                        if (showTools) installedSort.of(toolsIn) { it.shownBytes() }.forEach { it.show(this) }
                     }
                     if (rec.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.mb_section_recommended)) }
@@ -1936,7 +1951,7 @@ internal fun ToolCard(
         title = row.label,
         detail = detail,
         installed = row.installed,
-        sizeBytes = if (row.installed) row.onDisk else row.bytes,
+        sizeBytes = row.shownBytes,
         busy = busy,
         progress = row.progress,
         onCancel = onCancel,

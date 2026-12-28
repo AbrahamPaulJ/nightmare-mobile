@@ -39,8 +39,7 @@ import com.abrah.nightmare.ui.NoteTextStyle
  */
 
 /**
- * ⭐ The Mode ⓘ (the user's call, 2026-10-15): which mode to use when. The views ⓘ's layout
- * (`ViewsInfoDialog`): a title, one name + sentence per choice, a note.
+ * ⭐ The Mode ⓘ (the user's call, 2026-10-15): which mode to use when: a title, one name + sentence per choice, a note.
  */
 @Composable
 internal fun MotionModeInfo(onDismiss: () -> Unit) {

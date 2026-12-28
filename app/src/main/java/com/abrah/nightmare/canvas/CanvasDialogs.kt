@@ -97,7 +97,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
@@ -122,39 +121,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 
-// The canvas screen's dialogs: save, views, delete nodes, model swap, stop run. Split out of
+// The canvas screen's dialogs: save, delete nodes, model swap, stop run. Split out of
 // CanvasScreen.kt along top-level declarations (1.6.350).
-
-/** ⭐ The ⓘ beside the views: what Chat, Default and Advanced each are. */
-@Composable
-internal fun ViewsInfoDialog(onDismiss: () -> Unit) {
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { com.abrah.nightmare.ui.StudioButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
-        title = { Text(stringResource(R.string.views_info_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                for ((icon, name, body) in listOf(
-                    Triple(com.abrah.nightmare.ui.NodesIcon, R.string.view_nodes, R.string.views_info_default),
-                    Triple(com.abrah.nightmare.ui.GraphIcon, R.string.view_graph, R.string.views_info_advanced),
-                    // ⚠ Chat last: it is optional (Settings), the other two are the app (the user's call, 2026-10-16).
-                    Triple(com.abrah.nightmare.ui.AgentIcon, R.string.agent_title, R.string.views_info_chat),
-                )) {
-                    Row(verticalAlignment = Alignment.Top) {
-                        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp).size(20.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(stringResource(name), style = MaterialTheme.typography.titleSmall)
-                            Text(stringResource(body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                Text(stringResource(R.string.views_info_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
-    )
-}
-
 
 /**
  * Name it, with the name it already has.

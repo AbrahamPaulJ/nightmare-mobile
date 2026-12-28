@@ -87,6 +87,28 @@ class WorkflowStoreTest {
         assertNotNull(s.validName("流程/../x"))
     }
 
+    /** ⚠ A replace the disk refuses for a moment is tried again; one it keeps refusing leaves the flow that was there, whole. */
+    @Test
+    fun aRefusedReplaceNeverCostsTheFlowThatWasThere() {
+        val dir = tmp.newFolder("refused")
+        val s = WorkflowStore(dir)
+        s.save("current", graph, types)
+        val before = s.file("current").readText()
+        val move = s.replace
+        val changed = graph.moved("output", Pt(77f, 88f))
+
+        s.replace = { _, _ -> throw java.io.IOException("in use") }
+        assertTrue("the save says that it failed", runCatching { s.save("current", changed, types) }.exceptionOrNull() is java.io.IOException)
+        assertEquals("the old flow, whole", before, s.file("current").readText())
+        assertEquals("nothing half-made beside it", listOf("current.json"), dir.list()!!.toList())
+
+        var refused = 0
+        s.replace = { from, to -> if (refused++ < 2) throw java.io.IOException("in use") else move(from, to) }
+        s.save("current", changed, types)
+        assertEquals(Pt(77f, 88f), s.load("current")!!.workflow.positions["output"])
+        assertEquals(listOf("current.json"), dir.list()!!.toList())
+    }
+
     /** ⭐ Every recommended workflow must actually open. */
     @Test
     fun everyRecipeBuildsAndRoundTrips() {

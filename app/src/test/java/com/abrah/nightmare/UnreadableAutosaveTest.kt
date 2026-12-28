@@ -112,6 +112,7 @@ class UnreadableAutosaveTest {
         // ⚠ Watched by its length and read once it has changed: a file held open cannot be replaced on Windows, where
         // these tests also run, and a save that met this test's own read would be lost.
         until { autosave.length() != held.length.toLong() }
+        until { savedPrompt() == "typed while it was read" }
         assertEquals("the control: the waiting edit was saved over the file", "typed while it was read", savedPrompt())
         assertTrue(copy.isFile)
         assertEquals(held, copy.readText())

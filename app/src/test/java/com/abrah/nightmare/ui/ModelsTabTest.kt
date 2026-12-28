@@ -184,6 +184,38 @@ open class ModelsTabTest {
         rule.onAllNodesWithText("Pose Detector (MoveNet)").assertCountEquals(0)
     }
 
+    private fun top(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
+
+    /** ⭐ The user, 2026-12-28: one choice sorts the models, video models among them, and the tools under them, largest first. */
+    @Test
+    fun installedModelsAndToolsBySize() {
+        val (a, b) = ModelCatalog.all.filter { it.builds.isNotEmpty() && it.family == Family.ANIMA_DIT }.take(2)
+        models(
+            rows = listOf(video(a, here = true).copy(selected = true, onDisk = 1L shl 30), video(b, here = true).copy(onDisk = 3L shl 30)),
+            wans = listOf(video(ModelCatalog.WAN22_FUN, here = true).copy(onDisk = 2L shl 30)), here = true,
+        )
+        val video = ModelCatalog.WAN22_FUN.label
+        assertEquals("the one in use first, video after the others", listOf(a.label, b.label, video), listOf(a.label, b.label, video).sortedBy { top(it) })
+        capture("models-tab-sort")
+        rule.onNodeWithText("In use first").performClick()
+        rule.onNodeWithText("Largest first").performClick()
+        assertEquals(listOf(b.label, video, a.label), listOf(a.label, b.label, video).sortedBy { top(it) })
+        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Installed tools (2) · 366 MB"))
+        rule.onNodeWithText("Installed tools (2) · 366 MB").performClick()
+        rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Pose Detector (MoveNet)"))
+        assertEquals(true, top("Canny ControlNet") < top("Pose Detector (MoveNet)"))
+        capture("models-tab-sort-largest")
+    }
+
+    /** ⚠ With one model and one tool there is nothing to sort; with no model the choice is on the tools' own header. */
+    @Test
+    fun theSortIsThereWhenThereIsSomethingToSort() {
+        val row = video(ModelCatalog.all.first { it.builds.isNotEmpty() }, here = true)
+        models(rows = listOf(row))
+        rule.onNodeWithText("Installed (1)").assertExists()
+        rule.onAllNodesWithText("In use first").assertCountEquals(0)
+    }
+
     /** C: a search and a family's page are about something else: the row is on neither. */
     @Test
     fun aSearchAndAFamilysPageDoNotShowTheRow() {
@@ -222,6 +254,8 @@ open class ModelsTabTest {
         models(rows = listOf(video(ModelCatalog.all.first { it.builds.isNotEmpty() })), here = true)
         rule.onAllNodesWithText("Installed (", substring = true).assertCountEquals(0)
         rule.onNodeWithText("Installed tools (2) · 366 MB").assertExists()
+        rule.onNodeWithText("In use first").assertExists()
+        capture("models-tab-sort-tools-only")
     }
 
     /** ⚠ The control: no tool on the phone, no row. */

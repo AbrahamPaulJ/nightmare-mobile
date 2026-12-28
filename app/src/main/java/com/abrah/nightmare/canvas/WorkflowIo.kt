@@ -401,19 +401,31 @@ class WorkflowStore(private val dir: File) {
         // caller conflates saves now, but a temp file named after its content's
         // destination is a trap regardless of who calls it.
         val tmp = File(dir, "$name.json.${Thread.currentThread().id}.${System.nanoTime()}.tmp")
-        tmp.writeText(workflow.toJson(types, view))
-        val dest = file(name)
-        // ⚠⚠ ONE atomic replace, no `dest.delete()` first: that left a window in which the autosave did not
-        // exist at all, and a process death inside it lost the canvas the temp file was there to protect.
         try {
-            java.nio.file.Files.move(
-                tmp.toPath(), dest.toPath(),
-                java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-            )
-        } catch (e: java.io.IOException) {
-            tmp.copyTo(dest, overwrite = true)
+            tmp.writeText(workflow.toJson(types, view))
+            // ⚠⚠ ONE atomic replace, no `dest.delete()` first: that left a window in which the autosave did not
+            // exist at all, and a process death inside it lost the canvas the temp file was there to protect.
+            // ⚠ A replace that is refused is tried again, then the save FAILS and the old file stays whole. It fell back to a
+            // copy over it, which is a delete and a write: the same window (Windows refuses while anybody reads the file).
+            for (wait in REPLACE_WAITS_MS) {
+                try {
+                    return replace(tmp, file(name))
+                } catch (e: java.io.IOException) {
+                    Thread.sleep(wait)
+                }
+            }
+            replace(tmp, file(name))
+        } finally {
             tmp.delete()
         }
+    }
+
+    /** ⚠ A var for a test only: a replace the disk refuses. */
+    internal var replace: (File, File) -> Unit = { from, to ->
+        java.nio.file.Files.move(
+            from.toPath(), to.toPath(),
+            java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+        )
     }
 
     /**
@@ -524,6 +536,9 @@ class WorkflowStore(private val dir: File) {
         return copy
     }
 }
+
+/** ⚠ Short: a save can run as the app goes to the background. */
+private val REPLACE_WAITS_MS = longArrayOf(10, 20, 40, 80)
 
 /** One of the user's saved graphs, for the Workflows list. */
 data class SavedWorkflow(val name: String, val savedAt: Long)

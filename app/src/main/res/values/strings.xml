@@ -1377,7 +1377,6 @@
         <item quantity="other">%d new messages</item>
     </plurals>
     <string name="shell_menu">Menu</string>
-    <string name="views_info_cd">What the three views are</string>
     <string name="current_model">Current model</string>
     <string name="cd_zoom_lock">Lock the zoom</string>
     <string name="cd_zoom_unlock">Unlock the zoom</string>
@@ -1385,11 +1384,9 @@
     <string name="cd_pan_unlock">Unlock moving the canvas</string>
     <string name="views_next_cd">Next view</string>
     <string name="views_choose_cd">Choose a view</string>
-    <string name="views_info_title">Three views of one flow</string>
     <string name="views_info_chat">Ask for pictures in words. An AI model you bring your own key for builds the flow, runs it and shows the result here. Turn it on or off in Settings.</string>
     <string name="views_info_default">One step at a time: the prompt, then the picture settings, then the result. The easy way in.</string>
     <string name="views_info_advanced">The whole flow as connected boxes. Add nodes, wire them and build flows of your own.</string>
-    <string name="views_info_note">All three show the same flow. Switch at any time; Run works in each.</string>
     <string name="drawer_current_flow">Current flow</string>
     <string name="drawer_model">Model</string>
     <string name="drawer_save_flow">Save flow</string>
@@ -2028,6 +2025,8 @@
     <string name="mb_tools_mask">Masks and cutouts</string>
     <string name="mb_tools_prompt">Prompt from a picture</string>
     <string name="mb_section_tools">Installed tools (%1$d) · %2$s</string>
+    <string name="mb_sort_in_use">In use first</string>
+    <string name="mb_sort_largest">Largest first</string>
     <string name="mb_family_free">Needs about %1$s GB free while it installs.</string>
     <string name="music_flash_terms">Downloading it means accepting its licence and Acceptable Use Policy.</string>
     <string name="h3_terms">Not for use in the EU, the UK, South Korea or the US.</string>

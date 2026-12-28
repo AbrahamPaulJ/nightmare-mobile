@@ -28,6 +28,16 @@ class ToolKindsTest {
         assertEquals(912L shl 20, toolBytes(tools))
     }
 
+    /** ⭐ Largest first by the size its card says: a stopped download's card says the whole file. The list as it was is the other choice. */
+    @Test
+    fun installedToolsBySize() {
+        val half = ModelHit("half", "", false, tool = ToolKind.PROMPT to ToolRow("half", 50L shl 20, false, onDisk = 1L shl 20, partial = true)) {}
+        val face = ModelHit("LivePortrait", "", true, onDisk = 500L shl 20) {}
+        val tools = listOf(hit("small", ToolKind.MASK, 5), half, hit("big", ToolKind.POST, 900), face, hit("small too", ToolKind.MASK, 5))
+        assertEquals(listOf("big", "LivePortrait", "half", "small", "small too"), InstalledSort.LARGEST.of(tools) { it.shownBytes() }.map { it.name })
+        assertEquals(tools, InstalledSort.IN_USE.of(tools) { it.shownBytes() })
+    }
+
     /** ⭐ A stopped download takes space too, and says Incomplete on its card. */
     @Test
     fun whatTakesSpaceIsListed() {

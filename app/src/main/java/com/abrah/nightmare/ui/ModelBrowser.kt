@@ -194,6 +194,24 @@ internal fun toolsOf(tools: List<ModelHit>, kind: ToolKind): List<ModelHit> = to
 internal fun installedTools(tools: List<ModelHit>): List<ModelHit> =
     tools.filter { h -> h.tool?.second?.let { it.installed || (it.partial && it.progress == null) } == true }
 
+/** ⭐ How the installed models and tools are listed (the user, 2026-12-28); [IN_USE] is the list as it was: the model in use, then the catalogue's order. */
+internal enum class InstalledSort(val label: Int) { IN_USE(R.string.mb_sort_in_use), LARGEST(R.string.mb_sort_largest) }
+
+/** ⭐ [items] as [sort] lists them, by the size each one's card SAYS; equal ones keep their order. */
+internal fun <T> InstalledSort.of(items: List<T>, shown: (T) -> Long): List<T> =
+    if (this == InstalledSort.LARGEST) items.sortedByDescending(shown) else items
+
+/** ⭐ The size on its card, what an installed one is sorted by. */
+internal fun ModelHit.shownBytes(): Long = tool?.second?.shownBytes ?: onDisk
+
+/** ⭐ The size on the card of a checkpoint: what it takes, or what a download brings. Null where there is neither. */
+internal fun ModelRow.shownBytes(): Long? = when {
+    installed -> onDisk
+    // ⚠ An import Repair cannot help has no size to download.
+    partial && (!spec.isCustom || repairable) -> fetchBytes
+    else -> build?.bytes
+}
+
 /** ⚠ What they take together. The IP-Adapters share one folder and each row holds its whole size ([ToolRow.sharedDisk]): counted once. */
 internal fun toolBytes(tools: List<ModelHit>): Long {
     val rows = tools.mapNotNull { it.tool?.second }
@@ -582,7 +600,13 @@ private fun BrowserMenu(label: String, rows: @Composable (close: () -> Unit) -> 
 }
 
 @Composable
-internal fun SectionHeader(text: String, collapsed: Boolean? = null, onToggle: (() -> Unit)? = null) {
+internal fun SectionHeader(
+    text: String,
+    collapsed: Boolean? = null,
+    onToggle: (() -> Unit)? = null,
+    /** ⭐ What the section has of its own, right of its name (the installed models' sort). */
+    trailing: (@Composable () -> Unit)? = null,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -598,6 +622,7 @@ internal fun SectionHeader(text: String, collapsed: Boolean? = null, onToggle: (
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
+        trailing?.invoke()
         if (collapsed != null) {
             Icon(
                 if (collapsed) Icons.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown,
@@ -854,13 +879,7 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
         (spec.isCustom || row.partial) && row.progress == null -> MaterialTheme.colorScheme.error to stringResource(R.string.mb_status_incomplete)
         else -> MaterialTheme.colorScheme.onSurfaceVariant to stringResource(R.string.mb_status_not_installed)
     }
-    val size = when {
-        row.installed -> gb2(row.onDisk)
-        // ⚠ An import Repair cannot help has no size to download.
-        row.partial && (!spec.isCustom || row.repairable) -> gb2(row.fetchBytes)
-        row.build != null -> gb2(row.build.bytes)
-        else -> null
-    }
+    val size = row.shownBytes()?.let(::gb2)
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!spec.isCustom && chip != null) {
