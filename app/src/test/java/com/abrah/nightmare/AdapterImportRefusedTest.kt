@@ -52,7 +52,7 @@ class AdapterImportRefusedTest {
             override fun onCreate() = true
             override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) =
                 if (size == null) MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME)).apply { addRow(arrayOf(name)) }
-                else MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { addRow(arrayOf(name, size)) }
+                else MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { addRow(arrayOf<Any?>(name, size)) }
             override fun openFile(u: Uri, mode: String) = ParcelFileDescriptor.open(picked, ParcelFileDescriptor.MODE_READ_ONLY)
             override fun getType(u: Uri): String? = null
             override fun insert(u: Uri, v: ContentValues?): Uri? = null

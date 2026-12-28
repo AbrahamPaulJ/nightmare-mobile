@@ -2,6 +2,7 @@ package com.abrah.nightmare.canvas
 
 import com.abrah.nightmare.ui.HintIconButton
 import com.abrah.nightmare.ui.HintFilledIconButton
+import com.abrah.nightmare.ui.StudioTextField
 import com.abrah.nightmare.ui.studio
 import com.abrah.nightmare.ui.StudioTextButton
 import com.abrah.nightmare.ui.StudioButton
@@ -61,7 +62,6 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Text
@@ -942,7 +942,7 @@ private fun RenameField(
     // with no keyboard.
     LaunchedEffect(Unit) { focus.requestFocus() }
     var refused by remember(nodeId) { mutableStateOf<Int?>(null) }
-    OutlinedTextField(
+    StudioTextField(
         value = value,
         onValueChange = {
             // ⚠ The text's change, not the cursor's: a tap in the field to fix the name keeps the reason in view.
@@ -3000,7 +3000,7 @@ internal fun NodeInspectorBody(
                 val place = remember(nodeId, w.name) {
                     Modifier.fillMaxWidth().focusRequester(fieldFocus).onFocusChanged { proseFocused = it.isFocused }
                 }
-                OutlinedTextField(
+                StudioTextField(
                     value = seeded.value,
                     onValueChange = typed,
                     readOnly = why != null,
@@ -3080,7 +3080,7 @@ internal fun NodeInspectorBody(
             // time"). ⚠ Only while focused: an empty unfocused box draws its label inside, no 0.
             var seedFocused by remember(nodeId, w.name) { mutableStateOf(false) }
             val seedZero = w.name == "seed" && current == "0" && why == null && seedFocused
-            OutlinedTextField(
+            StudioTextField(
                 // ⚠ The manifest default when the graph carries nothing, so
                 // the field shows what the node will actually RUN with
                 // rather than an empty box that means "0.5".
@@ -3280,7 +3280,7 @@ internal fun PromptPrefixRow(spec: com.abrah.nightmare.ModelSpec) {
     // ⚠ One line, its explanation only while it is being typed in: a full box with two lines of hint above every prompt
     // pushed the prompt itself down the page.
     var focused by remember { mutableStateOf(false) }
-    OutlinedTextField(
+    StudioTextField(
         value = text,
         onValueChange = {
             text = it

@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -40,8 +41,9 @@ class DiagnosePictureTest {
     private fun offer(ms: Long? = 41_000, onStart: (Depth) -> Unit = {}) =
         DiagnoseOffer(mapOf(Depth.SPEED to 1, Depth.QUICK to 5, Depth.FULL to 18), ms, onStart)
 
-    private fun shoot(name: String, dark: Boolean) = captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
-        NightmareTheme(darkTheme = dark) { Surface { DiagnosePictureContent(offer(), Depth.QUICK, Modifier.padding(16.dp)) {} } }
+    private fun shoot(name: String, dark: Boolean) {
+        rule.setContent { NightmareTheme(darkTheme = dark) { Surface { DiagnosePictureContent(offer(), Depth.QUICK, Modifier.padding(16.dp)) {} } } }
+        rule.onRoot().captureRoboImage(com.abrah.nightmare.goldenPath(this, name))
     }
 
     @Test

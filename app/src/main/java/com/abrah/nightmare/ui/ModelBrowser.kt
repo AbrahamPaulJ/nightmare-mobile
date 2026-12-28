@@ -40,10 +40,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -444,7 +442,7 @@ internal fun SearchBox(
     /** ⭐ Enter — the LoRA browser searches at once instead of waiting out its debounce. */
     onSubmit: (() -> Unit)? = null,
 ) {
-    OutlinedTextField(
+    StudioTextField(
         value = query,
         onValueChange = onQuery,
         modifier = modifier.fillMaxWidth(),
@@ -474,10 +472,12 @@ internal fun SearchBox(
 @Composable
 internal fun Badge(text: String, color: Color? = null) {
     val c = color ?: MaterialTheme.colorScheme.onSurfaceVariant
+    val scheme = MaterialTheme.colorScheme
+    val onTint = if (color != null && LocalMaterial3.current) remember(color, scheme) { scheme.readableOnTint(color) } else c
     Text(
         text,
         style = MaterialTheme.typography.labelMedium,
-        color = c,
+        color = onTint,
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
             .background(if (color != null) c.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHighest)
@@ -748,9 +748,9 @@ internal fun ModelCardV2(
             ) { onInstall(row.updateSpec ?: spec) }
             row.progress?.let { p ->
                 if (p.total > 0) {
-                    LinearProgressIndicator(progress = { p.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp))
+                    StudioLinearProgress({ p.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp))
                 } else {
-                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp))
+                    StudioLinearProgress(null, Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp))
                 }
                 val phase = com.abrah.nightmare.phaseText(androidx.compose.ui.platform.LocalContext.current, p.phase)
                 Text(
@@ -1197,9 +1197,9 @@ internal fun AddonCard(
             if (update != null && installed && progress == null) UpdateRow(update, queued, enabled = !busy || queueable, onUpdate)
             progress?.let { p ->
                 if (p.total > 0) {
-                    LinearProgressIndicator(progress = { p.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp))
+                    StudioLinearProgress({ p.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp))
                 } else {
-                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp))
+                    StudioLinearProgress(null, Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp))
                 }
                 val phase = com.abrah.nightmare.phaseText(androidx.compose.ui.platform.LocalContext.current, p.phase)
                 Text(

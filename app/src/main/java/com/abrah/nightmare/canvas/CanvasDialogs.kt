@@ -6,6 +6,7 @@ import com.abrah.nightmare.ui.StudioTextButton
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.border
 import androidx.compose.runtime.rememberCoroutineScope
+import com.abrah.nightmare.ui.StudioTextField
 import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.height
@@ -48,7 +49,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -179,7 +179,7 @@ internal fun SaveWorkflowDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
+                StudioTextField(
                     value = field,
                     onValueChange = { field = it },
                     label = { Text(stringResource(R.string.name)) },

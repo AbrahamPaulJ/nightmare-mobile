@@ -188,7 +188,6 @@ fun ShellDrawer(
                         StudioOutlinedButton(
                             onClick = go(onSaveFlow),
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.5.dp, MaterialTheme.studio.accentText),
                         ) {
                             Icon(SaveIcon, contentDescription = null, modifier = Modifier.size(18.dp))

@@ -17,7 +17,6 @@ import com.abrah.nightmare.NODE_TYPES
 import com.abrah.nightmare.SdSampler
 import com.abrah.nightmare.goldenPath
 import com.abrah.nightmare.ui.NightmareTheme
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -68,7 +67,7 @@ class MadeForTest {
         assertNull("an import", madeFor(ModelCatalog.byId(MossModes.FOUR)!!.copy(isCustom = true), "steps", "9"))
     }
 
-    private fun picture(name: String, scale: Float = 1f) = captureRoboImage(filePath = goldenPath(this, name)) {
+    private fun picture(name: String, scale: Float = 1f) = com.abrah.nightmare.drawGolden(filePath = goldenPath(this, name)) {
         val d = LocalDensity.current
         CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) { NightmareTheme { Surface {
             Column(Modifier.padding(16.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {

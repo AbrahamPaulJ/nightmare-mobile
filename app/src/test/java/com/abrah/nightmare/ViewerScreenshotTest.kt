@@ -34,7 +34,7 @@ class ViewerScreenshotTest {
             id = "r1", savedAt = 0L, seed = "186592889", model = "Illustrious XL", prompt = "a lighthouse",
             width = 768, height = 1024,
         )
-        captureRoboImage(filePath = goldenPath(this, "viewer-result")) {
+        rule.setContent {
             NightmareTheme(darkTheme = true) {
                 androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Black) {
                     ResultViewer(
@@ -45,6 +45,7 @@ class ViewerScreenshotTest {
                 }
             }
         }
+        rule.onRoot().captureRoboImage(goldenPath(this, "viewer-result"))
     }
 
     @get:org.junit.Rule(order = FastIdle.OUTER)

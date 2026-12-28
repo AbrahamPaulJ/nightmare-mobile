@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.abrah.nightmare.R
+import com.abrah.nightmare.ui.StudioTextField
 
 /**
  * ⭐ A long prompt in the whole screen (Saved #8030-8033, the user 2026-11-14), like a chat app's expand button on its
@@ -76,7 +76,7 @@ private fun PromptFullScreen(label: String, text: String, onDone: (String) -> Un
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(label, style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(
+                StudioTextField(
                     value = value,
                     onValueChange = { value = it },
                     modifier = Modifier.weight(1f).fillMaxWidth().focusRequester(focus),

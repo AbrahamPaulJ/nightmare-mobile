@@ -12,6 +12,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -242,8 +245,8 @@ fun NightmareTheme(
     val wallpaper = (accent == Prefs.Accent.WALLPAPER || material3) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val p = paletteOf(accent)
     val scheme = when {
-        wallpaper && !darkTheme -> dynamicLightColorScheme(context)
-        wallpaper -> dynamicDarkColorScheme(context).let { if (black) it.blacked(NeutralBlack) else it }
+        wallpaper && !darkTheme -> dynamicLightColorScheme(context).withReadableContainer()
+        wallpaper -> dynamicDarkColorScheme(context).let { if (black) it.blacked(NeutralBlack) else it }.withReadableContainer()
         !darkTheme -> lightScheme(p)
         black -> darkScheme(p).blacked(p)
         else -> darkScheme(p)
@@ -267,7 +270,9 @@ fun NightmareTheme(
     MaterialTheme(
         colorScheme = scheme,
         // ⭐ Material 3 style: Material's defaults, the system typeface (Roboto, or the phone maker's) and its shapes.
-        typography = if (material3) Typography() else InterTypography,
+        // ⭐ TG-081: Expressive's springs and its emphasized headings; off, Material's standard motion, as before.
+        motionScheme = if (material3) androidx.compose.material3.MotionScheme.expressive() else androidx.compose.material3.MotionScheme.standard(),
+        typography = if (material3) expressiveTypography() else InterTypography,
         shapes = if (material3) androidx.compose.material3.Shapes() else StudioShapes,
     ) {
         androidx.compose.runtime.CompositionLocalProvider(
@@ -276,6 +281,29 @@ fun NightmareTheme(
             content = content,
         )
     }
+}
+
+/**
+ * ⚠ With Android's contrast set higher, the wallpaper's `secondaryContainer` is a mid grey made for its own text colour only.
+ * The card of the model in use carries ordinary text (1.9:1 on it), so the fill is the highest surface then.
+ */
+internal fun androidx.compose.material3.ColorScheme.withReadableContainer(): androidx.compose.material3.ColorScheme =
+    if (contrast(onSurface, secondaryContainer) >= 4.5f && contrast(onSurfaceVariant, secondaryContainer) >= 4.5f) this
+    else copy(secondaryContainer = surfaceContainerHighest, onSecondaryContainer = onSurface)
+
+/**
+ * ⭐ A badge's text on its own 16 % tint: the same hue, moved towards the text colour until it reads on every card a badge sits on.
+ * The family colours are fixed and the wallpaper's cards are not (1.0 to 3.6:1 before). Only with the Material 3 style on.
+ */
+internal fun androidx.compose.material3.ColorScheme.readableOnTint(c: Color): Color {
+    val fills = listOf(surfaceContainer, surfaceVariant, secondaryContainer).map { c.copy(alpha = 0.16f).compositeOver(it) }
+    return (0..19).map { lerp(c, onSurface, it / 20f) }.firstOrNull { t -> fills.all { contrast(t, it) >= 4.5f } } ?: onSurface
+}
+
+/** WCAG's ratio, 1 to 21; text needs 4.5. */
+internal fun contrast(a: Color, b: Color): Float {
+    val (hi, lo) = listOf(a.luminance(), b.luminance()).sortedDescending()
+    return (hi + 0.05f) / (lo + 0.05f)
 }
 
 internal fun paletteOf(a: Prefs.Accent): AccentPalette = when (a) {

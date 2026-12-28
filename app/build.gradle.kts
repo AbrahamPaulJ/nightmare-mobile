@@ -4,7 +4,6 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("io.github.takahirom.roborazzi")
 }
@@ -35,9 +34,10 @@ val keystoreProps = Properties().apply {
 
 android {
     namespace = "com.abrah.nightmare"
-    // ⚠ Not 37 like the target: AGP 8.7.3 cannot find platforms;android-37.0 and the first that can, 9.1.1, brings Gradle 9 and a
-    // new Kotlin and R8 (measured 2026-12-19). It changes nothing on the phone; a newer constant is written as a literal.
-    compileSdk = 35
+    // Compose 1.13 refuses anything under 37.1 (measured 2026-12-28). It changes nothing on the phone.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.abrah.nightmare"
@@ -171,7 +171,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
 
     buildFeatures {
         compose = true
@@ -207,13 +206,15 @@ android {
     }
 }
 
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+
 dependencies {
     // Ã¢Å¡Â  Compose BOM 2024.10.01 gives material3 1.3.1, which is NOT Material 3
     // Expressive (needs 1.4+). Pinned here anyway because this exact set is
     // already in the Gradle cache, so the first build proves the scaffold rather
     // than dependency resolution. The Expressive bump is a separate, isolated
     // change -- see docs/UI.md section 1.
-    implementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    implementation(platform("androidx.compose:compose-bom:2026.11.01"))
     // ⭐ Prompt translation (Russian/Chinese → English) — Foxlet, built FROM SOURCE
     // into app/libs by tools/build_foxlet.sh and gitignored like jniLibs
     // (docs/TRANSLATE.md). A local AAR carries no dependency metadata, so its
@@ -224,6 +225,8 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
+    // material3 brought these along until 1.4; 33 files draw with them.
+    implementation("androidx.compose.material:material-icons-core")
     // Ã¢Å¡Â  material-icons-extended is deliberately ABSENT. It is thousands of
     // generated vector classes and costs ~55 MB of dex on its own (measured
     // above) whether or not a single icon is referenced. Add individual icons,
@@ -247,9 +250,9 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
-    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.26.0")
-    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.26.0")
-    testImplementation("io.github.takahirom.roborazzi:roborazzi-junit-rule:1.26.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.57.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.57.0")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-junit-rule:1.57.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 

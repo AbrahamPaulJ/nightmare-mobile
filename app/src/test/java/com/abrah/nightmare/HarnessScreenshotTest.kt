@@ -2,7 +2,6 @@ package com.abrah.nightmare
 
 import androidx.compose.runtime.Composable
 import com.abrah.nightmare.ui.NightmareTheme
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -39,7 +38,7 @@ class HarnessScreenshotTest {
         // an agent quietly drifting spacing or color on an unrelated change --
         // which is the entire reason docs/UI.md §3 asks for them.
         // Re-record with :app:recordRoborazziDebug, check with verifyRoborazziDebug.
-        captureRoboImage(filePath = goldenPath(this, name)) {
+        drawGolden(filePath = goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) { body() }
         }
     }

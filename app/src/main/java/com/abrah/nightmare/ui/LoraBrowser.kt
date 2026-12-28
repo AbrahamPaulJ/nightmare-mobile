@@ -31,11 +31,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -426,7 +424,7 @@ internal fun neverAnswered(e: Throwable): Boolean = generateSequence(e) { it.cau
 private fun Status(text: String, spinner: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (spinner) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            StudioCircularProgress(Modifier.size(18.dp), strokeWidth = 2.dp)
             Spacer(Modifier.width(10.dp))
         }
         Text(
@@ -661,7 +659,7 @@ private fun VersionCard(
 internal fun CivitaiKeyField(key: String, onSave: (String) -> Unit) {
     var text by remember(key) { mutableStateOf(key) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
+        StudioTextField(
             value = text,
             onValueChange = { text = it.trim() },
             singleLine = true,

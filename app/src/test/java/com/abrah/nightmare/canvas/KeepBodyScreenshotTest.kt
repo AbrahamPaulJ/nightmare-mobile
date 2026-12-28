@@ -12,7 +12,7 @@ import com.abrah.nightmare.pose.ReadyPose
 import com.abrah.nightmare.ui.NightmareTheme
 import com.abrah.nightmare.ui.PANEL_PAD
 import com.abrah.nightmare.ui.Space
-import com.github.takahirom.roborazzi.captureRoboImage
+import com.abrah.nightmare.drawGolden
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -23,7 +23,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class KeepBodyScreenshotTest {
-    private fun shoot(name: String, dark: Boolean = true) = captureRoboImage(filePath = goldenPath(this, name)) {
+    private fun shoot(name: String, dark: Boolean = true) = drawGolden(filePath = goldenPath(this, name)) {
         NightmareTheme(darkTheme = dark) { Surface(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(PANEL_PAD), verticalArrangement = Arrangement.spacedBy(Space.m)) {
                 ReadyPoseRow { }

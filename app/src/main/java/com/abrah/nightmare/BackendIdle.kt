@@ -111,7 +111,7 @@ object BackendIdle {
     fun closed(context: android.content.Context, why: String, task: Int? = null) {
         val other = runCatching {
             context.getSystemService(android.app.ActivityManager::class.java).appTasks.any { t ->
-                t.taskInfo.let { it.numActivities > 0 && it.taskId != task }
+                t.taskInfo?.let { it.numActivities > 0 && it.taskId != task } == true
             }
         }.getOrDefault(false)
         if (other) Log.i(TAG, "not releasing ($why): another card of the app is open") else exited(why)

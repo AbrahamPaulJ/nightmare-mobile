@@ -21,7 +21,7 @@ import com.abrah.nightmare.sources
 import com.abrah.nightmare.Outcome
 import com.abrah.nightmare.Port
 import com.abrah.nightmare.ui.NightmareTheme
-import com.github.takahirom.roborazzi.captureRoboImage
+import com.abrah.nightmare.drawGolden
 import androidx.compose.ui.graphics.asImageBitmap
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,7 +47,7 @@ open class CanvasScreenshotTest {
     private val GOLDEN_VERSION = "0.0.0"
 
     private fun shoot(name: String, body: @Composable () -> Unit) {
-        captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
+        drawGolden(filePath = com.abrah.nightmare.goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) { body() }
         }
     }
@@ -1390,7 +1390,7 @@ open class CanvasScreenshotTest {
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 open class PaletteScreenshotTest {
     private fun shootTab(tab: Int, name: String) =
-        captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
+        drawGolden(filePath = com.abrah.nightmare.goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) {
                 Surface(Modifier.fillMaxSize()) {
                     NodePaletteContent(NODE_TYPES, onPick = {}, height = 660.dp, initialTab = tab)
@@ -1417,7 +1417,7 @@ open class InpaintInspectorScreenshotTest {
     @Test fun popupMaskTab() = shoot("inpaint-popup-mask", 1)
 
     private fun shoot(name: String, tab: Int?) =
-        captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
+        drawGolden(filePath = com.abrah.nightmare.goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) {
                 Surface(Modifier.fillMaxSize()) {
                     NodeInspectorBody(
@@ -1459,7 +1459,7 @@ open class Img2ImgInspectorScreenshotTest {
     @Test fun popupCropTab() = shoot("i2i-popup-crop", 0)
 
     private fun shoot(name: String, tab: Int?) =
-        captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
+        drawGolden(filePath = com.abrah.nightmare.goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) {
                 Surface(Modifier.fillMaxSize()) {
                     NodeInspectorBody(
@@ -1511,7 +1511,7 @@ open class ReferenceInspectorScreenshotTest {
     @Test fun popupReferenceTab() = shoot("flux-popup-reference", 1)
 
     /** ⭐ Anima's character picture ([com.abrah.nightmare.SnapRef]): the same Reference tab, without FLUX.2's size and denoise lines. */
-    @Test fun animaReferenceTab() = captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, "anima-popup-reference")) {
+    @Test fun animaReferenceTab() = drawGolden(filePath = com.abrah.nightmare.goldenPath(this, "anima-popup-reference")) {
         NightmareTheme(darkTheme = true) {
             Surface(Modifier.fillMaxSize()) {
                 NodeInspectorBody(
@@ -1550,7 +1550,7 @@ open class ReferenceInspectorScreenshotTest {
 
     private fun characters(name: String, vararg pictures: Pair<String, String>, second: Boolean = true, tab: Int? = null, params: Map<String, String> = emptyMap(),
         type: String = "animadit.sample", model: String = "anima_turbo_1_1") =
-        captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
+        drawGolden(filePath = com.abrah.nightmare.goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) {
                 Surface(Modifier.fillMaxSize()) {
                     NodeInspectorBody(
@@ -1581,7 +1581,7 @@ open class ReferenceInspectorScreenshotTest {
         }
 
     private fun shoot(name: String, tab: Int?) =
-        captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
+        drawGolden(filePath = com.abrah.nightmare.goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) {
                 Surface(Modifier.fillMaxSize()) {
                     NodeInspectorBody(
@@ -1658,7 +1658,7 @@ open class SwapInspectorScreenshotTest {
     @Test fun sdxlDimmedTileSaysWhy() = shoot("sdxlswap-popup-no-controlnet", 1, sdxl = true)
 
     private fun shoot(name: String, tab: Int?, pose: Boolean = false, inpaint: Boolean = false, sdxl: Boolean = false, whole: Boolean = false) =
-        captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
+        drawGolden(filePath = com.abrah.nightmare.goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) {
                 Surface(Modifier.fillMaxSize()) {
                     NodeInspectorBody(
@@ -1750,7 +1750,7 @@ private class FakeType(
 open class TranslateScreenshotTest {
     @Test
     fun aRussianPromptOffersTranslation() =
-        captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, "inspector-prompt-translate")) {
+        drawGolden(filePath = com.abrah.nightmare.goldenPath(this, "inspector-prompt-translate")) {
             NightmareTheme(darkTheme = true) {
                 Surface(Modifier.fillMaxSize()) {
                     NodeInspectorBody(
@@ -1783,7 +1783,7 @@ open class TranslateScreenshotTest {
 open class DescribeScreenshotTest {
     @Test
     fun aPromptOffersDescribeBesideTranslate() =
-        captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, "inspector-prompt-describe")) {
+        drawGolden(filePath = com.abrah.nightmare.goldenPath(this, "inspector-prompt-describe")) {
             NightmareTheme(darkTheme = true) {
                 Surface(Modifier.fillMaxSize()) {
                     NodeInspectorBody(

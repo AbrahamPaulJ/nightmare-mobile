@@ -3,11 +3,12 @@ package com.abrah.nightmare.ui
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonColors
@@ -24,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Shape
@@ -138,7 +140,11 @@ fun HintIconButton(
     content: @Composable () -> Unit,
 ) {
     val h = rememberIconHint(hint)
-    OwnTarget { IconButton(onClick, modifier.iconTarget().iconHint(h, onHold, holdLabel), enabled, colors) { content(); IconHintBubble(h) } }
+    val m = modifier.iconTarget().iconHint(h, onHold, holdLabel)
+    OwnTarget {
+        if (LocalMaterial3.current) IconButton(onClick, IconButtonDefaults.shapes(), m, enabled, colors) { content(); IconHintBubble(h) }
+        else IconButton(onClick, m, enabled, colors) { content(); IconHintBubble(h) }
+    }
 }
 
 @Composable
@@ -152,7 +158,12 @@ fun HintFilledIconButton(
     content: @Composable () -> Unit,
 ) {
     val h = rememberIconHint(hint)
-    OwnTarget { FilledIconButton(onClick, modifier.iconTarget().iconHint(h), enabled, shape, colors) { content(); IconHintBubble(h) } }
+    val m = modifier.iconTarget().iconHint(h)
+    OwnTarget {
+        if (LocalMaterial3.current) FilledIconButton(onClick, IconButtonDefaults.shapes(shape = shape), m, enabled, colors) { content(); IconHintBubble(h) }
+        // ⚠ The greyed-out fill by name, as [StudioButton]'s: material3 1.5 made it fainter.
+        else FilledIconButton(onClick, m, enabled, shape, colors.copy(disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))) { content(); IconHintBubble(h) }
+    }
 }
 
 /** ⭐ A tool chip whose label is only an icon (the mask, object and drawing tools). */
@@ -167,5 +178,9 @@ fun HintFilterChip(
     shape: Shape = FilterChipDefaults.shape,
 ) {
     val h = rememberIconHint(hint)
-    FilterChip(selected, onClick, label = { label(); IconHintBubble(h) }, modifier = modifier.iconHint(h), enabled = enabled, shape = shape)
+    // ⚠ As tall as the chip: the bubble stands over this row, and since material3 1.5 a chip's label is only as tall as its icon.
+    val body = @Composable {
+        Row(Modifier.heightIn(min = FilterChipDefaults.Height), verticalAlignment = Alignment.CenterVertically) { label(); IconHintBubble(h) }
+    }
+    StudioFilterChip(selected, onClick, label = body, modifier = modifier.iconHint(h), enabled = enabled, shape = shape)
 }

@@ -2,6 +2,7 @@ package com.abrah.nightmare.canvas
 
 import com.abrah.nightmare.ui.HintIconButton
 import com.abrah.nightmare.ui.IconHintBubble
+import com.abrah.nightmare.ui.StudioTextField
 import com.abrah.nightmare.ui.iconHint
 import com.abrah.nightmare.ui.rememberIconHint
 import com.abrah.nightmare.ui.studio
@@ -56,15 +57,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Text
@@ -858,7 +856,7 @@ internal fun DescribeToggle(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp))
+                        com.abrah.nightmare.ui.StudioCircularProgress(Modifier.size(24.dp))
                         Text(stringResource(R.string.describe_working), style = MaterialTheme.typography.bodyMedium)
                     }
                     // ⭐ The vision model's answer as it is written (GitHub #120): tens of seconds of a bare spinner read as a hang.
@@ -1082,7 +1080,7 @@ private fun EnhanceWindow(
                 } else {
                     PromptModelLine(picture = false, onGetPromptModel = onGetPromptModel, beforeOffer = onClose)
                 }
-                androidx.compose.material3.OutlinedTextField(
+                StudioTextField(
                     value = text,
                     onValueChange = set,
                     label = { Text(stringResource(family.label)) },
@@ -1191,7 +1189,7 @@ internal fun EnhanceToggle(
             ) {
                 if (text == null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp))
+                        com.abrah.nightmare.ui.StudioCircularProgress(Modifier.size(24.dp))
                         Text(stringResource(R.string.enhance_working), style = MaterialTheme.typography.bodyMedium)
                     }
                     val live by com.abrah.nightmare.vlm.VisionDescriber.live.collectAsState()
@@ -1354,7 +1352,7 @@ internal fun BatchDialog(
                             stringResource(R.string.inspector_sweep_prompts_note, com.abrah.nightmare.BatchParams.MAX_PER_AXIS),
                             style = NoteTextStyle,
                         )
-                        OutlinedTextField(
+                        StudioTextField(
                             value = listText,
                             onValueChange = { listText = it },
                             minLines = 4,
@@ -1373,7 +1371,7 @@ internal fun BatchDialog(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             for (o in widget.options.orEmpty()) {
-                                FilterChip(
+                                com.abrah.nightmare.ui.StudioFilterChip(
                                     selected = o in chosen,
                                     onClick = {
                                         chosen = if (o in chosen) chosen - o else chosen + o
@@ -1807,7 +1805,7 @@ private fun DrawPanel(
     if (l == null) {
         Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
             if (unreadable) Text(stringResource(R.string.objects_this_unreadable), color = MaterialTheme.colorScheme.error)
-            else androidx.compose.material3.CircularProgressIndicator()
+            else com.abrah.nightmare.ui.StudioCircularProgress()
         }
     } else {
         DrawPanelBody(l.first, l.second, onSave, title, note, scroll)
@@ -1893,7 +1891,7 @@ internal fun LoraSuggestions(
             .padding(vertical = 2.dp),
     ) {
         for (f in found) {
-            androidx.compose.material3.SuggestionChip(
+            com.abrah.nightmare.ui.StudioSuggestionChip(
                 onClick = { onPick(f) },
                 label = { Text(f.substringBeforeLast('.'), style = MaterialTheme.typography.labelMedium, maxLines = 1) },
             )
@@ -1931,7 +1929,7 @@ internal fun TagSuggestions(value: TextFieldValue, onPick: (IntRange, String) ->
             .padding(vertical = 2.dp),
     ) {
         for (s in found) {
-            androidx.compose.material3.SuggestionChip(
+            com.abrah.nightmare.ui.StudioSuggestionChip(
                 onClick = { onPick(range, s.tag) },
                 label = {
                     Text(

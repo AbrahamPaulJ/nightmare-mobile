@@ -20,10 +20,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDateRangePickerState
@@ -100,15 +98,15 @@ private fun FilterBody(f: ResultFilter, o: ResultFilterOptions, onChange: (Resul
             f.kind,
         ) { onChange(f.copy(kind = it)) }
     }
-    OutlinedTextField(
+    StudioTextField(
         value = f.prompt, onValueChange = { onChange(f.copy(prompt = it)) }, singleLine = true,
         label = { Text(stringResource(R.string.results_filter_prompt)) }, modifier = Modifier.fillMaxWidth(),
     )
-    OutlinedTextField(
+    StudioTextField(
         value = f.negative, onValueChange = { onChange(f.copy(negative = it)) }, singleLine = true,
         label = { Text(stringResource(R.string.results_filter_negative)) }, modifier = Modifier.fillMaxWidth(),
     )
-    OutlinedTextField(
+    StudioTextField(
         value = f.seed, onValueChange = { v -> onChange(f.copy(seed = v.filter { it.isDigit() })) }, singleLine = true,
         label = { Text(stringResource(R.string.results_filter_seed)) }, modifier = Modifier.fillMaxWidth(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -183,7 +181,7 @@ private fun Heading(text: String) {
 private fun <T> Chips(choices: List<Pair<T, String>>, current: T, onPick: (T) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((v, label) in choices) {
-            FilterChip(selected = v == current, onClick = { onPick(v) }, label = { Text(label) })
+            StudioFilterChip(selected = v == current, onClick = { onPick(v) }, label = { Text(label) })
         }
     }
 }
@@ -270,9 +268,9 @@ private fun DateSection(f: ResultFilter, onChange: (ResultFilter) -> Unit) {
     @OptIn(ExperimentalLayoutApi::class)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((range, label) in presets) {
-            FilterChip(selected = range == current, onClick = { onChange(f.copy(fromDay = range.first, toDay = range.second)) }, label = { Text(label) })
+            StudioFilterChip(selected = range == current, onClick = { onChange(f.copy(fromDay = range.first, toDay = range.second)) }, label = { Text(label) })
         }
-        FilterChip(
+        StudioFilterChip(
             selected = custom,
             onClick = { picking = true },
             label = {

@@ -12,7 +12,7 @@ import com.abrah.nightmare.Family
 import com.abrah.nightmare.ModelCatalog
 import com.abrah.nightmare.ModelSpec
 import com.abrah.nightmare.RunOn
-import com.github.takahirom.roborazzi.captureRoboImage
+import com.abrah.nightmare.drawGolden
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,7 +36,7 @@ class RunOnScreenshotTest {
 
     private fun shoot(name: String, spec: ModelSpec, pick: RunOn, caps: DeviceProbe.Caps = s8g4, full: Boolean = false) {
         DitGpu.openClForTest = true
-        captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
+        drawGolden(filePath = com.abrah.nightmare.goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) {
                 Surface { RunOnContent(spec, caps, pick, full, Modifier.padding(16.dp), onDecoder = {}) {} }
             }
@@ -45,7 +45,7 @@ class RunOnScreenshotTest {
 
     /** ⭐ ACE-Step on an 8s chip: Auto and the CPU, in the same words. */
     @Test
-    fun aceStepHasTwoRows() = captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, "run-on-music")) {
+    fun aceStepHasTwoRows() = drawGolden(filePath = com.abrah.nightmare.goldenPath(this, "run-on-music")) {
         NightmareTheme(darkTheme = true) { Surface { MusicRunOnContent(RunOn.AUTO, Modifier.padding(16.dp)) {} } }
     }
 

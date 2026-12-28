@@ -3,12 +3,11 @@
 // first build needs minimal downloads and a failure is attributable to our code
 // rather than to dependency resolution.
 plugins {
-    id("com.android.application") version "8.7.3" apply false
-    id("org.jetbrains.kotlin.android") version "2.0.21" apply false
-    id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
+    id("com.android.application") version "9.4.1" apply false
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.20" apply false
     // ⭐ The inner loop (docs/UI.md §3). Renders composables to PNG on the JVM
     // with no device and no IDE, which is what makes UI iteration cheap enough
     // to actually do -- render-compose-preview needs a running Android Studio
     // and there is none here.
-    id("io.github.takahirom.roborazzi") version "1.26.0" apply false
+    id("io.github.takahirom.roborazzi") version "1.57.0" apply false
 }

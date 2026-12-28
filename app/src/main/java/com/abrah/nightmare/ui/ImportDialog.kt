@@ -19,7 +19,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,7 +78,7 @@ fun ImportDialog(
                         Text(stringResource(R.string.import_find_online))
                     }
                 }
-                OutlinedTextField(
+                StudioTextField(
                     value = name,
                     onValueChange = { name = it },
                     singleLine = true,

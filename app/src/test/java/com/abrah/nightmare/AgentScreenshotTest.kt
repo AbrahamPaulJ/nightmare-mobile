@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.ui.AgentUi
 import com.abrah.nightmare.ui.NightmareTheme
-import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -32,7 +31,7 @@ class AgentScreenshotTest {
     private val ready = AgentConfig(Provider.OPENROUTER, Provider.OPENROUTER.baseUrl, "openai/gpt-4o-mini", hasKey = true)
 
     private fun shoot(name: String, ui: AgentUi) =
-        captureRoboImage(filePath = goldenPath(this, name)) {
+        drawGolden(filePath = goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) {
                 androidx.compose.material3.Surface(
                     androidx.compose.ui.Modifier.fillMaxSize(),

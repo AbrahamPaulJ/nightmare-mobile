@@ -8,7 +8,7 @@ import com.abrah.nightmare.Node
 import com.abrah.nightmare.SdSampler
 import com.abrah.nightmare.sources
 import com.abrah.nightmare.ui.NightmareTheme
-import com.github.takahirom.roborazzi.captureRoboImage
+import com.abrah.nightmare.drawGolden
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -28,7 +28,7 @@ class H3ImageEditScreenshotTest {
     @Config(qualifiers = "w411dp-h1700dp-xxhdpi")
     @Test fun referenceTab() = shoot("h3image-popup-reference", 1)
 
-    private fun shoot(name: String, tab: Int?) = captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
+    private fun shoot(name: String, tab: Int?) = drawGolden(filePath = com.abrah.nightmare.goldenPath(this, name)) {
         NightmareTheme(darkTheme = true) {
             Surface(Modifier.fillMaxSize()) {
                 NodeInspectorBody(

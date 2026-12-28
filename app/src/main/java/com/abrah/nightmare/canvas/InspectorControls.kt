@@ -2,6 +2,7 @@ package com.abrah.nightmare.canvas
 
 import com.abrah.nightmare.ui.HintIconButton
 import com.abrah.nightmare.ui.IconHintBubble
+import com.abrah.nightmare.ui.StudioTextField
 import com.abrah.nightmare.ui.iconHint
 import com.abrah.nightmare.ui.rememberIconHint
 import com.abrah.nightmare.ui.studio
@@ -60,15 +61,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Text
@@ -757,12 +756,12 @@ internal fun NodeActionsFooter(
         // ⭐ Violet Studio: Reset a quiet outlined button, Delete a red one — equal width, side by side.
         if (onReset != null && !isImage) {
             com.abrah.nightmare.ui.StudioOutlinedButton(
-                onClick = { confirmingReset = true }, shape = RoundedCornerShape(12.dp),
+                onClick = { confirmingReset = true },
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             ) { Text(stringResource(R.string.inspector_reset_node)) }
         }
         com.abrah.nightmare.ui.StudioOutlinedButton(
-            onClick = { confirmingDelete = true }, shape = RoundedCornerShape(12.dp),
+            onClick = { confirmingDelete = true },
             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
             colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
@@ -772,7 +771,7 @@ internal fun NodeActionsFooter(
     // and it keeps what was picked ([CanvasState.resetSamplerDefaults]). Same quiet outlined button.
     if (!nodeActions && onResetDefaults != null && isSampler) {
         com.abrah.nightmare.ui.StudioOutlinedButton(
-            onClick = { confirmingDefaults = true }, shape = RoundedCornerShape(12.dp),
+            onClick = { confirmingDefaults = true },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp),
         ) { Text(stringResource(R.string.inspector_reset_defaults)) }
     }
@@ -922,7 +921,7 @@ internal fun CheckpointPicker(
     var open by remember { mutableStateOf(false) }
 
     ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
-        OutlinedTextField(
+        StudioTextField(
             value = here?.label ?: currentId,
             onValueChange = {},
             readOnly = true,
@@ -935,7 +934,7 @@ internal fun CheckpointPicker(
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
             modifier = Modifier
                 .fillMaxWidth()
-                .menuAnchor(androidx.compose.material3.MenuAnchorType.PrimaryNotEditable),
+                .menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
         ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for ((family, models) in families) {
@@ -1060,7 +1059,7 @@ internal fun ChoiceDropdown(
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
     ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }, modifier = Modifier.weight(1f)) {
-        OutlinedTextField(
+        StudioTextField(
             value = current,
             onValueChange = {},
             readOnly = true,
@@ -1077,7 +1076,7 @@ internal fun ChoiceDropdown(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .menuAnchor(androidx.compose.material3.MenuAnchorType.PrimaryNotEditable),
+                .menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
         ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (o in options) {
@@ -1242,7 +1241,7 @@ internal fun ChoiceRow(
         // ⭐ It wraps: scrolled sideways, the last choice was cut at 320 dp (Openpose), and nothing said there was more.
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (o in options) {
-                FilterChip(
+                com.abrah.nightmare.ui.StudioFilterChip(
                     modifier = Modifier.align(Alignment.CenterVertically),
                     selected = o == current,
                     onClick = { onPick(o) },
@@ -1250,7 +1249,6 @@ internal fun ChoiceRow(
                     // written stays `black` — only what is drawn changes.
                     label = { Text(o.replaceFirstChar { it.uppercase() }, fontSize = 12.sp) },
                     shape = RoundedCornerShape(10.dp),
-                    colors = FilterChipDefaults.filterChipColors(),
                 )
             }
             // ⭐ Right after the last choice ("As is" on Motion transfer).

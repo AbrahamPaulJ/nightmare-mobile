@@ -14,7 +14,7 @@ import com.abrah.nightmare.pose.OpenPoseRender
 import com.abrah.nightmare.pose.ReadyPose
 import com.abrah.nightmare.ui.NightmareTheme
 import com.abrah.nightmare.ui.ToolRow
-import com.github.takahirom.roborazzi.captureRoboImage
+import com.abrah.nightmare.drawGolden
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -38,7 +38,7 @@ class PosePanelsScreenshotTest {
         val type = if (anima) "animadit.sample" else SdSampler.SDXL_SWAP.name
         val id = ControlNetCatalog.idFor(family, "openpose")
         val figure = OpenPoseRender.render(listOf(ReadyPose.WAVING.pose(832f / 1216)), 832, 1216).asImageBitmap()
-        captureRoboImage(filePath = goldenPath(this, name)) {
+        drawGolden(filePath = goldenPath(this, name)) {
             NightmareTheme(darkTheme = dark) { Surface(Modifier.fillMaxSize()) {
                 NodeInspectorBody(
                     nodeId = "generate",

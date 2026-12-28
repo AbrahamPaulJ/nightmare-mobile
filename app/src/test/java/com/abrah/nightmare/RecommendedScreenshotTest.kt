@@ -77,7 +77,11 @@ open class RecommendedScreenshotTest {
 
     private fun text(id: Int, vararg a: Any) = ctx.getString(id, *a)
     private fun count(t: String) = rule.onAllNodesWithText(t).fetchSemanticsNodes().size
-    private fun scrollTo(t: String) = rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(t))
+    /** ⚠ To the whole list row that holds [t], not to the words alone: Compose's tests (1.13, not 1.7) stop at the words. */
+    private fun scrollTo(t: String) {
+        val row = androidx.compose.ui.test.hasParent(hasScrollToNodeAction()) and androidx.compose.ui.test.hasAnyDescendant(hasText(t))
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(row or hasText(t))
+    }
 
     @Test
     @Config(qualifiers = "+h2300dp")

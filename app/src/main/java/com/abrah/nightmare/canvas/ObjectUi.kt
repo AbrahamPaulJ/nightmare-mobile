@@ -23,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -292,7 +291,7 @@ internal fun ObjectChooser(
                                 val picked = mask.ops.filterIsInstance<MaskOp.Pick>().map { it.target }.toSet()
                                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Parser.TARGETS.forEach { t ->
-                                        FilterChip(
+                                        com.abrah.nightmare.ui.StudioFilterChip(
                                             selected = t.id in picked,
                                             enabled = !busy,
                                             onClick = {

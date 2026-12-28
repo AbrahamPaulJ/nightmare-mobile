@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
@@ -569,7 +568,7 @@ fun SettingsScreen(
                     androidx.compose.runtime.LaunchedEffect(customPicked) {
                         if (customPicked) runCatching { focus.requestFocus() }
                     }
-                    OutlinedTextField(
+                    StudioTextField(
                         value = custom,
                         onValueChange = { custom = it; customPicked = true },
                         singleLine = true,
@@ -787,7 +786,7 @@ fun SettingsScreen(
                 if (!batteryUnrestricted) {
                     StudioCard {
                         SectionHeading(stringResource(R.string.battery_title), note = stringResource(R.string.battery_body))
-                        StudioOutlinedButton(onClick = onRequestBatteryUnrestricted, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
+                        StudioOutlinedButton(onClick = onRequestBatteryUnrestricted) {
                             Text(stringResource(R.string.battery_allow))
                         }
                     }
@@ -1100,12 +1099,11 @@ private fun ApiSection(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // ⚠ Destructive first, primary last (`docs/UI.md` §8.1). Rotating asks: clients holding
             // the old token stop working.
-            StudioOutlinedButton(onClick = { rotating = true }, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) {
+            StudioOutlinedButton(onClick = { rotating = true }, modifier = Modifier.weight(1f)) {
                 Text(stringResource(R.string.api_regenerate))
             }
             com.abrah.nightmare.ui.StudioButton(
                 onClick = { clipboard.setText(androidx.compose.ui.text.AnnotatedString(api.token)) },
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f),
             ) { Text(stringResource(R.string.api_copy)) }
         }
@@ -1160,9 +1158,9 @@ private fun TagDictionaryCard(
         )
         if (progress != null) {
             if (progress.total > 0) {
-                androidx.compose.material3.LinearProgressIndicator(progress = { progress.fraction }, modifier = Modifier.fillMaxWidth())
+                StudioLinearProgress({ progress.fraction }, modifier = Modifier.fillMaxWidth())
             } else {
-                androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                StudioLinearProgress(null, Modifier.fillMaxWidth())
             }
             StudioOutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
         } else {
@@ -1349,7 +1347,7 @@ private fun accentName(a: Prefs.Accent): Int = when (a) {
 @Composable
 private fun ShareNameField(name: String, onSave: (String) -> Unit) {
     var text by remember(name) { mutableStateOf(name) }
-    OutlinedTextField(
+    StudioTextField(
         value = text,
         onValueChange = { text = it.take(Prefs.SHARE_NAME_MAX) },
         singleLine = true,

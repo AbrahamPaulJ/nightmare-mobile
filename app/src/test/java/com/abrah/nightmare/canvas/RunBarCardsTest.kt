@@ -18,7 +18,7 @@ import com.abrah.nightmare.ui.NightmareTheme
 import com.abrah.nightmare.ui.PANEL_PAD
 import com.abrah.nightmare.ui.PanelCard
 import com.abrah.nightmare.ui.SCREEN_GUTTER
-import com.github.takahirom.roborazzi.captureRoboImage
+import com.abrah.nightmare.drawGolden
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -38,7 +38,7 @@ class RunBarCardsScreenshotTest {
 
     private val moss = ModelCatalog.byId("moss_image_4step")!!
 
-    private fun shoot(name: String) = captureRoboImage(filePath = goldenPath(this, name)) {
+    private fun shoot(name: String) = drawGolden(filePath = goldenPath(this, name)) {
         NightmareTheme(darkTheme = true) {
             Column(Modifier.padding(SCREEN_GUTTER), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val random = SeedState(null, nodeId = "a")
