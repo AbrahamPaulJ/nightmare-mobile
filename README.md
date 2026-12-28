@@ -102,7 +102,8 @@ pick it, and the app shows which ones your phone can run.
 
 | Snapdragon | Music | Wan 2.2 | MiniMax H3 \* | Krea 2 \* | Fibo 2 \* | Ideo&shy;gram 4 \* | Neo&shy;dragon |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| 888, 888+, 7+&nbsp;Gen&nbsp;2 | ✅ |   |   |   |   |   |   |
+| 888, 888+ |   |   |   |   |   |   |   |
+| 7+&nbsp;Gen&nbsp;2 | ✅ |   |   |   |   |   |   |
 | 8&nbsp;Gen&nbsp;1, 8+&nbsp;Gen&nbsp;1 | ✅ | ✅ |   |   |   |   |   |
 | 7+&nbsp;Gen&nbsp;3, 7s&nbsp;Gen&nbsp;3 | ✅ | ✅ |   |   |   |   |   |
 | 7&nbsp;Gen&nbsp;4, 8s&nbsp;Gen&nbsp;3, 8s&nbsp;Gen&nbsp;4 | ✅ | ✅ |   |   |   |   |   |

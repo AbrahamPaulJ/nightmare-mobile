@@ -19,7 +19,7 @@ Each row can do what the rows above it can, unless it says otherwise.
 
 | Snapdragon | pictures | video | music (ACE-Step 1.5) |
 |---|---|---|---|
-| 888 and newer | SD 1.5. FLUX.2 Klein 4B and NitroFusion 2 on the graphics chip | no | processor, slow, not timed yet |
+| 888 and newer | SD 1.5. FLUX.2 Klein 4B and NitroFusion 2 on the graphics chip | no | processor, slow, not timed yet; not on the 888 and 888+ |
 | 8 Gen 1, 8+ Gen 1 | also Anima and MOSS-Image on the NPU (being tested) | Wan 2.2 Turbo, up to 2 seconds (experimental) | processor, slow, not timed yet |
 | 8 Gen 2 | also Z-Image Turbo, FLUX.2 Klein 9B, Iris, Qwen Image 2.1 Turbo (experimental) | Wan 2.2 Turbo (experimental) | NPU |
 | 8s Gen 3, 8s Gen 4 | Z-Image Turbo, FLUX.2 Klein 4B and 9B, Anima, MOSS-Image (experimental), Qwen Image 2.1 Turbo from a prompt (experimental) | Wan 2.2 Turbo (experimental) | ACE-Step 1.5 (not tried on a real one yet) |
