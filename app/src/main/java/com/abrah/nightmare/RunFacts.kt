@@ -257,6 +257,18 @@ object RunFacts {
         "Spectrum on".takeIf { spectrum },
     )
 
+    /**
+     * ⚠ Pure: which decoder a picture DiT's launch really got, read off its environment [env], and the Fast decoder switch ([fast]). A real 8s Gen 4
+     * spent 275 of 408 s in the full one on its CPU, and its log did not say if the switch was off (TG-085, 2026-12-28).
+     * ⚠ Null for what decodes another way: video, Iris (no decoder), HexAnima's route ([ownRoute]).
+     */
+    fun decoder(family: Family?, env: Map<String, String>, fast: Boolean, ownRoute: Boolean = false): String? {
+        if (family == null || family == Family.WAN || family == Family.IRIS || ownRoute) return null
+        val on = env["NM_DIT_BACKEND"]?.let { Regex("vae=([A-Za-z]+)").find(it)?.groupValues?.get(1) } ?: "HTP"
+        val where = when { on == "CPU" -> "CPU"; on.startsWith("GPU") -> "GPU"; else -> "NPU" }
+        return "decoder: ${if (env["NM_DIT_TAESD"].isNullOrEmpty()) "full" else "small"}, on the $where; Fast decoder ${if (fast) "on" else "off"}"
+    }
+
     private fun gb(bytes: Long): String = "%.1f".format(java.util.Locale.ROOT, bytes / 1e9)
 
     /** ⚠ Pure: a QNN launch's memory. */

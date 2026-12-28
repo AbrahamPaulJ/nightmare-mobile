@@ -97,6 +97,20 @@ class QwenSChipTest {
         assertNull(DitGpu.int8TinyDecoder(ctx, turbo))
     }
 
+    /** ⭐ TG-085: the full log says which decoder a launch got and where, and whether Fast decoder is on. */
+    @Test
+    fun theLogSaysWhichDecoderTheLaunchGot() {
+        val s8g4 = caps("SM8735")
+        fun line(small: String?, fast: Boolean) = RunFacts.decoder(turbo.family, BackendProcess.hmxEnv(turbo, s8g4, small), fast)
+        assertEquals("decoder: small, on the NPU; Fast decoder on", line("/x/taeqi2_1.safetensors", true))
+        assertEquals("decoder: full, on the CPU; Fast decoder off", line(null, false))
+        assertEquals("the file is missing", "decoder: full, on the CPU; Fast decoder on", line(null, true))
+        assertEquals("decoder: full, on the NPU; Fast decoder on", RunFacts.decoder(Family.FLUX2, emptyMap(), true))
+        assertEquals("decoder: small, on the CPU; Fast decoder on", RunFacts.decoder(Family.FLUX2, mapOf("NM_DIT_BACKEND" to DitGpu.BACKEND, "NM_DIT_TAESD" to "/x/t"), true))
+        assertNull("a clip has its own", RunFacts.decoder(Family.WAN, emptyMap(), true))
+        assertNull(RunFacts.decoder(Family.ANIMA_DIT, emptyMap(), true, ownRoute = true))
+    }
+
     /** ⭐ Its 8-bit unit switched off or failed: nobody has run it, so it is refused in one sentence, on the card and at Run. */
     @Test
     fun withoutTheEightBitModeItSaysWhy() {
