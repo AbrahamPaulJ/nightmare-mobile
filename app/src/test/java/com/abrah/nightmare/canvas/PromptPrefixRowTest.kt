@@ -97,4 +97,25 @@ class PromptPrefixRowTest {
         show()
         fields(1)
     }
+
+    /** ⭐ On its page: folded over a prefix that is set, the dot beside the word is the one sign of it in the picture. */
+    @Test
+    fun foldedOverASetPrefixOnThePage() {
+        PromptPrefix.set(ctx, spec.id, "90s film photo")
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                Surface {
+                    NodeInspectorBody(
+                        nodeId = "prompt", node = com.abrah.nightmare.Node("prompt", "core.prompt", params = mapOf("prompt" to "a cat on grass")),
+                        type = com.abrah.nightmare.NODE_TYPES["core.prompt"], onSetParam = { _, _, _ -> }, onDelete = {},
+                        nodeActions = false, prefixModel = spec,
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        header().performClick()
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage(goldenPath(this, "prefix-closed-set-page"))
+    }
 }
