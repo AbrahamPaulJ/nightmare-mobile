@@ -22,6 +22,7 @@
 # 310 and 310b (engine only): Kandinsky ImageSR 2.0, which redraws a picture in tiles at its own size or 2 or 4 times it, through a function of its own (dit_engine_restore). Nothing else calls it, and the interface number stays.
 # 311 (skels only, all of them): a matrix unit job is done when its stores have landed, as upstream llama.cpp (MIT) does it. v85: its own list (above) and 311 behind it.
 # 303 (engine only) is NOT in the release named above: it is for the next engine build. A silent NPU ends the run after 300 s. Test: tests/303-npu-silent.
+# 312 and 312b (engine only, not in the GPU engines yet, NOT in the release named above): ControlNet-LLLite for Anima, a net that keeps the scene around a hole and one that draws a pose from a picture of the body (NM_ANIMA_LLLITE). Inert without that. Interface 114, which also answers 112 and 113. Test: tests/312-anima-lllite, dit-anima-lllite.yml.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -255,3 +256,5 @@ backend-patches/dit/310-kandinsky-imagesr.sdcpp.patch
 backend-patches/dit/310b-kandinsky-imagesr.patch
 backend-patches/dit/311-hmx-queue-drain.ggml.patch
 backend-patches/dit/303-hexagon-silent-npu.ggml.patch
+backend-patches/dit/312-anima-lllite.sdcpp.patch
+backend-patches/dit/312b-anima-lllite-abi114.patch

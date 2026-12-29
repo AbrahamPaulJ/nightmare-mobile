@@ -1,0 +1,69 @@
+--- a/dit/DitEngine.cpp
++++ b/dit/DitEngine.cpp
+@@ -282,9 +282,23 @@
+   const auto step_arg = [&](const char *key, float value) {
+     if (value > 0.0f) step_args += (step_args.empty() ? "" : ",") + std::string(key) + "=" + std::to_string(value);
+   };
++  // nightmare (ABI 114): the two small nets of dit/312 take the control picture too, as the picture of a body.
++  const auto named = [](const char *name) { const char *v = std::getenv(name); return v && v[0]; };
++  if (g_core_abi.load() >= 114 && params->scene_strength > 0.0f) {
++    if (!named("NM_ANIMA_LLLITE")) {
++      ctx->last_error = "a scene to keep without its weights";
++      return false;
++    }
++    if (!params->init_image_rgb || !params->mask_image) {
++      ctx->last_error = "a scene to keep needs the start image and its mask";
++      return false;
++    }
++    step_arg("nm_inpaint_strength", params->scene_strength);
++    step_arg("nm_inpaint_start", params->scene_start);
++    step_arg("nm_inpaint_end", params->scene_end);
++  }
+   if (params->control_image_rgb && params->control_strength != 0.0f) {
+-    const char *weights = std::getenv("NM_ANIMA_CONTROL");
+-    if (!weights || !weights[0]) {
++    if (!named("NM_ANIMA_CONTROL") && !named("NM_ANIMA_LLLITE")) {
+       ctx->last_error = "control picture without control weights";
+       return false;
+     }
+@@ -298,6 +312,7 @@
+     gen.control_image.channel = 3;
+     gen.control_image.data = const_cast<uint8_t *>(params->control_image_rgb);
+     gen.control_strength = params->control_strength;
++    if (g_core_abi.load() >= 114) step_arg("nm_control_start", params->control_start);
+     step_arg("nm_control_end", params->control_end);
+   }
+   if (params->mask_image) step_arg("nm_mask_end", params->mask_end);
+--- a/include/DitEngine.h
++++ b/include/DitEngine.h
+@@ -51,7 +51,11 @@
+ // DIT_ENGINE_ABI_OLDEST and reads nothing newer than what was asked for, and
+ // the core asks for it when the engine is too old for its own: an app and an
+ // engine one step apart still work, without the new part.
+-#define DIT_ENGINE_ABI_VERSION 113
++//
++// 114: Anima's two small control nets (a pose from a picture of the body, and
++// the scene around a hole), appended to dit_gen_params (112's layout is a
++// prefix of 114's).
++#define DIT_ENGINE_ABI_VERSION 114
+ #define DIT_ENGINE_ABI_OLDEST 112
+ 
+ // Name of the single symbol the core resolves after dlopen.
+@@ -164,6 +168,17 @@
+   // is drawn without it, over the seam, and what it protected drifts a little.
+   // 0 is unset: to the end.
+   float mask_end;
++  // --- ABI 114 ---
++  // An engine created with NM_ANIMA_LLLITE (and without NM_ANIMA_CONTROL)
++  // reads control_image_rgb as the picture of a body, shaded, on black, with
++  // the strength and end above. The share of the steps it starts after:
++  float control_start;
++  // The second net of the same file reads the start image and its mask and
++  // draws the hole to fit what is around it. 0 is off.
++  float scene_strength;
++  float scene_start;
++  // 0 is unset: to the end.
++  float scene_end;
+ } dit_gen_params;
+ 
+ // Called for sampling and for long auxiliary work so callers can still cancel

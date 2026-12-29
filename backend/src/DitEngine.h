@@ -51,7 +51,11 @@ extern "C" {
 // DIT_ENGINE_ABI_OLDEST and reads nothing newer than what was asked for, and
 // the core asks for it when the engine is too old for its own: an app and an
 // engine one step apart still work, without the new part.
-#define DIT_ENGINE_ABI_VERSION 113
+//
+// 114: Anima's two small control nets (a pose from a picture of the body, and
+// the scene around a hole), appended to dit_gen_params (112's layout is a
+// prefix of 114's).
+#define DIT_ENGINE_ABI_VERSION 114
 #define DIT_ENGINE_ABI_OLDEST 112
 
 // Name of the single symbol the core resolves after dlopen.
@@ -164,6 +168,17 @@ typedef struct {
   // is drawn without it, over the seam, and what it protected drifts a little.
   // 0 is unset: to the end.
   float mask_end;
+  // --- ABI 114 ---
+  // An engine created with NM_ANIMA_LLLITE (and without NM_ANIMA_CONTROL)
+  // reads control_image_rgb as the picture of a body, shaded, on black, with
+  // the strength and end above. The share of the steps it starts after:
+  float control_start;
+  // The second net of the same file reads the start image and its mask and
+  // draws the hole to fit what is around it. 0 is off.
+  float scene_strength;
+  float scene_start;
+  // 0 is unset: to the end.
+  float scene_end;
 } dit_gen_params;
 
 // Called for sampling and for long auxiliary work so callers can still cancel

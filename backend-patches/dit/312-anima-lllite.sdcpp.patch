@@ -1,0 +1,802 @@
+diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
+index 47ac48c..bbd316f 100644
+--- a/src/model/common/ggml_block.hpp
++++ b/src/model/common/ggml_block.hpp
+@@ -512,7 +512,8 @@ inline ggml_tensor* split_half_attention_fused(GGMLRunnerContext* ctx, Linear& q
+                                                ggml_tensor* x_q, ggml_tensor* x_kv, ggml_tensor* q_norm, ggml_tensor* k_norm, float eps,
+                                                ggml_tensor* pe_q, ggml_tensor* pe_k, int64_t head_dim, int64_t dim,
+                                                const std::function<bool(ggml_tensor*&, ggml_tensor*&)>& join = nullptr,
+-                                               const FlashAttention& flash = nullptr) {
++                                               const FlashAttention& flash = nullptr,
++                                               ggml_tensor* x_v = nullptr) {  // x_v: nightmare (dit/312), v's input where it is not k's
+     if (!ctx->flash_attn_enabled || ctx->backend == nullptr || pe_q == nullptr || pe_k == nullptr ||
+         pe_q->type != GGML_TYPE_F32 || pe_k->type != GGML_TYPE_F32) {
+         return nullptr;
+@@ -525,7 +526,7 @@ inline ggml_tensor* split_half_attention_fused(GGMLRunnerContext* ctx, Linear& q
+     };
+     ggml_tensor* q = project(q_proj, x_q, q_norm, pe_q, GGML_TYPE_F32);
+     ggml_tensor* k = q ? project(k_proj, x_kv, k_norm, pe_k, GGML_TYPE_F16) : nullptr;
+-    ggml_tensor* v = k ? project(v_proj, x_kv, nullptr, nullptr, GGML_TYPE_F16) : nullptr;
++    ggml_tensor* v = k ? project(v_proj, x_v != nullptr ? x_v : x_kv, nullptr, nullptr, GGML_TYPE_F16) : nullptr;
+     if (v == nullptr || (join && !join(k, v))) {  // join: nightmare (dit/190)
+         return nullptr;
+     }
+diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
+index 4ce4616..e7bd403 100644
+--- a/src/model/diffusion/anima.hpp
++++ b/src/model/diffusion/anima.hpp
+@@ -15,6 +15,7 @@
+ #include "model/diffusion/model.hpp"
+ #include "model/diffusion/anima_control.hpp"
+ #include "model/diffusion/anima_extern.hpp"
++#include "model/diffusion/anima_lllite.hpp"
+ #include "model/diffusion/anima_snapref.hpp"
+ 
+ namespace Anima {
+@@ -30,6 +31,7 @@ namespace Anima {
+         int patch_size            = 2;
+         int64_t num_layers        = 28;
+         int64_t control_layers    = 0;  // nightmare (dit/294)
++        AnimaLLLite::Layout lllite;     // nightmare (dit/312)
+         std::vector<int> axes_dim = {44, 42, 42};
+         int theta                 = 10000;
+ 
+@@ -57,6 +59,7 @@ namespace Anima {
+                     config.control_layers = std::max<int64_t>(config.control_layers, atoll(it->first.c_str() + control_tag.size()) + 1);
+                 }
+             }
++            config.lllite = AnimaLLLite::Layout::detect(tensor_storage_map, prefix);
+             if (detected_layers > 0) {
+                 config.num_layers = detected_layers;
+                 LOG_VERBOSE("anima: num_layers = %" PRId64 ", hidden_size = %" PRId64 ", num_heads = %" PRId64 ", head_dim = %" PRId64,
+@@ -271,10 +274,14 @@ namespace Anima {
+                              ggml_tensor* encoder_hidden_states = nullptr,
+                              ggml_tensor* pe_q                  = nullptr,
+                              ggml_tensor* pe_k                  = nullptr,
+-                             AnimaSnapRef::Tap* tap             = nullptr) {
++                             AnimaSnapRef::Tap* tap             = nullptr,
++                             ggml_tensor* value_states          = nullptr) {  // nightmare (dit/312): v's input where it is not k's
+             if (encoder_hidden_states == nullptr) {
+                 encoder_hidden_states = hidden_states;
+             }
++            if (value_states == nullptr) {
++                value_states = encoder_hidden_states;
++            }
+ 
+             auto q_proj   = std::dynamic_pointer_cast<Linear>(blocks["q_proj"]);
+             auto k_proj   = std::dynamic_pointer_cast<Linear>(blocks["k_proj"]);
+@@ -299,7 +306,8 @@ namespace Anima {
+                                                                 tap == nullptr ? FlashAttention()
+                                                                                : [&](ggml_tensor* q, ggml_tensor* k, ggml_tensor* v, float scale) {
+                                                                                      return tap->attend(ctx->ggml_ctx, ctx->backend, q, k, v, scale);
+-                                                                                 });
++                                                                                 },
++                                                                value_states);
+                 if (fused != nullptr) {
+                     return out_proj->forward(ctx, fused);
+                 }
+@@ -307,7 +315,7 @@ namespace Anima {
+ 
+             auto q = q_proj->forward(ctx, hidden_states);
+             auto k = k_proj->forward(ctx, encoder_hidden_states);
+-            auto v = v_proj->forward(ctx, encoder_hidden_states);
++            auto v = v_proj->forward(ctx, value_states);
+ 
+             int64_t N   = q->ne[2];
+             int64_t L_q = q->ne[1];
+@@ -533,7 +541,9 @@ namespace Anima {
+                              ggml_tensor* embedded_timestep,
+                              ggml_tensor* temb,
+                              ggml_tensor* image_pe,
+-                             AnimaSnapRef::Tap* tap = nullptr) {
++                             AnimaSnapRef::Tap* tap         = nullptr,
++                             AnimaLLLite::Block* lllite     = nullptr,  // nightmare (dit/312)
++                             const AnimaLLLite::Call* call  = nullptr) {
+             auto norm1 = std::dynamic_pointer_cast<AdaLayerNormZero>(blocks["adaln_modulation_self_attn"]);
+             auto attn1 = std::dynamic_pointer_cast<AnimaAttention>(blocks["self_attn"]);
+             auto norm2 = std::dynamic_pointer_cast<AdaLayerNormZero>(blocks["adaln_modulation_cross_attn"]);
+@@ -542,7 +552,13 @@ namespace Anima {
+             auto mlp   = std::dynamic_pointer_cast<AnimaMLP>(blocks["mlp"]);
+ 
+             auto [normed1, gate1] = norm1->forward(ctx, hidden_states, embedded_timestep, temb);
+-            auto h                = attn1->forward(ctx, normed1, nullptr, image_pe, image_pe, tap);
++            ggml_tensor* h        = nullptr;
++            if (lllite != nullptr) {
++                auto in = lllite->forward(ctx, normed1, *call, false);
++                h       = attn1->forward(ctx, in[0], in[1], image_pe, image_pe, tap, in[2]);
++            } else {
++                h = attn1->forward(ctx, normed1, nullptr, image_pe, image_pe, tap);
++            }
+             hidden_states         = gated_residual(ctx, hidden_states, h, gate1);
+ 
+             auto [normed2, gate2] = norm2->forward(ctx, hidden_states, embedded_timestep, temb);
+@@ -550,7 +566,7 @@ namespace Anima {
+             hidden_states         = gated_residual(ctx, hidden_states, h, gate2);
+ 
+             auto [normed3, gate3] = norm3->forward(ctx, hidden_states, embedded_timestep, temb);
+-            h                     = mlp->forward(ctx, normed3);
++            h                     = mlp->forward(ctx, lllite != nullptr ? lllite->forward(ctx, normed3, *call, true)[0] : normed3);
+             hidden_states         = gated_residual(ctx, hidden_states, h, gate3);
+ 
+             return hidden_states;
+@@ -631,6 +647,9 @@ namespace Anima {
+             }
+             blocks["final_layer"] = std::make_shared<FinalLayer>(config.hidden_size, config.patch_size, config.out_channels);
+             blocks["llm_adapter"] = std::make_shared<LLMAdapter>(1024, 1024, 1024, 6, 16);
++            for (int i = 0; config.lllite.any() && i < config.lllite.blocks; i++) {  // nightmare (dit/312)
++                blocks["lllite.blocks." + std::to_string(i)] = std::make_shared<AnimaLLLite::Block>(config.lllite, config.hidden_size);
++            }
+             if (config.control_layers > 0) {  // nightmare (dit/294)
+                 blocks["control_embedder"] = std::make_shared<XEmbedder>((config.in_channels + 1) * config.patch_size * config.patch_size, config.hidden_size);
+                 for (int i = 0; i < config.control_layers; i++) {
+@@ -657,7 +676,8 @@ namespace Anima {
+                              std::vector<AnimaSnapRef::Tap>* taps  = nullptr,
+                              ggml_tensor* control                  = nullptr,
+                              float control_strength                = 1.f,
+-                             std::vector<ggml_tensor*>* hints      = nullptr) {
++                             std::vector<ggml_tensor*>* hints      = nullptr,
++                             const AnimaLLLite::Call* lllite       = nullptr) {
+             GGML_ASSERT(x->ne[3] == 1);
+ 
+             auto x_embedder       = std::dynamic_pointer_cast<XEmbedder>(blocks["x_embedder"]);
+@@ -745,7 +765,8 @@ namespace Anima {
+                         sd::ggml_graph_cut::mark_graph_cut(control, "anima." + name, "c");
+                     }
+                 }
+-                x          = block->forward(ctx, x, encoder_hidden_states, embedded_timestep, temb, image_pe, taps != nullptr ? &(*taps)[i] : nullptr);
++                x          = block->forward(ctx, x, encoder_hidden_states, embedded_timestep, temb, image_pe, taps != nullptr ? &(*taps)[i] : nullptr,
++                                          lllite == nullptr ? nullptr : std::dynamic_pointer_cast<AnimaLLLite::Block>(blocks["lllite.blocks." + std::to_string(i)]).get(), lllite);
+                 if (taps != nullptr && (*taps)[i].record && (*taps)[i].ok) {  // nightmare (dit/190): outputs of THIS segment; an
+                     // output that is no cut falls to the last segment, which then needs every block's weights at once
+                     sd::ggml_graph_cut::mark_graph_cut((*taps)[i].k, "anima.blocks." + std::to_string(i), "snapref_k");
+@@ -815,6 +836,16 @@ namespace Anima {
+         float control_strength           = 1.f;
+         bool control_dumped              = false;
+ 
++        // nightmare (dit/312): what the control nets made of the last picture, by slot, and this call's part of it
++        struct LLLiteState {
++            uint64_t key[AnimaLLLite::SLOTS] = {0, 0};
++            std::vector<float> c[AnimaLLLite::SLOTS];
++            AnimaLLLite::Strength strength;
++            bool on     = false;
++            bool dumped = false;
++            std::vector<float> nothing, bias[2];
++        } lllite;
++
+         AnimaConfig config;
+         AnimaNet net;
+ 
+@@ -980,6 +1011,49 @@ namespace Anima {
+             std::vector<ggml_tensor*> hints;
+             const bool keep_hints = control_latent != nullptr && !control_dumped && AnimaControl::env("NM_ANIMA_CONTROL_DUMP") != nullptr;
+ 
++            // nightmare (dit/312): as the depth branch, never in SnapRef's reader pass
++            AnimaLLLite::Call lllite_call;
++            const bool lllite_on = lllite.on && reader_pe == nullptr;
++            if (lllite_on) {
++                const int64_t tokens = (x->ne[0] / config.patch_size) * (x->ne[1] / config.patch_size);
++                lllite_call.strength = lllite.strength;
++                auto input           = [&](std::vector<float>& v, int64_t width) {
++                    auto t = ggml_new_tensor_2d(compute_ctx, GGML_TYPE_F32, width, tokens);
++                    set_backend_tensor_data(t, v.data());
++                    return t;
++                };
++                bool rests = false;
++                for (int s = 0; s < AnimaLLLite::SLOTS; s++) {
++                    if (config.lllite.slot[s] && lllite.strength.s[s] != 0.f) {
++                        lllite_call.c[s] = input(lllite.c[s], AnimaLLLite::WIDTH);
++                    } else {
++                        rests = rests || config.lllite.slot[s];
++                    }
++                }
++                if (rests) {
++                    lllite.nothing.assign(AnimaLLLite::WIDTH * tokens, 0.f);
++                    lllite_call.nothing = input(lllite.nothing, AnimaLLLite::WIDTH);
++                }
++                for (int mlp = 0; mlp < 2; mlp++) {
++                    const bool* present = mlp ? config.lllite.mlp : config.lllite.slot;
++                    bool any            = false;
++                    lllite.bias[mlp].assign(32 * tokens, 0.f);
++                    for (int s = 0, column = 0; s < AnimaLLLite::SLOTS; s++) {
++                        if (!present[s]) {
++                            continue;
++                        }
++                        any = any || lllite.strength.s[s] != 0.f;
++                        for (int64_t t = 0; t < tokens; t++) {
++                            lllite.bias[mlp][t * 32 + column] = lllite.strength.s[s];
++                        }
++                        column++;
++                    }
++                    if (any) {
++                        (mlp ? lllite_call.bias_mlp : lllite_call.bias_attn) = input(lllite.bias[mlp], 32);
++                    }
++                }
++            }
++
+             auto runner_ctx = get_context();
+             auto out        = net.forward(&runner_ctx,
+                                           x,
+@@ -995,7 +1069,8 @@ namespace Anima {
+                                           taps,
+                                           control_latent,
+                                           control_strength,
+-                                          keep_hints ? &hints : nullptr);
++                                          keep_hints ? &hints : nullptr,
++                                          lllite_on ? &lllite_call : nullptr);
+             for (size_t i = 0; i < hints.size(); i++) {
+                 runner_ctx.cache_tensor("control.hint." + std::to_string(i), hints[i]);
+             }
+@@ -1248,18 +1323,85 @@ namespace Anima {
+             return out;
+         }
+ 
++        // nightmare (dit/312): the call with its control nets. Everything else about it, SnapRef included, is as without them.
++        sd::Tensor<float> compute_lllite(int n_threads, const DiffusionParams& params, const AnimaDiffusionExtra& extra) {
++            const auto& x       = *params.x;
++            const auto& picture = *extra.lllite;
++            const int64_t w = picture.shape()[0], h = picture.shape()[1];
++            if (!config.lllite.any() || config.lllite.blocks != config.num_layers || config.num_layers != AnimaLLLite::BLOCKS) {
++                LOG_ERROR("lllite: %s does not fit this model (%lld blocks for %lld)", AnimaLLLite::path(), (long long)config.lllite.blocks,
++                          (long long)config.num_layers);
++                return {};
++            }
++            if (w != x.shape()[0] * 8 || h != x.shape()[1] * 8 || w % 16 != 0 || h % 16 != 0) {
++                LOG_ERROR("lllite: the control picture is not the size of the picture, or its sides are no multiples of 16");
++                return {};
++            }
++            for (int s = 0; s < AnimaLLLite::SLOTS; s++) {
++                if (extra.lllite_strength.s[s] == 0.f) {
++                    continue;
++                }
++                if (!config.lllite.slot[s]) {
++                    LOG_ERROR("lllite: %s holds no %s net", AnimaLLLite::path(), s == AnimaLLLite::POSE ? "pose" : "scene");
++                    return {};
++                }
++                const float* px     = picture.data() + (s == AnimaLLLite::POSE ? 0 : 3 * w * h);
++                const int64_t count = w * h * AnimaLLLite::CHANNELS[s];
++                uint64_t key        = 1469598103934665603ull ^ (uint64_t)w;
++                for (int64_t i = 0; i < count; i++) {
++                    uint32_t bits;
++                    memcpy(&bits, px + i, sizeof bits);
++                    key = (key ^ bits) * 1099511628211ull;
++                }
++                if (key != lllite.key[s] || lllite.c[s].empty()) {
++                    const int64_t t0 = ggml_time_ms();
++                    lllite.c[s]      = AnimaLLLite::features(s, px, w, h, n_threads);
++                    lllite.key[s]    = key;
++                    if (lllite.c[s].empty()) {
++                        return {};
++                    }
++                    LOG_INFO("lllite: the %s picture (%lldx%lld) read in %.2fs", s == AnimaLLLite::POSE ? "pose" : "scene", (long long)w, (long long)h,
++                             (ggml_time_ms() - t0) / 1000.0);
++                }
++            }
++            AnimaDiffusionExtra inner = extra;
++            inner.lllite              = nullptr;
++            DiffusionParams plain     = params;
++            plain.extra               = inner;
++            struct Clear {
++                bool& on;
++                ~Clear() { on = false; }
++            } clear{lllite.on};
++            lllite.on       = true;
++            lllite.strength = extra.lllite_strength;
++            auto out        = compute(n_threads, plain);
++            if (!lllite.dumped && !out.empty()) {
++                lllite.dumped = true;
++                AnimaLLLite::dump("x.bin", x.data(), x.numel() * sizeof(float));
++                AnimaLLLite::dump("out.bin", out.data(), out.numel() * sizeof(float));
++                AnimaLLLite::dump("picture.bin", picture.data(), picture.numel() * sizeof(float));
++                for (int s = 0; s < AnimaLLLite::SLOTS; s++) {
++                    AnimaLLLite::dump("c" + std::to_string(s) + ".bin", lllite.c[s].data(), lllite.c[s].size() * sizeof(float));
++                }
++            }
++            return out;
++        }
++
+         sd::Tensor<float> compute(int n_threads,
+                                   const DiffusionParams& diffusion_params) override {
+             GGML_ASSERT(diffusion_params.x != nullptr);
+             GGML_ASSERT(diffusion_params.timesteps != nullptr);
+             const auto* extra = diffusion_extra_as<AnimaDiffusionExtra>(diffusion_params);
++            if (extra->lllite != nullptr) {
++                return compute_lllite(n_threads, diffusion_params, *extra);
++            }
+             if (extra->control != nullptr) {
+                 return compute_control(n_threads, diffusion_params, *extra);
+             }
+             if (extra->snapref != 0) {  // nightmare (dit/190), before the v69 route, which never builds this graph
+                 return compute_snapref(n_threads, diffusion_params, *extra);
+             }
+-            if (AnimaExtern::enabled() && control == nullptr) {  // Nightmare dit/109: the DiT on HexAnima's v69 kernels, this graph never built
++            if (AnimaExtern::enabled() && control == nullptr && !lllite.on) {  // Nightmare dit/109: the DiT on HexAnima's v69 kernels, this graph never built
+                 return AnimaExtern::compute(*diffusion_params.x,
+                                             *diffusion_params.timesteps,
+                                             tensor_or_empty(diffusion_params.context),
+diff --git a/src/model/diffusion/anima_lllite.hpp b/src/model/diffusion/anima_lllite.hpp
+new file mode 100755
+index 0000000..baf3da0
+--- /dev/null
++++ b/src/model/diffusion/anima_lllite.hpp
+@@ -0,0 +1,367 @@
++#ifndef __SD_MODEL_DIFFUSION_ANIMA_LLLITE_HPP__
++#define __SD_MODEL_DIFFUSION_ANIMA_LLLITE_HPP__
++
++// nightmare (dit/312): two small control nets (ControlNet-LLLite) for Anima: slot 0 keeps the scene around a hole
++// (kohya-ss/Anima-LLLite, inpainting v2), slot 1 draws a pose from a picture of the body (toyxyz/Anima_ControlNet-LLLite). The maths is
++// sd-scripts' networks/control_net_lllite_anima.py (Apache-2.0); the weights come in one file, made by tests/312-anima-lllite/pack.py
++// or by the app. A small conv net turns the control picture into 64 numbers a token, c, once a picture, on the CPU. For a layer
++//     h = silu(D x + d),  m = silu((M h + A(c)) * G(c) + B(c)),  and the layer reads  x + s (U m + u)  in place of x
++// q, k and v read one x, so their three nets are one here. Slot 1 reads what slot 0 left: D1 (x + s0 (U0 m0 + u0)) is
++// D1 x + s0 (X m0 + x0) with a small X made beforehand, so a layer pays one product up to its width and one add, for one slot or two.
++// Inert without NM_ANIMA_LLLITE, and in a request with neither picture.
++//   NM_ANIMA_LLLITE       the weights
++//   NM_ANIMA_LLLITE_DUMP  a folder for the parity test: the first call's input, c and output
++// The body picture and its strength are the request's control_image and control_strength. The rest is extra_sample_args:
++//   nm_control_start, nm_control_end    the share of the steps the pose runs for (0 and 1)
++//   nm_inpaint_strength                 the scene net's; 0 or unsaid leaves it out. It reads the request's init image and mask
++//   nm_inpaint_start, nm_inpaint_end
++
++#include <algorithm>
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <map>
++#include <memory>
++#include <set>
++#include <string>
++#include <vector>
++
++#include "core/ggml_extend_backend.h"
++#include "ggml-alloc.h"
++#include "ggml-backend.h"
++#include "ggml.h"
++#include "model/common/ggml_block.hpp"
++#include "model/diffusion/model.hpp"
++#include "model_loader.h"
++
++namespace AnimaLLLite {
++    constexpr int64_t BLOCKS   = 28;  // the published nets were trained on these; on a deeper Anima the places would be guesses
++    constexpr int64_t WIDTH    = 64;  // of c, and of one layer's net
++    constexpr int SLOTS        = 2;
++    constexpr int SCENE        = 0;
++    constexpr int POSE         = 1;
++    constexpr int CHANNELS[2]  = {4, 3};
++    constexpr int PICTURE_CHANNELS = 7;  // pixels(): the body picture's 3, then the scene's 3 and its mask
++
++    inline const char* env(const char* name) {
++        const char* v = getenv(name);
++        return v != nullptr && *v ? v : nullptr;
++    }
++    inline const char* path() { return env("NM_ANIMA_LLLITE"); }
++    inline bool enabled() { return path() != nullptr; }
++
++    inline float arg(const char* args, const char* key, float fallback) {
++        const std::string text = args == nullptr ? "" : args;
++        const std::string tag  = std::string(key) + "=";
++        for (size_t at = 0; (at = text.find(tag, at)) != std::string::npos; at += tag.size()) {
++            if (at == 0 || text[at - 1] == ',' || text[at - 1] == ';' || text[at - 1] == ' ') {
++                return (float)atof(text.c_str() + at + tag.size());
++            }
++        }
++        return fallback;
++    }
++    // step: one-based, negative for an evaluation between two steps
++    inline bool active(int step, size_t steps, float start, float end) {
++        const double at = std::abs(step) - 1;
++        return steps > 0 && at >= start * (double)steps - 1e-6 && at < end * (double)steps - 1e-6;
++    }
++    inline float scene_strength(const char* args) { return arg(args, "nm_inpaint_strength", 0.f); }
++
++    inline Strength at_step(const char* args, float control_strength, int step, size_t steps) {
++        Strength r;
++        if (active(step, steps, arg(args, "nm_control_start", 0.f), arg(args, "nm_control_end", 1.f))) {
++            r.s[POSE] = control_strength;
++        }
++        if (active(step, steps, arg(args, "nm_inpaint_start", 0.f), arg(args, "nm_inpaint_end", 1.f))) {
++            r.s[SCENE] = scene_strength(args);
++        }
++        return r;
++    }
++
++    // What both nets read, [W, H, 7], -1 to 1. pose, scene [W, H, 3] and mask [W, H, 1] are 0 to 1; pose or scene may be empty.
++    // The scene net was trained with its hole at 0, mid grey, and its mask at +1 there.
++    inline sd::Tensor<float> pixels(const sd::Tensor<float>& pose, const sd::Tensor<float>& scene, const sd::Tensor<float>& mask, int64_t w, int64_t h) {
++        sd::Tensor<float> out = sd::zeros<float>({w, h, PICTURE_CHANNELS, 1});
++        const int64_t n       = w * h;
++        float* o              = out.data();
++        for (int64_t i = 0; !pose.empty() && i < 3 * n; i++) {
++            o[i] = pose.data()[i] * 2.f - 1.f;
++        }
++        for (int64_t i = 0; !scene.empty() && i < n; i++) {
++            const bool hole = mask.data()[i] >= 0.5f;
++            for (int c = 0; c < 3; c++) {
++                o[(3 + c) * n + i] = hole ? 0.f : scene.data()[c * n + i] * 2.f - 1.f;
++            }
++            o[6 * n + i] = hole ? 1.f : -1.f;
++        }
++        return out;
++    }
++
++    inline void dump(const std::string& name, const void* data, size_t bytes) {
++        const char* dir = env("NM_ANIMA_LLLITE_DUMP");
++        if (dir == nullptr) {
++            return;
++        }
++        if (FILE* f = fopen((std::string(dir) + "/" + name).c_str(), "wb")) {
++            fwrite(data, 1, bytes, f);
++            fclose(f);
++        }
++    }
++
++    // The conv net of one slot, on the CPU: picture [W, H, channels] to c [64, W/16 * H/16]. Empty when it fails.
++    inline std::vector<float> features(int slot, const float* picture, int64_t w, int64_t h, int n_threads) {
++        ModelLoader loader;
++        loader.set_n_threads(n_threads);
++        if (!loader.init_from_file(path())) {
++            return {};
++        }
++        const std::string prefix = "lllite.cond.s" + std::to_string(slot) + ".";
++        ggml_init_params ip{ggml_tensor_overhead() * 1024 + ggml_graph_overhead(), nullptr, true};
++        std::unique_ptr<ggml_context, decltype(&ggml_free)> ctx(ggml_init(ip), ggml_free);
++        std::vector<std::pair<ggml_tensor*, std::vector<float>>> data;
++        std::map<std::string, std::vector<float>> file;
++        std::set<std::string> names;
++        for (const auto& [name, storage] : loader.get_tensor_storage_map()) {
++            if (name.compare(0, prefix.size(), prefix) == 0) {
++                names.insert(name);
++            }
++        }
++        bool ok = loader.load_tensors(
++            [&](const TensorStorage& storage, ggml_tensor** to) {
++                *to = nullptr;
++                if (names.count(storage.name) != 0) {
++                    auto& v = file[storage.name];
++                    v.resize(storage.nelements());
++                    *to         = ggml_new_tensor(ctx.get(), GGML_TYPE_F32, storage.n_dims, storage.ne);
++                    (*to)->data = v.data();
++                }
++                return true;
++            },
++            false, &names, false);
++        auto have = [&](const std::string& name) { return file.count(prefix + name) != 0; };
++        auto weight = [&](const std::string& name, std::vector<int64_t> ne) {
++            ggml_tensor* t = ggml_new_tensor(ctx.get(), GGML_TYPE_F32, (int)ne.size(), ne.data());
++            std::vector<float> v = std::move(file[prefix + name]);
++            if ((int64_t)v.size() != ggml_nelements(t)) {
++                LOG_ERROR("lllite: '%s%s' is missing or has another size", prefix.c_str(), name.c_str());
++                ok = false;
++            }
++            data.emplace_back(t, std::move(v));
++            return t;
++        };
++        auto conv = [&](const std::string& name, ggml_tensor* x, int k, int64_t out, int stride, int pad, int dilation = 1) {
++            auto y = ggml_conv_2d_direct(ctx.get(), weight(name + ".weight", {k, k, x->ne[2], out}), x, stride, stride, pad, pad, dilation, dilation);
++            return ggml_add(ctx.get(), y, weight(name + ".bias", {1, 1, out}));
++        };
++        auto norm = [&](const std::string& name, ggml_tensor* x) {
++            auto y = ggml_group_norm(ctx.get(), x, 8, 1e-5f);
++            y      = ggml_mul(ctx.get(), y, weight(name + ".weight", {1, 1, x->ne[2]}));
++            return ggml_add(ctx.get(), y, weight(name + ".bias", {1, 1, x->ne[2]}));
++        };
++        auto silu       = [&](ggml_tensor* x) { return ggml_silu(ctx.get(), x); };
++        const int64_t D = 2 * WIDTH;
++        ggml_tensor* in = ggml_new_tensor_4d(ctx.get(), GGML_TYPE_F32, w, h, CHANNELS[slot], 1);
++        ggml_tensor* x  = silu(norm("norm1", conv("conv1", in, 4, WIDTH, 4, 0)));
++        x               = silu(norm("norm2", conv("conv2", x, 3, WIDTH, 1, 1)));
++        x               = silu(norm("norm3", conv("conv3", x, 4, D, 4, 0)));
++        for (int i = 0; have("resblocks." + std::to_string(i) + ".conv1.weight"); i++) {
++            const std::string r = "resblocks." + std::to_string(i) + ".";
++            auto y              = conv(r + "conv1", silu(norm(r + "norm1", x)), 3, D, 1, 1);
++            y                   = conv(r + "conv2", silu(norm(r + "norm2", y)), 3, D, 1, 1);
++            x                   = ggml_add(ctx.get(), x, y);
++        }
++        if (have("aspp.proj.0.weight")) {
++            ggml_tensor* all = nullptr;
++            for (int i = 0; have("aspp.branches." + std::to_string(i) + ".0.weight"); i++) {
++                const std::string b = "aspp.branches." + std::to_string(i) + ".";
++                const int d         = 1 << i;  // the published net's: 1, 2, 4, 8, the first a 1x1
++                auto y              = silu(norm(b + "1", i == 0 ? conv(b + "0", x, 1, D, 1, 0) : conv(b + "0", x, 3, D, 1, d, d)));
++                all                 = all == nullptr ? y : ggml_concat(ctx.get(), all, y, 2);
++            }
++            auto mean = ggml_mean(ctx.get(), ggml_reshape_2d(ctx.get(), x, x->ne[0] * x->ne[1], D));  // [1, D]
++            auto g    = silu(norm("aspp.global_conv.1", conv("aspp.global_conv.0", ggml_reshape_4d(ctx.get(), mean, 1, 1, D, 1), 1, D, 1, 0)));
++            all       = ggml_concat(ctx.get(), all, ggml_repeat(ctx.get(), g, x), 2);
++            x         = silu(norm("aspp.proj.1", conv("aspp.proj.0", all, 1, D, 1, 0)));
++        }
++        x = conv("proj", x, 1, WIDTH, 1, 0);
++        x = ggml_cont(ctx.get(), ggml_transpose(ctx.get(), ggml_reshape_2d(ctx.get(), x, x->ne[0] * x->ne[1], WIDTH)));  // [64, tokens]
++        x = ggml_norm(ctx.get(), x, 1e-5f);
++        x = ggml_add(ctx.get(), ggml_mul(ctx.get(), x, weight("out_norm.weight", {WIDTH})), weight("out_norm.bias", {WIDTH}));
++        if (!ok) {
++            return {};
++        }
++        ggml_cgraph* gf = ggml_new_graph(ctx.get());
++        ggml_build_forward_expand(gf, x);
++        std::unique_ptr<ggml_backend, decltype(&ggml_backend_free)> cpu(sd_backend_cpu_init(), ggml_backend_free);
++        if (cpu == nullptr) {
++            return {};
++        }
++        // the weights and the picture in a buffer of their own, the graph's in one that is reused as it goes
++        ggml_backend_buffer_type_t type = ggml_backend_get_default_buffer_type(cpu.get());
++        size_t bytes                    = 0;
++        data.emplace_back(in, std::vector<float>(picture, picture + w * h * CHANNELS[slot]));
++        for (auto& [t, v] : data) {
++            bytes += GGML_PAD(ggml_nbytes(t), 64);
++        }
++        std::unique_ptr<ggml_backend_buffer, decltype(&ggml_backend_buffer_free)> held(ggml_backend_buft_alloc_buffer(type, bytes + 64), ggml_backend_buffer_free);
++        if (held == nullptr) {
++            return {};
++        }
++        ggml_tallocr place = ggml_tallocr_new(held.get());
++        for (auto& [t, v] : data) {
++            if (ggml_tallocr_alloc(&place, t) != GGML_STATUS_SUCCESS) {
++                return {};
++            }
++            ggml_backend_tensor_set(t, v.data(), 0, ggml_nbytes(t));
++        }
++        std::unique_ptr<ggml_gallocr, decltype(&ggml_gallocr_free)> work(ggml_gallocr_new(type), ggml_gallocr_free);
++        sd_backend_cpu_set_n_threads(cpu.get(), n_threads);
++        if (!ggml_gallocr_alloc_graph(work.get(), gf) || ggml_backend_graph_compute(cpu.get(), gf) != GGML_STATUS_SUCCESS) {
++            LOG_ERROR("lllite: the picture's features failed");
++            return {};
++        }
++        std::vector<float> out(ggml_nelements(x));
++        ggml_backend_tensor_get(x, out.data(), 0, ggml_nbytes(x));
++        return out;
++    }
++
++    // A linear that stays f16 whatever the model is made of: these are a few numbers a layer, and all of them count.
++    struct Small : public GGMLBlock {
++        int64_t in, out;
++        bool bias;
++        Small(int64_t in, int64_t out, bool bias)
++            : in(in), out(out), bias(bias) {}
++        void init_params(ggml_context* ctx, const String2TensorStorage&, const std::string) override {
++            params["weight"] = ggml_new_tensor_2d(ctx, GGML_TYPE_F16, in, out);
++            if (bias) {
++                params["bias"] = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, out);
++            }
++        }
++        enum ggml_op param_usage_op(const std::string& name) const override { return name == "weight" ? GGML_OP_MUL_MAT : GGML_OP_ADD; }
++        ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x) {
++            return ggml_ext_linear(ctx->ggml_ctx, x, params["weight"], bias ? params["bias"] : nullptr);
++        }
++        // W x + s b, for an x that already has s in it
++        ggml_tensor* forward_scaled_bias(GGMLRunnerContext* ctx, ggml_tensor* x, float s) {
++            return ggml_ext_linear(ctx->ggml_ctx, x, params["weight"], s == 1.f ? params["bias"] : ggml_scale(ctx->ggml_ctx, params["bias"], s));
++        }
++    };
++
++    // What the file holds: which slots, and which of them also change the feed-forward's first layer.
++    struct Layout {
++        bool slot[SLOTS] = {false, false};
++        bool mlp[SLOTS]  = {false, false};
++        int64_t blocks   = 0;
++        bool any() const { return slot[0] || slot[1]; }
++
++        static Layout detect(const String2TensorStorage& map, const std::string& prefix) {
++            Layout r;
++            if (!enabled()) {
++                return r;
++            }
++            const std::string root = (prefix.empty() ? "" : prefix + ".") + "lllite.blocks.";
++            auto has               = [&](const std::string& name) { return map.find(root + name) != map.end(); };
++            for (int s = 0; s < SLOTS; s++) {
++                r.slot[s] = has("0.s" + std::to_string(s) + ".attn.down.weight");
++                r.mlp[s]  = has("0.s" + std::to_string(s) + ".mlp.down.weight");
++            }
++            while (has(std::to_string(r.blocks) + ".up_q.weight")) {
++                r.blocks++;
++            }
++            return r;
++        }
++    };
++
++    // One call's: c by slot, its strengths, and two inputs of constants.
++    struct Call {
++        Strength strength;
++        ggml_tensor* c[SLOTS] = {nullptr, nullptr};  // [64, tokens], null for a slot that rests
++        ggml_tensor* nothing  = nullptr;             // [64, tokens] of zeros, in place of a slot that rests
++        ggml_tensor* bias_attn = nullptr;            // [32, tokens]: the strengths, in the columns of `up` that hold the biases
++        ggml_tensor* bias_mlp  = nullptr;
++    };
++
++    struct Block : public GGMLBlock {
++        Layout layout;
++        Block(const Layout& layout, int64_t dim)
++            : layout(layout) {
++            auto add = [&](const char* group, const bool* present, int64_t targets, std::vector<std::string> ups) {
++                const int64_t w = targets * WIDTH;
++                int64_t slots   = 0;
++                for (int s = 0; s < SLOTS; s++) {
++                    if (!present[s]) {
++                        continue;
++                    }
++                    slots++;
++                    const std::string p  = "s" + std::to_string(s) + "." + group + ".";
++                    blocks[p + "down"]   = std::make_shared<Small>(dim, w, true);
++                    blocks[p + "mid"]    = std::make_shared<Small>(w, w, false);
++                    blocks[p + "film_a"] = std::make_shared<Small>(WIDTH, w, true);
++                    blocks[p + "film_g"] = std::make_shared<Small>(WIDTH, w, true);
++                    blocks[p + "film_b"] = std::make_shared<Small>(WIDTH, w, true);
++                }
++                if (slots == SLOTS) {
++                    blocks[std::string("s1.") + group + ".cross"] = std::make_shared<Small>(w, w, true);
++                }
++                for (const auto& u : ups) {
++                    if (slots > 0) {
++                        blocks["up_" + u] = std::make_shared<Small>(slots * WIDTH + 32, dim, false);
++                    }
++                }
++            };
++            add("attn", layout.slot, 3, {"q", "k", "v"});
++            add("mlp", layout.mlp, 1, {"mlp"});
++        }
++
++        // x as each of the group's layers is to read it: q, k, v or the feed-forward's first. Unchanged when no slot is at work.
++        std::vector<ggml_tensor*> forward(GGMLRunnerContext* ctx, ggml_tensor* x, const Call& call, bool mlp) {
++            auto c                      = ctx->ggml_ctx;
++            const bool* present         = mlp ? layout.mlp : layout.slot;
++            const std::string group     = mlp ? "mlp." : "attn.";
++            std::vector<const char*> up = mlp ? std::vector<const char*>{"up_mlp"} : std::vector<const char*>{"up_q", "up_k", "up_v"};
++            auto run                    = [&](const std::string& name, ggml_tensor* t) { return std::dynamic_pointer_cast<Small>(blocks[name])->forward(ctx, t); };
++            ggml_tensor* m[SLOTS]       = {nullptr, nullptr};  // times the slot's strength
++            bool any                    = false;
++            for (int s = 0; s < SLOTS; s++) {
++                if (!present[s] || call.c[s] == nullptr) {
++                    continue;
++                }
++                const std::string p = "s" + std::to_string(s) + "." + group;
++                ggml_tensor* h      = run(p + "down", x);
++                if (s == 1 && m[0] != nullptr) {
++                    // m[0] has its strength; the bias of the cross term takes it from here
++                    auto cross = std::dynamic_pointer_cast<Small>(blocks[p + "cross"]);
++                    h          = ggml_add(c, h, cross->forward_scaled_bias(ctx, m[0], call.strength.s[0]));
++                }
++                h = run(p + "mid", ggml_silu(c, h));
++                h = ggml_add(c, h, run(p + "film_a", call.c[s]));
++                h = ggml_mul(c, h, run(p + "film_g", call.c[s]));
++                h = ggml_silu(c, ggml_add(c, h, run(p + "film_b", call.c[s])));
++                if (call.strength.s[s] != 1.f) {
++                    h = ggml_scale(c, h, call.strength.s[s]);
++                }
++                m[s] = h;
++                any  = true;
++            }
++            std::vector<ggml_tensor*> out(up.size(), x);
++            for (size_t i = 0; any && i < up.size(); i++) {
++                ggml_tensor* z = nullptr;
++                for (int s = 0; s < SLOTS; s++) {
++                    if (!present[s]) {
++                        continue;
++                    }
++                    ggml_tensor* part = m[s] == nullptr ? call.nothing
++                                        : mlp           ? m[s]
++                                                        : ggml_view_2d(c, m[s], WIDTH, m[s]->ne[1], m[s]->nb[1], i * WIDTH * ggml_element_size(m[s]));
++                    z = z == nullptr ? part : ggml_concat(c, z, part, 0);
++                }
++                z      = ggml_concat(c, z, mlp ? call.bias_mlp : call.bias_attn, 0);
++                out[i] = ggml_add(c, x, run(up[i], z));
++            }
++            return out;
++        }
++    };
++}  // namespace AnimaLLLite
++
++#endif  // __SD_MODEL_DIFFUSION_ANIMA_LLLITE_HPP__
+diff --git a/src/model/diffusion/model.hpp b/src/model/diffusion/model.hpp
+index 382b704..84c82c5 100644
+--- a/src/model/diffusion/model.hpp
++++ b/src/model/diffusion/model.hpp
+@@ -84,6 +84,13 @@ struct Flux3DiffusionExtra {
+     const sd::Tensor<float>* target_timestep = nullptr;
+ };
+ 
++namespace AnimaLLLite {  // nightmare (dit/312): the strength of each net in this step: the scene's, the pose's
++    struct Strength {
++        float s[2] = {0.f, 0.f};
++        bool any() const { return s[0] != 0.f || s[1] != 0.f; }
++    };
++}
++
+ struct AnimaDiffusionExtra {
+     const sd::Tensor<int32_t>* t5_ids   = nullptr;
+     const sd::Tensor<float>* t5_weights = nullptr;
+@@ -92,6 +99,9 @@ struct AnimaDiffusionExtra {
+     // nightmare (dit/294): the control picture's latent for this step, null when it has none or the branch's steps are over
+     const sd::Tensor<float>* control = nullptr;
+     float control_strength           = 1.f;
++    // nightmare (dit/312): the control nets' pictures (AnimaLLLite::pixels), null when neither net runs in this step
++    const sd::Tensor<float>* lllite = nullptr;
++    AnimaLLLite::Strength lllite_strength;
+ };
+ 
+ struct QwenImage21DiffusionExtra {
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index 7bf9762..8942ac7 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -863,6 +863,15 @@ bool StableDiffusionGGML::init_model_loader(ModelLoader& model_loader, ModelConf
+         }
+     }
+ 
++    // nightmare (dit/312): Anima's two small control nets, as part of the diffusion model too
++    if (AnimaLLLite::enabled() && sd_version_is_anima(model_loader.get_sd_version())) {
++        LOG_INFO("lllite: loading '%s'", AnimaLLLite::path());
++        if (!model_loader.init_from_file(AnimaLLLite::path(), "model.diffusion_model.")) {
++            LOG_ERROR("lllite: loading '%s' failed", AnimaLLLite::path());
++            return false;
++        }
++    }
++
+     model_loader.convert_tensors_name();
+ 
+     ggml_type wtype               = sd_type_to_ggml_type(sd_ctx_params->wtype);
+@@ -2579,7 +2588,9 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+                                           sd_version_supports_ref_latent_img_cfg(version);
+ 
+         // nightmare (dit/294): image.cpp hands the control picture's latent here
+-        const bool anima_control = sd_version_is_anima(version) && AnimaControl::enabled() && !control_image.empty() && control_strength != 0.f &&
++        const bool lllite_on = sd_version_is_anima(version) && AnimaLLLite::enabled() && !control_image.empty();  // nightmare (dit/312)
++        const auto lllite_strength = lllite_on ? AnimaLLLite::at_step(extra_sample_args, control_strength, step, steps) : AnimaLLLite::Strength{};
++        const bool anima_control = sd_version_is_anima(version) && !lllite_on && AnimaControl::enabled() && !control_image.empty() && control_strength != 0.f &&
+                                    AnimaControl::active(step, steps, AnimaControl::end(extra_sample_args));
+ 
+         auto run_condition = [&](const SDCondition& condition,
+@@ -2618,7 +2629,9 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+                                                              condition.c_t5_weights.empty() ? nullptr : &condition.c_t5_weights,
+                                                              !snapref ? 0 : diffusion_params.ref_latents->empty() ? 2 : 1,
+                                                              anima_control ? &control_image : nullptr,
+-                                                             control_strength};
++                                                             control_strength,
++                                                             lllite_strength.any() ? &control_image : nullptr,
++                                                             lllite_strength};
+             } else if (sd_version_is_wan(version)) {
+                 diffusion_params.extra = WanDiffusionExtra{vace_context.empty() ? nullptr : &vace_context,
+                                                            vace_strength};
+diff --git a/src/pipeline/image.cpp b/src/pipeline/image.cpp
+index 9b244dd..797875b 100644
+--- a/src/pipeline/image.cpp
++++ b/src/pipeline/image.cpp
+@@ -6,6 +6,7 @@
+ #include <cmath>
+ #include <cstdlib>
+ #include "model/diffusion/anima_control.hpp"
++#include "model/diffusion/anima_lllite.hpp"
+ #include <optional>
+ 
+ #include "core/rng.hpp"
+@@ -266,7 +267,8 @@ namespace sd::pipeline {
+             }
+         }
+ 
+-        if (!control_image_tensor.empty()) {
++        const bool lllite = sd_version_is_anima(sd->version) && AnimaLLLite::enabled();  // nightmare (dit/312): these read pixels
++        if (!control_image_tensor.empty() && !lllite) {
+             control_latent = sd->encode_first_stage(control_image_tensor);
+             if (control_latent.empty()) {
+                 LOG_ERROR("failed to encode control image");
+@@ -470,7 +472,20 @@ namespace sd::pipeline {
+         latents.concat_latent            = std::move(concat_latent);
+         latents.img_uncond_concat_latent = std::move(img_uncond_concat_latent);
+         latents.control_image            = std::move(control_image_tensor);
+-        if (sd_version_is_anima(sd->version) && AnimaControl::enabled()) {  // nightmare (dit/294): the branch reads the latent
++        if (lllite) {
++            const bool scene = AnimaLLLite::scene_strength(sd_img_gen_params->sample_params.extra_sample_args) != 0.f;
++            if (scene && init_image_tensor.empty()) {
++                LOG_ERROR("lllite: the scene net needs an init image and its mask");
++                return std::nullopt;
++            }
++            if (latents.control_image.empty()) {
++                request->control_strength = 0.f;  // no body picture: the scene net alone
++            }
++            if (scene || !latents.control_image.empty()) {
++                latents.control_image = AnimaLLLite::pixels(latents.control_image, scene ? init_image_tensor : sd::Tensor<float>(), mask_image_tensor,
++                                                            request->width, request->height);
++            }
++        } else if (sd_version_is_anima(sd->version) && AnimaControl::enabled()) {  // nightmare (dit/294): the branch reads the latent
+             latents.control_image = std::move(control_latent);
+         }
+         latents.ref_images               = std::move(ref_images);
