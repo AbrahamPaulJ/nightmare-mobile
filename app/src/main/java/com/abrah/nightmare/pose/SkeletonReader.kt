@@ -31,10 +31,18 @@ object SkeletonReader {
         val sharp = tidy(read(px, w, h, soft = false), w, h)
         if (sharp.isNotEmpty() && sharp.all { p -> (0..13).all { p.present[it] } }) return sharp
         val soft = tidy(read(px, w, h, soft = true), w, h)
-        // ⚠ Fuller by a limb or more, or the same joints in fewer pieces: else a sharp picture stays as it was read.
+        if (soft.isEmpty()) return sharp
+        // ⚠ [softDots] leaves large dots out: a person drawn larger than the others is in the sharp reading alone, no joint of theirs near a soft one.
+        val both = soft + sharp.filter { p ->
+            joints(p).none { i -> soft.any { q -> joints(q).any { j -> kotlin.math.hypot((p.x[i] - q.x[j]) * w, (p.y[i] - q.y[j]) * h) <= RIM } } }
+        }
+        // ⚠ Fuller by a limb or more, or the same joints in fewer pieces: else a sharp picture stays as it was read. Below 0 for one arm alone,
+        // so an empty reading is never held against it.
         fun worth(of: List<Pose>) = of.sumOf { it.count } - 4 * of.size
-        return if (worth(soft) > worth(sharp)) soft else sharp
+        return if (worth(both) > worth(sharp)) both else sharp
     }
+
+    private fun joints(p: Pose) = (0 until OpenPoseRender.JOINTS).filter { p.present[it] }
 
     private fun read(px: IntArray, w: Int, h: Int, soft: Boolean): List<Pose> {
         // 1..18 a joint's full colour, 101..117 a limb's darker one, 0 neither.
@@ -82,7 +90,6 @@ object SkeletonReader {
      * the first one's: nobody. And a nose painted over by the lines to the eyes leaves them a face without a body: it goes to the nearest neck.
      */
     private fun tidy(of: List<Pose>, w: Int, h: Int): List<Pose> {
-        fun joints(p: Pose) = (0 until OpenPoseRender.JOINTS).filter { p.present[it] }
         fun apart(a: Pose, i: Int, b: Pose, j: Int) = kotlin.math.hypot((a.x[i] - b.x[j]) * w, (a.y[i] - b.y[j]) * h)
         val real = ArrayList<Pose>()
         for (p in of.sortedByDescending { it.count }) {
