@@ -868,6 +868,7 @@ fun HarnessScreen(
                     }
                 },
             onSetModel = vm::setNodeModel,
+            defaultsSaver = vm::defaultsSaver,
             plannedLoads = vm.plannedLoads,
             pendingSwap = vm.pendingSwap,
             onConfirmSwap = vm::confirmSwap,
@@ -1186,6 +1187,7 @@ fun HarnessScreen(
                         // ⚠ The FULL picture, not the list thumbnail: this is the
                         // surface where the detail is the point.
                         imageFor = { id -> vm.resultImage(id) },
+                        wholeFor = vm::wholeResultImage,
                         // ⭐ Shown while the full decode is still in flight —
                         // both are async now, so this fills the gap rather than
                         // leaving a blank page for however long that takes.

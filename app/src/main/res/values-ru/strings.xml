@@ -390,6 +390,8 @@
     <string name="mb_back">Назад</string>
     <string name="mb_more">Ещё</string>
     <string name="models_rename_title">Переименовать модель</string>
+    <string name="model_defaults_save">Сохранить как настройки модели по умолчанию</string>
+    <string name="model_defaults_saved">Сохранено</string>
     <string name="flows_open">Открыть</string>
     <!-- LoRA browser (docs/LORA-BROWSER.md) -->
     <string name="lb_title">Найти LoRA</string>
@@ -1326,6 +1328,7 @@
     <string name="run_rendering_from_reference">рисую по вашему референсу</string>
     <string name="run_reimagining_with_reference">перерисовываю картинку по вашему референсу</string>
     <string name="run_not_upscaled_too_large">Не увеличено: %1$dx%2$d даже при 2x превысит %3$d пикс.</string>
+    <string name="run_upscale_liveportrait_busy">LivePortrait ещё работает. Увеличьте картинку, когда он закончит</string>
     <string name="run_upscaled_smaller">Увеличено в %1$dx, а не в %2$dx: %2$dx превысило бы %3$d пикс.</string>
     <string name="api_title">API</string>
     <string name="api_note">Позволяет другому устройству в вашей Wi-Fi или tailnet запускать ваши схемы: скрипту, программе на ПК, ИИ-агенту. Каждый вызов, кроме /info, требует токен ниже.</string>

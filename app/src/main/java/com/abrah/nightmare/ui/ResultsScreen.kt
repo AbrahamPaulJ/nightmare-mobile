@@ -836,6 +836,8 @@ fun ResultViewer(
      * showed a BLANK page for as long as the full-size decode took.
      */
     thumbnailFor: (String) -> ImageBitmap? = imageFor,
+    /** ⭐ GitHub #237: a picture at its own size, or null when [imageFor]'s has all of it. For the page that has settled. */
+    wholeFor: (suspend (String) -> ImageBitmap?)? = null,
     /** ⚠ True once a result's PNG has failed to decode — see [UnreadablePicture]. */
     unreadable: (String) -> Boolean = { false },
     detailsFor: (Result) -> List<Pair<String, String>>,
@@ -924,6 +926,18 @@ fun ResultViewer(
         offset = androidx.compose.ui.geometry.Offset.Zero
     }
     val current = items.getOrNull(pager.currentPage) ?: items.first()
+    // ⭐⭐ GitHub #237: the settled page's picture at its own size, one only. ⚠ After [imageFor]'s, and again when that one changes
+    // (a new look, [com.abrah.nightmare.canvas.ResultsStore.replaceLook]); let go as soon as another page settles.
+    var whole by remember { mutableStateOf<Pair<String, ImageBitmap>?>(null) }
+    val settled = items.getOrNull(pager.settledPage)?.takeIf { it.videoPath == null }?.id
+    val quick = settled?.let(imageFor)
+    LaunchedEffect(settled, quick) {
+        whole = null
+        if (settled == null || quick == null || wholeFor == null) return@LaunchedEffect
+        // ⚠ A page passed on the way to another is not worth 67 MB.
+        kotlinx.coroutines.delay(200)
+        whole = wholeFor(settled)?.let { settled to it }
+    }
     // ⭐ Swipe down closes, from above the picture ([com.abrah.nightmare.canvas.viewerSwipeDown]), as on the canvas.
     val swipe = com.abrah.nightmare.canvas.rememberViewerSwipe()
     val viewerDensity = androidx.compose.ui.platform.LocalDensity.current
@@ -1001,7 +1015,10 @@ fun ResultViewer(
                 }
                 return@HorizontalPager
             }
-            (imageFor(item.id) ?: thumbnailFor(item.id))?.let { bmp ->
+            (imageFor(item.id) ?: thumbnailFor(item.id))?.let { small ->
+                // ⚠ Not while the smaller one covers the screen: thousands of pixels drawn small flicker in fine detail.
+                val close = scale > 1.01f || (small.width < box.width && small.height < box.height)
+                val bmp = whole?.takeIf { close && it.first == item.id }?.second ?: small
                 Image(
                     bitmap = bmp,
                     contentDescription = item.batchLabel.ifBlank { stringResource(R.string.cd_kept_picture) },

@@ -387,6 +387,8 @@
     <string name="mb_back">返回</string>
     <string name="mb_more">更多</string>
     <string name="models_rename_title">重命名此模型</string>
+    <string name="model_defaults_save">保存为此模型的默认设置</string>
+    <string name="model_defaults_saved">已保存</string>
     <string name="flows_open">打开</string>
     <!-- LoRA browser (docs/LORA-BROWSER.md) -->
     <string name="lb_title">获取 LoRA</string>
@@ -1302,6 +1304,7 @@
     <string name="run_rendering_from_reference">正在根据你的参考图生成</string>
     <string name="run_reimagining_with_reference">正在结合你的参考图重新生成图片</string>
     <string name="run_not_upscaled_too_large">未放大：%1$dx%2$d 即使放大 2 倍也会超过 %3$d 像素</string>
+    <string name="run_upscale_liveportrait_busy">LivePortrait 仍在处理中。完成后请再次放大</string>
     <string name="run_upscaled_smaller">已放大 %1$d 倍，而非 %2$d 倍，%2$d 倍会超过 %3$d 像素</string>
     <string name="api_title">API</string>
     <string name="api_note">让同一 Wi-Fi 或 tailnet 中的其他设备运行你的流程：脚本、电脑程序或 AI 代理。除 /info 外的每次调用都需要下面的令牌。</string>

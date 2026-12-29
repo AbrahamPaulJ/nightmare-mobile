@@ -582,3 +582,6 @@ com.abrah.nightmare.pose.PoseBodyTest
 com.abrah.nightmare.pose.PosePeopleTest
 com.abrah.nightmare.pose.SwapMaskTest
 com.abrah.nightmare.canvas.MaskPoseShotsTest
+com.abrah.nightmare.ViewerWholeTest
+com.abrah.nightmare.ModelDefaultsTest
+com.abrah.nightmare.UpscaleClosesLivePortraitTest

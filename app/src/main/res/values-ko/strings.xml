@@ -387,6 +387,8 @@
     <string name="mb_back">뒤로</string>
     <string name="mb_more">더 보기</string>
     <string name="models_rename_title">이 모델 이름 바꾸기</string>
+    <string name="model_defaults_save">이 모델의 기본값으로 저장</string>
+    <string name="model_defaults_saved">저장했습니다</string>
     <string name="flows_open">열기</string>
     <string name="lb_title">LoRA 받기</string>
     <string name="lb_title_checkpoints">체크포인트 받기</string>
@@ -1299,6 +1301,7 @@
     <string name="run_rendering_from_reference">참조로 렌더하는 중</string>
     <string name="run_reimagining_with_reference">참조와 함께 그림을 다시 상상하는 중</string>
     <string name="run_not_upscaled_too_large">업스케일하지 않음: %1$dx%2$d는 2배만 해도 %3$d px를 넘습니다</string>
+    <string name="run_upscale_liveportrait_busy">LivePortrait가 아직 작업 중입니다. 끝난 뒤 다시 업스케일하세요</string>
     <string name="run_upscaled_smaller">%2$dx가 아니라 %1$dx로 업스케일했습니다. %2$dx는 %3$d px를 넘습니다</string>
     <string name="api_title">API</string>
     <string name="api_note">같은 Wi-Fi나 tailnet에 있는 다른 기기가 내 플로우를 실행할 수 있게 합니다: 스크립트, 데스크톱 앱, AI 에이전트. /info를 뺀 모든 호출에는 아래 토큰이 필요합니다.</string>

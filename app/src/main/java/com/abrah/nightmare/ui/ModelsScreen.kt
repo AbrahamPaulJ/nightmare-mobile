@@ -310,7 +310,10 @@ data class ModelRow(
     val queueable: Boolean = false,
     /** ⭐ The model's name where the card stands for every mode of it ([com.abrah.nightmare.MossModes.oneCard]); null = [ModelSpec.label]. */
     val name: String? = null,
-)
+) {
+    /** ⭐ An import of the person's own, whole and in the app's folder: its config.json is theirs to change (Rename, its defaults). */
+    val canRename: Boolean get() = spec.isCustom && installed && progress == null && !fromLocalDream
+}
 
 /**
  * The model picker: what exists, what is installed, and which one the app uses.

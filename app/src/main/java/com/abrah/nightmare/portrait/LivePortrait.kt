@@ -188,6 +188,9 @@ object LivePortrait {
         Log.i(TAG, "released (idle, low memory or a render)")
     }
 
+    /** ⭐ A clip or a face edit is being made with it: it cannot be closed. */
+    val atWork: Boolean get() = idle.inUse
+
     /** ⭐ Let the graphs go now if nothing is using them. */
     fun trim() = idle.releaseNow()
 

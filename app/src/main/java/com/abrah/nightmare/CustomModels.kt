@@ -2526,10 +2526,27 @@ object CustomModels {
              * the user's pick 2026-10-15: the shown name only). ⚠ The folder, and so the model's id and every
              * flow that names it, stay as they were.
              */
-            fun writeLabel(dir: File, label: String) {
+            fun writeLabel(dir: File, label: String) = write(dir) { put("label", label.trim()) }
+
+            /**
+             * ⭐ "Save as this model's defaults" (the user, 2026-12-30): [steps], [cfg] and [scheduler], and the prompts unless null.
+             * ⚠ They win over everything the folder's kind says, MOSS's speed-up too ([mossSpeedOn]): its switch then turns only the LoRA.
+             * ⚠ An empty prompt takes its key out, so the family's stands: this file cannot say "none".
+             */
+            fun writeDefaults(dir: File, steps: Int?, cfg: Double?, scheduler: String?, prompt: String?, negative: String?) = write(dir) {
+                steps?.let { put("default_steps", it) }
+                cfg?.let { put("default_cfg", it) }
+                scheduler?.let { put("default_scheduler", it) }
+                prompt?.let { put("default_prompt", it.ifBlank { null }) }
+                negative?.let { put("default_negative_prompt", it.ifBlank { null }) }
+            }
+
+            private fun write(dir: File, change: JSONObject.() -> Unit) {
                 val file = File(dir, FILE)
-                val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: JSONObject()
-                json.put("label", label.trim())
+                // ⚠ One that is there and cannot be read is not an empty one: its name and the rest would be lost. That throws.
+                val was = if (file.exists()) file.readText() else ""
+                val json = runCatching { JSONObject(was) }.getOrNull() ?: JSONObject()
+                json.change()
                 val tmp = File(dir, "$FILE.tmp")
                 tmp.writeText(json.toString(2))
                 if (!tmp.renameTo(file)) { tmp.copyTo(file, overwrite = true); tmp.delete() }

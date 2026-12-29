@@ -1005,7 +1005,7 @@ private fun ModelMenu(
     val canRepair = row.partial && (row.build != null || row.repairable) && row.progress == null
     // ⭐ Our own imports only: a name lives in the model's `config.json`, and Local Dream's are its files.
     // ⚠ Not `spec.home != null`: only Local Dream's models carry one, so that test hid Rename on every import (Saved #7783).
-    val canRename = row.spec.isCustom && row.installed && row.progress == null && !row.fromLocalDream
+    val canRename = row.canRename
     // ⭐ Diagnose on demand on these chips: no grey error or static ever offers it.
     val canTestNpu = row.npuTest && row.installed && row.progress == null
     // ⭐ A MOSS import whose donor holds the LoRA; its state is whether the spec carries it.
