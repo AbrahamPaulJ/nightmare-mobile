@@ -108,7 +108,7 @@ private fun darkScheme(p: AccentPalette) = darkColorScheme(
 private val LightOn = Color(0xFF16161D)
 private val LightOnMuted = Color(0xFF5E5E6E)
 
-private fun lightScheme(p: AccentPalette) = lightColorScheme(
+internal fun lightScheme(p: AccentPalette) = lightColorScheme(
     primary = p.lightFill,
     // ⚠ The containers SET too: left out, Material's lavender came back in a selected card.
     primaryContainer = p.lightContainer,
@@ -293,7 +293,7 @@ internal fun androidx.compose.material3.ColorScheme.withReadableContainer(): and
 
 /**
  * ⭐ A badge's text on its own 16 % tint: the same hue, moved towards the text colour until it reads on every card a badge sits on.
- * The family colours are fixed and the wallpaper's cards are not (1.0 to 3.6:1 before). Only with the Material 3 style on.
+ * The family colours are fixed and the wallpaper's cards are not (1.0 to 3.6:1 before), and on light cards they were 1.5 to 2.5:1. With the Material 3 style, and in every light theme; the violet dark one keeps the pure colour.
  */
 internal fun androidx.compose.material3.ColorScheme.readableOnTint(c: Color): Color {
     val fills = listOf(surfaceContainer, surfaceVariant, secondaryContainer).map { c.copy(alpha = 0.16f).compositeOver(it) }
@@ -316,6 +316,13 @@ internal fun paletteOf(a: Prefs.Accent): AccentPalette = when (a) {
 
 /** ⭐ Whether the Material 3 style is on: [StudioControls]' buttons take Material's pill shape then. */
 val LocalMaterial3 = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/**
+ * ⭐ True for the canvas while Models, Flows, Results, Settings or the LoRA browser covers it: every endless animation and clock under it
+ * stands still, for nobody sees it ([com.abrah.nightmare.HarnessViewModel.canvasCovered]). ⚠ A new one must ask too (`CoveredCanvasTest`).
+ * ⚠ Not static: a sheet opening would then recompose the whole canvas, not only what asks.
+ */
+val LocalCovered = androidx.compose.runtime.compositionLocalOf { false }
 
 /** ⚠ The wallpaper's Black layers: plain near-black greys, since its hue is not known here. */
 private val NeutralBlack = VioletPalette.let {

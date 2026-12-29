@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -473,7 +474,7 @@ internal fun SearchBox(
 internal fun Badge(text: String, color: Color? = null) {
     val c = color ?: MaterialTheme.colorScheme.onSurfaceVariant
     val scheme = MaterialTheme.colorScheme
-    val onTint = if (color != null && LocalMaterial3.current) remember(color, scheme) { scheme.readableOnTint(color) } else c
+    val onTint = if (color != null && (LocalMaterial3.current || scheme.surface.luminance() > 0.5f)) remember(color, scheme) { scheme.readableOnTint(color) } else c
     Text(
         text,
         style = MaterialTheme.typography.labelMedium,

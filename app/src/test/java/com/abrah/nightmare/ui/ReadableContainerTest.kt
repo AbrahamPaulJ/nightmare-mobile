@@ -60,6 +60,19 @@ class ReadableContainerTest {
         }
     }
 
+    /** ⭐ …and in the app's own light theme, whatever its accent: the family badges were 1.5 to 2.5:1 there. */
+    @Test
+    fun aBadgeReadsInTheLightThemeOfEveryAccent() {
+        val colours = com.abrah.nightmare.Family.entries.map { familyColor(it) }.toSet() + VideoColor
+        for (a in com.abrah.nightmare.Prefs.Accent.entries) {
+            val s = lightScheme(paletteOf(a))
+            for (c in colours + s.primary + s.tertiary + s.error) for (card in listOf(s.surface, s.surfaceContainerLow, s.surfaceContainer, s.surfaceVariant, s.secondaryContainer)) {
+                val ratio = contrast(s.readableOnTint(c), c.copy(alpha = 0.16f).compositeOver(card))
+                assertTrue("$a: $c on $card: $ratio", ratio >= 4.5f)
+            }
+        }
+    }
+
     @Test
     fun theRatioIsWcags() = assertEquals(21f, contrast(Color.White, Color.Black), 0.01f)
 }
