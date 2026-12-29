@@ -772,6 +772,33 @@ class AgentCanvasTest {
         set(model).let { assertTrue(it, "\"$model\": a checkpoint, not a LoRA" in it && "not on the phone" !in it) }
     }
 
+    /** ⭐ "params.brightness must be an object" did not name the node: sixteen such calls in the test of small models. */
+    @Test
+    fun aSettingWithoutItsNodeIsToldWhereItGoes() {
+        opened("txt2img")
+        val nodes = vm.canvas.workflow.graph.nodes
+        val out = nodes.first { it.type == "core.output" }.id
+        val sampler = nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }.id
+        val before = vm.canvas.workflow.graph
+        refusedSet("""{"params":{"brightness":-0.5}}""").let { assertTrue(it, "Send \"params\": {\"$out\":{\"brightness\":-0.5}}" in it) }
+        refusedSet("""{"params":{"$sampler.steps":12}}""").let { assertTrue(it, "{\"$sampler\":{\"steps\":12}}" in it) }
+        refusedSet("""{"params":{"colour":"red"}}""").let { assertTrue(it, "nothing in this flow has \"colour\": leave it out" in it && "Send" !in it) }
+        refusedSet("""{"params":{"$out":"dark"}}""").let { assertTrue(it, "\"$out\" is a node" in it) }
+        assertEquals("nothing was changed", before, vm.canvas.workflow.graph)
+        assertTrue(call("set_params", """{"params":{"$out":{"brightness":-0.5}}}""").ok)
+    }
+
+    /** ⭐ A refusal without a way out was sent again, up to ten times. */
+    @Test
+    fun aShortcutNothingTakesIsToBeLeftOut() {
+        opened("t2v")
+        val g = vm.canvas.workflow.graph
+        val lacking = listOf("steps", "cfg", "denoise", "scheduler", "subseed").first { k ->
+            g.nodes.none { n -> com.abrah.nightmare.NODE_TYPES[n.type]?.widgets?.any { it.name == k } == true }
+        }
+        refusedSet(JSONObject().put(lacking, if (lacking == "scheduler") "euler" else 5).toString()).let { assertTrue(it, "leave \"$lacking\" out" in it) }
+    }
+
     /** ⭐ "no node" did not say that the flow has no image node; and the text's example is no key a model can copy by mistake. */
     @Test
     fun aPictureForNoImageNodeNamesTheOnesThereAre() {

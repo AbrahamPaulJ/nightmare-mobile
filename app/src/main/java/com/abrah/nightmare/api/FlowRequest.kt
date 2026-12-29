@@ -79,7 +79,7 @@ data class RunRequest(
             }
             val params = o.optJSONObject("params")?.let { p ->
                 p.keys().asSequence().associateWith { id ->
-                    val inner = p.optJSONObject(id) ?: throw ApiError(400, "params.$id must be an object")
+                    val inner = p.optJSONObject(id) ?: throw ApiError(400, "params.$id must be an object: {node id: {setting: value}}")
                     inner.keys().asSequence().associateWith { inner.get(it).toString() }
                 }
             }.orEmpty()
@@ -179,8 +179,35 @@ private fun coloursOn(g: Graph, n: Node, types: Map<String, NodeType>, set: Map<
 private fun instead(g: Graph, types: Map<String, NodeType>, k: String): String {
     fun has(name: String, among: Set<String>? = null) =
         g.nodes.firstOrNull { n -> (among == null || n.type in among) && types[n.type]?.widgets?.any { it.name == name } == true }
-    if (k == "aspect") return if (has("width", SAMPLER_TYPES) != null) ". Send \"width\" and \"height\"" else ""
-    return has(k)?.let { ". Send \"params\": {\"${it.id}\": {\"$k\": …}}" }.orEmpty()
+    // ⚠ With no way out named, a model sent "steps" to a video flow ten times.
+    val none = ". Nothing in this flow has it: leave \"$k\" out"
+    if (k == "aspect") return if (has("width", SAMPLER_TYPES) != null) ". Send \"width\" and \"height\"" else none
+    return has(k)?.let { ". Send \"params\": {\"${it.id}\": {\"$k\": …}}" } ?: none
+}
+
+/**
+ * ⭐ Settings sent in `params` without their node ({"brightness": -0.5}, {"generate.width": 1216}): what to send instead, with the node of
+ * [g] that has each, or null when every entry names a node. ⚠ Not written for the caller: two nodes can have the same setting.
+ */
+internal fun paramsWithoutNode(g: Graph, types: Map<String, NodeType>, params: JSONObject): String? {
+    val loose = params.keys().asSequence().filter { params.optJSONObject(it) == null }.toList()
+    if (loose.isEmpty()) return null
+    val send = LinkedHashMap<String, JSONObject>()
+    val notes = mutableListOf<String>()
+    for (key in loose) {
+        fun having(name: String) = g.nodes.filter { n -> types[n.type]?.widgets?.any { it.name == name } == true }
+        val dotted = key.substringBefore('.').takeIf { '.' in key && it in g.byId }
+        val name = if (dotted != null) key.substringAfter('.') else key
+        val at = having(name).filter { dotted == null || it.id == dotted }
+        when {
+            key in g.byId -> notes += "\"$key\" is a node: give it an object of its settings"
+            at.isEmpty() -> notes += "nothing in this flow has \"$name\": leave it out"
+            at.size > 1 -> notes += "\"$name\" is on ${at.joinToString(" and ") { "\"${it.id}\"" }}: name the one you mean"
+            else -> send.getOrPut(at.single().id) { JSONObject() }.put(name, params.get(key))
+        }
+    }
+    val example = send.takeIf { it.isNotEmpty() }?.let { "Send \"params\": ${JSONObject(it as Map<*, *>)}" }
+    return "\"params\" needs the node's id before its settings. " + (listOfNotNull(example) + notes).joinToString(". ")
 }
 
 /** ⭐ A clip larger than its model renders, said at the call: each side passes its own range, and only the run refused the pair. */

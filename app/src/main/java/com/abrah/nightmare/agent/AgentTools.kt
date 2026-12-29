@@ -263,6 +263,7 @@ class AgentTools(
         body.remove("input_images")
         // ⭐ A marker `get_canvas` gave, sent back with the node's other params, leaves the picked file as it is.
         body.optJSONObject("params")?.let { p ->
+            com.abrah.nightmare.api.paramsWithoutNode(host.graph(), host.types, p)?.let { throw ApiError(400, it) }
             body.put("params", PickedForAgent.keepingPicked(p, host.graph(), inputs?.keys()?.asSequence()?.toSet().orEmpty()))
         }
         val req = RunRequest.parse(body.toString())
