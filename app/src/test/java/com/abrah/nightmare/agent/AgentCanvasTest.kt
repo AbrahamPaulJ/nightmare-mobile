@@ -161,6 +161,25 @@ class AgentCanvasTest {
         assertTrue("a song's node is named: ${song.json}", !song.ok && "\"params\": {\"music\": {\"seed\"" in song.json.getString("error"))
     }
 
+    /** ⭐ ControlNet is told where the node has its row, and never for a conversion that dropped it. */
+    @Test
+    fun controlNetIsToldWhereTheNodeHasIt() {
+        fun first(f: com.abrah.nightmare.Family) = com.abrah.nightmare.ModelCatalog.all.first { it.family == f }
+        for (f in com.abrah.nightmare.Family.entries.filter { it.dit }) {
+            val spec = com.abrah.nightmare.ModelCatalog.all.firstOrNull { it.family == f } ?: continue
+            val row = com.abrah.nightmare.SdSampler.hasControlNet(com.abrah.nightmare.SdSampler.typeFor(f, inpaint = false))
+            assertEquals("$f", row, "cn" in com.abrah.nightmare.ModelFeatures.told(spec))
+        }
+        assertTrue("cn" in com.abrah.nightmare.ModelFeatures.told(first(com.abrah.nightmare.Family.ANIMA_DIT)))
+        val swap = first(com.abrah.nightmare.Family.SDXL_SWAP)
+        com.abrah.nightmare.ModelFeatures.setInstalledForTest(swap.id, setOf("lora"))
+        try {
+            assertEquals(setOf("lora"), com.abrah.nightmare.ModelFeatures.told(swap))
+        } finally {
+            com.abrah.nightmare.ModelFeatures.setInstalledForTest(swap.id, null)
+        }
+    }
+
     /** ⭐ `list_models` said Anima takes nothing, though its sampler takes LoRAs; one that takes none still says so. */
     @Test
     fun theModelListSaysWhichModelsTakeLoras() {
@@ -176,7 +195,7 @@ class AgentCanvasTest {
             here(com.abrah.nightmare.ModelCatalog.WAN22_FUN.id)
             val list = call("list_models").json.getJSONArray("models")
             val features = (0 until list.length()).map { list.getJSONObject(it) }.associate { it.getString("id") to it.getJSONArray("features").toString() }
-            assertEquals("""["lora"]""", features[anima])
+            assertEquals("""["cn","lora"]""", features[anima])
             assertEquals("Motion transfer takes none", "[]", features[com.abrah.nightmare.ModelCatalog.WAN22_FUN.id])
         } finally {
             root.deleteRecursively()

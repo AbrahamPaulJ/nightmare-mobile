@@ -54,7 +54,8 @@ object ModelFeatures {
     }
 
     /**
-     * ⭐ What the Chat's `list_models` and the API say [spec] takes: its [ModelSpec.featureSet], and LoRAs where its node has the LoRA row.
+     * ⭐ What the Chat's `list_models` and the API say [spec] takes: its [ModelSpec.featureSet], and LoRAs and ControlNet where its node has
+     * their row ([SdSampler.hasControlNet], which the screen asks too).
      * ⚠ [ModelSpec.featureSet] is the Swap conversions' alone, so Anima and every other DiT model were listed as taking nothing.
      */
     fun told(spec: ModelSpec): Set<String> {
@@ -71,7 +72,9 @@ object ModelFeatures {
             video != null -> !com.abrah.nightmare.npu.WanVideoNode.lorasUnread(Node("", type.name))
             else -> spec.family.dit
         }
-        return if (takes) spec.featureSet + LORA else spec.featureSet
+        // ⚠ Not a Swap conversion's: its row is there, dimmed, also when the conversion dropped ControlNet.
+        val control = spec.family.dit && listOf(false, true).any { SdSampler.hasControlNet(SdSampler.typeFor(spec.family, inpaint = it)) }
+        return spec.featureSet + listOfNotNull(LORA.takeIf { takes }, CONTROLNET.takeIf { control })
     }
 
     /**
