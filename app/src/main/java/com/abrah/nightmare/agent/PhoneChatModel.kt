@@ -45,7 +45,16 @@ class PhoneChatModel(private val ctx: Context, private val stopped: () -> Boolea
             throw LlmError("cancelled")
         } catch (e: IOException) {
             val why = e.message.orEmpty()
-            throw LlmError(if (why.startsWith(TOO_LONG)) ctx.getString(R.string.chat_phone_full) else why)
+            throw LlmError(when {
+                why.startsWith(TOO_LONG) -> ctx.getString(R.string.chat_phone_full)
+                // ⚠ [PhoneChat.check] deletes a damaged file itself: its own sentence says why.
+                DAMAGED in why -> why
+                // Deleted in Models while it answered: the engine's words are a file's path.
+                !PhoneChat.isInstalled(ctx) -> ctx.getString(R.string.chat_needs_title)
+                // Android takes the process when memory is short.
+                why == VisionDescriber.PROCESS_ENDED -> ctx.getString(R.string.chat_phone_ended)
+                else -> why
+            })
         } finally {
             asked = null
         }
@@ -70,5 +79,8 @@ class PhoneChatModel(private val ctx: Context, private val stopped: () -> Boolea
 
         /** The engine's words for a text longer than its context (`engines/vlm/nmvlm.cpp`). */
         private const val TOO_LONG = "the prompt is "
+
+        /** [PhoneChat.check]'s. */
+        private const val DAMAGED = "SHA-256"
     }
 }

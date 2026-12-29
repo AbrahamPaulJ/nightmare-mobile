@@ -315,6 +315,20 @@ class PhoneChatTest {
         assertEquals(app.getString(R.string.chat_phone_full), (e as LlmError).message)
     }
 
+    /** ⚠ A raw path, or "the vision model's process ended", said nobody what to do. */
+    @Test
+    fun aModelDeletedOrEndedWhileItAnswersIsSaidInWords() {
+        fun said() = (done("refused", later { chat().complete(user("go"), tools) }).exceptionOrNull() as LlmError).message
+        model()
+        engine()
+        service { _, _ -> throw IllegalStateException(VisionDescriber.PROCESS_ENDED) }
+        assertEquals(app.getString(R.string.chat_phone_ended), said())
+        service { _, _ -> throw IllegalStateException("another reason") }
+        assertEquals("control: any other is as it was", "another reason", said())
+        service { _, _ -> PhoneChat.source(app).model.delete(); throw IllegalStateException("cannot load /storage/emulated/0/model.gguf") }
+        assertEquals(app.getString(R.string.chat_needs_title), said())
+    }
+
     /**
      * ⭐ Chat is answering and the person opens Enhance, both on the one process. Enhance's Cancel cut the Chat's answer and passed the
      * half as whole; the Chat's Stop took the waiting Enhance with it.
