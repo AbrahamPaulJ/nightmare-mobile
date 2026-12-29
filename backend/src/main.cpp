@@ -890,7 +890,7 @@ static float restoreMaxVram(const std::string &model) {
 }
 
 static std::vector<uint8_t> restoreWithEngine(const std::vector<uint8_t> &rgb, int w, int h, const std::string &model,
-                                              const std::string &device, int factor, const std::function<bool()> &gone,
+                                              const std::string &device, int factor, int creativity, const std::function<bool()> &gone,
                                               int *out_w, int *out_h) {
   void *handle = dlopen(g_dit_engine_path.c_str(), RTLD_NOW | RTLD_LOCAL);
   if (!handle) throw std::runtime_error(std::string("cannot load the DiT engine: ") + dlerror());
@@ -910,7 +910,7 @@ static std::vector<uint8_t> restoreWithEngine(const std::vector<uint8_t> &rgb, i
   p.width = w;
   p.height = h;
   p.factor = factor;
-  p.creativity = 4;
+  p.creativity = creativity;
   p.keep_colours = 1;
   p.n_threads = 4;
   p.enable_mmap = 1;
@@ -1162,7 +1162,7 @@ static void registerOpEndpoints(httplib::Server &svr, Pipeline *pipeline) {
           json, pipeline->isSdxl(), pipeline->isAnima(),
           pipeline->isControlNet(), pipeline->supportsImg2Img(),
           pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix(),
-          pipeline->supportsDepthControl());
+          pipeline->supportsDepthControl(), pipeline->supportsScene());
 
       const auto t0 = std::chrono::steady_clock::now();
       Conditioning cond;
@@ -1286,7 +1286,7 @@ static void registerOpEndpoints(httplib::Server &svr, Pipeline *pipeline) {
           json, pipeline->isSdxl(), pipeline->isAnima(),
           pipeline->isControlNet(), pipeline->supportsImg2Img(),
           pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix(),
-          pipeline->supportsDepthControl()));
+          pipeline->supportsDepthControl(), pipeline->supportsScene()));
 
       // ⭐ A conditioning handed in by the graph: `encode_text` as a wire.
       //
@@ -1817,7 +1817,7 @@ static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
           json, pipeline->isSdxl(), pipeline->isAnima(),
           pipeline->isControlNet(), pipeline->supportsImg2Img(),
           pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix(),
-          pipeline->supportsDepthControl()));
+          pipeline->supportsDepthControl(), pipeline->supportsScene()));
 
       std::cout << "Req Rcvd: P:" << req->prompt
                 << " NP:" << req->negative_prompt << " S:" << req->steps
@@ -2021,8 +2021,15 @@ static void registerUpscaleEndpoint(httplib::Server &svr) {
           throw std::runtime_error("this upscaler needs a process of its own, and this one holds a model on the NPU");
         factor = req.has_header("X-Upscaler-Factor") ? std::stoi(req.get_header_value("X-Upscaler-Factor")) : 4;
         if (factor != 1 && factor != 2 && factor != 4) throw std::invalid_argument("X-Upscaler-Factor must be 1, 2 or 4");
+        // How much the model may invent: 0 keeps to the picture, 8 adds the most, 4 is its own default.
+        int creativity = 4;
+        if (req.has_header("X-Upscaler-Creativity")) {
+          const std::string v = req.get_header_value("X-Upscaler-Creativity");
+          if (v.size() != 1 || v[0] < '0' || v[0] > '8') throw std::invalid_argument("X-Upscaler-Creativity must be 0 to 8");
+          creativity = v[0] - '0';
+        }
         int ow = 0, oh = 0;
-        ggml_rgb = restoreWithEngine(process_image, process_width, process_height, upscaler_path, device, factor,
+        ggml_rgb = restoreWithEngine(process_image, process_width, process_height, upscaler_path, device, factor, creativity,
                                      req.is_connection_closed, &ow, &oh);
       } else if (is_ggml_model) {
         const std::string device = req.has_header("X-Upscaler-Device")

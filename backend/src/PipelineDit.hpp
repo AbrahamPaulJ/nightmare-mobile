@@ -166,8 +166,14 @@ class PipelineDit : public Pipeline {
       QNN_ERROR("engine entry point missing: %s", dlerror());
       return false;
     }
-    api_ = get_api(DIT_ENGINE_ABI_VERSION);
-    continues_ = api_ != nullptr;
+    // nightmare (062): 114, 113, then the oldest: an engine one step behind loses only what came after it.
+    api_ = nullptr;
+    engine_abi_ = 0;
+    for (int v = DIT_ENGINE_ABI_VERSION; v > DIT_ENGINE_ABI_OLDEST && !api_; v--) {
+      api_ = get_api(v);
+      if (api_) engine_abi_ = v;
+    }
+    continues_ = engine_abi_ >= 113;
     // nightmare (060): an engine from before 113 is asked for what it speaks; only going on from latents is then missing.
     if (!api_) api_ = get_api(DIT_ENGINE_ABI_OLDEST);
     if (!api_) {
@@ -251,7 +257,12 @@ class PipelineDit : public Pipeline {
   // nightmare: only a launch that gave the engine the branch's weights.
   bool supportsDepthControl() const override {
     const char *weights = std::getenv("NM_ANIMA_CONTROL");
-    return weights && *weights;
+    return (weights && *weights) || supportsScene();
+  }
+  // nightmare (062): Anima's pose net and scene net, at launch, on an engine that speaks 114.
+  bool supportsScene() const override {
+    const char *weights = std::getenv("NM_ANIMA_LLLITE");
+    return weights && *weights && engine_abi_ >= 114;
   }
   bool supportsVideo() const { return kind_ == DIT_MODEL_WAN; }
   // nightmare (050): MiniMax-H3 (the launch with an audio VAE): frames on its 17k+5 grid, sides multiples of 32
@@ -482,7 +493,11 @@ class PipelineDit : public Pipeline {
       params.control_height = req.height;
       params.control_strength = req.control_strength;
       params.control_end = req.control_end;
+      params.control_start = req.control_start;
     }
+    params.scene_strength = req.scene_strength;
+    params.scene_start = req.scene_start;
+    params.scene_end = req.scene_end;
     // The engine only keeps POINTERS into these, so they have to outlive the
     // generate() call below -- the same reason reference_ptrs is declared out
     // here rather than inside the if.
@@ -982,6 +997,7 @@ class PipelineDit : public Pipeline {
   dit_engine_finish_fn finish_ = nullptr;
   dit_engine_finished_at_fn finished_at_ = nullptr;
   const dit_engine_api *api_ = nullptr;
+  int engine_abi_ = 0;  // nightmare (062): the interface the engine answered to, 0 for the oldest
   bool continues_ = false;  // nightmare (060): the engine answered to ABI 113
   dit_ctx *ctx_ = nullptr;
 };

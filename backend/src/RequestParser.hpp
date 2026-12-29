@@ -26,7 +26,8 @@ inline GenerationRequest parseGenerationRequest(const nlohmann::json &json,
                                                 bool img2img_available,
                                                 bool reference_edit_available,
                                                 bool ultrafix_supported,
-                                                bool depth_control_available = false) {
+                                                bool depth_control_available = false,
+                                                bool scene_available = false) {
   GenerationRequest req;
 
   if (!json.contains("prompt")) throw std::invalid_argument("Missing 'prompt'");
@@ -171,12 +172,29 @@ inline GenerationRequest parseGenerationRequest(const nlohmann::json &json,
       throw std::invalid_argument("Err proc control_image: " + std::string(e.what()));
     }
     req.control_strength = json.value("control_strength", 0.8f);
-    req.control_end = json.value("control_end", 0.5f);
+    // nightmare (062): depth is let go half way; the picture of a body holds to the end unless the request says otherwise.
+    req.control_end = json.value("control_end", scene_available ? 1.0f : 0.5f);
+    req.control_start = scene_available ? json.value("control_start", 0.0f) : 0.0f;
+    if (!(req.control_start >= 0.0f && req.control_start < req.control_end))
+      throw std::invalid_argument("control_start must be 0 or more and less than control_end");
     if (!(req.control_strength >= 0.0f && req.control_strength <= 2.0f) ||
         !(req.control_end > 0.0f && req.control_end <= 1.0f))
       throw std::invalid_argument("control_strength must be 0 to 2 and control_end over 0, at most 1");
   } else if (json.contains("control_image")) {
     throw std::invalid_argument("'control_image' requires --type controlnet");
+  }
+  // nightmare (062): the net that draws a hole to fit what is around it.
+  if (json.contains("scene_strength")) {
+    req.scene_strength = json.value("scene_strength", 0.0f);
+    req.scene_start = json.value("scene_start", 0.0f);
+    req.scene_end = json.value("scene_end", 1.0f);
+    if (!(req.scene_strength >= 0.0f && req.scene_strength <= 2.0f && req.scene_start >= 0.0f &&
+          req.scene_start < req.scene_end && req.scene_end <= 1.0f))
+      throw std::invalid_argument("scene_strength must be 0 to 2, and scene_start less than scene_end, both 0 to 1");
+    if (req.scene_strength > 0.0f && !scene_available)
+      throw std::invalid_argument("'scene_strength' needs a launch with NM_ANIMA_LLLITE and an engine of interface 114");
+    if (req.scene_strength > 0.0f && !(json.contains("image") && json.contains("mask")))
+      throw std::invalid_argument("'scene_strength' needs 'image' and 'mask'");
   }
 
   auto sanitize_format = [](std::string f) {
