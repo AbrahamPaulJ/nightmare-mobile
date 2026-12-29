@@ -88,6 +88,16 @@ class DescribeApiTest {
         assertEquals(1, model.unloads)
     }
 
+    /** ⭐ `POST /run` shares the Chat's shortcuts: a video flow takes a size and a seed (then only its model is missing), never one too large. */
+    @Test
+    fun aRunTakesTheShortcutsOnAVideoFlow() {
+        val taken = post("""{"flow":"t2v","width":640,"height":384,"seed":7}""", "/run")
+        assertEquals(taken.second, 409, taken.first)
+        val large = post("""{"flow":"t2v","width":1280,"height":1280}""", "/run")
+        assertEquals(400, large.first)
+        assertTrue(large.second, "1280x1280 is too large" in large.second)
+    }
+
     @Test
     fun aStyleIsDescribesOwn() {
         model.answer = { "1girl, Red_Hair, 1girl" }

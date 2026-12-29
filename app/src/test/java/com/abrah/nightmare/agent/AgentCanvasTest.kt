@@ -132,16 +132,79 @@ class AgentCanvasTest {
         }
     }
 
+    /** The refusal of a set_params call, which leaves the canvas as it was. */
+    private fun refusedSet(args: String): String {
+        val before = vm.canvas.workflow.graph
+        val r = call("set_params", args)
+        assertFalse("$args was taken", r.ok)
+        assertEquals(before, vm.canvas.workflow.graph)
+        return r.json.getString("error")
+    }
+
     /** ⭐ A size and a shape that disagree are refused, never one of the two dropped; a size of about that shape stands. */
     @Test
     fun aShapeThatContradictsTheSizeIsRefused() {
         val id = samplerOf(com.abrah.nightmare.Family.MOSS)
-        assertFalse(call("set_params", """{"width":1024,"height":1024,"aspect":"16:9"}""").ok)
-        assertFalse(call("set_params", """{"width":1024,"aspect":"16:9"}""").ok)
-        assertFalse(call("set_params", """{"aspect":"wide"}""").ok)
-        assertEquals("1024x1024", sizeOf(id))
+        for (size in listOf(""""width":1024,"height":1024""", """"width":1024""")) {
+            val said = refusedSet("""{$size,"aspect":"16:9"}""")
+            assertTrue(said, "does not go with the size sent" in said)
+        }
+        for ((shape, why) in listOf("wide" to "not a shape", "100:1" to "no size near 1024x1024", "1e30:1e-30" to "no size near 1024x1024")) {
+            val said = refusedSet("""{"aspect":"$shape"}""")
+            assertTrue(said, why in said && "Send \"width\" and \"height\"" in said)
+        }
         assertTrue(call("set_params", """{"width":832,"height":1216,"aspect":"2:3"}""").ok)
         assertEquals("832x1216", sizeOf(id))
+    }
+
+    /** ⭐ Every shape the Shape row lists is taken by every DiT family, H3 Image with its smaller area too, at the size the row sets. */
+    @Test
+    fun everyListedShapeIsTakenByEveryDitFamily() {
+        for (spec in com.abrah.nightmare.ModelCatalog.all.filter { it.isDit && !it.matte && !it.fill }.distinctBy { it.family }) {
+            for (shape in com.abrah.nightmare.ModelCatalog.ASPECTS) {
+                val id = samplerOf(spec.family)
+                val r = call("set_params", """{"aspect":"$shape"}""")
+                assertTrue("${spec.family} $shape: ${r.json}", r.ok)
+                val fit = com.abrah.nightmare.ModelCatalog.ditFit(com.abrah.nightmare.ModelCatalog.ratioValue(shape)!!, com.abrah.nightmare.Res(1024, 1024))
+                assertEquals("${spec.family} $shape", com.abrah.nightmare.ModelCatalog.keptSize(spec, fit.width, fit.height).toString(), sizeOf(id))
+            }
+        }
+    }
+
+    /** ⭐ A flow with picture and video samplers: a setting the picture one lacks is refused, never written on the clip's node. */
+    @Test
+    fun aFlowWithBothKindsKeepsItsVideoNode() {
+        val sd = com.abrah.nightmare.ModelCatalog.all.first { it.family == com.abrah.nightmare.Family.SD15 }
+        val flow = RECIPES.first { it.id == com.abrah.nightmare.canvas.T2V14 }.build()
+        vm.openWorkflow(flow.copy(graph = com.abrah.nightmare.retargetedGraph(flow.graph, vm.nodeTypes, sd)))
+        val video = vm.canvas.workflow.graph.nodes.single { it.type in com.abrah.nightmare.VIDEO_MODEL_TYPES }
+        val said = refusedSet("""{"loras":"style.safetensors@0.8"}""")
+        assertTrue(said, "\"params\": {\"${video.id}\": {\"loras\"" in said)
+        assertTrue(call("set_params", """{"seed":7}""").ok)
+        assertEquals("the clip's seed stays", video.params, vm.canvas.workflow.graph.byId.getValue(video.id).params)
+    }
+
+    /** ⭐ Two picture samplers, one of which takes no shape: refused by name, never half applied. */
+    @Test
+    fun aShapeIsNotHalfApplied() {
+        samplerOf(com.abrah.nightmare.Family.MOSS)
+        val sd = call("add_node", """{"type":"${com.abrah.nightmare.SdSampler.SD15.name}"}""").json.getString("id")
+        val said = refusedSet("""{"aspect":"4:3"}""")
+        assertTrue(said, "\"$sd\" does not take one" in said)
+    }
+
+    /** ⭐ An inpaint node of a DiT model takes a shape too, but not beside an outpaint frame, which has its own. */
+    @Test
+    fun aShapeOnAnInpaintNodeIsNotSetBesideAFrame() {
+        val moss = com.abrah.nightmare.ModelCatalog.all.first { it.family == com.abrah.nightmare.Family.MOSS }
+        val flow = RECIPES.first { it.id == "inpaint" }.build()
+        vm.openWorkflow(flow.copy(graph = com.abrah.nightmare.retargetedGraph(flow.graph, vm.nodeTypes, moss)))
+        val id = vm.canvas.workflow.graph.nodes.single { it.type in com.abrah.nightmare.INPAINT_TYPES }.id
+        assertTrue(call("set_params", """{"width":1024,"height":1024}""").ok)
+        val said = refusedSet("""{"aspect":"16:9","params":{"$id":{"x":"-0.2","y":"-0.2","w":"1.4","h":"1.4"}}}""")
+        assertTrue(said, "the frame set on" in said)
+        assertTrue(call("set_params", """{"aspect":"4:3"}""").ok)
+        assertEquals("1280x960", sizeOf(id))
     }
 
     /** ⭐ Width, height and seed reach the video node of a video flow; a shape it cannot take is refused with what to send instead. */
@@ -153,12 +216,50 @@ class AgentCanvasTest {
         assertTrue(r.json.toString(), r.ok)
         assertEquals("640x384", sizeOf(video))
         assertEquals("7", vm.canvas.workflow.graph.byId.getValue(video).params["seed"])
-        val no = call("set_params", """{"aspect":"16:9"}""")
-        assertFalse(no.ok)
-        assertTrue(no.json.toString(), "\"width\" and \"height\"" in no.json.getString("error"))
+        assertTrue("Send \"width\" and \"height\"" in refusedSet("""{"aspect":"16:9"}"""))
+        assertTrue(call("set_params", """{"loras":"style.safetensors@0.8"}""").ok)
+        assertEquals("style.safetensors@0.8", vm.canvas.workflow.graph.byId.getValue(video).params["loras"])
+        // ⚠ Each side is within its own range; the pair is over what the model renders.
+        val large = refusedSet("""{"width":1280,"height":1280}""")
+        assertTrue(large, "1280x1280 is too large" in large && "Its limit is" in large)
+        val second = call("add_node", """{"type":"${com.abrah.nightmare.npu.H3Node.name}"}""").json.getString("id")
+        assertTrue(call("set_params", """{"seed":9}""").ok)
+        for (id in listOf(video, second)) assertEquals("every video node", "9", vm.canvas.workflow.graph.byId.getValue(id).params["seed"])
+        val clip = RECIPES.first { it.id == "t2v" }.build()
+        vm.openWorkflow(clip.copy(graph = clip.graph.copy(nodes = clip.graph.nodes.map { if (it.id == video) it.copy(type = "nd.sample") else it })))
+        assertFalse("Neodragon has one fixed size: nothing to send instead", "Send" in refusedSet("""{"width":640}"""))
         opened(com.abrah.nightmare.canvas.MUSIC)
         val song = call("set_params", """{"seed":7}""")
         assertTrue("a song's node is named: ${song.json}", !song.ok && "\"params\": {\"music\": {\"seed\"" in song.json.getString("error"))
+    }
+
+    /** ⭐ The 8 Gen 1's own kernels read no LoRA for Wan: said at the call, not only at the run. */
+    @Test
+    fun aLoraIsRefusedWhereTheVideoModelReadsNone() {
+        val chip = android.os.Build.SOC_MODEL
+        fun chip(name: String?) = org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "SOC_MODEL", name)
+        chip("SM8450")
+        try {
+            opened("t2v")
+            val said = refusedSet("""{"loras":"style.safetensors@0.8"}""")
+            assertTrue(said, "takes no LoRA on this phone" in said)
+            assertTrue("clearing it is fine", call("set_params", """{"loras":""}""").ok)
+        } finally {
+            chip(chip)
+        }
+    }
+
+    /** ⭐ "lora" for every model whose node has the LoRA row. ⚠ A video model no node names would silently miss it. */
+    @Test
+    fun loraIsToldForEveryModelWhoseNodeHasTheRow() {
+        val none = setOf(com.abrah.nightmare.ModelCatalog.WAN22_FUN.id)
+        for (spec in com.abrah.nightmare.ModelCatalog.video) {
+            assertEquals(spec.id, spec.id !in none, "lora" in com.abrah.nightmare.ModelFeatures.told(spec))
+        }
+        for (spec in com.abrah.nightmare.ModelCatalog.all) {
+            val want = if (spec.isDit) !spec.matte else "lora" in spec.featureSet
+            assertEquals(spec.id, want, "lora" in com.abrah.nightmare.ModelFeatures.told(spec))
+        }
     }
 
     /** ⭐ ControlNet is told where the node has its row, and never for a conversion that dropped it. */

@@ -59,17 +59,14 @@ object ModelFeatures {
      * ⚠ [ModelSpec.featureSet] is the Swap conversions' alone, so Anima and every other DiT model were listed as taking nothing.
      */
     fun told(spec: ModelSpec): Set<String> {
-        val video = when (spec) {
-            ModelCatalog.WAN22 -> com.abrah.nightmare.npu.WanVideoNode
-            ModelCatalog.WAN22_FUN -> com.abrah.nightmare.npu.WanFunNode
-            ModelCatalog.WAN22_A14B_I2V -> com.abrah.nightmare.npu.WanA14Node
-            ModelCatalog.WAN21_NSFW13 -> com.abrah.nightmare.npu.WanNsfw13Node
-            ModelCatalog.MINIMAX_H3, ModelCatalog.MINIMAX_H3_REF -> com.abrah.nightmare.npu.H3Node
-            else -> null
+        // ⚠ Asked of the video nodes ([com.abrah.nightmare.npu.WanVideoNode.specOf]), never listed here: H3's reference weights are its
+        // node's with a reference wired.
+        val video = WAN_TYPES.firstOrNull { t ->
+            listOf(sources(), sources(com.abrah.nightmare.npu.H3Node.REFERENCE to "r")).any { com.abrah.nightmare.npu.WanVideoNode.specOf(Node("", t, inputs = it))?.id == spec.id }
         }
-        val type = video ?: NODE_TYPES[SdSampler.typeFor(spec.family, inpaint = false)]
+        val type = NODE_TYPES[video ?: SdSampler.typeFor(spec.family, inpaint = false)]
         val takes = type != null && type.widgets.any { it.name == SdSampler.LORAS } && !spec.matte && when {
-            video != null -> !com.abrah.nightmare.npu.WanVideoNode.lorasUnread(Node("", type.name))
+            video != null -> !com.abrah.nightmare.npu.WanVideoNode.lorasUnread(Node("", video))
             else -> spec.family.dit
         }
         // ⚠ Not a Swap conversion's: its row is there, dimmed, also when the conversion dropped ControlNet.
