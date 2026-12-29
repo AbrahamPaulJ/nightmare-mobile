@@ -1374,6 +1374,7 @@
     <string name="agent_instructions_hint">например: всегда фотореализм; отвечай по-русски; NSFW можно</string>
     <string name="shell_unsaved">Не сохранено</string>
     <string name="copy">Копировать</string>
+    <string name="copied">Скопировано</string>
     <string name="agent_tools_failed">Инструментов: %1$d · с ошибкой: %2$d</string>
     <plurals name="agent_tools_done">
         <item quantity="one">%d инструмент выполнен</item>

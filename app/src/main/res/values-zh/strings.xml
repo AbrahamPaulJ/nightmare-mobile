@@ -1350,6 +1350,7 @@
     <string name="agent_instructions_hint">例如：总是写实风格；用中文回答；允许 NSFW</string>
     <string name="shell_unsaved">未保存</string>
     <string name="copy">复制</string>
+    <string name="copied">已复制</string>
     <string name="agent_tools_failed">%1$d 个工具 · %2$d 个失败</string>
     <plurals name="agent_tools_done">
         <item quantity="other">已完成 %d 个工具</item>

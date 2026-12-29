@@ -1364,6 +1364,7 @@
 <string name="agent_instructions_hint">例：常に写実的に、英語で回答、NSFW 可</string>
 <string name="shell_unsaved">未保存</string>
 <string name="copy">コピー</string>
+<string name="copied">コピーしました</string>
 <string name="agent_tools_failed">ツール %1$d 件 · 失敗 %2$d 件</string>
 <plurals name="agent_tools_done">
         <item quantity="other">%d 件のツールが完了しました</item>

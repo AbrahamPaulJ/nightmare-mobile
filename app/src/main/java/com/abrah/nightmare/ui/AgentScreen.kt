@@ -429,15 +429,17 @@ private fun UserMessage(text: String) {
     }
 }
 
-/** ⭐ The agent's message: Markdown on a plum card, with Copy under it. */
+/** ⭐ The agent's message: Markdown on a plum card, its text selectable, with Copy under it. */
 @Composable
 private fun AgentMessage(text: String) {
     Column(Modifier.fillMaxWidth()) {
-        MarkdownText(
-            text,
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant).padding(14.dp),
-        )
+        androidx.compose.foundation.text.selection.SelectionContainer {
+            MarkdownText(
+                text,
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant).padding(14.dp),
+            )
+        }
         CopyAction(text)
     }
 }
