@@ -276,7 +276,7 @@ class AnimaControlTest {
         Executor(host, android = app).run(graph(uri, SdSampler.CONTROLNET to "openpose", SdSampler.CONTROL_STRENGTH to "0.6"))
         val c = host.control!!
         assertEquals(0.6, c.strength, 1e-9); assertEquals(0.5, c.end, 1e-9)
-        val b = BitmapFactory.decodeByteArray(c.png, 0, c.png.size)
+        val b = BitmapFactory.decodeByteArray(c.png, 0, c.png!!.size)
         assertEquals(832 to 1216, b.width to b.height)
         val chest = b.getPixel(416, 400)
         assertTrue("grey and near", (chest and 0xFF) > 180 && (chest shr 16 and 0xFF) == (chest and 0xFF))
@@ -300,7 +300,7 @@ class AnimaControlTest {
         )
         val run = Executor(host, android = app).run(inpaint)
         assertNotNull("no depth picture was sent: $run", host.control)
-        val b = host.control!!.let { BitmapFactory.decodeByteArray(it.png, 0, it.png.size) }
+        val b = host.control!!.let { BitmapFactory.decodeByteArray(it.png!!, 0, it.png!!.size) }
         assertNotNull(host.mask)
         val sent = BitmapFactory.decodeByteArray(host.image!!, 0, host.image!!.size)
         assertEquals(sent.width to sent.height, b.width to b.height)

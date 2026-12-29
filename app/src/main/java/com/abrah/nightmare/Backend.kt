@@ -978,9 +978,12 @@ object Ops {
                     )
                 }
                 if (control != null) {
-                    put("control_image", android.util.Base64.encodeToString(control.png, android.util.Base64.NO_WRAP))
-                    put("control_strength", control.strength)
-                    put("control_end", control.end)
+                    if (control.png != null) {
+                        put("control_image", android.util.Base64.encodeToString(control.png, android.util.Base64.NO_WRAP))
+                        put("control_strength", control.strength)
+                        put("control_end", control.end)
+                    }
+                    if (control.scene > 0) put("scene_strength", control.scene)
                 }
                 if (referencePngs.isNotEmpty()) {
                     put(

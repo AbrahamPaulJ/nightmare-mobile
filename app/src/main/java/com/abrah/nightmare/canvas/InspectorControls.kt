@@ -574,9 +574,9 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
         // rule nobody can check.
         "denoise" -> !hasImage
         // The mask half only exists once something is painted or wired.
-        com.abrah.nightmare.MaskCropNode.ONLY_MASKED,
-        com.abrah.nightmare.PasteNode.STITCH,
-        -> !hasMask
+        // ⚠ …and a pose draws the whole picture ([com.abrah.nightmare.AnimaPose]).
+        com.abrah.nightmare.MaskCropNode.ONLY_MASKED -> !hasMask || com.abrah.nightmare.AnimaPose.on(node)
+        com.abrah.nightmare.PasteNode.STITCH -> !hasMask
         // ⚠ …but grow and feather only act on painting: the picture is exact. (On an inpaint node the Mask tab rule above hides them first.)
         "grow", "feather",
         -> !painted

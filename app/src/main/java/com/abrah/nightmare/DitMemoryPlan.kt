@@ -57,7 +57,7 @@ object DitMemoryPlan {
         /** ⭐ …read for its art style, and with a strength of its own ([ContextKey.snapRefStyle], [ContextKey.snapRefStrength]). */
         val snapRefStyle: Boolean = false,
         val snapRefWeighed: Boolean = false,
-        /** ⭐ Anima steered by a depth picture ([AnimaControl], [ContextKey.control]): 0.6 GB of weights beside the model. */
+        /** ⭐ Anima steered by a depth picture ([AnimaControl], [ContextKey.control]): 0.6 GB of weights beside the model. ⚠ Also for [AnimaPose]: in pieces at budget 2 it took 2.1 to 3.4 GB on the S25 (six pictures, 2026-12-30, the engine alone); whole was never finished, 1.8 GB were left of 4.8 while it still loaded. */
         val control: Boolean = false,
     )
 

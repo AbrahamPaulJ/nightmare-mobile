@@ -1,0 +1,130 @@
+package com.abrah.nightmare.canvas
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.*
+import com.abrah.nightmare.pose.PosePeople
+import com.abrah.nightmare.pose.WholeBodyPose
+import com.abrah.nightmare.ui.NightmareTheme
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/** ⭐ Pose in the ControlNet of Anima's Inpaint: its panel, and the skeleton of whoever stands in the mask in the mask's window. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class MaskPoseShotsTest {
+    @get:Rule(order = FastIdle.OUTER)
+    val fastIdle = FastIdle()
+
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val app get() = ApplicationProvider.getApplicationContext<android.app.Application>()
+
+    @Before fun phone() {
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750")); CpuFeatures.i8mmForTest = true
+        PosePeople.forget()
+        sparseFile(WholeBodyPose.file(app), WholeBodyPose.BYTES); sparseFile(WholeBodyPose.finderFile(app), WholeBodyPose.FINDER_BYTES)
+        File(WholeBodyPose.dir(app), ".rev").writeText("9")
+        PosePeople.boxesForTest = { listOf(floatArrayOf(0f, 0f, 832f, 1216f)) }
+        PosePeople.pointsForTest = {
+            ByteBuffer.wrap(javaClass.getResourceAsStream("/anima-pose/6-coffee-133.dat")!!.readBytes())
+                .order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().let { b -> FloatArray(b.remaining()).also(b::get) }
+        }
+    }
+
+    @After fun back() {
+        DeviceProbe.measuredForTest(null); CpuFeatures.i8mmForTest = null
+        PosePeople.boxesForTest = null; PosePeople.pointsForTest = null; PosePeople.forget()
+        WholeBodyPose.dir(app).deleteRecursively()
+    }
+
+    private val photo = Bitmap.createBitmap(832, 1216, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF7A8C9C.toInt()) }.asImageBitmap()
+    private val nets = com.abrah.nightmare.ui.ToolRow(label = "Anima Pose", bytes = AnimaPose.DOWNLOAD, installed = true)
+    private val set = androidx.compose.runtime.mutableStateMapOf<String, String>()
+    private val masked = MaskNode.OPS to MaskState(listOf(MaskOp.Stroke(MaskStrokeData(listOf(.5f to .15f, .5f to .9f), .3f)))).encode()
+
+    private fun node() = Node(
+        "inpaint", SdSampler.ANIMA_DIT_INPAINT.name,
+        params = mapOf("width" to "832", "height" to "1216", "model" to "anima_turbo_1_1") + set, inputs = sources("image" to "photo"),
+    )
+
+    private fun show(body: @androidx.compose.runtime.Composable () -> Unit) {
+        rule.setContent { NightmareTheme(darkTheme = true) { Surface(Modifier.fillMaxSize()) { body() } } }
+        // The skeleton is drawn off the main thread, a moment after the mask.
+        repeat(20) { rule.mainClock.advanceTimeBy(200); Thread.sleep(50); rule.waitForIdle() }
+    }
+
+    private fun window(vararg p: Pair<String, String>) {
+        set.putAll(p)
+        show {
+            NodeInspectorBody(
+                nodeId = "inpaint", node = node(), type = NODE_TYPES[SdSampler.ANIMA_DIT_INPAINT.name], onSetParam = { _, _, _ -> }, onDelete = {}, onReset = {},
+                cropSource = photo, maskSource = photo, inlinePopupTab = 1,
+            )
+        }
+    }
+
+    private fun panel(rows: Map<String, com.abrah.nightmare.ui.ToolRow> = mapOf(AnimaPose.ID to nets, AnimaControl.ID to nets)) = show {
+        androidx.compose.foundation.layout.Column {
+            ControlNetPanel(node(), NODE_TYPES[SdSampler.ANIMA_DIT_INPAINT.name], null, photo, null, cnRows = rows, onSetParams = { set.putAll(it) }) { k, v -> set[k] = v }
+        }
+    }
+
+    private fun shot(name: String) = com.github.takahirom.roborazzi.captureScreenRoboImage(goldenPath(this, name))
+    private fun text(id: Int) = rule.onNode(hasText(app.getString(id)))
+
+    @Test
+    fun theSkeletonIsOnThePicture() {
+        window(masked, SdSampler.CONTROLNET to "openpose")
+        shot("pose-mask-window")
+        text(R.string.cn_pose_unread).assertDoesNotExist()
+    }
+
+    @Test
+    fun aPoseThatCannotBeReadIsSaid() {
+        PosePeople.boxesForTest = { emptyList() }
+        // ⚠ The mask's own part of the photo is read too then ([PosePeople.inMask]).
+        PosePeople.pointsForTest = { FloatArray(399) }
+        window(masked, SdSampler.CONTROLNET to "openpose")
+        text(R.string.cn_pose_unread).assertExists()
+    }
+
+    /** ⭐ Picking Pose is all it takes: no picture is asked for. */
+    @Test
+    fun pickingPoseSwitchesItOn() {
+        set += masked
+        panel()
+        text(R.string.cn_pose).performClick()
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals("openpose", set[SdSampler.CONTROLNET])
+        text(R.string.cn_kind_pose_mask).assertExists()
+        text(R.string.cn_pose_mask_first).assertDoesNotExist()
+        shot("pose-controlnet")
+    }
+
+    @Test
+    fun withoutAMaskOrItsFileItSaysSo() {
+        set += SdSampler.CONTROLNET to "openpose"
+        panel(mapOf(AnimaPose.ID to nets.copy(installed = false)))
+        text(R.string.cn_pose_mask_first).assertExists()
+        shot("pose-controlnet-missing")
+    }
+}

@@ -1258,6 +1258,8 @@ object BackendProcess {
         ownEngine: Boolean = false,
         /** ⭐ [ContextKey.control]: Anima's ControlNet beside its model. */
         control: Boolean = false,
+        /** ⭐ [ContextKey.pose]: Anima's pose and scene nets beside its model. */
+        pose: Boolean = false,
         /** ⭐ [ContextKey.clip]: the clip this launch is for, held whole or streamed by the memory free now. */
         clip: DitMemoryPlan.Clip? = null,
     ): Start =
@@ -1344,7 +1346,7 @@ object BackendProcess {
                     ditBytes = ditBytesOf(context, spec) + ownLoraBytesOf(context, spec),
                     gpuWhole = gpuWhole(spec),
                     gpu = dit && !npu && !diagnosing && DitGpu.runs(spec),
-                    snapRef = snapRef, snapRefStyle = snapRefStyle, snapRefWeighed = snapRefStrength != null, control = control, clip = clip,
+                    snapRef = snapRef, snapRefStyle = snapRefStyle, snapRefWeighed = snapRefStrength != null, control = control || pose, clip = clip,
                 )
                 // ⭐⭐ GitHub #105: Klein 9B on the GPU route only when free RAM holds its streamed footprint now; short of it
                 // this launch takes the NPU route, as every launch did before ([DitMemoryPlan.gpuRouteFits]).
@@ -1661,7 +1663,7 @@ object BackendProcess {
                         // ⚠ Not for its image to image ([ContextKey.plainStart]).
                         if (spec?.family == Family.FLUX3 || (spec?.family == Family.H3IMAGE && !plainStart)) put("NM_DIT_NATIVE_EDIT", "1")
                         // ⭐ SnapRef on Anima (`dit/190`) and MOSS (`dit/280`, [ContextKey.snapRef]): the adapter, and the backend's leave to pass a reference.
-                        if (control) putAll(AnimaControl.env(context))
+                        if (pose) putAll(AnimaPose.env(context)) else if (control) putAll(AnimaControl.env(context))
                         if (snapRef > 0) putAll(SnapRef.env(context, snapRef, snapRefStrength, snapRefStyle, hc.arch, spec?.family))
                         // ⭐⭐ Anima, on ANY chip: every fusion but `MUL_MAT_ADD` (ggml-hexagon's bit 8;
                         // 246 = the other six). That fusion computes Anima's adds wrong and the picture
@@ -1780,7 +1782,7 @@ object BackendProcess {
                 // ⚠ Null for an upscale-only process: it holds no checkpoint, so
                 // there is no context key and nothing for the readout to name.
                 launchedKey = if (upscalerOnly) null else ContextKey(
-                    ModelCatalog.backendTypeOf(modelId), modelId, res.width, res.height, memoryBudget, npu, flowShift, plainStart, snapRef, snapRefStrength, snapRefStyle, ownEngine, control,
+                    ModelCatalog.backendTypeOf(modelId), modelId, res.width, res.height, memoryBudget, npu, flowShift, plainStart, snapRef, snapRefStrength, snapRefStyle, ownEngine, control, pose,
                 )
                 upscalerServer = upscalerOnly
                 restorerServer = upscalerOnly && restorer

@@ -59,9 +59,13 @@ object ControlNetCatalog {
         val base: String = BASE,
         /** ⭐ What the file must be, where it comes from somebody else's page. */
         val sha256: String? = null,
+        /** ⭐ An id of its own, for a second one of the same family. */
+        val named: String? = null,
+        /** ⭐ What is fetched, where the file is made on the phone from something else ([AnimaPose.install]). */
+        val download: Long? = null,
     ) {
         /** ⭐ The key of its file, its download row and its install — [idFor]. */
-        val id: String get() = idFor(family, type)
+        val id: String get() = named ?: idFor(family, type)
     }
 
     /**
@@ -136,6 +140,11 @@ object ControlNetCatalog {
             base = "https://huggingface.co/TaihoC/Anima-ControlNet-VACE-Depth/resolve/4ffaa3cf5854d5eac5b13447e043d2a8ff2cc4e7",
             sha256 = "29762e7037bd74b70abaa832c79d10159d5e7e0612045961318e304eb50e802d",
         ).takeIf { AnimaControl.inBuild },
+        // ⭐ …and the two small nets of Pose in Inpaint, joined into one file on the phone.
+        Entry(
+            SwapInputs.OPENPOSE, "Anima Pose", v73 = Build("anima_pose", AnimaPosePack.BYTES), min = null, family = Family.ANIMA_DIT,
+            named = AnimaPose.ID, download = AnimaPose.DOWNLOAD,
+        ).takeIf { AnimaPose.inBuild },
     )
 
     /** The entry for [id] ([idFor]). */
@@ -204,6 +213,7 @@ object ControlNetCatalog {
         val b = buildFor(type) ?: throw IOException("no $type ControlNet for this phone's chip yet")
         val target = SwapInputs.controlnetFile(context, type)
         target.parentFile?.mkdirs()
+        if (type == AnimaPose.ID) return AnimaPose.install(target, onProgress, isCancelled)
         val part = File(target.parentFile, "${target.name}.part")
         UpscalerCatalog.download("${entry(type)!!.base}/${b.path}", part, b.bytes, onProgress, isCancelled)
         if (part.length() != b.bytes) {

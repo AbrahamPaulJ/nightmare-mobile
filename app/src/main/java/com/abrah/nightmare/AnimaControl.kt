@@ -31,7 +31,9 @@ object AnimaControl {
     fun kind(family: Family?, node: Node): String =
         node.params[SdSampler.CONTROLNET]?.takeIf { takes(family) && it in SwapInputs.typesFor(family) } ?: SwapInputs.NONE
 
-    fun on(family: Family?, node: Node): Boolean = kind(family, node) != SwapInputs.NONE
+    /** ⚠ Not for a pose the pose net draws ([AnimaPose]): the engine takes one of the two at launch. */
+    fun on(family: Family?, node: Node): Boolean =
+        kind(family, node) != SwapInputs.NONE && !AnimaPose.on(family, (NODE_TYPES[node.type] as? SdSampler)?.inpaint == true, node)
 
     /** ⭐ The chips SnapRef runs on, by the same rule: our own engine on an NPU it was measured on. */
     fun runsOn(caps: DeviceProbe.Caps, hexAnima: Boolean = false): Boolean = SnapRef.runsOn(caps, hexAnima)
@@ -44,4 +46,9 @@ object AnimaControl {
 }
 
 /** ⭐ A depth picture for one Anima render: exactly the render's size, near is bright. */
-class DepthControl(val png: ByteArray, val strength: Double, val end: Double = AnimaControl.END)
+class DepthControl(
+    /** Null: no picture, the [scene] net alone. */
+    val png: ByteArray?, val strength: Double, val end: Double = AnimaControl.END,
+    /** ⭐ Over 0: [png] is a body in a pose, and the hole is drawn to fit what lies around it, this strongly ([AnimaPose]). */
+    val scene: Double = 0.0,
+)

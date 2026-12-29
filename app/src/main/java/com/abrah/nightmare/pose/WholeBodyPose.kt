@@ -212,6 +212,16 @@ object WholeBodyPose {
         }
     }
 
+    /** The boxes of everybody in [picture] (x0, y0, x1, y1), for [PosePeople]; null when the finder is not installed. ⚠ Blocking. */
+    internal fun boxes(context: Context, picture: Bitmap): List<FloatArray>? {
+        idle.begin()
+        try {
+            return PersonFinder.find(finder(context) ?: return null, picture).map { it.box }
+        } finally {
+            idle.end()
+        }
+    }
+
     private fun read(context: Context, picture: Bitmap): List<FloatArray>? {
         idle.begin()
         val me = Thread.currentThread()

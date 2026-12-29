@@ -151,6 +151,16 @@ class MaskTest {
         assertTrue(MaskState.decode(resolved.encode()).ops.isEmpty())
     }
 
+    /** ⚠ An exact shape inverted with the feather on: everything BUT it, not the whole picture. */
+    @Test
+    fun anExactShapeInvertedAndFeathered() {
+        val left = android.graphics.Bitmap.createBitmap(100, 100, android.graphics.Bitmap.Config.ARGB_8888)
+        for (y in 0 until 100) for (x in 0 until 50) left.setPixel(x, y, android.graphics.Color.WHITE)
+        val m = MaskRaster.rasterise(MaskState(listOf(MaskOp.Placed(left, exact = true), MaskOp.Invert), featherFrac = .02f), 100, 100)
+        assertTrue(m.getPixel(90, 50) and 0xFF > 127)
+        assertFalse(m.getPixel(10, 50) and 0xFF > 127)
+    }
+
     /** ⭐ Resolved, the region paints white where it covers, and moves with the frame. */
     @Test
     fun aResolvedTapPaintsItsRegionAndFollowsTheFrame() {

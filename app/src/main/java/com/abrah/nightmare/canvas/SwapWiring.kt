@@ -33,6 +33,20 @@ import com.abrah.nightmare.SwapInputs
  * this renders as it did.
  */
 internal fun CanvasState.swapWired(nodeId: String, name: String, value: String, before: CanvasState): CanvasState {
+    val s = wiredFor(nodeId, name, value, before)
+    // ⭐ Pose picked in Anima's Inpaint brings its own settings ([com.abrah.nightmare.AnimaPose.entered]).
+    return if (name != SdSampler.CONTROLNET) s else s.eachNode { n -> if (n.id == nodeId) com.abrah.nightmare.AnimaPose.entered(before.workflow.graph.byId[nodeId], n) else n }
+}
+
+private fun CanvasState.eachNode(change: (Node) -> Node): CanvasState {
+    val nodes = workflow.graph.nodes.map(change)
+    return if (nodes == workflow.graph.nodes) this else copy(workflow = workflow.copy(graph = workflow.graph.copy(nodes = nodes)))
+}
+
+/** ⭐ …and takes them away again, whichever way it went ([com.abrah.nightmare.AnimaPose.left]). */
+internal fun CanvasState.poseLeft(before: CanvasState): CanvasState = eachNode { com.abrah.nightmare.AnimaPose.left(before.workflow.graph.byId[it.id], it) }
+
+private fun CanvasState.wiredFor(nodeId: String, name: String, value: String, before: CanvasState): CanvasState {
     val node = workflow.graph.byId[nodeId] ?: return this
     if (!SdSampler.hasControlNet(node.type)) return this
     val was = before.workflow.graph.byId[nodeId]?.params

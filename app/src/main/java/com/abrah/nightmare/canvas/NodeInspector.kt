@@ -2130,7 +2130,9 @@ internal fun NodeInspectorBody(
         val cnMissing = missingText(nodeSpec, com.abrah.nightmare.ModelFeatures.CONTROLNET)
         val ipMissing = missingText(nodeSpec, com.abrah.nightmare.ModelFeatures.IP_ADAPTER)
         val controlTile = if (!swap) null else EditorTile(
-            androidx.compose.ui.res.stringResource(com.abrah.nightmare.R.string.cn_label), controlHint?.kept,
+            androidx.compose.ui.res.stringResource(com.abrah.nightmare.R.string.cn_label),
+            // ⚠ Pose in Inpaint: the photo, whose skeleton is in the mask's window.
+            if (com.abrah.nightmare.AnimaPose.on(node)) cropSource else controlHint?.kept,
             empty = controlEmpty,
             waits = controlHint?.missing != null,
             unavailable = cnMissing,

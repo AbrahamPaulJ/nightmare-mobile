@@ -276,6 +276,13 @@
     <string name="pose_running">奔跑</string>
     <string name="pose_sitting">坐着</string>
     <string name="pose_kneeling">单膝跪地</string>
+    <string name="cn_kind_pose_mask">保持蒙版中人物的姿势</string>
+    <string name="cn_pose_mask_first">请先为人物生成蒙版</string>
+    <string name="cn_pose_unread">这里读不出姿势，因此图片将不按姿势生成。</string>
+    <string name="pose_about_anima">用于 Anima 重绘中 ControlNet 的“姿势”：姿势相同的另一个角色。包括 toyxyz 的姿势模型，以及 kohya-ss 的重绘模型，它让画出的部分与图片其余部分相融。仅限非商业用途。</string>
+    <string name="run_pose_download">“姿势”需要先下载所需文件（“模型”的“工具”）</string>
+    <string name="run_pose_reading">正在读取姿势</string>
+    <string name="run_pose_not_read">未能读出姿势，因此这张图片没有按姿势生成。</string>
     <string name="cn_keep_body">保持人物体型</string>
     <string name="cn_keep_body_hint">保持人物的体型。每张图耗时更长。</string>
     <string name="anima_control_needs_chip">Anima 的 ControlNet 需要 8 Gen 2 或更新芯片。将 ControlNet 设为 none 即可不带它生成</string>

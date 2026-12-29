@@ -302,6 +302,9 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
             if (com.abrah.nightmare.AnimaControl.asks(t.family, n, DeviceProbe.caps(), ControlNetCatalog.isInstalled(ctx, com.abrah.nightmare.AnimaControl.ID))) {
                 return "node \"${n.id}\" is steered by Anima's ControlNet, which is not installed. Run the flow once in the app to download it, or set its controlnet to none"
             }
+            if (com.abrah.nightmare.AnimaPose.asks(t.family, t.inpaint, n, DeviceProbe.caps(), ControlNetCatalog.isInstalled(ctx, com.abrah.nightmare.AnimaPose.ID))) {
+                return "node \"${n.id}\" keeps the pose of the person in its mask, which needs Anima Pose, and it is not installed. Download it in the app (Models, Tools) or set its controlnet to none"
+            }
             if (com.abrah.nightmare.OwnBody.asks(t.family, t.inpaint, graph, n) && com.abrah.nightmare.OwnBody.missing(ctx) != null) {
                 return "node \"${n.id}\" has ${com.abrah.nightmare.OwnBody.PARAM} on, which measures the person with DWPose, the Auto Segmenter and Segment Anything 2.1, and not all of them are installed. Download them in the app (Models, Tools) or turn it off"
             }

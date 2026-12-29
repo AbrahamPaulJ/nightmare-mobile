@@ -784,7 +784,7 @@ SnapRef v3 (Anima's character from one picture)
     The engine's reading of it (backend-patches/dit/190) follows the author's ComfyUI node,
     https://github.com/ArcAnima/SnapRef, Apache 2.0.
 
-Anima ControlNet-LLLite: inpainting v2 (Keep the pose, the scene) and 3D pose (the pose)
+Anima ControlNet-LLLite: inpainting v2 (the scene) and 3D pose (the pose), for Pose in Inpaint
     Inpainting by kohya-ss, https://huggingface.co/kohya-ss/Anima-LLLite
     Pose by toyxyz, https://huggingface.co/toyxyz/Anima_ControlNet-LLLite
     The engine's code for both (backend-patches/dit/312) follows the maths of
@@ -792,6 +792,11 @@ Anima ControlNet-LLLite: inpainting v2 (Keep the pose, the scene) and 3D pose (t
     (https://github.com/kohya-ss/sd-scripts), Apache 2.0.
     CircleStone Labs Non-Commercial License. Downloaded by the app at the user's
     request and joined into one file on the phone; not included here.
+
+MakeHuman base body (the body a pose in Inpaint is drawn on)
+    The MakeHuman team, https://github.com/makehumancommunity/makehuman
+    CC0 1.0 (the bundled assets). Its mesh, joints and weights, reduced to
+    app/src/main/assets/pose_body.dat; none of MakeHuman's program code is used.
 
 Anima ControlNet VACE Depth (Anima's ControlNet: depth and ready poses)
     TaihoC

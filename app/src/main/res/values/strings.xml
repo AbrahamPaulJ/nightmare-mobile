@@ -299,6 +299,13 @@
     <string name="pose_running">Running</string>
     <string name="pose_sitting">Sitting</string>
     <string name="pose_kneeling">Kneeling</string>
+    <string name="cn_kind_pose_mask">Keeps the pose of the person under your mask</string>
+    <string name="cn_pose_mask_first">Mask a person first</string>
+    <string name="cn_pose_unread">No pose can be read here, so the picture is drawn without one.</string>
+    <string name="pose_about_anima">For Pose in the ControlNet of Inpaint with Anima: another character in the same pose. A pose model by toyxyz, and an inpainting model by kohya-ss that makes the painted part fit the rest of the picture. For non-commercial use.</string>
+    <string name="run_pose_download">Pose needs its downloads first (Models, Tools)</string>
+    <string name="run_pose_reading">reading the pose</string>
+    <string name="run_pose_not_read">No pose could be read, so this was drawn without one.</string>
     <string name="cn_keep_body">Keep the person\'s body</string>
     <string name="cn_keep_body_hint">Keeps their build. Each picture takes longer.</string>
     <string name="anima_control_needs_chip">Anima\'s ControlNet needs an 8 Gen 2 or newer. Set ControlNet to none to render without it</string>

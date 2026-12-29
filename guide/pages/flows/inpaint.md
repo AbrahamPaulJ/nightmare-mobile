@@ -109,6 +109,25 @@ clothes-swap flow where you only change the photo and press Run.
 After a tap or a pick, **Grow** widens or narrows the selected area, and **Feather** softens its
 edge.
 
+### Pose (Anima)
+
+With an **Anima DiT** model on an 8 Gen 2 or newer, the **ControlNet** tile of the Inpaint node offers **Pose** beside Depth: the
+person under your mask becomes another character and stays in the same pose. Anima Turbo 1.1 is the model it was made with.
+
+1. Mask the whole person, clothes and hair included, with **Paint**, **Select an object** or the **sparkle** button.
+2. Open the **ControlNet** tile and pick **Pose**. The first time it offers its two downloads: **Anima Pose** (111 MB) and the pose reader.
+3. Back in the mask window, a skeleton lies on the photo. That is the pose that will be kept.
+4. Write who should be there: hair, clothes, the look on the face. The pose needs no words.
+
+Picking Pose starts **Control strength** and **Denoise** at 1.0. You can change both, and your earlier values come back when you leave Pose. While it is on, the whole picture is drawn (**Only masked** does not apply) and the mask is
+made a little larger all round in place of **Grow**, so nothing of the old outline is left. **Control strength** says how strictly the pose is
+followed. Remove the ControlNet to change only the clothes, for example.
+
+If no pose can be read, for example in a close-up, the picture is drawn without one and the run says so. Pose runs on the NPU only. It
+comes with an inpainting model that makes the painted part fit the rest of the picture. The pose model is by
+[toyxyz](https://huggingface.co/toyxyz/Anima_ControlNet-LLLite), the inpainting model by
+[kohya-ss](https://huggingface.co/kohya-ss/Anima-LLLite). Both are for non-commercial use.
+
 ### Layout boxes (MOSS-Image)
 
 With a **MOSS-Image** model, the Inpaint node has a **Layout** row: choose the photo, then open **More options** and tap **Layout**. Draw a box on your photo where

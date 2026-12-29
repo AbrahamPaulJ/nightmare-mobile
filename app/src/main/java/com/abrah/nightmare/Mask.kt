@@ -525,9 +525,9 @@ object MaskRaster {
         return union(combined, loose)
     }
 
-    /** ⚠ Whether a mask picture ([MaskState.withMaskPicture], the one LAYER of exact ops) has an Invert after it. */
+    /** ⚠ Whether an exact shape (a mask picture, [MaskState.withMaskPicture]; an object's ring) has an Invert after it. */
     private fun pictureInverted(ops: List<MaskOp>): Boolean {
-        val at = ops.indexOfFirst { it is MaskOp.Layer && hasExact(it.ops) }
+        val at = ops.indexOfFirst { isExact(it) || (it is MaskOp.Layer && hasExact(it.ops)) }
         return at >= 0 && ops.drop(at).any { it is MaskOp.Invert }
     }
 
