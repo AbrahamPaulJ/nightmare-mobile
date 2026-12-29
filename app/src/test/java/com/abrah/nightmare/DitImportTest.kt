@@ -470,7 +470,7 @@ class DitImportTest {
         assertEquals(12 to 2.0, spec().steps to spec().cfg)
         CustomModels.setMossSpeed(dir, true)
         assertEquals(12 to 2.0, spec().steps to spec().cfg)
-        assertEquals(ModelCatalog.MOSS_LORA, spec().ownLora)
+        assertEquals(ModelCatalog.MOSS_SFT_LORA, spec().ownLora)
         File(dir, CustomModels.MOSS_FEW_STEP_MARK).writeBytes(ByteArray(0))
         assertEquals(null, spec().ownLora)
         // ⭐ Telegram #9488: an import made before the mark, its NAME few-step, never takes the speed-up either.
