@@ -105,6 +105,15 @@ inline Status check(const View &v, size_t n) {
   return Status::Ok;
 }
 
+// The values a quantized tensor can hold; false for one that is not (nightmare 065).
+inline bool encodingRange(const View &v, float &lo, float &hi) {
+  const double top = v.kind == Kind::UFixed16 ? 65535.0 : v.kind == Kind::UFixed8 ? 255.0 : 0.0;
+  if (top == 0.0 || !v.scaleOffset || !std::isfinite(v.scale) || !(v.scale > 0)) return false;
+  lo = (float)((double)v.offset * v.scale);
+  hi = (float)((top + v.offset) * v.scale);
+  return true;
+}
+
 inline Status write(const View &v, const float *src, size_t n) {
   const Status s = check(v, n);
   if (s != Status::Ok) return s;

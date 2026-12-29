@@ -162,6 +162,13 @@ class PipelineSd15Npu : public PipelineQnn {
   // CFG passes read the same ones, as in diffusers. QnnModel quantizes each
   // into its input once and keeps it until the next request sets it again.
   // A no-op for every other model (PipelineSd15Inpaint adds its own).
+  // nightmare (065). A v-prediction model answers with something else than the noise: only its input counts there.
+  NoiseRange noiseRange(start_noise::Range &r) override {
+    if (!unet_) return NoiseRange::None;
+    if (unet_->noiseRange(!use_v_pred_, r)) return NoiseRange::Known;
+    return use_v_pred_ ? NoiseRange::None : NoiseRange::Measure;
+  }
+
   void beginDenoise(const GenerationRequest &req) override {
     if (!tpl_inpaint_) return;
     prepareInpaintConditioning(req);

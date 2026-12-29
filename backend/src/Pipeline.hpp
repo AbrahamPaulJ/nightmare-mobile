@@ -10,6 +10,7 @@
 #include <iostream>
 #include <memory>
 #include <numeric>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -576,6 +577,50 @@ class Pipeline {
   // halves separately (QNN) can skip it to halve UNet time; MNN runs both
   // in a single graph call so the optimization does not apply there.
   virtual bool canSkipUncond() const = 0;
+
+  // nightmare (065): what the loaded UNet can hold (StartNoise.hpp). Known: `r` is it. Measure: its tensors do not say.
+  enum class NoiseRange { None, Known, Measure };
+  virtual NoiseRange noiseRange(start_noise::Range &) { return NoiseRange::None; }
+
+  // The start noise, brought into that range. Called with the UNet loaded. `scale`: the noise is already multiplied by it.
+  void limitStartNoise(const GenerationRequest &req, Conditioning &cond, xt::xarray<float> &noise, float scale) {
+    if (!start_noise::keepsNoise(req.scheduler_type)) return;
+    start_noise::Range r;
+    switch (noiseRange(r)) {
+      case NoiseRange::None: return;
+      case NoiseRange::Known: break;
+      case NoiseRange::Measure:
+        if (start_noise::largest(noise) <= start_noise::kMeasureFrom * scale) return;
+        // Once for each model and process: it holds for a UNet that is unloaded and loaded again.
+        if (!measured_range_) measured_range_ = measureNoiseRange(req, cond);
+        r.meet(measured_range_->lo, measured_range_->hi);
+        break;
+    }
+    const size_t n = start_noise::limit(noise, r, scale);
+    if (n) std::cout << "Start noise: " << n << " value(s) beyond the UNet's range " << r.lo << " to " << r.hi << " brought to its end\n";
+  }
+
+  start_noise::Range measureNoiseRange(const GenerationRequest &req, Conditioning &cond) {
+    const auto t0 = std::chrono::high_resolution_clock::now();
+    const start_noise::Probe p = start_noise::probe(latentChannels(), sample_height, sample_width);
+    const size_t one = p.sample.size();
+    std::vector<float> in(2 * one), out(2 * one);
+    std::copy(p.sample.begin(), p.sample.end(), in.begin());
+    std::copy(p.sample.begin(), p.sample.end(), in.begin() + one);
+    // At the first training step the model's answer is the noise it was given, whatever the prompt.
+    // ⚠ A run that fails sets no limit and is not tried again; the render's own steps then say what is wrong.
+    start_noise::Range r;
+    try {
+      runUnetStep(req, in.data(), 999.0f, canSkipUncond(), cond, out.data());
+      r = start_noise::measured(p, out.data() + one);
+    } catch (const std::exception &e) {
+      std::cout << "Start noise: the measuring run failed: " << e.what() << "\n";
+    }
+    std::cout << "Start noise: the UNet's range measured in " << elapsedMs(t0) << "ms: " << r.lo << " to " << r.hi
+              << (r.limited() ? "" : ", no clear end, so no limit") << "\n";
+    return r;
+  }
+  std::optional<start_noise::Range> measured_range_;
   virtual bool previewSupported() const = 0;
   // Tiled VAE encode/decode for outputs above the fixed graph size (QNN
   // formats only: MNN handles large resolutions natively).
@@ -1483,6 +1528,7 @@ inline GenerationResult Pipeline::generate(
 
     xt::xarray<float> original_latents, original_image, mask, mask_full;
     int start_step = 0;
+    bool denoise_begun = false;  // beginDenoise encodes the masked picture: once
 
     // --- Img2Img / VAE Encode ---
     if (req.img2img) {
@@ -1528,6 +1574,15 @@ inline GenerationResult Pipeline::generate(
       total_run_steps -= start_step;
       scheduler->set_begin_index(start_step);
       xt::xarray<int> t = {(int)(timesteps(start_step))};
+
+      // nightmare (065). Not for ultrafix: its noise is the inversion's, which the model itself gave.
+      if (!req.ultrafix) {
+        beginDenoise(req);
+        denoise_begun = true;
+        limitStartNoise(req, cond, latents_noise, 1.0f);
+        if (req.aspect_pad_synthetic_base)
+          limitStartNoise(req, cond, latents, scheduler->get_init_noise_sigma());
+      }
 
       // For SYNTHETIC-base aspect padding (txt2img path) we replace the
       // mask region with a txt2img-style pure-noise prior so the generated
@@ -1608,7 +1663,9 @@ inline GenerationResult Pipeline::generate(
                 << std::endl;
     }
 
-    beginDenoise(req);
+    if (!denoise_begun) beginDenoise(req);
+    if (!req.img2img)
+      limitStartNoise(req, cond, latents, scheduler->get_init_noise_sigma());
 
     for (int i = start_step; i < (int)timesteps.size(); ++i) {
       if (req.show_diffusion_process && previewSupported() &&

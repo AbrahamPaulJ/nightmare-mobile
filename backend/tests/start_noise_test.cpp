@@ -128,9 +128,74 @@ void check(const std::vector<int> &shape) {
   }
 }
 
+// nightmare (065): the start noise and what a quantized UNet can hold. Juggernaut XL v75's range, read on the phone: the
+// output ends at -4.5923, the input at 5.10.
+void checkLimit() {
+  using namespace start_noise;
+  const std::vector<int> shape = {1, 4, 128, 128};
+  Range jugg;
+  jugg.meet(-4.918f, 5.10f);
+  jugg.meet(-4.5923f, 5.151f);
+  expect(jugg.lo == -4.5923f && jugg.hi == 5.10f, "a range is what the input and the output both hold");
+
+  Noise dot = draw(shape, 12345, 0, 0.0f).latents;
+  const Noise was = dot;
+  // On the phone at channel 2, x 103, y 88 (the dot at 828, 708). libstdc++ gives each pair of values the other way round: found here.
+  const size_t at = std::min_element(was.data(), was.data() + was.size()) - was.data();
+  expect(was.data()[at] < -4.9f, "seed 12345 has its far value where the dot was");
+  expect(limit(dot, jugg) == 1 && dot.data()[at] == jugg.lo, "seed 12345: that value alone comes to the range's end");
+  dot.data()[at] = was.data()[at];
+  expect(same(dot, was), "seed 12345: every other value keeps its bytes");
+  for (unsigned seed : {1u, 2u, 3u, 4u, 42u}) {
+    Noise z = draw(shape, seed, 0, 0.0f).latents;
+    const Noise before = z;
+    expect(limit(z, jugg) == 0 && same(z, before), "a clean seed keeps its bytes");
+  }
+  Noise scaled = xt::eval(was * 14.6146f);
+  expect(limit(scaled, jugg, 14.6146f) == 1 && std::abs(scaled.data()[at] - jugg.lo * 14.6146f) < 1e-4f, "the scaled noise of Euler as well");
+  Noise free = was;
+  expect(limit(free, Range()) == 0 && same(free, was), "a model with no range changes nothing");
+
+  // The measuring run, against models that cut at given ends and answer with a small error.
+  const Probe p = probe(4, 128, 128);
+  expect(p.low.size() == 128 && p.high.size() == 128, "128 far values on each side");
+  std::vector<size_t> all = p.low;
+  all.insert(all.end(), p.high.begin(), p.high.end());
+  std::sort(all.begin(), all.end());
+  expect(std::unique(all.begin(), all.end()) == all.end() && all.back() < p.sample.size(), "each at a place of its own");
+  auto model = [&](float lo, float hi, float error) {
+    std::vector<float> a(p.sample.begin(), p.sample.end());
+    for (size_t i = 0; i < a.size(); ++i) a[i] = std::min(std::max(a[i], lo), hi) + error * std::sin((float)i);
+    return measured(p, a.data());
+  };
+  const Range r = model(-4.5923f, 5.10f, 0.02f);
+  expect(std::abs(r.lo + 4.5923f) < 0.03f && std::abs(r.hi - 5.10f) < 0.03f, "a model's two ends are found");
+  expect(!model(-100.0f, 100.0f, 0.02f).limited(), "a model that holds every value has no limit");
+  expect(!model(-2.0f, 2.0f, 0.02f).limited(), "ends nowhere near noise's (a v-prediction model) are none");
+  expect(!model(-4.6f, 4.6f, 0.5f).limited(), "answers that do not lie together are none");
+  const Range one = model(-4.44f, 100.0f, 0.02f);
+  expect(std::isfinite(one.lo) && !std::isfinite(one.hi), "one end can be open");
+  std::vector<float> broken(p.sample.size(), std::nanf(""));
+  expect(!measured(p, broken.data()).limited(), "a broken answer is no range");
+
+  // It moves nothing in the render's own stream.
+  xt::random::seed(7);
+  const Noise a = xt::random::randn<float>(shape);
+  xt::random::seed(7);
+  (void)probe(4, 64, 64);
+  const Noise b = xt::random::randn<float>(shape);
+  expect(same(a, b), "the measuring noise leaves the seed's stream alone");
+  expect(probe(4, 64, 96).low.size() == 128, "any size");
+
+  for (const char *s : {"dpm", "dpm_karras", "euler", "euler_exponential", "dpm3"}) expect(keepsNoise(s), "keeps what is cut");
+  for (const char *s : {"euler_a", "euler_a_karras", "dpm_sde", "dpm3_sde_exponential", "lcm", "lcm_trailing", "dpmpp_sde_karras"})
+    expect(!keepsNoise(s), "adds noise of its own");
+}
+
 }  // namespace
 
 int main() {
+  checkLimit();
   check({1, 4, 64, 64});    // SD 1.5 at 512 px
   check({1, 4, 128, 128});  // SDXL at 1024 px
   check({1, 16, 96, 64});   // a 16-channel latent

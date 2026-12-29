@@ -20,6 +20,7 @@
 #include "Logger.hpp"
 #include "SDUtils.hpp"
 #include "UpscalerFit.hpp"
+#include "StartNoise.hpp"
 #include "TensorIo.hpp"
 
 using namespace qnn::tools::sample_app;
@@ -917,6 +918,23 @@ class QnnModel : public QnnSampleApp {
   bool hasInput(const char *name) {
     return ensureIoTensors() &&
            findTensor(inputs, (*m_graphsInfo)[0].numInputTensors, name);
+  }
+  // nightmare (065): the range the UNet's latent input and, with `output`, its answer can hold, as their tensors
+  // show it. False when one of them is float: the graph then goes to 16 bits inside, where nothing shows it.
+  bool noiseRange(bool output, start_noise::Range &r) {
+    if (!ensureIoTensors()) return false;
+    const auto &g = (*m_graphsInfo)[0];
+    Qnn_Tensor_t *in = findTensor(inputs, g.numInputTensors, "sample");
+    Qnn_Tensor_t *out = findTensor(outputs, g.numOutputTensors, "output");
+    if (!in) in = &inputs[0];
+    if (!out) out = &outputs[0];
+    float lo, hi;
+    const bool a = tensorio::encodingRange(ioView(*in), lo, hi);
+    if (a) r.meet(lo, hi);
+    if (!output) return a;
+    const bool b = tensorio::encodingRange(ioView(*out), lo, hi);
+    if (b) r.meet(lo, hi);
+    return a && b;
   }
   // Element count of a named input, 0 when the graph has none (patch 016).
   size_t inputElems(const char *name) {
