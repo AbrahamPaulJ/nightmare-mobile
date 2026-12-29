@@ -567,3 +567,5 @@ com.abrah.nightmare.EsrganImportTest
 com.abrah.nightmare.canvas.ResetDefaultsTest
 com.abrah.nightmare.OwnBodyCancelTest
 com.abrah.nightmare.Gen2KreaFiboTest
+com.abrah.nightmare.UpscaleResultCancelTest
+com.abrah.nightmare.ui.UpscalingNoticeTest
