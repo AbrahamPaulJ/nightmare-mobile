@@ -1,0 +1,154 @@
+# dit/312 (ControlNet-LLLite for Anima: a scene net and a pose net): off it changes no pixel, one block's sums are the published nets', and a whole picture is ComfyUI's
+# with kohya-ss's own node. The nets are kohya-ss/Anima-LLLite and toyxyz/Anima_ControlNet-LLLite, under Anima's CircleStone Labs Non-Commercial License.
+# Weights are fetched from their authors' pages for the run only: nothing of them is kept or uploaded.
+name: dit-anima-lllite
+on:
+  workflow_dispatch:
+  push:
+    branches: ["engine-anima-lllite*"]
+    paths: ["backend-patches/dit/312*", "backend-patches/dit/tests/312-*/**", "backend-patches/dit/tests/297-*/call.cpp", ".github/workflows/dit-anima-lllite.yml"]
+permissions:
+  contents: read
+env:
+  WORK: /tmp/work
+  T: backend-patches/dit/tests/312-anima-lllite
+  U: backend-patches/dit/tests/297-control-call
+  ANIMA: https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files
+  SCENE: https://huggingface.co/kohya-ss/Anima-LLLite/resolve/36ba7f2f498a1ca63cc77fc7a1298652f72d4524/anima-lllite-inpainting-v2.safetensors
+  POSE: https://huggingface.co/toyxyz/Anima_ControlNet-LLLite/resolve/37f3a4b6574f1dce3dfe3b5440285a39b11b3d8d/anima_3dpose_outline_7000.safetensors
+  FLAGS: --cfg-scale 1 --sampling-method euler --scheduler simple --rng cpu --diffusion-fa -t 4
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: The engine's tree up to 312
+        run: |
+          set -euo pipefail
+          sudo apt-get install -qq -y ninja-build ccache > /dev/null
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
+          cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          mv app/src/main/cpp/3rdparty/stable-diffusion.cpp /tmp/sd
+          cat > /tmp/put.sh <<'S'
+          set -euo pipefail
+          for p in "$@"; do
+            case "$p" in
+              *.ggml.patch) d=/tmp/sd/ggml ;;
+              *.sdcpp.patch) d=/tmp/sd ;;
+              *) d=/tmp/ld/app/src/main/cpp ;;
+            esac
+            patch -s -p1 -d $d < "$GITHUB_WORKSPACE/$p"
+          done
+          S
+          bash /tmp/put.sh $(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/series" | grep -vE '/312b?-')
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: "cli312-${{ github.sha }}", restore-keys: "cli312-" }
+      - name: sd-cli and the engine's call for the host, without the patch and with it
+        run: |
+          set -euo pipefail
+          C="-G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF -DGGML_CCACHE=OFF -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON"
+          make_both() {
+            cmake -S /tmp/sd -B /tmp/b $C -DSD_BUILD_EXAMPLES=ON > /dev/null
+            cmake --build /tmp/b -j "$(nproc)" --target sd-cli | tail -1
+            mkdir -p /tmp/up && cp "$(find /tmp/b -type f -name sd-cli | head -1)" "/tmp/up/$1"
+            cmake -S "$GITHUB_WORKSPACE/$U" -B /tmp/c $C -DSD_BUILD_EXAMPLES=OFF -DLD=/tmp/ld/app/src/main/cpp -DSD=/tmp/sd > /dev/null
+            cmake --build /tmp/c -j "$(nproc)" --target call | tail -1; cp /tmp/c/call "/tmp/up/call-$1"; }
+          make_both old
+          bash /tmp/put.sh $(grep -E '/312b?-' "$GITHUB_WORKSPACE/backend-patches/dit/series")
+          make_both new
+          S=/tmp/sd; g++ -std=c++17 -O2 -w -fopenmp -DGGML_MAX_NAME=160 -I$S/include -I$S/src -I$S -I$S/ggml/include -I$S/ggml/src -I$S/thirdparty "$T/t.cpp" -o /tmp/up/t \
+            -Wl,--start-group $(find /tmp/b -name '*.a') -Wl,--end-group -lpthread -ldl -lm
+      - uses: actions/upload-artifact@v4
+        with: { name: cli, path: /tmp/up/, retention-days: 3 }
+
+  block:
+    needs: engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: cli, path: /tmp/up }
+      - name: One block's inputs against the published nets, both together and each alone
+        run: |
+          set -euo pipefail
+          bash "$T/get.sh"; pip install -q numpy; pip install -q torch --index-url https://download.pytorch.org/whl/cpu; mkdir -p /tmp/u
+          python3 "$T/pack.py" /tmp/both.safetensors --inpaint "$WORK/scene.safetensors" --pose "$WORK/pose.safetensors"
+          python3 "$T/reference.py" make /tmp/u 256 384
+          while read -r B S0 S1; do echo "== block $B, strengths $S0 $S1"
+            NM_ANIMA_LLLITE=/tmp/both.safetensors /tmp/up/t /tmp/u $B 256 384 $S0 $S1 2>/dev/null
+            python3 "$T/reference.py" check /tmp/u $B 256 384 $S0 $S1 "$WORK/scene.safetensors" "$WORK/pose.safetensors"
+          done <<< $'0 1 1\n27 0.7 1.5\n13 0 1.5\n5 1 0'
+
+  call:
+    needs: engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: cli, path: /tmp/up }
+      - run: bash "$T/get.sh" && pip install -q pillow numpy
+      - name: One process, pictures with and without the nets
+        run: |
+          set -euo pipefail
+          cd "$WORK"; TT="$GITHUB_WORKSPACE/$T"; P="$TT/prompt.txt"; python3 "$TT/pictures.py" 256 256 .
+          python3 -c "from PIL import Image; Image.open('body.png').resize((128,256)).save('small.ppm')"
+          python3 "$TT/pack.py" both.nm.safetensors --inpaint scene.safetensors --pose pose.safetensors
+          python3 "$TT/pack.py" zero.nm.safetensors --inpaint scene.safetensors --pose pose.safetensors --zero
+          M="turbo.safetensors te.safetensors vae.safetensors"; J="256 256 4 5 $P"; I="init=scene.ppm mask=mask.pgm"; B="control=body.ppm strength=1"
+          go() { local f=$1 b=$2; shift 2; printf '%s\n' "$@" | "/tmp/up/call-$b" $M 2> $f.log || { tail -20 $f.log; exit 1; }; }
+          go old old "o-plain.ppm $J" "o-mask.ppm $J $I"
+          go bare new "b-plain.ppm $J" "b-mask.ppm $J $I" "x.ppm $J $B fails=weights" "x.ppm $J $I scene=1 fails=weights"
+          export NM_ANIMA_LLLITE=$WORK/both.nm.safetensors
+          go new new "plain.ppm $J" "pose.ppm $J $B" "plain2.ppm $J" "mask.ppm $J $I" "both.ppm $J $I $B scene=1" "scene.ppm $J $I scene=1" "mask2.ppm $J $I" \
+            "zero.ppm $J control=body.ppm strength=0" "half.ppm $J $B cend=0.5" "late.ppm $J $B cstart=0.5" "both2.ppm $J $I $B scene=1" "short.ppm $J $I $B scene=1 send=0.5" \
+            "x.ppm $J scene=1 fails=mask" "x.ppm $J control=small.ppm strength=1 fails=dimensions" "plain3.ppm $J"
+          grep -a 'lllite' new.log | cut -c1-170 | sort | uniq -c | head
+          NM_ANIMA_LLLITE=$WORK/zero.nm.safetensors go nought new "n-pose.ppm $J $B" "n-both.ppm $J $I $B scene=1"
+          S="$TT/same.py"; R=0
+          python3 $S o-plain.ppm b-plain.ppm plain.ppm plain2.ppm plain3.ppm zero.ppm n-pose.ppm -pose.ppm -half.ppm -late.ppm || R=1
+          python3 $S o-mask.ppm b-mask.ppm mask.ppm mask2.ppm n-both.ppm -both.ppm -scene.ppm -short.ppm || R=1
+          python3 $S both.ppm both2.ppm -scene.ppm -short.ppm || R=1
+          python3 $S pose.ppm -half.ppm -late.ppm || R=1
+          exit $R
+
+  parity:
+    needs: engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        nets: ["1 1", "0 1.5", "1 0"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with: { name: cli, path: /tmp/up }
+      - name: Weights, ComfyUI and the published node
+        run: |
+          set -euo pipefail
+          bash "$T/get.sh"; mkdir -p "$WORK/nodes"
+          git clone -q --depth 1 --branch v0.43.0 https://github.com/comfyanonymous/ComfyUI.git "$WORK/comfy"
+          git clone -q https://github.com/kohya-ss/ComfyUI-Anima-LLLite "$WORK/nodes/lllite" && git -C "$WORK/nodes/lllite" checkout -q b7495bd8eb876e334509976896702484ed19cdbb
+          pip install -q torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -q -r "$WORK/comfy/requirements.txt"
+          python "$T/pack.py" "$WORK/both.nm.safetensors" --inpaint "$WORK/scene.safetensors" --pose "$WORK/pose.safetensors"
+      - name: The engine's picture, and ComfyUI's from the same noise
+        run: |
+          set -euo pipefail
+          TT="$GITHUB_WORKSPACE/$T"; cd "$WORK"; read -r S0 S1 <<< "${{ matrix.nets }}"; python "$TT/pictures.py" 512 768 .; mkdir -p dump out
+          A=""; [ "$S1" = 0 ] || A="--control-image body.png --control-strength $S1"
+          [ "$S0" = 0 ] || A="$A -i scene.png --mask mask.png --strength 1 --extra-sample-args nm_inpaint_strength=$S0"
+          NM_ANIMA_LLLITE=$WORK/both.nm.safetensors NM_ANIMA_LLLITE_DUMP=$WORK/dump /tmp/up/new --diffusion-model turbo.safetensors --llm te.safetensors --vae vae.safetensors -W 512 -H 768 \
+            --steps 8 $FLAGS -s 20261229 -p "$(cat "$TT/prompt.txt")" $A -o out/ours.png > log.txt 2>&1 || { tail -30 log.txt; exit 1; }
+          grep -aE 'lllite|ERROR|sampling completed' log.txt | cut -c1-200 | tail; ls -l dump
+          python "$TT/parity.py" dump out/ours.png 8 $S0 $S1 2> err.txt || { tail -25 err.txt; exit 1; }
+      - if: ${{ !cancelled() }}
+        run: echo "NAME=$(tr ' ' '-' <<< '${{ matrix.nets }}')" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: "look-${{ env.NAME }}", path: /tmp/work/out/, retention-days: 3 }
