@@ -162,7 +162,7 @@ class UltraFixTest {
     /**
      * ⭐ GitHub #195: long-press selects, the new action opens the chooser for the SELECTION (in grid order) and Use
      * hands those pictures, the button and the scale to [onUpscaleSelected]. While a batch runs, the notice says
-     * "n of m" and Cancel stops it.
+     * "n of m" and Cancel stops it, as it does for one picture.
      */
     @Test
     fun upscaleSelectedAsksOnceAndHandsOverTheSelection() {
@@ -170,6 +170,7 @@ class UltraFixTest {
         val thumb = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
         val got = mutableListOf<Triple<List<String>, String, Int>>()
         var cancelled = 0
+        var what by androidx.compose.runtime.mutableStateOf<String?>(null)
         var batch by androidx.compose.runtime.mutableStateOf<Pair<Int, Int>?>(null)
         rule.setContent {
             NightmareTheme(darkTheme = true) {
@@ -179,7 +180,7 @@ class UltraFixTest {
                     selected = setOf("r2", "r0"),
                     upscalers = buttonRows(),
                     onUpscaleSelected = { picked, id, s -> got += Triple(picked.map { it.id }, id, s) },
-                    upscaling = batch?.let { "Remacri 4x" }, upscaleBatch = batch, onCancelUpscaleBatch = { cancelled++ },
+                    upscaling = what, upscaleBatch = batch, onCancelUpscale = { cancelled++ },
                 )
             }
         }
@@ -190,11 +191,16 @@ class UltraFixTest {
         rule.onAllNodes(androidx.compose.ui.test.hasText("Use") and androidx.compose.ui.test.hasClickAction())[0].performClick()
         // Grid order (r0 before r2), the Anime row is first and not installed, so the first Use is Realistic's.
         assertEquals(listOf(Triple(listOf("r0", "r2"), "upscaler_realistic", com.abrah.nightmare.UpscaleNode.NATIVE_SCALE)), got)
-        batch = 3 to 12
+        batch = 3 to 12; what = "Remacri 4x"
         rule.waitForIdle()
         rule.onNodeWithText("Upscaling 3 of 12 with Remacri 4x", substring = true).assertExists()
         rule.onNodeWithText("Cancel").performClick()
         assertEquals(1, cancelled)
+        // ⭐ One picture, and UltraFix, are stopped from the same place.
+        batch = null; what = "Kandinsky 4x"
+        rule.waitForIdle()
+        rule.onNodeWithText("Cancel").performClick()
+        assertEquals(2, cancelled)
     }
 }
 

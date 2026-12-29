@@ -1135,7 +1135,7 @@ fun HarnessScreen(
                         upscaling = vm.upscalingResult,
                         onUpscaleSelected = { picked, u, s -> vm.upscaleSelectedResults(picked, u, s) },
                         upscaleBatch = vm.upscaleBatchProgress,
-                        onCancelUpscaleBatch = vm::cancelRun,
+                        onCancelUpscale = vm::cancelRun,
                         onChooseUpscaler = vm::chooseUpscaler,
                         onShareResults = { ids, asFlow -> vm.shareResults(ids, asFlow) },
                         onToast = vm::toast,

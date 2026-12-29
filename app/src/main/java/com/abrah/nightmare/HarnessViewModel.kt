@@ -39,6 +39,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.abrah.nightmare.canvas.runsOn
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
@@ -244,6 +245,9 @@ internal fun cutsWithRmbg(graph: Graph): Boolean = graph.nodes.any { ModelCatalo
 internal fun draftBuild(r: com.abrah.nightmare.canvas.Recipe, key: String): com.abrah.nightmare.canvas.Workflow =
     if (r.id == com.abrah.nightmare.canvas.REMOVE_BG) com.abrah.nightmare.canvas.removeBgWorkflow(rmbg = ':' in key.removePrefix("recipe:"))
     else r.build()
+
+/** ⚠ Pure: after a Cancel, is the server stopped? One that only upscales: always. One that holds a model: only for a [slow] upscaler. */
+internal fun stopsAfterUpscaleCancel(upscaling: Boolean, slow: Boolean, upscalesOnly: Boolean): Boolean = upscaling && (upscalesOnly || slow)
 
 internal fun restoredFlowName(key: String?): String? =
     key?.takeIf { it.startsWith("saved:") }?.removePrefix("saved:")?.takeIf { it.isNotBlank() }
@@ -3094,10 +3098,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ [enlarge]'s answer: the picture or why not, and what the run cost ([upscaleRunTimes]). */
     private data class Enlarged(val img: Value.Image?, val fail: UpscaleFail?, val times: Map<String, Long> = emptyMap())
 
+    /** The server for an upscale, and its run: a test stands in for both. */
+    internal var enlargeOpens: suspend (com.abrah.nightmare.canvas.Workflow) -> Boolean = { ops.ensureBackendFor(it.graph, nodeTypes) }
+    internal var enlargeRuns: suspend (com.abrah.nightmare.canvas.Workflow, (String, String) -> Unit) -> GraphRun = { wf, warn -> ops.runWorkflow(wf, onWarn = warn) }
+
     /** ⭐ The picture in [file] enlarged by [spec], or why not. ⚠ Runs INSIDE a [run] latch ([upscaleOne], [upscaleLook]). */
     private suspend fun enlarge(file: java.io.File, spec: UpscalerSpec, scale: Int): Enlarged {
         val wf = upscaleFlow(file, spec, scale)
-        if (!ops.ensureBackendFor(wf.graph, nodeTypes)) {
+        val opened = enlargeOpens(wf)
+        // ⚠ Cancelled as the opening or the run ends: nothing is kept, and nothing is called a failure.
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        if (!opened) {
             return Enlarged(null, UpscaleFail("upscale: no backend", text(R.string.upscale_backend_failed)))
         }
         // ⚠⚠ The output node PASSES THROUGH a picture it will not
@@ -3105,7 +3116,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // here is a failure, or the unchanged picture is kept as an
         // "upscaled" copy of itself.
         var refused: String? = null
-        val r = ops.runWorkflow(wf, onWarn = { _, text -> if (refused == null) refused = text })
+        val r = enlargeRuns(wf) { _, text -> if (refused == null) refused = text }
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
         val img = r.outputs["upscale"]?.previewImage()?.takeIf { refused == null }
         if (r.error != null || img == null) {
             val why = r.error ?: refused
@@ -3240,7 +3252,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             upscalingResult = "UltraFix"
             toast(text(R.string.ultrafix_started, spec.label))
             try {
-                if (!ops.ensureBackend(key)) {
+                val opened = ops.ensureBackend(key)
+                // ⚠ As in [enlarge]: a Cancel is no failure, and keeps nothing.
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (!opened) {
                     say("ultrafix: no backend", bad = true)
                     toast(text(R.string.upscale_backend_failed))
                     return@run
@@ -3266,7 +3281,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     width = input.second, height = input.third, imagePng = input.first,
                     denoise = UltraFix.strength(p.denoiseSteps, p.steps),
                     ultrafix = true, tileSize = tile, scheduler = spec.scheduler,
-                )) {
+                ).also { kotlinx.coroutines.currentCoroutineContext().ensureActive() }) {
                     is Ops.Result.Err -> {
                         say("ultrafix failed. Http ${out.code} ${out.body.take(200)}", bad = true)
                         toast(text(R.string.ultrafix_failed, (engineSays(out.body) ?: out.body.ifBlank { "http ${out.code}" }).take(200)))
@@ -13865,6 +13880,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ FIXREVIEW-1: a second Cancel finds the stream already closed; it must not write false over a true.
         stuckAtCancel = stuckAtCancel || engineStuck(Backend.streaming(), Backend.quietForMs())
         upscaleAtCancel = upscaleAtCancel || Backend.sendingBytes()
+        slowUpscaleAtCancel = slowUpscaleAtCancel || Backend.sendingSlowUpscale()
         Backend.abortInFlight()
         // ⚠ Audit A04-1: the 8 Gen 1 route's converter, minutes inside the launch with nothing else to cancel.
         HexAnima.cancelConversion()
@@ -13923,6 +13939,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ Review concurrency-4: Cancel cut an upscale's request ([Backend.sendingBytes]); read by [run]'s cancel, cleared at its end. */
     private var upscaleAtCancel = false
+
+    /** …of an upscaler that would hold the next Run up ([Backend.sendingSlowUpscale]). */
+    private var slowUpscaleAtCancel = false
 
     @androidx.annotation.VisibleForTesting
     internal fun run(
@@ -14042,8 +14061,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // ⚠ Review concurrency-4: the backend does not notice a hang-up during an upscale and runs it to its end.
                 // A server that holds no model only for upscales is stopped instead (the next upscale starts it again),
-                // so a CPU upscale does not go on beside the next Run. One that holds a model keeps it.
-                if (upscaleAtCancel && BackendProcess.upscalerServer) {
+                // so a CPU upscale does not go on beside the next Run. One that holds a model keeps it, unless the upscaler is a slow
+                // one: the next Run would wait for it, up to 2 minutes, against a few seconds for loading the model again.
+                if (stopsAfterUpscaleCancel(upscaleAtCancel, slowUpscaleAtCancel, BackendProcess.upscalerServer)) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
                         say("the upscale was cancelled, so its upscaler was stopped")
                         BackendProcess.stop()
@@ -14076,6 +14096,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 settleRunLog()
                 stuckAtCancel = false
                 upscaleAtCancel = false
+                slowUpscaleAtCancel = false
                 renderStarting = false
                 busy = false
                 runJob = null

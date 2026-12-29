@@ -204,8 +204,8 @@ fun ResultsScreen(
     onUpscaleSelected: (List<Result>, String, Int) -> Unit = { _, _, _ -> },
     /** ⭐ GitHub #195: "n of m" while a selection upscales; null otherwise. */
     upscaleBatch: Pair<Int, Int>? = null,
-    /** ⭐ GitHub #195: stop the running upscale batch. */
-    onCancelUpscaleBatch: () -> Unit = {},
+    /** ⭐ Stop the running upscale: one, a selection's (GitHub #195) or UltraFix. */
+    onCancelUpscale: () -> Unit = {},
     /** ⭐ GitHub #189: the chooser's dropdown picked a model for a button (the preference Settings writes). */
     onChooseUpscaler: ((com.abrah.nightmare.UpscaleSlot, String) -> Unit)? = null,
     /** ⭐ Share these results as pictures/clips (false) or as their flows (true). */
@@ -273,35 +273,7 @@ fun ResultsScreen(
 
         // ⭐⭐ A PERSISTENT notice while an upscale runs — a toast is gone in
         // seconds and an upscale is not (the user's call, 2026-09-17).
-        upscaling?.let { what ->
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    StudioCircularProgress(
-                        Modifier.size(16.dp), strokeWidth = 2.dp,
-                    )
-                    Text(
-                        // ⭐ GitHub #195: "3 of 12" while a selection goes through.
-                        upscaleBatch?.let { (n, of) -> stringResource(R.string.upscale_batch_notice, n, of, what) }
-                            ?: stringResource(R.string.results_upscaling_notice, what),
-                        style = NoteTextStyle,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.weight(1f),
-                    )
-                    // ⭐ GitHub #195: a batch can run for an hour, so it can be stopped from where it is shown.
-                    if (upscaleBatch != null) {
-                        StudioTextButton(onClick = onCancelUpscaleBatch) { Text(stringResource(R.string.cancel)) }
-                    }
-                }
-            }
-        }
+        upscaling?.let { UpscalingNotice(it, upscaleBatch, onCancelUpscale) }
 
         // ⭐ Sideways (GitHub #95): two panes. The picture takes the left half at its full height, and everything else
         // is stacked on the right, so the frame is not the strip left under a portrait layout's rows.
@@ -1952,4 +1924,34 @@ internal fun savedToGallery(res: android.content.res.Resources, ok: Int, clips: 
         else -> res.getString(R.string.save_count_mixed, res.getQuantityString(R.plurals.results_pictures, pictures, pictures), clipText)
     }
     return res.getString(R.string.save_count_gallery, what)
+}
+
+/**
+ * ⭐ What Results is enlarging with, "3 of 12" for a selection ([batch], GitHub #195), and its Cancel: it holds every Run up, and Kandinsky takes minutes (the user,
+ * 2026-12-29). ⚠ The button's 48 dp are the notice's height; padding above and below it made the notice taller.
+ */
+@Composable
+internal fun UpscalingNotice(what: String, batch: Pair<Int, Int>?, onCancel: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+    ) {
+        Row(
+            Modifier.padding(start = 12.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            StudioCircularProgress(Modifier.size(16.dp), strokeWidth = 2.dp)
+            Text(
+                batch?.let { (n, of) -> stringResource(R.string.upscale_batch_notice, n, of, what) } ?: stringResource(R.string.results_upscaling_notice, what),
+                style = NoteTextStyle,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                // ⚠ Two lines at most, or a long name beside the button makes the notice taller; what is cut is the sentence's end, not the name.
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+            )
+            StudioTextButton(onClick = onCancel) { Text(stringResource(R.string.cancel), maxLines = 1) }
+        }
+    }
 }

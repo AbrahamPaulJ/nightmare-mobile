@@ -240,6 +240,7 @@ object Backend {
             headers.forEach { (k, v) -> setRequestProperty(k, v) }
             setFixedLengthStreamingMode(body.size)
         }
+        bytesUpscaler = headers["X-Upscaler-Path"]
         bytesInFlight = conn
         try {
             conn.outputStream.use { it.write(body) }
@@ -351,6 +352,16 @@ object Backend {
 
     /** ⭐ An upscale's request is waiting on the backend now ([bytesInFlight]). */
     fun sendingBytes(): Boolean = bytesInFlight != null
+
+    /** The upscaler [bytesInFlight] runs; null for another request. */
+    @Volatile
+    private var bytesUpscaler: String? = null
+
+    /**
+     * ⭐ …and it is one that works on for long after a hang-up, which no upscaler but Kandinsky notices: 15 s to 2 minutes for a `.pth`. The NPU's own (`.bin`)
+     * end by themselves in about 2 s.
+     */
+    fun sendingSlowUpscale(): Boolean = bytesInFlight != null && bytesUpscaler?.endsWith(".bin") == false
 
     /**
      * Stop the streaming request, if any. Safe to call when there is none.
