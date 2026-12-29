@@ -282,6 +282,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         getApplication<Application>().getString(id, *args)
 
     val log = mutableStateListOf<LogLine>()
+
+    /** ⭐⭐ The one log with times: the app's lines and a run's ([com.abrah.nightmare.canvas.RunHistory]). */
+    val history = com.abrah.nightmare.canvas.RunHistory()
     var backend by mutableStateOf(BackendState.UNKNOWN)
         private set
     /**
@@ -7886,7 +7889,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ …but a selection that waited for a run lands a moment after it: the run's lines, its time and a sweep's "in
         // Results" went before anyone read them. ⇒ Kept until the next Run, with a line saying which model came after it.
         if (!afterRun) clearRunLog()
-        else if (runLog.lines.isNotEmpty()) runLog = runLog.copy(
+        else if (runLog.lines.isNotEmpty()) runLog = runLog.also { history.node("model", "${spec.label} was selected after this run") }.copy(
             lines = runLog.lines + com.abrah.nightmare.canvas.RunLine("model", "${spec.label} was selected after this run"),
         )
         // ⚠⚠ Every derived PICTURE is stale too, not just the params. A model
@@ -12783,9 +12786,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.canvas.RunProgress.record(log.progressKey, log.prepMs!!, clock - log.clockOrigin(),
                 log.decodeMsAt(clock))
         }
+        val line = com.abrah.nightmare.canvas.runLineOf(logName(n.id), n.outcome, n.ms, humanized(n.detail), n.waits)
+        history.node(line.id, line.text, line.bad)
         runLog = log.copy(
-            lines = log.lines +
-                com.abrah.nightmare.canvas.runLineOf(logName(n.id), n.outcome, n.ms, humanized(n.detail), n.waits),
+            lines = log.lines + line,
             now = null,
             step = null,
             progressKey = null,
@@ -12811,6 +12815,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ A run of [graph] begins, for the status line. */
     private fun statusStarts(graph: Graph, goesOn: Boolean = false) {
+        history.starts(RunFacts.privateTexts(graph))
         val samplers = graph.nodes.mapNotNull { n -> progressKeyOf(n)?.let { Triple(n.id, it, ModelCatalog.byId(it)?.isDit == true) } }
         statusLine.starts(samplers.firstOrNull()?.let { ModelCatalog.byId(it.second)?.label }, samplers, goesOn)
     }
@@ -12841,6 +12846,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ A node's own line into the live log: Run and a sweep both. ⚠ Trimmed: the log sets its own indent. */
     private fun noteLog(id: String, text: String) {
+        history.node(logName(id), text)
         runLog = runLog.copy(
             lines = runLog.lines + com.abrah.nightmare.canvas.RunLine(logName(id), text.trim()),
             now = logName(id),
@@ -13363,6 +13369,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (orphans.isNotEmpty()) {
             runError = orphans.joinToString(", ") + " has nowhere to send its picture. " +
                 "connect an Output node"
+            history.node(orphans.first(), runError.orEmpty(), bad = true)
             runLog = runLog.copy(
                 lines = runLog.lines + com.abrah.nightmare.canvas.RunLine(
                     orphans.first(), runError.orEmpty(), bad = true,
@@ -13459,8 +13466,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // last MAX_LINES and scrolls, so a second cap in the state would
             // throw away history the panel is capable of showing.
             onLog = ::noteLog,
-            // ⭐ [com.abrah.nightmare.NodeCtx.note] — already in the panel via
-            // onLog; the toast is for the person not looking at it.
         ).also { landed = true } } finally {
             if (!landed) {
                 liveRunActive = false
@@ -13897,13 +13902,26 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * log and the canvas's prompts all are. ⚠ Every `prompt`/`negative` on the
      * canvas goes to the redactor, the user's call (2026-10-01). ⭐ [message] null: the full log of a run that did not fail.
      */
-    fun errorReport(message: String?): String {
+    fun errorReport(message: String?, lines: List<com.abrah.nightmare.canvas.RunHistory.Line> = history.run()): String {
         // ⚠ The canvas's texts AND the run's: a prompt changed since the run is still in the engine's log.
-        val prompts = RunFacts.privateTexts(canvas.workflow.graph) + RunFacts.privateTexts()
-        val runLines = runLog.lines.map { "run  ${it.id}  ${it.text}" }
-        val appLines = synchronized(this) { log.take(80).asReversed().map { "${it.stamp}  ${it.text}" } }
-        return ErrorReport.build(getApplication(), message, runLines + appLines, prompts) +
+        val prompts = RunFacts.privateTexts(canvas.workflow.graph) + RunFacts.privateTexts() + history.privateTexts()
+        return ErrorReport.build(getApplication(), message, com.abrah.nightmare.canvas.RunHistory.written(lines), prompts) +
             (lastDiagnosis?.let { "\n\n$it" } ?: "")
+    }
+
+    /** ⭐ The report of the last Run that failed or was cancelled: a result keeps its own, and that one made none. Null: none yet. */
+    fun lastFailedLog(): String? = runCatching { failedLogFile.takeIf { it.isFile }?.readText() }.getOrNull()
+
+    private val failedLogFile get() = java.io.File(getApplication<Application>().filesDir, "last_failed_run.txt")
+
+    /** ⚠ The lines are read NOW: a Run that starts by itself after this one begins its own. */
+    private fun keepFailedLog(message: String?) {
+        val lines = history.run()
+        if (lines.none { it.who != null }) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { failedLogFile.writeText(errorReport(message, lines)) }
+                .onFailure { android.util.Log.w("Harness", "could not keep the failed run's log: ${it.message}") }
+        }
     }
 
     /** ⭐ The report of the run that made [r], kept with it ([ResultsStore.keepLog]); null when there is none. */
@@ -14042,6 +14060,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // on 2026-09-08.
         android.util.Log.i("Harness", text)
         log.add(0, LogLine(clock.format(Date()), text, bad))
+        history.say(text, bad)
         // The newest 200 lines. An unbounded log on a device that runs for hours
         // is a slow leak nobody notices until a screenshot takes a second.
         if (log.size > 200) log.removeRange(200, log.size)
@@ -14395,7 +14414,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     runCatching { BackendIdle.end() }
                     runCatching { RunWakeLock.end() }
                 }
-                if (label == "canvas" || label == "batch") statusLine.ends(runError, cancelled)
+                if (label == "canvas" || label == "batch") {
+                    statusLine.ends(runError, cancelled)
+                    if (cancelled || runError != null) keepFailedLog(runError)
+                }
                 settleRunLog()
                 stuckAtCancel = false
                 upscaleAtCancel = false

@@ -3303,6 +3303,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             say("⚠ $line")
             onLog(s.consumer, line)
             onWarn(s.consumer, line)
+            onSaid(s.consumer, Said.Note(line))
         }
         val rolled = mutableMapOf<String, Int>()
         val rolledFix = mutableMapOf<String, Int>()

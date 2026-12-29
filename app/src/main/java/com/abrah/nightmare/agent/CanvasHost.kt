@@ -124,7 +124,7 @@ class VmCanvasHost(
             .filter { n -> !failed || vm.canvas.previews[n.id]?.first != before[n.id] }
             .mapNotNull { n -> vm.canvas.previews[n.id]?.first?.let { id -> vm.imageOf(id)?.let { n.id to it } } }
             .toMap()
-        Triple(vm.runError, vm.runLog.lines.map { (if (it.bad) "⚠ " else "") + "${it.id}: ${it.text}" }, pictures)
+        Triple(vm.runError, vm.history.nodeLines(), pictures)
     }
 
     override fun loras() = main { vm.loraRows.map { it.name } }
