@@ -1,0 +1,287 @@
+package com.abrah.nightmare.canvas
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.DescribeMode
+import com.abrah.nightmare.FastIdle
+import com.abrah.nightmare.R
+import com.abrah.nightmare.goldenPath
+import com.abrah.nightmare.ui.NightmareTheme
+import com.abrah.nightmare.vlm.PromptKind
+import com.abrah.nightmare.vlm.PromptScene
+import com.abrah.nightmare.vlm.PromptSlot
+import com.abrah.nightmare.vlm.PromptStore
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** ⭐ The windows of Describe and Enhance (the user's yes to the sheet, 2026-12-29): the list of prompts, the editor, the answer. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+// ⭐ At the user's phone's width, with the window that phone gives.
+@Config(qualifiers = "w411dp-h891dp-xxhdpi", shadows = [WindowsAsAsked::class])
+class PromptWindowTest {
+    @get:Rule(order = FastIdle.OUTER)
+    val fastIdle = FastIdle()
+
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val kind = PromptKind.DESCRIBE_TAGS
+    private val slot = PromptSlot(kind)
+    private var box = ""
+
+    @Before
+    @After
+    fun clean() { app.getSharedPreferences("vlm", 0).edit().clear().commit() }
+
+    private fun text(id: Int, vararg a: Any) = app.getString(id, *a)
+    private fun tap(id: Int, vararg a: Any) {
+        // ⚠ In the part that scrolls, or a button beside it.
+        rule.onNodeWithText(text(id, *a)).let { n -> runCatching { n.performScrollTo() }; n.performClick() }
+        rule.waitForIdle()
+    }
+
+    private fun picture(argb: Int) = android.graphics.Bitmap.createBitmap(90, 60, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(argb) }.asImageBitmap()
+
+    private fun describe(prompt: String = "", mode: DescribeMode = DescribeMode.VLM_TAGS, answer: String? = null) {
+        rule.setContent {
+            var now by remember { mutableStateOf(prompt) }
+            NightmareTheme(darkTheme = true) {
+                DescribeToggle(
+                    prompt = now,
+                    pictures = listOf(DescribePicture("Photo", "a", picture(0xFFB5651D.toInt())), DescribePicture("Result", "b", picture(0xFF2E8B57.toInt()))),
+                    defaultMode = mode, visionMode = mode,
+                    onDescribe = { _, _, _, done -> done(answer) },
+                    onWrite = { now = it; box = it },
+                    isReady = { true },
+                    negative = mode == DescribeMode.VLM_FLAWS,
+                )
+            }
+        }
+        rule.onNodeWithContentDescription(text(R.string.describe_action)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Photo").performClick()
+        rule.waitForIdle()
+    }
+
+    private fun others(n: Int) = tap(if (n == 0) R.string.prompts_others else R.string.prompts_others_count, n)
+
+    /** ⭐ A hold shows the name and opens nothing. */
+    @Test
+    fun aHoldOnlyShowsTheName() {
+        rule.setContent { NightmareTheme(darkTheme = true) { EnhanceToggle(prompt = "a cat", onEnhance = { _, _, _ -> }, onWrite = {}) } }
+        rule.onNodeWithContentDescription(text(R.string.enhance_action)).performTouchInput { longClick() }
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.enhance_write)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aNewPromptIsNamedKeptAndMadeTheDefault() {
+        describe()
+        others(0)
+        rule.onNodeWithText(text(R.string.prompts_apps_own)).assertIsDisplayed()
+        tap(R.string.prompts_new)
+        rule.onNodeWithText(text(R.string.save)).assertIsNotEnabled()
+        rule.onNodeWithText(text(R.string.name)).performTextInput("Clothes")
+        rule.onNodeWithText(text(R.string.prompts_instructions)).performTextInput("Only the clothes.")
+        tap(R.string.save)
+        assertNull("kept, the app's own still runs", PromptStore.own(app, slot))
+        rule.onNodeWithText("Only the clothes.").assertIsDisplayed()
+        tap(R.string.prompts_set_default)
+        assertEquals("Only the clothes.", PromptStore.own(app, slot))
+        tap(R.string.close)
+        rule.onNode(hasSetTextAction()).assertExists()
+        rule.onNodeWithText("Clothes").assertExists()
+        rule.onNodeWithText(text(R.string.prompts_others_count, 1)).assertExists()
+    }
+
+    /** ⭐ Every delete asks, and the app's own offers none. */
+    @Test
+    fun aDeleteAsksAndTheAppsOwnHasNone() {
+        PromptStore.save(app, slot, null, "Clothes", "Only the clothes.", default = true)
+        describe()
+        others(1)
+        rule.onNodeWithContentDescription(text(R.string.prompts_delete_named, text(kind.label))).assertDoesNotExist()
+        rule.onNodeWithContentDescription(text(R.string.prompts_delete_named, "Clothes")).performClick()
+        rule.waitForIdle()
+        assertEquals("asked first", 1, PromptStore.items(app, kind).size)
+        tap(R.string.delete)
+        assertEquals(0, PromptStore.items(app, kind).size)
+        rule.onNodeWithText("Clothes").assertDoesNotExist()
+    }
+
+    /** ⚠ The pencil on the app's own makes one of the person's; the app's stays. */
+    @Test
+    fun editingTheAppsOwnMakesACopy() {
+        describe()
+        others(0)
+        rule.onNodeWithContentDescription(text(R.string.prompts_edit_named, text(kind.label))).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(kind.builtIn).performTextReplacement("Mine now.")
+        tap(R.string.save)
+        assertEquals("Mine now.", PromptStore.own(app, slot))
+        rule.onNodeWithText(text(R.string.prompts_apps_own)).assertExists()
+        rule.onNodeWithText("My prompt").assertExists()
+    }
+
+    /** ⚠ Letters typed and taken back leave nothing behind in the list. */
+    @Test
+    fun typedAndTakenBackIsNoPrompt() {
+        describe()
+        rule.onNode(hasSetTextAction()).performTextReplacement("x")
+        rule.onNode(hasSetTextAction()).performTextReplacement(kind.builtIn)
+        others(1)
+        assertEquals(0, PromptStore.items(app, kind).size)
+        assertEquals(0, rule.onAllNodesWithText("My prompt").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun theAnswerIsAddedAfterThePrompt() {
+        describe("masterpiece", answer = "1girl, solo")
+        tap(R.string.describe_go)
+        assertEquals("nothing before the answer to it", "", box)
+        tap(R.string.describe_add)
+        assertEquals("masterpiece, 1girl, solo", box)
+    }
+
+    /** ⭐ Enhance: used, then Undo stays a tap. */
+    @Test
+    fun enhanceUsesAndUndoes() {
+        rule.setContent {
+            var now by remember { mutableStateOf("a cat") }
+            NightmareTheme(darkTheme = true) { EnhanceToggle(prompt = now, onEnhance = { _, _, done -> done("A cat asleep.") }, onWrite = { now = it; box = it }) }
+        }
+        rule.onNodeWithContentDescription(text(R.string.enhance_action)).performClick()
+        rule.waitForIdle()
+        tap(R.string.enhance_write)
+        tap(R.string.enhance_use)
+        assertEquals("A cat asleep.", box)
+        rule.onNodeWithContentDescription(text(R.string.enhance_undo)).performClick()
+        rule.waitForIdle()
+        assertEquals("a cat", box)
+    }
+
+    private val sent = mutableListOf<String?>()
+
+    private fun enhanceInpaint() {
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                EnhanceToggle(
+                    prompt = "replace her with a knight", onEnhance = { _, p, _ -> sent += p }, onWrite = {},
+                    family = com.abrah.nightmare.vlm.PromptEnhance.Instructions.TAGS,
+                    picture = EnhancePicture(PromptScene.INPAINT, "img-1", picture(0xFFB5651D.toInt())),
+                )
+            }
+        }
+        rule.onNodeWithContentDescription(text(R.string.enhance_action)).performClick()
+        rule.waitForIdle()
+    }
+
+    /** ⭐ The user, 2026-12-29: Enhance looks at the flow's picture, and a switch leaves it out; each has a default of its own. */
+    @Test
+    fun enhanceSendsTheFlowsPictureUnlessSwitchedOff() {
+        val plain = text(R.string.describe_tags)
+        val inpaint = plain + ", " + text(R.string.prompt_scene_inpaint)
+        enhanceInpaint()
+        rule.onNodeWithText(inpaint).assertExists()
+        tap(R.string.enhance_write)
+        assertEquals(listOf<String?>("img-1"), sent)
+        rule.onNodeWithContentDescription(text(R.string.enhance_action)).performClick()
+        rule.waitForIdle()
+        // ⚠ The switch itself: the middle of its row, where a test taps, can be the (i).
+        rule.onNode(androidx.compose.ui.test.isToggleable()).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(inpaint).assertDoesNotExist()
+        rule.onNodeWithText(plain).assertExists()
+        tap(R.string.enhance_write)
+        assertEquals(listOf("img-1", null), sent)
+    }
+
+    // ---- how they look ---------------------------------------------------------------------------------------------
+
+    private fun shot(name: String) = captureScreenRoboImage(goldenPath(this, name))
+
+    @Test
+    fun describeIsDrawn() {
+        describe()
+        rule.onNodeWithText(text(R.string.describe_go)).assertIsDisplayed()
+        shot("prompt-window-describe")
+    }
+
+    /** ⚠ The longest text: the buttons stay in sight, the rest scrolls. */
+    @Test
+    fun theButtonsStayInSight() {
+        describe(mode = DescribeMode.VLM_LAYOUT)
+        rule.onNodeWithText(text(R.string.describe_go)).assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.close)).assertIsDisplayed()
+        rule.onNode(hasSetTextAction()).performScrollTo()
+        rule.onNodeWithText(text(R.string.describe_go)).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w780dp-h360dp-land-xxhdpi")
+    fun describeSidewaysIsDrawn() {
+        describe()
+        rule.onNodeWithText(text(R.string.describe_go)).assertIsDisplayed()
+        shot("prompt-window-sideways")
+    }
+
+    @Test
+    fun theListIsDrawn() {
+        PromptStore.save(app, slot, null, "Clothes only", "List only what the person wears, from top to bottom, with colours.", default = false)
+        PromptStore.save(app, slot, null, "Light and place", "List only the place, the light and the colours.", default = false)
+        describe()
+        others(2)
+        shot("prompt-window-list")
+    }
+
+    @Test
+    fun theEditorIsDrawn() {
+        PromptStore.save(app, slot, null, "Clothes only", "List only what the person wears, from top to bottom, with colours.", default = false)
+        describe()
+        others(1)
+        rule.onNodeWithContentDescription(text(R.string.prompts_edit_named, "Clothes only")).performClick()
+        rule.waitForIdle()
+        shot("prompt-window-edit")
+    }
+
+    @Test
+    fun theAnswerIsDrawn() {
+        describe("masterpiece", answer = "1girl, solo, blonde hair, long hair, blue eyes, white shirt, denim jacket, leaning against wall, arms crossed")
+        tap(R.string.describe_go)
+        shot("prompt-window-answer")
+    }
+
+    @Test
+    fun enhanceWithAPictureIsDrawn() {
+        enhanceInpaint()
+        shot("prompt-window-enhance-picture")
+    }
+}

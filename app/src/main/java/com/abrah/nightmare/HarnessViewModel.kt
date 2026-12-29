@@ -5883,14 +5883,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⚠ A missing model asks with the SAME popup a missing checkpoint does
      * ([MissingModel.Describe]) and describes when it lands.
      */
-    fun describePicture(picture: String, mode: com.abrah.nightmare.DescribeMode, done: (String?) -> Unit) {
+    fun describePicture(picture: String, mode: com.abrah.nightmare.DescribeMode, seed: Int? = null, done: (String?) -> Unit) {
         val ctx = getApplication<Application>()
+        // ⭐ The default prompt of this way of writing, when it is the person's own. ⚠ Screened before a download is asked for.
+        val own = mode.vision?.let { com.abrah.nightmare.vlm.PromptStore.own(ctx, com.abrah.nightmare.vlm.PromptSlot(it.kind)) }
+        if (own != null && com.abrah.nightmare.MinorSafety.refuses(own)) {
+            refusedText(com.abrah.nightmare.MinorSafety.Refused())
+            return done(null)
+        }
         // ⭐ TG-009: a vision mode also runs on an installed image model's encoder and projector; missing, the popup asks
         // for what is missing (the engine alone, or the shipped model).
         val vd = com.abrah.nightmare.vlm.VisionDescriber
         val ready = if (mode.vision != null) vd.canDescribe(ctx) else mode.model.isInstalled(ctx)
         if (!ready) {
-            pendingDescribe = Pair({ describePicture(picture, mode, done) }, { done(null) })
+            pendingDescribe = Pair({ describePicture(picture, mode, seed, done) }, { done(null) })
             refreshDescribe()
             missingModel = MissingModel.Describe(if (mode.vision != null) vd.missingFor(ctx, picture = true) else mode.model)
             return
@@ -5898,9 +5904,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val out = runCatching {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    val photo = ops.images.get(picture) ?: com.abrah.nightmare.AddObjects.load(ctx, picture)
-                        ?: throw java.io.IOException(ctx.getString(com.abrah.nightmare.R.string.describe_unreadable))
-                    val text = mode.describe(ctx, photo)
+                    val photo = pictureFor(ctx, picture)
+                    val text = mode.describe(ctx, photo, own, seed)
                     com.abrah.nightmare.MinorSafety.require(text ?: throw describedNothing(ctx))
                 }
             }
@@ -5915,6 +5920,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** A canvas image id or a photo's URI as a picture for the vision model. */
+    private fun pictureFor(ctx: Application, picture: String) = ops.images.get(picture) ?: com.abrah.nightmare.AddObjects.load(ctx, picture)
+        ?: throw java.io.IOException(ctx.getString(com.abrah.nightmare.R.string.describe_unreadable))
+
     /** ⭐ [com.abrah.nightmare.MinorSafety] refused a text one of the app's models read or wrote: said plainly, the person's own text left as it is. */
     private fun refusedText(e: Throwable?): Boolean {
         if (e !is com.abrah.nightmare.MinorSafety.Refused) return false
@@ -5926,33 +5935,35 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⭐⭐ The prompt enhancer (`docs/FLORENCE.md` §7): [param] of [nodeId] rewritten by Qwen3-VL into what the wired
      * checkpoint reads ([com.abrah.nightmare.vlm.PromptEnhance.targetFor]); [done] gets the text to OFFER, or null. Not
      * written here: the dialog shows it first. ⚠ A missing model asks with the describe button's popup
-     * ([MissingModel.Describe]) and runs when it lands.
+     * ([MissingModel.Describe]) and runs when it lands. [picture]: the flow's, when the window has it on; the model reads both.
      */
-    fun enhancePrompt(nodeId: String, param: String, seed: Int, done: (String?) -> Unit) {
+    fun enhancePrompt(nodeId: String, param: String, seed: Int, picture: String? = null, done: (String?) -> Unit) {
         val ctx = getApplication<Application>()
         val vd = com.abrah.nightmare.vlm.VisionDescriber
         val idea = canvas.workflow.graph.byId[nodeId]?.params?.get(param).orEmpty()
+        val target = com.abrah.nightmare.vlm.PromptEnhance.targetFor(canvas.workflow.graph, nodeId)
+        // ⚠ A model picked since that reads no picture gets the words alone, and their prompt.
+        val scene = com.abrah.nightmare.vlm.PromptEnhance.sceneFor(canvas.workflow.graph, nodeId)?.scene?.takeIf { picture != null && vd.enhanceSees(ctx) }
+        val own = com.abrah.nightmare.vlm.PromptStore.own(ctx, com.abrah.nightmare.vlm.PromptSlot(target.instructions.kind, scene))
         // ⚠ Before the download popup too: a refused idea must not first ask for 2.8 GB.
-        if (com.abrah.nightmare.MinorSafety.refuses(idea)) {
+        if (com.abrah.nightmare.MinorSafety.refuses(idea) || own != null && com.abrah.nightmare.MinorSafety.refuses(own)) {
             refusedText(com.abrah.nightmare.MinorSafety.Refused())
             return done(null)
         }
         // ⭐ TG-009: the shipped model, else an installed image model's text encoder ([com.abrah.nightmare.vlm.PromptSources]).
         if (!vd.canEnhance(ctx)) {
-            pendingDescribe = Pair({ enhancePrompt(nodeId, param, seed, done) }, { done(null) })
+            pendingDescribe = Pair({ enhancePrompt(nodeId, param, seed, picture, done) }, { done(null) })
             refreshDescribe()
             // ⭐ On one NPU session (the 8 Gen 2) a big encoder is offered beside the download; elsewhere there is none to offer here.
             val instead = if (vd.source(ctx, picture = false) == null) promptChoices() else emptyList()
             missingModel = MissingModel.Describe(vd.missingFor(ctx, picture = false), forEnhance = true, instead = instead)
             return
         }
-        val target = com.abrah.nightmare.vlm.PromptEnhance.targetFor(canvas.workflow.graph, nodeId)
         viewModelScope.launch {
             val out = runCatching {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    com.abrah.nightmare.vlm.PromptEnhance.write(
-                        target, idea, seed, com.abrah.nightmare.vlm.EnhanceSettings.own(ctx, target.instructions),
-                    ) { vd.rewrite(ctx, it) }
+                    val photo = if (scene == null) null else pictureFor(ctx, picture!!)
+                    com.abrah.nightmare.vlm.PromptEnhance.write(target, idea, seed, own, scene) { vd.rewrite(ctx, it, photo) }
                         ?: throw java.io.IOException(ctx.getString(com.abrah.nightmare.R.string.enhance_unusable))
                 }
             }
@@ -5961,7 +5972,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             out.onSuccess { done(it) }.onFailure { e ->
                 ErrorReport.record(e)
                 done(null)
-                if (e is com.abrah.nightmare.vlm.VisionDescriber.DidNotLoad) promptModelFailed(e.kind) { enhancePrompt(nodeId, param, seed, done) }
+                if (e is com.abrah.nightmare.vlm.VisionDescriber.DidNotLoad) promptModelFailed(e.kind) { enhancePrompt(nodeId, param, seed, picture, done) }
                 else toast(ctx.getString(com.abrah.nightmare.R.string.enhance_failed, e.message ?: e.javaClass.simpleName))
             }
         }
@@ -9778,9 +9789,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 r,
                 takesPicture = built?.graph?.nodes?.any { it.type == "core.image" } ?: true,
                 current = r.id == openedRecipeId,
+            ) {
                 // ⭐ The swap itself, tried on a copy: what it leaves behind differs from flow to flow.
-                drops = built?.let { com.abrah.nightmare.canvas.swapDrops(old, CanvasState(it).carryingFlow(old, nodeTypes).workflow.graph) }.orEmpty(),
-            )
+                built?.let { com.abrah.nightmare.canvas.swapDrops(old, CanvasState(it).carryingFlow(old, nodeTypes).workflow.graph) }.orEmpty()
+            }
         }
     }
 
@@ -9840,7 +9852,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             .map { r ->
                 val i2v = r.id == com.abrah.nightmare.canvas.I2V
-                com.abrah.nightmare.canvas.SwapFlow(r, takesPicture = i2v, current = i2v == pictured, drops = com.abrah.nightmare.canvas.swapDrops(old, swappedVideo(r, photo)))
+                com.abrah.nightmare.canvas.SwapFlow(r, takesPicture = i2v, current = i2v == pictured) { com.abrah.nightmare.canvas.swapDrops(old, swappedVideo(r, photo)) }
             }
     }
 

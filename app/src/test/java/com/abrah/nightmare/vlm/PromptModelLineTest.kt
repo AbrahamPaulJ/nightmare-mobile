@@ -1,9 +1,7 @@
 package com.abrah.nightmare.vlm
 
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -29,12 +27,12 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * ⭐ TG-009 (the owner, 2026-12-24): the Enhance dialog names the model that writes the answer, and while an image
+ * ⭐ TG-009 (the owner, 2026-12-24): the Enhance window names the model that writes the answer, and while an image
  * model's encoder stands in, the shipped model's download is one tap away.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w320dp-h640dp-xxhdpi")
+@Config(qualifiers = "w411dp-h891dp-xxhdpi", shadows = [com.abrah.nightmare.canvas.WindowsAsAsked::class])
 class PromptModelLineTest {
     @get:Rule(order = FastIdle.OUTER)
     val fastIdle = FastIdle()
@@ -69,7 +67,7 @@ class PromptModelLineTest {
             NightmareTheme(darkTheme = true) {
                 EnhanceToggle(
                     prompt = "a cat",
-                    onEnhance = { _, done -> done("A cat asleep on a red sofa, soft window light.") },
+                    onEnhance = { _, _, _ -> },
                     onWrite = {},
                     onGetPromptModel = { offered++; forEnhance = it },
                 )
@@ -120,44 +118,42 @@ class PromptModelLineTest {
     private fun sparkle(writes: MutableList<Int>) = rule.setContent {
         NightmareTheme(darkTheme = true) {
             EnhanceToggle(
-                prompt = "a cat", onEnhance = { seed, _ -> writes += seed }, onWrite = {}, onGetPromptModel = {},
+                prompt = "a cat", onEnhance = { seed, _, _ -> writes += seed }, onWrite = {}, onGetPromptModel = {},
                 family = PromptEnhance.Instructions.MOSS,
             )
         }
     }
 
-    private fun hold() {
-        rule.onNodeWithContentDescription(app.getString(R.string.enhance_action)).performTouchInput { longClick() }
+    private fun open() {
+        rule.onNodeWithContentDescription(app.getString(R.string.enhance_action)).performClick()
         rule.waitForIdle()
     }
 
-    /** ⭐ The user, 2026-12-27: a hold opens the window and writes nothing; what is typed there is kept, and Reset takes it back. */
+    /** ⭐ The user, 2026-12-29: a tap opens the window and writes nothing; what is typed over the app's own is a prompt of one's own. */
     @Test
-    fun aHoldOpensTheInstructionsAndKeepsWhatIsTyped() {
+    fun aTapOpensTheWindowAndKeepsWhatIsTyped() {
         sparseFile(File(root(), "krea2_turbo/llm.gguf"), PromptSources.VL4B.bytes)
         engine()
         val writes = mutableListOf<Int>()
         sparkle(writes)
-        hold()
-        assertEquals("a hold writes nothing", 0, writes.size)
-        rule.onNodeWithText(app.getString(R.string.enhance_rules_moss)).assertExists()
-        rule.onNodeWithText(app.getString(R.string.enhance_default)).assertDoesNotExist()
+        open()
+        assertEquals("the tap writes nothing", 0, writes.size)
+        val field = rule.onNode(hasSetTextAction())
+        field.assertTextContains(PromptEnhance.builtIn(PromptEnhance.Instructions.MOSS))
+        rule.onNodeWithText(app.getString(R.string.prompts_moss)).assertExists()
         // One model on the phone: named, no choice.
         rule.onNodeWithText(app.getString(R.string.enhance_model)).assertDoesNotExist()
 
-        val field = rule.onNode(hasSetTextAction())
         field.performTextReplacement("Write a haiku.")
         rule.waitForIdle()
-        assertEquals("Write a haiku.", EnhanceSettings.own(app, PromptEnhance.Instructions.MOSS))
-        assertNull("one text per family", EnhanceSettings.own(app, PromptEnhance.Instructions.PROSE))
-        rule.onNodeWithText(app.getString(R.string.enhance_default)).performScrollTo().performClick()
-        rule.waitForIdle()
-        assertNull(EnhanceSettings.own(app, PromptEnhance.Instructions.MOSS))
+        assertEquals("Write a haiku.", PromptStore.own(app, PromptSlot(PromptKind.ENHANCE_MOSS)))
+        assertNull("one list per way of writing", PromptStore.own(app, PromptSlot(PromptKind.ENHANCE_PROSE)))
+        rule.onNodeWithText(app.getString(R.string.prompts_mine)).assertExists()
 
         rule.onNodeWithText(app.getString(R.string.enhance_write)).performClick()
         rule.waitForIdle()
         assertEquals("Write writes", 1, writes.size)
-        rule.onNodeWithText(app.getString(R.string.enhance_rules_moss)).assertDoesNotExist()
+        rule.onNode(hasSetTextAction()).assertDoesNotExist()
     }
 
     /** ⭐ More than one prompt model: a choice, remembered, and what a plain tap runs on. */
@@ -170,7 +166,7 @@ class PromptModelLineTest {
         engine()
         sparkle(mutableListOf())
         assertEquals(PromptSources.Kind.VL4B, VisionDescriber.source(app, picture = false)?.kind)
-        hold()
+        open()
         val first = app.getString(R.string.prompt_model_option, PromptSources.Kind.VL4B.label, ModelCatalog.byId("krea2_turbo")!!.label)
         rule.onNodeWithText(first).performClick()
         rule.waitForIdle()
@@ -192,7 +188,7 @@ class PromptModelLineTest {
     fun onOneSessionTheWindowOffersTheBigEncoder() {
         val use = app.getString(R.string.prompt_model_use, klein9b())
         sparkle(mutableListOf())
-        hold()
+        open()
         assertNull(VisionDescriber.source(app, picture = false))
         com.github.takahirom.roborazzi.captureScreenRoboImage(com.abrah.nightmare.goldenPath(this, "enhance-window-one-session"))
         rule.onNodeWithText(use).performClick()
@@ -203,7 +199,7 @@ class PromptModelLineTest {
         rule.onNodeWithText(app.getString(R.string.prompt_model_from, PromptSources.Kind.QWEN3_8B.label, from)).assertExists()
     }
 
-    /** ⭐ The popup with that offer: three buttons, stacked, none cut at 320 dp. */
+    /** ⭐ The popup with that offer: three buttons, stacked, none cut. */
     @Test
     fun thePopupOffersTheBigEncoder() {
         val use = app.getString(R.string.prompt_model_use, klein9b())
@@ -225,9 +221,10 @@ class PromptModelLineTest {
         klein9b()
         var answer: ((String?) -> Unit)? = null
         rule.setContent {
-            NightmareTheme(darkTheme = true) { EnhanceToggle(prompt = "a cat", onEnhance = { _, done -> answer = done }, onWrite = {}) }
+            NightmareTheme(darkTheme = true) { EnhanceToggle(prompt = "a cat", onEnhance = { _, _, done -> answer = done }, onWrite = {}) }
         }
-        rule.onNodeWithContentDescription(app.getString(R.string.enhance_action)).performClick()
+        open()
+        rule.onNodeWithText(app.getString(R.string.enhance_write)).performClick()
         rule.waitForIdle()
         val working = app.getString(R.string.enhance_working)
         rule.onNodeWithText(working).assertDoesNotExist()
@@ -243,19 +240,7 @@ class PromptModelLineTest {
         }
     }
 
-    /** ⭐ A screen reader has no hold: the window is a named action on the button. */
-    @Test
-    fun theHoldIsANamedAction() {
-        sparkle(mutableListOf())
-        val node = rule.onNodeWithContentDescription(app.getString(R.string.enhance_action)).fetchSemanticsNode()
-        val action = node.config[androidx.compose.ui.semantics.SemanticsActions.OnLongClick]
-        assertEquals(app.getString(R.string.enhance_window), action.label)
-        rule.runOnIdle { action.action!!.invoke() }
-        rule.waitForIdle()
-        rule.onNodeWithText(app.getString(R.string.enhance_rules_moss)).assertExists()
-    }
-
-    /** The window at 320 dp, changed instructions and a choice of models. */
+    /** The window, a prompt of one's own and a choice of models. */
     @Test
     fun theWindowIsDrawn() {
         VisionDescriber.devicesOverride = VisionDescriber.TWO_SESSIONS
@@ -263,9 +248,9 @@ class PromptModelLineTest {
         val nine = ModelCatalog.listers(PromptSources.QWEN35_9B).first { !it.isCustom }
         sparseFile(File(root(), nine.id + "/llm.gguf"), PromptSources.QWEN35_9B.bytes)
         engine()
-        EnhanceSettings.setOwn(app, PromptEnhance.Instructions.MOSS, PromptEnhance.builtIn(PromptEnhance.Instructions.MOSS) + "\nAlways at night.")
+        PromptStore.save(app, PromptSlot(PromptKind.ENHANCE_MOSS), null, "At night", "Rewrite the idea for MOSS-Image. Always at night.", default = true)
         sparkle(mutableListOf())
-        hold()
+        open()
         com.github.takahirom.roborazzi.captureScreenRoboImage(com.abrah.nightmare.goldenPath(this, "enhance-window"))
     }
 }

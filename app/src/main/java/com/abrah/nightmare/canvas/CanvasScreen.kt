@@ -359,7 +359,7 @@ fun CanvasScreen(
     /** ⭐⭐ Translate a prompt into English — [NodeInspectorBody]'s `onTranslate`. */
     onTranslate: ((node: String, param: String, done: (String) -> Unit) -> Unit)? = null,
     /** ⭐⭐ The prompt enhancer (`docs/FLORENCE.md` §7): Qwen3-VL rewrites the prompt; done(null) when it could not. */
-    onEnhance: ((node: String, param: String, seed: Int, done: (String?) -> Unit) -> Unit)? = null,
+    onEnhance: ((node: String, param: String, seed: Int, picture: String?, done: (String?) -> Unit) -> Unit)? = null,
     /** ⭐ TG-009: the shipped prompt model's download popup, from the Enhance and Describe dialogs' link. */
     onGetPromptModel: ((forEnhance: Boolean) -> Unit)? = null,
     /**
@@ -367,7 +367,7 @@ fun CanvasScreen(
      * `HarnessViewModel.describePicture`: a canvas image id or a photo URI and a
      * [com.abrah.nightmare.DescribeMode]; [done] gets the text or null. ⚠ Null draws no button.
      */
-    onDescribe: ((picture: String, mode: com.abrah.nightmare.DescribeMode, done: (String?) -> Unit) -> Unit)? = null,
+    onDescribe: ((picture: String, mode: com.abrah.nightmare.DescribeMode, seed: Int?, done: (String?) -> Unit) -> Unit)? = null,
     parserInstalled: Boolean = true,
     parserRow: com.abrah.nightmare.ui.ToolRow? = null,
     onInstallParser: (() -> Unit)? = null,

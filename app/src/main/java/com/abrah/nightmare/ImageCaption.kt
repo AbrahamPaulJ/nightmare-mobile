@@ -579,11 +579,15 @@ enum class DescribeMode(val model: DescribeModel, val vision: com.abrah.nightmar
     VLM_FLAWS(com.abrah.nightmare.vlm.VisionDescriber, com.abrah.nightmare.vlm.VisionPrompts.Style.FLAWS);
 
     /** ⭐ The text for [photo], or null. Blocking: the describe button and the harness both call it off the main thread. */
-    fun describe(context: Context, photo: Bitmap): String? = when (this) {
+    fun describe(
+        context: Context, photo: Bitmap,
+        /** ⭐ The vision modes alone: the person's own instructions ([com.abrah.nightmare.vlm.PromptStore]) and a Try again's seed. */
+        own: String? = null, seed: Int? = null,
+    ): String? = when (this) {
         TAGS -> ImageTagger.tags(context, photo)
         SHORT -> ImageCaption.caption(context, photo, ImageCaption.Length.SHORT)
         DETAILED -> ImageCaption.caption(context, photo, ImageCaption.Length.DETAILED)
-        VLM_PROSE, VLM_TAGS, VLM_LAYOUT, VLM_FLAWS -> com.abrah.nightmare.vlm.VisionDescriber.describe(context, photo, vision!!)
+        VLM_PROSE, VLM_TAGS, VLM_LAYOUT, VLM_FLAWS -> com.abrah.nightmare.vlm.VisionDescriber.describe(context, photo, vision!!, own, seed)
     }
 
     /**

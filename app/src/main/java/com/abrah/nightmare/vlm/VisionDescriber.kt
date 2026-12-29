@@ -203,6 +203,12 @@ object VisionDescriber : DescribeModel {
         // ⭐ Enhance alone has a choice (the user, 2026-12-27); Describe keeps the order.
         PromptSources.pick(sources(ctx), picture, env(ctx), sourcePin, if (picture) null else EnhanceSettings.model(ctx))
 
+    /**
+     * ⭐ Whether the model Enhance runs on can read the flow's picture too: it has its projector, and the phone the memory
+     * ([PromptSources.usable]). ⚠ That model or none: the person picked it. None installed: the download brings one that can.
+     */
+    internal fun enhanceSees(ctx: Context): Boolean = source(ctx, picture = false)?.let { PromptSources.usable(it, picture = true, env(ctx)) } ?: true
+
     /** ⭐ The models Enhance's window offers ([PromptSources.choices]). */
     internal fun enhanceChoices(ctx: Context): List<PromptSources.Source> = PromptSources.choices(sources(ctx), env(ctx))
 
@@ -379,16 +385,23 @@ object VisionDescriber : DescribeModel {
     }
 
     /**
-     * ⭐ The prompt for [photo] in [style], or null. Blocking (the describe paths call it off the main thread).
+     * ⭐ The prompt for [photo] in [style] ([own], [seed]: [VisionPrompts.ask]), or null. Blocking (the describe paths call it off the main thread).
      * [onPart] sees the answer as it streams.
      */
-    fun describe(context: Context, photo: Bitmap, style: VisionPrompts.Style, onPart: (String) -> Unit = {}): String? =
-        VisionPrompts.finish(style, look(context, photo, VisionPrompts.ask(style), onPart))
+    fun describe(
+        context: Context, photo: Bitmap, style: VisionPrompts.Style, own: String? = null, seed: Int? = null, onPart: (String) -> Unit = {},
+    ): String? {
+        // ⚠ The person's own text goes to the model: screened as Enhance's idea is ([PromptEnhance.write]).
+        own?.let(com.abrah.nightmare.MinorSafety::require)
+        val raw = look(context, photo, VisionPrompts.ask(style, own, seed), onPart)
+        return if (own == null) VisionPrompts.finish(style, raw) else VisionPrompts.finishOwn(style, raw)
+    }
 
     /** ⭐ The model's own words on [photo] for [question]: [describe], and the local API's `POST /describe` (GitHub #233). Blocking. */
-    fun look(context: Context, photo: Bitmap, question: VisionPrompts.Ask, onPart: (String) -> Unit = {}): String {
-        val ctx = context.applicationContext
-        val source = sourceFor(ctx, picture = true)
+    fun look(context: Context, photo: Bitmap, question: VisionPrompts.Ask, onPart: (String) -> Unit = {}): String =
+        look(context.applicationContext, sourceFor(context.applicationContext, picture = true), photo, question, onPart)
+
+    private fun look(ctx: Context, source: PromptSources.Source, photo: Bitmap, question: VisionPrompts.Ask, onPart: (String) -> Unit): String {
         val ask = asks.next()
         // ⚠ A file per question: a second describe overwrote the pixels a cancelled one had not read yet.
         val rgbFile = File(ctx.cacheDir, "vlm-in-$ask.rgb")
@@ -402,14 +415,16 @@ object VisionDescriber : DescribeModel {
 
     /**
      * ⭐ A text-only answer to [ask], or the engine's error: the prompt enhancer ([PromptEnhance]), the same model, process and
-     * NPU sessions as [describe], with no picture. Blocking. ⚠ Needs engine 4 for an image model's encoder (TG-009: no
+     * NPU sessions as [describe]. [photo]: the flow's picture, only where [enhanceSees]. Blocking. ⚠ Needs engine 4 for an image model's encoder (TG-009: no
      * projector); engine 2 always tokenized a picture.
      */
-    fun rewrite(context: Context, ask: VisionPrompts.Ask, onPart: (String) -> Unit = {}): String {
+    fun rewrite(context: Context, ask: VisionPrompts.Ask, photo: Bitmap? = null, onPart: (String) -> Unit = {}): String {
         val ctx = context.applicationContext
         rewriting.value = true
         try {
-            return run(ctx, sourceFor(ctx, picture = false), asks.next(), ask, null, 0, 0, onPart)
+            val source = sourceFor(ctx, picture = false)
+            if (photo != null) return look(ctx, source, photo, ask, onPart)
+            return run(ctx, source, asks.next(), ask, null, 0, 0, onPart)
         } finally {
             rewriting.value = false
         }
@@ -437,7 +452,7 @@ object VisionDescriber : DescribeModel {
         val first = Route(devices, visionNpu = !visionOnCpu && !learnedVisionCpu(ctx, source) && devices != "none")
         // ⚠ Still loaded from the answer before: its memory is taken already, and asking for it again stopped the checkpoint for nothing,
         // or refused a second Describe during a render for want of memory it did not need.
-        val ctxTokens = if (picture) PromptSources.CTX else PromptSources.ctxFor(ask)
+        val ctxTokens = PromptSources.ctxFor(ask, if (picture) IMAGE_TOKENS else 0)
         if (!stillLoaded(ctx, loadKey(source, projector, first, ctxTokens))) freeMemoryFor(ctx, PromptSources.needFree(source, projector, ctxTokens, PromptSources.splits(source, devices)))
         var route = first
         var npuError: String? = null

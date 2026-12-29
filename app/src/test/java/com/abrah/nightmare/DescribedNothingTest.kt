@@ -25,15 +25,15 @@ class DescribedNothingTest {
         for (model in listOf("Qwen3-VL", "WD ViT", "Florence")) assertFalse(toast, model in toast)
     }
 
-    /** ⭐ Review of 20a150fd: the way out names the describe sheet's own control, Write, in every language. */
-    private fun theWayOutNamesWrite() {
+    /** ⭐ Review of 20a150fd: the way out names a control of the describe window, its Model, in every language. */
+    private fun theWayOutNamesModel() {
         val why = app.getString(R.string.describe_empty)
-        assertTrue(why, app.getString(R.string.describe_length) in why)
+        assertTrue(why, why.contains(app.getString(R.string.enhance_model), ignoreCase = true))
     }
 
-    @Test fun theWayOutNamesWriteInEnglish() = theWayOutNamesWrite()
-    @Test @Config(qualifiers = "ja") fun theWayOutNamesWriteInJapanese() = theWayOutNamesWrite()
-    @Test @Config(qualifiers = "ko") fun theWayOutNamesWriteInKorean() = theWayOutNamesWrite()
-    @Test @Config(qualifiers = "ru") fun theWayOutNamesWriteInRussian() = theWayOutNamesWrite()
-    @Test @Config(qualifiers = "zh") fun theWayOutNamesWriteInChinese() = theWayOutNamesWrite()
+    @Test fun theWayOutNamesModelInEnglish() = theWayOutNamesModel()
+    @Test @Config(qualifiers = "ja") fun theWayOutNamesModelInJapanese() = theWayOutNamesModel()
+    @Test @Config(qualifiers = "ko") fun theWayOutNamesModelInKorean() = theWayOutNamesModel()
+    @Test @Config(qualifiers = "ru") fun theWayOutNamesModelInRussian() = theWayOutNamesModel()
+    @Test @Config(qualifiers = "zh") fun theWayOutNamesModelInChinese() = theWayOutNamesModel()
 }

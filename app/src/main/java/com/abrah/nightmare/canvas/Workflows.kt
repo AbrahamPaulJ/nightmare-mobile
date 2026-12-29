@@ -504,9 +504,14 @@ private val SWAP_MODELS = { com.abrah.nightmare.ModelCatalog.all.filter { it.fam
  */
 data class SwapFlow(
     val recipe: Recipe, val takesPicture: Boolean, val current: Boolean,
-    /** ⭐ What on the canvas would not come along to THIS flow ([swapDrops]); picking it asks first when there is any. */
-    val drops: List<SwapLoss> = emptyList(),
-)
+    private val find: () -> List<SwapLoss> = { emptyList() },
+) {
+    /**
+     * ⭐ What on the canvas would not come along to THIS flow ([swapDrops]); picking it asks first when there is any. ⚠ Found when it is
+     * read: it tries the swap, and the list is made again on every letter typed into a prompt.
+     */
+    val drops: List<SwapLoss> by lazy(LazyThreadSafetyMode.NONE) { find() }
+}
 
 fun Recipe.runsOn(spec: com.abrah.nightmare.ModelSpec): Boolean {
     // ⭐ A background remover runs Remove background and nothing else; no picture model runs that one ([ModelSpec.matte]).

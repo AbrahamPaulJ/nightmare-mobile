@@ -368,6 +368,16 @@ class SwapFlowTest {
     }
 
     /** ⭐ (Abraham, 2026-12-29) …and one with a node or a wire of the person's own does: the swap opens the new flow without it. */
+    /** ⚠ The list is made again on every letter typed into a prompt; the swap is tried when somebody asks what it loses. */
+    @Test
+    fun theLossesAreFoundWhenTheyAreRead() {
+        var tried = 0
+        val f = com.abrah.nightmare.canvas.SwapFlow(com.abrah.nightmare.canvas.RECIPES.first(), takesPicture = false, current = false) { tried++; emptyList() }
+        assertEquals(0, tried)
+        assertEquals(emptyList<Any>(), f.drops + f.drops)
+        assertEquals("once", 1, tried)
+    }
+
     @Test
     fun aNodeOrAWireOfOnesOwnIsAsked() {
         fun with(id: String, change: (Graph) -> Graph): List<List<String>> {
@@ -381,7 +391,7 @@ class SwapFlowTest {
             g.copy(nodes = g.nodes + Node("mine", "core.output", inputs = mapOf("media" to Source(s.id))))
         })
         assertEquals("a picture nothing reads", listOf(listOf("mine")), with("txt2img") { it.copy(nodes = it.nodes + Node("mine", "core.image", mapOf("uri" to "/sdcard/cat.png"))) })
-        assertEquals("a wire into the prompt", listOf(listOf("prompt")), with("img2img") { g ->
+        assertEquals("a wire into the prompt: its text comes along", listOf(listOf("the wire into prompt")), with("img2img") { g ->
             val i = g.nodes.single { it.type == "core.image" }
             g.copy(nodes = g.nodes.map { if (it.type == "core.prompt") it.copy(inputs = mapOf("text" to Source(i.id))) else it })
         })

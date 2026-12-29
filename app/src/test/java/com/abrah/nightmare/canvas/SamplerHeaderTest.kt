@@ -102,7 +102,7 @@ class SamplerHeaderTest {
                 NodeInspectorBody(
                     nodeId = "image", node = Node("image", "core.image", mapOf("uri" to "/p/cat.png")), type = NODE_TYPES["core.image"], onSetParam = { _, _, _ -> },
                     onDelete = {}, onReset = {}, nodeActions = false, onSwapFlow = { swapped++ },
-                    swapFlows = RECIPES.take(2).mapIndexed { i, r -> SwapFlow(r, takesPicture = i == 1, current = i == 1, drops = drops) },
+                    swapFlows = RECIPES.take(2).mapIndexed { i, r -> SwapFlow(r, takesPicture = i == 1, current = i == 1) { drops } },
                 )
             }
         }
@@ -124,7 +124,7 @@ class SamplerHeaderTest {
 
     /** Advanced's sheet of a sampler, its Swap flow opened and the other flow picked. */
     private fun pickInAdvanced(drops: Boolean) {
-        val flows = RECIPES.take(2).mapIndexed { i, r -> SwapFlow(r, takesPicture = i == 1, current = i == 0, drops = if (drops) DROPS else emptyList()) }
+        val flows = RECIPES.take(2).mapIndexed { i, r -> SwapFlow(r, takesPicture = i == 1, current = i == 0) { if (drops) DROPS else emptyList() } }
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 NodeInspectorBody(

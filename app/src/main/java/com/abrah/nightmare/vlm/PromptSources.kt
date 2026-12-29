@@ -222,10 +222,10 @@ internal object PromptSources {
 
     /**
      * ⭐ The context [ask] needs: twice the usual one for long instructions of the person's own. Counted from the bytes, 3 to a
-     * token: English has about 4, Russian and Chinese 3 to 5, so it errs toward more room.
+     * token: English has about 4, Russian and Chinese 3 to 5, so it errs toward more room. [picture]: the tokens a picture takes of it.
      */
-    fun ctxFor(ask: VisionPrompts.Ask): Int {
-        val tokens = (ask.system.toByteArray().size + ask.user.toByteArray().size) / 3 + ask.maxTokens
+    fun ctxFor(ask: VisionPrompts.Ask, picture: Int = 0): Int {
+        val tokens = (ask.system.toByteArray().size + ask.user.toByteArray().size) / 3 + ask.maxTokens + picture
         return if (tokens > CTX) 2 * CTX else CTX
     }
 

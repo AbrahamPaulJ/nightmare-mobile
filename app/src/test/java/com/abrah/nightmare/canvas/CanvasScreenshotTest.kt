@@ -1803,7 +1803,7 @@ open class DescribeScreenshotTest {
                         onDelete = {},
                         onReset = {},
                         onTranslate = { _, _, _ -> },
-                        onDescribe = { _, _, _ -> },
+                        onDescribe = { _, _, _, _ -> },
                     )
                 }
             }

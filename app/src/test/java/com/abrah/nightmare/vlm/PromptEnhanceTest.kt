@@ -248,4 +248,29 @@ N/A
         assertEquals(2 * PromptSources.CTX, PromptSources.ctxFor(PromptEnhance.ask(PromptEnhance.Target.MOSS, "a cat", 1, "word ".repeat(2500))))
         for (f in PromptEnhance.Instructions.entries) assertFalse("$f", PromptEnhance.builtIn(f).contains('\u2014'))
     }
+
+    /** ⭐ The flow says what the picture is for; a character reference and Text to image are no scene. */
+    @Test
+    fun theFlowsPictureAndWhatItIsFor() {
+        fun scene(id: String) = com.abrah.nightmare.canvas.RECIPES.first { it.id == id }.build().graph.let { g ->
+            PromptEnhance.sceneFor(g, g.nodes.first { it.type == "core.prompt" }.id)?.scene
+        }
+        assertEquals(null, scene("txt2img"))
+        assertEquals(PromptScene.IMAGE, scene("img2img"))
+        assertEquals(PromptScene.INPAINT, scene("inpaint"))
+        assertEquals(PromptScene.EDIT, scene("flux_edit"))
+        assertEquals(null, scene(com.abrah.nightmare.canvas.SNAPREF))
+        assertEquals("H3 keeps the words off its first frame", null, PromptEnhance.sceneFor(h3("image"), "prompt"))
+    }
+
+    /** ⚠ With a picture it reads rather than invents; every built-in text and a picture fit the usual context. */
+    @Test
+    fun aPictureGoesWithTheAsk() {
+        for (s in PromptScene.entries) for (t in listOf(PromptEnhance.Target.PROSE, PromptEnhance.Target.TAGS, PromptEnhance.Target.MOSS)) {
+            val ask = PromptEnhance.ask(t, "replace her with a knight", 7, scene = s)
+            assertEquals(0.3f, ask.temp)
+            assertTrue(ask.user.endsWith("The idea: replace her with a knight"))
+            assertEquals("$s $t", PromptSources.CTX, PromptSources.ctxFor(ask, 1024))
+        }
+    }
 }

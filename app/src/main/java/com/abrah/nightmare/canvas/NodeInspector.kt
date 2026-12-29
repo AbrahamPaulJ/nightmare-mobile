@@ -369,7 +369,7 @@ fun NodeInspector(
      */
     onTranslate: ((node: String, param: String, done: (String) -> Unit) -> Unit)? = null,
     /** ⭐⭐ The prompt enhancer (`docs/FLORENCE.md` §7): Qwen3-VL rewrites the prompt; done(null) when it could not. */
-    onEnhance: ((node: String, param: String, seed: Int, done: (String?) -> Unit) -> Unit)? = null,
+    onEnhance: ((node: String, param: String, seed: Int, picture: String?, done: (String?) -> Unit) -> Unit)? = null,
     /** ⭐ TG-009: the shipped prompt model's download popup, from the Enhance and Describe dialogs' link. */
     onGetPromptModel: ((forEnhance: Boolean) -> Unit)? = null,
     /**
@@ -377,7 +377,7 @@ fun NodeInspector(
      * `HarnessViewModel.describePicture`: a canvas image id or a photo URI and a
      * [com.abrah.nightmare.DescribeMode]; [done] gets the text or null. ⚠ Null draws no button.
      */
-    onDescribe: ((picture: String, mode: com.abrah.nightmare.DescribeMode, done: (String?) -> Unit) -> Unit)? = null,
+    onDescribe: ((picture: String, mode: com.abrah.nightmare.DescribeMode, seed: Int?, done: (String?) -> Unit) -> Unit)? = null,
     parserInstalled: Boolean = true,
     parserRow: com.abrah.nightmare.ui.ToolRow? = null,
     onInstallParser: (() -> Unit)? = null,
@@ -563,6 +563,9 @@ fun NodeInspector(
             } else emptyList(),
             describeDefault = com.abrah.nightmare.DescribeMode.defaultFor(state.workflow.graph, nodeId),
             enhanceFamily = com.abrah.nightmare.vlm.PromptEnhance.targetFor(state.workflow.graph, nodeId).instructions,
+            enhancePicture = com.abrah.nightmare.vlm.PromptEnhance.sceneFor(state.workflow.graph, nodeId)?.let { seen ->
+                state.previews[seen.node]?.first?.let { EnhancePicture(seen.scene, it, imageFor(it)) }
+            },
             describeVision = com.abrah.nightmare.DescribeMode.visionFor(state.workflow.graph, nodeId)
                 .takeIf { com.abrah.nightmare.vlm.VisionDescriber in com.abrah.nightmare.DescribeMode.models },
             installedModels = installedModels,
@@ -1077,6 +1080,8 @@ internal fun NodeInspectorBody(
     /** ⭐ Whose instructions a hold on the sparkle opens ([EnhanceToggle]). */
     enhanceFamily: com.abrah.nightmare.vlm.PromptEnhance.Instructions = com.abrah.nightmare.vlm.PromptEnhance.Instructions.PROSE,
     /** ⚠ Whether a mode's model is on the phone — the tests answer for it. */
+    /** ⭐ The picture this prompt's flow starts from or edits, which Enhance reads with the words. */
+    enhancePicture: EnhancePicture? = null,
     describeReady: (com.abrah.nightmare.DescribeMode) -> Boolean = { it.ready() },
     installedModels: List<CheckpointChoice> = emptyList(),
     onSetModel: (String, String) -> Unit = { _, _ -> },
@@ -1248,7 +1253,7 @@ internal fun NodeInspectorBody(
      */
     onTranslate: ((node: String, param: String, done: (String) -> Unit) -> Unit)? = null,
     /** ⭐⭐ The prompt enhancer (`docs/FLORENCE.md` §7): Qwen3-VL rewrites the prompt; done(null) when it could not. */
-    onEnhance: ((node: String, param: String, seed: Int, done: (String?) -> Unit) -> Unit)? = null,
+    onEnhance: ((node: String, param: String, seed: Int, picture: String?, done: (String?) -> Unit) -> Unit)? = null,
     /** ⭐ TG-009: the shipped prompt model's download popup, from the Enhance and Describe dialogs' link. */
     onGetPromptModel: ((forEnhance: Boolean) -> Unit)? = null,
     /**
@@ -1256,7 +1261,7 @@ internal fun NodeInspectorBody(
      * `HarnessViewModel.describePicture`: a canvas image id or a photo URI and a
      * [com.abrah.nightmare.DescribeMode]; [done] gets the text or null. ⚠ Null draws no button.
      */
-    onDescribe: ((picture: String, mode: com.abrah.nightmare.DescribeMode, done: (String?) -> Unit) -> Unit)? = null,
+    onDescribe: ((picture: String, mode: com.abrah.nightmare.DescribeMode, seed: Int?, done: (String?) -> Unit) -> Unit)? = null,
     parserInstalled: Boolean = true,
     parserRow: com.abrah.nightmare.ui.ToolRow? = null,
     onInstallParser: (() -> Unit)? = null,
@@ -3205,7 +3210,8 @@ internal fun NodeInspectorBody(
                     EnhanceToggle(
                         prompt = current,
                         family = enhanceFamily,
-                        onEnhance = { seed, done -> onEnhance(nodeId, name, seed, done) },
+                        picture = enhancePicture,
+                        onEnhance = { seed, picture, done -> onEnhance(nodeId, name, seed, picture, done) },
                         onGetPromptModel = onGetPromptModel,
                         onWrite = { text ->
                             onSetParam(nodeId, name, text)

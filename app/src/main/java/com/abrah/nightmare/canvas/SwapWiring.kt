@@ -261,10 +261,12 @@ private val SWAP_KEEPS = setOf(
     SdSampler.HIRES, SdSampler.ENLARGE, SdSampler.SUBSEED, SdSampler.SUBSEED_STRENGTH, SdSampler.SHIFT, SdSampler.MATCH_COLORS,
 ) + com.abrah.nightmare.detail.Detailer.PARAMS
 
-/** ⭐ One thing a swap leaves behind: what it is called on screen ([label]), or the person's own [node], by the name on the canvas. */
-data class SwapLoss(@androidx.annotation.StringRes val label: Int = 0, val node: Node? = null) {
-    fun name(context: android.content.Context): String =
-        node?.let { localizedNodeName(it, com.abrah.nightmare.NODE_TYPES, context).primary } ?: context.getString(label)
+/** ⭐ One thing a swap leaves behind: what it is called on screen ([label]), or the person's own [node], by the name on the canvas; [wire]: only what they wired INTO it. */
+data class SwapLoss(@androidx.annotation.StringRes val label: Int = 0, val node: Node? = null, val wire: Boolean = false) {
+    fun name(context: android.content.Context): String {
+        val name = node?.let { localizedNodeName(it, com.abrah.nightmare.NODE_TYPES, context).primary } ?: return context.getString(label)
+        return if (wire) context.getString(com.abrah.nightmare.R.string.swap_wire_into, name) else name
+    }
 }
 
 /** ⭐ The one sentence for all of them: "Not carried over: Image, Character. This cannot be undone." */
@@ -322,7 +324,8 @@ internal fun swapDrops(old: com.abrah.nightmare.Graph, after: com.abrah.nightmar
         // ⚠ …and a wire INTO the prompt or a picture is one the person made.
         val wired = n.inputs.isNotEmpty() && (n.type == "core.prompt" || n.type == "core.image")
         val empty = n.type == "core.image" && n.params["uri"].isNullOrBlank()
-        if (wired || n.id !in seen && !empty) out += SwapLoss(node = n)
+        // ⚠ The prompt's text and the picture come along then: only the wire is lost, and that is what is said.
+        if (n.id !in seen && !empty) out += SwapLoss(node = n) else if (wired) out += SwapLoss(node = n, wire = true)
     }
     return out.toList()
 }

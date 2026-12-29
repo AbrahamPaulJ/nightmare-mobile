@@ -237,13 +237,7 @@
     <string name="enhance_undo">Undo the enhance</string>
     <string name="enhance_model">Model</string>
     <string name="prompt_model_option">%1$s, from %2$s</string>
-    <string name="enhance_window">Model and instructions</string>
     <string name="enhance_write">Write</string>
-    <string name="enhance_default">Reset to default</string>
-    <string name="enhance_rules_moss">Instructions for MOSS-Image</string>
-    <string name="enhance_rules_h3">Instructions for MiniMax H3</string>
-    <string name="enhance_rules_tags">Instructions for models that read tags</string>
-    <string name="enhance_rules_prose">Instructions for models that read sentences</string>
     <string name="enhance_working">Writing a fuller prompt on the phone…</string>
     <string name="enhance_use">Use it</string>
     <string name="enhance_again">Try again</string>
@@ -446,19 +440,14 @@
     <string name="lb_mature_hint">Search civitai.red, which includes NSFW LoRAs and previews, and list the adult models in Models (NSFW Wan 1.3B, the Lustify conversions).</string>
     <string name="lb_files">Files</string>
     <string name="describe_action">Describe a picture</string>
-    <string name="describe_length">Write</string>
     <string name="describe_short">Short</string>
     <string name="describe_detailed">Detailed</string>
-    <string name="describe_on_canvas">On the canvas</string>
-    <string name="describe_none_on_canvas">No pictures on the canvas yet.</string>
     <string name="describe_from_phone">From your phone</string>
     <string name="describe_working">Describing… The first time also loads the model.</string>
-    <string name="describe_offer_title">Use this description?</string>
     <string name="describe_add">Add after your prompt</string>
-    <string name="describe_replace">Replace your prompt</string>
     <string name="describe_failed">Could not describe the picture: %1$s</string>
     <string name="describe_unreadable">the picture can no longer be read</string>
-    <string name="describe_empty">the model wrote nothing for this picture. Try another picture, or another choice under Write</string>
+    <string name="describe_empty">the model wrote nothing for this picture. Try another picture or another model</string>
     <string name="describe_needs_title">Describing needs a model</string>
     <string name="describe_needs_body">%1$s writes a prompt from a picture, on this phone, offline. Download it (%2$s)? The picture is described as soon as it lands.</string>
     <string name="enhance_needs_title">Enhancing a prompt needs a model</string>
@@ -467,12 +456,46 @@
     <string name="describe_tags">Tags</string>
     <string name="describe_tags_hint">Danbooru tags, for anime models.</string>
     <string name="describe_words_hint">Sentences, for photo models, SDXL and FLUX.2.</string>
-    <string name="describe_vlm" translatable="false">Qwen3-VL</string>
+    <string name="describe_vlm" translatable="false">Qwen3-VL 4B</string>
     <string name="describe_vlm_form">Write as</string>
     <string name="describe_vlm_prose">Sentences</string>
     <string name="describe_flaws_hint">Qwen3-VL looks at the picture you pick and lists what looks wrong in it (blur, extra fingers, a watermark and the like) as a negative prompt.</string>
     <string name="describe_vlm_hint">Reads the picture with a vision model on your phone and writes it the way the wired model reads: tags for anime models, a layout for MOSS-Image, sentences for the rest. Slower than the others: about 15 seconds for sentences or tags, a minute for a layout.</string>
-    <string name="describe_vlm_hint_short">About 15 seconds; a layout takes a minute.</string>
+    <string name="prompts_default">Default prompt</string>
+    <string name="prompts_others">Other prompts</string>
+    <string name="prompts_others_count">Other prompts (%1$d)</string>
+    <string name="prompts_for_tags">Prompts for tags</string>
+    <string name="prompts_for_sentences">Prompts for sentences</string>
+    <string name="prompts_for_layout">Prompts for a layout</string>
+    <string name="prompts_for_flaws">Prompts for what looks wrong</string>
+    <string name="prompts_for_moss">Prompts for MOSS-Image</string>
+    <string name="prompts_for_h3">Prompts for MiniMax H3</string>
+    <string name="prompts_flaws">What looks wrong</string>
+    <string name="prompts_apps_own">The app\'s own. It always stays here.</string>
+    <string name="prompts_is_default">Default</string>
+    <string name="prompts_set_default">Set as default</string>
+    <string name="prompts_new">New prompt</string>
+    <string name="prompts_edit">Edit prompt</string>
+    <string name="prompts_edit_named">Edit %1$s</string>
+    <string name="prompts_delete_named">Delete %1$s</string>
+    <string name="prompts_instructions">Instructions</string>
+    <string name="prompts_mine">My prompt</string>
+    <string name="prompts_delete_title">Delete “%1$s”?</string>
+    <string name="prompts_delete_body">The prompt is gone for good.</string>
+    <string name="prompt_answer_title">Use this?</string>
+    <string name="enhance_look">Look at the picture</string>
+    <string name="enhance_look_hint">The model reads this flow\'s picture together with your words, so you can write what should change: replace the woman with a knight.</string>
+    <string name="enhance_no_eyes">This model reads text only.</string>
+    <string name="prompt_scene_inpaint">Inpaint</string>
+    <string name="prompt_scene_image">Image to image</string>
+    <string name="prompt_scene_edit">Image edit</string>
+    <string name="describe_go">Describe</string>
+    <string name="describe_your_photo">Your photo</string>
+    <string name="swap_wire_into">the wire into %1$s</string>
+    <string name="prompts_moss" translatable="false">MOSS-Image</string>
+    <string name="prompts_h3" translatable="false">MiniMax H3</string>
+    <string name="describe_model_florence" translatable="false">Florence-2 PromptGen</string>
+    <string name="describe_model_wd" translatable="false">WD tagger</string>
     <string name="tagger_about">Writes Danbooru tags from a picture, for anime models: the picture button on a prompt, Tags. SmilingWolf\'s WD tagger, run offline on the CPU.</string>
     <string name="tag_heavier">Heavier: weight +0.1</string>
     <string name="tag_lighter">Lighter: weight −0.1</string>

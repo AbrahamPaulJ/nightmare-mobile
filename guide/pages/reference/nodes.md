@@ -50,20 +50,27 @@ write:
 | **Detailed** | a paragraph. Subject, clothes, pose, light, background | the same | Florence-2 PromptGen, about 4–5 s |
 | **Tags** | Danbooru tags, the character if it knows them, and a rating | Illustrious, Anima, Pony | WD tagger, about 1 s |
 
-It opens on **Tags** when the prompt feeds an anime checkpoint and on **Detailed** otherwise. An
-empty prompt is filled straight away; otherwise you see the result and choose **Add after your
-prompt** or **Replace your prompt**. Each model (548 MB and 378 MB) is offered the first time
+Tap a picture to select it (one alone is selected already), choose the **Model** and how to **Write as**, then **Describe**. It
+opens on the tagger when the prompt feeds an anime checkpoint and on **Detailed** otherwise. You always see the answer first:
+**Use it** puts it in place of your prompt, **Add after your prompt** keeps yours in front. Each model (548 MB and 378 MB) is offered the first time
 you need it and listed in [Models → Tools](../models/manage.md). Sentences can get details wrong;
 for anime, Tags is the accurate one. Nothing is filtered, and nothing leaves the phone.
 
-On phones with 10 GB of RAM or more there is a fourth choice, **Qwen3-VL**: sentences, tags or a layout for MOSS-Image, picked
+On phones with 10 GB of RAM or more there is one more model, **Qwen3-VL**: sentences, tags or a layout for MOSS-Image, picked
 under **Write as** (about 15 s, a layout up to a minute). In the Default view **Negative** is a heading while it holds the
 model's own text: tap it to open the box. On the **Negative** box the same button lists what looks wrong in a
 picture, as a negative prompt. The **sparkle** button, **Enhance the prompt**, turns your idea into a fuller prompt with the
-same Qwen3-VL model: use it, try again, or undo it afterwards. Press and hold the sparkle to open its window: the model that
-writes (a choice when more than one prompt model is on the phone) and the instructions it follows. There is one set each for
-MOSS-Image, MiniMax H3, models that read tags and models that read sentences. Your changes are kept and used by a plain tap
-too; **Reset to default** brings the built-in instructions back.
+same Qwen3-VL model: use it, add it after yours, try again, or undo it afterwards. When more than one prompt model is on the
+phone, its window lets you choose.
+
+In Image to image, Inpaint and Image edit, Enhance also **looks at the picture** you start from, so you can write what should change
+(`replace the woman with a knight`). The picture stands in the window with a switch that leaves it out. A prompt model that reads
+text only says so there. What is told the model with a picture has a default of its own, apart from the one without.
+
+**What the model is told** is yours to change, in both windows. The **default prompt** stands there in full: type in it, and your
+version is kept and used from then on. **Other prompts** lists them all: the app's own, which always stays, and yours, each with
+**Set as default**, a pencil and a bin. **New prompt** adds one. Each way of writing has its own list: tags, sentences, a layout,
+MOSS-Image, MiniMax H3, and what looks wrong for the Negative box. Florence-2 and the tagger take no instructions, so they show none.
 
 <figure markdown>
   ![A prompt with the describe and translate buttons](../img/inspector-prompt-describe.png){ .screen }

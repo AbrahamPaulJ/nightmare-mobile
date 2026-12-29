@@ -5,6 +5,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -20,12 +23,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * ⭐⭐ The prompt's describe button (`docs/FLORENCE.md`) — that its dialog is
- * DRAWN and what it writes. ⚠ A tree test, not a golden: an `AlertDialog` is its
- * own window and a screenshot of the sheet cannot see it (`docs/UI.md` §8.9).
+ * ⭐⭐ The prompt's describe button (`docs/FLORENCE.md`) — its window, what is asked of the
+ * model and what is written (the user, 2026-12-29: a tap selects, the button describes, the answer is always shown first).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi", shadows = [WindowsAsAsked::class])
 class DescribeDialogTest {
 
     @get:Rule(order = com.abrah.nightmare.FastIdle.OUTER)
@@ -37,7 +40,9 @@ class DescribeDialogTest {
     /** What the prompt holds after the test's taps. */
     private var written: String? = null
 
-    /** What the fake model was asked for — (picture, mode). */
+    private val seeds = mutableListOf<Int?>()
+
+    /** What the fake model was asked for: (picture, mode). */
     private var asked: Pair<String, com.abrah.nightmare.DescribeMode>? = null
 
     /** The fake model's answer, held until [answer] — null = still describing. */
@@ -47,6 +52,8 @@ class DescribeDialogTest {
         prompt: String,
         default: com.abrah.nightmare.DescribeMode = com.abrah.nightmare.DescribeMode.DETAILED,
         ready: Boolean = true,
+        pictures: List<DescribePicture> = listOf(DescribePicture("photo", "img-1", null)),
+        vision: com.abrah.nightmare.DescribeMode? = null,
     ) {
         rule.setContent {
             var node by remember { mutableStateOf(Node("prompt", "core.prompt", params = mapOf("prompt" to prompt, "negative" to ""))) }
@@ -60,8 +67,9 @@ class DescribeDialogTest {
                 },
                 onDelete = {},
                 onReset = {},
-                onDescribe = { picture, mode, done -> asked = picture to mode; pending = done },
-                describePictures = listOf(DescribePicture("photo", "img-1", null)),
+                onDescribe = { picture, mode, seed, done -> asked = picture to mode; seeds += seed; pending = done },
+                describePictures = pictures,
+                describeVision = vision,
                 describeDefault = default,
                 describeReady = { ready },
             )
@@ -79,18 +87,26 @@ class DescribeDialogTest {
         rule.onNodeWithContentDescription("Describe a picture").performClick()
         rule.onNodeWithText("photo").assertIsDisplayed()
         rule.onNodeWithText("From your phone").assertIsDisplayed()
+        rule.onNodeWithText("Florence-2 PromptGen").assertIsDisplayed()
         rule.onNodeWithText("Short").assertIsDisplayed()
-        rule.onNodeWithText("Tags").assertIsDisplayed()
+        rule.onNodeWithText("Detailed").assertIsDisplayed()
+        // ⭐ Florence-2 takes no instructions.
+        rule.onNodeWithText("Default prompt").assertDoesNotExist()
     }
 
-    /** ⭐ An empty prompt has nothing to protect: the caption is written, no question. */
+    /** ⭐ Shown first for an empty prompt too, with nothing to add it after. */
     @Test
-    fun anEmptyPromptIsFilledStraightAway() {
+    fun anEmptyPromptIsAskedToo() {
         show("")
         rule.onNodeWithContentDescription("Describe a picture").performClick()
-        rule.onNodeWithText("photo").performClick()
+        rule.onNodeWithText("Describe").performClick()
         assertEquals("img-1" to com.abrah.nightmare.DescribeMode.DETAILED, asked)
         answer("A green car parked in front of a building.")
+        assertNull(written)
+        rule.onNodeWithText("Add after your prompt").assertDoesNotExist()
+        // Florence-2 would write the same again.
+        rule.onNodeWithText("Try again").assertDoesNotExist()
+        rule.onNodeWithText("Use it").performClick()
         assertEquals("A green car parked in front of a building.", written)
     }
 
@@ -99,7 +115,7 @@ class DescribeDialogTest {
     fun aPromptWithTextAsksAndAddsAfterIt() {
         show("masterpiece, best quality")
         rule.onNodeWithContentDescription("Describe a picture").performClick()
-        rule.onNodeWithText("photo").performClick()
+        rule.onNodeWithText("Describe").performClick()
         answer("A green car.")
         assertNull("nothing is written before the answer", written)
         rule.onNodeWithText("A green car.").assertIsDisplayed()
@@ -111,9 +127,9 @@ class DescribeDialogTest {
     fun replaceTakesTheWholePrompt() {
         show("masterpiece, best quality")
         rule.onNodeWithContentDescription("Describe a picture").performClick()
-        rule.onNodeWithText("photo").performClick()
+        rule.onNodeWithText("Describe").performClick()
         answer("A green car.")
-        rule.onNodeWithText("Replace your prompt").performClick()
+        rule.onNodeWithText("Use it").performClick()
         assertEquals("A green car.", written)
     }
 
@@ -122,7 +138,7 @@ class DescribeDialogTest {
         show("")
         rule.onNodeWithContentDescription("Describe a picture").performClick()
         rule.onNodeWithText("Short").performClick()
-        rule.onNodeWithText("photo").performClick()
+        rule.onNodeWithText("Describe").performClick()
         assertEquals("img-1" to com.abrah.nightmare.DescribeMode.SHORT, asked)
     }
 
@@ -131,8 +147,8 @@ class DescribeDialogTest {
     fun anAnimeCheckpointOpensOnTags() {
         show("", default = com.abrah.nightmare.DescribeMode.TAGS)
         rule.onNodeWithContentDescription("Describe a picture").performClick()
-        rule.onNodeWithText("Danbooru tags, for anime models.").assertIsDisplayed()
-        rule.onNodeWithText("photo").performClick()
+        rule.onNodeWithText("WD tagger").assertIsDisplayed()
+        rule.onNodeWithText("Describe").performClick()
         assertEquals("img-1" to com.abrah.nightmare.DescribeMode.TAGS, asked)
     }
 
@@ -141,7 +157,7 @@ class DescribeDialogTest {
     fun cancellingWhileDescribingWritesNothing() {
         show("")
         rule.onNodeWithContentDescription("Describe a picture").performClick()
-        rule.onNodeWithText("photo").performClick()
+        rule.onNodeWithText("Describe").performClick()
         rule.onNodeWithText("Cancel").performClick()
         answer("A green car.")
         assertNull(written)
@@ -152,7 +168,7 @@ class DescribeDialogTest {
     fun aFailedDescribeWritesNothing() {
         show("")
         rule.onNodeWithContentDescription("Describe a picture").performClick()
-        rule.onNodeWithText("photo").performClick()
+        rule.onNodeWithText("Describe").performClick()
         answer(null)
         assertNull(written)
     }
@@ -178,7 +194,7 @@ class DescribeDialogTest {
     fun aMissingModelShowsNoDescribingSpinner() {
         show("masterpiece", ready = false)
         rule.onNodeWithContentDescription("Describe a picture").performClick()
-        rule.onNodeWithText("photo").performClick()
+        rule.onNodeWithText("Describe").performClick()
         assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasText("Describing", substring = true)).fetchSemanticsNodes().size)
         assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasText("From your phone")).fetchSemanticsNodes().size)
         answer("A green car.")
@@ -191,9 +207,45 @@ class DescribeDialogTest {
     fun aDeclinedDownloadWritesNothing() {
         show("", ready = false)
         rule.onNodeWithContentDescription("Describe a picture").performClick()
-        rule.onNodeWithText("photo").performClick()
+        rule.onNodeWithText("Describe").performClick()
         answer(null)
         assertNull(written)
         assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasText("From your phone")).fetchSemanticsNodes().size)
+    }
+
+    /** ⭐ Two pictures: none is guessed, a tap selects and describes nothing yet. */
+    @Test
+    fun aTapSelectsAndTheButtonDescribes() {
+        show("", pictures = listOf(DescribePicture("photo", "img-1", null), DescribePicture("result", "img-2", null)))
+        rule.onNodeWithContentDescription("Describe a picture").performClick()
+        rule.onNodeWithText("Describe").assertIsNotEnabled()
+        rule.onNodeWithText("result").performClick()
+        rule.onNodeWithText("result").assertIsSelected()
+        rule.onNodeWithText("photo").assertIsNotSelected()
+        assertNull("a tap only selects", asked)
+        rule.onNodeWithText("Describe").performClick()
+        assertEquals("img-2" to com.abrah.nightmare.DescribeMode.DETAILED, asked)
+    }
+
+    /** ⭐ The vision model: its ways of writing, the prompt of each, and Try again with another seed on the same picture. */
+    @Test
+    fun theVisionModelShowsItsPromptAndTriesAgain() {
+        val tags = com.abrah.nightmare.DescribeMode.VLM_TAGS
+        show("", default = tags, vision = tags)
+        // ⭐ With the vision model the Negative box has the button too; the prompt's is the first.
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("Describe a picture"))[0].performClick()
+        rule.onNodeWithText("Qwen3-VL 4B").assertExists()
+        rule.onNodeWithText("Layout").assertDoesNotExist()
+        rule.onNodeWithText(com.abrah.nightmare.vlm.PromptKind.DESCRIBE_TAGS.builtIn).assertExists()
+        rule.onNodeWithText("Sentences").performClick()
+        rule.onNodeWithText(com.abrah.nightmare.vlm.PromptKind.DESCRIBE_PROSE.builtIn).assertExists()
+        rule.onNodeWithText("Describe").performClick()
+        answer("A cat.")
+        rule.onNodeWithText("Try again").performClick()
+        assertEquals("img-1" to com.abrah.nightmare.DescribeMode.VLM_PROSE, asked)
+        assertNull("the first keeps its fixed seed", seeds.first())
+        org.junit.Assert.assertNotNull(seeds.last())
+        assertEquals(2, seeds.size)
+        assertNull(written)
     }
 }
