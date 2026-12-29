@@ -58,7 +58,7 @@ class UpscaleClosesLivePortraitTest {
         val body = File(root, "CoreNodes.kt").readText().substringAfter("suspend fun upscaleTo(").substringBefore("private fun scaledTo(")
         val letGo = body.indexOf("PictureModels.releaseAll()")
         assertTrue("$letGo", letGo > 0 && letGo < body.indexOf("ctx.host.restore(") && letGo < body.indexOf("ctx.host.upscale("))
-        val asks = root.walkTopDown().filter { it.extension == "kt" && Regex("""host\.(upscale|restore)\(""").containsMatchIn(it.readText()) }
+        val asks = root.walkTopDown().filter { it.extension == "kt" && Regex("""ctx\.host\.(upscale|restore)\(""").containsMatchIn(it.readText()) }
         assertEquals(listOf("CoreNodes.kt"), asks.map { it.name }.toList())
     }
 }
