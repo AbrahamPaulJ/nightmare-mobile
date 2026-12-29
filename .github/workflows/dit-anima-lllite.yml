@@ -55,7 +55,7 @@ jobs:
             cmake -S "$GITHUB_WORKSPACE/$U" -B /tmp/c $C -DSD_BUILD_EXAMPLES=OFF -DLD=/tmp/ld/app/src/main/cpp -DSD=/tmp/sd > /dev/null
             cmake --build /tmp/c -j "$(nproc)" --target call | tail -1; cp /tmp/c/call "/tmp/up/call-$1"; }
           make_both old
-          bash /tmp/put.sh $(grep -E '/312b?-' "$GITHUB_WORKSPACE/backend-patches/dit/series")
+          bash /tmp/put.sh $(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/series" | grep -E '/312b?-')
           make_both new
           S=/tmp/sd; g++ -std=c++17 -O2 -w -fopenmp -DGGML_MAX_NAME=160 -I$S/include -I$S/src -I$S -I$S/ggml/include -I$S/ggml/src -I$S/thirdparty "$T/t.cpp" -o /tmp/up/t \
             -Wl,--start-group $(find /tmp/b -name '*.a') -Wl,--end-group -lpthread -ldl -lm
