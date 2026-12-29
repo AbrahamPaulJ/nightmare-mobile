@@ -54,6 +54,27 @@ object ModelFeatures {
     }
 
     /**
+     * ⭐ What the Chat's `list_models` and the API say [spec] takes: its [ModelSpec.featureSet], and LoRAs and ControlNet where its node has
+     * their row ([SdSampler.hasControlNet], which the screen asks too).
+     * ⚠ [ModelSpec.featureSet] is the Swap conversions' alone, so Anima and every other DiT model were listed as taking nothing.
+     */
+    fun told(spec: ModelSpec): Set<String> {
+        // ⚠ Asked of the video nodes ([com.abrah.nightmare.npu.WanVideoNode.specOf]), never listed here: H3's reference weights are its
+        // node's with a reference wired.
+        val video = WAN_TYPES.firstOrNull { t ->
+            listOf(sources(), sources(com.abrah.nightmare.npu.H3Node.REFERENCE to "r")).any { com.abrah.nightmare.npu.WanVideoNode.specOf(Node("", t, inputs = it))?.id == spec.id }
+        }
+        val type = NODE_TYPES[video ?: SdSampler.typeFor(spec.family, inpaint = false)]
+        val takes = type != null && type.widgets.any { it.name == SdSampler.LORAS } && !spec.matte && when {
+            video != null -> !com.abrah.nightmare.npu.WanVideoNode.lorasUnread(Node("", video))
+            else -> spec.family.dit
+        }
+        // ⚠ Not a Swap conversion's: its row is there, dimmed, also when the conversion dropped ControlNet.
+        val control = spec.family.dit && listOf(false, true).any { SdSampler.hasControlNet(SdSampler.typeFor(spec.family, inpaint = it)) }
+        return spec.featureSet + listOfNotNull(LORA.takeIf { takes }, CONTROLNET.takeIf { control })
+    }
+
+    /**
      * ⭐⭐ What each Swap model's INSTALLED files say ([read]), by id — it wins over the spec
      * ([ModelSpec.featureSet]). A built-in's hosted zip can gain features (Illustrious XL Swap:
      * LoRA-only until 1.6.122, then LoRA + ControlNet + IP-Adapter), and a copy downloaded
