@@ -30,7 +30,7 @@ The app connects to the internet only for things you ask for:
   DeepSeek, xAI, Groq or OpenRouter). Your messages, and the app's answers to the assistant's
   questions (such as the list of your models and flows), go to that provider under its privacy
   policy. No picture is ever sent: a picture you attach is described in words on the phone, and
-  those words go to the provider. Without a key nothing is sent. With **The model on this phone**
+  those words go to the provider. Without a key nothing is sent. With **On this phone**
   your messages and the answers stay on the phone; only a search for a LoRA or a checkpoint's settings goes to CivitAI or Hugging Face.
 
 ## Reports

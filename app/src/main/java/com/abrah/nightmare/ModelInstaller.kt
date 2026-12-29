@@ -372,7 +372,7 @@ object ModelInstaller {
      * by the file it began with ([ModelCatalog.videoShift]).
      */
     internal fun whenIdle(spec: ModelSpec, waiting: () -> Unit, isCancelled: () -> Boolean, move: () -> Unit) {
-        while (!RunLock.tryAcquire(UPDATE)) {
+        while (!RunLock.tryAcquire(UPDATE, picture = false)) {
             if (isCancelled()) throw Cancelled()
             waiting()
             Thread.sleep(TICK_MS)

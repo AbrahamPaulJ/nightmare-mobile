@@ -14090,7 +14090,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return text(R.string.run_already_running)
         }
         // ⭐ The API may be rendering on the same backend ([RunLock]).
-        if (!RunLock.tryAcquire(BackendIdle.CANVAS, reentrant = true)) {
+        if (!RunLock.tryAcquire(BackendIdle.CANVAS, reentrant = true, picture = label != "health")) {
             say("$label ignored. The API is rendering", bad = true)
             // ⚠ Review four: as with a download above, not on the run bar for the check a rotation or an app open
             // fires. Nobody pressed Run, and the bar said in red to run again when the API finishes.

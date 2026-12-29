@@ -681,7 +681,7 @@ object VisionDescriber : DescribeModel {
     private fun freeMemoryFor(ctx: Context, needBytes: Long, chat: Boolean = false) {
         val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
         val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
-        val rendering = com.abrah.nightmare.RunLock.heldBy != null || com.abrah.nightmare.Backend.streaming()
+        val rendering = com.abrah.nightmare.RunLock.rendering || com.abrah.nightmare.Backend.streaming()
         val song = com.abrah.nightmare.music.MusicNode.generating
         // ⚠ [chat]: refused under any run short of memory, also one with no checkpoint up yet or between two.
         when (unloadFor(mi.availMem, BackendProcess.launchedKey != null || chat && rendering, rendering, needBytes, song)) {
@@ -781,12 +781,16 @@ object VisionDescriber : DescribeModel {
             }
         })
         val engine = java.util.concurrent.atomic.AtomicReference<Messenger?>()
+        val givenUp = java.util.concurrent.atomic.AtomicBoolean()
+        // ⚠ Marked first: a stop that overtook its question meant nothing to the process, so it is said again once the question is sent.
+        fun stop() { givenUp.set(true); tellToStop(engine.get(), n) }
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-                if (asks.isCancelled(n)) return
+                if (asks.isCancelled(n) || givenUp.get()) return
                 runCatching {
                     engine.set(Messenger(service))
                     Messenger(service).send(Message.obtain(null, VlmService.MSG_DESCRIBE).apply { data = req; replyTo = replies })
+                    if (givenUp.get()) tellToStop(engine.get(), n)
                 }.onFailure { error = it.message; done.countDown() }
             }
             // ⚠ The process died (a native crash, or the low-memory killer): say so rather than wait forever.
@@ -802,18 +806,18 @@ object VisionDescriber : DescribeModel {
             val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(answerLimitMs)
             while (!done.await(100, TimeUnit.MILLISECONDS)) {
                 if (asks.isCancelled(n)) {
-                    tellToStop(engine.get(), n)
+                    stop()
                     throw java.util.concurrent.CancellationException("cancelled")
                 }
                 if (System.nanoTime() > until) {
                     // ⚠ Told to stop as well: it went on writing an answer nobody waits for, and the next question waited behind it.
-                    tellToStop(engine.get(), n)
+                    stop()
                     throw IOException("the vision model did not answer in 10 minutes")
                 }
             }
         } catch (e: InterruptedException) {
             // ⚠ The local API switched off under its question: nobody waits for the answer any more.
-            tellToStop(engine.get(), n)
+            stop()
             throw e
         } finally {
             runCatching { ctx.unbindService(conn) }

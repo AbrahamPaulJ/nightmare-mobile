@@ -58,7 +58,7 @@ class PhoneChatTest {
     /** The file as its install leaves it: whole, and its sha256 checked. */
     private fun model() {
         PhoneChat.source(app).let { sparseFile(it.model, it.modelBytes) }
-        File(PhoneChat.source(app).model.parentFile, ".sha256-ok").writeText("x")
+        File(PhoneChat.source(app).model.parentFile, ".sha256-ok").writeText(PhoneChat.SHA256)
     }
 
     private fun engine() {
@@ -177,12 +177,42 @@ class PhoneChatTest {
         file.writeText("abc")
         PhoneChat.check(app, "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD")
         file.writeText("other")
-        PhoneChat.check(app, "00")
+        PhoneChat.check(app, "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD")
         assertTrue("not read again at every start", file.exists())
+        assertTrue("another pinned file is", runCatching { PhoneChat.check(app, "00") }.exceptionOrNull() is IOException)
+        assertFalse(file.exists())
 
         assertEquals(PhoneChat, PhoneChat.missing(app))
         model()
         assertEquals(VlmEngineModel, PhoneChat.missing(app))
+    }
+
+    /** ⭐ The app killed in the middle of the check: no second 2.6 GB asked for, and the check comes before the first answer. */
+    @Test
+    fun aFileNeverCheckedIsCheckedBeforeTheFirstAnswer() {
+        val file = PhoneChat.source(app).model
+        file.parentFile!!.mkdirs()
+        sparseFile(file, PhoneChat.source(app).modelBytes)
+        File(file.parentFile, ".sha256-ok").writeText("the sum of an older file")
+        assertEquals("the engine alone", VlmEngineModel, PhoneChat.missing(app))
+        file.writeText("damaged")
+        service { _, _ -> "never" }
+        val e = done("refused", later { chat().complete(user("go"), tools) }).exceptionOrNull()
+        assertTrue("$e", (e as LlmError).message!!.contains("SHA-256"))
+        assertFalse(file.exists())
+    }
+
+    /** ⭐ The app killed after the engine came and before the model's first byte: the Chat's card holds it, not Smart describe's. */
+    @Test
+    fun anEngineLeftByTheChatsDownloadIsTheChatsOwn() {
+        VlmEngine.dir(app).mkdirs()
+        File(VlmEngine.dir(app), VlmEngine.MAIN).writeText("engine")
+        assertEquals("Smart describe's own", 6L, VisionDescriber.leftBytes(app))
+        PhoneChat.source(app).model.parentFile!!.mkdirs()
+        assertEquals(6L, PhoneChat.leftBytes(app))
+        assertEquals(0L, VisionDescriber.leftBytes(app))
+        PhoneChat.delete(app)
+        assertEquals(0L, VlmEngine.bytesOnDisk(app))
     }
 
     // ---- through the real service: only the engine's own writing is stood in for ([VlmService.standIn]) ----
@@ -190,6 +220,7 @@ class PhoneChatTest {
     private fun service(write: (android.os.Bundle, (String) -> Boolean) -> String) {
         val s = Robolectric.buildService(VlmService::class.java).create().get()
         VlmService.standIn = write
+        if (!PhoneChat.source(app).model.exists()) model()
         shadowOf(app).setComponentNameAndServiceForBindService(android.content.ComponentName(app, VlmService::class.java), s.onBind(null))
         vlmProcess(app, 4301)
     }
@@ -310,6 +341,13 @@ class PhoneChatTest {
         try {
             val e = done("refused", later { chat().complete(user("go"), tools) }).exceptionOrNull()
             assertEquals(VisionDescriber.RENDERING, (e as LlmError).message)
+        } finally {
+            com.abrah.nightmare.RunLock.release("test")
+        }
+        // An engine update or the health check holds it for seconds: no picture is rendering.
+        assertTrue(com.abrah.nightmare.RunLock.tryAcquire("test", picture = false))
+        try {
+            assertEquals("ok", done("answered beside it", later { chat().complete(user("go"), tools) }).getOrThrow().getString("content"))
         } finally {
             com.abrah.nightmare.RunLock.release("test")
         }

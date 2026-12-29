@@ -1424,6 +1424,8 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
     val repair = remember(m, done) { vm.repairOf(m) }
     // ⭐ Asked by switching a knob on ([HarnessViewModel.offerSwitchedOn]): named, and nothing to Run after.
     val knob = vm.missingForKnob
+    // ⭐ The Chat's model is here and only the engine under it is asked for, after an update of it.
+    val chatEngine = m is HarnessViewModel.MissingModel.Describe && m.forChat && m.model === com.abrah.nightmare.vlm.VlmEngineModel
     // ⭐ Enhance's other models, before anything is downloading ([HarnessViewModel.MissingModel.Describe.instead]).
     val instead = (m as? HarnessViewModel.MissingModel.Describe)?.instead.orEmpty().takeIf { progress == null && !done }.orEmpty()
     com.abrah.nightmare.ui.StudioDialog(
@@ -1437,7 +1439,7 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                     m is HarnessViewModel.MissingModel.Translate ->
                         androidx.compose.ui.res.stringResource(R.string.translate_needs_title)
                     m is HarnessViewModel.MissingModel.Describe ->
-                        androidx.compose.ui.res.stringResource(if (m.forChat) R.string.chat_needs_title else if (m.forEnhance) R.string.enhance_needs_title else R.string.describe_needs_title)
+                        androidx.compose.ui.res.stringResource(if (chatEngine) R.string.chat_engine_title else if (m.forChat) R.string.chat_needs_title else if (m.forEnhance) R.string.enhance_needs_title else R.string.describe_needs_title)
                     else -> stringResource(R.string.model_needed_title)
                 }
             )
@@ -1458,6 +1460,7 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                                 R.string.translate_needs_body,
                                 vm.translateRows[m.source]?.label ?: displayLabel, size,
                             )
+                        chatEngine -> stringResource(R.string.chat_engine_body, com.abrah.nightmare.vlm.PhoneChat.label, size)
                         m is HarnessViewModel.MissingModel.Describe ->
                             androidx.compose.ui.res.stringResource(if (m.forChat) R.string.chat_needs_body else if (m.forEnhance) R.string.enhance_needs_body else R.string.describe_needs_body, if (m.forChat) m.model.label else vm.describeLabel(m.model), size)
                         repair.isNotEmpty() -> androidx.compose.ui.res.stringResource(

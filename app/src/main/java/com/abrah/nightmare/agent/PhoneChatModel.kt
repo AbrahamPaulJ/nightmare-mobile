@@ -33,12 +33,15 @@ class PhoneChatModel(private val ctx: Context, private val stopped: () -> Boolea
         val turn = QwenChat.render(messages, tools)
         val ask = VisionPrompts.Ask(turn.system, turn.user, REPLY_TOKENS, ctx = CONTEXT)
         val raw = try {
+            PhoneChat.check(ctx, isCancelled = stopped)
             VisionDescriber.chat(ctx, PhoneChat.source(ctx), ask) { n ->
                 asked = n
                 // ⚠ A Stop pressed before the question had its number.
                 if (stopped()) VisionDescriber.cancel(n)
             }
         } catch (e: CancellationException) {
+            throw LlmError("cancelled")
+        } catch (e: com.abrah.nightmare.ModelInstaller.Cancelled) {
             throw LlmError("cancelled")
         } catch (e: IOException) {
             val why = e.message.orEmpty()

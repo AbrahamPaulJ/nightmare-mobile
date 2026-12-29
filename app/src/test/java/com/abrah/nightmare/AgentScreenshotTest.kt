@@ -63,15 +63,19 @@ class AgentScreenshotTest {
         ),
     )
 
-    /** ⭐ The model on this phone: no key, no model box, and what stays here. */
+    /** ⭐ The model on this phone: no key, no model box, and what stays here. At 360 dp, where the provider's name must keep to one line. */
     @Test
-    fun setupPhone() = shoot(
-        "agent-setup-phone",
-        AgentUi(
-            emptyList(), false, AgentConfig(Provider.PHONE, "", "", hasKey = false),
-            null, emptyMap(), false, null, null, phoneModel = true,
-        ),
-        setup = true,
+    @Config(qualifiers = "w360dp-h780dp-xxhdpi")
+    fun setupPhone() = shoot("agent-setup-phone", phoneSetup, setup = true)
+
+    /** …and in Russian, the longest of the five. */
+    @Test
+    @Config(qualifiers = "ru-w360dp-h780dp-xxhdpi")
+    fun setupPhoneRu() = shoot("agent-setup-phone-ru", phoneSetup, setup = true)
+
+    private val phoneSetup = AgentUi(
+        emptyList(), false, AgentConfig(Provider.PHONE, "", "", hasKey = false),
+        null, emptyMap(), false, null, null, phoneModel = true,
     )
 
     @Test
