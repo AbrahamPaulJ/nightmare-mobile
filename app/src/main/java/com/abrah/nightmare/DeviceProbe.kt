@@ -167,6 +167,16 @@ object DeviceProbe {
         "SM8550" to "8 Gen 2", "SM8550P" to "8 Gen 2", "QCS8550" to "8 Gen 2", "QCM8550" to "8 Gen 2", "SM7675" to "7+ Gen 3",
     )
 
+    /** ⭐ The 8 Gen 2 alone, by every part number of it ([Caps.gen2]). */
+    private val GEN2_SOCS = V73_FP16_SOCS.filterValues { it == "8 Gen 2" }.keys
+
+    /**
+     * ⭐ An 8 Gen 2 that names itself with its bin (`SM8550-AC`, the Galaxy's faster one) is an SM8550 to every table here. ⚠ None has been
+     * seen: every 8 Gen 2 in our logs, a Galaxy S23 Ultra included, says plain `SM8550`. Any other string comes back as it is.
+     */
+    internal fun tabledSoc(soc: String): String =
+        if (soc in SOC_TO_ARCH) soc else Regex("^((?:SM|QCS|QCM)8550)[^0-9].*").find(soc)?.groupValues?.get(1) ?: soc
+
     /** ⭐ The name a person knows a chip by, from whichever list has it; else its part number. */
     fun chipName(soc: String): String = DIT_NO_HMX_SOCS[soc] ?: NO_FP16_SOCS[soc] ?: V73_FP16_SOCS[soc] ?: soc
 
@@ -199,6 +209,9 @@ object DeviceProbe {
          */
         val qualcomm: Boolean = true,
     ) {
+        /** ⭐ An 8 Gen 2, by name: what was measured for it alone does not open on the 7+ Gen 3 or an unlisted v73 chip ([Build.gen2Too]). */
+        val gen2: Boolean get() = qualcomm && arch == 73 && soc.uppercase() in GEN2_SOCS
+
         /** ⭐ No fp16 on this NPU ([NO_FP16_SOCS]): a QAIRT 2.49+ context (stamped fp16) cannot load here. */
         val noNpuFp16: Boolean get() = soc.uppercase() in NO_FP16_SOCS
 
@@ -698,7 +711,7 @@ object DeviceProbe {
     }.getOrDefault(0L)
 
     /** The SoC as Android reports it, uppercased — the key for both tables. */
-    fun soc(): String = (Build.SOC_MODEL ?: "").uppercase()
+    fun soc(): String = tabledSoc((Build.SOC_MODEL ?: "").uppercase())
 
     /**
      * ⭐⭐ What to gate and label with.

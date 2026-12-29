@@ -285,6 +285,9 @@ const val ELITE_LABEL = "8 Elite"
  */
 const val V73_FP16_LABEL = "8 Gen 2, 7+ Gen 3, 8 Gen 3+"
 
+/** ⭐ ...and one the 8 Gen 2 takes and no other chip of its generation ([com.abrah.nightmare.Build.gen2Too]). */
+const val GEN2_LABEL = "8 Gen 2, 8 Gen 3+"
+
 /**
  * ⭐ ...and the built-in SD 1.5 Swap models, read on a v73 chip that gets none of their files: they need 8 MB of the NPU's own memory, which
  * the 8s Gen 4 has and the 8s Gen 3 has not. ⚠ Not the 7+ Gen 3: its memory was never measured (`docs/DEVICES.md`), and without that it gets none.
@@ -304,7 +307,7 @@ private fun fromGen1(floor: Int, gen1: Boolean, caps: com.abrah.nightmare.Device
 
 /** ⭐ A flow's chip badge on this phone. */
 internal fun flowChipLabel(r: com.abrah.nightmare.canvas.Recipe, caps: com.abrah.nightmare.DeviceProbe.Caps): String =
-    if (r.gen1RunsOn(caps)) GEN1_LABEL else if (r.closedOnSChip(caps)) V73_FP16_LABEL else if (r.floorOn(caps) != r.minArch) S_CHIPS_LABEL else fromGen1(r.minArch, r.gen1Model != null, caps)
+    if (r.gen1RunsOn(caps)) GEN1_LABEL else if (r.gen2RunsOn(caps)) GEN2_LABEL else if (r.closedOnSChip(caps)) V73_FP16_LABEL else if (r.floorOn(caps) != r.minArch) S_CHIPS_LABEL else fromGen1(r.minArch, r.gen1Model != null, caps)
 
 /**
  * ⭐ A model's: the LOWEST floor of any build ([StatusLine]). ⭐ ...or [GEN1_LABEL] where only its 8 Gen 1 route runs it
@@ -322,6 +325,7 @@ internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DevicePro
     // ⚠ "8s Gen 3+" only when no build opens v73 to every chip: SD 1.5 Swap has one, and its 8s build is not for the 8s Gen 3.
     else if (spec.builds.any { it.noFp16RunsOn(caps) } && spec.builds.none { it.minArch <= ModelCatalog.DIT_V73_MIN_ARCH }) S_CHIPS_LABEL
     else if (spec.closedOnSChip(caps)) V73_FP16_LABEL
+    else if (spec.builds.any { it.gen2Too }) GEN2_LABEL
     else if (caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && spec.builds.any { it.tier == ModelCatalog.TIER_SWAP_V73 } && spec.builds.none { it.runsOn(caps) })
         (if (spec.builds.any { it.tier == ModelCatalog.TIER_SDXL_4MB }) SDXL_V73_LABEL else SWAP_V73_LABEL)
     // ⭐ A card that stands for every mode: one mode with the route is enough (6 to 8 steps, for MOSS-Image SFT).

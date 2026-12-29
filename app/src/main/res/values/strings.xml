@@ -1007,7 +1007,7 @@
     <string name="flow_swap_i2i_name">Image to image: LoRA, ControlNet, IP-Adapter</string>
     <string name="flow_swap_i2i_about">A photo re-imagined by a Swap model, with the same three. ControlNet reads the photo itself unless you give it another picture.</string>
     <string name="flow_flux_edit_name">Image edit</string>
-    <string name="flow_flux_edit_about">Say what to change in your photo: \"make it winter\", \"remove the car\". Snapdragon 8 Gen 3 or newer.</string>
+    <string name="flow_flux_edit_about">Say what to change in your photo: \"make it winter\", \"remove the car\". Snapdragon 8 Gen 3 or newer; on the 8 Gen 2, Fibo 2.0 Edit only.</string>
     <string name="flow_remove_bg_name">Remove background</string>
     <string name="flow_remove_bg_about">A photo with its background made transparent, saved as a PNG. Hair and soft edges stay soft. Works on any phone, in a few seconds on an 8 Elite.</string>
     <string name="flow_snapref_name">Character from one picture</string>
@@ -1847,6 +1847,7 @@
     <string name="chip_temps">Show the chip\'s temperatures</string>
     <string name="chip_temps_hint">The RAM line shows the CPU, GPU and NPU (the hottest sensor of each) instead of the battery. The heat warnings still follow the battery.</string>
     <string name="dit_area_too_big">%1$dx%2$d is more than this model can render on a phone. Keep it to %3$dx%4$d pixels or fewer, in any shape: 3840x2160 (4K) fits.</string>
+    <string name="dit_edit_too_big_chip">An edit at %1$dx%2$d is more than this model takes on the %5$s. Keep it to %3$dx%4$d pixels or fewer, in any shape.</string>
     <string name="full_log">Full log</string>
     <string name="filter_title">Content filter</string>
     <string name="filter_switch">Filter nudity</string>

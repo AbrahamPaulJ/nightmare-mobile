@@ -565,3 +565,5 @@ com.abrah.nightmare.vlm.PromptEnhanceTest
 com.abrah.nightmare.FastIdleOrderTest
 com.abrah.nightmare.EsrganImportTest
 com.abrah.nightmare.canvas.ResetDefaultsTest
+com.abrah.nightmare.OwnBodyCancelTest
+com.abrah.nightmare.Gen2KreaFiboTest

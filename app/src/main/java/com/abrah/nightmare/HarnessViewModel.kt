@@ -37,7 +37,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.abrah.nightmare.canvas.runsOn
+import com.abrah.nightmare.canvas.opensWith
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -7500,7 +7500,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠⚠ Only the flows this CHECKPOINT can run. `usesCheckpoint`
             // alone offered Inpaint on Z-Image ([Recipe.runsOn]).
             // ⚠ …and that this phone runs: Anima runs on an 8 Gen 1, its character flow from the 8 Gen 2 ([SnapRef]).
-            offer = com.abrah.nightmare.canvas.RECIPES.filter { it.runsOn(spec) && it.runsOnDevice(DeviceProbe.caps()) },
+            offer = com.abrah.nightmare.canvas.RECIPES.filter { it.opensWith(spec, DeviceProbe.caps()) },
             unsavedFlow = unsavedFlow(),
         ))
     }
@@ -9771,7 +9771,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         videoPairNode()?.let { return videoSwapFlows(it) }
         val sampler = samplers.singleOrNull()?.takeIf { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES } ?: return null
         val spec = ModelCatalog.byId(sampler.params["model"].orEmpty()) ?: return null
-        return com.abrah.nightmare.canvas.RECIPES.filter { it.usesCheckpoint && it.runsOn(spec) && it.runsOnDevice(DeviceProbe.caps()) }.map { r ->
+        return com.abrah.nightmare.canvas.RECIPES.filter { it.usesCheckpoint && it.opensWith(spec, DeviceProbe.caps()) }.map { r ->
             com.abrah.nightmare.canvas.SwapFlow(
                 r,
                 takesPicture = runCatching { r.build().graph.nodes.any { it.type == "core.image" } }.getOrDefault(true),

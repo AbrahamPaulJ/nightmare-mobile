@@ -109,7 +109,7 @@ pick it, and the app shows which ones your phone can run.
 | 8&nbsp;Gen&nbsp;1, 8+&nbsp;Gen&nbsp;1 | ✅ | ✅ |   |   |   |   |   |
 | 7+&nbsp;Gen&nbsp;3, 7s&nbsp;Gen&nbsp;3 | ✅ | ✅ |   |   |   |   |   |
 | 7&nbsp;Gen&nbsp;4, 8s&nbsp;Gen&nbsp;3, 8s&nbsp;Gen&nbsp;4 | ✅ | ✅ |   |   |   |   |   |
-| 8&nbsp;Gen&nbsp;2 | ✅ | ✅ |   |   |   |   |   |
+| 8&nbsp;Gen&nbsp;2 | ✅ | ✅ |   | ✅ | ✅ |   |   |
 | 8&nbsp;Gen&nbsp;3 | ✅ | ✅ | ✅ | ✅ | ✅ |   |   |
 | 8&nbsp;Elite, 8&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;6 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
@@ -121,6 +121,8 @@ pick it, and the app shows which ones your phone can run.
 - **8 Gen 2, 7 Gen 4 and the 8s chips**: SDXL is Illustrious XL and Juggernaut XL Ragnarok, plain or with LoRA (SDXL Swap), in files made
   for these chips that have only been run on a Galaxy S25 Ultra so far, and Mr.J's SDXL builds, in his tab. On any chip, an SDXL model in MNN format that you import runs on the GPU instead, slower. Below the 8 Gen 3, Qwen Image 2.1 is
   the Turbo model, and on the 7 Gen 4 and the 8s chips it makes pictures from text only.
+- **8 Gen 2**: Krea 2 and Fibo 2 (Fibo 2.0 Edit Turbo, edits up to 1024x1024) are experimental there: tested on another phone set to this chip's limits,
+  not on a real one yet.
 
 Without a Snapdragon (MediaTek Dimensity, Exynos, Google Tensor) Text to image and Image to image still run with
 an imported SDXL MNN model, on the GPU or CPU, and Remove background with its own small model. The [full table](https://abrahampaulj.github.io/nightmare-mobile/features/#what-your-phone-needs)

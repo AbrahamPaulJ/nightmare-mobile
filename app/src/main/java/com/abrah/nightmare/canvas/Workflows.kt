@@ -393,6 +393,8 @@ data class Recipe(
      * [minArch], while Settings' switch is on; null for none.
      */
     val gen1Model: String? = null,
+    /** ⭐ The one model that opens this flow on an 8 Gen 2, below [minArch] ([com.abrah.nightmare.Build.gen2Too]); null for none. */
+    val gen2Model: String? = null,
     /**
      * ⭐ The models this flow renders with, one of which must run here ([modelHere]), where the chip's generation alone does not
      * answer: the 14B also needs the 12 GB class. Null where [minArch] is the whole answer. ⚠ A function: imports come and go.
@@ -413,6 +415,11 @@ data class Recipe(
         gen1Model != null && !caps.supportsArch(minArch) &&
             com.abrah.nightmare.HexAnima.wants(com.abrah.nightmare.ModelCatalog.byId(gen1Model), caps)
 
+    /** ⭐ Open here through [gen2Model] alone, so only that model is offered it ([opensWith]). */
+    fun gen2RunsOn(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
+        gen2Model != null && caps.gen2 && !caps.supportsArch(minArch) &&
+            com.abrah.nightmare.ModelCatalog.byId(gen2Model)?.buildFor(caps) != null
+
     /**
      * ⚠⚠⚠ **An UNKNOWN chip is offered the flow.** Gating on
      * `arch < minArch` alone would hide FLUX and video from every phone no
@@ -426,7 +433,7 @@ data class Recipe(
 
     /** ⭐ The chip's half of [runsOnDevice]. */
     fun chipOpen(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
-        minArch == 0 || caps.supportsArch(floorOn(caps)) || !caps.known || gen1RunsOn(caps)
+        minArch == 0 || caps.supportsArch(floorOn(caps)) || !caps.known || gen1RunsOn(caps) || gen2RunsOn(caps)
 
     /** ⭐ Closed here for its models alone, though its chip floor counts this phone in ([com.abrah.nightmare.ModelSpec.closedOnSChip]). */
     fun closedOnSChip(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
@@ -458,6 +465,9 @@ data class Recipe(
  * from the type's LABEL, and `sd.clip_encode` is labelled `prompt`
  * (`LABEL_OVERRIDES`).
  */
+
+/** ⭐ Image edit's one model on an 8 Gen 2 ([Recipe.gen2Model]). */
+private const val FIBO_EDIT = "fibo2_edit_turbo"
 
 /** ⭐ What the two Advanced flows render with ([Recipe.models]): no SD 1.5 Swap model of ours runs on an 8 Gen 1, 7+ Gen 3 or 8s Gen 3; an import may. */
 private val SWAP_MODELS = { com.abrah.nightmare.ModelCatalog.all.filter { it.family == com.abrah.nightmare.Family.SD15_SWAP } }
@@ -506,6 +516,10 @@ fun Recipe.runsOn(spec: com.abrah.nightmare.ModelSpec): Boolean {
     if (wantsMask && spec.textOnlyOn(com.abrah.nightmare.DeviceProbe.caps())) return false
     return !wantsMask || com.abrah.nightmare.SdSampler.canInpaint(spec.family)
 }
+
+/** ⭐ [runsOn] and this phone: what Use and Swap flow offer [spec]. ⚠ Image edit on an 8 Gen 2 is Fibo's alone ([Recipe.gen2Model]). */
+fun Recipe.opensWith(spec: com.abrah.nightmare.ModelSpec, caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
+    runsOn(spec) && runsOnDevice(caps) && (spec.id == gen2Model || !gen2RunsOn(caps))
 
 /** ⭐ The flows a NON-checkpoint model opens — an upscaler, the video pair. */
 fun recipesWithId(vararg ids: String): List<Recipe> = RECIPES.filter { it.id in ids }
@@ -627,6 +641,7 @@ val RECIPES: List<Recipe> = listOf(
         ::fluxEditWorkflow,
         families = com.abrah.nightmare.Family.entries.filter { it.edit }.toSet(),
         minArch = com.abrah.nightmare.ModelCatalog.DIT_GGML_MIN_ARCH,
+        gen2Model = FIBO_EDIT,
         section = EDIT,
         labelRes = R.string.flow_flux_edit_name,
         aboutRes = R.string.flow_flux_edit_about,
@@ -957,9 +972,11 @@ fun img2imgWorkflow(): Workflow {
  */
 fun fluxEditWorkflow(): Workflow {
     val id = "edit"
+    // ⭐ On an 8 Gen 2 the flow opens for Fibo alone ([Recipe.gen2Model]).
+    val gen2 = RECIPES.first { it.id == "flux_edit" }.gen2RunsOn(com.abrah.nightmare.DeviceProbe.caps())
     // ⭐ The SELECTED model's family when it is an edit model (Qwen Image
     // opens a Qwen edit); FLUX.2 otherwise, the smaller and faster of the two.
-    val flux = SelectedModel.spec.family.takeIf { it.edit } ?: com.abrah.nightmare.Family.FLUX2
+    val flux = if (gen2) com.abrah.nightmare.Family.FIBO2 else SelectedModel.spec.family.takeIf { it.edit } ?: com.abrah.nightmare.Family.FLUX2
     return Workflow(
         Graph(
             listOf(
@@ -967,7 +984,7 @@ fun fluxEditWorkflow(): Workflow {
                 Node("image", "core.image", params = mapOf("uri" to "")),
                 Node(
                     id, samplerType(family = flux),
-                    params = h3EditSize(ctxKeyParams(want = flux)) + mapOf("seed" to "0"),
+                    params = h3EditSize(ctxKeyParams(want = flux)) + mapOf("seed" to "0") + (if (gen2) mapOf("model" to FIBO_EDIT) else emptyMap()),
                     inputs = sources("prompt" to "prompt", "image" to "image"),
                 ),
                 Node("output", "core.output", inputs = sources("media" to id)),

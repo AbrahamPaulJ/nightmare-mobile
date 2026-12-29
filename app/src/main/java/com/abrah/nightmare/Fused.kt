@@ -1697,6 +1697,8 @@ class SdSampler(
         // 1000x750 reached the engine at a size the grid never offers ([ModelCatalog.ditSnap]).
         val w = int("width").let { if (family.dit && inpaint) ModelCatalog.ditSnap(it, ModelCatalog.ditMax(family)) else it }
         val h = int("height").let { if (family.dit && inpaint) ModelCatalog.ditSnap(it, ModelCatalog.ditMax(family)) else it }
+        // ⚠ An inpaint is an edit too, and a masked render never reaches [runDit].
+        if (inpaint) refuseBigEdit(ctx, str("model"), w, h)
         // ⭐ MOSS-Image's layout prompt ([MossLayout], GitHub #77): the Layout tab's boxes with this prompt as their
         // caption, or a layout pasted into the prompt. ⚠ A layout that cannot compile stops the run with why, never
         // renders as if there were none.
@@ -2347,6 +2349,17 @@ class SdSampler(
         return InpaintPixels.lumaAlpha(bmp)
     }
 
+    /** ⚠ Stops an edit over what this phone's chip takes of [modelId] ([ModelCatalog.gen2EditMaxPixels]), with the most it takes. */
+    private fun refuseBigEdit(ctx: NodeCtx, modelId: String, w: Int, h: Int) {
+        val most = ModelCatalog.gen2EditMaxPixels(modelId) ?: return
+        if (w.toLong() * h <= most) return
+        val side = kotlin.math.sqrt(most.toDouble()).toInt()
+        throw IllegalStateException(
+            ctx.android?.getString(R.string.dit_edit_too_big_chip, w, h, side, side, DeviceProbe.chipName(DeviceProbe.caps().soc))
+                ?: "an edit at ${w}x$h is more than this model takes here (up to ${side}x$side pixels)"
+        )
+    }
+
     private suspend fun runDitMasked(
         ctx: NodeCtx,
         node: Node,
@@ -2739,6 +2752,7 @@ class SdSampler(
                     ?: "${w}x$h is more than this model renders (up to ${side}x$side pixels)"
             )
         }
+        if (photo != null || anyReference) refuseBigEdit(ctx, p["model"].orEmpty(), w, h)
         // ⚠ Kept for Match colours: the result is matched to the FRAMED picture it was made from,
         // as the SD path does. Matching the whole photo pulled a framed dark corner of a bright
         // photo toward the photo's brightness.

@@ -174,6 +174,14 @@ object ModelCatalog {
     // ⭐ H3 Image's by THIS phone's budget ([DitMemoryPlan.h3ImageMaxPixels]): 9.4 MP at v79's 4 GiB, ~5.9 MP at v75's 2.75.
     fun ditMaxPixels(family: Family?): Int? = if (family == Family.H3IMAGE) DitMemoryPlan.h3ImageMaxPixelsHere() else null
 
+    /**
+     * ⭐ The most Fibo 2.0 Edit Turbo EDITS on an 8 Gen 2, by Abraham's word (2026-12-29), or null for no limit: the S25 held to v73 mapped 2,065 MB
+     * at 1024x1024 under the 2.0 GiB budget, and at 960x1280 one segment asked for 2,187. ⚠ The built-in one alone ([Build.gen2Too]): an
+     * import keeps what it could do, and a picture from a prompt alone, and Krea 2, take every size.
+     */
+    fun gen2EditMaxPixels(modelId: String, caps: DeviceProbe.Caps = DeviceProbe.caps()): Int? =
+        if (caps.gen2 && modelId == "fibo2_edit_turbo") 1024 * 1024 else null
+
     /** ⭐ Does [w]x[h] fit [family]'s area ([ditMaxPixels])? */
     fun ditAreaFits(family: Family?, w: Int, h: Int): Boolean = ditMaxPixels(family)?.let { w.toLong() * h <= it } ?: true
 
@@ -1503,6 +1511,8 @@ object ModelCatalog {
         minArch: Int = DIT_GGML_MIN_ARCH,
         /** ⚠ See [Build.noFp16MinArch]. */
         noFp16MinArch: Int = 0,
+        /** ⚠ See [Build.gen2Too]. */
+        gen2Too: Boolean = false,
         /** ⚠ See [ModelSpec.partsFrom]. */
         partsFrom: String? = null,
         /** ⚠ See [ModelSpec.hexOnly]. */
@@ -1548,7 +1558,7 @@ object ModelCatalog {
         retired = retired,
         id = id,
         label = label,
-        builds = builds ?: listOf(Build(TIER_DIT, "", files.sumOf { it.bytes }, minArch, ditVtcmFloor(minArch), minRamBytes = minRamBytes, noFp16MinArch = noFp16MinArch)),
+        builds = builds ?: listOf(Build(TIER_DIT, "", files.sumOf { it.bytes }, minArch, ditVtcmFloor(minArch), minRamBytes = minRamBytes, noFp16MinArch = noFp16MinArch, gen2Too = gen2Too)),
         prompt = prompt,
         negative = "",
         family = family,
@@ -1614,8 +1624,8 @@ object ModelCatalog {
      * ⭐ v73 (8 Gen 2, 8s Gen 4, and the 8s Gen 3 under [DIT_V73_MIN_VTCM_MB]), ALPHA, for the
      * models that rendered right on the S25 forced to the v73 skel (`GGML_HEXAGON_ARCH=73`, the app's
      * below-v79 env plus `SWIGLU` on the CPU, `docs/DEVICES.md` §3b): Z-Image Turbo's Q4_0 build,
-     * FLUX.2 Klein 9B, Anima Turbo 1.1 (and Klein 4B's Q4_0, below). ⚠ NOT Krea 2 (the v73 skel faults in a matmul whose
-     * activation rows pass 64 KB), the Qwen Image 2.1 base (Turbo opened on the 8 Gen 2 and 7+ Gen 3, [QwenDecode], and on the 8s chips, [ModelSpec.qwenOnSChip]), Wan, imports or the
+     * FLUX.2 Klein 9B, Anima Turbo 1.1 (and Klein 4B's Q4_0, below). ⚠ NOT Krea 2 Turbo and Fibo 2.0 Edit Turbo, which open on the
+     * 8 Gen 2 alone ([Build.gen2Too]; Krea's 64 KB rows no longer fault, engine `dit/177` to `215`), the Qwen Image 2.1 base (Turbo opened on the 8 Gen 2 and 7+ Gen 3, [QwenDecode], and on the 8s chips, [ModelSpec.qwenOnSChip]), Wan, imports or the
      * edit flow (not run). Klein 4B's Q4_0 since 1.6.257: a tester's import of one rendered on a real 8s Gen 4.
      */
     const val DIT_V73_MIN_ARCH = 73
@@ -1832,6 +1842,8 @@ object ModelCatalog {
         // ⚠ 8 GB phones stay out: never run there.
         dit(
             "krea2_turbo", "Krea 2 Turbo", Family.KREA2, KREA2, steps = 8,
+            // ⭐ The 8 Gen 2, experimental: the S25 held to v73, 1024² 8 steps, 190 s against 131, clean (33 dB to v79's), 2026-12-29.
+            gen2Too = true,
             ownDitParts = true,
             minRamBytes = Prefs.RAM_12GB_CLASS_BYTES,
             files = listOf(
@@ -2093,6 +2105,8 @@ object ModelCatalog {
         // is installed ([ModelSpec.partsFrom]), as FLUX.3's are. Sizes read off the files 2026-10-27.
         dit(
             "fibo2_edit_turbo", "Fibo 2.0 Edit Turbo", Family.FIBO2, KREA2, steps = 4,
+            // ⭐ The 8 Gen 2, experimental: the S25 held to v73, 1024² 4 steps, 106 s and an edit in 254, against 66 and 184; both clean, 2026-12-29.
+            gen2Too = true,
             ownDitParts = true,
             partsFrom = "krea2_turbo",
             minRamBytes = Prefs.RAM_12GB_CLASS_BYTES,

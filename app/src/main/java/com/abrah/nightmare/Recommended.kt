@@ -1,6 +1,7 @@
 package com.abrah.nightmare
 
 import androidx.annotation.StringRes
+import com.abrah.nightmare.canvas.opensWith
 
 /**
  * ⭐⭐ The Recommended section of Models, All (the user, 2026-12-22: "a showcase of the best among each of the families"),
@@ -27,7 +28,7 @@ object Recommended {
      */
     @StringRes
     fun whatOf(pick: Pick, caps: DeviceProbe.Caps = DeviceProbe.caps()): Int =
-        if (pick.role == Role.EDIT && !com.abrah.nightmare.canvas.RECIPES.first { it.id == "flux_edit" }.runsOnDevice(caps)) {
+        if (pick.role == Role.EDIT && !com.abrah.nightmare.canvas.RECIPES.first { it.id == "flux_edit" }.opensWith(pick.spec, caps)) {
             R.string.rec_what_quick
         } else pick.role.what
 

@@ -977,7 +977,7 @@
     <string name="flow_swap_i2i_name">이미지 투 이미지: LoRA, ControlNet, IP-Adapter</string>
     <string name="flow_swap_i2i_about">Swap 모델이 사진을 다시 상상하며, 같은 세 가지를 씁니다. ControlNet은 다른 그림을 주지 않으면 사진 자체를 읽습니다.</string>
     <string name="flow_flux_edit_name">이미지 편집</string>
-    <string name="flow_flux_edit_about">사진에서 바꿀 점을 글로 적으세요: “겨울로 바꿔 줘”, “자동차를 지워 줘”. Snapdragon 8 Gen 3 이상에서 쓸 수 있습니다.</string>
+    <string name="flow_flux_edit_about">사진에서 바꿀 점을 글로 적으세요: “겨울로 바꿔 줘”, “자동차를 지워 줘”. Snapdragon 8 Gen 3 이상에서 쓸 수 있습니다. 8 Gen 2에서는 Fibo 2.0 Edit만 됩니다.</string>
     <string name="flow_remove_bg_name">배경 제거</string>
     <string name="flow_remove_bg_about">사진의 배경을 투명하게 만들어 PNG로 저장합니다. 머리카락과 부드러운 가장자리는 부드럽게 남습니다. 어떤 폰에서도 되고, 8 Elite에서는 몇 초면 됩니다.</string>
     <string name="flow_snapref_name">그림 한 장으로 인물 만들기</string>
@@ -1807,6 +1807,7 @@
     <string name="chip_temps">칩 온도 표시</string>
     <string name="chip_temps_hint">RAM 줄에 배터리 대신 CPU, GPU, NPU(각각 가장 뜨거운 센서)를 표시합니다. 발열 경고는 여전히 배터리를 따릅니다.</string>
     <string name="dit_area_too_big">%1$dx%2$d은(는) 이 모델이 폰에서 렌더할 수 있는 양보다 많습니다. 아무 모양이나 %3$dx%4$d 픽셀 이하로 유지하세요: 3840x2160(4K)은 됩니다.</string>
+    <string name="dit_edit_too_big_chip">%1$dx%2$d 편집은 이 모델이 %5$s에서 처리할 수 있는 양보다 많습니다. 아무 모양이나 %3$dx%4$d 픽셀 이하로 유지하세요.</string>
     <string name="full_log">전체 로그</string>
     <string name="filter_title">콘텐츠 필터</string>
     <string name="filter_switch">누드 필터</string>

@@ -996,7 +996,7 @@
     <string name="flow_swap_i2i_name">Изображение в изображение: LoRA, ControlNet, IP-Adapter</string>
     <string name="flow_swap_i2i_about">Фотография перерисовывается моделью Swap с теми же тремя возможностями. ControlNet читает саму фотографию, если не дать ему другое изображение.</string>
     <string name="flow_flux_edit_name">Редактирование изображения</string>
-    <string name="flow_flux_edit_about">Напишите, что изменить на фотографии: «сделай зиму», «убери машину». Snapdragon 8 Gen 3 или новее.</string>
+    <string name="flow_flux_edit_about">Напишите, что изменить на фотографии: «сделай зиму», «убери машину». Snapdragon 8 Gen 3 или новее; на 8 Gen 2 только Fibo 2.0 Edit.</string>
     <string name="flow_remove_bg_name">Удалить фон</string>
     <string name="flow_remove_bg_about">Фотография с прозрачным фоном, сохраняется как PNG. Волосы и мягкие края остаются мягкими. Работает на любом телефоне, на 8 Elite за несколько секунд.</string>
     <string name="flow_snapref_name">Персонаж по одной картинке</string>
@@ -1844,6 +1844,7 @@
     <string name="chip_temps">Температура чипа</string>
     <string name="chip_temps_hint">В строке ОЗУ показываются CPU, GPU и NPU (самый горячий датчик каждого) вместо аккумулятора. Предупреждения о нагреве по-прежнему следят за аккумулятором.</string>
     <string name="dit_area_too_big">%1$dx%2$d больше, чем эта модель может отрисовать на телефоне. Не больше %3$dx%4$d пикселей, в любой пропорции: 3840x2160 (4K) подходит.</string>
+    <string name="dit_edit_too_big_chip">Правка %1$dx%2$d больше, чем эта модель выполняет на %5$s. Не больше %3$dx%4$d пикселей, в любой пропорции.</string>
     <string name="full_log">Полный журнал</string>
     <string name="filter_title">Фильтр контента</string>
     <string name="filter_switch">Фильтровать наготу</string>

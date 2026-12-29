@@ -992,7 +992,7 @@
 <string name="flow_swap_i2i_name">画像から画像: LoRA、ControlNet、IP-Adapter</string>
 <string name="flow_swap_i2i_about">Swap モデルで写真を描き直します。同じ3つが使えます。ControlNet は、別の画像を与えない限り写真自体を読みます。</string>
 <string name="flow_flux_edit_name">画像編集</string>
-<string name="flow_flux_edit_about">写真のどこを変えるかを言葉で伝えます：「冬にして」「車を消して」。Snapdragon 8 Gen 3 以降で使えます。</string>
+<string name="flow_flux_edit_about">写真のどこを変えるかを言葉で伝えます：「冬にして」「車を消して」。Snapdragon 8 Gen 3 以降で使えます。8 Gen 2 では Fibo 2.0 Edit のみです。</string>
 <string name="flow_remove_bg_name">背景を削除</string>
 <string name="flow_remove_bg_about">写真の背景を透明にして PNG で保存します。髪や柔らかい輪郭はそのまま柔らかく残ります。どのスマホでも使え、8 Elite なら数秒です。</string>
 <string name="flow_snapref_name">1枚の画像からキャラクター</string>
@@ -1828,6 +1828,7 @@
 <string name="chip_temps">チップの温度を表示</string>
 <string name="chip_temps_hint">RAM の行には、バッテリーの代わりに CPU、GPU、NPU（それぞれ最も熱いセンサー）が表示されます。発熱の警告は引き続きバッテリーに従います。</string>
 <string name="dit_area_too_big">%1$dx%2$d は、このモデルが端末でレンダリングできる大きさを超えています。形は自由ですが、合計 %3$dx%4$d ピクセル以内にしてください：3840x2160（4K）なら収まります。</string>
+<string name="dit_edit_too_big_chip">%1$dx%2$d の編集は、このモデルが %5$s で処理できる大きさを超えています。形は自由ですが、合計 %3$dx%4$d ピクセル以内にしてください。</string>
     <string name="full_log">ログ全体</string>
     <string name="filter_title">コンテンツフィルター</string>
     <string name="filter_switch">ヌードをフィルター</string>

@@ -401,6 +401,11 @@ data class Build(
      * 8 Gen 2 was measured too, and their own floor is v73 now. The SD 1.5 Swap models' 8s Gen 4 builds use it.
      */
     val noFp16MinArch: Int = 0,
+    /**
+     * ⭐ Opens on the 8 Gen 2 too, under [minArch] ([DeviceProbe.Caps.gen2]), while its fp16 unit is right: Krea 2 Turbo and Fibo 2.0 Edit
+     * Turbo, experimental there ([ModelSpec.v73ExperimentalOn]). ⚠ By name, so [minArch] stays v75: no other v73 chip was measured.
+     */
+    val gen2Too: Boolean = false,
     /** ⭐ A context compiled for a chip with fp16, which a [DeviceProbe.NO_FP16_SOCS] chip refuses at load (GitHub #168): never offered there. */
     val needsFp16: Boolean = false,
     /** ⭐ The build of the chips whose 16-bit unit is wrong ([DeviceProbe.DIT_FP16_WRONG_SOCS]) and of no other: Qwen Image 2.1 Turbo with its small decoder. */
@@ -414,7 +419,10 @@ data class Build(
     val archiveBase: String? = null,
 ) {
     fun runsOn(caps: DeviceProbe.Caps): Boolean =
-        (!fp16WrongOnly || caps.ditFp16Wrong) && ((caps.supportsArch(minArch) && caps.vtcmMb >= minVtcmMb && !(needsFp16 && caps.noNpuFp16)) || noFp16RunsOn(caps)) && ramOk(caps)
+        (!fp16WrongOnly || caps.ditFp16Wrong) && ((caps.supportsArch(minArch) && caps.vtcmMb >= minVtcmMb && !(needsFp16 && caps.noNpuFp16)) || noFp16RunsOn(caps) || gen2RunsOn(caps)) && ramOk(caps)
+
+    /** ⚠ See [gen2Too]. */
+    fun gen2RunsOn(caps: DeviceProbe.Caps): Boolean = gen2Too && caps.gen2 && !caps.ditNoHmx
 
     /** ⚠ See [noFp16MinArch]. ⚠ The build's own VTCM floor counts: the 8s Gen 3 has 4 MB, and an 8 MB context cannot load there. */
     fun noFp16RunsOn(caps: DeviceProbe.Caps): Boolean =
@@ -761,9 +769,11 @@ data class ModelSpec(
      * ⭐ Built-in MOSS, Qwen Image 2.1 Turbo, Wan 2.2 Turbo and Fun Control on the 8 Gen 2 and 7+ Gen 3: offered, and said to be experimental. Measured on
      * the S25 held to v73 with their 2.0 GiB budget, not on a real one. ⚠ Not the 8s chips and the 7 Gen 4 (their note is the 8-bit mode's), nor a phone whose fp16 failed:
      * that one takes the 8s chips' route ([int8VideoOn]), with their note and their full size (`WanVideoNode.turboOn`).
+     * ⭐ Krea 2 Turbo and Fibo 2.0 Edit Turbo on the 8 Gen 2 alone ([Build.gen2Too]), Fibo's edit up to 1024x1024 ([ModelCatalog.gen2EditMaxPixels]).
      */
     fun v73ExperimentalOn(caps: DeviceProbe.Caps): Boolean =
-        ((family == Family.MOSS && !isCustom) || id in ModelCatalog.INT8_VIDEO_IDS || id in DitRoute.INT8_MODELS) && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && !caps.ditNoHmx
+        ((family == Family.MOSS && !isCustom) || id in ModelCatalog.INT8_VIDEO_IDS || id in DitRoute.INT8_MODELS || builds.any { it.gen2RunsOn(caps) }) &&
+            caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && !caps.ditNoHmx
 
     /**
      * ⭐ Wan on the 8 Gen 2 and 7+ Gen 3 runs its products in INT8 beside a right fp16 HMX, until this phone's int8 self-test fails:
