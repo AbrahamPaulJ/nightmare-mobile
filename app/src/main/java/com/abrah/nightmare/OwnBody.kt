@@ -226,13 +226,16 @@ object OwnBody {
             val made = FinishNow.aside(stopAfter(steps)) {
                 draw(prompt(prompt), seedOf(p["seed"]) + t * NEXT_SEED, steps) { ctx.onProgress(it.copy(preview = null, previewFormat = null, phase = DRAWING)) }
             }
-            currentCoroutineContext().ensureActive()
-            ctx.say(ctx.text(R.string.run_body_measuring, "measuring the body"))
-            val scope = currentCoroutineContext()
-            val reading = withContext(Dispatchers.Default) {
-                read(app, made) { step -> scope.ensureActive(); ctx.onProgress(Ops.Progress(step, 3, 0L, phase = MEASURING)) }
+            val reading = try {
+                currentCoroutineContext().ensureActive()
+                ctx.say(ctx.text(R.string.run_body_measuring, "measuring the body"))
+                val scope = currentCoroutineContext()
+                withContext(Dispatchers.Default) {
+                    read(app, made) { step -> scope.ensureActive(); ctx.onProgress(Ops.Progress(step, 3, 0L, phase = MEASURING)) }
+                }
+            } finally {
+                made.recycle()
             }
-            made.recycle()
             // ⚠ A tool that would not open is not the drawing's fault: another seed changes nothing, and the next Run may try again.
             if (reading == null) { ctx.dontCache(); plainFigure(ctx); return null }
             val body = reading.share?.takeIf { reading.ok }?.let { withContext(Dispatchers.Default) { BodyShape.of(it, reading.cloth) } }

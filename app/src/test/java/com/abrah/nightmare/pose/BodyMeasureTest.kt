@@ -14,9 +14,10 @@ import kotlin.math.abs
 
 /**
  * How near a factor must be to the Python's. ⚠ An arm is so thin that one pixel of the figure's outline is .03 of its width, and the Python itself goes
- * from 1.777 to 1.807 for shares that differ by one in 10 000 (measured on the long coat). The shares have their own, narrow limit.
+ * from 1.777 to 1.807 for shares that differ by one in 10 000 (measured on the long coat), and on a broad person's forearm from 1.946 to 1.992. The shares
+ * have their own, narrow limit.
  */
-internal fun factorLimit(p: Part) = if (p == Part.UPPER_ARM_R || p == Part.FOREARM_R || p.muscle) .035 else .02
+internal fun factorLimit(p: Part) = if (p == Part.UPPER_ARM_R || p == Part.FOREARM_R) .05 else if (p.muscle) .035 else .02
 
 /**
  * ⚠ A limb has a muscle from 1.1 times its width on, and an arm's width moves by [factorLimit]: at that edge one side has the muscle and the other a straight
@@ -234,6 +235,37 @@ class BodyMeasureTest {
         }
         assertTrue("capes compared: $compared", compared.get() > 0)
         assertTrue("people tried: $tried", tried.get() > 0)
+    }
+
+    /** ⚠ A bag before both thighs of a broad person was read as their thighs, 2.6 where 1.7 was right; and one narrower than the legs hides nothing (2026-12-29). */
+    @Test
+    fun `a bag before both thighs is no thigh`() {
+        var wide = 0; var narrow = 0; var control = 0
+        for (o in v.getJSONArray("people").objects()) {
+            val w = o.getInt("w"); val h = o.getInt("h"); val g = o.getInt("grid")
+            val p = o.getJSONArray("points").let { a -> FloatArray(a.length()) { a.getDouble(it).toFloat() } }
+            val person = mask(o.getJSONArray("mask"), w * h)
+            fun x(i: Int) = p[i * 3]
+            fun y(i: Int) = p[i * 3 + 1]
+            val tall = ((y(11) + y(12)) / 2 - (y(5) + y(6)) / 2) / .32f
+            val xs = listOf(x(11), x(12), x(13), x(14)); val top = (y(11) + y(12)) / 2; val knee = (y(13) + y(14)) / 2
+            /** Trousers all over; a bag this much [past] the bones, called [what] by the clothes reader. */
+            fun thigh(past: Float?, what: Int = 16): Double? {
+                fun bag(px: Int, py: Int) = past != null && px > xs.min() - past * tall && px < xs.max() + past * tall && py > top + .1f * (knee - top) && py < top + .95f * (knee - top)
+                val a = FloatArray(18 * g * g)
+                for (i in 0 until g * g) {
+                    val px = (i % g * 2 + 1) * w / (2 * g); val py = (i / g * 2 + 1) * h / (2 * g)
+                    a[(if (bag(px, py)) what else if (person[py * w + px]) 6 else 0) * g * g + i] = 1f
+                }
+                return BodyMeasure.read(p, BooleanArray(w * h) { person[it] || bag(it % w, it / w) }, w, h, BodyMeasure.Labels(a, g, g, w, h)).takeIf { it.ok }?.share?.get(Part.THIGH_R.ordinal)
+            }
+            val plain = thigh(null)?.takeIf { !it.isNaN() } ?: continue
+            val past = (plain + .035).toFloat()
+            thigh(past)?.let { wide++; assertTrue("${o.optString("name")}: $it behind a wide bag, $plain without", it.isNaN() || it < 1.05 * plain) }
+            if (plain > .05) thigh(.01f)?.let { narrow++; assertEquals("${o.optString("name")}: a narrow bag", plain, it, .04 * plain) }
+            thigh(past, what = 0)?.let { if (it > 1.1 * plain) control++ }
+        }
+        assertTrue("wide bags $wide, narrow $narrow, too thick when it is not known as a bag: $control", wide > 0 && narrow > 0 && control > 0)
     }
 
     /** ⚠ His arms gave his hidden hips their width (1.8), and the figure shrank until it fitted the picture. */

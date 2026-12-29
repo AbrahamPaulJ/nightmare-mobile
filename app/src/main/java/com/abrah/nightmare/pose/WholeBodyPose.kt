@@ -198,12 +198,14 @@ object WholeBodyPose {
     fun people(context: Context, picture: Bitmap): List<OpenPoseRender.Pose>? =
         read(context, picture)?.map { OpenPoseRender.bodyOf(it, picture.width, picture.height) }
 
-    /** ⭐ The 133 points of the largest person in [picture], for [BodyReader]; with nobody found the whole picture is read. ⚠ Blocking. */
-    fun largest(context: Context, picture: Bitmap): FloatArray? {
+    /** ⭐ The 133 points of the largest person in [picture], for [BodyReader]; with nobody found the whole picture is read. ⚠ Blocking; [check] may throw to stop it between two passes. */
+    fun largest(context: Context, picture: Bitmap, check: () -> Unit = {}): FloatArray? {
         idle.begin()
         try {
             val f = finder(context) ?: return null
+            check()
             val box = PersonFinder.find(f, picture).maxByOrNull { (it.box[2] - it.box[0]) * (it.box[3] - it.box[1]) }?.box
+            check()
             return points(context, picture, box ?: floatArrayOf(0f, 0f, picture.width.toFloat(), picture.height.toFloat()))
         } finally {
             idle.end()
