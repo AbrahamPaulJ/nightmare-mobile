@@ -1226,7 +1226,7 @@ fun HarnessScreen(
         return
     }
 
-    com.abrah.nightmare.ui.PullDownSheet(onDismiss = { vm.setCanvasVisible(true) }, onMenu = { drawerOpen = true }, overlay = sidebar) {
+    com.abrah.nightmare.ui.PullDownSheet(onDismiss = { vm.setCanvasVisible(true) }, onMenu = { drawerOpen = true }, overlay = sidebar, listToBar = true) {
 
         // ⚠⚠ **Settings is one page now** — Community and Diagnostics (the op
         // harness) were removed 2026-09-19, at the user's ask: a pack still loads

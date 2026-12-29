@@ -273,7 +273,8 @@ fun SettingsScreen(
         // button was the last thing on the page and sat under the gesture bar.
         // ⚠ `fillMaxSize` is also the FIXED height a tabbed sheet needs
         // (`docs/UI.md` §8.11): each page scrolls, the sheet does not resize.
-        modifier.fillMaxSize().navigationBarsPadding().padding(16.dp),
+        // ⚠ No room of its own at the foot: each page pads its end by [LocalSheetTail], as the Models and Results lists do.
+        modifier.fillMaxSize().navigationBarsPadding().padding(start = 16.dp, top = 16.dp, end = 16.dp),
     ) {
         // ⚠ No ✕: Settings is a pull-down sheet since 2026-09-26 ([PullDownSheet]).
         // ⭐ No ☰ of its own — the main bar's, in the sheet's gap, is the one (2026-10-10).
@@ -287,7 +288,7 @@ fun SettingsScreen(
         // ⭐ Named so a deep link ([SettingsFocus]) can scroll its section to the top.
         val pageScroll = rememberScrollState()
         Column(
-            Modifier.fillMaxSize().verticalScroll(pageScroll).padding(top = 6.dp, bottom = 16.dp),
+            Modifier.fillMaxSize().verticalScroll(pageScroll).padding(top = 6.dp, bottom = maxOf(16.dp, LocalSheetTail.current)),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
         when (pages[index]) {
@@ -373,7 +374,7 @@ fun SettingsScreen(
                     }
                 }
         }
-        Page.PROMPTS -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Page.PROMPTS -> Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (tags != null) {
                 TagDictionaryCard(tags, tagProgress, onTagsEnabled, onDownloadTags, onCancelTags, onImportTags) { deletingTags = it }
             }
@@ -382,12 +383,9 @@ fun SettingsScreen(
                 // button (`docs/TRANSLATE.md`) — the SAME [ToolCard] the Models
                 // tab's Tools page draws, so a download here has its size, bar and
                 // Cancel (`docs/UI.md` §8.2).
-                Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingsCard {
                     // ⚠ The two cards say nothing of their own: what they are is here, once.
-                    NameWithInfo(
-                        stringResource(R.string.translation_title), stringResource(R.string.translation_note) + " " + stringResource(R.string.translate_about),
-                        style = MaterialTheme.typography.labelLarge,
-                    )
+                    SectionHeading(stringResource(R.string.translation_title), stringResource(R.string.translation_note) + " " + stringResource(R.string.translate_about))
                     for ((source, row) in translateRows.orEmpty()) {
                         ToolCard(
                             row, installing, { onInstallTranslation(source) }, onCancelInstall,
@@ -399,7 +397,7 @@ fun SettingsScreen(
             // ⭐⭐ Embeddings — import / list / delete. ⚠ Null hides the
             // section, same convention as every optional slot on this page.
             if (onImportEmbedding != null) {
-                Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ImportCallout(
                         title = stringResource(R.string.embeddings_title),
                         body = stringResource(R.string.embeddings_body),
@@ -436,18 +434,15 @@ fun SettingsScreen(
                 }
             }
         }
-        Page.MODELS -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Page.MODELS -> Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // ⭐⭐⭐ **Where models live** ([com.abrah.nightmare.ModelStorage]) —
             // the user's ask, 2026-09-26: a folder a file picker can reach.
             // ⚠ Radios, the SAME [SourceRow] the download source below uses:
             // two places, one of them chosen.
             // ⚠⚠ All files access is asked only when `Download/` is PICKED,
             // never on opening this page — *"some users would be wary"*.
-            Column(
-                Modifier.fillMaxWidth().padding(top = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                NameWithInfo(stringResource(R.string.models_folder), stringResource(R.string.models_folder_note), style = MaterialTheme.typography.labelLarge)
+            SettingsCard {
+                SectionHeading(stringResource(R.string.models_folder), stringResource(R.string.models_folder_note))
                 val inDownload = modelsPlace == com.abrah.nightmare.ModelStorage.Place.DOWNLOAD
                 SourceRow(
                     label = stringResource(R.string.models_folder_app),
@@ -517,11 +512,8 @@ fun SettingsScreen(
             // checkpoint, the upscalers, the segmenter and the video weights at
             // once, and deliberately does NOT cover the DiT engine, which comes
             // from a GitHub release.
-            Column(
-                Modifier.fillMaxWidth().padding(top = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                NameWithInfo(stringResource(R.string.download_source), stringResource(R.string.download_source_note), style = MaterialTheme.typography.labelLarge)
+            SettingsCard {
+                SectionHeading(stringResource(R.string.download_source), stringResource(R.string.download_source_note))
                 // ⚠ Radios, not chips: the custom row owns a text field, which
                 // no chip can hold. Same three-way shape as the theme above.
                 val base = downloadBase
@@ -601,13 +593,11 @@ fun SettingsScreen(
                     pageScroll.scrollTo(y)
                     onFocusShown()
                 }
-                Column(
-                    Modifier.fillMaxWidth().padding(top = 16.dp)
-                        // The Models column starts at the scroll content's top, so its y is the scroll offset.
-                        .onGloballyPositioned { civitaiY = it.positionInParent().y.toInt() },
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                SettingsCard(
+                    // The Models column starts at the scroll content's top, so its y is the scroll offset.
+                    Modifier.onGloballyPositioned { civitaiY = it.positionInParent().y.toInt() },
                 ) {
-                    NameWithInfo(stringResource(R.string.lb_civitai_title), stringResource(R.string.lb_civitai_note), style = MaterialTheme.typography.labelLarge)
+                    SectionHeading(stringResource(R.string.lb_civitai_title), stringResource(R.string.lb_civitai_note))
                     CivitaiKeyField(civitaiKey, onCivitaiKey)
                     com.abrah.nightmare.canvas.BoolKnobRow(
                         stringResource(R.string.lb_mature), stringResource(R.string.lb_mature_hint),
@@ -624,7 +614,7 @@ fun SettingsScreen(
             // comes here for: it is picked on a node, so the picker sends them
             // here by name. An embedding is named in a prompt and needs no trip.
             if (onImportLora != null) {
-                Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ImportCallout(
                         title = stringResource(R.string.loras_title),
                         body = stringResource(R.string.loras_body),
@@ -792,21 +782,15 @@ fun SettingsScreen(
                     }
                 }
         }
-        Page.ADVANCED -> Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Page.ADVANCED -> Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (api != null) ApiSection(api, onApi, onRegenerateApiToken, onApiCors, onAllowLan)
             // ⭐⭐ **Clean temp files** — ported from upstream at the user's ask,
             // 2026-09-20. ⚠⚠ It SCANS first and shows the total, because the
             // honest question is "delete 3.4 GB?" and not "delete some files?".
             // ⚠ What it will and will not touch is [TempCleaner]'s whole
             // doc comment; the short version is in the confirm.
-            Column(
-                Modifier.fillMaxWidth().padding(top = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    stringResource(R.string.clean_temp_title),
-                    style = MaterialTheme.typography.labelLarge,
-                )
+            SettingsCard {
+                SectionHeading(stringResource(R.string.clean_temp_title))
                 Text(
                     stringResource(R.string.clean_temp_body),
                     style = NoteTextStyle,
@@ -836,7 +820,7 @@ fun SettingsScreen(
                 }
             }
             // ⭐⭐ **Free space** (`docs/ALPHA.md` §2, TG-023): the one place it is ([FreeSpaceSection]).
-            FreeSpaceSection(busy = installing, onFree = onCleanDuplicates, modifier = Modifier.padding(top = 16.dp))
+            FreeSpaceSection(busy = installing, onFree = onCleanDuplicates)
         }
         }
         }
@@ -970,6 +954,18 @@ private fun SourceRow(
     // ⚠ Under the row, full width: a URL field beside a radio is unreadable
     // at phone width, which is the only width there is.
     if (selected) content?.invoke()
+}
+
+/**
+ * ⭐ A group of settings on a [StudioCard], its words in the page's own colour. ⚠ The card's Surface makes everything in it
+ * [androidx.compose.material3.ColorScheme.onSurfaceVariant], so the names turned as grey as the notes under them.
+ */
+@Composable
+internal fun SettingsCard(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    StudioCard(modifier) {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides ink) { content() }
+    }
 }
 
 /** ⭐ A Settings section another screen links to: Settings opens on its [page], scrolled to it. */
@@ -1230,8 +1226,8 @@ internal fun UpscalerChoiceSection(
     rows: List<UpscalerRow>,
     onChoose: (com.abrah.nightmare.UpscaleSlot, String) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        NameWithInfo(stringResource(R.string.upscaler_choice_title), stringResource(R.string.upscaler_choice_note), style = MaterialTheme.typography.labelLarge)
+    SettingsCard {
+        SectionHeading(stringResource(R.string.upscaler_choice_title), stringResource(R.string.upscaler_choice_note))
         // ⭐ Realistic first, as the user names them ("Realistic and Anime").
         for (slot in listOf(com.abrah.nightmare.UpscaleSlot.REALISTIC, com.abrah.nightmare.UpscaleSlot.ANIME)) {
             val options = upscalerChoiceOptions(slot, rows)
