@@ -46,6 +46,9 @@ open class CanvasScreenshotTest {
 
     private val GOLDEN_VERSION = "0.0.0"
 
+    @org.junit.Before
+    fun firstModel() = com.abrah.nightmare.FastIdle.firstModel()
+
     private fun shoot(name: String, body: @Composable () -> Unit) {
         drawGolden(filePath = com.abrah.nightmare.goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) { body() }

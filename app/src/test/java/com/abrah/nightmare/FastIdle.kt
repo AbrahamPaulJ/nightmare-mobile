@@ -73,6 +73,9 @@ class FastIdle : ExternalResource() {
         val last = ResultsFullscreenTest::class.java.name
         if (testClass == last) System.setProperty(LAST_RAN, "yes")
         else check(System.getProperty(LAST_RAN) == null) { "$testClass runs after $last in one JVM: that class must be the last" }
+        // ⚠⚠ The model an earlier class of this JVM chose ([SelectedModel] is one per process): `SecondPictureTest` left Anima, and
+        // `NarrowPhoneTest`, next in that JVM, drew an Anima flow (2026-12-29). Read again as at the app's start: nothing stored, so SD 1.5.
+        firstModel()
         // ⚠⚠ A class's FIRST test gets [COLD_SECONDS] (2026-11-04): its first composition loads and JITs a whole screen
         // (ModelsScreen, ResultsScreen, HarnessScreen), and on a loaded PC that alone passed 5 s: the first test of
         // ResultsFullscreen, ResultsDelete and VideoDeleteConfirm failed "did not get idle" while the class's next
@@ -109,6 +112,13 @@ class FastIdle : ExternalResource() {
 
         /** ⚠ The first test of each class: a cold screen's first composition, not a leak ([before]). */
         const val COLD_SECONDS = 30L
+
+        /** The model a fresh start has, whatever an earlier class chose. For a class without this rule that draws a flow. */
+        internal fun firstModel() {
+            if (SelectedModel.id != V1_MODEL || SelectedModel.res != ModelCatalog.SD15_NPU_RES) {
+                SelectedModel.load(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+            }
+        }
 
         /** ⚠ JVM-wide: the classes whose first test has run (test JVMs are recycled every 30 classes). */
         private val warmed: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
