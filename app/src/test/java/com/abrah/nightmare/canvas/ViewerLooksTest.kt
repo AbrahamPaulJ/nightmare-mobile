@@ -28,6 +28,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -94,7 +95,11 @@ class ViewerLooksTest {
         post.sync("out")
     }
 
-    private fun looks(n: Int) = rule.waitUntil(5_000) { post.of("out")?.items?.size == n && post.upscalingNode == null }
+    /**
+     * ⚠ And the job that made it is OVER. The app does all of this on one thread; here a look lands on a worker thread, and its
+     * list is there a moment before its picture: a viewer opened in between was closed again by the canvas that thread wrote.
+     */
+    private fun looks(n: Int) = rule.waitUntil(5_000) { scope.coroutineContext.job.children.none() && post.of("out")?.items?.size == n }
 
     private fun open() {
         phone.canvas = phone.canvas.copy(viewing = phone.canvas.previews.getValue("out").first, viewingNode = "out")
