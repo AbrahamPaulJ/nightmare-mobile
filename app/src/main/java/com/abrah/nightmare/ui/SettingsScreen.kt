@@ -274,15 +274,20 @@ fun SettingsScreen(
         // ⚠ `fillMaxSize` is also the FIXED height a tabbed sheet needs
         // (`docs/UI.md` §8.11): each page scrolls, the sheet does not resize.
         // ⚠ No room of its own at the foot: each page pads its end by [LocalSheetTail], as the Models and Results lists do.
-        modifier.fillMaxSize().navigationBarsPadding().padding(start = 16.dp, top = 16.dp, end = 16.dp),
+        modifier.fillMaxSize().navigationBarsPadding().padding(start = 16.dp, top = if (shortWindow()) 4.dp else 16.dp, end = 16.dp),
     ) {
         // ⚠ No ✕: Settings is a pull-down sheet since 2026-09-26 ([PullDownSheet]).
         // ⭐ No ☰ of its own — the main bar's, in the sheet's gap, is the one (2026-10-10).
-        ScreenHeader(stringResource(R.string.settings), onClose = null, onMenu = null)
+        // ⭐ Sideways the title is on the tabs' line: two lines of heads took half the window (2026-12-29).
+        val sideways = shortWindow()
+        if (!sideways) ScreenHeader(stringResource(R.string.settings), onClose = null, onMenu = null)
         SwipeTabs(
             labels = pages.map { stringResource(it.label) },
-            modifier = Modifier.weight(1f).padding(top = 8.dp),
+            modifier = Modifier.weight(1f).padding(top = if (sideways) 0.dp else 8.dp),
             fillHeight = true,
+            head = if (!sideways) null else SheetHead(lead = {
+                Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+            }),
             initialPage = focus?.let { f -> pages.indexOf(f.page).takeIf { it >= 0 } } ?: initialPage,
         ) { index ->
         // ⭐ Named so a deep link ([SettingsFocus]) can scroll its section to the top.

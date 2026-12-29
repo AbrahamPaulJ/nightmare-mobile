@@ -479,10 +479,18 @@ fun ResultsScreen(
 
         // ⭐⭐ ONE action row. While selecting it BECOMES the selection's row —
         // no second bar at the top (the user's call, 2026-09-17).
+        // ⭐ Sideways the right pane is half the window: the count, All and the way out get the filters' line, the icons this one.
+        val selectionHead: @Composable () -> Unit = { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.results_selected, selected.size), Modifier.weight(1f), style = NoteTextStyle, color = MaterialTheme.colorScheme.primary)
+            StudioTextButton(onClick = { onSelectAll(items.map { it.id }) }) { Text(stringResource(R.string.all)) }
+            HintIconButton(onClick = onClearSelection, hint = stringResource(R.string.results_cd_stop_selecting), modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Filled.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+            }
+        } }
         val controls: @Composable () -> Unit = { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val onSurface = MaterialTheme.colorScheme.onSurface
             if (selecting) {
-                Text(
+                if (!sideways) Text(
                     stringResource(R.string.results_selected, selected.size),
                     style = NoteTextStyle,
                     color = MaterialTheme.colorScheme.primary,
@@ -493,7 +501,7 @@ fun ResultsScreen(
                 // the controls away from the count.
                 val small = Modifier.weight(1f).height(40.dp)
                 // ⚠ A gap from the count: contained, its edge touched "3 selected".
-                StudioTextButton(onClick = { onSelectAll(items.map { it.id }) }, modifier = Modifier.padding(start = 8.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
+                if (!sideways) StudioTextButton(onClick = { onSelectAll(items.map { it.id }) }, modifier = Modifier.padding(start = 8.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
                     Text(stringResource(R.string.all))
                 }
                 // ⭐ Star the selection — no confirm, a star is one tap to undo.
@@ -538,7 +546,7 @@ fun ResultsScreen(
                 HintIconButton(onClick = { sharing = selected.toList() }, hint = stringResource(R.string.results_cd_share_selected), modifier = small) {
                     Icon(ShareIcon, contentDescription = null, tint = onSurface)
                 }
-                HintIconButton(onClick = onClearSelection, hint = stringResource(R.string.results_cd_stop_selecting), modifier = small) {
+                if (!sideways) HintIconButton(onClick = onClearSelection, hint = stringResource(R.string.results_cd_stop_selecting), modifier = small) {
                     Icon(Icons.Filled.Close, contentDescription = null, tint = onSurface)
                 }
             } else {
@@ -675,7 +683,7 @@ fun ResultsScreen(
         if (sideways) Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             frame(Modifier.weight(1f).fillMaxHeight().padding(bottom = 4.dp))
             Column(Modifier.weight(1f).fillMaxHeight()) {
-                filterRow()
+                if (selecting) selectionHead() else filterRow()
                 controls()
                 thumbs(Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp), true)
             }

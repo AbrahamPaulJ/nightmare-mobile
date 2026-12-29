@@ -98,7 +98,8 @@ fun WorkflowsScreen(
                 stringResource(R.string.flows_recommended),
                 stringResource(R.string.flows_saved),
             ),
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = if (LocalSheetHead.current != null) 0.dp else 8.dp),
+            head = LocalSheetHead.current,
         ) { page ->
             val words = longestWord(recipes.map { r -> r.labelRes?.let { stringResource(it) } ?: r.label })
             LazyColumn(

@@ -208,23 +208,29 @@ internal fun ObjectChooser(
             // with Auto mask on its chips pushed them off the bottom — where a
             // drag could not reach them, because the picture takes every drag for
             // the brush. Reported 2026-09-24.
-            Column(Modifier.fillMaxSize().padding(com.abrah.nightmare.ui.fullScreenDialogPadding()).padding(16.dp)) {
+            val sideways = com.abrah.nightmare.ui.shortWindow()
+            Column(Modifier.fillMaxSize().padding(com.abrah.nightmare.ui.fullScreenDialogPadding()).padding(horizontal = 16.dp, vertical = if (sideways) 8.dp else 16.dp)) {
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(stringResource(R.string.objects_choose), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        stringResource(R.string.objects_choose_hint),
-                        style = NoteTextStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    val head: @Composable () -> Unit = {
+                        Text(stringResource(R.string.objects_choose), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            stringResource(R.string.objects_choose_hint),
+                            style = NoteTextStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     val src = source
+                    if (!sideways || src == null) head()
                     when {
                         failed -> com.abrah.nightmare.ui.ErrorNotice(stringResource(R.string.objects_this_unreadable))
                         src == null -> Text(stringResource(R.string.objects_opening_photo), style = NoteTextStyle)
-                        else -> {
+                        // ⭐ Sideways the photo left, its tools right ([SideBySide]); [chrome]: the padding and the pinned buttons.
+                        else -> SideBySide(12.dp, stacked = false, chrome = 88.dp) {
                             val image = remember(src) { src.asImageBitmap() }
+                            if (sideways) head()
                             val shown = remember(mask, warmed, src) {
                                 MaskTaps.resolve(mask, pick = { t -> Parser.cachedPick(src, t) }, subject = { com.abrah.nightmare.segment.SubjectMatte.cached(null, src) }) { x, y ->
                                     Segmenter.cached(src, x, y)?.candidates
@@ -238,6 +244,7 @@ internal fun ObjectChooser(
                                 onStroke = { s ->
                                     mask = mask.plus(if (tool == MaskTool.ERASE) MaskOp.Erase(s) else MaskOp.Stroke(s))
                                 },
+                                modifier = Modifier.sideFrame(),
                                 onTap = { x, y ->
                                     if (!busy) {
                                         busy = true

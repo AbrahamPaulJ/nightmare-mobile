@@ -570,6 +570,11 @@ open class ModelsScreenshotTest {
     @Config(qualifiers = "w780dp-h360dp-xxhdpi")
     fun historySideways() = history(name = "history-landscape", selected = emptySet())
 
+    /** ⭐ …and choosing some: the count, All and the way out on the first line, the six icons on the second. */
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-xxhdpi")
+    fun historySidewaysSelecting() = history(name = "history-landscape-selecting", selected = setOf("r1", "r2", "r3"))
+
     /** ⭐ History — the big preview over the grid (DreamUI's layout, 2026-09-17). */
     @Test
     fun history() = history(name = "history", selected = emptySet())

@@ -104,7 +104,15 @@ fun LibraryScreen(
         ) {
             // ⭐⭐ Models and Flows as TWO CARDS at the top, the open one selected (the user, 2026-10-23: "go to Flows
             // from Models and vice versa, both cards on top and we can toggle"); each list's "+" after them.
-            if (tab != LibraryTab.RESULTS) Row(
+            // ⭐ Sideways they stand on the page's own line of pills ([LocalSheetHead]): two lines of heads took half the window.
+            val sideHead = if (!sideways || tab == LibraryTab.RESULTS) null else SheetHead(
+                lead = {
+                    LibraryToggleCard(null, stringResource(R.string.nav_models), tab == LibraryTab.MODELS, Modifier) { onTab(LibraryTab.MODELS) }
+                    LibraryToggleCard(null, stringResource(R.string.nav_flows), tab == LibraryTab.FLOWS, Modifier) { onTab(LibraryTab.FLOWS) }
+                },
+                trail = { if (tab == LibraryTab.MODELS) modelsAction?.invoke() else flowsAction?.invoke() },
+            )
+            if (sideHead != null) Unit else if (tab != LibraryTab.RESULTS) Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Space.s),
@@ -125,11 +133,13 @@ fun LibraryScreen(
                 trailing = { resultsAction?.invoke() },
             )
             // ⚠ The list scrolls only the list — the sheet is pulled by its bar ([keepScrollInside]).
-            Column(Modifier.fillMaxWidth().weight(1f).padding(top = if (sideways && tab == LibraryTab.RESULTS) 0.dp else 8.dp).keepScrollInside()) {
-                when (tab) {
-                    LibraryTab.MODELS -> models()
-                    LibraryTab.FLOWS -> flows()
-                    LibraryTab.RESULTS -> results()
+            Column(Modifier.fillMaxWidth().weight(1f).padding(top = if (sideways) 0.dp else 8.dp).keepScrollInside()) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalSheetHead provides sideHead) {
+                    when (tab) {
+                        LibraryTab.MODELS -> models()
+                        LibraryTab.FLOWS -> flows()
+                        LibraryTab.RESULTS -> results()
+                    }
                 }
             }
         }
@@ -222,12 +232,30 @@ fun LibraryScreen(
 /** ⭐ One of the Models / Flows cards at the top of the library sheet: [StudioCard], selected when it is open. */
 @Composable
 internal fun LibraryToggleCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    /** ⭐ Null: the small one of a phone held sideways, as wide as its word. */
+    icon: androidx.compose.ui.graphics.vector.ImageVector?,
     label: String,
     selected: Boolean,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
+    if (icon == null) {
+        Surface(
+            selected = selected, onClick = { if (!selected) onClick() }, modifier = modifier.height(48.dp).semantics { role = Role.Tab },
+            shape = RoundedCornerShape(Radius.card),
+            color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceVariant,
+            border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.outline),
+        ) {
+            androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 14.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                Text(
+                    label, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        return
+    }
     StudioCard(modifier, selected = selected, onClick = if (selected) null else onClick) {
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
             androidx.compose.material3.Icon(
@@ -333,6 +361,26 @@ fun BrandMark(modifier: Modifier = Modifier, version: String = "") {
     }
 }
 
+/** ⭐ What a sheet held sideways puts on its page's line of pills: [lead] before them, [trail] at the end ([HeadLine]). */
+class SheetHead(val lead: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit, val trail: (@Composable () -> Unit)? = null)
+
+/** ⭐ [LibraryScreen]'s, for the page inside it; null upright. ⚠ The page must draw it: it holds the way to the other list. */
+internal val LocalSheetHead = androidx.compose.runtime.compositionLocalOf<SheetHead?> { null }
+
+/** ⭐ A line of [pills], alone or with a [SheetHead] round it. The pills get what is left and scroll. */
+@Composable
+internal fun HeadLine(head: SheetHead?, pills: @Composable (Modifier) -> Unit) {
+    if (head == null) return pills(Modifier.fillMaxWidth())
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        head.lead(this)
+        pills(Modifier.weight(1f))
+        head.trail?.invoke()
+    }
+}
+
 /**
  * ⭐ A **pill** row over a swipeable pager, for a list that splits by family.
  *
@@ -381,6 +429,8 @@ fun SwipeTabs(
     dividerBefore: Int? = null,
     /** ⭐ Space before the first pill — the Nodes view's card lines its pills up with its fields. */
     edge: androidx.compose.ui.unit.Dp = 4.dp,
+    /** ⭐ What stands on the pills' own line, before and after them: a phone held sideways has no line to spare for a title. */
+    head: SheetHead? = null,
     page: @Composable (Int) -> Unit,
 ) {
     val state = rememberPagerState(initialPage = initialPage, pageCount = { labels.size })
@@ -415,9 +465,9 @@ fun SwipeTabs(
         // on the Upscalers and Video tabs, and as text that does not fit.
         // ⇒ One line, one weight whether selected or not (colour carries the
         // selection), and room to scroll instead of room to squeeze.
-        androidx.compose.foundation.lazy.LazyRow(
+        HeadLine(head) { pills -> androidx.compose.foundation.lazy.LazyRow(
             state = row,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = pills,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = edge),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -474,7 +524,7 @@ fun SwipeTabs(
                 }
                 }
             }
-        }
+        } }
         // ⚠⚠ **`key(i)`, or a page inherits the scroll of the one before it.**
         // A pager REUSES composition slots between pages, so the `LazyListState`
         // a `LazyColumn` remembers is handed to whichever page lands in that

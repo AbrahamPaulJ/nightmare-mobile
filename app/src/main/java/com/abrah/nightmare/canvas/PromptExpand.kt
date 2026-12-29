@@ -62,7 +62,7 @@ internal fun PromptExpandButton(label: String, text: String, onDone: (String) ->
 }
 
 @Composable
-private fun PromptFullScreen(label: String, text: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
+internal fun PromptFullScreen(label: String, text: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
     var value by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
     val focus = remember { FocusRequester() }
     Dialog(
@@ -75,16 +75,24 @@ private fun PromptFullScreen(label: String, text: String, onDone: (String) -> Un
                     .padding(horizontal = com.abrah.nightmare.ui.SCREEN_GUTTER, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(label, style = MaterialTheme.typography.titleLarge)
+                // ⭐ Sideways the buttons stand beside the title: with the keyboard up a line of their own left the text two lines.
+                val sideways = com.abrah.nightmare.ui.shortWindow()
+                val buttons: @Composable () -> Unit = {
+                    com.abrah.nightmare.ui.StudioOutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
+                    com.abrah.nightmare.ui.StudioButton(onClick = { onDone(value.text) }) { Text(stringResource(R.string.prompt_expand_done)) }
+                }
+                if (sideways) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    buttons()
+                } else Text(label, style = MaterialTheme.typography.titleLarge)
                 StudioTextField(
                     value = value,
                     onValueChange = { value = it },
                     modifier = Modifier.weight(1f).fillMaxWidth().focusRequester(focus),
                 )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!sideways) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Spacer(Modifier.weight(1f))
-                    com.abrah.nightmare.ui.StudioOutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
-                    com.abrah.nightmare.ui.StudioButton(onClick = { onDone(value.text) }) { Text(stringResource(R.string.prompt_expand_done)) }
+                    buttons()
                 }
             }
         }

@@ -1314,8 +1314,13 @@ internal fun NodeInspectorBody(
             } else Modifier),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // ⭐ Sideways in the Default view a line with the name alone is not drawn: the lit pill over the page says it, and on a small
+        // phone it left the prompt one line. A sampler's and a picture's hold their icons, so they stay.
+        val nameOnly = !nodeActions && com.abrah.nightmare.ui.shortWindow() && renaming == null && node.type != "core.image" &&
+            node.type !in com.abrah.nightmare.IMAGE_SAMPLER_TYPES && node.type !in com.abrah.nightmare.VIDEO_MODEL_TYPES
         // ⚠ A FlowRow so the Default view's Swap flow sits beside the name when it fits (below).
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        if (!nameOnly)
         androidx.compose.foundation.layout.FlowRow(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

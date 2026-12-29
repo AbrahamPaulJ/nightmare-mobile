@@ -692,8 +692,10 @@ fun ModelsScreen(
         if (familyPage != null) androidx.activity.compose.BackHandler { familyPage = null }
         if (musicPage) androidx.activity.compose.BackHandler { musicPage = false }
         val fp = familyPage
-        if (fp == null && !musicPage) {
-            androidx.compose.foundation.layout.Box(Modifier.padding(top = 8.dp)) { PillRow(kinds, kind, { kindLabel(it) }) { kind = it } }
+        val head = LocalSheetHead.current
+        val pills = fp == null && !musicPage
+        if (pills || head != null) HeadLine(head) { m ->
+            androidx.compose.foundation.layout.Box(if (head == null) Modifier.padding(top = 8.dp) else m) { if (pills) PillRow(kinds, kind, { kindLabel(it) }) { kind = it } }
         }
         if (fp == null && kind == ModelKind.VIDEO && (video != null || wans.isNotEmpty())) {
             VideoModelsTab(
@@ -1030,12 +1032,21 @@ fun ModelsScreen(
                     // ⚠ The last model of the chosen kind may just have been deleted, and its chip with it (audit A13-9).
                     val subNow = subShown(sub, subs)
                     if (fp == null) {
-                        item { SearchBox(query, { query = it }) }
-                        item {
+                        val menu: @Composable () -> Unit = {
                             FamilyMenu(families.map { f -> f to pageCount(f) }, musicCount, { musicPage = true }) {
                                 familyPage = it
                                 sub = SubKind.ALL
                             }
+                        }
+                        // ⭐ On one line where the window is short.
+                        if (head != null) item {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                SearchBox(query, { query = it }, Modifier.weight(1.4f))
+                                androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { menu() }
+                            }
+                        } else {
+                            item { SearchBox(query, { query = it }) }
+                            item { menu() }
                         }
                     } else {
                         item {
