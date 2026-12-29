@@ -12,4 +12,4 @@ for k in (1, 4):
     own, limit = d(f"alone-{k}", f"both-{k}"), max(1.5 * max(hairs.values()), .25)
     print(f"HAIR {k} steps: own file against the file of both {own:.3f}; a hair of strength: " + ", ".join(f"{n} {v:.3f}" for n, v in hairs.items()) + f"; limit {limit:.3f} {'OK' if own <= limit else 'WRONG'}")
     bad += own > limit
-sys.exit(bad != 0)
+sys.exit(1 if bad else 0)
