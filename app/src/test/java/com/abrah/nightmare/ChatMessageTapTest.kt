@@ -1,0 +1,83 @@
+package com.abrah.nightmare
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.agent.AgentConfig
+import com.abrah.nightmare.agent.AgentMode
+import com.abrah.nightmare.agent.ChatItem
+import com.abrah.nightmare.agent.Provider
+import com.abrah.nightmare.ui.AgentActions
+import com.abrah.nightmare.ui.AgentScreen
+import com.abrah.nightmare.ui.AgentUi
+import com.abrah.nightmare.ui.NightmareTheme
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** ⭐ The Chat's answer is selectable, and what is inside it still takes a tap: a link opens, a code block's Copy copies the code. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class ChatMessageTapTest {
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val opened = mutableListOf<String>()
+    private val handle = SemanticsMatcher("a selection handle") { n -> n.config.any { it.key.name == "SelectionHandleInfo" } }
+
+    @Before
+    fun show() {
+        val config = AgentConfig(Provider.OPENROUTER, Provider.OPENROUTER.baseUrl, "openai/gpt-4o-mini", hasKey = true)
+        val said = ChatItem.Assistant("[The guide](https://example.com/guide) says how.\n\n```\nsteps = 20\n```\n\nPlain words here.")
+        val ui = AgentUi(listOf(said), false, config, AgentMode.CREATE_RUN, emptyMap(), false, null, null)
+        rule.setContent {
+            CompositionLocalProvider(LocalUriHandler provides object : UriHandler { override fun openUri(uri: String) { opened += uri } }) {
+                NightmareTheme(darkTheme = true) { AgentScreen(ui, AgentActions()) }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun handles() = rule.onAllNodes(handle).fetchSemanticsNodes().size
+
+    @Test
+    fun aLinkOpensOnATap() {
+        rule.onNodeWithText("The guide says how.").performTouchInput { click(Offset(30f, height / 2f)) }
+        rule.waitForIdle()
+        assertEquals(listOf("https://example.com/guide"), opened)
+        assertEquals("a tap selects nothing", 0, handles())
+    }
+
+    @Test
+    fun aLongPressSelectsAWord() {
+        rule.onNodeWithText("Plain words here.").performTouchInput { longClick(Offset(30f, height / 2f)) }
+        rule.waitForIdle()
+        assertEquals(2, handles())
+        assertEquals(emptyList<String>(), opened)
+    }
+
+    @Test
+    fun aCodeBlockCopiesItsCode() {
+        // The block's Copy comes before the message's own.
+        rule.onAllNodesWithContentDescription(app.getString(R.string.copy)).onFirst().performTouchInput { click() }
+        rule.waitForIdle()
+        assertEquals("steps = 20", app.getSystemService(android.content.ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text?.toString()?.trim())
+    }
+}
