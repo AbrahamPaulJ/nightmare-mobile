@@ -5916,10 +5916,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             missingModel = MissingModel.Describe(if (mode.vision != null) vd.missingFor(ctx, picture = true) else mode.model)
             return
         }
+        // ⚠ A Cancel while the picture is still read: no question was asked yet, so it stopped nothing and the model wrote to its end.
+        val cancelled = vd.chain()
         viewModelScope.launch {
             val out = runCatching {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     val photo = pictureFor(ctx, picture)
+                    if (cancelled()) throw kotlinx.coroutines.CancellationException("cancelled")
                     val text = mode.describe(ctx, photo, own, seed)
                     com.abrah.nightmare.MinorSafety.require(text ?: throw describedNothing(ctx))
                 }
@@ -5974,10 +5977,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             missingModel = MissingModel.Describe(vd.missingFor(ctx, picture = false), forEnhance = true, instead = instead)
             return
         }
+        // ⚠ As in [describePicture].
+        val cancelled = vd.chain()
         viewModelScope.launch {
             val out = runCatching {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     val photo = if (scene == null) null else pictureFor(ctx, picture!!)
+                    if (cancelled()) throw kotlinx.coroutines.CancellationException("cancelled")
                     com.abrah.nightmare.vlm.PromptEnhance.write(target, idea, seed, own, scene) { vd.rewrite(ctx, it, photo) }
                         ?: throw java.io.IOException(ctx.getString(com.abrah.nightmare.R.string.enhance_unusable))
                 }

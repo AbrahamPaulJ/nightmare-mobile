@@ -170,6 +170,48 @@ class PromptGatesTest {
         }
     }
 
+    /** ⚠ Cancel while the picture is still read: nothing was asked yet, so nothing is, and the next question is not held up. */
+    @Test
+    fun aCancelWhileThePictureIsReadAsksNothing() {
+        app.getSharedPreferences("vlm", 0).edit().clear().commit()
+        encoder(); engine(); projector()
+        val vm = HarnessViewModel(app)
+        val png = java.io.ByteArrayOutputStream().also {
+            android.graphics.Bitmap.createBitmap(12, 8, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
+        val uri = android.net.Uri.parse("content://slow/photo.png")
+        val reads = java.util.concurrent.LinkedBlockingQueue<java.util.concurrent.CountDownLatch>()
+        org.robolectric.Shadows.shadowOf(app.contentResolver).registerInputStreamSupplier(uri) {
+            java.util.concurrent.CountDownLatch(1).also { reads += it }.await(20, java.util.concurrent.TimeUnit.SECONDS)
+            png.inputStream()
+        }
+        val asked = java.util.concurrent.LinkedBlockingQueue<Int>()
+        vd.stub = { _, p -> asked += p?.width ?: 0; "a knight in armour" }
+        try {
+            vm.editCanvas { com.abrah.nightmare.canvas.CanvasState(com.abrah.nightmare.canvas.RECIPES.first { it.id == "inpaint" }.build()) }
+            val prompt = vm.canvas.workflow.graph.nodes.first { it.type == "core.prompt" }.id
+            vm.editCanvas { it.setParams(prompt, mapOf("prompt" to "replace her with a knight")) }
+            val ways = mapOf<String, () -> Unit>(
+                "Enhance" to { vm.enhancePrompt(prompt, "prompt", 5, uri.toString()) {} },
+                "Describe" to { vm.describePicture(uri.toString(), DescribeMode.VLM_PROSE) {} },
+            )
+            for ((name, ask) in ways) {
+                ask()
+                val reading = reads.poll(20, java.util.concurrent.TimeUnit.SECONDS)!!
+                vd.cancel()
+                reading.countDown()
+                assertEquals("$name, cancelled", null, asked.poll(2, java.util.concurrent.TimeUnit.SECONDS))
+                ask()
+                reads.poll(20, java.util.concurrent.TimeUnit.SECONDS)!!.countDown()
+                assertEquals("control: $name, not cancelled", 12, asked.poll(20, java.util.concurrent.TimeUnit.SECONDS))
+            }
+        } finally {
+            vd.stub = null
+            vm.viewModelScope.cancel()
+            app.getSharedPreferences("vlm", 0).edit().clear().commit()
+        }
+    }
+
     /** ⭐ A character swap through the view model: the mask says who goes, the second picture goes to its own question, and Cancel ends all of it. */
     @Test
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
