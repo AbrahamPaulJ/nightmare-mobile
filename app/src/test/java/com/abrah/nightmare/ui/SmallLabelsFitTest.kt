@@ -1,18 +1,34 @@
 package com.abrah.nightmare.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import com.abrah.nightmare.ModelCatalog
+import com.abrah.nightmare.Node
+import com.abrah.nightmare.PromptNode
+import com.abrah.nightmare.canvas.ChoiceDropdown
 import com.abrah.nightmare.canvas.DropdownSlider
+import com.abrah.nightmare.canvas.PrefixToggle
 import com.abrah.nightmare.canvas.SliderChoice
+import com.abrah.nightmare.canvas.rememberPrefixFold
+import com.abrah.nightmare.goldenPath
+import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -80,5 +96,36 @@ class SmallLabelsFitTest {
         val needs = readout.multiParagraph.maxIntrinsicWidth
         assertTrue("the whole readout shows: needs $needs px, has ${readout.size.width}", readout.size.width >= needs)
         assertTrue("the line's full height shows", readout.size.height >= readout.multiParagraph.height)
+    }
+
+    /** ⭐ The smaller fields, dropdown, cards and Prefix toggle (the user, 2026-12-30) at the largest font: they grow, nothing is cut. */
+    @Test
+    @Config(fontScale = 2f)
+    fun theSmallerControlsGrowWithTheFont() {
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                Surface {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LibraryToggleCard(Icons.Filled.Star, "Models", selected = true, modifier = Modifier.weight(1f)) {}
+                            LibraryToggleCard(Icons.Filled.Star, "Flows", selected = false, modifier = Modifier.weight(1f)) {}
+                        }
+                        PrefixToggle(rememberPrefixFold(Node("prompt", PromptNode.name), ModelCatalog.builtIn.first())!!)
+                        ChoiceDropdown("Scheduler", null, listOf("Euler gy"), "Euler gy", {})
+                        StudioTextField("12345 gy", {}, Modifier.fillMaxWidth(), label = { Text("Seed") }, singleLine = true)
+                        StudioTextField("", {}, Modifier.fillMaxWidth(), placeholder = { Text("Search gy") }, singleLine = true)
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        for (t in listOf("Prefix", "Euler gy", "12345 gy", "Search gy")) {
+            val l = layoutOf(t)
+            assertEquals(t, 1, l.lineCount)
+            assertTrue("$t: the line's full height shows", l.size.height >= l.multiParagraph.height)
+            val whole = rule.onNodeWithText(t, useUnmergedTree = true).fetchSemanticsNode()
+            assertTrue("$t is cut: ${whole.boundsInRoot} of ${whole.size}", whole.boundsInRoot.height >= whole.size.height - 1)
+        }
+        rule.onRoot().captureRoboImage(goldenPath(this, "small-controls-big-font"))
     }
 }
