@@ -4,7 +4,7 @@ import com.abrah.nightmare.canvas.asCtlParams
 import com.abrah.nightmare.canvas.asRefParams
 import com.abrah.nightmare.canvas.ctlCropRectOf
 import com.abrah.nightmare.canvas.droppingLostPictures
-import com.abrah.nightmare.canvas.carryingTools
+import com.abrah.nightmare.canvas.carryingFlow
 import com.abrah.nightmare.canvas.offWhereEmptied
 import com.abrah.nightmare.canvas.withoutEmptyControl
 import com.abrah.nightmare.canvas.refCropRectOf
@@ -9771,13 +9771,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         videoPairNode()?.let { return videoSwapFlows(it) }
         val sampler = samplers.singleOrNull()?.takeIf { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES } ?: return null
         val spec = ModelCatalog.byId(sampler.params["model"].orEmpty()) ?: return null
-        val drops = com.abrah.nightmare.canvas.swapDrops(canvas.workflow.graph)
+        val old = canvas.workflow.graph
         return com.abrah.nightmare.canvas.RECIPES.filter { it.usesCheckpoint && it.opensWith(spec, DeviceProbe.caps()) }.map { r ->
+            val built = runCatching { r.build().withoutEmptyControl() }.getOrNull()
             com.abrah.nightmare.canvas.SwapFlow(
                 r,
-                takesPicture = runCatching { r.build().graph.nodes.any { it.type == "core.image" } }.getOrDefault(true),
+                takesPicture = built?.graph?.nodes?.any { it.type == "core.image" } ?: true,
                 current = r.id == openedRecipeId,
-                drops = drops,
+                // ⭐ The swap itself, tried on a copy: what it leaves behind differs from flow to flow.
+                drops = built?.let { com.abrah.nightmare.canvas.swapDrops(old, CanvasState(it).carryingFlow(old, nodeTypes).workflow.graph) }.orEmpty(),
             )
         }
     }
@@ -9797,34 +9799,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         videoPairNode()?.let { return swapVideoFlow(recipe, it) }
         val old = canvas.workflow.graph
         val oldSampler = old.nodes.singleOrNull { it.type in SAMPLER_TYPES } ?: return
-        val oldPrompt = old.nodes.firstOrNull { it.type == "core.prompt" }
-        val oldImage = oldSampler.inputs["image"]?.node?.let { old.byId[it] }?.takeIf { it.type == "core.image" }
         val spec = ModelCatalog.byId(oldSampler.params["model"].orEmpty()) ?: return
         selectModel(spec)
         openRecipeNow(recipe, draft = false)
-        val g = canvas.workflow.graph
-        val sampler = g.nodes.singleOrNull { it.type in SAMPLER_TYPES } ?: return
-        val declared = nodeTypes[sampler.type]?.widgets?.map { it.name }?.toSet().orEmpty()
-        val keep = setOf(
-            "seed", "steps", "cfg", "scheduler", "width", "height", "aspect", "loras",
-            SdSampler.HIRES, SdSampler.ENLARGE, SdSampler.SUBSEED, SdSampler.SUBSEED_STRENGTH, SdSampler.SHIFT, SdSampler.MATCH_COLORS,
-        ) + com.abrah.nightmare.detail.Detailer.PARAMS
-        var next = canvas.setParams(sampler.id, oldSampler.params.filterKeys { it in keep && it in declared })
-        val prompt = g.nodes.firstOrNull { it.type == "core.prompt" }
-        if (prompt != null && oldPrompt != null) {
-            next = next.setParams(prompt.id, oldPrompt.params.filterKeys { it == "prompt" || it == "negative" })
-        }
-        val image = sampler.inputs["image"]?.node?.let { g.byId[it] }?.takeIf { it.type == "core.image" }
-        val uri = oldImage?.params?.get("uri").orEmpty()
-        if (image != null && uri.isNotBlank()) {
-            blankImages += image.id
-            next = next.setParams(
-                image.id,
-                mapOf("uri" to uri, LoadImageNode.DRAWING to oldImage?.params?.get(LoadImageNode.DRAWING).orEmpty()),
-            )
-        }
-        // ⭐ …and ControlNet, IP-Adapter and Anima's character, with their pictures: they were lost without a word.
-        next = next.carryingTools(oldSampler, old, sampler.id)
+        val next = canvas.carryingFlow(old, nodeTypes)
+        val g = next.workflow.graph
+        val image = g.nodes.singleOrNull { it.type in SAMPLER_TYPES }?.inputs?.get("image")?.node?.let { g.byId[it] }
+        if (image?.type == "core.image" && !image.params["uri"].isNullOrBlank()) blankImages += image.id
         editCanvas { next }
         say("swapped to ${recipe.labelRes?.let { text(it) } ?: recipe.label}, settings carried over")
     }
@@ -9847,7 +9828,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun videoSwapFlows(video: Node): List<com.abrah.nightmare.canvas.SwapFlow> {
         val pictured = video.inputs["image"] != null
-        val drops = com.abrah.nightmare.canvas.swapDrops(canvas.workflow.graph)
+        val old = canvas.workflow.graph
+        val photo = video.inputs["image"]?.node?.let { old.byId[it] }?.params?.get("uri").orEmpty()
         return com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V)
             .filter { r ->
                 when (video.type) {
@@ -9858,8 +9840,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             .map { r ->
                 val i2v = r.id == com.abrah.nightmare.canvas.I2V
-                com.abrah.nightmare.canvas.SwapFlow(r, takesPicture = i2v, current = i2v == pictured, drops = drops)
+                com.abrah.nightmare.canvas.SwapFlow(r, takesPicture = i2v, current = i2v == pictured, drops = com.abrah.nightmare.canvas.swapDrops(old, swappedVideo(r, photo)))
             }
+    }
+
+    /** ⚠ [swapVideoFlow] carries the picture into the flow that takes one, and no other input. */
+    private fun swappedVideo(r: com.abrah.nightmare.canvas.Recipe, photo: String): Graph {
+        val g = r.build().graph
+        val image = g.nodes.singleOrNull { it.type in com.abrah.nightmare.VIDEO_MODEL_TYPES }?.inputs?.get("image")?.node ?: return g
+        return g.withParam(image, "uri", photo)
     }
 
     /**

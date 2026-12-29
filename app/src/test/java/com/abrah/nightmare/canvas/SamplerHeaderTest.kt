@@ -92,10 +92,39 @@ class SamplerHeaderTest {
 
     private fun text(id: Int) = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(id)
     private var swapped = 0
+    private val DROPS = listOf(SwapLoss(R.string.palette_node_image), SwapLoss(R.string.snapref_takes_character), SwapLoss(R.string.snapref_takes_character), SwapLoss(node = Node("upscale 2", "core.upscale")))
+    private val ASKS = "Not carried over: Image, Character, upscale 2. This cannot be undone."
+
+    /** ⭐ Remove input on the photo's page: what goes besides the picture and its mask is named, those two are its own words. */
+    private fun removeInput(drops: List<SwapLoss>) {
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                NodeInspectorBody(
+                    nodeId = "image", node = Node("image", "core.image", mapOf("uri" to "/p/cat.png")), type = NODE_TYPES["core.image"], onSetParam = { _, _, _ -> },
+                    onDelete = {}, onReset = {}, nodeActions = false, onSwapFlow = { swapped++ },
+                    swapFlows = RECIPES.take(2).mapIndexed { i, r -> SwapFlow(r, takesPicture = i == 1, current = i == 1, drops = drops) },
+                )
+            }
+        }
+        rule.onNodeWithContentDescription(text(R.string.remove_input)).performClick()
+        rule.waitForIdle()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun removeInputNamesWhatElseGoes() {
+        removeInput(listOf(SwapLoss(R.string.palette_node_image), SwapLoss(R.string.inspector_mask), SwapLoss(R.string.cn_label)))
+        rule.onNodeWithText(text(R.string.remove_input_body) + " Not carried over: ControlNet. This cannot be undone.").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun removeInputSaysThePictureOnce() {
+        removeInput(listOf(SwapLoss(R.string.palette_node_image), SwapLoss(R.string.inspector_mask)))
+        rule.onNodeWithText(text(R.string.remove_input_body)).assertExists()
+    }
 
     /** Advanced's sheet of a sampler, its Swap flow opened and the other flow picked. */
     private fun pickInAdvanced(drops: Boolean) {
-        val flows = RECIPES.take(2).mapIndexed { i, r -> SwapFlow(r, takesPicture = i == 1, current = i == 0, drops = drops) }
+        val flows = RECIPES.take(2).mapIndexed { i, r -> SwapFlow(r, takesPicture = i == 1, current = i == 0, drops = if (drops) DROPS else emptyList()) }
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 NodeInspectorBody(
@@ -114,18 +143,18 @@ class SamplerHeaderTest {
     @Test @Config(qualifiers = "w360dp-h780dp-xhdpi")
     fun advancedSwapsAPlainFlowAtOnce() {
         pickInAdvanced(drops = false)
-        rule.onNodeWithText(text(com.abrah.nightmare.R.string.swap_flow_drops)).assertDoesNotExist()
+        rule.onNodeWithText(ASKS).assertDoesNotExist()
         assertEquals(1, swapped)
     }
 
     @Test @Config(qualifiers = "w360dp-h780dp-xhdpi")
     fun withNodesOfOnesOwnItAsksAndCancelChangesNothing() {
         pickInAdvanced(drops = true)
-        rule.onNodeWithText(text(com.abrah.nightmare.R.string.swap_flow_drops)).assertExists()
+        rule.onNodeWithText(ASKS).assertExists()
         assertEquals(0, swapped)
         rule.onNodeWithText(text(com.abrah.nightmare.R.string.cancel)).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText(text(com.abrah.nightmare.R.string.swap_flow_drops)).assertDoesNotExist()
+        rule.onNodeWithText(ASKS).assertDoesNotExist()
         assertEquals(0, swapped)
     }
 

@@ -504,8 +504,8 @@ private val SWAP_MODELS = { com.abrah.nightmare.ModelCatalog.all.filter { it.fam
  */
 data class SwapFlow(
     val recipe: Recipe, val takesPicture: Boolean, val current: Boolean,
-    /** ⭐ Something on the canvas would not come along ([swapDrops]), so picking this asks first. */
-    val drops: Boolean = false,
+    /** ⭐ What on the canvas would not come along to THIS flow ([swapDrops]); picking it asks first when there is any. */
+    val drops: List<SwapLoss> = emptyList(),
 )
 
 fun Recipe.runsOn(spec: com.abrah.nightmare.ModelSpec): Boolean {

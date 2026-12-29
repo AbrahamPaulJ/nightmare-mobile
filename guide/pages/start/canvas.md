@@ -184,8 +184,9 @@ A flow with two or more Image nodes (generate, then inpaint) shows one chip, e.g
 
 On a flow with one Image node, its page has **Swap flow**, the two-arrow icon at the end of its name, in the Default and the Advanced view: open another flow for the same
 model (text to image, image to image, inpaint, ...). The prompt, seed and variation seed, steps, CFG, sampler,
-size, LoRAs, Fix faces, Fix hands and the picture come with you; a mask does not. If you added nodes or wires of your own, it asks
-first: the new flow opens without them, and there is no undo. Save the flow first to keep them.
+size, LoRAs, Fix faces, Fix hands and the picture come with you, the picture only into a flow that takes one; ControlNet, IP-Adapter and a character come where
+the new flow has them. When something would stay behind, such as a mask, the picture, or nodes of your own, it asks first and names it: there is no undo. Save the flow
+first to keep them.
 
 In the Default view, on the picture's page, the **✕** at the end of its name (**Remove input**) takes the flow back to
 text to image, keeping the prompt and settings. It asks first.

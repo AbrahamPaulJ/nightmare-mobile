@@ -1393,7 +1393,11 @@ internal fun NodeInspectorBody(
                     if (confirming) com.abrah.nightmare.ui.StudioDialog(
                         onDismissRequest = { confirming = false },
                         title = { Text(stringResource(R.string.remove_input_title)) },
-                        text = { Text(stringResource(R.string.remove_input_body) + if (t2i.drops) " " + stringResource(R.string.swap_flow_drops) else "") },
+                        text = {
+                            // ⚠ The picture and its mask are what the ✕ is for, and the sentence before says so.
+                            val more = t2i.drops.filter { it.label != R.string.palette_node_image && it.label != R.string.inspector_mask }
+                            Text(stringResource(R.string.remove_input_body) + if (more.isEmpty()) "" else " " + swapLossText(more, LocalContext.current))
+                        },
                         confirmButton = {
                             StudioButton(onClick = { confirming = false; onSwapFlow(t2i.recipe) }) { Text(stringResource(R.string.remove_input)) }
                         },
