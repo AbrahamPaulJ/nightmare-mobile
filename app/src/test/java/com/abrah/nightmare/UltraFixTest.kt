@@ -207,7 +207,7 @@ class UltraFixTest {
                     thumbnailFor = { thumb }, onOpenFlow = {}, onView = { _, _ -> }, onDelete = {}, onDiskBytes = 0,
                     selected = setOf("r2", "r0"),
                     upscalers = buttonRows(),
-                    onUpscaleSelected = { picked, id, s -> got += Triple(picked.map { it.id }, id, s) },
+                    onUpscaleSelected = { picked, id, s, _ -> got += Triple(picked.map { it.id }, id, s) },
                     upscaling = what, upscaleBatch = batch, onCancelUpscale = { cancelled++ },
                 )
             }
