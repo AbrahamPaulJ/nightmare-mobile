@@ -3,9 +3,11 @@ package com.abrah.nightmare.canvas
 import androidx.compose.material3.Surface
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -14,7 +16,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -134,6 +138,58 @@ class ViewerCompareTest {
         rule.onNode(androidx.compose.ui.test.hasText(previous)).assertExists()
         assertEquals("the line stays", percent(50), state())
         assertEquals(0, closed)
+    }
+
+    /** ⚠ Turned with a zoomed picture, its place belonged to the other shape and it could be off the screen: it starts whole again. */
+    @Test
+    fun aZoomedSinglePictureIsWholeAgainAfterATurn() {
+        val green = android.graphics.Color.GREEN
+        val pic = solid(green, 64, 64)
+        var wide by androidx.compose.runtime.mutableStateOf(false)
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                Box(Modifier.testTag("viewer").size(if (wide) 320.dp else 160.dp, if (wide) 160.dp else 320.dp)) { FullscreenImage(pic, onDismiss = { closed++ }, chromeless = true) }
+            }
+        }
+        // Where the picture is drawn, as part of the viewer: its green, in 20 steps across and down.
+        fun seen(): List<Boolean> {
+            rule.waitForIdle()
+            val b = rule.onNodeWithTag("viewer").captureToImage().asAndroidBitmap()
+            return (0 until 20).flatMap { y -> (0 until 20).map { x -> b.getPixel((x * 2 + 1) * b.width / 40, (y * 2 + 1) * b.height / 40) == green } }
+        }
+        wide = true
+        val whole = seen()
+        assertTrue("control: some of it green, not all", whole.any { it } && whole.any { !it })
+        wide = false
+        rule.waitForIdle()
+        rule.onNodeWithTag("viewer").performTouchInput { pinch(center - Offset(20f, 0f), center - Offset(140f, 0f), center + Offset(20f, 0f), center + Offset(140f, 0f)) }
+        rule.onNodeWithTag("viewer").performTouchInput { down(center); repeat(10) { moveBy(Offset(0f, 30f)) }; up() }
+        assertTrue("control: zoomed", seen().count { it } > whole.count { it })
+        wide = true
+        assertEquals(whole, seen())
+        assertEquals(0, closed)
+    }
+
+    /** ⚠ The line is kept in screen pixels: turned, it goes back to its rest, as when the viewer opens. */
+    @Test
+    fun theLineRestsAgainAfterATurn() {
+        val after = solid(android.graphics.Color.GREEN, 64, 64)
+        val before = solid(android.graphics.Color.BLUE, 64, 64)
+        var conf by androidx.compose.runtime.mutableStateOf<android.content.res.Configuration?>(null)
+        rule.setContent {
+            val now = androidx.compose.ui.platform.LocalConfiguration.current
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalConfiguration provides (conf ?: now)) {
+                NightmareTheme(darkTheme = true) { Surface { Box(Modifier.testTag("viewer")) { FullscreenImage(after, onDismiss = { closed++ }, onSave = {}, compare = CompareWith(before, CropRect(0f, 0f, 1f, 1f))) } } }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(percent(0), state())
+        dragHandle(rule.onRoot().fetchSemanticsNode().boundsInRoot.center.x - handleX())
+        assertEquals(percent(50), state())
+        conf = android.content.res.Configuration(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().resources.configuration)
+            .apply { orientation = android.content.res.Configuration.ORIENTATION_LANDSCAPE }
+        rule.waitForIdle()
+        assertEquals(percent(0), state())
     }
 
     @Test

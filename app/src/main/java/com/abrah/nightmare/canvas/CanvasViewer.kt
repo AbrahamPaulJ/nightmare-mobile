@@ -276,7 +276,8 @@ internal fun FullscreenImage(
     var shownPage by remember { mutableStateOf(pageIndex) }
     val hasStrip = compare != null && videoPath == null && !chromeless && !bands.hidden
     val comparing = hasStrip && (if (pages.size > 1) shownPage else pageIndex) == comparePage
-    val line = remember(compare?.before) { CompareLine() }
+    // ⚠ Its place is in screen pixels: turned, it would cut another part of the picture.
+    val line = remember(compare?.before, viewerSideways()) { CompareLine() }
     // ⚠ The original look has nothing to compare: it keeps the strip's room, or each step would resize the picture.
     val manyLooks = videoPath == null && !chromeless && (looks?.count ?: 0) > 1
     val stripRoom = hasStrip || manyLooks && !bands.hidden
@@ -293,6 +294,14 @@ internal fun FullscreenImage(
         initialPage = pageIndex.coerceIn(0, pages.size - 1),
         pageCount = { pages.size },
     )
+    // ⚠ A new picture starts unzoomed — carrying 3x onto the next one
+    // shows a corner of something the user has not seen whole.
+    // ⚠ Nor is the phone turned with one, a single picture's or a clip's either: its offset belongs to the other shape and left the
+    // picture off the screen.
+    LaunchedEffect(pager?.currentPage, box) {
+        scaleState.value = 1f
+        offsetState.value = Offset.Zero
+    }
     // ⚠ The looks are read when the tap comes: the gesture outlives the composition that built it.
     val looksNow = androidx.compose.runtime.rememberUpdatedState(looks)
     val edgeTap = pager?.let { edgeTapPages(it, frameScope) } ?: if (manyLooks) { side: Int -> looksNow.value?.step(side) ?: Unit } else null
@@ -369,13 +378,6 @@ internal fun FullscreenImage(
             // rebound to the picture now on screen. Without this, Keep and the
             // bin would go on acting on whichever picture the viewer opened on.
             LaunchedEffect(pager.currentPage) { shownPage = pager.currentPage; onPage(pager.currentPage) }
-            // ⚠ A new picture starts unzoomed — carrying 3x onto the next one
-            // shows a corner of something the user has not seen whole.
-            // ⚠ Nor is the phone turned with one: its offset belongs to the other shape and left the picture off the screen.
-            LaunchedEffect(pager.currentPage, box) {
-                scaleState.value = 1f
-                offsetState.value = Offset.Zero
-            }
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pager,
                 modifier = Modifier.fillMaxSize(),
