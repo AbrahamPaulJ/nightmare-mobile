@@ -49,7 +49,6 @@ class NarrowPhoneTest {
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 CanvasScreen(
-                    version = "1.6.013",
                     state = CanvasState(defaultWorkflow()).withView(null),
                     types = NODE_TYPES,
                     status = emptyMap(),
@@ -59,15 +58,20 @@ class NarrowPhoneTest {
                     backendUp = true,
                     flowName = "unsaved flow",
                     flowDirty = true,
+                    modelLabel = "Absolute Reality",
                     ram = "RAM 4.7 / 11.7 GB free",
                 )
             }
         }
     }
 
-    private fun assertDrawn() {
+    private fun assertDrawn(save: Boolean = true) {
         screen()
-        for (cd in listOf("save this flow", "Menu", "Next view")) {
+        // ⭐ Save leaves the narrowest row, the sidebar has it ([topRowFit]); the model's name is always there.
+        if (!save) rule.onNodeWithContentDescription("save this flow").assertDoesNotExist()
+        val model = rule.onNodeWithText("Absolute Reality").getBoundsInRoot()
+        assertTrue("the model squeezed to ${model.width}", model.width >= 40.dp)
+        for (cd in listOfNotNull("save this flow".takeIf { save }, "Menu", "Next view", "Results")) {
             val b = rule.onNodeWithContentDescription(cd).getBoundsInRoot()
             assertTrue("$cd squeezed to ${b.width}", b.width >= 24.dp)
         }
@@ -93,7 +97,31 @@ class NarrowPhoneTest {
     fun a360dpPhoneDrawsEveryControl() = assertDrawn()
 
     @Test @Config(qualifiers = "w320dp-h690dp-xhdpi")
-    fun a320dpPhoneDrawsEveryControl() = assertDrawn()
+    fun a320dpPhoneDrawsEveryControl() = assertDrawn(save = false)
+
+    /** ⭐ What a narrowing row gives up, in order: the view button's icon, the logo, Save. */
+    @Test
+    fun theOrderThingsLeaveTheRow() {
+        assertEquals(TopRowFit(viewIcon = true, logo = true, save = true), topRowFit(72.dp))
+        assertEquals(TopRowFit(viewIcon = false, logo = true, save = true), topRowFit(71.dp))
+        assertEquals(TopRowFit(viewIcon = false, logo = false, save = true), topRowFit(49.dp))
+        assertEquals(TopRowFit(viewIcon = false, logo = false, save = false), topRowFit(17.dp))
+    }
+
+    /** ⭐ The longest names, a long model and his phone's width. */
+    @Test @Config(qualifiers = "ru-w384dp-h832dp-xxhdpi")
+    fun theTopRowInRussian() {
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    for ((view, model) in listOf(com.abrah.nightmare.MainView.NODES to "Anima Turbo 1.2b", com.abrah.nightmare.MainView.GRAPH to "Illustrious XL 2.0 Lightning Swap", com.abrah.nightmare.MainView.AGENT to "")) {
+                        TopBar(onMenu = {}, onSave = {}, onResults = {}, modelLabel = model, mainView = view, onView = {})
+                    }
+                }
+            }
+        }
+        rule.onRoot().captureRoboImage("src/test/screenshots/top-row-384-ru.png")
+    }
 
     /**
      * ⚠⚠⚠ The mask window with BOTH Tap and Auto segment shown. Reported

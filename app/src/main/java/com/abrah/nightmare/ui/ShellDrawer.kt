@@ -159,7 +159,7 @@ fun ShellDrawer(
                     // ⭐ The brand (the app's one `BrandMark`) with the build under the name.
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            BrandMark(version = "")
+                            BrandMark()
                             if (version.isNotEmpty()) {
                                 Text(
                                     "v$version", style = NoteTextStyle,

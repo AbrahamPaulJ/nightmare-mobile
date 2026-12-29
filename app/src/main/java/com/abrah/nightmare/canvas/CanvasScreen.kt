@@ -396,16 +396,6 @@ fun CanvasScreen(
     onDeleteLora: ((String) -> Unit)? = null,
     /** ⚠⚠ `HarnessViewModel.loraEpoch` — what re-reads `_loras` after an Add. */
     loraEpoch: Int = 0,
-    /**
-     * ⭐⭐ The build, drawn top right.
-     *
-     * ⚠⚠ A PARAMETER, not `BuildConfig.VERSION_NAME` read inside the body,
-     * and that is the whole point: read inside, it bakes the current version
-     * into every canvas golden, so seven of them break on every release for a
-     * reason that has nothing to do with what they pin. The goldens pass a
-     * fixed string; the app passes its own.
-     */
-    version: String = com.abrah.nightmare.BuildConfig.VERSION_NAME,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current.density
@@ -571,7 +561,6 @@ fun CanvasScreen(
             hideChat = hideChat,
             modelLabel = modelLabel,
             mainView = toggleView ?: mainView,
-            version = version,
             onView = onView,
             modifier = Modifier.align(Alignment.TopStart).onSizeChanged { topBarPx = it.height }
                 .background(MaterialTheme.colorScheme.background).statusBarsPadding(),
@@ -1106,136 +1095,6 @@ fun CanvasScreen(
 }
 
 /**
- * ⭐⭐⭐ The shell (the user's sidebar mock, 2026-10-09): ☰ · the brand · Save · Results, then the three VIEWS
- * in one button; a hold on its name says what the current one is ([ViewSwitch]). Models / Flows / Results, the flow's
- * name, the model and RAM moved to the sidebar (`ui/ShellDrawer.kt`); RAM also sits beside the
- * seed. ⚠ It replaced a 3 × 2 tile grid and a status row (`docs/LEGACY.md` §9).
- * ⚠ The recipes' TOP clears this header (`Workflows.kt`): chrome and node positions go together.
- */
-@Composable
-private fun TopBar(
-    onMenu: () -> Unit,
-    onSave: () -> Unit,
-    /** ⭐ Results, right of Save (the user, 2026-10-11): the sidebar's row, one tap closer. */
-    onResults: () -> Unit,
-    /** ⭐ The model the flow renders with, beside the view button (the user's mock, 2026-10-11). */
-    modelLabel: String,
-    mainView: com.abrah.nightmare.MainView,
-    onView: (com.abrah.nightmare.MainView) -> Unit,
-    modifier: Modifier = Modifier,
-    /** ⭐ A tap on CURRENT MODEL opens Models: the sidebar's row (the user, 2026-10-13). */
-    onModels: () -> Unit = {},
-    hideChat: Boolean = false,
-    /** ⭐ The build, beside the name (the user, 2026-10-09: "show version number in main page"). */
-    version: String = "",
-) {
-    // ⭐⭐ The toggle lights on the TAP's frame; the view is switched on the next one — drawing a
-    // whole view in the same frame held the highlight back (the user, 2026-10-08).
-    // ⚠ The tap's own pick wins until the view has changed; otherwise the view itself. Never a
-    // copy updated by an effect: that lagged a frame, the slow frame (2026-10-09).
-    var tapped by remember { mutableStateOf<com.abrah.nightmare.MainView?>(null) }
-    LaunchedEffect(mainView) { tapped = null }
-    val picked = tapped ?: mainView
-    val tileScope = rememberCoroutineScope()
-    val go: (com.abrah.nightmare.MainView) -> Unit = { v ->
-        tapped = v
-        tileScope.launch {
-            androidx.compose.runtime.withFrameNanos { }
-            onView(v)
-        }
-    }
-    // ⭐ Sideways (GitHub #95's mock) the views and the model move up beside the brand: one row, and the rest is canvas.
-    val sideways = com.abrah.nightmare.ui.shortWindow()
-    val viewsAndModel: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-        ViewSwitch(picked, go, hideChat)
-        // ⭐ The model, back on the main screen (the user, 2026-10-11; it left with the status
-        // row in 1.6.117). ⚠ WRAPPED, never cut: most names are long, and the old row's rule
-        // was "do not ... the held model" (2026-09-10). ⚠ One line sideways: the row is the bar.
-        Column(
-            Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
-                .clickable(onClickLabel = stringResource(R.string.nav_models), onClick = onModels)
-                .padding(start = 4.dp),
-        ) {
-            if (modelLabel.isNotBlank()) Text(
-                stringResource(R.string.current_model).uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                letterSpacing = 1.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                modelLabel,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = if (sideways) 1 else 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(start = 4.dp, end = 8.dp, top = if (sideways) 0.dp else 4.dp, bottom = if (sideways) 0.dp else 8.dp),
-        // ⚠ 12dp under the brand: at 6 the views row sat against the logo (the user, 2026-10-09).
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            HintIconButton(
-                onClick = onMenu,
-                hint = stringResource(R.string.shell_menu),
-                // ⭐ Reported for the sheets' live copy ([com.abrah.nightmare.ui.ShellAnchors]).
-                modifier = Modifier.onGloballyPositioned { c ->
-                    val p = c.positionOnScreen()
-                    com.abrah.nightmare.ui.ShellAnchors.menu = androidx.compose.ui.geometry.Rect(
-                        p.x, p.y, p.x + c.size.width, p.y + c.size.height,
-                    )
-                },
-            ) {
-                Icon(Icons.Filled.Menu, contentDescription = null)
-            }
-            // ⭐ Clear of the ☰ (the user's mock, 2026-10-10: the logo touched it).
-            Spacer(Modifier.width(8.dp))
-            // ⚠ The ONLY weighted child: with a weighted Spacer beside it the two split the room and
-            // the wordmark was cut to "Nightma" at 320dp. `BrandMark` shrinks its own type to fit.
-            if (sideways && mainView.isCanvas) {
-                // ⚠ The name is measured against what it is given, so the model's name keeps the rest of the row.
-                com.abrah.nightmare.ui.BrandMark(Modifier.widthIn(max = BRAND_SIDEWAYS), version = version)
-                Spacer(Modifier.width(8.dp))
-                viewsAndModel()
-            } else com.abrah.nightmare.ui.BrandMark(Modifier.weight(1f), version = version)
-            HintIconButton(onClick = onSave, hint = stringResource(R.string.canvas_cd_save_flow)) {
-                Icon(
-                    com.abrah.nightmare.ui.SaveIcon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            // ⚠ The sidebar's own icon and words ([com.abrah.nightmare.ui.ShellDrawer]), so the two
-            // ways in look like one thing.
-            HintIconButton(onClick = onResults, hint = stringResource(R.string.nav_results)) {
-                Icon(
-                    com.abrah.nightmare.ui.ResultsIcon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        // ⭐ Only on the three views: Models, Flows and Results get the room (the user, 2026-10-09);
-        // Back or the sidebar leaves them.
-        if (mainView.isCanvas && !sideways) Row(
-            Modifier.fillMaxWidth().padding(start = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            content = viewsAndModel,
-        )
-    }
-}
-
-/** ⚠ The brand's room in the one row a sideways phone has. */
-private val BRAND_SIDEWAYS = 180.dp
-
-/**
  * ⭐ Whether the canvas clip clock ticks. Only the Graph view's canvas reads it; Nodes, Agent and
  * Chat have nothing that draws from it, and a library sheet over Graph hides the canvas, so a tick
  * there would post a frame callback at every vsync, or redraw the whole hidden graph, for nothing.
@@ -1252,108 +1111,6 @@ internal fun clipClockRuns(view: com.abrah.nightmare.MainView, covered: Boolean,
 @Composable
 internal fun belowChrome(runBar: androidx.compose.ui.unit.Dp): WindowInsets =
     WindowInsets.ime.union(WindowInsets(bottom = runBar))
-
-/**
- * ⭐⭐ The view button (the user's mock, 2026-10-11): the CURRENT view, filled violet, so the model
- * name gets the room the three-part toggle took. ⚠ Two targets in one pill, the user's call: the
- * ⇄ steps to the next view (Chat, Default, Advanced, round again); the icon and name open a menu
- * of all three. It replaced the segmented toggle (`docs/LEGACY.md` §9).
- * ⭐ A hold on the name says what the current view is, as a hold on the ⇄ says what that does (the user, 2026-12-28). It was an
- * ⓘ after the model's name, which read as the model's.
- */
-@Composable
-private fun ViewSwitch(
-    selected: com.abrah.nightmare.MainView,
-    onPick: (com.abrah.nightmare.MainView) -> Unit,
-    hideChat: Boolean = false,
-) {
-    val views = com.abrah.nightmare.MainView.entries.filter {
-        it.isCanvas && !(hideChat && it == com.abrah.nightmare.MainView.AGENT)
-    }
-    fun glyph(v: com.abrah.nightmare.MainView) = when (v) {
-        com.abrah.nightmare.MainView.AGENT -> com.abrah.nightmare.ui.AgentIcon to R.string.agent_title
-        com.abrah.nightmare.MainView.NODES -> com.abrah.nightmare.ui.NodesIcon to R.string.view_nodes
-        else -> com.abrah.nightmare.ui.GraphIcon to R.string.view_graph
-    }
-    var menu by remember { mutableStateOf(false) }
-    // ⭐ A pill like every other filled button with the Material 3 style on.
-    val pill = com.abrah.nightmare.ui.LocalMaterial3.current
-    val outer = if (pill) RoundedCornerShape(50) else RoundedCornerShape(12.dp)
-    val on = MaterialTheme.colorScheme.onPrimary
-    Box {
-        Row(
-            Modifier.height(40.dp).clip(outer)
-                .border(1.dp, MaterialTheme.colorScheme.outline, outer)
-                .padding(3.dp)
-                .clip(if (pill) outer else RoundedCornerShape(9.dp))
-                .background(MaterialTheme.colorScheme.primary),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val choose = stringResource(R.string.views_choose_cd)
-            val name = stringResource(glyph(selected).second)
-            val about = rememberIconHint(stringResource(
-                when (selected) {
-                    com.abrah.nightmare.MainView.AGENT -> R.string.views_info_chat
-                    com.abrah.nightmare.MainView.NODES -> R.string.views_info_default
-                    else -> R.string.views_info_advanced
-                },
-            ))
-            // ⭐ ONE width for every view (the user, 2026-10-14: "remain the same size"): every
-            // view's icon and name are laid out in the same Box, the others invisible, so the
-            // widest name in this locale sets it and the current one is centred in it.
-            Box(
-                Modifier.fillMaxHeight()
-                    // ⚠ The hint is the button's description too: without its name first a screen reader would not say which view this is.
-                    .semantics { contentDescription = "$name. ${about.text}" }
-                    .iconHint(about)
-                    .clickable(onClickLabel = choose) { menu = true }
-                    .padding(start = 12.dp, end = 4.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                for (v in views) {
-                    val (icon, label) = glyph(v)
-                    Row(
-                        Modifier.alpha(if (v == selected) 1f else 0f),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(icon, contentDescription = null, tint = on, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            stringResource(label), style = MaterialTheme.typography.labelLarge, color = on, maxLines = 1,
-                            modifier = if (v == selected) Modifier else Modifier.clearAndSetSemantics { },
-                        )
-                    }
-                }
-                IconHintBubble(about)
-            }
-            val next = rememberIconHint(stringResource(R.string.views_next_cd))
-            Box(
-                Modifier.fillMaxHeight()
-                    .iconHint(next)
-                    .clickable { onPick(views[(views.indexOf(selected) + 1) % views.size]) }
-                    .padding(horizontal = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    com.abrah.nightmare.ui.SwapIcon,
-                    contentDescription = null,
-                    tint = on, modifier = Modifier.size(20.dp),
-                )
-                IconHintBubble(next)
-            }
-        }
-        androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            for (v in views) {
-                val (icon, label) = glyph(v)
-                androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(stringResource(label)) },
-                    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    onClick = { menu = false; onPick(v) },
-                )
-            }
-        }
-    }
-}
 
 @Composable
 private fun RunBar(

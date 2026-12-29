@@ -82,7 +82,7 @@ class CoveredCanvasTest {
             NightmareTheme(darkTheme = true, material3 = material3) {
                 CompositionLocalProvider(LocalCovered provides covered) {
                     CanvasScreen(
-                        version = "0.0.0", state = state, types = NODE_TYPES, status = mapOf("generate" to NodeStatus(progress = 9 to 22)),
+                        state = state, types = NODE_TYPES, status = mapOf("generate" to NodeStatus(progress = 9 to 22)),
                         busy = true, image = null, runLog = log, onGesture = {}, onRun = {}, onBack = {}, mainView = view, nodesVertical = true,
                         agentContent = { m ->
                             Column(m) {

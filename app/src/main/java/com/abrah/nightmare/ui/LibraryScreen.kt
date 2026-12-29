@@ -264,6 +264,14 @@ internal fun LibraryToggleCard(
     }
 }
 
+/** ⭐ The logo alone, in the brand and in the main page's top row: its corners keep their share of its size. */
+@Composable
+internal fun BrandLogo(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) = androidx.compose.foundation.Image(
+    painter = androidx.compose.ui.res.painterResource(com.abrah.nightmare.R.drawable.brand_logo),
+    contentDescription = null,
+    modifier = modifier.size(size).clip(RoundedCornerShape(size * 0.275f)),
+)
+
 /**
  * ⭐⭐⭐ **The logo and the wordmark, and the ONE place they are drawn.**
  *
@@ -273,10 +281,10 @@ internal fun LibraryToggleCard(
  * must agree call the SAME function (`CLAUDE.md`); a second copy of a gradient,
  * a letter-spacing and a corner radius is a second copy that stops agreeing.
  *
- * ⚠ The canvas header is now its only caller (the library dropped it, 1.6.083).
+ * ⚠ The sidebar is now its only caller: the main page's top row has the logo alone ([BrandLogo]).
  */
 @Composable
-fun BrandMark(modifier: Modifier = Modifier, version: String = "") {
+fun BrandMark(modifier: Modifier = Modifier) {
     // ⚠⚠⚠ **The wordmark SHRINKS to the width it is given, and the icons beside
     // it never do.** Reported from the phone 2026-09-23 with a screenshot: the
     // canvas header drew save and ⓘ and no gear. At 28sp the mark and the
@@ -295,14 +303,10 @@ fun BrandMark(modifier: Modifier = Modifier, version: String = "") {
             fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
             letterSpacing = (-0.5).sp,
         )
-        val versionStyle = NoteTextStyle.copy(fontSize = 10.sp)
-        val versionW = if (version.isEmpty()) 0.dp else with(density) {
-            measurer.measure("v$version", versionStyle).size.width.toDp() + 12.dp
-        }
-        val room = maxWidth - 40.dp - 12.dp - versionW
+        val room = maxWidth - 40.dp - 12.dp
         // ⚠ Measured, not guessed from the width: a font-scale setting moves
         // the answer as much as the screen does.
-        val size = remember(room, base, version) {
+        val size = remember(room, base) {
             var sp = base.fontSize.value
             while (sp > 14f && with(density) {
                     measurer.measure("Nightmare", base.copy(fontSize = sp.sp)).size.width.toDp()
@@ -313,13 +317,7 @@ fun BrandMark(modifier: Modifier = Modifier, version: String = "") {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         ) {
-            androidx.compose.foundation.Image(
-                painter = androidx.compose.ui.res.painterResource(com.abrah.nightmare.R.drawable.brand_logo),
-                contentDescription = null,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(11.dp)),
-            )
+            BrandLogo(40.dp)
             Text(
                 "Nightmare",
                 style = base.copy(
@@ -332,20 +330,6 @@ fun BrandMark(modifier: Modifier = Modifier, version: String = "") {
                 maxLines = 1,
                 softWrap = false,
             )
-            // ⭐⭐ **The build, drawn HERE** — so the canvas and the library cannot
-            // disagree about where it sits or what it looks like. The user's call,
-            // 2026-09-22: it is wanted on both, with the `v`.
-            // ⚠ The `v` is added here rather than stored in `versionName`, which
-            // Android compares numerically and a tag is cut from (`CLAUDE.md`).
-            if (version.isNotEmpty()) {
-                Text(
-                    "v$version",
-                    style = versionStyle,
-                    maxLines = 1,
-                    softWrap = false,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                )
-            }
         }
     }
 }

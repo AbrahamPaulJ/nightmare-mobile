@@ -44,8 +44,6 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 open class CanvasScreenshotTest {
 
-    private val GOLDEN_VERSION = "0.0.0"
-
     @org.junit.Before
     fun firstModel() = com.abrah.nightmare.FastIdle.firstModel()
 
@@ -284,9 +282,6 @@ open class CanvasScreenshotTest {
     @Test
     fun theScreenMidRender() = shoot("screen-running") {
         CanvasScreen(
-            // ⚠ FIXED, so a release does not break this golden — see
-            // `CanvasScreen.version`.
-            version = GOLDEN_VERSION,
             state = opened(),
             types = NODE_TYPES,
             status = mapOf("sample" to NodeStatus(progress = 7 to 20)),
@@ -332,7 +327,7 @@ open class CanvasScreenshotTest {
             CanvasScreen(
                 // ⭐ SD 1.5: the NPU's card and no mode card ([RunCards]).
                 runCards = RunCards(S25_CAPS),
-                version = GOLDEN_VERSION, state = opened(), types = NODE_TYPES, status = emptyMap(),
+                state = opened(), types = NODE_TYPES, status = emptyMap(),
                 busy = false, image = null, onGesture = {}, onRun = {}, onBack = {},
                 mainView = com.abrah.nightmare.MainView.NODES,
             )
@@ -347,7 +342,7 @@ open class CanvasScreenshotTest {
     fun theReferenceFlowInTheNodesView() = shoot("screen-nodes-h3ref") {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             CanvasScreen(
-                version = GOLDEN_VERSION, state = opened(h3ReferenceWorkflow()).copy(editing = "image"), types = NODE_TYPES, status = emptyMap(),
+                state = opened(h3ReferenceWorkflow()).copy(editing = "image"), types = NODE_TYPES, status = emptyMap(),
                 busy = false, image = null, onGesture = {}, onRun = {}, onBack = {},
                 mainView = com.abrah.nightmare.MainView.NODES, nodesVertical = true,
             )
@@ -359,7 +354,7 @@ open class CanvasScreenshotTest {
     fun theCharacterFlowInTheNodesView() = shoot("screen-nodes-snapref") {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             CanvasScreen(
-                version = GOLDEN_VERSION, state = opened(snapRefWorkflow()), types = NODE_TYPES, status = emptyMap(),
+                state = opened(snapRefWorkflow()), types = NODE_TYPES, status = emptyMap(),
                 busy = false, image = null, onGesture = {}, onRun = {}, onBack = {},
                 mainView = com.abrah.nightmare.MainView.NODES, nodesVertical = true,
             )
@@ -371,7 +366,7 @@ open class CanvasScreenshotTest {
     fun theCharacterFlowOnTheCanvas() = shoot("screen-snapref") {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             CanvasScreen(
-                version = GOLDEN_VERSION, state = opened(snapRefWorkflow()), types = NODE_TYPES, status = emptyMap(),
+                state = opened(snapRefWorkflow()), types = NODE_TYPES, status = emptyMap(),
                 busy = false, image = null, onGesture = {}, onRun = {}, onBack = {},
             )
         }
@@ -382,7 +377,7 @@ open class CanvasScreenshotTest {
     fun theCharacterFlowWithTwoOnTheCanvas() = shoot("screen-snapref-two") {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             CanvasScreen(
-                version = GOLDEN_VERSION, state = opened(snapRefWorkflow()).addReference("character", "", NODE_TYPES), types = NODE_TYPES, status = emptyMap(),
+                state = opened(snapRefWorkflow()).addReference("character", "", NODE_TYPES), types = NODE_TYPES, status = emptyMap(),
                 busy = false, image = null, onGesture = {}, onRun = {}, onBack = {},
             )
         }
@@ -402,7 +397,7 @@ open class CanvasScreenshotTest {
         val (st, images) = twoPictures()
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             CanvasScreen(
-                version = GOLDEN_VERSION, state = st, types = NODE_TYPES, status = emptyMap(),
+                state = st, types = NODE_TYPES, status = emptyMap(),
                 busy = false, image = null, imageFor = images, onGesture = {}, onRun = {}, onBack = {},
             )
         }
@@ -412,7 +407,7 @@ open class CanvasScreenshotTest {
     fun theNodesViewTopToBottom() = shoot("screen-nodes-vertical") {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             CanvasScreen(
-                version = GOLDEN_VERSION, state = opened(), types = NODE_TYPES, status = emptyMap(),
+                state = opened(), types = NODE_TYPES, status = emptyMap(),
                 busy = false, image = null, onGesture = {}, onRun = {}, onBack = {},
                 mainView = com.abrah.nightmare.MainView.NODES, nodesVertical = true,
             )
@@ -422,9 +417,6 @@ open class CanvasScreenshotTest {
     @Test
     fun theScreenWithBothLocks() = shoot("screen-locked") {
         CanvasScreen(
-            // ⚠ FIXED, so a release does not break this golden — see
-            // `CanvasScreen.version`.
-            version = GOLDEN_VERSION,
             state = opened().copy(zoomLocked = true, panLocked = true),
             types = NODE_TYPES,
             status = emptyMap(),
@@ -438,9 +430,6 @@ open class CanvasScreenshotTest {
     @Test
     fun theScreenShowingARefusal() = shoot("screen-refused") {
         CanvasScreen(
-            // ⚠ FIXED, so a release does not break this golden — see
-            // `CanvasScreen.version`.
-            version = GOLDEN_VERSION,
             state = opened().copy(
                 // ⚠ No selection: `selection.isNotEmpty()` implies multi-select
                 // now, and this golden is about the refusal strip over an
@@ -469,9 +458,6 @@ open class CanvasScreenshotTest {
     @Test
     fun theFirstScreen() = shoot("screen-first-run") {
         CanvasScreen(
-            // ⚠ FIXED, so a release does not break this golden — see
-            // `CanvasScreen.version`.
-            version = GOLDEN_VERSION,
             state = opened(),
             types = NODE_TYPES,
             status = emptyMap(),
@@ -496,9 +482,6 @@ open class CanvasScreenshotTest {
     @Test
     fun aFlowWithAPhotoAndAPrompt() = shoot("screen-img2img") {
         CanvasScreen(
-            // ⚠ FIXED, so a release does not break this golden — see
-            // `CanvasScreen.version`.
-            version = GOLDEN_VERSION,
             state = opened(img2imgWorkflow()),
             types = NODE_TYPES,
             status = emptyMap(),
@@ -523,9 +506,6 @@ open class CanvasScreenshotTest {
     @Test
     fun theTopBarNamesTheFlowAndTheLoad() = shoot("screen-top-bar") {
         CanvasScreen(
-            // ⚠ FIXED, so a release does not break this golden — see
-            // `CanvasScreen.version`.
-            version = GOLDEN_VERSION,
             state = opened(textToVideoWorkflow()),
             types = NODE_TYPES,
             status = emptyMap(),
@@ -543,9 +523,6 @@ open class CanvasScreenshotTest {
     @Test
     fun theScreenShowingWhyARunFailed() = shoot("screen-run-error") {
         CanvasScreen(
-            // ⚠ FIXED, so a release does not break this golden — see
-            // `CanvasScreen.version`.
-            version = GOLDEN_VERSION,
             state = opened(),
             types = NODE_TYPES,
             status = emptyMap(),
@@ -1299,7 +1276,7 @@ open class CanvasScreenshotTest {
     @Config(qualifiers = "w780dp-h360dp-xxhdpi")
     fun theGraphSideways() = shoot("screen-landscape") {
         CanvasScreen(
-            version = GOLDEN_VERSION, state = opened(), types = NODE_TYPES, status = emptyMap(),
+            state = opened(), types = NODE_TYPES, status = emptyMap(),
             busy = false, image = null, onGesture = {}, onRun = {}, onBack = {},
             modelLabel = "MOSS-Image Turbo (8 steps)",
             runCards = RunCards(S25_CAPS, com.abrah.nightmare.ModelCatalog.byId("moss_image_4step"), "NPU INT8"),
@@ -1312,7 +1289,7 @@ open class CanvasScreenshotTest {
     @Config(qualifiers = "w780dp-h360dp-xxhdpi")
     fun theGraphSidewaysMidRender() = shoot("screen-landscape-running") {
         CanvasScreen(
-            version = GOLDEN_VERSION, state = opened(), types = NODE_TYPES, status = mapOf("sample" to NodeStatus(progress = 3 to 9)),
+            state = opened(), types = NODE_TYPES, status = mapOf("sample" to NodeStatus(progress = 3 to 9)),
             busy = true, image = null, onGesture = {}, onRun = {}, onBack = {},
             modelLabel = "MOSS-Image Turbo (8 steps)",
             ram = "RAM 2.8 / 11.6 GB free",
@@ -1328,7 +1305,7 @@ open class CanvasScreenshotTest {
     fun theNodesViewSideways() = shoot("screen-landscape-nodes") {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             CanvasScreen(
-                version = GOLDEN_VERSION, state = opened(), types = NODE_TYPES, status = emptyMap(),
+                state = opened(), types = NODE_TYPES, status = emptyMap(),
                 busy = false, image = null, onGesture = {}, onRun = {}, onBack = {},
                 mainView = com.abrah.nightmare.MainView.NODES,
                 modelLabel = "MOSS-Image Turbo (8 steps)",
