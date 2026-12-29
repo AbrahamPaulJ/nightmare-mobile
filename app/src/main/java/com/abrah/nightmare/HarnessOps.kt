@@ -4642,7 +4642,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
     /**
      * ⭐ The describe button's own call, timed: twice on one picture (cold, warm),
      * with the peak RSS. `short` / `detailed` / `tags` / `vlm_prose` / `vlm_tags` / `vlm_layout`, then `|<path>`,
-     * then for the vision model `|<devices>` ("none" = the CPU alone, "HTP0", "HTP0:0,HTP0:1", "reset"), `|cpu` to run its
+     * then for the vision model `|<devices>` ("none" = the CPU alone, "HTP0", "HTP0:0,HTP0:1", "one+nounit" = as an 8s Gen 4, "reset"), `|cpu` to run its
      * vision encoder on the CPU (`|failnpu`: make its NPU read fail, to walk the CPU retry), and `|<model.gguf>` (a path) in place of the installed weights (a quant A/B),
      * then `|<source>` (TG-009: `shipped`, `vl4b`, `vl8b`: that installed model in place of the order, [vlm.PromptSources.Kind]).
      * Prints the source used and the phone's lowest free memory during each call.
@@ -4655,7 +4655,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         // ⭐ "reset": forget the NPU sessions this phone learned (GitHub #151's ladder), then choose as a fresh install does.
         val devicesArg = parts.getOrNull(2)?.trim()
         if (devicesArg == "reset") com.abrah.nightmare.vlm.VisionDescriber.forgetDevices(ctx)
-        com.abrah.nightmare.vlm.VisionDescriber.devicesOverride = devicesArg?.takeIf { it.isNotEmpty() && it != "reset" }
+        com.abrah.nightmare.vlm.VisionDescriber.pinRoute(devicesArg)
         com.abrah.nightmare.vlm.VisionDescriber.visionOnCpu = parts.getOrNull(3)?.trim() == "cpu"
         // ⭐ "failnpu": the picture read fails on the NPU as on the S23/S24 Ultra (GitHub #196, #190), to walk the CPU retry.
         com.abrah.nightmare.vlm.VisionDescriber.failNpuPicture = parts.getOrNull(3)?.trim() == "failnpu"
@@ -4710,7 +4710,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
     /**
      * `enhance <target>[:<source>[:<sessions>]]|<idea>` (or `|@<file>`): the sparkle's own call, twice. [source] pins one
      * installed model (TG-009: `shipped`, `vl4b`, `vl8b`, `qwen3_8b`, `qwen35_9b`), else the app's order picks; `one` runs it
-     * on one NPU session as the 8 Gen 2 does, `reset` goes back to the chip's own; the source used and the phone's lowest
+     * on one NPU session as the 8 Gen 2 does, `one+nounit` as an 8s Gen 4 (GitHub #238), `cpu` on the CPU, `reset` goes back to the chip's own; the source used and the phone's lowest
      * free memory are printed.
      */
     private suspend fun enhanceProbe(arg: String?) {
@@ -4718,8 +4718,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         val head = arg.orEmpty().substringBefore('|').trim()
         com.abrah.nightmare.vlm.VisionDescriber.sourcePin = com.abrah.nightmare.vlm.PromptSources.kindNamed(head.split(':').getOrNull(1)?.ifEmpty { null })
         when (head.split(':').getOrNull(2)) {
-            "one" -> com.abrah.nightmare.vlm.VisionDescriber.devicesOverride = "HTP0"
-            "reset" -> { com.abrah.nightmare.vlm.VisionDescriber.devicesOverride = null; com.abrah.nightmare.vlm.VisionDescriber.forgetDevices(ctx) }
+            null -> Unit
+            "reset" -> { com.abrah.nightmare.vlm.VisionDescriber.pinRoute(null); com.abrah.nightmare.vlm.VisionDescriber.forgetDevices(ctx) }
+            else -> com.abrah.nightmare.vlm.VisionDescriber.pinRoute(head.split(':', limit = 3)[2])
         }
         val target = com.abrah.nightmare.vlm.PromptEnhance.Target.entries.firstOrNull { it.name.equals(head.substringBefore(':'), ignoreCase = true) }
             ?: return say("enhance: target is one of ${com.abrah.nightmare.vlm.PromptEnhance.Target.entries.joinToString { it.name.lowercase() }}", bad = true)

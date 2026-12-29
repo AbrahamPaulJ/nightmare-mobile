@@ -72,6 +72,7 @@ class VlmService : Service() {
 
         const val K_ENGINE_DIR = "engine"
         const val K_DEVICES = "devices"
+        const val K_MATRIX_OFF = "matrix_off"
         const val K_MODEL = "model"
         const val K_MMPROJ = "mmproj"
         const val K_CTX = "ctx"
@@ -115,6 +116,11 @@ class VlmService : Service() {
                 if (asks.isCancelled(ask)) return send(reply, MSG_FAIL, "cancelled")
                 val engine = d.getString(K_ENGINE_DIR)!!
                 if (!inited) {
+                    // ⚠ Before the engine loads: it reads its switches once ([VisionDescriber.matrixUnitOff], GitHub #238).
+                    if (d.getBoolean(K_MATRIX_OFF)) {
+                        android.system.Os.setenv(com.abrah.nightmare.BackendProcess.NO_HMX_KEY, "0", true)
+                        Log.i(TAG, "the NPU's matrix unit is off")
+                    }
                     VlmNative.load(File(engine, VlmEngine.MAIN).path)
                     VlmNative.nativeInit(engine, d.getString(K_DEVICES, "none"))
                     inited = true

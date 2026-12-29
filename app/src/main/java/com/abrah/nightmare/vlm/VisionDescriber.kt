@@ -70,15 +70,24 @@ object VisionDescriber : DescribeModel {
 
     /**
      * ⭐ The NPU sessions: two on v75 and newer (each its own 3.5 GB window), one on v73, none below or off Snapdragon.
-     * ⚠ Open question (2026-12-24): a chip whose fp16 is wrong ([DeviceProbe.Caps.ditNoHmx]) gets its NPU here too, and this engine has no
-     * self-test and no 8-bit switch, so it may write nonsense there. Nobody has reported it, and the CPU costs over a minute a picture
-     * and memory (S25), so it stays. To settle it: a report, or a tester's answer from a chip without fp16.
+     * A chip whose fp16 matrix unit is wrong keeps its NPU, with that unit off ([matrixUnitOff]).
      */
     internal fun devicesFor(caps: DeviceProbe.Caps): String = when {
         caps.supportsArch(75) -> TWO_SESSIONS
         caps.supportsArch(73) -> "HTP0"
         else -> "none"
     }
+
+    /**
+     * ⭐⭐ GitHub #238 (an 8s Gen 4): Enhance wrote a soup of languages and symbols. That NPU's matrix unit (HMX) returns wrong fp16
+     * numbers ("HMX self-test: WRONG (zeros)" on two real ones, `docs/DEVICES.md` §3b), and this engine is plain llama.cpp on it, with no
+     * self-test. The engine then starts with the unit off (`GGML_HEXAGON_NHMX=0`) and its vector units do the work.
+     * ⚠ The image engine's own decision, not a second chip list, so the two cannot disagree: [DeviceProbe.Caps.ditNoHmx] is the 8s Gen 4,
+     * 8s Gen 3 and 7 Gen 4 by name, and any phone whose self-test failed.
+     * ⚠⚠ Do not take this back for speed. On 2026-12-24 the CPU was used there (e98c8602) and undone the same day (0b6749e9), because a
+     * picture took over a minute on the S25's CPU and nobody had reported nonsense. Now somebody has, and this keeps the NPU.
+     */
+    internal fun matrixUnitOff(caps: DeviceProbe.Caps?, devices: String): Boolean = devices != "none" && caps?.ditNoHmx == true
 
     /**
      * ⭐ GitHub #151 (a HONOR Magic6 Pro and another 8 Gen 3): "could not load the model" on every use, where the S25 loads
@@ -91,8 +100,8 @@ object VisionDescriber : DescribeModel {
         else -> null
     }
 
-    /** Where one try runs: the NPU sessions, and whether the vision encoder reads the picture on the NPU. */
-    internal data class Route(val devices: String, val visionNpu: Boolean)
+    /** Where one try runs: the NPU sessions, whether the vision encoder reads the picture on the NPU, and [matrixUnitOff]. */
+    internal data class Route(val devices: String, val visionNpu: Boolean, val matrixOff: Boolean = false)
 
     /**
      * ⭐ The route to try after [route] failed with [error], or null to give up. Two ladders:
@@ -169,6 +178,24 @@ object VisionDescriber : DescribeModel {
     /** ⚠ Harness only: the NPU sessions, overriding [devicesFor] ("none" = the CPU alone). */
     @Volatile
     internal var devicesOverride: String? = null
+
+    /** ⚠ Harness only: the NPU with its matrix unit off (GitHub #238), on a phone whose unit works. */
+    @Volatile
+    internal var matrixOffOverride = false
+
+    /**
+     * ⚠ Harness only: where the probes run, in a word: `cpu`, `one` (one NPU session), `nounit` (the matrix unit off), or the sessions
+     * themselves; `one+nounit` is what an 8s Gen 4 gets. Empty or `reset`: the chip's own.
+     */
+    internal fun pinRoute(words: String?) {
+        val all = words.orEmpty().split('+').map { it.trim() }.filter { it.isNotEmpty() && it != "reset" }
+        matrixOffOverride = "nounit" in all
+        devicesOverride = when (val d = all.firstOrNull { it != "nounit" }) {
+            "cpu" -> "none"
+            "one" -> "HTP0"
+            else -> d
+        }
+    }
 
     /** ⚠ Harness only (TG-009's A/B): this kind of source in place of the order ([PromptSources.pick]), when installed. */
     @Volatile
@@ -450,7 +477,10 @@ object VisionDescriber : DescribeModel {
         val projector = source.mmproj != null && (picture || source.shipped)
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
         val devices = devicesOverride ?: learnedDevices(ctx, source) ?: caps?.let { devicesFor(it) } ?: "none"
-        val first = Route(devices, visionNpu = !visionOnCpu && !learnedVisionCpu(ctx, source) && devices != "none")
+        val first = Route(
+            devices, visionNpu = !visionOnCpu && !learnedVisionCpu(ctx, source) && devices != "none",
+            matrixOff = matrixUnitOff(caps, devices) || matrixOffOverride,
+        )
         // ⚠ Still loaded from the answer before: its memory is taken already, and asking for it again stopped the checkpoint for nothing,
         // or refused a second Describe during a render for want of memory it did not need.
         val ctxTokens = PromptSources.ctxFor(ask, if (picture) IMAGE_TOKENS else 0)
@@ -505,7 +535,7 @@ object VisionDescriber : DescribeModel {
 
     /** What makes [VlmService] load again when it changes: the files, the sessions, where the encoder runs, the context's size. */
     private fun loadKey(s: PromptSources.Source, projector: Boolean, r: Route, ctxTokens: Int): String =
-        listOf(modelOverride ?: s.model.path, if (projector) s.mmproj?.path else null, r.devices, r.visionNpu, imageTokens(r.visionNpu), ctxTokens)
+        listOf(modelOverride ?: s.model.path, if (projector) s.mmproj?.path else null, r.devices, r.visionNpu, imageTokens(r.visionNpu), ctxTokens, r.matrixOff)
             .joinToString("|")
 
     private fun stillLoaded(ctx: Context, key: String): Boolean = loaded?.let { (pid, k) -> k == key && pid in processes(ctx) } == true
@@ -559,8 +589,8 @@ object VisionDescriber : DescribeModel {
     }
 
     /**
-     * ⚠ The NPU sessions the `:vlm` process was started with: it reads them once ([VlmService]), so a call on other
-     * sessions (another model's learned route, TG-009) starts a fresh process.
+     * ⚠ The NPU sessions and the matrix unit's state the `:vlm` process was started with: it reads them once ([VlmService]), so a call
+     * on others (another model's learned route, TG-009; a self-test that failed since) starts a fresh process.
      */
     @Volatile
     private var sentDevices: String? = null
@@ -571,11 +601,13 @@ object VisionDescriber : DescribeModel {
     ): String {
         val devices = route.devices
         if (failNpuPicture && route.visionNpu && rgbFile != null) throw IOException("$PICTURE_FAILED (1) [harness: failnpu]")
-        if (sentDevices != null && sentDevices != devices && processes(ctx).isNotEmpty()) endProcess(ctx)
-        sentDevices = devices
+        val started = if (route.matrixOff) "$devices, matrix unit off" else devices
+        if (sentDevices != null && sentDevices != started && processes(ctx).isNotEmpty()) endProcess(ctx)
+        sentDevices = started
         val req = Bundle().apply {
             putString(VlmService.K_ENGINE_DIR, VlmEngine.dir(ctx).path)
             putString(VlmService.K_DEVICES, devices)
+            putBoolean(VlmService.K_MATRIX_OFF, route.matrixOff)
             putString(VlmService.K_MODEL, modelOverride ?: source.model.path)
             // ⭐ Empty: the model loads alone (engine 4), a text-only source or Enhance on an image model's encoder.
             putString(VlmService.K_MMPROJ, if (projector) source.mmproj?.path.orEmpty() else "")

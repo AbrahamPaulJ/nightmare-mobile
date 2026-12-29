@@ -3,6 +3,7 @@ package com.abrah.nightmare.vlm
 import com.abrah.nightmare.DeviceProbe
 import com.abrah.nightmare.MossLayout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -93,6 +94,48 @@ class VisionPromptsTest {
         assertEquals("HTP0", VisionDescriber.devicesFor(caps(73, "SM8550")))
         assertEquals("none", VisionDescriber.devicesFor(caps(69, "SM8475")))
         assertEquals("none", VisionDescriber.devicesFor(caps(79, "MT6989", qualcomm = false)))
+    }
+
+    /**
+     * ⭐⭐ GitHub #238: the text engine leaves the matrix unit alone exactly where the image engine does. The 8s Gen 4 of the report wrote
+     * nonsense on it; the S25 and the 8 Gen 2 keep it, and nobody is moved off the NPU.
+     */
+    @Test
+    fun aWrongMatrixUnitIsOffAndTheNpuStays() {
+        fun caps(arch: Int, soc: String) = DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = true, soc = soc)
+        fun off(c: DeviceProbe.Caps) = VisionDescriber.matrixUnitOff(c, VisionDescriber.devicesFor(c))
+        for (soc in listOf("SM8735", "SM8635", "SM7750")) {
+            assertTrue(soc, off(caps(73, soc)))
+            assertEquals("$soc stays on the NPU", "HTP0", VisionDescriber.devicesFor(caps(73, soc)))
+        }
+        val fine = listOf(caps(79, "SM8750"), caps(75, "SM8650"), caps(73, "SM8550"), caps(73, "SM7675"))
+        for (c in fine) assertFalse(c.soc, off(c))
+        assertFalse("on the CPU there is no unit", off(caps(69, "SM8475")))
+        assertFalse(VisionDescriber.matrixUnitOff(null, "HTP0"))
+        try {
+            DeviceProbe.hmxBadForTest(true)
+            for (c in fine) assertTrue("${c.soc}, self-test failed", off(c))
+        } finally {
+            DeviceProbe.hmxBadForTest(false)
+        }
+    }
+
+    /** ⭐ The probes' words for a route, so the S25 can run what an 8s Gen 4 gets. */
+    @Test
+    fun theProbesCanPinARoute() {
+        fun pinned(words: String?): Pair<String?, Boolean> {
+            VisionDescriber.pinRoute(words)
+            return VisionDescriber.devicesOverride to VisionDescriber.matrixOffOverride
+        }
+        try {
+            assertEquals("HTP0" to true, pinned("one+nounit"))
+            assertEquals(null to true, pinned("nounit"))
+            assertEquals("none" to false, pinned("cpu"))
+            assertEquals("HTP0" to false, pinned("one"))
+            assertEquals("HTP0:0,HTP0:1" to false, pinned("HTP0:0,HTP0:1"))
+        } finally {
+            assertEquals(null to false, pinned("reset"))
+        }
     }
 
     @Test

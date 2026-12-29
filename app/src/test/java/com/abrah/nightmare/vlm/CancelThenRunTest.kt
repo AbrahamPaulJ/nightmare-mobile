@@ -39,6 +39,8 @@ import org.robolectric.shadows.ShadowProcess
 class CancelThenRunTest {
     private val ctx: Context = ApplicationProvider.getApplicationContext()
     private val got = CopyOnWriteArrayList<Int>()
+    /** Each question's word on the NPU's matrix unit, as the `:vlm` process gets it. */
+    private val matrixOff = CopyOnWriteArrayList<Boolean>()
     /** Null: still loading, no answer comes. */
     @Volatile private var answer: String? = null
     private val thread = HandlerThread("fake-vlm").apply { start() }
@@ -50,6 +52,7 @@ class CancelThenRunTest {
         val fake = Messenger(object : Handler(thread.looper) {
             override fun handleMessage(msg: Message) {
                 got += msg.what
+                if (msg.what == VlmService.MSG_DESCRIBE) matrixOff += msg.data.getBoolean(VlmService.K_MATRIX_OFF)
                 val text = answer ?: return
                 if (msg.what == VlmService.MSG_DESCRIBE) {
                     msg.replyTo.send(Message.obtain(null, VlmService.MSG_DONE).apply { data = Bundle().apply { putString(VlmService.K_TEXT, text) } })
@@ -288,6 +291,28 @@ class CancelThenRunTest {
         } finally {
             VisionDescriber.devicesOverride = null
             // The next test's process was not started on this one's sessions.
+            VisionDescriber::class.java.getDeclaredField("sentDevices").apply { isAccessible = true }.set(VisionDescriber, null)
+        }
+    }
+
+    /** ⭐ GitHub #238: the matrix unit's switch reaches the engine's process, and one started without it is ended: it reads it once. */
+    @Test
+    fun theMatrixUnitIsSwitchedOffInAFreshProcess() {
+        answer = "ok"
+        try {
+            VisionDescriber.pinRoute("one")
+            vlmProcess(ctx, 4214)
+            val first = ask()
+            until("answered") { first() != null }
+            assertEquals(listOf(false), matrixOff.toList())
+            assertFalse(VlmService.MSG_EXIT in got)
+            VisionDescriber.pinRoute("one+nounit")
+            Thread { runCatching { VisionDescriber.rewrite(ctx, VisionPrompts.Ask("system", "user", maxTokens = 50)) } }.start()
+            until("the old process is told to exit") { VlmService.MSG_EXIT in got }
+            vlmProcess(ctx, null)
+            until("asked again, the unit off") { matrixOff.toList() == listOf(false, true) }
+        } finally {
+            VisionDescriber.pinRoute(null)
             VisionDescriber::class.java.getDeclaredField("sentDevices").apply { isAccessible = true }.set(VisionDescriber, null)
         }
     }
