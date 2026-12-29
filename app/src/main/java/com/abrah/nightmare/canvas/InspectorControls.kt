@@ -366,7 +366,7 @@ internal fun OutputPostCard(
             val moved = draft.filter { (k, v) -> v != (params[k] ?: settings.firstOrNull { it.name == k }?.default.orEmpty()) }
             // ⭐ Moving a colour is asking for it: its switch goes on with it.
             if (moved.isNotEmpty()) onSettings(
-                if (name == com.abrah.nightmare.MediaOutputNode.ADJUST && enabled) moved + (name to "true") else moved,
+                if (enabled) com.abrah.nightmare.MediaOutputNode.withColourSwitch(moved) else moved,
             )
         }
         com.abrah.nightmare.ui.StudioDialog(
