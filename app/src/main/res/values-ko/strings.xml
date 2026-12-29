@@ -2066,4 +2066,25 @@
     <string name="ultrafix_quality_label">품질 프롬프트 사용</string>
     <string name="flow_h3ref_cost">8 Elite에서 1.6초에 약 8분.</string>
     <string name="terms_non_commercial">비상업적 용도만 가능합니다.</string>
+    <string name="status_failed">실패</string>
+    <string name="status_failed_memory">실패 · 메모리 부족</string>
+    <string name="status_failed_storage">실패 · 저장 공간 부족</string>
+    <string name="status_paused">일시정지</string>
+    <string name="status_paused_heat">일시정지 · 배터리 %1$d °C</string>
+    <string name="status_wait_enhance">확장이 끝나기를 기다리는 중</string>
+    <string name="status_step">스텝 %1$d/%2$d</string>
+    <string name="status_face">얼굴 %1$d/%2$d</string>
+    <string name="status_hand">손 %1$d/%2$d</string>
+    <string name="status_part">구간 %1$d/%2$d</string>
+    <string name="status_left_s">%1$d초 남음</string>
+    <string name="status_left_min">%1$d분 남음</string>
+    <string name="status_loading_model">모델 로드 중</string>
+    <string name="status_loading">%1$s 로드 중</string>
+    <string name="status_copying">%1$s 첫 복사 중</string>
+    <string name="status_done">완료 %1$s</string>
+    <string name="status_cancelled">취소됨</string>
+    <string name="status_downloading">%1$s 다운로드 중</string>
+    <plurals name="status_notes">
+        <item quantity="other">메모 %1$d개</item>
+    </plurals>
 </resources>

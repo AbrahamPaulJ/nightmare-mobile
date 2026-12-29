@@ -2110,4 +2110,27 @@
     <string name="ultrafix_quality_label">Use a quality prompt</string>
     <string name="flow_h3ref_cost">About 8 minutes for 1.6 s on an 8 Elite.</string>
     <string name="terms_non_commercial">Non-commercial use only.</string>
+    <!-- The status line ([RunStatus]): 40 letters at most, a CJK character counts two. -->
+    <string name="status_failed">Failed</string>
+    <string name="status_failed_memory">Failed · not enough memory</string>
+    <string name="status_failed_storage">Failed · storage is full</string>
+    <string name="status_paused">Paused</string>
+    <string name="status_paused_heat">Paused · battery at %1$d °C</string>
+    <string name="status_wait_enhance">Waiting for Enhance to finish</string>
+    <string name="status_step">Step %1$d/%2$d</string>
+    <string name="status_face">Face %1$d of %2$d</string>
+    <string name="status_hand">Hand %1$d of %2$d</string>
+    <string name="status_part">Part %1$d of %2$d</string>
+    <string name="status_left_s">%1$d s left</string>
+    <string name="status_left_min">%1$d min left</string>
+    <string name="status_loading_model">Loading the model</string>
+    <string name="status_loading">Loading %1$s</string>
+    <string name="status_copying">Copying %1$s, first time</string>
+    <string name="status_done">Done in %1$s</string>
+    <string name="status_cancelled">Cancelled</string>
+    <string name="status_downloading">Downloading %1$s</string>
+    <plurals name="status_notes">
+        <item quantity="one">%1$d note</item>
+        <item quantity="other">%1$d notes</item>
+    </plurals>
 </resources>

@@ -2086,4 +2086,25 @@
     <string name="ultrafix_quality_label">品質用プロンプトを使う</string>
     <string name="flow_h3ref_cost">8 Elite で1.6秒に約8分。</string>
     <string name="terms_non_commercial">非商用利用のみ。</string>
+    <string name="status_failed">失敗</string>
+    <string name="status_failed_memory">失敗 · メモリ不足</string>
+    <string name="status_failed_storage">失敗 · 空き容量不足</string>
+    <string name="status_paused">一時停止中</string>
+    <string name="status_paused_heat">一時停止中 · バッテリー %1$d °C</string>
+    <string name="status_wait_enhance">強化の終了を待っています</string>
+    <string name="status_step">ステップ %1$d/%2$d</string>
+    <string name="status_face">顔 %1$d/%2$d</string>
+    <string name="status_hand">手 %1$d/%2$d</string>
+    <string name="status_part">パート %1$d/%2$d</string>
+    <string name="status_left_s">残り %1$d 秒</string>
+    <string name="status_left_min">残り %1$d 分</string>
+    <string name="status_loading_model">モデルを読み込み中</string>
+    <string name="status_loading">%1$s を読み込み中</string>
+    <string name="status_copying">%1$s を初回コピー中</string>
+    <string name="status_done">完了 %1$s</string>
+    <string name="status_cancelled">キャンセルしました</string>
+    <string name="status_downloading">%1$s をダウンロード中</string>
+    <plurals name="status_notes">
+        <item quantity="other">メモ %1$d 件</item>
+    </plurals>
 </resources>
