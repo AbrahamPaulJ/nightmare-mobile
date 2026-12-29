@@ -190,6 +190,28 @@ class Gen2KreaFiboTest {
         } finally { vm.viewModelScope.cancel() }
     }
 
+    /** ⚠ A change of model with the photo not in memory (after a restart) kept 1280x960, and Run refused it. */
+    @Test
+    fun aModelChangeWithThePhotoNotInMemorySetsASizeThatRuns() {
+        fun changed(c: DeviceProbe.Caps, wired: Boolean): Res {
+            DeviceProbe.measuredForTest(c)
+            val vm = HarnessViewModel(ApplicationProvider.getApplicationContext<android.app.Application>())
+            try {
+                val photo = Node("photo", "core.image", mapOf("uri" to "/none/photo.png"))
+                val node = Node("s", SdSampler.typeFor(klein.family, false), mapOf("model" to klein.id, "width" to "1280", "height" to "960"),
+                    if (wired) mapOf("image" to Source("photo")) else emptyMap())
+                vm.openWorkflow(com.abrah.nightmare.canvas.Workflow(Graph(listOf(photo, node)), emptyMap()))
+                vm.applyNodeModel("s", fibo, SdSampler.typeFor(fibo.family, false), takeRecipe = false)
+                val n = vm.canvas.workflow.graph.byId.getValue("s")
+                assertEquals(fibo.id, n.params["model"])
+                return Res(n.params.getValue("width").toInt(), n.params.getValue("height").toInt())
+            } finally { vm.viewModelScope.cancel() }
+        }
+        assertEquals(Res(1024, 768), changed(gen2, wired = true))
+        assertEquals("control: from a prompt", Res(1280, 960), changed(gen2, wired = false))
+        assertEquals("control: an 8 Gen 3", Res(1280, 960), changed(caps("SM8650", 75), wired = true))
+    }
+
     /** ⭐ The Shape list of the node's own sheet keeps to it as well, where the node reads a picture. */
     @Test
     fun theLimitHoldsForANodeThatReadsAPicture() {

@@ -9844,6 +9844,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val photo = canvas.pictureInto(nodeId, nodeTypes)?.let { ops.images.get(it) }
         if (photo != null) {
             params.putAll(autoFraming(node.copy(type = newType, params = params), photo))
+        } else {
+            // ⚠ …and not in memory (after a restart, or a link not read yet): the limit an edit has here holds all the same, or Run refuses it.
+            val most = ModelCatalog.editMaxPixels(node.copy(type = newType, params = params))
+            if (most != null && size.width.toLong() * size.height > most) {
+                val fit = ModelCatalog.ditFit(size.width.toFloat() / size.height, size, most)
+                params["width"] = fit.width.toString()
+                params["height"] = fit.height.toString()
+            }
         }
         val promptId = if (takePrompt) promptFeeding(nodeId)?.id else null
         val next = Graph(
