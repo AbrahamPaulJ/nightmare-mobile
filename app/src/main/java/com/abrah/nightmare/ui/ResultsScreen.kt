@@ -1728,7 +1728,7 @@ fun UpscalePicker(
                             if (u.slot != null) {
                                 Text(
                                     stringResource(R.string.upscale_model_using, u.spec.modelName(androidx.compose.ui.platform.LocalContext.current)),
-                                    style = NoteTextStyle, color = MaterialTheme.studio.accentText, maxLines = 1,
+                                    style = NoteTextStyle, color = MaterialTheme.studio.accentText, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                 )
                             }
                         }
