@@ -111,7 +111,7 @@ class Gen2KreaFiboTest {
     private fun ran(type: String, model: String, port: String?, w: Int, h: Int): String? = kotlinx.coroutines.runBlocking {
         val photo = tmp.newFile().apply { writeBytes(ditSolidPng(64, 64, 0xFF3366AA.toInt())) }
         val host = WholeRenderHost()
-        val r = Executor(host, android = ApplicationProvider.getApplicationContext(), types = NODE_TYPES).run(Graph(listOf(
+        val r = Executor(host, android = ApplicationProvider.getApplicationContext(), types = NODE_TYPES + SdSampler.HELD.associateBy { it.name }).run(Graph(listOf(
             Node("prompt", "core.prompt", mapOf("prompt" to "make it winter", "negative" to "")),
             Node("photo", "core.image", mapOf("uri" to photo.absolutePath)),
             Node(
