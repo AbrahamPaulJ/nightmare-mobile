@@ -1,5 +1,6 @@
 # dit/312 (ControlNet-LLLite for Anima: a scene net and a pose net): off it changes no pixel, one block's sums are the published nets', and a whole picture is ComfyUI's
 # with kohya-ss's own node. The nets are kohya-ss/Anima-LLLite and toyxyz/Anima_ControlNet-LLLite, under Anima's CircleStone Labs Non-Commercial License.
+# It runs on every commit of these branches that touches 312, the engine's own build (dit-engine.yml) does not start it: an engine with 312 needs both green on one commit.
 # Weights are fetched from their authors' pages for the run only: nothing of them is kept or uploaded.
 name: dit-anima-lllite
 on:
