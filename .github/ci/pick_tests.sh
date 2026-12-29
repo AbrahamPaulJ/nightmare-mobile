@@ -45,7 +45,10 @@ if [ ${#filters[@]} -eq 0 ]; then
     if [ "$n" -gt 1 ]; then
         bash .github/ci/gradle.sh "compile${variant}UnitTestKotlin"
         vdir="$(printf '%s' "${variant:0:1}" | tr '[:upper:]' '[:lower:]')${variant:1}"
-        mine="$(python .github/ci/shard.py "app/build/tmp/kotlin-classes/${vdir}UnitTest" app/src/test/lanes.txt "$k" "$n")"
+        # ⚠ Where AGP 9's built-in Kotlin writes. The folder before it (tmp/kotlin-classes) stays in an old checkout with stale
+        # classes, so there is no falling back to it: shard.py stops when this one is missing or empty.
+        classes="app/build/intermediates/built_in_kotlinc/${vdir}UnitTest/compile${variant}UnitTestKotlin/classes"
+        mine="$(python .github/ci/shard.py "$classes" app/src/test/lanes.txt "$k" "$n")"
         while IFS= read -r c; do printf -- '--tests\n%s\n' "$c" >> "$out"; done <<< "$mine"
         # ResultsFullscreenTest's own task runs in the first shard only. ⚠ verifyRoborazzi hands its --tests to every
         # test task, that one too, so its class must be among the filters (run 51507372725: "No tests found").
