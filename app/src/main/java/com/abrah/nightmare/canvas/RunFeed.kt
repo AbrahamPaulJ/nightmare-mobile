@@ -7,7 +7,7 @@ import android.content.Context
  * should take, stopping short of its end. ⚠ [next] starts where the last one stands and shares out only what is left of
  * the bar, so it cannot go back, whatever is found late (faces) or takes longer than learned.
  */
-internal data class RunStretch(
+data class RunStretch(
     val from: Float = 0f,
     val to: Float = 0f,
     val sinceMs: Long = 0L,
