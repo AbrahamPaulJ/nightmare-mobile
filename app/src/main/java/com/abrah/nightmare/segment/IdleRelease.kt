@@ -38,6 +38,9 @@ internal class IdleRelease(private val idleMs: Long, private val release: () -> 
         handler.postDelayed(task, idleMs)
     }
 
+    /** ⭐ Something is using it, so [releaseNow] would leave it open. */
+    val inUse: Boolean get() = synchronized(this) { users > 0 }
+
     /** ⭐ Now, unless something is using it — [android.content.ComponentCallbacks2.onTrimMemory]. */
     fun releaseNow() = synchronized(this) {
         if (users == 0) release()

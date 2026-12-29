@@ -576,3 +576,4 @@ com.abrah.nightmare.ui.UpscalingNoticeTest
 com.abrah.nightmare.canvas.PromptWindowTest
 com.abrah.nightmare.vlm.PromptStoreTest
 com.abrah.nightmare.ChatMessageTapTest
+com.abrah.nightmare.UpscaleClosesLivePortraitTest
