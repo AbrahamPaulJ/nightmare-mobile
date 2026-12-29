@@ -20,6 +20,17 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class RunFrameScreenshotTest {
+    /**
+     * A run begun 102 ms before the frame first reads the clock. ⚠ Not a fixed start: the test clock moves with every frame that is
+     * waited for, and a busy PC waited for one more, so the picture said 103ms (2026-12-29).
+     */
+    @androidx.compose.runtime.Composable
+    private fun started(): Long = androidx.compose.runtime.remember {
+        val clock = android.os.SystemClock.elapsedRealtime()
+        check(clock > 102L) { "the test clock is at $clock ms, too early for this start" }
+        clock - 102L
+    }
+
     @Test
     fun midRun() = drawGolden(filePath = goldenPath(this, "run-frame")) {
         NightmareTheme(darkTheme = true) {
@@ -34,7 +45,7 @@ class RunFrameScreenshotTest {
                         ),
                         now = "Text to image",
                         step = 9 to 22,
-                        startedAtMs = 1L,
+                        startedAtMs = started(),
                     ),
                     aspect = 3f / 4f,
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -56,7 +67,7 @@ class RunFrameScreenshotTest {
                             RunLine("music", "read the description in 6.7 s"),
                             RunLine("music", "wrote the melody in 35.6 s"),
                         ),
-                        now = "Music", step = 9 to 15, phase = "composing", startedAtMs = 1L,
+                        now = "Music", step = 9 to 15, phase = "composing", startedAtMs = started(),
                     ),
                     aspect = 1f,
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -89,7 +100,7 @@ class RunFrameScreenshotTest {
                     RunFrame(
                         RunLogState(
                             lines = listOf(RunLine("music", "ACE-Music V1 Flash · NPU · 60 s · 15 steps · seed 42")),
-                            now = "ACE-Music V1 Flash", step = 250 to 1500, phase = "writing the melody", startedAtMs = 1L,
+                            now = "ACE-Music V1 Flash", step = 250 to 1500, phase = "writing the melody", startedAtMs = started(),
                         ),
                         aspect = 1f,
                         modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -114,7 +125,7 @@ class RunFrameScreenshotTest {
                         now = "generate",
                         step = 3 to 5,
                         askedSteps = 4,
-                        startedAtMs = 1L,
+                        startedAtMs = started(),
                     ),
                     aspect = 1f,
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -137,7 +148,7 @@ class RunFrameScreenshotTest {
                         step = 4 to 5,
                         askedSteps = 4,
                         lastIsDecode = true,
-                        startedAtMs = 1L,
+                        startedAtMs = started(),
                     ),
                     aspect = 1f,
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
