@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -84,7 +83,8 @@ fun TransferDialog(
     }
     var append by remember { mutableStateOf(false) }
     val hasPrompt = items.any { it is TransferItem.Prompt || it is TransferItem.Negative }
-    AlertDialog(
+    StudioDialog(
+        ownScroll = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.transfer_title)) },
         text = {

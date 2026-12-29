@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,11 +28,15 @@ import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
@@ -45,17 +51,36 @@ import kotlin.math.roundToInt
  * button's LABEL with `primary`, a FILL colour that is 3.41:1 on a dialog.
  *
  * ⇒ Same parameters as Material's, so a call site changes only its name; different
- * DEFAULTS: [Radius.control] corners, a 48dp filled/outlined height (Violet Studio's main
- * control; a caller's own `height` still wins, it is applied first), and
+ * DEFAULTS: [Radius.button] corners, the three heights below (a
+ * caller's own `height` still wins, it is applied first), and
  * [StudioColors.accentText] for violet labels. ⚠ Destructive is RED, never violet:
  * [StudioDangerButton], or an outlined one with `colors = dangerOutlinedColors()`.
  */
-private val ControlShape = RoundedCornerShape(Radius.control)
+private val ControlShape = RoundedCornerShape(Radius.button)
 
 /** ⭐ Material 3 style ([LocalMaterial3]): Expressive's pill, whose corners tighten while it is pressed. */
 @Composable
 private fun controlShapes(shape: Shape?) = if (shape == null) ButtonDefaults.shapes() else ButtonDefaults.shapes(shape = shape)
-private val MainControlHeight = 48.dp
+
+/**
+ * ⭐⭐ **The three heights** (the user, 2026-12-29: 48dp "looked really bulky"), by role, the same role the same everywhere:
+ * a page's one main action (Run, Keep), an ordinary button, and a compact one in a row of controls, level with the chips.
+ * ⚠ They are what is DRAWN: Compose gives a tap up to 24dp from the middle to the nearest button ([OwnTarget]), so the reach
+ * stays 48dp where there is room and the buttons do not move apart. ⚠ Least heights: a large font grows the button.
+ */
+private val MainHeight = 40.dp
+private val ButtonHeight = 36.dp
+private val CompactHeight = 32.dp
+
+private val ButtonPadding = PaddingValues(horizontal = 16.dp)
+private val CompactPadding = PaddingValues(horizontal = 12.dp)
+
+/** ⚠ A caller's own padding decides the sides only: 8dp over and under the label would make every button 36dp or more. */
+@Composable
+private fun PaddingValues.flat(): PaddingValues {
+    val dir = androidx.compose.ui.platform.LocalLayoutDirection.current
+    return PaddingValues(start = calculateStartPadding(dir), end = calculateEndPadding(dir), top = 4.dp, bottom = 4.dp)
+}
 
 /** ⚠ Violet Studio's greyed-out button: material3 1.5 made its label dimmer ("Save", "Running") and its fill fainter. */
 @Composable
@@ -65,6 +90,12 @@ private fun ButtonColors.violet(filled: Boolean): ButtonColors {
         disabledContainerColor = if (filled) on.copy(alpha = 0.12f) else disabledContainerColor,
         disabledContentColor = on.copy(alpha = 0.38f),
     )
+}
+
+/** ⚠ A label too long for one line (large font, Russian) stood at the left of its button. */
+private fun centred(content: @Composable RowScope.() -> Unit): @Composable RowScope.() -> Unit = {
+    val row = this
+    ProvideTextStyle(TextStyle(textAlign = TextAlign.Center)) { row.content() }
 }
 
 /** ⭐ The primary action: a violet fill, white label. One per surface. */
@@ -77,13 +108,16 @@ fun StudioButton(
     colors: ButtonColors = ButtonDefaults.buttonColors(),
     elevation: ButtonElevation? = ButtonDefaults.buttonElevation(),
     border: BorderStroke? = null,
-    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    contentPadding: PaddingValues = ButtonPadding,
     interactionSource: MutableInteractionSource? = null,
+    main: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val m = modifier.heightIn(min = MainControlHeight)
-    if (LocalMaterial3.current) Button(onClick, controlShapes(shape), m, enabled, colors, elevation, border, contentPadding, interactionSource, content)
-    else Button(onClick, m, enabled, shape ?: ControlShape, colors.violet(filled = true), elevation, border, contentPadding, interactionSource, content)
+    val m = modifier.heightIn(min = if (main) MainHeight else ButtonHeight)
+    OwnTarget {
+        if (LocalMaterial3.current) Button(onClick, controlShapes(shape), m, enabled, colors, elevation, border, contentPadding.flat(), interactionSource, centred(content))
+        else Button(onClick, m, enabled, shape ?: ControlShape, colors.violet(filled = true), elevation, border, contentPadding.flat(), interactionSource, centred(content))
+    }
 }
 
 /** ⭐ The secondary action: an edge with 3:1 contrast and a violet label. */
@@ -99,19 +133,21 @@ fun StudioOutlinedButton(
         1.dp,
         MaterialTheme.studio.controlBorder.let { if (enabled) it else it.copy(alpha = 0.38f) },
     ),
-    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    contentPadding: PaddingValues = ButtonPadding,
     interactionSource: MutableInteractionSource? = null,
+    main: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val m = modifier.heightIn(min = MainControlHeight)
-    if (LocalMaterial3.current) OutlinedButton(onClick, controlShapes(shape), m, enabled, colors, elevation, border, contentPadding, interactionSource, content)
-    else OutlinedButton(onClick, m, enabled, shape ?: ControlShape, colors.violet(filled = false), elevation, border, contentPadding, interactionSource, content)
+    val m = modifier.heightIn(min = if (main) MainHeight else ButtonHeight)
+    OwnTarget {
+        if (LocalMaterial3.current) OutlinedButton(onClick, controlShapes(shape), m, enabled, colors, elevation, border, contentPadding.flat(), interactionSource, centred(content))
+        else OutlinedButton(onClick, m, enabled, shape ?: ControlShape, colors.violet(filled = false), elevation, border, contentPadding.flat(), interactionSource, centred(content))
+    }
 }
 
 /**
- * ⭐ The compact action: a button inside a row of controls (Change, Files, Reveal, Stop). ⚠ Material's
- * 40dp visual height (its touch target is still 48): these sit in rows, and node sheets already take
- * too much height (the user, 2026-10-17).
+ * ⭐ The compact action: a button inside a row of controls (Change, Files, Reveal, Stop). [CompactHeight],
+ * the chips' own: these sit in rows, and node sheets already take too much height (the user, 2026-10-17).
  *
  * ⚠⚠ CONTAINED: the same 3:1 edge as [StudioOutlinedButton]. Every button in the app has a container
  * (the user's call, 2026-10-23); a bare violet word beside a filled button read as a missed migration.
@@ -129,12 +165,15 @@ fun StudioTextButton(
         1.dp,
         MaterialTheme.studio.controlBorder.let { if (enabled) it else it.copy(alpha = 0.38f) },
     ),
-    contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
+    contentPadding: PaddingValues = CompactPadding,
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
-    if (LocalMaterial3.current) OutlinedButton(onClick, controlShapes(shape), modifier, enabled, colors, elevation, border, contentPadding, interactionSource, content)
-    else OutlinedButton(onClick, modifier, enabled, shape ?: ControlShape, colors.violet(filled = false), elevation, border, contentPadding, interactionSource, content)
+    val m = modifier.heightIn(min = CompactHeight)
+    OwnTarget {
+        if (LocalMaterial3.current) OutlinedButton(onClick, controlShapes(shape), m, enabled, colors, elevation, border, contentPadding.flat(), interactionSource, centred(content))
+        else OutlinedButton(onClick, m, enabled, shape ?: ControlShape, colors.violet(filled = false), elevation, border, contentPadding.flat(), interactionSource, centred(content))
+    }
 }
 
 /** ⭐ A tonal fill (`secondaryContainer`): a selected or emphasised secondary. */
@@ -147,13 +186,16 @@ fun StudioTonalButton(
     colors: ButtonColors = ButtonDefaults.filledTonalButtonColors(),
     elevation: ButtonElevation? = ButtonDefaults.filledTonalButtonElevation(),
     border: BorderStroke? = null,
-    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    contentPadding: PaddingValues = ButtonPadding,
     interactionSource: MutableInteractionSource? = null,
+    main: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val m = modifier.heightIn(min = MainControlHeight)
-    if (LocalMaterial3.current) FilledTonalButton(onClick, controlShapes(shape), m, enabled, colors, elevation, border, contentPadding, interactionSource, content)
-    else FilledTonalButton(onClick, m, enabled, shape ?: ControlShape, colors.violet(filled = true), elevation, border, contentPadding, interactionSource, content)
+    val m = modifier.heightIn(min = if (main) MainHeight else ButtonHeight)
+    OwnTarget {
+        if (LocalMaterial3.current) FilledTonalButton(onClick, controlShapes(shape), m, enabled, colors, elevation, border, contentPadding.flat(), interactionSource, centred(content))
+        else FilledTonalButton(onClick, m, enabled, shape ?: ControlShape, colors.violet(filled = true), elevation, border, contentPadding.flat(), interactionSource, centred(content))
+    }
 }
 
 /** ⭐ A destructive confirm: the error fill with its own `onError` label (6.9:1, not white's 2.5). */
@@ -182,16 +224,41 @@ fun dangerOutlinedColors(): ButtonColors =
     ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
 
 /**
- * ⭐⭐ A dialog with THREE or more buttons: all of them in the confirm slot, stacked full width,
- * the primary on top and Cancel / Close at the bottom. Each button passes `Modifier.fillMaxWidth()`.
+ * ⭐⭐ A dialog with THREE or more buttons, all of them in the confirm slot: the FIRST is the main action and takes the full
+ * width, the others share the rows under it, as many beside each other as their labels fit (the user, 2026-12-29: four full
+ * rows in Info were "really bulky"). A long label (Russian, a large font) takes a row of its own instead of being cut.
  *
- * ⚠⚠ Never a `Row` of them inside one slot: `AlertDialog` stacks its two SLOTS when they do not
- * fit, not what is inside one, and three contained buttons do not fit a phone dialog. The last one
- * was crushed into an empty violet sliver (Open flow, reported from the phone 2026-10-23).
+ * ⚠⚠ Never a plain `Row` of them inside one slot: three contained buttons do not fit a phone dialog in every language, and the
+ * last one was crushed into an empty violet sliver (Open flow, reported from the phone 2026-10-23). Here each is asked first.
  */
 @Composable
-fun DialogButtonStack(content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.s), content = content)
+fun DialogButtonStack(content: @Composable () -> Unit) = Layout(content, Modifier.fillMaxWidth()) { parts, c ->
+    val gap = Space.s.roundToPx()
+    val rows = mutableListOf<MutableList<Pair<Measurable, Int>>>()
+    var room = 0
+    parts.forEachIndexed { i, part ->
+        val want = part.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(c.maxWidth)
+        if (i < 2 || want + gap > room) { rows += mutableListOf(part to want); room = c.maxWidth - want }
+        else { rows.last() += part to want; room -= want + gap }
+    }
+    // ⭐ What a row has left is shared out, so each row ends where the main button does.
+    val placed = rows.map { row ->
+        val spare = c.maxWidth - row.sumOf { it.second } - gap * (row.size - 1)
+        row.mapIndexed { i, (part, want) ->
+            val w = want + spare / row.size + if (i < spare % row.size) 1 else 0
+            part.measure(Constraints(minWidth = w, maxWidth = w))
+        }
+    }
+    layout(c.maxWidth, placed.sumOf { row -> row.maxOf { it.height } } + gap * (placed.size - 1).coerceAtLeast(0)) {
+        var y = 0
+        for (row in placed) {
+            var x = 0
+            val h = row.maxOf { it.height }
+            for (p in row) { p.placeRelative(x, y + (h - p.height) / 2); x += p.width + gap }
+            y += h + gap
+        }
+    }
+}
 
 /**
  * ⭐ THE outlined text field: Material's, with the same parameters. ⚠ Since material3 1.5 a field with a label keeps half of

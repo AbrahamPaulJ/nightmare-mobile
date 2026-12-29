@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -21,7 +20,7 @@ import com.abrah.nightmare.Recommended
 
 /** ⭐⭐ First launch, step 1: which view to open on (the user's call, 2026-10-08). Changeable in Settings. */
 @Composable
-fun StartViewDialog(onDefault: () -> Unit, onAdvanced: () -> Unit) = AlertDialog(
+fun StartViewDialog(onDefault: () -> Unit, onAdvanced: () -> Unit) = StudioDialog(
     onDismissRequest = {},
     title = { Text(stringResource(R.string.view_ask_title)) },
     text = { Text(stringResource(R.string.view_ask_body)) },

@@ -109,7 +109,7 @@ fun ReviewSheet(
                 StudioOutlinedButton(
                     onClick = { decide(delete = true) },
                     colors = dangerOutlinedColors(),
-                    modifier = Modifier.weight(1f).height(56.dp),
+                    modifier = Modifier.weight(1f), main = true,
                 ) {
                     Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(20.dp))
                     Text(stringResource(R.string.delete), modifier = Modifier.padding(start = Space.xs))
@@ -120,7 +120,7 @@ fun ReviewSheet(
                         containerColor = MaterialTheme.studio.success,
                         contentColor = MaterialTheme.colorScheme.surface,
                     ),
-                    modifier = Modifier.weight(1f).height(56.dp),
+                    modifier = Modifier.weight(1f), main = true,
                 ) {
                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(20.dp))
                     Text(stringResource(R.string.review_keep), modifier = Modifier.padding(start = Space.xs))

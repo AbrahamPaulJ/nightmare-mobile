@@ -46,7 +46,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -1280,7 +1279,7 @@ private fun ViewSwitch(
     val on = MaterialTheme.colorScheme.onPrimary
     Box {
         Row(
-            Modifier.height(48.dp).clip(outer)
+            Modifier.height(40.dp).clip(outer)
                 .border(1.dp, MaterialTheme.colorScheme.outline, outer)
                 .padding(3.dp)
                 .clip(if (pill) outer else RoundedCornerShape(9.dp))
@@ -1861,7 +1860,7 @@ private fun CancelRunButton(onCancelRun: () -> Unit, modifier: Modifier) {
             containerColor = MaterialTheme.colorScheme.errorContainer,
             contentColor = MaterialTheme.colorScheme.onErrorContainer,
         ),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp), main = true,
     ) {
         Text(
             stringResource(R.string.cancel_run),
@@ -1898,7 +1897,7 @@ internal fun RunButton(
                 onClick = { scope.launch { com.abrah.nightmare.FinishNow.ask() } },
                 enabled = com.abrah.nightmare.FinishNow.enabled,
                 modifier = each,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp), main = true,
             ) {
                 Text(stringResource(R.string.finish_now), fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
@@ -1916,7 +1915,7 @@ internal fun RunButton(
             // ⚠ 12 rather than M3's 24, and ONE line: at 320dp Run gives
             // way to its neighbours and "Running…" wrapped to "Runni /
             // ng…" (`NarrowSweep`, 2026-09-23).
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp), main = true,
         ) {
             Text(
                 stringResource(if (busy) R.string.running else R.string.run),

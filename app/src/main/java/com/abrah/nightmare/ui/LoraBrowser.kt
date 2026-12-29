@@ -670,7 +670,8 @@ internal fun CivitaiKeyField(key: String, onSave: (String) -> Unit) {
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(8.dp))
-        StudioButton(onClick = { onSave(text) }, enabled = text != key) { Text(stringResource(R.string.save)) }
+        // ⚠ The field keeps 8dp above its edge for the label: level with the edge, not with that.
+        StudioButton(onClick = { onSave(text) }, modifier = Modifier.padding(top = 8.dp), enabled = text != key) { Text(stringResource(R.string.save)) }
     }
 }
 

@@ -252,7 +252,8 @@ internal const val FACEFUSION_URL = "https://github.com/AbrahamPaulJ/facefusion-
 internal fun SupportDialog(onDismiss: () -> Unit) {
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     fun open(url: String) = runCatching { uri.openUri(url) }
-    androidx.compose.material3.AlertDialog(
+    StudioDialog(
+        ownScroll = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.support_title)) },
         text = {

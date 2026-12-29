@@ -599,6 +599,7 @@ private fun BrowserMenu(label: String, rows: @Composable (close: () -> Unit) -> 
             Text(
                 label,
                 modifier = Modifier.weight(1f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Start,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -745,7 +746,7 @@ internal fun ModelCardV2(
                 Modifier.fillMaxWidth().padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                StatusLine(row, Modifier.weight(1f))
+                StatusLine(row, Modifier.weight(1f).padding(end = 8.dp))
                 ModelAction(row, busy, onInstall, onCancel, onUse)
             }
             // ⭐ MOSS-Image SFT's newer weights, the only picture model with one ([ModelRow.updateBytes]).
@@ -946,6 +947,9 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
     }
 }
 
+/** ⭐ The sides of every button on a card: 4dp less than elsewhere, so "8 Gen 2+ · Not installed · 9.40 GB" stays one line beside Download at 384dp. */
+private val CardButton = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
+
 @Composable
 private fun ModelAction(
     row: ModelRow,
@@ -955,19 +959,19 @@ private fun ModelAction(
     onUse: (ModelSpec) -> Unit,
 ) {
     when {
-        row.progress != null -> StudioOutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
-        row.installed -> StudioButton(onClick = { onUse(row.spec) }, enabled = LocalUseEnabled.current ?: !busy) {
+        row.progress != null -> StudioOutlinedButton(onClick = onCancel, contentPadding = CardButton) { Text(stringResource(R.string.cancel)) }
+        row.installed -> StudioButton(onClick = { onUse(row.spec) }, enabled = LocalUseEnabled.current ?: !busy, contentPadding = CardButton) {
             Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
             Text(stringResource(R.string.use))
         }
-        row.spec.isCustom && row.repairable -> StudioOutlinedButton(onClick = { onInstall(row.spec) }, enabled = !busy) {
+        row.spec.isCustom && row.repairable -> StudioOutlinedButton(onClick = { onInstall(row.spec) }, enabled = !busy, contentPadding = CardButton) {
             Text(stringResource(R.string.repair))
         }
         row.spec.isCustom -> {}
         row.build == null -> {}
         row.queued -> QueuedButton { onInstall(row.spec) }
-        else -> StudioOutlinedButton(onClick = { onInstall(row.spec) }, enabled = !busy || row.queueable) {
+        else -> StudioOutlinedButton(onClick = { onInstall(row.spec) }, enabled = !busy || row.queueable, contentPadding = CardButton) {
             Text(stringResource(if (row.partial) R.string.repair else R.string.download))
         }
     }
@@ -976,7 +980,7 @@ private fun ModelAction(
 /** ⭐ A model waiting behind the download in flight: says so, and a tap takes it out of the queue. */
 @Composable
 private fun QueuedButton(onClick: () -> Unit) {
-    StudioOutlinedButton(onClick = onClick) {
+    StudioOutlinedButton(onClick = onClick, contentPadding = CardButton) {
         Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(4.dp))
         Text(stringResource(R.string.download_queued))
@@ -1189,15 +1193,15 @@ internal fun AddonCard(
                     }
                 }
                 when {
-                    progress != null -> StudioOutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
-                    installed && onUse != null -> StudioButton(onClick = onUse, enabled = LocalUseEnabled.current ?: !busy) {
+                    progress != null -> StudioOutlinedButton(onClick = onCancel, contentPadding = CardButton) { Text(stringResource(R.string.cancel)) }
+                    installed && onUse != null -> StudioButton(onClick = onUse, enabled = LocalUseEnabled.current ?: !busy, contentPadding = CardButton) {
                         Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.use))
                     }
                     installed || onInstall == null -> {}
                     queued -> QueuedButton(onInstall)
-                    else -> StudioOutlinedButton(onClick = onInstall, enabled = !busy || queueable) {
+                    else -> StudioOutlinedButton(onClick = onInstall, enabled = !busy || queueable, contentPadding = CardButton) {
                         Text(stringResource(if (partial) R.string.repair else R.string.download))
                     }
                 }
@@ -1229,7 +1233,7 @@ private fun UpdateRow(text: String, queued: Boolean, enabled: Boolean, onUpdate:
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(end = 8.dp),
         )
         if (queued) QueuedButton(onUpdate)
-        else StudioOutlinedButton(onClick = onUpdate, enabled = enabled) { Text(stringResource(R.string.update)) }
+        else StudioOutlinedButton(onClick = onUpdate, enabled = enabled, contentPadding = CardButton) { Text(stringResource(R.string.update)) }
     }
 }
 

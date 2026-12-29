@@ -868,7 +868,7 @@ fun SettingsScreen(
     }
 
     movePlan?.let { plan ->
-        androidx.compose.material3.AlertDialog(
+        StudioDialog(
             onDismissRequest = onDismissMove,
             title = { Text(stringResource(R.string.models_move_title)) },
             text = {
@@ -1114,7 +1114,7 @@ private fun ApiSection(
         )
     }
     if (rotating) {
-        androidx.compose.material3.AlertDialog(
+        StudioDialog(
             onDismissRequest = { rotating = false },
             title = { Text(stringResource(R.string.api_rotate_title)) },
             text = { Text(stringResource(R.string.api_rotate_body)) },

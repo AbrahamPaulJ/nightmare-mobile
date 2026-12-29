@@ -486,7 +486,7 @@ internal fun ColorPickerDialog(initial: Int, onPick: (Int) -> Unit, onDismiss: (
         mutableStateOf(FloatArray(3).also { android.graphics.Color.colorToHSV(initial, it) }.let { Triple(it[0] / 360f, it[1], it[2]) })
     }
     val chosen = Color.hsv(hsv.first * 360f, hsv.second, hsv.third)
-    androidx.compose.material3.AlertDialog(
+    com.abrah.nightmare.ui.StudioDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.draw_choose_color)) },
         text = {

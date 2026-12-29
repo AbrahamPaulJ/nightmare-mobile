@@ -51,7 +51,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Surface
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -827,7 +826,8 @@ internal fun DescribeToggle(
     when {
         // ⭐ §8.10's ALTERNATIVES shape: tappable rows, one Cancel — choosing is
         // the confirmation. ⚠ The caption is SHOWN, so nothing is written unread.
-        caption != null -> AlertDialog(
+        caption != null -> com.abrah.nightmare.ui.StudioDialog(
+            ownScroll = true,
             onDismissRequest = close,
             title = { Text(stringResource(R.string.describe_offer_title)) },
             text = {
@@ -850,7 +850,7 @@ internal fun DescribeToggle(
             confirmButton = {},
             dismissButton = { StudioOutlinedButton(onClick = close) { Text(stringResource(R.string.cancel)) } },
         )
-        working -> AlertDialog(
+        working -> com.abrah.nightmare.ui.StudioDialog(
             onDismissRequest = close,
             title = { Text(stringResource(R.string.describe_action)) },
             text = {
@@ -877,7 +877,8 @@ internal fun DescribeToggle(
             confirmButton = {},
             dismissButton = { StudioOutlinedButton(onClick = close) { Text(stringResource(R.string.cancel)) } },
         )
-        else -> AlertDialog(
+        else -> com.abrah.nightmare.ui.StudioDialog(
+            ownScroll = true,
             onDismissRequest = close,
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1049,7 +1050,8 @@ private fun EnhanceWindow(
     val builtIn = remember(family) { com.abrah.nightmare.vlm.PromptEnhance.builtIn(family) }
     var text by remember(family) { mutableStateOf(settings.own(appCtx, family) ?: builtIn) }
     val set: (String) -> Unit = { text = it; settings.setOwn(appCtx, family, it) }
-    AlertDialog(
+    com.abrah.nightmare.ui.StudioDialog(
+        ownScroll = true,
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.enhance_action)) },
         text = {
@@ -1179,7 +1181,8 @@ internal fun EnhanceToggle(
     if (window) EnhanceWindow(family, onGetPromptModel, onWrite = { window = false; start() }, onClose = { window = false })
     if (!open && !(owed && rewriting)) return
     val text = offer
-    AlertDialog(
+    com.abrah.nightmare.ui.StudioDialog(
+        ownScroll = true,
         onDismissRequest = close,
         title = { Text(stringResource(R.string.enhance_action)) },
         text = {
@@ -1338,7 +1341,8 @@ internal fun BatchDialog(
     val why = com.abrah.nightmare.BatchParams.refusalFor(widget.name, spec, others)
     val armedValues = com.abrah.nightmare.BatchParams.valuesOf(widget.name, spec, node)
 
-    AlertDialog(
+    com.abrah.nightmare.ui.StudioDialog(
+        ownScroll = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.inspector_sweep_title, widget.name.localizedKnobWord())) },
         text = {

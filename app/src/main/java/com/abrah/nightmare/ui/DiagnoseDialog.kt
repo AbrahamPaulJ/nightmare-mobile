@@ -4,7 +4,6 @@ import com.abrah.nightmare.ui.StudioTextButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,7 +24,7 @@ fun DiagnoseDialog(step: Int, total: Int, what: String, report: String?, onCance
         ErrorDetails(report, com.abrah.nightmare.ErrorReport.Kind.LOG, onDismiss = onClose, title = R.string.diagnose)
         return
     }
-    AlertDialog(
+    StudioDialog(
         // ⚠ Not dismissed by a tap outside: it is ten minutes of work, and Cancel says what it does.
         onDismissRequest = {},
         title = { Text(stringResource(R.string.diagnose)) },

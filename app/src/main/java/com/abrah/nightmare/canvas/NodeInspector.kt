@@ -49,7 +49,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Surface
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -1387,7 +1386,7 @@ internal fun NodeInspectorBody(
                     HintIconButton(onClick = { confirming = true }, hint = stringResource(R.string.remove_input)) {
                         Icon(Icons.Filled.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
                     }
-                    if (confirming) androidx.compose.material3.AlertDialog(
+                    if (confirming) com.abrah.nightmare.ui.StudioDialog(
                         onDismissRequest = { confirming = false },
                         title = { Text(stringResource(R.string.remove_input_title)) },
                         text = { Text(stringResource(R.string.remove_input_body)) },

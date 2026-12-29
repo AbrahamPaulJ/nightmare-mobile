@@ -324,7 +324,7 @@ class MainActivity : LanguageActivity() {
             if (request == 0) return@LaunchedEffect
             if (vm.working || RunLock.heldBy != null) asking = true else closeApp()
         }
-        if (asking) androidx.compose.material3.AlertDialog(
+        if (asking) com.abrah.nightmare.ui.StudioDialog(
             onDismissRequest = { asking = false },
             title = { Text(stringResource(R.string.exit_busy_title)) },
             text = { Text(stringResource(R.string.exit_busy_body)) },
@@ -504,7 +504,7 @@ fun HarnessScreen(
     // ⭐ GitHub #101: a finished sweep offers to go through its pictures, keep or delete each; Results' Review does
     // the same for a selection. Over every screen, as a sweep ends wherever the person is.
     vm.reviewOffer?.let { ids ->
-        androidx.compose.material3.AlertDialog(
+        com.abrah.nightmare.ui.StudioDialog(
             onDismissRequest = vm::dismissReviewOffer,
             title = { Text(stringResource(R.string.review_offer_title, ids.size)) },
             text = { Text(stringResource(R.string.review_offer_body)) },
@@ -539,7 +539,8 @@ fun HarnessScreen(
     vm.pendingLicence?.let { spec ->
         val licence = spec.licence ?: return@let
         val uri = androidx.compose.ui.platform.LocalUriHandler.current
-        androidx.compose.material3.AlertDialog(
+        com.abrah.nightmare.ui.StudioDialog(
+            ownScroll = true,
             onDismissRequest = vm::declineLicence,
             title = { Text(stringResource(licence.titleRes)) },
             text = {
@@ -1423,7 +1424,7 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
     val knob = vm.missingForKnob
     // ⭐ Enhance's other models, before anything is downloading ([HarnessViewModel.MissingModel.Describe.instead]).
     val instead = (m as? HarnessViewModel.MissingModel.Describe)?.instead.orEmpty().takeIf { progress == null && !done }.orEmpty()
-    androidx.compose.material3.AlertDialog(
+    com.abrah.nightmare.ui.StudioDialog(
         onDismissRequest = { vm.dismissMissingModel() },
         title = {
             Text(

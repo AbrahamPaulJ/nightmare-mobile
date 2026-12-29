@@ -179,11 +179,14 @@
              language of its own, Android works that field out again too (read in
              Android's source and reported by another app's developers on an emulator;
              not measured on a phone here).
-             ⚠ Rotation and resizing still restart the screen: they change screenSize. -->
+             ⭐ Rotation and resizing (the last three) are the app's own too: a restart closed
+             every open dialog, sheet and menu and lost what was half done in an editor.
+             Compose draws everything again for the new size by itself
+             (TurnThePhoneTest). Dark mode, the font size and the density still restart. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:configChanges="locale|layoutDirection|screenLayout"
+            android:configChanges="locale|layoutDirection|screenLayout|orientation|screenSize|smallestScreenSize"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize"
             android:label="@string/app_name"

@@ -55,7 +55,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.Surface
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -370,7 +369,8 @@ internal fun OutputPostCard(
                 if (name == com.abrah.nightmare.MediaOutputNode.ADJUST && enabled) moved + (name to "true") else moved,
             )
         }
-        androidx.compose.material3.AlertDialog(
+        com.abrah.nightmare.ui.StudioDialog(
+            ownScroll = true,
             onDismissRequest = close,
             title = { Text(stringResource(title)) },
             text = {
@@ -753,18 +753,17 @@ internal fun NodeActionsFooter(
         // every screenshot test, because the goldens call this function
         // directly — which is `docs/UI.md` §5's blind spot exactly: a test
         // that does not drive the production wiring cannot see it.
-        // ⭐ Violet Studio: Reset a quiet outlined button, Delete a red one — equal width, side by side.
+        // ⭐ Violet Studio: Reset a quiet outlined button, Delete a red one, side by side and as wide as
+        // their words: across the page they weighed as much as Run (the user, 2026-12-29).
         if (onReset != null && !isImage) {
             com.abrah.nightmare.ui.StudioOutlinedButton(
                 onClick = { confirmingReset = true },
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             ) { Text(stringResource(R.string.inspector_reset_node)) }
         }
         com.abrah.nightmare.ui.StudioOutlinedButton(
             onClick = { confirmingDelete = true },
             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
             colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
         ) { Text(stringResource(R.string.inspector_delete_node)) }
     }
     // ⭐ The Default view's half of Reset, on every sampler (the user, 2026-10-20): no Delete there,
@@ -772,7 +771,7 @@ internal fun NodeActionsFooter(
     if (!nodeActions && onResetDefaults != null && isSampler) {
         com.abrah.nightmare.ui.StudioOutlinedButton(
             onClick = { confirmingDefaults = true },
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp),
+            modifier = Modifier.padding(top = 8.dp),
         ) { Text(stringResource(R.string.inspector_reset_defaults)) }
     }
 
@@ -1666,7 +1665,8 @@ internal fun SwapFlowDialog(
     onPick: (com.abrah.nightmare.canvas.Recipe) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    androidx.compose.material3.AlertDialog(
+    com.abrah.nightmare.ui.StudioDialog(
+        ownScroll = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.swap_flow)) },
         text = {
@@ -1808,7 +1808,7 @@ internal fun RemovePictureTile(onClear: () -> Unit) = ActionTile(
     danger = true, onClick = onClear,
 )
 
-/** ⭐ One square tile of [ImageActions]' row: 48dp, the control corner, outlined; [filled] violet, [danger] a red glyph. */
+/** ⭐ One square tile of [ImageActions]' row: as high as the buttons beside it, outlined; [filled] violet, [danger] a red glyph. */
 @Composable
 private fun ActionTile(
     painter: androidx.compose.ui.graphics.painter.Painter,
@@ -1817,23 +1817,25 @@ private fun ActionTile(
     danger: Boolean = false,
     onClick: () -> Unit,
 ) {
-    androidx.compose.material3.Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(com.abrah.nightmare.ui.Radius.control),
-        color = if (filled) MaterialTheme.colorScheme.primary else Color.Transparent,
-        border = if (filled) null else BorderStroke(1.dp, MaterialTheme.studio.controlBorder),
-        modifier = Modifier.size(48.dp).semantics { this.contentDescription = description },
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                painter, contentDescription = null,
-                tint = when {
-                    filled -> MaterialTheme.colorScheme.onPrimary
-                    danger -> MaterialTheme.colorScheme.error
-                    else -> MaterialTheme.colorScheme.onSurface
-                },
-                modifier = Modifier.size(22.dp),
-            )
+    com.abrah.nightmare.ui.OwnTarget {
+        androidx.compose.material3.Surface(
+            onClick = onClick,
+            shape = RoundedCornerShape(com.abrah.nightmare.ui.Radius.button),
+            color = if (filled) MaterialTheme.colorScheme.primary else Color.Transparent,
+            border = if (filled) null else BorderStroke(1.dp, MaterialTheme.studio.controlBorder),
+            modifier = Modifier.size(width = 44.dp, height = 36.dp).semantics { this.contentDescription = description },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter, contentDescription = null,
+                    tint = when {
+                        filled -> MaterialTheme.colorScheme.onPrimary
+                        danger -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }

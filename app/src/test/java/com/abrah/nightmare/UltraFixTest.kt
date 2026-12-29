@@ -147,8 +147,8 @@ class UltraFixTest {
         // One dropdown per button: Anime (built-in, UltraSharp) and Realistic (built-in, Remacri, UltraSharp).
         val parts = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("choose the model for", substring = true))
         assertEquals(2, parts.fetchSemanticsNodes().size)
-        // The dropdown part is a 48dp touch target.
-        parts[0].assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        // The dropdown part is 48dp wide and as high as every button (36dp); a tap reaches past its edge.
+        parts[0].assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(36.dp)
         // The second dropdown belongs to the Realistic button: pick UltraSharp from it.
         parts[1].performClick()
         rule.waitForIdle()

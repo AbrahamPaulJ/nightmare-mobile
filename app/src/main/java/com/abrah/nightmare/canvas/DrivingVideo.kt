@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RangeSlider
@@ -43,7 +42,7 @@ import com.abrah.nightmare.ui.NoteTextStyle
  */
 @Composable
 internal fun MotionModeInfo(onDismiss: () -> Unit) {
-    AlertDialog(
+    com.abrah.nightmare.ui.StudioDialog(
         onDismissRequest = onDismiss,
         confirmButton = { StudioButton(onClick = onDismiss) { Text(stringResource(R.string.ok)) } },
         title = { Text(stringResource(R.string.motion_info_title)) },

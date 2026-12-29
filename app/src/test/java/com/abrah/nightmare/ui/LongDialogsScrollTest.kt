@@ -19,7 +19,7 @@ class LongDialogsScrollTest {
         "ui/ResultsScreen.kt" to "fun UpscalePicker(",
         "ui/ShellDrawer.kt" to "fun SupportDialog(",
         "ui/DeviceSheet.kt" to "fun DeviceSheet(",
-        "canvas/InspectorPanels.kt" to "else -> AlertDialog(\n            onDismissRequest = close,\n            title = {\n                Row(verticalAlignment = Alignment.CenterVertically) {\n                    Text(stringResource(R.string.describe_action)",
+        "canvas/InspectorPanels.kt" to "else -> com.abrah.nightmare.ui.StudioDialog(\n            ownScroll = true,\n            onDismissRequest = close,\n            title = {\n                Row(verticalAlignment = Alignment.CenterVertically) {\n                    Text(stringResource(R.string.describe_action)",
     )
 
     @Test

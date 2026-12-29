@@ -121,7 +121,7 @@ private const val HINT_STAYS_MS = 1_500L
  * gives a tap beside it to the nearest one, up to the same 48dp. With no size of its own it is laid out 48dp, as before.
  */
 @Composable
-private fun OwnTarget(content: @Composable () -> Unit) =
+internal fun OwnTarget(content: @Composable () -> Unit) =
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified, content = content)
 
 private fun Modifier.iconTarget() = sizeIn(minWidth = 48.dp, minHeight = 48.dp)

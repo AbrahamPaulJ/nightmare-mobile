@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -114,7 +113,8 @@ fun LoraPicker(
     /** ⭐ This family takes a negative weight ([LoraSpec.MIN_NEGATIVE]): the DiT engine, not the SD templates. */
     allowNegative: Boolean = false,
 ) {
-    AlertDialog(
+    com.abrah.nightmare.ui.StudioDialog(
+        ownScroll = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.loras_title)) },
         text = {
@@ -533,7 +533,8 @@ fun LoraNoteDialog(
     }
     fun toast(msg: String) =
         android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show()
-    AlertDialog(
+    com.abrah.nightmare.ui.StudioDialog(
+        ownScroll = true,
         onDismissRequest = ::close,
         title = { Text(name, style = MaterialTheme.typography.titleMedium) },
         text = {
@@ -685,7 +686,7 @@ internal fun LoraWeightDialog(
     var text by remember { mutableStateOf(LoraSpec.number(current)) }
     val parsed = LoraSpec.typed(text, allowNegative)
     val range = LoraSpec.typedRange(allowNegative)
-    AlertDialog(
+    com.abrah.nightmare.ui.StudioDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.lora_weight_title)) },
         text = {

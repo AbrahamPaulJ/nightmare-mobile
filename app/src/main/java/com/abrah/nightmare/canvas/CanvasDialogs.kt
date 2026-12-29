@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -169,7 +168,7 @@ internal fun SaveWorkflowDialog(
     // as "flows with invalid names don't save at all, nothing happens",
     // 2026-09-10.
     val why = validate(name)
-    AlertDialog(
+    com.abrah.nightmare.ui.StudioDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -274,7 +273,8 @@ internal fun ModelSwapDialog(
     // ⭐ Seeded with the user's LAST answers ([HarnessViewModel.confirmSwap]).
     var takePrompt by remember(swap) { mutableStateOf(swap.takePromptDefault) }
     var takeRecipe by remember(swap) { mutableStateOf(swap.takeRecipeDefault) }
-    AlertDialog(
+    com.abrah.nightmare.ui.StudioDialog(
+        ownScroll = true,
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.canvas_switch_title, swap.spec.label)) },
         text = {
@@ -339,7 +339,7 @@ internal fun ModelSwapDialog(
  */
 @Composable
 internal fun StopRunDialog(elapsedMs: Long, onStop: () -> Unit, onKeep: () -> Unit) {
-    AlertDialog(
+    com.abrah.nightmare.ui.StudioDialog(
         onDismissRequest = onKeep,
         title = { Text(stringResource(R.string.stop_run_title)) },
         text = { Text(stringResource(R.string.stop_run_body, formatMs(elapsedMs)), style = NoteTextStyle) },

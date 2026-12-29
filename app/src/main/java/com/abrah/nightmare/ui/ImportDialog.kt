@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,7 +65,7 @@ fun ImportDialog(
     val trimmed = name.trim()
     val reserved = trimmed.isNotEmpty() && com.abrah.nightmare.CustomModels.isReserved(trimmed)
     val ok = trimmed.isEmpty() || (com.abrah.nightmare.CustomModels.isValidName(trimmed) && !reserved)
-    AlertDialog(
+    StudioDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.import_title)) },
         text = {
@@ -120,7 +119,8 @@ val IMPORTABLE_DIT = listOf(Family.ANIMA_DIT, Family.FLUX2, Family.FLUX3, Family
 /** ⭐ Asked only when the file's tensor names named no family. Null = cancel. */
 @Composable
 fun FamilyAskDialog(onAnswer: (Family?) -> Unit) {
-    AlertDialog(
+    StudioDialog(
+        ownScroll = true,
         onDismissRequest = { onAnswer(null) },
         title = { Text(stringResource(R.string.import_family_title)) },
         text = {

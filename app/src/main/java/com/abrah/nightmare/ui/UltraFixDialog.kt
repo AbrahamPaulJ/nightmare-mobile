@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -30,7 +29,8 @@ import kotlin.math.roundToInt
 fun UltraFixDialog(start: UltraFix.Params, onConfirm: (UltraFix.Params) -> Unit, onDismiss: () -> Unit) {
     var p by remember { mutableStateOf(start) }
     val denoiseMax = minOf(UltraFix.DENOISE_STEPS_MAX, p.steps)
-    AlertDialog(
+    StudioDialog(
+        ownScroll = true,
         onDismissRequest = onDismiss,
         title = { NameWithInfo(stringResource(R.string.ultrafix_title), stringResource(R.string.ultrafix_note), style = MaterialTheme.typography.headlineSmall) },
         text = {

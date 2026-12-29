@@ -43,7 +43,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -364,7 +363,8 @@ internal fun FullscreenImage(
             LaunchedEffect(pager.currentPage) { shownPage = pager.currentPage; onPage(pager.currentPage) }
             // ⚠ A new picture starts unzoomed — carrying 3x onto the next one
             // shows a corner of something the user has not seen whole.
-            LaunchedEffect(pager.currentPage) {
+            // ⚠ Nor is the phone turned with one: its offset belongs to the other shape and left the picture off the screen.
+            LaunchedEffect(pager.currentPage, box) {
                 scaleState.value = 1f
                 offsetState.value = Offset.Zero
             }

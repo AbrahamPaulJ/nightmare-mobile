@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
@@ -529,7 +528,7 @@ fun ModelsScreen(
         // beside the dismiss button, which is why the first version came out a
         // mess — reported 2026-09-15. A dialog's action slots hold ONE action
         // each; a list of choices is content.
-        AlertDialog(
+        StudioDialog(
             onDismissRequest = onCancelUse,
             title = { Text(p.title) },
             text = {

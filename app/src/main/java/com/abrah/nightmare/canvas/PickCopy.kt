@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -108,7 +107,7 @@ internal fun rememberPickCopy(): PickCopy {
     val id = rememberSaveable { java.util.UUID.randomUUID().toString() }
     val copy = remember(id) { running[id] ?: PickCopy(ctx, id) }
     if (copy.showing) {
-        AlertDialog(
+        com.abrah.nightmare.ui.StudioDialog(
             // ⚠ Not by a tap outside: that would drop the pick. Cancel says so.
             onDismissRequest = {},
             title = { Text(stringResource(R.string.pick_copying)) },

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -85,7 +84,8 @@ internal fun RunOnDialog(
     onDecoder: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    StudioDialog(
+        ownScroll = true,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.run_on_title, spec.label)) },
         text = {
@@ -156,7 +156,7 @@ internal const val MUSIC_AUTO = "NPU INT8"
 /** ⭐ **Run on** for an ACE-Step model: [RunOnDialog]'s two rows that differ there, Auto and CPU. */
 @Composable
 internal fun MusicRunOnDialog(label: String, current: RunOn, onPick: (RunOn) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    StudioDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.run_on_title, label)) },
         text = { MusicRunOnContent(current) { onDismiss(); onPick(it) } },

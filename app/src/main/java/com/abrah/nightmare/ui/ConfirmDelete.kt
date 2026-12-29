@@ -1,6 +1,5 @@
 package com.abrah.nightmare.ui
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -29,7 +28,7 @@ fun ConfirmDelete(
     /** ⚠ Only for a count — `Delete 8`. Never a different verb. */
     confirmLabel: String = stringResource(R.string.delete),
 ) {
-    AlertDialog(
+    StudioDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(body, style = NoteTextStyle) },

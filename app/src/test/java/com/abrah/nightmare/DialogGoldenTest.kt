@@ -198,7 +198,7 @@ class DialogGoldenTest {
             rule.waitForIdle()
             val arrows = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("choose the model for", substring = true))
             org.junit.Assert.assertEquals(2, arrows.fetchSemanticsNodes().size)
-            for (i in 0..1) arrows[i].assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            for (i in 0..1) arrows[i].assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(36.dp)
             // Each button names its model.
             rule.onNode(hasText("Using Remacri 4x", substring = true)).assertExists()
             // The second arrow is Realistic's: pick UltraSharp from it.

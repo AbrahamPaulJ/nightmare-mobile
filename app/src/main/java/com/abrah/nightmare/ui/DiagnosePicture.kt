@@ -2,7 +2,6 @@ package com.abrah.nightmare.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,7 +27,7 @@ data class DiagnoseOffer(val runs: Map<Depth, Int>, val pictureMs: Long?, val on
 @Composable
 internal fun DiagnosePictureDialog(offer: DiagnoseOffer, onDismiss: () -> Unit, onStart: (Depth) -> Unit) {
     var depth by rememberSaveable { mutableStateOf(Depth.QUICK) }
-    AlertDialog(
+    StudioDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.diagnose)) },
         text = { DiagnosePictureContent(offer, depth) { depth = it } },

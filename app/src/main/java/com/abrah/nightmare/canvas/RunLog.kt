@@ -983,7 +983,7 @@ private fun SeedsSummary(seeds: List<SeedState>, chip: @Composable (SeedState) -
             tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp),
         )
     }
-    if (open) androidx.compose.material3.AlertDialog(
+    if (open) com.abrah.nightmare.ui.StudioDialog(
         onDismissRequest = { open = false },
         confirmButton = {
             com.abrah.nightmare.ui.StudioButton(onClick = { open = false }) { Text(stringResource(R.string.ok)) }

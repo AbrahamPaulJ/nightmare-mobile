@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -65,7 +64,8 @@ internal fun ModeDialog(
     onMode: (StepMode) -> Unit, onDownload: (StepMode) -> Unit, onRunOn: (RunOn) -> Unit, onDecoder: (Boolean) -> Unit, onDismiss: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(0) }
-    AlertDialog(
+    StudioDialog(
+        ownScroll = true,
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {

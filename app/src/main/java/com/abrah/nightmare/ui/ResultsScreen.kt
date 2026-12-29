@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,7 +28,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.clickable
@@ -727,7 +727,7 @@ fun ResultsScreen(
     // selection, says how many (the user's call, 2026-09-17).
     sharing?.let { ids ->
         val n = ids.size
-        AlertDialog(
+        StudioDialog(
             onDismissRequest = { sharing = null },
             title = { Text(pluralStringResource(R.plurals.results_share_count, n, n)) },
             text = {
@@ -748,7 +748,7 @@ fun ResultsScreen(
     }
 
     if (confirmingDownload) {
-        AlertDialog(
+        StudioDialog(
             onDismissRequest = { confirmingDownload = false },
             title = { Text(stringResource(R.string.results_save_selected_title, selected.size)) },
             text = {
@@ -910,7 +910,8 @@ fun ResultViewer(
     val (roomTop, roomBottom) = bands.room()
     // ⚠ Swiping to a new picture starts it unzoomed. Carrying a 3x zoom onto
     // the next one shows a corner of something the user has not seen whole.
-    LaunchedEffect(pager.currentPage) {
+    // ⚠ Turning the phone ([box]) too: the offset belongs to the other shape.
+    LaunchedEffect(pager.currentPage, box) {
         scale = 1f
         offset = androidx.compose.ui.geometry.Offset.Zero
     }
@@ -1562,7 +1563,8 @@ fun ResultInfoDialog(
             .semantics { this.selected = on }
             .padding(horizontal = 4.dp, vertical = 2.dp)
     }
-    AlertDialog(
+    StudioDialog(
+        ownScroll = true,
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.results_info)) },
         text = {
@@ -1703,7 +1705,8 @@ fun UpscalePicker(
     batchCount: Int? = null,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    AlertDialog(
+    StudioDialog(
+        ownScroll = true,
         onDismissRequest = onDismiss,
         title = { Text(if (batchCount != null) pluralStringResource(R.plurals.upscale_batch_title, batchCount, batchCount) else stringResource(R.string.upscale_title)) },
         text = {
@@ -1748,7 +1751,7 @@ fun UpscalePicker(
                     val shown = u.slot?.let { com.abrah.nightmare.UpscalerChoice.builtIn(it) } ?: u.spec
                     val upscalerLabel = shown.labelRes?.let { stringResource(it) } ?: shown.label
                     val upscalerAbout = u.spec.aboutRes?.let { stringResource(it) } ?: u.spec.about
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             NameWithInfo(upscalerLabel, upscalerAbout, column = true)
                             // ⭐ GitHub #189: the model behind the button, as Settings names it.
@@ -1827,9 +1830,9 @@ internal fun UpscaleSplitButton(
     }
 }
 
-/** ⭐ The split button's outer corners: Expressive's pill (half of 48dp) with the Material 3 style on. Its 4dp joint is the same in both. */
+/** ⭐ The split button's outer corners: Expressive's pill (half of a button's 36dp) with the Material 3 style on. Its 4dp joint is the same in both. */
 @Composable
-private fun splitCorner() = if (LocalMaterial3.current) 24.dp else Radius.control
+private fun splitCorner() = if (LocalMaterial3.current) 18.dp else Radius.button
 
 /**
  * ⭐⭐ **The dropdown half of an upscale button** (GitHub #189, the user 2026-12-17): joined to the main part's right
@@ -1938,7 +1941,8 @@ internal fun UpscalingNotice(what: String, batch: Pair<Int, Int>?, onCancel: () 
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
     ) {
         Row(
-            Modifier.padding(start = 12.dp, end = 6.dp),
+            // ⚠ Its own least height, not the button's: the same with every name and language.
+            Modifier.heightIn(min = 48.dp).padding(start = 12.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {

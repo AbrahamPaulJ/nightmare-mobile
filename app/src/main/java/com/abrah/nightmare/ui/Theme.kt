@@ -189,6 +189,8 @@ val MaterialTheme.studio: StudioColors
  */
 object Radius {
     val badge = 8.dp
+    /** ⭐ A button: between a chip and a field, as its height is (`ui/StudioControls.kt`). */
+    val button = 10.dp
     val control = 12.dp
     val card = 16.dp
     val sheet = 24.dp
