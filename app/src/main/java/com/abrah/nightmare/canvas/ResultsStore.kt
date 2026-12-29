@@ -202,6 +202,10 @@ class ResultsStore(
         val KEEP_LOCK = Any()
         val SECOND = Regex("""r\d+(_\d+)?\.(orig|undo)\.png""")
 
+        /** ⭐ The longest edge of [full], and of [whole] (a 4096 square is 67 MB). */
+        const val FULL_EDGE = 2048
+        const val WHOLE_EDGE = 4096
+
         /** ⭐ [keepLog]'s limits: about 2.4 MB at most. */
         const val LOG_KEEP = 200
         const val LOG_DAYS = 30
@@ -725,11 +729,11 @@ class ResultsStore(
      * reach 6144 px on its long edge: decoding that at native size is a
      * multi-hundred-ms main-thread stall per picture, which is exactly what
      * made the Results tab "very laggy" on a swipe. 2048 is comfortably above
-     * this phone's screen resolution even zoomed in, and [pngFile]/[fullBytes]
+     * a phone's screen, and [pngFile]/[fullBytes]
      * still hand out the untouched file for a save or a share, so nothing
-     * downstream of THIS picture loses resolution.
+     * downstream of THIS picture loses resolution. ⚠ Zoomed in it is not enough (GitHub #237): [whole].
      */
-    fun full(id: String, maxEdge: Int = 2048): Bitmap? {
+    fun full(id: String, maxEdge: Int = FULL_EDGE): Bitmap? {
         val f = png(id)
         if (!f.isFile) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -738,6 +742,19 @@ class ResultsStore(
         var sample = 1
         while (longest / sample > maxEdge) sample *= 2
         return decode(f, BitmapFactory.Options().apply { inSampleSize = sample })
+    }
+
+    /**
+     * ⭐ GitHub #237: [id] at the size it was kept, up to [WHOLE_EDGE], for the one picture looked at closely; null when [full] shows
+     * all of it already. [full] halves: 4096 came out as 2048 and 2816 as 1408. ⚠ Up to 67 MB, so never cached and never two at once.
+     */
+    fun whole(id: String): Bitmap? {
+        val f = png(id)
+        if (!f.isFile) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        decode(f, bounds)
+        if (maxOf(bounds.outWidth, bounds.outHeight) <= FULL_EDGE) return null
+        return full(id, WHOLE_EDGE)
     }
 
     /** ⭐ The graph that made [id], ready to put back on the canvas. */

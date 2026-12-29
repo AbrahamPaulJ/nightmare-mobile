@@ -10687,6 +10687,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         return null
     }
 
+    /** ⚠ One at a time: a picture at its full size is up to 67 MB, and quick swipes would have several in memory. */
+    private val wholeDecode = kotlinx.coroutines.sync.Mutex()
+
+    /** ⭐ GitHub #237: a kept picture at its own size ([com.abrah.nightmare.canvas.ResultsStore.whole]), held by the viewer alone. */
+    suspend fun wholeResultImage(id: String): ImageBitmap? = wholeDecode.withLock {
+        withContext(Dispatchers.IO) {
+            // ⚠ Memory may not allow it: the smaller one stays.
+            runCatching { results.whole(id) }.getOrNull()?.also { it.prepareToDraw() }?.asImageBitmap()
+        }
+    }
+
     /**
      * ⭐ Memory pressure, or a Run started away from Results: the Results
      * pictures go. Both maps are only caches of the files on disk, so the cost is a decode.
