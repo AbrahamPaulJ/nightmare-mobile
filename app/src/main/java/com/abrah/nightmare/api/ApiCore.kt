@@ -58,6 +58,9 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
     private val store get() = WorkflowStore(File(ctx.filesDir, "workflows"))
     @Volatile private var runJob: Job? = null
 
+    /** ⚠ A test's own, as [com.abrah.nightmare.HarnessViewModel.stopsEngine]. */
+    internal var stopsEngine: () -> Unit = { com.abrah.nightmare.BackendProcess.stop() }
+
     fun models(): JSONObject {
         val arr = JSONArray()
         // ⭐ Wan too (Turbo, Fun Control): they are not checkpoints, but a flow names them all the same.
@@ -256,6 +259,8 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
                 null -> answer.put("error", "the backend did not start for this flow")
                 "cancelled" -> answer.put("error", "cancelled")
                 is GraphRun -> {
+                    // ⚠ As after a Run in the app, and before the lock goes: the next run waited behind an engine that hangs.
+                    if (com.abrah.nightmare.ENGINE_SILENT in outcome.error.orEmpty()) stopsEngine()
                     answer.put("ms", outcome.totalMs).put("warnings", warnings)
                     outcome.error?.let { answer.put("error", it) }
                     outcome.waiting?.let { (node, why) -> answer.put("error", "$node: $why") }

@@ -63,4 +63,26 @@ class StopAllUnderApiRenderTest {
             vm.viewModelScope.cancel()
         }
     }
+
+    /** ⭐ An engine that hangs under the API's render is stopped before the next run may start, as after a Run in the app. */
+    @Test(timeout = 60_000)
+    fun aSilentEngineIsStoppedAfterAnApiRun() {
+        val vm = HarnessViewModel(app)
+        try {
+            val core = ApiCore(app, vm.ops, "api")
+            val held = mutableListOf<String?>()
+            core.stopsEngine = { held += RunLock.heldBy }
+            // ⚠ A song's flow needs no server, and its error names the output a wire asks for: the words come through as they would from an op.
+            fun run(port: String) = core.run(ApiCore.Prepared("rsilent", Workflow(Graph(listOf(
+                Node("p", "core.prompt"), Node("a", com.abrah.nightmare.music.MusicNode.name, inputs = mapOf("prompt" to Source("p", port))),
+            )), positions = emptyMap()))).answer.optString("error")
+            assertTrue("nope" in run("nope"))
+            assertEquals("control: another failure keeps it", emptyList<String?>(), held)
+            assertTrue(ENGINE_SILENT in run(ENGINE_SILENT))
+            assertEquals("stopped once, under the lock", listOf<String?>("api"), held)
+            assertNull(RunLock.heldBy)
+        } finally {
+            vm.viewModelScope.cancel()
+        }
+    }
 }
