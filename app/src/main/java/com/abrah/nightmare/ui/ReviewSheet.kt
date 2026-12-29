@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -63,12 +66,7 @@ fun ReviewSheet(
     }
 
     Dialog(onDismissRequest = ::finish, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(
-            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-                // ⚠ Never `safeDrawingPadding()` here: it is 0 inside a dialog, and Delete and Keep sat under the nav bar (2026-12-28).
-                .padding(fullScreenDialogPadding())
-                .padding(horizontal = SCREEN_GUTTER, vertical = Space.s),
-        ) {
+        val head: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.review_title), style = MaterialTheme.typography.titleLarge)
@@ -85,7 +83,9 @@ fun ReviewSheet(
                     Icon(Icons.Filled.Close, contentDescription = null)
                 }
             }
-            Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = Space.s), contentAlignment = Alignment.Center) {
+        }
+        val picture: @Composable (Modifier) -> Unit = { m ->
+            Box(m, contentAlignment = Alignment.Center) {
                 val id = ids.getOrNull(index)
                 val img = id?.let(imageFor)
                 if (img != null) {
@@ -105,26 +105,50 @@ fun ReviewSheet(
                     )
                 }
             }
+        }
+        val delete: @Composable (Modifier) -> Unit = { m ->
+            StudioOutlinedButton(
+                onClick = { decide(delete = true) },
+                colors = dangerOutlinedColors(),
+                modifier = m, main = true,
+            ) {
+                Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(20.dp))
+                Text(stringResource(R.string.delete), modifier = Modifier.padding(start = Space.xs))
+            }
+        }
+        val keep: @Composable (Modifier) -> Unit = { m ->
+            StudioButton(
+                onClick = { decide(delete = false) },
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.studio.success,
+                    contentColor = MaterialTheme.colorScheme.surface,
+                ),
+                modifier = m, main = true,
+            ) {
+                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(20.dp))
+                Text(stringResource(R.string.review_keep), modifier = Modifier.padding(start = Space.xs))
+            }
+        }
+        // ⚠ Never `safeDrawingPadding()` here: it is 0 inside a dialog, and Delete and Keep sat under the nav bar (2026-12-28).
+        val page = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .padding(fullScreenDialogPadding())
+            .padding(horizontal = SCREEN_GUTTER, vertical = Space.s)
+        ViewerBarsAway()
+        // ⭐ Sideways the picture has the whole height, and everything else stands beside it (the user, 2026-12-29).
+        if (shortWindow()) Row(page, horizontalArrangement = Arrangement.spacedBy(Space.l)) {
+            picture(Modifier.weight(1f).fillMaxHeight())
+            Column(Modifier.width(220.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                head()
+                Spacer(Modifier.weight(1f))
+                delete(Modifier.fillMaxWidth())
+                keep(Modifier.fillMaxWidth())
+            }
+        } else Column(page) {
+            head()
+            picture(Modifier.weight(1f).fillMaxWidth().padding(vertical = Space.s))
             Row(Modifier.fillMaxWidth().padding(bottom = Space.s), horizontalArrangement = Arrangement.spacedBy(Space.m)) {
-                StudioOutlinedButton(
-                    onClick = { decide(delete = true) },
-                    colors = dangerOutlinedColors(),
-                    modifier = Modifier.weight(1f), main = true,
-                ) {
-                    Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Text(stringResource(R.string.delete), modifier = Modifier.padding(start = Space.xs))
-                }
-                StudioButton(
-                    onClick = { decide(delete = false) },
-                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.studio.success,
-                        contentColor = MaterialTheme.colorScheme.surface,
-                    ),
-                    modifier = Modifier.weight(1f), main = true,
-                ) {
-                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Text(stringResource(R.string.review_keep), modifier = Modifier.padding(start = Space.xs))
-                }
+                delete(Modifier.weight(1f))
+                keep(Modifier.weight(1f))
             }
         }
     }

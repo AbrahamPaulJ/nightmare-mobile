@@ -99,8 +99,7 @@ internal fun ObjectPlacer(
     val current by rememberUpdatedState(placing.obj)
     val change by rememberUpdatedState(onChange)
     val cutImage = remember(placing.cut) { placing.cut.asImageBitmap() }
-    val screenH = LocalConfiguration.current.screenHeightDp.dp
-    val cap = (screenH * HEIGHT_SHARE).coerceAtLeast(MIN_FRAME)
+    val cap = editorCap()
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val frameW = minOf(maxWidth, cap * aspect)
         Box(

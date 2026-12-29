@@ -294,8 +294,7 @@ fun MaskEditor(
     // ⚠⚠ Fit the WINDOW and centre, by [CropEditor]'s own rule and constants —
     // it filled the width alone, so in the inpaint popup the Mask tab drew the
     // picture a different size and position from the Crop tab (2026-09-17).
-    val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
-    val cap = (screenH * HEIGHT_SHARE).coerceAtLeast(MIN_FRAME)
+    val cap = editorCap()
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier.fillMaxWidth(),
         contentAlignment = androidx.compose.ui.Alignment.Center,

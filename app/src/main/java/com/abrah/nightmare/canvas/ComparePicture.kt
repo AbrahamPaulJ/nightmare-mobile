@@ -360,21 +360,27 @@ internal fun compareFor(
 internal class CompareLine {
     var x by mutableStateOf<Float?>(null)
 
-    /** The line over a picture drawn at [drawn] in a viewer [width] wide, or null while it is off the picture. */
-    fun over(drawn: Rect, width: Int): Float? =
-        x?.coerceAtLeast(leftOf(drawn))?.takeIf { it < rightOf(drawn, width) }
+    /** The line over a picture drawn at [drawn], within [span] ([compareSpan]), or null while it is off the picture. */
+    fun over(drawn: Rect, span: ClosedFloatingPointRange<Float>): Float? =
+        x?.coerceAtLeast(leftOf(drawn, span))?.takeIf { it < rightOf(drawn, span) }
 }
 
-private fun leftOf(drawn: Rect) = drawn.left.coerceAtLeast(0f)
-private fun rightOf(drawn: Rect, width: Int) = drawn.right.coerceIn(leftOf(drawn), width.toFloat().coerceAtLeast(leftOf(drawn)))
+private fun leftOf(drawn: Rect, span: ClosedFloatingPointRange<Float>) = drawn.left.coerceAtLeast(span.start)
+private fun rightOf(drawn: Rect, span: ClosedFloatingPointRange<Float>) =
+    drawn.right.coerceIn(leftOf(drawn, span), span.endInclusive.coerceAtLeast(leftOf(drawn, span)))
 
-/** ⭐ Where a [w]x[h] picture is in the viewer: fitted between the bands as [viewerPicture] fits it, then zoomed. */
-internal fun viewerFrame(w: Int, h: Int, box: IntSize, side: Float, top: Float, bottom: Float, scale: Float, offset: Offset): Rect {
-    val roomW = (box.width - 2 * side).coerceAtLeast(0f)
-    val roomH = (box.height - top - bottom).coerceAtLeast(0f)
+/** ⭐ How far across the viewer the line can go, px: all of it, or sideways between the two columns, where a zoomed picture ends. */
+internal fun compareSpan(room: ViewerRoom, box: IntSize, density: androidx.compose.ui.unit.Density, sideways: Boolean): ClosedFloatingPointRange<Float> =
+    if (!sideways) 0f..box.width.toFloat()
+    else with(density) { room.start.toPx().let { it..maxOf(it, box.width - room.end.toPx()) } }
+
+/** ⭐ Where a [w]x[h] picture is in the viewer: fitted into its [room] as [viewerPicture] fits it, then zoomed. */
+internal fun viewerFrame(w: Int, h: Int, box: IntSize, room: ViewerRoom, density: androidx.compose.ui.unit.Density, scale: Float, offset: Offset): Rect {
+    val roomW = (box.width - with(density) { room.start.toPx() + room.end.toPx() }).coerceAtLeast(0f)
+    val roomH = (box.height - with(density) { room.top.toPx() + room.bottom.toPx() }).coerceAtLeast(0f)
     val k = minOf(roomW / w.coerceAtLeast(1), roomH / h.coerceAtLeast(1))
     val size = Size(w * k, h * k) * scale
-    val centre = Offset(box.width / 2f, top + roomH / 2f) + offset
+    val centre = room.centreIn(box, density) + offset
     return Rect(Offset(centre.x - size.width / 2f, centre.y - size.height / 2f), size)
 }
 
@@ -391,8 +397,8 @@ internal fun CompareInViewer(
     line: CompareLine,
     contentDescription: String,
     drawn: Rect,
-    top: Dp,
-    bottom: Dp,
+    room: ViewerRoom,
+    span: ClosedFloatingPointRange<Float>,
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier.fillMaxSize().semantics { this.contentDescription = contentDescription }) {
@@ -400,9 +406,9 @@ internal fun CompareInViewer(
         val dst = IntSize(drawn.width.roundToInt(), drawn.height.roundToInt())
         if (dst.width <= 0 || dst.height <= 0) return@Canvas
         // ⚠ The zoom may not leak over the buttons, the strip and the seed, as in [viewerPicture].
-        clipRect(top = top.toPx(), bottom = size.height - bottom.toPx()) {
+        clipRect(left = span.start, top = room.top.toPx(), right = span.endInclusive, bottom = size.height - room.bottom.toPx()) {
             drawImage(after, dstOffset = at, dstSize = dst)
-            line.over(drawn, size.width.roundToInt())?.let { x ->
+            line.over(drawn, span)?.let { x ->
                 clipRect(left = x) { drawBefore(with.before, with.rect, at, dst) }
                 drawRect(Color.White, Offset(x - 1.dp.toPx(), drawn.top), Size(2.dp.toPx(), drawn.height))
             }
@@ -423,6 +429,7 @@ internal fun CompareStrip(
     viewerLeft: () -> Float,
     /** ⭐ Whether holding the handle asks what to compare with ([CompareWith.choice]). */
     choice: Boolean = false,
+    span: ClosedFloatingPointRange<Float>,
     modifier: Modifier = Modifier,
 ) {
     // ⚠ Another look brings another line ([CompareLine] is remembered per picture): the gesture asks for today's.
@@ -435,9 +442,9 @@ internal fun CompareStrip(
     val touchPx = with(density) { HANDLE_TOUCH.toPx() }
     var inset by remember { mutableFloatStateOf(0f) }
     var width by remember { mutableStateOf(0) }
-    val left = leftOf(drawn)
-    val right = rightOf(drawn, viewer.width)
-    val over = line.over(drawn, viewer.width)
+    val left = leftOf(drawn, span)
+    val right = rightOf(drawn, span)
+    val over = line.over(drawn, span)
     val x = over ?: right
     val shownBefore = if (over == null || drawn.width <= 0f) 0f else ((drawn.right - over) / drawn.width).coerceIn(0f, 1f)
     // ⚠ The drag outlives a composition, so it reads the bounds as they are now.

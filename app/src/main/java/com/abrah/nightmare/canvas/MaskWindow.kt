@@ -586,7 +586,7 @@ internal fun MaskToolbar(
         onDismiss = { deletingLayer = false },
     )
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SideBySide(8.dp) {
         // ⭐⭐ Placing an object replaces the editor with the WHOLE photo,
         // zoomed out, and the tools with ✓ / ✕ (the user's design).
         placing?.let { pl ->
@@ -594,8 +594,8 @@ internal fun MaskToolbar(
                 if (objectCuts.isEmpty()) null
                 else com.abrah.nightmare.AddObjects.composite(photo.asAndroidBitmap(), objectCuts).asImageBitmap()
             } ?: photo
-            ObjectPlacer(photo = others, placing = pl, onChange = { o -> placing = Placing(o, pl.cut, pl.index) })
-        } ?: Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ObjectPlacer(photo = others, placing = pl, onChange = { o -> placing = Placing(o, pl.cut, pl.index) }, modifier = Modifier.sideFrame())
+        } ?: Column(Modifier.sideFrame(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
           // ⭐⭐ **The layer chips, on top of the frame** — only once an object
           // is placed. ⚠ A FlowRow: three chips do not fit a narrow phone's row.
           if (layersShown) androidx.compose.foundation.layout.FlowRow(

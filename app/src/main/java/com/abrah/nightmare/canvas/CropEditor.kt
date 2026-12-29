@@ -286,8 +286,8 @@ fun CropEditor(
     // ⇒ Fit inside `min(available width, cap x aspect)`, where the cap is a
     // fraction of the window height. Then the whole frame is visible with the
     // knobs under it, in either orientation, without scrolling to find its edge.
-    val screenH = LocalConfiguration.current.screenHeightDp.dp
-    val cap = (screenH * HEIGHT_SHARE).coerceAtLeast(MIN_FRAME)
+    // Sideways it stands beside its knobs and has the window's height ([SideBySide]).
+    val cap = editorCap()
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         // ⚠ Whichever axis binds first. `aspect` is width/height, so a frame
         // capped by height is `cap * aspect` wide.

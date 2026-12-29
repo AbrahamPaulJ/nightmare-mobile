@@ -1876,7 +1876,7 @@ internal fun NodeInspectorBody(
             // 2026-12-24): it was an upfront warning, false below v79 where the backend caps a reference at about
             // 0.5 MP. A run that is killed gets the crash dialog, which names the model and the size.
         }
-        val cropPanel: @Composable () -> Unit = {
+        val cropPanel: @Composable () -> Unit = { SideBySide(12.dp, stacked = false, split = popup && cropSource != null) {
             // ⭐ The size first, in the crop window too — the frame's shape is
             // decided by it, so it is changed where the frame is.
             // ⚠⚠ Only when the popup is actually the one drawing this: a
@@ -1896,6 +1896,7 @@ internal fun NodeInspectorBody(
                 // node's crop LOCK went 2026-09-27 (the user's call); the title stays.
                 if (!popup) Text(stringResource(R.string.crop), style = MaterialTheme.typography.titleSmall)
                 CropEditor(
+                    modifier = Modifier.sideFrame(),
                     source = src,
                     rect = cropRectOf(node),
                     // ⚠⚠ ONE write per gesture, not four. Setting the params
@@ -1993,7 +1994,7 @@ internal fun NodeInspectorBody(
                     }
                 }
             }
-        }
+        } }
         val maskPanel: @Composable () -> Unit = {
             // ⭐⭐ The mask node's real interface.
             maskSource?.let { raw ->

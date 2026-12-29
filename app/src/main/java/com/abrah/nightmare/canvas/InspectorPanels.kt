@@ -442,7 +442,8 @@ internal fun InpaintEditors(
     // for 2153 px, got 2109 and lost its bottom 44 ([rememberDialogHeight]).
     val dialogH = rememberDialogHeight()
     com.abrah.nightmare.ui.PullDownSheet(onDismiss = { open = null }) {
-        Box(Modifier.fillMaxWidth().height(dialogH * 0.92f)) { body() }
+        // Sideways every line counts: the sheet takes all the height there is.
+        Box(Modifier.fillMaxWidth().height(if (com.abrah.nightmare.ui.shortWindow()) dialogH else dialogH * 0.92f)) { body() }
     }
 }
 
@@ -564,7 +565,7 @@ internal fun InpaintPopupBody(
             // picture belonged to nothing and the window could not be scrolled
             // at all while the picture filled the width (reported 2026-09-23:
             // *"how am i supposed to scroll this"*).
-            .padding(vertical = 16.dp),
+            .padding(vertical = if (com.abrah.nightmare.ui.shortWindow()) 8.dp else 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // ⭐ ControlNet alone gets no bar (Abraham, 2026-12-27); a lone Crop or Layout keeps its own.

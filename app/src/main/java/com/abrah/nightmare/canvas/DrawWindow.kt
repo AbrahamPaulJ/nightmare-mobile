@@ -261,7 +261,11 @@ internal fun DrawWindow(
         points, color, sizeFrac * longEdge, opacity, softness * sizeFrac * longEdge, erase,
     )
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    SideBySide(
+        10.dp,
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = if (com.abrah.nightmare.ui.shortWindow()) 8.dp else 0.dp),
+        chrome = if (title == null) 136.dp else 80.dp,
+    ) {
         title?.let { Text(it, style = MaterialTheme.typography.titleLarge) }
         // ⭐ The mask window's row: the tools as icon chips, then undo, redo and clear as small icon buttons. The
         // words survive as content descriptions.
@@ -283,9 +287,8 @@ internal fun DrawWindow(
             }
         }
         // ⭐ The picture, at its own shape, as wide as the sheet allows and no taller than half the screen.
-        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val density = LocalDensity.current
-            val maxH = with(density) { (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.5f).dp }
+        BoxWithConstraints(Modifier.fillMaxWidth().sideFrame(), contentAlignment = Alignment.Center) {
+            val maxH = editorCap()
             val aspect = size.width.toFloat() / size.height
             val w = minOf(maxWidth, maxH * aspect)
             val h = w / aspect

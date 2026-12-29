@@ -93,9 +93,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import com.abrah.nightmare.canvas.rememberViewerBands
-import com.abrah.nightmare.canvas.ViewerChromeToggle
+import com.abrah.nightmare.canvas.ViewerChrome
+import com.abrah.nightmare.canvas.centreIn
 import com.abrah.nightmare.canvas.room
-import com.abrah.nightmare.canvas.viewerBand
 import com.abrah.nightmare.canvas.viewerBackdrop
 import com.abrah.nightmare.canvas.viewerSwipeDown
 import com.abrah.nightmare.canvas.viewerSwiped
@@ -907,7 +907,7 @@ fun ResultViewer(
     var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     // ⭐ The chrome's real height, measured as the canvas viewer does ([com.abrah.nightmare.canvas.ViewerBands]).
     val bands = rememberViewerBands()
-    val (roomTop, roomBottom) = bands.room()
+    val room = bands.room()
     // ⚠ Swiping to a new picture starts it unzoomed. Carrying a 3x zoom onto
     // the next one shows a corner of something the user has not seen whole.
     // ⚠ Turning the phone ([box]) too: the offset belongs to the other shape.
@@ -919,18 +919,13 @@ fun ResultViewer(
     // ⭐ Swipe down closes, from above the picture ([com.abrah.nightmare.canvas.viewerSwipeDown]), as on the canvas.
     val swipe = com.abrah.nightmare.canvas.rememberViewerSwipe()
     val viewerDensity = androidx.compose.ui.platform.LocalDensity.current
-    val roomTopPx = with(viewerDensity) { roomTop.toPx() }
-    val roomBottomPx = with(viewerDensity) { roomBottom.toPx() }
     val swipeZone = com.abrah.nightmare.canvas.viewerSwipeZone(
         bands,
         if (current.width <= 0 || current.height <= 0) 0f else com.abrah.nightmare.canvas.viewerFrame(
-            current.width, current.height, box, with(viewerDensity) { com.abrah.nightmare.canvas.VIEWER_SIDE.toPx() },
-            roomTopPx, roomBottomPx, 1f, androidx.compose.ui.geometry.Offset.Zero,
+            current.width, current.height, box, room, viewerDensity, 1f, androidx.compose.ui.geometry.Offset.Zero,
         ).top,
     )
-    val pictureCentre = androidx.compose.runtime.rememberUpdatedState(
-        androidx.compose.ui.geometry.Offset(box.width / 2f, roomTopPx + (box.height - roomTopPx - roomBottomPx) / 2f),
-    )
+    val pictureCentre = androidx.compose.runtime.rememberUpdatedState(room.centreIn(box, viewerDensity))
     val edgeTap = com.abrah.nightmare.canvas.edgeTapPages(pager, frameScope)
 
     Box(
@@ -992,7 +987,7 @@ fun ResultViewer(
                         handle = clipHandle.takeIf { page == pager.currentPage },
                         modifier = Modifier
                             .fillMaxSize()
-                            .viewerPicture(scale, offset, top = roomTop, bottom = roomBottom),
+                            .viewerPicture(scale, offset, room),
                     )
                 }
                 return@HorizontalPager
@@ -1031,7 +1026,7 @@ fun ResultViewer(
                         // ⚠⚠⚠ AFTER [viewerZoom], never before (GitHub #157): a gesture inside the scaled layer
                         // reads its pointer in the layer's coordinates, so a finger moving d px panned d / zoom,
                         // eight times too slow at 8x. The canvas viewer has its gesture on the outer box.
-                        .viewerPicture(scale, offset, top = roomTop, bottom = roomBottom),
+                        .viewerPicture(scale, offset, room),
                 )
             } ?: run {
                 if (unreadable(item.id)) UnreadablePicture(
@@ -1043,29 +1038,20 @@ fun ResultViewer(
             }
         }
 
-        // ⚠ Position in the set, only when there IS a set. "1 of 1" is noise.
-        // ⚠⚠ BELOW the picture, not above it: at the top it sat in the same
-        // band as the action row and read as a label for the buttons.
-        // ⭐⭐ The seed WITH its copy button, BELOW the picture and centred —
-        // the canvas viewer's layout (the user's call, 2026-09-17). It sat in
-        // the action row, where it read as one more button.
-        ViewerChromeToggle(bands)
-        if (!bands.hidden) androidx.compose.foundation.layout.Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .viewerBand(bands, top = false)
-                .navigationBarsPadding()
-                .padding(bottom = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            // ⭐ Room between the size / seed pills and the page count under them (the user,
-            // 2026-10-09: the pills sat on top of the pagination).
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
+        // ⚠⚠ The actions at the TOP upright: along the bottom edge they sat where the gesture bar and the thumb's swipe are
+        // (2026-09-10). The seed WITH its copy button, the size and the count BELOW the picture (2026-09-17).
+        // ⚠ Order is the card's order still: destructive, then secondary, then
+        // the primary action last. `docs/UI.md` requires the same SET on every
+        // surface showing one picture; the same arrangement is what makes
+        // muscle memory safe between them. ⭐ Sideways: [com.abrah.nightmare.canvas.ViewerChrome].
+        ViewerChrome(
+            bands,
+            pillsAbove = if (items.size > 1) 8.dp else 36.dp,
             // ⭐ A clip's seek bar first, nearest the picture ([ClipSeekBar], TG-050); the canvas viewer draws the same.
-            if (current.videoPath != null) ClipSeekBar(clipHandle, Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+            under = if (current.videoPath == null) null else ({ ClipSeekBar(clipHandle, Modifier.fillMaxWidth().padding(horizontal = 12.dp)) }),
             // ⭐⭐ The SIZE first, in its own pill, then the seed in its own —
             // asked for 2026-09-22, and the same pair the canvas viewer draws.
-            com.abrah.nightmare.canvas.ViewerPills(above = if (items.size > 1) 8.dp else 36.dp) {
+            pills = { stacked ->
                 if (current.width > 0) {
                     com.abrah.nightmare.canvas.SizePill(
                         current.width, current.height,
@@ -1079,185 +1065,160 @@ fun ResultViewer(
                     com.abrah.nightmare.canvas.SeedRow(
                         seed = seed,
                         tint = androidx.compose.ui.graphics.Color.White,
+                        stacked = stacked,
                     )
                 }
-            }
-            if (items.size > 1) {
+            },
+            // ⚠ Position in the set, only when there IS a set. "1 of 1" is noise.
+            foot = if (items.size <= 1) null else ({
                 Text(
                     "${pager.currentPage + 1} / ${items.size}" +
                         current.batchLabel.let { if (it.isBlank()) "" else "   $it" },
                     style = NoteTextStyle,
                     color = androidx.compose.ui.graphics.Color.White,
-                    // ⚠ Beside the eye's corner, so a long batch label wraps before it.
-                    modifier = Modifier.padding(horizontal = com.abrah.nightmare.canvas.VIEWER_CORNER),
+                    // ⚠ Upright beside the eye's corner, so a long batch label wraps before it.
+                    modifier = Modifier.padding(horizontal = if (com.abrah.nightmare.canvas.viewerSideways()) 0.dp else com.abrah.nightmare.canvas.VIEWER_CORNER),
                 )
-            }
-        }
-
-        // ⚠⚠ The actions at the TOP, over the picture.
-        //
-        // ⚠ They were along the bottom edge, where a phone's gesture bar and
-        // the swipe this viewer now uses both live — a row of targets sitting
-        // exactly where the thumb sweeps. Asked for from the phone, 2026-09-10.
-        //
-        // ⚠ Order is the card's order still: destructive, then secondary, then
-        // the primary action last. `docs/UI.md` requires the same SET on every
-        // surface showing one picture; the same arrangement is what makes
-        // muscle memory safe between them.
-        if (!bands.hidden) Row(
-            Modifier
-                .align(Alignment.TopCenter)
-                .viewerBand(bands, top = true)
-                .statusBarsPadding()
-                // ⚠⚠ **`statusBarsPadding()` is not enough on its own.** It
-                // clears the status bar and leaves the row flush against it,
-                // which on this phone reads as "jammed into the top". Chrome
-                // needs its own breathing room ON TOP of the inset — see
-                // `docs/UI.md` §7, written after correcting this three times.
-                // ⚠ +20dp on top of the inset: the row still read as jammed
-                // into the top edge. `docs/UI.md` §7.2 — an inset is not
-                // padding, and "clears the status bar" is not "has room".
-                .padding(top = 32.dp, end = 8.dp, bottom = 8.dp, start = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // ⚠⚠ **Behind a confirm, like every other delete in this app.** It
-            // was the one destructive control with no confirm — a single tap,
-            // full screen, next to the buttons you actually came for, deleting
-            // the picture AND its flow with no undo. Careless; reported from the
-            // phone, 2026-09-10.
-            HintIconButton(onClick = { confirmingDelete = true }, hint = stringResource(R.string.cd_delete_result), modifier = viewerIcon) {
-                Icon(
-                    Icons.Filled.Delete,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                )
-            }
-            // ⭐⭐⭐ **STAR before DOWNLOAD, matching the Results row above.**
-            //
-            // ⚠⚠⚠ Reported 2026-09-22: *"in results tab when i fullscreen img
-            // the position of star and download btn get exchanged"*. They were:
-            // the row draws delete · star · download · share · upscale · info
-            // (`docs/UI.md` §8.11) and this viewer drew delete · download · star.
-            // Opening a picture full screen moved two buttons under the thumb
-            // that had just been on them.
-            // ⚠ N−1 of N again (`docs/ARCHITECTURE.md` §5.6), and the missed
-            // place was the one the finger found.
-            onToggleFavourite?.let { toggle ->
-                HintIconButton(onClick = { toggle(current) }, hint = if (current.favourite) { stringResource(R.string.results_cd_remove_favourite) } else { stringResource(R.string.results_cd_add_favourite) }, modifier = viewerIcon) {
+            }),
+            actions = {
+                // ⚠⚠ **Behind a confirm, like every other delete in this app.** It
+                // was the one destructive control with no confirm — a single tap,
+                // full screen, next to the buttons you actually came for, deleting
+                // the picture AND its flow with no undo. Careless; reported from the
+                // phone, 2026-09-10.
+                HintIconButton(onClick = { confirmingDelete = true }, hint = stringResource(R.string.cd_delete_result), modifier = viewerIcon) {
                     Icon(
-                        Icons.Filled.Star,
+                        Icons.Filled.Delete,
                         contentDescription = null,
-                        tint = if (current.favourite) com.abrah.nightmare.ui.StarKept
-                            else androidx.compose.ui.graphics.Color.White,
+                        tint = MaterialTheme.colorScheme.error,
                     )
                 }
-            }
-            // ⭐ Save to the phone's gallery. ⚠ Distinct from "keep": keeping is
-            // this app remembering the flow, saving is a PNG anyone else can
-            // open — and a picture worth looking at full screen is exactly
-            // where someone wants that.
-            // ⚠ The DOWNLOAD glyph: the floppy means "keep in Results"
-            // everywhere since 2026-09-15 and this writes to the gallery.
-            HintIconButton(onClick = { onSave(current) }, hint = stringResource(R.string.results_cd_save_gallery), modifier = viewerIcon) {
-                Icon(
-                    com.abrah.nightmare.ui.DownloadIcon,
-                    contentDescription = null,
-                    tint = androidx.compose.ui.graphics.Color.White,
-                )
-            }
-            // ⚠ The seed is drawn BELOW the picture now — see above. ⚠ Still no
-            // `onLock`: locking writes onto the OPEN canvas, and a result in a
-            // list is not necessarily from that graph.
-            HintIconButton(onClick = { onShare(current) }, hint = stringResource(R.string.picture_cd_share_picture), modifier = viewerIcon) {
-                Icon(
-                    ShareIcon,
-                    contentDescription = null,
-                    tint = androidx.compose.ui.graphics.Color.White,
-                )
-            }
-            // ⭐ Save this frame of a clip, after share ([PictureActions]' onSaveFrame).
-            current.videoPath?.let { path ->
-                val saved = stringResource(R.string.clip_frame_saved)
-                val failed = stringResource(R.string.clip_frame_failed)
-                HintIconButton(onClick = {
-                    val at = clipHandle.positionMs
-                    frameScope.launch {
-                        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            runCatching { saveClipFrame(context, path, at) }.isSuccess
-                        }
-                        onToast(if (ok) saved else failed)
+                // ⭐⭐⭐ **STAR before DOWNLOAD, matching the Results row above.**
+                //
+                // ⚠⚠⚠ Reported 2026-09-22: *"in results tab when i fullscreen img
+                // the position of star and download btn get exchanged"*. They were:
+                // the row draws delete · star · download · share · upscale · info
+                // (`docs/UI.md` §8.11) and this viewer drew delete · download · star.
+                // Opening a picture full screen moved two buttons under the thumb
+                // that had just been on them.
+                // ⚠ N−1 of N again (`docs/ARCHITECTURE.md` §5.6), and the missed
+                // place was the one the finger found.
+                onToggleFavourite?.let { toggle ->
+                    HintIconButton(onClick = { toggle(current) }, hint = if (current.favourite) { stringResource(R.string.results_cd_remove_favourite) } else { stringResource(R.string.results_cd_add_favourite) }, modifier = viewerIcon) {
+                        Icon(
+                            Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = if (current.favourite) com.abrah.nightmare.ui.StarKept
+                                else androidx.compose.ui.graphics.Color.White,
+                        )
                     }
-                }, hint = stringResource(R.string.picture_cd_save_frame), modifier = viewerIcon) {
-                    Icon(FrameIcon, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White)
                 }
-            }
-            // ⭐ Send into a flow, after share — [PictureActions]' order. ⚠ Not
-            // on a clip: no flow takes a video as its input.
-            onSendTo?.takeIf { current.videoPath == null }?.let { send ->
-                HintIconButton(onClick = { send(current) }, hint = stringResource(R.string.picture_cd_send_to_flow), modifier = viewerIcon) {
+                // ⭐ Save to the phone's gallery. ⚠ Distinct from "keep": keeping is
+                // this app remembering the flow, saving is a PNG anyone else can
+                // open — and a picture worth looking at full screen is exactly
+                // where someone wants that.
+                // ⚠ The DOWNLOAD glyph: the floppy means "keep in Results"
+                // everywhere since 2026-09-15 and this writes to the gallery.
+                HintIconButton(onClick = { onSave(current) }, hint = stringResource(R.string.results_cd_save_gallery), modifier = viewerIcon) {
                     Icon(
-                        SendToIcon,
+                        com.abrah.nightmare.ui.DownloadIcon,
                         contentDescription = null,
                         tint = androidx.compose.ui.graphics.Color.White,
                     )
                 }
-            }
-            // ⚠ Before info, matching the Results row's order exactly
-            // (`docs/UI.md` §8.11): delete · star · download · share · send ·
-            // upscale · info · Open.
-            onUpscale?.let {
-                HintIconButton(onClick = {
-                    val no = upscaleRefusal(
-                        context, current.width, current.height, current.videoPath != null, upscaling,
-                    )
-                    if (no != null) onToast(no) else upscalingPick = current
-                }, hint = stringResource(R.string.results_cd_upscale_picture), modifier = viewerIcon) {
+                // ⚠ The seed is drawn BELOW the picture now — see above. ⚠ Still no
+                // `onLock`: locking writes onto the OPEN canvas, and a result in a
+                // list is not necessarily from that graph.
+                HintIconButton(onClick = { onShare(current) }, hint = stringResource(R.string.picture_cd_share_picture), modifier = viewerIcon) {
                     Icon(
-                        UpscaleIcon,
+                        ShareIcon,
                         contentDescription = null,
-                        tint = androidx.compose.ui.graphics.Color.White
-                            .copy(alpha = if (upscaling == null) 1f else 0.38f),
+                        tint = androidx.compose.ui.graphics.Color.White,
                     )
                 }
-            }
-            // ⭐ Edit face, after Upscale, as in the Results row.
-            onEditFace?.let {
-                val notClip = stringResource(R.string.face_edit_not_clip)
-                HintIconButton(onClick = { if (current.videoPath != null) onToast(notClip) else if (onEditFaceAsk?.invoke(current) != true) editingFace = current }, hint = stringResource(R.string.face_edit_open), modifier = viewerIcon) {
-                    Icon(Icons.Filled.Face, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White)
+                // ⭐ Save this frame of a clip, after share ([PictureActions]' onSaveFrame).
+                current.videoPath?.let { path ->
+                    val saved = stringResource(R.string.clip_frame_saved)
+                    val failed = stringResource(R.string.clip_frame_failed)
+                    HintIconButton(onClick = {
+                        val at = clipHandle.positionMs
+                        frameScope.launch {
+                            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                runCatching { saveClipFrame(context, path, at) }.isSuccess
+                            }
+                            onToast(if (ok) saved else failed)
+                        }
+                    }, hint = stringResource(R.string.picture_cd_save_frame), modifier = viewerIcon) {
+                        Icon(FrameIcon, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White)
+                    }
                 }
-            }
-            HintIconButton(onClick = { showInfo = !showInfo }, hint = stringResource(R.string.picture_cd_info_picture), modifier = viewerIcon) {
-                Icon(
-                    Icons.Filled.Info,
-                    contentDescription = null,
-                    tint = androidx.compose.ui.graphics.Color.White,
-                )
-            }
-            // ⚠⚠ No Close BUTTON. Tapping the background closes it, exactly as
-            // the canvas's own fullscreen viewer does (`CanvasScreen`'s
-            // `FullscreenImage`: `onTap = { if (scale <= 1.01f) onDismiss() }`).
-            // Two fullscreen viewers in one app must not be left with two
-            // different ways out.
-            // ⭐⭐⭐ **A normal icon here too**, same as the Results row.
-            //
-            // ⚠⚠⚠ As a filled `Button` at the end of eight 48dp icons it did
-            // not fit a 360dp screen, and what was actually on the phone was a
-            // sliver of its purple background down the right edge — reported
-            // 2026-09-22 as *"remove the vertical purple line in fullscreen"*
-            // AND as *"show that icon in fullscreen"*, which are the same bug
-            // twice: the icon was clipped away and only the fill was left.
-            // Exactly the overflow that made the ⓘ a dot on the inspector row
-            // (`PictureActions`), which is why the whole row is 32dp now.
-            HintIconButton(onClick = { onOpenFlow(current) }, hint = stringResource(R.string.open_flow), modifier = viewerIcon, enabled = canOpenFlow) {
-                Icon(
-                    ShareFlowIcon,
-                    contentDescription = null,
-                    tint = androidx.compose.ui.graphics.Color.White.copy(alpha = if (canOpenFlow) 1f else 0.38f),
-                )
-            }
-        }
+                // ⭐ Send into a flow, after share — [PictureActions]' order. ⚠ Not
+                // on a clip: no flow takes a video as its input.
+                onSendTo?.takeIf { current.videoPath == null }?.let { send ->
+                    HintIconButton(onClick = { send(current) }, hint = stringResource(R.string.picture_cd_send_to_flow), modifier = viewerIcon) {
+                        Icon(
+                            SendToIcon,
+                            contentDescription = null,
+                            tint = androidx.compose.ui.graphics.Color.White,
+                        )
+                    }
+                }
+                // ⚠ Before info, matching the Results row's order exactly
+                // (`docs/UI.md` §8.11): delete · star · download · share · send ·
+                // upscale · info · Open.
+                onUpscale?.let {
+                    HintIconButton(onClick = {
+                        val no = upscaleRefusal(
+                            context, current.width, current.height, current.videoPath != null, upscaling,
+                        )
+                        if (no != null) onToast(no) else upscalingPick = current
+                    }, hint = stringResource(R.string.results_cd_upscale_picture), modifier = viewerIcon) {
+                        Icon(
+                            UpscaleIcon,
+                            contentDescription = null,
+                            tint = androidx.compose.ui.graphics.Color.White
+                                .copy(alpha = if (upscaling == null) 1f else 0.38f),
+                        )
+                    }
+                }
+                // ⭐ Edit face, after Upscale, as in the Results row.
+                onEditFace?.let {
+                    val notClip = stringResource(R.string.face_edit_not_clip)
+                    HintIconButton(onClick = { if (current.videoPath != null) onToast(notClip) else if (onEditFaceAsk?.invoke(current) != true) editingFace = current }, hint = stringResource(R.string.face_edit_open), modifier = viewerIcon) {
+                        Icon(Icons.Filled.Face, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White)
+                    }
+                }
+                HintIconButton(onClick = { showInfo = !showInfo }, hint = stringResource(R.string.picture_cd_info_picture), modifier = viewerIcon) {
+                    Icon(
+                        Icons.Filled.Info,
+                        contentDescription = null,
+                        tint = androidx.compose.ui.graphics.Color.White,
+                    )
+                }
+                // ⚠⚠ No Close BUTTON. Tapping the background closes it, exactly as
+                // the canvas's own fullscreen viewer does (`CanvasScreen`'s
+                // `FullscreenImage`: `onTap = { if (scale <= 1.01f) onDismiss() }`).
+                // Two fullscreen viewers in one app must not be left with two
+                // different ways out.
+                // ⭐⭐⭐ **A normal icon here too**, same as the Results row.
+                //
+                // ⚠⚠⚠ As a filled `Button` at the end of eight 48dp icons it did
+                // not fit a 360dp screen, and what was actually on the phone was a
+                // sliver of its purple background down the right edge — reported
+                // 2026-09-22 as *"remove the vertical purple line in fullscreen"*
+                // AND as *"show that icon in fullscreen"*, which are the same bug
+                // twice: the icon was clipped away and only the fill was left.
+                // Exactly the overflow that made the ⓘ a dot on the inspector row
+                // (`PictureActions`), which is why the whole row is 32dp now.
+                HintIconButton(onClick = { onOpenFlow(current) }, hint = stringResource(R.string.open_flow), modifier = viewerIcon, enabled = canOpenFlow) {
+                    Icon(
+                        ShareFlowIcon,
+                        contentDescription = null,
+                        tint = androidx.compose.ui.graphics.Color.White.copy(alpha = if (canOpenFlow) 1f else 0.38f),
+                    )
+                }
+            },
+        )
 
         // ⭐ The SAME info dialog the Results row opens — one function, so the two
         // cannot drift (`docs/ARCHITECTURE.md` §5.6).

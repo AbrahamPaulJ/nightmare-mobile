@@ -1929,24 +1929,29 @@ internal fun SeedRow(
      * button is the reason the seed is on screen at all.
      */
     compact: Boolean = false,
+    /** ⭐ For a narrow column (a viewer held sideways): the name, the number and the buttons one under the other. */
+    stacked: Boolean = false,
 ) {
     val clipboard = LocalClipboardManager.current
     val muted = if (tint != null) tint.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant
     val iconTint = if (tint != null) tint else MaterialTheme.studio.accentText
-    val parts: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-        if (!compact) Text(stringResource(R.string.inspector_seed_label), style = MaterialTheme.typography.labelLarge, color = muted)
+    val target = Modifier.size(if (stacked) 48.dp else 36.dp)
+    val name: @Composable () -> Unit = { Text(stringResource(R.string.inspector_seed_label), style = MaterialTheme.typography.labelLarge, color = muted) }
+    val number: @Composable (Modifier) -> Unit = { m ->
         Text(
             seed ?: stringResource(R.string.inspector_seed_random_short),
             style = com.abrah.nightmare.ui.metaValueStyle(),
             color = if (tint != null) tint else MaterialTheme.colorScheme.onSurface,
             // ⚠ A very long seed gives way, never its buttons: copy still takes all of it.
             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = if (compact) Modifier else Modifier.weight(1f, fill = false),
+            modifier = m,
         )
-        // ⚠ 36dp targets with 18dp glyphs — inside a 36dp pill a 48dp IconButton made the
-        // pill taller than the size pill beside it.
+    }
+    // ⚠ 36dp targets with 18dp glyphs — inside a 36dp pill a 48dp IconButton made the
+    // pill taller than the size pill beside it.
+    val buttons: @Composable () -> Unit = {
         seed?.let { value ->
-            HintIconButton(onClick = { clipboard.setText(AnnotatedString(value)) }, hint = stringResource(R.string.inspector_cd_copy_seed), modifier = Modifier.size(36.dp)) {
+            HintIconButton(onClick = { clipboard.setText(AnnotatedString(value)) }, hint = stringResource(R.string.inspector_cd_copy_seed), modifier = target) {
                 Icon(
                     painterResource(R.drawable.ic_copy),
                     contentDescription = null,
@@ -1955,7 +1960,7 @@ internal fun SeedRow(
             }
         }
         onToggleLock?.let {
-            HintIconButton(onClick = it, hint = stringResource(if (locked) R.string.inspector_cd_release_seed else R.string.inspector_cd_keep_seed), modifier = Modifier.size(36.dp)) {
+            HintIconButton(onClick = it, hint = stringResource(if (locked) R.string.inspector_cd_release_seed else R.string.inspector_cd_keep_seed), modifier = target) {
                 Icon(
                     if (locked) Icons.Filled.Lock else com.abrah.nightmare.ui.LockOpenIcon,
                     contentDescription = null,
@@ -1965,9 +1970,16 @@ internal fun SeedRow(
         }
     }
     if (compact) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp), content = parts)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) { number(Modifier); buttons() }
+    } else if (stacked) com.abrah.nightmare.ui.MetaPill(onPicture = tint != null) {
+        Column(Modifier.padding(top = 8.dp, bottom = if (seed == null && onToggleLock == null) 8.dp else 0.dp)) {
+            name()
+            number(Modifier.padding(end = 8.dp))
+            // ⚠ Drawn from the pill's edge: a 48dp button has 15 of nothing before its glyph.
+            Row(Modifier.offset(x = (-14).dp)) { buttons() }
+        }
     } else {
-        com.abrah.nightmare.ui.MetaPill(onPicture = tint != null, content = parts)
+        com.abrah.nightmare.ui.MetaPill(onPicture = tint != null) { name(); number(Modifier.weight(1f, fill = false)); buttons() }
     }
 }
 
