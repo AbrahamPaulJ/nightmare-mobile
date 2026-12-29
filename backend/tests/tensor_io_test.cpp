@@ -225,6 +225,17 @@ int main() {
     expect(q[0] == 0 && q[1] == 0 && q[2] == 65535, "zero scale codes");
   }
 
+  // The values an encoding can hold (nightmare 065): SD 1.5 Swap's UNet output, and what has none.
+  {
+    uint16_t q[1];
+    float lo = 0, hi = 0;
+    View v = view(Kind::UFixed16, q, sizeof q, 1, 0.000136999879f, -34225);
+    expect(tensorio::encodingRange(v, lo, hi) && std::fabs(lo + 4.6888f) < 1e-3f && std::fabs(hi - 4.2895f) < 1e-3f, "range of a 16-bit tensor");
+    expect(!tensorio::encodingRange(view(Kind::Float32, q, 4, 1), lo, hi), "a float tensor shows none");
+    v.scale = 0.0f;
+    expect(!tensorio::encodingRange(v, lo, hi), "nor does a zero scale");
+  }
+
   if (failures) {
     std::printf("tensor_io_test: %d FAILED\n", failures);
     return 1;

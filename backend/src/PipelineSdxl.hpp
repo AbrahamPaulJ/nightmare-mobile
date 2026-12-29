@@ -237,6 +237,13 @@ class PipelineSdxl : public PipelineQnn {
       throw std::runtime_error("QNN VAE enc SDXL exec failed");
   }
 
+  // nightmare (065). A v-prediction model answers with something else than the noise: only its input counts there.
+  NoiseRange noiseRange(start_noise::Range &r) override {
+    if (!unet_) return NoiseRange::None;
+    if (unet_->noiseRange(!use_v_pred_, r)) return NoiseRange::Known;
+    return use_v_pred_ ? NoiseRange::None : NoiseRange::Measure;
+  }
+
   void beginDenoise(const GenerationRequest &req) override {
     // ⚠ FIRST: the masked-image latent needs the VAE encoder, and lowram
     // releases the encoder below before the UNet loads (never both held).
