@@ -3329,7 +3329,7 @@ internal fun PrefixToggle(fold: PrefixFold, modifier: Modifier = Modifier) {
         )
         Text(stringResource(R.string.prompt_prefix_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 4.dp))
         if (hidden != null) androidx.compose.foundation.layout.Box(
-            Modifier.padding(start = 6.dp).size(6.dp).background(MaterialTheme.studio.accentText, androidx.compose.foundation.shape.CircleShape),
+            Modifier.padding(start = 6.dp).size(8.dp).background(MaterialTheme.studio.accentText, androidx.compose.foundation.shape.CircleShape),
         )
     }
 }
