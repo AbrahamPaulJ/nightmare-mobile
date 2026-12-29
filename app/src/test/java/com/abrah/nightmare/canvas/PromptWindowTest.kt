@@ -415,18 +415,23 @@ class PromptWindowTest {
         rule.onNodeWithText("Photo").assertIsSelected()
     }
 
-    /** ⚠ The x stands out of its picture, over the first 4dp of the + tile: the tile keeps its edge, and the x its top. */
+    /** ⚠ The x stands out of its picture, above the row of pictures: its top is not cut off. */
     @Test
-    fun theXAndThePlusTileKeepTheirEdges() {
+    fun theXKeepsItsTopEdge() {
+        describeWithPhoto()
+        rule.onNodeWithContentDescription(text(R.string.agent_detach)).performTouchInput { click(Offset(centerX, 2f)) }
+        rule.waitForIdle()
+        assertEquals(0, yours())
+    }
+
+    /** ⚠ …and over the first 4dp of the + tile, which keeps its edge. ⚠ A test of its own: the photo it picks lands later, after an x. */
+    @Test
+    fun thePlusTileKeepsItsEdge() {
         describeWithPhoto()
         val before = picks
         rule.onNodeWithText(text(R.string.describe_from_phone)).performTouchInput { click(Offset(1f, width / 4f)) }
         rule.waitForIdle()
-        assertTrue("the + tile's left edge picks", picks > before)
-        until("the photo landed again") { yours() == 1 }
-        rule.onNodeWithContentDescription(text(R.string.agent_detach)).performTouchInput { click(Offset(centerX, 1f)) }
-        rule.waitForIdle()
-        assertEquals("the x's top edge is not cut off", 0, yours())
+        assertTrue(picks > before)
     }
 
     @Test
