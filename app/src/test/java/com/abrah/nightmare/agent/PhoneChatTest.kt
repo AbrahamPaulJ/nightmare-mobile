@@ -260,6 +260,9 @@ class PhoneChatTest {
         assertEquals("one size for every turn, or each loads the model again", PhoneChatModel.CONTEXT, d.getInt(VlmService.K_CTX))
         assertEquals(PhoneChat.source(app).model.path, d.getString(VlmService.K_MODEL))
         assertEquals("no picture part", "", d.getString(VlmService.K_MMPROJ))
+        assertTrue("the engine keeps what it read for the next question", d.getBoolean(VlmService.K_KEEP))
+        done("rewritten", later { VisionDescriber.rewrite(app, VisionPrompts.Ask("s", "a fox", 50)) }).getOrThrow()
+        assertFalse("Enhance reads as before", seen.last().getBoolean(VlmService.K_KEEP))
     }
 
     /**

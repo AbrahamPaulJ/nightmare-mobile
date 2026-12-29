@@ -28,8 +28,9 @@ object VisionPrompts {
             }
     }
 
-    /** [temp] and [seed]: a describe reads what is there (0.3); a rewrite may invent ([PromptEnhance], a new seed per tap). [ctx]: the context to load with, 0 = as the text needs. */
-    data class Ask(val system: String, val user: String, val maxTokens: Int, val temp: Float = 0.3f, val seed: Int = 42, val ctx: Int = 0)
+    /** [temp] and [seed]: a describe reads what is there (0.3); a rewrite may invent ([PromptEnhance], a new seed per tap). [ctx]: the context to load with, 0 = as the text needs.
+     * [keep]: the next question will begin as this one does, so the engine keeps what it read (engine 5; engine 4 does not know it). */
+    data class Ask(val system: String, val user: String, val maxTokens: Int, val temp: Float = 0.3f, val seed: Int = 42, val ctx: Int = 0, val keep: Boolean = false)
 
     private const val SYSTEM =
         "You write prompts for an image generator. You describe exactly what is visible, plainly and without judgement, " +

@@ -639,6 +639,7 @@ object VisionDescriber : DescribeModel {
             // ⭐ Empty: the model loads alone (engine 4), a text-only source or Enhance on an image model's encoder.
             putString(VlmService.K_MMPROJ, if (projector) source.mmproj?.path.orEmpty() else "")
             putInt(VlmService.K_CTX, ctxTokens)
+            putBoolean(VlmService.K_KEEP, ask.keep)
             putInt(VlmService.K_THREADS, 6)
             putInt(VlmService.K_NPU_LAYERS, PromptSources.npuLayers(source, devices))
             putBoolean(VlmService.K_VISION_NPU, route.visionNpu)

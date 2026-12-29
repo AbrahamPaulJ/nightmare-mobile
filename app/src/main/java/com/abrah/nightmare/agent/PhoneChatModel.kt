@@ -31,7 +31,7 @@ class PhoneChatModel(private val ctx: Context, private val stopped: () -> Boolea
 
     override fun complete(messages: JSONArray, tools: JSONArray): JSONObject {
         val turn = QwenChat.render(messages, tools)
-        val ask = VisionPrompts.Ask(turn.system, turn.user, REPLY_TOKENS, ctx = CONTEXT)
+        val ask = VisionPrompts.Ask(turn.system, turn.user, REPLY_TOKENS, ctx = CONTEXT, keep = true)
         val raw = try {
             PhoneChat.check(ctx, isCancelled = stopped)
             VisionDescriber.chat(ctx, PhoneChat.source(ctx), ask) { n ->

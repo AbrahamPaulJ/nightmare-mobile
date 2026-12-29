@@ -79,6 +79,7 @@ class VlmService : Service() {
         const val K_MODEL = "model"
         const val K_MMPROJ = "mmproj"
         const val K_CTX = "ctx"
+        const val K_KEEP = "keep"
         const val K_THREADS = "threads"
         const val K_NPU_LAYERS = "npu_layers"
         const val K_VISION_NPU = "vision_npu"
@@ -142,12 +143,14 @@ class VlmService : Service() {
                     VlmNative.nativeInit(engine, d.getString(K_DEVICES, "none"))
                     inited = true
                 }
-                val key = d.getString(K_MODEL) + "|" + d.getString(K_MMPROJ) + "|" + d.getBoolean(K_VISION_NPU) + "|" + d.getInt(K_IMAGE_TOKENS) + "|" + d.getInt(K_CTX)
+                val key = d.getString(K_MODEL) + "|" + d.getString(K_MMPROJ) + "|" + d.getBoolean(K_VISION_NPU) + "|" + d.getInt(K_IMAGE_TOKENS) + "|" + d.getInt(K_CTX) + "|" + d.getBoolean(K_KEEP)
                 if (handle != 0L && key != loadedKey) {
                     VlmNative.nativeFree(handle)
                     handle = 0L
                 }
                 if (handle == 0L) {
+                    // ⚠ Read at each load (`engines/vlm/nmvlm.cpp`), so another model's load does not keep the Chat's.
+                    android.system.Os.setenv("NM_VLM_KEEP_PREFIX", if (d.getBoolean(K_KEEP)) "1" else "0", true)
                     handle = VlmNative.nativeLoad(
                         d.getString(K_MODEL)!!, d.getString(K_MMPROJ)!!, d.getInt(K_CTX, 4096), d.getInt(K_THREADS, 4),
                         d.getInt(K_NPU_LAYERS, 0), d.getBoolean(K_VISION_NPU, false), d.getInt(K_IMAGE_TOKENS, 0),
