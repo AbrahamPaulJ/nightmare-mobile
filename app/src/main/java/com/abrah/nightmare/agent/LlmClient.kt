@@ -9,6 +9,9 @@ import java.net.URL
 /** ⭐ One chat turn: [messages] in, the assistant's message out (`content`, `tool_calls`). */
 fun interface ChatModel {
     fun complete(messages: JSONArray, tools: JSONArray): JSONObject
+
+    /** ⭐ The chat's Stop: the answer in flight is not waited for. */
+    fun abort() {}
 }
 
 /** A provider refusal or a network failure, said as a sentence. */
@@ -17,7 +20,8 @@ class LlmError(message: String) : Exception(message)
 /**
  * ⭐⭐ A provider the agent talks to — every one speaks the OpenAI chat-completions shape with
  * tool calling (`docs/AGENT-API.md` §4, the user's call 2026-10-08). [CUSTOM] is any other
- * address: a local `llama-server`, LM Studio, a proxy.
+ * address: a local `llama-server`, LM Studio, a proxy. ⭐ [PHONE] is none of them: the model on this phone ([PhoneChatModel]), no address and
+ * no key; its name on screen is `R.string.agent_provider_phone`, and it is offered only where it runs ([com.abrah.nightmare.vlm.PhoneChat]).
  */
 enum class Provider(val label: String, val baseUrl: String, val keyPage: String?) {
     OPENROUTER("OpenRouter", "https://openrouter.ai/api/v1", "https://openrouter.ai/keys"),
@@ -26,6 +30,7 @@ enum class Provider(val label: String, val baseUrl: String, val keyPage: String?
     XAI("xAI", "https://api.x.ai/v1", "https://console.x.ai"),
     GROQ("Groq", "https://api.groq.com/openai/v1", "https://console.groq.com/keys"),
     CUSTOM("Other (OpenAI-compatible)", "", null),
+    PHONE("This phone", "", null),
     ;
 
     companion object {
@@ -67,7 +72,7 @@ class LlmClient(
      * so with a slow model it did nothing for up to the 180 s read timeout, the chat busy and Clear dimmed.
      * ⚠ Off the main thread: closing a TLS socket writes to it.
      */
-    fun abort() {
+    override fun abort() {
         open?.let { runCatching { it.disconnect() } }
     }
 

@@ -114,6 +114,7 @@ the README's [What we built](https://github.com/AbrahamPaulJ/nightmare-mobile#wh
 | [OpenNSFW2](https://github.com/bhky/opennsfw2) | Bosco Yung, after Yahoo's [open_nsfw](https://github.com/yahoo/open_nsfw) | MIT; BSD 2-Clause | the content filter, [as ONNX](https://huggingface.co/AbrahamPJ/nightmare-nsfw-filter) |
 | [WD ViT tagger v3](https://huggingface.co/SmilingWolf/wd-vit-tagger-v3) | SmilingWolf | Apache 2.0 | describe: tags |
 | [Qwen3-VL 4B Instruct Unredacted MAX](https://huggingface.co/prithivMLmods/Qwen3-VL-4B-Instruct-Unredacted-MAX-GGUF) | Qwen team; abliterated by prithivMLmods | Apache 2.0 | smart describe (Qwen3-VL): [our Q4_0 GGUF](https://huggingface.co/AbrahamPJ/qwen3-vl-4b-unredacted-max-q4_0-gguf) of their F16, their q8_0 vision projector |
+| [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B) | Qwen team | Apache 2.0 | Chat on this phone (experimental): [Unsloth's Q4_0 GGUF](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | ggml authors | MIT | runs smart describe, on the NPU |
 | [Firefox Translations](https://github.com/mozilla/firefox-translations-models) (ru, zh → en) | Mozilla | MPL-2.0 | prompt translation |
 | [CLIP](https://github.com/openai/CLIP) tokenizer | OpenAI | MIT | counting SD 1.5 and SDXL prompt tokens |

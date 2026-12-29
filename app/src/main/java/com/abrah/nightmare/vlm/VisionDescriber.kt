@@ -146,6 +146,12 @@ object VisionDescriber : DescribeModel {
     private fun learnedVisionCpu(ctx: Context, s: PromptSources.Source): Boolean =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(PromptSources.prefKey(KEY_VISION_CPU, s), false)
 
+    /** ⭐ Back to the chip's own choice for [s] alone. */
+    internal fun forgetDevices(ctx: Context, s: PromptSources.Source) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(PromptSources.prefKey(KEY_DEVICES, s)).remove(PromptSources.prefKey(KEY_VISION_CPU, s)).apply()
+    }
+
     /**
      * ⭐ Back to the chip's own choice, for every model: at [delete] (a reinstall starts fresh) and from the `describe` and
      * `enhance` probes' "reset".
@@ -272,7 +278,7 @@ object VisionDescriber : DescribeModel {
     override fun bytesOnDisk(context: Context): Long = FILES.bytesOnDisk(context) + VlmEngine.bytesOnDisk(context)
 
     /** ⚠ The engine too: it is fetched first and goes with this model's Delete, so a download stopped after it left it. */
-    override fun leftBytes(context: Context): Long = FILES.leftBytes(context) + VlmEngine.bytesOnDisk(context)
+    override fun leftBytes(context: Context): Long = FILES.leftBytes(context) + if (PhoneChat.filesHere(context)) 0L else VlmEngine.bytesOnDisk(context)
 
     @Volatile
     override var installed: Boolean = false
@@ -297,7 +303,8 @@ object VisionDescriber : DescribeModel {
         end()
         forgetDevices(context)
         FILES.dir(context).deleteRecursively()
-        VlmEngine.delete(context)
+        // ⚠ The Chat's model runs on it too.
+        if (!PhoneChat.filesHere(context)) VlmEngine.delete(context)
         refresh(context)
     }
 
@@ -457,6 +464,24 @@ object VisionDescriber : DescribeModel {
             rewriting.value = false
         }
     }
+
+    /**
+     * ⭐ The Chat's question to [source] ([PhoneChat]), on the same process, NPU sessions and memory rule as [rewrite]. [asked] gets its number,
+     * for [cancel]. Blocking.
+     */
+    internal fun chat(context: Context, source: PromptSources.Source, ask: VisionPrompts.Ask, asked: (Int) -> Unit): String {
+        val n = asks.nextOfChat()
+        asked(n)
+        chatStub?.let { return it(ask) }
+        return run(context.applicationContext, source, n, ask, null, 0, 0) {}
+    }
+
+    /** ⭐ The Chat's Stop: its question alone ([Asks.nextOfChat]). */
+    internal fun cancel(ask: Int) = asks.cancel(ask)
+
+    /** ⚠ Tests only: answers [chat] in the model's place. */
+    @Volatile
+    internal var chatStub: ((VisionPrompts.Ask) -> String)? = null
 
     private fun run(
         ctx: Context, source: PromptSources.Source, n: Int, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int,
@@ -637,10 +662,11 @@ object VisionDescriber : DescribeModel {
             }
         } finally {
             // ⚠ Not over a newer question's words; a given-up one leaves none behind.
-            if (asks.shows(n) || asks.isCancelled(n)) live.value = ""
+            if (asks.shows(n) || n > 0 && asks.isCancelled(n)) live.value = ""
         }
         // Whole, in pieces under logcat's line limit: a layout that does not repair is read from here.
-        if (!com.abrah.nightmare.MinorSafety.refuses(raw)) raw.chunked(900).forEachIndexed { i, part -> Log.i(TAG, "raw answer ${i + 1}: $part") }
+        // ⚠ Never the Chat's: a conversation is no log line.
+        if (n > 0 && !com.abrah.nightmare.MinorSafety.refuses(raw)) raw.chunked(900).forEachIndexed { i, part -> Log.i(TAG, "raw answer ${i + 1}: $part") }
         // ⭐ What a thinking model may still write before its answer goes (the engine starts it without, TG-009).
         return PromptSources.stripThink(raw)
     }

@@ -1,0 +1,48 @@
+a fox<|im_end|>
+<|im_start|>assistant
+<tool_call>
+<function=set_params>
+<parameter=prompt>
+a fox
+</parameter>
+<parameter=cfg>
+1.5
+</parameter>
+<parameter=params>
+{"s1": {"seed": "7"}}
+</parameter>
+</function>
+</tool_call><|im_end|>
+<|im_start|>user
+<tool_response>
+{"ok":true}
+</tool_response><|im_end|>
+<|im_start|>assistant
+Done.<|im_end|>
+<|im_start|>user
+more steps<|im_end|>
+<|im_start|>assistant
+<think>
+
+</think>
+
+Now.
+
+<tool_call>
+<function=set_params>
+<parameter=steps>
+30
+</parameter>
+</function>
+</tool_call>
+<tool_call>
+<function=set_params>
+</function>
+</tool_call><|im_end|>
+<|im_start|>user
+<tool_response>
+one
+</tool_response>
+<tool_response>
+two
+</tool_response>

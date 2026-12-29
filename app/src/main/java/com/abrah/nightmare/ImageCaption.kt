@@ -602,7 +602,7 @@ enum class DescribeMode(val model: DescribeModel, val vision: com.abrah.nightmar
          * ([com.abrah.nightmare.vlm.VisionDescriber.offered]): 5 GB that an 8 GB phone cannot hold is no offer.
          */
         val models: List<DescribeModel> by lazy {
-            listOfNotNull(ImageCaption, ImageTagger, com.abrah.nightmare.vlm.VisionDescriber.takeIf { it.offered })
+            listOfNotNull(ImageCaption, ImageTagger, com.abrah.nightmare.vlm.VisionDescriber.takeIf { it.offered }, com.abrah.nightmare.vlm.PhoneChat.takeIf { it.offered })
         }
 
         /** ⭐ The vision chip's style for this prompt: tags, a MOSS layout, or sentences, by the checkpoint it feeds. */

@@ -28,7 +28,7 @@ data class AgentConfig(
     internal val keyBinding: String? = null,
 ) {
     /** ⚠ A local server may take no key; a cloud provider always does. */
-    val ready get() = baseUrl.isNotBlank() && model.isNotBlank() && (hasKey || provider == Provider.CUSTOM)
+    val ready get() = provider == Provider.PHONE || baseUrl.isNotBlank() && model.isNotBlank() && (hasKey || provider == Provider.CUSTOM)
 
     /**
      * ⭐ The stored key would be kept and sent for [provider] at [baseUrl] ([keyFor]'s rule, read without decrypting).
@@ -70,6 +70,8 @@ data class AgentConfig(
                 .putString("model", model.trim())
                 .putString("instructions", instructions.trim())
             when {
+                // ⭐ The phone's model is sent no key, so trying it keeps the provider's, by name: going back finds it "saved".
+                provider == Provider.PHONE -> boundTo(p)?.let { e.putString(KEY_FOR, it) }
                 key == null -> if (boundTo(p) != binding(provider, base)) e.remove("key").remove(KEY_FOR)
                 key.isBlank() -> e.remove("key").remove(KEY_FOR)
                 else -> e.putString("key", KeyVault.seal(key.trim())).putString(KEY_FOR, binding(provider, base))

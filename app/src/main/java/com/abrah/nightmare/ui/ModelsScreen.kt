@@ -754,12 +754,13 @@ fun ModelsScreen(
                     }
                     tool(ToolKind.POSE_DEPTH, depth, "depth", onInstallDepth, { stringResource(R.string.depth_about) }) { deletingDepth = true }
                     for ((m, row) in describe) tool(
-                        ToolKind.PROMPT, row, "describe prompt tags", { onInstallDescribe(m) },
+                        ToolKind.PROMPT, row, if (m == com.abrah.nightmare.vlm.PhoneChat) "chat agent qwen" else "describe prompt tags", { onInstallDescribe(m) },
                         {
                             stringResource(
                                 when (m) {
                                     com.abrah.nightmare.ImageTagger -> R.string.tagger_about
                                     com.abrah.nightmare.vlm.VisionDescriber -> R.string.describe_vlm_about
+                                    com.abrah.nightmare.vlm.PhoneChat -> R.string.chat_model_about
                                     else -> R.string.describe_about
                                 },
                             )

@@ -107,11 +107,14 @@ class AgentUi(
     val download: Pair<String, com.abrah.nightmare.ModelInstaller.Progress>? = null,
     /** ⭐ The aspect of what the canvas's run makes — the live run's frame ([com.abrah.nightmare.canvas.runAspect]). */
     val runAspect: Float = 1f,
+    /** ⭐ The model on this phone is offered as a provider ([com.abrah.nightmare.vlm.PhoneChat.offered]). */
+    val phoneModel: Boolean = false,
 )
 
 /** ⭐ What the panel can ask the session to do. */
 class AgentActions(
-    val onSend: (String) -> Unit = {},
+    /** False = not sent: the box keeps the words. */
+    val onSend: (String) -> Boolean = { true },
     val onStop: () -> Unit = {},
     val onNewChat: () -> Unit = {},
     val onMode: (AgentMode?) -> Unit = {},
@@ -286,7 +289,7 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, modifier: Modifier) {
             val canSend = text.isNotBlank() || ui.attached != null
             HintFilledIconButton(
                 hint = stringResource(if (ui.busy) R.string.agent_stop else R.string.agent_send),
-                onClick = { if (ui.busy) act.onStop() else { act.onSend(text); text = "" } },
+                onClick = { if (ui.busy) act.onStop() else if (act.onSend(text)) text = "" },
                 enabled = ui.busy || canSend,
                 modifier = Modifier.size(44.dp),
             ) {
@@ -501,7 +504,11 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 4.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        NameWithInfo(stringResource(R.string.agent_note_short), stringResource(R.string.agent_note), style = NoteTextStyle)
+        val phone = provider == Provider.PHONE
+        NameWithInfo(
+            stringResource(if (phone) R.string.chat_phone_note_short else R.string.agent_note_short),
+            stringResource(if (phone) R.string.chat_phone_note else R.string.agent_note), style = NoteTextStyle,
+        )
         // ⭐ Saved setups — tap one to use it, ✕ to forget it (the user's call, 2026-10-08).
         if (ui.profiles.isNotEmpty()) {
             Text(stringResource(R.string.agent_profiles), style = MaterialTheme.typography.labelLarge)
@@ -514,16 +521,19 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
                 }
             }
         }
+        val phoneName = stringResource(R.string.agent_provider_phone)
+        val providers = Provider.entries.filter { it != Provider.PHONE || ui.phoneModel || provider == it }
+            .map { it to if (it == Provider.PHONE) phoneName else it.label }
         com.abrah.nightmare.canvas.Chooser(
             label = stringResource(R.string.agent_provider),
             hint = null,
-            options = Provider.entries.map { it.label },
-            current = provider.label,
+            options = providers.map { it.second },
+            current = providers.first { it.first == provider }.second,
             onPick = { label ->
-                Provider.entries.firstOrNull { it.label == label }?.let {
+                providers.firstOrNull { it.second == label }?.first?.let {
                     if (it != provider) model = ""
                     provider = it
-                    base = it.baseUrl.ifBlank { base }
+                    base = it.baseUrl.ifBlank { if (it == Provider.CUSTOM) base else "" }
                 }
             },
         )
@@ -536,7 +546,8 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        StudioTextField(
+        // ⭐ The phone's model has no key and no list to pick from: it is one download.
+        if (!phone) StudioTextField(
             value = key, onValueChange = { key = it.trim() }, singleLine = true,
             label = { Text(stringResource(R.string.agent_key)) },
             placeholder = { if (config.keySavedFor(provider, base)) Text(stringResource(R.string.agent_key_saved)) },
@@ -546,7 +557,7 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
         provider.keyPage?.let { page ->
             StudioTextButton(onClick = { runCatching { uri.openUri(page) } }) { Text(stringResource(R.string.agent_get_key, provider.label)) }
         }
-        StudioTextField(
+        if (!phone) StudioTextField(
             value = model, onValueChange = { model = it.trim() }, singleLine = true,
             label = { Text(stringResource(R.string.agent_model)) },
             placeholder = { Text(stringResource(R.string.agent_model_search)) },
@@ -555,7 +566,7 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
                 if (f.isFocused) { if (needsLan()) askLan() else act.onLoadModels(provider, base, key.ifBlank { null }) }
             },
         )
-        if (modelFocus) {
+        if (modelFocus && !phone) {
             val all = ui.models[provider]
             when {
                 ui.modelsLoading && all == null -> Text(stringResource(R.string.agent_models_loading), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -594,7 +605,7 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
             modifier = Modifier.fillMaxWidth(),
         )
         StudioButton(
-            onClick = { onSave(SetupInput(provider, base, model, key.ifBlank { null }, instructions, profileName.ifBlank { null })) },
+            onClick = { onSave(SetupInput(provider, base, if (phone) com.abrah.nightmare.vlm.PhoneChat.label else model, key.ifBlank { null }, instructions, profileName.ifBlank { null })) },
             // ⚠ A cloud provider needs a key, typed now or saved before: without one the setup closed
             // and every Send was refused in silence, the box clearing (the user, 2026-10-12).
             enabled = canSaveSetup(provider, base, model, key, ui.config),
@@ -608,7 +619,7 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
  * key removes the stored one (a rule that is right), and the working key was gone. Some providers show a key once.
  */
 internal fun canSaveSetup(provider: Provider, base: String, model: String, key: String, saved: AgentConfig): Boolean =
-    model.isNotBlank() && (provider != Provider.CUSTOM || base.isNotBlank()) &&
+    provider == Provider.PHONE || model.isNotBlank() && (provider != Provider.CUSTOM || base.isNotBlank()) &&
         (provider == Provider.CUSTOM || key.isNotBlank() || saved.keySavedFor(provider, base))
 
 private const val MAX_SUGGESTIONS = 40

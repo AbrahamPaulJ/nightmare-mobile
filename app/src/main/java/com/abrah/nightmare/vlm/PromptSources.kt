@@ -34,12 +34,14 @@ import java.io.File
 internal object PromptSources {
 
     /** What a source is. [big]: the 8B and 9B files, 4.8 to 5.4 GB, kept off the routes they cannot run on ([usable]). */
-    enum class Kind(val label: String, val big: Boolean, val layers: Int) {
+    enum class Kind(val label: String, val big: Boolean, val layers: Int, internal val kvBytes: Long = KV_BYTES) {
         SHIPPED("Qwen3-VL 4B", false, 36),
         VL4B("Qwen3-VL 4B", false, 36),
         VL8B("Qwen3-VL 8B", true, 36),
         QWEN3_8B("Qwen3 8B", true, 36),
         QWEN35_9B("Qwen3.5 9B", true, 32),
+        /** ⭐ The Chat's own download ([PhoneChat]), never one of [ENCODERS]: Enhance and Describe do not see it. */
+        QWEN35_4B("Qwen3.5 4B", false, 32, QWEN35_4B_KV),
     }
 
     /**
@@ -193,7 +195,7 @@ internal object PromptSources {
      */
     fun needFree(s: Source, withProjector: Boolean, ctxTokens: Int = CTX, split: Boolean = false): Long =
         maxOf(MIN_FREE, s.modelBytes + (if (withProjector) s.mmprojBytes else 0L) + (1L shl 30)) +
-            (ctxTokens - CTX) * KV_BYTES + (if (split) SPLIT_BYTES else 0L)
+            (ctxTokens - CTX) * s.kind.kvBytes + (if (split) SPLIT_BYTES else 0L)
 
     /** ⭐ A second working buffer, the CPU's, when a model is split: the NPU's measured 446 MiB (`docs/FLORENCE.md` §6), rounded up. */
     private const val SPLIT_BYTES = 512L shl 20
@@ -220,11 +222,15 @@ internal object PromptSources {
     /** A token's keys and values in a Qwen3 4B or 8B: 36 layers x 8 heads x 128 x 2, 16 bit. */
     private const val KV_BYTES = 36L * 8 * 128 * 2 * 2
 
+    /** Qwen3.5-4B's: one layer in four keeps them (its file's header): 8 layers x 4 heads x 256 x 2, 16 bit. */
+    private const val QWEN35_4B_KV = 8L * 4 * 256 * 2 * 2
+
     /**
      * ⭐ The context [ask] needs: twice the usual one for long instructions of the person's own. Counted from the bytes, 3 to a
      * token: English has about 4, Russian and Chinese 3 to 5, so it errs toward more room. [picture]: the tokens a picture takes of it.
      */
     fun ctxFor(ask: VisionPrompts.Ask, picture: Int = 0): Int {
+        if (ask.ctx > 0) return ask.ctx
         val tokens = (ask.system.toByteArray().size + ask.user.toByteArray().size) / 3 + ask.maxTokens + picture
         return if (tokens > CTX) 2 * CTX else CTX
     }
