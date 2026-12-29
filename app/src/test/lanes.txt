@@ -573,3 +573,5 @@ com.abrah.nightmare.OwnBodyCancelTest
 com.abrah.nightmare.Gen2KreaFiboTest
 com.abrah.nightmare.UpscaleResultCancelTest
 com.abrah.nightmare.ui.UpscalingNoticeTest
+com.abrah.nightmare.canvas.PromptWindowTest
+com.abrah.nightmare.vlm.PromptStoreTest
