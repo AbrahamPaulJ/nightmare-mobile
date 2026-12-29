@@ -359,6 +359,15 @@ object BackendHost : OpHost {
         Ops.encodeText(prompt, negative)
 }
 
+/** ⭐ What a node says while it runs, by class ([NodeCtx]). */
+sealed interface Said {
+    data class Stage(val text: String) : Said
+    data class Note(val text: String) : Said
+    data class Alert(val text: String) : Said
+    data class Paused(val celsius: Double?) : Said
+    data class Part(val what: com.abrah.nightmare.canvas.Doing.Counted.What, val n: Int, val of: Int) : Said
+}
+
 /**
  * What a node gets to work with while it runs.
  *
@@ -371,30 +380,24 @@ class NodeCtx(
     val images: ImageStore,
     val android: android.content.Context? = null,
     val onProgress: (Ops.Progress) -> Unit,
+    /** ⭐ A line for the full log only ([RunFacts], the report): nothing on screen moves for it. */
+    val log: (String) -> Unit = {},
     /**
-     * ⭐⭐ A line of narration, WHILE the node runs.
-     *
-     * ⚠⚠ [onProgress] cannot carry this and should not be made to: a fraction
-     * says how far along something is, and what a person waiting 25 s wants is
-     * *what is happening*. The video node spends its first seconds mapping 3 GB
-     * of context binaries — a phase with no steps to count, where a percentage
-     * is honestly 0 and a name is honestly "loading the text encoders".
-     *
-     * ⚠ Defaulted to a no-op, so every node with nothing to narrate and every
-     * existing construction of this class is unchanged.
+     * ⭐⭐ What is being done NOW, in the person's words, where nothing counts it ("finding the pose"): the status line
+     * shows it until the next stage or count ([com.abrah.nightmare.canvas.RunFeed.stage]). Logged too.
      */
-    val say: (String) -> Unit = {},
+    val stage: (String) -> Unit = log,
     /**
-     * ⭐⭐ A line the PERSON must see, not only the run log — the app toasts it.
-     * For a node that did not do what it was asked and still succeeded (the
-     * output's upscale refusing a picture already too big), which otherwise
-     * looks exactly like a button that did nothing. ⚠ It is also logged, so
-     * the run log keeps its record; defaulted to [say] for every construction
-     * that has no toast to give.
+     * ⭐⭐ The result is NOT what was asked for (a LoRA left out, an upscale made smaller): counted on the finished line and
+     * listed in Info. ⚠ Not for advice, and not for what only the log needs. Logged too.
      */
-    val warn: (String) -> Unit = say,
-    /** ⭐ A fix begins one of its parts: a face or a hand, which, of how many. Each has a count of its own. */
-    val part: (com.abrah.nightmare.detail.PartDetector.Part, Int, Int) -> Unit = { _, _, _ -> },
+    val note: (String) -> Unit = log,
+    /** ⭐ About the phone or the next Run, not about this result: a toast ([BatteryHeat], a clip's kept frames). Logged too. */
+    val alert: (String) -> Unit = log,
+    /** ⭐ The engine waits for the battery to cool, at this many °C; null: it goes on. */
+    val paused: (Double?) -> Unit = {},
+    /** ⭐ The node begins part n of m, each with a count of its own: a face, a hand, a clip's part. */
+    val part: (com.abrah.nightmare.canvas.Doing.Counted.What, Int, Int) -> Unit = { _, _, _ -> },
     /**
      * ⭐⭐ Which of THIS node's output ports something downstream actually
      * reads.
@@ -941,14 +944,14 @@ class Executor(
          */
         onStart: (nodeId: String, type: String) -> Unit = { _, _ -> },
         /**
-         * ⭐ A node's own narration, forwarded live — see [NodeCtx.say].
+         * ⭐ A node's own narration, forwarded live — see [NodeCtx.log].
          *
          * ⚠ Fired from whatever thread the node runs on, which for a long node
          * is an IO worker. Compose state takes writes off the main thread and
          * the rest of this app already relies on that.
          */
         onLog: (nodeId: String, text: String) -> Unit = { _, _ -> },
-        /** ⭐ A node telling the person something — see [NodeCtx.warn]. Already logged through [onLog]. */
+        /** ⭐ A node telling the person something — see [NodeCtx.note] and [NodeCtx.alert]. Already logged through [onLog]. */
         onWarn: (nodeId: String, text: String) -> Unit = { _, _ -> },
         /** ⭐ The phase a node's progress belongs to ([Ops.Progress.phase]), null for its main work. */
         onPhase: (nodeId: String, phase: String?) -> Unit = { _, _ -> },
@@ -960,8 +963,8 @@ class Executor(
         onValue: (nodeId: String, value: Value) -> Unit = { _, _ -> },
         /** ⭐ TG-046: a node's picture forming ([Ops.Progress.preview], JPEG or PNG bytes), as it arrives. */
         onPreview: (nodeId: String, bytes: ByteArray) -> Unit = { _, _ -> },
-        /** ⭐ A fix begins one of its parts ([NodeCtx.part]). */
-        onPart: (nodeId: String, part: com.abrah.nightmare.detail.PartDetector.Part, n: Int, of: Int) -> Unit = { _, _, _, _ -> },
+        /** ⭐ What a node says of itself, each with its class ([Said]). ⚠ All but [Said.Part] and [Said.Paused] reach [onLog] too. */
+        onSaid: (nodeId: String, what: Said) -> Unit = { _, _ -> },
     ): GraphRun {
         val t0 = wallNanos()
         fun sinceMs() = (wallNanos() - t0) / 1_000_000
@@ -1233,9 +1236,12 @@ class Executor(
                             back { onPhase(node.id, p.phase); onProgress(node.id, p.step, p.total) }
                             p.preview?.let { b -> back { onPreview(node.id, b) } }
                         },
-                        say = { line -> back { onLog(node.id, line) } },
-                        warn = { line -> back { onLog(node.id, line); onWarn(node.id, line) } },
-                        part = { p, n, of -> back { onPart(node.id, p, n, of) } },
+                        log = { line -> back { onLog(node.id, line) } },
+                        stage = { line -> back { onLog(node.id, line); onSaid(node.id, Said.Stage(line)) } },
+                        note = { line -> back { onLog(node.id, line); onWarn(node.id, line); onSaid(node.id, Said.Note(line)) } },
+                        alert = { line -> back { onLog(node.id, line); onWarn(node.id, line); onSaid(node.id, Said.Alert(line)) } },
+                        paused = { c -> back { onSaid(node.id, Said.Paused(c)) } },
+                        part = { p, n, of -> back { onSaid(node.id, Said.Part(p, n, of)) } },
                         wanted = wanted,
                         ancestorTypes = ancestorTypes(node.id, order),
                         switchKey = switchKey?.let { sw ->

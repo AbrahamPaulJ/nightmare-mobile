@@ -3109,9 +3109,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         onProgress: (String, Int, Int) -> Unit = { _, _, _ -> },
         /** ⭐ Which node is being reached — what the canvas's run log names. */
         onStart: (String, String) -> Unit = { _, _ -> },
-        /** ⭐ A node narrating itself while it runs. [com.abrah.nightmare.NodeCtx.say]. */
+        /** ⭐ A node narrating itself while it runs. [com.abrah.nightmare.NodeCtx.log]. */
         onLog: (String, String) -> Unit = { _, _ -> },
-        /** ⭐ A node telling the person something. [com.abrah.nightmare.NodeCtx.warn]. */
+        /** ⭐ A node telling the person something. [com.abrah.nightmare.NodeCtx.note]. */
         onWarn: (String, String) -> Unit = { _, _ -> },
         /** ⭐ Which phase a node's progress is ([Ops.Progress.phase]). */
         onPhase: (String, String?) -> Unit = { _, _ -> },
@@ -3127,8 +3127,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         pinned: Map<String, Map<String, String>> = emptyMap(),
         /** ⚠ A batch over seeds: the next Run rolls new ones, so nothing it leaves can be carried on ([com.abrah.nightmare.npu.RunResume]). */
         freshNextTime: Boolean = false,
-        /** ⭐ A fix begins one of its parts ([NodeCtx.part]). */
-        onPart: (String, com.abrah.nightmare.detail.PartDetector.Part, Int, Int) -> Unit = { _, _, _, _ -> },
+        /** ⭐ What the nodes say of themselves, by class ([Said]). */
+        onSaid: (String, Said) -> Unit = { _, _ -> },
         /** ⭐ Every node is done. ⚠ Before the model is let go, which takes seconds and is not the run. */
         onDone: (GraphRun) -> Unit = {},
     ): GraphRun {
@@ -3141,7 +3141,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         var finished = false
         try {
             // ⭐ GitHub #222, for the ways in that are not the canvas's Run: the API, the agent, a harness op.
-            return runRolled(workflow.copy(graph = HexMossKnobs.settled(workflow.graph)), onNode, onProgress, onStart, onLog, onWarn, onPhase, pinned, onValue, onPreview, freshNextTime, onPart)
+            return runRolled(workflow.copy(graph = HexMossKnobs.settled(workflow.graph)), onNode, onProgress, onStart, onLog, onWarn, onPhase, pinned, onValue, onPreview, freshNextTime, onSaid)
                 .also { finished = it.error == null && it.failed == 0; onDone(it) }
         } finally {
             try { releaseBackendIfTooBig(finished) } finally { BackendIdle.end(); RunWakeLock.end() }
@@ -3280,7 +3280,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         onValue: (String, Value) -> Unit = { _, _ -> },
         onPreview: (String, ByteArray) -> Unit = { _, _ -> },
         freshNextTime: Boolean = false,
-        onPart: (String, com.abrah.nightmare.detail.PartDetector.Part, Int, Int) -> Unit = { _, _, _, _ -> },
+        onSaid: (String, Said) -> Unit = { _, _ -> },
     ): GraphRun {
         // ⭐ Audit A03-2: a setting outside the cache key changed since this cache was filled ([RenderSettings]).
         RenderSettings.version.let { v -> if (v != cachedUnder) { cachedUnder = v; dropNodeCache() } }
@@ -3357,7 +3357,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             onPhase = onPhase,
             onValue = onValue,
             onPreview = onPreview,
-            onPart = onPart,
+            onSaid = onSaid,
             onProgress = { id, step, total ->
                 // ⭐ A long run keeps the CPU awake for as long as it moves, not for its first hour alone.
                 RunWakeLock.moved("$id $step/$total")

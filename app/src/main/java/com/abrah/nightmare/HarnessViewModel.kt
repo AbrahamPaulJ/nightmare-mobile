@@ -3118,7 +3118,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return Enlarged(null, UpscaleFail("upscale: no backend", text(R.string.upscale_backend_failed)))
         }
         // ⚠⚠ The output node PASSES THROUGH a picture it will not
-        // enlarge, and says why through [NodeCtx.warn] — so a warning
+        // enlarge, and says why through [NodeCtx.note] — so a warning
         // here is a failure, or the unchanged picture is kept as an
         // "upscaled" copy of itself.
         var refused: String? = null
@@ -12810,24 +12810,25 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         else (NODE_TYPES[n.type]?.effectiveParams(n) ?: n.params)["model"]?.takeIf { it.isNotBlank() } ?: n.type
 
     /** ⭐ A run of [graph] begins, for the status line. */
-    private fun statusStarts(graph: Graph) {
+    private fun statusStarts(graph: Graph, goesOn: Boolean = false) {
         val samplers = graph.nodes.mapNotNull { n -> progressKeyOf(n)?.let { Triple(n.id, it, ModelCatalog.byId(it)?.isDit == true) } }
-        statusLine.starts(samplers.firstOrNull()?.let { ModelCatalog.byId(it.second)?.label }, samplers)
+        statusLine.starts(samplers.firstOrNull()?.let { ModelCatalog.byId(it.second)?.label }, samplers, goesOn)
     }
 
     /**
-     * ⭐ A fix begins one of its parts. ⚠ The first ends what this node teaches of its model: with the faces in it, the bar
-     * of the next run without a fix was wrong.
+     * ⭐ What a node says of itself, to the status line. ⚠ A fix's first face ends what the node teaches of its model: with
+     * the faces in it, the bar of the next run without a fix was wrong.
      */
-    private fun logPart(id: String, part: com.abrah.nightmare.detail.PartDetector.Part, n: Int, of: Int) {
+    private fun said(id: String, what: Said) {
+        if (what !is Said.Part) return statusLine.said(what)
         val log = runLog
         val clock = android.os.SystemClock.elapsedRealtime()
-        if (log.prepMs != null && !log.besideSeen) {
+        if (what.what != com.abrah.nightmare.canvas.Doing.Counted.What.PART && log.prepMs != null && !log.besideSeen) {
             if (RunFacts.snapshot().parts.lastOrNull()?.finished == null) com.abrah.nightmare.canvas.RunProgress.record(
                 log.progressKey, log.prepMs, clock - log.clockOrigin(), log.decodeMsAt(clock))
             runLog = log.copy(besideSeen = true)
         }
-        statusLine.part(part, n, of, canvas.workflow.graph.byId[id]?.let(::progressKeyOf))
+        statusLine.part(what.what, what.n, what.of, canvas.workflow.graph.byId[id]?.let(::progressKeyOf))
     }
 
     /** ⭐ A node's step count; the first real step fixes how long it prepared (item 88). */
@@ -13076,7 +13077,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 break
             }
             row(i + 1, combos.size)
-            if (i > 0) statusStarts(canvas.workflow.graph)
+            if (i > 0) statusStarts(canvas.workflow.graph, goesOn = true)
             runLog = com.abrah.nightmare.canvas.RunLogState(
                 startedAtMs = android.os.SystemClock.elapsedRealtime()
             )
@@ -13103,7 +13104,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     CrashReport.stage(getApplication(), id)
                 },
                 onNode = ::noteNodeRun,
-                onPart = ::logPart,
+                onSaid = { id, what -> if (what is Said.Alert) { if (warned.add(what.text)) toast(what.text) } else said(id, what) },
                 onDone = { if (it.error == null) statusLine.done(it.totalMs) },
                 onProgress = { id, step, total ->
                     canvasStatus[id] = NodeStatus(progress = runLog.nodeStep(step, total))
@@ -13114,7 +13115,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 onLog = ::noteLog,
                 // ⚠ Once per SWEEP per sentence: eight runs refusing the same
                 // upscale is one thing to know, not eight toasts in a queue.
-                onWarn = { _, text -> if (warned.add(text)) toast(text) },
             )
             // ⚠⚠ PER RUN, not per sweep — the same meaning [runCanvas] gives
             // it ("the LAST measured render"), which is what the batch estimate
@@ -13414,7 +13414,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 CrashReport.stage(getApplication(), id)
             },
             onNode = ::noteNodeRun,
-            onPart = ::logPart,
+            onSaid = { id, what -> if (what is Said.Alert) toast(what.text) else said(id, what) },
             onDone = { if (it.error == null) statusLine.done(it.totalMs) },
             // ⭐ An Output's picture as soon as it lands (#7221), not after the video behind it.
             // ⚠ Outputs only: a sampler's own preview is still drawn once, after the run.
@@ -13459,9 +13459,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // last MAX_LINES and scrolls, so a second cap in the state would
             // throw away history the panel is capable of showing.
             onLog = ::noteLog,
-            // ⭐ [com.abrah.nightmare.NodeCtx.warn] — already in the panel via
+            // ⭐ [com.abrah.nightmare.NodeCtx.note] — already in the panel via
             // onLog; the toast is for the person not looking at it.
-            onWarn = { _, text -> toast(text) },
         ).also { landed = true } } finally {
             if (!landed) {
                 liveRunActive = false

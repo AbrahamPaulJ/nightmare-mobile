@@ -64,6 +64,8 @@ data class RunFeed(
     private val loading: Doing.Loading? = null,
     private val stage: String? = null,
     private val count: Doing.Counted? = null,
+    /** ⭐ What makes the result other than asked ([com.abrah.nightmare.NodeCtx.note]), each once. */
+    val notes: Set<String> = emptySet(),
     /** An upscale from Results, a download: work that is not this run's. */
     val others: List<Doing> = emptyList(),
     private val bar: RunStretch = RunStretch(),
@@ -114,8 +116,15 @@ data class RunFeed(
         ahead = ahead.filter { it.node != id }, piece = null, label = null, stage = null, count = null, firstStep = null,
     )
 
+    fun note(text: String): RunFeed = if (running) copy(notes = notes + text) else this
+
     /** ⭐ A stage with a name, in the app's language. */
-    fun stage(words: String): RunFeed = if (running) copy(stage = words) else this
+    fun stage(words: String): RunFeed = when {
+        !running -> this
+        // ⚠ The steps before it are over, or their last number would stand over it; a face keeps its own count.
+        count?.part == null -> copy(stage = words, count = null, firstStep = null)
+        else -> copy(stage = words)
+    }
 
     /** Paused, or waiting for something; null: it goes on. */
     fun waiting(on: Doing.Waiting?): RunFeed = copy(waiting = on)
@@ -172,7 +181,7 @@ data class RunFeed(
     }
 
     /** ⭐ The last node is done. ⚠ Said BEFORE the model is let go: that is not the run any more. */
-    fun finished(tookMs: Long, notes: Int = 0, cancelled: Boolean = false): RunFeed = RunFeed(ended = Doing.Finished(tookMs, notes, cancelled), others = others)
+    fun finished(tookMs: Long, notes: Int = this.notes.size, cancelled: Boolean = false): RunFeed = RunFeed(ended = Doing.Finished(tookMs, notes, cancelled), others = others)
     fun failed(why: Doing.Failed.Why): RunFeed = RunFeed(ended = Doing.Failed(why), others = others)
     fun closed(): RunFeed = RunFeed(others = others)
 

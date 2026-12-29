@@ -176,8 +176,8 @@ object VideoClipEncodeNode : VideoNode() {
                 if (wantsFrame) listOf("clipl") else emptyList(),
         )
         val r = runner(ctx, node)
-        ctx.say("encoding the prompt")
-        val v = Video(a, r, log = com.abrah.nightmare.RunFacts.videoSink(TAG, ctx.say))
+        ctx.stage(ctx.text(R.string.run_reading_prompt, "reading the prompt"))
+        val v = Video(a, r, log = com.abrah.nightmare.RunFacts.videoSink(TAG, ctx.log))
         val cond = v.encodePrompt(prompt)
         val out = LinkedHashMap<String, Value>()
         out["cond"] = Value.Tensors(
@@ -191,8 +191,8 @@ object VideoClipEncodeNode : VideoNode() {
             "video_cond",
         )
         if (wantsFrame) {
-            ctx.say("encoding the prompt for the first frame")
-            val fc = FirstFrame(a, r, com.abrah.nightmare.RunFacts.videoSink(TAG, ctx.say)).encode(prompt)
+            ctx.log("encoding the prompt for the first frame")
+            val fc = FirstFrame(a, r, com.abrah.nightmare.RunFacts.videoSink(TAG, ctx.log)).encode(prompt)
             out["frame_cond"] = Value.Tensors(
                 TensorStore.put(
                     "frame_cond", prompt,
@@ -244,8 +244,8 @@ object VideoFirstFrameNode : VideoNode() {
                 )
             val seed = com.abrah.nightmare.clipSeedOf(node.params["seed"])
             val used = if (seed == 0L) System.currentTimeMillis() else seed
-            ctx.say("first frame, seed $used")
-            val bmp: Bitmap = FirstFrame(a, runner(ctx, node), com.abrah.nightmare.RunFacts.videoSink("ndFirstFrame", ctx.say)).render(
+            ctx.log("first frame, seed $used")
+            val bmp: Bitmap = FirstFrame(a, runner(ctx, node), com.abrah.nightmare.RunFacts.videoSink("ndFirstFrame", ctx.log)).render(
                 FirstFrame.FrameCond(b.named.getValue("ehs"), b.named.getValue("pooled")),
                 used,
             ) { i, n -> ctx.onProgress(com.abrah.nightmare.Ops.Progress(i, n, 0L)) }
@@ -289,8 +289,8 @@ object VideoVaeEncodeNode : VideoNode() {
                 )
             val seed = com.abrah.nightmare.clipSeedOf(node.params["seed"])
             val used = if (seed == 0L) System.currentTimeMillis() else seed
-            val v = Video(a, runner(ctx, node), log = com.abrah.nightmare.RunFacts.videoSink("ndVaeEncode", ctx.say))
-            ctx.say("encoding the first frame")
+            val v = Video(a, runner(ctx, node), log = com.abrah.nightmare.RunFacts.videoSink("ndVaeEncode", ctx.log))
+            ctx.log("encoding the first frame")
             val lat = v.encodeImage(bmp, Random(used))
             Value.Tensors(
                 TensorStore.put(
@@ -343,13 +343,13 @@ object VideoSampleSplitNode : VideoNode() {
             val seed = com.abrah.nightmare.clipSeedOf(node.params["seed"])
             val used = if (seed == 0L) System.currentTimeMillis() else seed
             val r = runner(ctx, node)
-            val v = Video(a, r, log = com.abrah.nightmare.RunFacts.videoSink("ndSample", ctx.say))
+            val v = Video(a, r, log = com.abrah.nightmare.RunFacts.videoSink("ndSample", ctx.log))
             // ⚠⚠ Before the loop maps three ~1.5 GB stages. The first-frame
             // graphs may still be resident from this same graph run, and
             // leaving them put ~7.5 GB of context in one process and got the
             // app killed (observed 2026-08-23).
             v.releaseFirstFramePath()
-            ctx.say(VideoSampleNode.partLine(used, picture = false))
+            ctx.log(VideoSampleNode.partLine(used, picture = false))
             val first = com.abrah.nightmare.npu.Latent(
                 lb.meta.getValue("c"), lb.meta.getValue("t"),
                 lb.meta.getValue("h"), lb.meta.getValue("w"),
@@ -408,8 +408,8 @@ object VideoVaeDecodeNode : VideoNode() {
             val lb = TensorStore.get(lh.id) ?: throw IllegalStateException(
                 "node \"${node.id}\": that latent has been evicted. Run again"
             )
-            val v = Video(a, runner(ctx, node), log = com.abrah.nightmare.RunFacts.videoSink("ndVaeDecode", ctx.say))
-            ctx.say("decoding")
+            val v = Video(a, runner(ctx, node), log = com.abrah.nightmare.RunFacts.videoSink("ndVaeDecode", ctx.log))
+            ctx.stage(ctx.text(R.string.run_decoding, "decoding"))
             val lat = com.abrah.nightmare.npu.Latent(
                 lb.meta.getValue("c"), lb.meta.getValue("t"),
                 lb.meta.getValue("h"), lb.meta.getValue("w"),

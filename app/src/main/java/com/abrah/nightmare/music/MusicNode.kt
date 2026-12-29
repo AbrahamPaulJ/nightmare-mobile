@@ -286,9 +286,9 @@ object MusicNode : NodeType {
         if (MusicImports.nameOf(params[MODEL]) != null && MusicImports.kinds.isEmpty()) MusicImports.refresh(android)
         val req = requestOf(params, caption)
         if (!req.yue && !req.flash && !req.xl && com.abrah.nightmare.LoraSpec.parse(params[com.abrah.nightmare.SdSampler.LORAS]).size > 1) {
-            ctx.say("  ACE-Step takes one LoRA: only ${req.loras.first().first} is used")
+            ctx.note("ACE-Step takes one LoRA: only ${req.loras.first().first} is used")
         }
-        return render(android, req, ctx.images, ctx.say) { ctx.onProgress(it) }
+        return render(android, req, ctx.images, ctx.log) { ctx.onProgress(it) }
     }
 
     /** ⭐ The cover: square, small (a picture to look at while the song plays), 4 frames a second for the playhead. */

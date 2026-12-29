@@ -74,7 +74,7 @@ class OwnBodyTest {
     /** What [OwnBody.posed] does with these [readings], the seeds it drew and what it said. */
     private fun run(vararg readings: BodyMeasure.Reading?, picture: Bitmap? = skeleton(ReadyPose.WALKING), key: String = "k", seeds: ArrayList<Int> = ArrayList(), said: ArrayList<String> = ArrayList(), progress: ArrayList<Ops.Progress> = ArrayList(), warned: ArrayList<String> = ArrayList()): OwnBody.Posed? = runBlocking {
         val left = readings.toMutableList()
-        val ctx = NodeCtx(WholeRenderHost(), ImageStore(), app, onProgress = { progress += it }, say = { said += it }, warn = { said += it; warned += it })
+        val ctx = NodeCtx(WholeRenderHost(), ImageStore(), app, onProgress = { progress += it }, log = { said += it }, note = { said += it; warned += it })
         OwnBody.posed(ctx, picture, mapOf("seed" to "7", "steps" to "12"), key, "a girl", need = { null }, read = { _, _, step -> step(1); left.removeAt(0) }) { _, seed, steps, report ->
             assertEquals("the node's own schedule", 12, steps)
             seeds += seed

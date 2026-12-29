@@ -3,7 +3,7 @@ package com.abrah.nightmare.canvas
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.abrah.nightmare.detail.PartDetector
+import com.abrah.nightmare.Said
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -45,7 +45,7 @@ class StatusTellerTest {
 
     @Test
     fun `events in any order, of nodes it does not know, throw nothing`() {
-        line.nodeEnds("x"); line.loaded(true); line.part(PartDetector.Part.FACE, 1, 2, null)
+        line.nodeEnds("x"); line.loaded(true); line.part(Doing.Counted.What.FACE, 1, 2, null)
         line.counted(1, 0, null, false, "", null); line.ends(null, false); line.closed()
         assertNull(line.now)
         line.starts(null, emptyList())
@@ -73,9 +73,24 @@ class StatusTellerTest {
         assertEquals(20_000L, RunProgress.of("load:Krea")!!.totalMs)
         line.loading("MOSS", 0.2f); time += 90_000; line.loading("MOSS", null); time += 7_000; line.loaded(true)
         assertEquals("the copy is not part of a load", 7_000L, RunProgress.of("load:MOSS")!!.totalMs)
-        line.nodeStarts("n2", "Generate"); line.part(PartDetector.Part.FACE, 1, 1, "krea"); time += 9_000; line.nodeEnds("n2")
+        line.nodeStarts("n2", "Generate"); line.part(Doing.Counted.What.FACE, 1, 1, "krea"); time += 9_000; line.nodeEnds("n2")
         assertEquals(9_000L, RunProgress.of("FACE:krea")!!.totalMs)
         line.loading("Bad", null); time += 45_000; line.loaded(false)
         assertNull("a load that failed teaches nothing", RunProgress.of("load:Bad"))
+    }
+
+    @Test
+    fun `what a node says goes where its class belongs`() {
+        line.starts("Krea", one); line.nodeStarts("n2", "Generate")
+        line.said(Said.Stage("finding the pose"))
+        assertTrue(line.now!!.text, line.now!!.text.startsWith("Finding the pose"))
+        val before = line.now
+        line.said(Said.Note("LoRA x is not installed")); line.said(Said.Note("LoRA x is not installed")); line.said(Said.Alert("warm"))
+        assertEquals("a note moves nothing while it runs", before, line.now)
+        line.said(Said.Paused(45.3))
+        assertEquals(RunStatus.Kind.WAITING, line.now!!.kind)
+        assertTrue(line.now!!.text, "45" in line.now!!.text)
+        line.said(Said.Paused(null)); line.done(4_000)
+        assertEquals("the same note twice is one", "Done in 4.0s · 1 note", line.now!!.text)
     }
 }

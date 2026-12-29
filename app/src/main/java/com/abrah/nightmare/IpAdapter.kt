@@ -343,7 +343,7 @@ object IpAdapter {
         picture: Bitmap,
         adapter: String,
         scale: Double,
-        say: (String) -> Unit = {},
+        stage: (String) -> Unit = {},
     ): File {
         require(adapter in HEADS) { "unknown IP-Adapter \"$adapter\"" }
         val chw = pixels(picture)
@@ -367,7 +367,7 @@ object IpAdapter {
                 // ⭐ The UNSCALED K/V of this picture are kept, so moving the strength
                 // slider rewrites 3 MB instead of re-running the encoder (~6 s on an S25).
                 val pos = synchronized(recent) { recent[pictureKey] } ?: run {
-                    say("reading the reference picture")
+                    stage("reading the reference picture")
                     kv(context, adapter, chw).also { synchronized(recent) { recent[pictureKey] = it } }
                 }
                 write(File(out, "pos"), pos, s)

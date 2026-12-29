@@ -80,7 +80,7 @@ class OwnBodyCancelTest {
     private val pose = ReadyPose.WALKING.let { OpenPoseRender.render(listOf(it.pose(.5f)), 512, 1024) }
 
     private suspend fun body(read: (BodyMeasure.Reading?) -> BodyMeasure.Reading?): OwnBody.Posed? {
-        val ctx = NodeCtx(WholeRenderHost(), ImageStore(), app, onProgress = {}, say = {}, warn = { warned += it })
+        val ctx = NodeCtx(WholeRenderHost(), ImageStore(), app, onProgress = {}, log = {}, note = { warned += it })
         return OwnBody.posed(ctx, pose, mapOf("seed" to "7", "steps" to "10"), "k", "a girl", need = { null }, read = { c, b, s -> read(BodyReader.read(c, b, tools, s)) }) { _, _, _, _ ->
             ran += "drawing"
             if (at == "drawing") { reached = true; awaitCancellation() }

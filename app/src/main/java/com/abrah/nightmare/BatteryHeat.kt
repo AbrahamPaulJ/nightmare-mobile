@@ -50,7 +50,7 @@ object BatteryHeat {
     fun warnIfWarm(context: Context, ctx: NodeCtx): Double? {
         val start = celsius(context)
         if (start != null && start >= WARN_AT) {
-            ctx.warn(ctx.text(R.string.run_heat_start,
+            ctx.alert(ctx.text(R.string.run_heat_start,
                 "The battery is at %1\$s °C before this clip. Long video renders heat the phone, and heat wears the battery: keep it off the charger and out of the sun, and stop if it gets hot to hold. Settings, Performance can pause a render while the battery is hot",
                 format(start)))
         }
@@ -60,7 +60,7 @@ object BatteryHeat {
     /** ⭐ The run log's warning after a render that took the battery to [PAUSE_AT] ([peak] the hottest reading). */
     fun warnIfHot(peak: Double?, ctx: NodeCtx, pauseAt: Double = PAUSE_AT) {
         if (peak != null && peak >= pauseAt) {
-            ctx.warn(ctx.text(R.string.run_heat_end,
+            ctx.alert(ctx.text(R.string.run_heat_end,
                 "The battery reached %1\$s °C during this clip. Let the phone cool before the next one",
                 format(peak)))
         }
@@ -99,11 +99,13 @@ object BatteryHeat {
                         if (!pause) continue
                         val next = nextPaused(paused, c, pauseAt)
                         if (next && !paused) {
-                            ctx.warn(ctx.text(R.string.run_heat_paused,
+                            ctx.paused(c)
+                            ctx.log(ctx.text(R.string.run_heat_paused,
                                 "Paused: the battery is at %1\$s °C. The clip carries on when it cools to %2\$s °C",
                                 format(c), format(resumeAt(pauseAt))))
                         } else if (!next && paused) {
-                            ctx.say("  battery at ${format(c)} °C: carrying on")
+                            ctx.paused(null)
+                            ctx.log("  battery at ${format(c)} °C: carrying on")
                         }
                         if (next) {
                             held = true
@@ -117,6 +119,7 @@ object BatteryHeat {
                 } finally {
                     // ⚠ Joined: a pause on its way would land after the release below.
                     withContext(NonCancellable) { watcher.cancelAndJoin() }
+                    if (paused) ctx.paused(null)
                 }
             }
         } finally {

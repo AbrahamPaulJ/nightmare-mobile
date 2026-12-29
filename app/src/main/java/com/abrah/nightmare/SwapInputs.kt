@@ -349,7 +349,7 @@ object SwapInputs {
     fun packDir(
         modelDir: File,
         loras: List<Pair<File, Double>>,
-        say: (String) -> Unit = {},
+        stage: (String) -> Unit = {},
     ): Pair<File, Double> {
         val targetsFile = File(modelDir, TemplateLora.TARGETS_FILE)
         val single = loras.size == 1 && loras[0].second >= 0
@@ -364,7 +364,7 @@ object SwapInputs {
         val dir = File(root, key)
         val done = File(dir, ".done")
         if (!done.isFile) {
-            say("packing ${if (loras.size == 1) "the LoRA" else "${loras.size} LoRAs"}")
+            stage("packing ${if (loras.size == 1) "the LoRA" else "${loras.size} LoRAs"}")
             val t0 = System.nanoTime()
             val targets = TemplateLora.readTargets(targetsFile.readText())
             val packed = TemplateLora.packMerged(
@@ -402,7 +402,8 @@ object SwapInputs {
         strength: Double,
         control: Bitmap?,
         frame: Frame?,
-        say: (String) -> Unit = {},
+        stage: (String) -> Unit = {},
+        note: (String) -> Unit = {},
         /** ⭐ The render's shape, width / height ([SdSampler.swapAspect]) — the hint's box. */
         aspect: Float = 1f,
         /** ⭐ IP-Adapter's reference picture ([IpAdapter]); null = none. */
@@ -413,7 +414,7 @@ object SwapInputs {
     ): Ops.TemplateInputs {
         val modelDir = spec.dir(context)
         val (loraDir, loraStrength) = if (loras.isEmpty()) null to 1.0 else {
-            val (dir, s) = packDir(modelDir, loras.map { File(it.first) to it.second }, say)
+            val (dir, s) = packDir(modelDir, loras.map { File(it.first) to it.second }, stage)
             dir.absolutePath to s
         }
         val ipDir = reference?.let { ref ->
@@ -431,7 +432,7 @@ object SwapInputs {
             if (!IpAdapter.isInstalled(context, ipAdapter)) {
                 throw NeedsDownload(IpAdapter.rowKey(ipAdapter), context.getString(R.string.run_ip_download))
             }
-            IpAdapter.ipDir(context, modelDir, ref, ipAdapter, ipScale, say).absolutePath
+            IpAdapter.ipDir(context, modelDir, ref, ipAdapter, ipScale, stage).absolutePath
         }
         if (type == NONE || type.isBlank()) {
             return Ops.TemplateInputs(loraDir = loraDir, loraStrength = loraStrength, ipDir = ipDir)
@@ -450,9 +451,9 @@ object SwapInputs {
             throw NeedsDownload(id, context.getString(R.string.run_cn_download, type))
         }
         control ?: throw noPicture(type, context)
-        say(saying(context, type, isReady(type, control)))
+        stage(saying(context, type, isReady(type, control)))
         val made = hint(context, control, type, frame, sizeFor(spec.family), aspect, poseDetector)
-        if (made.nobody) say(context.getString(R.string.cn_nobody))
+        if (made.nobody) note(context.getString(R.string.cn_nobody))
         val bitmap = pictureOf(made, context)
         val png = ImageStore.encodePng(bitmap)
         return Ops.TemplateInputs(

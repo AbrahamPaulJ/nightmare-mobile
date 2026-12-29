@@ -106,7 +106,7 @@ object AnimatePortraitNode : NodeType {
                 // ⚠ The previous frame, recycled once the encoder has drawn it (the next ask): over
                 // 250 frames none was, and a long clip piled native bitmaps up beside LivePortrait.
                 var prev: Bitmap? = null
-                ctx.say(com.abrah.nightmare.RunFacts.add(com.abrah.nightmare.RunFacts.Part(
+                ctx.log(com.abrah.nightmare.RunFacts.add(com.abrah.nightmare.RunFacts.Part(
                     model = "LivePortrait", params = listOf("${w}x$h", "$count frames"),
                 )))
                 val t0 = System.nanoTime()
@@ -147,7 +147,7 @@ object AnimatePortraitNode : NodeType {
                     prev = bmp
                     bmp
                 }
-                ctx.say("$count frames in ${"%.1f".format((System.nanoTime() - t0) / 1e9)} s · ${frames.describe()}")
+                ctx.log("$count frames in ${"%.1f".format((System.nanoTime() - t0) / 1e9)} s · ${frames.describe()}")
                 com.abrah.nightmare.ClipStore.put(out.absolutePath, loop)
                 // ⭐ The first animated frame, full size, is the poster (Save, Share, Keep, Results act on it).
                 val poster = first ?: loop.first()

@@ -5,7 +5,7 @@ import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.abrah.nightmare.detail.PartDetector
+import com.abrah.nightmare.Said
 
 /**
  * ⭐ Holds the [RunFeed] and what it says ([now]). ⚠⚠ It only LISTENS: whatever goes wrong in here, the run goes on and the
@@ -39,12 +39,12 @@ class StatusTeller(
     /** The bar and the time left move between events too. */
     fun tick() = tell { this }
 
-    /** A run begins: its samplers ([id] to the key [RunProgress] knows its model by, and whether it counts a decode). */
-    fun starts(model: String?, samplers: List<Triple<String, String, Boolean>>) {
+    /** ⭐ A run begins. [goesOn]: the next picture of a batch, whose notes stay. Its samplers ([id] to the key [RunProgress] knows its model by, and whether it counts a decode). */
+    fun starts(model: String?, samplers: List<Triple<String, String, Boolean>>, goesOn: Boolean = false) {
         part = null
         load = null
         startedAt = clock()
-        tell { t -> start(t, loadOf(model), samplers.map { (id, key, decodes) -> RunPiece.of(id, RunProgress.of(key), decodes) }) }
+        tell { t -> start(t, loadOf(model), samplers.map { (id, key, decodes) -> RunPiece.of(id, RunProgress.of(key), decodes) }).copy(notes = if (goesOn) notes else emptySet()) }
     }
 
     fun loading(model: String?, copied: Float?) {
@@ -67,12 +67,22 @@ class StatusTeller(
     fun nodeEnds(id: String) { endPart(); tell { nodeEnds(id) } }
 
     /** [model]: whose faces these are, for how long one takes. */
-    fun part(what: PartDetector.Part, n: Int, of: Int, model: String?) {
+    fun part(what: Doing.Counted.What, n: Int, of: Int, model: String?) {
         endPart()
         val key = "$what:$model"
         part = key to clock()
         val each = RunProgress.of(key)?.totalMs ?: PART_MS
-        tell { t -> part(if (what == PartDetector.Part.FACE) Doing.Counted.What.FACE else Doing.Counted.What.HAND, n, of, each, t) }
+        tell { t -> part(what, n, of, each, t) }
+    }
+
+    /** ⭐ What a node said, by class. ⚠ [Said.Alert] is a toast and [Said.Part] needs its model ([part]). */
+    fun said(what: Said) = tell {
+        when (what) {
+            is Said.Stage -> stage(what.text)
+            is Said.Note -> note(what.text)
+            is Said.Paused -> waiting(what.celsius?.let { Doing.Waiting(Doing.Waiting.On.HEAT, Math.round(it).toInt()) })
+            is Said.Alert, is Said.Part -> this
+        }
     }
 
     private fun endPart() { part?.let { (key, since) -> RunProgress.record(key, 0L, clock() - since) }; part = null }

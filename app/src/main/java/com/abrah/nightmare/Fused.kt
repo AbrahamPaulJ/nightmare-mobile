@@ -1453,41 +1453,41 @@ class SdSampler(
     override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value {
         // ⭐ Why the low RAM switch seems to do nothing: it is off, and this phone runs SDXL in low RAM mode anyway.
         if ((family == Family.SDXL || family == Family.SDXL_SWAP) && ctx.android?.let { Prefs.sdxlLowRamOverridden(it) } == true) {
-            ctx.say(ctx.text(R.string.run_sdxl_lowram_anyway,
+            ctx.log(ctx.text(R.string.run_sdxl_lowram_anyway,
                 "SDXL runs in low RAM mode on this phone whichever way the switch is set: without it SDXL fills a phone under 16 GB and Android closes apps."))
         }
         // ⭐ FLUX.1 dev is guidance-distilled, not step-distilled: a tester's 12-step render came back unfinished (LIST-N4, 2026-11-10).
         if (fewFlux1Steps(effectiveParams(node))) {
-            ctx.say(ctx.text(R.string.run_flux1_few_steps,
+            ctx.log(ctx.text(R.string.run_flux1_few_steps,
                 "FLUX.1 is made for 20 steps or more: with fewer, fur, skin and fine detail come out unfinished."))
         }
         fewMossSteps(effectiveParams(node))?.let { own ->
             // ⭐ On the 8 Gen 1 route N steps are the first N of the LoRA author's own codes, each trained as an end: not a warning (GitHub #222).
-            if (BackendProcess.launchedHexMoss) ctx.say(ctx.text(R.string.run_moss_few_steps_trained,
+            if (BackendProcess.launchedHexMoss) ctx.log(ctx.text(R.string.run_moss_few_steps_trained,
                 "This MOSS model is made for up to %1\$d steps. On this chip it also works with fewer: the picture is ready sooner and looks a little different.", HexMossKnobs.STEPS))
-            else ctx.warn(ctx.text(R.string.run_moss_few_steps,
+            else ctx.log(ctx.text(R.string.run_moss_few_steps,
                 "This MOSS model needs %1\$d steps or more: with fewer, dark and flat areas can come out in blocks. The 4-step model is the one for 4 steps.", own))
         }
         // ⭐ GitHub #112: an imported DiT GGUF in K-quants runs on the CPU, ten times slower or more, with no sign why.
         cpuOnlyWeights(ctx, effectiveParams(node))?.let { types ->
-            ctx.say(ctx.text(R.string.run_dit_cpu_quant,
+            ctx.log(ctx.text(R.string.run_dit_cpu_quant,
                 "The weights of this model are %1\$s, which the NPU cannot run: they run on the CPU, ten times slower or more. A Q4_0 or Q8_0 version of the same model runs on the NPU.",
                 types))
         }
         // ⭐ LIST item 33 (a tester waited 96 min for 18 steps of FLUX.3 Klein at 1024²): the whole DiT on the CPU, said
         // before the wait, not after it.
         ModelCatalog.byId(effectiveParams(node)["model"].orEmpty())?.takeIf { DitRoute.hexAnima(it) && !offHexAnima(node, it) }?.let { spec ->
-            ctx.say(ctx.text(R.string.run_dit_hexanima,
+            ctx.log(ctx.text(R.string.run_dit_hexanima,
                 "%1\$s runs on this phone's NPU through HexAnima's 8 Gen 1 kernels.", spec.label))
             // ⚠ Audit A04-1: the MOSS pack is made by the launch, before this node: its warning is said there
             // ([HarnessOps.ensureBackend]). Here the pack always existed, so the warning could never show.
         }
         ModelCatalog.byId(effectiveParams(node)["model"].orEmpty())?.let { spec -> when (cpuWords(node, spec, DeviceProbe.caps())) {
             // ⚠ The NPU does run MOSS here, from text alone: what moved this picture off it is said, so it can be turned off.
-            R.string.run_moss_off_npu -> ctx.warn(ctx.text(R.string.run_moss_off_npu,
+            R.string.run_moss_off_npu -> ctx.note(ctx.text(R.string.run_moss_off_npu,
                 "%1\$s runs on this phone's NPU from text only. Fix faces, Fix hands or a picture or mask going in moves it to the CPU, where each step can take minutes. Without them it renders on the NPU.",
                 spec.label))
-            R.string.run_dit_all_cpu -> ctx.warn(ctx.text(R.string.run_dit_all_cpu,
+            R.string.run_dit_all_cpu -> ctx.note(ctx.text(R.string.run_dit_all_cpu,
                 "This phone runs %1\$s on its CPU: its NPU cannot run this model and the GPU route does not take it. Each step can take minutes, a large picture over an hour (a tester's 18 steps at 1024x1024 took 96 min). A smaller canvas or fewer steps finish sooner.",
                 spec.label))
         } }
@@ -1497,12 +1497,12 @@ class SdSampler(
         // (`HarnessOps.runRolled`): an unlocked seed is a new key, so a new picture.
         val baseKey = if (offersDetail) cacheKey(name, version, node.params - com.abrah.nightmare.detail.Detailer.PARAMS, inputs) else null
         baseKey?.let { k -> baseMemo(ctx, k) }?.let { kept ->
-            ctx.say(ctx.text(R.string.run_detail_reused, "the picture is the one from the last run: only the fix runs"))
+            ctx.log(ctx.text(R.string.run_detail_reused, "the picture is the one from the last run: only the fix runs"))
             return detail(ctx, node, inputs, kept)
         }
         val v = render(ctx, node, inputs)
         // ⭐ GitHub #202: the engine's second decode was in the backend's log only, so a render a few seconds longer said nothing.
-        if (family.dit && RunFacts.decodedTwice()) ctx.say(ctx.text(R.string.run_decoded_twice, "the picture came out as static, so it was decoded once more"))
+        if (family.dit && RunFacts.decodedTwice()) ctx.log(ctx.text(R.string.run_decoded_twice, "the picture came out as static, so it was decoded once more"))
         if (v !is Value.Image) return v
         val big = enlarge(ctx, node, v)
         if (baseKey != null) remember(baseKey, big, ctx.uncacheable)
@@ -1615,7 +1615,7 @@ class SdSampler(
         if (parts.isEmpty()) return img
         val appCtx = ctx.android ?: return img
         if (!com.abrah.nightmare.detail.PartDetector.isInstalled(appCtx)) {
-            ctx.dontCache(); ctx.warn(ctx.text(R.string.run_detail_no_detector, "Fix faces and hands skipped: the face and hand detector is not installed. Download it in Models, Tools"))
+            ctx.dontCache(); ctx.note(ctx.text(R.string.run_detail_no_detector, "Fix faces and hands skipped: the face and hand detector is not installed. Download it in Models, Tools"))
             return img
         }
         val wired = inputs["prompt"] as? Value.Prompt ?: return img
@@ -1635,7 +1635,7 @@ class SdSampler(
         } else {
             val square = ContextKey(ModelCatalog.backendTypeOf(spec.id), spec.id, spec.native.width, spec.native.height)
             if (backendContextKey(node) != square && ctx.switchKey?.invoke(square) != true) {
-                ctx.dontCache(); ctx.warn(ctx.text(R.string.run_detail_no_square, "Fix faces and hands skipped: could not load the model at %1\$dx%2\$d for it", spec.native.width, spec.native.height))
+                ctx.dontCache(); ctx.note(ctx.text(R.string.run_detail_no_square, "Fix faces and hands skipped: could not load the model at %1\$dx%2\$d for it", spec.native.width, spec.native.height))
                 return img
             }
             spec.native.width to spec.native.height
@@ -1670,7 +1670,7 @@ class SdSampler(
             p = fixParams(p0, base, part)
             val found = com.abrah.nightmare.detail.PartDetector.detect(appCtx, bmp, part, set.conf).orEmpty()
             val boxes = d.chosen(found, bmp.width, bmp.height)
-            ctx.say(
+            ctx.log(
                 if (part == com.abrah.nightmare.detail.PartDetector.Part.FACE) ctx.text(R.string.run_detail_faces, "fixing faces: %1\$d found", boxes.size)
                 else ctx.text(R.string.run_detail_hands, "fixing hands: %1\$d found", boxes.size)
             )
@@ -1678,12 +1678,12 @@ class SdSampler(
             // the run until 2026-10-23, when MOSS got the fix untested on a real picture).
             if (boxes.isNotEmpty()) bmp = try {
                 d.fix(bmp, boxes, pw, ph, matching(p), render, set,
-                    onSkipped = { n -> ctx.say(ctx.text(R.string.run_detail_skipped, "%1\$d already at full size, left as it is", n)) },
-                    onPart = { n, of -> ctx.part(part, n, of) })
+                    onSkipped = { n -> ctx.log(ctx.text(R.string.run_detail_skipped, "%1\$d already at full size, left as it is", n)) },
+                    onPart = { n, of -> ctx.part(com.abrah.nightmare.canvas.Doing.Counted.What.valueOf(part.name), n, of) })
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                ctx.dontCache(); ctx.warn(ctx.text(R.string.run_detail_failed, "Fix faces and hands could not redraw: %1\$s. The picture is kept as it was", e.message ?: e.javaClass.simpleName))
+                ctx.dontCache(); ctx.note(ctx.text(R.string.run_detail_failed, "Fix faces and hands could not redraw: %1\$s. The picture is kept as it was", e.message ?: e.javaClass.simpleName))
                 bmp
             }
         }
@@ -1708,7 +1708,7 @@ class SdSampler(
         // ⚠ A tag in the NEGATIVE is stripped like any other but never applied (a LoRA has no
         // negative side), and a pasted CivitAI negative carries them: said, not silently dropped.
         if (neg.tags.isNotEmpty()) {
-            ctx.warn(ctx.text(R.string.run_lora_tags_negative, "LoRA tags in the negative prompt were left out. Put them in the prompt to use them"))
+            ctx.note(ctx.text(R.string.run_lora_tags_negative, "LoRA tags in the negative prompt were left out. Put them in the prompt to use them"))
         }
         val p = withPromptLoras(ctx, node, effectiveParams(node), pos.tags)
         fun str(k: String) = p[k].orEmpty()
@@ -1734,7 +1734,7 @@ class SdSampler(
         }
         RunFacts.keepPrivate(laid)
         sayModel(ctx, p, w, h, wiredPicture = inputs["image"] != null)
-        if (laid != null) ctx.say(ctx.text(R.string.run_moss_layout, "rendering with its layout"))
+        if (laid != null) ctx.log(ctx.text(R.string.run_moss_layout, "rendering with its layout"))
         val prompt = if (laid != null) Value.Prompt(laid, neg.text) else plain
         checkTextOnly(ctx, p, inputs.values.any { it is Value.Image })
         // ⭐⭐ A DiT model renders whole, so it leaves here — EXCEPT an inpaint
@@ -1781,7 +1781,7 @@ class SdSampler(
         // below still encode exactly once between them.
         var condCache: String? = null
         suspend fun cond(): String = condCache ?: run {
-            ctx.say(ctx.text(R.string.run_reading_prompt, "reading the prompt"))
+            ctx.log(ctx.text(R.string.run_reading_prompt, "reading the prompt"))
             when (val r = ctx.host.encodeText(prompt.positive, prompt.negative)) {
                 is Ops.Result.Ok -> r.value.handle
                 is Ops.Result.Err -> throw OpFailure("encode_text", r.code, r.body)
@@ -1795,7 +1795,7 @@ class SdSampler(
         val photo = inputs["image"] as? Value.Image
 
         if (photo == null) {
-            ctx.say(ctx.text(R.string.run_rendering, "rendering"))
+            ctx.log(ctx.text(R.string.run_rendering, "rendering"))
             val latent = sample(ctx, p, cond(), null, w, h, aspect, template = template)
             return hiresFix(ctx, node, p, prompt, VaeDecodeNode.decode(ctx, latent, w, h, aspect))
         }
@@ -1893,7 +1893,7 @@ class SdSampler(
             if (MaskTaps.hasSubject(stored) && (android == null || com.abrah.nightmare.segment.SubjectMatte.cached(android, src) == null)) {
                 throw NeedsInput(ctx.text(R.string.run_subject_not_found, "the subject mask was made on another picture. Open the mask and find the subject again"))
             }
-            if (MaskTaps.hasTaps(stored) || MaskTaps.hasPicks(stored)) ctx.say(
+            if (MaskTaps.hasTaps(stored) || MaskTaps.hasPicks(stored)) ctx.log(
                 if (MaskTaps.hasTaps(stored)) ctx.text(R.string.run_finding_tapped_objects, "finding the objects you tapped")
                 else ctx.text(R.string.run_finding_picked_objects, "finding what you picked")
             )
@@ -1940,7 +1940,7 @@ class SdSampler(
         val objectRender = if (placedObjects.isEmpty()) null else {
             val android = ctx.android
                 ?: throw IllegalStateException("node \"${node.id}\": placing objects needs a platform context")
-            ctx.say(ctx.text(R.string.run_placing_objects, "placing the objects"))
+            ctx.stage(ctx.text(R.string.run_placing_objects, "placing the objects"))
             AddObjects.render(
                 src, placedObjects,
                 load = { uri -> AddObjects.load(android, uri) },
@@ -1985,7 +1985,7 @@ class SdSampler(
         )
 
         if (!masking) {
-            ctx.say(ctx.text(R.string.run_reimagining_picture, "re-imagining the picture"))
+            ctx.stage(ctx.text(R.string.run_reimagining_picture, "re-imagining the picture"))
             val base = encode(ctx, ImageStore.encodePng(padToCanvas(frame, w, h)), ENCODE_SEED, w, h)
             val latent = sample(ctx, p, cond(), base, w, h, aspect, template = template)
             return hiresFix(ctx, node, p, prompt, keepPhotoOnly(ctx, node, p, matched(ctx, p, VaeDecodeNode.decode(ctx, latent, w, h, aspect), frame)))
@@ -2030,7 +2030,7 @@ class SdSampler(
         // ⚠ Never with a pose: the nets were studied on whole pictures alone, and the page hides the switch then.
         val onlyMasked = flag(MaskCropNode.ONLY_MASKED) && !keepsPose
         val cut = MaskCropNode.cut(frame, maskBmp, tw, th, onlyMasked)
-        ctx.say(
+        ctx.stage(
             if (paintedAll.isEmpty) ctx.text(R.string.run_filling_padding, "filling the padding")
             else ctx.text(R.string.run_repainting_marked_area, "repainting the area you marked")
         )
@@ -2061,7 +2061,7 @@ class SdSampler(
         // open; that went the moment the bug closed (the user's call, 2026-09-21).
         // A dump is for a HUNT — leaving it on writes two files on every inpaint
         // anyone ever does, to answer a question nobody is asking any more.
-        ctx.say(
+        ctx.log(
             "[mask] photo=${photoIn.width}x${photoIn.height} frame=${frame.width}x${frame.height} " +
                 "cut=${cut.mask.width}x${cut.mask.height} canvas=${w}x$h " +
                 "onlyMasked=$onlyMasked"
@@ -2108,7 +2108,7 @@ class SdSampler(
                 } catch (e: IllegalArgumentException) {
                     throw IllegalArgumentException("node \"${node.id}\": ${e.message}")
                 } ?: throw NeedsInput(ctx.text(R.string.run_layout_outside, "the layout boxes are outside the picture. Move them onto it"))
-                ctx.say(ctx.text(R.string.run_moss_layout, "rendering with its layout"))
+                ctx.log(ctx.text(R.string.run_moss_layout, "rendering with its layout"))
                 Value.Prompt(text, neg.text)
             } ?: prompt
             // ⭐ Klein edits the cut whole and the paste keeps the rest ([FLUX2_INPAINT]); Fibo the same after Bria's grey
@@ -2304,7 +2304,7 @@ class SdSampler(
             java.io.File(dir, "model-image.png").writeBytes(sentPng)
             java.io.File(dir, "model-mask.png").writeBytes(maskPng)
             java.io.File(dir, "engine-patch.png").writeBytes(ImageStore.encodePng(patch))
-            ctx.say("[inpaint] engine input and patch in ${dir.absolutePath}")
+            ctx.log("[inpaint] engine input and patch in ${dir.absolutePath}")
         }
     }
 
@@ -2323,7 +2323,7 @@ class SdSampler(
         w: Int,
         h: Int,
     ): android.graphics.Bitmap {
-        ctx.say(ctx.text(R.string.run_editing_marked_area, "editing the area you marked"))
+        ctx.stage(ctx.text(R.string.run_editing_marked_area, "editing the area you marked"))
         PictureModels.releaseAll()
         val refs = listOfNotNull(inputs["reference"] as? Value.Image).map { r ->
             val bmp = ctx.images.get(r.id)
@@ -2421,7 +2421,7 @@ class SdSampler(
         /** ⭐ Anima's ControlNet ([AnimaControl]), at this canvas. Fix faces sends none: the hint describes the whole picture. */
         control: DepthControl? = null,
     ): android.graphics.Bitmap {
-        ctx.say(ctx.text(R.string.run_repainting_marked_area, "repainting the area you marked"))
+        ctx.stage(ctx.text(R.string.run_repainting_marked_area, "repainting the area you marked"))
         // ⚠⚠ The mask is made: let the CPU picture models go before the DiT renders, as a Swap
         // render does ([PictureModels]). A Z-Image inpaint with pick-select held the parser through
         // an 8.8 GB render on an 11.7 GB phone, and crashed (a tester, 2026-10-13).
@@ -2464,7 +2464,7 @@ class SdSampler(
         if (spec.isNullOrBlank()) return
         val lines = runCatching { BackendProcess.newestLaunch() }.getOrDefault(emptyList())
         for (p in LoraPartial.of(lines)) {
-            ctx.warn(ctx.text(R.string.run_lora_partial, "LoRA \"%1\$s\" fits this model only in part: %2\$d of its %3\$d tensors were used", p.name, p.applied, p.total))
+            ctx.note(ctx.text(R.string.run_lora_partial, "LoRA \"%1\$s\" fits this model only in part: %2\$d of its %3\$d tensors were used", p.name, p.applied, p.total))
         }
     }
 
@@ -2490,12 +2490,12 @@ class SdSampler(
         return parseLoras(BackendProcess.lorasDir(android), text).onEach { (path, _) ->
             // ⭐ Integer tensors abort the DiT engine ([LoraClean]); made float once, here.
             if (runCatching { LoraLibrary.rewriting(android, java.io.File(path)) { LoraClean.ensure(java.io.File(path)) } }.getOrDefault(false)) {
-                ctx.say("  ${java.io.File(path).name}: integer tensors made float for the engine")
+                ctx.log("  ${java.io.File(path).name}: integer tensors made float for the engine")
             }
             // ⭐ kohya's `lora_unet_*` names renamed to the engine's, against this model's own tensors ([LoraKohya]).
             if (model?.family?.dit == true) {
                 val n = runCatching { LoraLibrary.rewriting(android, java.io.File(path)) { LoraKohya.ensure(java.io.File(path), LoraKohya.ditFileOf(android, model)) } }.getOrDefault(0)
-                if (n > 0) ctx.say("  ${java.io.File(path).name}: $n kohya names renamed for the engine")
+                if (n > 0) ctx.log("  ${java.io.File(path).name}: $n kohya names renamed for the engine")
             }
         }
     }
@@ -2518,7 +2518,7 @@ class SdSampler(
         val takes = picker != null && picker.locked == null &&
             (spec == null || spec.family.dit || ModelFeatures.LORA in spec.featureSet)
         if (!takes) {
-            ctx.warn(ctx.text(R.string.run_lora_tags_unused, "LoRA tags in the prompt were left out. This model takes no LoRAs"))
+            ctx.note(ctx.text(R.string.run_lora_tags_unused, "LoRA tags in the prompt were left out. This model takes no LoRAs"))
             return p
         }
         // ⚠ `.safetensors` only, as the picker lists them: `<lora:lora_notes>` resolved to the notes JSON.
@@ -2530,12 +2530,12 @@ class SdSampler(
         val add = tags.mapNotNull { t ->
             PromptLoras.resolve(t.name, installed)?.let { LoraSpec.Entry(it, t.strength.coerceIn(range)) }
                 ?: run {
-                    ctx.dontCache(); ctx.warn(ctx.text(R.string.run_lora_tag_missing, "LoRA \"%1\$s\" from the prompt is not installed. Skipped", t.name))
+                    ctx.dontCache(); ctx.note(ctx.text(R.string.run_lora_tag_missing, "LoRA \"%1\$s\" from the prompt is not installed. Skipped", t.name))
                     null
                 }
         }
         if (add.isEmpty()) return p
-        ctx.say("  LoRAs from the prompt: " + LoraSpec.summary(add))
+        ctx.log("  LoRAs from the prompt: " + LoraSpec.summary(add))
         return p + (LORAS to PromptLoras.merge(p[LORAS], add))
     }
 
@@ -2616,7 +2616,8 @@ class SdSampler(
                 p[CONTROL_STRENGTH]?.toDoubleOrNull() ?: 1.0, control,
                 frame = controlFrame(node, p, photo != null),
                 aspect = swapAspect(node, p),
-                say = ctx.say,
+                stage = ctx.stage,
+                note = ctx.note,
                 reference = reference,
                 // ⭐ The family's head for the node's choice ([IpAdapter.adapterFor]).
                 ipAdapter = IpAdapter.adapterFor(family, p[IP_ADAPTER].orEmpty().ifBlank { IpAdapter.PLUS }),
@@ -2673,7 +2674,7 @@ class SdSampler(
     /** ⭐ The people of [photo] who stand in [mask]. */
     private suspend fun posePeople(ctx: NodeCtx, photo: android.graphics.Bitmap, mask: android.graphics.Bitmap): List<FloatArray> {
         val app = ctx.android ?: return emptyList()
-        ctx.say(ctx.text(R.string.run_pose_reading, "reading the pose"))
+        ctx.stage(ctx.text(R.string.run_pose_reading, "reading the pose"))
         val white = whiteOf(mask)
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             com.abrah.nightmare.pose.PosePeople.inMask(app, photo, white, mask.width, mask.height)
@@ -2685,7 +2686,7 @@ class SdSampler(
         val app = ctx.android ?: return null
         val white = whiteOf(mask)
         val body = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { AnimaPose.picture(app, people, w, h, white) }
-        if (body == null) ctx.warn(ctx.text(R.string.run_pose_not_read, "No pose could be read, so this was drawn without one."))
+        if (body == null) ctx.note(ctx.text(R.string.run_pose_not_read, "No pose could be read, so this was drawn without one."))
         if (body == null && !fixes) return null
         return DepthControl(
             body?.let { ImageStore.encodePng(it) }, p[CONTROL_STRENGTH]?.toDoubleOrNull() ?: AnimaPose.START_STRENGTH.toDouble(), end = 1.0, scene = if (fixes) InpaintFix.STRENGTH else 0.0,
@@ -2696,10 +2697,10 @@ class SdSampler(
     private suspend fun depthControl(ctx: NodeCtx, node: Node, p: Map<String, String>, picture: android.graphics.Bitmap?, hasPhoto: Boolean, w: Int, h: Int, own: OwnBody.Posed? = null, place: (android.graphics.Bitmap) -> android.graphics.Bitmap = { it }): DepthControl {
         val type = AnimaControl.kind(family, node)
         picture ?: throw SwapInputs.noPicture(type, ctx.android)
-        ctx.say(ctx.android?.let { SwapInputs.saying(it, type, SwapInputs.isReady(type, picture)) } ?: type)
+        ctx.stage(ctx.android?.let { SwapInputs.saying(it, type, SwapInputs.isReady(type, picture)) } ?: type)
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             val hint = SwapInputs.depthHint(ctx.android, picture, type, controlFrame(node, p, hasPhoto), w, h, p[POSE_DETECTOR].orEmpty().ifBlank { SwapInputs.POSE_BODY }, own)
-            if (hint.nobody) ctx.say(ctx.text(R.string.cn_nobody, "No person found in this picture."))
+            if (hint.nobody) ctx.note(ctx.text(R.string.cn_nobody, "No person found in this picture."))
             DepthControl(ImageStore.encodePng(place(SwapInputs.pictureOf(hint, ctx.android))), p[CONTROL_STRENGTH]?.toDoubleOrNull() ?: AnimaControl.STRENGTH.toDouble())
         }
     }
@@ -2726,7 +2727,7 @@ class SdSampler(
         val launch = BackendProcess.launched?.takeIf { it.modelId == id }
         val size = if (!family.dit) Res(w, h) else spec?.takeIf { it.fixedSizes }?.let { ModelCatalog.keptSize(it, w, h) }
             ?: Res(ModelCatalog.ditSnap(w, ModelCatalog.ditMax(family)), ModelCatalog.ditSnap(h, ModelCatalog.ditMax(family)))
-        ctx.say(RunFacts.add(RunFacts.Part(
+        ctx.log(RunFacts.add(RunFacts.Part(
             model = spec?.label ?: id.ifBlank { family.label },
             where = launch?.where,
             params = pictureFacts(p, size, wiredPicture, HexMossKnobs.ran(id)),
@@ -2735,7 +2736,7 @@ class SdSampler(
             engine = launch?.engine, memory = launch?.memory.orEmpty(), backend = true, dit = family.dit,
         )))
         if (InpaintFix.PARAM in p && InpaintFix.wanted(p)) RunFacts.inpaintFix()
-        if (launch != null) BackendProcess.notKeptForPicture()?.let { ctx.say(it) }
+        if (launch != null) BackendProcess.notKeptForPicture()?.let { ctx.log(it) }
     }
 
     /** ⭐ [FinishNow]: said in the run log and kept with the picture. ⚠ Never served again from the cache: the settings ask for the whole run. */
@@ -2743,7 +2744,7 @@ class SdSampler(
         val (at, of) = d.finished ?: return
         ctx.dontCache()
         RunFacts.finishedEarly(at, of)
-        ctx.say(ctx.text(R.string.run_finished_early, "finished early, after step %1\$d of %2\$d", at, of))
+        ctx.note(ctx.text(R.string.run_finished_early, "finished early, after step %1\$d of %2\$d", at, of))
     }
 
     /** ⚠ Pure: the run log's words for [p]. [hexMoss]: only what that runner read. */
@@ -2826,7 +2827,7 @@ class SdSampler(
             !H3ImageEdit.startsFrom(photo != null, anyReference, denoise)
         val canvas = if (h3Edit) H3ImageEdit.canvas(snapped.width, snapped.height) else snapped
         if (canvas != snapped) {
-            ctx.warn(ctx.text(R.string.run_h3_edit_raised, "MiniMax H3 Image smears an edit this small: rendering at %1\$s instead of %2\$s", canvas.toString(), snapped.toString()))
+            ctx.note(ctx.text(R.string.run_h3_edit_raised, "MiniMax H3 Image smears an edit this small: rendering at %1\$s instead of %2\$s", canvas.toString(), snapped.toString()))
         }
         val w = canvas.width
         val h = canvas.height
@@ -2908,7 +2909,7 @@ class SdSampler(
         // what happened to it.
         if (png != null || referencePng != null) {
             val pictures = listOfNotNull(png?.let { "photo ${dims(it)}" }, referencePng?.let { "reference ${dims(it)}" })
-            ctx.say("pictures sent: ${pictures.joinToString(", ")}, for a ${w}x$h canvas")
+            ctx.log("pictures sent: ${pictures.joinToString(", ")}, for a ${w}x$h canvas")
             RunFacts.engineLine(
                 "[ref] canvas=${w}x$h image=${dims(png)} reference=${dims(referencePng)} " +
                     if (H3ImageEdit.isFor(family) && !h3Edit) "(MiniMax H3 Image starts from the photo and reads no reference)"
@@ -2933,7 +2934,7 @@ class SdSampler(
                 if (png != null && !photoAsRef) H3ImageEdit.readPixels(w, h) else 0L
             when (val fit = H3ImageEdit.fit(w, h, read, ModelCatalog.ditMaxPixels(family)!!.toLong())) {
                 H3ImageEdit.Fit.Ok -> Unit
-                is H3ImageEdit.Fit.Smaller -> ctx.warn(ctx.text(R.string.run_ref_fit_warning,
+                is H3ImageEdit.Fit.Smaller -> ctx.log(ctx.text(R.string.run_ref_fit_warning,
                     "%1\$s with a reference: %2\$s is probably too big for this phone and may fail. %3\$s fits. Trying anyway",
                     ModelCatalog.byId(p["model"].orEmpty())?.label ?: family.label, "${w}x$h", fit.size.toString()))
                 H3ImageEdit.Fit.TooManyPictures ->
@@ -2946,12 +2947,12 @@ class SdSampler(
             val caps = DeviceProbe.caps()
             val modelId = p["model"].orEmpty()
             refFitSuggestion(modelId, if (caps.known) caps.arch else 0, w, h)?.let { fits ->
-                ctx.warn(ctx.text(R.string.run_ref_fit_warning,
+                ctx.log(ctx.text(R.string.run_ref_fit_warning,
                     "%1\$s with a reference: %2\$s is probably too big for this phone and may fail. %3\$s fits. Trying anyway",
                     ModelCatalog.byId(modelId)?.label ?: modelId, "${w}x$h", "${fits.width}x${fits.height}"))
             }
         }
-        ctx.say(
+        ctx.stage(
             when {
                 referencePng != null && png == null -> ctx.text(R.string.run_rendering_from_reference, "rendering from your reference")
                 referencePng != null -> ctx.text(R.string.run_reimagining_with_reference, "re-imagining the picture with your reference")
@@ -2987,7 +2988,7 @@ class SdSampler(
         val text = front?.let { PoseWords.facing(prompt.positive, it) } ?: prompt.positive
         if (text != prompt.positive) {
             RunFacts.wordsAdded(PoseWords.WORDS)
-            ctx.say(ctx.text(R.string.run_words_added, "added to the prompt: %1\$s", PoseWords.WORDS))
+            ctx.log(ctx.text(R.string.run_words_added, "added to the prompt: %1\$s", PoseWords.WORDS))
         }
         // ⚠ The same release as [runDitMasked]: a DiT checkpoint needs the RAM more than a warm model.
         PictureModels.releaseAll()
@@ -3044,7 +3045,7 @@ class SdSampler(
             (p["w"]?.toFloatOrNull() ?: 1f) == 1f && (p["h"]?.toFloatOrNull() ?: 1f) == 1f &&
             kotlin.math.abs(source.width.toDouble() / source.height - matte.width.toDouble() / matte.height) < 0.02
         val cut = Matte.cut(if (whole) source else framed, matte)
-        ctx.say(ctx.text(R.string.run_matte_done, "background removed, %1\$s", "${cut.width}x${cut.height}"))
+        ctx.log(ctx.text(R.string.run_matte_done, "background removed, %1\$s", "${cut.width}x${cut.height}"))
         val img = Value.Image(ctx.images.put(cut), cut.width, cut.height)
         return if (whole) img else keepPhotoOnly(ctx, node, p, img)
     }
@@ -3078,11 +3079,11 @@ class SdSampler(
         // ⭐ #189: a button's id, so the run goes through [UpscalerChoice.resolve] like every other upscale.
         val upscaler = UpscalerChoice.auto()
         if (upscaler == null) {
-            ctx.dontCache(); ctx.warn(ctx.text(R.string.run_hires_no_upscaler, "Hires fix skipped: no upscaler installed. Download one in Models"))
+            ctx.dontCache(); ctx.note(ctx.text(R.string.run_hires_no_upscaler, "Hires fix skipped: no upscaler installed. Download one in Models"))
             return img
         }
         if (UpscaleNode.fittingScale(img.w, img.h, 2) == null) {
-            ctx.warn(ctx.text(R.string.run_hires_too_large, "Hires fix skipped: %1\$dx%2\$d is too large to double", img.w, img.h))
+            ctx.note(ctx.text(R.string.run_hires_too_large, "Hires fix skipped: %1\$dx%2\$d is too large to double", img.w, img.h))
             return img
         }
         val spec = ModelCatalog.byId(p["model"].orEmpty()) ?: defaultSpec()
@@ -3090,15 +3091,15 @@ class SdSampler(
         // (its UNet takes 9 channels; the redraw wrote past a buffer and the backend died) and a CPU (MNN) one
         // ("ultrafix not supported by this backend", after the whole CPU render). The switch is the node type's.
         if (spec.isInpaint || spec.runtime == Runtime.CPU) {
-            ctx.warn(ctx.text(R.string.run_hires_not_this_model, "Hires fix skipped: this model cannot redraw the detail"))
+            ctx.note(ctx.text(R.string.run_hires_not_this_model, "Hires fix skipped: this model cannot redraw the detail"))
             return img
         }
-        ctx.say(ctx.text(R.string.run_hires_upscaling, "hires fix: upscaling ×2"))
+        ctx.stage(ctx.text(R.string.run_hires_upscaling, "hires fix: upscaling ×2"))
         val big = UpscaleNode.upscaleTo(ctx, node.id, img, upscaler, 2, quick = true)
         val native = spec.native
         val square = ContextKey(ModelCatalog.backendTypeOf(spec.id), spec.id, native.width, native.height)
         if (backendContextKey(node) != square && ctx.switchKey?.invoke(square) != true) {
-            ctx.dontCache(); ctx.warn(ctx.text(R.string.run_hires_no_square, "Hires fix skipped: could not load the model at %1\$dx%2\$d for it", native.width, native.height))
+            ctx.dontCache(); ctx.note(ctx.text(R.string.run_hires_no_square, "Hires fix skipped: could not load the model at %1\$dx%2\$d for it", native.width, native.height))
             return img
         }
         val bmp = ctx.images.get(big.id)
@@ -3106,7 +3107,7 @@ class SdSampler(
         val (w, h) = UltraFix.snap(bmp.width, bmp.height)
         val src = if (w == bmp.width && h == bmp.height) bmp else android.graphics.Bitmap.createScaledBitmap(bmp, w, h, true)
         val u = appCtx?.let { UltraFix.load(it) } ?: UltraFix.Params()
-        ctx.say(ctx.text(R.string.run_hires_redrawing, "hires fix: redrawing the detail at %1\$dx%2\$d", w, h))
+        ctx.stage(ctx.text(R.string.run_hires_redrawing, "hires fix: redrawing the detail at %1\$dx%2\$d", w, h))
         val r = ctx.host.ultrafix(
             png = ImageStore.encodePng(src), width = w, height = h,
             prompt = if (u.qualityPrompt) UltraFix.QUALITY_PROMPT else prompt.positive,
@@ -3127,8 +3128,8 @@ class SdSampler(
                 // ⚠ A Cancel is not a failure to report: it ends the run as it always did.
                 kotlinx.coroutines.yield()
                 ctx.dontCache()
-                ctx.warn(ctx.text(R.string.run_hires_not_redrawn, "Hires fix: the detail could not be redrawn. The upscaled picture is kept"))
-                ctx.say("hires fix: ${OpFailure("ultrafix", r.code, r.body).message} [http ${r.code}. ${r.body.take(200)}]")
+                ctx.note(ctx.text(R.string.run_hires_not_redrawn, "Hires fix: the detail could not be redrawn. The upscaled picture is kept"))
+                ctx.log("hires fix: ${OpFailure("ultrafix", r.code, r.body).message} [http ${r.code}. ${r.body.take(200)}]")
                 return big
             }
         }
@@ -3151,14 +3152,14 @@ class SdSampler(
         // ⭐ #189: a button's id, so the run goes through [UpscalerChoice.resolve] like every other upscale.
         val upscaler = UpscalerChoice.auto()
         if (upscaler == null) {
-            ctx.dontCache(); ctx.warn(ctx.text(R.string.run_enlarge_no_upscaler, "Not enlarged: no upscaler installed. Download one in Models"))
+            ctx.dontCache(); ctx.note(ctx.text(R.string.run_enlarge_no_upscaler, "Not enlarged: no upscaler installed. Download one in Models"))
             return img
         }
         if (UpscaleNode.fittingScale(img.w, img.h, 2) == null) {
-            ctx.warn(ctx.text(R.string.run_enlarge_too_large, "Not enlarged: %1\$dx%2\$d is too large to double", img.w, img.h))
+            ctx.note(ctx.text(R.string.run_enlarge_too_large, "Not enlarged: %1\$dx%2\$d is too large to double", img.w, img.h))
             return img
         }
-        ctx.say(ctx.text(R.string.run_enlarging, "enlarging ×2"))
+        ctx.stage(ctx.text(R.string.run_enlarging, "enlarging ×2"))
         return UpscaleNode.upscaleTo(ctx, node.id, img, upscaler, 2, quick = true)
     }
 
@@ -3167,7 +3168,7 @@ class SdSampler(
         val bmp = ctx.images.get(img.id) ?: return img
         val out = photoOnly(bmp, node.type, p)
         if (out === bmp) return img
-        ctx.say("kept the photo's ${out.width}x${out.height} of the ${bmp.width}x${bmp.height} render")
+        ctx.log("kept the photo's ${out.width}x${out.height} of the ${bmp.width}x${bmp.height} render")
         return Value.Image(ctx.images.put(out), out.width, out.height)
     }
 
@@ -3529,11 +3530,11 @@ object MediaOutputNode : NodeType {
             // [UpscaleNode.MAX_OUT_EDGE] — the user's call, 2026-09-26.
             val wanted = UpscaleNode.scaleOf(params[SCALE])
             val scale = UpscaleNode.fittingScale(media.w, media.h, wanted)
-            // ⚠⚠ [NodeCtx.warn], not `say`: both succeed with a picture that is
+            // ⚠⚠ [NodeCtx.note], not `log`: both succeed with a picture that is
             // not what was asked for, and a run-log line alone was invisible —
             // *"nothing happens"*, reported 2026-09-27.
             if (scale == null) {
-                ctx.warn(
+                ctx.note(
                     ctx.text(
                         R.string.run_not_upscaled_too_large,
                         "Not upscaled: %1\$dx%2\$d would pass %3\$d px even at 2x",
@@ -3543,7 +3544,7 @@ object MediaOutputNode : NodeType {
                 return media
             }
             if (scale < wanted) {
-                ctx.warn(ctx.text(
+                ctx.note(ctx.text(
                     R.string.run_upscaled_smaller,
                     "Upscaled %1\$dx, not %2\$dx. %2\$dx would pass %3\$d px",
                     scale, wanted, UpscaleNode.MAX_OUT_EDGE,

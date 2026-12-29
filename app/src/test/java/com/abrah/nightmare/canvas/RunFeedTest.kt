@@ -161,6 +161,15 @@ class RunFeedTest {
     }
 
     @Test
+    fun `a stage after the steps is shown, not the last step`() {
+        val p = Play()
+        p.then { start(p.clock, 1_000, listOf(krea)) }.then { nodeStarts("n2", "Generate", p.clock) }
+        for (s in 1..8) p.then(3_000) { counted(s, 8, p.clock, asked = 8) }
+        p.then { stage("enlarging ×2") }
+        assertTrue(p.text(), p.text().startsWith("Enlarging ×2"))
+    }
+
+    @Test
     fun `nothing to say is nothing`() {
         assertNull(RunFeed().status(5, en))
         assertNull(RunFeed().loading(Doing.Loading("Krea"), 5).status(5, en))

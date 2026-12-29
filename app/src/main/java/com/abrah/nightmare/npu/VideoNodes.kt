@@ -284,7 +284,7 @@ object VideoSampleNode : NodeType {
             // node directly (a plain `Executor.run`, a test), where a
             // reproducible-by-accident clip would be worse than a random one.
             val used = if (seed == 0L) System.currentTimeMillis() else seed
-            ctx.say(partLine(used, picture = bitmap != null))
+            ctx.log(partLine(used, picture = bitmap != null))
             Log.i(TAG, "video: seed $used, upscale=$upscale, i2v=${bitmap != null}")
 
             // ⭐⭐ **Progress across the WHOLE render, not per phase.**
@@ -302,7 +302,7 @@ object VideoSampleNode : NodeType {
             var base = 0
             var span = PHASE_WEIGHT.getValue("text encoders")
             // ⭐ Its stages go to the live log, its token ids, timings and RAM to the full one ([com.abrah.nightmare.RunFacts.videoLine]).
-            val r = Video(android, runner, com.abrah.nightmare.RunFacts.videoSink(TAG, ctx.say), wantUpscale = upscale).generate(prompt, used, bitmap) { stage, i, n ->
+            val r = Video(android, runner, com.abrah.nightmare.RunFacts.videoSink(TAG, ctx.log), wantUpscale = upscale).generate(prompt, used, bitmap) { stage, i, n ->
                 val key = PHASE_WEIGHT.keys.firstOrNull { stage.startsWith(it) }
                 if (key != null) {
                     base = PHASE_START.getValue(key)
@@ -318,7 +318,7 @@ object VideoSampleNode : NodeType {
                 Log.i(TAG, "  $stage $i/$n")
             }
             frames = r.frames
-            ctx.say("${frames.size} frames in ${"%.1f".format(r.seconds)} s. Encoding")
+            ctx.log("${frames.size} frames in ${"%.1f".format(r.seconds)} s. Encoding")
             Log.i(TAG, "video: ${frames.size} frames in ${"%.1f".format(r.seconds)} s")
         } finally {
             // ⚠⚠ ALWAYS. Three MMDiT contexts are ~4.6 GB of mappings; leaving

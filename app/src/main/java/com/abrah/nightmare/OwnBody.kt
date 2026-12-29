@@ -212,23 +212,23 @@ object OwnBody {
         val app = ctx.android ?: return null
         val pose = picture?.let { withContext(Dispatchers.Default) { ReadyPose.of(it) } }
         if (pose == null) {
-            ctx.say(ctx.text(R.string.run_body_not_ready_pose, "keeping the person's body works with a ready pose only: the plain figure is used"))
+            ctx.note(ctx.text(R.string.run_body_not_ready_pose, "keeping the person's body works with a ready pose only: the plain figure is used"))
             return null
         }
         need(app)?.let { throw NeedsDownload(it, "keeping the person's body needs its tools first (Models, Tools)") }
         synchronized(known) { if (key in known) known[key] to true else null }?.let { (body, _) ->
-            if (body != null) ctx.say(ctx.text(R.string.run_body_known, "the person's body is known from an earlier run")) else plainFigure(ctx)
+            if (body != null) ctx.log(ctx.text(R.string.run_body_known, "the person's body is known from an earlier run")) else plainFigure(ctx)
             return body?.let { Posed(pose, it) }
         }
         val steps = p["steps"]?.toIntOrNull() ?: 10
         for (t in 0 until TRIES) {
-            ctx.say(ctx.text(R.string.run_body_drawing, "drawing the person once without the pose, to measure the body"))
+            ctx.stage(ctx.text(R.string.run_body_drawing, "drawing the person once without the pose, to measure the body"))
             val made = FinishNow.aside(stopAfter(steps)) {
                 draw(prompt(prompt), seedOf(p["seed"]) + t * NEXT_SEED, steps) { ctx.onProgress(it.copy(preview = null, previewFormat = null, phase = DRAWING)) }
             }
             val reading = try {
                 currentCoroutineContext().ensureActive()
-                ctx.say(ctx.text(R.string.run_body_measuring, "measuring the body"))
+                ctx.stage(ctx.text(R.string.run_body_measuring, "measuring the body"))
                 val scope = currentCoroutineContext()
                 withContext(Dispatchers.Default) {
                     read(app, made) { step -> scope.ensureActive(); ctx.onProgress(Ops.Progress(step, 3, 0L, phase = MEASURING)) }
@@ -252,7 +252,7 @@ object OwnBody {
     }
 
     /** ⭐ A warning, as Fix faces gives when it could not do what its switch promises. */
-    private fun plainFigure(ctx: NodeCtx) = ctx.warn(ctx.text(R.string.run_body_not_measured, "The body could not be measured: the pose uses the plain figure"))
+    private fun plainFigure(ctx: NodeCtx) = ctx.note(ctx.text(R.string.run_body_not_measured, "The body could not be measured: the pose uses the plain figure"))
 
     /** ⭐ What a run leaves beside where sampler [id] ran ([com.abrah.nightmare.canvas.Result.ranOn]) when it took the plain figure all the same. */
     fun mark(id: String): String = "$id#plainbody"
