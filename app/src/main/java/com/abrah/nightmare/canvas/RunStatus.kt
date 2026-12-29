@@ -13,7 +13,7 @@ data class RunStatus(
     val kind: Kind,
     /** One line in the app's language, at most [MAX_WIDTH] wide ([widthOf]). */
     val text: String,
-    /** The same in a few letters, for a folded bar: `3/8 · 33%`. */
+    /** The same in at most [SHORT_WIDTH], for a bar with little room: `3/8 · 33%`. Never empty. */
     val short: String,
     /** Of the whole run, 0..1; null when nothing is on its way (failed, finished) or nothing is known. */
     val fraction: Float? = null,
@@ -31,6 +31,7 @@ data class RunStatus(
 
     companion object {
         const val MAX_WIDTH = 40
+        const val SHORT_WIDTH = 24
 
         /** ⚠ A longer line leaves [beside] no room. */
         const val MAX_WIDTH_BESIDE = 32
@@ -57,7 +58,10 @@ sealed interface Doing {
         override val kind get() = RunStatus.Kind.WAITING
     }
 
-    /** ⭐ Work with a number: [step] of [steps], and for a fix which face or part of how many. */
+    /**
+     * ⭐ Work with a number: [step] of [steps], and for a fix which face or part of how many. ⚠ [steps] 0: how far it is
+     * is known, but the engine's count is not the person's steps ([RunLogState.step]), so no count is shown.
+     */
     data class Counted(
         val step: Int,
         val steps: Int,
@@ -110,23 +114,30 @@ fun runStatus(doing: List<Doing>, fraction: Float?, ctx: Context): RunStatus? {
     val text = statusText(top, moving, ctx)
     val download = doing.firstNotNullOfOrNull { it as? Doing.Background }?.takeIf { it !== top }
     return RunStatus(
-        kind = top.kind, text = text, short = shortText(top, moving) ?: text, fraction = moving,
+        kind = top.kind, text = text, short = shortText(top, moving, ctx), fraction = moving,
         beside = download?.done?.let { "↓ ${percentOf(it)}%" }?.takeIf { widthOf(text) <= RunStatus.MAX_WIDTH_BESIDE },
         tap = if (top is Doing.Background) RunStatus.Tap.MODELS else RunStatus.Tap.LOG,
     )
 }
 
-private fun shortText(d: Doing, fraction: Float?): String? {
+private fun shortText(d: Doing, fraction: Float?, ctx: Context): String {
     val percent = fraction?.let { "${percentOf(it)}%" }
-    val count = (d as? Doing.Counted)?.let { "${it.step}/${it.steps}" }
-    return listOfNotNull(count, percent).joinToString(" · ").ifEmpty { null }
+    return when {
+        d is Doing.Counted && d.steps > 0 -> listOfNotNull("${d.step}/${d.steps}", percent).joinToString(" · ")
+        d is Doing.Counted -> statusText(d.copy(leftMs = null), fraction, ctx, RunStatus.SHORT_WIDTH)
+        d is Doing.Loading -> listOfNotNull(ctx.getString(R.string.load_loading), percent).joinToString(" · ")
+        d is Doing.Finished -> statusText(d.copy(notes = 0), null, ctx, RunStatus.SHORT_WIDTH)
+        d is Doing.Failed -> ctx.getString(R.string.status_failed)
+        d is Doing.Waiting && d.on == Doing.Waiting.On.HEAT -> ctx.getString(R.string.status_paused)
+        else -> statusText(d, fraction, ctx, RunStatus.SHORT_WIDTH)
+    }
 }
 
 /** ⭐ The sentence for one [Doing]. Too long: the time left goes first, then the name or label is cut. */
-internal fun statusText(d: Doing, fraction: Float?, ctx: Context): String {
+internal fun statusText(d: Doing, fraction: Float?, ctx: Context, width: Int = RunStatus.MAX_WIDTH): String {
     val percent = fraction?.let { "${percentOf(it)}%" }
     return when (d) {
-        is Doing.Failed -> fitted(
+        is Doing.Failed -> fitted(width, 
             ctx.getString(
                 when (d.why) {
                     Doing.Failed.Why.MEMORY -> R.string.status_failed_memory
@@ -135,7 +146,7 @@ internal fun statusText(d: Doing, fraction: Float?, ctx: Context): String {
                 },
             ),
         ) { it }
-        is Doing.Waiting -> fitted(
+        is Doing.Waiting -> fitted(width, 
             when {
                 d.on == Doing.Waiting.On.ENHANCE -> ctx.getString(R.string.status_wait_enhance)
                 d.celsius != null -> ctx.getString(R.string.status_paused_heat, d.celsius)
@@ -143,7 +154,8 @@ internal fun statusText(d: Doing, fraction: Float?, ctx: Context): String {
             },
         ) { it }
         is Doing.Counted -> {
-            val count = "${d.step}/${d.steps}"
+            if (d.steps <= 0 && d.part == null) return fitted(width, ctx.getString(R.string.status_working), percent, d.leftMs?.let { leftText(it, ctx) }) { it }
+            val count = if (d.steps > 0) "${d.step}/${d.steps}" else ""
             val left = d.leftMs?.let { leftText(it, ctx) }
             val part = d.part?.let { (n, of) ->
                 when (d.what) {
@@ -152,23 +164,24 @@ internal fun statusText(d: Doing, fraction: Float?, ctx: Context): String {
                     else -> ctx.getString(R.string.status_part, n, of)
                 }
             }
-            fitted(d.label.orEmpty(), percent, left) { name ->
-                val named = if (name.isEmpty()) null else "$name $count"
-                if (part != null) listOfNotNull(part, named ?: count).joinToString(" · ")
+            fitted(width, d.label.orEmpty(), percent, left) { name ->
+                val named = if (name.isEmpty()) null else "$name $count".trim()
+                if (part != null) listOfNotNull(part, (named ?: count).ifEmpty { null }).joinToString(" · ")
                 else named ?: ctx.getString(R.string.status_step, d.step, d.steps)
             }
         }
-        is Doing.Stage -> fitted(d.words, percent) { it }
+        is Doing.Stage -> fitted(width, d.words, percent) { it }
         is Doing.Loading -> when {
-            d.model == null -> fitted(ctx.getString(R.string.status_loading_model), percent) { it }
-            d.firstCopy -> fitted(d.model, percent) { ctx.getString(R.string.status_copying, it) }
-            else -> fitted(d.model, percent) { ctx.getString(R.string.status_loading, it) }
+            d.model == null -> fitted(width, ctx.getString(R.string.status_loading_model), percent) { it }
+            d.firstCopy -> fitted(width, d.model, percent) { ctx.getString(R.string.status_copying, it) }
+            else -> fitted(width, d.model, percent) { ctx.getString(R.string.status_loading, it) }
         }
         is Doing.Finished -> if (d.cancelled) ctx.getString(R.string.status_cancelled) else fitted(
+            width,
             ctx.getString(R.string.status_done, formatMs(d.tookMs)),
             d.notes.takeIf { it > 0 }?.let { ctx.resources.getQuantityString(R.plurals.status_notes, it, it) },
         ) { it }
-        is Doing.Background -> fitted(d.name, percent) { ctx.getString(R.string.status_downloading, it) }
+        is Doing.Background -> fitted(width, d.name, percent) { ctx.getString(R.string.status_downloading, it) }
     }
 }
 
@@ -184,16 +197,16 @@ internal fun leftText(ms: Long, ctx: Context): String? {
 }
 
 /**
- * [head] built around [name], then the [tail] parts. ⚠ Over [RunStatus.MAX_WIDTH] the last of two tail parts goes, then
+ * [head] built around [name], then the [tail] parts. ⚠ Over [width] the last of two tail parts goes, then
  * [name] is cut with "…": the first part of the tail is the percent, which stays.
  */
-private fun fitted(name: String, vararg tail: String?, head: (String) -> String): String {
+private fun fitted(width: Int, name: String, vararg tail: String?, head: (String) -> String): String {
     fun line(n: String, t: List<String>) = (listOf(head(n)) + t).joinToString(" · ").replaceFirstChar { it.uppercaseChar() }
     val parts = tail.filterNotNull()
-    line(name, parts).let { if (widthOf(it) <= RunStatus.MAX_WIDTH) return it }
+    line(name, parts).let { if (widthOf(it) <= width) return it }
     val kept = if (parts.size > 1) parts.dropLast(1) else parts
     var cut = name.trim()
-    while (widthOf(line(cut, kept)) > RunStatus.MAX_WIDTH) {
+    while (widthOf(line(cut, kept)) > width) {
         val shorter = cut.removeSuffix("…").dropLast(1).trimEnd()
         if (shorter.isEmpty()) break
         // ⚠ Never half of a pair (an emoji in a file's name).

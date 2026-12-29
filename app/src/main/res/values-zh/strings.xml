@@ -2078,6 +2078,7 @@
     <string name="status_paused">已暂停</string>
     <string name="status_paused_heat">已暂停 · 电池 %1$d °C</string>
     <string name="status_wait_enhance">正在等待优化完成</string>
+    <string name="status_working">处理中</string>
     <string name="status_step">第 %1$d/%2$d 步</string>
     <string name="status_face">第 %1$d/%2$d 张脸</string>
     <string name="status_hand">第 %1$d/%2$d 只手</string>

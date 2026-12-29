@@ -2112,6 +2112,7 @@
     <string name="status_paused">Пауза</string>
     <string name="status_paused_heat">Пауза · аккумулятор %1$d °C</string>
     <string name="status_wait_enhance">Жду, пока закончится улучшение</string>
+    <string name="status_working">В работе</string>
     <string name="status_step">Шаг %1$d/%2$d</string>
     <string name="status_face">Лицо %1$d из %2$d</string>
     <string name="status_hand">Рука %1$d из %2$d</string>

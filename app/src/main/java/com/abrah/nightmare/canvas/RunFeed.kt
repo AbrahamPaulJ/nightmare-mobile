@@ -1,0 +1,191 @@
+package com.abrah.nightmare.canvas
+
+import android.content.Context
+
+/**
+ * ⭐ One stretch of a run's bar: from [from] to [to], filled by [done] where something is counted, else by the time it
+ * should take, stopping short of its end. ⚠ [next] starts where the last one stands and shares out only what is left of
+ * the bar, so it cannot go back, whatever is found late (faces) or takes longer than learned.
+ */
+internal data class RunBar(
+    val from: Float = 0f,
+    val to: Float = 0f,
+    val sinceMs: Long = 0L,
+    val lastsMs: Long = 1L,
+    val done: Float? = null,
+) {
+    fun at(clock: Long): Float = from + (to - from) * share(clock)
+
+    private fun share(clock: Long): Float =
+        (done ?: ((clock - sinceMs).toFloat() / lastsMs.coerceAtLeast(1L)).coerceIn(0f, CAP)).coerceIn(0f, 1f)
+
+    /** ⚠ Never less than the time alone had filled already. */
+    fun filled(share: Float, clock: Long): RunBar = copy(done = maxOf(share, share(clock)))
+
+    /** The next stretch, taking [lastsMs], with [restMs] of work after it. */
+    fun next(clock: Long, lastsMs: Long, restMs: Long): RunBar {
+        val here = at(clock)
+        val lasts = lastsMs.coerceAtLeast(1L)
+        return RunBar(here, here + (1f - here) * lasts / (lasts + restMs.coerceAtLeast(0L)), clock, lasts)
+    }
+
+    private companion object {
+        /** ⚠ A bar that fills by time alone waits here for the real thing. */
+        const val CAP = 0.95f
+    }
+}
+
+/** What one sampler is expected to take ([RunProgress.Learned]). [decodeMs] 0: its count has no slot for the decode. */
+data class RunPiece(val node: String, val prepMs: Long, val stepsMs: Long, val decodeMs: Long) {
+    val ms: Long get() = prepMs + stepsMs + decodeMs
+
+    companion object {
+        /** ⚠ A model that never ran here: only the shares matter, and they are put right by its first run. */
+        fun of(node: String, learned: RunProgress.Learned?, decodes: Boolean): RunPiece {
+            val prep = learned?.prepMs ?: RunProgress.DEFAULT_PREP_MS
+            val decode = if (!decodes) 0L else learned?.decodeMs?.takeIf { it > 0 } ?: RunProgress.DEFAULT_DECODE_MS
+            val steps = learned?.let { (it.totalMs - it.prepMs - decode).coerceAtLeast(1_000L) } ?: DEFAULT_STEPS_MS
+            return RunPiece(node, prep, steps, decode)
+        }
+
+        private const val DEFAULT_STEPS_MS = 25_000L
+    }
+}
+
+/**
+ * ⭐⭐ What a run has told so far, and the one line it makes ([status]). Events in, [RunStatus] out: no clock of its own, no
+ * Compose, so a recorded run can be played through it (`RunFeedTest`).
+ */
+data class RunFeed(
+    val running: Boolean = false,
+    /** The end, once it has come: [Doing.Finished] or [Doing.Failed]. */
+    val ended: Doing? = null,
+    private val waiting: Doing.Waiting? = null,
+    private val loading: Doing.Loading? = null,
+    private val stage: String? = null,
+    private val count: Doing.Counted? = null,
+    /** An upscale from Results, a download: work that is not this run's. */
+    val others: List<Doing> = emptyList(),
+    private val bar: RunBar = RunBar(),
+    private val ahead: List<RunPiece> = emptyList(),
+    private val loadMs: Long = 0L,
+    /** Nothing loads any more, so a moment between two nodes is not called loading. */
+    private val loaded: Boolean = false,
+    /** The flow has more than one sampler, so each goes by its name. */
+    private val several: Boolean = false,
+    /** The sampler at work, and its name where the flow has more than one. */
+    private val piece: RunPiece? = null,
+    private val label: String? = null,
+    /** When the count's first and last steps landed, for the time left. */
+    private val firstStep: Pair<Int, Long>? = null,
+    private val lastStepAt: Long = 0L,
+    /** What comes after the count within this node: its decode, further faces. */
+    private val afterMs: Long = 0L,
+) {
+    private fun later(): Long = ahead.filter { it.node != piece?.node }.sumOf { it.ms }
+
+    fun start(clock: Long, loadMs: Long, pieces: List<RunPiece>): RunFeed = RunFeed(
+        running = true, others = others, ahead = pieces, loadMs = loadMs, several = pieces.size > 1,
+        bar = RunBar().next(clock, loadMs, pieces.sumOf { it.ms }),
+    )
+
+    /** A model starts to load, or (null) is loaded. ⚠ Mid-run too: a second model of the same flow. */
+    fun loading(what: Doing.Loading?, clock: Long, lastsMs: Long = loadMs): RunFeed = when {
+        !running || what == loading -> this
+        what == null -> copy(loading = null, loaded = true)
+        else -> copy(
+            loading = what, count = null, stage = null,
+            bar = bar.next(clock, lastsMs, ahead.sumOf { it.ms } + if (what.firstCopy) loadMs else 0L),
+        )
+    }
+
+    /** How much of the first-time copy is made. */
+    fun copied(share: Float, clock: Long): RunFeed = if (loading?.firstCopy == true) copy(bar = bar.filled(share, clock)) else this
+
+    fun nodeStarts(id: String, name: String, clock: Long): RunFeed {
+        if (!running) return this
+        val mine = ahead.firstOrNull { it.node == id }
+        val base = copy(piece = mine, stage = null, count = null, firstStep = null, loading = null, loaded = true, afterMs = 0L,
+            label = name.takeIf { mine != null && several })
+        return if (mine == null) base else base.copy(bar = bar.next(clock, mine.prepMs, mine.stepsMs + mine.decodeMs + base.later()))
+    }
+
+    fun nodeEnds(id: String): RunFeed = copy(
+        ahead = ahead.filter { it.node != id }, piece = null, label = null, stage = null, count = null, firstStep = null,
+    )
+
+    /** ⭐ A stage with a name, in the app's language. */
+    fun stage(words: String): RunFeed = if (running) copy(stage = words) else this
+
+    /** Paused, or waiting for something; null: it goes on. */
+    fun waiting(on: Doing.Waiting?): RunFeed = copy(waiting = on)
+
+    /** ⭐ A fix begins its part [n] of [of], each about [eachMs]. */
+    fun part(what: Doing.Counted.What, n: Int, of: Int, eachMs: Long, clock: Long): RunFeed {
+        if (!running) return this
+        val more = eachMs * (of - n)
+        return copy(
+            count = Doing.Counted(0, 0, what, n to of), stage = null, firstStep = null, afterMs = more,
+            bar = bar.next(clock, eachMs, more + later()),
+        )
+    }
+
+    /**
+     * ⭐ The engine's count. [asked]: the person's steps, when the count is made of them; else no count is shown, only how far.
+     * [decodeSlot]: the last of [total] is the decode, which is called [decoding]. [beside]: words for work that is counted
+     * but is not the picture (a pose being read), so the bar goes on by time.
+     */
+    fun counted(
+        step: Int, total: Int, clock: Long, asked: Int? = null, decodeSlot: Boolean = false, decoding: String = "", beside: String? = null,
+    ): RunFeed {
+        if (!running || total <= 0) return this
+        if (beside != null) return copy(count = Doing.Counted(step, total, label = beside), firstStep = null)
+        val steps = if (decodeSlot) total - 1 else total
+        val part = count?.part
+        val what = count?.what ?: Doing.Counted.What.STEP
+        val shown = Doing.Counted(step.coerceAtMost(steps), if (asked == steps) steps else 0, what, part, label.takeIf { part == null })
+        if (step <= 0) return copy(count = shown)
+        if (decodeSlot && step >= steps && part == null) {
+            if (count == null && stage == decoding) return this
+            return copy(count = null, stage = decoding, firstStep = null, bar = bar.next(clock, piece?.decodeMs ?: 1L, later()))
+        }
+        // ⚠ The first step ends the preparing: the steps get their own stretch from here. A face's count fills its own part.
+        val first = firstStep ?: (step to clock)
+        val b = if (firstStep != null || part != null) bar else bar.next(clock, piece?.stepsMs ?: 1L, (piece?.decodeMs ?: 0L) + later())
+        val from = if (part != null) 0 else first.first - 1
+        val share = ((step - from).toFloat() / (steps - from).coerceAtLeast(1)).coerceIn(0f, 1f)
+        return copy(
+            count = shown, stage = null, firstStep = first, lastStepAt = if (count?.step == shown.step && firstStep != null) lastStepAt else clock,
+            afterMs = if (part != null) afterMs else piece?.decodeMs ?: 0L,
+            bar = b.filled(share, clock),
+        )
+    }
+
+    /** ⭐ From the second step on: this run's own speed, then what was learned for the rest. */
+    private fun leftMs(clock: Long): Long? {
+        val (n0, t0) = firstStep ?: return null
+        val c = count ?: return null
+        val total = c.steps.takeIf { it > 0 } ?: return null
+        if (c.step <= n0) return null
+        val each = (lastStepAt - t0) / (c.step - n0)
+        return (each * (total - c.step) - (clock - lastStepAt)).coerceAtLeast(0L) + afterMs + later()
+    }
+
+    /** ⭐ The last node is done. ⚠ Said BEFORE the model is let go: that is not the run any more. */
+    fun finished(tookMs: Long, notes: Int = 0, cancelled: Boolean = false): RunFeed = RunFeed(ended = Doing.Finished(tookMs, notes, cancelled), others = others)
+    fun failed(why: Doing.Failed.Why): RunFeed = RunFeed(ended = Doing.Failed(why), others = others)
+    fun closed(): RunFeed = RunFeed(others = others)
+
+    /** ⭐ The run's; with no run going, the count of what goes instead (an upscale from Results). */
+    fun fraction(clock: Long): Float? =
+        if (running) bar.at(clock) else (pick(others) as? Doing.Counted)?.takeIf { it.steps > 0 }?.let { it.step.toFloat() / it.steps }
+
+    fun doing(clock: Long): List<Doing> {
+        val live = if (!running) emptyList() else listOfNotNull(
+            waiting, count?.copy(leftMs = leftMs(clock)), stage?.let { Doing.Stage(it) }, loading,
+        ).ifEmpty { listOf(if (loaded) Doing.Counted(0, 0) else Doing.Loading(null)) }
+        return live + listOfNotNull(ended) + others
+    }
+
+    fun status(clock: Long, ctx: Context): RunStatus? = runStatus(doing(clock), fraction(clock), ctx)
+}

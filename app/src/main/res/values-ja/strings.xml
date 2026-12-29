@@ -2092,6 +2092,7 @@
     <string name="status_paused">一時停止中</string>
     <string name="status_paused_heat">一時停止中 · バッテリー %1$d °C</string>
     <string name="status_wait_enhance">強化の終了を待っています</string>
+    <string name="status_working">処理中</string>
     <string name="status_step">ステップ %1$d/%2$d</string>
     <string name="status_face">顔 %1$d/%2$d</string>
     <string name="status_hand">手 %1$d/%2$d</string>

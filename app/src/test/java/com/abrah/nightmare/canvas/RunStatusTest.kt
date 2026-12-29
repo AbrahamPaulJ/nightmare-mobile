@@ -117,6 +117,16 @@ class RunStatusTest {
     }
 
     @Test
+    fun `the short line is never empty and never long`() {
+        for (tag in listOf("en", "ru", "zh", "ja", "ko")) for (d in oneOfEach + Doing.Counted(0, 0) + Doing.Stage("finding the pose of every person in it")) {
+            val s = runStatus(listOf(d), 0.33f, inLanguage(tag))!!.short
+            assertTrue("$tag: $s", s.isNotBlank() && widthOf(s) <= RunStatus.SHORT_WIDTH)
+        }
+        assertEquals("Loading · 33%", runStatus(listOf(Doing.Loading("Krea 2 Turbo")), 0.33f, en)!!.short)
+        assertEquals("Working · 33% · 40 s left", line(Doing.Counted(0, 0, leftMs = 40_000), 0.33f))
+    }
+
+    @Test
     fun `the languages are not English`() {
         for (tag in listOf("ru", "zh", "ja", "ko")) for (d in oneOfEach - Doing.Stage("finding the pose")) {
             assertFalse("$tag: $d", statusText(d, null, inLanguage(tag)) == line(d))
