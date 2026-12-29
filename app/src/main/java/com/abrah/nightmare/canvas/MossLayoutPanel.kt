@@ -412,6 +412,7 @@ private fun BoxCard(
             value = b.caption,
             onValueChange = { onChange(b.copy(caption = it)) },
             label = { Text(stringResource(R.string.layout_caption)) },
+            compact = true, // ⭐ As high as the fields around it while it holds one line; it grows with a second.
             modifier = Modifier.fillMaxWidth(),
         )
         // ⭐ GitHub #132: the box's place and size typed, in the picture's own pixels. Written when the field is left or
@@ -441,6 +442,7 @@ private fun BoxCard(
                 value = b.text,
                 onValueChange = { onChange(b.copy(text = it)) },
                 label = { Text(stringResource(R.string.layout_words)) },
+                compact = true,
                 isError = b.needsText,
                 supportingText = if (b.needsText) ({ Text(stringResource(R.string.layout_words_needed)) }) else null,
                 modifier = Modifier.fillMaxWidth(),

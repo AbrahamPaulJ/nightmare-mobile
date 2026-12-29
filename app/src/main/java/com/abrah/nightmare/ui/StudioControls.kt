@@ -2,6 +2,7 @@ package com.abrah.nightmare.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -9,34 +10,50 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonElevation
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
@@ -264,6 +281,7 @@ fun DialogButtonStack(content: @Composable () -> Unit) = Layout(content, Modifie
  * ⭐ THE outlined text field: Material's, with the same parameters. ⚠ Since material3 1.5 a field with a label keeps half of
  * OUR `bodySmall` line (18sp) free above its edge, where 1.3.1 kept half of Material's (16sp): every such field grew by
  * 1dp and pushed the rest of its form down. [labelRoom] takes that back.
+ * ⭐ A quick swipe in one of several lines never carries on into the page ([flingStaysInside]).
  */
 @Composable
 fun StudioTextField(
@@ -290,11 +308,28 @@ fun StudioTextField(
     interactionSource: MutableInteractionSource? = null,
     shape: Shape = studioFieldShape(),
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
-) = OutlinedTextField(
-    value, onValueChange, if (label == null) modifier else modifier.labelRoom(), enabled, readOnly, textStyle, label, placeholder,
-    leadingIcon, trailingIcon, prefix, suffix, supportingText, isError, visualTransformation, keyboardOptions, keyboardActions,
-    singleLine, maxLines, minLines, interactionSource, shape, colors,
-)
+    /** ⭐ The low field ([FieldHeight]): one of a single line, a dropdown, and one that only grows while it is typed in. */
+    compact: Boolean = singleLine,
+) {
+    val held = if (singleLine) modifier else modifier.flingStaysInside()
+    if (!compact) return OutlinedTextField(
+        value, onValueChange, if (label == null) held else held.labelRoom(), enabled, readOnly, textStyle, label, placeholder,
+        leadingIcon, trailingIcon, prefix, suffix, supportingText, isError, visualTransformation, keyboardOptions, keyboardActions,
+        singleLine, maxLines, minLines, interactionSource, shape, colors,
+    )
+    val touches = interactionSource ?: remember { MutableInteractionSource() }
+    LowField(held, label != null, enabled, isError, textStyle, touches, colors) { m, style, cursor ->
+        BasicTextField(
+            value, onValueChange, m, enabled, readOnly, style, keyboardOptions, keyboardActions, singleLine, maxLines, minLines,
+            visualTransformation, interactionSource = touches, cursorBrush = cursor,
+        ) { inner ->
+            LowFieldBox(
+                value, inner, enabled, singleLine, visualTransformation, touches, isError, label, placeholder, leadingIcon, trailingIcon,
+                prefix, suffix, supportingText, colors, shape,
+            )
+        }
+    }
+}
 
 /** ⭐ 12dp with either style: Material's own 4dp corners look square beside Expressive's pills and the app's cards. */
 @Composable
@@ -326,11 +361,81 @@ fun StudioTextField(
     interactionSource: MutableInteractionSource? = null,
     shape: Shape = studioFieldShape(),
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
-) = OutlinedTextField(
-    value, onValueChange, if (label == null) modifier else modifier.labelRoom(), enabled, readOnly, textStyle, label, placeholder,
-    leadingIcon, trailingIcon, prefix, suffix, supportingText, isError, visualTransformation, keyboardOptions, keyboardActions,
-    singleLine, maxLines, minLines, interactionSource, shape, colors,
-)
+    /** ⭐ The low field ([FieldHeight]): one of a single line, a dropdown, and one that only grows while it is typed in. */
+    compact: Boolean = singleLine,
+) {
+    val held = if (singleLine) modifier else modifier.flingStaysInside()
+    if (!compact) return OutlinedTextField(
+        value, onValueChange, if (label == null) held else held.labelRoom(), enabled, readOnly, textStyle, label, placeholder,
+        leadingIcon, trailingIcon, prefix, suffix, supportingText, isError, visualTransformation, keyboardOptions, keyboardActions,
+        singleLine, maxLines, minLines, interactionSource, shape, colors,
+    )
+    val touches = interactionSource ?: remember { MutableInteractionSource() }
+    LowField(held, label != null, enabled, isError, textStyle, touches, colors) { m, style, cursor ->
+        BasicTextField(
+            value, onValueChange, m, enabled, readOnly, style, keyboardOptions, keyboardActions, singleLine, maxLines, minLines,
+            visualTransformation, interactionSource = touches, cursorBrush = cursor,
+        ) { inner ->
+            LowFieldBox(
+                value.text, inner, enabled, singleLine, visualTransformation, touches, isError, label, placeholder, leadingIcon, trailingIcon,
+                prefix, suffix, supportingText, colors, shape,
+            )
+        }
+    }
+}
+
+/** ⭐ A one-line field and a dropdown (the user, 2026-12-30: smaller, as the buttons): Material's stands 56dp. */
+internal val FieldHeight = 44.dp
+
+/** What Material's own field does around its text, for the low one: colours, the room the label needs over the edge, the least size. */
+@Composable
+private fun LowField(
+    modifier: Modifier, labelled: Boolean, enabled: Boolean, isError: Boolean, textStyle: TextStyle, touches: MutableInteractionSource,
+    colors: TextFieldColors, field: @Composable (Modifier, TextStyle, Brush) -> Unit,
+) {
+    val focused by touches.collectIsFocusedAsState()
+    val color = textStyle.color.takeOrElse {
+        when {
+            !enabled -> colors.disabledTextColor
+            isError -> colors.errorTextColor
+            focused -> colors.focusedTextColor
+            else -> colors.unfocusedTextColor
+        }
+    }
+    val wrong = stringResource(androidx.compose.ui.R.string.default_error_message)
+    // ⭐ 8sp for the half of the label that stands over the edge, as [labelRoom] leaves on the tall one.
+    val room = if (labelled) with(LocalDensity.current) { 8.sp.toDp() } else 0.dp
+    CompositionLocalProvider(LocalTextSelectionColors provides colors.textSelectionColors) {
+        field(
+            (if (labelled) modifier.semantics(mergeDescendants = true) {}.padding(top = room) else modifier)
+                .then(if (isError) Modifier.semantics { error(wrong) } else Modifier)
+                .defaultMinSize(OutlinedTextFieldDefaults.MinWidth, FieldHeight),
+            textStyle.merge(TextStyle(color = color)),
+            SolidColor(if (isError) colors.errorCursorColor else colors.cursorColor),
+        )
+    }
+}
+
+/** The low field's edge, label and icons: Material's, with less above and under the text. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LowFieldBox(
+    value: String, inner: @Composable () -> Unit, enabled: Boolean, singleLine: Boolean, visualTransformation: VisualTransformation,
+    touches: MutableInteractionSource, isError: Boolean, label: @Composable (() -> Unit)?, placeholder: @Composable (() -> Unit)?,
+    leadingIcon: @Composable (() -> Unit)?, trailingIcon: @Composable (() -> Unit)?, prefix: @Composable (() -> Unit)?,
+    suffix: @Composable (() -> Unit)?, supportingText: @Composable (() -> Unit)?, colors: TextFieldColors, shape: Shape,
+) {
+    // ⚠ Material gives an icon in a field 48dp of its own, which would hold the field at 48. A tap still reaches it from 24dp away.
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides FieldHeight) {
+        OutlinedTextFieldDefaults.DecorationBox(
+            value = value, innerTextField = inner, enabled = enabled, singleLine = singleLine, visualTransformation = visualTransformation,
+            interactionSource = touches, isError = isError, label = label, placeholder = placeholder, leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon, prefix = prefix, suffix = suffix, supportingText = supportingText, colors = colors,
+            contentPadding = OutlinedTextFieldDefaults.contentPadding(top = 8.dp, bottom = 8.dp),
+            container = { OutlinedTextFieldDefaults.Container(enabled, isError, touches, colors = colors, shape = shape) },
+        )
+    }
+}
 
 /**
  * Leaves 8sp above the edge, as 1.3.1 did, for the half line 1.5 leaves. Nothing with the Material 3 style on at the normal size.

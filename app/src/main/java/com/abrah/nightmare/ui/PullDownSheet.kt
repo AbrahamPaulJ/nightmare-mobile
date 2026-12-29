@@ -98,6 +98,19 @@ private object ConsumeRemaining : NestedScrollConnection {
 }
 
 /**
+ * ⭐ A text box's quick swipe ends in the box (the user, 2026-12-30): once the finger is up, what the box cannot use moves nothing around it.
+ * ⚠ A finger still down past the box's end does move the page, unlike [keepScrollInside]: that is how a page under a tall prompt is scrolled.
+ */
+internal fun Modifier.flingStaysInside(): Modifier = nestedScroll(ConsumeFling)
+
+private object ConsumeFling : NestedScrollConnection {
+    // ⚠ The fling's own steps come here first, as [NestedScrollSource.SideEffect]: without this line the page creeps on through them.
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+        if (source == NestedScrollSource.UserInput) Offset.Zero else available
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = available
+}
+
+/**
  * ⭐ Where the main bar's ☰ is on SCREEN, so a sheet (its own window) can put a live one over it.
  * ⚠ Screen coordinates: the sheet's window and the activity's need not share an origin.
  */

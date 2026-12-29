@@ -585,3 +585,5 @@ com.abrah.nightmare.canvas.MaskPoseShotsTest
 com.abrah.nightmare.ViewerWholeTest
 com.abrah.nightmare.ModelDefaultsTest
 com.abrah.nightmare.UpscaleClosesLivePortraitTest
+com.abrah.nightmare.ui.TextBoxSwipeTest
+com.abrah.nightmare.ShellDrawerFitsTest

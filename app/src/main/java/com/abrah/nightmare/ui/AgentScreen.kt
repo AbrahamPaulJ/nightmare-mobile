@@ -281,7 +281,7 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, modifier: Modifier) {
                     focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                     unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                 ),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).flingStaysInside(),
             )
             val canSend = text.isNotBlank() || ui.attached != null
             HintFilledIconButton(

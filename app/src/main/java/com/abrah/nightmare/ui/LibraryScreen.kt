@@ -3,6 +3,7 @@ package com.abrah.nightmare.ui
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.layout.Column
@@ -229,7 +230,7 @@ fun LibraryScreen(
     }
 }
 
-/** ⭐ One of the Models / Flows cards at the top of the library sheet: [StudioCard], selected when it is open. */
+/** ⭐ One of the Models / Flows cards at the top of the library sheet, lit when it is open: 40dp, as the main button (the user, 2026-12-30). */
 @Composable
 internal fun LibraryToggleCard(
     /** ⭐ Null: the small one of a phone held sideways, as wide as its word. */
@@ -238,40 +239,28 @@ internal fun LibraryToggleCard(
     selected: Boolean,
     modifier: Modifier,
     onClick: () -> Unit,
+) = Surface(
+    selected = selected, onClick = { if (!selected) onClick() }, modifier = modifier.heightIn(min = 40.dp).semantics { role = Role.Tab },
+    shape = RoundedCornerShape(Radius.control),
+    color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceVariant,
+    border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.outline),
 ) {
-    if (icon == null) {
-        Surface(
-            selected = selected, onClick = { if (!selected) onClick() }, modifier = modifier.height(48.dp).semantics { role = Role.Tab },
-            shape = RoundedCornerShape(Radius.card),
-            color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.outline),
-        ) {
-            androidx.compose.foundation.layout.Box(Modifier.padding(horizontal = 14.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                Text(
-                    label, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        return
-    }
-    StudioCard(modifier, selected = selected, onClick = if (selected) null else onClick) {
-        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+    Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        if (icon != null) {
             androidx.compose.material3.Icon(
-                icon, contentDescription = null, modifier = Modifier.size(22.dp),
+                icon, contentDescription = null, modifier = Modifier.size(20.dp),
                 tint = if (selected) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             androidx.compose.foundation.layout.Spacer(Modifier.width(Space.s))
-            // ⚠ One line that ends in an ellipsis when it does not fit (a 360 dp phone at a large font), never a word
-            // broken mid-letter (review accessibility-and-small-screens-7).
-            Text(
-                label, style = MaterialTheme.typography.titleMedium, maxLines = 1,
-                softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
+        // ⚠ One line that ends in an ellipsis when it does not fit (a 360 dp phone at a large font), never a word
+        // broken mid-letter (review accessibility-and-small-screens-7).
+        Text(
+            label, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+            softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -380,6 +369,9 @@ internal fun HeadLine(head: SheetHead?, pills: @Composable (Modifier) -> Unit) {
         head.trail?.invoke()
     }
 }
+
+/** ⭐ True on a page that a sideways swipe turns ([SwipeTabs]): a slider on it has to hold its finger against the pages. */
+internal val LocalSwipedSideways = androidx.compose.runtime.compositionLocalOf { false }
 
 /**
  * ⭐ A **pill** row over a swipeable pager, for a list that splits by family.
@@ -541,7 +533,7 @@ fun SwipeTabs(
             modifier = Modifier.fillMaxWidth().then(if (fillHeight) Modifier.weight(1f) else Modifier),
             verticalAlignment = androidx.compose.ui.Alignment.Top,
         ) { i ->
-            key(i) { page(i) }
+            key(i) { androidx.compose.runtime.CompositionLocalProvider(LocalSwipedSideways provides true) { page(i) } }
         }
     }
 }
