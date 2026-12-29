@@ -7392,7 +7392,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             r.fold(
                 onSuccess = { toast(text(R.string.model_defaults_saved)) },
-                onFailure = { e -> modelError = e.message; say("could not save the defaults. ${e.message}", bad = true) },
+                onFailure = { e -> toast(text(R.string.save_failed, e.message ?: e.toString())); say("could not save the defaults. ${e.message}", bad = true) },
             )
             refreshModels()
         }

@@ -2543,7 +2543,9 @@ object CustomModels {
 
             private fun write(dir: File, change: JSONObject.() -> Unit) {
                 val file = File(dir, FILE)
-                val json = runCatching { JSONObject(file.readText()) }.getOrNull() ?: JSONObject()
+                // ⚠ One that is there and cannot be read is not an empty one: its name and the rest would be lost. That throws.
+                val was = if (file.exists()) file.readText() else ""
+                val json = runCatching { JSONObject(was) }.getOrNull() ?: JSONObject()
                 json.change()
                 val tmp = File(dir, "$FILE.tmp")
                 tmp.writeText(json.toString(2))
