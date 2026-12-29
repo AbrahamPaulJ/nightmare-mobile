@@ -413,7 +413,11 @@ fun NodeInspector(
     /** ⭐ The Nodes view top to bottom, every node one under another, instead of swiped pages. */
     vertical: Boolean = false,
 ) {
-    val ordered = nodeStripOrder(state.workflow)
+    // ⭐⭐ The Default view sideways: the result beside the rest, always in view ([nodeColumns]).
+    val columns = if (inline != null && com.abrah.nightmare.ui.shortWindow()) {
+        nodeColumns(state.workflow, types).takeIf { it.results.isNotEmpty() && it.left.isNotEmpty() }
+    } else null
+    val ordered = columns?.left ?: nodeStripOrder(state.workflow)
     // ⚠ The Nodes view always shows SOMETHING: with no node chosen it opens on the first.
     val nodeId = state.editing?.takeIf { state.workflow.graph.byId[it] != null }
         ?: (if (inline != null) ordered.firstOrNull()?.id else null) ?: return
@@ -429,36 +433,17 @@ fun NodeInspector(
         }
     }
 
-    val here = ordered.indexOfFirst { it.id == nodeId }.coerceAtLeast(0)
+    // ⚠ Run turns to the output, which is no page of its own beside its column: the page that was open stays, or every Run went to the prompt.
+    val kept = remember { intArrayOf(0) }
+    ordered.indexOfFirst { it.id == nodeId }.let { if (it >= 0) kept[0] = it }
+    val here = kept[0].coerceIn(0, ordered.lastIndex)
+    // ⭐ GitHub #110: sideways the keyboard leaves little more than the text box's own height.
+    val typingSideways = com.abrah.nightmare.ui.shortWindow() &&
+        WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
     // ⭐⭐ The shared pull-down sheet — its long-pull rule lives there
     // ([com.abrah.nightmare.ui.PullDownSheet]) — or the Nodes view's page.
     // ⭐ One side padding for the pills and the fields: the card's, or the sheet's.
     val gutter = if (inline != null) com.abrah.nightmare.ui.PANEL_PAD else 20.dp
-    InspectorFrame(inline, onDismiss) {
-        // ⭐⭐⭐ **The nodes are PAGES, and the pager is [SwipeTabs]** — the
-        // same one the Models sub-tabs use, which is where the asked-for feel
-        // comes from: the next node peeks in as the finger moves instead of
-        // appearing when it lifts.
-        //
-        // ⚠⚠⚠ This replaced a hand-rolled `detectHorizontalDragGestures`
-        // that stepped on RELEASE. It worked and it felt wrong, because a
-        // step-on-release has no in-between to animate — reported 2026-09-21,
-        // *"i need it to have proper moving animation … how we can peek onto
-        // the next tab as we slide, similar to Models subtabs"*. The sibling
-        // already existed and I wrote a worse one beside it, which is the
-        // failure `CLAUDE.md` opens with.
-        //
-        // ⚠⚠ `fillHeight` and a `fillMaxHeight` modifier together: a pager
-        // sized by its page resizes the sheet on every swipe, so the pills
-        // jump away from the finger — [SwipeTabs] carries that note from the
-        // Add node sheet, and a node inspector has far more size variance
-        // between pages than that one does (a prompt is three fields, a
-        // sampler is a page of sliders). Also what makes stepping look
-        // steady, asked for in the same message.
-        //
-        // ⚠ The pager is the source of truth while the sheet is open;
-        // `state.editing` follows it through [onInspectNode] on settle.
-        Column(Modifier.fillMaxHeight()) {
         // ⭐ One node's page — the pager's and the top-to-bottom list's, so the two cannot differ.
         val pageOf: @Composable (com.abrah.nightmare.Node, Boolean) -> Unit = { node, scrolls ->
         @Suppress("NAME_SHADOWING") val nodeId = node.id
@@ -841,6 +826,33 @@ fun NodeInspector(
             }
         }
         }
+    // ⚠ While typing the left column takes the whole width. ⚠ Only that: the list built again elsewhere would lose the text box's focus,
+    // and the keyboard would close at once.
+    InspectorFrame(inline, onDismiss, beside = columns?.takeIf { !typingSideways }?.let { { ResultColumn(it.results, pageOf) } }) {
+        // ⭐⭐⭐ **The nodes are PAGES, and the pager is [SwipeTabs]** — the
+        // same one the Models sub-tabs use, which is where the asked-for feel
+        // comes from: the next node peeks in as the finger moves instead of
+        // appearing when it lifts.
+        //
+        // ⚠⚠⚠ This replaced a hand-rolled `detectHorizontalDragGestures`
+        // that stepped on RELEASE. It worked and it felt wrong, because a
+        // step-on-release has no in-between to animate — reported 2026-09-21,
+        // *"i need it to have proper moving animation … how we can peek onto
+        // the next tab as we slide, similar to Models subtabs"*. The sibling
+        // already existed and I wrote a worse one beside it, which is the
+        // failure `CLAUDE.md` opens with.
+        //
+        // ⚠⚠ `fillHeight` and a `fillMaxHeight` modifier together: a pager
+        // sized by its page resizes the sheet on every swipe, so the pills
+        // jump away from the finger — [SwipeTabs] carries that note from the
+        // Add node sheet, and a node inspector has far more size variance
+        // between pages than that one does (a prompt is three fields, a
+        // sampler is a page of sliders). Also what makes stepping look
+        // steady, asked for in the same message.
+        //
+        // ⚠ The pager is the source of truth while the sheet is open;
+        // `state.editing` follows it through [onInspectNode] on settle.
+        Column(Modifier.fillMaxHeight()) {
         if (vertical) {
             // ⭐ Top to bottom (Settings → Nodes view): no pills, no pages — each node's own
             // title heads it as the list scrolls.
@@ -860,7 +872,7 @@ fun NodeInspector(
                     }
                 }
                 // ⭐ Back to the result after a run, when the list was scrolled away from it (the user, 2026-12-09).
-                JumpToResult(
+                if (columns == null) JumpToResult(
                     list = list,
                     index = ordered.indexOfLast { com.abrah.nightmare.isLastOutput(state.workflow.graph, it.id) }
                         .takeIf { it >= 0 } ?: ordered.lastIndex,
@@ -885,6 +897,7 @@ fun NodeInspector(
                 else ordered.indexOfFirst { it.id in loose }.takeIf { it > 0 }
             },
             fillHeight = true,
+            pills = columns == null || (ordered.size > 1 && !typingSideways),
             edge = if (inline != null) com.abrah.nightmare.ui.PANEL_PAD else 4.dp,
             initialPage = here,
             onPage = { i -> ordered.getOrNull(i)?.let { onInspectNode(it.id) } },
@@ -904,8 +917,6 @@ fun NodeInspector(
         // ⭐ GitHub #110: sideways with the keyboard up, the tabs and this bar filled all the room left and the prompt
         // being typed was pushed out of sight. While typing in a short window the bar steps aside; it is back when
         // the keyboard goes.
-        val typingSideways = com.abrah.nightmare.ui.shortWindow() &&
-            WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
         if (onRun != null && !typingSideways) {
             Row(
                 Modifier
@@ -1333,11 +1344,11 @@ internal fun NodeInspectorBody(
             } else Modifier),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // ⭐ Sideways in the Default view a line with the name alone is not drawn: the lit pill over the page says it, and on a small
+        // ⭐ Sideways in the Default view a line with the name alone is not drawn: the lit pill over the page says it (a list of every node has none, so there it stays), and on a small
         // phone it left the prompt one line. A sampler's and a picture's hold their icons, so they stay.
         // ⭐ …and a prompt's holds its Prefix, which had a line of its own there too.
         val prefixFold = rememberPrefixFold(node, prefixModel)
-        val nameOnly = prefixFold == null && !nodeActions && com.abrah.nightmare.ui.shortWindow() && renaming == null && node.type != "core.image" &&
+        val nameOnly = scrolls && prefixFold == null && !nodeActions && com.abrah.nightmare.ui.shortWindow() && renaming == null && node.type != "core.image" &&
             node.type !in com.abrah.nightmare.IMAGE_SAMPLER_TYPES && node.type !in com.abrah.nightmare.VIDEO_MODEL_TYPES
         // ⚠ A FlowRow so the Default view's Swap flow sits beside the name when it fits (below).
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)

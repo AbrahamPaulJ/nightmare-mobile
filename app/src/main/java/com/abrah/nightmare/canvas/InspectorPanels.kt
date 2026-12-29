@@ -661,7 +661,7 @@ internal fun InpaintPopupBody(
 @Composable
 internal fun pictureCap(pair: Boolean = false): androidx.compose.ui.unit.Dp {
     val window = LocalConfiguration.current.screenHeightDp.dp
-    return if (pair) minOf(280.dp, window * 0.32f) else minOf(420.dp, window * 0.52f)
+    return if (pair) minOf(280.dp, window * 0.32f) else LocalPictureCap.current ?: minOf(420.dp, window * 0.52f)
 }
 
 /**
@@ -1255,14 +1255,19 @@ private fun String.localizedKnobWord(): String = knobWord(LocalContext.current)
 internal fun InspectorFrame(
     inline: Modifier?,
     onDismiss: () -> Unit,
+    /** ⭐ A second card at the right, as wide as the first; null gives the first the whole width. */
+    beside: (@Composable () -> Unit)? = null,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     if (inline == null) {
         com.abrah.nightmare.ui.PullDownSheet(onDismiss = onDismiss, content = content)
     } else {
         // ⭐ On its own card ([com.abrah.nightmare.ui.PanelCard]); the pages pad by PANEL_PAD.
-        com.abrah.nightmare.ui.PanelCard(inline.padding(horizontal = com.abrah.nightmare.ui.SCREEN_GUTTER)) {
-            Column(Modifier.fillMaxSize().padding(top = 8.dp), content = content) // ⚠ the keyboard: `belowChrome`
+        Row(inline.padding(horizontal = com.abrah.nightmare.ui.SCREEN_GUTTER), horizontalArrangement = Arrangement.spacedBy(com.abrah.nightmare.ui.SCREEN_GUTTER)) {
+            com.abrah.nightmare.ui.PanelCard(Modifier.weight(1f)) {
+                Column(Modifier.fillMaxSize().padding(top = 8.dp), content = content) // ⚠ the keyboard: `belowChrome`
+            }
+            beside?.let { com.abrah.nightmare.ui.PanelCard(Modifier.weight(1f)) { it() } }
         }
     }
 }

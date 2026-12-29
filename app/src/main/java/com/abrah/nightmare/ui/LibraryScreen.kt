@@ -407,6 +407,8 @@ fun SwipeTabs(
     edge: androidx.compose.ui.unit.Dp = 4.dp,
     /** ⭐ What stands on the pills' own line, before and after them: a phone held sideways has no line to spare for a title. */
     head: SheetHead? = null,
+    /** ⚠ False hides the pills and keeps the page as it is, its focus included. */
+    pills: Boolean = true,
     page: @Composable (Int) -> Unit,
 ) {
     val state = rememberPagerState(initialPage = initialPage, pageCount = { labels.size })
@@ -441,7 +443,7 @@ fun SwipeTabs(
         // on the Upscalers and Video tabs, and as text that does not fit.
         // ⇒ One line, one weight whether selected or not (colour carries the
         // selection), and room to scroll instead of room to squeeze.
-        HeadLine(head) { pills -> androidx.compose.foundation.lazy.LazyRow(
+        if (pills) HeadLine(head) { pills -> androidx.compose.foundation.lazy.LazyRow(
             state = row,
             modifier = pills,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = edge),
