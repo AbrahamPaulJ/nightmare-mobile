@@ -190,7 +190,10 @@ DiT engine (libdit_engine.so and its Hexagon skels)
     are built by this project from the same sources (backend-patches/dit/033, 034;
     v85 with Hexagon SDK 6.7, as local-dream v3.0.0-alpha.6 does). Runs FLUX.2 Klein 4B and 9B, Z-Image Turbo,
     Qwen Image 2.1, Krea 2 Turbo, Anima, MOSS-Image, Ideogram 4 and Fibo 2.0 on the NPU, and the
-    Kandinsky upscaler. Not included in this repository.
+    Kandinsky upscaler; the code for Iris 3B Turbo (speridlabs, Apache 2.0,
+    https://huggingface.co/speridlabs/iris-3b) is still in it. Its 8 Gen 1 paths for Anima, MOSS-Image
+    and Wan 2.2 (backend-patches/dit/109, 110, 112 and 230) work with HexAnima, below (MIT).
+    Not included in this repository.
 
 DiT engine, GPU variant (OpenCL on Adreno)
     The engine above built with ggml's OpenCL backend and its Adreno kernels (Qualcomm,
@@ -242,6 +245,14 @@ ggml
     the Hexagon NPU (backend-patches/dit/175 and 178) use the tile layouts of
     llama.cpp's W8A8 kernels and one function copied from its
     hmx-fa-w8a8-kernels.h (commit fb8774a79).
+
+Kandinsky ImageSR 2.0
+    Copyright (c) 2026 kandinskylab
+    Copyright (c) 2026 gen-ai-team
+    https://github.com/kandinskylab/kandinsky-image-sr
+    MIT licensed. The NPU engine draws this model (backend-patches/dit/310 and 310b): the
+    4B one after stable-diffusion.cpp's pull request 2455 (MIT), Flash after the makers'
+    own code. The weights are not included here.
 
 acestep.cpp
     Copyright (c) 2023-2026 The acestep.cpp authors
@@ -790,8 +801,10 @@ Anima ControlNet-LLLite: inpainting v2 (Inpaint fix) and 3D pose (the Pose Contr
     The engine's code for both (backend-patches/dit/312) follows the maths of
     networks/control_net_lllite_anima.py in sd-scripts by kohya-ss
     (https://github.com/kohya-ss/sd-scripts), Apache 2.0.
-    CircleStone Labs Non-Commercial License. Downloaded by the app at the user's
-    request and converted on the phone; not included here.
+    The weights are derivatives of CircleStone Labs' Anima. Inpainting: CircleStone Labs
+    Non-Commercial License. Pose: "upstream Anima and source data terms", which is the same
+    licence and the terms of its training pictures (https://huggingface.co/datasets/toyxyz/booru3dpose_10k).
+    Downloaded by the app at the user's request and converted on the phone; not included here.
 
 MakeHuman base body (the body a pose in Inpaint is drawn on)
     The MakeHuman team, https://github.com/makehumancommunity/makehuman
@@ -804,6 +817,8 @@ Anima ControlNet VACE Depth (Anima's ControlNet: depth and ready poses)
     CircleStone Labs Non-Commercial License (a derivative of CircleStone Labs' Anima).
     Downloaded from its own repository at the user's request, unmodified; not re-hosted
     and not part of the app itself.
+    The engine's code for it (backend-patches/dit/294) follows the maths of
+    networks/control_net_vace_anima.py in https://github.com/TaihoC/sd-scripts-animaCN, Apache 2.0.
 
 BiRefNet-lite (background remover)
     Peng Zheng (ZhengPeng7) et al.; 512x512 ONNX re-export by Studio Ludens
