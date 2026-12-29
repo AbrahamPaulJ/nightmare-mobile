@@ -24,11 +24,11 @@ SRC = os.path.join(ROOT, "app", "src", "main", "java", "com", "abrah", "nightmar
 CC = os.path.join(ROOT, "..")
 
 # (folder option, file of the CI run, its sha256 there, name in the archive). `ace` is run 51776487689, `yue` 51491233958, `yue_synth`
-# built by hand with run 52038692320's source, patches and flags and yue patches 009 to 011 (docs/MUSIC.md 7a), `flash` 51491687746 (flash-ci).
+# built by hand with run 52038692320's source, patches and flags and yue patch 009 (docs/MUSIC.md 7a), `flash` 51491687746 (flash-ci).
 MUSIC = [
     ("ace", "ace-synth", "d9438a6ca4d4be5ef408b5e7013b1a45a2a935872c5409f6e0a8e049eae8769e", "libace_synth.so"),
     ("ace", "ace-lm", "823638118f1667a7a42b53c031bd45c60b93af2d20e786faa960b8a5896f1a0a", "libace_lm.so"),
-    ("yue_synth", "yue-synth", "8ec6479fd7458c4dd1fb53cbec15153f56d8be8cc85bdf4b36e8ab170527120e", "libyue_synth.so"),
+    ("yue_synth", "yue-synth", "beedcbdcea33242de0e7e6f51750e2a8edb7cd8c424e1a14c658cb20e9cc257e", "libyue_synth.so"),
     ("yue", "yue-transcribe", "1e8e19195ca78acc4955926b3008a6ba905628657988928d337d4d2d42fd1cb6", "libyue_transcribe.so"),
     ("ace", "libggml-htp-v73.so", "fbad3966e5d719e49c9cdd2066560251e4d13b4554babf5cc60317aab0b3a958", None),
     ("ace", "libggml-htp-v75.so", "b0daf0c699093e41faa0ad16f7e191bec1b5f8bea2dcc10547ac2f5850e6b7c7", None),
@@ -89,7 +89,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ace", default=os.path.join(CC, "acestep", "ace-ci-51776487689", "ace-engine-hexagon"))
     ap.add_argument("--yue", default=os.path.join(CC, "acestep", "yue-ci-51491233958", "yue-engine-hexagon"))
-    ap.add_argument("--yue-synth", default=os.path.join(CC, "acestep", "yue-011-1"))
+    ap.add_argument("--yue-synth", default=os.path.join(CC, "acestep", "yue-009-1"))
     ap.add_argument("--ace-v82", default=os.path.join(CC, "acestep", "ace-v82-1"))
     ap.add_argument("--only", choices=("music", "music-v82", "flash"), help="this archive alone")
     ap.add_argument("--flash", default=os.path.join(CC, "LocalDream", "flash-f2", "ci-51491687746-p010", "hex"))
@@ -122,7 +122,7 @@ def main():
                     os.makedirs(a.stage, exist_ok=True)
                     shutil.copyfile(p, os.path.join(a.stage, to))
             if a.out:
-                name = re.search(r'/(music-engine-\d+-v82\.zip)", [\d_]+L' if key == "music-v82" else rf'/({key}-engine-\d+\.zip)", [\d_]+L', kt)  # the pinned one
+                name = re.search(r'/(music-engine-\d+-v82\.zip)"' if key == "music-v82" else rf'/({key}-engine-\d+\.zip)"', kt)
                 if not name:
                     sys.exit(f"MusicEngine.kt names no archive for {key}")
                 os.makedirs(a.out, exist_ok=True)

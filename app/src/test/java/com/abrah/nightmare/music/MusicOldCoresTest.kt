@@ -79,20 +79,17 @@ class MusicOldCoresTest {
         assertTrue("the control: with i8mm the other question is not asked", MusicNode.runsOn(MusicNode.TURBO, elite))
     }
 
-    /** ⚠ An older engine with the instructions (1.6.489 to 1.6.491 gave engine 1 to every phone) could only crash here: it is no engine, and it goes. */
-    @Test fun anOlderEngineIsNoEngineThere() {
+    /** ⚠ An engine 1 from before (1.6.489 to 1.6.491 gave it to every phone) could only crash here: it is no engine, and it goes. */
+    @Test fun engineOneIsNoEngineThere() {
         val p = MusicEngine.MUSIC
-        assertEquals(2, p.before.size)
-        for ((url, sizes) in p.before) {
-            CpuFeatures.i8mmForTest = false
-            p.dir(app).mkdirs()
-            for ((n, size) in sizes) sparseFile(p.file(app, n), size)
-            p.stamp(app).writeText(url)
-            assertFalse("the next song asks for its own", MusicEngine.isInstalled(app))
-            CpuFeatures.i8mmForTest = true
-            assertTrue("the control", MusicEngine.isInstalled(app))
-            p.dir(app).deleteRecursively()
-        }
+        val (url, sizes) = p.before!!
+        p.dir(app).mkdirs()
+        for ((n, size) in sizes) sparseFile(p.file(app, n), size)
+        p.stamp(app).writeText(url)
+        assertFalse("the next song asks for its own", MusicEngine.isInstalled(app))
+        CpuFeatures.i8mmForTest = true
+        assertTrue("the control", MusicEngine.isInstalled(app))
+        p.dir(app).deleteRecursively()
     }
 
     /** ⚠ The last gate: a program built with the instructions never starts there, whoever asks. */
