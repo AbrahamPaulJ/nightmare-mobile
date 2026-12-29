@@ -147,7 +147,7 @@ class AgentSession(
             caption?.let { append("Description: $it ") }
             tags?.let { append("Tags: $it ") }
             if (caption == null && tags == null) append("No description models are installed on the phone; ask what it shows if you need to. ")
-            append("Use it with set_params input_images {imageNodeId: \"$id\"}: the photo of img2img / flux_edit, or a Swap flow's control or IP-Adapter picture node.]")
+            append("Place it with set_params input_images, the image node's id as the key and \"$id\" as the value: the photo of img2img / flux_edit, or a Swap flow's control or IP-Adapter picture node.]")
         }
     }
 

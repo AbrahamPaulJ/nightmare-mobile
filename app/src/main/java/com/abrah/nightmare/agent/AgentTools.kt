@@ -1,7 +1,10 @@
 package com.abrah.nightmare.agent
 
 import android.content.Context
+import com.abrah.nightmare.DeviceProbe
+import com.abrah.nightmare.Graph
 import com.abrah.nightmare.ImageStore
+import com.abrah.nightmare.LoraSpec
 import com.abrah.nightmare.LoraSources
 import com.abrah.nightmare.ModelCatalog
 import com.abrah.nightmare.Prefs
@@ -13,6 +16,7 @@ import com.abrah.nightmare.api.applyOverrides
 import com.abrah.nightmare.applyDefaults
 import com.abrah.nightmare.sizeRefusal
 import com.abrah.nightmare.canvas.PortRef
+import com.abrah.nightmare.canvas.RECIPES
 import com.abrah.nightmare.canvas.Pt
 import com.abrah.nightmare.canvas.connectionError
 import com.abrah.nightmare.canvas.WorkflowStore
@@ -82,7 +86,7 @@ class AgentTools(
                     "loras" to str("Installed LoRA files: name.safetensors@0.8, other.safetensors"),
                     "params" to JSONObject().put("type", "object").put("description", "{nodeId: {widget: value}}"),
                     "input_images" to JSONObject().put("type", "object")
-                        .put("description", "{imageNodeId: resultUrl or attachment:N}. Put an earlier result, or a picture the person attached, into an image node"),
+                        .put("description", "Puts an earlier result, or a picture the person attached, into a core.image node of the flow. Key: that node's id in get_canvas. Value: a result's url, or attachment:N. E.g. {\"image\": \"attachment:1\"}"),
                 ),
             ),
         )
@@ -113,7 +117,7 @@ class AgentTools(
         .put(
             fn(
                 "download_lora", "Download a LoRA found by search_loras onto the phone, and wait for it.",
-                props("source" to str("civitai or huggingface"), "id" to str("The hit's id"), "version" to str("A version id (default: the newest)")), listOf("source", "id"),
+                props("source" to str("civitai or huggingface"), "id" to str("The hit's id"), "version" to str("The version's id from search_loras, not its name (default: the newest)")), listOf("source", "id"),
             ),
         )
         .put(fn("delete_lora", "Delete an installed LoRA file (the person is asked first).", props("name" to str("A file name from list_loras")), listOf("name")))
@@ -266,8 +270,8 @@ class AgentTools(
         val copies = mutableListOf<File>()
         try {
         inputs?.keys()?.forEach { node ->
-            val n = g.byId[node] ?: throw ApiError(400, "input_images: no node \"$node\"")
-            if (n.type != "core.image") throw ApiError(400, "input_images: \"$node\" is not an image node")
+            val n = g.byId[node] ?: throw ApiError(400, "input_images: no node \"$node\". ${imageNodesOf(g)}")
+            if (n.type != "core.image") throw ApiError(400, "input_images: \"$node\" is not an image node. ${imageNodesOf(g)}")
             val ref = inputs.getString(node)
             val path = if (ref.startsWith("attachment:")) {
                 attachments()[ref] ?: throw ApiError(400, "no picture \"$ref\" was attached")
@@ -301,13 +305,42 @@ class AgentTools(
         val swapEdits = req.params.flatMap { (id, p) -> p.map { (k, v) -> Triple(id, k, v) } }
             .filter { (id, _, _) -> g.byId[id]?.type?.let { SdSampler.hasControlNet(it) } == true }
         val result = g
+        val note = absentLoras(host.graph(), result)
         host.edit { s ->
             // ⭐ A Swap node's ControlNet / IP-Adapter edits wire their picture nodes exactly as the
             // inspector's do (`swapWired`) — one set of wiring rules, whoever edits.
             swapEdits.fold(s.copy(workflow = s.workflow.copy(graph = result))) { acc, (id, k, v) -> acc.swapWired(id, k, v, s) }
         }
-        return ToolResult(brief())
+        return ToolResult(brief().apply { note?.let { put("note", it) } })
     }
+
+    /** ⭐ Which nodes `input_images` can name, for its refusals: "no node" alone left a model guessing at a flow that has none. */
+    private fun imageNodesOf(g: Graph): String {
+        val ids = g.nodes.filter { it.type == "core.image" }.map { "\"${it.id}\"" }
+        if (ids.isNotEmpty()) return "This flow's image nodes: ${ids.joinToString(", ")}"
+        val caps = DeviceProbe.caps()
+        val flows = RECIPES.filter { r -> r.runsOnDevice(caps) && r.build().graph.nodes.any { it.type == "core.image" } }.map { it.id }
+        return "This flow has no image node. Flows with one: ${flows.joinToString(", ")}"
+    }
+
+    /**
+     * ⭐ The LoRAs this call set that the phone does not have, or null. ⚠ Said, not refused: setting one, then downloading it, then
+     * running works. The file is looked for where a run looks ([SdSampler.parseLoras]).
+     */
+    private fun absentLoras(before: Graph, after: Graph): String? {
+        val dir = com.abrah.nightmare.BackendProcess.lorasDir(ctx)
+        val absent = after.nodes.filter { n -> n.params[SdSampler.LORAS] != before.byId[n.id]?.params?.get(SdSampler.LORAS) }
+            .flatMap { LoraSpec.parse(it.params[SdSampler.LORAS]) }.map { it.name }.distinct().filterNot { File(dir, it).isFile }
+        val (models, loras) = absent.partition { ModelCatalog.byId(it.removeSuffix(".safetensors")) != null }
+        return listOfNotNull(
+            models.takeIf { it.isNotEmpty() }?.let { "${quoted(it)}: a checkpoint, not a LoRA. Set it with \"model\", and take it out of \"loras\"" },
+            loras.takeIf { it.isNotEmpty() }?.let {
+                "${quoted(it)}: not on the phone yet, and run refuses it until it is. Download_lora fetches one; then set \"loras\" to the file name it answers with"
+            },
+        ).joinToString(". ").ifEmpty { null }
+    }
+
+    private fun quoted(names: List<String>) = names.joinToString(", ") { "\"$it\"" }
 
     private fun addNode(args: JSONObject): ToolResult {
         val name = args.getString("type")
@@ -469,9 +502,22 @@ class AgentTools(
                 ?: throw ApiError(404, "no CivitAI model $id for ${target.label}")
         }
         val want = args.optString("version").takeIf { it.isNotBlank() }
-        val version = hit.versions.firstOrNull { (want == null || it.id == want) && it.file != null }
-            ?: throw ApiError(404, "no downloadable .safetensors in ${hit.name}" + (want?.let { " (version $it)" } ?: ""))
-        return installLora(hit.name, version)
+        return installLora(hit.name, versionOf(hit, want))
+    }
+
+    /**
+     * ⭐ The version of [hit] that [want] is: its id, or a name only one version has; null is the newest with a file.
+     * ⚠ A name ("v1.0") got "no downloadable .safetensors", which a model read as a LoRA that cannot be had.
+     */
+    internal fun versionOf(hit: LoraSources.Hit, want: String?): LoraSources.Version {
+        val files = hit.versions.filter { it.file != null }
+        if (files.isEmpty()) throw ApiError(404, "${hit.name} has no .safetensors file to download")
+        if (want == null) return files.first()
+        val found = hit.versions.firstOrNull { it.id == want } ?: hit.versions.singleOrNull { it.name.trim().equals(want.trim(), ignoreCase = true) }
+        val have = files.take(8).joinToString(", ") { "${it.id} (${it.name})" }
+        if (found == null) throw ApiError(404, "\"version\" must be a version's id from search_loras, not \"$want\". ${hit.name} has: $have")
+        return found.takeIf { it.file != null }
+            ?: throw ApiError(404, "version ${found.id} (${found.name}) of ${hit.name} has no .safetensors file. These have one: $have")
     }
 
     /** ⭐ [version], found by [downloadLora], onto the phone. Apart from the lookup, which needs the network. */
