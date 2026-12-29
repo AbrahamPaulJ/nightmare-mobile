@@ -188,6 +188,24 @@ def place(c, chosen):
     load[j["lane"]] += cost[c]
 
 
+# ⚠ The first class of a JVM also pays that JVM's start: Narrow360Models took 22 s as a later class and 75 s as the first one
+# (2026-12-29). So the classes that opened the measured run's JVMs (lanes.txt is still its order here) open one again;
+# otherwise the start's cost moves to other classes and the balance is off by a minute.
+heads = set()
+if os.path.exists(lanes_txt):
+    was = [c for c in open(lanes_txt, encoding="utf-8").read().split("\n") if c in cost]
+    heads = {c for i in range(LANES) for c in was[i::LANES][::JVM] if simple(c) in robo}
+for mode, classes in kinds.items():
+    for c in [c for c in classes if c in heads]:
+        free = [j for j in jvms if j["mode"] == mode and not j["classes"]]
+        if free:
+            place(c, free)
+        else:
+            heads.discard(c)
+placed = {c for j in jvms for c in j["classes"]}
+kinds = {mode: [c for c in classes if c not in placed] for mode, classes in kinds.items()}
+longest = [c for c in longest if c not in placed]
+
 for mode, classes in kinds.items():
     for c in [c for c in classes if c in compose]:  # first: they have the tighter limit
         place(c, [j for j in jvms if j["mode"] == mode and len(j["classes"]) < j["room"]
@@ -197,13 +215,13 @@ for c in [c for c in longest if c not in compose and simple(c) in robo]:
 for c in [c for c in longest if simple(c) not in robo]:
     place(c, [j for j in jvms if len(j["classes"]) < j["room"]])
 
-lanes = [[c for j in jvms if j["lane"] == i for c in sorted(j["classes"], key=lambda c: -cost[c])] for i in range(LANES)]
+lanes = [[c for j in jvms if j["lane"] == i for c in sorted(j["classes"], key=lambda c: (c not in heads, -cost[c]))] for i in range(LANES)]
 order = [lane[pos] for pos in range(max(share)) for lane in lanes if pos < len(lane)]
 for mode in kinds:
     each = [sum(c in compose for c in j["classes"]) for j in jvms if j["mode"] == mode]
     print(f"{len(each)} JVMs {mode}, Compose classes in each: {each}")
 
-print(f"{len(cost)} classes, {sum(map(len, kinds.values()))} Robolectric; predicted load per worker (class time, s): "
+print(f"{len(cost)} classes, {sum(simple(c) in robo for c in cost)} Robolectric; predicted load per worker (class time, s): "
       + ", ".join(f"{x:.0f}" for x in load) + f"; ideal {sum(load) / LANES:.0f}")
 if "--check" not in sys.argv:
     out = os.path.join(root, "app", "src", "test", "lanes.txt")

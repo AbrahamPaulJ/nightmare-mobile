@@ -129,6 +129,20 @@ class TestLanes(unittest.TestCase):
         self.assertEqual({"native", "default"}, modes)
         self.assertLessEqual(most, 8)
 
+    def test_the_first_class_of_each_jvm_stays_first(self):
+        # Its measured time holds the JVM's start: behind another class it would be shorter, and the class now in front longer.
+        kinds = self.kinds()
+        self.forks(28)
+        self.assertEqual(self.run_script().returncode, 0)
+        def heads():
+            order = open(self.lanes, encoding="utf-8").read().split("\n")[1:-1]
+            return {c for i in range(3) for c in order[i::3][::28] if kinds[c][0]}  # an Android is what takes the time
+        before = heads()
+        for i, n in enumerate(sorted(before)):  # the starts of this order's JVMs, none the longest class any more
+            xml(os.path.join(self.root, "app", "build", "test-times", "20261224-0100"), n, 0.5)
+        self.assertEqual(self.run_script().returncode, 0)
+        self.assertEqual(before - heads(), set())
+
     def test_too_many_compose_classes_for_the_jvms_is_said_and_writes_nothing(self):
         self.kinds()
         self.forks(80)  # three JVMs for 45 classes that compose
