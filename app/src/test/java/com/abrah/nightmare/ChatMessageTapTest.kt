@@ -35,6 +35,9 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class ChatMessageTapTest {
+    @get:Rule(order = FastIdle.OUTER)
+    val fastIdle = FastIdle()
+
     @get:Rule
     val rule = createComposeRule()
 
