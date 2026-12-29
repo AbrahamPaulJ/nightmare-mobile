@@ -7,11 +7,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.canvas.NodeInspectorBody
 import com.abrah.nightmare.canvas.RECIPES
 import com.abrah.nightmare.ui.NightmareTheme
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -41,15 +43,27 @@ class ModelDefaultsTest {
 
     @Before fun open() = Prefs.setSamplingOpen(app, true)
 
-    @After fun close() = Prefs.setSamplingOpen(app, wasOpen)
+    private val made = mutableListOf<HarnessViewModel>()
+    private val wereInstalled = ModelCatalog.installedIds
 
-    private fun until(what: String, done: () -> Boolean) {
+    private fun viewModel() = HarnessViewModel(app).also { made += it }
+
+    /** ⚠ The list of models and what is installed are the app's, not a test's: left behind, the next test's flow opens on "mine". */
+    @After fun close() {
+        Prefs.setSamplingOpen(app, wasOpen)
+        made.forEach { it.viewModelScope.cancel() }
+        ModelCatalog.root(app).deleteRecursively()
+        CustomModels.scan(app)
+        ModelCatalog.installedIds = wereInstalled
+    }
+
+    private fun until(what: String, seen: () -> Any? = { "" }, done: () -> Boolean) {
         for (i in 0 until 1000) {
             shadowOf(android.os.Looper.getMainLooper()).idle()
             if (done()) return
             Thread.sleep(10)
         }
-        throw AssertionError("never: $what")
+        throw AssertionError("never: $what. ${seen()}")
     }
 
     private fun HarnessViewModel.set(node: String, name: String, value: String) = editCanvas { it.setParam(node, name, value) }
@@ -63,7 +77,7 @@ class ModelDefaultsTest {
     fun whatIsSavedIsWhatChoosingTheModelOffers() {
         val dir = onDisk("mine")
         onDisk("other")
-        val vm = HarnessViewModel(app)
+        val vm = viewModel()
         vm.refreshModels()
         until("the imports are listed") { vm.modelRows.count { it.canRename } == 2 }
         vm.openWorkflow(RECIPES.first { it.id == "txt2img" }.build())
@@ -81,7 +95,11 @@ class ModelDefaultsTest {
             vm.set(words, "prompt", prompt)
             vm.set(words, "negative", "mist")
             vm.defaultsSaver(node.id)!!()
-            until("it is read back") { vm.modelRows.single { it.spec.id == "mine" }.spec.prompt == prompt }
+            until("it is read back", {
+                val file = File(dir, "config.json")
+                "toast ${org.robolectric.shadows.ShadowToast.getTextOfLatestToast()}, file ${if (file.isFile) file.readText() else file.exists()}, " +
+                    "listed ${vm.modelRows.map { it.spec.id to it.spec.prompt }.takeLast(3)}, scanned ${ModelCatalog.byId("mine")?.prompt}"
+            }) { vm.modelRows.single { it.spec.id == "mine" }.spec.prompt == prompt }
         }
         save("13", "a harbour")
         save("17", "a red harbour")
@@ -103,7 +121,7 @@ class ModelDefaultsTest {
     @Test
     fun aSaveThatFailsSaysSoAndChangesNothing() {
         val dir = onDisk("mine")
-        val vm = HarnessViewModel(app)
+        val vm = viewModel()
         vm.refreshModels()
         until("the import is listed") { vm.modelRows.any { it.canRename } }
         vm.openWorkflow(RECIPES.first { it.id == "txt2img" }.build())
