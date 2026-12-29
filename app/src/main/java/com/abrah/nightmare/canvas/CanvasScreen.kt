@@ -199,8 +199,6 @@ fun CanvasScreen(
     onWorkflows: () -> Unit = {},
     /** ⭐⭐ Which of the three views shows (`com.abrah.nightmare.MainView`) and how to switch. */
     mainView: com.abrah.nightmare.MainView = com.abrah.nightmare.MainView.GRAPH,
-    /** A library destination (Models, Flows/Results, Settings) is up over the flow view. */
-    covered: Boolean = false,
     onView: (com.abrah.nightmare.MainView) -> Unit = {},
     /** ⭐ The Nodes view top to bottom (Settings). */
     nodesVertical: Boolean = false,
@@ -472,7 +470,7 @@ fun CanvasScreen(
         // ⚠ [ANIMATED]: an endless frame loop under Robolectric stalls every later test.
         // ⚠ Only Graph draws the clock ([clipClockRuns]); a library sheet over it hides the canvas.
         val animate = clipClockRuns(
-            mainView, covered, playing.isNotEmpty() || DrivingLoops.frames.isNotEmpty(),
+            mainView, com.abrah.nightmare.ui.LocalCovered.current, playing.isNotEmpty() || DrivingLoops.frames.isNotEmpty(),
         ) && ANIMATED
         var clipTick by remember { mutableIntStateOf(0) }
         LaunchedEffect(animate) {

@@ -46,14 +46,16 @@ fun StudioLinearProgress(
     /** ⚠ Null leaves Material's own height; a given one is also rounded at the ends (the run log's 6dp bar). */
     thickness: Dp? = null,
 ) {
-    if (LocalMaterial3.current) {
+    // ⭐ Under a sheet: no wave and no sweep.
+    val covered = LocalCovered.current
+    if (LocalMaterial3.current && !covered) {
         // ⚠ The wave needs 10dp, the flat bar takes 4: it swings over the gap around it, so no card grows.
         val wave = modifier.inHeightOf(thickness ?: 4.dp)
         if (progress == null) LinearWavyProgressIndicator(wave) else LinearWavyProgressIndicator(progress, wave)
         return
     }
     val bar = if (thickness == null) modifier else modifier.height(thickness).clip(RoundedCornerShape(thickness / 2))
-    if (progress == null) LinearProgressIndicator(bar) else LinearProgressIndicator(progress = progress, modifier = bar)
+    if (progress == null && !covered) LinearProgressIndicator(bar) else LinearProgressIndicator(progress = progress ?: { 0f }, modifier = bar)
 }
 
 /** Lays out as [slot] tall whatever the content needs, centred on it. */
@@ -79,15 +81,17 @@ fun StudioCircularProgress(
     val c = if (color == Color.Unspecified) ProgressIndicatorDefaults.circularColor else color
     // ⚠ The morphing shape changes on a timer of its own, so it goes on jumping every 650 ms with animations removed.
     // The plain spinner and both waves stand still then.
-    val expressive = LocalMaterial3.current && !(progress == null && animationsRemoved())
+    // ⭐ Under a sheet: a still ring.
+    val covered = LocalCovered.current
+    val expressive = LocalMaterial3.current && !covered && !(progress == null && animationsRemoved())
     when {
         expressive && progress == null -> LoadingIndicator(modifier, color = c)
         expressive && progress != null -> {
             val stroke = with(LocalDensity.current) { Stroke(strokeWidth.toPx(), cap = StrokeCap.Round) }
             CircularWavyProgressIndicator(progress, modifier, color = c, stroke = stroke, trackStroke = stroke)
         }
-        progress == null -> CircularProgressIndicator(modifier, color = c, strokeWidth = strokeWidth)
-        else -> CircularProgressIndicator(progress = progress, modifier = modifier, color = c, strokeWidth = strokeWidth)
+        progress == null && !covered -> CircularProgressIndicator(modifier, color = c, strokeWidth = strokeWidth)
+        else -> CircularProgressIndicator(progress = progress ?: { 0f }, modifier = modifier, color = c, strokeWidth = strokeWidth)
     }
 }
 

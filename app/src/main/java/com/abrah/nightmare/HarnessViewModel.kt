@@ -824,6 +824,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     val libraryOpen: Boolean get() = showModels || showWorkflows
 
+    /** ⭐ Models, Flows, Results, Settings or the LoRA browser hides the canvas ([com.abrah.nightmare.ui.LocalCovered]). */
+    val canvasCovered: Boolean get() = libraryOpen || !showCanvas || loraBrowser != null
+
     fun refreshWorkflows() { savedWorkflows = store.saved() }
 
     /**

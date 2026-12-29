@@ -4,6 +4,8 @@ import com.abrah.nightmare.ui.StudioTextButton
 import com.abrah.nightmare.ui.StudioButton
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.StartOffsetType
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -175,13 +177,17 @@ fun RunFrame(
     // whole frame, log column included, on every display frame of a run.
     var drift: State<Float>? = null
     var pulse: State<Float>? = null
-    if (ANIMATED) {
+    // ⭐ Under a sheet nothing moves ([com.abrah.nightmare.ui.LocalCovered]); the gradient waits where it was and goes on from there.
+    val moving = ANIMATED && !com.abrah.nightmare.ui.LocalCovered.current
+    val held = remember { floatArrayOf(if (ANIMATED) 0f else 0.5f) }
+    if (moving) {
         val motion = rememberInfiniteTransition(label = "run")
-        drift = motion.animateFloat(0f, 1f, infiniteRepeatable(tween(6000, easing = LinearEasing), RepeatMode.Reverse), label = "drift")
+        val from = remember { StartOffset((held[0] * 6000).toInt(), StartOffsetType.FastForward) }
+        drift = motion.animateFloat(0f, 1f, infiniteRepeatable(tween(6000, easing = LinearEasing), RepeatMode.Reverse, from), label = "drift")
         pulse = motion.animateFloat(0.35f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "pulse")
     }
     var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
-    if (ANIMATED) LaunchedEffect(log.startedAtMs) {
+    if (moving) LaunchedEffect(log.startedAtMs) {
         while (log.running) {
             now = android.os.SystemClock.elapsedRealtime()
             kotlinx.coroutines.delay(100)
@@ -197,7 +203,7 @@ fun RunFrame(
                 .size(w, w / a)
                 .clip(RoundedCornerShape(12.dp))
                 .drawBehind {
-                    val d = drift?.value ?: 0.5f
+                    val d = drift?.value?.also { held[0] = it } ?: held[0]
                     drawRect(
                         Brush.linearGradient(
                             listOf(c1, c2, c3),
@@ -358,7 +364,8 @@ internal fun outputSlot(running: Boolean, previewLive: Boolean): OutputSlot = wh
  * ⭐ EVERY endless frame loop reads this ([CanvasScreen]'s clip tick too), so no golden waits on one.
  * (The 2026-10-14 `AppNotIdle` wave was NOT a loop: state built up in one JVM; `build.gradle.kts`.)
  */
-internal val ANIMATED: Boolean = android.os.Build.FINGERPRINT != "robolectric"
+internal var ANIMATED: Boolean = android.os.Build.FINGERPRINT != "robolectric"
+    @androidx.annotation.VisibleForTesting set
 
 /**
  * ⭐ The aspect of what a run makes: the first node that has a size (a sampler's `width` /

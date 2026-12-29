@@ -155,8 +155,9 @@ internal fun NodeResultPreview(
         // ⚠ Keyed on the clip, so opening a different node restarts it at
         // frame 0 instead of wherever the last one happened to be.
         var frame by remember(clip) { mutableIntStateOf(0) }
-        LaunchedEffect(clip) {
-            if (clip == null) return@LaunchedEffect
+        val covered = com.abrah.nightmare.ui.LocalCovered.current
+        LaunchedEffect(clip, covered) {
+            if (clip == null || covered) return@LaunchedEffect
             var last = 0L
             while (true) {
                 withFrameMillis { now ->

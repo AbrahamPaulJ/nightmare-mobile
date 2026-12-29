@@ -3363,7 +3363,8 @@ private fun JumpToResult(
     androidx.compose.animation.AnimatedVisibility(offered, modifier) {
         // ⚠ The blink lives INSIDE the visible arrow: an endless animation composed while hidden kept every Default-view
         // frame busy, and the screenshot suite waited on it for ever (27 min, 2026-12-09).
-        val blink by androidx.compose.animation.core.rememberInfiniteTransition(label = "jump").animateFloat(
+        val blink by if (com.abrah.nightmare.ui.LocalCovered.current) remember { androidx.compose.runtime.mutableFloatStateOf(0.85f) }
+        else androidx.compose.animation.core.rememberInfiniteTransition(label = "jump").animateFloat(
             initialValue = 0.85f,
             targetValue = 0.3f,
             animationSpec = androidx.compose.animation.core.infiniteRepeatable(

@@ -284,9 +284,12 @@ fun formatMs(ms: Long): String = when {
 @Composable
 internal fun rememberRunElapsed(state: RunLogState): Long {
     var nowMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(state.startedAtMs) {
+    val covered = com.abrah.nightmare.ui.LocalCovered.current
+    LaunchedEffect(state.startedAtMs, covered) {
         while (state.running) {
             nowMs = android.os.SystemClock.elapsedRealtime()
+            // ⭐ Under a sheet the clock stands; it is right again the moment the sheet goes.
+            if (covered) break
             kotlinx.coroutines.delay(100)
         }
     }

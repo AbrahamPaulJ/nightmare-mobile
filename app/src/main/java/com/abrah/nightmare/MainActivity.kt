@@ -664,7 +664,7 @@ fun HarnessScreen(
                 elapsedMs = vm.runElapsedMs(), onStop = vm::cancelRun, onKeep = vm::dismissCancel,
             )
         }
-        CanvasScreen(
+        androidx.compose.runtime.CompositionLocalProvider(com.abrah.nightmare.ui.LocalCovered provides vm.canvasCovered) { CanvasScreen(
             state = vm.canvas,
             types = vm.nodeTypes,
             // ⭐⭐ The SAME import the Settings tab runs, reachable from the
@@ -769,8 +769,6 @@ fun HarnessScreen(
             onResults = { vm.setResultsVisible(true) },
             // ⚠ The FLOW view, also while a library sheet is up: the canvas stays itself behind it.
             mainView = vm.canvasView,
-            // A library destination is up (canvasView then differs from mainView), Settings, or the LoRA browser.
-            covered = !vm.mainView.isCanvas || !vm.showCanvas || vm.loraBrowser != null,
             onView = vm::openDestination,
             nodesVertical = vm.nodesVertical,
             hideChat = vm.hideChat,
@@ -874,7 +872,7 @@ fun HarnessScreen(
             pendingSwap = vm.pendingSwap,
             onConfirmSwap = vm::confirmSwap,
             onCancelSwap = vm::cancelSwap,
-        )
+        ) }
         // ⚠ A dialog, so it draws OVER the canvas rather than replacing it: the
         // question it answers ("why did that fail on my phone") is asked while
         // looking at the thing that failed.

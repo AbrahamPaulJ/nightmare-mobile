@@ -1,0 +1,135 @@
+package com.abrah.nightmare.canvas
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewModelScope
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.FastIdle
+import com.abrah.nightmare.HarnessViewModel
+import com.abrah.nightmare.MainView
+import com.abrah.nightmare.NODE_TYPES
+import com.abrah.nightmare.ui.LocalCovered
+import com.abrah.nightmare.ui.NightmareTheme
+import com.abrah.nightmare.ui.StudioCircularProgress
+import com.abrah.nightmare.ui.StudioLinearProgress
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
+
+/** ⭐ During a run the canvas moves; with Models, Flows, Results or Settings over it nothing under the sheet does. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class CoveredCanvasTest {
+    @get:Rule(order = FastIdle.OUTER)
+    val fastIdle = FastIdle()
+
+    @get:Rule
+    val rule = createComposeRule()
+
+    private var covered by mutableStateOf(false)
+
+    @Before
+    fun moving() { ANIMATED = true }
+
+    @After
+    fun still() { ANIMATED = false }
+
+    /** Of [FRAMES] frames (2 s), those in which something on the screen changed. */
+    private fun framesThatChange(): Int {
+        var changed = false
+        val watch = Snapshot.registerApplyObserver { states, _ -> if (states.isNotEmpty()) changed = true }
+        var n = 0
+        try {
+            repeat(FRAMES) {
+                changed = false
+                ShadowSystemClock.advanceBy(Duration.ofMillis(16))
+                rule.mainClock.advanceTimeByFrame()
+                if (changed) n++
+            }
+        } finally { watch.dispose() }
+        return n
+    }
+
+    private fun check(view: MainView, material3: Boolean) {
+        val log = RunLogState(
+            lines = listOf(RunLine("generate", "rendering")), now = "Text to image", step = 9 to 22,
+            startedAtMs = android.os.SystemClock.elapsedRealtime().coerceAtLeast(1),
+        )
+        val w = defaultWorkflow()
+        val state = CanvasState(w).withView(null).copy(editing = if (view == MainView.NODES) w.graph.nodes.last().id else null)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            NightmareTheme(darkTheme = true, material3 = material3) {
+                CompositionLocalProvider(LocalCovered provides covered) {
+                    CanvasScreen(
+                        version = "0.0.0", state = state, types = NODE_TYPES, status = mapOf("generate" to NodeStatus(progress = 9 to 22)),
+                        busy = true, image = null, runLog = log, onGesture = {}, onRun = {}, onBack = {}, mainView = view, nodesVertical = true,
+                        agentContent = { m ->
+                            Column(m) {
+                                Box(Modifier.size(300.dp)) { RunFrame(log, 1f, Modifier.fillMaxSize()) }
+                                StudioLinearProgress(null)
+                                StudioCircularProgress(Modifier.size(24.dp))
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        framesThatChange()
+        val open = framesThatChange()
+        covered = true
+        framesThatChange()
+        val under = framesThatChange()
+        covered = false
+        framesThatChange()
+        val again = framesThatChange()
+        println("COVERED $view material3=$material3 of $FRAMES: open $open, under a sheet $under, open again $again")
+        assertTrue("$view moves during a run: $open", open >= 10)
+        assertEquals("$view under a sheet", 0, under)
+        assertTrue("$view moves again: $again of $open", again >= open - 5)
+    }
+
+    @Test fun theDefaultView() = check(MainView.NODES, false)
+    @Test fun theDefaultViewWithTheMaterial3Style() = check(MainView.NODES, true)
+    @Test fun advanced() = check(MainView.GRAPH, false)
+    @Test fun advancedWithTheMaterial3Style() = check(MainView.GRAPH, true)
+    @Test fun chat() = check(MainView.AGENT, false)
+    @Test fun chatWithTheMaterial3Style() = check(MainView.AGENT, true)
+
+    /** ⭐ What the app hands to [LocalCovered]: each sheet over the flow view counts. */
+    @Test
+    fun everySheetSaysItCoversTheCanvas() {
+        val vm = HarnessViewModel(ApplicationProvider.getApplicationContext())
+        try {
+            vm.setCanvasVisible(true)
+            assertFalse("nothing open", vm.canvasCovered)
+            vm.setModelsVisible(true); assertTrue("Models", vm.canvasCovered); vm.closeLibrary()
+            vm.setWorkflowsVisible(true); assertTrue("Flows", vm.canvasCovered); vm.closeLibrary()
+            vm.setResultsVisible(true); assertTrue("Results", vm.canvasCovered); vm.closeLibrary()
+            vm.setCanvasVisible(false); assertTrue("Settings", vm.canvasCovered); vm.setCanvasVisible(true)
+            assertFalse("closed again", vm.canvasCovered)
+        } finally { vm.viewModelScope.cancel() }
+    }
+
+    private companion object { const val FRAMES = 120 }
+}
