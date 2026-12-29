@@ -19,7 +19,7 @@ The first time, the agent shows its setup (the ⚙ brings it back):
   **Other** for any OpenAI-compatible address, such as `llama-server` or LM Studio on your PC.
   On Android 17 and newer the phone asks to reach nearby devices first: allow it for a PC on your Wi-Fi.
 - **On this phone (experimental)**, on a Snapdragon 8 Gen 3 or newer with 12 GB of memory: Qwen3.5 4B, a
-  2.6 GB download the app offers when you save the setup or send the first message (also in **Models**,
+  2.4 GB download the app offers when you save the setup or send the first message (also in **Models**,
   **Tools**). It needs no key, and your messages stay on the phone. When memory is
   short the image model is unloaded while it answers and loaded again for the run. Experimental: it can pick a flow,
   write the prompt, change settings and press Run. In a PC test it got about two in three single requests right and about
