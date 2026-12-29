@@ -1418,6 +1418,13 @@
     <string name="agent_models_loading">Loading the provider’s models…</string>
     <string name="agent_models_none">No model matches. The name you typed is used as it is</string>
     <string name="view_nodes">Default</string>
+    <string name="zoom_fit">Fit more on the screen</string>
+    <string name="zoom_pinch">Pinch to fit more</string>
+    <string name="zoom_normal">Normal</string>
+    <string name="zoom_compact">Compact</string>
+    <string name="zoom_small">Small</string>
+    <string name="zoom_smaller">Smaller</string>
+    <string name="zoom_larger">Larger</string>
     <string name="view_graph">Advanced</string>
     <string name="view_ask_title">How do you want to work?</string>
     <string name="view_ask_body">Default shows one step at a time: prompt, then the picture settings, then the result. It is the easy way in. Advanced shows the whole flow as connected boxes, for building your own. You can switch at the top at any time, and change this in Settings.</string>

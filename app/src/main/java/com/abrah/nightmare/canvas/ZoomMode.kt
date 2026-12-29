@@ -1,0 +1,159 @@
+package com.abrah.nightmare.canvas
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.abrah.nightmare.R
+import com.abrah.nightmare.ui.DefaultZoom
+import com.abrah.nightmare.ui.HintIconButton
+import com.abrah.nightmare.ui.MinusIcon
+import com.abrah.nightmare.ui.Radius
+import com.abrah.nightmare.ui.Space
+import com.abrah.nightmare.ui.StudioButton
+import com.abrah.nightmare.ui.studio
+
+/** ⭐ How far the fingers close, or open, for one step. */
+internal const val PINCH_CLOSED = 0.85f
+internal const val PINCH_OPEN = 1.18f
+
+/**
+ * ⭐⭐ The Default view's zoom mode (the user, 2026-12-30: "Touching it darkens the screen with hints showing to zoom ... with a Done
+ * btn/icon (it has to be obvious to user)"): the page darkened, a pinch or minus and plus change the step at once, Done and Back leave.
+ * ⚠ It takes every touch, so a pinch never fights the page's own scroll and sliders. ⚠ Drawn in the page's window: a dialog could not
+ * be in a golden, and would not let the page change under it be seen.
+ */
+@Composable
+internal fun ZoomMode(zoom: DefaultZoom, onZoom: (DefaultZoom) -> Unit, onDone: () -> Unit) {
+    BackHandler(onBack = onDone)
+    val now by rememberUpdatedState(zoom)
+    val set by rememberUpdatedState(onZoom)
+    val haptic = LocalHapticFeedback.current
+    var pinching by remember { mutableStateOf(false) }
+    val title = stringResource(R.string.zoom_fit)
+    Box(
+        Modifier.fillMaxSize()
+            // ⭐ Lighter while the fingers are down: the change is what is being looked at.
+            .background(Color.Black.copy(alpha = if (pinching) 0.25f else 0.6f))
+            .semantics { paneTitle = title }
+            .testTag("zoom-mode")
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var from = 0f
+                    do {
+                        val e = awaitPointerEvent()
+                        val down = e.changes.filter { it.pressed }
+                        if (down.size >= 2) {
+                            pinching = true
+                            val span = e.calculateCentroidSize(useCurrent = true)
+                            if (from == 0f) from = span
+                            val by = if (from > 0f) span / from else 1f
+                            val next = if (by <= PINCH_CLOSED) now.smaller else if (by >= PINCH_OPEN) now.larger else null
+                            if (by <= PINCH_CLOSED || by >= PINCH_OPEN) from = span
+                            if (next != null) { set(next); haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+                        } else from = 0f
+                        e.changes.forEach { it.consume() }
+                    } while (down.isNotEmpty())
+                    pinching = false
+                }
+            },
+    ) {
+        Surface(
+            Modifier.align(Alignment.BottomCenter).windowInsetsPadding(com.abrah.nightmare.ui.BottomSafe).padding(horizontal = Space.l).widthIn(max = 420.dp).fillMaxWidth(),
+            shape = RoundedCornerShape(Radius.sheet), color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.studio.controlBorder),
+        ) {
+            Column(Modifier.padding(Space.l), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.m)) {
+                // ⚠ Sideways the panel would cover the page it changes.
+                if (!com.abrah.nightmare.ui.shortWindow()) PinchPicture()
+                Text(stringResource(R.string.zoom_pinch), style = MaterialTheme.typography.titleMedium)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    StepButton(R.string.zoom_smaller, zoom.smaller, onZoom) { Icon(MinusIcon, contentDescription = null) }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                        Text(stringResource(zoom.label), style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                            DefaultZoom.entries.forEach {
+                                Box(Modifier.size(8.dp).background(if (it == zoom) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.outlineVariant, CircleShape))
+                            }
+                        }
+                    }
+                    StepButton(R.string.zoom_larger, zoom.larger, onZoom) { Icon(Icons.Filled.Add, contentDescription = null) }
+                }
+                StudioButton(onClick = onDone, modifier = Modifier.fillMaxWidth(), main = true) { Text(stringResource(R.string.crop_done)) }
+            }
+        }
+    }
+}
+
+/** ⚠ Needed beside the pinch: one hand, a screen reader or a switch cannot pinch. */
+@Composable
+private fun StepButton(hint: Int, to: DefaultZoom?, onZoom: (DefaultZoom) -> Unit, icon: @Composable () -> Unit) = Surface(
+    shape = RoundedCornerShape(Radius.control), color = Color.Transparent,
+    border = BorderStroke(1.dp, MaterialTheme.studio.controlBorder), contentColor = MaterialTheme.studio.accentText,
+) { HintIconButton(onClick = { to?.let(onZoom) }, hint = stringResource(hint), enabled = to != null) { icon() } }
+
+/** Two fingertips closing on a line of the page. */
+@Composable
+private fun PinchPicture() {
+    val tip = MaterialTheme.colorScheme.primary
+    val arrow = MaterialTheme.colorScheme.onSurface
+    val line = MaterialTheme.studio.controlBorder
+    Canvas(Modifier.size(84.dp, 76.dp)) {
+        val w = 2.dp.toPx()
+        val mid = center
+        fun stroke(c: Color, a: Offset, b: Offset) = drawLine(c, a, b, w, StrokeCap.Round)
+        stroke(line, Offset(0f, mid.y), Offset(size.width * 0.34f, mid.y))
+        stroke(line, Offset(size.width * 0.66f, mid.y), Offset(size.width, mid.y))
+        for (up in listOf(1f, -1f)) {
+            val edge = mid.y - up * size.height / 2
+            drawCircle(tip, 9.dp.toPx(), Offset(mid.x, edge + up * 9.dp.toPx()))
+            val point = Offset(mid.x, mid.y - up * 5.dp.toPx())
+            stroke(arrow, Offset(mid.x, edge + up * 21.dp.toPx()), point)
+            stroke(arrow, point + Offset(-4.dp.toPx(), -up * 4.dp.toPx()), point)
+            stroke(arrow, point + Offset(4.dp.toPx(), -up * 4.dp.toPx()), point)
+        }
+    }
+}

@@ -7084,6 +7084,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var nodesVertical by mutableStateOf(Prefs.nodesVertical)
         private set
+    /** ⭐ [Prefs.defaultZoom]. */
+    var defaultZoom by mutableStateOf(Prefs.defaultZoom)
+        private set
     /** ⭐ Settings' "Hide chat view" ([Prefs.hideChat]). */
     var hideChat by mutableStateOf(Prefs.hideChat)
         private set
@@ -7169,6 +7172,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun chooseNodesVertical(on: Boolean) {
         Prefs.setNodesVertical(getApplication(), on)
         nodesVertical = on
+    }
+
+    fun chooseDefaultZoom(to: com.abrah.nightmare.ui.DefaultZoom) {
+        Prefs.setDefaultZoom(getApplication(), to)
+        defaultZoom = to
     }
 
     fun chooseHideChat(on: Boolean) {

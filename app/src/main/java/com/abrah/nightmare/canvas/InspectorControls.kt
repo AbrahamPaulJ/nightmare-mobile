@@ -426,7 +426,7 @@ internal fun MoreOptionsHeader(
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onToggle)
             .semantics { stateDescription = state }
-            .heightIn(min = minHeight)
+            .heightIn(min = maxOf(minHeight, com.abrah.nightmare.ui.notUnder(0.dp, 40.dp)))
             .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
     ) {

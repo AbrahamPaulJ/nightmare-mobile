@@ -774,6 +774,8 @@ fun HarnessScreen(
             mainView = vm.canvasView,
             onView = vm::openDestination,
             nodesVertical = vm.nodesVertical,
+            zoom = vm.defaultZoom,
+            onZoom = vm::chooseDefaultZoom,
             hideChat = vm.hideChat,
             // ⭐⭐ The Agent view — a full page below the top bar (the user's call, 2026-10-08: the
             // panel fought the keyboard and covered Run).

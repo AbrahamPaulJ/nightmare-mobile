@@ -118,6 +118,9 @@ fun CanvasScreen(
     onView: (com.abrah.nightmare.MainView) -> Unit = {},
     /** ⭐ The Nodes view top to bottom (Settings). */
     nodesVertical: Boolean = false,
+    /** ⭐ How much the Default view fits ([ZoomMode]); null [onZoom] leaves the icon out. */
+    zoom: com.abrah.nightmare.ui.DefaultZoom = com.abrah.nightmare.ui.DefaultZoom.NORMAL,
+    onZoom: ((com.abrah.nightmare.ui.DefaultZoom) -> Unit)? = null,
     /** ⭐ Settings' "Hide chat view": the view button offers Default and Advanced only. */
     hideChat: Boolean = false,
     /** ⭐ The Agent view's body, below the top bar (`ui/AgentScreen.kt`). */
@@ -337,6 +340,7 @@ fun CanvasScreen(
     var runBarPx by remember { mutableIntStateOf(0) }
     val clipNoUpscaleText = stringResource(R.string.output_clip_no_upscale)
     val renameBadText = stringResource(R.string.rename_node_bad)
+    var zooming by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val chrome = androidx.compose.ui.platform.LocalDensity.current
     val topPad = with(chrome) { topBarPx.toDp() }
     val bottomPad = with(chrome) { runBarPx.toDp() }
@@ -473,6 +477,7 @@ fun CanvasScreen(
             modelLabel = modelLabel,
             mainView = toggleView ?: mainView,
             onView = onView,
+            onZoom = { zooming = true }.takeIf { onZoom != null && mainView == com.abrah.nightmare.MainView.NODES },
             modifier = Modifier.align(Alignment.TopStart).onSizeChanged { topBarPx = it.height }
                 .background(MaterialTheme.colorScheme.background).statusBarsPadding(),
         )
@@ -647,6 +652,7 @@ fun CanvasScreen(
         } else null,
         // ⭐ The Default view's layout only; Advanced's inspector stays left-right cards (2026-10-10).
         vertical = nodesVertical && mainView == com.abrah.nightmare.MainView.NODES,
+        zoom = if (mainView == com.abrah.nightmare.MainView.NODES) zoom else com.abrah.nightmare.ui.DefaultZoom.NORMAL,
         onImportLora = onImportLora,
         onBrowseLoras = onBrowseLoras,
         onDeleteLora = onDeleteLora,
@@ -988,6 +994,8 @@ fun CanvasScreen(
             onDismiss = { onEdit { s -> s.closePalette() } },
         )
     }
+    // ⭐ Last, over the page and the bars.
+    if (zooming && onZoom != null && mainView == com.abrah.nightmare.MainView.NODES) ZoomMode(zoom, onZoom) { zooming = false }
 }
 
 /** ⭐ Between a page's card and the bars above and below it. */

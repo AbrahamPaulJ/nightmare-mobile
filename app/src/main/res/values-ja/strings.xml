@@ -1397,6 +1397,13 @@
 <string name="agent_models_loading">プロバイダーのモデルを読み込んでいます…</string>
 <string name="agent_models_none">一致するモデルがありません。入力した名前がそのまま使われます</string>
 <string name="view_nodes">標準</string>
+<string name="zoom_fit">画面にもっと表示</string>
+<string name="zoom_pinch">ピンチインでもっと表示</string>
+<string name="zoom_normal">標準</string>
+<string name="zoom_compact">コンパクト</string>
+<string name="zoom_small">小</string>
+<string name="zoom_smaller">小さく</string>
+<string name="zoom_larger">大きく</string>
 <string name="view_graph">アドバンスト</string>
 <string name="view_ask_title">どのように作業しますか？</string>
 <string name="view_ask_body">標準では、プロンプト、画像設定、結果の順に 1 ステップずつ表示します。簡単な入り方です。アドバンストではフロー全体を接続されたボックスとして表示し、自分で組み立てられます。上部のボタンでいつでも切り替えられ、設定でも変更できます。</string>

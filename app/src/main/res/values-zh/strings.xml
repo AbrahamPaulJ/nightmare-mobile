@@ -1383,6 +1383,13 @@
     <string name="agent_models_loading">正在加载服务商的模型…</string>
     <string name="agent_models_none">没有匹配的模型，将直接使用你输入的名称</string>
     <string name="view_nodes">默认</string>
+    <string name="zoom_fit">在屏幕上显示更多内容</string>
+    <string name="zoom_pinch">双指捏合可显示更多</string>
+    <string name="zoom_normal">标准</string>
+    <string name="zoom_compact">紧凑</string>
+    <string name="zoom_small">小</string>
+    <string name="zoom_smaller">缩小</string>
+    <string name="zoom_larger">放大</string>
     <string name="view_graph">高级</string>
     <string name="view_ask_title">你想怎样使用？</string>
     <string name="view_ask_body">默认视图一次显示一步：提示词、图片设置、结果，是最简单的入门方式。高级视图以连接的方框显示整个流程，适合自己搭建。随时可在顶部切换，也可在设置中更改。</string>

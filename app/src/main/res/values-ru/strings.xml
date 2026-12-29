@@ -1407,6 +1407,13 @@
     <string name="agent_models_loading">Загружаю модели провайдера…</string>
     <string name="agent_models_none">Нет совпадений: будет использовано введённое имя</string>
     <string name="view_nodes">Обычный</string>
+    <string name="zoom_fit">Уместить больше на экране</string>
+    <string name="zoom_pinch">Сведите пальцы, чтобы уместить больше</string>
+    <string name="zoom_normal">Обычный</string>
+    <string name="zoom_compact">Компактный</string>
+    <string name="zoom_small">Мелкий</string>
+    <string name="zoom_smaller">Мельче</string>
+    <string name="zoom_larger">Крупнее</string>
     <string name="view_graph">Расширенный</string>
     <string name="view_ask_title">Как вы хотите работать?</string>
     <string name="view_ask_body">«Обычный» показывает по одному шагу: промпт, настройки картинки, результат. Это самый простой путь. «Расширенный» показывает всю схему соединёнными блоками, чтобы собирать свои. Переключаться можно вверху в любой момент; это меняется и в Настройках.</string>

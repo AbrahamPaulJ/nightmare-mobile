@@ -47,6 +47,7 @@ import com.abrah.nightmare.ui.HintIconButton
 import com.abrah.nightmare.ui.IconHintBubble
 import com.abrah.nightmare.ui.iconHint
 import com.abrah.nightmare.ui.rememberIconHint
+import com.abrah.nightmare.ui.studio
 import kotlinx.coroutines.launch
 
 /** ⭐ The top row's height: a 48dp target and nothing round it. */
@@ -54,6 +55,9 @@ private val ROW = 48.dp
 
 /** ⚠ An icon of the top row, narrower than it is high: at 48 each, four of them left the model's name no room at 384dp. */
 private val ICON_WIDTH = 40.dp
+
+/** ⭐ …and what they give up before the logo has to go (seen in a drawing of the row at 384dp). */
+private val ICON_WIDTH_TIGHT = 37.dp
 
 /** ⭐ The least room the model's name is given before something else leaves the row: about 12 letters on each of its two lines. */
 private val MODEL_ROOM = 72.dp
@@ -73,22 +77,23 @@ private val VIEW_ICON = 22.dp
 private val VIEW_AROUND = 54.dp
 
 /** ⭐ What the top row shows beside the menu, the view button, the model and Results. */
-internal data class TopRowFit(val viewIcon: Boolean, val logo: Boolean, val save: Boolean)
+internal data class TopRowFit(val viewIcon: Boolean, val logo: Boolean, val save: Boolean, val iconWidth: Dp = ICON_WIDTH)
 
 /**
- * ⭐ What stays when the row is narrow, in the order things leave it: the view button's icon (its name stays), the logo, then Save (the
+ * ⭐ What stays when the row is narrow, in the order things leave it: the view button's icon (its name stays), the space between the icons, the logo, then Save (the
  * sidebar has it). [spare] is what the model would get with all of them. ⚠ Never the model: it is nowhere else on the page.
  */
-internal fun topRowFit(spare: Dp): TopRowFit = when {
-    spare >= MODEL_ROOM -> TopRowFit(viewIcon = true, logo = true, save = true)
-    spare + VIEW_ICON >= MODEL_ROOM -> TopRowFit(viewIcon = false, logo = true, save = true)
-    spare + VIEW_ICON + LOGO_ROOM >= MODEL_ROOM -> TopRowFit(viewIcon = false, logo = false, save = true)
-    else -> TopRowFit(viewIcon = false, logo = false, save = false)
+internal fun topRowFit(spare: Dp, icons: Int = 2): TopRowFit {
+    if (spare >= MODEL_ROOM) return TopRowFit(viewIcon = true, logo = true, save = true)
+    val bare = spare + VIEW_ICON
+    if (bare >= MODEL_ROOM) return TopRowFit(viewIcon = false, logo = true, save = true)
+    val tight = bare + (ICON_WIDTH - ICON_WIDTH_TIGHT) * icons
+    return TopRowFit(viewIcon = false, logo = tight >= MODEL_ROOM, save = tight + LOGO_ROOM >= MODEL_ROOM, iconWidth = ICON_WIDTH_TIGHT)
 }
 
 /**
  * ⭐⭐⭐ The shell's ONE top row, upright and sideways (the user, 2026-12-30: "we should compact them vertically as much as possible";
- * "no name, one row"): ☰ · the logo · the view button · the model · Save · Results. The word Nightmare and the build are in the
+ * "no name, one row"): ☰ · the logo · the view button · the model · Fit more (Default view) · Save · Results. The word Nightmare and the build are in the
  * sidebar (`ui/ShellDrawer.kt`). ⚠ It replaced two rows of 112dp (`docs/LEGACY.md` §9).
  */
 @Composable
@@ -104,6 +109,8 @@ internal fun TopBar(
     modifier: Modifier = Modifier,
     onModels: () -> Unit = {},
     hideChat: Boolean = false,
+    /** ⭐ Opens the Default view's zoom mode ([ZoomMode]); null where the page has none. */
+    onZoom: (() -> Unit)? = null,
 ) {
     // ⭐⭐ The toggle lights on the TAP's frame; the view is switched on the next one — drawing a
     // whole view in the same frame held the highlight back (the user, 2026-10-08).
@@ -138,23 +145,25 @@ internal fun TopBar(
     val names = views.map { stringResource(viewGlyph(it).second) }
     BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
         val button = with(LocalDensity.current) { names.maxOf { measurer.measure(it, name, maxLines = 1).size.width }.toDp() } + VIEW_AROUND
-        val fit = topRowFit(spare = maxWidth - ROW - LOGO_ROOM - VIEW_ICON - button - ICON_WIDTH * 2)
+        val icons = if (onZoom != null) 3 else 2
+        val fit = topRowFit(spare = maxWidth - ROW - LOGO_ROOM - VIEW_ICON - button - ICON_WIDTH * icons, icons)
         Row(Modifier.fillMaxWidth().height(ROW), verticalAlignment = Alignment.CenterVertically) {
             menu()
             if (fit.logo) com.abrah.nightmare.ui.BrandLogo(LOGO, Modifier.padding(end = LOGO_ROOM - LOGO))
             ViewSwitch(picked, go, views, icon = fit.viewIcon)
             CurrentModel(modelLabel, onModels, Modifier.weight(1f))
+            onZoom?.let { TopIcon(com.abrah.nightmare.ui.FitMoreIcon, stringResource(R.string.zoom_fit), it, fit.iconWidth, MaterialTheme.studio.accentText) }
             // ⚠ The sidebar's own icons and words, so the two ways in look like one thing.
-            if (fit.save) TopIcon(com.abrah.nightmare.ui.SaveIcon, stringResource(R.string.canvas_cd_save_flow), onSave)
-            TopIcon(com.abrah.nightmare.ui.ResultsIcon, stringResource(R.string.nav_results), onResults)
+            if (fit.save) TopIcon(com.abrah.nightmare.ui.SaveIcon, stringResource(R.string.canvas_cd_save_flow), onSave, fit.iconWidth)
+            TopIcon(com.abrah.nightmare.ui.ResultsIcon, stringResource(R.string.nav_results), onResults, fit.iconWidth)
         }
     }
 }
 
 @Composable
-private fun TopIcon(icon: ImageVector, hint: String, onClick: () -> Unit) =
-    HintIconButton(onClick = onClick, hint = hint, modifier = Modifier.size(ICON_WIDTH, ROW)) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun TopIcon(icon: ImageVector, hint: String, onClick: () -> Unit, width: Dp, tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant) =
+    HintIconButton(onClick = onClick, hint = hint, modifier = Modifier.size(width, ROW)) {
+        Icon(icon, contentDescription = null, tint = tint)
     }
 
 /** ⭐ The model the flow renders with, on up to two small lines; a hold says the whole name, a tap opens Models. */

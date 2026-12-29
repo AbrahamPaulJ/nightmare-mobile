@@ -387,6 +387,11 @@ fun StudioTextField(
 /** ⭐ A one-line field and a dropdown (the user, 2026-12-30: smaller, as the buttons): Material's stands 56dp. */
 internal val FieldHeight = 44.dp
 
+/** ⭐ [FieldHeight] where the Default view is zoomed ([DefaultZoom]): never seen under 40dp. */
+@Composable
+@androidx.compose.runtime.ReadOnlyComposable
+internal fun fieldHeight() = notUnder(FieldHeight, 40.dp)
+
 /** What Material's own field does around its text, for the low one: colours, the room the label needs over the edge, the least size. */
 @Composable
 private fun LowField(
@@ -409,7 +414,7 @@ private fun LowField(
         field(
             (if (labelled) modifier.semantics(mergeDescendants = true) {}.padding(top = room) else modifier)
                 .then(if (isError) Modifier.semantics { error(wrong) } else Modifier)
-                .defaultMinSize(OutlinedTextFieldDefaults.MinWidth, FieldHeight),
+                .defaultMinSize(OutlinedTextFieldDefaults.MinWidth, fieldHeight()),
             textStyle.merge(TextStyle(color = color)),
             SolidColor(if (isError) colors.errorCursorColor else colors.cursorColor),
         )
@@ -426,7 +431,7 @@ private fun LowFieldBox(
     suffix: @Composable (() -> Unit)?, supportingText: @Composable (() -> Unit)?, colors: TextFieldColors, shape: Shape,
 ) {
     // ⚠ Material gives an icon in a field 48dp of its own, which would hold the field at 48. A tap still reaches it from 24dp away.
-    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides FieldHeight) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides fieldHeight()) {
         OutlinedTextFieldDefaults.DecorationBox(
             value = value, innerTextField = inner, enabled = enabled, singleLine = singleLine, visualTransformation = visualTransformation,
             interactionSource = touches, isError = isError, label = label, placeholder = placeholder, leadingIcon = leadingIcon,

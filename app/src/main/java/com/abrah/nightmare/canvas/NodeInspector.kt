@@ -412,6 +412,8 @@ fun NodeInspector(
     inline: Modifier? = null,
     /** ⭐ The Nodes view top to bottom, every node one under another, instead of swiped pages. */
     vertical: Boolean = false,
+    /** ⭐ How much a page of the Default view fits ([com.abrah.nightmare.ui.DefaultZoom]). */
+    zoom: com.abrah.nightmare.ui.DefaultZoom = com.abrah.nightmare.ui.DefaultZoom.NORMAL,
 ) {
     // ⭐⭐ The Default view sideways: the result beside the rest, always in view ([nodeColumns]).
     val columns = if (inline != null && com.abrah.nightmare.ui.shortWindow()) {
@@ -485,6 +487,7 @@ fun NodeInspector(
             LocalControlUri provides controlUri,
             LocalPerson provides com.abrah.nightmare.OwnBody.shown(androidx.compose.ui.platform.LocalContext.current, state.workflow.graph, node),
         ) {
+        com.abrah.nightmare.ui.Zoomed(zoom) {
         NodeInspectorBody(
             nodeId, node, type, onSetParam, onSetParams, onEditMask, onDelete,
             runFrame = runFrame,
@@ -496,7 +499,8 @@ fun NodeInspector(
             // ⭐ The Nodes view keeps a node's page to its settings: Reset / Delete live in Graph
             // (the user, 2026-10-09).
             nodeActions = inline == null,
-            gutter = gutter,
+            // ⚠ The page's sides stay where the pills and the lines between nodes have them.
+            gutter = gutter / zoom.scale,
             // ⚠ Read HERE, not in the body: the body
             // must stay a function of its arguments so the goldens can render
             // it, and this list is a cached disk scan.
@@ -819,6 +823,7 @@ fun NodeInspector(
                 } else null,
             onInfo = detailsOf?.takeIf { previewId != null }?.let { d -> { d(nodeId) } },
         )
+        }
         }
         if (showingBeforeInfo && detailsOf != null) {
             com.abrah.nightmare.ui.ResultInfoDialog(detailsOf(nodeId)) {
@@ -1337,12 +1342,12 @@ internal fun NodeInspectorBody(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = gutter)
-            .padding(bottom = 20.dp)
+            .padding(bottom = com.abrah.nightmare.ui.nodeFoot())
             // ⭐ Fades at an edge with more beyond it ([com.abrah.nightmare.ui.fadingEdges]), not a hard cut.
             .then(if (scrolls) rememberScrollState().let {
                 Modifier.navigationBarsPadding().fadingEdges(it).verticalScrollThatStays(it, nodeId, looks?.let { l -> Triple(l.at, l.count, runFrame != null) }, looks?.asked ?: 0)
             } else Modifier),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(com.abrah.nightmare.ui.nodeGap()),
     ) {
         // ⭐ Sideways in the Default view a line with the name alone is not drawn: the lit pill over the page says it (a list of every node has none, so there it stays), and on a small
         // phone it left the prompt one line. A sampler's and a picture's hold their icons, so they stay.
@@ -3053,14 +3058,17 @@ internal fun NodeInspectorBody(
                 val rolledIn = nodeId.takeIf { w.name == "prompt" && why == null }
                 val count = if (isProse) com.abrah.nightmare.PromptTokens.count(if (wanted) seeded.value.text else current, promptBudget) else null
                 val tight = if (why == null) countSpot.tooNarrow(w.name, count) else null
-                val countUnder = count.takeIf { tight != null && lineUnder(w, promptHint, rolledIn, current, editing = proseFocused) }
+                // ⭐ Small has no line under the box until it is typed in ([com.abrah.nightmare.ui.DefaultZoom]), but always the dice's Undo.
+                val noLine = isProse && !proseFocused && why == null && proseLines() < 3 && w.name != com.abrah.nightmare.npu.WanParts.PART_PROMPTS &&
+                    (rolledIn == null || com.abrah.nightmare.PromptPacks.undoOf(rolledIn, current) == null)
+                val countUnder = count.takeIf { !noLine && tight != null && lineUnder(w, promptHint, rolledIn, current, editing = proseFocused) }
                 StudioTextField(
                     value = seeded.value,
                     onValueChange = typed,
                     readOnly = why != null,
                     enabled = why == null,
                     label = { if (countUnder != null) ProseLabel(w.name, why, null) else ProseLabel(w.name, why, count, tight) },
-                    supportingText = {
+                    supportingText = if (noLine) null else ({
                         val rollBack: (String) -> Unit = { text ->
                             history.record(seeded.value.text, System.currentTimeMillis(), coalesce = false)
                             historyTick++
@@ -3123,9 +3131,9 @@ internal fun NodeInspectorBody(
                         } else {
                             CountLine(countUnder) { RollUndo(rolledIn, current, onWrite = rollBack) { ProseNote(w, why, promptHint) } }
                         }
-                    },
+                    }),
                     singleLine = !isProse,
-                    minLines = if (isProse) 3 else 1,
+                    minLines = if (isProse) proseLines() else 1,
                     maxLines = if (isProse) 8 else 1,
                     // ⭐ The format, shown while the box is empty (the user, 2026-10-30).
                     placeholder = if (w.name == com.abrah.nightmare.npu.WanParts.PART_PROMPTS) {
@@ -3188,7 +3196,7 @@ internal fun NodeInspectorBody(
                 // lines up front makes it a text area; eight caps it so a long
                 // negative cannot push the rest of the sheet off screen.
                 // Asked for from the phone, 2026-09-11.
-                minLines = if (isProse) 3 else 1,
+                minLines = if (isProse) proseLines() else 1,
                 maxLines = if (isProse) 8 else 1,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = if (w.numeric) KeyboardType.Number else KeyboardType.Text,
@@ -3387,7 +3395,7 @@ internal fun PrefixToggle(fold: PrefixFold?, modifier: Modifier = Modifier) {
         Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(com.abrah.nightmare.ui.Radius.button))
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = fold::toggle)
             .semantics { stateDescription = state }
-            .heightIn(min = 32.dp).padding(start = 4.dp, end = 8.dp),
+            .heightIn(min = com.abrah.nightmare.ui.notUnder(32.dp, 32.dp)).padding(start = 4.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -3418,6 +3426,11 @@ internal fun PromptPrefixField(fold: PrefixFold?) {
         modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
     )
 }
+
+/** ⭐ The lines a prompt box opens with: 3, and 2 at the Default view's smallest step. */
+@Composable
+@androidx.compose.runtime.ReadOnlyComposable
+private fun proseLines(): Int = if (com.abrah.nightmare.ui.zoomHere() == com.abrah.nightmare.ui.DefaultZoom.SMALL) 2 else 3
 
 /** ⭐ The line under a text box: why it is locked, else its one short line. ⚠ Outside [NodeInspectorBody], as every block that can be. */
 @Composable
@@ -3450,7 +3463,7 @@ private fun ProseInfo(w: Widget, promptHint: Int?) {
         shape = androidx.compose.foundation.shape.CircleShape,
         modifier = Modifier.padding(end = 8.dp).offset(y = (-8).dp),
     ) {
-        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { com.abrah.nightmare.ui.InfoBubble(w.name.localizedKnobLabel(), text) }
+        Box(Modifier.size(com.abrah.nightmare.ui.notUnder(32.dp, 32.dp)), contentAlignment = Alignment.Center) { com.abrah.nightmare.ui.InfoBubble(w.name.localizedKnobLabel(), text) }
     }
 }
 
