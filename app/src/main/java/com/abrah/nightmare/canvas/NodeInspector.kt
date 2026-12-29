@@ -3226,7 +3226,8 @@ internal fun NodeInspectorBody(
                     )
                 }
                 // ⭐ Enhance (`docs/FLORENCE.md` §7), then Undo in the same slot, Translate's shape; the positive prompt only.
-                if (name == "prompt" && onEnhance != null && current.isNotBlank()) {
+                // ⚠ An empty box has nothing to rewrite, but a character swap takes a second picture in place of a name.
+                if (name == "prompt" && onEnhance != null && (current.isNotBlank() || enhancePicture?.swaps == true && LocalSwapPrompt.current != null)) {
                     EnhanceToggle(
                         prompt = current,
                         family = enhanceFamily,

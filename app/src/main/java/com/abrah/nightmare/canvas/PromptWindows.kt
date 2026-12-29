@@ -277,7 +277,8 @@ internal fun EnhanceToggle(
             info = null,
             slot = PromptSlot(family.kind, seen?.scene),
             go = R.string.enhance_write,
-            onGo = start.takeIf { !swap || sees },
+            // ⚠ With an empty box only a swap from a second picture has something to go by.
+            onGo = start.takeIf { (!swap || sees) && (prompt.isNotBlank() || swap && second != null) },
             special = if (onSwap == null) null else SpecialPrompt(
                 stringResource(R.string.swap_character), once = swapOnce, isDefault = swapStays,
                 onUse = { on -> swapOnce = on },

@@ -622,9 +622,8 @@ class PromptWindowTest {
         }
     }
 
-    /** ⭐ A second picture picked in the window goes with the swap, and the answer says whose look it is; no raw answer is shown on the way. */
-    @Test
-    fun aSecondPictureGoesWithTheSwap() {
+    /** The swap's window over a box with [prompt], where picking a picture gives one at once; what each swap was given. */
+    private fun swapFromAPicture(prompt: String): List<String?> {
         val uri = android.net.Uri.parse("content://picked/who.png")
         org.robolectric.Shadows.shadowOf(app.contentResolver).registerInputStreamSupplier(uri) {
             java.io.ByteArrayOutputStream().also { android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray().inputStream()
@@ -641,7 +640,7 @@ class PromptWindowTest {
             androidx.compose.runtime.CompositionLocalProvider(androidx.activity.compose.LocalActivityResultRegistryOwner provides owner) {
                 NightmareTheme(darkTheme = true) {
                     EnhanceToggle(
-                        prompt = "replace her with the girl in this picture", onEnhance = { _, _, _ -> }, onWrite = {},
+                        prompt = prompt, onEnhance = { _, _, _ -> }, onWrite = {},
                         family = com.abrah.nightmare.vlm.PromptEnhance.Instructions.TAGS,
                         picture = EnhancePicture(PromptScene.INPAINT, "img-1", picture(0xFFB5651D.toInt()), swaps = true),
                         onSwap = { second, done -> seconds += second; done(com.abrah.nightmare.vlm.SwapPrompt.Result("1girl, solo, green hair", "", "", null, "the second picture", fromPicture = true)) },
@@ -651,8 +650,10 @@ class PromptWindowTest {
         }
         rule.onNodeWithContentDescription(text(R.string.enhance_action)).performClick()
         rule.waitForIdle()
-        swapOnce()
-        rule.waitForIdle()
+        return seconds
+    }
+
+    private fun pickSecond() {
         tap(R.string.describe_from_phone)
         for (i in 0 until 300) {
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -660,6 +661,53 @@ class PromptWindowTest {
             if (rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(text(R.string.agent_detach))).fetchSemanticsNodes().isNotEmpty()) break
             Thread.sleep(10)
         }
+    }
+
+    /** ⭐ An empty box: nothing to rewrite, so no Write, until a second picture says who comes in. */
+    @Test
+    fun anEmptyBoxNeedsTheSecondPicture() {
+        val seconds = swapFromAPicture("")
+        val write = { rule.onNodeWithText(text(R.string.enhance_write)) }
+        write().assertIsNotEnabled()
+        swapOnce()
+        write().assertIsNotEnabled()
+        pickSecond()
+        write().assertIsEnabled()
+        tap(R.string.enhance_write)
+        assertEquals("one swap, with the picture: $seconds", 1, seconds.filterNotNull().size)
+    }
+
+    /** ⭐ …and the way to that window stands on an empty box where a swap can be, and nowhere else. */
+    @Test
+    fun anEmptyBoxHasTheButtonOnlyForASwap() {
+        val node = defaultWorkflow().graph.nodes.first { it.type == com.abrah.nightmare.PromptNode.name }.let { it.copy(params = it.params + ("prompt" to "")) }
+        var can by androidx.compose.runtime.mutableStateOf(false)
+        rule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker, LocalSwapPrompt provides { _, _, _, _ -> }) {
+                NightmareTheme(darkTheme = true) {
+                    androidx.compose.foundation.layout.Column {
+                        NodeInspectorBody(
+                            nodeId = node.id, node = node, type = com.abrah.nightmare.NODE_TYPES[node.type],
+                            onSetParam = { _, _, _ -> }, onDelete = {}, onReset = {}, onEnhance = { _, _, _, _, _ -> },
+                            enhancePicture = EnhancePicture(PromptScene.INPAINT, "img-1", null, swaps = can),
+                        )
+                    }
+                }
+            }
+        }
+        rule.onNodeWithContentDescription(text(R.string.enhance_action)).assertDoesNotExist()
+        rule.runOnIdle { can = true }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(text(R.string.enhance_action)).assertExists()
+    }
+
+    /** ⭐ A second picture picked in the window goes with the swap, and the answer says whose look it is; no raw answer is shown on the way. */
+    @Test
+    fun aSecondPictureGoesWithTheSwap() {
+        val seconds = swapFromAPicture("replace her with the girl in this picture")
+        swapOnce()
+        rule.waitForIdle()
+        pickSecond()
         shot("prompt-window-swap-second")
         tap(R.string.enhance_write)
         assertEquals("one swap, with the picture: $seconds", 1, seconds.filterNotNull().size)
