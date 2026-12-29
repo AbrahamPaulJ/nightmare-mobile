@@ -157,8 +157,10 @@ class SidewaysTest {
         assertTrue("$before to ${picture()}", picture().width > before.width * 1.2f)
     }
 
+    private var tab by androidx.compose.runtime.mutableStateOf(LibraryTab.FLOWS)
+
     private fun flows() = show {
-        LibraryScreen(tab = LibraryTab.FLOWS, onTab = {}, showTabs = false, models = {}, flows = {
+        LibraryScreen(tab = tab, onTab = { tab = it }, showTabs = false, models = {}, flows = {
             WorkflowsScreen(recipes = RECIPES.take(3), saved = emptyList(), error = null, onOpenRecipe = {}, onOpenSaved = {}, onDeleteSaved = {})
         })
     }
@@ -170,7 +172,16 @@ class SidewaysTest {
     fun theHeadsShareOneLine() {
         flows()
         assertEquals(top(R.string.nav_models), top(R.string.flows_recommended), 2f)
-        assertTrue(rule.onNodeWithText(text(R.string.nav_models)).fetchSemanticsNode().boundsInRoot.height >= 48f)
+        // ⭐ The card is drawn 40dp high (the user, 2026-12-30) and a finger still has 48: a tap 3dp over it and one 3dp under it open Models.
+        val card = rule.onNodeWithText(text(R.string.nav_models)).fetchSemanticsNode().boundsInRoot
+        assertTrue("the card at $card", card.height >= 40f)
+        for (y in listOf(card.top - 3f, card.bottom + 3f)) {
+            rule.runOnIdle { tab = LibraryTab.FLOWS }
+            rule.waitForIdle()
+            rule.onRoot().performTouchInput { click(Offset(card.center.x, y)) }
+            rule.waitForIdle()
+            assertEquals("a tap at $y beside $card", LibraryTab.MODELS, tab)
+        }
     }
 
     @Test @Config(qualifiers = "w360dp-h780dp-mdpi")
