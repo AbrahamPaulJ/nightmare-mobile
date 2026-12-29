@@ -80,6 +80,11 @@ jobs:
             NM_ANIMA_LLLITE=/tmp/both.safetensors /tmp/up/t /tmp/u $B 256 384 $S0 $S1 2>err.txt || { tail -5 err.txt; exit 1; }
             python3 "$T/reference.py" check /tmp/u $B 256 384 $S0 $S1 "$WORK/scene.safetensors" "$WORK/pose.safetensors"
           done <<< $'0 1 1\n27 0.7 1.5\n13 0 1.5\n5 1 0'
+          python3 "$T/pack.py" /tmp/alone.safetensors --pose "$WORK/pose.safetensors"  # a file of the pose net alone
+          for B in 0 13 27; do echo "== the pose net's own file, block $B"
+            NM_ANIMA_LLLITE=/tmp/alone.safetensors /tmp/up/t /tmp/u $B 256 384 0 1.5 2>err.txt || { tail -5 err.txt; exit 1; }
+            python3 "$T/reference.py" check /tmp/u $B 256 384 0 1.5 "$WORK/scene.safetensors" "$WORK/pose.safetensors"
+          done
           for i in $(seq 20); do NM_ANIMA_LLLITE=/tmp/both.safetensors /tmp/up/t /tmp/u 0 256 384 1 1 > /dev/null 2>&1; done; echo 'read 20 times'  # its files load with threads
 
   call:
@@ -109,7 +114,18 @@ jobs:
             "x.ppm $J scene=1 fails=mask" "x.ppm $J control=small.ppm strength=1 fails=dimensions" "plain3.ppm $J"
           grep -a 'lllite' new.log | cut -c1-170 | sort | uniq -c | head
           NM_ANIMA_LLLITE=$WORK/zero.nm.safetensors go nought new "n-pose.ppm $J $B" "n-both.ppm $J $I $B scene=1"
+          python3 "$TT/pack.py" alone.nm.safetensors --pose pose.safetensors
+          NM_ANIMA_LLLITE=$WORK/alone.nm.safetensors go alone new "a-plain.ppm $J" "a-mask.ppm $J $I" "a-pose.ppm $J $B" "x.ppm $J $I $B scene=1 fails=" "a-pose2.ppm $J $B" "a-plain2.ppm $J"
+          grep -a 'lllite' alone.log | cut -c1-170 | sort | uniq -c | head; ls -l *.nm.safetensors
           S="$TT/same.py"; R=0
+          python3 $S o-plain.ppm a-plain.ppm a-plain2.ppm -a-pose.ppm || R=1
+          python3 $S o-mask.ppm a-mask.ppm || R=1
+          python3 $S a-pose.ppm a-pose2.ppm || R=1
+          python3 -c "
+          import numpy as np; from PIL import Image
+          r = lambda p: np.asarray(Image.open(p).convert('RGB')).astype(float)
+          d, e = np.abs(r('a-pose.ppm') - r('pose.ppm')).mean(), np.abs(r('pose.ppm') - r('o-plain.ppm')).mean()
+          print(f'the pose net from its own file against from the file of both: {d:.3f} of 255 (the net itself moves the picture by {e:.1f})'); assert d < e / 10" || R=1
           python3 $S o-plain.ppm b-plain.ppm plain.ppm plain2.ppm plain3.ppm zero.ppm n-pose.ppm -pose.ppm -half.ppm -late.ppm || R=1
           python3 $S o-mask.ppm b-mask.ppm mask.ppm mask2.ppm n-both.ppm -both.ppm -r-scene.ppm -short.ppm || R=1
           python3 $S both.ppm both2.ppm -r-scene.ppm -short.ppm || R=1
