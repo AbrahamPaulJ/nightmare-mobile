@@ -285,7 +285,7 @@ const val ELITE_LABEL = "8 Elite"
  */
 const val V73_FP16_LABEL = "8 Gen 2, 7+ Gen 3, 8 Gen 3+"
 
-/** ⭐ ...and one the 8 Gen 2 takes and no other chip of its generation ([com.abrah.nightmare.Build.gen2Too]). ⚠ Short: every phone reads it, and "8 Gen 2, 8 Gen 3+" squeezed "Not installed" on a 360 dp card. A chip it counts in but that cannot run the model says so on the card. */
+/** ⭐ ...and one the 8 Gen 2 takes and no other chip of its generation ([com.abrah.nightmare.Build.gen2Too]). ⚠ Short: every phone reads it, and "8 Gen 2, 8 Gen 3+" squeezed "Not installed" on a 360 dp card. */
 const val GEN2_LABEL = "8 Gen 2+"
 
 /**
@@ -325,7 +325,8 @@ internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DevicePro
     // ⚠ "8s Gen 3+" only when no build opens v73 to every chip: SD 1.5 Swap has one, and its 8s build is not for the 8s Gen 3.
     else if (spec.builds.any { it.noFp16RunsOn(caps) } && spec.builds.none { it.minArch <= ModelCatalog.DIT_V73_MIN_ARCH }) S_CHIPS_LABEL
     else if (spec.closedOnSChip(caps)) V73_FP16_LABEL
-    else if (spec.builds.any { it.gen2Too }) GEN2_LABEL
+    // ⚠ Not on another chip of that generation: closed there, and "8 Gen 2+" would count it in (GitHub #226). It reads "8 Gen 3+".
+    else if (spec.builds.any { it.gen2Too } && (caps.gen2 || caps.arch != ModelCatalog.DIT_V73_MIN_ARCH)) GEN2_LABEL
     else if (caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && spec.builds.any { it.tier == ModelCatalog.TIER_SWAP_V73 } && spec.builds.none { it.runsOn(caps) })
         (if (spec.builds.any { it.tier == ModelCatalog.TIER_SDXL_4MB }) SDXL_V73_LABEL else SWAP_V73_LABEL)
     // ⭐ A card that stands for every mode: one mode with the route is enough (6 to 8 steps, for MOSS-Image SFT).

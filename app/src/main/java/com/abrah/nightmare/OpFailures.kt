@@ -146,17 +146,33 @@ private fun fatalShortfall(mine: List<String>): MatchResult? {
 }
 
 /**
+ * ⭐ Pure: the size to name when the engine refused this render for MEMORY ([fatalShortfall]; Abraham, 2026-12-29: offer every size, and
+ * say it), or null for no such refusal. [most] is the area measured to work under the chip's full budget [full] (GiB): named only where the
+ * run had that budget and asked for more, as the largest size of the same shape ([ModelCatalog.ditLargest]). A phone that maps less, or one that failed under [most], is told 1024x1024; at that size nothing is.
+ */
+internal fun sizeThatFits(w: Int, h: Int, most: Int, budget: String?, full: Double, log: Iterable<String>): Res? {
+    val lines = log.toList()
+    val short = fatalShortfall(lines.subList(lines.indexOfLast { it.contains("Req Rcvd") }.coerceAtLeast(0), lines.size)) ?: return null
+    if (short.groupValues[1].toDouble() <= short.groupValues[2].toDouble()) return null
+    val asked = w.toLong() * h
+    if (asked > most && (budget?.toDoubleOrNull() ?: 0.0) >= full) return ModelCatalog.ditLargest(w, h, most)
+    return Res(1024, 1024).takeIf { asked > 1024 * 1024 }
+}
+
+/**
  * ⚠ Carries the backend's own words. Its error bodies name the real problem.
  * ⭐ [message] is what a person reads; [toString], which leads the error report's stack, keeps the op, the status and the body as it came.
  */
-class OpFailure(private val op: String, val code: Int, val body: String) : RuntimeException(opFailureMessage(op, code, body)) {
+class OpFailure(private val op: String, val code: Int, val body: String, tooLarge: () -> String? = { null }) :
+    RuntimeException(opFailureMessage(op, code, body, tooLarge)) {
     override fun toString(): String = "OpFailure: $op failed http $code. ${body.ifBlank { "(empty body)" }}"
 }
 
 /** ⭐ The engine's own sentence stands alone; anything else keeps the op and the status in front of it. */
-internal fun opFailureMessage(op: String, code: Int, body: String): String {
-    val why = explainOpFailure(code, body)
-    return if (why == engineSays(body)) why.take(300) else "$op failed http $code. ${why.take(200)}"
+internal fun opFailureMessage(op: String, code: Int, body: String, tooLarge: () -> String? = { null }): String {
+    var large: String? = null
+    val why = explainOpFailure(code, body) { tooLarge().also { large = it } }
+    return if (why == large || why == engineSays(body)) why.take(300) else "$op failed http $code. ${why.take(200)}"
 }
 
 /**
@@ -200,7 +216,7 @@ internal fun engineSilent(code: Int, body: String): Boolean = code == -1 && body
  * offered as the first thing to try and not stated as the reason. When the
  * engine left a real error, that error leads.
  */
-internal fun explainOpFailure(code: Int, raw: String): String {
+internal fun explainOpFailure(code: Int, raw: String, tooLarge: () -> String? = { null }): String {
     // ⚠ Never blank: an answer without a word would leave the person an error with nothing after the colon.
     val body = engineSays(raw) ?: raw.ifBlank { "The image engine gave no reason" }
     fp16Refused(body, BackendProcess.newestLaunch())?.let { return it }
@@ -211,6 +227,8 @@ internal fun explainOpFailure(code: Int, raw: String): String {
         learn = BackendProcess::learnDitMapLimit, strike = BackendProcess::workingBufferStrike,
         afterAbnormalEnd = BackendProcess::restartCleanInstead,
     )?.let { return it }
+    // ⚠ After [npuSpaceRefused]: a budget this phone had learned too low is lifted first, and only what no budget of its chip holds is the size.
+    if ("DiT generation failed" in body) tooLarge()?.let { return it }
     if (code != -1) return body
     // ⚠⚠ A backend that just died is still "running" for a few ms after its
     // socket closed ([BackendProcess.awaitExit]); deciding at that instant is

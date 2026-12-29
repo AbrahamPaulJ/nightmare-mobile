@@ -58,7 +58,9 @@ class Gen2KreaFiboTest {
             for (c in otherV73) {
                 assertNull("${m.id} on ${c.soc}", m.buildFor(c))
                 assertFalse(m.v73ExperimentalOn(c))
+                assertEquals("${c.soc} is not counted in", "8 Gen 3+", modelChipLabel(m, c))
             }
+            for (c in listOf(caps("SM8650", 75), caps("SM8750", 79))) assertEquals(c.soc, GEN2_LABEL, modelChipLabel(m, c))
             assertEquals(Refusal(R.string.not_on_chip, listOf("7+ Gen 3")), cardLine(ModelRow(m, null, false, false), otherV73[0]))
             assertNull("8 GB", m.buildFor(caps("SM8550", gb = 7)))
             assertTrue("8 GB is told the RAM", m.ramNeeded(caps("SM8550", gb = 7)) > 0)
@@ -210,5 +212,75 @@ class Gen2KreaFiboTest {
         assertEquals(com.abrah.nightmare.canvas.Refusal(R.string.needs_ram_gb, listOf(12)), com.abrah.nightmare.canvas.flowRefusal(edit, eight, eight.soc))
         assertEquals(GEN2_LABEL, flowChipLabel(edit, eight))
         for (c in otherV73) assertEquals(c.soc, R.string.flow_unsupported, com.abrah.nightmare.canvas.flowRefusal(edit, c, c.soc).res)
+    }
+
+    /** What the engine wrote on the S25 held to v73 at 1280x1280 (2026-12-29), with the app's own marks: one block over the budget. */
+    private fun refusal(need: Double, had: Double) = listOf(
+        "Req Rcvd: P:[prompt removed] NP:[prompt removed] S:8 CFG:1",
+        " 4000.1ms [ ERROR ] [dit] model_manager.cpp:1851 - model manager cannot make enough memory available on HTP0: " +
+            "need $need MB device / $need MB budget, available 17592186044416.00 MB device / $had MB budget",
+        " 4000.2ms [ ERROR ] [dit] ggml_runner.cpp:883  - krea2 segment 1/29 (krea2.blocks.0) failed during weight preparation",
+    )
+
+    /** ⭐ The size is named by the engine's refusal, never by the size alone, and never one that would fail as well. */
+    @Test
+    fun aRefusalForMemoryNamesTheSizeThatFits() {
+        val most = 1216 * 1216
+        val short = refusal(2177.73, 2048.0)
+        assertEquals(Res(1216, 1216), sizeThatFits(1280, 1280, most, "2.0", 2.0, short))
+        assertEquals("the picture's own shape", Res(1408, 1024), sizeThatFits(2048, 1536, most, "2.0", 2.0, short))
+        assertEquals("upright", Res(1024, 1408), sizeThatFits(1536, 2048, most, "2.0", 2.0, short))
+        assertEquals("wide", Res(1600, 896), sizeThatFits(2048, 1152, most, "2.0", 2.0, short))
+        assertEquals("a phone that maps less", Res(1024, 1024), sizeThatFits(1280, 1280, most, "1.75", 2.0, short))
+        assertEquals("it failed under the measured size", Res(1024, 1024), sizeThatFits(1152, 1152, most, "2.0", 2.0, short))
+        assertNull("nothing smaller to name", sizeThatFits(1024, 1024, most, "2.0", 2.0, short))
+        assertNull("another failure", sizeThatFits(2048, 2048, most, "2.0", 2.0, short.take(1)))
+        assertNull("nothing was short", sizeThatFits(2048, 2048, most, "2.0", 2.0, refusal(1500.0, 2048.0)))
+        assertNull("a refusal of the run before", sizeThatFits(2048, 2048, most, "2.0", 2.0, short + short.take(1)))
+        for (c in otherV73 + caps("SM8650", 75)) assertNull(c.soc, ModelCatalog.gen2LargestMeasured(krea.id, c))
+        assertNull("an import", ModelCatalog.gen2LargestMeasured("my_fibo_import", gen2))
+    }
+
+    /** ⭐ The whole way: Run ends with that sentence alone, and the engine's words are in what the report takes. */
+    @Test
+    fun runSaysTheSizeIsTooLarge() {
+        val body = """{"error":{"message":"Server Err: DiT generation failed: generate_image failed","type":"server_error"}}"""
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val host = object : OpHost by WholeRenderHost() {
+            override suspend fun generate(
+                prompt: String, negative: String, steps: Int, cfg: Double, seed: Int, width: Int, height: Int, imagePng: ByteArray?, denoise: Double,
+                maskPng: ByteArray?, referencePngs: List<ByteArray>, loras: List<Pair<String, Double>>, onProgress: (Ops.Progress) -> Unit,
+                scheduler: String?, control: DepthControl?,
+            ): Ops.Result<Ops.Decoded> = Ops.Result.Err(500, body)
+        }
+        fun said(model: ModelSpec, type: SdSampler, w: Int, h: Int, budget: String, log: List<String>): String = kotlinx.coroutines.runBlocking {
+            BackendProcess.output.clear()
+            log.forEach { BackendProcess.output.addFirst(it) }
+            BackendProcess.launchedForTest(null, model.id, budget)
+            Executor(host, android = app, types = NODE_TYPES + SdSampler.HELD.associateBy { it.name }).run(Graph(listOf(
+                Node("prompt", "core.prompt", mapOf("prompt" to "a bakery", "negative" to "")),
+                Node("s", type.name, mapOf("model" to model.id, "width" to "$w", "height" to "$h", "steps" to "4", "seed" to "1"), mapOf("prompt" to Source("prompt"))),
+            ))).error!!
+        }
+        try {
+            DeviceProbe.measuredForTest(gen2)
+            val short = refusal(4955.0, 2048.0)
+            for ((m, t) in listOf(krea to SdSampler.KREA2, fibo to SdSampler.FIBO2)) {
+                val fits = ModelCatalog.ditLargest(2048, 1536, ModelCatalog.gen2LargestMeasured(m.id)!!)
+                val e = said(m, t, 2048, 1536, "2.0", short)
+                assertTrue("${m.id}: $e", app.getString(R.string.dit_too_large_try, 2048, 1536, fits.width, fits.height) in e)
+                assertFalse("the engine's words are not what a person reads", "DiT generation failed" in e)
+                assertTrue(app.getString(R.string.dit_too_large_try, 2048, 2048, 1024, 1024) in said(m, t, 2048, 2048, "1.75", short))
+                assertTrue("another failure keeps its words", "generate_image failed" in said(m, t, 2048, 2048, "2.0", short.take(1)))
+            }
+            DeviceProbe.measuredForTest(caps("SM8650", 75))
+            assertTrue("the 8 Gen 3 as before", "DiT generation failed" in said(krea, SdSampler.KREA2, 2048, 2048, "2.75", short))
+            val kept = OpFailure("generate", 500, body) { "the size" }
+            assertEquals("the size", kept.message)
+            assertTrue("the report keeps the engine's words: $kept", "DiT generation failed: generate_image failed" in kept.stackTraceToString())
+        } finally {
+            BackendProcess.output.clear()
+            BackendProcess.launchedForTest(null, null, null)
+        }
     }
 }

@@ -2349,6 +2349,14 @@ class SdSampler(
         return InpaintPixels.lumaAlpha(bmp)
     }
 
+    /** ⭐ What a person reads when the engine refused this size for memory on an 8 Gen 2 ([sizeThatFits]); the engine's words stay in the report. */
+    private fun tooLargeHere(ctx: NodeCtx, modelId: String, w: Int, h: Int): String? {
+        val android = ctx.android ?: return null
+        val most = ModelCatalog.gen2LargestMeasured(modelId) ?: return null
+        val fits = sizeThatFits(w, h, most, BackendProcess.launchedDitBudget, 2.0, BackendProcess.newestLaunch()) ?: return null
+        return android.getString(R.string.dit_too_large_try, w, h, fits.width, fits.height)
+    }
+
     /** ⚠ Stops an edit over what this phone's chip takes of [modelId] ([ModelCatalog.gen2EditMaxPixels]), with the most it takes. */
     private fun refuseBigEdit(ctx: NodeCtx, modelId: String, w: Int, h: Int) {
         val most = ModelCatalog.gen2EditMaxPixels(modelId) ?: return
@@ -2400,7 +2408,7 @@ class SdSampler(
         warnPartialLoras(ctx, p[LORAS])
         val out = when (r) {
             is Ops.Result.Ok -> r.value.also { finishedEarly(ctx, it) }
-            is Ops.Result.Err -> throw OpFailure("generate", r.code, r.body)
+            is Ops.Result.Err -> throw OpFailure("generate", r.code, r.body) { tooLargeHere(ctx, p["model"].orEmpty(), w, h) }
         }
         return out.picture()
             ?: throw IllegalStateException("node \"${node.id}\": the engine's picture would not decode")
@@ -2923,7 +2931,7 @@ class SdSampler(
         )
         val out = when (r) {
             is Ops.Result.Ok -> r.value.also { finishedEarly(ctx, it) }
-            is Ops.Result.Err -> throw OpFailure("generate", r.code, r.body)
+            is Ops.Result.Err -> throw OpFailure("generate", r.code, r.body) { tooLargeHere(ctx, p["model"].orEmpty(), rw, rh) }
         }
         val t0 = System.nanoTime()
         val decoded = out.picture()

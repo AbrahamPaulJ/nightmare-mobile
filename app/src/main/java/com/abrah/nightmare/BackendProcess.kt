@@ -2089,7 +2089,8 @@ object BackendProcess {
 
     /** ⭐ This launch's `DIT_MAX_VRAM`, or null: what [learnDitMapLimit] lowers. */
     @Volatile
-    private var launchedDitBudget: String? = null
+    internal var launchedDitBudget: String? = null
+        private set
 
     /** ⭐ This launch's model: a budget is learned and lifted per model (GitHub #144). Kept after the process dies. */
     @Volatile

@@ -182,6 +182,17 @@ object ModelCatalog {
     fun gen2EditMaxPixels(modelId: String, caps: DeviceProbe.Caps = DeviceProbe.caps()): Int? =
         if (caps.gen2 && modelId == "fibo2_edit_turbo") 1024 * 1024 else null
 
+    /**
+     * ⭐ The largest area that RENDERED on the S25 held to an 8 Gen 2 (v73, 2.0 GiB, 2026-12-29), for the message of a run the engine refused
+     * ([sizeThatFits]); no limit: every size stays offered (Abraham). Krea 2: 1216x1216, where 1280x1280 asked for 2,178 of 2,048 MB. Fibo from a prompt: 1344x1344, where 1536x1536 did not fit.
+     */
+    fun gen2LargestMeasured(modelId: String, caps: DeviceProbe.Caps = DeviceProbe.caps()): Int? =
+        if (!caps.gen2) null else when (modelId) {
+            "krea2_turbo" -> 1216 * 1216
+            "fibo2_edit_turbo" -> 1344 * 1344
+            else -> null
+        }
+
     /** ⭐ [gen2EditMaxPixels] for [node] as it is wired: null while it reads no picture. An area, not a side: memory grows with the pixels. */
     fun editMaxPixels(node: Node): Int? = gen2EditMaxPixels(node.params["model"].orEmpty())
         ?.takeIf { node.type in INPAINT_TYPES || (listOf("image", "reference") + SdSampler.EXTRA_REFS).any { node.inputs[it] != null } }
@@ -302,6 +313,18 @@ object ModelCatalog {
             .filter { err(it) <= best + 1e-4 }
             .minByOrNull { kotlin.math.abs(it.width.toDouble() * it.height - area) }
             ?: around
+    }
+
+    /**
+     * ⭐ The largest size on the grid in the shape of [w]x[h] with at most [most] pixels, for a message that names one: 2048x1536 under 1216x1216
+     * is 1408x1024. ⚠ Not [ditFit], which puts the exact ratio first and gives 1280x960 there: up to 4% off the shape is the same shape to the eye.
+     */
+    fun ditLargest(w: Int, h: Int, most: Int): Res {
+        val want = kotlin.math.ln(w.toDouble() / h)
+        val grid = DIT_MIN..DIT_MAX step DIT_STEP
+        return grid.flatMap { a -> grid.map { b -> Res(a, b) } }
+            .filter { it.width.toLong() * it.height <= most && kotlin.math.abs(kotlin.math.ln(it.width.toDouble() / it.height) - want) <= 0.04 }
+            .maxByOrNull { it.width.toLong() * it.height } ?: ditFit(w.toFloat() / h, Res(w, h), most)
     }
 
     /** ⭐ What the backend checks for in a DiT package dir (`main.cpp`) — plus the tokenizer it loads for every type. */

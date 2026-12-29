@@ -1829,6 +1829,7 @@
 <string name="chip_temps_hint">RAM の行には、バッテリーの代わりに CPU、GPU、NPU（それぞれ最も熱いセンサー）が表示されます。発熱の警告は引き続きバッテリーに従います。</string>
 <string name="dit_area_too_big">%1$dx%2$d は、このモデルが端末でレンダリングできる大きさを超えています。形は自由ですが、合計 %3$dx%4$d ピクセル以内にしてください：3840x2160（4K）なら収まります。</string>
 <string name="dit_edit_too_big_chip">%1$dx%2$d の編集は、このモデルが %5$s で処理できる大きさを超えています。形は自由ですが、合計 %3$dx%4$d ピクセル以内にしてください。</string>
+<string name="dit_too_large_try">%1$dx%2$d は、このスマホの NPU でこのモデルを動かすには大きすぎます。%3$dx%4$d 以下を試してください。</string>
     <string name="full_log">ログ全体</string>
     <string name="filter_title">コンテンツフィルター</string>
     <string name="filter_switch">ヌードをフィルター</string>

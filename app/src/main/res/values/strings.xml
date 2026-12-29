@@ -1848,6 +1848,7 @@
     <string name="chip_temps_hint">The RAM line shows the CPU, GPU and NPU (the hottest sensor of each) instead of the battery. The heat warnings still follow the battery.</string>
     <string name="dit_area_too_big">%1$dx%2$d is more than this model can render on a phone. Keep it to %3$dx%4$d pixels or fewer, in any shape: 3840x2160 (4K) fits.</string>
     <string name="dit_edit_too_big_chip">An edit at %1$dx%2$d is more than this model takes on the %5$s. Keep it to %3$dx%4$d pixels or fewer, in any shape.</string>
+    <string name="dit_too_large_try">%1$dx%2$d is too large for this model on this phone\'s NPU. Try %3$dx%4$d or smaller.</string>
     <string name="full_log">Full log</string>
     <string name="filter_title">Content filter</string>
     <string name="filter_switch">Filter nudity</string>
