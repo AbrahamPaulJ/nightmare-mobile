@@ -788,6 +788,32 @@ class AgentCanvasTest {
         assertTrue(call("set_params", """{"params":{"$out":{"brightness":-0.5}}}""").ok)
     }
 
+    /** ⭐ One unwanted setting named at a time cost a reply each: "steps", then "cfg", then "scheduler". */
+    @Test
+    fun everyUnwantedSettingIsNamedAtOnce() {
+        opened("t2v")
+        val g = vm.canvas.workflow.graph
+        val types = com.abrah.nightmare.NODE_TYPES
+        val video = g.nodes.first { it.type in com.abrah.nightmare.WAN_TYPES }
+        // In the order the app reads them.
+        val lacking = com.abrah.nightmare.api.RunRequest.KNOBS.filter { it in setOf("steps", "cfg", "denoise", "subseed") }.filter { k -> g.nodes.none { n -> types[n.type]?.widgets?.any { it.name == k } == true } }
+        assertTrue("$lacking", lacking.size > 1)
+        val names = lacking.joinToString(", ") { "\"$it\"" }
+        // The one that fits is not said to be wrong, and nothing of the call is kept.
+        val args = JSONObject().put("prompt", "waves").put("seed", 5).apply { lacking.forEach { put(it, 1) } }
+        assertEquals("no sampler in this flow takes $names. Nothing in this flow has $names: leave them out", refusedSet(args.toString()))
+        assertEquals(
+            "no sampler in this flow takes \"steps\", \"seconds\", \"aspect\". Nothing in this flow has \"steps\": leave it out. " +
+                "Send \"width\" and \"height\" in place of \"aspect\". Send \"params\": {\"${video.id}\": {\"seconds\": …}}",
+            com.abrah.nightmare.api.nobodyTakes(g, types, listOf("steps", "seconds", "aspect")),
+        )
+        val own = JSONObject().put("seed", 5).apply { lacking.forEach { put(it, 1) } }
+        refusedSet(JSONObject().put("params", JSONObject().put(video.id, own)).toString()).let { said ->
+            val named = said.substringAfter("has no ").substringBefore(". It has ")
+            assertEquals(said, lacking.toSet(), named.split(", ").map { it.trim('"') }.toSet())
+        }
+    }
+
     /** ⭐ A refusal without a way out was sent again, up to ten times. */
     @Test
     fun aShortcutNothingTakesIsToBeLeftOut() {

@@ -124,23 +124,30 @@ fun applyOverrides(
         req.prompt?.let { g = g.withParam(n.id, "prompt", it) }
         req.negative?.let { g = g.withParam(n.id, "negative", it) }
     }
+    val nobody = mutableListOf<String>()
     for ((k, v) in req.knobs) {
         // ⭐ The video nodes only in a flow with NO picture sampler: in one with both, a setting the picture sampler lacks never lands on
         // the clip's node ("loras" beside an SD 1.5 one did).
         val among = if (g.nodes.any { it.type in IMAGE_SAMPLER_TYPES }) IMAGE_SAMPLER_TYPES else SAMPLER_TYPES
         val takers = g.nodes.filter { n -> n.type in among && types[n.type]?.widgets?.any { it.name == k } == true }
         val sizes = if (k == "aspect") shapedSizes(g, types, req, v) else emptyMap()
-        if (takers.isEmpty() && sizes.isEmpty()) throw ApiError(400, "no sampler in this flow takes \"$k\"" + instead(g, types, k))
+        if (takers.isEmpty() && sizes.isEmpty()) {
+            nobody += k
+            continue
+        }
         if (k == com.abrah.nightmare.SdSampler.LORAS && v.isNotBlank()) takers.firstOrNull { WanVideoNode.lorasUnread(it) }?.let {
             throw ApiError(400, "node \"${it.id}\": this video model takes no LoRA on this phone")
         }
         for ((id, size) in sizes) g = g.withParams(id, mapOf("width" to size.width.toString(), "height" to size.height.toString()))
         for (n in takers) g = g.withParam(n.id, k, checked(types.getValue(n.type), n.id, k, v))
     }
+    if (nobody.isNotEmpty()) throw ApiError(400, nobodyTakes(g, types, nobody))
     if ("width" in req.knobs || "height" in req.knobs) videoSizeRefusal(g)?.let { throw ApiError(400, it) }
     for ((id, p) in req.params) {
         val n = g.byId[id] ?: throw ApiError(400, "params: no node \"$id\" in this flow")
         val t = types[n.type] ?: throw ApiError(400, "params: node \"$id\" has an unknown type ${n.type}")
+        val unknown = p.keys.filter { k -> t.widgets.none { it.name == k } }
+        if (unknown.isNotEmpty()) throw ApiError(400, "node \"$id\" (${t.name}) has no ${quotedAll(unknown)}. It has ${t.widgets.joinToString { it.name }}")
         val set = p.mapValues { (k, v) -> checked(t, id, k, v) }
         g = g.withParams(id, if (n.type == MediaOutputNode.name) coloursOn(g, n, types, set) else set)
     }
@@ -175,15 +182,30 @@ private fun coloursOn(g: Graph, n: Node, types: Map<String, NodeType>, set: Map<
     return set + MediaOutputNode.withColourSwitch(moved)
 }
 
-/** ⭐ What to send in place of a shortcut nothing here takes: a caller told only "no" tried the same again. */
-private fun instead(g: Graph, types: Map<String, NodeType>, k: String): String {
+/**
+ * ⭐ The refusal of the shortcuts [ks] no sampler here takes: all of them in one, and what to send in their place. ⚠ One at a time, a model
+ * took one out and sent the rest again, a reply for each; told only "no", it sent the same again.
+ */
+internal fun nobodyTakes(g: Graph, types: Map<String, NodeType>, ks: List<String>): String {
     fun has(name: String, among: Set<String>? = null) =
         g.nodes.firstOrNull { n -> (among == null || n.type in among) && types[n.type]?.widgets?.any { it.name == name } == true }
-    // ⚠ With no way out named, a model sent "steps" to a video flow ten times.
-    val none = ". Nothing in this flow has it: leave \"$k\" out"
-    if (k == "aspect") return if (has("width", SAMPLER_TYPES) != null) ". Send \"width\" and \"height\"" else none
-    return has(k)?.let { ". Send \"params\": {\"${it.id}\": {\"$k\": …}}" } ?: none
+    val bySize = "aspect" in ks && has("width", SAMPLER_TYPES) != null
+    val homes = ks.filter { it != "aspect" }.mapNotNull { k -> has(k)?.let { it.id to k } }.groupBy({ it.first }, { it.second })
+    val nowhere = ks.filter { k -> if (k == "aspect") !bySize else homes.values.none { k in it } }
+    return listOfNotNull(
+        "no sampler in this flow takes ${quotedAll(ks)}",
+        nowhere.takeIf { it.isNotEmpty() }?.let {
+            if (ks.size == 1) "Nothing in this flow has it: leave ${quotedAll(it)} out"
+            else "Nothing in this flow has ${quotedAll(it)}: leave ${if (it.size == 1) "it" else "them"} out"
+        },
+        "Send \"width\" and \"height\"".takeIf { bySize }?.plus(if (ks.size > 1) " in place of \"aspect\"" else ""),
+        homes.takeIf { it.isNotEmpty() }?.entries?.joinToString(", ", "Send \"params\": {", "}") { (id, all) ->
+            "\"$id\": {${all.joinToString(", ") { "\"$it\": …" }}}"
+        },
+    ).joinToString(". ")
 }
+
+private fun quotedAll(names: Collection<String>) = names.joinToString(", ") { "\"$it\"" }
 
 /**
  * ⭐ Settings sent in `params` without their node ({"brightness": -0.5}, {"generate.width": 1216}): what to send instead, with the node of
@@ -317,8 +339,7 @@ internal fun apiRange(t: NodeType, w: Widget): Pair<Double?, Double?> {
 
 /** [v] for widget [k] of [t], or a 400 naming what is wrong. */
 private fun checked(t: NodeType, id: String, k: String, v: String): String {
-    val w: Widget = t.widgets.firstOrNull { it.name == k }
-        ?: throw ApiError(400, "node \"$id\" (${t.name}) has no \"$k\". It has ${t.widgets.joinToString { it.name }}")
+    val w: Widget = t.widgets.first { it.name == k }
     w.options?.let { opts ->
         // ⚠ `aspect` and `loras` carry free text the chips only suggest; the rest are closed lists.
         if (k != "aspect" && k != "loras" && opts.isNotEmpty() && v !in opts) {
