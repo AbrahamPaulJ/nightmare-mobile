@@ -382,6 +382,123 @@ class PhoneChatTest {
         assertEquals(ChatItem.Error(app.getString(R.string.chat_phone_cut)), told.last())
     }
 
+    // ---- the harness's `chat_probe` ----
+
+    @Test
+    fun theProbeReadsItsArgumentAndItsRequests() {
+        assertEquals(ChatProbe.Job("/a/b.json", 0), ChatProbe.job("/a/b.json"))
+        assertEquals(ChatProbe.Job("/a/b.json", 3895), ChatProbe.job(" /a/b.json | 3895 "))
+        for (bad in listOf(null, "", "|100", "/a|x", "/a|-1", "/a|1|2")) assertNull("$bad", ChatProbe.job(bad))
+        val go = """{"role":"user","content":"go"}"""
+        val said = """{"role":"assistant","content":"ok"}"""
+        assertEquals(listOf(1, 3), ChatProbe.requests("[[$go],[$go,$said,$go]]")!!.map { it.length() })
+        for (bad in listOf("", "{}", "[]", "[[]]", "[$go]", "[[$go,$said]]", """[[{"role":"system","content":"x"},$go]]""")) assertNull(bad, ChatProbe.requests(bad))
+    }
+
+    private val said = CopyOnWriteArrayList<String>()
+
+    private fun probe(needMb: Long, vararg asks: String): Pair<kotlinx.coroutines.Job, () -> Result<Unit>?> {
+        said.clear()
+        shadowOf(app.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager)
+            .setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { availMem = 6000L shl 20 })
+        // ⚠ No process yet: the probe ends the one there and waits for it, and nothing here ends a stand-in.
+        vlmProcess(app, null)
+        val requests = asks.map { JSONArray().put(JSONObject().put("role", "user").put("content", it)) }
+        val op = kotlinx.coroutines.Job()
+        return op to later {
+            runBlocking { kotlinx.coroutines.withContext(op) { ChatProbe.run(app, ChatProbe.Job("", needMb), requests, { it() to (5000L shl 20) }) { t, _ -> said += t } } }
+        }
+    }
+
+    /** ⭐ What it times is the Chat's own question: the whole instruction, every tool, the Chat's context and reply length. */
+    @Test
+    fun theProbeAsksAsTheChatDoes() {
+        val seen = CopyOnWriteArrayList<android.os.Bundle>()
+        service { d, _ -> seen += d; "Yes.\n\n<tool_call>\n<function=get_canvas>\n</function>\n</tool_call>" }
+        done("both answered", probe(6000, "a cat", "darker").second).getOrThrow()
+        assertEquals(listOf("a cat", "darker"), seen.map { it.getString(VlmService.K_USER) })
+        for (d in seen) {
+            val system = d.getString(VlmService.K_SYSTEM)!!
+            val instruction = AgentTools.systemPrompt(app.resources.configuration.locales[0].displayLanguage)
+            val asked = JSONArray().put(JSONObject().put("role", "system").put("content", instruction)).put(JSONObject().put("role", "user").put("content", "a cat"))
+            assertEquals(QwenChat.render(asked, AgentTools.toolList()).system, system)
+            assertEquals(PhoneChatModel.CONTEXT, d.getInt(VlmService.K_CTX))
+            assertEquals(PhoneChatModel.REPLY_TOKENS, d.getInt(VlmService.K_MAX_TOKENS))
+        }
+        assertTrue("$said", said.any { it.startsWith("  chat 2 of 2 ") && "1 calls, 0 broken, lowest free 5000 MB" in it })
+        assertTrue("$said", said.any { "get_canvas" in it })
+        assertEquals("chat_probe: done", said.last())
+    }
+
+    /** ⭐ A call cut at the reply's limit is not counted as a good one, and a failed request does not end the series. */
+    @Test
+    fun theProbeSaysWhatBrokeAndGoesOn() {
+        service { d, _ ->
+            when (d.getString(VlmService.K_USER)) {
+                "cut" -> "<tool_call>\n<function=set_params>\n<parameter=prompt>\na cat on"
+                "fails" -> throw IllegalStateException("decode failed after 3 tokens")
+                else -> "Yes."
+            }
+        }
+        done("the series ends", probe(0, "cut", "fails", "good").second).getOrThrow()
+        assertTrue("$said", said.any { it.startsWith("  chat 1 of 3 ") && "1 calls, 1 broken" in it })
+        assertTrue("$said", said.any { "BROKEN" in it && "set_params" in it })
+        assertTrue("$said", said.any { it.startsWith("  chat 2 of 3 FAILED") && "decode failed" in it })
+        assertTrue("$said", said.any { it.startsWith("  chat 3 of 3 ") && "0 calls, 0 broken" in it })
+        assertEquals("chat_probe: done, 1 failed", said.last())
+    }
+
+    @Test
+    fun theProbeWantsTheAppToItself() {
+        val begun = CopyOnWriteArrayList<String>()
+        service { d, _ -> begun += d.getString(VlmService.K_USER)!!; assertTrue(com.abrah.nightmare.RunLock.tryAcquire("test")); "ok" }
+        try {
+            // A run that begins under the first answer: the second is not asked.
+            done("stopped", probe(0, "one", "two").second).getOrThrow()
+            assertEquals(listOf("one"), begun.toList())
+            assertTrue("$said", said.last().startsWith("chat_probe: stopped after 1 of 2") && "held by test" in said.last())
+            done("refused", probe(0, "three").second).getOrThrow()
+            assertEquals(listOf("one"), begun.toList())
+            assertTrue("$said", ChatProbe.BUSY in said.single())
+        } finally {
+            com.abrah.nightmare.RunLock.release("test")
+        }
+    }
+
+    @Test
+    fun theProbeLoadsNothingShortOfMemoryOrOnAPinnedRoute() {
+        service { _, _ -> throw AssertionError("asked") }
+        done("refused", probe(6001, "a cat").second).getOrThrow()
+        assertEquals(listOf("chat_probe: 6000 MB free, under 6001: not loaded"), said.toList())
+        VisionDescriber.pinRoute("one")
+        try {
+            done("refused", probe(0, "a cat").second).getOrThrow()
+            assertTrue("$said", "pinned" in said.single())
+        } finally {
+            VisionDescriber.pinRoute(null)
+        }
+    }
+
+    /** ⭐ `run_cancel`: the answer being written is stopped in the engine's process, and the next request is never asked. */
+    @Test
+    fun aCancelStopsTheProbe() {
+        val begun = CopyOnWriteArrayList<String>()
+        val heard = CountDownLatch(1)
+        service { d, part ->
+            begun += d.getString(VlmService.K_USER)!!
+            while (part("x")) Thread.sleep(10)
+            heard.countDown()
+            "x"
+        }
+        val (op, out) = probe(0, "one", "two")
+        until("the first is being written") { begun.isNotEmpty() }
+        op.cancel()
+        assertTrue(done("ended", out).exceptionOrNull() is CancellationException)
+        until("the engine heard the stop") { heard.count == 0L }
+        assertEquals(listOf("one"), begun.toList())
+        assertFalse("$said", said.any { "done" in it })
+    }
+
     @Test
     fun theDialogFollowsEnhanceNotTheChat() {
         val asks = Asks()

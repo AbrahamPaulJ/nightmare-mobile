@@ -59,77 +59,7 @@ class AgentTools(
     private val stopped: () -> Boolean = { false },
 ) : ToolBox {
 
-    override val specs: JSONArray = JSONArray()
-        .put(fn("list_models", "The checkpoints installed on this phone: id, family, native size, recommended steps / cfg / scheduler, features (lora, cn = ControlNet, ip = IP-Adapter).", JSONObject()))
-        .put(fn("list_flows", "The flows that can be opened: recipes (txt2img, img2img, inpaint, upscale, swap_t2i, swap_i2i, flux_edit, t2v, i2v) and saved flows (saved:<name>).", JSONObject()))
-        .put(fn("get_canvas", "The flow on the canvas now: its name, whether it has unsaved edits, and every node (id, type, wires, params, and the widgets it accepts with types, ranges and options). A value like ${PickedForAgent.PICTURE} means a file the person picked is set there; leave that param out when you change others. Call before editing.", JSONObject()))
-        .put(
-            fn(
-                "new_flow", "Replace the canvas with a recipe or a saved flow (the person is asked first if the canvas has unsaved edits). Optionally switch its model.",
-                props("flow" to str("A flow id from list_flows"), "model" to str("A model id from list_models")), listOf("flow"),
-            ),
-        )
-        .put(
-            fn(
-                "set_params",
-                "Change the canvas flow. Shortcuts go to the picture samplers, or without one to the video; 'params' sets any widget of a node by id; 'model' switches every sampler to that model with its recommended settings.",
-                props(
-                    "model" to str("A model id from list_models"),
-                    "prompt" to str("The positive prompt (every prompt node)"),
-                    "negative" to str("The negative prompt"),
-                    "seed" to JSONObject().put("type", "integer").put("description", "0 = random every run"),
-                    "steps" to JSONObject().put("type", "integer"),
-                    "cfg" to JSONObject().put("type", "number"),
-                    "denoise" to JSONObject().put("type", "number").put("description", "img2img strength, 0..1"),
-                    "scheduler" to str("One the sampler's widget lists"),
-                    "width" to JSONObject().put("type", "integer"),
-                    "height" to JSONObject().put("type", "integer"),
-                    "aspect" to str("e.g. 3:4, 16:9. Not SD 1.5 or video"),
-                    "loras" to str("Installed LoRA files: name.safetensors@0.8, other.safetensors"),
-                    "params" to JSONObject().put("type", "object").put("description", "{nodeId: {widget: value}}"),
-                    "input_images" to JSONObject().put("type", "object")
-                        .put("description", "Puts an earlier result, or a picture the person attached, into a core.image node of the flow. Key: that node's id in get_canvas. Value: a result's url, or attachment:N. E.g. {\"image\": \"attachment:1\"}"),
-                ),
-            ),
-        )
-        .put(
-            fn(
-                "add_node", "Add a node to the canvas; returns its id. Types: core.prompt, core.image, core.output, or a sampler type seen in get_canvas.",
-                props("type" to str("Node type"), "params" to JSONObject().put("type", "object").put("description", "{widget: value}")), listOf("type"),
-            ),
-        )
-        .put(
-            fn(
-                "connect", "Wire node 'from' (its output) into input 'port' of node 'to'. A node with several outputs gives the first that fits the port, or name one as node:output (a video node has video and last_frame).",
-                props("from" to str("Source node id, or node:output"), "to" to str("Target node id"), "port" to str("An input port of the target, e.g. prompt, image, media, control, reference")),
-                listOf("from", "to", "port"),
-            ),
-        )
-        .put(fn("disconnect", "Remove the wire into input 'port' of node 'to'.", props("to" to str("Node id"), "port" to str("Input port")), listOf("to", "port")))
-        .put(fn("remove_node", "Delete a node and its wires.", props("id" to str("Node id")), listOf("id")))
-        .put(fn("save_flow", "Save the canvas flow. Under the name given, else its own name, else a suggested one. The person is asked before another saved flow is replaced.", props("name" to str("Letters, digits, spaces, - and _"))))
-        .put(fn("run", "Press Run on the canvas and wait; the person watches the nodes and the log. Returns any error, the log's last lines and the result urls. Takes seconds (SD 1.5) to minutes (SDXL, FLUX.2, video).", JSONObject()))
-        .put(fn("list_loras", "The LoRA files installed on the phone with each one's note (its first line is the trigger words to put in the prompt). Use them in set_params 'loras'.", JSONObject()))
-        .put(
-            fn(
-                "search_loras", "Search LoRAs online (CivitAI, else Hugging Face) for the canvas model's family. Returns ids and versions for download_lora.",
-                props("query" to str("What to look for"), "source" to str("civitai or huggingface (default civitai)")), listOf("query"),
-            ),
-        )
-        .put(
-            fn(
-                "download_lora", "Download a LoRA found by search_loras onto the phone, and wait for it.",
-                props("source" to str("civitai or huggingface"), "id" to str("The hit's id"), "version" to str("The version's id from search_loras, not its name (default: the newest)")), listOf("source", "id"),
-            ),
-        )
-        .put(fn("delete_lora", "Delete an installed LoRA file (the person is asked first).", props("name" to str("A file name from list_loras")), listOf("name")))
-        .put(
-            fn(
-                "civitai_settings",
-                "Research on CivitAI: for a checkpoint name, its base model, trigger words and what its most-liked images used (sampler, steps, cfg, size, example prompts).",
-                props("query" to str("The checkpoint's name, e.g. 'Illustrious XL'")), listOf("query"),
-            ),
-        )
+    override val specs: JSONArray = toolList()
 
     override fun summary(name: String, args: JSONObject): String = when (name) {
         "new_flow" -> listOfNotNull(args.optString("flow"), args.optString("model").takeIf { it.isNotBlank() }).joinToString(" · ")
@@ -663,6 +593,79 @@ class AgentTools(
                 is String -> out.append(v).append(' ')
             }
         }
+
+        /** ⭐ What the model is told it can call. ⚠ Here, not on an instance: the harness times the Chat with the same list and no canvas ([ChatProbe]). */
+        internal fun toolList(): JSONArray = JSONArray()
+            .put(fn("list_models", "The checkpoints installed on this phone: id, family, native size, recommended steps / cfg / scheduler, features (lora, cn = ControlNet, ip = IP-Adapter).", JSONObject()))
+            .put(fn("list_flows", "The flows that can be opened: recipes (txt2img, img2img, inpaint, upscale, swap_t2i, swap_i2i, flux_edit, t2v, i2v) and saved flows (saved:<name>).", JSONObject()))
+            .put(fn("get_canvas", "The flow on the canvas now: its name, whether it has unsaved edits, and every node (id, type, wires, params, and the widgets it accepts with types, ranges and options). A value like ${PickedForAgent.PICTURE} means a file the person picked is set there; leave that param out when you change others. Call before editing.", JSONObject()))
+            .put(
+                fn(
+                    "new_flow", "Replace the canvas with a recipe or a saved flow (the person is asked first if the canvas has unsaved edits). Optionally switch its model.",
+                    props("flow" to str("A flow id from list_flows"), "model" to str("A model id from list_models")), listOf("flow"),
+                ),
+            )
+            .put(
+                fn(
+                    "set_params",
+                    "Change the canvas flow. Shortcuts go to the picture samplers, or without one to the video; 'params' sets any widget of a node by id; 'model' switches every sampler to that model with its recommended settings.",
+                    props(
+                        "model" to str("A model id from list_models"),
+                        "prompt" to str("The positive prompt (every prompt node)"),
+                        "negative" to str("The negative prompt"),
+                        "seed" to JSONObject().put("type", "integer").put("description", "0 = random every run"),
+                        "steps" to JSONObject().put("type", "integer"),
+                        "cfg" to JSONObject().put("type", "number"),
+                        "denoise" to JSONObject().put("type", "number").put("description", "img2img strength, 0..1"),
+                        "scheduler" to str("One the sampler's widget lists"),
+                        "width" to JSONObject().put("type", "integer"),
+                        "height" to JSONObject().put("type", "integer"),
+                        "aspect" to str("e.g. 3:4, 16:9. Not SD 1.5 or video"),
+                        "loras" to str("Installed LoRA files: name.safetensors@0.8, other.safetensors"),
+                        "params" to JSONObject().put("type", "object").put("description", "{nodeId: {widget: value}}"),
+                        "input_images" to JSONObject().put("type", "object")
+                            .put("description", "Puts an earlier result, or a picture the person attached, into a core.image node of the flow. Key: that node's id in get_canvas. Value: a result's url, or attachment:N. E.g. {\"image\": \"attachment:1\"}"),
+                    ),
+                ),
+            )
+            .put(
+                fn(
+                    "add_node", "Add a node to the canvas; returns its id. Types: core.prompt, core.image, core.output, or a sampler type seen in get_canvas.",
+                    props("type" to str("Node type"), "params" to JSONObject().put("type", "object").put("description", "{widget: value}")), listOf("type"),
+                ),
+            )
+            .put(
+                fn(
+                    "connect", "Wire node 'from' (its output) into input 'port' of node 'to'. A node with several outputs gives the first that fits the port, or name one as node:output (a video node has video and last_frame).",
+                    props("from" to str("Source node id, or node:output"), "to" to str("Target node id"), "port" to str("An input port of the target, e.g. prompt, image, media, control, reference")),
+                    listOf("from", "to", "port"),
+                ),
+            )
+            .put(fn("disconnect", "Remove the wire into input 'port' of node 'to'.", props("to" to str("Node id"), "port" to str("Input port")), listOf("to", "port")))
+            .put(fn("remove_node", "Delete a node and its wires.", props("id" to str("Node id")), listOf("id")))
+            .put(fn("save_flow", "Save the canvas flow. Under the name given, else its own name, else a suggested one. The person is asked before another saved flow is replaced.", props("name" to str("Letters, digits, spaces, - and _"))))
+            .put(fn("run", "Press Run on the canvas and wait; the person watches the nodes and the log. Returns any error, the log's last lines and the result urls. Takes seconds (SD 1.5) to minutes (SDXL, FLUX.2, video).", JSONObject()))
+            .put(fn("list_loras", "The LoRA files installed on the phone with each one's note (its first line is the trigger words to put in the prompt). Use them in set_params 'loras'.", JSONObject()))
+            .put(
+                fn(
+                    "search_loras", "Search LoRAs online (CivitAI, else Hugging Face) for the canvas model's family. Returns ids and versions for download_lora.",
+                    props("query" to str("What to look for"), "source" to str("civitai or huggingface (default civitai)")), listOf("query"),
+                ),
+            )
+            .put(
+                fn(
+                    "download_lora", "Download a LoRA found by search_loras onto the phone, and wait for it.",
+                    props("source" to str("civitai or huggingface"), "id" to str("The hit's id"), "version" to str("The version's id from search_loras, not its name (default: the newest)")), listOf("source", "id"),
+                ),
+            )
+            .put(fn("delete_lora", "Delete an installed LoRA file (the person is asked first).", props("name" to str("A file name from list_loras")), listOf("name")))
+            .put(
+                fn(
+                    "civitai_settings",
+                    "Research on CivitAI: for a checkpoint name, its base model, trigger words and what its most-liked images used (sampler, steps, cfg, size, example prompts).",
+                    props("query" to str("The checkpoint's name, e.g. 'Illustrious XL'")), listOf("query"),
+                ),
+            )
 
         private fun fn(name: String, description: String, params: JSONObject, required: List<String> = emptyList()) =
             JSONObject().put("type", "function").put(

@@ -431,6 +431,14 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // ⭐ The prompt enhancer, headless and timed (docs/FLORENCE.md §7): `--es arg "h3_text|a cat says hello"`;
             // the idea may be a file path (`@/data/local/tmp/idea.txt`) for text the shell would mangle.
             "enhance" -> enhanceProbe(arg)
+            // ⭐ The Chat on the phone's model, timed as it really runs: `chat_probe <requests.json>|<MB that must be free>` ([agent.ChatProbe]).
+            // ⚠ OpService only: HarnessEntry's run holds [RunLock], and `run_cancel`, which stops it, is not there. The model is unloaded at the end.
+            "chat_probe" -> {
+                val job = com.abrah.nightmare.agent.ChatProbe.job(arg)
+                val asked = job?.let { runCatching { java.io.File(it.file).readText() }.getOrNull() }?.let(com.abrah.nightmare.agent.ChatProbe::requests)
+                if (job == null || asked == null) say("chat_probe: give <requests.json>|<MB>, a list of chats that end with the person or a tool", bad = true)
+                else com.abrah.nightmare.agent.ChatProbe.run(ctx, job, asked, { block -> lowestFreeDuring(block) }) { text, bad -> say(text, bad) }
+            }
             // ⭐ The default prompt of the Enhance window, headless: `moss|<text>` or `moss|@<file>`; nothing after the | = the app's own.
             "enhance_rules" -> {
                 val family = com.abrah.nightmare.vlm.PromptEnhance.Instructions.entries.firstOrNull { it.name.equals(arg.orEmpty().substringBefore('|').trim(), ignoreCase = true) }
