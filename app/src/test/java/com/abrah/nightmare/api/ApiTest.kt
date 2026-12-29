@@ -258,6 +258,28 @@ class ApiTest {
         assertEquals("1:1", A1111.nearestAspect(512, 512))
     }
 
+    /** ⭐ `GET /sdapi/v1/schedulers`: A1111's five fields, and txt2img takes each name and each label of it. */
+    @Test
+    fun everySchedulerListedIsOneTxt2imgTakes() {
+        val list = A1111.schedulers()
+        val all = (0 until list.length()).map { list.getJSONObject(it) }
+        assertEquals(listOf("Automatic", "Normal", "Karras", "Exponential"), all.take(4).map { it.getString("label") })
+        val catalog = com.abrah.nightmare.ModelCatalog
+        val dit = catalog.all.first { it.family == com.abrah.nightmare.Family.FLUX2 }
+        for (s in all) {
+            assertEquals(setOf("name", "label", "aliases", "default_rho", "need_inner_model"), s.keys().asSequence().toSet())
+            val label = s.getString("label")
+            val suffix = catalog.DIT_SCHEDULES.firstOrNull { it.second == label }?.first.orEmpty()
+            for (sent in listOf(s.getString("name"), label)) assertEquals(sent, "euler$suffix", A1111.samplerFor(dit, "Euler", sent))
+        }
+        assertEquals(all.size, all.map { it.getString("name") }.toSet().size)
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val api = A1111(ApiCore(app, com.abrah.nightmare.HarnessOps(app, object : com.abrah.nightmare.HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} }), "test"))
+        serving({ req, res -> api.route(req.method, req.path.trim('/').split('/'), { "" }, res) }) { port ->
+            assertEquals(200 to list.toString(), call(port, "/sdapi/v1/schedulers"))
+        }
+    }
+
     // --- a /run body ------------------------------------------------------------------
 
     private val sampler = SdSampler.SD15.name

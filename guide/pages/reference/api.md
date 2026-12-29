@@ -56,10 +56,12 @@ name; it goes as HTTP Basic). An app with no password field takes `http://<phone
 | `GET /sdapi/v1/sd-models` | your installed image models |
 | `GET`, `POST /sdapi/v1/options` | `sd_model_checkpoint`: the model the next picture uses (the app's selected one until set) |
 | `GET /sdapi/v1/samplers` | the sampler names |
+| `GET /sdapi/v1/schedulers` | the schedule names (Karras, Simple, Beta, ...) that `txt2img` takes as `scheduler`, beside `sampler_name` |
 | `GET /sdapi/v1/progress` | how far the current picture is |
 
-The app's own defaults are not errors here: a sampler the model does not have keeps the model's own, and
-a size becomes the nearest one the model renders (SDXL and Anima: the nearest shape). `info` says what ran.
+The app's own defaults are not errors here: a sampler the model does not have, or not with
+that schedule, keeps the model's own, and a size becomes the nearest one the model renders (SDXL and Anima: the
+nearest shape). `info` says what ran.
 
 ## Running a flow
 

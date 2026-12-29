@@ -17,6 +17,7 @@ import org.json.JSONObject
  * | `GET /sdapi/v1/sd-models` | the installed image models, as A1111 lists checkpoints |
  * | `GET`/`POST /sdapi/v1/options` | `sd_model_checkpoint`: the model the next txt2img uses |
  * | `GET /sdapi/v1/samplers` | the SD sampler names |
+ * | `GET /sdapi/v1/schedulers` | the schedule names `txt2img` takes |
  * | `GET /sdapi/v1/progress` | the running render's step fraction |
  *
  * ⚠ Lenient where `/run` is strict, on purpose: an A1111 client sends ITS defaults (a sampler this family lacks,
@@ -48,9 +49,10 @@ class A1111(private val core: ApiCore) {
                 res.json(200, "null")
             }
             method == "GET" && call == "samplers" -> res.json(200, samplers().toString())
+            method == "GET" && call == "schedulers" -> res.json(200, schedulers().toString())
             method == "GET" && call == "progress" -> res.json(200, JSONObject().put("progress", progress)
                 .put("eta_relative", 0).put("state", JSONObject()).put("current_image", JSONObject.NULL).toString())
-            else -> throw ApiError(404, "no such endpoint: /sdapi/v1/$call. This app answers txt2img, sd-models, options, samplers, progress")
+            else -> throw ApiError(404, "no such endpoint: /sdapi/v1/$call. This app answers txt2img, sd-models, options, samplers, schedulers, progress")
         }
     }
 
@@ -203,13 +205,26 @@ class A1111(private val core: ApiCore) {
             }
         }
 
+        /** A1111's word for no schedule of its own, as "Normal" is ours ([samplerFor]). */
+        private const val AUTOMATIC = "Automatic"
+
+        /**
+         * ⭐ A1111's list (a client that asks for its models, samplers and schedulers in one step stopped at the missing third). Every
+         * schedule a model here has, not one model's: a pair the chosen model lacks keeps its own sampler, as in [samplerFor].
+         * ⚠ `name` is what [samplerFor] understands, so "sgm uniform", where A1111's own is "sgm_uniform". The rest is A1111's "not stated".
+         */
+        internal fun schedulers() = JSONArray((listOf(AUTOMATIC) + ModelCatalog.DIT_SCHEDULES.map { it.second }).map { label ->
+            JSONObject().put("name", label.lowercase()).put("label", label).put("aliases", JSONArray())
+                .put("default_rho", -1.0).put("need_inner_model", false)
+        })
+
         /**
          * ⚠ Pure: A1111's sampler (`"DPM++ 2M Karras"`, or `"DPM++ 2M"` with scheduler `"Karras"`) as one of
          * [spec]'s scheduler values, or null when this family has no such sampler. "Automatic" is no schedule.
          */
         fun samplerFor(spec: ModelSpec, name: String, scheduler: String): String? {
             if (name.isBlank()) return null
-            val sched = scheduler.trim().takeUnless { it.isEmpty() || it.equals("automatic", true) || it.equals("normal", true) }
+            val sched = scheduler.trim().takeUnless { it.isEmpty() || it.equals(AUTOMATIC, true) || it.equals("normal", true) }
             val want = (if (sched != null) "$name $sched" else name).trim().lowercase()
             // ⚠ Without a cost note in brackets ("Heun (2x slower)", "DPM++ SDE (2x slower)"): A1111 names neither so.
             return ModelCatalog.schedulersFor(spec.family).firstOrNull {
