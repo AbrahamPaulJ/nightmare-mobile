@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w411dp-h891dp-xxhdpi", shadows = [WindowsAsAsked::class])
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class DescribeDialogTest {
 
     @get:Rule(order = com.abrah.nightmare.FastIdle.OUTER)

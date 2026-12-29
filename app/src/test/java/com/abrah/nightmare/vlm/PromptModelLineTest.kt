@@ -32,7 +32,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w411dp-h891dp-xxhdpi", shadows = [com.abrah.nightmare.canvas.WindowsAsAsked::class])
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class PromptModelLineTest {
     @get:Rule(order = FastIdle.OUTER)
     val fastIdle = FastIdle()
