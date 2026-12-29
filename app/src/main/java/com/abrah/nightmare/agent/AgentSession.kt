@@ -58,7 +58,7 @@ class AgentSession(
 
     private var agent: Agent? = null
     /** The client of the chat's newest [Agent], for [stop]. */
-    @Volatile private var llm: LlmClient? = null
+    @Volatile private var llm: ChatModel? = null
     private var job: Job? = null
     @Volatile private var stopping = false
     private val asks = ConcurrentHashMap<Int, CompletableFuture<String>>()
@@ -321,7 +321,8 @@ class AgentSession(
         return ChatItem.Error(ctx.getString(com.abrah.nightmare.R.string.agent_openrouter_credits) + "\n\n" + item.text)
     }
 
-    private fun client(): LlmClient {
+    private fun client(): ChatModel {
+        if (config.provider == Provider.PHONE) return PhoneChatModel(ctx) { stopping }
         val url = config.baseUrl
         return LlmClient(
             url, AgentConfig.key(ctx), config.model, capReply = config.provider == Provider.OPENROUTER,

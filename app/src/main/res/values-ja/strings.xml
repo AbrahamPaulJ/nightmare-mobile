@@ -1342,6 +1342,17 @@
 <string name="agent_note">エージェントは、あなた自身のキーで使う AI モデルです。インストール済みの内容を読み取り、フローを選び、プロンプトを書いて、ここで実行します。あなたのメッセージとツールの応答は、選んだプロバイダーに送信されます。画像は端末の外に出ません。LoRA やチェックポイントの設定を探すときは、検索語が CivitAI または Hugging Face に送信されます。</string>
 <string name="agent_note_short">メッセージはプロバイダーへ、画像は端末の外に出ません。</string>
 <string name="agent_provider">プロバイダー</string>
+    <string name="agent_provider_phone">この端末で実行（実験的）</string>
+    <string name="chat_model_label">このスマートフォンでチャット (Qwen3.5 4B)</string>
+    <string name="chat_model_about">キーなし、オフラインで、このスマートフォン上でチャットに答えます：⚙（チャット設定）で「この端末で実行」を選びます。実験的な機能です。Qwen3.5 4B（Apache 2.0）を NPU で実行します。</string>
+    <string name="chat_needs_title">このスマートフォンでのチャットにはモデルが必要です</string>
+    <string name="chat_needs_body">%1$s はこのスマートフォン上でオフラインで答えます。ダウンロードしますか（%2$s）？</string>
+    <string name="chat_engine_title">このスマートフォンでのチャットにはエンジンが必要です</string>
+    <string name="chat_engine_body">%1$s はダウンロード済みです。足りないのは、それを動かすエンジンだけです。ダウンロードしますか（%2$s）？</string>
+    <string name="chat_phone_note_short">メッセージは端末の外に出ません。</string>
+    <string name="chat_phone_note">エージェントは、このスマートフォン上でキーなしで動く AI モデル、Qwen3.5 4B です。インストール済みの内容を読み取り、フローを選び、プロンプトを書いて、ここで実行します。プロバイダーのモデルよりずっと小さく、間違いも多くなります。LoRA やチェックポイントの設定を探すときは、検索語が CivitAI または Hugging Face に送信されます。</string>
+    <string name="chat_phone_full">このチャットは、このスマートフォン上のモデルには長くなりすぎました。チャットを消去して、もう一度始めてください。</string>
+    <string name="chat_phone_cut">このスマートフォン上のモデルが同じ手順を 2 回とも最後まで書けなかったため、その手順は実行されていません。もっと短い依頼を試してください。</string>
 <string name="agent_base_url">アドレス（OpenAI 互換、/v1 で終わるもの）</string>
 <string name="agent_openrouter_credits">OpenRouter：このキーはこのモデルのクレジットを使い切りました。openrouter.ai/settings/credits でクレジットを追加するか、無料モデル（名前に :free が付きます）を選んでください。</string>
 <string name="agent_not_ready">チャットはまだ設定されていません：⚙（チャット設定）で API キーとモデルを追加してください。</string>

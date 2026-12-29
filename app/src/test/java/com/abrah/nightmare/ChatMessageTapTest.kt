@@ -11,6 +11,9 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.agent.AgentConfig
@@ -43,6 +46,9 @@ class ChatMessageTapTest {
 
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
     private val opened = mutableListOf<String>()
+    /** What the box handed over, and whether it was taken. */
+    private val sent = mutableListOf<String>()
+    private var taken = false
     private val handle = SemanticsMatcher("a selection handle") { n -> n.config.any { it.key.name == "SelectionHandleInfo" } }
 
     @Before
@@ -52,13 +58,27 @@ class ChatMessageTapTest {
         val ui = AgentUi(listOf(said), false, config, AgentMode.CREATE_RUN, emptyMap(), false, null, null)
         rule.setContent {
             CompositionLocalProvider(LocalUriHandler provides object : UriHandler { override fun openUri(uri: String) { opened += uri } }) {
-                NightmareTheme(darkTheme = true) { AgentScreen(ui, AgentActions()) }
+                NightmareTheme(darkTheme = true) { AgentScreen(ui, AgentActions(onSend = { sent += it; taken })) }
             }
         }
         rule.waitForIdle()
     }
 
     private fun handles() = rule.onAllNodes(handle).fetchSemanticsNodes().size
+
+    /** ⭐ A message that was not sent (the phone's model is still to be downloaded) stays in the box. */
+    @Test
+    fun theBoxKeepsWhatWasNotSent() {
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("a fox in snow")
+        rule.onNodeWithContentDescription(app.getString(R.string.agent_send)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("a fox in snow").assertExists()
+        taken = true
+        rule.onNodeWithContentDescription(app.getString(R.string.agent_send)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("a fox in snow").assertDoesNotExist()
+        assertEquals(listOf("a fox in snow", "a fox in snow"), sent)
+    }
 
     @Test
     fun aLinkOpensOnATap() {

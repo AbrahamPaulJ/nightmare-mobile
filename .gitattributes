@@ -10,3 +10,6 @@
 # contributor on Windows committing one would not.
 *.patch text eol=lf
 *.diff text eol=lf
+
+# Compared character for character with what the app writes (QwenChatTest).
+app/src/test/resources/qwen_chat_*.txt text eol=lf

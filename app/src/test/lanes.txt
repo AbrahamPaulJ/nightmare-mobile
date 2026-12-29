@@ -587,3 +587,6 @@ com.abrah.nightmare.ModelDefaultsTest
 com.abrah.nightmare.UpscaleClosesLivePortraitTest
 com.abrah.nightmare.ui.TextBoxSwipeTest
 com.abrah.nightmare.ShellDrawerFitsTest
+com.abrah.nightmare.agent.PhoneChatTest
+com.abrah.nightmare.agent.QwenChatTest
+com.abrah.nightmare.RunLockTest

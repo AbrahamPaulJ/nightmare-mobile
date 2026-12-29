@@ -1,7 +1,7 @@
 # Chat
 
 Ask for pictures in words. The agent behind the chat is an AI model **you bring your own key
-for**: it looks at what is installed, picks a flow and a model, writes the prompt, runs it on your
+for**, or, as an experiment, a small one that runs on the phone itself: it looks at what is installed, picks a flow and a model, writes the prompt, runs it on your
 phone, and shows you the picture in the chat. Tell it what to change and it edits the flow and
 runs again. It never sends your pictures to the AI model. Open it with **Chat** at the top, beside
 **Default** and **Advanced**: switch to either to see the flow it built; the chat stays where
@@ -18,6 +18,13 @@ The first time, the agent shows its setup (the ⚙ brings it back):
 - **Provider**: OpenRouter (one key, hundreds of models), OpenAI, DeepSeek, xAI, Groq, or
   **Other** for any OpenAI-compatible address, such as `llama-server` or LM Studio on your PC.
   On Android 17 and newer the phone asks to reach nearby devices first: allow it for a PC on your Wi-Fi.
+- **On this phone (experimental)**, on a Snapdragon 8 Gen 3 or newer with 12 GB of memory: Qwen3.5 4B, a
+  2.6 GB download the app offers when you save the setup or send the first message (also in **Models**,
+  **Tools**). It needs no key, and your messages stay on the phone. When memory is
+  short the image model is unloaded while it answers and loaded again for the run. Experimental: it can pick a flow,
+  write the prompt, change settings and press Run. In a PC test it got about two in three single requests right and about
+  half of the turns in longer chats, so keep requests short and check what it set up.
+  How fast and how well it answers on a phone is not measured yet.
 - **API key**: from the provider's site (**Get a key from …** opens it). It is stored
   encrypted with Android's keystore and never shown again; leave the field empty to keep it.
 - **Model**: start typing in the box and pick from the provider's models as they filter. The
@@ -76,9 +83,9 @@ picture itself stays on the phone.
 
 ## Privacy
 
-Your messages and the tools' answers (the list of your models and flows, render results) go
-to the provider you chose. That is how it thinks. Pictures never leave the phone: one you attach is described
-in words there. When it searches for a LoRA or a checkpoint's settings, the search words go to CivitAI or Hugging Face. Nothing else leaves the phone, and without a key nothing is sent at all.
+With the model on this phone your messages stay on the phone. Otherwise your messages and the tools' answers (the list of your
+models and flows, render results) go to the provider you chose. That is how it thinks. Pictures never leave the phone: one you attach is described
+in words there. When it searches for a LoRA or a checkpoint's settings, the search words go to CivitAI or Hugging Face. Nothing else leaves the phone, and with neither a key nor the model on this phone the chat sends nothing at all.
 
 What the agent will write is up to the model, its provider and your instructions. Adult and NSFW
 requests included. Nightmare holds one line itself, whatever the model: no sexual content

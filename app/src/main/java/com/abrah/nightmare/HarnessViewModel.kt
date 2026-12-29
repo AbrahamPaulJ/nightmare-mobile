@@ -3526,6 +3526,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val model: com.abrah.nightmare.DescribeModel,
             /** ⭐ Asked by Enhance, on the same model: the popup's words are Enhance's. */
             val forEnhance: Boolean = false,
+            /** ⭐ Asked by the Chat ([offerChatModel]): its words. */
+            val forChat: Boolean = false,
             /** ⭐ The sentence that says a picked model did not load here ([com.abrah.nightmare.vlm.VisionDescriber.DidNotLoad]). */
             val failed: String? = null,
             /** ⭐ Installed models Enhance may run on when picked, never by themselves ([com.abrah.nightmare.vlm.PromptSources.choices]). */
@@ -6028,6 +6030,31 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         cancelPendingDescribe()
         refreshDescribe()
         missingModel = MissingModel.Describe(vd, forEnhance)
+    }
+
+    /**
+     * ⭐ The Chat's model on this phone, asked for as Enhance's is: when the setup that names it is saved, and at a Send without it.
+     * Nothing runs after it: the message is still in the box.
+     */
+    private fun offerChatModel() {
+        cancelPendingDescribe()
+        refreshDescribe()
+        missingModel = MissingModel.Describe(com.abrah.nightmare.vlm.PhoneChat.missing(getApplication()), forChat = true)
+    }
+
+    private fun chatModelMissing() = agent.config.provider == com.abrah.nightmare.agent.Provider.PHONE &&
+        !com.abrah.nightmare.vlm.PhoneChat.isInstalled(getApplication())
+
+    fun saveChatSetup(input: com.abrah.nightmare.agent.SetupInput) {
+        agent.saveConfig(input)
+        if (chatModelMissing()) offerChatModel()
+    }
+
+    /** ⭐ Send. False = not sent, and the box keeps the words: the phone's model is not here yet. */
+    fun sendChat(text: String): Boolean {
+        if (chatModelMissing()) { offerChatModel(); return false }
+        agent.send(text)
+        return true
     }
 
     // ---- prompt translation (docs/TRANSLATE.md) ----------------------------
@@ -14065,7 +14092,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return text(R.string.run_already_running)
         }
         // ⭐ The API may be rendering on the same backend ([RunLock]).
-        if (!RunLock.tryAcquire(BackendIdle.CANVAS, reentrant = true)) {
+        if (!RunLock.tryAcquire(BackendIdle.CANVAS, reentrant = true, picture = label != "health")) {
             say("$label ignored. The API is rendering", bad = true)
             // ⚠ Review four: as with a download above, not on the run bar for the check a rotation or an app open
             // fires. Nobody pressed Run, and the bar said in red to run again when the API finishes.

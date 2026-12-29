@@ -1328,6 +1328,17 @@
     <string name="agent_note">代理是使用你自己密钥的 AI 模型。它会查看已安装的内容、选择流程、编写提示词并在这里运行。你的消息和它的工具返回的结果会发送给你选择的服务商；图片都留在手机上。它查找 LoRA 或检查点的设置时，搜索词会发送到 CivitAI 或 Hugging Face。</string>
     <string name="agent_note_short">消息会发送给服务商；图片留在手机上。</string>
     <string name="agent_provider">服务商</string>
+    <string name="agent_provider_phone">在这台手机上（实验性）</string>
+    <string name="chat_model_label">本机对话（Qwen3.5 4B）</string>
+    <string name="chat_model_about">在这台手机上离线回答对话，无需密钥：在 ⚙（对话设置）中选择“在这台手机上”。实验性功能。Qwen3.5 4B（Apache 2.0），在 NPU 上运行。</string>
+    <string name="chat_needs_title">在本机对话需要下载模型</string>
+    <string name="chat_needs_body">%1$s 在这台手机上离线回答。要下载吗（%2$s）？</string>
+    <string name="chat_engine_title">在本机对话需要下载引擎</string>
+    <string name="chat_engine_body">%1$s 已在这台手机上，只缺少运行它的引擎。要下载吗（%2$s）？</string>
+    <string name="chat_phone_note_short">你的消息留在这台手机上。</string>
+    <string name="chat_phone_note">代理使用 Qwen3.5 4B，这是在这台手机上运行的 AI 模型，无需密钥。它会查看已安装的内容、选择流程、编写提示词并在这里运行。它比服务商的模型小得多，出错也更多。它查找 LoRA 或检查点的设置时，搜索词会发送到 CivitAI 或 Hugging Face。</string>
+    <string name="chat_phone_full">这段对话对这台手机上的模型来说太长了。请清空对话后重新开始。</string>
+    <string name="chat_phone_cut">这台手机上的模型两次都没有写完这一步，所以这一步没有执行。请试试更短的请求。</string>
     <string name="agent_base_url">地址（兼容 OpenAI，以 /v1 结尾）</string>
     <string name="agent_openrouter_credits">OpenRouter：此密钥的额度不足以使用这个模型。请在 openrouter.ai/settings/credits 充值，或选择免费模型（名称以 :free 结尾）。</string>
     <string name="agent_not_ready">对话尚未设置：请在 ⚙（对话设置）中添加 API 密钥和模型。</string>

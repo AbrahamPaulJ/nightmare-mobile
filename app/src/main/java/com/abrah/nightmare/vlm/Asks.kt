@@ -13,12 +13,25 @@ internal class Asks {
     private val last = AtomicInteger()
     private val cancelled = AtomicInteger()
 
+    /** ⭐ The Chat's questions ([nextOfChat]) and the ones its Stop gave up. */
+    private val chat = AtomicInteger()
+    private val stopped: MutableSet<Int> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     fun next(): Int = last.incrementAndGet()
+
+    /**
+     * ⭐ A question of the Chat's, below zero: it never writes to the dialog, and each side's Cancel leaves the other's alone (the agent
+     * works on while the person opens Enhance).
+     */
+    fun nextOfChat(): Int = chat.decrementAndGet()
+
+    /** The one question [ask] is given up: the Chat's Stop, and every stop in the `:vlm` process ([VlmService.MSG_STOP]). */
+    fun cancel(ask: Int) { stopped += ask }
 
     /** Every question asked up to now is given up. */
     fun cancel() = cancelled.set(last.get())
 
-    fun isCancelled(ask: Int): Boolean = ask <= cancelled.get()
+    fun isCancelled(ask: Int): Boolean = ask in stopped || ask > 0 && ask <= cancelled.get()
 
     /** Whether [ask] may write to the one dialog: the newest question, not given up. */
     fun shows(ask: Int): Boolean = ask == last.get() && !isCancelled(ask)

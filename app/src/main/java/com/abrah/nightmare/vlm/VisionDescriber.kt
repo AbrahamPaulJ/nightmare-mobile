@@ -146,6 +146,12 @@ object VisionDescriber : DescribeModel {
     private fun learnedVisionCpu(ctx: Context, s: PromptSources.Source): Boolean =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(PromptSources.prefKey(KEY_VISION_CPU, s), false)
 
+    /** ⭐ Back to the chip's own choice for [s] alone. */
+    internal fun forgetDevices(ctx: Context, s: PromptSources.Source) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(PromptSources.prefKey(KEY_DEVICES, s)).remove(PromptSources.prefKey(KEY_VISION_CPU, s)).apply()
+    }
+
     /**
      * ⭐ Back to the chip's own choice, for every model: at [delete] (a reinstall starts fresh) and from the `describe` and
      * `enhance` probes' "reset".
@@ -272,7 +278,7 @@ object VisionDescriber : DescribeModel {
     override fun bytesOnDisk(context: Context): Long = FILES.bytesOnDisk(context) + VlmEngine.bytesOnDisk(context)
 
     /** ⚠ The engine too: it is fetched first and goes with this model's Delete, so a download stopped after it left it. */
-    override fun leftBytes(context: Context): Long = FILES.leftBytes(context) + VlmEngine.bytesOnDisk(context)
+    override fun leftBytes(context: Context): Long = FILES.leftBytes(context) + if (PhoneChat.leftBytes(context) > 0L) 0L else VlmEngine.bytesOnDisk(context)
 
     @Volatile
     override var installed: Boolean = false
@@ -297,7 +303,8 @@ object VisionDescriber : DescribeModel {
         end()
         forgetDevices(context)
         FILES.dir(context).deleteRecursively()
-        VlmEngine.delete(context)
+        // ⚠ The Chat's model runs on it too.
+        if (!PhoneChat.filesHere(context)) VlmEngine.delete(context)
         refresh(context)
     }
 
@@ -458,6 +465,26 @@ object VisionDescriber : DescribeModel {
         }
     }
 
+    /**
+     * ⭐ The Chat's question to [source] ([PhoneChat]), on the same process, NPU sessions and memory rule as [rewrite]. [asked] gets its number,
+     * for [cancel]. Blocking.
+     */
+    internal fun chat(context: Context, source: PromptSources.Source, ask: VisionPrompts.Ask, asked: (Int) -> Unit): String {
+        val n = asks.nextOfChat()
+        asked(n)
+        // ⚠ The agent asks again by itself after each tool, and a Run can have been pressed meanwhile: the memory it freed for its
+        // checkpoint still looked free. So the Chat waits while one is starting ([whileLaunching]), and counts as answering before the next can.
+        while (true) {
+            if (asks.isCancelled(n)) throw java.util.concurrent.CancellationException("cancelled")
+            if (synchronized(answering) { (launching == 0).also { if (it) answering.incrementAndGet() } }) break
+            Thread.sleep(100)
+        }
+        return whileAnswering { answering.decrementAndGet(); answer(context.applicationContext, source, n, ask, null, 0, 0) {} }
+    }
+
+    /** ⭐ The Chat's Stop: its question alone ([Asks.nextOfChat]). */
+    internal fun cancel(ask: Int) = asks.cancel(ask)
+
     private fun run(
         ctx: Context, source: PromptSources.Source, n: Int, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int,
         onPart: (String) -> Unit,
@@ -484,7 +511,7 @@ object VisionDescriber : DescribeModel {
         // ⚠ Still loaded from the answer before: its memory is taken already, and asking for it again stopped the checkpoint for nothing,
         // or refused a second Describe during a render for want of memory it did not need.
         val ctxTokens = PromptSources.ctxFor(ask, if (picture) IMAGE_TOKENS else 0)
-        if (!stillLoaded(ctx, loadKey(source, projector, first, ctxTokens))) freeMemoryFor(ctx, PromptSources.needFree(source, projector, ctxTokens, PromptSources.splits(source, devices)))
+        if (!stillLoaded(ctx, loadKey(source, projector, first, ctxTokens))) freeMemoryFor(ctx, PromptSources.needFree(source, projector, ctxTokens, PromptSources.splits(source, devices)), chat = n < 0)
         var route = first
         var npuError: String? = null
         // ⚠ Only a model that IS there: a missing or cut-short file fails on every route, and the phone would then
@@ -619,6 +646,7 @@ object VisionDescriber : DescribeModel {
             putString(VlmService.K_RGB, rgbFile?.path.orEmpty())
             putInt(VlmService.K_W, w)
             putInt(VlmService.K_H, h)
+            putInt(VlmService.K_ASK, n)
             putString(VlmService.K_SYSTEM, ask.system)
             putString(VlmService.K_USER, ask.user)
             putInt(VlmService.K_MAX_TOKENS, ask.maxTokens)
@@ -637,10 +665,11 @@ object VisionDescriber : DescribeModel {
             }
         } finally {
             // ⚠ Not over a newer question's words; a given-up one leaves none behind.
-            if (asks.shows(n) || asks.isCancelled(n)) live.value = ""
+            if (asks.shows(n) || n > 0 && asks.isCancelled(n)) live.value = ""
         }
         // Whole, in pieces under logcat's line limit: a layout that does not repair is read from here.
-        if (!com.abrah.nightmare.MinorSafety.refuses(raw)) raw.chunked(900).forEachIndexed { i, part -> Log.i(TAG, "raw answer ${i + 1}: $part") }
+        // ⚠ Never the Chat's: a conversation is no log line.
+        if (n > 0 && !com.abrah.nightmare.MinorSafety.refuses(raw)) raw.chunked(900).forEachIndexed { i, part -> Log.i(TAG, "raw answer ${i + 1}: $part") }
         // ⭐ What a thinking model may still write before its answer goes (the engine starts it without, TG-009).
         return PromptSources.stripThink(raw)
     }
@@ -649,12 +678,13 @@ object VisionDescriber : DescribeModel {
      * ⚠ The checkpoint out when memory is short: a loaded DiT (6 to 10 GB) and this ~4 GB model do not fit together on
      * a 12 GB phone, and the low-memory killer takes whichever it likes. The next render relaunches it (2 to 5 s).
      */
-    private fun freeMemoryFor(ctx: Context, needBytes: Long) {
+    private fun freeMemoryFor(ctx: Context, needBytes: Long, chat: Boolean = false) {
         val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
         val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
-        val rendering = com.abrah.nightmare.RunLock.heldBy != null || com.abrah.nightmare.Backend.streaming()
+        val rendering = com.abrah.nightmare.RunLock.rendering || com.abrah.nightmare.Backend.streaming()
         val song = com.abrah.nightmare.music.MusicNode.generating
-        when (unloadFor(mi.availMem, BackendProcess.launchedKey != null, rendering, needBytes, song)) {
+        // ⚠ [chat]: refused under any run short of memory, also one with no checkpoint up yet or between two.
+        when (unloadFor(mi.availMem, BackendProcess.launchedKey != null || chat && rendering, rendering, needBytes, song)) {
             Unload.NO -> Unit
             Unload.REFUSE -> throw Busy(if (song) ctx.getString(com.abrah.nightmare.R.string.vlm_song_running) else RENDERING)
             Unload.STOP -> {
@@ -726,6 +756,11 @@ object VisionDescriber : DescribeModel {
     @Volatile
     internal var stub: ((VisionPrompts.Ask, Bitmap?) -> String)? = null
 
+    /** ⚠ By its number: the Chat and Enhance can both be waiting on the one process, and a stop for one cut the other's answer short. */
+    private fun tellToStop(engine: Messenger?, n: Int) {
+        engine?.let { runCatching { it.send(Message.obtain(null, VlmService.MSG_STOP, n, 0)) } }
+    }
+
     /** How long [call] waits for an answer. ⚠ A test's own, so it does not wait ten minutes. */
     @Volatile
     internal var answerLimitMs = 600_000L
@@ -746,12 +781,16 @@ object VisionDescriber : DescribeModel {
             }
         })
         val engine = java.util.concurrent.atomic.AtomicReference<Messenger?>()
+        val givenUp = java.util.concurrent.atomic.AtomicBoolean()
+        // ⚠ Marked first: a stop that overtook its question meant nothing to the process, so it is said again once the question is sent.
+        fun stop() { givenUp.set(true); tellToStop(engine.get(), n) }
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-                if (asks.isCancelled(n)) return
+                if (asks.isCancelled(n) || givenUp.get()) return
                 runCatching {
                     engine.set(Messenger(service))
                     Messenger(service).send(Message.obtain(null, VlmService.MSG_DESCRIBE).apply { data = req; replyTo = replies })
+                    if (givenUp.get()) tellToStop(engine.get(), n)
                 }.onFailure { error = it.message; done.countDown() }
             }
             // ⚠ The process died (a native crash, or the low-memory killer): say so rather than wait forever.
@@ -767,18 +806,18 @@ object VisionDescriber : DescribeModel {
             val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(answerLimitMs)
             while (!done.await(100, TimeUnit.MILLISECONDS)) {
                 if (asks.isCancelled(n)) {
-                    engine.get()?.let { runCatching { it.send(Message.obtain(null, VlmService.MSG_STOP)) } }
+                    stop()
                     throw java.util.concurrent.CancellationException("cancelled")
                 }
                 if (System.nanoTime() > until) {
                     // ⚠ Told to stop as well: it went on writing an answer nobody waits for, and the next question waited behind it.
-                    engine.get()?.let { runCatching { it.send(Message.obtain(null, VlmService.MSG_STOP)) } }
+                    stop()
                     throw IOException("the vision model did not answer in 10 minutes")
                 }
             }
         } catch (e: InterruptedException) {
             // ⚠ The local API switched off under its question: nobody waits for the answer any more.
-            engine.get()?.let { runCatching { it.send(Message.obtain(null, VlmService.MSG_STOP)) } }
+            stop()
             throw e
         } finally {
             runCatching { ctx.unbindService(conn) }

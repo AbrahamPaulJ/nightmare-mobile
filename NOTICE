@@ -575,6 +575,12 @@ Qwen3.5-9B (MOSS-Image's text encoder and tokenizer)
     https://huggingface.co/unsloth/Qwen3.5-9B-GGUF
     Apache 2.0. Downloaded by the app at the user's request; not included here.
 
+Qwen3.5-4B (Chat on this phone)
+    Qwen team; GGUF by unsloth
+    https://huggingface.co/Qwen/Qwen3.5-4B
+    https://huggingface.co/unsloth/Qwen3.5-4B-GGUF
+    Apache 2.0. Downloaded by the app at the user's request; not included here.
+
 Qwen3-VL-4B-Instruct (Krea 2 Turbo's text encoder)
     Qwen team; GGUF by bartowski
     https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct

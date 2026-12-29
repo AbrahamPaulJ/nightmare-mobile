@@ -1,0 +1,74 @@
+package com.abrah.nightmare.agent
+
+import android.content.Context
+import com.abrah.nightmare.R
+import com.abrah.nightmare.vlm.PhoneChat
+import com.abrah.nightmare.vlm.VisionDescriber
+import com.abrah.nightmare.vlm.VisionPrompts
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.CancellationException
+
+/**
+ * ⭐⭐ [Provider.PHONE]: the agent's turn answered by [PhoneChat] on this phone, no key and nothing sent. [QwenChat] writes the messages as the
+ * model reads them and its answer as a provider's.
+ * ⭐ Memory is Enhance's rule: short of it the checkpoint goes out first, a render refuses ([VisionDescriber.chat]), and a Run ends this
+ * model's process before it starts. ⚠ Blocking, IO, as [LlmClient].
+ */
+class PhoneChatModel(private val ctx: Context, private val stopped: () -> Boolean) : ChatModel {
+
+    /**
+     * ⭐ The answer before this one, in the same turn, held a call that was not whole ([QwenChat.broken]): the model was told and tries once
+     * more. The second time the person is told, or it could go on like that for the turn's twelve steps.
+     */
+    private var brokenBefore = false
+
+    /** The question under way, for [abort]. */
+    @Volatile private var asked: Int? = null
+
+    override fun abort() { asked?.let(VisionDescriber::cancel) }
+
+    override fun complete(messages: JSONArray, tools: JSONArray): JSONObject {
+        val turn = QwenChat.render(messages, tools)
+        val ask = VisionPrompts.Ask(turn.system, turn.user, REPLY_TOKENS, ctx = CONTEXT)
+        val raw = try {
+            PhoneChat.check(ctx, isCancelled = stopped)
+            VisionDescriber.chat(ctx, PhoneChat.source(ctx), ask) { n ->
+                asked = n
+                // ⚠ A Stop pressed before the question had its number.
+                if (stopped()) VisionDescriber.cancel(n)
+            }
+        } catch (e: CancellationException) {
+            throw LlmError("cancelled")
+        } catch (e: com.abrah.nightmare.ModelInstaller.Cancelled) {
+            throw LlmError("cancelled")
+        } catch (e: IOException) {
+            val why = e.message.orEmpty()
+            throw LlmError(if (why.startsWith(TOO_LONG)) ctx.getString(R.string.chat_phone_full) else why)
+        } finally {
+            asked = null
+        }
+        if (messages.optJSONObject(messages.length() - 1)?.optString("role") == "user") brokenBefore = false
+        return QwenChat.parse(raw, tools, firstId = callsIn(messages)).also {
+            val broken = QwenChat.broken(it)
+            if (broken && brokenBefore) throw LlmError(ctx.getString(R.string.chat_phone_cut))
+            brokenBefore = broken
+        }
+    }
+
+    /** ⚠ Every call's id is its own: a provider's rule, and what the history is matched by. */
+    private fun callsIn(messages: JSONArray): Int =
+        (0 until messages.length()).sumOf { messages.getJSONObject(it).optJSONArray("tool_calls")?.length() ?: 0 }
+
+    companion object {
+        /** ⭐ The PC test's: its longest finished answers fit, and one that runs on ends here. */
+        internal const val REPLY_TOKENS = 512
+
+        /** ⭐ The instruction and the tools alone are about 2,700 tokens; one size for every turn, or each would load the model again. */
+        internal const val CONTEXT = 16_384
+
+        /** The engine's words for a text longer than its context (`engines/vlm/nmvlm.cpp`). */
+        private const val TOO_LONG = "the prompt is "
+    }
+}
