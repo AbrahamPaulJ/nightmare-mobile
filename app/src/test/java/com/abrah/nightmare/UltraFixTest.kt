@@ -135,6 +135,20 @@ class UltraFixTest {
         assertEquals(4, used.single().third)
     }
 
+    /** ⚠ Both buttons can be set to it: one value, so one slider. */
+    @Test
+    fun bothButtonsOnKandinskyShareOneCreativity() {
+        val kandinsky = com.abrah.nightmare.UpscalerCatalog.byId("upscaler_kandinsky")!!
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                UpscalePicker(upscalers = buttonRows().map { it.copy(spec = kandinsky, installed = true) }, onPick = { _, _, _ -> }, onInstall = {}, onDismiss = {})
+            }
+        }
+        rule.waitForIdle()
+        val slider = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo)
+        assertEquals(1, rule.onAllNodes(slider).fetchSemanticsNodes().size)
+    }
+
     /** ⭐ …and no such slider over upscalers that would not read it. */
     @Test
     fun theOtherUpscalersHaveNoCreativity() {

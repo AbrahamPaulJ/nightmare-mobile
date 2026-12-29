@@ -1750,8 +1750,8 @@ fun UpscalePicker(
                             }
                         }
                     }
-                    // ⭐ GitHub #235: the Output node's slider, under the button that runs the upscaler that reads it.
-                    if (u.installed && u.spec.diffusion) com.abrah.nightmare.canvas.SliderRow(
+                    // ⭐ GitHub #235: the Output node's slider, under the button that runs the upscaler that reads it; one, when both do.
+                    if (u === upscalers.lastOrNull { it.installed && it.spec.diffusion }) com.abrah.nightmare.canvas.SliderRow(
                         widget = com.abrah.nightmare.MediaOutputNode.widgets.first { it.name == com.abrah.nightmare.MediaOutputNode.CREATIVITY },
                         current = "$upscaleCreativity",
                         onSet = { v -> v.toIntOrNull()?.let { upscaleCreativity = it } },
