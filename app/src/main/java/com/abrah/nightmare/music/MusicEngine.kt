@@ -64,13 +64,10 @@ object MusicEngine {
      * run 51875254837, the same but for 008, sang an S25's song byte for byte as the one before it.
      * ⭐ 009: a score of its own is not read a second time before the notes. On the processor (the 8s chips) that took 10.7 s of a 10 s song and
      * now 0.06; the same score, notes and WAV to the byte (S25 as an 8s chip, 2026-12-29, `docs/MUSIC.md` §7a).
-     * ⭐ 010, tokens of the score guessed ahead, and 011, a cache that grows and an embedding kept off the NPU: all only with
-     * [MusicNode.NOTES_ENV], the notes on an 8s chip's NPU ([MusicNode.notesDevice]).
      */
-    const val YUE_BUILD = "ace-ci-52038692320+011"
+    const val YUE_BUILD = "ace-ci-52038692320+009"
 
-    /** `yue-synth` in archive 2 (1.6.492) and archive 1 (1.6.489 to 1.6.491), which a phone goes on with ([Pack.before]). */
-    private const val YUE_BUILD_2 = "ace-ci-52038692320+009"
+    /** What [BEFORE]'s `yue-synth` was. */
     private const val YUE_BUILD_1 = "ace-ci-52038692320"
 
     /**
@@ -80,7 +77,7 @@ object MusicEngine {
     internal val FILES: List<Triple<String, Long, String>> = listOf(
         Triple(MAIN, 2_486_040L, "0b1b49986ffd8f8d5715a6c964aa53f75d067ebcf1d713801e16a10a92c739a1"),
         Triple(LM, 2_280_168L, "3bf52fdd7b642d421d1008c02d55b75cdff76816ff4d689b49f16da5cc287723"),
-        Triple(YUE, 2_405_744L, "8ec6479fd7458c4dd1fb53cbec15153f56d8be8cc85bdf4b36e8ab170527120e"),
+        Triple(YUE, 2_399_472L, "beedcbdcea33242de0e7e6f51750e2a8edb7cd8c424e1a14c658cb20e9cc257e"),
         Triple(TRANSCRIBE, 2_202_952L, "5ed4861b41ed3495de22b3b3a9418ec491823c7189a1e563cfc54ce58789259b"),
         Triple("libggml-htp-v73.so", 1_063_496L, "fbad3966e5d719e49c9cdd2066560251e4d13b4554babf5cc60317aab0b3a958"),
         Triple("libggml-htp-v75.so", 1_063_496L, "b0daf0c699093e41faa0ad16f7e191bec1b5f8bea2dcc10547ac2f5850e6b7c7"),
@@ -134,8 +131,8 @@ object MusicEngine {
         /** The files' version while they are the build's own ([bundled]). */
         val build: String,
         private val folder: String, private val stampName: String, private val jni: (String) -> String,
-        /** ⭐ The archives before this one, where a phone that has one goes on with it: its address and its files' sizes ([isNewest], [refresh]). */
-        val before: List<Pair<String, Map<String, Long>>> = emptyList(),
+        /** ⭐ The archive before this one, where a phone that has it goes on with it: its address and its files' sizes ([isNewest], [refresh]). */
+        val before: Pair<String, Map<String, Long>>? = null,
     ) {
         val hfUrl: String get() = "https://huggingface.co/AbrahamPJ/nightmare-dit-engine/resolve/main/" + url.substringAfterLast('/')
         val unpacked: Long = files.sumOf { it.second }
@@ -150,16 +147,13 @@ object MusicEngine {
         fun isProgram(name: String) = !name.startsWith("lib")
     }
 
-    private const val MUSIC_1 = RELEASES + "music-engine-1/music-engine-1.zip"
-    private const val MUSIC_2 = RELEASES + "music-engine-2/music-engine-2.zip"
-
     /** ⭐ ACE-Step 1.5, YuE2 and YuE2's covers: [FILES]. */
     internal val MUSIC = Pack(
-        "Music engine", RELEASES + "music-engine-3/music-engine-3.zip", 6_815_805L,
-        "f22c2f9e7a1b25cea8eb06eb4b0fe700d1a4131f5b2392863abb2b34894580f1",
+        "Music engine", RELEASES + "music-engine-2/music-engine-2.zip", 6_812_057L,
+        "c946c55e8f1c478a99d6466c1c65ada54889ce8121f55c0060d92a45ec276a20",
         FILES, BUILD, "music-engine", ".music-engine", ::jniName,
-        // ⭐ Archives 1 and 2 differ in `yue-synth` alone, and by time alone: no reason to stop anyone's song for a download.
-        before = listOf(MUSIC_2 to 2_399_472L, MUSIC_1 to 2_398_768L).map { (url, yue) -> url to FILES.associate { (n, size, _) -> n to if (n == YUE) yue else size } },
+        // ⭐ Archive 1 (1.6.489 to 1.6.491) differs in `yue-synth` alone, and by time alone: no reason to stop anyone's song for a download.
+        before = RELEASES + "music-engine-1/music-engine-1.zip" to FILES.associate { (n, size, _) -> n to if (n == YUE) 2_398_768L else size },
     )
 
     /**
@@ -235,9 +229,9 @@ object MusicEngine {
         bundled(context, pack) || version(context, pack) == pack.url && pack.files.all { pack.file(context, it.first).length() == it.second }
 
     /** ⚠ A file may be the new archive's already: [unpack] cut off between two of its renames. Every program runs with every skel of the two. */
-    private fun hasBefore(context: Context, pack: Pack): Boolean = pack.before.any { (url, sizes) ->
+    private fun hasBefore(context: Context, pack: Pack): Boolean = pack.before?.let { (url, sizes) ->
         version(context, pack) == url && pack.files.all { (n, size, _) -> pack.file(context, n).length().let { it == sizes[n] || it == size } }
-    }
+    } == true
 
     /**
      * ⭐ The new archive in place of [Pack.before], for the song that gains by it. ⚠ It never stops that song: no network, no space or a host
@@ -257,11 +251,7 @@ object MusicEngine {
     }
 
     /** ⭐ The build of `yue-synth` on this phone, for the run log. */
-    internal fun yueBuild(context: Context): String = when {
-        isNewest(context, MUSIC) -> YUE_BUILD
-        version(context, MUSIC) == MUSIC_2 -> YUE_BUILD_2
-        else -> YUE_BUILD_1
-    }
+    internal fun yueBuild(context: Context): String = if (isNewest(context, MUSIC)) YUE_BUILD else YUE_BUILD_1
 
     fun isInstalled(context: Context): Boolean = isInstalled(context, music)
 
