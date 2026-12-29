@@ -18,6 +18,12 @@ import java.util.concurrent.CancellationException
  */
 class PhoneChatModel(private val ctx: Context, private val stopped: () -> Boolean) : ChatModel {
 
+    /**
+     * ⭐ The answer before this one, in the same turn, held a call that was not whole ([QwenChat.broken]): the model was told and tries once
+     * more. The second time the person is told, or it could go on like that for the turn's twelve steps.
+     */
+    private var brokenBefore = false
+
     /** The question under way, for [abort]. */
     @Volatile private var asked: Int? = null
 
@@ -40,7 +46,12 @@ class PhoneChatModel(private val ctx: Context, private val stopped: () -> Boolea
         } finally {
             asked = null
         }
-        return QwenChat.parse(raw, tools, firstId = callsIn(messages))
+        if (messages.optJSONObject(messages.length() - 1)?.optString("role") == "user") brokenBefore = false
+        return QwenChat.parse(raw, tools, firstId = callsIn(messages)).also {
+            val broken = QwenChat.broken(it)
+            if (broken && brokenBefore) throw LlmError(ctx.getString(R.string.chat_phone_cut))
+            brokenBefore = broken
+        }
     }
 
     /** ⚠ Every call's id is its own: a provider's rule, and what the history is matched by. */

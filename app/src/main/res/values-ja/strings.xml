@@ -1350,6 +1350,7 @@
     <string name="chat_phone_note_short">メッセージは端末の外に出ません。</string>
     <string name="chat_phone_note">エージェントは、このスマートフォン上でキーなしで動く AI モデル、Qwen3.5 4B です。インストール済みの内容を読み取り、フローを選び、プロンプトを書いて、ここで実行します。プロバイダーのモデルよりずっと小さく、間違いも多くなります。LoRA やチェックポイントの設定を探すときは、検索語が CivitAI または Hugging Face に送信されます。</string>
     <string name="chat_phone_full">このチャットは、このスマートフォン上のモデルには長くなりすぎました。チャットを消去して、もう一度始めてください。</string>
+    <string name="chat_phone_cut">このスマートフォン上のモデルが同じ手順を 2 回とも最後まで書けなかったため、その手順は実行されていません。もっと短い依頼を試してください。</string>
 <string name="agent_base_url">アドレス（OpenAI 互換、/v1 で終わるもの）</string>
 <string name="agent_openrouter_credits">OpenRouter：このキーはこのモデルのクレジットを使い切りました。openrouter.ai/settings/credits でクレジットを追加するか、無料モデル（名前に :free が付きます）を選んでください。</string>
 <string name="agent_not_ready">チャットはまだ設定されていません：⚙（チャット設定）で API キーとモデルを追加してください。</string>

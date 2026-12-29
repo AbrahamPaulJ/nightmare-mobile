@@ -87,9 +87,13 @@ object QwenChat {
 
     /** ⚠ The two marks a turn is made of are never the person's, or a picture's file name could open a turn of its own. */
     private fun text(m: JSONObject): String =
-        (if (m.isNull("content")) "" else m.optString("content")).trim().replace(OPEN, "<im_start>").replace(CLOSE, "<im_end>")
+        harmless((if (m.isNull("content")) "" else m.optString("content")).trim())
 
-    private fun call(fn: JSONObject): String = buildString {
+    private fun harmless(s: String) = s.replace(OPEN, "<im_start>").replace(CLOSE, "<im_end>")
+
+    private fun call(fn: JSONObject): String = harmless(callText(fn))
+
+    private fun callText(fn: JSONObject): String = buildString {
         append("<tool_call>\n<function=").append(fn.optString("name")).append(">\n")
         val args = runCatching { JSONObject(fn.optString("arguments").ifBlank { "{}" }) }.getOrNull() ?: JSONObject()
         for (k in args.keys()) {
@@ -122,32 +126,67 @@ object QwenChat {
         append('"')
     }
 
-    private val CALL = Regex("(?s)<tool_call>\\s*<function=([^>\\n]+)>(.*?)</function>\\s*(?:</tool_call>|$)")
-    private val PARAMETER = Regex("(?s)<parameter=([^>\\n]+)>\\n?(.*?)\\n?</parameter>")
+    private const val CALL_OPEN = "<tool_call>"
+    private const val CALL_CLOSE = "</tool_call>"
+    private const val FUNCTION_CLOSE = "</function>"
+    private const val VALUE_CLOSE = "</parameter>"
+    private val FUNCTION = Regex("\\s*<function=([^<>\\n]+)>")
+    private val PARAMETER = Regex("\\s*<parameter=([^<>\\n]+)>\\n?")
+    private val ANY_TAG = Regex("<parameter=|<function=|</function>")
+
+    /** ⭐ On a call that is not run: what the model reads as its answer ([Agent]). Only [parse] writes it, never a provider. */
+    internal const val REFUSED = "phone_refused"
+    internal const val BROKEN = "not run: this call was cut off or not written in the asked format. Write it again, whole and shorter"
 
     /**
      * ⭐ Pure: the model's [raw] answer as a provider's message (`content`, `tool_calls`). [tools] says which arguments are text: "1.5" stays
      * text for a name and becomes a number for `cfg`, as llama-server does it. [firstId]: the calls' ids go on from it.
-     * ⚠ A call that never closed is not one: it is left out, never run half written.
+     * ⚠⚠ A call that is cut off or not cleanly written is [REFUSED], never run: a missing closing tag made one argument swallow the next,
+     * or lost the last one, and the tool ran with what the model had not written.
      */
     fun parse(raw: String, tools: JSONArray, firstId: Int = 0): JSONObject {
+        // ⚠ Cut inside the opening tag itself.
+        val stump = (CALL_OPEN.length - 1 downTo 5).firstOrNull { raw.trimEnd().endsWith(CALL_OPEN.take(it)) }
+        val whole = if (stump == null) raw else raw.trimEnd().dropLast(stump) + CALL_OPEN
         val calls = JSONArray()
-        for (m in CALL.findAll(raw)) {
-            val name = m.groupValues[1].trim()
-            val types = parameters(tools, name)
-            val args = JSONObject()
-            for (p in PARAMETER.findAll(m.groupValues[2])) {
-                val key = p.groupValues[1].trim()
-                args.put(key, value(p.groupValues[2], types?.optJSONObject(key)?.optString("type")))
-            }
+        val parts = whole.split(CALL_OPEN)
+        for (part in parts.drop(1)) {
+            val name = FUNCTION.find(part)?.takeIf { it.range.first == 0 }?.groupValues?.get(1)?.trim()
+            val args = name?.let { arguments(part, parameters(tools, it)) }
             calls.put(
                 JSONObject().put("id", "phone_${firstId + calls.length()}").put("type", "function")
-                    .put("function", JSONObject().put("name", name).put("arguments", args.toString())),
+                    .put("function", JSONObject().put("name", name ?: "tool_call").put("arguments", (args ?: JSONObject()).toString()))
+                    .apply { if (args == null) put(REFUSED, BROKEN) },
             )
         }
-        val said = raw.substringBefore("<tool_call>").trim()
-        return JSONObject().put("role", "assistant").put("content", said.ifEmpty { JSONObject.NULL })
+        return JSONObject().put("role", "assistant").put("content", parts.first().trim().ifEmpty { JSONObject.NULL })
             .apply { if (calls.length() > 0) put("tool_calls", calls) }
+    }
+
+    /** ⭐ Whether [message] ([parse]'s) holds a call that was not cleanly written. */
+    internal fun broken(message: JSONObject): Boolean =
+        message.optJSONArray("tool_calls")?.let { c -> (0 until c.length()).any { c.getJSONObject(it).has(REFUSED) } } == true
+
+    /** One call's arguments, or null when it is not whole and clean: every tag closed in its turn, no argument twice, nothing between. */
+    private fun arguments(part: String, types: JSONObject?): JSONObject? {
+        var at = FUNCTION.find(part)!!.range.last + 1
+        val args = JSONObject()
+        while (true) {
+            val open = PARAMETER.find(part, at)?.takeIf { it.range.first == at } ?: break
+            val from = open.range.last + 1
+            val to = part.indexOf(VALUE_CLOSE, from)
+            if (to < 0) return null
+            val text = part.substring(from, to).removeSuffix("\n")
+            val key = open.groupValues[1].trim()
+            if (args.has(key) || ANY_TAG.containsMatchIn(text)) return null
+            args.put(key, value(text, types?.optJSONObject(key)?.optString("type")) ?: return null)
+            at = to + VALUE_CLOSE.length
+        }
+        val rest = part.substring(at).trimStart()
+        if (!rest.startsWith(FUNCTION_CLOSE)) return null
+        val after = rest.removePrefix(FUNCTION_CLOSE).trimStart()
+        // The last tag may be missing where the answer or the call ends: the arguments are whole.
+        return args.takeIf { after.isEmpty() || after.startsWith(CALL_CLOSE) }
     }
 
     private fun parameters(tools: JSONArray, name: String): JSONObject? = (0 until tools.length()).firstNotNullOfOrNull { i ->
@@ -157,15 +196,17 @@ object QwenChat {
 
     private val NUMBER = Regex("-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?")
 
-    private fun value(text: String, type: String?): Any {
+    /** Null: an object or a list that is none. */
+    private fun value(text: String, type: String?): Any? {
         if (type == "string") return text
         val t = text.trim()
-        return when {
+        val read: Any? = when {
             t == "true" || t == "false" -> t.toBoolean()
             t.startsWith("{") -> runCatching { JSONObject(t) }.getOrNull()
             t.startsWith("[") -> runCatching { JSONArray(t) }.getOrNull()
             NUMBER.matches(t) -> t.toLongOrNull() ?: t.toDoubleOrNull()
             else -> null
-        } ?: text
+        }
+        return read ?: text.takeUnless { type == "object" || type == "array" }
     }
 }

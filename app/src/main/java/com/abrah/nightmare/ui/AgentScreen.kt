@@ -473,7 +473,7 @@ private fun ChatPicture(path: String) {
  * has focus. ⚠ The key field is never filled back: a saved key shows as "saved".
  */
 @Composable
-private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> Unit) {
+internal fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> Unit) {
     val config = ui.config
     // ⚠⚠ Keyed on the CONFIG, like [instructions]: tapping a saved setup reloads it, and unkeyed fields kept
     // showing the old provider and model, which Save then wrote over the setup just applied.
@@ -522,7 +522,7 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
             }
         }
         val phoneName = stringResource(R.string.agent_provider_phone)
-        val providers = Provider.entries.filter { it != Provider.PHONE || ui.phoneModel || provider == it }
+        val providers = providersOffered(ui.phoneModel, provider)
             .map { it to if (it == Provider.PHONE) phoneName else it.label }
         com.abrah.nightmare.canvas.Chooser(
             label = stringResource(R.string.agent_provider),
@@ -531,9 +531,10 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
             current = providers.first { it.first == provider }.second,
             onPick = { label ->
                 providers.firstOrNull { it.second == label }?.first?.let {
-                    if (it != provider) model = ""
+                    val before = config.before?.takeIf { b -> b.provider == it }
+                    if (it != provider) model = before?.model.orEmpty()
                     provider = it
-                    base = it.baseUrl.ifBlank { if (it == Provider.CUSTOM) base else "" }
+                    base = it.baseUrl.ifBlank { if (it != Provider.CUSTOM) "" else before?.baseUrl ?: base }
                 }
             },
         )
@@ -621,5 +622,9 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
 internal fun canSaveSetup(provider: Provider, base: String, model: String, key: String, saved: AgentConfig): Boolean =
     provider == Provider.PHONE || model.isNotBlank() && (provider != Provider.CUSTOM || base.isNotBlank()) &&
         (provider == Provider.CUSTOM || key.isNotBlank() || saved.keySavedFor(provider, base))
+
+/** ⭐ Pure: the phone's model only where it runs ([phoneModel]), or where a setup already names it. */
+internal fun providersOffered(phoneModel: Boolean, current: Provider): List<Provider> =
+    Provider.entries.filter { it != Provider.PHONE || phoneModel || current == it }
 
 private const val MAX_SUGGESTIONS = 40

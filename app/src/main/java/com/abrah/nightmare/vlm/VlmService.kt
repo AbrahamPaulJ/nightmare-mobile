@@ -41,10 +41,12 @@ class VlmService : Service() {
                         idle.asked()
                         val ask = asks.next()
                         val data = Bundle(msg.data)
+                        named[data.getInt(K_ASK)] = ask
                         val reply = msg.replyTo
                         worker.execute { describe(ask, data, reply) }
                     }
-                    MSG_STOP -> asks.cancel()
+                    // ⚠ That one alone: the app's other question may be waiting behind it.
+                    MSG_STOP -> named[msg.arg1]?.let { asks.cancel(it) }
                     MSG_EXIT -> {
                         exiting = true
                         asks.cancel()
@@ -67,6 +69,7 @@ class VlmService : Service() {
         const val MSG_PART = 2
         const val MSG_DONE = 3
         const val MSG_FAIL = 4
+        /** `arg1`: the question it is for, its [K_ASK]. */
         const val MSG_STOP = 5
         const val MSG_EXIT = 6
 
@@ -83,6 +86,8 @@ class VlmService : Service() {
         const val K_RGB = "rgb"
         const val K_W = "w"
         const val K_H = "h"
+        /** The app's own number for the question ([MSG_STOP]). */
+        const val K_ASK = "ask"
         const val K_SYSTEM = "system"
         const val K_USER = "user"
         const val K_MAX_TOKENS = "max_tokens"
@@ -96,6 +101,13 @@ class VlmService : Service() {
         private val worker = Executors.newSingleThreadExecutor { Thread(it, "vlm").apply { priority = Thread.MAX_PRIORITY } }
         private val main = Handler(Looper.getMainLooper())
         private val asks = Asks()
+
+        /** The app's number for a question ([K_ASK]) → this process's own. */
+        private val named = java.util.concurrent.ConcurrentHashMap<Int, Int>()
+
+        /** ⚠ Tests only: writes the answer in the engine's place, which no PC can load. The rest of the service is the real one. */
+        @Volatile
+        internal var standIn: ((Bundle, (String) -> Boolean) -> String)? = null
 
         /** ⭐ [MSG_EXIT] arrived: this process ends, so whatever is being written is not a whole answer. */
         @Volatile private var exiting = false
@@ -114,6 +126,10 @@ class VlmService : Service() {
             try {
                 // ⚠ Given up while it waited its turn: the model is not loaded for it.
                 if (asks.isCancelled(ask)) return send(reply, MSG_FAIL, "cancelled")
+                standIn?.let { write ->
+                    val text = write(d) { part -> send(reply, MSG_PART, part); !asks.isCancelled(ask) }
+                    return send(reply, MSG_DONE, text)
+                }
                 val engine = d.getString(K_ENGINE_DIR)!!
                 if (!inited) {
                     // ⚠ Before the engine loads: it reads its switches once ([VisionDescriber.matrixUnitOff], GitHub #238).
@@ -162,6 +178,7 @@ class VlmService : Service() {
                 Log.w(TAG, "describe failed", e)
                 send(reply, MSG_FAIL, e.message ?: e.javaClass.simpleName)
             } finally {
+                named.remove(d.getInt(K_ASK), ask)
                 idle.answered()
             }
         }

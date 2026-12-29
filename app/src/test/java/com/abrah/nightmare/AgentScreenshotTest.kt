@@ -30,7 +30,8 @@ class AgentScreenshotTest {
 
     private val ready = AgentConfig(Provider.OPENROUTER, Provider.OPENROUTER.baseUrl, "openai/gpt-4o-mini", hasKey = true)
 
-    private fun shoot(name: String, ui: AgentUi) =
+    /** [setup]: the setup itself; [AgentScreen] opens on the chat once a setup is ready, as the phone's always is. */
+    private fun shoot(name: String, ui: AgentUi, setup: Boolean = false) =
         drawGolden(filePath = goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) {
                 androidx.compose.material3.Surface(
@@ -39,7 +40,8 @@ class AgentScreenshotTest {
                     // no content colour and drew every unstyled text black.
                     color = androidx.compose.material3.MaterialTheme.colorScheme.background,
                 ) {
-                    AgentScreen(ui, AgentActions(), androidx.compose.ui.Modifier.padding(16.dp))
+                    if (setup) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(16.dp)) { com.abrah.nightmare.ui.AgentSetup(ui, AgentActions()) {} }
+                    else AgentScreen(ui, AgentActions(), androidx.compose.ui.Modifier.padding(16.dp))
                 }
             }
         }
@@ -59,6 +61,17 @@ class AgentScreenshotTest {
             emptyList(), false, AgentConfig(Provider.OPENROUTER, Provider.OPENROUTER.baseUrl, "", hasKey = false),
             null, emptyMap(), false, null, null, profiles = listOf("Grok NSFW", "GPT cheap"),
         ),
+    )
+
+    /** ⭐ The model on this phone: no key, no model box, and what stays here. */
+    @Test
+    fun setupPhone() = shoot(
+        "agent-setup-phone",
+        AgentUi(
+            emptyList(), false, AgentConfig(Provider.PHONE, "", "", hasKey = false),
+            null, emptyMap(), false, null, null, phoneModel = true,
+        ),
+        setup = true,
     )
 
     @Test

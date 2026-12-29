@@ -96,7 +96,10 @@ class Agent(private val model: ChatModel, private val tools: ToolBox, system: St
                 val call = calls.getJSONObject(i)
                 val name = call.getJSONObject("function").optString("name")
                 val args = asked[i]
-                val result = if (args == null) {
+                val refused = call.optString(QwenChat.REFUSED)
+                val result = if (refused.isNotEmpty()) {
+                    ToolResult(JSONObject().put("error", refused))
+                } else if (args == null) {
                     ToolResult(JSONObject().put("error", "the arguments were not JSON"))
                 } else if (cancelled()) {
                     ToolResult(JSONObject().put("error", "cancelled by the person"))

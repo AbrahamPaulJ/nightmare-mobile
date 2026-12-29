@@ -8,27 +8,36 @@ import com.abrah.nightmare.ModelCatalog
 import com.abrah.nightmare.R
 import com.abrah.nightmare.sparseFile
 import com.abrah.nightmare.ui.canSaveSetup
+import com.abrah.nightmare.ui.providersOffered
 import com.abrah.nightmare.vlm.Asks
 import com.abrah.nightmare.vlm.PhoneChat
 import com.abrah.nightmare.vlm.PromptSources
 import com.abrah.nightmare.vlm.VisionDescriber
 import com.abrah.nightmare.vlm.VisionPrompts
 import com.abrah.nightmare.vlm.VlmEngine
+import com.abrah.nightmare.vlm.VlmEngineModel
+import com.abrah.nightmare.vlm.VlmService
+import com.abrah.nightmare.vlm.vlmProcess
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CancellationException
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
 /** ⭐ The Chat on the model on this phone: who it is offered to, its download, and an answer's way back into the agent. */
 @RunWith(RobolectricTestRunner::class)
@@ -40,11 +49,17 @@ class PhoneChatTest {
     fun clean() {
         ModelCatalog.root(app).deleteRecursively()
         VlmEngine.dir(app).deleteRecursively()
-        VisionDescriber.chatStub = null
+        VlmService.standIn = null
+        vlmProcess(app, null)
+        VisionDescriber.appContext = null
         prefs.edit().clear().commit()
     }
 
-    private fun model() = PhoneChat.source(app).let { sparseFile(it.model, it.modelBytes) }
+    /** The file as its install leaves it: whole, and its sha256 checked. */
+    private fun model() {
+        PhoneChat.source(app).let { sparseFile(it.model, it.modelBytes) }
+        File(PhoneChat.source(app).model.parentFile, ".sha256-ok").writeText("x")
+    }
 
     private fun engine() {
         val dir = VlmEngine.dir(app).apply { mkdirs() }
@@ -125,42 +140,219 @@ class PhoneChatTest {
         assertTrue(canSaveSetup(Provider.PHONE, "", "", "", c))
     }
 
+    /** ⭐ …nor through a named setup, saved before there was a key or with an older one in hand. */
+    @Test
+    fun aNamedSetupOfThePhonesNeverTouchesAKey() {
+        AgentConfig.save(app, Provider.PHONE, "", PhoneChat.label, null, "")
+        AgentConfig.saveProfile(app, "phone, no key yet")
+        val lan = "http://192.168.7.10:8080/v1"
+        prefs.edit().putString("provider", "CUSTOM").putString("base", lan).putString("model", "local").putString("key", "old").putString("key_for", "CUSTOM|$lan").commit()
+        AgentConfig.save(app, Provider.PHONE, "", PhoneChat.label, null, "")
+        AgentConfig.saveProfile(app, "phone, old key")
+        prefs.edit().putString("provider", "CUSTOM").putString("base", lan).putString("model", "local").putString("key", "new").commit()
+        for (name in listOf("phone, no key yet", "phone, old key")) {
+            AgentConfig.useProfile(app, name)
+            val c = AgentConfig.load(app)
+            assertEquals(Provider.PHONE, c.provider)
+            assertEquals(name, "new", prefs.getString("key", null))
+            assertTrue(name, c.keySavedFor(Provider.CUSTOM, lan))
+            assertEquals("going back finds the address and the model", AgentConfig.Cloud(Provider.CUSTOM, lan, "local"), c.before)
+        }
+    }
+
+    @Test
+    fun theChoiceIsHiddenWhereItDoesNotRun() {
+        assertFalse(Provider.PHONE in providersOffered(false, Provider.OPENROUTER))
+        assertTrue(Provider.PHONE in providersOffered(true, Provider.OPENROUTER))
+        assertEquals(Provider.entries.size, providersOffered(true, Provider.OPENROUTER).size)
+        assertEquals(Provider.entries.size - 1, providersOffered(false, Provider.OPENROUTER).size)
+    }
+
+    /** ⭐ The size alone let a damaged file through; and after an update of the engine only the engine is asked for. */
+    @Test
+    fun theFileIsCheckedOnceAndTheEngineAloneIsAskedForAfterAnUpdate() {
+        val file = PhoneChat.source(app).model.apply { parentFile!!.mkdirs(); writeText("abc") }
+        assertTrue(runCatching { PhoneChat.check(app, "00") }.exceptionOrNull() is IOException)
+        assertFalse("a damaged file does not stay", file.exists())
+        file.writeText("abc")
+        PhoneChat.check(app, "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD")
+        file.writeText("other")
+        PhoneChat.check(app, "00")
+        assertTrue("not read again at every start", file.exists())
+
+        assertEquals(PhoneChat, PhoneChat.missing(app))
+        model()
+        assertEquals(VlmEngineModel, PhoneChat.missing(app))
+    }
+
+    // ---- through the real service: only the engine's own writing is stood in for ([VlmService.standIn]) ----
+
+    private fun service(write: (android.os.Bundle, (String) -> Boolean) -> String) {
+        val s = Robolectric.buildService(VlmService::class.java).create().get()
+        VlmService.standIn = write
+        shadowOf(app).setComponentNameAndServiceForBindService(android.content.ComponentName(app, VlmService::class.java), s.onBind(null))
+        vlmProcess(app, 4301)
+    }
+
+    private fun until(what: String, ok: () -> Boolean) {
+        repeat(800) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (ok()) return
+            Thread.sleep(10)
+        }
+        throw AssertionError("never: $what")
+    }
+
+    private fun <T> later(block: () -> T): () -> Result<T>? {
+        var out: Result<T>? = null
+        Thread { out = runCatching(block) }.start()
+        return { out }
+    }
+
+    private fun <T> done(what: String, out: () -> Result<T>?): Result<T> { until(what) { out() != null }; return out()!! }
+
     private val tools = JSONArray("""[{"type":"function","function":{"name":"run","parameters":{"type":"object","properties":{}}}}]""")
     private fun user(t: String) = JSONArray().put(JSONObject().put("role", "system").put("content", "Be short.")).put(JSONObject().put("role", "user").put("content", t))
+    private fun chat(stopped: () -> Boolean = { false }) = PhoneChatModel(app, stopped)
 
     @Test
     fun anAnswerIsAProvidersMessage() {
-        var seen: VisionPrompts.Ask? = null
-        VisionDescriber.chatStub = { seen = it; "Running.\n\n<tool_call>\n<function=run>\n</function>\n</tool_call>" }
-        val m = PhoneChatModel(app) { false }.complete(user("go"), tools)
+        val seen = CopyOnWriteArrayList<android.os.Bundle>()
+        service { d, _ -> seen += d; "Running.\n\n<tool_call>\n<function=run>\n</function>\n</tool_call>" }
+        val m = done("answered", later { chat().complete(user("go"), tools) }).getOrThrow()
         assertEquals("Running.", m.getString("content"))
         assertEquals("run", m.getJSONArray("tool_calls").getJSONObject(0).getJSONObject("function").getString("name"))
-        assertEquals("go", seen!!.user)
-        assertTrue(seen!!.system.startsWith("# Tools") && seen!!.system.endsWith("Be short."))
-        assertEquals("one size for every turn, or each loads the model again", PhoneChatModel.CONTEXT, PromptSources.ctxFor(seen!!))
+        val d = seen.single()
+        assertEquals("go", d.getString(VlmService.K_USER))
+        assertTrue(d.getString(VlmService.K_SYSTEM)!!.let { it.startsWith("# Tools") && it.endsWith("Be short.") })
+        assertEquals("one size for every turn, or each loads the model again", PhoneChatModel.CONTEXT, d.getInt(VlmService.K_CTX))
+        assertEquals(PhoneChat.source(app).model.path, d.getString(VlmService.K_MODEL))
+        assertEquals("no picture part", "", d.getString(VlmService.K_MMPROJ))
     }
 
     @Test
     fun aChatTooLongIsSaidInWords() {
-        VisionDescriber.chatStub = { throw IOException("the prompt is 17000 tokens, more than the context's 16384") }
-        val e = assertThrows(LlmError::class.java) { PhoneChatModel(app) { false }.complete(user("go"), tools) }
-        assertEquals(app.getString(R.string.chat_phone_full), e.message)
+        service { _, _ -> throw IllegalStateException("the prompt is 17000 tokens, more than the context's 16384") }
+        val e = done("refused", later { chat().complete(user("go"), tools) }).exceptionOrNull()
+        assertEquals(app.getString(R.string.chat_phone_full), (e as LlmError).message)
     }
 
-    /** ⭐ Two at work at once: the agent's question and the person's Enhance. Each Cancel is its own. */
+    /**
+     * ⭐ Chat is answering and the person opens Enhance, both on the one process. Enhance's Cancel cut the Chat's answer and passed the
+     * half as whole; the Chat's Stop took the waiting Enhance with it.
+     */
     @Test
-    fun theChatsStopAndEnhancesCancelLeaveEachOtherAlone() {
+    fun eachStopEndsItsOwnQuestionInTheProcess() {
+        for (chatStops in listOf(false, true)) {
+            val begun = CopyOnWriteArrayList<String>()
+            val go = CountDownLatch(1)
+            service { d, part ->
+                val q = d.getString(VlmService.K_USER)!!
+                begun += q
+                if (q == "chat") {
+                    go.await()
+                    if (!part("half ")) return@service "half"
+                }
+                "$q whole"
+            }
+            val model = chat()
+            val chat = later { model.complete(user("chat"), tools) }
+            until("the Chat's answer is being written") { "chat" in begun }
+            val enhance = later { VisionDescriber.rewrite(app, VisionPrompts.Ask("s", "enhance", 50)) }
+            until("Enhance waits behind it") { shadowOf(app).boundServiceConnections.size == 2 }
+            Thread.sleep(300)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (chatStops) model.abort() else VisionDescriber.cancel()
+            if (chatStops) assertTrue(done("the Chat let go", chat).exceptionOrNull() is LlmError)
+            else assertTrue(done("Enhance let go", enhance).exceptionOrNull() is CancellationException)
+            // The stop has reached the process before the writing goes on.
+            Thread.sleep(300)
+            go.countDown()
+            if (chatStops) assertEquals("enhance whole", done("Enhance is answered", enhance).getOrThrow())
+            else {
+                assertEquals("chat whole", done("the Chat is answered", chat).getOrThrow().getString("content"))
+                assertFalse("the one given up is not written", "enhance" in begun)
+            }
+        }
+    }
+
+    /** ⭐ A step of the agent's while a checkpoint starts waits for it: the memory freed for that one still looks free. */
+    @Test
+    fun theNextStepWaitsWhileACheckpointIsStarting() {
+        val begun = CopyOnWriteArrayList<String>()
+        service { d, _ -> begun += d.getString(VlmService.K_USER)!!; "ok" }
+        val up = CountDownLatch(1)
+        val inside = CountDownLatch(1)
+        Thread { runBlocking { VisionDescriber.whileLaunching { inside.countDown(); up.await() } } }.start()
+        inside.await()
+        val out = later { chat().complete(user("go"), tools) }
+        repeat(50) { shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10) }
+        assertTrue(begun.isEmpty())
+        // Stop is heard while it waits.
+        val other = chat()
+        val stopped = later { other.complete(user("two"), tools) }
+        Thread.sleep(200)
+        other.abort()
+        assertTrue(done("stopped", stopped).exceptionOrNull() is LlmError)
+        up.countDown()
+        assertEquals("ok", done("answered after it", out).getOrThrow().getString("content"))
+        assertEquals(listOf("go"), begun.toList())
+    }
+
+    /** ⭐ …and once the run goes on, short of memory, it ends with the sentence Enhance ends with. */
+    @Test
+    fun aStepDuringARunShortOfMemoryIsRefused() {
+        service { _, _ -> "ok" }
+        shadowOf(app.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager)
+            .setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { availMem = 2L shl 30 })
+        vlmProcess(app, 4302)
+        assertTrue(com.abrah.nightmare.RunLock.tryAcquire("test"))
+        try {
+            val e = done("refused", later { chat().complete(user("go"), tools) }).exceptionOrNull()
+            assertEquals(VisionDescriber.RENDERING, (e as LlmError).message)
+        } finally {
+            com.abrah.nightmare.RunLock.release("test")
+        }
+        assertEquals("ok", done("answered after it", later { chat().complete(user("go"), tools) }).getOrThrow().getString("content"))
+    }
+
+    private class Box : ToolBox {
+        val calls = CopyOnWriteArrayList<String>()
+        override val specs = JSONArray("""[{"type":"function","function":{"name":"run","parameters":{"type":"object","properties":{}}}}]""")
+        override fun call(name: String, args: JSONObject): ToolResult { calls += name; return ToolResult(JSONObject().put("ok", true)) }
+    }
+
+    /** ⭐ A call cut at the answer's limit, after a step that worked: the model hears of it and writes it again; twice, and the person is told. */
+    @Test
+    fun aCutCallIsWrittenAgainOrSaid() {
+        val whole = "<tool_call>\n<function=run>\n</function>\n</tool_call>"
+        val cut = "<tool_call>\n<function=run>\n<parameter=x>\nabc"
+        fun turn(vararg answers: String): Pair<Box, List<ChatItem>> {
+            val left = java.util.concurrent.ConcurrentLinkedQueue(answers.toList())
+            service { _, _ -> left.poll()!! }
+            val box = Box()
+            val shown = CopyOnWriteArrayList<ChatItem>()
+            done("the turn ends", later { Agent(chat(), box, "sys").send("go", { shown += it }) }).getOrThrow()
+            return box to shown
+        }
+        val (again, said) = turn(whole, cut, whole, "Done.")
+        assertEquals(listOf("run", "run"), again.calls.toList())
+        assertEquals(ChatItem.Assistant("Done."), said.last())
+        assertEquals(listOf(true, false, true), said.filterIsInstance<ChatItem.Tool>().map { it.ok })
+        val (twice, told) = turn(whole, cut, cut)
+        assertEquals(listOf("run"), twice.calls.toList())
+        assertEquals(ChatItem.Error(app.getString(R.string.chat_phone_cut)), told.last())
+    }
+
+    @Test
+    fun theDialogFollowsEnhanceNotTheChat() {
         val asks = Asks()
         val enhance = asks.next()
         val chat = asks.nextOfChat()
-        assertTrue("the dialog still follows Enhance", asks.shows(enhance))
+        assertTrue(asks.shows(enhance))
         assertFalse(asks.shows(chat))
-        asks.cancel(chat)
-        assertTrue(asks.isCancelled(chat))
-        assertFalse(asks.isCancelled(enhance))
-        val next = asks.nextOfChat()
         asks.cancel()
         assertTrue(asks.isCancelled(enhance))
-        assertFalse(asks.isCancelled(next))
+        assertFalse(asks.isCancelled(chat))
     }
 }

@@ -23,7 +23,9 @@ object PhoneChat : DescribeModel {
         "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_0.gguf"
     private const val MODEL_BYTES = 2_583_221_408L
 
-    /** The published file's sha256, checked by hand against the page: 298fcb5fe7a77ccc79745ae24751560c5ac56874caff4bb39b1f2055bd72b8bb. */
+    /** The published file's, checked once after the download ([install]). */
+    private const val SHA256 = "298fcb5fe7a77ccc79745ae24751560c5ac56874caff4bb39b1f2055bd72b8bb"
+
     private val FILES = ModelFiles("qwen35chat", "", listOf(MODEL to MODEL_BYTES))
 
     override val bytes: Long get() = FILES.bytes + VlmEngine.BYTES
@@ -38,7 +40,13 @@ object PhoneChat : DescribeModel {
         PromptSources.Source(PromptSources.Kind.QWEN35_4B, FILES.file(context, MODEL), MODEL_BYTES)
 
     /** ⭐ Its own file, whole: the engine beside it stays while this is here ([VisionDescriber.delete]). */
-    internal fun filesHere(context: Context): Boolean = FILES.isInstalled(context)
+    internal fun filesHere(context: Context): Boolean = FILES.isInstalled(context) && checked(context).exists()
+
+    /** ⭐ Written once the file's sha256 was right: without it a download cut before the check would count as whole, by its size. */
+    private fun checked(context: Context) = java.io.File(FILES.dir(context), ".sha256-ok")
+
+    /** ⭐ What the popup asks for: the engine alone (5.5 MB, after an update of it) when the model is here ([VisionDescriber.missingFor]). */
+    internal fun missing(context: Context): DescribeModel = if (filesHere(context)) VlmEngineModel else this
 
     @Volatile
     override var installed: Boolean = false
@@ -54,19 +62,43 @@ object PhoneChat : DescribeModel {
 
     override fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
         val total = bytes
-        VlmEngine.install(context, { p -> onProgress(ModelInstaller.Progress(p.phase, p.done, total)) }, isCancelled)
-        FILES.install(context, context.getString(labelRes), { p ->
-            onProgress(ModelInstaller.Progress(p.phase, VlmEngine.BYTES + p.done, total))
-        }, isCancelled)
+        val hadEngine = VlmEngine.isInstalled(context)
+        try {
+            VlmEngine.install(context, { p -> onProgress(ModelInstaller.Progress(p.phase, p.done, total)) }, isCancelled)
+            FILES.install(context, context.getString(labelRes), { p ->
+                onProgress(ModelInstaller.Progress(p.phase, VlmEngine.BYTES + p.done, total))
+            }, isCancelled)
+            check(context, SHA256, { onProgress(ModelInstaller.Progress("verifying", total, total)) }, isCancelled)
+        } catch (e: Exception) {
+            // ⚠ Stopped before a byte of the model came: the engine it fetched is nobody's, and Smart describe's card read "Incomplete" for it.
+            if (!hadEngine && leftBytes(context) == 0L) dropEngine(context)
+            throw e
+        }
         refresh(context)
+    }
+
+    /** ⚠ [ModelFiles] looks at the size alone: a damaged file of the right size would be loaded. Once, then [checked] says so. */
+    internal fun check(context: Context, sha256: String, onStart: () -> Unit = {}, isCancelled: () -> Boolean = { false }) {
+        if (checked(context).exists()) return
+        onStart()
+        val file = source(context).model
+        if (!com.abrah.nightmare.LoraInstall.sha256(file, isCancelled).equals(sha256, ignoreCase = true)) {
+            file.delete()
+            throw java.io.IOException("the download is damaged (SHA-256 does not match). Download again.")
+        }
+        checked(context).writeText(sha256)
+    }
+
+    /** ⚠ The engine goes with the last model that runs on it. */
+    private fun dropEngine(context: Context) {
+        if (VisionDescriber.sources(context).isEmpty()) VlmEngine.delete(context)
     }
 
     override fun delete(context: Context) {
         VisionDescriber.trim()
         VisionDescriber.forgetDevices(context, source(context))
         FILES.dir(context).deleteRecursively()
-        // ⚠ The engine goes with the last model that runs on it.
-        if (VisionDescriber.sources(context).isEmpty()) VlmEngine.delete(context)
+        dropEngine(context)
         refresh(context)
     }
 

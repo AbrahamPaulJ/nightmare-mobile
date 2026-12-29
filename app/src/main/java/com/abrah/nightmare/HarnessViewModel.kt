@@ -6037,7 +6037,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun offerChatModel() {
         cancelPendingDescribe()
         refreshDescribe()
-        missingModel = MissingModel.Describe(com.abrah.nightmare.vlm.PhoneChat, forChat = true)
+        missingModel = MissingModel.Describe(com.abrah.nightmare.vlm.PhoneChat.missing(getApplication()), forChat = true)
     }
 
     private fun chatModelMissing() = agent.config.provider == com.abrah.nightmare.agent.Provider.PHONE &&
