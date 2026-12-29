@@ -141,6 +141,8 @@ class ToolHandle(val row: com.abrah.nightmare.ui.ToolRow?, val onInstall: () -> 
 /** ⭐ What a ControlNet's card says it is for, by its id ([com.abrah.nightmare.ControlNetCatalog.idFor]): one answer, for the node's tab and for Models. */
 internal fun controlNetAbout(id: String): Int = when {
     id == com.abrah.nightmare.AnimaControl.ID -> R.string.cn_about_anima
+    id == com.abrah.nightmare.AnimaPose.ID -> R.string.pose_about_anima
+    id == com.abrah.nightmare.InpaintFix.ID -> R.string.inpaint_fix_about
     // ⚠ Below v79: leaves out cn_about_sdxl's Illustrious claim; a phone with no NPU room is told after the run (`npuSpaceRefused`, review strings-2).
     "sdxl_" in id && com.abrah.nightmare.DeviceProbe.caps().let { it.known && it.arch < 79 } -> R.string.cn_about_sdxl_v75
     "sdxl_" in id -> R.string.cn_about_sdxl
@@ -148,7 +150,7 @@ internal fun controlNetAbout(id: String): Int = when {
 }
 
 /** ⭐ …and the licence line that stays on its card, null for none. */
-internal fun controlNetTerms(id: String): Int? = R.string.terms_non_commercial.takeIf { id == com.abrah.nightmare.AnimaControl.ID }
+internal fun controlNetTerms(id: String): Int? = R.string.terms_non_commercial.takeIf { com.abrah.nightmare.ControlNetCatalog.entry(id)?.family == com.abrah.nightmare.Family.ANIMA_DIT }
 
 /** What the ControlNet tile shows: the hint, or which estimator it is waiting for. */
 internal class ControlHint(
@@ -273,6 +275,8 @@ internal fun ControlNetPanel(
     /** ⚠ …so "off" is also the kind being looked at having no picture yet. */
     val off = none || cn != stored
     val poseOnly = anima && cn == SwapInputs.OPENPOSE
+    // ⭐ In Inpaint the pose is that of whoever stands in the mask: no picture to pick, so choosing it switches it on ([com.abrah.nightmare.AnimaPose]).
+    val maskPose = poseOnly && com.abrah.nightmare.AnimaPose.offered(node)
     val land = { picture: String ->
         chosen = null
         if (stored != cn) onSetParam(SdSampler.CONTROLNET, cn)
@@ -292,20 +296,26 @@ internal fun ControlNetPanel(
             hint = null,
             note = stringResource(when (cn) {
                 SwapInputs.CANNY -> R.string.cn_kind_canny
-                SwapInputs.OPENPOSE -> if (anima) R.string.cn_kind_pose else R.string.cn_kind_openpose
+                SwapInputs.OPENPOSE -> if (maskPose) R.string.cn_kind_pose_mask else if (anima) R.string.cn_kind_pose else R.string.cn_kind_openpose
                 else -> R.string.cn_kind_depth
             }),
             options = kinds.map { if (anima && it == SwapInputs.OPENPOSE) pose else it },
             current = if (poseOnly) pose else cn,
             onPick = { label ->
                 val kind = if (label == pose) SwapInputs.OPENPOSE else label
-                if (none || apart) chosen = kind else onSetParam(SdSampler.CONTROLNET, kind)
+                if (kind == SwapInputs.OPENPOSE && photo != null && com.abrah.nightmare.AnimaPose.offered(node)) {
+                    chosen = null
+                    // ⚠ Off first, as the photo's own cell below: a picture still wired in would be read in its place.
+                    if (!com.abrah.nightmare.AnimaPose.on(node)) {
+                        onSetParam(SdSampler.CONTROLNET, SwapInputs.NONE); onSetParam(SdSampler.CONTROLNET, kind)
+                    }
+                } else if (none || apart) chosen = kind else onSetParam(SdSampler.CONTROLNET, kind)
             },
         )
         // ⭐ The ControlNet itself: downloaded HERE when missing (`docs/UI.md` §8.1),
         // or said plainly when no build exists for this phone's chip.
         // ⭐ SDXL Swap's own ControlNet (`sdxl_<type>`), SD 1.5's by its bare type.
-        val cnId = com.abrah.nightmare.ControlNetCatalog.idFor(family, cn)
+        val cnId = if (maskPose) com.abrah.nightmare.AnimaPose.ID else com.abrah.nightmare.ControlNetCatalog.idFor(family, cn)
         val cnRow = cnRows[cnId]
         if (cnRow == null) {
             // ⚠ A file already on disk (a 370 MB canny fetched before GitHub #168's gate) is no reason to stay silent:
@@ -348,7 +358,7 @@ internal fun ControlNetPanel(
         // ⭐ …drawn on the person's own body, on Anima alone ([com.abrah.nightmare.OwnBody]).
         if (anima && cn == SwapInputs.OPENPOSE && readyPosesFor(node)) KeepBodySwitch(live, posed.takeUnless { off }, onSetParam)
         // ⭐ What reads the pose out of a photo (GitHub #214): the labels say what each one reads.
-        val whole = cn == SwapInputs.OPENPOSE && live[SdSampler.POSE_DETECTOR] == SwapInputs.POSE_WHOLE
+        val whole = maskPose || cn == SwapInputs.OPENPOSE && live[SdSampler.POSE_DETECTOR] == SwapInputs.POSE_WHOLE
         if (cn == SwapInputs.OPENPOSE && !anima && (off || hint?.ready != true) && type?.widgets?.any { it.name == SdSampler.POSE_DETECTOR } == true) {
             val body = stringResource(R.string.cn_pose_body)
             val wholeLabel = stringResource(R.string.cn_pose_whole)
@@ -381,7 +391,9 @@ internal fun ControlNetPanel(
                 },
             ) + photoAndFileSources(pick))
         } else if (!off) {
-            if (fromPhoto) Text(stringResource(R.string.cn_from_photo), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val unmasked = maskPose && node.params[com.abrah.nightmare.MaskNode.OPS].isNullOrBlank() &&
+                node.inputs[SdSampler.MASK_PORT] == null && node.params[SdSampler.MASK_IMAGE].isNullOrBlank()
+            if (unmasked || (fromPhoto && !maskPose)) Text(stringResource(if (unmasked) R.string.cn_pose_mask_first else R.string.cn_from_photo), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // ⚠ No photo for Anima's pose, and nothing to crop on a ready one: another pose is a tap above.
             PictureInUse(pick.takeUnless { poseOnly }, onClear = { cropping = false; onSetParam(SdSampler.CONTROLNET, SwapInputs.NONE) },
                 cropping, onCrop = { cropping = !cropping }.takeIf { wired != null && !fromPhoto && posed == null })
@@ -405,7 +417,7 @@ internal fun ControlNetPanel(
             else -> poseRow
         }
         if ((cn == SwapInputs.OPENPOSE || depthKind) &&
-            (hint?.missing == (if (whole) SwapInputs.POSE_WHOLE else cn) || toolRow?.progress != null)
+            ((maskPose && !com.abrah.nightmare.pose.WholeBodyPose.readsPictures(ctx)) || hint?.missing == (if (whole) SwapInputs.POSE_WHOLE else cn) || toolRow?.progress != null)
         ) {
             ErrorNotice(stringResource(if (depthKind) R.string.cn_depth_missing else if (whole) R.string.cn_whole_missing else R.string.cn_pose_missing))
             toolRow?.let { row ->

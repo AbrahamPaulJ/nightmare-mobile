@@ -7,6 +7,7 @@ import com.abrah.nightmare.canvas.Pt
 import com.abrah.nightmare.canvas.Workflow
 import com.abrah.nightmare.canvas.carryingTools
 import com.abrah.nightmare.canvas.offWhereEmptied
+import com.abrah.nightmare.canvas.poseLeft
 import com.abrah.nightmare.canvas.readyPosesFor
 import com.abrah.nightmare.canvas.swapWired
 import com.abrah.nightmare.canvas.withoutEmptyControl
@@ -65,6 +66,37 @@ class ControlNetOffTest {
                 assertEquals("the photo stays", "image", off.node().inputs["image"]!!.node)
             }
         }
+    }
+
+    /** ⭐ Pose in Anima's Inpaint starts at its own strength and denoise, theirs to change; leaving it any way brings back what they had. */
+    @Test fun `Pose gives back the settings it found`() {
+        val s = SdSampler.CONTROL_STRENGTH; val d = "denoise"
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750")); CpuFeatures.i8mmForTest = true
+        try {
+            // One edit as the canvas makes it.
+            fun CanvasState.go(k: String, v: String) = edit(k, v).offWhereEmptied(this).poseLeft(this)
+            fun CanvasState.has(where: String, strength: String?, denoise: String?) {
+                assertEquals(where, strength, node().params[s]); assertEquals(where, denoise, node().params[d])
+            }
+            val depth = CanvasState(flow(SdSampler.ANIMA_DIT_INPAINT, true)).let { c -> c.setParam("a", "model", "anima_turbo_1_1") }
+                .go(SdSampler.CONTROLNET, "depth").go(s, "0.5").go(d, "0.6")
+            val pose = depth.go(SdSampler.CONTROLNET, "none").go(SdSampler.CONTROLNET, "openpose")
+            assertTrue(AnimaPose.on(pose.node()))
+            pose.has("picked", "1.0", "1.0")
+            val theirs = pose.go(s, "1.3").go(d, "0.9")
+            theirs.has("changed", "1.3", "0.9")
+            theirs.go("steps", "12").has("and they stay", "1.3", "0.9")
+            theirs.go(SdSampler.CONTROLNET, "none").has("to none", "0.5", "0.6")
+            theirs.go(SdSampler.CONTROLNET, "none").go(SdSampler.CONTROLNET, "depth").has("to depth on the photo", "0.5", "0.6")
+            theirs.go(SdSampler.CONTROLNET, "depth").has("to depth at once", "0.5", "0.6")
+            assertFalse("nothing is left behind", AnimaPose.BEFORE in theirs.go(SdSampler.CONTROLNET, "none").node().params)
+            // Never set before: the declared values are back, not the pose's.
+            val plain = CanvasState(flow(SdSampler.ANIMA_DIT_INPAINT, true)).setParam("a", "model", "anima_turbo_1_1")
+            plain.go(SdSampler.CONTROLNET, "openpose").go(SdSampler.CONTROLNET, "none").has("unset", plain.node().params[s], plain.node().params[d])
+            // The Chat sets a strength in the same edit.
+            val chat = plain.setParam("a", SdSampler.CONTROLNET, "openpose").setParam("a", s, "0.7").swapWired("a", SdSampler.CONTROLNET, "openpose", plain)
+            chat.has("the Chat's own strength", "0.7", "1.0")
+        } finally { DeviceProbe.measuredForTest(null); CpuFeatures.i8mmForTest = null }
     }
 
     /** ⚠ The crop was made on the old picture. */
@@ -240,7 +272,8 @@ class ControlNetOffTest {
         fun offered(t: SdSampler, photo: Boolean) = SwapInputs.offeredFor(t.family, flow(t, photo).graph.byId.getValue("a"))
         assertEquals(listOf("depth", "openpose"), offered(SdSampler.ANIMA_DIT, false).sorted())
         assertEquals(listOf("depth"), offered(SdSampler.ANIMA_DIT, true))
-        assertEquals(listOf("depth"), offered(SdSampler.ANIMA_DIT_INPAINT, false))
+        // ⭐ Inpaint has a pose where the engine has its nets ([AnimaPoseTest]).
+        assertEquals(if (AnimaPose.offered(flow(SdSampler.ANIMA_DIT_INPAINT, false).graph.byId.getValue("a"))) listOf("depth", "openpose") else listOf("depth"), offered(SdSampler.ANIMA_DIT_INPAINT, false).sorted())
         for (t in listOf(SdSampler.SDXL_SWAP, SdSampler.SD15_SWAP, SdSampler.SDXL_SWAP_INPAINT, SdSampler.SD15_SWAP_INPAINT)) for (photo in listOf(false, true))
             assertEquals(t.name, listOf("canny", "depth", "openpose"), offered(t, photo).sorted())
     }

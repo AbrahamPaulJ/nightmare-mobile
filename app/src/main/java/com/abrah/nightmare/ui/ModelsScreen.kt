@@ -1322,6 +1322,8 @@ fun ModelsScreen(
                 title = stringResource(R.string.models_delete_title, row.label),
                 body = if (type.startsWith(com.abrah.nightmare.IpAdapter.ROW_PREFIX)) {
                     stringResource(R.string.models_delete_ip_adapter_body)
+                } else if (com.abrah.nightmare.ControlNetCatalog.entry(type)?.family == com.abrah.nightmare.Family.ANIMA_DIT) {
+                    stringResource(R.string.models_delete_anima_net_body, mb(row.onDisk), mb(row.bytes))
                 } else {
                     stringResource(R.string.models_delete_controlnet_body, mb(row.onDisk), mb(row.bytes), type)
                 },

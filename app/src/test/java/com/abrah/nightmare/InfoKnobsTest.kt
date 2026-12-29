@@ -184,6 +184,7 @@ class InfoKnobsTest {
         assertEquals(Row.Switch(true), InfoKnobs.row(stitch, "true", emptyMap(), Facts(image = true, mask = true)))
         val feather = Widget("feather", "float", "0.0")
         assertEquals("a hard edge is no feather", Row.Omit, InfoKnobs.row(feather, "0.0", emptyMap(), Facts(mask = true)))
+        assertEquals("Pose draws to a hard edge", Row.Omit, InfoKnobs.row(feather, "0.05", emptyMap(), Facts(mask = true, maskPose = true)))
         // ⚠ Image to image always pads with the blurred mirror: "Pad: black" named a fill that was never used.
         val pad = Widget(CropNode.PAD, "string", CropNode.PAD_BLACK, options = listOf(CropNode.PAD_BLACK, CropNode.PAD_BLUR))
         assertEquals(Row.Omit, InfoKnobs.row(pad, CropNode.PAD_BLACK, emptyMap(), Facts(image = true, padHidden = true)))

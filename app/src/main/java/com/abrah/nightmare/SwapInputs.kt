@@ -48,11 +48,11 @@ object SwapInputs {
 
     /**
      * ⭐ …of those, what [node]'s tile lets a person choose. Anima reads depth, so a photo goes there through depth alone, in one
-     * step; its pose is for the ready poses, which are text to image's (the user, 2026-12-28: a pose found in a photo and then
+     * step; its pose is for the ready poses, which are text to image's, and in Inpaint for whoever stands in the mask ([AnimaPose]) (the user, 2026-12-28: a pose found in a photo and then
      * drawn as a grey figure stacked two sets of errors). ⚠ A flow or an API call that holds openpose with a photo still draws.
      */
     fun offeredFor(family: Family?, node: Node): List<String> =
-        if (family == Family.ANIMA_DIT && !com.abrah.nightmare.canvas.readyPosesFor(node)) kindsFor(family) - OPENPOSE else kindsFor(family)
+        if (family == Family.ANIMA_DIT && !com.abrah.nightmare.canvas.readyPosesFor(node) && !AnimaPose.offered(node)) kindsFor(family) - OPENPOSE else kindsFor(family)
 
     /**
      * ⭐ What reads the pose out of a photo (GitHub #214): [POSE_BODY] is MoveNet, the body's joints; [POSE_WHOLE] is DWPose,

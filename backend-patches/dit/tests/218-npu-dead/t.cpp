@@ -1,12 +1,9 @@
-#include <algorithm>
 #include <atomic>
-#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
-#include <thread>
 #include <vector>
 
 #include "status.inc"
@@ -19,8 +16,6 @@ struct htp_opbatch_rsp { uint64_t seq; uint32_t status; uint64_t cycles_start; }
 enum { AEE_EEXPIRED = 1, AEE_EWOULDBLOCK = 2, DSPQUEUE_TIMEOUT = 1000 };
 static int opt_oppoll = 0;
 static size_t opt_max_bufs = 16;
-static int opt_silence_s = 0, opt_test_silent = -1;  // dit/303
-static int64_t ggml_time_us() { return 0; }
 
 #define GGML_LOG_ERROR(...) printf(__VA_ARGS__)
 #define GGML_ASSERT(x) ((void)(x))

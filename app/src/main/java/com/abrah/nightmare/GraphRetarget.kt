@@ -11,7 +11,7 @@ import com.abrah.nightmare.canvas.droppingLostPictures
 fun retargetedGraph(graph: Graph, types: Map<String, NodeType>, spec: ModelSpec, res: Res = spec.native): Graph {
     val changes = contextKeyRetarget(graph, types, spec, res)
     if (changes.isEmpty()) return graph
-    return Graph(
+    val moved = Graph(
         graph.nodes.map { n ->
             val p = changes[n.id] ?: return@map n
             val sampler = types[n.type] as? SdSampler
@@ -34,4 +34,6 @@ fun retargetedGraph(graph: Graph, types: Map<String, NodeType>, spec: ModelSpec,
             n.copy(type = newType, params = params, inputs = if (ports == null) n.inputs else n.inputs.filterKeys { it in ports })
         },
     ).droppingLostPictures(graph)
+    // ⭐ Pose left with the model gives back what it took ([AnimaPose.left]): the API comes this way, with no canvas edit after it.
+    return moved.copy(nodes = moved.nodes.map { AnimaPose.left(graph.byId[it.id], it) })
 }

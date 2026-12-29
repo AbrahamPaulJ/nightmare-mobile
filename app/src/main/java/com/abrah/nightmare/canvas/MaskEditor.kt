@@ -151,6 +151,8 @@ fun MaskEditor(
     viewKey: Any? = source,
     /** ⭐⭐ Non-null on an OBJECT layer: select, move, resize, turn — no painting. */
     objects: ObjectLayerEdit? = null,
+    /** ⭐ A pose, clear around it, over everything: the masked person is exactly where it lies ([com.abrah.nightmare.AnimaPose]). */
+    skeleton: ImageBitmap? = null,
 ) {
     // ⚠⚠⚠ **The callbacks are read FRESH.** They are called from inside a
     // `pointerInput` that restarts only on the brush size and the tool, so it
@@ -564,6 +566,7 @@ fun MaskEditor(
             // ⭐ The locked padding, ABOVE the painting and inside the zoom layer
             // so it moves with the picture.
             padding?.let { p -> Canvas(Modifier.fillMaxSize()) { drawPadding(p) } }
+            skeleton?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
         }
     }
     }

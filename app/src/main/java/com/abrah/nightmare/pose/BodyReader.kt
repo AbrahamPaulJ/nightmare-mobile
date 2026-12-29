@@ -130,24 +130,7 @@ internal object BodyOutline {
 
     /** The connected piece most of [taps] lie on; on none, the largest. */
     fun piece(m: BooleanArray, w: Int, h: Int, taps: List<Pair<Float, Float>>): BooleanArray {
-        val id = IntArray(m.size)
-        val sizes = arrayListOf(0)
-        val stack = IntArray(m.size)
-        for (s in m.indices) {
-            if (!m[s] || id[s] != 0) continue
-            val n = sizes.size
-            var top = 0; var count = 0
-            stack[top++] = s; id[s] = n
-            while (top > 0) {
-                val i = stack[--top]; count++
-                val x = i % w; val y = i / w
-                for (yy in maxOf(0, y - 1)..minOf(h - 1, y + 1)) for (xx in maxOf(0, x - 1)..minOf(w - 1, x + 1)) {
-                    val j = yy * w + xx
-                    if (m[j] && id[j] == 0) { id[j] = n; stack[top++] = j }
-                }
-            }
-            sizes += count
-        }
+        val (id, sizes) = Masks.pieces(m, w, h, corners = true)
         if (sizes.size == 1) return m
         val hit = taps.map { (x, y) -> id[y.toInt() * w + x.toInt()] }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: 0
         val keep = if (hit != 0) hit else (1 until sizes.size).maxBy { sizes[it] }

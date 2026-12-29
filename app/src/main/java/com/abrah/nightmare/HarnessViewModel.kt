@@ -6,6 +6,7 @@ import com.abrah.nightmare.canvas.ctlCropRectOf
 import com.abrah.nightmare.canvas.droppingLostPictures
 import com.abrah.nightmare.canvas.carryingFlow
 import com.abrah.nightmare.canvas.offWhereEmptied
+import com.abrah.nightmare.canvas.poseLeft
 import com.abrah.nightmare.canvas.withoutEmptyControl
 import com.abrah.nightmare.canvas.refCropRectOf
 import com.abrah.nightmare.canvas.asParams
@@ -3819,6 +3820,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     internal fun swapToolMissing(ctx: Application, n: Node, spec: ModelSpec): String? {
         if (!SdSampler.hasControlNet(n.type)) return null
+        if (com.abrah.nightmare.AnimaPose.on(n)) return poseMissing()
         val p = com.abrah.nightmare.applyDefaults(nodeTypes[n.type]?.widgets.orEmpty(), n)
         val features = spec.featureSet ?: com.abrah.nightmare.ModelFeatures.defaultFor(spec.family)
         val swap = SdSampler.isSwapType(n.type)
@@ -3919,6 +3921,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⭐ …and its ControlNet ([com.abrah.nightmare.AnimaControl]): before the launch, which takes the file.
                 if (com.abrah.nightmare.AnimaControl.asks(t.family, n, caps, ControlNetCatalog.isInstalled(ctx, com.abrah.nightmare.AnimaControl.ID))) {
                     missingModel = toolMissing(com.abrah.nightmare.AnimaControl.ID)
+                    return false
+                }
+                // ⭐ …or keeps a pose ([com.abrah.nightmare.AnimaPose]): its nets, and what reads the pose.
+                if (com.abrah.nightmare.AnimaPose.asks(t.family, t.inpaint, n, caps, installed = false)) poseMissing()?.let {
+                    missingModel = toolMissing(it)
                     return false
                 }
                 // ⭐ …and what a ControlNet or an IP-Adapter still needs on any model, before the start and not from inside the run.
@@ -5686,6 +5693,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshControlNets() {
         val ctx = getApplication<Application>()
+        com.abrah.nightmare.AnimaNets.refresh(ctx)
         // ⭐ Keyed by ID ([ControlNetCatalog.idFor]): `canny` is SD 1.5's, `sdxl_canny` SDXL's.
         cnRows = ControlNetCatalog.ENTRIES.mapNotNull { e ->
             val b = ControlNetCatalog.buildFor(e.id) ?: return@mapNotNull null
@@ -8043,7 +8051,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             ?.let { (from, to) -> live.renameNode(from, to) }
             ?.takeIf { it.workflow.graph == edited.workflow.graph }
             ?: live
-        val after = paintedOnGenerated(before, refitFramings(before, edited.offWhereEmptied(before)))
+        val after = paintedOnGenerated(before, refitFramings(before, edited.offWhereEmptied(before).poseLeft(before)))
         offerSwitchedOn(before.workflow.graph, after.workflow.graph)
         markNewPictures(before, after)
         // ⭐ …and what is kept HERE by the node's name goes to the new one, before the old name's is dropped below.
@@ -8102,6 +8110,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         nodeRanOn.remove(FinishNow.mark(from))?.let { nodeRanOn[FinishNow.mark(to)] = it }
         nodeRanOn.remove(variationMark(from))?.let { nodeRanOn[variationMark(to)] = it }
         nodeRanOn.remove(PoseWords.mark(from))?.let { nodeRanOn[PoseWords.mark(to)] = it }
+        nodeRanOn.remove(InpaintFix.mark(from))?.let { nodeRanOn[InpaintFix.mark(to)] = it }
         nodeRanOn.remove(OwnBody.mark(from))?.let { nodeRanOn[OwnBody.mark(to)] = it }
         nodeRanOn.remove(com.abrah.nightmare.npu.WanParts.mark(from))?.let { nodeRanOn[com.abrah.nightmare.npu.WanParts.mark(to)] = it }
         // ⚠ Asked before the looks themselves are renamed. The original above all: what a look took is counted from it.
@@ -8600,6 +8609,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 s.setParams(nodeId, mapOf(com.abrah.nightmare.MaskNode.OPS to mask.copy(ops = ops).encode()))
             }
             done(null)
+        }
+    }
+
+    /** ⭐ The first download Pose in Inpaint still needs, or null. */
+    private fun poseMissing(): String? {
+        val ctx = getApplication<Application>()
+        return when {
+            !ControlNetCatalog.isInstalled(ctx, com.abrah.nightmare.AnimaPose.ID) -> com.abrah.nightmare.AnimaPose.ID
+            !com.abrah.nightmare.pose.WholeBodyPose.readsPictures(ctx) -> com.abrah.nightmare.NeedsDownload.WHOLE_BODY_PICTURE
+            else -> null
         }
     }
 
@@ -9692,7 +9711,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             cropRequest = if (photo != null) nodeId to ++cropSerial
             else canvas.cropRequest,
             cropRequestTab = 0,
-        )
+            // ⚠ Written past [editCanvas], which is what gives Pose's settings back on every other edit.
+        ).poseLeft(canvas)
         // ⚠⚠ At once, not at the next 2 s tick. The top bar names what the
         // graph will load, and a readout that lags a deliberate change by two
         // seconds is read as not having taken it.
@@ -11081,6 +11101,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             wentOn = ranOn[com.abrah.nightmare.npu.WanParts.mark(s.id)] == com.abrah.nightmare.npu.WanParts.WENT_ON,
             // ⚠ A feature the Swap model's conversion dropped is ignored by the render ([SdSampler]'s swapInputs).
             readyPose = com.abrah.nightmare.canvas.readyPoseOf(s.inputs[SdSampler.CONTROL]?.node?.let { g.byId[it] }?.params?.get("uri").orEmpty()) != null,
+            maskPose = com.abrah.nightmare.AnimaPose.on(s),
+            inpaintFix = InpaintFix.mark(s.id) in ranOn,
             features = (type as? SdSampler)?.takeIf { it.family == Family.SD15_SWAP || it.family == Family.SDXL_SWAP }
                 ?.let { t -> ModelCatalog.byId(p["model"].orEmpty())?.featureSet ?: ModelFeatures.defaultFor(t.family) },
         )
@@ -11868,6 +11890,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     growFrac = f("grow", com.abrah.nightmare.MaskNode.GROW_DEFAULT), featherFrac = f("feather", 0f),
                 ),
                 pick = { t -> com.abrah.nightmare.segment.Parser.cachedPick(src, t) },
+                subject = { com.abrah.nightmare.segment.SubjectMatte.cached(null, src) },
             ) { x, y -> com.abrah.nightmare.segment.Segmenter.cached(src, x, y)?.candidates }.let { s ->
                 // ⭐ The rings, drawn where their objects sit ([AddObjects.resolveRings]).
                 objectRender?.let { r ->
@@ -12519,6 +12542,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             part?.finished?.let { nodeRanOn[FinishNow.mark(n.id)] = it } ?: nodeRanOn.remove(FinishNow.mark(n.id))
             rolledVariationIn(n.detail)?.let { nodeRanOn[variationMark(n.id)] = it } ?: nodeRanOn.remove(variationMark(n.id))
             part?.words?.let { nodeRanOn[PoseWords.mark(n.id)] = it } ?: nodeRanOn.remove(PoseWords.mark(n.id))
+            if (part?.inpaintFix == true) nodeRanOn[InpaintFix.mark(n.id)] = "true" else nodeRanOn.remove(InpaintFix.mark(n.id))
             if (part?.plainBody == true) nodeRanOn[OwnBody.mark(n.id)] = "true" else nodeRanOn.remove(OwnBody.mark(n.id))
             // ⭐ The node's small control picture shows the figure this run used.
             if (part?.person != null) applyControlHints(canvas.workflow.graph)

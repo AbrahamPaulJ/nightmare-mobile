@@ -55,6 +55,10 @@ object InfoKnobs {
         val features: Set<String>? = null,
         /** The ControlNet's picture is a ready pose, which no detector read ([com.abrah.nightmare.canvas.readyPoseOf]). */
         val readyPose: Boolean = false,
+        /** Pose in Inpaint: whoever stands in the mask ([AnimaPose.on]). */
+        val maskPose: Boolean = false,
+        /** The run used [InpaintFix] ([InpaintFix.mark]). */
+        val inpaintFix: Boolean = false,
     )
 
     /** Written by the caller itself, not by this rule. */
@@ -123,7 +127,7 @@ object InfoKnobs {
             SdSampler.CONTROL_STRENGTH, SdSampler.CONTROL_IMAGE ->
                 cn && p[SdSampler.CONTROLNET].orEmpty().ifBlank { SwapInputs.NONE } != SwapInputs.NONE
             // ⚠ Only openpose reads a pose out of the photo.
-            SdSampler.POSE_DETECTOR -> cn && !f.readyPose && p[SdSampler.CONTROLNET] == SwapInputs.OPENPOSE
+            SdSampler.POSE_DETECTOR -> cn && !f.readyPose && !f.maskPose && p[SdSampler.CONTROLNET] == SwapInputs.OPENPOSE
             // ⚠ Only a ready pose in text to image is drawn on the person's own body.
             OwnBody.PARAM -> cn && p[SdSampler.CONTROLNET] == SwapInputs.OPENPOSE && !f.image
             // ⚠ IP-Adapter reads a reference, wired or picked, and nothing without one.
@@ -133,7 +137,11 @@ object InfoKnobs {
             com.abrah.nightmare.npu.WanParts.PART_PROMPTS -> com.abrah.nightmare.npu.WanParts.countOf(p) > 1
             // ⭐ One part from a picture is held too, since the run that says so ([Facts.colours]).
             com.abrah.nightmare.npu.WanParts.KEEP_COLOURS -> !f.wentOn && (com.abrah.nightmare.npu.WanParts.countOf(p) > 1 || f.colours)
-            MaskCropNode.ONLY_MASKED, PasteNode.STITCH, "grow", "feather" -> f.mask
+            // ⚠ A pose in Inpaint draws the whole picture and grows the mask its own way ([AnimaPose]).
+            MaskCropNode.ONLY_MASKED, "grow", "feather" -> f.mask && !f.maskPose
+            PasteNode.STITCH -> f.mask
+            // ⚠ On by default, and a run without its file or with Depth did not use it: not said to be on then.
+            InpaintFix.PARAM -> f.inpaintFix || !InpaintFix.wanted(p)
             AddObjects.ENABLE -> f.objects
             // ⭐ "A Score typed in wins" over the Cover ([com.abrah.nightmare.music.MusicNode]).
             com.abrah.nightmare.music.MusicNode.COVER -> p[com.abrah.nightmare.music.MusicNode.SCORE].isNullOrBlank()

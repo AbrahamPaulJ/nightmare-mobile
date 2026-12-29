@@ -30,6 +30,7 @@ internal fun loadHeadlessState(ctx: android.content.Context) {
     Prefs.load(ctx)
     UpscalerCatalog.refresh(ctx)
     ModelCatalog.refreshInstalled(ctx)
+    AnimaNets.refresh(ctx)
 }
 
 /**

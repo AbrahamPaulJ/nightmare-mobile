@@ -243,7 +243,11 @@ object DitEngine {
     // `GGML_HEXAGON_HMX_I8ONLY` are set: the 8s Gen 3 / 8s Gen 4 route ([BackendProcess.hmxEnv]). CI 49223728850, branch
     // `dit-115-w8a8`, byte-identical to the S25 A/B kit, where with both unset MOSS and Anima rendered the anima113
     // pictures byte for byte (`docs/ENGINE-PERF.md` §5a). ABI 111; skels v69-v81 rebuilt (`../LocalDream/dit-engine-i8hmx115`).
-    // ⭐ Current: next10 = next7 + `dit/310` and `dit/310b` (Kandinsky ImageSR 2.0: [UpscalerSpec.decoder]), `dit/302` (one frame of a 3D convolution on the INT8 matrix
+    // ⭐ Current: next13b, the NPU engine alone = next10 + `dit/312` (Anima's pose net and scene net, [AnimaControl]'s siblings; interface **114**, which also answers
+    // 112 and 113). CI 52510646021 and its picture test 52510571542, commit a152745e. Its libraries are next10's, byte for byte, v85 included. ⚠ The GPU engines stay next11: no 312, they answer 112.
+    // Never shipped: next12 (`dit/303`, an NPU silent for 300 s ends the run; `dit/304`, the INT8 convolution's weight bytes) and next13 on it: Kandinsky was slower with it than
+    // with next10 in both orders on the S25 (2026-12-30), the picture the same byte for byte.
+    // Before it, since 1.6.492: next10 = next7 + `dit/310` and `dit/310b` (Kandinsky ImageSR 2.0: [UpscalerSpec.decoder]), `dit/302` (one frame of a 3D convolution on the INT8 matrix
     // unit; ⚠ on by itself beside [BackendProcess.I8ONLY_KEY], so the app always says "0" there: [BackendProcess.I8_UNIT]) and `dit/311` (a matrix unit job counts as
     // done when its last stores have landed; one line from llama.cpp). NEW skels v69 to v85, each with 311; v85 has it for the first time from the same commit. ABI 113.
     // ⭐ The GPU engines are next11: next6's + 302 and 310, still 112 (no `dit/301`). They have Kandinsky too, since one model set to the GPU brings them in for every
@@ -303,7 +307,7 @@ object DitEngine {
     // wrapper only: the skels are 1.6.431's, byte for byte. CI 50613999498, branch `dit-190-snapref`; GPU 50614011240 and
     // 50614021137 (v82), branch `dit-190-gpu`. ABI 111.
     private const val NPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi113-next10/dit-engine-abi113-next10.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi114-next13b/dit-engine-abi114-next13b.zip"
 
     /**
      * ⭐⭐ The Hexagon skels that go with [NPU_URL] and both GPU engines, by sha256: the files `assets/ditlibs` must hold. A dev or
@@ -324,7 +328,7 @@ object DitEngine {
      * ⭐ The archive of [SKELS] on the engine's GitHub release, read by `tools/fetch_prebuilt_assets.sh`. ⚠ Skels that change while the
      * engine does not go up under a NEW name, never over the old file: every tag fetches the name it carries (v1.6.430: `ditlibs.zip`).
      */
-    internal const val SKELS_ZIP = "ditlibs-next10.zip"
+    internal const val SKELS_ZIP = "ditlibs-next13b.zip"
 
     /**
      * ⭐⭐ The GPU variant ([DitGpu]): the same patch line + ggml's OpenCL backend with the Adreno kernels and `dit/067`
@@ -420,13 +424,13 @@ object DitEngine {
 
     /** ⚠ The ARCHIVE's size, measured off the file that was uploaded. */
     val BYTES: Long get() = current().bytes
-    private const val NPU_BYTES = 23_590_195L
-    private const val NPU_SHA256 = "26b79d067d4854cd196cc5ff5a1305b5e22870563b2f83cd16aae9acddcb442f"
+    private const val NPU_BYTES = 23_611_963L
+    private const val NPU_SHA256 = "918696d8f800b268ffc6c7689be228d4f9472a6421d45b1c9416d53b44ffa0d1"
 
     /** The unpacked `.so`, checked after extraction. */
     /** ⚠ Public so a test can build an engine fixture without the network. */
     val FILE_BYTES: Long get() = if (v82) GPU_V82_FILE_BYTES else if (gpu) GPU_FILE_BYTES else NPU_FILE_BYTES
-    private const val NPU_FILE_BYTES = 56_749_920L
+    private const val NPU_FILE_BYTES = 56_798_504L
 
     /**
      * ⭐ The GPU variant: CI 41781422175 (branch `gpu-110`), the NPU list + 067 + 080 + 081 + `085`, `opencl=true`.

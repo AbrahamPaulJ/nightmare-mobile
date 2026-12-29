@@ -1276,6 +1276,7 @@ internal val KNOB_RESOURCES = mapOf(
     "hand_denoise" to com.abrah.nightmare.R.string.knob_detail_denoise,
     "autosave" to com.abrah.nightmare.R.string.knob_autosave,
     "only_masked" to com.abrah.nightmare.R.string.knob_only_masked,
+    com.abrah.nightmare.InpaintFix.PARAM to com.abrah.nightmare.R.string.knob_inpaint_fix,
     "tap_select" to com.abrah.nightmare.R.string.knob_tap_select,
     "pick_select" to com.abrah.nightmare.R.string.knob_pick_select,
     "eyebrow_direction" to com.abrah.nightmare.R.string.knob_lp_eyebrow_direction,

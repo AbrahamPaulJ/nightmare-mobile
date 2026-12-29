@@ -507,6 +507,13 @@ internal fun MaskToolbar(
         }
         com.abrah.nightmare.AddObjects.composite(source.asAndroidBitmap(), framedCuts, objectAlpha).asImageBitmap()
     }?.takeIf { objectCuts.any { it.first.layer != active } } ?: source
+    // ⭐ Pose in the ControlNet ([com.abrah.nightmare.AnimaPose]): the skeleton of whoever stands in the mask, over the mask's own colour.
+    val keepsPose = com.abrah.nightmare.AnimaPose.on(node.copy(params = nodeParams))
+    val posed = rememberOffMain(nodeId, "mask skeleton", source, frame, state, keepsPose, settleMs = 600) {
+        if (!keepsPose || state.isEmpty || !com.abrah.nightmare.pose.WholeBodyPose.readsPictures(context)) null
+        // ⚠ The picture itself for nobody: null is also "not looked yet".
+        else keptSkeleton(context, photoBmp, source.width, source.height, frame, state)?.asImageBitmap() ?: source
+    }?.takeIf { keepsPose && !state.isEmpty && it.width == source.width && it.height == source.height }
     // ⭐⭐ This layer's objects for [MaskEditor] to draw and move, in the
     // FRAME's terms — converted back to the photo's when a gesture ends.
     val cutImages = remember(objectCuts) { objectCuts.associate { (_, b) -> b to b.asImageBitmap() } }
@@ -618,6 +625,7 @@ internal fun MaskToolbar(
           }
           MaskEditor(
             source = editorSource,
+            skeleton = posed?.takeIf { it !== source },
             // ⭐ The image layer's mask, rings included, on EVERY layer: it is
             // the one mask there is, and on an object layer it shows where
             // that layer's rings fall. Nothing paints it there.
@@ -1081,10 +1089,11 @@ internal fun MaskToolbar(
             grow = live["grow"]?.toFloatOrNull() ?: com.abrah.nightmare.MaskNode.GROW_DEFAULT,
             growMin = growW?.min?.toFloat() ?: com.abrah.nightmare.MaskNode.GROW_MIN,
             growMax = growW?.max?.toFloat() ?: com.abrah.nightmare.MaskNode.GROW_MAX,
-            onGrow = if (growW == null) null else { v -> onSetParam("grow", fixed(v, 3)) },
+            // ⚠ Neither with a pose, which grows the mask its own way and to a hard edge.
+            onGrow = if (growW == null || keepsPose) null else { v -> onSetParam("grow", fixed(v, 3)) },
             feather = live["feather"]?.toFloatOrNull() ?: 0f,
             featherMax = featherW?.max?.toFloat() ?: 0.2f,
-            onFeather = if (featherW == null) null else { v -> onSetParam("feather", fixed(v, 3)) },
+            onFeather = if (featherW == null || keepsPose) null else { v -> onSetParam("feather", fixed(v, 3)) },
         )
         // ⭐⭐ **How much is covered, right under the slider that changes it**
         // — and ABOVE the tap-select container below.
@@ -1111,6 +1120,7 @@ internal fun MaskToolbar(
             style = NoteTextStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (posed != null && posed === source) Text(stringResource(R.string.cn_pose_unread), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // ⭐⭐⭐ **Tap to select lives HERE, in the mask editor** — the user's
         // call, 2026-09-22. The tapping happens in this editor, so the switch
         // for it belongs here rather than in the node's knob list two screens of

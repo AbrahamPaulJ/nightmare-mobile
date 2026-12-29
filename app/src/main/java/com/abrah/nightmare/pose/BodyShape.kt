@@ -483,6 +483,58 @@ internal object Masks {
     /** …and smaller. ⚠ The picture's edge takes nothing away, as in OpenCV. */
     fun shrunk(m: BooleanArray, w: Int, h: Int, r: Int): BooleanArray = spread(m, w, h, r, false)
 
+    /** [m] larger by a disc of [r] pixels, OpenCV's `MORPH_ELLIPSE` of 2r + 1. */
+    fun round(m: BooleanArray, w: Int, h: Int, r: Int): BooleanArray {
+        // Half the disc's width at each row off its middle.
+        val half = IntArray(2 * r + 1) { Math.rint(r * kotlin.math.sqrt((r * r - (it - r) * (it - r)) * (1.0 / maxOf(1, r * r)))).toInt() }
+        // Every run of a row, widened, counted into the rows it reaches: +1 where it begins, -1 after its end.
+        val edge = IntArray((w + 1) * h)
+        for (y in 0 until h) {
+            var x = 0
+            while (x < w) {
+                if (!m[y * w + x]) { x++; continue }
+                val from = x
+                while (x < w && m[y * w + x]) x++
+                for (i in half.indices) {
+                    val row = y + i - r
+                    if (row !in 0 until h) continue
+                    edge[row * (w + 1) + maxOf(0, from - half[i])]++
+                    edge[row * (w + 1) + minOf(w, x + half[i])]--
+                }
+            }
+        }
+        val out = BooleanArray(m.size)
+        for (y in 0 until h) { var n = 0; for (x in 0 until w) { n += edge[y * (w + 1) + x]; out[y * w + x] = n > 0 } }
+        return out
+    }
+
+    /** …and smaller by it. ⚠ The picture's edge takes nothing away, as in OpenCV. */
+    fun roundOff(m: BooleanArray, w: Int, h: Int, r: Int): BooleanArray =
+        round(BooleanArray(m.size) { !m[it] }, w, h, r).also { for (i in it.indices) it[i] = !it[i] }
+
+    /** Which piece each pixel of [m] belongs to, from 1 (0: none), and the pieces' sizes. [corners]: pixels that touch at a corner hang together. */
+    fun pieces(m: BooleanArray, w: Int, h: Int, corners: Boolean): Pair<IntArray, IntArray> {
+        val id = IntArray(m.size)
+        val sizes = arrayListOf(0)
+        val stack = IntArray(m.size)
+        for (s in m.indices) {
+            if (!m[s] || id[s] != 0) continue
+            val n = sizes.size
+            var top = 0; var count = 0
+            stack[top++] = s; id[s] = n
+            while (top > 0) {
+                val i = stack[--top]; count++
+                val x = i % w; val y = i / w
+                for (yy in maxOf(0, y - 1)..minOf(h - 1, y + 1)) for (xx in maxOf(0, x - 1)..minOf(w - 1, x + 1)) {
+                    val j = yy * w + xx
+                    if (m[j] && id[j] == 0 && (corners || xx == x || yy == y)) { id[j] = n; stack[top++] = j }
+                }
+            }
+            sizes += count
+        }
+        return id to sizes.toIntArray()
+    }
+
     /** A pixel takes [value] when any within [r] has it: along the rows, then down the columns. */
     private fun spread(m: BooleanArray, w: Int, h: Int, r: Int, value: Boolean): BooleanArray {
         fun pass(from: BooleanArray, lines: Int, length: Int, line: Int, next: Int): BooleanArray {

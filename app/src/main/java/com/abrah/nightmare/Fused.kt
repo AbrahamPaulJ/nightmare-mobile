@@ -440,6 +440,8 @@ class SdSampler(
             val cn = p[CONTROLNET].orEmpty().ifBlank { SwapInputs.NONE }
             if (cn == SwapInputs.NONE) return null
             val raw = wired ?: picked ?: photo ?: return null
+            // ⚠ The pose of whoever is in the mask is drawn in the mask's window, not made from the photo here.
+            if (AnimaPose.on(node)) return null
             // ⭐ Anima's reads depth, at the render's own size ([AnimaControl]): by the node's type, since its model may be an import's.
             if (!isSwapType(node.type)) {
                 if (cn !in SwapInputs.typesFor(Family.ANIMA_DIT)) return null
@@ -1021,7 +1023,8 @@ class SdSampler(
      */
     override val widgets get() = when {
         // ⭐ Anima's ControlNet: the Swap models' own knobs ([AnimaControl]).
-        AnimaControl.takes(family) -> ditWidgets() + controlWidgets() + listOfNotNull(Widget(OwnBody.PARAM, "bool", "false").takeIf { !inpaint })
+        AnimaControl.takes(family) -> ditWidgets() + controlWidgets() +
+            (if (inpaint) Widget(InpaintFix.PARAM, "bool", "true", hintRes = R.string.hint_inpaint_fix) else Widget(OwnBody.PARAM, "bool", "false"))
         family.dit -> ditWidgets()
         family == Family.SD15_SWAP -> baseWidgets() + lorasWidget() + controlWidgets() + ipWidgets()
         // ⭐ LoRA + ControlNet + IP-Adapter (backends 023, 024).
@@ -1029,7 +1032,7 @@ class SdSampler(
         else -> baseWidgets()
     }.let { it + detailWidgets() }.let { ws ->
         if (!inpaint) ws else {
-            val front = listOf("denoise", MaskCropNode.ONLY_MASKED, PasteNode.STITCH)
+            val front = listOf("denoise", InpaintFix.PARAM, MaskCropNode.ONLY_MASKED, PasteNode.STITCH)
             front.mapNotNull { n -> ws.firstOrNull { it.name == n } } + ws.filterNot { it.name in front }
         }
     }
@@ -1375,6 +1378,10 @@ class SdSampler(
                 if (n == 0) k else k.copy(snapRef = n, npu = true, snapRefStrength = SnapRef.strengthOf(p, family), snapRefStyle = SnapRef.style(family, inpaint, node))
             }
             .let { k -> if (AnimaControl.on(family, node)) k.copy(control = true, npu = true) else k }
+            .let { k -> 
+                if (AnimaPose.on(family, inpaint, node)) k.copy(nets = AnimaNets.here or AnimaNets.POSE, npu = true)
+                else if (inpaint && InpaintFix.on(node)) k.copy(nets = AnimaNets.here, npu = true) else k
+            }
             .let { k -> if (offHexAnima(node, ModelCatalog.byId(key.model))) k.copy(ownEngine = true) else k }
         return if (editOnNpu(family, pictures, ModelCatalog.byId(key.model), DeviceProbe.caps())) withBudget.copy(npu = true) else withBudget
     }
@@ -1393,7 +1400,8 @@ class SdSampler(
 
     /** ⚠ The size a fixed-canvas family renders, not a stray one the node holds ([canvasOf], GitHub #60). */
     override fun effectiveParams(node: Node): Map<String, String> {
-        val p = super.effectiveParams(node)
+        // ⭐ [InpaintFix] as this run uses it: a picture made without its file is not served again once the file is here.
+        val p = super.effectiveParams(node).let { if (InpaintFix.PARAM !in it || InpaintFix.on(node)) it else it + (InpaintFix.PARAM to "false") }
         val canvas = canvasOf(p) ?: return p
         return p + mapOf("width" to canvas.width.toString(), "height" to canvas.height.toString())
     }
@@ -1733,7 +1741,10 @@ class SdSampler(
         // one, which first needs the mask this function builds below. That
         // path rejoins at [runDitMasked] and returns before any op endpoint is
         // touched. `docs/MODELS.md` §9.
-        if (AnimaControl.on(family, node)) checkControl(ctx, node, p)
+        val keepsPose = AnimaPose.on(family, inpaint, node)
+        // ⚠ …and the engine was started with it: a download that ended after the launch key was asked for is for the next Run. Asked for without it, the picture fails.
+        val fixes = inpaint && InpaintFix.on(node) && BackendProcess.launchedKey?.let { it.nets and AnimaNets.SCENE != 0 } != false
+        if (keepsPose) checkPose(ctx, p) else if (AnimaControl.on(family, node)) checkControl(ctx, node, p)
         if (family.dit && !inpaint) {
             if (SnapRef.wired(family, inpaint, node)) checkSnapRef(ctx, node, p)
             return runDit(
@@ -1994,10 +2005,13 @@ class SdSampler(
         val cap = (MaskNode.NO_DEMAND_MAX_EDGE.toFloat() / maxOf(photoIn.width, photoIn.height))
             .coerceAtMost(1f)
         val maskSrc = MaskRaster.rasterise(
-                paintedAll,
+                // ⚠ A swap's own growth stands in place of the node's ([com.abrah.nightmare.pose.SwapMask.grown]).
+                if (keepsPose) paintedAll.copy(growFrac = 0f) else paintedAll,
                 (photoIn.width * cap).toInt().coerceAtLeast(1),
                 (photoIn.height * cap).toInt().coerceAtLeast(1),
-            )
+            ).let { m -> if (!keepsPose) m else swapMask(m) }
+        // ⭐ Whose pose: whoever stands in the mask, in the photo's pixels.
+        val posed = if (keepsPose) posePeople(ctx, src, maskSrc) else emptyList()
         // ⚠⚠ PAD_BLACK, never the blurred fill: black is "not masked". A
         // mirrored edge here would invent painting outside the photo.
         val maskBmp = CropNode.render(
@@ -2013,7 +2027,9 @@ class SdSampler(
 
         // ⭐⭐ "Only masked" — the render window is a crop around the painting,
         // so the detail lands where the finger was.
-        val cut = MaskCropNode.cut(frame, maskBmp, tw, th, flag(MaskCropNode.ONLY_MASKED))
+        // ⚠ Never with a pose: the nets were studied on whole pictures alone, and the page hides the switch then.
+        val onlyMasked = flag(MaskCropNode.ONLY_MASKED) && !keepsPose
+        val cut = MaskCropNode.cut(frame, maskBmp, tw, th, onlyMasked)
         ctx.say(
             if (paintedAll.isEmpty) ctx.text(R.string.run_filling_padding, "filling the padding")
             else ctx.text(R.string.run_repainting_marked_area, "repainting the area you marked")
@@ -2048,7 +2064,7 @@ class SdSampler(
         ctx.say(
             "[mask] photo=${photoIn.width}x${photoIn.height} frame=${frame.width}x${frame.height} " +
                 "cut=${cut.mask.width}x${cut.mask.height} canvas=${w}x$h " +
-                "onlyMasked=${flag(MaskCropNode.ONLY_MASKED)}"
+                "onlyMasked=$onlyMasked"
         )
         // ⚠ Audit A03-12: the hunt of 2026-09-23 (black artefacts with placed objects) wrote three PNGs of the photo to
         // shared storage on every such inpaint, in every build, where no delete in the app reached them. Gone; what
@@ -2106,7 +2122,17 @@ class SdSampler(
                 family == Family.FIBO2 && fiboMode != FIBO_REDRAW -> runDitEditCut(ctx, node, p, boxed, sentPng, emptyMap(), w, h)
                 else -> runDitMasked(
                     ctx, node, p, boxed, sentPng, maskPng, w, h,
-                    control = if (!AnimaControl.on(family, node)) null else depthControl(
+                    control = if (keepsPose) {
+                        val ox = (w - cut.image.width) / 2; val oy = (h - cut.image.height) / 2
+                        poseControl(ctx, p, fixes, posed.map { person ->
+                            AnimaPose.moved(person) { x, y ->
+                                // Photo, frame, the cut, the canvas, as the boxes above.
+                                val xf = (x * photoIn.width / src.width - frameRect.left) * frame.width / (frameRect.right - frameRect.left)
+                                val yf = (y * photoIn.height / src.height - frameRect.top) * frame.height / (frameRect.bottom - frameRect.top)
+                                ((xf - cut.rect[0]) * cut.image.width / cut.rect[2] + ox) to ((yf - cut.rect[1]) * cut.image.height / cut.rect[3] + oy)
+                            }
+                        }, padToCanvas(cut.mask, w, h), w, h)
+                    } else if (!AnimaControl.on(family, node)) DepthControl(null, 0.0, end = 1.0, scene = InpaintFix.STRENGTH).takeIf { fixes } else depthControl(
                         ctx, node, p, controlPicture(ctx, inputs, p, AnimaControl.kind(family, node)), hasPhoto = true, cut.image.width, cut.image.height,
                     ) { hint -> padToCanvas(hintInCut(hint, cut.rect, frame.width, frame.height), w, h) },
                 )
@@ -2625,6 +2651,47 @@ class SdSampler(
         }
     }
 
+    /** ⭐ Pose in Inpaint ([AnimaPose]): the download offered where it is missing, as [checkControl]. */
+    private fun checkPose(ctx: NodeCtx, p: Map<String, String>) {
+        val app = ctx.android ?: return
+        val need = if (!ControlNetCatalog.isInstalled(app, AnimaPose.ID)) AnimaPose.ID
+            else NeedsDownload.WHOLE_BODY_PICTURE.takeUnless { com.abrah.nightmare.pose.WholeBodyPose.readsPictures(app) } ?: return
+        throw NeedsDownload(need, ctx.text(R.string.run_pose_download, "Pose needs its downloads first (Models, Tools)"))
+    }
+
+    /** ⭐ [mask] as a swap paints it: larger all round ([com.abrah.nightmare.pose.SwapMask.grown]). */
+    private fun swapMask(mask: android.graphics.Bitmap): android.graphics.Bitmap {
+        val grown = com.abrah.nightmare.pose.SwapMask.grown(whiteOf(mask), mask.width, mask.height)
+        return android.graphics.Bitmap.createBitmap(IntArray(grown.size) { if (grown[it]) -1 else 0xFF000000.toInt() }, mask.width, mask.height, android.graphics.Bitmap.Config.ARGB_8888)
+    }
+
+    private fun whiteOf(b: android.graphics.Bitmap): BooleanArray {
+        val px = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+        return BooleanArray(px.size) { px[it] and 0xFF > 127 }
+    }
+
+    /** ⭐ The people of [photo] who stand in [mask]. */
+    private suspend fun posePeople(ctx: NodeCtx, photo: android.graphics.Bitmap, mask: android.graphics.Bitmap): List<FloatArray> {
+        val app = ctx.android ?: return emptyList()
+        ctx.say(ctx.text(R.string.run_pose_reading, "reading the pose"))
+        val white = whiteOf(mask)
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            com.abrah.nightmare.pose.PosePeople.inMask(app, photo, white, mask.width, mask.height)
+        }
+    }
+
+    /** ⭐ [people], in the canvas's own pixels, as the engine is asked. ⚠ No pose read: said, and drawn without one, [fixes] or not. */
+    private suspend fun poseControl(ctx: NodeCtx, p: Map<String, String>, fixes: Boolean, people: List<FloatArray>, mask: android.graphics.Bitmap, w: Int, h: Int): DepthControl? {
+        val app = ctx.android ?: return null
+        val white = whiteOf(mask)
+        val body = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { AnimaPose.picture(app, people, w, h, white) }
+        if (body == null) ctx.warn(ctx.text(R.string.run_pose_not_read, "No pose could be read, so this was drawn without one."))
+        if (body == null && !fixes) return null
+        return DepthControl(
+            body?.let { ImageStore.encodePng(it) }, p[CONTROL_STRENGTH]?.toDoubleOrNull() ?: AnimaPose.START_STRENGTH.toDouble(), end = 1.0, scene = if (fixes) InpaintFix.STRENGTH else 0.0,
+        )
+    }
+
     /** ⭐ [picture] as the depth picture the engine is steered by: made at [w] x [h], and [place]d on the canvas when that is another size. */
     private suspend fun depthControl(ctx: NodeCtx, node: Node, p: Map<String, String>, picture: android.graphics.Bitmap?, hasPhoto: Boolean, w: Int, h: Int, own: OwnBody.Posed? = null, place: (android.graphics.Bitmap) -> android.graphics.Bitmap = { it }): DepthControl {
         val type = AnimaControl.kind(family, node)
@@ -2667,6 +2734,7 @@ class SdSampler(
             modelId = id.takeIf { spec != null },
             engine = launch?.engine, memory = launch?.memory.orEmpty(), backend = true, dit = family.dit,
         )))
+        if (InpaintFix.PARAM in p && InpaintFix.wanted(p)) RunFacts.inpaintFix()
         if (launch != null) BackendProcess.notKeptForPicture()?.let { ctx.say(it) }
     }
 

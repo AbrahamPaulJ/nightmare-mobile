@@ -59,9 +59,11 @@ object ControlNetCatalog {
         val base: String = BASE,
         /** ⭐ What the file must be, where it comes from somebody else's page. */
         val sha256: String? = null,
+        /** ⭐ An id of its own, for a second one of the same family. */
+        val named: String? = null,
     ) {
         /** ⭐ The key of its file, its download row and its install — [idFor]. */
-        val id: String get() = idFor(family, type)
+        val id: String get() = named ?: idFor(family, type)
     }
 
     /**
@@ -136,6 +138,19 @@ object ControlNetCatalog {
             base = "https://huggingface.co/TaihoC/Anima-ControlNet-VACE-Depth/resolve/4ffaa3cf5854d5eac5b13447e043d2a8ff2cc4e7",
             sha256 = "29762e7037bd74b70abaa832c79d10159d5e7e0612045961318e304eb50e802d",
         ).takeIf { AnimaControl.inBuild },
+        // ⭐ …and Inpaint's two small ones, each its author's file at one revision, made into the engine's on the phone ([AnimaNets]).
+        Entry(
+            InpaintFix.PARAM, "Anima Inpaint fix",
+            v73 = Build("anima-lllite-inpainting-v2.safetensors", 65_772_872L), min = null, family = Family.ANIMA_DIT,
+            base = "https://huggingface.co/kohya-ss/Anima-LLLite/resolve/36ba7f2f498a1ca63cc77fc7a1298652f72d4524",
+            sha256 = "5242e677d2be34ee70ca7c97c3b14ff5ee49838c03fc1e60ac4852a180db6ef5", named = InpaintFix.ID,
+        ).takeIf { AnimaPose.inBuild },
+        Entry(
+            SwapInputs.OPENPOSE, "Anima Pose",
+            v73 = Build("anima_3dpose_outline_7000.safetensors", 51_133_584L), min = null, family = Family.ANIMA_DIT,
+            base = "https://huggingface.co/toyxyz/Anima_ControlNet-LLLite/resolve/37f3a4b6574f1dce3dfe3b5440285a39b11b3d8d",
+            sha256 = "8e2c90505c4363f74ea2deef427dd3b3f8e91ec41c40ab1955f18040fc15b708", named = AnimaPose.ID,
+        ).takeIf { AnimaPose.inBuild },
     )
 
     /** The entry for [id] ([idFor]). */
@@ -192,7 +207,7 @@ object ControlNetCatalog {
         return SwapInputs.controlnetFile(context, type).length() == b.bytes
     }
 
-    fun bytesOnDisk(context: Context, type: String): Long = SwapInputs.controlnetFile(context, type).length()
+    fun bytesOnDisk(context: Context, type: String): Long = SwapInputs.controlnetFile(context, type).length() + AnimaNets.extraBytes(context, type)
 
     /** Fetch this phone's build of [type]. ⚠ Blocking — off the main thread. */
     fun install(
@@ -221,9 +236,11 @@ object ControlNetCatalog {
             part.delete()
         }
         Log.i(TAG, "installed $type (${b.path}, ${b.bytes} bytes)")
+        AnimaNets.changed(context, type, onProgress, isCancelled)
     }
 
     fun delete(context: Context, type: String) {
         SwapInputs.controlnetFile(context, type).delete()
+        AnimaNets.changed(context, type)
     }
 }

@@ -59,6 +59,8 @@ object DitMemoryPlan {
         val snapRefWeighed: Boolean = false,
         /** ⭐ Anima steered by a depth picture ([AnimaControl], [ContextKey.control]): 0.6 GB of weights beside the model. */
         val control: Boolean = false,
+        /** ⭐ Anima's small nets in this launch ([AnimaNets]), 0 for none: [netsFootprint]. A v79 phone with under ~6.5 GB free loads Anima in pieces for them, where plain Anima is always whole. */
+        val nets: Int = 0,
     )
 
     /**
@@ -438,7 +440,7 @@ object DitMemoryPlan {
             // ⭐ MiniMax H3 Image: an 11.6 GB DiT, held by no phone, streams on every one ([H3_IMAGE_BUDGET]).
             Family.H3IMAGE -> Footprint(null, listOf(H3_IMAGE_BUDGET to 0L))
             // ⭐ Anima with a character reference ([snapRefFootprint]); plain Anima keeps the rule it always had, the import one below.
-            Family.ANIMA_DIT -> if (req.control) controlFootprint(req) else if (req.snapRef > 0) snapRefFootprint(req) else importFootprint(spec, req.ditBytes)
+            Family.ANIMA_DIT -> if (req.control) controlFootprint(req) else if (req.nets != 0) netsFootprint(req) else if (req.snapRef > 0) snapRefFootprint(req) else importFootprint(spec, req.ditBytes)
             // ⭐ A Wan 2.2 5B clip, held whole only where that leaves [WAN_FLOOR] free ([wanFootprint]).
             Family.WAN -> wanFootprint(req, device)
             Family.FIBO2 -> Footprint(FIBO_WHOLE + importExtra(req), listOf("4" to 0L))
@@ -523,6 +525,24 @@ object DitMemoryPlan {
         val whole = if (req.snapRef > 0) maxOf(alone, snapRefFootprint(req).whole ?: 0L) + CONTROL_WEIGHTS else alone
         return Footprint(whole, listOf(SNAPREF_BUDGET to 0L))
     }
+
+    /**
+     * ⭐ Anima with its small nets ([AnimaNets]), whole: 3.9 and 4.5 GB with the inpainting model at 832x1216 and 1216x832 against 4.3 without, so
+     * they add no more than their file (S25, 12 GB, 2026-12-30, the engine's own tool: two runs with, one without; started at 6.0 GB free it left 2.1).
+     * In pieces 2.1 to 2.4 GB, the same pictures, 1 to 7 s slower. ⚠ One size measured: never whole under 4.5 GB, and the rest per megapixel is [SNAPREF_PER_MP].
+     */
+    private fun netsFootprint(req: Request): Footprint {
+        val file = if (req.nets == AnimaNets.POSE) NETS_POSE else if (req.nets == AnimaNets.SCENE) NETS_SCENE else NETS_BOTH
+        val alone = maxOf(NETS_LEAST, (NETS_BASE + SNAPREF_PER_MP * req.width.toLong() * req.height / 1_000_000.0).toLong() + file)
+        val whole = if (req.snapRef > 0) maxOf(alone, (snapRefFootprint(req).whole ?: 0L) + file) else alone
+        return Footprint(whole, listOf(SNAPREF_BUDGET to 0L))
+    }
+
+    private const val NETS_LEAST = 4_500_000_000L
+    private const val NETS_BASE = 3_950_000_000.0
+    private const val NETS_SCENE = 84_085_832L
+    private const val NETS_POSE = 66_996_472L
+    private const val NETS_BOTH = 142_156_496L
 
     private const val CONTROL_BASE = 4_500_000_000.0
     private const val CONTROL_WEIGHTS = 595_906_144L
