@@ -867,6 +867,7 @@ fun HarnessScreen(
                     }
                 },
             onSetModel = vm::setNodeModel,
+            defaultsSaver = vm::defaultsSaver,
             plannedLoads = vm.plannedLoads,
             pendingSwap = vm.pendingSwap,
             onConfirmSwap = vm::confirmSwap,

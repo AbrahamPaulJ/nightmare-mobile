@@ -375,6 +375,8 @@
     <string name="mb_back">뒤로</string>
     <string name="mb_more">더 보기</string>
     <string name="models_rename_title">이 모델 이름 바꾸기</string>
+    <string name="model_defaults_save">이 모델의 기본값으로 저장</string>
+    <string name="model_defaults_saved">저장했습니다</string>
     <string name="flows_open">열기</string>
     <string name="lb_title">LoRA 받기</string>
     <string name="lb_title_checkpoints">체크포인트 받기</string>

@@ -7368,6 +7368,37 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * ⭐ "Save as this model's defaults" on [nodeId]'s page: null where its model is not one of the person's own imports
+     * ([com.abrah.nightmare.ui.ModelRow.canRename], the gate Rename has). ⚠ No shift: config.json has no key for it.
+     */
+    fun defaultsSaver(nodeId: String): (() -> Unit)? {
+        val id = canvas.workflow.graph.byId[nodeId]?.takeIf { it.type in IMAGE_SAMPLER_TYPES }?.params?.get("model")
+        val spec = modelRows.firstOrNull { it.spec.id == id && it.canRename }?.spec ?: return null
+        return { saveModelDefaults(nodeId, spec) }
+    }
+
+    private fun saveModelDefaults(nodeId: String, spec: ModelSpec) {
+        fun params(n: Node) = nodeTypes[n.type]?.effectiveParams(n) ?: n.params
+        val p = params(canvas.workflow.graph.byId[nodeId] ?: return)
+        val words = promptFeeding(nodeId)?.let(::params)
+        val dir = spec.dir(getApplication())
+        viewModelScope.launch {
+            val r = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    CustomModels.Config.writeDefaults(
+                        dir, p["steps"]?.trim()?.toIntOrNull(), p["cfg"]?.trim()?.toDoubleOrNull(), p["scheduler"], words?.get("prompt"), words?.get("negative"),
+                    )
+                }
+            }
+            r.fold(
+                onSuccess = { toast(text(R.string.model_defaults_saved)) },
+                onFailure = { e -> modelError = e.message; say("could not save the defaults. ${e.message}", bad = true) },
+            )
+            refreshModels()
+        }
+    }
+
+    /**
      * ⭐ [RunLogState.askedSteps] (GitHub #95: "show the actual step"): the sampler's own steps, unless a picture is wired
      * in. An img2img's denoise trims the count and its encode takes a slot, so it stays a percentage.
      */

@@ -375,6 +375,8 @@
     <string name="mb_back">返回</string>
     <string name="mb_more">更多</string>
     <string name="models_rename_title">重命名此模型</string>
+    <string name="model_defaults_save">保存为此模型的默认设置</string>
+    <string name="model_defaults_saved">已保存</string>
     <string name="flows_open">打开</string>
     <!-- LoRA browser (docs/LORA-BROWSER.md) -->
     <string name="lb_title">获取 LoRA</string>

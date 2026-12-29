@@ -398,6 +398,8 @@
     <string name="mb_back">Back</string>
     <string name="mb_more">More</string>
     <string name="models_rename_title">Rename this model</string>
+    <string name="model_defaults_save">Save as this model\'s defaults</string>
+    <string name="model_defaults_saved">Saved</string>
     <string name="flows_open">Open</string>
     <!-- LoRA browser (docs/LORA-BROWSER.md) -->
     <string name="lb_title">Get LoRAs</string>
