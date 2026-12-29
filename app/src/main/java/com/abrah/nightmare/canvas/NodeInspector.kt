@@ -2874,6 +2874,10 @@ internal fun NodeInspectorBody(
                 )
                 continue
             }
+            if (w.name == com.abrah.nightmare.InpaintFix.PARAM) {
+                InpaintFixRow(node, cnRows[com.abrah.nightmare.InpaintFix.ID], busy, onInstallControlNet, onCancelParser, onDeleteControlNet) { onSetParam(nodeId, w.name, it.toString()) }
+                continue
+            }
             if (w.type == "bool") {
                 BoolKnobRow(
                     label = if (why != null) stringResource(R.string.knob_locked, w.name.localizedKnobLabel())

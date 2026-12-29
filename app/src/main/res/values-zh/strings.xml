@@ -279,7 +279,12 @@
     <string name="cn_kind_pose_mask">保持蒙版中人物的姿势</string>
     <string name="cn_pose_mask_first">请先为人物生成蒙版</string>
     <string name="cn_pose_unread">这里读不出姿势，因此图片将不按姿势生成。</string>
-    <string name="pose_about_anima">用于 Anima 重绘中 ControlNet 的“姿势”：姿势相同的另一个角色。包括 toyxyz 的姿势模型，以及 kohya-ss 的重绘模型，它让画出的部分与图片其余部分相融。仅限非商业用途。</string>
+    <string name="pose_about_anima">用于 Anima 重绘中 ControlNet 的“姿势”：姿势相同的另一个角色。toyxyz 的姿势模型，仅限非商业用途。</string>
+    <string name="knob_inpaint_fix">重绘修正</string>
+    <string name="hint_inpaint_fix">kohya-ss 的重绘模型，让画出的部分与图片其余部分相融。在降噪较高时最有用。降噪较低时，如果想保留原来的姿势，请将其关闭。不能与 ControlNet 的 Depth 同时使用。</string>
+    <string name="inpaint_fix_missing">此手机上还没有重绘修正的模型。</string>
+    <string name="inpaint_fix_about">用于 Anima 重绘：kohya-ss 的重绘模型，让画出的部分与图片其余部分相融。仅限非商业用途。</string>
+    <string name="models_delete_anima_net_body">释放 %1$d MB。重新获取需要下载 %2$d MB。</string>
     <string name="run_pose_download">“姿势”需要先下载所需文件（“模型”的“工具”）</string>
     <string name="run_pose_reading">正在读取姿势</string>
     <string name="run_pose_not_read">未能读出姿势，因此这张图片没有按姿势生成。</string>

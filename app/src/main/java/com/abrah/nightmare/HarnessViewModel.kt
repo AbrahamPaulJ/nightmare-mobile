@@ -5693,13 +5693,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshControlNets() {
         val ctx = getApplication<Application>()
+        com.abrah.nightmare.AnimaNets.refresh(ctx)
         // ⭐ Keyed by ID ([ControlNetCatalog.idFor]): `canny` is SD 1.5's, `sdxl_canny` SDXL's.
         cnRows = ControlNetCatalog.ENTRIES.mapNotNull { e ->
             val b = ControlNetCatalog.buildFor(e.id) ?: return@mapNotNull null
             val ok = ControlNetCatalog.isInstalled(ctx, e.id)
             e.id to com.abrah.nightmare.ui.ToolRow(
                 label = ControlNetCatalog.buildLabelRes(e.id)?.let { "${e.label} · ${text(it)}" } ?: e.label,
-                bytes = if (ok) b.bytes else e.download ?: b.bytes,
+                bytes = b.bytes,
                 installed = ok,
                 onDisk = if (ok) ControlNetCatalog.bytesOnDisk(ctx, e.id) else 0L,
                 progress = if (installing == CN_INSTALL_PREFIX + e.id) installProgress else null,
@@ -8109,6 +8110,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         nodeRanOn.remove(FinishNow.mark(from))?.let { nodeRanOn[FinishNow.mark(to)] = it }
         nodeRanOn.remove(variationMark(from))?.let { nodeRanOn[variationMark(to)] = it }
         nodeRanOn.remove(PoseWords.mark(from))?.let { nodeRanOn[PoseWords.mark(to)] = it }
+        nodeRanOn.remove(InpaintFix.mark(from))?.let { nodeRanOn[InpaintFix.mark(to)] = it }
         nodeRanOn.remove(OwnBody.mark(from))?.let { nodeRanOn[OwnBody.mark(to)] = it }
         nodeRanOn.remove(com.abrah.nightmare.npu.WanParts.mark(from))?.let { nodeRanOn[com.abrah.nightmare.npu.WanParts.mark(to)] = it }
         // ⚠ Asked before the looks themselves are renamed. The original above all: what a look took is counted from it.
@@ -9709,7 +9711,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             cropRequest = if (photo != null) nodeId to ++cropSerial
             else canvas.cropRequest,
             cropRequestTab = 0,
-        )
+            // ⚠ Written past [editCanvas], which is what gives Pose's settings back on every other edit.
+        ).poseLeft(canvas)
         // ⚠⚠ At once, not at the next 2 s tick. The top bar names what the
         // graph will load, and a readout that lags a deliberate change by two
         // seconds is read as not having taken it.
@@ -11099,6 +11102,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ A feature the Swap model's conversion dropped is ignored by the render ([SdSampler]'s swapInputs).
             readyPose = com.abrah.nightmare.canvas.readyPoseOf(s.inputs[SdSampler.CONTROL]?.node?.let { g.byId[it] }?.params?.get("uri").orEmpty()) != null,
             maskPose = com.abrah.nightmare.AnimaPose.on(s),
+            inpaintFix = InpaintFix.mark(s.id) in ranOn,
             features = (type as? SdSampler)?.takeIf { it.family == Family.SD15_SWAP || it.family == Family.SDXL_SWAP }
                 ?.let { t -> ModelCatalog.byId(p["model"].orEmpty())?.featureSet ?: ModelFeatures.defaultFor(t.family) },
         )
@@ -12538,6 +12542,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             part?.finished?.let { nodeRanOn[FinishNow.mark(n.id)] = it } ?: nodeRanOn.remove(FinishNow.mark(n.id))
             rolledVariationIn(n.detail)?.let { nodeRanOn[variationMark(n.id)] = it } ?: nodeRanOn.remove(variationMark(n.id))
             part?.words?.let { nodeRanOn[PoseWords.mark(n.id)] = it } ?: nodeRanOn.remove(PoseWords.mark(n.id))
+            if (part?.inpaintFix == true) nodeRanOn[InpaintFix.mark(n.id)] = "true" else nodeRanOn.remove(InpaintFix.mark(n.id))
             if (part?.plainBody == true) nodeRanOn[OwnBody.mark(n.id)] = "true" else nodeRanOn.remove(OwnBody.mark(n.id))
             // ⭐ The node's small control picture shows the figure this run used.
             if (part?.person != null) applyControlHints(canvas.workflow.graph)

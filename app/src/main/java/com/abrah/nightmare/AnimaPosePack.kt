@@ -22,12 +22,6 @@ object AnimaPosePack {
     private const val FORMAT = "nm-anima-lllite"
     private const val MAX_HEADER = 16L shl 20
 
-    /** ⚠ The FILE's bytes from the two published nets, its header among them; the tensors alone are 142,046,720. */
-    const val BYTES = 142_156_496L
-
-    /** …and of the pose net's alone, for a pose without a scene to keep: the same picture up to rounding (nm-pose, 2026-12-29). */
-    const val POSE_BYTES = 66_996_472L
-
     private val ATTENTION = listOf("self_attn_q_proj", "self_attn_k_proj", "self_attn_v_proj")
     private val MLP = listOf("mlp_layer1")
 
@@ -69,12 +63,11 @@ object AnimaPosePack {
         }
     }
 
-    /** ⭐ [scene] (null: the pose net alone) and [pose] into [dst]; the bytes written, counted after a sync. ⚠ Blocking, seconds. */
-    fun pack(scene: File?, pose: File, dst: File, onProgress: (Long, Long) -> Unit = { _, _ -> }, isCancelled: () -> Boolean = { false }): Long =
-        RandomAccessFile(pose, "r").use { b ->
-            if (scene == null) write(plan(listOf(null, Net(b))), dst, onProgress, isCancelled)
-            else RandomAccessFile(scene, "r").use { a -> write(plan(listOf(Net(a), Net(b))), dst, onProgress, isCancelled) }
-        }
+    /** ⭐ [scene] and [pose], either null for the other alone, into [dst]; the bytes written, counted after a sync. ⚠ Blocking, seconds. */
+    fun pack(scene: File?, pose: File?, dst: File, onProgress: (Long, Long) -> Unit = { _, _ -> }, isCancelled: () -> Boolean = { false }): Long {
+        val open = listOf(scene, pose).map { f -> f?.let { RandomAccessFile(it, "r") } }
+        try { return write(plan(open.map { f -> f?.let(::Net) }), dst, onProgress, isCancelled) } finally { open.forEach { it?.close() } }
+    }
 
     private fun plan(slots: List<Net?>): List<Out> {
         val out = ArrayList<Out>()

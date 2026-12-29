@@ -69,6 +69,14 @@ class AnimaPosePackTest {
         compare(out.readBytes(), res("pose-alone.safetensors"))
     }
 
+    /** ⭐ …and of the scene net alone, whose file the engine reads by the same names, slot 0. */
+    @Test
+    fun andOfTheSceneNetAlone() {
+        val out = tmp.newFile("out")
+        AnimaPosePack.pack(file("scene.safetensors"), null, out)
+        compare(out.readBytes(), res("scene-alone.safetensors"))
+    }
+
     @Test
     fun halvesRoundAsNumpys() {
         val x = ByteBuffer.wrap(res("half-in.dat")).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()

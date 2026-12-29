@@ -3432,6 +3432,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         // for — a checkpoint load must not meet them (`PictureModels`' lmkd note).
         com.abrah.nightmare.vlm.VisionDescriber.release(ctx)
         DescribeMode.models.forEach { it.trim() }
+        // ⭐ Before the launch key is made: the key says which of Anima's small nets are ready ([AnimaNets.here]).
+        if (graph.nodes.any { it.type == SdSampler.ANIMA_DIT_INPAINT.name }) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AnimaNets.prepare(ctx) }
+            ?.let { say("Inpaint fix or Pose could not be made ready: $it", bad = true) }
         val namesNoKey = runCatching { contextKeyModels(graph, types).isEmpty() }.getOrDefault(false)
         // ⚠⚠ Review error-paths-2: the Music flow started an upscale-only server it never calls, which fetched the
         // QNN runtime first, so a song was refused offline and the server stayed resident beside the engine.
@@ -6652,7 +6655,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             onPrepare = { say(it) },
             ownEngine = want?.ownEngine == true,
             control = want?.control == true,
-            pose = want?.pose == true,
+            nets = want?.nets ?: 0,
             clip = want?.clip,
         )) {
             is BackendProcess.Start.Failed -> {

@@ -44,6 +44,8 @@ object RunFacts {
         val person: String? = null,
         /** …and the plain figure was taken all the same. */
         val plainBody: Boolean = false,
+        /** ⭐ [InpaintFix] was used. */
+        val inpaintFix: Boolean = false,
     ) {
         /** ⭐ The live log's line. */
         val line: String get() = (listOfNotNull(model, where) + params).filter { it.isNotBlank() }.joinToString(" · ")
@@ -122,6 +124,12 @@ object RunFacts {
     @Synchronized
     fun person(key: String, plain: Boolean) {
         if (parts.isNotEmpty()) parts[parts.lastIndex] = parts.last().copy(person = key, plainBody = plain)
+    }
+
+    /** ⭐ The model that is drawing uses [InpaintFix]. */
+    @Synchronized
+    fun inpaintFix() {
+        if (parts.isNotEmpty()) parts[parts.lastIndex] = parts.last().copy(inpaintFix = true)
     }
 
     /** ⭐ A text the report must not carry: a score sung from the lyrics, a compiled layout. */

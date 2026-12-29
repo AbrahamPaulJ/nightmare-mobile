@@ -282,7 +282,12 @@
     <string name="cn_kind_pose_mask">Сохраняет позу человека под маской</string>
     <string name="cn_pose_mask_first">Сначала закройте человека маской</string>
     <string name="cn_pose_unread">Здесь позу считать не удаётся, поэтому изображение создаётся без неё.</string>
-    <string name="pose_about_anima">Для позы в ControlNet в Inpaint с Anima: другой персонаж в той же позе. Модель позы от toyxyz и модель перерисовки от kohya-ss, которая согласует нарисованную часть с остальной картинкой. Для некоммерческого использования.</string>
+    <string name="pose_about_anima">Для позы в ControlNet в Inpaint с Anima: другой персонаж в той же позе. Модель позы от toyxyz, для некоммерческого использования.</string>
+    <string name="knob_inpaint_fix">Улучшение Inpaint</string>
+    <string name="hint_inpaint_fix">Модель перерисовки от kohya-ss: согласует нарисованную часть с остальной картинкой. Полезнее всего при высоком шумоподавлении. При более низком выключите, если хотите сохранить позу того, что там было. Не работает вместе с ControlNet Depth.</string>
+    <string name="inpaint_fix_missing">Модели для улучшения Inpaint ещё нет на этом телефоне.</string>
+    <string name="inpaint_fix_about">Для Inpaint с Anima: модель перерисовки от kohya-ss, которая согласует нарисованную часть с остальной картинкой. Для некоммерческого использования.</string>
+    <string name="models_delete_anima_net_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ.</string>
     <string name="run_pose_download">Для позы сначала нужны загрузки («Модели», «Инструменты»)</string>
     <string name="run_pose_reading">считываю позу</string>
     <string name="run_pose_not_read">Позу считать не удалось, поэтому изображение создано без неё.</string>

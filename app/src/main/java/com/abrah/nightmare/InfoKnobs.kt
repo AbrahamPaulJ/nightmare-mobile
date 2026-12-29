@@ -57,6 +57,8 @@ object InfoKnobs {
         val readyPose: Boolean = false,
         /** Pose in Inpaint: whoever stands in the mask ([AnimaPose.on]). */
         val maskPose: Boolean = false,
+        /** The run used [InpaintFix] ([InpaintFix.mark]). */
+        val inpaintFix: Boolean = false,
     )
 
     /** Written by the caller itself, not by this rule. */
@@ -136,8 +138,10 @@ object InfoKnobs {
             // ⭐ One part from a picture is held too, since the run that says so ([Facts.colours]).
             com.abrah.nightmare.npu.WanParts.KEEP_COLOURS -> !f.wentOn && (com.abrah.nightmare.npu.WanParts.countOf(p) > 1 || f.colours)
             // ⚠ A pose in Inpaint draws the whole picture and grows the mask its own way ([AnimaPose]).
-            MaskCropNode.ONLY_MASKED, "grow" -> f.mask && !f.maskPose
-            PasteNode.STITCH, "feather" -> f.mask
+            MaskCropNode.ONLY_MASKED, "grow", "feather" -> f.mask && !f.maskPose
+            PasteNode.STITCH -> f.mask
+            // ⚠ On by default, and a run without its file or with Depth did not use it: not said to be on then.
+            InpaintFix.PARAM -> f.inpaintFix || !InpaintFix.wanted(p)
             AddObjects.ENABLE -> f.objects
             // ⭐ "A Score typed in wins" over the Cover ([com.abrah.nightmare.music.MusicNode]).
             com.abrah.nightmare.music.MusicNode.COVER -> p[com.abrah.nightmare.music.MusicNode.SCORE].isNullOrBlank()

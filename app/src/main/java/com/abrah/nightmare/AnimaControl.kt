@@ -47,8 +47,8 @@ object AnimaControl {
 
 /** ⭐ A depth picture for one Anima render: exactly the render's size, near is bright. */
 class DepthControl(
-    /** Null: no picture, the [scene] net alone. */
+    /** Null: no picture, [scene] alone. */
     val png: ByteArray?, val strength: Double, val end: Double = AnimaControl.END,
-    /** ⭐ Over 0: [png] is a body in a pose, and the hole is drawn to fit what lies around it, this strongly ([AnimaPose]). */
+    /** ⭐ Over 0: the hole is drawn to fit what lies around it, this strongly ([InpaintFix]). A [png] beside it is a body in a pose ([AnimaPose]). */
     val scene: Double = 0.0,
 )

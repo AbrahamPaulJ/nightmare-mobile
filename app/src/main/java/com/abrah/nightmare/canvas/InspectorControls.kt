@@ -573,6 +573,7 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
         // them at all (2026-09-15) — hiding a widget that does not exist is a
         // rule nobody can check.
         "denoise" -> !hasImage
+        com.abrah.nightmare.InpaintFix.PARAM -> !hasImage || !com.abrah.nightmare.InpaintFix.offered(node)
         // The mask half only exists once something is painted or wired.
         // ⚠ …and a pose draws the whole picture ([com.abrah.nightmare.AnimaPose]).
         com.abrah.nightmare.MaskCropNode.ONLY_MASKED -> !hasMask || com.abrah.nightmare.AnimaPose.on(node)

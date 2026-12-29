@@ -179,6 +179,7 @@ class MainActivity : LanguageActivity() {
         // previous selection.
         SelectedModel.load(this)
         DeviceProbe.loadHmxVerdict(this)
+        AnimaNets.refresh(this)
         com.abrah.nightmare.canvas.RunProgress.load(this)
         // ⭐ The API, if it was left on (`api/ApiService.kt`).
         runCatching { com.abrah.nightmare.api.ApiService.syncWith(this) }

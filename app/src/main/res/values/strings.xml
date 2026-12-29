@@ -302,7 +302,12 @@
     <string name="cn_kind_pose_mask">Keeps the pose of the person under your mask</string>
     <string name="cn_pose_mask_first">Mask a person first</string>
     <string name="cn_pose_unread">No pose can be read here, so the picture is drawn without one.</string>
-    <string name="pose_about_anima">For Pose in the ControlNet of Inpaint with Anima: another character in the same pose. A pose model by toyxyz, and an inpainting model by kohya-ss that makes the painted part fit the rest of the picture. For non-commercial use.</string>
+    <string name="pose_about_anima">For Pose in the ControlNet of Inpaint with Anima: another character in the same pose. A pose model by toyxyz, for non-commercial use.</string>
+    <string name="knob_inpaint_fix">Inpaint fix</string>
+    <string name="hint_inpaint_fix">An inpainting model by kohya-ss that makes the painted part fit the rest of the picture. It helps most at high denoise. At a lower denoise, switch it off if you want to keep the pose of what was there. It cannot be used together with the Depth ControlNet.</string>
+    <string name="inpaint_fix_missing">The model for Inpaint fix is not on this phone yet.</string>
+    <string name="inpaint_fix_about">For Inpaint with Anima: an inpainting model by kohya-ss that makes the painted part fit the rest of the picture. For non-commercial use.</string>
+    <string name="models_delete_anima_net_body">Frees %1$d MB. Getting it back is a %2$d MB download.</string>
     <string name="run_pose_download">Pose needs its downloads first (Models, Tools)</string>
     <string name="run_pose_reading">reading the pose</string>
     <string name="run_pose_not_read">No pose could be read, so this was drawn without one.</string>

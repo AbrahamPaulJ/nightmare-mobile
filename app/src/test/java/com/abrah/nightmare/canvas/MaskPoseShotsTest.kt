@@ -2,12 +2,18 @@ package com.abrah.nightmare.canvas
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.*
 import com.abrah.nightmare.pose.PosePeople
@@ -57,7 +63,8 @@ class MaskPoseShotsTest {
     }
 
     private val photo = Bitmap.createBitmap(832, 1216, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF7A8C9C.toInt()) }.asImageBitmap()
-    private val nets = com.abrah.nightmare.ui.ToolRow(label = "Anima Pose", bytes = AnimaPose.DOWNLOAD, installed = true)
+    private val nets = com.abrah.nightmare.ui.ToolRow(label = "Anima Pose", bytes = 51_133_584L, installed = true)
+    private val fix = com.abrah.nightmare.ui.ToolRow(label = "Anima Inpaint fix", bytes = 65_772_872L, installed = true)
     private val set = androidx.compose.runtime.mutableStateMapOf<String, String>()
     private val masked = MaskNode.OPS to MaskState(listOf(MaskOp.Stroke(MaskStrokeData(listOf(.5f to .15f, .5f to .9f), .3f)))).encode()
 
@@ -118,6 +125,33 @@ class MaskPoseShotsTest {
         text(R.string.cn_kind_pose_mask).assertExists()
         text(R.string.cn_pose_mask_first).assertDoesNotExist()
         shot("pose-controlnet")
+    }
+
+    private fun fixRow(row: com.abrah.nightmare.ui.ToolRow) = show {
+        androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) { InpaintFixRow(node(), row, false, {}, {}, {}) { set[InpaintFix.PARAM] = it.toString() } }
+    }
+    private val switch get() = rule.onNode(androidx.compose.ui.test.isToggleable())
+
+    /** ⭐ Inpaint fix: on by default; off and locked under Depth, and back as it was after. */
+    @Test
+    fun theFixIsASwitchThatRestsUnderDepth() {
+        fixRow(fix)
+        switch.assertIsOn().assertIsEnabled()
+        shot("inpaint-fix")
+        set += SdSampler.CONTROLNET to "depth"; rule.waitForIdle()
+        switch.assertIsOff().assertIsNotEnabled()
+        shot("inpaint-fix-depth")
+        set += SdSampler.CONTROLNET to "openpose"; rule.waitForIdle()
+        switch.assertIsOn().performClick(); rule.waitForIdle()
+        org.junit.Assert.assertEquals("false", set[InpaintFix.PARAM])
+        switch.assertIsOff().assertIsEnabled()
+    }
+
+    @Test
+    fun theFixOffersItsDownloadInItsPlace() {
+        fixRow(fix.copy(installed = false))
+        text(R.string.inpaint_fix_missing).assertExists()
+        shot("inpaint-fix-missing")
     }
 
     @Test

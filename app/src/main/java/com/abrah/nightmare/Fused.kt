@@ -1023,7 +1023,8 @@ class SdSampler(
      */
     override val widgets get() = when {
         // ⭐ Anima's ControlNet: the Swap models' own knobs ([AnimaControl]).
-        AnimaControl.takes(family) -> ditWidgets() + controlWidgets() + (if (inpaint) emptyList() else listOf(Widget(OwnBody.PARAM, "bool", "false")))
+        AnimaControl.takes(family) -> ditWidgets() + controlWidgets() +
+            (if (inpaint) Widget(InpaintFix.PARAM, "bool", "true", hintRes = R.string.hint_inpaint_fix) else Widget(OwnBody.PARAM, "bool", "false"))
         family.dit -> ditWidgets()
         family == Family.SD15_SWAP -> baseWidgets() + lorasWidget() + controlWidgets() + ipWidgets()
         // ⭐ LoRA + ControlNet + IP-Adapter (backends 023, 024).
@@ -1031,7 +1032,7 @@ class SdSampler(
         else -> baseWidgets()
     }.let { it + detailWidgets() }.let { ws ->
         if (!inpaint) ws else {
-            val front = listOf("denoise", MaskCropNode.ONLY_MASKED, PasteNode.STITCH)
+            val front = listOf("denoise", InpaintFix.PARAM, MaskCropNode.ONLY_MASKED, PasteNode.STITCH)
             front.mapNotNull { n -> ws.firstOrNull { it.name == n } } + ws.filterNot { it.name in front }
         }
     }
@@ -1377,7 +1378,10 @@ class SdSampler(
                 if (n == 0) k else k.copy(snapRef = n, npu = true, snapRefStrength = SnapRef.strengthOf(p, family), snapRefStyle = SnapRef.style(family, inpaint, node))
             }
             .let { k -> if (AnimaControl.on(family, node)) k.copy(control = true, npu = true) else k }
-            .let { k -> if (AnimaPose.on(family, inpaint, node)) k.copy(pose = true, npu = true) else k }
+            .let { k -> 
+                if (AnimaPose.on(family, inpaint, node)) k.copy(nets = AnimaNets.here or AnimaNets.POSE, npu = true)
+                else if (inpaint && InpaintFix.on(node)) k.copy(nets = AnimaNets.here, npu = true) else k
+            }
             .let { k -> if (offHexAnima(node, ModelCatalog.byId(key.model))) k.copy(ownEngine = true) else k }
         return if (editOnNpu(family, pictures, ModelCatalog.byId(key.model), DeviceProbe.caps())) withBudget.copy(npu = true) else withBudget
     }
@@ -1396,7 +1400,8 @@ class SdSampler(
 
     /** ⚠ The size a fixed-canvas family renders, not a stray one the node holds ([canvasOf], GitHub #60). */
     override fun effectiveParams(node: Node): Map<String, String> {
-        val p = super.effectiveParams(node)
+        // ⭐ [InpaintFix] as this run uses it: a picture made without its file is not served again once the file is here.
+        val p = super.effectiveParams(node).let { if (InpaintFix.PARAM !in it || InpaintFix.on(node)) it else it + (InpaintFix.PARAM to "false") }
         val canvas = canvasOf(p) ?: return p
         return p + mapOf("width" to canvas.width.toString(), "height" to canvas.height.toString())
     }
@@ -1737,6 +1742,8 @@ class SdSampler(
         // path rejoins at [runDitMasked] and returns before any op endpoint is
         // touched. `docs/MODELS.md` §9.
         val keepsPose = AnimaPose.on(family, inpaint, node)
+        // ⚠ …and the engine was started with it: a download that ended while the model loaded is for the next Run. Asked for without it, the picture fails.
+        val fixes = inpaint && InpaintFix.on(node) && BackendProcess.launchedKey?.let { it.nets and AnimaNets.SCENE != 0 } != false
         if (keepsPose) checkPose(ctx, p) else if (AnimaControl.on(family, node)) checkControl(ctx, node, p)
         if (family.dit && !inpaint) {
             if (SnapRef.wired(family, inpaint, node)) checkSnapRef(ctx, node, p)
@@ -2117,7 +2124,7 @@ class SdSampler(
                     ctx, node, p, boxed, sentPng, maskPng, w, h,
                     control = if (keepsPose) {
                         val ox = (w - cut.image.width) / 2; val oy = (h - cut.image.height) / 2
-                        poseControl(ctx, p, posed.map { person ->
+                        poseControl(ctx, p, fixes, posed.map { person ->
                             AnimaPose.moved(person) { x, y ->
                                 // Photo, frame, the cut, the canvas, as the boxes above.
                                 val xf = (x * photoIn.width / src.width - frameRect.left) * frame.width / (frameRect.right - frameRect.left)
@@ -2125,7 +2132,7 @@ class SdSampler(
                                 ((xf - cut.rect[0]) * cut.image.width / cut.rect[2] + ox) to ((yf - cut.rect[1]) * cut.image.height / cut.rect[3] + oy)
                             }
                         }, padToCanvas(cut.mask, w, h), w, h)
-                    } else if (!AnimaControl.on(family, node)) null else depthControl(
+                    } else if (!AnimaControl.on(family, node)) DepthControl(null, 0.0, end = 1.0, scene = InpaintFix.STRENGTH).takeIf { fixes } else depthControl(
                         ctx, node, p, controlPicture(ctx, inputs, p, AnimaControl.kind(family, node)), hasPhoto = true, cut.image.width, cut.image.height,
                     ) { hint -> padToCanvas(hintInCut(hint, cut.rect, frame.width, frame.height), w, h) },
                 )
@@ -2673,14 +2680,15 @@ class SdSampler(
         }
     }
 
-    /** ⭐ [people], in the canvas's own pixels, as the two nets are asked. ⚠ No pose read: said, and the scene net fills the hole alone. */
-    private suspend fun poseControl(ctx: NodeCtx, p: Map<String, String>, people: List<FloatArray>, mask: android.graphics.Bitmap, w: Int, h: Int): DepthControl? {
+    /** ⭐ [people], in the canvas's own pixels, as the engine is asked. ⚠ No pose read: said, and drawn without one, [fixes] or not. */
+    private suspend fun poseControl(ctx: NodeCtx, p: Map<String, String>, fixes: Boolean, people: List<FloatArray>, mask: android.graphics.Bitmap, w: Int, h: Int): DepthControl? {
         val app = ctx.android ?: return null
         val white = whiteOf(mask)
         val body = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { AnimaPose.picture(app, people, w, h, white) }
         if (body == null) ctx.warn(ctx.text(R.string.run_pose_not_read, "No pose could be read, so this was drawn without one."))
+        if (body == null && !fixes) return null
         return DepthControl(
-            body?.let { ImageStore.encodePng(it) }, p[CONTROL_STRENGTH]?.toDoubleOrNull() ?: AnimaPose.START_STRENGTH.toDouble(), end = 1.0, scene = AnimaPose.SCENE,
+            body?.let { ImageStore.encodePng(it) }, p[CONTROL_STRENGTH]?.toDoubleOrNull() ?: AnimaPose.START_STRENGTH.toDouble(), end = 1.0, scene = if (fixes) InpaintFix.STRENGTH else 0.0,
         )
     }
 
@@ -2726,6 +2734,7 @@ class SdSampler(
             modelId = id.takeIf { spec != null },
             engine = launch?.engine, memory = launch?.memory.orEmpty(), backend = true, dit = family.dit,
         )))
+        if (InpaintFix.PARAM in p && InpaintFix.wanted(p)) RunFacts.inpaintFix()
         if (launch != null) BackendProcess.notKeptForPicture()?.let { ctx.say(it) }
     }
 

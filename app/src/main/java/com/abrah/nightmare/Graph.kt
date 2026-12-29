@@ -287,8 +287,8 @@ data class ContextKey(
     val ownEngine: Boolean = false,
     /** ⭐ This render is steered by a depth picture ([AnimaControl]): the engine takes the weights for it at launch. */
     val control: Boolean = false,
-    /** ⭐ …or keeps a pose and the scene around it ([AnimaPose]): two other nets, never both at one launch. */
-    val pose: Boolean = false,
+    /** ⭐ …or by Anima's small nets ([AnimaNets]: which are in the file it is launched with, 0 for none). Never both at one launch. */
+    val nets: Int = 0,
 ) {
     /**
      * ⭐ The clip this launch is for: a Wan clip streams when little memory is free AT LAUNCH ([DitMemoryPlan.footprint]).
@@ -301,7 +301,7 @@ data class ContextKey(
         (if (npu) " (NPU)" else "") + (flowShift?.let { " (shift $it)" } ?: "") + (if (plainStart) " (image to image)" else "") +
         (when (snapRef) { 0 -> ""; 1 -> if (snapRefStyle) " (SnapRef, style)" else " (SnapRef)"; else -> " (SnapRef, $snapRef characters)" }) +
         (snapRefStrength?.let { " (reference strength $it)" } ?: "") +
-        (if (ownEngine) " (own engine)" else "") + (if (control) " (ControlNet)" else "") + (if (pose) " (pose)" else "")
+        (if (ownEngine) " (own engine)" else "") + (if (control) " (ControlNet)" else "") + (when (nets) { 0 -> ""; AnimaNets.SCENE -> " (Inpaint fix)"; AnimaNets.POSE -> " (Pose)"; else -> " (Inpaint fix, Pose)" })
 }
 
 /**

@@ -282,7 +282,12 @@
     <string name="cn_kind_pose_mask">마스크한 인물의 자세를 유지합니다</string>
     <string name="cn_pose_mask_first">먼저 인물을 마스크하세요</string>
     <string name="cn_pose_unread">여기서는 자세를 읽을 수 없어 자세 없이 그립니다.</string>
-    <string name="pose_about_anima">Anima 인페인트의 ControlNet 자세용: 같은 자세의 다른 캐릭터. toyxyz의 자세 모델과, 그린 부분을 나머지 그림에 어울리게 하는 kohya-ss의 인페인트 모델입니다. 비상업적 용도만 가능합니다.</string>
+    <string name="pose_about_anima">Anima 인페인트의 ControlNet 자세용: 같은 자세의 다른 캐릭터. toyxyz의 자세 모델이며 비상업적 용도만 가능합니다.</string>
+    <string name="knob_inpaint_fix">인페인트 보정</string>
+    <string name="hint_inpaint_fix">kohya-ss의 인페인트 모델로, 그린 부분을 나머지 그림에 어울리게 합니다. 디노이즈가 높을 때 가장 효과가 큽니다. 디노이즈가 낮을 때 원래 있던 포즈를 유지하려면 끄세요. ControlNet의 Depth와는 함께 쓸 수 없습니다.</string>
+    <string name="inpaint_fix_missing">인페인트 보정 모델이 아직 이 폰에 없습니다.</string>
+    <string name="inpaint_fix_about">Anima 인페인트용: 그린 부분을 나머지 그림에 어울리게 하는 kohya-ss의 인페인트 모델입니다. 비상업적 용도만 가능합니다.</string>
+    <string name="models_delete_anima_net_body">%1$d MB가 확보됩니다. 다시 받으려면 %2$d MB를 다운로드해야 합니다.</string>
     <string name="run_pose_download">자세에 필요한 파일을 먼저 다운로드하세요(모델의 도구)</string>
     <string name="run_pose_reading">자세를 읽는 중</string>
     <string name="run_pose_not_read">자세를 읽지 못해 자세 없이 그렸습니다.</string>

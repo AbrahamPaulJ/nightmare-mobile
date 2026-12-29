@@ -142,6 +142,7 @@ class ToolHandle(val row: com.abrah.nightmare.ui.ToolRow?, val onInstall: () -> 
 internal fun controlNetAbout(id: String): Int = when {
     id == com.abrah.nightmare.AnimaControl.ID -> R.string.cn_about_anima
     id == com.abrah.nightmare.AnimaPose.ID -> R.string.pose_about_anima
+    id == com.abrah.nightmare.InpaintFix.ID -> R.string.inpaint_fix_about
     // ⚠ Below v79: leaves out cn_about_sdxl's Illustrious claim; a phone with no NPU room is told after the run (`npuSpaceRefused`, review strings-2).
     "sdxl_" in id && com.abrah.nightmare.DeviceProbe.caps().let { it.known && it.arch < 79 } -> R.string.cn_about_sdxl_v75
     "sdxl_" in id -> R.string.cn_about_sdxl
@@ -149,7 +150,7 @@ internal fun controlNetAbout(id: String): Int = when {
 }
 
 /** ⭐ …and the licence line that stays on its card, null for none. */
-internal fun controlNetTerms(id: String): Int? = R.string.terms_non_commercial.takeIf { id == com.abrah.nightmare.AnimaControl.ID || id == com.abrah.nightmare.AnimaPose.ID }
+internal fun controlNetTerms(id: String): Int? = R.string.terms_non_commercial.takeIf { com.abrah.nightmare.ControlNetCatalog.entry(id)?.family == com.abrah.nightmare.Family.ANIMA_DIT }
 
 /** What the ControlNet tile shows: the hint, or which estimator it is waiting for. */
 internal class ControlHint(

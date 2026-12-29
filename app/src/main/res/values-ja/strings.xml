@@ -294,7 +294,12 @@
 <string name="cn_kind_pose_mask">マスクした人物のポーズを保ちます</string>
 <string name="cn_pose_mask_first">先に人物をマスクしてください</string>
 <string name="cn_pose_unread">ここではポーズを読み取れないため、ポーズなしで描きます。</string>
-<string name="pose_about_anima">Anima のインペイントの ControlNet「ポーズ」用。同じポーズの別のキャラクターを描きます。toyxyz のポーズモデルと、描いた部分を画像の残りになじませる kohya-ss のインペイントモデル。非商用利用のみ。</string>
+<string name="pose_about_anima">Anima のインペイントの ControlNet「ポーズ」用。同じポーズの別のキャラクターを描きます。toyxyz のポーズモデル。非商用利用のみ。</string>
+<string name="knob_inpaint_fix">インペイント補正</string>
+<string name="hint_inpaint_fix">kohya-ss のインペイントモデル。描いた部分を画像の残りになじませます。「ノイズ除去」が高いときに特に効果があります。低めのときに元のポーズを残したい場合は、オフにしてください。ControlNet の Depth とは同時に使えません。</string>
+<string name="inpaint_fix_missing">インペイント補正のモデルはまだこのスマホにありません。</string>
+<string name="inpaint_fix_about">Anima のインペイント用。描いた部分を画像の残りになじませる kohya-ss のインペイントモデル。非商用利用のみ。</string>
+<string name="models_delete_anima_net_body">%1$d MB 空きます。取り戻すには %2$d MB のダウンロードが必要です。</string>
 <string name="run_pose_download">「ポーズ」には先にダウンロードが必要です（モデルのツール）</string>
 <string name="run_pose_reading">ポーズを読み取っています</string>
 <string name="run_pose_not_read">ポーズを読み取れなかったため、ポーズなしで描きました。</string>

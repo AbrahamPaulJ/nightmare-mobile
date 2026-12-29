@@ -1089,11 +1089,11 @@ internal fun MaskToolbar(
             grow = live["grow"]?.toFloatOrNull() ?: com.abrah.nightmare.MaskNode.GROW_DEFAULT,
             growMin = growW?.min?.toFloat() ?: com.abrah.nightmare.MaskNode.GROW_MIN,
             growMax = growW?.max?.toFloat() ?: com.abrah.nightmare.MaskNode.GROW_MAX,
-            // ⚠ Not with a pose, which grows the mask its own way.
+            // ⚠ Neither with a pose, which grows the mask its own way and to a hard edge.
             onGrow = if (growW == null || keepsPose) null else { v -> onSetParam("grow", fixed(v, 3)) },
             feather = live["feather"]?.toFloatOrNull() ?: 0f,
             featherMax = featherW?.max?.toFloat() ?: 0.2f,
-            onFeather = if (featherW == null) null else { v -> onSetParam("feather", fixed(v, 3)) },
+            onFeather = if (featherW == null || keepsPose) null else { v -> onSetParam("feather", fixed(v, 3)) },
         )
         // ⭐⭐ **How much is covered, right under the slider that changes it**
         // — and ABOVE the tap-select container below.
