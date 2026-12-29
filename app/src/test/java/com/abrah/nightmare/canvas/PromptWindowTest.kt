@@ -273,24 +273,28 @@ class PromptWindowTest {
         rule.waitForIdle()
     }
 
-    /** ⭐ The user, 2026-12-29: Enhance looks at the flow's picture, and a switch leaves it out; each has a default of its own. */
+    /** ⚠ The switch itself: the middle of its row, where a test taps, can be the (i). */
+    private fun look() {
+        rule.onNode(androidx.compose.ui.test.isToggleable()).performClick()
+        rule.waitForIdle()
+    }
+
+    /** ⭐ Enhance looks at the flow's picture once its switch is turned on, not before; each has a default of its own. */
     @Test
-    fun enhanceSendsTheFlowsPictureUnlessSwitchedOff() {
+    fun enhanceSendsTheFlowsPictureOnlySwitchedOn() {
         val plain = text(R.string.describe_tags)
         val inpaint = plain + ", " + text(R.string.prompt_scene_inpaint)
         enhanceInpaint()
-        rule.onNodeWithText(inpaint).assertExists()
-        tap(R.string.enhance_write)
-        assertEquals(listOf<String?>("img-1"), sent)
-        rule.onNodeWithContentDescription(text(R.string.enhance_action)).performClick()
-        rule.waitForIdle()
-        // ⚠ The switch itself: the middle of its row, where a test taps, can be the (i).
-        rule.onNode(androidx.compose.ui.test.isToggleable()).performClick()
-        rule.waitForIdle()
         rule.onNodeWithText(inpaint).assertDoesNotExist()
         rule.onNodeWithText(plain).assertExists()
         tap(R.string.enhance_write)
-        assertEquals(listOf("img-1", null), sent)
+        assertEquals(listOf<String?>(null), sent)
+        rule.onNodeWithContentDescription(text(R.string.enhance_action)).performClick()
+        rule.waitForIdle()
+        look()
+        rule.onNodeWithText(inpaint).assertExists()
+        tap(R.string.enhance_write)
+        assertEquals(listOf(null, "img-1"), sent)
     }
 
     // ---- how they look ---------------------------------------------------------------------------------------------
@@ -351,6 +355,7 @@ class PromptWindowTest {
     @Test
     fun enhanceWithAPictureIsDrawn() {
         enhanceInpaint()
+        look()
         shot("prompt-window-enhance-picture")
     }
 }

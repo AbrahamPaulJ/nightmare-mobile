@@ -487,7 +487,7 @@
     <string name="prompts_leave">Leave</string>
     <string name="prompt_answer_title">Use this?</string>
     <string name="enhance_look">Look at the picture</string>
-    <string name="enhance_look_hint">The model reads this flow\'s picture together with your words, so you can write what should change: replace the woman with a knight.</string>
+    <string name="enhance_look_hint">The model reads this flow\'s picture together with your words.</string>
     <string name="enhance_no_eyes">This model reads text only.</string>
     <string name="prompt_scene_inpaint">Inpaint</string>
     <string name="prompt_scene_image">Image to image</string>
