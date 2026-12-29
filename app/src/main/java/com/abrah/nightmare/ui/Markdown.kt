@@ -183,11 +183,18 @@ internal fun inlineOf(text: String, codeBg: Color, link: Color): AnnotatedString
     append(text.substring(at))
 }
 
-/** ⭐ A message's copy action — the person's and the agent's alike. */
+/** ⭐ The copy action of a message, the person's and the agent's alike, and of a prompt a model wrote. ⚠ Android 13 and newer say it themselves. */
 @Composable
 fun CopyAction(text: String, modifier: Modifier = Modifier) {
     val clipboard = LocalClipboardManager.current
-    HintIconButton(onClick = { clipboard.setText(AnnotatedString(text)) }, hint = stringResource(R.string.copy), modifier = modifier.size(32.dp)) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    HintIconButton(
+        onClick = {
+            clipboard.setText(AnnotatedString(text))
+            if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, R.string.copied, android.widget.Toast.LENGTH_SHORT).show()
+        },
+        hint = stringResource(R.string.copy), modifier = modifier.size(32.dp),
+    ) {
         Icon(CopyIcon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

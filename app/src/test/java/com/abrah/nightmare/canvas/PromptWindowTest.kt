@@ -231,6 +231,25 @@ class PromptWindowTest {
         assertEquals(0, rule.onAllNodesWithText("My prompt").fetchSemanticsNodes().size)
     }
 
+    /** ⭐ The user, 2026-12-30: "selectable so i can copy. Also add a copy btn". Neither writes into the box. */
+    @Test
+    fun theAnswerCanBeSelectedAndCopied() {
+        val answer = "1girl, solo, blonde hair"
+        describe("masterpiece", answer = answer)
+        tap(R.string.describe_go)
+        val handle = androidx.compose.ui.test.SemanticsMatcher("a selection handle") { n -> n.config.any { it.key.name == "SelectionHandleInfo" } }
+        assertEquals(0, rule.onAllNodes(handle).fetchSemanticsNodes().size)
+        rule.onNodeWithText(answer).performTouchInput { longClick(androidx.compose.ui.geometry.Offset(20f, 20f)) }
+        rule.waitForIdle()
+        assertEquals("a word is selected", 2, rule.onAllNodes(handle).fetchSemanticsNodes().size)
+        rule.onNodeWithContentDescription(text(R.string.copy)).performClick()
+        rule.waitForIdle()
+        val clip = app.getSystemService(android.content.ClipboardManager::class.java).primaryClip
+        assertEquals(answer, clip?.getItemAt(0)?.text?.toString())
+        assertEquals("", box)
+        rule.onNodeWithText(text(R.string.enhance_use)).assertExists()
+    }
+
     @Test
     fun theAnswerIsAddedAfterThePrompt() {
         describe("masterpiece", answer = "1girl, solo")

@@ -1347,6 +1347,7 @@
     <string name="agent_instructions_hint">예: 항상 사실적으로; 영어로 답해; NSFW 괜찮음</string>
     <string name="shell_unsaved">저장 안 됨</string>
     <string name="copy">복사</string>
+    <string name="copied">복사했습니다</string>
     <string name="agent_tools_failed">도구 %1$d개 · %2$d개 실패</string>
     <plurals name="agent_tools_done">
         <item quantity="other">도구 %d개 완료</item>

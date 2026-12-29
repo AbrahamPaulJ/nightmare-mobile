@@ -518,13 +518,19 @@ private fun FlowPicture(picture: EnhancePicture, on: Boolean, sees: Boolean, onL
 /**
  * ⭐ The one answer window: nothing is written unread. ⚠ THE PLACE for "which character it took": a line over [text], if nm-speed's test
  * says a character's looks come from a table ([PromptScene.rules]).
+ * ⭐ Its text can be selected and copied (the user, 2026-12-30).
  * [onAdd] null: the box is empty. [onAgain] null: the model would say the same.
  */
 @Composable
 private fun PromptAnswer(text: String, onUse: () -> Unit, onAdd: (() -> Unit)?, onAgain: (() -> Unit)?, onCancel: () -> Unit) = StudioDialog(
     onDismissRequest = onCancel,
     title = { Text(stringResource(R.string.prompt_answer_title)) },
-    text = { Text(text, style = MaterialTheme.typography.bodyMedium) },
+    text = {
+        Column(Modifier.fillMaxWidth()) {
+            androidx.compose.foundation.text.selection.SelectionContainer { Text(text, style = MaterialTheme.typography.bodyMedium) }
+            com.abrah.nightmare.ui.CopyAction(text, Modifier.align(Alignment.End))
+        }
+    },
     confirmButton = {
         // ⚠ The stack gives its first two a row each: without Add, Try again has one of its own and Cancel the next.
         DialogButtonStack {

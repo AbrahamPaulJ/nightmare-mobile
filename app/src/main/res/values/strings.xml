@@ -1385,6 +1385,7 @@
     <string name="agent_instructions_hint">e.g. always photorealistic; answer in English; NSFW is fine</string>
     <string name="shell_unsaved">Unsaved</string>
     <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
     <string name="agent_tools_failed">%1$d tools · %2$d failed</string>
     <plurals name="agent_tools_done">
         <item quantity="one">%d tool completed</item>
