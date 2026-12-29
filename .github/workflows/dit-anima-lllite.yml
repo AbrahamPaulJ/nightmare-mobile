@@ -1,5 +1,6 @@
 # dit/312 (ControlNet-LLLite for Anima: a scene net and a pose net): off it changes no pixel, one block's sums are the published nets', and a whole picture is ComfyUI's
 # with kohya-ss's own node. The nets are kohya-ss/Anima-LLLite and toyxyz/Anima_ControlNet-LLLite, under Anima's CircleStone Labs Non-Commercial License.
+# It runs on every commit of these branches that touches 312, the engine's own build (dit-engine.yml) does not start it: an engine with 312 needs both green on one commit.
 # Weights are fetched from their authors' pages for the run only: nothing of them is kept or uploaded.
 name: dit-anima-lllite
 on:
@@ -80,12 +81,17 @@ jobs:
             NM_ANIMA_LLLITE=/tmp/both.safetensors /tmp/up/t /tmp/u $B 256 384 $S0 $S1 2>err.txt || { tail -5 err.txt; exit 1; }
             python3 "$T/reference.py" check /tmp/u $B 256 384 $S0 $S1 "$WORK/scene.safetensors" "$WORK/pose.safetensors"
           done <<< $'0 1 1\n27 0.7 1.5\n13 0 1.5\n5 1 0'
+          python3 "$T/pack.py" /tmp/alone.safetensors --pose "$WORK/pose.safetensors"  # a file of the pose net alone
+          for B in 0 13 27; do echo "== the pose net's own file, block $B"
+            NM_ANIMA_LLLITE=/tmp/alone.safetensors /tmp/up/t /tmp/u $B 256 384 0 1.5 2>err.txt || { tail -5 err.txt; exit 1; }
+            python3 "$T/reference.py" check /tmp/u $B 256 384 0 1.5 "$WORK/scene.safetensors" "$WORK/pose.safetensors"
+          done
           for i in $(seq 20); do NM_ANIMA_LLLITE=/tmp/both.safetensors /tmp/up/t /tmp/u 0 256 384 1 1 > /dev/null 2>&1; done; echo 'read 20 times'  # its files load with threads
 
   call:
     needs: engine
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -109,7 +115,20 @@ jobs:
             "x.ppm $J scene=1 fails=mask" "x.ppm $J control=small.ppm strength=1 fails=dimensions" "plain3.ppm $J"
           grep -a 'lllite' new.log | cut -c1-170 | sort | uniq -c | head
           NM_ANIMA_LLLITE=$WORK/zero.nm.safetensors go nought new "n-pose.ppm $J $B" "n-both.ppm $J $I $B scene=1"
+          python3 "$TT/pack.py" alone.nm.safetensors --pose pose.safetensors
+          NM_ANIMA_LLLITE=$WORK/alone.nm.safetensors go alone new "a-plain.ppm $J" "a-mask.ppm $J $I" "a-pose.ppm $J $B" "x.ppm $J $I $B scene=1 fails=" "a-pose2.ppm $J $B" "a-plain2.ppm $J"
+          # how far rounding alone moves this picture: the strength changed by a hair, with either file, after one step and after four
+          J1="256 256 1 5 $P"; C="control=body.ppm"
+          for f in alone both; do
+            NM_ANIMA_LLLITE=$WORK/$f.nm.safetensors go hair-$f new "h-$f-1.ppm $J1 $C strength=1" "h-$f-1-up.ppm $J1 $C strength=1.000001" "h-$f-1-down.ppm $J1 $C strength=0.999999" \
+              "h-$f-4.ppm $J $C strength=1" "h-$f-4-up.ppm $J $C strength=1.000001" "h-$f-4-down.ppm $J $C strength=0.999999"
+          done
+          grep -a 'lllite' alone.log | cut -c1-170 | sort | uniq -c | head; ls -l *.nm.safetensors
           S="$TT/same.py"; R=0
+          python3 $S o-plain.ppm a-plain.ppm a-plain2.ppm -a-pose.ppm || R=1
+          python3 $S o-mask.ppm a-mask.ppm || R=1
+          python3 $S a-pose.ppm a-pose2.ppm || R=1
+          python3 "$TT/hair.py" || R=1
           python3 $S o-plain.ppm b-plain.ppm plain.ppm plain2.ppm plain3.ppm zero.ppm n-pose.ppm -pose.ppm -half.ppm -late.ppm || R=1
           python3 $S o-mask.ppm b-mask.ppm mask.ppm mask2.ppm n-both.ppm -both.ppm -r-scene.ppm -short.ppm || R=1
           python3 $S both.ppm both2.ppm -r-scene.ppm -short.ppm || R=1
