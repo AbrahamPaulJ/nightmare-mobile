@@ -3000,6 +3000,50 @@
     "kamijou_touma",
     "rien_(project_moon)"
    ]
+  },
+  {
+   "say": "make him John Wick",
+   "name_answer": "in: John Wick\nfrom: John Wick",
+   "split": [
+    "john wick",
+    ""
+   ],
+   "who": null,
+   "how": "none",
+   "candidates": []
+  },
+  {
+   "say": "make him Tony Soprano",
+   "name_answer": "in: Tony Soprano\nfrom: The Sopranos",
+   "split": [
+    "tony soprano",
+    ""
+   ],
+   "who": null,
+   "how": "none",
+   "candidates": []
+  },
+  {
+   "say": "make her older",
+   "name_answer": "in: older\nfrom: none",
+   "split": [
+    "older",
+    ""
+   ],
+   "who": null,
+   "how": "none",
+   "candidates": []
+  },
+  {
+   "say": "make her smile",
+   "name_answer": "in: smile\nfrom: none",
+   "split": [
+    "smile",
+    ""
+   ],
+   "who": null,
+   "how": "none",
+   "candidates": []
   }
  ],
  "prompts": [

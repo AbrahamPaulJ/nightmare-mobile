@@ -36,16 +36,38 @@ class SwapNames private constructor(private val rows: List<Row>, /** Each word s
             if (own.isNotEmpty()) return Found(own[0].first, "typed words, in the typed series")
         }
         val s2 = SHORT[s.lowercase()] ?: s
-        val own = find(n, s).firstOrNull()
-        val m = if (guess.isNotEmpty()) find(guess, model["from"].orEmpty()).firstOrNull() else null
+        val best = if (guess.isNotEmpty()) find(guess, model["from"].orEmpty()).firstOrNull() else null
         // ⭐ A name typed in Japanese, Korean, Chinese or Cyrillic: the table has Latin ones only, and the model writes those.
         // ⚠ Not when a Latin name stands there too: the person typed that one.
-        if (m != null && otherLetters(say) && !SwapLook.named(n to "")) return Found(m, "model, the name is in other letters")
+        if (best != null && otherLetters(say) && !SwapLook.named(n to "")) return Found(best, "model, the name is in other letters")
+        // ⚠ The best row of the table is still nobody the person meant when they typed someone it does not have.
+        val own = find(n, s).firstOrNull()?.takeIf { meant(n, it, model) }
+        val m = best?.takeIf { meant(n, it, model) }
         if (m != null && own != null && m !== own && m.count * 5 < own.count && like(n, own.tag) >= like(n, m.tag) - .01) {
             return Found(own, "typed words, the well-known one")
         }
         if (m != null && (like(n, guess) >= .6 || (s.isNotEmpty() && like(s2, model["from"].orEmpty()) >= .75))) return Found(m, "model")
         return own?.let { Found(it, "typed words") }
+    }
+
+    /**
+     * ⭐ Whether the typed [n] can mean [row], with no series to narrow the search: "john wick" was john_rottweil, one word being enough. Every
+     * word fits it, or its whole name was typed ("levi ackermann", whom the table calls levi). ⚠ A single word must BE a name of theirs, near
+     * enough for a slip of the finger: "older" was last_order. One that is only said about them ("smile", "loid") counts when the [model]
+     * names the same one with more than that word.
+     */
+    private fun meant(n: String, row: Row, model: Map<String, String>): Boolean {
+        fun words(x: String) = norm(x).words().let { w -> w.filter { it !in STOP }.ifEmpty { w } }
+        // "jinwoo" is jin-woo.
+        val names = row.name + row.name.zipWithNext { a, b -> a + b }
+        fun all(q: List<String>) = q.all { w -> (names + row.more).any { ratio(w, it) >= 75 } }
+        val q = words(n)
+        if (row.name.isNotEmpty() && row.name.all { it in q }) return true
+        if (q.size != 1) return all(q)
+        fun near(z: String) = ratio(q[0], z) >= 85 && abs(q[0].length - z.length) < 2
+        if (names.any(::near)) return true
+        val guess = words(model["in"].orEmpty())
+        return row.more.any(::near) && (guess.size > 1 && all(guess) || like(model["from"].orEmpty(), row.series) >= .75)
     }
 
     /** The series whose own names hold a word that [AFTER] looks for ("to love ru"), in letters alone. */
