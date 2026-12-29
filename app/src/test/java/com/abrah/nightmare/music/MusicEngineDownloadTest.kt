@@ -43,7 +43,7 @@ class MusicEngineDownloadTest {
     }
 
     /** A program of 7 bytes and a skel of 4, as [zip] makes them. */
-    private fun pack(zip: File, bytes: Long = zip.length(), sha: String = if (zip.isFile) SharedFiles.sha256(zip) else "", before: Pair<String, Map<String, Long>>? = null) = MusicEngine.Pack(
+    private fun pack(zip: File, bytes: Long = zip.length(), sha: String = if (zip.isFile) SharedFiles.sha256(zip) else "", before: List<Pair<String, Map<String, Long>>> = emptyList()) = MusicEngine.Pack(
         "Test engine", "https://github.com/x/test-engine-1.zip", bytes, sha,
         listOf(Triple(MusicEngine.MAIN, 7L, ""), Triple(skel, 4L, "")), "ci-1", "test-engine", ".test-engine", MusicEngine::jniName, before,
     )
@@ -103,7 +103,7 @@ class MusicEngineDownloadTest {
     @Test fun theArchiveBeforeStaysAnEngineUntilTheNewOneCame() {
         val z = zip("libace_synth.so" to "program", skel to "skel")
         val old = "https://github.com/x/test-engine-0.zip"
-        val p = pack(z, before = old to mapOf(MusicEngine.MAIN to 5L, skel to 4L))
+        val p = pack(z, before = listOf("https://github.com/x/test-engine-other.zip" to mapOf(MusicEngine.MAIN to 9L, skel to 4L), old to mapOf(MusicEngine.MAIN to 5L, skel to 4L)))
         p.dir(app).mkdirs()
         p.file(app, MusicEngine.MAIN).writeText("older")
         p.file(app, skel).writeText("skel")
@@ -132,20 +132,24 @@ class MusicEngineDownloadTest {
         assertFalse(MusicEngine.isInstalled(app, p))
     }
 
-    /** ⭐ Archive 2 is archive 1 with another `yue-synth`: a phone with 1 (1.6.489 to 1.6.491) is asked for nothing. */
-    @Test fun aPhoneWithMusicEngineOneIsAskedForNothing() {
+    /** ⭐ Archives 1 (1.6.489 to 1.6.491), 2 (1.6.492) and 3 differ in `yue-synth` alone: a phone with an older one is asked for nothing. */
+    @Test fun aPhoneWithAnOlderMusicEngineIsAskedForNothing() {
         val p = MusicEngine.MUSIC
-        assertTrue(p.url.endsWith("/music-engine-2/music-engine-2.zip"))
-        val (url, sizes) = p.before!!
-        assertEquals("https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/music-engine-1/music-engine-1.zip", url)
-        assertEquals(listOf(MusicEngine.YUE), p.files.filter { sizes[it.first] != it.second }.map { it.first })
+        assertTrue(p.url.endsWith("/music-engine-3/music-engine-3.zip"))
+        assertEquals(
+            listOf(2, 1).map { "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/music-engine-$it/music-engine-$it.zip" }, p.before.map { it.first },
+        )
         p.dir(app).mkdirs()
-        for ((n, size) in sizes) sparseFile(p.file(app, n), size)
-        p.stamp(app).writeText(url)
-        assertTrue(MusicEngine.isInstalled(app))
-        assertFalse(MusicEngine.isNewest(app, p))
-        assertEquals("ace-ci-52038692320", MusicEngine.yueBuild(app))
-        // Only YuE2 with its notes on the processor fetches the new one, and never as a condition.
+        for ((before, build) in p.before.zip(listOf("ace-ci-52038692320+009", "ace-ci-52038692320"))) {
+            val (url, sizes) = before
+            assertEquals(listOf(MusicEngine.YUE), p.files.filter { sizes[it.first] != it.second }.map { it.first })
+            for ((n, size) in sizes) sparseFile(p.file(app, n), size)
+            p.stamp(app).writeText(url)
+            assertTrue(MusicEngine.isInstalled(app))
+            assertFalse(MusicEngine.isNewest(app, p))
+            assertEquals(build, MusicEngine.yueBuild(app))
+        }
+        // Only YuE2 with its notes in a launch of their own fetches the new one, and never as a condition.
         val src = File("src/main/java/com/abrah/nightmare/music/MusicNode.kt").readText()
         assertEquals(1, Regex("MusicEngine\\.refresh\\(").findAll(src).count())
         assertTrue("if (split && !MusicEngine.isNewest(context, MusicEngine.MUSIC))" in src)

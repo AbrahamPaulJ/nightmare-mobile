@@ -380,6 +380,40 @@ object MusicNode : NodeType {
      */
     internal fun cpuRetry(route: Route, message: String): Boolean = route == Route.INT8 && "exit 137" !in message
 
+    /**
+     * ⭐ What the launch that writes YuE2's notes on the NPU adds ([MusicEngine.YUE_BUILD]). 011: the cache starts at [NOTES_ROWS] rows and doubles, and
+     * the embedding stays off the NPU, so more of the weights stay mapped; the same score and notes with and without. 010, `YUE_GUESS`: up to 7 or
+     * 15 tokens of the score guessed after a match of 2, or of 3 and more, for one pass over all of them; each is still drawn from its own
+     * chances. ⚠ A pass of several rows rounds a little differently, as the processor and the NPU do, so a draw near a tie can fall the other way and
+     * the score goes on as another one; the same request gives the same song every time (S25, `docs/MUSIC.md` §7a). ⚠ Never on the processor: a
+     * guessed row costs 45 ms there and about 6 here.
+     */
+    internal val NOTES_ENV = mapOf("YUE_KV_GROW" to "$NOTES_ROWS", "YUE_EMBED_HOST" to "1", "YUE_GUESS" to "0,7,15,15")
+    private const val NOTES_ROWS = 1024
+
+    /**
+     * ⚠ Pure: where a split YuE2 song's notes are written ([renderYue]): on the NPU with the engine that knows [NOTES_ENV] ([newest]), else on the
+     * processor: without them an 8s chip's NPU maps weights anew for 40 ms of each token. ⚠ Also on the processor when [free] would not keep
+     * [MusicModel.YUE_FLOOR] beside [need] and [notesMore].
+     */
+    internal fun notesDevice(device: String, newest: Boolean, free: Long, need: Long, more: Long): String =
+        if (newest && free >= need + more + MusicModel.YUE_FLOOR) device else "CPU"
+
+    /**
+     * ⚠ Pure: what the notes may need on the NPU beyond the processor's, for a cache of [rows] rows in [cache] bytes: while the cache doubles, the old
+     * one is still there. The rest is less there than on the processor: 2,683 MB of the engine's own and shared memory against 2,919, read
+     * off both engines for the same 300 tokens (S25 as an 8s chip, 2026-12-29); 200 MB of that is counted.
+     */
+    internal fun notesMore(rows: Int, cache: Long): Long {
+        var old = 0
+        var room = NOTES_ROWS
+        while (room < rows) { old = room; room *= 2 }
+        return (cache / rows * old - 200_000_000L).coerceAtLeast(0L)
+    }
+
+    /** Said when the NPU stopped while it wrote the notes: they are written on the processor, and the sound is made on the NPU as before. */
+    internal const val NOTES_STOPPED = "the NPU stopped while composing, so the processor (CPU) composes this song, which is slower"
+
     /** Said when an INT8 run stopped and the song starts again on the processor. */
     internal const val INT8_STOPPED = "the NPU stopped, so this song is made on the processor (CPU), which is slower"
 
@@ -539,6 +573,7 @@ object MusicNode : NodeType {
                 environment()["AUDIOCPP_OOM_SCORE_ADJ"] = "1000"
             }
             environment().putAll(routeEnv(int8))
+            if (int8 && notesOnly) environment().putAll(NOTES_ENV)
             // ⚠ Last: a diagnostic file beats every line above, as the picture engine's does.
             environment().putAll(BackendProcess.readMusicEnvOverride(context))
         }.start()
@@ -585,6 +620,9 @@ object MusicNode : NodeType {
         val ramStart = freeRam(context)
         var ramLow = ramStart
         var ramAt = System.currentTimeMillis()
+        // ⭐ And the most the engine itself held, for YuE2's notes: whether the NPU needs more than the processor ([notesMore]) is read from it.
+        val pid = if (notesOnly) com.abrah.nightmare.BackendProcess.pidIn(p.toString()) else null
+        var held = 0L
         val silence = Silence(silenceLimitMs(device))
         try {
             while (!p.waitFor(250, TimeUnit.MILLISECONDS)) {
@@ -594,7 +632,7 @@ object MusicNode : NodeType {
                     Log.e(TAG, "$exeName said nothing for ${silence.limitMs / 1000} s and is stopped")
                     break
                 }
-                if (System.currentTimeMillis() - ramAt >= 1_000) { ramAt = System.currentTimeMillis(); ramLow = minOf(ramLow, freeRam(context)) }
+                if (System.currentTimeMillis() - ramAt >= 1_000) { ramAt = System.currentTimeMillis(); ramLow = minOf(ramLow, freeRam(context)); if (pid != null) held = maxOf(held, heldBy(pid)) }
                 if (preview != null) MusicPreview.grew(preview.length())
             }
             if (preview != null) MusicPreview.grew(preview.length())
@@ -623,7 +661,7 @@ object MusicNode : NodeType {
         // row never says the song is in Results while the run throws.
         if (preview != null) MusicPreview.end(cancelled = !previewDone(exit, finished.get(), if (expect.isFile) expect.length() else 0L))
         RunFacts.engineLine("[$exeName exited $exit]")
-        val ram = "[$exeName RAM: ${ramStart shr 20} MB free at the start, ${ramLow shr 20} MB at the lowest]"
+        val ram = "[$exeName RAM: ${ramStart shr 20} MB free at the start, ${ramLow shr 20} MB at the lowest${if (held > 0) ", ${held shr 20} MB held by the engine at most" else ""}]"
         Log.i(TAG, ram)
         RunFacts.engineLine(ram)
         if (exit == 0 || finished.get()) clock.end()
@@ -988,11 +1026,10 @@ object MusicNode : NodeType {
     }
 
     /**
-     * ⭐ YuE2 3B ([MusicModel.YUE_FILES]): one `yue-synth` run, then the same clip as ACE-Step's. ⭐⭐ On the INT8 route two of them, the notes on
-     * the processor and the sound on the NPU. A note is one row through the model, which the INT8 matrix unit does not take (it wants 5), so the
-     * NPU writes it on its vector units, with the 2.2 GB of weights mapped in turns. An S25 held to an 8s chip's settings (2026-12-27): the notes
-     * of a 10 s song in 51 s on the processor and 76 s on the NPU, of a 60 s song in 192 and 283; and the split leaves 0.7 GB more memory free.
-     * ⚠⚠ No 8s phone has run it: there both sides are slower, and that the processor stays ahead is an estimate.
+     * ⭐ YuE2 3B ([MusicModel.YUE_FILES]): one `yue-synth` run, then the same clip as ACE-Step's. ⭐⭐ On the INT8 route two of them, the notes
+     * first and then the sound, so the processor can write the notes when the NPU stops at them ([NOTES_STOPPED]). An S25 held to an 8s chip's
+     * settings (2026-12-29, one run each): a token of the score 67 ms on the NPU with [NOTES_ENV] and 119 on the processor, of the song 84 and 202.
+     * ⚠⚠ No 8s phone has written notes on its NPU: a real 8s Gen 3 took 179 ms a token on its processor. The two draw different scores for one seed.
      * ⚠ Do not ask a short probe on the NPU: 4 notes took 68 ms each where a song's took 112 to 153. A probe has a small cache, so 1 or 2 pieces of
      * the weights are mapped anew for a note, and 5 to 8 in a song (38 to 46 ms of each note).
      */
@@ -1035,14 +1072,15 @@ object MusicNode : NodeType {
             posterFrom(out)?.let { say(MusicLog.KEPT); return@withContext Value.Video(out.absolutePath, MusicAudio.frames(r.seconds.toDouble(), FPS), SIDE, SIDE, images.put(it)) }
         }
         needEngine(context, MusicEngine.music)
-        requireRam(context, MusicModel.YUE_LABEL, MusicModel.yueRam((yueModel ?: MusicModel.yueFile(context, MusicModel.YUE_LM)).length(), MusicAudio.yueCacheBytes(r)), say, MusicModel.YUE_FLOOR)
+        val need = MusicModel.yueRam((yueModel ?: MusicModel.yueFile(context, MusicModel.YUE_LM)).length(), MusicAudio.yueCacheBytes(r))
+        requireRam(context, MusicModel.YUE_LABEL, need, say, MusicModel.YUE_FLOOR)
         val adapters = adaptersFor(context, r, dir, key, say)
         val reqFile = File(dir, "yue_$key.json").apply { writeText(json) }
         val wav = File(dir, "yue_$key" + if (r.mp3) ".mp3" else ".wav").apply { delete() }
         val device = deviceOverride ?: if (route == Route.CPU) "CPU" else "HTP0"
         val int8 = route == Route.INT8 && device != "CPU"
         val split = int8
-        // ⭐ Archive 2's one gain is here, where the notes are written on the processor ([MusicEngine.YUE_BUILD]); every other song keeps archive 1.
+        // ⭐ Archives 2 and 3 gain here alone, where the notes are a launch of their own ([MusicEngine.YUE_BUILD]); every other song keeps the one it has.
         if (split && !MusicEngine.isNewest(context, MusicEngine.MUSIC)) {
             val run = currentCoroutineContext()
             onProgress(Ops.Progress(0, 0, 0L, phase = "getting a faster music engine (${MusicEngine.MUSIC.bytes / 1_000_000} MB)"))
@@ -1052,6 +1090,15 @@ object MusicNode : NodeType {
                 throw CancellationException("stopped").apply { initCause(e) }
             }
             say(if (came) "  a faster music engine came" else "  a faster music engine could not be fetched now: this song uses the one on the phone")
+        }
+        val newest = MusicEngine.isNewest(context, MusicEngine.MUSIC)
+        val free = freeRam(context)
+        val more = notesMore(MusicAudio.yueSeq(r), MusicAudio.yueCacheBytes(r))
+        val notesOn = notesDevice(device, newest, free, need, more)
+        // ⭐ The numbers of the choice, either way: [notesMore] is reckoned, and only a real 8s phone's report can correct it.
+        if (split) {
+            val asked = "${free shr 20} MB free, ${(need + more + MusicModel.YUE_FLOOR) shr 20} asked for on the NPU"
+            RunFacts.engineLine("[the notes on ${if (notesOn == device) "the NPU" else "the processor"}: " + (if (newest) asked else "the music engine is an older one, $asked") + "]")
         }
         if (deviceOverride == null) cpuLine(caps, route)?.let { say(it) }
         // ⭐ The sung score carries the lyrics, so no report may ([RunFacts.keepPrivate]).
@@ -1065,7 +1112,7 @@ object MusicNode : NodeType {
                     r.planner -> "writes its own score"
                     else -> "no score"
                 },
-            ) + (if (split) listOf("composing on CPU") else emptyList()),
+            ) + (if (split) listOf("composing on ${MusicLog.where(notesOn, int8)}") else emptyList()),
             engine = MusicEngine.yueBuild(context),
         )))
         onProgress(Ops.Progress(0, 0, 0L, phase = if (r.score.isNotBlank()) "singing your score" else if (r.planner) "writing the score" else "composing"))
@@ -1077,10 +1124,30 @@ object MusicNode : NodeType {
         var sung = r
         try {
             if (split) {
-                runEngine(
-                    context, MusicEngine.YUE, reqFile, "CPU", dir, notes, say, onProgress, adapters = adapters, yueModel = yueModel, scoreOut = scoreOut,
-                    lmSeq = MusicAudio.yueSeq(r), notesOnly = true,
-                )
+                suspend fun compose(on: String) {
+                    val facts = MusicLog.NotesFacts()
+                    val npu = on != "CPU"
+                    try {
+                        runEngine(
+                            context, MusicEngine.YUE, reqFile, on, dir, notes, say, onProgress, adapters = adapters, yueModel = yueModel, scoreOut = scoreOut,
+                            lmSeq = MusicAudio.yueSeq(r), int8 = npu, notesOnly = true, onLine = facts::on,
+                        )
+                    } finally {
+                        RunFacts.engineLine("[" + facts.words(MusicLog.where(on, npu)) + "]")
+                    }
+                }
+                try {
+                    compose(notesOn)
+                } catch (e: IllegalStateException) {
+                    // ⚠ A Cancel is an IllegalStateException too. A self-test against the unit ([UnitWrong]) is not: the sound needs that unit as well.
+                    if (e is kotlinx.coroutines.CancellationException || notesOn == "CPU" || !cpuRetry(route, e.message.orEmpty())) throw e
+                    Log.w(TAG, "the notes on the NPU stopped: ${e.message}")
+                    RunFacts.engineLine("[the NPU stopped at the notes: ${e.message}]")
+                    say(NOTES_STOPPED)
+                    notes.delete()
+                    scoreOut?.delete()
+                    compose("CPU")
+                }
                 scoreOut?.takeIf { it.length() > 0 }?.let { sung = r.copy(score = it.readText()) }
             }
             runEngine(
@@ -1371,6 +1438,11 @@ object MusicNode : NodeType {
     }
 
     /** The phone's free RAM in bytes, 0 when it cannot be read. */
+    /** What our own engine [pid] holds now ([MusicLog.held]); 0 where the phone does not let us read it. */
+    private fun heldBy(pid: Int): Long = runCatching {
+        File("/proc/$pid/maps").useLines { MusicLog.held(File("/proc/$pid/status").readText(), it) }
+    }.getOrDefault(0L)
+
     private fun freeRam(context: Context): Long =
         (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
             ?.let { am -> ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.availMem } ?: 0L
