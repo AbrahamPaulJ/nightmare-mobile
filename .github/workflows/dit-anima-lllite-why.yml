@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: ["engine-anima-lllite*"]
-    paths: ["backend-patches/dit/tests/312-anima-lllite/why.py", ".github/workflows/dit-anima-lllite-why.yml"]
+    paths: ["backend-patches/dit/tests/312-anima-lllite/gelu.py", ".github/workflows/dit-anima-lllite-why.yml"]
 permissions:
   contents: read
   actions: read
@@ -17,7 +17,7 @@ env:
 jobs:
   why:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -33,18 +33,15 @@ jobs:
           pip install -q torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
           pip install -q -r "$WORK/comfy/requirements.txt"
           for z in "" --zero; do python "$T/pack.py" "$WORK/pack$z.safetensors" --inpaint "$WORK/scene.safetensors" --pose "$WORK/pose.safetensors" $z; done
-      - name: The engine's first step, one thing changed at a time
+      - name: The engine's first step and picture, then ComfyUI with both curves
         run: |
           set -uo pipefail
-          TT="$GITHUB_WORKSPACE/$T"; cd "$WORK"; python "$TT/pictures.py" 512 768 .
-          go() { local n=$1 k=$2; shift 2; mkdir -p "d-$n"; NM_ANIMA_LLLITE=$WORK/pack$k.safetensors NM_ANIMA_LLLITE_DUMP=$WORK/d-$n /tmp/up/new --diffusion-model turbo.safetensors --llm te.safetensors --vae vae.safetensors -W 512 -H 768 \
-            --steps 1 --cfg-scale 1 --sampling-method euler --scheduler simple --rng cpu -t 4 -v -s 20261229 -p "$(cat "$TT/prompt.txt")" --control-image body.png --control-strength 1.5 "$@" -o x.png > "$n.log" 2>&1
-            echo "== $n: exit $?, $(ls -l d-$n/out.bin 2>&1 | cut -c1-80)"; grep -aE 'weight type|Weight type|wtype|sampling completed|ERROR' "$n.log" | cut -c1-170 | head -8; }
-          go usual "" --diffusion-fa
-          go zero --zero --diffusion-fa
-          go plain-attention ""
-          go text32 "" --diffusion-fa --tensor-type-rules 'text_encoders.*=f32'
-          go all32 "" --diffusion-fa --type f32
-          go zero-all32 --zero --diffusion-fa --type f32
-          go all32-plain "" --type f32
-          python "$TT/why.py" 1.5 2> err.txt | tee why.txt; tail -15 err.txt; grep -q 'WHY what the net adds' why.txt
+          TT="$GITHUB_WORKSPACE/$T"; cd "$WORK"; mkdir -p out; python "$TT/pictures.py" 512 768 .
+          go() { local n=$1 k=$2 st=$3 o=$4; mkdir -p "d-$n"; NM_ANIMA_LLLITE=$WORK/pack$k.safetensors NM_ANIMA_LLLITE_DUMP=$WORK/d-$n /tmp/up/new --diffusion-model turbo.safetensors --llm te.safetensors --vae vae.safetensors -W 512 -H 768 \
+            --steps $st --cfg-scale 1 --sampling-method euler --scheduler simple --rng cpu -t 4 --diffusion-fa -s 20261229 -p "$(cat "$TT/prompt.txt")" --control-image body.png --control-strength 1.5 -o "$o" > "$n.log" 2>&1; echo "== $n: exit $?"; }
+          go usual "" 8 full.png
+          go zero --zero 1 x.png
+          python "$TT/gelu.py" 1.5 2> err.txt | tee gelu.txt; tail -12 err.txt; grep -q 'GELU done' gelu.txt
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with: { name: gelu, path: /tmp/work/out/, retention-days: 3 }
