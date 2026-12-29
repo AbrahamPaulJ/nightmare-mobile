@@ -873,6 +873,7 @@ data class ModelSpec(
      * is how a user spends 3.5 GB on a file their chip rejects at load.
      */
     fun buildFor(caps: DeviceProbe.Caps): Build? {
+        if (coresTooOld) return null  // ⚠ first: the GPU and CPU routes below answer before [chipBlocked] is asked
         if (hexOnly && !DitRoute.hexAnima(this, caps)) return null
         if (fasterOf != null && !mergedFileOn(caps)) return null
         if (id == MossModes.FULL && HexAnima.chip(caps)) return null
@@ -917,7 +918,10 @@ data class ModelSpec(
      * copy is told so, and its launch is refused ([BackendProcess]) except under Diagnose.
      */
     fun chipBlocked(caps: DeviceProbe.Caps): Boolean =
-        int8Blocked(caps) || videoFp16Blocked(caps) || noEngineFor(caps)
+        int8Blocked(caps) || videoFp16Blocked(caps) || noEngineFor(caps) || coresTooOld
+
+    /** ⭐ A DiT model on cores no build of the engine runs on ([DitEngine.startsHere]). */
+    val coresTooOld: Boolean get() = isDit && !DitEngine.startsHere
 
     /**
      * ⭐ A DiT model on an NPU the engine has no skel for. ⚠ v85 (the 8 Elite Gen 6) was the case (Hexagon SDK 6.6

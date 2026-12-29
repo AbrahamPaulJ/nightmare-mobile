@@ -872,6 +872,8 @@ internal fun cardLine(row: ModelRow, caps: com.abrah.nightmare.DeviceProbe.Caps)
         )
         // ⭐ A DiT model on v85: its engine is not built for that NPU yet ([com.abrah.nightmare.ModelSpec.noEngineFor]).
         spec.noEngineFor(caps) -> Refusal(R.string.dit_no_engine_arch, listOf(caps.arch))
+        // ⭐ Its processor's cores, not its NPU ([com.abrah.nightmare.DitEngine.startsHere]): no test there gave noise, none can run.
+        spec.coresTooOld -> Refusal(R.string.cannot_run_it)
         // ⭐ Installed or not ([com.abrah.nightmare.ModelSpec.chipBlocked]).
         spec.chipBlocked(caps) -> Refusal(R.string.dit_chip_blocked, listOf(chip))
         row.ramTight -> Refusal(R.string.ram_tight)

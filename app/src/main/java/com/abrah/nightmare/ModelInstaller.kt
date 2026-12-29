@@ -107,6 +107,7 @@ object ModelInstaller {
         isCancelled: () -> Boolean,
         update: Boolean,
     ) {
+        if (spec.isDit && !DitEngine.startsHere) throw IOException("${spec.label} ${DitEngine.OLD_CORES}")  // before gigabytes nothing here can run
         // ⚠ OUR folder, always — never Local Dream's, even when its copy is the one in use.
         val modelDir = spec.ownDir(context).apply { mkdirs() }
         val cache = ModelCatalog.downloads(context).apply { mkdirs() }

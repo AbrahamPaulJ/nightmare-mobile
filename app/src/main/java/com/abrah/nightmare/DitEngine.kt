@@ -353,6 +353,15 @@ object DitEngine {
     /** ⭐ …and of the GPU's two, the ARMv8.2 build on cores without i8mm. Every phone with an NPU engine has them. */
     private val v82: Boolean get() = gpu && !CpuFeatures.hasI8mm
 
+    /**
+     * ⭐ Whether any engine we build runs on this phone's cores: the ARMv8.2 one still needs dotprod, fp16 and atomics on every core
+     * ([CpuFeatures.runsV82]), which a Cortex-A73 or A53 has not; its first product there would be a SIGILL.
+     */
+    val startsHere: Boolean get() = CpuFeatures.hasI8mm || CpuFeatures.runsV82
+
+    /** Said after the name of the model or engine that was asked for. */
+    internal const val OLD_CORES = "does not run on this phone: the image engine needs newer processor cores"
+
     /** ⭐ The pinned engine's name, as its release is tagged ("dit-engine-abi111-fuse173"): the full log's engine line. */
     val pin: String get() = URL.substringAfterLast('/').removeSuffix(".zip")
 
@@ -462,6 +471,7 @@ object DitEngine {
      * left the other variant live, and `POST /run` refused "needs the DiT engine" with it on the phone (2026-11-15).
      */
     fun isInstalled(context: Context): Boolean {
+        if (!startsHere) return false  // ⚠ one an older app version fetched could only crash; [install] says why there is none
         if (liveIsWanted(context)) return true
         if (!synchronized(this) { liveIsWanted(context) || restoreSpare(context) }) return false
         Log.i(TAG, "switched to the kept ${variantOf(URL)} engine, nothing downloaded")
@@ -499,6 +509,7 @@ object DitEngine {
         onProgress: (ModelInstaller.Progress) -> Unit,
         isCancelled: () -> Boolean = { false },
     ) = synchronized(installLock) {
+        if (!startsHere) throw IOException("the $LABEL $OLD_CORES")
         if (isInstalled(context)) {
             refresh(context)
             return@synchronized

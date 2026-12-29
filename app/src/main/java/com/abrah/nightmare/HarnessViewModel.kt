@@ -2676,6 +2676,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ GitHub #219: a model with no 8-bit route, on a phone whose fp16 is wrong ([ModelSpec.videoFp16Blocked]).
             else if (spec.videoFp16Blocked(DeviceProbe.caps()))
                 text(R.string.video_fp16_blocked, spec.label)
+            else if (spec.coresTooOld) "${spec.label} ${DitEngine.OLD_CORES}"
             else if (spec.chipBlocked(DeviceProbe.caps()))
                 text(R.string.models_not_on_chip, spec.label, DeviceProbe.chipName(DeviceProbe.caps().soc))
             else if (spec.ramNeeded(DeviceProbe.caps()) > 0)
@@ -3878,6 +3879,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 runError = text(R.string.int8_blocked, spec.label)
                 return false
             }
+            // ⭐ Nor is an engine offered to cores no build of it runs on.
+            if (spec?.coresTooOld == true) {
+                runError = "${spec.label} ${DitEngine.OLD_CORES}"
+                return false
+            }
             if (spec != null && spec.installed(ctx)) {
                 // ⭐⭐ Weights present is not "ready" for a DiT family: the
                 // engine that runs them is a download too, and an app update
@@ -3945,6 +3951,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ GitHub #219: no 8-bit route for this one, and this phone's fp16 failed its self-test. Installed or not, as above.
             if (wan.videoFp16Blocked(caps)) {
                 runError = text(R.string.video_fp16_blocked, wan.label)
+                return false
+            }
+            if (wan.coresTooOld) {
+                runError = "${wan.label} ${DitEngine.OLD_CORES}"
                 return false
             }
             if (!wan.installed(ctx)) {
