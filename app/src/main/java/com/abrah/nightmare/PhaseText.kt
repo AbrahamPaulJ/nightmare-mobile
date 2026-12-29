@@ -26,6 +26,7 @@ private val WHOLE = mapOf(
     "connecting" to R.string.phase_connecting,
     "starting" to R.string.phase_starting,
     "importing" to R.string.phase_importing,
+    "preparing" to R.string.run_preparing,
     "checking the file" to R.string.phase_checking_file,
     "downloading" to R.string.phase_downloading,
     "downloading the shared parts" to R.string.phase_downloading_shared,
