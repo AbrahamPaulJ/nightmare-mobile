@@ -257,9 +257,9 @@ interface OpHost {
         upscalerPath: String,
     ): Ops.Result<Ops.Upscaled>
 
-    /** ⭐ The same through the diffusion upscaler, at [factor] 2 or 4, with its steps told as it goes. */
+    /** ⭐ The same through the diffusion upscaler, at [factor] 2 or 4 and [creativity] 0 to 8, with its steps told as it goes. */
     suspend fun restore(
-        rgb: ByteArray, width: Int, height: Int, upscalerPath: String, factor: Int, onProgress: (Ops.Progress) -> Unit,
+        rgb: ByteArray, width: Int, height: Int, upscalerPath: String, factor: Int, creativity: Int, onProgress: (Ops.Progress) -> Unit,
     ): Ops.Result<Ops.Upscaled> = Ops.Result.Err(-1, "this host has no diffusion upscaler")
 }
 
@@ -286,8 +286,8 @@ object BackendHost : OpHost {
         Ops.upscale(rgb, width, height, upscalerPath)
 
     override suspend fun restore(
-        rgb: ByteArray, width: Int, height: Int, upscalerPath: String, factor: Int, onProgress: (Ops.Progress) -> Unit,
-    ) = Ops.restore(rgb, width, height, upscalerPath, factor, onProgress)
+        rgb: ByteArray, width: Int, height: Int, upscalerPath: String, factor: Int, creativity: Int, onProgress: (Ops.Progress) -> Unit,
+    ) = Ops.restore(rgb, width, height, upscalerPath, factor, creativity, onProgress)
 
     override suspend fun sample(
         steps: Int, cfg: Double, seed: Int,

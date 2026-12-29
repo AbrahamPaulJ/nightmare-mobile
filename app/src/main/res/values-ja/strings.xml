@@ -995,6 +995,8 @@
 <string name="hint_autosave">実行のたびに結果へ保持します。画像ごとに1件、最後の仕上がりと元の画像を残します。</string>
 <string name="hint_auto_upscale">保持する前に結果を拡大します。上の画像は拡大前のままです</string>
 <string name="hint_upscale_scale">どれだけ大きくするか。4096 px を超える画像は、収まる最大のサイズになります</string>
+<string name="knob_creativity">創造性</string>
+<string name="hint_creativity">低いほど元の画像に近く、高いほど細部を新しく描き足します。</string>
 <string name="hint_video_prompt">何を動かすか</string>
 <string name="hint_encoding_noise_clip">クリップのシードではなく、エンコード時のノイズです。結果への影響はわずかなので、固定したままにしてください。重要なのはサンプルノードのシードです。</string>
 <string name="hint_video_upscale">QuickSRNet で 1024x640 へ2倍に拡大します。オフの場合は 512x320 でレンダリングし、少し速くなります。</string>

@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 /** ⭐ The Output node's post-processing settings as one value: what changes the picture, and what does not. */
 object PostSteps {
     val KEYS = listOf(
-        MediaOutputNode.UPSCALE, MediaOutputNode.UPSCALER, MediaOutputNode.SCALE, MediaOutputNode.AUTO_COLOR,
+        MediaOutputNode.UPSCALE, MediaOutputNode.UPSCALER, MediaOutputNode.SCALE, MediaOutputNode.CREATIVITY, MediaOutputNode.AUTO_COLOR,
         MediaOutputNode.ADJUST, MediaOutputNode.BRIGHTNESS, MediaOutputNode.CONTRAST, MediaOutputNode.SATURATION, MediaOutputNode.WARMTH,
     )
     val SWITCHES = listOf(MediaOutputNode.UPSCALE, MediaOutputNode.AUTO_COLOR, MediaOutputNode.ADJUST)
@@ -51,7 +51,11 @@ object PostSteps {
     /** ⭐ The upscale half of [signature], or null when there is none. [model]: the button's id to the model behind it. */
     fun upscaleKey(p: Map<String, String>, model: (String) -> String): String? =
         if (!on(p, MediaOutputNode.UPSCALE)) null
-        else model(p[MediaOutputNode.UPSCALER].orEmpty()) + "_" + UpscaleNode.scaleOf(p[MediaOutputNode.SCALE])
+        else model(p[MediaOutputNode.UPSCALER].orEmpty()).let { it + "_" + UpscaleNode.scaleOf(p[MediaOutputNode.SCALE]) + creativityKey(it, p) }
+
+    /** ⭐ GitHub #235: only where the model reads it, and not at its own 4, so a picture kept before it is still the same one. */
+    fun creativityKey(modelId: String, p: Map<String, String>): String =
+        UpscalerChoice.creativityOf(p).takeIf { it != UpscalerChoice.CREATIVITY && UpscalerCatalog.byId(modelId)?.diffusion == true }?.let { "_c$it" }.orEmpty()
 
     /**
      * ⭐ Two settings with one signature make one picture. ⚠ A slider moved while its switch is off, or a switch over

@@ -679,6 +679,8 @@ object UpscaleNode : NodeType {
         scale: Int = NATIVE_SCALE,
         /** ⭐ Inside a render: never the diffusion upscaler ([UpscalerChoice.resolve]). */
         quick: Boolean = false,
+        /** ⭐ GitHub #235: 0 to 8, read by the diffusion upscaler alone ([UpscalerChoice.takesCreativity]). */
+        creativity: Int = UpscalerChoice.CREATIVITY,
     ): Value.Image {
         val src = ctx.images.get(image.id)
             ?: throw IllegalStateException(
@@ -721,7 +723,7 @@ object UpscaleNode : NodeType {
                 )
             }
             // ⭐ 2x is a quarter of the work; 3x is the 4x picture made smaller, as with the others.
-            ctx.host.restore(rgb, src.width, src.height, path, if (scale == 2) 2 else NATIVE_SCALE, ctx.onProgress)
+            ctx.host.restore(rgb, src.width, src.height, path, if (scale == 2) 2 else NATIVE_SCALE, creativity, ctx.onProgress)
         } else ctx.host.upscale(rgb, src.width, src.height, path)
         return when (r) {
             is Ops.Result.Ok -> {

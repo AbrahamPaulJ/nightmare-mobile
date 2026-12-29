@@ -999,6 +999,8 @@
     <string name="hint_autosave">Сохраняет каждый запуск в «Результатах». Одна запись на картинку: последний вариант и его оригинал.</string>
     <string name="hint_auto_upscale">увеличить результат перед сохранением: изображение выше остаётся версией до увеличения</string>
     <string name="hint_upscale_scale">во сколько раз увеличить: если изображение превысит 4096 пикс., используется наибольший допустимый размер</string>
+    <string name="knob_creativity">Креативность</string>
+    <string name="hint_creativity">Ниже: ближе к картинке. Выше: больше придуманных деталей.</string>
     <string name="hint_video_prompt">что анимировать</string>
     <string name="hint_encoding_noise_clip">шум кодирования, а не сид клипа: он меняет результат лишь немного, поэтому оставьте его фиксированным. Важен сид сэмплера.</string>
     <string name="hint_video_upscale">Увеличение 2x до 1024x640 с QuickSRNet. Если выключено, рендерится 512x320 немного быстрее.</string>

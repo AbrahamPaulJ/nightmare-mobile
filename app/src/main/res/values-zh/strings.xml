@@ -981,6 +981,8 @@
     <string name="hint_autosave">将每次运行保留到结果。每张图片一个条目：保留最后的效果及其原图。</string>
     <string name="hint_auto_upscale">保留前先放大结果，上方图片仍作为放大前版本</string>
     <string name="hint_upscale_scale">放大倍数：若图片会超过 4096 px，则使用可容纳的最大尺寸</string>
+    <string name="knob_creativity">创造性</string>
+    <string name="hint_creativity">越低越接近原图，越高则添加更多新细节。</string>
     <string name="hint_video_prompt">要制作动画的内容</string>
     <string name="hint_encoding_noise_clip">编码噪声，不是视频种子，它只会轻微改变结果，建议保持固定。真正重要的是 sample 节点的种子。</string>
     <string name="hint_video_upscale">使用 QuickSRNet 放大 2 倍至 1024x640。关闭时渲染 512x320，速度稍快。</string>

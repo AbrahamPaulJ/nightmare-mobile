@@ -3269,6 +3269,9 @@ object MediaOutputNode : NodeType {
     const val UPSCALER = "upscaler"
     /** ⭐ `2x`/`3x`/`4x` — [UpscaleNode.SCALE]'s param, on the node that enlarges. */
     const val SCALE = UpscaleNode.SCALE
+
+    /** ⭐ GitHub #235: how much detail Kandinsky may invent ([UpscalerChoice.takesCreativity]). */
+    const val CREATIVITY = "creativity"
     /**
      * ⭐ The upscaler id [UPSCALER] RESOLVED to when the picture was kept ([UpscalerChoice.resolve]): a stored flow's
      * record of the model, since a button id ([UpscaleSlot]) names whatever Settings says later and the built-in
@@ -3330,13 +3333,14 @@ object MediaOutputNode : NodeType {
      * @param path a file PATH, not a `file://` URI — `core.image` reads any
      *   non-`content://` string as a path.
      */
-    fun upscaleGraph(path: String, upscalerId: String, scale: Int = UpscaleNode.NATIVE_SCALE): Graph =
+    fun upscaleGraph(path: String, upscalerId: String, scale: Int = UpscaleNode.NATIVE_SCALE, creativity: Int = UpscalerChoice.CREATIVITY): Graph =
         Graph(
             listOf(
                 Node("photo", LoadImageNode.name, params = mapOf("uri" to path)),
                 Node(
                     "upscale", name,
-                    params = mapOf(UPSCALE to "true", UPSCALER to upscalerId, SCALE to "${scale}x"),
+                    params = mapOf(UPSCALE to "true", UPSCALER to upscalerId, SCALE to "${scale}x") +
+                        if (creativity == UpscalerChoice.CREATIVITY) emptyMap() else mapOf(CREATIVITY to "$creativity"),
                     inputs = sources("media" to "photo"),
                 ),
             )
@@ -3375,6 +3379,7 @@ object MediaOutputNode : NodeType {
             options = UpscaleNode.SCALES,
             hintRes = R.string.hint_upscale_scale,
         ),
+        Widget(CREATIVITY, "int", "${UpscalerChoice.CREATIVITY}", 0.0, UpscalerChoice.MAX_CREATIVITY.toDouble(), hintRes = R.string.hint_creativity),
         // ⭐ Colour ([colour]): auto levels + white balance, and the four sliders behind [ADJUST].
         Widget(AUTO_COLOR, "bool", "false", hintRes = R.string.hint_auto_colour),
         Widget(ADJUST, "bool", "false", hintRes = R.string.hint_adjust_colours),
@@ -3476,7 +3481,7 @@ object MediaOutputNode : NodeType {
                     scale, wanted, UpscaleNode.MAX_OUT_EDGE,
                 ))
             }
-            return UpscaleNode.upscaleTo(ctx, node.id, media, params[UPSCALER].orEmpty(), scale)
+            return UpscaleNode.upscaleTo(ctx, node.id, media, params[UPSCALER].orEmpty(), scale, creativity = UpscalerChoice.creativityOf(params))
         }
         return media
     }

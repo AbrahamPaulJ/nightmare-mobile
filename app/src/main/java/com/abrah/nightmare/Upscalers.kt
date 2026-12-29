@@ -698,6 +698,16 @@ object UpscalerChoice {
     /** ⭐ The node widgets' default: [auto], else the first button (a fresh install; the run names the download). */
     fun nodeDefault(): String = auto() ?: UpscaleSlot.entries.first().id
 
+    /** ⭐ GitHub #235: the diffusion upscaler's own creativity, of 0 (closest to the picture) to 8 (most detail invented). */
+    const val CREATIVITY = 4
+    const val MAX_CREATIVITY = 8
+
+    /** ⭐ Whether [id], a button's or a model's, runs as the one upscaler that reads a creativity. */
+    fun takesCreativity(context: Context, id: String): Boolean = resolve(context, id)?.diffusion == true
+
+    fun creativityOf(p: Map<String, String>): Int =
+        p[MediaOutputNode.CREATIVITY]?.trim()?.toIntOrNull()?.coerceIn(0, MAX_CREATIVITY) ?: CREATIVITY
+
     /** ⭐ The node widgets' options: the two buttons, as every picker offers them. */
     val nodeOptions: List<String> get() = UpscaleSlot.entries.map { it.id }
 }

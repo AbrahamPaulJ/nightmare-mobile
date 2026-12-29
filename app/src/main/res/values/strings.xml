@@ -1014,6 +1014,8 @@
     <string name="hint_autosave">Keeps every Run in Results. One item per picture: the look you leave it with, and its original.</string>
     <string name="hint_auto_upscale">enlarge the result before keeping it. The picture above stays as the before</string>
     <string name="hint_upscale_scale">how much larger: a picture that would pass 4096 px gets the largest size that fits</string>
+    <string name="knob_creativity">Creativity</string>
+    <string name="hint_creativity">Lower stays closer to the picture, higher invents more detail.</string>
     <string name="hint_video_prompt">what to animate</string>
     <string name="hint_encoding_noise_clip">encoding noise, not the clip seed. It changes the result only slightly, so leave it fixed. The sample node\'s seed is the one that matters.</string>
     <string name="hint_video_upscale">2x to 1024x640 with QuickSRNet. Off renders 512x320 and is a little faster.</string>
