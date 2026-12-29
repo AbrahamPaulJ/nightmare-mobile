@@ -141,6 +141,54 @@ class AnimaControlTest {
         }
     }
 
+    /** [b] at [scale] of its size, each pixel the mean of what it covers, as a picture made smaller is. */
+    private fun smaller(b: android.graphics.Bitmap, scale: Float): Triple<IntArray, Int, Int> {
+        val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        val w = (b.width * scale).toInt(); val h = (b.height * scale).toInt()
+        val fx = b.width.toFloat() / w; val fy = b.height.toFloat() / h
+        return Triple(IntArray(w * h) { i ->
+            val x0 = i % w * fx; val y0 = i / w * fy
+            val sum = FloatArray(4)
+            for (y in y0.toInt()..minOf(b.height - 1, (y0 + fy).toInt())) for (x in x0.toInt()..minOf(b.width - 1, (x0 + fx).toInt())) {
+                val part = (minOf(x + 1f, x0 + fx) - maxOf(x.toFloat(), x0)) * (minOf(y + 1f, y0 + fy) - maxOf(y.toFloat(), y0))
+                if (part <= 0) continue
+                val p = px[y * b.width + x]
+                for (c in 0..2) sum[c] += part * (p shr (16 - 8 * c) and 0xFF)
+                sum[3] += part
+            }
+            (0..2).fold(0xFF) { a, c -> a shl 8 or (sum[c] / sum[3] + .5f).toInt() }
+        }, w, h)
+    }
+
+    @Test
+    fun `a skeleton made much smaller keeps its body, whose dots are a few soft pixels`() {
+        for (scale in listOf(.75f, .5f, .4f, .33f)) for (p in ReadyPose.entries) {
+            val want = p.pose(832f / 1216)
+            val (px, w, h) = smaller(OpenPoseRender.render(listOf(want), 832, 1216), scale)
+            val got = SkeletonReader.people(px, w, h)
+            assertEquals("$p at $scale: people", 1, got.size)
+            for (i in 0..13) {
+                assertTrue("$p at $scale, joint $i", got[0].present[i])
+                assertEquals("$p at $scale, joint $i x", want.x[i] * 832, got[0].x[i] * 832, 10f)
+                assertEquals("$p at $scale, joint $i y", want.y[i] * 1216, got[0].y[i] * 1216, 10f)
+            }
+        }
+    }
+
+    @Test
+    fun `two small people stay two, and a face whose nose is painted over stays on its body`() {
+        val two = listOf(ReadyPose.WAVING, ReadyPose.HANDS_ON_HIPS).mapIndexed { i, p -> p.pose(1.2f).transformed(.8f, if (i == 0) -.18f else .18f, 0f) }
+        val (px, w, h) = smaller(OpenPoseRender.render(two, 1216, 1024), .4f)
+        val got = SkeletonReader.people(px, w, h).sortedBy { it.x[1] }
+        assertEquals(2, got.size)
+        for (k in 0..1) for (i in 0..13) assertEquals("person $k joint $i", two[k].x[i], got[k].x[i], .012f)
+        val b = OpenPoseRender.render(listOf(ReadyPose.STANDING.pose(1f)), 1024, 1024)
+        val all = IntArray(1024 * 1024); b.getPixels(all, 0, 1024, 0, 0, 1024, 1024)
+        val nose = OpenPoseRender.jointColour(0) or (0xFF shl 24)
+        val one = SkeletonReader.people(IntArray(all.size) { if (all[it] == nose) 0xFF shl 24 else all[it] }, 1024, 1024).single()
+        assertTrue(!one.present[0] && (1..17).all { one.present[it] })
+    }
+
     @Test
     fun `two people stay two, and a photo's worth of nothing is nobody`() {
         val two = listOf(ReadyPose.WAVING, ReadyPose.HANDS_ON_HIPS).mapIndexed { i, p -> p.pose(1.2f).transformed(.8f, if (i == 0) -.18f else .18f, 0f) }

@@ -1,5 +1,6 @@
 // dit/297: pictures through the engine's call, all in one process and one context, as an app draws them.
 //   call MODEL LLM VAE < jobs        a job a line: OUT W H STEPS SEED PROMPTFILE [init=P6 mask=P5 control=P6 strength=F cend=F mend=F fails=TEXT]
+//   for an interface of 114 also: cstart=F scene=F sstart=F send=F
 // OUT is written as P6. "fails": the call has to refuse, with TEXT in its reason.
 #include <cstdio>
 #include <cstring>
@@ -21,7 +22,12 @@ int main(int c, char **v) {
   if (c < 4) return 2;
   setvbuf(stdout, nullptr, _IOLBF, 0);
   const dit_engine_api *api = dit_engine_get_api(DIT_ENGINE_ABI_VERSION);
-  if (!api || dit_engine_get_api(DIT_ENGINE_ABI_VERSION - 1)) { printf("the interface number is wrong\n"); return 1; }
+#ifdef DIT_ENGINE_ABI_OLDEST
+  const int refused = DIT_ENGINE_ABI_OLDEST - 1;
+#else
+  const int refused = DIT_ENGINE_ABI_VERSION - 1;
+#endif
+  if (!api || dit_engine_get_api(refused)) { printf("the interface number is wrong\n"); return 1; }
   printf("interface %d\n", api->abi_version);
   api->set_log_callback([](int, const char *t, void *) { fputs(t, stderr); }, nullptr);
   dit_ctx_params cp{};
@@ -43,6 +49,12 @@ int main(int c, char **v) {
     if (o.count("strength")) p.control_strength = std::stof(o["strength"]);
     if (o.count("cend")) p.control_end = std::stof(o["cend"]);
     if (o.count("mend")) p.mask_end = std::stof(o["mend"]);
+#endif
+#if DIT_ENGINE_ABI_VERSION >= 114
+    if (o.count("cstart")) p.control_start = std::stof(o["cstart"]);
+    if (o.count("scene")) p.scene_strength = std::stof(o["scene"]);
+    if (o.count("sstart")) p.scene_start = std::stof(o["sstart"]);
+    if (o.count("send")) p.scene_end = std::stof(o["send"]);
 #endif
     uint8_t *px = nullptr; int w = 0, h = 0, ch = 0;
     const bool ok = api->generate(ctx, &p, nullptr, nullptr, nullptr, &px, &w, &h, &ch);

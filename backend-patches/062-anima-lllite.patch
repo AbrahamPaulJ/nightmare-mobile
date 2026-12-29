@@ -1,0 +1,193 @@
+diff --git a/include/DitEngine.h b/include/DitEngine.h
+index 6cc29164..f7b2d3c6 100644
+--- a/include/DitEngine.h
++++ b/include/DitEngine.h
+@@ -51,7 +51,11 @@ extern "C" {
+ // DIT_ENGINE_ABI_OLDEST and reads nothing newer than what was asked for, and
+ // the core asks for it when the engine is too old for its own: an app and an
+ // engine one step apart still work, without the new part.
+-#define DIT_ENGINE_ABI_VERSION 113
++//
++// 114: Anima's two small control nets (a pose from a picture of the body, and
++// the scene around a hole), appended to dit_gen_params (112's layout is a
++// prefix of 114's).
++#define DIT_ENGINE_ABI_VERSION 114
+ #define DIT_ENGINE_ABI_OLDEST 112
+ 
+ // Name of the single symbol the core resolves after dlopen.
+@@ -164,6 +168,17 @@ typedef struct {
+   // is drawn without it, over the seam, and what it protected drifts a little.
+   // 0 is unset: to the end.
+   float mask_end;
++  // --- ABI 114 ---
++  // An engine created with NM_ANIMA_LLLITE (and without NM_ANIMA_CONTROL)
++  // reads control_image_rgb as the picture of a body, shaded, on black, with
++  // the strength and end above. The share of the steps it starts after:
++  float control_start;
++  // The second net of the same file reads the start image and its mask and
++  // draws the hole to fit what is around it. 0 is off.
++  float scene_strength;
++  float scene_start;
++  // 0 is unset: to the end.
++  float scene_end;
+ } dit_gen_params;
+ 
+ // Called for sampling and for long auxiliary work so callers can still cancel
+diff --git a/src/Pipeline.hpp b/src/Pipeline.hpp
+index 7db2abc3..f50aa748 100644
+--- a/src/Pipeline.hpp
++++ b/src/Pipeline.hpp
+@@ -96,6 +96,12 @@ struct GenerationRequest {
+   // it acts for.
+   std::vector<uint8_t> dit_control_rgb;
+   float control_end = 0.5f;
++  // nightmare (062): Anima's two small nets (NM_ANIMA_LLLITE, engine interface 114). control_image is then the picture of a body and
++  // starts after control_start of the steps. scene_strength over 0: the hole of the mask is drawn to fit the start image around it.
++  float control_start = 0.0f;
++  float scene_strength = 0.0f;
++  float scene_start = 0.0f;
++  float scene_end = 1.0f;
+ 
+   // LoRA adapters, applied by the engine for this generation only. Empty for
+   // every family but the DiT ones.
+@@ -296,6 +302,8 @@ class Pipeline {
+   virtual bool supportsReferenceEditing() const { return false; }
+   // nightmare: whether /generate takes a depth picture (dit_control_rgb).
+   virtual bool supportsDepthControl() const { return false; }
++  // nightmare (062): whether that picture is one of a body, and scene_strength may be asked for.
++  virtual bool supportsScene() const { return false; }
+   // nightmare: ends the picture being drawn after the step that runs now and keeps it (PipelineDit). Called without the
+   // generation mutex, which the drawing holds.
+   virtual bool finishNow() { return false; }
+diff --git a/src/PipelineDit.hpp b/src/PipelineDit.hpp
+index 7c98d7eb..1cb5bda6 100644
+--- a/src/PipelineDit.hpp
++++ b/src/PipelineDit.hpp
+@@ -166,8 +166,14 @@ class PipelineDit : public Pipeline {
+       QNN_ERROR("engine entry point missing: %s", dlerror());
+       return false;
+     }
+-    api_ = get_api(DIT_ENGINE_ABI_VERSION);
+-    continues_ = api_ != nullptr;
++    // nightmare (062): 114, 113, then the oldest: an engine one step behind loses only what came after it.
++    api_ = nullptr;
++    engine_abi_ = 0;
++    for (int v = DIT_ENGINE_ABI_VERSION; v > DIT_ENGINE_ABI_OLDEST && !api_; v--) {
++      api_ = get_api(v);
++      if (api_) engine_abi_ = v;
++    }
++    continues_ = engine_abi_ >= 113;
+     // nightmare (060): an engine from before 113 is asked for what it speaks; only going on from latents is then missing.
+     if (!api_) api_ = get_api(DIT_ENGINE_ABI_OLDEST);
+     if (!api_) {
+@@ -251,7 +257,12 @@ class PipelineDit : public Pipeline {
+   // nightmare: only a launch that gave the engine the branch's weights.
+   bool supportsDepthControl() const override {
+     const char *weights = std::getenv("NM_ANIMA_CONTROL");
+-    return weights && *weights;
++    return (weights && *weights) || supportsScene();
++  }
++  // nightmare (062): Anima's pose net and scene net, at launch, on an engine that speaks 114.
++  bool supportsScene() const override {
++    const char *weights = std::getenv("NM_ANIMA_LLLITE");
++    return weights && *weights && engine_abi_ >= 114;
+   }
+   bool supportsVideo() const { return kind_ == DIT_MODEL_WAN; }
+   // nightmare (050): MiniMax-H3 (the launch with an audio VAE): frames on its 17k+5 grid, sides multiples of 32
+@@ -482,7 +493,11 @@ class PipelineDit : public Pipeline {
+       params.control_height = req.height;
+       params.control_strength = req.control_strength;
+       params.control_end = req.control_end;
++      params.control_start = req.control_start;
+     }
++    params.scene_strength = req.scene_strength;
++    params.scene_start = req.scene_start;
++    params.scene_end = req.scene_end;
+     // The engine only keeps POINTERS into these, so they have to outlive the
+     // generate() call below -- the same reason reference_ptrs is declared out
+     // here rather than inside the if.
+@@ -982,6 +997,7 @@ class PipelineDit : public Pipeline {
+   dit_engine_finish_fn finish_ = nullptr;
+   dit_engine_finished_at_fn finished_at_ = nullptr;
+   const dit_engine_api *api_ = nullptr;
++  int engine_abi_ = 0;  // nightmare (062): the interface the engine answered to, 0 for the oldest
+   bool continues_ = false;  // nightmare (060): the engine answered to ABI 113
+   dit_ctx *ctx_ = nullptr;
+ };
+diff --git a/src/RequestParser.hpp b/src/RequestParser.hpp
+index d67724b1..903520eb 100644
+--- a/src/RequestParser.hpp
++++ b/src/RequestParser.hpp
+@@ -26,7 +26,8 @@ inline GenerationRequest parseGenerationRequest(const nlohmann::json &json,
+                                                 bool img2img_available,
+                                                 bool reference_edit_available,
+                                                 bool ultrafix_supported,
+-                                                bool depth_control_available = false) {
++                                                bool depth_control_available = false,
++                                                bool scene_available = false) {
+   GenerationRequest req;
+ 
+   if (!json.contains("prompt")) throw std::invalid_argument("Missing 'prompt'");
+@@ -171,13 +172,30 @@ inline GenerationRequest parseGenerationRequest(const nlohmann::json &json,
+       throw std::invalid_argument("Err proc control_image: " + std::string(e.what()));
+     }
+     req.control_strength = json.value("control_strength", 0.8f);
+-    req.control_end = json.value("control_end", 0.5f);
++    // nightmare (062): depth is let go half way; the picture of a body holds to the end unless the request says otherwise.
++    req.control_end = json.value("control_end", scene_available ? 1.0f : 0.5f);
++    req.control_start = scene_available ? json.value("control_start", 0.0f) : 0.0f;
++    if (!(req.control_start >= 0.0f && req.control_start < req.control_end))
++      throw std::invalid_argument("control_start must be 0 or more and less than control_end");
+     if (!(req.control_strength >= 0.0f && req.control_strength <= 2.0f) ||
+         !(req.control_end > 0.0f && req.control_end <= 1.0f))
+       throw std::invalid_argument("control_strength must be 0 to 2 and control_end over 0, at most 1");
+   } else if (json.contains("control_image")) {
+     throw std::invalid_argument("'control_image' requires --type controlnet");
+   }
++  // nightmare (062): the net that draws a hole to fit what is around it.
++  if (json.contains("scene_strength")) {
++    req.scene_strength = json.value("scene_strength", 0.0f);
++    req.scene_start = json.value("scene_start", 0.0f);
++    req.scene_end = json.value("scene_end", 1.0f);
++    if (!(req.scene_strength >= 0.0f && req.scene_strength <= 2.0f && req.scene_start >= 0.0f &&
++          req.scene_start < req.scene_end && req.scene_end <= 1.0f))
++      throw std::invalid_argument("scene_strength must be 0 to 2, and scene_start less than scene_end, both 0 to 1");
++    if (req.scene_strength > 0.0f && !scene_available)
++      throw std::invalid_argument("'scene_strength' needs a launch with NM_ANIMA_LLLITE and an engine of interface 114");
++    if (req.scene_strength > 0.0f && !(json.contains("image") && json.contains("mask")))
++      throw std::invalid_argument("'scene_strength' needs 'image' and 'mask'");
++  }
+ 
+   auto sanitize_format = [](std::string f) {
+     return (f == "jpeg" || f == "png") ? f : std::string("raw");
+diff --git a/src/main.cpp b/src/main.cpp
+index abb038eb..7f88b9c8 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -1162,7 +1162,7 @@ static void registerOpEndpoints(httplib::Server &svr, Pipeline *pipeline) {
+           json, pipeline->isSdxl(), pipeline->isAnima(),
+           pipeline->isControlNet(), pipeline->supportsImg2Img(),
+           pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix(),
+-          pipeline->supportsDepthControl());
++          pipeline->supportsDepthControl(), pipeline->supportsScene());
+ 
+       const auto t0 = std::chrono::steady_clock::now();
+       Conditioning cond;
+@@ -1286,7 +1286,7 @@ static void registerOpEndpoints(httplib::Server &svr, Pipeline *pipeline) {
+           json, pipeline->isSdxl(), pipeline->isAnima(),
+           pipeline->isControlNet(), pipeline->supportsImg2Img(),
+           pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix(),
+-          pipeline->supportsDepthControl()));
++          pipeline->supportsDepthControl(), pipeline->supportsScene()));
+ 
+       // ⭐ A conditioning handed in by the graph: `encode_text` as a wire.
+       //
+@@ -1817,7 +1817,7 @@ static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
+           json, pipeline->isSdxl(), pipeline->isAnima(),
+           pipeline->isControlNet(), pipeline->supportsImg2Img(),
+           pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix(),
+-          pipeline->supportsDepthControl()));
++          pipeline->supportsDepthControl(), pipeline->supportsScene()));
+ 
+       std::cout << "Req Rcvd: P:" << req->prompt
+                 << " NP:" << req->negative_prompt << " S:" << req->steps
