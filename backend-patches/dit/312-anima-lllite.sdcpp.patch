@@ -315,7 +315,7 @@ index 4ce4616..e7bd403 100644
                                              tensor_or_empty(diffusion_params.context),
 diff --git a/src/model/diffusion/anima_lllite.hpp b/src/model/diffusion/anima_lllite.hpp
 new file mode 100755
-index 0000000..baf3da0
+index 0000000..2a2d855
 --- /dev/null
 +++ b/src/model/diffusion/anima_lllite.hpp
 @@ -0,0 +1,367 @@
@@ -433,7 +433,7 @@ index 0000000..baf3da0
 +    // The conv net of one slot, on the CPU: picture [W, H, channels] to c [64, W/16 * H/16]. Empty when it fails.
 +    inline std::vector<float> features(int slot, const float* picture, int64_t w, int64_t h, int n_threads) {
 +        ModelLoader loader;
-+        loader.set_n_threads(n_threads);
++        loader.set_n_threads(1);  // the loader calls back from its threads, and below they would share a map
 +        if (!loader.init_from_file(path())) {
 +            return {};
 +        }

@@ -77,9 +77,10 @@ jobs:
           python3 "$T/pack.py" /tmp/both.safetensors --inpaint "$WORK/scene.safetensors" --pose "$WORK/pose.safetensors"
           python3 "$T/reference.py" make /tmp/u 256 384
           while read -r B S0 S1; do echo "== block $B, strengths $S0 $S1"
-            NM_ANIMA_LLLITE=/tmp/both.safetensors /tmp/up/t /tmp/u $B 256 384 $S0 $S1 2>/dev/null
+            NM_ANIMA_LLLITE=/tmp/both.safetensors /tmp/up/t /tmp/u $B 256 384 $S0 $S1 2>err.txt || { tail -5 err.txt; exit 1; }
             python3 "$T/reference.py" check /tmp/u $B 256 384 $S0 $S1 "$WORK/scene.safetensors" "$WORK/pose.safetensors"
           done <<< $'0 1 1\n27 0.7 1.5\n13 0 1.5\n5 1 0'
+          for i in $(seq 20); do NM_ANIMA_LLLITE=/tmp/both.safetensors /tmp/up/t /tmp/u 0 256 384 1 1 > /dev/null 2>&1; done; echo 'read 20 times'  # its files load with threads
 
   call:
     needs: engine
