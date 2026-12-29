@@ -13514,6 +13514,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun learnFromFailure(raw: String): String {
         val error = humanized(raw)
+        // ⭐ An engine that hangs: stopped, or the next Run's request waits behind the one it is stuck in.
+        if (ENGINE_SILENT in raw) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
+            backend = BackendState.DOWN
+            say("the engine was not responding, so it was stopped. The next Run starts it again", bad = true)
+            return error
+        }
         // ⭐ GitHub #154 on 1.6.369: the first render after a Cancel or a crash failed to map. Not this phone's ceiling:
         // the engine starts again clean, and "Run again" in the error repeats the Run once by itself.
         if (BackendProcess.takeCleanRestart()) {

@@ -366,15 +366,22 @@ object BackendProcess {
      * decode after all 36 DiT segments (2026-10-17), and Klein's 1024² in #25.
      */
     private fun npuCrash(log: List<String>): String? {
-        if (log.none { "dspqueue_read failed" in it || "dspqueue_write failed" in it }) return null
+        // ⭐ Alive and silent (engine `dit/303`): the NPU owed an answer for minutes. A smaller size is no remedy for that.
+        val silent = log.any { NPU_SILENT in it }
+        if (!silent && log.none { "dspqueue_read failed" in it || "dspqueue_write failed" in it || "the NPU process stopped" in it }) return null
         val stage = log.lastOrNull { "executing segment" in it }?.substringAfter("] [dit] ")?.substringAfter(" - ")?.trim()
         val doing = when {
             stage == null -> null
             stage.startsWith("vae ") -> "while decoding the picture"
             else -> "while sampling"
         }
-        return "the NPU stopped responding" + (doing?.let { " $it" } ?: "") + ". Try a smaller size"
+        val at = doing?.let { " $it" } ?: ""
+        return if (silent) "the NPU did not answer for minutes$at, so the run was ended. Run it again; if it happens again, restart the phone"
+        else "the NPU stopped responding$at. Try a smaller size"
     }
+
+    /** ⚠ `dit/303`'s words, as `ggml_abort` prints them. */
+    private const val NPU_SILENT = "the NPU has not answered for"
 
     /** The engine's `lora <path>:<strength>` line, one per LoRA in the request. */
     private val LORA_LINE = Regex(""" - lora (/\S+\.(?:safetensors|gguf)):[\d.]+\s*$""")

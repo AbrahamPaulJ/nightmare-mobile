@@ -250,6 +250,41 @@ class BackendFailureReasonTest {
         assertTrue(BackendProcess.assertReason()!!.contains("while sampling"))
     }
 
+    /** ⭐ Engine `dit/303`: an NPU that lives and never answers. A smaller size would not help, so it is not advised. */
+    @Test
+    fun aSilentNpuIsSaidAsSuch() {
+        val silent = v75DecodeAbort[2].substringBefore("ggml-hex:") + "ggml-hex: HTP0 the NPU has not answered for 300 s: the run ends"
+        feed(listOf(v75DecodeAbort[0], v75DecodeAbort[1], silent, "[exited 134]"))
+        val msg = explainOpFailure(-1, "EOFException: no message")
+        assertTrue(msg, "the NPU did not answer for minutes while decoding the picture, so the run was ended" in msg)
+        assertTrue(msg, "smaller" !in msg && "assert" !in msg && "close other apps" !in msg)
+    }
+
+    /** ⭐ `dit/105`'s words for a dead NPU process: they fell through to "an assert on something in the model". */
+    @Test
+    fun aDeadNpuProcessIsNotAnAssert() {
+        feed(listOf(v75DecodeAbort[0], v75DecodeAbort[2].substringBefore("ggml-hex:") + "ggml-hex: HTP0 the NPU process stopped (dspqueue error 0x0000004d): no reply will come", "[exited 134]"))
+        assertTrue(BackendProcess.assertReason()!!, BackendProcess.assertReason()!!.startsWith("the NPU stopped responding while sampling"))
+    }
+
+    /** ⭐ A live engine past its read timeout, and the control: the same words from an engine that is gone. */
+    @Test
+    fun aHangingEngineIsSaidInASentence() {
+        val live = ProcessHandleStub()
+        val field = BackendProcess::class.java.getDeclaredField("process").apply { isAccessible = true }
+        val was = field.get(BackendProcess)
+        feed(listOf("[ INFO ] sampling"))
+        try {
+            BackendProcess.exitForTest(live, null)
+            field.set(BackendProcess, live)
+            val msg = explainOpFailure(-1, "SocketTimeoutException: Read timed out")
+            assertTrue(msg, msg.startsWith(ENGINE_SILENT) && "SocketTimeoutException" in msg)
+            assertEquals("another failure of a live engine is left as it is", "ConnectException: refused", explainOpFailure(-1, "ConnectException: refused"))
+            field.set(BackendProcess, null)
+            assertFalse(ENGINE_SILENT in explainOpFailure(-1, "SocketTimeoutException: Read timed out"))
+        } finally { field.set(BackendProcess, was); BackendProcess.exitForTest(null, null) }
+    }
+
     /** ⭐ A real 8 Gen 2's launch notes (1.6.174): ERROR lines on every healthy v73 launch, never a reason. */
     @Test
     fun v73HexagonNotesAreNeverTheReason() {
@@ -317,5 +352,6 @@ class BackendFailureReasonTest {
         override fun waitFor() = 0
         override fun exitValue() = 0
         override fun destroy() {}
+        override fun isAlive() = true
     }
 }

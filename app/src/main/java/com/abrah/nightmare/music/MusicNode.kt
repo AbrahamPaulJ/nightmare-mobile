@@ -549,9 +549,11 @@ object MusicNode : NodeType {
         val planLines = HashSet<String>()
         // ⭐ The engine said it finished ([finishedLine]).
         val finished = java.util.concurrent.atomic.AtomicBoolean(false)
+        val heardAt = java.util.concurrent.atomic.AtomicLong(System.nanoTime())
         val reader = Thread {
             try {
                 p.inputStream.bufferedReader().forEachLine { line ->
+                    heardAt.set(System.nanoTime())
                     synchronized(tail) { tail.addLast(line); while (tail.size > 40) tail.removeFirst() }
                     Log.i(TAG, line)
                     // ⭐ Every engine line goes to the full log, none of them to the live one ([MusicLog]).
@@ -583,10 +585,15 @@ object MusicNode : NodeType {
         val ramStart = freeRam(context)
         var ramLow = ramStart
         var ramAt = System.currentTimeMillis()
+        val silence = Silence(silenceLimitMs(device))
         try {
             while (!p.waitFor(250, TimeUnit.MILLISECONDS)) {
                 ensureActive()
                 if (unitWrong.get() != null) break
+                if (silence.over(heardAt.get(), System.nanoTime())) {
+                    Log.e(TAG, "$exeName said nothing for ${silence.limitMs / 1000} s and is stopped")
+                    break
+                }
                 if (System.currentTimeMillis() - ramAt >= 1_000) { ramAt = System.currentTimeMillis(); ramLow = minOf(ramLow, freeRam(context)) }
                 if (preview != null) MusicPreview.grew(preview.length())
             }
@@ -598,8 +605,14 @@ object MusicNode : NodeType {
             throw e
         }
         // ⭐ Before a note is made: the test is the engine's first line on the NPU. The caller takes the next route ([routed]).
-        if (unitWrong.get() != null && p.isAlive) com.abrah.nightmare.BackendProcess.end(p, graceMs = 2_000)
+        if ((unitWrong.get() != null || silence.over) && p.isAlive) com.abrah.nightmare.BackendProcess.end(p, graceMs = 2_000)
         reader.join(2_000)
+        // ⚠ A song that is finished is kept below, whatever its engine does while closing.
+        if (silence.over && !finished.get()) {
+            if (preview != null) MusicPreview.end(cancelled = true)
+            expect.delete()
+            throw IllegalStateException(SILENT)
+        }
         unitWrong.get()?.let {
             if (preview != null) MusicPreview.end(cancelled = true)
             expect.delete()
@@ -631,6 +644,34 @@ object MusicNode : NodeType {
             throw IllegalStateException(stoppedMessage(exeName, exit, synchronized(tail) { tail.toList() }))
         }
     }
+
+    /**
+     * ⭐ How long a music engine on the NPU may say nothing; 0 for no limit. The longest silence in our logs was 32 s (Flash's planner, S25), and
+     * a slower chip gets nineteen times that. ⚠ Not on the processor: a planner there is quiet for as long as it needs, and hangs on no NPU.
+     */
+    internal fun silenceLimitMs(device: String): Long = if (device == "CPU") 0L else 600_000L
+
+    /**
+     * ⚠ Pure: counts an engine's silence in the steps it is asked at, each for 2 s at most: a longer gap between two looks means Android had the
+     * whole app stopped, its engine too, and says nothing about the engine.
+     */
+    internal class Silence(val limitMs: Long) {
+        private var heard = 0L
+        private var looked = 0L
+        private var quietNs = 0L
+        var over = false
+            private set
+
+        fun over(heardAt: Long, now: Long): Boolean {
+            if (heardAt != heard) quietNs = 0L else quietNs += (now - looked).coerceIn(0L, 2_000_000_000L)
+            heard = heardAt; looked = now
+            if (limitMs > 0 && quietNs / 1_000_000 >= limitMs) over = true
+            return over
+        }
+    }
+
+    /** Said when an engine on the NPU went silent ([silenceLimitMs]). */
+    internal const val SILENT = "the music engine did not answer any more, so the song was ended. Make it again; if it happens again, restart the phone"
 
     /**
      * ⚠ Pure: whether the live preview calls the engine's run done: it exited 0 or said it finished, and wrote some sound

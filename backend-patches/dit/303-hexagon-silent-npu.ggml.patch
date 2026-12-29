@@ -1,0 +1,67 @@
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -137,6 +137,10 @@
+ // nightmare dit/105: GGML_HEXAGON_MAX_BUFS, the buffers one batch may map (at most HTP_OP_MAX_BUFS). A real v69 process
+ // maps far fewer buffers than v73+ (HexAnima's PITFALLS: ~13 in all), and a batch past that killed it (GitHub #104).
+ static size_t opt_max_bufs = HTP_OP_MAX_BUFS;
++// nightmare dit/303: GGML_HEXAGON_SILENCE_S, how long the NPU may owe a reply before the run ends; 0 waits for ever, as before.
++// The longest of 6,251 batches timed on a v79 took 4.4 s, but none of them was a large clip, whose step takes up to 226 s in several batches.
++static int opt_silence_s   = 300;
++static int opt_test_silent = -1; // NM_TEST_NPU_SILENT=<n>: a TEST hook, every reply after the n-th is left unread
+ static int opt_opfusion = 1;    // enable/disable op fusion
+ 
+ enum ggml_hexagon_fusion_flags {
+@@ -3734,6 +3738,8 @@
+         }
+     }
+ 
++    int64_t silent_us = 0; // nightmare dit/303: waited since the last reply
++
+     while (this->batch_rsp_seq < this->batch_req_seq) {
+         struct htp_opbatch_rsp rsp;
+         uint32_t               rsp_size;
+@@ -3745,13 +3751,26 @@
+         // Read response packet from queue
+         const uint32_t timeo = opt_oppoll ? 0 : DSPQUEUE_TIMEOUT;
+ 
+-        int err = dspqueue_read(this->queue, &flags, 1, &n_dbufs, &dbuf, sizeof(rsp), &rsp_size, (uint8_t *) &rsp, timeo);
++        const int64_t asked_us = ggml_time_us();
++
++        int err = AEE_EEXPIRED;
++        if (opt_test_silent >= 0 && this->batch_rsp_seq >= (uint64_t) opt_test_silent) {
++            std::this_thread::sleep_for(std::chrono::milliseconds(100));
++        } else {
++            err = dspqueue_read(this->queue, &flags, 1, &n_dbufs, &dbuf, sizeof(rsp), &rsp_size, (uint8_t *) &rsp, timeo);
++        }
+         if (err == AEE_EEXPIRED || err == AEE_EWOULDBLOCK) {
+             // nightmare dit/105: after the DSP process dies every wait just times out, and this loop waited
+             // forever (GitHub #104: five minutes until Cancel). dspqueue's error callback says it is gone.
+             if (const int qe = this->queue_error.load()) {
+                 GGML_ABORT("ggml-hex: %s the NPU process stopped (dspqueue error 0x%08x): no reply will come\n", this->c_name(), (unsigned) qe);
+             }
++            // nightmare dit/303: alive and silent is a hang too, and this loop waited until Cancel. One wait counts for 2 s at most:
++            // it takes 1 s, and longer only when Android had the whole app stopped, which says nothing about the NPU.
++            silent_us += std::min<int64_t>(ggml_time_us() - asked_us, 2000000);
++            if (opt_silence_s > 0 && silent_us >= (int64_t) opt_silence_s * 1000000) {
++                GGML_ABORT("ggml-hex: %s the NPU has not answered for %d s: the run ends\n", this->c_name(), opt_silence_s);
++            }
+             continue;
+         }
+ 
+@@ -3786,6 +3805,7 @@
+ 
+         GGML_ASSERT(rsp.seq == this->batch_rsp_seq + 1);
+         this->batch_rsp_seq = rsp.seq;
++        silent_us = 0;
+ 
+         if (!all) break;
+     }
+@@ -8931,6 +8951,8 @@
+     opt_ar_select = str_ar_select ? atoi(str_ar_select)                   : opt_ar_select;
+     opt_mbuf      = str_mbuf     ? strtoul(str_mbuf, NULL, 0) * MiB       : opt_mbuf;
+     opt_vmem      = str_vmem     ? strtoul(str_vmem, NULL, 0) * MiB       : opt_vmem;
++    if (const char * str = getenv("GGML_HEXAGON_SILENCE_S")) { opt_silence_s   = atoi(str); } // nightmare dit/303
++    if (const char * str = getenv("NM_TEST_NPU_SILENT"))     { opt_test_silent = atoi(str); }
+     if (str_max_bufs) {
+         const size_t n = strtoul(str_max_bufs, NULL, 0);
+         opt_max_bufs   = n < 2 ? 2 : (n > HTP_OP_MAX_BUFS ? HTP_OP_MAX_BUFS : n);
