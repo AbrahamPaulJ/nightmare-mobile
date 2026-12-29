@@ -1,13 +1,31 @@
 package com.abrah.nightmare.canvas
 
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Looper
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResult
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.assertTouchWidthIsEqualTo
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -19,6 +37,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.DescribeMode
 import com.abrah.nightmare.FastIdle
@@ -33,11 +53,13 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -74,7 +96,7 @@ class PromptWindowTest {
     private fun describe(prompt: String = "", mode: DescribeMode = DescribeMode.VLM_TAGS, answer: String? = null) {
         rule.setContent {
             var now by remember { mutableStateOf(prompt) }
-            NightmareTheme(darkTheme = true) {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) { NightmareTheme(darkTheme = true) {
                 DescribeToggle(
                     prompt = now,
                     pictures = listOf(DescribePicture("Photo", "a", picture(0xFFB5651D.toInt())), DescribePicture("Result", "b", picture(0xFF2E8B57.toInt()))),
@@ -84,7 +106,7 @@ class PromptWindowTest {
                     isReady = { true },
                     negative = mode == DescribeMode.VLM_FLAWS,
                 )
-            }
+            } }
         }
         rule.onNodeWithContentDescription(text(R.string.describe_action)).performClick()
         rule.waitForIdle()
@@ -314,6 +336,108 @@ class PromptWindowTest {
         rule.onNodeWithText(inpaint).assertExists()
         tap(R.string.enhance_write)
         assertEquals(listOf(null, "img-1"), sent)
+    }
+
+    // ---- a photo from the phone ------------------------------------------------------------------------------------
+
+    /** The phone's picker, answered at once with a plain blue photo. */
+    private val picker = object : ActivityResultRegistryOwner {
+        override val activityResultRegistry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                picks++
+                when (contract) {
+                    is ActivityResultContracts.RequestPermission -> dispatchResult(requestCode, true)
+                    is ActivityResultContracts.StartActivityForResult -> dispatchResult(requestCode, ActivityResult(Activity.RESULT_OK, Intent().setData(photo)))
+                    else -> dispatchResult(requestCode, photo)
+                }
+            }
+        }
+    }
+    private val photo = Uri.parse("content://picked/mine.png")
+    private var picks = 0
+
+    private fun until(what: String, done: () -> Boolean) {
+        for (i in 0 until 500) {
+            rule.waitForIdle()
+            shadowOf(Looper.getMainLooper()).idle()
+            if (done()) return
+            Thread.sleep(10)
+        }
+        throw AssertionError("never: $what")
+    }
+
+    private fun yours() = rule.onAllNodesWithText(text(R.string.describe_your_photo)).fetchSemanticsNodes().size
+
+    private fun addPhoto() {
+        tap(R.string.describe_from_phone)
+        until("the photo landed") { yours() == 1 }
+    }
+
+    private fun describeWithPhoto() {
+        val png = java.io.ByteArrayOutputStream().also {
+            android.graphics.Bitmap.createBitmap(90, 60, android.graphics.Bitmap.Config.ARGB_8888)
+                .apply { eraseColor(0xFF2255CC.toInt()) }.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
+        shadowOf(app.contentResolver).registerInputStreamSupplier(photo) { png.inputStream() }
+        describe()
+        addPhoto()
+    }
+
+    /** ⭐ "i cant remove photos i add for describe" (the user, 2026-12-30). The canvas's pictures are the flow's: one x, not three. */
+    @Test
+    fun aPhotoFromThePhoneCanBeRemoved() {
+        describeWithPhoto()
+        rule.onNodeWithText(text(R.string.describe_your_photo)).assertIsSelected()
+        val remove = rule.onNodeWithContentDescription(text(R.string.agent_detach))
+        remove.assertTouchHeightIsEqualTo(48.dp).assertTouchWidthIsEqualTo(48.dp)
+
+        // A tap in the picture's middle selects, as on the others.
+        rule.onNodeWithText("Photo").performClick()
+        rule.onNodeWithText(text(R.string.describe_your_photo)).performTouchInput { click(Offset(centerX, width / 2f)) }
+        rule.waitForIdle()
+        assertEquals(1, yours())
+        rule.onNodeWithText(text(R.string.describe_your_photo)).assertIsSelected()
+
+        // The selected one hands over to the tile before it.
+        remove.performClick()
+        rule.waitForIdle()
+        assertEquals(0, yours())
+        rule.onNodeWithContentDescription(text(R.string.agent_detach)).assertDoesNotExist()
+        rule.onNodeWithText("Result").assertIsSelected()
+        rule.onNodeWithText(text(R.string.describe_go)).assertIsEnabled()
+
+        // Another chosen: it stays chosen, and the photo can be added again.
+        addPhoto()
+        rule.onNodeWithText("Photo").performClick()
+        rule.onNodeWithContentDescription(text(R.string.agent_detach)).performClick()
+        rule.waitForIdle()
+        assertEquals(0, yours())
+        rule.onNodeWithText("Photo").assertIsSelected()
+    }
+
+    /** ⚠ The x stands out of its picture, over the first 4dp of the + tile: the tile keeps its edge, and the x its top. */
+    @Test
+    fun theXAndThePlusTileKeepTheirEdges() {
+        describeWithPhoto()
+        val before = picks
+        rule.onNodeWithText(text(R.string.describe_from_phone)).performTouchInput { click(Offset(1f, width / 4f)) }
+        rule.waitForIdle()
+        assertTrue("the + tile's left edge picks", picks > before)
+        until("the photo landed again") { yours() == 1 }
+        rule.onNodeWithContentDescription(text(R.string.agent_detach)).performTouchInput { click(Offset(centerX, 1f)) }
+        rule.waitForIdle()
+        assertEquals("the x's top edge is not cut off", 0, yours())
+    }
+
+    @Test
+    fun aPhotoFromThePhoneIsDrawn() {
+        describeWithPhoto()
+        // ⚠ Its small copy is read on another thread.
+        until("the photo is drawn") {
+            val b = rule.onNodeWithText(text(R.string.describe_your_photo)).captureToImage().asAndroidBitmap()
+            b.getPixel(b.width / 2, b.width / 2) == 0xFF2255CC.toInt()
+        }
+        shot("prompt-window-describe-photo")
     }
 
     // ---- how they look ---------------------------------------------------------------------------------------------
