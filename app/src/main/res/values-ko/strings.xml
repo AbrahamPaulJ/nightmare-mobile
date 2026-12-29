@@ -994,6 +994,8 @@
     <string name="hint_autosave">모든 실행을 결과에 보관합니다. 그림마다 한 항목으로, 마지막 모습과 원본을 함께 남깁니다.</string>
     <string name="hint_auto_upscale">보관하기 전에 결과를 키웁니다. 위 그림은 이전 것으로 남습니다</string>
     <string name="hint_upscale_scale">얼마나 키울지: 4096 px를 넘게 될 그림은 들어가는 가장 큰 크기가 됩니다</string>
+    <string name="knob_creativity">창의성</string>
+    <string name="hint_creativity">낮을수록 원본 그림에 가깝고, 높을수록 세부를 더 새로 그려 넣습니다.</string>
     <string name="hint_video_prompt">무엇을 움직일지</string>
     <string name="hint_encoding_noise_clip">클립 시드가 아니라 인코딩 노이즈입니다. 결과가 조금만 바뀌므로 고정해 두세요. 중요한 것은 샘플 노드의 시드입니다.</string>
     <string name="hint_video_upscale">QuickSRNet으로 1024x640까지 2배. 끄면 512x320으로 렌더하며 조금 빠릅니다.</string>

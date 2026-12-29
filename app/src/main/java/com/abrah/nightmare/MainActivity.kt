@@ -607,7 +607,7 @@ fun HarnessScreen(
         vm.upscaleNodePick?.let { node ->
             com.abrah.nightmare.ui.UpscalePicker(
                 upscalers = vm.upscaleButtonRows,
-                onPick = { id, scale -> vm.upscaleFromNode(node, id, scale) },
+                onPick = { id, scale, creativity -> vm.upscaleFromNode(node, id, scale, creativity) },
                 // ⭐ So the scales past the cap are dimmed, as Results' are.
                 width = vm.upscaleNodeSize?.first,
                 height = vm.upscaleNodeSize?.second,
@@ -1127,14 +1127,14 @@ fun HarnessScreen(
                         imageFor = vm::resultImage,
                         unreadable = vm::resultUnreadable,
                         detailsFor = vm::detailsOf,
-                        onUpscale = { r, u, s -> vm.upscaleResult(r.id, u, s) },
+                        onUpscale = { r, u, s, c -> vm.upscaleResult(r.id, u, s, c) },
                         onUltraFix = vm::ultrafixResult,
                         onEditFace = vm::faceEditResult,
                         onEditFaceAsk = vm::askFaceModel,
                         upscalers = vm.upscaleButtonRows,
                         onInstallUpscaler = { askToNotify(); vm.installUpscaler(it) },
                         upscaling = vm.upscalingResult,
-                        onUpscaleSelected = { picked, u, s -> vm.upscaleSelectedResults(picked, u, s) },
+                        onUpscaleSelected = { picked, u, s, c -> vm.upscaleSelectedResults(picked, u, s, c) },
                         upscaleBatch = vm.upscaleBatchProgress,
                         onCancelUpscale = vm::cancelRun,
                         onChooseUpscaler = vm::chooseUpscaler,
@@ -1208,7 +1208,7 @@ fun HarnessScreen(
                         // viewer — one picker, one refusal, one in-flight name.
                         upscalers = vm.upscaleButtonRows,
                         upscaling = vm.upscalingResult,
-                        onUpscale = { r, u, s -> vm.upscaleResult(r.id, u, s) },
+                        onUpscale = { r, u, s, c -> vm.upscaleResult(r.id, u, s, c) },
                         onUltraFix = vm::ultrafixResult,
                         onEditFace = vm::faceEditResult,
                         onEditFaceAsk = vm::askFaceModel,

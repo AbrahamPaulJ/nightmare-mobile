@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.canvas.Result
 import com.abrah.nightmare.canvas.ResultGroup
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -98,7 +99,7 @@ class UltraFixTest {
     /** ⭐ A 4096² picture: no scale fits, Use is dimmed — and UltraFix is still offered. */
     @Test
     fun theChooserOffersUltraFixOnAPictureTooBigToEnlarge() = shoot("upscale-picker-ultrafix") {
-        UpscalePicker(upscalers = emptyList(), onPick = { _, _ -> }, onInstall = {}, onDismiss = {}, width = 4096, height = 4096, onUltraFix = {})
+        UpscalePicker(upscalers = emptyList(), onPick = { _, _, _ -> }, onInstall = {}, onDismiss = {}, width = 4096, height = 4096, onUltraFix = {})
     }
 
     private fun buttonRows() = testUpscaleButtonRows()
@@ -112,9 +113,50 @@ class UltraFixTest {
     fun theChooserShowsTheTwoButtons() = shoot("upscale-picker-buttons") {
         UpscalePicker(
             upscalers = buttonRows(),
-            onPick = { _, _ -> }, onInstall = {}, onDismiss = {}, width = 512, height = 512,
+            onPick = { _, _, _ -> }, onInstall = {}, onDismiss = {}, width = 512, height = 512,
             onChooseUpscaler = { _, _ -> },
         )
+    }
+
+    /** ⭐ GitHub #235: Creativity, where a button runs Kandinsky; Use hands it over, and it starts at the model's own 4. */
+    @Test
+    fun theChooserAsksHowCreativeKandinskyMayBe() {
+        val kandinsky = com.abrah.nightmare.UpscalerCatalog.byId("upscaler_kandinsky")!!
+        val used = mutableListOf<Triple<String, Int, Int>>()
+        shoot("upscale-picker-creativity") {
+            UpscalePicker(
+                upscalers = buttonRows().map { if (it.slot == UpscaleSlot.REALISTIC) it.copy(spec = kandinsky, installed = true) else it },
+                onPick = { id, s, c -> used += Triple(id, s, c) }, onInstall = {}, onDismiss = {}, width = 512, height = 512,
+                onChooseUpscaler = { _, _ -> },
+            )
+        }
+        rule.onAllNodes(androidx.compose.ui.test.hasText("Creativity", substring = true)).fetchSemanticsNodes().let { assertTrue(it.isNotEmpty()) }
+        rule.onAllNodes(androidx.compose.ui.test.hasText("Use") and androidx.compose.ui.test.hasClickAction())[0].performClick()
+        assertEquals(4, used.single().third)
+    }
+
+    /** ⚠ Both buttons can be set to it: one value, so one slider. */
+    @Test
+    fun bothButtonsOnKandinskyShareOneCreativity() {
+        val kandinsky = com.abrah.nightmare.UpscalerCatalog.byId("upscaler_kandinsky")!!
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                UpscalePicker(upscalers = buttonRows().map { it.copy(spec = kandinsky, installed = true) }, onPick = { _, _, _ -> }, onInstall = {}, onDismiss = {})
+            }
+        }
+        rule.waitForIdle()
+        val slider = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo)
+        assertEquals(1, rule.onAllNodes(slider).fetchSemanticsNodes().size)
+    }
+
+    /** ⭐ …and no such slider over upscalers that would not read it. */
+    @Test
+    fun theOtherUpscalersHaveNoCreativity() {
+        rule.setContent {
+            NightmareTheme(darkTheme = true) { UpscalePicker(upscalers = buttonRows(), onPick = { _, _, _ -> }, onInstall = {}, onDismiss = {}) }
+        }
+        rule.waitForIdle()
+        assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasText("Creativity", substring = true)).fetchSemanticsNodes().size)
     }
 
     /** ⭐ GitHub #195: the same chooser for a selection says how many pictures, and offers no UltraFix. */
@@ -122,7 +164,7 @@ class UltraFixTest {
     fun theChooserForASelectionNamesTheCount() = shoot("upscale-picker-batch") {
         UpscalePicker(
             upscalers = buttonRows(),
-            onPick = { _, _ -> }, onInstall = {}, onDismiss = {},
+            onPick = { _, _, _ -> }, onInstall = {}, onDismiss = {},
             onChooseUpscaler = { _, _ -> }, batchCount = 12,
         )
     }
@@ -138,7 +180,7 @@ class UltraFixTest {
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 UpscalePicker(
-                    upscalers = buttonRows(), onPick = { id, s -> used += id to s }, onInstall = {}, onDismiss = {},
+                    upscalers = buttonRows(), onPick = { id, s, _ -> used += id to s }, onInstall = {}, onDismiss = {},
                     onChooseUpscaler = { slot, id -> picked += slot to id },
                 )
             }
@@ -179,7 +221,7 @@ class UltraFixTest {
                     thumbnailFor = { thumb }, onOpenFlow = {}, onView = { _, _ -> }, onDelete = {}, onDiskBytes = 0,
                     selected = setOf("r2", "r0"),
                     upscalers = buttonRows(),
-                    onUpscaleSelected = { picked, id, s -> got += Triple(picked.map { it.id }, id, s) },
+                    onUpscaleSelected = { picked, id, s, _ -> got += Triple(picked.map { it.id }, id, s) },
                     upscaling = what, upscaleBatch = batch, onCancelUpscale = { cancelled++ },
                 )
             }

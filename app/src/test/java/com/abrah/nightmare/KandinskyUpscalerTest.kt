@@ -104,15 +104,17 @@ class KandinskyUpscalerTest {
 
     private class Host(val base: OpHost = BackendHost) : OpHost by base {
         val asked = mutableListOf<Int>()
+        val creative = mutableListOf<Int>()
         var quick = 0
         override suspend fun residentHandles(): Set<String>? = emptySet()
         override suspend fun upscale(rgb: ByteArray, width: Int, height: Int, upscalerPath: String): Ops.Result<Ops.Upscaled> {
             quick++; return Ops.Result.Err(501, "no")
         }
         override suspend fun restore(
-            rgb: ByteArray, width: Int, height: Int, upscalerPath: String, factor: Int, onProgress: (Ops.Progress) -> Unit,
+            rgb: ByteArray, width: Int, height: Int, upscalerPath: String, factor: Int, creativity: Int, onProgress: (Ops.Progress) -> Unit,
         ): Ops.Result<Ops.Upscaled> {
             asked += factor
+            creative += creativity
             onProgress(Ops.Progress(1, 3, 10))
             val out = ByteArrayOutputStream()
             Bitmap.createBitmap(width * factor, height * factor, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, out)
@@ -153,5 +155,43 @@ class KandinskyUpscalerTest {
         val r = Executor(host, android = ctx, switchKey = { true }, upscaleServer = { false }).run(MediaOutputNode.upscaleGraph(picture(), spec.id, 2))
         assertTrue(r.runs.any { it.outcome == Outcome.FAILED && "engine of its own" in it.detail })
         assertTrue(host.asked.isEmpty())
+    }
+
+    /** ⭐ GitHub #235: what the node says reaches the backend, 4 when it says nothing. ⚠ Both halves ship together: an older backend is silent. */
+    @Test
+    fun theCreativityReachesTheBackend() = runBlocking {
+        installKandinsky()
+        val host = Host()
+        for ((set, sent) in listOf(4 to 4, 0 to 0, 8 to 8)) {
+            val g = MediaOutputNode.upscaleGraph(picture(), spec.id, 2, set)
+            assertEquals("not written at its own 4", set != 4, MediaOutputNode.CREATIVITY in g.byId.getValue("upscale").params)
+            assertNull(Executor(host, android = ctx, switchKey = { true }, upscaleServer = { true }).run(g).error)
+            assertEquals(sent, host.creative.last())
+        }
+        assertTrue("the backend in this tree reads it", "X-Upscaler-Creativity" in File("../backend/src/main.cpp").readText())
+        assertTrue("and the app sends it", "\"X-Upscaler-Creativity\"" in File("src/main/java/com/abrah/nightmare/Backend.kt").readText())
+    }
+
+    /** ⭐ Another creativity is another picture; for an upscaler that does not read it, and at 4, nothing changes. */
+    @Test
+    fun theCreativityIsPartOfTheLook() {
+        fun key(id: String, c: String?) =
+            PostSteps.upscaleKey(mapOf(MediaOutputNode.UPSCALE to "true", MediaOutputNode.UPSCALER to id, MediaOutputNode.SCALE to "2x") + listOfNotNull(c?.let { MediaOutputNode.CREATIVITY to it })) { it }
+        assertEquals("${spec.id}_2", key(spec.id, null))
+        assertEquals(key(spec.id, null), key(spec.id, "4"))
+        assertEquals("${spec.id}_2_c7", key(spec.id, "7"))
+        assertEquals("upscaler_realistic_2", key("upscaler_realistic", "7"))
+        assertTrue(MediaOutputNode.CREATIVITY in PostSteps.KEYS)
+    }
+
+    /** ⭐ Offered where the chosen button runs Kandinsky, and nowhere else. */
+    @Test
+    fun onlyKandinskyTakesACreativity() {
+        installKandinsky()
+        install("upscaler_realistic", "upscaler.bin")
+        assertTrue(UpscalerChoice.takesCreativity(ctx, spec.id))
+        assertTrue(!UpscalerChoice.takesCreativity(ctx, UpscaleSlot.entries.first().id))
+        Prefs.setUpscalerForTest(UpscaleSlot.entries.first(), spec.id)
+        assertTrue(UpscalerChoice.takesCreativity(ctx, UpscaleSlot.entries.first().id))
     }
 }

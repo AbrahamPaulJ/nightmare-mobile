@@ -208,7 +208,7 @@ internal val MORE_OPTIONS = setOf(
  * 2026-10-23): Autosave stays out, it is what the node is for.
  */
 internal val OUTPUT_POST = setOf(
-    com.abrah.nightmare.MediaOutputNode.UPSCALE, com.abrah.nightmare.MediaOutputNode.UPSCALER, com.abrah.nightmare.MediaOutputNode.SCALE,
+    com.abrah.nightmare.MediaOutputNode.UPSCALE, com.abrah.nightmare.MediaOutputNode.UPSCALER, com.abrah.nightmare.MediaOutputNode.SCALE, com.abrah.nightmare.MediaOutputNode.CREATIVITY,
     com.abrah.nightmare.MediaOutputNode.AUTO_COLOR, com.abrah.nightmare.MediaOutputNode.ADJUST,
     com.abrah.nightmare.MediaOutputNode.BRIGHTNESS, com.abrah.nightmare.MediaOutputNode.CONTRAST, com.abrah.nightmare.MediaOutputNode.SATURATION, com.abrah.nightmare.MediaOutputNode.WARMTH,
 )
@@ -221,7 +221,7 @@ internal val OUTPUT_POST_CARDS = setOf(com.abrah.nightmare.MediaOutputNode.UPSCA
  * the upscaler and the four sliders took the whole sheet). Colour correction has none.
  */
 internal val OUTPUT_POST_SETTINGS = mapOf(
-    com.abrah.nightmare.MediaOutputNode.UPSCALE to listOf(com.abrah.nightmare.MediaOutputNode.UPSCALER, com.abrah.nightmare.MediaOutputNode.SCALE),
+    com.abrah.nightmare.MediaOutputNode.UPSCALE to listOf(com.abrah.nightmare.MediaOutputNode.UPSCALER, com.abrah.nightmare.MediaOutputNode.SCALE, com.abrah.nightmare.MediaOutputNode.CREATIVITY),
     com.abrah.nightmare.MediaOutputNode.ADJUST to listOf(
         com.abrah.nightmare.MediaOutputNode.BRIGHTNESS, com.abrah.nightmare.MediaOutputNode.CONTRAST,
         com.abrah.nightmare.MediaOutputNode.SATURATION, com.abrah.nightmare.MediaOutputNode.WARMTH,
@@ -250,7 +250,10 @@ internal fun outputPostSummary(card: String, widgets: List<Widget>, params: Map<
     fun value(name: String) = params[name] ?: widgets.firstOrNull { it.name == name }?.default.orEmpty()
     return when (card) {
         com.abrah.nightmare.MediaOutputNode.UPSCALE ->
-            upscalerName(value(com.abrah.nightmare.MediaOutputNode.UPSCALER)) + " · " + value(com.abrah.nightmare.MediaOutputNode.SCALE)
+            upscalerName(value(com.abrah.nightmare.MediaOutputNode.UPSCALER)) + " · " + value(com.abrah.nightmare.MediaOutputNode.SCALE) +
+                com.abrah.nightmare.UpscalerChoice.creativityOf(params)
+                    .takeIf { it != com.abrah.nightmare.UpscalerChoice.CREATIVITY && com.abrah.nightmare.UpscalerChoice.takesCreativity(LocalContext.current, value(com.abrah.nightmare.MediaOutputNode.UPSCALER)) }
+                    ?.let { " · " + com.abrah.nightmare.MediaOutputNode.CREATIVITY.localizedKnobLabel() + " " + it }.orEmpty()
         com.abrah.nightmare.MediaOutputNode.ADJUST -> OUTPUT_POST_SETTINGS.getValue(card).mapNotNull { name ->
             val v = value(name).toFloatOrNull()?.takeIf { kotlin.math.abs(it) >= 0.005f } ?: return@mapNotNull null
             name.localizedKnobLabel() + " " + "%+.2f".format(java.util.Locale.ROOT, v)
@@ -381,7 +384,10 @@ internal fun OutputPostCard(
                         Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(com.abrah.nightmare.ui.Space.m),
                     ) {
-                        for (w in settings) OutputPostSetting(
+                        // ⭐ GitHub #235: Creativity only while the upscaler chosen here reads it.
+                        val upscaler = (params + draft).let { p -> p[com.abrah.nightmare.MediaOutputNode.UPSCALER] ?: settings.firstOrNull { it.name == com.abrah.nightmare.MediaOutputNode.UPSCALER }?.default }.orEmpty()
+                        val creative = com.abrah.nightmare.UpscalerChoice.takesCreativity(LocalContext.current, upscaler)
+                        for (w in settings) if (creative || w.name != com.abrah.nightmare.MediaOutputNode.CREATIVITY) OutputPostSetting(
                             w, draft[w.name] ?: params[w.name] ?: w.default.orEmpty(), { draft = draft + (w.name to it) }, upscaleButtons,
                         )
                     }

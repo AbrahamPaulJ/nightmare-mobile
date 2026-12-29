@@ -1474,10 +1474,11 @@ object Ops {
 
     /**
      * ⭐ [upscale] through the diffusion upscaler (`/upscale` with a `.gguf`, backend 061), enlarging [factor] 2 or 4 times.
+     * [creativity] 0 to 8 (GitHub #235, backend 063; an older one ignores it): how much detail it may invent, in the same time.
      * ⚠ That request answers once, at the end, so its steps are asked for beside it.
      */
     suspend fun restore(
-        rgb: ByteArray, width: Int, height: Int, upscalerPath: String, factor: Int, onProgress: (Progress) -> Unit,
+        rgb: ByteArray, width: Int, height: Int, upscalerPath: String, factor: Int, creativity: Int, onProgress: (Progress) -> Unit,
     ): Result<Upscaled> = kotlinx.coroutines.coroutineScope {
         val t0 = System.nanoTime()
         val watch = launch {
@@ -1489,7 +1490,7 @@ object Ops {
             }
         }
         try {
-            upscale(rgb, width, height, upscalerPath, mapOf("X-Upscaler-Factor" to factor.toString()), RESTORE_TIMEOUT_MS)
+            upscale(rgb, width, height, upscalerPath, mapOf("X-Upscaler-Factor" to factor.toString(), "X-Upscaler-Creativity" to creativity.toString()), RESTORE_TIMEOUT_MS)
         } finally {
             watch.cancel()
         }

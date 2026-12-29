@@ -189,7 +189,7 @@ fun ResultsScreen(
     /** ⭐ The report of the run that made it, kept with the result ([com.abrah.nightmare.canvas.ResultsStore.keepLog]). */
     logFor: (Result) -> String? = { null },
     /** ⭐ Upscale with an installed upscaler; the enlarged picture becomes a new item. */
-    onUpscale: (Result, String, Int) -> Unit = { _, _, _ -> },
+    onUpscale: (Result, String, Int, Int) -> Unit = { _, _, _, _ -> },
     /** ⭐ UltraFix ([com.abrah.nightmare.UltraFix]) from the same chooser; null hides it. */
     onUltraFix: ((Result, com.abrah.nightmare.UltraFix.Params) -> Unit)? = null,
     /** ⭐ Edit face on a kept picture ([com.abrah.nightmare.canvas.FaceEditSheet]), after Upscale in both rows. */
@@ -201,7 +201,7 @@ fun ResultsScreen(
     /** ⭐ Non-null while an upscale runs, naming it. */
     upscaling: String? = null,
     /** ⭐ GitHub #195: Upscale the selection, one picture after another, with the same chooser (id of the button, scale). */
-    onUpscaleSelected: (List<Result>, String, Int) -> Unit = { _, _, _ -> },
+    onUpscaleSelected: (List<Result>, String, Int, Int) -> Unit = { _, _, _, _ -> },
     /** ⭐ GitHub #195: "n of m" while a selection upscales; null otherwise. */
     upscaleBatch: Pair<Int, Int>? = null,
     /** ⭐ Stop the running upscale: one, a selection's (GitHub #195) or UltraFix. */
@@ -711,7 +711,7 @@ fun ResultsScreen(
         UpscalePicker(
             upscalers = upscalers,
             onUltraFix = onUltraFix?.let { { upscalingPick = null; ultrafixing = r } },
-            onPick = { id, scale -> upscalingPick = null; onUpscale(r, id, scale) },
+            onPick = { id, scale, creativity -> upscalingPick = null; onUpscale(r, id, scale, creativity) },
             width = r.width,
             height = r.height,
             onInstall = onInstallUpscaler,
@@ -723,7 +723,7 @@ fun ResultsScreen(
     upscalingBatchPick?.let { picked ->
         UpscalePicker(
             upscalers = upscalers,
-            onPick = { id, scale -> upscalingBatchPick = null; onUpscaleSelected(picked, id, scale) },
+            onPick = { id, scale, creativity -> upscalingBatchPick = null; onUpscaleSelected(picked, id, scale, creativity) },
             onInstall = onInstallUpscaler,
             onChooseUpscaler = onChooseUpscaler,
             onDismiss = { upscalingBatchPick = null },
@@ -871,7 +871,7 @@ fun ResultViewer(
      */
     upscalers: List<UpscalerRow> = emptyList(),
     upscaling: String? = null,
-    onUpscale: ((Result, String, Int) -> Unit)? = null,
+    onUpscale: ((Result, String, Int, Int) -> Unit)? = null,
     onInstallUpscaler: (com.abrah.nightmare.UpscalerSpec) -> Unit = {},
     /** ⭐ GitHub #189: the chooser's dropdown picked a model for a button. */
     onChooseUpscaler: ((com.abrah.nightmare.UpscaleSlot, String) -> Unit)? = null,
@@ -1266,7 +1266,7 @@ fun ResultViewer(
             UpscalePicker(
                 upscalers = upscalers,
                 onUltraFix = onUltraFix?.let { { upscalingPick = null; ultrafixing = r } },
-                onPick = { id, scale -> upscalingPick = null; onUpscale?.invoke(r, id, scale) },
+                onPick = { id, scale, creativity -> upscalingPick = null; onUpscale?.invoke(r, id, scale, creativity) },
                 width = r.width,
                 height = r.height,
                 onInstall = onInstallUpscaler,
@@ -1635,6 +1635,9 @@ fun ResultInfoDialog(
  */
 private var upscaleScale by androidx.compose.runtime.mutableIntStateOf(com.abrah.nightmare.UpscaleNode.NATIVE_SCALE)
 
+/** ⭐ …and the creativity (GitHub #235). */
+private var upscaleCreativity by androidx.compose.runtime.mutableIntStateOf(com.abrah.nightmare.UpscalerChoice.CREATIVITY)
+
 /**
  * ⭐⭐⭐ **Why this picture cannot be upscaled, in one sentence — or null.**
  *
@@ -1674,8 +1677,8 @@ fun upscaleRefusal(
 @Composable
 fun UpscalePicker(
     upscalers: List<UpscalerRow>,
-    /** The upscaler's id and the scale, 2..4. */
-    onPick: (String, Int) -> Unit,
+    /** The upscaler's id, the scale, 2..4, and the creativity, 0..8 ([com.abrah.nightmare.UpscalerChoice.takesCreativity]). */
+    onPick: (String, Int, Int) -> Unit,
     onInstall: (com.abrah.nightmare.UpscalerSpec) -> Unit,
     onDismiss: () -> Unit,
     /** ⭐ The picture's size, to dim the scales that would pass the cap; null offers all. */
@@ -1754,7 +1757,7 @@ fun UpscalePicker(
                         UpscaleSplitButton(u, upscalerLabel, filled = u.installed, onChoose = onChooseUpscaler) { shape ->
                             when {
                                 u.installed -> StudioButton(
-                                    onClick = { onPick(u.slot?.id ?: u.spec.id, scale) }, enabled = fits(scale), shape = shape,
+                                    onClick = { onPick(u.slot?.id ?: u.spec.id, scale, upscaleCreativity) }, enabled = fits(scale), shape = shape,
                                 ) { Text(stringResource(R.string.use)) }
                                 u.progress != null -> Text(stringResource(R.string.results_mb_progress, u.progress.done shr 20, u.progress.total shr 20), style = MeasureTextStyle)
                                 u.build != null -> StudioOutlinedButton(
@@ -1764,6 +1767,12 @@ fun UpscalePicker(
                             }
                         }
                     }
+                    // ⭐ GitHub #235: the Output node's slider, under the button that runs the upscaler that reads it; one, when both do.
+                    if (u === upscalers.lastOrNull { it.installed && it.spec.diffusion }) com.abrah.nightmare.canvas.SliderRow(
+                        widget = com.abrah.nightmare.MediaOutputNode.widgets.first { it.name == com.abrah.nightmare.MediaOutputNode.CREATIVITY },
+                        current = "$upscaleCreativity",
+                        onSet = { v -> v.toIntOrNull()?.let { upscaleCreativity = it } },
+                    )
                 }
                 // ⭐ #189: where the model behind each button is chosen.
                 if (upscalers.isNotEmpty()) {
