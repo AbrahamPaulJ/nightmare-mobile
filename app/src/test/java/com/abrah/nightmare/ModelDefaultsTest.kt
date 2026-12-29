@@ -57,13 +57,13 @@ class ModelDefaultsTest {
         ModelCatalog.installedIds = wereInstalled
     }
 
-    private fun until(what: String, seen: () -> Any? = { "" }, done: () -> Boolean) {
+    private fun until(what: String, done: () -> Boolean) {
         for (i in 0 until 1000) {
             shadowOf(android.os.Looper.getMainLooper()).idle()
             if (done()) return
             Thread.sleep(10)
         }
-        throw AssertionError("never: $what. ${seen()}")
+        throw AssertionError("never: $what")
     }
 
     private fun HarnessViewModel.set(node: String, name: String, value: String) = editCanvas { it.setParam(node, name, value) }
@@ -94,12 +94,13 @@ class ModelDefaultsTest {
             for ((k, v) in mapOf("steps" to steps, "cfg" to "3.5", "scheduler" to "euler")) vm.set(node.id, k, v)
             vm.set(words, "prompt", prompt)
             vm.set(words, "negative", "mist")
+            org.robolectric.shadows.ShadowToast.reset()
             vm.defaultsSaver(node.id)!!()
-            until("it is read back", {
-                val file = File(dir, "config.json")
-                "toast ${org.robolectric.shadows.ShadowToast.getTextOfLatestToast()}, file ${if (file.isFile) file.readText() else file.exists()}, " +
-                    "listed ${vm.modelRows.map { it.spec.id to it.spec.prompt }.takeLast(3)}, scanned ${ModelCatalog.byId("mine")?.prompt}"
-            }) { vm.modelRows.single { it.spec.id == "mine" }.spec.prompt == prompt }
+            until("it says so") { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() != null }
+            assertEquals(app.getString(R.string.model_defaults_saved), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+            // ⚠ At once, not when the Models page has read the disk again: this is the list the Switch window reads.
+            val now = ModelCatalog.byId("mine")!!
+            assertEquals(listOf(steps, prompt, "mist"), listOf("${now.steps}", now.prompt, now.negative))
         }
         save("13", "a harbour")
         save("17", "a red harbour")
@@ -144,7 +145,7 @@ class ModelDefaultsTest {
         NightmareTheme(darkTheme = true) {
             androidx.compose.material3.Surface {
                 NodeInspectorBody(
-                    nodeId = "gen", node = Node("gen", SdSampler.MOSS.name, params = mapOf("model" to "mine", "seed" to "7")), type = SdSampler.MOSS,
+                    nodeId = "gen", node = Node("gen", SdSampler.MOSS.name, params = mapOf("model" to "mine", "seed" to "7", "steps" to "12")), type = SdSampler.MOSS,
                     onSetParam = { _, _, _ -> }, onDelete = {}, onReset = {},
                     defaultsSaver = { if (import) ({ saved++ }) else null },
                 )

@@ -36,6 +36,7 @@ class KandinskyUpscalerTest {
         DeviceProbe.measuredForTest(null)
         for (s in UpscaleSlot.entries) Prefs.setUpscalerForTest(s, null)
         BackendProcess.modelsDir(ctx).deleteRecursively()
+        DitEngine.dir(ctx).deleteRecursively()
         UpscalerCatalog.refresh(ctx)
         DeviceProbe.hmxI8BadForTest(false)
     }
@@ -49,6 +50,10 @@ class KandinskyUpscalerTest {
         install(spec.id, "upscaler.gguf")
         sparseFile(File(spec.dir(ctx), spec.decoder!!.name), spec.decoder!!.bytes)
         UpscalerCatalog.refresh(ctx)
+        // ⚠ Its engine too, or every run here downloads the real one: 23 MB, and a 404 for one that is not published yet.
+        sparseFile(DitEngine.file(ctx), DitEngine.FILE_BYTES)
+        File(DitEngine.dir(ctx), ".dit-engine").writeText(DitEngine.URL)
+        assertTrue(DitEngine.isInstalled(ctx))
     }
 
     @Test

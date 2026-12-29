@@ -28,6 +28,9 @@ class MissingPopupTest {
     fun hiresFixAndEnlargeAskForAnUpscalerTheyCanUse() {
         val slow = UpscalerCatalog.byId("upscaler_kandinsky")!!
         DeviceProbe.measuredForTest(DeviceProbe.Caps(79, 8, measured = true, soc = "SM8750"))
+        // ⚠ The flow opens on the selected model, the app's own state: another test left Anima there, which empty files do not install.
+        val selected = SelectedModel.id
+        SelectedModel.set(app, V1_MODEL)
         try {
             for (s in UpscaleSlot.entries) Prefs.setUpscalerForTest(s, slow.id)
             val w = com.abrah.nightmare.canvas.defaultWorkflow()
@@ -63,6 +66,7 @@ class MissingPopupTest {
                 }
             }
         } finally {
+            SelectedModel.set(app, selected)
             for (s in UpscaleSlot.entries) Prefs.setUpscalerForTest(s, null)
             BackendProcess.modelsDir(app).deleteRecursively()
             UpscalerCatalog.refresh(app)
