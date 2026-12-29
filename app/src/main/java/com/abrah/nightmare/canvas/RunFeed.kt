@@ -7,7 +7,7 @@ import android.content.Context
  * should take, stopping short of its end. ⚠ [next] starts where the last one stands and shares out only what is left of
  * the bar, so it cannot go back, whatever is found late (faces) or takes longer than learned.
  */
-internal data class RunBar(
+internal data class RunStretch(
     val from: Float = 0f,
     val to: Float = 0f,
     val sinceMs: Long = 0L,
@@ -20,13 +20,13 @@ internal data class RunBar(
         (done ?: ((clock - sinceMs).toFloat() / lastsMs.coerceAtLeast(1L)).coerceIn(0f, CAP)).coerceIn(0f, 1f)
 
     /** ⚠ Never less than the time alone had filled already. */
-    fun filled(share: Float, clock: Long): RunBar = copy(done = maxOf(share, share(clock)))
+    fun filled(share: Float, clock: Long): RunStretch = copy(done = maxOf(share, share(clock)))
 
     /** The next stretch, taking [lastsMs], with [restMs] of work after it. */
-    fun next(clock: Long, lastsMs: Long, restMs: Long): RunBar {
+    fun next(clock: Long, lastsMs: Long, restMs: Long): RunStretch {
         val here = at(clock)
         val lasts = lastsMs.coerceAtLeast(1L)
-        return RunBar(here, here + (1f - here) * lasts / (lasts + restMs.coerceAtLeast(0L)), clock, lasts)
+        return RunStretch(here, here + (1f - here) * lasts / (lasts + restMs.coerceAtLeast(0L)), clock, lasts)
     }
 
     private companion object {
@@ -66,7 +66,7 @@ data class RunFeed(
     private val count: Doing.Counted? = null,
     /** An upscale from Results, a download: work that is not this run's. */
     val others: List<Doing> = emptyList(),
-    private val bar: RunBar = RunBar(),
+    private val bar: RunStretch = RunStretch(),
     private val ahead: List<RunPiece> = emptyList(),
     private val loadMs: Long = 0L,
     /** Nothing loads any more, so a moment between two nodes is not called loading. */
@@ -86,7 +86,7 @@ data class RunFeed(
 
     fun start(clock: Long, loadMs: Long, pieces: List<RunPiece>): RunFeed = RunFeed(
         running = true, others = others, ahead = pieces, loadMs = loadMs, several = pieces.size > 1,
-        bar = RunBar().next(clock, loadMs, pieces.sumOf { it.ms }),
+        bar = RunStretch().next(clock, loadMs, pieces.sumOf { it.ms }),
     )
 
     /** A model starts to load, or (null) is loaded. ⚠ Mid-run too: a second model of the same flow. */
