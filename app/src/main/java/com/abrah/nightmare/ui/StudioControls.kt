@@ -264,6 +264,7 @@ fun DialogButtonStack(content: @Composable () -> Unit) = Layout(content, Modifie
  * ⭐ THE outlined text field: Material's, with the same parameters. ⚠ Since material3 1.5 a field with a label keeps half of
  * OUR `bodySmall` line (18sp) free above its edge, where 1.3.1 kept half of Material's (16sp): every such field grew by
  * 1dp and pushed the rest of its form down. [labelRoom] takes that back.
+ * ⭐ A quick swipe in one of several lines never carries on into the page ([flingStaysInside]).
  */
 @Composable
 fun StudioTextField(
@@ -291,7 +292,7 @@ fun StudioTextField(
     shape: Shape = studioFieldShape(),
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
 ) = OutlinedTextField(
-    value, onValueChange, if (label == null) modifier else modifier.labelRoom(), enabled, readOnly, textStyle, label, placeholder,
+    value, onValueChange, (if (label == null) modifier else modifier.labelRoom()).let { if (singleLine) it else it.flingStaysInside() }, enabled, readOnly, textStyle, label, placeholder,
     leadingIcon, trailingIcon, prefix, suffix, supportingText, isError, visualTransformation, keyboardOptions, keyboardActions,
     singleLine, maxLines, minLines, interactionSource, shape, colors,
 )
@@ -327,7 +328,7 @@ fun StudioTextField(
     shape: Shape = studioFieldShape(),
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
 ) = OutlinedTextField(
-    value, onValueChange, if (label == null) modifier else modifier.labelRoom(), enabled, readOnly, textStyle, label, placeholder,
+    value, onValueChange, (if (label == null) modifier else modifier.labelRoom()).let { if (singleLine) it else it.flingStaysInside() }, enabled, readOnly, textStyle, label, placeholder,
     leadingIcon, trailingIcon, prefix, suffix, supportingText, isError, visualTransformation, keyboardOptions, keyboardActions,
     singleLine, maxLines, minLines, interactionSource, shape, colors,
 )
