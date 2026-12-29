@@ -99,20 +99,22 @@ jobs:
           python3 "$TT/pack.py" both.nm.safetensors --inpaint scene.safetensors --pose pose.safetensors
           python3 "$TT/pack.py" zero.nm.safetensors --inpaint scene.safetensors --pose pose.safetensors --zero
           M="turbo.safetensors te.safetensors vae.safetensors"; J="256 256 4 5 $P"; I="init=scene.ppm mask=mask.pgm"; B="control=body.ppm strength=1"
+          chmod a-w scene.ppm mask.pgm body.ppm small.ppm; md5sum scene.ppm mask.pgm body.ppm > inputs.md5  # no picture may be drawn over what the next one reads
           go() { local f=$1 b=$2; shift 2; printf '%s\n' "$@" | "/tmp/up/call-$b" $M 2> $f.log || { tail -20 $f.log; exit 1; }; }
           go old old "o-plain.ppm $J" "o-mask.ppm $J $I"
           go bare new "b-plain.ppm $J" "b-mask.ppm $J $I" "x.ppm $J $B fails=weights" "x.ppm $J $I scene=1 fails=weights"
           export NM_ANIMA_LLLITE=$WORK/both.nm.safetensors
-          go new new "plain.ppm $J" "pose.ppm $J $B" "plain2.ppm $J" "mask.ppm $J $I" "both.ppm $J $I $B scene=1" "scene.ppm $J $I scene=1" "mask2.ppm $J $I" \
+          go new new "plain.ppm $J" "pose.ppm $J $B" "plain2.ppm $J" "mask.ppm $J $I" "both.ppm $J $I $B scene=1" "r-scene.ppm $J $I scene=1" "mask2.ppm $J $I" \
             "zero.ppm $J control=body.ppm strength=0" "half.ppm $J $B cend=0.5" "late.ppm $J $B cstart=0.5" "both2.ppm $J $I $B scene=1" "short.ppm $J $I $B scene=1 send=0.5" \
             "x.ppm $J scene=1 fails=mask" "x.ppm $J control=small.ppm strength=1 fails=dimensions" "plain3.ppm $J"
           grep -a 'lllite' new.log | cut -c1-170 | sort | uniq -c | head
           NM_ANIMA_LLLITE=$WORK/zero.nm.safetensors go nought new "n-pose.ppm $J $B" "n-both.ppm $J $I $B scene=1"
           S="$TT/same.py"; R=0
           python3 $S o-plain.ppm b-plain.ppm plain.ppm plain2.ppm plain3.ppm zero.ppm n-pose.ppm -pose.ppm -half.ppm -late.ppm || R=1
-          python3 $S o-mask.ppm b-mask.ppm mask.ppm mask2.ppm n-both.ppm -both.ppm -scene.ppm -short.ppm || R=1
-          python3 $S both.ppm both2.ppm -scene.ppm -short.ppm || R=1
+          python3 $S o-mask.ppm b-mask.ppm mask.ppm mask2.ppm n-both.ppm -both.ppm -r-scene.ppm -short.ppm || R=1
+          python3 $S both.ppm both2.ppm -r-scene.ppm -short.ppm || R=1
           python3 $S pose.ppm -half.ppm -late.ppm || R=1
+          md5sum -c inputs.md5 || R=1
           exit $R
 
   parity:
