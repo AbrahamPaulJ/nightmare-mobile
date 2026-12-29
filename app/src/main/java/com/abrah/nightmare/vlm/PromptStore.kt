@@ -44,8 +44,8 @@ enum class PromptScene(val label: Int) {
 
     /**
      * ⭐ The app's own text per scene and way of writing: what the picture is, what of it must stay, then the answer's usual form. Null: none
-     * written, and the window's picture switch starts off ([PromptSlot.looks]). ⚠ Plain first ones, not measured yet: nm-speed's test on the PC
-     * (`LocalDream/charswap-1229`) confirms or replaces them, and decides whether a character's looks come from a table.
+     * written. ⚠ For an ordinary rewrite, and not measured there. Not for a swap of one person for another: [IMAGE]'s gave no good one in 29
+     * sentences (2026-12-29, `LocalDream/charswap-1229`), it describes the old person again. That will be code, a chain of short questions.
      */
     fun rules(kind: PromptKind): String? {
         if (kind != PromptKind.ENHANCE_PROSE && kind != PromptKind.ENHANCE_TAGS && kind != PromptKind.ENHANCE_MOSS) return null
@@ -91,9 +91,6 @@ enum class PromptScene(val label: Int) {
  */
 data class PromptSlot(val kind: PromptKind, val scene: PromptScene? = null) {
     val builtIn: String get() = scene?.rules(kind) ?: kind.builtIn
-
-    /** ⭐ Whether Enhance looks at the picture unless told not to: only where the app has words on what that picture is. */
-    val looks: Boolean get() = scene?.rules(kind) != null
 
     /** The app's own by name: "Tags", or "Tags, Inpaint". */
     fun label(ctx: Context): String = ctx.getString(kind.label).let { if (scene == null) it else it + ", " + ctx.getString(scene.label) }

@@ -466,7 +466,7 @@
     <string name="prompts_leave">Выйти</string>
     <string name="prompt_answer_title">Использовать это?</string>
     <string name="enhance_look">Смотреть на картинку</string>
-    <string name="enhance_look_hint">Модель читает картинку этого процесса вместе с вашим текстом, поэтому можно написать, что изменить: замени женщину на рыцаря.</string>
+    <string name="enhance_look_hint">Модель читает картинку этого процесса вместе с вашим текстом.</string>
     <string name="enhance_no_eyes">Эта модель читает только текст.</string>
     <string name="prompt_scene_inpaint">инпейнтинг</string>
     <string name="prompt_scene_image">изображение в изображение</string>

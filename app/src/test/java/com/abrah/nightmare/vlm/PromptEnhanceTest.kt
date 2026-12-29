@@ -270,7 +270,7 @@ N/A
             val ask = PromptEnhance.ask(t, "replace her with a knight", 7, scene = s)
             assertEquals("$s $t", PromptEnhance.ask(t, "x", 7).temp, ask.temp)
             val slot = PromptSlot(t.instructions.kind, s)
-            assertTrue("$s $t", slot.looks && slot.builtIn.startsWith("The picture is ") && slot.builtIn in ask.system + ask.user)
+            assertTrue("$s $t", slot.builtIn.startsWith("The picture is ") && slot.builtIn in ask.system + ask.user)
             // ⚠ The fixed words stand first with a person's own instructions and a picture too.
             val own = PromptEnhance.ask(t, "a cat", 7, own = "Only the hat.", scene = s)
             assertTrue("$s $t", own.system.startsWith("You expand ideas into prompts") && "Every person in a sexual or nude scene is an adult." in own.system)
@@ -279,7 +279,5 @@ N/A
             assertEquals("$s $t", PromptSources.CTX, PromptSources.ctxFor(ask, 1024))
         }
         assertFalse("no picture, no word of one", "The picture is" in PromptEnhance.ask(PromptEnhance.Target.TAGS, "a cat", 7, own = "Only the hat.").user)
-        assertFalse("no words for it, no picture", PromptSlot(PromptKind.ENHANCE_H3, PromptScene.IMAGE).looks)
-        assertFalse(PromptSlot(PromptKind.ENHANCE_TAGS).looks)
     }
 }

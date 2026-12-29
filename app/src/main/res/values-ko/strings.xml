@@ -463,7 +463,7 @@
     <string name="prompts_leave">나가기</string>
     <string name="prompt_answer_title">이것을 쓸까요?</string>
     <string name="enhance_look">그림 보기</string>
-    <string name="enhance_look_hint">모델이 이 플로우의 그림을 글과 함께 읽으므로 바꿀 점을 그대로 쓰면 됩니다: 여자를 기사로 바꿔 줘.</string>
+    <string name="enhance_look_hint">모델이 이 플로우의 그림을 글과 함께 읽습니다.</string>
     <string name="enhance_no_eyes">이 모델은 글만 읽습니다.</string>
     <string name="prompt_scene_inpaint">인페인트</string>
     <string name="prompt_scene_image">이미지 투 이미지</string>

@@ -478,7 +478,7 @@
 <string name="prompts_leave">閉じる</string>
 <string name="prompt_answer_title">これを使いますか？</string>
 <string name="enhance_look">画像を見る</string>
-<string name="enhance_look_hint">モデルがこのフローの画像を文章と一緒に読みます。変えたいことをそのまま書けます：女性を騎士に置き換えて。</string>
+<string name="enhance_look_hint">モデルがこのフローの画像を文章と一緒に読みます。</string>
 <string name="enhance_no_eyes">このモデルは文章だけを読みます。</string>
 <string name="prompt_scene_inpaint">インペイント</string>
 <string name="prompt_scene_image">画像から画像</string>

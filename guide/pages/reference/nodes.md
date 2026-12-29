@@ -63,9 +63,8 @@ picture, as a negative prompt. The **sparkle** button, **Enhance the prompt**, t
 same Qwen3-VL model: use it, add it after yours, try again, or undo it afterwards. When more than one prompt model is on the
 phone, its window lets you choose.
 
-In Image to image, Inpaint and Image edit, Enhance also **looks at the picture** you start from, so you can write what should change
-(`replace the woman with a knight`). The picture stands in the window with a switch that leaves it out. A prompt model that reads
-text only says so there. What is told the model with a picture has a default of its own, apart from the one without.
+In Image to image, Inpaint and Image edit, Enhance can also **look at the picture** you start from: the picture stands in the window
+with a switch, off until you turn it on. A prompt model that reads text only says so there. What is told the model with a picture has a default of its own, apart from the one without.
 
 **What the model is told** is yours to change, in both windows. The **default prompt** stands there in full: type in it, and your
 version is kept and used from then on. **Other prompts** lists them all: the app's own, which always stays, and yours, each with

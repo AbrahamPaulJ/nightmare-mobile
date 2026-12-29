@@ -213,9 +213,9 @@ internal fun EnhanceToggle(
     val rewriting by VisionDescriber.rewriting.collectAsState()
     val latest = rememberUpdatedState(prompt)
     val appCtx = LocalContext.current.applicationContext
-    // ⭐ On by default (the user, 2026-12-29): "replace her with ..." means nothing without the picture. ⚠ Where the app has words for it.
-    val looks = picture != null && PromptSlot(family.kind, picture.scene).looks
-    var look by rememberSaveable(picture?.scene, family) { mutableStateOf(looks) }
+    // ⚠ Off until the person turns it on: no test has shown that the picture makes the answer better, and for "replace her with ..." it was
+    // worse, the old person was described again every time (29 sentences on the 4B, 2026-12-29, `LocalDream/charswap-1229`).
+    var look by rememberSaveable(picture?.scene, family) { mutableStateOf(false) }
     // ⚠ Read again whenever the window is drawn: the model is picked in it.
     var sees by remember { mutableStateOf(true) }
     val seen = picture?.takeIf { look && sees }

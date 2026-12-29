@@ -463,7 +463,7 @@
     <string name="prompts_leave">离开</string>
     <string name="prompt_answer_title">使用这个吗？</string>
     <string name="enhance_look">参考图片</string>
-    <string name="enhance_look_hint">模型会把此流程的图片和你的文字一起读取，所以你可以直接写要改什么：把这位女士换成骑士。</string>
+    <string name="enhance_look_hint">模型会把此流程的图片和你的文字一起读取。</string>
     <string name="enhance_no_eyes">此模型只能读取文字。</string>
     <string name="prompt_scene_inpaint">局部重绘</string>
     <string name="prompt_scene_image">图生图</string>
