@@ -45,7 +45,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 // ⭐ At the user's phone's width, with the window that phone gives.
-@Config(qualifiers = "w411dp-h891dp-xxhdpi", shadows = [WindowsAsAsked::class])
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class PromptWindowTest {
     @get:Rule(order = FastIdle.OUTER)
     val fastIdle = FastIdle()
