@@ -466,10 +466,17 @@ class DitImportTest {
         assertEquals(null, spec().ownLora)
         assertEquals(25, spec().steps)
         // ⭐ Saved defaults win over both recipes; the switch then turns only the LoRA.
-        CustomModels.Config.writeDefaults(dir, 12, 2.0, "euler", null, null)
-        assertEquals(12 to 2.0, spec().steps to spec().cfg)
+        // ⚠ A sampler and a step count that SD 1.5 does not have: both were dropped when the file was read.
+        CustomModels.Config.writeDefaults(dir, 55, 2.0, "euler_beta", null, null)
+        assertEquals(Triple(55, 2.0, "euler_beta"), spec().let { Triple(it.steps, it.cfg, it.scheduler) })
         CustomModels.setMossSpeed(dir, true)
-        assertEquals(12 to 2.0, spec().steps to spec().cfg)
+        assertEquals(Triple(55, 2.0, "euler_beta"), spec().let { Triple(it.steps, it.cfg, it.scheduler) })
+        for (v in ModelCatalog.DIT_SCHEDULERS) {
+            CustomModels.Config.writeDefaults(dir, 55, 2.0, v, null, null)
+            assertEquals(v, spec().scheduler)
+        }
+        CustomModels.Config.writeDefaults(dir, 55, 2.0, ModelCatalog.H3_SPECTRAL, null, null)
+        assertTrue("another family's own is not taken", spec().scheduler != ModelCatalog.H3_SPECTRAL)
         assertEquals(ModelCatalog.MOSS_SFT_LORA, spec().ownLora)
         File(dir, CustomModels.MOSS_FEW_STEP_MARK).writeBytes(ByteArray(0))
         assertEquals(null, spec().ownLora)

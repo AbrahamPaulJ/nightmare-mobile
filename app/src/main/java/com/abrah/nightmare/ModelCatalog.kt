@@ -674,7 +674,8 @@ object ModelCatalog {
      */
     const val DEFAULT_STEPS = 20
     const val DEFAULT_CFG = 7.5
-    val STEPS_RANGE = 1..50
+    /** ⚠ To the slider's end: 55 saved as a model's default came back as 50. */
+    val STEPS_RANGE = 1..STEPS_MAX
     val CFG_RANGE = 1.0..20.0
 
     /**

@@ -764,7 +764,7 @@ class CustomModelsTest {
     /**
      * ⚠ Out-of-range values are CLAMPED, not dropped. An author who writes 60
      * steps meant "a lot", and silently giving them 20 would be worse than
-     * giving them the 50 the slider can express.
+     * giving them the most the slider can express.
      */
     @Test
     fun outOfRangeStepsAndCfgAreClamped() {

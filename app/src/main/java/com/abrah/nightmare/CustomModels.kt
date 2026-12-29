@@ -2502,7 +2502,7 @@ object CustomModels {
          * over-sharpened under the backend's `dpm` default and cleanly under
          * `euler_a`, everything else held fixed.
          *
-         * ⚠ **Validated against [ModelCatalog.SCHEDULERS], and an unknown value
+         * ⚠ **Validated against [ModelCatalog.SCHEDULERS] and the DiT engine's, and an unknown value
          * is dropped with a warning.** The backend does not reject one — it
          * falls through to `dpm` in silence — so a typo here would otherwise
          * produce exactly the bug this field exists to fix, and blame the
@@ -2568,7 +2568,9 @@ object CustomModels {
                         },
                         cfg = json.num("default_cfg")?.coerceIn(ModelCatalog.CFG_RANGE),
                         scheduler = json.str("default_scheduler")?.let { v ->
-                            v.takeIf { it in ModelCatalog.SCHEDULERS }.also {
+                            // ⚠ Every family's: which one this model has is [customSpec]'s question. With the SD names alone, "Save as
+                            // this model's defaults" lost most samplers of a DiT import.
+                            v.takeIf { it in ModelCatalog.SCHEDULERS || it in ModelCatalog.DIT_SCHEDULERS || it == ModelCatalog.H3_SPECTRAL }.also {
                                 if (it == null) {
                                     Log.w(TAG, "ignoring unknown scheduler '$v' in ${file.path}")
                                 }
