@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -53,7 +54,11 @@ class PromptPrefixRowTest {
 
     private fun show() {
         rule.setContent {
-            NightmareTheme(darkTheme = true) { Surface { if (shown) Column(Modifier.padding(12.dp)) { PromptPrefixRow(model) } } }
+            NightmareTheme(darkTheme = true) { Surface { if (shown) Column(Modifier.padding(12.dp)) {
+                val fold = rememberPrefixFold(com.abrah.nightmare.Node("prompt", com.abrah.nightmare.PromptNode.name), model)!!
+                PrefixToggle(fold)
+                PromptPrefixField(fold)
+            } } }
         }
         rule.waitForIdle()
     }
@@ -70,6 +75,13 @@ class PromptPrefixRowTest {
         again()
         fields(1)
         rule.onRoot().captureRoboImage(goldenPath(this, "prefix-open"))
+        // ⭐ Folded by hand over a prefix that is still set: the toggle says so, with a dot and to TalkBack.
+        header().performClick()
+        fields(0)
+        header().assert(androidx.compose.ui.test.SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.StateDescription, ctx.getString(R.string.fold_collapsed) + ", 90s film photo",
+        ))
+        rule.onRoot().captureRoboImage(goldenPath(this, "prefix-closed-set"))
         model = other; rule.waitForIdle()
         fields(0)
         model = spec; rule.waitForIdle()

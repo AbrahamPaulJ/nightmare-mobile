@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -554,7 +555,7 @@ fun NodeInspector(
             } ?: R.string.hint_prompt_music.takeIf { feedsMusic(state.workflow.graph, nodeId) }
                 ?: R.string.hint_prompt_wan_t2v.takeIf { feedsWanTextToVideo(state.workflow.graph, nodeId) },
             negativeUnread = com.abrah.nightmare.NegativePrompt.unread(state.workflow.graph, nodeId),
-            // ⭐ The one picture model this prompt feeds: its fixed prompt is edited above the prompt ([PromptPrefixRow]).
+            // ⭐ The one picture model this prompt feeds: its fixed prompt is edited above the prompt ([PromptPrefixField]).
             prefixModel = prefixModelFor(state.workflow.graph, nodeId),
             // ⭐ …and so are the LoRAs its chips offer first ([com.abrah.nightmare.PromptLoras.hintFor]).
             loraHint = com.abrah.nightmare.PromptLoras.hintFor(state.workflow.graph, nodeId),
@@ -1321,7 +1322,9 @@ internal fun NodeInspectorBody(
     ) {
         // ⭐ Sideways in the Default view a line with the name alone is not drawn: the lit pill over the page says it, and on a small
         // phone it left the prompt one line. A sampler's and a picture's hold their icons, so they stay.
-        val nameOnly = !nodeActions && com.abrah.nightmare.ui.shortWindow() && renaming == null && node.type != "core.image" &&
+        // ⭐ …and a prompt's holds its Prefix, which had a line of its own there too.
+        val prefixFold = rememberPrefixFold(node, prefixModel)
+        val nameOnly = prefixFold == null && !nodeActions && com.abrah.nightmare.ui.shortWindow() && renaming == null && node.type != "core.image" &&
             node.type !in com.abrah.nightmare.IMAGE_SAMPLER_TYPES && node.type !in com.abrah.nightmare.VIDEO_MODEL_TYPES
         // ⚠ A FlowRow so the Default view's Swap flow sits beside the name when it fits (below).
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -1376,8 +1379,9 @@ internal fun NodeInspectorBody(
             // ⭐ Swap flow in Advanced too (the user, 2026-12-29); Remove input is the Default view's, Advanced has Delete.
             // ⚠ On the NAME's row, at its end, and down a line only when the name leaves no room
             // (the user, 2026-10-20: a line of its own under a short name was wasted height).
+            if (swapFlows != null || prefixFold != null) Spacer(Modifier.weight(1f))
+            if (prefixFold != null) PrefixToggle(prefixFold, Modifier.align(Alignment.CenterVertically))
             if (swapFlows != null) {
-                Spacer(Modifier.weight(1f))
                 // ⭐ …and the video node of Text to video / Image to video (the user, 2026-10-30), the model kept.
                 if ((node.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES || node.type in com.abrah.nightmare.VIDEO_MODEL_TYPES) &&
                     swapFlows.size > 1
@@ -2627,9 +2631,7 @@ internal fun NodeInspectorBody(
                     onSetParams = { onSetParams(nodeId, it) },
                 )
             }
-            if (w.name == "prompt" && prefixModel != null && node.type == com.abrah.nightmare.PromptNode.name) {
-                PromptPrefixRow(prefixModel)
-            }
+            if (w.name == "prompt" && prefixFold != null) PromptPrefixField(prefixFold)
             // ⚠ The doodle layer is drawn, never typed (`DrawWindow.kt`).
             if (node.type == "core.image" && w.name == com.abrah.nightmare.LoadImageNode.DRAWING) continue
             // ⭐⭐⭐ **A knob that cannot matter is not drawn** — §5.7, and the
@@ -3285,28 +3287,63 @@ internal fun prefixModelFor(graph: com.abrah.nightmare.Graph, nodeId: String): c
     }.mapNotNull { com.abrah.nightmare.ModelCatalog.byId(it.params["model"].orEmpty()) }.distinct().singleOrNull()
 
 /**
- * ⭐ A model's fixed prompt (Saved #8843), above the prompt it goes before: one field, saved per model as it is typed.
- * ⚠ Kept on the phone, not in the flow ([com.abrah.nightmare.PromptPrefix]).
+ * ⭐ A model's fixed prompt (Saved #8843): its toggle on the prompt's title line ([PrefixToggle]), its field above the prompt it goes
+ * before ([PromptPrefixField]), saved per model as it is typed. ⚠ Kept on the phone, not in the flow ([com.abrah.nightmare.PromptPrefix]).
  */
-@Composable
-internal fun PromptPrefixRow(spec: com.abrah.nightmare.ModelSpec) {
-    val context = LocalContext.current.applicationContext
-    var text by remember(spec.id) { mutableStateOf(com.abrah.nightmare.PromptPrefix.get(context, spec.id)) }
+internal class PrefixFold(val spec: com.abrah.nightmare.ModelSpec, private val context: android.content.Context) {
+    var text by mutableStateOf(com.abrah.nightmare.PromptPrefix.get(context, spec.id))
+        private set
+
     // ⭐ Folded until a person uses it (the user, 2026-12-22): open when this model has one, closed next time once it is
     // cleared. ⚠ Never folded WHILE it is being cleared: the field would go from under the keyboard.
-    var open by remember(spec.id) { mutableStateOf(text.isNotBlank()) }
-    MoreOptionsHeader(open, emptyList(), { open = !open }, title = R.string.prompt_prefix_title, minHeight = 48.dp)
-    if (!open) return
+    var open by mutableStateOf(text.isNotBlank())
+
+    fun type(v: String) { text = v; com.abrah.nightmare.PromptPrefix.set(context, spec.id, v) }
+}
+
+/** ⭐ Null for a node that is not a prompt of one picture model ([prefixModelFor]). */
+@Composable
+internal fun rememberPrefixFold(node: com.abrah.nightmare.Node, spec: com.abrah.nightmare.ModelSpec?): PrefixFold? {
+    val context = LocalContext.current.applicationContext
+    return remember(node.id, spec?.id) { spec?.takeIf { node.type == com.abrah.nightmare.PromptNode.name }?.let { PrefixFold(it, context) } }
+}
+
+/**
+ * ⭐ On the title's line, at its end (the user's mark, 2026-12-30): a row of its own cost the prompt 60dp.
+ * ⚠ Closed over a prefix that is set, it wears a dot and TalkBack reads the prefix: every Run still uses it.
+ */
+@Composable
+internal fun PrefixToggle(fold: PrefixFold, modifier: Modifier = Modifier) {
+    val hidden = fold.text.takeIf { !fold.open && it.isNotBlank() }
+    val state = listOfNotNull(stringResource(if (fold.open) R.string.fold_expanded else R.string.fold_collapsed), hidden).joinToString(", ")
+    Row(
+        modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(com.abrah.nightmare.ui.Radius.button))
+            .clickable(role = androidx.compose.ui.semantics.Role.Button) { fold.open = !fold.open }
+            .semantics { stateDescription = state }
+            .heightIn(min = 32.dp).padding(start = 4.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (fold.open) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(stringResource(R.string.prompt_prefix_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 4.dp))
+        if (hidden != null) androidx.compose.foundation.layout.Box(
+            Modifier.padding(start = 6.dp).size(6.dp).background(MaterialTheme.studio.accentText, androidx.compose.foundation.shape.CircleShape),
+        )
+    }
+}
+
+@Composable
+internal fun PromptPrefixField(fold: PrefixFold) {
+    if (!fold.open) return
     // ⚠ One line, its explanation only while it is being typed in: a full box with two lines of hint above every prompt
     // pushed the prompt itself down the page.
     var focused by remember { mutableStateOf(false) }
     StudioTextField(
-        value = text,
-        onValueChange = {
-            text = it
-            com.abrah.nightmare.PromptPrefix.set(context, spec.id, it)
-        },
-        label = { Text(stringResource(R.string.prompt_prefix_label, spec.label)) },
+        value = fold.text,
+        onValueChange = fold::type,
+        label = { Text(stringResource(R.string.prompt_prefix_label, fold.spec.label)) },
         supportingText = if (focused) ({ Text(stringResource(R.string.prompt_prefix_hint), style = NoteTextStyle) }) else null,
         singleLine = !focused,
         maxLines = if (focused) 3 else 1,
