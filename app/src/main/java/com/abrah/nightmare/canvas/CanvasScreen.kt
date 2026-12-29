@@ -479,7 +479,7 @@ fun CanvasScreen(
             onView = onView,
             onZoom = { zooming = true }.takeIf { onZoom != null && mainView == com.abrah.nightmare.MainView.NODES },
             modifier = Modifier.align(Alignment.TopStart).onSizeChanged { topBarPx = it.height }
-                .background(MaterialTheme.colorScheme.background).statusBarsPadding(),
+                .background(CanvasColors.background).statusBarsPadding(),
         )
 
         // ⭐ The three flow views share the Run bar (seeds, Run / Cancel); Nodes and Agent drop the

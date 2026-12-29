@@ -26,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -255,17 +254,8 @@ internal fun zoomLabel(scale: Float): String =
 private enum class LockMark { ZOOM, PAN }
 
 /**
- * A padlock with a mark saying WHICH lock it is.
- *
- * ⚠⚠ Drawn rather than taken from `material-icons-core`. That set has exactly
- * one `Lock` and no `LockOpen` (the open one lives in `material-icons-extended`,
- * which costs ~55 MB of dex — `app/build.gradle.kts`), so two locks side by side
- * would have been the same glyph twice, and the unlocked state a tint on it. A
- * control whose meaning is carried entirely by colour is a control nobody reads.
- *
- * ⇒ The shackle OPENS when unlocked, which is the shape everyone already knows,
- * and the mark beside it says which one this is: a magnifier for zoom, a
- * four-way arrow for moving the canvas.
+ * ⭐ The seed's own padlock ([SeedLockIcon]) with a mark before it saying WHICH lock it is: a magnifier for the zoom, a four-way arrow
+ * for moving the canvas. ⚠ The shackle opens: a control whose state is a colour alone is one nobody reads.
  */
 @Composable
 private fun LockButton(
@@ -275,84 +265,30 @@ private fun LockButton(
     /** What a tap does now: it says the state too. */
     @androidx.annotation.StringRes what: Int,
 ) {
-    val tint =
-        if (locked) CanvasColors.selectedStroke
-        else MaterialTheme.colorScheme.onSurfaceVariant
+    val tint = if (locked) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.onSurfaceVariant
     HintIconButton(onClick = onClick, hint = stringResource(what), modifier = Modifier.size(44.dp, 36.dp)) {
-        Canvas(Modifier.size(30.dp, 22.dp)) {
-            val h = size.height
-            val stroke = Stroke(width = h * 0.11f)
-            // --- the mark, on the left -------------------------------------
-            val m = h * 0.36f
-            val cx = h * 0.42f
-            val cy = h * 0.52f
-            when (mark) {
-                LockMark.ZOOM -> {
-                    drawCircle(tint, radius = m * 0.62f, center = Offset(cx, cy - m * 0.15f),
-                        style = stroke)
-                    drawLine(
-                        tint,
-                        Offset(cx + m * 0.42f, cy + m * 0.28f),
-                        Offset(cx + m * 0.95f, cy + m * 0.85f),
-                        strokeWidth = h * 0.11f,
-                    )
-                }
-                LockMark.PAN -> {
-                    // A four-way arrow: the universal "this moves".
-                    drawLine(tint, Offset(cx - m, cy), Offset(cx + m, cy), strokeWidth = h * 0.1f)
-                    drawLine(tint, Offset(cx, cy - m), Offset(cx, cy + m), strokeWidth = h * 0.1f)
-                    val a = m * 0.42f
-                    for (d in listOf(-1f, 1f)) {
-                        drawLine(tint, Offset(cx + d * m, cy),
-                            Offset(cx + d * (m - a), cy - a), strokeWidth = h * 0.1f)
-                        drawLine(tint, Offset(cx + d * m, cy),
-                            Offset(cx + d * (m - a), cy + a), strokeWidth = h * 0.1f)
-                        drawLine(tint, Offset(cx, cy + d * m),
-                            Offset(cx - a, cy + d * (m - a)), strokeWidth = h * 0.1f)
-                        drawLine(tint, Offset(cx, cy + d * m),
-                            Offset(cx + a, cy + d * (m - a)), strokeWidth = h * 0.1f)
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(14.dp)) {
+                val w = 1.8.dp.toPx()
+                val m = size.width / 2 - w / 2
+                fun line(x: Float, y: Float, x2: Float, y2: Float) =
+                    drawLine(tint, center + Offset(x * m, y * m), center + Offset(x2 * m, y2 * m), w, androidx.compose.ui.graphics.StrokeCap.Round)
+                when (mark) {
+                    LockMark.ZOOM -> {
+                        drawCircle(tint, m * 0.68f, center + Offset(-m * 0.28f, -m * 0.28f), style = Stroke(w))
+                        line(0.24f, 0.24f, 1f, 1f)
+                    }
+                    LockMark.PAN -> {
+                        line(-1f, 0f, 1f, 0f)
+                        line(0f, -1f, 0f, 1f)
+                        for (d in listOf(-1f, 1f)) for (a in listOf(-0.4f, 0.4f)) {
+                            line(d, 0f, d * 0.6f, a)
+                            line(0f, d, a, d * 0.6f)
+                        }
                     }
                 }
             }
-            // --- the padlock, on the right ----------------------------------
-            val bodyW = h * 0.52f
-            val bodyH = h * 0.42f
-            val left = size.width - bodyW
-            val top = h - bodyH
-            drawRoundRect(
-                color = tint,
-                topLeft = Offset(left, top),
-                size = Size(bodyW, bodyH),
-                cornerRadius = CornerRadius(h * 0.08f, h * 0.08f),
-            )
-            // ⚠ The shackle: closed sits centred over the body, open is shifted
-            // and shortened on one leg -- the difference has to be a SHAPE, not
-            // a colour.
-            val r = bodyW * 0.34f
-            val shackleX = left + bodyW / 2f + if (locked) 0f else r * 0.9f
-            drawArc(
-                color = tint,
-                startAngle = 180f,
-                sweepAngle = 180f,
-                useCenter = false,
-                topLeft = Offset(shackleX - r, top - r * 1.35f),
-                size = Size(r * 2f, r * 2f),
-                style = stroke,
-            )
-            drawLine(
-                tint,
-                Offset(shackleX - r, top - r * 0.35f),
-                Offset(shackleX - r, top),
-                strokeWidth = h * 0.11f,
-            )
-            if (locked) {
-                drawLine(
-                    tint,
-                    Offset(shackleX + r, top - r * 0.35f),
-                    Offset(shackleX + r, top),
-                    strokeWidth = h * 0.11f,
-                )
-            }
+            SeedLockIcon(locked)
         }
     }
 }

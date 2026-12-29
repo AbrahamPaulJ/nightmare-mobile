@@ -1342,11 +1342,12 @@ internal fun NodeInspectorBody(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = gutter)
-            .padding(bottom = com.abrah.nightmare.ui.nodeFoot())
             // ⭐ Fades at an edge with more beyond it ([com.abrah.nightmare.ui.fadingEdges]), not a hard cut.
             .then(if (scrolls) rememberScrollState().let {
                 Modifier.navigationBarsPadding().fadingEdges(it).verticalScrollThatStays(it, nodeId, looks?.let { l -> Triple(l.at, l.count, runFrame != null) }, looks?.asked ?: 0)
-            } else Modifier),
+            } else Modifier)
+            // ⚠ After the scroll: before it, a dead strip stood under every page.
+            .padding(bottom = com.abrah.nightmare.ui.nodeFoot()),
         verticalArrangement = Arrangement.spacedBy(com.abrah.nightmare.ui.nodeGap()),
     ) {
         // ⭐ Sideways in the Default view a line with the name alone is not drawn: the lit pill over the page says it (a list of every node has none, so there it stays), and on a small

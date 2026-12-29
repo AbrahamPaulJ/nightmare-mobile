@@ -846,7 +846,7 @@ private fun SeedChip(st: SeedState, sweep: ArmedSweep?, onToggleSeed: (SeedState
 private val SEED_LOCK = 32.dp
 
 @Composable
-private fun SeedLockIcon(locked: Boolean) = Icon(
+internal fun SeedLockIcon(locked: Boolean) = Icon(
     if (locked) Icons.Filled.Lock else com.abrah.nightmare.ui.LockOpenIcon, contentDescription = null,
     tint = if (locked) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
     modifier = Modifier.size(18.dp),
