@@ -285,8 +285,8 @@ const val ELITE_LABEL = "8 Elite"
  */
 const val V73_FP16_LABEL = "8 Gen 2, 7+ Gen 3, 8 Gen 3+"
 
-/** ⭐ ...and one the 8 Gen 2 takes and no other chip of its generation ([com.abrah.nightmare.Build.gen2Too]). */
-const val GEN2_LABEL = "8 Gen 2, 8 Gen 3+"
+/** ⭐ ...and one the 8 Gen 2 takes and no other chip of its generation ([com.abrah.nightmare.Build.gen2Too]). ⚠ Short: every phone reads it, and "8 Gen 2, 8 Gen 3+" squeezed "Not installed" on a 360 dp card. A chip it counts in but that cannot run the model says so on the card. */
+const val GEN2_LABEL = "8 Gen 2+"
 
 /**
  * ⭐ ...and the built-in SD 1.5 Swap models, read on a v73 chip that gets none of their files: they need 8 MB of the NPU's own memory, which
