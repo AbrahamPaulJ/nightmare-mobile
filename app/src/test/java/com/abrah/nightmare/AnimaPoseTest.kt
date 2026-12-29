@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.canvas.carryingFlow
 import com.abrah.nightmare.canvas.swapWired
 import com.abrah.nightmare.pose.PosePeople
 import com.abrah.nightmare.pose.WholeBodyPose
@@ -354,6 +355,27 @@ class AnimaPoseTest {
                 assertNull("$id: no wire that does nothing", n.inputs[SdSampler.CONTROL]); assertEquals("photo", n.inputs["image"]?.node)
             }
         } finally { vm.viewModelScope.cancel(); SelectedModel.set(app, selected) }
+    }
+
+    /** ⚠ Swap flow to Image to image: the same setting is the depth figure there, another picture without a word. It goes, and the list says so. */
+    @Test
+    fun aSwapToAFlowWithoutAMaskLeavesPoseBehindAndSaysSo() {
+        val photo = Node("photo", "core.image", mapOf("uri" to "/p/photo.png"))
+        fun swapped(kind: String, toType: SdSampler): Pair<Node, List<Int>> {
+            val had = node(SdSampler.CONTROLNET to kind, SdSampler.CONTROL_STRENGTH to "0.7").copy(inputs = sources("image" to "photo", SdSampler.CONTROL to "photo"))
+            val old = Graph(listOf(photo, had))
+            val fresh = Graph(listOf(photo.copy(params = mapOf("uri" to "")), node(type = toType).copy(inputs = sources("image" to "photo"))))
+            val after = com.abrah.nightmare.canvas.CanvasState(com.abrah.nightmare.canvas.Workflow(fresh, emptyMap())).carryingFlow(old, NODE_TYPES).workflow.graph
+            return after.byId.getValue("a") to com.abrah.nightmare.canvas.swapDrops(old, after).map { it.label }
+        }
+        val (still, dropped) = swapped("openpose", SdSampler.ANIMA_DIT)
+        assertFalse(AnimaControl.on(Family.ANIMA_DIT, still)); assertNull(still.inputs[SdSampler.CONTROL])
+        assertTrue("its strength is the pose net's", still.params[SdSampler.CONTROL_STRENGTH] != "0.7")
+        assertEquals(listOf(R.string.cn_label), dropped)
+        val (inpainted, none) = swapped("openpose", inpaint)
+        assertTrue("control: Inpaint keeps it", AnimaPose.on(inpainted)); assertEquals("0.7", inpainted.params[SdSampler.CONTROL_STRENGTH]); assertEquals(emptyList<Int>(), none)
+        val (depth, nothing) = swapped("depth", SdSampler.ANIMA_DIT)
+        assertEquals("control: depth goes along", "depth", depth.params[SdSampler.CONTROLNET]); assertEquals(emptyList<Int>(), nothing)
     }
 
     @Test

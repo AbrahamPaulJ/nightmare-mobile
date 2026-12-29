@@ -213,9 +213,12 @@ internal fun CanvasState.carryingTools(from: Node, old: com.abrah.nightmare.Grap
     fun set(name: String, value: String) { val b = s; s = s.setParam(toId, name, value).swapWired(toId, name, value, b) }
     fun copy(names: Collection<String>) { s = s.setParams(toId, from.params.filterKeys { it in names }) }
     fun uriAt(port: String, param: String) = from.inputs[port]?.node?.let { old.byId[it] }?.params?.get("uri") ?: from.params[param].orEmpty()
-    val kind = from.params[SdSampler.CONTROLNET].orEmpty().ifBlank { SwapInputs.NONE }
+    // ⚠ Pose in Inpaint ([com.abrah.nightmare.AnimaPose]) reads who stands in the mask: with no mask the same setting is the depth figure.
+    val posed = com.abrah.nightmare.AnimaPose.on(from) && to.type !in com.abrah.nightmare.INPAINT_TYPES
+    val kind = if (posed) SwapInputs.NONE else from.params[SdSampler.CONTROLNET].orEmpty().ifBlank { SwapInputs.NONE }
     val picture = uriAt(SdSampler.CONTROL, SdSampler.CONTROL_IMAGE)
-    copy(setOf(SdSampler.CONTROL_STRENGTH, SdSampler.POSE_DETECTOR, SdSampler.IP_SCALE))
+    copy(setOf(SdSampler.POSE_DETECTOR, SdSampler.IP_SCALE))
+    if (!posed) copy(setOf(SdSampler.CONTROL_STRENGTH))
     if (kind == SwapInputs.NONE) Unit
     else if (SdSampler.controlIsPhoto(from)) { if (to.inputs["image"] != null) set(SdSampler.CONTROLNET, kind) }
     else if (picture.isNotBlank() && (!isReadyPose(picture) || readyPosesFor(to))) {
