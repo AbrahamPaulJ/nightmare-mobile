@@ -370,6 +370,9 @@ internal fun HeadLine(head: SheetHead?, pills: @Composable (Modifier) -> Unit) {
     }
 }
 
+/** ⭐ True on a page that a sideways swipe turns ([SwipeTabs]): a slider on it has to hold its finger against the pages. */
+internal val LocalSwipedSideways = androidx.compose.runtime.compositionLocalOf { false }
+
 /**
  * ⭐ A **pill** row over a swipeable pager, for a list that splits by family.
  *
@@ -530,7 +533,7 @@ fun SwipeTabs(
             modifier = Modifier.fillMaxWidth().then(if (fillHeight) Modifier.weight(1f) else Modifier),
             verticalAlignment = androidx.compose.ui.Alignment.Top,
         ) { i ->
-            key(i) { page(i) }
+            key(i) { androidx.compose.runtime.CompositionLocalProvider(LocalSwipedSideways provides true) { page(i) } }
         }
     }
 }

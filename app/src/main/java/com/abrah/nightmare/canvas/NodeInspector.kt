@@ -1379,9 +1379,9 @@ internal fun NodeInspectorBody(
             // ⭐ Swap flow in Advanced too (the user, 2026-12-29); Remove input is the Default view's, Advanced has Delete.
             // ⚠ On the NAME's row, at its end, and down a line only when the name leaves no room
             // (the user, 2026-10-20: a line of its own under a short name was wasted height).
-            if (swapFlows != null || prefixFold != null) Spacer(Modifier.weight(1f))
-            if (prefixFold != null) PrefixToggle(prefixFold, Modifier.align(Alignment.CenterVertically))
+            PrefixToggle(prefixFold, Modifier.weight(1f).align(Alignment.CenterVertically))
             if (swapFlows != null) {
+                Spacer(Modifier.weight(1f))
                 // ⭐ …and the video node of Text to video / Image to video (the user, 2026-10-30), the model kept.
                 if ((node.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES || node.type in com.abrah.nightmare.VIDEO_MODEL_TYPES) &&
                     swapFlows.size > 1
@@ -2631,7 +2631,7 @@ internal fun NodeInspectorBody(
                     onSetParams = { onSetParams(nodeId, it) },
                 )
             }
-            if (w.name == "prompt" && prefixFold != null) PromptPrefixField(prefixFold)
+            if (w.name == "prompt") PromptPrefixField(prefixFold)
             // ⚠ The doodle layer is drawn, never typed (`DrawWindow.kt`).
             if (node.type == "core.image" && w.name == com.abrah.nightmare.LoadImageNode.DRAWING) continue
             // ⭐⭐⭐ **A knob that cannot matter is not drawn** — §5.7, and the
@@ -3290,35 +3290,49 @@ internal fun prefixModelFor(graph: com.abrah.nightmare.Graph, nodeId: String): c
  * ⭐ A model's fixed prompt (Saved #8843): its toggle on the prompt's title line ([PrefixToggle]), its field above the prompt it goes
  * before ([PromptPrefixField]), saved per model as it is typed. ⚠ Kept on the phone, not in the flow ([com.abrah.nightmare.PromptPrefix]).
  */
-internal class PrefixFold(val spec: com.abrah.nightmare.ModelSpec, private val context: android.content.Context) {
+internal class PrefixFold(val spec: com.abrah.nightmare.ModelSpec, private val context: android.content.Context, nodeId: String) {
+    private val key = nodeId to spec.id
     var text by mutableStateOf(com.abrah.nightmare.PromptPrefix.get(context, spec.id))
         private set
 
     // ⭐ Folded until a person uses it (the user, 2026-12-22): open when this model has one, closed next time once it is
     // cleared. ⚠ Never folded WHILE it is being cleared: the field would go from under the keyboard.
-    var open by mutableStateOf(text.isNotBlank())
+    // ⭐ Folded by hand it stays folded, on every visit to this node, until another flow opens ([folded]).
+    private var used by mutableStateOf(text.isNotBlank())
+    val open get() = used && key !in folded
+
+    fun toggle() {
+        if (!open) { used = true; folded.remove(key) } else if (text.isBlank()) used = false else folded[key] = true
+    }
 
     fun type(v: String) { text = v; com.abrah.nightmare.PromptPrefix.set(context, spec.id, v) }
+
+    companion object {
+        /** Node and model of every prefix folded by hand in the open flow; `HarnessViewModel.openWorkflow` empties it. */
+        internal val folded = androidx.compose.runtime.mutableStateMapOf<Pair<String, String>, Boolean>()
+    }
 }
 
 /** ⭐ Null for a node that is not a prompt of one picture model ([prefixModelFor]). */
 @Composable
 internal fun rememberPrefixFold(node: com.abrah.nightmare.Node, spec: com.abrah.nightmare.ModelSpec?): PrefixFold? {
     val context = LocalContext.current.applicationContext
-    return remember(node.id, spec?.id) { spec?.takeIf { node.type == com.abrah.nightmare.PromptNode.name }?.let { PrefixFold(it, context) } }
+    return remember(node.id, spec?.id) { spec?.takeIf { node.type == com.abrah.nightmare.PromptNode.name }?.let { PrefixFold(it, context, node.id) } }
 }
 
 /**
  * ⭐ On the title's line, at its end (the user's mark, 2026-12-30): a row of its own cost the prompt 60dp.
  * ⚠ Closed over a prefix that is set, it wears a dot and TalkBack reads the prefix: every Run still uses it.
+ * ⚠ [modifier] gives the room, and it stands at its end: on a line of its own under a long title too.
  */
 @Composable
-internal fun PrefixToggle(fold: PrefixFold, modifier: Modifier = Modifier) {
+internal fun PrefixToggle(fold: PrefixFold?, modifier: Modifier = Modifier) {
+    if (fold == null) return
     val hidden = fold.text.takeIf { !fold.open && it.isNotBlank() }
     val state = listOfNotNull(stringResource(if (fold.open) R.string.fold_expanded else R.string.fold_collapsed), hidden).joinToString(", ")
-    Row(
-        modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(com.abrah.nightmare.ui.Radius.button))
-            .clickable(role = androidx.compose.ui.semantics.Role.Button) { fold.open = !fold.open }
+    Row(modifier, horizontalArrangement = Arrangement.End) { Row(
+        Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(com.abrah.nightmare.ui.Radius.button))
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = fold::toggle)
             .semantics { stateDescription = state }
             .heightIn(min = 32.dp).padding(start = 4.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -3331,12 +3345,12 @@ internal fun PrefixToggle(fold: PrefixFold, modifier: Modifier = Modifier) {
         if (hidden != null) androidx.compose.foundation.layout.Box(
             Modifier.padding(start = 6.dp).size(8.dp).background(MaterialTheme.studio.accentText, androidx.compose.foundation.shape.CircleShape),
         )
-    }
+    } }
 }
 
 @Composable
-internal fun PromptPrefixField(fold: PrefixFold) {
-    if (!fold.open) return
+internal fun PromptPrefixField(fold: PrefixFold?) {
+    if (fold?.open != true) return
     // ⚠ One line, its explanation only while it is being typed in: a full box with two lines of hint above every prompt
     // pushed the prompt itself down the page.
     var focused by remember { mutableStateOf(false) }

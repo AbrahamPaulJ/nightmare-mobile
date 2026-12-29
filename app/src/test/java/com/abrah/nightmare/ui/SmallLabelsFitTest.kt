@@ -29,6 +29,11 @@ import com.abrah.nightmare.canvas.SliderChoice
 import com.abrah.nightmare.canvas.rememberPrefixFold
 import com.abrah.nightmare.goldenPath
 import com.github.takahirom.roborazzi.captureRoboImage
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.onNodeWithTag
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -96,6 +101,28 @@ class SmallLabelsFitTest {
         val needs = readout.multiParagraph.maxIntrinsicWidth
         assertTrue("the whole readout shows: needs $needs px, has ${readout.size.width}", readout.size.width >= needs)
         assertTrue("the line's full height shows", readout.size.height >= readout.multiParagraph.height)
+    }
+
+    /** ⭐ The heights themselves: 44dp for a field, 40 for a Library card, and the search box the same with its ✕ as without. */
+    @Test
+    fun theSmallerControlsHaveTheirHeights() {
+        var query by androidx.compose.runtime.mutableStateOf("")
+        fun tag(t: String) = Modifier.testTag(t)
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                Column(Modifier.padding(12.dp)) {
+                    LibraryToggleCard(Icons.Filled.Star, "Models", selected = true, modifier = tag("card")) {}
+                    StudioTextField("12345", {}, tag("field"), singleLine = true)
+                    SearchBox(query, { query = it }, tag("search"))
+                }
+            }
+        }
+        rule.onNodeWithTag("card").assertHeightIsEqualTo(40.dp)
+        rule.onNodeWithTag("field").assertHeightIsEqualTo(44.dp)
+        rule.onNodeWithTag("search").assertHeightIsEqualTo(44.dp)
+        rule.runOnIdle { query = "anime" }
+        rule.waitForIdle()
+        rule.onNodeWithTag("search").assertHeightIsEqualTo(44.dp)
     }
 
     /** ⭐ The smaller fields, dropdown, cards and Prefix toggle (the user, 2026-12-30) at the largest font: they grow, nothing is cut. */

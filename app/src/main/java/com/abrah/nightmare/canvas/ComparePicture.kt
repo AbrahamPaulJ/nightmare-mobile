@@ -106,8 +106,9 @@ private val HOLD_SLOP = 14.dp
  *
  * ⚠ [beforeRect] is the sampler's framing of its input (`x`/`y`/`w`/`h`, normalised), so both sides show the
  * same region; a framing that runs past the photo's edge shows the output there.
- * ⚠ A finger that goes down by the line or its handle ([LINE_GRAB]) is the slider's until it lifts, also where they hang outside the
- * picture. Elsewhere on the picture only a sideways drag moves the line: a tap opens it ([onClick]), up and down the sheet scrolls.
+ * ⚠ Only a sideways drag moves the line: a tap opens the picture ([onClick]), up and down the page scrolls. On a page that is itself
+ * swiped sideways ([com.abrah.nightmare.ui.LocalSwipedSideways]) the slider also has a strip along the line, outside the picture too
+ * ([LINE_GRAB]), and the handle has the finger whatever way it goes.
  */
 @Composable
 internal fun ComparePicture(
@@ -139,24 +140,26 @@ internal fun ComparePicture(
     val shownBefore = if (frame.width == 0) 0f else (1f - x / frame.width).coerceIn(0f, 1f)
     val frameNow = rememberUpdatedState(Triple(x, restX, with?.choice == true))
     val haptic = LocalHapticFeedback.current
+    val pages = com.abrah.nightmare.ui.LocalSwipedSideways.current
 
     Box(
         // ⭐ On the full width, not on the picture's: the handle rests beside it. ⚠ One detector, so a hold, a drag and a tap never race
         // each other. The page's own swipe starts at the usual slop, a held handle's drag only at [HOLD_SLOP]: without taking the moves
         // before that, the page always won (the user, 2026-12-30).
-        box.fillMaxWidth().pointerInput(with == null) {
+        box.fillMaxWidth().pointerInput(with == null, pages) {
             if (with != null) awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val (at, rest, choice) = frameNow.value
                 val dx = kotlin.math.abs(down.position.x - (size.width - frame.width) / 2f - at)
                 val dy = kotlin.math.abs(down.position.y - size.height / 2f)
-                val byLine = dx <= LINE_GRAB.toPx() && dy <= frame.height / 2f
-                val own = byLine || Offset(dx, dy).getDistance() <= HANDLE_GRAB.toPx()
+                val byHandle = pages && Offset(dx, dy).getDistance() <= HANDLE_GRAB.toPx()
+                val own = byHandle || (pages && dx <= LINE_GRAB.toPx() && dy <= frame.height / 2f)
                 val onPicture = kotlin.math.abs(down.position.x - size.width / 2f) <= frame.width / 2f + roomPx && dy <= frame.height / 2f
                 if (!own && !onPicture) return@awaitEachGesture
                 val onHandle = dx <= touchPx / 2f && dy <= touchPx / 2f
-                // ⚠ The first quarter of the slop is left alone: a tap by the line is still the picture's.
-                when (pressOrDrag(down, canHold = onHandle && choice, takeFrom = if (own) viewConfiguration.touchSlop / 4f else null) { moveLine.value(it, rest) }) {
+                // ⚠ Decided just before the page's own slop. Nothing is taken until then, so a tap that rolls is still the picture's.
+                val from = if (own) viewConfiguration.touchSlop * 0.75f else null
+                when (pressOrDrag(down, canHold = onHandle && choice, takeFrom = from, anyWay = byHandle) { moveLine.value(it, rest) }) {
                     Press.HELD -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); asking = true; swallow() }
                     Press.DRAG -> dragToTheEnd(down) { moveLine.value(it, rest) }
                     Press.OTHER -> {}
@@ -210,17 +213,23 @@ private enum class Press { HELD, DRAG, OTHER }
 /**
  * ⭐⭐ Hold or drag. A finger held still is never still: it rolls a few px, and at the usual slop that was a drag, so holding
  * the handle did nothing (the user, 2026-12-22). Where a hold is possible the drag waits for [HOLD_SLOP]; the line then
- * goes to the finger ([moved] gets the whole way), so nothing is lost of it. Every move from [takeFrom] px on is taken: the page
- * around it hears of none. Null: none is, until the finger has gone sideways; up or down is the page's.
+ * goes to the finger ([moved] gets the whole way), so nothing is lost of it. [takeFrom] px away it is settled whose finger it is:
+ * gone sideways, or [anyWay], every move from there on is taken and the page around hears of none; up or down is the page's.
+ * Null: nothing is taken until the finger has gone sideways by the usual slop.
  */
-private suspend fun AwaitPointerEventScope.pressOrDrag(down: PointerInputChange, canHold: Boolean, takeFrom: Float?, moved: (Float) -> Unit): Press {
+private suspend fun AwaitPointerEventScope.pressOrDrag(down: PointerInputChange, canHold: Boolean, takeFrom: Float?, anyWay: Boolean = true, moved: (Float) -> Unit): Press {
     val slop = viewConfiguration.touchSlop.let { if (canHold) maxOf(it, HOLD_SLOP.toPx()) else it }
+    var ours = false
     suspend fun AwaitPointerEventScope.settle(): Press {
         while (true) {
             val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return Press.OTHER
             if (!c.pressed || (c.isConsumed && takeFrom == null)) return Press.OTHER
             val by = c.position - down.position
-            if (takeFrom != null && by.getDistance() >= takeFrom) c.consume()
+            if (takeFrom != null && !ours && by.getDistance() >= takeFrom) {
+                if (!anyWay && kotlin.math.abs(by.y) > kotlin.math.abs(by.x)) return Press.OTHER
+                ours = true
+            }
+            if (ours) c.consume()
             if (kotlin.math.abs(by.x) > slop && (takeFrom != null || kotlin.math.abs(by.x) >= kotlin.math.abs(by.y))) {
                 c.consume()
                 moved(by.x)

@@ -50,6 +50,8 @@ class PromptPrefixRowTest {
 
     private fun fields(n: Int) = rule.onAllNodes(hasSetTextAction()).assertCountEquals(n)
     private fun header() = rule.onNode(hasText(ctx.getString(R.string.prompt_prefix_title)))
+    @org.junit.After fun forget() = PrefixFold.folded.clear()
+
     private fun again() { shown = false; rule.waitForIdle(); shown = true; rule.waitForIdle() }
 
     private fun show() {
@@ -84,7 +86,16 @@ class PromptPrefixRowTest {
         rule.onRoot().captureRoboImage(goldenPath(this, "prefix-closed-set"))
         model = other; rule.waitForIdle()
         fields(0)
+        // ⭐ Folded by hand it is still folded after another node, another page or another model, until another flow opens.
         model = spec; rule.waitForIdle()
+        fields(0)
+        again()
+        fields(0)
+        PrefixFold.folded.clear(); rule.waitForIdle()
+        fields(1)
+        header().performClick(); header().performClick()
+        again()
+        fields(1)
         rule.onNode(hasSetTextAction()).performTextClearance()
         fields(1)
         again()
@@ -96,6 +107,40 @@ class PromptPrefixRowTest {
         PromptPrefix.set(ctx, spec.id, "grain")
         show()
         fields(1)
+    }
+
+    private fun page(id: String, advanced: Boolean) = rule.setContent {
+        NightmareTheme(darkTheme = true) {
+            Surface {
+                NodeInspectorBody(
+                    nodeId = id, node = com.abrah.nightmare.Node(id, "core.prompt", params = mapOf("prompt" to "a cat on grass")),
+                    type = com.abrah.nightmare.NODE_TYPES["core.prompt"], onSetParam = { _, _, _ -> }, onDelete = {},
+                    nodeActions = advanced, prefixModel = spec,
+                )
+            }
+        }
+    }
+
+    /** ⭐ At the end of its line, whichever line it has: 20dp of gutter from the page's edge. */
+    private fun atTheEnd(id: String, advanced: Boolean, golden: String): androidx.compose.ui.geometry.Rect {
+        page(id, advanced)
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage(goldenPath(this, golden))
+        val at = header().fetchSemanticsNode().boundsInRoot
+        assertEquals("$at", (rule.onRoot().fetchSemanticsNode().size.width - 20 * rule.density.density), at.right, 1.5f)
+        return at
+    }
+
+    @Test @Config(qualifiers = "ja-w360dp-h400dp-xhdpi") fun atTheEndInJapanese() { atTheEnd("prompt", true, "prefix-360-ja") }
+    @Test @Config(qualifiers = "ru-w360dp-h400dp-xhdpi") fun atTheEndInRussian() { atTheEnd("prompt", true, "prefix-360-ru") }
+    @Test @Config(qualifiers = "ko-w360dp-h400dp-xhdpi") fun atTheEndInKorean() { atTheEnd("prompt", true, "prefix-360-ko") }
+
+    @Test
+    @Config(qualifiers = "w360dp-h400dp-xhdpi")
+    fun underALongNameItStandsAtTheEndOfItsOwnLine() {
+        val at = atTheEnd("the prompt for the second girl", false, "prefix-360-long-name")
+        val name = rule.onNode(hasText("the prompt for the second girl")).fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue("the control, it wraps: $at under $name", at.top >= name.bottom)
     }
 
     /** ⭐ On its page: folded over a prefix that is set, the dot beside the word is the one sign of it in the picture. */

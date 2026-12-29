@@ -119,7 +119,12 @@ private const val HINT_STAYS_MS = 1_500L
 internal fun OwnTarget(content: @Composable () -> Unit) =
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified, content = content)
 
-private fun Modifier.iconTarget() = sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+/** ⚠ In a low field it is as high as the field ([FieldHeight]): the ✕ that comes with the first letter made the search box 4dp higher. */
+@Composable
+private fun Modifier.iconTarget(): Modifier {
+    val least = LocalMinimumInteractiveComponentSize.current.takeIf { it == FieldHeight } ?: 48.dp
+    return sizeIn(minWidth = 48.dp, minHeight = least)
+}
 
 /** ⭐ THE icon button: Material's, plus its [hint]. The same parameters, so a call is a rename. */
 @Composable
