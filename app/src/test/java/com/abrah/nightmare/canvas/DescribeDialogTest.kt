@@ -94,6 +94,17 @@ class DescribeDialogTest {
         rule.onNodeWithText("Default prompt").assertDoesNotExist()
     }
 
+    /** ⚠ The node's page holds nothing picked for the flow before ([PerPromptBox]): its window goes with that flow. */
+    @Test
+    fun anotherFlowOpenedClosesTheWindow() {
+        show("")
+        rule.onNodeWithContentDescription("Describe a picture").performClick()
+        rule.onNodeWithText("From your phone").assertIsDisplayed()
+        rule.runOnIdle { PromptFlow.opened++ }
+        rule.waitForIdle()
+        rule.onNodeWithText("From your phone").assertDoesNotExist()
+    }
+
     /** ⭐ Shown first for an empty prompt too, with nothing to add it after. */
     @Test
     fun anEmptyPromptIsAskedToo() {

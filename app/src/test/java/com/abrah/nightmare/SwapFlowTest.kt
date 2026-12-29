@@ -222,6 +222,15 @@ class SwapFlowTest {
         assertTrue("nothing the new sampler does not have", set.keys.none { it !in declared && it in sampler().params })
     }
 
+    /** ⚠ A picture picked in Describe or Enhance is the flow's it was picked in ([com.abrah.nightmare.canvas.PerPromptBox]). */
+    @Test
+    fun openingAFlowDropsWhatWasPickedInEnhance() {
+        opened("txt2img")
+        val before = com.abrah.nightmare.canvas.PromptFlow.opened
+        vm.swapFlow(RECIPES.first { it.id == "img2img" })
+        assertTrue(com.abrah.nightmare.canvas.PromptFlow.opened > before)
+    }
+
     /** What each flow of the list says it leaves behind, without the open one's. */
     private fun drops() = vm.swapFlows()!!.filter { !it.current }.map { f -> f.recipe.id to f.drops.map { it.name(app) } }
     private fun said(to: String) = vm.swapFlows()!!.single { it.recipe.id == to }.drops.map { it.name(app) }

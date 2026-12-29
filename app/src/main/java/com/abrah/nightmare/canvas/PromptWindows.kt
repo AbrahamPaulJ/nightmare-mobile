@@ -593,6 +593,17 @@ internal data class EnhancePicture(
     val swaps: Boolean = false,
 )
 
+/**
+ * ⚠ Describe and Enhance keep what was picked in them for ONE box of ONE flow: the page stays when another flow opens on it, and the
+ * old character's picture went with the new flow's swap. [opened]: starter flows share their node ids, so the flow counts too.
+ */
+@androidx.compose.runtime.Composable
+internal fun PerPromptBox(nodeId: String, name: String, content: @androidx.compose.runtime.Composable () -> Unit) =
+    androidx.compose.runtime.key(nodeId, name, PromptFlow.opened) { content() }
+
+/** Counts the flows opened ([com.abrah.nightmare.HarnessViewModel.openWorkflow]), for [PerPromptBox]. */
+internal object PromptFlow { var opened by mutableStateOf(0) }
+
 /** ⭐ Writes a character swap's prompt for a Prompt node's box; null in a build without the characters ([com.abrah.nightmare.vlm.SwapNames.here]). */
 internal val LocalSwapPrompt = androidx.compose.runtime.staticCompositionLocalOf<((node: String, param: String, second: String?, done: (SwapPrompt.Result?) -> Unit) -> Unit)?> { null }
 

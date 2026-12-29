@@ -3191,6 +3191,7 @@ internal fun NodeInspectorBody(
                 if (batchable && com.abrah.nightmare.BatchParams.isList(name)) {
                     BorderBatchToggle(armed = com.abrah.nightmare.BatchParams.armed(node, name), onClick = { batching = w })
                 }
+                PerPromptBox(nodeId, name) {
                 if (name == "prompt" && onDescribe != null) {
                     DescribeToggle(
                         prompt = current,
@@ -3238,6 +3239,7 @@ internal fun NodeInspectorBody(
                             show(text)
                         },
                     )
+                }
                 }
                 val undo = translated[w.name]?.takeIf { it.second == current }
                 val canTranslate = onTranslate != null && undo == null &&

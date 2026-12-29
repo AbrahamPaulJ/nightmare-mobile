@@ -773,6 +773,42 @@ class PromptWindowTest {
         rule.onNodeWithText("Photo").assertIsSelected()
     }
 
+    /** ⚠ The page stays when another flow opens on it, and starter flows share their node ids: the old flow's picture is not picked there. */
+    @Test
+    fun aPickedPictureStaysWithItsFlowAndItsBox() {
+        val png = java.io.ByteArrayOutputStream().also {
+            android.graphics.Bitmap.createBitmap(90, 60, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
+        shadowOf(app.contentResolver).registerInputStreamSupplier(photo) { png.inputStream() }
+        var node by mutableStateOf("p1")
+        val swapped = ArrayList<String?>()
+        rule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) { NightmareTheme(darkTheme = true) {
+                PerPromptBox(node, "prompt") {
+                    EnhanceToggle(
+                        prompt = "make her Rem", onEnhance = { _, _, _ -> }, onWrite = {},
+                        family = com.abrah.nightmare.vlm.PromptEnhance.Instructions.TAGS,
+                        picture = EnhancePicture(PromptScene.INPAINT, "img-1", picture(0xFFB5651D.toInt()), swaps = true),
+                        onSwap = { second, done -> swapped += second; done(null) },
+                    )
+                }
+            } }
+        }
+        fun open() { rule.onNodeWithContentDescription(text(R.string.enhance_action)).performClick(); rule.waitForIdle(); swapOnce() }
+        fun held() = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(text(R.string.agent_detach))).fetchSemanticsNodes().size
+        fun pick() { open(); tap(R.string.describe_from_phone); until("the picture landed") { held() == 1 } }
+        pick()
+        rule.runOnIdle { node = "p2" }
+        open()
+        assertEquals("another box", 0, held())
+        tap(R.string.describe_from_phone); until("the picture landed") { held() == 1 }
+        rule.runOnIdle { PromptFlow.opened++ }
+        open()
+        assertEquals("another flow with the same ids", 0, held())
+        tap(R.string.enhance_write)
+        assertEquals(listOf<String?>(null), swapped)
+    }
+
     /** ⚠ The x stands out of its picture, above the row of pictures: its top is not cut off. */
     @Test
     fun theXKeepsItsTopEdge() {

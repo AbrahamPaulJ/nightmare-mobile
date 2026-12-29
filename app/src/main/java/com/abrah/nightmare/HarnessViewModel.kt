@@ -1459,6 +1459,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         blankImages.clear()
         // ⚠ And the prefixes folded by hand: starter flows share their node ids.
         com.abrah.nightmare.canvas.PrefixFold.folded.clear()
+        // ⚠ …and a picture picked in Describe or Enhance.
+        com.abrah.nightmare.canvas.PromptFlow.opened++
         autoMaskCheck.clear()
         // ⭐ The look he leaves is the one its item keeps.
         lookKeeper.flush()
