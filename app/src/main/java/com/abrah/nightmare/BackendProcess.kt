@@ -1254,6 +1254,8 @@ object BackendProcess {
         snapRefStyle: Boolean = false,
         /** ⭐ What a long preparation says in the run log while it works ([HexAnima.prepareWan]). */
         onPrepare: (String) -> Unit = {},
+        /** ⭐ How much of a model's first-time copy is made, 0..1, and null once it is ready ([HexAnima.onCopied]). */
+        onCopied: (Float?) -> Unit = {},
         /** ⭐ [ContextKey.ownEngine]: not HexAnima's route for this launch, whatever the switch. */
         ownEngine: Boolean = false,
         /** ⭐ [ContextKey.control]: Anima's ControlNet beside its model. */
@@ -1399,6 +1401,7 @@ object BackendProcess {
                     try {
                         // ⚠ Asked in every wait below, the downloads' too: a Cancel there was lost, and a copy of minutes followed.
                         val cancelled = { job?.isActive == false }
+                        HexAnima.onCopied = onCopied
                         HexAnima.install(context, wan = hexWan, onSay = { say(it); onPrepare(it) }, isCancelled = cancelled)
                         if (hexWan) HexAnima.prepareWan(context, model, cancelled = cancelled) { say(it.trim()); onPrepare(it) }
                             .also { HexAnima.ensureWanVae(context, cancelled = cancelled) { l -> say(l); onPrepare(l) } }

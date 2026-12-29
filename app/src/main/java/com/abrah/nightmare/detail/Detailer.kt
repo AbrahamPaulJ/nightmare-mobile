@@ -215,10 +215,12 @@ object Detailer {
         settings: Settings = Settings(),
         /** ⭐ Told how many parts were left as they were ([zoomRect] returned null). */
         onSkipped: (Int) -> Unit = {},
+        /** ⭐ Told as each part's redraw begins: which, of how many. */
+        onPart: (Int, Int) -> Unit = { _, _ -> },
     ): Bitmap {
         var cur = img
         var skipped = 0
-        for (b in boxes) {
+        for ((i, b) in boxes.withIndex()) {
             val r = grown(b, cur.width, cur.height, settings.pad)
             val mask = Bitmap.createBitmap(cur.width, cur.height, Bitmap.Config.ARGB_8888)
             Canvas(mask).apply {
@@ -238,6 +240,7 @@ object Detailer {
                 continue
             }
             val cut = MaskCropNode.Cut(InpaintPixels.cut(cur, rect, patchW, patchH), InpaintPixels.cut(mask, rect, patchW, patchH), rect)
+            onPart(i + 1, boxes.size)
             val drawn = render(ImageStore.encodePng(cut.image), ImageStore.encodePng(cut.mask))
             debugSink?.let { it("cut", cut.image); it("mask", cut.mask); it("drawn", drawn) }
             // ⭐ The edge tone always (the user's call, 2026-10-17), after Match colours when that is on.

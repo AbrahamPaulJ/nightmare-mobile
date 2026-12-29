@@ -143,7 +143,7 @@ data class RunFeed(
         val steps = if (decodeSlot) total - 1 else total
         val part = count?.part
         val what = count?.what ?: Doing.Counted.What.STEP
-        val shown = Doing.Counted(step.coerceAtMost(steps), if (asked == steps) steps else 0, what, part, label.takeIf { part == null })
+        val shown = Doing.Counted(step.coerceAtMost(steps), if (asked == steps || (part != null && decodeSlot)) steps else 0, what, part, label.takeIf { part == null })
         if (step <= 0) return copy(count = shown)
         if (decodeSlot && step >= steps && part == null) {
             if (count == null && stage == decoding) return this

@@ -393,6 +393,8 @@ class NodeCtx(
      * that has no toast to give.
      */
     val warn: (String) -> Unit = say,
+    /** ⭐ A fix begins one of its parts: a face or a hand, which, of how many. Each has a count of its own. */
+    val part: (com.abrah.nightmare.detail.PartDetector.Part, Int, Int) -> Unit = { _, _, _ -> },
     /**
      * ⭐⭐ Which of THIS node's output ports something downstream actually
      * reads.
@@ -958,6 +960,8 @@ class Executor(
         onValue: (nodeId: String, value: Value) -> Unit = { _, _ -> },
         /** ⭐ TG-046: a node's picture forming ([Ops.Progress.preview], JPEG or PNG bytes), as it arrives. */
         onPreview: (nodeId: String, bytes: ByteArray) -> Unit = { _, _ -> },
+        /** ⭐ A fix begins one of its parts ([NodeCtx.part]). */
+        onPart: (nodeId: String, part: com.abrah.nightmare.detail.PartDetector.Part, n: Int, of: Int) -> Unit = { _, _, _, _ -> },
     ): GraphRun {
         val t0 = wallNanos()
         fun sinceMs() = (wallNanos() - t0) / 1_000_000
@@ -1231,6 +1235,7 @@ class Executor(
                         },
                         say = { line -> back { onLog(node.id, line) } },
                         warn = { line -> back { onLog(node.id, line); onWarn(node.id, line) } },
+                        part = { p, n, of -> back { onPart(node.id, p, n, of) } },
                         wanted = wanted,
                         ancestorTypes = ancestorTypes(node.id, order),
                         switchKey = switchKey?.let { sw ->

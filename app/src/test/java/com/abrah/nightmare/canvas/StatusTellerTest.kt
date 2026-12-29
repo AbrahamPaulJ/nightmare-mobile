@@ -1,0 +1,81 @@
+package com.abrah.nightmare.canvas
+
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.detail.PartDetector
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** ⭐ The listener between a run and its line: it must never be what stops a run. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "en")
+class StatusTellerTest {
+
+    private val app: Context = ApplicationProvider.getApplicationContext()
+    private var time = 1_000L
+    private var broken = false
+    private val line = StatusTeller({ if (broken) throw IllegalStateException("no words") else app }, { time })
+    private val one = listOf(Triple("n2", "krea", true))
+
+    @After
+    fun forget() = RunProgress.clearForTest()
+
+    @Test
+    fun `a fault in the line stops nothing, and the last good text stays`() {
+        line.starts("Krea 2 Turbo", one)
+        line.loading("Krea 2 Turbo", null)
+        val good = line.now!!.text
+        assertTrue(good, good.startsWith("Loading Krea 2 Turbo"))
+        broken = true
+        line.nodeStarts("n2", "Generate")
+        line.counted(3, 9, 8, true, "decoding", null)
+        line.tell { error("an event it cannot take") }
+        assertEquals(good, line.now!!.text)
+        broken = false
+        line.counted(4, 9, 8, true, "decoding", null)
+        assertTrue(line.now!!.text, line.now!!.text.startsWith("Step 4/8"))
+    }
+
+    @Test
+    fun `events in any order, of nodes it does not know, throw nothing`() {
+        line.nodeEnds("x"); line.loaded(true); line.part(PartDetector.Part.FACE, 1, 2, null)
+        line.counted(1, 0, null, false, "", null); line.ends(null, false); line.closed()
+        assertNull(line.now)
+        line.starts(null, emptyList())
+        line.nodeStarts("song", "Music"); line.nodeEnds("other"); line.counted(9, 4, null, true, "decoding", null)
+        line.done(5_000)
+        assertEquals("Done in 5.0s", line.now!!.text)
+    }
+
+    @Test
+    fun `how a run ends decides the last line`() {
+        fun end(error: String?, cancelled: Boolean): String { line.starts("Krea", one); time += 4_000; line.ends(error, cancelled); return line.now!!.text }
+        assertEquals("Cancelled", end("cancelled", true))
+        assertEquals("Failed · not enough memory", end("the engine ran out of memory", false))
+        assertEquals("Failed", end("n2: http 500 /data/user/0/x", false))
+        assertEquals("Done in 4.0s", end(null, false))
+        line.starts("Krea", one); line.done(9_000); line.loading("Krea", null); line.ends(null, false)
+        assertEquals("letting the model go changes nothing", "Done in 9.0s", line.now!!.text)
+        line.ends("the picture could not be kept", false)
+        assertEquals("Failed", line.now!!.text)
+    }
+
+    @Test
+    fun `a load and a face teach the next run how long they take`() {
+        line.starts("Krea", one); line.loading("Krea", null); time += 20_000; line.loaded(true)
+        assertEquals(20_000L, RunProgress.of("load:Krea")!!.totalMs)
+        line.loading("MOSS", 0.2f); time += 90_000; line.loading("MOSS", null); time += 7_000; line.loaded(true)
+        assertEquals("the copy is not part of a load", 7_000L, RunProgress.of("load:MOSS")!!.totalMs)
+        line.nodeStarts("n2", "Generate"); line.part(PartDetector.Part.FACE, 1, 1, "krea"); time += 9_000; line.nodeEnds("n2")
+        assertEquals(9_000L, RunProgress.of("FACE:krea")!!.totalMs)
+        line.loading("Bad", null); time += 45_000; line.loaded(false)
+        assertNull("a load that failed teaches nothing", RunProgress.of("load:Bad"))
+    }
+}

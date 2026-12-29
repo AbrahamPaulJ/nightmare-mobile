@@ -34,6 +34,10 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         fun image(bitmap: Bitmap) {}
         fun progress(stepOfTotal: Pair<Int, Int>?) {}
         fun backend(state: BackendState) {}
+        /** ⭐ [model] is on its way into memory; [copied]: how much of its first-time copy is made, while one is. */
+        fun loading(model: String?, copied: Float?) {}
+        /** ⭐ …and is there, or will not come. */
+        fun loaded(served: Boolean) {}
     }
 
     private fun say(text: String, bad: Boolean = false) = sink.say(text, bad)
@@ -3123,6 +3127,10 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         pinned: Map<String, Map<String, String>> = emptyMap(),
         /** ⚠ A batch over seeds: the next Run rolls new ones, so nothing it leaves can be carried on ([com.abrah.nightmare.npu.RunResume]). */
         freshNextTime: Boolean = false,
+        /** ⭐ A fix begins one of its parts ([NodeCtx.part]). */
+        onPart: (String, com.abrah.nightmare.detail.PartDetector.Part, Int, Int) -> Unit = { _, _, _, _ -> },
+        /** ⭐ Every node is done. ⚠ Before the model is let go, which takes seconds and is not the run. */
+        onDone: (GraphRun) -> Unit = {},
     ): GraphRun {
         // ⭐ In use for the whole run, so an out-of-sight release waits for it
         // ([BackendIdle]) — and `finally`, so a failed run still ends the use.
@@ -3133,8 +3141,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         var finished = false
         try {
             // ⭐ GitHub #222, for the ways in that are not the canvas's Run: the API, the agent, a harness op.
-            return runRolled(workflow.copy(graph = HexMossKnobs.settled(workflow.graph)), onNode, onProgress, onStart, onLog, onWarn, onPhase, pinned, onValue, onPreview, freshNextTime)
-                .also { finished = it.error == null && it.failed == 0 }
+            return runRolled(workflow.copy(graph = HexMossKnobs.settled(workflow.graph)), onNode, onProgress, onStart, onLog, onWarn, onPhase, pinned, onValue, onPreview, freshNextTime, onPart)
+                .also { finished = it.error == null && it.failed == 0; onDone(it) }
         } finally {
             try { releaseBackendIfTooBig(finished) } finally { BackendIdle.end(); RunWakeLock.end() }
         }
@@ -3272,6 +3280,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         onValue: (String, Value) -> Unit = { _, _ -> },
         onPreview: (String, ByteArray) -> Unit = { _, _ -> },
         freshNextTime: Boolean = false,
+        onPart: (String, com.abrah.nightmare.detail.PartDetector.Part, Int, Int) -> Unit = { _, _, _, _ -> },
     ): GraphRun {
         // ⭐ Audit A03-2: a setting outside the cache key changed since this cache was filled ([RenderSettings]).
         RenderSettings.version.let { v -> if (v != cachedUnder) { cachedUnder = v; dropNodeCache() } }
@@ -3348,6 +3357,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             onPhase = onPhase,
             onValue = onValue,
             onPreview = onPreview,
+            onPart = onPart,
             onProgress = { id, step, total ->
                 // ⭐ A long run keeps the CPU awake for as long as it moves, not for its first hour alone.
                 RunWakeLock.moved("$id $step/$total")
@@ -3476,6 +3486,15 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
     ): Boolean {
         // ⚠ Only THIS attempt's refusal is shown on the run bar ([BackendProcess.lastRefusal]).
         BackendProcess.lastRefusal = null
+        var served = false
+        try {
+            return ensureServing(want, noModel).also { served = it }
+        } finally {
+            sink.loaded(served)
+        }
+    }
+
+    private suspend fun ensureServing(want: ContextKey?, noModel: Boolean): Boolean {
         if (noModel) return ensureUpscaleServer()
         val target = want ?: ContextKey(
             ModelCatalog.backendTypeOf(SelectedModel.id),
@@ -3494,6 +3513,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 if (have == null) "the running backend was not started by this app. Relaunching"
                 else "the backend is serving $have but this graph needs $target. Relaunching"
             if (unfit == null) return true
+            sink.loading(ModelCatalog.byId(target.model)?.label, null)
             say(unfit)
             stopBackend()
         } else when (whenSilent(BackendProcess.isRunning, BackendProcess.launchedKey, target)) {
@@ -3502,6 +3522,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // ⭐ Audit A04-5: the last launch passed its 45 s and is still loading. Every Run after it said "already
             // running" and failed. ⚠ Waited on, not stopped: a load of 50 s is a slow phone's ordinary one.
             Silent.WAIT -> {
+                sink.loading(ModelCatalog.byId(target.model)?.label, null)
                 say("the backend is still starting. Waiting for it…")
                 if (awaitServing()) {
                     // ⚠ Asked as a launch asks: this one's own launch gave up before its self-test's answer was read.
@@ -3524,6 +3545,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         if (HexAnima.packFirst(spec, spec.dir(ctx), spec.family.dit && !target.ownEngine && DitRoute.hexAnima(spec))) {
             say(ctx.getString(R.string.run_moss_pack_first))
         }
+        sink.loading(spec.label, null)
         say(
             if (spec.family.dit) "starting the backend for ${target.model}…"
             else "starting the backend for ${target.model} at ${target.width}x${target.height}…"
@@ -6774,6 +6796,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             flowShift = want?.flowShift, plainStart = want?.plainStart == true, snapRef = want?.snapRef ?: 0,
             snapRefStrength = want?.snapRefStrength, snapRefStyle = want?.snapRefStyle == true,
             onPrepare = { say(it) },
+            onCopied = { share -> if (!upscalerOnly) sink.loading(ModelCatalog.byId(modelId)?.label, share) },
             ownEngine = want?.ownEngine == true,
             control = want?.control == true,
             nets = want?.nets ?: 0,

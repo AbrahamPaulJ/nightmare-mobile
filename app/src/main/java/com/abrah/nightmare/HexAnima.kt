@@ -314,6 +314,7 @@ object HexAnima {
 
     /** `mossconv`'s output, 12.2 GB (measured on the S25), the decoder context, and 0.5 GB to spare. */
     const val MOSS_PACK_ROOM = 12_800_000_000L
+    private const val MOSS_PACK_BYTES = 12_200_000_000L
 
     /** ⭐ Not enough storage for the route's own files: said, and the switch stays on ([BackendProcess]). */
     class NoRoom(message: String) : IOException(message)
@@ -327,6 +328,9 @@ object HexAnima {
 
     /** ⚠ Audit A04-1: Cancel pressed during a conversion ([cancelConversion]). Not the route's failure. */
     class ConversionCancelled : IOException("cancelled")
+
+    /** ⭐ Who hears how much of a first-time copy is made ([BackendProcess.start] sets it for its launch); null: it is ready. */
+    @Volatile var onCopied: (Float?) -> Unit = {}
 
     @Volatile internal var converter: Process? = null
     @Volatile private var convertCancelled = false
@@ -383,7 +387,7 @@ object HexAnima {
         }
         val out = File(model, MOSS_PACK).apply { deleteRecursively(); mkdirs() }
         try {
-            val lines = convert(listOf(LINKER, bin(context, "mossconv").absolutePath, "convert", mossSource(model, File(context.filesDir, "hexanima-src")).absolutePath, out.absolutePath), cancelled, onLine)
+            val lines = convert(listOf(LINKER, bin(context, "mossconv").absolutePath, "convert", mossSource(model, File(context.filesDir, "hexanima-src")).absolutePath, out.absolutePath), cancelled, out, MOSS_PACK_BYTES, onLine)
             if (mossPack(model) == null) throw IOException("mossconv failed: ${lines.takeLast(3).joinToString(" / ")}")
         } catch (e: Throwable) {
             out.deleteRecursively()
@@ -469,7 +473,7 @@ object HexAnima {
         out.mkdirs()
         val t0 = System.currentTimeMillis()
         try {
-            val lines = convert(listOf(LINKER, bin(context, "wanconv").absolutePath, dit.absolutePath, out.absolutePath), cancelled) { l ->
+            val lines = convert(listOf(LINKER, bin(context, "wanconv").absolutePath, dit.absolutePath, out.absolutePath), cancelled, out, WAN_PACK_BYTES) { l ->
                 // "progress 7 31": a line every ten blocks is enough to see it move.
                 val at = l.takeIf { it.startsWith("progress ") }?.split(' ')?.getOrNull(1)?.toIntOrNull() ?: return@convert
                 if (at in 1 until WAN_BLOCKS && at % 10 == 0) onSay("  $at of ${WAN_BLOCKS + 1} parts")
@@ -489,7 +493,7 @@ object HexAnima {
      * Runs a converter to its end and returns its last lines. ⚠ [cancelled] is asked while it works, not only between its
      * lines: the process is ended at once and a CancellationException leaves here.
      */
-    internal fun convert(cmd: List<String>, cancelled: () -> Boolean, onLine: (String) -> Unit): List<String> {
+    internal fun convert(cmd: List<String>, cancelled: () -> Boolean, into: File? = null, bytes: Long = 0L, onLine: (String) -> Unit): List<String> {
         // ⚠ Cancelled during the downloads before it: not even started.
         if (cancelled()) throw kotlinx.coroutines.CancellationException("cancelled before the model was converted")
         convertCancelled = false
@@ -504,7 +508,12 @@ object HexAnima {
                 }
             }
         }
+        var ticks = 0
         while (!p.waitFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            // ⭐ Told by what is on disk, once a second: `mossconv` and `animaconv` say nothing while they work.
+            if (into != null && bytes > 0 && ticks++ % 5 == 0) runCatching {
+                onCopied((into.walk().filter { it.isFile }.sumOf { it.length() }.toDouble() / bytes).toFloat().coerceIn(0f, 1f))
+            }
             if (convertCancelled) { BackendProcess.end(p, graceMs = 2_000); continue }
             if (!cancelled()) continue
             BackendProcess.end(p, graceMs = 2_000)
@@ -514,6 +523,7 @@ object HexAnima {
         }
         reader.join(2_000)
         converter = null
+        if (into != null) runCatching { onCopied(null) }
         if (convertCancelled) throw ConversionCancelled()
         val last = synchronized(lines) { lines.toList() }
         if (p.exitValue() != 0) throw IOException("the converter failed (exit ${p.exitValue()}): ${last.filter { it.isNotBlank() }.takeLast(3).joinToString(" / ")}")
@@ -737,7 +747,8 @@ object HexAnima {
         val stub = File(out, "stub.part")
         try {
             val cmd = listOf(LINKER, bin(context, "animaconv").absolutePath, "convert", src.absolutePath, out.absolutePath, stub.absolutePath)
-            val lines = convert(cmd, cancelled, onLine)
+            // ⚠ The tiles are about as big as what they are made from.
+            val lines = convert(cmd, cancelled, out, src.length(), onLine)
             stub.delete()
             if (lines.lastOrNull()?.trim() != "done") throw IOException("animaconv failed: ${lines.takeLast(3).joinToString(" / ")}")
         } catch (e: Throwable) {

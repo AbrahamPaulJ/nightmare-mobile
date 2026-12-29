@@ -1677,9 +1677,9 @@ class SdSampler(
             // ⚠ A redraw that fails keeps the picture and warns, as the rule above says (it threw through and lost
             // the run until 2026-10-23, when MOSS got the fix untested on a real picture).
             if (boxes.isNotEmpty()) bmp = try {
-                d.fix(bmp, boxes, pw, ph, matching(p), render, set) { n ->
-                    ctx.say(ctx.text(R.string.run_detail_skipped, "%1\$d already at full size, left as it is", n))
-                }
+                d.fix(bmp, boxes, pw, ph, matching(p), render, set,
+                    onSkipped = { n -> ctx.say(ctx.text(R.string.run_detail_skipped, "%1\$d already at full size, left as it is", n)) },
+                    onPart = { n, of -> ctx.part(part, n, of) })
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
