@@ -327,6 +327,7 @@ com.abrah.nightmare.npu.FrameInterpTest
 com.abrah.nightmare.ModelFilesSpaceTest
 com.abrah.nightmare.SharedIntentTest
 com.abrah.nightmare.ui.LongDialogsScrollTest
+com.abrah.nightmare.ui.StudioDialogTest
 com.abrah.nightmare.TaehvMirrorTest
 com.abrah.nightmare.ResultsUnreadTest
 com.abrah.nightmare.InpaintCropTest
@@ -339,6 +340,7 @@ com.abrah.nightmare.canvas.IconHintShotsTest
 com.abrah.nightmare.ui.ResultTileLabelTest
 com.abrah.nightmare.WorkflowRestoreTest
 com.abrah.nightmare.DialogGoldenTest
+com.abrah.nightmare.TurnThePhoneTest
 com.abrah.nightmare.TestHygieneTest
 com.abrah.nightmare.AnimaControlTest
 com.abrah.nightmare.canvas.PosePanelsScreenshotTest
