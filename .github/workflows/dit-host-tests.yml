@@ -31,9 +31,9 @@ jobs:
               *.sdcpp.patch) patch -s -F0 -p1 -d "$1" < "$GITHUB_WORKSPACE/$p" ;;
             esac; done; }
           ALL=$(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST" | tr -s ' \r' '\n')
-          NEW=$(grep -E '/2(1[3-9]|2[01]|33|[5-9][0-9])-' <<< "$ALL"); echo "$NEW"
+          NEW=$(grep -E '/(2(1[3-9]|2[01]|33|[5-9][0-9])|3[0-9][0-9])[a-z]?-' <<< "$ALL"); echo "$NEW"
           mkdir /tmp/old && cp -r "$S/." /tmp/old/
-          put /tmp/old $(grep -vE '/2(1[3-9]|2[01]|33|[5-9][0-9])-' <<< "$ALL")
+          put /tmp/old $(grep -vE '/(2(1[3-9]|2[01]|33|[5-9][0-9])|3[0-9][0-9])[a-z]?-' <<< "$ALL")
           cp -r /tmp/old /tmp/new; put /tmp/new $NEW
       - name: ggml for the host
         run: |
@@ -72,6 +72,8 @@ jobs:
           if grep -q '/251-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/251-philox/run.sh" /tmp/old /tmp/new || { echo "::error::251, the noise, fails"; BAD=1; }; fi
           if grep -q '/278-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/278-conv-warning/run.sh" /tmp/new /tmp/ld/app/src/main/cpp/dit/stable-diffusion.cpp.patch $(find /tmp/g -name 'libggml*.a') -lpthread -ldl || { echo "::error::278, the convolution warning, fails"; BAD=1; }; fi
           if grep -q '/299-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then both "299 INT8 weights stored with a model in pieces" "$T/299-keep-counts/run.sh" /ggml; fi
+          if grep -q '/303-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then both "303 a silent NPU" "$T/303-npu-silent/run.sh" /ggml; fi
+          if grep -q '/304-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/304-weight-bytes/run.sh" /tmp/new/ggml/src/ggml-hexagon/htp/conv2d-w8a8.c || { echo "::error::304, the weights' bytes, fails"; BAD=1; }; fi
           if [ "$LIST" = series ]; then
             for n in 213 214 215; do both "$n dma queue" "$T/213-dma-push/run.sh" /ggml $n; done
             Q=/tmp/new/ggml/src/ggml-hexagon/htp; bash "$T/200-work-queue/run.sh" $Q/work-queue.c $Q/work-queue.h || { echo "::error::200 fails"; BAD=1; }
