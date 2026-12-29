@@ -446,6 +446,8 @@ class PhoneChatTest {
 
     private fun probe(needMb: Long, vararg asks: String): Pair<kotlinx.coroutines.Job, () -> Result<Unit>?> {
         said.clear()
+        model()
+        engine()
         shadowOf(app.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager)
             .setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { availMem = 6000L shl 20 })
         // ⚠ No process yet: the probe ends the one there and waits for it, and nothing here ends a stand-in.
