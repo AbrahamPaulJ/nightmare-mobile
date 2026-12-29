@@ -181,7 +181,7 @@ class LoopingClipView(
     }
 
     private fun resume() {
-        if (prepared && !backgrounded) runCatching { player?.start() }
+        if (prepared && !backgrounded && !covered) runCatching { player?.start() }
     }
 
     /** ⭐ ON_STOP (true) / ON_START (false), from [ClipPlayer]. */
@@ -189,6 +189,17 @@ class LoopingClipView(
         backgrounded = gone
         if (gone) pause() else if (onTop()) resume()
     }
+
+    private var covered = false
+
+    /** ⭐ A sheet hides the canvas this clip is on ([LocalCovered]): its decoder rests until the sheet goes. */
+    fun setCovered(under: Boolean) {
+        if (covered == under) return
+        covered = under
+        if (under) pause() else if (onTop()) resume()
+    }
+
+    internal val isPlaying: Boolean get() = prepared && runCatching { player?.isPlaying }.getOrNull() == true
 
     init {
         surfaceTextureListener = this
@@ -223,7 +234,7 @@ class LoopingClipView(
                 setOnPreparedListener {
                     prepared = true
                     if (muted) it.setVolume(0f, 0f)
-                    if (onTop() && !backgrounded) it.start()
+                    if (onTop() && !backgrounded && !covered) it.start()
                 }
                 setOnVideoSizeChangedListener { _, w, h -> if (w > 0 && h > 0) onSize(w, h) }
                 // ⚠ True = handled: no platform "Can't play this video" dialog over ours.
@@ -291,6 +302,7 @@ fun ClipPlayer(
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
+    val covered = LocalCovered.current
     Box(modifier, contentAlignment = Alignment.Center) {
         AndroidView(
             factory = { ctx ->
@@ -299,6 +311,7 @@ fun ClipPlayer(
             },
             update = { v ->
                 handle?.view = v
+                v.setCovered(covered)
                 v.play(path)
             },
             onRelease = { if (handle?.view === it) handle.view = null; it.release() },
