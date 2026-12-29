@@ -23,6 +23,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
@@ -176,7 +177,11 @@ internal fun DescribeToggle(
             onGo = picture?.let { p -> { start(p, null) } },
             onClose = close,
         ) {
-            PictureStrip(pictures, photo, picture, onSelect = { chosen = it }, onPick = pick)
+            PictureStrip(
+                pictures, photo, picture, onSelect = { chosen = it }, onPick = pick,
+                // ⭐ The selected one hands its place to the tile before it.
+                onRemove = { if (picture == photo) chosen = pictures.lastOrNull()?.imageId; photo = null },
+            )
             if (negative) PromptModelLine(picture = true, onGetPromptModel = onGetPromptModel, beforeOffer = close)
             else DescribeModel(mode, visionMode, onGetPromptModel, beforeOffer = close) { mode = it }
         }
@@ -564,9 +569,19 @@ private fun PromptWorking(title: Int, line: Int, live: Boolean, onCancel: () -> 
     dismissButton = { StudioOutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
 )
 
-/** ⭐ The pictures of the canvas, one from the phone, and the way to pick that one. A tap only selects (the user, 2026-12-29). */
+/**
+ * ⭐ The pictures of the canvas, one from the phone, and the way to pick that one. A tap only selects (the user, 2026-12-29).
+ * ⭐ The phone's own has an x ([onRemove], the user, 2026-12-30); the canvas's pictures are the flow's and have none.
+ */
 @Composable
-private fun PictureStrip(pictures: List<DescribePicture>, photo: String?, selected: String?, onSelect: (String) -> Unit, onPick: () -> Unit) {
+private fun PictureStrip(
+    pictures: List<DescribePicture>,
+    photo: String?,
+    selected: String?,
+    onSelect: (String) -> Unit,
+    onPick: () -> Unit,
+    onRemove: () -> Unit,
+) {
     val ctx = LocalContext.current.applicationContext
     val thumb by produceState<ImageBitmap?>(null, photo) {
         value = photo?.let { uri ->
@@ -580,9 +595,25 @@ private fun PictureStrip(pictures: List<DescribePicture>, photo: String?, select
             }
         }
     }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+    Row(
+        // ⚠ Room above for the x's touch target, which the window's scroll would cut off.
+        Modifier.fillMaxWidth().padding(top = if (photo != null) REMOVE_OUT else 0.dp).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(Space.s),
+    ) {
         for (p in pictures) PictureCell(p.label, p.bitmap, p.imageId == selected) { onSelect(p.imageId) }
-        if (photo != null) PictureCell(stringResource(R.string.describe_your_photo), thumb, photo == selected) { onSelect(photo) }
+        if (photo != null) Box {
+            PictureCell(stringResource(R.string.describe_your_photo), thumb, photo == selected) { onSelect(photo) }
+            // ⚠ Half out of the corner: 48dp inside a 76dp picture would cover its middle, and a tap to select would remove it.
+            HintIconButton(
+                onClick = onRemove, hint = stringResource(R.string.agent_detach),
+                modifier = Modifier.align(Alignment.TopEnd).offset(x = REMOVE_OUT, y = -REMOVE_OUT),
+            ) {
+                Box(
+                    Modifier.size(24.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Filled.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp)) }
+            }
+        }
         val fromPhone = stringResource(R.string.describe_from_phone)
         Column(Modifier.width(CELL).clickable(role = Role.Button, onClick = onPick), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
@@ -614,6 +645,9 @@ private fun PictureCell(label: String, bitmap: ImageBitmap?, selected: Boolean, 
 }
 
 private val CELL = 76.dp
+
+/** ⭐ How far the x's 48dp target stands out of its picture, so the 24dp circle inside it sits in the corner. */
+private val REMOVE_OUT = 12.dp
 private const val THUMB_PX = 256
 
 /** ⭐ Describe's model and, where it can write more than one way, the way. ⚠ Only what the model picked can write. */
