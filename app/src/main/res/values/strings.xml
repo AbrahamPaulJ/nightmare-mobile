@@ -109,6 +109,8 @@
     <string name="run_body_not_ready_pose">keeping the person\'s body works with a ready pose only: the plain figure is used</string>
     <string name="info_finished_early">Finished early</string>
     <string name="info_finished_step">step %1$d of %2$d</string>
+    <string name="info_note">Note</string>
+    <string name="info_score">Score</string>
     <string name="info_words_added">Added to the prompt</string>
     <string name="run_words_added">added to the prompt: %1$s</string>
     <string name="stop_run_title">Stop this run?</string>

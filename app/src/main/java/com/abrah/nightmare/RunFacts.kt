@@ -92,6 +92,7 @@ object RunFacts {
         engineFlat = null
         times.clear()
         private.clear()
+        score = null
         private += privateTexts(graph)
     }
 
@@ -136,6 +137,15 @@ object RunFacts {
     @Synchronized
     fun keepPrivate(text: String?) {
         if (!text.isNullOrBlank()) private += text
+    }
+
+    /** ⭐ The score a song of this run was sung from, for its Info. ⚠ Private as the lyrics are. */
+    @Volatile var score: String? = null
+        private set
+
+    fun keepScore(text: String) {
+        keepPrivate(text)
+        score = text.trim().ifEmpty { null }
     }
 
     @Synchronized

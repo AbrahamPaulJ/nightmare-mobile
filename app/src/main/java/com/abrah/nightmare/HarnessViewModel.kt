@@ -8281,6 +8281,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         nodeRanOn.remove(PoseWords.mark(from))?.let { nodeRanOn[PoseWords.mark(to)] = it }
         nodeRanOn.remove(InpaintFix.mark(from))?.let { nodeRanOn[InpaintFix.mark(to)] = it }
         nodeRanOn.remove(OwnBody.mark(from))?.let { nodeRanOn[OwnBody.mark(to)] = it }
+        nodeRanOn.remove(com.abrah.nightmare.canvas.ResultNotes.mark(from))?.let { nodeRanOn[com.abrah.nightmare.canvas.ResultNotes.mark(to)] = it }
+        nodeRanOn.remove(com.abrah.nightmare.canvas.ResultNotes.scoreMark(from))?.let { nodeRanOn[com.abrah.nightmare.canvas.ResultNotes.scoreMark(to)] = it }
         nodeRanOn.remove(com.abrah.nightmare.npu.WanParts.mark(from))?.let { nodeRanOn[com.abrah.nightmare.npu.WanParts.mark(to)] = it }
         // ⚠ Asked before the looks themselves are renamed. The original above all: what a look took is counted from it.
         val looks = live.workflow.graph.nodes.filter { it.type == MediaOutputNode.name }.flatMap { postLooks.of(it.id)?.items.orEmpty() }
@@ -11156,6 +11158,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         /** ⭐ A song: what is described is the Music node, and its picture is only the 512x512 waveform cover. */
         val song = samplers.lastOrNull()?.type == com.abrah.nightmare.music.MusicNode.name
         val out = mutableListOf<Pair<String, String>>()
+        // ⭐ First: what makes it other than asked.
+        if (!leaving) for (note in com.abrah.nightmare.canvas.ResultNotes.of(ranOn, order.map { it.id }.filter { reach == null || it in reach }))
+            out += text(R.string.info_note) to com.abrah.nightmare.canvas.ResultNotes.shown(note)
 
         /**
          * ⭐⭐⭐ **What it COST** — and it is appended on EVERY path.
@@ -11172,6 +11177,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
          * tapped is often the node that did the work.
          */
         fun appendTimes() {
+            // ⭐ The score YuE2 wrote, to copy into the node's Score and sing again. ⚠ Not in a share's message: it is as private as the lyrics.
+            if (!leaving) samplers.lastOrNull()?.let { ranOn[com.abrah.nightmare.canvas.ResultNotes.scoreMark(it.id)] }?.let { out += text(R.string.info_score) to it }
             // ⭐ Each sampler's MODEL beside its time when the chain has several (a tester, Saved #7288: a Wan clip's
             // info named no model; one sampler's Model is listed with its knobs below).
             if (samplers.size > 1) for (sampler in samplers) {
@@ -12792,6 +12799,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             part?.words?.let { nodeRanOn[PoseWords.mark(n.id)] = it } ?: nodeRanOn.remove(PoseWords.mark(n.id))
             if (part?.inpaintFix == true) nodeRanOn[InpaintFix.mark(n.id)] = "true" else nodeRanOn.remove(InpaintFix.mark(n.id))
             if (part?.plainBody == true) nodeRanOn[OwnBody.mark(n.id)] = "true" else nodeRanOn.remove(OwnBody.mark(n.id))
+            val notes = com.abrah.nightmare.canvas.ResultNotes.mark(n.id)
+            noted.remove(n.id)?.let { nodeRanOn[notes] = it.joinToString("\n") } ?: nodeRanOn.remove(notes)
+            val score = com.abrah.nightmare.canvas.ResultNotes.scoreMark(n.id)
+            RunFacts.score?.takeIf { n.type == com.abrah.nightmare.music.MusicNode.name }?.let { nodeRanOn[score] = it } ?: nodeRanOn.remove(score)
             // ⭐ The node's small control picture shows the figure this run used.
             if (part?.person != null) applyControlHints(canvas.workflow.graph)
         }
@@ -12836,15 +12847,23 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ A run of [graph] begins, for the status line. */
     private fun statusStarts(graph: Graph, goesOn: Boolean = false) {
         history.starts(RunFacts.privateTexts(graph))
+        noted.clear()
         val samplers = graph.nodes.mapNotNull { n -> progressKeyOf(n)?.let { Triple(n.id, it, ModelCatalog.byId(it)?.isDit == true) } }
         statusLine.starts(samplers.firstOrNull()?.let { ModelCatalog.byId(it.second)?.label }, samplers, goesOn)
     }
+
+    /** ⭐ What each node of this run noted so far; with its result once it is done ([com.abrah.nightmare.canvas.ResultNotes]). */
+    private val noted = HashMap<String, LinkedHashSet<String>>()
 
     /**
      * ⭐ What a node says of itself, to the status line. ⚠ A fix's first face ends what the node teaches of its model: with
      * the faces in it, the bar of the next run without a fix was wrong.
      */
     private fun said(id: String, what: Said) {
+        // ⚠ Ended early has a row of its own in Info, with the step.
+        if (what is Said.Note && what.text != RunFacts.snapshot().parts.lastOrNull()?.finished?.split('/')?.takeIf { it.size == 2 }
+                ?.let { (at, of) -> text(R.string.run_finished_early, at.toIntOrNull() ?: 0, of.toIntOrNull() ?: 0) }
+        ) noted.getOrPut(id) { linkedSetOf() } += what.text.replace('\n', ' ')
         if (what !is Said.Part) return statusLine.said(what)
         val log = runLog
         val clock = android.os.SystemClock.elapsedRealtime()

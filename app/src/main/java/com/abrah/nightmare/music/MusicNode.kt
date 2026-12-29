@@ -1097,7 +1097,7 @@ object MusicNode : NodeType {
         reqFile.delete()
         scoreOut?.takeIf { it.length() > 0 }?.let { f ->
             say("the score YuE2 wrote (copy it into the node's Score to edit it and sing it again):")
-            RunFacts.keepPrivate(f.readText())
+            RunFacts.keepScore(f.readText())
             f.readLines().forEach { say("  $it") }
             f.delete()
         }

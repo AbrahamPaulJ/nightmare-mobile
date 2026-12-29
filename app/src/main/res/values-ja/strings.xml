@@ -103,6 +103,8 @@
 <string name="run_body_not_ready_pose">人物の体型を保てるのは既成のポーズだけです。標準の人形を使います</string>
 <string name="info_finished_early">途中で完成</string>
 <string name="info_finished_step">ステップ %1$d/%2$d</string>
+<string name="info_note">メモ</string>
+<string name="info_score">楽譜</string>
 <string name="info_words_added">プロンプトに追加</string>
 <string name="run_words_added">プロンプトに追加しました：%1$s</string>
 <string name="stop_run_title">この実行を停止しますか？</string>

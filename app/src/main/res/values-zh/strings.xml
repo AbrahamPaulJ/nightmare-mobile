@@ -90,6 +90,8 @@
     <string name="run_body_not_ready_pose">保持人物体型只适用于现成姿势：使用普通人形</string>
     <string name="info_finished_early">提前完成</string>
     <string name="info_finished_step">第 %1$d 步，共 %2$d 步</string>
+    <string name="info_note">说明</string>
+    <string name="info_score">乐谱</string>
     <string name="info_words_added">已加入提示词</string>
     <string name="run_words_added">已加入提示词：%1$s</string>
     <string name="stop_run_title">停止本次运行？</string>

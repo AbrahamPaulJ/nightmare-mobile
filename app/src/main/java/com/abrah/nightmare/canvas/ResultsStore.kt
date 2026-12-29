@@ -853,7 +853,7 @@ internal fun renamedSince(before: Graph, after: Graph): Map<String, String> {
  */
 internal fun <V> Map<String, V>.underNames(names: Map<String, String>): Map<String, V> {
     val marks = listOf(com.abrah.nightmare.HexMossKnobs::mark, com.abrah.nightmare.npu.WanParts::mark, com.abrah.nightmare.FinishNow::mark,
-        ::variationMark)
+        ::variationMark, ResultNotes::mark, ResultNotes::scoreMark)
         .flatMap { mark -> names.map { (old, new) -> mark(old) to mark(new) } }.toMap()
     return mapKeys { (k, _) -> names[k] ?: marks[k] ?: k }
 }

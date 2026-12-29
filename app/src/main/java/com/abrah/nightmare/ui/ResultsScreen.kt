@@ -1595,7 +1595,13 @@ fun ResultInfoDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.width(78.dp),
                         )
-                        Text(v, fontSize = 11.sp, lineHeight = 14.sp)
+                        // ⭐ A score is pages long and wanted whole, alone: its first lines, and Copy.
+                        if (k == stringResource(R.string.info_score)) {
+                            Text(v, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 6, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            androidx.compose.material3.IconButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(v)) }) {
+                                Icon(CopyIcon, contentDescription = stringResource(R.string.copy), modifier = Modifier.size(16.dp))
+                            }
+                        } else Text(v, fontSize = 11.sp, lineHeight = 14.sp)
                     }
                 }
             }

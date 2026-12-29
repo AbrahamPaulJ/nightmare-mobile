@@ -90,6 +90,8 @@
     <string name="run_body_not_ready_pose">телосложение сохраняется только с готовой позой: используется обычная фигура</string>
     <string name="info_finished_early">Завершено досрочно</string>
     <string name="info_finished_step">шаг %1$d из %2$d</string>
+    <string name="info_note">Заметка</string>
+    <string name="info_score">Партитура</string>
     <string name="info_words_added">Добавлено к промпту</string>
     <string name="run_words_added">добавлено к промпту: %1$s</string>
     <string name="stop_run_title">Остановить запуск?</string>
