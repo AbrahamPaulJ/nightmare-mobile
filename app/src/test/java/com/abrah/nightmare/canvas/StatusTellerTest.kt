@@ -80,6 +80,17 @@ class StatusTellerTest {
     }
 
     @Test
+    fun `an upscale from Results shows its count, and its end leaves the run's last line`() {
+        line.starts("Krea", one); line.done(4_000)
+        line.beside(listOf(Doing.Stage("Upscaling with Kandinsky", Job.UPSCALE)))
+        assertEquals("Upscaling with Kandinsky", line.now!!.text)
+        line.beside(listOf(Doing.Counted(3, 12, label = "Kandinsky", job = Job.UPSCALE)))
+        assertEquals("Kandinsky 3/12 · 25%", line.now!!.text)
+        line.beside(emptyList())
+        assertEquals("Done in 4.0s", line.now!!.text)
+    }
+
+    @Test
     fun `what a node says goes where its class belongs`() {
         line.starts("Krea", one); line.nodeStarts("n2", "Generate")
         line.said(Said.Stage("finding the pose"))

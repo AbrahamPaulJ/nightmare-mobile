@@ -102,6 +102,9 @@ class StatusTeller(
         }
     }
 
+    /** ⭐ Work that is no Run: an upscale or a repair from Results, a download. Told whole each time. */
+    fun beside(others: List<Doing>) = tell { copy(others = others) }
+
     fun closed() = tell { if (running) this else closed() }
 
     private fun loadOf(model: String?): Long = RunProgress.of(LOAD + model)?.totalMs ?: LOAD_MS

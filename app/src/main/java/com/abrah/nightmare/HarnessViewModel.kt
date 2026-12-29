@@ -12691,6 +12691,26 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     val statusLine = com.abrah.nightmare.canvas.StatusTeller({ getApplication() })
     val runStatus: com.abrah.nightmare.canvas.RunStatus? get() = statusLine.now
 
+    /** ⭐ What goes on that is not the canvas's Run, for the status line: an upscale or a repair by its own count, a download. */
+    private fun besideTheRun(): List<com.abrah.nightmare.canvas.Doing> {
+        val upscale = com.abrah.nightmare.canvas.Job.UPSCALE
+        val name = upscalingResult
+        val work = if (!busy) null else when (runLabel) {
+            "upscale", "upscale-batch", "ultrafix", POST_RUN -> {
+                val called = name ?: runLog.now.orEmpty()
+                (upscaleBatchProgress ?: progress)?.takeIf { it.second > 0 }
+                    ?.let { (n, of) -> com.abrah.nightmare.canvas.Doing.Counted(n, of, label = called, job = upscale) }
+                    ?: com.abrah.nightmare.canvas.Doing.Stage(text(R.string.upscale_with, called).removeSuffix("…"), upscale)
+            }
+            "face edit" -> com.abrah.nightmare.canvas.Doing.Stage(text(R.string.face_edit_working).removeSuffix("…"), upscale)
+            else -> null
+        }
+        val download = installing?.takeIf(::overNetwork)?.let { id ->
+            com.abrah.nightmare.canvas.Doing.Background(downloadLabel(id), installProgress?.takeIf { it.total > 0 }?.fraction)
+        }
+        return listOfNotNull(work, download)
+    }
+
     // ⭐ A long run's progress bar in the notification shade ([RunNotice], the user 2026-11-14), like a download's.
     // ⚠ A one-second tick rather than a hook in every place [runLog] changes: the elapsed time moves on its own, and
     // a step that takes a minute must still show the clock moving. One notify() a second at most; nothing measurable.
@@ -12700,7 +12720,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 kotlinx.coroutines.delay(1000)
                 val app = getApplication<Application>()
                 val log = runLog
-                if (log.running) statusLine.tick()
+                statusLine.beside(besideTheRun())
                 if (!log.running) { RunNotice.clear(app); continue }
                 val ms = android.os.SystemClock.elapsedRealtime() - log.startedAtMs
                 if (ms < RunNotice.SHOW_AFTER_MS) continue
@@ -13808,6 +13828,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         override fun image(bitmap: Bitmap) { this@HarnessViewModel.image = bitmap.asImageBitmap() }
         override fun progress(stepOfTotal: Pair<Int, Int>?) {
             this@HarnessViewModel.progress = stepOfTotal
+            if (runLabel != "canvas" && runLabel != "batch") statusLine.beside(besideTheRun())
         }
         override fun backend(state: BackendState) { this@HarnessViewModel.backend = state }
         override fun loading(model: String?, copied: Float?) = statusLine.loading(model, copied)
@@ -14428,6 +14449,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⚠ Review four: the question dies with its run. Left up when the run ended by itself, "Stop this run?"
                 // opened again over the NEXT run the moment it started, with nobody having pressed Cancel.
                 confirmCancel = false
+                statusLine.beside(besideTheRun())
                 refreshLoad()
                 val retry = label == "canvas" && retryAfterLearning && !cancelled
                 retryAfterLearning = false
