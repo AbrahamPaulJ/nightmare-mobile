@@ -416,9 +416,13 @@ data class Recipe(
             com.abrah.nightmare.HexAnima.wants(com.abrah.nightmare.ModelCatalog.byId(gen1Model), caps)
 
     /** ⭐ Open here through [gen2Model] alone, so only that model is offered it ([opensWith]). */
-    fun gen2RunsOn(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
-        gen2Model != null && caps.gen2 && !caps.supportsArch(minArch) &&
-            com.abrah.nightmare.ModelCatalog.byId(gen2Model)?.buildFor(caps) != null
+    fun gen2RunsOn(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean = gen2Chip(caps) && gen2Spec()?.buildFor(caps) != null
+
+    /** ⭐ The chip's half of [gen2RunsOn]: with too little RAM the flow is closed, and the RAM is the reason ([flowRefusal]). */
+    fun gen2Chip(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
+        caps.gen2 && !caps.supportsArch(minArch) && gen2Spec()?.builds?.any { it.gen2RunsOn(caps) } == true
+
+    fun gen2Spec(): com.abrah.nightmare.ModelSpec? = gen2Model?.let { com.abrah.nightmare.ModelCatalog.byId(it) }
 
     /**
      * ⚠⚠⚠ **An UNKNOWN chip is offered the flow.** Gating on

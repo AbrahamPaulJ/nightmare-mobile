@@ -182,6 +182,10 @@ object ModelCatalog {
     fun gen2EditMaxPixels(modelId: String, caps: DeviceProbe.Caps = DeviceProbe.caps()): Int? =
         if (caps.gen2 && modelId == "fibo2_edit_turbo") 1024 * 1024 else null
 
+    /** ⭐ [gen2EditMaxPixels] for [node] as it is wired: null while it reads no picture. An area, not a side: memory grows with the pixels. */
+    fun editMaxPixels(node: Node): Int? = gen2EditMaxPixels(node.params["model"].orEmpty())
+        ?.takeIf { node.type in INPAINT_TYPES || (listOf("image", "reference") + SdSampler.EXTRA_REFS).any { node.inputs[it] != null } }
+
     /** ⭐ Does [w]x[h] fit [family]'s area ([ditMaxPixels])? */
     fun ditAreaFits(family: Family?, w: Int, h: Int): Boolean = ditMaxPixels(family)?.let { w.toLong() * h <= it } ?: true
 
@@ -267,7 +271,9 @@ object ModelCatalog {
     /** ⚠ The most [ditFit] may grow a node's area: a new picture or ratio changes the shape, not the cost. */
     const val DIT_FIT_MAX_GROW = 1.25
 
-    fun ditFit(aspect: Float, around: Res): Res {
+    // ⭐ [most]: an area it never passes, however large [around] is ([gen2EditMaxPixels]): from 1024x1024 a 4:3 photo is 1280x960
+    // without one and 1024x768 with 1024x1024, so a photo never sets a size that Run refuses.
+    fun ditFit(aspect: Float, around: Res, most: Int? = null): Res {
         if (!aspect.isFinite() || aspect <= 0f) return around
         val want = kotlin.math.ln(aspect.toDouble())
         val area = (around.width.toDouble() * around.height).coerceAtLeast(1.0)
@@ -281,7 +287,7 @@ object ModelCatalog {
         // user's report 2026-10-23, "i definitely used smaller resolutions"). A picture changes the SHAPE; the
         // size stays the person's. 1.25 keeps the aspect picker's 4:3 at 1280x960 and 3:2 at 1344x896 from 1024².
         val candidates = grid.map { w -> Res(w, ditSnap((w / aspect).toInt())) }
-            .let { all -> all.filter { it.width.toDouble() * it.height <= area * DIT_FIT_MAX_GROW }.ifEmpty { all } }
+            .let { all -> all.filter { it.width.toDouble() * it.height <= minOf(area * DIT_FIT_MAX_GROW, most?.toDouble() ?: Double.MAX_VALUE) }.ifEmpty { all } }
         // ⚠ Log ratio, matching `HarnessViewModel.autoFraming`'s `far`: it makes
         // 2:3 and 3:2 equally far from 1:1, which a plain difference does not.
         fun err(r: Res) = kotlin.math.abs(kotlin.math.ln(r.width.toDouble() / r.height) - want)

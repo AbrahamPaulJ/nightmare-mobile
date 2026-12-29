@@ -4,6 +4,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.canvas.RECIPES
 import com.abrah.nightmare.canvas.Refusal
 import com.abrah.nightmare.canvas.opensWith
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.cancel
 import com.abrah.nightmare.ui.GEN2_LABEL
 import com.abrah.nightmare.ui.ModelRow
 import com.abrah.nightmare.ui.cardLine
@@ -151,5 +153,62 @@ class Gen2KreaFiboTest {
         assertEquals("Klein is not said to edit there", R.string.rec_what_quick, Recommended.whatOf(Recommended.Pick(Recommended.Role.EDIT, klein), gen2))
         for (c in otherV73 + caps("SM8550", gb = 7)) assertFalse(c.soc, edit.runsOnDevice(c))
         for (id in listOf("txt2img", "img2img")) assertTrue(id, RECIPES.first { it.id == id }.opensWith(krea, gen2))
+    }
+
+    /** ⚠⚠ A 4:3 photo set 1280x960 by itself and Run refused it. Every photo's own shape stays under the limit, and it runs. */
+    @Test
+    fun aPhotoDroppedIntoImageEditThereSetsASizeThatRuns() {
+        for ((w, h) in listOf(400 to 300, 300 to 400, 300 to 200, 250 to 200, 160 to 90, 90 to 195, 200 to 200)) {
+            val r = sizeFor(gen2, w, h)
+            assertTrue("$w:$h gives $r", r.width.toLong() * r.height <= 1024 * 1024)
+            assertEquals("the photo's shape", w.toDouble() / h, r.width.toDouble() / r.height, 0.06 * w / h)
+            assertNull("$w:$h runs at $r", ran(SdSampler.FIBO2.name, fibo.id, "image", r.width, r.height))
+        }
+        assertEquals(Res(1024, 768), sizeFor(gen2, 400, 300))
+        assertEquals("control: no limit on the 8 Gen 3", Res(1280, 960), sizeFor(caps("SM8650", 75), 400, 300))
+    }
+
+    /** The size the sampler has once a [w]x[h] photo was picked in a fresh Image edit with Fibo on [c]. */
+    private fun sizeFor(c: DeviceProbe.Caps, w: Int, h: Int): Res {
+        DeviceProbe.measuredForTest(c)
+        val photo = tmp.newFile().apply { writeBytes(ditSolidPng(w, h, 0xFF3366AA.toInt())) }
+        val vm = HarnessViewModel(ApplicationProvider.getApplicationContext<android.app.Application>())
+        try {
+            vm.openRecipe(edit)
+            fun node() = vm.canvas.workflow.graph.nodes.single { it.type in IMAGE_SAMPLER_TYPES }
+            vm.editCanvas { it.setParam(node().id, "model", fibo.id) }
+            vm.editCanvas { it.setParam(node().inputs.getValue("image").node, "uri", photo.path) }
+            val end = System.nanoTime() + 15_000_000_000L
+            while (vm.pendingAutoFrame.isNotEmpty()) {
+                assertTrue("the photo was never read", System.nanoTime() < end)
+                org.robolectric.shadows.ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)
+                Thread.sleep(5)
+            }
+            return Res(node().params.getValue("width").toInt(), node().params.getValue("height").toInt())
+        } finally { vm.viewModelScope.cancel() }
+    }
+
+    /** ⭐ The Shape list of the node's own sheet keeps to it as well, where the node reads a picture. */
+    @Test
+    fun theLimitHoldsForANodeThatReadsAPicture() {
+        DeviceProbe.measuredForTest(gen2)
+        fun node(type: String, model: String, port: String?) =
+            Node("s", type, mapOf("model" to model), port?.let { mapOf(it to Source("photo")) } ?: emptyMap())
+        assertEquals(1024 * 1024, ModelCatalog.editMaxPixels(node(SdSampler.FIBO2.name, fibo.id, "image")))
+        assertEquals(1024 * 1024, ModelCatalog.editMaxPixels(node(SdSampler.FIBO2.name, fibo.id, "reference")))
+        assertEquals(1024 * 1024, ModelCatalog.editMaxPixels(node(SdSampler.FIBO2_INPAINT.name, fibo.id, null)))
+        assertNull("from a prompt", ModelCatalog.editMaxPixels(node(SdSampler.FIBO2.name, fibo.id, null)))
+        assertNull("Krea", ModelCatalog.editMaxPixels(node(SdSampler.KREA2.name, krea.id, "image")))
+        assertEquals("a size typed larger comes back under it", Res(1024, 768), ModelCatalog.ditFit(4f / 3f, Res(2048, 1536), 1024 * 1024))
+    }
+
+    /** ⚠ An 8 Gen 2 with 8 GB was told the chip is too old, under a text that says the 8 Gen 2 can. */
+    @Test
+    fun withTooLittleRamTheFlowSaysTheRam() {
+        val eight = caps("SM8550", gb = 7)
+        assertFalse(edit.runsOnDevice(eight))
+        assertEquals(com.abrah.nightmare.canvas.Refusal(R.string.needs_ram_gb, listOf(12)), com.abrah.nightmare.canvas.flowRefusal(edit, eight, eight.soc))
+        assertEquals(GEN2_LABEL, flowChipLabel(edit, eight))
+        for (c in otherV73) assertEquals(c.soc, R.string.flow_unsupported, com.abrah.nightmare.canvas.flowRefusal(edit, c, c.soc).res)
     }
 }

@@ -8249,7 +8249,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 node.params["height"]?.toIntOrNull() ?: spec.native.height,
             )
             // ⭐ MiniMax H3 Image edits no smaller than [H3ImageEdit.MIN_PIXELS], so the sheet shows that size from the start.
-            val best = if (!H3ImageEdit.edits(node)) ModelCatalog.ditFit(photoAspect, cur) else
+            val best = if (!H3ImageEdit.edits(node)) ModelCatalog.ditFit(photoAspect, cur, ModelCatalog.gen2EditMaxPixels(spec.id)) else
                 ModelCatalog.ditFit(photoAspect, H3ImageEdit.canvas(cur.width, cur.height)).let { H3ImageEdit.canvas(it.width, it.height) }
             out["width"] = best.width.toString()
             out["height"] = best.height.toString()
