@@ -729,4 +729,61 @@ class AgentCanvasTest {
         }
         assertTrue(call("new_flow", """{"flow":"img2img"}""").ok)
     }
+
+    private fun hit(vararg versions: com.abrah.nightmare.LoraSources.Version) = com.abrah.nightmare.LoraSources.Hit(
+        com.abrah.nightmare.LoraSources.Source.CIVITAI, "77", "Ink", null, null, 0, false, versions.toList(), "https://example.com",
+    )
+
+    private fun named(id: String, name: String) = version(1).copy(id = id, name = name)
+
+    /** ⭐ A model sends a version's name where its id belongs: one match is taken, and a refusal gives the ids. */
+    @Test
+    fun aLoraVersionIsFoundByItsIdOrItsOnlyName() {
+        val h = hit(named("300", "v2.0"), named("200", "v1.0"), named("100", "v1.0 lite"))
+        assertEquals("the newest", "300", tools.versionOf(h, null).id)
+        assertEquals("200", tools.versionOf(h, "200").id)
+        assertEquals("200", tools.versionOf(h, "V1.0").id)
+        fun said(h: com.abrah.nightmare.LoraSources.Hit, want: String?) =
+            runCatching { tools.versionOf(h, want) }.exceptionOrNull()?.message ?: error("$want was taken")
+        said(h, "v3").let { assertTrue(it, "id from search_loras" in it && "300 (v2.0), 200 (v1.0), 100 (v1.0 lite)" in it) }
+        said(hit(named("2", "v1"), named("1", "v1")), "v1").let { assertTrue("two have the name: $it", "2 (v1), 1 (v1)" in it) }
+        said(hit(named("2", "v2"), named("1", "v1").copy(file = null)), "v1").let { assertTrue(it, "version 1 (v1)" in it && "2 (v2)" in it) }
+        said(hit(named("1", "v1").copy(file = null)), null).let { assertTrue(it, "no .safetensors file" in it) }
+    }
+
+    /** ⭐ Set, then downloaded, then run works, so a LoRA the phone lacks is taken, and the answer says it is missing. */
+    @Test
+    fun aLoraThePhoneLacksIsSetAndSaid() {
+        val id = samplerOf(com.abrah.nightmare.Family.ANIMA_DIT)
+        fun set(loras: String): String {
+            val r = call("set_params", """{"loras":"$loras"}""")
+            assertTrue(r.json.toString(), r.ok)
+            assertEquals(loras, vm.canvas.workflow.graph.byId.getValue(id).params["loras"])
+            return r.json.optString("note")
+        }
+        val dir = com.abrah.nightmare.BackendProcess.lorasDir(app).apply { mkdirs() }
+        java.io.File(dir, "here.safetensors").writeText("x")
+        assertEquals("", set("here.safetensors@0.8"))
+        set("here.safetensors, gone.safetensors@0.5").let {
+            assertTrue(it, "\"gone.safetensors\": not on the phone yet" in it && "ownload_lora" in it && "here" !in it)
+        }
+        assertFalse("said once, not at every later call", call("set_params", """{"steps":9}""").json.has("note"))
+        val model = com.abrah.nightmare.ModelCatalog.all.first { it.family == com.abrah.nightmare.Family.ANIMA_DIT }.id
+        set(model).let { assertTrue(it, "\"$model\": a checkpoint, not a LoRA" in it && "not on the phone" !in it) }
+    }
+
+    /** ⭐ "no node" did not say that the flow has no image node; and the text's example is no key a model can copy by mistake. */
+    @Test
+    fun aPictureForNoImageNodeNamesTheOnesThereAre() {
+        attached["attachment:1"] = "unused"
+        val args = """{"input_images":{"imageNodeId":"attachment:1"}}"""
+        opened("txt2img")
+        refusedSet(args).let { assertTrue(it, "has no image node" in it && "img2img" in it && "txt2img" !in it) }
+        opened("img2img")
+        val image = vm.canvas.workflow.graph.nodes.single { it.type == "core.image" }.id
+        refusedSet(args).let { assertTrue(it, "image nodes: \"$image\"" in it) }
+        val prompt = vm.canvas.workflow.graph.nodes.first { it.type == "core.prompt" }.id
+        refusedSet("""{"input_images":{"$prompt":"attachment:1"}}""").let { assertTrue(it, "image nodes: \"$image\"" in it) }
+        assertFalse("imageNodeId" in tools.specs.toString())
+    }
 }
