@@ -80,7 +80,7 @@ class DownloadKeepsGoingTest {
     private val got = AtomicLong()
 
     /** Where each request's Range started, in the order they arrived; -1 for a request with none. */
-    private val asked = java.util.concurrent.CopyOnWriteArrayList<Long>()
+    @Volatile private var asked = java.util.concurrent.CopyOnWriteArrayList<Long>()
 
     /** Every pause the downloader asked for, in ms, added up. */
     private val napped = AtomicLong()
@@ -94,16 +94,27 @@ class DownloadKeepsGoingTest {
     fun up() {
         ModelInstaller.coldForTest()
         ModelInstaller.nap = { napped.addAndGet(it) }
-        server = ServerSocket(0, 64, java.net.InetAddress.getLoopbackAddress())
+        open()
+    }
+
+    /**
+     * A server with an empty list of requests. ⚠ For the download after one whose ranges were ended together: their last requests are
+     * still on their way then, and a busy PC noted them only after the list was emptied, as if the next download had asked twice.
+     */
+    private fun open() {
+        val own = ServerSocket(0, 64, java.net.InetAddress.getLoopbackAddress())
+        val log = java.util.concurrent.CopyOnWriteArrayList<Long>()
+        server = own
+        asked = log
         Thread {
-            while (!server.isClosed) {
-                val s = runCatching { server.accept() }.getOrNull() ?: break
-                Thread { serve(s) }.apply { isDaemon = true }.start()
+            while (!own.isClosed) {
+                val s = runCatching { own.accept() }.getOrNull() ?: break
+                Thread { serve(s, log) }.apply { isDaemon = true }.start()
             }
         }.apply { isDaemon = true }.start()
     }
 
-    private fun serve(s: java.net.Socket) {
+    private fun serve(s: java.net.Socket, log: MutableList<Long>) {
         s.use {
             val reader = s.getInputStream().bufferedReader(Charsets.ISO_8859_1)
             reader.readLine() ?: return
@@ -114,7 +125,7 @@ class DownloadKeepsGoingTest {
                 if (line.startsWith("Range:", ignoreCase = true)) range = line.substringAfter(':').trim()
             }
             val start = range?.removePrefix("bytes=")?.substringBefore('-')?.toLong()
-            asked.add(start ?: -1L)
+            log.add(start ?: -1L)
             val r = reply(Ask(asks.incrementAndGet(), start))
             val out = s.getOutputStream()
             // ⚠ A client that has its answer (a refusal, a cancel) hangs up while the body is still being written.
@@ -414,7 +425,8 @@ class DownloadKeepsGoingTest {
         assertTrue("the range that gave up had its 600 KB: $claimed", claimed.sum() >= 600_000L)
 
         reply = { Reply.Bytes() }
-        asked.clear()
+        server.close()
+        open()
         assertNull(fetch(d))
         assertArrayEquals(body, d.readBytes())
         assertEquals("each range asked for its rest", List(4) { starts[it] + claimed[it] }, asked.sorted())

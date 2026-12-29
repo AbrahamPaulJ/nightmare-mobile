@@ -52,8 +52,9 @@ else:
     lines.append("- **%d tests, %d failed, %d skipped** in %d classes (%.0f s of test time)." % (
         tests, failed, skipped, len(reports), seconds))
 # Roborazzi's own count of the goldens it compared (verifyRoborazzi writes it; a plain test task writes none).
-rz = "app/build/test-results/roborazzi/results-summary.json"
-if os.path.exists(rz):
+# ⚠ In a folder of the variant's name since the Roborazzi of 1.6.492.
+rz = next(iter(glob.glob("app/build/test-results/roborazzi/**/results-summary.json", recursive=True)), None)
+if rz:
     import json
     try:
         z = json.load(open(rz, encoding="utf-8")).get("summary", {})
