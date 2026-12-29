@@ -2,11 +2,14 @@ package com.abrah.nightmare.canvas
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertIsSelected
@@ -225,5 +228,73 @@ class ComparePictureTest {
         org.junit.Assert.assertEquals(
             "inside the photo, as before", rect(25, 25, 75, 75) to rect(0, 0, 400, 400), beforePart(CropRect(0.25f, 0.25f, 0.5f, 0.5f), 100, 100, dst))
         org.junit.Assert.assertNull(beforePart(CropRect(1.2f, 0f, 0.5f, 1f), 100, 100, dst))
+    }
+
+    /**
+     * ⭐⭐ On a node's page, which a sideways swipe turns (the user, 2026-12-30: the slider and the pages fought): by the line the finger
+     * is the slider's, at either edge; on the rest of the picture a sideways drag still moves it; under the picture it turns the page.
+     */
+    @Test
+    fun theSliderHasTheFingerOnThePictureAndAroundItsHandle() {
+        var page = -1
+        val scroll = androidx.compose.foundation.ScrollState(0)
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                Surface {
+                    com.abrah.nightmare.ui.SwipeTabs(listOf("a", "b", "c"), initialPage = 1, onPage = { page = it }) { n ->
+                        androidx.compose.foundation.layout.Column(Modifier.verticalScroll(scroll)) {
+                            if (n == 1) ComparePicture(
+                                after = solid(android.graphics.Color.rgb(40, 160, 90)),
+                                with = CompareWith(solid(android.graphics.Color.rgb(40, 90, 200)), CropRect(0f, 0f, 1f, 1f), choice = true),
+                                contentDescription = "output", box = Modifier.padding(12.dp).heightIn(max = 360.dp), onClick = { opened++ },
+                            )
+                            androidx.compose.foundation.layout.Spacer(Modifier.height(1400.dp))
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        fun shown(p: Int) = text(com.abrah.nightmare.R.string.compare_handle_state, p)
+        // A finger's own pace: small moves, a frame apart, and none of it a hold.
+        fun pull(from: androidx.compose.ui.geometry.Offset, dx: Float, dy: Float = 0f) {
+            rule.onRoot().performTouchInput {
+                down(from)
+                repeat(30) { moveBy(androidx.compose.ui.geometry.Offset(dx / 30f, dy / 30f), 10) }
+                up()
+            }
+            rule.waitForIdle()
+        }
+        fun circle() = handle().fetchSemanticsNode().boundsInRoot.center
+        val off = androidx.compose.ui.geometry.Offset(0f, 100f * rule.density.density)
+        val picture = rule.onNodeWithContentDescription("output").fetchSemanticsNode().boundsInRoot
+
+        org.junit.Assert.assertEquals("at rest, at the far right", shown(0), state())
+        pull(circle(), -2 * picture.width)
+        org.junit.Assert.assertEquals("from the circle to the far left", shown(100), state())
+        org.junit.Assert.assertEquals("the page stays", 1, page)
+        pull(circle(), 2 * picture.width)
+        org.junit.Assert.assertEquals("and back from the left edge", shown(0), state())
+        org.junit.Assert.assertEquals(1, page)
+        // By the line, far under the circle, and with the finger wandering down as it goes.
+        pull(circle() + off, -picture.width / 2f, dy = 150f)
+        org.junit.Assert.assertNotEquals(shown(0), state())
+        org.junit.Assert.assertEquals(1, page)
+        org.junit.Assert.assertEquals("the page does not scroll along", 0, scroll.value)
+        org.junit.Assert.assertEquals("nothing opened", 0, opened)
+
+        pull(circle(), 2 * picture.width)
+        pull(picture.center, 0f, dy = -300f)
+        org.junit.Assert.assertTrue("up from the middle scrolls", scroll.value > 0)
+        rule.runOnIdle { scroll.dispatchRawDelta(-10000f) }
+        rule.waitForIdle()
+        rule.onRoot().performTouchInput { click(picture.center) }
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals("a tap opens it", 1, opened)
+        pull(picture.center, -picture.width / 2f)
+        org.junit.Assert.assertNotEquals("sideways from the middle moves the slider", shown(0), state())
+        org.junit.Assert.assertEquals("and the page stays", 1, page)
+        pull(androidx.compose.ui.geometry.Offset(picture.center.x, picture.bottom + off.y), -picture.width)
+        org.junit.Assert.assertEquals("under the picture it turns the page", 2, page)
     }
 }
