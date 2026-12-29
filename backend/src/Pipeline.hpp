@@ -96,6 +96,12 @@ struct GenerationRequest {
   // it acts for.
   std::vector<uint8_t> dit_control_rgb;
   float control_end = 0.5f;
+  // nightmare (062): Anima's two small nets (NM_ANIMA_LLLITE, engine interface 114). control_image is then the picture of a body and
+  // starts after control_start of the steps. scene_strength over 0: the hole of the mask is drawn to fit the start image around it.
+  float control_start = 0.0f;
+  float scene_strength = 0.0f;
+  float scene_start = 0.0f;
+  float scene_end = 1.0f;
 
   // LoRA adapters, applied by the engine for this generation only. Empty for
   // every family but the DiT ones.
@@ -296,6 +302,8 @@ class Pipeline {
   virtual bool supportsReferenceEditing() const { return false; }
   // nightmare: whether /generate takes a depth picture (dit_control_rgb).
   virtual bool supportsDepthControl() const { return false; }
+  // nightmare (062): whether that picture is one of a body, and scene_strength may be asked for.
+  virtual bool supportsScene() const { return false; }
   // nightmare: ends the picture being drawn after the step that runs now and keeps it (PipelineDit). Called without the
   // generation mutex, which the drawing holds.
   virtual bool finishNow() { return false; }

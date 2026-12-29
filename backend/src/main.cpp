@@ -1162,7 +1162,7 @@ static void registerOpEndpoints(httplib::Server &svr, Pipeline *pipeline) {
           json, pipeline->isSdxl(), pipeline->isAnima(),
           pipeline->isControlNet(), pipeline->supportsImg2Img(),
           pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix(),
-          pipeline->supportsDepthControl());
+          pipeline->supportsDepthControl(), pipeline->supportsScene());
 
       const auto t0 = std::chrono::steady_clock::now();
       Conditioning cond;
@@ -1286,7 +1286,7 @@ static void registerOpEndpoints(httplib::Server &svr, Pipeline *pipeline) {
           json, pipeline->isSdxl(), pipeline->isAnima(),
           pipeline->isControlNet(), pipeline->supportsImg2Img(),
           pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix(),
-          pipeline->supportsDepthControl()));
+          pipeline->supportsDepthControl(), pipeline->supportsScene()));
 
       // ⭐ A conditioning handed in by the graph: `encode_text` as a wire.
       //
@@ -1817,7 +1817,7 @@ static void registerGenerateEndpoint(httplib::Server &svr, Pipeline *pipeline) {
           json, pipeline->isSdxl(), pipeline->isAnima(),
           pipeline->isControlNet(), pipeline->supportsImg2Img(),
           pipeline->supportsReferenceEditing(), pipeline->supportsUltrafix(),
-          pipeline->supportsDepthControl()));
+          pipeline->supportsDepthControl(), pipeline->supportsScene()));
 
       std::cout << "Req Rcvd: P:" << req->prompt
                 << " NP:" << req->negative_prompt << " S:" << req->steps
