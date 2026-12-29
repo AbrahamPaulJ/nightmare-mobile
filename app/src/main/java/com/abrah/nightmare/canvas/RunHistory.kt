@@ -17,6 +17,8 @@ class RunHistory(private val now: () -> Long = System::currentTimeMillis) {
     private val lines = ArrayDeque<Line>()
     /** ⚠ By run: a prompt changed since is still in an older run's lines. */
     private val texts = LinkedHashSet<String>()
+    /** The canvas forgot its run ([forget]): the lines stay for a report. */
+    private var forgotten = false
 
     @Synchronized
     fun say(text: String, bad: Boolean = false, who: String? = null) {
@@ -31,13 +33,14 @@ class RunHistory(private val now: () -> Long = System::currentTimeMillis) {
     fun node(who: String, text: String, bad: Boolean = false) {
         val last = lines.lastOrNull()
         if (last != null && last.who == null && !last.starts && last.text.trim().removePrefix("⚠ ") == text.trim()) {
-            lines[lines.size - 1] = last.copy(who = who, text = text.trim(), bad = bad || last.bad)
-        } else say(text.trim(), bad, who)
+            lines[lines.size - 1] = last.copy(who = who, text = text, bad = bad)
+        } else say(text, bad, who)
     }
 
     /** ⭐ A run begins (or a batch's next picture); [private]: the texts a person wrote in it. */
     @Synchronized
     fun starts(private: Collection<String>) {
+        forgotten = false
         texts += private
         while (texts.size > MAX_TEXTS) texts.remove(texts.first())
         lines.addLast(Line(now(), "run started", starts = true))
@@ -50,8 +53,12 @@ class RunHistory(private val now: () -> Long = System::currentTimeMillis) {
         return if (from >= 0) lines.drop(from) else lines.takeLast(recent)
     }
 
+    /** The last run is no longer this canvas's (another flow or model). */
+    @Synchronized
+    fun forget() { forgotten = true }
+
     /** ⭐ What the nodes of the last run said, for the Chat ([com.abrah.nightmare.agent.CanvasHost.lastRun]). */
-    fun nodeLines(): List<String> = run().filter { it.who != null }.map { (if (it.bad) "⚠ " else "") + "${it.who}: ${it.text}" }
+    fun nodeLines(): List<String> = if (forgotten) emptyList() else run().filter { it.who != null }.map { (if (it.bad) "⚠ " else "") + "${it.who}: ${it.text}" }
 
     @Synchronized
     fun privateTexts(): List<String> = texts.toList()

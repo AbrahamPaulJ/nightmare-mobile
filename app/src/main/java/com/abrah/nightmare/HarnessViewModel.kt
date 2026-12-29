@@ -12885,14 +12885,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ A node's own line into the live log: Run and a sweep both. ⚠ Trimmed: the log sets its own indent. */
     private fun noteLog(id: String, text: String) {
-        history.node(logName(id), text)
+        history.node(logName(id), text.trim())
         runLog = runLog.copy(
             lines = runLog.lines + com.abrah.nightmare.canvas.RunLine(logName(id), text.trim()),
             now = logName(id),
         )
     }
 
-    fun clearRunLog() { runLog = com.abrah.nightmare.canvas.RunLogState(); statusLine.closed() }
+    fun clearRunLog() { runLog = com.abrah.nightmare.canvas.RunLogState(); history.forget(); statusLine.closed() }
 
     /**
      * ⭐ Node [id]'s canvas preview from its value: the picture's id and aspect, so the node is laid

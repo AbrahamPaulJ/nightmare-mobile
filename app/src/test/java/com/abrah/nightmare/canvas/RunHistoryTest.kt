@@ -36,6 +36,19 @@ class RunHistoryTest {
         assertEquals(listOf("Generate: LoRA x is not installed", "⚠ Output: failed: no space"), log.nodeLines())
     }
 
+    /** ⚠ Byte for byte: this text goes to a chat provider. */
+    @Test
+    fun `the Chat's text is the old one, letter for letter`() {
+        val said = listOf(RunLine("Generate", "finding the pose"), RunLine("Generate", "ran 24.1s  seed 7 \u00b7 8st "), RunLine("Output", "failed: x", bad = true))
+        log.starts(emptyList())
+        for (l in said) { log.say("  ${l.text}"); log.say("app line"); log.node(l.id, l.text, l.bad) }
+        for (l in said) { log.say("  ${l.text}"); log.node(l.id, l.text, l.bad) }
+        assertEquals((said + said).map { (if (it.bad) "⚠ " else "") + "${it.id}: ${it.text}" }, log.nodeLines())
+        log.forget()
+        assertEquals("a canvas that forgot its run has none", emptyList<String>(), log.nodeLines())
+        assertTrue("a report still has it", log.run().size > 6)
+    }
+
     @Test
     fun `a run is whole however long, and without one the newest lines`() {
         for (i in 1..200) log.say("line $i")
