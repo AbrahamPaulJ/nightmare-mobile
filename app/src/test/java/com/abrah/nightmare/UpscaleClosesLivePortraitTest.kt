@@ -27,14 +27,28 @@ class UpscaleClosesLivePortraitTest {
 
     @Test
     fun atWorkItIsRefusedWithASentence() {
+        val wait = UpscaleNode.portraitWaitMs
+        UpscaleNode.portraitWaitMs = 300
         LivePortrait.idle.begin()
         try {
             assertEquals(busy, upscale())
             assertFalse("a render that is under way goes on", upscale(quick = true) == busy)
         } finally {
             LivePortrait.idle.end()
+            UpscaleNode.portraitWaitMs = wait
         }
         assertTrue(upscale().let { it != busy && "none_such" in it })
+    }
+
+    /** ⭐ A face edit made while a long render ends: its upscale waits for it, and the render is kept. */
+    @Test
+    fun aMomentOfWorkIsWaitedFor() {
+        LivePortrait.idle.begin()
+        val edit = Thread { Thread.sleep(500); LivePortrait.idle.end() }.apply { start() }
+        val said = upscale()
+        assertFalse("it was still at work", LivePortrait.atWork)
+        assertTrue(said, said != busy && "none_such" in said)
+        edit.join()
     }
 
     /** ⚠ Read from the code: no test opens the NPU's graphs. Every upscale goes through this one function. */
