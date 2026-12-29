@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -19,6 +20,14 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.swipe
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -72,12 +81,26 @@ class SidewaysTest {
         rule.waitForIdle()
     }
 
-    private fun viewer(w: Int, h: Int) = show {
-        val pic = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(PINK) }.asImageBitmap()
+    /** A pink picture with its page's number as the colour of its middle ([pageShown]). */
+    private fun marked(w: Int, h: Int, n: Int) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+        eraseColor(PINK)
+        Canvas(this).drawRect(w / 2f - 60, h / 2f - 60, w / 2f + 60, h / 2f + 60, android.graphics.Paint().apply { color = android.graphics.Color.rgb(0, 20 * n + 20, 0) })
+    }.asImageBitmap()
+
+    private fun pageShown(): Int {
+        val at = picture().center
+        val v = rule.activity.window.decorView
+        val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { v.draw(Canvas(b)) }
+        return (android.graphics.Color.green(b.getPixel(at.x.toInt(), at.y.toInt())) - 10) / 20
+    }
+
+    private fun viewer(w: Int, h: Int, pages: Int = 9) = show {
+        val pics = List(9) { marked(w, h, it) }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             ResultViewer(
-                items = List(9) { Result(id = "r$it", savedAt = 0L, seed = "893515264", model = "m", prompt = "p", width = w, height = h) },
-                startIndex = 4, imageFor = { pic }, detailsFor = { emptyList() }, onDismiss = {}, onOpenFlow = {}, onDelete = {},
+                items = List(pages) { Result(id = "r$it", savedAt = 0L, seed = "893515264", model = "m", prompt = "p", width = w, height = h) },
+                startIndex = pages / 2, imageFor = { pics[it.drop(1).toInt()] }, detailsFor = { emptyList() }, onDismiss = { closed++ }, onOpenFlow = {}, onDelete = {},
                 onToggleFavourite = {}, onSendTo = {}, onUpscale = { _, _, _ -> }, onEditFace = { _, _ -> },
             )
         }
@@ -168,6 +191,131 @@ class SidewaysTest {
         val field = rule.onNodeWithText("a cat on grass", substring = true).assertIsDisplayed().fetchSemanticsNode()
         val run = rule.onNode(hasClickAction() and androidx.compose.ui.test.hasText(text(R.string.run))).fetchSemanticsNode()
         assertTrue("the prompt at ${field.boundsInRoot}, Run at ${run.boundsInRoot}", run.boundsInRoot.top - field.positionInRoot.y > 64f)
+    }
+
+    private var closed = 0
+
+    /** The canvas's own viewer, two pictures of one node. */
+    private fun canvasViewer(many: Boolean = true) = show {
+        val pics = List(3) { marked(1512, 648, it) }
+        FullscreenImage(pics[1], onDismiss = { closed++ }, onSave = {}, onShare = {}, seed = "893515264", pages = if (many) pics else emptyList(), pageIndex = if (many) 1 else 0)
+    }
+
+    private fun touch(block: androidx.compose.ui.test.TouchInjectionScope.() -> Unit) {
+        rule.onRoot().performTouchInput(block)
+        rule.mainClock.advanceTimeBy(600)
+        rule.waitForIdle()
+    }
+
+    private fun zoomOut(at: Offset) = touch { doubleClick(at) }
+
+    /**
+     * ⭐ Every gesture of a viewer from [at], where nothing is drawn: a pinch zooms and a double tap ends it, a swipe
+     * turns the page and so does a tap (at 1x the two edges are the pages').
+     */
+    private fun answers(where: String, at: Offset) {
+        val rest = picture()
+        touch { pinch(at - Offset(0f, 8f), at - Offset(0f, 30f), at + Offset(0f, 8f), at + Offset(0f, 30f)) }
+        assertTrue("$where: a pinch at $at", picture() != rest)
+        zoomOut(at)
+        val was = pageShown()
+        val left = at.x < 445f
+        touch { swipe(at, at + Offset(if (left) 400f else -400f, 0f), 120) }
+        val turned = pageShown()
+        assertEquals("$where: a swipe from $at", was + (if (left) -1 else 1), turned)
+        touch { swipe(Offset(445f, 200f), Offset(if (left) 45f else 845f, 200f), 120) }
+        assertEquals("$where: and back again", was, pageShown())
+        touch { click(at) }
+        assertEquals("$where: a tap at $at", was + (if (left) -1 else 1), pageShown())
+        touch { click(Offset(if (left) 700f else 190f, 200f)) }
+        assertEquals("$where: and back by a tap", was, pageShown())
+        assertEquals("$where: nothing closed it", 0, closed)
+    }
+
+    private fun everywhere() {
+        rule.waitForIdle()
+        val info = rule.onNodeWithTag("viewer-info").fetchSemanticsNode().boundsInRoot
+        val eye = rule.onNodeWithContentDescription(text(R.string.viewer_hide_buttons)).fetchSemanticsNode().boundsInRoot
+        val grid = rule.onNodeWithTag("viewer-actions").fetchSemanticsNode().boundsInRoot
+        assertTrue("the strip has an empty part: $info, $eye", eye.top - info.bottom > 100f)
+        val strip = Offset(info.center.x, (info.bottom + eye.top) / 2f)
+        answers("the information's strip", strip)
+        answers("above the actions", Offset(grid.center.x, grid.top / 2f + 16f))
+        answers("below the actions", Offset(grid.center.x, (grid.bottom + 411f) / 2f))
+        // ⭐ …and with the eye pressed the whole of both columns is the picture's.
+        rule.onNodeWithContentDescription(text(R.string.viewer_hide_buttons)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("viewer-info").assertDoesNotExist()
+        answers("hidden, where the pills were", info.center)
+        answers("hidden, the strip", strip)
+        answers("hidden, where the actions were", grid.center)
+    }
+
+    /** ⭐ (the second reader, 2026-12-29) The empty parts of both columns took every touch: no tap, swipe, double tap or pinch there. */
+    @Test
+    fun theEmptyPartsAnswerInResults() {
+        viewer(1512, 648)
+        everywhere()
+    }
+
+    @Test
+    fun theEmptyPartsAnswerOnTheCanvas() {
+        canvasViewer()
+        everywhere()
+    }
+
+    /** ⭐ …and with one picture, where the edges turn nothing: a double tap zooms there, a tap closes. */
+    private fun alone() {
+        rule.waitForIdle()
+        val at = rule.onNodeWithContentDescription(text(R.string.viewer_hide_buttons)).fetchSemanticsNode().boundsInRoot.let { Offset(it.center.x, it.top - 60f) }
+        for (hidden in listOf(false, true)) {
+            if (hidden) rule.onNodeWithContentDescription(text(R.string.viewer_hide_buttons)).performClick()
+            rule.waitForIdle()
+            closed = 0
+            val rest = picture()
+            touch { doubleClick(at) }
+            assertTrue("hidden $hidden: a double tap at $at", picture() != rest)
+            zoomOut(at)
+            assertEquals("hidden $hidden: and back", rest, picture())
+            touch { click(at) }
+            assertEquals("hidden $hidden: a tap at $at", 1, closed)
+        }
+    }
+
+    @Test fun oneResultAlone() { viewer(1512, 648, pages = 1); alone() }
+
+    @Test fun oneCanvasPictureAlone() { canvasViewer(many = false); alone() }
+
+    private fun shown(type: Int): Boolean {
+        val c = rule.activity.window.insetsController!!
+        val asked = c.javaClass.getMethod("getRequestedVisibleTypes").apply { isAccessible = true }.invoke(c) as Int
+        return asked and type != 0
+    }
+
+    /** ⭐ (the second reader) Turned with a viewer open, the app hid the bar the viewer had just shown: the first Back was spent on it. */
+    @Test
+    fun turnedWithAViewerOpenTheNavigationBarIsThere() {
+        val upright = android.content.res.Configuration(rule.activity.resources.configuration).apply { screenWidthDp = 411; screenHeightDp = 891; orientation = android.content.res.Configuration.ORIENTATION_PORTRAIT }
+        val side = android.content.res.Configuration(rule.activity.resources.configuration)
+        var conf by androidx.compose.runtime.mutableStateOf(upright)
+        var open by androidx.compose.runtime.mutableStateOf(true)
+        val nav = android.view.WindowInsets.Type.navigationBars(); val status = android.view.WindowInsets.Type.statusBars()
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalConfiguration provides conf) {
+                com.abrah.nightmare.ui.SidewaysBars(rule.activity.window, androidx.compose.ui.platform.LocalView.current, com.abrah.nightmare.ui.shortWindow())
+                if (open) com.abrah.nightmare.ui.ViewerBarsAway()
+            }
+        }
+        rule.waitForIdle()
+        assertTrue("upright, both bars", shown(nav) && shown(status))
+        conf = side; rule.waitForIdle()
+        assertTrue("sideways in the viewer: Back's bar, no clock", shown(nav) && !shown(status))
+        open = false; rule.waitForIdle()
+        assertTrue("closed: the app hides it again", !shown(nav) && shown(status))
+        open = true; rule.waitForIdle()
+        assertTrue("opened sideways", shown(nav) && !shown(status))
+        conf = upright; rule.waitForIdle()
+        assertTrue("turned upright", shown(nav) && shown(status))
     }
 
     private companion object { const val PINK = 0xFFFF00FF.toInt() }

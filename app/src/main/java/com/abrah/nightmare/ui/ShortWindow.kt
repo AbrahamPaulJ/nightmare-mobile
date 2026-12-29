@@ -30,6 +30,18 @@ internal fun applySidewaysBars(window: android.view.Window, view: android.view.V
 }
 
 /**
+ * ⭐ The app's own window. ⚠ Not a LaunchedEffect: that runs after every DisposableEffect, so a turn with a viewer open hid the
+ * navigation bar [ViewerBarsAway] had just shown, and the first Back only brought it back. This one runs before the viewer's.
+ */
+@Composable
+internal fun SidewaysBars(window: android.view.Window, view: android.view.View, sideways: Boolean) {
+    androidx.compose.runtime.DisposableEffect(sideways) {
+        applySidewaysBars(window, view, sideways)
+        onDispose { }
+    }
+}
+
+/**
  * ⭐ A fullscreen viewer on a phone held sideways hides the status bar (the clock lay on the picture), in whichever window
  * it is in: the activity's, or its own dialog's. A swipe from the edge brings it back for a moment; closing or turning puts it back.
  * ⚠ The navigation bar SHOWS here, though the app hides it sideways: Android spends the first back swipe on a hidden one, and

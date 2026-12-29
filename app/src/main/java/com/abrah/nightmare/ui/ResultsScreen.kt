@@ -934,7 +934,8 @@ fun ResultViewer(
         ).top,
     )
     val pictureCentre = androidx.compose.runtime.rememberUpdatedState(room.centreIn(box, viewerDensity))
-    val edgeTap = com.abrah.nightmare.canvas.edgeTapPages(pager, frameScope)
+    // ⚠ One picture has none to turn to, and its edges close it like the middle, as on the canvas.
+    val edgeTap = if (items.size > 1) com.abrah.nightmare.canvas.edgeTapPages(pager, frameScope) else null
 
     Box(
         Modifier

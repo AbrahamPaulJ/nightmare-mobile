@@ -248,9 +248,7 @@ class MainActivity : LanguageActivity() {
             }
             // ⭐ Sideways, the navigation buttons hide until swiped in (GitHub #95: on the left they covered the sheets).
             val sideways = com.abrah.nightmare.ui.shortWindow()
-            androidx.compose.runtime.LaunchedEffect(sideways) {
-                com.abrah.nightmare.ui.applySidewaysBars(window, view, sideways)
-            }
+            com.abrah.nightmare.ui.SidewaysBars(window, view, sideways)
             NightmareTheme(darkTheme = dark, black = vm.theme == Prefs.Theme.BLACK, accent = vm.accent, material3 = vm.material3) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     // ⭐ What a reportable ErrorNotice's share icon opens.

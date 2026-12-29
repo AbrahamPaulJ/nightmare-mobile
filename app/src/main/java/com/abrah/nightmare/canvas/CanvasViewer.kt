@@ -753,10 +753,14 @@ internal fun androidx.compose.foundation.layout.BoxScope.ViewerChrome(
             // ⚠ One width whatever it says, or a longer seed would resize the picture at a swipe.
             .width(VIEWER_INFO),
     ) {
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) { if (!bands.hidden) { foot?.invoke(); pills(true) } }
+        // ⚠ The scroll only as tall as what it holds, and not there when hidden: a scroll takes every touch on it, and full height
+        // it left a strip beside the picture where no tap, swipe or pinch reached the viewer.
+        Box(Modifier.weight(1f)) {
+            if (!bands.hidden) Column(
+                Modifier.testTag("viewer-info").verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) { foot?.invoke(); pills(true) }
+        }
         ViewerEye(bands, Modifier)
     }
     if (bands.hidden) return
