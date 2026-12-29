@@ -1381,7 +1381,8 @@ internal fun NodeInspectorBody(
             // (the user, 2026-10-20: a line of its own under a short name was wasted height).
             PrefixToggle(prefixFold, Modifier.weight(1f).align(Alignment.CenterVertically))
             if (swapFlows != null) {
-                Spacer(Modifier.weight(1f))
+                // ⚠ Not beside the Prefix, which takes the room itself: the two shared it and the toggle stood mid-line.
+                if (prefixFold == null) Spacer(Modifier.weight(1f))
                 // ⭐ …and the video node of Text to video / Image to video (the user, 2026-10-30), the model kept.
                 if ((node.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES || node.type in com.abrah.nightmare.VIDEO_MODEL_TYPES) &&
                     swapFlows.size > 1

@@ -109,26 +109,49 @@ class PromptPrefixRowTest {
         fields(1)
     }
 
-    private fun page(id: String, advanced: Boolean) = rule.setContent {
+    private var advancedView by mutableStateOf(false)
+
+    /** ⚠ With swap flows, as every flow of one sampler has them: a prompt has no button of theirs, but its title line is told. */
+    private fun page(id: String) = rule.setContent {
         NightmareTheme(darkTheme = true) {
             Surface {
                 NodeInspectorBody(
                     nodeId = id, node = com.abrah.nightmare.Node(id, "core.prompt", params = mapOf("prompt" to "a cat on grass")),
                     type = com.abrah.nightmare.NODE_TYPES["core.prompt"], onSetParam = { _, _, _ -> }, onDelete = {},
-                    nodeActions = advanced, prefixModel = spec,
+                    nodeActions = advancedView, prefixModel = spec,
+                    swapFlows = RECIPES.take(2).mapIndexed { i, r -> SwapFlow(r, takesPicture = i == 1, current = i == 0) },
                 )
             }
         }
     }
 
     /** ⭐ At the end of its line, whichever line it has: 20dp of gutter from the page's edge. */
+    private fun standsAtTheEnd(what: String): androidx.compose.ui.geometry.Rect {
+        val at = header().fetchSemanticsNode().boundsInRoot
+        assertEquals("$what: $at", rule.onRoot().fetchSemanticsNode().size.width - 20 * rule.density.density, at.right, 1.5f)
+        return at
+    }
+
+    @Test
+    fun atTheEndInBothViewsFoldedAndOpen() {
+        PromptPrefix.set(ctx, spec.id, "90s film photo")
+        page("prompt")
+        for (view in listOf(false, true)) {
+            advancedView = view
+            rule.waitForIdle()
+            standsAtTheEnd("advanced $view, open ${PrefixFold.folded.isEmpty()}")
+            header().performClick()
+            rule.waitForIdle()
+            standsAtTheEnd("advanced $view, open ${PrefixFold.folded.isEmpty()}")
+        }
+    }
+
     private fun atTheEnd(id: String, advanced: Boolean, golden: String): androidx.compose.ui.geometry.Rect {
-        page(id, advanced)
+        advancedView = advanced
+        page(id)
         rule.waitForIdle()
         rule.onRoot().captureRoboImage(goldenPath(this, golden))
-        val at = header().fetchSemanticsNode().boundsInRoot
-        assertEquals("$at", (rule.onRoot().fetchSemanticsNode().size.width - 20 * rule.density.density), at.right, 1.5f)
-        return at
+        return standsAtTheEnd(id)
     }
 
     @Test @Config(qualifiers = "ja-w360dp-h400dp-xhdpi") fun atTheEndInJapanese() { atTheEnd("prompt", true, "prefix-360-ja") }
