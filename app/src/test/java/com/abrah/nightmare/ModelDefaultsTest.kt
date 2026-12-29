@@ -99,6 +99,27 @@ class ModelDefaultsTest {
         assertEquals("its name and files are left alone", "mine", CustomModels.scan(app).single { it.id == dir.name }.label)
     }
 
+    /** ⚠ The page he is on says it: the Models page's own error line is not there. */
+    @Test
+    fun aSaveThatFailsSaysSoAndChangesNothing() {
+        val dir = onDisk("mine")
+        val vm = HarnessViewModel(app)
+        vm.refreshModels()
+        until("the import is listed") { vm.modelRows.any { it.canRename } }
+        vm.openWorkflow(RECIPES.first { it.id == "txt2img" }.build())
+        val node = vm.canvas.workflow.graph.nodes.single { it.type in IMAGE_SAMPLER_TYPES }
+        vm.set(node.id, "model", "mine")
+        val save = vm.defaultsSaver(node.id)!!
+        // A folder of that name: it is there, and no text comes out of it.
+        val unreadable = File(dir, "config.json").apply { delete(); mkdirs(); File(this, "x").writeText("x") }
+        org.robolectric.shadows.ShadowToast.reset()
+        save()
+        until("it says something") { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() != null }
+        val said = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+        assertEquals(app.getString(R.string.save_failed, "").trim(), said.take(app.getString(R.string.save_failed, "").trim().length))
+        assertEquals(listOf("x"), unreadable.list()!!.toList())
+    }
+
     private var saved = 0
 
     private fun page(import: Boolean) = rule.setContent {
