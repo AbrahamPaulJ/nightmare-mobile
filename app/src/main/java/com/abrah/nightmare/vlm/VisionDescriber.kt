@@ -628,11 +628,11 @@ object VisionDescriber : DescribeModel {
     ): String {
         val devices = route.devices
         if (failNpuPicture && route.visionNpu && rgbFile != null) throw IOException("$PICTURE_FAILED (1) [harness: failnpu]")
-        val started = if (route.matrixOff) "$devices, matrix unit off" else devices
+        val started = (if (route.matrixOff) "$devices, matrix unit off" else devices) + if (com.abrah.nightmare.BuildConfig.ENGINE_TRY && EngineTry.folder != null) ", trial engine" else ""
         if (sentDevices != null && sentDevices != started && processes(ctx).isNotEmpty()) endProcess(ctx)
         sentDevices = started
         val req = Bundle().apply {
-            putString(VlmService.K_ENGINE_DIR, VlmEngine.dir(ctx).path)
+            putString(VlmService.K_ENGINE_DIR, VlmEngine.runDir(ctx).path)
             putString(VlmService.K_DEVICES, devices)
             putBoolean(VlmService.K_MATRIX_OFF, route.matrixOff)
             putString(VlmService.K_MODEL, modelOverride ?: source.model.path)

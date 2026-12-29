@@ -175,6 +175,10 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      */
     suspend fun run(op: String, arg: String? = null) {
         say("intent op: $op" + (arg?.let { " $it" } ?: ""))
+        // ⚠ Outside the `when`, or R8 would keep the op's name in every build.
+        if (BuildConfig.ENGINE_TRY && op == com.abrah.nightmare.vlm.EngineTry.OP) {
+            return com.abrah.nightmare.vlm.EngineTry.op(ctx, arg) { text, bad -> say(text, bad) }
+        }
         when (op) {
             "start" -> launchBackend()
             "stop" -> stopBackend()

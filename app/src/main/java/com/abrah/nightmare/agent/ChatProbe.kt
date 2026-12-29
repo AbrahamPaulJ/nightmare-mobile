@@ -2,7 +2,9 @@ package com.abrah.nightmare.agent
 
 import android.app.ActivityManager
 import android.content.Context
+import com.abrah.nightmare.BuildConfig
 import com.abrah.nightmare.RunLock
+import com.abrah.nightmare.vlm.EngineTry
 import com.abrah.nightmare.vlm.PhoneChat
 import com.abrah.nightmare.vlm.VisionDescriber
 import kotlinx.coroutines.CancellationException
@@ -64,7 +66,7 @@ internal object ChatProbe {
             }
             val free = freeMb(ctx)
             if (free < job.needMb) return say("chat_probe: $free MB free, under ${job.needMb}: not loaded", true)
-            say("  chat free before the load $free MB", false)
+            say("  chat free before the load $free MB" + if (BuildConfig.ENGINE_TRY && EngineTry.folder != null) ", trial engine" else "", false)
             val system = AgentTools.systemPrompt(ctx.resources.configuration.locales[0].displayLanguage)
             val tools = AgentTools.toolList()
             for ((i, chat) in requests.withIndex()) {

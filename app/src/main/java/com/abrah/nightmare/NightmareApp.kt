@@ -36,6 +36,7 @@ class NightmareApp : Application() {
         if (Application.getProcessName()?.contains(':') == true) return
         AppLanguage.start(this)
         SharedFiles.start(this)
+        com.abrah.nightmare.vlm.VlmEngine.clearTrial(this)
         started = true
     }
 

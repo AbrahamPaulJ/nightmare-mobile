@@ -2,6 +2,7 @@ package com.abrah.nightmare.vlm
 
 import android.content.Context
 import android.util.Log
+import com.abrah.nightmare.BuildConfig
 import com.abrah.nightmare.DescribeModel
 import com.abrah.nightmare.ModelInstaller
 import com.abrah.nightmare.R
@@ -47,6 +48,16 @@ object VlmEngine {
     )
 
     fun dir(context: Context): File = File(context.filesDir, "vlm-engine")
+
+    /** Where the `:vlm` process loads the engine from: [dir], but in a trial build an engine being tried ([EngineTry]). */
+    internal fun runDir(context: Context): File = if (BuildConfig.ENGINE_TRY) EngineTry.folder ?: dir(context) else dir(context)
+
+    internal fun trialDir(context: Context) = File(context.filesDir, "vlm-engine-trial")
+
+    /** ⚠ At each start of the app, in every build: what a trial build left is never kept. */
+    internal fun clearTrial(context: Context) {
+        trialDir(context).deleteRecursively()
+    }
 
     private fun stamp(context: Context) = File(dir(context), ".vlm-engine")
 
@@ -137,7 +148,7 @@ object VlmEngine {
         dir(context).deleteRecursively()
     }
 
-    private fun sha256(f: File): String {
+    internal fun sha256(f: File): String {
         val md = MessageDigest.getInstance("SHA-256")
         f.inputStream().buffered(1 shl 16).use { input ->
             val buf = ByteArray(1 shl 16)

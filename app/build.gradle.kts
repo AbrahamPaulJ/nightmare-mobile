@@ -64,6 +64,15 @@ android {
         versionName = "1.6.493"
         // ⭐ Which build the logs name ([com.abrah.nightmare.ErrorReport.storeName]). ⚠ The other build flavour sets its own over this one.
         buildConfigField("boolean", "PLAY", "false")
+        // A trial build for our own phone (-PengineTry, vlm/EngineTry.kt): it may load a text engine that is not published. Never a release:
+        // with it, anybody with a cable could run their own code as the app. Its name says which build it is, and its code is one lower, so
+        // the release of the same commit installs over it.
+        val engineTry = project.hasProperty("engineTry")
+        buildConfigField("boolean", "ENGINE_TRY", engineTry.toString())
+        if (engineTry) {
+            versionNameSuffix = "-enginetry"
+            versionCode = versionCode!! - 1
+        }
         // ⭐ Downloads hold Android's own transfer job on Android 14 and newer ([com.abrah.nightmare.DownloadJob]). false: the service everywhere, as before 1.6.489.
         buildConfigField("boolean", "TRANSFER_JOB", "true")
         ndk { abiFilters += "arm64-v8a" }

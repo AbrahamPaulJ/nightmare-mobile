@@ -137,6 +137,7 @@ class VlmService : Service() {
                         android.system.Os.setenv(com.abrah.nightmare.BackendProcess.NO_HMX_KEY, "0", true)
                         Log.i(TAG, "the NPU's matrix unit is off")
                     }
+                    if (com.abrah.nightmare.BuildConfig.ENGINE_TRY) for (so in EngineTry.summed(File(engine))) Log.i(TAG, "engine file $so")
                     VlmNative.load(File(engine, VlmEngine.MAIN).path)
                     VlmNative.nativeInit(engine, d.getString(K_DEVICES, "none"))
                     inited = true

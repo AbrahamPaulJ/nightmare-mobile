@@ -10,6 +10,7 @@ import com.abrah.nightmare.sparseFile
 import com.abrah.nightmare.ui.canSaveSetup
 import com.abrah.nightmare.ui.providersOffered
 import com.abrah.nightmare.vlm.Asks
+import com.abrah.nightmare.vlm.EngineTry
 import com.abrah.nightmare.vlm.PhoneChat
 import com.abrah.nightmare.vlm.PromptSources
 import com.abrah.nightmare.vlm.VisionDescriber
@@ -259,6 +260,49 @@ class PhoneChatTest {
         assertEquals("one size for every turn, or each loads the model again", PhoneChatModel.CONTEXT, d.getInt(VlmService.K_CTX))
         assertEquals(PhoneChat.source(app).model.path, d.getString(VlmService.K_MODEL))
         assertEquals("no picture part", "", d.getString(VlmService.K_MMPROJ))
+    }
+
+    /**
+     * ⚠⚠ In a build people get, no engine but the installed one loads, whatever an op names; in a trial build (`-PengineTry`) one from a
+     * folder does, for one life of the app, and the installed one stays. The test holds the state it is built in: run it with the flag too.
+     */
+    @Test
+    fun onlyATrialBuildLoadsAnotherEngine() {
+        val trial = com.abrah.nightmare.BuildConfig.ENGINE_TRY
+        assertEquals("the name says which build it is", trial, com.abrah.nightmare.BuildConfig.VERSION_NAME.endsWith("-enginetry"))
+        engine()
+        val from = File(app.cacheDir, "engine-new").apply { mkdirs() }
+        val folder = File(app.filesDir, "vlm-engine-trial")
+        val seen = CopyOnWriteArrayList<String>()
+        service { d, _ -> seen += d.getString(VlmService.K_ENGINE_DIR)!!; "ok" }
+        val heard = CopyOnWriteArrayList<String>()
+        val ops = com.abrah.nightmare.HarnessOps(app, object : com.abrah.nightmare.HarnessOps.Sink {
+            override fun say(text: String, bad: Boolean) { heard += text }
+        })
+        // ⚠ No process at the start of the op: it ends the one there and waits, and nothing here ends a stand-in.
+        fun op(arg: String) { heard.clear(); vlmProcess(app, null); done("the op with $arg", later { runBlocking { ops.run(EngineTry.OP, arg) } }).getOrThrow() }
+        try {
+            op(from.path)
+            assertTrue("$heard", (if (trial) "no ${VlmEngine.MAIN}" else "unknown intent op") in heard.last())
+            File(from, VlmEngine.MAIN).writeText("new")
+            op(from.path)
+            assertEquals("${heard.last()}", trial, heard.last() == "${EngineTry.OP}: on")
+            assertEquals(trial, heard.any { "engine file ${VlmEngine.MAIN} 11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437" in it })
+            assertEquals(trial, runCatching { EngineTry.start(app, from) }.isSuccess)
+            done("answered", later { chat().complete(user("go"), tools) }).getOrThrow()
+            assertEquals((if (trial) folder else VlmEngine.dir(app)).path, seen.single())
+            assertEquals(trial, folder.exists())
+            assertTrue("the installed one stays", VlmEngine.isInstalled(app))
+            // The app starts again: whatever a trial left is gone, in either build.
+            folder.mkdirs()
+            app.onCreate()
+            assertFalse(folder.exists())
+            if (trial) EngineTry.end(app)
+            assertEquals(VlmEngine.dir(app), VlmEngine.runDir(app))
+        } finally {
+            EngineTry.end(app)
+            from.deleteRecursively()
+        }
     }
 
     @Test
