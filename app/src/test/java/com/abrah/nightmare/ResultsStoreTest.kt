@@ -55,6 +55,22 @@ class ResultsStoreTest {
         )
     }
 
+    /** ⭐ GitHub #237: 4096 was shown as 2048 and 2816 as 1408, also zoomed in. */
+    @Test
+    fun aLargeResultComesBackWhole() {
+        val s = store()
+        fun edges(w: Int, h: Int): Pair<Pair<Int, Int>?, Pair<Int, Int>?> {
+            val r = s.keep(bitmap(w, h), "img_$w", defaultWorkflow(), NODE_TYPES, "1", "m", "p")
+            fun of(b: Bitmap?) = b?.let { it.width to it.height }
+            return of(s.full(r.id)) to of(s.whole(r.id))
+        }
+        assertEquals((1408 to 16) to (2816 to 32), edges(2816, 32))
+        assertEquals((2048 to 16) to (4096 to 32), edges(4096, 32))
+        assertEquals("no more than 4096", (1536 to 16) to (3072 to 32), edges(6144, 64))
+        assertEquals("all of it is in the first one", (2048 to 32) to null, edges(2048, 32))
+        assertNull(s.whole("none"))
+    }
+
     /** ⭐ Where a picture ran is kept with it, shown on its info, and absent (not guessed) for an older or cached one. */
     @Test
     fun aResultKeepsWhereItRan() {
