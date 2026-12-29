@@ -53,6 +53,7 @@ import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -343,6 +344,7 @@ class PromptWindowTest {
     private val picker = object : ActivityResultRegistryOwner {
         override val activityResultRegistry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                picks++
                 when (contract) {
                     is ActivityResultContracts.RequestPermission -> dispatchResult(requestCode, true)
                     is ActivityResultContracts.StartActivityForResult -> dispatchResult(requestCode, ActivityResult(Activity.RESULT_OK, Intent().setData(photo)))
@@ -352,6 +354,7 @@ class PromptWindowTest {
         }
     }
     private val photo = Uri.parse("content://picked/mine.png")
+    private var picks = 0
 
     private fun until(what: String, done: () -> Boolean) {
         for (i in 0 until 500) {
@@ -410,6 +413,20 @@ class PromptWindowTest {
         rule.waitForIdle()
         assertEquals(0, yours())
         rule.onNodeWithText("Photo").assertIsSelected()
+    }
+
+    /** ⚠ The x stands out of its picture, over the first 4dp of the + tile: the tile keeps its edge, and the x its top. */
+    @Test
+    fun theXAndThePlusTileKeepTheirEdges() {
+        describeWithPhoto()
+        val before = picks
+        rule.onNodeWithText(text(R.string.describe_from_phone)).performTouchInput { click(Offset(1f, width / 4f)) }
+        rule.waitForIdle()
+        assertTrue("the + tile's left edge picks", picks > before)
+        until("the photo landed again") { yours() == 1 }
+        rule.onNodeWithContentDescription(text(R.string.agent_detach)).performTouchInput { click(Offset(centerX, 1f)) }
+        rule.waitForIdle()
+        assertEquals("the x's top edge is not cut off", 0, yours())
     }
 
     @Test
