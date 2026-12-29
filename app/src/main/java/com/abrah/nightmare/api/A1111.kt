@@ -225,10 +225,13 @@ class A1111(private val core: ApiCore) {
         fun samplerFor(spec: ModelSpec, name: String, scheduler: String): String? {
             if (name.isBlank()) return null
             val sched = scheduler.trim().takeUnless { it.isEmpty() || it.equals(AUTOMATIC, true) || it.equals("normal", true) }
-            val want = (if (sched != null) "$name $sched" else name).trim().lowercase()
-            // ⚠ Without a cost note in brackets ("Heun (2x slower)", "DPM++ SDE (2x slower)"): A1111 names neither so.
+            // ⚠ Without a cost note in brackets ("Heun (2x slower)", "DPM++ SDE (2x slower)"): A1111 names neither so. Off the name sent
+            // too: /samplers lists them as the app shows them, and a client sends that back.
+            val note = Regex(""" \([^)]*\)""")
+            val plain = name.replace(note, "")
+            val want = (if (sched != null) "$plain $sched" else plain).trim().lowercase()
             return ModelCatalog.schedulersFor(spec.family).firstOrNull {
-                ModelCatalog.schedulerLabel(it).replace(Regex(""" \([^)]*\)"""), "").lowercase() == want
+                ModelCatalog.schedulerLabel(it).replace(note, "").lowercase() == want
             }
         }
     }

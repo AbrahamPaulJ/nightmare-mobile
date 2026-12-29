@@ -258,6 +258,17 @@ class ApiTest {
         assertEquals("1:1", A1111.nearestAspect(512, 512))
     }
 
+    /** ⚠ `/samplers` lists "DPM++ SDE (2x slower)", and that name sent back was not known: the model's own sampler ran. */
+    @Test
+    fun everySamplerListedIsOneTxt2imgTakes() {
+        val catalog = com.abrah.nightmare.ModelCatalog
+        val sdxl = catalog.all.first { it.family == com.abrah.nightmare.Family.SDXL }
+        for ((id, name) in catalog.SAMPLERS) {
+            assertEquals(name, id, A1111.samplerFor(sdxl, name, "Automatic"))
+            if ("${id}_karras" in catalog.schedulersFor(sdxl.family)) assertEquals(name, "${id}_karras", A1111.samplerFor(sdxl, name, "Karras"))
+        }
+    }
+
     /** ⭐ `GET /sdapi/v1/schedulers`: A1111's five fields, and txt2img takes each name and each label of it. */
     @Test
     fun everySchedulerListedIsOneTxt2imgTakes() {
