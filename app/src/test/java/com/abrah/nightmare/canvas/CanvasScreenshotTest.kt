@@ -325,8 +325,8 @@ open class CanvasScreenshotTest {
     fun theNodesView() = shoot("screen-nodes") {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             CanvasScreen(
-                // ⭐ SD 1.5: the NPU's card and no mode card ([RunCards]).
-                runCards = RunCards(S25_CAPS),
+                // ⭐ SD 1.5: nothing to choose, so no mode card ([RunCards]).
+                runCards = RunCards(),
                 state = opened(), types = NODE_TYPES, status = emptyMap(),
                 busy = false, image = null, onGesture = {}, onRun = {}, onBack = {},
                 mainView = com.abrah.nightmare.MainView.NODES,
@@ -515,7 +515,6 @@ open class CanvasScreenshotTest {
             backendUp = true,
             flowName = "Text to video",
             flowDirty = true,
-            ram = "RAM 6.1 / 11.4 GB free",
         )
     }
 
@@ -1279,8 +1278,7 @@ open class CanvasScreenshotTest {
             state = opened(), types = NODE_TYPES, status = emptyMap(),
             busy = false, image = null, onGesture = {}, onRun = {}, onBack = {},
             modelLabel = "MOSS-Image Turbo (8 steps)",
-            runCards = RunCards(S25_CAPS, com.abrah.nightmare.ModelCatalog.byId("moss_image_4step"), "NPU INT8"),
-            ram = "RAM 2.8 / 11.6 GB free · CPU 40° GPU 40° NPU 38° · Battery 31°",
+            runCards = RunCards(com.abrah.nightmare.ModelCatalog.byId("moss_image_4step"), "NPU INT8"),
         )
     }
 
@@ -1292,7 +1290,6 @@ open class CanvasScreenshotTest {
             state = opened(), types = NODE_TYPES, status = mapOf("sample" to NodeStatus(progress = 3 to 9)),
             busy = true, image = null, onGesture = {}, onRun = {}, onBack = {},
             modelLabel = "MOSS-Image Turbo (8 steps)",
-            ram = "RAM 2.8 / 11.6 GB free",
             runLog = RunLogState(
                 lines = listOf(RunLine("text", "ran 76ms")), now = "sample", step = 3 to 9, askedSteps = 8, totalMs = null,
             ),
@@ -1309,8 +1306,7 @@ open class CanvasScreenshotTest {
                 busy = false, image = null, onGesture = {}, onRun = {}, onBack = {},
                 mainView = com.abrah.nightmare.MainView.NODES,
                 modelLabel = "MOSS-Image Turbo (8 steps)",
-                runCards = RunCards(S25_CAPS, com.abrah.nightmare.ModelCatalog.byId("moss_image_4step"), "NPU INT8"),
-                ram = "RAM 2.8 / 11.6 GB free",
+                runCards = RunCards(com.abrah.nightmare.ModelCatalog.byId("moss_image_4step"), "NPU INT8"),
             )
         }
     }

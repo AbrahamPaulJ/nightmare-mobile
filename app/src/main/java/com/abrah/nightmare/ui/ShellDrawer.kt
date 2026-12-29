@@ -64,7 +64,7 @@ import com.abrah.nightmare.R
 enum class LoadState { IDLE, LOADING, LOADED, NONE }
 
 /**
- * ⭐ What the sidebar's Model card and the Run bar's RAM pill show — built in `MainActivity` from
+ * ⭐ What the sidebar's Model card shows — built in `MainActivity` from
  * the view model's `CanvasLoad` ([model] is the name, never with "(idle)" glued on any more).
  */
 data class ShellLoad(
@@ -78,7 +78,7 @@ data class ShellLoad(
     val chip: List<String>? = null,
 )
 
-/** ⭐ THE RAM line, drawer and run bar alike: free / total, and the temperature when the phone gives one. */
+/** ⭐ THE RAM line: free / total, and the temperature when the phone gives one. */
 @Composable
 internal fun ramLine(load: ShellLoad): String =
     load.chip?.let { (c, g, n) -> stringResource(R.string.shell_ram_chip, load.ramFree, load.ramTotal, c, g, n, load.tempC ?: "?") }

@@ -125,5 +125,5 @@ MiniMax H3 17.5 GB and Wan 2.2 14B about 21 GB.
 
 ## Reporting a problem
 
-Include: your phone model, the app version (shown next to the logo), what you did, and the
+Include: your phone model, the app version (under the name in the side menu), what you did, and the
 **run log** (copy button on the log). A screenshot of the canvas helps too.

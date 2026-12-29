@@ -26,8 +26,8 @@ controls around it.
 - **Chat**: ask for pictures in words; an AI model you bring your own key for builds and runs
   the flow. [Chat](../reference/agent.md) Not using it? **Hide chat view** in Settings.
 
-All three edit the same flow, and Run is at the bottom of each. The view's page and the Run
-bar (seed, memory, Run, the run log and errors) each sit on their own card. The first time you open the app
+All three edit the same flow, and Run is at the bottom of each. The Run
+bar (seed, Run, the run log and errors) is the same in all three. The first time you open the app
 it asks which one to start on; change it in **Settings → Appearance → Views**. A new install then
 asks which model to start with, the fastest or the highest quality, where your phone runs both.
 
@@ -35,9 +35,8 @@ asks which model to start with, the fastest or the highest quality, where your p
   ![The Default view](../img/screen-nodes.png){ .screen }
 </figure>
 
-Above Run, right of the seed, are two small cards and how much memory the phone has free, e.g. `RAM 4.9 / 11.7 GB free`:
+The bar at the bottom is one row: the seed with its padlock, where the model runs, and Run.
 
-- The small grey **v79** is your phone's NPU (`HTP: N/A` when there is no Snapdragon NPU). Tap it for the **Device** page.
 - **NPU INT8**, **NPU**, **GPU** or **CPU** is where this flow's model runs. Tap it to change that (**Run on**, the same
   choice as in the model's ⋮ menu). Only the models that have the choice show it: FLUX, Z-Image, MOSS-Image, Krea 2,
 Anima DiT and the other DiT picture models, and on an 8 Elite Wan 2.2 Turbo and Motion transfer.
@@ -158,10 +157,6 @@ Advanced view the **run log** above the button shows, as it runs:
 
 When the run is over, three buttons appear on the log. The ✕ hides it. The copy button copies the whole log. Paste it into a bug report. The share button opens the **full log**: the app build, the phone, what each model ran on, and the
 engine's own lines, with your prompts, lyrics and scores removed. To **stop** a render, tap **Cancel** on the Run button. After a minute it asks first, so a stray tap cannot throw the work away; nodes that already finished keep their results.
-
-The small arrow at the top of the run bar **folds** the log away for more canvas: the seed, **+ Node**, the run's
-time, the padlocks and Run stay. Tap it again to unfold. A failed run unfolds it by
-itself, so the reason is never hidden.
 
 If a node fails, it turns red and says why underneath itself, and everything after it is shown
 as blocked.

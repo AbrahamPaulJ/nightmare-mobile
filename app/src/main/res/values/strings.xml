@@ -1588,8 +1588,6 @@
     <string name="tag_delete_body">Suggestions from it stop until you install one again.</string>
     <string name="cd_open_log">Show the log</string>
     <string name="cd_fold_log">Fold the log</string>
-    <string name="cd_open_bar">Show the whole bar</string>
-    <string name="cd_fold_bar">Fold the bar</string>
     <string name="wan_fun_about">Motion transfer: your picture moving like a video you choose (its pose). Uses Wan 2.2 Turbo\'s text encoder and decoder when Turbo is installed (about 3.7 GB, otherwise 7.4 GB).</string>
     <string name="video_model">Model</string>
     <string name="video_model_wan">Wan 2.2 Turbo</string>
@@ -1911,8 +1909,6 @@
     <string name="layout_tab">Layout</string>
     <string name="layout_none">Draw boxes to say what goes where</string>
     <string name="layout_count">Boxes: %1$d</string>
-    <string name="bar_htp">HTP: %1$s</string>
-    <string name="bar_htp_none">N/A</string>
     <string name="layout_note">Draw a box for each thing in the picture and say what it is. The prompt describes the whole picture. Drag on an empty part to draw a box, drag a box to move it, drag a corner dot to resize it. Edges snap to the picture\'s middle and to the other boxes.</string>
     <string name="layout_note_inpaint">Draw a box where each new thing goes and say what it is. Every box is repainted, as if you had painted it in the mask, so a box alone is enough. The prompt describes the whole edited picture. For a clean edit keep Denoise at 1.</string>
     <string name="layout_object">Object</string>

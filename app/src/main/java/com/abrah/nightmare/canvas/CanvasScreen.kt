@@ -1,59 +1,18 @@
 package com.abrah.nightmare.canvas
 
-import com.abrah.nightmare.ui.HintIconButton
-import com.abrah.nightmare.ui.IconHintBubble
-import com.abrah.nightmare.ui.iconHint
-import com.abrah.nightmare.ui.rememberIconHint
-import com.abrah.nightmare.ui.StudioButton
-import com.abrah.nightmare.ui.StudioOutlinedButton
-import com.abrah.nightmare.ui.StudioTextButton
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.border
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.horizontalScroll
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.clickable
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,44 +20,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.pluralStringResource
 import com.abrah.nightmare.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.activity.compose.BackHandler
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.union
@@ -108,19 +39,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.sp
 import com.abrah.nightmare.NodeType
-import com.abrah.nightmare.ui.MeasureTextStyle
-import com.abrah.nightmare.ui.NoteTextStyle
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateCentroid
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 
 /**
  * The canvas, with the run bar over it.
@@ -181,8 +100,6 @@ fun CanvasScreen(
     /** ⭐ The active flow's name, and whether it has unsaved edits. */
     flowName: String? = null,
     flowDirty: Boolean = false,
-    /** ⭐ "free / total" RAM, already worded — the pill beside the seed (the sidebar mock). */
-    ram: String? = null,
     /** ⭐ The two cards right of the seed: this phone's NPU, and the model's run mode ([RunBarCards]). Null draws none. */
     runCards: RunCards? = null,
     /** ⭐ Open the sidebar (`ui/ShellDrawer.kt`, drawn by `MainActivity`). */
@@ -420,12 +337,6 @@ fun CanvasScreen(
     var runBarPx by remember { mutableIntStateOf(0) }
     val clipNoUpscaleText = stringResource(R.string.output_clip_no_upscale)
     val renameBadText = stringResource(R.string.rename_node_bad)
-    // ⭐ The Run bar folded to its one row (+ Node, Run, the time, the locks): more canvas on a
-    // big graph (the user, 2026-10-15). ⚠ Hoisted here, not in [RunBar]: the bar leaves the
-    // composition in the library destinations and would come back unfolded.
-    var runBarFolded by rememberSaveable { mutableStateOf(false) }
-    // ⚠ A failure unfolds it: the log lines say which node failed and why.
-    LaunchedEffect(runError) { if (runError != null) runBarFolded = false }
     val chrome = androidx.compose.ui.platform.LocalDensity.current
     val topPad = with(chrome) { topBarPx.toDp() }
     val bottomPad = with(chrome) { runBarPx.toDp() }
@@ -571,9 +482,6 @@ fun CanvasScreen(
         // the library destinations.
         if (mainView.isCanvas) RunBar(
             graphControls = mainView == com.abrah.nightmare.MainView.GRAPH,
-            folded = runBarFolded,
-            onToggleFold = { runBarFolded = !runBarFolded },
-            ram = ram,
             cards = runCards,
             plannedLoads = plannedLoads,
             onResults = onResults,
@@ -653,24 +561,12 @@ fun CanvasScreen(
             },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .onSizeChanged { runBarPx = it.height }
-                // ⚠⚠ The app is edge-to-edge (`enableEdgeToEdge`), so without
-                // this the whole bar sits UNDER the navigation bar: on a gesture
-                // -nav phone the buttons are half-covered and the bottom strip
-                // belongs to the system, which is why "Run did nothing" and
-                // "+ node" could not be pressed at all. Reported from a real
-                // phone, 2026-09-08 -- no golden caught it, because the goldens
-                // render GraphCanvas without the bar.
-                .windowInsetsPadding(com.abrah.nightmare.ui.BottomSafe)
-                // Gesture-nav phones report a small navigation inset but still
-                // reserve a taller strip for the back gesture; the extra keeps
-                // the row clear of it.
-                .padding(bottom = 8.dp),
+                .onSizeChanged { runBarPx = it.height },
         )
     }
 
     if (mainView == com.abrah.nightmare.MainView.AGENT) {
-        agentContent(Modifier.fillMaxSize().padding(top = topPad).windowInsetsPadding(belowChrome(bottomPad)))
+        agentContent(Modifier.fillMaxSize().padding(top = topPad).windowInsetsPadding(belowChrome(bottomPad + PAGE_GAP)))
     }
     // ⚠ Outside the Box, so the sheet's scrim covers the run bar too. Inside it
     // the bar would sit on top of the scrim and still be tappable, which is how
@@ -747,7 +643,7 @@ fun CanvasScreen(
         onCancelRun = onCancelRun,
         onInspectNode = onInspectNode,
         inline = if (mainView == com.abrah.nightmare.MainView.NODES) {
-            Modifier.fillMaxSize().padding(top = topPad + 8.dp).windowInsetsPadding(belowChrome(bottomPad))
+            Modifier.fillMaxSize().padding(top = topPad + PAGE_GAP).windowInsetsPadding(belowChrome(bottomPad + PAGE_GAP))
         } else null,
         // ⭐ The Default view's layout only; Advanced's inspector stays left-right cards (2026-10-10).
         vertical = nodesVertical && mainView == com.abrah.nightmare.MainView.NODES,
@@ -1094,6 +990,9 @@ fun CanvasScreen(
     }
 }
 
+/** ⭐ Between a page's card and the bars above and below it. */
+private val PAGE_GAP = 8.dp
+
 /**
  * ⭐ Whether the canvas clip clock ticks. Only the Graph view's canvas reads it; Nodes, Agent and
  * Chat have nothing that draws from it, and a library sheet over Graph hides the canvas, so a tick
@@ -1111,578 +1010,3 @@ internal fun clipClockRuns(view: com.abrah.nightmare.MainView, covered: Boolean,
 @Composable
 internal fun belowChrome(runBar: androidx.compose.ui.unit.Dp): WindowInsets =
     WindowInsets.ime.union(WindowInsets(bottom = runBar))
-
-@Composable
-private fun RunBar(
-    state: CanvasState,
-    busy: Boolean,
-    onRun: () -> Unit,
-    /** ⚠ The SAME callback the top bar uses, so the run log's "in Results" row
-     *  and the Results button cannot land anywhere different. */
-    onResults: () -> Unit = {},
-    onCancelRun: (() -> Unit)? = null,
-    onBatch: () -> Unit,
-    /** ⭐ Which run of how many, while a sweep is going. Null when it is not. */
-    batchProgress: Pair<Int, Int>? = null,
-    onCancelBatch: () -> Unit = {},
-    armedSweeps: List<ArmedSweep> = emptyList(),
-    onReleaseSweep: (ArmedSweep) -> Unit = {},
-    onAdd: () -> Unit,
-    onBack: () -> Unit,
-    onToggleZoomLock: () -> Unit,
-    onTogglePanLock: () -> Unit,
-    onSelectAll: () -> Unit,
-    onDeleteSelected: () -> Unit,
-    onClearSelection: () -> Unit,
-    /** ⭐⭐ Duplicate the selection — [CanvasState.cloneSelected]. */
-    onCloneSelected: () -> Unit = {},
-    runError: String? = null,
-    onDismissRunError: () -> Unit = {},
-    onDismissMessage: () -> Unit = {},
-    runLog: RunLogState = RunLogState(),
-    /** ⭐ True when a [RunFrame] shows the log's lines during a run, so the panel leaves them out. */
-    logInFrame: Boolean = false,
-    onCloseRunLog: () -> Unit = {},
-    /**
-     * ⚠ Computed by the caller, which is the only scope with the run status and
-     * an editor. This composable draws the bar; it does not know how a seed is
-     * found or written.
-     */
-    seeds: List<SeedState> = emptyList(),
-    onToggleSeed: (SeedState) -> Unit = {},
-    /** ⭐ Backend relaunches this graph will cost. 0 on a single-checkpoint one. */
-    plannedLoads: Int = 0,
-    /** ⚠ False in the Nodes view: no + Node, no zoom or pan locks — there is no graph on screen. */
-    graphControls: Boolean = true,
-    /** ⭐ The RAM pill beside the seed — [RunLogPanel]. */
-    ram: String? = null,
-    /** ⭐ …and the cards right of it ([RunBarCards]). */
-    cards: RunCards? = null,
-    /** ⭐ Folded to the one row: no log panel, the run's time in place of the zoom readout. */
-    folded: Boolean = false,
-    /** ⭐ The chevron at the top of the card. Null draws none. */
-    onToggleFold: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-) {
-    // ⭐ Sideways (GitHub #95's mock): ONE row. + Node and Run together at the left, the seed and RAM beside them, the
-    // locks and the fold chevron at the end; the portrait strip above and the seed row cost a third of the window.
-    val sideways = com.abrah.nightmare.ui.shortWindow()
-    // ⭐⭐ Its own card (`PanelCard`), the page's card's edges: [SCREEN_GUTTER] out, [PANEL_PAD] in
-    // (the user, 2026-10-10: containers, and one margin from both edges).
-    com.abrah.nightmare.ui.PanelCard(
-        modifier.fillMaxWidth().padding(horizontal = com.abrah.nightmare.ui.SCREEN_GUTTER).padding(top = 8.dp),
-    ) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            // ⚠ The chevron strip IS the top padding, so it costs the bar ~6dp, not a row.
-            .padding(
-                start = com.abrah.nightmare.ui.PANEL_PAD, end = com.abrah.nightmare.ui.PANEL_PAD,
-                bottom = if (sideways) 8.dp else com.abrah.nightmare.ui.PANEL_PAD,
-                top = if (sideways) 8.dp else if (onToggleFold != null) 0.dp else com.abrah.nightmare.ui.PANEL_PAD,
-            ),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        // ⭐⭐ A sheet's handle: the whole strip toggles, the chevron says which way. ⚠ Full width,
-        // so an 18dp-tall target is still easy to hit; nothing else in the bar moves.
-        val fold = rememberIconHint(stringResource(if (folded) R.string.cd_open_bar else R.string.cd_fold_bar))
-        if (onToggleFold != null && !sideways) Box(
-            Modifier
-                .fillMaxWidth()
-                .height(18.dp)
-                .iconHint(fold)
-                .clickable(onClick = onToggleFold),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                if (folded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
-            IconHintBubble(fold)
-        }
-        // ⚠ The refusal from the last gesture, shown here rather than as a
-        // transient toast. "That would make a loop" is a rule the user is
-        // learning; a message that vanishes teaches nothing.
-        // ⚠ Run failures first: they are the ones a user is waiting on.
-        // ⚠ Both through [ErrorNotice]: a refused wire and a failed Run are the
-        // same kind of news and were drawn two ways (`docs/UI.md` §8.5).
-        runError?.let { com.abrah.nightmare.ui.ErrorNotice(it, reportable = true, onClose = onDismissRunError) }
-        state.message?.let { com.abrah.nightmare.ui.ErrorNotice(it, onClose = onDismissMessage) }
-        // ⭐⭐ What is happening RIGHT NOW, directly above the button that
-        // started it. ⚠ Below the errors and above the controls: a failure is
-        // the more urgent thing to read, and Run must stay at the bottom edge
-        // where the thumb already is.
-        // ⭐⭐ The locked seed, wherever it is. ⚠ Read from the GRAPH rather
-        // than remembered: the lock IS the sampler's `seed` param, so there is
-        // one copy of the fact and no way for the badge and the render to
-        // disagree.
-        // ⚠ One per sampler, named when there are several — see the caller.
-        if (!folded) RunLogPanel(
-            runLog,
-            onClose = onCloseRunLog,
-            linesInFrame = logInFrame,
-            // ⚠ The same callback the top bar's Results button uses, so the
-            // two cannot land anywhere different.
-            onResults = onResults,
-            // ⚠⚠ Present whenever there IS a sampler, locked or not: a user
-            // cannot tell "a new picture every Run" from "the same one" by
-            // looking at the canvas, and that is the most confusing thing about
-            // Run. `null` here means the graph has no sampler at all.
-            seeds = seeds,
-            onToggleSeed = onToggleSeed,
-            // ⚠ The seed axis is pulled OUT of the chip row: it has its own
-            // row already, and showing it twice would be two controls for one
-            // fact. ⚠ Per sampler, on that sampler's own seed chip.
-            seedSweeps = armedSweeps.filter { it.param == "seed" },
-            onReleaseSeedSweep = onReleaseSweep,
-            armed = armedSweeps.filterNot { it.param == "seed" },
-            onRelease = onReleaseSweep,
-            batch = batchProgress,
-            onCancelBatch = onCancelBatch,
-            ram = ram,
-            seedRow = !sideways,
-            cards = cards,
-        )
-        // ⭐ Folded, the bar still shows the seed locks ([SeedChipRow]; the user's call, 2026-10-23): a locked or
-        // random seed changes what Run does, so it is never folded away with the log.
-        else if (!sideways) SeedChipRow(
-            seeds, onToggleSeed,
-            seedSweeps = armedSweeps.filter { it.param == "seed" },
-            onReleaseSeedSweep = onReleaseSweep,
-            ram = null,
-            cards = cards,
-        )
-
-        // ⭐⭐⭐ **What the relaunches will cost, BEFORE the button is pressed.**
-        //
-        // `docs/ARCHITECTURE.md` §4: a graph using two checkpoints is scheduled
-        // rather than refused now, and each switch is a kill + relaunch of the
-        // backend costing 2.3–5 s — about a whole render. ⚠ The user's own rule
-        // for this feature: *no refusal and no silent reorder*, which only works
-        // if the cost is visible while they can still change the graph.
-        //
-        // ⚠ Hidden at zero, which is every single-checkpoint graph: a row that
-        // always says "0 model loads" is a row people stop reading.
-        if (plannedLoads > 0 && !busy && !folded) {
-            Text(
-                // ⚠ ~3.5 s, the middle of the measured 2.3–5 s. Said as "about"
-                // because it is a range and a precise-looking number would be a
-                // promise the backend does not make.
-                "$plannedLoads model load${if (plannedLoads == 1) "" else "s"} this run " +
-                    "(about ${plannedLoads * 7 / 2} s of loading)",
-                style = NoteTextStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
-            )
-        }
-
-        // ⭐⭐ A CONTEXTUAL row while multi-select is on, replacing the normal
-        // one rather than crowding beside it. Four controls already fill this
-        // row on a phone; a fifth and a sixth would ellipsise the lot, and the
-        // golden that caught exactly that is `screen-zoom-locked`.
-        //
-        // ⚠⚠ Keyed on the MODE, not on `selection.isNotEmpty()`. Two reasons,
-        // and both were bugs: an ordinary tap used to select, so the run bar
-        // vanished on every tap and the user was offered Delete when all they
-        // did was open a node; and un-toggling the last selected node used to
-        // put Run back while taps were still toggling — an invisible mode with
-        // no way out, since the way out is the Done in this very row.
-        if (state.multiSelect) {
-            SelectionBar(
-                count = state.selection.size,
-                total = state.workflow.graph.nodes.size,
-                onSelectAll = onSelectAll,
-                onClone = onCloneSelected,
-                onDelete = onDeleteSelected,
-                onDone = onClearSelection,
-            )
-            return@Column
-        }
-        // ⭐⭐ The graph's own controls: + Node at the left, the zoom readout and the two locks at the right. ⭐ In a row of
-        // their OWN above Run (the user, 2026-12-19): Run is then the same full-width button in Advanced as in Default and
-        // Chat. Beside it they also squeezed it, and were squeezed by it (an empty "+ Node" box, 2026-09-23). ⚠ Sideways
-        // there is one row for everything (GitHub #95), so there they stay either side of Run and the seed.
-        val addNode: @Composable () -> Unit = {
-            StudioOutlinedButton(
-                onClick = onAdd,
-                // ⚠ 14 rather than M3's 24: the label is two characters and a word.
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-            ) {
-                // ⚠ One line, never wrapped. A two-line "+ Node" is what a
-                // squeezed slot looks like, and it should be visible as a
-                // layout problem rather than absorbed by the label.
-                Text(
-                    stringResource(R.string.add_node),
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        }
-        val zoomAndLocks: @Composable () -> Unit = {
-            Row(
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // ⭐ Folded, the run's time takes the zoom readout's place: the log panel that showed
-                // it is hidden, and the time is the one thing a person watches for (the user, 2026-10-15).
-                val runElapsed = rememberRunElapsed(runLog)
-                Text(
-                    if (folded && !runLog.idle) formatMs(runElapsed)
-                    else zoomLabel(state.viewport.scale),
-                    style = MeasureTextStyle,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(end = 4.dp),
-                )
-                // ⭐⭐ Two locks, because they solve different annoyances: one
-                // keeps the graph the same SIZE while you work at it, the other
-                // keeps it in the same PLACE. ⚠ Both are drawn rather than taken
-                // from `material-icons-core`, which has `Lock` and no way to say
-                // WHICH lock -- and no open-padlock at all, so an unlocked state
-                // would have had to be a tint on an identical glyph.
-                LockButton(
-                    mark = LockMark.ZOOM,
-                    locked = state.zoomLocked,
-                    onClick = onToggleZoomLock,
-                    what = if (state.zoomLocked) R.string.cd_zoom_unlock else R.string.cd_zoom_lock,
-                )
-                LockButton(
-                    mark = LockMark.PAN,
-                    locked = state.panLocked,
-                    onClick = onTogglePanLock,
-                    what = if (state.panLocked) R.string.cd_pan_unlock else R.string.cd_pan_lock,
-                )
-            }
-        }
-        if (graphControls && !sideways) Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            addNode()
-            zoomAndLocks()
-        }
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (graphControls && sideways) addNode()
-            // ⭐⭐ Run BECOMES Cancel while a render is in flight, rather than
-            // sitting there greyed out beside a new button.
-            //
-            // ⚠ A disabled Run was the only thing the bar said during a 24 s
-            // SDXL sample, which reads as "the app is stuck" — and there was no
-            // way to stop a render you had already decided was wrong.
-            // ⚠⚠ Completed nodes keep their outputs, so this is cheap to press:
-            // Run again resumes from the cache.
-            // ⚠ It spans the card with NO inset of its own, in every view: its 8dp each side
-            // put it further in than everything above it (the user, 2026-10-10).
-            RunButton(
-                busy = busy, onRun = onRun, onCancelRun = onCancelRun,
-                modifier = if (sideways) Modifier.padding(horizontal = 8.dp).defaultMinSize(minWidth = RUN_WIDTH)
-                else Modifier.weight(1f),
-                wraps = sideways,
-            )
-            // ⭐ The seed locks and RAM, between Run and the locks. ⚠ The ONE [SeedChipRow]: it wraps inside its share.
-            if (sideways) Box(Modifier.weight(1f).padding(end = 8.dp)) {
-                SeedChipRow(
-                    seeds, onToggleSeed,
-                    seedSweeps = armedSweeps.filter { it.param == "seed" },
-                    onReleaseSeedSweep = onReleaseSweep,
-                    ram = ram,
-                    cards = cards,
-                )
-            }
-            if (graphControls && sideways) zoomAndLocks()
-            // ⭐ The chevron, at the row's end: there is no strip above it sideways.
-            if (sideways && onToggleFold != null) HintIconButton(onClick = onToggleFold, hint = stringResource(if (folded) R.string.cd_open_bar else R.string.cd_fold_bar), modifier = Modifier.size(36.dp)) {
-                Icon(
-                    if (folded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-    }
-}
-
-/**
- * ⭐ How wide Run (and Cancel, which replaces it) is drawn sideways; upright it spans the card.
- *
- * ⚠ A `defaultMinSize`, not a fixed width: a longer word in another locale
- * still grows the button rather than being clipped by it.
- */
-private val RUN_WIDTH = 124.dp
-
-/**
- * The zoom readout: one place (`0.3x`, `1.0x`), two only below the old 0.25 floor (`0.15x`),
- * where one place read 0.15 as "0.1x" or "0.2x". ⚠ Not two places everywhere: at 320dp the
- * wider `0.28x` squeezed Run (`screen-running-w320`, 2026-10-15).
- */
-internal fun zoomLabel(scale: Float): String =
-    if (scale >= 0.245f) "%.1fx".format(java.util.Locale.ROOT, scale)
-    else "%.2f".format(java.util.Locale.ROOT, scale).trimEnd('0') + "x"
-
-/** Which lock a padlock glyph stands for. */
-private enum class LockMark { ZOOM, PAN }
-
-/**
- * A padlock with a mark saying WHICH lock it is.
- *
- * ⚠⚠ Drawn rather than taken from `material-icons-core`. That set has exactly
- * one `Lock` and no `LockOpen` (the open one lives in `material-icons-extended`,
- * which costs ~55 MB of dex — `app/build.gradle.kts`), so two locks side by side
- * would have been the same glyph twice, and the unlocked state a tint on it. A
- * control whose meaning is carried entirely by colour is a control nobody reads.
- *
- * ⇒ The shackle OPENS when unlocked, which is the shape everyone already knows,
- * and the mark beside it says which one this is: a magnifier for zoom, a
- * four-way arrow for moving the canvas.
- */
-@Composable
-private fun LockButton(
-    mark: LockMark,
-    locked: Boolean,
-    onClick: () -> Unit,
-    /** What a tap does now: it says the state too. */
-    @androidx.annotation.StringRes what: Int,
-) {
-    val tint =
-        if (locked) CanvasColors.selectedStroke
-        else MaterialTheme.colorScheme.onSurfaceVariant
-    HintIconButton(onClick = onClick, hint = stringResource(what)) {
-        Canvas(Modifier.size(30.dp, 22.dp)) {
-            val h = size.height
-            val stroke = Stroke(width = h * 0.11f)
-            // --- the mark, on the left -------------------------------------
-            val m = h * 0.36f
-            val cx = h * 0.42f
-            val cy = h * 0.52f
-            when (mark) {
-                LockMark.ZOOM -> {
-                    drawCircle(tint, radius = m * 0.62f, center = Offset(cx, cy - m * 0.15f),
-                        style = stroke)
-                    drawLine(
-                        tint,
-                        Offset(cx + m * 0.42f, cy + m * 0.28f),
-                        Offset(cx + m * 0.95f, cy + m * 0.85f),
-                        strokeWidth = h * 0.11f,
-                    )
-                }
-                LockMark.PAN -> {
-                    // A four-way arrow: the universal "this moves".
-                    drawLine(tint, Offset(cx - m, cy), Offset(cx + m, cy), strokeWidth = h * 0.1f)
-                    drawLine(tint, Offset(cx, cy - m), Offset(cx, cy + m), strokeWidth = h * 0.1f)
-                    val a = m * 0.42f
-                    for (d in listOf(-1f, 1f)) {
-                        drawLine(tint, Offset(cx + d * m, cy),
-                            Offset(cx + d * (m - a), cy - a), strokeWidth = h * 0.1f)
-                        drawLine(tint, Offset(cx + d * m, cy),
-                            Offset(cx + d * (m - a), cy + a), strokeWidth = h * 0.1f)
-                        drawLine(tint, Offset(cx, cy + d * m),
-                            Offset(cx - a, cy + d * (m - a)), strokeWidth = h * 0.1f)
-                        drawLine(tint, Offset(cx, cy + d * m),
-                            Offset(cx + a, cy + d * (m - a)), strokeWidth = h * 0.1f)
-                    }
-                }
-            }
-            // --- the padlock, on the right ----------------------------------
-            val bodyW = h * 0.52f
-            val bodyH = h * 0.42f
-            val left = size.width - bodyW
-            val top = h - bodyH
-            drawRoundRect(
-                color = tint,
-                topLeft = Offset(left, top),
-                size = Size(bodyW, bodyH),
-                cornerRadius = CornerRadius(h * 0.08f, h * 0.08f),
-            )
-            // ⚠ The shackle: closed sits centred over the body, open is shifted
-            // and shortened on one leg -- the difference has to be a SHAPE, not
-            // a colour.
-            val r = bodyW * 0.34f
-            val shackleX = left + bodyW / 2f + if (locked) 0f else r * 0.9f
-            drawArc(
-                color = tint,
-                startAngle = 180f,
-                sweepAngle = 180f,
-                useCenter = false,
-                topLeft = Offset(shackleX - r, top - r * 1.35f),
-                size = Size(r * 2f, r * 2f),
-                style = stroke,
-            )
-            drawLine(
-                tint,
-                Offset(shackleX - r, top - r * 0.35f),
-                Offset(shackleX - r, top),
-                strokeWidth = h * 0.11f,
-            )
-            if (locked) {
-                drawLine(
-                    tint,
-                    Offset(shackleX + r, top - r * 0.35f),
-                    Offset(shackleX + r, top),
-                    strokeWidth = h * 0.11f,
-                )
-            }
-        }
-    }
-}
-
-/**
- * What the run bar becomes while nodes are selected.
- *
- * ⭐ Icons here and words elsewhere, deliberately: this is a contextual action
- * bar, where a glyph is the convention and the row is tightest. ⚠ Every one is
- * from `material-icons-core`, which material3 already brings in --
- * `material-icons-extended` is thousands of generated classes and cost 55 MB of
- * dex when it was last on the classpath (`app/build.gradle.kts`).
- */
-@Composable
-private fun SelectionBar(
-    count: Int,
-    total: Int,
-    onSelectAll: () -> Unit,
-    onClone: () -> Unit,
-    onDelete: () -> Unit,
-    onDone: () -> Unit,
-) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            "$count of $total selected",
-            style = NoteTextStyle,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 12.sp,
-            maxLines = 1,
-            modifier = Modifier.weight(1f),
-        )
-        // ⚠ Hidden once everything IS selected, rather than shown doing
-        // nothing. A control that cannot change anything is noise.
-        if (count < total) {
-            StudioOutlinedButton(
-                onClick = onSelectAll,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-            ) { Text(stringResource(R.string.all), fontSize = 12.sp) }
-        }
-        // ⭐⭐ Clone — asked for 2026-09-22. ⚠ BEFORE the bin, because the row
-        // is ordered by consequence and the destructive one comes last here
-        // (this bar is not [PictureActions]; its Done sits at the end and the
-        // bin beside it is the thing a finger must not find by accident).
-        HintIconButton(onClick = onClone, hint = stringResource(R.string.canvas_cd_duplicate_selected), enabled = count > 0) {
-            Icon(
-                com.abrah.nightmare.ui.CloneIcon,
-                contentDescription = null,
-                tint = if (count > 0) MaterialTheme.colorScheme.onSurfaceVariant
-                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-            )
-        }
-        // ⚠ Disabled, not hidden, at zero: the row must not change shape as the
-        // count crosses one, or the Done button moves under the finger reaching
-        // for it.
-        HintIconButton(onClick = onDelete, hint = stringResource(R.string.canvas_cd_delete_selected), enabled = count > 0) {
-            Icon(
-                Icons.Filled.Delete,
-                contentDescription = null,
-                tint = if (count > 0) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                },
-            )
-        }
-        HintIconButton(onClick = onDone, hint = stringResource(R.string.canvas_cd_clear_selection)) {
-            Icon(Icons.Filled.Close, contentDescription = null)
-        }
-    }
-}
-
-/** Cancel, as [RunButton] draws it alone or beside Finish now. */
-@Composable
-private fun CancelRunButton(onCancelRun: () -> Unit, modifier: Modifier) {
-    StudioButton(
-        onClick = onCancelRun,
-        // ⚠ The SAME width as Run — it replaces it in place, and a
-        // button that resizes as it changes job makes the bar jump
-        // mid-render.
-        modifier = modifier,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        ),
-        contentPadding = PaddingValues(horizontal = 12.dp), main = true,
-    ) {
-        Text(
-            stringResource(R.string.cancel_run),
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
-}
-
-/**
- * ⭐⭐⭐ **Run, becoming Cancel while a render is in flight** — THE one drawing
- * of it. The canvas bar and the node sheet's pinned bar both call this (the
- * user's call, 2026-09-23: *"show run button persisting at bottom … for node
- * view"*), so the two cannot disagree about a label, a colour or a width.
- */
-@Composable
-internal fun RunButton(
-    busy: Boolean,
-    onRun: () -> Unit,
-    onCancelRun: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-    /** Its width is its own (the sideways bar), so the two buttons of a DiT's run do not share a given one. */
-    wraps: Boolean = false,
-) {
-    val runModifier = modifier
-    // ⭐ TG-078: [FinishNow] beside Cancel, while the engine that is drawing can. Cancel first, as in every row (docs/UI.md).
-    if (busy && onCancelRun != null && com.abrah.nightmare.FinishNow.shown) {
-        val scope = androidx.compose.runtime.rememberCoroutineScope()
-        Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            val each = if (wraps) Modifier else Modifier.weight(1f)
-            CancelRunButton(onCancelRun, each)
-            StudioButton(
-                onClick = { scope.launch { com.abrah.nightmare.FinishNow.ask() } },
-                enabled = com.abrah.nightmare.FinishNow.enabled,
-                modifier = each,
-                contentPadding = PaddingValues(horizontal = 12.dp), main = true,
-            ) {
-                Text(stringResource(R.string.finish_now), fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            }
-        }
-    } else if (busy && onCancelRun != null) {
-        CancelRunButton(onCancelRun, runModifier)
-    } else {
-        StudioButton(
-            onClick = onRun,
-            enabled = !busy,
-            // ⭐⭐ **About 60% wider than it wraps to** — the user's call,
-            // 2026-09-22. It is the button pressed on every single
-            // render and it was the smallest thing on the bar.
-            modifier = runModifier,
-            // ⚠ 12 rather than M3's 24, and ONE line: at 320dp Run gives
-            // way to its neighbours and "Running…" wrapped to "Runni /
-            // ng…" (`NarrowSweep`, 2026-09-23).
-            contentPadding = PaddingValues(horizontal = 12.dp), main = true,
-        ) {
-            Text(
-                stringResource(if (busy) R.string.running else R.string.run),
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
-    }
-}

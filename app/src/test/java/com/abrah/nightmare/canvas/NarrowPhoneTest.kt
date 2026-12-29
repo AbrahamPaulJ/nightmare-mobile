@@ -59,7 +59,6 @@ class NarrowPhoneTest {
                     flowName = "unsaved flow",
                     flowDirty = true,
                     modelLabel = "Absolute Reality",
-                    ram = "RAM 4.7 / 11.7 GB free",
                 )
             }
         }
@@ -81,13 +80,14 @@ class NarrowPhoneTest {
         assertTrue("+ Node clipped to ${add.width}", add.width >= 30.dp)
         val run = rule.onNodeWithText("Run").getBoundsInRoot()
         assertTrue("Run clipped to ${run.width}", run.width >= 20.dp)
-        // ⭐ The user, 2026-12-19: + Node, the zoom and the locks have a row of their own above Run, which is centred on
-        // the bar as in the Default view.
+        // ⭐ (2026-12-30) + Node, the zoom and the locks stand on the canvas, above the flat bar; Run at its right, the seed at its left.
         assertTrue("+ Node beside Run, not above it", add.bottom <= run.top)
         val lock = rule.onNodeWithContentDescription("Lock the zoom").getBoundsInRoot()
         assertTrue("the locks beside Run, not above it", lock.bottom <= run.top)
+        val seed = rule.onNodeWithText("seed: random").getBoundsInRoot()
+        assertTrue("the seed at $seed, Run at $run", seed.right <= run.left && seed.width >= 40.dp)
         val screen = rule.onRoot().getBoundsInRoot()
-        assertEquals("Run off centre", ((screen.left + screen.right) / 2).value, ((run.left + run.right) / 2).value, 1f)
+        assertTrue("Run at $run does not reach the right edge of $screen", screen.right - run.right <= 20.dp)
     }
 
     @Test @Config(qualifiers = "w384dp-h832dp-xxhdpi")

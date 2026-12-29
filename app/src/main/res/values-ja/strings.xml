@@ -1565,8 +1565,6 @@
 <string name="tag_delete_body">再びインストールするまで、それに基づく候補は表示されなくなります。</string>
 <string name="cd_open_log">ログを表示</string>
 <string name="cd_fold_log">ログを折りたたむ</string>
-<string name="cd_open_bar">バー全体を表示</string>
-<string name="cd_fold_bar">バーを折りたたむ</string>
 <string name="wan_fun_about">モーション転送：選んだ動画のようにあなたの画像が動きます（そのポーズ）。Turbo がインストール済みの場合は Wan 2.2 Turbo のテキストエンコーダーとデコーダーを使います（約 3.7 GB、そうでない場合は 7.4 GB）。</string>
 <string name="video_model">モデル</string>
 <string name="video_model_wan">Wan 2.2 Turbo</string>
@@ -1888,8 +1886,6 @@
 <string name="layout_tab">レイアウト</string>
 <string name="layout_none">ボックスを描いて、何をどこに置くかを指定します</string>
 <string name="layout_count">ボックス: %1$d</string>
-<string name="bar_htp">HTP: %1$s</string>
-<string name="bar_htp_none">なし</string>
 <string name="layout_note">画像の中のもの一つひとつにボックスを描き、それが何かを指定します。プロンプトは画像全体を記述します。空白部分をドラッグするとボックスを描け、ボックスをドラッグすると移動でき、角の点をドラッグするとサイズを変更できます。端は画像の中央と他のボックスにスナップします。</string>
 <string name="layout_note_inpaint">新しく入れるもの一つひとつの位置にボックスを描き、それが何かを指定します。ボックスはマスクで塗ったのと同じく描き直されるので、ボックスだけで十分です。プロンプトは編集後の画像全体を記述します。きれいに編集するにはノイズ除去を1のままにしてください。</string>
 <string name="layout_object">オブジェクト</string>

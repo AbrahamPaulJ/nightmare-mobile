@@ -755,13 +755,10 @@ fun HarnessScreen(
             // somewhere. Saved name first, then the result's, then neither.
             flowName = vm.activeFlow.name ?: vm.openedResultName ?: "unsaved flow",
             flowDirty = vm.activeFlow.dirty,
-            ram = vm.load?.let { l ->
-                com.abrah.nightmare.ui.ramLine(shellLoadOf(l, vm.modelLabel))
-            },
             runCards = vm.runOnSpec.let { spec ->
                 com.abrah.nightmare.canvas.RunCards(
-                    vm.deviceCaps, spec, route = spec?.let { com.abrah.nightmare.ui.routeOf(it, vm.deviceCaps) }.orEmpty(),
-                    onDevice = { vm.setDeviceInfoVisible(true) }, onRunOn = vm::setRunOn, onDecoder = vm::setDecoder,
+                    spec, route = spec?.let { com.abrah.nightmare.ui.routeOf(it, vm.deviceCaps) }.orEmpty(),
+                    onRunOn = vm::setRunOn, onDecoder = vm::setDecoder,
                     canChoose = !vm.working,
                     modes = com.abrah.nightmare.ui.stepModes(vm.runModes), modesOf = spec?.let { com.abrah.nightmare.MossModes.nameOf(it) }.orEmpty(),
                     onMode = { vm.setRunMode(it.id) },

@@ -1,6 +1,8 @@
 package com.abrah.nightmare.canvas
 
 import com.abrah.nightmare.ui.HintIconButton
+import com.abrah.nightmare.ui.studio
+import com.abrah.nightmare.ui.iconHint
 import com.abrah.nightmare.ui.StudioTextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
@@ -23,7 +25,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.res.pluralStringResource
@@ -321,31 +322,6 @@ fun RunLogPanel(
     /** ⭐ Open the Results tab — the destination of the "kept" row. */
     onResults: () -> Unit = {},
     /**
-     * ⭐⭐ The seed pinned onto the sampler, or null when it rolls each Run.
-     *
-     * ⚠⚠ It is HERE rather than only on the picture because a locked seed
-     * changes what Run does, silently and indefinitely. A user who locked one
-     * yesterday and comes back to "why is it making the same thing" has nothing
-     * to look at otherwise — the number lives in an inspector field they have no
-     * reason to open.
-     */
-    /**
-     * ⭐⭐ The seed state of the canvas: a number when pinned, null when it
-     * rolls, and **absent only when there is no sampler at all**.
-     *
-     * ⚠⚠ Shown whether locked or not. A user cannot tell "this makes a new
-     * picture every Run" from "this makes the same one" by looking at the
-     * canvas, and that is the single most confusing thing about Run — so the
-     * state is stated always, and the toggle is the same control either way.
-     */
-    seeds: List<SeedState> = emptyList(),
-    /** ⭐ Lock or release ONE seed: a sampler's, or its fix pass's ([SeedState.param]). */
-    onToggleSeed: (SeedState) -> Unit = {},
-    /** ⭐ The armed seed sweeps, by node — each shows on its own sampler's row. */
-    seedSweeps: List<ArmedSweep> = emptyList(),
-    /** ⚠ A swept seed needs its own release — the lock toggle is hidden. */
-    onReleaseSeedSweep: (ArmedSweep) -> Unit = {},
-    /**
      * ⭐⭐ The knobs armed for a sweep, as `node param values` triples.
      *
      * ⚠⚠ Here, beside the seed, for exactly the reason the seed row is here: an
@@ -359,17 +335,9 @@ fun RunLogPanel(
     /** ⭐ Which run of how many, while a sweep is going. Null when it is not. */
     batch: Pair<Int, Int>? = null,
     onCancelBatch: () -> Unit = {},
-    /** ⭐ RAM, worded ("4.2 / 11.7"): a pill at the seed row's end (the sidebar mock, 2026-10-09). */
-    ram: String? = null,
-    /** ⚠ False sideways (GitHub #95): the seed and RAM sit in the Run row there ([SeedChipRow]). */
-    seedRow: Boolean = true,
-    cards: RunCards? = null,
     modifier: Modifier = Modifier,
 ) {
-    // ⚠ The seed row keeps this panel up with nothing else to report: it is a
-    // property of the canvas rather than of the last run, and the panel is the
-    // only thing above Run that persists between them.
-    if (state.idle && (seeds.isEmpty() || !seedRow) && armed.isEmpty() && batch == null) return
+    if (state.idle && armed.isEmpty() && batch == null) return
     val context = androidx.compose.ui.platform.LocalContext.current
 
     // ⚠⚠ A ticking clock, not a value pushed from the view model. The elapsed
@@ -379,24 +347,10 @@ fun RunLogPanel(
     // the exact impression this panel exists to prevent.
     val elapsed = rememberRunElapsed(state)
 
-    // ⚠⚠ **TWO containers, not one.** The seed row is a property of the CANVAS
-    // — it is true between runs and survives closing the log — and the panel
-    // below it describes ONE run. Drawing them on a single ground said they
-    // were the same thing, so closing the run log left a lone seed row sitting
-    // in a box that still looked like a log. Asked for from the phone,
-    // 2026-09-10: detach the seed from the rest.
     Column(
         modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // ⭐⭐ ONE lock PER SAMPLER (the user's call, 2026-09-17). ⚠ It was the
-        // first sampler only, so in generate -> inpaint the inpaint's own seed had
-        // no lock anywhere above Run. ⚠ Wrapping chips, not a column: two fit one
-        // line, and a third moves down instead of pushing Run off the screen.
-        // ⚠⚠ The seed chip and the RAM pill are items of ONE wrapping row: side by side when they
-        // fit, RAM on its own line when not. Beside a fixed RAM pill the chip was squeezed: at 320dp
-        // its text wrapped letter by letter and the padlock got no width (2026-10-12).
-        if (seedRow) SeedChipRow(seeds, onToggleSeed, seedSweeps, onReleaseSeedSweep, ram, cards)
         // ⚠⚠ **Only when there is a run to describe.** Closing the panel clears
         // the state, but the seed row above is a property of the CANVAS rather
         // than of a run, so the panel stays up — and this row then rendered
@@ -407,10 +361,6 @@ fun RunLogPanel(
         // ⭐⭐ One chip per armed sweep, with a ✕ that releases it. ⚠ Its own
         // container, like the seed: it is a property of the CANVAS and it
         // survives closing the run log.
-        // ⚠⚠ …and a SEED sweep whose node has no seed row here: it ran with nothing on screen to
-        // release it (GitHub #34's screenshot: "batch 1 of 2" on a flow whose seed row showed no
-        // sweep). Every sweep Run will make is listed somewhere with its ✕.
-        val armed = armed + seedSweeps.filter { s -> seeds.none { it.nodeId == s.nodeId } }
         if (armed.isNotEmpty()) {
             // ⚠⚠⚠ **ONE ROW PER SWEEP, and the text is WEIGHTED.**
             //
@@ -828,167 +778,114 @@ private fun brief(detail: String): String {
     return if (kept.isEmpty()) "" else "  ·  $kept"
 }
 
-/** ⭐ The seed row's chip: one height, corner and ground for RAM and the seeds' summary. */
-@Composable
-internal fun Modifier.barChip(): Modifier =
-    heightIn(min = 28.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-
-/** ⭐ RAM as a pill at the seed row's end — the seed pill's height, ground and type. */
-@Composable
-private fun RamPill(text: String) {
-    Row(
-        Modifier.barChip().padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(com.abrah.nightmare.ui.ChipIcon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(6.dp))
-        // ⚠ Wraps (GitHub #95): with the chip temperatures on, one line ran off a portrait screen and hid the NPU's.
-        Text(text, style = MeasureTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))
-    }
-}
-
 /**
- * ⭐⭐ The seed chips (and the RAM pill) above Run: [RunLogPanel]'s first row, and the ONE row a folded run bar
- * still shows (the user's call, 2026-10-23: the seed lock always in view, the log folds). One function, so the
- * folded and open bars cannot draw the seed two ways.
+ * ⭐⭐ The seed with its lock, and where the model runs ([RunBarCards]): the bar's left side ([RunBar]). ONE line, never two.
+ * ⭐ One seed: its chip. Two or more (several samplers, or a picture's and its Fix pass's): one summary and a list of the same chips
+ * (the user's pick, 2026-10-12), so the bar never grows with the flow.
  */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun SeedChipRow(
     seeds: List<SeedState>,
     onToggleSeed: (SeedState) -> Unit,
     seedSweeps: List<ArmedSweep>,
     onReleaseSeedSweep: (ArmedSweep) -> Unit,
-    ram: String?,
-    /** ⭐ The NPU and run-mode cards, right of the seed, folded bar or open. */
     cards: RunCards? = null,
-) {
-    if (seeds.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) { val chip: @Composable (SeedState) -> Unit = { st ->
-    val seedSweep = seedSweeps.firstOrNull { it.nodeId == st.nodeId }?.count?.takeIf { !st.isFix }
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(start = 10.dp, end = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // ⚠⚠ ONE line, and a TIGHT one. The first version of this row wrapped
-        // a sentence of explanation and took three lines of a bar that sits
-        // over the canvas, so an always-present row has to cost one line at
-        // most. The state is the number and the glyph; the meaning is
-        // learned once.
+    modifier: Modifier = Modifier,
+) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    val chip: @Composable (SeedState, Modifier) -> Unit = { st, m ->
+        SeedChip(st, seedSweeps.firstOrNull { it.nodeId == st.nodeId }?.takeIf { !st.isFix }, onToggleSeed, onReleaseSeedSweep, m)
+    }
+    // ⚠ Weighted, not fill: the chip is measured last, so a long seed is cut and never what stands beside it.
+    Box(Modifier.weight(1f, fill = false).padding(end = if (cards?.spec != null) 8.dp else 0.dp)) {
+        if (seeds.size == 1) chip(seeds.single(), Modifier) else if (seeds.isNotEmpty()) SeedsSummary(seeds, seedSweeps, chip)
+    }
+    cards?.let { RunBarCards(it) }
+}
+
+/** ⭐ One seed: "seed: random", its number, or the batch it rolls through, and the one button that changes it. */
+@Composable
+private fun SeedChip(st: SeedState, sweep: ArmedSweep?, onToggleSeed: (SeedState) -> Unit, onRelease: (ArmedSweep) -> Unit, modifier: Modifier) {
+    val label: @Composable (String) -> String = { t -> st.label?.let { stringResource(R.string.log_labeled_status, it, t) } ?: t }
+    // ⚠⚠ A batch outranks both other states: "random" is wrong when four specific seeds are about to run, and a
+    // lock cannot coexist with a sweep of the same knob.
+    val text = label(when {
+        sweep != null -> pluralStringResource(R.plurals.log_batching_seeds, sweep.count, sweep.count)
+        st.isFix && st.value != null -> stringResource(R.string.log_fix_seed_locked, st.value)
+        st.isFix -> stringResource(R.string.log_fix_seed_random)
+        st.value != null -> stringResource(R.string.log_seed_locked, st.value)
+        else -> stringResource(R.string.log_seed_random)
+    })
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        // ⭐ Where the words do not fit, a locked seed is its number alone: the closed lock beside it says the rest.
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val room = with(androidx.compose.ui.platform.LocalDensity.current) { (maxWidth - SEED_LOCK).toPx() }
+        val shown = if (sweep == null && st.label == null && st.value != null && measurer.measure(text, MeasureTextStyle, maxLines = 1).size.width > room) st.value else text
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                // ⚠⚠ A batch sweep outranks both other states: "random" is
-                // wrong when four specific seeds are about to run, and a
-                // lock cannot coexist with a sweep of the same knob.
-                //
-                // ⚠⚠⚠ This line was "fixed" once and silently was not: the
-                // edit targeted a `stringResource` form this file never had,
-                // so the replace missed and the script still reported
-                // success. Reported from the phone twice. ⇒ An edit that
-                // cannot find its anchor must FAIL, not carry on.
-                when {
-                    seedSweep != null -> pluralStringResource(R.plurals.log_batching_seeds, seedSweep, seedSweep)
-                    st.isFix && st.value != null -> stringResource(R.string.log_fix_seed_locked, st.value)
-                    st.isFix -> stringResource(R.string.log_fix_seed_random)
-                    st.value != null -> stringResource(R.string.log_seed_locked, st.value)
-                    else -> stringResource(R.string.log_seed_random)
-                }.let { t -> st.label?.let { stringResource(R.string.log_labeled_status, it, t) } ?: t },
+                shown,
                 style = MeasureTextStyle,
-                color = if (st.value != null) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                // ⚠⚠ Weighted, not fill: measured first and unweighted, a locked seed's longer
-                // text wrapped and took the whole chip, and the padlock beside it got ZERO
+                color = if (st.value != null) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                // ⚠⚠ Weighted: measured first and unweighted, a long text gave the padlock beside it ZERO
                 // width, so a locked seed showed no lock at all (phone screenshot, 2026-10-12).
                 modifier = Modifier.weight(1f, fill = false),
             )
-            // ⚠ A real glyph, not an emoji: an emoji renders in the system
-            // font at whatever weight and colour that font decides, so it
-            // cannot be tinted with the row it belongs to and lands
-            // differently on every device.
-            // ⚠⚠ A ✕ while swept, the padlock otherwise. Two different
-            // actions must not share one glyph: releasing a sweep and
-            // locking a seed are opposites, and the row has space for one.
-            if (seedSweep != null) {
-                HintIconButton(onClick = {
-                    seedSweeps.firstOrNull { it.nodeId == st.nodeId }?.let(onReleaseSeedSweep)
-                }, hint = stringResource(R.string.log_cd_release_seed_sweep), modifier = Modifier.size(28.dp)) {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-            }
-            if (seedSweep == null) {
-            HintIconButton(
+            // ⚠⚠ A ✕ while swept, the padlock otherwise: releasing a sweep and locking a seed are opposites.
+            if (sweep != null) HintIconButton(onClick = { onRelease(sweep) }, hint = stringResource(R.string.log_cd_release_seed_sweep), modifier = Modifier.size(SEED_LOCK, 40.dp)) {
+                Icon(Icons.Filled.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            } else HintIconButton(
                 onClick = { onToggleSeed(st) },
-                hint = if (st.value != null) { stringResource(R.string.cd_unlock_seed) } else { stringResource(R.string.cd_lock_seed) },
-                // ⚠ Shrunk from the 48dp default. A touch target that size
-                // sets the height of the whole row, which is what made this
-                // line cost vertical space above AND below the text.
-                modifier = Modifier.size(28.dp),
-            ) {
-                Icon(
-                    if (st.value != null) Icons.Filled.Lock
-                    else com.abrah.nightmare.ui.LockOpenIcon,
-                    contentDescription = null,
-                    tint = if (st.value != null) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.size(17.dp),
-                )
-            }
-            }
+                hint = stringResource(if (st.value != null) R.string.cd_unlock_seed else R.string.cd_lock_seed),
+                modifier = Modifier.size(SEED_LOCK, 40.dp),
+            ) { SeedLockIcon(st.value != null) }
         }
-    }
-    // ⭐ One sampler: its chip. Two or more: ONE summary chip and a list of the same chips
-    // (the user's pick, 2026-10-12), so the bar above Run never grows with the flow.
-    // ⭐ One sampler's picture and Fix seeds side by side; several samplers fold into the summary.
-    if (seeds.map { it.nodeId }.distinct().size == 1) seeds.forEach { chip(it) } else SeedsSummary(seeds, chip)
-    cards?.let { RunBarCards(it) }
-    ram?.let { RamPill(it) }
     }
 }
 
+/** The padlock's target beside a seed. */
+private val SEED_LOCK = 32.dp
+
+@Composable
+private fun SeedLockIcon(locked: Boolean) = Icon(
+    if (locked) Icons.Filled.Lock else com.abrah.nightmare.ui.LockOpenIcon, contentDescription = null,
+    tint = if (locked) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.size(18.dp),
+)
+
 /**
- * ⭐ Two or more samplers' seeds as ONE chip ("seeds: 1 locked · 1 random"); a tap lists every
- * sampler's own chip, lock and sweep release included ([SeedState.label] names each).
+ * ⭐ Two or more seeds as ONE button: "Seeds", closed where any is locked; a tap lists every seed's own chip, lock and sweep release
+ * included ([SeedState.label] names each), a hold says how many are locked.
  */
 @Composable
-private fun SeedsSummary(seeds: List<SeedState>, chip: @Composable (SeedState) -> Unit) {
+private fun SeedsSummary(seeds: List<SeedState>, sweeps: List<ArmedSweep>, chip: @Composable (SeedState, Modifier) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val locked = seeds.count { it.value != null }
+    val swept = sweeps.filter { s -> seeds.any { it.nodeId == s.nodeId } }.fold(1) { n, s -> n * s.count }
+    val title = stringResource(R.string.log_seeds_title)
+    val hint = com.abrah.nightmare.ui.rememberIconHint(stringResource(R.string.log_seeds_summary, locked, seeds.size - locked))
     Row(
-        Modifier.barChip().clickable { open = true }.padding(start = 10.dp, end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(com.abrah.nightmare.ui.Radius.badge)).iconHint(hint).clickable { open = true },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
-            stringResource(R.string.log_seeds_summary, locked, seeds.size - locked),
-            style = MeasureTextStyle,
-            color = if (locked > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            // ⭐ A batch of seeds is said here too: it is what Run is about to do.
+            if (swept > 1) pluralStringResource(R.plurals.log_batching_seeds, swept, swept) else title,
+            style = MeasureTextStyle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+            color = if (locked > 0) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        SeedLockIcon(locked > 0)
         Icon(
             com.abrah.nightmare.ui.ChevronDownIcon, contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp),
         )
+        com.abrah.nightmare.ui.IconHintBubble(hint)
     }
     if (open) com.abrah.nightmare.ui.StudioDialog(
         onDismissRequest = { open = false },
         confirmButton = {
             com.abrah.nightmare.ui.StudioButton(onClick = { open = false }) { Text(stringResource(R.string.ok)) }
         },
-        title = { Text(stringResource(R.string.log_seeds_title)) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { seeds.forEach { chip(it) } } },
+        title = { Text(title) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { seeds.forEach { chip(it, Modifier) } } },
     )
 }

@@ -1548,8 +1548,6 @@
     <string name="tag_delete_body">다시 설치할 때까지 그것의 제안이 멈춥니다.</string>
     <string name="cd_open_log">로그 보기</string>
     <string name="cd_fold_log">로그 접기</string>
-    <string name="cd_open_bar">바 전체 보기</string>
-    <string name="cd_fold_bar">바 접기</string>
     <string name="wan_fun_about">모션 트랜스퍼: 고른 비디오처럼, 그 자세대로 내 그림이 움직입니다. Turbo가 설치되어 있으면 Wan 2.2 Turbo의 텍스트 인코더와 디코더를 씁니다(약 3.7 GB, 없으면 7.4 GB).</string>
     <string name="video_model">모델</string>
     <string name="video_model_wan">Wan 2.2 Turbo</string>
@@ -1867,8 +1865,6 @@
     <string name="layout_tab">레이아웃</string>
     <string name="layout_none">상자를 그려 무엇을 어디에 둘지 정하세요</string>
     <string name="layout_count">상자: %1$d</string>
-    <string name="bar_htp">HTP: %1$s</string>
-    <string name="bar_htp_none">없음</string>
     <string name="layout_note">그림 속 것마다 상자를 그리고 무엇인지 말하세요. 프롬프트는 그림 전체를 설명합니다. 빈 곳에 끌어 상자를 그리고, 상자를 끌어 옮기고, 모서리 점을 끌어 크기를 바꾸세요. 가장자리는 그림 가운데와 다른 상자에 맞춰 붙습니다.</string>
     <string name="layout_note_inpaint">새로 넣을 것마다 상자를 그리고 무엇인지 말하세요. 모든 상자가 마스크에 칠한 것처럼 다시 그려지므로 상자만으로 충분합니다. 프롬프트는 편집된 그림 전체를 설명합니다. 깔끔한 편집을 원하면 디노이즈를 1로 두세요.</string>
     <string name="layout_object">물체</string>
