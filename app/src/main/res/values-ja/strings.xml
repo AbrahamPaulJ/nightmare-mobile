@@ -1306,6 +1306,7 @@
 <string name="run_rendering_from_reference">参照画像から描画しています</string>
 <string name="run_reimagining_with_reference">参照画像を使って再生成しています</string>
 <string name="run_not_upscaled_too_large">アップスケールしませんでした：%1$dx%2$d は 2 倍でも %3$d px を超えます</string>
+<string name="run_upscale_liveportrait_busy">LivePortrait がまだ処理中です。終わってからもう一度アップスケールしてください</string>
 <string name="run_upscaled_smaller">%1$dx にアップスケールしました（%2$dx ではありません）。%2$dx では %3$d px を超えます</string>
 <string name="api_title">API</string>
 <string name="api_note">同じ Wi-Fi や tailnet 上の別のデバイスから、あなたのフローを実行できます：スクリプト、デスクトップアプリ、AI エージェントなど。/info 以外のすべての呼び出しには、下のトークンが必要です。</string>

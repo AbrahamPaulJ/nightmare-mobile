@@ -1327,6 +1327,7 @@
     <string name="run_rendering_from_reference">rendering from your reference</string>
     <string name="run_reimagining_with_reference">re-imagining the picture with your reference</string>
     <string name="run_not_upscaled_too_large">Not upscaled: %1$dx%2$d would pass %3$d px even at 2x</string>
+    <string name="run_upscale_liveportrait_busy">LivePortrait is still at work. Upscale again when it has finished</string>
     <string name="run_upscaled_smaller">Upscaled %1$dx, not %2$dx. %2$dx would pass %3$d px</string>
     <string name="api_title">API</string>
     <string name="api_note">Lets another device on your Wi-Fi or tailnet run your flows: a script, a desktop app, an AI agent. Every call but /info needs the token below.</string>

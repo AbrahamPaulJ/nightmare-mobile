@@ -578,3 +578,4 @@ com.abrah.nightmare.vlm.PromptStoreTest
 com.abrah.nightmare.ChatMessageTapTest
 com.abrah.nightmare.ViewerWholeTest
 com.abrah.nightmare.ModelDefaultsTest
+com.abrah.nightmare.UpscaleClosesLivePortraitTest

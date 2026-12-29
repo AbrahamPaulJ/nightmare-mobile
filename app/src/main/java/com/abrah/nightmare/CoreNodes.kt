@@ -688,6 +688,13 @@ object UpscaleNode : NodeType {
             ?: throw IllegalStateException(
                 "node \"$nodeId\": upscaling needs a platform context to find the weights"
             )
+        // ⚠⚠ As every picture render does: LivePortrait runs in the app's own process and holds the NPU's memory (TG-092, an 8s Gen 3
+        // whose upscalers all failed after one). ⚠ At work it cannot be closed, so an upscale by itself waits for the person; one
+        // inside a render ([quick]) goes on, as the render around it did.
+        if (!quick && com.abrah.nightmare.portrait.LivePortrait.atWork) {
+            throw IllegalStateException(ctx.text(R.string.run_upscale_liveportrait_busy, "LivePortrait is still at work. Upscale again when it has finished"))
+        }
+        PictureModels.releaseAll()
         // ⭐⭐ THE resolve (#189): a button id runs the model Settings chose for it, falling back to its built-in.
         val spec = UpscalerChoice.resolve(android, upscalerId, quick)
         val id = spec?.id ?: upscalerId
