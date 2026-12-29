@@ -341,9 +341,9 @@ tasks.configureEach {
 // `-PtestOrder` logs each class as it starts: the way to bisect the next leak.
 tasks.withType<Test>().configureEach {
     maxParallelForks = 3
-    // ⭐ 28: `tools/test_lanes.py` fills each JVM with classes of one graphics mode, and at 28 both kinds fit with at most 8 Compose classes in
+    // ⭐ 26: `tools/test_lanes.py` fills each JVM with classes of one graphics mode, and at 26 both kinds fit with at most 8 Compose classes in
     // each. ⚠ It reads this number: after a change here run it again, or lanes.txt mixes the modes.
-    forkEvery = 28
+    forkEvery = 26
     // ⭐ 2026-12-17, one A/B each on a 55-class run: C1 only (no C2 compile threads, the JVMs live ~60 s and spend it
     // loading classes) 118 s to 102 s; no bytecode verification (a Robolectric sandbox defines thousands of classes
     // through its own loader, and each is verified) 102 s to 93 s.
