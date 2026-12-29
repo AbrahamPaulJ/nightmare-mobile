@@ -461,6 +461,9 @@
     <string name="prompts_mine">Мой промпт</string>
     <string name="prompts_delete_title">Удалить «%1$s»?</string>
     <string name="prompts_delete_body">Вернуть этот промпт будет нельзя.</string>
+    <string name="prompts_leave_title">Выйти без сохранения?</string>
+    <string name="prompts_leave_body">Изменения пропадут.</string>
+    <string name="prompts_leave">Выйти</string>
     <string name="prompt_answer_title">Использовать это?</string>
     <string name="enhance_look">Смотреть на картинку</string>
     <string name="enhance_look_hint">Модель читает картинку этого процесса вместе с вашим текстом, поэтому можно написать, что изменить: замени женщину на рыцаря.</string>

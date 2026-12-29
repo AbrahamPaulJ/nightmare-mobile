@@ -34,6 +34,43 @@ class PromptStoreTest {
         assertEquals("moved once", listOf(one), PromptStore.items(app, PromptKind.ENHANCE_MOSS))
         assertFalse(prefs.contains("enhance_text:moss"))
         for (k in PromptKind.entries - PromptKind.ENHANCE_MOSS) assertNull("$k", PromptStore.own(app, PromptSlot(k)))
+        // ⚠ With a picture in the flow too: their instructions must not stop without a word.
+        for (s in PromptScene.entries) assertEquals("$s", "Always at night.", PromptStore.own(app, PromptSlot(PromptKind.ENHANCE_MOSS, s)))
+    }
+
+    /** ⭐ A scene runs the plain slot's default until it has one of its own, the app's own included. */
+    @Test
+    fun aSceneFollowsThePlainDefaultUntilItHasItsOwn() {
+        val plain = PromptSlot(PromptKind.ENHANCE_PROSE)
+        val edit = PromptSlot(PromptKind.ENHANCE_PROSE, PromptScene.EDIT)
+        val mine = PromptStore.save(app, plain, null, "Mine", "Short.", default = true)
+        assertEquals(mine, PromptStore.default(app, edit))
+        PromptStore.setDefault(app, edit, null)
+        assertNull("the app's own, chosen for the scene", PromptStore.own(app, edit))
+        assertEquals("Short.", PromptStore.own(app, plain))
+        assertEquals("the others follow on", "Short.", PromptStore.own(app, edit.copy(scene = PromptScene.IMAGE)))
+        val swap = PromptStore.save(app, edit, null, "Edit", "Only the hat.", default = true)
+        assertEquals("Only the hat.", PromptStore.own(app, edit))
+        PromptStore.delete(app, edit.kind, swap.id)
+        assertEquals("gone: what the plain slot runs", "Short.", PromptStore.own(app, edit))
+    }
+
+    /** ⚠ A list that cannot be read whole gives what can be, and is not lost under the next save. */
+    @Test
+    fun aBadItemCostsOnlyItself() {
+        val good = "{\"id\":\"a\",\"name\":\"A\",\"text\":\"a\"}"
+        val stored = "{\"defaults\":{\"plain\":\"a\"},\"items\":[{\"id\":\"b\"},$good,7]}"
+        prefs.edit().putString("prompts:describe_tags", stored).commit()
+        assertEquals(listOf(SavedPrompt("a", "A", "a")), PromptStore.items(app, tags.kind))
+        assertEquals("a", PromptStore.own(app, tags))
+        PromptStore.save(app, tags, null, "C", "c", default = false)
+        assertEquals(listOf("A", "C"), PromptStore.items(app, tags.kind).map { it.name })
+        assertEquals(stored, prefs.getString("prompts_unread:describe_tags", null))
+        prefs.edit().putString("prompts:describe_tags", "{\"items\":[").commit()
+        assertEquals(0, PromptStore.items(app, tags.kind).size)
+        PromptStore.save(app, tags, null, "D", "d", default = false)
+        assertEquals("{\"items\":[", prefs.getString("prompts_unread:describe_tags", null))
+        assertEquals("not again for a whole one", "D", PromptStore.items(app, tags.kind).single().name)
     }
 
     /** ⭐ Typing over the app's own starts ONE prompt; the app's text is stored nowhere. */
@@ -54,14 +91,15 @@ class PromptStoreTest {
         for (end in listOf("", "  ", tags.builtIn)) {
             PromptStore.type(app, tags, "x")
             PromptStore.type(app, tags, end)
-            assertTrue(end.isNotBlank() || PromptStore.own(app, tags) == null)
-            PromptStore.settle(app, tags, before = null)
+            assertTrue("a blank one is never stored", PromptStore.items(app, tags.kind).all { it.text.isNotBlank() })
+            PromptStore.settle(app, tags, before = null, text = end)
             assertEquals("'$end'", emptyList<SavedPrompt>(), PromptStore.items(app, tags.kind))
         }
         // ⚠ An older one that was emptied gets its text back: Delete is the way to lose it.
         val old = PromptStore.save(app, tags, null, "Clothes", "Only the clothes.", default = true)
         PromptStore.type(app, tags, "")
-        PromptStore.settle(app, tags, before = old)
+        assertEquals("at once, not only when the window closes", "Only the clothes.", PromptStore.own(app, tags))
+        PromptStore.settle(app, tags, before = old.id, text = "")
         assertEquals(old, PromptStore.default(app, tags))
     }
 
@@ -104,7 +142,7 @@ class PromptStoreTest {
     /** ⚠ Screened like the idea, and none of the app's own texts, which a person starts from, may trip it. */
     @Test
     fun onesOwnInstructionsAreScreened() {
-        for (k in PromptKind.entries) assertFalse("$k", MinorSafety.refuses(k.builtIn))
+        for (k in PromptKind.entries) for (s in PromptScene.entries + null) assertFalse("$k $s", MinorSafety.refuses(PromptSlot(k, s).builtIn))
         var ran = 0
         val r = runCatching { PromptEnhance.write(PromptEnhance.Target.TAGS, "a cat", 1, own = "1girl, loli, nude") { ran++; "cat" } }
         assertTrue(r.exceptionOrNull() is MinorSafety.Refused)

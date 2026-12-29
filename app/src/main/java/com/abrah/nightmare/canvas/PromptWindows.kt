@@ -34,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -114,14 +115,14 @@ internal fun DescribeToggle(
     /** ⭐ TG-009: the shipped prompt model's download. */
     onGetPromptModel: ((forEnhance: Boolean) -> Unit)? = null,
 ) {
-    var open by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
     // ⭐ Opens on the checkpoint's kind (tags for an anime model), the user's call, 2026-10-08.
     var mode by rememberSaveable(defaultMode) { mutableStateOf(defaultMode) }
     // ⚠ A layout is a MOSS-Image prompt only (GitHub #158: an Anima prompt got the layout's JSON, "label" and "bbox"
     // and all). Kept from an earlier MOSS prompt, it falls back to the style this checkpoint reads.
     if (mode == DescribeMode.VLM_LAYOUT && visionMode != DescribeMode.VLM_LAYOUT) mode = visionMode ?: defaultMode
-    var chosen by remember { mutableStateOf<String?>(null) }
-    var photo by remember { mutableStateOf<String?>(null) }
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    var photo by rememberSaveable { mutableStateOf<String?>(null) }
     val offered = pictures.map { it.imageId } + listOfNotNull(photo)
     val picture = chosen?.takeIf { it in offered } ?: offered.singleOrNull()
     var working by remember { mutableStateOf(false) }
@@ -200,7 +201,8 @@ internal fun EnhanceToggle(
     /** ⭐ The flow's picture, or null: Text to image, or none chosen yet. */
     picture: EnhancePicture? = null,
 ) {
-    var window by remember { mutableStateOf(false) }
+    // ⚠ Saveable, as all that stands in it: dark mode or another text size draws the screen anew.
+    var window by rememberSaveable { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
     var offer by remember { mutableStateOf<String?>(null) }
     // (the text before, the text written): Undo while the box holds the second.
@@ -211,8 +213,9 @@ internal fun EnhanceToggle(
     val rewriting by VisionDescriber.rewriting.collectAsState()
     val latest = rememberUpdatedState(prompt)
     val appCtx = LocalContext.current.applicationContext
-    // ⭐ On by default (the user, 2026-12-29): "replace her with ..." means nothing without the picture.
-    var look by remember { mutableStateOf(true) }
+    // ⭐ On by default (the user, 2026-12-29): "replace her with ..." means nothing without the picture. ⚠ Where the app has words for it.
+    val looks = picture != null && PromptSlot(family.kind, picture.scene).looks
+    var look by rememberSaveable(picture?.scene, family) { mutableStateOf(looks) }
     // ⚠ Read again whenever the window is drawn: the model is picked in it.
     var sees by remember { mutableStateOf(true) }
     val seen = picture?.takeIf { look && sees }
@@ -302,7 +305,9 @@ private fun PromptWindow(
     onClose: () -> Unit,
     top: @Composable ColumnScope.() -> Unit,
 ) {
-    var others by remember { mutableStateOf(false) }
+    var others by rememberSaveable { mutableStateOf(false) }
+    // ⚠ With the field emptied there is nothing to be told: no Write, rather than the app's text under the person's name.
+    var blank by remember { mutableStateOf(false) }
     if (others && slot != null) return PromptLibrary(slot, onClose = { others = false })
     // ⚠ [StudioDialog] scrolls the text and keeps the buttons in sight, however long the prompt is.
     StudioDialog(
@@ -311,10 +316,10 @@ private fun PromptWindow(
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.m)) {
                 top()
-                if (slot != null) androidx.compose.runtime.key(slot) { DefaultPrompt(slot, onOthers = { others = true }) }
+                if (slot != null) androidx.compose.runtime.key(slot.kind, slot.scene) { DefaultPrompt(slot, onBlank = { blank = it }, onOthers = { others = true }) }
             }
         },
-        confirmButton = { StudioButton(onClick = { onGo?.invoke() }, enabled = onGo != null) { Text(stringResource(go)) } },
+        confirmButton = { StudioButton(onClick = { onGo?.invoke() }, enabled = onGo != null && !(slot != null && blank)) { Text(stringResource(go)) } },
         dismissButton = { StudioOutlinedButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
     )
 }
@@ -327,17 +332,18 @@ private fun WindowTitle(title: String, info: String?) = Row(verticalAlignment = 
 
 /** ⭐ The default prompt, labelled with its name. What is typed is kept as it is typed ([PromptStore.type]). */
 @Composable
-private fun DefaultPrompt(slot: PromptSlot, onOthers: () -> Unit) {
+private fun DefaultPrompt(slot: PromptSlot, onBlank: (Boolean) -> Unit, onOthers: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
-    val before = remember { PromptStore.default(ctx, slot) }
-    var now by remember { mutableStateOf(before) }
-    var text by remember { mutableStateOf(before?.text ?: slot.builtIn) }
+    var now by remember { mutableStateOf(PromptStore.default(ctx, slot)) }
+    val before = rememberSaveable { now?.id.orEmpty() }.ifEmpty { null }
+    var text by rememberSaveable { mutableStateOf(now?.text ?: slot.builtIn) }
+    LaunchedEffect(text.isBlank()) { onBlank(text.isBlank()) }
     val count = remember(now?.id) { PromptStore.items(ctx, slot.kind).size }
-    DisposableEffect(Unit) { onDispose { PromptStore.settle(ctx, slot, before) } }
+    DisposableEffect(Unit) { onDispose { PromptStore.settle(ctx, slot, before, text) } }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.prompts_default), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
         // ⚠ Settled first: the list is drawn before this window is gone.
-        StudioTextButton(onClick = { PromptStore.settle(ctx, slot, before); onOthers() }) {
+        StudioTextButton(onClick = { PromptStore.settle(ctx, slot, before, text); onOthers() }) {
             Text(if (count == 0) stringResource(R.string.prompts_others) else stringResource(R.string.prompts_others_count, count))
         }
     }
@@ -358,7 +364,7 @@ private fun PromptLibrary(slot: PromptSlot, onClose: () -> Unit) {
     var version by remember { mutableStateOf(0) }
     val items = remember(version) { PromptStore.items(ctx, kind) }
     val default = remember(version) { PromptStore.default(ctx, slot) }
-    var editing by remember { mutableStateOf<PromptDraft?>(null) }
+    var editing by rememberSaveable(stateSaver = PromptDraft.Saver) { mutableStateOf<PromptDraft?>(null) }
     var deleting by remember { mutableStateOf<SavedPrompt?>(null) }
     editing?.let { d ->
         return PromptEditor(slot, d, onDelete = d.id?.let { id -> { PromptStore.delete(ctx, kind, id); version++; editing = null } }) { version++; editing = null }
@@ -433,18 +439,28 @@ private fun PromptCard(name: String, line: String, isDefault: Boolean, onDefault
 }
 
 /** What the editor opens on. [id] null: a new one. */
-private data class PromptDraft(val id: String?, val name: String, val text: String, val isDefault: Boolean)
+private data class PromptDraft(val id: String?, val name: String, val text: String, val isDefault: Boolean) {
+    companion object {
+        val Saver = androidx.compose.runtime.saveable.listSaver<PromptDraft?, Any?>(
+            save = { d -> if (d == null) emptyList() else listOf(d.id, d.name, d.text, d.isDefault) },
+            restore = { l -> if (l.isEmpty()) null else PromptDraft(l[0] as String?, l[1] as String, l[2] as String, l[3] as Boolean) },
+        )
+    }
+}
 
 @Composable
 private fun PromptEditor(slot: PromptSlot, draft: PromptDraft, onDelete: (() -> Unit)?, onDone: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
-    var name by remember { mutableStateOf(draft.name) }
-    var text by remember { mutableStateOf(draft.text) }
-    var default by remember { mutableStateOf(draft.isDefault) }
+    var name by rememberSaveable { mutableStateOf(draft.name) }
+    var text by rememberSaveable { mutableStateOf(draft.text) }
+    var default by rememberSaveable { mutableStateOf(draft.isDefault) }
     var deleting by remember { mutableStateOf(false) }
+    var leaving by rememberSaveable { mutableStateOf(false) }
+    // ⚠ Back, a tap outside and Cancel: what was typed goes only after a yes.
+    val leave = { if (name != draft.name || text != draft.text) leaving = true else onDone() }
     val title = stringResource(if (draft.id == null) R.string.prompts_new else R.string.prompts_edit)
     StudioDialog(
-        onDismissRequest = onDone,
+        onDismissRequest = leave,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, Modifier.weight(1f))
@@ -468,7 +484,14 @@ private fun PromptEditor(slot: PromptSlot, draft: PromptDraft, onDelete: (() -> 
                 Text(stringResource(R.string.save))
             }
         },
-        dismissButton = { StudioOutlinedButton(onClick = onDone) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = { StudioOutlinedButton(onClick = leave) { Text(stringResource(R.string.cancel)) } },
+    )
+    if (leaving) ConfirmDelete(
+        title = stringResource(R.string.prompts_leave_title),
+        body = stringResource(R.string.prompts_leave_body),
+        onDismiss = { leaving = false },
+        onConfirm = onDone,
+        confirmLabel = stringResource(R.string.prompts_leave),
     )
     if (deleting && onDelete != null) DeletePrompt(draft.name, onDismiss = { deleting = false }, onDelete = onDelete)
 }

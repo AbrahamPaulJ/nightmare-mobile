@@ -458,6 +458,9 @@
     <string name="prompts_mine">我的提示词</string>
     <string name="prompts_delete_title">删除“%1$s”？</string>
     <string name="prompts_delete_body">删除后无法恢复。</string>
+    <string name="prompts_leave_title">不保存就离开？</string>
+    <string name="prompts_leave_body">此处的更改将丢失。</string>
+    <string name="prompts_leave">离开</string>
     <string name="prompt_answer_title">使用这个吗？</string>
     <string name="enhance_look">参考图片</string>
     <string name="enhance_look_hint">模型会把此流程的图片和你的文字一起读取，所以你可以直接写要改什么：把这位女士换成骑士。</string>

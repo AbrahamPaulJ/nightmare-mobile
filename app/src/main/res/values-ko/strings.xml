@@ -458,6 +458,9 @@
     <string name="prompts_mine">내 프롬프트</string>
     <string name="prompts_delete_title">“%1$s”을(를) 삭제할까요?</string>
     <string name="prompts_delete_body">삭제한 프롬프트는 되돌릴 수 없습니다.</string>
+    <string name="prompts_leave_title">저장하지 않고 나갈까요?</string>
+    <string name="prompts_leave_body">여기서 바꾼 내용이 사라집니다.</string>
+    <string name="prompts_leave">나가기</string>
     <string name="prompt_answer_title">이것을 쓸까요?</string>
     <string name="enhance_look">그림 보기</string>
     <string name="enhance_look_hint">모델이 이 플로우의 그림을 글과 함께 읽으므로 바꿀 점을 그대로 쓰면 됩니다: 여자를 기사로 바꿔 줘.</string>

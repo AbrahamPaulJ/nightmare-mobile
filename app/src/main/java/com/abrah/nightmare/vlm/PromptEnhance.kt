@@ -152,13 +152,18 @@ A close-up photograph of a wooden sign hanging outside a small village bakery in
     /**
      * ⭐ The ask for [idea]. [seed]: a new one per tap, so Try again writes another version. [own]: the person's instructions
      * in place of [builtIn], null for none. ⚠ [SYSTEM] stands in front of either, and [MinorSafety][com.abrah.nightmare.MinorSafety]
-     * reads the idea and the answer whatever they say ([write]). [scene]: the flow's picture goes with it.
+     * reads the idea and the answer whatever they say ([write]). [scene]: the flow's picture goes with it, as warm as without one, or Try again
+     * writes the first answer again.
      */
     fun ask(target: Target, idea: String, seed: Int, own: String? = null, scene: PromptScene? = null): VisionPrompts.Ask {
         val text = idea.trim()
-        val rules = own ?: PromptSlot(target.instructions.kind, scene).builtIn
+        val rules = when {
+            own == null -> PromptSlot(target.instructions.kind, scene).builtIn
+            scene == null -> own
+            else -> scene.picture + "\n\n" + own
+        }
         fun most(tokens: Int) = if (own == null) tokens else maxOf(tokens, OWN_TOKENS)
-        val ask = when (target) {
+        return when (target) {
             Target.PROSE -> VisionPrompts.Ask(SYSTEM, "$rules\n\nThe idea: $text", most(320), temp = 0.7f, seed = seed)
             Target.TAGS -> VisionPrompts.Ask(SYSTEM, "$rules\n\nThe idea: $text", most(220), temp = 0.6f, seed = seed)
             Target.MOSS -> VisionPrompts.Ask(SYSTEM + "\n\n" + rules, "The idea: $text", most(600), temp = 0.7f, seed = seed)
@@ -172,8 +177,6 @@ A close-up photograph of a wooden sign hanging outside a small village bakery in
                 900, temp = 0.7f, seed = seed,
             )
         }
-        // ⭐ With a picture it reads what is there, as Describe does.
-        return if (scene == null) ask else ask.copy(temp = VisionPrompts.Ask("", "", 0).temp)
     }
 
     /** The longest answer to a person's own instructions, which may ask for more than the built-in ones do: H3's own. */

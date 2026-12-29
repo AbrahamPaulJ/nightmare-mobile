@@ -1077,11 +1077,11 @@ internal fun NodeInspectorBody(
      * model is not offered, and no chip is drawn.
      */
     describeVision: com.abrah.nightmare.DescribeMode? = null,
-    /** ⭐ Whose instructions a hold on the sparkle opens ([EnhanceToggle]). */
+    /** ⭐ Whose prompts the Enhance window shows ([EnhanceToggle]). */
     enhanceFamily: com.abrah.nightmare.vlm.PromptEnhance.Instructions = com.abrah.nightmare.vlm.PromptEnhance.Instructions.PROSE,
-    /** ⚠ Whether a mode's model is on the phone — the tests answer for it. */
     /** ⭐ The picture this prompt's flow starts from or edits, which Enhance reads with the words. */
     enhancePicture: EnhancePicture? = null,
+    /** ⚠ Whether a mode's model is on the phone: the tests answer for it. */
     describeReady: (com.abrah.nightmare.DescribeMode) -> Boolean = { it.ready() },
     installedModels: List<CheckpointChoice> = emptyList(),
     onSetModel: (String, String) -> Unit = { _, _ -> },

@@ -43,11 +43,46 @@ enum class PromptScene(val label: Int) {
     INPAINT(R.string.prompt_scene_inpaint), IMAGE(R.string.prompt_scene_image), EDIT(R.string.prompt_scene_edit);
 
     /**
-     * ⚠ THE PLACE for the app's own text per scene and way of writing. Null: not written yet, and the way's plain text runs. nm-speed's
-     * test on the PC (`LocalDream/charswap-1229`) decides the words, and whether a character's looks come from a table; no text goes in
-     * here that it has not passed.
+     * ⭐ The app's own text per scene and way of writing: what the picture is, what of it must stay, then the answer's usual form. Null: none
+     * written, and the window's picture switch starts off ([PromptSlot.looks]). ⚠ Plain first ones, not measured yet: nm-speed's test on the PC
+     * (`LocalDream/charswap-1229`) confirms or replaces them, and decides whether a character's looks come from a table.
      */
-    fun rules(kind: PromptKind): String? = null
+    fun rules(kind: PromptKind): String? {
+        if (kind != PromptKind.ENHANCE_PROSE && kind != PromptKind.ENHANCE_TAGS && kind != PromptKind.ENHANCE_MOSS) return null
+        // ⚠ An editor reads what to change, not a description: its two ways in sentences have a form of their own.
+        if (this == EDIT && kind != PromptKind.ENHANCE_TAGS) return "$picture $EDIT_RULES"
+        val about = when (this) {
+            INPAINT -> INPAINT_ABOUT
+            IMAGE -> IMAGE_ABOUT
+            EDIT -> EDIT_ABOUT
+        }
+        return "$picture $about\n\n${kind.builtIn}"
+    }
+
+    /** ⭐ What the picture is, in a sentence: said in front of a person's own instructions too, which know nothing of it ([PromptEnhance.ask]). */
+    val picture: String
+        get() = when (this) {
+            INPAINT -> "The picture is the one being repainted: only a part of it is drawn again, the part the idea is about, and the rest stays as it is."
+            IMAGE -> "The picture is what the new picture starts from."
+            EDIT -> "The picture is the one being edited."
+        }
+
+    private companion object {
+        const val INPAINT_ABOUT =
+            "Look at the picture first. Write what shall stand in that part: the idea's new subject with its own look, in the same place, " +
+                "pose, size and view as what stands there now, then a few words for the place and the light around it. Leave out the look of " +
+                "what is replaced."
+        const val IMAGE_ABOUT =
+            "Look at it first and write the whole scene: what the idea changes as the idea " +
+                "wants it, and everything the idea does not name as it is in the picture, the people, their pose, the place, the light and the style."
+        const val EDIT_ABOUT =
+            "Look at it first. Put what the idea changes first, then what of the picture must stay as it is."
+        const val EDIT_RULES =
+            "The editor sees it too and follows a sentence. Look at it first. Rewrite this idea as " +
+                "a clear instruction for that editor: name what to change by where it is or what it looks like in the picture, say exactly what it " +
+                "becomes, then name what must stay as it is, such as the person's face and pose, the background and the light. Quote words to " +
+                "draw exactly. Plain sentences, no lists, no title, at most 80 words, and no description of the rest of the picture."
+    }
 }
 
 /**
@@ -56,6 +91,9 @@ enum class PromptScene(val label: Int) {
  */
 data class PromptSlot(val kind: PromptKind, val scene: PromptScene? = null) {
     val builtIn: String get() = scene?.rules(kind) ?: kind.builtIn
+
+    /** ⭐ Whether Enhance looks at the picture unless told not to: only where the app has words on what that picture is. */
+    val looks: Boolean get() = scene?.rules(kind) != null
 
     /** The app's own by name: "Tags", or "Tags, Inpaint". */
     fun label(ctx: Context): String = ctx.getString(kind.label).let { if (scene == null) it else it + ", " + ctx.getString(scene.label) }
@@ -72,23 +110,25 @@ internal object PromptStore {
     /** Where the one changed text per family was kept up to 1.6.493. */
     private const val OLD = "enhance_text:"
 
-    /** [defaults]: the item each slot runs, by [name]; one that is not there runs the app's own. */
-    private data class Shelf(val defaults: Map<String, String>, val items: List<SavedPrompt>)
+    /** A stored list that could not be read whole is kept here before the next one is written over it. */
+    private const val UNREAD = "prompts_unread:"
+
+    /**
+     * [defaults]: the item each slot runs, by [name], or [APPS] for the app's own. ⭐ A scene that is not there runs what the plain slot
+     * runs: a person's own instructions do not stop because a picture is there. Plain not there: the app's own.
+     */
+    private data class Shelf(val defaults: Map<String, String>, val items: List<SavedPrompt>) {
+        fun runs(scene: PromptScene?): SavedPrompt? = (defaults[name(scene)] ?: defaults[name(null)]).let { id -> items.firstOrNull { it.id == id } }
+    }
+
+    private const val APPS = ""
 
     private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun key(kind: PromptKind) = KEY + kind.name.lowercase()
 
     private fun read(ctx: Context, kind: PromptKind): Shelf {
         val p = prefs(ctx)
-        val kept = p.getString(key(kind), null)?.let { s ->
-            runCatching {
-                val o = JSONObject(s)
-                val a = o.getJSONArray("items")
-                val items = (0 until a.length()).map { i -> a.getJSONObject(i).let { SavedPrompt(it.getString("id"), it.getString("name"), it.getString("text")) } }
-                val d = o.getJSONObject("defaults")
-                Shelf(d.keys().asSequence().associateWith { d.getString(it) }.filterValues { id -> items.any { it.id == id } }, items)
-            }.getOrNull()
-        } ?: Shelf(emptyMap(), emptyList())
+        val kept = parse(p.getString(key(kind), null)).first
         // ⭐ What the person had changed before there was a list becomes the first of it, and stays what runs.
         val oldKey = OLD + kind.name.lowercase().removePrefix("enhance_")
         val old = if (kind.name.startsWith("ENHANCE")) p.getString(oldKey, null) else null
@@ -99,9 +139,25 @@ internal object PromptStore {
         return moved
     }
 
+    /** ⚠ One item that cannot be read costs that one, not the list. Second: whether all of it was read. */
+    private fun parse(stored: String?): Pair<Shelf, Boolean> {
+        val none = Shelf(emptyMap(), emptyList())
+        if (stored == null) return none to true
+        val o = runCatching { JSONObject(stored) }.getOrNull() ?: return none to false
+        val a = o.optJSONArray("items") ?: return none to false
+        val items = (0 until a.length()).mapNotNull { i ->
+            runCatching { a.getJSONObject(i).let { SavedPrompt(it.getString("id"), it.getString("name"), it.getString("text")) } }.getOrNull()
+        }
+        val d = o.optJSONObject("defaults") ?: JSONObject()
+        val defaults = d.keys().asSequence().associateWith { d.optString(it) }.filterValues { id -> id == APPS || items.any { it.id == id } }
+        return Shelf(defaults, items) to (items.size == a.length())
+    }
+
     private fun write(ctx: Context, kind: PromptKind, s: Shelf) {
         val items = JSONArray(s.items.map { JSONObject().put("id", it.id).put("name", it.name).put("text", it.text) })
+        val was = prefs(ctx).getString(key(kind), null)
         prefs(ctx).edit().apply {
+            if (!parse(was).second) putString(UNREAD + kind.name.lowercase(), was)
             if (s.items.isEmpty()) remove(key(kind)) else putString(key(kind), JSONObject().put("defaults", JSONObject(s.defaults)).put("items", items).toString())
         }.apply()
     }
@@ -121,12 +177,14 @@ internal object PromptStore {
     fun items(ctx: Context, kind: PromptKind): List<SavedPrompt> = read(ctx, kind).items
 
     /** The default, or null while it is the app's own. */
-    fun default(ctx: Context, slot: PromptSlot): SavedPrompt? = read(ctx, slot.kind).let { s -> s.items.firstOrNull { it.id == s.defaults[name(slot.scene)] } }
+    fun default(ctx: Context, slot: PromptSlot): SavedPrompt? = read(ctx, slot.kind).runs(slot.scene)
 
     /** ⭐ What the model is told in place of [PromptSlot.builtIn], or null for that one. */
     fun own(ctx: Context, slot: PromptSlot): String? = default(ctx, slot)?.text?.takeIf { it.isNotBlank() }
 
-    private fun Shelf.with(slot: PromptSlot, id: String?) = copy(defaults = if (id == null) defaults - name(slot.scene) else defaults + (name(slot.scene) to id))
+    // ⚠ The app's own chosen for a scene is written down, or the plain slot's would run there.
+    private fun Shelf.with(slot: PromptSlot, id: String?) =
+        copy(defaults = if (id == null && slot.scene == null) defaults - name(null) else defaults + (name(slot.scene) to (id ?: APPS)))
 
     /** [id] null: the app's own. */
     fun setDefault(ctx: Context, slot: PromptSlot, id: String?) = write(ctx, slot.kind, read(ctx, slot.kind).with(slot, id))
@@ -136,29 +194,30 @@ internal object PromptStore {
         val s = read(ctx, slot.kind)
         val one = SavedPrompt(id ?: newId(), name.trim().ifEmpty { freeName(ctx, s.items) }, text)
         val next = s.copy(items = if (s.items.any { it.id == one.id }) s.items.map { if (it.id == one.id) one else it } else s.items + one)
-        val was = s.defaults[name(slot.scene)] == one.id
+        val was = s.runs(slot.scene)?.id == one.id
         write(ctx, slot.kind, if (default) next.with(slot, one.id) else if (was) next.with(slot, null) else next)
         return one
     }
 
-    /** ⚠ In every slot that ran it the app's own runs again. */
+    /** ⚠ In every slot that ran it the app's own runs again, or in a scene what the plain slot runs. */
     fun delete(ctx: Context, kind: PromptKind, id: String) =
         write(ctx, kind, read(ctx, kind).let { s -> Shelf(s.defaults.filterValues { it != id }, s.items.filter { it.id != id }) })
 
-    /** ⭐ Typed over the default in the window: kept letter by letter. The app's own is never changed, it starts one of the person's own. */
-    fun type(ctx: Context, slot: PromptSlot, text: String): SavedPrompt {
+    /**
+     * ⭐ Typed over the default in the window: kept letter by letter. The app's own is never changed, it starts one of the person's own.
+     * ⚠ A blank text is not stored: the window cannot write with it, and leaving it settles what it means ([settle]).
+     */
+    fun type(ctx: Context, slot: PromptSlot, text: String): SavedPrompt? {
         val d = default(ctx, slot)
-        return save(ctx, slot, d?.id, d?.name.orEmpty(), text, default = true)
+        return if (text.isBlank()) d else save(ctx, slot, d?.id, d?.name.orEmpty(), text, default = true)
     }
 
     /**
-     * ⭐ The window is left ([before]: the default when it opened). An emptied prompt gets its text back, and one that began there and
-     * ended empty, or as the app's own again, is no prompt of the person's own.
+     * ⭐ The window is left with [text] in its field ([before]: the id of the default when it opened). An emptied prompt keeps the text it
+     * had, and one that began there and ended empty, or as the app's own again, is no prompt of the person's own.
      */
-    fun settle(ctx: Context, slot: PromptSlot, before: SavedPrompt?) {
+    fun settle(ctx: Context, slot: PromptSlot, before: String?, text: String) {
         val now = default(ctx, slot) ?: return
-        val began = before?.id != now.id
-        if (began && (now.text.isBlank() || now.text.trim() == slot.builtIn.trim())) delete(ctx, slot.kind, now.id)
-        else if (!began && now.text.isBlank()) save(ctx, slot, now.id, now.name, before!!.text, default = true)
+        if (before != now.id && (text.isBlank() || text.trim() == slot.builtIn.trim())) delete(ctx, slot.kind, now.id)
     }
 }

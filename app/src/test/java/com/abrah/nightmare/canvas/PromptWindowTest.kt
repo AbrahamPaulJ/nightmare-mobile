@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -149,6 +150,74 @@ class PromptWindowTest {
         assertEquals("Mine now.", PromptStore.own(app, slot))
         rule.onNodeWithText(text(R.string.prompts_apps_own)).assertExists()
         rule.onNodeWithText("My prompt").assertExists()
+    }
+
+    /** ⚠ Back, a tap outside and Cancel ask once when something was typed, and not when nothing was. */
+    @Test
+    fun leavingTheEditorAsksOnlyForWhatWasTyped() {
+        PromptStore.save(app, slot, null, "Clothes", "Only the clothes.", default = false)
+        describe()
+        others(1)
+        fun edit() { rule.onNodeWithContentDescription(text(R.string.prompts_edit_named, "Clothes")).performClick(); rule.waitForIdle() }
+        edit()
+        tap(R.string.cancel)
+        rule.onNodeWithText(text(R.string.prompts_leave_title)).assertDoesNotExist()
+        edit()
+        rule.onNodeWithText("Only the clothes.").performTextReplacement("Only the shoes.")
+        rule.runOnIdle { org.robolectric.shadows.ShadowDialog.getLatestDialog().let { (it as androidx.activity.ComponentDialog).onBackPressedDispatcher.onBackPressed() } }
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.prompts_leave_title)).assertExists()
+        rule.onNodeWithText("Only the shoes.").assertExists()
+        tap(R.string.prompts_leave)
+        assertEquals("Only the clothes.", PromptStore.items(app, kind).single().text)
+        rule.onNodeWithText(text(R.string.prompts_apps_own)).assertExists()
+    }
+
+    /** ⚠ Dark mode or another text size draws the screen anew: the window, the editor and what is typed are still there. */
+    @Test
+    fun whatIsTypedOutlivesANewScreen() {
+        val tester = androidx.compose.ui.test.junit4.StateRestorationTester(rule)
+        tester.setContent { NightmareTheme(darkTheme = true) { EnhanceToggle(prompt = "a cat", onEnhance = { _, _, _ -> }, onWrite = {}) } }
+        rule.onNodeWithContentDescription(text(R.string.enhance_action)).performClick()
+        rule.waitForIdle()
+        others(0)
+        tap(R.string.prompts_new)
+        rule.onNodeWithText(text(R.string.name)).performTextInput("Hat")
+        rule.onNodeWithText(text(R.string.prompts_instructions)).performTextInput("Only the hat.")
+        tester.emulateSavedInstanceStateRestore()
+        rule.waitForIdle()
+        rule.onNodeWithText("Hat").assertExists()
+        tap(R.string.save)
+        assertEquals("Only the hat.", PromptStore.items(app, com.abrah.nightmare.vlm.PromptKind.ENHANCE_PROSE).single().text)
+    }
+
+    /** ⚠ An emptied field writes nothing under the person's name, and leaves their text as it was. */
+    @Test
+    fun anEmptiedPromptCannotRun() {
+        PromptStore.save(app, slot, null, "Clothes", "Only the clothes.", default = true)
+        describe()
+        rule.onNode(hasSetTextAction()).performTextReplacement("")
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.describe_go)).assertIsNotEnabled()
+        assertEquals("Only the clothes.", PromptStore.own(app, slot))
+        rule.onNode(hasSetTextAction()).performTextReplacement("Only the hat.")
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.describe_go)).assertIsEnabled()
+        assertEquals("Only the hat.", PromptStore.own(app, slot))
+    }
+
+    /** ⚠ A model that reads no picture: the switch is off and locked, and says why. */
+    @Test
+    fun aModelWithoutEyesLocksTheSwitch() {
+        val root = com.abrah.nightmare.ModelCatalog.root(app)
+        com.abrah.nightmare.sparseFile(java.io.File(root, "krea2_turbo/llm.gguf"), com.abrah.nightmare.vlm.PromptSources.VL4B.bytes)
+        try {
+            enhanceInpaint()
+            rule.onNodeWithText(text(R.string.enhance_no_eyes)).assertExists()
+            rule.onNode(androidx.compose.ui.test.isToggleable()).assertIsNotEnabled()
+            tap(R.string.enhance_write)
+            assertEquals(listOf<String?>(null), sent)
+        } finally { root.deleteRecursively() }
     }
 
     /** ⚠ Letters typed and taken back leave nothing behind in the list. */

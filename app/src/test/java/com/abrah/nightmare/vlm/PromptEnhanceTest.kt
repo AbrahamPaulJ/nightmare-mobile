@@ -263,14 +263,23 @@ N/A
         assertEquals("H3 keeps the words off its first frame", null, PromptEnhance.sceneFor(h3("image"), "prompt"))
     }
 
-    /** ⚠ With a picture it reads rather than invents; every built-in text and a picture fit the usual context. */
+    /** ⭐ The app says what the picture is, in the flow's own form; as warm as without one, so Try again differs. All of it fits the usual context. */
     @Test
     fun aPictureGoesWithTheAsk() {
         for (s in PromptScene.entries) for (t in listOf(PromptEnhance.Target.PROSE, PromptEnhance.Target.TAGS, PromptEnhance.Target.MOSS)) {
             val ask = PromptEnhance.ask(t, "replace her with a knight", 7, scene = s)
-            assertEquals(0.3f, ask.temp)
+            assertEquals("$s $t", PromptEnhance.ask(t, "x", 7).temp, ask.temp)
+            val slot = PromptSlot(t.instructions.kind, s)
+            assertTrue("$s $t", slot.looks && slot.builtIn.startsWith("The picture is ") && slot.builtIn in ask.system + ask.user)
+            // ⚠ The fixed words stand first with a person's own instructions and a picture too.
+            val own = PromptEnhance.ask(t, "a cat", 7, own = "Only the hat.", scene = s)
+            assertTrue("$s $t", own.system.startsWith("You expand ideas into prompts") && "Every person in a sexual or nude scene is an adult." in own.system)
+            assertTrue("$s $t", s.picture + "\n\nOnly the hat." in own.system + own.user && slot.builtIn !in own.system + own.user)
             assertTrue(ask.user.endsWith("The idea: replace her with a knight"))
             assertEquals("$s $t", PromptSources.CTX, PromptSources.ctxFor(ask, 1024))
         }
+        assertFalse("no picture, no word of one", "The picture is" in PromptEnhance.ask(PromptEnhance.Target.TAGS, "a cat", 7, own = "Only the hat.").user)
+        assertFalse("no words for it, no picture", PromptSlot(PromptKind.ENHANCE_H3, PromptScene.IMAGE).looks)
+        assertFalse(PromptSlot(PromptKind.ENHANCE_TAGS).looks)
     }
 }

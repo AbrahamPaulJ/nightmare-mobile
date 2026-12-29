@@ -132,6 +132,53 @@ class PromptGatesTest {
         }
     }
 
+    /** ⭐ The button's whole way: the scene and its default, the picture to the model, and the words alone where the model reads no picture. */
+    @Test
+    fun enhanceSendsTheScenesTextAndThePicture() {
+        app.getSharedPreferences("vlm", 0).edit().clear().commit()
+        encoder(); engine(); projector()
+        assertTrue(vd.enhanceSees(app))
+        val vm = HarnessViewModel(app)
+        val photo = File(app.cacheDir, "enhance-photo.png").apply {
+            outputStream().use { android.graphics.Bitmap.createBitmap(12, 8, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        val asks = java.util.concurrent.LinkedBlockingQueue<Pair<VisionPrompts.Ask, Int?>>()
+        vd.stub = { ask, p -> asks += ask to p?.width; "a knight in armour" }
+        try {
+            vm.editCanvas { com.abrah.nightmare.canvas.CanvasState(com.abrah.nightmare.canvas.RECIPES.first { it.id == "inpaint" }.build()) }
+            val graph = vm.canvas.workflow.graph
+            val prompt = graph.nodes.first { it.type == "core.prompt" }.id
+            val kind = PromptEnhance.targetFor(graph, prompt).instructions.kind
+            vm.editCanvas { it.setParams(prompt, mapOf("prompt" to "replace her with a knight")) }
+            fun ask(picture: String?): Pair<VisionPrompts.Ask, Int?> {
+                vm.enhancePrompt(prompt, "prompt", 5, picture) {}
+                return asks.poll(20, java.util.concurrent.TimeUnit.SECONDS)!!
+            }
+            val inpaint = PromptSlot(kind, PromptScene.INPAINT)
+            ask(photo.path).let { (a, w) -> assertEquals(12, w); assertTrue(inpaint.builtIn in a.system + a.user) }
+            ask(null).let { (a, w) -> assertEquals(null, w); assertFalse(inpaint.builtIn in a.system + a.user); assertTrue(kind.builtIn in a.system + a.user) }
+            PromptStore.save(app, PromptSlot(kind), null, "Mine", "Only the hat.", default = true)
+            assertTrue("the person's own, with the picture", ask(photo.path).let { (a, w) -> w == 12 && "Only the hat." in a.system + a.user })
+            File(root(), "fibo2_dev/llm_vision.gguf").delete()
+            assertFalse(vd.enhanceSees(app))
+            assertEquals("no picture for a model that reads none", null, ask(photo.path).second)
+        } finally {
+            vd.stub = null
+            vm.viewModelScope.cancel()
+            app.getSharedPreferences("vlm", 0).edit().clear().commit()
+        }
+    }
+
+    /** ⚠ A clear pixel keeps a colour nobody sees, often black: it goes to the model as grey. */
+    @Test
+    fun aClearPictureIsNotBlackToTheModel() {
+        val b = android.graphics.Bitmap.createBitmap(32, 32, android.graphics.Bitmap.Config.ARGB_8888)
+        b.setPixel(1, 0, 0xFFFF0000.toInt())
+        val f = File(app.cacheDir, "clear.rgb")
+        assertEquals(32 to 32, vd.writeRgb(b, f))
+        assertEquals(listOf(128, 128, 128, 255, 0, 0), f.readBytes().take(6).map { it.toInt() and 0xFF })
+    }
+
     @Test
     fun theViewModelsPopupAsksForWhatIsMissing() {
         val vm = HarnessViewModel(app)

@@ -422,6 +422,7 @@ object VisionDescriber : DescribeModel {
         val ctx = context.applicationContext
         rewriting.value = true
         try {
+            stub?.let { return it(ask, photo) }
             val source = sourceFor(ctx, picture = false)
             if (photo != null) return look(ctx, source, photo, ask, onPart)
             return run(ctx, source, asks.next(), ask, null, 0, 0, onPart)
@@ -668,7 +669,7 @@ object VisionDescriber : DescribeModel {
      * The picture as packed RGB, the long side at most [MAX_SIDE]. Qwen3-VL reads 32 px a token, so 1024 tokens is
      * about 1024x1024: a wide picture is sent larger and resized down by the engine, not up.
      */
-    private fun writeRgb(photo: Bitmap, out: File): Pair<Int, Int> {
+    internal fun writeRgb(photo: Bitmap, out: File): Pair<Int, Int> {
         val s = minOf(1f, MAX_SIDE.toFloat() / maxOf(photo.width, photo.height))
         val w = maxOf(32, (photo.width * s).toInt())
         val h = maxOf(32, (photo.height * s).toInt())
@@ -678,7 +679,8 @@ object VisionDescriber : DescribeModel {
         if (src !== photo) src.recycle()
         val rgb = ByteArray(w * h * 3)
         for (i in px.indices) {
-            val c = px[i]
+            // ⚠ See-through on grey: the colour kept under a clear pixel, often black, is nothing the person sees.
+            val c = androidx.core.graphics.ColorUtils.compositeColors(px[i], 0xFF808080.toInt())
             rgb[i * 3] = (c shr 16).toByte()
             rgb[i * 3 + 1] = (c shr 8).toByte()
             rgb[i * 3 + 2] = c.toByte()
@@ -687,6 +689,10 @@ object VisionDescriber : DescribeModel {
         return w to h
     }
     private const val MAX_SIDE = 1536
+
+    /** ⚠ Tests only: answers [rewrite] in the model's place. */
+    @Volatile
+    internal var stub: ((VisionPrompts.Ask, Bitmap?) -> String)? = null
 
     /** How long [call] waits for an answer. ⚠ A test's own, so it does not wait ten minutes. */
     @Volatile

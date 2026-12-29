@@ -482,6 +482,9 @@
     <string name="prompts_mine">My prompt</string>
     <string name="prompts_delete_title">Delete “%1$s”?</string>
     <string name="prompts_delete_body">The prompt is gone for good.</string>
+    <string name="prompts_leave_title">Leave without saving?</string>
+    <string name="prompts_leave_body">What you changed here is lost.</string>
+    <string name="prompts_leave">Leave</string>
     <string name="prompt_answer_title">Use this?</string>
     <string name="enhance_look">Look at the picture</string>
     <string name="enhance_look_hint">The model reads this flow\'s picture together with your words, so you can write what should change: replace the woman with a knight.</string>
