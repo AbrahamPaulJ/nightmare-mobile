@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.*
@@ -118,7 +119,8 @@ class MaskPoseShotsTest {
     @Test
     fun featherIsNotOfferedWithAPose() {
         window(masked)
-        rule.onNode(androidx.compose.ui.test.hasContentDescription(app.getString(R.string.cd_choose_mask_slider)), useUnmergedTree = true).performClick()
+        rule.onNode(androidx.compose.ui.test.hasContentDescription(app.getString(R.string.cd_choose_mask_slider)))
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         rule.waitForIdle()
         val feather = rule.onAllNodes(hasText(app.getString(R.string.knob_feather)))
         org.junit.Assert.assertEquals(1, feather.fetchSemanticsNodes().size)
