@@ -332,7 +332,9 @@ tasks.configureEach {
 // `-PtestOrder` logs each class as it starts: the way to bisect the next leak.
 tasks.withType<Test>().configureEach {
     maxParallelForks = 3
-    forkEvery = 30
+    // ⭐ 28: `tools/test_lanes.py` fills each JVM with classes of one graphics mode, and at 28 both kinds fit with at most 8 Compose classes in
+    // each. ⚠ It reads this number: after a change here run it again, or lanes.txt mixes the modes.
+    forkEvery = 28
     // ⭐ 2026-12-17, one A/B each on a 55-class run: C1 only (no C2 compile threads, the JVMs live ~60 s and spend it
     // loading classes) 118 s to 102 s; no bytecode verification (a Robolectric sandbox defines thousands of classes
     // through its own loader, and each is verified) 102 s to 93 s.
@@ -361,8 +363,8 @@ afterEvaluate {
     // ⭐⭐ The ORDER the classes reach the test JVMs (2026-12-17). Gradle gives class number k to worker (k mod 3), fixed in
     // advance, not to whichever worker is free: in the alphabetical order one worker was left with the heavy Compose
     // classes and the other two idle for the last 100 s of a 323 s run. `tools/test_lanes.py` writes `src/test/lanes.txt`
-    // from a run's own per-class times (balanced workers, Robolectric classes spread evenly so no 30-class JVM holds more
-    // than its share); this copies the compiled classes into one directory per rank, in that order, for Gradle to scan.
+    // from a run's own per-class times (balanced workers, and in each JVM classes of one graphics mode only, so it builds
+    // one Android and not two); this copies the compiled classes into one directory per rank, in that order, for Gradle to scan.
     // A class missing from the list still runs (last). Refresh the list after adding or slowing many classes:
     // `python tools/test_lanes.py --check` fails when more than 10 are missing.
     // ⭐⭐ `ResultsFullscreenTest` is the LAST class of all, whatever the list says. It composes the real `HarnessScreen` (sheet window,

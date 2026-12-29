@@ -2,7 +2,8 @@
 
 What it guards (review 2026-12-24, suite-time-1 and -6): a filtered rerun must not become lanes.txt, a kept full run
 is read after one, a full-size run that missed over a tenth of the classes is refused, and --check fails when
-lanes.txt misses more than a few test classes.
+lanes.txt misses more than a few test classes. Since 2026-12-29 also: one graphics mode in each JVM, and no more Compose
+classes in one than an Android bears.
 """
 import os
 import shutil
@@ -26,9 +27,36 @@ class TestLanes(unittest.TestCase):
         self.root = tempfile.mkdtemp()
         os.makedirs(os.path.join(self.root, "tools"))
         shutil.copy(SCRIPT, os.path.join(self.root, "tools", "test_lanes.py"))
+        os.makedirs(os.path.join(self.root, "app"))
+        self.forks(30)
         self.names = self.tree(CLASSES)
         self.lanes = os.path.join(self.root, "app", "src", "test", "lanes.txt")
         self.live = os.path.join(self.root, "app", "build", "test-results", "testDebugUnitTest")
+
+    def forks(self, every):
+        with open(os.path.join(self.root, "app", "build.gradle.kts"), "w", encoding="utf-8") as f:
+            f.write(f"tasks {{\n    maxParallelForks = 3\n    forkEvery = {every}\n}}\n")
+
+    def kinds(self):
+        """220 classes: 30 native and 15 default ones that compose, 75 default ones that do not, the rest plain. Some take
+        their kind from the class they extend. Returns name to (mode, composes)."""
+        out, body = {}, "package t\n\n"
+        for i in range(CLASSES):
+            mode = "native" if i < 30 else "default" if i < 120 else None
+            draws = i < 45
+            name = f"C{i:03d}Test"
+            if i in (7, 37):  # a narrow copy of the class before it
+                body += f"@Config(qualifiers = \"w360dp\")\nclass {name} : C{i - 1:03d}Test()\n\n"
+            else:
+                body += "@RunWith(RobolectricTestRunner::class)\n" if mode else ""
+                body += "@GraphicsMode(GraphicsMode.Mode.NATIVE)\n" if mode == "native" else ""
+                body += f"open class {name} {{\n" + ("    val rule = createComposeRule()\n" if draws else "") + "    @Test fun a() {}\n}\n\n"
+            out["t." + name] = (mode, draws)
+        with open(os.path.join(self.root, "app", "src", "test", "java", "t", "All.kt"), "w", encoding="utf-8") as f:
+            f.write(body)
+        for i, n in enumerate(out):
+            xml(os.path.join(self.root, "app", "build", "test-times", "20261224-0100"), n, 1 + i * 7 % 11)
+        return out
 
     def tree(self, count):
         """A source tree of [count] test classes and one helper; returns their full names."""
@@ -82,6 +110,32 @@ class TestLanes(unittest.TestCase):
         self.assertNotEqual(0, r.returncode, r.stdout + r.stderr)
         self.assertIn("measured 205 of 260", r.stderr)
         self.assertEqual(names, self.listed())
+
+    def test_each_jvm_has_one_graphics_mode_and_few_compose_classes(self):
+        kinds = self.kinds()
+        r = self.run_script()
+        self.assertEqual(0, r.returncode, r.stdout + r.stderr)
+        order = self.listed()
+        self.assertEqual(sorted(kinds), sorted(order))
+        modes, most = set(), 0
+        for lane in range(3):  # as Gradle hands them out: class k to worker k mod 3, a new JVM every 30
+            mine = order[lane::3]
+            for at in range(0, len(mine), 30):
+                jvm = [kinds[n] for n in mine[at:at + 30]]
+                here = {mode for mode, _ in jvm if mode}
+                self.assertLessEqual(len(here), 1, f"worker {lane}, from {at}: {here}")
+                modes |= here
+                most = max(most, sum(draws for _, draws in jvm))
+        self.assertEqual({"native", "default"}, modes)
+        self.assertLessEqual(most, 8)
+
+    def test_too_many_compose_classes_for_the_jvms_is_said_and_writes_nothing(self):
+        self.kinds()
+        self.forks(80)  # three JVMs for 45 classes that compose
+        r = self.run_script()
+        self.assertNotEqual(0, r.returncode, r.stdout)
+        self.assertIn("lower forkEvery", r.stderr)
+        self.assertFalse(os.path.exists(self.lanes))
 
     def test_check_fails_when_lanes_miss_many_classes(self):
         with open(self.lanes, "w", encoding="utf-8") as f:
