@@ -935,6 +935,7 @@ internal fun CheckpointPicker(
             modifier = Modifier
                 .fillMaxWidth()
                 .menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+            compact = true,
         )
         ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for ((family, models) in families) {
@@ -1077,6 +1078,7 @@ internal fun ChoiceDropdown(
             modifier = Modifier
                 .fillMaxWidth()
                 .menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+            compact = true,
         )
         ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (o in options) {

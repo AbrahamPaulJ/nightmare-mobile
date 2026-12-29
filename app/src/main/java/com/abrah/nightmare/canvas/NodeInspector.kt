@@ -3310,6 +3310,7 @@ internal fun PromptPrefixRow(spec: com.abrah.nightmare.ModelSpec) {
         supportingText = if (focused) ({ Text(stringResource(R.string.prompt_prefix_hint), style = NoteTextStyle) }) else null,
         singleLine = !focused,
         maxLines = if (focused) 3 else 1,
+        compact = true, // ⚠ Both ways: a field that changed kind as it is pressed would lose the keyboard.
         modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
     )
 }
