@@ -189,6 +189,42 @@ class AnimaControlTest {
         assertTrue(!one.present[0] && (1..17).all { one.present[it] })
     }
 
+    /** [b] at twice its size, each pixel four: dots of about 17 px. */
+    private fun doubled(b: android.graphics.Bitmap): Triple<IntArray, Int, Int> {
+        val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+        val w = b.width * 2
+        return Triple(IntArray(px.size * 4) { px[it / w / 2 * b.width + it % w / 2] }, w, b.height * 2)
+    }
+
+    @Test
+    fun `one arm in large dots is still that arm`() {
+        val whole = ReadyPose.STANDING.pose(1f)
+        val arm = OpenPoseRender.Pose().also { for (i in 2..4) it.set(i, whole.x[i], whole.y[i]) }
+        val (px, w, h) = doubled(OpenPoseRender.render(listOf(arm), 512, 512))
+        val got = SkeletonReader.people(px, w, h).single()
+        assertEquals(listOf(2, 3, 4), (0 until OpenPoseRender.JOINTS).filter { got.present[it] })
+        for (i in 2..4) assertEquals("joint $i", arm.x[i], got.x[i], .01f)
+    }
+
+    @Test
+    fun `a person in large dots stays beside one in small soft dots`() {
+        // The large one without a right forearm: a whole body would end the reading before the soft one.
+        val large = ReadyPose.STANDING.pose(1f).also { it.present[4] = false }
+        val (a, w, h) = doubled(OpenPoseRender.render(listOf(large), 512, 512))
+        val small = ReadyPose.STANDING.pose(832f / 1216)
+        val (b, bw, bh) = smaller(OpenPoseRender.render(listOf(small), 832, 1216), .4f)
+        val wide = w + bw
+        val px = IntArray(wide * h) { val x = it % wide; val y = it / wide; if (x < w) a[y * w + x] else if (y < bh) b[y * bw + x - w] else 0xFF shl 24 }
+        val got = SkeletonReader.people(px, wide, h).sortedBy { it.x[1] }
+        assertEquals("people", 2, got.size)
+        for (i in 0..13) {
+            assertEquals("large, joint $i", i != 4, got[0].present[i])
+            assertTrue("small, joint $i", got[1].present[i])
+        }
+        assertEquals(large.x[1] * w / wide, got[0].x[1], .01f)
+        assertEquals((w + small.x[1] * bw) / wide, got[1].x[1], .01f)
+    }
+
     @Test
     fun `two people stay two, and a photo's worth of nothing is nobody`() {
         val two = listOf(ReadyPose.WAVING, ReadyPose.HANDS_ON_HIPS).mapIndexed { i, p -> p.pose(1.2f).transformed(.8f, if (i == 0) -.18f else .18f, 0f) }
