@@ -749,6 +749,19 @@ fun framingOutSize(
     return if (w > 0 && h > 0) w to h else 0 to 0
 }
 
+/**
+ * ⭐ The part of the photo a node's result shows: its frame, or where the bars are cut away ([com.abrah.nightmare.SdSampler.keptOf])
+ * the part of the frame that is photo, rounded at the render's size as the cut itself is.
+ */
+internal fun keptRectOf(node: com.abrah.nightmare.Node, type: com.abrah.nightmare.NodeType?): CropRect {
+    val r = cropRectOf(node)
+    val f = com.abrah.nightmare.SdSampler.keptOf(node.type, node.params) ?: return r
+    val (w, h) = framingOutSize(node, type)
+    if (w <= 0 || h <= 0) return CropRect(r.x + f.left * r.w, r.y + f.top * r.h, f.width() * r.w, f.height() * r.h)
+    val k = com.abrah.nightmare.CropGeometry.photoPixels(f, w, h) ?: return r
+    return CropRect(r.x + r.w * k[0] / w, r.y + r.h * k[1] / h, r.w * k[2] / w, r.h * k[3] / h)
+}
+
 fun cropAspect(
     node: com.abrah.nightmare.Node,
     srcW: Int,

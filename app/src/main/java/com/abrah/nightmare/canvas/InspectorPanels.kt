@@ -138,6 +138,7 @@ import com.abrah.nightmare.ui.NoteTextStyle
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Card
@@ -157,6 +158,8 @@ internal data class EditorTile(
     val empty: Boolean = false,
     /** ⭐ Nothing to show until something is downloaded, which its tab offers: the download arrow, not a grey slot that reads as still drawing. */
     val waits: Boolean = false,
+    /** ⭐ Its picture's own shape, narrower or flatter than the row's ([tileShape]); null: the row's. */
+    val aspect: Float? = null,
     /**
      * ⭐ Why this model cannot use it ([com.abrah.nightmare.ModelFeatures.missingReason]):
      * the tile is drawn dimmed and its tab shows this sentence instead of [panel].
@@ -296,10 +299,15 @@ internal fun InpaintEditors(
         padding?.let { com.abrah.nightmare.MaskRaster.paintPadding(out, it, PADDING_ALPHA) }
         return out.asImageBitmap()
     }
+    val keep = keptRectOf(node, type)
+    val keptW = if (outW0 > 0) keep.w / rect.w * outW0 else keep.w * (photo?.width ?: 1)
+    val keptH = if (outH0 > 0) keep.h / rect.h * outH0 else keep.h * (photo?.height ?: 1)
+    // ⭐ The shape of what comes back, where that is not the frame's: the Crop tile's, and the ControlNet one's cut like it.
+    val keptAspect = if (photo == null || keep == rect) null else keptW / keptH.coerceAtLeast(1f)
     // ⚠ ONE pass for both tiles: the mask is drawn over the crop, and two
     // passes chained through state landed a frame apart.
     val tiles2 = rememberOffMain(
-        node.id, "tiles", photo, objectCuts, rect, outW0, outH0, pad,
+        node.id, "tiles", photo, objectCuts, rect, keep, outW0, outH0, pad,
         ops, grow, feather, parsed, tapped, objectsRaw, picture,
     ) {
         val src = photo?.asAndroidBitmap() ?: return@rememberOffMain null
@@ -307,6 +315,12 @@ internal fun InpaintEditors(
         val scale = (THUMB_MAX_EDGE.toFloat() / maxOf(outW0, outH0, 1)).coerceAtMost(1f)
         val outW = (outW0 * scale).toInt().coerceAtLeast(1)
         val outH = (outH0 * scale).toInt().coerceAtLeast(1)
+        // ⭐ Where the bars are cut from the result the preview has none either ([keptRectOf]).
+        if (keep != rect) {
+            val (tw, th) = thumbSize(keptW, keptH)
+            val part = CropNode.render(shown, keep.x, keep.y, keep.w, keep.h, tw, th, pad).first
+            return@rememberOffMain part to part.asImageBitmap()
+        }
         val crop = CropNode.render(shown, rect.x, rect.y, rect.w, rect.h, outW, outH, pad).first
         crop to maskTileOver(crop, src)
     }
@@ -338,7 +352,7 @@ internal fun InpaintEditors(
         if (outW0 > 0 && outH0 > 0) outW0.toFloat() / outH0
         else framed?.let { it.width.toFloat() / it.height.coerceAtLeast(1) } ?: 1f
     val tiles = buildList {
-        if (photo != null) add(EditorTile(stringResource(R.string.crop), framed?.asImageBitmap(), panel = cropPanel))
+        if (photo != null) add(EditorTile(stringResource(R.string.crop), framed?.asImageBitmap(), aspect = keptAspect, panel = cropPanel))
         if (paints && photo != null) add(EditorTile(stringResource(R.string.inspector_mask), masked, panel = maskPanel))
         if (paints && photo != null) draw?.let { add(it) }
         // ⚠⚠ Not on SD 1.5 Swap: there the `reference` picture is IP-Adapter's,
@@ -346,7 +360,7 @@ internal fun InpaintEditors(
         // one picture read as two inputs (reported 2026-10-01).
         if (pair != null) addAll(pair)
         else if (refPhoto != null && ip == null) add(EditorTile(stringResource(R.string.inspector_reference), refFramed, panel = refPanel))
-        control?.let { add(it) }
+        control?.let { add(it.copy(aspect = keptAspect)) }
         ip?.let { add(it) }
     }
     if (tiles.isEmpty()) return
@@ -375,14 +389,14 @@ internal fun InpaintEditors(
         filled.forEach { tile ->
             Column(
                 // ⚠ Dimmed, never removed (`docs/UI.md` §8.18): still tappable — it opens on the reason.
-                Modifier.weight(1f).then(if (tile.unavailable != null) Modifier.alpha(0.38f) else Modifier),
+                // ⭐ A narrow picture takes only its own width: the next one stands right beside it, no hole between them.
+                Modifier.weight(1f, fill = tile.aspect == null).then(if (tile.unavailable != null) Modifier.alpha(0.38f) else Modifier),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(tile.label, style = MaterialTheme.typography.titleSmall)
                 // ⚠ An empty slot of the SAME shape while the thumbnail is
                 // drawn, so the row does not jump when it lands.
                 val thumbModifier = Modifier
-                        .fillMaxWidth()
                         // ⭐ The RESOLUTION's shape, not a fixed strip (2026-09-17),
                         // and the SAME shape for every tile in the row.
                         //
@@ -394,7 +408,7 @@ internal fun InpaintEditors(
                         // was changed for. The shape it is sent at is stated in
                         // its own editor, which is where that promise belongs;
                         // `ContentScale.Fit` letterboxes it here.
-                        .aspectRatio(outAspect)
+                        .tileShape(outAspect, tile.aspect)
                         .clip(RoundedCornerShape(10.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                         .clickable { openTile(tile) }
@@ -446,6 +460,19 @@ internal fun InpaintEditors(
         Box(Modifier.fillMaxWidth().height(if (com.abrah.nightmare.ui.shortWindow()) dialogH else dialogH * 0.92f)) { body() }
     }
 }
+
+/**
+ * ⭐ A tile of the [row]'s shape, as wide as its place; one with a shape of its [own] fits inside that, so it is never taller than its
+ * neighbours. ⚠ From the numbers, not the picture, so nothing moves when the picture lands. Never narrower than a finger.
+ */
+private fun Modifier.tileShape(row: Float, own: Float?): Modifier =
+    if (own == null) fillMaxWidth().aspectRatio(row) else layout { m, c ->
+        val tall = c.maxWidth / row
+        val w = if (own < row) (tall * own).coerceAtLeast(48.dp.toPx()).coerceAtMost(c.maxWidth.toFloat()) else c.maxWidth.toFloat()
+        val h = if (own < row) tall else w / own
+        val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(Math.round(w), Math.round(h).coerceAtLeast(1)))
+        layout(p.width, p.height) { p.place(0, 0) }
+    }
 
 /**
  * ⭐⭐ A picture input with no picture yet: its name and a plus on one line, the whole of it the target. ONE function for every such

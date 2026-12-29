@@ -599,6 +599,21 @@ class SdSampler(
         fun padFill(type: String, p: Map<String, String>): String =
             if (zoomsOut(type, p)) CropNode.PAD_BLUR else p[CropNode.PAD] ?: CropNode.PAD_BLACK
 
+        /** ⭐ The part of the frame a node gives back, as fractions of it; null: all of it ([zoomsOut]). */
+        fun keptOf(type: String, p: Map<String, String>): Frame? = if (!zoomsOut(type, p)) null else CropGeometry.photoInFrame(
+            p["x"]?.toFloatOrNull() ?: 0f, p["y"]?.toFloatOrNull() ?: 0f,
+            p["w"]?.toFloatOrNull() ?: 1f, p["h"]?.toFloatOrNull() ?: 1f,
+        )
+
+        /**
+         * ⭐⭐ THE cut of [PadRule.ZOOM]: [bmp], a node's whole frame at any size, without its bars; [bmp] itself when it keeps them.
+         * ⚠ The render, the previews and the before and after all ask here, so they cannot show another part than comes back.
+         */
+        fun photoOnly(bmp: android.graphics.Bitmap, type: String, p: Map<String, String>): android.graphics.Bitmap {
+            val r = keptOf(type, p)?.let { CropGeometry.photoPixels(it, bmp.width, bmp.height) } ?: return bmp
+            return android.graphics.Bitmap.createBitmap(bmp, r[0], r[1], r[2], r[3])
+        }
+
         /** ⭐ An image edit's node type: the ones with the *Allow padding* switch ([ALLOW_PAD]). */
         fun isEdit(type: String): Boolean = ALL.firstOrNull { it.name == type }?.let { it.family.edit && !it.inpaint } == true
 
@@ -3080,14 +3095,10 @@ class SdSampler(
     }
 
     private fun keepPhotoOnly(ctx: NodeCtx, node: Node, p: Map<String, String>, img: Value.Image): Value.Image {
-        if (!zoomsOut(node.type, p)) return img
-        val f = CropGeometry.photoInFrame(
-            p["x"]?.toFloatOrNull() ?: 0f, p["y"]?.toFloatOrNull() ?: 0f,
-            p["w"]?.toFloatOrNull() ?: 1f, p["h"]?.toFloatOrNull() ?: 1f,
-        ) ?: return img
+        if (keptOf(node.type, p) == null) return img
         val bmp = ctx.images.get(img.id) ?: return img
-        val r = CropGeometry.photoPixels(f, bmp.width, bmp.height) ?: return img
-        val out = android.graphics.Bitmap.createBitmap(bmp, r[0], r[1], r[2], r[3])
+        val out = photoOnly(bmp, node.type, p)
+        if (out === bmp) return img
         ctx.say("kept the photo's ${out.width}x${out.height} of the ${bmp.width}x${bmp.height} render")
         return Value.Image(ctx.images.put(out), out.width, out.height)
     }

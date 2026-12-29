@@ -157,6 +157,8 @@ internal class ControlHint(
     val nobody: Boolean = false, val ready: Boolean = false,
     /** ⭐ Whose body the figure in [bitmap] has ([com.abrah.nightmare.OwnBody.shown]), null where that switch has no say. */
     val person: com.abrah.nightmare.OwnBody.Seen? = null,
+    /** ⭐ [bitmap] without the node's bars, for its tile beside the Crop one ([com.abrah.nightmare.SwapInputs.keptPart]). */
+    val kept: ImageBitmap? = bitmap,
 )
 
 /**
@@ -192,7 +194,9 @@ internal fun rememberControlHint(
     val frame = if (photo != null && fromPhoto) SdSampler.swapFrame(node.type, live) else null
     val region = listOf(SdSampler.CTL_X, SdSampler.CTL_Y, SdSampler.CTL_W, SdSampler.CTL_H).map { live[it] }
     val aspect = SdSampler.swapAspect(node, live)
-    return rememberOffMain(node.id, "control hint", cn, uri, wired, photo, frame, region, aspect, poseInstalled, depthInstalled, detector, wholeBodyReady, person, keep = true, settleMs = 500,
+    // ⚠ A picture of its own is not redrawn when the node's crop moves, only when the part that comes back does.
+    val bars = SdSampler.keptOf(node.type, live)
+    return rememberOffMain(node.id, "control hint", cn, uri, wired, photo, frame, region, aspect, bars, poseInstalled, depthInstalled, detector, wholeBodyReady, person, keep = true, settleMs = 500,
         // ⭐ A tester, 2026-10-13: the estimate started the moment a photo was added, and a drag
         // released then regrabbed waited behind it. Now it waits for the crop too, and a moved
         // crop stops the running estimate ([com.abrah.nightmare.pose.DepthEstimator.cancel]).
@@ -201,7 +205,8 @@ internal fun rememberControlHint(
         val picked = if (wired == null) uri.takeIf { it.isNotBlank() }?.let { AddObjects.load(ctx, it) } else null
         val made = SdSampler.controlHintFor(ctx, node, live, wired?.asAndroidBitmap(), photo?.asAndroidBitmap(), picked, person)
             ?: return@rememberOffMain null
-        ControlHint(made.bitmap?.asImageBitmap(), made.missing, made.nobody, made.ready, person?.seen)
+        ControlHint(made.bitmap?.asImageBitmap(), made.missing, made.nobody, made.ready, person?.seen,
+            made.bitmap?.let { SwapInputs.keptPart(it, node.type, live, aspect) }?.asImageBitmap())
     }
 }
 

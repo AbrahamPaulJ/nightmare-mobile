@@ -43,8 +43,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -123,6 +126,7 @@ internal fun ComparePicture(
     // picture's, and the slider was dead after the first post-processing (the user, 2026-12-22).
     val moveLine = rememberUpdatedState { dx: Float, rest: Float -> lineX = (lineX.coerceIn(0f, rest) + dx).coerceIn(0f, rest) }
     var asking by remember { mutableStateOf(false) }
+    val under = rememberUnder(with)
     val restX = frame.width + roomPx / 2f
     val x = lineX.coerceIn(0f, restX)
     val shownBefore = if (frame.width == 0) 0f else (1f - x / frame.width).coerceIn(0f, 1f)
@@ -165,8 +169,7 @@ internal fun ComparePicture(
                     .semantics { this.contentDescription = contentDescription },
             ) {
                 val dst = IntSize(size.width.roundToInt(), size.height.roundToInt())
-                drawImage(after, dstSize = dst)
-                if (with != null && x < size.width) clipRect(left = x) { drawBefore(with.before, with.rect, IntOffset.Zero, dst) }
+                drawCompared(after, with, under, x.takeIf { it < size.width }, IntOffset.Zero, dst)
             }
             if (with == null) return@Box
             // The line, over the picture while it divides it, in the room on the right at rest.
@@ -244,11 +247,44 @@ internal fun beforePart(r: CropRect, srcW: Int, srcH: Int, dst: IntSize): Pair<I
     return IntRect(sl, st, se, sb) to IntRect(dl, dt, de, db)
 }
 
-/** The part of [before] the sampler framed ([r]), over [dst] at [at]: the inspector and the fullscreen viewer both. */
-private fun DrawScope.drawBefore(before: ImageBitmap, r: CropRect, at: IntOffset, dst: IntSize) {
+/**
+ * The result at [at], [dst] large, and right of [x] the part of the input the sampler framed; [x] null: the result alone. The
+ * inspector and the fullscreen viewer both.
+ *
+ * ⚠⚠ Under a see-through input nothing of the result may show (Abraham, 2026-12-29: "makes the output appear behind the input").
+ * There it lies on what the model was sent there ([CompareWith.fill]), drawn as [com.abrah.nightmare.CropNode.render] draws it.
+ */
+private fun DrawScope.drawCompared(after: ImageBitmap, with: CompareWith?, under: ImageBitmap?, x: Float?, at: IntOffset, dst: IntSize) {
     if (dst.width < 1 || dst.height < 1) return
-    val (from, to) = beforePart(r, before.width, before.height, dst) ?: return
-    drawImage(before, srcOffset = from.topLeft, srcSize = from.size, dstOffset = at + to.topLeft, dstSize = to.size)
+    val part = if (with == null || x == null) null else beforePart(with.rect, with.before.width, with.before.height, dst)
+    if (with == null || x == null || part == null) return drawImage(after, dstOffset = at, dstSize = dst)
+    val (from, inDst) = part
+    val to = inDst.translate(at)
+    val left = maxOf(x, to.left.toFloat())
+    if (!with.seeThrough || left >= to.right) drawImage(after, dstOffset = at, dstSize = dst)
+    else clipRect(left, to.top.toFloat(), to.right.toFloat(), to.bottom.toFloat(), ClipOp.Difference) { drawImage(after, dstOffset = at, dstSize = dst) }
+    clipRect(left = x) {
+        if (with.seeThrough && with.fill != null) {
+            drawRect(if (with.fill == com.abrah.nightmare.CropNode.PAD_GREEN) Color(com.abrah.nightmare.CropNode.GREEN_RGB) else Color.Black, Offset(to.left.toFloat(), to.top.toFloat()), Size(to.width.toFloat(), to.height.toFloat()))
+            // ⭐ The blurred copy lies under the WHOLE photo, of which [to] is the framed part.
+            if (under != null) clipRect(to.left.toFloat(), to.top.toFloat(), to.right.toFloat(), to.bottom.toFloat()) {
+                val r = with.rect
+                drawImage(
+                    under,
+                    dstOffset = IntOffset((at.x - r.x / r.w * dst.width).roundToInt(), (at.y - r.y / r.h * dst.height).roundToInt()),
+                    dstSize = IntSize((dst.width / r.w).roundToInt().coerceAtLeast(1), (dst.height / r.h).roundToInt().coerceAtLeast(1)),
+                )
+            }
+        }
+        drawImage(with.before, srcOffset = from.topLeft, srcSize = from.size, dstOffset = to.topLeft, dstSize = to.size)
+    }
+}
+
+/** ⭐ The small copy behind a see-through input whose bars are its own blurred edges, kept while the input is ([blurSource]). */
+@Composable
+private fun rememberUnder(with: CompareWith?): ImageBitmap? = remember(with?.before, with?.fill) {
+    if (with == null || !with.seeThrough || with.fill != com.abrah.nightmare.CropNode.PAD_BLUR) null
+    else com.abrah.nightmare.blurSource(with.before.asAndroidBitmap()).asImageBitmap()
 }
 
 /** The round handle on the line. [shownBefore]: how much of the picture shows the input, 0 to 1, read aloud. */
@@ -311,7 +347,13 @@ private fun CompareChoice(open: Boolean, onClose: () -> Unit) {
  * What an output's picture is compared with, and the part of it the sampler framed. ⭐ [choice]: a look, which can be held
  * against the one before or the original ([CompareChoice]); the flow's input picture leaves nothing to choose.
  */
-internal class CompareWith(val before: ImageBitmap, val rect: CropRect, val choice: Boolean = false)
+internal class CompareWith(
+    val before: ImageBitmap, val rect: CropRect, val choice: Boolean = false,
+    /** ⭐ What the model was sent where [before] is see-through ([com.abrah.nightmare.SdSampler.padFill]). Null for a look: the page shows. */
+    val fill: String? = null,
+) {
+    val seeThrough: Boolean = before.asAndroidBitmap().hasAlpha()
+}
 
 /**
  * The picture wired into the node that feeds this output, with that node's framing, so both sides show one region.
@@ -326,7 +368,10 @@ internal fun compareWithFor(
     val graph = state.workflow.graph
     val feeder = graph.byId[nodeId]?.takeIf { it.type == "core.output" }?.inputs?.get("media")?.node ?: return null
     val before = state.pictureInto(feeder, types)?.let(imageFor) ?: return null
-    return CompareWith(before, graph.byId[feeder]?.let(::cropRectOf) ?: CropRect(0f, 0f, 1f, 1f))
+    val node = graph.byId[feeder] ?: return CompareWith(before, CropRect.WHOLE)
+    val type = types[node.type]
+    // ⚠ [keptRectOf]: Image to image gives back only the photo's part of its frame, and the whole frame squeezed the input beside it.
+    return CompareWith(before, keptRectOf(node, type), fill = effectivePad(node, type))
 }
 
 /**
@@ -344,7 +389,7 @@ internal fun compareFor(
 ): CompareWith? {
     val l = looks?.of(nodeId)
     if (l == null || l.at == 0) return compareWithFor(state, types, nodeId, imageFor)
-    if (com.abrah.nightmare.Prefs.compareOriginal) compareWithFor(state, types, nodeId, imageFor)?.let { return CompareWith(it.before, it.rect, choice = true) }
+    if (com.abrah.nightmare.Prefs.compareOriginal) compareWithFor(state, types, nodeId, imageFor)?.let { return CompareWith(it.before, it.rect, choice = true, fill = it.fill) }
     // ⚠ The look before may have left memory: the original is always there.
     val before = l.previous?.takeIf { !com.abrah.nightmare.Prefs.compareOriginal }?.let { imageFor(it.imageId) } ?: imageFor(l.original.imageId)
     return before?.let { CompareWith(it, CropRect(0f, 0f, 1f, 1f), choice = true) }
@@ -401,15 +446,16 @@ internal fun CompareInViewer(
     span: ClosedFloatingPointRange<Float>,
     modifier: Modifier = Modifier,
 ) {
+    val under = rememberUnder(with)
     Canvas(modifier.fillMaxSize().semantics { this.contentDescription = contentDescription }) {
         val at = IntOffset(drawn.left.roundToInt(), drawn.top.roundToInt())
         val dst = IntSize(drawn.width.roundToInt(), drawn.height.roundToInt())
         if (dst.width <= 0 || dst.height <= 0) return@Canvas
         // ⚠ The zoom may not leak over the buttons, the strip and the seed, as in [viewerPicture].
         clipRect(left = span.start, top = room.top.toPx(), right = span.endInclusive, bottom = size.height - room.bottom.toPx()) {
-            drawImage(after, dstOffset = at, dstSize = dst)
-            line.over(drawn, span)?.let { x ->
-                clipRect(left = x) { drawBefore(with.before, with.rect, at, dst) }
+            val x = line.over(drawn, span)
+            drawCompared(after, with, under, x, at, dst)
+            if (x != null) {
                 drawRect(Color.White, Offset(x - 1.dp.toPx(), drawn.top), Size(2.dp.toPx(), drawn.height))
             }
         }

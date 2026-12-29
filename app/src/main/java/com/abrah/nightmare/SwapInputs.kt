@@ -262,6 +262,16 @@ object SwapInputs {
     }
 
     /**
+     * ⭐ A [hint] without the bars that are cut from the result ([SdSampler.photoOnly]), for a preview: what is left lies on what
+     * comes back. A Swap hint is a square with the render's [aspect] in its middle, so that comes off first. [hint] itself without bars.
+     */
+    fun keptPart(hint: Bitmap, type: String, p: Map<String, String>, aspect: Float): Bitmap {
+        if (SdSampler.keptOf(type, p) == null) return hint
+        val (w, h) = if (SdSampler.isSwapType(type)) aspectBox(hint.width, aspect) else hint.width to hint.height
+        return SdSampler.photoOnly(com.abrah.nightmare.cropCenter(hint, w, h), type, p)
+    }
+
+    /**
      * ⭐ The node's photo as the base will see it — its crop window, with its own pad
      * fill, at the render's [aspect]. The underlay a ControlNet / IP-Adapter picture is
      * lined up against, in a crop window of the same shape.

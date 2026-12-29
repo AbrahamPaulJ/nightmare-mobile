@@ -11638,7 +11638,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // size, the padding, the mask and its knobs, the objects' render,
             // and the two caches a tap or pick is drawn from.
             val sig = listOf(
-                srcId, p["x"], p["y"], p["w"], p["h"], outW, outH, p[com.abrah.nightmare.CropNode.PAD],
+                srcId, p["x"], p["y"], p["w"], p["h"], outW, outH, p[com.abrah.nightmare.CropNode.PAD], p[com.abrah.nightmare.SdSampler.ALLOW_PAD],
                 com.abrah.nightmare.MaskNode.opsOf(n.type, p), p["grow"], p["feather"],
                 objectRender?.let { System.identityHashCode(it) },
                 p[com.abrah.nightmare.AddObjects.PARAM], parseEpoch, tapEpoch, maskPicture,
@@ -11732,7 +11732,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                             getApplication(), n, p,
                             wiredId?.let { ops.images.get(it) }, photoId?.let { ops.images.get(it) }, person = person,
                         )?.bitmap ?: return@runCatching null
-                        ops.images.put(hint) to hint.width.toFloat() / hint.height.coerceAtLeast(1)
+                        // ⭐ Cut as the picture beside it is.
+                        val shown = com.abrah.nightmare.SwapInputs.keptPart(hint, n.type, p, com.abrah.nightmare.SdSampler.swapAspect(n, p))
+                        ops.images.put(shown) to shown.width.toFloat() / shown.height.coerceAtLeast(1)
                     }.getOrNull()
                 }
                 if (hintPending[n.id] != sig) return@launch
@@ -11849,8 +11851,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         fun f(k: String, d: Float) = p[k]?.toFloatOrNull() ?: d
         var bmp = com.abrah.nightmare.CropNode.render(
             objectRender?.photo ?: src, f("x", 0f), f("y", 0f), f("w", 1f), f("h", 1f),
-            outW, outH, p[com.abrah.nightmare.CropNode.PAD] ?: com.abrah.nightmare.CropNode.PAD_BLACK,
-        ).first
+            outW, outH, com.abrah.nightmare.SdSampler.padFill(n.type, p),
+            // ⭐ Without the bars that are cut from the result.
+        ).first.let { com.abrah.nightmare.SdSampler.photoOnly(it, n.type, p) }
         // ⭐ …and the painting on top, so the node shows what the Mask editor
         // shows. ⚠ Translucent: the picture underneath is what makes the mask
         // legible as a REGION of it.
