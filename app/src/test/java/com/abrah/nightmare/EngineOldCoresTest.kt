@@ -56,7 +56,12 @@ class EngineOldCoresTest {
         DitGpu.openClForTest = false
         assertFalse(DitEngine.startsHere)
         for (caps in listOf(sd888, DeviceProbe.Caps(arch = 68, vtcmMb = 0, measured = false, soc = ""))) assertNull(caps.soc, anima.buildFor(caps))
-        assertThrows(IOException::class.java) { DitEngine.install(ctx, onProgress = {}) }
+        val said = listOf(
+            assertThrows(IOException::class.java) { DitEngine.install(ctx, onProgress = {}) },
+            assertThrows(IOException::class.java) { ModelInstaller.install(ctx, anima, anima.builds.first(), onProgress = {}) },
+            assertThrows(IOException::class.java) { UpscalerCatalog.ensureEngine(ctx, esrgan) },
+        ).map { it.message!! }
+        for (s in said) assertTrue("the driver, not the cores: $s", s.endsWith(": " + ctx.getString(R.string.run_on_no_opencl)) && DitEngine.OLD_CORES !in s)
         assertEquals("a host was asked", 0, asked)
         CpuFeatures.i8mmForTest = true
         assertTrue("the control: with i8mm the NPU engine needs no OpenCL", DitEngine.startsHere)

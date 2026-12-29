@@ -366,6 +366,10 @@ object DitEngine {
     /** Said after the name of the model or engine that was asked for. */
     internal const val OLD_CORES = "does not run on this phone: the image engine needs newer processor cores"
 
+    /** ⭐ Why [name] does not run where [startsHere] is false: its cores, or, on cores that would do, the missing OpenCL driver, in the words Run on has for it. */
+    internal fun whyNotHere(context: Context, name: String): String =
+        if (CpuFeatures.runsV82) "$name: ${context.getString(R.string.run_on_no_opencl)}" else "$name $OLD_CORES"
+
     /** ⭐ The pinned engine's name, as its release is tagged ("dit-engine-abi111-fuse173"): the full log's engine line. */
     val pin: String get() = URL.substringAfterLast('/').removeSuffix(".zip")
 
@@ -513,7 +517,7 @@ object DitEngine {
         onProgress: (ModelInstaller.Progress) -> Unit,
         isCancelled: () -> Boolean = { false },
     ) = synchronized(installLock) {
-        if (!startsHere) throw IOException("the $LABEL $OLD_CORES")
+        if (!startsHere) throw IOException(whyNotHere(context, "the $LABEL"))
         if (isInstalled(context)) {
             refresh(context)
             return@synchronized

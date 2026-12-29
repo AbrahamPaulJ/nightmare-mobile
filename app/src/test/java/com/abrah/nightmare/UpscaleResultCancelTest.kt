@@ -121,6 +121,51 @@ class UpscaleResultCancelTest {
         assertEquals(before + 1, vm.kept.size)
     }
 
+    /** ⭐ An engine that hangs in an upscale is stopped as after a Run, or the next Run waits behind it; one that only failed is kept. */
+    @Test
+    fun aSilentEngineIsStoppedAndAFailedOneIsNot() {
+        val id = kept(); val before = vm.kept.size
+        var stopped = 0
+        vm.stopsEngine = { stopped++ }
+        vm.enlargeOpens = { true }
+        for ((error, stops) in listOf("the file is broken" to 0, "node \"upscale\": upscale failed http -1. $ENGINE_SILENT [SocketTimeoutException: Read timed out]" to 1)) {
+            vm.enlargeRuns = { _, _ -> GraphRun(emptyList(), emptyMap(), 1, error = error) }
+            ShadowToast.reset()
+            vm.upscaleResult(id, UpscalerCatalog.ALL.first().id)
+            until { !vm.busy && error in said() }
+            assertTrue("it is said: ${said()}", error in said())
+            assertEquals(error, stops, stopped)
+        }
+        assertEquals("nothing new in Results", before, vm.kept.size)
+    }
+
+    /** ⚠ A read that timed out is a hang only while the engine lives. UltraFix waits 30 minutes for that, so its own stop is read from the source. */
+    @Test
+    fun aTimeoutIsSilenceOnlyWhileTheEngineLives() {
+        val field = BackendProcess::class.java.getDeclaredField("process").apply { isAccessible = true }
+        val was = field.get(BackendProcess)
+        try {
+            field.set(BackendProcess, null)
+            assertFalse("no engine", engineSilent(-1, "SocketTimeoutException: Read timed out"))
+            field.set(BackendProcess, Living)
+            assertTrue(engineSilent(-1, "SocketTimeoutException: Read timed out"))
+            assertFalse("it hung up", engineSilent(-1, "EOFException"))
+            assertFalse("it answered", engineSilent(500, "SocketTimeoutException"))
+        } finally { field.set(BackendProcess, was) }
+        val fix = java.io.File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText().substringAfter("fun ultrafixResult(").substringBefore("is Ops.Result.Ok")
+        assertTrue("engineSilent(out.code, out.body)" in fix && "stopIfSilent(why)" in fix)
+    }
+
+    private object Living : Process() {
+        override fun getOutputStream(): java.io.OutputStream = java.io.ByteArrayOutputStream()
+        override fun getInputStream(): java.io.InputStream = java.io.ByteArrayInputStream(ByteArray(0))
+        override fun getErrorStream(): java.io.InputStream = java.io.ByteArrayInputStream(ByteArray(0))
+        override fun waitFor(): Int = 0
+        override fun exitValue(): Int = throw IllegalThreadStateException()
+        override fun isAlive() = true
+        override fun destroy() {}
+    }
+
     /** ⚠ A server that holds a model works a `.pth` to its end behind the hang-up, and the next Run waited for it. */
     @Test
     fun aSlowUpscalerIsStoppedWithItsServer() {

@@ -2680,7 +2680,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ GitHub #219: a model with no 8-bit route, on a phone whose fp16 is wrong ([ModelSpec.videoFp16Blocked]).
             else if (spec.videoFp16Blocked(DeviceProbe.caps()))
                 text(R.string.video_fp16_blocked, spec.label)
-            else if (spec.coresTooOld) "${spec.label} ${DitEngine.OLD_CORES}"
+            else if (spec.coresTooOld) DitEngine.whyNotHere(ctx, spec.label)
             else if (spec.chipBlocked(DeviceProbe.caps()))
                 text(R.string.models_not_on_chip, spec.label, DeviceProbe.chipName(DeviceProbe.caps().soc))
             else if (spec.ramNeeded(DeviceProbe.caps()) > 0)
@@ -3122,6 +3122,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (r.error != null || img == null) {
             val why = r.error ?: refused
                 ?: r.runs.lastOrNull { it.outcome == Outcome.FAILED }?.detail ?: "no picture"
+            stopIfSilent(why)
             return Enlarged(null, UpscaleFail("upscale failed. $why", text(R.string.upscale_failed, why)))
         }
         return Enlarged(img, null, upscaleRunTimes(r))
@@ -3284,7 +3285,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 ).also { kotlinx.coroutines.currentCoroutineContext().ensureActive() }) {
                     is Ops.Result.Err -> {
                         say("ultrafix failed. Http ${out.code} ${out.body.take(200)}", bad = true)
-                        toast(text(R.string.ultrafix_failed, (engineSays(out.body) ?: out.body.ifBlank { "http ${out.code}" }).take(200)))
+                        val why = if (engineSilent(out.code, out.body)) ENGINE_SILENT else engineSays(out.body) ?: out.body.ifBlank { "http ${out.code}" }
+                        stopIfSilent(why)
+                        toast(text(R.string.ultrafix_failed, why.take(200)))
                     }
                     is Ops.Result.Ok -> {
                         val bmp = withContext(Dispatchers.IO) {
@@ -3896,7 +3899,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             // ⭐ Nor is an engine offered to cores no build of it runs on.
             if (spec?.coresTooOld == true) {
-                runError = "${spec.label} ${DitEngine.OLD_CORES}"
+                runError = DitEngine.whyNotHere(ctx, spec.label)
                 return false
             }
             if (spec != null && spec.installed(ctx)) {
@@ -3969,7 +3972,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 return false
             }
             if (wan.coresTooOld) {
-                runError = "${wan.label} ${DitEngine.OLD_CORES}"
+                runError = DitEngine.whyNotHere(ctx, wan.label)
                 return false
             }
             if (!wan.installed(ctx)) {
@@ -13530,6 +13533,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * at once. `SnapshotStateList` is safe for single mutations; a compound
      * read-then-mutate is not, whatever the list is.
      */
+    /** How a silent engine is stopped: a test counts it. */
+    internal var stopsEngine: () -> Unit = { BackendProcess.stop() }
+
+    /** ⭐ Stops the engine when [why] says it went silent ([ENGINE_SILENT]). ⚠ Asked by every way in: a Run, a batch, and Results' upscale and UltraFix. */
+    private suspend fun stopIfSilent(why: String): Boolean {
+        if (ENGINE_SILENT !in why) return false
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { stopsEngine() }
+        backend = BackendState.DOWN
+        say("the engine was not responding, so it was stopped. The next Run starts it again", bad = true)
+        return true
+    }
+
     /**
      * ⭐⭐ A run that failed because the checkpoint's spill-fill group was too
      * small ([SpillFill]) — Anima loads its UNet parts DURING the render, so
@@ -13540,12 +13555,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun learnFromFailure(raw: String): String {
         val error = humanized(raw)
         // ⭐ An engine that hangs: stopped, or the next Run's request waits behind the one it is stuck in.
-        if (ENGINE_SILENT in raw) {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
-            backend = BackendState.DOWN
-            say("the engine was not responding, so it was stopped. The next Run starts it again", bad = true)
-            return error
-        }
+        if (stopIfSilent(raw)) return error
         // ⭐ GitHub #154 on 1.6.369: the first render after a Cancel or a crash failed to map. Not this phone's ceiling:
         // the engine starts again clean, and "Run again" in the error repeats the Run once by itself.
         if (BackendProcess.takeCleanRestart()) {

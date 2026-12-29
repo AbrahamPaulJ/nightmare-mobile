@@ -1377,7 +1377,7 @@ object BackendProcess {
                 // first and offer the download (`modelsPresentOrAsk`); this is
                 // the backstop for a path that did not, and it names the fix.
                 // ⚠ Under Diagnose as well: such cores end the engine at its first product, so there is nothing to test.
-                if (dit && !DitEngine.startsHere) return@withContext Start.Failed("${spec?.label ?: "this model"} ${DitEngine.OLD_CORES}")
+                if (dit && !DitEngine.startsHere) return@withContext Start.Failed(DitEngine.whyNotHere(context, spec?.label ?: "this model"))
                 if (dit && !DitEngine.isInstalled(context)) {
                     return@withContext Start.Failed(
                         "the DiT engine ($DIT_ENGINE) is not installed. " +

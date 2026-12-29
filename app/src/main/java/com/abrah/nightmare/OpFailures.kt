@@ -176,6 +176,9 @@ internal fun engineSays(body: String): String? {
  */
 internal const val ENGINE_SILENT = "the engine did not answer any more, so the run was ended. Run it again; if it happens again, restart the phone"
 
+/** ⚠ Pure but for the process: the call's read timed out and the engine is still there. */
+internal fun engineSilent(code: Int, body: String): Boolean = code == -1 && body.startsWith("SocketTimeoutException") && BackendProcess.isRunning
+
 /**
  * ⭐⭐⭐ **A backend that DIED, said as such** — rather than the exception the
  * socket happened to throw on the way down.
@@ -213,7 +216,7 @@ internal fun explainOpFailure(code: Int, raw: String): String {
     // socket closed ([BackendProcess.awaitExit]); deciding at that instant is
     // what showed users the bare EOFException. A live, slow one costs 1.5 s.
     // ⚠ Waited for whether or not it still counts as running: one the app stopped does not, and its exit comes later.
-    if (!BackendProcess.awaitExit(1_500) && BackendProcess.isRunning) return if (body.startsWith("SocketTimeoutException")) "$ENGINE_SILENT [$body]" else body
+    if (!BackendProcess.awaitExit(1_500) && BackendProcess.isRunning) return if (engineSilent(code, body)) "$ENGINE_SILENT [$body]" else body
     // ⭐ An assert is not memory: no "close other apps" after it.
     BackendProcess.assertReason()?.let { return "the backend stopped: $it [$body]" }
     // ⭐ Nor is SIGILL, and it leads over the log's last `[ ERROR ]` line: on an S21 FE that was a harmless

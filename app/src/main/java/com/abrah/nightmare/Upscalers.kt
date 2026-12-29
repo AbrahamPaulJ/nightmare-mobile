@@ -551,7 +551,7 @@ object UpscalerCatalog {
      * start-up update and never costs a run a wait for the network. ⚠ Blocking, network.
      */
     fun ensureEngine(context: Context, spec: UpscalerSpec?, isCancelled: () -> Boolean = { false }) {
-        if (spec?.ggml == true && !DitEngine.startsHere) throw IOException("${spec.label} ${DitEngine.OLD_CORES}")
+        if (spec?.ggml == true && !DitEngine.startsHere) throw IOException(DitEngine.whyNotHere(context, spec.label))
         // ⚠ The diffusion one needs an engine that has it, so there an older file is brought up to date.
         if (spec?.ggml != true || if (spec.diffusion) DitEngine.isInstalled(context) else DitEngine.file(context).length() > 0L) return
         try {
