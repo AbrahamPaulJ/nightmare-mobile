@@ -144,7 +144,8 @@ fun FamilyAskDialog(onAnswer: (Family?) -> Unit) {
                                     .background(familyColor(f)),
                             )
                             Spacer(Modifier.width(10.dp))
-                            Text(pageLabel(f), fontWeight = FontWeight.Medium)
+                            // ⚠ Only the picture model imports, so not the name of the page it shares with the H3 video models.
+                            Text(if (f == Family.H3IMAGE) f.label else pageLabel(f), fontWeight = FontWeight.Medium)
                         }
                     }
                 }

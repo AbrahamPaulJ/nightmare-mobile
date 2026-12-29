@@ -349,8 +349,8 @@ fun Family.page(): Family = if (this == Family.ANIMA) Family.ANIMA_DIT else this
 fun pageLabel(f: Family): String = when (f) {
     Family.ANIMA_DIT -> Family.ANIMA.label
     // ⭐ One MiniMax H3 page: the picture model and the video models (the user, 2026-11-20: "show MiniMax H3 video in
-    // family filters"); the Wan page keeps the Wan models.
-    Family.H3IMAGE -> "MiniMax H3"
+    // family filters"); the Wan page keeps the Wan models. ⚠ Named for both, video first (the user, 2026-12-30: people miss it).
+    Family.H3IMAGE -> "MiniMax H3 video, image"
     else -> f.label
 }
 

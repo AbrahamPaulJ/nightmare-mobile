@@ -118,6 +118,32 @@ class DialogGoldenTest {
         rule.onNode(hasText(last)).performScrollTo().assertIsDisplayed()
     }
 
+    /** ⭐ The MiniMax H3 page holds two video models and the picture model: the menu and the page's title say both. */
+    @Test
+    fun theH3PageIsNamedForItsVideoModelsToo() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        show {
+            androidx.compose.foundation.layout.Column {
+                com.abrah.nightmare.ui.FamilyHeader(Family.H3IMAGE, 3, "", null) {}
+                com.abrah.nightmare.ui.FamilyMenu(listOf(Family.H3IMAGE to 3, Family.WAN to 4)) {}
+            }
+        }
+        rule.onNode(hasText("MiniMax H3 video, image")).assertIsDisplayed()
+        rule.onNode(hasText(ctx.getString(R.string.mb_family, ctx.getString(R.string.mb_all_families)))).performClick()
+        rule.waitForIdle()
+        // ⚠ Two: the title is its own Back button, and the menu's row under it.
+        val both = rule.onAllNodes(hasText("MiniMax H3 video, image", substring = true) and hasClickAction())
+        org.junit.Assert.assertEquals(2, both.fetchSemanticsNodes().size)
+        both[1].assertIsDisplayed()
+    }
+
+    /** ⚠ Only the picture model imports: "video" there would promise what the app refuses. */
+    @Test
+    fun theImportWindowNamesTheH3PictureModel() {
+        show { com.abrah.nightmare.ui.FamilyAskDialog {} }
+        rule.onNode(hasText("MiniMax H3 Image")).performScrollTo().assertIsDisplayed()
+    }
+
     /**
      * ⭐ The doodle's colour picker (our own since 1.6.449): the hue strip on top, the field under it, the old colour beside
      * the new one. Opened and confirmed untouched, it gives back the colour it was opened with.
