@@ -3312,6 +3312,13 @@ object MediaOutputNode : NodeType {
     const val WARMTH = "warmth"
 
     /**
+     * ⭐ Moving a colour is asking for it: [moved], the values that changed, with the switch the four sliders need ([ADJUST]). The rule of
+     * the card's popup and of a value set through the API or the Chat, which took brightness with the switch off and changed nothing.
+     */
+    fun withColourSwitch(moved: Map<String, String>): Map<String, String> =
+        if (moved.keys.any { it == BRIGHTNESS || it == CONTRAST || it == SATURATION || it == WARMTH }) moved + (ADJUST to "true") else moved
+
+    /**
      * ⭐⭐⭐ **The graph that enlarges one picture on disk**: photo → output,
      * upscale ticked. Its output is node `upscale`.
      *

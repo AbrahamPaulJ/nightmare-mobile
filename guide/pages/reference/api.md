@@ -83,7 +83,7 @@ What you can set:
 - **`model`**: every generate node switches to it, with its steps, CFG and scheduler.
 - **`prompt`**, **`negative`**: every prompt node.
 - **`seed`**, **`subseed`**, **`subseed_strength`**, **`steps`**, **`cfg`**, **`denoise`**, **`scheduler`**, **`width`**, **`height`**, **`aspect`**, **`loras`**: every image or inpaint node that has the setting, or the video node in a flow that has no such node (Neodragon has one fixed size, so no `width` or `height`). On the DiT models `aspect` sets the width and height; on SD 1.5 and the other video models send those two yourself. For a music node use `params`, as in `{"music": {"seed": "42"}}` (`GET /flows/<id>` gives the node's name).
-- **`params`**: any setting of any node: `{"generate": {"controlnet": "canny"}}`. `"keep_body": "true"` with a ready pose on Anima keeps the person's own build. A frame is `x`, `y`, `w`, `h`
+- **`params`**: any setting of any node: `{"generate": {"controlnet": "canny"}}`. `"keep_body": "true"` with a ready pose on Anima keeps the person's own build. Changing `brightness`, `contrast`, `saturation` or `warmth` (-1 to 1) on an Output node switches its `adjust_colours` on, unless you send that too. A frame is `x`, `y`, `w`, `h`
   as fractions of the picture, and may hang off it: `{"inpaint": {"x": "-0.2", "y": "-0.2", "w": "1.4", "h": "1.4"}}`
   outpaints a border all round (the editor stops at about 1.41 times the picture per side). On the DiT models
   (FLUX.2, Z-Image, MOSS-Image and the rest) a frame sent without `width` / `height` renders in the frame's shape

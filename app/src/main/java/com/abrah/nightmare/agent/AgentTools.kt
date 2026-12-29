@@ -6,7 +6,9 @@ import com.abrah.nightmare.Graph
 import com.abrah.nightmare.ImageStore
 import com.abrah.nightmare.LoraSpec
 import com.abrah.nightmare.LoraSources
+import com.abrah.nightmare.MediaOutputNode
 import com.abrah.nightmare.ModelCatalog
+import com.abrah.nightmare.Node
 import com.abrah.nightmare.Prefs
 import com.abrah.nightmare.SdSampler
 import com.abrah.nightmare.api.ApiCore
@@ -305,13 +307,28 @@ class AgentTools(
         val swapEdits = req.params.flatMap { (id, p) -> p.map { (k, v) -> Triple(id, k, v) } }
             .filter { (id, _, _) -> g.byId[id]?.type?.let { SdSampler.hasControlNet(it) } == true }
         val result = g
-        val note = absentLoras(host.graph(), result)
+        val note = listOfNotNull(absentLoras(host.graph(), result), coloursSwitchedOn(host.graph(), result, req)).joinToString(". ").ifEmpty { null }
         host.edit { s ->
             // ⭐ A Swap node's ControlNet / IP-Adapter edits wire their picture nodes exactly as the
             // inspector's do (`swapWired`) — one set of wiring rules, whoever edits.
             swapEdits.fold(s.copy(workflow = s.workflow.copy(graph = result))) { acc, (id, k, v) -> acc.swapWired(id, k, v, s) }
         }
         return ToolResult(brief().apply { note?.let { put("note", it) } })
+    }
+
+    /** ⭐ Said when a colour this call changed switched its node's "Adjust colours" on ([applyOverrides]), or null. */
+    private fun coloursSwitchedOn(before: Graph, after: Graph, req: RunRequest): String? {
+        fun on(n: Node?) = n?.params?.get(MediaOutputNode.ADJUST).equals("true", ignoreCase = true)
+        val ids = after.nodes.filter { on(it) && !on(before.byId[it.id]) && MediaOutputNode.ADJUST !in req.params[it.id].orEmpty() }.map { it.id }
+        // ⚠ A clip's colours stay as they are, and a value there was taken without a word too.
+        val clips = after.nodes.filter { n ->
+            n.type == MediaOutputNode.name && MediaOutputNode.takesVideo(after, n, host.types) &&
+                MediaOutputNode.ADJUST in MediaOutputNode.withColourSwitch(req.params[n.id].orEmpty() - MediaOutputNode.ADJUST)
+        }.map { it.id }
+        return listOfNotNull(
+            ids.takeIf { it.isNotEmpty() }?.let { "${MediaOutputNode.ADJUST} on ${quoted(it)} was off and is on now, so the colours take effect" },
+            clips.takeIf { it.isNotEmpty() }?.let { "${quoted(it)} shows a clip, and these colours change pictures only" },
+        ).joinToString(". ").ifEmpty { null }
     }
 
     /** ⭐ Which nodes `input_images` can name, for its refusals: "no node" alone left a model guessing at a flow that has none. */
@@ -366,6 +383,7 @@ class AgentTools(
                 undo()
                 return set
             }
+            set.json.optString("note").takeIf { it.isNotEmpty() }?.let { return ToolResult(JSONObject().put("id", id).put("note", it)) }
         }
         return ToolResult(JSONObject().put("id", id))
     }

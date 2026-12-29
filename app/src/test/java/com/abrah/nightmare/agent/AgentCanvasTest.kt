@@ -786,4 +786,40 @@ class AgentCanvasTest {
         refusedSet("""{"input_images":{"$prompt":"attachment:1"}}""").let { assertTrue(it, "image nodes: \"$image\"" in it) }
         assertFalse("imageNodeId" in tools.specs.toString())
     }
+
+    /** ⭐ "make it darker" set brightness with Adjust colours off: taken, and the picture stayed the same. As the card, a change switches it on. */
+    @Test
+    fun aColourSwitchesAdjustColoursOnAndSaysSo() {
+        opened("txt2img")
+        val out = vm.canvas.workflow.graph.nodes.single { it.type == com.abrah.nightmare.MediaOutputNode.name }.id
+        fun set(params: String): Pair<String?, String> {
+            val r = call("set_params", """{"params":{"$out":{$params}}}""")
+            assertTrue(r.json.toString(), r.ok)
+            return vm.canvas.workflow.graph.byId.getValue(out).params["adjust_colours"] to r.json.optString("note")
+        }
+        fun off() = set(""""adjust_colours":"false","brightness":"0","contrast":"0","saturation":"0","warmth":"0"""")
+        for (k in listOf("brightness", "contrast", "saturation", "warmth")) {
+            assertEquals("false" to "", off())
+            assertEquals("at neutral nothing moved", "false" to "", set(""""$k":"0.0""""))
+            val (on, note) = set(""""$k":"-0.5"""")
+            assertEquals(k, "true", on)
+            assertTrue(note, "adjust_colours on \"$out\"" in note)
+            assertEquals("back to neutral leaves it on, and is said once", "true" to "", set(""""$k":"0""""))
+        }
+        off()
+        assertEquals("the call's own switch stands", "false" to "", set(""""adjust_colours":"false","brightness":"-0.5""""))
+        off()
+        assertEquals("another setting is no colour", "false" to "", set(""""auto_colour":"true""""))
+    }
+
+    /** ⭐ A clip keeps its colours, so nothing is switched on there, and the answer says so. */
+    @Test
+    fun aClipsOutputKeepsItsColourSwitch() {
+        opened("t2v")
+        val out = vm.canvas.workflow.graph.nodes.first { it.type == com.abrah.nightmare.MediaOutputNode.name }.id
+        val r = call("set_params", """{"params":{"$out":{"brightness":"-0.5"}}}""")
+        assertTrue(r.json.toString(), r.ok)
+        assertTrue(r.json.toString(), "pictures only" in r.json.optString("note"))
+        assertFalse(vm.canvas.workflow.graph.byId.getValue(out).params["adjust_colours"] == "true")
+    }
 }

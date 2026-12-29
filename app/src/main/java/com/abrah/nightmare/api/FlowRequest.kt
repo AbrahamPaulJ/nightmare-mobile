@@ -4,8 +4,10 @@ import com.abrah.nightmare.Graph
 import com.abrah.nightmare.IMAGE_SAMPLER_TYPES
 import com.abrah.nightmare.INPAINT_TYPES
 import com.abrah.nightmare.LoadImageNode
+import com.abrah.nightmare.MediaOutputNode
 import com.abrah.nightmare.ModelCatalog
 import com.abrah.nightmare.ModelSpec
+import com.abrah.nightmare.Node
 import com.abrah.nightmare.NodeType
 import com.abrah.nightmare.PromptNode
 import com.abrah.nightmare.Res
@@ -139,7 +141,8 @@ fun applyOverrides(
     for ((id, p) in req.params) {
         val n = g.byId[id] ?: throw ApiError(400, "params: no node \"$id\" in this flow")
         val t = types[n.type] ?: throw ApiError(400, "params: node \"$id\" has an unknown type ${n.type}")
-        g = g.withParams(id, p.mapValues { (k, v) -> checked(t, id, k, v) })
+        val set = p.mapValues { (k, v) -> checked(t, id, k, v) }
+        g = g.withParams(id, if (n.type == MediaOutputNode.name) coloursOn(g, n, types, set) else set)
     }
     for ((id, b64) in req.images) {
         val n = g.byId[id] ?: throw ApiError(400, "images: no node \"$id\" in this flow")
@@ -156,6 +159,20 @@ fun applyOverrides(
         g = g.withParam(id, "uri", picture(id, b64))
     }
     return g
+}
+
+/**
+ * ⭐ [set] on the Output node [n], with "Adjust colours" on when it changes one of the four colours, as the node's own card does
+ * ([MediaOutputNode.withColourSwitch]). ⚠ Not when the request sets the switch itself, nor on a clip, whose colours nothing changes.
+ */
+private fun coloursOn(g: Graph, n: Node, types: Map<String, NodeType>, set: Map<String, String>): Map<String, String> {
+    if (MediaOutputNode.ADJUST in set || MediaOutputNode.takesVideo(g, n, types)) return set
+    // ⚠ As numbers: "0.0" for a slider at its default "0" moves nothing.
+    val moved = set.filter { (k, v) ->
+        val had = n.params[k] ?: MediaOutputNode.widgets.first { it.name == k }.default
+        v != had && (v.toDoubleOrNull() == null || v.toDoubleOrNull() != had?.toDoubleOrNull())
+    }
+    return set + MediaOutputNode.withColourSwitch(moved)
 }
 
 /** ⭐ What to send in place of a shortcut nothing here takes: a caller told only "no" tried the same again. */
