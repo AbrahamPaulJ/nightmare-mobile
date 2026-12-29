@@ -37,8 +37,9 @@ class MusicEngineDownloadTest {
         for (p in listOf(MusicEngine.MUSIC, MusicEngine.FLASH_PACK, pack(File("none"), 0))) p.dir(app).deleteRecursively()
     }
 
+    /** ⚠ A fixed time: a zip carries its files' times in steps of 2 s, and the same one made twice must have one sha256. */
     private fun zip(vararg files: Pair<String, String>) = File(app.cacheDir, "e.zip").apply {
-        ZipOutputStream(outputStream()).use { z -> files.forEach { (n, t) -> z.putNextEntry(ZipEntry(n)); z.write(t.toByteArray()); z.closeEntry() } }
+        ZipOutputStream(outputStream()).use { z -> files.forEach { (n, t) -> z.putNextEntry(ZipEntry(n).apply { time = 1_700_000_000_000 }); z.write(t.toByteArray()); z.closeEntry() } }
     }
 
     /** A program of 7 bytes and a skel of 4, as [zip] makes them. */
