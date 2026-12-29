@@ -101,6 +101,8 @@ class ViewerLooksTest {
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 CanvasScreen(
+                    // ⚠ Fixed: the bar behind the viewer shows it faintly, and every release changed both pictures.
+                    version = "0.0.0",
                     state = phone.canvas, types = NODE_TYPES, status = emptyMap(), busy = false, image = null,
                     imageFor = { phone.memory[it]?.asImageBitmap() }, onGesture = {}, onRun = {}, onBack = {},
                     onEdit = { f -> phone.canvas = f(phone.canvas) }, postLooks = post,
