@@ -83,7 +83,7 @@ int main() {
     opt_silence_s = 0;   look("the limit switched off", 1, -1, 0, 0, 2);
     opt_silence_s = 3; opt_test_silent = 0; {  // the hook on a phone: nothing is read, whatever the NPU answers. Its own clock is real, so the time moves here
         ggml_hexagon_session s; s.batch_req_seq = 1; s.queue_error = 77; std::string why;
-        try { s.flush_pending(true); } catch (const ended& e) { why = e.why; }
+        try { s.flush_pending(true); } catch (const ended& e) { why = e.why; } catch (const still_waiting&) { why = "still waiting"; }
         const bool ok = why.find("the NPU process stopped") != std::string::npos;
         printf("%s the hook reads no reply, and a dead process still ends it first\n", ok ? "ok  " : "FAIL"); if (!ok) bad = 1;
     }

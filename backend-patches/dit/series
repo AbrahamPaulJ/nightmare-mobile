@@ -1,15 +1,15 @@
-# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi113-next10, ABI 113)
+# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi113-next12, ABI 113)
 # is xororz/local-dream v3.0.0-alpha.4 with these patches applied in this order by
-# .github/workflows/dit-engine.yml (CI run 52353203408, commit 05cf8746, branch engine-next-10, hexagon_tag v0.7, NDK 29.0.14206865).
+# .github/workflows/dit-engine.yml (CI run 52462188943, commit 9266ac3f, branch engine-next-12, hexagon_tag v0.7, NDK 29.0.14206865).
 # Pass them as the workflow's `patch` input:
 #
 #   gh workflow run dit-engine.yml -f local_dream_ref=v3.0.0-alpha.4 -f skels="v69 v73 v75" \
 #     -f patch="$(grep -v '^#' backend-patches/dit/series | tr '\n' ' ')"
 #
-# The skels in the APK (assets/ditlibs) are v69-v81 from that run and v85 from CI 52358248830, the same commit but an older list: without 252, 271, 273, 277, 291 and 292: its own list + 033b-hexagon-v85-skel-only.ggml.patch
+# The skels in the APK (assets/ditlibs) are v69-v81 from that run and v85 from CI 52358248830, commit 05cf8746 and an older list: without 252, 271, 273, 277, 291 and 292: its own list + 033b-hexagon-v85-skel-only.ggml.patch
 # with hexagon_tag v0.8 (Hexagon SDK 6.7) and skels "v85". They move together: an older skel does not fit a newer engine.
 # tools/fetch_prebuilt_assets.sh fetches them from the engine's release, under the name in DitEngine.SKELS_ZIP (1.6.430 and before: ditlibs.zip).
-# Skels: ditlibs-next10.zip = v69 to v85 new (311, 302 up to v81). ditlibs-next6.zip before it = v69 to v81 new (291, 292), v85 as before: no fused product there, and the engine does not ask a v85 for one. ditlibs-next4.zip before it = v69 to v81 new (252). ditlibs-next3.zip before it = v69 to v81 new (263, 271, 273, 277), v85 as in ditlibs-no223.zip. ⚠ v85 without 271: the app sets NM_SNAPREF_MASK=1 there, or SnapRef's strength is left out. ditlibs-v73conv.zip before it: ditlibs-no223.zip with a new v73 file (263, CI 51724981907, branch engine-wan-224). ditlibs-no223.zip: all six new (213, 214, 215, 222; the v85 one has 223 in it, which no engine asks a v85 phone for); 224, 230 and 231 change the engine only. 211 changes v73 to v85 (v69 is queue201's file, byte for byte), 212 the engine only. 184 and 185 change the skels only (185: v73 and v75 alone; v85's run has no 185); 190 and 192 change the engine only.
+# Skels: ditlibs-next12.zip = v73 to v81 new (304), v69 and v85 as in ditlibs-next10.zip. ditlibs-next10.zip before it = v69 to v85 new (311, 302 up to v81). ditlibs-next6.zip before it = v69 to v81 new (291, 292), v85 as before: no fused product there, and the engine does not ask a v85 for one. ditlibs-next4.zip before it = v69 to v81 new (252). ditlibs-next3.zip before it = v69 to v81 new (263, 271, 273, 277), v85 as in ditlibs-no223.zip. ⚠ v85 without 271: the app sets NM_SNAPREF_MASK=1 there, or SnapRef's strength is left out. ditlibs-v73conv.zip before it: ditlibs-no223.zip with a new v73 file (263, CI 51724981907, branch engine-wan-224). ditlibs-no223.zip: all six new (213, 214, 215, 222; the v85 one has 223 in it, which no engine asks a v85 phone for); 224, 230 and 231 change the engine only. 211 changes v73 to v85 (v69 is queue201's file, byte for byte), 212 the engine only. 184 and 185 change the skels only (185: v73 and v75 alone; v85's run has no 185); 190 and 192 change the engine only.
 # 200 and 201 change the skels only (the DSP's work and DMA queues); 191 and 192 (SnapRef, two characters) the engine only. Test of 192: tests/192-snapref-duo.
 # Patches named spike-* are diagnostics and never shipped. Tests of 120 up: sim-mm-ex/ (dit-sim.yml); of 175, 178, 182 to 184: sim-fa-i8/ (dit-sim-fa.yml).
 # The GPU engines are built from series-gpu, on the same branch, with -f opencl=true (without it they have no GPU in them).
@@ -21,8 +21,9 @@
 # 302 (both): the full decoders of Anima and Qwen Image on the INT8 matrix unit. ⚠ On by itself beside GGML_HEXAGON_HMX_I8ONLY=1; the app sets NM_CONV3D_I8=0 there.
 # 310 and 310b (engine only): Kandinsky ImageSR 2.0, which redraws a picture in tiles at its own size or 2 or 4 times it, through a function of its own (dit_engine_restore). Nothing else calls it, and the interface number stays.
 # 311 (skels only, all of them): a matrix unit job is done when its stores have landed, as upstream llama.cpp (MIT) does it. v85: its own list (above) and 311 behind it.
-# 303 (engine only) is NOT in the release named above: it is for the next engine build. A silent NPU ends the run after 300 s. Test: tests/303-npu-silent.
-# 312 and 312b (engine only, not in the GPU engines yet, NOT in the release named above): ControlNet-LLLite for Anima, a net that keeps the scene around a hole and one that draws a pose from a picture of the body (NM_ANIMA_LLLITE). Inert without that. Interface 114, which also answers 112 and 113. Test: tests/312-anima-lllite, dit-anima-lllite.yml.
+# 303 (engine only): a silent NPU ends the run after 300 s. Test: tests/303-npu-silent.
+# 304 (NPU libraries only): the INT8 convolution makes its weights' bytes 64 at a time, the same bytes. Tests: sim-fa-i8/wttest.c, tests/304-weight-bytes.
+# 312 and 312b (engine only, not in the GPU engines yet): ControlNet-LLLite for Anima, a net that keeps the scene around a hole and one that draws a pose from a picture of the body (NM_ANIMA_LLLITE). Inert without that. Interface 114, which also answers 112 and 113. Test: tests/312-anima-lllite, dit-anima-lllite.yml.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -256,5 +257,6 @@ backend-patches/dit/310-kandinsky-imagesr.sdcpp.patch
 backend-patches/dit/310b-kandinsky-imagesr.patch
 backend-patches/dit/311-hmx-queue-drain.ggml.patch
 backend-patches/dit/303-hexagon-silent-npu.ggml.patch
+backend-patches/dit/304-hexagon-conv2d-int8-weight-bytes.ggml.patch
 backend-patches/dit/312-anima-lllite.sdcpp.patch
 backend-patches/dit/312b-anima-lllite-abi114.patch
