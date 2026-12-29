@@ -347,17 +347,21 @@ object DitEngine {
     private const val GPU_V82_FILE_BYTES = 59_501_856L
     private const val GPU_V82_SHA256 = "6e1d442e287b841c207af85eca1bd6bd6e9f9579c5e0766b6a11b91d13b86df0"
 
-    /** ⭐ Which of the two this phone runs: the GPU's wherever [DitGpu.wanted]. */
-    private val gpu: Boolean get() = DitGpu.wanted()
+    /**
+     * ⭐ Which of the two this phone runs: the GPU's wherever [DitGpu.wanted], and on every phone without i8mm: the NPU's is built with it alone, so
+     * a chip the app does not know, whose DiT is not sent to the GPU, got an engine that dies at its first product.
+     */
+    private val gpu: Boolean get() = DitGpu.wanted() || !CpuFeatures.hasI8mm
 
     /** ⭐ …and of the GPU's two, the ARMv8.2 build on cores without i8mm. Every phone with an NPU engine has them. */
-    private val v82: Boolean get() = gpu && !CpuFeatures.hasI8mm
+    private val v82: Boolean get() = !CpuFeatures.hasI8mm
 
     /**
      * ⭐ Whether any engine we build runs on this phone's cores: the ARMv8.2 one still needs dotprod, fp16 and atomics on every core
      * ([CpuFeatures.runsV82]), which a Cortex-A73 or A53 has not; its first product there would be a SIGILL.
+     * ⚠ And the phone's OpenCL driver: that build is the GPU one, which links it and would not load without ([DitGpu.hasOpenCl]).
      */
-    val startsHere: Boolean get() = CpuFeatures.hasI8mm || CpuFeatures.runsV82
+    val startsHere: Boolean get() = CpuFeatures.hasI8mm || CpuFeatures.runsV82 && DitGpu.hasOpenCl
 
     /** Said after the name of the model or engine that was asked for. */
     internal const val OLD_CORES = "does not run on this phone: the image engine needs newer processor cores"

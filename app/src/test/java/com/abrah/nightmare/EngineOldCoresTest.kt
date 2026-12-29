@@ -29,12 +29,12 @@ class EngineOldCoresTest {
     private var asked = 0
 
     @Before fun old() {
-        CpuFeatures.i8mmForTest = false; CpuFeatures.v82ForTest = false
+        CpuFeatures.i8mmForTest = false; CpuFeatures.v82ForTest = false; DitGpu.openClForTest = true
         DitEngine.downloadForTest = { _, _, _ -> asked++; throw IOException("no network") }
     }
 
     @After fun clean() {
-        CpuFeatures.i8mmForTest = null; CpuFeatures.v82ForTest = null; DitEngine.downloadForTest = null
+        CpuFeatures.i8mmForTest = null; CpuFeatures.v82ForTest = null; DitGpu.openClForTest = null; DitEngine.downloadForTest = null
         DitEngine.dir(ctx).deleteRecursively(); BackendProcess.modelsDir(ctx).deleteRecursively()
     }
 
@@ -47,6 +47,30 @@ class EngineOldCoresTest {
         assertNotNull("the control: an 888 keeps Anima on its processor", anima.buildFor(sd888))
         CpuFeatures.i8mmForTest = true; CpuFeatures.v82ForTest = false
         assertNotNull("the control: with i8mm the other question is not asked", anima.buildFor(elite))
+    }
+
+    /** ⭐ Cores that lack i8mm alone, and no OpenCL driver: the one build for them is the GPU's, which links that driver. */
+    @Test fun withoutI8mmTheEngineNeedsOpenClToo() {
+        CpuFeatures.v82ForTest = true
+        assertTrue("the control: an 888", DitEngine.startsHere)
+        DitGpu.openClForTest = false
+        assertFalse(DitEngine.startsHere)
+        for (caps in listOf(sd888, DeviceProbe.Caps(arch = 68, vtcmMb = 0, measured = false, soc = ""))) assertNull(caps.soc, anima.buildFor(caps))
+        assertThrows(IOException::class.java) { DitEngine.install(ctx, onProgress = {}) }
+        assertEquals("a host was asked", 0, asked)
+        CpuFeatures.i8mmForTest = true
+        assertTrue("the control: with i8mm the NPU engine needs no OpenCL", DitEngine.startsHere)
+        assertFalse(DitEngine.URL, "gpu" in DitEngine.URL)
+    }
+
+    /** ⭐ No switch, route or chip gives cores without i8mm an engine built with it: a chip the app does not know was one. */
+    @Test fun withoutI8mmItIsAlwaysTheArmv82Build() {
+        CpuFeatures.v82ForTest = true
+        assertFalse("nothing here asks for the GPU", DitGpu.wanted(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750")))
+        assertFalse(DitGpu.wanted())
+        assertTrue(DitEngine.URL, DitEngine.URL.endsWith("-gpu-v82.zip"))
+        assertEquals(DitEngine.URL, DitEngine.current().url)
+        assertEquals(DitEngine.current().fileBytes, DitEngine.FILE_BYTES)
     }
 
     @Test fun otherModelsAreNotTouched() {
