@@ -66,7 +66,7 @@ class AgentTools(
         .put(
             fn(
                 "set_params",
-                "Change the canvas flow. Shortcuts apply to every sampler that has the setting; 'params' sets any widget of a node by id; 'model' switches every sampler to that model with its recommended settings.",
+                "Change the canvas flow. Shortcuts apply to every picture sampler that has the setting, in a video flow to the video node; 'params' sets any widget of a node by id; 'model' switches every sampler to that model with its recommended settings.",
                 props(
                     "model" to str("A model id from list_models"),
                     "prompt" to str("The positive prompt (every prompt node)"),
@@ -78,7 +78,7 @@ class AgentTools(
                     "scheduler" to str("One the sampler's widget lists"),
                     "width" to JSONObject().put("type", "integer"),
                     "height" to JSONObject().put("type", "integer"),
-                    "aspect" to str("e.g. 3:4, 16:9 on fixed-canvas families"),
+                    "aspect" to str("A shape, e.g. 3:4 or 16:9, in place of width and height. Not for SD 1.5 or video: send width and height there"),
                     "loras" to str("Installed LoRA files: name.safetensors@0.8, other.safetensors"),
                     "params" to JSONObject().put("type", "object").put("description", "{nodeId: {widget: value}}"),
                     "input_images" to JSONObject().put("type", "object")

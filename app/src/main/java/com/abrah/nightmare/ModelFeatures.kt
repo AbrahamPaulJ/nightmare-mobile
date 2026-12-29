@@ -54,6 +54,27 @@ object ModelFeatures {
     }
 
     /**
+     * ⭐ What the Chat's `list_models` and the API say [spec] takes: its [ModelSpec.featureSet], and LoRAs where its node has the LoRA row.
+     * ⚠ [ModelSpec.featureSet] is the Swap conversions' alone, so Anima and every other DiT model were listed as taking nothing.
+     */
+    fun told(spec: ModelSpec): Set<String> {
+        val video = when (spec) {
+            ModelCatalog.WAN22 -> com.abrah.nightmare.npu.WanVideoNode
+            ModelCatalog.WAN22_FUN -> com.abrah.nightmare.npu.WanFunNode
+            ModelCatalog.WAN22_A14B_I2V -> com.abrah.nightmare.npu.WanA14Node
+            ModelCatalog.WAN21_NSFW13 -> com.abrah.nightmare.npu.WanNsfw13Node
+            ModelCatalog.MINIMAX_H3, ModelCatalog.MINIMAX_H3_REF -> com.abrah.nightmare.npu.H3Node
+            else -> null
+        }
+        val type = video ?: NODE_TYPES[SdSampler.typeFor(spec.family, inpaint = false)]
+        val takes = type != null && type.widgets.any { it.name == SdSampler.LORAS } && !spec.matte && when {
+            video != null -> !com.abrah.nightmare.npu.WanVideoNode.lorasUnread(Node("", type.name))
+            else -> spec.family.dit
+        }
+        return if (takes) spec.featureSet + LORA else spec.featureSet
+    }
+
+    /**
      * ⭐⭐ What each Swap model's INSTALLED files say ([read]), by id — it wins over the spec
      * ([ModelSpec.featureSet]). A built-in's hosted zip can gain features (Illustrious XL Swap:
      * LoRA-only until 1.6.122, then LoRA + ControlNet + IP-Adapter), and a copy downloaded

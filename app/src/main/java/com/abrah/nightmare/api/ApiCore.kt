@@ -13,6 +13,7 @@ import com.abrah.nightmare.NegativePrompt
 import com.abrah.nightmare.ImageStore
 import com.abrah.nightmare.MediaOutputNode
 import com.abrah.nightmare.ModelCatalog
+import com.abrah.nightmare.ModelFeatures
 import com.abrah.nightmare.NodeType
 import com.abrah.nightmare.Outcome
 import com.abrah.nightmare.RunLock
@@ -69,7 +70,7 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
                     .put("dit", s.isDit)
                     .put("native", "${s.native.width}x${s.native.height}")
                     .put("steps", s.steps).put("cfg", s.cfg).put("scheduler", s.scheduler)
-                    .put("features", JSONArray(s.featureSet.sorted())),
+                    .put("features", JSONArray(ModelFeatures.told(s).sorted())),
             )
         }
         return JSONObject().put("models", arr)

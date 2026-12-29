@@ -107,6 +107,82 @@ class AgentCanvasTest {
         assertFalse(call("set_params", """{"params":{"$sampler":{"colour":"red"}}}""").ok)
     }
 
+    /** The picture sampler of [family] on the canvas in the text-to-image flow, at [size]. */
+    private fun samplerOf(family: com.abrah.nightmare.Family, size: String = "1024x1024"): String {
+        val spec = com.abrah.nightmare.ModelCatalog.all.first { it.family == family }
+        val flow = RECIPES.first { it.id == "txt2img" }.build()
+        vm.openWorkflow(flow.copy(graph = com.abrah.nightmare.retargetedGraph(flow.graph, vm.nodeTypes, spec)))
+        val id = vm.canvas.workflow.graph.nodes.single { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }.id
+        val (w, h) = size.split("x")
+        assertTrue(call("set_params", """{"width":$w,"height":$h}""").ok)
+        return id
+    }
+
+    private fun sizeOf(id: String) = vm.canvas.workflow.graph.byId.getValue(id).params.let { "${it["width"]}x${it["height"]}" }
+
+    /** ⭐ The tool offers `aspect`, and Anima and MOSS have no such knob: it sets the size the Shape row on screen would. */
+    @Test
+    fun aShapeSetsTheSizeWhereTheModelHasNoAspect() {
+        for (family in listOf(com.abrah.nightmare.Family.ANIMA_DIT, com.abrah.nightmare.Family.MOSS)) {
+            val id = samplerOf(family)
+            val r = call("set_params", """{"aspect":"4:3"}""")
+            assertTrue("$family: ${r.json}", r.ok)
+            assertEquals("$family", "1280x960", sizeOf(id))
+            assertNull("no knob it does not have", vm.canvas.workflow.graph.byId.getValue(id).params["aspect"])
+        }
+    }
+
+    /** ⭐ A size and a shape that disagree are refused, never one of the two dropped; a size of about that shape stands. */
+    @Test
+    fun aShapeThatContradictsTheSizeIsRefused() {
+        val id = samplerOf(com.abrah.nightmare.Family.MOSS)
+        assertFalse(call("set_params", """{"width":1024,"height":1024,"aspect":"16:9"}""").ok)
+        assertFalse(call("set_params", """{"width":1024,"aspect":"16:9"}""").ok)
+        assertFalse(call("set_params", """{"aspect":"wide"}""").ok)
+        assertEquals("1024x1024", sizeOf(id))
+        assertTrue(call("set_params", """{"width":832,"height":1216,"aspect":"2:3"}""").ok)
+        assertEquals("832x1216", sizeOf(id))
+    }
+
+    /** ⭐ Width, height and seed reach the video node of a video flow; a shape it cannot take is refused with what to send instead. */
+    @Test
+    fun theShortcutsReachAVideoNode() {
+        opened("t2v")
+        val video = vm.canvas.workflow.graph.nodes.single { it.type in com.abrah.nightmare.VIDEO_MODEL_TYPES }.id
+        val r = call("set_params", """{"width":640,"height":384,"seed":7}""")
+        assertTrue(r.json.toString(), r.ok)
+        assertEquals("640x384", sizeOf(video))
+        assertEquals("7", vm.canvas.workflow.graph.byId.getValue(video).params["seed"])
+        val no = call("set_params", """{"aspect":"16:9"}""")
+        assertFalse(no.ok)
+        assertTrue(no.json.toString(), "\"width\" and \"height\"" in no.json.getString("error"))
+        opened(com.abrah.nightmare.canvas.MUSIC)
+        val song = call("set_params", """{"seed":7}""")
+        assertTrue("a song's node is named: ${song.json}", !song.ok && "\"params\": {\"music\": {\"seed\"" in song.json.getString("error"))
+    }
+
+    /** ⭐ `list_models` said Anima takes nothing, though its sampler takes LoRAs; one that takes none still says so. */
+    @Test
+    fun theModelListSaysWhichModelsTakeLoras() {
+        val root = com.abrah.nightmare.ModelCatalog.root(app)
+        fun here(id: String) = (com.abrah.nightmare.ModelCatalog.all + com.abrah.nightmare.ModelCatalog.video).first { it.id == id }.also { s ->
+            val dir = s.ownDir(app).apply { mkdirs() }
+            for (f in s.toFetch(app)) com.abrah.nightmare.sparseFile(java.io.File(dir, f.name), f.bytes)
+            assertTrue("$id is installed", s.installed(app))
+        }
+        try {
+            val anima = com.abrah.nightmare.ModelCatalog.all.first { it.family == com.abrah.nightmare.Family.ANIMA_DIT }.id
+            here(anima)
+            here(com.abrah.nightmare.ModelCatalog.WAN22_FUN.id)
+            val list = call("list_models").json.getJSONArray("models")
+            val features = (0 until list.length()).map { list.getJSONObject(it) }.associate { it.getString("id") to it.getJSONArray("features").toString() }
+            assertEquals("""["lora"]""", features[anima])
+            assertEquals("Motion transfer takes none", "[]", features[com.abrah.nightmare.ModelCatalog.WAN22_FUN.id])
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     @Test
     fun nodesAreAddedWiredAndRemoved() {
         opened("txt2img")
