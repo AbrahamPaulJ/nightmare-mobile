@@ -139,6 +139,14 @@ class UpscaleResultCancelTest {
         assertEquals("nothing new in Results", before, vm.kept.size)
     }
 
+    /** ⚠ An upscale answers once, at its end: a slow processor's is no hang after 5 minutes. */
+    @Test
+    fun aSlowUpscaleIsNotCalledAHang() {
+        assertTrue(Ops.UPSCALE_TIMEOUT_MS >= 30 * 60_000)
+        val src = java.io.File("src/main/java/com/abrah/nightmare/Backend.kt").readText().substringAfter("suspend fun upscale(")
+        assertTrue("and it is what the request waits", "readTimeoutMs: Int = UPSCALE_TIMEOUT_MS," in src.substringBefore("): Result<Upscaled>") && "readTimeoutMs = readTimeoutMs," in src)
+    }
+
     /** ⚠ A read that timed out is a hang only while the engine lives. UltraFix waits 30 minutes for that, so its own stop is read from the source. */
     @Test
     fun aTimeoutIsSilenceOnlyWhileTheEngineLives() {

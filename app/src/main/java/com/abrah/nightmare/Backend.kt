@@ -1442,8 +1442,10 @@ object Ops {
      * context init off a 8-24 MB weight file before any pixels are touched, and
      * a 4x of a 1024² frame is 16x the pixels of the input. Sized to fail on a
      * genuine hang rather than on a cold load.
+     * ⭐ 30 minutes, as [RESTORE_TIMEOUT_MS], not 5: past it the engine is stopped as one that hangs, and how long a phone without a Snapdragon
+     * takes on its processor was never measured. The notice has a Cancel for whoever will not wait.
      */
-    private const val UPSCALE_TIMEOUT_MS = 300_000
+    internal const val UPSCALE_TIMEOUT_MS = 1_800_000
 
     data class Upscaled(
         val jpeg: ByteArray,
