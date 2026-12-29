@@ -22,8 +22,11 @@ object InpaintFix {
     /** The switch itself. ⚠ On for a flow that never named it. */
     fun wanted(params: Map<String, String>): Boolean = !params[PARAM].equals("false", ignoreCase = true)
 
+    /** ⭐ Whether [node] asks for it, its file here or not. */
+    fun asked(node: Node): Boolean = wanted(node.params) && offered(node) && !rests(node)
+
     /** ⭐ Whether a render of [node] uses it. */
-    fun on(node: Node): Boolean = wanted(node.params) && AnimaNets.here and AnimaNets.SCENE != 0 && offered(node) && !rests(node)
+    fun on(node: Node): Boolean = AnimaNets.here and AnimaNets.SCENE != 0 && asked(node)
 
     /** ⭐ The mark a run leaves beside where sampler [id] ran ([com.abrah.nightmare.canvas.Result.ranOn]) when it was used. */
     fun mark(id: String): String = "$id#inpaintfix"

@@ -281,6 +281,45 @@ class AnimaPoseTest {
         assertTrue("a pose says so", runCatching { AnimaNets.env(app, inpaint.contextKey(node(on))!!.nets) }.exceptionOrNull() is java.io.IOException)
     }
 
+    /** ⭐ A Run makes the engine's file only for a node that would use it: on a full disk every other Run would try again and say so in red. */
+    @Test
+    fun onlyARunThatUsesThemMakesTheirFile() {
+        for (n in listOf(node(), node(on), node(on, InpaintFix.PARAM to "false"))) assertTrue("${n.params}", AnimaNets.usedBy(n))
+        for (n in listOf(
+            node(InpaintFix.PARAM to "false"), node(SdSampler.CONTROLNET to "depth"), node("model" to "anima_29b_preview"), node(type = SdSampler.ANIMA_DIT),
+        )) assertFalse("${n.type} ${n.params}", AnimaNets.usedBy(n))
+        sparseFile(SwapInputs.controlnetFile(app, InpaintFix.ID), 65_772_872L)
+        val said = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val ops = HarnessOps(app, object : HarnessOps.Sink { override fun say(text: String, bad: Boolean) { if (bad) said += text } })
+        fun launch(vararg p: Pair<String, String>) {
+            said.clear()
+            val g = graph(1, stroke, *p)
+            // ⚠ Off the main thread, whose posted work is run here: a launch waits for some of it.
+            val t = Thread { runBlocking { ops.ensureBackendFor(g) } }.apply { start() }
+            repeat(1000) { if (t.isAlive) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10) } }
+            assertFalse("the launch ended", t.isAlive)
+        }
+        launch()
+        assertTrue("$said", said.any { "Inpaint fix or Pose could not be made ready" in it })
+        launch(InpaintFix.PARAM to "false")
+        assertTrue("$said", said.none { "Inpaint fix or Pose" in it })
+    }
+
+    /** ⭐ A download that ended after the engine was started: this picture is drawn without the fix, not failed for it. */
+    @Test
+    fun anEngineStartedWithoutTheFixIsNotAskedForIt() {
+        net(InpaintFix.ID)
+        val launched = BackendProcess::class.java.getDeclaredField("launchedKey").apply { isAccessible = true }
+        val before = launched.get(BackendProcess)
+        try {
+            val host = WholeRenderHost()
+            launched.set(BackendProcess, inpaint.contextKey(node())!!.copy(nets = 0))
+            assertNull(run(host, stroke).error); assertNull(host.control)
+            launched.set(BackendProcess, inpaint.contextKey(node()))
+            assertNull(run(host, stroke).error); assertEquals(InpaintFix.STRENGTH, host.control!!.scene, 1e-9)
+        } finally { launched.set(BackendProcess, before) }
+    }
+
     /** ⭐⭐ Another model takes Pose away and gives back what it took, by every way a model is changed. */
     @Test
     fun anotherModelGivesBackWhatPoseTook() {
@@ -295,10 +334,13 @@ class AnimaPoseTest {
             assertFalse(id, AnimaPose.BEFORE in n.params)
             assertFalse("$id: no depth figure in its place", AnimaControl.on((NODE_TYPES[n.type] as SdSampler).family, n))
         }
+        // ⚠ …but a Fill model runs at 1.0 whatever was kept, and only the strength is given back.
+        val fill = retargetedGraph(Graph(listOf(posed)), NODE_TYPES, ModelCatalog.builtIn.first { it.fill }).byId.getValue("a")
+        assertEquals("1.0", fill.params["denoise"]); assertEquals("0.7", fill.params[SdSampler.CONTROL_STRENGTH])
         val selected = SelectedModel.id
         val vm = HarnessViewModel(app)
         try {
-            for (id in listOf("anima_29b_preview", "z_image_turbo")) {
+            for (id in listOf("anima_29b_preview", "z_image_turbo", ModelCatalog.builtIn.first { it.fill }.id)) {
                 val photo = Node("photo", "core.image", mapOf("uri" to "/none/photo.png"))
                 vm.editCanvas { it.copy(workflow = it.workflow.copy(graph = Graph(listOf(photo, had.copy(inputs = sources("image" to "photo")))))) }
                 vm.editCanvas { it.setParam("a", SdSampler.CONTROLNET, "openpose").swapWired("a", SdSampler.CONTROLNET, "openpose", it) }
@@ -307,7 +349,7 @@ class AnimaPoseTest {
                 val spec = ModelCatalog.byId(id)!!
                 vm.applyNodeModel("a", spec, SdSampler.typeFor(spec.family, true), takeRecipe = false)
                 val n = vm.canvas.workflow.graph.byId.getValue("a")
-                assertEquals(id, "0.6", n.params["denoise"]); assertFalse(id, AnimaPose.BEFORE in n.params)
+                assertEquals(id, if (spec.fill) "1.0" else "0.6", n.params["denoise"]); assertFalse(id, AnimaPose.BEFORE in n.params)
                 assertFalse(id, AnimaControl.on((NODE_TYPES[n.type] as SdSampler).family, n))
                 assertNull("$id: no wire that does nothing", n.inputs[SdSampler.CONTROL]); assertEquals("photo", n.inputs["image"]?.node)
             }

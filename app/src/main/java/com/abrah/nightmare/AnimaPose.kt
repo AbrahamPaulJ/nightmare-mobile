@@ -79,9 +79,11 @@ object AnimaPose {
         if (still && fits(now)) return now
         var p = now.params - BEFORE
         if (still) p = p + (SdSampler.CONTROLNET to SwapInputs.NONE)
+        // ⚠ What the new model demands wins over what was kept: a Fill model's 1.0 ([ModelSpec.fill]), the only one of [STARTS] a model sets.
+        val demanded = if (ModelCatalog.byId(now.params["model"].orEmpty())?.fill == true) setOf("denoise") else emptySet()
         for (part in kept.split(";")) {
             val k = part.substringBefore("="); val v = part.substringAfter("=", "")
-            if (k !in STARTS || (was != null && was.params[k] != now.params[k])) continue
+            if (k !in STARTS || k in demanded || (was != null && was.params[k] != now.params[k])) continue
             p = if (v.isBlank()) p - k else p + (k to v)
         }
         // ⚠ Off as from its tile: the photo's second wire goes too.

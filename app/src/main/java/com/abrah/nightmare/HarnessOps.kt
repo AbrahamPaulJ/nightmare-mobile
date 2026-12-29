@@ -3433,7 +3433,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         com.abrah.nightmare.vlm.VisionDescriber.release(ctx)
         DescribeMode.models.forEach { it.trim() }
         // ⭐ Before the launch key is made: the key says which of Anima's small nets are ready ([AnimaNets.here]).
-        if (graph.nodes.any { it.type == SdSampler.ANIMA_DIT_INPAINT.name }) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AnimaNets.prepare(ctx) }
+        if (graph.nodes.any(AnimaNets::usedBy)) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { AnimaNets.prepare(ctx) }
             ?.let { say("Inpaint fix or Pose could not be made ready: $it", bad = true) }
         val namesNoKey = runCatching { contextKeyModels(graph, types).isEmpty() }.getOrDefault(false)
         // ⚠⚠ Review error-paths-2: the Music flow started an upscale-only server it never calls, which fetched the

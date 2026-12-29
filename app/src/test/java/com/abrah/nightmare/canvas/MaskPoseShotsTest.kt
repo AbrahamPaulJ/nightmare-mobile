@@ -114,6 +114,18 @@ class MaskPoseShotsTest {
         text(R.string.cn_pose_unread).assertExists()
     }
 
+    /** ⭐ Pose draws to a hard edge: the mask window's slider has no Feather with it. */
+    @Test
+    fun featherIsNotOfferedWithAPose() {
+        window(masked)
+        rule.onNode(androidx.compose.ui.test.hasContentDescription(app.getString(R.string.cd_choose_mask_slider)), useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        val feather = rule.onAllNodes(hasText(app.getString(R.string.knob_feather)))
+        org.junit.Assert.assertEquals(1, feather.fetchSemanticsNodes().size)
+        set += SdSampler.CONTROLNET to "openpose"; rule.waitForIdle()
+        org.junit.Assert.assertEquals(0, feather.fetchSemanticsNodes().size)
+    }
+
     /** ⭐ Picking Pose is all it takes: no picture is asked for. */
     @Test
     fun pickingPoseSwitchesItOn() {

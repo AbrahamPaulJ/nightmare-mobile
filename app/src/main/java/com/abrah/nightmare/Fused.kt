@@ -1742,7 +1742,7 @@ class SdSampler(
         // path rejoins at [runDitMasked] and returns before any op endpoint is
         // touched. `docs/MODELS.md` §9.
         val keepsPose = AnimaPose.on(family, inpaint, node)
-        // ⚠ …and the engine was started with it: a download that ended while the model loaded is for the next Run. Asked for without it, the picture fails.
+        // ⚠ …and the engine was started with it: a download that ended after the launch key was asked for is for the next Run. Asked for without it, the picture fails.
         val fixes = inpaint && InpaintFix.on(node) && BackendProcess.launchedKey?.let { it.nets and AnimaNets.SCENE != 0 } != false
         if (keepsPose) checkPose(ctx, p) else if (AnimaControl.on(family, node)) checkControl(ctx, node, p)
         if (family.dit && !inpaint) {

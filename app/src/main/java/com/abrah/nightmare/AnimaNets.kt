@@ -30,13 +30,16 @@ object AnimaNets {
     @Volatile
     private var served = 0
 
+    /** ⚠ Short work only, for the main thread waits on it: never while [make] packs. */
+    private val files = Any()
+
     fun installed(context: Context): Int = IDS.entries.sumOf { (id, part) -> if (ControlNetCatalog.isInstalled(context, id)) part else 0 }
 
     /**
      * ⭐ Reads [here] at start and after every change, and drops the files nothing reads any more. ⚠ Both downloaded and not made into one (a full
      * disk): the one made before goes on, so the fix is never why a run is refused.
      */
-    fun refresh(context: Context) {
+    fun refresh(context: Context) = synchronized(files) {
         val all = installed(context)
         here = listOf(SCENE or POSE, SCENE, POSE).firstOrNull { it and all == it && file(context, it).isFile } ?: 0
         for (p in 1..(SCENE or POSE)) if (p != here && p != served) file(context, p).delete()
@@ -78,18 +81,26 @@ object AnimaNets {
             fun of(part: Int, id: String) = if (parts and part != 0) SwapInputs.controlnetFile(context, id) else null
             val bytes = AnimaPosePack.pack(of(SCENE, InpaintFix.ID), of(POSE, AnimaPose.ID), made, onProgress, isCancelled)
             if (made.length() != bytes) throw IOException("Anima: made ${made.length()} bytes, expected $bytes")
-            if (!made.renameTo(out)) throw IOException("Anima: could not be put in place")
+            // ⚠ One step with [refresh]: one that began before the rename would delete the new file as nobody's.
+            synchronized(files) {
+                if (!made.renameTo(out)) throw IOException("Anima: could not be put in place")
+                refresh(context)
+            }
         } finally { made.delete() }
-        refresh(context)
     }
 
     /** ⭐ What a launch with [nets] adds to the engine's environment. ⚠ Only a pose that cannot be had fails it: a run with one asked for it. */
     fun env(context: Context, nets: Int): Map<String, String> {
         if (nets and POSE != 0 && here and POSE == 0) make(context, { _, _ -> }, { false })
-        served = here
-        return if (served == 0) emptyMap() else mapOf(ENV to file(context, served).absolutePath)
+        return synchronized(files) {
+            served = here
+            if (served == 0) emptyMap() else mapOf(ENV to file(context, served).absolutePath)
+        }
     }
 
     /** ⭐ …and one without them reads no file. */
-    fun idle() { served = 0 }
+    fun idle() = synchronized(files) { served = 0 }
+
+    /** ⭐ Whether a run of [node] would use one of them, ready or not: a file is made for no other. */
+    fun usedBy(node: Node): Boolean = AnimaPose.on(node) || InpaintFix.asked(node)
 }
