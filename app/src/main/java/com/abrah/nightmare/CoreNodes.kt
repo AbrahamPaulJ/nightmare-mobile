@@ -592,6 +592,9 @@ object UpscaleNode : NodeType {
      * upstream does it (`performUpscale`) — it caps the SIZE, not the time.
      */
     const val SCALE = "scale"
+
+    /** How long an upscale waits for LivePortrait at work; a test waits less. */
+    internal var portraitWaitMs = 15_000L
     const val NATIVE_SCALE = 4
     val SCALES = listOf("2x", "3x", "4x")
 
@@ -689,9 +692,11 @@ object UpscaleNode : NodeType {
                 "node \"$nodeId\": upscaling needs a platform context to find the weights"
             )
         // ⚠⚠ As every picture render does: LivePortrait runs in the app's own process and holds the NPU's memory (TG-092, an 8s Gen 3
-        // whose upscalers all failed after one). ⚠ At work it cannot be closed, so an upscale by itself waits for the person; one
-        // inside a render ([quick]) goes on, as the render around it did.
-        if (!quick && com.abrah.nightmare.portrait.LivePortrait.atWork) {
+        // whose upscalers all failed after one). ⚠ At work it cannot be closed: a face edit is over in a moment, and the upscale at a
+        // long render's end waits for it; a clip is not, so then it says so. One inside a render ([quick]) goes on, as the render did.
+        if (!quick) kotlinx.coroutines.withTimeoutOrNull(portraitWaitMs) {
+            while (com.abrah.nightmare.portrait.LivePortrait.atWork) kotlinx.coroutines.delay(100)
+        } ?: run {
             throw IllegalStateException(ctx.text(R.string.run_upscale_liveportrait_busy, "LivePortrait is still at work. Upscale again when it has finished"))
         }
         PictureModels.releaseAll()
