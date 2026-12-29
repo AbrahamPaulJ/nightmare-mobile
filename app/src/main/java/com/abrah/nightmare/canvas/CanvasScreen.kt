@@ -227,6 +227,8 @@ fun CanvasScreen(
     installedModels: List<CheckpointChoice> = emptyList(),
     /** ⭐ A change of mode that would replace steps or CFG set by hand, waiting for the person ([com.abrah.nightmare.ui.ModeAsk]); true = replace, false = keep, null = neither. */
     onSetModel: (String, String) -> Unit = { _, _ -> },
+    /** ⭐ "Save as this model's defaults" for a node whose model is an import, else null ([com.abrah.nightmare.HarnessViewModel.defaultsSaver]). */
+    defaultsSaver: (String) -> (() -> Unit)? = { null },
     /** ⭐ Backend relaunches this graph will cost, said before Run. */
     plannedLoads: Int = 0,
     /** ⭐ A family swap waiting on a yes, or null. */
@@ -778,6 +780,7 @@ fun CanvasScreen(
         isKept = isKept,
         installedModels = installedModels,
         onSetModel = onSetModel,
+        defaultsSaver = defaultsSaver,
         // ⚠⚠⚠ **All four, or the two surfaces disagree.** The inspector and the
         // fullscreen viewer draw the SAME [PictureActions]; these were wired
         // into the viewer and not here, so in the node view the star did nothing

@@ -267,6 +267,8 @@ fun NodeInspector(
     canSweep: Boolean = true,
     installedModels: List<CheckpointChoice> = emptyList(),
     onSetModel: (String, String) -> Unit = { _, _ -> },
+    /** ⭐ "Save as this model's defaults" for a node whose model is an import, else null ([com.abrah.nightmare.HarnessViewModel.defaultsSaver]). */
+    defaultsSaver: (String) -> (() -> Unit)? = { null },
     imageFor: (String) -> ImageBitmap? = { null },
     onViewFullscreen: (String) -> Unit = {},
     /**
@@ -570,6 +572,7 @@ fun NodeInspector(
                 .takeIf { com.abrah.nightmare.vlm.VisionDescriber in com.abrah.nightmare.DescribeMode.models },
             installedModels = installedModels,
             onSetModel = onSetModel,
+            defaultsSaver = defaultsSaver,
             preview = shownId?.let(imageFor),
             previewLive = isLiveFrame(shownId),
             onViewFullscreen = { shownId?.let(onViewFullscreen) },
@@ -1085,6 +1088,8 @@ internal fun NodeInspectorBody(
     describeReady: (com.abrah.nightmare.DescribeMode) -> Boolean = { it.ready() },
     installedModels: List<CheckpointChoice> = emptyList(),
     onSetModel: (String, String) -> Unit = { _, _ -> },
+    /** ⭐ "Save as this model's defaults" for a node whose model is an import, else null ([com.abrah.nightmare.HarnessViewModel.defaultsSaver]). */
+    defaultsSaver: (String) -> (() -> Unit)? = { null },
     /** The picture this node is showing, if any. */
     preview: ImageBitmap? = null,
     /** ⭐ [preview] is a sampler's picture forming ([isLiveFrame]), not a result. */
@@ -2594,6 +2599,9 @@ internal fun NodeInspectorBody(
             if (!samplingOpen) continue
         }
         if (pass == 2) {
+            // ⭐ The end of the open Scheduler, seed and CFG fold, for the person's own import.
+            val saveDefaults = if (samplingOpen && samplingWidgets.any { !hiddenKnob(node, it.name) }) defaultsSaver(nodeId) else null
+            if (saveDefaults != null) com.abrah.nightmare.ui.StudioTextButton(onClick = saveDefaults) { Text(stringResource(R.string.model_defaults_save)) }
             val shownMore = moreWidgets.filterNot { hiddenKnob(node, it.name) }
             val layout = hasLayout(node, cropSource)
             if (shownMore.isEmpty() && !layout) break

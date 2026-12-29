@@ -87,6 +87,10 @@ Anima file from CivitAI), then the ones converted for the NPU (zip).
 - **Qwen Image 2.1** gets its own copy of Qwen's text encoder, vision encoder and VAE (6.6 GB), copied from the
   built-in if you have it. An original Qwen-Image or Qwen-Image-Edit file is a different model and is refused.
 
+**Your own starting settings:** set the steps, CFG, scheduler and prompts you like for an imported model, then tap **Save as this
+model's defaults** under **Scheduler, seed and CFG** on the Image node. Choosing that model offers them from then on, also with the
+MOSS-Image speed-up on.
+
 !!! example "Example: Moody Moss Mix (25 steps)"
     On its CivitAI page pick the **fp8** file (*V1.0 25 STEPS CFG3*, about 4.8 GB); the int8 one imports too.
     Install MOSS-Image SFT first, then import the file with **+**, and switch **⋮ → Speed-up**

@@ -390,6 +390,8 @@
 <string name="mb_back">戻る</string>
 <string name="mb_more">もっと見る</string>
 <string name="models_rename_title">このモデルの名前を変更</string>
+<string name="model_defaults_save">このモデルのデフォルトとして保存</string>
+<string name="model_defaults_saved">保存しました</string>
 <string name="flows_open">開く</string>
 <!-- LoRA browser (docs/LORA-BROWSER.md) -->
 <string name="lb_title">LoRA を入手</string>

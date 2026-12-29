@@ -378,6 +378,8 @@
     <string name="mb_back">Назад</string>
     <string name="mb_more">Ещё</string>
     <string name="models_rename_title">Переименовать модель</string>
+    <string name="model_defaults_save">Сохранить как настройки модели по умолчанию</string>
+    <string name="model_defaults_saved">Сохранено</string>
     <string name="flows_open">Открыть</string>
     <!-- LoRA browser (docs/LORA-BROWSER.md) -->
     <string name="lb_title">Найти LoRA</string>
