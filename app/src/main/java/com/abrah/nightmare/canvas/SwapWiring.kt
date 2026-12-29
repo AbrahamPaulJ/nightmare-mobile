@@ -229,6 +229,38 @@ internal fun CanvasState.carryingTools(from: Node, old: com.abrah.nightmare.Grap
     return s
 }
 
+/**
+ * ⭐ Whether [g] holds what [com.abrah.nightmare.HarnessViewModel.swapFlow] would leave behind: a node or a wire beyond the sampler, its
+ * prompt, its picture, its output and the pictures of its tools ([carryingTools]). ⚠ A picture node with no picture in it is no loss.
+ */
+internal fun swapDrops(g: com.abrah.nightmare.Graph): Boolean {
+    val sampler = g.nodes.singleOrNull { it.type in com.abrah.nightmare.SAMPLER_TYPES } ?: return false
+    // ⚠ The swap takes the FIRST prompt, wired or not.
+    val prompt = g.nodes.firstOrNull { it.type == "core.prompt" }
+    val kept = mutableSetOf(sampler.id)
+    for ((port, from) in sampler.inputs) {
+        val n = g.byId[from.node] ?: continue
+        val tool = SdSampler.hasControlNet(sampler.type)
+        val comes = when {
+            n.type == "core.prompt" -> n.id == prompt?.id && port == "prompt"
+            n.type != "core.image" -> false
+            port == "image" || n.params["uri"].isNullOrBlank() -> true
+            !tool -> false
+            port == SdSampler.CONTROL -> sampler.params[SdSampler.CONTROLNET].orEmpty().ifBlank { SwapInputs.NONE } != SwapInputs.NONE
+            port == "reference" || port == com.abrah.nightmare.SnapRef.SECOND ->
+                !SdSampler.isSwapType(sampler.type) || sampler.params[SdSampler.IP_ADAPTER] != IpAdapter.NONE
+            else -> false
+        }
+        if (!comes) return true
+        kept += n.id
+    }
+    g.nodes.singleOrNull { it.type == "core.output" && it.inputs["media"]?.node == sampler.id }?.let { kept += it.id }
+    // ⚠ …and nothing may go INTO what is kept but the sampler's own wires: a prompt read from a picture is one the person wired.
+    return g.nodes.any { n ->
+        n.id !in kept || (n.id != sampler.id && n.inputs.any { (port, from) -> !(n.type == "core.output" && port == "media" && from.node == sampler.id) })
+    }
+}
+
 private val REF_CROP = setOf(SdSampler.REF_X, SdSampler.REF_Y, SdSampler.REF_W, SdSampler.REF_H)
 
 /** Does anything but [nodeId]'s own [port] read [id]? */

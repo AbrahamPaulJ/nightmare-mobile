@@ -498,11 +498,15 @@ private val SWAP_MODELS = { com.abrah.nightmare.ModelCatalog.all.filter { it.fam
  * selected while it builds.
  */
 /**
- * ⭐ One choice in the Default view's Swap flow ([com.abrah.nightmare.HarnessViewModel.swapFlows]):
+ * ⭐ One choice in Swap flow ([com.abrah.nightmare.HarnessViewModel.swapFlows]):
  * a recipe this flow's model runs, whether it takes a picture (a text-to-image one is what
  * Remove input swaps to), and whether it is the flow open now.
  */
-data class SwapFlow(val recipe: Recipe, val takesPicture: Boolean, val current: Boolean)
+data class SwapFlow(
+    val recipe: Recipe, val takesPicture: Boolean, val current: Boolean,
+    /** ⭐ Something on the canvas would not come along ([swapDrops]), so picking this asks first. */
+    val drops: Boolean = false,
+)
 
 fun Recipe.runsOn(spec: com.abrah.nightmare.ModelSpec): Boolean {
     // ⭐ A background remover runs Remove background and nothing else; no picture model runs that one ([ModelSpec.matte]).

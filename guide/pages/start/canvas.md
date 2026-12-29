@@ -180,13 +180,14 @@ in violet with a closed padlock. Tap again to unlock.
 A flow with two or more Image nodes (generate, then inpaint) shows one chip, e.g.
 `seeds: 1 locked · 1 random`. Tap it for a list with each node's seed and its own padlock.
 
-## Swap flow and Remove input (Default view)
+## Swap flow and Remove input
 
-On a flow with one Image node, its page has **Swap flow**, the two-arrow icon at the end of its name: open another flow for the same
+On a flow with one Image node, its page has **Swap flow**, the two-arrow icon at the end of its name, in the Default and the Advanced view: open another flow for the same
 model (text to image, image to image, inpaint, ...). The prompt, seed and variation seed, steps, CFG, sampler,
-size, LoRAs, Fix faces, Fix hands and the picture come with you; a mask does not.
+size, LoRAs, Fix faces, Fix hands and the picture come with you; a mask does not. If you added nodes or wires of your own, it asks
+first: the new flow opens without them, and there is no undo. Save the flow first to keep them.
 
-On the picture's page, the **✕** at the end of its name (**Remove input**) takes the flow back to
+In the Default view, on the picture's page, the **✕** at the end of its name (**Remove input**) takes the flow back to
 text to image, keeping the prompt and settings. It asks first.
 
 The video node of **Text to video** and **Image to video** has the same two: Swap flow goes between the two flows and

@@ -1382,6 +1382,7 @@
     <string name="draw_blank">빈 페이지</string>
     <string name="swap_flow">플로우 바꾸기</string>
     <string name="swap_flow_note">프롬프트, 설정, 그림이 함께 갑니다.</string>
+    <string name="swap_flow_drops">직접 추가한 노드와 연결은 새 플로우로 넘어가지 않으며, 되돌릴 수 없습니다.</string>
     <string name="swap_flow_current">지금 열림</string>
     <string name="remove_input">입력 제거</string>
     <string name="remove_input_title">텍스트 투 이미지로 돌아갈까요?</string>

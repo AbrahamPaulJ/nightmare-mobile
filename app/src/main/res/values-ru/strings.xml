@@ -1415,6 +1415,7 @@
     <string name="draw_blank">Чистый лист</string>
     <string name="swap_flow">Сменить схему</string>
     <string name="swap_flow_note">Промпт, настройки и изображение переносятся.</string>
+    <string name="swap_flow_drops">Новая схема откроется без добавленных вами узлов и связей, и отменить это нельзя.</string>
     <string name="swap_flow_current">открыт сейчас</string>
     <string name="remove_input">Убрать вход</string>
     <string name="remove_input_title">Вернуться к режиму «Текст в изображение»?</string>

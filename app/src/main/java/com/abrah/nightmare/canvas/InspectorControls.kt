@@ -1665,6 +1665,18 @@ internal fun SwapFlowDialog(
     onPick: (com.abrah.nightmare.canvas.Recipe) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // ⭐ The flow picked, while it is asked whether what the person added may go ([SwapFlow.drops]). ⚠ The app has no undo for it.
+    var asking by remember { mutableStateOf<com.abrah.nightmare.canvas.Recipe?>(null) }
+    asking?.let { r ->
+        com.abrah.nightmare.ui.StudioDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(r.labelRes?.let { stringResource(it) } ?: r.label) },
+            text = { Text(stringResource(R.string.swap_flow_drops)) },
+            confirmButton = { StudioButton(onClick = { onPick(r) }) { Text(stringResource(R.string.swap_flow)) } },
+            dismissButton = { com.abrah.nightmare.ui.StudioOutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        )
+        return
+    }
     com.abrah.nightmare.ui.StudioDialog(
         ownScroll = true,
         onDismissRequest = onDismiss,
@@ -1678,7 +1690,7 @@ internal fun SwapFlowDialog(
                         (r.labelRes?.let { stringResource(it) } ?: r.label) + if (f.current) "  ·  " + stringResource(R.string.swap_flow_current) else "",
                         r.aboutOn()?.let { stringResource(it) } ?: r.about,
                         color = if (f.current) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant,
-                    ) { if (!f.current) onPick(r) }
+                    ) { if (!f.current) { if (f.drops) asking = r else onPick(r) } }
                 }
             }
         },

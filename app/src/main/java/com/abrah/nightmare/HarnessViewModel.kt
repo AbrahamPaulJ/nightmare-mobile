@@ -9771,11 +9771,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         videoPairNode()?.let { return videoSwapFlows(it) }
         val sampler = samplers.singleOrNull()?.takeIf { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES } ?: return null
         val spec = ModelCatalog.byId(sampler.params["model"].orEmpty()) ?: return null
+        val drops = com.abrah.nightmare.canvas.swapDrops(canvas.workflow.graph)
         return com.abrah.nightmare.canvas.RECIPES.filter { it.usesCheckpoint && it.opensWith(spec, DeviceProbe.caps()) }.map { r ->
             com.abrah.nightmare.canvas.SwapFlow(
                 r,
                 takesPicture = runCatching { r.build().graph.nodes.any { it.type == "core.image" } }.getOrDefault(true),
                 current = r.id == openedRecipeId,
+                drops = drops,
             )
         }
     }
@@ -9845,6 +9847,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun videoSwapFlows(video: Node): List<com.abrah.nightmare.canvas.SwapFlow> {
         val pictured = video.inputs["image"] != null
+        val drops = com.abrah.nightmare.canvas.swapDrops(canvas.workflow.graph)
         return com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V)
             .filter { r ->
                 when (video.type) {
@@ -9855,7 +9858,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             .map { r ->
                 val i2v = r.id == com.abrah.nightmare.canvas.I2V
-                com.abrah.nightmare.canvas.SwapFlow(r, takesPicture = i2v, current = i2v == pictured)
+                com.abrah.nightmare.canvas.SwapFlow(r, takesPicture = i2v, current = i2v == pictured, drops = drops)
             }
     }
 

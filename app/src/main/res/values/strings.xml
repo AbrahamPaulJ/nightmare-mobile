@@ -1418,6 +1418,7 @@
     <string name="draw_blank">Blank page</string>
     <string name="swap_flow">Swap flow</string>
     <string name="swap_flow_note">Your prompt, settings and picture come with you.</string>
+    <string name="swap_flow_drops">The new flow opens without the nodes and wires you added, and this cannot be undone.</string>
     <string name="swap_flow_current">open now</string>
     <string name="remove_input">Remove input</string>
     <string name="remove_input_title">Back to text to image?</string>

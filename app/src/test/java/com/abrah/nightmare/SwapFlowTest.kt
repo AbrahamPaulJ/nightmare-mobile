@@ -218,4 +218,37 @@ class SwapFlowTest {
         for ((k, v) in set) if (k in declared) assertEquals(k, v, sampler().params[k])
         assertTrue("nothing the new sampler does not have", set.keys.none { it !in declared && it in sampler().params })
     }
+
+    private fun drops() = vm.swapFlows()!!.map { it.drops }.distinct()
+
+    /** ⭐ A starter flow as it opens has nothing of the person's: no question, on any of them, with or without its pictures. */
+    @Test
+    fun noStarterFlowAsksBeforeASwap() {
+        val asks = RECIPES.filter { r -> (r.usesCheckpoint || r.id in setOf(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V)) && com.abrah.nightmare.canvas.swapDrops(r.build().graph) }.map { it.id }
+        assertEquals(emptyList<String>(), asks)
+        opened("img2img")
+        vm.editCanvas { s -> s.setParam(g().nodes.single { it.type == "core.image" }.id, "uri", "/sdcard/cat.png") }
+        vm.editCanvas { s -> s.setParams(prompt().id, mapOf("prompt" to "a lighthouse")) }
+        assertEquals("the prompt and the picture come along", listOf(false), drops())
+    }
+
+    /** ⭐ (Abraham, 2026-12-29) …and one with a node or a wire of the person's own does: the swap opens the new flow without it. */
+    @Test
+    fun aNodeOrAWireOfOnesOwnIsAsked() {
+        fun with(id: String, change: (Graph) -> Graph): List<Boolean> {
+            opened(id)
+            vm.editCanvas { s -> s.copy(workflow = s.workflow.copy(graph = change(s.workflow.graph), positions = s.workflow.positions + ("mine" to com.abrah.nightmare.canvas.Pt(0f, 900f)))) }
+            return drops()
+        }
+        assertEquals("a second prompt", listOf(true), with("txt2img") { it.copy(nodes = it.nodes + Node("mine", "core.prompt")) })
+        assertEquals("a second output", listOf(true), with("txt2img") { g ->
+            val s = g.nodes.single { it.type in IMAGE_SAMPLER_TYPES }
+            g.copy(nodes = g.nodes + Node("mine", "core.output", inputs = mapOf("media" to Source(s.id))))
+        })
+        assertEquals("a picture nothing reads", listOf(true), with("txt2img") { it.copy(nodes = it.nodes + Node("mine", "core.image", mapOf("uri" to "/sdcard/cat.png"))) })
+        assertEquals("a wire into the prompt", listOf(true), with("img2img") { g ->
+            val i = g.nodes.single { it.type == "core.image" }
+            g.copy(nodes = g.nodes.map { if (it.type == "core.prompt") it.copy(inputs = mapOf("text" to Source(i.id))) else it })
+        })
+    }
 }

@@ -1362,12 +1362,11 @@ internal fun NodeInspectorBody(
                     onDone = { onRename(nodeId, it); renaming = null },
                 )
             }
-            // ⭐⭐ Swap flow and Remove input (the user's ask, 2026-10-11): the Default view only
-            // ([nodeActions] is Advanced's sheet), and only a one-sampler flow ([swapFlows] null else).
-            // Advanced just shows the graph the swap produced.
+            // ⭐⭐ Swap flow and Remove input (the user's ask, 2026-10-11), on a one-sampler flow ([swapFlows] null else).
+            // ⭐ Swap flow in Advanced too (the user, 2026-12-29); Remove input is the Default view's, Advanced has Delete.
             // ⚠ On the NAME's row, at its end, and down a line only when the name leaves no room
             // (the user, 2026-10-20: a line of its own under a short name was wasted height).
-            if (!nodeActions && swapFlows != null) {
+            if (swapFlows != null) {
                 Spacer(Modifier.weight(1f))
                 // ⭐ …and the video node of Text to video / Image to video (the user, 2026-10-30), the model kept.
                 if ((node.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES || node.type in com.abrah.nightmare.VIDEO_MODEL_TYPES) &&
@@ -1380,7 +1379,7 @@ internal fun NodeInspectorBody(
                     }
                     if (choosing) SwapFlowDialog(swapFlows, onPick = { choosing = false; onSwapFlow(it) }, onDismiss = { choosing = false })
                 }
-                if (node.type == "core.image") swapFlows.firstOrNull { !it.takesPicture }?.let { t2i ->
+                if (!nodeActions && node.type == "core.image") swapFlows.firstOrNull { !it.takesPicture }?.let { t2i ->
                     var confirming by remember(nodeId) { mutableStateOf(false) }
                     // ⭐ The card's ✕ (the user's mock, 2026-10-23): it asks first, so an icon is enough.
                     HintIconButton(onClick = { confirming = true }, hint = stringResource(R.string.remove_input)) {
@@ -1389,7 +1388,7 @@ internal fun NodeInspectorBody(
                     if (confirming) com.abrah.nightmare.ui.StudioDialog(
                         onDismissRequest = { confirming = false },
                         title = { Text(stringResource(R.string.remove_input_title)) },
-                        text = { Text(stringResource(R.string.remove_input_body)) },
+                        text = { Text(stringResource(R.string.remove_input_body) + if (t2i.drops) " " + stringResource(R.string.swap_flow_drops) else "") },
                         confirmButton = {
                             StudioButton(onClick = { confirming = false; onSwapFlow(t2i.recipe) }) { Text(stringResource(R.string.remove_input)) }
                         },
