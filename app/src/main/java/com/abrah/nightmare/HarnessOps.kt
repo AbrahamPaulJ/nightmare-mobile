@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.abrah.nightmare.canvas.asParams
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
@@ -350,6 +351,10 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             "inpaint" -> inpaint(arg)
             "t2i" -> t2i(arg)
             "bench" -> bench()
+            // ⚠ Never beside a render of the person's own, nor theirs beside it. ⚠ [picture] false: "a picture is rendering" would refuse
+            // the prompt model the memory of the checkpoint still loaded from the case before.
+            "bench_swap" -> if (!RunLock.tryAcquire("bench_swap", picture = false)) say("bench_swap: ${RunLock.heldBy} is rendering", bad = true)
+                else try { benchSwap() } finally { RunLock.release("bench_swap") }
             // ⭐ GitHub #149: one timed picture edit through the flow a person opens: `bench/edit_job.txt`, a line each: the
             // tag, the seed, the size, the strength, the photo's path, a reference's path or `-`, then the prompt.
             "edit_bench" -> editBench()
@@ -2079,6 +2084,109 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         val img = r.outputs.values.filterIsInstance<Value.Image>().lastOrNull() ?: return finish("no picture")
         val png = images.png(img.id) ?: return finish("evicted")
         java.io.File(dir, "$tag.png").writeBytes(png)
+        finish(null)
+    }
+
+    /**
+     * ⭐ One character swap as a person gets it, headless: Enhance's own [com.abrah.nightmare.vlm.SwapPrompt.write] with this phone's model, then
+     * Anima's Inpaint with that prompt, Pose and Inpaint fix. From `bench/swap.txt`: line 1 the tag, line 2 the seed, then `@photo=<file>`,
+     * `@mask=<strokes>` ([MaskState.encode]), `@size=832x1216`, `@model=<id>`, optional `@second=<file>` and `@only=prompt`, the rest the
+     * sentence. Files lie in `bench/`. Writes `<tag>.prompt.txt`, `<tag>.png`, `<tag>.json` and last `<tag>.done`, as `bench` does, also when it
+     * failed or was cancelled. ⚠ `OpService` only: through `HarnessEntry` the view model's own run holds [RunLock], and this refuses.
+     */
+    private suspend fun benchSwap() {
+        val dir = java.io.File(ctx.getExternalFilesDir(null), "bench").apply { mkdirs() }
+        val job = java.io.File(dir, "swap.txt").takeIf { it.isFile }?.readLines() ?: return say("bench_swap: no ${dir.absolutePath}/swap.txt", bad = true)
+        val tag = job.getOrNull(0)?.trim().orEmpty().ifEmpty { "swap" }
+        for (old in listOf("prompt.txt", "png", "json", "done")) java.io.File(dir, "$tag.$old").delete()
+        val opts = job.drop(2).takeWhile { it.startsWith("@") }.associate { it.drop(1).substringBefore('=').trim() to it.substringAfter('=').trim() }
+        val sentence = job.drop(2).dropWhile { it.startsWith("@") }.joinToString("\n").trim()
+        val json = org.json.JSONObject().put("tag", tag).put("sentence", sentence).put("app", BuildConfig.VERSION_NAME)
+        fun finish(error: String?) {
+            json.put("error", error ?: org.json.JSONObject.NULL)
+            java.io.File(dir, "$tag.json").writeText(json.toString(2))
+            java.io.File(dir, "$tag.done").writeText(if (error == null) "ok" else "error")
+            say("bench_swap $tag: " + (error ?: "${json.optLong("write_ms")} ms writing, ${json.optLong("render_ms")} ms render, ${json.optLong("backend_ms")} ms backend"), bad = error != null)
+        }
+        try {
+            swapCase(dir, tag, job.getOrNull(1)?.trim()?.toLongOrNull() ?: 1L, sentence, opts, json, ::finish)
+        } catch (e: Throwable) {
+            finish(if (e is kotlinx.coroutines.CancellationException) "cancelled" else "${e.javaClass.simpleName}: ${e.message}")
+            throw e
+        }
+    }
+
+    private suspend fun swapCase(
+        dir: java.io.File, tag: String, seed: Long, sentence: String, opts: Map<String, String>, json: org.json.JSONObject, finish: (String?) -> Unit,
+    ) {
+        val size = Res.fromLabel(opts["size"].orEmpty()) ?: return finish("no size")
+        val spec = ModelCatalog.byId(opts["model"].orEmpty()) ?: return finish("no model \"${opts["model"]}\"")
+        if (spec.family != com.abrah.nightmare.Family.ANIMA_DIT) return finish("${spec.id} is not Anima")
+        fun file(name: String) = java.io.File(dir, java.io.File(name).name)
+        fun bitmap(name: String) = android.graphics.BitmapFactory.decodeFile(file(name).absolutePath)
+        val src = bitmap(opts["photo"].orEmpty()) ?: return finish("no photo")
+        // ⚠ The app hands over the FRAMED picture; one of another shape would be squeezed here.
+        if (kotlin.math.abs(src.width.toDouble() * size.height / (src.height.toDouble() * size.width) - 1) > 0.01) {
+            return finish("the photo is ${src.width}x${src.height}, not the shape of ${size.width}x${size.height}")
+        }
+        val second = opts["second"]?.let { bitmap(it) ?: return finish("no second picture") }
+        val state = MaskState.decode(opts["mask"])
+        val vd = com.abrah.nightmare.vlm.VisionDescriber
+        if (!vd.canEnhance(ctx) || !vd.enhanceSees(ctx)) return finish("no model that writes and sees")
+        say("  source ${sourceLine(vd.source(ctx, picture = false))}")
+        val t0 = System.currentTimeMillis()
+        val photo = android.graphics.Bitmap.createScaledBitmap(src, size.width, size.height, true)
+        val box = com.abrah.nightmare.vlm.SwapPrompt.boxOf(com.abrah.nightmare.MaskRaster.rasterise(state, size.width, size.height)) ?: return finish("the mask is empty")
+        val cancelled = vd.chain()
+        val written = kotlinx.coroutines.coroutineScope {
+            // ⚠ A question blocks: `run_cancel` ends the one being answered and asks no other, as the window's Cancel does.
+            val work = async(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching {
+                    com.abrah.nightmare.vlm.SwapPrompt.write({ com.abrah.nightmare.vlm.SwapNames.load(ctx) }, sentence, photo, box, second) { ask, picture ->
+                        if (cancelled()) throw kotlinx.coroutines.CancellationException("cancelled")
+                        vd.rewrite(ctx, ask, picture)
+                    }
+                }
+            }
+            try { work.await() } catch (e: kotlinx.coroutines.CancellationException) { vd.cancel(); throw e }
+        }
+        json.put("write_ms", System.currentTimeMillis() - t0)
+        val swap = written.getOrElse { return finish("${it.javaClass.simpleName}: ${it.message}") } ?: return finish("no such character")
+        java.io.File(dir, "$tag.prompt.txt").writeText(swap.prompt)
+        json.put("prompt", swap.prompt).put("character", swap.character).put("series", swap.series).put("replaces", swap.goes ?: "").put("how", swap.how)
+            .put("look_from_picture", swap.fromPicture ?: org.json.JSONObject.NULL)
+        say("  written in ${json.getLong("write_ms")} ms: ${swap.character}, ${swap.how}, look from picture: ${swap.fromPicture}")
+        if (opts["only"] == "prompt") return finish(null)
+        val types = nodeTypes()
+        val w0 = com.abrah.nightmare.canvas.inpaintWorkflow()
+        val g = w0.graph.copy(nodes = w0.graph.nodes.map {
+            when {
+                it.type == "core.prompt" -> it.copy(params = it.params + ("prompt" to swap.prompt))
+                it.id == "image" -> it.copy(params = it.params + ("uri" to file(opts.getValue("photo")).absolutePath))
+                it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES -> AnimaPose.entered(null, it.copy(type = SdSampler.ANIMA_DIT_INPAINT.name, params = mapOf(
+                    "model" to spec.id, "width" to size.width.toString(), "height" to size.height.toString(),
+                    "steps" to spec.steps.toString(), "cfg" to spec.cfg.toString(), "scheduler" to spec.scheduler,
+                    "seed" to seed.toString(),
+                    MaskNode.OPS to state.encode(), SdSampler.CONTROLNET to SwapInputs.OPENPOSE,
+                )))
+                else -> it
+            }
+        })
+        val sampler = g.nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }
+        json.put("params", org.json.JSONObject(applyDefaults(types[sampler.type]?.widgets.orEmpty(), sampler)))
+        // ⚠ Without its net a pose is the depth figure: not what this measures.
+        if (!AnimaPose.on(sampler) || !ControlNetCatalog.isInstalled(ctx, AnimaPose.ID)) return finish("Pose is not ready on this phone")
+        val t1 = System.currentTimeMillis()
+        if (!ensureBackendFor(g, types)) return finish("no backend")
+        json.put("backend_ms", System.currentTimeMillis() - t1).put("inpaint_fix", InpaintFix.on(sampler))
+        val t2 = System.currentTimeMillis()
+        val r = runWorkflow(com.abrah.nightmare.canvas.Workflow(g, emptyMap()), onNode = { n ->
+            say("  ${n.id.padEnd(8)} ${n.outcome.name.lowercase().padEnd(7)} ${n.ms} ms  ${n.detail}", bad = n.outcome == Outcome.FAILED)
+        })
+        json.put("render_ms", System.currentTimeMillis() - t2)
+        if (r.error != null) return finish(r.error)
+        val img = r.outputs[sampler.id] as? Value.Image ?: r.outputs["output"] as? Value.Image ?: return finish("no picture")
+        java.io.File(dir, "$tag.png").writeBytes(images.png(img.id) ?: return finish("the picture is gone"))
         finish(null)
     }
 

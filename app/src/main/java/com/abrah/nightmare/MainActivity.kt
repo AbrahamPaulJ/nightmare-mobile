@@ -664,7 +664,13 @@ fun HarnessScreen(
                 elapsedMs = vm.runElapsedMs(), onStop = vm::cancelRun, onKeep = vm::dismissCancel,
             )
         }
-        androidx.compose.runtime.CompositionLocalProvider(com.abrah.nightmare.ui.LocalCovered provides vm.canvasCovered) { CanvasScreen(
+        val swaps = androidx.compose.ui.platform.LocalContext.current.let { c ->
+            androidx.compose.runtime.remember(c) { com.abrah.nightmare.vlm.VisionDescriber.offered && com.abrah.nightmare.vlm.SwapNames.here(c) }
+        }
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.abrah.nightmare.ui.LocalCovered provides vm.canvasCovered,
+            com.abrah.nightmare.canvas.LocalSwapPrompt provides if (swaps) vm::swapPrompt else null,
+        ) { CanvasScreen(
             state = vm.canvas,
             types = vm.nodeTypes,
             // ⭐⭐ The SAME import the Settings tab runs, reachable from the

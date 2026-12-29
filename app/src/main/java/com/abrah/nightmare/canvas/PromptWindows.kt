@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -82,6 +84,7 @@ import com.abrah.nightmare.vlm.PromptSlot
 import com.abrah.nightmare.vlm.PromptSources
 import com.abrah.nightmare.vlm.PromptStore
 import com.abrah.nightmare.vlm.SavedPrompt
+import com.abrah.nightmare.vlm.SwapPrompt
 import com.abrah.nightmare.vlm.VisionDescriber
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -205,11 +208,20 @@ internal fun EnhanceToggle(
     family: PromptEnhance.Instructions = PromptEnhance.Instructions.PROSE,
     /** ⭐ The flow's picture, or null: Text to image, or none chosen yet. */
     picture: EnhancePicture? = null,
+    /** ⭐ The character swap ([com.abrah.nightmare.vlm.SwapPrompt]), or null: no person masked in an Anima Inpaint. */
+    onSwap: ((second: String?, done: (SwapPrompt.Result?) -> Unit) -> Unit)? = null,
 ) {
     // ⚠ Saveable, as all that stands in it: dark mode or another text size draws the screen anew.
     var window by rememberSaveable { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
     var offer by remember { mutableStateOf<String?>(null) }
+    // ⭐ Whom a swap took, and who goes: said over the prompt it wrote.
+    var swapped by remember { mutableStateOf<SwapPrompt.Result?>(null) }
+    // ⭐ "Use" in Other prompts: a swap for this one Enhance; and "Set as default": every one where a swap can be, so in Inpaint only.
+    var swapOnce by rememberSaveable { mutableStateOf(false) }
+    // ⭐ A picture of who comes in, or none: their usual look from the list. ⚠ The picker is registered here, not in the window ([DescribeToggle]).
+    var second by rememberSaveable { mutableStateOf<String?>(null) }
+    val pickSecond = rememberImagePick { second = it }
     // (the text before, the text written): Undo while the box holds the second.
     var undo by remember { mutableStateOf<Pair<String, String>?>(null) }
     var ticket by remember { mutableStateOf(0) }
@@ -218,6 +230,8 @@ internal fun EnhanceToggle(
     val rewriting by VisionDescriber.rewriting.collectAsState()
     val latest = rememberUpdatedState(prompt)
     val appCtx = LocalContext.current.applicationContext
+    var swapStays by remember { mutableStateOf(PromptStore.swaps(appCtx)) }
+    val swap = onSwap != null && (swapOnce || swapStays)
     // ⚠ Off until the person turns it on: no test has shown that the picture makes the answer better, and for "replace her with ..." it was
     // worse, the old person was described again every time (29 sentences on the 4B, 2026-12-29, `LocalDream/charswap-1229`).
     var look by rememberSaveable(picture?.scene, family) { mutableStateOf(false) }
@@ -233,7 +247,11 @@ internal fun EnhanceToggle(
         // ⭐ TG-009: an image model's encoder counts ([VisionDescriber.canEnhance]).
         open = VisionDescriber.canEnhance(appCtx)
         val mine = ++ticket
-        onEnhance(newSeed(), seen?.imageId) { text ->
+        swapped = null
+        if (swap && onSwap != null) onSwap(second) { r ->
+            if (mine != ticket) return@onSwap
+            if (r == null) open = false else { swapped = r; offer = r.prompt; open = true; owed = false }
+        } else onEnhance(newSeed(), seen?.imageId) { text ->
             if (mine != ticket) return@onEnhance
             if (text.isNullOrBlank()) open = false else { offer = text; open = true; owed = false }
         }
@@ -250,7 +268,7 @@ internal fun EnhanceToggle(
         accent = undoing != null,
     ) {
         if (undoing != null) { onWrite(undoing.first); undo = null }
-        else { sees = VisionDescriber.enhanceSees(appCtx); window = true }
+        else { sees = VisionDescriber.enhanceSees(appCtx); swapOnce = false; swapStays = PromptStore.swaps(appCtx); window = true }
     }
     val text = offer
     when {
@@ -259,20 +277,32 @@ internal fun EnhanceToggle(
             info = null,
             slot = PromptSlot(family.kind, seen?.scene),
             go = R.string.enhance_write,
-            onGo = start,
+            onGo = start.takeIf { !swap || sees },
+            special = if (onSwap == null) null else SpecialPrompt(
+                stringResource(R.string.swap_character), once = swapOnce, isDefault = swapStays,
+                onUse = { on -> swapOnce = on },
+                onDefault = { on -> swapOnce = false; swapStays = on; PromptStore.setSwaps(appCtx, on) },
+            ) {
+                Text(stringResource(R.string.swap_character_hint), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!sees) Text(stringResource(R.string.enhance_no_eyes), style = NoteTextStyle, color = MaterialTheme.colorScheme.error)
+                SecondPicture(second, onPick = { pickSecond() }, onClear = { second = null })
+            },
             onClose = { window = false },
         ) {
-            if (picture != null) FlowPicture(picture, on = seen != null, sees = sees) { look = it }
+            if (picture != null) FlowPicture(picture, on = seen != null || swap, sees = sees, onLook = if (swap) null else { on -> look = on })
             EnhanceModel(onGetPromptModel, onPicked = { sees = VisionDescriber.enhanceSees(appCtx) }, beforeOffer = { window = false })
         }
         text != null && open -> PromptAnswer(
             text = text,
             onUse = { use(text) },
-            onAdd = { use(ImageCaption.appended(latest.value, text)) }.takeIf { prompt.isNotBlank() },
-            onAgain = start,
+            // ⚠ The box holds "make her ...", which is no part of a prompt; and a swap asked again answers the same.
+            onAdd = { use(ImageCaption.appended(latest.value, text)) }.takeIf { prompt.isNotBlank() && swapped == null },
+            onAgain = start.takeIf { swapped == null },
+            swapped = swapped,
             onCancel = close,
         )
-        open || owed && rewriting -> PromptWorking(R.string.enhance_action, R.string.enhance_working, live = true, onCancel = close)
+        // ⚠ A swap's answers are lists for the app to read, with boxes in numbers: no text for a person.
+        open || owed && rewriting -> PromptWorking(R.string.enhance_action, R.string.enhance_working, live = !swap, onCancel = close)
     }
 }
 
@@ -308,12 +338,14 @@ private fun PromptWindow(
     go: Int,
     onGo: (() -> Unit)?,
     onClose: () -> Unit,
+    special: SpecialPrompt? = null,
     top: @Composable ColumnScope.() -> Unit,
 ) {
     var others by rememberSaveable { mutableStateOf(false) }
     // ⚠ With the field emptied there is nothing to be told: no Write, rather than the app's text under the person's name.
     var blank by remember { mutableStateOf(false) }
-    if (others && slot != null) return PromptLibrary(slot, onClose = { others = false })
+    if (others && slot != null) return PromptLibrary(slot, special, onClose = { others = false })
+    val runs = special?.takeIf { it.once || it.isDefault }
     // ⚠ [StudioDialog] scrolls the text and keeps the buttons in sight, however long the prompt is.
     StudioDialog(
         onDismissRequest = onClose,
@@ -321,10 +353,11 @@ private fun PromptWindow(
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.m)) {
                 top()
-                if (slot != null) androidx.compose.runtime.key(slot.kind, slot.scene) { DefaultPrompt(slot, onBlank = { blank = it }, onOthers = { others = true }) }
+                if (slot != null && runs != null) RunningSpecial(slot, runs, onOthers = { runs.onUse(false); others = true })
+                else if (slot != null) androidx.compose.runtime.key(slot.kind, slot.scene) { DefaultPrompt(slot, onBlank = { blank = it }, onOthers = { others = true }) }
             }
         },
-        confirmButton = { StudioButton(onClick = { onGo?.invoke() }, enabled = onGo != null && !(slot != null && blank)) { Text(stringResource(go)) } },
+        confirmButton = { StudioButton(onClick = { onGo?.invoke() }, enabled = onGo != null && !(slot != null && runs == null && blank)) { Text(stringResource(go)) } },
         dismissButton = { StudioOutlinedButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
     )
 }
@@ -334,6 +367,43 @@ private fun WindowTitle(title: String, info: String?) = Row(verticalAlignment = 
     Text(title, modifier = Modifier.weight(1f, fill = false))
     if (info != null) InfoBubble(title, info)
 }
+
+/**
+ * ⭐ One of the app's own beside [PromptSlot.builtIn] that is no text to edit: the character swap, a chain of fixed questions. [once]: it runs
+ * for this one Enhance; [isDefault]: for every one. [parts]: what the person sets, where the instructions of another prompt stand.
+ */
+private class SpecialPrompt(
+    val name: String, val once: Boolean, val isDefault: Boolean, val onUse: (Boolean) -> Unit, val onDefault: (Boolean) -> Unit,
+    val parts: @Composable ColumnScope.() -> Unit,
+)
+
+@Composable
+private fun ColumnScope.RunningSpecial(slot: PromptSlot, special: SpecialPrompt, onOthers: () -> Unit) {
+    val ctx = LocalContext.current.applicationContext
+    val count = remember(slot.kind) { PromptStore.items(ctx, slot.kind).size }
+    // ⚠ For one time it changed no default, so it offers no way to change one; the list is the way back ([PromptWindow] ends it there).
+    PromptHead(
+        if (special.isDefault) stringResource(R.string.prompts_default) else special.name, count, canReset = true,
+        onReset = { special.onDefault(false); PromptStore.setDefault(ctx, slot, null) }.takeIf { special.isDefault }, onOthers = onOthers,
+    )
+    if (special.isDefault) Text(special.name, style = MaterialTheme.typography.titleMedium)
+    special.parts(this)
+}
+
+/** ⭐ What stands over the prompt: which it is, Reset (the user, 2026-12-30: back to the app's own; grey while that runs) and the way to the others. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PromptHead(label: String, count: Int, canReset: Boolean, onReset: (() -> Unit)?, onOthers: () -> Unit) =
+    Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
+        // ⚠ A line of its own: beside two buttons it broke in two at 360 dp, and in Russian a button fell under it.
+        Text(label, style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+            if (onReset != null) StudioTextButton(onClick = onReset, enabled = canReset) { Text(stringResource(R.string.inspector_reset)) }
+            StudioTextButton(onClick = onOthers) {
+                Text(if (count == 0) stringResource(R.string.prompts_others) else stringResource(R.string.prompts_others_count, count))
+            }
+        }
+    }
 
 /** ⭐ The default prompt, labelled with its name. What is typed is kept as it is typed ([PromptStore.type]). */
 @Composable
@@ -345,13 +415,13 @@ private fun DefaultPrompt(slot: PromptSlot, onBlank: (Boolean) -> Unit, onOthers
     LaunchedEffect(text.isBlank()) { onBlank(text.isBlank()) }
     val count = remember(now?.id) { PromptStore.items(ctx, slot.kind).size }
     DisposableEffect(Unit) { onDispose { PromptStore.settle(ctx, slot, before, text) } }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.prompts_default), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+    PromptHead(
+        stringResource(R.string.prompts_default), count, canReset = now != null || text != slot.builtIn,
+        // ⚠ Nothing of the person's own goes: what they typed stays in the list. Settled first, as below.
+        onReset = { PromptStore.settle(ctx, slot, before, text); PromptStore.setDefault(ctx, slot, null); now = null; text = slot.builtIn },
         // ⚠ Settled first: the list is drawn before this window is gone.
-        StudioTextButton(onClick = { PromptStore.settle(ctx, slot, before, text); onOthers() }) {
-            Text(if (count == 0) stringResource(R.string.prompts_others) else stringResource(R.string.prompts_others_count, count))
-        }
-    }
+        onOthers = { PromptStore.settle(ctx, slot, before, text); onOthers() },
+    )
     StudioTextField(
         value = text,
         onValueChange = { if (it != text) { text = it; now = PromptStore.type(ctx, slot, it) } },
@@ -363,7 +433,7 @@ private fun DefaultPrompt(slot: PromptSlot, onBlank: (Boolean) -> Unit, onOthers
 
 /** ⭐ Every prompt of [slot]'s way of writing: the app's own first, which always stays, then the person's. */
 @Composable
-private fun PromptLibrary(slot: PromptSlot, onClose: () -> Unit) {
+private fun PromptLibrary(slot: PromptSlot, special: SpecialPrompt?, onClose: () -> Unit) {
     val kind = slot.kind
     val ctx = LocalContext.current.applicationContext
     var version by remember { mutableStateOf(0) }
@@ -372,25 +442,32 @@ private fun PromptLibrary(slot: PromptSlot, onClose: () -> Unit) {
     var editing by rememberSaveable(stateSaver = PromptDraft.Saver) { mutableStateOf<PromptDraft?>(null) }
     var deleting by remember { mutableStateOf<SavedPrompt?>(null) }
     editing?.let { d ->
-        return PromptEditor(slot, d, onDelete = d.id?.let { id -> { PromptStore.delete(ctx, kind, id); version++; editing = null } }) { version++; editing = null }
+        // ⚠ With the special one as the default the switch stands off, and a Save must not take the stored default from the prompt that is it.
+        return PromptEditor(slot, d, staysDefault = special?.isDefault == true && d.id != null && d.id == default?.id, onDefault = { special?.onDefault?.invoke(false) }, onDelete = d.id?.let { id -> { PromptStore.delete(ctx, kind, id); version++; editing = null } }) { version++; editing = null }
     }
     val own = slot.label(LocalContext.current)
+    val specialIs = special?.isDefault == true
     StudioDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(kind.title)) },
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                 PromptCard(
-                    own, stringResource(R.string.prompts_apps_own), isDefault = default == null,
-                    onDefault = { PromptStore.setDefault(ctx, slot, null); version++ },
+                    own, stringResource(R.string.prompts_apps_own), isDefault = default == null && !specialIs,
+                    onDefault = { special?.onDefault?.invoke(false); PromptStore.setDefault(ctx, slot, null); version++ },
                     // ⭐ The app's own is never changed: Save makes one of the person's own from it.
-                    onEdit = { editing = PromptDraft(null, PromptStore.freeName(ctx, kind), slot.builtIn, default == null) },
+                    onEdit = { editing = PromptDraft(null, PromptStore.freeName(ctx, kind), slot.builtIn, default == null && !specialIs) },
                     onDelete = null,
                 )
+                // ⭐ Only where it can run: another window has no [special]. ⚠ No pencil: it has no text of its own to change.
+                if (special != null) PromptCard(
+                    special.name, stringResource(R.string.prompts_apps_own), isDefault = specialIs,
+                    onDefault = { special.onDefault(true) }, onEdit = null, onDelete = null, onUse = { special.onUse(true); onClose() },
+                )
                 for (p in items) PromptCard(
-                    p.name, p.text.replace(Regex("\\s+"), " ").trim(), isDefault = p.id == default?.id,
-                    onDefault = { PromptStore.setDefault(ctx, slot, p.id); version++ },
-                    onEdit = { editing = PromptDraft(p.id, p.name, p.text, p.id == default?.id) },
+                    p.name, p.text.replace(Regex("\\s+"), " ").trim(), isDefault = p.id == default?.id && !specialIs,
+                    onDefault = { special?.onDefault?.invoke(false); PromptStore.setDefault(ctx, slot, p.id); version++ },
+                    onEdit = { editing = PromptDraft(p.id, p.name, p.text, p.id == default?.id && !specialIs) },
                     onDelete = { deleting = p },
                 )
                 StudioOutlinedButton(onClick = { editing = PromptDraft(null, "", "", false) }, modifier = Modifier.fillMaxWidth()) {
@@ -413,26 +490,34 @@ private fun DeletePrompt(name: String, onDismiss: () -> Unit, onDelete: () -> Un
     onConfirm = onDelete,
 )
 
-/** One prompt in the list: its name, a line of it, and what can be done with it. */
+/** One prompt in the list: its name, a line of it, and what can be done with it. [onUse]: it can also run just once. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PromptCard(name: String, line: String, isDefault: Boolean, onDefault: () -> Unit, onEdit: () -> Unit, onDelete: (() -> Unit)?) {
+private fun PromptCard(
+    name: String, line: String, isDefault: Boolean, onDefault: () -> Unit, onEdit: (() -> Unit)?, onDelete: (() -> Unit)?, onUse: (() -> Unit)? = null,
+) {
     Surface(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(Radius.control),
         color = if (isDefault) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
         contentColor = if (isDefault) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
     ) {
-        Column(Modifier.padding(start = Space.m, end = Space.xs, top = Space.m)) {
+        // ⚠ The icons' height is the room round the buttons; a card without one has it as padding.
+        val room = if (onEdit == null) Space.s else 0.dp
+        Column(Modifier.padding(start = Space.m, end = Space.xs, top = Space.m, bottom = room)) {
             Column(Modifier.padding(end = Space.s)) {
                 Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(line, style = NoteTextStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
+            Row(Modifier.padding(top = room), verticalAlignment = Alignment.CenterVertically) {
+                FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.s)) {
                     if (isDefault) Text(stringResource(R.string.prompts_is_default), style = MaterialTheme.typography.labelLarge)
-                    else StudioTextButton(onClick = onDefault) { Text(stringResource(R.string.prompts_set_default)) }
+                    else {
+                        if (onUse != null) StudioTextButton(onClick = onUse) { Text(stringResource(R.string.enhance_use)) }
+                        StudioTextButton(onClick = onDefault) { Text(stringResource(R.string.prompts_set_default)) }
+                    }
                 }
-                HintIconButton(onClick = onEdit, hint = stringResource(R.string.prompts_edit_named, name)) {
+                if (onEdit != null) HintIconButton(onClick = onEdit, hint = stringResource(R.string.prompts_edit_named, name)) {
                     Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(20.dp))
                 }
                 if (onDelete != null) HintIconButton(onClick = onDelete, hint = stringResource(R.string.prompts_delete_named, name)) {
@@ -454,7 +539,7 @@ private data class PromptDraft(val id: String?, val name: String, val text: Stri
 }
 
 @Composable
-private fun PromptEditor(slot: PromptSlot, draft: PromptDraft, onDelete: (() -> Unit)?, onDone: () -> Unit) {
+private fun PromptEditor(slot: PromptSlot, draft: PromptDraft, staysDefault: Boolean, onDefault: () -> Unit, onDelete: (() -> Unit)?, onDone: () -> Unit) {
     val ctx = LocalContext.current.applicationContext
     var name by rememberSaveable { mutableStateOf(draft.name) }
     var text by rememberSaveable { mutableStateOf(draft.text) }
@@ -485,7 +570,7 @@ private fun PromptEditor(slot: PromptSlot, draft: PromptDraft, onDelete: (() -> 
             }
         },
         confirmButton = {
-            StudioButton(onClick = { PromptStore.save(ctx, slot, draft.id, name, text, default); onDone() }, enabled = text.isNotBlank()) {
+            StudioButton(onClick = { PromptStore.save(ctx, slot, draft.id, name, text, default || staysDefault); if (default) onDefault(); onDone() }, enabled = text.isNotBlank()) {
                 Text(stringResource(R.string.save))
             }
         },
@@ -502,11 +587,18 @@ private fun PromptEditor(slot: PromptSlot, draft: PromptDraft, onDelete: (() -> 
 }
 
 /** ⭐ The flow's picture for Enhance, and what it is there ([PromptEnhance.sceneFor]). */
-internal data class EnhancePicture(val scene: PromptScene, val imageId: String, val bitmap: ImageBitmap?)
+internal data class EnhancePicture(
+    val scene: PromptScene, val imageId: String, val bitmap: ImageBitmap?,
+    /** ⭐ Whether a character swap is offered ([PromptEnhance.swapNode]). */
+    val swaps: Boolean = false,
+)
+
+/** ⭐ Writes a character swap's prompt for a Prompt node's box; null in a build without the characters ([com.abrah.nightmare.vlm.SwapNames.here]). */
+internal val LocalSwapPrompt = androidx.compose.runtime.staticCompositionLocalOf<((node: String, param: String, second: String?, done: (SwapPrompt.Result?) -> Unit) -> Unit)?> { null }
 
 /** ⭐ The flow's picture as Describe shows its pictures, and the switch that leaves it out. [sees]: whether the model picked can read one. */
 @Composable
-private fun FlowPicture(picture: EnhancePicture, on: Boolean, sees: Boolean, onLook: (Boolean) -> Unit) = Column(
+private fun FlowPicture(picture: EnhancePicture, on: Boolean, sees: Boolean, /** Null: the picture is always read. */ onLook: ((Boolean) -> Unit)?) = Column(
     verticalArrangement = Arrangement.spacedBy(Space.xs),
 ) {
     Box(Modifier.size(CELL).clip(RoundedCornerShape(Radius.control)).background(MaterialTheme.colorScheme.surfaceVariant)) {
@@ -514,24 +606,32 @@ private fun FlowPicture(picture: EnhancePicture, on: Boolean, sees: Boolean, onL
             Image(it, contentDescription = null, contentScale = ContentScale.Crop, alpha = if (on) 1f else 0.4f, modifier = Modifier.fillMaxSize())
         }
     }
-    SwitchRow(
+    if (onLook != null) SwitchRow(
         stringResource(R.string.enhance_look), stringResource(R.string.enhance_look_hint), on, onLook, enabled = sees,
         note = stringResource(R.string.enhance_no_eyes).takeIf { !sees },
     )
 }
 
 /**
- * ⭐ The one answer window: nothing is written unread. ⚠ THE PLACE for "which character it took": a line over [text], if nm-speed's test
- * says a character's looks come from a table ([PromptScene.rules]).
+ * ⭐ The one answer window: nothing is written unread. [swapped]: which character a swap took and who goes, so a wrong pick is seen
+ * before a render.
  * ⭐ Its text can be selected and copied (the user, 2026-12-30).
  * [onAdd] null: the box is empty. [onAgain] null: the model would say the same.
  */
 @Composable
-private fun PromptAnswer(text: String, onUse: () -> Unit, onAdd: (() -> Unit)?, onAgain: (() -> Unit)?, onCancel: () -> Unit) = StudioDialog(
+private fun PromptAnswer(text: String, onUse: () -> Unit, onAdd: (() -> Unit)?, onAgain: (() -> Unit)?, onCancel: () -> Unit, swapped: SwapPrompt.Result? = null) = StudioDialog(
     onDismissRequest = onCancel,
     title = { Text(stringResource(R.string.prompt_answer_title)) },
     text = {
         Column(Modifier.fillMaxWidth()) {
+            if (swapped != null) Column(Modifier.padding(bottom = Space.s)) {
+                val who = if (swapped.series.isEmpty()) swapped.character else swapped.character + ", " + swapped.series
+                if (who.isNotEmpty()) Text(stringResource(R.string.swap_taken, who), style = MaterialTheme.typography.labelLarge)
+                swapped.fromPicture?.let {
+                    Text(stringResource(if (it) R.string.swap_look_picture else R.string.swap_look_usual), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                swapped.goes?.let { Text(stringResource(R.string.swap_goes, it), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
             androidx.compose.foundation.text.selection.SelectionContainer { Text(text, style = MaterialTheme.typography.bodyMedium) }
             com.abrah.nightmare.ui.CopyAction(text, Modifier.align(Alignment.End))
         }
@@ -568,6 +668,13 @@ private fun PromptWorking(title: Int, line: Int, live: Boolean, onCancel: () -> 
     confirmButton = {},
     dismissButton = { StudioOutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
 )
+
+/** ⭐ A character swap's own picture of who comes in ([com.abrah.nightmare.vlm.SwapLook]); none by default. */
+@Composable
+private fun SecondPicture(photo: String?, onPick: () -> Unit, onClear: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+    com.abrah.nightmare.ui.NameWithInfo(stringResource(R.string.swap_second), stringResource(R.string.swap_second_hint), small = true)
+    PictureStrip(emptyList(), photo, photo, onSelect = {}, onPick = onPick, onRemove = onClear)
+}
 
 /**
  * ⭐ The pictures of the canvas, one from the phone, and the way to pick that one. A tap only selects (the user, 2026-12-29).

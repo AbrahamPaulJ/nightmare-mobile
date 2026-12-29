@@ -1,0 +1,1575 @@
+{
+ "question": "Describe the look of one character in this picture, the one who takes up the most room. Answer with JSON only, in this form: {\"sex\": \"girl or boy\", \"hair_length\": \"short, medium, long or very long\", \"hair_colour\": \"the main colour\", \"hair_style\": [\"at most two, such as ponytail, twintails, braid, bangs, spiked hair\"], \"eyes\": \"colour, or hidden when they are closed, covered or too small to see\", \"clothes\": [\"colour and garment, such as white shirt, black skirt, green cape, brown boots; every visible garment from head to feet, at most eight\"], \"marks\": [\"only what is really there of these: horns, pointy ears, animal ears, glasses, blindfold, earrings, headphones, scar; most people have none\"]}. Use Danbooru words in lower case. Name only what is visible, leave a field empty when it is not. Leave out the pose, the expression, what the hands hold and the background, and do not name the character.",
+ "max_tokens": 200,
+ "looks": [
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"light blue\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"dark brown\", \"clothes\": [\"black jacket with gold trim\", \"white gloves\"], \"marks\": [\"glasses\"]}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "light blue hair",
+     "spiked hair",
+     "dark brown eyes",
+     "black jacket",
+     "white gloves",
+     "glasses",
+     "pants"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"short\", \"hair_colour\": \"pink\", \"hair_style\": [\"bangs\"], \"eyes\": \"red\", \"clothes\": [\"white shirt with maroon bow\", \"beige jacket\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "short hair",
+     "pink hair",
+     "bangs",
+     "red eyes",
+     "white shirt",
+     "beige jacket",
+     "skirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"very long\", \"hair_colour\": \"silver\", \"hair_style\": [\"twintails\"], \"eyes\": \"green\", \"clothes\": [\"white coat\", \"striped shirt\", \"black pants\", \"brown boots\"], \"marks\": [\"pointy ears\", \"earrings\"]}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "silver hair",
+     "twintails",
+     "green eyes",
+     "white coat",
+     "striped shirt",
+     "black pants",
+     "brown boots",
+     "pointy ears",
+     "earrings"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"black\", \"hair_style\": [\"bangs\"], \"eyes\": \"closed\", \"clothes\": [\"black uniform\", \"green cape\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "black hair",
+     "bangs",
+     "black uniform",
+     "green cape"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"light blonde\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"green\", \"clothes\": [\"grey jacket\", \"blue collar\"], \"marks\": [\"glasses\"]}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "blonde hair",
+     "spiked hair",
+     "green eyes",
+     "grey jacket",
+     "blue collar",
+     "glasses",
+     "pants"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"very long\", \"hair_colour\": \"black\", \"hair_style\": [\"bangs\"], \"eyes\": \"red\", \"clothes\": [\"white shirt\", \"black skirt\", \"black tie\"], \"marks\": [\"earrings\"]}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "black hair",
+     "bangs",
+     "red eyes",
+     "white shirt",
+     "black skirt",
+     "black tie",
+     "earrings"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"black\", \"hair_style\": [\"ponytail\"], \"eyes\": \"red\", \"clothes\": [\"black crop top\", \"black shorts\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "black hair",
+     "ponytail",
+     "red eyes",
+     "black crop top",
+     "black shorts"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"black\", \"hair_style\": [\"bangs\"], \"eyes\": \"red\", \"clothes\": [\"white shirt\", \"black tie\", \"black skirt\", \"black belt\"], \"marks\": [\"earrings\"]}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "black hair",
+     "bangs",
+     "red eyes",
+     "white shirt",
+     "black tie",
+     "black skirt",
+     "black belt",
+     "earrings"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"blonde\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"blue\", \"clothes\": [\"dark blue turtleneck\", \"black shoulder armor\", \"brown belt\", \"black gloves\", \"black pants\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "blonde hair",
+     "spiked hair",
+     "blue eyes",
+     "dark blue turtleneck",
+     "black shoulder armor",
+     "brown belt",
+     "black gloves",
+     "black pants"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"blonde\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"blue\", \"clothes\": [\"black shoulder pad\", \"striped turtleneck\", \"brown harness\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "blonde hair",
+     "spiked hair",
+     "blue eyes",
+     "black shoulder pad",
+     "striped turtleneck",
+     "brown harness",
+     "pants"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"yellow\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"blue\", \"clothes\": [\"black sleeveless top\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "blonde hair",
+     "spiked hair",
+     "blue eyes",
+     "black sleeveless top",
+     "pants"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"purple\", \"hair_style\": [\"bangs\"], \"eyes\": \"purple\", \"clothes\": [\"purple pinstripe dress\", \"white lace collar\", \"red bow\", \"black tights\", \"brown shoes with bows\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "purple hair",
+     "bangs",
+     "purple eyes",
+     "purple pinstripe dress",
+     "white lace collar",
+     "red bow",
+     "black tights",
+     "brown shoes"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"medium\", \"hair_colour\": \"purple\", \"hair_style\": [\"ponytail\"], \"eyes\": \"purple\", \"clothes\": [\"purple shirt\", \"white overalls\", \"red gloves\", \"white boots\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "medium hair",
+     "purple hair",
+     "ponytail",
+     "purple eyes",
+     "purple shirt",
+     "white overalls",
+     "red gloves",
+     "white boots"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"green\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"dark brown\", \"clothes\": [\"blue tank top\", \"green bandana\"], \"marks\": [\"glasses\", \"earrings\"]}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "green hair",
+     "spiked hair",
+     "dark brown eyes",
+     "blue tank top",
+     "glasses",
+     "earrings",
+     "pants"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"medium\", \"hair_colour\": \"blonde\", \"hair_style\": [\"ponytail\", \"bangs\"], \"eyes\": \"blue\", \"clothes\": [\"blue jacket\", \"white skirt\", \"brown boots\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "medium hair",
+     "blonde hair",
+     "ponytail",
+     "bangs",
+     "blue eyes",
+     "blue jacket",
+     "white skirt",
+     "brown boots"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"very long\", \"hair_colour\": \"blonde\", \"hair_style\": [\"braid\"], \"eyes\": \"hidden\", \"clothes\": [\"blue jacket\", \"white pants\", \"brown boots\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "long hair",
+     "blonde hair",
+     "braid",
+     "blue jacket",
+     "white pants",
+     "brown boots"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"white\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"colour\", \"clothes\": [\"black outfit\", \"white belt\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "white hair",
+     "spiked hair",
+     "black outfit",
+     "white belt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"orange\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"brown\", \"clothes\": [\"white shirt\", \"black jacket\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "orange hair",
+     "spiked hair",
+     "brown eyes",
+     "white shirt",
+     "black jacket",
+     "pants"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"orange\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"hidden when they are closed\", \"clothes\": [\"black suit\", \"white shirt\", \"black tie\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "orange hair",
+     "spiked hair",
+     "black suit",
+     "white shirt",
+     "black tie"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"blonde\", \"hair_style\": [\"ponytail\", \"bangs\"], \"eyes\": \"blue\", \"clothes\": [\"dark blue coat\", \"white pants\", \"high heels\", \"gloves\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "blonde hair",
+     "ponytail",
+     "bangs",
+     "blue eyes",
+     "dark blue coat",
+     "white pants",
+     "high heels",
+     "gloves"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"medium\", \"hair_colour\": \"blonde\", \"hair_style\": [\"bangs\"], \"eyes\": \"blue\", \"clothes\": [\"white shirt\", \"black vest\", \"blue cape\", \"white pants\", \"black gloves\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "medium hair",
+     "blonde hair",
+     "bangs",
+     "blue eyes",
+     "white shirt",
+     "black vest",
+     "blue cape",
+     "white pants",
+     "black gloves"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"very long\", \"hair_colour\": \"blonde\", \"hair_style\": [\"ponytail\", \"bangs\"], \"eyes\": \"blue\", \"clothes\": [\"dark blue jacket\", \"dark blue pants\", \"white gloves\", \"white armbands\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "blonde hair",
+     "ponytail",
+     "bangs",
+     "blue eyes",
+     "dark blue jacket",
+     "dark blue pants",
+     "white gloves"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"medium\", \"hair_colour\": \"white\", \"hair_style\": [\"bangs\"], \"eyes\": \"black\", \"clothes\": [\"maroon coat\", \"blue shirt\", \"black pants\", \"black boots\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "medium hair",
+     "white hair",
+     "bangs",
+     "maroon coat",
+     "blue shirt",
+     "black pants",
+     "black boots"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"long\", \"hair_colour\": \"white\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"closed\", \"clothes\": [\"white shirt\", \"black pants\", \"black boots\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "long hair",
+     "white hair",
+     "spiked hair",
+     "white shirt",
+     "black pants",
+     "black boots"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"white\", \"hair_style\": [\"bangs\"], \"eyes\": \"hidden\", \"clothes\": [\"black outfit\", \"black gloves\", \"black boots\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "white hair",
+     "bangs",
+     "black outfit",
+     "black gloves",
+     "black boots"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"short\", \"hair_colour\": \"white\", \"hair_style\": [\"bangs\"], \"eyes\": \"hidden\", \"clothes\": [\"black top\", \"black skirt\", \"black thigh-high boots\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "short hair",
+     "white hair",
+     "bangs",
+     "black top",
+     "black skirt",
+     "black thigh-high boots"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"long\", \"hair_colour\": \"black\", \"hair_style\": [\"bangs\"], \"eyes\": \"yellow\", \"clothes\": [\"white hood\", \"black collar\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "long hair",
+     "black hair",
+     "bangs",
+     "yellow eyes",
+     "white hood",
+     "black collar",
+     "shirt",
+     "pants"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"medium\", \"hair_colour\": \"black\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"orange\", \"clothes\": [\"black outfit with gold trim\", \"black gloves\"], \"marks\": [\"earrings\"]}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "medium hair",
+     "black hair",
+     "spiked hair",
+     "orange eyes",
+     "black outfit",
+     "black gloves",
+     "earrings"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"black\", \"hair_style\": [\"bangs\"], \"eyes\": \"red\", \"clothes\": [\"black top\", \"black boots\"], \"marks\": [\"earrings\"]}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "black hair",
+     "bangs",
+     "red eyes",
+     "black top",
+     "black boots",
+     "earrings",
+     "skirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"medium\", \"hair_colour\": \"orange\", \"hair_style\": [\"bangs\"], \"eyes\": \"yellow\", \"clothes\": [\"white shirt with blue stripes\", \"orange skirt with red circles\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "medium hair",
+     "orange hair",
+     "bangs",
+     "yellow eyes",
+     "white shirt",
+     "orange skirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"short\", \"hair_colour\": \"blonde\", \"hair_style\": [\"braid\", \"bangs\"], \"eyes\": \"green\", \"clothes\": [\"white shirt\", \"blue tie\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "short hair",
+     "blonde hair",
+     "braid",
+     "bangs",
+     "green eyes",
+     "white shirt",
+     "blue tie",
+     "skirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"medium\", \"hair_colour\": \"blonde\", \"hair_style\": [\"bangs\"], \"eyes\": \"green\", \"clothes\": [\"light green shirt with bow\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "medium hair",
+     "blonde hair",
+     "bangs",
+     "green eyes",
+     "light green shirt",
+     "skirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"very long\", \"hair_colour\": \"white\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"blue\", \"clothes\": [\"white jacket\", \"black backpack\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "long hair",
+     "white hair",
+     "spiked hair",
+     "blue eyes",
+     "white jacket",
+     "pants"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"white\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"blue\", \"clothes\": [\"light blue t-shirt\", \"orange pants\", \"white shoes\"], \"marks\": [\"headphones\"]}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "white hair",
+     "spiked hair",
+     "blue eyes",
+     "light blue t-shirt",
+     "orange pants",
+     "white shoes",
+     "headphones"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"medium\", \"hair_colour\": \"pink\", \"hair_style\": [\"bangs\"], \"eyes\": \"red\", \"clothes\": [\"brown jacket\", \"black armor\", \"bandages\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "medium hair",
+     "pink hair",
+     "bangs",
+     "red eyes",
+     "brown jacket",
+     "black armor",
+     "bandages"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"brown\", \"hair_style\": [\"bangs\"], \"eyes\": \"blue\", \"clothes\": [\"purple jacket\", \"blue dress\"], \"marks\": [\"headphones\"]}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "brown hair",
+     "bangs",
+     "blue eyes",
+     "purple jacket",
+     "blue dress",
+     "headphones"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"brown\", \"hair_style\": [\"bangs\"], \"eyes\": \"blue\", \"clothes\": [\"brown coat\", \"light blue scarf\"], \"marks\": [\"headphones\"]}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "brown hair",
+     "bangs",
+     "blue eyes",
+     "brown coat",
+     "light blue scarf",
+     "headphones",
+     "skirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"very long\", \"hair_colour\": \"black\", \"hair_style\": [\"headband\"], \"eyes\": \"red\", \"clothes\": [\"red off-shoulder sweater\", \"black bra\", \"black tights\", \"brown boots\"], \"marks\": [\"earrings\", \"headband\"]}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "black hair",
+     "headband",
+     "red eyes",
+     "red off-shoulder sweater",
+     "black tights",
+     "brown boots",
+     "earrings",
+     "skirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"very long\", \"hair_colour\": \"pink\", \"hair_style\": [\"bangs\"], \"eyes\": \"blue\", \"clothes\": [\"red coat\", \"white shirt\", \"orange tie\", \"black stockings\"], \"marks\": [\"horns\"]}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "pink hair",
+     "bangs",
+     "blue eyes",
+     "red coat",
+     "white shirt",
+     "orange tie",
+     "black stockings",
+     "horns",
+     "skirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"short\", \"hair_colour\": \"pink\", \"hair_style\": [\"bangs\"], \"eyes\": \"red\", \"clothes\": [\"white shirt\", \"brown bow\", \"beige coat\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "short hair",
+     "pink hair",
+     "bangs",
+     "red eyes",
+     "white shirt",
+     "brown bow",
+     "beige coat",
+     "skirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"medium\", \"hair_colour\": \"black\", \"hair_style\": [\"bangs\"], \"eyes\": \"closed\", \"clothes\": [\"black uniform\", \"green cape\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "medium hair",
+     "black hair",
+     "bangs",
+     "black uniform",
+     "green cape"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"very long\", \"hair_colour\": \"black\", \"hair_style\": [\"bangs\"], \"eyes\": \"red\", \"clothes\": [\"white shirt\", \"black tie\", \"black skirt\", \"black belt\"], \"marks\": [\"earrings\"]}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "black hair",
+     "bangs",
+     "red eyes",
+     "white shirt",
+     "black tie",
+     "black skirt",
+     "black belt",
+     "earrings"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"blonde\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"blue\", \"clothes\": [\"dark blue turtleneck\", \"black shoulder pads\", \"brown belt\", \"black gloves\", \"black pants\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "blonde hair",
+     "spiked hair",
+     "blue eyes",
+     "dark blue turtleneck",
+     "black shoulder pads",
+     "brown belt",
+     "black gloves",
+     "black pants"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"blonde\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"blue\", \"clothes\": [\"black shoulder pad\", \"striped turtleneck\", \"brown strap\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "blonde hair",
+     "spiked hair",
+     "blue eyes",
+     "black shoulder pad",
+     "striped turtleneck",
+     "brown strap",
+     "pants"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"purple\", \"hair_style\": [\"bangs\"], \"eyes\": \"purple\", \"clothes\": [\"purple dress with white lace trim\", \"black tights\", \"brown shoes with bows\", \"purple hat with flower\", \"red bow at neck\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "purple hair",
+     "bangs",
+     "purple eyes",
+     "purple dress",
+     "black tights",
+     "brown shoes",
+     "purple hat",
+     "red bow at neck"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"green\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"brown\", \"clothes\": [\"blue tank top\", \"green bandana\"], \"marks\": [\"glasses\", \"earrings\"]}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "green hair",
+     "spiked hair",
+     "brown eyes",
+     "blue tank top",
+     "glasses",
+     "earrings",
+     "pants"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"blonde\", \"hair_style\": [\"ponytail\", \"bangs\"], \"eyes\": \"blue\", \"clothes\": [\"blue jacket\", \"white skirt\", \"brown boots\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "blonde hair",
+     "ponytail",
+     "bangs",
+     "blue eyes",
+     "blue jacket",
+     "white skirt",
+     "brown boots"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"very long\", \"hair_colour\": \"blonde\", \"hair_style\": [\"ponytail\"], \"eyes\": \"hidden\", \"clothes\": [\"blue jacket\", \"white pants\", \"brown boots\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "long hair",
+     "blonde hair",
+     "ponytail",
+     "blue jacket",
+     "white pants",
+     "brown boots"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"white\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"colour\", \"clothes\": [\"black outfit\", \"white sash\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "white hair",
+     "spiked hair",
+     "black outfit",
+     "white sash"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"orange\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"brown\", \"clothes\": [\"black jacket\", \"white shirt\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "orange hair",
+     "spiked hair",
+     "brown eyes",
+     "black jacket",
+     "white shirt",
+     "pants"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"orange\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"closed\", \"clothes\": [\"black suit\", \"white shirt\", \"black tie\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "orange hair",
+     "spiked hair",
+     "black suit",
+     "white shirt",
+     "black tie"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"blonde\", \"hair_style\": [\"ponytail\", \"bangs\"], \"eyes\": \"blue\", \"clothes\": [\"blue cape\", \"white pants\", \"black gloves\", \"high heels\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "blonde hair",
+     "ponytail",
+     "bangs",
+     "blue eyes",
+     "blue cape",
+     "white pants",
+     "black gloves",
+     "high heels",
+     "shirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"blonde\", \"hair_style\": [\"ponytail\", \"bangs\"], \"eyes\": \"blue\", \"clothes\": [\"dark blue jacket\", \"dark blue pants\", \"white gloves\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "blonde hair",
+     "ponytail",
+     "bangs",
+     "blue eyes",
+     "dark blue jacket",
+     "dark blue pants",
+     "white gloves"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"long\", \"hair_colour\": \"white\", \"hair_style\": [\"bangs\"], \"eyes\": \"black\", \"clothes\": [\"maroon coat\", \"blue shirt\", \"black pants\", \"black boots\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "long hair",
+     "white hair",
+     "bangs",
+     "maroon coat",
+     "blue shirt",
+     "black pants",
+     "black boots"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"long\", \"hair_colour\": \"white\", \"hair_style\": [\"spiked\"], \"eyes\": \"closed\", \"clothes\": [\"white shirt\", \"black pants\", \"black boots\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "long hair",
+     "white hair",
+     "white shirt",
+     "black pants",
+     "black boots"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"long\", \"hair_colour\": \"pink\", \"hair_style\": [\"bangs\"], \"eyes\": \"red\", \"clothes\": [\"brown jacket\", \"black armor\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "long hair",
+     "pink hair",
+     "bangs",
+     "red eyes",
+     "brown jacket",
+     "black armor"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"black\", \"hair_style\": [\"headband\"], \"eyes\": \"red\", \"clothes\": [\"red off-shoulder sweater\", \"black bra\", \"black tights\", \"brown boots\"], \"marks\": [\"earrings\", \"headband\"]}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "black hair",
+     "headband",
+     "red eyes",
+     "red off-shoulder sweater",
+     "black tights",
+     "brown boots",
+     "earrings",
+     "skirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"very long\", \"hair_colour\": \"pink\", \"hair_style\": [\"bangs\"], \"eyes\": \"blue\", \"clothes\": [\"red jacket\", \"white shirt\", \"orange tie\", \"black stockings\"], \"marks\": [\"horns\"]}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "pink hair",
+     "bangs",
+     "blue eyes",
+     "red jacket",
+     "white shirt",
+     "orange tie",
+     "black stockings",
+     "horns",
+     "skirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"short\", \"hair_colour\": \"pink\", \"hair_style\": [\"bangs\"], \"eyes\": \"red\", \"clothes\": [\"white shirt with maroon bow\", \"beige jacket\"], \"marks\": [\"cat ears\"]}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "short hair",
+     "pink hair",
+     "bangs",
+     "red eyes",
+     "white shirt",
+     "beige jacket",
+     "cat ears",
+     "skirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"very long\", \"hair_colour\": \"black\", \"hair_style\": [\"bangs\"], \"eyes\": \"red\", \"clothes\": [\"white shirt\", \"black skirt\", \"black tie\"], \"marks\": [\"earring\"]}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "black hair",
+     "bangs",
+     "red eyes",
+     "white shirt",
+     "black skirt",
+     "black tie",
+     "earring"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"purple\", \"hair_style\": [\"bangs\"], \"eyes\": \"purple\", \"clothes\": [\"purple dress with white lace trim\", \"black tights\", \"brown shoes with bows\", \"hat with flower\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "purple hair",
+     "bangs",
+     "purple eyes",
+     "purple dress",
+     "black tights",
+     "brown shoes",
+     "hat"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"blonde\", \"hair_style\": [\"ponytail\", \"bangs\"], \"eyes\": \"blue\", \"clothes\": [\"blue cape\", \"white pants\", \"gold-trimmed boots\", \"black gloves\", \"gold-trimmed jacket\"], \"marks\": [\"earrings\", \"hairband\", \"scar\"]}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "blonde hair",
+     "ponytail",
+     "bangs",
+     "blue eyes",
+     "blue cape",
+     "white pants",
+     "gold-trimmed boots",
+     "black gloves",
+     "gold-trimmed jacket",
+     "earrings",
+     "hairband",
+     "scar"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"long\", \"hair_colour\": \"white\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"black\", \"clothes\": [\"maroon coat\", \"blue shirt\", \"black pants\", \"black boots\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "long hair",
+     "white hair",
+     "spiked hair",
+     "maroon coat",
+     "blue shirt",
+     "black pants",
+     "black boots"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"short\", \"hair_colour\": \"white\", \"hair_style\": [\"bangs\"], \"eyes\": \"black\", \"clothes\": [\"black top\", \"black skirt\", \"black thigh-high boots\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "short hair",
+     "white hair",
+     "bangs",
+     "black top",
+     "black skirt",
+     "black thigh-high boots"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"medium\", \"hair_colour\": \"black\", \"hair_style\": [\"spiked hair\", \"bangs\"], \"eyes\": \"orange\", \"clothes\": [\"black outfit with gold trim\", \"black gloves\"], \"marks\": [\"earring\"]}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "medium hair",
+     "black hair",
+     "spiked hair",
+     "bangs",
+     "orange eyes",
+     "black outfit",
+     "black gloves",
+     "earring"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"medium\", \"hair_colour\": \"orange\", \"hair_style\": [\"bangs\"], \"eyes\": \"white\", \"clothes\": [\"white shirt with blue stripes\", \"orange skirt with red circles\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "medium hair",
+     "orange hair",
+     "bangs",
+     "white shirt",
+     "orange skirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"medium\", \"hair_colour\": \"blonde\", \"hair_style\": [\"braid\", \"bangs\"], \"eyes\": \"green\", \"clothes\": [\"white shirt\", \"blue tie\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "medium hair",
+     "blonde hair",
+     "braid",
+     "bangs",
+     "green eyes",
+     "white shirt",
+     "blue tie",
+     "skirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"white\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"blue\", \"clothes\": [\"light blue t-shirt\", \"yellow pants\", \"white shoes\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "white hair",
+     "spiked hair",
+     "blue eyes",
+     "light blue t-shirt",
+     "yellow pants",
+     "white shoes"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"brown\", \"hair_style\": [\"bangs\"], \"eyes\": \"blue\", \"clothes\": [\"brown coat\", \"light blue scarf\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "brown hair",
+     "bangs",
+     "blue eyes",
+     "brown coat",
+     "light blue scarf",
+     "skirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"black\", \"hair_style\": [\"bangs\"], \"eyes\": \"blue\", \"clothes\": [\"dark purple sweater with diamond pattern\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "black hair",
+     "bangs",
+     "blue eyes",
+     "dark purple sweater",
+     "pants"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"very long\", \"hair_colour\": \"black\", \"hair_style\": [\"long hair\"], \"eyes\": \"closed\", \"clothes\": [\"white shirt\", \"green skirt\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "black hair",
+     "white shirt",
+     "green skirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"very long\", \"hair_colour\": \"black\", \"hair_style\": [\"bangs\"], \"eyes\": \"purple\", \"clothes\": [\"white shirt\", \"black skirt\", \"black tights\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "black hair",
+     "bangs",
+     "purple eyes",
+     "white shirt",
+     "black skirt",
+     "black tights"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"black\", \"hair_style\": [], \"eyes\": \"white\", \"clothes\": [\"green plaid skirt\", \"black pants\"], \"marks\": [\"horns\", \"earrings\", \"scar\"]}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "black hair",
+     "green plaid skirt",
+     "black pants",
+     "horns",
+     "earrings",
+     "scar",
+     "shirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"blonde\", \"hair_style\": [\"ponytail\"], \"eyes\": \"blue\", \"clothes\": [\"white shirt\", \"dark blue skirt\", \"black high heels\", \"black gloves\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "blonde hair",
+     "ponytail",
+     "blue eyes",
+     "white shirt",
+     "dark blue skirt",
+     "black high heels",
+     "black gloves"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"white\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"hidden\", \"clothes\": [\"red coat\", \"black pants\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "white hair",
+     "spiked hair",
+     "red coat",
+     "black pants"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"short\", \"hair_colour\": \"white\", \"hair_style\": [\"bangs\"], \"eyes\": \"blue\", \"clothes\": [\"black top\", \"black gloves\", \"black skirt\", \"white corset\"], \"marks\": [\"earrings\"]}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "short hair",
+     "white hair",
+     "bangs",
+     "blue eyes",
+     "black top",
+     "black gloves",
+     "black skirt",
+     "white corset",
+     "earrings"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"very long\", \"hair_colour\": \"brown\", \"hair_style\": [\"braid\"], \"eyes\": \"closed\", \"clothes\": [\"black robe with gold trim\", \"gold scale pattern on lower garment\", \"gold belt with emblem\"], \"marks\": [\"earrings\"]}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "brown hair",
+     "braid",
+     "black robe",
+     "gold belt",
+     "earrings"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"white\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"hidden\", \"clothes\": [\"black jacket\", \"red cape\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "white hair",
+     "spiked hair",
+     "black jacket",
+     "red cape",
+     "pants"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"black\", \"hair_style\": [\"bangs\"], \"eyes\": \"black\", \"clothes\": [\"blue uniform\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "short hair",
+     "black hair",
+     "bangs",
+     "blue uniform"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"black\", \"hair_style\": [\"long\", \"straight\"], \"eyes\": \"closed\", \"clothes\": [\"white top\", \"red gloves\", \"black strap\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "black hair",
+     "white top",
+     "red gloves",
+     "black strap",
+     "skirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"medium\", \"hair_colour\": \"blonde\", \"hair_style\": [\"ponytail\"], \"eyes\": \"hidden\", \"clothes\": [\"blue dress\", \"white underdress\", \"metal arm guard\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "medium hair",
+     "blonde hair",
+     "ponytail",
+     "blue dress"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"boy\", \"hair_length\": \"very long\", \"hair_colour\": \"white\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"hidden\", \"clothes\": [\"pink shirt\", \"green pants\"], \"marks\": []}",
+   "look": {
+    "sex": "1boy",
+    "looks": [
+     "long hair",
+     "white hair",
+     "spiked hair",
+     "pink shirt",
+     "green pants"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"short\", \"hair_colour\": \"white\", \"hair_style\": [\"twintails\"], \"eyes\": \"red\", \"clothes\": [\"white shirt\", \"black jacket\", \"red scarf\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "short hair",
+     "white hair",
+     "twintails",
+     "red eyes",
+     "white shirt",
+     "black jacket",
+     "red scarf",
+     "skirt"
+    ]
+   }
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"brown\", \"hair_style\": [\"bangs\"], \"eyes\": \"blue\", \"clothes\": [\"white shirt\", \"brown plaid skirt\", \"white socks\", \"brown shoes\"], \"marks\": []}",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "brown hair",
+     "bangs",
+     "blue eyes",
+     "white shirt",
+     "brown plaid skirt",
+     "white socks",
+     "brown shoes"
+    ]
+   }
+  },
+  {
+   "raw": "",
+   "look": null
+  },
+  {
+   "raw": "no person",
+   "look": null
+  },
+  {
+   "raw": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"red\", \"hair_style\": [\"twin",
+   "look": {
+    "sex": "1girl",
+    "looks": [
+     "long hair",
+     "red hair",
+     "shirt",
+     "skirt"
+    ]
+   }
+  },
+  {
+   "raw": "1girl long hair",
+   "look": null
+  }
+ ],
+ "sentences": [
+  {
+   "say": "replace her with frieren",
+   "cut": "replace her with frieren",
+   "named": true
+  },
+  {
+   "say": "replace her with zero two in the attached image",
+   "cut": "replace her with zero two",
+   "named": true
+  },
+  {
+   "say": "replace him with cloud from this picture",
+   "cut": "replace him with cloud",
+   "named": true
+  },
+  {
+   "say": "make her miku from the second picture",
+   "cut": "make her miku",
+   "named": true
+  },
+  {
+   "say": "make him gojo like in the photo",
+   "cut": "make him gojo",
+   "named": true
+  },
+  {
+   "say": "swap him for levi from attack on titan in this image",
+   "cut": "swap him for levi from attack on titan",
+   "named": true
+  },
+  {
+   "say": "replace her with this one",
+   "cut": "replace her with this one",
+   "named": false
+  },
+  {
+   "say": "make him the guy from the second picture",
+   "cut": "make him the guy",
+   "named": false
+  },
+  {
+   "say": "replace her with the girl in the photo",
+   "cut": "replace her with the girl",
+   "named": false
+  },
+  {
+   "say": "use the attached picture",
+   "cut": "use the attached picture",
+   "named": false
+  },
+  {
+   "say": "change her to this",
+   "cut": "change her to this",
+   "named": false
+  },
+  {
+   "say": "swap her for this one, miku",
+   "cut": "swap her for this one, miku",
+   "named": false
+  },
+  {
+   "say": "",
+   "cut": "",
+   "named": false
+  }
+ ],
+ "prompts": [
+  {
+   "say": "make him kakashi from naruto",
+   "box": [
+    309,
+    95,
+    1000,
+    722
+   ],
+   "plain": "black",
+   "people": "[{\"bbox_2d\": [106, 104, 1000, 738], \"sex\": \"man\", \"hair\": \"white, short\", \"eyes\": \"dark\", \"clothes\": \"red jacket, black armor\"}, {\"bbox_2d\": [135, 414, 1000, 999], \"sex\": \"woman\", \"hair\": \"brown, long\", \"eyes\": \"blue\", \"clothes\": \"red dress, black stockings\"}]",
+   "name": "in: Kakashi Hatake  \nfrom: Naruto",
+   "scene": "standing, sitting, serious, upper body, no hands, no objects, low angle, anime style",
+   "raw_look": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"light blue\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"dark brown\", \"clothes\": [\"black jacket with gold trim\", \"white gloves\"], \"marks\": [\"glasses\"]}",
+   "who": "hatake_kakashi",
+   "prompt": "1girl, 1boy, standing, sitting, serious, upper body, low angle, anime style, simple background, black background, on the left a girl, long brown hair, blue eyes, red dress, black stockings, on the right hatake kakashi, naruto (series), short hair, light blue hair, spiked hair, dark brown eyes, black jacket, white gloves, glasses, pants"
+  },
+  {
+   "say": "replace this one with the character in the second picture",
+   "box": [
+    236,
+    415,
+    857,
+    846
+   ],
+   "plain": "black",
+   "people": "[{\"bbox_2d\": [106, 104, 1000, 738], \"sex\": \"man\", \"hair\": \"white, short\", \"eyes\": \"dark\", \"clothes\": \"red jacket, black armor\"}, {\"bbox_2d\": [135, 414, 1000, 999], \"sex\": \"woman\", \"hair\": \"brown, long\", \"eyes\": \"blue\", \"clothes\": \"red dress, black stockings\"}]",
+   "name": "in: Yor From The Spy Family  \nfrom: Spy x Family",
+   "scene": "standing, sitting, serious, upper body, no hands, no objects, low angle, anime style",
+   "raw_look": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"black\", \"hair_style\": [\"bangs\"], \"eyes\": \"closed\", \"clothes\": [\"black uniform\", \"green cape\"], \"marks\": []}",
+   "who": "",
+   "prompt": "2boys, standing, sitting, serious, upper body, low angle, anime style, simple background, black background, on the left a boy, short hair, black hair, bangs, black uniform, green cape, on the right a boy, short white hair, dark eyes, red jacket, black armor"
+  },
+  {
+   "say": "make her nobara from jjk",
+   "box": [
+    227,
+    410,
+    347,
+    543
+   ],
+   "plain": null,
+   "people": "[{\"bbox_2d\": [389, 49, 997, 936], \"sex\": \"man\", \"hair\": \"black, short\", \"eyes\": \"black\", \"clothes\": \"blue uniform\"}, {\"bbox_2d\": [30, 135, 595, 978], \"sex\": \"man\", \"hair\": \"blond, spiky\", \"eyes\": \"black\", \"clothes\": \"blue uniform\"}]",
+   "name": "in: Nobara Kugisaki  \nfrom: Jujutsu Kaisen",
+   "scene": "kneeling, holding gun, looking scared, partially visible, brick wall, indoor, daytime, soft light, low angle, anime style",
+   "raw_look": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"black\", \"hair_style\": [\"ponytail\"], \"eyes\": \"red\", \"clothes\": [\"black crop top\", \"black shorts\"], \"marks\": []}",
+   "who": "kugisaki_nobara",
+   "prompt": "1girl, 1boy, kneeling, holding gun, looking scared, partially visible, brick wall, daytime, soft light, low angle, anime style, on the left kugisaki nobara, jujutsu kaisen, long hair, black hair, ponytail, red eyes, black crop top, black shorts, on the right a boy, short black hair, black eyes, blue uniform"
+  },
+  {
+   "say": "replace this one with the character in the second picture",
+   "box": [
+    481,
+    163,
+    987,
+    860
+   ],
+   "plain": null,
+   "people": "[{\"bbox_2d\": [389, 49, 997, 936], \"sex\": \"man\", \"hair\": \"black, short\", \"eyes\": \"black\", \"clothes\": \"blue uniform\"}, {\"bbox_2d\": [30, 135, 595, 978], \"sex\": \"man\", \"hair\": \"blond, spiky\", \"eyes\": \"black\", \"clothes\": \"blue uniform\"}]",
+   "name": "in: Roronoa Zoro  \nfrom: One Piece",
+   "scene": "kneeling, holding gun, looking scared, partially visible, brick wall, indoor, daytime, soft light, low angle, anime style",
+   "raw_look": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"blonde\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"blue\", \"clothes\": [\"black shoulder pad\", \"striped turtleneck\", \"brown harness\"], \"marks\": []}",
+   "who": "",
+   "prompt": "2boys, kneeling, holding gun, looking scared, partially visible, brick wall, daytime, soft light, low angle, anime style, on the left a boy, blond, spiky hair, black eyes, blue uniform, on the right a boy, short hair, blonde hair, spiked hair, blue eyes, black shoulder pad, striped turtleneck, brown harness, pants"
+  },
+  {
+   "say": "replace him with gojo from jjk",
+   "box": [
+    141,
+    106,
+    544,
+    1000
+   ],
+   "plain": null,
+   "people": "[{\"bbox_2d\": [158, 114, 526, 999], \"sex\": \"man\", \"hair\": \"green, short\", \"eyes\": \"dark\", \"clothes\": \"black suit, white shirt, black tie\"}, {\"bbox_2d\": [553, 197, 817, 999], \"sex\": \"woman\", \"hair\": \"black, short\", \"eyes\": \"dark\", \"clothes\": \"brown top, brown shorts, red sash\"}]",
+   "name": "in: Satoru Gojo  \nfrom: Jujutsu Kaisen",
+   "scene": "standing, holding cigarette, neutral expression, partially visible, street corner, shelves, jars, daytime, warm lighting, eye level, anime style",
+   "raw_look": "{\"sex\": \"girl\", \"hair_length\": \"medium\", \"hair_colour\": \"purple\", \"hair_style\": [\"ponytail\"], \"eyes\": \"purple\", \"clothes\": [\"purple shirt\", \"white overalls\", \"red gloves\", \"white boots\"], \"marks\": []}",
+   "who": "gojou_satoru",
+   "prompt": "1girl, 1boy, standing, holding cigarette, neutral expression, partially visible, street corner, shelves, jars, daytime, warm lighting, anime style, on the left gojou satoru, jujutsu kaisen, medium hair, purple hair, ponytail, purple eyes, purple shirt, white overalls, red gloves, white boots, on the right a girl, short black hair, dark eyes, brown top, brown shorts, red sash"
+  },
+  {
+   "say": "replace this one with the character in the second picture",
+   "box": [
+    540,
+    173,
+    835,
+    1000
+   ],
+   "plain": null,
+   "people": "[{\"bbox_2d\": [158, 114, 526, 999], \"sex\": \"man\", \"hair\": \"green, short\", \"eyes\": \"dark\", \"clothes\": \"black suit, white shirt, black tie\"}, {\"bbox_2d\": [553, 197, 817, 999], \"sex\": \"woman\", \"hair\": \"black, short\", \"eyes\": \"dark\", \"clothes\": \"brown top, brown shorts, red sash\"}]",
+   "name": "in: Asuka Langley Soryu  \nfrom: Neon Genesis Evangelion",
+   "scene": "standing, holding cigarette, neutral expression, partially visible, street corner, shelves, jars, daytime, warm lighting, eye level, anime style",
+   "raw_look": "{\"sex\": \"boy\", \"hair_length\": \"very long\", \"hair_colour\": \"blonde\", \"hair_style\": [\"braid\"], \"eyes\": \"hidden\", \"clothes\": [\"blue jacket\", \"white pants\", \"brown boots\"], \"marks\": []}",
+   "who": "",
+   "prompt": "2boys, standing, holding cigarette, neutral expression, partially visible, street corner, shelves, jars, daytime, warm lighting, anime style, on the left a boy, short green hair, dark eyes, black suit, white shirt, black tie, on the right a boy, long hair, blonde hair, braid, blue jacket, white pants, brown boots"
+  },
+  {
+   "say": "make him levi from aot",
+   "box": [
+    159,
+    100,
+    802,
+    392
+   ],
+   "plain": "white",
+   "people": "[{\"bbox_2d\": [64, 25, 918, 993], \"sex\": \"man\", \"hair\": \"black, short\", \"eyes\": \"blue\", \"clothes\": \"black shirt and pants\"}, {\"bbox_2d\": [337, 230, 654, 943], \"sex\": \"woman\", \"hair\": \"black, short\", \"eyes\": \"gray\", \"clothes\": \"blue robe\"}]",
+   "name": "in: Levi Ackerman  \nfrom: Attack on Titan",
+   "scene": "two people, arms spread, smiling, full body, holding pocky, high angle, anime style",
+   "raw_look": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"orange\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"hidden when they are closed\", \"clothes\": [\"black suit\", \"white shirt\", \"black tie\"], \"marks\": []}",
+   "who": "levi_(shingeki_no_kyojin)",
+   "prompt": "1girl, 1boy, arms spread, smiling, full body, holding pocky, high angle, anime style, simple background, white background, on the left levi (shingeki no kyojin), shingeki no kyojin, short hair, orange hair, spiked hair, black suit, white shirt, black tie, on the right a girl, short black hair, gray eyes, blue robe"
+  },
+  {
+   "say": "replace this one with the character in the second picture",
+   "box": [
+    321,
+    288,
+    671,
+    880
+   ],
+   "plain": "white",
+   "people": "[{\"bbox_2d\": [64, 25, 918, 993], \"sex\": \"man\", \"hair\": \"black, short\", \"eyes\": \"blue\", \"clothes\": \"black shirt and pants\"}, {\"bbox_2d\": [337, 230, 654, 943], \"sex\": \"woman\", \"hair\": \"black, short\", \"eyes\": \"gray\", \"clothes\": \"blue robe\"}]",
+   "name": "in: Frieren  \nfrom: The Promised Neverland",
+   "scene": "two people, arms spread, smiling, full body, holding pocky, high angle, anime style",
+   "raw_look": "{\"sex\": \"girl\", \"hair_length\": \"very long\", \"hair_colour\": \"blonde\", \"hair_style\": [\"ponytail\", \"bangs\"], \"eyes\": \"blue\", \"clothes\": [\"dark blue jacket\", \"dark blue pants\", \"white gloves\", \"white armbands\"], \"marks\": []}",
+   "who": "",
+   "prompt": "1girl, 1boy, arms spread, smiling, full body, holding pocky, high angle, anime style, simple background, white background, on the left a boy, short black hair, blue eyes, black shirt and pants, on the right a girl, long hair, blonde hair, ponytail, bangs, blue eyes, dark blue jacket, dark blue pants, white gloves"
+  },
+  {
+   "say": "change to geralt from the witcher",
+   "box": [
+    331,
+    376,
+    412,
+    457
+   ],
+   "plain": "white",
+   "people": "[{\"bbox_2d\": [185, 68, 593, 943], \"sex\": \"man\", \"hair\": \"white, long\", \"eyes\": \"yellow\", \"clothes\": \"red robe with black trim, purple beads\"}, {\"bbox_2d\": [477, 36, 870, 925], \"sex\": \"man\", \"hair\": \"white, long\", \"eyes\": \"black\", \"clothes\": \"white and red outfit with black armor, yellow sash\"}]",
+   "name": "in: Geralt of Rivia  \nfrom: The Witcher series by Andrzej Sapkowski",
+   "scene": "standing, hands together, serious expression, full body, no objects, front view, digital art",
+   "raw_look": "{\"sex\": \"girl\", \"hair_length\": \"long\", \"hair_colour\": \"white\", \"hair_style\": [\"bangs\"], \"eyes\": \"hidden\", \"clothes\": [\"black outfit\", \"black gloves\", \"black boots\"], \"marks\": []}",
+   "who": "geralt_of_rivia",
+   "prompt": "2boys, standing, hands together, serious expression, full body, front view, digital art, simple background, white background, on the left geralt of rivia, the witcher (series), long hair, white hair, bangs, black outfit, black gloves, black boots, on the right a boy, long white hair, black eyes, white and red outfit with black armor, yellow sash"
+  },
+  {
+   "say": "replace this one with the character in the second picture",
+   "box": [
+    573,
+    321,
+    805,
+    781
+   ],
+   "plain": "white",
+   "people": "[{\"bbox_2d\": [185, 68, 593, 943], \"sex\": \"man\", \"hair\": \"white, long\", \"eyes\": \"yellow\", \"clothes\": \"red robe with black trim, purple beads\"}, {\"bbox_2d\": [477, 36, 870, 925], \"sex\": \"man\", \"hair\": \"white, long\", \"eyes\": \"black\", \"clothes\": \"white and red outfit with black armor, yellow sash\"}]",
+   "name": "in: Makima\nfrom: Chainsaw Man",
+   "scene": "standing, hands together, serious expression, full body, no objects, front view, digital art",
+   "raw_look": "{\"sex\": \"boy\", \"hair_length\": \"medium\", \"hair_colour\": \"black\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"orange\", \"clothes\": [\"black outfit with gold trim\", \"black gloves\"], \"marks\": [\"earrings\"]}",
+   "who": "",
+   "prompt": "2boys, standing, hands together, serious expression, full body, front view, digital art, simple background, white background, on the left a boy, long white hair, yellow eyes, red robe with black trim, purple beads, on the right a boy, medium hair, black hair, spiked hair, orange eyes, black outfit, black gloves, earrings"
+  },
+  {
+   "say": "i want leon from resident evil here",
+   "box": [
+    259,
+    279,
+    414,
+    549
+   ],
+   "plain": null,
+   "people": "[{\"bbox_2d\": [84, 177, 563, 910], \"sex\": \"man\", \"hair\": \"black, short\", \"eyes\": \"brown\", \"clothes\": \"white jacket, beige pants, black shoes\"}, {\"bbox_2d\": [530, 250, 967, 941], \"sex\": \"woman\", \"hair\": \"brown, long\", \"eyes\": \"purple\", \"clothes\": \"white shirt, red tie, brown pants, black boots\"}]",
+   "name": "in: Leon S. Kennedy  \nfrom: Resident Evil",
+   "scene": "seated, drinking, neutral expression, full body, dimly lit, indoor, sitting, holding bottle, low angle, anime style",
+   "raw_look": "{\"sex\": \"girl\", \"hair_length\": \"short\", \"hair_colour\": \"blonde\", \"hair_style\": [\"braid\", \"bangs\"], \"eyes\": \"green\", \"clothes\": [\"white shirt\", \"blue tie\"], \"marks\": []}",
+   "who": "leon_s._kennedy",
+   "prompt": "1girl, 1boy, seated, drinking, neutral expression, full body, dimly lit, indoor, sitting, holding bottle, low angle, anime style, on the left leon s. kennedy, resident evil, short hair, blonde hair, braid, bangs, green eyes, white shirt, blue tie, skirt, on the right a girl, long brown hair, purple eyes, white shirt, red tie, brown pants, black boots"
+  },
+  {
+   "say": "replace this one with the character in the second picture",
+   "box": [
+    666,
+    347,
+    820,
+    561
+   ],
+   "plain": null,
+   "people": "[{\"bbox_2d\": [84, 177, 563, 910], \"sex\": \"man\", \"hair\": \"black, short\", \"eyes\": \"brown\", \"clothes\": \"white jacket, beige pants, black shoes\"}, {\"bbox_2d\": [530, 250, 967, 941], \"sex\": \"woman\", \"hair\": \"brown, long\", \"eyes\": \"purple\", \"clothes\": \"white shirt, red tie, brown pants, black boots\"}]",
+   "name": "in: 2B\nfrom: Nier: Automata",
+   "scene": "seated, drinking, neutral expression, full body, dimly lit, indoor, sitting, holding bottle, low angle, anime style",
+   "raw_look": "{\"sex\": \"boy\", \"hair_length\": \"short\", \"hair_colour\": \"white\", \"hair_style\": [\"spiked hair\"], \"eyes\": \"blue\", \"clothes\": [\"light blue t-shirt\", \"orange pants\", \"white shoes\"], \"marks\": [\"headphones\"]}",
+   "who": "",
+   "prompt": "2boys, seated, drinking, neutral expression, full body, dimly lit, indoor, sitting, holding bottle, low angle, anime style, on the left a boy, short black hair, brown eyes, white jacket, beige pants, black shoes, on the right a boy, short hair, white hair, spiked hair, blue eyes, light blue t-shirt, orange pants, white shoes, headphones"
+  }
+ ]
+}

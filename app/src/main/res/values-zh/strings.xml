@@ -479,6 +479,17 @@
     <string name="enhance_look">参考图片</string>
     <string name="enhance_look_hint">模型会把此流程的图片和你的文字一起读取。</string>
     <string name="enhance_no_eyes">此模型只能读取文字。</string>
+    <string name="swap_character">替换角色（动漫）</string>
+    <string name="swap_character_hint">在提示词框里写明换成谁，例如：make her Rem from Re Zero。蒙版中的人物会被替换，角色的常见外观会自动写好。</string>
+    <string name="swap_taken">角色：%1$s</string>
+    <string name="swap_goes">替换掉：%1$s</string>
+    <string name="swap_none">没有找到这个角色。请写出名字和所属作品。</string>
+    <string name="swap_second">角色图片（可选）</string>
+    <string name="swap_second_hint">这张图片里的头发、眼睛和衣服会写进提示词，代替常见外观。这时不需要写名字。图片本身不用于绘制。</string>
+    <string name="swap_look_picture">外观：来自你的图片</string>
+    <string name="swap_look_usual">外观：常见外观（图片里的人物看不清）</string>
+    <string name="swap_no_look">图片里的人物看不清。请换一张，或写出角色的名字。</string>
+    <string name="swap_no_mask">蒙版是空的</string>
     <string name="prompt_scene_inpaint">局部重绘</string>
     <string name="prompt_scene_image">图生图</string>
     <string name="prompt_scene_edit">图片编辑</string>

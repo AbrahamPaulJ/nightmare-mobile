@@ -120,6 +120,7 @@ the README's [What we built](https://github.com/AbrahamPaulJ/nightmare-mobile#wh
 | [CLIP](https://github.com/openai/CLIP) tokenizer | OpenAI | MIT | counting SD 1.5 and SDXL prompt tokens |
 | [T5 tokenizer](https://huggingface.co/google-t5/t5-base) (`tokenizer.json`) | Google | Apache 2.0 | counting Anima prompt tokens (n/512) |
 | [Danbooru tag list](https://github.com/DominikDoom/a1111-sd-webui-tagcomplete) (`danbooru.csv`) | Dominik Reh (a1111-sd-webui-tagcomplete) | MIT | tag autocomplete, [hosted here](https://huggingface.co/AbrahamPJ/nightmare-tags) |
+| Character looks: [danbooru-metadata](https://huggingface.co/datasets/carterprince/danbooru-metadata), [BooruCharacters v0.5](https://huggingface.co/datasets/Minthy/BooruCharacters_v0.5), [Danbooru](https://danbooru.donmai.us)'s tag and alias lists | Danbooru's contributors, collected by carterprince; Minthy | CC0 1.0 (as its uploader states); MIT | Character swap in Enhance: names, series and usual looks, picked by our own rule from the tag counts, inside the app |
 
 ## Translations
 

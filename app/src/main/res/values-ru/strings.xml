@@ -482,6 +482,17 @@
     <string name="enhance_look">Смотреть на картинку</string>
     <string name="enhance_look_hint">Модель читает картинку этого процесса вместе с вашим текстом.</string>
     <string name="enhance_no_eyes">Эта модель читает только текст.</string>
+    <string name="swap_character">Замена персонажа (аниме)</string>
+    <string name="swap_character_hint">Напишите в поле промпта, кто появится, например: make her Rem from Re Zero. Человек под маской будет заменён, а обычный облик персонажа допишется сам.</string>
+    <string name="swap_taken">Персонаж: %1$s</string>
+    <string name="swap_goes">Вместо: %1$s</string>
+    <string name="swap_none">Такой персонаж не найден. Напишите имя и название, откуда он.</string>
+    <string name="swap_second">Картинка персонажа (необязательно)</string>
+    <string name="swap_second_hint">Волосы, глаза и одежда берутся с этой картинки и пишутся в промпт вместо обычного облика. Имя тогда не нужно. Сама картинка при рисовании не используется.</string>
+    <string name="swap_look_picture">Облик: с вашей картинки</string>
+    <string name="swap_look_usual">Облик: обычный, на вашей картинке никого не видно чётко</string>
+    <string name="swap_no_look">На вашей картинке никого не видно чётко. Выберите другую или напишите имя персонажа.</string>
+    <string name="swap_no_mask">маска пуста</string>
     <string name="prompt_scene_inpaint">инпейнтинг</string>
     <string name="prompt_scene_image">изображение в изображение</string>
     <string name="prompt_scene_edit">правка картинки</string>

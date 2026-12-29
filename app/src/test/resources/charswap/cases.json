@@ -1,0 +1,4073 @@
+{
+ "table": "charswap_table_rawsafe.tsv.gz",
+ "names": [
+  {
+   "say": "replace her with gojo",
+   "name_answer": "",
+   "split": [
+    "gojo",
+    ""
+   ],
+   "who": "gojou_satoru",
+   "how": "typed words",
+   "candidates": [
+    "gojou_satoru",
+    "gojou_wakana"
+   ]
+  },
+  {
+   "say": "swap the girl for asuka from evangelion",
+   "name_answer": "",
+   "split": [
+    "asuka",
+    "evangelion"
+   ],
+   "who": "souryuu_asuka_langley",
+   "how": "typed words, in the typed series",
+   "candidates": [
+    "souryuu_asuka_langley",
+    "akagi_ritsuko",
+    "katsuragi_misato"
+   ]
+  },
+  {
+   "say": "make her miku",
+   "name_answer": "",
+   "split": [
+    "miku",
+    ""
+   ],
+   "who": "hatsune_miku",
+   "how": "typed words",
+   "candidates": [
+    "hatsune_miku",
+    "nakano_miku",
+    "kohinata_miku"
+   ]
+  },
+  {
+   "say": "make him sasuke",
+   "name_answer": "",
+   "split": [
+    "sasuke",
+    ""
+   ],
+   "who": "uchiha_sasuke",
+   "how": "typed words",
+   "candidates": [
+    "uchiha_sasuke",
+    "sarutobi_sasuke_(sengoku_basara)",
+    "harada_sanosuke_(fate)"
+   ]
+  },
+  {
+   "say": "replace him with narutoo",
+   "name_answer": "",
+   "split": [
+    "narutoo",
+    ""
+   ],
+   "who": "uzumaki_naruto",
+   "how": "typed words",
+   "candidates": [
+    "uzumaki_naruto",
+    "haruno_sakura",
+    "temari_(naruto)"
+   ]
+  },
+  {
+   "say": "turn her into goku",
+   "name_answer": "",
+   "split": [
+    "goku",
+    ""
+   ],
+   "who": "son_goku",
+   "how": "typed words",
+   "candidates": [
+    "son_goku",
+    "goku_black",
+    "gogeta"
+   ]
+  },
+  {
+   "say": "replace the guy with lufy",
+   "name_answer": "",
+   "split": [
+    "lufy",
+    ""
+   ],
+   "who": "monkey_d._luffy",
+   "how": "typed words",
+   "candidates": [
+    "monkey_d._luffy"
+   ]
+  },
+  {
+   "say": "make her power from chainsaw man",
+   "name_answer": "",
+   "split": [
+    "power",
+    "chainsaw man"
+   ],
+   "who": "power_(chainsaw_man)",
+   "how": "typed words, in the typed series",
+   "candidates": [
+    "power_(chainsaw_man)",
+    "ciel_(elsword)",
+    "pearl_(azur_lane)",
+    "jelena_(path_to_nowhere)"
+   ]
+  },
+  {
+   "say": "swap him for tanjiro",
+   "name_answer": "",
+   "split": [
+    "tanjiro",
+    ""
+   ],
+   "who": "kamado_tanjirou",
+   "how": "typed words",
+   "candidates": [
+    "kamado_tanjirou",
+    "sano_manjirou",
+    "ajiro_shinpei"
+   ]
+  },
+  {
+   "say": "make her nezuko from demon slayer",
+   "name_answer": "",
+   "split": [
+    "nezuko",
+    "demon slayer"
+   ],
+   "who": "kamado_nezuko",
+   "how": "typed words, in the typed series",
+   "candidates": [
+    "kamado_nezuko"
+   ]
+  },
+  {
+   "say": "replace the man with mikasa aot",
+   "name_answer": "",
+   "split": [
+    "mikasa",
+    "aot"
+   ],
+   "who": "mikasa_ackerman",
+   "how": "typed words",
+   "candidates": [
+    "mikasa_ackerman",
+    "mikasa_(azur_lane)",
+    "mika_(blue_archive)"
+   ]
+  },
+  {
+   "say": "make her rem from re zero",
+   "name_answer": "",
+   "split": [
+    "rem",
+    "re zero"
+   ],
+   "who": "rem_(re:zero)",
+   "how": "typed words, in the typed series",
+   "candidates": [
+    "rem_(re:zero)",
+    "louise_francoise_le_blanc_de_la_valliere",
+    "sola-ui_nuada-re_sophia-ri",
+    "ram_(re:zero)",
+    "julius_juukulius"
+   ]
+  },
+  {
+   "say": "replace her with 2b from nier",
+   "name_answer": "",
+   "split": [
+    "2b",
+    "nier"
+   ],
+   "who": "2b_(nier:automata)",
+   "how": "typed words, in the typed series",
+   "candidates": [
+    "2b_(nier:automata)",
+    "a2_(nier:automata)",
+    "2p_(nier:automata)"
+   ]
+  },
+  {
+   "say": "make her megumin",
+   "name_answer": "",
+   "split": [
+    "megumin",
+    ""
+   ],
+   "who": "megumin",
+   "how": "typed words",
+   "candidates": [
+    "megumin",
+    "fujishima_megumi",
+    "fushiguro_megumi"
+   ]
+  },
+  {
+   "say": "change him to kakashi",
+   "name_answer": "",
+   "split": [
+    "kakashi",
+    ""
+   ],
+   "who": "hatake_kakashi",
+   "how": "typed words",
+   "candidates": [
+    "hatake_kakashi",
+    "akashi_(kancolle)",
+    "akashi_(azur_lane)"
+   ]
+  },
+  {
+   "say": "swap her with rin tohsaka",
+   "name_answer": "",
+   "split": [
+    "rin tohsaka",
+    ""
+   ],
+   "who": "tohsaka_rin",
+   "how": "typed words",
+   "candidates": [
+    "tohsaka_rin",
+    "kagamine_rin",
+    "kaenbyou_rin"
+   ]
+  },
+  {
+   "say": "make him ichigo from bleach",
+   "name_answer": "",
+   "split": [
+    "ichigo",
+    "bleach"
+   ],
+   "who": "kurosaki_ichigo",
+   "how": "typed words, in the typed series",
+   "candidates": [
+    "kurosaki_ichigo",
+    "hollow_ichigo",
+    "sakura_chiyo",
+    "shihouin_yoruichi",
+    "ichimaru_gin"
+   ]
+  },
+  {
+   "say": "replace her with marin kitagawa",
+   "name_answer": "",
+   "split": [
+    "marin kitagawa",
+    ""
+   ],
+   "who": "kitagawa_marin",
+   "how": "typed words",
+   "candidates": [
+    "kitagawa_marin",
+    "mari_(blue_archive)",
+    "houshou_marine"
+   ]
+  },
+  {
+   "say": "make her tifa ff7",
+   "name_answer": "",
+   "split": [
+    "tifa",
+    "ff7"
+   ],
+   "who": "tifa_lockhart",
+   "how": "typed words, in the typed series",
+   "candidates": [
+    "tifa_lockhart",
+    "g'raha_tia",
+    "crystal_exarch",
+    "terra_branford",
+    "cloud_strife"
+   ]
+  },
+  {
+   "say": "change her to raiden shogun",
+   "name_answer": "",
+   "split": [
+    "raiden shogun",
+    ""
+   ],
+   "who": "raiden_shogun",
+   "how": "typed words",
+   "candidates": [
+    "raiden_shogun",
+    "raiden_mei",
+    "raiden_(metal_gear)"
+   ]
+  },
+  {
+   "say": "make her anya from spy family",
+   "name_answer": "",
+   "split": [
+    "anya",
+    "spy family"
+   ],
+   "who": "anya_(spy_x_family)",
+   "how": "typed words, in the typed series",
+   "candidates": [
+    "anya_(spy_x_family)",
+    "franky_franklin"
+   ]
+  },
+  {
+   "say": "replace the boy with denji",
+   "name_answer": "",
+   "split": [
+    "denji",
+    ""
+   ],
+   "who": "denji_(chainsaw_man)",
+   "how": "typed words",
+   "candidates": [
+    "denji_(chainsaw_man)",
+    "denia_(wuthering_waves)",
+    "volkner_(pokemon)"
+   ]
+  },
+  {
+   "say": "make him deku from mha",
+   "name_answer": "",
+   "split": [
+    "deku",
+    "mha"
+   ],
+   "who": "midoriya_izuku",
+   "how": "typed words, in the typed series",
+   "candidates": [
+    "midoriya_izuku",
+    "kaminari_denki"
+   ]
+  },
+  {
+   "say": "i want saber from fate",
+   "name_answer": "",
+   "split": [
+    "saber",
+    "fate"
+   ],
+   "who": "saber_(fate)",
+   "how": "typed words, in the typed series",
+   "candidates": [
+    "saber_(fate)",
+    "saber_alter",
+    "saber_lily",
+    "nero_claudius_(fate)",
+    "okita_souji_(koha-ace)"
+   ]
+  },
+  {
+   "say": "replace makima with lloyd from spy family",
+   "name_answer": "out: Makima\nin: Lloyd\nfrom: Spy x Family",
+   "split": [
+    "lloyd",
+    "spy family"
+   ],
+   "who": "twilight_(spy_x_family)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "twilight_(spy_x_family)"
+   ]
+  },
+  {
+   "say": "make her zero two",
+   "name_answer": "out: the girl in the white shirt\nin: Zero Two\nfrom: Code Geass",
+   "split": [
+    "zero two",
+    ""
+   ],
+   "who": "zero_two_(darling_in_the_franxx)",
+   "how": "model",
+   "candidates": [
+    "zero_two_(darling_in_the_franxx)",
+    "zero_(code_geass)",
+    "zero_two_(kirby)"
+   ]
+  },
+  {
+   "say": "swap her for nanami",
+   "name_answer": "out: the girl in the white shirt\nin: Nanami\nfrom: Tokyo Ghoul",
+   "split": [
+    "nanami",
+    ""
+   ],
+   "who": "nanami_chiaki",
+   "how": "typed words, the well-known one",
+   "candidates": [
+    "nanami_chiaki",
+    "nanami_kento",
+    "nanami_(pgr)"
+   ]
+  },
+  {
+   "say": "change makima to frieren",
+   "name_answer": "out: Makima\nin: Frieren\nfrom: Re:Zero − Starting Life in Another World",
+   "split": [
+    "frieren",
+    ""
+   ],
+   "who": "frieren",
+   "how": "model",
+   "candidates": [
+    "frieren",
+    "ubel_(sousou_no_frieren)",
+    "methode_(sousou_no_frieren)"
+   ]
+  },
+  {
+   "say": "make him levi from attack on titan",
+   "name_answer": "out: the man in beige suit\nin: Levi Ackerman\nfrom: Attack on Titan",
+   "split": [
+    "levi",
+    "attack on titan"
+   ],
+   "who": "levi_(shingeki_no_kyojin)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "levi_(shingeki_no_kyojin)",
+    "mikasa_ackerman",
+    "kasugano_urara_(yes!_precure_5)"
+   ]
+  },
+  {
+   "say": "replace the guy with yor from spy family",
+   "name_answer": "out: the man in the beige suit\nin: Yor From Spies\nfrom: Spy x Family",
+   "split": [
+    "yor",
+    "spy family"
+   ],
+   "who": "yor_briar",
+   "how": "model, in the typed series",
+   "candidates": [
+    "yor_briar",
+    "yuri_briar"
+   ]
+  },
+  {
+   "say": "turn him into freiren",
+   "name_answer": "out: the man in beige suit\nin: Freiren\nfrom: The Promised Neverland",
+   "split": [
+    "freiren",
+    ""
+   ],
+   "who": "frieren",
+   "how": "model",
+   "candidates": [
+    "frieren"
+   ]
+  },
+  {
+   "say": "swap nanami with zero 2",
+   "name_answer": "out: nanami\nin: Zero Two\nfrom: Code Geass",
+   "split": [
+    "zero 2",
+    ""
+   ],
+   "who": "zero_two_(darling_in_the_franxx)",
+   "how": "model",
+   "candidates": [
+    "zero_two_(darling_in_the_franxx)",
+    "zero_(code_geass)",
+    "zero_two_(kirby)"
+   ]
+  },
+  {
+   "say": "replace yor with makima from chainsaw man",
+   "name_answer": "out: the girl in red sweater\nin: Makima\nfrom: Chainsaw Man",
+   "split": [
+    "makima",
+    "chainsaw man"
+   ],
+   "who": "makima_(chainsaw_man)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "makima_(chainsaw_man)",
+    "hayakawa_aki",
+    "mitaka_asa",
+    "mikejima_madara",
+    "ouzuka_mai"
+   ]
+  },
+  {
+   "say": "make her frieren pls",
+   "name_answer": "out: the girl in red sweater\nin: Frieren\nfrom: The Promised Neverland",
+   "split": [
+    "frieren",
+    ""
+   ],
+   "who": "frieren",
+   "how": "model",
+   "candidates": [
+    "frieren",
+    "ubel_(sousou_no_frieren)",
+    "methode_(sousou_no_frieren)"
+   ]
+  },
+  {
+   "say": "swap the girl for levi ackermann",
+   "name_answer": "out: the girl in red sweater\nin: Levi Ackermann\nfrom: Attack on Titan",
+   "split": [
+    "levi ackermann",
+    ""
+   ],
+   "who": "levi_(shingeki_no_kyojin)",
+   "how": "model",
+   "candidates": [
+    "levi_(shingeki_no_kyojin)",
+    "mikasa_ackerman",
+    "levi_(fear_&_hunger)"
+   ]
+  },
+  {
+   "say": "change her to 02 from darling in the franx",
+   "name_answer": "out: the girl in red sweater\nin: 02\nfrom: Darling in the Franxx",
+   "split": [
+    "02",
+    "darling in the franx"
+   ],
+   "who": "zero_two_(darling_in_the_franxx)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "zero_two_(darling_in_the_franxx)"
+   ]
+  },
+  {
+   "say": "replace levi with loyd forger",
+   "name_answer": "out: Levi Ackerman  \nin: Loyd Forger  \nfrom: Attack on Titan",
+   "split": [
+    "loyd forger",
+    ""
+   ],
+   "who": "twilight_(spy_x_family)",
+   "how": "model",
+   "candidates": [
+    "twilight_(spy_x_family)",
+    "anya_(spy_x_family)",
+    "floyd_leech"
+   ]
+  },
+  {
+   "say": "make him nanami from jjk",
+   "name_answer": "out: the young man in uniform\nin: Nanami\nfrom: Jujutsu Kaisen",
+   "split": [
+    "nanami",
+    "jjk"
+   ],
+   "who": "nanami_kento",
+   "how": "model, in the typed series",
+   "candidates": [
+    "nanami_kento",
+    "panda_(jujutsu_kaisen)"
+   ]
+  },
+  {
+   "say": "swap the guy for makima",
+   "name_answer": "out: the young man in uniform\nin: Makima\nfrom: Chainsaw Man",
+   "split": [
+    "makima",
+    ""
+   ],
+   "who": "makima_(chainsaw_man)",
+   "how": "model",
+   "candidates": [
+    "makima_(chainsaw_man)",
+    "nishikino_maki",
+    "mima_(touhou)"
+   ]
+  },
+  {
+   "say": "i want yor here instead of him",
+   "name_answer": "out: the young man in uniform\nin: Yor Forger\nfrom: Attack on Titan",
+   "split": [
+    "yor",
+    ""
+   ],
+   "who": "yor_briar",
+   "how": "model",
+   "candidates": [
+    "yor_briar",
+    "anya_(spy_x_family)",
+    "twilight_(spy_x_family)"
+   ]
+  },
+  {
+   "say": "replace nanami with levi aot",
+   "name_answer": "out: nanami  \nin: Levi Ackerman  \nfrom: Attack on Titan",
+   "split": [
+    "levi",
+    "aot"
+   ],
+   "who": "levi_(shingeki_no_kyojin)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "levi_(shingeki_no_kyojin)"
+   ]
+  },
+  {
+   "say": "make him zero two",
+   "name_answer": "out: the man in the suit\nin: Zero Two\nfrom: Code Geass",
+   "split": [
+    "zero two",
+    ""
+   ],
+   "who": "zero_two_(darling_in_the_franxx)",
+   "how": "model",
+   "candidates": [
+    "zero_two_(darling_in_the_franxx)",
+    "zero_(code_geass)",
+    "zero_two_(kirby)"
+   ]
+  },
+  {
+   "say": "change the man to yor forger",
+   "name_answer": "out: the man in the suit\nin: Yor Forger\nfrom: The Melancholy of Haruhi Suzumiya",
+   "split": [
+    "yor forger",
+    ""
+   ],
+   "who": "yor_briar",
+   "how": "model",
+   "candidates": [
+    "yor_briar",
+    "anya_(spy_x_family)",
+    "twilight_(spy_x_family)"
+   ]
+  },
+  {
+   "say": "swap this guy with frieren the elf",
+   "name_answer": "out: the man in the suit\nin: Frieren\nfrom: The Promised Neverland",
+   "split": [
+    "frieren the elf",
+    ""
+   ],
+   "who": "frieren",
+   "how": "model",
+   "candidates": [
+    "frieren",
+    "ubel_(sousou_no_frieren)",
+    "methode_(sousou_no_frieren)"
+   ]
+  },
+  {
+   "say": "replace the guy with nanami",
+   "name_answer": "out: the man in the suit\nin: Nanami\nfrom: The Melancholy of Haruhi Suzumiya",
+   "split": [
+    "nanami",
+    ""
+   ],
+   "who": "nanami_chiaki",
+   "how": "model",
+   "candidates": [
+    "nanami_chiaki",
+    "nanami_kento",
+    "nanami_(pgr)"
+   ]
+  },
+  {
+   "say": "swap loid for levi",
+   "name_answer": "out: Loid  \nin: Levi Ackerman  \nfrom: Attack on Titan",
+   "split": [
+    "levi",
+    ""
+   ],
+   "who": "levi_(shingeki_no_kyojin)",
+   "how": "model",
+   "candidates": [
+    "levi_(shingeki_no_kyojin)",
+    "mikasa_ackerman",
+    "levi_(fear_&_hunger)"
+   ]
+  },
+  {
+   "say": "make the man zero two",
+   "name_answer": "out: the man in suit\nin: Zero Two\nfrom: Hunter x Hunter",
+   "split": [
+    "zero two",
+    ""
+   ],
+   "who": "zero_two_(darling_in_the_franxx)",
+   "how": "model",
+   "candidates": [
+    "zero_two_(darling_in_the_franxx)",
+    "zero_two_(kirby)",
+    "koleda_belobog"
+   ]
+  },
+  {
+   "say": "replace yor with makima",
+   "name_answer": "out: the man in the suit\nin: Makima\nfrom: JoJo's Bizarre Adventure",
+   "split": [
+    "makima",
+    ""
+   ],
+   "who": "makima_(chainsaw_man)",
+   "how": "model",
+   "candidates": [
+    "makima_(chainsaw_man)",
+    "nishikino_maki",
+    "mima_(touhou)"
+   ]
+  },
+  {
+   "say": "change the woman to frieren",
+   "name_answer": "out: the woman in red dress\nin: Frieren\nfrom: The Promised Neverland",
+   "split": [
+    "frieren",
+    ""
+   ],
+   "who": "frieren",
+   "how": "model",
+   "candidates": [
+    "frieren",
+    "ubel_(sousou_no_frieren)",
+    "methode_(sousou_no_frieren)"
+   ]
+  },
+  {
+   "say": "replace makima with lloyd from spy family",
+   "name_answer": "out: Makima\nin: Lloyd\nfrom: Spy x Family",
+   "split": [
+    "lloyd",
+    "spy family"
+   ],
+   "who": "twilight_(spy_x_family)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "twilight_(spy_x_family)"
+   ]
+  },
+  {
+   "say": "make her yor",
+   "name_answer": "out: the red-haired girl\nin: Yor Forger\nfrom: Chainsaw Man",
+   "split": [
+    "yor",
+    ""
+   ],
+   "who": "yor_briar",
+   "how": "model",
+   "candidates": [
+    "yor_briar",
+    "anya_(spy_x_family)",
+    "twilight_(spy_x_family)"
+   ]
+  },
+  {
+   "say": "swap her for nanami kento",
+   "name_answer": "out: red-haired girl in formal attire\nin: Nanami Kento\nfrom: Jujutsu Kaisen",
+   "split": [
+    "nanami kento",
+    ""
+   ],
+   "who": "nanami_kento",
+   "how": "model",
+   "candidates": [
+    "nanami_kento",
+    "nanami_chiaki",
+    "nanami_(pgr)"
+   ]
+  },
+  {
+   "say": "change her into levi from aot",
+   "name_answer": "out: the red-haired girl in formal attire  \nin: Levi Ackerman  \nfrom: Attack on Titan",
+   "split": [
+    "levi",
+    "aot"
+   ],
+   "who": "levi_(shingeki_no_kyojin)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "levi_(shingeki_no_kyojin)"
+   ]
+  },
+  {
+   "say": "replace makima with zero two from franxx",
+   "name_answer": "out: Makima\nin: Zero Two\nfrom: Franxx",
+   "split": [
+    "zero two",
+    "franxx"
+   ],
+   "who": "zero_two_(darling_in_the_franxx)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "zero_two_(darling_in_the_franxx)"
+   ]
+  },
+  {
+   "say": "replace her with mikasa from attack on titan",
+   "name_answer": "out: Mayla  \nin: Mikasa Ackerman  \nfrom: Attack on Titan",
+   "split": [
+    "mikasa",
+    "attack on titan"
+   ],
+   "who": "mikasa_ackerman",
+   "how": "model, in the typed series",
+   "candidates": [
+    "mikasa_ackerman",
+    "kasugano_urara_(yes!_precure_5)",
+    "mazinkaiser_(robot)"
+   ]
+  },
+  {
+   "say": "make this lucy from cyberpunk",
+   "name_answer": "out: Mayla  \nin: Lucy  \nfrom: Cyberpunk 2077",
+   "split": [
+    "from",
+    "cyberpunk"
+   ],
+   "who": "lucy_(cyberpunk)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "lucy_(cyberpunk)"
+   ]
+  },
+  {
+   "say": "swap violet for sung jinwoo",
+   "name_answer": "out: Violet Evergarden\nin: Sung Jinwoo\nfrom: The King of Fighters series",
+   "split": [
+    "sung jinwoo",
+    ""
+   ],
+   "who": "sung_jin-woo",
+   "how": "model",
+   "candidates": [
+    "sung_jin-woo",
+    "jinno_megumi",
+    "jinno_hikari"
+   ]
+  },
+  {
+   "say": "put erza scarlet here instead",
+   "name_answer": "out: Mayla  \nin: Erza Scarlet  \nfrom: Fairy Tail",
+   "split": [
+    "put erza scarlet",
+    ""
+   ],
+   "who": "erza_scarlet",
+   "how": "model",
+   "candidates": [
+    "erza_scarlet",
+    "daiwa_scarlet_(umamusume)",
+    "flandre_scarlet"
+   ]
+  },
+  {
+   "say": "change ichigo to alucard from hellsing",
+   "name_answer": "out: Ichigo Kurosaki  \nin: Alucard  \nfrom: Hellsing Ultimate",
+   "split": [
+    "alucard",
+    "hellsing"
+   ],
+   "who": "alucard_(hellsing)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "alucard_(hellsing)",
+    "girlycard",
+    "valkenhayn_r._hellsing"
+   ]
+  },
+  {
+   "say": "make him ace from one piece",
+   "name_answer": "out: Ichigo Kurosaki  \nin: Ace  \nfrom: One Piece",
+   "split": [
+    "ace",
+    "one piece"
+   ],
+   "who": "portgas_d._ace",
+   "how": "model, in the typed series",
+   "candidates": [
+    "portgas_d._ace",
+    "dace_(kancolle)",
+    "sae_(hidamari_sketch)",
+    "dracule_mihawk",
+    "sayama_chie"
+   ]
+  },
+  {
+   "say": "swap this guy with rukia",
+   "name_answer": "out: orange-haired male character\nin: Rukia Kuchiki\nfrom: Bleach",
+   "split": [
+    "rukia",
+    ""
+   ],
+   "who": "kuchiki_rukia",
+   "how": "model",
+   "candidates": [
+    "kuchiki_rukia",
+    "kuchiki_byakuya",
+    "rumia"
+   ]
+  },
+  {
+   "say": "replace him with sakura from naruto",
+   "name_answer": "out: orange-haired male character  \nin: Sakura Haruno  \nfrom: Naruto",
+   "split": [
+    "sakura",
+    "naruto"
+   ],
+   "who": "haruno_sakura",
+   "how": "model, in the typed series",
+   "candidates": [
+    "haruno_sakura",
+    "kurama_(naruto)",
+    "nara_shikamaru",
+    "hyuuga_hanabi",
+    "sarutobi_asuma",
+    "uchiha_sarada",
+    "yuuhi_kurenai"
+   ]
+  },
+  {
+   "say": "turn her into ganyu genshin",
+   "name_answer": "out: blonde-haired girl in ornate armor\nin: Ganyu\nfrom: Genshin Impact",
+   "split": [
+    "ganyu",
+    "genshin"
+   ],
+   "who": "ganyu_(genshin_impact)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "ganyu_(genshin_impact)",
+    "xianyun_(genshin_impact)",
+    "sayu_(genshin_impact)",
+    "jean_(genshin_impact)",
+    "gaming_(genshin_impact)"
+   ]
+  },
+  {
+   "say": "replace jean with sukuna jjk",
+   "name_answer": "out: Jean  \nin: Sukuna (JJK)  \nfrom: Jujutsu Kaisen",
+   "split": [
+    "sukuna",
+    "jjk"
+   ],
+   "who": "ryoumen_sukuna_(jujutsu_kaisen)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "ryoumen_sukuna_(jujutsu_kaisen)",
+    "tsukumo_yuki_(jujutsu_kaisen)"
+   ]
+  },
+  {
+   "say": "make the girl tifa",
+   "name_answer": "out: blonde-haired girl in ornate armor\nin: Tifa Lockhart\nfrom: Final Fantasy VII",
+   "split": [
+    "tifa",
+    ""
+   ],
+   "who": "tifa_lockhart",
+   "how": "model",
+   "candidates": [
+    "tifa_lockhart",
+    "tiffa_adill",
+    "latifa_fleuranza"
+   ]
+  },
+  {
+   "say": "swap her with lelouch from code geas",
+   "name_answer": "out: blonde-haired girl in ornate armor  \nin: Lelouch Lamperouge  \nfrom: Code Geass",
+   "split": [
+    "lelouch",
+    "code geas"
+   ],
+   "who": "lelouch_vi_britannia",
+   "how": "model",
+   "candidates": [
+    "lelouch_vi_britannia",
+    "rolo_lamperouge",
+    "nunnally_vi_britannia"
+   ]
+  },
+  {
+   "say": "replace dante with cloud from final fantasy 7",
+   "name_answer": "out: silver-haired man\nin: Cloud Strife\nfrom: Final Fantasy VII",
+   "split": [
+    "cloud",
+    "final fantasy 7"
+   ],
+   "who": "cloud_strife",
+   "how": "model, in the typed series",
+   "candidates": [
+    "cloud_strife",
+    "cloud_of_darkness",
+    "aymeric_de_borel",
+    "cid_highwind"
+   ]
+  },
+  {
+   "say": "make him jinx from league of legends",
+   "name_answer": "out: silver-haired man in white shirt\nin: Jinx\nfrom: League of Legends",
+   "split": [
+    "jinx",
+    "league of legends"
+   ],
+   "who": "jinx_(league_of_legends)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "jinx_(league_of_legends)",
+    "arcane_jinx",
+    "star_guardian_jinx",
+    "jhin"
+   ]
+  },
+  {
+   "say": "i want geralt from the witcher instead of him",
+   "name_answer": "out: silver-haired man in white shirt\nin: Geralt of Rivia\nfrom: The Witcher",
+   "split": [
+    "geralt",
+    "the witcher"
+   ],
+   "who": "geralt_of_rivia",
+   "how": "model, in the typed series",
+   "candidates": [
+    "geralt_of_rivia",
+    "erica_hartmann",
+    "gertrud_barkhorn",
+    "gundula_rall"
+   ]
+  },
+  {
+   "say": "change the man to lucy from fairy tail",
+   "name_answer": "out: the man with silver hair\nin: Lucy Heartfilia\nfrom: Fairy Tail",
+   "split": [
+    "lucy",
+    "fairy tail"
+   ],
+   "who": "lucy_heartfilia",
+   "how": "model, in the typed series",
+   "candidates": [
+    "lucy_heartfilia"
+   ]
+  },
+  {
+   "say": "make her power",
+   "name_answer": "out: silver-haired girl with black floral headband  \nin: Yor Forger  \nfrom: The Promised Neverland",
+   "split": [
+    "power",
+    ""
+   ],
+   "who": "power_(chainsaw_man)",
+   "how": "typed words",
+   "candidates": [
+    "power_(chainsaw_man)",
+    "power_girl",
+    "powder_(arcane)"
+   ]
+  },
+  {
+   "say": "replace 2b with mai sakurajima",
+   "name_answer": "out: 2b\nin: mai sakurajima\nfrom: neptunia universe",
+   "split": [
+    "mai sakurajima",
+    ""
+   ],
+   "who": "sakurajima_mai",
+   "how": "model",
+   "candidates": [
+    "sakurajima_mai",
+    "sakuragi_mai",
+    "yoshimura_thi_mai"
+   ]
+  },
+  {
+   "say": "swap the girl for shanks",
+   "name_answer": "out: the girl with silver hair and black attire\nin: Shanks\nfrom: One Piece",
+   "split": [
+    "shanks",
+    ""
+   ],
+   "who": "shanks_(one_piece)",
+   "how": "model",
+   "candidates": [
+    "shanks_(one_piece)",
+    "sans_(undertale)",
+    "hans_christian_andersen_(fate)"
+   ]
+  },
+  {
+   "say": "change her into rem from rezero",
+   "name_answer": "out: silver-haired girl with black floral headband  \nin: Rem  \nfrom: Re:Zero − Starting Life in Another World",
+   "split": [
+    "rem",
+    "rezero"
+   ],
+   "who": "rem_(re:zero)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "rem_(re:zero)",
+    "louise_francoise_le_blanc_de_la_valliere",
+    "sola-ui_nuada-re_sophia-ri",
+    "ram_(re:zero)",
+    "julius_juukulius"
+   ]
+  },
+  {
+   "say": "replace zhongli with aizawa from my hero academia",
+   "name_answer": "out: Zhongli  \nin: Aizawa  \nfrom: My Hero Academia",
+   "split": [
+    "aizawa",
+    "my hero academia"
+   ],
+   "who": "aizawa_shota",
+   "how": "model, in the typed series",
+   "candidates": [
+    "aizawa_shota"
+   ]
+  },
+  {
+   "say": "make him hu tao",
+   "name_answer": "out: the character in the image\nin: Hu Tao\nfrom: Genshin Impact",
+   "split": [
+    "hu tao",
+    ""
+   ],
+   "who": "hu_tao_(genshin_impact)",
+   "how": "model",
+   "candidates": [
+    "hu_tao_(genshin_impact)",
+    "tao_blu_(splatoon)",
+    "lin_hu_(nekojishi)"
+   ]
+  },
+  {
+   "say": "turn this guy into light from death note",
+   "name_answer": "out: the young man in black armor\nin: Light Yagami\nfrom: Death Note",
+   "split": [
+    "light",
+    "death note"
+   ],
+   "who": "yagami_light",
+   "how": "model, in the typed series",
+   "candidates": [
+    "yagami_light"
+   ]
+  },
+  {
+   "say": "swap him for kafka from honkai star rail",
+   "name_answer": "out: the young man in black armor\nin: Kafka\nfrom: Honkai: Star Rail",
+   "split": [
+    "kafka",
+    "honkai star rail"
+   ],
+   "who": "kafka_(honkai:_star_rail)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "kafka_(honkai:_star_rail)"
+   ]
+  },
+  {
+   "say": "replace the guy with sebastian from black butler",
+   "name_answer": "out: the standing man\nin: Sebastian Michaelis\nfrom: Black Butler",
+   "split": [
+    "sebastian",
+    "black butler"
+   ],
+   "who": "sebastian_michaelis",
+   "how": "model, in the typed series",
+   "candidates": [
+    "sebastian_michaelis"
+   ]
+  },
+  {
+   "say": "make the wolf girl nico robin",
+   "name_answer": "out: the silver-haired man\nin: Nico Robin\nfrom: One Piece",
+   "split": [
+    "girl nico robin",
+    ""
+   ],
+   "who": "nico_robin",
+   "how": "model",
+   "candidates": [
+    "nico_robin",
+    "robin_hood_(fate)",
+    "robin_(honkai:_star_rail)"
+   ]
+  },
+  {
+   "say": "swap lawrence with sasuke",
+   "name_answer": "out: Lawrence\nin: Sasuke Uchiha\nfrom: Naruto",
+   "split": [
+    "sasuke",
+    ""
+   ],
+   "who": "uchiha_sasuke",
+   "how": "model",
+   "candidates": [
+    "uchiha_sasuke",
+    "uchiha_sarada",
+    "uchiha_itachi"
+   ]
+  },
+  {
+   "say": "change the man behind her to howl from howls moving castle",
+   "name_answer": "out: the man behind her\nin: Howl\nfrom: Howl's Moving Castle",
+   "split": [
+    "howl",
+    "howls moving castle"
+   ],
+   "who": "howl_(howl_no_ugoku_shiro)",
+   "how": "model",
+   "candidates": [
+    "howl_(howl_no_ugoku_shiro)",
+    "jack_howl"
+   ]
+  },
+  {
+   "say": "replace the girl with hinata from naruto",
+   "name_answer": "out: the blonde girl in the pink dress\nin: Hinata Hyuga\nfrom: Naruto",
+   "split": [
+    "hinata",
+    "naruto"
+   ],
+   "who": "hyuuga_hinata",
+   "how": "model, in the typed series",
+   "candidates": [
+    "hyuuga_hinata",
+    "hyuuga_hanabi",
+    "hyuuga_neji",
+    "hatake_kakashi",
+    "namikaze_minato",
+    "nara_shikamaru"
+   ]
+  },
+  {
+   "say": "make ed vegeta",
+   "name_answer": "out: the taller figure\nin: Vegeta\nfrom: Dragon Ball",
+   "split": [
+    "make ed vegeta",
+    ""
+   ],
+   "who": "vegeta",
+   "how": "model",
+   "candidates": [
+    "vegeta",
+    "majin_vegeta",
+    "gogeta"
+   ]
+  },
+  {
+   "say": "make him kakashi from naruto",
+   "name_answer": "in: Kakashi Hatake  \nfrom: Naruto",
+   "split": [
+    "kakashi",
+    "naruto"
+   ],
+   "who": "hatake_kakashi",
+   "how": "model, in the typed series",
+   "candidates": [
+    "hatake_kakashi",
+    "kakei_sumire",
+    "sasori_(naruto)",
+    "yakushi_kabuto",
+    "kawaki_(boruto)",
+    "deidara_(naruto)"
+   ]
+  },
+  {
+   "say": "replace her with yor from spy family",
+   "name_answer": "in: Yor From The Spy Family  \nfrom: Spy x Family",
+   "split": [
+    "yor",
+    "spy family"
+   ],
+   "who": "yor_briar",
+   "how": "model, in the typed series",
+   "candidates": [
+    "yor_briar",
+    "yuri_briar"
+   ]
+  },
+  {
+   "say": "make her nobara from jjk",
+   "name_answer": "in: Nobara Kugisaki  \nfrom: Jujutsu Kaisen",
+   "split": [
+    "nobara",
+    "jjk"
+   ],
+   "who": "kugisaki_nobara",
+   "how": "model, in the typed series",
+   "candidates": [
+    "kugisaki_nobara"
+   ]
+  },
+  {
+   "say": "swap him for zoro one piece",
+   "name_answer": "in: Roronoa Zoro  \nfrom: One Piece",
+   "split": [
+    "zoro",
+    "one piece"
+   ],
+   "who": "roronoa_zoro",
+   "how": "model, in the typed series",
+   "candidates": [
+    "roronoa_zoro",
+    "furudo_erika",
+    "rokurou_rangetsu",
+    "michinoku_komaro",
+    "izou_(one_piece)"
+   ]
+  },
+  {
+   "say": "replace him with gojo from jjk",
+   "name_answer": "in: Satoru Gojo  \nfrom: Jujutsu Kaisen",
+   "split": [
+    "gojo",
+    "jjk"
+   ],
+   "who": "gojou_satoru",
+   "how": "model, in the typed series",
+   "candidates": [
+    "gojou_satoru"
+   ]
+  },
+  {
+   "say": "make her asuka from evangelion",
+   "name_answer": "in: Asuka Langley Soryu  \nfrom: Neon Genesis Evangelion",
+   "split": [
+    "asuka",
+    "evangelion"
+   ],
+   "who": "souryuu_asuka_langley",
+   "how": "model, in the typed series",
+   "candidates": [
+    "souryuu_asuka_langley",
+    "akagi_ritsuko",
+    "katsuragi_misato"
+   ]
+  },
+  {
+   "say": "make him levi from aot",
+   "name_answer": "in: Levi Ackerman  \nfrom: Attack on Titan",
+   "split": [
+    "levi",
+    "aot"
+   ],
+   "who": "levi_(shingeki_no_kyojin)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "levi_(shingeki_no_kyojin)"
+   ]
+  },
+  {
+   "say": "replace with frieren",
+   "name_answer": "in: Frieren  \nfrom: The Promised Neverland",
+   "split": [
+    "frieren",
+    ""
+   ],
+   "who": "frieren",
+   "how": "model",
+   "candidates": [
+    "frieren",
+    "ubel_(sousou_no_frieren)",
+    "methode_(sousou_no_frieren)"
+   ]
+  },
+  {
+   "say": "change to geralt from the witcher",
+   "name_answer": "in: Geralt of Rivia  \nfrom: The Witcher series by Andrzej Sapkowski",
+   "split": [
+    "geralt",
+    "the witcher"
+   ],
+   "who": "geralt_of_rivia",
+   "how": "model, in the typed series",
+   "candidates": [
+    "geralt_of_rivia",
+    "erica_hartmann",
+    "gertrud_barkhorn",
+    "gundula_rall"
+   ]
+  },
+  {
+   "say": "make this one makima from csm",
+   "name_answer": "in: Makima\nfrom: Chainsaw Man",
+   "split": [
+    "makima",
+    "csm"
+   ],
+   "who": "makima_(chainsaw_man)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "makima_(chainsaw_man)",
+    "hayakawa_aki",
+    "mitaka_asa",
+    "mikejima_madara",
+    "ouzuka_mai"
+   ]
+  },
+  {
+   "say": "i want leon from resident evil here",
+   "name_answer": "in: Leon S. Kennedy  \nfrom: Resident Evil",
+   "split": [
+    "leon",
+    "resident evil"
+   ],
+   "who": "leon_s._kennedy",
+   "how": "model, in the typed series",
+   "candidates": [
+    "leon_s._kennedy"
+   ]
+  },
+  {
+   "say": "swap her for 2b from nier automata",
+   "name_answer": "in: 2B\nfrom: Nier: Automata",
+   "split": [
+    "2b",
+    "nier automata"
+   ],
+   "who": "2b_(nier:automata)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "2b_(nier:automata)",
+    "a2_(nier:automata)",
+    "2p_(nier:automata)"
+   ]
+  },
+  {
+   "say": "make her violet evergarden",
+   "name_answer": "in: Violet Evergarden  \nfrom: The Melancholy of Haruhi Suzumiya (though she is not from this series; correction: she is from \"Violet Evergarden\" — a manga/anime by Kōji Kondō)",
+   "split": [
+    "violet evergarden",
+    ""
+   ],
+   "who": "violet_evergarden",
+   "how": "model",
+   "candidates": [
+    "violet_evergarden",
+    "violet_(closers)",
+    "violet_(ac8231)"
+   ]
+  },
+  {
+   "say": "replace saber with guts from berserk",
+   "name_answer": "in: Guts\nfrom: Berserk",
+   "split": [
+    "guts",
+    "berserk"
+   ],
+   "who": "guts_(berserk)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "guts_(berserk)"
+   ]
+  },
+  {
+   "say": "make him nami from one piece",
+   "name_answer": "in: Nami  \nfrom: One Piece",
+   "split": [
+    "nami",
+    "one piece"
+   ],
+   "who": "nami_(one_piece)",
+   "how": "model, in the typed series",
+   "candidates": [
+    "nami_(one_piece)",
+    "chouno_ami",
+    "amamiya_manami",
+    "uranami_(kancolle)",
+    "onitsuka_natsumi"
+   ]
+  },
+  {
+   "say": "replace him with itachi from naruto",
+   "name_answer": "in: Itachi Uchiha\nfrom: Naruto",
+   "split": [
+    "itachi",
+    "naruto"
+   ],
+   "who": "uchiha_itachi",
+   "how": "model, in the typed series",
+   "candidates": [
+    "uchiha_itachi",
+    "uchiha_sasuke",
+    "uchiha_sarada",
+    "uchiha_obito",
+    "uchiha_madara",
+    "mitarashi_anko",
+    "akimichi_chouchou"
+   ]
+  },
+  {
+   "say": "turn her into lelouch code geass",
+   "name_answer": "in: Lelouch vi Britannia  \nfrom: Code Geass: Lelouch of the Rebellion",
+   "split": [
+    "lelouch",
+    "code geass"
+   ],
+   "who": "lelouch_vi_britannia",
+   "how": "model, in the typed series",
+   "candidates": [
+    "lelouch_vi_britannia",
+    "luluko",
+    "nunnally_vi_britannia",
+    "euphemia_li_britannia",
+    "cornelia_li_britannia",
+    "cecile_croomy",
+    "lancelot_(code_geass)"
+   ]
+  },
+  {
+   "say": "make her zero two",
+   "name_answer": "in: Zero Two\nfrom: Code Geass",
+   "split": [
+    "zero two",
+    ""
+   ],
+   "who": "zero_two_(darling_in_the_franxx)",
+   "how": "model",
+   "candidates": [
+    "zero_two_(darling_in_the_franxx)",
+    "zero_(code_geass)",
+    "zero_two_(kirby)"
+   ]
+  },
+  {
+   "say": "replace her with hatsune miku",
+   "name_answer": "",
+   "split": [
+    "hatsune miku",
+    ""
+   ],
+   "who": "hatsune_miku",
+   "how": "typed words",
+   "candidates": [
+    "hatsune_miku",
+    "hatsune_mikuo",
+    "zatsune_miku"
+   ]
+  },
+  {
+   "say": "replace her with ganyu",
+   "name_answer": "",
+   "split": [
+    "ganyu",
+    ""
+   ],
+   "who": "ganyu_(genshin_impact)",
+   "how": "typed words",
+   "candidates": [
+    "ganyu_(genshin_impact)",
+    "hanyuu",
+    "sanyu_(ry_thae)"
+   ]
+  },
+  {
+   "say": "replace her with elysia",
+   "name_answer": "",
+   "split": [
+    "elysia",
+    ""
+   ],
+   "who": "elysia_(honkai_impact)",
+   "how": "typed words",
+   "candidates": [
+    "elysia_(honkai_impact)",
+    "elf_elysia",
+    "elysia_de_lute_ima"
+   ]
+  },
+  {
+   "say": "replace her with daiyousei",
+   "name_answer": "",
+   "split": [
+    "daiyousei",
+    ""
+   ],
+   "who": "daiyousei",
+   "how": "typed words",
+   "candidates": [
+    "daiyousei"
+   ]
+  },
+  {
+   "say": "replace her with mona",
+   "name_answer": "",
+   "split": [
+    "mona",
+    ""
+   ],
+   "who": "mona_(genshin_impact)",
+   "how": "typed words",
+   "candidates": [
+    "mona_(genshin_impact)",
+    "moona_hoshinova",
+    "mona_(warioware)"
+   ]
+  },
+  {
+   "say": "replace her with matoi ryuuko",
+   "name_answer": "",
+   "split": [
+    "matoi ryuuko",
+    ""
+   ],
+   "who": "matoi_ryuuko",
+   "how": "typed words",
+   "candidates": [
+    "matoi_ryuuko",
+    "matoi_(pso2)",
+    "ryuujou_(kancolle)"
+   ]
+  },
+  {
+   "say": "replace her with aru",
+   "name_answer": "",
+   "split": [
+    "aru",
+    ""
+   ],
+   "who": "aru_(blue_archive)",
+   "how": "typed words",
+   "candidates": [
+    "aru_(blue_archive)",
+    "honshou_aru",
+    "otori_tan"
+   ]
+  },
+  {
+   "say": "replace her with ushio",
+   "name_answer": "",
+   "split": [
+    "ushio",
+    ""
+   ],
+   "who": "ushio_(kancolle)",
+   "how": "typed words",
+   "candidates": [
+    "ushio_(kancolle)",
+    "okazaki_ushio",
+    "kofune_ushio"
+   ]
+  },
+  {
+   "say": "replace her with hk416",
+   "name_answer": "",
+   "split": [
+    "hk416",
+    ""
+   ],
+   "who": "hk416_(girls'_frontline)",
+   "how": "typed words",
+   "candidates": [
+    "hk416_(girls'_frontline)"
+   ]
+  },
+  {
+   "say": "replace her with rensouhou-chan",
+   "name_answer": "",
+   "split": [
+    "rensouhou-chan",
+    ""
+   ],
+   "who": "rensouhou-chan",
+   "how": "typed words",
+   "candidates": [
+    "rensouhou-chan",
+    "curren_chan_(umamusume)",
+    "ranma-chan"
+   ]
+  },
+  {
+   "say": "replace her with hifumi",
+   "name_answer": "",
+   "split": [
+    "hifumi",
+    ""
+   ],
+   "who": "hifumi_(blue_archive)",
+   "how": "typed words",
+   "candidates": [
+    "hifumi_(blue_archive)",
+    "takimoto_hifumi",
+    "tougou_hifumi"
+   ]
+  },
+  {
+   "say": "replace her with hakui koyori",
+   "name_answer": "",
+   "split": [
+    "hakui koyori",
+    ""
+   ],
+   "who": "hakui_koyori",
+   "how": "typed words",
+   "candidates": [
+    "hakui_koyori",
+    "hakurei_reimu",
+    "tanemura_koyori"
+   ]
+  },
+  {
+   "say": "replace her with kuroki tomoko",
+   "name_answer": "",
+   "split": [
+    "kuroki tomoko",
+    ""
+   ],
+   "who": "kuroki_tomoko",
+   "how": "typed words",
+   "candidates": [
+    "kuroki_tomoko",
+    "fujiwara_no_mokou",
+    "hoshina_tomoko"
+   ]
+  },
+  {
+   "say": "replace her with holo",
+   "name_answer": "",
+   "split": [
+    "holo",
+    ""
+   ],
+   "who": "holo",
+   "how": "typed words",
+   "candidates": [
+    "holo",
+    "hollow_knight_(character)",
+    "hollow_ichigo"
+   ]
+  },
+  {
+   "say": "replace her with mudrock",
+   "name_answer": "",
+   "split": [
+    "mudrock",
+    ""
+   ],
+   "who": "mudrock_(arknights)",
+   "how": "typed words",
+   "candidates": [
+    "mudrock_(arknights)"
+   ]
+  },
+  {
+   "say": "replace her with serika",
+   "name_answer": "",
+   "split": [
+    "serika",
+    ""
+   ],
+   "who": "serika_(blue_archive)",
+   "how": "typed words",
+   "candidates": [
+    "serika_(blue_archive)",
+    "serika_(swimsuit)_(blue_archive)",
+    "hakozaki_serika"
+   ]
+  },
+  {
+   "say": "replace her with kokkoro",
+   "name_answer": "",
+   "split": [
+    "kokkoro",
+    ""
+   ],
+   "who": "kokkoro_(princess_connect!)",
+   "how": "typed words",
+   "candidates": [
+    "kokkoro_(princess_connect!)",
+    "hata_no_kokoro",
+    "amamiya_kokoro"
+   ]
+  },
+  {
+   "say": "replace her with ram",
+   "name_answer": "",
+   "split": [
+    "ram",
+    ""
+   ],
+   "who": "ram_(re:zero)",
+   "how": "typed words",
+   "candidates": [
+    "ram_(re:zero)",
+    "ram_(neptunia)",
+    "white_sister_ram"
+   ]
+  },
+  {
+   "say": "replace her with harukawa maki",
+   "name_answer": "",
+   "split": [
+    "harukawa maki",
+    ""
+   ],
+   "who": "harukawa_maki",
+   "how": "typed words",
+   "candidates": [
+    "harukawa_maki",
+    "nishikino_maki",
+    "maki_(blue_archive)"
+   ]
+  },
+  {
+   "say": "replace her with vegeta",
+   "name_answer": "",
+   "split": [
+    "vegeta",
+    ""
+   ],
+   "who": "vegeta",
+   "how": "typed words",
+   "candidates": [
+    "vegeta",
+    "majin_vegeta",
+    "gogeta"
+   ]
+  },
+  {
+   "say": "replace her with tachibana sherry",
+   "name_answer": "",
+   "split": [
+    "tachibana sherry",
+    ""
+   ],
+   "who": "tachibana_sherry",
+   "how": "typed words",
+   "candidates": [
+    "tachibana_sherry",
+    "tachibana_arisu",
+    "tachibana_kanade"
+   ]
+  },
+  {
+   "say": "replace her with sameko saba",
+   "name_answer": "",
+   "split": [
+    "sameko saba",
+    ""
+   ],
+   "who": "sameko_saba",
+   "how": "typed words",
+   "candidates": [
+    "sameko_saba",
+    "asaba_harumasa",
+    "momoi_(blue_archive)"
+   ]
+  },
+  {
+   "say": "replace her with akane",
+   "name_answer": "",
+   "split": [
+    "akane",
+    ""
+   ],
+   "who": "akane_(blue_archive)",
+   "how": "typed words",
+   "candidates": [
+    "akane_(blue_archive)",
+    "tendou_akane",
+    "kotonoha_akane"
+   ]
+  },
+  {
+   "say": "replace her with kamishiro rui",
+   "name_answer": "",
+   "split": [
+    "kamishiro rui",
+    ""
+   ],
+   "who": "kamishiro_rui",
+   "how": "typed words",
+   "candidates": [
+    "kamishiro_rui",
+    "rui_(dream_c_club)",
+    "rui_(kimetsu_no_yaiba)"
+   ]
+  },
+  {
+   "say": "replace her with elegg",
+   "name_answer": "",
+   "split": [
+    "elegg",
+    ""
+   ],
+   "who": "elegg_(nikke)",
+   "how": "typed words",
+   "candidates": [
+    "elegg_(nikke)"
+   ]
+  },
+  {
+   "say": "replace her with ryu",
+   "name_answer": "",
+   "split": [
+    "ryu",
+    ""
+   ],
+   "who": "ryu_(street_fighter)",
+   "how": "typed words",
+   "candidates": [
+    "ryu_(street_fighter)",
+    "ryu_(breath_of_fire_v)",
+    "ryu_lion"
+   ]
+  },
+  {
+   "say": "replace her with terra branford",
+   "name_answer": "",
+   "split": [
+    "terra branford",
+    ""
+   ],
+   "who": "terra_branford",
+   "how": "typed words",
+   "candidates": [
+    "terra_branford",
+    "terra_(kingdom_hearts)",
+    "timerra_(fire_emblem)"
+   ]
+  },
+  {
+   "say": "replace her with himmel",
+   "name_answer": "",
+   "split": [
+    "himmel",
+    ""
+   ],
+   "who": "himmel_(sousou_no_frieren)",
+   "how": "typed words",
+   "candidates": [
+    "himmel_(sousou_no_frieren)",
+    "anyoji_hime",
+    "meika_hime"
+   ]
+  },
+  {
+   "say": "replace her with snivy",
+   "name_answer": "",
+   "split": [
+    "snivy",
+    ""
+   ],
+   "who": "snivy",
+   "how": "typed words",
+   "candidates": [
+    "snivy"
+   ]
+  },
+  {
+   "say": "replace her with moona hoshinova",
+   "name_answer": "",
+   "split": [
+    "moona hoshinova",
+    ""
+   ],
+   "who": "moona_hoshinova",
+   "how": "typed words",
+   "candidates": [
+    "moona_hoshinova",
+    "mona_(genshin_impact)",
+    "hoshino_(blue_archive)"
+   ]
+  },
+  {
+   "say": "replace her with virtuosa",
+   "name_answer": "",
+   "split": [
+    "virtuosa",
+    ""
+   ],
+   "who": "virtuosa_(arknights)",
+   "how": "typed words",
+   "candidates": [
+    "virtuosa_(arknights)",
+    "dogmatika_ecclesia_the_virtuous"
+   ]
+  },
+  {
+   "say": "replace her with katsuragi misato",
+   "name_answer": "",
+   "split": [
+    "katsuragi misato",
+    ""
+   ],
+   "who": "katsuragi_misato",
+   "how": "typed words",
+   "candidates": [
+    "katsuragi_misato",
+    "katsuragi_(kancolle)",
+    "katsuragi_(senran_kagura)"
+   ]
+  },
+  {
+   "say": "replace her with kris",
+   "name_answer": "",
+   "split": [
+    "kris",
+    ""
+   ],
+   "who": "kris_(deltarune)",
+   "how": "typed words",
+   "candidates": [
+    "kris_(deltarune)",
+    "kris_(dark_world)_(deltarune)",
+    "kris_(pokemon)"
+   ]
+  },
+  {
+   "say": "replace her with matsuno karamatsu",
+   "name_answer": "",
+   "split": [
+    "matsuno karamatsu",
+    ""
+   ],
+   "who": "matsuno_karamatsu",
+   "how": "typed words",
+   "candidates": [
+    "matsuno_karamatsu",
+    "matsuno_osomatsu",
+    "matsuno_ichimatsu"
+   ]
+  },
+  {
+   "say": "replace her with moriya suwako",
+   "name_answer": "",
+   "split": [
+    "moriya suwako",
+    ""
+   ],
+   "who": "moriya_suwako",
+   "how": "typed words",
+   "candidates": [
+    "moriya_suwako",
+    "midoriya_izuku",
+    "mori_calliope"
+   ]
+  },
+  {
+   "say": "replace her with trainer",
+   "name_answer": "",
+   "split": [
+    "trainer",
+    ""
+   ],
+   "who": "trainer_(umamusume)",
+   "how": "typed words",
+   "candidates": [
+    "trainer_(umamusume)",
+    "wii_fit_trainer_(female)",
+    "ace_trainer_(pokemon)"
+   ]
+  },
+  {
+   "say": "replace her with nekomata okayu",
+   "name_answer": "",
+   "split": [
+    "nekomata okayu",
+    ""
+   ],
+   "who": "nekomata_okayu",
+   "how": "typed words",
+   "candidates": [
+    "nekomata_okayu",
+    "chen",
+    "nekomiya_mana"
+   ]
+  },
+  {
+   "say": "replace her with shanghai doll",
+   "name_answer": "",
+   "split": [
+    "shanghai doll",
+    ""
+   ],
+   "who": "shanghai_doll",
+   "how": "typed words",
+   "candidates": [
+    "shanghai_doll",
+    "hourai_doll",
+    "plain_doll"
+   ]
+  },
+  {
+   "say": "replace her with toramaru shou",
+   "name_answer": "",
+   "split": [
+    "toramaru shou",
+    ""
+   ],
+   "who": "toramaru_shou",
+   "how": "typed words",
+   "candidates": [
+    "toramaru_shou",
+    "hoshirube_sho",
+    "genocider_sho"
+   ]
+  },
+  {
+   "say": "replace her with oozora subaru",
+   "name_answer": "",
+   "split": [
+    "oozora subaru",
+    ""
+   ],
+   "who": "oozora_subaru",
+   "how": "typed words",
+   "candidates": [
+    "oozora_subaru",
+    "natsuki_subaru",
+    "awa_subaru"
+   ]
+  },
+  {
+   "say": "replace her with lappland",
+   "name_answer": "",
+   "split": [
+    "lappland",
+    ""
+   ],
+   "who": "lappland_(arknights)",
+   "how": "typed words",
+   "candidates": [
+    "lappland_(arknights)"
+   ]
+  },
+  {
+   "say": "replace her with tsukino usagi",
+   "name_answer": "",
+   "split": [
+    "tsukino usagi",
+    ""
+   ],
+   "who": "tsukino_usagi",
+   "how": "typed words",
+   "candidates": [
+    "tsukino_usagi",
+    "tsukino_mito",
+    "usami_renko"
+   ]
+  },
+  {
+   "say": "replace her with hieda no akyuu",
+   "name_answer": "",
+   "split": [
+    "hieda no akyuu",
+    ""
+   ],
+   "who": "hieda_no_akyuu",
+   "how": "typed words",
+   "candidates": [
+    "hieda_no_akyuu",
+    "hilda_(pokemon)",
+    "hilda_valentine_goneril"
+   ]
+  },
+  {
+   "say": "replace her with minami kotori",
+   "name_answer": "",
+   "split": [
+    "minami kotori",
+    ""
+   ],
+   "who": "minami_kotori",
+   "how": "typed words",
+   "candidates": [
+    "minami_kotori",
+    "kotori_(blue_archive)",
+    "otonashi_kotori"
+   ]
+  },
+  {
+   "say": "replace her with mari",
+   "name_answer": "",
+   "split": [
+    "mari",
+    ""
+   ],
+   "who": "mari_(blue_archive)",
+   "how": "typed words",
+   "candidates": [
+    "mari_(blue_archive)",
+    "mari_(omori)",
+    "ohara_mari"
+   ]
+  },
+  {
+   "say": "replace her with minase iori",
+   "name_answer": "",
+   "split": [
+    "minase iori",
+    ""
+   ],
+   "who": "minase_iori",
+   "how": "typed words",
+   "candidates": [
+    "minase_iori",
+    "minase_inori",
+    "iori_(blue_archive)"
+   ]
+  },
+  {
+   "say": "replace her with ganaha hibiki",
+   "name_answer": "",
+   "split": [
+    "ganaha hibiki",
+    ""
+   ],
+   "who": "ganaha_hibiki",
+   "how": "typed words",
+   "candidates": [
+    "ganaha_hibiki",
+    "hibiki_(kancolle)",
+    "hibiki_(blue_archive)"
+   ]
+  },
+  {
+   "say": "replace her with gentildonna",
+   "name_answer": "",
+   "split": [
+    "gentildonna",
+    ""
+   ],
+   "who": "gentildonna_(umamusume)",
+   "how": "typed words",
+   "candidates": [
+    "gentildonna_(umamusume)",
+    "gentildonna_(regina_dei_fiori)_(umamusume)"
+   ]
+  },
+  {
+   "say": "replace her with ootori emu",
+   "name_answer": "",
+   "split": [
+    "ootori emu",
+    ""
+   ],
+   "who": "ootori_emu",
+   "how": "typed words",
+   "candidates": [
+    "ootori_emu",
+    "minami_kotori",
+    "omori_(omori)"
+   ]
+  },
+  {
+   "say": "replace her with yorigami jo'on",
+   "name_answer": "",
+   "split": [
+    "yorigami jo'on",
+    ""
+   ],
+   "who": "yorigami_jo'on",
+   "how": "typed words",
+   "candidates": [
+    "yorigami_jo'on",
+    "yorigami_shion",
+    "silence_suzuka_(umamusume)"
+   ]
+  },
+  {
+   "say": "replace her with nakano yotsuba",
+   "name_answer": "",
+   "split": [
+    "nakano yotsuba",
+    ""
+   ],
+   "who": "nakano_yotsuba",
+   "how": "typed words",
+   "candidates": [
+    "nakano_yotsuba",
+    "nakano_azusa",
+    "nakano_nino"
+   ]
+  },
+  {
+   "say": "replace her with shadow the hedgehog",
+   "name_answer": "",
+   "split": [
+    "shadow the hedgehog",
+    ""
+   ],
+   "who": "shadow_the_hedgehog",
+   "how": "typed words",
+   "candidates": [
+    "shadow_the_hedgehog",
+    "super_shadow",
+    "sonic_the_hedgehog"
+   ]
+  },
+  {
+   "say": "replace her with florian",
+   "name_answer": "",
+   "split": [
+    "florian",
+    ""
+   ],
+   "who": "florian_(pokemon)",
+   "how": "typed words",
+   "candidates": [
+    "florian_(pokemon)",
+    "florian_brand",
+    "amitie_florian"
+   ]
+  },
+  {
+   "say": "replace her with sora harewataru",
+   "name_answer": "",
+   "split": [
+    "sora harewataru",
+    ""
+   ],
+   "who": "sora_harewataru",
+   "how": "typed words",
+   "candidates": [
+    "sora_harewataru",
+    "sora_(kingdom_hearts)",
+    "sora_(blue_archive)"
+   ]
+  },
+  {
+   "say": "replace her with narita brian",
+   "name_answer": "",
+   "split": [
+    "narita brian",
+    ""
+   ],
+   "who": "narita_brian_(umamusume)",
+   "how": "typed words",
+   "candidates": [
+    "narita_brian_(umamusume)",
+    "narita_taishin_(umamusume)",
+    "narita_top_road_(umamusume)"
+   ]
+  },
+  {
+   "say": "replace her with emiya kiritsugu",
+   "name_answer": "",
+   "split": [
+    "emiya kiritsugu",
+    ""
+   ],
+   "who": "emiya_kiritsugu",
+   "how": "typed words",
+   "candidates": [
+    "emiya_kiritsugu",
+    "emiya_shirou",
+    "amiya_(arknights)"
+   ]
+  },
+  {
+   "say": "replace her with navia",
+   "name_answer": "",
+   "split": [
+    "navia",
+    ""
+   ],
+   "who": "navia_(genshin_impact)",
+   "how": "typed words",
+   "candidates": [
+    "navia_(genshin_impact)",
+    "navi",
+    "milim_nava"
+   ]
+  },
+  {
+   "say": "replace her with elizabeth rose bloodflame",
+   "name_answer": "",
+   "split": [
+    "elizabeth rose bloodflame",
+    ""
+   ],
+   "who": "elizabeth_rose_bloodflame",
+   "how": "typed words",
+   "candidates": [
+    "elizabeth_rose_bloodflame",
+    "ruby_rose",
+    "amy_rose"
+   ]
+  },
+  {
+   "say": "replace her with shiver",
+   "name_answer": "",
+   "split": [
+    "shiver",
+    ""
+   ],
+   "who": "shiver_(splatoon)",
+   "how": "typed words",
+   "candidates": [
+    "shiver_(splatoon)",
+    "silver_(pokemon)",
+    "silver_wolf_(honkai:_star_rail)"
+   ]
+  },
+  {
+   "say": "replace her with fuji kiseki",
+   "name_answer": "",
+   "split": [
+    "fuji kiseki",
+    ""
+   ],
+   "who": "fuji_kiseki_(umamusume)",
+   "how": "typed words",
+   "candidates": [
+    "fuji_kiseki_(umamusume)",
+    "kisaki_(blue_archive)",
+    "kiseki_(umamusume)"
+   ]
+  },
+  {
+   "say": "replace her with kamikaze",
+   "name_answer": "",
+   "split": [
+    "kamikaze",
+    ""
+   ],
+   "who": "kamikaze_(kancolle)",
+   "how": "typed words",
+   "candidates": [
+    "kamikaze_(kancolle)",
+    "matsukaze_(kancolle)",
+    "umikaze_(kancolle)"
+   ]
+  },
+  {
+   "say": "replace her with justice task force member",
+   "name_answer": "",
+   "split": [
+    "justice task force member",
+    ""
+   ],
+   "who": "justice_task_force_member_(blue_archive)",
+   "how": "typed words",
+   "candidates": [
+    "justice_task_force_member_(blue_archive)",
+    "hasumi_(blue_archive)",
+    "ichika_(blue_archive)"
+   ]
+  },
+  {
+   "say": "replace her with flins",
+   "name_answer": "",
+   "split": [
+    "flins",
+    ""
+   ],
+   "who": "flins_(genshin_impact)",
+   "how": "typed words",
+   "candidates": [
+    "flins_(genshin_impact)",
+    "falin_touden_(tallman)",
+    "falinks"
+   ]
+  },
+  {
+   "say": "replace her with otonose kanade",
+   "name_answer": "",
+   "split": [
+    "otonose kanade",
+    ""
+   ],
+   "who": "otonose_kanade",
+   "how": "typed words",
+   "candidates": [
+    "otonose_kanade",
+    "yoisaki_kanade",
+    "hayami_kanade"
+   ]
+  },
+  {
+   "say": "replace her with fubuki",
+   "name_answer": "",
+   "split": [
+    "fubuki",
+    ""
+   ],
+   "who": "fubuki_(kancolle)",
+   "how": "typed words",
+   "candidates": [
+    "fubuki_(kancolle)",
+    "shirakami_fubuki",
+    "fubuki_(one-punch_man)"
+   ]
+  },
+  {
+   "say": "replace her with aranara",
+   "name_answer": "",
+   "split": [
+    "aranara",
+    ""
+   ],
+   "who": "aranara_(genshin_impact)",
+   "how": "typed words",
+   "candidates": [
+    "aranara_(genshin_impact)"
+   ]
+  },
+  {
+   "say": "replace her with tsubaki",
+   "name_answer": "",
+   "split": [
+    "tsubaki",
+    ""
+   ],
+   "who": "tsubaki_(blue_archive)",
+   "how": "typed words",
+   "candidates": [
+    "tsubaki_(blue_archive)",
+    "tsubaki_(kunoichi_tsubaki_no_mune_no_uchi)",
+    "tsubaki_yayoi"
+   ]
+  },
+  {
+   "say": "replace her with kagamine rin",
+   "name_answer": "",
+   "split": [
+    "kagamine rin",
+    ""
+   ],
+   "who": "kagamine_rin",
+   "how": "typed words",
+   "candidates": [
+    "kagamine_rin",
+    "kaenbyou_rin",
+    "kagamine_len"
+   ]
+  },
+  {
+   "say": "replace her with fujimaru ritsuka",
+   "name_answer": "",
+   "split": [
+    "fujimaru ritsuka",
+    ""
+   ],
+   "who": "fujimaru_ritsuka_(male)",
+   "how": "typed words",
+   "candidates": [
+    "fujimaru_ritsuka_(male)",
+    "fujimaru_ritsuka_(female)",
+    "tainaka_ritsu"
+   ]
+  },
+  {
+   "say": "replace her with kayoko",
+   "name_answer": "",
+   "split": [
+    "kayoko",
+    ""
+   ],
+   "who": "kayoko_(blue_archive)",
+   "how": "typed words",
+   "candidates": [
+    "kayoko_(blue_archive)",
+    "sakura_kyoko",
+    "kasodani_kyouko"
+   ]
+  },
+  {
+   "say": "replace her with hoshiguma yuugi",
+   "name_answer": "",
+   "split": [
+    "hoshiguma yuugi",
+    ""
+   ],
+   "who": "hoshiguma_yuugi",
+   "how": "typed words",
+   "candidates": [
+    "hoshiguma_yuugi",
+    "hoshiguma_(arknights)",
+    "muto_yugi"
+   ]
+  },
+  {
+   "say": "replace her with tamamo no mae",
+   "name_answer": "",
+   "split": [
+    "tamamo no mae",
+    ""
+   ],
+   "who": "tamamo_no_mae_(fate)",
+   "how": "typed words",
+   "candidates": [
+    "tamamo_no_mae_(fate)",
+    "tamamo_no_mae_(swimsuit_lancer)_(fate)",
+    "tamamo_jk_(fate)"
+   ]
+  },
+  {
+   "say": "replace her with houshou",
+   "name_answer": "",
+   "split": [
+    "houshou",
+    ""
+   ],
+   "who": "houshou_(kancolle)",
+   "how": "typed words",
+   "candidates": [
+    "houshou_(kancolle)",
+    "houshou_marine",
+    "housho_margo"
+   ]
+  },
+  {
+   "say": "replace her with eevee",
+   "name_answer": "",
+   "split": [
+    "eevee",
+    ""
+   ],
+   "who": "eevee",
+   "how": "typed words",
+   "candidates": [
+    "eevee",
+    "vaporeon",
+    "green_(pokemon)"
+   ]
+  },
+  {
+   "say": "replace her with kisaragi chihaya",
+   "name_answer": "",
+   "split": [
+    "kisaragi chihaya",
+    ""
+   ],
+   "who": "kisaragi_chihaya",
+   "how": "typed words",
+   "candidates": [
+    "kisaragi_chihaya",
+    "chihaya_anon",
+    "kisaragi_(kancolle)"
+   ]
+  },
+  {
+   "say": "replace her with mydei",
+   "name_answer": "",
+   "split": [
+    "mydei",
+    ""
+   ],
+   "who": "mydei_(honkai:_star_rail)",
+   "how": "typed words",
+   "candidates": [
+    "mydei_(honkai:_star_rail)"
+   ]
+  },
+  {
+   "say": "replace her with sephiroth",
+   "name_answer": "",
+   "split": [
+    "sephiroth",
+    ""
+   ],
+   "who": "sephiroth",
+   "how": "typed words",
+   "candidates": [
+    "sephiroth"
+   ]
+  },
+  {
+   "say": "replace her with surtr",
+   "name_answer": "",
+   "split": [
+    "surtr",
+    ""
+   ],
+   "who": "surtr_(arknights)",
+   "how": "typed words",
+   "candidates": [
+    "surtr_(arknights)",
+    "surtr_(fire_emblem)"
+   ]
+  },
+  {
+   "say": "replace her with lily white",
+   "name_answer": "",
+   "split": [
+    "lily white",
+    ""
+   ],
+   "who": "lily_white",
+   "how": "typed words",
+   "candidates": [
+    "lily_white",
+    "white_lily_cookie",
+    "cammy_white"
+   ]
+  },
+  {
+   "say": "replace her with wakamo",
+   "name_answer": "",
+   "split": [
+    "wakamo",
+    ""
+   ],
+   "who": "wakamo_(blue_archive)",
+   "how": "typed words",
+   "candidates": [
+    "wakamo_(blue_archive)",
+    "wakamo_(swimsuit)_(blue_archive)",
+    "waka_(yuuhagi_(amaretto-no-natsu))"
+   ]
+  },
+  {
+   "say": "replace her with azusa",
+   "name_answer": "",
+   "split": [
+    "azusa",
+    ""
+   ],
+   "who": "azusa_(blue_archive)",
+   "how": "typed words",
+   "candidates": [
+    "azusa_(blue_archive)",
+    "nakano_azusa",
+    "azusa_(swimsuit)_(blue_archive)"
+   ]
+  },
+  {
+   "say": "replace her with shokuhou misaki",
+   "name_answer": "",
+   "split": [
+    "shokuhou misaki",
+    ""
+   ],
+   "who": "shokuhou_misaki",
+   "how": "typed words",
+   "candidates": [
+    "shokuhou_misaki",
+    "misaki_(blue_archive)",
+    "kisaki_(blue_archive)"
+   ]
+  },
+  {
+   "say": "replace her with mayuzumi fuyuko",
+   "name_answer": "",
+   "split": [
+    "mayuzumi fuyuko",
+    ""
+   ],
+   "who": "mayuzumi_fuyuko",
+   "how": "typed words",
+   "candidates": [
+    "mayuzumi_fuyuko",
+    "saigyouji_yuyuko",
+    "mayuzumi_kai"
+   ]
+  },
+  {
+   "say": "replace her with jack the ripper",
+   "name_answer": "",
+   "split": [
+    "jack the ripper",
+    ""
+   ],
+   "who": "jack_the_ripper_(fate/apocrypha)",
+   "how": "typed words",
+   "candidates": [
+    "jack_the_ripper_(fate/apocrypha)",
+    "jack_the_ripper_(first_ascension)_(fate)",
+    "jack_(identity_v)"
+   ]
+  },
+  {
+   "say": "replace her with yoshida yuuko",
+   "name_answer": "",
+   "split": [
+    "yoshida yuuko",
+    ""
+   ],
+   "who": "yoshida_yuuko",
+   "how": "typed words",
+   "candidates": [
+    "yoshida_yuuko",
+    "yoshikawa_yuuko",
+    "yoshida_hirofumi"
+   ]
+  },
+  {
+   "say": "replace her with johnny joestar",
+   "name_answer": "",
+   "split": [
+    "johnny joestar",
+    ""
+   ],
+   "who": "johnny_joestar",
+   "how": "typed words",
+   "candidates": [
+    "johnny_joestar",
+    "joseph_joestar",
+    "johnny_(guilty_gear)"
+   ]
+  },
+  {
+   "say": "replace her with camilla",
+   "name_answer": "",
+   "split": [
+    "camilla",
+    ""
+   ],
+   "who": "camilla_(fire_emblem)",
+   "how": "typed words",
+   "candidates": [
+    "camilla_(fire_emblem)",
+    "carmilla_(fate)",
+    "camila_(vtuber)"
+   ]
+  },
+  {
+   "say": "replace her with lusamine",
+   "name_answer": "",
+   "split": [
+    "lusamine",
+    ""
+   ],
+   "who": "lusamine_(pokemon)",
+   "how": "typed words",
+   "candidates": [
+    "lusamine_(pokemon)",
+    "lumine_(genshin_impact)"
+   ]
+  },
+  {
+   "say": "replace her with saten ruiko",
+   "name_answer": "",
+   "split": [
+    "saten ruiko",
+    ""
+   ],
+   "who": "saten_ruiko",
+   "how": "typed words",
+   "candidates": [
+    "saten_ruiko",
+    "sakurauchi_riko",
+    "matoi_ryuuko"
+   ]
+  },
+  {
+   "say": "replace her with accelerator",
+   "name_answer": "",
+   "split": [
+    "accelerator",
+    ""
+   ],
+   "who": "accelerator_(toaru_majutsu_no_index)",
+   "how": "typed words",
+   "candidates": [
+    "accelerator_(toaru_majutsu_no_index)"
+   ]
+  },
+  {
+   "say": "replace her with atsuko",
+   "name_answer": "",
+   "split": [
+    "atsuko",
+    ""
+   ],
+   "who": "atsuko_(blue_archive)",
+   "how": "typed words",
+   "candidates": [
+    "atsuko_(blue_archive)",
+    "kagari_atsuko",
+    "matsuo_chizuru"
+   ]
+  },
+  {
+   "say": "replace her with pekomama",
+   "name_answer": "",
+   "split": [
+    "pekomama",
+    ""
+   ],
+   "who": "pekomama",
+   "how": "typed words",
+   "candidates": [
+    "pekomama",
+    "pekoyama_peko"
+   ]
+  },
+  {
+   "say": "replace her with akita neru",
+   "name_answer": "",
+   "split": [
+    "akita neru",
+    ""
+   ],
+   "who": "akita_neru",
+   "how": "typed words",
+   "candidates": [
+    "akita_neru",
+    "neru_(blue_archive)",
+    "kita_ikuyo"
+   ]
+  },
+  {
+   "say": "replace her with angel devil",
+   "name_answer": "",
+   "split": [
+    "angel devil",
+    ""
+   ],
+   "who": "angel_devil_(chainsaw_man)",
+   "how": "typed words",
+   "candidates": [
+    "angel_devil_(chainsaw_man)",
+    "angel_(kof)",
+    "izayoi_sakuya"
+   ]
+  },
+  {
+   "say": "replace her with flareon",
+   "name_answer": "",
+   "split": [
+    "flareon",
+    ""
+   ],
+   "who": "flareon",
+   "how": "typed words",
+   "candidates": [
+    "flareon",
+    "shiranui_flare"
+   ]
+  },
+  {
+   "say": "replace her with ringo",
+   "name_answer": "",
+   "split": [
+    "ringo",
+    ""
+   ],
+   "who": "ringo_(touhou)",
+   "how": "typed words",
+   "candidates": [
+    "ringo_(touhou)",
+    "ringo-chan_(otokuyou)",
+    "andou_ringo"
+   ]
+  },
+  {
+   "say": "replace her with artoria pendragon",
+   "name_answer": "",
+   "split": [
+    "artoria pendragon",
+    ""
+   ],
+   "who": "artoria_pendragon_(fate)",
+   "how": "typed words",
+   "candidates": [
+    "artoria_pendragon_(fate)",
+    "artoria_pendragon_(lancer)_(fate)",
+    "artoria_pendragon_(lancer_alter)_(fate)"
+   ]
+  },
+  {
+   "say": "replace her with eternity larva",
+   "name_answer": "",
+   "split": [
+    "eternity larva",
+    ""
+   ],
+   "who": "eternity_larva",
+   "how": "typed words",
+   "candidates": [
+    "eternity_larva",
+    "eternity_(reverse:1999)",
+    "eternity_(last_origin)"
+   ]
+  },
+  {
+   "say": "replace her with chongyue",
+   "name_answer": "",
+   "split": [
+    "chongyue",
+    ""
+   ],
+   "who": "chongyue_(arknights)",
+   "how": "typed words",
+   "candidates": [
+    "chongyue_(arknights)",
+    "chongyun_(genshin_impact)"
+   ]
+  },
+  {
+   "say": "replace her with index",
+   "name_answer": "",
+   "split": [
+    "index",
+    ""
+   ],
+   "who": "index_(toaru_majutsu_no_index)",
+   "how": "typed words",
+   "candidates": [
+    "index_(toaru_majutsu_no_index)",
+    "kamijou_touma",
+    "rien_(project_moon)"
+   ]
+  }
+ ],
+ "prompts": [
+  {
+   "id": "u1_0__1",
+   "say": "make him kakashi from naruto",
+   "box": [
+    309,
+    95,
+    1000,
+    722
+   ],
+   "plain": "black",
+   "people": "[{\"bbox_2d\": [106, 104, 1000, 738], \"sex\": \"man\", \"hair\": \"white, short\", \"eyes\": \"dark\", \"clothes\": \"red jacket, black armor\"}, {\"bbox_2d\": [135, 414, 1000, 999], \"sex\": \"woman\", \"hair\": \"brown, long\", \"eyes\": \"blue\", \"clothes\": \"red dress, black stockings\"}]",
+   "name": "in: Kakashi Hatake  \nfrom: Naruto",
+   "scene": "standing, sitting, serious, upper body, no hands, no objects, low angle, anime style",
+   "people_parsed": [
+    {
+     "box": [
+      106,
+      104,
+      1000,
+      738
+     ],
+     "sex": "1boy",
+     "hair": "white, short",
+     "eyes": "dark",
+     "clothes": "red jacket, black armor"
+    },
+    {
+     "box": [
+      135,
+      414,
+      1000,
+      999
+     ],
+     "sex": "1girl",
+     "hair": "brown, long",
+     "eyes": "blue",
+     "clothes": "red dress, black stockings"
+    }
+   ],
+   "scene_tags": [
+    "standing",
+    "sitting",
+    "serious",
+    "upper body",
+    "low angle",
+    "anime style",
+    "simple background",
+    "black background"
+   ],
+   "who": "hatake_kakashi",
+   "how": "model, in the typed series",
+   "goes": {
+    "box": [
+     106,
+     104,
+     1000,
+     738
+    ],
+    "sex": "1boy",
+    "hair": "white, short",
+    "eyes": "dark",
+    "clothes": "red jacket, black armor"
+   },
+   "prompt": "1girl, 1boy, standing, sitting, serious, upper body, low angle, anime style, simple background, black background, on the left a girl, long brown hair, blue eyes, red dress, black stockings, on the right hatake kakashi, naruto (series), short hair, konohagakure shinobi uniform, flak jacket, scar, scar on face, scar across eye, grey hair, green jacket, fingerless gloves, red eyes, spiked hair, black gloves, black pants, black shirt",
+   "want": "hatake_kakashi"
+  },
+  {
+   "id": "u1_0__2",
+   "say": "replace her with yor from spy family",
+   "box": [
+    236,
+    415,
+    857,
+    846
+   ],
+   "plain": "black",
+   "people": "[{\"bbox_2d\": [106, 104, 1000, 738], \"sex\": \"man\", \"hair\": \"white, short\", \"eyes\": \"dark\", \"clothes\": \"red jacket, black armor\"}, {\"bbox_2d\": [135, 414, 1000, 999], \"sex\": \"woman\", \"hair\": \"brown, long\", \"eyes\": \"blue\", \"clothes\": \"red dress, black stockings\"}]",
+   "name": "in: Yor From The Spy Family  \nfrom: Spy x Family",
+   "scene": "standing, sitting, serious, upper body, no hands, no objects, low angle, anime style",
+   "people_parsed": [
+    {
+     "box": [
+      106,
+      104,
+      1000,
+      738
+     ],
+     "sex": "1boy",
+     "hair": "white, short",
+     "eyes": "dark",
+     "clothes": "red jacket, black armor"
+    },
+    {
+     "box": [
+      135,
+      414,
+      1000,
+      999
+     ],
+     "sex": "1girl",
+     "hair": "brown, long",
+     "eyes": "blue",
+     "clothes": "red dress, black stockings"
+    }
+   ],
+   "scene_tags": [
+    "standing",
+    "sitting",
+    "serious",
+    "upper body",
+    "low angle",
+    "anime style",
+    "simple background",
+    "black background"
+   ],
+   "who": "yor_briar",
+   "how": "model, in the typed series",
+   "goes": {
+    "box": [
+     135,
+     414,
+     1000,
+     999
+    ],
+    "sex": "1girl",
+    "hair": "brown, long",
+    "eyes": "blue",
+    "clothes": "red dress, black stockings"
+   },
+   "prompt": "1girl, 1boy, standing, sitting, serious, upper body, low angle, anime style, simple background, black background, on the left yor briar, spy x family, black hair, red eyes, long hair, sidelocks, white hairband, black dress, long sleeves, gold earrings, red sweater, on the right a boy, short white hair, dark eyes, red jacket, black armor",
+   "want": "yor_briar"
+  },
+  {
+   "id": "u2_1__1",
+   "say": "make her nobara from jjk",
+   "box": [
+    227,
+    410,
+    347,
+    543
+   ],
+   "plain": null,
+   "people": "[{\"bbox_2d\": [389, 49, 997, 936], \"sex\": \"man\", \"hair\": \"black, short\", \"eyes\": \"black\", \"clothes\": \"blue uniform\"}, {\"bbox_2d\": [30, 135, 595, 978], \"sex\": \"man\", \"hair\": \"blond, spiky\", \"eyes\": \"black\", \"clothes\": \"blue uniform\"}]",
+   "name": "in: Nobara Kugisaki  \nfrom: Jujutsu Kaisen",
+   "scene": "kneeling, holding gun, looking scared, partially visible, brick wall, indoor, daytime, soft light, low angle, anime style",
+   "people_parsed": [
+    {
+     "box": [
+      389,
+      49,
+      997,
+      936
+     ],
+     "sex": "1boy",
+     "hair": "black, short",
+     "eyes": "black",
+     "clothes": "blue uniform"
+    },
+    {
+     "box": [
+      30,
+      135,
+      595,
+      978
+     ],
+     "sex": "1boy",
+     "hair": "blond, spiky",
+     "eyes": "black",
+     "clothes": "blue uniform"
+    }
+   ],
+   "scene_tags": [
+    "kneeling",
+    "holding gun",
+    "looking scared",
+    "partially visible",
+    "brick wall",
+    "daytime",
+    "soft light",
+    "low angle",
+    "anime style"
+   ],
+   "who": "kugisaki_nobara",
+   "how": "model, in the typed series",
+   "goes": {
+    "box": [
+     30,
+     135,
+     595,
+     978
+    ],
+    "sex": "1boy",
+    "hair": "blond, spiky",
+    "eyes": "black",
+    "clothes": "blue uniform"
+   },
+   "prompt": "1girl, 1boy, kneeling, holding gun, looking scared, partially visible, brick wall, daytime, soft light, low angle, anime style, on the left kugisaki nobara, jujutsu kaisen, short hair, jujutsu high school uniform, brown hair, brown eyes, skirt, long sleeves, black jacket, pantyhose, shirt, swept bangs, on the right a boy, short black hair, black eyes, blue uniform",
+   "want": "kugisaki_nobara"
+  },
+  {
+   "id": "u2_1__2",
+   "say": "swap him for zoro one piece",
+   "box": [
+    481,
+    163,
+    987,
+    860
+   ],
+   "plain": null,
+   "people": "[{\"bbox_2d\": [389, 49, 997, 936], \"sex\": \"man\", \"hair\": \"black, short\", \"eyes\": \"black\", \"clothes\": \"blue uniform\"}, {\"bbox_2d\": [30, 135, 595, 978], \"sex\": \"man\", \"hair\": \"blond, spiky\", \"eyes\": \"black\", \"clothes\": \"blue uniform\"}]",
+   "name": "in: Roronoa Zoro  \nfrom: One Piece",
+   "scene": "kneeling, holding gun, looking scared, partially visible, brick wall, indoor, daytime, soft light, low angle, anime style",
+   "people_parsed": [
+    {
+     "box": [
+      389,
+      49,
+      997,
+      936
+     ],
+     "sex": "1boy",
+     "hair": "black, short",
+     "eyes": "black",
+     "clothes": "blue uniform"
+    },
+    {
+     "box": [
+      30,
+      135,
+      595,
+      978
+     ],
+     "sex": "1boy",
+     "hair": "blond, spiky",
+     "eyes": "black",
+     "clothes": "blue uniform"
+    }
+   ],
+   "scene_tags": [
+    "kneeling",
+    "holding gun",
+    "looking scared",
+    "partially visible",
+    "brick wall",
+    "daytime",
+    "soft light",
+    "low angle",
+    "anime style"
+   ],
+   "who": "roronoa_zoro",
+   "how": "model, in the typed series",
+   "goes": {
+    "box": [
+     389,
+     49,
+     997,
+     936
+    ],
+    "sex": "1boy",
+    "hair": "black, short",
+    "eyes": "black",
+    "clothes": "blue uniform"
+   },
+   "prompt": "2boys, kneeling, holding gun, looking scared, partially visible, brick wall, daytime, soft light, low angle, anime style, on the left a boy, blond, spiky hair, black eyes, blue uniform, on the right roronoa zoro, one piece, short hair, green hair, earrings, scar, scar on face, scar across eye, shirt, japanese clothes",
+   "want": "roronoa_zoro"
+  },
+  {
+   "id": "u4_0__1",
+   "say": "replace him with gojo from jjk",
+   "box": [
+    141,
+    106,
+    544,
+    1000
+   ],
+   "plain": null,
+   "people": "[{\"bbox_2d\": [158, 114, 526, 999], \"sex\": \"man\", \"hair\": \"green, short\", \"eyes\": \"dark\", \"clothes\": \"black suit, white shirt, black tie\"}, {\"bbox_2d\": [553, 197, 817, 999], \"sex\": \"woman\", \"hair\": \"black, short\", \"eyes\": \"dark\", \"clothes\": \"brown top, brown shorts, red sash\"}]",
+   "name": "in: Satoru Gojo  \nfrom: Jujutsu Kaisen",
+   "scene": "standing, holding cigarette, neutral expression, partially visible, street corner, shelves, jars, daytime, warm lighting, eye level, anime style",
+   "people_parsed": [
+    {
+     "box": [
+      158,
+      114,
+      526,
+      999
+     ],
+     "sex": "1boy",
+     "hair": "green, short",
+     "eyes": "dark",
+     "clothes": "black suit, white shirt, black tie"
+    },
+    {
+     "box": [
+      553,
+      197,
+      817,
+      999
+     ],
+     "sex": "1girl",
+     "hair": "black, short",
+     "eyes": "dark",
+     "clothes": "brown top, brown shorts, red sash"
+    }
+   ],
+   "scene_tags": [
+    "standing",
+    "holding cigarette",
+    "neutral expression",
+    "partially visible",
+    "street corner",
+    "shelves",
+    "jars",
+    "daytime",
+    "warm lighting",
+    "anime style"
+   ],
+   "who": "gojou_satoru",
+   "how": "model, in the typed series",
+   "goes": {
+    "box": [
+     158,
+     114,
+     526,
+     999
+    ],
+    "sex": "1boy",
+    "hair": "green, short",
+    "eyes": "dark",
+    "clothes": "black suit, white shirt, black tie"
+   },
+   "prompt": "1girl, 1boy, standing, holding cigarette, neutral expression, partially visible, street corner, shelves, jars, daytime, warm lighting, anime style, on the left gojou satoru, jujutsu kaisen, short hair, white hair, blue eyes, long sleeves, black jacket, shirt, pants, on the right a girl, short black hair, dark eyes, brown top, brown shorts, red sash",
+   "want": "gojou_satoru"
+  },
+  {
+   "id": "u4_0__2",
+   "say": "make her asuka from evangelion",
+   "box": [
+    540,
+    173,
+    835,
+    1000
+   ],
+   "plain": null,
+   "people": "[{\"bbox_2d\": [158, 114, 526, 999], \"sex\": \"man\", \"hair\": \"green, short\", \"eyes\": \"dark\", \"clothes\": \"black suit, white shirt, black tie\"}, {\"bbox_2d\": [553, 197, 817, 999], \"sex\": \"woman\", \"hair\": \"black, short\", \"eyes\": \"dark\", \"clothes\": \"brown top, brown shorts, red sash\"}]",
+   "name": "in: Asuka Langley Soryu  \nfrom: Neon Genesis Evangelion",
+   "scene": "standing, holding cigarette, neutral expression, partially visible, street corner, shelves, jars, daytime, warm lighting, eye level, anime style",
+   "people_parsed": [
+    {
+     "box": [
+      158,
+      114,
+      526,
+      999
+     ],
+     "sex": "1boy",
+     "hair": "green, short",
+     "eyes": "dark",
+     "clothes": "black suit, white shirt, black tie"
+    },
+    {
+     "box": [
+      553,
+      197,
+      817,
+      999
+     ],
+     "sex": "1girl",
+     "hair": "black, short",
+     "eyes": "dark",
+     "clothes": "brown top, brown shorts, red sash"
+    }
+   ],
+   "scene_tags": [
+    "standing",
+    "holding cigarette",
+    "neutral expression",
+    "partially visible",
+    "street corner",
+    "shelves",
+    "jars",
+    "daytime",
+    "warm lighting",
+    "anime style"
+   ],
+   "who": "souryuu_asuka_langley",
+   "how": "model, in the typed series",
+   "goes": {
+    "box": [
+     553,
+     197,
+     817,
+     999
+    ],
+    "sex": "1girl",
+    "hair": "black, short",
+    "eyes": "dark",
+    "clothes": "brown top, brown shorts, red sash"
+   },
+   "prompt": "1girl, 1boy, standing, holding cigarette, neutral expression, partially visible, street corner, shelves, jars, daytime, warm lighting, anime style, on the left a boy, short green hair, dark eyes, black suit, white shirt, black tie, on the right souryuu asuka langley, neon genesis evangelion, long hair, blue eyes, orange hair, mecha pilot suit, plugsuit (evangelion), red bodysuit, tokyo-3 middle school uniform, shirt",
+   "want": "souryuu_asuka_langley"
+  },
+  {
+   "id": "u5_1__1",
+   "say": "make him levi from aot",
+   "box": [
+    159,
+    100,
+    802,
+    392
+   ],
+   "plain": "white",
+   "people": "[{\"bbox_2d\": [64, 25, 918, 993], \"sex\": \"man\", \"hair\": \"black, short\", \"eyes\": \"blue\", \"clothes\": \"black shirt and pants\"}, {\"bbox_2d\": [337, 230, 654, 943], \"sex\": \"woman\", \"hair\": \"black, short\", \"eyes\": \"gray\", \"clothes\": \"blue robe\"}]",
+   "name": "in: Levi Ackerman  \nfrom: Attack on Titan",
+   "scene": "two people, arms spread, smiling, full body, holding pocky, high angle, anime style",
+   "people_parsed": [
+    {
+     "box": [
+      64,
+      25,
+      918,
+      993
+     ],
+     "sex": "1boy",
+     "hair": "black, short",
+     "eyes": "blue",
+     "clothes": "black shirt and pants"
+    },
+    {
+     "box": [
+      337,
+      230,
+      654,
+      943
+     ],
+     "sex": "1girl",
+     "hair": "black, short",
+     "eyes": "gray",
+     "clothes": "blue robe"
+    }
+   ],
+   "scene_tags": [
+    "arms spread",
+    "smiling",
+    "full body",
+    "holding pocky",
+    "high angle",
+    "anime style",
+    "simple background",
+    "white background"
+   ],
+   "who": "levi_(shingeki_no_kyojin)",
+   "how": "model, in the typed series",
+   "goes": {
+    "box": [
+     64,
+     25,
+     918,
+     993
+    ],
+    "sex": "1boy",
+    "hair": "black, short",
+    "eyes": "blue",
+    "clothes": "black shirt and pants"
+   },
+   "prompt": "1girl, 1boy, arms spread, smiling, full body, holding pocky, high angle, anime style, simple background, white background, on the left levi (shingeki no kyojin), shingeki no kyojin, black hair, short hair, jacket, white shirt, ascot, pants, three-dimensional maneuver gear, paradis military uniform, parted bangs, on the right a girl, short black hair, gray eyes, blue robe",
+   "want": "levi_(shingeki_no_kyojin)"
+  },
+  {
+   "id": "u5_1__2",
+   "say": "replace with frieren",
+   "box": [
+    321,
+    288,
+    671,
+    880
+   ],
+   "plain": "white",
+   "people": "[{\"bbox_2d\": [64, 25, 918, 993], \"sex\": \"man\", \"hair\": \"black, short\", \"eyes\": \"blue\", \"clothes\": \"black shirt and pants\"}, {\"bbox_2d\": [337, 230, 654, 943], \"sex\": \"woman\", \"hair\": \"black, short\", \"eyes\": \"gray\", \"clothes\": \"blue robe\"}]",
+   "name": "in: Frieren  \nfrom: The Promised Neverland",
+   "scene": "two people, arms spread, smiling, full body, holding pocky, high angle, anime style",
+   "people_parsed": [
+    {
+     "box": [
+      64,
+      25,
+      918,
+      993
+     ],
+     "sex": "1boy",
+     "hair": "black, short",
+     "eyes": "blue",
+     "clothes": "black shirt and pants"
+    },
+    {
+     "box": [
+      337,
+      230,
+      654,
+      943
+     ],
+     "sex": "1girl",
+     "hair": "black, short",
+     "eyes": "gray",
+     "clothes": "blue robe"
+    }
+   ],
+   "scene_tags": [
+    "arms spread",
+    "smiling",
+    "full body",
+    "holding pocky",
+    "high angle",
+    "anime style",
+    "simple background",
+    "white background"
+   ],
+   "who": "frieren",
+   "how": "model",
+   "goes": {
+    "box": [
+     337,
+     230,
+     654,
+     943
+    ],
+    "sex": "1girl",
+    "hair": "black, short",
+    "eyes": "gray",
+    "clothes": "blue robe"
+   },
+   "prompt": "1girl, 1boy, arms spread, smiling, full body, holding pocky, high angle, anime style, simple background, white background, on the left a boy, short black hair, blue eyes, black shirt and pants, on the right frieren, sousou no frieren, elf, long hair, twintails, green eyes, white hair, white capelet, parted bangs, long pointy ears, long sleeves, teardrop earrings, pantyhose, dress, striped shirt",
+   "want": "frieren"
+  },
+  {
+   "id": "u6_0__1",
+   "say": "change to geralt from the witcher",
+   "box": [
+    331,
+    376,
+    412,
+    457
+   ],
+   "plain": "white",
+   "people": "[{\"bbox_2d\": [185, 68, 593, 943], \"sex\": \"man\", \"hair\": \"white, long\", \"eyes\": \"yellow\", \"clothes\": \"red robe with black trim, purple beads\"}, {\"bbox_2d\": [477, 36, 870, 925], \"sex\": \"man\", \"hair\": \"white, long\", \"eyes\": \"black\", \"clothes\": \"white and red outfit with black armor, yellow sash\"}]",
+   "name": "in: Geralt of Rivia  \nfrom: The Witcher series by Andrzej Sapkowski",
+   "scene": "standing, hands together, serious expression, full body, no objects, front view, digital art",
+   "people_parsed": [
+    {
+     "box": [
+      185,
+      68,
+      593,
+      943
+     ],
+     "sex": "1boy",
+     "hair": "white, long",
+     "eyes": "yellow",
+     "clothes": "red robe with black trim, purple beads"
+    },
+    {
+     "box": [
+      477,
+      36,
+      870,
+      925
+     ],
+     "sex": "1boy",
+     "hair": "white, long",
+     "eyes": "black",
+     "clothes": "white and red outfit with black armor, yellow sash"
+    }
+   ],
+   "scene_tags": [
+    "standing",
+    "hands together",
+    "serious expression",
+    "full body",
+    "front view",
+    "digital art",
+    "simple background",
+    "white background"
+   ],
+   "who": "geralt_of_rivia",
+   "how": "model, in the typed series",
+   "goes": {
+    "box": [
+     185,
+     68,
+     593,
+     943
+    ],
+    "sex": "1boy",
+    "hair": "white, long",
+    "eyes": "yellow",
+    "clothes": "red robe with black trim, purple beads"
+   },
+   "prompt": "2boys, standing, hands together, serious expression, full body, front view, digital art, simple background, white background, on the left geralt of rivia, the witcher (series), facial hair, scar, white hair, long hair, scar on face, scar across eye, yellow eyes, gloves, armor, on the right a boy, long white hair, black eyes, white and red outfit with black armor, yellow sash",
+   "want": "geralt_of_rivia"
+  },
+  {
+   "id": "u6_0__2",
+   "say": "make this one makima from csm",
+   "box": [
+    573,
+    321,
+    805,
+    781
+   ],
+   "plain": "white",
+   "people": "[{\"bbox_2d\": [185, 68, 593, 943], \"sex\": \"man\", \"hair\": \"white, long\", \"eyes\": \"yellow\", \"clothes\": \"red robe with black trim, purple beads\"}, {\"bbox_2d\": [477, 36, 870, 925], \"sex\": \"man\", \"hair\": \"white, long\", \"eyes\": \"black\", \"clothes\": \"white and red outfit with black armor, yellow sash\"}]",
+   "name": "in: Makima\nfrom: Chainsaw Man",
+   "scene": "standing, hands together, serious expression, full body, no objects, front view, digital art",
+   "people_parsed": [
+    {
+     "box": [
+      185,
+      68,
+      593,
+      943
+     ],
+     "sex": "1boy",
+     "hair": "white, long",
+     "eyes": "yellow",
+     "clothes": "red robe with black trim, purple beads"
+    },
+    {
+     "box": [
+      477,
+      36,
+      870,
+      925
+     ],
+     "sex": "1boy",
+     "hair": "white, long",
+     "eyes": "black",
+     "clothes": "white and red outfit with black armor, yellow sash"
+    }
+   ],
+   "scene_tags": [
+    "standing",
+    "hands together",
+    "serious expression",
+    "full body",
+    "front view",
+    "digital art",
+    "simple background",
+    "white background"
+   ],
+   "who": "makima_(chainsaw_man)",
+   "how": "model, in the typed series",
+   "goes": {
+    "box": [
+     477,
+     36,
+     870,
+     925
+    ],
+    "sex": "1boy",
+    "hair": "white, long",
+    "eyes": "black",
+    "clothes": "white and red outfit with black armor, yellow sash"
+   },
+   "prompt": "1girl, 1boy, standing, hands together, serious expression, full body, front view, digital art, simple background, white background, on the left a boy, long white hair, yellow eyes, red robe with black trim, purple beads, on the right makima (chainsaw man), chainsaw man, ringed eyes, red hair, sidelocks, braid, yellow eyes, white shirt, black necktie, collared shirt, long hair, braided ponytail, black pants, long sleeves, suit",
+   "want": "makima_(chainsaw_man)"
+  },
+  {
+   "id": "u8_0__1",
+   "say": "i want leon from resident evil here",
+   "box": [
+    259,
+    279,
+    414,
+    549
+   ],
+   "plain": null,
+   "people": "[{\"bbox_2d\": [84, 177, 563, 910], \"sex\": \"man\", \"hair\": \"black, short\", \"eyes\": \"brown\", \"clothes\": \"white jacket, beige pants, black shoes\"}, {\"bbox_2d\": [530, 250, 967, 941], \"sex\": \"woman\", \"hair\": \"brown, long\", \"eyes\": \"purple\", \"clothes\": \"white shirt, red tie, brown pants, black boots\"}]",
+   "name": "in: Leon S. Kennedy  \nfrom: Resident Evil",
+   "scene": "seated, drinking, neutral expression, full body, dimly lit, indoor, sitting, holding bottle, low angle, anime style",
+   "people_parsed": [
+    {
+     "box": [
+      84,
+      177,
+      563,
+      910
+     ],
+     "sex": "1boy",
+     "hair": "black, short",
+     "eyes": "brown",
+     "clothes": "white jacket, beige pants, black shoes"
+    },
+    {
+     "box": [
+      530,
+      250,
+      967,
+      941
+     ],
+     "sex": "1girl",
+     "hair": "brown, long",
+     "eyes": "purple",
+     "clothes": "white shirt, red tie, brown pants, black boots"
+    }
+   ],
+   "scene_tags": [
+    "seated",
+    "drinking",
+    "neutral expression",
+    "full body",
+    "dimly lit",
+    "indoor",
+    "sitting",
+    "holding bottle",
+    "low angle",
+    "anime style"
+   ],
+   "who": "leon_s._kennedy",
+   "how": "model, in the typed series",
+   "goes": {
+    "box": [
+     84,
+     177,
+     563,
+     910
+    ],
+    "sex": "1boy",
+    "hair": "black, short",
+    "eyes": "brown",
+    "clothes": "white jacket, beige pants, black shoes"
+   },
+   "prompt": "1girl, 1boy, seated, drinking, neutral expression, full body, dimly lit, indoor, sitting, holding bottle, low angle, anime style, on the left leon s. kennedy, resident evil, short hair, blue eyes, blonde hair, blue shirt, black gloves, jacket, collared shirt, facial hair, fingerless gloves, black shirt, pants, on the right a girl, long brown hair, purple eyes, white shirt, red tie, brown pants, black boots",
+   "want": "leon_s._kennedy"
+  },
+  {
+   "id": "u8_0__2",
+   "say": "swap her for 2b from nier automata",
+   "box": [
+    666,
+    347,
+    820,
+    561
+   ],
+   "plain": null,
+   "people": "[{\"bbox_2d\": [84, 177, 563, 910], \"sex\": \"man\", \"hair\": \"black, short\", \"eyes\": \"brown\", \"clothes\": \"white jacket, beige pants, black shoes\"}, {\"bbox_2d\": [530, 250, 967, 941], \"sex\": \"woman\", \"hair\": \"brown, long\", \"eyes\": \"purple\", \"clothes\": \"white shirt, red tie, brown pants, black boots\"}]",
+   "name": "in: 2B\nfrom: Nier: Automata",
+   "scene": "seated, drinking, neutral expression, full body, dimly lit, indoor, sitting, holding bottle, low angle, anime style",
+   "people_parsed": [
+    {
+     "box": [
+      84,
+      177,
+      563,
+      910
+     ],
+     "sex": "1boy",
+     "hair": "black, short",
+     "eyes": "brown",
+     "clothes": "white jacket, beige pants, black shoes"
+    },
+    {
+     "box": [
+      530,
+      250,
+      967,
+      941
+     ],
+     "sex": "1girl",
+     "hair": "brown, long",
+     "eyes": "purple",
+     "clothes": "white shirt, red tie, brown pants, black boots"
+    }
+   ],
+   "scene_tags": [
+    "seated",
+    "drinking",
+    "neutral expression",
+    "full body",
+    "dimly lit",
+    "indoor",
+    "sitting",
+    "holding bottle",
+    "low angle",
+    "anime style"
+   ],
+   "who": "2b_(nier:automata)",
+   "how": "model, in the typed series",
+   "goes": {
+    "box": [
+     530,
+     250,
+     967,
+     941
+    ],
+    "sex": "1girl",
+    "hair": "brown, long",
+    "eyes": "purple",
+    "clothes": "white shirt, red tie, brown pants, black boots"
+   },
+   "prompt": "1girl, 1boy, seated, drinking, neutral expression, full body, dimly lit, indoor, sitting, holding bottle, low angle, anime style, on the left a boy, short black hair, brown eyes, white jacket, beige pants, black shoes, on the right 2b (nier:automata), nier (series), short hair, black hairband, white hair, black dress, puffy sleeves, covered eyes, long sleeves, juliet sleeves, thighhighs, blue eyes, black gloves",
+   "want": "2b_(nier:automata)"
+  },
+  {
+   "id": "w1_0__1",
+   "say": "make her violet evergarden",
+   "box": [
+    430,
+    424,
+    624,
+    607
+   ],
+   "plain": null,
+   "people": "[{\"bbox_2d\": [159, 238, 734, 680], \"sex\": \"woman\", \"hair\": \"blonde, short\", \"eyes\": \"closed\", \"clothes\": \"blue and white dress with armor\"}]",
+   "name": "in: Violet Evergarden  \nfrom: The Melancholy of Haruhi Suzumiya (though she is not from this series; correction: she is from \"Violet Evergarden\" — a manga/anime by Kōji Kondō)",
+   "scene": "seated, holding object, looking up, partial body, forest, sword, daytime, sunlight, low angle, anime style",
+   "people_parsed": [
+    {
+     "box": [
+      159,
+      238,
+      734,
+      680
+     ],
+     "sex": "1girl",
+     "hair": "blonde, short",
+     "eyes": "closed",
+     "clothes": "blue and white dress with armor"
+    }
+   ],
+   "scene_tags": [
+    "seated",
+    "looking up",
+    "partial body",
+    "forest",
+    "sword",
+    "daytime",
+    "sunlight",
+    "low angle",
+    "anime style"
+   ],
+   "who": "violet_evergarden",
+   "how": "model",
+   "goes": null,
+   "prompt": "1girl, solo, violet evergarden, violet evergarden (series), blonde hair, blue eyes, hair ribbon, braid, long sleeves, blue jacket, puffy sleeves, hair intakes, white ascot, juliet sleeves, short hair, white dress, hair bun, brown gloves, seated, looking up, partial body, forest, sword, daytime, sunlight, low angle, anime style",
+   "want": "violet_evergarden"
+  },
+  {
+   "id": "w1_0__2",
+   "say": "replace saber with guts from berserk",
+   "box": [
+    430,
+    424,
+    624,
+    607
+   ],
+   "plain": null,
+   "people": "[{\"bbox_2d\": [159, 238, 734, 680], \"sex\": \"woman\", \"hair\": \"blonde, short\", \"eyes\": \"closed\", \"clothes\": \"blue and white dress with armor\"}]",
+   "name": "in: Guts\nfrom: Berserk",
+   "scene": "seated, holding object, looking up, partial body, forest, sword, daytime, sunlight, low angle, anime style",
+   "people_parsed": [
+    {
+     "box": [
+      159,
+      238,
+      734,
+      680
+     ],
+     "sex": "1girl",
+     "hair": "blonde, short",
+     "eyes": "closed",
+     "clothes": "blue and white dress with armor"
+    }
+   ],
+   "scene_tags": [
+    "seated",
+    "looking up",
+    "partial body",
+    "forest",
+    "sword",
+    "daytime",
+    "sunlight",
+    "low angle",
+    "anime style"
+   ],
+   "who": "guts_(berserk)",
+   "how": "model, in the typed series",
+   "goes": null,
+   "prompt": "1boy, solo, guts (berserk), berserk, black hair, short hair, cape, scar, scar on face, scar on nose, armor, seated, looking up, partial body, forest, sword, daytime, sunlight, low angle, anime style",
+   "want": "guts_(berserk)"
+  },
+  {
+   "id": "w3_2__1",
+   "say": "make him nami from one piece",
+   "box": [
+    242,
+    452,
+    848,
+    738
+   ],
+   "plain": "white",
+   "people": "[{\"bbox_2d\": [0, 0, 998, 1000], \"sex\": \"woman\", \"hair\": \"white, short\", \"eyes\": \"red\", \"clothes\": \"white, red, black\"}]",
+   "name": "in: Nami  \nfrom: One Piece",
+   "scene": "up, hands behind head, smiling, upper body, no objects, straight angle, anime style",
+   "people_parsed": [
+    {
+     "box": [
+      0,
+      0,
+      998,
+      1000
+     ],
+     "sex": "1girl",
+     "hair": "white, short",
+     "eyes": "red",
+     "clothes": "white, red, black"
+    }
+   ],
+   "scene_tags": [
+    "hands behind head",
+    "smiling",
+    "upper body",
+    "straight angle",
+    "anime style",
+    "simple background",
+    "white background"
+   ],
+   "who": "nami_(one_piece)",
+   "how": "model, in the typed series",
+   "goes": null,
+   "prompt": "1girl, solo, nami (one piece), one piece, orange hair, long hair, brown eyes, earrings, short sleeves, white shirt, wavy hair, skirt, hands behind head, smiling, upper body, straight angle, anime style, simple background, white background",
+   "want": "nami_(one_piece)"
+  },
+  {
+   "id": "w3_2__2",
+   "say": "replace him with itachi from naruto",
+   "box": [
+    242,
+    452,
+    848,
+    738
+   ],
+   "plain": "white",
+   "people": "[{\"bbox_2d\": [0, 0, 998, 1000], \"sex\": \"woman\", \"hair\": \"white, short\", \"eyes\": \"red\", \"clothes\": \"white, red, black\"}]",
+   "name": "in: Itachi Uchiha\nfrom: Naruto",
+   "scene": "up, hands behind head, smiling, upper body, no objects, straight angle, anime style",
+   "people_parsed": [
+    {
+     "box": [
+      0,
+      0,
+      998,
+      1000
+     ],
+     "sex": "1girl",
+     "hair": "white, short",
+     "eyes": "red",
+     "clothes": "white, red, black"
+    }
+   ],
+   "scene_tags": [
+    "hands behind head",
+    "smiling",
+    "upper body",
+    "straight angle",
+    "anime style",
+    "simple background",
+    "white background"
+   ],
+   "who": "uchiha_itachi",
+   "how": "model, in the typed series",
+   "goes": null,
+   "prompt": "1boy, solo, uchiha itachi, naruto (series), black hair, red eyes, akatsuki uniform, long hair, headband, ponytail, hands behind head, smiling, upper body, straight angle, anime style, simple background, white background",
+   "want": "uchiha_itachi"
+  },
+  {
+   "id": "w4_1__1",
+   "say": "turn her into lelouch code geass",
+   "box": [
+    508,
+    362,
+    628,
+    514
+   ],
+   "plain": null,
+   "people": "[{\"bbox_2d\": [67, 136, 859, 994], \"sex\": \"woman\", \"hair\": \"brown, long\", \"eyes\": \"blue\", \"clothes\": \"white blouse, brown plaid skirt, white socks, green shoes\"}]",
+   "name": "in: Lelouch vi Britannia  \nfrom: Code Geass: Lelouch of the Rebellion",
+   "scene": "kneeling, holding flowers, smiling, full body, forest, grass, sunlight, dappled light, outdoor, nature, soft focus, watercolor style",
+   "people_parsed": [
+    {
+     "box": [
+      67,
+      136,
+      859,
+      994
+     ],
+     "sex": "1girl",
+     "hair": "brown, long",
+     "eyes": "blue",
+     "clothes": "white blouse, brown plaid skirt, white socks, green shoes"
+    }
+   ],
+   "scene_tags": [
+    "kneeling",
+    "holding flowers",
+    "smiling",
+    "full body",
+    "forest",
+    "grass",
+    "sunlight",
+    "dappled light",
+    "nature",
+    "soft focus",
+    "watercolor style"
+   ],
+   "who": "lelouch_vi_britannia",
+   "how": "model, in the typed series",
+   "goes": null,
+   "prompt": "1boy, solo, lelouch vi britannia, code geass, purple eyes, black hair, short hair, long sleeves, cape, black gloves, jacket, ascot, pants, kneeling, holding flowers, smiling, full body, forest, grass, sunlight, dappled light, nature, soft focus, watercolor style",
+   "want": "lelouch_vi_britannia"
+  },
+  {
+   "id": "w4_1__2",
+   "say": "make her zero two",
+   "box": [
+    508,
+    362,
+    628,
+    514
+   ],
+   "plain": null,
+   "people": "[{\"bbox_2d\": [67, 136, 859, 994], \"sex\": \"woman\", \"hair\": \"brown, long\", \"eyes\": \"blue\", \"clothes\": \"white blouse, brown plaid skirt, white socks, green shoes\"}]",
+   "name": "in: Zero Two\nfrom: Code Geass",
+   "scene": "kneeling, holding flowers, smiling, full body, forest, grass, sunlight, dappled light, outdoor, nature, soft focus, watercolor style",
+   "people_parsed": [
+    {
+     "box": [
+      67,
+      136,
+      859,
+      994
+     ],
+     "sex": "1girl",
+     "hair": "brown, long",
+     "eyes": "blue",
+     "clothes": "white blouse, brown plaid skirt, white socks, green shoes"
+    }
+   ],
+   "scene_tags": [
+    "kneeling",
+    "holding flowers",
+    "smiling",
+    "full body",
+    "forest",
+    "grass",
+    "sunlight",
+    "dappled light",
+    "nature",
+    "soft focus",
+    "watercolor style"
+   ],
+   "who": "zero_two_(darling_in_the_franxx)",
+   "how": "model",
+   "goes": null,
+   "prompt": "1girl, solo, zero two (darling in the franxx), darling in the franxx, pink hair, long hair, green eyes, white hairband, red horns, long sleeves, makeup, military uniform, orange necktie, jacket, red eyeliner, sidelocks, pantyhose, dress, kneeling, holding flowers, smiling, full body, forest, grass, sunlight, dappled light, nature, soft focus, watercolor style",
+   "want": "zero_two_(darling_in_the_franxx)"
+  }
+ ]
+}

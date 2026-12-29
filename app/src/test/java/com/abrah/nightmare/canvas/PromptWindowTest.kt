@@ -114,6 +114,9 @@ class PromptWindowTest {
         rule.waitForIdle()
     }
 
+    /** ⭐ The swap for this one time, from Other prompts. */
+    private fun swapOnce() { others(0); tap(R.string.enhance_use) }
+
     private fun others(n: Int) = tap(if (n == 0) R.string.prompts_others else R.string.prompts_others_count, n)
 
     /** ⭐ A hold shows the name and opens nothing. */
@@ -318,6 +321,361 @@ class PromptWindowTest {
     private fun look() {
         rule.onNode(androidx.compose.ui.test.isToggleable()).performClick()
         rule.waitForIdle()
+    }
+
+    /** ⭐ The character swap: its switch, whom it took and who goes over the prompt, and neither Add nor Try again. */
+    @Test
+    fun aSwapSaysWhoComesAndWhoGoes() {
+        val prompt = "1girl, 1boy, standing, street, on the left a boy, short black hair, grey suit, on the right rem, re:zero, blue hair, short hair, maid headdress, maid"
+        var asked = 0
+        rule.setContent {
+            var now by remember { mutableStateOf("make her Rem from Re Zero") }
+            NightmareTheme(darkTheme = true) {
+                EnhanceToggle(
+                    prompt = now, onEnhance = { _, p, _ -> sent += p }, onWrite = { now = it; box = it },
+                    family = com.abrah.nightmare.vlm.PromptEnhance.Instructions.TAGS,
+                    picture = EnhancePicture(PromptScene.INPAINT, "img-1", picture(0xFFB5651D.toInt()), swaps = true),
+                    onSwap = { second, done -> org.junit.Assert.assertNull("none unless added", second); asked++; done(com.abrah.nightmare.vlm.SwapPrompt.Result(prompt, "rem", "re:zero", "a girl, long red hair, red dress", "model")) },
+                )
+            }
+        }
+        rule.onNodeWithContentDescription(text(R.string.enhance_action)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.enhance_look)).assertExists()
+        swapOnce()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.enhance_look)).assertDoesNotExist()
+        rule.onNodeWithText(text(R.string.swap_second)).assertExists()
+        rule.onNodeWithContentDescription(text(R.string.agent_detach)).assertDoesNotExist()
+        shot("prompt-window-swap")
+        tap(R.string.enhance_write)
+        assertEquals("the swap alone was asked", 1 to 0, asked to sent.size)
+        rule.onNodeWithText(text(R.string.swap_taken, "rem, re:zero")).assertExists()
+        rule.onNodeWithText(text(R.string.swap_goes, "a girl, long red hair, red dress")).assertExists()
+        rule.onNodeWithText(text(R.string.describe_add)).assertDoesNotExist()
+        rule.onNodeWithText(text(R.string.enhance_again)).assertDoesNotExist()
+        shot("prompt-window-swap-answer")
+        tap(R.string.enhance_use)
+        assertEquals(prompt, box)
+    }
+
+    private var swaps = 0
+
+    private fun enhanceSwap(here: Boolean = true) {
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                EnhanceToggle(
+                    prompt = "make her Rem from Re Zero", onEnhance = { _, p, _ -> sent += p }, onWrite = {},
+                    family = com.abrah.nightmare.vlm.PromptEnhance.Instructions.TAGS,
+                    picture = EnhancePicture(PromptScene.INPAINT, "img-1", picture(0xFFB5651D.toInt()), swaps = here),
+                    onSwap = if (here) { _, _ -> swaps++ } else null,
+                )
+            }
+        }
+        rule.onNodeWithContentDescription(text(R.string.enhance_action)).performClick()
+        rule.waitForIdle()
+    }
+
+    private fun reopen() {
+        rule.onNodeWithContentDescription(text(R.string.enhance_action)).performClick()
+        rule.waitForIdle()
+    }
+
+    /** ⭐ The user, 2026-12-30: "Dont make it the default". "Use it" is one swap, and the next Enhance is the ordinary one again. */
+    @Test
+    fun aSwapIsAskedForInOtherPromptsAndRunsOnce() {
+        enhanceSwap()
+        rule.onNodeWithText(text(R.string.swap_character)).assertDoesNotExist()
+        rule.onNode(hasSetTextAction()).assertExists()
+        swapOnce()
+        rule.onNodeWithText(text(R.string.swap_character_hint)).assertExists()
+        rule.onNodeWithText(text(R.string.inspector_reset)).assertDoesNotExist()
+        rule.onNode(hasSetTextAction()).assertDoesNotExist()
+        tap(R.string.enhance_write)
+        assertEquals(1 to 0, swaps to sent.size)
+        assertEquals("no default was changed", false, PromptStore.swaps(app))
+        reopen()
+        rule.onNodeWithText(text(R.string.swap_character_hint)).assertDoesNotExist()
+        tap(R.string.enhance_write)
+        assertEquals(1 to 1, swaps to sent.size)
+    }
+
+    /** ⭐ Set as default: every Enhance is a swap, until Reset; the person's own prompts stay in the list. */
+    @Test
+    fun aSwapAsTheDefaultStaysUntilReset() {
+        val tags = PromptSlot(PromptKind.ENHANCE_TAGS)
+        PromptStore.save(app, tags, null, "Mine", "Only the hat.", default = true)
+        enhanceSwap()
+        others(1)
+        rule.onAllNodesWithText(text(R.string.prompts_set_default))[1].performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals("one default in the list", 1, rule.onAllNodesWithText(text(R.string.prompts_is_default)).fetchSemanticsNodes().size)
+        tap(R.string.close)
+        repeat(2) {
+            tap(R.string.enhance_write)
+            reopen()
+        }
+        assertEquals(2 to 0, swaps to sent.size)
+        tap(R.string.inspector_reset)
+        rule.onNodeWithText(PromptKind.ENHANCE_TAGS.builtIn).assertExists()
+        rule.onNodeWithText(text(R.string.inspector_reset)).assertIsNotEnabled()
+        assertEquals(false to null, PromptStore.swaps(app) to PromptStore.own(app, tags))
+        assertEquals("Only the hat.", PromptStore.items(app, PromptKind.ENHANCE_TAGS).single().text)
+        tap(R.string.enhance_write)
+        assertEquals(2 to 1, swaps to sent.size)
+    }
+
+    /** ⭐ Another one set as default takes the swap's place. */
+    @Test
+    fun anotherDefaultEndsTheSwap() {
+        PromptStore.setSwaps(app, true)
+        enhanceSwap()
+        others(0)
+        tap(R.string.prompts_set_default)
+        assertEquals(false, PromptStore.swaps(app))
+        tap(R.string.close)
+        rule.onNodeWithText(PromptKind.ENHANCE_TAGS.builtIn).assertExists()
+    }
+
+    /** ⚠ Where no swap can be, one set as the default changes nothing and is not in the list. */
+    @Test
+    fun aSwapAsTheDefaultIsNothingElsewhere() {
+        PromptStore.setSwaps(app, true)
+        enhanceSwap(here = false)
+        rule.onNodeWithText(PromptKind.ENHANCE_TAGS.builtIn).assertExists()
+        rule.onNodeWithText(text(R.string.inspector_reset)).assertIsNotEnabled()
+        others(0)
+        rule.onNodeWithText(text(R.string.swap_character)).assertDoesNotExist()
+        rule.onNodeWithText(text(R.string.prompts_is_default)).assertExists()
+        tap(R.string.close)
+        tap(R.string.enhance_write)
+        assertEquals(0 to 1, swaps to sent.size)
+    }
+
+    /** ⚠ A Save under the swap keeps the stored default: every other flow still runs it. */
+    @Test
+    fun savingAPromptWhileTheSwapIsTheDefaultKeepsTheDefaultUnderIt() {
+        val tags = PromptSlot(PromptKind.ENHANCE_TAGS)
+        val mine = PromptStore.save(app, tags, null, "Mine", "Only the hatt.", default = true)
+        PromptStore.setSwaps(app, true)
+        enhanceSwap()
+        others(1)
+        rule.onNodeWithContentDescription(text(R.string.prompts_edit_named, "Mine")).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Only the hatt.").performTextReplacement("Only the hat.")
+        tap(R.string.save)
+        assertEquals(mine.id to "Only the hat.", PromptStore.default(app, tags)?.let { it.id to it.text })
+        assertEquals("the swap still runs here", true, PromptStore.swaps(app))
+    }
+
+    /** ⚠ Emptied over the app's own there is nothing stored, and Reset is the way back. */
+    @Test
+    fun resetBringsBackAnEmptiedAppsOwn() {
+        describe()
+        rule.onNode(hasSetTextAction()).performTextReplacement("")
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.describe_go)).assertIsNotEnabled()
+        tap(R.string.inspector_reset)
+        rule.onNodeWithText(kind.builtIn).assertExists()
+        rule.onNodeWithText(text(R.string.describe_go)).assertIsEnabled()
+        rule.onNodeWithText(text(R.string.inspector_reset)).assertIsNotEnabled()
+        assertEquals(0, PromptStore.items(app, kind).size)
+    }
+
+    /** ⭐ Two ways out of "Use it" with nothing written: the list again, and Close. */
+    @Test
+    fun useItEndsWithTheListAndWithClose() {
+        enhanceSwap()
+        swapOnce()
+        others(0)
+        tap(R.string.close)
+        rule.onNodeWithText(PromptKind.ENHANCE_TAGS.builtIn).assertExists()
+        swapOnce()
+        tap(R.string.close)
+        reopen()
+        rule.onNodeWithText(PromptKind.ENHANCE_TAGS.builtIn).assertExists()
+        tap(R.string.enhance_write)
+        assertEquals(0 to 1, swaps to sent.size)
+    }
+
+    /** ⚠ A model that reads no picture cannot swap: said there, and Write waits. */
+    @Test
+    fun aSwapAsTheDefaultSaysWhenTheModelHasNoEyes() {
+        val root = com.abrah.nightmare.ModelCatalog.root(app)
+        com.abrah.nightmare.sparseFile(java.io.File(root, "krea2_turbo/llm.gguf"), com.abrah.nightmare.vlm.PromptSources.VL4B.bytes)
+        try {
+            PromptStore.setSwaps(app, true)
+            enhanceSwap()
+            rule.onNodeWithText(text(R.string.enhance_no_eyes)).assertExists()
+            rule.onNodeWithText(text(R.string.enhance_write)).assertIsNotEnabled()
+        } finally { root.deleteRecursively() }
+    }
+
+    /** ⭐ With "Look at the picture" on it is that default Reset changes; the one without a picture stays. */
+    @Test
+    fun resetWithThePictureLeavesTheOneWithoutIt() {
+        val plain = PromptSlot(PromptKind.ENHANCE_TAGS)
+        val seen = PromptSlot(PromptKind.ENHANCE_TAGS, PromptScene.INPAINT)
+        PromptStore.save(app, plain, null, "Mine", "Only the hat.", default = true)
+        PromptStore.save(app, seen, null, "Hers", "Only the coat.", default = true)
+        enhanceInpaint()
+        look()
+        tap(R.string.inspector_reset)
+        assertEquals("Only the hat." to null, PromptStore.own(app, plain) to PromptStore.own(app, seen))
+        assertEquals(2, PromptStore.items(app, PromptKind.ENHANCE_TAGS).size)
+    }
+
+    /** ⚠ The page of a real Text to image prompt, with the swap wired as the app wires it and set as the default: the ordinary Enhance. */
+    @Test
+    fun textToImageKnowsNoSwap() {
+        PromptStore.setSwaps(app, true)
+        val graph = defaultWorkflow().graph
+        val node = graph.nodes.first { it.type == com.abrah.nightmare.PromptNode.name }
+        val pe = com.abrah.nightmare.vlm.PromptEnhance
+        assertNull(pe.swapNode(graph, node.id))
+        rule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker, LocalSwapPrompt provides { _, _, _, _ -> swaps++ }) {
+                NightmareTheme(darkTheme = true) {
+                    androidx.compose.foundation.layout.Column {
+                        NodeInspectorBody(
+                            nodeId = node.id, node = node, type = com.abrah.nightmare.NODE_TYPES[node.type],
+                            onSetParam = { _, _, _ -> }, onDelete = {}, onReset = {},
+                            onEnhance = { _, _, _, p, _ -> sent += p },
+                            enhanceFamily = pe.targetFor(graph, node.id).instructions,
+                            enhancePicture = pe.sceneFor(graph, node.id)?.let { EnhancePicture(it.scene, "img-1", null, swaps = pe.swapNode(graph, node.id) != null) },
+                        )
+                    }
+                }
+            }
+        }
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(text(R.string.enhance_action)))[0].performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(pe.targetFor(graph, node.id).instructions.kind.builtIn).assertExists()
+        others(0)
+        rule.onNodeWithText(text(R.string.swap_character)).assertDoesNotExist()
+        tap(R.string.close)
+        tap(R.string.enhance_write)
+        assertEquals(0 to 1, swaps to sent.size)
+    }
+
+    /** ⭐ Reset in Describe too. ⚠ What was typed over the default is a prompt of its own by then and stays. */
+    @Test
+    fun resetGoesBackToTheAppsOwnAndLosesNothing() {
+        describe()
+        rule.onNodeWithText(text(R.string.inspector_reset)).assertIsNotEnabled()
+        rule.onNode(hasSetTextAction()).performTextReplacement("Only the hat.")
+        rule.waitForIdle()
+        shot("prompt-window-reset")
+        tap(R.string.inspector_reset)
+        assertNull(PromptStore.own(app, slot))
+        rule.onNodeWithText(kind.builtIn).assertExists()
+        others(1)
+        assertEquals("Only the hat.", PromptStore.items(app, kind).single().text)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xxhdpi")
+    fun theListWithTheSwap() { enhanceSwap(); others(0); shot("prompt-library-swap-360") }
+
+    @Test
+    @Config(qualifiers = "ru-w360dp-h780dp-xxhdpi")
+    fun theListWithTheSwapInRussian() { enhanceSwap(); shot("prompt-window-360-ru"); others(0); shot("prompt-library-swap-360-ru") }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xxhdpi")
+    fun theSwapAsTheDefault() { PromptStore.setSwaps(app, true); enhanceSwap(); shot("prompt-window-swap-default-360") }
+
+    /** ⚠ While a swap is written the window says only that: the answers are lists with boxes in numbers. A plain Enhance shows its words. */
+    @Test
+    fun aSwapsRawAnswersAreNotShown() {
+        val raw = "[{\"bbox_2d\": [1, 2, 3, 4]}]"
+        val live = com.abrah.nightmare.vlm.VisionDescriber.live
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                EnhanceToggle(
+                    prompt = "make her rem", onEnhance = { _, _, _ -> }, onWrite = {}, family = com.abrah.nightmare.vlm.PromptEnhance.Instructions.TAGS,
+                    picture = EnhancePicture(PromptScene.INPAINT, "img-1", picture(0xFFB5651D.toInt()), swaps = true), onSwap = { _, _ -> },
+                )
+            }
+        }
+        // ⚠ Stands in for the engine's gate, so that Write opens the progress window.
+        com.abrah.nightmare.vlm.VisionDescriber.startWriting()
+        try {
+            live.value = raw
+            fun write(swap: Boolean) {
+                rule.onNodeWithContentDescription(text(R.string.enhance_action)).performClick()
+                rule.waitForIdle()
+                if (swap) swapOnce()
+                rule.waitForIdle()
+                tap(R.string.enhance_write)
+                rule.onNodeWithText(text(R.string.enhance_working)).assertExists()
+            }
+            write(swap = false)
+            rule.onNodeWithText(raw).assertExists()
+            tap(R.string.cancel)
+            live.value = raw
+            write(swap = true)
+            rule.onNodeWithText(raw).assertDoesNotExist()
+        } finally {
+            live.value = ""
+            com.abrah.nightmare.vlm.VisionDescriber.endWriting()
+        }
+    }
+
+    /** ⭐ A second picture picked in the window goes with the swap, and the answer says whose look it is; no raw answer is shown on the way. */
+    @Test
+    fun aSecondPictureGoesWithTheSwap() {
+        val uri = android.net.Uri.parse("content://picked/who.png")
+        org.robolectric.Shadows.shadowOf(app.contentResolver).registerInputStreamSupplier(uri) {
+            java.io.ByteArrayOutputStream().also { android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray().inputStream()
+        }
+        val owner = object : androidx.activity.result.ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : androidx.activity.result.ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: androidx.activity.result.contract.ActivityResultContract<I, O>, input: I, options: androidx.core.app.ActivityOptionsCompat?) {
+                    dispatchResult(requestCode, uri)
+                }
+            }
+        }
+        val seconds = ArrayList<String?>()
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.activity.compose.LocalActivityResultRegistryOwner provides owner) {
+                NightmareTheme(darkTheme = true) {
+                    EnhanceToggle(
+                        prompt = "replace her with the girl in this picture", onEnhance = { _, _, _ -> }, onWrite = {},
+                        family = com.abrah.nightmare.vlm.PromptEnhance.Instructions.TAGS,
+                        picture = EnhancePicture(PromptScene.INPAINT, "img-1", picture(0xFFB5651D.toInt()), swaps = true),
+                        onSwap = { second, done -> seconds += second; done(com.abrah.nightmare.vlm.SwapPrompt.Result("1girl, solo, green hair", "", "", null, "the second picture", fromPicture = true)) },
+                    )
+                }
+            }
+        }
+        rule.onNodeWithContentDescription(text(R.string.enhance_action)).performClick()
+        rule.waitForIdle()
+        swapOnce()
+        rule.waitForIdle()
+        tap(R.string.describe_from_phone)
+        for (i in 0 until 300) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            rule.waitForIdle()
+            if (rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(text(R.string.agent_detach))).fetchSemanticsNodes().isNotEmpty()) break
+            Thread.sleep(10)
+        }
+        shot("prompt-window-swap-second")
+        tap(R.string.enhance_write)
+        assertEquals("one swap, with the picture: $seconds", 1, seconds.filterNotNull().size)
+        rule.onNodeWithText(text(R.string.swap_look_picture)).assertExists()
+        // ⚠ The look's own words stand there to be read before Use: what was left out of it is seen, too.
+        rule.onNodeWithText("1girl, solo, green hair").assertIsDisplayed()
+        rule.onNodeWithText(text(R.string.enhance_use)).assertExists()
+        tap(R.string.cancel)
+        // ⭐ The x takes it out again, as in Describe: the next swap goes without it.
+        reopen()
+        swapOnce()
+        rule.onNodeWithContentDescription(text(R.string.agent_detach)).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(text(R.string.agent_detach)).assertDoesNotExist()
+        tap(R.string.enhance_write)
+        assertEquals("$seconds", null to 2, seconds.last() to seconds.size)
     }
 
     /** ⭐ Enhance looks at the flow's picture once its switch is turned on, not before; each has a default of its own. */

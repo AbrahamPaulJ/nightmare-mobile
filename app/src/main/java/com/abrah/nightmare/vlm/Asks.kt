@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger
 internal class Asks {
     private val last = AtomicInteger()
     private val cancelled = AtomicInteger()
+    private val cancels = AtomicInteger()
 
     /** ⭐ The Chat's questions ([nextOfChat]) and the ones its Stop gave up. */
     private val chat = AtomicInteger()
@@ -29,7 +30,13 @@ internal class Asks {
     fun cancel(ask: Int) { stopped += ask }
 
     /** Every question asked up to now is given up. */
-    fun cancel() = cancelled.set(last.get())
+    fun cancel() { cancels.incrementAndGet(); cancelled.set(last.get()) }
+
+    /**
+     * ⭐ For a step of several questions with work between them: whether a Cancel came since this was called. ⚠ [cancel] alone gives up the
+     * questions already asked, so a Cancel tapped before the first, or between two, stopped nothing.
+     */
+    fun chain(): () -> Boolean { val at = cancels.get(); return { cancels.get() != at } }
 
     fun isCancelled(ask: Int): Boolean = ask in stopped || ask > 0 && ask <= cancelled.get()
 

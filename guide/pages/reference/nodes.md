@@ -66,8 +66,19 @@ phone, its window lets you choose.
 In Image to image, Inpaint and Image edit, Enhance can also **look at the picture** you start from: the picture stands in the window
 with a switch, off until you turn it on. A prompt model that reads text only says so there. What is told the model with a picture has a default of its own, apart from the one without.
 
+**Character swap (anime)**, under **Other prompts** in the same window, writes the prompt for putting an anime character in a person's place. It is there in
+Inpaint with an Anima model once something is masked. Mask the person, write who comes in (`make her Rem from Re Zero`), open
+Enhance, tap **Other prompts**, then **Use it** on the character swap, and tap **Write**. That holds for one time; **Set as default** makes every
+Enhance in Inpaint a swap. The character's usual hair, eyes and clothes come from a list inside the app, the
+place and the other people from your picture. Above the prompt you see which character was taken and who is replaced, so check both, and read
+the prompt before you use it: the model can misread a person. No character found? Write the full name and the series.
+
+With **Picture of the character** you can add a picture of who comes in. Their hair, eyes and clothes are then read from it and written
+into the prompt in place of the usual look, with or without a name. The answer says which of the two it used.
+Hair, eyes, marks and everyday clothes come from the picture. Anything else you want them to wear, add to the prompt yourself.
+
 **What the model is told** is yours to change, in both windows. The **default prompt** stands there in full: type in it, and your
-version is kept and used from then on. **Other prompts** lists them all: the app's own, which always stays, and yours, each with
+version is kept and used from then on. **Reset** makes the app's own prompt the default again wherever this list is used, also while the character swap was the default; what you wrote stays in the list. **Other prompts** lists them all: the app's own, which always stays, and yours, each with
 **Set as default**, a pencil and a bin. **New prompt** adds one. Each way of writing has its own list: tags, sentences, a layout,
 MOSS-Image, MiniMax H3, and what looks wrong for the Negative box. Florence-2 and the tagger take no instructions, so they show none.
 

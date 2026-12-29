@@ -18,6 +18,19 @@ class AsksTest {
         assertFalse(asks.isCancelled(second)); assertTrue(asks.shows(second))
     }
 
+    /** ⭐ A step of several questions ends with a Cancel at any time, before its first one too; the next step does not. */
+    @Test
+    fun aCancelEndsTheWholeStep() {
+        val asks = Asks()
+        val first = asks.chain()
+        assertFalse(first())
+        asks.cancel()
+        assertTrue(first())
+        val next = asks.chain()
+        asks.next()
+        assertTrue(first()); assertFalse(next())
+    }
+
     @Test
     fun anOlderQuestionNeverWritesOverANewerOne() {
         val asks = Asks()

@@ -5991,6 +5991,103 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var swapJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * ⭐⭐ Enhance's character swap ([com.abrah.nightmare.vlm.SwapPrompt]): the person in the Inpaint mask goes, [param] of [nodeId] says who comes
+     * in; [done] gets the prompt to OFFER, or null. Asks for a missing model as [enhancePrompt] does.
+     */
+    fun swapPrompt(nodeId: String, param: String, second: String?, done: (com.abrah.nightmare.vlm.SwapPrompt.Result?) -> Unit) {
+        val ctx = getApplication<Application>()
+        val vd = com.abrah.nightmare.vlm.VisionDescriber
+        val graph = canvas.workflow.graph
+        val say = graph.byId[nodeId]?.params?.get(param).orEmpty()
+        val n = com.abrah.nightmare.vlm.PromptEnhance.swapNode(graph, nodeId) ?: return done(null)
+        if (com.abrah.nightmare.MinorSafety.refuses(say)) {
+            refusedText(com.abrah.nightmare.MinorSafety.Refused())
+            return done(null)
+        }
+        if (!vd.canEnhance(ctx)) {
+            pendingDescribe = Pair({ swapPrompt(nodeId, param, second, done) }, { done(null) })
+            refreshDescribe()
+            missingModel = MissingModel.Describe(vd.missingFor(ctx, picture = true), forEnhance = true, instead = emptyList())
+            return
+        }
+        // ⚠ Another model may have been picked since the window ([enhancePrompt] looks here too): without eyes there is no swap.
+        if (!vd.enhanceSees(ctx)) {
+            toast(text(R.string.enhance_no_eyes))
+            return done(null)
+        }
+        val srcId = canvas.pictureInto(n.id, nodeTypes) ?: return done(null)
+        val p = com.abrah.nightmare.applyDefaults(nodeTypes[n.type]?.widgets.orEmpty(), n)
+        val (outW, outH) = com.abrah.nightmare.canvas.framingOutSize(n, nodeTypes[n.type])
+        val objects = objectRenders[n.id]?.takeIf { it.first == srcId + "|" + p[com.abrah.nightmare.AddObjects.PARAM] }?.second
+        val maskKey = maskPictureKey(n)
+        // ⚠ One swap at a time: a new one ends the one before it, and waits until that has let go.
+        val before = swapJob?.takeIf { it.isActive }
+        if (before != null) vd.cancel()
+        // ⭐ Cancel stops the whole of it, also while the mask or the table is being read.
+        val cancelled = vd.chain()
+        fun go() { if (cancelled()) throw kotlinx.coroutines.CancellationException("cancelled") }
+        swapJob = viewModelScope.launch {
+            // ⭐ All of it counts as writing, so the window with Cancel stays, after the download popup too.
+            vd.startWriting()
+            try {
+                before?.join()
+                val out = runCatching {
+                    withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        val src = pictureFor(ctx, srcId)
+                        val photo = framedPicture(n, p, src, outW, outH, objects)
+                        val box = swapBox(n, p, src, photo.width, photo.height, objects, maskKey?.let(::maskPictureOf))
+                            ?: throw java.io.IOException(ctx.getString(R.string.swap_no_mask))
+                        go()
+                        com.abrah.nightmare.vlm.SwapPrompt.write(
+                            { com.abrah.nightmare.vlm.SwapNames.load(ctx) }, say, photo, box, second?.let { pictureFor(ctx, it) },
+                        ) { ask, picture -> go(); vd.rewrite(ctx, ask, picture).also { go() } }
+                    }
+                }
+                // ⚠ Whatever it ended with: no toast comes after a Cancel.
+                if (cancelled()) return@launch done(null)
+                (out.exceptionOrNull() as? kotlinx.coroutines.CancellationException)?.let { throw it }
+                if (refusedText(out.exceptionOrNull())) return@launch done(null)
+                if (out.exceptionOrNull() is com.abrah.nightmare.vlm.SwapPrompt.NoLook) {
+                    toast(text(R.string.swap_no_look))
+                    return@launch done(null)
+                }
+                if (out.exceptionOrNull() is com.abrah.nightmare.vlm.SwapPrompt.Unreadable) {
+                    toast(ctx.getString(R.string.enhance_failed, ctx.getString(R.string.enhance_unusable)))
+                    return@launch done(null)
+                }
+                out.onSuccess {
+                    if (it == null) toast(text(R.string.swap_none))
+                    else android.util.Log.i("Harness", "character swap: ${it.how}, look from ${if (it.fromPicture == true) "the second picture" else "the list"}")
+                    done(it)
+                }.onFailure { e ->
+                    ErrorReport.record(e)
+                    done(null)
+                    if (e is com.abrah.nightmare.vlm.VisionDescriber.DidNotLoad) promptModelFailed(e.kind) { swapPrompt(nodeId, param, second, done) }
+                    else toast(ctx.getString(R.string.enhance_failed, e.message ?: e.javaClass.simpleName))
+                }
+            } finally {
+                vd.endWriting()
+            }
+        }
+    }
+
+    /**
+     * ⭐ Where the person to replace stands, in thousandths of the framed picture. ⚠ With taps in the mask it is the taps' own shape, before any
+     * painting or growing: a wide mask over two people names either of them (the study: 12 of 12 against 10 of 11).
+     */
+    private fun swapBox(
+        n: com.abrah.nightmare.Node, p: Map<String, String>, src: Bitmap, w: Int, h: Int,
+        objects: com.abrah.nightmare.AddObjects.Render?, maskPicture: Bitmap?,
+    ): DoubleArray? {
+        val taps = com.abrah.nightmare.MaskState(com.abrah.nightmare.MaskNode.stateOf(n).ops.filterIsInstance<com.abrah.nightmare.MaskOp.Tap>())
+        fun box(s: com.abrah.nightmare.MaskState) =
+            com.abrah.nightmare.vlm.SwapPrompt.boxOf(com.abrah.nightmare.MaskRaster.rasterise(framed(s, p), w, h))
+        return (if (taps.ops.isEmpty()) null else box(resolvedMask(taps, src, find = true))) ?: box(framedMask(n, p, src, objects, maskPicture, find = true))
+    }
+
     /** ⭐ A model Enhance can be told to run on: its [com.abrah.nightmare.vlm.PromptSources.Kind] by name, and as a person reads it. */
     data class PromptChoice(val kind: String, val label: String)
 
@@ -11933,6 +12030,52 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }.getOrNull()?.also { maskPictureRead = key to it }
     }
 
+    /** ⭐ The photo (with its objects) as [n] frames it at the output size, without the bars that are cut from the result. */
+    private fun framedPicture(n: com.abrah.nightmare.Node, p: Map<String, String>, src: Bitmap, outW: Int, outH: Int, objectRender: com.abrah.nightmare.AddObjects.Render?): Bitmap {
+        fun f(k: String, d: Float) = p[k]?.toFloatOrNull() ?: d
+        return com.abrah.nightmare.CropNode.render(
+            objectRender?.photo ?: src, f("x", 0f), f("y", 0f), f("w", 1f), f("h", 1f),
+            outW, outH, com.abrah.nightmare.SdSampler.padFill(n.type, p),
+        ).first.let { com.abrah.nightmare.SdSampler.photoOnly(it, n.type, p) }
+    }
+
+    /** ⚠ A mask is stored against the PHOTO: this is it on the framed picture, as the editor converts it. */
+    private fun framed(state: com.abrah.nightmare.MaskState, p: Map<String, String>): com.abrah.nightmare.MaskState {
+        fun f(k: String, d: Float) = p[k]?.toFloatOrNull() ?: d
+        return com.abrah.nightmare.MaskFraming.toFrame(state, f("x", 0f), f("y", 0f), f("w", 1f), f("h", 1f))
+    }
+
+    /** ⭐ [state]'s taps and picks as shapes: from the caches only, or with [find] looked for again (seconds, off the main thread). */
+    private fun resolvedMask(state: com.abrah.nightmare.MaskState, src: Bitmap, find: Boolean = false): com.abrah.nightmare.MaskState {
+        val ctx = getApplication<Application>()
+        val seg = com.abrah.nightmare.segment.Segmenter
+        val par = com.abrah.nightmare.segment.Parser
+        return com.abrah.nightmare.MaskTaps.resolve(
+            state,
+            pick = { t -> if (find && par.isInstalled(ctx)) par.pick(ctx, src, t) else par.cachedPick(src, t) },
+            subject = { com.abrah.nightmare.segment.SubjectMatte.cached(if (find) ctx else null, src) },
+        ) { x, y -> (if (find && seg.isInstalled(ctx)) seg.segment(ctx, src, x, y) else seg.cached(src, x, y))?.candidates }
+    }
+
+    /** ⭐ The whole mask of [n] on its photo: taps, picks, strokes, the objects' rings, the mask picture, grow and feather. */
+    private fun framedMask(
+        n: com.abrah.nightmare.Node, p: Map<String, String>, src: Bitmap,
+        objectRender: com.abrah.nightmare.AddObjects.Render?, maskPicture: Bitmap?, find: Boolean = false,
+    ): com.abrah.nightmare.MaskState {
+        fun f(k: String, d: Float) = p[k]?.toFloatOrNull() ?: d
+        return resolvedMask(
+            com.abrah.nightmare.MaskState.decode(com.abrah.nightmare.MaskNode.opsOf(n.type, p).orEmpty()).copy(
+                growFrac = f("grow", com.abrah.nightmare.MaskNode.GROW_DEFAULT), featherFrac = f("feather", 0f),
+            ),
+            src, find,
+        ).let { s ->
+            // ⭐ The rings, drawn where their objects sit ([AddObjects.resolveRings]).
+            objectRender?.let { r ->
+                com.abrah.nightmare.AddObjects.resolveRings(s, com.abrah.nightmare.AddObjects.of(p), r.cuts, src.width, src.height)
+            } ?: s
+        }.withMaskPicture(maskPicture)
+    }
+
     /**
      * ⭐ One framing node's preview: the photo (with its objects) framed at the
      * output size, the mask over it in the editor's red, and the outpaint
@@ -11949,36 +12092,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         /** ⭐ The mask picture's alpha map, joined as the editor and the sampler join it ([com.abrah.nightmare.MaskState.withMaskPicture]). */
         maskPicture: Bitmap?,
     ): Bitmap {
-        fun f(k: String, d: Float) = p[k]?.toFloatOrNull() ?: d
-        var bmp = com.abrah.nightmare.CropNode.render(
-            objectRender?.photo ?: src, f("x", 0f), f("y", 0f), f("w", 1f), f("h", 1f),
-            outW, outH, com.abrah.nightmare.SdSampler.padFill(n.type, p),
-            // ⭐ Without the bars that are cut from the result.
-        ).first.let { com.abrah.nightmare.SdSampler.photoOnly(it, n.type, p) }
+        var bmp = framedPicture(n, p, src, outW, outH, objectRender)
         // ⭐ …and the painting on top, so the node shows what the Mask editor
         // shows. ⚠ Translucent: the picture underneath is what makes the mask
         // legible as a REGION of it.
         val ops0 = com.abrah.nightmare.MaskNode.opsOf(n.type, p).orEmpty()
         if (n.type in com.abrah.nightmare.INPAINT_TYPES && (ops0.isNotBlank() || objectRender != null || maskPicture != null)) {
-            val state = com.abrah.nightmare.MaskTaps.resolve(
-                com.abrah.nightmare.MaskState.decode(ops0).copy(
-                    growFrac = f("grow", com.abrah.nightmare.MaskNode.GROW_DEFAULT), featherFrac = f("feather", 0f),
-                ),
-                pick = { t -> com.abrah.nightmare.segment.Parser.cachedPick(src, t) },
-                subject = { com.abrah.nightmare.segment.SubjectMatte.cached(null, src) },
-            ) { x, y -> com.abrah.nightmare.segment.Segmenter.cached(src, x, y)?.candidates }.let { s ->
-                // ⭐ The rings, drawn where their objects sit ([AddObjects.resolveRings]).
-                objectRender?.let { r ->
-                    com.abrah.nightmare.AddObjects.resolveRings(s, com.abrah.nightmare.AddObjects.of(p), r.cuts, src.width, src.height)
-                } ?: s
-            }.withMaskPicture(maskPicture)
+            val state = framedMask(n, p, src, objectRender, maskPicture)
             // ⚠⚠ `bmp` is the FRAMED picture and the mask is stored against the
             // PHOTO, so it is converted here exactly as the editor converts it
             // ([MaskFraming]) — the 2026-09-16 bug, as a preview, otherwise.
             // ⚠⚠ The editor's RED overlay, not the raw white mask — the node
             // must look like the editor (the user, 2026-09-17).
             val mask = com.abrah.nightmare.MaskRaster.overlay(
-                com.abrah.nightmare.MaskFraming.toFrame(state, f("x", 0f), f("y", 0f), f("w", 1f), f("h", 1f)),
+                framed(state, p),
                 bmp.width, bmp.height, com.abrah.nightmare.MaskRaster.OVERLAY_RGB,
             )
             val out = bmp.copy(Bitmap.Config.ARGB_8888, true)
@@ -11990,6 +12117,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         // ⭐ …and the OUTPAINT padding in blue, as the editors show it.
         if (com.abrah.nightmare.padRuleFor(n.type) == com.abrah.nightmare.PadRule.OUTPAINT) {
+            fun f(k: String, d: Float) = p[k]?.toFloatOrNull() ?: d
             com.abrah.nightmare.CropGeometry.photoInFrame(f("x", 0f), f("y", 0f), f("w", 1f), f("h", 1f))
                 ?.let { pad ->
                     if (!bmp.isMutable) bmp = bmp.copy(Bitmap.Config.ARGB_8888, true)

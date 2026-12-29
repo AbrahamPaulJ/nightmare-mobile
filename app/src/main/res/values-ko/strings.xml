@@ -479,6 +479,17 @@
     <string name="enhance_look">그림 보기</string>
     <string name="enhance_look_hint">모델이 이 플로우의 그림을 글과 함께 읽습니다.</string>
     <string name="enhance_no_eyes">이 모델은 글만 읽습니다.</string>
+    <string name="swap_character">캐릭터 바꾸기(애니)</string>
+    <string name="swap_character_hint">누구로 바꿀지 프롬프트 칸에 쓰세요. 예: make her Rem from Re Zero. 마스크 안의 인물이 바뀌고, 캐릭터의 평소 모습은 자동으로 써집니다.</string>
+    <string name="swap_taken">캐릭터: %1$s</string>
+    <string name="swap_goes">바뀌는 인물: %1$s</string>
+    <string name="swap_none">그런 캐릭터를 찾지 못했습니다. 이름과 작품을 써 주세요.</string>
+    <string name="swap_second">캐릭터 그림 (선택)</string>
+    <string name="swap_second_hint">이 그림의 머리, 눈, 옷이 평소 모습 대신 프롬프트에 써집니다. 그때는 이름이 없어도 됩니다. 그림 자체는 그리는 데 쓰이지 않습니다.</string>
+    <string name="swap_look_picture">모습: 고른 그림에서</string>
+    <string name="swap_look_usual">모습: 평소 모습 (그림에 인물이 뚜렷하지 않음)</string>
+    <string name="swap_no_look">그림에 인물이 뚜렷하게 보이지 않습니다. 다른 그림을 고르거나 캐릭터 이름을 써 주세요.</string>
+    <string name="swap_no_mask">마스크가 비어 있습니다</string>
     <string name="prompt_scene_inpaint">인페인트</string>
     <string name="prompt_scene_image">이미지 투 이미지</string>
     <string name="prompt_scene_edit">이미지 편집</string>

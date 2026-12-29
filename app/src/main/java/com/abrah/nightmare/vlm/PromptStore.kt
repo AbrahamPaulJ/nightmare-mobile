@@ -59,7 +59,7 @@ enum class PromptScene(val label: Int) {
         return "$picture $about\n\n${kind.builtIn}"
     }
 
-    /** ⭐ What the picture is, in a sentence: said in front of a person's own instructions too, which know nothing of it ([PromptEnhance.ask]). */
+    /** ⭐ What the picture is, in a sentence. Up to 1.6.493 it was sent in front of a person's own text unseen; now it is in it ([PromptStore]). */
     val picture: String
         get() = when (this) {
             INPAINT -> "The picture is the one being repainted: only a part of it is drawn again, the part the idea is about, and the rest stays as it is."
@@ -109,14 +109,38 @@ internal object PromptStore {
 
     /** A stored list that could not be read whole is kept here before the next one is written over it. */
     private const val UNREAD = "prompts_unread:"
+    private const val SWAPS = "swap_default"
 
     /**
-     * [defaults]: the item each slot runs, by [name], or [APPS] for the app's own. ⭐ A scene that is not there runs what the plain slot
-     * runs: a person's own instructions do not stop because a picture is there. Plain not there: the app's own.
+     * [defaults]: the item each slot runs, by [name]. None, or [APPS]: the app's own. ⭐ Each scene stands alone: what is written for a
+     * prompt without a picture does not run with one.
+     * [owed]: a list from before that (up to 1.6.493), the item each scene ran, until the scene is used and gets it as its own ([carry]).
      */
-    private data class Shelf(val defaults: Map<String, String>, val items: List<SavedPrompt>) {
-        fun runs(scene: PromptScene?): SavedPrompt? = (defaults[name(scene)] ?: defaults[name(null)]).let { id -> items.firstOrNull { it.id == id } }
+    private data class Shelf(val defaults: Map<String, String>, val items: List<SavedPrompt>, val owed: Map<String, String> = emptyMap()) {
+        fun runs(scene: PromptScene?): SavedPrompt? = defaults[name(scene)].let { id -> items.firstOrNull { it.id == id } }
     }
+
+    /**
+     * ⭐ [scene] is used for the first time since its picture sentence was sent unseen: the sentence goes into the person's own text, so what
+     * runs is what ran before, and now they see it and can change it. A prompt other slots run too stays as it is, and the scene gets a
+     * copy named after it ("Mine, Inpaint").
+     */
+    private fun carry(ctx: Context, s: Shelf, scene: PromptScene): Shelf {
+        val slot = name(scene)
+        val id = s.owed[slot] ?: return s
+        val rest = s.copy(owed = s.owed - slot)
+        val one = s.items.firstOrNull { it.id == id } ?: return rest.copy(defaults = rest.defaults - slot)
+        if (scene.picture in one.text) return rest.copy(defaults = rest.defaults + (slot to id))
+        val text = scene.picture + "\n\n" + one.text
+        if ((s.defaults - slot).values.none { it == id } && rest.owed.values.none { it == id }) {
+            return rest.copy(defaults = rest.defaults + (slot to id), items = s.items.map { if (it.id == id) it.copy(text = text) else it })
+        }
+        val copy = SavedPrompt(newId(), free(one.name + ", " + ctx.getString(scene.label), s.items), text)
+        return rest.copy(defaults = rest.defaults + (slot to copy.id), items = s.items.flatMap { if (it.id == id) listOf(it, copy) else listOf(it) })
+    }
+
+    private fun owedBefore(defaults: Map<String, String>): Map<String, String> =
+        PromptScene.entries.mapNotNull { sc -> (defaults[name(sc)] ?: defaults[name(null)])?.takeIf { it != APPS }?.let { name(sc) to it } }.toMap()
 
     private const val APPS = ""
 
@@ -130,7 +154,10 @@ internal object PromptStore {
         val oldKey = OLD + kind.name.lowercase().removePrefix("enhance_")
         val old = if (kind.name.startsWith("ENHANCE")) p.getString(oldKey, null) else null
         if (old == null) return kept
-        val moved = if (old.isBlank()) kept else SavedPrompt(newId(), freeName(ctx, kept.items), old).let { Shelf(kept.defaults + (name(null) to it.id), kept.items + it) }
+        val moved = if (old.isBlank()) kept else SavedPrompt(newId(), freeName(ctx, kept.items), old).let {
+            val d = kept.defaults + (name(null) to it.id)
+            Shelf(d, kept.items + it, owedBefore(d))
+        }
         write(ctx, kind, moved)
         p.edit().remove(oldKey).apply()
         return moved
@@ -147,7 +174,8 @@ internal object PromptStore {
         }
         val d = o.optJSONObject("defaults") ?: JSONObject()
         val defaults = d.keys().asSequence().associateWith { d.optString(it) }.filterValues { id -> id == APPS || items.any { it.id == id } }
-        return Shelf(defaults, items) to (items.size == a.length())
+        val owed = o.optJSONObject("owed")?.let { w -> w.keys().asSequence().associateWith { w.optString(it) }.filterValues { id -> items.any { it.id == id } } }
+        return Shelf(defaults, items, owed ?: owedBefore(defaults)) to (items.size == a.length())
     }
 
     private fun write(ctx: Context, kind: PromptKind, s: Shelf) {
@@ -155,7 +183,7 @@ internal object PromptStore {
         val was = prefs(ctx).getString(key(kind), null)
         prefs(ctx).edit().apply {
             if (!parse(was).second) putString(UNREAD + kind.name.lowercase(), was)
-            if (s.items.isEmpty()) remove(key(kind)) else putString(key(kind), JSONObject().put("defaults", JSONObject(s.defaults)).put("items", items).toString())
+            if (s.items.isEmpty()) remove(key(kind)) else putString(key(kind), JSONObject().put("defaults", JSONObject(s.defaults)).put("owed", JSONObject(s.owed)).put("items", items).toString())
         }.apply()
     }
 
@@ -165,23 +193,36 @@ internal object PromptStore {
 
     /** "My prompt", then "My prompt 2". */
     private fun freeName(ctx: Context, items: List<SavedPrompt>): String {
-        val base = ctx.getString(R.string.prompts_mine)
-        return generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base $it" }.first { n -> items.none { it.name == n } }
+        return free(ctx.getString(R.string.prompts_mine), items)
     }
+
+    private fun free(base: String, items: List<SavedPrompt>): String =
+        generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base $it" }.first { n -> items.none { it.name == n } }
 
     fun freeName(ctx: Context, kind: PromptKind): String = freeName(ctx, items(ctx, kind))
 
     fun items(ctx: Context, kind: PromptKind): List<SavedPrompt> = read(ctx, kind).items
 
     /** The default, or null while it is the app's own. */
-    fun default(ctx: Context, slot: PromptSlot): SavedPrompt? = read(ctx, slot.kind).runs(slot.scene)
+    fun default(ctx: Context, slot: PromptSlot): SavedPrompt? {
+        val s = read(ctx, slot.kind)
+        if (slot.scene == null || name(slot.scene) !in s.owed) return s.runs(slot.scene)
+        return carry(ctx, s, slot.scene).also { write(ctx, slot.kind, it) }.runs(slot.scene)
+    }
 
     /** ⭐ What the model is told in place of [PromptSlot.builtIn], or null for that one. */
     fun own(ctx: Context, slot: PromptSlot): String? = default(ctx, slot)?.text?.takeIf { it.isNotBlank() }
 
-    // ⚠ The app's own chosen for a scene is written down, or the plain slot's would run there.
     private fun Shelf.with(slot: PromptSlot, id: String?) =
-        copy(defaults = if (id == null && slot.scene == null) defaults - name(null) else defaults + (name(slot.scene) to (id ?: APPS)))
+        copy(defaults = if (id == null) defaults - name(slot.scene) else defaults + (name(slot.scene) to id), owed = owed - name(slot.scene))
+
+    /**
+     * ⭐ Whether the character swap is the default where one can be. ⚠ Beside the lists, never in them: it is no prompt of a [PromptKind], and in
+     * every other flow the default stays what it was.
+     */
+    fun swaps(ctx: Context): Boolean = prefs(ctx).getBoolean(SWAPS, false)
+
+    fun setSwaps(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean(SWAPS, on).apply()
 
     /** [id] null: the app's own. */
     fun setDefault(ctx: Context, slot: PromptSlot, id: String?) = write(ctx, slot.kind, read(ctx, slot.kind).with(slot, id))
@@ -196,9 +237,9 @@ internal object PromptStore {
         return one
     }
 
-    /** ⚠ In every slot that ran it the app's own runs again, or in a scene what the plain slot runs. */
+    /** ⚠ In every slot that ran it the app's own runs again. */
     fun delete(ctx: Context, kind: PromptKind, id: String) =
-        write(ctx, kind, read(ctx, kind).let { s -> Shelf(s.defaults.filterValues { it != id }, s.items.filter { it.id != id }) })
+        write(ctx, kind, read(ctx, kind).let { s -> Shelf(s.defaults.filterValues { it != id }, s.items.filter { it.id != id }, s.owed.filterValues { it != id }) })
 
     /**
      * ⭐ Typed over the default in the window: kept letter by letter. The app's own is never changed, it starts one of the person's own.

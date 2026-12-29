@@ -322,6 +322,9 @@ object VisionDescriber : DescribeModel {
     /** ⭐ Audit A14-4: the dialog's Cancel. The model stops at its next word, and what it was asked is not answered. */
     fun cancel() = asks.cancel()
 
+    /** [Asks.chain]. */
+    internal fun chain(): () -> Boolean = asks.chain()
+
     @Volatile
     internal var appContext: Context? = null
 
@@ -454,16 +457,23 @@ object VisionDescriber : DescribeModel {
      */
     fun rewrite(context: Context, ask: VisionPrompts.Ask, photo: Bitmap? = null, onPart: (String) -> Unit = {}): String {
         val ctx = context.applicationContext
-        rewriting.value = true
+        startWriting()
         try {
             stub?.let { return it(ask, photo) }
             val source = sourceFor(ctx, picture = false)
             if (photo != null) return look(ctx, source, photo, ask, onPart)
             return run(ctx, source, asks.next(), ask, null, 0, 0, onPart)
         } finally {
-            rewriting.value = false
+            endWriting()
         }
     }
+
+    private val writers = java.util.concurrent.atomic.AtomicInteger()
+
+    /** ⭐ [rewriting] over a step of several questions ([startWriting], then [endWriting]): in the gaps between them it was false, and the window with Cancel went. */
+    internal fun startWriting() { writers.incrementAndGet(); rewriting.value = true }
+
+    internal fun endWriting() { if (writers.decrementAndGet() == 0) rewriting.value = false }
 
     /**
      * ⭐ The Chat's question to [source] ([PhoneChat]), on the same process, NPU sessions and memory rule as [rewrite]. [asked] gets its number,

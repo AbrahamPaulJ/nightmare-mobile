@@ -494,6 +494,17 @@
 <string name="enhance_look">画像を見る</string>
 <string name="enhance_look_hint">モデルがこのフローの画像を文章と一緒に読みます。</string>
 <string name="enhance_no_eyes">このモデルは文章だけを読みます。</string>
+<string name="swap_character">キャラクター入れ替え（アニメ）</string>
+<string name="swap_character_hint">誰にするかをプロンプト欄に書きます。例：make her Rem from Re Zero。マスク内の人物が入れ替わり、キャラクターのいつもの見た目は自動で書かれます。</string>
+<string name="swap_taken">キャラクター：%1$s</string>
+<string name="swap_goes">入れ替える人物：%1$s</string>
+<string name="swap_none">該当するキャラクターが見つかりません。名前と作品名を書いてください。</string>
+<string name="swap_second">キャラクターの画像（任意）</string>
+<string name="swap_second_hint">この画像の髪、目、服がプロンプトに書かれ、いつもの見た目の代わりになります。その場合、名前は不要です。画像そのものは描画に使われません。</string>
+<string name="swap_look_picture">見た目：選んだ画像から</string>
+<string name="swap_look_usual">見た目：いつもの見た目（画像の人物がはっきり見えません）</string>
+<string name="swap_no_look">画像の人物がはっきり見えません。別の画像を選ぶか、キャラクターの名前を書いてください。</string>
+<string name="swap_no_mask">マスクが空です</string>
 <string name="prompt_scene_inpaint">インペイント</string>
 <string name="prompt_scene_image">画像から画像</string>
 <string name="prompt_scene_edit">画像編集</string>

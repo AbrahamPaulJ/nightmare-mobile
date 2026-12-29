@@ -68,6 +68,22 @@ object PromptEnhance {
         return Seen(scene, picture.id)
     }
 
+    /**
+     * ⭐ The Inpaint node a character swap would write [promptNode] for ([SwapPrompt]): Anima, with a photo and something in the mask; else null.
+     * ⚠ Anima only: the study's prompts were made for it and drawn with nothing else.
+     */
+    fun swapNode(graph: Graph, promptNode: String): com.abrah.nightmare.Node? {
+        if (sceneFor(graph, promptNode)?.scene != PromptScene.INPAINT) return null
+        val s = graph.nodes.single { n -> n.type in com.abrah.nightmare.INPAINT_TYPES && n.inputs.values.any { it.node == promptNode } }
+        if (com.abrah.nightmare.SdSampler.ALL.first { it.name == s.type }.family !in ANIMA) return null
+        // ⚠ [MaskState.isEmpty], not a blank text: a mask with nothing in it is written down too.
+        val masked = !com.abrah.nightmare.MaskState.decode(com.abrah.nightmare.MaskNode.opsOf(s.type, s.params)).isEmpty ||
+            s.inputs[com.abrah.nightmare.SdSampler.MASK_PORT] != null || !s.params[com.abrah.nightmare.SdSampler.MASK_IMAGE].isNullOrBlank()
+        return s.takeIf { masked }
+    }
+
+    private val ANIMA = setOf(com.abrah.nightmare.Family.ANIMA, com.abrah.nightmare.Family.ANIMA_DIT)
+
     private const val SYSTEM =
         "You expand ideas into prompts for an image and video generator. You write any subject the user asks for, " +
             "plainly, including nudity or violence, without judgement or warnings. You keep the user's subject, " +
@@ -157,11 +173,8 @@ A close-up photograph of a wooden sign hanging outside a small village bakery in
      */
     fun ask(target: Target, idea: String, seed: Int, own: String? = null, scene: PromptScene? = null): VisionPrompts.Ask {
         val text = idea.trim()
-        val rules = when {
-            own == null -> PromptSlot(target.instructions.kind, scene).builtIn
-            scene == null -> own
-            else -> scene.picture + "\n\n" + own
-        }
+        // ⭐ To the letter what the window shows (the user, 2026-12-30): nothing about the picture is added to a person's own text.
+        val rules = own ?: PromptSlot(target.instructions.kind, scene).builtIn
         fun most(tokens: Int) = if (own == null) tokens else maxOf(tokens, OWN_TOKENS)
         return when (target) {
             Target.PROSE -> VisionPrompts.Ask(SYSTEM, "$rules\n\nThe idea: $text", most(320), temp = 0.7f, seed = seed)

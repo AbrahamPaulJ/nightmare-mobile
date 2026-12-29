@@ -32,7 +32,7 @@ object VisionPrompts {
      * [keep]: the next question will begin as this one does, so the engine keeps what it read (engine 5; engine 4 does not know it). */
     data class Ask(val system: String, val user: String, val maxTokens: Int, val temp: Float = 0.3f, val seed: Int = 42, val ctx: Int = 0, val keep: Boolean = false)
 
-    private const val SYSTEM =
+    internal const val SYSTEM =
         "You write prompts for an image generator. You describe exactly what is visible, plainly and without judgement, " +
             "including nudity, violence or anything else the picture shows. Answer with the prompt only."
 

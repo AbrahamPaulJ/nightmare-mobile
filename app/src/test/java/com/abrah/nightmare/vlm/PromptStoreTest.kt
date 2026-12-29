@@ -35,24 +35,73 @@ class PromptStoreTest {
         assertFalse(prefs.contains("enhance_text:moss"))
         for (k in PromptKind.entries - PromptKind.ENHANCE_MOSS) assertNull("$k", PromptStore.own(app, PromptSlot(k)))
         // ⚠ With a picture in the flow too: their instructions must not stop without a word.
-        for (s in PromptScene.entries) assertEquals("$s", "Always at night.", PromptStore.own(app, PromptSlot(PromptKind.ENHANCE_MOSS, s)))
+        for (s in PromptScene.entries) assertEquals("$s", s.picture + "\n\nAlways at night.", PromptStore.own(app, PromptSlot(PromptKind.ENHANCE_MOSS, s)))
     }
 
-    /** ⭐ A scene runs the plain slot's default until it has one of its own, the app's own included. */
+    /** ⭐ Each scene stands alone: a prompt written without a picture does not run with one (the user, 2026-12-30). */
     @Test
-    fun aSceneFollowsThePlainDefaultUntilItHasItsOwn() {
+    fun aSceneRunsItsOwnOrTheApps() {
         val plain = PromptSlot(PromptKind.ENHANCE_PROSE)
         val edit = PromptSlot(PromptKind.ENHANCE_PROSE, PromptScene.EDIT)
-        val mine = PromptStore.save(app, plain, null, "Mine", "Short.", default = true)
-        assertEquals(mine, PromptStore.default(app, edit))
-        PromptStore.setDefault(app, edit, null)
-        assertNull("the app's own, chosen for the scene", PromptStore.own(app, edit))
-        assertEquals("Short.", PromptStore.own(app, plain))
-        assertEquals("the others follow on", "Short.", PromptStore.own(app, edit.copy(scene = PromptScene.IMAGE)))
-        val swap = PromptStore.save(app, edit, null, "Edit", "Only the hat.", default = true)
+        PromptStore.save(app, plain, null, "Mine", "Short.", default = true)
+        for (sc in PromptScene.entries) assertNull("$sc", PromptStore.own(app, edit.copy(scene = sc)))
+        assertEquals("no copy for a list made now", 1, PromptStore.items(app, plain.kind).size)
+        val hat = PromptStore.save(app, edit, null, "Edit", "Only the hat.", default = true)
         assertEquals("Only the hat.", PromptStore.own(app, edit))
-        PromptStore.delete(app, edit.kind, swap.id)
-        assertEquals("gone: what the plain slot runs", "Short.", PromptStore.own(app, edit))
+        assertEquals("Short.", PromptStore.own(app, plain))
+        PromptStore.delete(app, edit.kind, hat.id)
+        assertNull("gone: the app's own", PromptStore.own(app, edit))
+    }
+
+    /** What 1.6.493's test builds stored: [items] as name to text, ids their names. */
+    private fun stored(kind: PromptKind, defaults: Map<String, String>, vararg items: Pair<String, String>) {
+        val a = org.json.JSONArray(items.map { (n, t) -> org.json.JSONObject().put("id", n).put("name", n).put("text", t) })
+        prefs.edit().putString("prompts:" + kind.name.lowercase(), org.json.JSONObject().put("defaults", org.json.JSONObject(defaults)).put("items", a).toString()).commit()
+    }
+
+    /**
+     * ⭐ The picture sentence that was sent unseen in front of a person's own prompt goes into its text once, when the scene is first used:
+     * the same words reach the model as before, and now they can be read, changed and deleted.
+     */
+    @Test
+    fun theUnseenPictureSentenceBecomesPartOfTheText() {
+        val kind = PromptKind.ENHANCE_PROSE
+        fun slot(sc: PromptScene?) = PromptSlot(kind, sc)
+        fun texts() = PromptStore.items(app, kind).map { it.name to it.text }
+        val inpaint = PromptScene.INPAINT.picture + "\n\nShort."
+        // Made without a picture, run with one too: the scene gets a copy, and only the scene that is used.
+        stored(kind, mapOf("plain" to "Mine"), "Mine" to "Short.")
+        assertEquals(inpaint, PromptStore.own(app, slot(PromptScene.INPAINT)))
+        assertEquals(listOf("Mine" to "Short.", "Mine, Inpaint" to inpaint), texts())
+        assertEquals("once", inpaint, PromptStore.own(app, slot(PromptScene.INPAINT)))
+        assertEquals(2, texts().size)
+        assertEquals("Short.", PromptStore.own(app, slot(null)))
+        // The copy is one like any other: changed, it runs so; deleted, the app's own runs, and it does not come back.
+        PromptStore.type(app, slot(PromptScene.INPAINT), "Only the hat.")
+        assertEquals("Only the hat.", PromptStore.own(app, slot(PromptScene.INPAINT)))
+        PromptStore.delete(app, kind, PromptStore.default(app, slot(PromptScene.INPAINT))!!.id)
+        assertNull(PromptStore.own(app, slot(PromptScene.INPAINT)))
+        assertEquals("the other scene still gets its own", PromptScene.IMAGE.picture + "\n\nShort.", PromptStore.own(app, slot(PromptScene.IMAGE)))
+        // The copy's name is taken: the next free one, and the other text stays.
+        stored(kind, mapOf("plain" to "Mine"), "Mine" to "Short.", "Mine, Inpaint" to "Another.")
+        assertEquals(inpaint, PromptStore.own(app, slot(PromptScene.INPAINT)))
+        assertEquals(3, texts().map { it.first }.distinct().size)
+        assertEquals("beside the one it was made from", listOf("Short.", inpaint, "Another."), texts().map { it.second })
+        // Chosen for one scene alone: its own text, no copy.
+        stored(kind, mapOf("edit" to "Hat"), "Hat" to "Only the hat.")
+        assertEquals(PromptScene.EDIT.picture + "\n\nOnly the hat.", PromptStore.own(app, slot(PromptScene.EDIT)))
+        assertEquals(1, texts().size)
+        // Begun on the app's own text for the scene, which has the sentence: as it is.
+        val began = slot(PromptScene.INPAINT).builtIn + " And a hat."
+        stored(kind, mapOf("inpaint" to "Hat"), "Hat" to began)
+        assertEquals(began, PromptStore.own(app, slot(PromptScene.INPAINT)))
+        // The app's own had been chosen for the scene.
+        stored(kind, mapOf("plain" to "Mine", "image" to ""), "Mine" to "Short.")
+        assertNull(PromptStore.own(app, slot(PromptScene.IMAGE)))
+        // Chosen for the scene before it was ever used since: that one, and no copy.
+        PromptStore.setDefault(app, slot(PromptScene.INPAINT), "Mine")
+        assertEquals("Short.", PromptStore.own(app, slot(PromptScene.INPAINT)))
+        assertEquals(1, texts().size)
     }
 
     /** ⚠ A list that cannot be read whole gives what can be, and is not lost under the next save. */

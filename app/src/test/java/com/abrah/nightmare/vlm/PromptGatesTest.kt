@@ -8,6 +8,7 @@ import com.abrah.nightmare.ModelCatalog
 import com.abrah.nightmare.sparseFile
 import java.io.File
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -157,8 +158,8 @@ class PromptGatesTest {
             val inpaint = PromptSlot(kind, PromptScene.INPAINT)
             ask(photo.path).let { (a, w) -> assertEquals(12, w); assertTrue(inpaint.builtIn in a.system + a.user) }
             ask(null).let { (a, w) -> assertEquals(null, w); assertFalse(inpaint.builtIn in a.system + a.user); assertTrue(kind.builtIn in a.system + a.user) }
-            PromptStore.save(app, PromptSlot(kind), null, "Mine", "Only the hat.", default = true)
-            assertTrue("the person's own, with the picture", ask(photo.path).let { (a, w) -> w == 12 && "Only the hat." in a.system + a.user })
+            PromptStore.save(app, inpaint, null, "Mine", "Only the hat.", default = true)
+            assertTrue("the person's own, with the picture", ask(photo.path).let { (a, w) -> w == 12 && "Only the hat." in a.system + a.user && "The picture is" !in a.system + a.user })
             File(root(), "fibo2_dev/llm_vision.gguf").delete()
             assertFalse(vd.enhanceSees(app))
             assertEquals("no picture for a model that reads none", null, ask(photo.path).second)
@@ -166,6 +167,104 @@ class PromptGatesTest {
             vd.stub = null
             vm.viewModelScope.cancel()
             app.getSharedPreferences("vlm", 0).edit().clear().commit()
+        }
+    }
+
+    /** ⭐ A character swap through the view model: the mask says who goes, the second picture goes to its own question, and Cancel ends all of it. */
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aSwapReadsTheMaskAndTheSecondPictureAndStopsOnCancel() {
+        encoder(); engine(); projector()
+        val vm = HarnessViewModel(app)
+        fun picture(w: Int, h: Int) = vm.ops.images.put(android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(-1) })
+        val asked = java.util.concurrent.CopyOnWriteArrayList<Pair<String, Int?>>()
+        val people = """[{"bbox_2d": [50, 50, 450, 990], "sex": "woman", "hair": "red, long", "eyes": "green", "clothes": "red dress"},
+            {"bbox_2d": [550, 50, 950, 990], "sex": "man", "hair": "black, short", "eyes": "blue", "clothes": "grey suit"}]"""
+        fun answer(ask: VisionPrompts.Ask) = when (ask.user) {
+            SwapLook.QUESTION -> """{"sex": "girl", "hair_length": "long", "hair_colour": "green", "eyes": "red", "clothes": ["white dress"], "marks": []}"""
+            SwapPrompt.PEOPLE -> people
+            else -> if (ask.maxTokens == 60) "in: Rem\nfrom: Re:Zero" else "standing, upper body"
+        }
+        try {
+            val flow = com.abrah.nightmare.canvas.RECIPES.first { it.id == "inpaint" }.build()
+            val prompt = flow.graph.nodes.first { it.type == "core.prompt" }.id
+            val paint = flow.graph.nodes.first { it.type in com.abrah.nightmare.INPAINT_TYPES }
+            val photo = paint.inputs.getValue("image").node
+            val left = com.abrah.nightmare.MaskState(listOf(com.abrah.nightmare.MaskOp.Stroke(com.abrah.nightmare.MaskStrokeData(listOf(.25f to .2f, .25f to .8f), .12f)))).encode()
+            val nodes = flow.graph.nodes.map { n ->
+                when (n.id) {
+                    paint.id -> n.copy(type = com.abrah.nightmare.SdSampler.ANIMA_DIT_INPAINT.name, params = n.params + (com.abrah.nightmare.MaskNode.OPS to left))
+                    prompt -> n.copy(params = n.params + ("prompt" to "replace her with rem"))
+                    else -> n
+                }
+            }
+            val first = picture(900, 1200)
+            vm.editCanvas {
+                com.abrah.nightmare.canvas.CanvasState(flow.copy(graph = flow.graph.copy(nodes = nodes)))
+                    .copy(previews = mapOf(photo to (first to .75f)), rendered = mapOf(photo to first))
+            }
+            fun swap(second: String?, then: () -> Unit = {}): SwapPrompt.Result? {
+                asked.clear()
+                org.robolectric.shadows.ShadowToast.reset()
+                var out: Result<SwapPrompt.Result?>? = null
+                vm.swapPrompt(prompt, "prompt", second) { out = Result.success(it) }
+                then()
+                for (i in 0 until 1500) {
+                    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                    if (out != null) break
+                    Thread.sleep(10)
+                }
+                return out!!.getOrThrow()
+            }
+            vd.stub = { ask, p -> asked += ask.user to p?.width; answer(ask) }
+            val plain = swap(null)!!
+            assertEquals("the one under the mask", "a girl, long red hair, green eyes, red dress", plain.goes)
+            assertEquals("rem (re:zero)" to null, plain.character to plain.fromPicture)
+            assertEquals(3, asked.size)
+            val second = swap(picture(64, 64))!!
+            assertEquals(true, second.fromPicture)
+            assertTrue(second.prompt, "green hair" in second.prompt)
+            assertEquals("the second picture, and to one question", listOf(SwapLook.QUESTION), asked.filter { it.second == 64 }.map { it.first })
+
+            // ⚠ Before the first question: none is asked. Between two: no other is. No toast after either.
+            assertEquals(null, swap(null) { vd.cancel() })
+            assertEquals("asked after Cancel", 0, asked.size)
+            assertEquals(0, org.robolectric.shadows.ShadowToast.shownToastCount())
+            vd.stub = { ask, p -> asked += ask.user to p?.width; vd.cancel(); answer(ask) }
+            assertEquals(null, swap(null))
+            assertEquals(1, asked.size)
+            assertEquals(0, org.robolectric.shadows.ShadowToast.shownToastCount())
+            // The next one is not held back by it.
+            vd.stub = { ask, _ -> answer(ask) }
+            assertEquals(plain, swap(null))
+
+            // ⭐ The window with Cancel stands on this one: on from the start to the end, not off in the gaps between the questions.
+            val on = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+            val watch = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+            watch.launch { vd.rewriting.collect { on += it } }
+            swap(null)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            watch.cancel()
+            assertEquals(listOf(false, true, false), on.toList())
+
+            // ⚠ A second start ends the first and waits for it: never two at once, and no late toast.
+            val running = java.util.concurrent.atomic.AtomicInteger()
+            val most = java.util.concurrent.atomic.AtomicInteger()
+            vd.stub = { ask, _ -> most.accumulateAndGet(running.incrementAndGet(), ::maxOf); Thread.sleep(30); running.decrementAndGet(); answer(ask) }
+            val firsts = java.util.concurrent.CopyOnWriteArrayList<SwapPrompt.Result?>()
+            vm.swapPrompt(prompt, "prompt", null) { firsts += it }
+            assertEquals(plain, swap(null))
+            assertEquals(listOf(null) to 1, firsts.toList() to most.get())
+            assertEquals(0, org.robolectric.shadows.ShadowToast.shownToastCount())
+            vd.stub = { ask, _ -> answer(ask) }
+
+            // ⚠ A model without eyes: said, and nothing asked.
+            File(root(), "fibo2_dev/llm_vision.gguf").delete()
+            assertEquals(null, swap(null))
+            assertEquals(app.getString(com.abrah.nightmare.R.string.enhance_no_eyes), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        } finally {
+            vd.stub = null
+            vm.viewModelScope.cancel()
         }
     }
 
