@@ -52,7 +52,13 @@ interface ToolBox {
  * ⚠ Blocking — the model and the tools both are. [cancelled] is checked between steps.
  * ⚠⚠ What is SENT never has two user turns in a row ([closeOpenTurn]): a turn that got no answer is closed with a note.
  */
-class Agent(private val model: ChatModel, private val tools: ToolBox, system: String) {
+class Agent(
+    private val model: ChatModel,
+    private val tools: ToolBox,
+    system: String,
+    /** ⭐ An error as the person reads it: [Said]'s text in their language, else the English one ([AgentSession]). */
+    private val words: (english: String, said: Said?) -> String = { english, _ -> english },
+) {
 
     val history = JSONArray().put(JSONObject().put("role", "system").put("content", system))
 
@@ -71,7 +77,7 @@ class Agent(private val model: ChatModel, private val tools: ToolBox, system: St
                 model.complete(history, tools.specs)
             } catch (e: LlmError) {
                 // ⚠ A request the person's Stop cut is no failure.
-                if (cancelled()) stopped = true else emit(ChatItem.Error(e.message.orEmpty()))
+                if (cancelled()) stopped = true else emit(ChatItem.Error(words(e.message.orEmpty(), e.said)))
                 return
             }
             val content = msg.optString("content").takeIf { !msg.isNull("content") && it.isNotBlank() }

@@ -177,4 +177,37 @@ class LlmClientAnswerTest {
         assertEquals(LlmClient.STOPPED, e?.message)
         assertTrue(seen.isEmpty())
     }
+
+    /** What [e] says in English, from its string: the two must be one sentence. */
+    private fun inEnglish(e: Throwable?): String? = (e as? LlmError)?.said?.let {
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().getString(it.text, *it.args)
+    }
+
+    /** ⭐ A server that is still writing was reached: "could not reach" sent the person to the Wi-Fi. */
+    @Test fun aSlowAnswerIsNotAnAddressThatCannotBeReached() {
+        reply = { _, _ -> Thread.sleep(1_500); ok("{}") }
+        val slow = runCatching { LlmClient(base, "", "m", answerMs = 200).complete(JSONArray(), JSONArray()) }.exceptionOrNull()
+        assertEquals("reached $base, but no answer came in 1 min. Try a smaller model", slow?.message)
+        assertEquals(slow?.message, inEnglish(slow))
+        // The control: nobody listens there.
+        val gone = ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress()).use { "http://127.0.0.1:${it.localPort}/v1" }
+        val e = runCatching { LlmClient(gone, "", "m", answerMs = 200).complete(JSONArray(), JSONArray()) }.exceptionOrNull()
+        assertTrue("$e", e?.message.orEmpty().startsWith("could not reach $gone"))
+    }
+
+    /** ⭐ An address typed without "http://" gets it; one on the internet gets "https://", as the key goes with it. */
+    @Test fun anAddressGetsItsScheme() {
+        for ((typed, whole) in listOf(
+            "192.168.1.20:8080/v1" to "http://192.168.1.20:8080/v1",
+            " localhost:1234/v1 " to "http://localhost:1234/v1",
+            "my-pc:8080/v1" to "http://my-pc:8080/v1",
+            "my-pc.local/v1" to "http://my-pc.local/v1",
+            "100.100.1.2/v1" to "http://100.100.1.2/v1",
+            "api.mistral.ai/v1" to "https://api.mistral.ai/v1",
+            "http://api.example.com/v1" to "http://api.example.com/v1",
+            "https://192.168.1.20/v1" to "https://192.168.1.20/v1",
+            "" to "",
+        )) assertEquals(typed, whole, AgentConfig.addressOf(Provider.CUSTOM, typed))
+        assertEquals(Provider.OPENAI.baseUrl, AgentConfig.addressOf(Provider.OPENAI, "192.168.1.20"))
+    }
 }

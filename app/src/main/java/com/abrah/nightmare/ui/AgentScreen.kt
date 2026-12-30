@@ -481,7 +481,7 @@ internal fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> 
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // ⭐ A server on the Wi-Fi needs Android 17's permission first ([com.abrah.nightmare.LocalNetwork]); then its models are listed.
     val askLan = rememberLanAsk { act.onLoadModels(provider, base, key.ifBlank { null }) }
-    fun needsLan() = provider == Provider.CUSTOM && com.abrah.nightmare.LocalNetwork.blocked(ctx, base)
+    fun needsLan() = provider == Provider.CUSTOM && com.abrah.nightmare.LocalNetwork.blocked(ctx, AgentConfig.addressOf(provider, base))
     forgetting?.let { name ->
         ConfirmDelete(
             title = stringResource(R.string.agent_profile_delete_title, name),

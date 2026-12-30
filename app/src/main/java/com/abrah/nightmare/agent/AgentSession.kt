@@ -114,6 +114,7 @@ class AgentSession(
                         client().also { llm = it },
                         AgentTools(ctx, core, host, ::ask, attachments = { attachments.toMap() }, stopped = { stopping }, said = { said.takeIf { onPhone } }),
                         AgentTools.systemPrompt(language(), config.instructions),
+                        words = { english, said -> said(english, said).orEmpty() },
                     ).also { agent = it }
                     a.send(sent, emit = { item -> scope.launch(Dispatchers.Main) { items += explained(item) } }, cancelled = { stopping })
                 }
@@ -283,7 +284,8 @@ class AgentSession(
      * offered the old server's models, and a new OpenRouter key the old key's chat-only filter.
      */
     fun loadModels(provider: Provider, baseUrl: String, typedKey: String?) {
-        val wanted = listFor(if (provider == Provider.CUSTOM) baseUrl else provider.baseUrl, typedKey)
+        val url = AgentConfig.addressOf(provider, baseUrl)
+        val wanted = listFor(url, typedKey)
         val running = loading?.takeIf { it.first == provider }?.second
         if (!needsFetch(models.containsKey(provider), loadedFor[provider], running, wanted)) return
         models.remove(provider)
@@ -299,7 +301,6 @@ class AgentSession(
                 runCatching {
                     // ⚠ The stored key only for the provider and address it was saved for ([AgentConfig.keyFor]).
                     val key = typedKey?.takeIf { it.isNotBlank() } ?: AgentConfig.keyFor(ctx, provider, baseUrl)
-                    val url = if (provider == Provider.CUSTOM) baseUrl else provider.baseUrl
                     LlmClient(url, key, "", refusal = { lanRefusal(url) })
                         .models(chatOnly = provider == Provider.OPENROUTER)
                 }
@@ -307,7 +308,7 @@ class AgentSession(
             if (loading !== request) return@launch
             loading = null
             modelsLoading = false
-            r.onSuccess { models[provider] = it; loadedFor[provider] = wanted }.onFailure { modelsError = it.message }
+            r.onSuccess { models[provider] = it; loadedFor[provider] = wanted }.onFailure { modelsError = said(it.message, (it as? LlmError)?.said) }
         }
     }
 
@@ -322,6 +323,9 @@ class AgentSession(
         if ("(HTTP 402)" !in item.text || "image or video output" in item.text) return item
         return ChatItem.Error(ctx.getString(com.abrah.nightmare.R.string.agent_openrouter_credits) + "\n\n" + item.text)
     }
+
+    /** ⭐ [said] in the person's language; [english] where a sentence is somebody else's (a provider's refusal). */
+    private fun said(english: String?, said: Said?): String? = said?.let { ctx.getString(it.text, *it.args) } ?: english
 
     private fun client(): ChatModel {
         if (config.provider == Provider.PHONE) return PhoneChatModel(ctx) { stopping }

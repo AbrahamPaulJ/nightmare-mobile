@@ -1388,6 +1388,7 @@
     <string name="agent_base_url">地址（兼容 OpenAI，以 /v1 结尾）</string>
     <string name="agent_openrouter_credits">OpenRouter：此密钥的额度不足以使用这个模型。请在 openrouter.ai/settings/credits 充值，或选择免费模型（名称以 :free 结尾）。</string>
     <string name="agent_not_ready">对话尚未设置：请在 ⚙（对话设置）中添加 API 密钥和模型。</string>
+    <string name="llm_slow">已连接到 %1$s，但 %2$d 分钟内没有收到回答。请试试更小的模型</string>
     <string name="agent_key">API 密钥</string>
     <string name="agent_key_saved">已保存，留空则保持不变</string>
     <string name="agent_get_key">获取 %1$s 密钥</string>

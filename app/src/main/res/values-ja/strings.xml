@@ -1402,6 +1402,7 @@
 <string name="agent_base_url">アドレス（OpenAI 互換、/v1 で終わるもの）</string>
 <string name="agent_openrouter_credits">OpenRouter：このキーはこのモデルのクレジットを使い切りました。openrouter.ai/settings/credits でクレジットを追加するか、無料モデル（名前に :free が付きます）を選んでください。</string>
 <string name="agent_not_ready">チャットはまだ設定されていません：⚙（チャット設定）で API キーとモデルを追加してください。</string>
+<string name="llm_slow">%1$s には接続できましたが、%2$d 分以内に応答がありませんでした。もっと小さいモデルを試してください</string>
 <string name="agent_key">API キー</string>
 <string name="agent_key_saved">保存済みです。空欄のままにすると保持されます</string>
 <string name="agent_get_key">%1$s でキーを取得</string>

@@ -1,5 +1,6 @@
 package com.abrah.nightmare.agent
 
+import com.abrah.nightmare.R
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -14,8 +15,11 @@ fun interface ChatModel {
     fun abort() {}
 }
 
-/** A provider refusal or a network failure, said as a sentence. */
-class LlmError(message: String) : Exception(message)
+/** ⭐ A sentence of the app's own for the person: the string and what goes into it. */
+class Said(@androidx.annotation.StringRes val text: Int, vararg val args: Any)
+
+/** A provider refusal or a network failure, said as a sentence. [said]: the same one where it is the app's own words. */
+class LlmError(message: String, val said: Said? = null) : Exception(message)
 
 /**
  * ⭐⭐ A provider the agent talks to — every one speaks the OpenAI chat-completions shape with
@@ -62,6 +66,7 @@ class LlmClient(
     private val refusal: () -> String? = { null },
     /** ⭐ The chat was stopped: a request about to go does not, and one [abort] cut ends quietly. */
     private val stopped: () -> Boolean = { false },
+    private val answerMs: Int = READ_MS,
 ) : ChatModel {
 
     /** The request under way, for [abort]. */
@@ -149,7 +154,7 @@ class LlmClient(
         throw LlmError("the address did not answer as an OpenAI-compatible API: ${text.take(120)}")
     }
 
-    private fun request(method: String, path: String, body: String?, readMs: Int = 180_000): String {
+    private fun request(method: String, path: String, body: String?, readMs: Int = answerMs): String {
         refusal()?.let { throw LlmError(it) }
         if (!keyReads(key)) throw LlmError(BAD_KEY)
         val c = try {
@@ -158,6 +163,7 @@ class LlmClient(
             throw LlmError("bad provider address: $baseUrl")
         }
         open = c
+        var reached = false
         try {
             if (stopped()) throw LlmError(STOPPED)
             c.requestMethod = method
@@ -171,6 +177,10 @@ class LlmClient(
             if (body != null) {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json")
+            }
+            c.connect()
+            reached = true
+            if (body != null) {
                 c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             }
             val code = c.responseCode
@@ -184,6 +194,11 @@ class LlmClient(
         } catch (e: Exception) {
             // ⚠ Any kind: a connection cut under its reader does not always fail with an IOException.
             if (stopped()) throw LlmError(STOPPED)
+            // ⭐ A PC that is still writing its answer was "could not reach", and the person looked at the Wi-Fi.
+            if (reached && e is java.io.InterruptedIOException) {
+                val minutes = (readMs / 60_000).coerceAtLeast(1)
+                throw LlmError("reached $baseUrl, but no answer came in $minutes min. Try a smaller model", Said(R.string.llm_slow, baseUrl, minutes))
+            }
             if (e is IOException) throw LlmError("could not reach $baseUrl: ${e.message}")
             throw e
         } finally {
@@ -227,6 +242,9 @@ class LlmClient(
          * with no credits is still refused and the refusal still gives N.
          */
         const val PROBE_MIN_DOLLARS = 0.50
+
+        /** How long an answer may take: it comes in one piece, so this is the whole reply. */
+        const val READ_MS = 180_000
 
         /** ⚠ The probe waits this long, not the chat's 180 s: the suggestions wait on it. */
         const val PROBE_READ_MS = 30_000

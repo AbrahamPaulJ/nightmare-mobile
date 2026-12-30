@@ -426,8 +426,8 @@ object Prefs {
 
     /** ⭐ An address typed without "https://" gets it: without one every download failed with Java's "no protocol". */
     // ⚠ A whole address pasted behind the field's own "https://" has two: the last one is the person's.
-    internal fun withScheme(value: String): String =
-        value.trim().replace(Regex("^(?:https?://)+(?=https?://)", RegexOption.IGNORE_CASE), "").let { if (it.isEmpty() || "://" in it) it else "https://$it" }
+    internal fun withScheme(value: String, scheme: String = "https"): String =
+        value.trim().replace(Regex("^(?:https?://)+(?=https?://)", RegexOption.IGNORE_CASE), "").let { if (it.isEmpty() || "://" in it) it else "$scheme://$it" }
 
     /** ⚠ Trailing slash and scheme guaranteed; blank falls back to the default. */
     private fun normalise(value: String): String {

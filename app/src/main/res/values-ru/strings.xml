@@ -1412,6 +1412,7 @@
     <string name="agent_base_url">Адрес (совместимый с OpenAI, оканчивается на /v1)</string>
     <string name="agent_openrouter_credits">OpenRouter: на этом ключе закончились средства для этой модели. Пополните баланс на openrouter.ai/settings/credits или выберите бесплатную модель (её имя оканчивается на :free).</string>
     <string name="agent_not_ready">Чат ещё не настроен: добавьте ключ API и модель в ⚙ (настройка чата).</string>
+    <string name="llm_slow">%1$s: подключиться удалось, но за %2$d мин. ответа не было. Попробуйте модель поменьше</string>
     <string name="agent_key">API-ключ</string>
     <string name="agent_key_saved">сохранён: оставьте пустым, чтобы не менять</string>
     <string name="agent_get_key">Получить ключ %1$s</string>

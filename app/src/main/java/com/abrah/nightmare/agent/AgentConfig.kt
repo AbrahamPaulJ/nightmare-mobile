@@ -38,13 +38,26 @@ data class AgentConfig(
      */
     fun keySavedFor(provider: Provider, baseUrl: String): Boolean =
         hasKey && (keyBinding ?: binding(this.provider, this.baseUrl)) ==
-            binding(provider, if (provider == Provider.CUSTOM) baseUrl.trim() else provider.baseUrl)
+            binding(provider, addressOf(provider, baseUrl))
 
     /** A provider's setup, without its key. */
     data class Cloud(val provider: Provider, val baseUrl: String, val model: String)
 
     companion object {
         private const val FILE = "nightmare_agent"
+
+        /**
+         * ⭐ Pure: the address [provider] is asked at. [typed] is Other's, and one without "http://" gets it: "192.168.1.20:8080/v1"
+         * could be saved and then only said "bad provider address". ⚠ "https://" for a name on the internet: the key goes with it.
+         */
+        internal fun addressOf(provider: Provider, typed: String): String {
+            if (provider != Provider.CUSTOM) return provider.baseUrl
+            val plain = com.abrah.nightmare.Prefs.withScheme(typed, "http")
+            val host = runCatching { java.net.URI(plain).host }.getOrNull().orEmpty()
+            val near = host == "localhost" || host.startsWith("[") || (host.isNotEmpty() && host.all { it.isDigit() || it == '.' }) ||
+                com.abrah.nightmare.LocalNetwork.isLan(plain)
+            return if (near) plain else com.abrah.nightmare.Prefs.withScheme(typed)
+        }
 
         private fun prefs(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -53,7 +66,8 @@ data class AgentConfig(
             val provider = Provider.of(p.getString("provider", null))
             return AgentConfig(
                 provider,
-                p.getString("base", null)?.takeIf { it.isNotBlank() } ?: provider.baseUrl,
+                // ⚠ One saved without its "http://", before Save completed it, is completed here.
+                p.getString("base", null)?.takeIf { it.isNotBlank() }?.let { if (provider == Provider.CUSTOM) addressOf(provider, it) else it } ?: provider.baseUrl,
                 p.getString("model", "").orEmpty(),
                 p.contains("key"),
                 p.getString("instructions", "").orEmpty(),
@@ -70,7 +84,7 @@ data class AgentConfig(
          */
         fun save(ctx: Context, provider: Provider, baseUrl: String, model: String, key: String?, instructions: String) {
             val p = prefs(ctx)
-            val base = if (provider == Provider.CUSTOM) baseUrl.trim() else provider.baseUrl
+            val base = addressOf(provider, baseUrl)
             val e = p.edit()
                 .putString("provider", provider.name)
                 .putString("base", base)
@@ -104,7 +118,7 @@ data class AgentConfig(
         /** ⭐ The stored key, only when it was saved for [provider] at [baseUrl]; else "". */
         fun keyFor(ctx: Context, provider: Provider, baseUrl: String): String {
             val p = prefs(ctx)
-            val base = if (provider == Provider.CUSTOM) baseUrl.trim() else provider.baseUrl
+            val base = addressOf(provider, baseUrl)
             if (boundTo(p) != binding(provider, base)) return ""
             return p.getString("key", null)?.let { runCatching { KeyVault.open(it) }.getOrNull() }.orEmpty()
         }
