@@ -2597,7 +2597,7 @@ internal fun NodeInspectorBody(
                 onDeleteLora, onDismiss = { pickingLoras = false },
             )
         }
-        OnPage(nodeId, "loras", loraPicker)
+        OnPage(nodeId, "loras", content = loraPicker)
 
         val batch: @Composable (com.abrah.nightmare.Node?) -> Unit = { now -> batching?.let { w ->
             BatchDialog(
@@ -2610,7 +2610,7 @@ internal fun NodeInspectorBody(
                 },
             )
         } }
-        OnPage(nodeId, "batch", batch)
+        OnPage(nodeId, "batch", content = batch)
 
         if (widgets.isEmpty()) {
             // ⚠ Says so rather than showing an empty sheet. A node with no
