@@ -283,6 +283,25 @@ object Sizes {
             PORT_RADIUS + BODY_PADDING
 }
 
+/**
+ * ⭐ "Advanced view text size" in Settings, Appearance (the user, 2026-12-31: "the default text size in advanced view is too small"). [scale]
+ * is a multiple of the sizes the canvas was drawn at until then, which is still the smallest one offered. ⚠ Largest first, as [com.abrah.nightmare.ui.DefaultZoom].
+ */
+enum class CanvasTextSize(val scale: Float) {
+    LARGE(1.6f),
+    NORMAL(1.4f),
+    SMALL(1.2f),
+    SMALLEST(1f),
+}
+
+/**
+ * ⭐ The size chosen ([com.abrah.nightmare.Prefs] keeps it). ⚠ One for the app and Compose state, as [CanvasColors.light]: the drawing and every hit
+ * test go through [layout], which reads it here, so neither can have another size than the other.
+ */
+object CanvasText {
+    var size by androidx.compose.runtime.mutableStateOf(CanvasTextSize.NORMAL)
+}
+
 /** A node laid out: where it is, how big, and where its ports are. */
 data class NodeBox(
     val id: String,
@@ -321,6 +340,11 @@ data class NodeBox(
     val refSecond: Preview? = null,
     /** ⭐ Text drawn in the body — a prompt node's prompts. Null for every other node. */
     val prose: Prose? = null,
+    /** ⭐ How large its texts are drawn ([CanvasTextSize.scale]). */
+    val text: Float = 1f,
+    /** ⭐ Its height at the smallest text, and there with nothing typed either: what [slid] goes by. */
+    val plainHeight: Float = height,
+    val emptyHeight: Float = plainHeight,
 ) {
     /** The area a preview occupies, and the drag target that resizes it. */
     data class Preview(
@@ -438,13 +462,15 @@ data class NodeBox(
         // ⚠ Each box is its OWN text's height. Still plain arithmetic, and
         // still the single definition both the renderer and the hit test use.
         return p.fields.mapIndexed { i, (field, _) ->
-            val boxH = (p.lines.getOrElse(i) { p.maxLines }) * Sizes.PROSE_LINE_HEIGHT +
-                2 * Sizes.PROSE_BOX_PAD
-            val top = y + Sizes.PROSE_LINE_HEIGHT
+            val boxH = (p.lines.getOrElse(i) { p.maxLines }) * proseLine + 2 * Sizes.PROSE_BOX_PAD
+            val top = y + proseLine
             y = top + boxH + Sizes.PROSE_BOX_PAD
             Triple(field, top, top + boxH)
         }
     }
+
+    /** ⭐ One line of its prose, world units: the box, the tap, the vertical drag and the drawing all count with it. */
+    val proseLine get() = Sizes.PROSE_LINE_HEIGHT * text
 
     val right get() = topLeft.x + width
     val bottom get() = topLeft.y + height
@@ -639,10 +665,14 @@ fun layout(
     beforePreviews: Map<String, Pair<String, Float>> = emptyMap(),
     /** ⭐ Swap sampler id -> its ControlNet hint ([CanvasState.controlHints]). */
     controlHints: Map<String, Pair<String, Float>> = emptyMap(),
+    /** ⭐ How large the texts are; a prompt box grows with it, and nothing else. ⚠ Every box carries it on ([NodeBox.text]). */
+    text: Float = CanvasText.size.scale,
+    /** ⭐ The cards dragged at this text size ([CanvasState.held]). */
+    held: Map<String, HeldCard> = emptyMap(),
     /** ⭐ A model's fixed prompt by its id: the count on a Prompt node holds it, as the page's does. */
     prefixOf: (String) -> String = { "" },
 ): List<NodeBox> =
-    workflow.graph.nodes.map { n ->
+    slid(workflow.graph.nodes.map { n ->
         val type = types[n.type]
         val pos = workflow.positions[n.id] ?: Pt(0f, 0f)
         val width = workflow.widthOf(n.id, type)
@@ -677,22 +707,21 @@ fun layout(
         // character count implies.
         val usable = (width - 2 * Sizes.BODY_PADDING - 2 * Sizes.PROSE_BOX_PAD)
             .coerceAtLeast(1f)
-        val perChar = Sizes.PROSE_FONT_SP * 0.6f
-        val charsPerLine = (usable / perChar).toInt().coerceAtLeast(8)
+        fun charsPerLine(size: Float) = (usable / (Sizes.PROSE_FONT_SP * size * 0.6f)).toInt().coerceAtLeast(8)
         // ⭐ How many lines one field's text actually needs, at this node's
         // width. ⚠ One extra, because the wrap breaks on WORDS: a long word
         // pushed to the next line makes the true count one more than the
         // character count implies.
-        fun linesFor(text: String): Int =
+        fun linesFor(value: String, size: Float = text): Int =
             // ⚠⚠ Never ONE, even empty. A one-line box is a thin strip to aim a
             // finger at, and a TAP is what opens the field for editing — which
             // is the constraint the uniform-height rule was protecting before
             // "hug the text" replaced it. Hugging wins for a box with text in
             // it; an empty one keeps a target.
-            if (text.isBlank()) Sizes.PROSE_MIN_LINES
+            if (value.isBlank()) Sizes.PROSE_MIN_LINES
             else maxOf(
                 workflow.proseLinesOf(n.id),
-                wrappedLines(text, charsPerLine),
+                wrappedLines(value, charsPerLine(size)),
             )
         val perFieldLines = (type?.prose.orEmpty())
             .maxOfOrNull { linesFor(n.params[it].orEmpty()) }
@@ -798,7 +827,7 @@ fun layout(
                 val budget = com.abrah.nightmare.PromptTokens.budgetFor(workflow.graph, n.id)
                 NodeBox.Prose(
                     fields,
-                    lines * Sizes.PROSE_LINE_HEIGHT + fields.size * Sizes.PROSE_BOX_PAD * 2,
+                    lines * Sizes.PROSE_LINE_HEIGHT * text + fields.size * Sizes.PROSE_BOX_PAD * 2,
                     perFieldLines,
                     per,
                     prefixModelFor(workflow.graph, n.id)?.let { prefixOf(it.id) }.orEmpty().let { prefix ->
@@ -806,6 +835,16 @@ fun layout(
                     },
                 )
             }
+        val height = (if (prose != null) Sizes.portsExtent(nIn, nOut)
+            else Sizes.nodeHeight(nIn, nOut)) +
+            (preview?.let { it.height + Sizes.BODY_PADDING } ?: 0f) +
+            (beforePreview?.let { it.height + Sizes.BODY_PADDING } ?: 0f) +
+            (refPreview?.let { maxOf(it.height, pair?.last()?.height ?: 0f) + Sizes.BODY_PADDING } ?: 0f) +
+            (prose?.let { it.height + Sizes.BODY_PADDING } ?: 0f)
+        // ⚠ Only the lines differ: captions and boxes, each field with one line for its caption.
+        fun tall(lines: (String) -> Int) =
+            if (prose == null) height
+            else height - prose.height + prose.fields.sumOf { 1 + lines(it.second) } * Sizes.PROSE_LINE_HEIGHT + prose.fields.size * Sizes.PROSE_BOX_PAD * 2
         NodeBox(
             id = n.id,
             type = type,
@@ -815,19 +854,17 @@ fun layout(
             // ⚠ A node with a BODY anchors it just under the last port
             // ([Sizes.portsExtent]); one without keeps [Sizes.nodeHeight]'s
             // minimum, so an empty node is still a comfortable box.
-            height = (if (prose != null) Sizes.portsExtent(nIn, nOut)
-                else Sizes.nodeHeight(nIn, nOut)) +
-                (preview?.let { it.height + Sizes.BODY_PADDING } ?: 0f) +
-                (beforePreview?.let { it.height + Sizes.BODY_PADDING } ?: 0f) +
-                (refPreview?.let { maxOf(it.height, pair?.last()?.height ?: 0f) + Sizes.BODY_PADDING } ?: 0f) +
-                (prose?.let { it.height + Sizes.BODY_PADDING } ?: 0f),
+            height = height,
             preview = preview,
             beforePreview = beforePreview,
             refPreview = refPreview,
             refSecond = pair?.last(),
             prose = prose,
+            text = text,
+            plainHeight = if (text == 1f) height else tall { linesFor(it, 1f) },
+            emptyHeight = tall { Sizes.PROSE_MIN_LINES },
         )
-    }
+    }, held)
 
 /**
  * The port nearest [worldPoint] within the touch radius, or null.

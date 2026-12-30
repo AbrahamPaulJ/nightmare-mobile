@@ -1,0 +1,165 @@
+package com.abrah.nightmare.canvas
+
+import com.abrah.nightmare.Graph
+import com.abrah.nightmare.ModelCatalog
+import com.abrah.nightmare.NODE_TYPES
+import com.abrah.nightmare.Node
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** ⭐ A larger text and the places of the cards: [slid], [HeldCard], and what a drag and the file make of them. */
+@RunWith(RobolectricTestRunner::class)
+class CardSlideTest {
+    @After fun asEverybodyStarts() { CanvasText.size = CanvasTextSize.NORMAL }
+
+    private fun flow(prompt: String, negative: String, vararg more: Pair<String, Pt>) = Workflow(
+        Graph(listOf(Node("prompt", "core.prompt", params = mapOf("prompt" to prompt, "negative" to negative))) + more.map { Node(it.first, "core.image", params = mapOf("uri" to "")) }),
+        mapOf("prompt" to Pt(24f, 720f)) + more,
+    )
+
+    private fun Workflow.at(size: CanvasTextSize, held: Map<String, HeldCard> = emptyMap()) = layout(this, NODE_TYPES, text = size.scale, held = held)
+    private fun List<NodeBox>.top(id: String) = first { it.id == id }.topLeft.y
+    private fun List<NodeBox>.touching() = flatMapIndexed { i, a -> drop(i + 1).filter { a.covers(it) }.map { "${a.id} and ${it.id}" } }
+
+    private val texts = listOf("sdxl_base", "sdxl_illustrious", "anythingv5").map { id -> ModelCatalog.all.first { it.id == id } }.map { it.starterPrompt to it.starterNegative }
+
+    /** ⭐ A flow saved until now has its photo 380 under the prompt. */
+    @Test
+    fun aSavedFlowsPhotoIsClearAtEverySizeAndItsPlaceStays() {
+        for ((prompt, negative) in texts) {
+            val w = flow(prompt, negative, "photo" to Pt(24f, 1100f))
+            assertEquals(1100f, w.at(CanvasTextSize.SMALLEST).top("photo"), 0f)
+            for (size in CanvasTextSize.entries) assertEquals("$size: ${prompt.take(20)}", emptyList<String>(), w.at(size).touching())
+            assertEquals(Pt(24f, 1100f), w.positions["photo"])
+        }
+        // The control: the longest one does need it.
+        val (prompt, negative) = texts.maxBy { it.first.length + it.second.length }
+        assertTrue(flow(prompt, negative, "photo" to Pt(24f, 1100f)).at(CanvasTextSize.NORMAL).top("photo") > 1100f)
+    }
+
+    /** ⭐ Every flow of ours, with every model's own words in it, which a model change puts there. */
+    @Test
+    fun noCardOfOurFlowsTouchesAnother() {
+        val words = ModelCatalog.all.map { it.starterPrompt to it.starterNegative }.distinct()
+        for (recipe in RECIPES) {
+            val w = recipe.build()
+            val asIs = listOf(w)
+            val swapped = words.map { (p, n) ->
+                w.copy(graph = Graph(w.graph.nodes.map { if (it.type == "core.prompt") it.copy(params = it.params + mapOf("prompt" to p, "negative" to n)) else it }))
+            }
+            for (f in asIs + swapped) for (size in CanvasTextSize.entries) assertEquals("${recipe.id} at $size", emptyList<String>(), f.at(size).touching())
+        }
+    }
+
+    /** ⭐ Pushed by what is missing and the gap there was, and the next one goes with it only where it has to. */
+    @Test
+    fun aSlidCardPushesTheNext() {
+        val (prompt, negative) = texts.maxBy { it.first.length + it.second.length }
+        val alone = flow(prompt, negative).at(CanvasTextSize.LARGE).single()
+        val photo = flow(prompt, negative, "a" to Pt(24f, 1100f)).at(CanvasTextSize.LARGE).last()
+        assertEquals(alone.bottom + 16f, photo.topLeft.y, 0.01f)
+        val w = flow(prompt, negative, "a" to Pt(24f, 1100f), "b" to Pt(24f, 1100f + photo.height + 5f), "beside" to Pt(600f, 1100f), "far" to Pt(24f, 4000f))
+        val b = w.at(CanvasTextSize.LARGE)
+        assertEquals(emptyList<String>(), b.touching())
+        assertEquals("the gap they had", 5f, b.top("b") - b.first { it.id == "a" }.bottom, 0.01f)
+        assertEquals(1100f, b.top("beside"), 0f)
+        assertEquals(4000f, b.top("far"), 0f)
+    }
+
+    /** ⭐ A card laid on another on purpose stays on it. */
+    @Test
+    fun stackedCardsStay() {
+        val (prompt, negative) = texts.first()
+        for (size in CanvasTextSize.entries) {
+            assertEquals(800f, flow(prompt, negative, "on" to Pt(60f, 800f)).at(size).top("on"), 0f)
+            // Two photos on each other, under a prompt that grows over both: they go as they lie.
+            val b = flow("word ".repeat(60), "", "a" to Pt(24f, 1100f), "b" to Pt(60f, 1130f)).at(size)
+            assertEquals(30f, b.top("b") - b.top("a"), 0.01f)
+        }
+    }
+
+    /** ⭐ Letter by letter the card below only ever goes down, and never by more than a line and the gap at once. */
+    @Test
+    fun typingNeverMakesItJumpBack() {
+        for (size in CanvasTextSize.entries) {
+            var last = 1100f
+            for (n in 0..1200 step 5) {
+                val now = flow("a".repeat(n), "", "photo" to Pt(24f, 1100f)).at(size).top("photo")
+                assertTrue("$size, $n letters: $last to $now", now >= last && now - last <= Sizes.PROSE_LINE_HEIGHT * size.scale + 16.1f)
+                last = now
+            }
+        }
+    }
+
+    /** ⭐ Taken where it is seen, and left under the finger: beside the prompt, on what it grew by, and in a group. */
+    @Test
+    fun aSlidCardIsDraggedFromWhereItIsSeen() {
+        CanvasText.size = CanvasTextSize.NORMAL
+        val (prompt, negative) = texts.maxBy { it.first.length + it.second.length }
+        for (to in listOf(Pt(0f, 300f), Pt(0f, -60f), Pt(200f, -120f), Pt(0f, 1f))) for (group in listOf(false, true)) {
+            var s = CanvasState(flow(prompt, negative, "photo" to Pt(24f, 1100f), "other" to Pt(24f, 1500f)))
+            if (group) s = s.copy(multiSelect = true, selection = setOf("photo", "other"))
+            fun seen() = layout(s.workflow, NODE_TYPES, held = s.held)
+            val before = seen()
+            val finger = Pt(120f, before.top("photo") + 12f)
+            s = s.press(finger, NODE_TYPES)
+            assertEquals("photo", (s.gesture as Gesture.DraggingNode).id)
+            assertEquals("a press moves nothing", 1100f, s.workflow.positions.getValue("photo").y, 0f)
+            for (part in listOf(0.3f, 0.7f, 1f)) {
+                s = s.drag(Pt(finger.x + to.x * part, finger.y + to.y * part), Pt(0f, 0f), NODE_TYPES)
+                assertEquals("$to, group $group", before.top("photo") + to.y * part, seen().top("photo"), 0.01f)
+                if (group) assertEquals(before.top("other") + to.y * part, seen().top("other"), 0.01f)
+            }
+            s = s.release(Pt(finger.x + to.x, finger.y + to.y), NODE_TYPES)
+            assertEquals(before.top("photo") + to.y, seen().top("photo"), 0.01f)
+            assertEquals("what is saved is where it was dropped", before.top("photo") + to.y, s.workflow.positions.getValue("photo").y, 0.01f)
+        }
+    }
+
+    /** ⭐ Dropped clear, a card still makes way for a prompt that is typed longer; an undone drag leaves an ordinary card. */
+    @Test
+    fun aDroppedCardStillMakesWay() {
+        val short = flow("a cat", "", "photo" to Pt(24f, 1300f))
+        val spot = Pt(24f, short.at(CanvasTextSize.NORMAL).first().bottom + 4f)
+        val dropped = short.moved("photo", spot)
+        val held = heldAt(dropped, setOf("photo")) { dropped.at(CanvasTextSize.NORMAL, it) }
+        assertEquals(spot.y, dropped.at(CanvasTextSize.NORMAL, held).top("photo"), 0f)
+        val longer = dropped.copy(graph = flow("a cat ".repeat(60), "", "photo" to spot).graph)
+        assertEquals(emptyList<String>(), longer.at(CanvasTextSize.NORMAL, held).touching())
+        val (prompt, negative) = texts.maxBy { it.first.length + it.second.length }
+        val old = flow(prompt, negative, "photo" to Pt(24f, 1100f))
+        assertEquals(old.at(CanvasTextSize.NORMAL).top("photo"), old.at(CanvasTextSize.NORMAL, mapOf("photo" to HeldCard(Pt(0f, 0f), setOf("prompt")))).top("photo"), 0f)
+    }
+
+    /** ⭐ The file holds the places, whatever the size: written, read and written again it is the same. */
+    @Test
+    fun theFileKnowsNothingOfIt() {
+        val (prompt, negative) = texts.maxBy { it.first.length + it.second.length }
+        val w = flow(prompt, negative, "photo" to Pt(24f, 1100f))
+        val files = CanvasTextSize.entries.map { size ->
+            CanvasText.size = size
+            CanvasState(w).framedIn(NODE_TYPES, 1080f, 2340f, 2.625f).workflow.toJson(NODE_TYPES)
+        }
+        assertEquals(1, files.distinct().size)
+        val again = workflowFromJson(files[0]).workflow
+        assertEquals(files[0], again.toJson(NODE_TYPES))
+        assertEquals(1100f, again.positions.getValue("photo").y, 0f)
+    }
+
+    /** ⭐ The corner of a prompt card stays with the finger: as many lines as were drawn under it. */
+    @Test
+    fun theCornerFollowsTheFinger() {
+        for (size in CanvasTextSize.entries) {
+            CanvasText.size = size
+            var s = CanvasState(flow("a", ""))
+            val box = layout(s.workflow, NODE_TYPES).single()
+            s = s.press(box.resizeCorner, NODE_TYPES)
+            s = s.drag(Pt(box.right, box.bottom + 3 * box.proseLine + 1f), Pt(0f, 0f), NODE_TYPES)
+            assertEquals("$size", 5, s.workflow.proseLinesOf("prompt"))
+        }
+    }
+}

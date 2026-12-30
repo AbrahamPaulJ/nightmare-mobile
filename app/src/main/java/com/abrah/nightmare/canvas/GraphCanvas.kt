@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -198,6 +199,8 @@ fun GraphCanvas(
     beforePreviews: Map<String, Pair<String, Float>> = emptyMap(),
     /** ⭐ What each Swap node's ControlNet sees. See [CanvasState.controlHints]. */
     controlHints: Map<String, Pair<String, Float>> = emptyMap(),
+    /** ⭐ See [CanvasState.held]. ⚠ The state's own, like the pictures: a card is tapped where it is drawn. */
+    held: Map<String, HeldCard> = emptyMap(),
     /** Resolves an image id to pixels. Null while the bitmap is not resident. */
     imageFor: (String) -> ImageBitmap? = { null },
     /**
@@ -219,17 +222,17 @@ fun GraphCanvas(
     controlClipFor: (String) -> ImageBitmap? = { null },
 
 ) {
-    // ⚠⚠ Sized to the graph: `drawNode` measures ~8 texts a node (title, captions, tags, status, ports), and
+    // ⚠⚠ Sized to the graph: `drawNode` measures ~8 texts a node (title, captions, tags, status, ports), each up to three times ([wholeText]), and
     // the default cache of 8 thrashed on any graph past one node, re-laying-out every paragraph each pan frame.
     // Rounded up to 64 so adding a node does not throw the cache away.
-    val measurer = rememberTextMeasurer(cacheSize = ((16 + 8 * workflow.graph.nodes.size + 63) / 64) * 64)
+    val measurer = rememberTextMeasurer(cacheSize = ((16 + 24 * workflow.graph.nodes.size + 63) / 64) * 64)
     val context = androidx.compose.ui.platform.LocalContext.current
     Box(modifier.background(CanvasColors.background)) {
         Canvas(Modifier.fillMaxSize()) {
             // ⚠ Geometry in device pixels, fonts in sp. See Viewport.forDevice.
             val vp = viewport.forDevice(density)
             drawGrid(vp)
-            val boxes = layout(workflow, types, previews, beforePreviews, controlHints) { com.abrah.nightmare.PromptPrefix.get(context, it) }
+            val boxes = layout(workflow, types, previews, beforePreviews, controlHints, held = held) { com.abrah.nightmare.PromptPrefix.get(context, it) }
             val byId = boxes.associateBy { it.id }
 
             // Edges first, so a node always sits on top of its own wires.
@@ -515,93 +518,14 @@ private fun DrawScope.drawNode(
      */
     fun fitLines(world: Int, perWorldLinePx: Float): Int {
         if (perWorldLinePx <= 0f) return world
-        val drawnPx = Sizes.PROSE_LINE_HEIGHT * viewport.scale * (textZoom / zoom)
+        val drawnPx = box.proseLine * viewport.scale * (textZoom / zoom)
         if (drawnPx <= perWorldLinePx) return world
         return ((world * perWorldLinePx) / drawnPx).toInt().coerceAtLeast(1)
     }
-    val pad = 8f * viewport.scale
     val inset = 12f * viewport.scale
-    // ⚠⚠ Never negative, and never zero. `drawText(measurer, string, ...)`
-    // derives its own constraints from the canvas and asks for a negative width
-    // for anything near the right edge -- the `maxWidth(-40) must be >=
-    // minWidth(0)` crash that took a golden out on 2026-09-08. Measuring first
-    // against a positive constraint is what avoids it.
-    val room = (w - 2 * inset).toInt().coerceAtLeast(1)
-
-    val titleStyle = TextStyle(
-        color = CanvasColors.title,
-        fontSize = (14f * textZoom).sp,
-        fontWeight = FontWeight.Medium,
-        fontFamily = FontFamily.SansSerif,
-    )
-    // ⚠ Measured, not guessed from the font size. A baseline computed from
-    // `fontSize` put the title half outside the stripe. ⚠ Ellipsised to the
-    // node's own width, which is what makes a floored font safe: below the floor
-    // the type no longer shrinks with the node, so without this a long id would
-    // run out over the canvas.
-    // ⭐⭐⭐ **[com.abrah.nightmare.nodeNameOf], not `box.node.id`.** The big
-    // line is what the node DOES while its id is still the generated one, and
-    // the user's name the moment they give it one — the inspector's tabs call
-    // the same function, so the two cannot drift apart again.
-    val naming = localizedNodeName(box.node, types, context)
-    val title = measurer.measure(
-        naming.primary, titleStyle,
-        overflow = TextOverflow.Ellipsis,
-        maxLines = 1,
-        constraints = Constraints(maxWidth = room),
-    )
-    // ⚠ The type sits INSIDE the header, under the title. In the body it
-    // shared a line with the first port's label, and those two are at the same
-    // height by construction -- body padding could never separate them.
-    // ⚠⚠ …so it is dropped when the header has no room left for it, rather
-    // than drawn over the first port's name. The title is the half that
-    // survives: a node's id is what you are looking for, and its type is
-    // readable from the stripe colour and the ports.
-    // ⭐ The node's own title when its type gives one (`SDXL Inpaint`), so the
-    // canvas says what the node DOES rather than the type's id.
-    val typeLabel = naming.secondary ?: naming.primary
-    fun measureSub(sizeSp: Float) = measurer.measure(
-        typeLabel,
-        TextStyle(
-            color = CanvasColors.label,
-            fontSize = sizeSp.sp,
-            fontFamily = com.abrah.nightmare.ui.Inter,
-        ),
-        overflow = TextOverflow.Ellipsis,
-        maxLines = 1,
-        constraints = Constraints(maxWidth = room),
-    )
-    var subtitle = measureSub(10f * textZoom)
-    // ⭐⭐ **A sampler's second line SHRINKS rather than vanishing.** On every
-    // other node the type is readable from the stripe colour and the ports; on
-    // a sampler it is the only thing separating text-to-image from image edit
-    // from inpaint, and those look identical otherwise. ⚠ The drop happens
-    // when zoomed out — `textZoom` floors the font while `headerH` keeps
-    // shrinking — so the fix is a smaller font, not a taller header, which
-    // would move every port and every golden.
-    if (box.node.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES) {
-        val free = headerH - pad - title.size.height
-        if (subtitle.size.height > free && free > 0f) {
-            val shrunk = (10f * textZoom) * (free / subtitle.size.height)
-            // ⚠ A floor: below this it is a grey smudge, and a smudge is worse
-            // than the honest nothing the general rule already draws.
-            if (shrunk >= 5f) subtitle = measureSub(shrunk)
-        }
-    }
-    // ⚠⚠ …and dropped when it would only REPEAT the title. `prompt / prompt`
-    // and `sample / sample` are a line saying nothing twice; the type earns the
-    // line where the id does not already say it (`frame / crop`, a renamed
-    // `a / sample`). The user's call in the design review, 2026-09-15.
-    val showType = typeLabel != box.node.id &&
-        pad + title.size.height + subtitle.size.height <= headerH
-    if (showType) {
-        drawText(title, topLeft = Offset(tl.x + inset, tl.y + pad))
-        drawText(subtitle, topLeft = Offset(tl.x + inset, tl.y + pad + title.size.height))
-    } else {
-        // ⚠ Alone, the title is CENTRED in the stripe: left at the top it sat
-        // over an empty band where the type line used to be.
-        drawText(title, topLeft = Offset(tl.x + inset, tl.y + (headerH - title.size.height) / 2f))
-    }
+    val header = headerTexts(box, viewport.scale, textZoom, measurer, types, context)
+    drawText(header.title, topLeft = Offset(tl.x + inset, tl.y + header.top))
+    header.subtitle?.let { drawText(it, topLeft = Offset(tl.x + inset, tl.y + header.top + header.title.size.height)) }
 
     // ⭐⭐ The node's own text, drawn in its body — each field in its own BOX
     // with its caption, mirroring the inspector's text fields.
@@ -616,66 +540,59 @@ private fun DrawScope.drawNode(
     // needs hit-testing against the same viewport transform the pan/zoom uses,
     // and text needs none of it.
     box.prose?.let { prose ->
-        var y = viewport.toScreen(Pt(box.topLeft.x, box.proseTop)).y
+        // ⚠ The boxes a tap is tested against, not places of its own: they were a few units apart at every size but one.
+        val rects = box.proseRects()
         val bodyW = (w - 2 * Sizes.BODY_PADDING * viewport.scale)
             .toInt().coerceAtLeast(1)
         val boxPad = Sizes.PROSE_BOX_PAD * viewport.scale
         // ⚠ The node's own line budget -- what the vertical resize sets.
         // ⚠⚠ PER FIELD since 2026-09-15 — each box is its own text's height, so
         // a one-line negative no longer sits in a box sized for a paragraph.
-        // `CanvasModel.proseRects` computes the same numbers for the hit test.
         // ⚠ One world line, in screen pixels — what the BOX allots per line.
-        val boxLineHeightPx = Sizes.PROSE_LINE_HEIGHT * viewport.scale
+        val boxLineHeightPx = box.proseLine * viewport.scale
         for ((i, pair) in prose.fields.withIndex()) {
             val (field, value) = pair
             val maxLines = prose.lines.getOrElse(i) { prose.maxLines }
-            val cap = measurer.measure(
-                // ⚠ The inspector's label for the same field (`knobLabel`).
-                field.knobLabel(context),
+            val top = viewport.toScreen(Pt(box.topLeft.x, rects[i].second)).y
+            fun small(text: String, color: Color, k: Float) = measurer.measure(
+                text,
                 TextStyle(
-                    color = CanvasColors.label,
-                    fontSize = (9f * textZoom).sp,
+                    color = color,
+                    fontSize = (9f * textZoom * k).sp,
                     fontFamily = com.abrah.nightmare.ui.Inter,
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 constraints = Constraints(maxWidth = bodyW),
             )
-            drawText(cap, topLeft = Offset(tl.x + inset, y))
+            // ⚠ The inspector's label for the same field (`knobLabel`).
+            val name = field.knobLabel(context)
+            val plainCap = small(name, CanvasColors.label, 1f)
             // ⭐ The token count, right-aligned on the caption row — where
             // `local-dream` puts it beside the field's label.
-            prose.counts.getOrNull(i)?.let { c ->
-                val tag = measurer.measure(
-                    c.label,
-                    TextStyle(
-                        color = if (c.over) CanvasColors.failed else CanvasColors.label,
-                        fontSize = (9f * textZoom).sp,
-                        fontFamily = com.abrah.nightmare.ui.Inter,
-                    ),
-                    maxLines = 1,
-                )
-                if (tag.size.width + cap.size.width < bodyW) {
-                    drawText(tag, topLeft = Offset(tl.x + inset + bodyW - tag.size.width, y))
-                }
+            val count = prose.counts.getOrNull(i)
+            val countInk = if (count?.over == true) CanvasColors.failed else CanvasColors.label
+            val plainTag = count?.let { small(it.label, countInk, 1f) }?.takeIf { it.size.width + plainCap.size.width < bodyW }
+            // ⭐ Both in one size, as large as the row holds them side by side.
+            val k = minOf(box.text, if (plainTag == null) box.text else 0.97f * bodyW / (plainCap.size.width + plainTag.size.width))
+            val cap = wholeText(plainCap, k, bodyW.toFloat(), boxLineHeightPx) { small(name, CanvasColors.label, it) }
+            // ⚠ On top of its box: a caption larger than its row takes the room above it.
+            drawText(cap, topLeft = Offset(tl.x + inset, top - cap.size.height))
+            if (count != null && plainTag != null) {
+                val tag = wholeText(plainTag, k, bodyW.toFloat(), boxLineHeightPx) { small(count.label, countInk, it) }
+                drawText(tag, topLeft = Offset(tl.x + inset + bodyW - tag.size.width, top - tag.size.height))
             }
-            y += cap.size.height
 
             // ⚠⚠ A POSITIVE constraint, always -- the `maxWidth(-40)` crash
             // that took a golden out on 2026-09-08 came from letting drawText
             // derive its own near the canvas edge.
             val inner = (bodyW - 2 * boxPad).toInt().coerceAtLeast(1)
-            val body = measurer.measure(
-                // ⚠ A placeholder rather than nothing, so an empty box still
-                // has a line's height and reads as "empty" instead of "broken".
-                value.ifBlank { "-" },
-                TextStyle(
-                    // ⚠ Grey too when the field is LOCKED — a value you cannot
-                    // change (`mask.segment_model`'s one model) reads as a fact.
-                    color = if (value.isBlank() || box.type?.widgets?.firstOrNull { it.name == field }?.locked != null)
-                        CanvasColors.label else CanvasColors.title,
-                    fontSize = (Sizes.PROSE_FONT_SP * textZoom).sp,
-                    fontFamily = com.abrah.nightmare.ui.Inter,
-                ),
+            // ⚠ Grey too when the field is LOCKED — a value you cannot
+            // change (`mask.segment_model`'s one model) reads as a fact.
+            val ink = if (value.isBlank() || box.type?.widgets?.firstOrNull { it.name == field }?.locked != null)
+                CanvasColors.label else CanvasColors.title
+            val body = proseText(
+                measurer, box, value, ink, textZoom, inner,
                 // ⚠⚠⚠ **Clamped to what FITS AT THIS ZOOM, not to the line
                 // count the layout worked out.**
                 //
@@ -692,28 +609,23 @@ private fun DrawScope.drawNode(
                 // ellipsis above it is — and the user asked for the ellipsis
                 // here: *"if there's overflow from the box in zoom-out you can
                 // use …"*.
-                maxLines = fitLines(maxLines, boxLineHeightPx),
-                overflow = TextOverflow.Ellipsis,
-                constraints = Constraints(maxWidth = inner),
+                fitLines(maxLines, boxLineHeightPx),
             )
             // ⚠⚠ A FIXED height from the line budget -- NOT from the measured
             // text. Sizing it to the content made a short prompt a one-line
             // strip, which is both a poor tap target and a box the vertical
-            // drag could not grow. `NodeBox.proseRects()` computes the same
-            // rect for hit-testing, and only agrees with this because both are
-            // `maxLines`, not content.
-            val boxH = maxLines * Sizes.PROSE_LINE_HEIGHT * viewport.scale + 2 * boxPad
+            // drag could not grow.
+            val boxH = (rects[i].third - rects[i].second) * viewport.scale
             drawRoundRect(
                 color = CanvasColors.label.copy(alpha = 0.30f),
-                topLeft = Offset(tl.x + inset, y),
+                topLeft = Offset(tl.x + inset, top),
                 size = Size(bodyW.toFloat(), boxH),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(
                     6f * viewport.scale, 6f * viewport.scale,
                 ),
                 style = Stroke(width = 1f * viewport.scale),
             )
-            drawText(body, topLeft = Offset(tl.x + inset + boxPad, y + boxPad))
-            y += boxH + boxPad
+            drawText(body, topLeft = Offset(tl.x + inset + boxPad, top + boxPad))
         }
     }
 
@@ -725,12 +637,12 @@ private fun DrawScope.drawNode(
         drawPort(viewport.toScreen(box.inputPort(i)), port.type, viewport.scale)
         drawPortLabel(measurer, viewport.toScreen(box.inputPort(i)),
             com.abrah.nightmare.SdSampler.portLabel(box.node.type, port.name),
-            viewport.scale, textZoom, true, w, portRoom)
+            viewport.scale, textZoom, box.text, true, w, portRoom)
     }
     box.outputs.forEachIndexed { i, port ->
         drawPort(viewport.toScreen(box.outputPort(i)), port.type, viewport.scale)
         drawPortLabel(measurer, viewport.toScreen(box.outputPort(i)), port.name,
-            viewport.scale, textZoom, false, w, portRoom)
+            viewport.scale, textZoom, box.text, false, w, portRoom)
     }
 
     status?.let { drawStatus(it, tl, w, h, viewport.scale) }
@@ -740,22 +652,23 @@ private fun DrawScope.drawNode(
     // force every node in the graph to be as tall as the worst error in it.
     if (status?.outcome == Outcome.FAILED) {
         val note = failureNote(status.detail)
-        val style = TextStyle(
-            color = CanvasColors.failed,
-            fontSize = (10f * textZoom).sp,
-            fontFamily = com.abrah.nightmare.ui.Inter,
-        )
         // ⚠⚠ A positive constraint, always. `drawText(measurer, string, …)`
         // derives its own from the canvas and asks for a negative width for
         // anything near the right edge -- the `maxWidth(-40)` crash that took a
         // golden out on 2026-09-08. Measuring first is what avoids it, and the
         // width here is the node's, so the note wraps to the node.
-        val measured = measurer.measure(
-            note, style,
+        fun measureNote(k: Float) = measurer.measure(
+            note,
+            TextStyle(
+                color = CanvasColors.failed,
+                fontSize = (10f * textZoom * k).sp,
+                fontFamily = com.abrah.nightmare.ui.Inter,
+            ),
             overflow = TextOverflow.Ellipsis,
             maxLines = 2,
             constraints = Constraints(maxWidth = w.toInt().coerceAtLeast(1)),
         )
+        val measured = wholeText(measureNote(1f), box.text, Float.MAX_VALUE, Float.MAX_VALUE, ::measureNote)
         drawText(measured, topLeft = Offset(tl.x, tl.y + h + 4f * viewport.scale))
     }
 }
@@ -819,6 +732,169 @@ private fun DrawScope.drawPort(at: Pt, type: String, scale: Float) {
     )
 }
 
+/** ⭐ A card's header as it is drawn: the title, the line under it where there is room for one, and how far down they start. */
+internal class HeaderTexts(val title: TextLayoutResult, val subtitle: TextLayoutResult?, val top: Float)
+
+/**
+ * ⭐ Measured apart from the drawing, so a test asks the names it draws. [scale] is device pixels a world unit ([Viewport.forDevice]),
+ * [textZoom] the logical zoom, floored at [LABEL_MIN_ZOOM]. ⚠ What is shown and what is cut is decided at the smallest text size; a larger one
+ * ([NodeBox.text]) only grows into what is left.
+ */
+internal fun headerTexts(
+    box: NodeBox, scale: Float, textZoom: Float, measurer: TextMeasurer, types: Map<String, NodeType>, context: android.content.Context,
+): HeaderTexts {
+    val w = box.width * scale
+    val headerH = Sizes.HEADER_HEIGHT * scale
+    val pad = 8f * scale
+    val inset = 12f * scale
+    // ⚠⚠ Never negative, and never zero. `drawText(measurer, string, ...)`
+    // derives its own constraints from the canvas and asks for a negative width
+    // for anything near the right edge -- the `maxWidth(-40) must be >=
+    // minWidth(0)` crash that took a golden out on 2026-09-08. Measuring first
+    // against a positive constraint is what avoids it.
+    val room = (w - 2 * inset).toInt().coerceAtLeast(1)
+
+    // ⚠ Measured, not guessed from the font size. A baseline computed from
+    // `fontSize` put the title half outside the stripe. ⚠ Ellipsised to the
+    // node's own width, which is what makes a floored font safe: below the floor
+    // the type no longer shrinks with the node, so without this a long id would
+    // run out over the canvas.
+    // ⭐⭐⭐ **[com.abrah.nightmare.nodeNameOf], not `box.node.id`.** The big
+    // line is what the node DOES while its id is still the generated one, and
+    // the user's name the moment they give it one — the inspector's tabs call
+    // the same function, so the two cannot drift apart again.
+    val naming = localizedNodeName(box.node, types, context)
+    // ⭐ Each name first as it is without the person's text size ([NodeBox.text]), which decides what is shown at all, then larger.
+    fun measureTitle(k: Float) = measurer.measure(
+        naming.primary,
+        TextStyle(
+            color = CanvasColors.title,
+            fontSize = (14f * textZoom * k).sp,
+            fontWeight = FontWeight.Medium,
+            fontFamily = FontFamily.SansSerif,
+        ),
+        overflow = TextOverflow.Ellipsis,
+        maxLines = 1,
+        constraints = Constraints(maxWidth = room),
+    )
+    val plainTitle = measureTitle(1f)
+    // ⚠ The type sits INSIDE the header, under the title. In the body it
+    // shared a line with the first port's label, and those two are at the same
+    // height by construction -- body padding could never separate them.
+    // ⚠⚠ …so it is dropped when the header has no room left for it, rather
+    // than drawn over the first port's name. The title is the half that
+    // survives: a node's id is what you are looking for, and its type is
+    // readable from the stripe colour and the ports.
+    // ⭐ The node's own title when its type gives one (`SDXL Inpaint`), so the
+    // canvas says what the node DOES rather than the type's id.
+    val typeLabel = naming.secondary ?: naming.primary
+    fun measureSub(sizeSp: Float) = measurer.measure(
+        typeLabel,
+        TextStyle(
+            color = CanvasColors.label,
+            fontSize = sizeSp.sp,
+            fontFamily = com.abrah.nightmare.ui.Inter,
+        ),
+        overflow = TextOverflow.Ellipsis,
+        maxLines = 1,
+        constraints = Constraints(maxWidth = room),
+    )
+    var subSp = 10f * textZoom
+    var plainSub = measureSub(subSp)
+    // ⭐⭐ **A sampler's second line SHRINKS rather than vanishing.** On every
+    // other node the type is readable from the stripe colour and the ports; on
+    // a sampler it is the only thing separating text-to-image from image edit
+    // from inpaint, and those look identical otherwise. ⚠ The drop happens
+    // when zoomed out — `textZoom` floors the font while `headerH` keeps
+    // shrinking — so the fix is a smaller font, not a taller header, which
+    // would move every port and every golden.
+    if (box.node.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES) {
+        val free = headerH - pad - plainTitle.size.height
+        if (plainSub.size.height > free && free > 0f) {
+            val shrunk = subSp * (free / plainSub.size.height)
+            // ⚠ A floor: below this it is a grey smudge, and a smudge is worse
+            // than the honest nothing the general rule already draws.
+            if (shrunk >= 5f) {
+                subSp = shrunk
+                plainSub = measureSub(shrunk)
+            }
+        }
+    }
+    // ⚠⚠ …and dropped when it would only REPEAT the title. `prompt / prompt`
+    // and `sample / sample` are a line saying nothing twice; the type earns the
+    // line where the id does not already say it (`frame / crop`, a renamed
+    // `a / sample`). The user's call in the design review, 2026-09-15.
+    val showType = typeLabel != box.node.id &&
+        pad + plainTitle.size.height + plainSub.size.height <= headerH
+    if (!showType) {
+        // ⚠ Alone, the title is CENTRED in the stripe: left at the top it sat
+        // over an empty band where the type line used to be.
+        val title = wholeText(plainTitle, box.text, room.toFloat(), headerH, ::measureTitle)
+        return HeaderTexts(title, null, (headerH - title.size.height) / 2f)
+    }
+    // ⭐ Both as large as the header holds: the space above them gives way first, then their size.
+    val k = minOf(box.text, headerH / (plainTitle.size.height + plainSub.size.height))
+    val title = wholeText(plainTitle, k, room.toFloat(), headerH, ::measureTitle)
+    val subtitle = wholeText(plainSub, k, room.toFloat(), headerH - title.size.height) { measureSub(subSp * it) }
+    return HeaderTexts(title, subtitle, minOf(pad, (headerH - title.size.height - subtitle.size.height) / 2f).coerceAtLeast(0f))
+}
+
+/** ⭐ A prompt as it is drawn, in [width] pixels: [layout] counts how many lines it needs, so the two must not have a size each. */
+internal fun proseText(measurer: TextMeasurer, box: NodeBox, value: String, ink: Color, textZoom: Float, width: Int, maxLines: Int): TextLayoutResult =
+    measurer.measure(
+        // ⚠ A placeholder rather than nothing, so an empty box still
+        // has a line's height and reads as "empty" instead of "broken".
+        value.ifBlank { "-" },
+        TextStyle(
+            color = ink,
+            fontSize = (Sizes.PROSE_FONT_SP * textZoom * box.text).sp,
+            fontFamily = com.abrah.nightmare.ui.Inter,
+        ),
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        constraints = Constraints(maxWidth = width),
+    )
+
+/** ⭐ A port's name as it is drawn, or null where there is no room for one. Apart from the drawing for the same reason as [headerTexts]. */
+internal fun portText(measurer: TextMeasurer, name: String, scale: Float, zoom: Float, text: Float, nodeWidth: Float, rowHeight: Float): TextLayoutResult? {
+    // ⚠ Half the node less the inset the label already sits at: the two
+    // sides' labels share the width and must not meet in the middle.
+    val room = (nodeWidth / 2f - 16f * scale).toInt().coerceAtLeast(1)
+    fun measure(k: Float) = measurer.measure(
+        name,
+        TextStyle(
+            color = CanvasColors.label,
+            fontSize = (10f * zoom * k).sp,
+            fontFamily = com.abrah.nightmare.ui.Inter,
+        ),
+        overflow = TextOverflow.Ellipsis,
+        maxLines = 1,
+        constraints = Constraints(maxWidth = room),
+    )
+    val plain = measure(1f)
+    // ⚠ Dropped rather than drawn on top of the next port's name.
+    if (plain.size.height > rowHeight) return null
+    return wholeText(plain, text, room.toFloat(), rowHeight, ::measure)
+}
+
+/**
+ * ⭐⭐ A name at the person's text size ([want] times [plain], which is today's): smaller, down to [plain], until all of it is there. So a
+ * larger text never cuts a name that was whole, and one that is cut anyway stays as it was. ⚠ [measure] takes the multiple and keeps to the
+ * same width and lines as [plain].
+ */
+internal fun wholeText(plain: TextLayoutResult, want: Float, maxWidth: Float, maxHeight: Float, measure: (Float) -> TextLayoutResult): TextLayoutResult {
+    fun cut(r: TextLayoutResult) = r.isLineEllipsized(r.lineCount - 1) || r.hasVisualOverflow
+    if (want <= 1f || cut(plain)) return plain
+    // ⚠ One line grows as its letters do, so the first try is nearly always the one.
+    var k = if (plain.lineCount > 1) want else minOf(want, maxWidth / plain.size.width.coerceAtLeast(1), maxHeight / plain.size.height.coerceAtLeast(1))
+    while (k > 1.01f) {
+        val r = measure(k)
+        if (!cut(r) && r.size.height <= maxHeight) return r
+        k -= 0.03f
+    }
+    return plain
+}
+
 private fun DrawScope.drawPortLabel(
     measurer: TextMeasurer,
     at: Pt,
@@ -827,28 +903,15 @@ private fun DrawScope.drawPortLabel(
     scale: Float,
     /** Logical zoom, floored at [LABEL_MIN_ZOOM], for the font. */
     zoom: Float,
+    /** [NodeBox.text]. */
+    text: Float,
     isInput: Boolean,
     /** The node's width on screen, so a name is ellipsised rather than run out over it. */
     nodeWidth: Float,
     /** How much vertical room this row has before it meets its neighbour. */
     rowHeight: Float,
 ) {
-    val style = TextStyle(
-        color = CanvasColors.label,
-        fontSize = (10f * zoom).sp,
-        fontFamily = com.abrah.nightmare.ui.Inter,
-    )
-    // ⚠ Half the node less the inset the label already sits at: the two
-    // sides' labels share the width and must not meet in the middle.
-    val room = (nodeWidth / 2f - 16f * scale).toInt().coerceAtLeast(1)
-    val measured = measurer.measure(
-        name, style,
-        overflow = TextOverflow.Ellipsis,
-        maxLines = 1,
-        constraints = Constraints(maxWidth = room),
-    )
-    // ⚠ Dropped rather than drawn on top of the next port's name.
-    if (measured.size.height > rowHeight) return
+    val measured = portText(measurer, name, scale, zoom, text, nodeWidth, rowHeight) ?: return
     val x = if (isInput) at.x + 14f * scale else at.x - 14f * scale - measured.size.width
     drawText(measured, topLeft = Offset(x, at.y - measured.size.height / 2f))
 }

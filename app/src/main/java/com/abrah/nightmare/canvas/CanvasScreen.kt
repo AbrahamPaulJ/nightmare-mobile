@@ -131,6 +131,9 @@ fun CanvasScreen(
     onZoom: (com.abrah.nightmare.ui.DefaultZoom) -> Unit = {},
     zoomOpen: Boolean = false,
     onZoomDone: () -> Unit = {},
+    /** ⭐ …and the Advanced view's [TextSizeMode], from the row under it. */
+    onTextSize: (CanvasTextSize) -> Unit = {},
+    textSizeOpen: Boolean = false,
     /** ⭐ Settings' "Hide chat view": the view button offers Default and Advanced only. */
     hideChat: Boolean = false,
     /** ⭐ The Agent view's body, below the top bar (`ui/AgentScreen.kt`). */
@@ -351,8 +354,9 @@ fun CanvasScreen(
     val clipNoUpscaleText = stringResource(R.string.output_clip_no_upscale)
     val renameBadText = stringResource(R.string.rename_node_bad)
     val zooming = zoomOpen && mainView == com.abrah.nightmare.MainView.NODES
+    val sizing = textSizeOpen && mainView == com.abrah.nightmare.MainView.GRAPH
     // ⚠ A screen reader goes past what lies in the dark: no finger reaches it either.
-    val inTheDark = if (zooming) Modifier.clearAndSetSemantics {} else Modifier
+    val inTheDark = if (zooming || sizing) Modifier.clearAndSetSemantics {} else Modifier
     val cropHonoured = remember { mutableIntStateOf(0) }
     // ⭐ Two columns where the list is top to bottom: a page of [nodesVertical] off shows one node, which has nothing to stand beside.
     val zoomSteps = com.abrah.nightmare.ui.zoomSteps(
@@ -447,6 +451,7 @@ fun CanvasScreen(
             previews = state.previews,
             beforePreviews = state.beforePreviews,
             controlHints = state.controlHints,
+            held = state.held,
             imageFor = imageFor,
             clipFrameFor = clipFrameFor,
             // ⚠ Reads `clipTick` inside, like [clipFrameFor], so the loop animates.
@@ -1019,6 +1024,7 @@ fun CanvasScreen(
     }
     // ⭐ Last, over the page and the bars.
     if (zooming) ZoomMode(zoom.among(zoomSteps), zoomSteps, onZoom, onZoomDone)
+    if (sizing) TextSizeMode(CanvasText.size, onTextSize, onZoomDone)
 }
 
 /** ⭐ Between a page's card and the bars above and below it. */
