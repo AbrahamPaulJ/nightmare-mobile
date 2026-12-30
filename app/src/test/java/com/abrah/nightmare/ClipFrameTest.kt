@@ -82,6 +82,39 @@ class ClipFrameTest {
         for (type in IMAGE_SAMPLER_TYPES) assertSame(type, whole, clipParams(type, whole, 600, 800, 832, 480))
     }
 
+    /** ⚠ Text to video (14B) changed to Neodragon keeps the mark that its picture is followed, and Neodragon follows nothing. */
+    @Test
+    fun aFlowThatFollowedItsPictureIsCroppedOnNeodragon() {
+        val vm = HarnessViewModel(app)
+        try {
+            vm.openWorkflow(com.abrah.nightmare.canvas.wan14TextToVideoWorkflow())
+            vm.setVideoModel("video", VideoSampleNode.name)
+            val n = vm.canvas.workflow.graph.byId.getValue("video")
+            assertEquals("kept for the change back", "true", n.params[WanVideoNode.FOLLOW_PICTURE])
+            val (w, h) = VideoSampleNode.framesTo(n)
+            assertRound("the first Run", clipFrame(n.type, whole + n.params, photo, w, h))
+        } finally { vm.viewModelScope.cancel() }
+    }
+
+    /** ⭐ …and one that does follow shows its picture in the shape its clip gets, not pressed into the sliders'. */
+    @Test
+    fun theNodeOfAClipThatFollowsShowsThePicturesShape() {
+        for (type in listOf(WanVideoNode.name, com.abrah.nightmare.npu.WanA14Node.name, H3Node.name)) {
+            val vm = HarnessViewModel(app)
+            try {
+                val flow = wanVideoWorkflow(i2v = true)
+                vm.openWorkflow(flow.copy(graph = Graph(flow.graph.nodes.map {
+                    if (it.id == "video") it.copy(type = type, params = mapOf("seed" to "0", WanVideoNode.FOLLOW_PICTURE to "true")) else it
+                })))
+                vm.editCanvas { it.setParam("image", "uri", saved()) }
+                val n = vm.canvas.workflow.graph.byId.getValue("video")
+                val (w, h) = WanVideoNode.followedSize(n.params, 600, 800, WanVideoNode.profileOf(type, WanVideoNode.deviceArch()))
+                assertTrue("$type: ${w}x$h", w < h)
+                assertRound(type, preview(vm, w, h))
+            } finally { vm.viewModelScope.cancel() }
+        }
+    }
+
     private fun saved(): String {
         val f = java.io.File.createTempFile("photo", ".png").apply { deleteOnExit() }
         f.outputStream().use { photo.compress(Bitmap.CompressFormat.PNG, 100, it) }

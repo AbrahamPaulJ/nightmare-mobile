@@ -237,9 +237,10 @@ internal fun InpaintEditors(
             open = if (paints) openTab else 0
         }
     }
-    val (outW0, outH0) = framingOutSize(node, type)
-    // ⭐ A video node's crop as the run cuts it ([clipParams]).
-    val cut = photo?.let { node.copy(params = clipParams(node.type, node.params, it.width, it.height, outW0, outH0)) } ?: node
+    // ⭐ A video node's crop as the run cuts it ([clipCut]).
+    val (cutParams, outSize0) = photo?.let { clipCut(node, type, node.params, it.width, it.height) } ?: (node.params to framingOutSize(node, type))
+    val (outW0, outH0) = outSize0
+    val cut = node.copy(params = cutParams)
     val rect = cropRectOf(cut)
     val ops = com.abrah.nightmare.MaskNode.opsOf(node.type, node.params).orEmpty()
     val grow = node.params["grow"]

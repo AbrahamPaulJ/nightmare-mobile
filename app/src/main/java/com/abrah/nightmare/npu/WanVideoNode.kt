@@ -398,6 +398,7 @@ object WanVideoNode : NodeType {
      */
     fun matchShape(srcW: Int, srcH: Int, prof: WanProfile = TURBO, area: Int = prof.maxArea): Pair<Int, Int> {
         val a = srcW.toDouble() / srcH.coerceAtLeast(1)
+        if (prof.sound) return nearestShape(a, prof, area.coerceAtMost(prof.maxArea))
         var h = kotlin.math.sqrt(area.coerceAtMost(prof.maxArea) / a)
         var w = h * a
         if (w > MAX_SIDE) { w = MAX_SIDE.toDouble(); h = w / a }
@@ -406,6 +407,26 @@ object WanVideoNode : NodeType {
         val fit = down(w) to down(h)
         // ⚠ Asked for the fewest pixels allowed, rounding down lands under them.
         return if (fit.first * fit.second < prof.minArea) raisedShape(a, prof) else fit
+    }
+
+    /**
+     * ⚠ Pure: MiniMax H3's size in the shape [a] (width over height) at about [area] pixels: of the grid sizes with 80 % of them or more, the
+     * one nearest that shape, no side under [WanProfile.minSide]. Where the short side would be, it is that side and the other by the shape,
+     * with more pixels than [area]. Each side rounded down by itself was 4 % off at 832x480, and 320 where the least is 384.
+     */
+    private fun nearestShape(a: Double, prof: WanProfile, area: Int): Pair<Int, Int> {
+        val sides = prof.minSide..prof.maxSide step prof.grid
+        val all = sides.flatMap { w -> sides.map { h -> w to h } }.filter { (w, h) -> w * h <= prof.maxArea }
+        val short = kotlin.math.sqrt(area * minOf(a, 1 / a))
+        return all.filter { (w, h) -> if (short < prof.minSide) minOf(w, h) == prof.minSide else w * h in area / 5 * 4..area }
+            .minWithOrNull(compareBy({ (w, h) -> kotlin.math.abs(kotlin.math.ln(w.toDouble() / h / a)) }, { (w, h) -> -w * h }))
+            ?: (prof.minSide to prof.minSide)
+    }
+
+    /** ⭐ Pure: the size of a clip that takes its [srcW] x [srcH] picture's shape ([FOLLOW_PICTURE]), at the pixels [p]'s size asks for. */
+    internal fun followedSize(p: Map<String, String>, srcW: Int, srcH: Int, prof: WanProfile): Pair<Int, Int> {
+        val area = sizeOf(p, prof).let { (w, h) -> w * h }
+        return exactShape(srcW, srcH, prof, area) ?: matchShape(srcW, srcH, prof, area)
     }
 
     /**
@@ -441,7 +462,7 @@ object WanVideoNode : NodeType {
         val h = (ub * k).toInt()
         // ⚠ Only when it is close to the asked pixels: a shape whose grid step is coarse would drop far below them.
         // ⚠ Nor one under the fewest pixels this Wan takes.
-        if (w < MIN_SIDE || h < MIN_SIDE || w > MAX_SIDE || h > MAX_SIDE || w.toLong() * h < maxOf(area * 85L / 100, prof.minArea.toLong())) return null
+        if (w < prof.minSide || h < prof.minSide || w > MAX_SIDE || h > MAX_SIDE || w.toLong() * h < maxOf(area * 85L / 100, prof.minArea.toLong())) return null
         return w to h
     }
 
@@ -864,10 +885,7 @@ object WanVideoNode : NodeType {
         // default 832x480 kept a strip (the user, 2026-10-25). 512x768 at 832x480 worth is 512x768; at 720p, 768x1168.
         val follow = p[FOLLOW_PICTURE] == "true" && inputs["image"] != null
         val followSrc = if (follow) (inputs["image"] as? Value.Image)?.let { ctx.images.get(it.id) } else null
-        val (w, h) = sizeOf(p, sizeProf).let { (sw, sh) ->
-            followSrc?.let { exactShape(it.width, it.height, sizeProf, area = sw * sh) ?: matchShape(it.width, it.height, sizeProf, area = sw * sh) }
-                ?: (sw to sh)
-        }
+        val (w, h) = followSrc?.let { followedSize(p, it.width, it.height, sizeProf) } ?: sizeOf(p, sizeProf)
         // ⚠ The sliders cannot get here ([fitArea]); a hand-edited or plugin-written graph can.
         if (w.toLong() * h > sizeProf.maxArea) {
             throw IllegalArgumentException(
@@ -1331,7 +1349,9 @@ object WanVideoNode : NodeType {
             val cancelled = e is kotlinx.coroutines.CancellationException || coroutineContext[kotlinx.coroutines.Job]?.isActive == false
             if (!keepFrames(cancelled)) {
                 val made = partsMade()
-                if (goesOnAsItIs && !cancelled && RunResume.carriesOn && made in 1 until allParts) {
+                // ⚠ The app closed is no Cancel, as at the encode: without the seed the parts were made again and the finished ones left lying.
+                val closed = cancelled && com.abrah.nightmare.BackendIdle.closedRun
+                if ((closed || goesOnAsItIs && !cancelled) && RunResume.carriesOn && made in 1 until allParts) {
                     RunResume.framesKept(node.id)
                     ctx.alert(ctx.text(R.string.run_parts_kept,
                         "%1\$s of %2\$s parts are made and kept for a day, or until you clean temp files. Press Run again to go on from there",
@@ -1340,7 +1360,7 @@ object WanVideoNode : NodeType {
                 } else if (made < allParts) RunResume.framesGone(node.id)
                 // ⭐ A Cancel: gigabytes of finished parts under a seed nobody has again. ⚠ Not with a typed seed, whose next Run goes on after them,
                 // and not when the app was closed. The clip so far that the Output shows is a file of its own ([showSoFar]).
-                if (cancelled && !com.abrah.nightmare.BackendIdle.closedRun && RunResume.isRolled(node.id)) {
+                if (cancelled && !closed && RunResume.isRolled(node.id)) {
                     marker.delete()
                     raw.delete()
                     rawSound.delete()

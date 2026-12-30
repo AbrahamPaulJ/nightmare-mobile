@@ -628,7 +628,9 @@ fun refitToSize(r: CropRect, srcW: Int, srcH: Int, aspect: Float, rule: com.abra
  */
 internal fun clipParams(type: String, p: Map<String, String>, srcW: Int, srcH: Int, w: Int, h: Int): Map<String, String> {
     if (type !in com.abrah.nightmare.WAN_TYPES && type != com.abrah.nightmare.npu.VideoSampleNode.name) return p
-    if (p[com.abrah.nightmare.npu.WanVideoNode.FOLLOW_PICTURE] == "true" || srcW <= 0 || srcH <= 0 || w <= 0 || h <= 0) return p
+    // ⚠ Not Neodragon: it follows nothing, and keeps the mark for a change back ([com.abrah.nightmare.HarnessViewModel.setVideoModel]).
+    val follows = type in com.abrah.nightmare.WAN_TYPES && p[com.abrah.nightmare.npu.WanVideoNode.FOLLOW_PICTURE] == "true"
+    if (follows || srcW <= 0 || srcH <= 0 || w <= 0 || h <= 0) return p
     // ⚠ As stored, not [cropRectOf]: its clamp gives a very small crop another shape, and the run cuts the stored one.
     fun f(k: String, d: Float) = p[k]?.toFloatOrNull() ?: d
     val r = CropRect(f("x", 0f), f("y", 0f), f("w", 1f), f("h", 1f))
@@ -639,6 +641,23 @@ internal fun clipParams(type: String, p: Map<String, String>, srcW: Int, srcH: I
     if (abs(want - r.w) <= 0.001f * (1f + want / r.h)) return p
     val fit = refitToSize(r, srcW, srcH, aspect, com.abrah.nightmare.padRuleFor(type))
     return p + mapOf("x" to "${fit.x}", "y" to "${fit.y}", "w" to "${fit.w}", "h" to "${fit.h}")
+}
+
+/**
+ * ⭐ [clipParams] of [p] with the size [node]'s picture is drawn at: its own ([framingOutSize]), or, for a clip that takes its picture's
+ * shape, that size and its cut ([com.abrah.nightmare.npu.WanVideoNode.followedSize]). The node showed that picture pressed into the sliders' shape.
+ */
+internal fun clipCut(
+    node: com.abrah.nightmare.Node, type: com.abrah.nightmare.NodeType?, p: Map<String, String>, srcW: Int, srcH: Int,
+): Pair<Map<String, String>, Pair<Int, Int>> {
+    val wan = com.abrah.nightmare.npu.WanVideoNode
+    if (node.type in com.abrah.nightmare.WAN_TYPES && p[wan.FOLLOW_PICTURE] == "true" && node.inputs["image"] != null && srcW > 0 && srcH > 0) {
+        val (w, h) = wan.followedSize(p, srcW, srcH, wan.profileOf(node.type, wan.deviceArch()))
+        val (x, y, cw, ch) = wan.centredFrame(srcW, srcH, w, h)
+        return p + mapOf("x" to "$x", "y" to "$y", "w" to "$cw", "h" to "$ch") to (w to h)
+    }
+    val size = framingOutSize(node, type)
+    return clipParams(node.type, p, srcW, srcH, size.first, size.second) to size
 }
 
 /** ⭐ The picture a [w] x [h] clip starts from: [src] in the crop [clipParams] gives. Both video runs send this. */

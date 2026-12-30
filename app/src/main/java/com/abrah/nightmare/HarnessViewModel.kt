@@ -12037,9 +12037,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // directly, so on SDXL with a 2:3 aspect the node (and its
             // fullscreen view) showed a 1:1 framing while every editor showed
             // 2:3 (reported 2026-09-17).
-            val (outW, outH) = com.abrah.nightmare.canvas.framingOutSize(n, nodeTypes[n.type])
             // ⭐ A clip's picture as the run cuts it.
-            val p = com.abrah.nightmare.canvas.clipParams(n.type, stored, src.width, src.height, outW, outH)
+            val (p, outSize) = com.abrah.nightmare.canvas.clipCut(n, nodeTypes[n.type], stored, src.width, src.height)
+            val (outW, outH) = outSize
             // ⭐⭐ Add Objects: the objects pasted on, and Layer 2 as mask —
             // from [objectRenders], filled in the background. ⚠ The SAME render
             // the sampler runs.

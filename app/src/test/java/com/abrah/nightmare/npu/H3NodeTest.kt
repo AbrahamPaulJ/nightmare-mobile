@@ -461,6 +461,25 @@ class H3NodeTest {
         assertEquals("Wan's largest, as before", wan.matchShape(1080, 1920), wan.matchPicture(1080, 1920, now, WanVideoNode.TURBO))
     }
 
+    /** ⚠ One tap is enough: the size it gives has the picture's shape, from the smallest size too, and no side under the least. */
+    @Test
+    fun matchPictureMatchesAfterOneTap() {
+        val wan = WanVideoNode
+        val least = wan.H3.minSide
+        for (now in listOf(384 to 384, 480 to 480, 640 to 384, 384 to 640, 832 to 480)) {
+            for ((pw, ph) in listOf(1080 to 1920, 1920 to 1080, 1080 to 1440, 1440 to 1080, 1024 to 1024, 512 to 768, 1080 to 2340)) {
+                val (w, h) = wan.matchPicture(pw, ph, now, wan.H3)
+                assertFalse("${pw}x$ph from $now: ${w}x$h", wan.shapeDiffers(pw, ph, w, h))
+                assertTrue("${w}x$h", minOf(w, h) >= least)
+                assertEquals("the size the node then has", w to h, wan.sizeOf(mapOf("width" to "$w", "height" to "$h"), wan.H3))
+                // ⚠ …and a clip that follows its picture never asks for less.
+                val (fw, fh) = wan.followedSize(mapOf("width" to "${now.first}", "height" to "${now.second}"), pw, ph, wan.H3)
+                assertTrue("followed: ${fw}x$fh", minOf(fw, fh) >= least)
+            }
+        }
+        assertEquals("the smallest, not 320x448", 384 to 576, wan.followedSize(mapOf("width" to "384", "height" to "384"), 512, 768, wan.H3))
+    }
+
     /** ⭐ A refused clip of 0.9 s was "0 s", and was told to choose fewer seconds than the fewest there are. */
     @Test
     fun aRefusedClipIsToldInItsOwnLengths() {
