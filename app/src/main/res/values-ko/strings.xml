@@ -217,6 +217,7 @@
     <string name="translate_undo">번역 실행 취소</string>
     <string name="enhance_action">프롬프트 확장</string>
     <string name="enhance_undo">확장 실행 취소</string>
+    <string name="roll_action">무작위 프롬프트</string>
     <string name="enhance_model">모델</string>
     <string name="prompt_model_option">%1$s (%2$s에서)</string>
     <string name="enhance_write">쓰기</string>

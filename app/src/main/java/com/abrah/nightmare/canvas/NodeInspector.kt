@@ -422,6 +422,7 @@ fun NodeInspector(
     val appCtx = LocalContext.current.applicationContext
     LaunchedEffect(Unit) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.abrah.nightmare.PromptPacks.ensureLoaded(appCtx)
             com.abrah.nightmare.PromptTokens.ensureLoaded(appCtx)
         }
     }
@@ -559,6 +560,7 @@ fun NodeInspector(
             negativeUnread = com.abrah.nightmare.NegativePrompt.unread(state.workflow.graph, nodeId),
             // ⭐ The one picture model this prompt feeds: its fixed prompt is edited above the prompt ([PromptPrefixField]).
             prefixModel = prefixModelFor(state.workflow.graph, nodeId),
+            dice = com.abrah.nightmare.PromptPacks.packFor(state.workflow.graph, nodeId),
             // ⭐ …and so are the LoRAs its chips offer first ([com.abrah.nightmare.PromptLoras.hintFor]).
             loraHint = com.abrah.nightmare.PromptLoras.hintFor(state.workflow.graph, nodeId),
             describePictures = if (onDescribe != null && node.type == com.abrah.nightmare.PromptNode.name) {
@@ -1067,6 +1069,8 @@ internal fun NodeInspectorBody(
     promptHint: Int? = null,
     /** ⭐ The picture model whose fixed prompt ([com.abrah.nightmare.PromptPrefix]) a Prompt node shows above its prompt. */
     prefixModel: com.abrah.nightmare.ModelSpec? = null,
+    /** ⭐ The prompts the dice rolls from ([RollToggle]), null for no dice ([com.abrah.nightmare.PromptPacks.packFor]). */
+    dice: com.abrah.nightmare.PromptPacks.Pack? = null,
     /** ⭐ The negative box's hint when what it feeds reads none (Music), else the widget's. */
     /** ⭐ No negative box at all: what this prompt feeds cannot read one ([com.abrah.nightmare.HexMossKnobs]). */
     negativeUnread: Boolean = false,
@@ -3091,7 +3095,11 @@ internal fun NodeInspectorBody(
                             )
                             }
                         } else {
-                            ProseNote(w, why, promptHint)
+                            RollUndo(nodeId.takeIf { w.name == "prompt" && dice != null && why == null }, current, onWrite = { text ->
+                                history.record(seeded.value.text, System.currentTimeMillis(), coalesce = false)
+                                seeded.value = TextFieldValue(text, TextRange(text.length))
+                                onSetParam(nodeId, w.name, text)
+                            }) { ProseNote(w, why, promptHint) }
                         }
                     },
                     singleLine = !isProse,
@@ -3181,7 +3189,9 @@ internal fun NodeInspectorBody(
                 val show: (String) -> Unit = { text ->
                     seeded.value = TextFieldValue(text, TextRange(text.length))
                 }
-                Row(Modifier.align(Alignment.TopEnd), verticalAlignment = Alignment.CenterVertically) {
+                // ⚠ Closer together with the dice: five stand on a 360dp phone beside Anima's token count.
+                val rolls = dice.takeIf { name == "prompt" }
+                Row(Modifier.align(Alignment.TopEnd), if (rolls == null) Arrangement.Start else Arrangement.spacedBy((-4).dp), Alignment.CenterVertically) {
                 ProseInfo(w, promptHint)
                 // ⚠ Keyed: what it saves over a restart must not open on another node's box.
                 androidx.compose.runtime.key(nodeId, name) {
@@ -3262,6 +3272,11 @@ internal fun NodeInspectorBody(
                             }
                         },
                     )
+                }
+                if (rolls != null) RollToggle(rolls, nodeId, current) { text ->
+                    history.record(current, System.currentTimeMillis(), coalesce = false)
+                    onSetParam(nodeId, name, text)
+                    show(text)
                 }
                 }
             }

@@ -200,6 +200,15 @@ val FilterIcon: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
     materialIcon("FilterList", "M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z")
 }
 
+/** ⭐ A random prompt: Material's Casino, a dice with five eyes ([com.abrah.nightmare.canvas.RollToggle]). */
+val DiceIcon: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+    materialIcon("Casino",
+        "M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14z" +
+            "M9 7.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM18 7.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z" +
+            "M13.5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z" +
+            "M9 16.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM18 16.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z")
+}
+
 /** ⚠ One builder for the icons above: a 24dp viewport and a single filled path. */
 private fun materialIcon(name: String, path: String): ImageVector =
     ImageVector.Builder(

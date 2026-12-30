@@ -229,6 +229,7 @@
 <string name="translate_undo">翻訳を元に戻す</string>
 <string name="enhance_action">プロンプトを強化</string>
 <string name="enhance_undo">強化を元に戻す</string>
+<string name="roll_action">ランダムなプロンプト</string>
 <string name="enhance_model">モデル</string>
 <string name="prompt_model_option">%1$s（%2$s から）</string>
 <string name="enhance_write">作成</string>

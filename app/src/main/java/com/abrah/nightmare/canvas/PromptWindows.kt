@@ -307,6 +307,31 @@ internal fun EnhanceToggle(
     }
 }
 
+/**
+ * ⭐ The dice (Abraham, 2026-12-30: "Replace, with Undo"): each tap writes another of [pack]'s prompts over the box, and [RollUndo] stands under
+ * it. ⚠ The LAST icon of the row, in the corner: every other comes and goes with the text, and a second tap must meet the dice again.
+ */
+@Composable
+internal fun RollToggle(pack: com.abrah.nightmare.PromptPacks.Pack, nodeId: String, current: String, onWrite: (String) -> Unit) {
+    val ctx = LocalContext.current.applicationContext
+    BorderIcon(com.abrah.nightmare.ui.DiceIcon, stringResource(R.string.roll_action)) {
+        val text = com.abrah.nightmare.PromptPacks.roll(ctx, pack)
+        com.abrah.nightmare.PromptPacks.note(nodeId, current, text)
+        onWrite(text)
+    }
+}
+
+/** ⭐ Undo in the place of the box's [note] while it holds what the dice wrote: the words from before the first roll. [nodeId] null: no dice here. */
+@Composable
+internal fun RollUndo(nodeId: String?, current: String, onWrite: (String) -> Unit, note: @Composable () -> Unit) {
+    val before = nodeId?.let { com.abrah.nightmare.PromptPacks.undoOf(it, current) } ?: return note()
+    com.abrah.nightmare.ui.StudioTextButton(onClick = { com.abrah.nightmare.PromptPacks.rolled.remove(nodeId); onWrite(before) }, modifier = Modifier.padding(top = Space.xs)) {
+        Icon(com.abrah.nightmare.ui.UndoIcon, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(Space.xs))
+        Text(stringResource(R.string.tag_undo))
+    }
+}
+
 /** ⭐ A button ON the prompt box's top border, in the sheet's colour, as [TranslateToggle] is. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

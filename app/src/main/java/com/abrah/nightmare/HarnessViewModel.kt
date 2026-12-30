@@ -1464,6 +1464,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         com.abrah.nightmare.canvas.PrefixFold.folded.clear()
         // ⚠ …and a picture picked in Describe or Enhance.
         com.abrah.nightmare.canvas.PromptFlow.opened++
+        // ⚠ …and the dice's Undo.
+        PromptPacks.rolled.clear()
         autoMaskCheck.clear()
         // ⭐ The look he leaves is the one its item keeps.
         lookKeeper.flush()

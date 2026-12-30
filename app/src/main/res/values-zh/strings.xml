@@ -214,6 +214,7 @@
     <string name="translate_undo">撤销翻译</string>
     <string name="enhance_action">优化提示词</string>
     <string name="enhance_undo">撤销优化</string>
+    <string name="roll_action">随机提示词</string>
     <string name="enhance_model">模型</string>
     <string name="prompt_model_option">%1$s（来自 %2$s）</string>
     <string name="enhance_write">撰写</string>

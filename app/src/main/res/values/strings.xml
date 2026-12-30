@@ -237,6 +237,7 @@
     <string name="translate_undo">Undo translation</string>
     <string name="enhance_action">Enhance the prompt</string>
     <string name="enhance_undo">Undo the enhance</string>
+    <string name="roll_action">Random prompt</string>
     <string name="enhance_model">Model</string>
     <string name="prompt_model_option">%1$s, from %2$s</string>
     <string name="enhance_write">Write</string>
