@@ -11828,7 +11828,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (n.type !in com.abrah.nightmare.FRAMING_TYPES) continue
             val srcId = canvas.pictureInto(n.id, nodeTypes) ?: continue
             val src = ops.images.get(srcId) ?: continue
-            val p = com.abrah.nightmare.applyDefaults(nodeTypes[n.type]?.widgets.orEmpty(), n).let {
+            val stored = com.abrah.nightmare.applyDefaults(nodeTypes[n.type]?.widgets.orEmpty(), n).let {
                 // ⚠ A clip size under the smallest is raised at Run, its crop with it: the node shows that one.
                 val wan = com.abrah.nightmare.npu.WanVideoNode
                 if (n.type in com.abrah.nightmare.WAN_TYPES) wan.atRunSize(it, wan.profileOf(n.type, wan.deviceArch())) else it
@@ -11839,6 +11839,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // fullscreen view) showed a 1:1 framing while every editor showed
             // 2:3 (reported 2026-09-17).
             val (outW, outH) = com.abrah.nightmare.canvas.framingOutSize(n, nodeTypes[n.type])
+            // ⭐ A clip's picture as the run cuts it.
+            val p = com.abrah.nightmare.canvas.clipParams(n.type, stored, src.width, src.height, outW, outH)
             // ⭐⭐ Add Objects: the objects pasted on, and Layer 2 as mask —
             // from [objectRenders], filled in the background. ⚠ The SAME render
             // the sampler runs.
