@@ -912,6 +912,8 @@ class AgentCanvasTest {
         vm.updateCanvas(vm.canvas.copy(workflow = ran))
         vm.noteNodeRun(com.abrah.nightmare.NodeRun(sampler.id, sampler.type, com.abrah.nightmare.Outcome.RAN, 23_900, "seed 4242"))
         val image = vm.ops.images.put(android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888))
+        // ⚠ Shown first, as a run does it: keepLanded only keeps what is on the Output already.
+        vm.landBatchRun(com.abrah.nightmare.GraphRun(emptyList(), mapOf(out to com.abrah.nightmare.Value.Image(image, 8, 8)), totalMs = 1))
         vm.keepLanded(mapOf(out to com.abrah.nightmare.Value.Image(image, 8, 8)), ran)
         assertEquals(4242L, call("get_canvas").json.getLong("last_seed"))
         assertTrue(call("set_params", """{"prompt":"at night"}""").ok)

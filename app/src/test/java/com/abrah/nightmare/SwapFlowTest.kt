@@ -269,7 +269,8 @@ class SwapFlowTest {
         assertEquals(had, armed())
 
         // ⚠ Text to image reads no Denoise: every picture of that batch would be the same one.
-        opened("img2img")
+        // ⚠ [fresh]: opened again it has the batch just swapped to it.
+        fresh("img2img")
         arm(sampler().id, "denoise", "0.4,0.6,0.8"); arm(sampler().id, "cfg", "2,4")
         assertEquals("another flow with a picture holds it", emptyList<String>(), said("inpaint"))
         assertEquals(listOf(batch), said("txt2img"))

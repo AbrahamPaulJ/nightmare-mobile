@@ -111,7 +111,9 @@ class ResultCopiesTest {
     fun anImportedPictureNamesItsOwnModel() {
         val said = "a cat\nSteps: 20, Sampler: Euler a, CFG scale: 7, Seed: 99, Size: 32x16, Model: otherMix"
         val png = File(app.cacheDir, "a1111.png")
-        png.outputStream().use { out -> PngInfo.wrap(out, PngInfo.Info(said, "")).use { bitmap().compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        // ⚠ Its own text only, behind the header (8 + 25 bytes): [PngInfo.wrap] writes our chunk too, and an empty one is not a picture of A1111's.
+        val plain = java.io.ByteArrayOutputStream().also { bitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        png.writeBytes(plain.copyOfRange(0, 33) + PngInfo.textChunk("parameters", said) + plain.copyOfRange(33, plain.size))
         org.robolectric.shadows.ShadowToast.reset()
         vm.importResultPictures(listOf(android.net.Uri.fromFile(png)))
         until { vm.kept.any { it.model == "otherMix" } && org.robolectric.shadows.ShadowToast.shownToastCount() > 1 }
@@ -151,7 +153,8 @@ class ResultCopiesTest {
         vm.enlargeOpens = { true }
         vm.enlargeRuns = { _, _ -> GraphRun(listOf(NodeRun("upscale", MediaOutputNode.name, Outcome.RAN, 8_200, "")), mapOf("upscale" to Value.Image(vm.ops.images.put(bitmap(64, 32)), 64, 32)), 8_300) }
         vm.upscaleResult(r.id, UpscalerCatalog.ALL.first().id, 2)
-        until { vm.kept.any { it.id !in before && it.id != r.id && it.width == 64 } }
+        // ⚠ Until the upscale has let go too: the picture is listed a moment before, and the next one is refused while it runs.
+        until { !vm.busy && vm.kept.any { it.id !in before && it.id != r.id && it.width == 64 } }
         return vm.kept.first { it.id !in before && it.id != r.id && it.width == 64 }
     }
 

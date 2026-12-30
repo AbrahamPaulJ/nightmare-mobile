@@ -58,6 +58,8 @@ class BatchRunTest {
         vm = HarnessViewModel(app)
         vm.ops.host = engine
         vm.ops.start = { loading(); true }
+        // ⚠ …and the executor's own switch: nothing is loaded here, so its first node asks for the model.
+        vm.ops.relaunch = { true }
         vm.openRecipe(RECIPES.first { it.id == "txt2img" })
         set(sampler(), "width" to "256", "height" to "256", "seed" to "0")
         set(prompt(), "prompt" to "a red fox")
