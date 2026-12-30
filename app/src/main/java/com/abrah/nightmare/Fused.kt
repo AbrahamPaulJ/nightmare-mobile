@@ -3375,6 +3375,25 @@ object MediaOutputNode : NodeType {
         return Graph(graph.nodes.map { n -> if (names(n)) n else n.copy(params = n.params + (UPSCALER to upscaler)) })
     }
 
+    /**
+     * ⭐ The pictures wired into [graph]'s Outputs that made none of their own, by Output. [made]: what each node of the run made, the
+     * content filter's refusals left out by the executor. ⚠ Only a node's first output is told there, so a wire from another one is skipped.
+     * ⚠ Nor a picture of the person's own ([LoadImageNode]): nothing was drawn, and Results would get a copy of their photo.
+     */
+    fun plainPictures(graph: Graph, made: Map<String, Value>): Map<String, Value.Image> = buildMap {
+        for (n in graph.nodes) {
+            if (n.type != name || n.id in made) continue
+            val src = n.inputs["media"] ?: continue
+            if (graph.byId[src.node]?.type == LoadImageNode.name) continue
+            if (src.port != null && src.port != NODE_TYPES[graph.byId[src.node]?.type]?.outputs?.firstOrNull()?.name) continue
+            (made[src.node] as? Value.Image)?.let { put(n.id, it) }
+        }
+    }
+
+    /** ⭐ [ran] with every step of [outputs] off: the flow a picture that never got them is kept with, so it claims no enlargement. */
+    fun asPlain(ran: com.abrah.nightmare.canvas.Workflow, outputs: Set<String>): com.abrah.nightmare.canvas.Workflow =
+        if (outputs.isEmpty()) ran else ran.copy(graph = Graph(ran.graph.nodes.map { if (it.id in outputs) it.copy(params = PostSteps.off(it.params)) else it }))
+
     /** ⭐ Colour: the ids are the rows' words ([knobLabel]). [BRIGHTNESS]..[WARMTH] show while [ADJUST] is on. */
     const val AUTO_COLOR = "auto_colour"
     const val ADJUST = "adjust_colours"

@@ -13172,8 +13172,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             // ⚠ As it is when the render starts: an edit made while it runs is the next one's.
             val fixed = PromptPrefix.of(getApplication(), graph)
-            val r = ops.runWorkflow(
+            // ⭐ A Cancel or a failure while a picture of the sweep is enlarged keeps it as it was drawn ([showPlain]).
+            val made = LinkedHashMap<String, Value>()
+            fun keepPlain() {
+                val plain = MediaOutputNode.plainPictures(graph, made).filterKeys { it == terminal }
+                val flow = MediaOutputNode.asPlain(canvas.workflow.copy(graph = graph), plain.keys)
+                showPlain(plain, flow, fixed)
+                plain[terminal]?.let { keepResult(it.id, flow = flow, batchId = batchId, batchLabel = label.ifBlank { "run ${i + 1}" }, from = terminal, whole = false) }
+            }
+            var back = false
+            val r = try { ops.runWorkflow(
                 canvas.workflow.copy(graph = graph),
+                onValue = { id, v -> made[id] = v },
                 freshNextTime = rolled.axes.any { it.param == "seed" },
                 onStart = { id, _ ->
                     logNodeStart(id)
@@ -13192,7 +13202,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 onLog = ::noteLog,
                 // ⚠ Once per SWEEP per sentence: eight runs refusing the same
                 // upscale is one thing to know, not eight toasts in a queue.
-            )
+            ).also { back = true } } finally { if (!back) keepPlain() }
             // ⚠⚠ PER RUN, not per sweep — the same meaning [runCanvas] gives
             // it ("the LAST measured render"), which is what the batch estimate
             // and the ⓘ dialog both read. A whole sweep's elapsed time here
@@ -13221,6 +13231,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     from = terminal,
                 )
             }
+            keepPlain()
 
             // ⚠⚠ A node waiting on a PERSON stops the sweep too: every further
             // run would stop at the same node, having re-made its upstream.
@@ -13482,6 +13493,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // the forming frame as if it were the result. ⇒ In a `finally`, only when the run did not come back.
         var landed = false
         val outputsDone = LinkedHashMap<String, Value>()
+        val made = LinkedHashMap<String, Value>()
         val r = try { ops.runWorkflow(
             ran,
             onPreview = { id, bytes -> showLivePreview(id, bytes, livePrior) },
@@ -13499,6 +13511,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ Outputs only: a sampler's own preview is still drawn once, after the run.
             onValue = { id, v ->
                 if (ran.graph.byId[id]?.type == MediaOutputNode.name) outputsDone[id] = v
+                made[id] = v
                 if (canvas.workflow.graph.byId[id]?.type == MediaOutputNode.name) {
                     shownPreview(id, v)?.let {
                         canvas = canvas.copy(previews = canvas.previews + it)
@@ -13543,7 +13556,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 liveRunActive = false
                 canvas = canvas.copy(previews = com.abrah.nightmare.canvas.restoreLiveFrames(canvas.previews, livePrior))
                 dropLiveFrames()
-                keepLanded(outputsDone, ran, fixed)
+                keepLanded(outputsDone, ran, fixed, made)
             }
         }
         // ⚠ `startedAtMs = 0` stops the panel's ticking clock; `totalMs` is what
@@ -13615,6 +13628,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             autosaveOutputs(r.outputs, ran)
             keepChainParts(r, ran)
         }
+        keepLanded(emptyMap(), ran, fixed, made)
 
         afterCanvasRun(r)
         offerDownloadFor(r)
@@ -13672,18 +13686,40 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * ⭐ Audit CK-V2: a Cancel (or a throw) skips the end of the Run, so a picture that had already landed on an Output, with
      * a video still rendering behind it, was never autosaved. ⚠ Its own node times are kept; the whole flow's is not known.
+     * [made]: what every node made, for the Outputs that never got theirs ([showPlain]).
      */
     internal fun keepLanded(
         values: Map<String, Value>, ran: com.abrah.nightmare.canvas.Workflow,
         fixed: Map<String, String> = PromptPrefix.of(getApplication(), ran.graph),
+        made: Map<String, Value> = emptyMap(),
     ) {
-        if (values.isEmpty()) return
-        val made = values.mapNotNull { (id, v) -> v.previewImage()?.let { id to it.id } }.toMap()
-        for (id in made.values) { ranFlows[id] = ran; ranFixed[id] = fixed; openedTook.remove(id) }
-        partialRun = partialRun + made.values
-        canvas = canvas.copy(rendered = canvas.rendered + made)
-        if (MediaOutputNode.autosaves(ran.graph)) autosaveOutputs(values, ran, whole = false)
+        val plain = MediaOutputNode.plainPictures(ran.graph, made)
+        if (values.isEmpty() && plain.isEmpty()) return
+        val flow = MediaOutputNode.asPlain(ran, plain.keys)
+        val done = values.mapNotNull { (id, v) -> v.previewImage()?.let { id to it.id } }.toMap()
+        for (id in done.values) { ranFlows[id] = flow; ranFixed[id] = fixed; openedTook.remove(id) }
+        partialRun = partialRun + done.values
+        canvas = canvas.copy(rendered = canvas.rendered + done)
+        showPlain(plain, flow, fixed)
+        if (MediaOutputNode.autosaves(ran.graph)) autosaveOutputs(values + plain, flow, whole = false)
+        // ⚠ The flow as it RAN: against [flow] the switched-on Upscale would read as a change, and the enlargement just cancelled start again.
         syncPostAfter(ran.graph)
+    }
+
+    /**
+     * ⭐ Outputs whose Run ended by a Cancel or a failure before they had a picture, most often while they enlarged it: the drawn picture
+     * is shown there as it is. Without this it was gone, for the next Run rolls another seed. [flow]: with their steps off ([MediaOutputNode.asPlain]).
+     */
+    private fun showPlain(plain: Map<String, Value.Image>, flow: com.abrah.nightmare.canvas.Workflow, fixed: Map<String, String>) {
+        if (plain.isEmpty()) return
+        for (v in plain.values) { ranFlows[v.id] = flow; ranFixed[v.id] = fixed; openedTook.remove(v.id) }
+        partialRun = partialRun + plain.values.map { it.id }
+        val from = plain.mapNotNull { (id, v) -> flow.graph.byId[id]?.inputs?.get("media")?.let { it.node to v.id } }
+        canvas = canvas.copy(
+            previews = canvas.previews + plain.mapNotNull { (id, v) -> shownPreview(id, v) },
+            rendered = canvas.rendered + from + plain.mapValues { it.value.id },
+            videos = canvas.videos - plain.keys,
+        )
     }
 
     /**

@@ -74,11 +74,61 @@ class CancelledRunKeepsTest {
         assertTrue(vm.kept.none { it.imageId == id })
     }
 
+    /** The drawn picture of a Run that ended while its Output, with Upscale on, was still enlarging it; [saves] as Autosave. */
+    private fun endedWhileEnlarging(saves: Boolean, colour: Int): Triple<String, String, com.abrah.nightmare.canvas.Workflow> {
+        vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+        val flow = vm.canvas.workflow
+        val out = flow.graph.nodes.first { it.type == MediaOutputNode.name }
+        val sampler = out.inputs.getValue("media").node
+        val g = flow.graph
+            .withParams(out.id, mapOf(MediaOutputNode.AUTOSAVE to "$saves", MediaOutputNode.UPSCALE to "true"))
+            .withParams(sampler, mapOf("seed" to "4711"))
+        val ran = flow.copy(graph = g)
+        val id = vm.ops.images.put(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(colour) })
+        vm.keepLanded(emptyMap(), ran, made = mapOf(sampler to Value.Image(id, 8, 8)))
+        return Triple(out.id, id, ran)
+    }
+
+    /** ⚠⚠ Cancel during an enlargement threw the finished picture away: the Output had none yet, and the next Run rolls another seed. */
+    @Test
+    fun aPictureStillBeingEnlargedIsShownAndKeptAsItWasDrawn() {
+        val (out, id, _) = endedWhileEnlarging(saves = true, colour = 0xFF708090.toInt())
+        assertEquals("on the Output", id, vm.canvas.previews[out]?.first)
+        assertEquals(id, vm.canvas.rendered[out])
+        until { vm.kept.any { it.imageId == id } }
+        val item = vm.kept.firstOrNull { it.imageId == id }
+        assertNotNull("in Results", item)
+        assertEquals("with its seed", "4711", item!!.seed)
+        assertFalse("another run's total", vm.ranWhole(out, id))
+        assertEquals("it claims no enlargement", "", vm.postLooks.of(out)!!.current.signature)
+    }
+
+    @Test
+    fun withAutosaveOffAPictureStillBeingEnlargedIsShownOnly() {
+        val (out, id, _) = endedWhileEnlarging(saves = false, colour = 0xFF907050.toInt())
+        assertEquals(id, vm.canvas.previews[out]?.first)
+        until(tries = 20) { vm.kept.any { it.imageId == id } }
+        assertTrue(vm.kept.none { it.imageId == id })
+    }
+
+    /** An Output that has its picture keeps it, and a photo of the person's own wired straight into one is not a result. */
+    @Test
+    fun onlyADrawnPictureTheOutputNeverGotIsTaken() {
+        val pic = Value.Image("p", 8, 8)
+        fun g(type: String) = Graph(listOf(Node("a", type), Node("o", MediaOutputNode.name, inputs = mapOf("media" to Source("a")))))
+        val drawn = IMAGE_SAMPLER_TYPES.first()
+        assertEquals(mapOf("o" to pic), MediaOutputNode.plainPictures(g(drawn), mapOf("a" to pic)))
+        assertTrue(MediaOutputNode.plainPictures(g(drawn), mapOf("a" to pic, "o" to pic)).isEmpty())
+        assertTrue(MediaOutputNode.plainPictures(g(LoadImageNode.name), mapOf("a" to pic)).isEmpty())
+    }
+
     /** ⚠ A real Cancel needs a backend; that the Run's `finally` asks is read from the source. */
     @Test
     fun theCancelledEndCallsIt() {
         val src = java.io.File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText().replace("\r\n", "\n")
         val end = src.substringAfter(".also { landed = true } } finally {").substringBefore("\n        }\n")
-        assertTrue("keepLanded(outputsDone, ran" in end)
+        assertTrue("keepLanded(outputsDone, ran, fixed, made)" in end)
+        assertTrue("a failed enlargement too", "keepLanded(emptyMap(), ran, fixed, made)" in src)
+        assertTrue("and in a sweep", "finally { if (!back) keepPlain() }" in src)
     }
 }
