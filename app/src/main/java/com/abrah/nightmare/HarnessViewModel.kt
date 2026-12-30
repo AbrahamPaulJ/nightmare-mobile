@@ -973,6 +973,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     private var savedBaseline: Workflow? = null
 
+    /** ⭐ The flow as the app itself left it: as it was opened, or as the Chat or an import last wrote it. Any other is the person's work. */
+    private var untouched: Graph? = null
+
+    /** ⭐ [write] is not the person's edit. ⚠ A flow they had changed before it stays changed. */
+    internal fun notByHand(write: () -> Unit) {
+        val same = untouched == canvas.workflow.graph
+        write()
+        if (same) untouched = canvas.workflow.graph
+    }
+
     val activeFlow: ActiveFlow
         get() = ActiveFlow(
             currentWorkflowName,
@@ -997,9 +1007,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // work is kept as that flow's DRAFT and comes back when the flow is opened again, Local Dream's way.
         if (activeFlow.dirty) {
             if (keepsDraft(draftKey, Prefs.keepFlowEdits)) keepDraft()
-            // ⭐ A flow opened from Results or made by Chat has no draft: changed, it is kept as a flow of its own.
-            // ⚠ Without a baseline (the app was started again) nobody knows whether it was changed.
-            else if (draftKey == null && savedBaseline != null && Prefs.keepFlowEdits) keepAsFlow("flow")
+            // ⭐ A flow opened from Results or made by Chat has no draft: changed by the person, it is kept as a flow of its own.
+            // ⚠ Not known (the app was started again): nobody can say whether it was changed.
+            else if (draftKey == null && untouched != null && untouched != canvas.workflow.graph && Prefs.keepFlowEdits) keepAsFlow("flow")
         }
         open()
     }
@@ -1556,6 +1566,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ The freshly opened graph IS the baseline. Without this every open
         // would leave the canvas instantly "dirty" against the previous flow.
         savedBaseline = w
+        untouched = w.graph
         // ⚠ Cleared here and set again by [openResultFlow] AFTER this runs, so
         // opening anything else drops the result name rather than leaving the
         // run bar naming a picture the canvas no longer shows.
@@ -3979,7 +3990,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             for (n in fitted.nodes) {
                 val was = g.byId[n.id]?.params?.get("uri")
                 val now = n.params["uri"] ?: continue
-                if (now != was && canvas.workflow.graph.byId[n.id]?.params?.get("uri") == was) editCanvas { it.setParam(n.id, "uri", now) }
+                if (now != was && canvas.workflow.graph.byId[n.id]?.params?.get("uri") == was) notByHand { editCanvas { it.setParam(n.id, "uri", now) } }
             }
         }
     }
@@ -3992,7 +4003,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         // ⭐ A flow naming the one of a pair that is not here runs on the other ([ModelCatalog.hereInstead]), with nothing asked.
         canvas.workflow.graph.nodes.forEach { n ->
-            n.params["model"]?.let { ModelCatalog.hereInstead(ctx, it) }?.let { here -> editCanvas { it.setParam(n.id, "model", here) } }
+            n.params["model"]?.let { ModelCatalog.hereInstead(ctx, it) }?.let { here -> notByHand { editCanvas { it.setParam(n.id, "model", here) } } }
         }
         val graph = canvas.workflow.graph
         val types = typesFor(graph)
@@ -8035,7 +8046,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // same reason when a graph is replaced wholesale; a model switch
         // rewrites every backend node's size, which is the same kind of event.
         previewSigs.clear()
-        retargetCanvas(spec, SelectedModel.res)
+        notByHand { retargetCanvas(spec, SelectedModel.res) }
         // ⭐ Audit V1-1: the canvas was retargeted, so its draft is this model's now.
         rekeyDraft()
         if (backend == BackendState.UP) {
@@ -8727,7 +8738,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val inpaint = s.type in com.abrah.nightmare.INPAINT_TYPES
             // ⚠ Ticked with every chip off (Clear empties them, review canvas-and-mask-6) masks nothing: painting is left.
             val autoMask = inpaint && com.abrah.nightmare.MaskNode.masksItself(s)
-            canvas = canvas.setParams(sid, params)
+            notByHand { canvas = canvas.setParams(sid, params) }
             val quiet = quietFrames.remove(sid)
             when {
                 quiet -> Unit

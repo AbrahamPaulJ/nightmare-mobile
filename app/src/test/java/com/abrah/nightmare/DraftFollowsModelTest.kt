@@ -125,6 +125,40 @@ class DraftFollowsModelTest {
         }
     }
 
+    /** ⭐ What the Chat or an import wrote is not the person's work: no saved flow for it, until they change something themselves. */
+    @Test
+    fun whatTheChatOrAnImportWroteIsNotKept() {
+        opened("txt2img")
+        val flow = vm.canvas.workflow
+        val host = com.abrah.nightmare.agent.VmCanvasHost(vm) { it() }
+        fun type(text: String) = vm.editCanvas { s -> s.setParams(prompt().id, mapOf("prompt" to text)) }
+        fun chat(text: String) = host.edit { s -> s.setParams(prompt().id, mapOf("prompt" to text)) }
+
+        vm.openForAgent(flow, "txt2img")
+        chat("the Chat's words")
+        opened("img2img")
+        assertEquals("the Chat's alone", 0, saved().size)
+
+        vm.openForAgent(flow, "txt2img")
+        val other = ModelCatalog.builtIn.first { it.family == SelectedModel.spec.family && it.id != SelectedModel.id && it !in ModelCatalog.video }
+        vm.selectModel(other)
+        assertEquals("the control: the import rewrote the flow", other.id, sampler().params["model"])
+        opened("img2img")
+        assertEquals("an import's alone", 0, saved().size)
+
+        vm.openForAgent(flow, "txt2img")
+        chat("the Chat's words")
+        type("my words")
+        opened("img2img")
+        assertEquals("changed after the Chat", 1, saved().size)
+
+        vm.openForAgent(flow, "txt2img")
+        type("my words")
+        host.edit { s -> s.setParams(sampler().id, mapOf("steps" to "9")) }
+        opened("img2img")
+        assertEquals("changed before the Chat wrote again", 2, saved().size)
+    }
+
     /** ⭐ Remove background is two flows, BiRefNet's and RMBG 3.0's: each keeps its own edits, whichever one the list opens. */
     @Test
     fun theTwoBackgroundRemoversKeepTheirOwnEdits() {

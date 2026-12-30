@@ -70,7 +70,7 @@ class VmCanvasHost(
         check(!vm.renderingNow) { AgentTools.RENDERING }
         vm.openForAgent(w, recipeId)
     }
-    override fun edit(change: (CanvasState) -> CanvasState) = main { vm.editCanvas(change) }
+    override fun edit(change: (CanvasState) -> CanvasState) = main { vm.notByHand { vm.editCanvas(change) } }
 
     override fun save(name: String?): String = main {
         val asked = name?.trim()?.takeIf { it.isNotEmpty() }
