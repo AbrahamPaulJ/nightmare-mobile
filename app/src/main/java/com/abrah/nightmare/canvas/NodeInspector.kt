@@ -9,6 +9,8 @@ import com.abrah.nightmare.ui.StudioButton
 import com.abrah.nightmare.ui.StudioOutlinedButton
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.async
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.semantics.contentDescription
@@ -3074,7 +3076,7 @@ internal fun NodeInspectorBody(
             // stops reflecting a param written from outside (the image picker
             // sets `uri`, a model switch rewrites `steps`).
             val seeded = remember(nodeId, w.name) {
-                mutableStateOf(TextFieldValue(current, TextRange(current.length)))
+                mutableStateOf(boxText(current, typing = wanted))
             }
             // ⭐⭐ A PROSE box always holds a TextFieldValue now — the tag toolbar
             // needs the caret ([PromptToolbar]). ⚠⚠ The note above is why it is
@@ -3083,12 +3085,12 @@ internal fun NodeInspectorBody(
             // a checkpoint's prompt) and replaces it. ⚠ Keyed on the CHANGE, not on
             // "differs": a recomposition that still carries the old param while a
             // typed letter is in flight must not undo the letter.
+            var proseFocused by remember(nodeId, w.name) { mutableStateOf(false) }
             val seenParam = remember(nodeId, w.name) { mutableStateOf(current) }
             if (isProse && current != seenParam.value) {
                 seenParam.value = current
-                if (current != seeded.value.text) seeded.value = TextFieldValue(current, TextRange(current.length))
+                if (current != seeded.value.text) seeded.value = boxText(current, typing = proseFocused)
             }
-            var proseFocused by remember(nodeId, w.name) { mutableStateOf(false) }
             val countSpot = remember(nodeId, w.name) { CountSpot() }
             val history = remember(nodeId, w.name) { com.abrah.nightmare.PromptTags.History() }
             var historyTick by remember(nodeId, w.name) { mutableStateOf(0) }
@@ -3119,7 +3121,7 @@ internal fun NodeInspectorBody(
                     }
                 }
                 val place = remember(nodeId, w.name) {
-                    Modifier.fillMaxWidth().focusRequester(fieldFocus).onFocusChanged { proseFocused = it.isFocused }
+                    Modifier.fillMaxWidth().focusRequester(fieldFocus).then(BoxCaret(seeded, isProse).modifier { proseFocused = it })
                 }
                 val rolledIn = nodeId.takeIf { w.name == "prompt" && why == null }
                 val count = if (isProse) com.abrah.nightmare.PromptTokens.countBox(w.name, if (wanted) seeded.value.text else current, promptBudget, prefixFold?.text.orEmpty()) else null
@@ -3138,7 +3140,7 @@ internal fun NodeInspectorBody(
                         val rollBack: (String) -> Unit = { text ->
                             history.record(seeded.value.text, System.currentTimeMillis(), coalesce = false)
                             historyTick++
-                            seeded.value = TextFieldValue(text, TextRange(text.length))
+                            seeded.value = boxText(text, typing = proseFocused)
                             onSetParam(nodeId, w.name, text)
                         }
                         // ⭐⭐ The tag toolbar takes the hint's line while the box is
@@ -3283,7 +3285,7 @@ internal fun NodeInspectorBody(
             if (isProse && why == null) {
                 val name = w.name
                 val show: (String) -> Unit = { text ->
-                    seeded.value = TextFieldValue(text, TextRange(text.length))
+                    seeded.value = boxText(text, typing = proseFocused)
                 }
                 // ⚠ Closer together with the dice: five stand on a 360dp phone beside Anima's token count.
                 val rolls = dice.takeIf { name == "prompt" }
@@ -3506,6 +3508,36 @@ internal fun PromptPrefixField(fold: PrefixFold?) {
         compact = true, // ⚠ Both ways: a field that changed kind as it is pressed would lose the keyboard.
         modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
     )
+}
+
+/** What a text box is given: the caret at the end for the one typed in, else at the start, for a box shows the part its caret is in. */
+private fun boxText(text: String, typing: Boolean) = TextFieldValue(text, TextRange(if (typing) text.length else 0))
+
+/**
+ * ⭐ A long prompt shows its first lines until it is typed in, and again after that. ⚠ Focus that comes without a finger (a keyboard, a
+ * screen reader) goes to the END of the text, as a tap on the canvas does; a finger's caret is where it touched, the very start too.
+ */
+private class BoxCaret(private val value: androidx.compose.runtime.MutableState<TextFieldValue>, private val prose: Boolean) {
+    private var finger = false
+    private var focused = false
+
+    fun modifier(onFocus: (Boolean) -> Unit): Modifier = Modifier.onFocusChanged {
+        val was = focused
+        focused = it.isFocused
+        onFocus(focused)
+        val v = value.value
+        if (prose && was != focused) {
+            if (!focused) value.value = boxText(v.text, typing = false)
+            else if (!finger && v.selection == TextRange.Zero) value.value = boxText(v.text, typing = true)
+        }
+    }.pointerInput(this) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+            finger = true
+            // ⚠ The last pass: the field takes its focus in the one before, as the finger goes up.
+            try { do { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final) } while (e.changes.any { it.pressed }) } finally { finger = false }
+        }
+    }
 }
 
 /** ⭐ The lines a prompt box opens with: 3, and 2 at the Default view's smallest sizes. */

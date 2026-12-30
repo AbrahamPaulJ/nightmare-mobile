@@ -701,12 +701,12 @@ internal fun BorderBatchToggle(armed: String?, onClick: () -> Unit) {
         color = androidx.compose.material3.BottomSheetDefaults.ContainerColor,
         shape = CircleShape,
         modifier = Modifier.padding(end = 8.dp).offset(y = (-8).dp),
-    ) { BatchToggle(armed = armed, onClick = onClick) }
+    ) { BatchToggle(armed = armed, onClick = onClick, size = com.abrah.nightmare.ui.notUnder(32.dp, 32.dp)) }
 }
 
 @Composable
-internal fun BatchToggle(armed: String?, onClick: () -> Unit) {
-    HintIconButton(onClick = onClick, hint = if (armed == null) stringResource(R.string.inspector_sweep_this) else stringResource(R.string.inspector_sweeping, armed), modifier = Modifier.size(32.dp)) {
+internal fun BatchToggle(armed: String?, onClick: () -> Unit, size: androidx.compose.ui.unit.Dp = 32.dp) {
+    HintIconButton(onClick = onClick, hint = if (armed == null) stringResource(R.string.inspector_sweep_this) else stringResource(R.string.inspector_sweeping, armed), modifier = Modifier.size(size)) {
         Icon(
             com.abrah.nightmare.ui.BatchIcon,
             contentDescription = null,
@@ -788,7 +788,7 @@ internal fun TranslateToggle(undo: Boolean, onClick: () -> Unit, modifier: Modif
         shape = CircleShape,
         modifier = modifier.padding(end = 8.dp).offset(y = (-8).dp),
     ) {
-        HintIconButton(onClick = onClick, hint = stringResource(if (undo) R.string.translate_undo else R.string.translate_action), modifier = Modifier.size(32.dp)) {
+        HintIconButton(onClick = onClick, hint = stringResource(if (undo) R.string.translate_undo else R.string.translate_action), modifier = Modifier.size(com.abrah.nightmare.ui.notUnder(32.dp, 32.dp))) {
             Icon(
                 if (undo) com.abrah.nightmare.ui.UndoIcon else com.abrah.nightmare.ui.TranslateIcon,
                 contentDescription = null,
