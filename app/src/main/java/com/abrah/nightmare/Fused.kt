@@ -1549,9 +1549,10 @@ class SdSampler(
      * own step count (SFT: [ModelCatalog.MOSS_SFT_STEPS], from which its pictures are clean), else null. ⚠ Saved #7949 (item 62): an 8-step import at 4 steps with Bong Tangent came back in
      * blocks across every dark area; the built-in Turbo at those settings did the same on the S25, and the 4-step model
      * at them was clean (2026-11-15). The sibling of [fewFlux1Steps].
+     * ⚠ Not with a speed-up LoRA picked: its steps count then, and the model's own one stays out ([MossSpeed]).
      */
     internal fun fewMossSteps(p: Map<String, String>): Int? {
-        if (family != Family.MOSS) return null
+        if (family != Family.MOSS || MossSpeed.picksOne(LoraSpec.parse(p[LORAS]).map { it.name to it.strength })) return null
         val own = p["model"]?.let { ModelCatalog.byId(it) }?.steps ?: return null
         val asked = p["steps"]?.toIntOrNull() ?: return null
         return own.takeIf { it in 6..10 && asked < it }
@@ -2748,7 +2749,7 @@ class SdSampler(
         ctx.log(RunFacts.add(RunFacts.Part(
             model = spec?.label ?: id.ifBlank { family.label },
             where = launch?.where,
-            params = pictureFacts(p, size, wiredPicture, HexMossKnobs.ran(id)),
+            params = pictureFacts(p, size, wiredPicture, HexMossKnobs.ran(id)) + listOfNotNull(ownSpeedUp(ctx, spec, p, HexMossKnobs.ran(id))),
             hexMoss = HexMossKnobs.ran(id),
             modelId = id.takeIf { spec != null },
             engine = launch?.engine, memory = launch?.memory.orEmpty(), backend = true, dit = family.dit,
@@ -2763,6 +2764,12 @@ class SdSampler(
         ctx.dontCache()
         RunFacts.finishedEarly(at, of)
         ctx.note(ctx.text(R.string.run_finished_early, "finished early, after step %1\$d of %2\$d", at, of))
+    }
+
+    /** ⭐ [MossSpeed.told] for the picture [p] asks for: the same LoRAs and CFG its request goes with. */
+    private fun ownSpeedUp(ctx: NodeCtx, spec: ModelSpec?, p: Map<String, String>, hexMoss: Boolean): String? {
+        val app = ctx.android ?: return null
+        return spec?.let { MossSpeed.told(it, it.dir(app), p["cfg"]?.toDoubleOrNull() ?: 1.0, LoraSpec.parse(p[LORAS]).map { l -> l.name to l.strength }, hexMoss) }
     }
 
     /** ⚠ Pure: the run log's words for [p]. [hexMoss]: only what that runner read. */

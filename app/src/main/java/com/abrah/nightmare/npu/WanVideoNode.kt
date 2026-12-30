@@ -875,7 +875,7 @@ object WanVideoNode : NodeType {
         val clipLoras = loras + listOfNotNull(
             (File(spec.dir(android), ModelCatalog.CAUSVID_LORA).absolutePath to 1.0).takeIf { node.type == WanNsfw13Node.name },
             // ⭐ A model's own LoRA ([com.abrah.nightmare.ModelSpec.ownLora]) rides on every clip, as on every picture
-            // ([com.abrah.nightmare.BackendProcess.launchedOwnLora]): H3 Reference's 4-step turbo.
+            // ([com.abrah.nightmare.BackendProcess.lorasSent]): H3 Reference's 4-step turbo.
             spec.ownLoraFile(spec.dir(android))?.takeUnless { H3Node.probeNoOwnLora }?.let { it.absolutePath to 1.0 },
         )
         val sizeProf = profileOf(node.type, deviceArch())

@@ -80,6 +80,7 @@ class BatchRunTest {
         SelectedModel.set(app, before)
         PromptPrefix.set(app, spec.id, "")
         ModelCatalog.root(app).deleteRecursively()
+        CustomModels.scan(app)
         DitEngine.dir(app).deleteRecursively()
     }
 
@@ -224,6 +225,33 @@ class BatchRunTest {
         assertEquals(false, press())
         vm.ops.dropNodeCache()
         assertTrue("a file replaced under its name", press())
+    }
+
+    /** ⭐ GitHub #239: CFG and a picked LoRA decide whether MOSS's own speed-up goes along, and so does its switch, which changes no setting of a flow with saved defaults. */
+    @Test
+    fun aCfgALoraOrTheSpeedUpSwitchRuns() {
+        drawnAndLocked()
+        assertTrue("the control", vm.wouldStaySame())
+        val shown = vm.canvas
+        set(sampler(), "cfg" to "3.5")
+        assertEquals("another CFG", false, vm.wouldStaySame())
+        vm.editCanvas { shown }
+        assertTrue(vm.wouldStaySame())
+        set(sampler(), SdSampler.LORAS to "mine_8step.safetensors")
+        assertEquals("a LoRA picked", false, vm.wouldStaySame())
+        vm.editCanvas { shown }
+        assertTrue(vm.wouldStaySame())
+        val dir = File(ModelCatalog.root(app), "mossimport").apply { mkdirs() }
+        File(dir, CustomModels.MOSS_MARK).writeText("")
+        File(dir, CustomModels.DIT_GGUF).writeBytes(ByteArray(16))
+        assertTrue("a small import by itself is no change", vm.wouldStaySame())
+        vm.toggleMossSpeed(CustomModels.scan(app).single { it.id == "mossimport" })
+        val end = System.nanoTime() + 30_000_000_000L
+        while (vm.wouldStaySame()) {
+            assertTrue("the switch was not seen", System.nanoTime() < end)
+            ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+            Thread.sleep(5)
+        }
     }
 
     @Test

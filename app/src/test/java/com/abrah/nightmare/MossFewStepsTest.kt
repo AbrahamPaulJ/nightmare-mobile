@@ -11,6 +11,8 @@ class MossFewStepsTest {
         assertEquals(8, SdSampler.MOSS.fewMossSteps(mapOf("model" to "moss_image_turbo", "steps" to "4")))
         assertNull(SdSampler.MOSS.fewMossSteps(mapOf("model" to "moss_image_turbo", "steps" to "8")))
         assertNull("the 4-step model at 4", SdSampler.MOSS.fewMossSteps(mapOf("model" to "moss_image_4step", "steps" to "4")))
+        assertNull("a picked 4-step speed-up stands in for its own", SdSampler.MOSS.fewMossSteps(mapOf("model" to "moss_image_turbo", "steps" to "4", "loras" to "moss_sft_4step.safetensors")))
+        assertEquals("a style LoRA does not", 8, SdSampler.MOSS.fewMossSteps(mapOf("model" to "moss_image_turbo", "steps" to "4", "loras" to "style.safetensors")))
         assertNull("another family", SdSampler.FLUX2.fewMossSteps(mapOf("model" to "moss_image_turbo", "steps" to "4")))
         assertNull("an unknown model", SdSampler.MOSS.fewMossSteps(mapOf("model" to "nope", "steps" to "4")))
     }

@@ -173,7 +173,7 @@ object CustomModels {
 
     /**
      * ⭐ The speed-up's file in [dir]'s donor, or null. SFT's since GitHub #94, else `dmd8.safetensors`: what Base holds,
-     * and what an SFT not yet updated still holds, so an import keeps working until its donor has the new one.
+     * what the 4-step model calls its own 4-step one ([mossSpeedSteps]), and what an SFT not yet updated still holds.
      */
     internal fun mossSpeedLora(dir: File): String? {
         // ⭐ Its own reference first: what a deleted donor left it ([SharedFiles.referDonorParts]).

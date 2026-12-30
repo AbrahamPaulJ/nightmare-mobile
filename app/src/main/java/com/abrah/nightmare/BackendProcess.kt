@@ -534,16 +534,16 @@ object BackendProcess {
     }
 
     /**
-     * ⭐ The running model's OWN LoRA ([ModelSpec.ownLora]: MOSS-Image's 8-step distillation) as a path, or null.
-     * [Ops.generate] sends it first on EVERY render, whoever asks: the node, Diagnose, `dit_bench`, the agent API.
+     * ⭐ The LoRAs a render goes with: the running model's OWN one first ([ModelSpec.ownLora]: MOSS-Image's speed-up), then the [picked].
+     * [Ops.generate] asks this on EVERY render, whoever asks for it: the node, Diagnose, `dit_bench`, the agent API.
      * ⚠⚠ Why here and not in the node (1.6.192): it was added to `Fused.runDit` alone, and `dit_bench` rendered MOSS
      * without it, a mosaic. Derived from [launchedKey], the model that is actually running.
      */
-    fun launchedOwnLora(): String? {
-        val key = launchedKey ?: return null
-        val ctx = appContext ?: return null
-        val spec = ModelCatalog.byId(key.model) ?: return null
-        return spec.ownLoraFile(spec.dir(ctx))?.absolutePath
+    fun lorasSent(cfg: Double, picked: List<Pair<String, Double>>): List<Pair<String, Double>> {
+        val key = launchedKey ?: return picked
+        val ctx = appContext ?: return picked
+        val spec = ModelCatalog.byId(key.model) ?: return picked
+        return MossSpeed.sent(spec, spec.dir(ctx), cfg, picked, launchedHexMoss, ownLoraWeight())
     }
 
     /** ⭐ [LoraLibrary.rewriting], for a caller with no context of its own. */
@@ -557,7 +557,7 @@ object BackendProcess {
         return LoraKohya.ditFileOf(ctx, spec)
     }
 
-    /** ⚠ Diagnostic: `nightmare-own-lora-weight.txt`, the strength [launchedOwnLora] is sent at, for an A/B of a LoRA's card. */
+    /** ⚠ Diagnostic: `nightmare-own-lora-weight.txt`, the strength [lorasSent] sends the own one at, for an A/B of a LoRA's card. */
     fun ownLoraWeight(): Double =
         appContext?.let { readDiagnosticFile(it, "nightmare-own-lora-weight.txt")?.toDoubleOrNull() } ?: 1.0
 
