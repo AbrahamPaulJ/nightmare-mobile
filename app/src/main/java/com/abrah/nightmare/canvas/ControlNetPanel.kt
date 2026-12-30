@@ -261,7 +261,9 @@ internal fun ControlNetPanel(
     // ⭐⭐ ControlNet is OFF exactly when it has no picture (the user, 2026-12-28), so None is not a choice: until there is one, the
     // kind tapped is only remembered here, and the first picture switches it on ([swapWired] wires it).
     val stored = live[SdSampler.CONTROLNET].orEmpty()
-    val none = stored !in SwapInputs.kindsFor(family) || (wired == null && uri.isBlank() && !(fromPhoto && photo != null))
+    val none = stored !in SwapInputs.kindsFor(family) || (wired == null && uri.isBlank() &&
+        // ⚠ Pose in Inpaint is on before its photo is there: it waits for it, and says "Mask a person first".
+        !(fromPhoto && (photo != null || com.abrah.nightmare.AnimaPose.on(node))))
     // ⚠ One that is on is always among them, a saved flow's pose from a photo on Anima too.
     val kinds = SwapInputs.offeredFor(family, node).let { if (none || stored in it) it else it + stored }
     // ⭐ On Anima a photo is depth's and a ready pose is the pose's, so the two never share a picture: tapping the other kind shows
@@ -303,7 +305,8 @@ internal fun ControlNetPanel(
             current = if (poseOnly) pose else cn,
             onPick = { label ->
                 val kind = if (label == pose) SwapInputs.OPENPOSE else label
-                if (kind == SwapInputs.OPENPOSE && photo != null && com.abrah.nightmare.AnimaPose.offered(node)) {
+                // ⚠ The photo's WIRE, not the photo: with no wire a picture node would be made for it.
+                if (kind == SwapInputs.OPENPOSE && node.inputs["image"] != null && com.abrah.nightmare.AnimaPose.offered(node)) {
                     chosen = null
                     // ⚠ Off first, as the photo's own cell below: a picture still wired in would be read in its place.
                     if (!com.abrah.nightmare.AnimaPose.on(node)) {

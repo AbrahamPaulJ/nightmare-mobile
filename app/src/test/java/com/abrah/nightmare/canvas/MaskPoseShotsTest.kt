@@ -90,7 +90,7 @@ class MaskPoseShotsTest {
         }
     }
 
-    private fun panel(rows: Map<String, com.abrah.nightmare.ui.ToolRow> = mapOf(AnimaPose.ID to nets, AnimaControl.ID to nets)) = show {
+    private fun panel(rows: Map<String, com.abrah.nightmare.ui.ToolRow> = mapOf(AnimaPose.ID to nets, AnimaControl.ID to nets), photo: androidx.compose.ui.graphics.ImageBitmap? = this.photo) = show {
         androidx.compose.foundation.layout.Column {
             ControlNetPanel(node(), NODE_TYPES[SdSampler.ANIMA_DIT_INPAINT.name], null, photo, null, cnRows = rows, onSetParams = { set.putAll(it) }) { k, v -> set[k] = v }
         }
@@ -139,6 +139,17 @@ class MaskPoseShotsTest {
         text(R.string.cn_kind_pose_mask).assertExists()
         text(R.string.cn_pose_mask_first).assertDoesNotExist()
         shot("pose-controlnet")
+    }
+
+    /** ⚠ Tapped before the photo was picked it was only highlighted, and stayed off when the photo came. */
+    @Test
+    fun poseIsOnBeforeThePhotoToo() {
+        panel(photo = null)
+        text(R.string.cn_pose).performClick()
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals("openpose", set[SdSampler.CONTROLNET])
+        org.junit.Assert.assertTrue(AnimaPose.on(node()))
+        text(R.string.cn_pose_mask_first).assertExists()
     }
 
     private fun fixRow(row: com.abrah.nightmare.ui.ToolRow) = show {
