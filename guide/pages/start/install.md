@@ -32,8 +32,8 @@ You rarely need these numbers yourself: every model row in **Models** and every 
 
 !!! info "A chip the app does not recognise"
     A brand-new Snapdragon may not be in the app's tables yet. The app then offers you
-    everything rather than hiding it, and measures the chip when you open **Device**. If a
-    model then fails to start, that is the reason. Please report the chip name.
+    everything rather than hiding it, and measures the chip when you open **Models** or
+    **Device**. If a model then fails to start, that is the reason. Please report the chip name.
 
 ## Let it run in the background
 

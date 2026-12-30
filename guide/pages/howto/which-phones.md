@@ -57,7 +57,7 @@ If Android closes the app during a picture, close other apps or choose a smaller
 | Wan 2.2 Turbo (video) | 6.25 GB |
 | FLUX.2 Klein 4B | 5.1 to 6.9 GB |
 | Z-Image Turbo | 8.8 GB, or 6.3 GB on the 8 Gen 2 and 8 Gen 3 |
-| Wan 2.2 14B (video) | about 21 GB |
+| Wan 2.2 14B (video) | about 19.4 GB |
 
 ## How fast is it?
 
