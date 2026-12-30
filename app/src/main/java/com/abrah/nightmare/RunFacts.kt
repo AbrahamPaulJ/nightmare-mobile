@@ -93,6 +93,7 @@ object RunFacts {
         times.clear()
         private.clear()
         score = null
+        fixesLeft = emptySet()
         private += privateTexts(graph)
     }
 
@@ -138,6 +139,17 @@ object RunFacts {
     fun keepPrivate(text: String?) {
         if (!text.isNullOrBlank()) private += text
     }
+
+    /** ⭐ The fixes (Fix faces, Fix hands) switched on that redrew nothing: none found, all at full size already, or skipped. */
+    @Volatile private var fixesLeft: Set<String> = emptySet()
+
+    /** ⭐ Fix [param] is switched on and has not redrawn anything yet, or [did]. */
+    @Synchronized
+    fun fix(param: String, did: Boolean) { fixesLeft = if (did) fixesLeft - param else fixesLeft + param }
+
+    /** ⭐ What [fix] said of the sampler that just ended; the next one starts with nothing. */
+    @Synchronized
+    fun takeFixesLeft(): Set<String> = fixesLeft.also { fixesLeft = emptySet() }
 
     /** ⭐ The score a song of this run was sung from, for its Info. ⚠ Private as the lyrics are. */
     @Volatile var score: String? = null

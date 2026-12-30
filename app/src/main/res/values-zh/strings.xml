@@ -23,6 +23,7 @@
     <string name="log_seeds_title">种子</string>
     <string name="cd_lock_seed">锁定上次的种子，每次运行都生成相同的图</string>
     <string name="cd_unlock_seed">解除种子锁定，每次运行都生成新的图</string>
+    <string name="run_seed_locked_same">种子已锁定且其他设置未改动，结果不会变化。</string>
 
     <string name="batch_what_varies">变化的参数</string>
     <string name="batch_values">取值</string>
@@ -943,6 +944,7 @@
     <string name="info_time_whole">时间 · 整个流程</string>
     <string name="info_cached">来自缓存</string>
     <string name="info_ran_on">运行位置</string>
+    <string name="info_chip">芯片</string>
     <string name="info_ran_cpu_no_gpu">CPU（GPU 无法启动）</string>
     <string name="info_ran_hexanima">NPU（HexAnima 的 8 Gen 1 内核）</string>
     <string name="info_ran_no_hmx">NPU（无 HMX）</string>

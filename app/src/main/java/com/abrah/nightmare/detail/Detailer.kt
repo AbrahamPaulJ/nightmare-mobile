@@ -36,6 +36,9 @@ object Detailer {
      */
     const val FIX_SEED = "fix_seed"
 
+    /** ⭐ Beside where node [id] ran, kept with its picture: the fixes asked for that redrew nothing ([com.abrah.nightmare.RunFacts.fix]). */
+    fun leftMark(id: String): String = "$id#fixes left"
+
     /**
      * ⭐⭐ Every param that changes ONLY the fix pass, never the picture under it: what the sampler's base memo leaves
      * out of its key (`SdSampler.run`), so switching Fix faces on, or a new Fix strength or Fix seed, redraws the faces

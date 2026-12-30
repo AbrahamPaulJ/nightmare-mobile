@@ -33,6 +33,7 @@
 <string name="log_seeds_title">シード</string>
 <string name="cd_lock_seed">最後のシードを固定し、実行のたびに同じ画像を作る</string>
 <string name="cd_unlock_seed">シードの固定を解除し、実行のたびに新しい画像を作る</string>
+<string name="run_seed_locked_same">シードが固定されていて他に変更がないため、結果は同じです。</string>
 <!-- Batch. -->
 <string name="batch_what_varies">変化させる項目</string>
 <string name="batch_values">値</string>
@@ -957,6 +958,7 @@
 <string name="info_time_whole">時間 · フロー全体</string>
 <string name="info_cached">キャッシュを再利用</string>
 <string name="info_ran_on">実行先</string>
+<string name="info_chip">チップ</string>
 <string name="info_ran_cpu_no_gpu">CPU (GPU が起動しませんでした)</string>
 <string name="info_ran_hexanima">NPU (HexAnima の 8 Gen 1 用カーネル)</string>
 <string name="info_ran_no_hmx">NPU (HMX なし)</string>

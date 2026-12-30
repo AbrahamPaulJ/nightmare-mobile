@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.abrah.nightmare.R
@@ -38,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abrah.nightmare.Outcome
@@ -609,7 +611,7 @@ private fun SeedChip(st: SeedState, sweep: ArmedSweep?, onToggleSeed: (SeedState
                 onClick = { onToggleSeed(st) },
                 hint = stringResource(if (st.value != null) R.string.cd_unlock_seed else R.string.cd_lock_seed),
                 modifier = Modifier.size(SEED_LOCK, 40.dp),
-            ) { SeedLockIcon(st.value != null) }
+            ) { SeedLockIcon(st.value != null, blinks = LocalSeedBlinks.current) }
         }
     }
 }
@@ -617,12 +619,26 @@ private fun SeedChip(st: SeedState, sweep: ArmedSweep?, onToggleSeed: (SeedState
 /** The padlock's target beside a seed. */
 private val SEED_LOCK = 32.dp
 
+/** ⭐ The toast "the result stays the same" stands, and the closed seed locks blink with it ([com.abrah.nightmare.HarnessViewModel.runPressed]). */
+internal val LocalSeedBlinks = androidx.compose.runtime.compositionLocalOf { false }
+
+/** ⭐ [blinks]: only a closed one does, and with "Remove animations" none: it keeps its colour. */
 @Composable
-internal fun SeedLockIcon(locked: Boolean) = Icon(
+internal fun SeedLockIcon(locked: Boolean, blinks: Boolean = false) = Icon(
     if (locked) Icons.Filled.Lock else com.abrah.nightmare.ui.LockOpenIcon, contentDescription = null,
     tint = if (locked) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
-    modifier = Modifier.size(18.dp),
+    modifier = Modifier.size(18.dp).then(if (locked && blinks && !com.abrah.nightmare.ui.animationsRemoved()) blinking() else Modifier),
 )
+
+@Composable
+private fun blinking(): Modifier {
+    val seen = androidx.compose.animation.core.rememberInfiniteTransition(label = "seed").animateFloat(
+        1f, 0.15f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(250), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "seed",
+    )
+    return Modifier.graphicsLayer { alpha = seen.value }
+}
 
 /**
  * ⭐ Two or more seeds as ONE button: "Seeds", closed where any is locked; a tap lists every seed's own chip, lock and sweep release
@@ -645,7 +661,7 @@ private fun SeedsSummary(seeds: List<SeedState>, sweeps: List<ArmedSweep>, bare:
             style = MeasureTextStyle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
             color = if (locked > 0) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        SeedLockIcon(locked > 0)
+        SeedLockIcon(locked > 0, blinks = LocalSeedBlinks.current)
         Icon(
             com.abrah.nightmare.ui.ChevronDownIcon, contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp),

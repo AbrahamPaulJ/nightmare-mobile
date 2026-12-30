@@ -34,6 +34,7 @@
     <string name="log_seeds_title">Seeds</string>
     <string name="cd_lock_seed">Lock the last seed, so every Run makes the same picture</string>
     <string name="cd_unlock_seed">Release the seed, so every Run makes a new picture</string>
+    <string name="run_seed_locked_same">Seed is locked and nothing else changed, so the result stays the same.</string>
 
     <!-- Batch. -->
     <string name="batch_what_varies">what varies</string>
@@ -975,6 +976,7 @@
     <string name="info_time_whole">Time · whole flow</string>
     <string name="info_cached">cached</string>
     <string name="info_ran_on">Ran on</string>
+    <string name="info_chip">Chip</string>
     <string name="info_ran_cpu_no_gpu">CPU (this GPU would not start)</string>
     <string name="info_ran_hexanima">NPU (HexAnima\'s 8 Gen 1 kernels)</string>
     <string name="info_ran_no_hmx">NPU without HMX</string>

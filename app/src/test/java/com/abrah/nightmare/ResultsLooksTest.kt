@@ -493,7 +493,7 @@ class ResultsLooksTest {
         until("an item of its own") { synchronized(keepLock) { s.all() }.size == 2 }
         val look = s.all().single { it.id != id }
         assertEquals(ranFor.heroes(), look.times)
-        assertEquals(ranAt.heroes(), look.ranOn)
+        assertEquals(ranAt.heroes(), look.ranOn - PostDone.KEY)
         assertEquals(fixedAt.heroes(), look.fixedPrompts)
         assertEquals("the starred one is as it was", ranFor, s.read(id)!!.times)
     }

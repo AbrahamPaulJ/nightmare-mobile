@@ -140,4 +140,120 @@ class BatchRunTest {
         assertEquals("one prompt for the whole batch", 1, asked.map { it.prompt }.toSet().size)
         assertEquals("the canvas keeps what was typed", "a blue whale", g().byId.getValue(prompt()).params["prompt"])
     }
+
+    private fun output() = g().nodes.first { it.type == MediaOutputNode.name }.id
+
+    private fun settle() {
+        val end = System.nanoTime() + 30_000_000_000L
+        do {
+            assertTrue("the run never ended", System.nanoTime() < end)
+            ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+            Thread.sleep(5)
+        } while (vm.busy)
+    }
+
+    /** The Run button; true when something was drawn. */
+    private fun press(run: () -> Unit = vm::runPressed): Boolean {
+        val before = engine.asked.size
+        org.robolectric.shadows.ShadowToast.reset()
+        run()
+        settle()
+        return engine.asked.size > before
+    }
+
+    private val same get() = app.getString(R.string.run_seed_locked_same)
+    private fun said() = org.robolectric.shadows.ShadowToast.showedToast(same)
+
+    /** Autosave off: what Results holds is not what these ask. */
+    private fun drawnAndLocked() {
+        set(output(), MediaOutputNode.AUTOSAVE to "false")
+        assertTrue("the control: a random seed is drawn", press())
+        assertTrue("and once more", press())
+        assertTrue("nothing is said of a random one", !said())
+        set(sampler(), "seed" to engine.asked.last().seed.toString())
+    }
+
+    /** ⭐⭐ Abraham, 2026-12-30: the seed locked, nothing else changed, Run pressed: it says so, the lock blinks, nothing runs. */
+    @Test
+    fun aLockedSeedWithNothingChangedSaysSoAndRunsNothing() {
+        drawnAndLocked()
+        vm.ops.start = { throw AssertionError("nothing may start for the toast") }
+        assertEquals(false, press())
+        assertTrue(said())
+        assertTrue("the lock blinks with it", vm.seedBlinking)
+        set(sampler(), "seed" to "0")
+        assertEquals("unlocked: over at once", false, vm.seedBlinking)
+    }
+
+    @Test
+    fun theBlinkEndsWithTheToast() {
+        drawnAndLocked()
+        press()
+        assertTrue(vm.seedBlinking)
+        ShadowLooper.idleMainLooper(3, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(false, vm.seedBlinking)
+    }
+
+    /** ⚠ In doubt Run runs: each of these may give, or is meant to give, something else. */
+    @Test
+    fun anythingElseChangedRuns() {
+        drawnAndLocked()
+        val locked = g().byId.getValue(sampler()).params.getValue("seed")
+        set(prompt(), "prompt" to "a blue whale")
+        assertTrue("another prompt", press())
+        assertTrue(!said())
+        assertEquals("and that one is not drawn twice", false, press())
+        set(sampler(), "seed" to "4711")
+        assertTrue("another seed typed", press())
+        set(sampler(), "seed" to locked)
+        assertTrue("back to a picture that is no longer shown", press())
+        assertEquals(false, press())
+        PromptPrefix.set(app, spec.id, "90s film photo")
+        assertTrue("the fixed prompt", press())
+        assertEquals(false, press())
+        vm.ops.dropNodeCache()
+        assertTrue("a file replaced under its name", press())
+    }
+
+    @Test
+    fun aPictureTakenFromItsFrameRuns() {
+        drawnAndLocked()
+        vm.clearOutput(output())
+        press()
+        assertTrue("Run runs", !said())
+        assertTrue("and the picture is back", vm.canvas.previews[output()] != null)
+    }
+
+    /** ⭐ Only the button asks: the Chat's own runs and a download's "Run" do what they were asked. */
+    @Test
+    fun aRunAskedForElsewhereRuns() {
+        drawnAndLocked()
+        press(vm::runCanvasOrBatch)
+        assertTrue(!said())
+        assertEquals(1, Regex("vm::runPressed").findAll(File("src/main/java/com/abrah/nightmare/MainActivity.kt").readText()).count())
+    }
+
+    @Test
+    fun anArmedBatchRuns() {
+        drawnAndLocked()
+        set(sampler(), BatchParams.keyFor("steps") to "4,5")
+        assertEquals(false, vm.wouldStaySame())
+        set(sampler(), BatchParams.keyFor("steps") to "")
+        assertTrue("released: as before", vm.wouldStaySame())
+    }
+
+    /** ⚠ A step left out on something the flow does not hold (a download), a failed Run and an early finish are not the last word. */
+    @Test
+    fun aRunThatMayGiveSomethingElseIsNotRemembered() {
+        val w = g()
+        val out = output()
+        fun runs(repeats: Boolean = true, outcome: Outcome = Outcome.RAN) = w.nodes.map { NodeRun(it.id, it.type, if (it.id == out) outcome else Outcome.RAN, 1, "", repeats = repeats) }
+        fun drawn(r: GraphRun, ranOn: Map<String, String> = emptyMap()) = SameRun.drawn(r, w, vm.nodeTypes, ranOn) { "seed 12  9 ms" }
+        assertEquals("the control, its seed in place", "12", drawn(GraphRun(runs(), emptyMap(), 1))!!.byId.getValue(sampler()).params["seed"])
+        assertNull(drawn(GraphRun(runs(repeats = false), emptyMap(), 1)))
+        assertNull(drawn(GraphRun(runs(outcome = Outcome.FAILED), emptyMap(), 1)))
+        assertNull(drawn(GraphRun(runs(), emptyMap(), 1, error = "no")))
+        assertNull(drawn(GraphRun(runs(), emptyMap(), 1), mapOf(FinishNow.mark(sampler()) to "5/8")))
+        assertNull(drawn(GraphRun(runs(), emptyMap(), 1), mapOf(com.abrah.nightmare.canvas.ResultNotes.mark(out) to "too large to enlarge")))
+    }
 }

@@ -164,12 +164,19 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      * a cache drop.
      */
     fun dropNodeCache() {
+        nodeCacheDrops++
         executor.cache.clear()
         SdSampler.forgetBases()
     }
 
     /** ⭐ The [RenderSettings.version] this node cache was filled under. */
-    private var cachedUnder = RenderSettings.version
+    internal var cachedUnder = RenderSettings.version
+        private set
+
+    /** ⭐ How often [dropNodeCache] ran: a file was replaced under its name, so the same flow may give something else ([SameRun]). */
+    internal var nodeCacheDrops = 0
+        private set
+
 
     /**
      * Dispatch for an op named by intent, so the whole harness is drivable over

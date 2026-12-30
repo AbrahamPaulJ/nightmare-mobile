@@ -272,6 +272,12 @@ object DeviceProbe {
         val known: Boolean get() = measured || arch != FLOOR_ARCH || !qualcomm || soc.uppercase() in SOC_TO_ARCH
 
         /**
+         * ⭐ The chip as Info and the last line of a log name it: "SM8750 · HTP v79". ⚠ The name alone where there is no Hexagon, or
+         * where the arch is only the floor an unknown chip gets: a number nobody read is worse than none.
+         */
+        val name: String get() = soc.ifBlank { Build.HARDWARE.orEmpty() }.let { if (qualcomm && known) "$it · HTP v$arch" else it }
+
+        /**
          * ⚠ A floor, never an allowlist: newer archs run older contexts — but only an arch the APK
          * ships a Skel for ([staged]). An 8 Elite Gen 6 (2026-10-09, "Device Creation failure")
          * is newer than every Skel we have, so it runs nothing on the NPU, old contexts included.

@@ -103,6 +103,8 @@ data class NodeRun(
     val detail: String,
     /** ⭐ A [Outcome.BLOCKED] that waits for the person ([NeedsInput]), itself or a node before it: nothing went wrong. */
     val waits: Boolean = false,
+    /** ⚠ False: it left a step out on something its settings do not hold ([NodeCtx.dontCache]), so the same Run may give something else. */
+    val repeats: Boolean = true,
 )
 
 data class GraphRun(
@@ -1289,7 +1291,7 @@ class Executor(
                     // arbitrary map entry.
                     val v = produced[outName(node.id)] ?: produced.values.first()
                     NodeRun(node.id, node.type, Outcome.RAN,
-                        (wallNanos() - n0) / 1_000_000, v.describe())
+                        (wallNanos() - n0) / 1_000_000, v.describe(), repeats = !ctx.uncacheable)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     // ⚠⚠ A cancelled run is not a FAILED node. The generic catch below
                     // swallowed it, so Cancel showed as a red failure, the error report

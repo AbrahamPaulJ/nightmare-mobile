@@ -36,7 +36,8 @@ asks which model to start with, the fastest or the highest quality, where your p
   ![The Default view](../img/screen-nodes.png){ .screen }
 </figure>
 
-The bar at the bottom is one row: the seed with its padlock, where the model runs, and Run.
+The bar at the bottom is one row: the seed with its padlock, where the model runs, and Run. With the seed locked and
+nothing else changed Run would only make the same result again: it says so, and the padlock blinks.
 
 - **NPU INT8**, **NPU**, **GPU** or **CPU** is where this flow's model runs. Tap it to change that (**Run on**, the same
   choice as in the model's ⋮ menu). Only the models that have the choice show it: FLUX, Z-Image, MOSS-Image, Krea 2,
@@ -44,7 +45,7 @@ Anima DiT and the other DiT picture models, and on an 8 Elite Wan 2.2 Turbo and 
 
 ### Fit more on the screen
 
-The Default view starts at 80% of the normal size, in one column. To change it, tap **Fit more on the screen**, right of
+The Default view starts at 88% of the normal size, in one column. To change it, tap **Fit more on the screen**, right of
 the model's name. The page darkens: pinch, or tap **Smaller** and **Larger**, then **Done**. The app remembers the size.
 
 - The first steps make everything a little smaller or larger, in one column.
