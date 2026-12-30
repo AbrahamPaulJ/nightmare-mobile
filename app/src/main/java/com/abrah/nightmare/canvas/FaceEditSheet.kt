@@ -230,7 +230,7 @@ internal fun FaceEditSheet(
 /**
  * ⭐⭐ Face edit's controls as THREE rows, Eyes / Mouth / Head (the user's call, 2026-10-21): each a dropdown choosing
  * which control its one slider moves, so the 14 fit under a picture that stays in view. Every value is kept when the
- * dropdown moves on. ⭐ The dropdowns are as wide as their longest word asks, up to 60 %: sideways "Eyebrows" was broken inside the word.
+ * dropdown moves on. ⭐ The dropdowns are as wide as their longest word asks, up to 65 %: sideways "Eyebrows" and "приоткрыты" were broken inside the word.
  * ⚠ The dropdown is [ChoiceDropdown] and the slider [SliderRow] (`docs/UI.md` §8.9a).
  */
 @Composable
@@ -242,7 +242,7 @@ internal fun FaceSliders(value: (String) -> String, onSet: (String, String) -> U
     val words = GROUPS.flatMap { it.second }.flatMap { it.knobLabel(ctx).split(' ') }.distinct()
     // ⚠ Kept: a dragged slider draws this again on every frame.
     val word = remember(words, style, density) { with(density) { words.maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width }.toDp() } }
-    val part = ((word + DROPDOWN_AROUND) / (maxWidth - 10.dp)).coerceIn(0.45f, 0.6f)
+    val part = ((word + DROPDOWN_AROUND) / (maxWidth - 10.dp)).coerceIn(0.45f, 0.65f)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     for ((title, names) in GROUPS) {
         val labels = names.map { it.knobLabel(LocalContext.current) }
