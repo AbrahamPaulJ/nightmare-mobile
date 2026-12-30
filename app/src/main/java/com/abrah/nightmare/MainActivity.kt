@@ -69,6 +69,7 @@ import com.abrah.nightmare.ui.DeviceSheet
 import com.abrah.nightmare.ui.LibraryScreen
 import com.abrah.nightmare.ui.ModelsScreen
 import com.abrah.nightmare.ui.WorkflowsScreen
+import com.abrah.nightmare.canvas.share
 
 /** What the header shows: the build that produced this APK. */
 val HARNESS_VERSION: String =
@@ -804,6 +805,7 @@ fun HarnessScreen(
                             // ⚠ Only while the agent is working: a download from the browser is not the chat's.
                             download = vm.loraDownload.takeIf { a.busy },
                             runAspect = com.abrah.nightmare.canvas.runAspect(vm.canvas.workflow.graph, vm.nodeTypes),
+                            runShare = vm.runStatus.share(),
                             phoneModel = com.abrah.nightmare.vlm.PhoneChat.offered,
                         ),
                         com.abrah.nightmare.ui.AgentActions(

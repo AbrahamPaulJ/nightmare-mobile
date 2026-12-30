@@ -75,6 +75,7 @@ class ResultBesideTest {
     private var zoom by mutableStateOf(DefaultZoom.TWO50)
     private var turned by mutableStateOf(false)
     private var log by mutableStateOf<RunLogState?>(null)
+    private var status by mutableStateOf<RunStatus?>(null)
     private var shown by mutableStateOf<ImageBitmap?>(null)
 
     @After fun closeTheFold() = Prefs.setPostOpen(rule.activity, false)
@@ -104,7 +105,7 @@ class ResultBesideTest {
                     CanvasScreen(
                         state = state, types = NODE_TYPES, status = emptyMap(), busy = log != null, image = null, onGesture = { state = it }, onEdit = { e -> state = e(state) },
                         imageFor = { shown }, onRun = {}, onBack = {}, mainView = MainView.NODES, modelLabel = "MOSS-Image SFT (4-step model)",
-                        nodesVertical = true, zoom = zoom, onZoom = { zoom = it }, runLog = log ?: RunLogState(),
+                        nodesVertical = true, zoom = zoom, onZoom = { zoom = it }, runLog = log ?: RunLogState(), runStatus = status,
                         runCards = RunCards(com.abrah.nightmare.ModelCatalog.byId("moss_image_4step")!!, "NPU INT8"),
                     )
                 }
@@ -115,8 +116,8 @@ class ResultBesideTest {
 
     private fun set(what: () -> Unit) { rule.runOnIdle(what); rule.waitForIdle() }
     private fun out() = state.workflow.graph.nodes.last { it.type == "core.output" }.id
-    private fun run() = set { log = RunLogState(startedAtMs = 1L, now = "generate", step = 2 to 5) }
-    private fun land(w: Int, h: Int) = set { log = null; shown = made(w, h); state = state.copy(previews = mapOf(out() to ("p" to w.toFloat() / h)), rendered = mapOf(out() to "p")) }
+    private fun run() = set { log = RunLogState(startedAtMs = 1L, now = "generate", step = 2 to 5); status = RunStatus(RunStatus.Kind.COUNTED, "Step 2/4 · 49%", "2/4 · 49%", 0.49f) }
+    private fun land(w: Int, h: Int) = set { log = null; status = null; shown = made(w, h); state = state.copy(previews = mapOf(out() to ("p" to w.toFloat() / h)), rendered = mapOf(out() to "p")) }
     private fun shoot(name: String) = rule.onRoot().captureRoboImage(goldenPath(this, "beside-$name"))
     private fun text(id: Int) = rule.activity.getString(id)
 
@@ -169,6 +170,53 @@ class ResultBesideTest {
             if (f != null) assertTrue("$z: $f", f.right < setting().left) else if (z.columns) assertTrue("$z", setting().left < 60 * rule.density.density)
             if (z.columns) shoot("step-${(z.scale * 100).toInt()}")
         }
+    }
+
+    /** What is drawn in the run's frame to say how far it is. */
+    private fun drawn() = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo) and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("run-frame")), useUnmergedTree = true)
+        .fetchSemanticsNodes().map { it.config[SemanticsProperties.ProgressBarRangeInfo].current }
+
+    /** Kandinsky at 23 of its 27 tiles, as the upscaler tells it: only the status line hears of them. */
+    private fun upscaling() = set {
+        val teller = StatusTeller({ rule.activity })
+        teller.beside(listOf(Doing.Counted(23, 27, label = "Kandinsky 4x", job = Job.UPSCALE)))
+        status = teller.now
+        log = RunLogState(startedAtMs = 1L, now = "Kandinsky 4x")
+    }
+
+    /** ⭐ "the progress bars seem out of sync? Why do we have 2 anyway?" (Abraham, 2026-12-31): 15 % on the picture, 85 % at the bottom. */
+    @Test
+    fun anUpscaleHasOneNumberAndOneBar() {
+        show(flow(1024, 1024))
+        upscaling()
+        assertEquals("the notice and the bar", 23f / 27, status!!.fraction!!, 1e-4f)
+        rule.onNodeWithText("23/27 · 85%", substring = true).assertIsDisplayed()
+        assertEquals("the ring in the log", listOf(23f / 27), drawn())
+        // A picture in the frame: its line has the name and the clock, and no bar.
+        set { shown = made(1024, 1024); state = state.copy(previews = mapOf(out() to ("live_1" to 1f))) }
+        assertEquals("on the picture", emptyList<Float>(), drawn())
+        assertEquals(1, rule.onAllNodes(hasText("Kandinsky 4x") and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("run-frame")), useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    /** ⭐ …and Chat, which has no bar at the bottom, keeps its ring, at the same number. */
+    @Test
+    fun theChatsFrameSaysTheSameNumber() {
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                com.abrah.nightmare.ui.AgentScreen(
+                    com.abrah.nightmare.ui.AgentUi(
+                        emptyList(), true, com.abrah.nightmare.agent.AgentConfig(com.abrah.nightmare.agent.Provider.OPENROUTER, "https://example.com", "a-model", hasKey = true),
+                        null, emptyMap(), false, null, log, runShare = status.share(),
+                    ),
+                    com.abrah.nightmare.ui.AgentActions(),
+                )
+            }
+        }
+        upscaling()
+        assertEquals(listOf(23f / 27), drawn())
+        // ⚠ A download is no run: its share is not the ring's.
+        set { status = RunStatus(RunStatus.Kind.BACKGROUND, "Downloading Krea · 64%", "↓ 64%", 0.64f) }
+        assertEquals(listOf(0f), drawn())
     }
 
     @Test fun nothingToPress() {

@@ -617,7 +617,7 @@ fun CanvasScreen(
         launchImagePick()
     }
     // ⚠ Only where a node page belongs: the Nodes view draws it inline, Graph as a sheet.
-    if (mainView == com.abrah.nightmare.MainView.GRAPH || mainView == com.abrah.nightmare.MainView.NODES) NodeInspector(
+    if (mainView == com.abrah.nightmare.MainView.GRAPH || mainView == com.abrah.nightmare.MainView.NODES) androidx.compose.runtime.CompositionLocalProvider(LocalRunShare provides runStatus.share()) { NodeInspector(
         // ⭐⭐ A Default view run: the output page shows the run's FRAME, log inside ([RunFrame]).
         // The pages stay — the run opens on the output, and a swipe still leaves it (2026-10-10).
         runFrame = runLog.takeIf { mainView == com.abrah.nightmare.MainView.NODES && it.running },
@@ -734,7 +734,7 @@ fun CanvasScreen(
         onRename = { from, to -> onEdit { s -> s.renameNode(from, to, renameBadText) } },
         onDelete = { id -> onEdit { s -> s.removeNode(id) } },
         onDismiss = { onEdit { s -> s.closeInspector() } },
-    )
+    ) }
 
     // ⭐⭐⭐ **The checkpoint swap's question**, over the inspector it came from.
     //

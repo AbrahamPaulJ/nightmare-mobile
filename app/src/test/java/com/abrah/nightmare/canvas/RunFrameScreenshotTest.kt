@@ -50,6 +50,7 @@ class RunFrameScreenshotTest {
                     aspect = 3f / 4f,
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                     fullLogOnTap = false,
+                    fraction = 0.5f,
                 )
             }
         }
@@ -72,6 +73,7 @@ class RunFrameScreenshotTest {
                     aspect = 1f,
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                     fullLogOnTap = false,
+                    fraction = 0.66f,
                 )
             }
         }
@@ -105,6 +107,7 @@ class RunFrameScreenshotTest {
                         aspect = 1f,
                         modifier = Modifier.fillMaxWidth().padding(12.dp),
                         fullLogOnTap = false,
+                        fraction = 0.29f,
                     )
                 }
             }

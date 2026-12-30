@@ -13794,7 +13794,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             progressKey = null,
             prepMs = null,
             clockFromMs = if (stepped) clock else log.clockFromMs,
-            stepsDone = log.stepsDone || stepped,
             decodeFromMs = 0L,
             decodedMs = 0L,
         )

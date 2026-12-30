@@ -52,7 +52,7 @@ class AgentScreenshotTest {
         mode: AgentMode? = null,
         busy: Boolean = false,
         runLog: RunLogState? = null,
-    ) = AgentUi(items, busy, config, mode, emptyMap(), false, null, runLog)
+    ) = AgentUi(items, busy, config, mode, emptyMap(), false, null, runLog, runShare = runLog?.let { 0.66f })
 
     @Test
     fun setup() = shoot(

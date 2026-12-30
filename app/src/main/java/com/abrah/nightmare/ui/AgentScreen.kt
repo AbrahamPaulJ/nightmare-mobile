@@ -110,6 +110,8 @@ class AgentUi(
     val download: Pair<String, com.abrah.nightmare.ModelInstaller.Progress>? = null,
     /** ⭐ The aspect of what the canvas's run makes — the live run's frame ([com.abrah.nightmare.canvas.runAspect]). */
     val runAspect: Float = 1f,
+    /** ⭐ How far that run is ([com.abrah.nightmare.canvas.share]). */
+    val runShare: Float? = null,
     /** ⭐ The model on this phone is offered as a provider ([com.abrah.nightmare.vlm.PhoneChat.offered]). */
     val phoneModel: Boolean = false,
 )
@@ -233,7 +235,7 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, modifier: Modifier) {
                 }
             }
             // ⭐ The run as its picture's frame, log inside ([com.abrah.nightmare.canvas.RunFrame]).
-            if (live != null) item { com.abrah.nightmare.canvas.RunFrame(live, ui.runAspect, Modifier.fillMaxWidth()) }
+            if (live != null) item { com.abrah.nightmare.canvas.RunFrame(live, ui.runAspect, Modifier.fillMaxWidth(), fraction = ui.runShare) }
             // ⭐⭐ A LoRA download the agent started shows the Models card's progress — bytes, bar,
             // phase, Cancel (the user, 2026-10-10: only an endless bar said anything was happening).
             ui.download?.let { (name, p) ->

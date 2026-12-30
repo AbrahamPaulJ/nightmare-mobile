@@ -32,8 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -159,10 +157,8 @@ data class RunLogState(
     val prepMs: Long? = null,
     /** A DiT's count: the backend keeps its last slot for the decode in every mode (`PipelineDit.hpp`), an edit's too. */
     val lastIsDecode: Boolean = false,
-    /** A node with steps has finished in this run: what runs after it (save, output) is the run's last part. */
-    val stepsDone: Boolean = false,
     /**
-     * ⭐ When this node's last step landed (`elapsedRealtime`), so its decode slot can fill by time (TG-019); 0 when it
+     * ⭐ When this node's last step landed (`elapsedRealtime`), so its decode is learned (TG-019, [RunProgress]); 0 when it
      * has not, or the node keeps no slot for a decode.
      */
     val decodeFromMs: Long = 0L,
@@ -217,7 +213,7 @@ data class RunLogState(
     /** ⭐ The decode this node teaches [RunProgress] when it ends at [clock]: still decoding (an image), or [decodedMs]. */
     fun decodeMsAt(clock: Long): Long = if (decoding && decodeFromMs > 0L) clock - decodeFromMs else decodedMs
 
-    /** The clock [fraction] measures from, in `elapsedRealtime`. */
+    /** The clock a node's preparing is measured from, in `elapsedRealtime`. */
     fun clockOrigin(): Long = if (clockFromMs > 0L) clockFromMs else startedAtMs
 
     /**
@@ -239,16 +235,6 @@ data class RunLogState(
     val preparing: Boolean
         get() = running && progressKey != null && phase == null && (step == null || step.first <= 0)
 
-    /**
-     * ⭐⭐ The whole run's progress, the ONE number the run bar, the output page's ring and the shade all draw (item 88,
-     * [RunProgress]). [elapsedMs] is since [startedAtMs].
-     */
-    fun fraction(elapsedMs: Long): Float {
-        if (stepsDone && progressKey == null && step == null) return 1f
-        val origin = if (clockFromMs > 0L) clockFromMs - startedAtMs else 0L
-        val decodingFor = if (decoding && decodeFromMs > 0L) elapsedMs - (decodeFromMs - startedAtMs) else null
-        return RunProgress.fraction(step.takeUnless { beside }, elapsedMs - origin, RunProgress.of(progressKey), decodingFor)
-    }
     val idle: Boolean get() = !running && lines.isEmpty() && totalMs == null
 
     /**
@@ -272,28 +258,6 @@ fun formatMs(ms: Long): String = when {
     ms < 1000 -> "${ms}ms"
     ms < 60_000 -> "%.1fs".format(ms / 1000.0)
     else -> "%dm%02ds".format(ms / 60_000, (ms % 60_000) / 1000)
-}
-
-/**
- * ⭐ The run's time: live while it runs, the total once it is over. The ONE clock: the log panel
- * and the folded Run bar both call it, so the two can never show different times.
- */
-@Composable
-internal fun rememberRunElapsed(state: RunLogState): Long {
-    var nowMs by remember { mutableLongStateOf(0L) }
-    val covered = com.abrah.nightmare.ui.LocalCovered.current
-    LaunchedEffect(state.startedAtMs, covered) {
-        while (state.running) {
-            nowMs = android.os.SystemClock.elapsedRealtime()
-            // ⭐ Under a sheet the clock stands; it is right again the moment the sheet goes.
-            if (covered) break
-            kotlinx.coroutines.delay(100)
-        }
-    }
-    return when {
-        state.running -> (nowMs - state.startedAtMs).coerceAtLeast(0)
-        else -> state.totalMs ?: 0L
-    }
 }
 
 /**
