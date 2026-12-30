@@ -995,7 +995,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (refuseWhileRendering(label)) return
         // ⭐ No question any more (testers, Saved #7281-7284: "unnecessary", one tap more to open a model): unsaved
         // work is kept as that flow's DRAFT and comes back when the flow is opened again, Local Dream's way.
-        if (activeFlow.dirty && keepsDraft(draftKey, Prefs.keepFlowEdits)) keepDraft()
+        if (activeFlow.dirty) {
+            if (keepsDraft(draftKey, Prefs.keepFlowEdits)) keepDraft()
+            // ⭐ A flow opened from Results or made by Chat has no draft: changed, it is kept as a flow of its own.
+            // ⚠ Without a baseline (the app was started again) nobody knows whether it was changed.
+            else if (draftKey == null && savedBaseline != null && Prefs.keepFlowEdits) keepAsFlow("flow")
+        }
         open()
     }
 
@@ -1003,7 +1008,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⭐⭐ **Per-flow autosave** (the user's call, 2026-10-29). Each flow on the canvas has a key: a saved flow's
      * name, or a recipe plus the checkpoint it was opened on (a recipe's knobs are that model's, so Text to image on
      * SDXL and on Z-Image are two drafts). Leaving a flow with edits writes its draft; opening it reads it back. A
-     * canvas from a result or a hand-built graph has no key and no draft (the result keeps its flow). An import is
+     * canvas from a result or a hand-built graph has no key and no draft: changed, it becomes a saved flow ([guardedOpen]). An import is
      * saved as it comes in, so it has a saved flow's key.
      * ⚠ Persisted, so the canvas restored at a cold start still knows which flow it is.
      */

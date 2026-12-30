@@ -74,6 +74,28 @@ class DraftFollowsModelTest {
         assertEquals("a saved flow makes no second one", listOf("img2img_01"), saved())
     }
 
+    /** ⭐ …and the second road to the same loss: a flow from Results or Chat, which has no draft. */
+    @Test
+    fun aChangedFlowFromResultsOrChatIsKept() {
+        opened("txt2img")
+        val flow = vm.canvas.workflow
+        val kept = com.abrah.nightmare.canvas.ResultsStore(java.io.File(app.filesDir, "results"))
+            .keep(android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888), "img_a", flow, NODE_TYPES, "1", "m", "a cat")
+        val ways = listOf<Pair<String, () -> Unit>>("Results" to { vm.openResultFlow(kept.id) }, "Chat" to { vm.openForAgent(flow, "txt2img") })
+        for ((n, way) in ways.withIndex()) {
+            fun open() { way.second(); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
+            open()
+            opened("img2img")
+            assertEquals("${way.first}, not changed: nothing to keep", n, saved().size)
+            open()
+            vm.editCanvas { s -> s.setParams(prompt().id, mapOf("prompt" to way.first)) }
+            opened("img2img")
+            assertEquals(way.first, n + 1, saved().size)
+            vm.openSaved("flow_0${n + 1}")
+            assertEquals(way.first, prompt().params["prompt"])
+        }
+    }
+
     /** ⭐ Remove background is two flows, BiRefNet's and RMBG 3.0's: each keeps its own edits, whichever one the list opens. */
     @Test
     fun theTwoBackgroundRemoversKeepTheirOwnEdits() {
