@@ -311,10 +311,11 @@ class OutputUpscalerDefaultTest {
                 File(BackendProcess.modelsDir(ctx), remacri).apply { mkdirs() }.resolve("upscaler.pth").writeBytes(ByteArray(16) { 1 })
                 UpscalerCatalog.refresh(ctx)
                 val drawn = vm.postLooks.of(out)!!.original.imageId
+                val shown = vm.canvas.previews[out]!!.first
                 LookCache(File(ctx.cacheDir, "looks")).put("up_${drawn}_${remacri}_4", picture(124, 30))
                 vm.chooseUpscaler(UpscaleSlot.REALISTIC, remacri)
                 settle()
-                assertEquals("choosing it enlarges nothing", 128, vm.postLooks.of(out)!!.current.width)
+                assertEquals("choosing it enlarges nothing", shown, vm.canvas.previews[out]!!.first)
                 vm.postLooks.enlarge(out)
                 until("enlarged by the one chosen") { vm.postLooks.of(out)!!.current.width == 124 }
                 assertEquals(UpscalerChoice.infoName(ctx, remacri, remacri), vm.detailsOfNode(out).toMap()["Upscaler"])
@@ -337,8 +338,13 @@ class OutputUpscalerDefaultTest {
                 Prefs.setUpscalerFor(ctx, UpscaleSlot.REALISTIC, remacri)
                 val again = HarnessViewModel(ctx)
                 try {
+                    again.refreshResults()
                     until("Results read") { again.kept.isNotEmpty() }
                     again.updateCanvas(before.copy(workflow = before.workflow.copy(graph = MediaOutputNode.nameUpscaler(before.workflow.graph, realistic))))
+                    // ⚠ [HarnessViewModel.updateCanvas] takes no picture from outside: it lands as a Run's does, and no flow is remembered for it.
+                    val shown = before.previews.getValue(out).first
+                    again.landBatchRun(GraphRun(emptyList(), mapOf(out to Value.Image(shown, 128, 128)), 0))
+                    assertEquals("the control: the picture is there", shown, again.canvas.previews[out]?.first)
                     assertEquals(its, again.detailsOfNode(out).toMap()["Upscaler"])
                     again.kept.forEach { again.deleteResult(it.id) }
                     until("dropped") { again.kept.isEmpty() }
