@@ -169,16 +169,30 @@ class RollToggleTest {
     }
 
     /** ⚠ The count beside the box's name, as with Anima's vocabulary on the phone: put where [PromptTokens] keeps what it counted. */
-    private fun counted(vararg texts: String) {
+    private fun counted(vararg texts: String, used: Int = 128) {
         val cache = PromptTokens::class.java.getDeclaredField("cache").apply { isAccessible = true }.get(PromptTokens)
-        @Suppress("UNCHECKED_CAST") texts.forEach { (cache as MutableMap<String, Int>)["ANIMA:$it"] = 128 }
+        @Suppress("UNCHECKED_CAST") texts.forEach { (cache as MutableMap<String, Int>)["ANIMA:$it"] = used }
     }
 
+    private fun at(text: String) = rule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    /** The prompt's own icons: the negative box under it has the first one too. */
+    private fun row() = rule.onAllNodesWithContentDescription(ctx.getString(R.string.prompt_expand)).onFirst().fetchSemanticsNode().boundsInRoot
+
     /** ⭐ The name with its count and the row of icons do not touch. */
-    private fun apart(first: Int) {
-        val name = rule.onAllNodesWithText("  128/512", useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
-        val row = rule.onNodeWithContentDescription(ctx.getString(first)).fetchSemanticsNode().boundsInRoot
-        assertTrue("$name runs into $row", name.right <= row.left)
+    private fun apart() {
+        assertTrue("${at("  128/512")} runs into ${row()}", at("  128/512").right <= row().left)
+        rule.onAllNodesWithText("128/512", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /** ⭐ No room for the count: it is whole, once, on the right of [line] under the box, and the name stays free of the icons. */
+    private fun under(line: String) {
+        rule.onAllNodesWithText("  128/512", useUnmergedTree = true).assertCountEquals(0)
+        val count = at("128/512")
+        val beside = at(line)
+        val name = at(ctx.getString(R.string.knob_prompt))
+        assertTrue("$name runs into ${row()}", name.right <= row().left)
+        assertTrue("$count is under the icons ${row()}", count.top >= row().bottom)
+        assertTrue("$count beside $beside", count.left >= beside.right && count.center.y in beside.top - 8f..beside.bottom + 8f)
     }
 
     @Test fun own() { page(); shoot("inspector-prompt-dice-own", "my own prompt: a cat on grass") }
@@ -187,21 +201,47 @@ class RollToggleTest {
     @Test fun advanced() { page(advanced = true); shoot("inspector-prompt-dice-advanced") }
 
     @Test @Config(qualifiers = "w360dp-h500dp-xhdpi")
-    fun anima360() { counted(one, two); page("anima", budget = PromptTokens.Budget.ANIMA); shoot("inspector-prompt-dice-w360-anima"); apart(R.string.prompt_expand) }
+    fun anima360() { counted(one, two); page("anima", budget = PromptTokens.Budget.ANIMA); shoot("inspector-prompt-dice-w360-anima"); apart() }
 
     @Test @Config(qualifiers = "w360dp-h500dp-xhdpi")
     fun animaRussianText360() {
         val ru = "кот на траве, солнечный день"
         counted(ru); page("anima", budget = PromptTokens.Budget.ANIMA); shoot("inspector-prompt-dice-w360-anima-translate", ru)
-        apart(R.string.prompt_expand)
+        under(ctx.getString(R.string.hint_what_draw))
+    }
+
+    /** ⚠ While he types the toolbar has that line's place: the count stays above, and the name gives way. */
+    @Test @Config(qualifiers = "w360dp-h500dp-xhdpi")
+    fun animaRussianTextEditing360() {
+        val ru = "кот на траве, солнечный день"
+        counted(ru); page("anima", budget = PromptTokens.Budget.ANIMA)
+        rule.onNode(hasSetTextAction() and hasText("my own words")).performTextReplacement(ru); rule.waitForIdle()
+        apart()
+        rule.onRoot().captureRoboImage(goldenPath(this, "inspector-prompt-dice-w360-anima-editing"))
+    }
+
+    /** ⭐ Over the limit it is red under the box too. */
+    @Test @Config(qualifiers = "w320dp-h500dp-xhdpi")
+    fun overTheLimit320() {
+        counted(one, two, used = 700); page("anima", budget = PromptTokens.Budget.ANIMA); shoot("inspector-prompt-dice-w320-anima-over")
+        at("700/512")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h500dp-xhdpi", fontScale = 1.3f)
+    fun largeFont360() { counted(one, two); page("anima", budget = PromptTokens.Budget.ANIMA); shoot("inspector-prompt-dice-w360-font130"); whole() }
+
+    /** ⭐ Wherever it stands: once, and not under the icons. */
+    private fun whole() {
+        val above = rule.onAllNodesWithText("  128/512", useUnmergedTree = true).fetchSemanticsNodes()
+        if (above.isEmpty()) under(ctx.getString(R.string.tag_undo)) else apart()
     }
 
     @Test @Config(qualifiers = "w320dp-h500dp-xhdpi")
     fun moss320() { page(); shoot("inspector-prompt-dice-w320-moss") }
 
     @Test @Config(qualifiers = "w320dp-h500dp-xhdpi")
-    fun anima320() { counted(one, two); page("anima", budget = PromptTokens.Budget.ANIMA); shoot("inspector-prompt-dice-w320-anima") }
+    fun anima320() { counted(one, two); page("anima", budget = PromptTokens.Budget.ANIMA); shoot("inspector-prompt-dice-w320-anima"); under(ctx.getString(R.string.tag_undo)) }
 
     @Test @Config(qualifiers = "ru-w320dp-h500dp-xhdpi")
-    fun russian320() { counted(one, two); page("anima", budget = PromptTokens.Budget.ANIMA); shoot("inspector-prompt-dice-w320-ru") }
+    fun russian320() { counted(one, two); page("anima", budget = PromptTokens.Budget.ANIMA); shoot("inspector-prompt-dice-w320-ru"); under(ctx.getString(R.string.tag_undo)) }
 }

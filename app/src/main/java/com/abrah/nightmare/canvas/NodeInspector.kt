@@ -94,6 +94,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.graphics.ImageBitmap
@@ -3005,6 +3007,7 @@ internal fun NodeInspectorBody(
                 if (current != seeded.value.text) seeded.value = TextFieldValue(current, TextRange(current.length))
             }
             var proseFocused by remember(nodeId, w.name) { mutableStateOf(false) }
+            val countSpot = remember(nodeId, w.name) { CountSpot() }
             val history = remember(nodeId, w.name) { com.abrah.nightmare.PromptTags.History() }
             var historyTick by remember(nodeId, w.name) { mutableStateOf(0) }
             if (wanted) {
@@ -3036,14 +3039,17 @@ internal fun NodeInspectorBody(
                 val place = remember(nodeId, w.name) {
                     Modifier.fillMaxWidth().focusRequester(fieldFocus).onFocusChanged { proseFocused = it.isFocused }
                 }
+                val rolledIn = nodeId.takeIf { w.name == "prompt" && why == null }
+                val count = if (isProse) com.abrah.nightmare.PromptTokens.count(if (wanted) seeded.value.text else current, promptBudget) else null
+                val tight = if (why == null) countSpot.tooNarrow(w.name, count) else null
+                val countUnder = count.takeIf { tight != null && lineUnder(w, promptHint, rolledIn, current, editing = proseFocused) }
                 StudioTextField(
                     value = seeded.value,
                     onValueChange = typed,
                     readOnly = why != null,
                     enabled = why == null,
-                    label = { ProseLabel(w.name, why, if (isProse) com.abrah.nightmare.PromptTokens.count(if (wanted) seeded.value.text else current, promptBudget) else null) },
+                    label = { if (countUnder != null) ProseLabel(w.name, why, null) else ProseLabel(w.name, why, count, tight) },
                     supportingText = {
-                        val rolledIn = nodeId.takeIf { w.name == "prompt" && why == null }
                         val rollBack: (String) -> Unit = { text ->
                             history.record(seeded.value.text, System.currentTimeMillis(), coalesce = false)
                             historyTick++
@@ -3076,7 +3082,7 @@ internal fun NodeInspectorBody(
                             // ⚠ One Column: the slot is a Box, and two children would overlap.
                             Column {
                             // ⚠ Here too: a tap on the dice leaves the box being edited, and the toolbar's Undo takes one roll back at a time.
-                            RollUndo(rolledIn, current, onWrite = rollBack) {}
+                            CountLine(countUnder) { RollUndo(rolledIn, current, onWrite = rollBack) {} }
                             // ⭐ Inside a `<lora:` tag the row offers LoRAs instead of tags (GitHub #19).
                             val openLora = com.abrah.nightmare.PromptLoras.openTagAt(seeded.value.text, seeded.value.selection.start)
                             if (openLora != null) {
@@ -3104,7 +3110,7 @@ internal fun NodeInspectorBody(
                             )
                             }
                         } else {
-                            RollUndo(rolledIn, current, onWrite = rollBack) { ProseNote(w, why, promptHint) }
+                            CountLine(countUnder) { RollUndo(rolledIn, current, onWrite = rollBack) { ProseNote(w, why, promptHint) } }
                         }
                     },
                     singleLine = !isProse,
@@ -3196,7 +3202,7 @@ internal fun NodeInspectorBody(
                 }
                 // ⚠ Closer together with the dice: five stand on a 360dp phone beside Anima's token count.
                 val rolls = dice.takeIf { name == "prompt" }
-                Row(Modifier.align(Alignment.TopEnd), if (rolls == null) Arrangement.Start else Arrangement.spacedBy((-4).dp), Alignment.CenterVertically) {
+                Row(Modifier.align(Alignment.TopEnd).onGloballyPositioned { countSpot.icons = it.positionInParent().x.toInt() }, if (rolls == null) Arrangement.Start else Arrangement.spacedBy((-4).dp), Alignment.CenterVertically) {
                 ProseInfo(w, promptHint)
                 // ⚠ Keyed: what it saves over a restart must not open on another node's box.
                 androidx.compose.runtime.key(nodeId, name) {
@@ -3405,11 +3411,22 @@ internal fun PromptPrefixField(fold: PrefixFold?) {
 /** ⭐ The line under a text box: why it is locked, else its one short line. ⚠ Outside [NodeInspectorBody], as every block that can be. */
 @Composable
 private fun ProseNote(w: Widget, why: String?, promptHint: Int?) {
-    val own = promptHint?.takeIf { w.name == "prompt" }
-    val line = why ?: if (own != null && own != R.string.hint_prompt_h3) stringResource(own) else if (own != null) null else w.localizedNote()
+    val line = why ?: proseLine(w, promptHint)
     // ⚠ Not error red: a LOCKED knob is information, not a failure (`docs/UI.md` §8.5).
     if (line != null) Text(line, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
+
+@Composable
+private fun proseLine(w: Widget, promptHint: Int?): String? {
+    val own = promptHint?.takeIf { w.name == "prompt" }
+    return if (own != null && own != R.string.hint_prompt_h3) stringResource(own) else if (own != null) null else w.localizedNote()
+}
+
+/** ⭐ Whether a line stands under the box anyway, for the count ([CountLine]). ⚠ [editing]: the toolbar has the note's place, and only the dice's Undo is a line. */
+@Composable
+private fun lineUnder(w: Widget, promptHint: Int?, rolledIn: String?, current: String, editing: Boolean): Boolean =
+    w.name != com.abrah.nightmare.npu.WanParts.PART_PROMPTS &&
+        (rolledIn != null && com.abrah.nightmare.PromptPacks.undoOf(rolledIn, current) != null || !editing && proseLine(w, promptHint) != null)
 
 /** ⭐ A text box's (i), first in the row on its border: MiniMax H3's sections on a prompt that feeds it, else the box's own text. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)

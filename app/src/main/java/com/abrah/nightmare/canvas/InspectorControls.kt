@@ -2025,11 +2025,14 @@ internal const val BRUSH_MAX = 0.25f
  * bug `docs/UI.md` §7.4 records three times.
  */
 @Composable
-internal fun ProseLabel(name: String, why: String?, count: com.abrah.nightmare.PromptTokens.Count?) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+internal fun ProseLabel(name: String, why: String?, count: com.abrah.nightmare.PromptTokens.Count?, /** Null: all the room it needs. */ most: androidx.compose.ui.unit.Dp? = null) {
+    Row(if (most == null) Modifier else Modifier.widthIn(max = most), verticalAlignment = Alignment.CenterVertically) {
+        // ⚠ The name gives way, never the count.
         Text(
             if (why != null) stringResource(R.string.knob_locked, name.localizedKnobLabel())
-            else name.localizedKnobLabel()
+            else name.localizedKnobLabel(),
+            maxLines = if (most == null) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
+            modifier = if (most == null) Modifier else Modifier.weight(1f, fill = false),
         )
         if (count != null) {
             Text(
@@ -2037,6 +2040,42 @@ internal fun ProseLabel(name: String, why: String?, count: com.abrah.nightmare.P
                 color = if (count.over) MaterialTheme.colorScheme.error else Color.Unspecified,
             )
         }
+    }
+}
+
+/**
+ * ⭐ Where a prompt box's token count stands ([ProseLabel]): beside the name while name, count and the icons on the border fit, which is measured.
+ * With the dice and Translate they do not at 360 dp, and the icons lay over the count. ⇒ Then on the right of the line under the box ([CountLine]).
+ */
+internal class CountSpot {
+    /** The left end of the icons, from the box's own left; null before they are placed. */
+    var icons by mutableStateOf<Int?>(null)
+
+    /** The room from the label's start to the icons, when [name] and [count] need more than that; null when they fit. */
+    @Composable
+    fun tooNarrow(name: String, count: com.abrah.nightmare.PromptTokens.Count?): androidx.compose.ui.unit.Dp? {
+        val left = icons ?: return null
+        if (count == null) return null
+        val words = name.localizedKnobLabel()
+        val style = MaterialTheme.typography.bodySmall
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val need = remember(words, count, style, density) { listOf(words, "  ${count.label}").sumOf { measurer.measure(it, style, maxLines = 1).size.width } }
+        // 16dp: where Material starts an outlined field's label.
+        return with(density) { (left.toDp() - 16.dp).coerceAtLeast(0.dp).takeIf { it < need.toDp() } }
+    }
+}
+
+/** ⭐ [line] under a prompt box, with [count] on its right when it has no room beside the name; null leaves the line as it was. */
+@Composable
+internal fun CountLine(count: com.abrah.nightmare.PromptTokens.Count?, line: @Composable () -> Unit) {
+    if (count == null) return line()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { line() }
+        Text(
+            count.label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp),
+            color = if (count.over) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
