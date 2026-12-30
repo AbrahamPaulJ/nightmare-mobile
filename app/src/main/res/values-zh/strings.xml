@@ -731,6 +731,7 @@
     <string name="results_imported">已导入 %1$d / %2$d。没有 Nightmare、ComfyUI 或 A1111 信息的图片已跳过。</string>
     <string name="flows_import_png_none">这张图片里没有 Nightmare 流程。只有开启“把生成方式写入图片”后保存的图片才带有流程。</string>
     <string name="flows_import_not_a_flow">这不是 Nightmare 流程。如果来自 ComfyUI，请导入它保存的 PNG 图片：会读取其中的提示词和设置。</string>
+    <string name="flows_imported_rendering">已导入为 %1$s。请在渲染完成后打开。</string>
     <string name="import_too_large_for_adapter">%1$d MB 对 LoRA 或嵌入来说太大了；检查点请在“模型”中导入。</string>
     <string name="flows_import_png_foreign">已从 %1$s 图片读取：%2$s。它由 %3$s 生成；此流程使用这里选中的模型。</string>
     <string name="import_read_prompt">提示词</string>

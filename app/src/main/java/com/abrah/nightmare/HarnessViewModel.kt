@@ -1637,6 +1637,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 result.fold(
                     onSuccess = { (name, loaded) ->
                         refreshWorkflows()
+                        // ⭐ It is saved above, so a render only keeps it from opening. ⚠ The guard's refusal read as a failed
+                        // import, and a second try left a second copy.
+                        if (renderingNow) {
+                            workflowError = null
+                            say("imported \"$name\"")
+                            toast(text(R.string.flows_imported_rendering, name))
+                            return@fold
+                        }
                         // ⚠ Through the guard, so importing over unsaved work
                         // asks first exactly as opening a saved flow does.
                         guardedOpen(name) {
