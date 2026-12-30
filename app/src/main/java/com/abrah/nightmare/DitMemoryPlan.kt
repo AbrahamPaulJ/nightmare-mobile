@@ -454,7 +454,7 @@ object DitMemoryPlan {
             Family.IDEOGRAM, Family.IDEOGRAM46, Family.ZIMAGE ->
                 if (req.gpuWhole) null
                 else kreaFootprint(big, req.ditBytes.takeIf { it > 0 } ?: catalogueDitBytes(spec)).let {
-                    if (spec.family == Family.ZIMAGE) it else it.copy(rungs = it.rungs.dropLast(1) + listOf("4" to (if (big) IDEOGRAM_4_COST else IDEOGRAM12_4_COST), "2.75" to 0L))
+                    if (spec.family == Family.ZIMAGE) it else it.copy(rungs = it.rungs.filter { r -> r.first != "4" } + listOf("4" to (if (big) IDEOGRAM_4_COST else IDEOGRAM12_4_COST), "2.75" to 0L))
                 }
             // ⭐ Klein 4B (GitHub #170): measured whole, it took a 12 GB Fold from 5.4 GB free to 534 MB at 1024² and lmkd
             // closed the app; text to image only here (an edit's budget comes first, [kleinEditBudget]).
@@ -716,7 +716,7 @@ object DitMemoryPlan {
     /**
      * ⭐⭐ Both Ideograms at 4 GiB: their text encoder (Qwen3-VL 8B, 4,073 MB) just fits the budget and goes in WHOLE. Ideogram 4.6 on the 12 GB S25
      * (2026-12-31, 768²): an edit from 6.20 GB free fell to 1.90, 4.3 used; a start from 4.96 GB was at 1.48 seconds in and was stopped. At
-     * 2.75 GiB the encoder goes in pieces and took no longer: 5.89 GB free to 2.62. ⚠ Ideogram 4 has the same encoder and got the same rule, not run.
+     * 2.75 GiB the encoder goes in pieces and took no longer: 5.89 GB free to 2.62. ⚠ Ideogram 4 downloads the same encoder file and got the same rule, not run.
      */
     private const val IDEOGRAM_4_COST = 4_300_000_000L
 

@@ -349,9 +349,11 @@ class ModelCatalogTest {
         assertEquals(false, BackendProcess.streamsLikeKrea(klein9, twelve))
         // ⭐ Ideogram 4 streams the same way (the app was reaped loading it whole on the S25, 2026-10-18).
         val ideo = ModelCatalog.byId("ideogram_4_turbo")!!
-        assertEquals("4", BackendProcess.kreaBudget(ideo, twelve, 6_000_000_000L))
-        // ⚠ Budget step 2 (audit §4 item 6): 4 on a 16 GB phone with 6 GB free too (was: null, whole and unbudgeted).
-        assertEquals("4", BackendProcess.kreaBudget(ideo, sixteen, 6_000_000_000L))
+        // ⚠ 2.75 at 6 GB free since 1.6.500 (was: 4): at 4 GiB the 4,073 MB encoder goes in whole (Ideogram 4.6, S25, 2026-12-31).
+        assertEquals("2.75", BackendProcess.kreaBudget(ideo, twelve, 6_000_000_000L))
+        assertEquals("4", BackendProcess.kreaBudget(ideo, twelve, 6_300_000_000L))
+        // ⚠ Budget step 2 (audit §4 item 6): a budget on a 16 GB phone with 6 GB free too (was: null, whole and unbudgeted).
+        assertEquals("2.75", BackendProcess.kreaBudget(ideo, sixteen, 6_000_000_000L))
         // ⭐ Fibo 2.0 Edit (reaped loading its 6.3 GB whole on the S25, 2026-10-27), on EVERY RAM class since 1.6.258:
         // 4 GiB unless 8.1 GB is free (Saved #7440: whole on a 16 GB phone left 0.9 GB).
         val fibo = ModelCatalog.byId("fibo2_edit_turbo")!!
