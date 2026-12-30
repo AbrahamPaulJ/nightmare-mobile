@@ -3152,13 +3152,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val whole = if (r == null || own == null) null else enlargedFlow(own, r, named, scale, creativity.takeIf { spec.diffusion }, took["upscale"], nodeTypes)
         // ⭐ The time it took goes with it: a picture not on the canvas has no run there to borrow one from.
         // ⭐ With the prompt, seed, model and flow of the picture it was made from; [upscaleFlow] alone only where that flow cannot say it.
-        val why = (if (whole != null) keepResult(img.id, flow = whole.first, times = whole.second, original = r)
-            else keepResult(img.id, flow = upscaleFlow(ownCopy(file), spec, scale, creativity), times = took, original = r)).written()
+        val why = if (whole != null) keepResult(img.id, flow = whole.first, times = whole.second, original = r).written()
+            else withOwnCopy(file) { keepResult(img.id, flow = upscaleFlow(it, spec, scale, creativity), times = took, original = r).written() }
         return why?.let { UpscaleFail("the enlarged picture was not kept. $it", null) }
     }
 
-    /** ⭐ A copy of a picture in Results for a kept flow to name: Open flow runs after that picture is deleted. The file itself when there is no room for one. */
-    private suspend fun ownCopy(file: java.io.File): java.io.File = withContext(Dispatchers.IO) { sentCopy(file) } ?: file
+    /** ⭐ A copy of a picture in Results for a kept flow to name: Open flow runs after that picture is deleted. The file itself when there is no room for one. ⚠ [keep] says why it kept nothing, and then the copy goes. */
+    private suspend fun withOwnCopy(file: java.io.File, keep: suspend (java.io.File) -> String?): String? {
+        val copy = withContext(Dispatchers.IO) { sentCopy(file) }
+        return keep(copy ?: file).also { why -> if (why != null) copy?.delete() }
+    }
 
     // ⚠⚠ The PATH, not a `file://` URI — [MediaOutputNode.upscaleGraph].
     // ⚠ The creativity only for the upscaler that reads it: Info would name it on a picture it never touched.
@@ -3284,9 +3287,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 toast(text(R.string.face_edit_failed, why))
                 return@run
             }
-            val copy = ownCopy(file).absolutePath
-            val kept = wf.copy(graph = g.copy(nodes = g.nodes.map { n -> if (n.id == "image") n.copy(params = n.params + ("uri" to copy)) else n }))
-            if (keepResult(img.id, flow = kept, original = r).written() == null) toast(text(R.string.face_edit_kept))
+            val lost = withOwnCopy(file) { copy ->
+                val kept = wf.copy(graph = g.copy(nodes = g.nodes.map { n -> if (n.id == "image") n.copy(params = n.params + ("uri" to copy.absolutePath)) else n }))
+                keepResult(img.id, flow = kept, original = r).written()
+            }
+            if (lost == null) toast(text(R.string.face_edit_kept))
         }
         refused?.let { toast(text(R.string.upscale_not_done, it)) }
     }
@@ -3384,15 +3389,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         // ⭐ How long the render took, for its Info ("Time · UltraFix"), the decode included.
                         val ms = android.os.SystemClock.elapsedRealtime() - t0
                         // ⚠ A one-node flow naming the source, so the kept picture says where it came from.
-                        val lost = keepResult(
+                        val lost = withOwnCopy(file) { copy -> keepResult(
                             id,
                             flow = com.abrah.nightmare.canvas.Workflow(
-                                Graph(listOf(Node(ULTRAFIX_NODE, "core.image", params = mapOf("uri" to ownCopy(file).absolutePath)))),
+                                Graph(listOf(Node(ULTRAFIX_NODE, "core.image", params = mapOf("uri" to copy.absolutePath)))),
                                 emptyMap(),
                             ),
                             times = mapOf(ULTRAFIX_NODE to ms, TOTAL_MS_KEY to ms),
                             original = r,
-                        ).written()
+                        ).written() }
                         if (lost == null) toast(text(R.string.ultrafix_kept))
                     }
                 }
@@ -11157,18 +11162,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * a comma), a seed written, which LOCKS it (a non-zero seed is a locked one), a picture into an
      * image node or a new one. Then the canvas, with the changed nodes selected (the user's call).
      */
-    fun applyTransfer(picks: Map<com.abrah.nightmare.ui.TransferItem, String>, append: Boolean) {
+    fun applyTransfer(picks: Map<com.abrah.nightmare.ui.TransferItem, String>, append: Boolean, copied: Boolean = false) {
         pendingTransfer = null
         if (picks.isEmpty()) return
         // ⭐ A copy, as Send to a flow makes ([offerSend]): the node named the file in Results, and deleting that picture emptied it.
-        val theirs = picks.keys.filterIsInstance<com.abrah.nightmare.ui.TransferItem.Picture>()
-            .filter { java.io.File(it.path).parentFile?.name != com.abrah.nightmare.PickedFiles.SENT }
+        // ⚠ No room for one: the file itself, so the picture, prompt and seed still come.
+        val theirs = if (copied) emptyList() else picks.keys.filterIsInstance<com.abrah.nightmare.ui.TransferItem.Picture>()
         if (theirs.isNotEmpty()) {
             viewModelScope.launch(Dispatchers.IO) {
-                val copies = theirs.associateWith { sentCopy(java.io.File(it.path)) }
+                val copies = theirs.associateWith { p -> java.io.File(p.path).let { f -> sentCopy(f) ?: f.takeIf { it.isFile } } }
                 withContext(Dispatchers.Main) {
                     if (copies.values.any { it == null }) toast(text(R.string.run_picture_unreadable))
-                    else applyTransfer(picks.mapKeys { (item, _) -> copies[item]?.let { com.abrah.nightmare.ui.TransferItem.Picture(it.path) } ?: item }, append)
+                    else applyTransfer(picks.mapKeys { (item, _) -> copies[item]?.let { com.abrah.nightmare.ui.TransferItem.Picture(it.path) } ?: item }, append, copied = true)
                 }
             }.heldAway()
             return

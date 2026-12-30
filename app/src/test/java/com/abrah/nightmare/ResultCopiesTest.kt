@@ -273,4 +273,36 @@ class ResultCopiesTest {
         assertTrue(MediaOutputNode.autoUpscales(g.byId.getValue(a.id)))
         assertEquals("the other as it was", two.graph.byId["other"], g.byId["other"])
     }
+
+    /** ⚠ A phone with no room for a copy: the picture, prompt and seed still come. */
+    @Test
+    fun usingAPictureWorksWithoutRoomForACopy() {
+        val sent = File(app.filesDir, "sent").apply { deleteRecursively(); writeText("full") }
+        try {
+            val r = store.keep(bitmap(), "img_full", flow(), NODE_TYPES, "1", "m", "a cat")
+            val path = store.imageFile(r.id).absolutePath
+            val w = flow()
+            vm.updateCanvas(vm.canvas.copy(workflow = w))
+            val typed = w.graph.nodes.first { it.type == "core.prompt" }.id
+            vm.applyTransfer(mapOf(com.abrah.nightmare.ui.TransferItem.Picture(path) to com.abrah.nightmare.ui.NEW_IMAGE_NODE, com.abrah.nightmare.ui.TransferItem.Prompt("a red fox") to typed), append = false)
+            until { vm.canvas.workflow.graph.nodes.any { it.params["uri"] == path } }
+            assertEquals(path, vm.canvas.workflow.graph.nodes.first { it.type == "core.image" }.params["uri"])
+            assertEquals("a red fox", vm.canvas.workflow.graph.byId.getValue(typed).params["prompt"])
+        } finally { sent.delete() }
+    }
+
+    /** ⚠ On a full phone the copy made for a picture that then was not kept took the room of the next. */
+    @Test
+    fun aPictureThatWasNotKeptLeavesNoCopy() {
+        val out = defaultWorkflow().graph.nodes.first { it.type == MediaOutputNode.name }.id
+        val four = defaultWorkflow().let { w -> w.copy(graph = w.graph.withParams(out, mapOf(MediaOutputNode.UPSCALE to "true", MediaOutputNode.SCALE to "4x"))) }
+        val r = store.keep(bitmap(), "img_lost", four, NODE_TYPES, "6", "m", "a cat")
+        vm.enlargeOpens = { true }
+        vm.enlargeRuns = { _, _ -> GraphRun(emptyList(), mapOf("upscale" to Value.Image("gone from memory", 64, 32)), 10) }
+        org.robolectric.shadows.ShadowToast.reset()
+        vm.upscaleResult(r.id, UpscalerCatalog.ALL.first().id, 2)
+        until { !vm.busy && org.robolectric.shadows.ShadowToast.shownToastCount() > 1 }
+        assertFalse(org.robolectric.shadows.ShadowToast.showedToast(app.getString(R.string.upscale_kept)))
+        assertEquals(emptyList<File>(), File(app.filesDir, "sent").listFiles().orEmpty().toList())
+    }
 }
