@@ -1,0 +1,100 @@
+diff --git a/src/model/diffusion/ideogram4.hpp b/src/model/diffusion/ideogram4.hpp
+index a7538d9..485ef26 100644
+--- a/src/model/diffusion/ideogram4.hpp
++++ b/src/model/diffusion/ideogram4.hpp
+@@ -5,6 +5,7 @@
+ #include <cinttypes>
+ #include <cmath>
+ #include <cstdlib>
++#include <cstring>
+ #include <memory>
+ #include <string>
+ #include <utility>
+@@ -548,7 +549,8 @@ namespace Ideogram4 {
+                              ggml_tensor* pe,
+                              ggml_tensor* image_indicator_ids,
+                              ggml_tensor* reference_tokens        = nullptr,
+-                             ggml_tensor* reference_indicator_ids = nullptr) {
++                             ggml_tensor* reference_indicator_ids = nullptr,
++                             const std::string& text_key          = "") {
+             int64_t W = x->ne[0];
+             int64_t H = x->ne[1];
+             int64_t N = x->ne[3];
+@@ -571,10 +573,21 @@ namespace Ideogram4 {
+                 if (ggml_n_dims(context) < 3) {
+                     context = ggml_reshape_3d(ctx->ggml_ctx, context, context->ne[0], context->ne[1], 1);
+                 }
+-                context     = interleave_hidden_state_layers(ctx->ggml_ctx, context);
+                 context_len = context->ne[1];
+-                auto txt    = llm_cond_norm->forward(ctx, context);
+-                txt         = llm_cond_proj->forward(ctx, txt);
++                // nightmare (dit/318): the prompt's 13 encoder layers through one 53248-wide layer read neither the timestep nor the picture, and ran on the CPU
++                // at every step (4.6 s of 11 on the S25 for a BF16 file). Kept for the run's later steps, as Krea 2's (dit/153). The references come after it.
++                ggml_tensor* txt = text_key.empty() ? nullptr : ctx->load_cache_tensor(text_key);
++                if (txt == nullptr) {
++                    context = interleave_hidden_state_layers(ctx->ggml_ctx, context);
++                    txt     = llm_cond_norm->forward(ctx, context);
++                    txt     = llm_cond_proj->forward(ctx, txt);
++                    if (!text_key.empty()) {
++                        LOG_DEBUG("%s: the prompt's %d tokens projected", text_key.c_str(), static_cast<int>(context_len));
++                        ctx->persist_cache_tensor(text_key, txt);
++                    }
++                } else {
++                    LOG_DEBUG("%s: taken from the step before", text_key.c_str());
++                }
+                 if (reference_tokens != nullptr) {
+                     auto ref_latent_proj = std::dynamic_pointer_cast<Linear>(blocks["ref_latent_proj"]);
+                     txt                  = ggml_concat(ctx->ggml_ctx, txt, ref_latent_proj->forward(ctx, reference_tokens), 1);
+@@ -631,6 +644,8 @@ namespace Ideogram4 {
+         std::vector<int32_t> reference_indicator_vec;
+         std::vector<float> reference_vec;
+         std::vector<float> timestep_vec;
++        std::weak_ptr<WeightAdapter> text_adapter;  // dit/318: the LoRAs the kept text was made with
++        uint64_t text_adapter_changes = 0;
+ 
+         Ideogram4Runner(ggml_backend_t backend,
+                         const String2TensorStorage& tensor_storage_map      = {},
+@@ -667,6 +682,33 @@ namespace Ideogram4 {
+             }
+         }
+ 
++        // nightmare (dit/318): what the projected text depends on: which of the two models, its LoRAs, and the prompt's embedding, shape and bytes. The runner
++        // drops the cache where a run starts and ends: that alone covers LoRAs written into the weights. NM_IDEOGRAM_TEXT_CACHE=0: every step, as before.
++        std::string text_key(const sd::Tensor<float>& context, bool uncond) {
++            static const bool enabled = [] { const char* e = getenv("NM_IDEOGRAM_TEXT_CACHE"); return e == nullptr || strcmp(e, "0") != 0; }();
++            if (!enabled || context.empty()) {
++                return "";
++            }
++            // a weak_ptr keeps the control block, so another set of LoRAs is never taken for the last one; it does not keep the LoRAs
++            if (text_adapter.owner_before(weight_adapter) || weight_adapter.owner_before(text_adapter)) {
++                text_adapter = weight_adapter;
++                ++text_adapter_changes;
++            }
++            uint64_t a = 1469598103934665603ull;
++            uint64_t b = 1099511628211ull;
++            for (auto d : context.shape()) {
++                a = (a ^ static_cast<uint64_t>(d)) * 1099511628211ull;
++            }
++            const float* data = context.data();
++            for (int64_t i = 0; i < context.numel(); ++i) {
++                uint32_t v;
++                memcpy(&v, data + i, sizeof(v));
++                a = (a ^ v) * 1099511628211ull;
++                b = (b + v) * 6364136223846793005ull + (b >> 29);
++            }
++            return "ideogram4.text." + std::string(uncond ? "u." : "c.") + std::to_string(text_adapter_changes) + "." + std::to_string(a) + "." + std::to_string(b);
++        }
++
+         ggml_cgraph* build_graph(const sd::Tensor<float>& x_tensor,
+                                  const sd::Tensor<float>& timesteps_tensor,
+                                  const sd::Tensor<float>& context_tensor,
+@@ -740,7 +782,8 @@ namespace Ideogram4 {
+                 set_backend_tensor_data(reference_indicator, reference_indicator_vec.data());
+             }
+ 
+-            ggml_tensor* out = active_model.forward(&runner_ctx, x, timesteps, context, pe, indicator, reference_tokens, reference_indicator);
++            ggml_tensor* out = active_model.forward(&runner_ctx, x, timesteps, context, pe, indicator, reference_tokens, reference_indicator,
++                                                    text_key(context_tensor, use_uncond_model));
+             ggml_build_forward_expand(gf, out);
+             return gf;
+         }

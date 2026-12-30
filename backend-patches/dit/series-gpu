@@ -1,4 +1,4 @@
-# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; release dit-engine-abi112-next11-gpu; CI runs 52361771724 and 52361777965, commit 7fb01603, branch engine-next-11). As series, with ggml's OpenCL backend:
+# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; release dit-engine-abi112-next16-gpu; CI runs 52838404084 and 52838410894, commit 71a5b505, branch engine-ideogram-text-once). As series, with ggml's OpenCL backend:
 #   gh workflow run dit-engine.yml --ref engine-next-11 -f opencl=true -f patch="$(grep -v '^#' backend-patches/dit/series-gpu | tr '\n' ' ')"
 # and for the v82 one also -f cmake_args="-DCMAKE_C_FLAGS=-march=armv8.2-a+fp16+dotprod -DCMAKE_CXX_FLAGS=-march=armv8.2-a+fp16+dotprod".
 # It has its own 067, 080, 081, 085 and no 098, 101, 105, 106 (tests/gpu-list/omitted.txt says why, and check.sh there fails on a patch left out unsaid). 115 and one of 119 are -gpu copies: the same change, other context;
@@ -8,6 +8,9 @@
 # pictures) is left out of both lists here; `engine-pin-audit230` has it. Tests: dit-host-tests.yml, on a branch named *-gpu.
 # 291 to 293 are left out of this list: the DSP libraries come from series, and 293 is the NPU engine's alone (tests/gpu-list/omitted.txt).
 # 310 and 310b are in it without 301: an enlargement runs on the NPU here too, once one model is set to the GPU. 311 is DSP only.
+# 316 (engine only): Ideogram 4.6, text to image and edits (upstream #2565). Test: tests/316-ideogram-46, dit-ideogram-46.yml, against upstream's own engine.
+# 317 (engine only): NM_IDEOGRAM_FUSED=1 builds Ideogram 4 and 4.6 from the fused ops: q, k, v from slices of one weight with its LoRAs, SwiGLU after the two products, modulate, gated residual. Unset: the old graph. Test: tests/317-ideogram-fused.
+# 318 (engine only): Ideogram 4 and 4.6 project the prompt's 53248-wide text once a run, not once a step, as Krea 2 (153). NM_IDEOGRAM_TEXT_CACHE=0: every step. Test: tests/318-ideogram-text-once.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -215,3 +218,6 @@ backend-patches/dit/300b-finish-now.patch
 backend-patches/dit/302-hexagon-conv3d-int8.ggml.patch
 backend-patches/dit/310-kandinsky-imagesr.sdcpp.patch
 backend-patches/dit/310b-kandinsky-imagesr.patch
+backend-patches/dit/316-ideogram-46.sdcpp.patch
+backend-patches/dit/317-ideogram-fused.sdcpp.patch
+backend-patches/dit/318-ideogram-text-once.sdcpp.patch

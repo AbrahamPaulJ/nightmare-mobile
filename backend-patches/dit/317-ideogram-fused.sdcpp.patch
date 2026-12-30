@@ -1,0 +1,140 @@
+diff --git a/src/model/diffusion/ideogram4.hpp b/src/model/diffusion/ideogram4.hpp
+index 6317481..a7538d9 100644
+--- a/src/model/diffusion/ideogram4.hpp
++++ b/src/model/diffusion/ideogram4.hpp
+@@ -152,6 +152,31 @@ namespace Ideogram4 {
+         return ggml_add(ctx, x, ggml_mul(ctx, x, scale));
+     }
+ 
++    // nightmare (dit/317): NM_IDEOGRAM_FUSED=1 builds the blocks from the engine's fused ops, as Z-Image's (dit/164) and Fibo's (dit/286); unset, separate ops
++    // as before. Each op falls back by itself where the backend does not take it.
++    inline bool fused_enabled() {
++        static const bool on = [] { const char* e = getenv("NM_IDEOGRAM_FUSED"); return e != nullptr && strcmp(e, "1") == 0; }();
++        return on;
++    }
++
++    __STATIC_INLINE__ ggml_tensor* if_supported(GGMLRunnerContext* ctx, ggml_tensor* op) {
++        return ctx->backend != nullptr && ggml_backend_supports_op(ctx->backend, op) ? op : nullptr;
++    }
++
++    // [zero_shift]: null builds the separate ops. ggml_modulate wants a shift and Ideogram has none.
++    __STATIC_INLINE__ ggml_tensor* modulate(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* scale, ggml_tensor* zero_shift) {
++        ggml_tensor* out = nullptr;
++        if (zero_shift != nullptr) {
++            out = if_supported(ctx, ggml_modulate(ctx->ggml_ctx, x, to_token_modulation(ctx->ggml_ctx, scale), zero_shift, x->ne[1], nullptr, nullptr));
++        }
++        return out != nullptr ? out : modulate(ctx->ggml_ctx, x, scale);
++    }
++
++    __STATIC_INLINE__ ggml_tensor* gated_residual(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* branch, ggml_tensor* gate) {
++        ggml_tensor* out = fused_enabled() ? if_supported(ctx, ggml_gated_residual(ctx->ggml_ctx, x, branch, gate, x->ne[1], nullptr)) : nullptr;
++        return out != nullptr ? out : ggml_add(ctx->ggml_ctx, x, ggml_mul(ctx->ggml_ctx, branch, gate));
++    }
++
+     __STATIC_INLINE__ ggml_tensor* patchify(ggml_context* ctx, ggml_tensor* x, const Ideogram4Config& config) {
+         // x: [N, 128, H, W] with channel order [ae, ph, pw].
+         // return: [N, H*W, 128] with token channel order [ph, pw, ae].
+@@ -307,6 +332,31 @@ namespace Ideogram4 {
+             blocks["o"]      = make_linear(hidden_size, hidden_size, false);
+         }
+ 
++        // nightmare (dit/317): q, k and v straight from slices of the one weight, with its LoRAs, in flash attention's layout: q and k normed and rotated on
++        // their split halves (ggml_mul_mat_ex_heads' own order), V / 128 as below. nullptr where the backend does not take one of them.
++        ggml_tensor* attend_fused(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* pe) {
++            if (!fused_enabled() || !ctx->flash_attn_enabled || ctx->backend == nullptr || pe == nullptr || pe->type != GGML_TYPE_F32 || !ggml_is_contiguous(pe)) {
++                return nullptr;
++            }
++            constexpr float v_scale = 1.f / 128.f;
++            auto qkv                = std::dynamic_pointer_cast<Linear>(blocks["qkv"]);
++            auto heads_of           = [&](int part, const char* norm_name, ggml_type type) {
++                auto norm = norm_name ? std::dynamic_pointer_cast<RMSNorm>(blocks[norm_name]) : nullptr;
++                return qkv->forward_heads_rows(ctx, x, part * hidden_size, hidden_size, head_dim, norm ? norm->rope_weight(ctx) : nullptr, norm ? pe : nullptr,
++                                               norm ? norm->epsilon() : 0.f, type, norm ? 1.f : v_scale, true);
++            };
++            ggml_tensor* q   = heads_of(0, "norm_q", GGML_TYPE_F32);
++            ggml_tensor* k   = q ? heads_of(1, "norm_k", GGML_TYPE_F16) : nullptr;
++            ggml_tensor* v   = k ? heads_of(2, nullptr, GGML_TYPE_F16) : nullptr;
++            ggml_tensor* out = v ? if_supported(ctx, ggml_flash_attn_ext(ctx->ggml_ctx, q, k, v, nullptr, 1.f / sqrtf((float)head_dim), 0, 0)) : nullptr;
++            if (out == nullptr) {
++                return nullptr;
++            }
++            ggml_flash_attn_ext_set_prec(out, GGML_PREC_F32);
++            out = ggml_ext_scale(ctx->ggml_ctx, out, 1.f / v_scale);
++            return ggml_reshape_3d(ctx->ggml_ctx, out, hidden_size, x->ne[1], 1);
++        }
++
+         ggml_tensor* forward(GGMLRunnerContext* ctx,
+                              ggml_tensor* x,
+                              ggml_tensor* pe,
+@@ -319,6 +369,12 @@ namespace Ideogram4 {
+             auto norm_k   = std::dynamic_pointer_cast<Ideogram4QKNorm>(blocks["norm_k"]);
+             auto out_proj = std::dynamic_pointer_cast<Linear>(blocks["o"]);
+ 
++            if (mask == nullptr && N == 1) {
++                if (ggml_tensor* y = attend_fused(ctx, x, pe)) {
++                    return out_proj->forward(ctx, y);
++                }
++            }
++
+             auto qkv     = qkv_proj->forward(ctx, x);
+             auto qkv_vec = split_qkv(ctx->ggml_ctx, qkv);
+             auto q       = ggml_reshape_4d(ctx->ggml_ctx, qkv_vec[0], head_dim, num_heads, n_token, N);
+@@ -355,10 +411,12 @@ namespace Ideogram4 {
+             auto w2 = std::dynamic_pointer_cast<Linear>(blocks["w2"]);
+             auto w3 = std::dynamic_pointer_cast<Linear>(blocks["w3"]);
+ 
+-            auto x1 = ggml_silu(ctx->ggml_ctx, w1->forward(ctx, x));
++            auto x1 = w1->forward(ctx, x);
+             auto x3 = w3->forward(ctx, x);
+-            x       = ggml_mul(ctx->ggml_ctx, x1, x3);
+-            x       = w2->forward(ctx, x);
++            // nightmare (dit/317): one op after the two products. Not dit/154's, which makes the products too and takes no LoRA.
++            ggml_tensor* h = fused_enabled() ? if_supported(ctx, ggml_swiglu_split(ctx->ggml_ctx, x1, x3)) : nullptr;
++            x              = h != nullptr ? h : ggml_mul(ctx->ggml_ctx, ggml_silu(ctx->ggml_ctx, x1), x3);
++            x              = w2->forward(ctx, x);
+             return x;
+         }
+     };
+@@ -379,7 +437,8 @@ namespace Ideogram4 {
+                              ggml_tensor* x,
+                              ggml_tensor* pe,
+                              ggml_tensor* adaln_input,
+-                             ggml_tensor* mask = nullptr) {
++                             ggml_tensor* mask       = nullptr,
++                             ggml_tensor* zero_shift = nullptr) {
+             auto attention        = std::dynamic_pointer_cast<Ideogram4Attention>(blocks["attention"]);
+             auto feed_forward     = std::dynamic_pointer_cast<Ideogram4MLP>(blocks["feed_forward"]);
+             auto attention_norm1  = std::dynamic_pointer_cast<RMSNorm>(blocks["attention_norm1"]);
+@@ -396,16 +455,16 @@ namespace Ideogram4 {
+             auto gate_mlp  = to_token_modulation(ctx->ggml_ctx, ggml_tanh(ctx->ggml_ctx, mods[3]));
+ 
+             auto attn_out = attention_norm1->forward(ctx, x);
+-            attn_out      = modulate(ctx->ggml_ctx, attn_out, scale_msa);
++            attn_out      = modulate(ctx, attn_out, scale_msa, zero_shift);
+             attn_out      = attention->forward(ctx, attn_out, pe, mask);
+             attn_out      = attention_norm2->forward(ctx, attn_out);
+-            x             = ggml_add(ctx->ggml_ctx, x, ggml_mul(ctx->ggml_ctx, attn_out, gate_msa));
++            x             = gated_residual(ctx, x, attn_out, gate_msa);
+ 
+             auto ffn_out = ffn_norm1->forward(ctx, x);
+-            ffn_out      = modulate(ctx->ggml_ctx, ffn_out, scale_mlp);
++            ffn_out      = modulate(ctx, ffn_out, scale_mlp, zero_shift);
+             ffn_out      = feed_forward->forward(ctx, ffn_out);
+             ffn_out      = ffn_norm2->forward(ctx, ffn_out);
+-            x            = ggml_add(ctx->ggml_ctx, x, ggml_mul(ctx->ggml_ctx, ffn_out, gate_mlp));
++            x            = gated_residual(ctx, x, ffn_out, gate_mlp);
+ 
+             return x;
+         }
+@@ -534,9 +593,10 @@ namespace Ideogram4 {
+             auto t_cond      = t_embedding->forward(ctx, timestep, config.references);
+             auto adaln_input = ggml_silu(ctx->ggml_ctx, adaln_proj->forward(ctx, t_cond));
+ 
++            auto zero_shift = fused_enabled() ? ggml_ext_zeros(ctx->ggml_ctx, config.emb_dim, 1, 1, 1) : nullptr;  // dit/317
+             for (int i = 0; i < config.num_layers; ++i) {
+                 auto block = std::dynamic_pointer_cast<Ideogram4TransformerBlock>(blocks["layers." + std::to_string(i)]);
+-                h          = block->forward(ctx, h, pe, adaln_input, nullptr);
++                h          = block->forward(ctx, h, pe, adaln_input, nullptr, zero_shift);
+                 sd::ggml_graph_cut::mark_graph_cut(h, "ideogram4.layers." + std::to_string(i), "hidden");
+             }
+ 
