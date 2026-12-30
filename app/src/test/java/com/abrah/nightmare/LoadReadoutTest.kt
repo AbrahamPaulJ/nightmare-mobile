@@ -28,8 +28,25 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class LoadReadoutTest {
-    /** ⚠ [aRunIsNeverIdle] leaves its run under way, and nobody turns its main thread any more: the lock would stay held for later classes. */
-    @org.junit.After fun giveTheLockBack() {
+    private val made = mutableListOf<HarnessViewModel>()
+
+    private fun viewModel() = HarnessViewModel(app).also { made += it }
+
+    /**
+     * ⚠ A run started here is ended here, its main thread turned until it is over: left inside a launch it kept
+     * `VisionDescriber.whileLaunching` counting, and every question of [com.abrah.nightmare.agent.PhoneChatTest] behind it in the same
+     * process waited for that launch (12 red, 2026-12-30). Then what a run holds, for a test that failed on the way.
+     */
+    @org.junit.After fun endTheRuns() {
+        for (vm in made) {
+            vm.cancelRun()
+            val until = System.currentTimeMillis() + 20_000
+            while (vm.busy && System.currentTimeMillis() < until) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                Thread.sleep(5)
+            }
+            assertTrue("the run never ended", !vm.busy)
+        }
         RunLock.release(BackendIdle.CANVAS)
         // ⚠ Its use of the backend and its wake lock too, or a later class sees a run going.
         BackendIdle.resetForTest()
@@ -70,7 +87,7 @@ class LoadReadoutTest {
      */
     @Test
     fun theReadoutNamesWhatTheGraphWillLoad() {
-        val vm = HarnessViewModel(app)
+        val vm = viewModel()
         vm.openWorkflow(graphOn("qteamix"))
         vm.refreshLoad()
         assertEquals(listOf("QteaMix"), vm.load?.graphModels)
@@ -88,7 +105,7 @@ class LoadReadoutTest {
      */
     @Test
     fun aGraphNamingTwoCheckpointsReportsBoth() {
-        val vm = HarnessViewModel(app)
+        val vm = viewModel()
         val two = Workflow(
             Graph(
                 graphOn("qteamix").graph.nodes + Node(
@@ -111,7 +128,7 @@ class LoadReadoutTest {
      */
     @Test
     fun aGraphWithNoSamplerFallsBackToTheSelectedModel() {
-        val vm = HarnessViewModel(app)
+        val vm = viewModel()
         vm.openWorkflow(
             Workflow(
                 Graph(listOf(Node("photo", "core.image", mapOf("uri" to "")))),
@@ -133,7 +150,7 @@ class LoadReadoutTest {
      */
     @Test
     fun aRunIsNeverIdle() {
-        val vm = HarnessViewModel(app)
+        val vm = viewModel()
         // ⚠ A flow that needs NO checkpoint: since 2026-09-17 a Run naming one
         // that is not installed stops at the download popup before it starts
         // (`HarnessViewModel.modelsPresentOrAsk`), and nothing is installed here.
@@ -165,7 +182,7 @@ class LoadReadoutTest {
      */
     @Test
     fun aMissingCheckpointAsksToDownloadIt() {
-        val vm = HarnessViewModel(app)
+        val vm = viewModel()
         vm.openWorkflow(graphOn("qteamix"))
         vm.runCanvas()
         started(vm)
@@ -190,7 +207,7 @@ class LoadReadoutTest {
             assertTrue(ModelCatalog.WAN22.installed(app))
             DeviceProbe.hmxI8BadForTest(true)
             assertTrue(ModelCatalog.WAN22.installed(app))
-            val vm = HarnessViewModel(app)
+            val vm = viewModel()
             vm.openWorkflow(com.abrah.nightmare.canvas.RECIPES.first { it.id == com.abrah.nightmare.canvas.T2V }.build())
             vm.runCanvas()
             started(vm)
@@ -232,7 +249,7 @@ class LoadReadoutTest {
     fun aTappedMaskAsksForTheSegmenter() = aTappedMaskAsksForTheSegmenter {}
 
     private fun aTappedMaskAsksForTheSegmenter(then: (HarnessViewModel) -> Unit) {
-        val vm = HarnessViewModel(app)
+        val vm = viewModel()
         val inpaint = com.abrah.nightmare.SdSampler.ALL.first { it.inpaint }
         // ⚠⚠ The CHECKPOINT check runs before the segmenter one, so without a
         // model on disk this stops at "which model" and never reaches the
@@ -286,7 +303,7 @@ class LoadReadoutTest {
     /** ⚠ …and an inpaint node with the checkbox ON but no taps does NOT. */
     @Test
     fun tickingTapToSelectDoesNotDemandTheModel() {
-        val vm = HarnessViewModel(app)
+        val vm = viewModel()
         installCheckpointsFor(com.abrah.nightmare.canvas.inpaintWorkflow())
         val w = com.abrah.nightmare.canvas.inpaintWorkflow()
         vm.openWorkflow(w)

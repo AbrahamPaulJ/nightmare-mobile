@@ -181,12 +181,17 @@ class MusicEngineDownloadTest {
     /** ⭐ A song made before plays without an engine, so each route looks for it first and asks for the engine after. */
     @Test fun aKeptSongIsLookedForBeforeTheEngineIsAskedFor() {
         val src = File("src/main/java/com/abrah/nightmare/music/MusicNode.kt").readText()
-        for ((from, kept) in listOf("suspend fun renderSong(" to "MusicLog.KEPT", "suspend fun renderFlash(" to "MusicLog.KEPT", "suspend fun renderYue(" to "MusicLog.KEPT", "suspend fun transcribe(" to "transcribed before")) {
+        for ((from, kept) in listOf("suspend fun renderSong(" to "keptSong(context, r, key, out", "suspend fun renderFlash(" to "keptSong(context, r, key, out", "suspend fun renderYue(" to "keptSong(context, r, key, out", "suspend fun transcribe(" to "transcribed before")) {
             val at = src.indexOf(from)
             assertTrue(from, at > 0)
             val engine = src.indexOf("needEngine(context", at)
             assertTrue("$from looks for the kept one first", src.indexOf(kept, at) in at until engine)
             assertTrue("$from asks before it starts the engine", engine < src.indexOf("runEngine(", at))
         }
+        // ⚠ The three say so through one function, which starts nothing itself.
+        val kept = src.indexOf("suspend fun keptSong(")
+        val body = src.substring(kept, src.indexOf("\n    }", kept))
+        assertTrue("it says the song was kept", "say(MusicLog.KEPT)" in body)
+        assertTrue("it needs no engine", "needEngine(" !in body && "runEngine(" !in body)
     }
 }
