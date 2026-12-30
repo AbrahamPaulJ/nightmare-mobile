@@ -101,7 +101,7 @@ class SidewaysTest {
             ResultViewer(
                 items = List(pages) { Result(id = "r$it", savedAt = 0L, seed = "893515264", model = "m", prompt = "p", width = w, height = h) },
                 startIndex = pages / 2, imageFor = { pics[it.drop(1).toInt()] }, detailsFor = { emptyList() }, onDismiss = { closed++ }, onOpenFlow = {}, onDelete = {},
-                onToggleFavourite = {}, onSendTo = {}, onUpscale = { _, _, _, _ -> }, onEditFace = { _, _ -> },
+                onToggleFavourite = {}, onSendTo = {}, onUpscale = { _, _, _, _ -> }, onEditFace = { _, _ -> true },
             )
         }
     }

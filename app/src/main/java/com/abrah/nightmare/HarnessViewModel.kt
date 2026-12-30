@@ -3252,17 +3252,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * ⭐ **Edit face** on a kept picture (Results, both rows): the "Edit a face" flow on its file, kept as a new result
      * ([upscaleResult]'s shape). ⚠ Every way out TOASTS: Results does not show the run log.
+     * False: refused for now, and the editor stays open with its sliders.
      */
-    fun faceEditResult(r: com.abrah.nightmare.canvas.Result, params: Map<String, String>) {
+    fun faceEditResult(r: com.abrah.nightmare.canvas.Result, params: Map<String, String>): Boolean {
         val ctx = getApplication<Application>()
         if (!com.abrah.nightmare.portrait.LivePortrait.isInstalled(ctx)) {
             missingModel = toolMissing(com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT)
-            return
+            return true
         }
         val file = results.imageFile(r.id)
         if (!file.isFile) {
             toast(text(R.string.upscale_picture_gone))
-            return
+            return true
         }
         val base = com.abrah.nightmare.canvas.faceEditWorkflow()
         // ⚠⚠ The PATH, not a `file://` URI ([LoadImageNode] reads a non-content uri as a path).
@@ -3288,7 +3289,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val kept = wf.copy(graph = g.copy(nodes = g.nodes.map { n -> if (n.id == "image") n.copy(params = n.params + ("uri" to copy)) else n }))
             if (keepResult(img.id, flow = kept, original = r).written() == null) toast(text(R.string.face_edit_kept))
         }
-        refused?.let { toast(text(R.string.upscale_not_done, it)) }
+        refused?.let { toast(text(R.string.not_done, it)) }
+        return refused == null
     }
 
     /** ⭐ The model that drew [r]: its sampler's in the stored flow, else the one of the name kept with it. ⚠ [Result.model] is a LABEL, no id. */
@@ -3395,7 +3397,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 upscalingResult = null
             }
         }
-        refused?.let { toast(text(R.string.upscale_not_done, it)) }
+        refused?.let { toast(text(R.string.not_done, it)) }
     }
 
     /**

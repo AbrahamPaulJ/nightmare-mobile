@@ -193,7 +193,7 @@ fun ResultsScreen(
     /** ⭐ UltraFix ([com.abrah.nightmare.UltraFix]) from the same chooser; null hides it. */
     onUltraFix: ((Result, com.abrah.nightmare.UltraFix.Params) -> Unit)? = null,
     /** ⭐ Edit face on a kept picture ([com.abrah.nightmare.canvas.FaceEditSheet]), after Upscale in both rows. */
-    onEditFace: ((Result, Map<String, String>) -> Unit)? = null,
+    onEditFace: ((Result, Map<String, String>) -> Boolean)? = null,
     /** ⭐ Saved #8051: true when it asked for the face model (the download popup) instead ([com.abrah.nightmare.HarnessViewModel.askFaceModel]). */
     onEditFaceAsk: ((Result) -> Boolean)? = null,
     upscalers: List<UpscalerRow> = emptyList(),
@@ -878,7 +878,7 @@ fun ResultViewer(
     onToast: (String) -> Unit = {},
     onUltraFix: ((Result, com.abrah.nightmare.UltraFix.Params) -> Unit)? = null,
     /** ⭐ Edit face on a kept picture ([com.abrah.nightmare.canvas.FaceEditSheet]), after Upscale in both rows. */
-    onEditFace: ((Result, Map<String, String>) -> Unit)? = null,
+    onEditFace: ((Result, Map<String, String>) -> Boolean)? = null,
     /** ⭐ Saved #8051: true when it asked for the face model (the download popup) instead ([com.abrah.nightmare.HarnessViewModel.askFaceModel]). */
     onEditFaceAsk: ((Result) -> Boolean)? = null,
 ) {
@@ -1889,7 +1889,7 @@ private fun UltraFixFor(r: Result, onUltraFix: ((Result, com.abrah.nightmare.Ult
 internal fun FaceEditFor(
     r: Result,
     imageFor: (String) -> ImageBitmap?,
-    onEditFace: ((Result, Map<String, String>) -> Unit)?,
+    onEditFace: ((Result, Map<String, String>) -> Boolean)?,
     onToast: (String) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -1902,7 +1902,8 @@ internal fun FaceEditFor(
     com.abrah.nightmare.canvas.FaceEditSheet(
         source = src,
         start = emptyMap(),
-        onDone = { values -> onClose(); onEditFace(r, values) },
+        // ⚠ Open until it was taken: refused while a run or a download goes, it stays with its sliders.
+        onDone = { values -> if (onEditFace(r, values)) onClose() },
         onCancel = onClose,
     )
 }

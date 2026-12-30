@@ -978,6 +978,7 @@
     <string name="info_length_frames">%1$s s, %2$d frames at %3$d fps</string>
     <string name="info_length_seconds">%1$s s</string>
     <string name="upscale_not_done">Not upscaled: %1$s</string>
+    <string name="not_done">Not done: %1$s</string>
     <string name="upscale_output_checkbox">Upscaling is a checkbox on the output node</string>
     <string name="upscale_already_running">Already upscaling with %1$s</string>
     <string name="upscale_pictures_only">Upscale works on pictures, not clips</string>

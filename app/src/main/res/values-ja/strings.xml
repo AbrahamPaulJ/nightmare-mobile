@@ -960,6 +960,7 @@
 <string name="info_length_frames">%1$s 秒、%2$d フレーム、%3$d fps</string>
 <string name="info_length_seconds">%1$s 秒</string>
 <string name="upscale_not_done">アップスケールされませんでした：%1$s</string>
+<string name="not_done">実行されませんでした：%1$s</string>
 <string name="upscale_output_checkbox">アップスケールは出力ノードのチェックボックスです</string>
 <string name="upscale_already_running">すでに %1$s でアップスケール中です</string>
 <string name="upscale_pictures_only">アップスケールは画像に使えます。クリップには使えません</string>
