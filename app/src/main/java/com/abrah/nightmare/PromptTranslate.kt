@@ -58,20 +58,24 @@ object PromptTranslate {
      * ⭐ Which language a prompt is in, read off its CHARACTERS — Cyrillic is
      * Russian, Han is Chinese. No model, so the button can appear the moment the
      * text qualifies. Null when there is nothing to translate.
+     * ⚠ Kana make it Japanese, whatever Han stands beside them: there is no model for that, and the Chinese one is not it.
      */
     fun detect(text: String): Source? {
         var cyrillic = 0
         var han = 0
+        var kana = false
         var i = 0
         while (i < text.length) {
             val cp = text.codePointAt(i)
             when (Character.UnicodeScript.of(cp)) {
                 Character.UnicodeScript.CYRILLIC -> cyrillic++
                 Character.UnicodeScript.HAN -> han++
+                Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA -> kana = true
                 else -> {}
             }
             i += Character.charCount(cp)
         }
+        if (kana) han = 0
         return when {
             cyrillic == 0 && han == 0 -> null
             han >= cyrillic -> Source.ZH

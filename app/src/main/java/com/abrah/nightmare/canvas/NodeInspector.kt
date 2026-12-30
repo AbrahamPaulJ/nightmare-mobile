@@ -3041,7 +3041,7 @@ internal fun NodeInspectorBody(
                     Modifier.fillMaxWidth().focusRequester(fieldFocus).onFocusChanged { proseFocused = it.isFocused }
                 }
                 val rolledIn = nodeId.takeIf { w.name == "prompt" && why == null }
-                val count = if (isProse) com.abrah.nightmare.PromptTokens.count(if (wanted) seeded.value.text else current, promptBudget) else null
+                val count = if (isProse) com.abrah.nightmare.PromptTokens.countBox(w.name, if (wanted) seeded.value.text else current, promptBudget, prefixFold?.text.orEmpty()) else null
                 val tight = if (why == null) countSpot.tooNarrow(w.name, count) else null
                 val countUnder = count.takeIf { tight != null && lineUnder(w, promptHint, rolledIn, current, editing = proseFocused) }
                 StudioTextField(
@@ -3155,7 +3155,7 @@ internal fun NodeInspectorBody(
                 },
                 readOnly = why != null,
                 enabled = why == null,
-                label = { ProseLabel(w.name, why, if (isProse) com.abrah.nightmare.PromptTokens.count(if (wanted) seeded.value.text else current, promptBudget) else null) },
+                label = { ProseLabel(w.name, why, if (isProse) com.abrah.nightmare.PromptTokens.countBox(w.name, if (wanted) seeded.value.text else current, promptBudget, prefixFold?.text.orEmpty()) else null) },
                 trailingIcon = if (why == null) w.localizedHint()?.let { { com.abrah.nightmare.ui.InfoBubble(w.name.localizedKnobLabel(), it) } } else null,
                 supportingText = if (why == null && w.noteRes == null && w.localizedHint() != null) null else ({
                     val range = if (w.min != null && w.max != null) {

@@ -27,6 +27,29 @@ class PromptLorasTest {
         assertEquals(text, PromptLoras.extract(text).text)
     }
 
+    /** ⭐ Every line lost its last comma as soon as one tag stood anywhere: "best quality 1girl" reached the engine as one phrase. */
+    @Test
+    fun onlyTheTagsOwnCommaGoes() {
+        fun text(s: String) = PromptLoras.extract(s).text
+        assertEquals(
+            "masterpiece, best quality,\n1girl, solo, red hat,\nnight city",
+            text("masterpiece, best quality,\n1girl, solo, red hat,\nnight city, <lora:neon:0.8>"),
+        )
+        assertEquals("a,\nb", text("a, <lora:x>\nb"))
+        assertEquals("a\nb", text("a <lora:x>\nb"))
+        assertEquals("a,\n\nb", text("a,\n<lora:x>,\nb"))
+        assertEquals("b,\nc", text("<lora:x>, b,\nc"))
+        assertEquals("a, b", text("a, <lora:x>, <lora:y>, b"))
+        // ⚠ No empty first line is left.
+        assertEquals("a,\nb", text("<lora:x>\na,\nb"))
+        assertEquals("a", text("<lora:x>,\r\n<lora:y>\r\na"))
+        assertEquals("a", text("a, <lora:x> <lora:y>"))
+        assertEquals("a, b", text("a <lora:x>, b"))
+        assertEquals("", text("<lora:x>"))
+        // ⚠ What was typed elsewhere is not tidied.
+        assertEquals("a,, b,  c", text("a,, b,  <lora:x>c"))
+    }
+
     @Test
     fun aTagFindsItsFileWithOrWithoutTheExtension() {
         val installed = listOf("FooBar.safetensors", "other.safetensors")

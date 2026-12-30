@@ -136,6 +136,26 @@ class AdapterImportRefusedTest {
         assertEquals(app.getString(R.string.adapter_already, name), awaitError())
     }
 
+    /** ⭐ The engine cuts a prompt at commas and brackets: "mystyle (1)" could not be written in one. */
+    @Test
+    fun anEmbeddingIsKeptUnderANameAPromptCanHold() {
+        val uri = pick("picked-brackets", "my,style (1)[v2].safetensors", safetensors("""{"emb_params":{}}"""), null)
+        vm.importEmbedding(uri)
+        assertEquals(app.getString(R.string.adapter_imported, "my_style _1__v2_.safetensors"), awaitError())
+        assertTrue(File(BackendProcess.embeddingsDir(app), "my_style _1__v2_.safetensors").isFile)
+    }
+
+    /** ⭐ With a locked seed a Run gave back the picture made before the embedding was there. */
+    @Test
+    fun anImportedEmbeddingDropsTheKeptResults() {
+        val name = "mystyle.safetensors"
+        val before = RenderSettings.version
+        vm.importEmbedding(pick("picked-emb", name, safetensors("""{"emb_params":{}}"""), null))
+        assertEquals(app.getString(R.string.adapter_imported, name), awaitError())
+        assertTrue(File(BackendProcess.embeddingsDir(app), name).isFile)
+        org.junit.Assert.assertNotEquals(before, RenderSettings.version)
+    }
+
     @Test
     fun aWrongFileIsSaidForBoth() {
         val said = app.getString(R.string.models_import_failed, app.getString(R.string.adapter_only_safetensors))

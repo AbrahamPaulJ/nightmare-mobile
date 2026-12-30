@@ -158,7 +158,7 @@
     <string name="cd_auto_subject">为主体生成蒙版</string>
     <string name="cd_mask_picture">从图片载入蒙版：白色重绘，黑色保留</string>
     <string name="cd_redo_stroke">重做</string>
-    <string name="embeddings_body">以文件形式保存的训练概念，而不是检查点，来自 Civitai 等网站的 .safetensors。在提示词中写出它的名字即可使用。</string>
+    <string name="embeddings_body">以文件形式保存的训练概念，而不是检查点，来自 Civitai 等网站的 .safetensors。在提示词中写出它的名字，前后用逗号隔开。仅限 SD 1.5 和 SDXL。</string>
     <string name="embeddings_title">嵌入 (Embeddings)</string>
     <string name="import_upscaler_body">已转换的放大模型权重文件 (.bin)。不做架构检查，要么能加载，要么不能。</string>
     <string name="import_upscaler_title">导入放大模型</string>

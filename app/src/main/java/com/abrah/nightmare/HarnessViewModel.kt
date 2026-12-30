@@ -7463,7 +7463,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // DISPLAY_NAME is untrusted text, and the same zip-slip shape
                 // `PluginInstaller` guards against (a name carrying `../`)
                 // would write outside [dir] if used as-is.
-                val safeName = java.io.File(displayName).name
+                val safeName = LoraImport.embeddingName(displayName)
                     .ifBlank { "embedding_${System.currentTimeMillis()}.safetensors" }
                 // ⚠⚠ The LoRA rule (the owner's answer, 2026-12-24: keep both,
                 // add _2): the very same file is not copied again, and a
@@ -7493,7 +7493,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         adapterWorked(shown)
                         say(if (copied) "imported embedding $name" else "embedding $name is already in the embeddings folder")
                         toast(text(if (copied) R.string.adapter_imported else R.string.adapter_already, name))
-                        refreshEmbeddings()
+                        if (copied) embeddingsChanged() else refreshEmbeddings()
                     },
                     onFailure = {
                         adapterFailed(shown, it)
@@ -7533,7 +7533,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // its last segment first.
         val f = java.io.File(BackendProcess.embeddingsDir(getApplication()), java.io.File(name).name)
         if (f.delete()) say("deleted embedding $name")
+        embeddingsChanged()
+    }
+
+    /**
+     * ⭐ An embedding came or went: no node keeps a picture made before it, in the canvas or the API ([RenderSettings]), and the next
+     * Run starts the engine again with the new set ([BackendProcess.embeddingsStale]). ⚠ A run under way ends as it began.
+     */
+    private fun embeddingsChanged() {
         refreshEmbeddings()
+        RenderSettings.changed()
     }
 
     /**
