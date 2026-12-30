@@ -1260,7 +1260,7 @@
     <string name="upscaler_winky_label">Winky 4x</string>
     <string name="upscaler_winky_about">WinkyUpscaler 2 Detailed от zyromay: естественные кожа, волосы и листва. Для фотографий.</string>
     <string name="upscaler_kandinsky_label">Kandinsky 4x</string>
-    <string name="upscaler_kandinsky_about">Kandinsky ImageSR 2.0 Flash: заново прорисовывает кожу, волосы и мелкие детали. Около 3 минут для 1024x1024 на 8 Elite. Фото и рисунки.</string>
+    <string name="upscaler_kandinsky_about">Kandinsky ImageSR 2.0 Flash: заново прорисовывает кожу, волосы и мелкие детали. Занимает минуты, а не секунды. Фото и рисунки.</string>
     <string name="upscaler_choice_title">Кнопки увеличения</string>
     <string name="upscaler_choice_note">Модель за кнопками «Реализм» и «Аниме», где бы вы ни увеличивали. Если её ещё нет на телефоне, в окне увеличения будет кнопка «Скачать».</string>
     <string name="upscaler_choice_realistic">Апскейлер для реализма</string>

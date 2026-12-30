@@ -73,8 +73,35 @@ class KandinskyUpscalerTest {
         fun runs(soc: String, arch: Int) = spec.buildFor(DeviceProbe.Caps(arch, 8, measured = true, soc = soc)) != null
         assertTrue("8 Elite", runs("SM8750", 79))
         assertTrue("8 Gen 3", runs("SM8650", 75))
-        assertFalse("8 Gen 2", runs("SM8550", 73))
+        assertTrue("8 Gen 2", runs("SM8550", 73))
+        for (soc in listOf("SM8635", "SM8735", "SM7675")) assertFalse("$soc: no other v73 chip", runs(soc, 73))
         assertFalse("8 Gen 1", runs("SM8450", 69))
+    }
+
+    /** ⭐ 12 GB and up, as Krea 2 there; and not where this phone's own self-test found its fp16 wrong. */
+    @Test
+    fun anEightGen2TakesItWith12GbAndARightUnit() {
+        fun gen2(ram: Long) = DeviceProbe.Caps(73, 8, measured = true, soc = "SM8550", ramBytes = ram)
+        assertFalse("8 GB", spec.runsOn(gen2(7_400L shl 20)))
+        assertTrue("12 GB", spec.runsOn(gen2(11_200L shl 20)))
+        assertTrue("said to be experimental", spec.buildFor(gen2(11_200L shl 20))!!.gen2RunsOn(gen2(11_200L shl 20)))
+        assertFalse("not on an 8 Gen 3", spec.builds.single().gen2RunsOn(DeviceProbe.Caps(75, 8, measured = true, soc = "SM8650")))
+        assertEquals(3_600_000, Ops.restoreTimeoutMs(gen2(0)))
+        assertEquals(1_800_000, Ops.restoreTimeoutMs(DeviceProbe.Caps(75, 8, measured = true, soc = "SM8650")))
+        DeviceProbe.hmxBadForTest(true)
+        try { assertFalse("its fp16 failed the self-test", spec.runsOn(gen2(0))) } finally { DeviceProbe.hmxBadForTest(false) }
+    }
+
+    /** ⭐ Each chip starts in what the S25 held to it was looked at in (2026-12-30). */
+    @Test
+    fun belowV79ItIsLoadedInParts() {
+        fun env(soc: String, arch: Int) = BackendProcess.restorerEnv(DeviceProbe.Caps(arch, 8, measured = true, soc = soc), false)
+        assertEquals(
+            mapOf("GGML_HEXAGON_OPFUSION" to "0", "NM_RESTORE_MAX_VRAM" to "1", "GGML_HEXAGON_OPFILTER" to "CONV_2D_UPSCALE|CONCAT|SWIGLU|SITU"),
+            env("SM8550", 73),
+        )
+        assertEquals(mapOf("GGML_HEXAGON_W8A8" to "1", "GGML_HEXAGON_OPFUSION" to "0", "NM_RESTORE_MAX_VRAM" to "1"), env("SM8650", 75))
+        assertTrue("the backend in this tree reads it", "NM_RESTORE_MAX_VRAM" in File("../backend/src/main.cpp").readText())
     }
 
     /** ⚠ It ran with none of these until 2026-12-29: another mode than the one looked at on a phone. */

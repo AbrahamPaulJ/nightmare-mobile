@@ -1271,7 +1271,7 @@
     <string name="upscaler_winky_label">Winky 4x</string>
     <string name="upscaler_winky_about">WinkyUpscaler 2 Detailed by zyromay: natural skin, hair and leaves. Photos.</string>
     <string name="upscaler_kandinsky_label">Kandinsky 4x</string>
-    <string name="upscaler_kandinsky_about">Kandinsky ImageSR 2.0 Flash: redraws skin, hair and fine detail. About 3 minutes for 1024x1024 on an 8 Elite. Photos and art.</string>
+    <string name="upscaler_kandinsky_about">Kandinsky ImageSR 2.0 Flash: redraws skin, hair and fine detail. Takes minutes, not seconds. Photos and art.</string>
     <string name="upscaler_choice_title">Upscale buttons</string>
     <string name="upscaler_choice_note">The model behind the Realistic and Anime buttons, wherever you upscale. One not on the phone yet shows a Download button in the upscale window.</string>
     <string name="upscaler_choice_realistic">Realistic upscaler</string>
