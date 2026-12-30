@@ -39,9 +39,12 @@ class BatchRunTest {
             asked += Asked(prompt, seed, steps)
             withContext(Dispatchers.Main) { during(asked.size) }
             val r = engine.generate(prompt, negative, steps, cfg, seed, width, height, imagePng, denoise, maskPng, referencePngs, loras, onProgress, scheduler, control)
+            drawnWide = width
             // ⭐ Another prompt or seed is another picture, as on a phone.
             return (r as Ops.Result.Ok).let { Ops.Result.Ok(it.value.copy(png = ditSolidPng(width, height, 0xFF000000.toInt() or ("$prompt $seed".hashCode() and 0xFFFFFF)))) }
         }
+
+        var drawnWide = 0
 
         override suspend fun upscale(rgb: ByteArray, width: Int, height: Int, upscalerPath: String): Ops.Result<Ops.Upscaled> =
             Ops.Result.Ok(Ops.Upscaled(ditSolidPng(width * 4, height * 4, 0xFF445566.toInt()), width * 4, height * 4, 1, 1))
@@ -306,7 +309,7 @@ class BatchRunTest {
                 Thread.sleep(5)
             }
             val r = vm.kept.first { it.imageId == shown }
-            assertEquals(512, r.width)
+            assertEquals("twice what was drawn", engine.drawnWide * 2, r.width)
             assertEquals(listOf(PostDone.Step.Upscale(up, 2)), PostDone.read(r.ranOn[PostDone.KEY]))
             for (info in listOf(vm.detailsOf(r), vm.detailsOfNode(output()))) {
                 assertEquals("2x", info.toMap()[app.getString(R.string.knob_upscale)])
