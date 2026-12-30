@@ -7111,6 +7111,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val v = if (view == MainView.AGENT && hideChat) MainView.NODES else view
         // ⚠ The Nodes view pages by `editing`; carried into Graph it would open the sheet at once.
         if (v == MainView.GRAPH && mainView != MainView.GRAPH) editCanvas { it.copy(editing = null) }
+        // ⚠ Choosing several nodes is Advanced's own: its row takes Run's place, and the other views have no Run but the bar's.
+        if (v.isCanvas && v != MainView.GRAPH && canvas.multiSelect) editCanvas { it.clearSelection() }
         if (v.isCanvas) lastFlowView = v
         mainView = v
     }
