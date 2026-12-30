@@ -663,7 +663,7 @@ fun SettingsScreen(
                     )
                 }
                 // ⭐ TG-046: the picture forming on the Output while a DiT model renders ([Prefs.ditLivePreview]).
-                LivePreviewCard()
+                LivePreviewCard(contentFilter)
                 // ⭐ What goes out with a shared picture (the user, 2026-11-14): the credit strip (on by default, a name
                 // optional) and its Info as the message text (off by default).
                 StudioCard {
@@ -1389,7 +1389,7 @@ private fun ShareNameField(name: String, onSave: (String) -> Unit) {
 
 /** ⭐ TG-046: show the picture forming while a DiT model renders ([Prefs.ditLivePreview]), on by default. */
 @Composable
-private fun LivePreviewCard() {
+private fun LivePreviewCard(contentFilter: Boolean) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var on by remember { mutableStateOf(Prefs.ditLivePreview) }
     StudioCard {
@@ -1397,8 +1397,11 @@ private fun LivePreviewCard() {
         SwitchRow(
             label = stringResource(R.string.live_preview_label),
             hint = stringResource(R.string.live_preview_note),
-            checked = on,
+            // ⚠ Unfinished frames are not checked, so the filter shows none: said here, and the pick is kept.
+            checked = on && !contentFilter,
             onChange = { v -> on = v; Prefs.setDitLivePreview(ctx, v) },
+            enabled = !contentFilter,
+            note = stringResource(R.string.live_preview_filtered).takeIf { contentFilter },
         )
     }
 }

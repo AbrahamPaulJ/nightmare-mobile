@@ -727,6 +727,7 @@
 <string name="live_preview_title">生成途中のプレビュー</string>
 <string name="live_preview_note">DiT モデル（Anima、MOSS、FLUX.2、Z-Image など）のレンダリング中に画像ができていく様子を表示し、うまくいかないレンダリングを早めに止められます。</string>
 <string name="live_preview_label">生成途中の画像を表示</string>
+<string name="live_preview_filtered">コンテンツフィルターがオンの間はオフです。</string>
 <string name="png_info_title">保存される画像</string>
 <string name="png_info">作り方を画像に書き込む</string>
 <string name="png_info_hint">プロンプト、モデル、シード、ステップ、サンプラー、LoRA、端末、そしてフロー全体を PNG に記録します。CivitAI や A1111 で読み取れるほか、別の端末で画像をインポートしたときに Nightmare が読み戻します。また、その画像が AI で作られたことも示します。</string>

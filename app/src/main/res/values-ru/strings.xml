@@ -728,6 +728,7 @@
     <string name="live_preview_title">Картинка в процессе</string>
     <string name="live_preview_note">Смотрите, как картинка складывается, пока работает DiT-модель (Anima, MOSS, FLUX.2, Z-Image и другие), чтобы вовремя остановить неудачный запуск.</string>
     <string name="live_preview_label">Показывать картинку в процессе</string>
+    <string name="live_preview_filtered">Выключено, пока включён фильтр контента.</string>
     <string name="png_info_title">Сохранённые картинки</string>
     <string name="png_info">Записывать в картинку, как она сделана</string>
     <string name="png_info_hint">Промпт, модель, сид, шаги, сэмплер, LoRA, телефон и вся схема, внутри PNG. CivitAI и A1111 это читают, а Nightmare прочитает при импорте картинки на другом телефоне. Ещё это помечает картинку как сделанную ИИ.</string>

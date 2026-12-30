@@ -32,6 +32,7 @@ open class SettingsScreenshotTest {
         upscalers: Map<UpscaleSlot, String>? = null,
         focus: com.abrah.nightmare.ui.SettingsFocus? = null,
         material3: Boolean = false,
+        filter: Boolean = false,
     ) =
         drawGolden(filePath = goldenPath(this, name)) {
             NightmareTheme(darkTheme = dark, black = black, accent = accent) {
@@ -54,6 +55,8 @@ open class SettingsScreenshotTest {
                     initialPage = page,
                     focus = focus,
                     lowRam = lowRam,
+                    contentFilter = filter,
+                    contentFilterRow = if (filter) ToolRow("Content filter", 5L shl 20, installed = true, onDisk = 5L shl 20) else null,
                     // ⭐ The models folder in Download/, access revoked, and
                     // models left behind in app storage — every line it can draw.
                     modelsPlace = if (downloadFolder) ModelStorage.Place.DOWNLOAD else ModelStorage.Place.APP,
@@ -124,6 +127,11 @@ open class SettingsScreenshotTest {
     @Test fun performance() = shoot(
         "settings-performance", 4,
         lowRam = Prefs.LowRam(sdxl = true, anima = true, animaSeqDit = false, runSound = true, heatPause = true),
+    )
+    /** ⭐ The content filter on: "Show the picture forming" is off and locked, with its reason. */
+    @Test fun resultsFiltered() = shoot(
+        "settings-results-filtered", 3, filter = true,
+        lowRam = Prefs.LowRam(sdxl = true, anima = true, animaSeqDit = false),
     )
     /** ⭐ Results (the user, 2026-11-14): the picture info, the credit strip with its name field, the Info as text. */
     @Test fun results() = shoot(

@@ -84,6 +84,25 @@ class SettingsRepairsTest {
         assertEquals(listOf(Prefs.Accent.ORANGE), picked)
     }
 
+    /** ⭐ Two switches on, and no picture forming: the filter shows no unfinished frame, and only the guide said so. */
+    @Test
+    fun thePictureFormingIsLockedWhileTheContentFilterIsOn() {
+        var filter by androidx.compose.runtime.mutableStateOf(true)
+        val before = Prefs.ditLivePreview
+        show {
+            SettingsScreen(
+                theme = Prefs.Theme.DARK, onTheme = {}, initialPage = 3, lowRam = Prefs.LowRam(sdxl = true, anima = true, animaSeqDit = false),
+                contentFilter = filter, contentFilterRow = ToolRow("Filter", 1L shl 20, installed = true, onDisk = 1L shl 20),
+            )
+        }
+        val note = app.getString(R.string.live_preview_filtered)
+        rule.onNodeWithText(note).performScrollTo().performClick()
+        assertEquals("the pick is kept", before, Prefs.ditLivePreview)
+        filter = false
+        rule.waitForIdle()
+        rule.onNodeWithText(note).assertDoesNotExist()
+    }
+
     @Test
     fun anAddressWithoutItsSchemeGetsOne() {
         try {

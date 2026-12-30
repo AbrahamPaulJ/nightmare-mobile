@@ -713,6 +713,7 @@
     <string name="live_preview_title">生成过程预览</string>
     <string name="live_preview_note">在 DiT 模型（Anima、MOSS、FLUX.2、Z-Image 等）生成时观看图片逐步成形，以便尽早停止不理想的生成。</string>
     <string name="live_preview_label">显示生成过程</string>
+    <string name="live_preview_filtered">内容过滤开启时关闭。</string>
     <string name="png_info_title">保存的图片</string>
     <string name="png_info">把生成方式写入图片</string>
     <string name="png_info_hint">提示词、模型、种子、步数、采样器、LoRA、手机和完整的流程，写在 PNG 里。CivitAI 和 A1111 能读取，在另一部手机上导入图片时 Nightmare 也会读回。同时标明这是 AI 生成的图片。</string>

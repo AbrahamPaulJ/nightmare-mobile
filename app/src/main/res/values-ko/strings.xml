@@ -712,6 +712,7 @@
     <string name="live_preview_title">만들어지는 그림</string>
     <string name="live_preview_note">DiT 모델(Anima, MOSS, FLUX.2, Z-Image 등)이 렌더하는 동안 그림이 만들어지는 모습을 보여 주므로, 잘못된 시작을 일찍 멈출 수 있습니다.</string>
     <string name="live_preview_label">만들어지는 그림 표시</string>
+    <string name="live_preview_filtered">콘텐츠 필터가 켜져 있는 동안 꺼집니다.</string>
     <string name="png_info_title">저장된 그림</string>
     <string name="png_info">어떻게 만들었는지 그림에 기록</string>
     <string name="png_info_hint">프롬프트, 모델, 시드, 스텝, 샘플러, LoRA, 폰, 플로우 전체를 PNG에 넣습니다. CivitAI와 A1111이 읽고, 다른 폰에서 그림을 가져올 때 Nightmare도 다시 읽습니다. AI로 만들었다는 표시도 됩니다.</string>

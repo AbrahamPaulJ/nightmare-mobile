@@ -745,6 +745,7 @@
     <string name="live_preview_title">Picture forming</string>
     <string name="live_preview_note">Watch the picture take shape while a DiT model (Anima, MOSS, FLUX.2, Z-Image and others) renders, so a bad start can be stopped early.</string>
     <string name="live_preview_label">Show the picture forming</string>
+    <string name="live_preview_filtered">Off while the content filter is on.</string>
     <string name="png_info_title">Saved pictures</string>
     <string name="png_info">Write how it was made into the picture</string>
     <string name="png_info_hint">Prompt, model, seed, steps, sampler, LoRAs, phone and the whole flow, in the PNG. CivitAI and A1111 read it, and Nightmare reads it back when you import the picture on another phone. It also marks the picture as AI-made.</string>
