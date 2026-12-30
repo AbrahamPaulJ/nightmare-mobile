@@ -13,21 +13,22 @@ supported phone. It is about 1 GB. Use Wi-Fi.
 1. Tap the model's name at the top of the screen (or ☰, then **Models**).
 2. In **All**, find **AbsoluteReality** under **Recommended** and tap **Download**.
    A progress bar shows the size and how far it has got; **Cancel** stops it.
-3. When it finishes, tap **Use**. The row now says **In use**.
+3. When it finishes, tap **Use** and choose **Text to image**. The flow opens on the canvas.
 
 <figure markdown>
   ![The Models tab with SD 1.5 selected](../img/models-installed.png){ .screen }
   <figcaption>Each row shows the model's size, the size it draws at, and the build your chip gets.</figcaption>
 </figure>
 
-Close the panel by pulling it down (drag from the top of it towards the bottom of the screen).
-Every panel in the app closes this way, and so does **Back**.
+## 2. Look at the flow
 
-## 2. Open the Text to image flow
+The canvas now shows a **prompt** node, a **Text to image** node and an **output** node, already wired.
 
-1. Tap ☰, then **Flows** (or the **Flows** card at the top of Models). The **Recommended** tab lists the ready-made flows.
-2. Tap **Text to image**. It opens on the canvas: a **prompt** node, a **Text to image**
-   node and an **output** node, already wired.
+To open this flow another time, tap ☰, then **Flows** (or the **Flows** card at the top of Models). The **Recommended**
+tab lists the ready-made flows. Tap **Text to image**.
+
+To close a panel, pull it down (drag from the top of it towards the bottom of the screen) or press **Back**. Every panel in
+the app closes this way.
 
 ## 3. Write what you want
 

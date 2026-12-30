@@ -27,7 +27,7 @@ and let the model redraw it with more detail.
 
 ## Draw on it first
 
-Under the picture on the **image** node, **Draw** opens a drawing window over the photo: the
+Above the picture on the **image** node, **Draw** opens a drawing window over the photo: the
 **brush**, the **eraser** and the **eyedropper** as icons, undo, redo and clear, colour swatches,
 and one slider whose dropdown picks what it sets (**Size**, **Opacity**, **Softness** or **Hue**).
 Two fingers zoom and pan for detail work; one finger always paints. The eyedropper takes the
@@ -38,7 +38,7 @@ Image to image follows your colours and shapes (a denoise around 0.6–0.75 turn
 something real). The photo itself is kept: the drawing is a layer on it, so you can reopen it,
 erase it, or **Clear drawing**.
 
-No photo? An empty **image** node offers two halves: **Add image** to pick one, or **Blank
+No photo? An empty **image** node offers three choices: your photos, your files, or **Blank
 page** to start on a white page and draw.
 
 ## Denoise: how much changes

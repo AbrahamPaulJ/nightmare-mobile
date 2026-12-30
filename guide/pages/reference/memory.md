@@ -7,8 +7,8 @@ first Run or a model being let go is not a surprise.
 ## A loaded model stays loaded while you are using the app
 
 The first Run after choosing a model **loads** it, which takes a few seconds (longer for big
-models). After that it stays loaded, so the next Run starts at once. A **video** model is the exception: it is let go two minutes after its last clip, even with the app open. The line under the top
-bar shows it: `AbsoluteReality (idle)` means loaded and waiting.
+models). After that it stays loaded, so the next Run starts at once. A **video** model is the exception: it is let go two minutes after its last clip, even with the app open. To see
+whether a model is loaded, open the sidebar (☰): **Idle** beside its name means loaded and waiting.
 
 Switching to a different model, or, for SD 1.5, a different resolution, means loading again.
 A flow that uses two models loads each once per Run, and the app tells you before you press

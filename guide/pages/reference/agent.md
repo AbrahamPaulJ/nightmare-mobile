@@ -24,7 +24,8 @@ The first time, the agent shows its setup (the ⚙ brings it back):
   short the image model is unloaded while it answers and loaded again for the run. Experimental: it can pick a flow,
   write the prompt, change settings and press Run. In a PC test it got about two in three single requests right and about
   half of the turns in longer chats, so keep requests short and check what it set up.
-  How fast and how well it answers on a phone is not measured yet.
+  On a Galaxy S25 Ultra each step takes about 8 to 30 s, and most requests take 2 to 6 steps. The first one takes
+  about 5 s longer, while the model loads, and so does the next one after a picture or a pause of a minute and a half.
 - **API key**: from the provider's site (**Get a key from …** opens it). It is stored
   encrypted with Android's keystore and never shown again; leave the field empty to keep it.
 - **Model**: start typing in the box and pick from the provider's models as they filter. The

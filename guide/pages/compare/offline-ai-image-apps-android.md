@@ -101,8 +101,8 @@ on the phone. *Eraser*: it removes things from a photo, but does not paint new o
 *Your own files* means ordinary `.safetensors` checkpoints that you do not have to convert first. Nightmare Mobile opens them for the newer families
 such as FLUX.2 Klein and Z-Image, but Stable Diffusion 1.5 and SDXL files have to be converted. Local Dream opens SD 1.5 files and can
 mix LoRAs in at that moment. Off Grid takes a zip that is already converted. SDAI allows own files only in some of its builds. HexAnima
-takes Anima files, and Box takes Stable Diffusion models in GGUF format. *Some models*: ControlNet in Nightmare Mobile works with its SD 1.5 Swap and
-SDXL Swap models.
+takes Anima files, and Box takes Stable Diffusion models in GGUF format. *Some models*: ControlNet in Nightmare Mobile works with its SD 1.5 Swap,
+SDXL Swap and Anima DiT models.
 
 ### More than pictures
 
@@ -123,8 +123,8 @@ SDXL Swap models.
 
 </div>
 
-*Paid*: video is in the Pro version of Off Grid. *Helper only*: Nightmare Mobile has no language model to chat with. Its chat builds picture flows for you, through an AI service or server that you
-connect. *Chat only*: Off Grid shares its chat model with your other devices, not its pictures.
+*Paid*: video is in the Pro version of Off Grid. *Helper only*: the chat in Nightmare Mobile builds picture flows for you and is not for general conversation. It uses an AI service or server that you
+connect, or, as an experiment, a small model on the phone (8 Gen 3 and newer with 12 GB of memory). *Chat only*: Off Grid shares its chat model with your other devices, not its pictures.
 
 ### Phones and licence
 

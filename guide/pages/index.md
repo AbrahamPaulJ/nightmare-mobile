@@ -65,13 +65,13 @@ step.
 |---|---|
 | Snapdragon 888 and newer | SD 1.5 models, upscaling; FLUX.2 Klein 4B and NitroFusion 2 on the graphics chip (GPU), slower than on a newer NPU and not yet timed on the 888 and 8 Gen 1 |
 | Snapdragon 8 Gen 1, 8+ Gen 1 | + Anima DiT (Turbo 1.1, Turbo 1.2b and 2.9B) and MOSS-Image SFT on the NPU through HexAnima's own kernels (being tested on these phones; with the switch off, Anima runs on the CPU, about 15 to 20 minutes at 512), and short Wan 2.2 Turbo clips (experimental) |
-| Snapdragon 8 Gen 2, 8s Gen 3 and newer | + Z-Image, NitroFusion 2, FLUX.2 Klein 4B and 9B, Anima DiT with Character from one picture (experimental below the 8 Elite), SD 1.5 Swap (not on the 8s Gen 3, 7 Gen 4 or 7+ Gen 3). The NPU of the 8s Gen 4, 8s Gen 3 and 7 Gen 4 runs these in its 8-bit mode, checked at every start; if the check fails, the pictures are still right, but slower. Also MOSS-Image and Wan 2.2 video (both experimental on these chips); also Qwen Image 2.1 Turbo (experimental; on the 8s Gen 4, 8s Gen 3 and 7 Gen 4 for text to image only); on the 8 Gen 2 with 12 GB, Krea 2 and Fibo 2.0 Edit (experimental); SDXL on the 8 Gen 2, 8s Gen 3 and 8s Gen 4: Illustrious XL and Juggernaut XL Ragnarok, also with LoRAs (SDXL Swap), in files that have only been run on a Galaxy S25 Ultra so far |
+| Snapdragon 8 Gen 2, 8s Gen 3 and newer | + Z-Image, NitroFusion 2, FLUX.2 Klein 4B and 9B, Anima DiT with Character from one picture (experimental below the 8 Elite), SD 1.5 Swap (not on the 8s Gen 3, 7 Gen 4 or 7+ Gen 3). The NPU of the 8s Gen 4, 8s Gen 3 and 7 Gen 4 runs these in its 8-bit mode, checked at every start; if the check fails, the pictures are still right, but slower. Also MOSS-Image and Wan 2.2 video (both experimental on these chips); also Qwen Image 2.1 Turbo (experimental; on the 8s Gen 4, 8s Gen 3 and 7 Gen 4 for text to image only); on the 8 Gen 2 with 12 GB, Krea 2 and Fibo 2.0 Edit (experimental); SDXL on the 8 Gen 2, 8s Gen 3, 8s Gen 4 and 7 Gen 4: Illustrious XL and Juggernaut XL Ragnarok, also with LoRAs (SDXL Swap), in files that have only been run on a Galaxy S25 Ultra so far |
 | Snapdragon 8 Gen 3 and newer | + the other SDXL models, Anima (12 GB), Qwen Image, MOSS-Image, FLUX.3 Klein, Image edit, Wan 2.2 video and Motion transfer; with 12 GB also Krea 2, Fibo 2.0, MiniMax H3 (video with sound), MiniMax H3 Image and Wan 2.2 14B |
 | Snapdragon 8 Elite and newer | + Neodragon video, Illustrious XL Swap with ControlNet and IP-Adapter; with 12 GB also Ideogram 4 and FLUX.1 dev, Krea dev and Fill |
 | Snapdragon 8 Elite Gen 6 | the NPU and DiT models above |
 
 - **Storage**: models are downloaded separately, from about 1 GB (an SD 1.5 model) to
-  about 21 GB (Wan 2.2 14B). SDXL and Anima models are about 3 to 5 GB, and most of the newer ones (FLUX.2, Z-Image, Krea 2, MOSS-Image) 5 to 11 GB. The app tells you each size before you download.
+  about 19.4 GB (Wan 2.2 14B). SDXL and Anima models are about 3 to 5 GB, and most of the newer ones (FLUX.2, Z-Image, Krea 2, MOSS-Image) 5 to 11 GB. The app tells you each size before you download.
 - **Memory**: 8 GB of RAM runs the SD 1.5 models; 12 GB runs everything, some of it slowly
   (FLUX.2 Klein 9B starts at 768 to stay inside it; Krea 2 renders in parts).
 
@@ -82,5 +82,5 @@ The app checks your chip itself and says plainly when a model or flow cannot run
 Pictures, video and music are made on the phone. There is no account, no analytics and no upload, and a
 picture only leaves when you share it yourself. The app goes online only for things you ask for: to
 download a model or LoRA, to search CivitAI or Hugging Face for one (your search words go to that
-site), and for [Chat](reference/agent.md), if you turn it on with your own key (your messages go to the provider you
+site), and for [Chat](reference/agent.md), if you use it with your own key (your messages go to the provider you
 chose). More in the [Privacy policy](privacy.md).
