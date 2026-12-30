@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -138,11 +137,7 @@ internal fun ZoomMode(zoom: DefaultZoom, steps: List<DefaultZoom>, onZoom: (Defa
                     StepButton(R.string.zoom_smaller, steps.getOrNull(steps.indexOf(zoom) + 1), onZoom) { Icon(MinusIcon, contentDescription = null) }
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.s)) {
                         Text(zoomName(zoom), style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                        Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                            steps.forEach {
-                                Box(Modifier.size(8.dp).background(if (it == zoom) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.outlineVariant, CircleShape))
-                            }
-                        }
+                        ZoomScale(steps.indexOf(zoom), steps.size, steps.indexOfFirst { it.columns })
                     }
                     StepButton(R.string.zoom_larger, steps.getOrNull(steps.indexOf(zoom) - 1), onZoom) { Icon(Icons.Filled.Add, contentDescription = null) }
                 }
@@ -156,6 +151,25 @@ internal fun ZoomMode(zoom: DefaultZoom, steps: List<DefaultZoom>, onZoom: (Defa
 private fun zoomName(zoom: DefaultZoom): String = when (zoom) {
     DefaultZoom.NORMAL -> stringResource(R.string.zoom_normal)
     else -> "${Math.round(zoom.scale * 100)}%".let { if (zoom.columns) stringResource(R.string.zoom_columns) + ", " + it else it }
+}
+
+/** ⭐ Where on the scale the page is: a line with a marker (ten dots read as a row of dots), broken where two columns begin. ⚠ The name over it says it in words. */
+@Composable
+private fun ZoomScale(at: Int, count: Int, columnsFrom: Int) {
+    val line = MaterialTheme.studio.controlBorder
+    val mark = MaterialTheme.studio.accentText
+    Canvas(Modifier.size(128.dp, 14.dp)) {
+        val r = 6.dp.toPx()
+        val w = 3.dp.toPx()
+        fun x(i: Float) = r + (size.width - 2 * r) * i / (count - 1).coerceAtLeast(1)
+        fun part(from: Float, to: Float) = drawLine(line, Offset(from, center.y), Offset(to, center.y), w, StrokeCap.Round)
+        if (columnsFrom > 0) {
+            val gap = x(columnsFrom - 0.5f)
+            part(x(0f), gap - 4.dp.toPx())
+            part(gap + 4.dp.toPx(), x(count - 1f))
+        } else part(x(0f), x(count - 1f))
+        drawCircle(mark, r, Offset(x(at.toFloat()), center.y))
+    }
 }
 
 /** ⚠ Needed beside the pinch: one hand, a screen reader or a switch cannot pinch. */

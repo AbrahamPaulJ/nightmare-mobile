@@ -1,17 +1,23 @@
 package com.abrah.nightmare.canvas
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
@@ -25,6 +31,7 @@ import com.abrah.nightmare.Node
 import com.abrah.nightmare.NodeType
 import com.abrah.nightmare.isLastOutput
 import com.abrah.nightmare.ui.fadingEdges
+import com.abrah.nightmare.ui.studio
 
 /** ⭐ A flow's nodes by their job, each list in the run's order ([nodeColumns]). */
 data class NodeColumns(val inputs: List<Node>, val makers: List<Node>, val results: List<Node>, val loose: List<Node>) {
@@ -79,7 +86,7 @@ fun uprightColumns(workflow: Workflow, types: Map<String, NodeType>): UprightCol
  * the keyboard.
  */
 @Composable
-internal fun TwoColumns(stacked: Boolean, first: @Composable () -> Unit, second: @Composable () -> Unit) {
+internal fun TwoColumns(stacked: Boolean, /** ⚠ Not between cards, which have edges. */ divided: Boolean, first: @Composable () -> Unit, second: @Composable () -> Unit) {
     val line = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant
     androidx.compose.ui.layout.Layout(
         content = {
@@ -87,7 +94,7 @@ internal fun TwoColumns(stacked: Boolean, first: @Composable () -> Unit, second:
             Column { second() }
         },
         modifier = Modifier.drawBehind {
-            if (!stacked) drawLine(line, Offset(size.width / 2, 4.dp.toPx()), Offset(size.width / 2, size.height - 4.dp.toPx()), 1.dp.toPx())
+            if (divided && !stacked) drawLine(line, Offset(size.width / 2, 4.dp.toPx()), Offset(size.width / 2, size.height - 4.dp.toPx()), 1.dp.toPx())
         },
     ) { parts, limits ->
         val wide = if (stacked) limits.maxWidth else limits.maxWidth / 2
@@ -99,12 +106,14 @@ internal fun TwoColumns(stacked: Boolean, first: @Composable () -> Unit, second:
     }
 }
 
-/** ⭐ A node too small to be worked on ([com.abrah.nightmare.ui.DefaultZoom.cards]): drawn as it is, and a tap anywhere on it opens it. A scroll passes through. */
+/** ⭐ A node too small to be worked on ([com.abrah.nightmare.ui.DefaultZoom.cards]): drawn as it is on a card of its own, whose edge says it is one thing to press; a tap anywhere on it opens it. A scroll passes through. */
 @Composable
 internal fun NodeCard(name: String, onOpen: () -> Unit, node: @Composable () -> Unit) {
     val open = androidx.compose.ui.res.stringResource(com.abrah.nightmare.R.string.node_card_open)
+    val shape = RoundedCornerShape(com.abrah.nightmare.ui.Radius.button)
     Box(
-        Modifier.clearAndSetSemantics {
+        Modifier.fillMaxWidth().padding(3.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, MaterialTheme.studio.controlBorder, shape).padding(top = 4.dp).clearAndSetSemantics {
             contentDescription = name
             role = Role.Button
             onClick(open) { onOpen(); true }

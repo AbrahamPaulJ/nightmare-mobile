@@ -901,12 +901,12 @@ fun NodeInspector(
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().fadingEdges(list), state = list) {
                     if (upright != null) item(key = "columns") {
                         androidx.compose.runtime.CompositionLocalProvider(com.abrah.nightmare.ui.LocalHalfWidth provides true) {
-                            TwoColumns(typing && !zoom.cards, { upright.first.forEach { cell(it) } }, { upright.second.forEach { cell(it) } })
+                            TwoColumns(typing && !zoom.cards, divided = !zoom.cards, { upright.first.forEach { cell(it) } }, { upright.second.forEach { cell(it) } })
                         }
                     }
                     (upright?.under ?: ordered).forEachIndexed { i, n ->
                         item(key = n.id) {
-                            if (i > 0 || upright != null) androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = gutter, vertical = if (zoom.columns) 4.dp * zoom.scale else 4.dp))
+                            if (!zoom.cards && (i > 0 || upright != null)) androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = gutter, vertical = if (zoom.columns) 4.dp * zoom.scale else 4.dp))
                             cell(n)
                         }
                     }
