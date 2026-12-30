@@ -34,12 +34,19 @@ class AdapterImportRefusedTest {
     private val vm = HarnessViewModel(app)
     private val picked = File(app.cacheDir, "picked.bin")
 
-    @Before fun quiet() { ShadowToast.reset() }
+    @Before
+    fun quiet() {
+        ShadowToast.reset()
+        // ⚠ Robolectric's phone has 0 bytes free: 4 GB here, so that a good file fits.
+        ShadowStatFs.registerStats(BackendProcess.lorasDir(app).apply { mkdirs() }.absolutePath, 1 shl 20, 1 shl 20, 1 shl 20)
+    }
 
     @After
     fun stop() {
         vm.viewModelScope.cancel()
         picked.delete()
+        BackendProcess.lorasDir(app).deleteRecursively()
+        ShadowStatFs.reset()
     }
 
     private fun safetensors(json: String): ByteArray {
@@ -76,8 +83,43 @@ class AdapterImportRefusedTest {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(10)
         }
-        assertEquals("no red line left behind on Models", null, vm.modelError)
         return ShadowToast.getTextOfLatestToast().orEmpty()
+    }
+
+    /** What stands in the notifications as failed, by its whole text. */
+    private fun shade() = app.getSystemService(android.app.NotificationManager::class.java).activeNotifications
+        .filter { it.id == DownloadNotice.FAILED_ID }.associate { it.tag to it.notification.extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT).toString() }
+
+    /** ⭐ A long reason is cut off in a toast: it is whole on Models and in the notifications, until the import works. */
+    @Test
+    fun aReasonCanBeReadWholeUntilTheImportWorks() {
+        val name = "style.safetensors"
+        vm.importLora(pick("picked-bad", name, safetensors("""{"model.diffusion_model.input_blocks.0.0.weight":{}}"""), null))
+        val why = awaitError()
+        assertEquals(why, vm.modelError)
+        assertEquals(mapOf(name to why), shade())
+        ShadowToast.reset()
+        val lora = safetensors("""{"lora_unet_x.lora_down.weight":{}}""")
+        vm.importLora(pick("picked-good-now", name, lora, lora.size.toLong()))
+        assertEquals(app.getString(R.string.adapter_imported, name), awaitError())
+        assertEquals(null, vm.modelError)
+        assertTrue(shade().isEmpty())
+    }
+
+    /** ⭐ The phone fills up during the copy: said in the app's words, not "write failed: ENOSPC". */
+    @Test
+    fun aFullPhoneIsSaidInTheAppsWords() {
+        val name = "full.safetensors"
+        val uri = Uri.parse("content://picked-full/1")
+        pick("picked-full", name, ByteArray(8), null)
+        val head = safetensors("""{"lora_unet_x.lora_down.weight":{}}""").inputStream()
+        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) {
+            object : java.io.InputStream() {
+                override fun read(): Int = head.read().also { if (it < 0) throw java.io.IOException("write failed: ENOSPC (No space left on device)") }
+            }
+        }
+        vm.importLora(uri)
+        assertEquals(app.getString(R.string.models_import_failed, app.getString(R.string.import_full_new, name)), awaitError())
     }
 
     /** ⭐ A LoRA import said nothing on any screen when it worked, and left a red line on Models when it did not. */

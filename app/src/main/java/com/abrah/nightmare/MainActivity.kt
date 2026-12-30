@@ -978,7 +978,7 @@ fun HarnessScreen(
                     // reasoning as the zip picker above.
                     val embeddingPicker = rememberLauncherForActivityResult(
                         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
-                    ) { uri -> if (uri != null) vm.importEmbedding(uri, onModels = true) }
+                    ) { uri -> if (uri != null) vm.importEmbedding(uri) }
                     // ⚠ Same reasoning: `.bin` has no registered MIME type either.
                     ModelsScreen(
                         onRename = vm::renameModel,

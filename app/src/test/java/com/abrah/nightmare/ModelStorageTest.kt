@@ -83,6 +83,24 @@ class ModelStorageTest {
         assertEquals("its bytes count as done", 14L, moved)
     }
 
+    /** ⚠ Another version of a model stays whole: without the files that are the same it would be no model. A LoRA folder goes file by file. */
+    @Test
+    fun anotherVersionOfAModelStaysWhole() {
+        val src = tmp.newFolder("app")
+        val dst = tmp.newFolder("download")
+        for (m in listOf("models/mine", "models/_loras")) {
+            file(src, "$m/clip.bin", "the same bytes"); file(dst, "$m/clip.bin", "the same bytes")
+            file(src, "$m/unet.bin", "older"); file(dst, "$m/unet.bin", "newer")
+        }
+        val kept = ModelStorage.moveRoots(src, dst, ::noop, { false })
+        assertEquals("the same bytes", File(src, "models/mine/clip.bin").readText())
+        assertEquals("older", File(src, "models/mine/unet.bin").readText())
+        assertFalse(File(src, "models/_loras/clip.bin").exists())
+        assertEquals("older", File(src, "models/_loras/unet.bin").readText())
+        assertEquals(listOf("_loras/unet.bin", "mine/clip.bin", "mine/unet.bin"), kept.map { it.relativeTo(File(src, "models")).invariantSeparatorsPath }.sorted())
+        assertEquals("newer", File(dst, "models/mine/unet.bin").readText())
+    }
+
     /** ⚠ Both ends one and the same folder by another path: nothing is deleted. */
     @Test
     fun oneFolderByTwoPathsLosesNothing() {

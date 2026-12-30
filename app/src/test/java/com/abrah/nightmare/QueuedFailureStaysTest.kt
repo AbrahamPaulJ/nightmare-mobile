@@ -50,4 +50,37 @@ class QueuedFailureStaysTest {
         assertEquals(listOf(b.label), rows().map { it.tag })
         vm.installing = null
     }
+
+    private fun until(what: String, done: () -> Boolean) {
+        val end = System.currentTimeMillis() + 20_000
+        while (!done()) {
+            assertTrue("never: $what, ${vm.modelError}", System.currentTimeMillis() < end)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+    }
+
+    /** ⭐ The first is queued again while the second one's reason stands: its own old line goes, it is not there twice. */
+    @Test
+    fun aSecondTryTakesItsOwnOldLineAway() {
+        vm.installModel(a)
+        vm.installModel(b)
+        until("both failed") { vm.installing == null && vm.downloadQueue.isEmpty() && rows().size == 2 }
+        vm.installing = "pose-tool"
+        vm.installModel(a)
+        vm.installing = null
+        until("tried again") { vm.installing == null && vm.downloadQueue.isEmpty() && vm.modelError?.lines()?.last()?.contains(a.label) == true }
+        val lines = vm.modelError!!.lines()
+        assertEquals(vm.modelError, 1, lines.count { a.label in it })
+        assertEquals(vm.modelError, 1, lines.count { b.label in it })
+    }
+
+    /** ⭐ …and a success takes the failure's row out of the shade, also where no bar was shown in between. */
+    @Test
+    fun aSuccessTakesTheFailureOutOfTheShade() {
+        DownloadNotice.done(app, "Canny", ok = false, detail = "no space")
+        assertEquals(listOf("Canny"), rows().map { it.tag })
+        DownloadNotice.done(app, "Canny", ok = true)
+        assertTrue(rows().isEmpty())
+    }
 }

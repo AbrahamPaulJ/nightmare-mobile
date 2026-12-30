@@ -2689,6 +2689,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun installModel(spec: ModelSpec) = installModel(spec, queued = false)
 
+    /** Each failed download's own line in [modelError], by model id, so that a second try takes only its own away. */
+    private val queueFailures = mutableMapOf<String, String>()
+
     /**
      * [queued]: begun by the queue, not by a tap. ⚠ What failed before it stays on screen then: it took the reason away, and
      * with the connection gone only the last one's was left.
@@ -2710,9 +2713,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         installing = spec.id
         cancelInstall = false
-        if (!queued) modelError = null
+        if (!queued) { modelError = null; queueFailures.clear() }
+        // ⭐ Tried again: what it said last time is over, the others' lines stay.
+        queueFailures.remove(spec.id)?.let { gone -> modelError = "\n$modelError\n".replace("\n$gone\n", "\n").trim('\n').ifEmpty { null } }
         // ⚠ What stands there NOW: one they closed meanwhile does not come back.
-        fun failed(why: String) { modelError = listOfNotNull(modelError.takeIf { queued }, why).joinToString("\n") }
+        fun failed(why: String) {
+            modelError = listOfNotNull(modelError.takeIf { queued }, why).joinToString("\n")
+            queueFailures[spec.id] = why
+        }
         // ⚠ The build the DEVICE can take, and null means it can take none --
         // refused up front rather than after 3.5 GB.
         // ⭐ An incomplete import: only the parts it lost ([CustomModels.repair]), no build of ours.
@@ -2758,13 +2766,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     },
                     isCancelled = { cancelInstall },
                 )
+                // ⚠ Read here, off the main thread: it asks the disk for every model.
+                val first = firstPictureModel(spec)
                 viewModelScope.launch {
                     // ⚠ The clips held in memory are the older file's: the same flow run again showed one of them.
                     // ⚠ A MOSS mode's download can bring the newer weights to the others ([MossModes]).
                     if (update || MossModes.groupOf(spec.id) != null) ops.dropNodeCache()
                     say("installed ${spec.label}")
                     downloadSucceeded(spec.label)
-                    useIfNoneHere(spec)
+                    useIfNoneHere(spec, first)
                 }
             } catch (e: ModelInstaller.Cancelled) {
                 // ⚠ No outcome to report, so the row goes rather than sitting
@@ -2795,17 +2805,31 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * ⭐ First model in becomes the one in use. Otherwise a user downloads a model, presses Run, and renders against a
      * model they do not have. ⚠ Never a video model ([ModelCatalog.video]): it is not a checkpoint.
-     * ⚠ The open flow goes along where it runs the very choice this replaces: Run read the node, and asked for the first
-     * one again with this one just downloaded. A flow that names any other model stays as it is.
+     * ⚠ The open flow goes along only where this is the [first] picture model here and the flow runs the very choice this
+     * replaces: Run read the node, and asked for the starting model again with this one just downloaded. Opening a flow makes
+     * its model the choice, so never while that one is coming too, and never where this one cannot run it: a background
+     * remover, a fill model, or a flow that would lose a wire. Everywhere else only the choice moves.
      */
-    internal fun useIfNoneHere(spec: ModelSpec) {
+    internal fun useIfNoneHere(spec: ModelSpec, first: Boolean = firstPictureModel(spec)) {
         val ctx = getApplication<Application>()
         if (spec in ModelCatalog.video || ModelCatalog.byId(SelectedModel.id)?.installed(ctx) == true) return
         val old = SelectedModel.id
         val graph = canvas.workflow.graph
         val named = runCatching { contextKeyModels(graph, typesFor(graph)) }.getOrDefault(emptyList()).distinct()
-        if (old != spec.id && named.singleOrNull() == old) selectModel(spec) else SelectedModel.set(ctx, spec.id)
+        val along = first && old != spec.id && named.singleOrNull() == old && old !in downloadQueue && installing != old &&
+            !spec.matte && !spec.fill && keepsWires(graph, spec)
+        if (along) selectModel(spec) else SelectedModel.set(ctx, spec.id)
     }
+
+    /** ⚠ Reads the disk for every model. */
+    private fun firstPictureModel(spec: ModelSpec): Boolean {
+        val ctx = getApplication<Application>()
+        return ModelCatalog.all.none { it.id != spec.id && it !in ModelCatalog.video && it.installed(ctx) }
+    }
+
+    /** ⭐ Whether [graph] on [spec] still has every wire it has now ([retargetedGraph] drops those the new type has no port for). */
+    private fun keepsWires(graph: Graph, spec: ModelSpec): Boolean =
+        runCatching { retargetedGraph(graph, typesFor(graph), spec).nodes.all { it.inputs == graph.byId[it.id]?.inputs } }.getOrDefault(false)
 
     fun cancelModelInstall() { cancelInstall = true }
 
@@ -5811,7 +5835,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (installing != null) return
         val ctx = getApplication<Application>()
         val ip = type.removePrefix(IpAdapter.ROW_PREFIX).takeIf { type.startsWith(IpAdapter.ROW_PREFIX) }
-        val label = ip?.let { IpAdapter.label(it) } ?: ControlNetCatalog.entry(type)?.label ?: type
+        // ⭐ The card's own label, as the bar in the shade has it ([toolLabel]): its build is in it on some chips.
+        val label = cnRows[type]?.label ?: ip?.let { IpAdapter.label(it) } ?: ControlNetCatalog.entry(type)?.label ?: type
         installing = CN_INSTALL_PREFIX + type
         cancelInstall = false
         modelError = null
@@ -6815,6 +6840,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 result.fold(
                     onSuccess = { landed ->
+                        adapterWorked(shown)
                         say(LoraImport.said(landed.name, landed.outcome, landed.folder, landed.readable), bad = !landed.readable)
                         toast(when {
                             !landed.readable -> text(R.string.adapter_no_access, landed.name)
@@ -6827,13 +6853,33 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         if (landed.outcome == LoraImport.Outcome.ALREADY_THERE) refreshLoras() else loraAdded()
                     },
                     onFailure = { e ->
-                        // ⚠ Not [modelError]: this began in a node or in Settings, and the red line waited on Models for days.
-                        toast(CustomModels.importFailed(ctx, shown, e))
+                        adapterFailed(shown, e)
                         say("LoRA import failed. ${e.message}", bad = true)
                     },
                 )
             }
         }
+    }
+
+    /** The line [adapterFailed] put on Models. */
+    private var adapterError: String? = null
+
+    /**
+     * ⭐ A LoRA or embedding import that failed is said at once, and stays to be read whole where a failed download is: on Models
+     * and in the notifications. A toast alone cuts a long reason after two lines. ⚠ A full phone in the app's own words.
+     */
+    private fun adapterFailed(name: String, e: Throwable) {
+        val ctx = getApplication<Application>()
+        val why = CustomModels.importFailed(ctx, name, CustomModels.storageSaid(ctx, name, e))
+        adapterError = why
+        modelError = why
+        DownloadNotice.importFailed(ctx, name.ifBlank { "LoRA" }, why)
+        toast(why)
+    }
+
+    private fun adapterWorked(name: String) {
+        if (modelError != null && modelError == adapterError) modelError = null
+        DownloadNotice.importWorked(getApplication(), name.ifBlank { "LoRA" })
     }
 
     /**
@@ -7370,7 +7416,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         refreshApi()
     }
 
-    fun importEmbedding(uri: android.net.Uri, onModels: Boolean = false) {
+    fun importEmbedding(uri: android.net.Uri) {
         val ctx = getApplication<Application>()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val shown = uriDisplayName(uri).orEmpty()
@@ -7426,15 +7472,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 result.fold(
                     onSuccess = { (name, copied) ->
+                        adapterWorked(shown)
                         say(if (copied) "imported embedding $name" else "embedding $name is already in the embeddings folder")
                         toast(text(if (copied) R.string.adapter_imported else R.string.adapter_already, name))
                         refreshEmbeddings()
                     },
                     onFailure = {
-                        // ⭐ The red line too where the import began on Models, and nowhere else.
-                        val why = CustomModels.importFailed(ctx, shown, it)
-                        if (onModels) modelError = why
-                        toast(why)
+                        adapterFailed(shown, it)
                         say("embedding import failed. ${it.message}", bad = true)
                     },
                 )
@@ -7548,6 +7592,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         downloadFailed(shown, modelError!!)
                     },
                 )
+                // ⚠ As every install: it clears the "app was busy" mark ([CrashReport]), else the next start told of a crash that was none.
+                refreshModels()
             }
         }
     }
