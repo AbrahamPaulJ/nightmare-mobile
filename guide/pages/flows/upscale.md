@@ -74,6 +74,8 @@ buttons.
 The **Upscale** row is on every output node, so any flow can enlarge its own result: switch it on after a Run and the picture
 that is there is enlarged at once. Left on, every new picture comes out bigger too.
 
+In its settings, **Done** keeps your choices for the next Run, and **Upscale now** enlarges the picture that is there.
+
 ## Upscaling something you already made
 
 In **Results**, open a picture and tap the **upscale** button. The enlarged picture is kept as a
