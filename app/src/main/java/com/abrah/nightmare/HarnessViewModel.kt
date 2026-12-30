@@ -2077,7 +2077,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** The phase/bytes of [importing], or null. */
     val importProgress: ModelInstaller.Progress? get() = if (importing != null) installProgress else null
     @Volatile private var cancelInstall = false
-    private var installProgress by mutableStateOf<ModelInstaller.Progress?>(null)
+    internal var installProgress by mutableStateOf<ModelInstaller.Progress?>(null)
 
     /**
      * ⭐⭐ The ONE place a download's progress reaches the UI: the field, plus

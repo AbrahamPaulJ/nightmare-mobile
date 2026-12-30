@@ -137,7 +137,9 @@ object ModelInstaller {
         // another folder (Local Dream's): fetch as before, nothing of the user's is in ours.
         val missingNow = if (spec.dir(context) == modelDir) (if (update) spec.missingPreferred(context) else spec.missing(context)).toSet() else null
         val wanted = { f: RemoteFile -> missingNow == null || f.name in missingNow }
-        val packageTotal = runtimeBytes + engineBytes + fetchList.sumOf { maxOf(it.bytes, it.sourceBytes) }
+        // ⭐ …and an archive's own size, with its extras: the runtime ran a whole bar of its own to the end before the model's began.
+        val archives = if (spec.active.isEmpty()) build.bytes + build.extras.sumOf { it.second } else 0L
+        val packageTotal = runtimeBytes + engineBytes + archives + fetchList.sumOf { maxOf(it.bytes, it.sourceBytes) }
         if (runtimeBytes > 0) {
             BackendProcess.prepareRuntime(context, isCancelled) { p ->
                 onProgress(Progress(p.phase, p.done.coerceAtMost(runtimeBytes), packageTotal.coerceAtLeast(runtimeBytes)))
@@ -244,7 +246,10 @@ object ModelInstaller {
         val zip = File(cache, build.archive)
         requireFreeSpace(cache, (build.bytes + build.extras.sumOf { it.second }) * 2 - partialBytes(zip).coerceAtMost(build.bytes))
 
-        download(spec, build, zip, onProgress, isCancelled)
+        var before = runtimeBytes + engineBytes
+        val onBar = { p: Progress -> onProgress(if (p.total > 0) Progress(p.phase, before + p.done, packageTotal) else p) }
+        download(spec, build, zip, onBar, isCancelled)
+        before += build.bytes
         extract(spec, zip, modelDir, onProgress, isCancelled)
         // ⚠ Deleted on success only. A failed extract keeps the archive so a
         // retry resumes from the file rather than re-fetching a gigabyte.
@@ -256,7 +261,8 @@ object ModelInstaller {
         // fetch as the model itself, and the same delete-on-success.
         for ((name, bytes) in build.extras) {
             val extra = File(cache, name)
-            fetch(spec.baseUrl + name, extra, bytes, "downloading", onProgress, isCancelled)
+            fetch(spec.baseUrl + name, extra, bytes, "downloading", onBar, isCancelled)
+            before += bytes
             extract(spec, extra, modelDir, onProgress, isCancelled)
             extra.delete()
         }

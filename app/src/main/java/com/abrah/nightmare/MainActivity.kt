@@ -1483,13 +1483,16 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                     }
                 )
                 if (progress != null) {
+                    // ⭐ No total while an archive unpacks: a moving bar and the phase, as the model's card has it. It read "0.00 of 0.00 GB".
+                    val sized = progress.total > 0
                     com.abrah.nightmare.ui.StudioLinearProgress(
-                        { progress.fraction },
+                        if (sized) ({ progress.fraction }) else null,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     val (done1, total1) = com.abrah.nightmare.ui.progressSizes(progress.done, progress.total, inGb)
+                    val phase = phaseText(androidx.compose.ui.platform.LocalContext.current, progress.phase)
                     Text(
-                        stringResource(R.string.model_download_progress, done1, total1, phaseText(androidx.compose.ui.platform.LocalContext.current, progress.phase)),
+                        if (sized) stringResource(R.string.model_download_progress, done1, total1, phase) else phase,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 } else if (!done && here == null) {
