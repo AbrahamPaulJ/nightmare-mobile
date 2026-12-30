@@ -138,7 +138,8 @@ Image to image, up to 512x512 (experimental):
 
 - **Five models to download**, about 1.2 GB each: AbsoluteReality, Anything V5, ChilloutMix, CuteYukiMix and QteaMix.
 - **Your own**: an SD 1.5 or SDXL model in MNN format imports with the **+** in Models.
-- It uses the CPU, and you can choose the GPU in the model's menu. Both are slower than a Snapdragon's NPU.
+- SD 1.5 uses the CPU there, and you can choose the GPU in the model's menu. Both are slower than a Snapdragon's NPU. An imported SDXL
+  model uses the GPU where it can.
   <!-- OPEN, nm-models: the measured time, "about N on the GPU and N on the CPU of a Galaxy S25 Ultra at 512x512, 20 steps" -->
 - Nobody has confirmed it on a phone with one of these chips yet. If you try it, [please tell us](https://github.com/AbrahamPaulJ/nightmare-mobile/issues) how it goes.
 

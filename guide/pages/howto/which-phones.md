@@ -85,12 +85,13 @@ experimental: nobody has confirmed it on such a phone yet. Tell us how it goes o
   [Remove background](../flows/remove-background.md) and some [upscalers](../flows/upscale.md) run there too.
 - **Models:** AbsoluteReality, Anything V5, ChilloutMix, CuteYukiMix and QteaMix, about 1.2 GB each. The app offers one at the first start. You can
   also [import](../models/bring-your-own.md) an SD 1.5 or SDXL model in MNN format.
-- **CPU or GPU:** the app starts on the CPU. In **Models**, **⋮ → Run on** switches a model to the GPU, which can be faster or draw
-  broken pictures, depending on the phone. If the GPU crashes or draws nothing, the app goes back to the CPU by itself.
+- **CPU or GPU:** SD 1.5 starts on the CPU, an imported SDXL model on the GPU where it can. In **Models**, **⋮ → Run on** switches a model to the GPU, which can be faster or draw
+  broken pictures, depending on the phone. If the GPU crashes or gives an empty picture with an SD 1.5 model, the app draws it again on the CPU
+  and stays there. If a picture looks broken, choose the CPU yourself.
 - **How long:** longer than on a Snapdragon's NPU. <!-- OPEN, nm-models: the measured time, "about N on the GPU and N on the CPU of a Galaxy S25 Ultra at 512x512, 20 steps" -->
-- **What does not work:** the other picture models, inpainting with these models, video and Edit a face.
+- **What does not work:** the other picture models, inpainting, LoRAs, ControlNet and IP-Adapter with these models, video and Edit a face.
 
-An older Snapdragon whose NPU the app cannot use gets the same five models. For other apps that run on such phones, see our
+An older Snapdragon whose NPU the app cannot use gets the same five models, and draws with them on the GPU. For other apps that run on such phones, see our
 [comparison](../compare/offline-ai-image-apps-android.md).
 
 ## See also

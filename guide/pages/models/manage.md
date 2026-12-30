@@ -55,7 +55,7 @@ node and pick under **Checkpoint**.
 ## Run on
 
 A Stable Diffusion model in MNN format (SD 1.5 on a phone without a Snapdragon, or your own import) has **⋮ → Run on** with **Auto**, **GPU** and **CPU**. For SD 1.5,
-Auto takes the GPU on a Snapdragon and the CPU on other chips.
+Auto takes the GPU on a Snapdragon and the CPU on other chips. For SDXL, Auto takes the GPU on every phone.
 
 For the other models, **⋮ → Run on** picks where a DiT model renders: **Auto** (the app decides, and says what it picks on your
 phone), **NPU**, **GPU** or **CPU**. FLUX.2, Z-Image, MOSS-Image, Krea 2 and Anima DiT also have **NPU, faster (INT8)**: on an

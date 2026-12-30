@@ -162,7 +162,7 @@ songs.
   21 seconds, a 2 second Wan 2.2 clip in 1 minute.
 - **Good for:** choice. Over 110 picture, video and music models are ready to download, the longest list of the ten apps (counted in
   December 2026, models that run on the phone), and it imports checkpoints from CivitAI. Also editing, inpainting and ControlNet.
-- **Not good for:** phones without a Snapdragon, where only SD 1.5 runs, slowly, and there is no video. It also has more to learn than a simple app, and it is
+- **Not good for:** phones without a Snapdragon, where only SD 1.5 can be downloaded, it is slow, and there is no video. It also has more to learn than a simple app, and it is
   not for iPhone.
 - **Get it:** the APK on [GitHub](https://github.com/AbrahamPaulJ/nightmare-mobile/releases/latest).
 
