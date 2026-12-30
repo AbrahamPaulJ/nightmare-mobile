@@ -343,7 +343,7 @@ class DitRouteTest {
     fun aFailedInt8TestTurnsInt8Off() {
         DitGpu.openClForTest = true
         val int8 = ModelCatalog.all.filter { DitRoute.autoInt8(it, s25) }
-        assertEquals("every approved family, Qwen Turbo, FLUX.3, Fibo and H3 Image", DitRoute.INT8_FAMILIES + Family.QWEN21 + Family.FLUX3 + Family.FIBO2 + Family.H3IMAGE, int8.map { it.family }.toSet())
+        assertEquals("every approved family, Qwen Turbo, FLUX.3, Fibo, H3 Image and Ideogram 4.6", DitRoute.INT8_FAMILIES + Family.QWEN21 + Family.FLUX3 + Family.FIBO2 + Family.H3IMAGE + Family.IDEOGRAM46, int8.map { it.family }.toSet())
         DitRoute.setForTest(int8.drop(1).associate { it.id to RunOn.NPU_INT8 })  // the first stays on Auto
         assertTrue("before: INT8, by Auto and by hand", int8.all { DitRoute.int8(it, s25) })
         // A phone that passed the test (or has not run it): no reason on any row, so the popup says nothing of a test.

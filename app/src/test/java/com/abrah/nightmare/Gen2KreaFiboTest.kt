@@ -250,7 +250,12 @@ class Gen2KreaFiboTest {
         assertFalse(edit.runsOnDevice(eight))
         assertEquals(com.abrah.nightmare.canvas.Refusal(R.string.needs_ram_gb, listOf(12)), com.abrah.nightmare.canvas.flowRefusal(edit, eight, eight.soc))
         assertEquals(GEN2_LABEL, flowChipLabel(edit, eight))
-        for (c in otherV73) assertEquals(c.soc, R.string.flow_unsupported, com.abrah.nightmare.canvas.flowRefusal(edit, c, c.soc).res)
+        for (c in otherV73.filterNot { it.sChip }) assertEquals(c.soc, R.string.flow_unsupported, com.abrah.nightmare.canvas.flowRefusal(edit, c, c.soc).res)
+        // ⭐ The 8s Gen 3 and 8s Gen 4 open it with Ideogram 4.6 from 12 GB: only the RAM can close it there.
+        for (c in listOf(caps("SM8635", vtcm = 4, gb = 7), caps("SM8735", gb = 7))) {
+            assertFalse(c.soc, edit.runsOnDevice(c))
+            assertEquals(c.soc, com.abrah.nightmare.canvas.Refusal(R.string.needs_ram_gb, listOf(12)), com.abrah.nightmare.canvas.flowRefusal(edit, c, c.soc))
+        }
     }
 
     /** What the engine wrote on the S25 held to v73 at 1280x1280 (2026-12-29), with the app's own marks: one block over the budget. */
