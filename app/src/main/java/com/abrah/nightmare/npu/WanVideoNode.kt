@@ -408,6 +408,13 @@ object WanVideoNode : NodeType {
         return if (fit.first * fit.second < prof.minArea) raisedShape(a, prof) else fit
     }
 
+    /**
+     * ⭐ Pure: the size "Match picture" gives a clip of [now]. Wan takes the largest of the picture's shape (GitHub #25). ⚠ MiniMax H3 keeps
+     * about the pixels it has: its largest is far over what a phone holds, so one tap led to 864x1152 and the red note at once.
+     */
+    fun matchPicture(srcW: Int, srcH: Int, now: Pair<Int, Int>, prof: WanProfile): Pair<Int, Int> =
+        if (prof.sound) matchShape(srcW, srcH, prof, area = now.first * now.second) else matchShape(srcW, srcH, prof)
+
     /** ⚠ Pure: whether a picture's shape is more than ~4% off the clip's (a 32 px grid step is ~4% at 832). */
     fun shapeDiffers(srcW: Int, srcH: Int, w: Int, h: Int): Boolean =
         kotlin.math.abs(kotlin.math.ln((srcW.toDouble() / srcH) / (w.toDouble() / h))) > 0.04

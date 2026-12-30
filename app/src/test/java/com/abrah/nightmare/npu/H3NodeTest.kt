@@ -446,4 +446,18 @@ class H3NodeTest {
         org.junit.Assert.assertNull(WanVideoNode.refKeyPart(null))
         org.junit.Assert.assertNull(WanVideoNode.refKeyPart(com.abrah.nightmare.Value.Prompt("p", "")))
     }
+
+    /** ⭐ "Match picture" led to a size the same page then called too much: 864x1152 for a 3:4 photo at the opening 832x480. */
+    @Test
+    fun matchPictureKeepsAClipThatFitsOneThatFits() {
+        val wan = WanVideoNode
+        val now = H3Node.DEFAULT_W to H3Node.DEFAULT_H
+        val frames = H3Node.framesFor(H3Node.DEFAULT_SECONDS)
+        for ((pw, ph) in listOf(1080 to 1440, 1080 to 1920, 1024 to 1024, 1440 to 1080)) {
+            val (w, h) = wan.matchPicture(pw, ph, now, WanVideoNode.H3)
+            for (arch in listOf(75, 79)) assertTrue("${w}x$h on v$arch", wan.fitsPhone(w, h, frames, 0, 11_800_000_000L, arch, WanVideoNode.H3))
+            assertTrue("${w}x$h keeps its pixels", w * h in now.first * now.second * 85 / 100..now.first * now.second)
+        }
+        assertEquals("Wan's largest, as before", wan.matchShape(1080, 1920), wan.matchPicture(1080, 1920, now, WanVideoNode.TURBO))
+    }
 }
