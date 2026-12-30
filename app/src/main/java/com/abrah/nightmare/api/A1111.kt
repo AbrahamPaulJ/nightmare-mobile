@@ -19,6 +19,7 @@ import org.json.JSONObject
  * | `GET /sdapi/v1/samplers` | the SD sampler names |
  * | `GET /sdapi/v1/schedulers` | the schedule names `txt2img` takes |
  * | `GET /sdapi/v1/progress` | the running render's step fraction |
+ * | `POST /sdapi/v1/interrupt` | stops the picture being made and the rest of its batch |
  *
  * ⚠ Lenient where `/run` is strict, on purpose: an A1111 client sends ITS defaults (a sampler this family lacks,
  * 512x512 to a 1024² model), and the person cannot edit what it sends. A sampler we do not have keeps the model's
@@ -34,6 +35,37 @@ class A1111(private val core: ApiCore) {
     @Volatile
     private var progress = 0.0
 
+    /** ⚠ Counted, not a flag: a new request that came right after a stop would have cleared it for the batch that is still ending. */
+    private val stops = java.util.concurrent.atomic.AtomicInteger()
+
+    /**
+     * ⭐ [one] for each of [count] pictures, until `interrupt`: then the pictures made so far, as A1111 answers, and none made is the
+     * "cancelled" it always was. ⚠ A stop between two pictures finds no render to cancel, so it is asked here as well.
+     */
+    internal fun <T> pictures(count: Int, one: (i: Int, stopped: () -> Boolean) -> T): List<T> {
+        val at = stops.get()
+        val stopped = { stops.get() != at }
+        val made = ArrayList<T>()
+        for (i in 0 until count) {
+            if (stopped()) break
+            try {
+                made += one(i, stopped)
+            } catch (e: ApiError) {
+                if (!stopped() || made.isEmpty()) throw e
+                break
+            }
+        }
+        if (made.isEmpty()) throw ApiError(500, "cancelled")
+        return made
+    }
+
+    /** One render, its steps to [onStep]. ⚠ A stop that came while it was being prepared: it has a render to cancel from "start" on. */
+    internal fun render(p: ApiCore.Prepared, stopped: () -> Boolean, onStep: (JSONObject) -> Unit): ApiCore.RunResult =
+        core.run(p) { name, data ->
+            if (name == "start" && stopped()) core.cancel()
+            if (name == "progress") onStep(data)
+        }
+
     /** True when [parts] is an A1111 path this class answers; the caller already checked the token. */
     fun handles(parts: List<String>): Boolean = parts.size >= 2 && parts[0] == "sdapi" && parts[1] == "v1"
 
@@ -41,18 +73,23 @@ class A1111(private val core: ApiCore) {
         val call = parts.drop(2).joinToString("/")
         when {
             // ⚠ "text2img" too: what the tester typed, and nothing else lives there.
-            method == "POST" && (call == "txt2img" || call == "text2img") -> res.json(200, txt2img(JSONObject(body().ifBlank { "{}" })).toString())
+            method == "POST" && (call == "txt2img" || call == "text2img") -> res.json(200, txt2img(sent(body())).toString())
             method == "GET" && call == "sd-models" -> res.json(200, sdModels().toString())
             method == "GET" && call == "options" -> res.json(200, options().toString())
             method == "POST" && call == "options" -> {
-                setOptions(JSONObject(body().ifBlank { "{}" }))
+                setOptions(sent(body()))
                 res.json(200, "null")
             }
             method == "GET" && call == "samplers" -> res.json(200, samplers().toString())
             method == "GET" && call == "schedulers" -> res.json(200, schedulers().toString())
             method == "GET" && call == "progress" -> res.json(200, JSONObject().put("progress", progress)
                 .put("eta_relative", 0).put("state", JSONObject()).put("current_image", JSONObject.NULL).toString())
-            else -> throw ApiError(404, "no such endpoint: /sdapi/v1/$call. This app answers txt2img, sd-models, options, samplers, schedulers, progress")
+            method == "POST" && call == "interrupt" -> {
+                stops.incrementAndGet()
+                core.cancel()
+                res.json(200, "{}")
+            }
+            else -> throw ApiError(404, "no such endpoint: /sdapi/v1/$call. This app answers txt2img, sd-models, options, samplers, schedulers, progress, interrupt")
         }
     }
 
@@ -99,21 +136,12 @@ class A1111(private val core: ApiCore) {
         val seeds = JSONArray()
         var ran = knobs
         var runner = false
-        for (i in 0 until count) {
+        pictures(count) { i, stopped ->
             val seed = seed0 + i
-            val req = RunRequest(
-                flow = "txt2img",
-                model = spec.id,
-                prompt = o.optString("prompt", ""),
-                negative = o.optString("negative_prompt", "").takeIf { it.isNotEmpty() },
-                knobs = knobs + ("seed" to seed.toString()),
-            )
             val result = try {
-                core.run(core.prepare(req)) { name, data ->
-                    if (name == "progress") {
-                        val total = data.optInt("total", 0)
-                        if (total > 0) progress = (i + data.optInt("step", 0).toDouble() / total) / count
-                    }
+                render(core.prepare(requestOf(spec, o, knobs + ("seed" to seed.toString()))), stopped) { data ->
+                    val total = data.optInt("total", 0)
+                    if (total > 0) progress = (i + data.optInt("step", 0).toDouble() / total) / count
                 }
             } finally {
                 progress = 0.0
@@ -136,14 +164,23 @@ class A1111(private val core: ApiCore) {
     }
 
     /**
-     * ⚠ Pure apart from [spec]: A1111's knobs as this model takes them. Steps and CFG as sent; the sampler when this
+     * ⚠ Pure: the `/run` request [o] is. The negative prompt always goes with it, empty or not: left out, the recipe's own ran, which
+     * is the text of the model selected in the app, and the answer said there was none.
+     */
+    internal fun requestOf(spec: ModelSpec, o: JSONObject, knobs: Map<String, String>) = RunRequest(
+        flow = "txt2img", model = spec.id, prompt = o.optString("prompt", ""), negative = o.optString("negative_prompt", ""), knobs = knobs,
+    )
+
+    /**
+     * ⚠ Pure apart from [spec]: A1111's knobs as this model takes them. Steps and CFG held to the node's own range (A1111's
+     * sliders go to 150 and 30, and `/run`'s check refused what lies over ours); the sampler when this
      * family has it under that name (else the model's own); the size as the nearest this model renders: an aspect on
      * a fixed canvas (SDXL, Anima on the NPU), a listed size or the DiT grid otherwise.
      */
     internal fun knobsFor(spec: ModelSpec, o: JSONObject): Map<String, String> {
         val out = LinkedHashMap<String, String>()
-        if (o.has("steps")) out["steps"] = o.getInt("steps").coerceIn(1, 150).toString()
-        if (o.has("cfg_scale")) out["cfg"] = o.getDouble("cfg_scale").toString()
+        if (o.has("steps")) out["steps"] = o.getInt("steps").coerceIn(ModelCatalog.STEPS_RANGE).toString()
+        if (o.has("cfg_scale")) out["cfg"] = o.getDouble("cfg_scale").coerceIn(ModelCatalog.CFG_RANGE).toString()
         // ⭐ A1111's variation seed, where the model takes one (not a DiT, backend 037).
         val strength = o.optDouble("subseed_strength", 0.0)
         if (strength > 0.0 && !spec.isDit) {
@@ -189,6 +226,15 @@ class A1111(private val core: ApiCore) {
             // ⚠ This picture was made just now, so a 7 ran as 8 ([com.abrah.nightmare.HexMossKnobs.settled]).
             if (runner && t["steps"] == com.abrah.nightmare.HexMossKnobs.NOT_OFFERED.toString()) t + ("steps" to com.abrah.nightmare.HexMossKnobs.STEPS.toString()) else t
         })
+
+        /**
+         * ⚠ Pure: a client's body without its nulls. In A1111 every field may be null and means "not set"; Android reads a JSON null as the
+         * word "null", so a null scheduler dropped the sampler chosen beside it, and null steps were an error 500.
+         */
+        internal fun sent(body: String): JSONObject {
+            fun JSONObject.bare() = apply { keys().asSequence().toList().filter { isNull(it) }.forEach { remove(it) } }
+            return JSONObject(body.ifBlank { "{}" }).bare().apply { optJSONObject("override_settings")?.bare() }
+        }
 
         internal fun negativeUsed(asked: String, runner: Boolean): String = if (runner) "" else asked
 

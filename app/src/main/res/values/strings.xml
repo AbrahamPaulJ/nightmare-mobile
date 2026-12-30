@@ -440,6 +440,7 @@
     <string name="lb_added">Added</string>
     <string name="lb_searching">Searching…</string>
     <string name="lb_no_results">No LoRAs found. Try other words, or the other site.</string>
+    <string name="lb_no_results_checkpoints">No checkpoints found. Try other words.</string>
     <string name="lb_load_more">Load more</string>
     <string name="lb_open_page">Open page</string>
     <string name="lb_trigger">Trigger: %1$s</string>
@@ -449,11 +450,15 @@
     <string name="lb_early_access">Early access. Not downloadable yet</string>
     <string name="lb_early_access_until">Early access until %1$s</string>
     <string name="lb_err_region">CivitAI search is not available in your region. Paste a CivitAI model link, use Hugging Face, or use a VPN.</string>
+    <string name="lb_err_region_checkpoints">CivitAI search is not available in your region. Paste a CivitAI model link, or use a VPN.</string>
     <string name="lb_err_key">This LoRA needs your CivitAI API key.</string>
+    <string name="lb_err_key_checkpoint">This checkpoint needs your CivitAI API key.</string>
     <string name="lb_err_bad_key">CivitAI refused the API key. Check it below or in Settings → Models → CivitAI.</string>
     <string name="lb_err_network">Could not reach the site: %1$s</string>
     <string name="lb_err_gated">This Hugging Face repo is gated: the app downloads only open repos.</string>
     <string name="lb_err_other_family">This LoRA is made for %1$s.</string>
+    <string name="lb_err_other_family_checkpoint">This checkpoint is made for %1$s.</string>
+    <string name="lb_checkpoint_convert">SD 1.5 and SDXL checkpoints need converting on a PC first.</string>
     <string name="lb_key_banner">Most downloads need your free CivitAI key.</string>
     <string name="lb_key_link_checkpoints">Some checkpoints need a CivitAI key: add it in Settings</string>
     <string name="lb_key_label">CivitAI API key</string>

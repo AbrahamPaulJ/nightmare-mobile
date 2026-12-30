@@ -7143,6 +7143,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     private val LORA_INSTALL_PREFIX = "lora-"
 
+    /** ⭐ Something else is downloading: says what, and nothing starts. ⚠ No queue for the browser's downloads (the owner's rule). */
+    private fun waitsForDownload(version: LoraSources.Version): Boolean {
+        val other = installing ?: return false
+        // ⚠ By the file's own key: a Hugging Face version id is the same in every repo, and the tap said nothing.
+        if (loraFetch?.first != version.fetchKey) toast(text(R.string.download_wait_for, downloadLabel(other)))
+        return true
+    }
+
     /** ⚠ What [downloadLabel] calls a LoRA download — the hit's name, by install id. */
     private val loraLabels = mutableMapOf<String, String>()
 
@@ -7170,7 +7178,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * and leave two progress owners.
      */
     fun downloadLora(label: String, version: LoraSources.Version) {
-        if (installing != null) return
+        if (waitsForDownload(version)) return
         val ctx = getApplication<Application>()
         val id = LORA_INSTALL_PREFIX + version.id
         loraLabels[id] = label
@@ -7225,7 +7233,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * Mr.J's; only a file the import refused itself is deleted ([MrjCatalog.keepsSaved]; the user's choice, 2026-12-24).
      */
     fun downloadCheckpoint(label: String, version: LoraSources.Version, target: LoraSources.Target) {
-        if (installing != null) return
+        if (waitsForDownload(version)) return
         val ctx = getApplication<Application>()
         val id = LORA_INSTALL_PREFIX + version.id
         loraLabels[id] = label

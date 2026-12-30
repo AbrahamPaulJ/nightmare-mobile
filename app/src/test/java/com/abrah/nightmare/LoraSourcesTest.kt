@@ -154,6 +154,11 @@ class LoraSourcesTest {
         assertEquals("one the app has no name for", "Flux.1 D", madeFor { LoraSources.parseCivitaiLink(made("LORA", "Flux.1 D"), anima, mature = false) })
         assertNull("no family to name", LoraSources.parseCivitaiLink(made("LORA", "Other"), anima, mature = false))
         assertNull("not a LoRA", LoraSources.parseCivitaiLink(made("Checkpoint", "Pony"), anima, mature = false))
+        assertEquals("a checkpoint in its own browser", "SDXL", madeFor {
+            LoraSources.parseCivitaiLink(made("Checkpoint", "Pony"), anima, mature = false, kind = LoraSources.Kind.CHECKPOINT)
+        })
+        // The Chat's model gets the message itself.
+        assertEquals("this LoRA is made for SDXL", runCatching { LoraSources.parseCivitaiLink(made("LORA", "Pony"), anima, mature = false) }.exceptionOrNull()?.message)
         assertNull("the checkpoint browser", LoraSources.parseCivitaiLink(made("LORA", "Pony"), anima, mature = false, kind = LoraSources.Kind.CHECKPOINT))
     }
 
@@ -223,13 +228,12 @@ class LoraSourcesTest {
     }
 
     /**
-     * ⭐ Audit A05-1: two Hugging Face repos, one file name (`pytorch_lora_weights.safetensors`, what most trainers
-     * write). The second read "Installed" with a dead button; downloaded, it would have replaced the first.
+     * ⭐ Audit A05-1: two Hugging Face repos, one file name. The second read "Installed" with a dead button; downloaded, it would have replaced the first.
      */
     @Test
     fun aSecondRepoWithTheSameFileNameIsItsOwnLora() {
         val dir = tmp.newFolder("_loras2")
-        val name = "pytorch_lora_weights.safetensors"
+        val name = "lora.safetensors"
         fun file(repo: String) = LoraSources.LoraFile(name, 10, null, "https://huggingface.co/$repo/resolve/main/$name")
         val v = LoraSources.Version(name, "main", "SDXL 1.0", emptyList(), null)
         val a = file("alice/cat"); val b = file("bob/dog"); val c = file("carol/fox")
@@ -261,13 +265,37 @@ class LoraSourcesTest {
     @Test
     fun aFileWithNoRecordIsNotReplacedByOneOfItsLength() {
         val dir = tmp.newFolder("_loras3")
-        val name = "pytorch_lora_weights.safetensors"
+        val name = "lora.safetensors"
         java.io.File(dir, name).writeBytes(ByteArray(10))
         val v = LoraSources.Version(name, "main", "SDXL 1.0", emptyList(), null)
         fun of(sha: String) = LoraSources.LoraFile(name, 10, sha, "https://huggingface.co/a/b/resolve/main/$name")
         assertNotEquals(name, LoraInstall.targetName(dir, of("00"), v, 10))
         val its = LoraInstall.sha256(java.io.File(dir, name)) { false }
         assertEquals("the same bytes are the same file", name, LoraInstall.targetName(dir, of(its), v, 10))
+    }
+
+    /** ⭐ `pytorch_lora_weights.safetensors` is what most trainers write: three of them in the list could not be told apart. */
+    @Test
+    fun aHuggingFaceLoraWithTheTrainersNameIsNamedAfterItsRepo() {
+        val dir = tmp.newFolder("_loras4")
+        val name = "pytorch_lora_weights.safetensors"
+        val v = LoraSources.Version(name, "main", "SDXL 1.0", emptyList(), null)
+        fun of(repo: String, file: String = name, host: String = "https://huggingface.co") = LoraSources.LoraFile(file, 10, null, "$host/$repo/resolve/main/$file")
+        assertEquals("cat-style.v2.safetensors", LoraInstall.targetName(dir, of("alice/cat-style.v2"), v, 10))
+        assertEquals("a mirror's too", "cat.safetensors", LoraInstall.targetName(dir, of("alice/cat", host = "https://hf-mirror.com"), v, 10))
+        assertEquals("a name of its own stays", "anime.safetensors", LoraInstall.targetName(dir, of("alice/cat", "anime.safetensors"), v, 10))
+        // Another owner's repo of the same name does not replace it.
+        java.io.File(dir, "cat.safetensors").writeBytes(ByteArray(10))
+        assertNotEquals("cat.safetensors", LoraInstall.targetName(dir, of("bob/cat"), v, 10, mapOf("cat.safetensors" to of("alice/cat").url)))
+        // One downloaded before keeps the name its flows know.
+        java.io.File(dir, name).writeBytes(ByteArray(10))
+        assertEquals(name, LoraInstall.targetName(dir, of("carol/fox"), v, 10, mapOf(name to of("carol/fox").url)))
+        // ⚠ …the second of that name too, with a number after it: the Chat fetched it again under a new one.
+        val numbered = "pytorch_lora_weights_1a2b3c.safetensors"
+        val known = mapOf(name to of("carol/fox").url, numbered to of("dave/owl").url)
+        assertEquals("a control: only the record, no file", "owl.safetensors", LoraInstall.targetName(dir, of("dave/owl"), v, 10, known))
+        java.io.File(dir, numbered).writeBytes(ByteArray(10))
+        assertEquals(numbered, LoraInstall.targetName(dir, of("dave/owl"), v, 10, known))
     }
 
     @Test

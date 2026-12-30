@@ -637,6 +637,7 @@ fun HarnessScreen(
                     fetchError = vm.loraFetchError,
                     // ⚠ One download at a time, whatever is downloading (§8.1).
                     busy = vm.working,
+                    downloading = vm.installingNow,
                     civitaiKey = vm.civitaiKey,
                     mature = vm.matureContent,
                     onSaveKey = vm::chooseCivitaiKey,

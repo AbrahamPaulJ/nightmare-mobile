@@ -2,7 +2,11 @@ package com.abrah.nightmare
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -13,6 +17,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.abrah.nightmare.ui.LoraBrowserContent
 import com.abrah.nightmare.ui.NightmareTheme
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.cancel
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,11 +40,11 @@ class LoraBrowserFailuresTest {
     private val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
     private fun hit(i: Int) = LoraSources.Hit(LoraSources.Source.CIVITAI, "$i", "Model $i", null, null, 1, false, emptyList(), "https://example.com")
 
-    private fun show(search: (String?) -> LoraSources.Page) = rule.setContent {
+    private fun show(kind: LoraSources.Kind = LoraSources.Kind.LORA, search: (String?) -> LoraSources.Page) = rule.setContent {
         NightmareTheme {
             Column {
                 LoraBrowserContent(
-                    kind = LoraSources.Kind.LORA, initialTarget = LoraSources.Target.SD15, installed = emptySet(), fetch = null,
+                    kind = kind, initialTarget = if (kind == LoraSources.Kind.LORA) LoraSources.Target.SD15 else LoraSources.Target.ANIMA, installed = emptySet(), fetch = null,
                     fetchError = null, busy = false, civitaiKey = "k", mature = false, onSaveKey = {}, onDownload = { _, _ -> },
                     onCancel = {}, search = { _, _, _, _, cursor -> search(cursor) }, details = { h, _ -> h },
                 )
@@ -67,6 +74,87 @@ class LoraBrowserFailuresTest {
         rule.onNode(said).assertDoesNotExist()
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Model 0"))
         rule.onNode(said).assertDoesNotExist()
+    }
+
+    /** ⭐ A second Download was grey with no word: it can be tapped while another runs, and is grey during a render as before. */
+    @Test
+    fun downloadStaysOnBesideAnotherDownload() {
+        val file = LoraSources.LoraFile("a.safetensors", 10L shl 20, null, "https://example.com/a")
+        val hit = hit(1).copy(versions = listOf(LoraSources.Version("7", "v1", "SD 1.5", emptyList(), file)))
+        var downloading by mutableStateOf(true)
+        var asked = 0
+        rule.setContent {
+            NightmareTheme {
+                Column {
+                    LoraBrowserContent(
+                        initialTarget = LoraSources.Target.SD15, installed = emptySet(), fetch = null, fetchError = null, busy = true,
+                        downloading = downloading, civitaiKey = "k", mature = false, onSaveKey = {}, onDownload = { _, _ -> asked++ },
+                        onCancel = {}, search = { _, _, _, _, _ -> LoraSources.Page(listOf(hit), null) }, details = { h, _ -> h },
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("Model 1").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.download)).performClick()
+        assertEquals(1, asked)
+        downloading = false
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.download)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun aTapBesideAnotherDownloadSaysWhatToWaitFor() {
+        val vm = HarnessViewModel(app)
+        try {
+            val other = ModelCatalog.byId(V1_MODEL)!!
+            vm.installing = other.id
+            vm.downloadLora("Cat", LoraSources.Version("7", "v1", "SD 1.5", emptyList(), LoraSources.LoraFile("a.safetensors", 10, null, "https://example.com/a")))
+            assertEquals(other.id, vm.installing)
+            assertEquals(app.getString(R.string.download_wait_for, other.label), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        } finally {
+            vm.viewModelScope.cancel()
+            vm.installing = null
+        }
+    }
+
+    /** ⚠ Two Hugging Face repos, one file name: the version's id is the same, and the second Download did nothing and said nothing. */
+    @Test
+    fun aSecondRepoWithTheSameFileNameIsToldToWaitToo() {
+        val vm = HarnessViewModel(app)
+        fun of(repo: String) = LoraSources.Version("lora.safetensors", "main", "SDXL 1.0", emptyList(),
+            LoraSources.LoraFile("lora.safetensors", 10, null, "http://127.0.0.1:1/$repo/resolve/main/lora.safetensors"))
+        try {
+            org.robolectric.shadows.ShadowToast.reset()
+            vm.downloadLora("Cat", of("alice/cat"))
+            vm.downloadLora("Cat", of("alice/cat"))
+            assertEquals("the same one again says nothing", null, org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+            vm.downloadLora("Dog", of("bob/dog"))
+            assertEquals(app.getString(R.string.download_wait_for, "Cat"), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        } finally {
+            vm.viewModelScope.cancel()
+            vm.installing = null
+        }
+    }
+
+    /** ⚠ Get checkpoints spoke of LoRAs, and of another site it does not have. */
+    @Test
+    fun theCheckpointPageSpeaksOfCheckpoints() {
+        show(LoraSources.Kind.CHECKPOINT) { throw LoraSources.Failure.OtherFamily("SDXL") }
+        rule.waitForIdle()
+        val said = app.getString(R.string.lb_err_other_family_checkpoint, "SDXL") + " " + app.getString(R.string.lb_checkpoint_convert)
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(said))
+        rule.onNodeWithText(said).assertIsDisplayed()
+    }
+
+    @Test
+    fun nothingFoundAmongCheckpointsNamesNoOtherSite() {
+        show(LoraSources.Kind.CHECKPOINT) { LoraSources.Page(emptyList(), null) }
+        rule.waitForIdle()
+        val said = app.getString(R.string.lb_no_results_checkpoints)
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(said))
+        rule.onNodeWithText(said).assertIsDisplayed()
     }
 
     /** ⭐ Review round 2, network-clients-1: a site that answered is never "Could not reach the site". */

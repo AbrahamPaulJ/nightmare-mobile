@@ -120,9 +120,13 @@ fun applyOverrides(
     if ((req.prompt != null || req.negative != null) && prompts.isEmpty()) {
         throw ApiError(400, "this flow has no prompt node")
     }
+    // ⚠ One of the app's own flows comes with the negative of the model selected in the app: with another model it is that model's own.
+    // A saved flow keeps the one it was saved with.
+    val own = req.graph == null && req.flow != "current" && req.flow?.startsWith("saved:") == false
+    val negative = req.negative ?: spec?.starterNegative?.takeIf { own }
     for (n in prompts) {
         req.prompt?.let { g = g.withParam(n.id, "prompt", it) }
-        req.negative?.let { g = g.withParam(n.id, "negative", it) }
+        negative?.let { g = g.withParam(n.id, "negative", it) }
     }
     val nobody = mutableListOf<String>()
     for ((k, v) in req.knobs) {

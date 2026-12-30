@@ -270,6 +270,97 @@ class ApiTest {
         assertEquals("1:1", A1111.nearestAspect(512, 512))
     }
 
+    /** ⚠ A /run with a model and no negative ran the text of the model selected in the app. A saved flow keeps its own. */
+    @Test
+    fun aRunWithAModelAndNoNegativeTakesThatModelsOwn() {
+        val sdxl = com.abrah.nightmare.ModelCatalog.byId("sdxl_dreamshaper")!!
+        val graph = Graph(listOf(Node("prompt", "core.prompt", params = mapOf("prompt" to "a cat", "negative" to "of the selected model"))))
+        fun negative(json: String, spec: com.abrah.nightmare.ModelSpec? = sdxl) =
+            applyOverrides(graph, NODE_TYPES, RunRequest.parse(json), spec) { _, _ -> "" }.byId.getValue("prompt").params["negative"]
+        assertEquals(sdxl.starterNegative, negative("""{"flow":"txt2img","model":"sdxl_dreamshaper"}"""))
+        assertEquals("", negative("""{"flow":"txt2img","model":"sdxl_dreamshaper","negative":""}"""))
+        assertEquals("blurry", negative("""{"flow":"txt2img","model":"sdxl_dreamshaper","params":{"prompt":{"negative":"blurry"}}}"""))
+        for (kept in listOf("current", "saved:mine")) assertEquals(kept, "of the selected model", negative("""{"flow":"$kept","model":"sdxl_dreamshaper"}"""))
+        assertEquals("no model sent", "of the selected model", negative("""{"flow":"txt2img"}""", null))
+    }
+
+    /** ⚠ An empty negative prompt ran as the one of the model selected in the app ("worst quality, ... anime, ..."). */
+    @Test
+    fun anEmptyNegativePromptFromA1111StaysEmpty() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val api = A1111(ApiCore(app, com.abrah.nightmare.HarnessOps(app, object : com.abrah.nightmare.HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} }), "test"))
+        val sdxl = com.abrah.nightmare.ModelCatalog.byId("sdxl_dreamshaper")!!
+        val flow = Graph(listOf(Node("prompt", "core.prompt", params = mapOf("prompt" to "a cat", "negative" to "worst quality, anime"))))
+        fun negative(body: String) = applyOverrides(flow, com.abrah.nightmare.NODE_TYPES, api.requestOf(sdxl, org.json.JSONObject(body), emptyMap()), null) { _, _ -> "" }
+            .byId.getValue("prompt").params["negative"]
+        assertEquals("", negative("""{"prompt":"a dog"}"""))
+        assertEquals("", negative("""{"prompt":"a dog","negative_prompt":""}"""))
+        assertEquals("blurry", negative("""{"prompt":"a dog","negative_prompt":"blurry"}"""))
+    }
+
+    /** ⚠ A1111's sliders go to 150 steps and CFG 30: more than a node here takes was a 400 the person could not fix. */
+    @Test
+    fun stepsAndCfgFromA1111AreHeldToTheNodesRange() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val api = A1111(ApiCore(app, com.abrah.nightmare.HarnessOps(app, object : com.abrah.nightmare.HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} }), "test"))
+        val sdxl = com.abrah.nightmare.ModelCatalog.byId("sdxl_dreamshaper")!!
+        fun ran(steps: Int, cfg: Double) = api.knobsFor(sdxl, org.json.JSONObject().put("steps", steps).put("cfg_scale", cfg))
+        val steps = com.abrah.nightmare.ModelCatalog.STEPS_RANGE
+        val cfg = com.abrah.nightmare.ModelCatalog.CFG_RANGE
+        assertEquals("${steps.last}" to "${cfg.endInclusive}", ran(150, 30.0).let { it["steps"] to it["cfg"] })
+        assertEquals("${steps.first}" to "${cfg.start}", ran(0, 0.0).let { it["steps"] to it["cfg"] })
+        val flow = Graph(listOf(Node("prompt", "core.prompt"), Node("generate", SdSampler.typeFor(sdxl.family, false))))
+        // Refused until now: the same check a /run body meets.
+        applyOverrides(flow, com.abrah.nightmare.NODE_TYPES, api.requestOf(sdxl, org.json.JSONObject(), ran(80, 25.0)), null) { _, _ -> "" }
+    }
+
+    /** ⚠ A field sent as null is one not sent: "null" was the negative prompt, and a null scheduler dropped the sampler. */
+    @Test
+    fun aNullFromA1111IsAFieldNotSent() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val api = A1111(ApiCore(app, com.abrah.nightmare.HarnessOps(app, object : com.abrah.nightmare.HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} }), "test"))
+        val sdxl = com.abrah.nightmare.ModelCatalog.byId("sdxl_dreamshaper")!!
+        val o = A1111.sent("""{"prompt":"a dog","negative_prompt":null,"steps":null,"cfg_scale":null,"sampler_name":"Euler a","scheduler":null,
+            "override_settings":{"sd_model_checkpoint":null}}""")
+        val k = api.knobsFor(sdxl, o)
+        assertEquals("euler_a", k["scheduler"])
+        assertEquals("the model's own", null to null, k["steps"] to k["cfg"])
+        assertEquals("", api.requestOf(sdxl, o, k).negative)
+        assertEquals("", o.getJSONObject("override_settings").optString("sd_model_checkpoint"))
+        assertEquals("a dog", o.getString("prompt"))
+    }
+
+    /** ⭐ A client's Stop ends the whole batch, also between two pictures, and what is made is answered. It was a 404. */
+    @Test
+    fun interruptFromA1111EndsTheBatch() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val api = A1111(ApiCore(app, com.abrah.nightmare.HarnessOps(app, object : com.abrah.nightmare.HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} }), "test"))
+        serving({ req, res -> api.route(req.method, req.path.trim('/').split('/'), { "" }, res) }) { port ->
+            fun stop() = assertEquals(200 to "{}", call(port, "/sdapi/v1/interrupt", "POST", "{}"))
+            assertEquals("the control", listOf(0, 1, 2), api.pictures(3) { i, _ -> i })
+            assertEquals("between two", listOf(0, 1), api.pictures(4) { i, _ -> if (i == 1) stop(); i })
+            assertEquals("inside one", listOf(0), api.pictures(4) { i, stopped -> if (i == 1) { stop(); assertTrue(stopped()); throw ApiError(500, "cancelled") }; i })
+            assertEquals("none made", 500, (runCatching { api.pictures(4) { _, _ -> stop(); throw ApiError(500, "cancelled") } }.exceptionOrNull() as ApiError).code)
+            assertEquals("an older stop is not this one's", listOf(0), api.pictures(1) { i, _ -> i })
+        }
+    }
+
+    /** ⭐ …and the picture being made is stopped with it, also when the stop came while it was being prepared. */
+    @Test(timeout = 60_000)
+    fun interruptFromA1111StopsTheRenderUnderWay() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val core = ApiCore(app, com.abrah.nightmare.HarnessOps(app, object : com.abrah.nightmare.HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} }), "test")
+        val api = A1111(core)
+        // ⚠ No backend is needed: both stops land before the launch.
+        fun empty(id: String) = ApiCore.Prepared(id, com.abrah.nightmare.canvas.Workflow(Graph(emptyList()), positions = emptyMap()))
+        serving({ req, res -> api.route(req.method, req.path.trim('/').split('/'), { "" }, res) }) { port ->
+            val running = core.run(empty("rstopa")) { name, _ -> if (name == "start") call(port, "/sdapi/v1/interrupt", "POST", "{}") }
+            assertEquals("cancelled", running.answer.optString("error"))
+        }
+        assertEquals("stopped before it began", "cancelled", api.render(empty("rstopb"), { true }) {}.answer.optString("error"))
+        assertEquals("the lock is free again", null, com.abrah.nightmare.RunLock.heldBy)
+    }
+
     /** ⚠ `/samplers` lists "DPM++ SDE (2x slower)", and that name sent back was not known: the model's own sampler ran. */
     @Test
     fun everySamplerListedIsOneTxt2imgTakes() {
