@@ -543,6 +543,7 @@ internal fun FullscreenImage(
                     color = Color.White.copy(alpha = 0.6f),
                 )
             }),
+            look = if (manyLooks) ({ LookCountPill(looks!!) }) else null,
         )
     }
 }
@@ -712,6 +713,8 @@ internal fun androidx.compose.foundation.layout.BoxScope.ViewerChrome(
     /** `true`: a narrow column, so a pill puts its value under its name. */
     pills: @Composable (stacked: Boolean) -> Unit,
     foot: (@Composable () -> Unit)?,
+    /** ⭐ Which look this is, directly above the [pills] ([LookCountPill]); null when there is only one. */
+    look: (@Composable () -> Unit)? = null,
 ) {
     com.abrah.nightmare.ui.ViewerBarsAway()
     if (!viewerSideways()) {
@@ -738,6 +741,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.ViewerChrome(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             under?.invoke()
+            look?.invoke()
             ViewerPills(above = pillsAbove) { pills(false) }
             foot?.invoke()
         }
@@ -761,7 +765,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.ViewerChrome(
             if (!bands.hidden) Column(
                 Modifier.testTag("viewer-info").verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) { foot?.invoke(); pills(true) }
+            ) { foot?.invoke(); look?.invoke(); pills(true) }
         }
         ViewerEye(bands, Modifier)
     }
