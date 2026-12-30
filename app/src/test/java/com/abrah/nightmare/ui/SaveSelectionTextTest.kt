@@ -37,6 +37,15 @@ class SaveSelectionTextTest {
         assertEquals("Saved 3 pictures and 2 clips to the gallery", savedToGallery(res, 5, 2))
     }
 
+    /** ⚠ "Saved 12 to the gallery" of 20 picked said nothing of the 8 that were not. */
+    @Test
+    fun aSaveThatMissedSomeSaysHowManyAndWhy() {
+        assertEquals("Saved 12 of 20 to the gallery. No space left on device", savedToGallery(res, 12, 3, 20, "No space left on device"))
+        assertEquals("Saved 3 to the gallery", savedToGallery(res, 3, 0, 3, null))
+        val vm = java.io.File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText().substringAfter("fun saveResultsToGallery(").substringBefore(".heldAway()")
+        org.junit.Assert.assertTrue("a missing file is counted, and both counts are said", "results.pngFile(id) ?: continue" !in vm && "ok, clips, ids.size, lastError" in vm)
+    }
+
     @Test
     @Config(qualifiers = "ja")
     fun theCountIsInTheLanguageOfThePhone() {

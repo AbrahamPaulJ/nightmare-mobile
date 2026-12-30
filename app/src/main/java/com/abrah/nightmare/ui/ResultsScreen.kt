@@ -1919,8 +1919,9 @@ internal fun saveSelectedBody(results: List<Result>, selected: Set<String>): Int
     if (results.any { it.id in selected && it.videoPath != null }) R.string.results_save_selected_body_clips
     else R.string.results_save_selected_body
 
-/** ⭐ What a gallery save of [ok] items, [clips] of them clips, says it saved, in the person's language. */
-internal fun savedToGallery(res: android.content.res.Resources, ok: Int, clips: Int): String {
+/** ⭐ What a gallery save of [ok] items, [clips] of them clips, says it saved, in the person's language. ⚠ Fewer than were asked for ([of]): both counts and [why]. */
+internal fun savedToGallery(res: android.content.res.Resources, ok: Int, clips: Int, of: Int = ok, why: String? = null): String {
+    if (ok < of) return res.getString(R.string.save_count_some, ok, of, why.orEmpty()).trim()
     val pictures = ok - clips
     val clipText = res.getQuantityString(R.plurals.save_count_clips, clips, clips)
     val what = when {

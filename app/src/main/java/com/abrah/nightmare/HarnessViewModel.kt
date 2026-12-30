@@ -10807,7 +10807,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⚠⚠ The FILE, streamed — not `fullBytes`, which pulls ~40 MB
                 // into the heap for a 4096² upscale to copy bytes it never
                 // looks at. Same defect as `ImageStore.png()`, same fix.
-                val file = if (clip == null) results.pngFile(id) ?: continue else null
+                val file = if (clip == null) results.pngFile(id) else null
+                if (clip == null && file == null) { lastError = text(R.string.run_picture_unreadable); continue }
                 runCatching {
                     if (clip != null) {
                         com.abrah.nightmare.npu.VideoWriter
@@ -10823,8 +10824,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 if (ok > 0) {
                     // ⚠ Counted in the person's language: "3 + 2 clips" was English in every locale, and read as five clips.
-                    toast(com.abrah.nightmare.ui.savedToGallery(getApplication<Application>().resources, ok, clips))
-                    say("saved " + ok + " to the gallery, " + clips + " of them clips")
+                    toast(com.abrah.nightmare.ui.savedToGallery(getApplication<Application>().resources, ok, clips, ids.size, lastError))
+                    say("saved " + ok + " of " + ids.size + " to the gallery, " + clips + " of them clips" + (lastError?.let { ". $it" } ?: ""), bad = ok < ids.size)
                 } else {
                     toast(text(R.string.save_failed, lastError ?: text(R.string.save_nothing)))
                     say("could not save. " + lastError, bad = true)
