@@ -8,6 +8,7 @@
 # pictures) is left out of both lists here; `engine-pin-audit230` has it. Tests: dit-host-tests.yml, on a branch named *-gpu.
 # 291 to 293 are left out of this list: the DSP libraries come from series, and 293 is the NPU engine's alone (tests/gpu-list/omitted.txt).
 # 310 and 310b are in it without 301: an enlargement runs on the NPU here too, once one model is set to the GPU. 311 is DSP only.
+# 313 (the engine's half here, the DSP half is in the skels): attention on the INT8 matrix unit takes a mask its caller says is only 0 and -inf (Kandinsky's window). Nothing else says so, so every other model keeps its bytes. ⚠ A new engine needs the new skels: an old one reads such an attention without its mask. Test: sim-fa-i8/, cases 10 to 13.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -215,3 +216,5 @@ backend-patches/dit/300b-finish-now.patch
 backend-patches/dit/302-hexagon-conv3d-int8.ggml.patch
 backend-patches/dit/310-kandinsky-imagesr.sdcpp.patch
 backend-patches/dit/310b-kandinsky-imagesr.patch
+backend-patches/dit/313-hexagon-fa-int8-mask-host.ggml.patch
+backend-patches/dit/313-hexagon-fa-int8-mask.sdcpp.patch

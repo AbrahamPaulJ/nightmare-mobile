@@ -1,0 +1,212 @@
+diff --git a/include/ggml.h b/include/ggml.h
+index 07d9e42..00dd405 100644
+--- a/include/ggml.h
++++ b/include/ggml.h
+@@ -2765,6 +2765,14 @@ extern "C" {
+             float                 max_bias,
+             float                 logit_softcap);
+ 
++    // nightmare (dit/313): the caller's word that the mask holds only 0 (the key is seen) and -inf (it is not), so a backend may read
++    // it as yes or no. Changes no result.
++    GGML_API void ggml_flash_attn_ext_set_hard_mask(
++            struct ggml_tensor * a);
++
++    GGML_API bool ggml_flash_attn_ext_has_hard_mask(
++            const struct ggml_tensor * a);
++
+     GGML_DEPRECATED(GGML_API void ggml_flash_attn_ext_set_prec(
+             struct ggml_tensor * a,
+             enum ggml_prec       prec),
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 4f54aed..9a1739e 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -4579,12 +4579,18 @@ static bool ggml_hexagon_flash_attn_is_hmx_eligible(
+ 
+ // nightmare (dit/175): attention on the INT8 HMX where fp16 HMX is wrong (GGML_HEXAGON_HMX_I8ONLY=1), for the shape a DiT's has:
+ // f32 queries, f16 keys and values, as many heads of each, no mask. NM_FA_I8=0 keeps it on HVX.
++// nightmare (dit/313): or a mask its caller says is only 0 and -inf (ggml_flash_attn_ext_set_hard_mask); any other mask still goes to HVX.
+ static bool ggml_hexagon_flash_attn_is_w8a8_eligible(const struct ggml_hexagon_session * sess, const struct ggml_tensor * op) {
+     static const char * env = getenv("NM_FA_I8");
+     const struct ggml_tensor * q = op->src[0];
+     const struct ggml_tensor * k = op->src[1];
+     const struct ggml_tensor * v = op->src[2];
+-    if (!opt_hmx_i8only || opt_arch < 73 || sess->n_hmx == 0 || op->src[3] || op->src[4] || (env && atoi(env) == 0)) {
++    if (!opt_hmx_i8only || opt_arch < 73 || sess->n_hmx == 0 || op->src[4] || (env && atoi(env) == 0)) {
++        return false;
++    }
++    const struct ggml_tensor * m = op->src[3];
++    if (m && (!ggml_flash_attn_ext_has_hard_mask(op) || m->type != GGML_TYPE_F16 || m->nb[0] != sizeof(ggml_fp16_t) ||
++              m->ne[0] < k->ne[1] || m->ne[1] < q->ne[1] || (m->ne[2] != 1 && m->ne[2] != q->ne[2]) || m->ne[3] != 1)) {
+         return false;
+     }
+     if (q->type != GGML_TYPE_F32 || k->type != GGML_TYPE_F16 || v->type != GGML_TYPE_F16 || op->type != GGML_TYPE_F32) {
+diff --git a/src/ggml-hexagon/htp/flash-attn-w8a8.c b/src/ggml-hexagon/htp/flash-attn-w8a8.c
+index 2ea46a1..153f379 100644
+--- a/src/ggml-hexagon/htp/flash-attn-w8a8.c
++++ b/src/ggml-hexagon/htp/flash-attn-w8a8.c
+@@ -12,6 +12,9 @@
+ // nightmare (dit/183): keys that do not fit go in parts, the whole attention over each, and a row's results are averaged by each
+ // part's share of the softmax: sum(exp) over a part is its largest score and the sum that the part is divided by anyway.
+ //
++// nightmare (dit/313): a mask of 0 and -inf says which keys a query sees. A key that is not seen gets the lowest score, which no seen key
++// has, and exactly no probability; a row that sees none of a part's keys gives that part no share.
++//
+ // The tile layouts and hmx_w8a8_emit_scales_and_bias are those of llama.cpp's W8A8 kernels (ggml/src/ggml-hexagon/htp,
+ // MIT License, Copyright (c) 2023-2026 The ggml authors); hmx_fa_w8a8_q_prep_quad_f32 is copied from its
+ // hmx-fa-w8a8-kernels.h at commit fb8774a79. The rest is ours.
+@@ -180,7 +183,8 @@ typedef struct {
+     const uint8_t *     k;
+     const uint8_t *     v;
+     uint8_t *           dst;
+-    size_t              q_nb1, k_nb1, v_nb1, dst_nb2;
++    size_t              q_nb1, k_nb1, v_nb1, dst_nb2, mask_nb1;
++    const uint8_t *     mask;   // [n_q][n_kv] f16, from the part's first key; NULL: every key is seen
+     uint32_t            part;   // of the keys
+     uint32_t            kv0;    // the part's first key
+     uint32_t            n_bias_keys;  // nightmare (dit/271): key_bias is added to the scores of the first n_bias_keys keys
+@@ -430,6 +434,12 @@ static void fa_i8_softmax_group(fa_i8_state * s, uint32_t wave, uint32_t g, HVX_
+     const HVX_Vector     v_low  = Q6_Vh_vsplat_R(-(16 << e));
+     uint32_t             top_hi = 1;
+     uint32_t             top_lo = 1;
++    const uint8_t *      mask   = s->mask ? s->mask + (size_t) grp * 64 * s->mask_nb1 : NULL;
++    const HVX_Vector     v_deep = Q6_Vh_vsplat_R(0xD000);  // -32 in fp16; as unsigned halfwords what lies below it is larger
++    const HVX_Vector     v_seen = Q6_Vh_vsplat_R(-32767);  // no score of a key that is seen is v_min
++    if (mask) {
++        hex_l2fetch(mask, s->n_kv * 2, s->mask_nb1, hex_smin(4, n));
++    }
+ 
+     for (uint32_t r = 0; r < n; r += 4) {
+         const uint32_t rg = r / 4;
+@@ -445,6 +455,15 @@ static void fa_i8_softmax_group(fa_i8_state * s, uint32_t wave, uint32_t g, HVX_
+         const HVX_Vector a23 = *(HVX_Vector *) aq[1];
+         HVX_Vector       m01 = v_min;
+         HVX_Vector       m23 = v_min;
++        const uint8_t *  mr[4];
++        if (mask) {
++            for (uint32_t i = 0; i < 4; ++i) {
++                mr[i] = mask + (size_t) hex_smin(r + i, n - 1) * s->mask_nb1;
++            }
++            if (r + 4 < n) {
++                hex_l2fetch(mask + (size_t) (r + 4) * s->mask_nb1, s->n_kv * 2, s->mask_nb1, hex_smin(4, n - r - 4));
++            }
++        }
+         for (uint32_t t = 0; t < n_ct; ++t) {
+             const HVX_Vector h   = Q6_V_vxor_VV(((const HVX_Vector *) (hi + (size_t) t * FA_I8_TILE))[rg], v_80);
+             const HVX_Vector l   = ((const HVX_Vector *) (lo + (size_t) t * FA_I8_TILE))[rg];
+@@ -456,6 +475,24 @@ static void fa_i8_softmax_group(fa_i8_state * s, uint32_t wave, uint32_t g, HVX_
+                 s01                = Q6_Vh_vsub_VhVh_sat(s01, o);
+                 s23                = Q6_Vh_vsub_VhVh_sat(s23, o);
+             }
++            if (mask) {
++                HVX_Vector q[4];
++                if ((t + 2) * 32 <= s->n_kv) {
++                    for (uint32_t i = 0; i < 4; ++i) {
++                        q[i] = *(const HVX_UVector *) (mr[i] + t * 64);
++                    }
++                } else {  // a whole vector would read past the row
++                    for (uint32_t i = 0; i < 4; ++i) {
++                        q[i] = Q6_V_vzero();
++                        memcpy(&q[i], mr[i] + t * 64, hex_smin(32, s->n_kv - t * 32) * 2);
++                    }
++                }
++                HVX_APART4(q[0], q[1], q[2], q[3]);  // main memory: a load must not wait beside a widening one (dit/291)
++                const HVX_Vector q01 = Q6_V_lo_W(Q6_W_vshuff_VVR(q[1], q[0], -64));
++                const HVX_Vector q23 = Q6_V_lo_W(Q6_W_vshuff_VVR(q[3], q[2], -64));
++                s01 = Q6_V_vmux_QVV(Q6_Q_vcmp_gt_VuhVuh(q01, v_deep), v_min, Q6_Vh_vmax_VhVh(s01, v_seen));
++                s23 = Q6_V_vmux_QVV(Q6_Q_vcmp_gt_VuhVuh(q23, v_deep), v_min, Q6_Vh_vmax_VhVh(s23, v_seen));
++            }
+             if (t + 1 == n_ct) {
+                 s01 = Q6_V_vmux_QVV(gone, v_min, s01);
+                 s23 = Q6_V_vmux_QVV(gone, v_min, s23);
+@@ -484,8 +521,12 @@ static void fa_i8_softmax_group(fa_i8_state * s, uint32_t wave, uint32_t g, HVX_
+         HVX_Vector sum_hi = Q6_V_vzero();
+         HVX_Vector sum_lo = Q6_V_vzero();
+         for (uint32_t t = 0; t < n_ct; ++t) {
+-            const HVX_Vector p01 = fa_i8_exp2(row[2 * t], m01, v_low, 10 - e);
+-            const HVX_Vector p23 = fa_i8_exp2(row[2 * t + 1], m23, v_low, 10 - e);
++            HVX_Vector p01 = fa_i8_exp2(row[2 * t], m01, v_low, 10 - e);
++            HVX_Vector p23 = fa_i8_exp2(row[2 * t + 1], m23, v_low, 10 - e);
++            if (mask) {  // exactly nothing, also when the largest score of the row is near the bottom
++                p01 = Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VhVh(row[2 * t], v_min), Q6_V_vzero(), p01);
++                p23 = Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VhVh(row[2 * t + 1], v_min), Q6_V_vzero(), p23);
++            }
+             const HVX_Vector bh  = Q6_Vb_vpacko_VhVh(p23, p01);
+             const HVX_Vector bl  = Q6_Vb_vpacke_VhVh(p23, p01);
+             sum_hi               = Q6_Vuw_vrmpyacc_VuwVubRub(sum_hi, bh, 0x01010101);
+@@ -512,6 +553,9 @@ static void fa_i8_softmax_group(fa_i8_state * s, uint32_t wave, uint32_t g, HVX_
+             if (s->lz) {
+                 m->lz[r + i] = (float) mx[i / 2][(i % 2) * 32] / (float) (1 << e) +
+                                FA_I8_LOG2E * logf(((float) a * 256.0f + (float) b + 1e-9f) / 32768.0f);
++                if (a + b == 0) {  // this part holds no key the row sees
++                    m->lz[r + i] = -1e30f;
++                }
+             }
+         }
+     }
+@@ -790,6 +834,7 @@ static bool fa_i8_head_parts(struct htp_context * ctx, fa_i8_state * s, uint32_t
+     const uint32_t  one  = fa_i8_part(n_kv, parts);
+     const uint8_t * k    = s->k;
+     const uint8_t * v    = s->v;
++    const uint8_t * mask = s->mask;
+     s->lz                = (float *) malloc(s->n_q * sizeof(float));
+     if (!s->lz) {
+         return false;
+@@ -800,6 +845,7 @@ static bool fa_i8_head_parts(struct htp_context * ctx, fa_i8_state * s, uint32_t
+         s->n_kv = hex_smin(one, n_kv - at);
+         s->k    = k + (size_t) at * s->k_nb1;
+         s->v    = v + (size_t) at * s->v_nb1;
++        s->mask = mask ? mask + (size_t) at * 2 : NULL;
+         fa_i8_layout_build(&s->L, s->n_kv, s->dk, s->dv, s->n_threads, waves);
+         fa_i8_head(ctx, s);
+     }
+@@ -813,6 +859,7 @@ int hmx_flash_attn_w8a8(struct htp_ops_context * octx) {
+     const struct htp_tensor *           q   = octx->src[0];
+     const struct htp_tensor *           k   = octx->src[1];
+     const struct htp_tensor *           v   = octx->src[2];
++    const struct htp_tensor *           msk = (octx->src[3] && octx->src[3]->data) ? octx->src[3] : NULL;
+     const struct htp_tensor *           dst = octx->dst;
+     const struct htp_fa_kernel_params * kp  = (const struct htp_fa_kernel_params *) octx->kernel_params;
+     struct htp_context *                ctx = octx->ctx;
+@@ -837,6 +884,7 @@ int hmx_flash_attn_w8a8(struct htp_ops_context * octx) {
+     s.k_nb1   = k->nb[1];
+     s.v_nb1   = v->nb[1];
+     s.dst_nb2 = dst->nb[2];
++    s.mask_nb1 = msk ? msk->nb[1] : 0;
+     if (octx->flags & HTP_OPFLAGS_SKIP_COMPUTE) {
+         return HTP_STATUS_OK;
+     }
+@@ -845,6 +893,7 @@ int hmx_flash_attn_w8a8(struct htp_ops_context * octx) {
+         s.k   = (const uint8_t *) k->data + h * k->nb[2];
+         s.v   = (const uint8_t *) v->data + h * v->nb[2];
+         s.dst = (uint8_t *) dst->data + h * dst->nb[1];
++        s.mask = msk ? (const uint8_t *) msk->data + (msk->ne[2] > 1 ? h * msk->nb[2] : 0) : NULL;
+         if (!fa_i8_head_parts(ctx, &s, parts, kp->Br / 64)) {
+             return HTP_STATUS_INTERNAL_ERR;
+         }
+diff --git a/src/ggml.c b/src/ggml.c
+index 19cbdda..dab007f 100644
+--- a/src/ggml.c
++++ b/src/ggml.c
+@@ -6091,6 +6091,21 @@ struct ggml_tensor * ggml_flash_attn_ext(
+ }
+ 
+ 
++void ggml_flash_attn_ext_set_hard_mask(
++        struct ggml_tensor * a) {
++    GGML_ASSERT(a->op == GGML_OP_FLASH_ATTN_EXT);
++    GGML_ASSERT(a->src[3] != NULL);
++
++    ggml_set_op_params_i32(a, 10, 1);
++}
++
++bool ggml_flash_attn_ext_has_hard_mask(
++        const struct ggml_tensor * a) {
++    GGML_ASSERT(a->op == GGML_OP_FLASH_ATTN_EXT);
++
++    return a->src[3] != NULL && ggml_get_op_params_i32(a, 10) != 0;
++}
++
+ void ggml_flash_attn_ext_set_prec(
+         struct ggml_tensor * a,
+         enum ggml_prec       prec) {

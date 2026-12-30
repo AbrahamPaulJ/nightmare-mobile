@@ -1,0 +1,69 @@
+diff --git a/include/ggml.h b/include/ggml.h
+index ba8271a..3f5c8ed 100644
+--- a/include/ggml.h
++++ b/include/ggml.h
+@@ -2752,6 +2752,14 @@ extern "C" {
+             float                 max_bias,
+             float                 logit_softcap);
+ 
++    // nightmare (dit/313): the caller's word that the mask holds only 0 (the key is seen) and -inf (it is not), so a backend may read
++    // it as yes or no. Changes no result.
++    GGML_API void ggml_flash_attn_ext_set_hard_mask(
++            struct ggml_tensor * a);
++
++    GGML_API bool ggml_flash_attn_ext_has_hard_mask(
++            const struct ggml_tensor * a);
++
+     GGML_DEPRECATED(GGML_API void ggml_flash_attn_ext_set_prec(
+             struct ggml_tensor * a,
+             enum ggml_prec       prec),
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index e2b6b3d..5e4a254 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -4556,12 +4556,18 @@ static bool ggml_hexagon_flash_attn_is_hmx_eligible(
+ 
+ // nightmare (dit/175): attention on the INT8 HMX where fp16 HMX is wrong (GGML_HEXAGON_HMX_I8ONLY=1), for the shape a DiT's has:
+ // f32 queries, f16 keys and values, as many heads of each, no mask. NM_FA_I8=0 keeps it on HVX.
++// nightmare (dit/313): or a mask its caller says is only 0 and -inf (ggml_flash_attn_ext_set_hard_mask); any other mask still goes to HVX.
+ static bool ggml_hexagon_flash_attn_is_w8a8_eligible(const struct ggml_hexagon_session * sess, const struct ggml_tensor * op) {
+     static const char * env = getenv("NM_FA_I8");
+     const struct ggml_tensor * q = op->src[0];
+     const struct ggml_tensor * k = op->src[1];
+     const struct ggml_tensor * v = op->src[2];
+-    if (!opt_hmx_i8only || opt_arch < 73 || sess->n_hmx == 0 || op->src[3] || op->src[4] || (env && atoi(env) == 0)) {
++    if (!opt_hmx_i8only || opt_arch < 73 || sess->n_hmx == 0 || op->src[4] || (env && atoi(env) == 0)) {
++        return false;
++    }
++    const struct ggml_tensor * m = op->src[3];
++    if (m && (!ggml_flash_attn_ext_has_hard_mask(op) || m->type != GGML_TYPE_F16 || m->nb[0] != sizeof(ggml_fp16_t) ||
++              m->ne[0] < k->ne[1] || m->ne[1] < q->ne[1] || (m->ne[2] != 1 && m->ne[2] != q->ne[2]) || m->ne[3] != 1)) {
+         return false;
+     }
+     if (q->type != GGML_TYPE_F32 || k->type != GGML_TYPE_F16 || v->type != GGML_TYPE_F16 || op->type != GGML_TYPE_F32) {
+diff --git a/src/ggml.c b/src/ggml.c
+index 930df45..55ee353 100644
+--- a/src/ggml.c
++++ b/src/ggml.c
+@@ -6073,6 +6073,21 @@ struct ggml_tensor * ggml_flash_attn_ext(
+ }
+ 
+ 
++void ggml_flash_attn_ext_set_hard_mask(
++        struct ggml_tensor * a) {
++    GGML_ASSERT(a->op == GGML_OP_FLASH_ATTN_EXT);
++    GGML_ASSERT(a->src[3] != NULL);
++
++    ggml_set_op_params_i32(a, 10, 1);
++}
++
++bool ggml_flash_attn_ext_has_hard_mask(
++        const struct ggml_tensor * a) {
++    GGML_ASSERT(a->op == GGML_OP_FLASH_ATTN_EXT);
++
++    return a->src[3] != NULL && ggml_get_op_params_i32(a, 10) != 0;
++}
++
+ void ggml_flash_attn_ext_set_prec(
+         struct ggml_tensor * a,
+         enum ggml_prec       prec) {
