@@ -1,0 +1,38 @@
+# Ideogram 4.6 in our engine (dit/316) against upstream's own, with a tiny model of made-up weights (backend-patches/dit/tests/316-ideogram-46).
+name: dit-ideogram-46
+on:
+  workflow_dispatch:
+  push:
+    branches: ["engine-ideogram-46*"]
+    paths: ["backend-patches/dit/**", ".github/workflows/dit-ideogram-46.yml"]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: The engine's tree without 316, with it, and upstream's
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
+          cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          S=/tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          put() { for p in "${@:2}"; do
+            case "$p" in
+              *.ggml.patch) patch -s -F0 -p1 -d "$1/ggml" < "$GITHUB_WORKSPACE/$p" ;;
+              *.sdcpp.patch) patch -s -F0 -p1 -d "$1" < "$GITHUB_WORKSPACE/$p" ;;
+            esac; done; }
+          ALL=$(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/series" | tr -s ' \r' '\n')
+          mkdir /tmp/old && cp -r "$S/." /tmp/old/; put /tmp/old $(grep -vE '/31[67]-' <<< "$ALL")
+          cp -r /tmp/old /tmp/new; put /tmp/new $(grep -E '/31[67]-' <<< "$ALL")
+          G=$(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/series-gpu" | tr -s ' \r' '\n')
+          mkdir /tmp/gpu && cp -r "$S/." /tmp/gpu/; put /tmp/gpu $G; echo "series-gpu applies"
+          git init -q /tmp/up && cd /tmp/up && git fetch -q --depth 1 https://github.com/leejet/stable-diffusion.cpp 1f843098c1f25f432846aa7e4fc11011b53ff51c && git checkout -q FETCH_HEAD
+          git submodule update --init --depth 1 -- ggml
+      - name: The same requests in all three
+        run: |
+          python3 -c 'import numpy, PIL' 2>/dev/null || pip install -q --break-system-packages numpy pillow
+          mkdir -p /tmp/w && curl -sfL -o /tmp/w/flux2-vae.safetensors https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/vae/flux2-vae.safetensors; ls -la /tmp/w
+          bash backend-patches/dit/tests/316-ideogram-46/run.sh /tmp/old /tmp/new /tmp/up /tmp/w | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}

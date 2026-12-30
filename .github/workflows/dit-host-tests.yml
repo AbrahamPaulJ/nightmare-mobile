@@ -132,6 +132,11 @@ jobs:
         run: |
           if ! grep -q '/293-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
           JOBS=$(nproc) bash backend-patches/dit/tests/293-h3-fused/run.sh /tmp/k/t
+      - name: 317, two Ideogram 4 blocks fused against separate, with a LoRA and without, no model file
+        if: ${{ !cancelled() }}
+        run: |
+          if ! grep -q '/317-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          JOBS=$(nproc) bash backend-patches/dit/tests/317-ideogram-fused/run.sh /tmp/k/t
   arm:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
