@@ -80,9 +80,11 @@ internal fun DetectSettingsRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         com.abrah.nightmare.ui.NameWithInfo(
-            stringResource(R.string.detect_settings), stringResource(R.string.detect_settings_sub), Modifier.weight(1f),
+            stringResource(R.string.detect_settings), stringResource(R.string.detect_settings_sub), Modifier.weight(1f), column = true,
         )
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+        Box(Modifier.width(com.abrah.nightmare.ui.ROW_END), contentAlignment = Alignment.CenterEnd) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+        }
     }
     OnPage(nodeId, "detect") { now -> DetectWindow(now?.params ?: params, picture, onSetParam, onSetParams, patch, tap) }
 }

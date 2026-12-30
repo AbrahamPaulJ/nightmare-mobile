@@ -322,16 +322,68 @@ class PageWindowsTest {
         rule.waitForIdle()
     }
     private fun param(node: String, name: String) = state.workflow.graph.byId.getValue(node).params[name]
-    /** From the page, scrolled to. */
-    private fun row(what: SemanticsMatcher) {
+    /** From the page, scrolled to. [end]: what stands after the words in the row and is no part of them (dp of the page). */
+    private fun row(what: SemanticsMatcher, end: Float = 0f) {
         runCatching { rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0].performScrollToNode(what) }
-        // ⚠ On its words, as a person does: the middle of a narrow row is its (i), which only explains.
         rule.waitUntil(5_000) { rule.onAllNodes(what).fetchSemanticsNodes().isNotEmpty() }
-        rule.onAllNodes(what)[0].performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.1f, centerY)) }
+        // ⭐ In the middle of the whole row, where a finger lands: the (i) was there, which only explains.
+        val after = end * rule.activity.resources.displayMetrics.density * zoom.scale
+        rule.onAllNodes(what)[0].performTouchInput { click(androidx.compose.ui.geometry.Offset((width + after) / 2, centerY)) }
         rule.waitForIdle()
         assertEquals("the window is open", 1, dialogs())
         covered(true)
     }
+
+    private fun words(id: Int) = hasText(text(id)) and androidx.compose.ui.test.hasClickAction()
+    private fun openTheFolds() {
+        val was = Prefs.postOpen
+        undo += { Prefs.setPostOpen(rule.activity, was) }
+        Prefs.setPostOpen(rule.activity, true)
+        rule.runOnIdle { page++; state = flow(false).setParams("generate", mapOf("fix_faces" to "true")) }
+        rule.waitForIdle()
+    }
+
+    /** ⭐ A finger in the middle of a row that opens a window gets the window, never the explanation behind its (i). */
+    @Test
+    fun theMiddleOfARowOpensItsWindow() {
+        show()
+        for (z in listOf(DefaultZoom.NORMAL, DefaultZoom.TWO60, DefaultZoom.TWO50)) for (id in listOf(R.string.detect_settings, R.string.post_upscale_title, R.string.post_adjust_title)) {
+            zoom = z
+            openTheFolds()
+            covered(false)
+            row(words(id), if (id == R.string.detect_settings) 0f else com.abrah.nightmare.ui.ROW_END.value)
+            // A bubble is no dialog, and it would be open beside none.
+            rule.onNode(hasText(text(if (id == R.string.detect_settings) R.string.detect_settings_sub else if (id == R.string.post_upscale_title) R.string.post_upscale_desc else R.string.post_adjust_desc))).assertDoesNotExist()
+        }
+    }
+
+    /** The (i) of the rows [ids], scrolled to: each stands in one line with the others, and its name ends before it. */
+    private fun inOneLine(vararg ids: Int) {
+        val at = ids.map { id ->
+            val info = hasContentDescription(text(R.string.cd_info_about, text(id)))
+            runCatching { rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0].performScrollToNode(info) }
+            val i = rule.onNode(info).fetchSemanticsNode().boundsInRoot
+            val name = rule.onAllNodes(hasText(text(id)), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }.first { it.center.y in i.top..i.bottom }
+            // ⚠ The button is 48dp in a place of 40: 4dp of it reach over the name's end.
+            org.junit.Assert.assertTrue("$zoom ${text(id)}: $name under $i", name.right <= i.left + 5f * rule.activity.resources.displayMetrics.density)
+            i.center.x
+        }
+        for (x in at) assertEquals("$zoom ${ids.map { text(it) }}: $at", at.first(), x, 1.01f)
+    }
+
+    private fun everyInfoInOneLine() {
+        show()
+        for (z in DefaultZoom.entries) {
+            zoom = z
+            openTheFolds()
+            inOneLine(R.string.knob_fix_faces, R.string.detect_settings, R.string.knob_fix_hands)
+            inOneLine(R.string.post_upscale_title, R.string.post_colour_title, R.string.post_adjust_title)
+        }
+    }
+
+    /** ⭐ The (i)s of a list stand under each other, where one row ends in an arrow and the next in a switch too. */
+    @Test fun theInfosStandInOneLine() = everyInfoInOneLine()
+    @Test @Config(qualifiers = "ru-w384dp-h832dp-xhdpi", fontScale = 1.3f) fun theInfosStandInOneLineInRussianWithLargeText() = everyInfoInOneLine()
 
     /** ⭐ Fix faces' settings are written as they move: what was moved shows after the turn, and a slider moved sideways is written too. */
     @Test
@@ -363,7 +415,7 @@ class PageWindowsTest {
         Prefs.setPostOpen(rule.activity, true)
         zoom = DefaultZoom.TWO60
         show()
-        row(hasText(text(R.string.post_adjust_now)) and androidx.compose.ui.test.hasClickAction())
+        row(words(R.string.post_adjust_title), com.abrah.nightmare.ui.ROW_END.value)
         move(1f)
         for (sideways in listOf(true, false)) { turn(sideways); assertEquals("open, sideways $sideways", 1, dialogs()) }
         word(R.string.crop_done)()

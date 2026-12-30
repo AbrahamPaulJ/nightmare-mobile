@@ -167,8 +167,12 @@ internal fun ChoiceWithInfo(name: String, info: String?, color: androidx.compose
     }
 }
 
+/** ⭐ What stands after the (i) in [OptionRow]: the gap and the switch. A row that ends in an arrow is given as much, so its (i) is in the same line. */
+internal val ROW_END = Space.m + 52.dp
+
 /**
- * ⭐⭐ THE row of More options and of Post-processing (the user, 2026-12-22): name, (i), switch, in one line.
+ * ⭐⭐ THE row of More options and of Post-processing (the user, 2026-12-22): name, (i), switch, in one line. ⚠ The (i) at the right, as in every
+ * list ([NameWithInfo]): beside the name it lay in the middle of a narrow row, and a finger there got the explanation instead of the settings.
  *
  * [value] is what it is set to, small in the accent under the name; with [onOpen] it opens the settings behind the row,
  * and so does the name. ⚠ Without [onOpen] a tap anywhere on the row flips the switch, as [SwitchRow]'s does.
@@ -193,7 +197,7 @@ fun OptionRow(
                 .then(if (onOpen != null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onOpen) else Modifier),
             verticalArrangement = Arrangement.Center,
         ) {
-            NameWithInfo(name, info, enabled = enabled)
+            NameWithInfo(name, info, enabled = enabled, column = true)
             if (value != null) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     value, style = NoteTextStyle, modifier = Modifier.weight(1f, fill = false),
