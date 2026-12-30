@@ -33,6 +33,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
@@ -180,6 +181,49 @@ class ResultBesideTest {
         rule.onNodeWithText("768 x 1024").assertIsDisplayed()
     }
 
+    /**
+     * ⭐ Heights are told from one part to another while the page is measured: it must come to rest, or a phone draws for ever. After each
+     * change a few passes, and then none in 60 frames.
+     */
+    @Test
+    fun thePageComesToRest() {
+        show(flow(1024, 768))
+        rule.mainClock.autoAdvance = false
+        fun rests(what: String, change: () -> Unit) {
+            rule.runOnUiThread(change)
+            NodePagePolicy.passes = 0
+            repeat(30) { rule.mainClock.advanceTimeByFrame() }
+            val some = NodePagePolicy.passes
+            assertTrue("$what: $some passes", some in 1..60)
+            repeat(60) { rule.mainClock.advanceTimeByFrame() }
+            assertEquals("$what: still measuring", some, NodePagePolicy.passes)
+        }
+        for (z in listOf(DefaultZoom.TWO60, DefaultZoom.TWO70, DefaultZoom.TWO80, DefaultZoom.P80, DefaultZoom.TWO50)) rests("$z") { zoom = z }
+        val fold = rule.onNodeWithText(text(R.string.post_processing))
+        rests("closed") { fold.fetchSemanticsNode().let { n -> generateSequence(n) { it.parent }.firstNotNullOf { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick) }.action!!() } }
+        rests("open") { fold.fetchSemanticsNode().let { n -> generateSequence(n) { it.parent }.firstNotNullOf { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick) }.action!!() } }
+        rests("size") { state = CanvasState(flow(768, 1024)).withView(null) }
+    }
+
+    /** ⭐ Several outputs: each has a frame of the same size, also with the columns scrolled off the screen, and back. */
+    @Test
+    fun severalOutputs() {
+        val one = flow(1024, 768)
+        val last = one.graph.nodes.last { it.type == "core.output" }
+        show(one.copy(graph = one.graph.copy(nodes = one.graph.nodes + (2..5).map { last.copy(id = "output$it") })))
+        fun frames() = all(hasTestTag("empty-frame"))
+        val first = frames().first()
+        fun sameSize(what: String) = frames().also { assertTrue(what, it.isNotEmpty()) }.forEach { assertEquals("$what: $it", first.size.toString(), it.size.toString()) }
+        sameSize("at the top")
+        val list = rule.onNode(hasScrollToIndexAction())
+        list.performScrollToIndex(5); rule.waitForIdle()
+        assertTrue("the columns are off the screen", rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isEmpty())
+        sameSize("scrolled down")
+        list.performScrollToIndex(0); rule.waitForIdle()
+        same("back at the top", first, frames().first())
+        sameSize("back at the top")
+    }
+
     /** ⭐ A song has no size, so no frame stands for it. */
     @Test fun aSongHasNoFrame() {
         show(musicWorkflow())
@@ -247,22 +291,25 @@ class ResultBesideTest {
 
     // ---- what stands under the picture
 
+    @Test fun looksMoveNothing() = looks(512, 384, "looks")
+    @Test fun looksMoveNothingWide() = looks(512, 288, "looks-169")
+    @Test fun looksMoveNothingTall() = looks(384, 512, "looks-34")
+
     /** ⭐ The second look, the arrows and an enlargement move neither the picture nor a setting, and the slider rests at the settings' side. */
-    @Test
-    fun looksMoveNothing() {
+    private fun looks(w: Int, h: Int, name: String) {
         Prefs.setPostOpen(rule.activity, true)
-        val first = made(512, 384); val large = made(2048, 1536)
+        val first = made(w, h); val large = made(w * 4, h * 4)
         var nav by mutableStateOf(LooksNav(0, 1, original = first))
         var pic by mutableStateOf(first)
         var with by mutableStateOf<CompareWith?>(null)
         val room = PageRoom().apply { window = 1400; above = 300 }
-        val spot = ResultSpot(ResultPlace(room), 512 to 384)
+        val spot = ResultSpot(ResultPlace(room), w to h)
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 CompositionLocalProvider(LocalResultSpot provides spot) {
                     Box(Modifier.width(384.dp).background(MaterialTheme.colorScheme.background)) {
                         NodeInspectorBody(
-                            "out", com.abrah.nightmare.Node("out", "core.output"), MediaOutputNode, { _, _, _ -> }, { _, _ -> }, {}, {},
+                            nodeId = "out", node = com.abrah.nightmare.Node("out", "core.output"), type = MediaOutputNode, onSetParam = { _, _, _ -> }, onDelete = {},
                             preview = pic, looks = nav, compareWith = with, seed = "3735928559", onSaveImage = {}, scrolls = false, nodeActions = false,
                         )
                     }
@@ -276,6 +323,8 @@ class ResultBesideTest {
         same("picture", p, picture()); same("setting", s, setting())
         val handle = all(hasContentDescription(text(R.string.compare_handle_cd))).single()
         assertTrue("$p, $handle, $s", handle.left >= p.right && handle.right <= s.left)
-        shoot("looks")
+        val arrows = listOf(R.string.cd_look_back, R.string.cd_look_forward).map { all(hasContentDescription(text(it))).last() }
+        assertTrue("$arrows, $s", arrows.all { it.top >= p.bottom - 8 * rule.density.density && it.left >= 0f && it.right <= s.left })
+        shoot(name)
     }
 }

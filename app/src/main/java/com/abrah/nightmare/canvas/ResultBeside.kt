@@ -130,7 +130,13 @@ internal fun nodePagePolicy(gap: Dp): MeasurePolicy {
 internal class NodePagePolicy(
     private val gap: Dp, private val place: ResultPlace?, private val prompt: PromptRoom?, private val least: Dp, private val foot: Dp,
 ) : MeasurePolicy {
+    internal companion object {
+        /** ⚠ How often a page was measured, for the test that it comes to rest: heights are told from one part to another while measuring. */
+        @androidx.annotation.VisibleForTesting var passes = 0
+    }
+
     override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        passes++
         val space = gap.roundToPx()
         if (place != null) {
             val shown = measurables.firstOrNull { it.layoutId == PagePart.RESULT } ?: measurables.firstOrNull { it.layoutId == PagePart.FRAME }
