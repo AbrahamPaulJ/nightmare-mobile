@@ -630,6 +630,10 @@ object BackendProcess {
     /** A per-arch QNN library (`libQnnHtpV85Stub.so`) or the part of one, as opposed to the shared pair. */
     private val QNN_ARCH_FILE = Regex("""libQnnHtpV\d{2}(Skel|Stub)?\.so(\.part)?""")
 
+    /** ⭐ Whether [prepareRuntime] has nothing left to download on this phone. */
+    fun runtimeHere(context: Context): Boolean =
+        QnnPack.missingBytes(runtimeDir(context), DeviceProbe.runtimeLibs(QnnPack.FILES.keys.toList())) == 0L
+
     @Synchronized
     fun prepareRuntime(
         context: Context,

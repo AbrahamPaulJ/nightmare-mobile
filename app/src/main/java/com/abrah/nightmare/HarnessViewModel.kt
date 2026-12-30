@@ -1986,6 +1986,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     BackendKeepAliveService.release(ctx, BackendKeepAliveService.DOWNLOAD)
                 }
                 RunWakeLock.end()
+                // ⚠ Not beside a render: it would bring a second QNN up in this process. The next start asks then.
+                if (videoProbeWaits && !renderingNow) probeVideoSupport()
             }
             if (was != v) markQueue()
         }
@@ -2955,6 +2957,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     private var videoSupported: Boolean? = null
 
+    /** ⭐ [probeVideoSupport] was asked before the NPU runtime was on the phone. */
+    internal var videoProbeWaits = false
+        private set
+
     /** ⭐ What the video row reads from DISK — split out so [refreshModels] can read it on a worker. */
     data class VideoDisk(val installedBytes: Long, val missing: List<String>, val weightsMissing: List<String>)
 
@@ -2997,12 +3003,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            com.abrah.nightmare.npu.VideoGate.probeIfNeeded(ctx, BuildConfig.VERSION_CODE) {
+            com.abrah.nightmare.npu.VideoGate.probeIfNeeded(ctx, BuildConfig.VERSION_CODE, { BackendProcess.runtimeHere(ctx) }) {
                 runCatching {
                     com.abrah.nightmare.npu.NpuCanary.run(ctx, com.abrah.nightmare.npu.QnnRunner(ctx))
                 }.getOrNull()
             }
             viewModelScope.launch {
+                // ⭐ Still no answer: the NPU runtime comes with the first model, and the end of that install asks again ([installing]).
+                videoProbeWaits = com.abrah.nightmare.npu.VideoGate.supported == null
+                if (videoProbeWaits) return@launch
                 // ⚠⚠ Permissive, matching `NpuCanary.canDownload`: only a REAL
                 // refusal blocks a phone. A check that could not run must not
                 // lock out a device that would have worked.

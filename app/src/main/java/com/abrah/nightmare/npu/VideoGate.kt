@@ -6,8 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * ⭐⭐ Can this phone run video at all — asked ONCE, at first launch, and
- * remembered. The user's call, 2026-09-17: *hide it everywhere* on a phone that
+ * ⭐⭐ Can this phone run video at all — asked ONCE, as soon as the NPU runtime is
+ * on the phone, and remembered. The user's call, 2026-09-17: *hide it everywhere* on a phone that
  * cannot — no Video node in Add node, no video flows, no Video tab in Models.
  *
  * ⚠ The answer is the CANARY's ([NpuCanary]), a real 58 KB context binary run
@@ -86,12 +86,17 @@ object VideoGate {
      * Run the canary if this version has no answer. ⚠ Blocking, seconds — off
      * the main thread. ⚠ Synchronized: launch and the Models screen both ask, and two
      * canaries in-process at once is the crash the gate exists to avoid.
+     *
+     * ⚠⚠ Nothing is asked, and nothing written, while the NPU runtime is not here ([runtimeHere]): the canary would FETCH it. The first
+     * start of a fresh install downloaded 36 MB, or 204 MB on a chip the table does not know, with no word, and the first model's
+     * bar stood still until that was done. The answer stays "not known", which shows video; the caller asks again after an install.
      */
     @Synchronized
-    fun probeIfNeeded(context: Context, versionCode: Int, runner: () -> NpuCanary.Result?) {
+    fun probeIfNeeded(context: Context, versionCode: Int, runtimeHere: () -> Boolean, runner: () -> NpuCanary.Result?) {
         if (supported != null) return
         // ⭐ No canary on a chip known to be below the floor: QNN would load into this process for a known answer.
         if (floorNo) { supported = false; return }
+        if (!runtimeHere()) return
         val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         prefs.edit().putString(key(versionCode), PROBING).commit()
         val ok = runner()?.canDownload ?: true

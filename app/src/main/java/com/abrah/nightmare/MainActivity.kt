@@ -225,7 +225,7 @@ class MainActivity : LanguageActivity() {
                 viewModelStoreOwner = AppViewModels,
                 factory = androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.getInstance(application),
             )
-            // ⭐ Ask the chip once, at first launch (the user's call, 2026-09-17).
+            // ⭐ Ask the chip once (the user's call, 2026-09-17), when its NPU runtime is here: this never downloads.
             androidx.compose.runtime.LaunchedEffect(Unit) { vm.probeVideoSupport() }
             // ⭐ GitHub #107: pictures shared in from another app go to the Send to dialog.
             val sharedNow = shared.value

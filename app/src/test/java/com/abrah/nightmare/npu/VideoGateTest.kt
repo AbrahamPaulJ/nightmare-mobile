@@ -1,6 +1,8 @@
 package com.abrah.nightmare.npu
 
+import androidx.lifecycle.viewModelScope
 import com.abrah.nightmare.DeviceProbe
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
@@ -40,6 +42,48 @@ class VideoGateTest {
         prefs.edit().putString("video_gate_1", "no").putString("video_gate_2", "probing").commit()
         VideoGate.load(ctx, 2)
         assertEquals(false, VideoGate.supported)
+    }
+
+    /**
+     * ⭐ The first start of a fresh install fetched the NPU runtime for this question, 36 to 204 MB with no word. It asks nothing until a
+     * model's install has brought it, and an app closed meanwhile leaves no "probing" that would read as a "no".
+     */
+    @Test
+    fun theFirstStartDownloadsNothingAndTheEndOfAnInstallAsksAgain() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val code = com.abrah.nightmare.BuildConfig.VERSION_CODE
+        val runtime = com.abrah.nightmare.BackendProcess.runtimeDir(app).apply { deleteRecursively() }
+        DeviceProbe.measuredForTest(caps(79, "SM8750").copy(measured = true))
+        VideoGate.load(ctx, code)
+        val vm = com.abrah.nightmare.HarnessViewModel(app)
+        fun until(what: String, done: () -> Boolean) {
+            val end = System.currentTimeMillis() + 15_000
+            while (!done()) {
+                assertTrue("never: $what", System.currentTimeMillis() < end)
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(5)
+            }
+        }
+        try {
+            vm.probeVideoSupport()
+            until("it waits") { vm.videoProbeWaits }
+            assertEquals("nothing fetched", emptyList<String>(), runtime.list().orEmpty().toList())
+            assertEquals("nothing written", null, prefs.getString("video_gate_$code", null))
+            VideoGate.load(ctx, code)
+            assertEquals("not known, which shows video", null, VideoGate.supported)
+            // The runtime is here now, and an install ends.
+            runtime.mkdirs()
+            for (n in DeviceProbe.runtimeLibs(com.abrah.nightmare.QnnPack.FILES.keys.toList())) {
+                com.abrah.nightmare.sparseFile(java.io.File(runtime, n), com.abrah.nightmare.QnnPack.FILES.getValue(n).first)
+            }
+            vm.installing = "a_model"
+            vm.installing = null
+            until("the answer") { VideoGate.supported != null }
+            assertTrue(prefs.getString("video_gate_$code", null) in listOf("yes", "no"))
+        } finally {
+            vm.viewModelScope.cancel()
+            runtime.deleteRecursively()
+            DeviceProbe.measuredForTest(null)
+        }
     }
 
     /** ⭐ Audit A12-6: hidden is hidden, but files already here keep a row, with nothing on it but Delete. */
