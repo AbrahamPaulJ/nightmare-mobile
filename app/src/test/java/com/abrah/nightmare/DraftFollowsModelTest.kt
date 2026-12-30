@@ -64,7 +64,8 @@ class DraftFollowsModelTest {
     fun anAdvancedFlowOnAnSdxlSwapModelIsStillThatFlow() {
         opened("swap_t2i")
         val sdxl = ModelCatalog.builtIn.first { it.family == Family.SDXL_SWAP }
-        vm.applyNodeModel(sampler().id, sdxl, sampler().type, takeRecipe = false)
+        // ⚠ The type goes with the family, as the model list sends it: an SDXL model on the SD 1.5 node is no flow of this app.
+        vm.applyNodeModel(sampler().id, sdxl, SdSampler.typeFor(sdxl.family, inpaint = false), takeRecipe = false)
         vm.editCanvas { s -> s.setParams(prompt().id, mapOf("prompt" to "a tin robot")) }
         for (visit in 1..2) {
             opened("img2img")

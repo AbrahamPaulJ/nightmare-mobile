@@ -122,7 +122,9 @@ class CancelledRunKeepsTest {
         fun pic(side: Int, colour: Int) = vm.ops.images.put(Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).apply { eraseColor(colour) })
         val small = Value.Image(pic(8, 0xFF203040.toInt()), 8, 8)
         val large = pic(32, 0xFF203041.toInt())
-        vm.updateCanvas(vm.canvas.copy(previews = vm.canvas.previews + (out.id to (large to 1f)), rendered = vm.canvas.rendered + (out.id to large)))
+        // ⚠ The way a run lands it: [HarnessViewModel.updateCanvas] takes no picture from the screen.
+        vm.landBatchRun(GraphRun(emptyList(), mapOf(out.id to Value.Image(large, 32, 32)), totalMs = 1))
+        assertEquals("the control: it is on the Output", large, vm.canvas.previews[out.id]?.first)
         fun run(outcome: Outcome) = LinkedHashMap<String, Value>().also {
             vm.noteNodeRun(NodeRun(sampler, "sampler", outcome, 0L, ""))
             vm.noteMade(it, sampler, small)
