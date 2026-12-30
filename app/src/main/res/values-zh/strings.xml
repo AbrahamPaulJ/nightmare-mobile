@@ -1419,6 +1419,7 @@
     <string name="views_next_cd">下一个视图</string>
     <string name="views_choose_cd">选择视图</string>
     <string name="views_info_chat">用文字描述想要的图片。使用你自己密钥的 AI 模型会搭建流程、运行它，并在这里显示结果。可在设置中开启或关闭。</string>
+    <string name="views_info_chat_phone">用文字描述想要的图片。使用你自己密钥的 AI 模型，或在这台手机上运行的 AI 模型，会搭建流程、运行它，并在这里显示结果。可在设置中开启或关闭。</string>
     <string name="views_info_default">一次一步：提示词、图片设置、结果。最简单的入门方式。</string>
     <string name="views_info_advanced">以连接的方框显示整个流程。添加节点、连线，搭建你自己的流程。</string>
     <string name="drawer_current_flow">当前流程</string>
