@@ -64,13 +64,11 @@ class NarrowPhoneTest {
         }
     }
 
-    private fun assertDrawn(save: Boolean = true) {
+    private fun assertDrawn() {
         screen()
-        // ⭐ Save leaves the narrowest row, the sidebar has it ([topRowFit]); the model's name is always there.
-        if (!save) rule.onNodeWithContentDescription("save this flow").assertDoesNotExist()
         val model = rule.onNodeWithText("Absolute Reality").getBoundsInRoot()
         assertTrue("the model squeezed to ${model.width}", model.width >= 40.dp)
-        for (cd in listOfNotNull("save this flow".takeIf { save }, "Menu", "Next view", "Results")) {
+        for (cd in listOf("save this flow", "Menu", "Next view", "Results")) {
             val b = rule.onNodeWithContentDescription(cd).getBoundsInRoot()
             assertTrue("$cd squeezed to ${b.width}", b.width >= 24.dp)
         }
@@ -97,15 +95,18 @@ class NarrowPhoneTest {
     fun a360dpPhoneDrawsEveryControl() = assertDrawn()
 
     @Test @Config(qualifiers = "w320dp-h690dp-xhdpi")
-    fun a320dpPhoneDrawsEveryControl() = assertDrawn(save = false)
+    fun a320dpPhoneDrawsEveryControl() = assertDrawn()
 
-    /** ⭐ What a narrowing row gives up, in order: the view button's icon, the logo, Save. */
+    /** ⭐ What a narrowing row gives up, in order: the view button's icon, the icons' own air, the logo, Save. */
     @Test
     fun theOrderThingsLeaveTheRow() {
         assertEquals(TopRowFit(viewIcon = true, logo = true, save = true), topRowFit(72.dp))
         assertEquals(TopRowFit(viewIcon = false, logo = true, save = true), topRowFit(71.dp))
-        assertEquals(TopRowFit(viewIcon = false, logo = false, save = true), topRowFit(49.dp))
-        assertEquals(TopRowFit(viewIcon = false, logo = false, save = false), topRowFit(17.dp))
+        assertEquals(TopRowFit(viewIcon = false, logo = true, save = true, iconWidth = 37.dp), topRowFit(49.dp))
+        assertEquals(TopRowFit(viewIcon = false, logo = false, save = true, iconWidth = 37.dp), topRowFit(43.dp))
+        assertEquals(TopRowFit(viewIcon = false, logo = false, save = false, iconWidth = 37.dp), topRowFit(11.dp))
+        // ⭐ A word that would be cut takes the logo's place, and nothing else's.
+        assertEquals(TopRowFit(viewIcon = false, logo = false, save = true, iconWidth = 37.dp), topRowFit(49.dp, word = 90.dp))
     }
 
     /** ⭐ The longest names, a long model and his phone's width. */

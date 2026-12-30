@@ -131,6 +131,39 @@ class DefaultLayoutTest {
         assertEquals(narrow.value, field().getBoundsInRoot().let { it.right - it.left }.value, 1f)
     }
 
+    /** ⭐ Run has the same air over and under it, and the system's own zone counts once: with a gesture bar, three buttons, or a phone that says nothing. */
+    @Test @Config(qualifiers = "w384dp-h832dp-xhdpi")
+    fun runStandsOnTheSystemsZoneOnce() {
+        show(defaultWorkflow())
+        for ((nav, gesture, under) in listOf(Triple(0, 0, 12f), Triple(24, 32, 8f + 32), Triple(48, 48, 8f + 48))) {
+            rule.runOnUiThread {
+                val d = rule.activity.resources.displayMetrics.density
+                ViewCompat.dispatchApplyWindowInsets(rule.activity.window.decorView, WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, (nav * d).toInt()))
+                    .setInsets(WindowInsetsCompat.Type.mandatorySystemGestures(), Insets.of(0, 0, 0, (gesture * d).toInt())).build())
+            }
+            rule.waitForIdle()
+            val run = rule.onNodeWithText(text(R.string.run)).getBoundsInRoot()
+            // ⚠ The label's middle: its button is 40dp high round it.
+            val bottom = (run.top + run.bottom).value / 2 + 20
+            assertEquals("$nav dp of buttons, $gesture of gestures", under, rule.onRoot().getBoundsInRoot().bottom.value - bottom, 1f)
+        }
+    }
+
+    /** ⭐ Sideways in pages the pill names the node; the Prefix is at the pills' end and opens its field on the page. */
+    @Test @Config(qualifiers = "w832dp-h384dp-land-xhdpi")
+    fun thePrefixStandsOnThePillsLine() {
+        show(inpaintWorkflow(), vertical = false)
+        val pill = rule.onNodeWithText("prompt").getBoundsInRoot()
+        val prefix = rule.onNodeWithText(text(R.string.prompt_prefix_title)).assertIsDisplayed().getBoundsInRoot()
+        assertEquals((pill.top + pill.bottom).value, (prefix.top + prefix.bottom).value, 4f)
+        val fields = { rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).fetchSemanticsNodes().size }
+        val before = fields()
+        rule.onNodeWithText(text(R.string.prompt_prefix_title)).performClick()
+        rule.waitForIdle()
+        assertEquals(before + 1, fields())
+    }
+
     private fun keyboard(dp: Int) {
         rule.runOnUiThread {
             val px = (dp * rule.activity.resources.displayMetrics.density).toInt()
@@ -227,9 +260,10 @@ class DefaultLayoutTest {
         for (font in listOf(1f, 1.3f)) for (z in DefaultZoom.entries) {
             val phone = Density(2f, font)
             val page = ZoomedDensity(phone, z)
-            fun seen(size: Float) = with(page) { size.sp.toPx() } / 2f / font
+            // ⚠ Against the phone's own size for it: Android enlarges big text less than small, so 20sp at 1.3 is not 26.
+            fun Density.px(size: Float) = size.sp.toPx()
             for (size in listOf(20f, 16f, 13f, 12f, 11f, 9f, 0.5f)) {
-                assertEquals("$size at $z", maxOf(size * z.scale, minOf(size, 11f)), seen(size), 0.01f)
+                assertEquals("$size at $z", phone.px(maxOf(size * z.scale, minOf(size, 11f))), page.px(size), 0.05f)
             }
             assertEquals(z.scale * 100f, with(page) { 100.dp.toPx() } / 2f, 0.01f)
         }

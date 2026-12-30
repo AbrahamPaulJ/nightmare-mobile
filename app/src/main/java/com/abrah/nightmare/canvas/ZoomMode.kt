@@ -81,7 +81,9 @@ internal fun ZoomMode(zoom: DefaultZoom, onZoom: (DefaultZoom) -> Unit, onDone: 
             .testTag("zoom-mode")
             .pointerInput(Unit) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    // ⚠⚠ A button of the panel took this press: consuming the finger's small moves cancelled its click, so Done and
+                    // minus did nothing (found by a test, 2026-12-30). ⇒ Only what the panel left, and any two fingers.
+                    val onButton = awaitFirstDown(requireUnconsumed = false).isConsumed
                     var from = 0f
                     do {
                         val e = awaitPointerEvent()
@@ -95,7 +97,7 @@ internal fun ZoomMode(zoom: DefaultZoom, onZoom: (DefaultZoom) -> Unit, onDone: 
                             if (by <= PINCH_CLOSED || by >= PINCH_OPEN) from = span
                             if (next != null) { set(next); haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
                         } else from = 0f
-                        e.changes.forEach { it.consume() }
+                        if (!onButton || down.size >= 2) e.changes.forEach { it.consume() }
                     } while (down.isNotEmpty())
                     pinching = false
                 }

@@ -97,7 +97,7 @@ class RunBarStatusScreenshotTest {
                 TestBar(seed, status = of(Doing.Waiting(45), f = 0.33f), busy = true)
                 TestBar(seed, status = of(Doing.Counted(3, 8, leftMs = 40_000), download, f = 0.33f), busy = true)
                 TestBar(seed, status = of(face, f = 0.7f), busy = true)
-                TestBar(seed, status = of(Doing.Stage("finding the pose"), f = 0.12f), busy = true)
+                TestBar(seed, status = of(Doing.Stage(ctx.getString(com.abrah.nightmare.R.string.run_cn_pose)), f = 0.12f), busy = true)
                 TestBar(seed, status = of(Doing.Loading("MOSS-Image Turbo (8 steps)"), f = 0.06f), busy = true)
                 TestBar(seed, status = of(Doing.Finished(26_500, notes = 1)))
                 TestBar(listOf(SeedState("7", nodeId = "a", label = "a"), SeedState(null, nodeId = "b", label = "b")), status = of(Doing.Finished(26_500), download))
@@ -172,14 +172,14 @@ class RunBarCardsTest {
         rule.setContent { NightmareTheme { TestBar(listOf(SeedState("7", nodeId = "a")), busy = busy.value, status = status.value, onCloseStatus = { status.value = null }, onToggleSeed = { toggled = it.nodeId }) } }
         rule.onNodeWithText("Step 3/8").assertIsDisplayed()
         rule.onNodeWithText("seed: 7").assertDoesNotExist()
-        rule.onNodeWithContentDescription("Close").assertDoesNotExist()
+        rule.onNodeWithContentDescription("close").assertDoesNotExist()
         status.value = RunStatus(RunStatus.Kind.FINISHED, "Done in 26.5 s", "Done in 26.5 s")
         busy.value = false
         rule.onNodeWithText("Done in 26.5 s").assertIsDisplayed()
         // ⭐ The seed is kept with ONE tap at that moment, as before.
         rule.onNodeWithContentDescription("Release the seed", substring = true).performClick()
         assertEquals("a", toggled)
-        rule.onNodeWithContentDescription("Close").performClick()
+        rule.onNodeWithContentDescription("close").performClick()
         rule.onNodeWithText("seed: 7").assertIsDisplayed()
         status.value = RunStatus(RunStatus.Kind.BACKGROUND, "Downloading X", "X", 0.5f)
         rule.onNodeWithText("seed: 7").assertIsDisplayed()
@@ -191,10 +191,10 @@ class RunBarCardsTest {
         return rule.onNodeWithTag("bar").getBoundsInRoot().let { it.bottom - it.top }.value
     }
 
-    /** ⭐ (the user, 2026-12-30: "make bottom bar shorter") 56dp upright and 44 sideways, and 12 for the phone's own safe edge under it. */
+    /** ⭐ (the user, 2026-12-30: "make bottom bar shorter") Run with 8dp over and under it upright, 4 sideways, and never less than 12 to the edge. */
     @Test @Config(qualifiers = "w384dp-h832dp-xxhdpi")
-    fun theBarIsFlatUpright() = assertEquals(56f + 12f, barHeight(), 0.5f)
+    fun theBarIsFlatUpright() = assertEquals(56f + 4f, barHeight(), 0.5f)
 
     @Test @Config(qualifiers = "w832dp-h384dp-land-xxhdpi")
-    fun theBarIsFlatterSideways() = assertEquals(44f + 12f, barHeight(), 0.5f)
+    fun theBarIsFlatterSideways() = assertEquals(48f + 8f, barHeight(), 0.5f)
 }

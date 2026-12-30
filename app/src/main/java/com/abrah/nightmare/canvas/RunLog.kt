@@ -535,8 +535,8 @@ internal fun SeedChipRow(
 
 /** ⭐ How far a download is, small, at the right end of the bar's left side; its name and its page are in Models. */
 @Composable
-internal fun DownloadShare(text: String) = Text(
-    text, style = MeasureTextStyle, maxLines = 1, softWrap = false, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp),
+internal fun DownloadShare(text: String, modifier: Modifier = Modifier) = Text(
+    text, style = MeasureTextStyle, maxLines = 1, softWrap = false, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier.padding(start = 8.dp),
 )
 
 /** ⭐ One seed: "seed: random", its number, or the batch it rolls through, and the one button that changes it. */

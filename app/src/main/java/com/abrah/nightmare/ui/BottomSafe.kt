@@ -25,5 +25,11 @@ val BottomSafe: WindowInsets
         .union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))
         .union(WindowInsets(bottom = MIN_BOTTOM))
 
+/** ⭐ [BottomSafe] under a bar that keeps [air] below its button by itself: the least distance counts that air, the system's own zone does not. */
+@Composable
+fun bottomSafeUnder(air: androidx.compose.ui.unit.Dp): WindowInsets = WindowInsets.navigationBars
+    .union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom))
+    .union(WindowInsets(bottom = (MIN_BOTTOM - air).coerceAtLeast(0.dp)))
+
 /** ⭐ The same rule from raw window insets, for code that reads them off a decor view (px). */
 fun bottomSafePx(navPx: Int, gesturePx: Int, minPx: Int): Int = maxOf(navPx, gesturePx, minPx)

@@ -65,6 +65,9 @@ private val MODEL_ROOM = 72.dp
 /** What the model's name may shrink to, 12sp to 11; a longer word ends in "…". */
 private val NAME_SIZES = listOf(1f, 11.5f / 12, 11f / 12)
 
+private val NAME_PAD_START = 8.dp
+private val NAME_PAD_END = 4.dp
+
 private val LOGO = 24.dp
 
 /** The logo and the gap after it. */
@@ -83,12 +86,12 @@ internal data class TopRowFit(val viewIcon: Boolean, val logo: Boolean, val save
  * ⭐ What stays when the row is narrow, in the order things leave it: the view button's icon (its name stays), the space between the icons, the logo, then Save (the
  * sidebar has it). [spare] is what the model would get with all of them. ⚠ Never the model: it is nowhere else on the page.
  */
-internal fun topRowFit(spare: Dp, icons: Int = 2): TopRowFit {
+internal fun topRowFit(spare: Dp, icons: Int = 2, /** What the name's longest word takes: "MOSS-Image" was "MOSS-I…" beside a logo. */ word: Dp = 0.dp): TopRowFit {
     if (spare >= MODEL_ROOM) return TopRowFit(viewIcon = true, logo = true, save = true)
     val bare = spare + VIEW_ICON
     if (bare >= MODEL_ROOM) return TopRowFit(viewIcon = false, logo = true, save = true)
     val tight = bare + (ICON_WIDTH - ICON_WIDTH_TIGHT) * icons
-    return TopRowFit(viewIcon = false, logo = tight >= MODEL_ROOM, save = tight + LOGO_ROOM >= MODEL_ROOM, iconWidth = ICON_WIDTH_TIGHT)
+    return TopRowFit(viewIcon = false, logo = tight >= maxOf(MODEL_ROOM, word), save = tight + LOGO_ROOM >= MODEL_ROOM, iconWidth = ICON_WIDTH_TIGHT)
 }
 
 /**
@@ -146,7 +149,9 @@ internal fun TopBar(
     BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
         val button = with(LocalDensity.current) { names.maxOf { measurer.measure(it, name, maxLines = 1).size.width }.toDp() } + VIEW_AROUND
         val icons = if (onZoom != null) 3 else 2
-        val fit = topRowFit(spare = maxWidth - ROW - LOGO_ROOM - VIEW_ICON - button - ICON_WIDTH * icons, icons)
+        val small = MaterialTheme.typography.labelSmall.let { it.copy(fontSize = it.fontSize * NAME_SIZES.last()) }
+        val word = with(LocalDensity.current) { measurer.measure(modelLabel.split(' ').maxBy { it.length }, small, maxLines = 1).size.width.toDp() } + NAME_PAD_START + NAME_PAD_END + 1.dp
+        val fit = topRowFit(spare = maxWidth - ROW - LOGO_ROOM - VIEW_ICON - button - ICON_WIDTH * icons, icons, word)
         Row(Modifier.fillMaxWidth().height(ROW), verticalAlignment = Alignment.CenterVertically) {
             menu()
             if (fit.logo) com.abrah.nightmare.ui.BrandLogo(LOGO, Modifier.padding(end = LOGO_ROOM - LOGO))
@@ -175,7 +180,7 @@ private fun CurrentModel(name: String, onModels: () -> Unit, modifier: Modifier)
         modifier.fillMaxHeight().clip(RoundedCornerShape(com.abrah.nightmare.ui.Radius.badge))
             .iconHint(hint)
             .clickable(onClickLabel = stringResource(R.string.nav_models), onClick = onModels)
-            .padding(start = 8.dp, end = 4.dp),
+            .padding(start = NAME_PAD_START, end = NAME_PAD_END),
         contentAlignment = Alignment.CenterStart,
     ) {
         // ⚠ A name of one long word ("AbsoluteReality") was broken in the middle at 360dp: it gets smaller until its longest word fits.

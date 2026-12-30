@@ -887,7 +887,9 @@ fun NodeInspector(
                 )
             }
         } else {
-        com.abrah.nightmare.ui.SwipeTabs(
+        val folds = rememberPrefixFolds(inline != null && com.abrah.nightmare.ui.shortWindow(), state.workflow.graph, ordered)
+        androidx.compose.runtime.CompositionLocalProvider(LocalPrefixFolds provides folds) { com.abrah.nightmare.ui.SwipeTabs(
+            head = if (folds.isEmpty()) null else com.abrah.nightmare.ui.SheetHead(lead = {}, trail = { PrefixToggle(folds[ordered.getOrNull(here)?.id], Modifier.padding(end = gutter)) }),
             // ⭐⭐⭐ The SAME name the canvas box draws
             // ([com.abrah.nightmare.nodeNameOf]). It was `it.id`, and an id is
             // frozen at creation — a node added as SD 1.5 and switched to
@@ -912,7 +914,7 @@ fun NodeInspector(
             modifier = Modifier.weight(1f),
         ) { page ->
             ordered.getOrNull(page)?.let { pageOf(it, true) }
-        }
+        } }
         }
         // ⭐⭐⭐ **Run, pinned under every page** — the user's call, 2026-09-23:
         // *"show run button persisting at bottom regardless of scroll level for
@@ -1355,7 +1357,7 @@ internal fun NodeInspectorBody(
         // phone it left the prompt one line. A sampler's and a picture's hold their icons, so they stay.
         // ⭐ …and a prompt's holds its Prefix, which had a line of its own there too.
         val prefixFold = rememberPrefixFold(node, prefixModel)
-        val nameOnly = scrolls && prefixFold == null && !nodeActions && com.abrah.nightmare.ui.shortWindow() && renaming == null && node.type != "core.image" &&
+        val nameOnly = scrolls && prefixFold?.onPills != false && !nodeActions && com.abrah.nightmare.ui.shortWindow() && renaming == null && node.type != "core.image" &&
             node.type !in com.abrah.nightmare.IMAGE_SAMPLER_TYPES && node.type !in com.abrah.nightmare.VIDEO_MODEL_TYPES
         // ⚠ A FlowRow so the Default view's Swap flow sits beside the name when it fits (below).
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -3353,7 +3355,7 @@ internal fun prefixModelFor(graph: com.abrah.nightmare.Graph, nodeId: String): c
  * ⭐ A model's fixed prompt (Saved #8843): its toggle on the prompt's title line ([PrefixToggle]), its field above the prompt it goes
  * before ([PromptPrefixField]), saved per model as it is typed. ⚠ Kept on the phone, not in the flow ([com.abrah.nightmare.PromptPrefix]).
  */
-internal class PrefixFold(val spec: com.abrah.nightmare.ModelSpec, private val context: android.content.Context, nodeId: String) {
+internal class PrefixFold(val spec: com.abrah.nightmare.ModelSpec, private val context: android.content.Context, nodeId: String, /** ⭐ Its toggle stands on the pills' line ([rememberPrefixFolds]), not on the title's. */ val onPills: Boolean = false) {
     private val key = nodeId to spec.id
     var text by mutableStateOf(com.abrah.nightmare.PromptPrefix.get(context, spec.id))
         private set
@@ -3376,9 +3378,24 @@ internal class PrefixFold(val spec: com.abrah.nightmare.ModelSpec, private val c
     }
 }
 
+/** The open flow's folds whose toggle is on the pills' line, by node ([rememberPrefixFolds]). */
+private val LocalPrefixFolds = androidx.compose.runtime.compositionLocalOf<Map<String, PrefixFold>> { emptyMap() }
+
+/**
+ * ⭐ Sideways in pages the lit pill says "prompt" already, so the title's line goes and the Prefix stands at the pills' right end (2026-12-30).
+ * ⚠ Made here and not on the page: the toggle and the field it opens must be one fold.
+ */
+@Composable
+private fun rememberPrefixFolds(on: Boolean, graph: com.abrah.nightmare.Graph, nodes: List<com.abrah.nightmare.Node>): Map<String, PrefixFold> {
+    val context = LocalContext.current.applicationContext
+    val specs = if (!on) emptyList() else nodes.filter { it.type == com.abrah.nightmare.PromptNode.name }.mapNotNull { n -> prefixModelFor(graph, n.id)?.let { n.id to it } }
+    return remember(specs.map { (id, spec) -> id to spec.id }) { specs.associate { (id, spec) -> id to PrefixFold(spec, context, id, onPills = true) } }
+}
+
 /** ⭐ Null for a node that is not a prompt of one picture model ([prefixModelFor]). */
 @Composable
 internal fun rememberPrefixFold(node: com.abrah.nightmare.Node, spec: com.abrah.nightmare.ModelSpec?): PrefixFold? {
+    LocalPrefixFolds.current[node.id]?.let { return it }
     val context = LocalContext.current.applicationContext
     return remember(node.id, spec?.id) { spec?.takeIf { node.type == com.abrah.nightmare.PromptNode.name }?.let { PrefixFold(it, context, node.id) } }
 }

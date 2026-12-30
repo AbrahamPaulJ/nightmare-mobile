@@ -52,9 +52,12 @@ import com.abrah.nightmare.ui.StudioOutlinedButton
 import com.abrah.nightmare.ui.studio
 import kotlinx.coroutines.launch
 
-/** ⭐ The bar's one row, its padding included, upright and sideways; the phone's own safe edge comes under it. */
-private val BAR_HEIGHT = 56.dp
-private val BAR_HEIGHT_SIDEWAYS = 44.dp
+/** ⭐ Over and under Run, the same upright and the same sideways; the phone's own safe edge comes under that ([com.abrah.nightmare.ui.bottomSafeUnder]). */
+private val BAR_AIR = 8.dp
+private val BAR_AIR_SIDEWAYS = 4.dp
+
+/** Run's own height ([com.abrah.nightmare.ui.StudioButton], `main`). */
+private val RUN_HEIGHT = 40.dp
 
 /** ⚠ What the seed leaves Run upright, at the least: Run takes all the seed and the mode do not need (the user, 2026-12-19: a wide Run). */
 private val RUN_WIDTH = 104.dp
@@ -144,7 +147,8 @@ internal fun RunBar(
             )
         }
         Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer) {
-            // ⚠ [com.abrah.nightmare.ui.BottomSafe] INSIDE the colour: the row keeps clear of the system's strip, the bar does not float.
+            val air = if (sideways) BAR_AIR_SIDEWAYS else BAR_AIR
+            // ⚠ The safe edge INSIDE the colour: the row keeps clear of the system's strip, the bar does not float.
             // ⭐ A hairline on its top edge: the page above it is nearly the same colour.
             val line = MaterialTheme.colorScheme.outlineVariant
             // ⭐ …which a run fills, 3dp high.
@@ -156,7 +160,7 @@ internal fun RunBar(
                 val high = 3.dp.toPx()
                 drawRect(track, size = Size(size.width, high))
                 drawRect(fill, size = Size(size.width * going, high))
-            }.windowInsetsPadding(com.abrah.nightmare.ui.BottomSafe).padding(horizontal = com.abrah.nightmare.ui.PANEL_PAD)) {
+            }.windowInsetsPadding(com.abrah.nightmare.ui.bottomSafeUnder(air)).padding(horizontal = com.abrah.nightmare.ui.PANEL_PAD)) {
                 // ⚠ Run failures first: they are the ones a user is waiting on. ⚠ Both through [ErrorNotice] (`docs/UI.md` §8.5), and
                 // they stay until closed: a message that vanishes teaches nothing.
                 runError?.let { Box(Modifier.gapAbove()) { com.abrah.nightmare.ui.ErrorNotice(it, reportable = true, onClose = onDismissRunError) } }
@@ -183,7 +187,7 @@ internal fun RunBar(
                     modifier = Modifier.gapAbove(),
                 )
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = if (sideways) BAR_HEIGHT_SIDEWAYS else BAR_HEIGHT),
+                    Modifier.fillMaxWidth().heightIn(min = RUN_HEIGHT + air * 2),
                     horizontalArrangement = Arrangement.spacedBy(Space.s),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -261,7 +265,7 @@ private fun RunStatusLine(status: RunStatus, error: String?, failedLog: suspend 
                 color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             )
         }
-        status.beside?.let { DownloadShare(it) }
+        status.beside?.let { DownloadShare(it, Modifier.padding(end = Space.s)) }
         lock()
         if (failed || status.kind == RunStatus.Kind.FINISHED) HintIconButton(onClick = onClose, hint = stringResource(R.string.cd_close), modifier = Modifier.size(36.dp, 40.dp)) {
             Icon(Icons.Filled.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
