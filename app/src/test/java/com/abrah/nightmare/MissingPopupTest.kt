@@ -156,6 +156,60 @@ class MissingPopupTest {
         ask().let { assertFalse(it.here); assertEquals(family.first().id, it.offer.id) }
     }
 
+    /** ⚠ …for a mask only one that takes a picture: on an 8s chip Qwen Image Turbo draws from text alone, and offered it came back for ever. */
+    @Test
+    fun anInpaintFlowIsNotOfferedAModelThatTakesNoPicture() = withPhone {
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(73, 8, measured = true, soc = "SM8735", ramBytes = 16L shl 30))
+        val turbo = ModelCatalog.byId("qwen_image_2_1_turbo")!!
+        put(turbo)
+        flowOf("qwen_image_2_1", turbo)
+        vm.editCanvas { s ->
+            s.copy(workflow = s.workflow.copy(graph = Graph(s.workflow.graph.nodes.map { n ->
+                if (NODE_TYPES[n.type] is SdSampler) n.copy(type = SdSampler.typeFor(turbo.family, true)) else n
+            })))
+        }
+        vm.runCanvas()
+        settle { vm.runError != null || vm.missingModel != null }
+        assertEquals("nothing offered", null, vm.missingModel)
+        assertTrue("and said", vm.runError != null)
+    }
+
+    /** ⭐ The missing model's sampler goes with its steps and CFG: LCM belongs to a distilled model. One the person chose stays. */
+    @Test
+    fun theMissingModelsOwnSamplerGoesWithItsSteps() = withPhone {
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(73, 8, measured = true, soc = "SM8550", ramBytes = 16L shl 30))
+        val caps = DeviceProbe.caps()
+        val sdxl = ModelCatalog.builtIn.filter { it.family == Family.SDXL }
+        val was = sdxl.first { it.buildFor(caps) == null && it.scheduler == "lcm" }
+        val here = sdxl.first { it.buildFor(caps) != null && it.scheduler != "lcm" }
+        put(here)
+        val own = arrayOf("steps" to was.steps.toString(), "cfg" to was.cfg.toString())
+        flowOf(was.id, here, *own, "scheduler" to was.scheduler)
+        assertTrue(ask().here)
+        vm.useModelHere()
+        assertEquals(listOf(here.steps.toString(), here.cfg.toString(), here.scheduler), listOf("steps", "cfg", "scheduler").map { sampler().params[it] })
+        settle { !vm.busy }
+        // Numbers of the person's own stay, all of them.
+        flowOf(was.id, here, "steps" to "${was.steps + 3}", "cfg" to was.cfg.toString(), "scheduler" to was.scheduler)
+        assertTrue(ask().here)
+        vm.useModelHere()
+        assertEquals(listOf("${was.steps + 3}", was.scheduler), listOf("steps", "scheduler").map { sampler().params[it] })
+        settle { !vm.busy }
+    }
+
+    /** ⭐ …and a model that is downloaded gets the flow the same way. */
+    @Test
+    fun aDownloadedStandInGetsItsOwnStepsToo() = withPhone {
+        val four = ModelCatalog.byId(MossModes.FOUR)!!
+        val old = ModelCatalog.byId(MossModes.TURBO)!!
+        flowOf(old.id, four, "steps" to old.steps.toString(), "cfg" to old.cfg.toString())
+        val m = ask()
+        assertEquals(false to four.id, m.here to m.offer.id)
+        vm.installing = "another"   // ⚠ So that Download only queues: nothing is fetched here.
+        vm.downloadMissingModel()
+        assertEquals(listOf(four.id, four.steps.toString()), listOf("model", "steps").map { sampler().params[it] })
+    }
+
     /** ⭐ MOSS at 8 steps is no longer offered: with the 4-step model here its flow went round the same circle. Its 8 steps go with it. */
     @Test
     fun aFlowOfTheRetiredMossRunsOnTheFourStepOneThatIsHere() = withPhone {
