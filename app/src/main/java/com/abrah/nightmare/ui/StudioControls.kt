@@ -1,9 +1,12 @@
 package com.abrah.nightmare.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -35,6 +39,7 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -42,10 +47,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
@@ -56,6 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.awaitCancellation
 import kotlin.math.roundToInt
 
 /**
@@ -308,7 +316,7 @@ fun StudioTextField(
     interactionSource: MutableInteractionSource? = null,
     shape: Shape = studioFieldShape(),
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
-    /** ⭐ The low field ([FieldHeight]): one of a single line, a dropdown, and one that only grows while it is typed in. */
+    /** ⭐ The low field ([FieldHeight]): one of a single line, and one that only grows while it is typed in. */
     compact: Boolean = singleLine,
 ) {
     val held = if (singleLine) modifier else modifier.flingStaysInside()
@@ -361,7 +369,7 @@ fun StudioTextField(
     interactionSource: MutableInteractionSource? = null,
     shape: Shape = studioFieldShape(),
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
-    /** ⭐ The low field ([FieldHeight]): one of a single line, a dropdown, and one that only grows while it is typed in. */
+    /** ⭐ The low field ([FieldHeight]): one of a single line, and one that only grows while it is typed in. */
     compact: Boolean = singleLine,
 ) {
     val held = if (singleLine) modifier else modifier.flingStaysInside()
@@ -379,6 +387,43 @@ fun StudioTextField(
             LowFieldBox(
                 value.text, inner, enabled, singleLine, visualTransformation, touches, isError, label, placeholder, leadingIcon, trailingIcon,
                 prefix, suffix, supportingText, colors, shape,
+            )
+        }
+    }
+}
+
+/**
+ * ⭐ What a dropdown shows while it is closed: a [StudioTextField] to look at, never one to touch (the user, 2026-12-30: holding the Model
+ * selected its text, with handles and Copy). ⚠ Material's own example is a read-only text field, and that takes a cursor and a selection.
+ * [modifier] carries the `menuAnchor`, which opens the list by a press, a hold, Enter or a screen reader, and names it a dropdown.
+ */
+@Composable
+internal fun DropdownField(
+    value: String,
+    /** Whether its list is open: the edge is lit as long. */
+    open: Boolean,
+    modifier: Modifier,
+    label: @Composable () -> Unit,
+    trailingIcon: @Composable () -> Unit,
+    supportingText: @Composable (() -> Unit)? = null,
+) {
+    val held = remember { MutableInteractionSource() }
+    val focused by held.collectIsFocusedAsState()
+    // ⚠ It keeps the focus after its list has closed, so a keyboard goes on from here; a finger has no use for the light then.
+    val lit = open || focused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    val look = remember { MutableInteractionSource() }
+    LaunchedEffect(lit) {
+        if (!lit) return@LaunchedEffect
+        val on = FocusInteraction.Focus()
+        look.emit(on)
+        try { awaitCancellation() } finally { look.tryEmit(FocusInteraction.Unfocus(on)) }
+    }
+    val colors = OutlinedTextFieldDefaults.colors()
+    LowField(modifier, labelled = true, enabled = true, isError = false, LocalTextStyle.current, look, colors) { m, style, _ ->
+        Box(m.focusable(interactionSource = held), propagateMinConstraints = true) {
+            LowFieldBox(
+                value, { BasicText(value, style = style) }, enabled = true, singleLine = false, VisualTransformation.None, look, isError = false,
+                label, placeholder = null, leadingIcon = null, trailingIcon, prefix = null, suffix = null, supportingText, colors, studioFieldShape(),
             )
         }
     }
