@@ -29,6 +29,7 @@ import com.abrah.nightmare.SnapRef
 import com.abrah.nightmare.goldenPath
 import com.abrah.nightmare.vlm.VisionDescriber
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -192,6 +193,17 @@ open class ModelsTabTest {
         models(ModelKind.TOOLS, here = true)
         rule.onNodeWithText("Installed (", substring = true).assertExists()
         rule.onNodeWithText("In use first").assertExists()
+    }
+
+    /** ⭐ The chip that is chosen is whole on the screen when the tab opens, on the narrowest phone too. */
+    @Test @Config(qualifiers = "w320dp-h700dp-xxhdpi")
+    fun theChosenChipIsInSight() {
+        models(ModelKind.TOOLS, rows = listOf(video(anima), video(flux), video(ModelCatalog.all.first { it.isInpaintModel() })), wans = listOf(video(ModelCatalog.WAN22)))
+        rule.waitForIdle()
+        val chip = rule.onNode(androidx.compose.ui.test.isSelected() and androidx.compose.ui.test.hasText("Tools")).fetchSemanticsNode()
+        assertEquals("not cut", chip.size.width.toFloat(), chip.boundsInRoot.width, 1f)
+        val all = rule.onNodeWithText("All").fetchSemanticsNode()
+        assertTrue("the control: the row is longer than the screen", all.boundsInRoot.width < all.size.width)
     }
 
     /** ⭐ The gaps he measures: one in a row, and the same left and right edge for the search and the line under it. */

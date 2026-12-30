@@ -218,7 +218,7 @@ class ModelBrowserTest {
     fun cardsAreInstalledAvailableOrNotForThisPhone() {
         fun hit(name: String, row: ToolRow) = ModelHit(name, "", row.installed, unsupported = row.unsupported()) {}
         fun row(installed: Boolean = false, supported: Boolean = true, partial: Boolean = false, coming: Boolean = false) = ToolRow(
-            "", 1L, installed, supported = supported, partial = partial, progress = if (coming) com.abrah.nightmare.ModelInstaller.Progress(1, 2, "") else null,
+            "", 1L, installed, supported = supported, partial = partial, progress = if (coming) com.abrah.nightmare.ModelInstaller.Progress("", 1, 2) else null,
         )
         val s = hitSections(
             listOf(

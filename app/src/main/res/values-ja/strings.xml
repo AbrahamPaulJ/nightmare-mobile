@@ -137,7 +137,6 @@
 <string name="import_upscaler_body">変換済みのアップスケーラーの重みファイル（.bin）です。アーキテクチャのチェックは行いません。読み込めるかどうかは試すまでわかりません。</string>
 <string name="video">動画</string>
 <string name="video_models">Neodragon</string>
-<string name="video_models_note">%1$s GB のダウンロード。中断しても再開できます。</string>
 <string name="video_about">テキストまたは画像から短い動画を作ります。ここにある動画モデルの中で最速ですが、画質は Wan 2.2 のほうが上です。</string>
 <string name="wan_about">Wan 2.2 によるテキストから動画と画像から動画です。832x480 または 1280x704 で5秒のクリップを生成します。Neodragon より遅いですが、品質ははるかに上です。6.25 GB です。</string>
 <string name="wan_about_gen1">Wan 2.2 によるテキストから動画と画像から動画です。6.25 GB です。</string>
@@ -402,7 +401,6 @@
 <string name="mb_kind_edit">編集</string>
 <string name="mb_kind_inpaint">インペイント</string>
 <string name="mb_kind_faces">顔</string>
-<string name="mb_search_hint">モデルを検索、例：\"anime\"、\"inpaint\"、\"flux\"</string>
 <string name="mb_family">ファミリー：%1$s</string>
 <string name="mb_all_families">すべてのファミリー</string>
 <string name="mb_section_downloading">ダウンロード中</string>

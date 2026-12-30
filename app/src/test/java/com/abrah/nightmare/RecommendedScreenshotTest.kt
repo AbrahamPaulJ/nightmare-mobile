@@ -226,6 +226,9 @@ open class RecommendedScreenshotTest {
                     )
                 })
             }
+            // ⭐ None of the three runs here: closed, as on the picture models' chips.
+            rule.onNode(hasText(text(R.string.mb_section_unsupported, 3))).performClick()
+            rule.waitForIdle()
             assertEquals(2, count(text(R.string.wan_int8_blocked, "8s Gen 3")))
             assertEquals("the 14B's own refusal stays", 1, count(text(R.string.cannot_run_it)))
         } finally {

@@ -183,7 +183,6 @@
     <string name="video_delete_body">将释放 %1$d MB。要找回它们需要下载 %2$d MB。在重新安装之前，所有视频流程都无法运行。</string>
     <string name="video_delete_title">删除视频模型？</string>
     <string name="video_models">Neodragon</string>
-    <string name="video_models_note">一次下载 %1$s GB。支持断点续传。</string>
     <string name="mask_layer_image">图层 1 · 图像</string>
     <string name="mask_layer_objects">图层 %1$d</string>
     <string name="objects_max_layers">最多 %1$d 个图层</string>
@@ -387,7 +386,6 @@
     <string name="mb_kind_edit">编辑</string>
     <string name="mb_kind_inpaint">局部重绘</string>
     <string name="mb_kind_faces">人脸</string>
-    <string name="mb_search_hint">搜索模型，例如 \"anime\"、\"inpaint\"、\"flux\"</string>
     <string name="mb_family">系列：%1$s</string>
     <string name="mb_all_families">全部系列</string>
     <string name="mb_section_downloading">正在下载</string>

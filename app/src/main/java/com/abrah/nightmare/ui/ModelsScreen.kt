@@ -39,6 +39,7 @@ import com.abrah.nightmare.Family
 import com.abrah.nightmare.ModelInstaller
 import com.abrah.nightmare.UpscalerBuild
 import com.abrah.nightmare.UpscalerSpec
+import androidx.compose.material.icons.filled.Refresh
 import com.abrah.nightmare.ModelSpec
 import com.abrah.nightmare.music.MusicFamily
 import androidx.compose.material3.Surface
@@ -404,8 +405,7 @@ fun ModelsScreen(
     onProbeVideo: () -> Unit = {},
     /**
      * ⭐ The Wan models ([com.abrah.nightmare.ModelCatalog.video]: Wan 2.2 Turbo and Fun Control), drawn on
-     * the Video tab and on their own Wan page in the family menu (the user, 2026-10-15: "show WAN in the
-     * family filter"), and in their own Video section at the end of All (2026-10-24). Install and Delete are the
+     * the Video tab, where the list has them as a family, and in their own Video section at the end of All (2026-10-24). Install and Delete are the
      * checkpoints' own.
      */
     wans: List<ModelRow> = emptyList(),
@@ -940,19 +940,19 @@ fun ModelsScreen(
                 notHere(sec.unsupported.size) { for (h in sec.unsupported) h.show(this) }
                 item { androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 16.dp)) }
             }
-            fun videoCards(n: VideoRow?, w: List<ModelRow>, showNote: Boolean = false, why: (@Composable (ModelRow) -> String)? = null) {
+            fun videoCards(n: VideoRow?, w: List<ModelRow>, why: (@Composable (ModelRow) -> String)? = null) {
                 if (n != null || w.isNotEmpty()) videoModelItems(
                     n, busy, onInstallVideo, onCancel,
                     onConfirmDelete = { deletingVideo = true }, onUse = onUseVideo,
                     wans = w, onInstallWan = onInstall, onDeleteWan = { deleting = it }, onUseWan = onUseWan, onRunOnWan = { runOnFor = it },
-                    showNote = showNote, why = why,
+                    why = why,
                 )
             }
             fun wanHit(row: ModelRow) = ModelHit(row.spec.label, typeWords(row.spec) + " video motion", row.installed, onDisk = row.onDisk, family = row.spec.familyKey(), unsupported = row.unsupported()) {
                 videoCards(null, listOf(row))
             }
-            fun neoHit(row: VideoRow, showNote: Boolean = false) = ModelHit("Neodragon", "video text image", row.complete, onDisk = row.installedBytes, family = NEODRAGON, unsupported = row.unsupported()) {
-                videoCards(row, emptyList(), showNote)
+            fun neoHit(row: VideoRow) = ModelHit("Neodragon", "video text image", row.complete, onDisk = row.installedBytes, family = NEODRAGON, unsupported = row.unsupported()) {
+                videoCards(row, emptyList())
             }
             when {
                 kind == ModelKind.TOOLS -> {
@@ -1016,7 +1016,7 @@ fun ModelsScreen(
                         head != null, query, { query = it }, R.string.mb_search_models, rows = list, picked = picked, onPick = { chosen = it },
                         beside = familyInfo(families, picked),
                     )
-                    page((listOfNotNull(video?.let { neoHit(it, showNote = query.isBlank()) }) + wans.map { wanHit(it) }).filter { picked == null || it.family == picked })
+                    page((listOfNotNull(video?.let { neoHit(it) }) + wans.map { wanHit(it) }).filter { picked == null || it.family == picked })
                 }
                 else -> {
                     val all = kind == ModelKind.ALL
@@ -1026,7 +1026,7 @@ fun ModelsScreen(
                     val list = familyRows(families, headings = true)
                     val picked = pickedOf(list, chosen)
                     browserTop(
-                        head != null, query, { query = it }, R.string.mb_search_hint, rows = list, picked = picked, onPick = { chosen = it },
+                        head != null, query, { query = it }, R.string.mb_search_models, rows = list, picked = picked, onPick = { chosen = it },
                         beside = familyInfo(families, picked),
                     )
                     fun listed(key: String?) = picked == null || key == picked
@@ -1068,6 +1068,9 @@ fun ModelsScreen(
                         )
                         return@LazyColumn
                     }
+                    // ⭐ A music family picked in All has the headings of the Music chip's page.
+                    val ofMusic = if (all && picked != null) musicCards().filter { it.family == picked } else emptyList()
+                    if (ofMusic.isNotEmpty()) { page(ofMusic); return@LazyColumn }
                     // ⭐ Anima in two parts, DiT first (the user, 2026-10-14).
                     val groups: List<Pair<Int?, List<ModelRow>>> = if (picked == Family.ANIMA_DIT.name) {
                         listOf(
@@ -1164,7 +1167,7 @@ fun ModelsScreen(
                         videoCards(neoOut, availWans)
                     }
                     // ⭐ Music in All (the user, 2026-12-22): its cards as its own tab draws them, installed or not.
-                    val songs = if (allVideo) musicCards().filter { listed(it.family) } else emptyList()
+                    val songs = if (allVideo && picked == null) musicCards() else emptyList()
                     if (songs.isNotEmpty()) {
                         item { SectionHeader(kindLabel(ModelKind.MUSIC)) }
                         songs.forEach { it.show(this) }
@@ -1661,19 +1664,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.videoModelItems(
     onInstallWan: (ModelSpec) -> Unit,
     onDeleteWan: (ModelSpec) -> Unit,
     onUseWan: (ModelSpec) -> Unit,
-    showNote: Boolean = true,
     /** ⭐ Why a video model is recommended ([AddonCard]'s `why`). */
     why: (@Composable (ModelRow) -> String)? = null,
     /** ⭐ Run on for a video model that has the choice ([com.abrah.nightmare.DitRoute.videoInt8]). */
     onRunOnWan: (ModelSpec) -> Unit = {},
 ) {
-        if (row != null && showNote && !row.deleteOnly) item {
-            Text(
-                stringResource(R.string.video_models_note, gb(row.totalBytes)),
-                style = NoteTextStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
         if (row != null) item {
             // ⚠⚠ The canary's verdict, in the one place a user is about to spend 8 GB. It runs a
             // real context binary rather than consulting a chip list — `docs/DEVICES.md` §2.

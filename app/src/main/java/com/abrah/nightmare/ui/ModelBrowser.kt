@@ -5,7 +5,9 @@ import com.abrah.nightmare.ui.StudioButton
 import com.abrah.nightmare.ui.StudioOutlinedButton
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,8 +19,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -508,11 +508,30 @@ internal fun Pill(label: String, selected: Boolean, modifier: Modifier = Modifie
 
 @Composable
 internal fun <T> PillRow(items: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit) {
+    // ⭐ The chosen one is in sight when the row opens and when it is chosen, as in [SwipeTabs]: at once the first time, then with a move.
+    val scroll = rememberScrollState()
+    var chosenAt by remember { mutableStateOf<IntRange?>(null) }
+    var opened by remember { mutableStateOf(false) }
+    val peek = with(LocalDensity.current) { (8.dp + 24.dp).roundToPx() }
+    androidx.compose.runtime.LaunchedEffect(chosenAt, scroll.viewportSize) {
+        val at = chosenAt ?: return@LaunchedEffect
+        val to = when {
+            at.first < scroll.value -> at.first
+            // 24 of the next one stay in sight, so it shows that more follow; the end of the row stops the last one.
+            at.last + peek > scroll.value + scroll.viewportSize -> (at.last + peek - scroll.viewportSize).coerceAtMost(scroll.maxValue)
+            else -> scroll.value
+        }
+        if (!opened) scroll.scrollTo(to) else if (to != scroll.value) scroll.animateScrollTo(to)
+        opened = true
+    }
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        Modifier.fillMaxWidth().horizontalScroll(scroll),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        for (k in items) Pill(label(k), k == selected) { onSelect(k) }
+        for (k in items) Pill(
+            label(k), k == selected,
+            if (k != selected) Modifier else Modifier.onGloballyPositioned { val x = it.positionInParent().x.toInt(); chosenAt = x..x + it.size.width },
+        ) { onSelect(k) }
     }
 }
 
@@ -521,8 +540,8 @@ internal fun SearchBox(
     query: String,
     onQuery: (String) -> Unit,
     modifier: Modifier = Modifier,
-    /** ⭐ The placeholder; the Models browser's when null. The LoRA browser passes its own. */
-    hint: String? = null,
+    /** ⭐ The placeholder. */
+    hint: String,
     /** ⭐ Enter — the LoRA browser searches at once instead of waiting out its debounce. */
     onSubmit: (() -> Unit)? = null,
 ) {
@@ -544,7 +563,7 @@ internal fun SearchBox(
         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSubmit?.invoke() }),
         placeholder = {
             Text(
-                hint ?: stringResource(R.string.mb_search_hint),
+                hint,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -588,10 +607,15 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.browserTop(
 ) {
     val search: @Composable (Modifier) -> Unit = { SearchBox(query, onQuery, it, hint = stringResource(hint)) }
     val list: @Composable (Modifier) -> Unit = { m ->
-        Row(m.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterMenu(title, rows, picked, Modifier.weight(1f), onPick)
-            // ⚠ A box of its own: an icon button asks for 48dp, and the line is as high as the list button.
-            if (beside != null) Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true)) { beside(Modifier.matchParentSize()) }
+        if (beside == null) FilterMenu(title, rows, picked, m, onPick)
+        // ⚠ Measured by hand: an icon button asks for 40dp of its own, and it is to be exactly as high as the list button, whatever the text size.
+        // Not by intrinsics: those give the button Material's 40dp, and it is drawn at 36.
+        else androidx.compose.ui.layout.Layout({ FilterMenu(title, rows, picked, Modifier, onPick); beside(Modifier) }, m) { (menu, button), space ->
+            val gap = 8.dp.roundToPx()
+            val wide = 36.dp.roundToPx()
+            val l = menu.measure(androidx.compose.ui.unit.Constraints.fixedWidth(space.maxWidth - wide - gap))
+            val b = button.measure(androidx.compose.ui.unit.Constraints.fixed(wide, l.height))
+            layout(space.maxWidth, l.height) { l.placeRelative(0, 0); b.placeRelative(space.maxWidth - wide, 0) }
         }
     }
     val choice = offersChoice(rows)
@@ -621,6 +645,8 @@ internal fun FilterMenu(title: Int, rows: List<FilterRow>, picked: String?, modi
             )
             DropdownMenuItem(
                 modifier = Modifier.semantics { selected = r.key == picked },
+                // ⭐ The button's own 16, so the rows, the dots and the headings start under its first letter.
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
                 text = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (r.dot != null) {
@@ -688,6 +714,7 @@ private fun BrowserMenu(label: String, modifier: Modifier = Modifier, rows: @Com
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SectionHeader(
     text: String,
@@ -706,13 +733,16 @@ internal fun SectionHeader(
     ) {
         // ⚠ The colour SET: this sits in a LazyColumn with no Surface above it,
         // where the inherited content colour is black on the dark ground.
-        Text(
-            text,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        trailing?.invoke()
+        // ⚠ The sort goes under the name where both do not fit: beside it, a Russian "Installed" on a 320dp phone with large text broke letter by letter.
+        FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(
+                text,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.align(Alignment.CenterVertically),
+            )
+            if (trailing != null) Box(Modifier.align(Alignment.CenterVertically)) { trailing() }
+        }
         if (collapsed != null) {
             Icon(
                 if (collapsed) Icons.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown,

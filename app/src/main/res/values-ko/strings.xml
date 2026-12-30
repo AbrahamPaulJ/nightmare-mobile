@@ -129,7 +129,6 @@
     <string name="import_upscaler_body">변환된 업스케일러 가중치 파일(.bin). 아키텍처 검사는 없습니다. 로드되거나, 안 되거나 둘 중 하나입니다.</string>
     <string name="video">비디오</string>
     <string name="video_models">Neodragon</string>
-    <string name="video_models_note">%1$s GB를 한 번에 받습니다. 이어받기가 됩니다.</string>
     <string name="video_about">텍스트나 이미지로 짧은 비디오를 만듭니다. 여기 있는 비디오 모델 중 가장 빠르지만, 화질은 Wan 2.2가 더 좋습니다.</string>
     <string name="wan_about">Wan 2.2로 텍스트와 이미지를 비디오로: 832x480 또는 1280x704로 5초 클립. Neodragon보다 느리고 훨씬 좋습니다. 6.25 GB.</string>
     <string name="wan_about_gen1">Wan 2.2로 텍스트와 이미지를 비디오로. 6.25 GB.</string>
@@ -387,7 +386,6 @@
     <string name="mb_kind_edit">편집</string>
     <string name="mb_kind_inpaint">인페인트</string>
     <string name="mb_kind_faces">얼굴</string>
-    <string name="mb_search_hint">모델 검색, 예: \"anime\", \"inpaint\", \"flux\"</string>
     <string name="mb_family">계열: %1$s</string>
     <string name="mb_all_families">모든 계열</string>
     <string name="mb_section_downloading">다운로드 중</string>

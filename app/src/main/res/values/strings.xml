@@ -143,7 +143,6 @@
     <string name="import_upscaler_body">A converted upscaler weight file (.bin). No arch check. It either loads or it doesn\'t.</string>
     <string name="video">Video</string>
     <string name="video_models">Neodragon</string>
-    <string name="video_models_note">One download of %1$s GB. It resumes.</string>
     <string name="video_about">Makes a short video from text or a picture. The fastest video model here, but Wan 2.2 looks better.</string>
     <string name="wan_about">Text and image to video with Wan 2.2: 5 second clips at 832x480 or 1280x704. Slower than Neodragon and much better. 6.25 GB.</string>
     <string name="wan_about_gen1">Text and image to video with Wan 2.2. 6.25 GB.</string>
@@ -410,7 +409,6 @@
     <string name="mb_kind_edit">Edit</string>
     <string name="mb_kind_inpaint">Inpaint</string>
     <string name="mb_kind_faces">Faces</string>
-    <string name="mb_search_hint">Search models, e.g. \"anime\", \"inpaint\", \"flux\"</string>
     <string name="mb_family">Family: %1$s</string>
     <string name="mb_all_families">All families</string>
     <string name="mb_section_downloading">Downloading</string>

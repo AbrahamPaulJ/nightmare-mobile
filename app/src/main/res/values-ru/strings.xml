@@ -186,7 +186,6 @@
     <string name="video_delete_body">Освободит %1$d МБ. Чтобы вернуть их, придётся скачать %2$d МБ. Пока вы не установите их снова, ни одна схема с видео не запустится.</string>
     <string name="video_delete_title">Удалить видеомодели?</string>
     <string name="video_models">Neodragon</string>
-    <string name="video_models_note">Одна загрузка на %1$s ГБ. Она докачивается.</string>
     <string name="mask_layer_image">Слой 1 · изображение</string>
     <string name="mask_layer_objects">Слой %1$d</string>
     <string name="objects_max_layers">Нельзя больше %1$d слоёв</string>
@@ -390,7 +389,6 @@
     <string name="mb_kind_edit">Правка</string>
     <string name="mb_kind_inpaint">Инпейнтинг</string>
     <string name="mb_kind_faces">Лица</string>
-    <string name="mb_search_hint">Поиск моделей, напр. «anime», «inpaint», «flux»</string>
     <string name="mb_family">Семейство: %1$s</string>
     <string name="mb_all_families">Все семейства</string>
     <string name="mb_section_downloading">Загружается</string>
