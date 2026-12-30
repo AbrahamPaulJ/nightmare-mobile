@@ -1,5 +1,6 @@
 package com.abrah.nightmare.ui
 
+import com.abrah.nightmare.AlsoNarrow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -112,7 +113,7 @@ open class ModelsTabTest {
     }
 
     /** A: twelve lines off the card, all of them in the bubble, and what a person must read before Download still in sight. */
-    @Test
+    @Test @AlsoNarrow
     fun aDescriptionIsBehindTheInfoButton() {
         models(ModelKind.VIDEO, wans = listOf(video(ModelCatalog.MINIMAX_H3), video(ModelCatalog.MINIMAX_H3_REF)))
         capture("models-tab-video")
@@ -227,7 +228,7 @@ open class ModelsTabTest {
     @Test @Config(qualifiers = "w832dp-h891dp-xxhdpi") fun edgesAt832() = edges()
 
     /** B: the chooser counts each category and leaves only its tools on the list. */
-    @Test
+    @Test @AlsoNarrow
     fun aCategoryLeavesOnlyItsTools() {
         models(ModelKind.TOOLS)
         capture("models-tab-tools")
@@ -241,7 +242,7 @@ open class ModelsTabTest {
     }
 
     /** C: closed at first, how many and how much on its header; open, the same cards with the same Delete, which asks. */
-    @Test
+    @Test @AlsoNarrow
     fun toolsOnThePhoneAreListedUnderInstalled() {
         models(rows = listOf(video(ModelCatalog.all.first { it.builds.isNotEmpty() }, here = true)), here = true)
         capture("models-tab-installed-tools")
@@ -288,7 +289,7 @@ open class ModelsTabTest {
     }
 
     /** ⚠ With one model and one tool there is nothing to sort; with no model the choice is on the tools' own header. */
-    @Test
+    @Test @AlsoNarrow
     fun theSortIsThereWhenThereIsSomethingToSort() {
         val row = video(ModelCatalog.all.first { it.builds.isNotEmpty() }, here = true)
         models(rows = listOf(row))

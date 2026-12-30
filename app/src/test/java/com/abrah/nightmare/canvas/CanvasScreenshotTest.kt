@@ -1,5 +1,6 @@
 package com.abrah.nightmare.canvas
 
+import com.abrah.nightmare.AlsoNarrow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -194,7 +195,7 @@ open class CanvasScreenshotTest {
      * contextual one, but the bar is `CanvasScreen`'s, so what this pins is that
      * the CANVAS can show more than one node selected at a time.
      */
-    @Test
+    @Test @AlsoNarrow
     fun severalNodesSelectedAtOnce() = shoot("canvas-multi-select") {
         GraphCanvas(
             workflow = realGraph,
@@ -279,7 +280,7 @@ open class CanvasScreenshotTest {
      * says decides whether the app feels modern, so it is the one most worth
      * pinning.
      */
-    @Test
+    @Test @AlsoNarrow
     fun theScreenMidRender() = shoot("screen-running") {
         CanvasScreen(
             state = opened(),
@@ -339,7 +340,7 @@ open class CanvasScreenshotTest {
      * ⭐ Reference to video in the Default view: the picture to pick, then the MiniMax H3 node it feeds as a reference.
      * ⚠ 1.6.280 shipped H3 Reference with no flow, reachable only through the Advanced view's hidden port (the user, 2026-11-05).
      */
-    @Test
+    @Test @AlsoNarrow
     fun theReferenceFlowInTheNodesView() = shoot("screen-nodes-h3ref") {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             CanvasScreen(
@@ -351,7 +352,7 @@ open class CanvasScreenshotTest {
     }
 
     /** ⭐ Character from one picture ([snapRefWorkflow]) in the Default view as it opens: the prompt, then the picture. */
-    @Test
+    @Test @AlsoNarrow
     fun theCharacterFlowInTheNodesView() = shoot("screen-nodes-snapref") {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             CanvasScreen(
@@ -404,7 +405,7 @@ open class CanvasScreenshotTest {
         }
     }
 
-    @Test
+    @Test @AlsoNarrow
     fun theNodesViewTopToBottom() = shoot("screen-nodes-vertical") {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             CanvasScreen(
@@ -428,7 +429,7 @@ open class CanvasScreenshotTest {
     }
 
     /** ⚠ And the refusal, which stays on screen rather than flashing past. */
-    @Test
+    @Test @AlsoNarrow
     fun theScreenShowingARefusal() = shoot("screen-refused") {
         CanvasScreen(
             state = opened().copy(
@@ -504,7 +505,7 @@ open class CanvasScreenshotTest {
      * phone through exactly that gap. ⚠ A video flow, with an SDXL-length
      * label, because that is the case the readout got wrong twice.
      */
-    @Test
+    @Test @AlsoNarrow
     fun theTopBarNamesTheFlowAndTheLoad() = shoot("screen-top-bar") {
         CanvasScreen(
             state = opened(textToVideoWorkflow()),
@@ -520,7 +521,7 @@ open class CanvasScreenshotTest {
     }
 
     /** ⚠ A run that failed says so ON the canvas — it used to reach only the log. */
-    @Test
+    @Test @AlsoNarrow
     fun theScreenShowingWhyARunFailed() = shoot("screen-run-error") {
         CanvasScreen(
             state = opened(),
@@ -616,7 +617,7 @@ open class CanvasScreenshotTest {
     @Config(qualifiers = "+h1700dp")
     fun musicNodeOnAceStep() = musicNode("inspector-music-acestep", com.abrah.nightmare.music.MusicNode.TURBO)
 
-    @Test
+    @Test @AlsoNarrow
     @Config(qualifiers = "+h1700dp")
     fun musicNodeOnYue2() = musicNode("inspector-music-yue2", com.abrah.nightmare.music.MusicNode.YUE)
 
@@ -674,7 +675,7 @@ open class CanvasScreenshotTest {
      *   • the upscale icon is DIMMED, not missing;
      *   • Keep is live on Received even with autosave on.
      */
-    @Test
+    @Test @AlsoNarrow
     fun theAutoUpscalingOutputShowsBothPictures() = shoot("inspector-auto-upscale") {
         Surface(Modifier.fillMaxSize()) {
             NodeInspectorBody(
@@ -742,7 +743,7 @@ open class CanvasScreenshotTest {
      * ⭐ GitHub #137: a prompt node armed with a prompt batch shows the prompts it will run, numbered and cut to a
      * line each ([com.abrah.nightmare.BatchParams.shown]), in place of the prompt box, with the toggle to change them.
      */
-    @Test
+    @Test @AlsoNarrow
     fun anArmedPromptBatchListsItsPrompts() = shoot("inspector-prompt-batch") {
         Surface(Modifier.fillMaxSize()) {
             NodeInspectorBody(
@@ -781,7 +782,7 @@ open class CanvasScreenshotTest {
      * than a magnitude, declares no range on purpose, and a slider over
      * 0..2^31 would be useless. `model`/`width`/`height` stay locked.
      */
-    @Test
+    @Test @AlsoNarrow
     fun theSamplerDrawsSlidersAndADropdown() = shoot("inspector-sampler") {
         Surface(Modifier.fillMaxSize()) {
             NodeInspectorBody(
@@ -842,7 +843,7 @@ open class CanvasScreenshotTest {
      * ⭐ A MOSS node's Layout is one row in More options, above the after-render switches (the user, 2026-12-19: its tile
      * under Height took a third of the page). Open here, with two boxes drawn.
      */
-    @Test
+    @Test @AlsoNarrow
     fun theLayoutRowInMoreOptions() {
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         com.abrah.nightmare.Prefs.setMoreOptionsOpen(ctx, true)
@@ -854,7 +855,7 @@ open class CanvasScreenshotTest {
     }
 
     /** ⭐ …and closed, the fold's header names it once it has boxes. */
-    @Test
+    @Test @AlsoNarrow
     fun theClosedFoldNamesTheLayout() = shoot("inspector-moss-layout-closed") { mossSampler() }
 
     @Composable
@@ -920,7 +921,7 @@ open class CanvasScreenshotTest {
      * ⭐ The video sampler: its seed hint must read like `sd.sample`'s, and its
      * knobs carry readable labels — both settled by the design review.
      */
-    @Test
+    @Test @AlsoNarrow
     fun theVideoSamplerReadsLikeTheSdOne() = shoot("inspector-video-sample") {
         Surface(Modifier.fillMaxSize()) {
             NodeInspectorBody(
@@ -949,7 +950,7 @@ open class CanvasScreenshotTest {
      *
      * ⚠ `width`/`height` must NOT also appear as two number fields below it.
      */
-    @Test
+    @Test @AlsoNarrow
     fun theSamplerOffersTheRenderSize() = shoot("inspector-resolution") {
         Surface(Modifier.fillMaxSize()) {
             NodeInspectorBody(
@@ -1013,7 +1014,7 @@ open class CanvasScreenshotTest {
      * window of its own and Roborazzi cannot reach inside one. Same split, for
      * the same reason, as `NodePaletteContent`.
      */
-    @Test
+    @Test @AlsoNarrow
     fun theLoraPickerShowsWhatIsThereAndWhatIsNot() = shoot("lora-picker") {
         Surface {
             LoraPickerContent(
@@ -1031,7 +1032,7 @@ open class CanvasScreenshotTest {
      * ⭐ The library view (2026-10-09): the sort menu and base chips, a base under each name, a
      * favourite's star lit — and the chosen one still first whatever the sort.
      */
-    @Test
+    @Test @AlsoNarrow
     fun theLoraPickerSortsAndFilters() = shoot("lora-picker-library") {
         Surface {
             LoraPickerContent(
@@ -1054,7 +1055,7 @@ open class CanvasScreenshotTest {
         Surface { LoraPickerContent(installed = emptyList(), spec = "", onSet = {}) }
     }
 
-    @Test
+    @Test @AlsoNarrow
     fun theFluxNodeReadsLikeAnSdOne() = shoot("inspector-dit-size") {
         Surface(Modifier.fillMaxSize()) {
             NodeInspectorBody(
@@ -1185,7 +1186,7 @@ open class CanvasScreenshotTest {
         return bmp.asImageBitmap()
     }
 
-    @Test
+    @Test @AlsoNarrow
     fun theCropFrame() = shoot("crop-editor") {
         Surface(Modifier.fillMaxSize()) {
             CropEditor(
@@ -1486,7 +1487,7 @@ open class ReferenceInspectorScreenshotTest {
     @Test fun bothPicturesAreTiles() = shoot("inspector-flux-reference", null)
     /** ⚠ The two tabs, and the picture must sit in the same place in both. */
     @Test fun popupCropTab() = shoot("flux-popup-crop", 0)
-    @Test fun popupReferenceTab() = shoot("flux-popup-reference", 1)
+    @Test @AlsoNarrow fun popupReferenceTab() = shoot("flux-popup-reference", 1)
 
     /** ⭐ Anima's character picture ([com.abrah.nightmare.SnapRef]): the same Reference tab, without FLUX.2's size and denoise lines. */
     @Test fun animaReferenceTab() = drawGolden(filePath = com.abrah.nightmare.goldenPath(this, "anima-popup-reference")) {
@@ -1512,13 +1513,13 @@ open class ReferenceInspectorScreenshotTest {
 
     /** ⭐ One character or two on the node itself ([com.abrah.nightmare.SnapRef.characters]): the choice and what Two asks of the prompt. */
     @Test fun animaOneCharacter() = characters("anima-characters-one", "reference" to "image")
-    @Test fun animaTwoCharacters() = characters("anima-characters-two", "reference" to "image", "reference_2" to "image_2")
+    @Test @AlsoNarrow fun animaTwoCharacters() = characters("anima-characters-two", "reference" to "image", "reference_2" to "image_2")
     /** ⚠ …and the second not chosen yet: a + in its place. */
     @Test fun animaSecondNotChosen() = characters("anima-characters-two-empty", "reference" to "image", "reference_2" to "image_2", second = false)
 
     /** ⭐ The art style of one picture: no Characters choice, and what the prompt has to say. A strength of its own. */
     @Test fun animaArtStyle() = characters("anima-reference-style", "reference" to "image", params = mapOf("ref_takes" to "style", "ref_strength" to "0.6"))
-    @Test @Config(qualifiers = "+ru") fun animaArtStyleInRussian() = characters("anima-reference-style-ru", "reference" to "image", params = mapOf("ref_takes" to "style"))
+    @Test @AlsoNarrow @Config(qualifiers = "+ru") fun animaArtStyleInRussian() = characters("anima-reference-style-ru", "reference" to "image", params = mapOf("ref_takes" to "style"))
 
     /** ⭐ Each has the editor the one reference has, on a tab of its own; the second shows its own crop. */
     @Test @Config(qualifiers = "+h1750dp") fun animaSecondReferenceTab() = characters("anima-popup-reference-two", "reference" to "image", "reference_2" to "image_2", tab = 1)

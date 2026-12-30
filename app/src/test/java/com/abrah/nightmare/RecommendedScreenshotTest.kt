@@ -83,7 +83,7 @@ open class RecommendedScreenshotTest {
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(row or hasText(t))
     }
 
-    @Test
+    @Test @AlsoNarrow
     @Config(qualifiers = "+h2300dp")
     fun theSectionSitsBetweenInstalledAndAvailable() {
         models()
@@ -255,7 +255,7 @@ open class RecommendedScreenshotTest {
     }
 
     /** ⭐ Music: a section of All, and its families in All's list under a heading of their own. */
-    @Test
+    @Test @AlsoNarrow
     fun musicIsInAllAndInTheFamilyList() {
         models()
         scrollTo("ACE-Music V1 Flash")
@@ -297,7 +297,7 @@ open class RecommendedScreenshotTest {
         assertEquals(V1_MODEL, picked)
     }
 
-    @Test
+    @Test @AlsoNarrow
     fun theFirstLaunchAsksForAModelInOneTap() {
         var picked: String? = null
         show { com.abrah.nightmare.ui.StartModelDialog(Recommended.start(elite)!!, elite, { picked = it.id }) }
@@ -308,17 +308,7 @@ open class RecommendedScreenshotTest {
     }
 }
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w384dp-h832dp-xxhdpi")
-class Narrow384Recommended : RecommendedScreenshotTest()
-
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w360dp-h780dp-xxhdpi")
-class Narrow360Recommended : RecommendedScreenshotTest()
-
-@RunWith(RobolectricTestRunner::class)
+@RunWith(NarrowRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w320dp-h690dp-xxhdpi")
 class Narrow320Recommended : RecommendedScreenshotTest()

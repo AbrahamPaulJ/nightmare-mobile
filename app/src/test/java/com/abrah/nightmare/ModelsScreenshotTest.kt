@@ -111,7 +111,7 @@ open class ModelsScreenshotTest {
      * chip, YuE2 and Flash offered. ⚠ Check: Flash's card names its licence and Acceptable Use Policy and offers a
      * download; XL's says the phone cannot run it.
      */
-    @Test
+    @Test @AlsoNarrow
     // ⚠ A tall screen: Flash's card is the fourth, below the fold on a phone's height.
     @Config(qualifiers = "+h1500dp")
     fun musicCards() = shoot("models-music") {
@@ -160,7 +160,7 @@ open class ModelsScreenshotTest {
     }
 
     /** ⭐ A search is one list, best match first: the music cards named ACE, each its own hit, no SDXL model. */
-    @Test
+    @Test @AlsoNarrow
     fun aSearchIsOneList() {
         shoot("models-search-ace") { Searching() }
     }
@@ -280,7 +280,7 @@ open class ModelsScreenshotTest {
      * ⚠⚠ — Delete OUTLINED on the left, Use FILLED on the right, 8.dp
      * between them, identically on all three ([InstalledActions]).
      */
-    @Test
+    @Test @AlsoNarrow
     fun everythingInstalledShowsTheSameActions() = shoot("models-installed-actions") {
         val up = com.abrah.nightmare.UpscalerSpec(
             id = "upscaler_realistic",
@@ -320,7 +320,7 @@ open class ModelsScreenshotTest {
     }
 
     /** ⭐ GitHub #217: the 8 Gen 1's two MOSS-Image SFT, the Q8_0 one saying what differs and what it costs before Download. */
-    @Test
+    @Test @AlsoNarrow
     fun mossQ8Card() = shoot("models-moss-q8") {
         ModelsScreen(
             rows = listOf(HexAnima.MOSS_ID, HexAnima.MOSS_Q8_ID).map { id ->
@@ -335,7 +335,7 @@ open class ModelsScreenshotTest {
      * ⭐ Wan 2.2 on the Video tab, below Neodragon's card: a catalogue model drawn with the video
      * row's card, never among the checkpoints. Not installed, so Download and its 6.3 GB.
      */
-    @Test
+    @Test @AlsoNarrow
     fun videoTabWithWan() = shoot("models-video-wan") {
         val wan = ModelCatalog.WAN22
         ModelsScreen(
@@ -428,7 +428,7 @@ open class ModelsScreenshotTest {
      * second fell through to the `build == null` arm and read "Unsupported",
      * blaming the phone for a truncated zip.
      */
-    @Test
+    @Test @AlsoNarrow
     fun importedModelsAndTheImportCard() = imported("models-imported", dark = true)
 
     @Test
@@ -481,7 +481,7 @@ open class ModelsScreenshotTest {
     )
 
     /** ⭐ The Workflows tab: recommended graphs, and the user's own. */
-    @Test
+    @Test @AlsoNarrow
     fun workflowsWithSavedOnes() = shoot("workflows", LibraryTab.FLOWS) {
         com.abrah.nightmare.ui.WorkflowsScreen(
             recipes = com.abrah.nightmare.canvas.RECIPES,
@@ -495,7 +495,7 @@ open class ModelsScreenshotTest {
     }
 
     /** ⭐ The video flows, Reference to video among them (1.6.281): the default golden stops above this section. */
-    @Test
+    @Test @AlsoNarrow
     fun workflowsVideoSection() = shoot("workflows-video", LibraryTab.FLOWS) {
         com.abrah.nightmare.ui.WorkflowsScreen(
             recipes = com.abrah.nightmare.canvas.RECIPES.filter { it.section == com.abrah.nightmare.canvas.RECIPES.first { r -> r.id == com.abrah.nightmare.canvas.H3REF }.section },
