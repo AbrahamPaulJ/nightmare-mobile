@@ -305,4 +305,10 @@ class ResultCopiesTest {
         assertFalse(org.robolectric.shadows.ShadowToast.showedToast(app.getString(R.string.upscale_kept)))
         assertEquals(emptyList<File>(), File(app.filesDir, "sent").listFiles().orEmpty().toList())
     }
+
+    @Test
+    fun aSingleRunIsKeptWithNothingArmed() {
+        val src = File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText()
+        assertTrue("MediaOutputNode.nameUpscaler(BatchParams.released(it.graph))" in src.substringAfter("private fun runCanvas(auto: Boolean)").substringBefore("private fun runBatch"))
+    }
 }

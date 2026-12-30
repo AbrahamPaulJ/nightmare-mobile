@@ -13661,7 +13661,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // canvas when the render ENDED, so a prompt typed for the next run while this one rendered was filed with this
         // picture ("output A has output B's prompts in the info page").
         // ⭐ …naming the upscaler it runs with where an Output names none ([MediaOutputNode.nameUpscaler]).
-        val ran = canvas.workflow.let { it.copy(graph = MediaOutputNode.nameUpscaler(it.graph)) }
+        // ⭐ Whatever runs here is one picture ([runBatch] has a sweep), Chat's run of an armed flow too.
+        val ran = canvas.workflow.let { it.copy(graph = MediaOutputNode.nameUpscaler(BatchParams.released(it.graph))) }
         nextRunCarriesOn = !ops.rollsSeeds(ran.graph)
         val fixed = PromptPrefix.of(getApplication(), ran.graph)
         // ⭐ TG-046: the Output pictures a live preview replaced, to put back if the run makes no picture there.
