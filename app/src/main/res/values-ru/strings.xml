@@ -731,7 +731,6 @@
     <string name="share_text_hint">Когда вы делитесь картинкой, вместе с ней отправляется всё, что показывают «Сведения» (промпт, негативный промпт, модель, сид, шаги, сэмплер, размер, время), как текст сообщения: Telegram, WhatsApp и другие мессенджеры показывают его с картинкой.</string>
     <string name="share_text_hint_short">Отправляет промпт, сид и настройки текстом.</string>
     <string name="run_notice_channel">Ход генерации</string>
-    <string name="run_notice_title">Идёт: %1$s</string>
     <string name="run_notice_running">Генерация</string>
     <string name="results_import">Импорт картинок</string>
     <string name="results_imported">Импортировано %1$d из %2$d. Картинки без данных Nightmare, ComfyUI или A1111 пропущены.</string>
@@ -1301,6 +1300,17 @@
     <string name="phase_reconnecting">повторное подключение</string>
     <string name="phase_composing">сочинение</string>
     <string name="phase_writing_melody">написание мелодии</string>
+    <string name="phase_planning_song">план песни</string>
+    <string name="phase_reading_description">чтение описания</string>
+    <string name="phase_writing_score">написание партитуры</string>
+    <string name="phase_rendering_sound">создание звука</string>
+    <string name="phase_writing_song">запись песни</string>
+    <string name="phase_planning_composing">план и сочинение</string>
+    <string name="phase_music_engine">загрузка быстрого движка музыки</string>
+    <string name="phase_singing_score">пение по вашей партитуре</string>
+    <string name="phase_decoding_cover">чтение исходной песни</string>
+    <string name="phase_reading_cover">чтение мелодии исходной песни</string>
+    <string name="phase_making_clip">создание клипа</string>
     <string name="phase_pose">поза</string>
     <string name="phase_drawing_person">рисую персонажа</string>
     <string name="phase_measuring">измеряю</string>
@@ -2113,7 +2123,6 @@
     <string name="status_failed_storage">Ошибка · нет места</string>
     <string name="status_paused">Пауза</string>
     <string name="status_paused_heat">Пауза · аккумулятор %1$d °C</string>
-    <string name="status_wait_enhance">Жду, пока закончится улучшение</string>
     <string name="status_working">В работе</string>
     <string name="status_step">Шаг %1$d/%2$d</string>
     <string name="status_face">Лицо %1$d из %2$d</string>

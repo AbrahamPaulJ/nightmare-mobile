@@ -2934,7 +2934,7 @@ class SdSampler(
                 if (png != null && !photoAsRef) H3ImageEdit.readPixels(w, h) else 0L
             when (val fit = H3ImageEdit.fit(w, h, read, ModelCatalog.ditMaxPixels(family)!!.toLong())) {
                 H3ImageEdit.Fit.Ok -> Unit
-                is H3ImageEdit.Fit.Smaller -> ctx.log(ctx.text(R.string.run_ref_fit_warning,
+                is H3ImageEdit.Fit.Smaller -> ctx.alert(ctx.text(R.string.run_ref_fit_warning,
                     "%1\$s with a reference: %2\$s is probably too big for this phone and may fail. %3\$s fits. Trying anyway",
                     ModelCatalog.byId(p["model"].orEmpty())?.label ?: family.label, "${w}x$h", fit.size.toString()))
                 H3ImageEdit.Fit.TooManyPictures ->
@@ -2947,7 +2947,7 @@ class SdSampler(
             val caps = DeviceProbe.caps()
             val modelId = p["model"].orEmpty()
             refFitSuggestion(modelId, if (caps.known) caps.arch else 0, w, h)?.let { fits ->
-                ctx.log(ctx.text(R.string.run_ref_fit_warning,
+                ctx.alert(ctx.text(R.string.run_ref_fit_warning,
                     "%1\$s with a reference: %2\$s is probably too big for this phone and may fail. %3\$s fits. Trying anyway",
                     ModelCatalog.byId(modelId)?.label ?: modelId, "${w}x$h", "${fits.width}x${fits.height}"))
             }

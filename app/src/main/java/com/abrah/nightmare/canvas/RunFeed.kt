@@ -39,6 +39,9 @@ data class RunStretch(
 data class RunPiece(val node: String, val prepMs: Long, val stepsMs: Long, val decodeMs: Long) {
     val ms: Long get() = prepMs + stepsMs + decodeMs
 
+    /** ⭐ Work known by its whole time alone: a song, an enlargement at the end. */
+    val whole: Boolean get() = stepsMs == 0L
+
     companion object {
         /** ⚠ A model that never ran here: only the shares matter, and they are put right by its first run. */
         fun of(node: String, learned: RunProgress.Learned?, decodes: Boolean): RunPiece {
@@ -47,6 +50,8 @@ data class RunPiece(val node: String, val prepMs: Long, val stepsMs: Long, val d
             val steps = learned?.let { (it.totalMs - it.prepMs - decode).coerceAtLeast(1_000L) } ?: DEFAULT_STEPS_MS
             return RunPiece(node, prep, steps, decode)
         }
+
+        fun whole(node: String, learned: RunProgress.Learned?): RunPiece = RunPiece(node, learned?.totalMs ?: DEFAULT_STEPS_MS, 0L, 0L)
 
         private const val DEFAULT_STEPS_MS = 25_000L
     }
@@ -81,13 +86,15 @@ data class RunFeed(
     /** When the count's first and last steps landed, for the time left. */
     private val firstStep: Pair<Int, Long>? = null,
     private val lastStepAt: Long = 0L,
+    /** The engine's own count, whether or not it is the person's steps: the time left is measured on it. */
+    private val engine: Pair<Int, Int>? = null,
     /** What comes after the count within this node: its decode, further faces. */
     private val afterMs: Long = 0L,
 ) {
     private fun later(): Long = ahead.filter { it.node != piece?.node }.sumOf { it.ms }
 
     fun start(clock: Long, loadMs: Long, pieces: List<RunPiece>): RunFeed = RunFeed(
-        running = true, others = others, ahead = pieces, loadMs = loadMs, several = pieces.size > 1,
+        running = true, others = others, ahead = pieces, loadMs = loadMs, several = pieces.count { !it.whole } > 1,
         bar = RunStretch().next(clock, loadMs, pieces.sumOf { it.ms }),
     )
 
@@ -108,7 +115,7 @@ data class RunFeed(
         if (!running) return this
         val mine = ahead.firstOrNull { it.node == id }
         val base = copy(piece = mine, stage = null, count = null, firstStep = null, loading = null, loaded = true, afterMs = 0L,
-            label = name.takeIf { mine != null && several })
+            label = name.takeIf { mine?.whole == false && several })
         return if (mine == null) base else base.copy(bar = bar.next(clock, mine.prepMs, mine.stepsMs + mine.decodeMs + base.later()))
     }
 
@@ -151,6 +158,11 @@ data class RunFeed(
         if (beside != null) return copy(count = Doing.Counted(step, total, label = beside), firstStep = null)
         val steps = if (decodeSlot) total - 1 else total
         val part = count?.part
+        // ⭐ Not a sampler's: an upscaler's own steps, under the name of its stage. ⚠ They fill what the bar gave the whole node.
+        if (part == null && piece?.whole != false) return copy(
+            count = stage?.let { Doing.Counted(step, total, label = it) } ?: Doing.Counted(0, 0), firstStep = null,
+            bar = if (piece == null) bar else bar.filled(step.toFloat() / total, clock),
+        )
         val what = count?.what ?: Doing.Counted.What.STEP
         val shown = Doing.Counted(step.coerceAtMost(steps), if (asked == steps || (part != null && decodeSlot)) steps else 0, what, part, label.takeIf { part == null })
         if (step <= 0) return copy(count = shown)
@@ -164,7 +176,7 @@ data class RunFeed(
         val from = if (part != null) 0 else first.first - 1
         val share = ((step - from).toFloat() / (steps - from).coerceAtLeast(1)).coerceIn(0f, 1f)
         return copy(
-            count = shown, stage = null, firstStep = first, lastStepAt = if (count?.step == shown.step && firstStep != null) lastStepAt else clock,
+            count = shown, stage = null, firstStep = first, lastStepAt = if (count?.step == shown.step && firstStep != null) lastStepAt else clock, engine = shown.step to steps,
             afterMs = if (part != null) afterMs else piece?.decodeMs ?: 0L,
             bar = b.filled(share, clock),
         )
@@ -173,11 +185,11 @@ data class RunFeed(
     /** ⭐ From the second step on: this run's own speed, then what was learned for the rest. */
     private fun leftMs(clock: Long): Long? {
         val (n0, t0) = firstStep ?: return null
-        val c = count ?: return null
-        val total = c.steps.takeIf { it > 0 } ?: return null
-        if (c.step <= n0) return null
-        val each = (lastStepAt - t0) / (c.step - n0)
-        return (each * (total - c.step) - (clock - lastStepAt)).coerceAtLeast(0L) + afterMs + later()
+        if (count == null) return null
+        val (n, total) = engine ?: return null
+        if (n <= n0) return null
+        val each = (lastStepAt - t0) / (n - n0)
+        return (each * (total - n) - (clock - lastStepAt)).coerceAtLeast(0L) + afterMs + later()
     }
 
     /** ⭐ The last node is done. ⚠ Said BEFORE the model is let go: that is not the run any more. */

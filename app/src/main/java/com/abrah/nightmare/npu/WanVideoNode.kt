@@ -893,12 +893,12 @@ object WanVideoNode : NodeType {
         val budget = clipBudget(spec, pinnedBytes(w, h, pass, prof), prof)
         val need = peakBytes(w, h, pass, budget, clipLoras.size, prof)
         if (ram > 0 && !fits(need, ram)) {
-            ctx.log(ctx.text(R.string.run_wan_ram_warning,
+            ctx.alert(ctx.text(R.string.run_wan_ram_warning,
                 "%1\$s for %2\$s s needs about %3\$s GB on the NPU, more than this phone's %4\$s GB of RAM comfortably holds. It may stop or restart the app. 480p or fewer seconds is safer",
                 "${w}x$h", if (sound) H3Node.label(pass) else (pass / fps).toString(), gb(need), gb(ram)))
         }
         if (!fitsNpu(w, h, pass, need, arch, budget, prof)) {
-            ctx.log(ctx.text(R.string.run_wan_npu_warning,
+            ctx.alert(ctx.text(R.string.run_wan_npu_warning,
                 "%1\$s for %2\$s s needs about %3\$s GB of NPU memory at once, more than this phone's NPU takes, so it will probably fail. Trying anyway",
                 "${w}x$h", if (sound) H3Node.label(pass) else (pass / fps).toString(), gb(need)))
         }

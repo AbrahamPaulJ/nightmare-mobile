@@ -22,7 +22,7 @@ class StatusTellerTest {
     private var time = 1_000L
     private var broken = false
     private val line = StatusTeller({ if (broken) throw IllegalStateException("no words") else app }, { time })
-    private val one = listOf(Triple("n2", "krea", true))
+    private val one = listOf(Ahead("n2", "krea", decodes = true))
 
     @After
     fun forget() = RunProgress.clearForTest()
@@ -56,12 +56,12 @@ class StatusTellerTest {
 
     @Test
     fun `how a run ends decides the last line`() {
-        fun end(error: String?, cancelled: Boolean): String { line.starts("Krea", one); time += 4_000; line.ends(error, cancelled); return line.now!!.text }
+        fun end(error: String?, cancelled: Boolean): String { line.starts("Krea", one); line.nodeStarts("n2", "Generate"); time += 4_000; line.ends(error, cancelled); return line.now!!.text }
         assertEquals("Cancelled", end("cancelled", true))
         assertEquals("Failed · not enough memory", end("the engine ran out of memory", false))
         assertEquals("Failed", end("n2: http 500 /data/user/0/x", false))
         assertEquals("Done in 4.0s", end(null, false))
-        line.starts("Krea", one); line.done(9_000); line.loading("Krea", null); line.ends(null, false)
+        line.starts("Krea", one); line.nodeStarts("n2", "Generate"); line.done(9_000); line.loading("Krea", null); line.ends(null, false)
         assertEquals("letting the model go changes nothing", "Done in 9.0s", line.now!!.text)
         line.ends("the picture could not be kept", false)
         assertEquals("Failed", line.now!!.text)
@@ -88,6 +88,40 @@ class StatusTellerTest {
         assertEquals("Kandinsky 3/12 · 25%", line.now!!.text)
         line.beside(emptyList())
         assertEquals("Done in 4.0s", line.now!!.text)
+    }
+
+    @Test
+    fun `a refused run is no failure, and one that waits for the person is not done`() {
+        line.starts("Krea", one); line.ends("Connect an Output node", false)
+        assertNull("the box says why", line.now)
+        line.starts("Krea", one); line.nodeStarts("n2", "Generate"); line.stopped(); line.ends(null, false)
+        assertNull(line.now)
+    }
+
+    @Test
+    fun `a song's stages are named, counted or not, and its time is learned`() {
+        line.starts(null, listOf(Ahead("song", "music:yue", whole = true)))
+        line.nodeStarts("song", "Music")
+        line.said(Said.Stage("writing the score"))
+        assertTrue(line.now!!.text, line.now!!.text.startsWith("Writing the score"))
+        line.counted(250, 1000, null, false, "decoding", "writing the melody")
+        assertTrue(line.now!!.text, line.now!!.text.startsWith("Writing the melody 250/1000 · "))
+        time += 70_000
+        line.nodeEnds("song")
+        assertEquals(70_000L, RunProgress.of("music:yue")!!.totalMs)
+        line.nodeStarts("song", "Music"); line.nodeEnds("song", ran = false)
+        assertEquals("one served from before teaches nothing", 70_000L, RunProgress.of("music:yue")!!.totalMs)
+    }
+
+    @Test
+    fun `an enlargement at a run's end has its name, its count and its share`() {
+        line.starts("Krea", one + Ahead("out", "upscale:kandinsky", whole = true))
+        line.nodeStarts("n2", "Generate"); line.counted(8, 9, 8, true, "decoding", null); line.nodeEnds("n2")
+        assertTrue("the bar is not full before it", line.now!!.fraction!! < 0.7f)
+        line.nodeStarts("out", "Output"); line.said(Said.Stage("Upscaling with Kandinsky"))
+        assertTrue(line.now!!.text, line.now!!.text.startsWith("Upscaling with Kandinsky · "))
+        line.counted(3, 12, null, false, "decoding", null); line.counted(6, 12, null, false, "decoding", null)
+        assertTrue(line.now!!.text, line.now!!.text.startsWith("Upscaling with Kandinsky 6/12 · "))
     }
 
     @Test

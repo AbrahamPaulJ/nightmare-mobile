@@ -715,7 +715,6 @@
     <string name="share_text_hint">그림을 공유하면 정보에 보이는 모든 것(프롬프트, 네거티브, 모델, 시드, 스텝, 샘플러, 크기, 시간)이 메시지 본문으로 함께 전송되어, Telegram이나 WhatsApp 같은 채팅 앱이 그림과 함께 보여 줍니다.</string>
     <string name="share_text_hint_short">프롬프트, 시드, 설정을 글로 보냅니다.</string>
     <string name="run_notice_channel">생성 진행률</string>
-    <string name="run_notice_title">%1$s 실행 중</string>
     <string name="run_notice_running">생성 중</string>
     <string name="results_import">그림 가져오기</string>
     <string name="results_imported">%2$d개 중 %1$d개를 가져왔습니다. Nightmare, ComfyUI, A1111 정보가 없는 그림은 건너뛰었습니다.</string>
@@ -1274,6 +1273,17 @@
     <string name="phase_reconnecting">다시 연결하는 중</string>
     <string name="phase_composing">작곡 중</string>
     <string name="phase_writing_melody">멜로디를 쓰는 중</string>
+    <string name="phase_planning_song">노래를 구성하는 중</string>
+    <string name="phase_reading_description">설명을 읽는 중</string>
+    <string name="phase_writing_score">악보를 쓰는 중</string>
+    <string name="phase_rendering_sound">소리를 만드는 중</string>
+    <string name="phase_writing_song">노래를 저장하는 중</string>
+    <string name="phase_planning_composing">구성하고 작곡하는 중</string>
+    <string name="phase_music_engine">더 빠른 음악 엔진을 받는 중</string>
+    <string name="phase_singing_score">악보대로 노래하는 중</string>
+    <string name="phase_decoding_cover">원곡을 읽는 중</string>
+    <string name="phase_reading_cover">원곡의 멜로디를 읽는 중</string>
+    <string name="phase_making_clip">영상을 만드는 중</string>
     <string name="phase_pose">자세</string>
     <string name="phase_drawing_person">인물 그리는 중</string>
     <string name="phase_measuring">재는 중</string>
@@ -2073,7 +2083,6 @@
     <string name="status_failed_storage">실패 · 저장 공간 부족</string>
     <string name="status_paused">일시정지</string>
     <string name="status_paused_heat">일시정지 · 배터리 %1$d °C</string>
-    <string name="status_wait_enhance">확장이 끝나기를 기다리는 중</string>
     <string name="status_working">작업 중</string>
     <string name="status_step">스텝 %1$d/%2$d</string>
     <string name="status_face">얼굴 %1$d/%2$d</string>

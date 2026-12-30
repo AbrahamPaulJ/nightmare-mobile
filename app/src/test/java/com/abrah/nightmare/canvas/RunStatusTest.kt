@@ -28,7 +28,7 @@ class RunStatusTest {
     private fun line(d: Doing, fraction: Float? = null) = statusText(d, fraction, en)
 
     private val oneOfEach = listOf(
-        Doing.Failed(), Doing.Waiting(Doing.Waiting.On.HEAT, 45), Doing.Counted(3, 8), Doing.Stage("finding the pose"),
+        Doing.Failed(), Doing.Waiting(45), Doing.Counted(3, 8), Doing.Stage("finding the pose"),
         Doing.Loading("Krea 2 Turbo"), Doing.Finished(26_500), Doing.Background("Krea 2", 0.64f),
     )
 
@@ -59,7 +59,7 @@ class RunStatusTest {
         assertEquals("Finding the pose · 5%", line(Doing.Stage("finding the pose"), 0.05f))
         assertEquals("Loading Krea 2 Turbo · 40%", line(Doing.Loading("Krea 2 Turbo"), 0.4f))
         assertEquals("Copying MOSS, first time · 40%", line(Doing.Loading("MOSS", firstCopy = true), 0.4f))
-        assertEquals("Paused · battery at 45 °C", line(Doing.Waiting(Doing.Waiting.On.HEAT, 45)))
+        assertEquals("Paused · battery at 45 °C", line(Doing.Waiting(45)))
         assertEquals("Failed · not enough memory", line(Doing.Failed(Doing.Failed.Why.MEMORY)))
         assertEquals("Done in 26.5s · 1 note", line(Doing.Finished(26_500, notes = 1)))
         assertEquals("Done in 26.5s", line(Doing.Finished(26_500)))
@@ -101,7 +101,7 @@ class RunStatusTest {
     fun `every line fits in every language, with the longest name and the largest numbers`() {
         val name = "Some very long checkpoint name from the internet v12 final 8bit"
         val all = Doing.Failed.Why.entries.map { Doing.Failed(it) } +
-            Doing.Waiting.On.entries.map { Doing.Waiting(it, 45) } + Doing.Waiting(Doing.Waiting.On.HEAT) +
+            listOf(Doing.Waiting(45), Doing.Waiting()) +
             What.entries.flatMap { w ->
                 listOf(null, name).flatMap { l -> listOf(null, 11 to 12).map { p -> Doing.Counted(1111, 1250, w, p, l, 3_540_000) } }
             } +

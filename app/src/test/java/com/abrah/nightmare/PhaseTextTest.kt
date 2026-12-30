@@ -64,7 +64,17 @@ class PhaseTextTest {
         }
     }
 
-    /** A run's phases that come with a count, read from the sources; one without a count is not shown. */
+    /** ⭐ …and those without a count, which the status line shows as a stage. */
+    @Test
+    fun aRunsStageIsSaidInTheAppsLanguage() {
+        val stages = sortedSetOf<String>()
+        File(main, "music/MusicNode.kt").readLines().filter { "phase = " in it && "Progress(" in it }
+            .forEach { l -> Regex("\"([^\"]+)\"").findAll(l.substringAfter("phase = ")).forEach { stages += it.groupValues[1] } }
+        assertTrue("the scan found too little: $stages", stages.size >= 12)
+        for (p in stages) for (tag in others) assertNotEquals("$tag still says it in English", p, phaseText(speaking(tag), p))
+    }
+
+    /** A run's phases that come with a count, read from the sources. */
     @Test
     fun aRunsPhaseIsSaidInTheAppsLanguage() {
         val counted = Regex("Ops\\.Progress\\((?!0, 0)[^\"]*?phase = \"([^\"]+)\"")
@@ -84,7 +94,7 @@ class PhaseTextTest {
     @Test
     fun noScreenShowsARunsPhaseAsTheNodeWroteIt() {
         val calls = listOf("HarnessViewModel.kt", "canvas/RunFrame.kt", "canvas/RunLog.kt").flatMap { n -> File(main, n).readLines().filter { Regex("\\b(?:log|state)\\.stepLabel\\(") in it } }
-        assertEquals("$calls", 4, calls.size)
+        assertEquals("$calls", 3, calls.size)
         assertTrue("$calls", calls.all { "stepLabel(app)" in it || "LocalContext.current)" in it })
     }
 

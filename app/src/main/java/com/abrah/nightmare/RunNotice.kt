@@ -24,10 +24,6 @@ object RunNotice {
     @Volatile private var shown = false
     private var lastText: String? = null
 
-    /** ⭐ The shade's line for a run: what runs, its step label and the time so far. Pure, for the tests. */
-    internal fun textFor(step: String?, elapsedMs: Long): String =
-        listOfNotNull(step, RunAlert.formatTook(elapsedMs)).joinToString(" · ")
-
     /** ⭐ A tap on a notice opens the app as it was left: this one and a download's ([DownloadNotice]). */
     internal fun openApp(ctx: Context): PendingIntent = PendingIntent.getActivity(
         ctx, 1,

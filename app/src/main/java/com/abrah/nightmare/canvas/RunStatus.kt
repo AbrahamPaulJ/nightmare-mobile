@@ -52,9 +52,8 @@ sealed interface Doing {
         override val kind get() = RunStatus.Kind.FAILED
     }
 
-    /** The count stands still: too warm, or something else has to end first. */
-    data class Waiting(val on: On, /** The battery, in whole °C. */ val celsius: Int? = null) : Doing {
-        enum class On { HEAT, ENHANCE }
+    /** The count stands still until the battery cools. [celsius]: its heat, where the phone says. */
+    data class Waiting(val celsius: Int? = null) : Doing {
         override val kind get() = RunStatus.Kind.WAITING
     }
 
@@ -128,7 +127,7 @@ private fun shortText(d: Doing, fraction: Float?, ctx: Context): String {
         d is Doing.Loading -> listOfNotNull(ctx.getString(R.string.load_loading), percent).joinToString(" · ")
         d is Doing.Finished -> statusText(d.copy(notes = 0), null, ctx, RunStatus.SHORT_WIDTH)
         d is Doing.Failed -> ctx.getString(R.string.status_failed)
-        d is Doing.Waiting && d.on == Doing.Waiting.On.HEAT -> ctx.getString(R.string.status_paused)
+        d is Doing.Waiting -> ctx.getString(R.string.status_paused)
         else -> statusText(d, fraction, ctx, RunStatus.SHORT_WIDTH)
     }
 }
@@ -148,7 +147,6 @@ internal fun statusText(d: Doing, fraction: Float?, ctx: Context, width: Int = R
         ) { it }
         is Doing.Waiting -> fitted(width, 
             when {
-                d.on == Doing.Waiting.On.ENHANCE -> ctx.getString(R.string.status_wait_enhance)
                 d.celsius != null -> ctx.getString(R.string.status_paused_heat, d.celsius)
                 else -> ctx.getString(R.string.status_paused)
             },

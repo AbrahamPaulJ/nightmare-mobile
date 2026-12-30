@@ -124,7 +124,7 @@ class RunFeedTest {
         val p = Play()
         p.then { start(p.clock, 1_000, listOf(krea)) }.then { nodeStarts("n2", "Generate", p.clock) }
         p.steps(3, 1_000)
-        p.then { waiting(Doing.Waiting(Doing.Waiting.On.HEAT, 45)) }
+        p.then { waiting(Doing.Waiting(45)) }
         assertEquals(RunStatus.Kind.WAITING, p.look()!!.kind)
         p.then(60_000) { waiting(null) }
         assertTrue(p.text().startsWith("Step 3/8"))
@@ -143,9 +143,9 @@ class RunFeedTest {
     fun `a count that is not the person's steps shows how far, not a wrong number`() {
         val p = Play()
         p.then { start(p.clock, 1_000, listOf(krea)) }.then { nodeStarts("n2", "Generate", p.clock) }
-        p.then(1_000) { counted(5, 22, p.clock) }
-        assertTrue(p.text(), p.text().startsWith("Working · "))
-        assertFalse("22" in p.text())
+        p.then(1_000) { counted(5, 22, p.clock) }.then(1_000) { counted(6, 22, p.clock) }
+        assertTrue(p.text(), Regex("Working · \\d+% · \\d+ s left").matches(p.text()))
+        assertFalse(p.text(), "/22" in p.text())
     }
 
     @Test

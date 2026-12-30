@@ -723,6 +723,8 @@ object UpscaleNode : NodeType {
         }
         // ⚠ RAW RGB, not a PNG: /upscale takes 3*w*h uncompressed bytes.
         val rgb = rgbBytes(src)
+        // ⚠ Not inside a render ([quick]): that one has said what it does.
+        if (!quick) ctx.stage(ctx.text(R.string.upscale_with, "Upscaling with %1\$s…", spec?.label ?: id).removeSuffix("…"))
         ctx.log(RunFacts.add(RunFacts.Part(
             model = spec?.label ?: id,
             params = listOf("${src.width}x${src.height} to ${src.width * scale}x${src.height * scale}"),

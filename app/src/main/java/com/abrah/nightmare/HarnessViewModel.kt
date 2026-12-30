@@ -12723,19 +12723,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     // a step that takes a minute must still show the clock moving. One notify() a second at most; nothing measurable.
     init {
         viewModelScope.launch {
+            var workingSince = 0L
             while (true) {
                 kotlinx.coroutines.delay(1000)
                 val app = getApplication<Application>()
                 val log = runLog
                 statusLine.beside(besideTheRun())
-                if (!log.running) { RunNotice.clear(app); continue }
-                val ms = android.os.SystemClock.elapsedRealtime() - log.startedAtMs
-                if (ms < RunNotice.SHOW_AFTER_MS) continue
-                // ⭐ The run bar's own number (item 88, [com.abrah.nightmare.canvas.RunLogState.fraction]).
-                val frac = log.fraction(ms)
-                val title = log.now?.let { app.getString(R.string.run_notice_title, it) } ?: app.getString(R.string.run_notice_running)
-                val label = log.stepLabel(app) ?: if (log.preparing) app.getString(R.string.run_preparing) else null
-                RunNotice.progress(app, title, RunNotice.textFor(label, ms), frac)
+                // ⭐ …and for an enlargement or a repair started in Results, which has no run log.
+                val status = runStatus.takeIf { log.running || busy && runLabel in RESULTS_WORK }
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (status == null) { workingSince = 0L; RunNotice.clear(app); continue }
+                if (workingSince == 0L) workingSince = log.startedAtMs.takeIf { it > 0L } ?: now
+                if (now - workingSince < RunNotice.SHOW_AFTER_MS) continue
+                val title = app.getString(if (log.running) R.string.run_notice_running else R.string.app_name)
+                RunNotice.progress(app, title, status.text, status.fraction)
             }
         }
     }
@@ -12782,7 +12783,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         com.abrah.nightmare.humanizeNodeIds(text, canvas.workflow.graph, typesFor(canvas.workflow.graph))
 
     internal fun noteNodeRun(n: NodeRun) {
-        statusLine.nodeEnds(n.id)
+        statusLine.nodeEnds(n.id, ran = n.outcome == Outcome.RAN)
         canvasStatus[n.id] = NodeStatus(outcome = n.outcome, detail = n.detail)
         if (n.outcome == Outcome.RAN) {
             nodeMs[n.id] = n.ms
@@ -12848,8 +12849,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun statusStarts(graph: Graph, goesOn: Boolean = false) {
         history.starts(RunFacts.privateTexts(graph))
         noted.clear()
-        val samplers = graph.nodes.mapNotNull { n -> progressKeyOf(n)?.let { Triple(n.id, it, ModelCatalog.byId(it)?.isDit == true) } }
-        statusLine.starts(samplers.firstOrNull()?.let { ModelCatalog.byId(it.second)?.label }, samplers, goesOn)
+        val nodes = graph.nodes.mapNotNull { n ->
+            progressKeyOf(n)?.let { com.abrah.nightmare.canvas.Ahead(n.id, it, decodes = ModelCatalog.byId(it)?.isDit == true) } ?: when {
+                n.type == com.abrah.nightmare.music.MusicNode.name -> "music:" + com.abrah.nightmare.music.MusicNode.effectiveParams(n)[com.abrah.nightmare.music.MusicNode.MODEL]
+                n.type == com.abrah.nightmare.portrait.AnimatePortraitNode.name -> n.type
+                MediaOutputNode.autoUpscales(n) -> "upscale:" + MediaOutputNode.effectiveParams(n)[MediaOutputNode.UPSCALER]
+                else -> null
+            }?.let { com.abrah.nightmare.canvas.Ahead(n.id, it, whole = true) }
+        }
+        statusLine.starts(nodes.firstNotNullOfOrNull { ModelCatalog.byId(it.key)?.label }, nodes, goesOn)
+    }
+
+    /** ⭐ The last node is through. ⚠ A failure is said at the run's end, with its reason; one that waits for the person is neither. */
+    private fun statusDone(r: GraphRun) {
+        if (r.error != null || r.failed > 0) return
+        if (r.waiting != null) statusLine.stopped() else statusLine.done(r.totalMs)
     }
 
     /** ⭐ What each node of this run noted so far; with its result once it is done ([com.abrah.nightmare.canvas.ResultNotes]). */
@@ -12879,7 +12893,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun logProgress(id: String, step: Int, total: Int) {
         val app = getApplication<Application>()
         val phase = runLog.phase
-        statusLine.counted(step, total, askedStepsOf(id), runLog.lastIsDecode && phase == null, app.getString(R.string.run_decoding), phase?.let { phaseText(app, it) })
+        // ⭐ A stage that counts nothing (a song's score being written) is still the thing going on.
+        if (total <= 0) phase?.let { statusLine.said(Said.Stage(phaseText(app, it))) }
+        else statusLine.counted(step, total, askedStepsOf(id), runLog.lastIsDecode && phase == null, app.getString(R.string.run_decoding), phase?.let { phaseText(app, it) })
         runLog = runLog.counted(logName(id), step, total, askedStepsOf(id), android.os.SystemClock.elapsedRealtime())
     }
 
@@ -13150,7 +13166,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 },
                 onNode = ::noteNodeRun,
                 onSaid = { id, what -> if (what is Said.Alert) { if (warned.add(what.text)) toast(what.text) } else said(id, what) },
-                onDone = { if (it.error == null) statusLine.done(it.totalMs) },
+                // ⚠ The last picture's only: between two the batch goes on.
+                onDone = { if (i == combos.lastIndex) statusDone(it) },
                 onProgress = { id, step, total ->
                     canvasStatus[id] = NodeStatus(progress = runLog.nodeStep(step, total))
                     logProgress(id, step, total)
@@ -13461,7 +13478,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             },
             onNode = ::noteNodeRun,
             onSaid = { id, what -> if (what is Said.Alert) toast(what.text) else said(id, what) },
-            onDone = { if (it.error == null) statusLine.done(it.totalMs) },
+            onDone = ::statusDone,
             // ⭐ An Output's picture as soon as it lands (#7221), not after the video behind it.
             // ⚠ Outputs only: a sampler's own preview is still drawn once, after the run.
             onValue = { id, v ->
@@ -14144,6 +14161,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         const val CONFIRM_CANCEL_MS = 60_000L
         /** ⭐ [run]'s label for an enlargement of the picture that is there ([upscaleLook]). */
         private const val POST_RUN = "upscale this picture"
+
+        /** The [run] labels of work on a kept picture. */
+        private val RESULTS_WORK = setOf("upscale", "upscale-batch", "ultrafix", "face edit")
         /** ⭐ The model-swap dialog's last answers ([confirmSwap]). */
         const val SWAP_TAKE_PROMPT = "swap_take_prompt"
 

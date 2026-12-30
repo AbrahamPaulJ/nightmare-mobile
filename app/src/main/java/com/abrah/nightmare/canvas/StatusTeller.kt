@@ -7,6 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.abrah.nightmare.Said
 
+/** ⭐ A node of the run that takes time. [key]: what its time is learned under. [whole]: known by its whole time, not by steps ([RunPiece.whole]). */
+data class Ahead(val node: String, val key: String, val decodes: Boolean = false, val whole: Boolean = false)
+
 /**
  * ⭐ Holds the [RunFeed] and what it says ([now]). ⚠⚠ It only LISTENS: whatever goes wrong in here, the run goes on and the
  * line keeps its last good text ([tell]). Called from any thread.
@@ -23,6 +26,10 @@ class StatusTeller(
     /** What is loading since when, to learn how long this model takes. */
     private var load: Pair<String, Long>? = null
     private var part: Pair<String, Long>? = null
+    private var ahead = emptyList<Ahead>()
+    private var nodeAt = 0L
+    /** ⚠ Something of this run has begun. Before that a run that ends was refused, which is no failure. */
+    private var began = false
 
     @Synchronized
     internal fun tell(event: RunFeed.(Long) -> RunFeed) {
@@ -39,15 +46,18 @@ class StatusTeller(
     /** The bar and the time left move between events too. */
     fun tick() = tell { this }
 
-    /** ⭐ A run begins. [goesOn]: the next picture of a batch, whose notes stay. Its samplers ([id] to the key [RunProgress] knows its model by, and whether it counts a decode). */
-    fun starts(model: String?, samplers: List<Triple<String, String, Boolean>>, goesOn: Boolean = false) {
+    /** ⭐ A run begins. [goesOn]: the next picture of a batch, whose notes stay. Its [nodes] that take time, in no order. */
+    fun starts(model: String?, nodes: List<Ahead>, goesOn: Boolean = false) {
         part = null
         load = null
+        ahead = nodes
+        began = false
         startedAt = clock()
-        tell { t -> start(t, loadOf(model), samplers.map { (id, key, decodes) -> RunPiece.of(id, RunProgress.of(key), decodes) }).copy(notes = if (goesOn) notes else emptySet()) }
+        tell { t -> start(t, loadOf(model), nodes.map { val t0 = RunProgress.of(it.key); if (it.whole) RunPiece.whole(it.node, t0) else RunPiece.of(it.node, t0, it.decodes) }).copy(notes = if (goesOn) notes else emptySet()) }
     }
 
     fun loading(model: String?, copied: Float?) {
+        began = true
         val ms = if (copied != null) COPY_MS else loadOf(model)
         // ⚠ A launch that made a copy first says nothing about the next one: its clock starts when the copy is ready.
         if (copied != null) load = null else if (model != null && load?.first != model) load = model to clock()
@@ -63,8 +73,18 @@ class StatusTeller(
         tell { t -> loading(null, t) }
     }
 
-    fun nodeStarts(id: String, name: String) = tell { t -> nodeStarts(id, name, t) }
-    fun nodeEnds(id: String) { endPart(); tell { nodeEnds(id) } }
+    fun nodeStarts(id: String, name: String) {
+        began = true
+        nodeAt = clock()
+        tell { t -> nodeStarts(id, name, t) }
+    }
+
+    /** [ran]: it did its work, so its time is one to learn; not served from before, not failed. */
+    fun nodeEnds(id: String, ran: Boolean = true) {
+        endPart()
+        if (ran) ahead.firstOrNull { it.whole && it.node == id }?.let { RunProgress.record(it.key, 0L, clock() - nodeAt) }
+        tell { nodeEnds(id) }
+    }
 
     /** [model]: whose faces these are, for how long one takes. */
     fun part(what: Doing.Counted.What, n: Int, of: Int, model: String?) {
@@ -80,7 +100,7 @@ class StatusTeller(
         when (what) {
             is Said.Stage -> stage(what.text)
             is Said.Note -> note(what.text)
-            is Said.Paused -> waiting(what.celsius?.let { Doing.Waiting(Doing.Waiting.On.HEAT, Math.round(it).toInt()) })
+            is Said.Paused -> waiting(what.celsius?.let { Doing.Waiting(Math.round(it).toInt()) })
             is Said.Alert, is Said.Part -> this
         }
     }
@@ -92,13 +112,21 @@ class StatusTeller(
 
     fun done(tookMs: Long) = tell { finished(tookMs) }
 
+    /** ⭐ It waits for the person (nothing painted yet): the canvas says so, and nothing goes on. */
+    fun stopped() { began = false; tell { closed() } }
+
     /** ⭐ However a run ended. [error]: the run's own words for it, which only choose the class. */
-    fun ends(error: String?, cancelled: Boolean) = tell { t ->
-        when {
-            cancelled && running -> finished(t - startedAt, cancelled = true)
-            !cancelled && error != null -> failed(whyOf(error))
-            running -> finished(t - startedAt)
-            else -> this
+    fun ends(error: String?, cancelled: Boolean) {
+        val worked = began
+        began = false
+        tell { t ->
+            when {
+                cancelled && running -> finished(t - startedAt, cancelled = true)
+                !worked -> if (running) closed() else this
+                !cancelled && error != null -> failed(whyOf(error))
+                running -> finished(t - startedAt)
+                else -> this
+            }
         }
     }
 

@@ -716,7 +716,6 @@
     <string name="share_text_hint">分享图片时，同时把“信息”里显示的全部内容（提示词、负面提示词、模型、种子、步数、采样器、尺寸、耗时）作为消息文字发送，Telegram、WhatsApp 等聊天应用会把它显示在图片旁。</string>
     <string name="share_text_hint_short">以文字发送提示词、种子和设置。</string>
     <string name="run_notice_channel">生成进度</string>
-    <string name="run_notice_title">正在运行 %1$s</string>
     <string name="run_notice_running">正在生成</string>
     <string name="results_import">导入图片</string>
     <string name="results_imported">已导入 %1$d / %2$d。没有 Nightmare、ComfyUI 或 A1111 信息的图片已跳过。</string>
@@ -1277,6 +1276,17 @@
     <string name="phase_reconnecting">正在重新连接</string>
     <string name="phase_composing">正在作曲</string>
     <string name="phase_writing_melody">正在写旋律</string>
+    <string name="phase_planning_song">正在规划歌曲</string>
+    <string name="phase_reading_description">正在读取描述</string>
+    <string name="phase_writing_score">正在写乐谱</string>
+    <string name="phase_rendering_sound">正在生成声音</string>
+    <string name="phase_writing_song">正在写入歌曲</string>
+    <string name="phase_planning_composing">正在规划和作曲</string>
+    <string name="phase_music_engine">正在下载更快的音乐引擎</string>
+    <string name="phase_singing_score">正在演唱你的乐谱</string>
+    <string name="phase_decoding_cover">正在解码原曲</string>
+    <string name="phase_reading_cover">正在读取原曲旋律</string>
+    <string name="phase_making_clip">正在制作视频</string>
     <string name="phase_pose">姿势</string>
     <string name="phase_drawing_person">正在画人物</string>
     <string name="phase_measuring">正在测量</string>
@@ -2079,7 +2089,6 @@
     <string name="status_failed_storage">失败 · 存储空间已满</string>
     <string name="status_paused">已暂停</string>
     <string name="status_paused_heat">已暂停 · 电池 %1$d °C</string>
-    <string name="status_wait_enhance">正在等待优化完成</string>
     <string name="status_working">处理中</string>
     <string name="status_step">第 %1$d/%2$d 步</string>
     <string name="status_face">第 %1$d/%2$d 张脸</string>

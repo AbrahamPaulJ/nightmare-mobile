@@ -730,7 +730,6 @@
 <string name="share_text_hint">画像を共有すると、その情報表示の内容（プロンプト、ネガティブ、モデル、シード、ステップ、サンプラー、サイズ、時間）もメッセージのテキストとして送られます。Telegram や WhatsApp などのチャットアプリでは画像と一緒に表示されます。</string>
 <string name="share_text_hint_short">プロンプト、シード、設定をテキストで送ります。</string>
 <string name="run_notice_channel">生成の進行状況</string>
-<string name="run_notice_title">%1$s を実行中</string>
 <string name="run_notice_running">生成中</string>
 <string name="results_import">画像をインポート</string>
 <string name="results_imported">%2$d 件中 %1$d 件をインポートしました。Nightmare、ComfyUI、A1111 の情報がない画像はスキップされました。</string>
@@ -1291,6 +1290,17 @@
 <string name="phase_reconnecting">再接続中</string>
 <string name="phase_composing">作曲中</string>
 <string name="phase_writing_melody">メロディを作成中</string>
+<string name="phase_planning_song">曲を構成中</string>
+<string name="phase_reading_description">説明を読み込み中</string>
+<string name="phase_writing_score">楽譜を作成中</string>
+<string name="phase_rendering_sound">音声を生成中</string>
+<string name="phase_writing_song">曲を書き出し中</string>
+<string name="phase_planning_composing">構成と作曲中</string>
+<string name="phase_music_engine">高速な音楽エンジンを取得中</string>
+<string name="phase_singing_score">楽譜を歌唱中</string>
+<string name="phase_decoding_cover">元の曲を読み込み中</string>
+<string name="phase_reading_cover">元の曲のメロディを読み取り中</string>
+<string name="phase_making_clip">動画を作成中</string>
 <string name="phase_pose">Pose</string>
 <string name="phase_drawing_person">人物を描画中</string>
 <string name="phase_measuring">測定中</string>
@@ -2093,7 +2103,6 @@
     <string name="status_failed_storage">失敗 · 空き容量不足</string>
     <string name="status_paused">一時停止中</string>
     <string name="status_paused_heat">一時停止中 · バッテリー %1$d °C</string>
-    <string name="status_wait_enhance">強化の終了を待っています</string>
     <string name="status_working">処理中</string>
     <string name="status_step">ステップ %1$d/%2$d</string>
     <string name="status_face">顔 %1$d/%2$d</string>

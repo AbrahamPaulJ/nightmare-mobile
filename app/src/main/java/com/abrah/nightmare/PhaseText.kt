@@ -14,6 +14,7 @@ internal fun phaseText(ctx: Context, phase: String): String {
         val (from, to) = m.destructured
         return if (from.isEmpty()) ctx.getString(R.string.phase_converting_to, to) else ctx.getString(R.string.phase_converting_from_to, from, to)
     }
+    if (phase.startsWith("getting a faster music engine")) return ctx.getString(R.string.phase_music_engine)
     SCALES.matchEntire(phase)?.let { return ctx.getString(R.string.phase_reading_scales, it.groupValues[1]) }
     return when {
         phase.startsWith("extracting ") -> ctx.getString(R.string.phase_extracting_file, phase.removePrefix("extracting "))
@@ -36,7 +37,17 @@ private val WHOLE = mapOf(
     "converting" to R.string.phase_converting,
     "reconnecting" to R.string.phase_reconnecting,
     "waiting for the render to end" to R.string.phase_waiting_render,
-    // ⭐ A run's: only the ones that come with a count, because `RunLogState.stepLabel` shows no other.
+    // ⭐ A run's: with a count or without, the status line says them all ([com.abrah.nightmare.canvas.StatusTeller]).
+    "planning the song" to R.string.phase_planning_song,
+    "reading the description" to R.string.phase_reading_description,
+    "writing the score" to R.string.phase_writing_score,
+    "rendering the sound" to R.string.phase_rendering_sound,
+    "writing the song" to R.string.phase_writing_song,
+    "planning and composing" to R.string.phase_planning_composing,
+    "singing your score" to R.string.phase_singing_score,
+    "decoding the cover song" to R.string.phase_decoding_cover,
+    "reading the cover's melody" to R.string.phase_reading_cover,
+    "making the clip" to R.string.phase_making_clip,
     "composing" to R.string.phase_composing,
     "writing the melody" to R.string.phase_writing_melody,
     "pose" to R.string.phase_pose,

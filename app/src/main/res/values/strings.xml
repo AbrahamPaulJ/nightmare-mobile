@@ -748,7 +748,6 @@
     <string name="share_text_hint">Sharing a picture also sends everything its Info shows (prompt, negative, model, seed, steps, sampler, size, times) as the message text, which chat apps such as Telegram and WhatsApp show with the picture.</string>
     <string name="share_text_hint_short">Sends the prompt, seed and settings as text.</string>
     <string name="run_notice_channel">Generation progress</string>
-    <string name="run_notice_title">Running %1$s</string>
     <string name="run_notice_running">Generating</string>
     <string name="results_import">Import pictures</string>
     <string name="results_imported">Imported %1$d of %2$d. Pictures with no Nightmare, ComfyUI or A1111 info were skipped.</string>
@@ -1312,6 +1311,17 @@
     <string name="phase_reconnecting">reconnecting</string>
     <string name="phase_composing">composing</string>
     <string name="phase_writing_melody">writing the melody</string>
+    <string name="phase_planning_song">planning the song</string>
+    <string name="phase_reading_description">reading the description</string>
+    <string name="phase_writing_score">writing the score</string>
+    <string name="phase_rendering_sound">rendering the sound</string>
+    <string name="phase_writing_song">writing the song</string>
+    <string name="phase_planning_composing">planning and composing</string>
+    <string name="phase_music_engine">getting a faster music engine</string>
+    <string name="phase_singing_score">singing your score</string>
+    <string name="phase_decoding_cover">decoding the cover song</string>
+    <string name="phase_reading_cover">reading the cover\'s melody</string>
+    <string name="phase_making_clip">making the clip</string>
     <string name="phase_pose">pose</string>
     <string name="phase_drawing_person">drawing the person</string>
     <string name="phase_measuring">measuring</string>
@@ -2118,7 +2128,6 @@
     <string name="status_failed_storage">Failed · storage is full</string>
     <string name="status_paused">Paused</string>
     <string name="status_paused_heat">Paused · battery at %1$d °C</string>
-    <string name="status_wait_enhance">Waiting for Enhance to finish</string>
     <string name="status_working">Working</string>
     <string name="status_step">Step %1$d/%2$d</string>
     <string name="status_face">Face %1$d of %2$d</string>
