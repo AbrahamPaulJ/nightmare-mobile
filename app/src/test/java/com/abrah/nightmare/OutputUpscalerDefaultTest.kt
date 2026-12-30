@@ -302,6 +302,28 @@ class OutputUpscalerDefaultTest {
         }
     }
 
+    /** ⚠ Another upscaler chosen after a Run enlarged the picture, then "Upscale now": the enlargement there was taken for the new one's, and nothing happened. */
+    @Test
+    fun upscaleNowTakesTheUpscalerChosenAfterTheRun() {
+        val remacri = "upscaler_remacri"
+        try {
+            afterARun(upscaled = true) { vm, out ->
+                File(BackendProcess.modelsDir(ctx), remacri).apply { mkdirs() }.resolve("upscaler.pth").writeBytes(ByteArray(16) { 1 })
+                UpscalerCatalog.refresh(ctx)
+                val drawn = vm.postLooks.of(out)!!.original.imageId
+                LookCache(File(ctx.cacheDir, "looks")).put("up_${drawn}_${remacri}_4", picture(124, 30))
+                vm.chooseUpscaler(UpscaleSlot.REALISTIC, remacri)
+                settle()
+                assertEquals("choosing it enlarges nothing", 128, vm.postLooks.of(out)!!.current.width)
+                vm.postLooks.enlarge(out)
+                until("enlarged by the one chosen") { vm.postLooks.of(out)!!.current.width == 124 }
+                assertEquals(UpscalerChoice.infoName(ctx, remacri, remacri), vm.detailsOfNode(out).toMap()["Upscaler"])
+            }
+        } finally {
+            Prefs.setUpscalerFor(ctx, UpscaleSlot.REALISTIC, realistic)
+        }
+    }
+
     /** ⚠ After a restart no Run is remembered: the picture's item in Results says which upscaler made it, and without one only the button is named. */
     @Test
     fun aPictureFromBeforeARestartAsksItsItemForItsUpscaler() {
