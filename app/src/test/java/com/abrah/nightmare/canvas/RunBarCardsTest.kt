@@ -145,6 +145,23 @@ class RunBarStatusScreenshotTest {
     @Test @Config(qualifiers = "w320dp-h1500dp-xxhdpi") fun at320InLargeLetters() = shoot("run-bar-status-w320-font200", font = 2f)
 
     @Test fun inLight() = shoot("run-bar-status-light", dark = false)
+
+    /** ⭐ "Finish now" beside Cancel; under it where both words do not fit. */
+    private fun finishing(name: String, font: Float) {
+        com.abrah.nightmare.FinishNow.frame(offered = true)
+        try {
+            drawGolden(filePath = goldenPath(this, name)) {
+                InApp(font = font) {
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    TestBar(listOf(SeedState(null, nodeId = "a")), status = runStatus(listOf(Doing.Counted(3, 8, leftMs = 40_000)), 0.33f, ctx), busy = true, shows = nothing)
+                }
+            }
+        } finally { com.abrah.nightmare.FinishNow.reset() }
+    }
+
+    @Test @Config(qualifiers = "ru-w320dp-h760dp-xxhdpi") fun finishNowInLargeRussian() = finishing("run-bar-finish-ru-w320-font200", 2f)
+
+    @Test fun finishNow() = finishing("run-bar-finish-w384", 1f)
 }
 
 /** ⭐ What the bar's card and its seeds open. */
