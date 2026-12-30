@@ -2726,13 +2726,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     },
                     isCancelled = { cancelInstall },
                 )
+                // ⚠ Read here, off the main thread: it asks the disk for every model.
+                val first = firstPictureModel(spec)
                 viewModelScope.launch {
                     // ⚠ The clips held in memory are the older file's: the same flow run again showed one of them.
                     // ⚠ A MOSS mode's download can bring the newer weights to the others ([MossModes]).
                     if (update || MossModes.groupOf(spec.id) != null) ops.dropNodeCache()
                     say("installed ${spec.label}")
                     downloadSucceeded(spec.label)
-                    useIfNoneHere(spec)
+                    useIfNoneHere(spec, first)
                 }
             } catch (e: ModelInstaller.Cancelled) {
                 // ⚠ No outcome to report, so the row goes rather than sitting
@@ -2763,17 +2765,31 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * ⭐ First model in becomes the one in use. Otherwise a user downloads a model, presses Run, and renders against a
      * model they do not have. ⚠ Never a video model ([ModelCatalog.video]): it is not a checkpoint.
-     * ⚠ The open flow goes along where it runs the very choice this replaces: Run read the node, and asked for the first
-     * one again with this one just downloaded. A flow that names any other model stays as it is.
+     * ⚠ The open flow goes along only where this is the [first] picture model here and the flow runs the very choice this
+     * replaces: Run read the node, and asked for the starting model again with this one just downloaded. Opening a flow makes
+     * its model the choice, so never while that one is coming too, and never where this one cannot run it: a background
+     * remover, a fill model, or a flow that would lose a wire. Everywhere else only the choice moves.
      */
-    internal fun useIfNoneHere(spec: ModelSpec) {
+    internal fun useIfNoneHere(spec: ModelSpec, first: Boolean = firstPictureModel(spec)) {
         val ctx = getApplication<Application>()
         if (spec in ModelCatalog.video || ModelCatalog.byId(SelectedModel.id)?.installed(ctx) == true) return
         val old = SelectedModel.id
         val graph = canvas.workflow.graph
         val named = runCatching { contextKeyModels(graph, typesFor(graph)) }.getOrDefault(emptyList()).distinct()
-        if (old != spec.id && named.singleOrNull() == old) selectModel(spec) else SelectedModel.set(ctx, spec.id)
+        val along = first && old != spec.id && named.singleOrNull() == old && old !in downloadQueue && installing != old &&
+            !spec.matte && !spec.fill && keepsWires(graph, spec)
+        if (along) selectModel(spec) else SelectedModel.set(ctx, spec.id)
     }
+
+    /** ⚠ Reads the disk for every model. */
+    private fun firstPictureModel(spec: ModelSpec): Boolean {
+        val ctx = getApplication<Application>()
+        return ModelCatalog.all.none { it.id != spec.id && it !in ModelCatalog.video && it.installed(ctx) }
+    }
+
+    /** ⭐ Whether [graph] on [spec] still has every wire it has now ([retargetedGraph] drops those the new type has no port for). */
+    private fun keepsWires(graph: Graph, spec: ModelSpec): Boolean =
+        runCatching { retargetedGraph(graph, typesFor(graph), spec).nodes.all { it.inputs == graph.byId[it.id]?.inputs } }.getOrDefault(false)
 
     fun cancelModelInstall() { cancelInstall = true }
 

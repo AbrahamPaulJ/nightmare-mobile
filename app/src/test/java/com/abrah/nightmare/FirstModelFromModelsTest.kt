@@ -53,6 +53,61 @@ class FirstModelFromModelsTest {
         assertEquals("Run asked for ${first.label} again", listOf(got.id), named())
     }
 
+    /** ⚠ The flow's own model waits for its download: the one that came first does not take the flow. */
+    @Test
+    fun aFlowWhoseModelIsStillComingStays() {
+        SelectedModel.set(app, first.id)
+        open(first)
+        vm.installing = "pose-tool"
+        vm.installModel(first)
+        assertEquals("control: it waits", listOf(first.id), vm.downloadQueue)
+        here(got)
+        vm.useIfNoneHere(got)
+        assertEquals(got.id, SelectedModel.id)
+        assertEquals(listOf(first.id), named())
+        vm.installModel(first)
+        vm.installing = null
+    }
+
+    /** ⚠ Another picture model was here already: this is no first download, and only the choice moves. */
+    @Test
+    fun aSecondModelDoesNotTakeTheFlow() {
+        SelectedModel.set(app, first.id)
+        open(first)
+        here(ModelCatalog.byId("anythingv5")!!)
+        here(got)
+        vm.useIfNoneHere(got)
+        assertEquals(got.id, SelectedModel.id)
+        assertEquals(listOf(first.id), named())
+    }
+
+    /** ⚠ An edit flow keeps its picture: an SD 1.5 sampler has no port for it. */
+    @Test
+    fun anEditFlowKeepsItsModelAndItsWires() {
+        val f = RECIPES.first { r -> r.build().graph.nodes.any { it.inputs.containsKey("reference") && it.type in IMAGE_SAMPLER_TYPES } }.build()
+        vm.openWorkflow(f)
+        val model = named().single()
+        assertFalse(ModelCatalog.byId(model)!!.installed(app))
+        SelectedModel.set(app, model)
+        val wires = vm.canvas.workflow.graph.nodes.map { it.inputs }
+        here(got)
+        vm.useIfNoneHere(got)
+        assertEquals(got.id, SelectedModel.id)
+        assertEquals(listOf(model), named())
+        assertEquals(wires, vm.canvas.workflow.graph.nodes.map { it.inputs })
+    }
+
+    /** ⚠ A background remover and a fill model run no Text to image. */
+    @Test
+    fun aModelForAnotherJobDoesNotTakeTheFlow() {
+        for (other in ModelCatalog.all.filter { it.matte || it.fill }) {
+            SelectedModel.set(app, first.id)
+            open(first)
+            vm.useIfNoneHere(other, first = true)
+            assertEquals(other.label, listOf(first.id), named())
+        }
+    }
+
     /** ⚠ A flow on another model, one that is not here either, is the person's own: only the choice moves. */
     @Test
     fun aFlowOnAnotherModelStays() {
