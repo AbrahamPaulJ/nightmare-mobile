@@ -1163,6 +1163,7 @@ fun HarnessScreen(
                         upscalers = vm.upscaleButtonRows,
                         onInstallUpscaler = { askToNotify(); vm.installUpscaler(it) },
                         upscaling = vm.upscalingResult,
+                        upscalerBusy = vm.upscalerBusy,
                         onUpscaleSelected = { picked, u, s, c -> vm.upscaleSelectedResults(picked, u, s, c) },
                         upscaleBatch = vm.upscaleBatchProgress,
                         onCancelUpscale = vm::cancelRun,
@@ -1237,7 +1238,7 @@ fun HarnessScreen(
                         // ⭐⭐ The same upscale the Results row offers, from the
                         // viewer — one picker, one refusal, one in-flight name.
                         upscalers = vm.upscaleButtonRows,
-                        upscaling = vm.upscalingResult,
+                        upscaling = vm.upscalerBusy,
                         onUpscale = { r, u, s, c -> vm.upscaleResult(r.id, u, s, c) },
                         onUltraFix = vm::ultrafixResult,
                         onEditFace = vm::faceEditResult,

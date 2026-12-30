@@ -3287,6 +3287,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     var upscalingResult by mutableStateOf<String?>(null)
         private set
 
+    /** ⭐ …and the one an Output's own enlargement runs with ([upscaleLook]), else null. */
+    private var upscalingLook by mutableStateOf<String?>(null)
+
+    /** ⭐ Why Results' Upscale buttons wait: the upscaler at work, wherever it was started. An Output's was refused only after the choice. */
+    val upscalerBusy: String? get() = upscalingResult ?: upscalingLook
+
     /**
      * ⭐⭐ Enlarge a kept picture and keep the result as a NEW item — DreamUI's
      * History upscale (the user's call, 2026-09-17).
@@ -15007,6 +15013,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         kotlinx.coroutines.withTimeoutOrNull(10_000) { while (busy) kotlinx.coroutines.delay(50) }
         val made = kotlinx.coroutines.CompletableDeferred<Bitmap>()
         val refused = runAnswering(POST_RUN, made) {
+            upscalingLook = spec.label
             runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime(), now = spec.label)
             try {
                 val file = withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -15027,6 +15034,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Throwable) {
                 made.completeExceptionally(e)
             } finally {
+                upscalingLook = null
                 runLog = runLog.copy(startedAtMs = 0L, now = null, step = null)
             }
         }

@@ -200,6 +200,24 @@ class OutputUpscalerDefaultTest {
         until("enlarged by the one named") { looks().current.width == 120 }
     }
 
+    /** ⭐ While an Output enlarges its picture, Results knows an upscaler is at work: its button was not dimmed, and refused after the choice. */
+    @Test
+    fun resultsKnowsOfAnOutputsOwnEnlargement() = afterARun(upscaled = false) { vm, out ->
+        var opening = false
+        vm.enlargeOpens = { opening = true; kotlinx.coroutines.awaitCancellation() }
+        assertNull(vm.upscalerBusy)
+        // ⚠ 2x: nothing lies ready in the cache for it.
+        vm.updateCanvas(vm.canvas.copy(workflow = vm.canvas.workflow.copy(
+            graph = vm.canvas.workflow.graph.withParams(out, mapOf(MediaOutputNode.UPSCALE to "true", MediaOutputNode.SCALE to "2x")),
+        )))
+        until("at work") { opening }
+        assertEquals(UpscalerCatalog.byId(realistic)!!.label, vm.upscalerBusy)
+        assertNull("Results' own notice is not up", vm.upscalingResult)
+        vm.cancelRun()
+        until("stopped") { !vm.busy }
+        assertNull(vm.upscalerBusy)
+    }
+
     /** ⚠ The same for a picture its RUN enlarged: Info named the upscaler installed after it, and a colour enlarged it with that one. */
     @Test
     fun aPictureItsRunEnlargedGoesOnNamingItsUpscaler() = afterARun(upscaled = true) { vm, out ->

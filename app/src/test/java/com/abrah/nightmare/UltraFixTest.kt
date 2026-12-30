@@ -267,6 +267,38 @@ class UltraFixTest {
         rule.onNodeWithText("Cancel").performClick()
         assertEquals(2, cancelled)
     }
+
+    /** ⭐ An Output's own upscale at work: Results' Upscale and its full screen's say so at the tap, never after the choice. ⚠ No notice: that is the canvas's. */
+    @Test
+    fun upscaleWaitsForAnOutputsOwn() {
+        val items = (0 until 2).map { Result(id = "r$it", savedAt = 100L - it, seed = "$it", model = null, prompt = "p$it", width = 512, height = 512) }
+        val thumb = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+        val said = mutableListOf<String>()
+        var at by androidx.compose.runtime.mutableStateOf(0)
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                if (at < 2) com.abrah.nightmare.ui.ResultsScreen(
+                    groups = items.map { ResultGroup(null, listOf(it)) }, results = items,
+                    thumbnailFor = { thumb }, onOpenFlow = {}, onView = { _, _ -> }, onDelete = {}, onDiskBytes = 0,
+                    selected = if (at == 0) emptySet() else setOf("r0"), upscalers = buttonRows(), upscalerBusy = "Remacri 4x", onToast = { said += it },
+                ) else com.abrah.nightmare.ui.ResultViewer(
+                    items = items, startIndex = 0, imageFor = { thumb }, detailsFor = { emptyList() }, onDismiss = {}, onOpenFlow = {}, onDelete = {},
+                    upscalers = buttonRows(), upscaling = "Remacri 4x", onUpscale = { _, _, _, _ -> }, onToast = { said += it },
+                )
+            }
+        }
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val refusal = ctx.getString(R.string.upscale_already_running, "Remacri 4x")
+        for (n in 0..2) {
+            at = n; said.clear()
+            rule.waitForIdle()
+            rule.onNodeWithContentDescription(ctx.getString(if (n == 1) R.string.results_cd_upscale_selected else R.string.results_cd_upscale_picture)).performClick()
+            rule.waitForIdle()
+            assertEquals("place $n", listOf(refusal), said)
+            assertEquals("no chooser, place $n", 0, rule.onAllNodes(androidx.compose.ui.test.hasText("Use") and androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes().size)
+            assertEquals("no notice, place $n", 0, rule.onAllNodes(androidx.compose.ui.test.hasText("Upscaling", substring = true)).fetchSemanticsNodes().size)
+        }
+    }
 }
 
 /** ⭐ The two upscale buttons as the app builds them ([HarnessViewModel.upscaleButtonRows]), Realistic on Remacri; shared by the dialog tests. */

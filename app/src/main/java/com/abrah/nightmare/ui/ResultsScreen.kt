@@ -200,6 +200,8 @@ fun ResultsScreen(
     onInstallUpscaler: (com.abrah.nightmare.UpscalerSpec) -> Unit = {},
     /** ⭐ Non-null while an upscale runs, naming it. */
     upscaling: String? = null,
+    /** ⭐ …and while an Output's own runs too: the buttons wait for that one as well, but its notice and its Cancel are on the canvas. */
+    upscalerBusy: String? = upscaling,
     /** ⭐ GitHub #195: Upscale the selection, one picture after another, with the same chooser (id of the button, scale). */
     onUpscaleSelected: (List<Result>, String, Int, Int) -> Unit = { _, _, _, _ -> },
     /** ⭐ GitHub #195: "n of m" while a selection upscales; null otherwise. */
@@ -520,13 +522,13 @@ fun ResultsScreen(
                 // ⭐ GitHub #195: Upscale the selection, picture after picture. ⚠ Refuses by name while another upscale
                 // runs, through the SAME [upscaleRefusal] the single button asks (a clip is skipped inside the batch).
                 HintIconButton(onClick = {
-                    val no = upscaleRefusal(context, 0, 0, false, upscaling)
+                    val no = upscaleRefusal(context, 0, 0, false, upscalerBusy)
                     if (no != null) onToast(no)
                     else upscalingBatchPick = items.filter { it.id in selected }
                 }, hint = stringResource(R.string.results_cd_upscale_selected), modifier = small) {
                     Icon(
                         UpscaleIcon, contentDescription = null,
-                        tint = onSurface.copy(alpha = if (upscaling == null) 1f else 0.38f),
+                        tint = onSurface.copy(alpha = if (upscalerBusy == null) 1f else 0.38f),
                     )
                 }
                 HintIconButton(onClick = { deletingSelection = true }, hint = stringResource(R.string.results_cd_delete_selected), modifier = small) {
@@ -589,12 +591,12 @@ fun ResultsScreen(
                 // ⚠ Always SHOWN, refusing by name (the user's call, 2026-09-17):
                 // a button that vanishes on a clip teaches nothing.
                 HintIconButton(onClick = {
-                    val no = upscaleRefusal(context, shown.width, shown.height, shown.videoPath != null, upscaling)
+                    val no = upscaleRefusal(context, shown.width, shown.height, shown.videoPath != null, upscalerBusy)
                     if (no != null) onToast(no) else upscalingPick = shown
                 }, hint = stringResource(R.string.results_cd_upscale_picture), modifier = small) {
                     Icon(
                         UpscaleIcon, contentDescription = null,
-                        tint = onSurface.copy(alpha = if (upscaling == null) 1f else 0.38f),
+                        tint = onSurface.copy(alpha = if (upscalerBusy == null) 1f else 0.38f),
                     )
                 }
                 // ⭐ Edit face, after Upscale, refusing a clip by name as Upscale does.
@@ -870,6 +872,7 @@ fun ResultViewer(
      * with its own copy of either would be the N−1-of-N bug again.
      */
     upscalers: List<UpscalerRow> = emptyList(),
+    /** ⭐ The upscaler at work, an Output's own too: the button is dimmed and says so. */
     upscaling: String? = null,
     onUpscale: ((Result, String, Int, Int) -> Unit)? = null,
     onInstallUpscaler: (com.abrah.nightmare.UpscalerSpec) -> Unit = {},
