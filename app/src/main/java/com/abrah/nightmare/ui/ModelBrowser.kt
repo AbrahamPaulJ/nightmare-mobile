@@ -207,8 +207,10 @@ internal fun ModelHit.shownBytes(): Long = tool?.second?.shownBytes ?: onDisk
 internal fun ModelRow.shownBytes(): Long? = when {
     installed -> onDisk
     // ⚠ An import Repair cannot help has no size to download.
-    partial && (!spec.isCustom || repairable) -> fetchBytes
-    else -> build?.bytes
+    partial && spec.isCustom && !repairable -> build?.bytes
+    // ⭐ What the button fetches, as "Why is this recommended?" and the download window say: a model converted on the phone brings its
+    // source, larger than what is kept. ⚠ Nothing left to download, only to unpack: its whole size, never 0.00 GB.
+    else -> fetchBytes.takeIf { it > 0 && (partial || build != null) } ?: build?.bytes
 }
 
 /** ⚠ What they take together. The IP-Adapters share one folder and each row holds its whole size ([ToolRow.sharedDisk]): counted once. */
@@ -886,6 +888,8 @@ internal fun cardLine(row: ModelRow, caps: com.abrah.nightmare.DeviceProbe.Caps)
         spec.isCustom && row.missing.isNotEmpty() -> Refusal(R.string.incomplete_missing, listOf(row.missing.joinToString()))
         here -> null
         row.needsRam > 0 -> Refusal(R.string.needs_ram_gb, listOf(com.abrah.nightmare.Prefs.ramClassGb(row.needsRam)))
+        // ⭐ The chip itself is the reason, whatever the badge above says. ⚠ Unnamed, it keeps the short line.
+        !caps.qualcomm && chip.isNotEmpty() -> Refusal(R.string.models_no_snapdragon, listOf(spec.label, chip))
         // ⭐ By name where the app has one: "8 Gen 3+" above it leaves the owner of an 8s Gen 3 guessing.
         chip != caps.soc -> Refusal(R.string.not_on_chip, listOf(chip))
         else -> Refusal(R.string.cannot_run_it)

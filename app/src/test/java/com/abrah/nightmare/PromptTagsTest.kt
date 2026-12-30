@@ -63,6 +63,20 @@ class PromptTagsTest {
         assertNull(heavier("a, , |"))
     }
 
+    /** ⭐ Brackets round a LoRA tag weigh nothing: `(<lora:neon:1.0>:0.8)` looked right and ran at 1.0. */
+    @Test
+    fun aLoraTagsOwnNumberMoves() {
+        assertEquals("a cat, <lora:neon:0.9>|", lighter("a cat, <lora:neon:1|.0>"))
+        assertEquals("a cat, <lora:neon:0.8>|", lighter("a cat, <lora:neon:0.9>|"))
+        assertEquals("<lora:neon:1.1>|, b", heavier("<lora:neon|>, b"))
+        assertEquals("<lora:neon:-0.1>|", lighter("<lora:neon:0|>"))
+        assertEquals("<lora:neon:0.85>|", heavier("<lora:neon:0.75|>"))
+        assertEquals("<lora:a:1.0> <lora:b:0.9>|", lighter("<lora:a:1.0> <lora:b:|1.0>"))
+        assertEquals("<lora:neon:0.9>, |", lighter("<lora:neon:1.0>, |"))
+        // ⚠ The words beside a tag are weighed as before.
+        assertEquals("(red hat <lora:neon:1.0>:1.1)|", heavier("red| hat <lora:neon:1.0>"))
+    }
+
     /** ⭐ Just after ", " the weight goes to the tag just typed, not to nothing. */
     @Test
     fun anEmptySlotWeighsThePreviousTag() {

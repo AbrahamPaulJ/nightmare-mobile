@@ -46,6 +46,119 @@ class DraftFollowsModelTest {
         assertEquals("and the model chosen on the sampler", other.id, sampler().params["model"])
     }
 
+    /** ⭐ Image edit opens on FLUX.2 whatever model is in use: its edits were kept under the one in use and looked for under FLUX.2. */
+    @Test
+    fun aFlowThatBringsItsOwnModelKeepsItsEdits() {
+        SelectedModel.set(app, ModelCatalog.builtIn.first { it.family == Family.SD15 }.id)
+        opened("flux_edit")
+        assertNotEquals("the control: another model than the one in use", Family.SD15, SelectedModel.spec.family)
+        vm.editCanvas { s -> s.setParams(prompt().id, mapOf("prompt" to "make it snow")) }
+        opened("txt2img")
+        opened("flux_edit")
+        assertEquals("make it snow", prompt().params["prompt"])
+        assertEquals(emptyList<String>(), saved())
+    }
+
+    /** ⭐ An Advanced flow used on an SDXL Swap model comes back as it was left: it made one more saved flow per visit. */
+    @Test
+    fun anAdvancedFlowOnAnSdxlSwapModelIsStillThatFlow() {
+        opened("swap_t2i")
+        val sdxl = ModelCatalog.builtIn.first { it.family == Family.SDXL_SWAP }
+        vm.applyNodeModel(sampler().id, sdxl, sampler().type, takeRecipe = false)
+        vm.editCanvas { s -> s.setParams(prompt().id, mapOf("prompt" to "a tin robot")) }
+        for (visit in 1..2) {
+            opened("img2img")
+            opened("swap_t2i")
+            assertEquals("visit $visit", "a tin robot", prompt().params["prompt"])
+            assertEquals(sdxl.id, sampler().params["model"])
+        }
+        assertEquals("nothing saved beside it", emptyList<String>(), saved())
+    }
+
+    private fun saved() = com.abrah.nightmare.canvas.WorkflowStore(java.io.File(app.filesDir, "workflows")).saved().map { it.name }
+
+    /** ⭐ Walk 494, flows 2: a new name for the generator was enough to lose the prompt and every other edit, without a word. */
+    @Test
+    fun aRenamedGeneratorKeepsTheEditsAndALostWireMakesAFlowOfItsOwn() {
+        opened("txt2img")
+        vm.editCanvas { s -> s.setParams(prompt().id, mapOf("prompt" to "a lighthouse at dusk")) }
+        vm.editCanvas { s -> s.renameNode(sampler().id, "Portrait") }
+        assertEquals("the control: it is renamed", "Portrait", sampler().id)
+        opened("img2img")
+        opened("txt2img")
+        assertEquals("a lighthouse at dusk", prompt().params["prompt"])
+        assertEquals("Portrait", sampler().id)
+        assertEquals("nothing was saved for it", emptyList<String>(), saved())
+
+        opened("img2img")
+        vm.editCanvas { s -> s.setParams(prompt().id, mapOf("prompt" to "a harbour in fog")) }
+        vm.editCanvas { s -> s.copy(workflow = s.workflow.copy(graph = s.workflow.graph.disconnected(sampler().id, "image"))) }
+        org.robolectric.shadows.ShadowToast.reset()
+        opened("txt2img")
+        assertEquals(listOf("img2img_01"), saved())
+        assertEquals(app.getString(R.string.flow_kept_as, "img2img_01"), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        vm.openSaved("img2img_01")
+        assertEquals("a harbour in fog", prompt().params["prompt"])
+        opened("txt2img")
+        assertEquals("a saved flow makes no second one", listOf("img2img_01"), saved())
+    }
+
+    /** ⭐ …and the second road to the same loss: a flow from Results or Chat, which has no draft. */
+    @Test
+    fun aChangedFlowFromResultsOrChatIsKept() {
+        opened("txt2img")
+        val flow = vm.canvas.workflow
+        val kept = com.abrah.nightmare.canvas.ResultsStore(java.io.File(app.filesDir, "results"))
+            .keep(android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888), "img_a", flow, NODE_TYPES, "1", "m", "a cat")
+        val ways = listOf<Pair<String, () -> Unit>>("Results" to { vm.openResultFlow(kept.id) }, "Chat" to { vm.openForAgent(flow, "txt2img") })
+        for ((n, way) in ways.withIndex()) {
+            fun open() { way.second(); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
+            open()
+            opened("img2img")
+            assertEquals("${way.first}, not changed: nothing to keep", n, saved().size)
+            open()
+            vm.editCanvas { s -> s.setParams(prompt().id, mapOf("prompt" to way.first)) }
+            opened("img2img")
+            assertEquals(way.first, n + 1, saved().size)
+            vm.openSaved("flow_0${n + 1}")
+            assertEquals(way.first, prompt().params["prompt"])
+        }
+    }
+
+    /** ⭐ What the Chat or an import wrote is not the person's work: no saved flow for it, until they change something themselves. */
+    @Test
+    fun whatTheChatOrAnImportWroteIsNotKept() {
+        opened("txt2img")
+        val flow = vm.canvas.workflow
+        val host = com.abrah.nightmare.agent.VmCanvasHost(vm) { it() }
+        fun type(text: String) = vm.editCanvas { s -> s.setParams(prompt().id, mapOf("prompt" to text)) }
+        fun chat(text: String) = host.edit { s -> s.setParams(prompt().id, mapOf("prompt" to text)) }
+
+        vm.openForAgent(flow, "txt2img")
+        chat("the Chat's words")
+        opened("img2img")
+        assertEquals("the Chat's alone", 0, saved().size)
+
+        vm.openForAgent(flow, "txt2img")
+        val other = ModelCatalog.builtIn.first { it.family == SelectedModel.spec.family && it.id != SelectedModel.id && it !in ModelCatalog.video }
+        vm.selectModel(other)
+        assertEquals("the control: the import rewrote the flow", other.id, sampler().params["model"])
+        opened("img2img")
+        assertEquals("an import's alone", 0, saved().size)
+
+        vm.openForAgent(flow, "txt2img")
+        chat("the Chat's words")
+        type("my words")
+        opened("img2img")
+        assertEquals("changed after the Chat", 1, saved().size)
+
+        vm.openForAgent(flow, "txt2img")
+        type("my words")
+        host.edit { s -> s.setParams(sampler().id, mapOf("steps" to "9")) }
+        opened("img2img")
+        assertEquals("changed before the Chat wrote again", 2, saved().size)
+    }
+
     /** ⭐ Remove background is two flows, BiRefNet's and RMBG 3.0's: each keeps its own edits, whichever one the list opens. */
     @Test
     fun theTwoBackgroundRemoversKeepTheirOwnEdits() {

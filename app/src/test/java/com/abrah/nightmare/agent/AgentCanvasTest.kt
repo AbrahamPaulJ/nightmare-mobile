@@ -875,4 +875,91 @@ class AgentCanvasTest {
         assertTrue(r.json.toString(), "pictures only" in r.json.optString("note"))
         assertFalse(vm.canvas.workflow.graph.byId.getValue(out).params["adjust_colours"] == "true")
     }
+
+    /** ⭐ The chat gets the clip behind the still, and its button opens the Output that plays it, or Results once it is gone. */
+    @Test
+    fun aClipIsHandedOverWithItsStill() {
+        opened("t2v")
+        val out = vm.canvas.workflow.graph.nodes.first { it.type == com.abrah.nightmare.MediaOutputNode.name }.id
+        val clip = com.abrah.nightmare.Value.Video("/files/clip.mp4", frames = 9, w = 32, h = 16, posterId = "poster")
+        vm.landBatchRun(com.abrah.nightmare.GraphRun(emptyList(), mapOf(out to clip), totalMs = 1))
+        assertEquals("the control: the Output holds it", "/files/clip.mp4", vm.canvas.videos[out])
+        val host = object : CanvasHost by VmCanvasHost(vm, { it() }) {
+            override fun run(): String? = null
+            override fun lastRun() = Triple<String?, List<String>, Map<String, android.graphics.Bitmap>>(
+                null, emptyList(), mapOf(out to android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)),
+            )
+        }
+        val r = AgentTools(app, core, host).call("run", JSONObject())
+        assertEquals(mapOf(r.pictures.single() to "/files/clip.mp4"), r.clips)
+        vm.openClip("/files/clip.mp4")
+        assertEquals(com.abrah.nightmare.MainView.NODES, vm.mainView)
+        assertEquals(out, vm.canvas.editing)
+        vm.openClip("/files/another.mp4")
+        assertTrue(vm.showWorkflows)
+        assertEquals(com.abrah.nightmare.ui.LibraryTab.RESULTS, vm.libraryTab)
+    }
+
+    /** ⭐ "The same, but at night" can only keep the picture when the seed it was made with is told: the flow still says 0. */
+    @Test
+    fun theSeedThatMadeThePictureIsTold() {
+        opened("txt2img")
+        val g = vm.canvas.workflow.graph
+        val sampler = g.nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }
+        val out = g.nodes.first { it.type == com.abrah.nightmare.MediaOutputNode.name }.id
+        assertFalse("no picture yet, so no seed", call("get_canvas").json.has("last_seed"))
+        val ran = vm.canvas.workflow.copy(graph = g.withParams(out, mapOf(com.abrah.nightmare.MediaOutputNode.AUTOSAVE to "false")))
+        vm.updateCanvas(vm.canvas.copy(workflow = ran))
+        vm.noteNodeRun(com.abrah.nightmare.NodeRun(sampler.id, sampler.type, com.abrah.nightmare.Outcome.RAN, 23_900, "seed 4242"))
+        val image = vm.ops.images.put(android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888))
+        vm.keepLanded(mapOf(out to com.abrah.nightmare.Value.Image(image, 8, 8)), ran)
+        assertEquals(4242L, call("get_canvas").json.getLong("last_seed"))
+        assertTrue(call("set_params", """{"prompt":"at night"}""").ok)
+        assertEquals("still that picture's after an edit", 4242L, call("get_canvas").json.getLong("last_seed"))
+
+        val host = object : CanvasHost by VmCanvasHost(vm, { it() }) {
+            override fun run(): String? = null
+        }
+        val result = AgentTools(app, core, host).call("run", JSONObject()).json.getJSONArray("results").getJSONObject(0)
+        assertEquals(out, result.getString("node"))
+        assertEquals(4242L, result.getLong("seed"))
+        assertFalse("one picture, one seed", call("get_canvas").json.has("last_seed_of"))
+    }
+
+    /** ⭐ A picture and then a clip from it: the seed told is the one of the node "seed" is written on. The clip's was told and set on the picture. */
+    @Test
+    fun theSeedToldIsTheOneTheShortcutSets() {
+        val flow = com.abrah.nightmare.canvas.wan14TextToVideoWorkflow()
+        val out = "output"
+        val ran = flow.copy(graph = flow.graph.withParams(out, mapOf(com.abrah.nightmare.MediaOutputNode.AUTOSAVE to "false")))
+        vm.openWorkflow(ran)
+        fun type(id: String) = vm.canvas.workflow.graph.byId.getValue(id).type
+        vm.noteNodeRun(com.abrah.nightmare.NodeRun("generate", type("generate"), com.abrah.nightmare.Outcome.RAN, 23_900, "seed 11"))
+        vm.noteNodeRun(com.abrah.nightmare.NodeRun("video", type("video"), com.abrah.nightmare.Outcome.RAN, 90_000, "seed 22"))
+        val image = vm.ops.images.put(android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888))
+        vm.keepLanded(mapOf(out to com.abrah.nightmare.Value.Image(image, 8, 8)), vm.canvas.workflow)
+        assertEquals("the control: the nearest sampler is the clip's", "22", vm.seedShownOn(out))
+        val told = call("get_canvas").json.getLong("last_seed")
+        assertEquals(11L, told)
+        assertTrue(call("set_params", """{"seed":$told}""").ok)
+        assertEquals("11", vm.canvas.workflow.graph.byId.getValue("generate").params["seed"])
+        assertEquals("0", vm.canvas.workflow.graph.byId.getValue("video").params["seed"])
+    }
+
+    /** Two Outputs with a picture each: the seed says whose it is. */
+    @Test
+    fun withTwoPicturesTheSeedSaysWhoseItIs() {
+        opened("txt2img")
+        val host = object : CanvasHost by VmCanvasHost(vm, { it() }) {
+            var held = linkedMapOf("output" to 11L, "output2" to 22L)
+            override fun seeds(): Map<String, Long> = held
+        }
+        val two = AgentTools(app, core, host)
+        two.call("get_canvas", JSONObject()).json.let {
+            assertEquals(11L, it.getLong("last_seed"))
+            assertEquals("output", it.getString("last_seed_of"))
+        }
+        host.held = linkedMapOf("output" to 11L, "output2" to 11L)
+        assertFalse(two.call("get_canvas", JSONObject()).json.has("last_seed_of"))
+    }
 }

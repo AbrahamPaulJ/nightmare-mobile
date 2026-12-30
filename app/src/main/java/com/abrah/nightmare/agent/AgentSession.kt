@@ -1,13 +1,13 @@
 package com.abrah.nightmare.agent
 
 import android.content.Context
-import android.graphics.BitmapFactory
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.abrah.nightmare.ImageCaption
+import com.abrah.nightmare.ImageStore
 import com.abrah.nightmare.ImageTagger
 import com.abrah.nightmare.api.ApiCore
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +44,8 @@ class AgentSession(
     /** ⭐ The picture waiting to go with the next message — a copy on disk. */
     var attached by mutableStateOf<String?>(null)
         private set
+    /** ⭐ The words in the message box, not sent yet. ⚠ Here and not in the box: a look at the flow or at the setup takes the box away. */
+    var draft by mutableStateOf("")
 
     /** ⭐ Each provider's model ids, fetched once per address and key ([loadedFor]) for the search box. */
     val models = mutableStateMapOf<Provider, List<String>>()
@@ -63,7 +65,7 @@ class AgentSession(
     @Volatile private var llm: ChatModel? = null
     private var job: Job? = null
     @Volatile private var stopping = false
-    private val asks = ConcurrentHashMap<Int, CompletableFuture<String>>()
+    private val asks = ConcurrentHashMap<Int, CompletableFuture<Int>>()
     private val nextAsk = AtomicInteger()
     /** `attachment:N` → its file, for the agent's `input_images`. */
     private val attachments = ConcurrentHashMap<String, String>()
@@ -80,15 +82,16 @@ class AgentSession(
         File(ctx.filesDir, "agent").listFiles().orEmpty().forEach { runCatching { it.deleteRecursively() } }
     }
 
-    fun send(text: String) {
+    /** False = not sent: the box keeps the words. */
+    fun send(text: String): Boolean {
         val t = text.trim()
         val picture = attached
-        if ((t.isEmpty() && picture == null) || busy) return
-        // ⚠ Said, not swallowed: a refused Send used to clear the box and show nothing.
+        if ((t.isEmpty() && picture == null) || busy) return false
+        // ⚠ Said, not swallowed, and the words stay for after the setup.
         if (!config.ready) {
             android.util.Log.i("Agent", "send refused: setup not ready (model=${config.model.isNotBlank()} key=${config.hasKey})")
             items += ChatItem.Error(ctx.getString(com.abrah.nightmare.R.string.agent_not_ready))
-            return
+            return false
         }
         // ⭐ The start choice travels with the chat's FIRST message, where the model reads it once.
         val first = items.none { it is ChatItem.User }
@@ -112,6 +115,7 @@ class AgentSession(
                         client().also { llm = it },
                         AgentTools(ctx, core, host, ::ask, attachments = { attachments.toMap() }, stopped = { stopping }, said = { said.takeIf { onPhone } }),
                         AgentTools.systemPrompt(language(), config.instructions),
+                        words = { english, said -> said(english, said).orEmpty() },
                     ).also { agent = it }
                     a.send(sent, emit = { item -> scope.launch(Dispatchers.Main) { items += explained(item) } }, cancelled = { stopping })
                 }
@@ -121,6 +125,7 @@ class AgentSession(
                 busy = false
             }
         }
+        return true
     }
 
     /**
@@ -129,24 +134,19 @@ class AgentSession(
      * installed), and named `attachment:N` for `set_params` `input_images`. The picture itself
      * never leaves the phone. ⚠ Blocking, IO.
      */
-    private fun describe(path: String): String {
+    internal fun describe(path: String): String {
         val id = "attachment:" + (attachments.size + 1)
         attachments[id] = path
-        val bmp = runCatching {
-            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(path, o)
-            var s = 1
-            while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 1024) s *= 2
-            BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = s })
-        }.getOrNull()
+        val bmp = ImageStore.forChat(File(path))
         val caption = bmp?.let { runCatching { ImageCaption.caption(ctx, it, ImageCaption.Length.DETAILED) }.getOrNull() }
         val tags = bmp?.let { runCatching { ImageTagger.tags(ctx, it) }.getOrNull() }
         scope.launch(Dispatchers.Main) {
-            items += ChatItem.Tool("describe", listOfNotNull(caption?.let { "caption" }, tags?.let { "tags" }).joinToString(" · ").ifEmpty { "no describe models installed" }, true)
+            items += ChatItem.Tool("describe", listOfNotNull(caption?.let { "caption" }, tags?.let { "tags" }).joinToString(" · ").ifEmpty { ctx.getString(com.abrah.nightmare.R.string.agent_no_describe) }, true)
         }
         return buildString {
             append("[The person attached a picture: $id")
-            bmp?.let { append(" (${it.width}x${it.height})") }
+            // ⚠ The whole picture's size: [bmp] is a smaller copy.
+            ImageStore.sizeOf(File(path))?.let { (w, h) -> append(" (${w}x$h)") }
             append(". ")
             caption?.let { append("Description: $it ") }
             tags?.let { append("Tags: $it ") }
@@ -169,22 +169,22 @@ class AgentSession(
                     }
                 }.getOrNull()
             }
-            if (path != null) attached = path else items += ChatItem.Error("that picture could not be read")
+            if (path != null) attached = path else items += ChatItem.Error(ctx.getString(com.abrah.nightmare.R.string.run_picture_unreadable))
         }
     }
 
-    /** ⭐ A canvas Run pressed in the Agent view: its pictures join the chat. Main thread. */
-    fun showPictures(bitmaps: List<android.graphics.Bitmap>) {
+    /** ⭐ A canvas Run pressed in the Agent view: its pictures join the chat, each with the clip it is the still of. Main thread. */
+    fun showPictures(bitmaps: List<Pair<android.graphics.Bitmap, String?>>) {
         if (bitmaps.isEmpty()) return
         scope.launch {
             cleanup.join()
             val paths = withContext(Dispatchers.IO) {
-                bitmaps.mapIndexed { i, bmp ->
+                bitmaps.mapIndexed { i, (bmp, clip) ->
                     File(File(ctx.filesDir, "agent").apply { mkdirs() }, "run_${System.currentTimeMillis()}_$i.png")
-                        .apply { writeBytes(com.abrah.nightmare.ImageStore.encodePng(bmp)) }.absolutePath
+                        .apply { writeBytes(ImageStore.encodePng(bmp)) }.absolutePath to clip
                 }
             }
-            paths.forEach { items += ChatItem.Picture(it) }
+            paths.forEach { (path, clip) -> items += ChatItem.Picture(path, clip) }
         }
     }
 
@@ -194,37 +194,41 @@ class AgentSession(
 
     /**
      * ⭐ A question for the person, BLOCKING the agent's thread until a button is tapped
-     * ([answer]) or the chat is stopped ([AgentTools.CANCEL]). Never call it on main.
+     * ([answer]) or the chat is stopped ([AgentTools.CANCEL], the last of [options]). Never call it on main.
+     * ⚠ [options] are string resources and the one chosen comes back by its place: the words differ with the language.
      */
-    fun ask(question: String, options: List<String>): String {
+    fun ask(question: String, options: List<Int>): Int {
         val id = nextAsk.incrementAndGet()
-        val f = CompletableFuture<String>()
+        val f = CompletableFuture<Int>()
         asks[id] = f
-        scope.launch(Dispatchers.Main) { items += ChatItem.Ask(id, question, options) }
-        if (stopping) f.complete(AgentTools.CANCEL)
+        scope.launch(Dispatchers.Main) { items += ChatItem.Ask(id, question, options.map { ctx.getString(it) }) }
+        if (stopping) f.complete(STOPPED)
         // ⚠ A question answered by [stop] is answered in the chat too: its buttons stayed live, and a tap on Delete or Save
         // first read "→ Delete" with nothing done. ⚠ Posted after the item itself, so it is there to settle.
         return try {
-            f.get().also { said -> scope.launch(Dispatchers.Main) { settle(id, said) } }
+            val place = f.get().takeIf { it in options.indices } ?: options.lastIndex
+            scope.launch(Dispatchers.Main) { settle(id, place) }
+            options[place]
         } finally {
             asks.remove(id)
         }
     }
 
-    private fun settle(id: Int, option: String) {
+    private fun settle(id: Int, place: Int) {
         val i = items.indexOfFirst { it is ChatItem.Ask && it.id == id && it.answer == null }
-        if (i >= 0) items[i] = (items[i] as ChatItem.Ask).copy(answer = option)
+        if (i >= 0) items[i] = (items[i] as ChatItem.Ask).copy(answer = place)
     }
 
-    fun answer(id: Int, option: String) {
-        settle(id, option)
-        asks[id]?.complete(option)
+    /** The button at [place] of question [id] was tapped. */
+    fun answer(id: Int, place: Int) {
+        settle(id, place)
+        asks[id]?.complete(place)
     }
 
     /** ⭐ Stops now: the model's answer is not waited for, a question waiting is answered Cancel, a render cancelled. */
     fun stop() {
         stopping = true
-        asks.values.forEach { it.complete(AgentTools.CANCEL) }
+        asks.values.forEach { it.complete(STOPPED) }
         llm?.let { c -> scope.launch(Dispatchers.IO) { c.abort() } }
         runCatching { host.cancelRun() }
     }
@@ -236,6 +240,7 @@ class AgentSession(
         agent = null
         mode = null
         attached = null
+        draft = ""
         attachments.clear()
         // ⚠ Every file the chat showed, not only what it sent: run pictures and a dropped attachment were kept forever.
         cleanup = scope.launch(Dispatchers.IO) { clearFiles() }
@@ -285,7 +290,8 @@ class AgentSession(
      * offered the old server's models, and a new OpenRouter key the old key's chat-only filter.
      */
     fun loadModels(provider: Provider, baseUrl: String, typedKey: String?) {
-        val wanted = listFor(if (provider == Provider.CUSTOM) baseUrl else provider.baseUrl, typedKey)
+        val url = AgentConfig.addressOf(provider, baseUrl)
+        val wanted = listFor(url, typedKey)
         val running = loading?.takeIf { it.first == provider }?.second
         if (!needsFetch(models.containsKey(provider), loadedFor[provider], running, wanted)) return
         models.remove(provider)
@@ -301,7 +307,6 @@ class AgentSession(
                 runCatching {
                     // ⚠ The stored key only for the provider and address it was saved for ([AgentConfig.keyFor]).
                     val key = typedKey?.takeIf { it.isNotBlank() } ?: AgentConfig.keyFor(ctx, provider, baseUrl)
-                    val url = if (provider == Provider.CUSTOM) baseUrl else provider.baseUrl
                     LlmClient(url, key, "", refusal = { lanRefusal(url) })
                         .models(chatOnly = provider == Provider.OPENROUTER)
                 }
@@ -309,7 +314,7 @@ class AgentSession(
             if (loading !== request) return@launch
             loading = null
             modelsLoading = false
-            r.onSuccess { models[provider] = it; loadedFor[provider] = wanted }.onFailure { modelsError = it.message }
+            r.onSuccess { models[provider] = it; loadedFor[provider] = wanted }.onFailure { modelsError = said(it.message, (it as? LlmError)?.said) }
         }
     }
 
@@ -324,6 +329,9 @@ class AgentSession(
         if ("(HTTP 402)" !in item.text || "image or video output" in item.text) return item
         return ChatItem.Error(ctx.getString(com.abrah.nightmare.R.string.agent_openrouter_credits) + "\n\n" + item.text)
     }
+
+    /** ⭐ [said] in the person's language; [english] where a sentence is somebody else's (a provider's refusal). */
+    private fun said(english: String?, said: Said?): String? = said?.let { ctx.getString(it.text, *it.args) } ?: english
 
     private fun client(): ChatModel {
         if (config.provider == Provider.PHONE) return PhoneChatModel(ctx) { stopping }
@@ -341,6 +349,9 @@ class AgentSession(
     private fun language() = ctx.resources.configuration.locales[0].displayLanguage
 
     companion object {
+        /** No button: the chat's Stop answered. */
+        private const val STOPPED = -1
+
         /**
          * ⚠ Pure: what a model list is fetched for, the address and the key typed (only its hash is kept; "saved" for the
          * stored key, which changes only through a save, and a save clears [loadedFor]).

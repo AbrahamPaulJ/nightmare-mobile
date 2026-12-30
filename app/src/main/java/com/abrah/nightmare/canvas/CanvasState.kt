@@ -2,6 +2,7 @@ package com.abrah.nightmare.canvas
 
 import com.abrah.nightmare.Graph
 import com.abrah.nightmare.NodeType
+import com.abrah.nightmare.unwiredCopy
 
 /** Which of a picked wire's controls a tap landed on. */
 private enum class WireButton { DELETE, CONFIRM, CANCEL }
@@ -811,13 +812,10 @@ data class CanvasState(
             val node = graph.byId[id] ?: continue
             val newId = graph.freeId(id)
             graph = graph.copy(
-                nodes = graph.nodes + node.copy(
-                    id = newId,
-                    // ⚠ The params come with it — a clone of a configured
-                    // sampler that lost its checkpoint would be a new node with
-                    // extra steps.
-                    inputs = emptyMap(),
-                ),
+                // ⚠ The params come with it — a clone of a configured
+                // sampler that lost its checkpoint would be a new node with
+                // extra steps. ⚠ …but not its crop and mask: they lie on a picture the copy does not read.
+                nodes = graph.nodes + node.unwiredCopy(newId),
             )
             positions = positions + (newId to (positions[id]?.let { Pt(it.x + CLONE_OFFSET, it.y + CLONE_OFFSET) }
                 ?: Pt(0f, 0f)))
@@ -876,6 +874,8 @@ data class CanvasState(
                         if (it.id == nodeId) it.copy(
                             params = (it.params + defaults - com.abrah.nightmare.AddObjects.PARAM - com.abrah.nightmare.AddObjects.ORIGINAL - com.abrah.nightmare.AnimaPose.BEFORE)
                                 .filterKeys { k -> !k.startsWith(com.abrah.nightmare.BatchParams.PREFIX) }
+                                // ⭐ The frame goes back, so what it was fitted to goes: a Run fits it anew to a picture that is not here yet.
+                                .filterKeys { k -> k != com.abrah.nightmare.FITTED_TO || "w" !in defaults }
                                 // ⭐ The second picture's crop goes when the first's does; no widget declares it.
                                 .filterKeys { k -> k !in com.abrah.nightmare.SnapRef.CROP2 || com.abrah.nightmare.SdSampler.REF_X in keep },
                         ) else it
@@ -1331,6 +1331,10 @@ data class CanvasState(
         val SAMPLER_CHOICES = setOf(
             "model", "seed", com.abrah.nightmare.SdSampler.LORAS, "width", "height", "aspect",
             com.abrah.nightmare.MaskNode.OPS,
+            // ⚠ The framing with them: the declared 0, 0, 1, 1 pressed the whole photo into the render's shape.
+            "x", "y", "w", "h",
+            // ⚠ …and Allow padding, which says what a frame past the photo means.
+            com.abrah.nightmare.SdSampler.ALLOW_PAD,
         )
 
         /**

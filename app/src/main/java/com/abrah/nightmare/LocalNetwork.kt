@@ -36,10 +36,30 @@ object LocalNetwork {
      * `.local` name, or a bare name ("my-pc"). Not loopback, and not 100.64/10: on a phone that is a tailnet, a VPN.
      */
     fun isLan(url: String): Boolean {
-        val host = runCatching { URI(url.trim()).host }.getOrNull()?.removeSurrounding("[", "]")?.lowercase() ?: return false
-        val literal = ':' in host || host.all { it.isDigit() || it == '.' }
-        if (!literal) return host != "localhost" && (host.endsWith(".local") || '.' !in host)
-        val a = runCatching { InetAddress.getByName(host) }.getOrNull() ?: return false
+        val host = hostOf(url) ?: return false
+        if (!isLiteral(host)) return host != "localhost" && (host.endsWith(".local") || '.' !in host)
+        val a = addressIn(host) ?: return false
         return a.isSiteLocalAddress || a.isLinkLocalAddress || (a.address.size == 16 && (a.address[0].toInt() and 0xFE) == 0xFC)
     }
+
+    /**
+     * ⭐ Whether plain http is fine for [url]'s host: this phone itself, the local network ([isLan]), or a tailnet (100.64/10), which encrypts
+     * by itself. ⚠ Pure, no DNS. ⚠⚠ Any other address in numbers is on the internet: a key sent there over http can be read on the way.
+     */
+    fun isNear(url: String): Boolean {
+        val host = hostOf(url) ?: return false
+        if (host == "localhost" || isLan(url)) return true
+        val a = addressIn(host) ?: return false
+        return a.isLoopbackAddress ||
+            (a.address.size == 4 && a.address[0].toInt() == 100 && (a.address[1].toInt() and 0xC0) == 0x40)
+    }
+
+    private fun hostOf(url: String): String? =
+        runCatching { URI(url.trim()).host }.getOrNull()?.removeSurrounding("[", "]")?.lowercase()?.takeIf { it.isNotEmpty() }
+
+    private fun isLiteral(host: String) = ':' in host || host.all { it.isDigit() || it == '.' }
+
+    /** ⚠ Only a [host] in numbers: a name would be looked up. */
+    private fun addressIn(host: String): InetAddress? =
+        host.takeIf(::isLiteral)?.let { runCatching { InetAddress.getByName(it) }.getOrNull() }
 }

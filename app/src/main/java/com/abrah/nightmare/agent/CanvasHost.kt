@@ -27,8 +27,11 @@ interface CanvasHost {
     fun rendering(): Boolean
     /** ⚠ Asks nothing: the agent asked the person first ([AgentTools] `new_flow`). Refused while [rendering]. */
     fun replace(w: Workflow, recipeId: String?)
-    /** A transform on the LIVE canvas (`HarnessViewModel.editCanvas`'s rule). */
-    fun edit(change: (CanvasState) -> CanvasState)
+    /**
+     * A transform on the LIVE canvas (`HarnessViewModel.editCanvas`'s rule). [placed]: the image nodes it gave a new picture,
+     * [own]: what it set on a node itself (`HarnessViewModel.editFitted`).
+     */
+    fun edit(placed: Set<String> = emptySet(), own: (String) -> Set<String> = { emptySet() }, change: (CanvasState) -> CanvasState)
     /** Saves under [name], or the flow's own name, or the name the save dialog would offer. Returns it. */
     fun save(name: String?): String
     /** ⭐ Presses Run and waits. Null = started and finished; else why it did not start. */
@@ -37,6 +40,10 @@ interface CanvasHost {
     fun cancelRun()
     /** What the last Run left: its error (null = none), the run log, and each output node's picture. */
     fun lastRun(): Triple<String?, List<String>, Map<String, Bitmap>>
+    /** ⭐ The clip or song each Output holds, by its id: its picture is only the still. */
+    fun clips(): Map<String, String>
+    /** ⭐ The seed behind the picture each Output shows, by its id: of the sampler the "seed" shortcut is written on ([com.abrah.nightmare.api.shortcutTypes]). */
+    fun seeds(): Map<String, Long>
     fun loras(): List<String>
     /** Downloads [version] and waits; null = done, else why not. */
     fun downloadLora(label: String, version: LoraSources.Version): String?
@@ -70,7 +77,8 @@ class VmCanvasHost(
         check(!vm.renderingNow) { AgentTools.RENDERING }
         vm.openForAgent(w, recipeId)
     }
-    override fun edit(change: (CanvasState) -> CanvasState) = main { vm.editCanvas(change) }
+    override fun edit(placed: Set<String>, own: (String) -> Set<String>, change: (CanvasState) -> CanvasState) =
+        main { vm.notByHand { vm.editFitted(placed, own, change) } }
 
     override fun save(name: String?): String = main {
         val asked = name?.trim()?.takeIf { it.isNotEmpty() }
@@ -96,7 +104,10 @@ class VmCanvasHost(
             // the run before was handed over as this one's. ⚠ The run's own word first: a popup still open from the run
             // before is the same object for the segmenter, the parser and the engine.
             return main { vm.runAskedFor ?: vm.missingModel?.takeIf { it !== asked } }
-                ?.let { "${it.label} is not installed. The app is asking the person to download it" }
+                ?.let {
+                    if (it is HarnessViewModel.MissingModel.Checkpoint && it.here) "${it.wantedLabel} is not on this phone. The app is asking the person whether to use ${it.label} for this flow"
+                    else "${it.label} is not installed. The app is asking the person to download it"
+                }
         } finally {
             vm.agentRunning = false
         }
@@ -125,6 +136,14 @@ class VmCanvasHost(
             .mapNotNull { n -> vm.canvas.previews[n.id]?.first?.let { id -> vm.imageOf(id)?.let { n.id to it } } }
             .toMap()
         Triple(vm.runError, vm.history.nodeLines(), pictures)
+    }
+
+    override fun clips() = main { vm.canvas.videos }
+
+    override fun seeds() = main {
+        val among = com.abrah.nightmare.api.shortcutTypes(vm.canvas.workflow.graph)
+        vm.canvas.workflow.graph.nodes.filter { it.type == com.abrah.nightmare.MediaOutputNode.name }
+            .mapNotNull { n -> vm.seedShownOn(n.id, among)?.toLongOrNull()?.let { n.id to it } }.toMap()
     }
 
     override fun loras() = main { vm.loraRows.map { it.name } }

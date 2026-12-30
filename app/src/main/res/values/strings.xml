@@ -28,14 +28,10 @@
     <string name="add_node">+ Node</string>
 
     <!-- The run log. -->
-    <string name="log_done">done</string>
     <string name="log_seed_locked">seed: %1$s</string>
     <string name="log_seed_random">seed: random</string>
     <string name="log_seeds_summary">seeds: %1$d locked · %2$d random</string>
     <string name="log_seeds_title">Seeds</string>
-    <string name="cd_copy_log">Copy the run log</string>
-    <string name="cd_share_run_report">Share a report of this run</string>
-    <string name="cd_hide_log">Hide the run log</string>
     <string name="cd_lock_seed">Lock the last seed, so every Run makes the same picture</string>
     <string name="cd_unlock_seed">Release the seed, so every Run makes a new picture</string>
 
@@ -119,6 +115,7 @@
     <string name="stop_run_confirm">Stop</string>
     <string name="stop_run_keep">Keep running</string>
     <string name="importing_model">Importing %1$s…</string>
+    <string name="chip_checking">Checking what this phone can run</string>
     <string name="import_packed_unnamed">This file packs its weights two to a byte, which the engine cannot read. Import a GGUF or fp8 version instead.</string>
     <string name="importing_working">reading the archive</string>
     <!-- The output shape controls on the model in use. -->
@@ -176,7 +173,7 @@
     <string name="lora_experimental">A LoRA on this model can make a render noticeably slower.</string>
     <string name="loras_body">A style or character as a small adapter file, applied on top of a checkpoint. Put them in folders with the ⋮. Pick one on a sampler node’s LoRAs knob.</string>
     <string name="embeddings_title">Embeddings</string>
-    <string name="embeddings_body">A trained concept as a file, not a checkpoint: a .safetensors from Civitai or similar. Name it in a prompt to use it.</string>
+    <string name="embeddings_body">A trained concept as a file, not a checkpoint: a .safetensors from Civitai or similar. Write its name between commas. SD 1.5 and SDXL only.</string>
     <!-- Download source (mirror). Added 2026-09-20: huggingface.co is
          unreachable from mainland China, as upstream local-dream long knew. -->
     <string name="download_source">Download source</string>
@@ -443,6 +440,7 @@
     <string name="lb_added">Added</string>
     <string name="lb_searching">Searching…</string>
     <string name="lb_no_results">No LoRAs found. Try other words, or the other site.</string>
+    <string name="lb_no_results_checkpoints">No checkpoints found. Try other words.</string>
     <string name="lb_load_more">Load more</string>
     <string name="lb_open_page">Open page</string>
     <string name="lb_trigger">Trigger: %1$s</string>
@@ -452,11 +450,15 @@
     <string name="lb_early_access">Early access. Not downloadable yet</string>
     <string name="lb_early_access_until">Early access until %1$s</string>
     <string name="lb_err_region">CivitAI search is not available in your region. Paste a CivitAI model link, use Hugging Face, or use a VPN.</string>
+    <string name="lb_err_region_checkpoints">CivitAI search is not available in your region. Paste a CivitAI model link, or use a VPN.</string>
     <string name="lb_err_key">This LoRA needs your CivitAI API key.</string>
+    <string name="lb_err_key_checkpoint">This checkpoint needs your CivitAI API key.</string>
     <string name="lb_err_bad_key">CivitAI refused the API key. Check it below or in Settings → Models → CivitAI.</string>
     <string name="lb_err_network">Could not reach the site: %1$s</string>
     <string name="lb_err_gated">This Hugging Face repo is gated: the app downloads only open repos.</string>
     <string name="lb_err_other_family">This LoRA is made for %1$s.</string>
+    <string name="lb_err_other_family_checkpoint">This checkpoint is made for %1$s.</string>
+    <string name="lb_checkpoint_convert">SD 1.5 and SDXL checkpoints need converting on a PC first.</string>
     <string name="lb_key_banner">Most downloads need your free CivitAI key.</string>
     <string name="lb_key_link_checkpoints">Some checkpoints need a CivitAI key: add it in Settings</string>
     <string name="lb_key_label">CivitAI API key</string>
@@ -766,6 +768,8 @@
     <string name="results_import">Import pictures</string>
     <string name="results_imported">Imported %1$d of %2$d. Pictures with no Nightmare, ComfyUI or A1111 info were skipped.</string>
     <string name="flows_import_png_none">This picture has no Nightmare flow inside. Only pictures saved with \"Write how it was made\" on carry one.</string>
+    <string name="flows_import_not_a_flow">This is not a Nightmare flow. From ComfyUI, import a PNG picture it saved: its prompt and settings are read.</string>
+    <string name="flows_imported_rendering">Imported as %1$s. Open it when the render is done.</string>
     <string name="import_too_large_for_adapter">At %1$d MB this is too large to be a LoRA or embedding; import checkpoints in Models.</string>
     <string name="flows_import_png_foreign">Read from a %1$s picture: %2$s. It was made with %3$s; this flow uses the model selected here.</string>
     <string name="import_read_prompt">the prompt</string>
@@ -877,10 +881,12 @@
     <string name="model_needed_title">This flow needs a model</string>
     <string name="model_downloaded">Downloaded.</string>
     <string name="model_downloaded_run">Downloaded. Run the flow now?</string>
-    <string name="model_substitute_body">"%1$s" is not on this phone and has no download. It was imported somewhere else. Download %2$s (%3$s) and use it for this flow instead?</string>
+    <string name="model_substitute_body">\"%1$s\" is not on this phone and has no download. Download %2$s (%3$s) and use it for this flow instead?</string>
+    <string name="model_use_here_body">\"%1$s\" is not on this phone. Use %2$s for this flow?</string>
     <string name="model_not_here">%1$s is not on this phone and has no download. Import it, or choose another model</string>
     <string name="model_segment_needed">%1$s is not installed. This flow\'s Segment model node needs it. Download it (%2$s)?</string>
     <string name="model_not_installed">%1$s is not installed. Download it (%2$s)?</string>
+    <string name="model_download_unfinished">The download of %1$s is not finished. Go on (%2$s left)?</string>
     <string name="knob_needs_title">%1$s needs a download</string>
     <string name="knob_needs_body">%1$s uses %2$s, which is not on this phone yet. Download it now (%3$s)?</string>
     <string name="model_download_progress">%1$s of %2$s · %3$s</string>
@@ -1423,6 +1429,26 @@
     <string name="agent_base_url">Address (OpenAI-compatible, ending in /v1)</string>
     <string name="agent_openrouter_credits">OpenRouter: this key has run out of credits for this model. Add credits at openrouter.ai/settings/credits, or pick a free model (its name ends in :free).</string>
     <string name="agent_not_ready">The chat is not set up yet: add your API key and a model in ⚙ (Chat setup).</string>
+    <string name="llm_slow">reached %1$s, but no answer came in %2$d min. Try a smaller model</string>
+    <string name="agent_ask_replace">A saved flow “%1$s” already exists. Replace it with the flow on the canvas?</string>
+    <string name="agent_ask_unsaved_named">“%1$s” has unsaved changes. Save it before opening “%2$s”?</string>
+    <string name="agent_ask_unsaved">The flow on the canvas has unsaved changes. Save it before opening “%1$s”?</string>
+    <string name="agent_ask_download">Download “%1$s” (%2$d MB) onto the phone?</string>
+    <string name="agent_ask_delete_lora">Delete the LoRA “%1$s” from the phone?</string>
+    <string name="agent_save_first">Save first</string>
+    <string name="agent_discard">Discard</string>
+    <string name="agent_replace">Replace</string>
+    <string name="agent_no_describe">no describe models installed</string>
+    <string name="agent_empty_answer">the model sent an empty answer. Send your message again, or choose another model in the setup</string>
+    <string name="agent_out_of_steps">stopped after %1$d steps. Say \"go on\" to let it continue</string>
+    <string name="llm_no_answer">the provider sent no answer: %1$s</string>
+    <string name="llm_no_message">the provider\'s answer has no message</string>
+    <string name="llm_not_api">the address did not answer as an OpenAI-compatible API: %1$s</string>
+    <string name="llm_bad_key">the API key has a character no key has (a line break or …). Copy the whole key again from the provider\'s page</string>
+    <string name="llm_bad_address">bad provider address: %1$s</string>
+    <string name="llm_redirect">the address redirects to %1$s: use that address</string>
+    <string name="llm_http">HTTP %1$d from the address</string>
+    <string name="llm_unreachable">could not reach %1$s: %2$s</string>
     <string name="agent_key">API key</string>
     <string name="agent_key_saved">saved. Leave empty to keep it</string>
     <string name="agent_get_key">Get a key from %1$s</string>
@@ -1435,6 +1461,13 @@
     <string name="agent_models_loading">Loading the provider’s models…</string>
     <string name="agent_models_none">No model matches. The name you typed is used as it is</string>
     <string name="view_nodes">Default</string>
+    <string name="zoom_fit">Fit more on the screen</string>
+    <string name="zoom_pinch">Pinch to fit more</string>
+    <string name="zoom_normal">Normal</string>
+    <string name="zoom_columns">Two columns</string>
+    <string name="node_card_open">open</string>
+    <string name="zoom_smaller">Smaller</string>
+    <string name="zoom_larger">Larger</string>
     <string name="view_graph">Advanced</string>
     <string name="view_ask_title">How do you want to work?</string>
     <string name="view_ask_body">Default shows one step at a time: prompt, then the picture settings, then the result. It is the easy way in. Advanced shows the whole flow as connected boxes, for building your own. You can switch at the top at any time, and change this in Settings.</string>
@@ -1451,6 +1484,7 @@
     <string name="views_keep_edits_hint">Opening another model or flow keeps the edits you made to the one you leave, and they come back when you open it again. Off: each opens fresh. A saved flow always opens as you saved it.</string>
     <string name="agent_clear_chat">Clear chat</string>
     <string name="agent_attach">Attach a picture</string>
+    <string name="agent_open_clip">Open to play</string>
     <string name="agent_detach">Remove the picture</string>
     <string name="agent_profiles">Saved setups</string>
     <string name="agent_profile_delete">Forget %1$s</string>
@@ -1521,6 +1555,7 @@
     <string name="swap_flow">Swap flow</string>
     <string name="swap_flow_note">Your prompt and settings come with you, and your picture where the flow takes one.</string>
     <string name="swap_flow_drops">Not carried over: %1$s. This cannot be undone.</string>
+    <string name="flow_kept_as">Your edits are kept as a flow of their own: \"%1$s\"</string>
     <string name="swap_flow_current">open now</string>
     <string name="remove_input">Remove input</string>
     <string name="remove_input_title">Back to text to image?</string>
@@ -1604,10 +1639,6 @@
     <string name="tag_import">Import CSV</string>
     <string name="tag_replace">Replace</string>
     <string name="tag_delete_body">Suggestions from it stop until you install one again.</string>
-    <string name="cd_open_log">Show the log</string>
-    <string name="cd_fold_log">Fold the log</string>
-    <string name="cd_open_bar">Show the whole bar</string>
-    <string name="cd_fold_bar">Fold the bar</string>
     <string name="wan_fun_about">Motion transfer: your picture moving like a video you choose (its pose). Uses Wan 2.2 Turbo\'s text encoder and decoder when Turbo is installed (about 3.7 GB, otherwise 7.4 GB).</string>
     <string name="video_model">Model</string>
     <string name="video_model_wan">Wan 2.2 Turbo</string>
@@ -1929,8 +1960,6 @@
     <string name="layout_tab">Layout</string>
     <string name="layout_none">Draw boxes to say what goes where</string>
     <string name="layout_count">Boxes: %1$d</string>
-    <string name="bar_htp">HTP: %1$s</string>
-    <string name="bar_htp_none">N/A</string>
     <string name="layout_note">Draw a box for each thing in the picture and say what it is. The prompt describes the whole picture. Drag on an empty part to draw a box, drag a box to move it, drag a corner dot to resize it. Edges snap to the picture\'s middle and to the other boxes.</string>
     <string name="layout_note_inpaint">Draw a box where each new thing goes and say what it is. Every box is repainted, as if you had painted it in the mask, so a box alone is enough. The prompt describes the whole edited picture. For a clean edit keep Denoise at 1.</string>
     <string name="layout_object">Object</string>
@@ -2062,7 +2091,7 @@
     <string name="mrj_no_fit">Not built for this phone\'s chip.</string>
     <string name="music_yue_about">YuE2 3B (M-A-P, weights CC BY-NC 4.0) for Music: a different model with its own voice and style, from yue2.cpp. It writes a score first (the Planner switch), then the sound. Choose it with the Music node\'s Model.</string>
     <string name="music_preview_ready">%1$s of the song is ready to hear</string>
-    <string name="music_preview_done">The song is finished: it is in Results</string>
+    <string name="music_preview_done">The song is finished</string>
     <string name="music_preview_listen">Listen</string>
     <string name="music_preview_stop">Stop</string>
     <string name="hint_music_loras">LoRAs for the music model: ACE-Step 1.5 takes one, made for the 2B (not XL); YuE2 takes several. Add a .safetensors file.</string>

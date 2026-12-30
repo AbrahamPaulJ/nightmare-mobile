@@ -43,33 +43,38 @@ class ErrorDetailsTest {
         rule.onNodeWithText("Copy").assertIsDisplayed()
     }
 
-    /** ⭐ The run log's share: a good run is a Full log asked for with no error, a failed one Error details with its error. */
+    /** ⭐ A tap on the bar's status: a good run is a Full log asked for with no error, a failed one Error details with that run's own log. */
     @Test
     fun aFinishedRunIsAFullLogAndAFailedOneAnError() {
         val asked = mutableListOf<String?>()
         val bad = androidx.compose.runtime.mutableStateOf(false)
+        val kept = androidx.compose.runtime.mutableStateOf<String?>("THE FAILED RUN")
         rule.setContent {
             CompositionLocalProvider(LocalErrorReport provides { m -> asked += m; "BODY" }) {
-                com.abrah.nightmare.canvas.RunLogPanel(
-                    com.abrah.nightmare.canvas.RunLogState(
-                        lines = listOf(com.abrah.nightmare.canvas.RunLine("generate", "failed", bad.value)), totalMs = 5,
-                    ),
+                com.abrah.nightmare.canvas.TestBar(
+                    emptyList(), error = "generate: failed".takeIf { bad.value }, failedLog = { kept.value },
+                    status = if (bad.value) com.abrah.nightmare.canvas.RunStatus(com.abrah.nightmare.canvas.RunStatus.Kind.FAILED, "Failed", "Failed")
+                    else com.abrah.nightmare.canvas.RunStatus(com.abrah.nightmare.canvas.RunStatus.Kind.FINISHED, "Done in 5 s", "Done in 5 s"),
                 )
             }
         }
-        rule.onNodeWithContentDescription("Share a report of this run").performClick()
+        rule.onNodeWithText("Done in 5 s").performClick()
         rule.onNodeWithText("Full log").assertIsDisplayed()
         rule.onNodeWithText("Error details").assertDoesNotExist()
         rule.onNodeWithText("Share").performClick()
         assertEquals("nightmare-log", shared())
-        rule.onNodeWithContentDescription("Share a report of this run").performClick()
-        rule.onNodeWithText("Close").performClick()
         bad.value = true
-        rule.onNodeWithContentDescription("Share a report of this run").performClick()
+        rule.onNodeWithText("Failed").performClick()
         rule.onNodeWithText("Error details").assertIsDisplayed()
+        rule.onNodeWithText("THE FAILED RUN").assertIsDisplayed()
         rule.onNodeWithText("Share").performClick()
         assertEquals("nightmare-error", shared())
-        assertEquals(listOf(null, null, "generate: failed"), asked)
+        assertEquals(listOf<String?>(null), asked)
+        // ⚠ Nothing kept: the report from memory.
+        kept.value = null
+        rule.onNodeWithText("Failed").performClick()
+        rule.onNodeWithText("BODY").assertIsDisplayed()
+        assertEquals(listOf(null, "generate: failed"), asked)
     }
 
     /** The kind in the name of the file the tap wrote ([com.abrah.nightmare.Share.report]). */

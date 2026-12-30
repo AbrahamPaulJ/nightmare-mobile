@@ -20,7 +20,7 @@ import org.json.JSONObject
  * | `GET /results/<run>/<file>` | a result picture or clip |
  * | `POST /cancel` | stops the API's render |
  * | `POST /describe` | [DescribeRequest]: a question about a picture, answered by the vision model (also `/vlm`) |
- * | `/sdapi/v1/…` | Automatic1111's txt2img, sd-models, options, samplers, schedulers, progress ([A1111]) |
+ * | `/sdapi/v1/…` | Automatic1111's txt2img, sd-models, options, samplers, schedulers, progress, interrupt ([A1111]) |
  *
  * ⚠ The HTTP shell only: every command is [ApiCore]'s, which the in-app agent calls too.
  * ⚠ Its own [HarnessOps] (and so its own picture store); the backend process is shared.

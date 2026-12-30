@@ -78,6 +78,42 @@ class SavedFlowNameAfterRestartTest {
         assertEquals(name, nameAfterAColdStart { promptOf(it) == "a harbour at dawn" })
     }
 
+    /** ⭐ A ComfyUI workflow says what to import instead, and nothing is saved from it. */
+    @Test
+    fun aComfyUiWorkflowSaysWhatToImport() {
+        val uri = Uri.parse("content://picked/comfy.json")
+        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { """{"nodes": [{"id": 3, "type": "KSampler"}], "version": 0.4}""".byteInputStream() }
+        val vm = HarnessViewModel(app)
+        try {
+            val before = vm.savedWorkflows
+            vm.importWorkflow(uri)
+            until("the refusal") { vm.workflowError != null }
+            assertEquals(app.getString(R.string.flows_import_not_a_flow), vm.workflowError)
+            assertEquals(before, vm.savedWorkflows)
+        } finally { vm.viewModelScope.cancel() }
+    }
+
+    /** ⭐ A flow imported during a render is in the list and says so; it said "not opened. Still rendering", and was there all the same. */
+    @Test
+    fun anImportDuringARenderSaysItIsSaved() {
+        val uri = Uri.parse("content://picked/quay.json")
+        val json = RECIPES.first { it.id == "txt2img" }.build().toJson(NODE_TYPES)
+        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { json.byteInputStream() }
+        val vm = HarnessViewModel(app)
+        try {
+            vm.openRecipe(RECIPES.first { it.id == "img2img" })
+            val open = vm.canvas.workflow
+            vm.runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = 1L)
+            val before = vm.savedWorkflows.map { it.name }.toSet()
+            vm.importWorkflow(uri)
+            until("the import") { vm.savedWorkflows.size > before.size }
+            val name = vm.savedWorkflows.map { it.name }.first { it !in before }
+            until("the word") { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == app.getString(R.string.flows_imported_rendering, name) }
+            assertEquals("no refusal beside it", null, vm.workflowError)
+            assertEquals("the flow that renders stays", open, vm.canvas.workflow)
+        } finally { vm.viewModelScope.cancel() }
+    }
+
     /** ⭐ …and a starter flow comes back with today's anime negative, a saved one as it was saved: it must give its picture again. */
     @Test
     fun onlyAStarterFlowComesBackWithTodaysAnimeNegative() {
@@ -97,6 +133,25 @@ class SavedFlowNameAfterRestartTest {
             nameAfterAColdStart { c -> (promptOf(c) == words).also { if (it) back = c.workflow.graph.byId[id]?.params?.get("negative") } }
             assertEquals("saved $saved", if (saved) old else ModelCatalog.NEG_ANIME, back)
         }
+    }
+
+    /** ⭐ A starter flow knows which one it is after the app was closed: Swap flow marks it, and Save suggests its name. */
+    @Test
+    fun aStarterFlowKnowsWhichOneItIsAfterAColdStart() {
+        val vm = HarnessViewModel(app)
+        try {
+            vm.openRecipe(RECIPES.first { it.id == "img2img" })
+            val id = vm.canvas.workflow.graph.nodes.first { it.type == "core.prompt" }.id
+            vm.editCanvas { s -> s.setParams(id, mapOf("prompt" to "a harbour at dusk")) }
+            assertEquals("img2img", vm.openedRecipeId)
+            vm.flushAutosave()
+        } finally { vm.viewModelScope.cancel() }
+        val again = HarnessViewModel(app)
+        try {
+            again.restoreWorkflow()
+            until("the canvas is back") { promptOf(again.canvas) == "a harbour at dusk" }
+            assertEquals("img2img", again.openedRecipeId)
+        } finally { again.viewModelScope.cancel() }
     }
 
     @Test

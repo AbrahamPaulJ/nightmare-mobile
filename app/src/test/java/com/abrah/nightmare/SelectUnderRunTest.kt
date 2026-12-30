@@ -50,6 +50,21 @@ class SelectUnderRunTest {
         assertEquals(other.id, sampler().params["model"])
     }
 
+    /** ⭐ Nodes chosen in Advanced: their row stands in Run's place, so it ends with the view. A look at Models keeps them. */
+    @Test
+    fun choosingNodesEndsWhenAdvancedIsLeft() {
+        vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+        for (to in listOf(MainView.NODES, MainView.AGENT)) {
+            vm.showView(MainView.GRAPH)
+            vm.editCanvas { it.selectAll() }
+            vm.showView(MainView.GRAPH)
+            assertEquals(true, vm.canvas.multiSelect)
+            vm.showView(to)
+            assertEquals("$to", false, vm.canvas.multiSelect)
+            assertEquals("$to", emptySet<String>(), vm.canvas.selection)
+        }
+    }
+
     /** ⭐ The selection lands a moment after the run ends: it must not take the run's lines and time with it. */
     @Test
     fun theFinishedRunsLogOutlivesTheSelectionThatWaitedForIt() {

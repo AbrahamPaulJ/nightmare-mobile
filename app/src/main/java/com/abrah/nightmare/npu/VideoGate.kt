@@ -6,8 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * ⭐⭐ Can this phone run video at all — asked ONCE, at first launch, and
- * remembered. The user's call, 2026-09-17: *hide it everywhere* on a phone that
+ * ⭐⭐ Can this phone run video at all — asked ONCE, as soon as the NPU runtime is
+ * on the phone, and remembered. The user's call, 2026-09-17: *hide it everywhere* on a phone that
  * cannot — no Video node in Add node, no video flows, no Video tab in Models.
  *
  * ⚠ The answer is the CANARY's ([NpuCanary]), a real 58 KB context binary run
@@ -18,7 +18,7 @@ import androidx.compose.runtime.setValue
  * THIS process at launch; if that kills the app, a probe run again next launch
  * kills it again, forever. So "probing" is written BEFORE it runs and replaced
  * after — a launch that finds "probing" left behind knows the last one died in
- * the probe and records "no" without running it again.
+ * the probe. It asks once more ([RETRIED]), and a second death is recorded as "no".
  *
  * ⚠ Keyed by `versionCode`, so an app update that fixes the runtime gets to ask
  * again. A phone's chip does not change; the code judging it does.
@@ -56,10 +56,6 @@ object VideoGate {
     private fun key(versionCode: Int) = "video_gate_$versionCode"
     private const val RETRIED = "video_probe_again_"
 
-    /** ⭐ Pure: an EARLIER version's probe passed on this phone, so its runtime is known to load here. */
-    private fun passedBefore(prefs: android.content.SharedPreferences, versionCode: Int): Boolean =
-        prefs.all.any { (k, v) -> k.startsWith("video_gate_") && k != key(versionCode) && v == "yes" }
-
     fun load(context: Context, versionCode: Int) {
         floorNo = runCatching { belowFloor(com.abrah.nightmare.DeviceProbe.caps()) }.getOrDefault(false)
         val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -68,9 +64,9 @@ object VideoGate {
             "no" -> false
             PROBING -> {
                 // The last launch died inside the probe — see the class note.
-                // ⚠ Audit A12-6: or was only swiped away in the seconds after an update, and Neodragon was gone until
-                // the next one. A phone that passed before is asked once more; a second death is the "no".
-                if (passedBefore(prefs, versionCode) && !prefs.getBoolean(RETRIED + versionCode, false)) {
+                // ⚠ Audit A12-6: or was only closed in those seconds (an Exit at the end of the first model's download), and
+                // Neodragon was gone until the next update. So every phone is asked once more; a second death is the "no".
+                if (!prefs.getBoolean(RETRIED + versionCode, false)) {
                     prefs.edit().putBoolean(RETRIED + versionCode, true).commit()
                     null
                 } else {
@@ -86,12 +82,17 @@ object VideoGate {
      * Run the canary if this version has no answer. ⚠ Blocking, seconds — off
      * the main thread. ⚠ Synchronized: launch and the Models screen both ask, and two
      * canaries in-process at once is the crash the gate exists to avoid.
+     *
+     * ⚠⚠ Nothing is asked, and nothing written, while the NPU runtime is not here ([runtimeHere]): the canary would FETCH it. The first
+     * start of a fresh install downloaded 36 MB, or 204 MB on a chip the table does not know, with no word, and the first model's
+     * bar stood still until that was done. The answer stays "not known", which shows video; the caller asks again after an install.
      */
     @Synchronized
-    fun probeIfNeeded(context: Context, versionCode: Int, runner: () -> NpuCanary.Result?) {
+    fun probeIfNeeded(context: Context, versionCode: Int, runtimeHere: () -> Boolean, runner: () -> NpuCanary.Result?) {
         if (supported != null) return
         // ⭐ No canary on a chip known to be below the floor: QNN would load into this process for a known answer.
         if (floorNo) { supported = false; return }
+        if (!runtimeHere()) return
         val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         prefs.edit().putString(key(versionCode), PROBING).commit()
         val ok = runner()?.canDownload ?: true

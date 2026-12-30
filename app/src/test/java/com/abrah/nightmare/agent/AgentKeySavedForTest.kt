@@ -49,6 +49,26 @@ class AgentKeySavedForTest {
         assertFalse(config.keySavedFor(Provider.CUSTOM, "http://10.0.0.6:1234/v1"))
     }
 
+    /** ⭐ An address saved without its "http://" is completed, and its key stays its key; never another host's. */
+    @Test
+    fun aKeyStaysWithItsAddressWhenThatIsCompleted() {
+        for (keyFor in listOf("CUSTOM|192.168.7.10:8080/v1", null)) {
+            clean()
+            stored(Provider.CUSTOM, "192.168.7.10:8080/v1", keyFor)
+            val config = AgentConfig.load(ctx)
+            assertTrue("$keyFor", config.keySavedFor(Provider.CUSTOM, "http://192.168.7.10:8080/v1"))
+            assertTrue("$keyFor", config.keySavedFor(Provider.CUSTOM, "192.168.7.10:8080/v1"))
+            assertFalse("$keyFor", config.keySavedFor(Provider.CUSTOM, "https://192.168.7.10:8080/v1"))
+            assertFalse("$keyFor", config.keySavedFor(Provider.CUSTOM, "192.168.7.20:8080/v1"))
+            assertFalse("$keyFor", config.keySavedFor(Provider.OPENROUTER, Provider.OPENROUTER.baseUrl))
+            // Saving the setup again with the key box empty keeps the key.
+            AgentConfig.save(ctx, Provider.CUSTOM, "http://192.168.7.10:8080/v1", "m", null, "")
+            assertTrue("$keyFor", AgentConfig.load(ctx).hasKey)
+            AgentConfig.save(ctx, Provider.CUSTOM, "http://192.168.7.20:8080/v1", "m", null, "")
+            assertFalse("$keyFor", AgentConfig.load(ctx).hasKey)
+        }
+    }
+
     @Test
     fun aCloudKeyBoundElsewhereDoesNotLetSaveThrough() {
         // A key bound to another OpenRouter address: Save with the box empty would delete it.

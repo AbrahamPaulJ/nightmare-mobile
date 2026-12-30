@@ -29,7 +29,7 @@ import java.io.File
  *   comma), plus BOS and EOS.
  *
  * ⚠ What it does not count, stated rather than hidden: textual-inversion
- * embeddings (this app installs none), and the video path's hidden
+ * embeddings (one costs as many places as it has vectors), and the video path's hidden
  * `prompt_modifier` suffix.
  */
 object PromptTokens {
@@ -204,6 +204,10 @@ object PromptTokens {
         }
         return Count(used, budget.max)
     }
+
+    /** ⭐ The count of a "prompt" box: with the model's fixed prompt in front ([PromptPrefix]), as the engine gets it. Another box's is its own. */
+    fun countBox(name: String, raw: String, budget: Budget?, prefix: String): Count? =
+        count(if (name == "prompt") PromptPrefix.join(prefix, raw) else raw, budget)
 
     /** ⚠ The ports text travels on: a picture or a clip wired into a sampler says nothing about its maker's words. */
     private val TEXT_PORTS = setOf("prompt", "cond")

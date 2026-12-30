@@ -25,11 +25,7 @@ import com.abrah.nightmare.ui.ModeContent
 import com.abrah.nightmare.ui.ModelRow
 import com.abrah.nightmare.ui.ModelsScreen
 import com.abrah.nightmare.ui.NightmareTheme
-import com.abrah.nightmare.ui.PANEL_PAD
-import com.abrah.nightmare.ui.PanelCard
 import com.abrah.nightmare.ui.Radius
-import com.abrah.nightmare.ui.SCREEN_GUTTER
-import com.abrah.nightmare.ui.StepMode
 import com.abrah.nightmare.ui.StudioOutlinedButton
 import com.abrah.nightmare.drawGolden
 import org.junit.After
@@ -64,17 +60,15 @@ class StepModesScreenshotTest {
 
     private fun bar(name: String, dark: Boolean = true) = drawGolden(filePath = goldenPath(this, name)) {
         NightmareTheme(darkTheme = dark) { Surface {
-            Column(Modifier.padding(SCREEN_GUTTER), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val random = SeedState(null, nodeId = "a"); val locked = random.copy(value = "1312268168")
-                val ram = "RAM 2.8 / 11.6 GB free · CPU 40° GPU 40° NPU 38° · Battery 31°"
-                val card = RunCards(S25_CAPS, four, "NPU INT8", modes = modes(), modesOf = "MOSS-Image SFT")
+                val card = RunCards(four, "NPU INT8", modes = modes(), modesOf = "MOSS-Image SFT")
                 val six = card.copy(spec = sft); val full = card.copy(spec = ModelCatalog.byId(MossModes.FULL)!!); val fast = card.copy(spec = ModelCatalog.byId(MossModes.FAST)!!)
-                for ((seed, cards, r) in listOf(
-                    Triple(random, card, null), Triple(locked, card, null), Triple(random, card, ram),
-                    Triple(locked, six, null), Triple(random, six, ram), Triple(locked, full, null), Triple(locked, fast, null),
+                for ((seed, cards) in listOf(
+                    random to card, locked to card, locked to six, locked to full, locked to fast,
                     // A model with one way to run: as before.
-                    Triple(random, RunCards(S25_CAPS, ModelCatalog.byId("z_image_turbo"), "NPU INT8"), null),
-                )) PanelCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(PANEL_PAD)) { SeedChipRow(listOf(seed), {}, emptyList(), {}, r, cards) } }
+                    random to RunCards(ModelCatalog.byId("z_image_turbo"), "NPU INT8"),
+                )) TestBar(listOf(seed), cards)
             }
         } }
     }

@@ -20,6 +20,10 @@ class LoraLibraryTest {
     fun elseFromTheTensorNames() {
         assertEquals(Base.SDXL, LoraLibrary.classify("""{"lora_te2_text_model_encoder":1,"lora_unet_input_blocks_4_1":2}"""))
         assertEquals(Base.SD15, LoraLibrary.classify("""{"lora_te_text_model":1,"lora_unet_down_blocks_0_attentions_0":2}"""))
+        // Trained with diffusers, no text encoder: SDXL and SD 1.5 name their blocks alike.
+        assertEquals(Base.SDXL, LoraLibrary.classify("""{"unet.down_blocks.2.attentions.0.transformer_blocks.0.attn1.to_k.lora_A.weight":1,"unet.down_blocks.2.attentions.0.transformer_blocks.1.attn1.to_k.lora_A.weight":2}"""))
+        assertEquals(Base.SDXL, LoraLibrary.classify("""{"lora_unet_mid_block_attentions_0_transformer_blocks_9_attn1_to_k.alpha":1}"""))
+        assertEquals(Base.SD15, LoraLibrary.classify("""{"unet.down_blocks.2.attentions.1.transformer_blocks.0.attn1.to_k.lora_A.weight":1,"unet.up_blocks.1.attentions.2.transformer_blocks.0.attn2.to_v.lora_B.weight":2}"""))
         assertEquals(Base.FLUX, LoraLibrary.classify("""{"transformer.single_transformer_blocks.0.attn":1}"""))
         assertEquals(Base.ZIMAGE, LoraLibrary.classify("""{"diffusion_model.noise_refiner.0":1}"""))
         assertEquals(Base.QWEN, LoraLibrary.classify("""{"transformer_blocks.0.img_mlp.net":1}"""))

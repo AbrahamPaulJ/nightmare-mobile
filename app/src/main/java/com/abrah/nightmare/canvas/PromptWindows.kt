@@ -346,7 +346,7 @@ private fun BorderIcon(icon: ImageVector, hint: String, accent: Boolean = false,
         shape = CircleShape,
         modifier = Modifier.padding(end = 8.dp).offset(y = (-8).dp),
     ) {
-        HintIconButton(onClick = onClick, hint = hint, modifier = Modifier.size(32.dp)) {
+        HintIconButton(onClick = onClick, hint = hint, modifier = Modifier.size(com.abrah.nightmare.ui.notUnder(32.dp, 32.dp))) {
             Icon(
                 icon,
                 contentDescription = null,

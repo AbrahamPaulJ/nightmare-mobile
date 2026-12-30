@@ -49,7 +49,6 @@ class NarrowPhoneTest {
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 CanvasScreen(
-                    version = "1.6.013",
                     state = CanvasState(defaultWorkflow()).withView(null),
                     types = NODE_TYPES,
                     status = emptyMap(),
@@ -59,7 +58,7 @@ class NarrowPhoneTest {
                     backendUp = true,
                     flowName = "unsaved flow",
                     flowDirty = true,
-                    ram = "RAM 4.7 / 11.7 GB free",
+                    modelLabel = "Absolute Reality",
                 )
             }
         }
@@ -67,7 +66,9 @@ class NarrowPhoneTest {
 
     private fun assertDrawn() {
         screen()
-        for (cd in listOf("save this flow", "Menu", "Next view")) {
+        val model = rule.onNodeWithText("Absolute Reality").getBoundsInRoot()
+        assertTrue("the model squeezed to ${model.width}", model.width >= 40.dp)
+        for (cd in listOf("save this flow", "Menu", "Next view", "Results")) {
             val b = rule.onNodeWithContentDescription(cd).getBoundsInRoot()
             assertTrue("$cd squeezed to ${b.width}", b.width >= 24.dp)
         }
@@ -77,13 +78,14 @@ class NarrowPhoneTest {
         assertTrue("+ Node clipped to ${add.width}", add.width >= 30.dp)
         val run = rule.onNodeWithText("Run").getBoundsInRoot()
         assertTrue("Run clipped to ${run.width}", run.width >= 20.dp)
-        // ⭐ The user, 2026-12-19: + Node, the zoom and the locks have a row of their own above Run, which is centred on
-        // the bar as in the Default view.
+        // ⭐ (2026-12-30) + Node, the zoom and the locks stand on the canvas, above the flat bar; Run at its right, the seed at its left.
         assertTrue("+ Node beside Run, not above it", add.bottom <= run.top)
         val lock = rule.onNodeWithContentDescription("Lock the zoom").getBoundsInRoot()
         assertTrue("the locks beside Run, not above it", lock.bottom <= run.top)
+        val seed = rule.onNodeWithText("seed: random").getBoundsInRoot()
+        assertTrue("the seed at $seed, Run at $run", seed.right <= run.left && seed.width >= 40.dp)
         val screen = rule.onRoot().getBoundsInRoot()
-        assertEquals("Run off centre", ((screen.left + screen.right) / 2).value, ((run.left + run.right) / 2).value, 1f)
+        assertTrue("Run at $run does not reach the right edge of $screen", screen.right - run.right <= 20.dp)
     }
 
     @Test @Config(qualifiers = "w384dp-h832dp-xxhdpi")
@@ -94,6 +96,37 @@ class NarrowPhoneTest {
 
     @Test @Config(qualifiers = "w320dp-h690dp-xhdpi")
     fun a320dpPhoneDrawsEveryControl() = assertDrawn()
+
+    /** ⭐ What a narrowing row gives up, in order: the view button's icon, the icons' own air, the logo, the view button's name. Never Save. */
+    @Test
+    fun theOrderThingsLeaveTheRow() {
+        val all = TopRowFit(viewIcon = true, viewName = true, logo = true)
+        val tight = TopRowFit(viewIcon = false, viewName = true, logo = true, iconWidth = 37.dp)
+        val iconOnly = TopRowFit(viewIcon = true, viewName = false, logo = false, iconWidth = 37.dp)
+        assertEquals(all, topRowFit(72.dp))
+        assertEquals(all.copy(viewIcon = false), topRowFit(71.dp))
+        assertEquals(tight, topRowFit(49.dp))
+        assertEquals(tight.copy(logo = false), topRowFit(43.dp))
+        assertEquals(iconOnly, topRowFit(11.dp))
+        // ⭐ A word that would be cut takes the logo's place, then the view button's name.
+        assertEquals(tight.copy(logo = false), topRowFit(49.dp, word = 90.dp))
+        assertEquals(iconOnly, topRowFit(49.dp, word = 120.dp))
+    }
+
+    /** ⭐ The longest names, a long model and his phone's width. */
+    @Test @Config(qualifiers = "ru-w384dp-h832dp-xxhdpi")
+    fun theTopRowInRussian() {
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    for ((view, model) in listOf(com.abrah.nightmare.MainView.NODES to "Anima Turbo 1.2b", com.abrah.nightmare.MainView.GRAPH to "Illustrious XL 2.0 Lightning Swap", com.abrah.nightmare.MainView.AGENT to "")) {
+                        TopBar(onMenu = {}, onSave = {}, onResults = {}, modelLabel = model, mainView = view, onView = {})
+                    }
+                }
+            }
+        }
+        rule.onRoot().captureRoboImage("src/test/screenshots/top-row-384-ru.png")
+    }
 
     /**
      * ⚠⚠⚠ The mask window with BOTH Tap and Auto segment shown. Reported

@@ -63,8 +63,8 @@ internal class EditHistory<T : Any> {
 
 /** ⭐ One history per [key] — a node, a source photo — watching [now]. */
 @Composable
-internal fun <T : Any> rememberEditHistory(key: Any?, now: T): EditHistory<T> {
-    val history = remember(key) { EditHistory<T>() }
+internal fun <T : Any> rememberEditHistory(key: Any?, now: T, /** One that outlives this place, instead of its own. */ held: EditHistory<T>? = null): EditHistory<T> {
+    val history = remember(key, held) { held ?: EditHistory<T>() }
     LaunchedEffect(history, now) { history.observe(now) }
     return history
 }

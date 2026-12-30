@@ -71,11 +71,11 @@ class IconHintShotsTest {
     fun theTopBar() {
         show {
             CanvasScreen(
-                version = "0.0.0", state = CanvasState(textToVideoWorkflow()).withView(null), types = NODE_TYPES, status = emptyMap(),
+                state = CanvasState(textToVideoWorkflow()).withView(null), types = NODE_TYPES, status = emptyMap(),
                 busy = false, image = null, onGesture = {}, onRun = {}, onBack = {}, backendUp = true, flowName = "Text to video",
             )
         }
-        hold(R.string.canvas_cd_save_flow, "hint-top-bar")
+        hold(R.string.nav_results, "hint-top-bar")
     }
 
     @Test

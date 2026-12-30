@@ -10,6 +10,7 @@ import com.abrah.nightmare.MediaOutputNode
 import com.abrah.nightmare.ModelCatalog
 import com.abrah.nightmare.Node
 import com.abrah.nightmare.Prefs
+import com.abrah.nightmare.R
 import com.abrah.nightmare.SdSampler
 import com.abrah.nightmare.api.ApiCore
 import com.abrah.nightmare.api.ApiError
@@ -44,7 +45,7 @@ import java.net.URLEncoder
  * against the widget schema), `swapWired` for a Swap node's ControlNet / IP-Adapter pictures,
  * `switchingOnFor` / `switchingOffFor` for a wire into `control` / `reference`.
  *
- * [ask] puts a question with buttons in the chat and BLOCKS until the person taps one — for a
+ * [ask] puts a question with buttons (string resources) in the chat and BLOCKS until the person taps one, which it returns — for a
  * LoRA delete and for replacing an unsaved flow (the user's choice of what asks first), and
  * for saving over another saved flow and a LoRA download of [ASK_ABOVE_MB] or more.
  */
@@ -52,7 +53,7 @@ class AgentTools(
     private val ctx: Context,
     private val core: ApiCore,
     private val host: CanvasHost,
-    private val ask: (question: String, options: List<String>) -> String = { _, o -> o.first() },
+    private val ask: (question: String, options: List<Int>) -> Int = { _, o -> o.first() },
     /** ⭐ Pictures the person attached in the chat, `attachment:N` → file (`AgentSession.describe`). */
     private val attachments: () -> Map<String, String> = { emptyMap() },
     /** ⭐ The person pressed the chat's Stop: a download or a Run about to start does not. */
@@ -138,7 +139,7 @@ class AgentTools(
         val own = host.flowState().first
         val taken = WorkflowStore(File(ctx.filesDir, "workflows")).saved().any { it.name == name }
         if (name != null && name != own && taken &&
-            ask("A saved flow “$name” already exists. Replace it with the flow on the canvas?", listOf(REPLACE, CANCEL)) != REPLACE
+            ask(ctx.getString(R.string.agent_ask_replace, name), listOf(REPLACE, CANCEL)) != REPLACE
         ) {
             return ToolResult(JSONObject().put("error", "the person kept the saved flow “$name”. Save under another name"))
         }
@@ -150,6 +151,14 @@ class AgentTools(
         return core.schemaOf("current", PickedForAgent.forAgent(host.workflow()), host.types)
             .put("name", flowName ?: JSONObject.NULL)
             .put("unsaved", dirty)
+            .apply {
+                val seeds = host.seeds()
+                seeds.entries.firstOrNull()?.let { (output, seed) ->
+                    put("last_seed", seed)
+                    // ⚠ Only where two pictures have two seeds: every other flow reads as before.
+                    if (seeds.values.distinct().size > 1) put("last_seed_of", output)
+                }
+            }
     }
 
     /** A short read-back after an edit: ids, types and wires, no widget schema. */
@@ -171,8 +180,10 @@ class AgentTools(
         if (host.rendering()) return ToolResult(JSONObject().put("error", RENDERING))
         val (flowName, dirty) = host.flowState()
         if (dirty) {
-            val what = flowName?.let { "“$it”" } ?: "The flow on the canvas"
-            when (ask("$what has unsaved changes. Save it before opening $id?", listOf(SAVE, DISCARD, CANCEL))) {
+            // ⭐ By the name the Flows list gives it, not the model's id for it.
+            val next = RECIPES.firstOrNull { it.id == id }?.let { r -> r.labelRes?.let { ctx.getString(it) } ?: r.label } ?: id.removePrefix("saved:")
+            val question = if (flowName != null) ctx.getString(R.string.agent_ask_unsaved_named, flowName, next) else ctx.getString(R.string.agent_ask_unsaved, next)
+            when (ask(question, listOf(SAVE, DISCARD, CANCEL))) {
                 SAVE -> host.save(null)
                 DISCARD -> Unit
                 else -> return ToolResult(JSONObject().put("error", "the person cancelled. The canvas was left as it was"))
@@ -244,7 +255,8 @@ class AgentTools(
         held?.knobs?.forEach { args.remove(it) }
         val result = held?.graph ?: g
         val note = listOfNotNull(held?.note, absentLoras(host.graph(), result), coloursSwitchedOn(host.graph(), result, req)).joinToString(". ").ifEmpty { null }
-        host.edit { s ->
+        val placedOn = inputs?.keys()?.asSequence()?.toSet().orEmpty()
+        host.edit(placedOn, own = { id -> req.knobs.keys + req.params[id].orEmpty().keys }) { s ->
             // ⭐ A Swap node's ControlNet / IP-Adapter edits wire their picture nodes exactly as the
             // inspector's do (`swapWired`) — one set of wiring rules, whoever edits.
             swapEdits.fold(s.copy(workflow = s.workflow.copy(graph = result))) { acc, (id, k, v) -> acc.swapWired(id, k, v, s) }
@@ -385,14 +397,22 @@ class AgentTools(
         val dir = File(core.resultsDir, runId).apply { mkdirs() }
         val results = JSONArray()
         val paths = mutableListOf<String>()
+        // ⭐ "The same, but at night" needs the seed the picture was made with: the flow still says 0 after a random one.
+        val seeds = host.seeds()
+        val held = host.clips()
+        val clips = mutableMapOf<String, String>()
         for ((node, bmp) in pictures) {
             val f = File(dir, ApiCore.fileStem(node) + ".png").apply { writeBytes(ImageStore.encodePng(bmp)) }
             paths += f.absolutePath
-            results.put(JSONObject().put("node", node).put("w", bmp.width).put("h", bmp.height).put("url", "/results/$runId/${f.name}"))
+            held[node]?.let { clips[f.absolutePath] = it }
+            results.put(
+                JSONObject().put("node", node).put("w", bmp.width).put("h", bmp.height).put("url", "/results/$runId/${f.name}")
+                    .apply { seeds[node]?.let { put("seed", it) } },
+            )
         }
         val out = JSONObject().put("results", results).put("log_tail", JSONArray(log.takeLast(8)))
         error?.let { out.put("error", it) }
-        return ToolResult(out, paths, log = log.takeLast(LOG_LINES))
+        return ToolResult(out, paths, log = log.takeLast(LOG_LINES), clips = clips)
     }
 
     /**
@@ -479,7 +499,7 @@ class AgentTools(
         // ⚠ A big file asks first: the request (and its size) can come from text the model read online.
         val mb = (version.file?.bytes ?: 0L) / (1L shl 20)
         if (mb >= ASK_ABOVE_MB &&
-            ask("Download “$name” ($mb MB) onto the phone?", listOf(DOWNLOAD, CANCEL)) != DOWNLOAD
+            ask(ctx.getString(R.string.agent_ask_download, name, mb), listOf(DOWNLOAD, CANCEL)) != DOWNLOAD
         ) {
             return ToolResult(JSONObject().put("error", "the person did not download it"))
         }
@@ -497,7 +517,7 @@ class AgentTools(
 
     private fun deleteLora(name: String): ToolResult {
         if (name !in host.loras()) throw ApiError(404, "no installed LoRA \"$name\"")
-        if (ask("Delete the LoRA “$name” from the phone?", listOf(DELETE, CANCEL)) != DELETE) {
+        if (ask(ctx.getString(R.string.agent_ask_delete_lora, name), listOf(DELETE, CANCEL)) != DELETE) {
             return ToolResult(JSONObject().put("error", "the person kept it"))
         }
         host.deleteLora(name)
@@ -563,13 +583,13 @@ class AgentTools(
         /** How much of a run's log stays in the chat. */
         const val LOG_LINES = 30
 
-        // ⭐ The answers [ask] offers — the chat's buttons. ⚠ Compared as strings; keep them stable.
-        const val SAVE = "Save first"
-        const val DISCARD = "Discard"
-        const val DELETE = "Delete"
-        const val REPLACE = "Replace"
-        const val DOWNLOAD = "Download"
-        const val CANCEL = "Cancel"
+        // ⭐ The answers [ask] offers, the chat's buttons: string resources, each known by its place in the question.
+        val SAVE = R.string.agent_save_first
+        val DISCARD = R.string.agent_discard
+        val DELETE = R.string.delete
+        val REPLACE = R.string.agent_replace
+        val DOWNLOAD = R.string.download
+        val CANCEL = R.string.cancel
 
         const val RENDERING = "the flow on the canvas is still rendering. Open another one when it has finished"
 
@@ -703,6 +723,7 @@ class AgentTools(
             How to work:
             - Run or not: a request for a picture ("a fox in snow", "make it darker") means build the flow and run it. When the person asks only to set something up, change a setting or prepare a flow, do that and do not run.
             - Change the flow already on the canvas when the request is about it ("make it 3:4", "add a LoRA"); open a new one with new_flow only for a different kind of job.
+            - To change a picture and keep the rest of it ("the same but at night", "more trees"), set 'seed' to the seed that made it (last_seed in get_canvas) together with the changed prompt, then run. For new variations set 'seed' to 0.
             - Use get_canvas to see the flow before changing it; use list_models and list_flows when you do not know what is installed. Use only installed models.
             - Pick the flow that fits: txt2img for a new picture, img2img to rework a picture (input_images), inpaint needs a mask painted in the app, swap_t2i / swap_i2i for LoRA, ControlNet and IP-Adapter on Swap models, flux_edit to edit a picture with FLUX.2.
             - Set node params only with widgets and options get_canvas lists. Use the model's recommended steps, cfg and scheduler unless asked otherwise; renders are slow on a phone.

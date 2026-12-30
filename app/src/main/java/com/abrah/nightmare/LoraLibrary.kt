@@ -113,12 +113,15 @@ object LoraLibrary {
             "attn.wq" in h || "attn_wq" in h || "txtfusion" in h -> Base.KREA2
             ("self_attn.q." in h || "self_attn_q." in h) && ("ffn.0" in h || "ffn_0" in h) -> Base.WAN
             "lora_te2_" in h || "text_encoder_2" in h || "lora_unet_input_blocks" in h || "lora_unet_output_blocks" in h -> Base.SDXL
+            // ⭐ Diffusers names the blocks of both alike; only SDXL has a second transformer in one. ⚠ Inside one tensor's name.
+            SDXL_BLOCKS.containsMatchIn(h) -> Base.SDXL
             "lora_te_" in h || "lora_unet_down_blocks" in h || "lora_unet_up_blocks" in h || "unet.down_blocks" in h -> Base.SD15
             else -> Base.OTHER
         }
     }
 
     private val YUE2_META = Regex("\"(source_format|base_model)\"\\s*:\\s*\"yue2", RegexOption.IGNORE_CASE)
+    private val SDXL_BLOCKS = Regex("(?:down_blocks|up_blocks|mid_block)[\\w.]*transformer_blocks[._][1-9]")
     private val ACE_LAYERS = Regex("layers[._]\\d+[._]cross_attn")
 
     private fun prefs(context: Context) = context.getSharedPreferences("lora_library", Context.MODE_PRIVATE)

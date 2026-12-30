@@ -86,6 +86,22 @@ class LlmClientAnswerTest {
         }
     }
 
+    /** ⭐ The chat shows these in the person's language ([Said]); the English one is the sentence the tests and the log read. */
+    @Test fun whatWentWrongIsSaidInThePersonsLanguage() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        fun len(head: String, body: String = "") = "$head\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body"
+        fun failed(address: String = base, key: String = "") =
+            runCatching { LlmClient(address, key, "m").complete(JSONArray(), JSONArray()) }.exceptionOrNull() as LlmError
+        val cases = listOf(
+            len("301 Moved Permanently\r\nLocation: https://my-host/v1"), len("300 Multiple Choices"), len("200 OK", "<html>"), len("200 OK", "{}"),
+            len("200 OK", """{"choices":[{}]}"""),
+        ).map { r -> reply = { _, _ -> r }; failed() } + failed(key = "sk…") + failed(address = "nowhere")
+        for (e in cases) assertEquals(e.message, e.said?.let { app.getString(it.text, *it.args) })
+        assertEquals("each its own sentence", cases.size, cases.map { it.said!!.text }.toSet().size)
+        org.robolectric.RuntimeEnvironment.setQualifiers("+ru")
+        assertEquals("ответ адреса: HTTP 300", cases[1].said!!.let { app.getString(it.text, *it.args) })
+    }
+
     @Test fun aRealAnswerStillReads() {
         reply = { _, _ -> ok("""{"data":[{"id":"b"},{"id":"a"}]}""") }
         assertEquals(listOf("a", "b"), LlmClient(base, "", "m").models())
@@ -176,5 +192,48 @@ class LlmClientAnswerTest {
         val e = runCatching { LlmClient(base, "", "m", stopped = { true }).complete(JSONArray(), JSONArray()) }.exceptionOrNull()
         assertEquals(LlmClient.STOPPED, e?.message)
         assertTrue(seen.isEmpty())
+    }
+
+    /** What [e] says in English, from its string: the two must be one sentence. */
+    private fun inEnglish(e: Throwable?): String? = (e as? LlmError)?.said?.let {
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().getString(it.text, *it.args)
+    }
+
+    /** ⭐ A server that is still writing was reached: "could not reach" sent the person to the Wi-Fi. */
+    @Test fun aSlowAnswerIsNotAnAddressThatCannotBeReached() {
+        reply = { _, _ -> Thread.sleep(1_500); ok("{}") }
+        val slow = runCatching { LlmClient(base, "", "m", answerMs = 200).complete(JSONArray(), JSONArray()) }.exceptionOrNull()
+        assertEquals("reached $base, but no answer came in 1 min. Try a smaller model", slow?.message)
+        assertEquals(slow?.message, inEnglish(slow))
+        // The control: nobody listens there.
+        val gone = ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress()).use { "http://127.0.0.1:${it.localPort}/v1" }
+        val e = runCatching { LlmClient(gone, "", "m", answerMs = 200).complete(JSONArray(), JSONArray()) }.exceptionOrNull()
+        assertTrue("$e", e?.message.orEmpty().startsWith("could not reach $gone"))
+    }
+
+    /** ⭐ An address typed without "http://" gets it; one on the internet gets "https://", as the key goes with it. */
+    @Test fun anAddressGetsItsScheme() {
+        for ((typed, whole) in listOf(
+            "192.168.1.20:8080/v1" to "http://192.168.1.20:8080/v1",
+            " localhost:1234/v1 " to "http://localhost:1234/v1",
+            "my-pc:8080/v1" to "http://my-pc:8080/v1",
+            "my-pc.local/v1" to "http://my-pc.local/v1",
+            "100.100.1.2/v1" to "http://100.100.1.2/v1",
+            "127.0.0.1:1234/v1" to "http://127.0.0.1:1234/v1",
+            "10.0.0.5/v1" to "http://10.0.0.5/v1",
+            "[::1]:8080/v1" to "http://[::1]:8080/v1",
+            "[fe80::1]:8080/v1" to "http://[fe80::1]:8080/v1",
+            "[fd12:3456::1]/v1" to "http://[fd12:3456::1]/v1",
+            "api.mistral.ai/v1" to "https://api.mistral.ai/v1",
+            // ⚠⚠ An address in numbers on the internet: the key went there in the clear.
+            "203.0.113.5:8000/v1" to "https://203.0.113.5:8000/v1",
+            "100.200.1.2/v1" to "https://100.200.1.2/v1",
+            "172.32.0.1/v1" to "https://172.32.0.1/v1",
+            "[2001:db8::1]:8080/v1" to "https://[2001:db8::1]:8080/v1",
+            "http://api.example.com/v1" to "http://api.example.com/v1",
+            "https://192.168.1.20/v1" to "https://192.168.1.20/v1",
+            "" to "",
+        )) assertEquals(typed, whole, AgentConfig.addressOf(Provider.CUSTOM, typed))
+        assertEquals(Provider.OPENAI.baseUrl, AgentConfig.addressOf(Provider.OPENAI, "192.168.1.20"))
     }
 }

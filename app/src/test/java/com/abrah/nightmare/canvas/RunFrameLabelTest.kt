@@ -205,22 +205,4 @@ class RunFrameLabelTest {
                 assertTrue("$tag, font $font, $phase, slim line $slim: the clock keeps its width", clockWidth() >= least)
             }
     }
-
-    /** The canvas's run log: the name and the count wrap, and leave the clock its place. */
-    @Test
-    fun theRunLogsClockKeepsItsPlace() {
-        rule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.5f)) {
-                NightmareTheme(darkTheme = true) {
-                    Surface {
-                        androidx.compose.foundation.layout.Box(Modifier.width(336.dp)) {
-                            RunLogPanel(RunLogState(now = "ACE-Music V1 Flash, a long name", step = 2500 to 7500, phase = "writing the melody", startedAtMs = 1L))
-                        }
-                    }
-                }
-            }
-        }
-        countIsWhole("2500/7500", "the run log")
-        assertTrue("the clock keeps its width", clockWidth() >= with(rule.density) { 20.dp.toPx() })
-    }
 }

@@ -992,6 +992,12 @@ class SdSampler(
         fun canInpaint(family: Family): Boolean =
             ALL.any { it.family == family && it.inpaint }
 
+        /** ⭐ Whether a sampler that paints a mask ([inpaint]), or one that does not, can run on [m]: the node's Model list and Run's own offer. */
+        fun takes(inpaint: Boolean, m: ModelSpec, caps: DeviceProbe.Caps): Boolean =
+            // ⚠ A background remover never paints (RMBG 3.0 is Fibo's family since `fibo2.inpaint`, GitHub #179), and a Fill model only
+            // where there is a mask ([ModelSpec.fill], GitHub #183).
+            if (inpaint) canInpaint(m.family) && !m.matte && !m.textOnlyOn(caps) else !m.fill
+
         fun typeFor(family: Family, inpaint: Boolean): String =
             (ALL.firstOrNull { it.family == family && it.inpaint == inpaint }
                 // ⚠ A family with no inpaint type (the DiT ones) asked for one:
@@ -1705,7 +1711,8 @@ class SdSampler(
                     "drag a Prompt node out of the palette and connect it"
             )
         // ⭐ The person's fixed prompt for this model goes first ([PromptPrefix], Saved #8843).
-        val prefix = ctx.android?.let { PromptPrefix.get(it, effectiveParams(node)["model"].orEmpty()) }.orEmpty()
+        val prefix = if (ctx.fixed != null) ctx.fixed[node.id].orEmpty()
+            else ctx.android?.let { PromptPrefix.get(it, effectiveParams(node)["model"].orEmpty()) }.orEmpty()
         val wired = if (prefix.isBlank()) given else given.copy(positive = PromptPrefix.join(prefix, given.positive))
         // ⭐ `<lora:name:w>` tags leave the text here and join the LoRA list ([PromptLoras]).
         val pos = PromptLoras.extract(wired.positive)

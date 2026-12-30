@@ -130,6 +130,17 @@ object H3Node : NodeType {
     fun lengthThatFits(w: Int, h: Int, ramBytes: Long, arch: Int): String? =
         LENGTHS.lastOrNull { WanVideoNode.fitsPhone(w, h, it, 0, ramBytes, arch, WanVideoNode.H3) }?.let(::label)
 
+    /**
+     * ⚠ Pure: what to try after the NPU refused a clip of [frames], in H3's own lengths: [WanVideoNode.mapAdvice] counts whole seconds, and
+     * called 0.9 s "0 s". The length that fits where it is shorter than the one asked; at the shortest one only the size is left.
+     */
+    internal fun refusalAdvice(w: Int, h: Int, frames: Int, loras: Int, ramBytes: Long, arch: Int): String {
+        if (frames <= LENGTHS.first()) return if (loras > 0) "Remove a LoRA or choose a smaller size" else "Choose a smaller size"
+        val fit = lengthThatFits(w, h, ramBytes, arch)
+        if (fit != null && fit.toDouble() < label(frames).toDouble()) return "About $fit s fits at this size"
+        return WanVideoNode.mapAdvice(w, h, loras > 0)
+    }
+
     /** ⚠ Pure: H3's latent frames for a clip of [frames] (5 for the first five video frames' two, then 5 a step). */
     fun latentFrames(frames: Int): Int = 5 * ((frames - 5) / 17) + 2
 }

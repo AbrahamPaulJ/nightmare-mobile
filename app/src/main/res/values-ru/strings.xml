@@ -17,14 +17,10 @@
     <string name="batch">Серия</string>
     <string name="add_node">+ Узел</string>
 
-    <string name="log_done">готово</string>
     <string name="log_seed_locked">сид: %1$s</string>
     <string name="log_seed_random">сид: случайный</string>
     <string name="log_seeds_summary">сиды: %1$d закреплено · %2$d случайно</string>
     <string name="log_seeds_title">Сиды</string>
-    <string name="cd_copy_log">Скопировать журнал запуска</string>
-    <string name="cd_share_run_report">Поделиться отчётом об этом запуске</string>
-    <string name="cd_hide_log">Скрыть журнал запуска</string>
     <string name="cd_lock_seed">Закрепить последний сид, чтобы каждый запуск давал ту же картинку</string>
     <string name="cd_unlock_seed">Освободить сид, чтобы каждый запуск давал новую картинку</string>
 
@@ -100,6 +96,7 @@
     <string name="stop_run_confirm">Остановить</string>
     <string name="stop_run_keep">Продолжить</string>
     <string name="importing_model">Импорт %1$s…</string>
+    <string name="chip_checking">Проверяем, что может запустить этот телефон</string>
     <string name="import_packed_unnamed">В этом файле веса упакованы по два в байт, движок такое не читает. Импортируйте версию GGUF или fp8.</string>
     <string name="importing_working">чтение архива</string>
     <string name="resolution">Разрешение</string>
@@ -161,7 +158,7 @@
     <string name="cd_auto_subject">Маска на объект</string>
     <string name="cd_mask_picture">Маска из картинки: белое перерисовывается, чёрное остаётся</string>
     <string name="cd_redo_stroke">Повторить</string>
-    <string name="embeddings_body">Обученное понятие в виде файла, а не чекпойнта: .safetensors с Civitai или похожего сайта. Назовите его в промпте, чтобы использовать.</string>
+    <string name="embeddings_body">Обученное понятие в виде файла, а не чекпойнта: .safetensors с Civitai или похожего сайта. Напишите его имя в промпте между запятыми. Только SD 1.5 и SDXL.</string>
     <string name="embeddings_title">Эмбеддинги</string>
     <string name="import_upscaler_body">Сконвертированный файл весов апскейлера (.bin). Проверки архитектуры нет: он либо загрузится, либо нет.</string>
     <string name="import_upscaler_title">Импорт апскейлера</string>
@@ -423,6 +420,7 @@
     <string name="lb_added">Добавлена</string>
     <string name="lb_searching">Поиск…</string>
     <string name="lb_no_results">LoRA не найдены. Попробуйте другие слова или другой сайт.</string>
+    <string name="lb_no_results_checkpoints">Чекпойнты не найдены. Попробуйте другие слова.</string>
     <string name="lb_load_more">Ещё</string>
     <string name="lb_open_page">Открыть страницу</string>
     <string name="lb_trigger">Триггер: %1$s</string>
@@ -432,11 +430,15 @@
     <string name="lb_early_access">Ранний доступ: скачать пока нельзя</string>
     <string name="lb_early_access_until">Ранний доступ до %1$s</string>
     <string name="lb_err_region">Поиск CivitAI недоступен в вашем регионе. Вставьте ссылку на модель CivitAI, используйте Hugging Face или VPN.</string>
+    <string name="lb_err_region_checkpoints">Поиск CivitAI недоступен в вашем регионе. Вставьте ссылку на модель CivitAI или используйте VPN.</string>
     <string name="lb_err_key">Для этой LoRA нужен ваш API-ключ CivitAI.</string>
+    <string name="lb_err_key_checkpoint">Для этого чекпойнта нужен ваш API-ключ CivitAI.</string>
     <string name="lb_err_bad_key">CivitAI отклонил API-ключ. Проверьте его ниже или в Настройки → Модели → CivitAI.</string>
     <string name="lb_err_network">Не удалось связаться с сайтом: %1$s</string>
     <string name="lb_err_gated">Этот репозиторий Hugging Face закрыт: приложение скачивает только открытые репозитории.</string>
     <string name="lb_err_other_family">Эта LoRA сделана для %1$s.</string>
+    <string name="lb_err_other_family_checkpoint">Этот чекпойнт сделан для %1$s.</string>
+    <string name="lb_checkpoint_convert">Чекпойнты SD 1.5 и SDXL сначала нужно сконвертировать на ПК.</string>
     <string name="lb_key_banner">Для большинства загрузок нужен ваш бесплатный ключ CivitAI.</string>
     <string name="lb_key_link_checkpoints">Некоторым чекпойнтам нужен ключ CivitAI: добавьте его в Настройках</string>
     <string name="lb_key_label">API-ключ CivitAI</string>
@@ -749,6 +751,8 @@
     <string name="results_import">Импорт картинок</string>
     <string name="results_imported">Импортировано %1$d из %2$d. Картинки без данных Nightmare, ComfyUI или A1111 пропущены.</string>
     <string name="flows_import_png_none">В этой картинке нет схемы Nightmare. Она есть только в картинках, сохранённых с включённой настройкой «Записывать в картинку, как она сделана».</string>
+    <string name="flows_import_not_a_flow">Это не схема Nightmare. Из ComfyUI импортируйте сохранённую им картинку PNG: из неё берутся промпт и настройки.</string>
+    <string name="flows_imported_rendering">Импортировано как «%1$s». Откройте после завершения рендера.</string>
     <string name="import_too_large_for_adapter">%1$d МБ слишком много для LoRA или эмбеддинга; чекпойнты импортируются в «Модели».</string>
     <string name="flows_import_png_foreign">Прочитано из картинки %1$s: %2$s. Она сделана моделью %3$s; эта схема использует модель, выбранную здесь.</string>
     <string name="import_read_prompt">промпт</string>
@@ -860,10 +864,12 @@
     <string name="model_needed_title">Для этой схемы нужна модель</string>
     <string name="model_downloaded">Загружено.</string>
     <string name="model_downloaded_run">Скачано. Запустить схему сейчас?</string>
-    <string name="model_substitute_body">«%1$s» отсутствует на этом телефоне и недоступна для скачивания: она была импортирована на другом устройстве. Скачать %2$s (%3$s) и использовать её в этой схеме вместо исходной?</string>
+    <string name="model_substitute_body">«%1$s» отсутствует на этом телефоне и недоступна для скачивания. Скачать %2$s (%3$s) и использовать её в этой схеме вместо исходной?</string>
+    <string name="model_use_here_body">«%1$s» отсутствует на этом телефоне. Использовать %2$s в этой схеме?</string>
     <string name="model_not_here">«%1$s» отсутствует на этом телефоне и недоступна для скачивания. Импортируйте её или выберите другую модель</string>
     <string name="model_segment_needed">%1$s не установлена: она нужна узлу «Модель сегментации» в этой схеме. Скачать (%2$s)?</string>
     <string name="model_not_installed">%1$s не установлена. Скачать (%2$s)?</string>
+    <string name="model_download_unfinished">Загрузка %1$s не завершена. Продолжить (осталось %2$s)?</string>
     <string name="knob_needs_title">Для «%1$s» нужна загрузка</string>
     <string name="knob_needs_body">«%1$s» использует %2$s, её ещё нет на телефоне. Скачать сейчас (%3$s)?</string>
     <string name="model_download_progress">%1$s из %2$s · %3$s</string>
@@ -1412,6 +1418,26 @@
     <string name="agent_base_url">Адрес (совместимый с OpenAI, оканчивается на /v1)</string>
     <string name="agent_openrouter_credits">OpenRouter: на этом ключе закончились средства для этой модели. Пополните баланс на openrouter.ai/settings/credits или выберите бесплатную модель (её имя оканчивается на :free).</string>
     <string name="agent_not_ready">Чат ещё не настроен: добавьте ключ API и модель в ⚙ (настройка чата).</string>
+    <string name="llm_slow">%1$s: подключиться удалось, но за %2$d мин. ответа не было. Попробуйте модель поменьше</string>
+    <string name="agent_ask_replace">Сохранённая схема «%1$s» уже есть. Заменить её схемой с холста?</string>
+    <string name="agent_ask_unsaved_named">В схеме «%1$s» есть несохранённые изменения. Сохранить её перед открытием «%2$s»?</string>
+    <string name="agent_ask_unsaved">В схеме на холсте есть несохранённые изменения. Сохранить её перед открытием «%1$s»?</string>
+    <string name="agent_ask_download">Скачать «%1$s» (%2$d МБ) на телефон?</string>
+    <string name="agent_ask_delete_lora">Удалить LoRA «%1$s» с телефона?</string>
+    <string name="agent_save_first">Сначала сохранить</string>
+    <string name="agent_discard">Не сохранять</string>
+    <string name="agent_replace">Заменить</string>
+    <string name="agent_no_describe">модели для описания не установлены</string>
+    <string name="agent_empty_answer">модель прислала пустой ответ. Отправьте сообщение ещё раз или выберите другую модель в настройке</string>
+    <string name="agent_out_of_steps">остановлено после %1$d шагов. Напишите «продолжай», чтобы продолжить</string>
+    <string name="llm_no_answer">провайдер не прислал ответа: %1$s</string>
+    <string name="llm_no_message">в ответе провайдера нет сообщения</string>
+    <string name="llm_not_api">адрес не ответил как API, совместимый с OpenAI: %1$s</string>
+    <string name="llm_bad_key">в ключе API есть символ, которого в ключах не бывает (перенос строки или …). Скопируйте весь ключ заново со страницы провайдера</string>
+    <string name="llm_bad_address">неверный адрес провайдера: %1$s</string>
+    <string name="llm_redirect">адрес перенаправляет на %1$s: укажите этот адрес</string>
+    <string name="llm_http">ответ адреса: HTTP %1$d</string>
+    <string name="llm_unreachable">не удалось подключиться к %1$s: %2$s</string>
     <string name="agent_key">API-ключ</string>
     <string name="agent_key_saved">сохранён: оставьте пустым, чтобы не менять</string>
     <string name="agent_get_key">Получить ключ %1$s</string>
@@ -1424,6 +1450,13 @@
     <string name="agent_models_loading">Загружаю модели провайдера…</string>
     <string name="agent_models_none">Нет совпадений: будет использовано введённое имя</string>
     <string name="view_nodes">Обычный</string>
+    <string name="zoom_fit">Уместить больше на экране</string>
+    <string name="zoom_pinch">Сведите пальцы, чтобы уместить больше</string>
+    <string name="zoom_normal">Обычный</string>
+    <string name="zoom_columns">Две колонки</string>
+    <string name="node_card_open">открыть</string>
+    <string name="zoom_smaller">Мельче</string>
+    <string name="zoom_larger">Крупнее</string>
     <string name="view_graph">Расширенный</string>
     <string name="view_ask_title">Как вы хотите работать?</string>
     <string name="view_ask_body">«Обычный» показывает по одному шагу: промпт, настройки картинки, результат. Это самый простой путь. «Расширенный» показывает всю схему соединёнными блоками, чтобы собирать свои. Переключаться можно вверху в любой момент; это меняется и в Настройках.</string>
@@ -1440,6 +1473,7 @@
     <string name="views_keep_edits_hint">При переходе к другой модели или схеме правки в той, что вы покидаете, сохраняются и возвращаются, когда вы снова её откроете. Выключено: каждая открывается заново. Сохранённая схема всегда открывается такой, какой вы её сохранили.</string>
     <string name="agent_clear_chat">Очистить чат</string>
     <string name="agent_attach">Прикрепить картинку</string>
+    <string name="agent_open_clip">Открыть и воспроизвести</string>
     <string name="agent_detach">Убрать картинку</string>
     <string name="agent_profiles">Сохранённые настройки</string>
     <string name="agent_profile_delete">Забыть %1$s</string>
@@ -1514,6 +1548,7 @@
     <string name="swap_flow">Сменить схему</string>
     <string name="swap_flow_note">Промпт и настройки переносятся, а изображение только в схему, которая его принимает.</string>
     <string name="swap_flow_drops">Не переносится: %1$s. Отменить это нельзя.</string>
+    <string name="flow_kept_as">Ваши изменения сохранены отдельной схемой: «%1$s»</string>
     <string name="swap_flow_current">открыт сейчас</string>
     <string name="remove_input">Убрать вход</string>
     <string name="remove_input_title">Вернуться к режиму «Текст в изображение»?</string>
@@ -1597,10 +1632,6 @@
     <string name="tag_import">Импорт CSV</string>
     <string name="tag_replace">Заменить</string>
     <string name="tag_delete_body">Подсказки из него прекратятся, пока вы не установите словарь снова.</string>
-    <string name="cd_open_log">Показать журнал</string>
-    <string name="cd_fold_log">Свернуть журнал</string>
-    <string name="cd_open_bar">Развернуть панель</string>
-    <string name="cd_fold_bar">Свернуть панель</string>
     <string name="wan_fun_about">Перенос движения: ваша картинка двигается как выбранное видео (его поза). Использует текстовый кодировщик и декодер Wan 2.2 Turbo, если он установлен (около 3,7 ГБ, иначе 7,4 ГБ).</string>
     <string name="video_model">Модель</string>
     <string name="video_model_wan">Wan 2.2 Turbo</string>
@@ -1922,8 +1953,6 @@
     <string name="layout_tab">Разметка</string>
     <string name="layout_none">Нарисуйте рамки: что и где должно быть</string>
     <string name="layout_count">Рамок: %1$d</string>
-    <string name="bar_htp">HTP: %1$s</string>
-    <string name="bar_htp_none">нет</string>
     <string name="layout_note">Нарисуйте рамку для каждого предмета на картинке и опишите его. Промпт описывает всю картинку. Проведите по пустому месту, чтобы нарисовать рамку, перетащите рамку, чтобы сдвинуть, потяните точку в углу, чтобы изменить размер. Края прилипают к середине картинки и к другим рамкам.</string>
     <string name="layout_note_inpaint">Нарисуйте рамку там, где должен появиться каждый новый предмет, и опишите его. Каждая рамка перерисовывается, как будто вы закрасили её в маске, так что одной рамки достаточно. Промпт описывает всю картинку после правки. Для чистой правки оставьте Шумоподавление на 1.</string>
     <string name="layout_object">Предмет</string>
@@ -2057,7 +2086,7 @@
     <string name="mrj_no_fit">Не собрана для чипа этого телефона.</string>
     <string name="music_yue_about">YuE2 3B (M-A-P, веса CC BY-NC 4.0) для музыки: другая модель со своим голосом и стилем, через yue2.cpp. Сначала пишет партитуру (переключатель «Планировщик»), затем звук. Выбирается в поле «Модель» узла «Музыка».</string>
     <string name="music_preview_ready">Готово %1$s песни, можно слушать</string>
-    <string name="music_preview_done">Песня готова: она в Результатах</string>
+    <string name="music_preview_done">Песня готова</string>
     <string name="music_preview_listen">Слушать</string>
     <string name="music_preview_stop">Стоп</string>
     <string name="hint_music_loras">LoRA для музыкальной модели: ACE-Step 1.5 берёт одну, сделанную для 2B (не XL); YuE2 берёт несколько. Добавьте файл .safetensors.</string>

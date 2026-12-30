@@ -17,14 +17,10 @@
     <string name="batch">批量</string>
     <string name="add_node">+ 节点</string>
 
-    <string name="log_done">完成</string>
     <string name="log_seed_locked">种子：%1$s</string>
     <string name="log_seed_random">种子：随机</string>
     <string name="log_seeds_summary">种子：%1$d 个锁定 · %2$d 个随机</string>
     <string name="log_seeds_title">种子</string>
-    <string name="cd_copy_log">复制运行日志</string>
-    <string name="cd_share_run_report">分享本次运行的报告</string>
-    <string name="cd_hide_log">隐藏运行日志</string>
     <string name="cd_lock_seed">锁定上次的种子，每次运行都生成相同的图</string>
     <string name="cd_unlock_seed">解除种子锁定，每次运行都生成新的图</string>
 
@@ -100,6 +96,7 @@
     <string name="stop_run_confirm">停止</string>
     <string name="stop_run_keep">继续运行</string>
     <string name="importing_model">正在导入 %1$s…</string>
+    <string name="chip_checking">正在检查本机能运行什么</string>
     <string name="import_packed_unnamed">此文件把每两个权重压缩在一个字节里，引擎无法读取。请改为导入 GGUF 或 fp8 版本。</string>
     <string name="importing_working">正在读取压缩包</string>
     <string name="resolution">分辨率</string>
@@ -158,7 +155,7 @@
     <string name="cd_auto_subject">为主体生成蒙版</string>
     <string name="cd_mask_picture">从图片载入蒙版：白色重绘，黑色保留</string>
     <string name="cd_redo_stroke">重做</string>
-    <string name="embeddings_body">以文件形式保存的训练概念，而不是检查点，来自 Civitai 等网站的 .safetensors。在提示词中写出它的名字即可使用。</string>
+    <string name="embeddings_body">以文件形式保存的训练概念，而不是检查点，来自 Civitai 等网站的 .safetensors。在提示词中写出它的名字，前后用逗号隔开。仅限 SD 1.5 和 SDXL。</string>
     <string name="embeddings_title">嵌入 (Embeddings)</string>
     <string name="import_upscaler_body">已转换的放大模型权重文件 (.bin)。不做架构检查，要么能加载，要么不能。</string>
     <string name="import_upscaler_title">导入放大模型</string>
@@ -420,6 +417,7 @@
     <string name="lb_added">已添加</string>
     <string name="lb_searching">搜索中…</string>
     <string name="lb_no_results">未找到 LoRA。试试其他关键词，或换一个网站。</string>
+    <string name="lb_no_results_checkpoints">未找到模型。试试其他关键词。</string>
     <string name="lb_load_more">加载更多</string>
     <string name="lb_open_page">打开页面</string>
     <string name="lb_trigger">触发词：%1$s</string>
@@ -429,11 +427,15 @@
     <string name="lb_early_access">抢先体验，暂不可下载</string>
     <string name="lb_early_access_until">抢先体验至 %1$s</string>
     <string name="lb_err_region">你所在的地区无法使用 CivitAI 搜索。可粘贴 CivitAI 模型链接、使用 Hugging Face 或使用 VPN。</string>
+    <string name="lb_err_region_checkpoints">你所在的地区无法使用 CivitAI 搜索。可粘贴 CivitAI 模型链接或使用 VPN。</string>
     <string name="lb_err_key">此 LoRA 需要你的 CivitAI API 密钥。</string>
+    <string name="lb_err_key_checkpoint">此模型需要你的 CivitAI API 密钥。</string>
     <string name="lb_err_bad_key">CivitAI 拒绝了 API 密钥。请在下方或 设置 → 模型 → CivitAI 中检查。</string>
     <string name="lb_err_network">无法连接到网站：%1$s</string>
     <string name="lb_err_gated">此 Hugging Face 仓库需要申请访问权限：本应用只下载公开仓库。</string>
     <string name="lb_err_other_family">此 LoRA 适用于 %1$s。</string>
+    <string name="lb_err_other_family_checkpoint">此模型适用于 %1$s。</string>
+    <string name="lb_checkpoint_convert">SD 1.5 和 SDXL 模型需要先在电脑上转换。</string>
     <string name="lb_key_banner">大多数下载需要你的免费 CivitAI 密钥。</string>
     <string name="lb_key_link_checkpoints">部分模型需要 CivitAI 密钥：在设置中添加</string>
     <string name="lb_key_label">CivitAI API 密钥</string>
@@ -734,6 +736,8 @@
     <string name="results_import">导入图片</string>
     <string name="results_imported">已导入 %1$d / %2$d。没有 Nightmare、ComfyUI 或 A1111 信息的图片已跳过。</string>
     <string name="flows_import_png_none">这张图片里没有 Nightmare 流程。只有开启“把生成方式写入图片”后保存的图片才带有流程。</string>
+    <string name="flows_import_not_a_flow">这不是 Nightmare 流程。如果来自 ComfyUI，请导入它保存的 PNG 图片：会读取其中的提示词和设置。</string>
+    <string name="flows_imported_rendering">已导入为 %1$s。请在渲染完成后打开。</string>
     <string name="import_too_large_for_adapter">%1$d MB 对 LoRA 或嵌入来说太大了；检查点请在“模型”中导入。</string>
     <string name="flows_import_png_foreign">已从 %1$s 图片读取：%2$s。它由 %3$s 生成；此流程使用这里选中的模型。</string>
     <string name="import_read_prompt">提示词</string>
@@ -845,10 +849,12 @@
     <string name="model_needed_title">此流程需要模型</string>
     <string name="model_downloaded">下载完成。</string>
     <string name="model_downloaded_run">下载完成。现在运行流程？</string>
-    <string name="model_substitute_body">此手机上没有“%1$s”，也没有可用下载，它是在其他地方导入的。是否下载 %2$s（%3$s）并在此流程中替代使用？</string>
+    <string name="model_substitute_body">此手机上没有“%1$s”，也没有可用下载。是否下载 %2$s（%3$s）并在此流程中替代使用？</string>
+    <string name="model_use_here_body">此手机上没有“%1$s”。是否在此流程中使用 %2$s？</string>
     <string name="model_not_here">此手机上没有 %1$s，也没有可用下载。请导入它，或选择其他模型</string>
     <string name="model_segment_needed">尚未安装 %1$s，此流程的“分割模型”节点需要它。是否下载（%2$s）？</string>
     <string name="model_not_installed">尚未安装 %1$s。是否下载（%2$s）？</string>
+    <string name="model_download_unfinished">%1$s 尚未下载完成。是否继续（剩余 %2$s）？</string>
     <string name="knob_needs_title">%1$s 需要下载</string>
     <string name="knob_needs_body">%1$s 需要 %2$s，本机尚未安装。现在下载（%3$s）？</string>
     <string name="model_download_progress">%1$s / %2$s · %3$s</string>
@@ -1388,6 +1394,26 @@
     <string name="agent_base_url">地址（兼容 OpenAI，以 /v1 结尾）</string>
     <string name="agent_openrouter_credits">OpenRouter：此密钥的额度不足以使用这个模型。请在 openrouter.ai/settings/credits 充值，或选择免费模型（名称以 :free 结尾）。</string>
     <string name="agent_not_ready">对话尚未设置：请在 ⚙（对话设置）中添加 API 密钥和模型。</string>
+    <string name="llm_slow">已连接到 %1$s，但 %2$d 分钟内没有收到回答。请试试更小的模型</string>
+    <string name="agent_ask_replace">已有名为“%1$s”的已保存流程。用画布上的流程替换它吗？</string>
+    <string name="agent_ask_unsaved_named">“%1$s”有未保存的编辑。打开“%2$s”前要保存吗？</string>
+    <string name="agent_ask_unsaved">画布上的流程有未保存的编辑。打开“%1$s”前要保存吗？</string>
+    <string name="agent_ask_download">将“%1$s”（%2$d MB）下载到手机吗？</string>
+    <string name="agent_ask_delete_lora">从手机中删除 LoRA“%1$s”吗？</string>
+    <string name="agent_save_first">先保存</string>
+    <string name="agent_discard">放弃</string>
+    <string name="agent_replace">替换</string>
+    <string name="agent_no_describe">未安装描述图片的模型</string>
+    <string name="agent_empty_answer">模型返回了空回答。请重新发送消息，或在设置中选择其他模型</string>
+    <string name="agent_out_of_steps">已在 %1$d 步后停止。发送“继续”即可继续</string>
+    <string name="llm_no_answer">服务商没有返回回答：%1$s</string>
+    <string name="llm_no_message">服务商的回答中没有消息</string>
+    <string name="llm_not_api">该地址没有以 OpenAI 兼容 API 的形式回答：%1$s</string>
+    <string name="llm_bad_key">API 密钥中有密钥不会包含的字符（换行或 …）。请从服务商页面重新复制完整的密钥</string>
+    <string name="llm_bad_address">服务商地址不正确：%1$s</string>
+    <string name="llm_redirect">该地址会跳转到 %1$s：请使用那个地址</string>
+    <string name="llm_http">该地址返回 HTTP %1$d</string>
+    <string name="llm_unreachable">无法连接到 %1$s：%2$s</string>
     <string name="agent_key">API 密钥</string>
     <string name="agent_key_saved">已保存，留空则保持不变</string>
     <string name="agent_get_key">获取 %1$s 密钥</string>
@@ -1400,6 +1426,13 @@
     <string name="agent_models_loading">正在加载服务商的模型…</string>
     <string name="agent_models_none">没有匹配的模型，将直接使用你输入的名称</string>
     <string name="view_nodes">默认</string>
+    <string name="zoom_fit">在屏幕上显示更多内容</string>
+    <string name="zoom_pinch">双指捏合可显示更多</string>
+    <string name="zoom_normal">标准</string>
+    <string name="zoom_columns">两列</string>
+    <string name="node_card_open">打开</string>
+    <string name="zoom_smaller">缩小</string>
+    <string name="zoom_larger">放大</string>
     <string name="view_graph">高级</string>
     <string name="view_ask_title">你想怎样使用？</string>
     <string name="view_ask_body">默认视图一次显示一步：提示词、图片设置、结果，是最简单的入门方式。高级视图以连接的方框显示整个流程，适合自己搭建。随时可在顶部切换，也可在设置中更改。</string>
@@ -1416,6 +1449,7 @@
     <string name="views_keep_edits_hint">打开其他模型或流程时，保留你在离开的流程中所做的修改，再次打开时恢复。关闭：每次都重新打开。已保存的流程始终按保存时的样子打开。</string>
     <string name="agent_clear_chat">清空对话</string>
     <string name="agent_attach">附加图片</string>
+    <string name="agent_open_clip">打开播放</string>
     <string name="agent_detach">移除图片</string>
     <string name="agent_profiles">已保存的配置</string>
     <string name="agent_profile_delete">删除 %1$s</string>
@@ -1484,6 +1518,7 @@
     <string name="swap_flow">切换流程</string>
     <string name="swap_flow_note">提示词和设置会一起带过去；图片只会带到使用图片的流程。</string>
     <string name="swap_flow_drops">不会带过去：%1$s。此操作无法撤销。</string>
+    <string name="flow_kept_as">你的编辑已另存为单独的流程：“%1$s”</string>
     <string name="swap_flow_current">当前</string>
     <string name="remove_input">移除输入</string>
     <string name="remove_input_title">返回文生图？</string>
@@ -1567,10 +1602,6 @@
     <string name="tag_import">导入 CSV</string>
     <string name="tag_replace">替换</string>
     <string name="tag_delete_body">在重新安装词典之前，将不再提供它的建议。</string>
-    <string name="cd_open_log">展开日志</string>
-    <string name="cd_fold_log">收起日志</string>
-    <string name="cd_open_bar">展开面板</string>
-    <string name="cd_fold_bar">收起面板</string>
     <string name="wan_fun_about">动作迁移：让你的图片像所选视频一样运动（姿势）。如已安装 Wan 2.2 Turbo，则使用它的文本编码器和解码器（约 3.7 GB，否则 7.4 GB）。</string>
     <string name="video_model">模型</string>
     <string name="video_model_wan">Wan 2.2 Turbo</string>
@@ -1892,8 +1923,6 @@
     <string name="layout_tab">布局</string>
     <string name="layout_none">画框说明每个元素的位置</string>
     <string name="layout_count">框：%1$d</string>
-    <string name="bar_htp">HTP: %1$s</string>
-    <string name="bar_htp_none">无</string>
     <string name="layout_note">为画面中的每个元素画一个框并说明它是什么。提示词描述整张图。在空白处拖动画框，拖动框可移动，拖动角上的圆点可调整大小。边缘会吸附到画面中线和其他框。</string>
     <string name="layout_note_inpaint">在每个新元素要出现的位置画一个框并说明它是什么。每个框都会被重绘，就像在蒙版里涂过一样，所以只画框就够了。提示词描述编辑后的整张图。想要干净的编辑，请把降噪保持为 1。</string>
     <string name="layout_object">物体</string>
@@ -2024,7 +2053,7 @@
     <string name="mrj_no_fit">没有为本机芯片构建。</string>
     <string name="music_yue_about">YuE2 3B（M-A-P，权重 CC BY-NC 4.0）用于音乐：拥有自己嗓音和风格的另一个模型，通过 yue2.cpp 运行。先写乐谱（“规划器”开关），再生成声音。在“音乐”节点的“模型”中选择。</string>
     <string name="music_preview_ready">已生成 %1$s，可以先听</string>
-    <string name="music_preview_done">歌曲已完成：在结果中</string>
+    <string name="music_preview_done">歌曲已完成</string>
     <string name="music_preview_listen">试听</string>
     <string name="music_preview_stop">停止</string>
     <string name="hint_music_loras">音乐模型的 LoRA：ACE-Step 1.5 只用一个，需为 2B 训练（不能用于 XL）；YuE2 可叠加多个。添加 .safetensors 文件。</string>

@@ -38,13 +38,24 @@ data class AgentConfig(
      */
     fun keySavedFor(provider: Provider, baseUrl: String): Boolean =
         hasKey && (keyBinding ?: binding(this.provider, this.baseUrl)) ==
-            binding(provider, if (provider == Provider.CUSTOM) baseUrl.trim() else provider.baseUrl)
+            binding(provider, addressOf(provider, baseUrl))
 
     /** A provider's setup, without its key. */
     data class Cloud(val provider: Provider, val baseUrl: String, val model: String)
 
     companion object {
         private const val FILE = "nightmare_agent"
+
+        /**
+         * ⭐ Pure: the address [provider] is asked at. [typed] is Other's, and one without "http://" gets it: "192.168.1.20:8080/v1"
+         * could be saved and then only said "bad provider address". ⚠ "https://" for all that is on the internet, an address in numbers too:
+         * the key goes with it ([com.abrah.nightmare.LocalNetwork.isNear]).
+         */
+        internal fun addressOf(provider: Provider, typed: String): String {
+            if (provider != Provider.CUSTOM) return provider.baseUrl
+            val plain = com.abrah.nightmare.Prefs.withScheme(typed, "http")
+            return if (com.abrah.nightmare.LocalNetwork.isNear(plain)) plain else com.abrah.nightmare.Prefs.withScheme(typed)
+        }
 
         private fun prefs(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -53,7 +64,8 @@ data class AgentConfig(
             val provider = Provider.of(p.getString("provider", null))
             return AgentConfig(
                 provider,
-                p.getString("base", null)?.takeIf { it.isNotBlank() } ?: provider.baseUrl,
+                // ⚠ One saved without its "http://", before Save completed it, is completed here.
+                p.getString("base", null)?.takeIf { it.isNotBlank() }?.let { if (provider == Provider.CUSTOM) addressOf(provider, it) else it } ?: provider.baseUrl,
                 p.getString("model", "").orEmpty(),
                 p.contains("key"),
                 p.getString("instructions", "").orEmpty(),
@@ -70,7 +82,7 @@ data class AgentConfig(
          */
         fun save(ctx: Context, provider: Provider, baseUrl: String, model: String, key: String?, instructions: String) {
             val p = prefs(ctx)
-            val base = if (provider == Provider.CUSTOM) baseUrl.trim() else provider.baseUrl
+            val base = addressOf(provider, baseUrl)
             val e = p.edit()
                 .putString("provider", provider.name)
                 .putString("base", base)
@@ -104,7 +116,7 @@ data class AgentConfig(
         /** ⭐ The stored key, only when it was saved for [provider] at [baseUrl]; else "". */
         fun keyFor(ctx: Context, provider: Provider, baseUrl: String): String {
             val p = prefs(ctx)
-            val base = if (provider == Provider.CUSTOM) baseUrl.trim() else provider.baseUrl
+            val base = addressOf(provider, baseUrl)
             if (boundTo(p) != binding(provider, base)) return ""
             return p.getString("key", null)?.let { runCatching { KeyVault.open(it) }.getOrNull() }.orEmpty()
         }
@@ -113,12 +125,21 @@ data class AgentConfig(
 
         private fun binding(provider: Provider, base: String) = provider.name + "|" + base.trim().trimEnd('/')
 
+        /**
+         * ⭐ The [binding] stored for an Other's address without its "http://", completed as the address itself is ([addressOf]): the key
+         * stayed behind with the short one. ⚠ Another provider's is left as it is.
+         */
+        private fun completed(stored: String): String {
+            val own = Provider.CUSTOM.name + "|"
+            return if (stored.startsWith(own)) binding(Provider.CUSTOM, addressOf(Provider.CUSTOM, stored.removePrefix(own))) else stored
+        }
+
         /** ⚠ A key saved before [KEY_FOR] existed belongs to the setup it was saved with: the one stored now. */
         private fun boundTo(p: android.content.SharedPreferences): String? {
             if (!p.contains("key")) return null
-            p.getString(KEY_FOR, null)?.let { return it }
+            p.getString(KEY_FOR, null)?.let { return completed(it) }
             val provider = Provider.of(p.getString("provider", null))
-            return binding(provider, p.getString("base", null)?.takeIf { it.isNotBlank() } ?: provider.baseUrl)
+            return completed(binding(provider, p.getString("base", null)?.takeIf { it.isNotBlank() } ?: provider.baseUrl))
         }
 
         // ---- named setups (the user's choice, 2026-10-08) --------------------------------

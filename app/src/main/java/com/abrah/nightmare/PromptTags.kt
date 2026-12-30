@@ -235,6 +235,10 @@ object PromptTags {
         val (slots, at) = cut(text, caret) ?: return null
         val slot = slots[at].takeIf { it.tag.isNotEmpty() }
             ?: slots.getOrNull(at - 1)?.takeIf { it.tag.isNotEmpty() } ?: return null
+        PromptLoras.adjustStrength(text.substring(slot.from, slot.until), caret - slot.from, delta)?.let { (written, end) ->
+            val out = text.replaceRange(slot.from, slot.until, written)
+            return out to if (caret in slot.from..slot.until) slot.from + end else (caret + out.length - text.length).coerceIn(0, out.length)
+        }
         val (name, was) = parse(slot.tag)
         val tenths = ((was + delta) * 10).roundToInt()
         val written = if (tenths == 10) name else String.format(Locale.US, "(%s:%.1f)", name, tenths / 10.0)

@@ -27,14 +27,10 @@
 <string name="batch">バッチ</string>
 <string name="add_node">+ ノード</string>
 <!-- The run log. -->
-<string name="log_done">完了</string>
 <string name="log_seed_locked">シード: %1$s</string>
 <string name="log_seed_random">シード: ランダム</string>
 <string name="log_seeds_summary">シード: %1$d 件固定 · %2$d 件ランダム</string>
 <string name="log_seeds_title">シード</string>
-<string name="cd_copy_log">実行ログをコピー</string>
-<string name="cd_share_run_report">この実行のレポートを共有</string>
-<string name="cd_hide_log">実行ログを隠す</string>
 <string name="cd_lock_seed">最後のシードを固定し、実行のたびに同じ画像を作る</string>
 <string name="cd_unlock_seed">シードの固定を解除し、実行のたびに新しい画像を作る</string>
 <!-- Batch. -->
@@ -113,6 +109,7 @@
 <string name="stop_run_confirm">停止</string>
 <string name="stop_run_keep">実行を続ける</string>
 <string name="importing_model">%1$s をインポート中…</string>
+<string name="chip_checking">この端末で実行できるものを確認中</string>
 <string name="import_packed_unnamed">このファイルは重みを 1 バイトに 2 つずつ詰めており、エンジンでは読めません。GGUF 版か fp8 版をインポートしてください。</string>
 <string name="importing_working">アーカイブを読み取り中</string>
 <!-- The output shape controls on the model in use. -->
@@ -168,7 +165,7 @@
 <string name="lora_experimental">このモデルに LoRA を使うと、描画が目に見えて遅くなることがあります。</string>
 <string name="loras_body">チェックポイントの上に適用する、小さなアダプタファイル形式のスタイルやキャラクターです。⋮ からフォルダに分けられます。サンプラーノードの「LoRA」で選択します。</string>
 <string name="embeddings_title">埋め込み（Embeddings）</string>
-<string name="embeddings_body">チェックポイントではなく、学習済みコンセプトのファイルです。Civitai などから入手した .safetensors を使います。プロンプトで名前を指定すると使用できます。</string>
+<string name="embeddings_body">チェックポイントではなく、学習済みコンセプトのファイルです。Civitai などから入手した .safetensors を使います。プロンプトに名前をカンマで区切って書きます。SD 1.5 と SDXL のみ。</string>
 <!-- Download source (mirror). Added 2026-09-20: huggingface.co is
          unreachable from mainland China, as upstream local-dream long knew. -->
 <string name="download_source">ダウンロード元</string>
@@ -435,6 +432,7 @@
 <string name="lb_added">追加済み</string>
 <string name="lb_searching">検索中…</string>
 <string name="lb_no_results">LoRA が見つかりませんでした。別の言葉で試すか、もう一方のサイトをお試しください。</string>
+<string name="lb_no_results_checkpoints">チェックポイントが見つかりませんでした。別の言葉でお試しください。</string>
 <string name="lb_load_more">もっと読み込む</string>
 <string name="lb_open_page">ページを開く</string>
 <string name="lb_trigger">トリガー：%1$s</string>
@@ -444,11 +442,15 @@
 <string name="lb_early_access">早期アクセス。まだダウンロードできません</string>
 <string name="lb_early_access_until">%1$s まで早期アクセス</string>
 <string name="lb_err_region">お住まいの地域では CivitAI 検索を利用できません。CivitAI のモデルリンクを貼るか、Hugging Face を使うか、VPN をお使いください。</string>
+<string name="lb_err_region_checkpoints">お住まいの地域では CivitAI 検索を利用できません。CivitAI のモデルリンクを貼るか、VPN をお使いください。</string>
 <string name="lb_err_key">この LoRA には CivitAI API キーが必要です。</string>
+<string name="lb_err_key_checkpoint">このチェックポイントには CivitAI API キーが必要です。</string>
 <string name="lb_err_bad_key">CivitAI に API キーが拒否されました。下記、または設定 → モデル → CivitAI で確認してください。</string>
 <string name="lb_err_network">サイトに接続できませんでした：%1$s</string>
 <string name="lb_err_gated">この Hugging Face リポジトリはアクセス制限付きです。アプリがダウンロードできるのは公開リポジトリだけです。</string>
 <string name="lb_err_other_family">この LoRA は %1$s 用です。</string>
+<string name="lb_err_other_family_checkpoint">このチェックポイントは %1$s 用です。</string>
+<string name="lb_checkpoint_convert">SD 1.5 と SDXL のチェックポイントは先に PC で変換が必要です。</string>
 <string name="lb_key_banner">ほとんどのダウンロードには無料の CivitAI キーが必要です。</string>
 <string name="lb_key_link_checkpoints">一部のチェックポイントには CivitAI キーが必要です：設定で追加</string>
 <string name="lb_key_label">CivitAI API キー</string>
@@ -748,6 +750,8 @@
 <string name="results_import">画像をインポート</string>
 <string name="results_imported">%2$d 件中 %1$d 件をインポートしました。Nightmare、ComfyUI、A1111 の情報がない画像はスキップされました。</string>
 <string name="flows_import_png_none">この画像には Nightmare のフローが含まれていません。フローが入っているのは、「作り方を書き込む」をオンにして保存した画像だけです。</string>
+<string name="flows_import_not_a_flow">これは Nightmare のフローではありません。ComfyUI からは、保存した PNG 画像をインポートしてください。プロンプトと設定を読み取ります。</string>
+<string name="flows_imported_rendering">%1$s としてインポートしました。レンダリングが終わったら開いてください。</string>
 <string name="import_too_large_for_adapter">%1$d MB は LoRA や埋め込みには大きすぎるため、チェックポイントなら「モデル」から取り込んでください。</string>
 <string name="flows_import_png_foreign">%1$s の画像から読み込みました：%2$s。この画像は %3$s で作成されています。このフローではここで選択したモデルを使います。</string>
 <string name="import_read_prompt">プロンプト</string>
@@ -859,10 +863,12 @@
 <string name="model_needed_title">このフローにはモデルが必要です</string>
 <string name="model_downloaded">ダウンロードしました。</string>
 <string name="model_downloaded_run">ダウンロードしました。今すぐフローを実行しますか？</string>
-<string name="model_substitute_body">「%1$s」はこの端末になく、ダウンロードもできません。どこか別の場所でインポートされたものです。代わりに %2$s（%3$s）をダウンロードしてこのフローに使いますか？</string>
+<string name="model_substitute_body">「%1$s」はこの端末になく、ダウンロードもできません。代わりに %2$s（%3$s）をダウンロードしてこのフローに使いますか？</string>
+<string name="model_use_here_body">「%1$s」はこの端末にありません。このフローに %2$s を使いますか？</string>
 <string name="model_not_here">%1$s はこの端末になく、ダウンロードもできません。インポートするか、別のモデルを選んでください</string>
 <string name="model_segment_needed">%1$s はインストールされていません。このフローの Segment モデルノードに必要です。ダウンロードしますか（%2$s）？</string>
 <string name="model_not_installed">%1$s はインストールされていません。ダウンロードしますか（%2$s）？</string>
+<string name="model_download_unfinished">%1$s のダウンロードが途中です。続けますか（残り %2$s）？</string>
 <string name="knob_needs_title">%1$s にはダウンロードが必要です</string>
 <string name="knob_needs_body">%1$s は %2$s を使いますが、まだこの端末にありません。今すぐダウンロードしますか（%3$s）？</string>
 <string name="model_download_progress">%1$s / %2$s · %3$s</string>
@@ -1402,6 +1408,26 @@
 <string name="agent_base_url">アドレス（OpenAI 互換、/v1 で終わるもの）</string>
 <string name="agent_openrouter_credits">OpenRouter：このキーはこのモデルのクレジットを使い切りました。openrouter.ai/settings/credits でクレジットを追加するか、無料モデル（名前に :free が付きます）を選んでください。</string>
 <string name="agent_not_ready">チャットはまだ設定されていません：⚙（チャット設定）で API キーとモデルを追加してください。</string>
+<string name="llm_slow">%1$s には接続できましたが、%2$d 分以内に応答がありませんでした。もっと小さいモデルを試してください</string>
+<string name="agent_ask_replace">「%1$s」という保存済みのフローがすでにあります。キャンバスのフローで置き換えますか？</string>
+<string name="agent_ask_unsaved_named">「%1$s」には未保存の編集があります。「%2$s」を開く前に保存しますか？</string>
+<string name="agent_ask_unsaved">キャンバス上のフローには未保存の編集があります。「%1$s」を開く前に保存しますか？</string>
+<string name="agent_ask_download">「%1$s」（%2$d MB）をスマートフォンにダウンロードしますか？</string>
+<string name="agent_ask_delete_lora">LoRA「%1$s」をスマートフォンから削除しますか？</string>
+<string name="agent_save_first">先に保存</string>
+<string name="agent_discard">破棄</string>
+<string name="agent_replace">置き換える</string>
+<string name="agent_no_describe">画像を説明するモデルが未インストールです</string>
+<string name="agent_empty_answer">モデルの応答が空でした。もう一度メッセージを送るか、設定で別のモデルを選んでください</string>
+<string name="agent_out_of_steps">%1$d ステップで停止しました。「続けて」と送ると続行します</string>
+<string name="llm_no_answer">プロバイダーから応答がありませんでした：%1$s</string>
+<string name="llm_no_message">プロバイダーの応答にメッセージがありません</string>
+<string name="llm_not_api">このアドレスは OpenAI 互換 API として応答しませんでした：%1$s</string>
+<string name="llm_bad_key">API キーに、キーでは使われない文字（改行や「…」）が含まれています。プロバイダーのページからキー全体をもう一度コピーしてください</string>
+<string name="llm_bad_address">プロバイダーのアドレスが正しくありません：%1$s</string>
+<string name="llm_redirect">このアドレスは %1$s に転送されます。そのアドレスを使ってください</string>
+<string name="llm_http">アドレスからの応答：HTTP %1$d</string>
+<string name="llm_unreachable">%1$s に接続できませんでした：%2$s</string>
 <string name="agent_key">API キー</string>
 <string name="agent_key_saved">保存済みです。空欄のままにすると保持されます</string>
 <string name="agent_get_key">%1$s でキーを取得</string>
@@ -1414,6 +1440,13 @@
 <string name="agent_models_loading">プロバイダーのモデルを読み込んでいます…</string>
 <string name="agent_models_none">一致するモデルがありません。入力した名前がそのまま使われます</string>
 <string name="view_nodes">標準</string>
+<string name="zoom_fit">画面にもっと表示</string>
+<string name="zoom_pinch">ピンチインでもっと表示</string>
+<string name="zoom_normal">標準</string>
+<string name="zoom_columns">2列</string>
+<string name="node_card_open">開く</string>
+<string name="zoom_smaller">小さく</string>
+<string name="zoom_larger">大きく</string>
 <string name="view_graph">アドバンスト</string>
 <string name="view_ask_title">どのように作業しますか？</string>
 <string name="view_ask_body">標準では、プロンプト、画像設定、結果の順に 1 ステップずつ表示します。簡単な入り方です。アドバンストではフロー全体を接続されたボックスとして表示し、自分で組み立てられます。上部のボタンでいつでも切り替えられ、設定でも変更できます。</string>
@@ -1430,6 +1463,7 @@
 <string name="views_keep_edits_hint">別のモデルやフローを開いても、離れたフローの編集内容は保持され、再び開いたときに戻ります。オフの場合は毎回新しく開きます。保存済みのフローは常に保存した状態で開きます。</string>
 <string name="agent_clear_chat">チャットを消去</string>
 <string name="agent_attach">画像を添付</string>
+<string name="agent_open_clip">開いて再生</string>
 <string name="agent_detach">画像を外す</string>
 <string name="agent_profiles">保存済みの設定</string>
 <string name="agent_profile_delete">%1$s を削除</string>
@@ -1498,6 +1532,7 @@
 <string name="swap_flow">フローを切り替え</string>
 <string name="swap_flow_note">プロンプトと設定は引き継がれます。画像は、画像を使うフローにだけ引き継がれます。</string>
 <string name="swap_flow_drops">引き継がれないもの：%1$s。元に戻すことはできません。</string>
+<string name="flow_kept_as">編集内容は別のフローとして保存しました：「%1$s」</string>
 <string name="swap_flow_current">現在開いています</string>
 <string name="remove_input">入力を削除</string>
 <string name="remove_input_title">テキストから画像に戻しますか？</string>
@@ -1581,10 +1616,6 @@
 <string name="tag_import">CSV をインポート</string>
 <string name="tag_replace">置き換え</string>
 <string name="tag_delete_body">再びインストールするまで、それに基づく候補は表示されなくなります。</string>
-<string name="cd_open_log">ログを表示</string>
-<string name="cd_fold_log">ログを折りたたむ</string>
-<string name="cd_open_bar">バー全体を表示</string>
-<string name="cd_fold_bar">バーを折りたたむ</string>
 <string name="wan_fun_about">モーション転送：選んだ動画のようにあなたの画像が動きます（そのポーズ）。Turbo がインストール済みの場合は Wan 2.2 Turbo のテキストエンコーダーとデコーダーを使います（約 3.7 GB、そうでない場合は 7.4 GB）。</string>
 <string name="video_model">モデル</string>
 <string name="video_model_wan">Wan 2.2 Turbo</string>
@@ -1906,8 +1937,6 @@
 <string name="layout_tab">レイアウト</string>
 <string name="layout_none">ボックスを描いて、何をどこに置くかを指定します</string>
 <string name="layout_count">ボックス: %1$d</string>
-<string name="bar_htp">HTP: %1$s</string>
-<string name="bar_htp_none">なし</string>
 <string name="layout_note">画像の中のもの一つひとつにボックスを描き、それが何かを指定します。プロンプトは画像全体を記述します。空白部分をドラッグするとボックスを描け、ボックスをドラッグすると移動でき、角の点をドラッグするとサイズを変更できます。端は画像の中央と他のボックスにスナップします。</string>
 <string name="layout_note_inpaint">新しく入れるもの一つひとつの位置にボックスを描き、それが何かを指定します。ボックスはマスクで塗ったのと同じく描き直されるので、ボックスだけで十分です。プロンプトは編集後の画像全体を記述します。きれいに編集するにはノイズ除去を1のままにしてください。</string>
 <string name="layout_object">オブジェクト</string>
@@ -2038,7 +2067,7 @@
     <string name="mrj_no_fit">この端末のチップ向けではありません。</string>
     <string name="music_yue_about">音楽用の YuE2 3B（M-A-P、重みは CC BY-NC 4.0）：独自の声とスタイルを持つ別モデル。yue2.cpp で動きます。まず楽譜を書き（プランナー）、次に音を作ります。「音楽」ノードのモデルで選びます。</string>
     <string name="music_preview_ready">曲の %1$s まで聴けます</string>
-    <string name="music_preview_done">曲が完成しました：結果にあります</string>
+    <string name="music_preview_done">曲が完成しました</string>
     <string name="music_preview_listen">聴く</string>
     <string name="music_preview_stop">停止</string>
     <string name="hint_music_loras">音楽モデルの LoRA：ACE-Step 1.5 は 2B 用（XL 不可）を 1 つ、YuE2 は複数使えます。.safetensors ファイルを追加します。</string>
