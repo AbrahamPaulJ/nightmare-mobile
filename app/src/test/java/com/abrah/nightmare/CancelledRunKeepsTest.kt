@@ -150,7 +150,7 @@ class CancelledRunKeepsTest {
         vm.keepLanded(mapOf(a.id to done), ran, made = mapOf(a.id to done, "s2" to plain))
         until { vm.kept.size == 2 }
         fun upscales(img: String, node: String) =
-            vm.results.flow(vm.kept.first { it.imageId == img }.id)!!.workflow.graph.byId.getValue(node).params[MediaOutputNode.UPSCALE]
+            com.abrah.nightmare.canvas.ResultsStore(java.io.File(app.filesDir, "results")).flow(vm.kept.first { it.imageId == img }.id)!!.workflow.graph.byId.getValue(node).params[MediaOutputNode.UPSCALE]
         assertEquals("true", upscales(done.id, "b"))
         assertEquals("true", upscales(done.id, a.id))
         assertEquals("the unfinished one claims none", "false", upscales(plain.id, "b"))
