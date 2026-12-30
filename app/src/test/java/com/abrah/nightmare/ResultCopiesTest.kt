@@ -261,4 +261,16 @@ class ResultCopiesTest {
         assertEquals("otherMix", vm.detailsOfNode(out).toMap()[model])
         assertEquals("otherMix", JSONObject(vm.canvasPngInfo(vm.canvas.previews.getValue(out).first, always = true)!!.json).getString("model"))
     }
+
+    @Test
+    fun ofTwoOutputsTheOneThatShowedItIsEnlarged() {
+        val w = defaultWorkflow()
+        val a = w.graph.nodes.first { it.type == MediaOutputNode.name }
+        val two = w.copy(graph = Graph(w.graph.nodes + a.copy(id = "other", params = a.params + (MediaOutputNode.UPSCALE to "true") + (MediaOutputNode.SCALE to "2x"))))
+        val r = store.keep(bitmap(), "img_two", two, NODE_TYPES, "5", "m", "a cat", batchId = "b", batchLabel = a.id)
+        val g = enlargedFlow(two, r, "sharp", 2, null, 5_000L)!!.first.graph
+        assertEquals("2x", g.byId.getValue(a.id).params[MediaOutputNode.SCALE])
+        assertTrue(MediaOutputNode.autoUpscales(g.byId.getValue(a.id)))
+        assertEquals("the other as it was", two.graph.byId["other"], g.byId["other"])
+    }
 }

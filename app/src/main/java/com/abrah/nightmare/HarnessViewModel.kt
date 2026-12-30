@@ -123,8 +123,8 @@ internal fun enlargedFlow(
     val g = own.graph
     val outs = g.nodes.filter { it.type == MediaOutputNode.name && !MediaOutputNode.takesVideo(g, it, types) }
         .mapNotNull { n -> com.abrah.nightmare.canvas.samplerFor(g, n.id)?.let { n to g.byId.getValue(it) } }
-    // ⚠ Which of several Outputs showed it is not kept: the one behind its seed, else the last.
-    val out = (outs.firstOrNull { (_, s) -> r.seed != null && s.params["seed"] == r.seed } ?: outs.lastOrNull())?.first ?: return null
+    // ⭐ The Output a Run with several kept it by, else the one behind its seed, else the last.
+    val out = (outs.firstOrNull { it.first.id == r.batchLabel } ?: outs.firstOrNull { (_, s) -> r.seed != null && s.params["seed"] == r.seed } ?: outs.lastOrNull())?.first ?: return null
     val before = MediaOutputNode.autoUpscales(out)
     val by = scale * if (before) UpscaleNode.scaleOf(MediaOutputNode.effectiveParams(out)[MediaOutputNode.SCALE]) else 1
     if (by > UpscaleNode.NATIVE_SCALE) return null
