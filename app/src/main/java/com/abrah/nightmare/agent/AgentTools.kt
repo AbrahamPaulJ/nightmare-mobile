@@ -245,7 +245,8 @@ class AgentTools(
         held?.knobs?.forEach { args.remove(it) }
         val result = held?.graph ?: g
         val note = listOfNotNull(held?.note, absentLoras(host.graph(), result), coloursSwitchedOn(host.graph(), result, req)).joinToString(". ").ifEmpty { null }
-        host.edit { s ->
+        val placedOn = inputs?.keys()?.asSequence()?.toSet().orEmpty()
+        host.edit(placedOn, own = { id -> req.knobs.keys + req.params[id].orEmpty().keys }) { s ->
             // ⭐ A Swap node's ControlNet / IP-Adapter edits wire their picture nodes exactly as the
             // inspector's do (`swapWired`) — one set of wiring rules, whoever edits.
             swapEdits.fold(s.copy(workflow = s.workflow.copy(graph = result))) { acc, (id, k, v) -> acc.swapWired(id, k, v, s) }

@@ -27,8 +27,11 @@ interface CanvasHost {
     fun rendering(): Boolean
     /** ⚠ Asks nothing: the agent asked the person first ([AgentTools] `new_flow`). Refused while [rendering]. */
     fun replace(w: Workflow, recipeId: String?)
-    /** A transform on the LIVE canvas (`HarnessViewModel.editCanvas`'s rule). */
-    fun edit(change: (CanvasState) -> CanvasState)
+    /**
+     * A transform on the LIVE canvas (`HarnessViewModel.editCanvas`'s rule). [placed]: the image nodes it gave a new picture,
+     * [own]: what it set on a node itself (`HarnessViewModel.editFitted`).
+     */
+    fun edit(placed: Set<String> = emptySet(), own: (String) -> Set<String> = { emptySet() }, change: (CanvasState) -> CanvasState)
     /** Saves under [name], or the flow's own name, or the name the save dialog would offer. Returns it. */
     fun save(name: String?): String
     /** ⭐ Presses Run and waits. Null = started and finished; else why it did not start. */
@@ -72,7 +75,8 @@ class VmCanvasHost(
         check(!vm.renderingNow) { AgentTools.RENDERING }
         vm.openForAgent(w, recipeId)
     }
-    override fun edit(change: (CanvasState) -> CanvasState) = main { vm.editCanvas(change) }
+    override fun edit(placed: Set<String>, own: (String) -> Set<String>, change: (CanvasState) -> CanvasState) =
+        main { vm.editFitted(placed, own, change) }
 
     override fun save(name: String?): String = main {
         val asked = name?.trim()?.takeIf { it.isNotEmpty() }

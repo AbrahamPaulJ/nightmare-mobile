@@ -257,6 +257,18 @@ class ImageStore(val limit: Int = 12) {
     }
 
     companion object {
+        /** ⭐ The whole size of the picture in [file] as it is SEEN, its turn mark counted ([upright]); null when it is no picture. */
+        fun sizeOf(file: java.io.File): Pair<Int, Int>? {
+            val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(file.path, o)
+            if (o.outWidth <= 0 || o.outHeight <= 0) return null
+            val turn = runCatching {
+                file.inputStream().buffered().use { android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 0) }
+            }.getOrDefault(0)
+            // ⚠ The four that lie on their side: ROTATE_90, ROTATE_270, TRANSPOSE, TRANSVERSE.
+            return if (turn in 5..8) o.outHeight to o.outWidth else o.outWidth to o.outHeight
+        }
+
         /**
          * ⭐ What the store may hold between runs ([trimTo]): 256 MB, or 128 MB on an 8 GB class phone,
          * where the backend's model needs the room. 0 (unknown, the JVM tests) is the larger.

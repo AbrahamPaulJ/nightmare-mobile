@@ -8625,16 +8625,40 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 out["height"] = best.height.toString()
             }
         }
-        val sized = node.copy(params = node.params + out)
-        val (fw, fh) = com.abrah.nightmare.canvas.framingOutSize(sized, nodeTypes[node.type])
-        if (fw > 0 && fh > 0) {
-            out.putAll(
-                com.abrah.nightmare.canvas.wholePhotoFraming(
-                    photoW, photoH, fw.toFloat() / fh, com.abrah.nightmare.padRuleOf(node),
-                ).asParams().toMap()
-            )
+        return out + wholeFraming(node.copy(params = node.params + out), photoW, photoH)
+    }
+
+    /** ⭐ The whole photo framed at the size [node] renders now. Empty when it has none. */
+    private fun wholeFraming(node: Node, photoW: Int, photoH: Int): Map<String, String> {
+        val (fw, fh) = com.abrah.nightmare.canvas.framingOutSize(node, nodeTypes[node.type])
+        if (fw <= 0 || fh <= 0) return emptyMap()
+        return com.abrah.nightmare.canvas.wholePhotoFraming(photoW, photoH, fw.toFloat() / fh, com.abrah.nightmare.padRuleOf(node))
+            .asParams().toMap()
+    }
+
+    /**
+     * ⭐ [change], and every sampler whose photo it replaced (on the image nodes [placed]) fitted AT ONCE. The Chat's edits: the fit
+     * otherwise comes with the preview ([applyPendingAutoFrames]), a moment after the Chat has set a size of its own or
+     * pressed Run. So the photo's shape took the place of the one asked for, or the photo was rendered squashed.
+     * ⚠ [own]: what the same change set on a sampler itself. Its size and its crop stay; the whole photo is framed at that size.
+     * ⚠ No crop window: nobody picked the photo by hand. ⚠ A picture that cannot be measured is left to the fit that waits.
+     */
+    internal fun editFitted(placed: Set<String>, own: (String) -> Set<String>, change: (CanvasState) -> CanvasState) {
+        editCanvas(change)
+        val g = canvas.workflow.graph
+        var fitted = false
+        for (sid in pendingAutoFrame.keys.toList()) {
+            val s = g.byId[sid] ?: continue
+            val from = s.inputs["image"]?.node?.takeIf { it in placed } ?: continue
+            val (w, h) = ImageStore.sizeOf(java.io.File(g.byId[from]?.params?.get("uri").orEmpty())) ?: continue
+            pendingAutoFrame.remove(sid)
+            quietFrames.remove(sid)
+            val set = own(sid)
+            val fit = if (set.any { it == "width" || it == "height" || it == "aspect" }) wholeFraming(s, w, h) else autoFraming(s, w, h)
+            canvas = canvas.setParams(sid, fit - set)
+            fitted = true
         }
-        return out
+        if (fitted) saveWorkflow()
     }
 
     /**
