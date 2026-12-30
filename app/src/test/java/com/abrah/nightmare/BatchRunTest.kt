@@ -298,6 +298,7 @@ class BatchRunTest {
         File(BackendProcess.modelsDir(app), up).apply { mkdirs() }.resolve("upscaler.bin").writeBytes(ByteArray(16) { 1 })
         UpscalerCatalog.refresh(app)
         try {
+            set(sampler(), "width" to "512", "height" to "512")
             set(output(), MediaOutputNode.AUTOSAVE to "true", MediaOutputNode.UPSCALE to "true", MediaOutputNode.UPSCALER to up, MediaOutputNode.SCALE to "2x")
             press()
             assertNull(vm.runError)
@@ -309,7 +310,8 @@ class BatchRunTest {
                 Thread.sleep(5)
             }
             val r = vm.kept.first { it.imageId == shown }
-            assertEquals("twice what was drawn", engine.drawnWide * 2, r.width)
+            assertEquals("drawn", 512, engine.drawnWide)
+            assertEquals("and enlarged 2x, not 4x", 1024, r.width)
             assertEquals(listOf(PostDone.Step.Upscale(up, 2)), PostDone.read(r.ranOn[PostDone.KEY]))
             for (info in listOf(vm.detailsOf(r), vm.detailsOfNode(output()))) {
                 assertEquals("2x", info.toMap()[app.getString(R.string.knob_upscale)])
