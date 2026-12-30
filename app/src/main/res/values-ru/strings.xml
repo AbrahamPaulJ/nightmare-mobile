@@ -239,6 +239,7 @@
     <string name="models_folder_no_access">Доступ ко всем файлам выключен, поэтому модели в Download/Nightmare могут не загрузиться.</string>
     <string name="models_folder_allow">Разрешить доступ</string>
     <string name="models_moving">Перенос моделей</string>
+    <string name="models_moved">Модели перенесены</string>
     <string name="models_stranded">Объектов: %1$d (%2$s) всё ещё в папке «%3$s».</string>
     <string name="models_move_here">Перенести сюда</string>
     <string name="models_move_title">Перенести модели?</string>

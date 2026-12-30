@@ -239,6 +239,7 @@
     <string name="models_folder_no_access">모든 파일 접근이 꺼져 있어 Download/Nightmare의 모델이 로드되지 않을 수 있습니다.</string>
     <string name="models_folder_allow">접근 허용</string>
     <string name="models_moving">모델 이동 중</string>
+    <string name="models_moved">모델을 옮겼습니다</string>
     <string name="models_stranded">%1$d개 항목(%2$s)이 아직 %3$s에 있습니다.</string>
     <string name="models_move_here">여기로 이동</string>
     <string name="models_move_title">모델을 이동할까요?</string>

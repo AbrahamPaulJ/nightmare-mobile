@@ -2164,7 +2164,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⚠ What the shade and the toast call the thing downloading — one lookup for all four installers. */
     private fun downloadLabel(id: String): String = when (id) {
         VIDEO_INSTALL_ID -> "Video models"
-        MOVE_ID -> "Moving models"
+        MOVE_ID -> text(R.string.models_moving)
         MissingModel.Engine.installId -> com.abrah.nightmare.DitEngine.LABEL
         SEGMENTER_INSTALL_ID -> com.abrah.nightmare.segment.Segmenter.LABEL
         else -> loraLabels[id] ?: ModelCatalog.byId(id)?.label ?: UpscalerCatalog.byId(id)?.label ?: toolLabel(id) ?: id
@@ -6309,7 +6309,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     data class MovePlan(val to: ModelStorage.Place, val count: Int, val bytes: Long)
 
     var movePlan by mutableStateOf<MovePlan?>(null)
-        private set
+        internal set
 
     /** ⭐ Set when the system's All files access page must be opened; MainActivity does it. */
     var wantStorageAccess by mutableStateOf(false)
@@ -6417,6 +6417,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun moveSucceeded(said: String) {
+        DownloadNotice.done(getApplication(), text(R.string.models_moving), ok = true, detail = said)
+        toast(said)
+    }
+
     private fun startMove(plan: MovePlan) {
         if (working) { say("finish the current run or download first", bad = true); return }
         // ⚠⚠ Process-wide, not this VM's `installing`: a move outlives a cleared VM (it
@@ -6445,7 +6450,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 ModelStorage.setPendingMove(ctx, null)
-                downloadSucceeded("Moving models")
+                // ⚠ Not [downloadSucceeded]: "Moving models downloaded".
+                moveSucceeded(text(R.string.models_moved))
                 say(
                     "moved ${plan.count} item(s) to ${ModelStorage.rootFor(ctx, plan.to).absolutePath}" +
                         if (kept.isEmpty()) "" else ". ${kept.size} file(s) were already there and stay behind",
@@ -6463,7 +6469,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 ErrorReport.record(e)
                 modelError = e.message ?: e.javaClass.simpleName
                 ModelStorage.setPendingMove(ctx, null)
-                downloadFailed("Moving models", modelError!!)
+                downloadFailed(text(R.string.models_moving), modelError!!)
                 say("move failed. $modelError", bad = true)
             } finally {
                 moveInFlight.set(false)
