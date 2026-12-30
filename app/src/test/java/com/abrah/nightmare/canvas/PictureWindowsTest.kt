@@ -159,7 +159,9 @@ class PictureWindowsTest {
         }
         rule.waitForIdle()
         val n = rule.onNodeWithTag(tag).fetchSemanticsNode()
-        println("WHOLE $tag ${n.size} seen ${n.boundsInRoot}")
+        // The sheet's ✕ is under the status bar: that the bar reached the sheet at all.
+        val close = rule.onAllNodes(hasContentDescription(text(R.string.cd_close)) and inWindow).fetchSemanticsNodes().map { it.boundsInRoot.top }
+        println("WHOLE $tag ${n.size} seen ${n.boundsInRoot}, the window ${decor.width} x ${decor.height}, its close button at $close")
         assertEquals("$tag: its height, and what is seen of it", n.size.height.toFloat(), n.boundsInRoot.height, 1f)
         assertEquals("$tag: its width, and what is seen of it", n.size.width.toFloat(), n.boundsInRoot.width, 1f)
         assertTrue("$tag is small: ${n.size}", n.size.height > 140 * rule.activity.resources.displayMetrics.density)
