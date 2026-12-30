@@ -101,12 +101,36 @@ class PostDoneTest {
         val r = ran(flow(*upscaling), 16, 64)
         val little = Workflow(Graph(listOf(Node(ULTRAFIX_NODE, "core.image", params = mapOf("uri" to "/x.png")))), emptyMap())
         val id = image(64).id
-        vm.keepResult(id, flow = little, original = r, post = PostDone.of(r, store.flow(r.id)?.workflow?.graph) + PostDone.Step.UltraFix)
+        vm.keepResult(id, flow = little, original = r, post = PostDone.of(r, store.flow(r.id)?.workflow?.graph, NODE_TYPES) + PostDone.Step.UltraFix)
         val i = info(kept(id))
         assertEquals("4x", i[s(R.string.knob_upscale)])
         assertEquals(s(R.string.info_on), i[s(R.string.ultrafix_title)])
         val source = File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText()
         assertTrue("Edit face too", "PostDone.Step.Face).written()" in source.substringAfter("fun faceEditResult("))
+    }
+
+    /** ⚠ A colour step that changes no pixel gives the same picture: run after run, one record. */
+    @Test
+    fun aStepThatChangedNothingDoesNotPileUp() {
+        val w = flow(MediaOutputNode.AUTO_COLOR to "true")
+        val r = ran(w, 16, 16)
+        val same = vm.ops.images.get(r.imageId!!)!!.let { Value.Image(r.imageId!!, it.width, it.height) }
+        repeat(3) { val widths = HashMap<String, Pair<String, Int>>(); vm.notePost(w.graph, widths, src, same); vm.notePost(w.graph, widths, out, same) }
+        val again = image(64)
+        vm.keepResult(again.id, flow = w, original = r, post = PostDone.of(kept(r.imageId!!), w.graph, NODE_TYPES))
+        assertEquals(emptyList<PostDone.Step>(), PostDone.read(kept(again.id).ranOn[PostDone.KEY]))
+    }
+
+    /** ⚠ A clip passes its Output as it is: Upscale left on there lists nothing. */
+    @Test
+    fun aClipListsNoUpscale() {
+        val clip = Graph(listOf(
+            Node("clip", com.abrah.nightmare.npu.WanVideoNode.name),
+            Node("o", MediaOutputNode.name, mapOf(*upscaling), sources("media" to "clip")),
+        ))
+        assertTrue("the control", MediaOutputNode.takesVideo(clip, clip.byId.getValue("o"), NODE_TYPES))
+        assertFalse(s(R.string.knob_upscale) in info(store.keep(picture(16), "img_clip", Workflow(clip, emptyMap()), NODE_TYPES, "5", "m", "a cat")))
+        assertEquals(emptyList<PostDone.Step>(), PostDone.asked(clip, "o", NODE_TYPES))
     }
 
     /** ⭐ Upscale in Results on a picture already enlarged, past what one flow can say: both. */
@@ -153,6 +177,12 @@ class PostDoneTest {
         val not = rows("img_none", mapOf(com.abrah.nightmare.detail.Detailer.leftMark(sampler) to fix))
         assertEquals("the control", s(R.string.info_on), done[label])
         assertFalse("${not[label]}", not[label] == done[label])
+        vm.refreshResults()
+        until { vm.kept.count { it.imageId == "img_fixed" || it.imageId == "img_none" } == 2 }
+        fun png(id: String) = vm.resultPngInfo(vm.kept.first { it.imageId == id }.id, always = true)!!.parameters
+        val english = fix.knobLabel(AppLanguage.english(app))
+        assertTrue("$english in the PNG", "$english: true" in png("img_fixed"))
+        assertFalse("$english: true" in png("img_none"))
         RunFacts.fix(fix, did = false)
         assertEquals(setOf(fix), RunFacts.takeFixesLeft())
         RunFacts.fix(fix, did = false); RunFacts.fix(fix, did = true)
@@ -169,10 +199,9 @@ class PostDoneTest {
         val old = store.keep(picture(16), "img_old", start, NODE_TYPES, "5", "m", "a cat")
         assertFalse(s(R.string.info_chip) in info(old))
         assertTrue(vm.errorReport(null).endsWith("SM8750 · HTP v79"))
-        vm.noteNodeRun(NodeRun(src, "sampler", Outcome.RAN, 5, "seed 5"))
-        val id = image(16).id
-        vm.keepResult(id, flow = start)
-        assertEquals("SM8750 · HTP v79", kept(id).ranOn[ResultNotes.CHIP])
+        fun png(r: Result): String { vm.refreshResults(); until { vm.kept.any { it.id == r.id } }; return vm.resultPngInfo(r.id, always = true)!!.parameters }
+        assertTrue("the picture's own in the PNG too", "Chip: SM8650" in png(told))
+        assertFalse("not this phone's", "Chip:" in png(old) || "Device:" in png(old))
     }
 
     @Test

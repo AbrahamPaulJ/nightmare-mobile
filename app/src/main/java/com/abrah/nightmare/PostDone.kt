@@ -81,19 +81,19 @@ object PostDone {
      * ⭐ The steps behind [r], for a copy made of it. One kept before this has none noted: what its flow [g] asked for, as its own Info says.
      * ⚠ Of several Outputs the one that showed it ([ofOutput]), else the only one that enlarges.
      */
-    fun of(r: Result, g: Graph?): List<Step> = read(r.ranOn[KEY]) ?: g?.let { asked(it, ofOutput(r, it)) }.orEmpty()
+    fun of(r: Result, g: Graph?, types: Map<String, NodeType>): List<Step> = read(r.ranOn[KEY]) ?: g?.let { asked(it, ofOutput(r, it), types) }.orEmpty()
 
     /** ⭐ The Output a Run with several kept [r] by, or null: not said, or no such Output. */
     fun ofOutput(r: Result, g: Graph): String? = r.batchLabel.takeIf { g.byId[it]?.type == MediaOutputNode.name }
 
     /** ⭐ The steps [g] asked its Output [output] for, or the one that enlarges, else the last. */
-    fun asked(g: Graph, output: String?): List<Step> {
+    fun asked(g: Graph, output: String?, types: Map<String, NodeType>): List<Step> {
         val out = output?.let { g.byId[it] } ?: g.nodes.firstOrNull { MediaOutputNode.autoUpscales(it) } ?: g.nodes.lastOrNull { it.type == MediaOutputNode.name }
         val p = out?.let(PostSteps::read).orEmpty()
         return listOfNotNull(
             Step.UltraFix.takeIf { g.nodes.singleOrNull()?.id == ULTRAFIX_NODE },
             Step.Face.takeIf { g.nodes.any { it.type == com.abrah.nightmare.portrait.FaceEditNode.name } },
-        ) + if (out == null) emptyList() else byOutput(
+        ) + if (out == null || MediaOutputNode.takesVideo(g, out, types)) emptyList() else byOutput(
             p, out.params[MediaOutputNode.UPSCALER_MODEL] ?: (BUTTON + p[MediaOutputNode.UPSCALER].orEmpty()), 1, UpscaleNode.scaleOf(p[MediaOutputNode.SCALE]),
         )
     }

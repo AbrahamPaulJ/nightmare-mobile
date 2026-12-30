@@ -14,6 +14,9 @@ object ResultNotes {
     /** ⭐ No node's: the chip that drew it ([com.abrah.nightmare.DeviceProbe.Caps.name]). ⚠ Kept with the picture: read later, another phone would name its own. */
     const val CHIP = "#chip"
 
+    /** ⭐ …and the phone it is in, for the PNG's text. */
+    const val DEVICE = "#device"
+
     /** ⚠ "Did not say", as it is kept: [ResultsStore.read] drops an empty note. */
     private const val UNSAID = "?"
 

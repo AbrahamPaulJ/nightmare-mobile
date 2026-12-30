@@ -165,13 +165,16 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      */
     fun dropNodeCache() {
         nodeCacheDrops++
+        clearNodes()
+    }
+
+    private fun clearNodes() {
         executor.cache.clear()
         SdSampler.forgetBases()
     }
 
     /** ⭐ The [RenderSettings.version] this node cache was filled under. */
-    internal var cachedUnder = RenderSettings.version
-        private set
+    private var cachedUnder = RenderSettings.version
 
     /** ⭐ How often [dropNodeCache] ran: a file was replaced under its name, so the same flow may give something else ([SameRun]). */
     internal var nodeCacheDrops = 0
@@ -3310,7 +3313,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         fixed: Map<String, String>? = null,
     ): GraphRun {
         // ⭐ Audit A03-2: a setting outside the cache key changed since this cache was filled ([RenderSettings]).
-        RenderSettings.version.let { v -> if (v != cachedUnder) { cachedUnder = v; dropNodeCache() } }
+        RenderSettings.version.let { v -> if (v != cachedUnder) { cachedUnder = v; clearNodes() } }
         // ⭐ What this run uses, for both logs: Run, a sweep's each run and the headless op all pass here.
         RunFacts.begin(workflow.graph)
         // ⭐⭐ An empty ControlNet / IP-Adapter / image-to-image picture is a

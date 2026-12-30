@@ -38,8 +38,13 @@ class BatchRunTest {
         ): Ops.Result<Ops.Decoded> {
             asked += Asked(prompt, seed, steps)
             withContext(Dispatchers.Main) { during(asked.size) }
-            return engine.generate(prompt, negative, steps, cfg, seed, width, height, imagePng, denoise, maskPng, referencePngs, loras, onProgress, scheduler, control)
+            val r = engine.generate(prompt, negative, steps, cfg, seed, width, height, imagePng, denoise, maskPng, referencePngs, loras, onProgress, scheduler, control)
+            // ⭐ Another prompt or seed is another picture, as on a phone.
+            return (r as Ops.Result.Ok).let { Ops.Result.Ok(it.value.copy(png = ditSolidPng(width, height, 0xFF000000.toInt() or ("$prompt $seed".hashCode() and 0xFFFFFF)))) }
         }
+
+        override suspend fun upscale(rgb: ByteArray, width: Int, height: Int, upscalerPath: String): Ops.Result<Ops.Upscaled> =
+            Ops.Result.Ok(Ops.Upscaled(ditSolidPng(width * 4, height * 4, 0xFF445566.toInt()), width * 4, height * 4, 1, 1))
     }
 
     private val engine = Recorder()
@@ -206,8 +211,11 @@ class BatchRunTest {
         set(sampler(), "seed" to "4711")
         assertTrue("another seed typed", press())
         set(sampler(), "seed" to locked)
-        assertTrue("back to a picture that is no longer shown", press())
-        assertEquals(false, press())
+        // ⚠ Served from memory, so nothing is drawn; the frame changes all the same.
+        press()
+        assertTrue("back to a picture that is no longer shown: Run ran", !said())
+        press()
+        assertTrue(said())
         PromptPrefix.set(app, spec.id, "90s film photo")
         assertTrue("the fixed prompt", press())
         assertEquals(false, press())
@@ -233,6 +241,64 @@ class BatchRunTest {
         assertEquals(1, Regex("vm::runPressed").findAll(File("src/main/java/com/abrah/nightmare/MainActivity.kt").readText()).count())
     }
 
+    /** ⚠ A file replaced under its name, deleted or added: Run runs, and asks for what is missing as it always did. */
+    @Test
+    fun aModelReplacedOrDeletedRuns() {
+        drawnAndLocked()
+        assertTrue("the control", vm.wouldStaySame())
+        val f = File(BackendProcess.modelsDir(app), "upscaler_mine/upscaler.pth").apply { parentFile!!.mkdirs() }
+        f.writeBytes(ByteArray(100_000))
+        assertEquals("an upscaler imported", false, vm.wouldStaySame())
+        f.delete()
+        assertTrue(vm.wouldStaySame())
+        assertTrue(DitEngine.file(app).delete())
+        assertEquals("the engine deleted", false, vm.wouldStaySame())
+    }
+
+    /** ⚠ …and one replaced while the picture was drawn: what counts is what was there as the Run began. */
+    @Test
+    fun aFileReplacedDuringTheRunRuns() {
+        set(output(), MediaOutputNode.AUTOSAVE to "false")
+        engine.during = { File(BackendProcess.modelsDir(app), "_loras/mine.safetensors").apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(100_000)) }
+        set(sampler(), "seed" to "5")
+        press()
+        engine.during = {}
+        assertEquals(false, vm.wouldStaySame())
+        press(); press()
+        assertTrue("whole again once a Run had it from the start", said())
+    }
+
+    /** ⭐ One real Run with Upscale on: Info and the kept picture say the upscale, and the chip last. */
+    @Test
+    fun aRealRunKeepsWhatWasDoneAndItsChip() {
+        val up = UpscaleSlot.REALISTIC.id
+        File(BackendProcess.modelsDir(app), up).apply { mkdirs() }.resolve("upscaler.bin").writeBytes(ByteArray(16) { 1 })
+        UpscalerCatalog.refresh(app)
+        try {
+            set(output(), MediaOutputNode.AUTOSAVE to "true", MediaOutputNode.UPSCALE to "true", MediaOutputNode.UPSCALER to up, MediaOutputNode.SCALE to "2x")
+            press()
+            assertNull(vm.runError)
+            val shown = vm.canvas.previews.getValue(output()).first
+            val end = System.nanoTime() + 30_000_000_000L
+            while (vm.kept.none { it.imageId == shown }) {
+                assertTrue("never kept", System.nanoTime() < end)
+                ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+                Thread.sleep(5)
+            }
+            val r = vm.kept.first { it.imageId == shown }
+            assertEquals(512, r.width)
+            assertEquals(listOf(PostDone.Step.Upscale(up, 2)), PostDone.read(r.ranOn[PostDone.KEY]))
+            for (info in listOf(vm.detailsOf(r), vm.detailsOfNode(output()))) {
+                assertEquals("2x", info.toMap()[app.getString(R.string.knob_upscale)])
+                assertEquals(app.getString(R.string.info_chip) to "SM8750 · HTP v79", info.last())
+            }
+            assertTrue("Chip: SM8750 · HTP v79" in vm.resultPngInfo(r.id, always = true)!!.parameters)
+        } finally {
+            BackendProcess.modelsDir(app).resolve(up).deleteRecursively()
+            UpscalerCatalog.refresh(app)
+        }
+    }
+
     @Test
     fun anArmedBatchRuns() {
         drawnAndLocked()
@@ -248,9 +314,10 @@ class BatchRunTest {
         val w = g()
         val out = output()
         fun runs(repeats: Boolean = true, outcome: Outcome = Outcome.RAN) = w.nodes.map { NodeRun(it.id, it.type, if (it.id == out) outcome else Outcome.RAN, 1, "", repeats = repeats) }
-        fun drawn(r: GraphRun, ranOn: Map<String, String> = emptyMap()) = SameRun.drawn(r, w, vm.nodeTypes, ranOn) { "seed 12  9 ms" }
+        fun drawn(r: GraphRun, ranOn: Map<String, String> = emptyMap(), w: Graph = g()) = SameRun.drawn(r, w, vm.nodeTypes, ranOn) { "seed 12  9 ms" }
         assertEquals("the control, its seed in place", "12", drawn(GraphRun(runs(), emptyMap(), 1))!!.byId.getValue(sampler()).params["seed"])
         assertNull(drawn(GraphRun(runs(repeats = false), emptyMap(), 1)))
+        assertNull("a picked file read where it lies", drawn(GraphRun(runs(), emptyMap(), 1), w = w.withParams(sampler(), mapOf("control" to "content://photos/1"))))
         assertNull(drawn(GraphRun(runs(outcome = Outcome.FAILED), emptyMap(), 1)))
         assertNull(drawn(GraphRun(runs(), emptyMap(), 1, error = "no")))
         assertNull(drawn(GraphRun(runs(), emptyMap(), 1), mapOf(FinishNow.mark(sampler()) to "5/8")))
