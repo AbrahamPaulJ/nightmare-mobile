@@ -3519,7 +3519,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         UltraFix.save(ctx, p)
         val usable = { s: ModelSpec? ->
-            s?.takeIf { UltraFix.tileFor(it.family) != null && !it.isInpaintModel() && it.installed(ctx) }
+            s?.takeIf { UltraFix.tileFor(it.family) != null && !it.isInpaintModel() && it.runtime != Runtime.CPU && it.installed(ctx) }
         }
         val spec = usable(modelBehind(r)) ?: usable(ModelCatalog.byId(SelectedModel.id))
         if (spec == null) {
@@ -4492,7 +4492,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 runError = if (id.isNotEmpty() && (spec == null || spec.isCustom)) text(R.string.model_not_here, spec?.label ?: id)
                     // ⭐ No Snapdragon: the reason and the way out, as the Flows page has it on its cards.
                     // ⚠ That way out is SDXL's: an edit flow of FLUX.2 runs with no import there.
-                    else if (!caps.qualcomm) text(if (t.family == Family.SD15 || t.family == Family.SDXL) R.string.flow_no_npu_route else R.string.flow_no_snapdragon, caps.soc.ifEmpty { text(R.string.flow_this_chip) })
+                    else if (!caps.qualcomm) text(if (t.family == Family.SDXL) R.string.flow_no_npu_route else R.string.flow_no_snapdragon, caps.soc.ifEmpty { text(R.string.flow_this_chip) })
                     else (spec?.label ?: t.family.label) + ": " + text(R.string.cannot_run_it)
                 return false
             }
@@ -7763,6 +7763,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ Nothing to ask is an answer too: a chip measured later must not bring the question up out of nowhere.
         if (offer == null) Prefs.startModelAnswered(ctx)
         return offer
+    }
+
+    /** ⭐ Not now, where the offer is one model ([Recommended.Start.quality] is null): answered, and Text to image asks when it is run. */
+    fun dismissStartOffer() {
+        Prefs.startModelAnswered(getApplication())
+        startOffer = null
     }
 
     /**
@@ -14712,11 +14718,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
         afterCanvasRun(r)
         offerDownloadFor(r)
-        r.error?.let {
-            runError = learnFromFailure(it)
-            say("canvas: $it", bad = true)
-            if (!autoRetry && runError.orEmpty().contains("Run again", ignoreCase = true)) retryAfterLearning = true
-        }
+        r.error?.let { runFailed(it) }
         // ⭐⭐ A node WAITING on a person ([NeedsInput]): say why, FIT it to the
         // picture that was just made, and open its CROP tab on that picture
         // (the user's call, 2026-09-17: frame first, then paint). ⚠ Not
@@ -15083,6 +15085,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * ⭐ A Run's failure: its words on the bar, and one more Run by itself where the app learned something ([retryAfterLearning]).
+     * ⚠ A Cancel while it learns ends here: stopping the engine is a suspension, which throws in a cancelled run, and nothing is asked again.
+     */
+    @androidx.annotation.VisibleForTesting
+    internal suspend fun runFailed(raw: String) {
+        runError = learnFromFailure(raw)
+        say("canvas: $raw", bad = true)
+        if (!autoRetry && runError.orEmpty().contains("Run again", ignoreCase = true)) retryAfterLearning = true
+    }
+
+    /**
      * ⭐⭐ A run that failed because the checkpoint's spill-fill group was too
      * small ([SpillFill]) — Anima loads its UNet parts DURING the render, so
      * this is where its error appears, not at launch. The size is learned and
@@ -15120,6 +15133,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (Prefs.v69Npu && BackendProcess.launchedHexAnima && !BackendProcess.launchedHexWan &&
             BackendProcess.hexRunnerGone(BackendProcess.newestLaunch()) && hangs.gone()
         ) return "$error. " + text(R.string.run_npu_hangs, text(R.string.dit_v69_npu)).also { say(it, bad = true) }
+        // ⭐ An MNN model whose GPU crashed or drew nothing: the CPU from now on, and the Run once more by itself ([MnnRoute]).
+        if (MnnRoute.learnFailed(
+                getApplication(), BackendProcess.lastModelId,
+                // ⚠ Waited for, not asked whether it runs: the broken connection arrives before the process is gone ([BackendProcess.awaitExit]).
+                if (MnnRoute.lastOnGpu && BackendProcess.awaitExit(1_500)) BackendProcess.lastExit else null, raw,
+            )
+        ) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
+            backend = BackendState.DOWN
+            refreshModels()
+            say(text(R.string.run_mnn_gpu_off), bad = true)
+            return "$error. This phone's GPU could not draw it, so the app now uses the CPU: press Run again"
+        }
         // ⭐ A DiT kernel short of VTCM: this phone runs unfused from now on ([HexFallback]).
         if (HexFallback.learn(getApplication(), BackendProcess.newestLaunch())) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }

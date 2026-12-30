@@ -944,7 +944,9 @@ data class CanvasState(
     private fun startParams(type: NodeType): Map<String, String> {
         val defaults = type.widgets.mapNotNull { w -> w.default?.let { w.name to it } }.toMap()
         val at = com.abrah.nightmare.ModelCatalog.byId(defaults["model"].orEmpty())
-            ?.takeIf { it.isDit && it.startRes != null && "width" in defaults && "height" in defaults }?.bornAt ?: return defaults
+            // ⚠ SD 1.5's CPU files too, but not over the size picked for the model in use ([com.abrah.nightmare.SelectedModel.res]).
+            ?.takeIf { (if (it.isDit) it.startRes != null else it.backendType == com.abrah.nightmare.ModelCatalog.SD15_CPU && it.id != com.abrah.nightmare.SelectedModel.id) && "width" in defaults && "height" in defaults }
+            ?.bornAt ?: return defaults
         return defaults + mapOf("width" to at.width.toString(), "height" to at.height.toString())
     }
 

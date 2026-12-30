@@ -1583,12 +1583,13 @@ object BackendProcess {
                 val env = buildMap {
                     put(
                         "LD_LIBRARY_PATH",
-                        listOf(
+                        listOfNotNull(
                             runtime.absolutePath,
                             "/system/lib64",
                             "/vendor/lib64",
                             "/vendor/lib64/egl",
-                        ).joinToString(":"),
+                            MnnRoute.launchDir(if (upscalerOnly) null else ModelCatalog.backendTypeOf(modelId)),
+                        ).distinct().joinToString(":"),
                     )
                     put("DSP_LIBRARY_PATH", runtime.absolutePath)
                     if (upscalerOnly) hmxCaps(context, DeviceProbe.caps()).let { c -> putAll(if (restorer) restorerEnv(c, HexFallback.noFusion(context)) else upscalerHmxEnv(c)) }
@@ -1781,10 +1782,11 @@ object BackendProcess {
                     say("v-prediction: $V_PRED_MARKER marker detected; backend flag enabled")
                 }
                 if (!upscalerOnly) lastModelId = modelId
+                MnnRoute.lastOnGpu = false  // ⚠ A cancelled picture leaves it on: a crash of this engine is not that GPU's.
                 launched = if (upscalerOnly || spec == null) null else Launched(
                     modelId,
-                    where = if (dit) launchedMode(routeWhere(spec, gpuRoute, hmxCaps(context, DeviceProbe.caps()), ownEngine), env) else "NPU",
-                    engine = if (dit) DitEngine.pin + (if (hexTiles != null) " + HexAnima" else "") else QnnPack.SDK,
+                    where = if (dit) launchedMode(routeWhere(spec, gpuRoute, hmxCaps(context, DeviceProbe.caps()), ownEngine), env) else MnnRoute.where(spec) ?: "NPU",
+                    engine = if (dit) DitEngine.pin + (if (hexTiles != null) " + HexAnima" else "") else if (MnnRoute.takes(spec)) "MNN" else QnnPack.SDK,
                     memory = if (dit && memPlan != null) {
                         RunFacts.ditMemory(memPlan, spectrum = "NM_SPECTRUM" in env, keepsRunners = "NM_KEEP_RUNNERS" in env, availBytes = ditDevice.availBytes) +
                             listOfNotNull(RunFacts.decoder(spec.family, env, DitDecoder.full(spec.id), ownRoute = hexTiles != null))
@@ -2163,6 +2165,9 @@ object BackendProcess {
     }
 
     fun runEnded() { clipHeld = false }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun lastModelForTest(id: String?) { lastModelId = id }
 
     @androidx.annotation.VisibleForTesting
     internal fun launchedForTest(context: Context?, model: String?, budget: String?) {

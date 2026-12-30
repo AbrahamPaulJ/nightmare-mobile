@@ -112,7 +112,7 @@ class RecommendedTest {
             assertEquals("$soc, not measured", listOf(fastest), ids(caps(soc, 68, 12, measured = false)))
             assertEquals("$soc, v73 measured", listOf(Role.QUALITY to "z_image_turbo", edit, anime, fastest), ids(caps(soc, 73, 12)))
         }
-        assertEquals("not a Snapdragon", emptyList<Any>(), ids(caps("MT6989", 68, 12).copy(qualcomm = false)))
+        assertEquals("not a Snapdragon: SD 1.5 on its CPU", listOf(fastest), ids(caps("MT6989", 68, 12).copy(qualcomm = false)))
     }
 
     /** ⚠ A time only for the chip it was measured on: the 8s, the 8 Gen 3 and the 8 Gen 1 have none of ours. */
@@ -145,8 +145,8 @@ class RecommendedTest {
 
     @Test
     fun theStartOffersTwoModelsOrNothing() {
-        assertEquals("moss_image_4step", Recommended.start(caps("SM8750", 79, 12))!!.quality.id)
-        assertEquals("z_image_turbo", Recommended.start(caps("SM8550", 73, 8))!!.quality.id)
+        assertEquals("moss_image_4step", Recommended.start(caps("SM8750", 79, 12))!!.quality!!.id)
+        assertEquals("z_image_turbo", Recommended.start(caps("SM8550", 73, 8))!!.quality!!.id)
         assertEquals(V1_MODEL, Recommended.start(caps("SM8450", 69, 8))!!.fastest.id)
         assertNull("the 888 has no second choice", Recommended.start(caps("SM8350", 68, 8)))
     }
