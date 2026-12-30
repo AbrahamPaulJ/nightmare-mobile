@@ -278,6 +278,10 @@ class Gen2KreaFiboTest {
         assertNull("a refusal of the run before", sizeThatFits(2048, 2048, most, "2.0", 2.0, short + short.take(1)))
         for (c in otherV73 + caps("SM8650", 75)) assertNull(c.soc, ModelCatalog.gen2LargestMeasured(krea.id, c))
         assertNull("an import", ModelCatalog.gen2LargestMeasured("my_fibo_import", gen2))
+        val s8 = listOf("SM8635", "SM8735").map { caps(it, 73) }
+        for (c in s8 + gen2) assertEquals(c.soc, Res(1280, 960), ModelCatalog.ditLargest(2048, 1536, ModelCatalog.gen2LargestMeasured("ideogram_46_dev", c)!!))
+        for (c in otherV73.filterNot { it.sChip } + caps("SM8650", 75)) assertNull(c.soc, ModelCatalog.gen2LargestMeasured("ideogram_46_dev", c))
+        assertNull("an edit has no limit of its own", ModelCatalog.gen2EditMaxPixels("ideogram_46_dev", gen2))
     }
 
     /** ⭐ The whole way: Run ends with that sentence alone, and the engine's words are in what the report takes. */

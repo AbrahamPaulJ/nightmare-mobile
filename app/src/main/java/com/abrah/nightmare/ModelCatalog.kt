@@ -188,11 +188,14 @@ object ModelCatalog {
     /**
      * ⭐ The largest area that RENDERED on the S25 held to an 8 Gen 2 (v73, 2.0 GiB, 2026-12-29), for the message of a run the engine refused
      * ([sizeThatFits]); no limit: every size stays offered (Abraham). Krea 2: 1216x1216, where 1280x1280 asked for 2,178 of 2,048 MB. Fibo from a prompt: 1472x1472, where 1536x1536 did not fit.
+     * Ideogram 4.6: an edit at 1280x960 (2026-12-31, the largest one tried), for the 8s chips too, whose budget is the same.
      */
     fun gen2LargestMeasured(modelId: String, caps: DeviceProbe.Caps = DeviceProbe.caps()): Int? =
-        if (!caps.gen2) null else when (modelId) {
-            "krea2_turbo" -> 1216 * 1216
-            "fibo2_edit_turbo" -> 1472 * 1472
+        when {
+            modelId == "ideogram_46_dev" && (caps.gen2 || caps.sChip) -> 1280 * 960
+            !caps.gen2 -> null
+            modelId == "krea2_turbo" -> 1216 * 1216
+            modelId == "fibo2_edit_turbo" -> 1472 * 1472
             else -> null
         }
 
