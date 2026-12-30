@@ -36,6 +36,8 @@ import com.abrah.nightmare.NODE_TYPES
 import com.abrah.nightmare.R
 import com.abrah.nightmare.goldenPath
 import com.abrah.nightmare.ui.DefaultZoom
+import com.abrah.nightmare.ui.columnsFit
+import com.abrah.nightmare.ui.zoomSteps
 import com.abrah.nightmare.ui.NightmareTheme
 import com.abrah.nightmare.ui.ZoomedDensity
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -196,18 +198,90 @@ class DefaultLayoutTest {
 
     private fun step(z: DefaultZoom, w: Workflow, name: String) { zoom = z; show(w, picture = true); shoot(name) }
 
-    @Test fun normal() = step(DefaultZoom.NORMAL, defaultWorkflow(), "zoom-text-1normal")
-    @Test fun compact() = step(DefaultZoom.COMPACT, defaultWorkflow(), "zoom-text-2compact")
-    @Test fun small() = step(DefaultZoom.SMALL, defaultWorkflow(), "zoom-text-3small")
-    @Test fun inpaintNormal() = step(DefaultZoom.NORMAL, inpaintWorkflow(), "zoom-inpaint-1normal")
-    @Test fun inpaintCompact() = step(DefaultZoom.COMPACT, inpaintWorkflow(), "zoom-inpaint-2compact")
-    @Test fun inpaintSmall() = step(DefaultZoom.SMALL, inpaintWorkflow(), "zoom-inpaint-3small")
+    /** Every size on one page, each a picture of its own; [wide] says the phone. */
+    private fun sizes(wide: String) {
+        show(defaultWorkflow(), picture = true)
+        for (z in DefaultZoom.entries) {
+            rule.runOnIdle { zoom = z }
+            rule.waitForIdle()
+            shoot("zoom-$wide-${z.ordinal + 1}-${z.name.lowercase()}")
+        }
+    }
+
+    @Test fun everySize384() = sizes("w384")
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun everySize411() = sizes("w411")
+
+    @Test fun columnsPhoto384() = step(DefaultZoom.COLUMNS, img2imgWorkflow(), "columns-w384-photo")
+    @Test fun columnsInpaint384() = step(DefaultZoom.COLUMNS, inpaintWorkflow(), "columns-w384-inpaint")
+    @Test fun columnsVideo384() = step(DefaultZoom.COLUMNS, imageToVideoWorkflow(), "columns-w384-video")
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun columnsPhoto411() = step(DefaultZoom.COLUMNS, img2imgWorkflow(), "columns-w411-photo")
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun columnsInpaint411() = step(DefaultZoom.COLUMNS, inpaintWorkflow(), "columns-w411-inpaint")
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun columnsVideo411() = step(DefaultZoom.COLUMNS, imageToVideoWorkflow(), "columns-w411-video")
+
+    /** ⚠ The least there is: 360dp, the longest words, and the largest font two columns take. */
+    @Test @Config(qualifiers = "ru-w360dp-h760dp-xhdpi", fontScale = 1.3f)
+    fun columnsAtTheirLimit() = step(DefaultZoom.COLUMNS, defaultWorkflow(), "columns-w360-ru-font13")
+
+    /** The whole of a long page: what stands under the fold too. */
+    @Test @Config(qualifiers = "w384dp-h2000dp-xhdpi")
+    fun columnsWhole() = step(DefaultZoom.COLUMNS, inpaintWorkflow(), "columns-w384-inpaint-whole")
 
     @Test @Config(qualifiers = "w384dp-h832dp-xhdpi", fontScale = 2f)
-    fun smallWithALargeFont() = step(DefaultZoom.SMALL, defaultWorkflow(), "zoom-small-big-font")
+    fun smallWithALargeFont() = step(DefaultZoom.P80, defaultWorkflow(), "zoom-small-big-font")
 
     @Test @Config(qualifiers = "ru-w384dp-h832dp-xhdpi")
-    fun smallInRussian() = step(DefaultZoom.SMALL, defaultWorkflow(), "zoom-small-ru")
+    fun smallInRussian() = step(DefaultZoom.P80, defaultWorkflow(), "zoom-small-ru")
+
+    /** ⭐ Where two columns have room, by the phone and its font. */
+    @Test
+    fun whereColumnsFit() {
+        assertEquals(listOf(true, true, false, false, false, true), listOf(
+            columnsFit(384, 832, 1f), columnsFit(360, 760, 1.3f), columnsFit(359, 760, 1f), columnsFit(384, 832, 1.5f), columnsFit(832, 384, 1f), columnsFit(600, 960, 1f),
+        ))
+        // ⭐ The step is remembered: held sideways the page is the smallest size, and two columns again upright.
+        assertEquals(DefaultZoom.P80, DefaultZoom.COLUMNS.among(zoomSteps(false)))
+        assertEquals(DefaultZoom.COLUMNS, DefaultZoom.COLUMNS.among(zoomSteps(true)))
+        assertEquals(DefaultZoom.P92, DefaultZoom.P92.among(zoomSteps(false)))
+    }
+
+    /** ⭐ The steps before the output beside each other, the output under both and as wide as the page. */
+    @Test @Config(qualifiers = "w384dp-h2000dp-xhdpi")
+    fun theOutputHasTheWholeWidth() {
+        zoom = DefaultZoom.COLUMNS
+        show(defaultWorkflow(), picture = true)
+        val prompt = rule.onNodeWithText("a cat on grass", substring = true).getBoundsInRoot()
+        assertTrue("$prompt", prompt.right.value < 192f)
+        val picture = rule.onNodeWithContentDescription(text(R.string.inspector_cd_node_image)).getBoundsInRoot()
+        assertTrue("$picture under $prompt", picture.top > prompt.bottom && picture.left.value < 192f && picture.right.value > 192f)
+    }
+
+    /** ⭐ While a person types the box has the page's width, and keeps its focus on the way there and back. */
+    @Test
+    fun theKeyboardStacksTheColumns() {
+        zoom = DefaultZoom.COLUMNS
+        show(defaultWorkflow())
+        val field = { rule.onNodeWithText("a cat on grass", substring = true) }
+        field().performClick()
+        field().assertIsFocused()
+        val narrow = field().getBoundsInRoot().let { it.right - it.left }
+        keyboard(300)
+        field().assertIsFocused().assertIsDisplayed()
+        val wide = field().getBoundsInRoot().let { it.right - it.left }
+        assertTrue("$narrow to $wide", wide > narrow * 1.8f)
+        shoot("columns-w384-typing")
+        keyboard(0)
+        field().assertIsFocused()
+        assertEquals(narrow.value, field().getBoundsInRoot().let { it.right - it.left }.value, 1f)
+    }
+
+    /** ⭐ In pages there is one node on the page, nothing to set beside it: the steps end at the smallest size. */
+    @Test
+    fun pagesHaveNoColumns() {
+        zoom = DefaultZoom.P84
+        show(defaultWorkflow(), vertical = false); open()
+        repeat(3) { rule.onNodeWithContentDescription(text(R.string.zoom_smaller)).performClick(); rule.waitForIdle() }
+        assertEquals(DefaultZoom.P80, zoom)
+    }
 
     @Test fun theMode() { show(defaultWorkflow()); open(); shoot("zoom-mode") }
 
@@ -224,9 +298,11 @@ class DefaultLayoutTest {
     fun aPinchAndTheButtonsAgree() {
         show(defaultWorkflow()); open()
         val seen = mutableListOf<DefaultZoom>()
-        repeat(3) { rule.onNodeWithContentDescription(text(R.string.zoom_smaller)).performClick(); rule.waitForIdle(); seen += zoom }
-        repeat(3) { rule.onNodeWithContentDescription(text(R.string.zoom_larger)).performClick(); rule.waitForIdle(); seen += zoom }
-        assertEquals(listOf(DefaultZoom.COMPACT, DefaultZoom.SMALL, DefaultZoom.SMALL, DefaultZoom.COMPACT, DefaultZoom.NORMAL, DefaultZoom.NORMAL), seen)
+        repeat(7) { rule.onNodeWithContentDescription(text(R.string.zoom_smaller)).performClick(); rule.waitForIdle(); seen += zoom }
+        assertEquals(DefaultZoom.entries.drop(1) + DefaultZoom.COLUMNS, seen)
+        seen.clear()
+        repeat(7) { rule.onNodeWithContentDescription(text(R.string.zoom_larger)).performClick(); rule.waitForIdle(); seen += zoom }
+        assertEquals(DefaultZoom.entries.reversed().drop(1) + DefaultZoom.NORMAL, seen)
         val fingers = { from: Float, to: Float ->
             rule.onNodeWithTag("zoom-mode").performTouchInput {
                 val at = Offset(centerX, height * 0.3f)
@@ -234,12 +310,15 @@ class DefaultLayoutTest {
             }
             rule.waitForIdle()
         }
-        fingers(200f, 160f); assertEquals(DefaultZoom.COMPACT, zoom)
-        fingers(200f, 160f); assertEquals(DefaultZoom.SMALL, zoom)
-        fingers(200f, 100f); assertEquals(DefaultZoom.SMALL, zoom)
-        fingers(150f, 185f); assertEquals(DefaultZoom.COMPACT, zoom)
         // The control: fingers that only move are no step.
-        fingers(200f, 190f); assertEquals(DefaultZoom.COMPACT, zoom)
+        fingers(200f, 190f); assertEquals(DefaultZoom.NORMAL, zoom)
+        // ⭐ One step for each 7 in 100 the fingers close, in one go.
+        fingers(200f, 184f); assertEquals(DefaultZoom.P96, zoom)
+        fingers(200f, 159f); assertEquals(DefaultZoom.P84, zoom)
+        fingers(200f, 100f); assertEquals(DefaultZoom.COLUMNS, zoom)
+        fingers(150f, 168f); assertEquals("two columns hold on longer", DefaultZoom.COLUMNS, zoom)
+        fingers(150f, 180f); assertEquals(DefaultZoom.P80, zoom)
+        fingers(100f, 220f); assertEquals(DefaultZoom.NORMAL, zoom)
     }
 
     @Test

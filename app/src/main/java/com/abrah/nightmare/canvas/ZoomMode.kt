@@ -55,9 +55,19 @@ import com.abrah.nightmare.ui.Space
 import com.abrah.nightmare.ui.StudioButton
 import com.abrah.nightmare.ui.studio
 
-/** ⭐ How far the fingers close, or open, for one step. */
-internal const val PINCH_CLOSED = 0.85f
-internal const val PINCH_OPEN = 1.18f
+/** ⭐ How far the fingers close for one size, small enough that the page follows them; and for the change to two columns, which is another page. */
+private const val PINCH_SIZE = 0.93f
+private const val PINCH_COLUMNS = 0.85f
+
+/** ⭐ Pure: where fingers [by] times as far apart as at [from] take the page, and the span the next step counts from; null when no step is reached. */
+internal fun pinchStep(from: DefaultZoom, by: Float, steps: List<DefaultZoom>): Pair<DefaultZoom, Float>? {
+    val i = steps.indexOf(from)
+    val smaller = steps.getOrNull(i + 1)
+    val larger = steps.getOrNull(i - 1)
+    val close = if (smaller == DefaultZoom.COLUMNS) PINCH_COLUMNS else PINCH_SIZE
+    val open = 1f / (if (from == DefaultZoom.COLUMNS) PINCH_COLUMNS else PINCH_SIZE)
+    return if (smaller != null && by <= close) smaller to close else if (larger != null && by >= open) larger to open else null
+}
 
 /**
  * ⭐⭐ The Default view's zoom mode (the user, 2026-12-30: "Touching it darkens the screen with hints showing to zoom ... with a Done
@@ -66,10 +76,11 @@ internal const val PINCH_OPEN = 1.18f
  * be in a golden, and would not let the page change under it be seen.
  */
 @Composable
-internal fun ZoomMode(zoom: DefaultZoom, onZoom: (DefaultZoom) -> Unit, onDone: () -> Unit) {
+internal fun ZoomMode(zoom: DefaultZoom, steps: List<DefaultZoom>, onZoom: (DefaultZoom) -> Unit, onDone: () -> Unit) {
     BackHandler(onBack = onDone)
     val now by rememberUpdatedState(zoom)
     val set by rememberUpdatedState(onZoom)
+    val offered by rememberUpdatedState(steps)
     val haptic = LocalHapticFeedback.current
     var pinching by remember { mutableStateOf(false) }
     val title = stringResource(R.string.zoom_fit)
@@ -85,6 +96,8 @@ internal fun ZoomMode(zoom: DefaultZoom, onZoom: (DefaultZoom) -> Unit, onDone: 
                     // minus did nothing (found by a test, 2026-12-30). ⇒ Only what the panel left, and any two fingers.
                     val onButton = awaitFirstDown(requireUnconsumed = false).isConsumed
                     var from = 0f
+                    // ⚠ Its own: [now] is told only when the page is drawn again, and one move can be two steps.
+                    var at = now
                     do {
                         val e = awaitPointerEvent()
                         val down = e.changes.filter { it.pressed }
@@ -92,10 +105,15 @@ internal fun ZoomMode(zoom: DefaultZoom, onZoom: (DefaultZoom) -> Unit, onDone: 
                             pinching = true
                             val span = e.calculateCentroidSize(useCurrent = true)
                             if (from == 0f) from = span
-                            val by = if (from > 0f) span / from else 1f
-                            val next = if (by <= PINCH_CLOSED) now.smaller else if (by >= PINCH_OPEN) now.larger else null
-                            if (by <= PINCH_CLOSED || by >= PINCH_OPEN) from = span
-                            if (next != null) { set(next); haptic.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+                            while (from > 0f) {
+                                val (to, by) = pinchStep(at, span / from, offered) ?: break
+                                at = to
+                                from *= by
+                                set(to)
+                                haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            }
+                            // ⭐ At an end the count goes with the fingers: turning back answers at once.
+                            if (at == offered.first() && span > from || at == offered.last() && span < from) from = span
                         } else from = 0f
                         if (!onButton || down.size >= 2) e.changes.forEach { it.consume() }
                     } while (down.isNotEmpty())
@@ -113,21 +131,28 @@ internal fun ZoomMode(zoom: DefaultZoom, onZoom: (DefaultZoom) -> Unit, onDone: 
                 if (!com.abrah.nightmare.ui.shortWindow()) PinchPicture()
                 Text(stringResource(R.string.zoom_pinch), style = MaterialTheme.typography.titleMedium)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    StepButton(R.string.zoom_smaller, zoom.smaller, onZoom) { Icon(MinusIcon, contentDescription = null) }
+                    StepButton(R.string.zoom_smaller, steps.getOrNull(steps.indexOf(zoom) + 1), onZoom) { Icon(MinusIcon, contentDescription = null) }
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                        Text(stringResource(zoom.label), style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                        Text(zoomName(zoom), style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
-                            DefaultZoom.entries.forEach {
+                            steps.forEach {
                                 Box(Modifier.size(8.dp).background(if (it == zoom) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.outlineVariant, CircleShape))
                             }
                         }
                     }
-                    StepButton(R.string.zoom_larger, zoom.larger, onZoom) { Icon(Icons.Filled.Add, contentDescription = null) }
+                    StepButton(R.string.zoom_larger, steps.getOrNull(steps.indexOf(zoom) - 1), onZoom) { Icon(Icons.Filled.Add, contentDescription = null) }
                 }
                 StudioButton(onClick = onDone, modifier = Modifier.fillMaxWidth(), main = true) { Text(stringResource(R.string.crop_done)) }
             }
         }
     }
+}
+
+@Composable
+private fun zoomName(zoom: DefaultZoom): String = when (zoom) {
+    DefaultZoom.NORMAL -> stringResource(R.string.zoom_normal)
+    DefaultZoom.COLUMNS -> stringResource(R.string.zoom_columns)
+    else -> "${Math.round(zoom.scale * 100)}%"
 }
 
 /** ⚠ Needed beside the pinch: one hand, a screen reader or a switch cannot pinch. */

@@ -449,6 +449,8 @@ fun NodeInspector(
     val gutter = if (inline != null) com.abrah.nightmare.ui.PANEL_PAD else 20.dp
         // ⭐ One node's page — the pager's and the top-to-bottom list's, so the two cannot differ.
         val pageOf: @Composable (com.abrah.nightmare.Node, Boolean) -> Unit = { node, scrolls ->
+        // ⭐ Half a phone keeps less air at its sides.
+        val side = if (com.abrah.nightmare.ui.LocalHalfWidth.current) 8.dp else gutter
         @Suppress("NAME_SHADOWING") val nodeId = node.id
         @Suppress("NAME_SHADOWING") val type = types[node.type]
         // ⭐⭐ Upscale is the one before/after exception to "a renderer's own
@@ -501,7 +503,7 @@ fun NodeInspector(
             // (the user, 2026-10-09).
             nodeActions = inline == null,
             // ⚠ The page's sides stay where the pills and the lines between nodes have them.
-            gutter = gutter / zoom.scale,
+            gutter = side / zoom.scale,
             // ⚠ Read HERE, not in the body: the body
             // must stay a function of its arguments so the goldens can render
             // it, and this list is a cached disk scan.
@@ -864,15 +866,26 @@ fun NodeInspector(
             // title heads it as the list scrolls.
             // ⭐ Lazy, so the list can be turned to a node — the output, after a Run.
             val list = androidx.compose.foundation.lazy.rememberLazyListState()
+            // ⭐ The last zoom step ([com.abrah.nightmare.ui.DefaultZoom.COLUMNS]): one row of two columns, the rest under it.
+            val upright = if (zoom == com.abrah.nightmare.ui.DefaultZoom.COLUMNS) uprightColumns(state.workflow, types) else null
+            // ⚠ Derived: the keyboard's way up is thirty heights, and only the first of them changes the page.
+            val keys = WindowInsets.ime
+            val phone = androidx.compose.ui.platform.LocalDensity.current
+            val typing by remember(keys, phone) { androidx.compose.runtime.derivedStateOf { keys.getBottom(phone) > 0 } }
             LaunchedEffect(nodeId) {
-                val i = ordered.indexOfFirst { it.id == nodeId }
+                val i = upright?.rowOf(nodeId) ?: ordered.indexOfFirst { it.id == nodeId }
                 if (i > 0) list.animateScrollToItem(i)
             }
             Box(Modifier.weight(1f)) {
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().fadingEdges(list), state = list) {
-                    ordered.forEachIndexed { i, n ->
+                    if (upright != null) item(key = "columns") {
+                        androidx.compose.runtime.CompositionLocalProvider(com.abrah.nightmare.ui.LocalHalfWidth provides true) {
+                            TwoColumns(typing, { upright.first.forEach { pageOf(it, false) } }, { upright.second.forEach { pageOf(it, false) } })
+                        }
+                    }
+                    (upright?.under ?: ordered).forEachIndexed { i, n ->
                         item(key = n.id) {
-                            if (i > 0) androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = gutter, vertical = 4.dp))
+                            if (i > 0 || upright != null) androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = gutter, vertical = 4.dp))
                             pageOf(n, false)
                         }
                     }
@@ -880,8 +893,8 @@ fun NodeInspector(
                 // ⭐ Back to the result after a run, when the list was scrolled away from it (the user, 2026-12-09).
                 if (columns == null) JumpToResult(
                     list = list,
-                    index = ordered.indexOfLast { com.abrah.nightmare.isLastOutput(state.workflow.graph, it.id) }
-                        .takeIf { it >= 0 } ?: ordered.lastIndex,
+                    index = ordered.lastOrNull { com.abrah.nightmare.isLastOutput(state.workflow.graph, it.id) }
+                        ?.let { n -> upright?.rowOf(n.id) ?: ordered.indexOf(n) } ?: ordered.lastIndex,
                     running = runFrame != null,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
                 )
@@ -3146,7 +3159,7 @@ internal fun NodeInspectorBody(
                     keyboardOptions = KeyboardOptions(
                         keyboardType = if (w.numeric) KeyboardType.Number else KeyboardType.Text,
                     ),
-                    modifier = place,
+                    modifier = countSpot.under(place),
                 )
             } else {
             // ⭐ A seed of 0 ("a new one each run") EMPTIES when the box is pressed, with 0 greyed in
@@ -3225,7 +3238,7 @@ internal fun NodeInspectorBody(
                 }
                 // ⚠ Closer together with the dice: five stand on a 360dp phone beside Anima's token count.
                 val rolls = dice.takeIf { name == "prompt" }
-                Row(Modifier.align(Alignment.TopEnd).onGloballyPositioned { countSpot.icons = it.positionInParent().x.toInt() }, if (rolls == null) Arrangement.Start else Arrangement.spacedBy((-4).dp), Alignment.CenterVertically) {
+                BorderIcons(countSpot, close = rolls != null, Modifier.align(Alignment.TopEnd)) {
                 ProseInfo(w, promptHint)
                 // ⚠ Keyed: what it saves over a restart must not open on another node's box.
                 androidx.compose.runtime.key(nodeId, name) {
@@ -3446,10 +3459,29 @@ internal fun PromptPrefixField(fold: PrefixFold?) {
     )
 }
 
-/** ⭐ The lines a prompt box opens with: 3, and 2 at the Default view's smallest step. */
+/** ⭐ The lines a prompt box opens with: 3, and 2 at the Default view's smallest sizes. */
 @Composable
 @androidx.compose.runtime.ReadOnlyComposable
-private fun proseLines(): Int = if (com.abrah.nightmare.ui.zoomHere() == com.abrah.nightmare.ui.DefaultZoom.SMALL) 2 else 3
+private fun proseLines(): Int = if (com.abrah.nightmare.ui.zoomHere().scale < 0.86f) 2 else 3
+
+/**
+ * ⭐ The icons on a text box's upper border. ⚠ In half a phone's width three stand there, and a prompt has up to six: there they have lines of
+ * their own over the box, which goes down by their height ([CountSpot.over]).
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun BorderIcons(spot: CountSpot, close: Boolean, modifier: Modifier, icons: @Composable () -> Unit) {
+    if (com.abrah.nightmare.ui.LocalHalfWidth.current) androidx.compose.foundation.layout.FlowRow(
+        modifier.onGloballyPositioned { spot.over = it.size.height },
+        horizontalArrangement = Arrangement.spacedBy((-4).dp, Alignment.End),
+    ) { icons() } else {
+        androidx.compose.runtime.SideEffect { spot.over = 0 }
+        Row(
+            modifier.onGloballyPositioned { spot.icons = it.positionInParent().x.toInt() },
+            if (close) Arrangement.spacedBy((-4).dp) else Arrangement.Start, Alignment.CenterVertically,
+        ) { icons() }
+    }
+}
 
 /** ⭐ The line under a text box: why it is locked, else its one short line. ⚠ Outside [NodeInspectorBody], as every block that can be. */
 @Composable

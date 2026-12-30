@@ -2051,6 +2051,14 @@ internal class CountSpot {
     /** The left end of the icons, from the box's own left; null before they are placed. */
     var icons by mutableStateOf<Int?>(null)
 
+    /** The height of the icons' own lines over the box, in pixels; 0 while they stand on its border. */
+    var over by androidx.compose.runtime.mutableIntStateOf(0)
+
+    /** [place], moved down under the icons' own lines. ⚠ They are drawn 8dp higher than they are placed. */
+    @Composable
+    fun under(place: Modifier): Modifier =
+        if (over == 0) place else Modifier.padding(top = with(androidx.compose.ui.platform.LocalDensity.current) { (over.toDp() - 8.dp).coerceAtLeast(0.dp) }).then(place)
+
     /** The room from the label's start to the icons, when [name] and [count] need more than that; null when they fit. */
     @Composable
     fun tooNarrow(name: String, count: com.abrah.nightmare.PromptTokens.Count?): androidx.compose.ui.unit.Dp? {

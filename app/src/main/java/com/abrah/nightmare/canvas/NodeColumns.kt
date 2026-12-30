@@ -10,6 +10,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.Node
@@ -41,6 +43,53 @@ fun nodeColumns(workflow: Workflow, types: Map<String, NodeType>): NodeColumns {
         }
     }
     return NodeColumns(by[0].orEmpty(), by[1].orEmpty(), by[2].orEmpty(), by[3].orEmpty())
+}
+
+/** ⭐ The Default view upright at its last zoom step: two columns, and under them what has the whole width. */
+data class UprightColumns(val first: List<Node>, val second: List<Node>, val under: List<Node>) {
+    /** ⭐ The list's row a node stands in: the two columns are one row, each node under them has its own. */
+    fun rowOf(id: String): Int = under.indexOfFirst { it.id == id } + 1
+}
+
+/**
+ * ⭐⭐ The steps before the output side by side, what goes in at the left and what makes at the right ([nodeColumns]); every output under
+ * them in the whole width, never in a column (the user, 2026-12-30), and a loose node last. ⚠ Steps of one kind only are cut in the
+ * middle, in the run's order. Null where there is no pair to set side by side, or no output.
+ */
+fun uprightColumns(workflow: Workflow, types: Map<String, NodeType>): UprightColumns? {
+    val c = nodeColumns(workflow, types)
+    if (c.results.isEmpty()) return null
+    val (shown, makers) = c.makers.partition { it.type == "core.output" }
+    val steps = c.inputs + makers
+    if (steps.size < 2) return null
+    val left = if (c.inputs.isEmpty() || makers.isEmpty()) (steps.size + 1) / 2 else c.inputs.size
+    return UprightColumns(steps.take(left), steps.drop(left), shown + c.results + c.loose)
+}
+
+/**
+ * ⭐ The two columns, a thin line between them. ⚠ [stacked] sets the second under the first, both in the whole width, while a person types:
+ * a text box in half a phone shows three words a line. ⚠ One Layout for both: a Row turned into a Column would build the box anew and lose
+ * the keyboard.
+ */
+@Composable
+internal fun TwoColumns(stacked: Boolean, first: @Composable () -> Unit, second: @Composable () -> Unit) {
+    val line = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant
+    androidx.compose.ui.layout.Layout(
+        content = {
+            Column { first() }
+            Column { second() }
+        },
+        modifier = Modifier.drawBehind {
+            if (!stacked) drawLine(line, Offset(size.width / 2, 4.dp.toPx()), Offset(size.width / 2, size.height - 4.dp.toPx()), 1.dp.toPx())
+        },
+    ) { parts, limits ->
+        val wide = if (stacked) limits.maxWidth else limits.maxWidth / 2
+        val (a, b) = parts.map { it.measure(androidx.compose.ui.unit.Constraints.fixedWidth(wide)) }
+        layout(limits.maxWidth, if (stacked) a.height + b.height else maxOf(a.height, b.height)) {
+            a.place(0, 0)
+            if (stacked) b.place(0, a.height) else b.placeRelative(limits.maxWidth - wide, 0)
+        }
+    }
 }
 
 /** ⭐ The tallest a picture may be where the window's own share ([pictureCap]) does not say it: the result column's height. */

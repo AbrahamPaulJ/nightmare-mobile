@@ -2,19 +2,15 @@ package com.abrah.nightmare.canvas
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -23,17 +19,15 @@ import com.abrah.nightmare.MainView
 import com.abrah.nightmare.ModelCatalog
 import com.abrah.nightmare.NODE_TYPES
 import com.abrah.nightmare.Node
-import com.abrah.nightmare.ui.DefaultZoom
 import com.abrah.nightmare.ui.NightmareTheme
 import com.abrah.nightmare.ui.PanelCard
-import com.abrah.nightmare.ui.Zoomed
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** ⚠ Pictures to choose from, NOT the app: two columns upright and a Run as wide as the bar. Built from the app's own parts as they are. */
+/** ⚠ Pictures to choose from, NOT the app: a Run as wide as the bar. Built from the app's own parts as they are. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w384dp-h832dp-xhdpi")
@@ -63,26 +57,6 @@ class LayoutChoicesTest {
         cropSource = made.takeIf { n.inputs["image"] != null && n.type != "core.output" },
         maskSource = made.takeIf { n.type in com.abrah.nightmare.INPAINT_TYPES },
     )
-
-    private fun columns(name: String, w: Workflow) = screen(name, { TestBar(listOf(SeedState(null, nodeId = "a")), RunCards(moss, "NPU INT8")) }) {
-        val c = nodeColumns(w, NODE_TYPES)
-        Zoomed(DefaultZoom.SMALL) {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (side in listOf(c.inputs, c.makers)) PanelCard(Modifier.weight(1f)) {
-                        Column(Modifier.padding(top = 8.dp)) { side.forEach { NodeOf(it, w) } }
-                    }
-                }
-                CompositionLocalProvider(LocalPictureCap provides 260.dp) {
-                    PanelCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(top = 8.dp)) { c.results.forEach { NodeOf(it, w) } } }
-                }
-            }
-        }
-    }
-
-    @Test fun twoColumnsTextToImage() = columns("choice-two-columns-text", defaultWorkflow())
-
-    @Test fun twoColumnsInpaint() = columns("choice-two-columns-inpaint", inpaintWorkflow())
 
     /** The seed's line over a Run as wide as the bar. */
     @Test

@@ -83,6 +83,20 @@ class NodeColumnsTest {
         cols(wf(Node("x", "who.knows"), Node("y", "who.knows", inputs = sources("in" to "x")), out("o", "y"))),
     )
 
+    /** ⭐ Upright: what goes in beside what makes, every output under them, a loose node last. */
+    @Test
+    fun upright() {
+        fun up(w: Workflow) = uprightColumns(w, NODE_TYPES)?.let { c -> listOf(c.first, c.second, c.under).map { l -> l.map { it.id } } }
+        assertEquals(listOf(listOf("prompt"), listOf("a", "b"), listOf("mid", "end")), up(wf(prompt, gen("a", "prompt" to "prompt"), out("mid", "a"), gen("b", "prompt" to "prompt", "image" to "mid"), out("end", "b"))))
+        assertEquals(listOf(listOf("prompt"), listOf("a"), listOf("end", "stray")), up(wf(prompt, gen("a", "prompt" to "prompt"), out("end", "a"), Node("stray", "core.output"))))
+        assertEquals("one step before the output", null, up(upscaleWorkflow()))
+        for (w in listOf(defaultWorkflow(), img2imgWorkflow(), inpaintWorkflow(), imageToVideoWorkflow(), motionTransferWorkflow(), wan14TextToVideoWorkflow(), musicWorkflow())) {
+            val c = uprightColumns(w, NODE_TYPES)!!
+            assertEquals("every node once", w.graph.nodes.map { it.id }.sorted(), (c.first + c.second + c.under).map { it.id }.sorted())
+            assertTrue(c.under.last().type == "core.output" && c.rowOf(c.under.last().id) == c.under.size && c.rowOf(c.first[0].id) == 0)
+        }
+    }
+
     @Test
     fun noResultNoColumns() = assertTrue(nodeColumns(wf(prompt, gen("a", "prompt" to "prompt")), NODE_TYPES).results.isEmpty())
 }

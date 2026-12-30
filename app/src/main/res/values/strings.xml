@@ -1417,8 +1417,7 @@
     <string name="zoom_fit">Fit more on the screen</string>
     <string name="zoom_pinch">Pinch to fit more</string>
     <string name="zoom_normal">Normal</string>
-    <string name="zoom_compact">Compact</string>
-    <string name="zoom_small">Small</string>
+    <string name="zoom_columns">Two columns</string>
     <string name="zoom_smaller">Smaller</string>
     <string name="zoom_larger">Larger</string>
     <string name="view_graph">Advanced</string>

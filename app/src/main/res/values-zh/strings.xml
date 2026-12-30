@@ -1382,8 +1382,7 @@
     <string name="zoom_fit">在屏幕上显示更多内容</string>
     <string name="zoom_pinch">双指捏合可显示更多</string>
     <string name="zoom_normal">标准</string>
-    <string name="zoom_compact">紧凑</string>
-    <string name="zoom_small">小</string>
+    <string name="zoom_columns">两列</string>
     <string name="zoom_smaller">缩小</string>
     <string name="zoom_larger">放大</string>
     <string name="view_graph">高级</string>

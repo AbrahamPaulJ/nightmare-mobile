@@ -345,6 +345,10 @@ fun CanvasScreen(
     val clipNoUpscaleText = stringResource(R.string.output_clip_no_upscale)
     val renameBadText = stringResource(R.string.rename_node_bad)
     var zooming by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    // ⭐ Two columns where the list is top to bottom: a page of [nodesVertical] off shows one node, which has nothing to stand beside.
+    val zoomSteps = com.abrah.nightmare.ui.zoomSteps(
+        withColumns = nodesVertical && com.abrah.nightmare.ui.columnsFit() && remember(state.workflow, types) { uprightColumns(state.workflow, types) } != null,
+    )
     val chrome = androidx.compose.ui.platform.LocalDensity.current
     val topPad = with(chrome) { topBarPx.toDp() }
     val bottomPad = with(chrome) { runBarPx.toDp() }
@@ -657,7 +661,7 @@ fun CanvasScreen(
         } else null,
         // ⭐ The Default view's layout only; Advanced's inspector stays left-right cards (2026-10-10).
         vertical = nodesVertical && mainView == com.abrah.nightmare.MainView.NODES,
-        zoom = if (mainView == com.abrah.nightmare.MainView.NODES) zoom else com.abrah.nightmare.ui.DefaultZoom.NORMAL,
+        zoom = if (mainView == com.abrah.nightmare.MainView.NODES) zoom.among(zoomSteps) else com.abrah.nightmare.ui.DefaultZoom.NORMAL,
         onImportLora = onImportLora,
         onBrowseLoras = onBrowseLoras,
         onDeleteLora = onDeleteLora,
@@ -1000,7 +1004,7 @@ fun CanvasScreen(
         )
     }
     // ⭐ Last, over the page and the bars.
-    if (zooming && onZoom != null && mainView == com.abrah.nightmare.MainView.NODES) ZoomMode(zoom, onZoom) { zooming = false }
+    if (zooming && onZoom != null && mainView == com.abrah.nightmare.MainView.NODES) ZoomMode(zoom.among(zoomSteps), zoomSteps, onZoom) { zooming = false }
 }
 
 /** ⭐ Between a page's card and the bars above and below it. */
