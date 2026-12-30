@@ -288,6 +288,22 @@ class ApiTest {
         applyOverrides(flow, com.abrah.nightmare.NODE_TYPES, api.requestOf(sdxl, org.json.JSONObject(), ran(80, 25.0)), null) { _, _ -> "" }
     }
 
+    /** ⚠ A field sent as null is one not sent: "null" was the negative prompt, and a null scheduler dropped the sampler. */
+    @Test
+    fun aNullFromA1111IsAFieldNotSent() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val api = A1111(ApiCore(app, com.abrah.nightmare.HarnessOps(app, object : com.abrah.nightmare.HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} }), "test"))
+        val sdxl = com.abrah.nightmare.ModelCatalog.byId("sdxl_dreamshaper")!!
+        val o = A1111.sent("""{"prompt":"a dog","negative_prompt":null,"steps":null,"cfg_scale":null,"sampler_name":"Euler a","scheduler":null,
+            "override_settings":{"sd_model_checkpoint":null}}""")
+        val k = api.knobsFor(sdxl, o)
+        assertEquals("euler_a", k["scheduler"])
+        assertEquals("the model's own", null to null, k["steps"] to k["cfg"])
+        assertEquals("", api.requestOf(sdxl, o, k).negative)
+        assertEquals("", o.getJSONObject("override_settings").optString("sd_model_checkpoint"))
+        assertEquals("a dog", o.getString("prompt"))
+    }
+
     /** ⚠ `/samplers` lists "DPM++ SDE (2x slower)", and that name sent back was not known: the model's own sampler ran. */
     @Test
     fun everySamplerListedIsOneTxt2imgTakes() {

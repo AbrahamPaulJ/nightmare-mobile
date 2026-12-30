@@ -41,11 +41,11 @@ class A1111(private val core: ApiCore) {
         val call = parts.drop(2).joinToString("/")
         when {
             // ⚠ "text2img" too: what the tester typed, and nothing else lives there.
-            method == "POST" && (call == "txt2img" || call == "text2img") -> res.json(200, txt2img(JSONObject(body().ifBlank { "{}" })).toString())
+            method == "POST" && (call == "txt2img" || call == "text2img") -> res.json(200, txt2img(sent(body())).toString())
             method == "GET" && call == "sd-models" -> res.json(200, sdModels().toString())
             method == "GET" && call == "options" -> res.json(200, options().toString())
             method == "POST" && call == "options" -> {
-                setOptions(JSONObject(body().ifBlank { "{}" }))
+                setOptions(sent(body()))
                 res.json(200, "null")
             }
             method == "GET" && call == "samplers" -> res.json(200, samplers().toString())
@@ -191,6 +191,15 @@ class A1111(private val core: ApiCore) {
             // ⚠ This picture was made just now, so a 7 ran as 8 ([com.abrah.nightmare.HexMossKnobs.settled]).
             if (runner && t["steps"] == com.abrah.nightmare.HexMossKnobs.NOT_OFFERED.toString()) t + ("steps" to com.abrah.nightmare.HexMossKnobs.STEPS.toString()) else t
         })
+
+        /**
+         * ⚠ Pure: a client's body without its nulls. In A1111 every field may be null and means "not set"; Android reads a JSON null as the
+         * word "null", so a null scheduler dropped the sampler chosen beside it, and null steps were an error 500.
+         */
+        internal fun sent(body: String): JSONObject {
+            fun JSONObject.bare() = apply { keys().asSequence().toList().filter { isNull(it) }.forEach { remove(it) } }
+            return JSONObject(body.ifBlank { "{}" }).bare().apply { optJSONObject("override_settings")?.bare() }
+        }
 
         internal fun negativeUsed(asked: String, runner: Boolean): String = if (runner) "" else asked
 
