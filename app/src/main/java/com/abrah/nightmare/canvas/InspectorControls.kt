@@ -885,6 +885,7 @@ private const val FINE_EDGE = 2f
  *
  * ⚠⚠ Lifted out of the knob loop 2026-09-22 so it can be drawn directly
  * under the checkpoint picker. Its own drawing did not change.
+ * ⭐ On a MOSS import the app's own speed-up stands under it ([OwnSpeedRow]).
  */
 @Composable
 internal fun LoraRow(
@@ -926,6 +927,7 @@ internal fun LoraRow(
             }
         }
     }
+    OwnSpeedRow(value)
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)

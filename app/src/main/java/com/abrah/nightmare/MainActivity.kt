@@ -495,7 +495,7 @@ fun HarnessScreen(
     if (vm.askView) {
         com.abrah.nightmare.ui.StartViewDialog({ vm.chooseDefaultView(MainView.NODES) }, { vm.chooseDefaultView(MainView.GRAPH) })
     } else vm.startOffer?.let {
-        com.abrah.nightmare.ui.StartModelDialog(it, DeviceProbe.caps(), vm::chooseStartModel)
+        com.abrah.nightmare.ui.StartModelDialog(it, DeviceProbe.caps(), vm::chooseStartModel, vm::dismissStartOffer)
     }
 
     // ⭐ Notifications asked once, after the view choice: a download's progress and its keep-alive live there.
@@ -674,6 +674,7 @@ fun HarnessScreen(
             com.abrah.nightmare.ui.LocalCovered provides vm.canvasCovered,
             com.abrah.nightmare.canvas.LocalSwapPrompt provides if (swaps) vm::swapPrompt else null,
             com.abrah.nightmare.canvas.LocalPromptRolls provides vm.promptRolls,
+            com.abrah.nightmare.canvas.LocalSpeedSwitch provides com.abrah.nightmare.canvas.SpeedSwitch(vm.modelRows, vm.working, vm::toggleMossSpeed),
             com.abrah.nightmare.canvas.LocalSeedBlinks provides vm.seedBlinking,
         ) { CanvasScreen(
             state = vm.canvas,

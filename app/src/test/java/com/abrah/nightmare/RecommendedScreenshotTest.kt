@@ -285,6 +285,20 @@ open class RecommendedScreenshotTest {
         assertEquals(1, count(text(R.string.start_model_picture, "1024x1024")))
     }
 
+    /** ⭐ With no usable NPU it is one model, with a way past it. */
+    @Test
+    fun aPhoneWithNoNpuIsOfferedOneModel() {
+        val mtk = DeviceProbe.Caps(DeviceProbe.FLOOR_ARCH, 0, true, "MT6989", ramBytes = 11L shl 30, qualcomm = false)
+        var picked: String? = null; var notNow = false
+        show { com.abrah.nightmare.ui.StartModelDialog(Recommended.start(mtk)!!, mtk, { picked = it.id }) { notNow = true } }
+        capture("dialog-start-model-no-npu")
+        assertEquals(1, count("AbsoluteReality"))
+        rule.onNodeWithText(text(R.string.model_not_now)).performClick()
+        assertEquals(true, notNow)
+        rule.onNode(hasText("AbsoluteReality") and hasClickAction()).performClick()
+        assertEquals(V1_MODEL, picked)
+    }
+
     @Test
     fun theFirstLaunchAsksForAModelInOneTap() {
         var picked: String? = null

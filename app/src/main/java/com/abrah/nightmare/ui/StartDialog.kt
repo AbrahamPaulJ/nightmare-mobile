@@ -34,7 +34,7 @@ fun StartViewDialog(onDefault: () -> Unit, onAdvanced: () -> Unit) = StudioDialo
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun StartModelDialog(start: Recommended.Start, caps: DeviceProbe.Caps, onPick: (ModelSpec) -> Unit) =
+fun StartModelDialog(start: Recommended.Start, caps: DeviceProbe.Caps, onPick: (ModelSpec) -> Unit, onNotNow: () -> Unit = {}) =
     // ⚠ Not [AlertDialog]: with no button it still keeps a button's row, an empty band under the cards.
     BasicAlertDialog(onDismissRequest = {}) {
         Surface(shape = AlertDialogDefaults.shape, color = AlertDialogDefaults.containerColor) {
@@ -43,22 +43,29 @@ fun StartModelDialog(start: Recommended.Start, caps: DeviceProbe.Caps, onPick: (
                 verticalArrangement = Arrangement.spacedBy(Space.m),
             ) {
                 Text(
-                    stringResource(R.string.start_model_title),
+                    stringResource(if (start.quality == null) R.string.start_model_one_title else R.string.start_model_title),
                     Modifier.padding(bottom = Space.xs),
                     style = MaterialTheme.typography.headlineSmall,
                     color = AlertDialogDefaults.titleContentColor,
                 )
-                StartCard(stringResource(R.string.start_model_fastest), start.fastest, caps, onPick)
-                StartCard(stringResource(R.string.start_model_quality), start.quality, caps, onPick)
+                val quality = start.quality
+                // ⭐ One model is an offer, not a choice between two: its name is the title, and Not now is beside it.
+                if (quality == null) {
+                    StartCard(start.fastest.label, start.fastest, caps, onPick, named = true)
+                    StudioOutlinedButton(onClick = onNotNow, modifier = Modifier.align(androidx.compose.ui.Alignment.End)) { Text(stringResource(R.string.model_not_now)) }
+                } else {
+                    StartCard(stringResource(R.string.start_model_fastest), start.fastest, caps, onPick)
+                    StartCard(stringResource(R.string.start_model_quality), quality, caps, onPick)
+                }
             }
         }
     }
 
 @Composable
-private fun StartCard(title: String, spec: ModelSpec, caps: DeviceProbe.Caps, onPick: (ModelSpec) -> Unit) =
+private fun StartCard(title: String, spec: ModelSpec, caps: DeviceProbe.Caps, onPick: (ModelSpec) -> Unit, named: Boolean = false) =
     StudioCard(onClick = { onPick(spec) }) {
         Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-            SectionHeading(title, note = spec.label)
+            SectionHeading(title, note = spec.label.takeUnless { named })
             // ⭐ What a tap gets (the size, and the time where it was measured on this chip), so the choice means something.
             val time = Recommended.timeOf(spec, caps)
             Text(

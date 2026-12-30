@@ -89,6 +89,32 @@ class ArchiveBarTest {
         assertTrue("a control: unpacking has no total", said.any { it.total == 0L })
     }
 
+    /** ⭐ SD 1.5's CPU files, unpacking broken off in any of them: not installed, and the next try needs no second download. */
+    @Test
+    fun anUnpackingBrokenOffIsNoModelAndTheNextTryWorks() {
+        val mali = DeviceProbe.Caps(DeviceProbe.FLOOR_ARCH, 0, measured = true, soc = "MT6989", qualcomm = false)
+        val real = ModelCatalog.builtInFor(mali).single { it.id == V1_MODEL }
+        bodies["cpu.zip"] = zip(*real.requiredFiles.toTypedArray())
+        val build = real.buildFor(mali)!!.copy(archive = "cpu.zip", bytes = bodies.getValue("cpu.zip").size.toLong())
+        val spec = real.copy(baseUrl = "http://127.0.0.1:${server.localPort}/", builds = listOf(build))
+        assertTrue("a control: the weights beside the networks", "unet.mnn.weight" in real.requiredFiles)
+        for (cut in real.requiredFiles) {
+            var stop = false
+            val e = org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+                ModelInstaller.install(app, spec, build, { stop = it.phase == "extracting $cut" }, { if (stop) throw java.io.IOException("ENOSPC") else false })
+            }
+            assertEquals("ENOSPC", e.message)
+            assertTrue("$cut was half written", File(spec.ownDir(app), "$cut.part").isFile)
+            assertTrue(cut, !spec.installed(app))
+            val body = bodies.remove("cpu.zip")!!
+            ModelInstaller.install(app, spec, build, {})
+            assertTrue("again after $cut", spec.installed(app))
+            assertTrue("no half file stays", spec.ownDir(app).list()!!.none { it.endsWith(".part") })
+            bodies["cpu.zip"] = body
+            spec.ownDir(app).deleteRecursively()
+        }
+    }
+
     /** ⭐ A download that fails with the window open: the window says what is left, not the first sentence with the whole size. */
     @Test
     fun theWindowSaysWhatIsLeftWhenItsDownloadFails() {

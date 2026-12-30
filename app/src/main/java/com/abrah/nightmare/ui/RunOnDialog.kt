@@ -128,7 +128,8 @@ internal fun RunOnContent(
                 RunOn.AUTO -> stringResource(if (!autoInt8) R.string.run_on_auto_detail else R.string.run_on_auto_int8_detail, autoRoute)
                 RunOn.NPU -> stringResource(if (!autoInt8) R.string.run_on_npu_detail else R.string.run_on_npu_16bit_detail)
                 RunOn.NPU_INT8 -> stringResource(if (video) R.string.run_on_int8_video_detail else R.string.run_on_int8_detail)
-                RunOn.GPU -> stringResource(R.string.run_on_gpu_detail)
+                // ⭐ An MNN model's GPU is any phone's, and brings no other engine ([com.abrah.nightmare.MnnRoute]).
+                RunOn.GPU -> stringResource(if (com.abrah.nightmare.MnnRoute.takes(spec)) R.string.run_on_gpu_mnn_detail else R.string.run_on_gpu_detail)
                 RunOn.CPU -> stringResource(R.string.run_on_cpu_detail)
             }
             val enabled = no == null

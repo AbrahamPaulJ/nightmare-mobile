@@ -30,6 +30,15 @@ internal object MossSpeed {
     fun ownGoes(spec: ModelSpec, cfg: Double, picked: List<Pair<String, Double>>, folded: Boolean): Boolean =
         folded || spec.family != Family.MOSS || !(picksOne(picked) || (spec.isCustom && cfg > 1.0))
 
+    enum class LeftOut { PICKED, CFG }
+
+    /** ⭐ Why an import's own one stays out, or null where it goes along: the words of its switch under the LoRAs ([com.abrah.nightmare.canvas.OwnSpeedRow]). */
+    fun leftOut(spec: ModelSpec, cfg: Double, picked: List<Pair<String, Double>>): LeftOut? = when {
+        ownGoes(spec, cfg, picked, folded = false) -> null
+        picksOne(picked) -> LeftOut.PICKED
+        else -> LeftOut.CFG
+    }
+
     /** ⭐ What a picture's request carries: [spec]'s own LoRA first, where it goes along, then the [picked] ones. [dir]: the model's folder. */
     fun sent(spec: ModelSpec, dir: File, cfg: Double, picked: List<Pair<String, Double>>, folded: Boolean, weight: Double = 1.0): List<Pair<String, Double>> =
         listOfNotNull(spec.takeIf { ownGoes(it, cfg, picked, folded) }?.ownLoraFile(dir)?.let { it.absolutePath to weight }) + picked

@@ -1809,6 +1809,9 @@
     <string name="flows_section_video">Видео</string>
     <string name="search_clear">Очистить поиск</string>
     <string name="mb_moss_speed">Ускорение</string>
+    <string name="moss_speed_on">LoRA включена (шагов: %1$d)</string>
+    <string name="moss_speed_picked">Выкл.: вы выбрали ускоряющую LoRA</string>
+    <string name="moss_speed_cfg">Выкл. при CFG выше 1</string>
     <string name="mb_badge_8steps">8 шагов</string>
     <string name="picture_cd_save_frame">Сохранить этот кадр в галерею</string>
     <string name="clip_frame_saved">Кадр сохранён в галерею</string>
@@ -1942,7 +1945,7 @@
     <string name="part_readout_unused">Строк после последней части: %1$d, они не будут использованы. Поставьте Части на %2$d, чтобы их использовать</string>
     <string name="flow_no_snapdragon">%1$s не является чипом Snapdragon. Этой схеме нужен NPU Snapdragon.</string>
     <string name="models_no_snapdragon">Для %1$s нужен NPU Snapdragon, а %2$s не является чипом Snapdragon</string>
-    <string name="device_no_snapdragon">⚠ %1$s не является чипом Snapdragon, поэтому у него нет NPU Hexagon. Он нужен загружаемым моделям. Импортированная модель SDXL MNN всё равно рисует «Текст в изображение» и «Изображение в изображение» на GPU или CPU.</string>
+    <string name="device_no_snapdragon">⚠ %1$s не является чипом Snapdragon, поэтому у него нет NPU Hexagon, который нужен большинству моделей. Модели SD 1.5 в начале списка работают на CPU или GPU, как и импортированные модели SD 1.5 и SDXL в формате MNN.</string>
     <string name="run_end_title">Когда запуск закончится</string>
     <string name="run_end_note">Для долгих рендеров: услышать окончание и увидеть его в уведомлениях, когда Nightmare в фоне.</string>
     <string name="run_sound">Звук в конце запуска</string>
@@ -2025,6 +2028,8 @@
     <string name="run_on_int8_always">NPU этого чипа всегда запускает эту модель в INT8.</string>
     <string name="run_on_int8_failed">Проверка на этом телефоне показала, что INT8 считает неверно, поэтому он отключён.</string>
     <string name="run_on_gpu_detail">GPU Adreno. Если на телефоне ещё нет движка для GPU, он будет скачан.</string>
+    <string name="run_on_gpu_mnn_detail">GPU телефона через OpenCL. Некоторые GPU рисуют испорченные картинки.</string>
+    <string name="run_mnn_gpu_off">GPU не смог нарисовать картинку этой моделью, поэтому теперь она работает на CPU. Это можно изменить в меню модели.</string>
     <string name="run_on_cpu_detail">Всё на CPU: медленно, но работает везде.</string>
     <string name="decoder_title">Декодер</string>
     <string name="decoder_auto_detail">Маленький и быстрый, почти как полный.</string>
@@ -2144,6 +2149,7 @@
     <string name="rec_chip_time">Оптимизирована под чип этого телефона: картинка %2$s примерно за %1$d с. Загрузка: %3$s.</string>
     <string name="rec_chip_clip">Оптимизирована под чип этого телефона: 5-секундный клип %2$s примерно за %1$d с. Загрузка: %3$s.</string>
     <string name="start_model_title">С какой модели начать?</string>
+    <string name="start_model_one_title">Начать с этой модели?</string>
     <string name="start_model_fastest">Самая быстрая</string>
     <string name="start_model_quality">Лучшее качество</string>
     <string name="start_model_size">Загрузка: %1$s</string>
