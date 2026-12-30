@@ -60,6 +60,44 @@ class RunStatusLeavesTest {
         assertEquals(RunStatus.Kind.FINISHED, vm.runStatus?.kind)
     }
 
+    /** ⭐ A model's download, or an import, that ends selects the model, and the flow takes its settings: the app's doing. */
+    @Test
+    fun aModelThatArrivesLeavesIt() {
+        done()
+        val was = SelectedModel.id
+        val other = ModelCatalog.builtIn.first { it.family == SelectedModel.spec.family && it.id != was && it !in ModelCatalog.video }
+        try {
+            vm.modelArrived(other)
+            assertEquals("the control: it is selected", other.id, SelectedModel.id)
+            assertEquals(RunStatus.Kind.FINISHED, vm.runStatus?.kind)
+            // …and one picked by hand does not.
+            vm.selectModel(ModelCatalog.byId(was)!!)
+            assertNull(vm.runStatus)
+        } finally { SelectedModel.set(app, was) }
+    }
+
+    /** ⭐ The node's own model picker writes past [HarnessViewModel.updateCanvas]. */
+    @Test
+    fun aVideoModelPickedGivesTheSeedItsPlaceBack() {
+        val f = com.abrah.nightmare.canvas.RECIPES.first { r -> r.build().graph.nodes.any { it.type in VIDEO_MODEL_TYPES } }
+        vm.openRecipe(f)
+        shadowOf(Looper.getMainLooper()).idle()
+        val node = vm.canvas.workflow.graph.nodes.first { it.type in VIDEO_MODEL_TYPES }
+        vm.statusLine.done(26_500)
+        vm.setVideoModel(node.id, VIDEO_MODEL_TYPES.first { it != node.type })
+        assertNull(vm.runStatus)
+    }
+
+    /** ⭐ Something else at work (a health check, an upscale in Results) is no Run of the canvas. */
+    @Test
+    fun aChangeBesideOtherWorkCounts() {
+        done()
+        vm.busy = true
+        vm.updateCanvas(vm.canvas.setParam("prompt", "prompt", "typed by hand"))
+        vm.busy = false
+        assertNull(vm.runStatus)
+    }
+
     /** A pan or a node moved is no change of the flow, and autosaves all the same. */
     @Test
     fun aLookAroundLeavesIt() {

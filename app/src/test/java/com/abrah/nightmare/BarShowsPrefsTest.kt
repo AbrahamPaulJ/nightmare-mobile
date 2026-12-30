@@ -8,7 +8,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** ⭐ (the user, 2026-12-30) The Run bar shows neither RAM nor a temperature until it is asked to, also after an update; the choice is remembered. */
+/** ⭐ (the user, 2026-12-30) Free RAM and the battery start off, also after an update, and the choice is remembered. ⚠ The chip's switch is Settings' own: who had it on sees that line. */
 @RunWith(RobolectricTestRunner::class)
 class BarShowsPrefsTest {
     private val ctx get() = ApplicationProvider.getApplicationContext<Context>()

@@ -754,7 +754,7 @@ fun HarnessScreen(
             onCloseRunLog = vm::closeRunStatus,
             barShows = androidx.compose.ui.platform.LocalContext.current.resources.let { words ->
                 com.abrah.nightmare.canvas.BarShows(
-                    ram = vm.lowRam.barRam, battery = vm.lowRam.barBattery, chips = vm.lowRam.chipTemps, chipsOffered = ChipTemps.available,
+                    ram = vm.lowRam.barRam, battery = vm.lowRam.barBattery, chips = vm.lowRam.chipTemps, chipsOffered = { ChipTemps.available },
                     onSet = vm::chooseLowRam, load = { vm.load?.let { shellLoadOf(it, vm.modelLabel, words) } },
                 )
             },

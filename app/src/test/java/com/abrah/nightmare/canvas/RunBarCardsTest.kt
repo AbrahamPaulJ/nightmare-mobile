@@ -2,12 +2,15 @@ package com.abrah.nightmare.canvas
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -46,17 +49,17 @@ private val load = com.abrah.nightmare.ui.ShellLoad("MOSS-Image", com.abrah.nigh
 
 /** Off, as it comes; and everything on. */
 private val nothing = BarShows(load = { load })
-private val everything = BarShows(ram = true, battery = true, chips = true, chipsOffered = true, load = { load })
+private val everything = BarShows(ram = true, battery = true, chips = true, chipsOffered = { true }, load = { load })
 
 /** What the app gives every bar: without a report there is no log to open. */
 @androidx.compose.runtime.Composable
-private fun InApp(dark: Boolean = true, font: Float = 1f, content: @androidx.compose.runtime.Composable () -> Unit) {
+private fun InApp(dark: Boolean = true, font: Float = 1f, /** Sideways the page is lower than the rows: where the picture starts, in pixels. */ from: Int? = null, content: @androidx.compose.runtime.Composable () -> Unit) {
     val d = androidx.compose.ui.platform.LocalDensity.current
     NightmareTheme(darkTheme = dark) {
         androidx.compose.runtime.CompositionLocalProvider(
             com.abrah.nightmare.ui.LocalErrorReport provides { "log" },
             androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, font),
-        ) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { content() } }
+        ) { Column(if (from == null) Modifier else Modifier.verticalScroll(rememberScrollState(from)), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() } }
     }
 }
 
@@ -68,8 +71,8 @@ class RunBarCardsScreenshotTest {
 
     private val moss = ModelCatalog.byId("moss_image_4step")!!
 
-    private fun shoot(name: String, font: Float = 1f) = drawGolden(filePath = goldenPath(this, name)) {
-        InApp(font = font) {
+    private fun shoot(name: String, font: Float = 1f, from: Int? = null) = drawGolden(filePath = goldenPath(this, name)) {
+        InApp(font = font, from = from) {
                 val random = SeedState(null, nodeId = "a")
                 val locked = random.copy(value = "1312268168")
                 val int8 = RunCards(moss, "NPU INT8")
@@ -99,7 +102,7 @@ class RunBarCardsScreenshotTest {
 
     @Test @Config(qualifiers = "w320dp-h1500dp-xxhdpi") fun at320InLargeLetters() = shoot("run-bar-cards-w320-font200", 2f)
 
-    @Test @Config(qualifiers = "w832dp-h700dp-land-xxhdpi") fun wide() = shoot("run-bar-cards-wide")
+    @Test @Config(qualifiers = "w832dp-h479dp-land-xhdpi") fun wide() = shoot("run-bar-cards-wide", from = 0)
 }
 
 /** ⭐ The bar's status ([RunStatusLine]) in each of [RunStatus.Kind]'s classes. */
@@ -108,8 +111,8 @@ class RunBarCardsScreenshotTest {
 @Config(qualifiers = "w384dp-h760dp-xxhdpi")
 class RunBarStatusScreenshotTest {
 
-    private fun shoot(name: String, dark: Boolean = true, font: Float = 1f) = drawGolden(filePath = goldenPath(this, name)) {
-        InApp(dark, font) {
+    private fun shoot(name: String, dark: Boolean = true, font: Float = 1f, from: Int? = null) = drawGolden(filePath = goldenPath(this, name)) {
+        InApp(dark, font, from) {
                 val ctx = androidx.compose.ui.platform.LocalContext.current
                 val seed = listOf(SeedState(null, nodeId = "a"))
                 val face = Doing.Counted(3, 8, Doing.Counted.What.FACE, 1 to 2, leftMs = 9_000)
@@ -135,7 +138,9 @@ class RunBarStatusScreenshotTest {
 
     @Test @Config(qualifiers = "w320dp-h760dp-xxhdpi") fun at320() = shoot("run-bar-status-w320")
 
-    @Test @Config(qualifiers = "w832dp-h700dp-land-xxhdpi") fun sideways() = shoot("run-bar-status-land")
+    @Test @Config(qualifiers = "w832dp-h479dp-land-xhdpi") fun sideways() = shoot("run-bar-status-land", from = 0)
+
+    @Test @Config(qualifiers = "w832dp-h479dp-land-xhdpi") fun sidewaysTheRest() = shoot("run-bar-status-land-2", from = 100_000)
 
     @Test @Config(qualifiers = "w320dp-h1500dp-xxhdpi") fun at320InLargeLetters() = shoot("run-bar-status-w320-font200", font = 2f)
 
@@ -211,6 +216,56 @@ class RunBarCardsTest {
         rule.onNodeWithText("↓ 50%").assertIsDisplayed()
     }
 
+    /** ⭐ Right after a run both seeds can be locked in one go: the first lock takes "Done" away, and the list stays open. */
+    @Test
+    fun theSeedsListOutlivesDone() {
+        val status = androidx.compose.runtime.mutableStateOf<RunStatus?>(RunStatus(RunStatus.Kind.FINISHED, "Done in 26.5 s", "Done in 26.5 s"))
+        val now = androidx.compose.runtime.mutableStateOf(listOf(SeedState(null, nodeId = "a", label = "a"), SeedState(null, nodeId = "b", label = "b")))
+        rule.setContent { InApp { TestBar(now.value, status = status.value, onToggleSeed = { t -> status.value = null; now.value = now.value.map { if (it.nodeId == t.nodeId) it.copy(value = "7") else it } }) } }
+        rule.onNodeWithContentDescription("locked", substring = true).performClick()
+        rule.onAllNodesWithContentDescription("Lock the seed", substring = true)[0].performClick()
+        rule.onNodeWithText("a · seed: 7").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Lock the seed", substring = true).performClick()
+        rule.onNodeWithText("b · seed: 7").assertIsDisplayed()
+    }
+
+    /** ⭐ The popup stays open when a run ends under it. */
+    @Test
+    fun thePopupOutlivesARun() {
+        val busy = androidx.compose.runtime.mutableStateOf(true)
+        rule.setContent { InApp { TestBar(seeds, busy = busy.value, shows = nothing, status = if (busy.value) RunStatus(RunStatus.Kind.COUNTED, "Step 3/8", "3/8", 0.3f) else RunStatus(RunStatus.Kind.FINISHED, "Done in 26.5 s", "Done in 26.5 s")) } }
+        rule.onNodeWithContentDescription("Choose what this bar shows").performClick()
+        busy.value = false
+        rule.onNodeWithText("Done in 26.5 s").assertExists()
+        rule.onNodeWithText("Free RAM").assertIsDisplayed()
+    }
+
+    private val KINDS = com.abrah.nightmare.MossModes.run { mapOf(FOUR to com.abrah.nightmare.MossModes.Kind.FOUR, SIX to com.abrah.nightmare.MossModes.Kind.SIX, FULL to com.abrah.nightmare.MossModes.Kind.FULL, FAST to com.abrah.nightmare.MossModes.Kind.FAST) }
+
+    /** ⭐ Beside a model's modes and a locked seed Run keeps its room, whichever words the mode's card takes. */
+    private fun runKeepsItsRoom() {
+        val spec = ModelCatalog.byId("moss_image_4step")!!
+        val modes = com.abrah.nightmare.MossModes.all(spec)
+        val shown = androidx.compose.runtime.mutableStateOf(modes.first())
+        rule.setContent {
+            val named = com.abrah.nightmare.ui.stepModes(modes.map { com.abrah.nightmare.MossModes.State(it.id, KINDS.getValue(it.id), 0L, null, false) })
+            InApp { TestBar(listOf(SeedState("1312268168", nodeId = "a")), RunCards(shown.value, "NPU INT8", modes = named, modesOf = "MOSS-Image SFT"), shows = nothing) }
+        }
+        val run = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(com.abrah.nightmare.R.string.run)
+        assertEquals("the control: every mode", 4, modes.size)
+        for (m in modes) {
+            shown.value = m
+            rule.waitForIdle()
+            val w = rule.onNodeWithText(run).getBoundsInRoot().let { it.right - it.left }
+            org.junit.Assert.assertTrue("${m.id}: Run is $w wide", w >= 87.dp)
+        }
+    }
+
+    @Test fun runKeepsItsRoomAt411() = runKeepsItsRoom()
+    @Test @Config(qualifiers = "w384dp-h832dp-xxhdpi") fun runKeepsItsRoomAt384() = runKeepsItsRoom()
+    @Test @Config(qualifiers = "ru-w411dp-h891dp-xxhdpi") fun runKeepsItsRoomAt411InRussian() = runKeepsItsRoom()
+    @Test @Config(qualifiers = "ru-w384dp-h832dp-xxhdpi") fun runKeepsItsRoomAt384InRussian() = runKeepsItsRoom()
+
     /** ⭐ What does not fit goes up, the first named first; and all of it where nothing helps. */
     @Test
     fun theFewestPartsGoUp() {
@@ -229,7 +284,7 @@ class RunBarCardsTest {
             InApp {
                 TestBar(seeds, shows = BarShows(
                     ram = com.abrah.nightmare.Prefs.KEY_BAR_RAM in on.value, battery = com.abrah.nightmare.Prefs.KEY_BAR_BATTERY in on.value,
-                    chips = com.abrah.nightmare.Prefs.KEY_CHIP_TEMPS in on.value, chipsOffered = true,
+                    chips = com.abrah.nightmare.Prefs.KEY_CHIP_TEMPS in on.value, chipsOffered = { true },
                     onSet = { k, v -> on.value = if (v) on.value + k else on.value - k }, load = { asked++; load },
                 ))
             }
@@ -256,9 +311,12 @@ class RunBarCardsTest {
                 TestBar(listOf(SeedState(null, nodeId = "a")), status = done, shows = nothing)
             }
         }
-        for (t in listOf("1312268168", "NPU INT8", "Done in 26.5 s", "Log")) {
+        // ⚠ "Done in 26.5 s" is spoken by its own semantics, so its letters cannot be asked: its box holds the two lines, and the picture shows them.
+        rule.onNodeWithText("Done in 26.5 s").getBoundsInRoot().let { org.junit.Assert.assertTrue("Done has $it", it.right - it.left >= 90.dp && it.bottom - it.top >= 62.dp) }
+        for (t in listOf("1312268168", "NPU INT8", "Log")) {
             val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             rule.onNodeWithText(t, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
+            assertEquals("$t was not measured", 1, out.size)
             for (o in out) org.junit.Assert.assertFalse("$t is cut", o.hasVisualOverflow)
         }
         for (i in 0..1) rule.onAllNodesWithText("Run")[i].getBoundsInRoot().let { org.junit.Assert.assertTrue("Run is ${it.right - it.left}", it.right - it.left >= 60.dp) }
@@ -284,7 +342,7 @@ class RunBarCardsTest {
     @Test @Config(qualifiers = "w384dp-h500dp-xxhdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun thePopup() {
-        rule.setContent { InApp { TestBar(listOf(SeedState(null, nodeId = "a")), shows = BarShows(chipsOffered = true)) } }
+        rule.setContent { InApp { TestBar(listOf(SeedState(null, nodeId = "a")), shows = BarShows(chipsOffered = { true })) } }
         rule.onNodeWithContentDescription("Choose what this bar shows").performClick()
         rule.waitForIdle()
         com.github.takahirom.roborazzi.captureScreenRoboImage(goldenPath(this, "run-bar-choose"))

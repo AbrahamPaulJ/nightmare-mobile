@@ -59,7 +59,7 @@ class StepModesScreenshotTest {
         MossModes.State(MossModes.FAST, MossModes.Kind.FAST, fast, null, coming != null),
     ))
 
-    /** ⭐ A locked seed on four phones: the card says less, then the number is cut in its middle, never to a dot. */
+    /** ⭐ A locked seed on four phones: the card says less, then stands on a line above, and no digit is cut. */
     @Composable
     private fun narrow() = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val locked = SeedState("1312268168", nodeId = "a")
@@ -91,6 +91,9 @@ class StepModesScreenshotTest {
 
     @Test fun barAt412() = bar("modes-bar")
     @Test fun barAt412Light() = bar("modes-bar-light", dark = false)
+    @Test @Config(qualifiers = "w384dp-h900dp-xxhdpi") fun barAt384() = bar("modes-bar-w384")
+    @Test @Config(qualifiers = "ru-w384dp-h900dp-xxhdpi") fun barAt384InRussian() = bar("modes-bar-w384-ru")
+    @Test @Config(qualifiers = "ru-w411dp-h900dp-xxhdpi") fun barAt411InRussian() = bar("modes-bar-w411-ru")
     @Test @Config(qualifiers = "w360dp-h900dp-xxhdpi") fun barAt360() = bar("modes-bar-w360")
     @Test @Config(qualifiers = "w320dp-h1000dp-xxhdpi") fun barAt320() = bar("modes-bar-w320")
 

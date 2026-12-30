@@ -515,14 +515,23 @@ internal fun SeedChipRow(
     onToggleSeed: (SeedState) -> Unit,
     seedSweeps: List<ArmedSweep>,
     onReleaseSeedSweep: (ArmedSweep) -> Unit,
+    /** ⭐ Opens [SeedsDialog], for two or more. */
+    onList: () -> Unit,
     /** ⭐ The locks without their words, beside "Done in 26.5 s": the moment a seed is kept (the user's lock may not take a tap more there). */
     bare: Boolean = false,
     modifier: Modifier = Modifier,
 ) = androidx.compose.foundation.layout.Box(modifier) {
-    val chip: @Composable (SeedState, Modifier) -> Unit = { st, m ->
-        SeedChip(st, seedSweeps.firstOrNull { it.nodeId == st.nodeId }?.takeIf { !st.isFix }, onToggleSeed, onReleaseSeedSweep, m, bare && seeds.size == 1)
-    }
-    if (seeds.size == 1) chip(seeds.single(), Modifier) else if (seeds.isNotEmpty()) SeedsSummary(seeds, seedSweeps, bare, chip)
+    if (seeds.size == 1) SeedChip(seeds.single(), seeds.single().sweepIn(seedSweeps), onToggleSeed, onReleaseSeedSweep, Modifier, bare)
+    else if (seeds.isNotEmpty()) SeedsSummary(seeds, seedSweeps, bare, onList)
+}
+
+private fun SeedState.sweepIn(sweeps: List<ArmedSweep>) = sweeps.firstOrNull { it.nodeId == nodeId }?.takeIf { !isFix }
+
+/** ⭐ What several seeds say as one: "Seeds", or the batch Run is about to make of them. */
+@Composable
+private fun seedsWord(seeds: List<SeedState>, sweeps: List<ArmedSweep>): String {
+    val swept = sweeps.filter { s -> seeds.any { it.nodeId == s.nodeId } }.fold(1) { n, s -> n * s.count }
+    return if (swept > 1) pluralStringResource(R.plurals.log_batching_seeds, swept, swept) else stringResource(R.string.log_seeds_title)
 }
 
 /** ⭐ The room [SeedChipRow] needs on one line, in the short form of a locked seed. [wide]: how wide a text of the bar is. */
@@ -530,9 +539,9 @@ internal fun SeedChipRow(
 internal fun seedRoom(seeds: List<SeedState>, seedSweeps: List<ArmedSweep>, bare: Boolean, wide: @Composable (String) -> androidx.compose.ui.unit.Dp): androidx.compose.ui.unit.Dp {
     val one = seeds.singleOrNull()
     return when {
-        one == null -> if (seeds.isEmpty()) 0.dp else (if (bare) 0.dp else wide(stringResource(R.string.log_seeds_title))) + SEEDS_ICONS
+        one == null -> if (seeds.isEmpty()) 0.dp else (if (bare) 0.dp else wide(seedsWord(seeds, seedSweeps))) + SEEDS_ICONS
         bare -> SEED_LOCK
-        else -> wide(seedWords(one, seedSweeps.firstOrNull { it.nodeId == one.nodeId }?.takeIf { !one.isFix }).second) + SEED_LOCK
+        else -> wide(seedWords(one, one.sweepIn(seedSweeps)).second) + SEED_LOCK
     }
 }
 
@@ -607,19 +616,15 @@ internal fun SeedLockIcon(locked: Boolean) = Icon(
  * included ([SeedState.label] names each), a hold says how many are locked.
  */
 @Composable
-private fun SeedsSummary(seeds: List<SeedState>, sweeps: List<ArmedSweep>, bare: Boolean, chip: @Composable (SeedState, Modifier) -> Unit) {
-    var open by remember { mutableStateOf(false) }
+private fun SeedsSummary(seeds: List<SeedState>, sweeps: List<ArmedSweep>, bare: Boolean, onList: () -> Unit) {
     val locked = seeds.count { it.value != null }
-    val swept = sweeps.filter { s -> seeds.any { it.nodeId == s.nodeId } }.fold(1) { n, s -> n * s.count }
-    val title = stringResource(R.string.log_seeds_title)
     val hint = com.abrah.nightmare.ui.rememberIconHint(stringResource(R.string.log_seeds_summary, locked, seeds.size - locked))
     Row(
-        Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(com.abrah.nightmare.ui.Radius.badge)).iconHint(hint).clickable { open = true },
+        Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(com.abrah.nightmare.ui.Radius.badge)).iconHint(hint).clickable(onClick = onList),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (!bare) Text(
-            // ⭐ A batch of seeds is said here too: it is what Run is about to do.
-            if (swept > 1) pluralStringResource(R.plurals.log_batching_seeds, swept, swept) else title,
+            seedsWord(seeds, sweeps),
             style = MeasureTextStyle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
             color = if (locked > 0) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -630,12 +635,14 @@ private fun SeedsSummary(seeds: List<SeedState>, sweeps: List<ArmedSweep>, bare:
         )
         com.abrah.nightmare.ui.IconHintBubble(hint)
     }
-    if (open) com.abrah.nightmare.ui.StudioDialog(
-        onDismissRequest = { open = false },
-        confirmButton = {
-            com.abrah.nightmare.ui.StudioButton(onClick = { open = false }) { Text(stringResource(R.string.ok)) }
-        },
-        title = { Text(title) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { seeds.forEach { chip(it, Modifier) } } },
-    )
 }
+
+/** ⭐ The seeds behind [SeedsSummary]. ⚠ Drawn by [RunBar], not by the button: locking one takes "Done" away, and the button moves with it. */
+@Composable
+internal fun SeedsDialog(seeds: List<SeedState>, onToggleSeed: (SeedState) -> Unit, sweeps: List<ArmedSweep>, onRelease: (ArmedSweep) -> Unit, onClose: () -> Unit) =
+    com.abrah.nightmare.ui.StudioDialog(
+        onDismissRequest = onClose,
+        confirmButton = { com.abrah.nightmare.ui.StudioButton(onClick = onClose) { Text(stringResource(R.string.ok)) } },
+        title = { Text(stringResource(R.string.log_seeds_title)) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { seeds.forEach { SeedChip(it, it.sweepIn(sweeps), onToggleSeed, onRelease, Modifier) } } },
+    )
