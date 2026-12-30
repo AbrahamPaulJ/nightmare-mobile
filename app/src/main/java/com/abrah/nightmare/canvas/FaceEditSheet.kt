@@ -238,9 +238,10 @@ internal fun FaceSliders(value: (String) -> String, onSet: (String, String) -> U
     val ctx = LocalContext.current
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val style = MaterialTheme.typography.bodyLarge
-    val word = with(androidx.compose.ui.platform.LocalDensity.current) {
-        GROUPS.flatMap { it.second }.flatMap { it.knobLabel(ctx).split(' ') }.distinct().maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width }.toDp()
-    }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val words = GROUPS.flatMap { it.second }.flatMap { it.knobLabel(ctx).split(' ') }.distinct()
+    // ⚠ Kept: a dragged slider draws this again on every frame.
+    val word = remember(words, style, density) { with(density) { words.maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width }.toDp() } }
     val part = ((word + DROPDOWN_AROUND) / (maxWidth - 10.dp)).coerceIn(0.45f, 0.6f)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     for ((title, names) in GROUPS) {

@@ -527,7 +527,9 @@ internal fun SeedChipRow(
     // ⭐ The seed is what a person reads here: the card says less before a digit of it goes, and is cut itself before the seed is nearly gone.
     val words = card?.let { runCardWords(it) }
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val wide: @Composable (String) -> androidx.compose.ui.unit.Dp = { t -> with(androidx.compose.ui.platform.LocalDensity.current) { measurer.measure(t, MeasureTextStyle, maxLines = 1).size.width.toDp() } + 1.dp }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    // ⚠ Kept: a download's share draws the row again at each percent.
+    val wide: @Composable (String) -> androidx.compose.ui.unit.Dp = { t -> remember(t, density) { with(density) { measurer.measure(t, MeasureTextStyle, maxLines = 1).size.width.toDp() } + 1.dp } }
     val one = seeds.singleOrNull()
     val ofSeed = when {
         one == null -> if (seeds.isEmpty()) 0.dp else wide(stringResource(R.string.log_seeds_title)) + SEEDS_ICONS
