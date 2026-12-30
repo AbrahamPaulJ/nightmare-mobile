@@ -432,6 +432,7 @@ fun HarnessScreen(
 ) {
     // ⭐ The sidebar (`ui/ShellDrawer.kt`) and its Save flow, which opens the canvas's own dialog.
     var drawerOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    com.abrah.nightmare.ui.KeptDraft(read = { vm.chatDraft }, write = { vm.chatDraft = it })
     var saveRequest by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     // ⭐ …and the "Save, then open" answer of the unsaved-flow dialog raises the same one.
     // ⚠ Against the last ask HANDLED, saved across recreation: `saveAsk` only grows and the

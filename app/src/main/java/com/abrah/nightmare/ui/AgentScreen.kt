@@ -646,3 +646,12 @@ internal fun providersOffered(phoneModel: Boolean, current: Provider): List<Prov
     Provider.entries.filter { it != Provider.PHONE || phoneModel || current == it }
 
 private const val MAX_SUGGESTIONS = 40
+
+/**
+ * ⭐ The half-written message ([read], [write]) goes with the screen's saved state: Android ends an app in the background, and the words were
+ * gone when it opened again. ⚠ For the whole screen, not in the Chat: the Chat may not be the view that opens.
+ */
+@Composable
+internal fun KeptDraft(read: () -> String, write: (String) -> Unit) {
+    rememberSaveable(saver = androidx.compose.runtime.saveable.Saver<Unit, String>(save = { read() }, restore = { write(it) })) { }
+}

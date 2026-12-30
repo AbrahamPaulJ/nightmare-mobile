@@ -82,15 +82,16 @@ class AgentSession(
         File(ctx.filesDir, "agent").listFiles().orEmpty().forEach { runCatching { it.deleteRecursively() } }
     }
 
-    fun send(text: String) {
+    /** False = not sent: the box keeps the words. */
+    fun send(text: String): Boolean {
         val t = text.trim()
         val picture = attached
-        if ((t.isEmpty() && picture == null) || busy) return
-        // ⚠ Said, not swallowed: a refused Send used to clear the box and show nothing.
+        if ((t.isEmpty() && picture == null) || busy) return false
+        // ⚠ Said, not swallowed, and the words stay for after the setup.
         if (!config.ready) {
             android.util.Log.i("Agent", "send refused: setup not ready (model=${config.model.isNotBlank()} key=${config.hasKey})")
             items += ChatItem.Error(ctx.getString(com.abrah.nightmare.R.string.agent_not_ready))
-            return
+            return false
         }
         // ⭐ The start choice travels with the chat's FIRST message, where the model reads it once.
         val first = items.none { it is ChatItem.User }
@@ -124,6 +125,7 @@ class AgentSession(
                 busy = false
             }
         }
+        return true
     }
 
     /**

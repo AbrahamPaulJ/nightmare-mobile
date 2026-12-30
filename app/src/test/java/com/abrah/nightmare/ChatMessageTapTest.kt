@@ -57,6 +57,9 @@ class ChatMessageTapTest {
     private var draft by mutableStateOf("")
     /** False: another view is shown in the Chat's place. */
     private var inChat by mutableStateOf(true)
+    /** What Android keeps of the screen, and whether the screen is there. */
+    private var kept by mutableStateOf(androidx.compose.runtime.saveable.SaveableStateRegistry(null) { true })
+    private var onScreen by mutableStateOf(true)
     private val handle = SemanticsMatcher("a selection handle") { n -> n.config.any { it.key.name == "SelectionHandleInfo" } }
 
     @Before
@@ -65,6 +68,9 @@ class ChatMessageTapTest {
         val said = ChatItem.Assistant("[The guide](https://example.com/guide) says how.\n\n```\nsteps = 20\n```\n\nPlain words here.")
         rule.setContent {
             CompositionLocalProvider(LocalUriHandler provides object : UriHandler { override fun openUri(uri: String) { opened += uri } }) {
+                CompositionLocalProvider(androidx.compose.runtime.saveable.LocalSaveableStateRegistry provides kept) {
+                    if (onScreen) com.abrah.nightmare.ui.KeptDraft(read = { draft }, write = { draft = it })
+                }
                 NightmareTheme(darkTheme = true) {
                     if (inChat) AgentScreen(
                         AgentUi(listOf(said) + items, false, config, AgentMode.CREATE_RUN, emptyMap(), false, null, null, draft = draft),
@@ -120,6 +126,23 @@ class ChatMessageTapTest {
         rule.onNodeWithText(app.getString(R.string.agent_open_clip)).performClick()
         rule.waitForIdle()
         assertEquals(listOf("/files/clip.mp4"), clips)
+    }
+
+    /** ⭐ Android ends the app in the background: the words come back with the screen, also when another view was open. */
+    @Test
+    fun aHalfWrittenMessageOutlivesTheApp() {
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("a fox in")
+        inChat = false
+        rule.waitForIdle()
+        val saved = rule.runOnIdle { kept.performSave() }
+        onScreen = false
+        rule.waitForIdle()
+        draft = ""
+        kept = androidx.compose.runtime.saveable.SaveableStateRegistry(saved) { true }
+        onScreen = true
+        inChat = true
+        rule.waitForIdle()
+        rule.onNodeWithText("a fox in").assertExists()
     }
 
     @Test

@@ -93,6 +93,18 @@ class AgentSetupTest {
         assertEquals("", session.draft)
     }
 
+    /** ⭐ With no setup nothing is sent, and the box is told so: it keeps the words. */
+    @Test
+    fun aSendWithoutASetupIsNotSent() {
+        setup(model = "")
+        assertFalse(session.send("a fox in snow"))
+        assertTrue(session.items.single() is ChatItem.Error)
+        assertFalse("nothing to send", session.send("  "))
+        assertTrue(sent.isEmpty())
+        setup()
+        say("a fox in snow")
+    }
+
     @Test
     fun savingTheSameSetupKeepsTheConversation() {
         setup()

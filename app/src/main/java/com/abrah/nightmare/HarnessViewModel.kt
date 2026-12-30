@@ -6287,11 +6287,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (chatModelMissing()) offerChatModel()
     }
 
-    /** ⭐ Send. False = not sent, and the box keeps the words: the phone's model is not here yet. */
+    /** ⭐ Send. False = not sent, and the box keeps the words: the phone's model is not here yet, or the setup is not finished. */
     fun sendChat(text: String): Boolean {
         if (chatModelMissing()) { offerChatModel(); return false }
-        agent.send(text)
-        return true
+        return agent.send(text)
     }
 
     // ---- prompt translation (docs/TRANSLATE.md) ----------------------------
@@ -7226,7 +7225,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * closing. It edits and runs THIS canvas ([com.abrah.nightmare.agent.VmCanvasHost]), so its
      * renders autosave to Results like any Run.
      */
-    val agent: com.abrah.nightmare.agent.AgentSession by lazy {
+    val agent: com.abrah.nightmare.agent.AgentSession get() = agentLater.value
+
+    /** ⭐ The Chat's half-written message, for [com.abrah.nightmare.ui.KeptDraft]. ⚠ Asked at every stop of the screen: it never makes the Chat. */
+    var chatDraft: String
+        get() = if (agentLater.isInitialized()) agent.draft else ""
+        set(value) { if (value.isNotEmpty() || agentLater.isInitialized()) agent.draft = value }
+
+    private val agentLater = lazy {
         com.abrah.nightmare.agent.AgentSession(
             getApplication(),
             com.abrah.nightmare.api.ApiCore(getApplication(), ops, holder = "agent"),
