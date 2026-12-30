@@ -12705,8 +12705,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val work = if (!busy) null else when (runLabel) {
             "upscale", "upscale-batch", "ultrafix", POST_RUN -> {
                 val called = name ?: runLog.now.orEmpty()
-                (upscaleBatchProgress ?: progress)?.takeIf { it.second > 0 }
-                    ?.let { (n, of) -> com.abrah.nightmare.canvas.Doing.Counted(n, of, label = called, job = upscale) }
+                // ⭐ Several pictures count pictures, one its steps, each in its own words.
+                upscaleBatchProgress?.let { com.abrah.nightmare.canvas.Doing.Counted(0, 0, com.abrah.nightmare.canvas.Doing.Counted.What.PICTURE, it, job = upscale) }
+                    ?: progress?.takeIf { it.second > 0 }?.let { (n, of) -> com.abrah.nightmare.canvas.Doing.Counted(n, of, label = called, job = upscale) }
                     ?: com.abrah.nightmare.canvas.Doing.Stage(text(R.string.upscale_with, called).removeSuffix("…"), upscale)
             }
             "face edit" -> com.abrah.nightmare.canvas.Doing.Stage(text(R.string.face_edit_working).removeSuffix("…"), upscale)

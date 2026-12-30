@@ -2087,6 +2087,7 @@
     <string name="status_step">스텝 %1$d/%2$d</string>
     <string name="status_face">얼굴 %1$d/%2$d</string>
     <string name="status_hand">손 %1$d/%2$d</string>
+    <string name="status_picture">그림 %1$d/%2$d</string>
     <string name="status_part">구간 %1$d/%2$d</string>
     <string name="status_left_s">%1$d초 남음</string>
     <string name="status_left_min">%1$d분 남음</string>

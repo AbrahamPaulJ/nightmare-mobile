@@ -86,6 +86,8 @@ class StatusTellerTest {
         assertEquals("Upscaling with Kandinsky", line.now!!.text)
         line.beside(listOf(Doing.Counted(3, 12, label = "Kandinsky", job = Job.UPSCALE)))
         assertEquals("Kandinsky 3/12 · 25%", line.now!!.text)
+        line.beside(listOf(Doing.Counted(0, 0, Doing.Counted.What.PICTURE, 3 to 12, job = Job.UPSCALE)))
+        assertEquals("two of twelve are done", "Picture 3 of 12 · 16%", line.now!!.text)
         line.beside(emptyList())
         assertEquals("Done in 4.0s", line.now!!.text)
     }

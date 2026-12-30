@@ -2093,6 +2093,7 @@
     <string name="status_step">第 %1$d/%2$d 步</string>
     <string name="status_face">第 %1$d/%2$d 张脸</string>
     <string name="status_hand">第 %1$d/%2$d 只手</string>
+    <string name="status_picture">第 %1$d/%2$d 张图片</string>
     <string name="status_part">第 %1$d/%2$d 段</string>
     <string name="status_left_s">还需 %1$d 秒</string>
     <string name="status_left_min">还需 %1$d 分钟</string>

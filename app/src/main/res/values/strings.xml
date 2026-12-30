@@ -2132,6 +2132,7 @@
     <string name="status_step">Step %1$d/%2$d</string>
     <string name="status_face">Face %1$d of %2$d</string>
     <string name="status_hand">Hand %1$d of %2$d</string>
+    <string name="status_picture">Picture %1$d of %2$d</string>
     <string name="status_part">Part %1$d of %2$d</string>
     <string name="status_left_s">%1$d s left</string>
     <string name="status_left_min">%1$d min left</string>

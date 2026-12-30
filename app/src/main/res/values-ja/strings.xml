@@ -2107,6 +2107,7 @@
     <string name="status_step">ステップ %1$d/%2$d</string>
     <string name="status_face">顔 %1$d/%2$d</string>
     <string name="status_hand">手 %1$d/%2$d</string>
+    <string name="status_picture">画像 %1$d/%2$d</string>
     <string name="status_part">パート %1$d/%2$d</string>
     <string name="status_left_s">残り %1$d 秒</string>
     <string name="status_left_min">残り %1$d 分</string>

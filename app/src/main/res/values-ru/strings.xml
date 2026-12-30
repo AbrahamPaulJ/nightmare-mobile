@@ -2127,6 +2127,7 @@
     <string name="status_step">Шаг %1$d/%2$d</string>
     <string name="status_face">Лицо %1$d из %2$d</string>
     <string name="status_hand">Рука %1$d из %2$d</string>
+    <string name="status_picture">Картинка %1$d из %2$d</string>
     <string name="status_part">Часть %1$d из %2$d</string>
     <string name="status_left_s">ещё %1$d с</string>
     <string name="status_left_min">ещё %1$d мин</string>

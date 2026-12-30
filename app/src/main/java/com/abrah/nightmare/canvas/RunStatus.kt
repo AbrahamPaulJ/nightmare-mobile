@@ -71,7 +71,7 @@ sealed interface Doing {
         val leftMs: Long? = null,
         override val job: Job = Job.RUN,
     ) : Doing {
-        enum class What { STEP, FACE, HAND, PART }
+        enum class What { STEP, FACE, HAND, PART, PICTURE }
         override val kind get() = RunStatus.Kind.COUNTED
     }
 
@@ -159,6 +159,7 @@ internal fun statusText(d: Doing, fraction: Float?, ctx: Context, width: Int = R
                 when (d.what) {
                     Doing.Counted.What.FACE -> ctx.getString(R.string.status_face, n, of)
                     Doing.Counted.What.HAND -> ctx.getString(R.string.status_hand, n, of)
+                    Doing.Counted.What.PICTURE -> ctx.getString(R.string.status_picture, n, of)
                     else -> ctx.getString(R.string.status_part, n, of)
                 }
             }

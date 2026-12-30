@@ -200,7 +200,10 @@ data class RunFeed(
 
     /** ⭐ The run's; with no run going, the count of what goes instead (an upscale from Results). */
     fun fraction(clock: Long): Float? =
-        if (running) bar.at(clock) else (pick(others) as? Doing.Counted)?.takeIf { it.steps > 0 }?.let { it.step.toFloat() / it.steps }
+        if (running) bar.at(clock) else (pick(others) as? Doing.Counted)?.let { c ->
+            // ⚠ The picture under way is not done yet.
+            c.part?.let { (n, of) -> (n - 1f) / of.coerceAtLeast(1) } ?: c.takeIf { it.steps > 0 }?.let { it.step.toFloat() / it.steps }
+        }
 
     fun doing(clock: Long): List<Doing> {
         val live = if (!running) emptyList() else listOfNotNull(
