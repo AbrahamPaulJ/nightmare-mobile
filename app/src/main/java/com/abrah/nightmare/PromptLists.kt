@@ -49,9 +49,19 @@ object PromptLists {
     fun known(context: Context): List<Listed> =
         runCatching { readIndex(indexFile(context).readText()) }.getOrDefault(emptyList())
 
+    /**
+     * ⚠ Never Hugging Face itself from a test, as [BackendProcess] has it for the server: a flow that opens may ask for a list by itself, so
+     * any test that opens one could. A test's own server is a mirror ([Prefs.downloadBase]).
+     */
+    private fun reach(url: String): String = Prefs.apply(url).also {
+        if (IN_TESTS && it.startsWith(Prefs.HF_ORIGIN)) throw IOException("no network under Robolectric")
+    }
+
+    private val IN_TESTS = android.os.Build.FINGERPRINT == "robolectric"
+
     /** ⚠ Blocking, the network. The index as it is now, kept; a bad or missing one throws and leaves the kept one alone. */
     fun refresh(context: Context): List<Listed> {
-        val text = MrjCatalog.get(Prefs.apply(INDEX_URL))
+        val text = MrjCatalog.get(reach(INDEX_URL))
         val lists = readIndex(text)
         put(indexFile(context)) { it.writeText(text) }
         return lists
@@ -70,6 +80,7 @@ object PromptLists {
         }
         val l = lists.firstOrNull { it.family == family } ?: throw IOException("no prompt list for $family")
         var pack: PromptPacks.Pack? = null
+        reach(l.url)
         put(file(context, family)) { part ->
             UpscalerCatalog.download(l.url, part, l.bytes, onProgress, isCancelled)
             if (SharedFiles.sha256(part, isCancelled) != l.sha256) throw IOException("${l.name}: the download is damaged, try again")

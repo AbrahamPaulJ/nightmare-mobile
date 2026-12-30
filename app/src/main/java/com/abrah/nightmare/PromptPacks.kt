@@ -211,9 +211,10 @@ object PromptPacks {
         it.edit().putString(START + to, it.getString(START + from, null)).putBoolean(RAN + to, it.getBoolean(RAN + from, false)).apply()
     }
 
-    /** ⭐ Whether the draft [graph] under [key] is still what opening the flow gave: [fresh], or that with the random prompt; never run. */
-    fun untouched(context: Context, key: String, fresh: Graph, nodeId: String, graph: Graph): Boolean = prefs(context).let { p ->
-        !p.getBoolean(RAN + key, false) && (graph == fresh || graph == p.getString(START + key, null)?.let { fresh.withParam(nodeId, "prompt", it) })
+    /** ⭐ Whether the draft [kept] under [key] is still what opening the flow gave: [fresh], or that with the random prompt; never run, no node moved. */
+    fun untouched(context: Context, key: String, fresh: com.abrah.nightmare.canvas.Workflow, nodeId: String, kept: com.abrah.nightmare.canvas.Workflow): Boolean = prefs(context).let { p ->
+        !p.getBoolean(RAN + key, false) && kept.laidOutAs(fresh) &&
+            (kept.graph == fresh.graph || kept.graph == p.getString(START + key, null)?.let { fresh.graph.withParam(nodeId, "prompt", it) })
     }
 
     private const val START = "start:"

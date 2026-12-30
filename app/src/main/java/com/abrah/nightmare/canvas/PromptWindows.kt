@@ -338,20 +338,25 @@ internal fun RollToggle(dice: com.abrah.nightmare.PromptPacks.Dice, nodeId: Stri
             else -> roll(pack)
         }
     }
-    if (telling) com.abrah.nightmare.ui.StudioDialog(
-        onDismissRequest = { telling = false },
-        title = { Text(stringResource(R.string.roll_action)) },
-        text = { Text(stringResource(R.string.roll_replaces)) },
-        confirmButton = {
-            com.abrah.nightmare.ui.StudioButton(onClick = {
-                telling = false
-                com.abrah.nightmare.PromptPacks.told(ctx)
-                dice.pack?.let(::roll)
-            }) { Text(stringResource(R.string.tag_replace)) }
+    if (telling) RollReplaces(
+        onReplace = {
+            telling = false
+            com.abrah.nightmare.PromptPacks.told(ctx)
+            dice.pack?.let(::roll)
         },
-        dismissButton = { com.abrah.nightmare.ui.StudioOutlinedButton(onClick = { telling = false }) { Text(stringResource(R.string.cancel)) } },
+        onCancel = { telling = false },
     )
 }
+
+/** ⭐ The first roll over a prompt, asked once per phone. */
+@Composable
+internal fun RollReplaces(onReplace: () -> Unit, onCancel: () -> Unit) = com.abrah.nightmare.ui.StudioDialog(
+    onDismissRequest = onCancel,
+    title = { Text(stringResource(R.string.roll_action)) },
+    text = { Text(stringResource(R.string.roll_replaces)) },
+    confirmButton = { com.abrah.nightmare.ui.StudioButton(onClick = onReplace) { Text(stringResource(R.string.tag_replace)) } },
+    dismissButton = { com.abrah.nightmare.ui.StudioOutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+)
 
 /** ⭐ What the dice needs of the app: [ask] for a model's list, whose first prompt goes to `done`, and [roundOver], every prompt was shown. */
 internal class PromptRolls(val ask: (node: String, family: String, done: (String) -> Unit) -> Unit, val roundOver: () -> Unit)

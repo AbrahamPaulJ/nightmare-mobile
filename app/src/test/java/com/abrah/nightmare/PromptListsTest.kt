@@ -30,6 +30,15 @@ class PromptListsTest {
     private fun here(family: String = "moss") = PromptLists.file(ctx, family).takeIf { it.isFile }?.let { PromptPacks.read(it.readText(), family) }
     private fun folder() = File(ctx.filesDir, "prompts").list().orEmpty().sorted()
 
+    /** ⚠ A flow asks for its list by itself: a test without a server of its own must not get as far as Hugging Face. */
+    @Test
+    fun noTestReachesHuggingFace() {
+        Prefs.setDownloadBase(ctx, Prefs.HF_ORIGIN)
+        val why = runCatching { PromptLists.refresh(ctx) }.exceptionOrNull()
+        assertEquals("no network under Robolectric", why?.message)
+        assertEquals("no network under Robolectric", runCatching { install() }.exceptionOrNull()?.message)
+    }
+
     // ---- the index ----
 
     private fun index(change: JSONObject.() -> Unit = {}, line: JSONObject.() -> Unit = {}): String = JSONObject().put("format", 1).put("lists", JSONArray().put(

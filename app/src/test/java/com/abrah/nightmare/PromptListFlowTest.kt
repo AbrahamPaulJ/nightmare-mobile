@@ -137,6 +137,67 @@ class PromptListFlowTest {
         assertEquals("my own words", prompt())
     }
 
+    /** ⚠ A dice tapped while the list comes by itself: nobody pressed anything yet, so it asks when the list is here. */
+    @Test
+    fun aListThatCameByItselfAsksBeforeItReplaces() {
+        hf.host("moss", 2, "a", "b")
+        hf.gate = java.util.concurrent.CountDownLatch(1)
+        screen()
+        vm.promptLists.fetchQuietly("moss")
+        until { "moss-2.json" in hf.asked }
+        tap()
+        until { listed() != null }
+        hf.gate.countDown()
+        until { (vm.missingModel as? HarnessViewModel.MissingModel.PromptList)?.landed == true }
+        rule.waitForIdle()
+        assertEquals("my own words", prompt())
+        rule.onNodeWithText(s(R.string.roll_replaces)).assertExists()
+        rule.onNodeWithText(s(R.string.cancel)).performClick()
+        rule.waitForIdle()
+        assertNull(vm.missingModel)
+        assertEquals("my own words", prompt())
+        tap()
+        rule.onNodeWithText(s(R.string.tag_replace)).performClick()
+        rule.waitForIdle()
+        assertTrue(prompt(), prompt().startsWith("text "))
+    }
+
+    /** …and Replace in that window rolls. */
+    @Test
+    fun replaceInTheWindowThatCameWithTheListRolls() {
+        hf.host("moss", 2, "a", "b")
+        hf.gate = java.util.concurrent.CountDownLatch(1)
+        screen()
+        vm.promptLists.fetchQuietly("moss")
+        until { "moss-2.json" in hf.asked }
+        tap()
+        until { listed() != null }
+        hf.gate.countDown()
+        until { (vm.missingModel as? HarnessViewModel.MissingModel.PromptList)?.landed == true }
+        rule.waitForIdle()
+        rule.onNodeWithText(s(R.string.tag_replace)).performClick()
+        until { vm.missingModel == null }
+        assertTrue(prompt(), prompt().startsWith("text "))
+        assertEquals("the box shows it", prompt(), shown)
+        assertEquals("my own words", PromptPacks.undoOf("prompt", prompt()))
+        assertFalse("said once", PromptPacks.tells(app, "words"))
+    }
+
+    /** ⚠ Over an empty box the window does not say it, so Download there is no answer to it. */
+    @Test
+    fun downloadOverAnEmptyBoxIsNoAnswer() {
+        hf.host("moss", 2, "a", "b")
+        vm.editCanvas { it.setParam("prompt", "prompt", "") }
+        screen()
+        tap()
+        until { listed() != null }
+        rule.onAllNodesWithText(s(R.string.roll_replaces)).assertCountEquals(0)
+        rule.onNodeWithText(s(R.string.download)).performClick()
+        until { vm.missingModel == null }
+        assertTrue(prompt(), prompt().startsWith("text "))
+        assertTrue("still to be said", PromptPacks.tells(app, "words"))
+    }
+
     /** ⭐ Hide: the download goes on and so does the roll, over what he typed meanwhile. */
     @Test
     fun hiddenItStillRolls() {

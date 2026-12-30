@@ -110,7 +110,6 @@ class PromptListStore(
             known = withContext(Dispatchers.IO) { PromptLists.known(app) }
             working = null
             got.onSuccess { PromptPacks.put(family, it); onLanded(it) }.onFailure { e ->
-                if (e !is ModelInstaller.Cancelled) ErrorReport.record(e)
                 onFailed(family, e.takeIf { it !is ModelInstaller.Cancelled }, quiet)
             }
         }

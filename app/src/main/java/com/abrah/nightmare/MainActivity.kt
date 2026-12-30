@@ -1430,6 +1430,8 @@ fun HarnessScreen(
  */
 @Composable
 internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessViewModel) {
+    // ⭐ The dice's list landed and the prompt was not given up yet: the dice's own question, in this window's place.
+    if ((m as? HarnessViewModel.MissingModel.PromptList)?.landed == true) return com.abrah.nightmare.canvas.RollReplaces(vm::replaceWithRoll, vm::dismissMissingModel)
     val displayLabel = if (m is HarnessViewModel.MissingModel.Describe) vm.describeLabel(m.model) else m.label
     val progress = vm.missingProgress
     // ⚠ Once: what is left shrinks while the bar below runs. ⚠ Read again when that download stops or fails with the window open.

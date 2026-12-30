@@ -152,6 +152,20 @@ class RollToggleTest {
         arrow(R.string.tag_undo).assertIsNotEnabled()
     }
 
+    /** ⚠ …and what is typed after it opened goes into its history, not into the one before. */
+    @Test
+    fun typedInTheNextFlowIsThatFlowsWayBack() {
+        page()
+        roll()
+        rule.runOnIdle { PromptFlow.opened++; params = params + ("prompt" to "another flow's prompt") }
+        rule.waitForIdle()
+        type("another flow's prompt", "typed here")
+        roll()
+        assertEquals("typed here", back())
+        assertEquals("another flow's prompt", back())
+        arrow(R.string.tag_undo).assertIsNotEnabled()
+    }
+
     /** ⭐ Another model on the same flow writes its own prompt: that is no other flow, and Back still knows the words from before. */
     @Test
     fun anotherModelOnTheFlowKeepsTheWayBack() {

@@ -3122,7 +3122,8 @@ internal fun NodeInspectorBody(
                 // so Compose skips it, and a selection that moved writes no param: the text is the same.
                 val setParam = androidx.compose.runtime.rememberUpdatedState(onSetParam)
                 val locked = androidx.compose.runtime.rememberUpdatedState(why != null)
-                val typed = remember(nodeId, w) {
+                // ⚠ …and of this flow, whose history it writes to.
+                val typed = remember(nodeId, w, flow) {
                     { v: TextFieldValue ->
                         val before = seeded.value.text
                         seeded.value = v
