@@ -1462,6 +1462,7 @@
     <string name="view_nodes">Обычный</string>
     <string name="zoom_adjust">Настроить масштаб вида «Обычный»</string>
     <string name="zoom_pinch">Сведите пальцы, чтобы уместить больше</string>
+    <string name="zoom_advice">Уменьшайте, пока текст ещё удобно читать: так видно больше схемы сразу.</string>
     <string name="zoom_normal">Обычный</string>
     <string name="zoom_columns">Две колонки</string>
     <string name="zoom_smaller">Мельче</string>

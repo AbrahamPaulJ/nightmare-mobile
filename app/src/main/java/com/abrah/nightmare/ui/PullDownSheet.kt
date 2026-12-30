@@ -118,6 +118,9 @@ object ShellAnchors {
     var build by mutableStateOf<AppBuild?>(null)
 
     var menu by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
+
+    /** How far ☰ stands from the middle of [menu]: its touch cell reaches the screen's edge. */
+    var menuShift by mutableStateOf(0.dp)
 }
 
 /** ⭐ The bars of the sheet's window, for what is drawn over the sheet (`ShellDrawer`): null in the activity, where Compose's own insets work. */
@@ -252,11 +255,12 @@ fun PullDownSheet(
                         HintIconButton(
                             onClick = onMenu,
                             hint = stringResource(R.string.shell_menu),
+                            shape = MENU_SHAPE,
                             modifier = Modifier
                                 .offset { IntOffset((menuAt.left - o.x).roundToInt(), (menuAt.top - o.y).roundToInt()) }
                                 .size(with(density) { menuAt.width.toDp() }, with(density) { menuAt.height.toDp() }),
                         ) {
-                            MenuGlyph(ShellAnchors.build)
+                            MenuGlyph(ShellAnchors.build, ShellAnchors.menuShift)
                         }
                     }
                 }

@@ -1473,6 +1473,7 @@
     <string name="view_nodes">Default</string>
     <string name="zoom_adjust">Adjust the Default view zoom</string>
     <string name="zoom_pinch">Pinch to fit more</string>
+    <string name="zoom_advice">Zoom out as far as you can still read comfortably, to see more of the workflow at once.</string>
     <string name="zoom_normal">Normal</string>
     <string name="zoom_columns">Two columns</string>
     <string name="zoom_smaller">Smaller</string>

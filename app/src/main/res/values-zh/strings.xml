@@ -1438,6 +1438,7 @@
     <string name="view_nodes">默认</string>
     <string name="zoom_adjust">调整默认视图的缩放</string>
     <string name="zoom_pinch">双指捏合可显示更多</string>
+    <string name="zoom_advice">在仍能轻松阅读的前提下尽量缩小，一次可以看到更多流程内容。</string>
     <string name="zoom_normal">标准</string>
     <string name="zoom_columns">两列</string>
     <string name="zoom_smaller">缩小</string>
