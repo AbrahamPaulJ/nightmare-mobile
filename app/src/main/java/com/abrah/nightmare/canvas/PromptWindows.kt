@@ -285,7 +285,11 @@ internal fun EnhanceToggle(
                 onDefault = { on -> swapOnce = false; swapStays = on; PromptStore.setSwaps(appCtx, on) },
             ) {
                 Text(stringResource(R.string.swap_character_hint), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (!sees) Text(stringResource(R.string.enhance_no_eyes), style = NoteTextStyle, color = MaterialTheme.colorScheme.error)
+                // ⭐ The way out too, and only where the list above has one: the swap needs a model that reads pictures.
+                if (!sees) Text(
+                    stringResource(if (remember { VisionDescriber.enhanceChoiceSees(appCtx) }) R.string.swap_no_eyes else R.string.enhance_no_eyes),
+                    style = NoteTextStyle, color = MaterialTheme.colorScheme.error,
+                )
                 SecondPicture(second, onPick = { pickSecond() }, onClear = { second = null })
             },
             onClose = { window = false },

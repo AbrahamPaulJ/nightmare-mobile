@@ -479,6 +479,7 @@
     <string name="enhance_look">参考图片</string>
     <string name="enhance_look_hint">模型会把此流程的图片和你的文字一起读取。</string>
     <string name="enhance_no_eyes">此模型只能读取文字。</string>
+    <string name="swap_no_eyes">此模型只能读取文字。请在上方选择能读取图片的模型。</string>
     <string name="swap_character">替换角色（动漫）</string>
     <string name="swap_character_hint">在提示词框里写明换成谁，例如：make her Rem from Re Zero。蒙版中的人物会被替换，角色的常见外观会自动写好。</string>
     <string name="swap_taken">角色：%1$s</string>

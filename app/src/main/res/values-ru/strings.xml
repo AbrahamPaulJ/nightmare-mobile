@@ -482,6 +482,7 @@
     <string name="enhance_look">Смотреть на картинку</string>
     <string name="enhance_look_hint">Модель читает картинку этого процесса вместе с вашим текстом.</string>
     <string name="enhance_no_eyes">Эта модель читает только текст.</string>
+    <string name="swap_no_eyes">Эта модель читает только текст. Выберите выше ту, которая читает картинки.</string>
     <string name="swap_character">Замена персонажа (аниме)</string>
     <string name="swap_character_hint">Напишите в поле промпта, кто появится, например: make her Rem from Re Zero. Человек под маской будет заменён, а обычный облик персонажа допишется сам.</string>
     <string name="swap_taken">Персонаж: %1$s</string>

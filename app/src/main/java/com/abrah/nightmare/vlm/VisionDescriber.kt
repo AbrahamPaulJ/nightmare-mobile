@@ -245,6 +245,9 @@ object VisionDescriber : DescribeModel {
     /** ⭐ The models Enhance's window offers ([PromptSources.choices]). */
     internal fun enhanceChoices(ctx: Context): List<PromptSources.Source> = PromptSources.choices(sources(ctx), env(ctx))
 
+    /** ⭐ Whether one of them reads pictures, so a window can send the person to it. */
+    internal fun enhanceChoiceSees(ctx: Context): Boolean = env(ctx).let { e -> enhanceChoices(ctx).any { PromptSources.usable(it, picture = true, e) } }
+
     private fun env(ctx: Context): PromptSources.Env {
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
         val devices = devicesOverride ?: caps?.let { devicesFor(it) }

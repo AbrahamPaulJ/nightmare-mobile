@@ -494,6 +494,7 @@
 <string name="enhance_look">画像を見る</string>
 <string name="enhance_look_hint">モデルがこのフローの画像を文章と一緒に読みます。</string>
 <string name="enhance_no_eyes">このモデルは文章だけを読みます。</string>
+<string name="swap_no_eyes">このモデルは文章だけを読みます。上で、画像を読めるモデルを選んでください。</string>
 <string name="swap_character">キャラクター入れ替え（アニメ）</string>
 <string name="swap_character_hint">誰にするかをプロンプト欄に書きます。例：make her Rem from Re Zero。マスク内の人物が入れ替わり、キャラクターのいつもの見た目は自動で書かれます。</string>
 <string name="swap_taken">キャラクター：%1$s</string>
