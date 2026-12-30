@@ -251,4 +251,14 @@ class ResultCopiesTest {
         assertFalse(model in info(big))
         assertTrue(JSONObject(vm.resultPngInfo(big.id, always = true)!!.json).isNull("model"))
     }
+
+    @Test
+    fun anImportedPictureOnTheCanvasNamesItsOwnModel() {
+        val r = store.keep(bitmap(), null, flow(), NODE_TYPES, "9", "otherMix", "a cat")
+        vm.openResultFlow(r.id)
+        val out = vm.canvas.workflow.graph.nodes.first { it.type == MediaOutputNode.name }.id
+        until { vm.canvas.previews[out] != null }
+        assertEquals("otherMix", vm.detailsOfNode(out).toMap()[model])
+        assertEquals("otherMix", JSONObject(vm.canvasPngInfo(vm.canvas.previews.getValue(out).first, always = true)!!.json).getString("model"))
+    }
 }

@@ -3498,7 +3498,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             fixed = fixedFor(shown, g),
             clip = canvas.videos[nodeId]?.let(::clipLengthOf),
             leaving = leaving,
-        ) { id -> seedOf(g, id, nodeId, shown) }
+        ) { id -> seedOf(g, id, nodeId, shown) }.let { madeElsewhere(it, com.abrah.nightmare.canvas.ResultNotes.madeWith(took.ranOn)) }
     }
 
     /**
@@ -10602,7 +10602,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     // ⚠ Whole, and under its own id: post-processing, a save and the star act on this picture.
                     results.full(id, LoadImageNode.MAX_EDGE)?.let { bmp ->
                         val item = results.read(id)
-                        if (item != null) took = Took(item.times, item.ranOn, item.seed)
+                        if (item != null) took = Took(item.times, com.abrah.nightmare.canvas.ResultNotes.ranOnOf(item), item.seed)
                         ops.images.put(bmp, id = item?.imageId) to bmp.width.toFloat() / bmp.height.coerceAtLeast(1)
                     }
                 }.getOrNull()
@@ -11231,11 +11231,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             else r.fixedPrompts.values.filter { it.isNotBlank() }.map { text(R.string.info_fixed_prompt) to it } + (text(R.string.transfer_prompt) to r.prompt) +
                 listOfNotNull(r.model?.let { text(R.string.knob_model) to it }, r.seed?.let { text(R.string.knob_seed) to it }) + rows
         }.let { rows ->
-            // ⚠ A ComfyUI or A1111 picture: the flow made of its values names the model selected here, which never drew it.
-            val made = com.abrah.nightmare.canvas.ResultNotes.madeWith(r) ?: return@let rows
-            rows.mapNotNull { row -> if (row.first != text(R.string.knob_model)) row else made.takeIf { it.isNotEmpty() }?.let { row.first to it } }
+            madeElsewhere(rows, com.abrah.nightmare.canvas.ResultNotes.madeWith(r))
         }
     }
+
+    /** ⚠ A ComfyUI or A1111 picture ([made]): the flow made of its values names the model selected here, which never drew it. */
+    private fun madeElsewhere(rows: List<Pair<String, String>>, made: String?): List<Pair<String, String>> = if (made == null) rows
+        else rows.mapNotNull { row -> if (row.first != text(R.string.knob_model)) row else made.takeIf { it.isNotEmpty() }?.let { row.first to it } }
 
     /** ⭐ Clip lengths read for Info and the viewer, by file path ([clipLengthOf]). Compose state: a read lands on screen. */
     private val clipLengths = androidx.compose.runtime.mutableStateMapOf<String, com.abrah.nightmare.canvas.ClipLength>()
@@ -11659,7 +11661,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val prompt = promptNode?.params?.get("prompt") ?: edited?.prompt.orEmpty()
             val negative = if (runner || (s != null && NegativePrompt.neverReads(s))) "" else promptNode?.params?.get("negative").orEmpty()
             val seed = s?.let { n -> p["seed"]?.takeIf { it != "0" && it.isNotBlank() } ?: rolled(n.id) } ?: edited?.seed
-            val made = item?.let { com.abrah.nightmare.canvas.ResultNotes.madeWith(it) }
+            val made = item?.let { com.abrah.nightmare.canvas.ResultNotes.madeWith(it) } ?: com.abrah.nightmare.canvas.ResultNotes.madeWith(ranOn)
             val model = if (made != null) made.takeIf { it.isNotEmpty() } else s?.let { modelOf(it, types) } ?: edited?.model
             val fields = mutableListOf<Pair<String, String>>()
             p["steps"]?.let { fields += "Steps" to it }
