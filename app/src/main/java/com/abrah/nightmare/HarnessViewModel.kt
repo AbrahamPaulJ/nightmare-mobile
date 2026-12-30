@@ -209,8 +209,8 @@ internal fun renamedNode(before: Graph, after: Graph): Pair<String, String>? {
 }
 
 /**
- * ⚠ Pure: whether [draft] can be the draft of the flow [fresh] builds: what feeds its Output is the same node, of the
- * same kind (a video node or not). Saved #8046 (a nubia Z80 Ultra, 1.6.284, a screen recording): Use on MiniMax H3,
+ * ⚠ Pure: whether [draft] can be the draft of the flow [fresh] builds: what feeds its Output is a node of the same
+ * kind (a video node or not), whatever it is called. Saved #8046 (a nubia Z80 Ultra, 1.6.284, a screen recording): Use on MiniMax H3,
  * Text to video, and the canvas stayed on the SD 1.5 Text to image flow. The Text to video draft HELD that flow (a
  * draft written under a key that was no longer the canvas's), so opening Text to video restored it. ⚠ Both ends ask
  * this: a draft that does not fit is neither written ([HarnessViewModel.keepDraft]) nor restored (`openRecipeNow`).
@@ -218,22 +218,35 @@ internal fun renamedNode(before: Graph, after: Graph): Pair<String, String>? {
 internal fun draftFits(fresh: Graph, draft: Graph): Boolean {
     fun fed(g: Graph) = g.nodes.firstOrNull { it.type == "core.output" }?.inputs?.get("media")?.node
     val main = fed(fresh) ?: return true
-    val got = draft.byId[main] ?: return false
     val want = fresh.byId[main] ?: return true
-    if ((got.type in VIDEO_MODEL_TYPES) != (want.type in VIDEO_MODEL_TYPES)) return false
-    // ⭐ GitHub #162 (1.6.353, "Image to image ... just loads the standard text 2 image"): Text to image and Image to
-    // image share every node id and the sampler, so a Text to image canvas filed under Image to image by an older
-    // version passed every check here and came back as that flow's draft. Each port the fresh flow wires into its
-    // main node must still be wired: a flow with its picture input gone is another flow.
-    if (want.inputs.keys.any { it !in got.inputs }) return false
-    if (want.type in VIDEO_MODEL_TYPES) return true
-    // ⭐ A picture flow's draft renders the model it is filed under: the same generator type and the same model.
-    // ⚠ Saved #8080 (1.6.293, a screen recording): Use on FLUX.3, Text to image, and the canvas stayed on Fibo 2.0 Edit's
-    // Text to image, its current model unchanged. Both flows feed Output from a `generate` node that is not a video one,
-    // so the check above let Fibo's canvas through as FLUX.3's draft.
-    if (got.type != want.type) return false
-    val m = want.params["model"]
-    return m.isNullOrBlank() || got.params["model"].isNullOrBlank() || got.params["model"] == m
+    val video = want.type in VIDEO_MODEL_TYPES
+    fun fits(got: Node): Boolean {
+        if ((got.type in VIDEO_MODEL_TYPES) != video) return false
+        // ⭐ GitHub #162 (1.6.353, "Image to image ... just loads the standard text 2 image"): Text to image and Image to
+        // image share every node id and the sampler, so a Text to image canvas filed under Image to image by an older
+        // version passed every check here and came back as that flow's draft. Each port the fresh flow wires into its
+        // main node must still be wired: a flow with its picture input gone is another flow.
+        if (want.inputs.keys.any { it !in got.inputs }) return false
+        if (video) return true
+        // ⭐ A picture flow's draft renders the model it is filed under: the same generator type and the same model.
+        // ⚠ Saved #8080 (1.6.293, a screen recording): Use on FLUX.3, Text to image, and the canvas stayed on Fibo 2.0 Edit's
+        // Text to image, its current model unchanged. Both flows feed Output from a `generate` node that is not a video one,
+        // so the check above let Fibo's canvas through as FLUX.3's draft.
+        if (got.type != want.type) return false
+        val m = want.params["model"]
+        return m.isNullOrBlank() || got.params["model"].isNullOrBlank() || got.params["model"] == m
+    }
+    // ⭐ By its place, not its name: a generator called "Portrait", or put in anew, is still what the Output shows. Asked by
+    // name, the draft was refused, and every edit of that flow was gone without a word.
+    draft.byId[main]?.let { if (fits(it)) return true }
+    val seen = mutableSetOf<String>()
+    val queue = ArrayDeque(draft.nodes.filter { it.type == "core.output" }.mapNotNull { it.inputs["media"]?.node })
+    while (queue.isNotEmpty()) {
+        val n = queue.removeFirst().takeIf(seen::add)?.let { draft.byId[it] } ?: continue
+        if (fits(n)) return true
+        queue += n.inputs.values.map { it.node }
+    }
+    return false
 }
 
 /**
@@ -994,6 +1007,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     private var savedBaseline: Workflow? = null
 
+    /** ⭐ The flow as the app itself left it: as it was opened, or as the Chat or an import last wrote it. Any other is the person's work. */
+    private var untouched: Graph? = null
+
+    /** ⭐ [write] is not the person's edit. ⚠ A flow they had changed before it stays changed. */
+    internal fun notByHand(write: () -> Unit) {
+        val same = untouched == canvas.workflow.graph
+        write()
+        if (same) untouched = canvas.workflow.graph
+    }
+
     val activeFlow: ActiveFlow
         get() = ActiveFlow(
             currentWorkflowName,
@@ -1016,7 +1039,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (refuseWhileRendering(label)) return
         // ⭐ No question any more (testers, Saved #7281-7284: "unnecessary", one tap more to open a model): unsaved
         // work is kept as that flow's DRAFT and comes back when the flow is opened again, Local Dream's way.
-        if (activeFlow.dirty && keepsDraft(draftKey, Prefs.keepFlowEdits)) keepDraft()
+        if (activeFlow.dirty) {
+            if (keepsDraft(draftKey, Prefs.keepFlowEdits)) keepDraft()
+            // ⭐ A flow opened from Results or made by Chat has no draft: changed by the person, it is kept as a flow of its own.
+            // ⚠ Not known (the app was started again): nobody can say whether it was changed.
+            else if (draftKey == null && untouched != null && untouched != canvas.workflow.graph && Prefs.keepFlowEdits) keepAsFlow("flow")
+        }
         open()
     }
 
@@ -1024,7 +1052,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⭐⭐ **Per-flow autosave** (the user's call, 2026-10-29). Each flow on the canvas has a key: a saved flow's
      * name, or a recipe plus the checkpoint it was opened on (a recipe's knobs are that model's, so Text to image on
      * SDXL and on Z-Image are two drafts). Leaving a flow with edits writes its draft; opening it reads it back. A
-     * canvas from a result or a hand-built graph has no key and no draft (the result keeps its flow). An import is
+     * canvas from a result or a hand-built graph has no key and no draft: changed, it becomes a saved flow ([guardedOpen]). An import is
      * saved as it comes in, so it has a saved flow's key.
      * ⚠ Persisted, so the canvas restored at a cold start still knows which flow it is.
      */
@@ -1048,10 +1076,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val recipe = draftRecipeId(key)?.let { id -> com.abrah.nightmare.canvas.RECIPES.firstOrNull { it.id == id } }
         if (recipe != null && !runCatching { draftFits(draftBuild(recipe, key).graph, canvas.workflow.graph) }.getOrDefault(true)) {
             android.util.Log.w("Harness", "draft: the canvas is not a ${recipe.id} flow; not kept under $key")
+            keepAsFlow(recipe.id)
             draftKey = null
             return
         }
         runCatching { drafts.save(draftName(key), canvas.workflow, nodeTypes, canvas.savedView) }
+            .onFailure { say("could not keep this flow's edits. ${it.message}", bad = true) }
+    }
+
+    /** ⭐ Edits that no draft can hold are kept as a saved flow, named after [base], and said: they were dropped with a line in the log only. */
+    private fun keepAsFlow(base: String) {
+        if (canvas.workflow.graph.nodes.isEmpty()) return
+        val name = suggestedFlowName(base)
+        runCatching { store.save(name, canvas.workflow, nodeTypes, canvas.savedView) }
+            .onSuccess { refreshWorkflows(); say("kept as \"$name\""); toast(text(R.string.flow_kept_as, name)) }
             .onFailure { say("could not keep this flow's edits. ${it.message}", bad = true) }
     }
 
@@ -1581,6 +1619,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ The freshly opened graph IS the baseline. Without this every open
         // would leave the canvas instantly "dirty" against the previous flow.
         savedBaseline = w
+        untouched = w.graph
         // ⚠ Cleared here and set again by [openResultFlow] AFTER this runs, so
         // opening anything else drops the result name rather than leaving the
         // run bar naming a picture the canvas no longer shows.
@@ -4108,7 +4147,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             for (n in fitted.nodes) {
                 val was = g.byId[n.id]?.params?.get("uri")
                 val now = n.params["uri"] ?: continue
-                if (now != was && canvas.workflow.graph.byId[n.id]?.params?.get("uri") == was) editCanvas { it.setParam(n.id, "uri", now) }
+                if (now != was && canvas.workflow.graph.byId[n.id]?.params?.get("uri") == was) notByHand { editCanvas { it.setParam(n.id, "uri", now) } }
             }
         }
     }
@@ -4186,7 +4225,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         // ⭐ A flow naming the one of a pair that is not here runs on the other ([ModelCatalog.hereInstead]), with nothing asked.
         canvas.workflow.graph.nodes.forEach { n ->
-            n.params["model"]?.let { ModelCatalog.hereInstead(ctx, it) }?.let { here -> editCanvas { it.setParam(n.id, "model", here) } }
+            n.params["model"]?.let { ModelCatalog.hereInstead(ctx, it) }?.let { here -> notByHand { editCanvas { it.setParam(n.id, "model", here) } } }
         }
         val graph = canvas.workflow.graph
         val types = typesFor(graph)
@@ -8292,7 +8331,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // same reason when a graph is replaced wholesale; a model switch
         // rewrites every backend node's size, which is the same kind of event.
         previewSigs.clear()
-        retargetCanvas(spec, SelectedModel.res)
+        notByHand { retargetCanvas(spec, SelectedModel.res) }
         // ⭐ Audit V1-1: the canvas was retargeted, so its draft is this model's now.
         rekeyDraft()
         if (backend == BackendState.UP) {
@@ -8984,7 +9023,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val inpaint = s.type in com.abrah.nightmare.INPAINT_TYPES
             // ⚠ Ticked with every chip off (Clear empties them, review canvas-and-mask-6) masks nothing: painting is left.
             val autoMask = inpaint && com.abrah.nightmare.MaskNode.masksItself(s)
-            canvas = canvas.setParams(sid, params)
+            notByHand { canvas = canvas.setParams(sid, params) }
             val quiet = quietFrames.remove(sid)
             when {
                 quiet -> Unit
@@ -10446,14 +10485,22 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             .map { r ->
                 val i2v = r.id == com.abrah.nightmare.canvas.I2V
-                com.abrah.nightmare.canvas.SwapFlow(r, takesPicture = i2v, current = i2v == pictured) { com.abrah.nightmare.canvas.swapDrops(old, swappedVideo(r, photo)) }
+                com.abrah.nightmare.canvas.SwapFlow(r, takesPicture = i2v, current = i2v == pictured) { com.abrah.nightmare.canvas.swapDrops(old, swappedVideo(r, photo, old)) }
             }
     }
 
-    /** ⚠ [swapVideoFlow] carries the picture into the flow that takes one, and no other input. */
-    private fun swappedVideo(r: com.abrah.nightmare.canvas.Recipe, photo: String): Graph {
-        val g = r.build().graph
-        val image = g.nodes.singleOrNull { it.type in com.abrah.nightmare.VIDEO_MODEL_TYPES }?.inputs?.get("image")?.node ?: return g
+    /** ⚠ [swapVideoFlow] carries the picture into the flow that takes one, no other input, and what is armed for a batch. */
+    private fun swappedVideo(r: com.abrah.nightmare.canvas.Recipe, photo: String, old: Graph): Graph {
+        var g = r.build().graph
+        val video = g.nodes.singleOrNull { it.type in com.abrah.nightmare.VIDEO_MODEL_TYPES } ?: return g
+        old.nodes.singleOrNull { it.type in com.abrah.nightmare.VIDEO_MODEL_TYPES }?.let { from ->
+            // ⚠ The model stays the old one's, so its node's type decides what can be armed.
+            val to = video.copy(type = from.type)
+            g = Graph(g.nodes.map { if (it.id == to.id) to.copy(params = to.params + com.abrah.nightmare.canvas.sweepsFor(from, to, nodeTypes)) else it })
+        }
+        val oldPrompt = old.nodes.firstOrNull { it.type == "core.prompt" }
+        g.nodes.firstOrNull { it.type == "core.prompt" }?.let { p -> if (oldPrompt != null) g = g.withParams(p.id, com.abrah.nightmare.canvas.sweepsFor(oldPrompt, p, nodeTypes)) }
+        val image = video.inputs["image"]?.node ?: return g
         return g.withParam(image, "uri", photo)
     }
 
@@ -10478,7 +10525,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val framing = setOf("x", "y", "w", "h")
         var next = canvas.setParams(
             video.id,
-            oldVideo.params.filterKeys { (it in declared && it !in framing) || (carryPicture && it in framing) },
+            oldVideo.params.filterKeys { (it in declared && it !in framing) || (carryPicture && it in framing) } +
+                com.abrah.nightmare.canvas.sweepsFor(oldVideo, video, nodeTypes),
         )
         val prompt = g.nodes.firstOrNull { it.type == "core.prompt" }
         if (prompt != null && oldPrompt != null &&
@@ -10486,6 +10534,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         ) {
             next = next.setParams(prompt.id, oldPrompt.params.filterKeys { it == "prompt" || it == "negative" })
         }
+        // ⚠ …and the prompts typed for a batch, whatever the box itself holds.
+        if (prompt != null && oldPrompt != null) next = next.setParams(prompt.id, com.abrah.nightmare.canvas.sweepsFor(oldPrompt, prompt, nodeTypes))
         if (carryPicture) {
             blankImages += image!!.id
             next = next.setParams(
@@ -10501,7 +10551,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun openRecipeNow(r: com.abrah.nightmare.canvas.Recipe, draft: Boolean = true) {
         val fresh = r.build()
         // ⚠ RMBG 3.0 by its own name, not the selection: opening its flow selects it ([adoptGraphModel]), so the key moved with every visit.
-        val key = "recipe:" + r.id + when { cutsWithRmbg(fresh.graph) -> ":" + ModelCatalog.RMBG3; r.usesCheckpoint -> ":" + SelectedModel.id; else -> "" }
+        // ⚠ …and any flow by the model it NAMES, which opening it selects: Image edit opened with an SD model in use was kept under that
+        // one and looked for under FLUX.2's, so its edits were gone without a word.
+        val key = "recipe:" + r.id + when {
+            cutsWithRmbg(fresh.graph) -> ":" + ModelCatalog.RMBG3
+            r.usesCheckpoint -> ":" + (runCatching { contextKeyModels(fresh.graph, typesFor(fresh.graph)).singleOrNull() }.getOrNull() ?: SelectedModel.id)
+            else -> ""
+        }
         val kept = (if (draft && keepsDraft(key, Prefs.keepFlowEdits)) loadDraft(key) else null)?.let { d ->
             // ⚠ Saved #8046: a draft of another flow kept under this key is dropped, and the flow opens fresh.
             if (draftFits(fresh.graph, d.workflow.graph)) d
@@ -10524,11 +10580,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * keeping usually deserves a real name, and this is the floor for the times
      * it does not.
      */
-    fun suggestedFlowName(): String {
-        val base = openedRecipeId ?: "flow"
+    fun suggestedFlowName(base: String = openedRecipeId ?: "flow"): String {
         val taken = savedWorkflows.map { it.name.lowercase() }.toSet()
         var i = 1
-        while ("%s_%02d".format(base, i).lowercase() in taken) i++
+        // ⚠ …and what is on disk: the list is read later than a flow is written.
+        while ("%s_%02d".format(base, i).let { it.lowercase() in taken || store.taken(it) != null }) i++
         return "%s_%02d".format(base, i)
     }
 
@@ -13570,9 +13626,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         statusStarts(canvas.workflow.graph)
         if (!modelsPresentOrAsk()) return@run
         cutCharacters()
-        if (!ops.ensureBackendFor(canvas.workflow.graph, typesFor(canvas.workflow.graph))) {
+        // ⭐ The flow as the sweep starts, for every run of it, as a single Run takes one ([runCanvas], GitHub #119): the
+        // prompt typed for the next Run at picture 3 went into pictures 4 to 10, half typed too.
+        // ⚠ Before the launch, which takes seconds: what is typed while the model loads is the next Run's as well.
+        val ran = canvas.workflow
+        // ⚠ …and its models' fixed prompts with it: their field stands above the prompt, on the page the person types on.
+        val fixed = PromptPrefix.of(getApplication(), ran.graph)
+        if (!ops.ensureBackendFor(ran.graph, typesFor(ran.graph))) {
             // ⚠ Review error-paths-2: `false` here told a person with only a song model "no model installed".
-            runError = backendRefusal(graphNamesNoKey(canvas.workflow.graph))
+            runError = backendRefusal(graphNamesNoKey(ran.graph))
             return@run
         }
         // ⚠⚠ **Refused, not guessed.** A graph with two unconsumed image nodes
@@ -13580,7 +13642,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // and picking one silently is twenty minutes of collecting the wrong
         // node. `terminalImageNodes` returns the list precisely so this can say
         // which ones.
-        val terminals = terminalImageNodes(canvas.workflow.graph, typesFor(canvas.workflow.graph))
+        val terminals = terminalImageNodes(ran.graph, typesFor(ran.graph))
         if (terminals.size != 1) {
             runError = if (terminals.isEmpty()) {
                 text(R.string.batch_nothing_to_collect)
@@ -13591,6 +13653,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return@run
         }
         val terminal = terminals.single()
+        val seeds = if (rolled.sharesSeed) ops.seedsFor(ran.graph, typesFor(ran.graph)) else emptyMap()
         cancelBatch = false
         // ⭐ ONE id for the whole sweep, so Results can gather its items into a
         // single entry instead of listing a hundred cards.
@@ -13611,12 +13674,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 break
             }
             row(i + 1, combos.size)
-            if (i > 0) statusStarts(canvas.workflow.graph, goesOn = true)
+            if (i > 0) statusStarts(ran.graph, goesOn = true)
             runLog = com.abrah.nightmare.canvas.RunLogState(
                 startedAtMs = android.os.SystemClock.elapsedRealtime()
             )
             val graph = MediaOutputNode.nameUpscaler(
-                overrides.entries.fold(canvas.workflow.graph) { g, (id, params) -> g.withParams(id, params) }, upscaler,
+                overrides.entries.fold(ran.graph) { g, (id, params) -> g.withParams(id, params) }, upscaler,
             )
             val label = rolled.labelFor(overrides)
             say("  run ${i + 1}/${combos.size}  $label")
@@ -13628,21 +13691,22 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 say("batch: stopped. $runError", bad = true)
                 break
             }
-            // ⚠ As it is when the render starts: an edit made while it runs is the next one's.
-            val fixed = PromptPrefix.of(getApplication(), graph)
             // ⭐ A Cancel or a failure while a picture of the sweep is enlarged keeps it as it was drawn ([showPlain]).
             val made = LinkedHashMap<String, Value>()
             fun keepPlain(stopped: Boolean) {
                 val plain = MediaOutputNode.plainPictures(graph, made).filterKeys { it == terminal }
-                val flow = MediaOutputNode.asPlain(canvas.workflow.copy(graph = BatchParams.released(graph)), plain.keys)
+                val flow = MediaOutputNode.asPlain(ran.copy(graph = BatchParams.released(graph)), plain.keys)
                 showPlain(plain, flow, fixed, stopped)
                 plain[terminal]?.let { keepResult(it.id, flow = flow, batchId = batchId, batchLabel = label.ifBlank { "run ${i + 1}" }, from = terminal, whole = false) }
             }
             var back = false
             val r = try { ops.runWorkflow(
-                canvas.workflow.copy(graph = graph),
+                ran.copy(graph = graph),
                 onValue = { id, v -> noteMade(made, id, v) },
-                freshNextTime = rolled.axes.any { it.param == "seed" },
+                pinned = seeds,
+                // ⚠ …nor over a setting whose random seed was rolled here ([BatchSpec.sharesSeed]): the next batch rolls another.
+                freshNextTime = seeds.isNotEmpty() || rolled.axes.any { it.param == "seed" },
+                fixed = fixed,
                 onStart = { id, _ ->
                     logNodeStart(id)
                     CrashReport.stage(getApplication(), id)
@@ -13676,11 +13740,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // outputs map" — map order is not graph order, and a sweep that
             // collected the crop instead of the render would look like the
             // sampler doing nothing.
-            rememberRanFlow(r, canvas.workflow.copy(graph = BatchParams.released(graph)), fixed)
+            rememberRanFlow(r, ran.copy(graph = BatchParams.released(graph)), fixed)
             (r.outputs[terminal]?.previewImage())?.let { img ->
                 keepResult(
                     img.id,
-                    flow = canvas.workflow.copy(graph = graph),
+                    flow = ran.copy(graph = graph),
                     batchId = batchId,
                     // ⚠ For a SEED sweep the override is "0" (roll me), so the
                     // useful label is which run it was — the real seed is
@@ -13942,10 +14006,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }.getOrDefault(false)
         if (!modelsPresentOrAsk()) return@run
         cutCharacters()
-        if (!ops.ensureBackendFor(canvas.workflow.graph, typesFor(canvas.workflow.graph))) {
-            runError = backendRefusal(namesNoKey)
-            return@run
-        }
 
         // ⭐⭐ The flow AS IT RAN, which is what its pictures are kept with ([ranFlows]). ⚠ GitHub #119: autosave read the
         // canvas when the render ENDED, so a prompt typed for the next run while this one rendered was filed with this
@@ -13953,8 +14013,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ …naming the upscaler it runs with where an Output names none ([MediaOutputNode.nameUpscaler]).
         // ⭐ Whatever runs here is one picture ([runBatch] has a sweep), Chat's run of an armed flow too.
         val ran = canvas.workflow.let { it.copy(graph = MediaOutputNode.nameUpscaler(BatchParams.released(it.graph))) }
-        nextRunCarriesOn = !ops.rollsSeeds(ran.graph)
         val fixed = PromptPrefix.of(getApplication(), ran.graph)
+        // ⚠ After the copy: what is typed while the model loads is the next Run's ([runBatch] too).
+        if (!ops.ensureBackendFor(ran.graph, typesFor(ran.graph))) {
+            runError = backendRefusal(namesNoKey)
+            return@run
+        }
+        nextRunCarriesOn = !ops.rollsSeeds(ran.graph)
         // ⭐ TG-046: the Output pictures a live preview replaced, to put back if the run makes no picture there.
         val livePrior = HashMap<String, Pair<String, Float>?>()
         liveRunActive = true
@@ -13965,6 +14030,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val made = LinkedHashMap<String, Value>()
         val r = try { ops.runWorkflow(
             ran,
+            fixed = fixed,
             onPreview = { id, bytes -> showLivePreview(id, bytes, livePrior) },
             // ⭐ Named before it runs, so a 24 s sampler is a node with a name
             // rather than a frozen screen.

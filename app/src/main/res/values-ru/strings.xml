@@ -1527,6 +1527,7 @@
     <string name="swap_flow">Сменить схему</string>
     <string name="swap_flow_note">Промпт и настройки переносятся, а изображение только в схему, которая его принимает.</string>
     <string name="swap_flow_drops">Не переносится: %1$s. Отменить это нельзя.</string>
+    <string name="flow_kept_as">Ваши изменения сохранены отдельной схемой: «%1$s»</string>
     <string name="swap_flow_current">открыт сейчас</string>
     <string name="remove_input">Убрать вход</string>
     <string name="remove_input_title">Вернуться к режиму «Текст в изображение»?</string>

@@ -114,6 +114,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
     /** ⚠ A test stands in for the engine with these two, set before the first run. */
     internal var host: OpHost = BackendHost
     internal var relaunch: suspend (ContextKey) -> Boolean = { ensureBackend(it) }
+    /** ⚠ …and for its start before a run ([ensureBackendFor]). Null: the real one. */
+    internal var start: (suspend (Graph) -> Boolean)? = null
 
     private val executor by lazy {
         // ⚠ The Context is for OutputNode, which writes to MediaStore. Nothing
@@ -3129,6 +3131,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         freshNextTime: Boolean = false,
         /** ⭐ What the nodes say of themselves, by class ([Said]). */
         onSaid: (String, Said) -> Unit = { _, _ -> },
+        /** ⭐ Each sampler's fixed prompt for THIS run, by node ([PromptPrefix.of]); null: as they are when it renders. */
+        fixed: Map<String, String>? = null,
         /** ⭐ Every node is done. ⚠ Before the model is let go, which takes seconds and is not the run. */
         onDone: (GraphRun) -> Unit = {},
     ): GraphRun {
@@ -3141,9 +3145,11 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         var finished = false
         try {
             // ⭐ GitHub #222, for the ways in that are not the canvas's Run: the API, the agent, a harness op.
-            return runRolled(workflow.copy(graph = HexMossKnobs.settled(workflow.graph)), onNode, onProgress, onStart, onLog, onWarn, onPhase, pinned, onValue, onPreview, freshNextTime, onSaid)
+            return runRolled(workflow.copy(graph = HexMossKnobs.settled(workflow.graph)), onNode, onProgress, onStart, onLog, onWarn, onPhase, pinned, onValue, onPreview, freshNextTime, onSaid, fixed)
                 .also { finished = it.error == null && it.failed == 0; onDone(it) }
         } finally {
+            // ⚠ Changed since: what the node cache holds was made with the old one, and no key says so.
+            if (fixed != null && fixed != PromptPrefix.of(ctx, workflow.graph)) RenderSettings.changed()
             try { releaseBackendIfTooBig(finished) } finally { BackendIdle.end(); RunWakeLock.end() }
         }
     }
@@ -3265,14 +3271,20 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      * its own Fix seed, so every leg of a picture made with Fix faces "differed from shipped".
      */
     internal fun withSeedsRolled(g: Graph, types: Map<String, NodeType>): Graph {
+        val seeds = seedsFor(g, types)
+        return Graph(g.nodes.map { it.copy(params = it.params + seeds[it.id].orEmpty()) })
+    }
+
+    /** ⭐ A new seed for every one a Run of [g] would roll, by node, as [runWorkflow]'s `pinned` takes them. */
+    internal fun seedsFor(g: Graph, types: Map<String, NodeType>): Map<String, Map<String, String>> {
         val rng = java.util.Random()
-        return Graph(g.nodes.map { n ->
+        return g.nodes.associate { n ->
             val fix = if (rollsFixSeed(n)) mapOf(com.abrah.nightmare.detail.Detailer.FIX_SEED to (rng.nextInt(Int.MAX_VALUE - 1) + 1).toString()) else emptyMap()
             val default = types[n.type]?.widgets?.firstOrNull { it.name == "seed" }?.default
             val seed = seedRoll(n.type, n.params["seed"], default, null, rng)?.let { mapOf("seed" to it.toString()) }.orEmpty()
             val variation = if (rollsVariationSeed(types[n.type], n)) mapOf(SdSampler.SUBSEED to (rng.nextInt(Int.MAX_VALUE - 1) + 1).toString()) else emptyMap()
-            n.copy(params = n.params + fix + seed + variation)
-        })
+            n.id to fix + seed + variation
+        }.filterValues { it.isNotEmpty() }
     }
 
     private suspend fun runRolled(
@@ -3288,6 +3300,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         onPreview: (String, ByteArray) -> Unit = { _, _ -> },
         freshNextTime: Boolean = false,
         onSaid: (String, Said) -> Unit = { _, _ -> },
+        fixed: Map<String, String>? = null,
     ): GraphRun {
         // ⭐ Audit A03-2: a setting outside the cache key changed since this cache was filled ([RenderSettings]).
         RenderSettings.version.let { v -> if (v != cachedUnder) { cachedUnder = v; dropNodeCache() } }
@@ -3359,6 +3372,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         try {
         return executor.run(
             Graph(nodes),
+            fixed = fixed,
             onStart = { id, type ->
                 RunWakeLock.moved("$id starts")
                 onStart(id, type)
@@ -3394,7 +3408,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 if (n.outcome == Outcome.RAN && isSampler(n.type)) RunFacts.snapshot().parts.lastOrNull()?.person?.let { person ->
                     val flow = workflow.graph
                     val asRan = Graph(flow.nodes.map { f -> nodes.firstOrNull { it.id == f.id }?.let { f.copy(params = it.params) } ?: f })
-                    flow.byId[n.id]?.let { OwnBody.drawn(flow, asRan, n.id, person, OwnBody.prefixOf(ctx, it)) }
+                    flow.byId[n.id]?.let { OwnBody.drawn(flow, asRan, n.id, person, if (fixed != null) fixed[n.id].orEmpty() else OwnBody.prefixOf(ctx, it)) }
                 }
                 val recipe = if (n.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES) {
                     workflow.graph.byId[n.id]
@@ -3575,7 +3589,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         graph: Graph,
         /** ⚠ The caller's registry — the VM avoids building the plugin host for a plugin-free graph. */
         types: Map<String, NodeType> = nodeTypes(),
-    ): Boolean = com.abrah.nightmare.vlm.VisionDescriber.whileLaunching { makeRoomAndLaunch(graph, types) }
+    ): Boolean = start?.invoke(graph) ?: com.abrah.nightmare.vlm.VisionDescriber.whileLaunching { makeRoomAndLaunch(graph, types) }
 
     private suspend fun makeRoomAndLaunch(graph: Graph, types: Map<String, NodeType>): Boolean {
         // ⚠⚠ The prompt's describe models hold up to ~2 GB at their peak and their

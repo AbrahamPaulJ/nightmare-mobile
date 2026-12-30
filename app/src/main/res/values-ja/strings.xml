@@ -1511,6 +1511,7 @@
 <string name="swap_flow">フローを切り替え</string>
 <string name="swap_flow_note">プロンプトと設定は引き継がれます。画像は、画像を使うフローにだけ引き継がれます。</string>
 <string name="swap_flow_drops">引き継がれないもの：%1$s。元に戻すことはできません。</string>
+<string name="flow_kept_as">編集内容は別のフローとして保存しました：「%1$s」</string>
 <string name="swap_flow_current">現在開いています</string>
 <string name="remove_input">入力を削除</string>
 <string name="remove_input_title">テキストから画像に戻しますか？</string>

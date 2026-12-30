@@ -885,13 +885,15 @@ fun musicWorkflow(): Workflow = Workflow(
 )
 
 /**
- * ⭐⭐ The Advanced flows: an SD 1.5 Swap sampler built whatever is selected
+ * ⭐⭐ The Advanced flows: a Swap sampler built whatever is selected, SD 1.5's unless an SDXL Swap model is
  * (the FLUX edit's rule — [ctxKeyParams] `want`), with ControlNet and IP-Adapter
  * explicitly OFF and no LoRA, so the three tiles start empty and switching one on
  * is the first thing that changes the render.
  */
 fun swapWorkflow(i2i: Boolean): Workflow {
-    val swap = com.abrah.nightmare.Family.SD15_SWAP
+    // ⭐ The selected model's when that is a Swap model: chosen on this very flow's sampler, an SDXL one opened as SD 1.5 the next
+    // time, so its edits were not this flow's and became a saved flow at every visit.
+    val swap = SelectedModel.spec.family.takeIf { it == com.abrah.nightmare.Family.SDXL_SWAP } ?: com.abrah.nightmare.Family.SD15_SWAP
     val id = "generate"
     val off = mapOf(
         com.abrah.nightmare.SdSampler.CONTROLNET to com.abrah.nightmare.SwapInputs.NONE,

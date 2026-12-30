@@ -419,6 +419,8 @@ class NodeCtx(
      * which is a fact about the graph, not about the pixels.
      */
     val ancestorTypes: Set<String> = emptySet(),
+    /** ⭐ Each sampler's fixed prompt as the run started ([PromptPrefix.of]), by node; null: read as it is now. */
+    val fixed: Map<String, String>? = null,
     /**
      * ⭐ Load a different backend context from INSIDE a node — the executor's own switch, so its
      * idea of what is loaded moves with it and the next keyed node relaunches back. One user:
@@ -965,6 +967,8 @@ class Executor(
         onPreview: (nodeId: String, bytes: ByteArray) -> Unit = { _, _ -> },
         /** ⭐ What a node says of itself, each with its class ([Said]). ⚠ All but [Said.Part] and [Said.Paused] reach [onLog] too. */
         onSaid: (nodeId: String, what: Said) -> Unit = { _, _ -> },
+        /** ⭐ Each sampler's fixed prompt as this run started ([NodeCtx.fixed]). */
+        fixed: Map<String, String>? = null,
     ): GraphRun {
         val t0 = wallNanos()
         fun sinceMs() = (wallNanos() - t0) / 1_000_000
@@ -1244,6 +1248,7 @@ class Executor(
                         part = { p, n, of -> back { onSaid(node.id, Said.Part(p, n, of)) } },
                         wanted = wanted,
                         ancestorTypes = ancestorTypes(node.id, order),
+                        fixed = fixed,
                         switchKey = switchKey?.let { sw ->
                             val tracked: suspend (ContextKey) -> Boolean = { k -> sw(k).also { ok -> if (ok) loaded = k } }
                             tracked

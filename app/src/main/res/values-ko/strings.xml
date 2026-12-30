@@ -1494,6 +1494,7 @@
     <string name="swap_flow">플로우 바꾸기</string>
     <string name="swap_flow_note">프롬프트와 설정이 함께 갑니다. 그림은 그림을 쓰는 플로우에만 함께 갑니다.</string>
     <string name="swap_flow_drops">넘어가지 않는 것: %1$s. 되돌릴 수 없습니다.</string>
+    <string name="flow_kept_as">편집 내용을 별도의 플로우로 저장했습니다: \"%1$s\"</string>
     <string name="swap_flow_current">지금 열림</string>
     <string name="remove_input">입력 제거</string>
     <string name="remove_input_title">텍스트 투 이미지로 돌아갈까요?</string>
