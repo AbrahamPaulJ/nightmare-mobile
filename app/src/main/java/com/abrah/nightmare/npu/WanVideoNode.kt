@@ -1328,6 +1328,15 @@ object WanVideoNode : NodeType {
                         made.toString(), allParts.toString()))
                     // ⚠ Seeds an earlier death had kept do not outlive a Cancel or a refusal.
                 } else if (made < allParts) RunResume.framesGone(node.id)
+                // ⭐ A Cancel: gigabytes of finished parts under a seed nobody has again. ⚠ Not with a typed seed, whose next Run goes on after them,
+                // and not when the app was closed. The clip so far that the Output shows is a file of its own ([showSoFar]).
+                if (cancelled && !com.abrah.nightmare.BackendIdle.closedRun && RunResume.isRolled(node.id)) {
+                    marker.delete()
+                    raw.delete()
+                    rawSound.delete()
+                    ClipFrames.dropLatents(dir, key)
+                    AudioMux.forgetParts(File(dir, "wan_$key.audio"), File(dir, "wan_$key.audio.fmt"))
+                }
             }
             throw e
         }

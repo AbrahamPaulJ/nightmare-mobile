@@ -571,4 +571,41 @@ class ClipRunTest {
         assertEquals(4, calls.size)
         assertTrue("$calls", calls.all { "rewriting" in it })
     }
+
+    /** A clip in three parts, cancelled in part 3. What is left of its frames, their marker, sound and latents. */
+    private fun cancelledInPartThree(w: Workflow): List<String> {
+        instead = { if (seeds.size == 3) throw kotlinx.coroutines.CancellationException("Cancel") else null }
+        runCatching { run(w) }
+        instead = { null }
+        assertEquals("cancelled in part 3", 3, seeds.size)
+        return video.list().orEmpty().filter { it.startsWith("wan_") }
+    }
+
+    /** ⭐ Gigabytes of finished parts stayed after a Cancel, under a seed no Run asks for again. */
+    @Test
+    fun aCancelBetweenPartsOfARolledSeedLeavesNothing() {
+        assertEquals(emptyList<String>(), cancelledInPartThree(flow(params = mapOf(WanParts.PARTS to "3"))))
+        seeds.clear()
+        leaves = { true }
+        assertEquals("MiniMax H3 has sound and latents too", emptyList<String>(), cancelledInPartThree(h3InThree()))
+    }
+
+    /** ⚠ With a typed seed the next Run goes on after the finished parts, as it did. */
+    @Test
+    fun aCancelBetweenPartsOfATypedSeedKeepsThem() {
+        val w = flow(params = mapOf(WanParts.PARTS to "3", "seed" to "77"))
+        assertTrue(cancelledInPartThree(w).any { it.endsWith(".parts") })
+        run(w)
+        assertEquals("part 3 alone", listOf(77L, 78L, 79L, 79L), seeds)
+    }
+
+    /** ⚠ A seed another caller gave is not this run's to call lost. */
+    @Test
+    fun aGivenSeedIsNotARolledOne() {
+        RunResume.begun(ctx, "k", mapOf("v" to 5, "w" to 6), emptyMap(), carriesOn = true, resumable = false, given = setOf("v"))
+        assertFalse(RunResume.isRolled("v"))
+        assertTrue(RunResume.isRolled("w"))
+        RunResume.ended(ctx, "k", mapOf("v" to 5, "w" to 6))
+        assertFalse(RunResume.isRolled("w"))
+    }
 }
