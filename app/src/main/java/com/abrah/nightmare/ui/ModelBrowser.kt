@@ -703,6 +703,8 @@ private fun BrowserMenu(label: String, modifier: Modifier = Modifier, rows: @Com
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
+            // ⭐ Its button's edge: the list has the colour of the cards it opens over, and its end ran into one.
+            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.studio.controlBorder),
             // ⚠⚠ A height cap, so the menu's own scroll takes over (GitHub #103, an S25 Ultra on 1.6.290): 22 families
             // and two headings outgrew the screen, and the popup sized itself to the whole edge-to-edge window, so it
             // ran under the status bar and off the bottom with nothing to scroll. 60 % of the screen always fits.
