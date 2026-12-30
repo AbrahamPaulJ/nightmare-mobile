@@ -24,6 +24,7 @@ import com.abrah.nightmare.Prefs
 import com.abrah.nightmare.R
 import com.abrah.nightmare.Value
 import com.abrah.nightmare.Widget
+import com.abrah.nightmare.text
 import com.abrah.nightmare.npu.AudioMux
 import com.abrah.nightmare.npu.VideoWriter
 import kotlinx.coroutines.CancellationException
@@ -286,7 +287,7 @@ object MusicNode : NodeType {
         if (MusicImports.nameOf(params[MODEL]) != null && MusicImports.kinds.isEmpty()) MusicImports.refresh(android)
         val req = requestOf(params, caption)
         if (!req.yue && !req.flash && !req.xl && com.abrah.nightmare.LoraSpec.parse(params[com.abrah.nightmare.SdSampler.LORAS]).size > 1) {
-            ctx.note(ctx.text(com.abrah.nightmare.R.string.run_music_one_lora, "ACE-Step takes one LoRA: only %1\$s is used", req.loras.first().first))
+            ctx.note(ctx.text(R.string.run_music_one_lora, "ACE-Step takes one LoRA: only %1\$s is used", req.loras.first().first))
         }
         return render(android, req, ctx.images, ctx.log) { ctx.onProgress(it) }
     }

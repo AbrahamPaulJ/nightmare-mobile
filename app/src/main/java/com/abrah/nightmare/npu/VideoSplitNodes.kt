@@ -10,6 +10,7 @@ import com.abrah.nightmare.Port
 import com.abrah.nightmare.Value
 import com.abrah.nightmare.Widget
 import com.abrah.nightmare.R
+import com.abrah.nightmare.text
 import com.abrah.nightmare.str
 import java.io.File
 import java.util.Random
