@@ -64,7 +64,7 @@ class RunFeedTest {
         p.then { nodeStarts("n2", "Generate", p.clock) }
         p.then(3_000) { counted(0, 9, p.clock, asked = 8, decodeSlot = true) }
         p.steps(3, 3_000)
-        assertEquals("Step 3/8 · 61% · 19 s left", p.text())
+        assertEquals("Step\u00A03/8 · 61% · 19\u00A0s\u00A0left", p.text())
         for (s in 4..8) p.then(3_000) { counted(s, 9, p.clock, asked = 8, decodeSlot = true, decoding = "decoding") }
         assertTrue(p.text().startsWith("Decoding"))
         p.then(4_000) { nodeEnds("n2") }
@@ -72,7 +72,7 @@ class RunFeedTest {
         p.then { loading(Doing.Loading("Krea 2 Turbo"), p.clock) }.then(5_000) { this }
         assertEquals("Done in 1m02s", p.text())
         assertEquals(
-            listOf("Loading the model", "Loading Krea 2 Turbo", "Working", "Step 0/8") +
+            listOf("Loading the model", "Loading Krea 2 Turbo", "Working", "Step\u00A00/8") +
                 (1..7).map { "Step $it/8" } + listOf("Decoding", "Working", "Done in 1m02s"),
             p.lines,
         )
@@ -115,7 +115,7 @@ class RunFeedTest {
         p.then { copy(others = listOf(Doing.Counted(3, 12, label = "Kandinsky", job = Job.UPSCALE))) }
         assertEquals("a running upscale covers the finished run", "Kandinsky 3/12 · 25%", p.text())
         p.then { copy(others = listOf(Doing.Background("Krea 2", 0.64f))) }
-        assertEquals("Done in 26.5s", p.text())
+        assertEquals("Done in 26.5\u00A0s", p.text())
         assertEquals("↓ 64%", p.look()!!.beside)
         p.then { closed() }
         assertEquals("Downloading Krea 2 · 64%", p.text())
@@ -129,7 +129,7 @@ class RunFeedTest {
         p.then { waiting(Doing.Waiting(45)) }
         assertEquals(RunStatus.Kind.WAITING, p.look()!!.kind)
         p.then(60_000) { waiting(null) }
-        assertTrue(p.text().startsWith("Step 3/8"))
+        assertTrue(p.text().startsWith("Step\u00A03/8"))
     }
 
     @Test
@@ -169,9 +169,9 @@ class RunFeedTest {
         p.then { part(What.PART, 1, 2, 20_000, p.clock) }
         for (s in 1..4) p.then(4_000) { counted(s, 5, p.clock, asked = 4, decodeSlot = true) }
         p.then(2_000) { part(What.PART, 2, 2, 20_000, p.clock) }.then { loading(Doing.Loading("Wan"), p.clock) }
-        assertTrue(p.text(), p.text().startsWith("Part 2 of 2 · "))
+        assertTrue(p.text(), p.text().startsWith("Part\u00A02\u00A0of\u00A02 · "))
         p.then(5_000) { loading(null, p.clock) }.then(4_000) { counted(1, 5, p.clock, asked = 4, decodeSlot = true) }
-        assertTrue(p.text(), p.text().startsWith("Part 2 of 2 · 1/4 · "))
+        assertTrue(p.text(), p.text().startsWith("Part\u00A02\u00A0of\u00A02 · 1/4 · "))
     }
 
     @Test
@@ -184,7 +184,7 @@ class RunFeedTest {
             assertTrue(p.text(), p.text().startsWith("Decoding · "))
             assertTrue("not full yet: ${p.last}", p.last < 0.95f)
         }
-        assertTrue(p.lines.toString(), "Part 2 of 2 · 3/4" in p.lines)
+        assertTrue(p.lines.toString(), "Part\u00A02\u00A0of\u00A02 · 3/4" in p.lines)
     }
 
     @Test

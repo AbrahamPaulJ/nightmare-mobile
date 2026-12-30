@@ -40,7 +40,7 @@ class StatusTellerTest {
         assertEquals(good, line.now!!.text)
         broken = false
         line.counted(4, 9, 8, true, "decoding", null)
-        assertTrue(line.now!!.text, line.now!!.text.startsWith("Step 4/8"))
+        assertTrue(line.now!!.text, line.now!!.text.startsWith("Step\u00A04/8"))
     }
 
     @Test
@@ -51,7 +51,7 @@ class StatusTellerTest {
         line.starts(null, emptyList())
         line.nodeStarts("song", "Music"); line.nodeEnds("other"); line.counted(9, 4, null, true, "decoding", null)
         line.done(5_000)
-        assertEquals("Done in 5.0s", line.now!!.text)
+        assertEquals("Done in 5.0\u00A0s", line.now!!.text)
     }
 
     @Test
@@ -60,9 +60,9 @@ class StatusTellerTest {
         assertEquals("Cancelled", end("cancelled", true))
         assertEquals("Failed · not enough memory", end("the engine ran out of memory", false))
         assertEquals("Failed", end("n2: http 500 /data/user/0/x", false))
-        assertEquals("Done in 4.0s", end(null, false))
+        assertEquals("Done in 4.0\u00A0s", end(null, false))
         line.starts("Krea", one); line.nodeStarts("n2", "Generate"); line.done(9_000); line.loading("Krea", null); line.ends(null, false)
-        assertEquals("letting the model go changes nothing", "Done in 9.0s", line.now!!.text)
+        assertEquals("letting the model go changes nothing", "Done in 9.0\u00A0s", line.now!!.text)
         line.starts("Krea", one); line.nodeStarts("n2", "Generate"); line.done(9_000); line.ends("the picture could not be kept", false)
         assertEquals("Failed", line.now!!.text)
     }
@@ -87,9 +87,9 @@ class StatusTellerTest {
         line.beside(listOf(Doing.Counted(3, 12, label = "Kandinsky", job = Job.UPSCALE)))
         assertEquals("Kandinsky 3/12 · 25%", line.now!!.text)
         line.beside(listOf(Doing.Counted(0, 0, Doing.Counted.What.PICTURE, 3 to 12, job = Job.UPSCALE)))
-        assertEquals("two of twelve are done", "Picture 3 of 12 · 16%", line.now!!.text)
+        assertEquals("two of twelve are done", "Picture\u00A03\u00A0of\u00A012 · 16%", line.now!!.text)
         line.beside(emptyList())
-        assertEquals("Done in 4.0s", line.now!!.text)
+        assertEquals("Done in 4.0\u00A0s", line.now!!.text)
     }
 
     @Test
@@ -113,7 +113,7 @@ class StatusTellerTest {
     fun `the end told twice keeps its notes`() {
         line.starts("Krea", one); line.nodeStarts("n2", "Generate"); line.said(Said.Note("LoRA x is not installed"))
         line.done(4_000); line.done(9_000)
-        assertEquals("Done in 9.0s · 1 note", line.now!!.text)
+        assertEquals("Done in 9.0\u00A0s · 1\u00A0note", line.now!!.text)
     }
 
     @Test
@@ -161,6 +161,6 @@ class StatusTellerTest {
         assertEquals(RunStatus.Kind.WAITING, line.now!!.kind)
         assertTrue(line.now!!.text, "45" in line.now!!.text)
         line.said(Said.Paused(null)); line.done(4_000)
-        assertEquals("the same note twice is one", "Done in 4.0s · 1 note", line.now!!.text)
+        assertEquals("the same note twice is one", "Done in 4.0\u00A0s · 1\u00A0note", line.now!!.text)
     }
 }
