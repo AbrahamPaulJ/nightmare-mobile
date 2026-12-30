@@ -133,14 +133,25 @@ object BackendProcess {
     internal fun fusedEnv(spec: ModelSpec?, int8: Boolean): Map<String, String> = when {
         !int8 || spec?.id !in DitRoute.INT8_PICKS -> emptyMap()
         spec?.family == Family.FLUX3 -> mapOf(FLUX3_FUSED_KEY to "1")
-        spec?.family == Family.IDEOGRAM46 -> emptyMap()  // no fused blocks of its own
+        spec?.family == Family.IDEOGRAM46 -> emptyMap()  // its own chips: [ideogramFusedEnv]
         spec?.family == Family.H3IMAGE -> emptyMap()  // fused in fp16 too, by [h3FusedEnv]
         else -> mapOf(FIBO2_FUSED_KEY to "1")
     }
 
-    /** ⭐ Pure: a chip somebody measured or the table names, v79, with fp16 HMX, whose fusions work: what the S25's runs speak for. */
-    private fun likeTheS25(caps: DeviceProbe.Caps, noFusion: Boolean): Boolean =
-        caps.qualcomm && !caps.ditNoHmx && !noFusion && caps.arch == 79 && (caps.measured || caps.soc.uppercase() in DeviceProbe.SOC_TO_ARCH)
+    /**
+     * ⭐ Pure: engine `dit/317`, Ideogram 4.6's blocks from fused ops, in INT8 on v79 and v75. Measured on the S25 (2026-12-31, 768², 3 steps, 18 to 22 °C), sampling off / on:
+     * text 18.5 and 18.7 / 16.3 and 16.7 s, small lettering 18.9 / 16.3, an edit 22.7 / 17.7, held to v75 20.9 / 16.6; every op of the 34 blocks fused, the words right in all.
+     * ⚠ Not run, so off: 16-bit, v81. On v73 the engine would fuse only a part. Ideogram 4 takes the same switch and was not run with it.
+     */
+    internal fun ideogramFusedEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, int8: Boolean, noFusion: Boolean): Map<String, String> =
+        if (int8 && spec?.family == Family.IDEOGRAM46 && (likeTheS25(caps, noFusion) || likeTheS25(caps, noFusion, arch = 75))) mapOf(IDEOGRAM_FUSED_KEY to "1") else emptyMap()
+
+    /** ⭐ Engine `dit/317`: Ideogram's fused blocks, off unless "1" ([ideogramFusedEnv]). */
+    const val IDEOGRAM_FUSED_KEY = "NM_IDEOGRAM_FUSED"
+
+    /** ⭐ Pure: a chip somebody measured or the table names, v79, with fp16 HMX, whose fusions work: what the S25's runs speak for. [arch]: another one it was held to. */
+    private fun likeTheS25(caps: DeviceProbe.Caps, noFusion: Boolean, arch: Int = 79): Boolean =
+        caps.qualcomm && !caps.ditNoHmx && !noFusion && caps.arch == arch && (caps.measured || caps.soc.uppercase() in DeviceProbe.SOC_TO_ARCH)
 
     /**
      * ⭐ Pure: engine `dit/253`, Wan's q, k, v and first feed-forward layer as fused ops. The engine fuses only when asked, and the app
@@ -1693,6 +1704,7 @@ object BackendProcess {
                         if (!diagnosing) {
                             val noFusion = HexFallback.noFusion(context)
                             putAll(wanFusedEnv(spec, hc, noFusion))
+                            putAll(ideogramFusedEnv(spec, hc, DitRoute.int8(spec, hc), noFusion))
                             putAll(h3FusedEnv(ModelCatalog.h3FusedRan(spec, model), hc, noFusion))
                             putAll(decodeWholeEnv(spec, hc, noFusion, elsewhere = gpuRoute || get("NM_DIT_BACKEND") != null))
                         }
