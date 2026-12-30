@@ -470,55 +470,6 @@ index 8942ac7..497fff5 100644
          return std::vector<float>{1.0f - (t / static_cast<float>(TIMESTEPS))};
      }
      if (sd_version_is_z_image(version) || sd_version_is_ideogram4(version)) {
-diff --git a/src/pipeline/image.cpp b/src/pipeline/image.cpp
-index 797875b..5976eb9 100644
---- a/src/pipeline/image.cpp
-+++ b/src/pipeline/image.cpp
-@@ -329,6 +329,18 @@ namespace sd::pipeline {
-                     }
-                 }
-                 ref_latent = sd->encode_first_stage(same ? ref_images[i] : fitted);
-+            } else if (sd->version == VERSION_IDEOGRAM4_6) {
-+                // nightmare (dit/316): in its own shape, a multiple of 32 (a token is 32 pixels wide), never enlarged. Upstream allows 4096 x 4096;
-+                // here one megapixel (1,024 tokens) unless the caller names another limit.
-+                const auto& in     = ref_images[i].shape();
-+                const double limit = ref_image_params.vae_input_max_pixels > 0 ? ref_image_params.vae_input_max_pixels : 1024 * 1024;
-+                const double s     = std::min(1.0, std::sqrt(limit / double(in[0] * in[1])));
-+                const int64_t rw   = std::max<int64_t>(32, int64_t(in[0] * s) / 32 * 32);
-+                const int64_t rh   = std::max<int64_t>(32, int64_t(in[1] * s) / 32 * 32);
-+                LOG_INFO("reference %d: %" PRId64 "x%" PRId64 " as %" PRId64 "x%" PRId64, static_cast<int>(i), in[0], in[1], rw, rh);
-+                ref_latent = sd->encode_first_stage(rw == in[0] && rh == in[1]
-+                                                        ? ref_images[i]
-+                                                        : sd::ops::interpolate(ref_images[i], std::vector<int64_t>{rw, rh, in[2], in[3]}, sd::ops::InterpolateMode::Bicubic, false, true));
-             } else if (ref_image_params.resize_before_vae && !sd_version_is_pid(sd->version)) {
-                 LOG_VERBOSE("auto resize ref images");
-                 double vae_width;
-@@ -563,7 +575,7 @@ namespace sd::pipeline {
-         // size would only encode the same prompt again for another size.
-         const bool size_read = sd_version_is_sdxl(sd->version) || sd->version == VERSION_HIDREAM_O1;
-         SDCondition cond = cache->get_or_compute(
--            cfg, cacheable ? nm::cond_key(static_cast<int>(sd->version), cp.text, cp.clip_skip, size_read ? cp.width : 0, size_read ? cp.height : 0,
-+            cfg, cacheable ? nm::cond_key(static_cast<int>(sd->version), cp.edits ? cp.text + "\nedit" : cp.text, cp.clip_skip, size_read ? cp.width : 0, size_read ? cp.height : 0,
-                                          cp.zero_out_masked, nm_encoder_loras(sd, p))
-                       : std::string(), cacheable,
-             [&]() {
-@@ -603,6 +615,7 @@ namespace sd::pipeline {
-         }
- 
-         condition_params.ref_image_params = ref_image_params;
-+        condition_params.edits            = sd->version == VERSION_IDEOGRAM4_6 && !latents->ref_latents.empty();  // nightmare (dit/316)
- 
-         sd->prepare_generation_extensions(request->pm_params,
-                                           request->pulid_params,
-@@ -627,7 +640,7 @@ namespace sd::pipeline {
- 
-         SDCondition uncond;
-         if (request->use_uncond || request->use_high_noise_uncond) {
--            if (sd_version_is_ideogram4(sd->version)) {
-+            if (sd->version == VERSION_IDEOGRAM4) {
-                 uncond.c_vector = sd::Tensor<float>::from_vector({1.0f});
-             } else if (sd_version_is_minit2i(sd->version)) {
-                 // MiniT2I derives the unconditional signal from the same T5 hidden
 diff --git a/src/pipeline/model_builders.cpp b/src/pipeline/model_builders.cpp
 index 578e095..87cde1c 100644
 --- a/src/pipeline/model_builders.cpp
@@ -583,3 +534,46 @@ index 5c514ee..b56674a 100644
                  break;
              }
              case FLUX2_SCHEDULER: {
+diff --git a/src/pipeline/image.cpp b/src/pipeline/image.cpp
+index 797875b..a10747d 100644
+--- a/src/pipeline/image.cpp
++++ b/src/pipeline/image.cpp
+@@ -300,5 +300,17 @@ namespace sd::pipeline {
+             }
+             sd::Tensor<float> ref_latent;
+-            if (sd->version == VERSION_MINIMAX_H3_IMAGE) {
++            if (sd->version == VERSION_IDEOGRAM4_6) {
++                // nightmare (dit/316): in its own shape, a multiple of 32 (a token is 32 pixels wide), never enlarged. Upstream allows 4096 x 4096;
++                // here one megapixel (1,024 tokens) unless the caller names another limit.
++                const auto& in     = ref_images[i].shape();
++                const double limit = ref_image_params.vae_input_max_pixels > 0 ? ref_image_params.vae_input_max_pixels : 1024 * 1024;
++                const double s     = std::min(1.0, std::sqrt(limit / double(in[0] * in[1])));
++                const int64_t rw   = std::max<int64_t>(32, int64_t(in[0] * s) / 32 * 32);
++                const int64_t rh   = std::max<int64_t>(32, int64_t(in[1] * s) / 32 * 32);
++                LOG_INFO("reference %d: %" PRId64 "x%" PRId64 " as %" PRId64 "x%" PRId64, static_cast<int>(i), in[0], in[1], rw, rh);
++                ref_latent = sd->encode_first_stage(rw == in[0] && rh == in[1]
++                                                        ? ref_images[i]
++                                                        : sd::ops::interpolate(ref_images[i], std::vector<int64_t>{rw, rh, in[2], in[3]}, sd::ops::InterpolateMode::Bicubic, false, true));
++            } else if (sd->version == VERSION_MINIMAX_H3_IMAGE) {
+                 ref_latent = sd->encode_first_stage(resize_h3_image_reference(ref_images[i], 2048));
+                 if (!ref_latent.empty()) {
+@@ -564,5 +576,5 @@ namespace sd::pipeline {
+         const bool size_read = sd_version_is_sdxl(sd->version) || sd->version == VERSION_HIDREAM_O1;
+         SDCondition cond = cache->get_or_compute(
+-            cfg, cacheable ? nm::cond_key(static_cast<int>(sd->version), cp.text, cp.clip_skip, size_read ? cp.width : 0, size_read ? cp.height : 0,
++            cfg, cacheable ? nm::cond_key(static_cast<int>(sd->version), cp.edits ? cp.text + "\nedit" : cp.text, cp.clip_skip, size_read ? cp.width : 0, size_read ? cp.height : 0,
+                                          cp.zero_out_masked, nm_encoder_loras(sd, p))
+                       : std::string(), cacheable,
+@@ -604,4 +616,5 @@ namespace sd::pipeline {
+ 
+         condition_params.ref_image_params = ref_image_params;
++        condition_params.edits            = sd->version == VERSION_IDEOGRAM4_6 && !latents->ref_latents.empty();  // nightmare (dit/316)
+ 
+         sd->prepare_generation_extensions(request->pm_params,
+@@ -628,5 +641,5 @@ namespace sd::pipeline {
+         SDCondition uncond;
+         if (request->use_uncond || request->use_high_noise_uncond) {
+-            if (sd_version_is_ideogram4(sd->version)) {
++            if (sd->version == VERSION_IDEOGRAM4) {
+                 uncond.c_vector = sd::Tensor<float>::from_vector({1.0f});
+             } else if (sd_version_is_minit2i(sd->version)) {
