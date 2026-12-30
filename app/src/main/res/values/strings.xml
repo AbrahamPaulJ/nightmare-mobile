@@ -1949,7 +1949,7 @@
     <string name="part_readout_unused">%1$d line(s) come after the last part and will not be used. Set Parts to %2$d to use them</string>
     <string name="flow_no_snapdragon">%1$s is not a Snapdragon chip. This flow needs a Snapdragon NPU.</string>
     <string name="models_no_snapdragon">%1$s needs a Snapdragon NPU, and %2$s is not a Snapdragon chip</string>
-    <string name="device_no_snapdragon">⚠ %1$s is not a Snapdragon chip, so it has no Hexagon NPU. The downloadable models need one. An imported SDXL MNN model still renders Text to image and Image to image on the GPU or CPU.</string>
+    <string name="device_no_snapdragon">⚠ %1$s is not a Snapdragon chip, so it has no Hexagon NPU, which most models need. The SD 1.5 models listed first run on the CPU or GPU, and so do imported SD 1.5 and SDXL MNN models.</string>
     <string name="run_end_title">When a run ends</string>
     <string name="run_end_note">For long renders: hear it end, and see it in the notifications when Nightmare is in the background.</string>
     <string name="run_sound">Sound when a run ends</string>
@@ -2030,6 +2030,8 @@
     <string name="run_on_int8_always">This chip\'s NPU always runs this model in INT8.</string>
     <string name="run_on_int8_failed">INT8 gave wrong numbers in this phone\'s own test, so it is off here.</string>
     <string name="run_on_gpu_detail">The Adreno GPU. Downloads the GPU engine if this phone does not have it yet.</string>
+    <string name="run_on_gpu_mnn_detail">The phone\'s GPU, through OpenCL. Some GPUs draw broken pictures.</string>
+    <string name="run_mnn_gpu_off">The GPU could not draw this model, so it runs on the CPU from now on. Run on, in the model\'s menu, changes it.</string>
     <string name="run_on_cpu_detail">Every part on the CPU: slow, but it runs anywhere.</string>
     <string name="decoder_title">Decoder</string>
     <string name="decoder_auto_detail">Small and fast, close to the full one.</string>
@@ -2147,6 +2149,7 @@
     <string name="rec_chip_time">Optimised for this phone\'s chip: about %1$d seconds for a %2$s picture. Download: %3$s.</string>
     <string name="rec_chip_clip">Optimised for this phone\'s chip: about %1$d seconds for a 5 second clip at %2$s. Download: %3$s.</string>
     <string name="start_model_title">Which model do you want to start with?</string>
+    <string name="start_model_one_title">Start with this model?</string>
     <string name="start_model_fastest">Fastest</string>
     <string name="start_model_quality">Highest quality</string>
     <string name="start_model_size">Download: %1$s</string>

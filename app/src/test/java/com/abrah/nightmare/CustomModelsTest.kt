@@ -362,18 +362,24 @@ class CustomModelsTest {
         assertFalse(File(root(), "junk").exists())
     }
 
-    /** ⚠ GitHub #58: a CPU (MNN) model is refused as one, not imported as an "incomplete" SD 1.5. */
+    /** ⭐ SD 1.5's MNN package imports as a model for the CPU and GPU, on every phone. Until 2026-12-31 it was refused (GitHub #58). */
     @Test
-    fun aCpuModelIsRefusedAndCleansUp() {
-        val zip = zipOf(listOf("clip_v2.mnn", "unet.mnn", "vae_decoder.mnn", "vae_encoder.mnn", "tokenizer.json"))
-        val e = assertThrows(java.io.IOException::class.java) {
-            CustomModels.import(ctx, "cpu", { zip.inputStream() })
-        }
-        assertTrue(e.message!!, "CPU model" in e.message!!)
-        assertFalse(File(root(), "cpu").exists())
-        // ⚠ The control: an NPU model with a stray unet.mnn beside its unet.bin still imports.
+    fun anSd15MnnPackageImportsForTheCpuAndGpu() {
+        val spec = CustomModels.import(ctx, "cpu", { zipOf(ModelCatalog.SD15_CPU_REQUIRED).inputStream() })
+        assertEquals(Family.SD15, spec.family)
+        assertEquals(ModelCatalog.SD15_CPU, spec.backendType)
+        assertEquals(Runtime.CPU, spec.runtime)
+        assertEquals(ModelCatalog.SD15_CPU_SIZES, spec.availableResolutions(ctx))
+        assertTrue(spec.missing(ctx).toString(), spec.installed(ctx))
+        // ⚠ The graph alone draws nothing: its weights are named as missing.
+        File(root(), "cpu/unet.mnn.weight").delete()
+        assertEquals(listOf("unet.mnn.weight"), CustomModels.scan(ctx).single { it.id == "cpu" }.missing(ctx))
+        // ⭐ …but a package that holds them inside the .mnn is whole.
+        java.io.RandomAccessFile(File(root(), "cpu/unet.mnn"), "rw").use { it.setLength(9L shl 20) }
+        assertTrue(CustomModels.scan(ctx).single { it.id == "cpu" }.installed(ctx))
+        // ⚠ The control: an NPU model with a stray unet.mnn beside its unet.bin is the NPU's.
         CustomModels.import(ctx, "npu", { zipOf(ModelCatalog.SD15_REQUIRED + "unet.mnn").inputStream() })
-        assertTrue(File(root(), "npu/unet.bin").isFile)
+        assertEquals(ModelCatalog.SD15_NPU, CustomModels.scan(ctx).single { it.id == "npu" }.backendType)
     }
 
     /** ⭐ GitHub #56: the SELECTED model deletes (it was refused, and stayed "in use" after Wan runs). */

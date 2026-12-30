@@ -1926,7 +1926,7 @@
 <string name="part_readout_unused">%1$d 行が最後のパートの後にあり、使用されません。使用するにはパート数を %2$d に設定してください</string>
 <string name="flow_no_snapdragon">%1$s は Snapdragon チップではありません。このフローには Snapdragon NPU が必要です。</string>
 <string name="models_no_snapdragon">%1$s には Snapdragon NPU が必要ですが、%2$s は Snapdragon チップではありません</string>
-<string name="device_no_snapdragon">⚠ %1$s は Snapdragon チップではないため、Hexagon NPU がありません。ダウンロード可能なモデルにはそれが必要です。インポートした SDXL MNN モデルであれば、テキストから画像と画像から画像を GPU または CPU で生成できます。</string>
+<string name="device_no_snapdragon">⚠ %1$s は Snapdragon チップではないため、ほとんどのモデルに必要な Hexagon NPU がありません。最初に表示される SD 1.5 モデルと、インポートした SD 1.5 および SDXL の MNN モデルは CPU または GPU で動作します。</string>
 <string name="run_end_title">実行が終わったとき</string>
 <string name="run_end_note">長時間の生成向け：終了を音で知らせ、Nightmare がバックグラウンドにあるときは通知に表示します。</string>
 <string name="run_sound">実行終了時に音を鳴らす</string>
@@ -2006,6 +2006,8 @@
     <string name="run_on_int8_always">このチップの NPU は、このモデルを常に INT8 で実行します。</string>
     <string name="run_on_int8_failed">この端末のテストで INT8 の計算結果が正しくなかったため、使えません。</string>
     <string name="run_on_gpu_detail">Adreno の GPU。この端末にまだなければ GPU 用エンジンをダウンロードします。</string>
+    <string name="run_on_gpu_mnn_detail">OpenCL を使って端末の GPU で実行します。GPU によっては画像が崩れます。</string>
+    <string name="run_mnn_gpu_off">GPU ではこのモデルの画像を生成できなかったため、今後は CPU で実行します。モデルのメニューの「実行先」で変更できます。</string>
     <string name="run_on_cpu_detail">すべて CPU で実行します。遅いですが、どの端末でも動きます。</string>
     <string name="decoder_title">デコーダ</string>
     <string name="decoder_auto_detail">小さくて高速。完全なデコーダに近い品質です。</string>
@@ -2122,6 +2124,7 @@
     <string name="rec_chip_time">この端末のチップに最適化済み。%2$s の画像 1 枚が約 %1$d 秒。ダウンロード：%3$s。</string>
     <string name="rec_chip_clip">この端末のチップに最適化済み。%2$s の 5 秒のクリップが約 %1$d 秒。ダウンロード：%3$s。</string>
     <string name="start_model_title">どのモデルから始めますか？</string>
+    <string name="start_model_one_title">このモデルで始めますか？</string>
     <string name="start_model_fastest">最速</string>
     <string name="start_model_quality">最高画質</string>
     <string name="start_model_size">ダウンロード：%1$s</string>

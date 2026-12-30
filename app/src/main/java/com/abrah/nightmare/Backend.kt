@@ -108,7 +108,7 @@ object Backend {
      * sampling (the S25, 2026-10-19). ⚠ Read per call: the backend the call goes to decides.
      */
     private fun stageTimeoutMs(): Int =
-        if (BackendProcess.launchedKey?.type == ModelCatalog.SDXL_MNN) DIT_SSE_READ_TIMEOUT_MS else STAGE_TIMEOUT_MS
+        if (MnnRoute.isType(BackendProcess.launchedKey?.type)) DIT_SSE_READ_TIMEOUT_MS else STAGE_TIMEOUT_MS
 
     /**
      * ⭐ The same gap for a DiT `/generate` — [Ops.generate] is DiT-only.
@@ -741,9 +741,9 @@ object Ops {
             .put("cfg", cfg)
             .put("seed", seed)
             .apply { variation?.let { put("subseed", it.subseed.toLong() and 0xFFFFFFFFL); put("subseed_strength", it.strength) } }
-            // ⭐ An SDXL CPU model's UNet on the GPU (MNN OpenCL, upstream's switch): 17.4 s a step at 1024² against
+            // ⭐ An MNN model's networks on the GPU ([MnnRoute], OpenCL, upstream's switch). SDXL: 17.4 s a step at 1024² against
             // 65 s on 4 CPU cores (the S25, 2026-10-19). The first GPU run writes `unet.mnnc` beside the model.
-            .apply { if (BackendProcess.launchedKey?.type == ModelCatalog.SDXL_MNN) put("use_opencl", true) }
+            .apply { MnnRoute.runningOnGpu().let { on -> MnnRoute.lastOnGpu = on == true; if (on == true) put("use_opencl", true) } }
             .put("width", width)
             .put("height", height)
             .put("scheduler", scheduler)
@@ -1430,6 +1430,9 @@ object Ops {
             .toString()
         val r = Backend.postForBytes("/vae_decode?binary=1", body)
         if (r.code != 200) return Result.Err(r.code, r.text)
+        // ⭐ A phone's GPU that computes wrong draws one flat colour and says nothing ([MnnRoute.learnFailed]).
+        if (MnnRoute.lastOnGpu) blankPicture(r.bytes)?.let { return Result.Err(200, it) }
+        MnnRoute.lastOnGpu = false
         return Result.Ok(
             Decoded(
                 png = r.bytes,

@@ -106,7 +106,7 @@ fun DeviceSheet(
                     stringResource(R.string.device_models_runnable),
                     stringResource(R.string.device_of_total, runnable, ModelCatalog.builtIn.count { !it.hiddenHere(caps, here = false) && com.abrah.nightmare.MossModes.counts(it.id, caps) }),
                 )
-                val tiers = ModelCatalog.sd15Models.firstOrNull()?.buildFor(caps)?.tier
+                val tiers = ModelCatalog.builtInFor(caps).firstOrNull()?.buildFor(caps)?.tier
                 if (tiers != null) Field(stringResource(R.string.device_sd15_build), tiers.removePrefix("_"))
                 Field(
                     "SDXL",

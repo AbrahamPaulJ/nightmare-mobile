@@ -9,7 +9,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** ⭐ On a phone with no Snapdragon a flow's card names the imported SDXL MNN model only where the flow takes one. */
+/** ⭐ On a phone with no Snapdragon the open flows say nothing about it: since SD 1.5 runs on its CPU and GPU, no import is needed first. */
 @RunWith(RobolectricTestRunner::class)
 class NoNpuCardTextTest {
     @get:Rule(order = FastIdle.OUTER)
@@ -33,5 +33,5 @@ class NoNpuCardTextTest {
 
     @Test fun removeBackgroundBringsItsOwnModel() = says(REMOVE_BG, 0)
 
-    @Test fun textToImageRunsAnImportedOne() = says("txt2img", 1)
+    @Test fun textToImageNeedsNoImport() = says("txt2img", 0)
 }

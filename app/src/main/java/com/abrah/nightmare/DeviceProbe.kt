@@ -284,6 +284,12 @@ object DeviceProbe {
          */
         fun supportsArch(min: Int): Boolean = qualcomm && staged && arch >= min
 
+        /**
+         * ⭐⭐ KNOWN to have no NPU this app can use: not a Snapdragon, or one older or newer than every runtime in the APK. SD 1.5 comes as its
+         * CPU and GPU files there ([ModelCatalog.builtInFor]). ⚠ An unknown chip is not one: it is offered the NPU and finds out ([known]).
+         */
+        val noNpu: Boolean get() = known && !supportsArch(FLOOR_ARCH)
+
         /** ⭐ A chip whose NPU is newer than every arch this APK's runtime knows. */
         val npuTooNew: Boolean get() = arch > ((STAGED_ARCHES + PACK_ARCHES).maxOrNull() ?: 0)
     }
@@ -716,6 +722,9 @@ object DeviceProbe {
         }
     }.getOrDefault(0L)
 
+    /** ⭐ [Caps.noNpu] of this phone. ⚠ Asked by every read of the model list: no `/proc` file is opened for it. */
+    fun noNpu(): Boolean = (measured ?: caps(ram = 0L)).noNpu
+
     /** The SoC as Android reports it, uppercased — the key for both tables. */
     fun soc(): String = tabledSoc((Build.SOC_MODEL ?: "").uppercase())
 
@@ -728,8 +737,9 @@ object DeviceProbe {
      * gigabyte their HTP then refuses, which is the failure mode this whole
      * file exists to avoid.
      */
-    fun caps(): Caps {
-        measured?.let { return it }
+    fun caps(): Caps = measured ?: caps(totalRamBytes())
+
+    private fun caps(ram: Long): Caps {
         val soc = soc()
         return Caps(
             arch = SOC_TO_ARCH[soc] ?: packFallback ?: archFromPartNumber(soc) ?: FLOOR_ARCH,
@@ -746,7 +756,7 @@ object DeviceProbe {
             },
             measured = false,
             soc = soc,
-            ramBytes = totalRamBytes(),
+            ramBytes = ram,
             qualcomm = qualcommVendor(Build.SOC_MANUFACTURER ?: "", soc),
         )
     }

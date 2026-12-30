@@ -383,8 +383,8 @@ data class Recipe(
      */
     val offeredPerModel: Boolean = true,
     /**
-     * ⭐ A flow with a route off the NPU, so it opens on a chip with no Snapdragon NPU: an imported SDXL MNN or SD 1.5
-     * CPU model renders it on the GPU or CPU on any chip (`docs/MODELS.md`, a MediaTek tester, Saved #7881-7883).
+     * ⭐ A flow with a route off the NPU, so it opens on a chip with no Snapdragon NPU: the five SD 1.5 models
+     * ([com.abrah.nightmare.ModelCatalog.SD15_CPU_BYTES]) or an imported MNN model renders it on the GPU or CPU on any chip (`docs/MODELS.md`, a MediaTek tester, Saved #7881-7883).
      * Everything else here needs the NPU.
      */
     val anyChip: Boolean = false,
@@ -431,9 +431,9 @@ data class Recipe(
      * — which is the exact shape of the Snapdragon 8 Gen 5 report
      * ([com.abrah.nightmare.DeviceProbe.Caps.known], `docs/DEVICES.md`).
      */
-    // ⭐ ...but a chip KNOWN not to be a Snapdragon runs only what needs no NPU ([anyChip], [DeviceProbe.Caps.qualcomm]).
+    // ⭐ ...but a chip KNOWN to have no NPU for us runs only what needs none ([anyChip], [DeviceProbe.Caps.noNpu]).
     fun runsOnDevice(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
-        if (!caps.qualcomm) anyChip else !caps.known || (chipOpen(caps) && modelHere(caps))
+        if (caps.noNpu) anyChip else !caps.known || (chipOpen(caps) && modelHere(caps))
 
     /** ⭐ The chip's half of [runsOnDevice]. */
     fun chipOpen(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =

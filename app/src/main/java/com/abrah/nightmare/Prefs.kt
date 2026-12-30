@@ -89,7 +89,9 @@ object Prefs {
         // that was here before never sees it, whatever its settings say: an update must not change anybody's model.
         val fresh = freshInstall(context)
         if (!p.contains(KEY_START_MODEL)) p.edit().putBoolean(KEY_START_MODEL, fresh && !p.contains(KEY_VIEW)).apply()
-        startModelAsk = fresh && p.getBoolean(KEY_START_MODEL, false)
+        // ⭐ …but a phone without a usable NPU had nothing to be asked until SD 1.5 came for its CPU and GPU: once, an update too, and only
+        // while no model is on it ([HarnessViewModel.startOffer]).
+        startModelAsk = fresh && p.getBoolean(KEY_START_MODEL, false) || DeviceProbe.noNpu() && !p.contains(KEY_START_NO_NPU)
         hideChat = p.getBoolean(KEY_HIDE_CHAT, false)
         defaultZoom = p.getString(KEY_DEFAULT_ZOOM, null).let { n -> com.abrah.nightmare.ui.DefaultZoom.entries.find { it.name == n } } ?: DEFAULT_ZOOM
         if (p.contains(OLD_KEY_DEFAULT_ZOOM)) p.edit().remove(OLD_KEY_DEFAULT_ZOOM).apply()
@@ -247,10 +249,12 @@ object Prefs {
 
     fun startModelAnswered(context: Context) {
         startModelAsk = false
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_START_MODEL, false).apply()
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_START_MODEL, false)
+            .apply { if (DeviceProbe.noNpu()) putBoolean(KEY_START_NO_NPU, true) }.apply()
     }
 
     private const val KEY_START_MODEL = "start_model_ask"
+    private const val KEY_START_NO_NPU = "start_model_no_npu_asked"
 
     /** ⚠ Android's own record: an update moves `lastUpdateTime` and never `firstInstallTime`. */
     private fun freshInstall(context: Context): Boolean = runCatching {

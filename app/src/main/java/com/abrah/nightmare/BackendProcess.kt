@@ -1583,12 +1583,14 @@ object BackendProcess {
                 val env = buildMap {
                     put(
                         "LD_LIBRARY_PATH",
-                        listOf(
+                        listOfNotNull(
                             runtime.absolutePath,
                             "/system/lib64",
                             "/vendor/lib64",
                             "/vendor/lib64/egl",
-                        ).joinToString(":"),
+                            // ⭐ A Mali's driver is a link to a folder of its own, where the libraries it needs lie too.
+                            MnnRoute.driverDir,
+                        ).distinct().joinToString(":"),
                     )
                     put("DSP_LIBRARY_PATH", runtime.absolutePath)
                     if (upscalerOnly) hmxCaps(context, DeviceProbe.caps()).let { c -> putAll(if (restorer) restorerEnv(c, HexFallback.noFusion(context)) else upscalerHmxEnv(c)) }

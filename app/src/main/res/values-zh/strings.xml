@@ -1912,7 +1912,7 @@
     <string name="part_readout_unused">有 %1$d 行在最后一段之后，不会被使用。把段数设为 %2$d 即可使用</string>
     <string name="flow_no_snapdragon">%1$s 不是骁龙芯片。此流程需要骁龙 NPU。</string>
     <string name="models_no_snapdragon">%1$s 需要骁龙 NPU，而 %2$s 不是骁龙芯片</string>
-    <string name="device_no_snapdragon">⚠ %1$s 不是骁龙芯片，没有 Hexagon NPU。可下载的模型需要它。导入的 SDXL MNN 模型仍可在 GPU 或 CPU 上运行文生图和图生图。</string>
+    <string name="device_no_snapdragon">⚠ %1$s 不是骁龙芯片，没有大多数模型所需的 Hexagon NPU。列表最前面的 SD 1.5 模型，以及导入的 SD 1.5 和 SDXL MNN 模型，可在 CPU 或 GPU 上运行。</string>
     <string name="run_end_title">运行结束时</string>
     <string name="run_end_note">适用于耗时长的生成：听到结束提示；Nightmare 在后台时，在通知栏中显示。</string>
     <string name="run_sound">运行结束时播放声音</string>
@@ -1992,6 +1992,8 @@
     <string name="run_on_int8_always">这颗芯片的 NPU 始终以 INT8 运行这个模型。</string>
     <string name="run_on_int8_failed">这台手机自检时 INT8 计算结果有误，因此已停用。</string>
     <string name="run_on_gpu_detail">Adreno GPU。如果手机上还没有 GPU 引擎，会先下载。</string>
+    <string name="run_on_gpu_mnn_detail">通过 OpenCL 使用手机的 GPU。有些 GPU 会画出损坏的图片。</string>
+    <string name="run_mnn_gpu_off">GPU 无法用此模型生成图片，今后将改用 CPU 运行。可在模型菜单中更改。</string>
     <string name="run_on_cpu_detail">全部在 CPU 上运行：较慢，但任何手机都能运行。</string>
     <string name="decoder_title">解码器</string>
     <string name="decoder_auto_detail">小而快，接近完整解码器。</string>
@@ -2108,6 +2110,7 @@
     <string name="rec_chip_time">已针对本机芯片优化：一张 %2$s 的图片约 %1$d 秒。下载大小：%3$s。</string>
     <string name="rec_chip_clip">已针对本机芯片优化：一段 5 秒的 %2$s 视频约 %1$d 秒。下载大小：%3$s。</string>
     <string name="start_model_title">想从哪个模型开始？</string>
+    <string name="start_model_one_title">从这个模型开始吗？</string>
     <string name="start_model_fastest">最快</string>
     <string name="start_model_quality">最高画质</string>
     <string name="start_model_size">下载大小：%1$s</string>

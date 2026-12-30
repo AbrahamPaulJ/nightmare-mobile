@@ -996,7 +996,8 @@ class SdSampler(
         fun takes(inpaint: Boolean, m: ModelSpec, caps: DeviceProbe.Caps): Boolean =
             // ⚠ A background remover never paints (RMBG 3.0 is Fibo's family since `fibo2.inpaint`, GitHub #179), and a Fill model only
             // where there is a mask ([ModelSpec.fill], GitHub #183).
-            if (inpaint) canInpaint(m.family) && !m.matte && !m.textOnlyOn(caps) else !m.fill
+            // ⚠ Nor SD 1.5's CPU files: no picture of theirs with a mask was looked at yet.
+            if (inpaint) canInpaint(m.family) && !m.matte && !m.textOnlyOn(caps) && m.backendType != ModelCatalog.SD15_CPU else !m.fill
 
         fun typeFor(family: Family, inpaint: Boolean): String =
             (ALL.firstOrNull { it.family == family && it.inpaint == inpaint }

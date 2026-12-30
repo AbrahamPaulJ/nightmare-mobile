@@ -368,8 +368,8 @@ internal fun routeOf(
     /** ⭐ The Run on pick to judge by ([com.abrah.nightmare.DitRoute]); the stored one unless asked what Auto would do. */
     pick: com.abrah.nightmare.RunOn = com.abrah.nightmare.DitRoute.choice(spec.id),
 ): String = when {
-    // ⭐ An imported SDXL MNN renders on the GPU where there is OpenCL (`guide/pages/features.md`), else the CPU.
-    spec.backendType == com.abrah.nightmare.ModelCatalog.SDXL_MNN -> if (com.abrah.nightmare.DitGpu.hasOpenCl) "GPU" else "CPU"
+    // ⭐ An MNN model, SD 1.5's or SDXL's: the GPU or the CPU ([com.abrah.nightmare.MnnRoute]).
+    com.abrah.nightmare.MnnRoute.takes(spec) -> if (com.abrah.nightmare.DitRoute.gpu(spec, caps, pick)) "GPU" else "CPU"
     spec.runtime == com.abrah.nightmare.Runtime.CPU -> "CPU"
     !spec.isDit -> if (caps.qualcomm) "NPU" else "CPU"
     // ⭐ A CPU pick ([com.abrah.nightmare.DitRoute.cpu]), then the GPU (Auto's rule or a GPU pick).
@@ -871,6 +871,8 @@ internal fun cardLine(row: ModelRow, caps: com.abrah.nightmare.DeviceProbe.Caps)
         // ⭐ Qwen Image 2.1 Turbo on the 8s chips (GitHub #226), installed or not where its 8-bit unit is off or failed.
         spec.qwenOnSChip(caps) && spec.int8Blocked(caps) -> Refusal(R.string.int8_blocked, listOf(spec.label))
         here && spec.qwenOnSChip(caps) -> Refusal(R.string.wan_int8_experimental, listOf(chip))
+        // ⭐ SD 1.5 with no NPU: no chip that is offered it has run it yet.
+        here && caps.noNpu && spec.backendType == com.abrah.nightmare.ModelCatalog.SD15_CPU && chip.isNotEmpty() -> Refusal(R.string.moss_experimental, listOf(chip))
         // ⭐ A model that runs on the 8 Gen 2 and 7+ Gen 3 but has not been on a real one.
         here && spec.v73ExperimentalOn(caps) -> Refusal(R.string.moss_experimental, listOf(chip))
         // ⚠ Not before the NPU has been measured: a 7 Gen 4 reads as the v68 floor until then, and the line for phones below v73 is not true of it.
