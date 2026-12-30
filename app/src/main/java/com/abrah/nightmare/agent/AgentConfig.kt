@@ -48,15 +48,13 @@ data class AgentConfig(
 
         /**
          * ⭐ Pure: the address [provider] is asked at. [typed] is Other's, and one without "http://" gets it: "192.168.1.20:8080/v1"
-         * could be saved and then only said "bad provider address". ⚠ "https://" for a name on the internet: the key goes with it.
+         * could be saved and then only said "bad provider address". ⚠ "https://" for all that is on the internet, an address in numbers too:
+         * the key goes with it ([com.abrah.nightmare.LocalNetwork.isNear]).
          */
         internal fun addressOf(provider: Provider, typed: String): String {
             if (provider != Provider.CUSTOM) return provider.baseUrl
             val plain = com.abrah.nightmare.Prefs.withScheme(typed, "http")
-            val host = runCatching { java.net.URI(plain).host }.getOrNull().orEmpty()
-            val near = host == "localhost" || host.startsWith("[") || (host.isNotEmpty() && host.all { it.isDigit() || it == '.' }) ||
-                com.abrah.nightmare.LocalNetwork.isLan(plain)
-            return if (near) plain else com.abrah.nightmare.Prefs.withScheme(typed)
+            return if (com.abrah.nightmare.LocalNetwork.isNear(plain)) plain else com.abrah.nightmare.Prefs.withScheme(typed)
         }
 
         private fun prefs(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -127,12 +125,21 @@ data class AgentConfig(
 
         private fun binding(provider: Provider, base: String) = provider.name + "|" + base.trim().trimEnd('/')
 
+        /**
+         * ⭐ The [binding] stored for an Other's address without its "http://", completed as the address itself is ([addressOf]): the key
+         * stayed behind with the short one. ⚠ Another provider's is left as it is.
+         */
+        private fun completed(stored: String): String {
+            val own = Provider.CUSTOM.name + "|"
+            return if (stored.startsWith(own)) binding(Provider.CUSTOM, addressOf(Provider.CUSTOM, stored.removePrefix(own))) else stored
+        }
+
         /** ⚠ A key saved before [KEY_FOR] existed belongs to the setup it was saved with: the one stored now. */
         private fun boundTo(p: android.content.SharedPreferences): String? {
             if (!p.contains("key")) return null
-            p.getString(KEY_FOR, null)?.let { return it }
+            p.getString(KEY_FOR, null)?.let { return completed(it) }
             val provider = Provider.of(p.getString("provider", null))
-            return binding(provider, p.getString("base", null)?.takeIf { it.isNotBlank() } ?: provider.baseUrl)
+            return completed(binding(provider, p.getString("base", null)?.takeIf { it.isNotBlank() } ?: provider.baseUrl))
         }
 
         // ---- named setups (the user's choice, 2026-10-08) --------------------------------
