@@ -3640,7 +3640,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 ) + if (UpscalerChoice.takesCreativity(getApplication(), upscalerId)) mapOf(MediaOutputNode.CREATIVITY to "$creativity") else emptyMap(),
             ),
         )
-        if (!has) runCanvasOrBatch() else postLooks.sync(nodeId)
+        if (!has) runCanvasOrBatch() else postLooks.enlarge(nodeId)
     }
 
     /**
@@ -9832,7 +9832,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (n.type != MediaOutputNode.name) continue
             val was = prev.workflow.graph.byId[n.id] ?: continue
             if (was === n) continue
-            // ⚠ An upscaler NAMED here is asked for, also when it is the default by now: another one may have made the picture.
+            // ⚠ An upscaler NAMED here is chosen, also when it is the default by now.
             val named = was.params[MediaOutputNode.UPSCALER] != n.params[MediaOutputNode.UPSCALER]
             if (named || PostSteps.read(was) != PostSteps.read(n)) postLooks.sync(n.id, PostSteps.read(was))
         }
@@ -14371,6 +14371,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         override fun model(upscaler: String) = UpscalerChoice.resolve(getApplication(), upscaler)?.id ?: upscaler
         override fun ready(params: Map<String, String>) = !PostSteps.on(params, MediaOutputNode.UPSCALE) ||
             UpscalerChoice.missing(getApplication(), params[MediaOutputNode.UPSCALER].orEmpty()) == null
+        override fun offer(params: Map<String, String>) {
+            // ⚠ A switch that went on with it has asked already ([offerSwitchedOn]).
+            if (missingModel != null) return
+            val spec = UpscalerChoice.missing(getApplication(), params[MediaOutputNode.UPSCALER].orEmpty())?.takeIf { it.buildFor(DeviceProbe.caps()) != null } ?: return
+            missingModel = MissingModel.Upscale(spec)
+            missingForKnob = MediaOutputNode.UPSCALE.knobLabel(getApplication())
+        }
         override fun ranWith(imageId: String, nodeId: String) = ranFlows[imageId]?.graph?.byId?.get(nodeId)?.let(PostSteps::read)
 
         override fun show(nodeId: String, looks: Looks) {

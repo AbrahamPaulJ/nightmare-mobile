@@ -92,7 +92,7 @@ class ViewerLooksTest {
 
     private fun upscaled(scale: String) = rule.runOnUiThread {
         phone.canvas = phone.canvas.setParams("out", mapOf(MediaOutputNode.UPSCALE to "true", MediaOutputNode.SCALE to scale))
-        post.sync("out")
+        post.enlarge("out")
     }
 
     /**

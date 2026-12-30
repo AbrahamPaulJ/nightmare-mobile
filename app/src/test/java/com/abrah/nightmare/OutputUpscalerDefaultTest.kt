@@ -191,9 +191,12 @@ class OutputUpscalerDefaultTest {
         until("coloured") { looks().items.size == 3 }
         assertEquals("still Realistic's", 128, looks().current.width)
 
-        // ⭐ The next Run takes the new one, and naming it is asking for it on this picture too.
+        // ⭐ The next Run takes the new one; on this picture it is named for nothing until that is asked for.
         assertEquals(anime, MediaOutputNode.nameUpscaler(vm.canvas.workflow.graph).byId.getValue(out).params[MediaOutputNode.UPSCALER])
         vm.updateCanvas(vm.canvas.withUpscaler(anime))
+        settle()
+        assertEquals("only named", 128, looks().current.width)
+        vm.postLooks.enlarge(out)
         until("enlarged by the one named") { looks().current.width == 120 }
     }
 

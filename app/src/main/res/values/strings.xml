@@ -1189,6 +1189,7 @@
     <string name="more_options">More options</string>
     <string name="post_upscale_title">Upscale</string>
     <string name="post_upscale_desc">Enlarges the picture on screen, and each new one after a Run.</string>
+    <string name="post_upscale_now">Upscale now</string>
     <string name="post_colour_title">Colour correction</string>
     <string name="post_colour_desc">Fixes a dull or tinted picture: darks darker, brights brighter, colour cast removed. A warm scene stays warm. Works on the picture on screen, and on each new one.</string>
     <string name="post_adjust_title">Adjust colours</string>

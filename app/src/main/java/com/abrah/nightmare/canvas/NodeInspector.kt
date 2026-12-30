@@ -2962,6 +2962,7 @@ internal fun NodeInspectorBody(
                     onSettings = { onSetParams(nodeId, it) },
                     upscaleButtons = upscaleButtons,
                     original = looks?.original,
+                    onEnlarge = looks?.onEnlarge.takeIf { w.name == com.abrah.nightmare.MediaOutputNode.UPSCALE && why == null },
                 )
                 continue
             }

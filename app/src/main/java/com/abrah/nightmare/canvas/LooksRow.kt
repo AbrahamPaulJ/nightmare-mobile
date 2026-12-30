@@ -59,6 +59,8 @@ internal class LooksNav(
     val sizeRoom: Int = 0,
     /** ⭐ Counts the switches that changed the picture ([PostLooks.asked]): each brings the page to it. */
     val asked: Int = 0,
+    /** ⭐ "Upscale now" ([PostLooks.enlarge]); null while this picture cannot be enlarged. */
+    val onEnlarge: (() -> Unit)? = null,
 ) {
     /**
      * ⭐ An edge tap in the fullscreen viewer: the arrow of that side (-1 back, 1 forward; Abraham, 2026-12-28). ⚠ Nothing at the first and
@@ -77,6 +79,7 @@ internal fun looksNav(looks: PostLooks, nodeId: String, imageFor: (String) -> Im
         upscaling = looks.upscalingNode == nodeId, original = imageFor(l.original.imageId),
         sizeRoom = if (l.items.size < 2) 0 else l.items.maxOf { "${it.width}x${it.height}".length },
         asked = looks.asked[nodeId] ?: 0,
+        onEnlarge = if (looks.canEnlarge(nodeId)) {{ looks.enlarge(nodeId) }} else null,
     )
 }
 
