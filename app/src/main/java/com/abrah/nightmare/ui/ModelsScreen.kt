@@ -666,7 +666,7 @@ fun ModelsScreen(
         val listLabels = promptLists?.rows.orEmpty().associate { it.family to stringResource(R.string.prompt_list_of, it.name) }
         val toolCards: () -> List<ModelHit> = { buildList {
                     fun tool(kind: ToolKind, row: ToolRow?, words: String, onInstall: () -> Unit, detail: @Composable () -> String, terms: Int? = null, onDelete: () -> Unit) {
-                        if (row != null) add(ModelHit(row.label, "tool $words", row.installed, tool = kind to row) {
+                        if (row != null) add(ModelHit(row.label, "tool $words", row.installed, tool = kind to row, unsupported = row.unsupported()) {
                             item { ToolCard(row, busy, onInstall, onCancel, detail = detail(), terms = terms, onDelete = onDelete) }
                         })
                     }
@@ -752,7 +752,7 @@ fun ModelsScreen(
         // ⭐ Music is a MODEL with its own tab and a Use, as LivePortrait is (the user, 2026-12-02: "a Music tab for
         // models with the standard card with Use btn, not in tools").
         val musicCards: () -> List<ModelHit> = { buildList {
-                    if (music != null) add(ModelHit(music.label, MUSIC_WORDS, music.installed, family = MusicFamily.ACE_STEP.name) {
+                    if (music != null) add(ModelHit(music.label, MUSIC_WORDS, music.installed, onDisk = music.onDisk, family = MusicFamily.ACE_STEP.name, unsupported = music.unsupported()) {
                         item {
                             AddonCard(
                                 title = music.label,
@@ -772,7 +772,7 @@ fun ModelsScreen(
                             )
                         }
                     })
-                    if (musicXl != null) add(ModelHit(musicXl.label, MUSIC_WORDS, musicXl.installed, family = MusicFamily.ACE_STEP.name) {
+                    if (musicXl != null) add(ModelHit(musicXl.label, MUSIC_WORDS, musicXl.installed, onDisk = musicXl.onDisk, family = MusicFamily.ACE_STEP.name, unsupported = musicXl.unsupported()) {
                         item {
                             MusicModelCard(
                                 musicXl, stringResource(R.string.music_xl_about), busy, onCancel,
@@ -782,7 +782,7 @@ fun ModelsScreen(
                             )
                         }
                     })
-                    if (musicYue != null) add(ModelHit(musicYue.label, MUSIC_WORDS, musicYue.installed, family = MusicFamily.YUE.name) {
+                    if (musicYue != null) add(ModelHit(musicYue.label, MUSIC_WORDS, musicYue.installed, onDisk = musicYue.onDisk, family = MusicFamily.YUE.name, unsupported = musicYue.unsupported()) {
                         item {
                             MusicModelCard(
                                 musicYue, stringResource(R.string.music_yue_about), busy, onCancel,
@@ -794,7 +794,7 @@ fun ModelsScreen(
                         }
                     })
                     // ⭐ ACE-Music V1 Flash: its own card, offered only where its NPU route runs (as XL's card).
-                    if (musicFlash != null) add(ModelHit(musicFlash.label, MUSIC_WORDS, musicFlash.installed, family = MusicFamily.ACE_MUSIC.name) {
+                    if (musicFlash != null) add(ModelHit(musicFlash.label, MUSIC_WORDS, musicFlash.installed, onDisk = musicFlash.onDisk, family = MusicFamily.ACE_MUSIC.name, unsupported = musicFlash.unsupported()) {
                         item {
                             MusicModelCard(
                                 musicFlash, stringResource(R.string.music_flash_about), busy, onCancel,
@@ -805,7 +805,7 @@ fun ModelsScreen(
                             )
                         }
                     })
-                    if (musicCover != null) add(ModelHit(musicCover.label, MUSIC_WORDS, musicCover.installed, family = MusicFamily.YUE.name) {
+                    if (musicCover != null) add(ModelHit(musicCover.label, MUSIC_WORDS, musicCover.installed, onDisk = musicCover.onDisk, family = MusicFamily.YUE.name, unsupported = musicCover.unsupported()) {
                         item {
                             MusicModelCard(
                                 musicCover, stringResource(R.string.music_cover_about), busy, onCancel,
@@ -817,7 +817,7 @@ fun ModelsScreen(
                         }
                     })
                     // ⭐ Imported music GGUFs (P3): each its own card, as an imported checkpoint is; Use opens the Music flow.
-                    for (row in musicImports) add(ModelHit(row.name.removeSuffix(".gguf"), MUSIC_WORDS + " imported " + row.kindLabel, true, family = row.family.name) {
+                    for (row in musicImports) add(ModelHit(row.name.removeSuffix(".gguf"), MUSIC_WORDS + " imported " + row.kindLabel, true, onDisk = row.bytes, family = row.family.name) {
                         item(key = "music_import_" + row.name) {
                             AddonCard(
                                 title = row.name.removeSuffix(".gguf"),
@@ -915,12 +915,29 @@ fun ModelsScreen(
                 if (showUnsupported) cards()
             }
             /** ⭐⭐ A search is ONE list, best match first, whatever kind of card each is ([searchHits]; the user, 2026-12-22). */
-            fun found(cards: List<ModelHit>, unsupported: List<ModelHit> = emptyList()) {
-                val hits = searchHits(cards, query)
-                val not = searchHits(unsupported, query)
+            fun found(cards: List<ModelHit>) {
+                val (not, hits) = searchHits(cards, query).partition { it.unsupported }
                 for (h in hits) h.show(this)
                 notHere(not.size) { for (h in not) h.show(this) }
-                if (hits.isEmpty()) noMatch()
+                if (hits.isEmpty() && not.isEmpty()) noMatch()
+                item { androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 16.dp)) }
+            }
+            val sortInstalled: @Composable () -> Unit = {
+                PillMenu(InstalledSort.entries, installedSort, { stringResource(it.label) }) { installedSort = it }
+            }
+            /** ⭐ Video, Music and Tools: the headings and the sort of the picture models' chips; with a search, [found]. */
+            fun page(cards: List<ModelHit>) {
+                if (query.isNotBlank()) return found(cards)
+                val sec = hitSections(cards)
+                if (sec.installed.isNotEmpty()) {
+                    item { SectionHeader(stringResource(R.string.mb_section_installed, sec.installed.size), trailing = sortInstalled.takeIf { sec.installed.size > 1 }) }
+                    installedSort.of(sec.installed) { it.shownBytes() }.forEach { it.show(this) }
+                }
+                if (sec.available.isNotEmpty()) {
+                    item { SectionHeader(stringResource(R.string.mb_section_available, sec.available.size)) }
+                    for (h in sec.available) h.show(this)
+                }
+                notHere(sec.unsupported.size) { for (h in sec.unsupported) h.show(this) }
                 item { androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 16.dp)) }
             }
             fun videoCards(n: VideoRow?, w: List<ModelRow>, showNote: Boolean = false, why: (@Composable (ModelRow) -> String)? = null) {
@@ -931,16 +948,19 @@ fun ModelsScreen(
                     showNote = showNote, why = why,
                 )
             }
-            fun wanHit(row: ModelRow) = ModelHit(row.spec.label, typeWords(row.spec) + " video motion", row.installed) { videoCards(null, listOf(row)) }
-            fun neoHit(row: VideoRow) = ModelHit("Neodragon", "video text image", row.complete) { videoCards(row, emptyList()) }
+            fun wanHit(row: ModelRow) = ModelHit(row.spec.label, typeWords(row.spec) + " video motion", row.installed, onDisk = row.onDisk, family = row.spec.familyKey(), unsupported = row.unsupported()) {
+                videoCards(null, listOf(row))
+            }
+            fun neoHit(row: VideoRow, showNote: Boolean = false) = ModelHit("Neodragon", "video text image", row.complete, onDisk = row.installedBytes, family = NEODRAGON, unsupported = row.unsupported()) {
+                videoCards(row, emptyList(), showNote)
+            }
             when {
                 kind == ModelKind.TOOLS -> {
                     val tools = toolCards()
                     val list = toolRows(toolCounts(tools))
                     val picked = pickedOf(list, chosen)
                     browserTop(head != null, query, { query = it }, R.string.mb_search_tools, R.string.mb_tool_kind, list, picked, { chosen = it })
-                    val shown = toolsOf(tools, picked?.let { ToolKind.valueOf(it) } ?: ToolKind.ALL)
-                    if (query.isBlank()) shown.forEach { it.show(this) } else found(shown)
+                    page(toolsOf(tools, picked?.let { ToolKind.valueOf(it) } ?: ToolKind.ALL))
                 }
                 kind == ModelKind.UPSCALE -> {
                     upscalerItems(upscalers)
@@ -980,14 +1000,13 @@ fun ModelsScreen(
                         for (row in part) mrjItem(row)
                     }
                     notHere(sec.unsupported.size, sorter) { for (row in sec.unsupported) mrjItem(row) }
-                    if (sec.installed.isEmpty() && sec.available.isEmpty() && mrjStatus == null) noMatch()
+                    if (sec.installed.isEmpty() && sec.available.isEmpty() && sec.unsupported.isEmpty() && mrjRows.isNotEmpty()) noMatch()
                 }
                 kind == ModelKind.MUSIC -> {
                     val list = familyRows(familyCounts(kind, rows, wans, neodragon = false, musicFamilies), headings = false)
                     val picked = pickedOf(list, chosen)
                     browserTop(head != null, query, { query = it }, R.string.mb_search_models, rows = list, picked = picked, onPick = { chosen = it })
-                    val shown = musicCards().filter { picked == null || it.family == picked }
-                    if (query.isBlank()) shown.forEach { it.show(this) } else found(shown)
+                    page(musicCards().filter { picked == null || it.family == picked })
                 }
                 kind == ModelKind.VIDEO -> {
                     val families = familyCounts(kind, rows, wans, neodragon = video != null, musicFamilies)
@@ -997,10 +1016,7 @@ fun ModelsScreen(
                         head != null, query, { query = it }, R.string.mb_search_models, rows = list, picked = picked, onPick = { chosen = it },
                         beside = familyInfo(families, picked),
                     )
-                    val neo = video?.takeIf { picked == null || picked == NEODRAGON }
-                    val films = wans.filter { picked == null || it.spec.familyKey() == picked }
-                    if (query.isBlank()) videoCards(neo, films, showNote = true)
-                    else found(films.filterNot { it.unsupported() }.map { wanHit(it) } + listOfNotNull(neo?.let { neoHit(it) }), films.filter { it.unsupported() }.map { wanHit(it) })
+                    page((listOfNotNull(video?.let { neoHit(it, showNote = query.isBlank()) }) + wans.map { wanHit(it) }).filter { picked == null || it.family == picked })
                 }
                 else -> {
                     val all = kind == ModelKind.ALL
@@ -1020,15 +1036,15 @@ fun ModelsScreen(
                         val card: @Composable (ModelRow) -> Unit = { row ->
                             ModelCardV2(row, busy, onInstall, onCancel, { deleting = it }, onSelect, onRename = { renaming = it }, onTestNpu = onTestNpu, onToggleSpeed = onToggleSpeed, onRunOn = { runOnFor = it }, why = null)
                         }
-                        fun checkpoint(row: ModelRow) = ModelHit(row.name ?: row.spec.label, typeWords(row.spec), row.installed || row.spec.isCustom) {
+                        fun checkpoint(row: ModelRow) = ModelHit(row.name ?: row.spec.label, typeWords(row.spec), row.installed || row.spec.isCustom, unsupported = row.unsupported()) {
                             item(key = "s_" + row.spec.id) { card(row) }
                         }
                         val mine = rows.filter { matchesKind(it.spec, kind) && listed(it.spec.familyKey()) }
                         found(
                             buildList {
-                                mine.filterNot { it.unsupported() }.mapTo(this) { checkpoint(it) }
+                                mine.mapTo(this) { checkpoint(it) }
                                 if (!all) return@buildList
-                                films.filterNot { it.unsupported() }.mapTo(this) { wanHit(it) }
+                                films.mapTo(this) { wanHit(it) }
                                 if (video != null && listed(NEODRAGON)) add(neoHit(video))
                                 addAll(musicCards().filter { listed(it.family) })
                                 if (picked == null) {
@@ -1049,7 +1065,6 @@ fun ModelsScreen(
                                     ModelHit(e.label, "mr.j mrj " + e.file + (if (up) " upscale upscaler" else " " + mrjKindKey(e)), r.installed) { mrjItem(r) }
                                 }
                             },
-                            mine.filter { it.unsupported() }.map { checkpoint(it) } + films.filter { it.unsupported() }.map { wanHit(it) },
                         )
                         return@LazyColumn
                     }
@@ -1111,9 +1126,7 @@ fun ModelsScreen(
                             ModelHit(upscalerNames[u.spec.id] ?: u.spec.label, "", true, onDisk = u.onDisk) { upscalerItems(listOf(u)) }
                         }
                     // ⭐ One sort for both (the user, 2026-12-28), on the first of their headers and only where there is something to sort.
-                    val sorter: (@Composable () -> Unit)? = if (nIn < 2 && toolsIn.size < 2) null else ({
-                        PillMenu(InstalledSort.entries, installedSort, { stringResource(it.label) }) { installedSort = it }
-                    })
+                    val sorter: (@Composable () -> Unit)? = if (nIn < 2 && toolsIn.size < 2) null else sortInstalled
                     if (nIn > 0) {
                         item { SectionHeader(stringResource(R.string.mb_section_installed, nIn), trailing = sorter) }
                         // ⚠ The checkpoints and the video models are one list by size, each still drawn as its own card.
@@ -1864,7 +1877,7 @@ internal fun mrjKindOrder(k: String): Int = when (k) {
 }
 
 @Composable
-internal fun mrjKindLabel(k: String): String = if (k == MRJ_UPSCALER) stringResource(R.string.mrj_kind_upscaler) else k
+internal fun mrjKindLabel(k: String): String = if (k == MRJ_UPSCALER) stringResource(R.string.mrj_kind_upscaler) else Family.entries.firstOrNull { it.label == k }?.let { pageLabel(it) } ?: k
 
 /** ⚠ Pure: his Family list, upscalers last; the dot is the family's own colour. */
 internal fun mrjFamilies(rows: List<com.abrah.nightmare.HarnessViewModel.MrjRow>): List<FilterRow> {

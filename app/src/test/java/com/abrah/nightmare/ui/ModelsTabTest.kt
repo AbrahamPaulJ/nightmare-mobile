@@ -176,12 +176,22 @@ open class ModelsTabTest {
     @Test
     fun theVideoChipHasBoth() {
         models(ModelKind.VIDEO, wans = listOf(video(ModelCatalog.MINIMAX_H3), video(ModelCatalog.WAN22_FUN)))
+        rule.onNodeWithText("Available (2)").assertExists()
         capture("models-tab-video-list")
         pick("Family: All families", "Wan")
         rule.onAllNodesWithText(ModelCatalog.WAN22_FUN.label).assertCountEquals(1)
         rule.onAllNodesWithText(ModelCatalog.MINIMAX_H3.label).assertCountEquals(0)
         rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("minimax")
         rule.onNodeWithText("No models match.").assertExists()
+    }
+
+    /** ⭐ Tools has the headings of the other chips, and the sort once two are here. */
+    @Test
+    fun toolsHaveTheSections() {
+        poseHere.value = true
+        models(ModelKind.TOOLS, here = true)
+        rule.onNodeWithText("Installed (", substring = true).assertExists()
+        rule.onNodeWithText("In use first").assertExists()
     }
 
     /** ⭐ The gaps he measures: one in a row, and the same left and right edge for the search and the line under it. */

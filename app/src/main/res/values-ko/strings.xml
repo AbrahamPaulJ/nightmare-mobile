@@ -1779,7 +1779,7 @@
     <string name="search_clear">검색 지우기</string>
     <string name="mb_moss_speed">가속</string>
     <string name="moss_speed_on">LoRA 켜짐(%1$d스텝)</string>
-    <string name="moss_speed_picked">꺼짐: 가속 LoRA를 선택했습니다</string>
+    <string name="moss_speed_picked">선택한 가속 LoRA 사용</string>
     <string name="moss_speed_cfg">CFG가 1보다 높으면 꺼짐</string>
     <string name="mb_badge_8steps">8 스텝</string>
     <string name="picture_cd_save_frame">이 프레임을 갤러리에 저장</string>

@@ -212,6 +212,26 @@ class ModelBrowserTest {
         assertTrue(matchesQuery(spec("community_rinflanime_v50_swap"), "community"))
     }
 
+    // ---- the three sections of Video, Music and Tools ----------------------------------------------------------------
+
+    @Test
+    fun cardsAreInstalledAvailableOrNotForThisPhone() {
+        fun hit(name: String, row: ToolRow) = ModelHit(name, "", row.installed, unsupported = row.unsupported()) {}
+        fun row(installed: Boolean = false, supported: Boolean = true, partial: Boolean = false, coming: Boolean = false) = ToolRow(
+            "", 1L, installed, supported = supported, partial = partial, progress = if (coming) com.abrah.nightmare.ModelInstaller.Progress(1, 2, "") else null,
+        )
+        val s = hitSections(
+            listOf(
+                hit("offered", row()), hit("refused", row(supported = false)), hit("here", row(installed = true)),
+                hit("here, no longer runs", row(installed = true, supported = false)),
+                hit("half here", row(supported = false, partial = true)), hit("coming", row(supported = false, coming = true)),
+            ),
+        )
+        assertEquals(listOf("here", "here, no longer runs"), s.installed.map { it.name })
+        assertEquals(listOf("offered", "half here", "coming"), s.available.map { it.name })
+        assertEquals(listOf("refused"), s.unsupported.map { it.name })
+    }
+
     // ---- Flows ------------------------------------------------------------------------------------------------------
 
     @Test

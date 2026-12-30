@@ -165,6 +165,8 @@ internal class ModelHit(
     val onDisk: Long = 0L,
     /** ⭐ Its key in the Family list ([FamilyCount.key]); null for a card of no family. */
     val family: String? = null,
+    /** ⭐ Its card cannot run here and nothing of it is: it goes under "Not for this phone" ([hitSections]). */
+    val unsupported: Boolean = false,
     val show: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 )
 
@@ -221,6 +223,21 @@ internal fun searchHits(cards: List<ModelHit>, query: String): List<ModelHit> =
     cards.mapNotNull { c -> searchRank(c.name, c.type, query)?.let { it to c } }
         .sortedWith(compareBy({ it.first }, { !it.second.installed }))
         .map { it.second }
+
+/** ⭐ The three sections of a page of [ModelHit]s: Video, Music and Tools (Abraham, 2026-12-31: one style on every chip). */
+internal class HitSections(val installed: List<ModelHit>, val available: List<ModelHit>, val unsupported: List<ModelHit>)
+
+/** ⚠ Pure: [HitSections], each in the order given. An installed one is Installed whatever the chip. */
+internal fun hitSections(cards: List<ModelHit>): HitSections {
+    val (here, others) = cards.partition { it.installed }
+    val (no, available) = others.partition { it.unsupported }
+    return HitSections(here, available, no)
+}
+
+/** ⚠ Bytes that are here or coming keep their card in view, as on Mr.J's tab ([mrjSections]). */
+internal fun ToolRow.unsupported(): Boolean = !supported && !installed && !partial && progress == null
+
+internal fun VideoRow.unsupported(): Boolean = supported == false && !complete && installedBytes == 0L && progress == null
 
 /** ⭐ What the list shows, in its three sections. */
 data class ModelSections(
@@ -578,15 +595,14 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.browserTop(
         }
     }
     val choice = offersChoice(rows)
-    if (choice && !oneLine) {
-        item { search(Modifier) }
-        item { list(Modifier.fillMaxWidth()) }
-    } else item {
+    // ⚠ The search is ONE item whether or not there is a list: Mr.J's list arrives while someone may be typing, and a field built anew loses the keyboard.
+    item(key = "browser_search") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             search(Modifier.weight(1.4f))
-            if (choice) list(Modifier.weight(1f)) else beside?.invoke(Modifier.size(40.dp))
+            if (!choice) beside?.invoke(Modifier.size(40.dp)) else if (oneLine) list(Modifier.weight(1f))
         }
     }
+    if (choice && !oneLine) item(key = "browser_list") { list(Modifier.fillMaxWidth()) }
 }
 
 /**

@@ -289,7 +289,7 @@ fun LoraBrowserContent(
                     .heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically),
             )
         } else if (source == Source.CIVITAI && civitaiKey.isBlank()) {
-            // ⭐ The [FamilyHeader] note's card: grey prose on `surfaceContainer`.
+            // ⭐ A note's card: grey prose on `surfaceContainer`.
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,

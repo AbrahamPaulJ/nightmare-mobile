@@ -1820,7 +1820,7 @@
     <string name="search_clear">Clear the search</string>
     <string name="mb_moss_speed">Speed-up</string>
     <string name="moss_speed_on">LoRA on (%1$d steps)</string>
-    <string name="moss_speed_picked">Off: you picked a speed-up LoRA</string>
+    <string name="moss_speed_picked">Using the speed-up LoRA you picked</string>
     <string name="moss_speed_cfg">Off above CFG 1</string>
     <string name="mb_badge_8steps">8 steps</string>
     <string name="picture_cd_save_frame">Save this frame to the gallery</string>
