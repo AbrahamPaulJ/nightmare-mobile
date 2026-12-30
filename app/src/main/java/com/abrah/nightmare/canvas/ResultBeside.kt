@@ -148,6 +148,7 @@ internal class NodePagePolicy(
 
     private fun MeasureScope.column(parts: List<Measurable>, constraints: Constraints, space: Int): MeasureResult {
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        if (parts.none { it.layoutId == PagePart.PROMPT }) return plain(parts, constraints, loose, space)
         val gaps = space * (parts.size - 1).coerceAtLeast(0)
         val stretched = parts.indexOfFirst { it.layoutId == PagePart.PROMPT }
         val placed = arrayOfNulls<Placeable>(parts.size)
@@ -155,7 +156,7 @@ internal class NodePagePolicy(
         for ((i, m) in parts.withIndex()) if (i != stretched) {
             placed[i] = m.measure(loose.offset(vertical = -used - space * i)).also { used += it.height }
         }
-        if (stretched >= 0) {
+        run {
             val want = (constraints.minHeight - gaps - used).coerceAtLeast(0)
             // ⚠ The box itself is told by [prompt], past the row it stands in; a whole node in a column by the constraints.
             val most = if (prompt == null) loose.maxHeight
@@ -170,6 +171,27 @@ internal class NodePagePolicy(
         }
     }
 
+    /** ⚠ As Column does it to the pixel, on a page that ends before its parts do too: there the last gaps are cut short. */
+    private fun MeasureScope.plain(parts: List<Measurable>, constraints: Constraints, loose: Constraints, space: Int): MeasureResult {
+        var used = 0
+        var after = 0
+        val placed = parts.map { m ->
+            val p = m.measure(if (loose.hasBoundedHeight) loose.copy(maxHeight = (loose.maxHeight - used).coerceAtLeast(0)) else loose)
+            after = if (loose.hasBoundedHeight) minOf(space, (loose.maxHeight - used - p.height).coerceAtLeast(0)) else space
+            used += p.height + after
+            p
+        }
+        val height = constraints.constrainHeight((used - after).coerceAtLeast(0))
+        return layout(constraints.constrainWidth(placed.maxOfOrNull { it.width } ?: 0), height) {
+            var y = 0
+            placed.forEach { p ->
+                val at = minOf(y, height - p.height)
+                p.placeRelative(0, at)
+                y = at + p.height + minOf(space, height - at - p.height)
+            }
+        }
+    }
+
     /** Null when too little height is left for it. */
     private fun MeasureScope.besides(place: ResultPlace, shown: Measurable, parts: List<Measurable>, constraints: Constraints, space: Int): MeasureResult? {
         fun part(p: PagePart) = parts.firstOrNull { it.layoutId == p }
@@ -178,15 +200,18 @@ internal class NodePagePolicy(
         val rest = parts.drop(1).filter { it.layoutId !is PagePart }
         val iconsWide = ICONS_WIDTH.roundToPx()
         val oneLine = name.maxIntrinsicWidth(Constraints.Infinity) + space + iconsWide <= wide
-        val title = name.measure(Constraints(maxWidth = if (oneLine) wide - iconsWide - space else wide))
+        val nameWide = if (oneLine) wide - iconsWide - space else wide
         val iconsHigh = ICONS_HEIGHT.roundToPx()
-        val head = if (oneLine) maxOf(title.height, iconsHigh) else title.height + space + iconsHigh
-        val top = head + space
+        fun headOf(nameHigh: Int) = if (oneLine) maxOf(nameHigh, iconsHigh) else nameHigh + space + iconsHigh
+        // ⚠⚠ Nothing is measured before this is decided: a part measured here and again in [column] is a crash.
         val under = space + LOOKS_HEIGHT.roundToPx() + space + SEED_HEIGHT.roundToPx()
-        val high = place.room.window - place.room.above - foot.roundToPx() - top - under
+        val high = place.room.window - place.room.above - foot.roundToPx() - headOf(name.maxIntrinsicHeight(nameWide)) - space - under
         if (high < least.roundToPx()) return null
 
         place.beside = true
+        val title = name.measure(Constraints(maxWidth = nameWide))
+        val head = headOf(title.height)
+        val top = head + space
         val settingsWide = minOf((SETTINGS_WIDTH * fontScale).roundToPx(), wide / 2)
         val slot = wide - settingsWide
         val picture = shown.measure(Constraints(slot, slot, 0, high))

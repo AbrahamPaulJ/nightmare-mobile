@@ -73,6 +73,7 @@ class ResultBesideTest {
 
     private var state by mutableStateOf(CanvasState(defaultWorkflow()))
     private var zoom by mutableStateOf(DefaultZoom.TWO50)
+    private var turned by mutableStateOf(false)
     private var log by mutableStateOf<RunLogState?>(null)
     private var shown by mutableStateOf<ImageBitmap?>(null)
 
@@ -87,7 +88,7 @@ class ResultBesideTest {
     /** His flow: Text to image with MOSS-Image, Post-processing open. */
     private fun flow(w: Int, h: Int): Workflow = defaultWorkflow().let { f ->
         f.copy(graph = f.graph.copy(nodes = f.graph.nodes.map { n ->
-            if (n.id != "generate") n else n.copy(params = n.params + mapOf("model" to "moss_image_4step", "width" to "$w", "height" to "$h", "aspect" to aspects.getValue(w to h)))
+            if (n.id != "generate") n else n.copy(type = "moss.sample", params = n.params + mapOf("model" to "moss_image_4step", "width" to "$w", "height" to "$h", "aspect" to aspects.getValue(w to h)))
         }))
     }
     private val aspects = mapOf((1024 to 768) to "4:3", (768 to 1024) to "3:4", (1024 to 1024) to "1:1", (1344 to 768) to "16:9")
@@ -96,7 +97,9 @@ class ResultBesideTest {
         Prefs.setPostOpen(rule.activity, postOpen)
         state = CanvasState(flow).withView(null)
         rule.setContent {
-            NightmareTheme(darkTheme = true) {
+            val phone = androidx.compose.ui.platform.LocalConfiguration.current
+            val held = if (!turned) phone else android.content.res.Configuration(phone).apply { screenWidthDp = phone.screenHeightDp; screenHeightDp = phone.screenWidthDp }
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalConfiguration provides held) { NightmareTheme(darkTheme = true) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     CanvasScreen(
                         state = state, types = NODE_TYPES, status = emptyMap(), busy = log != null, image = null, onGesture = { state = it }, onEdit = { e -> state = e(state) },
@@ -105,7 +108,7 @@ class ResultBesideTest {
                         runCards = RunCards(com.abrah.nightmare.ModelCatalog.byId("moss_image_4step")!!, "NPU INT8"),
                     )
                 }
-            }
+            } }
         }
         rule.waitForIdle()
     }
@@ -203,6 +206,22 @@ class ResultBesideTest {
         rests("closed") { fold.fetchSemanticsNode().let { n -> generateSequence(n) { it.parent }.firstNotNullOf { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick) }.action!!() } }
         rests("open") { fold.fetchSemanticsNode().let { n -> generateSequence(n) { it.parent }.firstNotNullOf { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick) }.action!!() } }
         rests("size") { state = CanvasState(flow(768, 1024)).withView(null) }
+    }
+
+    /** ⚠ Room for the picture, then too little, and room again: the title was measured twice on that step, and the app died. */
+    @Test
+    fun fromRoomToTooLittleAndBack() {
+        show(flow(1024, 768))
+        val frame = empty()!!
+        fun there(what: String) = same(what, frame, if (shown == null) empty()!! else picture())
+        for (round in 1..2) {
+            for (z in listOf(DefaultZoom.TWO80, DefaultZoom.P80, DefaultZoom.NORMAL, DefaultZoom.TWO70)) { set { zoom = z }; set { zoom = DefaultZoom.TWO50 }; there("$z") }
+            val fold = { rule.onNodeWithText(text(R.string.post_processing)).performTouchInput { click() }; rule.waitForIdle() }
+            fold(); there("closed"); fold(); there("open")
+            keyboard(300); keyboard(0); there("typed")
+            set { turned = true }; set { turned = false }; there("turned")
+            if (round == 1) land(1024, 768)
+        }
     }
 
     /** ⭐ Several outputs: each has a frame of the same size, also with the columns scrolled off the screen, and back. */
