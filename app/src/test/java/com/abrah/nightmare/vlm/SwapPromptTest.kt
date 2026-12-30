@@ -242,7 +242,8 @@ class SwapPromptTest {
     /** ⚠⚠ The shipped table holds no explicit word anywhere, the words a character is found by included. */
     @Test
     fun noEntryOfTheTableIsExplicit() {
-        val lines = java.util.zip.GZIPInputStream(app.assets.open(SwapNames.ASSET)).bufferedReader().readLines()
+        // ⭐ As the app holds them in memory, so this reads what it finds a character by.
+        val lines = names.lines()
         org.junit.Assert.assertTrue("the whole table", lines.size > 15_000)
         // ⭐ Asked of the check itself, each entry beside a word of its first list: only the second list can refuse it then.
         // ⚠ Three keep one that is their own name or their series' title.
@@ -338,7 +339,7 @@ class SwapPromptTest {
             "shinn_asuka", "shirley_medison", "takamaki_anne", "tia-chan", "tuka_luna_marceau",
             "ujiie_mutsumi", "washio_sumi", "youjo_(creek_(moon-sky))",
         )
-        val lines = java.util.zip.GZIPInputStream(app.assets.open(SwapNames.ASSET)).bufferedReader().readLines().map { it.split('\t') }
+        val lines = names.lines().map { it.split('\t') }
         val rows = lines.associateBy { it[0] }
         assertEquals(emptyList<String>(), aged.filter { "child" !in rows.getValue(it)[2].split(' ') })
         assertEquals("and the check reads it there", emptyList<String>(), aged.filter { !com.abrah.nightmare.MinorSafety.refuses(rows.getValue(it).joinToString(" ") + " nude") })

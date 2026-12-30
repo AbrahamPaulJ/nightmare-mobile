@@ -5,7 +5,7 @@ import kotlin.math.log10
 
 /**
  * ⭐ Which character a typed sentence means ("make her power from chainsaw man"): the study's `match.py` and `chain.resolve`, the same answers.
- * No model here; the model's own guess is one of the inputs ([resolve]). The table is read once ([parse]).
+ * No model here; the model's own guess is one of the inputs ([resolve]). The table is read once ([read]).
  */
 class SwapNames private constructor(private val rows: List<Row>, /** Each word said about a character, and whose. */ private val byWord: Map<String, IntArray>) {
 
@@ -77,6 +77,15 @@ class SwapNames private constructor(private val rows: List<Row>, /** Each word s
     internal fun whole(row: Row): String {
         val at = rows.indexOf(row)
         return (listOf(row.tag, row.sex, row.series) + row.more + row.looks + byWord.filterValues { at in it }.keys.sorted()).joinToString(" ")
+    }
+
+    /** ⭐ The table's own lines again ([parse]), from what the app holds in memory: what a check of the content reads. */
+    internal fun lines(): List<String> {
+        val about = List(rows.size) { ArrayList<String>() }
+        for (w in byWord.keys.sorted()) byWord.getValue(w).forEach { about[it] += w }
+        return rows.mapIndexed { i, r ->
+            listOf(r.tag, r.more.joinToString(" "), about[i].joinToString(" "), r.count, r.sex, r.series, r.looks.joinToString(",")).joinToString("\t")
+        }
     }
 
     /**
@@ -265,7 +274,55 @@ class SwapNames private constructor(private val rows: List<Row>, /** Each word s
             "evangelion" to "neon genesis evangelion",
         )
 
-        /** One line per character, tab-separated: tag, more name words, words about them, picture count, sex, series, looks. */
+        /**
+         * ⭐ The packed table (`tools/pack_swap_table.py`, which says how it is laid out): the words about the characters lie there as [byWord]
+         * holds them, each with whose it is. ⚠ Everything in it is read and nothing is left over, or it throws: half a table finds the wrong ones.
+         */
+        fun read(file: ByteArray): SwapNames {
+            val at = java.nio.ByteBuffer.wrap(file)
+            require(at.int == 0x4E4D5357) { "not the characters' table" }
+            val n = at.int
+            fun lines() = String(file, at.position() + 4, at.int, Charsets.US_ASCII).also { at.position(at.position() + it.length) }.split('\n')
+            fun number(): Int {
+                var v = 0
+                var s = 0
+                while (true) {
+                    val b = at.get().toInt()
+                    v = v or ((b and 127) shl s)
+                    if (b >= 0) return v
+                    s += 7
+                }
+            }
+            val short = lines()
+            require(short.size == 5 * n) { "${short.size} fields for $n characters" }
+            val looks = lines()
+            val many = IntArray(n) { at.get().toInt() and 255 }
+            val all = many.sum()
+            var look = at.position()
+            at.position(look + 2 * all)
+            val rows = List(n) { i ->
+                val own = List(many[i]) { looks[(file[look].toInt() and 255) or ((file[look++ + all].toInt() and 255) shl 8)] }
+                Row(short[i], short[n + i].words(), short[2 * n + i].toInt(), short[3 * n + i], short[4 * n + i], own)
+            }
+            val words = lines()
+            val counts = IntArray(words.size) { number() }
+            val byWord = HashMap<String, IntArray>(words.size * 2)
+            val size = (n + 7) / 8
+            for ((k, w) in words.withIndex()) if (counts[k] * 8L > n) {
+                val on = java.util.BitSet.valueOf(java.nio.ByteBuffer.wrap(file, at.position(), size)).stream().toArray()
+                require(on.size == counts[k]) { "$w: ${on.size} characters, not ${counts[k]}" }
+                byWord[w] = on
+                at.position(at.position() + size)
+            }
+            for ((k, w) in words.withIndex()) if (counts[k] * 8L <= n) {
+                var i = -1
+                byWord[w] = IntArray(counts[k]) { i += number() + 1; i }
+            }
+            require(!at.hasRemaining()) { "${at.remaining()} bytes behind the characters' table" }
+            return SwapNames(rows, byWord)
+        }
+
+        /** The table as text, for tests. One line per character, tab-separated: tag, more name words, words about them, picture count, sex, series, looks. */
         fun parse(lines: Sequence<String>): SwapNames {
             val rows = ArrayList<Row>()
             val said = HashMap<String, MutableList<Int>>()
@@ -281,14 +338,15 @@ class SwapNames private constructor(private val rows: List<Row>, /** Each word s
 
         /** ⭐ Made by the study from Danbooru's tags (the user's choice, 2026-12-30). ⚠ Words only, no picture; nothing is fetched by the phone. */
         // ⚠ Gzipped, and not named so: the build unpacks an asset that ends in ".gz" and drops the ending.
-        const val ASSET = "charswap/table.tsvz"
+        // ⚠ Packed: its text is `src/test/resources/charswap/table.tsvz`, and SwapTableTest holds the two to the same words.
+        const val ASSET = "charswap/table.nmsw"
 
         /** ⚠ Without the table in the build the step is not offered. */
         fun here(ctx: android.content.Context): Boolean = runCatching { ctx.assets.open(ASSET).close() }.isSuccess
 
         /** ⚠ Read for one use and let go, again for the next: the models need the memory ([SwapPrompt.write]). */
         fun load(ctx: android.content.Context): SwapNames =
-            java.util.zip.GZIPInputStream(ctx.assets.open(ASSET)).bufferedReader().useLines { parse(it) }
+            java.util.zip.GZIPInputStream(ctx.assets.open(ASSET), 1 shl 16).use { read(it.readBytes()) }
 
         private fun String.words() = split(' ', '\t', '\n', '\r').filter { it.isNotEmpty() }
 
