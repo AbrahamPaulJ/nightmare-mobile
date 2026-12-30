@@ -113,6 +113,10 @@ class ErrorDetailsTest {
         rule.onNodeWithContentDescription("Share log").performClick()
         rule.onNodeWithText("Error details").assertDoesNotExist()
         assertEquals("nightmare-error", shared())
+        // ⚠ No [error] here: the red message was closed by hand. "Failed" still opens that run's log.
+        rule.onNodeWithText("Failed").performClick()
+        rule.onNodeWithText("Error details").assertIsDisplayed()
+        rule.onNodeWithText("THE FAILED RUN").assertIsDisplayed()
     }
 
     @Test
