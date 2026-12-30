@@ -1430,6 +1430,8 @@ fun HarnessScreen(
  */
 @Composable
 internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessViewModel) {
+    // ⭐ The dice's list landed and the prompt was not given up yet: the dice's own question, in this window's place.
+    if ((m as? HarnessViewModel.MissingModel.PromptList)?.landed == true) return com.abrah.nightmare.canvas.RollReplaces(vm::replaceWithRoll, vm::dismissMissingModel)
     val displayLabel = if (m is HarnessViewModel.MissingModel.Describe) vm.describeLabel(m.model) else m.label
     val progress = vm.missingProgress
     // ⚠ Once: what is left shrinks while the bar below runs. ⚠ Read again when that download stops or fails with the window open.
@@ -1441,6 +1443,8 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
     val here = (m as? HarnessViewModel.MissingModel.Checkpoint)?.takeIf { it.here }
     // ⭐ The dice's list: its size is the index's, which may still be on its way.
     val list = m as? HarnessViewModel.MissingModel.PromptList
+    // ⚠ Kept: Download is the answer to it, and the sentence stays while the bar runs.
+    val rollTells = remember(m) { list != null && vm.rollTells() }
     val size = if (inGb) com.abrah.nightmare.ui.gb2(bytes) else com.abrah.nightmare.ui.addonSize(bytes)
     val done = vm.missingInstalled
     // ⭐ Files deleted from a built-in: say which, and call it a repair.
@@ -1501,6 +1505,7 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                         else -> stringResource(R.string.model_not_installed, displayLabel, size)
                     }
                 )
+                if (rollTells && list?.listed != null) Text(stringResource(R.string.roll_replaces))
                 if (progress != null) {
                     // ⭐ No total while an archive unpacks: a moving bar and the phase, as the model's card has it. It read "0.00 of 0.00 GB".
                     val sized = progress.total > 0

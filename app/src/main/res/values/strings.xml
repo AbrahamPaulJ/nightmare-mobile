@@ -238,6 +238,7 @@
     <string name="enhance_action">Enhance the prompt</string>
     <string name="enhance_undo">Undo the enhance</string>
     <string name="roll_action">Random prompt</string>
+    <string name="roll_replaces">This replaces the prompt in the box.</string>
     <string name="prompt_lists_title">Random prompts</string>
     <string name="prompt_list_size">%1$d prompts, %2$s</string>
     <string name="prompt_list_of">Random prompts for %1$s</string>
@@ -1421,9 +1422,9 @@
     <string name="agent_note">The agent is an AI model you bring your own key for. It reads what is installed, picks a flow, writes the prompt and runs it here. Your messages and its tools’ answers are sent to the provider you choose; pictures stay on the phone. When it looks for a LoRA or a checkpoint\'s settings, the search words go to CivitAI or Hugging Face.</string>
     <string name="agent_note_short">Messages go to your provider; pictures stay here.</string>
     <string name="agent_provider">Provider</string>
-    <string name="agent_provider_phone">On this phone (experimental)</string>
+    <string name="agent_provider_phone">Qwen3.5 4B (on this phone)</string>
     <string name="chat_model_label">Chat on this phone (Qwen3.5 4B)</string>
-    <string name="chat_model_about">Answers the Chat on this phone, without a key and offline: pick “On this phone” in ⚙ (Chat setup). Experimental. Qwen3.5 4B (Apache 2.0), run on the NPU.</string>
+    <string name="chat_model_about">Answers the Chat on this phone, without a key and offline: pick “Qwen3.5 4B (on this phone)” in ⚙ (Chat setup). Experimental. Qwen3.5 4B (Apache 2.0), run on the NPU.</string>
     <string name="chat_needs_title">Chat on this phone needs a model</string>
     <string name="chat_needs_body">%1$s answers on this phone, offline. Download it (%2$s)?</string>
     <string name="chat_engine_title">Chat on this phone needs its engine</string>

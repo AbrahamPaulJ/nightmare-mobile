@@ -139,7 +139,7 @@ object PromptPacks {
 
     /**
      * ⭐ The way back from every rolled text, newest last ([undoOf]). ⚠ By node AND text, and kept on the phone: the rolled text itself lives on in the
-     * saved canvas, in a draft and through Swap flow, and Undo must be there with it.
+     * saved canvas, in a draft and through Swap flow, and Back must be there with it.
      */
     private var rolled by mutableStateOf(emptyList<Rolled>())
 
@@ -156,13 +156,75 @@ object PromptPacks {
             val old = all.indices.firstOrNull { i -> (i + 1 until all.size).any { all[it].node == all[i].node && all[it].before == all[i].before } }
             all.removeAt(old ?: 0)
         }
+        keep(context, all)
+    }
+
+    private fun keep(context: Context, all: List<Rolled>) {
         rolled = all
         val a = org.json.JSONArray()
         all.forEach { a.put(JSONObject().put("node", it.node).put("text", it.text).put("before", it.before)) }
         prefs(context).edit().putString(ROLLED, a.toString()).apply()
     }
 
-    /** The words Undo brings back into [nodeId]'s box, or null: it holds nothing the dice wrote. */
+    private const val TOLD = "told"
+
+    /** ⭐ Whether a tap on the dice first says that it replaces the prompt: once per phone, and not over an empty box. */
+    fun tells(context: Context, current: String): Boolean = current.isNotBlank() && !prefs(context).getBoolean(TOLD, false)
+
+    /** They agreed to it: never said again. */
+    fun told(context: Context) = prefs(context).edit().putBoolean(TOLD, true).apply()
+
+    // ---- the flow that opens with a random prompt ([HarnessViewModel]) ----
+
+    /** ⭐ The one family whose untouched flow opens with a random prompt (Abraham, 2026-12-30: "Each time it's untouched"). */
+    const val OPENS_RANDOM = "moss"
+
+    /**
+     * ⭐ The open flow was opened fresh, with [text] of the list or (null) with its standard prompt. ⚠ Kept on the phone: the canvas and the
+     * drafts outlive the app, and only this tells our words from the person's. ⚠ Of the CANVAS, and a draft takes it along ([keepStart]): by
+     * the flow's key, Use on another model of the family wrote over what that one's draft had.
+     * ⚠ No way back leads from it ([undoOf]): the same prompt may have come from the dice once.
+     */
+    fun opened(context: Context, nodeId: String, text: String?) {
+        prefs(context).edit().putString(START, text).remove(RAN).apply()
+        if (undoOf(nodeId, text ?: return) != null) keep(context, rolled.filterNot { it.node == nodeId && it.text == text })
+    }
+
+    /** Another flow is on the canvas, of any kind. */
+    fun closed(context: Context) = prefs(context).edit().remove(START).remove(RAN).apply()
+
+    /** ⭐ …and was run since: its prompt stays, whatever came of the Run. */
+    fun ran(context: Context) = prefs(context).edit().putBoolean(RAN, true).apply()
+
+    fun wasRun(context: Context): Boolean = prefs(context).getBoolean(RAN, false)
+
+    /** The random prompt the open flow began with, or null: none, or it was run. */
+    fun startOf(context: Context): String? = prefs(context).getString(START, null)?.takeIf { !wasRun(context) }
+
+    /** ⭐ The canvas is kept as the draft [key]… */
+    fun keepStart(context: Context, key: String) = copy(context, "", key)
+
+    /** …and that draft is on the canvas again. */
+    fun takeStart(context: Context, key: String) = copy(context, key, "")
+
+    private fun copy(context: Context, from: String, to: String) = prefs(context).let {
+        it.edit().putString(START + to, it.getString(START + from, null)).putBoolean(RAN + to, it.getBoolean(RAN + from, false)).apply()
+    }
+
+    /** ⭐ Whether the draft [kept] under [key] is still what opening the flow gave: [fresh], or that with the random prompt; never run, no node moved. */
+    fun untouched(context: Context, key: String, fresh: com.abrah.nightmare.canvas.Workflow, nodeId: String, kept: com.abrah.nightmare.canvas.Workflow): Boolean = prefs(context).let { p ->
+        !p.getBoolean(RAN + key, false) && kept.laidOutAs(fresh) &&
+            (kept.graph == fresh.graph || kept.graph == p.getString(START + key, null)?.let { fresh.graph.withParam(nodeId, "prompt", it) })
+    }
+
+    private const val START = "start:"
+    private const val RAN = "ran:"
+
+    /** ⭐ The person deleted [family]'s list: it comes back when they ask for it, never by itself ([PromptListStore.fetchQuietly]). */
+    fun setLeftOut(context: Context, family: String, out: Boolean) = prefs(context).edit().putBoolean("out:$family", out).apply()
+    fun leftOut(context: Context, family: String): Boolean = prefs(context).getBoolean("out:$family", false)
+
+    /** The words Back brings back into [nodeId]'s box, or null: it holds nothing the dice wrote. */
     fun undoOf(nodeId: String, current: String): String? = rolled.lastOrNull { it.node == nodeId && it.text == current }?.before
 
     private fun readRolled(context: Context): List<Rolled> = runCatching {

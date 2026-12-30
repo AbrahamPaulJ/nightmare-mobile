@@ -312,8 +312,10 @@ internal fun EnhanceToggle(
 }
 
 /**
- * ⭐ The dice (Abraham, 2026-12-30: "Replace, with Undo"): each tap writes another of [dice]'s prompts over the box, and [RollUndo] stands under
- * it. Without the model's list the tap asks for it ([LocalPromptRolls]) and rolls when it lands. ⚠ The LAST icon of the row, in the corner: every other comes and goes with the text, and a second tap must meet the dice again.
+ * ⭐ The dice (Abraham, 2026-12-30: "Replace"): each tap writes another of [dice]'s prompts over the box, and [StepArrows] stand under it.
+ * The first tap on this phone says so, once, unless the box is empty. Without the model's list the tap asks for it ([LocalPromptRolls]), in a
+ * window that says it too, and rolls when it lands. ⚠ The LAST icon of the row, in the corner: every other comes and goes with the text, and
+ * a second tap must meet the dice again.
  */
 @Composable
 internal fun RollToggle(dice: com.abrah.nightmare.PromptPacks.Dice, nodeId: String, current: String, onWrite: (String) -> Unit) {
@@ -321,35 +323,46 @@ internal fun RollToggle(dice: com.abrah.nightmare.PromptPacks.Dice, nodeId: Stri
     val rolls = LocalPromptRolls.current
     // ⚠ The list lands later: what is called then is the box as it is by that time.
     val write by androidx.compose.runtime.rememberUpdatedState(onWrite)
+    var telling by androidx.compose.runtime.saveable.rememberSaveable(nodeId) { mutableStateOf(false) }
+    fun roll(pack: com.abrah.nightmare.PromptPacks.Pack) {
+        val text = com.abrah.nightmare.PromptPacks.roll(ctx, pack)
+        com.abrah.nightmare.PromptPacks.note(ctx, nodeId, current, text)
+        write(text)
+        if (com.abrah.nightmare.PromptPacks.roundOver(ctx, pack)) rolls?.roundOver?.invoke()
+    }
     BorderIcon(com.abrah.nightmare.ui.DiceIcon, stringResource(R.string.roll_action)) {
         val pack = dice.pack
-        if (pack == null) rolls?.ask?.invoke(nodeId, dice.family) { write(it) }
-        else {
-            val text = com.abrah.nightmare.PromptPacks.roll(ctx, pack)
-            com.abrah.nightmare.PromptPacks.note(ctx, nodeId, current, text)
-            onWrite(text)
-            if (com.abrah.nightmare.PromptPacks.roundOver(ctx, pack)) rolls?.roundOver?.invoke()
+        when {
+            pack == null -> rolls?.ask?.invoke(nodeId, dice.family) { write(it) }
+            com.abrah.nightmare.PromptPacks.tells(ctx, current) -> telling = true
+            else -> roll(pack)
         }
     }
+    if (telling) RollReplaces(
+        onReplace = {
+            telling = false
+            com.abrah.nightmare.PromptPacks.told(ctx)
+            dice.pack?.let(::roll)
+        },
+        onCancel = { telling = false },
+    )
 }
+
+/** ⭐ The first roll over a prompt, asked once per phone. */
+@Composable
+internal fun RollReplaces(onReplace: () -> Unit, onCancel: () -> Unit) = com.abrah.nightmare.ui.StudioDialog(
+    onDismissRequest = onCancel,
+    title = { Text(stringResource(R.string.roll_action)) },
+    text = { Text(stringResource(R.string.roll_replaces)) },
+    confirmButton = { com.abrah.nightmare.ui.StudioButton(onClick = onReplace) { Text(stringResource(R.string.tag_replace)) } },
+    dismissButton = { com.abrah.nightmare.ui.StudioOutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+)
 
 /** ⭐ What the dice needs of the app: [ask] for a model's list, whose first prompt goes to `done`, and [roundOver], every prompt was shown. */
 internal class PromptRolls(val ask: (node: String, family: String, done: (String) -> Unit) -> Unit, val roundOver: () -> Unit)
 
 /** ⚠ Null in a preview: the dice of a model without a list does nothing there. */
 internal val LocalPromptRolls = androidx.compose.runtime.staticCompositionLocalOf<PromptRolls?> { null }
-
-/** ⭐ Undo in the place of the box's [note] while it holds what the dice wrote: the words from before the first roll. [nodeId] null: not a prompt, or locked.
- * ⚠ Also where the dice itself is gone (a photo wired in since, another model): the rolled text is still there. */
-@Composable
-internal fun RollUndo(nodeId: String?, current: String, onWrite: (String) -> Unit, note: @Composable () -> Unit) {
-    val before = nodeId?.let { com.abrah.nightmare.PromptPacks.undoOf(it, current) } ?: return note()
-    com.abrah.nightmare.ui.StudioTextButton(onClick = { onWrite(before) }, modifier = Modifier.padding(top = Space.xs)) {
-        Icon(com.abrah.nightmare.ui.UndoIcon, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(Space.xs))
-        Text(stringResource(R.string.tag_undo))
-    }
-}
 
 /** ⭐ A button ON the prompt box's top border, in the sheet's colour, as [TranslateToggle] is. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -646,7 +659,7 @@ internal data class EnhancePicture(
 internal fun PerPromptBox(nodeId: String, name: String, content: @androidx.compose.runtime.Composable () -> Unit) =
     androidx.compose.runtime.key(nodeId, name, PromptFlow.opened) { content() }
 
-/** Counts the flows opened ([com.abrah.nightmare.HarnessViewModel.openWorkflow]), for [PerPromptBox]. */
+/** Counts the flows opened ([com.abrah.nightmare.HarnessViewModel.openWorkflow]), for [PerPromptBox] and a prompt box's Back. */
 internal object PromptFlow { var opened by mutableStateOf(0) }
 
 /** ⭐ Writes a character swap's prompt for a Prompt node's box; null in a build without the characters ([com.abrah.nightmare.vlm.SwapNames.here]). */

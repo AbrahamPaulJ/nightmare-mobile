@@ -3091,13 +3091,26 @@ internal fun NodeInspectorBody(
             // typed letter is in flight must not undo the letter.
             var proseFocused by remember(nodeId, w.name) { mutableStateOf(false) }
             val seenParam = remember(nodeId, w.name) { mutableStateOf(current) }
+            // ⭐ The dice wrote in this box: Back and Forward stand under it also while it is not being edited ([StepArrows]).
+            // ⚠ It and the history are this flow's: the page stays when another opens, and Back brought that one's words ([PromptFlow]).
+            val flow = PromptFlow.opened
+            var rolled by remember(nodeId, w.name, flow) { mutableStateOf(false) }
             if (isProse && current != seenParam.value) {
                 seenParam.value = current
-                if (current != seeded.value.text) seeded.value = boxText(current, typing = proseFocused)
+                if (current != seeded.value.text) {
+                    seeded.value = boxText(current, typing = proseFocused)
+                    rolled = false
+                }
             }
             val countSpot = remember(nodeId, w.name) { CountSpot() }
-            val history = remember(nodeId, w.name) { com.abrah.nightmare.PromptTags.History() }
-            var historyTick by remember(nodeId, w.name) { mutableStateOf(0) }
+            val history = remember(nodeId, w.name, flow) { com.abrah.nightmare.PromptTags.History() }
+            var historyTick by remember(nodeId, w.name, flow) { mutableStateOf(0) }
+            // ⭐ A rolled text from before this page was opened: Back brings the words from before the rolls ([com.abrah.nightmare.PromptPacks.undoOf]).
+            // ⚠ Asked at every drawing: after a start of the app what was rolled is read a moment later.
+            if (w.name == "prompt" && !rolled) com.abrah.nightmare.PromptPacks.undoOf(nodeId, current)?.let {
+                rolled = true
+                history.record(it, 0L, coalesce = false)
+            }
             if (wanted) {
                 LaunchedEffect(nodeId, w.name) { fieldFocus.requestFocus() }
             }
@@ -3109,7 +3122,8 @@ internal fun NodeInspectorBody(
                 // so Compose skips it, and a selection that moved writes no param: the text is the same.
                 val setParam = androidx.compose.runtime.rememberUpdatedState(onSetParam)
                 val locked = androidx.compose.runtime.rememberUpdatedState(why != null)
-                val typed = remember(nodeId, w) {
+                // ⚠ …and of this flow, whose history it writes to.
+                val typed = remember(nodeId, w, flow) {
                     { v: TextFieldValue ->
                         val before = seeded.value.text
                         seeded.value = v
@@ -3127,13 +3141,12 @@ internal fun NodeInspectorBody(
                 val place = remember(nodeId, w.name) {
                     Modifier.fillMaxWidth().focusRequester(fieldFocus).then(BoxCaret(seeded, isProse).modifier { proseFocused = it })
                 }
-                val rolledIn = nodeId.takeIf { w.name == "prompt" && why == null }
+                val arrows = rolled && w.name == "prompt" && why == null && historyTick >= 0 && (history.canUndo || history.canRedo)
                 val count = if (isProse) com.abrah.nightmare.PromptTokens.countBox(w.name, if (wanted) seeded.value.text else current, promptBudget, prefixFold?.text.orEmpty()) else null
                 val tight = if (why == null) countSpot.tooNarrow(w.name, count) else null
-                // ⭐ Small has no line under the box until it is typed in ([com.abrah.nightmare.ui.DefaultZoom]), but always the dice's Undo.
-                val noLine = isProse && !proseFocused && why == null && proseLines() < 3 && w.name != com.abrah.nightmare.npu.WanParts.PART_PROMPTS &&
-                    (rolledIn == null || com.abrah.nightmare.PromptPacks.undoOf(rolledIn, current) == null)
-                val countUnder = count.takeIf { !noLine && tight != null && lineUnder(w, promptHint, rolledIn, current, editing = proseFocused) }
+                // ⭐ Small has no line under the box until it is typed in ([com.abrah.nightmare.ui.DefaultZoom]), but always the arrows after a roll.
+                val noLine = isProse && !proseFocused && why == null && proseLines() < 3 && w.name != com.abrah.nightmare.npu.WanParts.PART_PROMPTS && !arrows
+                val countUnder = count.takeIf { !noLine && tight != null && lineUnder(w, promptHint, arrows, editing = proseFocused) }
                 StudioTextField(
                     value = seeded.value,
                     onValueChange = typed,
@@ -3141,11 +3154,13 @@ internal fun NodeInspectorBody(
                     enabled = why == null,
                     label = { if (countUnder != null) ProseLabel(w.name, why, null) else ProseLabel(w.name, why, count, tight) },
                     supportingText = if (noLine) null else ({
-                        val rollBack: (String) -> Unit = { text ->
-                            history.record(seeded.value.text, System.currentTimeMillis(), coalesce = false)
-                            historyTick++
-                            seeded.value = boxText(text, typing = proseFocused)
-                            onSetParam(nodeId, w.name, text)
+                        val jump: (String?) -> Unit = { text ->
+                            if (text != null) {
+                                historyTick++
+                                seeded.value = if (proseFocused) TextFieldValue(text, TextRange(com.abrah.nightmare.PromptTags.caretAfter(seeded.value.text, text)))
+                                else boxText(text, typing = false)
+                                onSetParam(nodeId, w.name, text)
+                            }
                         }
                         // ⭐⭐ The tag toolbar takes the hint's line while the box is
                         // being edited — attached to the box, above the keyboard.
@@ -3162,18 +3177,9 @@ internal fun NodeInspectorBody(
                                     onSetParam(nodeId, w.name, text)
                                 }
                             }
-                            val jump: (String?) -> Unit = { text ->
-                                if (text != null) {
-                                    historyTick++
-                                    seeded.value = TextFieldValue(text, TextRange(com.abrah.nightmare.PromptTags.caretAfter(seeded.value.text, text)))
-                                    onSetParam(nodeId, w.name, text)
-                                }
-                            }
                             // ⭐ Tag autocomplete ([com.abrah.nightmare.TagDictionary]), above the toolbar.
                             // ⚠ One Column: the slot is a Box, and two children would overlap.
                             Column {
-                            // ⚠ Here too: a tap on the dice leaves the box being edited, and the toolbar's Undo takes one roll back at a time.
-                            CountLine(countUnder) { RollUndo(rolledIn, current, onWrite = rollBack) {} }
                             // ⭐ Inside a `<lora:` tag the row offers LoRAs instead of tags (GitHub #19).
                             val openLora = com.abrah.nightmare.PromptLoras.openTagAt(seeded.value.text, seeded.value.selection.start)
                             if (openLora != null) {
@@ -3201,7 +3207,12 @@ internal fun NodeInspectorBody(
                             )
                             }
                         } else {
-                            CountLine(countUnder) { RollUndo(rolledIn, current, onWrite = rollBack) { ProseNote(w, why, promptHint) } }
+                            CountLine(countUnder) {
+                                if (arrows) StepArrows(
+                                    history.canUndo, history.canRedo,
+                                    onUndo = { jump(history.undo(seeded.value.text)) }, onRedo = { jump(history.redo(seeded.value.text)) },
+                                ) else ProseNote(w, why, promptHint)
+                            }
                         }
                     }),
                     singleLine = !isProse,
@@ -3376,6 +3387,7 @@ internal fun NodeInspectorBody(
                     )
                 }
                 if (rolls != null) RollToggle(rolls, nodeId, current) { text ->
+                    rolled = true
                     history.record(current, System.currentTimeMillis(), coalesce = false)
                     historyTick++
                     onSetParam(nodeId, name, text)
@@ -3583,11 +3595,10 @@ private fun proseLine(w: Widget, promptHint: Int?): String? {
     return if (own != null && own != R.string.hint_prompt_h3) stringResource(own) else if (own != null) null else w.localizedNote()
 }
 
-/** ⭐ Whether a line stands under the box anyway, for the count ([CountLine]). ⚠ [editing]: the toolbar has the note's place, and only the dice's Undo is a line. */
+/** ⭐ Whether a line stands under the box anyway, for the count ([CountLine]). ⚠ [editing]: the toolbar has the note's place, its own [arrows] too. */
 @Composable
-private fun lineUnder(w: Widget, promptHint: Int?, rolledIn: String?, current: String, editing: Boolean): Boolean =
-    w.name != com.abrah.nightmare.npu.WanParts.PART_PROMPTS &&
-        (rolledIn != null && com.abrah.nightmare.PromptPacks.undoOf(rolledIn, current) != null || !editing && proseLine(w, promptHint) != null)
+private fun lineUnder(w: Widget, promptHint: Int?, arrows: Boolean, editing: Boolean): Boolean =
+    w.name != com.abrah.nightmare.npu.WanParts.PART_PROMPTS && !editing && (arrows || proseLine(w, promptHint) != null)
 
 /** ⭐ A text box's (i), first in the row on its border: MiniMax H3's sections on a prompt that feeds it, else the box's own text. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)

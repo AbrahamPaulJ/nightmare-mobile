@@ -29,8 +29,8 @@ class PromptListStore(
     private val app: Application,
     private val scope: CoroutineScope,
     private val onLanded: (PromptPacks.Pack) -> Unit,
-    /** Null: cancelled by the person. */
-    private val onFailed: (family: String, why: Throwable?) -> Unit,
+    /** [why] null: cancelled by the person. [quiet]: nobody had asked for it ([fetchQuietly]). */
+    private val onFailed: (family: String, why: Throwable?, quiet: Boolean) -> Unit,
 ) {
     private var known by mutableStateOf(emptyList<PromptLists.Listed>())
     private var working by mutableStateOf<Pair<String, ModelInstaller.Progress>?>(null)
@@ -68,9 +68,36 @@ class PromptListStore(
         }
     }
 
+    /** The download under way was asked for by nobody. */
+    private var quiet = false
+
+    /** ⚠ Once per start of the app where it fails: a phone without a network must not try at every opening. */
+    private val tried = mutableSetOf<String>()
+
+    /**
+     * ⭐ [family]'s list without a tap and without a word: with a download of its model ([again]), or when its flow opens and no list is here.
+     * ⚠ Not one the person deleted ([PromptPacks.leftOut]), and none that is here is replaced: a newer one is their Update.
+     */
+    fun fetchQuietly(family: String, again: Boolean = false) {
+        if (working != null || !again && family in tried) return
+        scope.launch {
+            val wanted = withContext(Dispatchers.IO) { PromptPacks.ensureLoaded(app); family !in PromptPacks.packs.orEmpty() && !PromptPacks.leftOut(app, family) }
+            if (!wanted || working != null) return@launch
+            tried += family
+            start(family, quietly = true)
+        }
+    }
+
     /** False: another model's list is coming just now. */
     fun install(family: String): Boolean {
-        working?.let { return it.first == family }
+        PromptPacks.setLeftOut(app, family, false)
+        working?.let { if (it.first == family) quiet = false; return it.first == family }
+        start(family, quietly = false)
+        return true
+    }
+
+    private fun start(family: String, quietly: Boolean) {
+        quiet = quietly
         cancelled = false
         working = family to ModelInstaller.Progress("connecting", 0, 0)
         scope.launch {
@@ -83,16 +110,15 @@ class PromptListStore(
             known = withContext(Dispatchers.IO) { PromptLists.known(app) }
             working = null
             got.onSuccess { PromptPacks.put(family, it); onLanded(it) }.onFailure { e ->
-                if (e !is ModelInstaller.Cancelled) ErrorReport.record(e)
-                onFailed(family, e.takeIf { it !is ModelInstaller.Cancelled })
+                onFailed(family, e.takeIf { it !is ModelInstaller.Cancelled }, quiet)
             }
         }
-        return true
     }
 
     fun cancel() { cancelled = true }
 
     fun delete(family: String) {
+        PromptPacks.setLeftOut(app, family, true)
         PromptPacks.put(family, null)
         scope.launch(Dispatchers.IO) { PromptLists.delete(app, family) }
     }

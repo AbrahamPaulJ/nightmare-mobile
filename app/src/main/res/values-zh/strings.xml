@@ -215,6 +215,7 @@
     <string name="enhance_action">优化提示词</string>
     <string name="enhance_undo">撤销优化</string>
     <string name="roll_action">随机提示词</string>
+    <string name="roll_replaces">这会替换框中的提示词。</string>
     <string name="prompt_lists_title">随机提示词</string>
     <string name="prompt_list_size">%1$d 条提示词，%2$s</string>
     <string name="prompt_list_of">%1$s 的随机提示词</string>
@@ -1386,9 +1387,9 @@
     <string name="agent_note">代理是使用你自己密钥的 AI 模型。它会查看已安装的内容、选择流程、编写提示词并在这里运行。你的消息和它的工具返回的结果会发送给你选择的服务商；图片都留在手机上。它查找 LoRA 或检查点的设置时，搜索词会发送到 CivitAI 或 Hugging Face。</string>
     <string name="agent_note_short">消息会发送给服务商；图片留在手机上。</string>
     <string name="agent_provider">服务商</string>
-    <string name="agent_provider_phone">在这台手机上（实验性）</string>
+    <string name="agent_provider_phone">Qwen3.5 4B（在这台手机上）</string>
     <string name="chat_model_label">本机对话（Qwen3.5 4B）</string>
-    <string name="chat_model_about">在这台手机上离线回答对话，无需密钥：在 ⚙（对话设置）中选择“在这台手机上”。实验性功能。Qwen3.5 4B（Apache 2.0），在 NPU 上运行。</string>
+    <string name="chat_model_about">在这台手机上离线回答对话，无需密钥：在 ⚙（对话设置）中选择“Qwen3.5 4B（在这台手机上）”。实验性功能。Qwen3.5 4B（Apache 2.0），在 NPU 上运行。</string>
     <string name="chat_needs_title">在本机对话需要下载模型</string>
     <string name="chat_needs_body">%1$s 在这台手机上离线回答。要下载吗（%2$s）？</string>
     <string name="chat_engine_title">在本机对话需要下载引擎</string>

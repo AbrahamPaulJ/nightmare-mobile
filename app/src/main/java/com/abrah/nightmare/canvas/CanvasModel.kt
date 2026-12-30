@@ -56,6 +56,9 @@ data class Workflow(
      */
     val proseLines: Map<String, Int> = emptyMap(),
 ) {
+    /** ⭐ Whether the nodes lie, and are as large, as in [other]: only the person's hand changes that on an open flow. */
+    fun laidOutAs(other: Workflow): Boolean = positions == other.positions && sizes == other.sizes && proseLines == other.proseLines
+
     fun moved(id: String, to: Pt) = copy(positions = positions + (id to to))
 
     /**

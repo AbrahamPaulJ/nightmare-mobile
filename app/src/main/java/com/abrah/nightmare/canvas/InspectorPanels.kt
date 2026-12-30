@@ -747,8 +747,18 @@ internal fun PromptToolbar(
         B(androidx.compose.material.icons.Icons.Filled.Close, R.string.tag_delete, onClick = onDelete)
         B(androidx.compose.material.icons.Icons.Filled.Add, R.string.tag_add, onClick = onAdd)
         Spacer(Modifier.width(12.dp))
-        B(com.abrah.nightmare.ui.UndoIcon, R.string.tag_undo, enabled = canUndo, onClick = onUndo)
-        B(com.abrah.nightmare.ui.RedoIcon, R.string.tag_redo, enabled = canRedo, onClick = onRedo)
+        StepArrows(canUndo, canRedo, onUndo, onRedo)
+    }
+}
+
+/** ⭐ Back and Forward through what a prompt box held: the end of [PromptToolbar], and alone under a box the dice wrote in while it is not being edited. */
+@Composable
+internal fun StepArrows(canUndo: Boolean, canRedo: Boolean, onUndo: () -> Unit, onRedo: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    HintIconButton(onClick = onUndo, hint = stringResource(R.string.tag_undo), enabled = canUndo, modifier = Modifier.size(32.dp)) {
+        Icon(com.abrah.nightmare.ui.UndoIcon, contentDescription = null, modifier = Modifier.size(20.dp))
+    }
+    HintIconButton(onClick = onRedo, hint = stringResource(R.string.tag_redo), enabled = canRedo, modifier = Modifier.size(32.dp)) {
+        Icon(com.abrah.nightmare.ui.RedoIcon, contentDescription = null, modifier = Modifier.size(20.dp))
     }
 }
 

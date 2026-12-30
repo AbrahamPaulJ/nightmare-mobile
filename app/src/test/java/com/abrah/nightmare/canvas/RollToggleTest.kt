@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -39,7 +40,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** ⭐ The dice on the prompt box (Abraham, 2026-12-30): each tap replaces the text, Undo under the box brings back his own. */
+/** ⭐ The dice on the prompt box (Abraham, 2026-12-30): each tap replaces the text, Back under the box takes one roll back at a time. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h500dp-xhdpi")
@@ -58,6 +59,8 @@ class RollToggleTest {
     private val prompt get() = params.getValue("prompt")
 
     @Before
+    fun up() { clean(); PromptPacks.told(ctx) }
+
     @After
     fun clean() {
         PromptPacks.forget()
@@ -65,8 +68,12 @@ class RollToggleTest {
     }
 
     private fun dice() = rule.onNodeWithContentDescription(ctx.getString(R.string.roll_action))
-    private fun undo() = rule.onNodeWithText(ctx.getString(R.string.tag_undo))
-    private fun noUndo() = rule.onAllNodesWithText(ctx.getString(R.string.tag_undo)).assertCountEquals(0)
+    private fun arrow(id: Int) = rule.onNodeWithContentDescription(ctx.getString(id))
+    private fun back(): String { arrow(R.string.tag_undo).performClick(); rule.waitForIdle(); return prompt }
+    private fun forward(): String { arrow(R.string.tag_redo).performClick(); rule.waitForIdle(); return prompt }
+    /** ⚠ At most one pair, whatever stands under the box. */
+    private fun arrows(count: Int) = rule.onAllNodesWithContentDescription(ctx.getString(R.string.tag_undo)).assertCountEquals(count)
+    private fun type(old: String, new: String) { rule.onNode(hasSetTextAction() and hasText(old)).performTextReplacement(new); rule.waitForIdle() }
     private fun roll(): String { dice().performClick(); rule.waitForIdle(); return prompt }
 
     /** ⚠ With all the row can hold: a page without Describe and Enhance is two icons shorter than the real one. */
@@ -84,29 +91,34 @@ class RollToggleTest {
     }
 
     @Test
-    fun aTapReplacesAndUndoBringsHisOwnWordsBack() {
+    fun aTapReplacesAndBackTakesOneRollBackAtATime() {
         page()
-        noUndo()
+        arrows(0)
         val first = roll()
         val second = roll()
         assertEquals(setOf(one, two), setOf(first, second))
         assertEquals("nothing but the prompt changes", "blurry", params["negative"])
-        undo().performClick()
-        rule.waitForIdle()
-        assertEquals("my own words", prompt)
-        noUndo()
+        arrows(1)
+        arrow(R.string.tag_redo).assertIsNotEnabled()
+        assertEquals(first, back())
+        assertEquals("my own words", back())
+        arrow(R.string.tag_undo).assertIsNotEnabled()
         rule.onNode(hasSetTextAction() and hasText("my own words")).assertExists()
+        assertEquals(first, forward())
+        assertEquals(second, forward())
     }
 
     @Test
-    fun undoOutlivesTheClosedPageAndEndsWithAnEdit() {
+    fun backOutlivesTheClosedPage() {
         page()
+        roll()
         val rolled = roll()
         shown = false; rule.waitForIdle(); shown = true; rule.waitForIdle()
-        undo().assertExists()
-        rule.onNode(hasSetTextAction() and hasText(rolled)).performTextReplacement("$rolled, at night")
-        rule.waitForIdle()
-        noUndo()
+        arrows(1)
+        assertEquals("the words from before the rolls", "my own words", back())
+        assertEquals(rolled, forward())
+        type(rolled, "$rolled, at night")
+        arrows(1)
         // ⚠ …and his edit is what the next roll keeps.
         assertEquals("$rolled, at night", prompt)
         roll()
@@ -115,30 +127,95 @@ class RollToggleTest {
 
     /** ⭐ The usual case: type, then tap the dice. The box is still being edited, and one tap brings his words back from any number of rolls. */
     @Test
-    fun undoIsThereWhileTheBoxIsEdited() {
+    fun whileTheBoxIsEditedItsToolbarHasTheArrows() {
         page()
-        rule.onNode(hasSetTextAction() and hasText("my own words")).performTextReplacement("words I just typed")
-        rule.waitForIdle()
+        type("my own words", "words I just typed")
         rule.onNodeWithContentDescription(ctx.getString(R.string.tag_heavier)).assertExists()
-        roll(); roll(); rollToTwo()
+        roll(); rollToTwo()
+        arrows(1)
         rule.onNodeWithContentDescription(ctx.getString(R.string.tag_heavier)).assertExists()
         rule.onRoot().captureRoboImage(goldenPath(this, "inspector-prompt-dice-editing"))
-        undo().performClick()
+        var steps = 0
+        while (back() != "words I just typed") assertTrue("Back never comes to his words", ++steps < 5)
+    }
+
+    /** ⚠ The page stays when another flow opens, its prompt node under the same name: Back ends at that flow's own first words. */
+    @Test
+    fun backNeverBringsAnotherFlowsWords() {
+        page()
+        roll(); roll()
+        rule.runOnIdle { PromptFlow.opened++; params = params + ("prompt" to "another flow's prompt") }
         rule.waitForIdle()
-        assertEquals("words I just typed", prompt)
-        noUndo()
+        arrows(0)
+        roll()
+        assertEquals("another flow's prompt", back())
+        arrow(R.string.tag_undo).assertIsNotEnabled()
+    }
+
+    /** ⚠ …and what is typed after it opened goes into its history, not into the one before. */
+    @Test
+    fun typedInTheNextFlowIsThatFlowsWayBack() {
+        page()
+        roll()
+        rule.runOnIdle { PromptFlow.opened++; params = params + ("prompt" to "another flow's prompt") }
+        rule.waitForIdle()
+        type("another flow's prompt", "typed here")
+        roll()
+        assertEquals("typed here", back())
+        assertEquals("another flow's prompt", back())
+        arrow(R.string.tag_undo).assertIsNotEnabled()
+    }
+
+    /** ⭐ Another model on the same flow writes its own prompt: that is no other flow, and Back still knows the words from before. */
+    @Test
+    fun anotherModelOnTheFlowKeepsTheWayBack() {
+        page()
+        roll()
+        params = params + ("prompt" to "the other model's own prompt"); rule.waitForIdle()
+        roll()
+        assertEquals("the other model's own prompt", back())
+        assertEquals("my own words", back())
+    }
+
+    /** ⚠ Written from outside, as the random prompt an untouched flow opens with: no roll here to go back from. */
+    @Test
+    fun aPromptFromOutsideHasNoArrows() {
+        page()
+        roll()
+        arrows(1)
+        params = params + ("prompt" to "another flow's prompt"); rule.waitForIdle()
+        arrows(0)
+    }
+
+    /** ⭐ Said once per phone, and not over an empty box; Cancel leaves the prompt and says it again the next time. */
+    @Test
+    fun theFirstTapSaysThatItReplaces() {
+        ctx.getSharedPreferences("prompt_packs", 0).edit().clear().commit()
+        val says = ctx.getString(R.string.roll_replaces)
+        params = params + ("prompt" to "")
+        page()
+        roll()
+        rule.onAllNodesWithText(says).assertCountEquals(0)
+        params = params + ("prompt" to "my own words"); rule.waitForIdle()
+        assertEquals("my own words", roll())
+        rule.onNodeWithText(says).assertExists()
+        rule.onNodeWithText(ctx.getString(R.string.cancel)).performClick(); rule.waitForIdle()
+        assertEquals("my own words", roll())
+        rule.onNodeWithText(ctx.getString(R.string.tag_replace)).performClick(); rule.waitForIdle()
+        val first = prompt
+        assertTrue(first, first in setOf(one, two))
+        assertTrue(roll() != first)
+        rule.onAllNodesWithText(says).assertCountEquals(0)
     }
 
     /** ⚠ A photo wired in since, or another model: the dice goes, the rolled text stays, and so does the way back. */
     @Test
-    fun undoStaysWhenTheDiceGoes() {
+    fun backStaysWhenTheDiceGoes() {
         page()
         roll()
         hasDice = false; rule.waitForIdle()
         rule.onAllNodesWithContentDescription(ctx.getString(R.string.roll_action)).assertCountEquals(0)
-        undo().performClick()
-        rule.waitForIdle()
-        assertEquals("my own words", prompt)
+        assertEquals("my own words", back())
     }
 
     /** ⭐ No list for this model yet: the dice asks for it and changes nothing; the first prompt goes into the box as it is by then. */
@@ -152,14 +229,12 @@ class RollToggleTest {
         roll()
         assertEquals(listOf("prompt" to "moss"), asked)
         assertEquals("my own words", prompt)
-        noUndo()
+        arrows(0)
         PromptPacks.note(ctx, "prompt", "my own words", one)
         rule.runOnIdle { land(one) }
         rule.waitForIdle()
         assertEquals(one, prompt)
-        undo().performClick()
-        rule.waitForIdle()
-        assertEquals("my own words", prompt)
+        assertEquals("my own words", back())
     }
 
     @Test
@@ -211,14 +286,17 @@ class RollToggleTest {
     }
 
     /** ⭐ No room for the count: it is whole, once, on the right of [line] under the box, and the name stays free of the icons. */
-    private fun under(line: String) {
+    private fun under(line: String) = under(at(line), line)
+
+    private fun underArrows() = under(arrow(R.string.tag_undo).fetchSemanticsNode().boundsInRoot, "the arrows")
+
+    private fun under(beside: androidx.compose.ui.geometry.Rect, what: String) {
         rule.onAllNodesWithText("  128/512", useUnmergedTree = true).assertCountEquals(0)
         val count = at("128/512")
-        val beside = at(line)
         val name = at(ctx.getString(R.string.knob_prompt))
         assertTrue("$name runs into ${row()}", name.right <= row().left)
         assertTrue("$count is under the icons ${row()}", count.top >= row().bottom)
-        assertTrue("$count beside $beside", count.left >= beside.right && count.center.y in beside.top - 8f..beside.bottom + 8f)
+        assertTrue("$count beside $what, $beside", count.left >= beside.right && count.center.y in beside.top - 8f..beside.bottom + 8f)
     }
 
     @Test fun own() { page(); shoot("inspector-prompt-dice-own", "my own prompt: a cat on grass") }
@@ -259,15 +337,15 @@ class RollToggleTest {
     /** ⭐ Wherever it stands: once, and not under the icons. */
     private fun whole() {
         val above = rule.onAllNodesWithText("  128/512", useUnmergedTree = true).fetchSemanticsNodes()
-        if (above.isEmpty()) under(ctx.getString(R.string.tag_undo)) else apart()
+        if (above.isEmpty()) underArrows() else apart()
     }
 
     @Test @Config(qualifiers = "w320dp-h500dp-xhdpi")
     fun moss320() { page(); shoot("inspector-prompt-dice-w320-moss") }
 
     @Test @Config(qualifiers = "w320dp-h500dp-xhdpi")
-    fun anima320() { counted(one, two); page("anima", budget = PromptTokens.Budget.ANIMA); shoot("inspector-prompt-dice-w320-anima"); under(ctx.getString(R.string.tag_undo)) }
+    fun anima320() { counted(one, two); page("anima", budget = PromptTokens.Budget.ANIMA); shoot("inspector-prompt-dice-w320-anima"); underArrows() }
 
     @Test @Config(qualifiers = "ru-w320dp-h500dp-xhdpi")
-    fun russian320() { counted(one, two); page("anima", budget = PromptTokens.Budget.ANIMA); shoot("inspector-prompt-dice-w320-ru"); under(ctx.getString(R.string.tag_undo)) }
+    fun russian320() { counted(one, two); page("anima", budget = PromptTokens.Budget.ANIMA); shoot("inspector-prompt-dice-w320-ru"); underArrows() }
 }
