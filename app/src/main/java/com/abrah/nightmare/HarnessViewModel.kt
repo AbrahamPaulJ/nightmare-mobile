@@ -1991,7 +1991,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         say("starting the queued download: ${spec.label}")
-        installModel(spec)
+        installModel(spec, queued = true)
     }
 
     /**
@@ -2655,7 +2655,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         pendingLicence = null
     }
 
-    fun installModel(spec: ModelSpec) {
+    fun installModel(spec: ModelSpec) = installModel(spec, queued = false)
+
+    /**
+     * [queued]: begun by the queue, not by a tap. ⚠ What failed before it stays on screen then: it took the reason away, and
+     * with the connection gone only the last one's was left.
+     */
+    private fun installModel(spec: ModelSpec, queued: Boolean) {
         // ⭐⭐ A model with terms the person must accept (MiniMax H3's territories) asks first, here, where every
         // download the screen starts passes: the Models tab, the queue, a flow's missing-model offer.
         if (spec.licence != null && !Prefs.licenceAccepted(getApplication(), spec.id)) {
@@ -2672,13 +2678,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         installing = spec.id
         cancelInstall = false
-        modelError = null
+        if (!queued) modelError = null
+        // ⚠ What stands there NOW: one they closed meanwhile does not come back.
+        fun failed(why: String) { modelError = listOfNotNull(modelError.takeIf { queued }, why).joinToString("\n") }
         // ⚠ The build the DEVICE can take, and null means it can take none --
         // refused up front rather than after 3.5 GB.
         // ⭐ An incomplete import: only the parts it lost ([CustomModels.repair]), no build of ours.
         val build = spec.buildFor(DeviceProbe.caps())
         if (build == null && !spec.isCustom) {
-            modelError = if (!DeviceProbe.caps().qualcomm)
+            failed(if (!DeviceProbe.caps().qualcomm)
                 text(R.string.models_no_snapdragon, spec.label, DeviceProbe.caps().soc.ifEmpty { text(R.string.flow_this_chip) })
             else if (spec.noEngineFor(DeviceProbe.caps()))
                 text(R.string.models_no_engine_arch, spec.label, DeviceProbe.caps().arch)
@@ -2697,7 +2705,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             else text(
                 R.string.models_needs_arch,
                 spec.label, spec.builds.minOf { it.minArch }, DeviceProbe.caps().arch,
-            )
+            ))
             installing = null
             return
         }
@@ -2742,9 +2750,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = whyFailed(e)
-                    downloadFailed(spec.label, modelError!!)
-                    say("install failed. $modelError", bad = true)
+                    val why = whyFailed(e)
+                    // ⚠ With its name where others wait or failed too: "no space" beside the next one's bar is nobody's.
+                    failed(if (queued || downloadQueue.isNotEmpty()) text(R.string.model_download_failed, spec.label, why) else why)
+                    downloadFailed(spec.label, why)
+                    say("install failed. $why", bad = true)
                 }
             } finally {
                 viewModelScope.launch {

@@ -1,0 +1,53 @@
+package com.abrah.nightmare
+
+import android.app.Notification
+import android.app.NotificationManager
+import androidx.lifecycle.viewModelScope
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/** ⭐ Two models queued and no room for either: the first one's reason is still there when the second has begun. */
+@RunWith(RobolectricTestRunner::class)
+class QueuedFailureStaysTest {
+    private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val vm = HarnessViewModel(app)
+    private val nm = app.getSystemService(NotificationManager::class.java)
+    private val a = ModelCatalog.byId("absolutereality")!!
+    private val b = ModelCatalog.all.first { it.id != a.id && it.licence == null && it.buildFor(DeviceProbe.caps()) != null && !it.isCustom }
+
+    @After
+    fun stop() { DownloadNotice.clear(app); nm.cancelAll(); vm.viewModelScope.cancel() }
+
+    private fun rows() = nm.activeNotifications.filter { it.id == DownloadNotice.FAILED_ID }
+
+    @Test
+    fun theFirstReasonStaysOnModelsAndInTheShade() {
+        // ⚠ Robolectric's phone has 0 bytes free: every download is refused for room, with no network asked.
+        vm.installModel(a)
+        vm.installModel(b)
+        assertEquals("control: the second waits", listOf(b.id), vm.downloadQueue)
+        val until = System.currentTimeMillis() + 20_000
+        while ((vm.installing != null || vm.downloadQueue.isNotEmpty() || rows().size < 2) && System.currentTimeMillis() < until) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        val said = vm.modelError.orEmpty()
+        assertTrue(said, a.label in said && b.label in said)
+        assertEquals(setOf(a.label, b.label), rows().map { it.notification.extras.getString(Notification.EXTRA_TITLE) }.toSet())
+        // ⭐ A tap of the person's own starts clean, and a model tried again takes its old row away.
+        vm.installing = "pose-tool"
+        vm.dismissModelError()
+        assertNull(vm.modelError)
+        DownloadNotice.progress(app, a.label, "starting", null)
+        assertEquals(listOf(b.label), rows().map { it.tag })
+        vm.installing = null
+    }
+}
