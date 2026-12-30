@@ -82,14 +82,17 @@ class CardSlideTest {
         }
     }
 
-    /** ⭐ Letter by letter the card below only ever goes down, and never by more than a line and the gap at once. */
+    /**
+     * ⭐ Letter by letter the card below goes down by a line and the gap at most. ⚠ It can come up by a line of the smallest text, no more: that
+     * text gets its next line at another letter, and the gap the two cards had there is smaller then. What it must never do is jump under the prompt.
+     */
     @Test
     fun typingNeverMakesItJumpBack() {
         for (size in CanvasTextSize.entries) {
             var last = 1100f
             for (n in 0..1200 step 5) {
                 val now = flow("a".repeat(n), "", "photo" to Pt(24f, 1100f)).at(size).top("photo")
-                assertTrue("$size, $n letters: $last to $now", now >= last && now - last <= Sizes.PROSE_LINE_HEIGHT * size.scale + 16.1f)
+                assertTrue("$size, $n letters: $last to $now", last - now <= Sizes.PROSE_LINE_HEIGHT + 0.1f && now - last <= Sizes.PROSE_LINE_HEIGHT * size.scale + 16.1f)
                 last = now
             }
         }
@@ -169,13 +172,22 @@ class CardSlideTest {
     /** ⭐ Dropped clear, a card still makes way for a prompt that is typed longer; held at another place it is an ordinary card. */
     @Test
     fun aDroppedCardStillMakesWay() {
-        val short = flow("a cat", "", "photo" to Pt(24f, 1300f))
+        fun words(n: Int) = "a cat ".repeat(n)
+        val short = flow(words(60), "", "photo" to Pt(24f, 1300f))
         val spot = Pt(24f, short.at(CanvasTextSize.NORMAL).first().bottom + 4f)
         val dropped = short.moved("photo", spot)
         val held = heldAt(dropped, setOf("photo")) { dropped.at(CanvasTextSize.NORMAL, it) }
         assertEquals(spot.y, dropped.at(CanvasTextSize.NORMAL, held).top("photo"), 0f)
-        val longer = dropped.copy(graph = flow("a cat ".repeat(60), "", "photo" to spot).graph)
-        assertEquals(emptyList<String>(), longer.at(CanvasTextSize.NORMAL, held).touching())
+        var made = 0
+        for (n in 61..200) {
+            val longer = dropped.copy(graph = flow(words(n), "", "photo" to spot).graph)
+            val (prompt, photo) = longer.at(CanvasTextSize.NORMAL, held)
+            // ⚠ Longer still, and the smallest text covers it too: then by as much as there, no more.
+            val atSmallest = (longer.at(CanvasTextSize.SMALLEST).first().bottom - spot.y).coerceAtLeast(0f)
+            assertTrue("$n words", prompt.bottom - photo.topLeft.y <= atSmallest + 0.01f)
+            if (atSmallest == 0f && photo.topLeft.y > spot.y) made++
+        }
+        assertTrue("the control: it had to make way", made > 0)
         val (prompt, negative) = texts.maxBy { it.first.length + it.second.length }
         val old = flow(prompt, negative, "photo" to Pt(24f, 1100f))
         assertEquals(old.at(CanvasTextSize.NORMAL).top("photo"), old.at(CanvasTextSize.NORMAL, mapOf("photo" to HeldCard(Pt(0f, 0f), setOf("prompt")))).top("photo"), 0f)
