@@ -256,3 +256,4 @@ backend-patches/dit/310b-kandinsky-imagesr.patch
 backend-patches/dit/311-hmx-queue-drain.ggml.patch
 backend-patches/dit/312-anima-lllite.sdcpp.patch
 backend-patches/dit/312b-anima-lllite-abi114.patch
+backend-patches/dit/316-ideogram-46.sdcpp.patch
