@@ -230,4 +230,16 @@ class ResultCopiesTest {
         assertEquals("5" to true, lock("5").let { it.value to it.locked })
         assertEquals("5" to true, lock(null).let { it.value to it.locked })
     }
+
+    /** ⚠ The model selected when a picture was imported, or enlarged by an older version, never drew it. */
+    @Test
+    fun ultraFixDoesNotTakeAModelThatOnlyWasSelected() {
+        val (a, b) = ModelCatalog.all.filter { it.family == Family.SDXL }.distinctBy { it.label }.take(2)
+        fun imported(name: String?) = store.keep(bitmap(), null, flow("model" to a.id), NODE_TYPES, "9", name, "a cat")
+        assertEquals("a name nobody has here", null, vm.modelBehind(imported("otherMix")))
+        assertEquals(b.id, vm.modelBehind(imported(b.label))?.id)
+        val little = Workflow(MediaOutputNode.upscaleGraph("/x.png", "sharp", 2), emptyMap())
+        assertEquals("an enlarged copy of an older version", null, vm.modelBehind(store.keep(bitmap(), "img_oldbig", little, NODE_TYPES, null, a.label, null)))
+        assertEquals(a.id, vm.modelBehind(store.keep(bitmap(), "img_newbig", little, NODE_TYPES, "3", a.label, "a cat"))?.id)
+    }
 }

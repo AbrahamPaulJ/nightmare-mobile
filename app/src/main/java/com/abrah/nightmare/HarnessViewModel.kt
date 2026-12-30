@@ -3293,9 +3293,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ The model that drew [r]: its sampler's in the stored flow, else the one of the name kept with it. ⚠ [Result.model] is a LABEL, no id. */
     internal fun modelBehind(r: com.abrah.nightmare.canvas.Result): ModelSpec? {
+        fun named(label: String?) = label?.let { name -> ModelCatalog.all.firstOrNull { it.label == name } }
+        // ⚠ An imported picture: its flow names the model selected at the import.
+        com.abrah.nightmare.canvas.ResultNotes.madeWith(r)?.let { return named(it) }
         val g = results.flow(r.id)?.workflow?.graph
         val sampler = g?.let { (topoSort(it) as? Order.Ok)?.nodes ?: it.nodes }?.lastOrNull { isSampler(it.type) }
-        return sampler?.params?.get("model")?.let { ModelCatalog.byId(it) } ?: r.model?.let { name -> ModelCatalog.all.firstOrNull { it.label == name } }
+        return sampler?.params?.get("model")?.let { ModelCatalog.byId(it) } 
+            // ⚠ Only with a seed: a picture enlarged up to 1.6.493 has none, and the name of the model selected then.
+            ?: r.model.takeIf { r.seed != null }.let(::named)
     }
 
     /**
