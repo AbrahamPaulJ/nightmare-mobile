@@ -93,6 +93,28 @@ class DetailerTest {
         assertEquals(832f / 1216f, p[2].toFloat() / p[3], 0.01f)
     }
 
+    /** ⚠ Detection settings said "1 will be fixed" of a close-up the run then left alone: both ask one question, with one patch size. */
+    @Test
+    fun theSheetPromisesOnlyWhatTheRunRedraws() {
+        val small = YoloDecode.Box(100f, 100f, 200f, 220f, 1f)
+        val close = YoloDecode.Box(400f, 200f, 800f, 700f, 1f)
+        val chosen = Detailer.chosen(listOf(small, close), 1024, 1024)
+        assertEquals(2, chosen.size)
+        assertEquals(listOf(small), Detailer.redrawn(chosen, 1024, 1024, 1024, 1024, Detailer.GROW))
+        // More padding, and one that was just redrawn is large enough.
+        val edge = YoloDecode.Box(300f, 300f, 700f, 700f, 1f)
+        assertEquals(listOf(edge), Detailer.redrawn(listOf(edge), 1024, 1024, 1024, 1024, 0f))
+        assertEquals(emptyList<YoloDecode.Box>(), Detailer.redrawn(listOf(edge), 1024, 1024, 1024, 1024, 0.4f))
+        val z = NODE_TYPES.values.filterIsInstance<SdSampler>().first { it.family == Family.ZIMAGE && !it.inpaint }
+        val (w, h) = z.detailPatch(Node("n", z.name))
+        assertEquals("a DiT's patch is a square no larger than its cap", w, h)
+        assertTrue(w <= SdSampler.DETAIL_DIT_EDGE)
+        val run = java.io.File("src/main/java/com/abrah/nightmare/Fused.kt").readText()
+        assertTrue("the run's size is the sheet's", "val (pw, ph) = detailPatch(spec)" in run)
+        val sheet = java.io.File("src/main/java/com/abrah/nightmare/canvas/DetectSheet.kt").readText()
+        assertTrue("and the sheet asks", "Detailer.redrawn(chosen" in sheet)
+    }
+
     @Test
     fun aGrownBoxStaysOnThePicture() {
         assertArrayEquals(intArrayOf(88, 88, 212, 212), Detailer.grown(YoloDecode.Box(100f, 100f, 200f, 200f, 1f), 1024, 1024))

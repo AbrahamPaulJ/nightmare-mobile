@@ -1129,7 +1129,7 @@
     <string name="detect_looking">찾는 중…</string>
     <string name="detect_render_first">한 번 렌더하면 검출기가 내 그림에서 무엇을 찾는지 볼 수 있습니다.</string>
     <string name="detect_no_detector">얼굴·손 검출기가 설치되어 있지 않습니다: 모델, 도구에서 다운로드하세요.</string>
-    <string name="detect_legend">실선: 보정되며, 다시 그릴 여백을 준 타원을 포함합니다. 점선: 찾았지만 건너뜀(신뢰도 미만, 너무 작음, 또는 가장 큰 4개를 넘음). 음영 고리는 부드러운 가장자리입니다.</string>
+    <string name="detect_legend">실선: 보정되며, 다시 그릴 여백을 준 타원을 포함합니다. 점선: 찾았지만 건너뜀(신뢰도 미만, 너무 작음, 이미 충분히 큼, 또는 가장 큰 4개를 넘음). 음영 고리는 부드러운 가장자리입니다.</string>
     <string name="detect_reset">기본값으로 초기화</string>
     <string name="knob_detect_conf">신뢰도</string>
     <string name="knob_detect_pad">여백</string>

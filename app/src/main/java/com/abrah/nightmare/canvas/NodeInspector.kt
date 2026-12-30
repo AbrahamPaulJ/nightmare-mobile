@@ -2646,6 +2646,7 @@ internal fun NodeInspectorBody(
                     node.params, preview,
                     onSetParam = { name, v -> onSetParam(nodeId, name, v) },
                     onSetParams = { onSetParams(nodeId, it) },
+                    patch = (type as? com.abrah.nightmare.SdSampler)?.detailPatch(node),
                 )
             }
             if (w.name == "prompt") PromptPrefixField(prefixFold)

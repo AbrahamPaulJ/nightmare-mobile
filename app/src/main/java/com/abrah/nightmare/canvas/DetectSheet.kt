@@ -70,6 +70,8 @@ internal fun DetectSettingsRow(
     onSetParam: (name: String, value: String) -> Unit,
     /** ⭐ Several at once, ONE revision: Reset ([com.abrah.nightmare.canvas.CanvasState.setParams]). */
     onSetParams: (Map<String, String>) -> Unit,
+    /** The size this node redraws a part at: one that is large already is left alone ([Detailer.redrawn]). */
+    patch: Pair<Int, Int>? = null,
 ) {
     var open by rememberSaveable { mutableStateOf<Int?>(null) }
     Row(
@@ -88,7 +90,7 @@ internal fun DetectSettingsRow(
     com.abrah.nightmare.ui.PullDownSheet(onDismiss = { open = null }) {
         Box(Modifier.fillMaxWidth().height(dialogH * 0.92f)) {
             InpaintPopupBody(tab, labels, onTab = { open = it }) {
-                DetectPanel(parts[tab], params, picture, onSetParam, onSetParams)
+                DetectPanel(parts[tab], params, picture, onSetParam, onSetParams, patch)
             }
         }
     }
@@ -102,6 +104,7 @@ private fun DetectPanel(
     picture: ImageBitmap?,
     onSetParam: (String, String) -> Unit,
     onSetParams: (Map<String, String>) -> Unit,
+    patch: Pair<Int, Int>?,
 ) {
     val context = LocalContext.current
     val set = Detailer.settings(params, part)
@@ -123,7 +126,9 @@ private fun DetectPanel(
         Note(stringResource(R.string.detect_no_detector))
     } else {
         val boxes = found.orEmpty()
-        val kept = Detailer.chosen(boxes.filter { it.score >= set.conf }, picture.width, picture.height)
+        val chosen = Detailer.chosen(boxes.filter { it.score >= set.conf }, picture.width, picture.height)
+        val kept = if (patch == null) chosen
+            else Detailer.redrawn(chosen, picture.width, picture.height, patch.first, patch.second, set.pad)
         DetectPicture(picture, boxes, kept, set)
         com.abrah.nightmare.ui.NameWithInfo(
             if (found == null) stringResource(R.string.detect_looking)

@@ -1563,6 +1563,15 @@ class SdSampler(
     private val offersDetail: Boolean
         get() = !inpaint && family !in setOf(Family.WAN, Family.IDEOGRAM, Family.FLUX3, Family.FLUX1, Family.FIBO2, Family.H3IMAGE)
 
+    /** The size a face or hand is redrawn at ([detail]). */
+    private fun detailPatch(spec: ModelSpec): Pair<Int, Int> =
+        if (family.dit) ModelCatalog.ditSnap(minOf(spec.native.width, spec.native.height, DETAIL_DIT_EDGE)).let { it to it }
+        else spec.native.width to spec.native.height
+
+    /** The same for [node]'s model: Detection settings draws what the run will do. */
+    internal fun detailPatch(node: Node): Pair<Int, Int> =
+        detailPatch(ModelCatalog.byId(effectiveParams(node)["model"].orEmpty()) ?: defaultSpec())
+
     /** ⭐ True when [node] will run the detail pass: what the Run's up-front tool check asks. */
     internal fun detailWanted(node: Node): Boolean = offersDetail && effectiveParams(node).let { p ->
         p[com.abrah.nightmare.detail.Detailer.FIX_FACES].equals("true", ignoreCase = true) ||
@@ -1629,16 +1638,13 @@ class SdSampler(
         val spec = ModelCatalog.byId(p["model"].orEmpty()) ?: defaultSpec()
         // ⭐ The patch: a DiT renders any size, so a square at about a megapixel's edge; an SD graph only
         // its own, so its native square, loaded first as [hiresFix] does.
-        val (pw, ph) = if (family.dit) {
-            val e = ModelCatalog.ditSnap(minOf(spec.native.width, spec.native.height, DETAIL_DIT_EDGE))
-            e to e
-        } else {
+        val (pw, ph) = detailPatch(spec)
+        if (!family.dit) {
             val square = ContextKey(ModelCatalog.backendTypeOf(spec.id), spec.id, spec.native.width, spec.native.height)
             if (backendContextKey(node) != square && ctx.switchKey?.invoke(square) != true) {
                 ctx.dontCache(); ctx.note(ctx.text(R.string.run_detail_no_square, "Fix faces and hands skipped: could not load the model at %1\$dx%2\$d for it", spec.native.width, spec.native.height))
                 return img
             }
-            spec.native.width to spec.native.height
         }
         // ⭐ A Swap model redraws a face with its LoRA pack (a character LoRA is what keeps the face theirs, the
         // user's call 2026-10-19), and with no ControlNet hint or reference: both describe the WHOLE picture, and a

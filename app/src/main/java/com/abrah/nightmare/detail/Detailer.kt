@@ -189,6 +189,10 @@ object Detailer {
         return boxes.filter { minOf(it.w, it.h) >= min }.sortedByDescending { it.w * it.h }.take(MAX_PER_PART)
     }
 
+    /** ⚠ Pure: those of [chosen] that [fix] really redraws in a [patchW] x [patchH] patch: its own question, for the sheet to ask too. */
+    fun redrawn(chosen: List<YoloDecode.Box>, w: Int, h: Int, patchW: Int, patchH: Int, pad: Float): List<YoloDecode.Box> =
+        chosen.filter { zoomRect(grown(it, w, h, pad), w, h, patchW, patchH) != null }
+
     /** ⚠ Pure: [b] grown by [pad] (of its size) each side and kept on the picture, in whole pixels (l, t, r, b). */
     fun grown(b: YoloDecode.Box, w: Int, h: Int, pad: Float = GROW): IntArray {
         val gx = b.w * pad

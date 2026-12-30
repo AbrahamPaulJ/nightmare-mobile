@@ -1163,7 +1163,7 @@
     <string name="detect_looking">Looking…</string>
     <string name="detect_render_first">Render once to see what the detector finds on your picture.</string>
     <string name="detect_no_detector">The face and hand detector is not installed: download it in Models, Tools.</string>
-    <string name="detect_legend">Solid: will be fixed, with the padded oval that is redrawn. Dashed: found but skipped (below the confidence, too small, or past the 4 largest). The shaded ring is the soft edge.</string>
+    <string name="detect_legend">Solid: will be fixed, with the padded oval that is redrawn. Dashed: found but skipped (below the confidence, too small, already large enough, or past the 4 largest). The shaded ring is the soft edge.</string>
     <string name="detect_reset">Reset to defaults</string>
     <string name="knob_detect_conf">Confidence</string>
     <string name="knob_detect_pad">Padding</string>

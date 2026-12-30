@@ -1130,7 +1130,7 @@
     <string name="detect_looking">正在检测…</string>
     <string name="detect_render_first">先生成一次，才能看到检测器在图上找到什么。</string>
     <string name="detect_no_detector">未安装面部和手部检测器：请在“模型”的“工具”中下载。</string>
-    <string name="detect_legend">实线：将被修复，带边距的椭圆是重绘区域。虚线：找到但跳过（低于置信度、太小或不在最大的4个内）。阴影环是柔和边缘。</string>
+    <string name="detect_legend">实线：将被修复，带边距的椭圆是重绘区域。虚线：找到但跳过（低于置信度、太小、已经足够大或不在最大的4个内）。阴影环是柔和边缘。</string>
     <string name="detect_reset">恢复默认</string>
     <string name="knob_detect_conf">置信度</string>
     <string name="knob_detect_pad">边距</string>

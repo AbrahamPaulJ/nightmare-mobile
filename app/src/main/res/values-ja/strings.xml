@@ -1144,7 +1144,7 @@
 <string name="detect_looking">検出中…</string>
 <string name="detect_render_first">一度レンダリングすると、検出器があなたの画像で何を見つけるか確認できます。</string>
 <string name="detect_no_detector">顔と手の検出器がインストールされていません。モデル → ツール でダウンロードしてください。</string>
-<string name="detect_legend">実線: 修正対象で、描き直されるパディング付きの楕円です。破線: 検出されたがスキップされます（信頼度未満、小さすぎる、または大きい順に4つを超えたもの）。影付きの輪は柔らかい縁です。</string>
+<string name="detect_legend">実線: 修正対象で、描き直されるパディング付きの楕円です。破線: 検出されたがスキップされます（信頼度未満、小さすぎる、すでに十分大きい、または大きい順に4つを超えたもの）。影付きの輪は柔らかい縁です。</string>
 <string name="detect_reset">デフォルトに戻す</string>
 <string name="knob_detect_conf">信頼度</string>
 <string name="knob_detect_pad">パディング</string>
