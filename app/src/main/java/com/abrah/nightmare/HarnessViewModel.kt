@@ -3569,15 +3569,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * no Run here: its Info said "Seed: 0", and a file saved from its node could not make it again. Its item knows. ⚠ The line is
      * not asked for such a picture at all: a Run tried since that failed or was stopped has rolled a seed of its own.
      */
-    private fun seedOf(g: Graph, id: String, nodeId: String?, imageId: String?): String? {
-        val opened = openedOf(nodeId, imageId) ?: return com.abrah.nightmare.canvas.seedFor(g, id) { canvasStatus[it]?.detail }
-        return com.abrah.nightmare.canvas.seedFor(g, id) ?: opened.seed
+    private fun seedOf(g: Graph, id: String, nodeId: String?, imageId: String?, among: Set<String>? = null): String? {
+        val opened = openedOf(nodeId, imageId) ?: return com.abrah.nightmare.canvas.seedFor(g, id, among) { canvasStatus[it]?.detail }
+        // ⚠ An item knows one seed, its nearest sampler's: a clip's is not that of the picture it was made from.
+        fun sampler(of: Set<String>?) = com.abrah.nightmare.canvas.samplerFor(g, id, of)
+        return com.abrah.nightmare.canvas.seedFor(g, id, among) ?: opened.seed.takeIf { sampler(among) == sampler(null) }
     }
 
-    /** ⭐ The seed that made the picture node [nodeId] shows, as its Info gives it; null with no picture or no known seed. */
-    internal fun seedShownOn(nodeId: String): String? {
+    /**
+     * ⭐ The seed that made the picture node [nodeId] shows, as its Info gives it; null with no picture or no known seed. [among]: of the
+     * nearest sampler of these types, so in a flow that makes a picture and then a clip from it, the picture's.
+     */
+    internal fun seedShownOn(nodeId: String, among: Set<String>? = null): String? {
         val shown = canvas.rendered[nodeId] ?: canvas.previews[nodeId]?.first ?: return null
-        return seedOf(flowBehind(shown, nodeId).graph, nodeId, nodeId, shown)
+        return seedOf(flowBehind(shown, nodeId).graph, nodeId, nodeId, shown, among)
     }
 
     /** ⭐ The look [imageId] on Output [nodeId] when it was enlarged after the Run ([Look.upscaled]), or null. */

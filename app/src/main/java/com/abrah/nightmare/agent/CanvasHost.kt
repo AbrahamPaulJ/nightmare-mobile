@@ -42,7 +42,7 @@ interface CanvasHost {
     fun lastRun(): Triple<String?, List<String>, Map<String, Bitmap>>
     /** ⭐ The clip or song each Output holds, by its id: its picture is only the still. */
     fun clips(): Map<String, String>
-    /** ⭐ The seed that made the picture each Output shows, by its id. */
+    /** ⭐ The seed behind the picture each Output shows, by its id: of the sampler the "seed" shortcut is written on ([com.abrah.nightmare.api.shortcutTypes]). */
     fun seeds(): Map<String, Long>
     fun loras(): List<String>
     /** Downloads [version] and waits; null = done, else why not. */
@@ -138,8 +138,9 @@ class VmCanvasHost(
     override fun clips() = main { vm.canvas.videos }
 
     override fun seeds() = main {
+        val among = com.abrah.nightmare.api.shortcutTypes(vm.canvas.workflow.graph)
         vm.canvas.workflow.graph.nodes.filter { it.type == com.abrah.nightmare.MediaOutputNode.name }
-            .mapNotNull { n -> vm.seedShownOn(n.id)?.toLongOrNull()?.let { n.id to it } }.toMap()
+            .mapNotNull { n -> vm.seedShownOn(n.id, among)?.toLongOrNull()?.let { n.id to it } }.toMap()
     }
 
     override fun loras() = main { vm.loraRows.map { it.name } }

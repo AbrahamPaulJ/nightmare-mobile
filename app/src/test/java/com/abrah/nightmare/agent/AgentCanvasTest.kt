@@ -923,5 +923,43 @@ class AgentCanvasTest {
         val result = AgentTools(app, core, host).call("run", JSONObject()).json.getJSONArray("results").getJSONObject(0)
         assertEquals(out, result.getString("node"))
         assertEquals(4242L, result.getLong("seed"))
+        assertFalse("one picture, one seed", call("get_canvas").json.has("last_seed_of"))
+    }
+
+    /** ⭐ A picture and then a clip from it: the seed told is the one of the node "seed" is written on. The clip's was told and set on the picture. */
+    @Test
+    fun theSeedToldIsTheOneTheShortcutSets() {
+        val flow = com.abrah.nightmare.canvas.wan14TextToVideoWorkflow()
+        val out = "output"
+        val ran = flow.copy(graph = flow.graph.withParams(out, mapOf(com.abrah.nightmare.MediaOutputNode.AUTOSAVE to "false")))
+        vm.openWorkflow(ran)
+        fun type(id: String) = vm.canvas.workflow.graph.byId.getValue(id).type
+        vm.noteNodeRun(com.abrah.nightmare.NodeRun("generate", type("generate"), com.abrah.nightmare.Outcome.RAN, 23_900, "seed 11"))
+        vm.noteNodeRun(com.abrah.nightmare.NodeRun("video", type("video"), com.abrah.nightmare.Outcome.RAN, 90_000, "seed 22"))
+        val image = vm.ops.images.put(android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888))
+        vm.keepLanded(mapOf(out to com.abrah.nightmare.Value.Image(image, 8, 8)), vm.canvas.workflow)
+        assertEquals("the control: the nearest sampler is the clip's", "22", vm.seedShownOn(out))
+        val told = call("get_canvas").json.getLong("last_seed")
+        assertEquals(11L, told)
+        assertTrue(call("set_params", """{"seed":$told}""").ok)
+        assertEquals("11", vm.canvas.workflow.graph.byId.getValue("generate").params["seed"])
+        assertEquals("0", vm.canvas.workflow.graph.byId.getValue("video").params["seed"])
+    }
+
+    /** Two Outputs with a picture each: the seed says whose it is. */
+    @Test
+    fun withTwoPicturesTheSeedSaysWhoseItIs() {
+        opened("txt2img")
+        val host = object : CanvasHost by VmCanvasHost(vm, { it() }) {
+            var held = linkedMapOf("output" to 11L, "output2" to 22L)
+            override fun seeds(): Map<String, Long> = held
+        }
+        val two = AgentTools(app, core, host)
+        two.call("get_canvas", JSONObject()).json.let {
+            assertEquals(11L, it.getLong("last_seed"))
+            assertEquals("output", it.getString("last_seed_of"))
+        }
+        host.held = linkedMapOf("output" to 11L, "output2" to 11L)
+        assertFalse(two.call("get_canvas", JSONObject()).json.has("last_seed_of"))
     }
 }

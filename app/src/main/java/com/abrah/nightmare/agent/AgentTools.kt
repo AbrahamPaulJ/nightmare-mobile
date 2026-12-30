@@ -151,7 +151,14 @@ class AgentTools(
         return core.schemaOf("current", PickedForAgent.forAgent(host.workflow()), host.types)
             .put("name", flowName ?: JSONObject.NULL)
             .put("unsaved", dirty)
-            .apply { host.seeds().values.firstOrNull()?.let { put("last_seed", it) } }
+            .apply {
+                val seeds = host.seeds()
+                seeds.entries.firstOrNull()?.let { (output, seed) ->
+                    put("last_seed", seed)
+                    // ⚠ Only where two pictures have two seeds: every other flow reads as before.
+                    if (seeds.values.distinct().size > 1) put("last_seed_of", output)
+                }
+            }
     }
 
     /** A short read-back after an edit: ids, types and wires, no widget schema. */
