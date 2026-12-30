@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
@@ -232,77 +231,130 @@ class DefaultLayoutTest {
     @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun columnsInpaint411() = columns(inpaintWorkflow(), "w411-inpaint")
     @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun columnsVideo411() = columns(imageToVideoWorkflow(), "w411-video")
 
-    /** ⭐ At the smallest size the whole flow is seen at once, its output too: the reason for the overview. */
+    /** ⭐ At the smallest size the whole flow is seen at once, its output too. */
     @Test
     fun theWholeFlowOnOneScreen() {
         zoom = DefaultZoom.TWO50
         show(defaultWorkflow(), picture = true)
-        val out = card("core.output").assertIsDisplayed()
-        val run = rule.onNodeWithText(text(R.string.run)).getBoundsInRoot()
-        val box = out.fetchSemanticsNode()
-        // ⚠ Its own size, not the part in view.
-        val bottom = box.positionInRoot.y + box.size.height
-        assertTrue("$bottom px over ${run.top}", bottom <= run.top.value * rule.density.density)
-    }
-
-    private fun card(type: String) = rule.onNodeWithContentDescription(
-        localizedNodeName(state.workflow.graph.nodes.last { it.type == type }, NODE_TYPES, rule.activity).primary,
-    )
-
-    /** ⭐ A tap anywhere on a card opens the node at Normal size over the overview; Back leaves the overview as it was. */
-    @Test
-    fun aCardOpensItsNode() {
-        zoom = DefaultZoom.TWO50
-        show(defaultWorkflow())
-        val field = { rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasText("a cat on grass", substring = true)) }
-        assertEquals("nothing on a card is worked on", 0, field().fetchSemanticsNodes().size)
-        card("core.prompt").performTouchInput { down(center); up() }
+        val list = rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).fetchSemanticsNode()
+        val range = list.config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange]
+        assertEquals("nothing left to scroll to", 0f, range.maxValue(), 0f)
+        // The control: at the size before it there is.
+        rule.runOnIdle { zoom = DefaultZoom.P80 }
         rule.waitForIdle()
-        assertEquals(1, field().fetchSemanticsNodes().size)
-        assertEquals("as wide as the sheet", true, field()[0].getBoundsInRoot().let { it.right - it.left }.value > 300f)
-        assertEquals(DefaultZoom.TWO50, zoom)
+        assertTrue(rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].maxValue() > 0f)
     }
 
-    /** ⭐ A finger that scrolls over the tiny sliders moves none of them. */
+    private fun prompt() = rule.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasText("a cat on grass", substring = true))
+    private fun dialogs() = rule.onAllNodes(androidx.compose.ui.test.isDialog()).fetchSemanticsNodes().size
+    private val slides = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.SetProgress)
+
+    /** ⭐ At every size of two columns a tap is the control's own: no window comes between (the user, 2026-12-30). */
+    @Test
+    fun aTapWorksInPlace() {
+        show(defaultWorkflow(), picture = true)
+        for (z in DefaultZoom.entries.filter { it.columns }) {
+            rule.runOnIdle { zoom = z }
+            rule.waitForIdle()
+            prompt().performTouchInput { down(center); up() }
+            rule.waitForIdle()
+            prompt().assertIsFocused()
+            assertEquals("$z", 0, dialogs())
+        }
+    }
+
+    /** ⭐ A finger that scrolls from a tiny slider moves none; one that goes along it does. */
     @Test
     fun aScrollMovesNoSlider() {
-        zoom = DefaultZoom.TWO70
+        zoom = DefaultZoom.TWO50
         show(inpaintWorkflow(), picture = true)
-        val was = state.workflow
-        val at = rule.onRoot()
-        for (x in listOf(0.1f, 0.3f, 0.6f, 0.9f)) at.performTouchInput { swipe(Offset(width * x, height * 0.7f), Offset(width * (x + 0.05f), height * 0.3f)) }
+        val was = state.workflow.graph
+        val sliders = rule.onAllNodes(slides)
+        val n = sliders.fetchSemanticsNodes().size
+        assertTrue("no slider on the page", n > 0)
+        for (i in 0 until n) sliders[i].performTouchInput { swipe(center, center + Offset(20f, -300f)) }
         rule.waitForIdle()
-        assertEquals(was.graph, state.workflow.graph)
+        assertEquals(was, state.workflow.graph)
+        sliders[0].performTouchInput { swipe(center, center + Offset(width * 0.4f, 0f)) }
+        rule.waitForIdle()
+        assertTrue("the control: along it", was != state.workflow.graph)
     }
 
-    /** ⭐ A crop request answered once does not come back with another size or an opened card. */
+    /**
+     * ⭐ A control's touch area is 48dp to the eye at every size, though it is drawn smaller; where two meet each has up to the middle.
+     * ⚠ Prints what that leaves of the narrowest one.
+     */
+    @Test
+    fun theTouchAreaDoesNotShrink() {
+        show(defaultWorkflow(), picture = true)
+        for (z in DefaultZoom.entries.filter { it.columns }) {
+            rule.runOnIdle { zoom = z }
+            rule.waitForIdle()
+            val list = rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).fetchSemanticsNode().boundsInRoot
+            val all = rule.onAllNodes(androidx.compose.ui.test.hasClickAction() or slides).fetchSemanticsNodes().filter { list.contains(it.boundsInRoot.center) && it.boundsInRoot.height > 0f }
+            val px = rule.density.density
+            for (a in all) assertTrue("$z ${a.config}: ${a.touchBoundsInRoot}", minOf(a.touchBoundsInRoot.width, a.touchBoundsInRoot.height) >= 48 * px - 1.5f)
+            val least = all.map { a ->
+                val t = a.touchBoundsInRoot
+                val b = a.boundsInRoot
+                var (l, u, r, d) = listOf(t.left, t.top, t.right, t.bottom)
+                for (o in all) {
+                    val x = o.boundsInRoot
+                    if (o === a || x.overlaps(b)) continue
+                    if (x.left < b.right && b.left < x.right) { if (x.top >= b.bottom) d = minOf(d, (x.top + b.bottom) / 2) else u = maxOf(u, (x.bottom + b.top) / 2) }
+                    if (x.top < b.bottom && b.top < x.bottom) { if (x.left >= b.right) r = minOf(r, (x.left + b.right) / 2) else l = maxOf(l, (x.right + b.left) / 2) }
+                }
+                minOf(r - l, d - u) / px to a
+            }.minBy { it.first }
+            println("TOUCH $z ${all.size} controls, narrowest ${least.first}dp: ${least.second.config}")
+        }
+    }
+
+    /** ⭐ A crop window opens once for one request: one column made two builds the page anew, and the request is still in the state. */
     @Test
     fun aCropRequestIsAnsweredOnce() {
-        val a = CropAnswered()
-        assertEquals("s" to 1, a.open("s" to 1, DefaultZoom.NORMAL))
-        assertEquals("another size", null, a.open("s" to 1, DefaultZoom.TWO50))
-        assertEquals("s" to 2, a.open("s" to 2, DefaultZoom.TWO50))
-        a.all()
-        assertEquals("closed, or back from the Chat", null, a.open("s" to 2, DefaultZoom.TWO50))
-        assertEquals("s" to 3, a.open("s" to 3, DefaultZoom.TWO50))
+        zoom = DefaultZoom.P80
+        val flow = img2imgWorkflow()
+        show(flow, picture = true)
+        val photo = flow.graph.nodes.first { it.type == "core.image" }.id
+        val sampler = flow.graph.nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }.id
+        rule.runOnIdle { state = state.copy(previews = state.previews + (photo to ("photo" to 1f)), editing = sampler, cropRequest = sampler to 1) }
+        rule.waitForIdle()
+        assertTrue("the control: it opens", dialogs() > 0)
+        for (z in listOf(DefaultZoom.TWO50, DefaultZoom.P80)) {
+            rule.runOnIdle { zoom = z }
+            rule.waitForIdle()
+            assertEquals("$z", 0, dialogs())
+        }
+        rule.runOnIdle { state = state.copy(cropRequest = sampler to 2) }
+        rule.waitForIdle()
+        assertTrue("another one", dialogs() > 0)
     }
 
-    private fun promptFields() = rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasText("a cat on grass", substring = true)).fetchSemanticsNodes().size
-
-    /** ⭐ Node ids repeat from flow to flow: a card whose node went away opens nothing in the next flow. */
+    /** ⭐ Typed in at half size: the box is drawn as at 80 %, in the whole width, where the finger found it; and all is back with the keyboard gone. */
     @Test
-    fun aCardOfAGoneNodeStaysClosed() {
-        zoom = DefaultZoom.TWO50
-        show(defaultWorkflow())
-        card("core.prompt").performTouchInput { down(center); up() }
-        rule.waitForIdle()
-        assertEquals(1, promptFields())
-        rule.runOnIdle { state = state.renameNode("prompt", "other") }
-        rule.waitForIdle()
-        assertEquals(0, promptFields())
-        rule.runOnIdle { state = CanvasState(defaultWorkflow()).withView(null) }
-        rule.waitForIdle()
-        assertEquals("no sheet by itself", 0, promptFields())
+    fun whileTypingTheTextCanBeRead() {
+        fun size() = prompt().fetchSemanticsNode().size
+        zoom = DefaultZoom.TWO80
+        show(defaultWorkflow(), picture = true)
+        prompt().performClick(); keyboard(300)
+        val readable = size()
+        keyboard(0)
+        for (z in listOf(DefaultZoom.TWO70, DefaultZoom.TWO50)) {
+            rule.runOnIdle { zoom = z }
+            rule.waitForIdle()
+            prompt().performClick()
+            val small = size()
+            val stood = prompt().fetchSemanticsNode().positionInRoot.y
+            keyboard(300)
+            prompt().assertIsFocused().assertIsDisplayed()
+            assertEquals("$z", readable, size())
+            if (z == DefaultZoom.TWO50) shoot("columns-typing-50")
+            keyboard(0)
+            prompt().assertIsFocused()
+            assertEquals("$z after", small, size())
+            assertEquals("$z where it was", stood, prompt().fetchSemanticsNode().positionInRoot.y, 2f)
+        }
     }
 
     /** ⭐ Turned to a node in the columns, the page goes up to it; to the output, down. */
@@ -317,17 +369,6 @@ class DefaultLayoutTest {
         rule.runOnIdle { state = state.copy(editing = "prompt") }
         rule.waitForIdle()
         assertEquals(true, seen())
-    }
-
-    /** ⭐ The overview under an opened card stands as it was. */
-    @Test @Config(qualifiers = "w384dp-h500dp-xhdpi")
-    fun openingTheOutputMovesNothing() {
-        zoom = DefaultZoom.TWO70
-        show(defaultWorkflow(), picture = true)
-        val was = card("core.prompt").getBoundsInRoot()
-        card("core.output").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        rule.waitForIdle()
-        assertEquals(was, card("core.prompt").getBoundsInRoot())
     }
 
     /** ⚠ The least there is: 360dp, the longest words, and the largest font two columns take. */

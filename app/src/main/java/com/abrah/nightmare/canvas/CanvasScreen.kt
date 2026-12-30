@@ -349,7 +349,7 @@ fun CanvasScreen(
     LaunchedEffect(mainView) { if (mainView != com.abrah.nightmare.MainView.NODES) zooming = false }
     // ⚠ A screen reader goes past what lies in the dark: no finger reaches it either.
     val inTheDark = if (zooming) Modifier.clearAndSetSemantics {} else Modifier
-    val cropAnswered = remember { CropAnswered() }
+    val cropHonoured = remember { mutableIntStateOf(0) }
     // ⭐ Two columns where the list is top to bottom: a page of [nodesVertical] off shows one node, which has nothing to stand beside.
     val zoomSteps = com.abrah.nightmare.ui.zoomSteps(
         withColumns = nodesVertical && com.abrah.nightmare.ui.columnsFit() && remember(state.workflow, types) { uprightColumns(state.workflow, types) } != null,
@@ -666,7 +666,7 @@ fun CanvasScreen(
         } else null,
         // ⭐ The Default view's layout only; Advanced's inspector stays left-right cards (2026-10-10).
         vertical = nodesVertical && mainView == com.abrah.nightmare.MainView.NODES,
-        cropAnswered = cropAnswered,
+        cropHonoured = cropHonoured,
         zoom = if (mainView == com.abrah.nightmare.MainView.NODES) zoom.among(zoomSteps) else com.abrah.nightmare.ui.DefaultZoom.NORMAL,
         onImportLora = onImportLora,
         onBrowseLoras = onBrowseLoras,

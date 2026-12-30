@@ -1428,7 +1428,6 @@
     <string name="zoom_pinch">두 손가락을 모으면 더 많이 표시</string>
     <string name="zoom_normal">보통</string>
     <string name="zoom_columns">두 열</string>
-    <string name="node_card_open">열기</string>
     <string name="zoom_smaller">더 작게</string>
     <string name="zoom_larger">더 크게</string>
     <string name="view_graph">고급</string>

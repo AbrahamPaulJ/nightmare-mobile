@@ -1,38 +1,24 @@
 package com.abrah.nightmare.canvas
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.Node
 import com.abrah.nightmare.NodeType
 import com.abrah.nightmare.isLastOutput
 import com.abrah.nightmare.ui.fadingEdges
-import com.abrah.nightmare.ui.studio
 
 /** ⭐ A flow's nodes by their job, each list in the run's order ([nodeColumns]). */
 data class NodeColumns(val inputs: List<Node>, val makers: List<Node>, val results: List<Node>, val loose: List<Node>) {
@@ -87,7 +73,7 @@ fun uprightColumns(workflow: Workflow, types: Map<String, NodeType>): UprightCol
  * the keyboard.
  */
 @Composable
-internal fun TwoColumns(stacked: Boolean, /** ⚠ Not between cards, which have edges. */ divided: Boolean, first: @Composable () -> Unit, second: @Composable () -> Unit) {
+internal fun TwoColumns(stacked: Boolean, first: @Composable () -> Unit, second: @Composable () -> Unit) {
     val line = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant
     androidx.compose.ui.layout.Layout(
         content = {
@@ -95,7 +81,7 @@ internal fun TwoColumns(stacked: Boolean, /** ⚠ Not between cards, which have 
             Column { second() }
         },
         modifier = Modifier.drawBehind {
-            if (divided && !stacked) drawLine(line, Offset(size.width / 2, 4.dp.toPx()), Offset(size.width / 2, size.height - 4.dp.toPx()), 1.dp.toPx())
+            if (!stacked) drawLine(line, Offset(size.width / 2, 4.dp.toPx()), Offset(size.width / 2, size.height - 4.dp.toPx()), 1.dp.toPx())
         },
     ) { parts, limits ->
         val wide = if (stacked) limits.maxWidth else limits.maxWidth / 2
@@ -107,45 +93,12 @@ internal fun TwoColumns(stacked: Boolean, /** ⚠ Not between cards, which have 
     }
 }
 
-/** ⭐ A node too small to be worked on ([com.abrah.nightmare.ui.DefaultZoom.cards]): drawn as it is on a card of its own, whose edge says it is one thing to press; a tap anywhere on it opens it. A scroll passes through. */
-@Composable
-internal fun NodeCard(name: String, onOpen: () -> Unit, node: @Composable () -> Unit) {
-    val open = androidx.compose.ui.res.stringResource(com.abrah.nightmare.R.string.node_card_open)
-    val shape = RoundedCornerShape(com.abrah.nightmare.ui.Radius.button)
-    Box(
-        Modifier.fillMaxWidth().padding(3.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .border(1.dp, MaterialTheme.studio.controlBorder, shape).padding(top = 4.dp).clearAndSetSemantics {
-            contentDescription = name
-            role = Role.Button
-            onClick(open) { onOpen(); true }
-        },
-    ) {
-        // ⚠ …and a hardware keyboard's Tab goes past what cannot be worked on.
-        Box(Modifier.focusProperties { canFocus = false }) { node() }
-        // ⚠ Over the node and not round it: what lies under it gets no touch at all, so no slider moves.
-        Box(Modifier.matchParentSize().clickable(onClick = onOpen))
-    }
-}
-
 /**
- * ⭐ Which crop request ([CanvasState.cropRequest]) is still to be answered. A request stays in the state after its window opened, and a
- * page drawn anew (another zoom step, a node opened from its card, back from the Chat) would open the window again.
- * ⚠ Kept by the screen and not by the page, which goes with a look at the Chat.
+ * ⭐ The count of the last crop request ([CanvasState.cropRequest]) whose window has opened. The request stays in the state, and a page built
+ * anew (one column made two, back from the Chat) would open the window again. ⚠ Kept by the screen and not by the page, which goes with a
+ * look at the Chat.
  */
-class CropAnswered {
-    private var zoom: com.abrah.nightmare.ui.DefaultZoom? = null
-    private var seen = 0
-    private var upTo = 0
-
-    /** Every request the page has shown so far. ⚠ Not the state's newest: one that comes with the change itself is still to be answered. */
-    fun all() { upTo = seen }
-
-    fun open(request: Pair<String, Int>?, at: com.abrah.nightmare.ui.DefaultZoom): Pair<String, Int>? {
-        if (at != zoom) { all(); zoom = at }
-        seen = maxOf(seen, request?.second ?: 0)
-        return request?.takeIf { it.second > upTo }
-    }
-}
+internal val LocalCropHonoured = compositionLocalOf<androidx.compose.runtime.MutableIntState?> { null }
 
 /** ⭐ The tallest a picture may be where the window's own share ([pictureCap]) does not say it: the result column's height. */
 internal val LocalPictureCap = compositionLocalOf<Dp?> { null }

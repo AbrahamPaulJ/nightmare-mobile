@@ -5,9 +5,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
@@ -18,7 +21,8 @@ import androidx.compose.ui.unit.sp
  * 2 col ... and a single wider col beneath it for output node"). [gap] stands between a node's controls and [foot] under the last, both as
  * the eye sees them.
  * ⭐ In two columns it goes on to half size (the user, the same day: "each column is showing too less. You can shrink everything even
- * further, maybe even as much as the advanced view"): an overview, whose texts have no least size and whose nodes are cards to open ([cards]).
+ * further, maybe even as much as the advanced view"), where texts have no least size and every control still works in place (the user, the
+ * same day: "Its not useful for it to open a window"): its touch area does not shrink with it ([Zoomed]).
  */
 enum class DefaultZoom(val scale: Float, val gap: Dp, val foot: Dp) {
     NORMAL(1f, 12.dp, 20.dp),
@@ -34,8 +38,8 @@ enum class DefaultZoom(val scale: Float, val gap: Dp, val foot: Dp) {
 
     val columns: Boolean get() = this >= TWO80
 
-    /** ⭐ Too small for a finger: a node is a card whose tap opens it at [NORMAL], and nothing on it can be moved by a scroll. */
-    val cards: Boolean get() = this >= TWO70
+    /** ⭐ The step the page has while a person types: no smaller than the first one with two columns, or the text cannot be read. */
+    fun typed(): DefaultZoom = minOf(this, TWO80)
 
     /** ⭐ What this phone, held like this, and this flow can show: the smallest size in place of two columns that have no room. */
     fun among(steps: List<DefaultZoom>): DefaultZoom = if (this in steps) this else steps.last()
@@ -58,9 +62,6 @@ internal fun columnsFit(): Boolean = androidx.compose.ui.platform.LocalConfigura
 /** ⭐ A node drawn in one of two columns upright: what needs a phone's width finds another place ([com.abrah.nightmare.canvas.BorderIcons]). */
 internal val LocalHalfWidth = androidx.compose.runtime.staticCompositionLocalOf { false }
 
-/** ⭐ The node opened from its card, over the page: at Normal size whatever the page has. */
-internal val LocalNodeOpened = androidx.compose.runtime.staticCompositionLocalOf { false }
-
 /** ⚠ The least a text in one column is drawn at before the person's own font size: below it notes cannot be read at arm's length. */
 private const val LEAST_SP = 11f
 
@@ -82,11 +83,24 @@ internal data class ZoomedDensity(val of: Density, val zoom: DefaultZoom) : Dens
     override fun Dp.toSp(): TextUnit = with(of) { (this@toSp * zoom.scale).toSp() }.let { if (it.isSpecified) it / zoom.scale else it }
 }
 
+/**
+ * ⭐ A control takes the taps within 48dp of the eye at every step. ⚠ Compose measures that area in the density of the page, so at half
+ * size it was 24dp. Where two areas meet Compose gives the tap to the nearer control, so they never overlap and nothing is drawn larger.
+ */
+private class FullTouch(private val of: ViewConfiguration, private val zoom: DefaultZoom) : ViewConfiguration by of {
+    override val minimumTouchTargetSize: DpSize get() = of.minimumTouchTargetSize / zoom.scale
+}
+
 /** ⚠ One shape for every step: a page wrapped only when it is smaller would be built again on the change, its open folds lost. */
 @Composable
 internal fun Zoomed(zoom: DefaultZoom, content: @Composable () -> Unit) {
     val own = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides remember(own, zoom) { if (zoom == DefaultZoom.NORMAL) own else ZoomedDensity(own, zoom) }, content = content)
+    val touch = LocalViewConfiguration.current
+    CompositionLocalProvider(
+        LocalDensity provides remember(own, zoom) { if (zoom == DefaultZoom.NORMAL) own else ZoomedDensity(own, zoom) },
+        LocalViewConfiguration provides remember(touch, zoom) { if (zoom == DefaultZoom.NORMAL) touch else FullTouch(touch, zoom) },
+        content = content,
+    )
 }
 
 /** ⚠ Read from the density and not from a value of its own: a dialog or a menu opened from the page has the phone's, and is Normal. */
@@ -94,10 +108,13 @@ internal fun Zoomed(zoom: DefaultZoom, content: @Composable () -> Unit) {
 @ReadOnlyComposable
 internal fun zoomHere(): DefaultZoom = (LocalDensity.current as? ZoomedDensity)?.zoom ?: DefaultZoom.NORMAL
 
-/** ⭐ [size] as it shrinks with the page, but never seen smaller than [floor]: what a finger has to hit. ⚠ Not on a card, which is hit as a whole. */
+/**
+ * ⭐ [size] as it shrinks with the page, but never drawn smaller than [floor]. ⚠ Not under 80 %: the page would grow back to that step's
+ * height, and there the touch area alone keeps its size ([FullTouch]).
+ */
 @Composable
 @ReadOnlyComposable
-internal fun notUnder(size: Dp, floor: Dp): Dp = zoomHere().let { if (it == DefaultZoom.NORMAL || it.cards) size else maxOf(size, floor / it.scale) }
+internal fun notUnder(size: Dp, floor: Dp): Dp = zoomHere().let { if (it == DefaultZoom.NORMAL || it > DefaultZoom.TWO80) size else maxOf(size, floor / it.scale) }
 
 /** Between a node's controls, and under its last one ([DefaultZoom.gap], [DefaultZoom.foot]). */
 @Composable
