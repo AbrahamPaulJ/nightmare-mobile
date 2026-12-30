@@ -53,7 +53,7 @@ class PromptScrollTest {
     private var node by mutableStateOf(Node("prompt", "core.prompt", params = mapOf("prompt" to long, "negative" to "blurry")))
     private var tick by mutableIntStateOf(0)
     private var writes = 0
-    private lateinit var focus: androidx.compose.ui.focus.FocusManager
+    private lateinit var focusOwner: androidx.compose.ui.focus.FocusManager
 
     @androidx.compose.runtime.Composable
     private fun themed(material3: Boolean?, content: @androidx.compose.runtime.Composable () -> Unit) =
@@ -62,7 +62,7 @@ class PromptScrollTest {
     /** [material3] null: no theme at all; else the app's own, with that switch off or on. */
     private fun show(material3: Boolean? = null, focus: Boolean = true) {
         rule.setContent { themed(material3) {
-            focus = androidx.compose.ui.platform.LocalFocusManager.current
+            focusOwner = androidx.compose.ui.platform.LocalFocusManager.current
             Box(Modifier.height(500.dp)) {
                 NodeInspectorBody(
                     nodeId = "prompt",
@@ -119,7 +119,7 @@ class PromptScrollTest {
         rule.waitForIdle()
         assertEquals("focus without a finger: the end", sentences(50).length, chosen().start)
         assertTrue("and it is in view", inside() > 0f)
-        rule.runOnIdle { focus.clearFocus() }
+        rule.runOnIdle { focusOwner.clearFocus() }
         rule.waitForIdle()
         assertEquals("typed in no more", 0f, inside(), 0f)
         assertEquals("a caret is no edit", 0, writes)
@@ -134,7 +134,7 @@ class PromptScrollTest {
         rule.onNode(field).assertIsFocused()
         assertEquals("before the first letter", 0, chosen().start)
         assertEquals(0f, inside(), 0f)
-        rule.runOnIdle { focus.clearFocus() }
+        rule.runOnIdle { focusOwner.clearFocus() }
         rule.waitForIdle()
         rule.onNode(field).performTouchInput { click(Offset(400f, 200f)) }
         rule.waitForIdle()
