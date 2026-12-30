@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
@@ -42,6 +45,8 @@ import com.abrah.nightmare.ui.columnsFit
 import com.abrah.nightmare.ui.zoomSteps
 import com.abrah.nightmare.ui.NightmareTheme
 import com.abrah.nightmare.ui.ZoomedDensity
+import com.abrah.nightmare.ui.touchEdge
+import androidx.compose.ui.semantics.getOrNull
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -275,8 +280,8 @@ class DefaultLayoutTest {
         }
     }
 
-    /** ⭐ A finger that scrolls from a tiny slider moves none; one that goes along it does. */
-    @Test
+    /** ⭐ A finger that scrolls from a tiny slider moves the page and not the slider; one that goes along it moves the slider. */
+    @Test @Config(qualifiers = "w384dp-h500dp-xhdpi")
     fun aScrollMovesNoSlider() {
         zoom = DefaultZoom.TWO50
         show(inpaintWorkflow(), picture = true)
@@ -284,12 +289,49 @@ class DefaultLayoutTest {
         val sliders = rule.onAllNodes(slides)
         val n = sliders.fetchSemanticsNodes().size
         assertTrue("no slider on the page", n > 0)
-        for (i in 0 until n) sliders[i].performTouchInput { swipe(center, center + Offset(20f, -300f)) }
-        rule.waitForIdle()
-        assertEquals(was, state.workflow.graph)
+        fun scrolled() = rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value()
+        for (i in 0 until n) {
+            // ⚠ Up, and back down from the same slider: the page is where it was for the next one.
+            val at = scrolled()
+            sliders[i].performTouchInput { swipe(center, center + Offset(10f, -120f)) }
+            rule.waitForIdle()
+            assertTrue("the page did not move from slider $i", scrolled() != at)
+            sliders[i].performTouchInput { swipe(center, center + Offset(10f, 400f)) }
+            rule.waitForIdle()
+            assertEquals("slider $i", was, state.workflow.graph)
+        }
         sliders[0].performTouchInput { swipe(center, center + Offset(width * 0.4f, 0f)) }
         rule.waitForIdle()
         assertTrue("the control: along it", was != state.workflow.graph)
+    }
+
+    /** ⭐ Between a slider and a chip at half size a tap goes to the nearer one, and neither has the whole gap. */
+    @Test
+    fun aTapBetweenTwoGoesToTheNearer() {
+        val hits = mutableListOf<String>()
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                com.abrah.nightmare.ui.Zoomed(DefaultZoom.TWO50) {
+                    androidx.compose.foundation.layout.Column {
+                        androidx.compose.foundation.layout.Spacer(Modifier.size(100.dp))
+                        androidx.compose.material3.Slider(0f, { hits += "slider" }, Modifier.width(200.dp).touchEdge().testTag("slider"))
+                        androidx.compose.foundation.layout.Spacer(Modifier.size(20.dp))
+                        com.abrah.nightmare.ui.StudioFilterChip(false, { hits += "chip" }, label = { androidx.compose.material3.Text("a chip of some length") }, modifier = Modifier.testTag("chip"))
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        val slider = rule.onNodeWithTag("slider").fetchSemanticsNode().boundsInRoot
+        val chip = rule.onNodeWithTag("chip").fetchSemanticsNode().boundsInRoot
+        val gap = chip.top - slider.bottom
+        assertTrue("a gap between $slider and $chip", gap >= 8f)
+        for ((part, wanted) in listOf(0.1f to "slider", 0.35f to "slider", 0.75f to "chip", 0.9f to "chip")) {
+            hits.clear()
+            rule.onRoot().performTouchInput { val at = Offset(chip.center.x, slider.bottom + gap * part); down(at); up() }
+            rule.waitForIdle()
+            assertEquals("$part of the gap", setOf(wanted), hits.toSet())
+        }
     }
 
     /**
@@ -305,9 +347,14 @@ class DefaultLayoutTest {
             val list = rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).fetchSemanticsNode().boundsInRoot
             val all = rule.onAllNodes(androidx.compose.ui.test.hasClickAction() or slides).fetchSemanticsNodes().filter { list.contains(it.boundsInRoot.center) && it.boundsInRoot.height > 0f }
             val px = rule.density.density
-            for (a in all) assertTrue("$z ${a.config}: ${a.touchBoundsInRoot}", minOf(a.touchBoundsInRoot.width, a.touchBoundsInRoot.height) >= 48 * px - 1.5f)
+            // ⚠ A slider's is not told here: Compose reports the larger area only of what is clicked ([aTapBetweenTwoGoesToTheNearer]).
+            fun touch(a: androidx.compose.ui.semantics.SemanticsNode) = a.touchBoundsInRoot.let { t ->
+                val x = maxOf(0f, (48 * px - t.width) / 2); val y = maxOf(0f, (48 * px - t.height) / 2)
+                androidx.compose.ui.geometry.Rect(t.left - x, t.top - y, t.right + x, t.bottom + y)
+            }
+            for (a in all.filter { androidx.compose.ui.semantics.SemanticsActions.OnClick in it.config }) assertTrue("$z ${a.config}: ${a.touchBoundsInRoot}", minOf(a.touchBoundsInRoot.width, a.touchBoundsInRoot.height) >= 48 * px - 1.5f)
             val least = all.map { a ->
-                val t = a.touchBoundsInRoot
+                val t = touch(a)
                 val b = a.boundsInRoot
                 var (l, u, r, d) = listOf(t.left, t.top, t.right, t.bottom)
                 for (o in all) {
@@ -318,7 +365,7 @@ class DefaultLayoutTest {
                 }
                 minOf(r - l, d - u) / px to a
             }.minBy { it.first }
-            println("TOUCH $z ${all.size} controls, narrowest ${least.first}dp: ${least.second.config}")
+            println("TOUCH $z ${all.size} controls, narrowest ${least.first}dp: ${least.second.boundsInRoot} ${least.second.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)}")
         }
     }
 

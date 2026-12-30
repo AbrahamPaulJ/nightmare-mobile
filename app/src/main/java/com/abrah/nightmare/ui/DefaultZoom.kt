@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
@@ -85,11 +87,23 @@ internal data class ZoomedDensity(val of: Density, val zoom: DefaultZoom) : Dens
 
 /**
  * ⭐ A control takes the taps within 48dp of the eye at every step. ⚠ Compose measures that area in the density of the page, so at half
- * size it was 24dp. Where two areas meet Compose gives the tap to the nearer control, so they never overlap and nothing is drawn larger.
+ * size it was 24dp. Nothing is drawn larger, and what is drawn keeps its own taps; between two controls see [touchEdge].
  */
 private class FullTouch(private val of: ViewConfiguration, private val zoom: DefaultZoom) : ViewConfiguration by of {
     override val minimumTouchTargetSize: DpSize get() = of.minimumTouchTargetSize / zoom.scale
 }
+
+/** Its own height and, at the sides, room for what is drawn past them. */
+private val EDGE = object : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: Density) =
+        androidx.compose.ui.graphics.Outline.Rectangle(androidx.compose.ui.geometry.Rect(-size.width, 0f, 2 * size.width, size.height))
+}
+
+/**
+ * ⭐ A slider's taps end where the next control is nearer. ⚠ Compose asks the distance only between two controls with an edge (a chip and a
+ * button have one): a slider has none, so it took all of the gap it reached, and a tap meant for the chip under it moved it unseen.
+ */
+internal fun Modifier.touchEdge(): Modifier = graphicsLayer { clip = true; shape = EDGE }
 
 /** ⚠ One shape for every step: a page wrapped only when it is smaller would be built again on the change, its open folds lost. */
 @Composable

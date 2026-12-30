@@ -86,8 +86,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.foundation.onFocusedBoundsChanged
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.res.stringResource
@@ -881,14 +879,17 @@ fun NodeInspector(
             // ⭐ The last zoom steps ([com.abrah.nightmare.ui.DefaultZoom.columns]): one row of two columns, the rest under it.
             val upright = remember(zoom.columns, state.workflow, types) { if (zoom.columns) uprightColumns(state.workflow, types) else null }
             // ⭐ The box typed in stays under the finger while the columns go under each other and the page to a size that can be read.
-            // ⚠ The last one: with the keyboard gone nothing may be in use, and the way back is as long.
-            val inUse = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
-            fun inUseAt() = inUse[0]?.takeIf { it.isAttached }?.positionInWindow()?.y
-            val stoodAt = remember(typing) { inUseAt() }
+            val inUse = remember { InUse() }
+            val stoodAt = remember(typing) { inUse.top() }
+            val before = remember { intArrayOf(-1, 0) }
             LaunchedEffect(typing) {
-                if (upright == null || stoodAt == null) return@LaunchedEffect
+                if (upright == null) return@LaunchedEffect
+                if (typing) { before[0] = list.firstVisibleItemIndex; before[1] = list.firstVisibleItemScrollOffset }
                 androidx.compose.runtime.withFrameNanos {}
-                inUseAt()?.let { list.scrollBy(it - stoodAt) }
+                val now = inUse.top()
+                if (stoodAt != null && now != null) list.scrollBy(now - stoodAt)
+                // ⚠ The keyboard went with the box's focus: the page goes back to where the typing began.
+                else if (!typing && before[0] >= 0) list.scrollToItem(before[0], before[1])
             }
             val spots = remember { mutableMapOf<String, androidx.compose.foundation.relocation.BringIntoViewRequester>() }
             val inColumn: @Composable (com.abrah.nightmare.Node) -> Unit = { n ->
@@ -911,7 +912,7 @@ fun NodeInspector(
                 }
             }
             Box(Modifier.weight(1f)) {
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().onFocusedBoundsChanged { if (it != null) inUse[0] = it }.fadingEdges(list), state = list) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().then(inUse).fadingEdges(list), state = list) {
                     if (upright != null) item(key = "columns") {
                         androidx.compose.runtime.CompositionLocalProvider(com.abrah.nightmare.ui.LocalHalfWidth provides true) {
                             TwoColumns(typing, { upright.first.forEach { inColumn(it) } }, { upright.second.forEach { inColumn(it) } })

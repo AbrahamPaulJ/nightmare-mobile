@@ -67,6 +67,8 @@ class PostLooksTest {
         var upscales = 0
         var gate: CompletableDeferred<Unit>? = null
         var fail: Throwable? = null
+        /** What the step after the enlargement ends in. */
+        var spoilt: Throwable? = null
 
         override fun show(nodeId: String, looks: Looks) {
             canvas = canvas.copy(previews = canvas.previews + (nodeId to (looks.current.imageId to looks.current.aspect)))
@@ -74,7 +76,10 @@ class PostLooksTest {
         override fun setSettings(nodeId: String, params: Map<String, String>) { canvas = canvas.setParams(nodeId, params) }
         var reading: CompletableDeferred<Unit>? = null
         override suspend fun image(id: String): Bitmap? { reading?.await(); return pixels[id] }
-        override suspend fun store(bitmap: Bitmap, looks: Looks) = "img${pixels.size}".also { pixels[it] = bitmap }
+        override suspend fun store(bitmap: Bitmap, looks: Looks): String {
+            spoilt?.let { throw it }
+            return "img${pixels.size}".also { pixels[it] = bitmap }
+        }
         override suspend fun upscale(src: Bitmap, original: Look, params: Map<String, String>): Bitmap {
             upscales++
             made += PostSteps.upscaleKey(params, ::model).orEmpty()
@@ -330,10 +335,10 @@ class PostLooksTest {
         set("a", auto to "false")
         assertEquals("big", phone.shown("a")); saved()
         // …and one that fails takes only itself back.
-        phone.fail = PostLooks.Failed("no")
+        phone.spoilt = PostLooks.Failed("no")
         set("a", MediaOutputNode.ADJUST to "true", MediaOutputNode.WARMTH to "0.3")
         until("failed") { phone.param("a", MediaOutputNode.ADJUST) == "false" }
-        saved(); phone.fail = null; phone.made.clear()
+        saved(); phone.spoilt = null; phone.made.clear()
         assertTrue(post.canEnlarge("oa"))
         now("a"); until("asked for") { count("a") == 4 }
         assertEquals(listOf("m_kan_2"), phone.made)
@@ -356,7 +361,7 @@ class PostLooksTest {
         assertEquals("m_kan_4|auto", post.of("oa")!!.current.signature)
         assertEquals("the button stays on the node", "kan", phone.param("a", MediaOutputNode.UPSCALER))
         assertEquals("Info names the one that made it", "m_kan",
-            post.stamped(phone.canvas.workflow.graph, phone.shown("a")).byId.getValue("oa").params[MediaOutputNode.UPSCALER_MODEL])
+            post.stamped(phone.canvas.workflow.graph, phone.shown("a")!!).byId.getValue("oa").params[MediaOutputNode.UPSCALER_MODEL])
         assertNull(phone.canvas.workflow.graph.byId.getValue("oa").params[MediaOutputNode.UPSCALER_MODEL])
         now("a"); until("by the new one") { count("a") == 4 }
         assertEquals(listOf("m_new_4"), phone.made)

@@ -12,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.getFocusedRect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -91,6 +92,24 @@ internal fun TwoColumns(stacked: Boolean, first: @Composable () -> Unit, second:
             if (stacked) b.place(0, a.height) else b.placeRelative(limits.maxWidth - wide, 0)
         }
     }
+}
+
+/** ⭐ Where the control in use stands ([top]), in a page that holds many: asked for when it is needed, Compose tells nobody when it moves. */
+internal class InUse : androidx.compose.ui.node.ModifierNodeElement<InUse.At>() {
+    private var at: At? = null
+
+    /** From the page's own top, in pixels; null with nothing in use. */
+    fun top(): Float? = at?.takeIf { it.isAttached }?.target?.getFocusedRect()?.top
+
+    class At : androidx.compose.ui.node.DelegatingNode() {
+        // ⚠ Never focused itself: it only has what is in use under it.
+        val target = delegate(androidx.compose.ui.focus.FocusTargetModifierNode(androidx.compose.ui.focus.Focusability.Never))
+    }
+
+    override fun create() = At().also { at = it }
+    override fun update(node: At) { at = node }
+    override fun equals(other: Any?) = this === other
+    override fun hashCode() = System.identityHashCode(this)
 }
 
 /**

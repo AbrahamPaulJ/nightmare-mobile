@@ -1,5 +1,6 @@
 package com.abrah.nightmare.canvas
 
+import com.abrah.nightmare.ui.touchEdge
 import com.abrah.nightmare.ui.HintIconButton
 import com.abrah.nightmare.ui.IconHintBubble
 import com.abrah.nightmare.ui.StudioTextField
@@ -1216,7 +1217,7 @@ internal fun SliderRow(
             // none of that.
             steps = 0,
             onValueChangeFinished = onCommit ?: {},
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = name; stateDescription = readout },
+            modifier = Modifier.fillMaxWidth().touchEdge().semantics { contentDescription = name; stateDescription = readout },
         )
         widget.localizedNote()?.let {
             Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
