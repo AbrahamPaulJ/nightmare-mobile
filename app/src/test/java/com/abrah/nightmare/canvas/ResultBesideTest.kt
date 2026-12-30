@@ -1,0 +1,281 @@
+package com.abrah.nightmare.canvas
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import com.abrah.nightmare.FastIdle
+import com.abrah.nightmare.MainView
+import com.abrah.nightmare.MediaOutputNode
+import com.abrah.nightmare.NODE_TYPES
+import com.abrah.nightmare.Prefs
+import com.abrah.nightmare.R
+import com.abrah.nightmare.goldenPath
+import com.abrah.nightmare.ui.DefaultZoom
+import com.abrah.nightmare.ui.NightmareTheme
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** ⭐ Upright in two columns: the picture beside its settings with a frame before the first Run, and a Prompt box that fills its column. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w384dp-h832dp-xhdpi")
+class ResultBesideTest {
+    @get:Rule(order = FastIdle.OUTER)
+    val fastIdle = FastIdle()
+
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private var state by mutableStateOf(CanvasState(defaultWorkflow()))
+    private var zoom by mutableStateOf(DefaultZoom.TWO50)
+    private var log by mutableStateOf<RunLogState?>(null)
+    private var shown by mutableStateOf<ImageBitmap?>(null)
+
+    @After fun closeTheFold() = Prefs.setPostOpen(rule.activity, false)
+
+    private fun made(w: Int, h: Int) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+        android.graphics.Canvas(this).drawPaint(android.graphics.Paint().apply {
+            shader = android.graphics.LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), 0xFF2B5876.toInt(), 0xFFE0A458.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        })
+    }.asImageBitmap()
+
+    /** His flow: Text to image with MOSS-Image, Post-processing open. */
+    private fun flow(w: Int, h: Int): Workflow = defaultWorkflow().let { f ->
+        f.copy(graph = f.graph.copy(nodes = f.graph.nodes.map { n ->
+            if (n.id != "generate") n else n.copy(params = n.params + mapOf("model" to "moss_image_4step", "width" to "$w", "height" to "$h", "aspect" to aspects.getValue(w to h)))
+        }))
+    }
+    private val aspects = mapOf((1024 to 768) to "4:3", (768 to 1024) to "3:4", (1024 to 1024) to "1:1", (1344 to 768) to "16:9")
+
+    private fun show(flow: Workflow, postOpen: Boolean = true) {
+        Prefs.setPostOpen(rule.activity, postOpen)
+        state = CanvasState(flow).withView(null)
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    CanvasScreen(
+                        state = state, types = NODE_TYPES, status = emptyMap(), busy = log != null, image = null, onGesture = { state = it }, onEdit = { e -> state = e(state) },
+                        imageFor = { shown }, onRun = {}, onBack = {}, mainView = MainView.NODES, modelLabel = "MOSS-Image SFT (4-step model)",
+                        nodesVertical = true, zoom = zoom, onZoom = { zoom = it }, runLog = log ?: RunLogState(),
+                        runCards = RunCards(com.abrah.nightmare.ModelCatalog.byId("moss_image_4step")!!, "NPU INT8"),
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun set(what: () -> Unit) { rule.runOnIdle(what); rule.waitForIdle() }
+    private fun out() = state.workflow.graph.nodes.last { it.type == "core.output" }.id
+    private fun run() = set { log = RunLogState(startedAtMs = 1L, now = "generate", step = 2 to 5) }
+    private fun land(w: Int, h: Int) = set { log = null; shown = made(w, h); state = state.copy(previews = mapOf(out() to ("p" to w.toFloat() / h)), rendered = mapOf(out() to "p")) }
+    private fun shoot(name: String) = rule.onRoot().captureRoboImage(goldenPath(this, "beside-$name"))
+    private fun text(id: Int) = rule.activity.getString(id)
+
+    private fun all(m: SemanticsMatcher) = rule.onAllNodes(m, useUnmergedTree = true).fetchSemanticsNodes().map { Rect(it.positionInRoot, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }
+    private fun empty() = all(hasTestTag("empty-frame")).singleOrNull()
+    private fun running() = all(hasTestTag("run-frame")).single()
+    private fun picture() = all(hasContentDescription(text(R.string.inspector_cd_node_image)) and hasClickAction()).single()
+    private fun setting() = all(hasText(MediaOutputNode.AUTOSAVE.knobLabel(rule.activity))).last()
+    private fun left() = rule.onNode(hasScrollToIndexAction()).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].maxValue()
+
+    private fun same(what: String, a: Rect, b: Rect) {
+        for ((x, y) in listOf(a.left to b.left, a.top to b.top, a.right to b.right, a.bottom to b.bottom)) assertEquals("$what: $a and $b", x, y, 1.5f)
+    }
+
+    /** ⭐ The frame, the run and the picture have one place and one size, the settings beside them stay, and nothing scrolls. */
+    private fun stays(w: Int, h: Int, name: String) {
+        show(flow(w, h))
+        val frame = empty()!!
+        val settings = setting()
+        assertEquals("shape", w.toFloat() / h, frame.width / frame.height, 0.03f)
+        assertTrue("beside: $frame, $settings", frame.right < settings.left)
+        assertTrue("at least 120 dp: $frame", frame.height >= 120 * rule.density.density || frame.width > frame.height * 1.5f)
+        assertEquals("nothing to scroll to", 0f, left(), 0f)
+        shoot("$name-before")
+        run()
+        same("running", frame, running()); same("settings, running", settings, setting())
+        shoot("$name-running")
+        land(w, h)
+        assertNull(empty())
+        same("picture", frame, picture()); same("settings, picture", settings, setting())
+        assertEquals("nothing to scroll to", 0f, left(), 0f)
+        shoot("$name-picture")
+    }
+
+    @Test fun wide43() = stays(1024, 768, "43")
+    @Test fun tall34() = stays(768, 1024, "34")
+    @Test fun square() = stays(1024, 1024, "11")
+    @Test fun wide169() = stays(1344, 768, "169")
+
+    /** ⭐ Every step of the two columns, before a Run; where too little height is left there is no frame, and the page is as it was. */
+    @Test
+    fun everyStep() {
+        show(flow(1024, 768))
+        for (z in DefaultZoom.entries) {
+            set { zoom = z }
+            val f = empty()
+            if (!z.columns || z == DefaultZoom.TWO80) assertNull("$z", f)
+            if (f != null) assertTrue("$z: $f", f.right < setting().left) else assertTrue("$z", setting().left < 60 * rule.density.density)
+            if (z.columns) shoot("step-${(z.scale * 100).toInt()}")
+        }
+    }
+
+    @Test fun nothingToPress() {
+        show(flow(1024, 768))
+        rule.onNodeWithText("1024 x 768").assertIsDisplayed().assertHasNoClickAction()
+    }
+
+    /** ⭐ Width and Height change the frame at once. */
+    @Test fun theShapeFollows() {
+        show(flow(1024, 768))
+        val wide = empty()!!
+        set { state = CanvasState(flow(768, 1024)).withView(null) }
+        val tall = empty()!!
+        assertTrue("$wide, $tall", wide.width > wide.height && tall.height > tall.width)
+        rule.onNodeWithText("768 x 1024").assertIsDisplayed()
+    }
+
+    /** ⭐ A song has no size, so no frame stands for it. */
+    @Test fun aSongHasNoFrame() {
+        show(musicWorkflow())
+        assertNull(empty())
+        shoot("music")
+    }
+
+    // ---- the Prompt box
+
+    private fun prompt() = rule.onNode(hasSetTextAction() and hasText(state.workflow.graph.byId["prompt"]!!.params["prompt"]!!.take(12), substring = true))
+    private fun box() = prompt().fetchSemanticsNode().let { Rect(it.positionInRoot, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }
+    private fun negative() = all(hasText(text(R.string.knob_negative), substring = true)).first()
+
+    /** ⭐ It fills its column down to the end of the other one, is its own height while a person types, and is stretched again after it. */
+    @Test
+    fun theBoxFillsItsColumn() {
+        show(flow(1024, 768))
+        val d = rule.density.density
+        val before = box()
+        val reset = all(hasText(text(R.string.inspector_reset_defaults))).last()
+        assertTrue("$before", before.height > 150 * d)
+        val ends = maxOf(before.bottom, negative().bottom)
+        assertEquals("both columns end together", reset.bottom, ends, 60 * d)
+        // ⚠ Low in the box, far under its text: all of it can be typed in.
+        prompt().performTouchInput { click(Offset(width / 2f, height * 0.9f)) }
+        prompt().assertIsFocused()
+        same("focused, no keyboard", before, box())
+        keyboard(300)
+        prompt().assertIsFocused().assertIsDisplayed()
+        assertTrue("${box()}", box().height < before.height && box().width > before.width * 1.8f)
+        shoot("typing")
+        keyboard(0)
+        same("after typing", before, box())
+    }
+
+    /** ⭐ A prompt longer than the room scrolls inside; one that fits has no line limit there. */
+    @Test
+    fun aLongPromptStaysInItsRoom() {
+        show(flow(1024, 768))
+        val before = box()
+        set { state = state.setParam("prompt", "prompt", state.workflow.graph.byId["prompt"]!!.params["prompt"] + ", soft light, photograph, a long line of words".repeat(20)) }
+        same("the box", before, box())
+        shoot("long-prompt")
+    }
+
+    @Test fun video() { show(imageToVideoWorkflow()); shoot("video-before") }
+    @Test fun photo() { show(img2imgWorkflow()); shoot("photo-before") }
+    @Test fun inpaint() { show(inpaintWorkflow()); shoot("inpaint-before") }
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun w360() { show(flow(1024, 768)); shoot("w360-before"); land(1024, 768); shoot("w360-picture") }
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun w320() { show(flow(1024, 768)); assertNull(empty()) }
+    @Test @Config(qualifiers = "ru-w384dp-h832dp-xhdpi") fun russian() { show(flow(1024, 768)); val f = empty()!!; land(1024, 768); same("picture", f, picture()); shoot("ru-picture") }
+    @Test @Config(qualifiers = "ru-w384dp-h832dp-xhdpi", fontScale = 1.3f) fun russianFont13() { show(flow(1024, 768)); shoot("ru-font13-before"); land(1024, 768); shoot("ru-font13-picture") }
+    @Test @Config(fontScale = 2f) fun font2() { show(flow(1024, 768)); assertNull(empty()) }
+
+    private fun keyboard(dp: Int) {
+        rule.runOnUiThread {
+            val px = (dp * rule.activity.resources.displayMetrics.density).toInt()
+            ViewCompat.dispatchApplyWindowInsets(
+                rule.activity.window.decorView,
+                WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, px)).build(),
+            )
+        }
+        rule.waitForIdle()
+    }
+
+    // ---- what stands under the picture
+
+    /** ⭐ The second look, the arrows and an enlargement move neither the picture nor a setting, and the slider rests at the settings' side. */
+    @Test
+    fun looksMoveNothing() {
+        Prefs.setPostOpen(rule.activity, true)
+        val first = made(512, 384); val large = made(2048, 1536)
+        var nav by mutableStateOf(LooksNav(0, 1, original = first))
+        var pic by mutableStateOf(first)
+        var with by mutableStateOf<CompareWith?>(null)
+        val room = PageRoom().apply { window = 1400; above = 300 }
+        val spot = ResultSpot(ResultPlace(room), 512 to 384)
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                CompositionLocalProvider(LocalResultSpot provides spot) {
+                    Box(Modifier.width(384.dp).background(MaterialTheme.colorScheme.background)) {
+                        NodeInspectorBody(
+                            "out", com.abrah.nightmare.Node("out", "core.output"), MediaOutputNode, { _, _, _ -> }, { _, _ -> }, {}, {},
+                            preview = pic, looks = nav, compareWith = with, seed = "3735928559", onSaveImage = {}, scrolls = false, nodeActions = false,
+                        )
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        val p = picture(); val s = setting()
+        assertTrue("beside", spot.place.beside && p.right < s.left)
+        set { nav = LooksNav(1, 2, original = first); pic = large; with = CompareWith(first, CropRect(0f, 0f, 1f, 1f), choice = true) }
+        same("picture", p, picture()); same("setting", s, setting())
+        val handle = all(hasContentDescription(text(R.string.compare_handle_cd))).single()
+        assertTrue("$p, $handle, $s", handle.left >= p.right && handle.right <= s.left)
+        shoot("looks")
+    }
+}

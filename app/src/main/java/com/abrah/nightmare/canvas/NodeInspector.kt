@@ -91,6 +91,7 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.heightIn
@@ -891,10 +892,19 @@ fun NodeInspector(
                 // ⚠ The keyboard went with the box's focus: the page goes back to where the typing began.
                 else if (!typing && before[0] >= 0) list.scrollToItem(before[0], before[1])
             }
+            // ⭐ The left column's Prompt is as high as the right column lets it, but not while a person types; and an output has the rest.
+            val room = remember { PageRoom() }
+            val prompt = remember { PromptRoom() }
+            val stretched = upright?.first?.lastOrNull { n -> types[n.type]?.widgets?.any { it.name == "prompt" } == true }?.id?.takeIf { !typing }
+            val line = 4.dp * zoom.scale
             val spots = remember { mutableMapOf<String, androidx.compose.foundation.relocation.BringIntoViewRequester>() }
             val inColumn: @Composable (com.abrah.nightmare.Node) -> Unit = { n ->
                 androidx.compose.runtime.key(n.id) {
-                    Box(Modifier.bringIntoViewRequester(spots.getOrPut(n.id) { androidx.compose.foundation.relocation.BringIntoViewRequester() })) { pageOf(n, false) }
+                    Box(
+                        Modifier.then(if (n.id == stretched) Modifier.layoutId(PagePart.PROMPT) else Modifier)
+                            .bringIntoViewRequester(spots.getOrPut(n.id) { androidx.compose.foundation.relocation.BringIntoViewRequester() }),
+                        propagateMinConstraints = true,
+                    ) { androidx.compose.runtime.CompositionLocalProvider(LocalPromptRoom provides prompt.takeIf { n.id == stretched }) { pageOf(n, false) } }
                 }
             }
             // ⚠ The page just opened stays where it was left; only a turn after it goes up to the first row.
@@ -912,16 +922,18 @@ fun NodeInspector(
                 }
             }
             Box(Modifier.weight(1f)) {
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().then(inUse).fadingEdges(list), state = list) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.tellRoom { room.window = it }.fillMaxSize().then(inUse).fadingEdges(list), state = list) {
                     if (upright != null) item(key = "columns") {
                         androidx.compose.runtime.CompositionLocalProvider(com.abrah.nightmare.ui.LocalHalfWidth provides true) {
-                            TwoColumns(typing, { upright.first.forEach { inColumn(it) } }, { upright.second.forEach { inColumn(it) } })
+                            TwoColumns(typing, { room.above = it + line.roundToPx() * 2 + 1.dp.roundToPx() }, { upright.first.forEach { inColumn(it) } }, { upright.second.forEach { inColumn(it) } })
                         }
                     }
                     (upright?.under ?: ordered).forEachIndexed { i, n ->
                         item(key = n.id) {
-                            if (i > 0 || upright != null) androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = gutter, vertical = if (zoom.columns) 4.dp * zoom.scale else 4.dp))
-                            pageOf(n, false)
+                            if (i > 0 || upright != null) androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = gutter, vertical = if (zoom.columns) line else 4.dp))
+                            val size = if (upright != null && n.type == "core.output") resultSize(state.workflow.graph, n, types) else null
+                            val place = remember(n.id) { ResultPlace(room) }
+                            androidx.compose.runtime.CompositionLocalProvider(LocalResultSpot provides size?.let { ResultSpot(place, it) }) { pageOf(n, false) }
                         }
                     }
                 }
@@ -1389,7 +1401,8 @@ internal fun NodeInspectorBody(
     // button is an UNDO while the field still holds exactly that English, and
     // stops being one the moment the text is edited (`docs/TRANSLATE.md`).
     var translated by remember(nodeId) { mutableStateOf<Map<String, Pair<String, String>>>(emptyMap()) }
-    Column(
+    // ⭐ A column; upright in two columns the output's picture stands beside its settings and the Prompt fills its side ([NodePagePolicy]).
+    NodePage(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = gutter)
@@ -1399,7 +1412,7 @@ internal fun NodeInspectorBody(
             } else Modifier)
             // ⚠ After the scroll: before it, a dead strip stood under every page.
             .padding(bottom = com.abrah.nightmare.ui.nodeFoot()),
-        verticalArrangement = Arrangement.spacedBy(com.abrah.nightmare.ui.nodeGap()),
+        gap = com.abrah.nightmare.ui.nodeGap(),
     ) {
         // ⭐ Sideways in the Default view a line with the name alone is not drawn: the lit pill over the page says it (a list of every node has none, so there it stays), and on a small
         // phone it left the prompt one line. A sampler's and a picture's hold their icons, so they stay.
@@ -2404,6 +2417,7 @@ internal fun NodeInspectorBody(
         // a bug (`docs/UI.md` §8.18).
         val sizeAndSeed: @Composable (ImageBitmap) -> Unit = { pic ->
             if (node.type == "core.output") Row(
+                Modifier.layoutId(PagePart.SEED),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -3041,7 +3055,7 @@ internal fun NodeInspectorBody(
             // all while every other sampler knob did. Reported from the phone,
             // 2026-09-10, and it is the third time a control has been attached
             // to one rendering path instead of to the thing it acts on.
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(promptPart(w.name), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
             // ⚠ The two fields that hold sentences rather than a value.
             val isProse = w.name == "prompt" || w.name == "negative" || w.name == com.abrah.nightmare.npu.WanParts.PART_PROMPTS || w.name == com.abrah.nightmare.music.MusicNode.LYRICS || w.name == com.abrah.nightmare.music.MusicNode.SCORE
@@ -3190,7 +3204,7 @@ internal fun NodeInspectorBody(
                     }),
                     singleLine = !isProse,
                     minLines = if (isProse) proseLines() else 1,
-                    maxLines = if (isProse) 8 else 1,
+                    maxLines = if (isProse) promptLines(w.name) else 1,
                     // ⭐ The format, shown while the box is empty (the user, 2026-10-30).
                     placeholder = if (w.name == com.abrah.nightmare.npu.WanParts.PART_PROMPTS) {
                         { Text(stringResource(R.string.part_prompts_placeholder), style = NoteTextStyle) }
@@ -3198,7 +3212,7 @@ internal fun NodeInspectorBody(
                     keyboardOptions = KeyboardOptions(
                         keyboardType = if (w.numeric) KeyboardType.Number else KeyboardType.Text,
                     ),
-                    modifier = countSpot.under(place),
+                    modifier = promptHeight(w.name).then(countSpot.under(place)),
                 )
             } else {
             // ⭐ A seed of 0 ("a new one each run") EMPTIES when the box is pressed, with 0 greyed in
