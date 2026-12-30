@@ -977,8 +977,10 @@ fun seedLock(
 ): SeedLock? {
     val sampler = samplerFor(graph, nodeId) ?: return null
     val typed = graph.byId[sampler]?.params?.get("seed")?.trim().orEmpty()
+    // ⚠ Closed only while a Run would make this picture's seed again.
+    if (opened != null) return SeedLock(sampler, typed == opened, opened)
     if (typed.isNotEmpty() && typed != "0") return SeedLock(sampler, true, typed)
-    val rolled = opened ?: seedFor(graph, nodeId, detail) ?: return null
+    val rolled = seedFor(graph, nodeId, detail) ?: return null
     return SeedLock(sampler, false, rolled)
 }
 
