@@ -8,6 +8,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.performClick
 import com.abrah.nightmare.FastIdle
 import com.abrah.nightmare.ui.NightmareTheme
@@ -31,6 +33,23 @@ class DrawPanelTest {
 
     @get:Rule
     val rule = createComposeRule()
+
+    /** ⚠ A colour chosen with the eyedropper on: the next touch took the picture's colour instead of painting. */
+    @Test
+    fun choosingAColourPutsTheEyedropperDown() {
+        val photo = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).asImageBitmap()
+        rule.setContent { NightmareTheme(darkTheme = true) { Column { DrawPanelBody(photo, null, {}, title = null, scroll = false) } } }
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val dropper = rule.onNode(androidx.compose.ui.test.hasContentDescription(app.getString(com.abrah.nightmare.R.string.draw_pick)))
+        dropper.performClick()
+        rule.waitForIdle()
+        dropper.assertIsSelected()
+        rule.onAllNodes(androidx.compose.ui.test.hasTestTag("draw-swatch"))[1].performClick()
+        rule.waitForIdle()
+        dropper.assertIsNotSelected()
+        val hue = java.io.File("src/main/java/com/abrah/nightmare/canvas/DrawWindow.kt").readText().substringAfter("R.string.draw_hue").substringBefore("}),")
+        org.junit.Assert.assertTrue("Hue too", "picking = false" in hue)
+    }
 
     @Test
     fun theDrawTabOpensInsideTheInpaintWindowsPage() {

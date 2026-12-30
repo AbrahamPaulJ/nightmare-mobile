@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -399,6 +400,7 @@ internal fun DrawWindow(
                 if (erase) null else SliderChoice(stringResource(R.string.draw_hue), hue, 0f..360f, "${hue.toInt()}°", {
                     hue = it
                     color = android.graphics.Color.HSVToColor(floatArrayOf(it, 0.85f, 0.95f))
+                    picking = false
                 }),
             ),
             stringResource(R.string.cd_choose_mask_slider),
@@ -434,7 +436,7 @@ internal fun DrawWindow(
                     Box(
                         Modifier.size(32.dp).clip(CircleShape).background(Color(c))
                             .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                            .clickable { color = c },
+                            .testTag("draw-swatch").clickable { color = c; picking = false },
                     )
                 }
             }
