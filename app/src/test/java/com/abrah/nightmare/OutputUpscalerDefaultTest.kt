@@ -141,6 +141,30 @@ class OutputUpscalerDefaultTest {
     }
 
     /**
+     * ⚠⚠ A Run stopped in its enlargement leaves the picture as it was drawn, with Upscale still on for the next Run. An upscaler
+     * installed later started that very enlargement again, unasked. One that FAILED for want of its upscaler is made when it lands.
+     */
+    @Test
+    fun aStoppedEnlargementDoesNotStartAgainWhenAnUpscalerIsInstalled() {
+        for (stopped in listOf(true, false)) afterARun(upscaled = false) { vm, out ->
+            vm.updateCanvas(vm.canvas.copy(workflow = vm.canvas.workflow.copy(graph = vm.canvas.workflow.graph.withParams(out, mapOf(MediaOutputNode.UPSCALE to "true")))))
+            settle() // what the switch itself starts, on the picture before
+            val sampler = vm.canvas.workflow.graph.byId.getValue(out).inputs.getValue("media").node
+            val made = vm.ops.images.put(picture(33, if (stopped) 60 else 70))
+            LookCache(File(ctx.cacheDir, "looks")).run {
+                put("up_${made}_${realistic}_4", picture(132, 120)); put("up_${made}_${anime}_4", picture(121, 150))
+            }
+            val ran = vm.canvas.workflow.let { it.copy(graph = MediaOutputNode.nameUpscaler(it.graph)) }
+            vm.keepLanded(emptyMap(), ran, made = mapOf(sampler to Value.Image(made, 33, 33)), stopped = stopped)
+            settle()
+            assertEquals("as it was drawn", made, vm.canvas.previews[out]?.first)
+            land(vm, anime)
+            if (stopped) { settle(); assertEquals("still", made, vm.canvas.previews[out]?.first) }
+            else until("enlarged") { vm.canvas.previews[out]?.first != made }
+        }
+    }
+
+    /**
      * ⚠⚠ Only Realistic here, Upscale switched on after the Run, then Anime downloaded for something else: the default moved,
      * so the picture was enlarged a second time with Anime, unasked, and its item in Results became that one.
      */

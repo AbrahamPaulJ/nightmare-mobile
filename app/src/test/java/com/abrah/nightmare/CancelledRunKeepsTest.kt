@@ -145,8 +145,8 @@ class CancelledRunKeepsTest {
     fun theCancelledEndCallsIt() {
         val src = java.io.File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText().replace("\r\n", "\n")
         val end = src.substringAfter(".also { landed = true } } finally {").substringBefore("\n        }\n")
-        assertTrue("keepLanded(outputsDone, ran, fixed, made)" in end)
+        assertTrue("keepLanded(outputsDone, ran, fixed, made, stopped = true)" in end)
         assertTrue("a failed enlargement too", "keepLanded(emptyMap(), ran, fixed, made)" in src)
-        assertTrue("and in a sweep", "finally { if (!back) keepPlain() }" in src)
+        assertTrue("and in a sweep", "finally { if (!back) keepPlain(stopped = true) }" in src)
     }
 }

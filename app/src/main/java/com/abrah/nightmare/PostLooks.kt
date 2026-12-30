@@ -186,6 +186,8 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         /** The picture of [looks]' current look on the node. ⚠ Not its settings ([setSettings]): newer ones may be waiting. */
         fun show(nodeId: String, looks: Looks)
         fun setSettings(nodeId: String, params: Map<String, String>)
+        /** ⭐ The person stopped the Run while it enlarged [imageId]: only a change to its own Output's settings enlarges it. */
+        fun stopped(imageId: String): Boolean = false
         suspend fun image(id: String): Bitmap?
         suspend fun store(bitmap: Bitmap, looks: Looks): String
         /** [src] enlarged. Throws [Cancelled] when the person stopped it, [Failed] with the reason when it did not work. */
@@ -283,7 +285,9 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
     }
 
     /** ⭐ Every Output whose settings no longer match its picture (a model chosen in Settings, an upscaler that landed). */
-    fun syncAll() = host.canvas.workflow.graph.nodes.filter { it.type == MediaOutputNode.name }.forEach { sync(it.id) }
+    fun syncAll() = host.canvas.workflow.graph.nodes.filter { it.type == MediaOutputNode.name }
+        // ⚠ A stopped enlargement does not start again by itself because an upscaler was installed.
+        .filter { n -> of(n.id)?.original?.let { host.stopped(it.imageId) } != true }.forEach { sync(it.id) }
 
     /**
      * ⭐ What [node]'s settings ask of the picture that is there. ⚠⚠ An Output that names no upscaler goes by the app's

@@ -13330,10 +13330,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val fixed = PromptPrefix.of(getApplication(), graph)
             // ⭐ A Cancel or a failure while a picture of the sweep is enlarged keeps it as it was drawn ([showPlain]).
             val made = LinkedHashMap<String, Value>()
-            fun keepPlain() {
+            fun keepPlain(stopped: Boolean) {
                 val plain = MediaOutputNode.plainPictures(graph, made).filterKeys { it == terminal }
                 val flow = MediaOutputNode.asPlain(canvas.workflow.copy(graph = BatchParams.released(graph)), plain.keys)
-                showPlain(plain, flow, fixed)
+                showPlain(plain, flow, fixed, stopped)
                 plain[terminal]?.let { keepResult(it.id, flow = flow, batchId = batchId, batchLabel = label.ifBlank { "run ${i + 1}" }, from = terminal, whole = false) }
             }
             var back = false
@@ -13358,7 +13358,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 onLog = ::noteLog,
                 // ⚠ Once per SWEEP per sentence: eight runs refusing the same
                 // upscale is one thing to know, not eight toasts in a queue.
-            ).also { back = true } } finally { if (!back) keepPlain() }
+            ).also { back = true } } finally { if (!back) keepPlain(stopped = true) }
             // ⚠⚠ PER RUN, not per sweep — the same meaning [runCanvas] gives
             // it ("the LAST measured render"), which is what the batch estimate
             // and the ⓘ dialog both read. A whole sweep's elapsed time here
@@ -13387,7 +13387,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     from = terminal,
                 )
             }
-            keepPlain()
+            keepPlain(stopped = false)
 
             // ⚠⚠ A node waiting on a PERSON stops the sweep too: every further
             // run would stop at the same node, having re-made its upstream.
@@ -13722,7 +13722,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 liveRunActive = false
                 canvas = canvas.copy(previews = com.abrah.nightmare.canvas.restoreLiveFrames(canvas.previews, livePrior))
                 dropLiveFrames()
-                keepLanded(outputsDone, ran, fixed, made)
+                keepLanded(outputsDone, ran, fixed, made, stopped = true)
             }
         }
         // ⚠ `startedAtMs = 0` stops the panel's ticking clock; `totalMs` is what
@@ -13858,6 +13858,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         values: Map<String, Value>, ran: com.abrah.nightmare.canvas.Workflow,
         fixed: Map<String, String> = PromptPrefix.of(getApplication(), ran.graph),
         made: Map<String, Value> = emptyMap(),
+        stopped: Boolean = false,
     ) {
         val plain = MediaOutputNode.plainPictures(ran.graph, made)
         if (values.isEmpty() && plain.isEmpty()) return
@@ -13866,18 +13867,22 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         for (id in done.values) { ranFlows[id] = flow; ranFixed[id] = fixed; openedTook.remove(id) }
         partialRun = partialRun + done.values
         canvas = canvas.copy(rendered = canvas.rendered + done)
-        showPlain(plain, flow, fixed)
+        showPlain(plain, flow, fixed, stopped)
         if (MediaOutputNode.autosaves(ran.graph)) autosaveOutputs(values + plain, flow, whole = false)
         // ⚠ The flow as it RAN: against [flow] the switched-on Upscale would read as a change, and the enlargement just cancelled start again.
         syncPostAfter(ran.graph)
     }
 
+    /** ⭐ Pictures whose enlargement was stopped with its Run ([PostLooks.Host.stopped]). */
+    private var stoppedPlain: Set<String> = emptySet()
+
     /**
      * ⭐ Outputs whose Run ended by a Cancel or a failure before they had a picture, most often while they enlarged it: the drawn picture
      * is shown there as it is. Without this it was gone, for the next Run rolls another seed. [flow]: with their steps off ([MediaOutputNode.asPlain]).
      */
-    private fun showPlain(plain: Map<String, Value.Image>, flow: com.abrah.nightmare.canvas.Workflow, fixed: Map<String, String>) {
+    private fun showPlain(plain: Map<String, Value.Image>, flow: com.abrah.nightmare.canvas.Workflow, fixed: Map<String, String>, stopped: Boolean) {
         if (plain.isEmpty()) return
+        if (stopped) stoppedPlain = stoppedPlain + plain.values.map { it.id }
         for (v in plain.values) { ranFlows[v.id] = flow; ranFixed[v.id] = fixed; openedTook.remove(v.id) }
         partialRun = partialRun + plain.values.map { it.id }
         val from = plain.mapNotNull { (id, v) -> flow.graph.byId[id]?.inputs?.get("media")?.let { it.node to v.id } }
@@ -13915,6 +13920,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     val postLooks: PostLooks = PostLooks(viewModelScope, object : PostLooks.Host {
         override val canvas get() = this@HarnessViewModel.canvas
         override val types get() = nodeTypes
+        override fun stopped(imageId: String) = imageId in stoppedPlain
         override val busy get() = this@HarnessViewModel.busy && !postRun
         override fun model(upscaler: String) = UpscalerChoice.resolve(getApplication(), upscaler)?.id ?: upscaler
         override fun ready(params: Map<String, String>) = !PostSteps.on(params, MediaOutputNode.UPSCALE) ||
