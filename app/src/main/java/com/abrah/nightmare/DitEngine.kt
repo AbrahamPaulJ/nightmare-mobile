@@ -246,7 +246,7 @@ object DitEngine {
     // ⭐ Current: next16, all three from one commit (71a5b505) = next15 + `dit/318` (Ideogram 4 and 4.6 work the prompt's text out once a run, not at every step; `NM_IDEOGRAM_TEXT_CACHE` "0" is the old way).
     // It changes `ideogram4.hpp` alone. S25, 2026-12-31, Ideogram 4 at 768²: the whole request 100.7 to 72.5 s in fp16 and 94.1 to 62.0 in INT8, both pictures as next15 drew them, byte for byte: that layer ran on
     // the CPU, 4.6 s a step. 4.6's file has it in Q8_0, where it was 0.26 s. The libraries are next15's, byte for byte, under a new archive name. CI: NPU 52838397144, GPU 52838404084 and 52838410894 (v82), the kept
-    // text against every other prompt, LoRA, size and edit 52845162004. ⚠ The GPU engines: not run on a phone; 4.6: not run on a phone with it yet.
+    // text against every other prompt, LoRA, size and edit 52845162004. 4.6 on the S25 in INT8, a text picture and an edit: next15's, byte for byte, and no faster. ⚠ The GPU engines: not run on a phone.
     // Before it: next15, all three from one commit (440bd7fa) = next14 + `dit/317` (Ideogram 4 and 4.6 from fused ops, off unless `NM_IDEOGRAM_FUSED` is "1": [BackendProcess.ideogramFusedEnv]).
     // With it unset the S25 drew next14's text picture and edit byte for byte. It changes `ideogram4.hpp` alone. The libraries are next14's, byte for byte, under a new archive name.
     // CI: NPU 52825597232, GPU 52825605243 and 52825613454 (v82), the tiny whole model 52825591322. ⚠ The GPU engines: not run on a phone.
