@@ -2118,6 +2118,9 @@
     <string name="mode_fast">4 步模型，Fast</string>
     <string name="mode_fast_detail" formatted="false">比 4 步模型快约 10%。</string>
     <string name="mode_full_bar">完整模型</string>
+    <string name="mode_4_short">4 步</string>
+    <string name="mode_8_short">6-8 步</string>
+    <string name="mode_full_short">50 步</string>
     <string name="steps_from_to">%1$s 到 %2$s</string>
     <string name="recommended_for">%1$s 推荐值：%2$s</string>
     <string name="recommended_4_step">4 步模型推荐值：%1$s</string>

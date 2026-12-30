@@ -2155,6 +2155,9 @@
     <string name="mode_fast">Модель на 4 шага, Fast</string>
     <string name="mode_fast_detail" formatted="false">Примерно на 10 % быстрее модели на 4 шага.</string>
     <string name="mode_full_bar">Полная модель</string>
+    <string name="mode_4_short">4 шага</string>
+    <string name="mode_8_short">6–8 шагов</string>
+    <string name="mode_full_short">50 шагов</string>
     <string name="steps_from_to">от %1$s до %2$s</string>
     <string name="recommended_for">Рекомендуется для %1$s: %2$s</string>
     <string name="recommended_4_step">Рекомендуется для модели на 4 шага: %1$s</string>

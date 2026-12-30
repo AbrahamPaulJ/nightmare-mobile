@@ -111,6 +111,12 @@ class NarrowPhoneTest {
         // ⭐ A word that would be cut takes the logo's place, then the view button's name.
         assertEquals(tight.copy(logo = false), topRowFit(49.dp, word = 90.dp))
         assertEquals(iconOnly, topRowFit(49.dp, word = 120.dp))
+        // ⭐ A name that would end in "…" takes them too, but never the view button's name.
+        assertEquals(all.copy(viewIcon = false), topRowFit(72.dp, whole = 90.dp))
+        assertEquals(tight.copy(logo = false), topRowFit(72.dp, whole = 110.dp))
+        assertEquals(tight.copy(logo = false), topRowFit(49.dp, whole = 200.dp))
+        assertEquals("the shorter of the two ways to break it", 10, twoLines("MOSS-Image Turbo, 8") { it.length })
+        assertEquals(15, twoLines("AbsoluteReality") { it.length })
     }
 
     /** ⭐ The longest names, a long model and his phone's width. */

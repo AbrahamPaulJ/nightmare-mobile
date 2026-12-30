@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
@@ -521,16 +522,57 @@ internal fun SeedChipRow(
     /** ⭐ The locks without their words, beside "Done in 26.5 s": the moment a seed is kept (the user's lock may not take a tap more there). */
     bare: Boolean = false,
     modifier: Modifier = Modifier,
-) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+) = androidx.compose.foundation.layout.BoxWithConstraints(modifier, propagateMinConstraints = true) {
+    val card = cards?.takeIf { it.spec != null }
+    // ⭐ The seed is what a person reads here: the card says less before a digit of it goes, and is cut itself before the seed is nearly gone.
+    val words = card?.let { runCardWords(it) }
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val wide: @Composable (String) -> androidx.compose.ui.unit.Dp = { t -> with(androidx.compose.ui.platform.LocalDensity.current) { measurer.measure(t, MeasureTextStyle, maxLines = 1).size.width.toDp() } + 1.dp }
+    val one = seeds.singleOrNull()
+    val ofSeed = when {
+        one == null -> if (seeds.isEmpty()) 0.dp else wide(stringResource(R.string.log_seeds_title)) + SEEDS_ICONS
+        bare -> SEED_LOCK
+        else -> wide(seedWords(one, seedSweeps.firstOrNull { it.nodeId == one.nodeId }?.takeIf { !one.isFix }).second) + SEED_LOCK
+    }
+    val room = maxWidth - CARD_GAP - (download?.let { wide(it) + 8.dp } ?: 0.dp)
+    val said = words?.let { (long, short) -> if (wide(long) + RUN_CARD_AROUND + ofSeed <= room) long else short }.orEmpty()
+    val cardMost = (room - minOf(ofSeed, wide(SEED_LEAST) + SEED_LOCK)).coerceAtLeast(48.dp)
+    Row(verticalAlignment = Alignment.CenterVertically) {
     val chip: @Composable (SeedState, Modifier) -> Unit = { st, m ->
         SeedChip(st, seedSweeps.firstOrNull { it.nodeId == st.nodeId }?.takeIf { !st.isFix }, onToggleSeed, onReleaseSeedSweep, m, bare && seeds.size == 1)
     }
     // ⚠ Weighted, not fill: the chip is measured last, so a long seed is cut and never what stands beside it.
-    Box(Modifier.weight(1f, fill = false).padding(end = if (cards?.spec != null) 8.dp else 0.dp)) {
+    Box(Modifier.weight(1f, fill = false).padding(end = if (card != null) CARD_GAP else 0.dp)) {
         if (seeds.size == 1) chip(seeds.single(), Modifier) else if (seeds.isNotEmpty()) SeedsSummary(seeds, seedSweeps, bare, chip)
     }
-    cards?.let { RunBarCards(it) }
+    card?.let { RunBarCards(it, said, Modifier.widthIn(max = cardMost)) }
     download?.let { DownloadShare(it) }
+    }
+}
+
+/** Between the seed and the run card. */
+private val CARD_GAP = 8.dp
+
+/** Beside the word "Seeds": its lock, its arrow and their gaps. */
+private val SEEDS_ICONS = 48.dp
+
+/** ⚠ What is always left of a seed: its first and last digits. */
+private const val SEED_LEAST = "13…168"
+
+/** ⭐ What a seed's chip says, and the least of it: a locked seed is its number alone, the closed lock beside it says the rest. */
+@Composable
+private fun seedWords(st: SeedState, sweep: ArmedSweep?): Pair<String, String> {
+    // ⚠⚠ A batch outranks both other states: "random" is wrong when four specific seeds are about to run, and a
+    // lock cannot coexist with a sweep of the same knob.
+    val said = when {
+        sweep != null -> pluralStringResource(R.plurals.log_batching_seeds, sweep.count, sweep.count)
+        st.isFix && st.value != null -> stringResource(R.string.log_fix_seed_locked, st.value)
+        st.isFix -> stringResource(R.string.log_fix_seed_random)
+        st.value != null -> stringResource(R.string.log_seed_locked, st.value)
+        else -> stringResource(R.string.log_seed_random)
+    }
+    val text = st.label?.let { stringResource(R.string.log_labeled_status, it, said) } ?: said
+    return text to if (sweep == null && st.label == null && st.value != null) st.value else text
 }
 
 /** ⭐ How far a download is, small, at the right end of the bar's left side; its name and its page are in Models. */
@@ -542,27 +584,18 @@ internal fun DownloadShare(text: String, modifier: Modifier = Modifier) = Text(
 /** ⭐ One seed: "seed: random", its number, or the batch it rolls through, and the one button that changes it. */
 @Composable
 private fun SeedChip(st: SeedState, sweep: ArmedSweep?, onToggleSeed: (SeedState) -> Unit, onRelease: (ArmedSweep) -> Unit, modifier: Modifier, bare: Boolean = false) {
-    val label: @Composable (String) -> String = { t -> st.label?.let { stringResource(R.string.log_labeled_status, it, t) } ?: t }
-    // ⚠⚠ A batch outranks both other states: "random" is wrong when four specific seeds are about to run, and a
-    // lock cannot coexist with a sweep of the same knob.
-    val text = label(when {
-        sweep != null -> pluralStringResource(R.plurals.log_batching_seeds, sweep.count, sweep.count)
-        st.isFix && st.value != null -> stringResource(R.string.log_fix_seed_locked, st.value)
-        st.isFix -> stringResource(R.string.log_fix_seed_random)
-        st.value != null -> stringResource(R.string.log_seed_locked, st.value)
-        else -> stringResource(R.string.log_seed_random)
-    })
+    val (text, least) = seedWords(st, sweep)
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
-        // ⭐ Where the words do not fit, a locked seed is its number alone: the closed lock beside it says the rest.
         val measurer = androidx.compose.ui.text.rememberTextMeasurer()
         val room = with(androidx.compose.ui.platform.LocalDensity.current) { (maxWidth - SEED_LOCK).toPx() }
-        val shown = if (sweep == null && st.label == null && st.value != null && measurer.measure(text, MeasureTextStyle, maxLines = 1).size.width > room) st.value else text
+        val shown = if (measurer.measure(text, MeasureTextStyle, maxLines = 1).size.width > room) least else text
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!bare) Text(
                 shown,
                 style = MeasureTextStyle,
                 color = if (st.value != null) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                // ⭐ A number is cut in its middle: two seeds are told apart by their ends.
+                maxLines = 1, overflow = if (shown == st.value) androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis else androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 // ⚠⚠ Weighted: measured first and unweighted, a long text gave the padlock beside it ZERO
                 // width, so a locked seed showed no lock at all (phone screenshot, 2026-10-12).
                 modifier = Modifier.weight(1f, fill = false),
