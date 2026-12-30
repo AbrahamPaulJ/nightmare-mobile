@@ -41,7 +41,9 @@ internal fun heldToModel(before: Graph, after: Graph, types: Map<String, NodeTyp
             val own = if (k == "cfg") spec.cfg.toString() else spec.steps.toString()
             val keep = if (was == null) own else was.params[k] ?: default(k) ?: own
             if (keep.toDoubleOrNull() == now.toDoubleOrNull()) continue
-            g = g.withParam(n.id, k, keep)
+            // ⚠ A node that had no value of its own has none again: the default written on it would stay when the default changes.
+            g = if (was != null && k !in was.params) g.copy(nodes = g.nodes.map { if (it.id == n.id) it.copy(params = it.params - k) else it })
+                else g.withParam(n.id, k, keep)
             knobs += k
             notes += "\"$k\" on \"${n.id}\" stays ${keep.toDoubleOrNull()?.let(::plain) ?: keep}, as ${spec.label} is made for few steps: " +
                 "another value only when the person's message names the number"

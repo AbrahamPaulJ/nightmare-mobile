@@ -41,7 +41,12 @@ class MadeForHeldTest {
     }
 
     private fun sampler() = vm.canvas.workflow.graph.nodes.single { it.type in IMAGE_SAMPLER_TYPES }.id
-    private fun value(id: String, k: String) = vm.canvas.workflow.graph.byId.getValue(id).params[k]?.toDoubleOrNull()
+    private fun params(id: String) = vm.canvas.workflow.graph.byId.getValue(id).params
+    /** What the node runs with: its own value, else its type's. */
+    private fun value(id: String, k: String): Double? {
+        val n = vm.canvas.workflow.graph.byId.getValue(id)
+        return (n.params[k] ?: vm.nodeTypes[n.type]?.widgets?.firstOrNull { it.name == k }?.default)?.toDoubleOrNull()
+    }
 
     /** The call's answer, after it was taken. */
     private fun set(message: String?, args: JSONObject): JSONObject {
@@ -69,9 +74,14 @@ class MadeForHeldTest {
         for (c in cases) {
             val id = opened(c.model, c.flow)
             val steps = value(id, "steps")
+            val own = params(id)
             val answer = set(c.message, c.args)
             assertEquals(c.message, 1.0, value(id, "cfg"))
-            if ("steps" !in c.taken) assertEquals(c.message, steps, value(id, "steps"))
+            assertEquals("as before the call, also where the node had none", own["cfg"], params(id)["cfg"])
+            if ("steps" !in c.taken) {
+                assertEquals(c.message, steps, value(id, "steps"))
+                assertEquals(c.message, own["steps"], params(id)["steps"])
+            }
             c.taken.forEach { (k, v) -> assertEquals("${c.message}: $k", v, value(id, k)) }
             assertNull(c.message, madeFor(ModelCatalog.byId(c.model), "steps", value(id, "steps").toString()))
             assertTrue(answer.toString(), "\"cfg\" on \"$id\" stays 1, as " in answer.getString("note"))
