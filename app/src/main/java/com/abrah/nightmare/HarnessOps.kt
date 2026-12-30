@@ -114,6 +114,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
     /** ⚠ A test stands in for the engine with these two, set before the first run. */
     internal var host: OpHost = BackendHost
     internal var relaunch: suspend (ContextKey) -> Boolean = { ensureBackend(it) }
+    /** ⚠ …and for its start before a run ([ensureBackendFor]). Null: the real one. */
+    internal var start: (suspend (Graph) -> Boolean)? = null
 
     private val executor by lazy {
         // ⚠ The Context is for OutputNode, which writes to MediaStore. Nothing
@@ -3574,7 +3576,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         graph: Graph,
         /** ⚠ The caller's registry — the VM avoids building the plugin host for a plugin-free graph. */
         types: Map<String, NodeType> = nodeTypes(),
-    ): Boolean = com.abrah.nightmare.vlm.VisionDescriber.whileLaunching { makeRoomAndLaunch(graph, types) }
+    ): Boolean = start?.invoke(graph) ?: com.abrah.nightmare.vlm.VisionDescriber.whileLaunching { makeRoomAndLaunch(graph, types) }
 
     private suspend fun makeRoomAndLaunch(graph: Graph, types: Map<String, NodeType>): Boolean {
         // ⚠⚠ The prompt's describe models hold up to ~2 GB at their peak and their

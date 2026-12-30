@@ -13273,12 +13273,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             runError = backendRefusal(graphNamesNoKey(canvas.workflow.graph))
             return@run
         }
+        // ⭐ The flow as the sweep starts, for every run of it, as a single Run takes one ([runCanvas], GitHub #119): the
+        // prompt typed for the next Run at picture 3 went into pictures 4 to 10, half typed too.
+        val ran = canvas.workflow
         // ⚠⚠ **Refused, not guessed.** A graph with two unconsumed image nodes
         // has no single answer to "which pictures is this sweep collecting",
         // and picking one silently is twenty minutes of collecting the wrong
         // node. `terminalImageNodes` returns the list precisely so this can say
         // which ones.
-        val terminals = terminalImageNodes(canvas.workflow.graph, typesFor(canvas.workflow.graph))
+        val terminals = terminalImageNodes(ran.graph, typesFor(ran.graph))
         if (terminals.size != 1) {
             runError = if (terminals.isEmpty()) {
                 text(R.string.batch_nothing_to_collect)
@@ -13309,12 +13312,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 break
             }
             row(i + 1, combos.size)
-            if (i > 0) statusStarts(canvas.workflow.graph, goesOn = true)
+            if (i > 0) statusStarts(ran.graph, goesOn = true)
             runLog = com.abrah.nightmare.canvas.RunLogState(
                 startedAtMs = android.os.SystemClock.elapsedRealtime()
             )
             val graph = MediaOutputNode.nameUpscaler(
-                overrides.entries.fold(canvas.workflow.graph) { g, (id, params) -> g.withParams(id, params) }, upscaler,
+                overrides.entries.fold(ran.graph) { g, (id, params) -> g.withParams(id, params) }, upscaler,
             )
             val label = rolled.labelFor(overrides)
             say("  run ${i + 1}/${combos.size}  $label")
@@ -13326,19 +13329,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 say("batch: stopped. $runError", bad = true)
                 break
             }
-            // ⚠ As it is when the render starts: an edit made while it runs is the next one's.
+            // ⚠ The fixed prompts as they are when this render starts: one changed in Settings while it runs is the next one's.
             val fixed = PromptPrefix.of(getApplication(), graph)
             // ⭐ A Cancel or a failure while a picture of the sweep is enlarged keeps it as it was drawn ([showPlain]).
             val made = LinkedHashMap<String, Value>()
             fun keepPlain(stopped: Boolean) {
                 val plain = MediaOutputNode.plainPictures(graph, made).filterKeys { it == terminal }
-                val flow = MediaOutputNode.asPlain(canvas.workflow.copy(graph = BatchParams.released(graph)), plain.keys)
+                val flow = MediaOutputNode.asPlain(ran.copy(graph = BatchParams.released(graph)), plain.keys)
                 showPlain(plain, flow, fixed, stopped)
                 plain[terminal]?.let { keepResult(it.id, flow = flow, batchId = batchId, batchLabel = label.ifBlank { "run ${i + 1}" }, from = terminal, whole = false) }
             }
             var back = false
             val r = try { ops.runWorkflow(
-                canvas.workflow.copy(graph = graph),
+                ran.copy(graph = graph),
                 onValue = { id, v -> noteMade(made, id, v) },
                 freshNextTime = rolled.axes.any { it.param == "seed" },
                 onStart = { id, _ ->
@@ -13374,11 +13377,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // outputs map" — map order is not graph order, and a sweep that
             // collected the crop instead of the render would look like the
             // sampler doing nothing.
-            rememberRanFlow(r, canvas.workflow.copy(graph = BatchParams.released(graph)), fixed)
+            rememberRanFlow(r, ran.copy(graph = BatchParams.released(graph)), fixed)
             (r.outputs[terminal]?.previewImage())?.let { img ->
                 keepResult(
                     img.id,
-                    flow = canvas.workflow.copy(graph = graph),
+                    flow = ran.copy(graph = graph),
                     batchId = batchId,
                     // ⚠ For a SEED sweep the override is "0" (roll me), so the
                     // useful label is which run it was — the real seed is
