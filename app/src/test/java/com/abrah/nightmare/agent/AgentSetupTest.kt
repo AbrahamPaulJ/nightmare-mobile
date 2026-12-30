@@ -83,6 +83,16 @@ class AgentSetupTest {
         throw AssertionError("the chat never answered")
     }
 
+    /** The words in the box are the conversation's: Clear chat empties it. */
+    @Test
+    fun clearChatEmptiesTheBox() {
+        session.draft = "a fox in"
+        setup()
+        assertEquals("a setup saved meanwhile leaves them", "a fox in", session.draft)
+        session.newChat()
+        assertEquals("", session.draft)
+    }
+
     @Test
     fun savingTheSameSetupKeepsTheConversation() {
         setup()

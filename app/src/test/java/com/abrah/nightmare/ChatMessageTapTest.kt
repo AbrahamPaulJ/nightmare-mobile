@@ -1,6 +1,9 @@
 package com.abrah.nightmare
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -49,16 +52,23 @@ class ChatMessageTapTest {
     /** What the box handed over, and whether it was taken. */
     private val sent = mutableListOf<String>()
     private var taken = false
+    private var draft by mutableStateOf("")
+    /** False: another view is shown in the Chat's place. */
+    private var inChat by mutableStateOf(true)
     private val handle = SemanticsMatcher("a selection handle") { n -> n.config.any { it.key.name == "SelectionHandleInfo" } }
 
     @Before
     fun show() {
         val config = AgentConfig(Provider.OPENROUTER, Provider.OPENROUTER.baseUrl, "openai/gpt-4o-mini", hasKey = true)
         val said = ChatItem.Assistant("[The guide](https://example.com/guide) says how.\n\n```\nsteps = 20\n```\n\nPlain words here.")
-        val ui = AgentUi(listOf(said), false, config, AgentMode.CREATE_RUN, emptyMap(), false, null, null)
         rule.setContent {
             CompositionLocalProvider(LocalUriHandler provides object : UriHandler { override fun openUri(uri: String) { opened += uri } }) {
-                NightmareTheme(darkTheme = true) { AgentScreen(ui, AgentActions(onSend = { sent += it; taken })) }
+                NightmareTheme(darkTheme = true) {
+                    if (inChat) AgentScreen(
+                        AgentUi(listOf(said), false, config, AgentMode.CREATE_RUN, emptyMap(), false, null, null, draft = draft),
+                        AgentActions(onSend = { sent += it; taken }, onDraft = { draft = it }),
+                    )
+                }
             }
         }
         rule.waitForIdle()
@@ -78,6 +88,23 @@ class ChatMessageTapTest {
         rule.waitForIdle()
         rule.onNodeWithText("a fox in snow").assertDoesNotExist()
         assertEquals(listOf("a fox in snow", "a fox in snow"), sent)
+    }
+
+    /** ⭐ A look at the flow, or at the setup, took the half-written message with it. */
+    @Test
+    fun aHalfWrittenMessageOutlivesALookElsewhere() {
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("a fox in")
+        inChat = false
+        rule.waitForIdle()
+        rule.onNodeWithText("a fox in").assertDoesNotExist()
+        inChat = true
+        rule.waitForIdle()
+        rule.onNodeWithText("a fox in").assertExists()
+        repeat(2) {
+            rule.onNodeWithContentDescription(app.getString(R.string.agent_setup)).performClick()
+            rule.waitForIdle()
+        }
+        rule.onNodeWithText("a fox in").assertExists()
     }
 
     @Test

@@ -102,6 +102,8 @@ class AgentUi(
     val profiles: List<String> = emptyList(),
     /** ⭐ The picture waiting to go with the next message (a file), or null. */
     val attached: String? = null,
+    /** ⭐ The words in the message box (`AgentSession.draft`). */
+    val draft: String = "",
     /** ⭐ A LoRA the agent is downloading (`download_lora`): its name and live progress, or null. */
     val download: Pair<String, com.abrah.nightmare.ModelInstaller.Progress>? = null,
     /** ⭐ The aspect of what the canvas's run makes — the live run's frame ([com.abrah.nightmare.canvas.runAspect]). */
@@ -114,6 +116,7 @@ class AgentUi(
 class AgentActions(
     /** False = not sent: the box keeps the words. */
     val onSend: (String) -> Boolean = { true },
+    val onDraft: (String) -> Unit = {},
     val onStop: () -> Unit = {},
     val onNewChat: () -> Unit = {},
     val onMode: (AgentMode?) -> Unit = {},
@@ -250,7 +253,6 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, modifier: Modifier) {
             }
         }
       }
-        var text by rememberSaveable { mutableStateOf("") }
         // ⭐ A picture to go with the message — the harness describes and tags it on the phone.
         ui.attached?.let { path ->
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -272,8 +274,8 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, modifier: Modifier) {
                 Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             androidx.compose.material3.TextField(
-                value = text,
-                onValueChange = { text = it },
+                value = ui.draft,
+                onValueChange = act.onDraft,
                 placeholder = { Text(stringResource(R.string.agent_input_hint)) },
                 maxLines = 5,
                 colors = androidx.compose.material3.TextFieldDefaults.colors(
@@ -285,10 +287,10 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, modifier: Modifier) {
                 ),
                 modifier = Modifier.weight(1f).flingStaysInside(),
             )
-            val canSend = text.isNotBlank() || ui.attached != null
+            val canSend = ui.draft.isNotBlank() || ui.attached != null
             HintFilledIconButton(
                 hint = stringResource(if (ui.busy) R.string.agent_stop else R.string.agent_send),
-                onClick = { if (ui.busy) act.onStop() else if (act.onSend(text)) text = "" },
+                onClick = { if (ui.busy) act.onStop() else if (act.onSend(ui.draft)) act.onDraft("") },
                 enabled = ui.busy || canSend,
                 modifier = Modifier.size(44.dp),
             ) {

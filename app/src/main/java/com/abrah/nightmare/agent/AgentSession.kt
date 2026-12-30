@@ -44,6 +44,8 @@ class AgentSession(
     /** ⭐ The picture waiting to go with the next message — a copy on disk. */
     var attached by mutableStateOf<String?>(null)
         private set
+    /** ⭐ The words in the message box, not sent yet. ⚠ Here and not in the box: a look at the flow or at the setup takes the box away. */
+    var draft by mutableStateOf("")
 
     /** ⭐ Each provider's model ids, fetched once per address and key ([loadedFor]) for the search box. */
     val models = mutableStateMapOf<Provider, List<String>>()
@@ -231,6 +233,7 @@ class AgentSession(
         agent = null
         mode = null
         attached = null
+        draft = ""
         attachments.clear()
         // ⚠ Every file the chat showed, not only what it sent: run pictures and a dropped attachment were kept forever.
         cleanup = scope.launch(Dispatchers.IO) { clearFiles() }

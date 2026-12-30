@@ -788,14 +788,14 @@ fun HarnessScreen(
                         com.abrah.nightmare.ui.AgentUi(
                             items = a.items, busy = a.busy, config = a.config, mode = a.mode,
                             models = a.models, modelsLoading = a.modelsLoading, modelsError = a.modelsError,
-                            runLog = vm.runLog, profiles = a.profiles, attached = a.attached,
+                            runLog = vm.runLog, profiles = a.profiles, attached = a.attached, draft = a.draft,
                             // ⚠ Only while the agent is working: a download from the browser is not the chat's.
                             download = vm.loraDownload.takeIf { a.busy },
                             runAspect = com.abrah.nightmare.canvas.runAspect(vm.canvas.workflow.graph, vm.nodeTypes),
                             phoneModel = com.abrah.nightmare.vlm.PhoneChat.offered,
                         ),
                         com.abrah.nightmare.ui.AgentActions(
-                            onSend = vm::sendChat, onStop = a::stop, onNewChat = a::newChat,
+                            onSend = vm::sendChat, onDraft = { a.draft = it }, onStop = a::stop, onNewChat = a::newChat,
                             onMode = { a.mode = it }, onAnswer = a::answer,
                             onSaveConfig = vm::saveChatSetup, onLoadModels = a::loadModels,
                             onUseProfile = a::useProfile, onDeleteProfile = a::deleteProfile,
