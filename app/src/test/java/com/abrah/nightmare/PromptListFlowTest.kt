@@ -156,10 +156,13 @@ class PromptListFlowTest {
         rule.waitForIdle()
         assertNull(vm.missingModel)
         assertEquals("my own words", prompt())
+        assertEquals("Cancel writes nothing into the box", "", shown)
         tap()
         rule.onNodeWithText(s(R.string.tag_replace)).performClick()
         rule.waitForIdle()
-        assertTrue(prompt(), prompt().startsWith("text "))
+        // ⚠ With the list here the dice writes through the box, not the canvas.
+        assertTrue(shown, shown.startsWith("text "))
+        assertEquals("my own words", PromptPacks.undoOf("prompt", shown))
     }
 
     /** ⚠ Hidden, it asks nothing later: he may be on another screen by then. */

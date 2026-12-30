@@ -264,8 +264,10 @@ class RollToggleTest {
     /** ⚠ The dice is random, a picture is not: rolls on until [two] stands there. Two prompts and no repeat, so one more roll is enough. */
     private fun rollToTwo() { if (roll() != two) assertEquals(two, roll()) }
 
-    private fun shoot(name: String, text: String? = null) {
+    /** [settled]: checked before the shot too. ⚠ Translate comes with the text and moves the icons, and the count moves a frame after them. */
+    private fun shoot(name: String, text: String? = null, settled: () -> Unit = {}) {
         if (text != null) { params = params + ("prompt" to text); rule.waitForIdle() } else rollToTwo()
+        settled()
         rule.onRoot().captureRoboImage(goldenPath(this, name))
     }
 
@@ -310,7 +312,7 @@ class RollToggleTest {
     @Test @Config(qualifiers = "w360dp-h500dp-xhdpi")
     fun animaRussianText360() {
         val ru = "кот на траве, солнечный день"
-        counted(ru); page("anima", budget = PromptTokens.Budget.ANIMA); shoot("inspector-prompt-dice-w360-anima-translate", ru)
+        counted(ru); page("anima", budget = PromptTokens.Budget.ANIMA); shoot("inspector-prompt-dice-w360-anima-translate", ru) { under(ctx.getString(R.string.hint_what_draw)) }
         under(ctx.getString(R.string.hint_what_draw))
     }
 
