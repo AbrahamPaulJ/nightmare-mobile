@@ -145,7 +145,28 @@ class CardSlideTest {
         assertEquals(w.positions - "prompt", s.workflow.positions - "prompt")
     }
 
-    /** ⭐ Dropped clear, a card still makes way for a prompt that is typed longer; an undone drag leaves an ordinary card. */
+    /** ⭐ A drag brought back to where it began writes nothing, for one card or a group, let go or turned into a pinch; two units further it does. */
+    @Test
+    fun aDragThatEndsWhereItBeganWritesNothing() {
+        val (prompt, negative) = texts.maxBy { it.first.length + it.second.length }
+        val w = flow(prompt, negative, "b" to Pt(24f, 1100f), "c" to Pt(24f, 1500f))
+        val before = layout(w, NODE_TYPES)
+        val finger = Pt(120f, before.top("b") + 12f)
+        for (group in listOf(false, true)) for (pinch in listOf(false, true)) for (by in listOf(0f, 0.5f, 3f)) {
+            var s = CanvasState(w)
+            if (group) s = s.copy(multiSelect = true, selection = setOf("b", "c"))
+            s = s.press(finger, NODE_TYPES).drag(Pt(300f, finger.y + 200f), Pt(0f, 0f), NODE_TYPES)
+            assertTrue("the control: it was written on the way", s.workflow != w)
+            val end = Pt(finger.x, finger.y + by)
+            s = s.drag(end, Pt(0f, 0f), NODE_TYPES)
+            s = if (pinch) s.pinched() else s.release(end, NODE_TYPES)
+            val what = "group $group, pinch $pinch, by $by"
+            assertEquals(what, by <= 1f, s.workflow == w)
+            if (by <= 1f) assertEquals(what, before.map { it.topLeft }, layout(s.workflow, NODE_TYPES, held = s.held).map { it.topLeft })
+        }
+    }
+
+    /** ⭐ Dropped clear, a card still makes way for a prompt that is typed longer; held at another place it is an ordinary card. */
     @Test
     fun aDroppedCardStillMakesWay() {
         val short = flow("a cat", "", "photo" to Pt(24f, 1300f))

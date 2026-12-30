@@ -5,14 +5,14 @@ private const val SLIDE_GAP = 16f
 
 /**
  * ⭐ A card dragged while texts are larger: it stays where it was let go, on the cards [over] it lay on there, and only a card that
- * grows over it afterwards moves it. ⚠ [at] is the place it speaks for: moved, undone or arranged since, the card is an ordinary one again.
+ * grows over it afterwards moves it. ⚠ [at] is the place it speaks for: moved or arranged since, the card is an ordinary one again.
  */
 data class HeldCard(val at: Pt, val over: Set<String>)
 
 /**
  * ⭐⭐ "Slide covered cards down" (the user, 2026-12-31): a larger text makes a prompt card taller, and the cards under it are DRAWN lower,
  * just enough to be clear. Pure, and only for [layout]: the drawing, the wires, the taps and the opening view all read these places, and the
- * flow, its file and undo never hold them, so with smaller text a card is back where it was put. ⚠ But for a drag ([takenUp]).
+ * flow and its file never hold them, so with smaller text a card is back where it was put. ⚠ But for a drag ([takenUp]).
  *
  * What a card does is decided by how the two stood at the smallest text ([NodeBox.plainHeight]):
  * - clear of the one above: once covered it goes down by what is missing and the gap they had, at most [SLIDE_GAP];

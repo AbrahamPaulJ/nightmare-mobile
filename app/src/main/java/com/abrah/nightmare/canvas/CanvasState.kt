@@ -43,6 +43,8 @@ sealed interface Gesture {
         val id: String, val grab: Pt, val moved: Boolean = false,
         /** ⚠ Held past the long-press time on a node already chosen: lifting it is no tap, which would drop the node. */
         val held: Boolean = false,
+        /** ⭐ What the first move changed, for a drag that ends where it began ([TakenUp]). */
+        val from: TakenUp? = null,
     ) : Gesture
 
     /** @param error non-null once the wire is over somewhere it cannot land. */
@@ -79,6 +81,9 @@ sealed interface Gesture {
         val startProseLines: Int = Sizes.PROSE_DEFAULT_LINES,
     ) : Gesture
 }
+
+/** ⭐ How it was before a drag: where the cards it moves were put (null: nowhere yet), which were [held], and where the grabbed one was [seen]. */
+data class TakenUp(val put: Map<String, Pt?>, val held: Map<String, HeldCard>, val seen: Pt)
 
 /** The whole interactive state of the canvas, and the rules for changing it. */
 data class CanvasState(
@@ -491,7 +496,11 @@ data class CanvasState(
             is Gesture.DraggingNode -> {
                 val ids = if (g.id in selection && selection.size > 1) selection else setOf(g.id)
                 // ⭐ A card drawn lower than it was put ([slid]) is taken up where it is seen, and from here on that is its place.
-                val taken = if (g.moved) emptyList() else takenUp(workflow, boxes(types), ids)
+                val bs = if (g.moved) emptyList() else boxes(types)
+                val taken = if (g.moved) emptyList() else takenUp(workflow, bs, ids)
+                val start = if (g.moved) g.from else bs.firstOrNull { it.id == g.id }?.let { b ->
+                    TakenUp((ids + taken.map { it.id }).associateWith { workflow.positions[it] }, held, b.topLeft)
+                }
                 val from = taken.fold(workflow) { w, b -> w.moved(b.id, b.topLeft) }
                 val next = if (ids.size > 1) {
                     // ⚠ The delta is where the grabbed node WOULD land less
@@ -506,7 +515,7 @@ data class CanvasState(
                 }
                 copy(
                     workflow = next,
-                    gesture = g.copy(moved = true),
+                    gesture = g.copy(moved = true, from = start),
                     // ⚠ Told at every move, not at the end: a second finger ends a drag without a release ([pinched]).
                     held = held.filterKeys { it !in ids } + heldAt(next, ids + taken.map { it.id }) { layout(next, types, previews, beforePreviews, controlHints, held = held + it) },
                 )
@@ -561,7 +570,7 @@ data class CanvasState(
         // inspector. Editing a prompt by dragging it a pixel would be absurd,
         // and opening a sheet every time a node is rearranged would be worse.
         if (g is Gesture.DraggingNode) {
-            if (g.moved || g.held) return copy(gesture = Gesture.Idle)
+            if (g.moved || g.held) return broughtBack(g).copy(gesture = Gesture.Idle)
             // ⭐⭐ In multi-select a tap TOGGLES membership and opens nothing.
             // Building a selection is the task; a sheet appearing over it on
             // every second tap would make the mode unusable.
@@ -1272,7 +1281,18 @@ data class CanvasState(
      */
     fun pinched(): CanvasState =
         if (gesture is Gesture.Idle || (gesture as? Gesture.Panning)?.moved == true) this
-        else copy(gesture = Gesture.Panning(moved = true))
+        else ((gesture as? Gesture.DraggingNode)?.let(::broughtBack) ?: this).copy(gesture = Gesture.Panning(moved = true))
+
+    /** ⭐ A drag that ended where it began has moved nothing: no card keeps the place it was only seen at ([slid]). */
+    private fun broughtBack(g: Gesture.DraggingNode): CanvasState {
+        val from = g.from ?: return this
+        val at = workflow.positions[g.id] ?: return this
+        if (kotlin.math.hypot(at.x - from.seen.x, at.y - from.seen.y) > 1f) return this
+        return copy(
+            workflow = workflow.copy(positions = workflow.positions - from.put.keys + from.put.mapNotNull { (id, p) -> p?.let { id to it } }),
+            held = from.held,
+        )
+    }
 
     private fun moving(): CanvasState {
         val g = gesture
