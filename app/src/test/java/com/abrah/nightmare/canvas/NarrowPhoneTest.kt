@@ -355,6 +355,11 @@ class NarrowPhoneTest {
         rule.setContent { NightmareTheme(darkTheme = true) { TopBar(onMenu = {}, onSave = {}, onResults = {}, modelLabel = names[0], mainView = com.abrah.nightmare.MainView.NODES, onView = {}, build = chip) } }
         val lines = rule.onNodeWithContentDescription(chip.spoken, useUnmergedTree = true).getBoundsInRoot()
         assertTrue("the build at $lines", lines.left >= 11.dp && lines.right <= 37.dp)
+        // Smaller letters down to 5dp, then two lines.
+        fun lines(name: String) = com.abrah.nightmare.ui.chipLines(name) { 6f / it.length }.map { it.first }
+        assertEquals(listOf("MT6989X"), lines("MT6989X"))
+        assertEquals(listOf("Tensor", "G5"), lines("Tensor G5"))
+        assertEquals(listOf("MT698", "9Z/CZ"), lines("MT6989Z/CZ"))
     }
 
     /** ⭐ The build is said once, is never larger with the font, and can be read on both schemes. */
