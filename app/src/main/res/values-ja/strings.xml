@@ -252,6 +252,7 @@
 <string name="models_folder_allow">アクセスを許可</string>
 <string name="models_moving">モデルを移動中</string>
 <string name="models_moved">モデルを移動しました</string>
+<string name="models_place_busy">実行中の処理またはダウンロードが終わってから変更してください</string>
 <string name="models_stranded">%1$d 件、%2$s がまだ %3$s に残っています。</string>
 <string name="models_move_here">ここへ移動</string>
 <string name="models_move_title">モデルを移動しますか？</string>

@@ -260,6 +260,7 @@
     <string name="models_folder_allow">Allow access</string>
     <string name="models_moving">Moving models</string>
     <string name="models_moved">Models moved</string>
+    <string name="models_place_busy">Finish the current run or download first</string>
     <string name="models_stranded">%1$d item(s), %2$s, are still in %3$s.</string>
     <string name="models_move_here">Move here</string>
     <string name="models_move_title">Move models?</string>

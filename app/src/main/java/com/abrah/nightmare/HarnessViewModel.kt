@@ -6343,7 +6343,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * the switch is immediate.
      */
     fun chooseModelsPlace(to: ModelStorage.Place) {
-        if (working) { say("finish the current run or download first", bad = true); return }
+        // ⚠ A toast: [say]'s log is on no screen, and the choice looked dead.
+        if (working) { toast(text(R.string.models_place_busy)); return }
         val ctx = getApplication<Application>()
         if (to == ModelStorage.Place.DOWNLOAD && !ModelStorage.hasAccess()) {
             pendingPlace = to
@@ -6423,7 +6424,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun startMove(plan: MovePlan) {
-        if (working) { say("finish the current run or download first", bad = true); return }
+        if (working) { toast(text(R.string.models_place_busy)); return }
         // ⚠⚠ Process-wide, not this VM's `installing`: a move outlives a cleared VM (it
         // is blocking I/O), and the next VM's `resumeMove` started a SECOND move over
         // the same files while the first was still copying.
