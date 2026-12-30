@@ -137,7 +137,8 @@ internal val LocalPromptEditor = compositionLocalOf<PromptEditor?> { null }
 
 @Composable
 internal fun rememberPromptEditor(): PromptEditor {
-    val at = rememberSaveable { mutableStateOf<String?>(null) }
+    // ⚠ This flow's: starter flows share their node ids, and Done would write the old words into the one that opened under the window.
+    val at = rememberSaveable(PromptFlow.opened) { mutableStateOf<String?>(null) }
     return remember(at) { PromptEditor(at) }
 }
 
@@ -145,8 +146,9 @@ internal fun rememberPromptEditor(): PromptEditor {
 internal fun PromptEditorWindow(editor: PromptEditor, workflow: Workflow, types: Map<String, com.abrah.nightmare.NodeType>, onSetParam: (String, String, String) -> Unit) {
     val at = editor.at ?: return
     val (id, name) = at.split("\n", limit = 2)
-    // ⚠ Its node went while it was open: there is nothing left to write to.
-    val node = workflow.graph.byId[id] ?: return
+    // ⚠ Its node went while it was open: there is nothing left to write to, and a later node of that name must not open it.
+    val node = workflow.graph.byId[id]
+    if (node == null) { LaunchedEffect(at) { editor.at = null }; return }
     androidx.compose.runtime.key(at) {
         PromptFullScreen(
             name.localizedKnobLabel(), node.params[name] ?: types[node.type]?.widgets?.firstOrNull { it.name == name }?.default.orEmpty(),
