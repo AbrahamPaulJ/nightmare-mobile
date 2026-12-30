@@ -132,11 +132,11 @@ class SheetToBarTest {
     @Test
     fun aBodyWithButtonsKeepsItsRoom() = assertEquals(96 to 96, feet(48, 0, toBar = false))
 
-    /** ⭐ Each of the four lists adds the room itself, or its last row would end on the bar. */
+    /** ⭐ Each of the lists adds the room itself, or its last row would end on the bar. */
     @Test
     fun everyListInThoseSheetsPadsItsEnd() {
         val src = java.io.File("src/main/java/com/abrah/nightmare")
-        for ((file, lists) in mapOf("ui/ModelsScreen.kt" to 2, "ui/WorkflowsScreen.kt" to 1, "ui/ResultsScreen.kt" to 1, "canvas/NodePalette.kt" to 1)) {
+        for ((file, lists) in mapOf("ui/ModelsScreen.kt" to 1, "ui/WorkflowsScreen.kt" to 1, "ui/ResultsScreen.kt" to 1, "canvas/NodePalette.kt" to 1)) {
             assertEquals(file, lists, Regex("LocalSheetTail\\.current").findAll(java.io.File(src, file).readText()).count())
         }
         assertTrue(src.walk().filter { it.extension == "kt" }.count { "listToBar = true" in it.readText() } == 2)

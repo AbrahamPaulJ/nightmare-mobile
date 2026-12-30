@@ -110,18 +110,33 @@ class MrjCatalogTest {
             HarnessViewModel.MrjRow(e("big_sdxl.zip", MrjCatalog.Kind.SDXL, 4, 20, MrjCatalog.Fit.NO), installed = false, progress = null),
         )
         fun names(r: List<HarnessViewModel.MrjRow>) = r.map { it.entry.file }
-        val all = com.abrah.nightmare.ui.MrjSort.NEWEST
+        val newest = com.abrah.nightmare.ui.MrjSort.NEWEST
+        fun sections(r: List<HarnessViewModel.MrjRow>, query: String = "", kind: String? = null, sort: com.abrah.nightmare.ui.MrjSort = newest) =
+            com.abrah.nightmare.ui.mrjSections(r, query, kind, sort)
         // ⭐ The middle of a run-together file name.
         val real = rows + HarnessViewModel.MrjRow(e("cyberrealistic-Q4_0.gguf", MrjCatalog.Kind.DIT, 3, 5), installed = false, progress = null)
-        assertEquals(listOf("cyberrealistic-Q4_0.gguf"), names(com.abrah.nightmare.ui.mrjFilter(real, "realistic Q4", null, null, true, all)))
-        // ⭐ Fits this phone hides only what is sure not to run.
-        assertEquals(listOf("krea2-a-Q4_0.gguf", "moss-b-Q4_0.gguf"), names(com.abrah.nightmare.ui.mrjFilter(rows, "", null, null, true, all)))
-        assertEquals(listOf("krea2-a-Q4_0.gguf", "big_sdxl.zip", "moss-b-Q4_0.gguf"), names(com.abrah.nightmare.ui.mrjFilter(rows, "", null, null, false, all)))
-        assertEquals(listOf("moss-b-Q4_0.gguf", "big_sdxl.zip", "krea2-a-Q4_0.gguf"),
-            names(com.abrah.nightmare.ui.mrjFilter(rows, "", null, null, false, com.abrah.nightmare.ui.MrjSort.SIZE)))
-        assertEquals(listOf("moss-b-Q4_0.gguf"), names(com.abrah.nightmare.ui.mrjFilter(rows, "MOSS", null, null, true, all)))
-        assertEquals(listOf("moss-b-Q4_0.gguf"), names(com.abrah.nightmare.ui.mrjFilter(rows, "", null, false, true, all)))
-        assertEquals(listOf("krea2-a-Q4_0.gguf"), names(com.abrah.nightmare.ui.mrjFilter(rows, "", "Krea 2", null, true, all)))
+        assertEquals(listOf("cyberrealistic-Q4_0.gguf"), names(sections(real, "realistic Q4").available))
+        // ⭐ Three parts, as every chip's: what cannot run is at the bottom, not hidden.
+        val s = sections(rows)
+        assertEquals(listOf("krea2-a-Q4_0.gguf"), names(s.installed))
+        assertEquals(listOf("moss-b-Q4_0.gguf"), names(s.available))
+        assertEquals(listOf("big_sdxl.zip"), names(s.unsupported))
+        // ⚠ "May not run" is the person's call, and bytes that are here or coming are never down there.
+        val may = HarnessViewModel.MrjRow(e("may.zip", MrjCatalog.Kind.SDXL, 1, 40, MrjCatalog.Fit.UNSURE), installed = false, progress = null)
+        val half = HarnessViewModel.MrjRow(e("half.zip", MrjCatalog.Kind.SDXL, 9, 1, MrjCatalog.Fit.NO), installed = false, progress = null, partial = true)
+        val more = rows + may + half
+        assertEquals(listOf("may.zip", "moss-b-Q4_0.gguf", "half.zip"), names(sections(more).available))
+        assertEquals(listOf("may.zip", "moss-b-Q4_0.gguf", "half.zip"), names(sections(more, sort = com.abrah.nightmare.ui.MrjSort.SIZE).available))
+        assertEquals("by name", names(sections(more).available).toSet(), names(sections(more, sort = com.abrah.nightmare.ui.MrjSort.NAME).available).toSet())
+        // ⭐ Search and family together.
+        assertEquals(listOf("moss-b-Q4_0.gguf"), names(sections(rows, "MOSS").available))
+        assertEquals(listOf("krea2-a-Q4_0.gguf"), names(sections(rows, "", "Krea 2").let { it.installed + it.available + it.unsupported }))
+        assertEquals(emptyList<String>(), names(sections(rows, "moss", "Krea 2").let { it.installed + it.available + it.unsupported }))
+        // …his families, upscalers last.
+        val up = HarnessViewModel.MrjRow(e("up.bin", MrjCatalog.Kind.UPSCALER, 1, 1), installed = false, progress = null)
+        val list = com.abrah.nightmare.ui.mrjFamilies(listOf(up) + rows)
+        assertEquals(listOf(4, 1, 1, 1, 1), list.map { it.count })
+        assertEquals(listOf(null, "Krea 2", "MOSS-Image", "SDXL"), list.dropLast(1).map { it.key })
     }
 
     /**

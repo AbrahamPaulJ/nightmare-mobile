@@ -1,9 +1,9 @@
 # Download, switch and delete
 
 Open **Models**. Along the top are chips by what a model does: **All**, **Mr.J**, **Generate**, **Edit**,
-**Inpaint**, then **Video**, **Upscalers**, **Faces**, **Music** and **Tools**. Under All, Generate, Edit and Inpaint there is a search box
-(try `anime`, `inpaint`, `flux`) and a **Family** menu that opens one family's own page, with
-its typical size and anything to know before downloading.
+**Inpaint**, then **Video**, **Upscalers**, **Faces**, **Music** and **Tools**. Under the chips is a search box
+(try `anime`, `inpaint`, `flux`), and under it a **Family** list (**Category** in Tools) with what that chip holds. Pick one and the
+page shows only that; the **(i)** beside it says a family's typical size and anything to know before downloading. **Flows** has the same two.
 
 A search in **All** is one list, the best match first: a model whose name starts with what you typed, then one with it in
 the name, then its family or kind (`anime`, `video`, `music`, `upscale`). Installed ones come first in each. It finds music
@@ -18,7 +18,7 @@ To see what takes the most space, tap **In use first** beside **Installed** and 
 **All** has two more. **Recommended**, after Installed, is the best model of each kind for your
 phone's chip that you do not have yet: best quality, quick edits, anime, the smallest, SDXL and
 video, where the chip runs them. Tap **Why is this recommended?** on a card for what it is best at
-and its download size. **Music** lists the music models, which the **Family** menu opens too.
+and its download size. **Music** lists the music models, which are in the **Family** list too.
 
 ## Reading a card
 

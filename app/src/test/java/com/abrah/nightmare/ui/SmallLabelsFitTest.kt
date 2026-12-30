@@ -113,7 +113,7 @@ class SmallLabelsFitTest {
                 Column(Modifier.padding(12.dp)) {
                     LibraryToggleCard(Icons.Filled.Star, "Models", selected = true, modifier = tag("card")) {}
                     StudioTextField("12345", {}, tag("field"), singleLine = true)
-                    SearchBox(query, { query = it }, tag("search"))
+                    SearchBox(query, { query = it }, tag("search"), hint = "Search models")
                 }
             }
         }

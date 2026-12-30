@@ -593,8 +593,8 @@ data class ModelSpec(
      */
     val isCustom: Boolean = false,
     /**
-     * ⭐ Converted and hosted by a community member, not by us ([ModelCatalog.communityModels]): a "Community" chip
-     * on its family page and a badge on its row.
+     * ⭐ Converted and hosted by a community member, not by us ([ModelCatalog.communityModels]): a "Community" badge
+     * on its card, and the word finds it in the search.
      */
     val community: Boolean = false,
     /**

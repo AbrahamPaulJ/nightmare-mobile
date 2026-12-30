@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -67,27 +68,42 @@ fun InfoBubble(name: String, text: String, modifier: Modifier = Modifier) {
                 tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp),
             )
         }
-        if (open) {
-            val margin = with(LocalDensity.current) { Space.m.roundToPx() }
-            val clear = with(LocalDensity.current) { NAV_BAR.roundToPx() }
-            Popup(
-                popupPositionProvider = remember(margin) { BesideAnchor(margin, clear) },
-                onDismissRequest = { open = false },
-                properties = PopupProperties(focusable = true),
-            ) {
-                val screen = LocalConfiguration.current
-                BubbleSurface(
-                    Modifier
-                        .widthIn(max = minOf(300.dp, screen.screenWidthDp.dp - Space.m * 2))
-                        .heightIn(max = screen.screenHeightDp.dp * 0.5f)
-                        .semantics { paneTitle = name },
-                ) {
-                    Text(
-                        text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.verticalScroll(rememberScrollState()).padding(Space.m),
-                    )
-                }
-            }
+        if (open) InfoPopup(name, text) { open = false }
+    }
+}
+
+/** ⭐ [InfoBubble]'s button with an edge, for the one beside a list button ([HintOutlinedIconButton]). */
+@Composable
+internal fun InfoButton(name: String, text: String, modifier: Modifier = Modifier) {
+    var open by remember(name) { mutableStateOf(false) }
+    Box(modifier) {
+        HintOutlinedIconButton(onClick = { open = true }, hint = stringResource(R.string.cd_info_about, name), modifier = Modifier.fillMaxSize()) {
+            Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+        if (open) InfoPopup(name, text) { open = false }
+    }
+}
+
+@Composable
+private fun InfoPopup(name: String, text: String, onClose: () -> Unit) {
+    val margin = with(LocalDensity.current) { Space.m.roundToPx() }
+    val clear = with(LocalDensity.current) { NAV_BAR.roundToPx() }
+    Popup(
+        popupPositionProvider = remember(margin) { BesideAnchor(margin, clear) },
+        onDismissRequest = onClose,
+        properties = PopupProperties(focusable = true),
+    ) {
+        val screen = LocalConfiguration.current
+        BubbleSurface(
+            Modifier
+                .widthIn(max = minOf(300.dp, screen.screenWidthDp.dp - Space.m * 2))
+                .heightIn(max = screen.screenHeightDp.dp * 0.5f)
+                .semantics { paneTitle = name },
+        ) {
+            Text(
+                text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(Space.m),
+            )
         }
     }
 }

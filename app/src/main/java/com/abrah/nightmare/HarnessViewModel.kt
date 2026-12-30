@@ -5783,6 +5783,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val onCpu: Boolean = false, val cpuOnly: Boolean = false,
         /** ⭐ As [com.abrah.nightmare.ui.ToolRow.runOn]. */
         val runOn: RunOn? = null,
+        /** ⭐ Where Models' Family list has it. */
+        val family: com.abrah.nightmare.music.MusicFamily,
     )
 
     var musicImportRows by mutableStateOf<List<MusicImportRow>>(emptyList())
@@ -5805,6 +5807,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     onCpu = com.abrah.nightmare.music.MusicNode.saysOnCpu(mi.idOf(name), DeviceProbe.caps()),
                     cpuOnly = com.abrah.nightmare.music.MusicNode.saysCpuOnly(mi.idOf(name), DeviceProbe.caps()),
                     runOn = com.abrah.nightmare.music.MusicNode.runOnPick(mi.idOf(name), com.abrah.nightmare.music.MusicNode.chipCaps(ctx)),
+                    family = kind.family,
                 )
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) { musicImportRows = rows }

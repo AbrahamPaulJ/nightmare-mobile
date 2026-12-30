@@ -49,6 +49,9 @@
     <string name="flows_import_flow">Импорт</string>
     <string name="flows_recommended">Рекомендуемые</string>
     <string name="flows_saved">Сохранённые</string>
+    <string name="flows_search_hint">Поиск схем</string>
+    <string name="flows_all">Все схемы</string>
+    <string name="flows_no_match">Подходящих схем нет.</string>
     <string name="save">Сохранить</string>
     <string name="cancel">Отмена</string>
     <string name="save_workflow">Сохранить эту схему</string>
@@ -183,7 +186,6 @@
     <string name="video_delete_body">Освободит %1$d МБ. Чтобы вернуть их, придётся скачать %2$d МБ. Пока вы не установите их снова, ни одна схема с видео не запустится.</string>
     <string name="video_delete_title">Удалить видеомодели?</string>
     <string name="video_models">Neodragon</string>
-    <string name="video_models_note">Одна загрузка на %1$s ГБ. Она докачивается.</string>
     <string name="mask_layer_image">Слой 1 · изображение</string>
     <string name="mask_layer_objects">Слой %1$d</string>
     <string name="objects_max_layers">Нельзя больше %1$d слоёв</string>
@@ -387,7 +389,6 @@
     <string name="mb_kind_edit">Правка</string>
     <string name="mb_kind_inpaint">Инпейнтинг</string>
     <string name="mb_kind_faces">Лица</string>
-    <string name="mb_search_hint">Поиск моделей, напр. «anime», «inpaint», «flux»</string>
     <string name="mb_family">Семейство: %1$s</string>
     <string name="mb_all_families">Все семейства</string>
     <string name="mb_section_downloading">Загружается</string>
@@ -398,11 +399,11 @@
     <string name="mb_status_not_installed">Не установлена</string>
     <string name="mb_status_in_use">Используется</string>
     <string name="mb_status_incomplete">Неполная</string>
-    <string name="mb_models_count">Моделей: %1$d</string>
-    <string name="mb_sub_base">Базовые</string>
     <string name="mb_sub_imported">Импорт</string>
     <string name="mb_sub_community">Сообщество</string>
     <string name="mb_no_match">Нет подходящих моделей.</string>
+    <string name="mb_search_models">Поиск моделей</string>
+    <string name="mb_search_tools">Поиск инструментов</string>
     <string name="mb_group_classic">Классическая диффузия</string>
     <string name="mb_group_dit">Современные DiT</string>
     <string name="mb_back">Назад</string>
@@ -1814,8 +1815,8 @@
     <string name="search_clear">Очистить поиск</string>
     <string name="mb_moss_speed">Ускорение</string>
     <string name="moss_speed_on">LoRA включена (шагов: %1$d)</string>
-    <string name="moss_speed_picked">Выкл.: вы выбрали ускоряющую LoRA</string>
-    <string name="moss_speed_cfg">Выкл. при CFG выше 1</string>
+    <string name="moss_speed_picked">Используется выбранная вами ускоряющая LoRA</string>
+    <string name="moss_speed_cfg">Не используется при CFG выше 1</string>
     <string name="mb_badge_8steps">8 шагов</string>
     <string name="picture_cd_save_frame">Сохранить этот кадр в галерею</string>
     <string name="clip_frame_saved">Кадр сохранён в галерею</string>
@@ -2087,7 +2088,6 @@
     <string name="music_xl_about">Большая ACE-Step 1.5 (XL turbo, MIT) для музыки: более полные и детальные песни, создаются дольше. Дополнение: использует текстовый кодировщик, звуковой декодер и планировщик ACE-Step 1.5 выше. Выбирается в поле «Модель» узла «Музыка».</string>
     <string name="jump_to_result">К результату</string>
     <string name="mb_kind_mrj">Mr.J</string>
-    <string name="mrj_note">Модели Mr.J, список прямо с его Hugging Face.</string>
     <string name="mrj_loading">Загрузка списка Mr.J…</string>
     <string name="mrj_failed">Не удалось загрузить список: %1$s</string>
     <string name="mrj_stale">Не удалось обновить список, показан загруженный в прошлый раз.</string>
@@ -2095,11 +2095,8 @@
     <string name="mrj_detail">%1$s · от Mr.J</string>
     <string name="mrj_kind_upscaler">Апскейлер</string>
     <string name="mrj_search_hint">Поиск по моделям Mr.J</string>
-    <string name="mrj_sort_kind">Тип</string>
     <string name="mrj_sort_smallest">Сначала маленькие</string>
-    <string name="mrj_installed">Установлены</string>
-    <string name="mrj_not_installed">Не установлены</string>
-    <string name="mrj_fits">Подходят телефону</string>
+    <string name="mrj_sort_newest">Сначала новые</string>
     <string name="mrj_unsure">Может не работать на этом телефоне: поддержка зависит от устройства. Устанавливайте на свой риск.</string>
     <string name="mrj_no_fit">Не собрана для чипа этого телефона.</string>
     <string name="music_yue_about">YuE2 3B (M-A-P, веса CC BY-NC 4.0) для музыки: другая модель со своим голосом и стилем, через yue2.cpp. Сначала пишет партитуру (переключатель «Планировщик»), затем звук. Выбирается в поле «Модель» узла «Музыка».</string>
@@ -2190,7 +2187,6 @@
     <string name="mb_section_tools">Установленные инструменты (%1$d) · %2$s</string>
     <string name="mb_sort_in_use">Сначала используемая</string>
     <string name="mb_sort_largest">Сначала большие</string>
-    <string name="mb_family_free">На время установки нужно около %1$s ГБ свободного места.</string>
     <string name="music_flash_terms">Загружая её, вы принимаете её лицензию и правила допустимого использования.</string>
     <string name="h3_terms">Не для использования в ЕС, Великобритании, Южной Корее и США.</string>
     <string name="parser_about">Выбирает на фото одежду, лицо, волосы, обувь или сумку по названию, и сама делает это на каждом новом снимке. Включите «Включить автомаску» в редакторе маски.</string>
