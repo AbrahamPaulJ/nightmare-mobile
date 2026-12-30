@@ -14,6 +14,9 @@ CivitAI, with ComfyUI-style nodes made for touch. Download a model once: after t
 **Works on** Android 12 or newer with a Snapdragon 888, any Snapdragon 8 Gen, 8s Gen or 8 Elite, a 7+ Gen 2 or 7+ Gen 3, a 7s Gen 3
 or a 7 Gen 4. [What runs on your chip](#what-your-phone-needs).
 
+**No Snapdragon?** On a MediaTek Dimensity, Samsung Exynos or Google Tensor phone, Stable Diffusion 1.5 runs on the **CPU or GPU**: five
+models to download, or your own (experimental). The other models need a Snapdragon. [More](#without-a-snapdragon).
+
 <p align="center">
   <a href="https://abrahampaulj.github.io/nightmare-mobile/demo/"><img src="docs/media/demo-race.jpg" alt="15 text to image models racing on one Galaxy S25 Ultra, from Anything V5 in 3 seconds to Krea 2 Turbo in 1 minute 54; links to the 65 second demo video"></a>
 </p>
@@ -22,7 +25,7 @@ or a 7 Gen 4. [What runs on your chip](#what-your-phone-needs).
 
 - **The most models, and the widest choice**: more ready to download than any other app in our
   [comparison of ten](https://abrahampaulj.github.io/nightmare-mobile/compare/offline-ai-image-apps-android/) (December 2026).
-  - **Over 110 in the app**, from more than 15 families: 109 for pictures, 6 for video and 4 for music.
+  - **Over 110 in the app**, from more than 15 families: 110 for pictures, 6 for video and 4 for music.
   - **Over 60 more from [Mr.J](https://huggingface.co/Mr-J-369)** (the author of Fancy AI), in their own tab.
   - **Your own, from CivitAI**: over 1,000 checkpoints there are FLUX.2 Klein, Z-Image, Krea 2, Anima or MOSS-Image, the
     families you can import with no conversion. Thousands of SD 1.5 and SDXL ones can be converted on a PC with
@@ -43,7 +46,7 @@ or a 7 Gen 4. [What runs on your chip](#what-your-phone-needs).
   from CivitAI and Hugging Face, inside the app.
 - **The desktop toolbox**: inpaint and outpaint, tap to select (Segment Anything), ControlNet, IP-Adapter,
   LoRAs, hires fix, Fix faces and hands (ADetailer), editing by instruction (FLUX.2 Klein, Qwen Image,
-  Fibo 2.0, MiniMax H3 Image), background removal (BiRefNet on any phone, RMBG 3.0), one or two characters from a picture each (SnapRef on Anima, one character on MOSS-Image, no LoRA), upscalers (Kandinsky ImageSR 2.0 Flash redraws fine detail, Winky and others take seconds), seed, setting and prompt batches as grids, and A1111 `parameters` in every saved PNG.
+  Fibo 2.0, Ideogram 4.6, MiniMax H3 Image), background removal (BiRefNet on any phone, RMBG 3.0), one or two characters from a picture each (SnapRef on Anima, one character on MOSS-Image, no LoRA), upscalers (Kandinsky ImageSR 2.0 Flash redraws fine detail, Winky and others take seconds), seed, setting and prompt batches as grids, and A1111 `parameters` in every saved PNG.
   A picture described as a prompt, and a short idea written up as a full one, by Qwen3-VL 4B on the phone.
 - **Your look**: dark, black or light with an accent colour, or the Material 3 style with your wallpaper's colours and your phone's font.
 - **Offline and private**: nothing is uploaded, and an optional content filter (Settings, Results) holds back
@@ -62,7 +65,7 @@ The app started from Local Dream's NPU server (SD 1.5 and SDXL) and its early Di
 Z-Image). The rest is Nightmare's own work: the server's source is in [`backend/`](backend/), and every engine change
 is public in [`backend-patches/`](backend-patches/):
 
-- **Most of the models, brought to the phone here**: Qwen Image 2.1, Krea 2, Anima, MOSS-Image, Ideogram 4,
+- **Most of the models, brought to the phone here**: Qwen Image 2.1, Krea 2, Anima, MOSS-Image, Ideogram 4 and 4.6,
   FLUX.3 Klein, Fibo 2.0 Edit and Dev, FLUX.1 dev, Krea dev and Fill, and MiniMax H3 Image, and all of the video: Wan 2.2 5B and 14B, motion transfer (Wan 2.2
   Fun Control) and MiniMax H3 with sound. Where the engine lacked a model or ran it wrong on the NPU, we ported or
   fixed it: more than 180 patches to stable-diffusion.cpp and ggml's Hexagon backend.
@@ -92,7 +95,7 @@ is public in [`backend-patches/`](backend-patches/):
 
 ## What your phone needs
 
-Android 12 or newer and a Snapdragon with a Hexagon NPU. Models are not in the APK: each one downloads when you
+Android 12 or newer and, for most models, a Snapdragon with a Hexagon NPU ([without one](#without-a-snapdragon)). Models are not in the APK: each one downloads when you
 pick it, and the app shows which ones your phone can run.
 
 | Snapdragon | SD 1.5 | SDXL | Anima | MOSS | Z-Image | Qwen Image 2.1 | FLUX.1 \* | FLUX.2 Klein | FLUX.3 Klein |
@@ -105,16 +108,16 @@ pick it, and the app shows which ones your phone can run.
 | 8&nbsp;Gen&nbsp;3 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |   | ✅ | ✅ |
 | 8&nbsp;Elite, 8&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;6 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
-| Snapdragon | Music | Wan 2.2 | MiniMax H3 \* | Krea 2 \* | Fibo 2 \* | Ideo&shy;gram 4 \* | Neo&shy;dragon |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| 888, 888+ |   |   |   |   |   |   |   |
-| 7+&nbsp;Gen&nbsp;2 | ✅ |   |   |   |   |   |   |
-| 8&nbsp;Gen&nbsp;1, 8+&nbsp;Gen&nbsp;1 | ✅ | ✅ |   |   |   |   |   |
-| 7+&nbsp;Gen&nbsp;3, 7s&nbsp;Gen&nbsp;3 | ✅ | ✅ |   |   |   |   |   |
-| 7&nbsp;Gen&nbsp;4, 8s&nbsp;Gen&nbsp;3, 8s&nbsp;Gen&nbsp;4 | ✅ | ✅ |   |   |   |   |   |
-| 8&nbsp;Gen&nbsp;2 | ✅ | ✅ |   | ✅ | ✅ |   |   |
-| 8&nbsp;Gen&nbsp;3 | ✅ | ✅ | ✅ | ✅ | ✅ |   |   |
-| 8&nbsp;Elite, 8&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;6 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Snapdragon | Music | Wan 2.2 | MiniMax H3 \* | Krea 2 \* | Fibo 2 \* | Ideo&shy;gram 4 \* | Ideo&shy;gram 4.6 \* | Neo&shy;dragon |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| 888, 888+ |   |   |   |   |   |   |   |   |
+| 7+&nbsp;Gen&nbsp;2 | ✅ |   |   |   |   |   |   |   |
+| 8&nbsp;Gen&nbsp;1, 8+&nbsp;Gen&nbsp;1 | ✅ | ✅ |   |   |   |   |   |   |
+| 7+&nbsp;Gen&nbsp;3, 7s&nbsp;Gen&nbsp;3 | ✅ | ✅ |   |   |   |   |   |   |
+| 7&nbsp;Gen&nbsp;4, 8s&nbsp;Gen&nbsp;3, 8s&nbsp;Gen&nbsp;4 | ✅ | ✅ |   |   |   |   |   |   |
+| 8&nbsp;Gen&nbsp;2 | ✅ | ✅ |   | ✅ | ✅ |   |   |   |
+| 8&nbsp;Gen&nbsp;3 | ✅ | ✅ | ✅ | ✅ | ✅ |   | ✅ |   |
+| 8&nbsp;Elite, 8&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;6 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 \* needs a phone with 12 GB of RAM.
 
@@ -126,9 +129,22 @@ pick it, and the app shows which ones your phone can run.
   the Turbo model, and on the 7 Gen 4 and the 8s chips it makes pictures from text only.
 - **8 Gen 2**: Krea 2 and Fibo 2 (Fibo 2.0 Edit Turbo, edits up to 1024x1024) are experimental there: tested on another phone set to this chip's limits,
   not on a real one yet.
+- **Ideogram 4.6** is experimental. <!-- OPEN, nm-speed: what it was run on, and what only on another phone set to the 8 Gen 3's limits -->
 
-Without a Snapdragon (MediaTek Dimensity, Exynos, Google Tensor) Text to image and Image to image still run with
-an imported SDXL MNN model, on the GPU or CPU, and Remove background with its own small model. The [full table](https://abrahampaulj.github.io/nightmare-mobile/features/#what-your-phone-needs)
+### Without a Snapdragon
+
+On a MediaTek Dimensity, Samsung Exynos or Google Tensor phone, **Stable Diffusion 1.5 runs on the CPU or GPU**, for Text to image and
+Image to image, up to 512x512 (experimental):
+
+- **Five models to download**, about 1.2 GB each: AbsoluteReality, Anything V5, ChilloutMix, CuteYukiMix and QteaMix.
+- **Your own**: an SD 1.5 or SDXL model in MNN format imports with the **+** in Models.
+- It uses the CPU, and you can choose the GPU in the model's menu. Both are slower than a Snapdragon's NPU.
+  <!-- OPEN, nm-models: the measured time, "about N on the GPU and N on the CPU of a Galaxy S25 Ultra at 512x512, 20 steps" -->
+- Nobody has confirmed it on a phone with one of these chips yet. If you try it, [please tell us](https://github.com/AbrahamPaulJ/nightmare-mobile/issues) how it goes.
+
+Remove background and some upscalers run there too. The other picture models, video and Edit a face need a Snapdragon.
+
+The [full table](https://abrahampaulj.github.io/nightmare-mobile/features/#what-your-phone-needs)
 has every model and caveat.
 
 ## Credits
