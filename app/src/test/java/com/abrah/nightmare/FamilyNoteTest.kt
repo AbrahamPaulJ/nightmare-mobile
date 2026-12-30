@@ -6,7 +6,7 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * ⭐ The note on a Models family page names the lowest chip the catalogue offers that family on. FLUX.2's and MOSS-Image's
+ * ⭐ The note behind a family's (i) in Models names the lowest chip the catalogue offers that family on. FLUX.2's and MOSS-Image's
  * notes said "8 Gen 3 or newer" long after Klein 4B, Klein 9B and every MOSS entry were offered from v73 (8 Gen 2), and
  * Klein 4B on every Snapdragon through the GPU, while Recommended picked Klein 4B on those very phones.
  */

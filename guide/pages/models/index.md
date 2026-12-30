@@ -40,7 +40,7 @@ which phones can run it; inside a family, models differ in style.
 Qwen Image 2.1 and its Turbo each keep their own copy of the text encoder and decoder (6.6 GB),
 so installing both takes about 21.6 GB.
 
-Anima and Anima DiT share one page in **Family ▾ → Anima**: the DiT ones first, then the ones
+Anima and Anima DiT are one family, **Family ▾ → Anima**: the DiT ones first, then the ones
 converted for the NPU.
 
 The first model you download also fetches the NPU runtime for your phone's chip (about 36 to 38 MB, once);

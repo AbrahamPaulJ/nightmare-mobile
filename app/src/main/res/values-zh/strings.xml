@@ -49,6 +49,9 @@
     <string name="flows_import_flow">导入</string>
     <string name="flows_recommended">推荐</string>
     <string name="flows_saved">已保存</string>
+    <string name="flows_search_hint">搜索流程</string>
+    <string name="flows_all">全部流程</string>
+    <string name="flows_no_match">没有匹配的流程。</string>
     <string name="save">保存</string>
     <string name="cancel">取消</string>
     <string name="save_workflow">保存此流程</string>
@@ -395,11 +398,11 @@
     <string name="mb_status_not_installed">未安装</string>
     <string name="mb_status_in_use">使用中</string>
     <string name="mb_status_incomplete">不完整</string>
-    <string name="mb_models_count">%1$d 个模型</string>
-    <string name="mb_sub_base">基础</string>
     <string name="mb_sub_imported">已导入</string>
     <string name="mb_sub_community">社区</string>
     <string name="mb_no_match">没有匹配的模型。</string>
+    <string name="mb_search_models">搜索模型</string>
+    <string name="mb_search_tools">搜索工具</string>
     <string name="mb_group_classic">经典扩散</string>
     <string name="mb_group_dit">新一代 DiT</string>
     <string name="mb_back">返回</string>
@@ -2050,7 +2053,6 @@
     <string name="music_xl_about">更大的 ACE-Step 1.5（XL turbo，MIT）用于音乐：歌曲更饱满、细节更多，生成更慢。这是附加组件：使用上方 ACE-Step 1.5 的文本编码器、声音解码器和规划器。在“音乐”节点的“模型”中选择。</string>
     <string name="jump_to_result">回到结果</string>
     <string name="mb_kind_mrj">Mr.J</string>
-    <string name="mrj_note">Mr.J 的模型，列表直接读取自他的 Hugging Face。</string>
     <string name="mrj_loading">正在加载 Mr.J 的列表…</string>
     <string name="mrj_failed">无法加载列表：%1$s</string>
     <string name="mrj_stale">无法刷新列表，当前显示的是上次加载的列表。</string>
@@ -2058,11 +2060,8 @@
     <string name="mrj_detail">%1$s · 来自 Mr.J</string>
     <string name="mrj_kind_upscaler">放大模型</string>
     <string name="mrj_search_hint">搜索 Mr.J 的模型</string>
-    <string name="mrj_sort_kind">类型</string>
     <string name="mrj_sort_smallest">最小优先</string>
-    <string name="mrj_installed">已安装</string>
-    <string name="mrj_not_installed">未安装</string>
-    <string name="mrj_fits">适合本机</string>
+    <string name="mrj_sort_newest">最新优先</string>
     <string name="mrj_unsure">可能无法在本机运行：是否支持取决于设备。安装风险自负。</string>
     <string name="mrj_no_fit">没有为本机芯片构建。</string>
     <string name="music_yue_about">YuE2 3B（M-A-P，权重 CC BY-NC 4.0）用于音乐：拥有自己嗓音和风格的另一个模型，通过 yue2.cpp 运行。先写乐谱（“规划器”开关），再生成声音。在“音乐”节点的“模型”中选择。</string>
@@ -2149,7 +2148,6 @@
     <string name="mb_section_tools">已安装的工具 (%1$d) · %2$s</string>
     <string name="mb_sort_in_use">使用中优先</string>
     <string name="mb_sort_largest">最大优先</string>
-    <string name="mb_family_free">安装期间需要约 %1$s GB 可用空间。</string>
     <string name="music_flash_terms">下载即表示接受它的许可证和可接受使用政策。</string>
     <string name="h3_terms">不得在欧盟、英国、韩国或美国使用。</string>
     <string name="parser_about">按名称选中照片中的衣服、脸、头发、鞋子或包，并自动应用到每张新照片。请在蒙版编辑器中打开“启用自动蒙版”。</string>

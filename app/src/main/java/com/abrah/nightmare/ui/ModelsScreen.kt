@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -39,6 +40,7 @@ import com.abrah.nightmare.ModelInstaller
 import com.abrah.nightmare.UpscalerBuild
 import com.abrah.nightmare.UpscalerSpec
 import com.abrah.nightmare.ModelSpec
+import com.abrah.nightmare.music.MusicFamily
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
@@ -619,18 +621,10 @@ fun ModelsScreen(
         // ⭐⭐⭐ **The Models BROWSER** — the user's concept art, 2026-10-05
         // ([ModelBrowser.kt]). Capability chips replaced the swipeable family
         // tabs, which competed with the sheet's own swipes; a search box and a
-        // Family menu under them; Installed, then Available, then the models
+        // Family list under them; Installed, then Available, then the models
         // this phone cannot run in a collapsed section of their own (the user:
-        // *"so user only sees whats supported"*). A family opens its own page.
-        // ⭐ PAGES, not families: Anima's two runtimes share one ([page]).
-        val h3Videos = wans.filter { isH3Video(it.spec) }
-        val wanOnly = wans.filterNot { isH3Video(it.spec) }
-        fun pageCount(f: Family): Int = when (f) {
-            Family.WAN -> wanOnly.size
-            Family.H3IMAGE -> rows.count { it.spec.family.page() == f } + h3Videos.size
-            else -> rows.count { it.spec.family.page() == f }
-        }
-        val families = Family.entries.filter { f -> pageCount(f) > 0 }
+        // *"so user only sees whats supported"*). A family filters the page in place
+        // (the user, 2026-12-31): there are no family pages any more.
         // ⚠ With no checkpoints but the video models, opens on Video — what the
         // family tabs did when the video tab was page 0 (a real state: a phone
         // that downloaded only the video models).
@@ -638,21 +632,16 @@ fun ModelsScreen(
             mutableStateOf(initialKind ?: if (rows.isEmpty() && (video != null || wans.isNotEmpty())) ModelKind.VIDEO else ModelKind.ALL)
         }
         var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initialQuery) }
-        var familyPage by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Family?>(null) }
-        // ⭐ Music's own page, from the Family menu (the user, 2026-12-22), as Wan has one beside its Video tab.
-        var musicPage by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-        val musicCount = listOfNotNull(music, musicXl, musicYue, musicFlash, musicCover).size + musicImports.size
-        var sub by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SubKind.ALL) }
-        // ⭐ The Mr.J tab's search, chips and sort ([mrjFilter]).
-    var mrjQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
-    var mrjKind by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    var mrjInstalled by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Boolean?>(null) }
-    var mrjFits by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
-    var mrjSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(MrjSort.NEWEST) }
-    var showUnsupported by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        // ⭐ What the chip's list is set to: a family's key, a tool category's, one of Mr.J's kinds. Null is All, and another chip sets it back.
+        var chosen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+        val musicFamilies = listOfNotNull(
+            music?.let { MusicFamily.ACE_STEP }, musicXl?.let { MusicFamily.ACE_STEP }, musicYue?.let { MusicFamily.YUE },
+            musicFlash?.let { MusicFamily.ACE_MUSIC }, musicCover?.let { MusicFamily.YUE },
+        ) + musicImports.map { it.family }
+        var mrjSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(MrjSort.NEWEST) }
+        var showUnsupported by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         var showTools by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         var installedSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(InstalledSort.IN_USE) }
-        var toolKind by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ToolKind.ALL) }
         val kinds = buildList {
             add(ModelKind.ALL)
             // ⭐ Mr.J right after All (the user, 2026-12-09).
@@ -666,28 +655,12 @@ fun ModelsScreen(
             if (music != null) add(ModelKind.MUSIC)
             if (segmenter != null || parser != null || describe.isNotEmpty()) add(ModelKind.TOOLS)
         }
-        // ⚠ Back leaves the family page before it leaves the screen.
-        if (familyPage != null) androidx.activity.compose.BackHandler { familyPage = null }
-        if (musicPage) androidx.activity.compose.BackHandler { musicPage = false }
-        val fp = familyPage
         val head = LocalSheetHead.current
-        val pills = fp == null && !musicPage
-        if (pills || head != null) HeadLine(head) { m ->
-            androidx.compose.foundation.layout.Box(if (head == null) Modifier.padding(top = 8.dp) else m) { if (pills) PillRow(kinds, kind, { kindLabel(it) }) { kind = it } }
+        HeadLine(head) { m ->
+            androidx.compose.foundation.layout.Box(if (head == null) Modifier.padding(top = 8.dp) else m) {
+                PillRow(kinds, kind, { kindLabel(it) }) { if (it != kind) { kind = it; chosen = null } }
+            }
         }
-        if (fp == null && kind == ModelKind.VIDEO && (video != null || wans.isNotEmpty())) {
-            VideoModelsTab(
-                video, busy, onInstallVideo, onCancel,
-                onConfirmDelete = { deletingVideo = true },
-                onProbe = onProbeVideo,
-                onUse = onUseVideo,
-                wans = wans,
-                onInstallWan = onInstall,
-                onDeleteWan = { deleting = it },
-                onUseWan = onUseWan,
-                onRunOnWan = { runOnFor = it },
-            )
-        } else {
         // ⭐ The Tools, Upscale and Video cards as item blocks, so their tabs and the search (#6288)
         // show the SAME cards. [match] takes a card's searchable words.
         val listLabels = promptLists?.rows.orEmpty().associate { it.family to stringResource(R.string.prompt_list_of, it.name) }
@@ -779,7 +752,7 @@ fun ModelsScreen(
         // ⭐ Music is a MODEL with its own tab and a Use, as LivePortrait is (the user, 2026-12-02: "a Music tab for
         // models with the standard card with Use btn, not in tools").
         val musicCards: () -> List<ModelHit> = { buildList {
-                    if (music != null) add(ModelHit(music.label, MUSIC_WORDS, music.installed) {
+                    if (music != null) add(ModelHit(music.label, MUSIC_WORDS, music.installed, family = MusicFamily.ACE_STEP.name) {
                         item {
                             AddonCard(
                                 title = music.label,
@@ -799,7 +772,7 @@ fun ModelsScreen(
                             )
                         }
                     })
-                    if (musicXl != null) add(ModelHit(musicXl.label, MUSIC_WORDS, musicXl.installed) {
+                    if (musicXl != null) add(ModelHit(musicXl.label, MUSIC_WORDS, musicXl.installed, family = MusicFamily.ACE_STEP.name) {
                         item {
                             MusicModelCard(
                                 musicXl, stringResource(R.string.music_xl_about), busy, onCancel,
@@ -809,7 +782,7 @@ fun ModelsScreen(
                             )
                         }
                     })
-                    if (musicYue != null) add(ModelHit(musicYue.label, MUSIC_WORDS, musicYue.installed) {
+                    if (musicYue != null) add(ModelHit(musicYue.label, MUSIC_WORDS, musicYue.installed, family = MusicFamily.YUE.name) {
                         item {
                             MusicModelCard(
                                 musicYue, stringResource(R.string.music_yue_about), busy, onCancel,
@@ -821,7 +794,7 @@ fun ModelsScreen(
                         }
                     })
                     // ⭐ ACE-Music V1 Flash: its own card, offered only where its NPU route runs (as XL's card).
-                    if (musicFlash != null) add(ModelHit(musicFlash.label, MUSIC_WORDS, musicFlash.installed) {
+                    if (musicFlash != null) add(ModelHit(musicFlash.label, MUSIC_WORDS, musicFlash.installed, family = MusicFamily.ACE_MUSIC.name) {
                         item {
                             MusicModelCard(
                                 musicFlash, stringResource(R.string.music_flash_about), busy, onCancel,
@@ -832,7 +805,7 @@ fun ModelsScreen(
                             )
                         }
                     })
-                    if (musicCover != null) add(ModelHit(musicCover.label, MUSIC_WORDS, musicCover.installed) {
+                    if (musicCover != null) add(ModelHit(musicCover.label, MUSIC_WORDS, musicCover.installed, family = MusicFamily.YUE.name) {
                         item {
                             MusicModelCard(
                                 musicCover, stringResource(R.string.music_cover_about), busy, onCancel,
@@ -844,7 +817,7 @@ fun ModelsScreen(
                         }
                     })
                     // ⭐ Imported music GGUFs (P3): each its own card, as an imported checkpoint is; Use opens the Music flow.
-                    for (row in musicImports) add(ModelHit(row.name.removeSuffix(".gguf"), MUSIC_WORDS + " imported " + row.kindLabel, true) {
+                    for (row in musicImports) add(ModelHit(row.name.removeSuffix(".gguf"), MUSIC_WORDS + " imported " + row.kindLabel, true, family = row.family.name) {
                         item(key = "music_import_" + row.name) {
                             AddonCard(
                                 title = row.name.removeSuffix(".gguf"),
@@ -898,14 +871,15 @@ fun ModelsScreen(
                 )
             }
         }
-        // ⚠⚠ One list state PER PAGE (`docs/UI.md` §4b): one LazyColumn serves every kind pill and the family
-        // page, so a shared state opened Tools scrolled to row 25 of All, with its note off screen.
+        // ⚠⚠ One list state PER PAGE (`docs/UI.md` §4b): one LazyColumn serves every kind pill and every choice
+        // in its list, so a shared state opened Tools scrolled to row 25 of All, with its note off screen.
         // ⭐ Mr.J's list is read when his tab opens; a search needs it too.
         if (mrjRows != null && kind == ModelKind.ALL && query.isNotBlank()) androidx.compose.runtime.LaunchedEffect(Unit) { if (mrjRows.isEmpty()) onLoadMrj(false) }
-        // ⭐ His tab leaving the screen (another tab, a family or the Music page, Flows or Results, Models closed) is told
+        // ⭐ His tab leaving the screen (another tab, Flows or Results, Models closed) is told
         // once, here. ⚠ Not from the list's header item: that leaves composition each time it scrolls away, which is how
         // the "could not refresh" sentence was lost (review round 3, second reading). ⚠ Not a rotation: the tab comes back.
-        if (fp == null && !musicPage && kind == ModelKind.MRJ && mrjRows != null) {
+        if (kind == ModelKind.MRJ && mrjRows != null) {
+            androidx.compose.runtime.LaunchedEffect(Unit) { onLoadMrj(false) }
             val leave by androidx.compose.runtime.rememberUpdatedState(onLeaveMrj)
             val activity = activityOf(androidx.compose.ui.platform.LocalContext.current)
             androidx.compose.runtime.DisposableEffect(Unit) {
@@ -914,235 +888,182 @@ fun ModelsScreen(
         }
         val upscalerNames = upscalers.associate { u -> u.spec.id to (u.spec.labelRes?.let { stringResource(it) } ?: u.spec.label) }
         // ⭐ Is there a newer list? Asked as the Tools tab opens. ⚠ Not in a card's own item: that is new each time it scrolls back in.
-        if (promptLists != null && fp == null && !musicPage && kind == ModelKind.TOOLS) androidx.compose.runtime.LaunchedEffect(Unit) { promptLists.onLook() }
-        val listState = remember(kind, fp, musicPage) { androidx.compose.foundation.lazy.LazyListState() }
+        if (promptLists != null && kind == ModelKind.TOOLS) androidx.compose.runtime.LaunchedEffect(Unit) { promptLists.onLook() }
+        // ⚠ Once, when the Video tab opens. [HarnessViewModel.probeVideoSupport] is itself idempotent.
+        if (kind == ModelKind.VIDEO && (video != null || wans.isNotEmpty())) androidx.compose.runtime.LaunchedEffect(Unit) { onProbeVideo() }
+        val listState = remember(kind, chosen) { androidx.compose.foundation.lazy.LazyListState() }
         LazyColumn(
             Modifier.fillMaxWidth().padding(top = 8.dp),
             state = listState,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LocalSheetTail.current),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            fun noMatch() = item {
+                Text(
+                    stringResource(R.string.mb_no_match),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 16.dp),
+                )
+            }
+            /** ⭐ The closed section at the bottom of a page, the same in every chip. */
+            fun notHere(n: Int, trailing: (@Composable () -> Unit)? = null, cards: () -> Unit) {
+                if (n == 0) return
+                item {
+                    SectionHeader(stringResource(R.string.mb_section_unsupported, n), collapsed = !showUnsupported, trailing = trailing) { showUnsupported = !showUnsupported }
+                }
+                if (showUnsupported) cards()
+            }
+            /** ⭐⭐ A search is ONE list, best match first, whatever kind of card each is ([searchHits]; the user, 2026-12-22). */
+            fun found(cards: List<ModelHit>, unsupported: List<ModelHit> = emptyList()) {
+                val hits = searchHits(cards, query)
+                val not = searchHits(unsupported, query)
+                for (h in hits) h.show(this)
+                notHere(not.size) { for (h in not) h.show(this) }
+                if (hits.isEmpty()) noMatch()
+                item { androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 16.dp)) }
+            }
+            fun videoCards(n: VideoRow?, w: List<ModelRow>, showNote: Boolean = false, why: (@Composable (ModelRow) -> String)? = null) {
+                if (n != null || w.isNotEmpty()) videoModelItems(
+                    n, busy, onInstallVideo, onCancel,
+                    onConfirmDelete = { deletingVideo = true }, onUse = onUseVideo,
+                    wans = w, onInstallWan = onInstall, onDeleteWan = { deleting = it }, onUseWan = onUseWan, onRunOnWan = { runOnFor = it },
+                    showNote = showNote, why = why,
+                )
+            }
+            fun wanHit(row: ModelRow) = ModelHit(row.spec.label, typeWords(row.spec) + " video motion", row.installed) { videoCards(null, listOf(row)) }
+            fun neoHit(row: VideoRow) = ModelHit("Neodragon", "video text image", row.complete) { videoCards(row, emptyList()) }
             when {
-                musicPage -> {
-                    item {
-                        PageHeader(
-                            kindLabel(ModelKind.MUSIC), stringResource(R.string.mb_models_count, musicCount),
-                            MaterialTheme.colorScheme.tertiary, null,
-                        ) { musicPage = false }
-                    }
-                    musicCards().forEach { it.show(this) }
-                    item { androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 16.dp)) }
-                }
-                fp == null && kind == ModelKind.TOOLS -> {
+                kind == ModelKind.TOOLS -> {
                     val tools = toolCards()
-                    val counts = toolCounts(tools)
-                    // ⚠ Its last tool may just have been deleted, and the category with it.
-                    val picked = toolKind.takeIf { k -> counts.any { it.first == k } } ?: ToolKind.ALL
-                    // ⚠ Only when there is a choice to make, as the family page's sub-chips.
-                    if (counts.size > 2) item { ToolKindMenu(counts, picked) { toolKind = it } }
-                    toolsOf(tools, picked).forEach { it.show(this) }
+                    val list = toolRows(toolCounts(tools))
+                    val picked = pickedOf(list, chosen)
+                    browserTop(head != null, query, { query = it }, R.string.mb_search_tools, R.string.mb_tool_kind, list, picked, { chosen = it })
+                    val shown = toolsOf(tools, picked?.let { ToolKind.valueOf(it) } ?: ToolKind.ALL)
+                    if (query.isBlank()) shown.forEach { it.show(this) } else found(shown)
                 }
-                fp == null && kind == ModelKind.UPSCALE -> {
+                kind == ModelKind.UPSCALE -> {
                     upscalerItems(upscalers)
                 }
-                fp == null && kind == ModelKind.FACES -> {
+                kind == ModelKind.FACES -> {
                     faceCards().forEach { it.show(this) }
                 }
-                fp == null && kind == ModelKind.MRJ && mrjRows != null -> {
-                    item {
-                        androidx.compose.runtime.LaunchedEffect(Unit) { onLoadMrj(false) }
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                stringResource(R.string.mrj_note),
-                                style = NoteTextStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // ⭐ The same page as the other chips (the user, 2026-12-31: "an inconsistent mess compared to other cards").
+                kind == ModelKind.MRJ && mrjRows != null -> {
+                    val list = mrjFamilies(mrjRows)
+                    val picked = pickedOf(list, chosen)
+                    browserTop(head != null, query, { query = it }, R.string.mrj_search_hint, rows = list, picked = picked, onPick = { chosen = it }) { m ->
+                        HintOutlinedIconButton(onClick = { onLoadMrj(true) }, hint = stringResource(R.string.mrj_refresh), modifier = m) {
+                            androidx.compose.material3.Icon(
+                                androidx.compose.material.icons.Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(20.dp),
                             )
-                            if (mrjStatus != null) {
-                                Text(
-                                    if (mrjStatus == "loading") stringResource(R.string.mrj_loading)
-                                    else stringResource(R.string.mrj_failed, mrjStatus),
-                                    style = NoteTextStyle,
-                                )
-                            }
-                            // ⭐ After a Refresh that failed, never before: the list looked refreshed (the user, 2026-12-24).
-                            else if (mrjStale) Text(stringResource(R.string.mrj_stale), style = NoteTextStyle)
-                            StudioTextButton(onClick = { onLoadMrj(true) }) { Text(stringResource(R.string.mrj_refresh)) }
                         }
                     }
-                    // ⭐ Finding a model in his list (the user, 2026-12-09): search, kind chips, installed / not, fits this
-                    // phone, and four sorts (Newest first by default). The LoRA library's controls: SearchBox, PillMenu, Pill.
-                    val kinds = mrjRows.map { mrjKindKey(it.entry) }.distinct().sortedBy { mrjKindOrder(it) }
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SearchBox(mrjQuery, { mrjQuery = it }, hint = stringResource(R.string.mrj_search_hint))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                PillMenu(MrjSort.entries, mrjSort, { stringResource(it.label) }) { mrjSort = it }
-                                Row(
-                                    Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Pill(stringResource(R.string.lora_base_all), mrjKind == null) { mrjKind = null }
-                                    for (k in kinds) Pill(mrjKindLabel(k), mrjKind == k) { mrjKind = if (mrjKind == k) null else k }
-                                }
-                            }
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Pill(stringResource(R.string.mrj_installed), mrjInstalled == true) {
-                                    mrjInstalled = if (mrjInstalled == true) null else true
-                                }
-                                Pill(stringResource(R.string.mrj_not_installed), mrjInstalled == false) {
-                                    mrjInstalled = if (mrjInstalled == false) null else false
-                                }
-                                Pill(stringResource(R.string.mrj_fits), mrjFits) { mrjFits = !mrjFits }
-                            }
-                        }
+                    val said: (@Composable () -> String)? = when {
+                        mrjStatus == "loading" -> ({ stringResource(R.string.mrj_loading) })
+                        mrjStatus != null -> ({ stringResource(R.string.mrj_failed, mrjStatus) })
+                        // ⭐ After a Refresh that failed, never before: the list looked refreshed (the user, 2026-12-24).
+                        mrjStale -> ({ stringResource(R.string.mrj_stale) })
+                        else -> null
                     }
-                    val shown = mrjFilter(mrjRows, mrjQuery, mrjKind, mrjInstalled, mrjFits, mrjSort)
-                    if (shown.isEmpty()) item {
-                        Text(
-                            stringResource(R.string.mb_no_match),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 16.dp),
-                        )
+                    if (said != null) item { Text(said(), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    val sec = mrjSections(mrjRows, query, picked, mrjSort)
+                    // ⭐ The sort on the first heading, as [InstalledSort]'s.
+                    var sorter: (@Composable () -> Unit)? = if (sec.installed.size + sec.available.size + sec.unsupported.size < 2) null else ({
+                        PillMenu(MrjSort.entries, mrjSort, { stringResource(it.label) }) { mrjSort = it }
+                    })
+                    for ((title, part) in listOf(R.string.mb_section_installed to sec.installed, R.string.mb_section_available to sec.available)) {
+                        if (part.isEmpty()) continue
+                        val sort = sorter
+                        sorter = null
+                        item { SectionHeader(stringResource(title, part.size), trailing = sort) }
+                        for (row in part) mrjItem(row)
                     }
-                    var lastKind: String? = null
-                    for (row in shown) {
-                        val k = mrjKindKey(row.entry)
-                        if (mrjSort == MrjSort.KIND && k != lastKind) {
-                            lastKind = k
-                            item(key = "mrjh_$k") { SectionHeader(mrjKindLabel(k)) }
-                        }
-                        mrjItem(row)
-                    }
+                    notHere(sec.unsupported.size, sorter) { for (row in sec.unsupported) mrjItem(row) }
+                    if (sec.installed.isEmpty() && sec.available.isEmpty() && mrjStatus == null) noMatch()
                 }
-                fp == null && kind == ModelKind.MUSIC -> {
-                    musicCards().forEach { it.show(this) }
+                kind == ModelKind.MUSIC -> {
+                    val list = familyRows(familyCounts(kind, rows, wans, neodragon = false, musicFamilies), headings = false)
+                    val picked = pickedOf(list, chosen)
+                    browserTop(head != null, query, { query = it }, R.string.mb_search_models, rows = list, picked = picked, onPick = { chosen = it })
+                    val shown = musicCards().filter { picked == null || it.family == picked }
+                    if (query.isBlank()) shown.forEach { it.show(this) } else found(shown)
+                }
+                kind == ModelKind.VIDEO -> {
+                    val families = familyCounts(kind, rows, wans, neodragon = video != null, musicFamilies)
+                    val list = familyRows(families, headings = false)
+                    val picked = pickedOf(list, chosen)
+                    browserTop(
+                        head != null, query, { query = it }, R.string.mb_search_models, rows = list, picked = picked, onPick = { chosen = it },
+                        beside = familyInfo(families, picked),
+                    )
+                    val neo = video?.takeIf { picked == null || picked == NEODRAGON }
+                    val films = wans.filter { picked == null || it.spec.familyKey() == picked }
+                    if (query.isBlank()) videoCards(neo, films, showNote = true)
+                    else found(films.filterNot { it.unsupported() }.map { wanHit(it) } + listOfNotNull(neo?.let { neoHit(it) }), films.filter { it.unsupported() }.map { wanHit(it) })
                 }
                 else -> {
-                    val subs = SubKind.entries.filter { s ->
-                        s == SubKind.ALL || rows.any { it.spec.family.page() == fp && matchesSub(it.spec, s) }
-                    }
-                    // ⚠ The last model of the chosen kind may just have been deleted, and its chip with it (audit A13-9).
-                    val subNow = subShown(sub, subs)
-                    if (fp == null) {
-                        val menu: @Composable () -> Unit = {
-                            FamilyMenu(families.map { f -> f to pageCount(f) }, musicCount, { musicPage = true }) {
-                                familyPage = it
-                                sub = SubKind.ALL
-                            }
-                        }
-                        // ⭐ On one line where the window is short.
-                        if (head != null) item {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                SearchBox(query, { query = it }, Modifier.weight(1.4f))
-                                androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { menu() }
-                            }
-                        } else {
-                            item { SearchBox(query, { query = it }) }
-                            item { menu() }
-                        }
-                    } else {
-                        item {
-                            FamilyHeader(fp, pageCount(fp), familyNote(fp), familyFreeGb(fp)?.let { stringResource(R.string.mb_family_free, it) }) { familyPage = null }
-                        }
-                        // ⚠ Sub-chips only when there is a choice to make.
-                        if (subs.size > 2) item { PillRow(subs, subNow, { subLabel(it) }) { sub = it } }
-                    }
-                    // ⭐ The Wan page: the video tab's cards for the Wan models, each with its own Use.
-                    if (fp == Family.WAN) {
-                        videoModelItems(
-                            null, busy, {}, onCancel, {}, {},
-                            wanOnly, onInstall, { deleting = it }, onUseWan, showNote = false, onRunOnWan = { runOnFor = it },
-                        )
-                        return@LazyColumn
-                    }
-                    // ⭐ The MiniMax H3 page: its video models, then H3 Image below.
-                    if (fp == Family.H3IMAGE && h3Videos.isNotEmpty()) {
-                        videoModelItems(
-                            null, busy, {}, onCancel, {}, {},
-                            h3Videos, onInstall, { deleting = it }, onUseWan, showNote = false, onRunOnWan = { runOnFor = it },
-                        )
-                    }
-                    // ⭐ The Anima page in two parts, DiT first (the user, 2026-10-14).
-                    val groups: List<Pair<Int?, List<ModelRow>>> = if (fp == Family.ANIMA_DIT) {
-                        listOf(
-                            R.string.models_section_anima_dit to rows.filter { it.spec.family == Family.ANIMA_DIT },
-                            R.string.models_section_anima_qnn to rows.filter { it.spec.family == Family.ANIMA },
-                        ).filter { it.second.isNotEmpty() }
-                    } else listOf(null to rows)
-                    // ⭐⭐ A search is ONE list, best match first, whatever kind of card each is ([searchHits]; the user,
-                    // 2026-12-22). In All it reaches every tab (#6288); under another chip, that chip's checkpoints.
-                    if (fp == null && query.isNotBlank()) {
+                    val all = kind == ModelKind.ALL
+                    // ⚠ In All, Neodragon only once installed or passed by the canary: the canary brings the QNN backend up, so it
+                    // stays on the Video tab, the place 8 GB is about to be spent.
+                    val families = familyCounts(kind, rows, wans, neodragon = video != null && (video.complete || video.supported == true), musicFamilies)
+                    val list = familyRows(families, headings = true)
+                    val picked = pickedOf(list, chosen)
+                    browserTop(
+                        head != null, query, { query = it }, R.string.mb_search_hint, rows = list, picked = picked, onPick = { chosen = it },
+                        beside = familyInfo(families, picked),
+                    )
+                    fun listed(key: String?) = picked == null || key == picked
+                    val films = if (all) wans.filter { listed(it.spec.familyKey()) } else emptyList()
+                    // ⭐ In All a search reaches every tab (#6288); under another chip, that chip's checkpoints. A chosen family narrows both.
+                    if (query.isNotBlank()) {
                         val card: @Composable (ModelRow) -> Unit = { row ->
                             ModelCardV2(row, busy, onInstall, onCancel, { deleting = it }, onSelect, onRename = { renaming = it }, onTestNpu = onTestNpu, onToggleSpeed = onToggleSpeed, onRunOn = { runOnFor = it }, why = null)
                         }
                         fun checkpoint(row: ModelRow) = ModelHit(row.name ?: row.spec.label, typeWords(row.spec), row.installed || row.spec.isCustom) {
                             item(key = "s_" + row.spec.id) { card(row) }
                         }
-                        fun wan(row: ModelRow) = ModelHit(row.spec.label, typeWords(row.spec) + " video motion", row.installed) {
-                            videoModelItems(null, busy, {}, onCancel, {}, {}, listOf(row), onInstall, { deleting = it }, onUseWan, showNote = false, onRunOnWan = { runOnFor = it })
-                        }
-                        val all = kind == ModelKind.ALL
-                        val mine = rows.filter { matchesKind(it.spec, kind) }
-                        val films = if (all) wans else emptyList()
-                        val hits = searchHits(buildList {
-                            mine.filterNot { it.unsupported() }.mapTo(this) { checkpoint(it) }
-                            if (!all) return@buildList
-                            films.filterNot { it.unsupported() }.mapTo(this) { wan(it) }
-                            if (video != null) add(ModelHit("Neodragon", "video text image", video.complete) {
-                                videoModelItems(
-                                    video, busy, onInstallVideo, onCancel, onConfirmDelete = { deletingVideo = true }, onUse = onUseVideo,
-                                    wans = emptyList(), onInstallWan = onInstall, onDeleteWan = { deleting = it }, onUseWan = onUseWan, showNote = false, onRunOnWan = { runOnFor = it },
-                                )
-                            })
-                            addAll(musicCards())
-                            upscalers.mapTo(this) { u ->
-                                ModelHit(upscalerNames[u.spec.id] ?: u.spec.label, u.spec.label + " upscale upscaler", u.installed) { upscalerItems(listOf(u)) }
-                            }
-                            addAll(faceCards())
-                            addAll(toolCards())
-                            // ⚠ One already here is an import or an upscaler above: listed once. As on his tab, none this chip cannot run.
-                            val have = rows.map { it.spec.id }.toSet() + upscalers.map { it.spec.id }
-                            mrjRows.orEmpty().filter { it.entry.id !in have && (it.installed || it.partial || it.entry.fit != com.abrah.nightmare.MrjCatalog.Fit.NO) }.mapTo(this) { r ->
-                                val e = r.entry
-                                val up = e.kind == com.abrah.nightmare.MrjCatalog.Kind.UPSCALER
-                                ModelHit(e.label, "mr.j mrj " + e.file + (if (up) " upscale upscaler" else " " + mrjKindKey(e)), r.installed) { mrjItem(r) }
-                            }
-                        }, query)
-                        for (h in hits) h.show(this)
-                        val not = searchHits((mine + films).filter { it.unsupported() }.map { if (it in films) wan(it) else checkpoint(it) }, query)
-                        if (not.isNotEmpty()) {
-                            item {
-                                SectionHeader(
-                                    stringResource(R.string.mb_section_unsupported, not.size),
-                                    collapsed = !showUnsupported,
-                                ) { showUnsupported = !showUnsupported }
-                            }
-                            if (showUnsupported) for (h in not) h.show(this)
-                        }
-                        if (hits.isEmpty() && not.isEmpty()) item {
-                            Text(
-                                stringResource(R.string.mb_no_match),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 16.dp),
-                            )
-                        }
-                        item { androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 16.dp)) }
+                        val mine = rows.filter { matchesKind(it.spec, kind) && listed(it.spec.familyKey()) }
+                        found(
+                            buildList {
+                                mine.filterNot { it.unsupported() }.mapTo(this) { checkpoint(it) }
+                                if (!all) return@buildList
+                                films.filterNot { it.unsupported() }.mapTo(this) { wanHit(it) }
+                                if (video != null && listed(NEODRAGON)) add(neoHit(video))
+                                addAll(musicCards().filter { listed(it.family) })
+                                if (picked == null) {
+                                    upscalers.mapTo(this) { u ->
+                                        ModelHit(upscalerNames[u.spec.id] ?: u.spec.label, u.spec.label + " upscale upscaler", u.installed) { upscalerItems(listOf(u)) }
+                                    }
+                                    addAll(faceCards())
+                                    addAll(toolCards())
+                                }
+                                // ⚠ One already here is an import or an upscaler above: listed once. As on his tab, none this chip cannot run.
+                                val have = rows.map { it.spec.id }.toSet() + upscalers.map { it.spec.id }
+                                mrjRows.orEmpty().filter {
+                                    it.entry.id !in have && listed(mrjFamily(it.entry)?.page()?.name) &&
+                                        (it.installed || it.partial || it.entry.fit != com.abrah.nightmare.MrjCatalog.Fit.NO)
+                                }.mapTo(this) { r ->
+                                    val e = r.entry
+                                    val up = e.kind == com.abrah.nightmare.MrjCatalog.Kind.UPSCALER
+                                    ModelHit(e.label, "mr.j mrj " + e.file + (if (up) " upscale upscaler" else " " + mrjKindKey(e)), r.installed) { mrjItem(r) }
+                                }
+                            },
+                            mine.filter { it.unsupported() }.map { checkpoint(it) } + films.filter { it.unsupported() }.map { wanHit(it) },
+                        )
                         return@LazyColumn
                     }
+                    // ⭐ Anima in two parts, DiT first (the user, 2026-10-14).
+                    val groups: List<Pair<Int?, List<ModelRow>>> = if (picked == Family.ANIMA_DIT.name) {
+                        listOf(
+                            R.string.models_section_anima_dit to rows.filter { it.spec.family == Family.ANIMA_DIT && matchesKind(it.spec, kind) },
+                            R.string.models_section_anima_qnn to rows.filter { it.spec.family == Family.ANIMA && matchesKind(it.spec, kind) },
+                        ).filter { it.second.isNotEmpty() }
+                    } else listOf(null to rows)
+                    var drawn = 0
                     for ((gi, group) in groups.withIndex()) {
                     val (heading, groupRows) = group
-                    val sec = sectionsOf(
-                        groupRows,
-                        if (fp == null) kind else ModelKind.ALL,
-                        "",
-                        fp,
-                        if (fp == null) SubKind.ALL else subNow,
-                    )
+                    val sec = sectionsOf(groupRows, kind, "", picked)
                     if (heading != null) {
                         item(key = "g_$gi") {
                             Text(
@@ -1159,26 +1080,17 @@ fun ModelsScreen(
                     // ⭐ All lists the video models too, inside the same three sections as the checkpoints (the user,
                     // 2026-10-24: "video models should show in All"): an installed Wan sits with the installed models,
                     // not 46 cards down. Drawn with the Video tab's own cards ([videoModelItems]), after the
-                    // checkpoints of each section. ⚠ Neodragon only once installed or passed by the canary: the canary
-                    // brings the QNN backend up, so it stays on the Video tab, the place 8 GB is about to be spent.
-                    val allVideo = fp == null && kind == ModelKind.ALL && gi == 0
-                    val neo = video?.takeIf { allVideo && (it.complete || it.supported == true) }
+                    // checkpoints of each section.
+                    val allVideo = all && gi == 0
+                    val neo = video?.takeIf { allVideo && listed(NEODRAGON) && (it.complete || it.supported == true) }
                     val neoIn = neo?.takeIf { it.complete }
                     val neoOut = neo?.takeIf { !it.complete }
-                    val wansIn = if (allVideo) wans.filter { it.installed } else emptyList()
-                    val wansOut = if (allVideo) wans.filter { !it.installed && it.build != null } else emptyList()
-                    val wansNo = if (allVideo) wans.filter { !it.installed && it.build == null } else emptyList()
-                    fun androidx.compose.foundation.lazy.LazyListScope.videoPart(n: VideoRow?, w: List<ModelRow>, why: (@Composable (ModelRow) -> String)? = null) {
-                        if (n != null || w.isNotEmpty()) videoModelItems(
-                            n, busy, onInstallVideo, onCancel,
-                            onConfirmDelete = { deletingVideo = true }, onUse = onUseVideo,
-                            wans = w, onInstallWan = onInstall, onDeleteWan = { deleting = it }, onUseWan = onUseWan, onRunOnWan = { runOnFor = it },
-                            showNote = false, why = why,
-                        )
-                    }
-                    // ⭐ Recommended (the user, 2026-12-22): only All with no search, and out of Available, so nothing is
+                    val wansIn = if (allVideo) films.filter { it.installed } else emptyList()
+                    val wansOut = if (allVideo) films.filter { !it.installed && it.build != null } else emptyList()
+                    val wansNo = if (allVideo) films.filter { !it.installed && it.build == null } else emptyList()
+                    // ⭐ Recommended (the user, 2026-12-22): only All with no family and no search, and out of Available, so nothing is
                     // listed twice.
-                    val rec = if (allVideo) recommendedRows(recommended, rows + wans) else emptyList()
+                    val rec = if (allVideo && picked == null) recommendedRows(recommended, rows + wans) else emptyList()
                     val recRows = rec.map { it.second }.toSet()
                     // ⭐ A model being downloaded sits in its own section above Installed (the user, 2026-12-09), out of
                     // Available, so the bar is the first thing on the list; it moves to Installed when it lands.
@@ -1192,9 +1104,9 @@ fun ModelsScreen(
                     if (dlRows.isNotEmpty() || dlWans.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.mb_section_downloading)) }
                         items(dlRows, key = { "d_" + it.spec.id }) { card(it, null) }
-                        videoPart(null, dlWans)
+                        videoCards(null, dlWans)
                     }
-                    val toolsIn = if (!allVideo) emptyList() else installedTools(toolCards()) + faceCards().filter { it.installed } +
+                    val toolsIn = if (!allVideo || picked != null) emptyList() else installedTools(toolCards()) + faceCards().filter { it.installed } +
                         upscalers.filter { it.installed }.map { u ->
                             ModelHit(upscalerNames[u.spec.id] ?: u.spec.label, "", true, onDisk = u.onDisk) { upscalerItems(listOf(u)) }
                         }
@@ -1207,8 +1119,8 @@ fun ModelsScreen(
                         // ⚠ The checkpoints and the video models are one list by size, each still drawn as its own card.
                         val cards = buildList<Pair<Long, androidx.compose.foundation.lazy.LazyListScope.() -> Unit>> {
                             for (row in sec.installed) add((row.shownBytes() ?: 0L) to { item(key = "i_" + row.spec.id) { card(row, null) } })
-                            if (neoIn != null) add(neoIn.installedBytes to { videoPart(neoIn, emptyList()) })
-                            for (wan in wansIn) add(wan.onDisk to { videoPart(null, listOf(wan)) })
+                            if (neoIn != null) add(neoIn.installedBytes to { videoCards(neoIn, emptyList()) })
+                            for (wan in wansIn) add(wan.onDisk to { videoCards(null, listOf(wan)) })
                         }
                         for ((_, show) in installedSort.of(cards) { it.first }) show(this)
                     }
@@ -1229,47 +1141,31 @@ fun ModelsScreen(
                     if (rec.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.mb_section_recommended)) }
                         for ((pick, row) in rec) {
-                            if (row.spec.family == Family.WAN) videoPart(null, listOf(row)) { whyText(pick, it, caps) }
+                            if (row.spec.family == Family.WAN) videoCards(null, listOf(row), why = { whyText(pick, it, caps) })
                             else item(key = "r_" + row.spec.id) { card(row, whyText(pick, row, caps)) }
                         }
                     }
                     if (nOut > 0) {
                         item { SectionHeader(stringResource(R.string.mb_section_available, nOut)) }
                         items(availRows, key = { "a_" + it.spec.id }) { card(it, null) }
-                        videoPart(neoOut, availWans)
+                        videoCards(neoOut, availWans)
                     }
                     // ⭐ Music in All (the user, 2026-12-22): its cards as its own tab draws them, installed or not.
-                    if (allVideo && musicCount > 0) {
+                    val songs = if (allVideo) musicCards().filter { listed(it.family) } else emptyList()
+                    if (songs.isNotEmpty()) {
                         item { SectionHeader(kindLabel(ModelKind.MUSIC)) }
-                        musicCards().forEach { it.show(this) }
+                        songs.forEach { it.show(this) }
                     }
-                    if (nNo > 0) {
-                        item {
-                            SectionHeader(
-                                stringResource(R.string.mb_section_unsupported, nNo),
-                                collapsed = !showUnsupported,
-                            ) { showUnsupported = !showUnsupported }
-                        }
-                        if (showUnsupported) {
-                            items(sec.unsupported, key = { "u_" + it.spec.id }) { card(it, null) }
-                            videoPart(null, wansNo)
-                        }
+                    notHere(nNo) {
+                        items(sec.unsupported, key = { "u_" + it.spec.id }) { card(it, null) }
+                        videoCards(null, wansNo)
                     }
-                    if (sec.isEmpty && groups.size == 1) {
-                        item {
-                            Text(
-                                stringResource(R.string.mb_no_match),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 16.dp),
-                            )
-                        }
+                    drawn += nIn + nOut + nNo + dlRows.size + dlWans.size + rec.size + songs.size
                     }
-                    }
+                    if (drawn == 0) noMatch()
                     item { androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 16.dp)) }
                 }
             }
-        }
         }
     }
 
@@ -1574,19 +1470,16 @@ internal fun backBytes(row: ModelRow?, spec: com.abrah.nightmare.ModelSpec): Lon
     return if (com.abrah.nightmare.MossModes.groupOf(spec.id) == null) one else maxOf(one, row?.onDisk ?: 0L)
 }
 
-/**
- * ⚠ Pure: the GB free an install of [family] takes, where that is more than its cards' download size (it unpacks or converts
- * beside the download). The numbers are [familyNote]'s, which went behind the (i): this one stays on the page.
- */
-internal fun familyFreeGb(family: Family): String? = when (family) {
-    Family.ANIMA -> "9"
-    Family.ANIMA_DIT, Family.SDXL -> "7.5"
-    else -> null
+/** ⭐ The (i) right of the list while a family is chosen; null for one with no note. ⚠ MiniMax H3's is the picture model's: not among the videos. */
+private fun familyInfo(families: List<FamilyCount>, picked: String?): (@Composable (Modifier) -> Unit)? {
+    val row = families.firstOrNull { it.key == picked } ?: return null
+    val family = row.family ?: return null
+    if (family == Family.H3IMAGE && row.group == FamilyGroup.VIDEO) return null
+    return { m -> InfoButton(row.label, familyNote(family), m) }
 }
 
 /**
- * ⭐ What a family page's (i) says — sizes, chips, speed — the line
- * each family TAB used to open with, said BEFORE gigabytes are downloaded.
+ * ⭐ What the (i) beside a chosen family says: sizes, chips, speed, the free space an install needs, BEFORE gigabytes are downloaded.
  */
 @Composable
 private fun familyNote(family: Family): String = stringResource(familyNoteRes(family))
@@ -1742,49 +1635,6 @@ internal fun DownloadCard(
 
 /** ⚠ Fields on a status or detail line are joined by ONE separator (§8.1). */
 private fun fields(vararg parts: String?): String = parts.filterNotNull().filter { it.isNotBlank() }.joinToString(" · ")
-
-/**
- * ⭐⭐ The video models, as one row on their own tab.
- *
- * ⚠⚠ **Bytes, not files.** "12 of 13" reads as nearly done when the absent
- * one is 1.5 GB of 8.5, and the bytes are what the user is actually waiting
- * for.
- */
-@Composable
-private fun VideoModelsTab(
-    /** ⚠ Null when the canary hid Neodragon ([com.abrah.nightmare.npu.VideoGate]); Wan may still show. */
-    row: VideoRow?,
-    busy: Boolean,
-    onInstall: () -> Unit,
-    onCancel: () -> Unit,
-    /** ⚠ ASKS first — see [deletingVideo]. Never deletes on the tap. */
-    onConfirmDelete: () -> Unit,
-    onProbe: () -> Unit,
-    /**
-     * ⭐⭐ **Use — open a flow that uses these weights.** Added 2026-09-20 at
-     * the user's ask, for the reason [UpscalerCard] gives: the video models bind
-     * no context key and nothing selects them globally, but they have TWO flows
-     * (text to video, image to video) and picking between them is exactly what
-     * this dialog is for.
-     */
-    onUse: () -> Unit = {},
-    wans: List<ModelRow> = emptyList(),
-    onInstallWan: (ModelSpec) -> Unit = {},
-    onDeleteWan: (ModelSpec) -> Unit = {},
-    onUseWan: (ModelSpec) -> Unit = {},
-    onRunOnWan: (ModelSpec) -> Unit = {},
-) {
-    // ⚠ Once, when the tab is first composed. [HarnessViewModel.probeVideoSupport]
-    // is itself idempotent, so a pager pre-composing this page costs one call.
-    androidx.compose.runtime.LaunchedEffect(Unit) { onProbe() }
-    LazyColumn(
-        Modifier.fillMaxWidth().padding(top = 10.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LocalSheetTail.current),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        videoModelItems(row, busy, onInstall, onCancel, onConfirmDelete, onUse, wans, onInstallWan, onDeleteWan, onUseWan, onRunOnWan = onRunOnWan)
-    }
-}
 
 /** ⭐ The video tab's cards, also what the search shows for a video match (#6288). */
 private fun androidx.compose.foundation.lazy.LazyListScope.videoModelItems(
@@ -1984,15 +1834,23 @@ private const val MUSIC_WORDS = "music song audio lyrics sing"
 
 /** ⭐ The Mr.J tab's sorts; [NEWEST] is the default (the user's first pick, 2026-12-09). */
 internal enum class MrjSort(val label: Int) {
-    NEWEST(R.string.lora_sort_newest), NAME(R.string.lora_sort_name), KIND(R.string.mrj_sort_kind), SIZE(R.string.mrj_sort_smallest)
+    NEWEST(R.string.mrj_sort_newest), NAME(R.string.lora_sort_name), SIZE(R.string.mrj_sort_smallest)
 }
 
-/** ⚠ Pure: an entry's kind chip, a DiT family's label or the QNN kind. */
+/** ⚠ Pure: an entry's key in the Family list, a DiT family's label or the QNN kind. */
 internal fun mrjKindKey(e: com.abrah.nightmare.MrjCatalog.Entry): String = when (e.kind) {
     com.abrah.nightmare.MrjCatalog.Kind.DIT -> e.family?.label ?: "DiT"
     com.abrah.nightmare.MrjCatalog.Kind.SD15 -> "SD 1.5"
     com.abrah.nightmare.MrjCatalog.Kind.SDXL -> "SDXL"
     com.abrah.nightmare.MrjCatalog.Kind.UPSCALER -> MRJ_UPSCALER
+}
+
+/** ⚠ Pure: the family one of his models belongs to; null for an upscaler, and a DiT whose name says none. */
+internal fun mrjFamily(e: com.abrah.nightmare.MrjCatalog.Entry): Family? = when (e.kind) {
+    com.abrah.nightmare.MrjCatalog.Kind.DIT -> e.family
+    com.abrah.nightmare.MrjCatalog.Kind.SD15 -> Family.SD15
+    com.abrah.nightmare.MrjCatalog.Kind.SDXL -> Family.SDXL
+    com.abrah.nightmare.MrjCatalog.Kind.UPSCALER -> null
 }
 
 private const val MRJ_UPSCALER = "\u0000upscaler"
@@ -2008,31 +1866,40 @@ internal fun mrjKindOrder(k: String): Int = when (k) {
 @Composable
 internal fun mrjKindLabel(k: String): String = if (k == MRJ_UPSCALER) stringResource(R.string.mrj_kind_upscaler) else k
 
-/** ⚠ Pure: the rows the Mr.J tab shows, filtered and sorted. */
-internal fun mrjFilter(
-    rows: List<com.abrah.nightmare.HarnessViewModel.MrjRow>,
-    query: String,
-    kind: String?,
-    installed: Boolean?,
-    fits: Boolean,
-    sort: MrjSort,
-): List<com.abrah.nightmare.HarnessViewModel.MrjRow> {
+/** ⚠ Pure: his Family list, upscalers last; the dot is the family's own colour. */
+internal fun mrjFamilies(rows: List<com.abrah.nightmare.HarnessViewModel.MrjRow>): List<FilterRow> {
+    val counts = rows.groupingBy { mrjKindKey(it.entry) }.eachCount()
+    return listOf(FilterRow(null, rows.size) { stringResource(R.string.mb_all_families) }) + counts.keys.sortedBy { mrjKindOrder(it) }.map { k ->
+        val family = Family.entries.firstOrNull { it.label == k }
+        FilterRow(k, counts.getValue(k), dot = { family?.let { familyColor(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant }) { mrjKindLabel(k) }
+    }
+}
+
+/** ⭐ The Mr.J tab's three sections, as every chip's. */
+internal data class MrjSections(
+    val installed: List<com.abrah.nightmare.HarnessViewModel.MrjRow>,
+    val available: List<com.abrah.nightmare.HarnessViewModel.MrjRow>,
+    val unsupported: List<com.abrah.nightmare.HarnessViewModel.MrjRow>,
+)
+
+/** ⚠ Pure: [MrjSections] of the rows of [kind] that match [query], each sorted. */
+internal fun mrjSections(rows: List<com.abrah.nightmare.HarnessViewModel.MrjRow>, query: String, kind: String?, sort: MrjSort): MrjSections {
     val kept = rows.filter { r ->
         val e = r.entry
         // ⭐ Anywhere in the name here, as before 1.6.467: his file names are run together ("cyberrealistic").
         val hay = (e.label + " " + e.file + " " + e.repo).lowercase()
-        query.lowercase().split(' ').all { it in hay } &&
-            (kind == null || mrjKindKey(e) == kind) &&
-            (installed == null || r.installed == installed) &&
-            (!fits || r.installed || r.partial || e.fit != com.abrah.nightmare.MrjCatalog.Fit.NO)
+        query.lowercase().split(' ').all { it in hay } && (kind == null || mrjKindKey(e) == kind)
     }
     val byName = compareBy<com.abrah.nightmare.HarnessViewModel.MrjRow> { it.entry.label.lowercase() }
-    return when (sort) {
+    val sorted = when (sort) {
         MrjSort.NEWEST -> kept.sortedWith(compareByDescending<com.abrah.nightmare.HarnessViewModel.MrjRow> { it.entry.date }.then(byName))
         MrjSort.NAME -> kept.sortedWith(byName)
-        MrjSort.KIND -> kept.sortedWith(compareBy<com.abrah.nightmare.HarnessViewModel.MrjRow> { mrjKindOrder(mrjKindKey(it.entry)) }.then(byName))
         MrjSort.SIZE -> kept.sortedWith(compareBy<com.abrah.nightmare.HarnessViewModel.MrjRow> { it.entry.bytes }.then(byName))
     }
+    val (installed, others) = sorted.partition { it.installed }
+    // ⚠ Only what is sure not to run goes down there ("may not run" says so on its card), and never bytes that are here or coming.
+    val (no, available) = others.partition { it.entry.fit == com.abrah.nightmare.MrjCatalog.Fit.NO && !it.partial && it.progress == null }
+    return MrjSections(installed, available, no)
 }
 
 /**

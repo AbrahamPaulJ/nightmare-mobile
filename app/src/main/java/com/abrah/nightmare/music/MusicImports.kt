@@ -23,7 +23,7 @@ import java.nio.ByteOrder
  */
 object MusicImports {
 
-    enum class Kind { ACE_DIT, YUE }
+    enum class Kind(val family: MusicFamily) { ACE_DIT(MusicFamily.ACE_STEP), YUE(MusicFamily.YUE) }
 
     const val PREFIX = "import:"
 

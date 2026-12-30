@@ -55,6 +55,9 @@
     <string name="flows_import_flow">가져오기</string>
     <string name="flows_recommended">추천</string>
     <string name="flows_saved">저장됨</string>
+    <string name="flows_search_hint">플로우 검색</string>
+    <string name="flows_all">모든 플로우</string>
+    <string name="flows_no_match">맞는 플로우가 없습니다.</string>
     <string name="save">저장</string>
     <string name="cancel">취소</string>
     <string name="save_workflow">이 플로우 저장</string>
@@ -395,11 +398,11 @@
     <string name="mb_status_not_installed">설치 안 됨</string>
     <string name="mb_status_in_use">사용 중</string>
     <string name="mb_status_incomplete">불완전</string>
-    <string name="mb_models_count">모델 %1$d개</string>
-    <string name="mb_sub_base">기본</string>
     <string name="mb_sub_imported">가져옴</string>
     <string name="mb_sub_community">커뮤니티</string>
     <string name="mb_no_match">맞는 모델이 없습니다.</string>
+    <string name="mb_search_models">모델 검색</string>
+    <string name="mb_search_tools">도구 검색</string>
     <string name="mb_group_classic">클래식 디퓨전</string>
     <string name="mb_group_dit">최신 DiT</string>
     <string name="mb_back">뒤로</string>
@@ -2004,7 +2007,6 @@
     <string name="music_xl_about">음악용 더 큰 ACE-Step 1.5(XL turbo, MIT): 더 충실하고 자세한 노래, 더 느림. 추가 모델: 위 ACE-Step 1.5의 텍스트 인코더, 사운드 디코더, 플래너를 씁니다. 음악 노드의 모델에서 고르세요.</string>
     <string name="jump_to_result">결과로 돌아가기</string>
     <string name="mb_kind_mrj">Mr.J</string>
-    <string name="mrj_note">Mr.J의 모델을 그의 Hugging Face에서 실시간으로 읽습니다.</string>
     <string name="mrj_loading">Mr.J의 목록을 불러오는 중…</string>
     <string name="mrj_failed">목록을 불러오지 못했습니다: %1$s</string>
     <string name="mrj_stale">목록을 새로 고치지 못해 마지막으로 불러온 목록을 보여 줍니다.</string>
@@ -2012,11 +2014,8 @@
     <string name="mrj_detail">%1$s · Mr.J 제작</string>
     <string name="mrj_kind_upscaler">업스케일러</string>
     <string name="mrj_search_hint">Mr.J의 모델 검색</string>
-    <string name="mrj_sort_kind">종류</string>
     <string name="mrj_sort_smallest">작은 순</string>
-    <string name="mrj_installed">설치됨</string>
-    <string name="mrj_not_installed">설치 안 됨</string>
-    <string name="mrj_fits">이 폰에 맞음</string>
+    <string name="mrj_sort_newest">최신 순</string>
     <string name="mrj_unsure">이 폰에서 안 돌 수 있습니다: 지원은 기기에 달려 있습니다. 위험을 감수하고 설치하세요.</string>
     <string name="mrj_no_fit">이 폰의 칩에 맞춰 만들어지지 않았습니다.</string>
     <string name="music_yue_about">음악용 YuE2 3B(M-A-P, 가중치 CC BY-NC 4.0): 자기 목소리와 스타일을 가진 다른 모델, yue2.cpp에서. 악보를 먼저 쓰고(플래너 스위치), 그다음 소리를 만듭니다. 음악 노드의 모델에서 고르세요.</string>
@@ -2143,7 +2142,6 @@
     <string name="mb_section_tools">설치된 도구 (%1$d) · %2$s</string>
     <string name="mb_sort_in_use">사용 중 먼저</string>
     <string name="mb_sort_largest">큰 순</string>
-    <string name="mb_family_free">설치하는 동안 약 %1$s GB의 여유 공간이 필요합니다.</string>
     <string name="music_flash_terms">내려받으면 그 라이선스와 허용 사용 정책에 동의하는 것입니다.</string>
     <string name="h3_terms">유럽연합, 영국, 한국, 미국에서 사용할 수 없습니다.</string>
     <string name="parser_about">사진에서 옷, 얼굴, 머리카락, 신발, 가방을 이름으로 선택하고 새 사진에도 자동으로 적용합니다. 마스크 편집기에서 “자동 마스크 켜기”를 켜세요.</string>

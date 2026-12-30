@@ -66,6 +66,9 @@
     <string name="flows_import_flow">Import</string>
     <string name="flows_recommended">Recommended</string>
     <string name="flows_saved">Saved</string>
+    <string name="flows_search_hint">Search flows</string>
+    <string name="flows_all">All flows</string>
+    <string name="flows_no_match">No flows match.</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
     <string name="save_workflow">Save this flow</string>
@@ -418,11 +421,11 @@
     <string name="mb_status_not_installed">Not installed</string>
     <string name="mb_status_in_use">In use</string>
     <string name="mb_status_incomplete">Incomplete</string>
-    <string name="mb_models_count">%1$d models</string>
-    <string name="mb_sub_base">Base</string>
     <string name="mb_sub_imported">Imported</string>
     <string name="mb_sub_community">Community</string>
     <string name="mb_no_match">No models match.</string>
+    <string name="mb_search_models">Search models</string>
+    <string name="mb_search_tools">Search tools</string>
     <string name="mb_group_classic">Classic diffusion</string>
     <string name="mb_group_dit">Modern DiT</string>
     <string name="mb_back">Back</string>
@@ -2088,7 +2091,6 @@
     <string name="music_xl_about">The larger ACE-Step 1.5 (XL turbo, MIT) for Music: fuller, more detailed songs, slower to make. An add-on: it uses the text encoder, sound decoder and planner of ACE-Step 1.5 above. Choose it with the Music node\'s Model.</string>
     <string name="jump_to_result">Back to the result</string>
     <string name="mb_kind_mrj">Mr.J</string>
-    <string name="mrj_note">Mr.J\'s models, read live from his Hugging Face.</string>
     <string name="mrj_loading">Loading Mr.J\'s list…</string>
     <string name="mrj_failed">Could not load the list: %1$s</string>
     <string name="mrj_stale">Could not refresh the list, so this is the one loaded last.</string>
@@ -2096,11 +2098,8 @@
     <string name="mrj_detail">%1$s · by Mr.J</string>
     <string name="mrj_kind_upscaler">Upscaler</string>
     <string name="mrj_search_hint">Search Mr.J\'s models</string>
-    <string name="mrj_sort_kind">Kind</string>
-    <string name="mrj_sort_smallest">Smallest</string>
-    <string name="mrj_installed">Installed</string>
-    <string name="mrj_not_installed">Not installed</string>
-    <string name="mrj_fits">Fits this phone</string>
+    <string name="mrj_sort_smallest">Smallest first</string>
+    <string name="mrj_sort_newest">Newest first</string>
     <string name="mrj_unsure">May not run on this phone: support depends on the device. Install at your own risk.</string>
     <string name="mrj_no_fit">Not built for this phone\'s chip.</string>
     <string name="music_yue_about">YuE2 3B (M-A-P, weights CC BY-NC 4.0) for Music: a different model with its own voice and style, from yue2.cpp. It writes a score first (the Planner switch), then the sound. Choose it with the Music node\'s Model.</string>
@@ -2190,7 +2189,6 @@
     <string name="mb_section_tools">Installed tools (%1$d) · %2$s</string>
     <string name="mb_sort_in_use">In use first</string>
     <string name="mb_sort_largest">Largest first</string>
-    <string name="mb_family_free">Needs about %1$s GB free while it installs.</string>
     <string name="music_flash_terms">Downloading it means accepting its licence and Acceptable Use Policy.</string>
     <string name="h3_terms">Not for use in the EU, the UK, South Korea or the US.</string>
     <string name="parser_about">Selects clothes, face, hair, shoes or a bag in a photo by name, on every new photo by itself. Turn on “Enable auto mask” in the mask editor.</string>

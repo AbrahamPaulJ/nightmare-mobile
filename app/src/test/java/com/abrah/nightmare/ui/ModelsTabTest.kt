@@ -133,18 +133,76 @@ open class ModelsTabTest {
         rule.onAllNodesWithText("Not for use in the EU", substring = true).assertCountEquals(0)
     }
 
-    /** A: a family's page says what it is behind the (i) too; the free space stays on it. */
+    private val anima = ModelCatalog.all.first { it.family == Family.ANIMA_DIT && it.builds.isNotEmpty() }
+    private val flux = ModelCatalog.all.first { it.family == Family.FLUX2 && it.builds.isNotEmpty() }
+
+    private fun pick(button: String, choice: String) {
+        rule.onNodeWithText(button).performClick()
+        rule.onNode(androidx.compose.ui.test.hasText(choice) and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isPopup())).performClick()
+        rule.waitForIdle()
+    }
+
+    /** ⭐ The user, 2026-12-31: a family filters the page in place, and what it is stands behind the (i) beside the list. */
     @Test
-    fun aFamilysPageKeepsOnlyItsFreeSpace() {
-        models(rows = listOf(video(ModelCatalog.all.first { it.family == Family.ANIMA_DIT && it.builds.isNotEmpty() })))
-        rule.onNodeWithText("Family: All families").performClick()
-        rule.onAllNodesWithText("Anima").onFirst().performClick()
-        capture("models-tab-family-page")
+    fun aFamilyFiltersThePageInPlace() {
+        models(rows = listOf(video(anima), video(flux)))
+        rule.onAllNodesWithText(flux.label).assertCountEquals(1)
         rule.onAllNodesWithText("About 3.2 GB.", substring = true).assertCountEquals(0)
-        rule.onNodeWithText("Needs about 7.5 GB free while it installs.").assertExists()
+        pick("Family: All families", "Anima")
+        rule.onNodeWithText("Family: Anima").assertExists()
+        rule.onNodeWithText("Available (1)").assertExists()
+        rule.onAllNodesWithText(flux.label).assertCountEquals(0)
+        capture("models-tab-family")
         rule.onNodeWithContentDescription("About Anima").performClick()
         rule.onNodeWithText("About 3.2 GB.", substring = true).assertExists()
     }
+
+    /** ⭐ Another chip sets the list back to All; the same chip again does not. */
+    @Test
+    fun anotherChipSetsTheListBack() {
+        models(rows = listOf(video(anima), video(flux)))
+        pick("Family: All families", "FLUX.2")
+        rule.onNodeWithText("All").performClick()
+        rule.onNodeWithText("Family: FLUX.2").assertExists()
+        rule.onNodeWithText("Generate").performClick()
+        rule.onNodeWithText("Family: All families").assertExists()
+        // …and Edit has one family here: the search alone.
+        rule.onNodeWithText("Edit").performClick()
+        rule.onAllNodesWithText("Family:", substring = true).assertCountEquals(0)
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).assertExists()
+    }
+
+    /** ⭐ Search and list work together, on the Video chip too, which had neither. */
+    @Test
+    fun theVideoChipHasBoth() {
+        models(ModelKind.VIDEO, wans = listOf(video(ModelCatalog.MINIMAX_H3), video(ModelCatalog.WAN22_FUN)))
+        capture("models-tab-video-list")
+        pick("Family: All families", "Wan")
+        rule.onAllNodesWithText(ModelCatalog.WAN22_FUN.label).assertCountEquals(1)
+        rule.onAllNodesWithText(ModelCatalog.MINIMAX_H3.label).assertCountEquals(0)
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("minimax")
+        rule.onNodeWithText("No models match.").assertExists()
+    }
+
+    /** ⭐ The gaps he measures: one in a row, and the same left and right edge for the search and the line under it. */
+    private fun edges() {
+        models(rows = listOf(video(anima), video(flux)))
+        pick("Family: All families", "Anima")
+        fun box(n: androidx.compose.ui.test.SemanticsNodeInteraction) = n.fetchSemanticsNode().boundsInRoot
+        val search = box(rule.onNode(androidx.compose.ui.test.hasSetTextAction()))
+        val list = box(rule.onNodeWithText("Family: Anima"))
+        val info = box(rule.onNodeWithContentDescription("About Anima"))
+        val dp = rule.density.density
+        assertEquals("left", search.left, list.left, 1f)
+        assertEquals("right", search.right, info.right, 1f)
+        assertEquals("beside the list", 8f * dp, info.left - list.right, 1.5f)
+        assertEquals("under the search", 8f * dp, list.top - search.bottom, 1.5f)
+        assertEquals("as high as the list", list.height, info.height, 1f)
+    }
+
+    @Test @Config(qualifiers = "w320dp-h700dp-xxhdpi") fun edgesAt320() = edges()
+    @Test @Config(qualifiers = "w384dp-h832dp-xxhdpi") fun edgesAt384() = edges()
+    @Test @Config(qualifiers = "w832dp-h891dp-xxhdpi") fun edgesAt832() = edges()
 
     /** B: the chooser counts each category and leaves only its tools on the list. */
     @Test
@@ -216,17 +274,16 @@ open class ModelsTabTest {
         rule.onAllNodesWithText("In use first").assertCountEquals(0)
     }
 
-    /** C: a search and a family's page are about something else: the row is on neither. */
+    /** C: a search and a chosen family are about something else: the row is in neither. */
     @Test
-    fun aSearchAndAFamilysPageDoNotShowTheRow() {
-        models(rows = listOf(video(ModelCatalog.all.first { it.family == Family.ANIMA_DIT && it.builds.isNotEmpty() }, here = true)), here = true)
+    fun aSearchAndAFamilyDoNotShowTheRow() {
+        models(rows = listOf(video(anima, here = true), video(flux)), here = true)
         rule.onNodeWithText("Installed tools (2) · 366 MB").assertExists()
         rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("anima")
         rule.onAllNodesWithText("Installed tools", substring = true).assertCountEquals(0)
         rule.onNodeWithContentDescription("Clear the search").performClick()
         rule.onNodeWithText("Installed tools (2) · 366 MB").assertExists()
-        rule.onNodeWithText("Family: All families").performClick()
-        rule.onAllNodesWithText("Anima").onFirst().performClick()
+        pick("Family: All families", "Anima")
         rule.onNodeWithContentDescription("About Anima").assertExists()
         rule.onAllNodesWithText("Installed tools", substring = true).assertCountEquals(0)
     }

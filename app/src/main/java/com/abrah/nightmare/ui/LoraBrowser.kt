@@ -212,7 +212,7 @@ fun LoraBrowserContent(
     Column(modifier.fillMaxSize().navigationBarsPadding().padding(16.dp)) {
     val shown = selected
     if (shown != null) {
-        // ⚠ Back leaves the LoRA before it leaves the sheet, as a Models family page does.
+        // ⚠ Back leaves the LoRA before it leaves the sheet.
         BackHandler { selected = null }
         LoraDetail(
             shown, target, shownInstalled, fetch, fetchError, busy, civitaiKey, onSaveKey, download, onCancel,
@@ -527,7 +527,7 @@ private fun ColumnScope.LoraDetail(
     val full by produceState<Result<Hit>?>(initialValue = if (hit.versions.isNotEmpty()) Result.success(hit) else null, hit) {
         if (hit.versions.isEmpty()) value = runCatching { details(hit, target) }
     }
-    // ⭐ The Models family page's header ([BackRow]): the whole row is Back.
+    // ⭐ [BackRow]: the whole row is Back.
     BackRow(
         hit.name,
         listOfNotNull(

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -70,18 +72,15 @@ import com.abrah.nightmare.R
 // ⭐⭐⭐ The Models browser — the user's concept art, 2026-10-05.
 //
 // Capability chips replaced the swipeable family tabs; a search box and a
-// Family menu sit under them; the list is "Installed" first, then "Available",
+// Family list sit under them; the list is "Installed" first, then "Available",
 // then "Not for this phone" collapsed at the bottom (the user: *"put all
 // unsupported models in its own section so user only sees whats supported"*).
-// A family opens its own page. The pure half (what is shown, in which section)
+// A family filters the page in place. The pure half (what is shown, in which section)
 // is here and tested in `ModelBrowserTest`; the composables draw it.
 // ============================================================================
 
 /** ⭐ The chips at the top of Models. */
 enum class ModelKind { ALL, GENERATE, EDIT, INPAINT, VIDEO, UPSCALE, FACES, MUSIC, MRJ, TOOLS }
-
-/** ⭐ A family page's sub-chips; only the non-empty ones are drawn. */
-enum class SubKind { ALL, BASE, INPAINT, COMMUNITY, IMPORTED }
 
 /**
  * ⭐ A DEDICATED inpainting checkpoint — the 9-channel ones and an npuforge
@@ -102,14 +101,6 @@ fun matchesKind(spec: ModelSpec, kind: ModelKind): Boolean = when (kind) {
     ModelKind.EDIT -> spec.family.edit
     ModelKind.INPAINT -> spec.isInpaintModel()
     ModelKind.VIDEO, ModelKind.UPSCALE, ModelKind.FACES, ModelKind.MUSIC, ModelKind.MRJ, ModelKind.TOOLS -> false
-}
-
-fun matchesSub(spec: ModelSpec, sub: SubKind): Boolean = when (sub) {
-    SubKind.ALL -> true
-    SubKind.BASE -> !spec.isInpaintModel() && !spec.isCustom && !spec.community
-    SubKind.INPAINT -> spec.isInpaintModel()
-    SubKind.COMMUNITY -> spec.community
-    SubKind.IMPORTED -> spec.isCustom
 }
 
 /** ⭐ What a checkpoint is, for the search: its family, what it does, whose it is. ⚠ Never its starter prompt ("ace" in "face"). */
@@ -172,6 +163,8 @@ internal class ModelHit(
     val tool: Pair<ToolKind, ToolRow>? = null,
     /** What an installed card that is no tool takes, for "Installed tools" ([toolBytes]): an upscaler, LivePortrait. */
     val onDisk: Long = 0L,
+    /** ⭐ Its key in the Family list ([FamilyCount.key]); null for a card of no family. */
+    val family: String? = null,
     val show: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
 )
 
@@ -181,10 +174,13 @@ internal class ModelHit(
  */
 enum class ToolKind { ALL, CONTROLNET, REFERENCE, POSE_DEPTH, MASK, PROMPT, POST }
 
-/** ⭐ The categories to choose from, each with how many tools it holds here: All, then only those with one. */
+/** ⭐ The categories to choose from ([toolRows]), each with how many tools it holds here: All, then only those with one. */
 internal fun toolCounts(tools: List<ModelHit>): List<Pair<ToolKind, Int>> =
     ToolKind.entries.map { k -> k to tools.count { k == ToolKind.ALL || it.tool?.first == k } }
         .filter { it.first == ToolKind.ALL || it.second > 0 }
+
+internal fun toolRows(counts: List<Pair<ToolKind, Int>>): List<FilterRow> =
+    counts.map { (k, n) -> FilterRow(k.name.takeIf { k != ToolKind.ALL }, n) { toolKindLabel(k) } }
 
 /** ⭐ The tools under [kind]; all of them when its last one has gone (a delete can take its row away, audit A13-9's rule). */
 internal fun toolsOf(tools: List<ModelHit>, kind: ToolKind): List<ModelHit> = tools.filter { it.tool?.first == kind }.ifEmpty { tools }
@@ -242,12 +238,10 @@ fun sectionsOf(
     rows: List<ModelRow>,
     kind: ModelKind,
     query: String,
-    family: Family? = null,
-    sub: SubKind = SubKind.ALL,
+    family: String? = null,
 ): ModelSections {
     val shown = rows.filter {
-        (family == null || it.spec.family.page() == family) &&
-            matchesKind(it.spec, kind) && matchesSub(it.spec, sub) && matchesQuery(it.spec, query)
+        (family == null || it.spec.familyKey() == family) && matchesKind(it.spec, kind) && matchesQuery(it.spec, query)
     }
     return ModelSections(
         // ⚠ The one in use first; otherwise the catalogue's curated order.
@@ -337,21 +331,18 @@ internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DevicePro
         (if (oneOfModes) com.abrah.nightmare.MossModes.all(spec) else listOf(spec)).any(com.abrah.nightmare.HexAnima::runsOnGen1), caps,
     )
 
-/** ⭐ Which group a family sits in on the Family menu. */
-fun Family.isModern(): Boolean = dit
-
 /**
- * ⭐⭐ The Family-menu PAGE a family is listed on. Anima's two runtimes share one page (the user,
+ * ⭐⭐ The family a family is LISTED as. Anima's two runtimes share one (the user,
  * 2026-10-14), DiT first: testers looking for "Anima" found the QNN page, which takes a zip, while
- * the CivitAI file they had belongs to Anima DiT. Every other family is its own page.
+ * the CivitAI file they had belongs to Anima DiT. Every other family is its own.
  */
 fun Family.page(): Family = if (this == Family.ANIMA) Family.ANIMA_DIT else this
 
-/** ⭐ A page's name: the merged Anima page is just "Anima". */
+/** ⭐ A listed family's name: the merged Anima is just "Anima". */
 fun pageLabel(f: Family): String = when (f) {
     Family.ANIMA_DIT -> Family.ANIMA.label
-    // ⭐ One MiniMax H3 page: the picture model and the video models (the user, 2026-11-20: "show MiniMax H3 video in
-    // family filters"); the Wan page keeps the Wan models. ⚠ Named for both, video first (the user, 2026-12-30: people miss it).
+    // ⭐ One MiniMax H3 family in All: the picture model and the video models (the user, 2026-11-20: "show MiniMax H3 video in
+    // family filters"). ⚠ Named for both, video first (the user, 2026-12-30: people miss it).
     Family.H3IMAGE -> "MiniMax H3 video, image"
     else -> f.label
 }
@@ -384,8 +375,75 @@ internal fun routeOf(
     else -> "NPU"
 }
 
-/** ⭐ The H3 video models, drawn on the MiniMax H3 page beside H3 Image, not on the Wan page ([pageLabel]). */
+/** ⭐ The H3 video models: listed as MiniMax H3 with H3 Image, not as Wan ([pageLabel]). */
 internal fun isH3Video(spec: com.abrah.nightmare.ModelSpec): Boolean = spec.backendType == com.abrah.nightmare.ModelCatalog.H3
+
+/** ⭐ The key a model is listed by in the Family list, a video model's too. */
+internal fun ModelSpec.familyKey(): String = (if (isH3Video(this)) Family.H3IMAGE else family.page()).name
+
+/** ⭐ The headings of the Family list. */
+internal enum class FamilyGroup(val label: Int) {
+    CLASSIC(R.string.mb_group_classic), DIT(R.string.mb_group_dit), VIDEO(R.string.video), MUSIC(R.string.mb_kind_music)
+}
+
+/** ⭐ One family of a chip and how many models of it the chip holds. [family] is null for Neodragon and the music models: nothing launches those as one. */
+internal data class FamilyCount(val key: String, val label: String, val group: FamilyGroup, val count: Int, val family: Family? = null)
+
+internal const val NEODRAGON = "neodragon"
+
+/**
+ * ⭐⭐ What the Family list of [kind] holds: the families with a model under THAT chip (the user, 2026-12-31: "u are offering family filter
+ * in the wrong cards like inpaint"). All has the video and music families too, its list has their cards. [music]: each music model's family.
+ */
+internal fun familyCounts(
+    kind: ModelKind, rows: List<ModelRow>, wans: List<ModelRow>, neodragon: Boolean, music: List<com.abrah.nightmare.music.MusicFamily>,
+): List<FamilyCount> {
+    val all = kind == ModelKind.ALL
+    val pictures = rows.filter { matchesKind(it.spec, kind) }.groupingBy { it.spec.familyKey() }.eachCount()
+    val films = (if (all || kind == ModelKind.VIDEO) wans else emptyList()).groupingBy { it.spec.familyKey() }.eachCount()
+    return buildList {
+        // ⚠ MiniMax H3 last: the last of the picture families, and after Wan among the video ones.
+        for (f in Family.entries - Family.H3IMAGE + Family.H3IMAGE) {
+            val p = pictures[f.name] ?: 0
+            val v = films[f.name] ?: 0
+            if (p + v == 0) continue
+            val name = when {
+                f == Family.WAN -> "Wan"
+                f == Family.H3IMAGE && p == 0 -> "MiniMax H3"
+                f == Family.H3IMAGE && v == 0 -> f.label
+                else -> pageLabel(f)
+            }
+            add(FamilyCount(f.name, name, if (p == 0) FamilyGroup.VIDEO else if (f.dit) FamilyGroup.DIT else FamilyGroup.CLASSIC, p + v, f))
+        }
+        if (neodragon && (all || kind == ModelKind.VIDEO)) add(FamilyCount(NEODRAGON, "Neodragon", FamilyGroup.VIDEO, 1))
+        if (all || kind == ModelKind.MUSIC) for (m in com.abrah.nightmare.music.MusicFamily.entries) {
+            val n = music.count { it == m }
+            if (n > 0) add(FamilyCount(m.name, m.label, FamilyGroup.MUSIC, n))
+        }
+    }.sortedBy { it.group }
+}
+
+/** ⭐ One row of a chip's list ([FilterMenu]); [key] is null on the first, All. */
+internal class FilterRow(
+    val key: String?, val count: Int, val dot: (@Composable () -> Color)? = null, val heading: Int? = null, val label: @Composable () -> String,
+)
+
+/** ⭐ All, then [families]; headings only in the chips of picture models, as the list always had them. */
+internal fun familyRows(families: List<FamilyCount>, headings: Boolean): List<FilterRow> =
+    listOf(FilterRow(null, families.sumOf { it.count }) { stringResource(R.string.mb_all_families) }) + families.map { f ->
+        FilterRow(
+            f.key, f.count, heading = f.group.label.takeIf { headings },
+            dot = {
+                if (f.group == FamilyGroup.MUSIC) MaterialTheme.colorScheme.tertiary else f.family?.let { familyColor(it) } ?: VideoColor
+            },
+        ) { f.label }
+    }
+
+/** ⚠ With All and one more there is nothing to choose: no list. */
+internal fun offersChoice(rows: List<FilterRow>): Boolean = rows.size > 2
+
+/** ⭐ The choice in force: [chosen] while the chip still has it, else All (its last model may just have been deleted, audit A13-9). */
+internal fun pickedOf(rows: List<FilterRow>, chosen: String?): String? = chosen?.takeIf { c -> offersChoice(rows) && rows.any { it.key == c } }
 
 internal fun gb2(bytes: Long): String =
     String.format(java.util.Locale.ROOT, "%.2f GB", bytes / (1024.0 * 1024 * 1024))
@@ -412,11 +470,12 @@ internal fun kindLabel(k: ModelKind): String = stringResource(
 
 /** ⭐ A pill: filled violet when on, a quiet outline when off — the concept's chips. */
 @Composable
-internal fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun Pill(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     // ⭐ The selectable Surface, so TalkBack says which pill is on, not only the fill (review accessibility-and-small-screens-3).
     Surface(
         selected = selected,
         onClick = onClick,
+        modifier = modifier,
         shape = RoundedCornerShape(50),
         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
         contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
@@ -494,83 +553,74 @@ internal fun Badge(text: String, color: Color? = null) {
 }
 
 /**
- * ⭐ "Family: All families ▾" — a plain list (the user turned down a filter
- * sheet, 2026-10-05). Picking a family opens its page.
- * ⚠ Full width, like the [SearchBox] above it, and the menu as wide as the
- * button: wrapped to its text it read as cramped on the phone (1.6.082).
+ * ⭐⭐ The top of every chip's page, in Models and in Flows: the search, then the list, 8 between them ([androidx.compose.foundation.lazy.LazyColumn]'s
+ * own spacing), on one line where the window is short ([oneLine]). The chips stand above it and stay. [beside]: a button right of the
+ * list and as high, or beside the search when there is no list.
  */
-@Composable
-internal fun FamilyMenu(
-    counts: List<Pair<Family, Int>>,
-    /** ⭐ How many music models there are; 0 draws no Music row. ⚠ Music is no [Family]: nothing launches it as one. */
-    music: Int = 0,
-    onMusic: () -> Unit = {},
-    onPick: (Family) -> Unit,
+internal fun androidx.compose.foundation.lazy.LazyListScope.browserTop(
+    oneLine: Boolean,
+    query: String,
+    onQuery: (String) -> Unit,
+    hint: Int,
+    /** "Family: %1$s" or "Category: %1$s". */
+    title: Int = R.string.mb_family,
+    rows: List<FilterRow> = emptyList(),
+    picked: String? = null,
+    onPick: (String?) -> Unit = {},
+    beside: (@Composable (Modifier) -> Unit)? = null,
 ) {
-    BrowserMenu(stringResource(R.string.mb_family, stringResource(R.string.mb_all_families))) { close ->
-        for ((group, members) in counts.groupBy { it.first.isModern() }.toSortedMap()) {
-            Text(
-                stringResource(if (group) R.string.mb_group_dit else R.string.mb_group_classic),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
-            for ((f, n) in members) {
-                DropdownMenuItem(
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(10.dp).clip(CircleShape).background(familyColor(f)))
-                            Spacer(Modifier.width(10.dp))
-                            Text(pageLabel(f), modifier = Modifier.weight(1f))
-                            Text(
-                                n.toString(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                    },
-                    onClick = { close(); onPick(f) },
-                )
-            }
+    val search: @Composable (Modifier) -> Unit = { SearchBox(query, onQuery, it, hint = stringResource(hint)) }
+    val list: @Composable (Modifier) -> Unit = { m ->
+        Row(m.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterMenu(title, rows, picked, Modifier.weight(1f), onPick)
+            // ⚠ A box of its own: an icon button asks for 48dp, and the line is as high as the list button.
+            if (beside != null) Box(Modifier.fillMaxHeight().aspectRatio(1f, matchHeightConstraintsFirst = true)) { beside(Modifier.matchParentSize()) }
         }
-        if (music > 0) {
-            androidx.compose.material3.HorizontalDivider()
-            DropdownMenuItem(
-                text = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiary))
-                        Spacer(Modifier.width(10.dp))
-                        Text(kindLabel(ModelKind.MUSIC), modifier = Modifier.weight(1f))
-                        Text(
-                            music.toString(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                },
-                onClick = { close(); onMusic() },
-            )
+    }
+    val choice = offersChoice(rows)
+    if (choice && !oneLine) {
+        item { search(Modifier) }
+        item { list(Modifier.fillMaxWidth()) }
+    } else item {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            search(Modifier.weight(1.4f))
+            if (choice) list(Modifier.weight(1f)) else beside?.invoke(Modifier.size(40.dp))
         }
     }
 }
 
-/** ⭐ The Tools tab's category chooser: [FamilyMenu]'s button and list. Picking one filters the list in place. */
+/**
+ * ⭐ "Family: All families ▾": a plain list (the user turned down a filter sheet, 2026-10-05). Picking one filters the page in place.
+ * ⚠ As wide as the [SearchBox] above it, and the list as wide as the button: wrapped to its text it read as cramped on the phone (1.6.082).
+ */
 @Composable
-internal fun ToolKindMenu(counts: List<Pair<ToolKind, Int>>, selected: ToolKind, onPick: (ToolKind) -> Unit) {
-    BrowserMenu(stringResource(R.string.mb_tool_kind, toolKindLabel(selected))) { close ->
-        for ((k, n) in counts) DropdownMenuItem(
-            modifier = Modifier.semantics { this.selected = k == selected },
-            text = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        toolKindLabel(k), modifier = Modifier.weight(1f),
-                        color = if (k == selected) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(n.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-                }
-            },
-            onClick = { close(); onPick(k) },
-        )
+internal fun FilterMenu(title: Int, rows: List<FilterRow>, picked: String?, modifier: Modifier = Modifier, onPick: (String?) -> Unit) {
+    BrowserMenu(stringResource(title, rows.firstOrNull { it.key == picked }?.label?.invoke().orEmpty()), modifier) { close ->
+        rows.forEachIndexed { i, r ->
+            if (r.heading != null && r.heading != rows.getOrNull(i - 1)?.heading) Text(
+                stringResource(r.heading),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+            DropdownMenuItem(
+                modifier = Modifier.semantics { selected = r.key == picked },
+                text = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (r.dot != null) {
+                            Box(Modifier.size(10.dp).clip(CircleShape).background(r.dot.invoke()))
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        Text(
+                            r.label(), modifier = Modifier.weight(1f),
+                            color = if (r.key == picked) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(r.count.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                    }
+                },
+                onClick = { close(); onPick(r.key) },
+            )
+        }
     }
 }
 
@@ -587,12 +637,12 @@ internal fun toolKindLabel(k: ToolKind): String = stringResource(
     },
 )
 
-/** ⭐ The button and the list behind it, for [FamilyMenu] and [ToolKindMenu]. [rows] is handed what closes the list. */
+/** ⭐ The button and the list behind it, for [FilterMenu]. [rows] is handed what closes the list. */
 @Composable
-private fun BrowserMenu(label: String, rows: @Composable (close: () -> Unit) -> Unit) {
+private fun BrowserMenu(label: String, modifier: Modifier = Modifier, rows: @Composable (close: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     var widthPx by remember { mutableStateOf(0) }
-    Box(Modifier.fillMaxWidth()) {
+    Box(modifier.fillMaxWidth()) {
         StudioOutlinedButton(
             onClick = { open = true },
             shape = RoundedCornerShape(16.dp),
@@ -1267,36 +1317,8 @@ internal fun progressSizes(done: Long, total: Long, gb: Boolean = false): Pair<S
 internal fun sizeOfTotal(done: Long, total: Long, gb: Boolean = false): String =
     progressSizes(done, total, gb).let { (a, b) -> stringResource(R.string.size_of_total, a, b) }
 
-/** ⭐ A family page's header: back, the family's name, its count, its note. */
-@Composable
-internal fun FamilyHeader(family: Family, count: Int, note: String, needs: String?, onBack: () -> Unit) = PageHeader(
-    pageLabel(family),
-    stringResource(if (family.isModern()) R.string.mb_group_dit else R.string.mb_group_classic) +
-        " · " + stringResource(R.string.mb_models_count, count),
-    familyColor(family), note, needs, onBack,
-)
-
 /**
- * ⭐ The header of any page the Family menu opens: a family's, and Music's. [note] is behind the (i) beside the name (the user,
- * 2026-12-28); ⚠ [needs], the free space an install takes beyond the download, stays in sight.
- */
-@Composable
-internal fun PageHeader(title: String, subtitle: String, color: Color, note: String?, needs: String? = null, onBack: () -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        BackRow(title, subtitle, onBack, info = note) {
-            Box(Modifier.padding(end = 8.dp).size(12.dp).clip(CircleShape).background(color))
-        }
-        if (needs != null) Text(
-            needs,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(vertical = 4.dp),
-        )
-    }
-}
-
-/**
- * ⭐ The top of a page one level into a browser — a family's models, one LoRA:
+ * ⭐ The top of a page one level into a browser, one LoRA:
  * arrow, title, a quiet line under it. Shared so the two cannot drift.
  * ⭐ The WHOLE row is Back, not just the 48dp arrow: the user missed it on the
  * first tap (2026-10-06) and asked for a bigger target.
@@ -1306,9 +1328,6 @@ internal fun BackRow(
     title: String,
     subtitle: String?,
     onBack: () -> Unit,
-    /** ⭐ What the page is about, behind an (i) beside [title]; null draws none. */
-    info: String? = null,
-    trailing: @Composable () -> Unit = {},
 ) {
     Row(
         Modifier
@@ -1322,17 +1341,13 @@ internal fun BackRow(
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.mb_back))
         }
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (info != null) InfoBubble(title, info)
-            }
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (subtitle != null) {
                 Text(
                     subtitle,
@@ -1341,7 +1356,6 @@ internal fun BackRow(
                 )
             }
         }
-        trailing()
     }
 }
 
@@ -1396,17 +1410,3 @@ internal fun <T> PillMenu(
         }
     }
 }
-
-@Composable
-internal fun subLabel(s: SubKind): String = stringResource(
-    when (s) {
-        SubKind.ALL -> R.string.mb_kind_all
-        SubKind.BASE -> R.string.mb_sub_base
-        SubKind.INPAINT -> R.string.mb_kind_inpaint
-        SubKind.COMMUNITY -> R.string.mb_sub_community
-        SubKind.IMPORTED -> R.string.mb_sub_imported
-    },
-)
-
-/** ⭐ Audit A13-9: the chip that filters: [chosen] while its kind still has a model here ([offered]), else All. */
-internal fun subShown(chosen: SubKind, offered: List<SubKind>): SubKind = if (chosen in offered) chosen else SubKind.ALL
