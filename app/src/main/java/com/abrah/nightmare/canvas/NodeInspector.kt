@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -38,7 +39,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -88,7 +88,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
@@ -446,18 +445,17 @@ fun NodeInspector(
     val kept = remember { intArrayOf(0) }
     ordered.indexOfFirst { it.id == nodeId }.let { if (it >= 0) kept[0] = it }
     val here = kept[0].coerceIn(0, ordered.lastIndex)
+    val keys = pageKeyboard()
+    val phone = androidx.compose.ui.platform.LocalDensity.current
+    // ⚠ Derived: the keyboard's way up is thirty heights, and only the first of them changes the page.
+    val typing by remember(keys, phone) { androidx.compose.runtime.derivedStateOf { keys.getBottom(phone) > 0 } }
     // ⭐ GitHub #110: sideways the keyboard leaves little more than the text box's own height.
-    val typingSideways = com.abrah.nightmare.ui.shortWindow() &&
-        WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    val typingSideways = com.abrah.nightmare.ui.shortWindow() && typing
+    val editor = rememberPromptEditor()
     // ⭐⭐ The shared pull-down sheet — its long-pull rule lives there
     // ([com.abrah.nightmare.ui.PullDownSheet]) — or the Nodes view's page.
     // ⭐ One side padding for the pills and the fields: the card's, or the sheet's.
     val gutter = if (inline != null) com.abrah.nightmare.ui.PANEL_PAD else 20.dp
-        // ⚠ Derived: the keyboard's way up is thirty heights, and only the first of them changes the page.
-        val keys = WindowInsets.ime
-        val phone = androidx.compose.ui.platform.LocalDensity.current
-        val typing by remember(keys, phone) { androidx.compose.runtime.derivedStateOf { keys.getBottom(phone) > 0 } }
-        val at = if (typing) zoom.typed() else zoom
         // ⭐ One node's page — the pager's and the top-to-bottom list's, so the two cannot differ.
         val pageOf: @Composable (com.abrah.nightmare.Node, Boolean) -> Unit = { node, scrolls ->
         // ⭐ Half a phone keeps less air at its sides.
@@ -500,9 +498,10 @@ fun NodeInspector(
         androidx.compose.runtime.CompositionLocalProvider(
             LocalControlUri provides controlUri,
             LocalCropHonoured provides cropHonoured,
+            LocalPromptEditor provides editor,
             LocalPerson provides com.abrah.nightmare.OwnBody.shown(androidx.compose.ui.platform.LocalContext.current, state.workflow.graph, node),
         ) {
-        com.abrah.nightmare.ui.Zoomed(at) {
+        com.abrah.nightmare.ui.Zoomed(zoom) {
         NodeInspectorBody(
             nodeId, node, type, onSetParam, onSetParams, onEditMask, onDelete,
             runFrame = runFrame,
@@ -847,9 +846,9 @@ fun NodeInspector(
             }
         }
         }
-    // ⚠ While typing the left column takes the whole width. ⚠ Only that: the list built again elsewhere would lose the text box's focus,
-    // and the keyboard would close at once.
-    InspectorFrame(inline, onDismiss, beside = columns?.takeIf { !typingSideways }?.let { { ResultColumn(it.results, pageOf) } }) {
+    // ⚠ The result beside the rest stays as it is while a person types: the keyboard stands in front of its lower part.
+    InspectorFrame(inline, onDismiss, beside = columns?.let { { Box(Modifier.heldHeight { keys.getBottom(phone) > 0 }) { ResultColumn(it.results, pageOf) } } }) {
+        PromptEditorWindow(editor, state.workflow, types, onSetParam)
         // ⭐⭐⭐ **The nodes are PAGES, and the pager is [SwipeTabs]** — the
         // same one the Models sub-tabs use, which is where the asked-for feel
         // comes from: the next node peeks in as the finger moves instead of
@@ -881,23 +880,22 @@ fun NodeInspector(
             val list = androidx.compose.foundation.lazy.rememberLazyListState()
             // ⭐ The last zoom steps ([com.abrah.nightmare.ui.DefaultZoom.columns]): one row of two columns, the rest under it.
             val upright = remember(zoom.columns, state.workflow, types) { if (zoom.columns) uprightColumns(state.workflow, types) else null }
-            // ⭐ The box typed in stays under the finger while the columns go under each other and the page to a size that can be read.
-            val inUse = remember { InUse() }
-            val stoodAt = remember(typing) { inUse.top() }
+            // ⭐ The list goes up by itself as far as the line typed in needs ([BoxCaret]); with the keyboard gone it is back where it was,
+            // but not from where a finger has moved it meanwhile. ⚠ Read as the keyboard comes, before the list is measured with less height.
             val before = remember { intArrayOf(-1, 0) }
-            LaunchedEffect(typing) {
-                if (upright == null) return@LaunchedEffect
-                if (typing) { before[0] = list.firstVisibleItemIndex; before[1] = list.firstVisibleItemScrollOffset }
-                androidx.compose.runtime.withFrameNanos {}
-                val now = inUse.top()
-                if (stoodAt != null && now != null) list.scrollBy(now - stoodAt)
-                // ⚠ The keyboard went with the box's focus: the page goes back to where the typing began.
-                else if (!typing && before[0] >= 0) list.scrollToItem(before[0], before[1])
+            remember(typing) {
+                if (typing) androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { before[0] = list.firstVisibleItemIndex; before[1] = list.firstVisibleItemScrollOffset }
+                typing
             }
-            // ⭐ The left column's Prompt is as high as the right column lets it, but not while a person types; and an output has the rest.
+            LaunchedEffect(list, typing) {
+                if (typing) list.interactionSource.interactions.collect { if (it is androidx.compose.foundation.interaction.DragInteraction.Start) before[0] = -1 }
+                else if (before[0] >= 0) list.animateScrollToItem(before[0], before[1])
+            }
+            val bar = remember { TypingBar() }
+            // ⭐ The left column's Prompt is as high as the right column lets it, and an output has the rest.
             val room = remember { PageRoom() }
             val prompt = remember { PromptRoom() }
-            val stretched = upright?.first?.lastOrNull { n -> types[n.type]?.widgets?.any { it.name == "prompt" } == true }?.id?.takeIf { !typing }
+            val stretched = upright?.first?.lastOrNull { n -> types[n.type]?.widgets?.any { it.name == "prompt" } == true }?.id
             val line = 4.dp * zoom.scale
             val spots = remember { mutableMapOf<String, androidx.compose.foundation.relocation.BringIntoViewRequester>() }
             val inColumn: @Composable (com.abrah.nightmare.Node) -> Unit = { n ->
@@ -906,7 +904,7 @@ fun NodeInspector(
                         Modifier.then(if (n.id == stretched) Modifier.layoutId(PagePart.PROMPT) else Modifier)
                             .bringIntoViewRequester(spots.getOrPut(n.id) { androidx.compose.foundation.relocation.BringIntoViewRequester() }),
                         propagateMinConstraints = true,
-                    ) { androidx.compose.runtime.CompositionLocalProvider(LocalPromptRoom provides prompt.takeIf { n.id == stretched }) { pageOf(n, false) } }
+                    ) { androidx.compose.runtime.CompositionLocalProvider(LocalTypingBar provides bar, LocalPromptRoom provides prompt.takeIf { n.id == stretched }) { pageOf(n, false) } }
                 }
             }
             // ⚠ The page just opened stays where it was left; only a turn after it goes up to the first row.
@@ -924,18 +922,23 @@ fun NodeInspector(
                 }
             }
             Box(Modifier.weight(1f)) {
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.tellRoom { room.window = it }.fillMaxSize().then(inUse).fadingEdges(list), state = list) {
+                androidx.compose.foundation.lazy.LazyColumn(
+                    // ⚠ The height from before the keyboard, and before the line of tools: the output's picture keeps its size.
+                    Modifier.tellRoom { if (room.window == 0 || keys.getBottom(phone) == 0 && bar.tools == null) room.window = it }.fillMaxSize().fadingEdges(list), state = list,
+                ) {
                     if (upright != null) item(key = "columns") {
+                        KeptWhileCovered()
                         androidx.compose.runtime.CompositionLocalProvider(com.abrah.nightmare.ui.LocalHalfWidth provides true) {
-                            TwoColumns(typing, { room.above = it + line.roundToPx() * 2 + 1.dp.roundToPx() }, { upright.first.forEach { inColumn(it) } }, { upright.second.forEach { inColumn(it) } })
+                            TwoColumns({ room.above = it + line.roundToPx() * 2 + 1.dp.roundToPx() }, { upright.first.forEach { inColumn(it) } }, { upright.second.forEach { inColumn(it) } })
                         }
                     }
                     (upright?.under ?: ordered).forEachIndexed { i, n ->
                         item(key = n.id) {
+                            KeptWhileCovered()
                             if (i > 0 || upright != null) androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = gutter, vertical = if (zoom.columns) line else 4.dp))
                             val size = if (upright != null && n.type == "core.output") resultSize(state.workflow.graph, n, types) else null
                             val place = remember(n.id) { ResultPlace(room) }
-                            androidx.compose.runtime.CompositionLocalProvider(LocalResultSpot provides size?.let { ResultSpot(place, it) }) { pageOf(n, false) }
+                            androidx.compose.runtime.CompositionLocalProvider(LocalResultSpot provides size?.let { ResultSpot(place, it) }, LocalTypingBar provides bar.takeIf { upright != null }) { pageOf(n, false) }
                         }
                     }
                 }
@@ -948,6 +951,7 @@ fun NodeInspector(
                     modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
                 )
             }
+            TypingBarLine(bar, gutter)
         } else {
         val folds = rememberPrefixFolds(inline != null && com.abrah.nightmare.ui.shortWindow(), state.workflow.graph, ordered)
         androidx.compose.runtime.CompositionLocalProvider(LocalPrefixFolds provides folds) { com.abrah.nightmare.ui.SwipeTabs(
@@ -3145,8 +3149,12 @@ internal fun NodeInspectorBody(
                 val count = if (isProse) com.abrah.nightmare.PromptTokens.countBox(w.name, if (wanted) seeded.value.text else current, promptBudget, prefixFold?.text.orEmpty()) else null
                 val tight = if (why == null) countSpot.tooNarrow(w.name, count) else null
                 // ⭐ Small has no line under the box until it is typed in ([com.abrah.nightmare.ui.DefaultZoom]), but always the arrows after a roll.
-                val noLine = isProse && !proseFocused && why == null && proseLines() < 3 && w.name != com.abrah.nightmare.npu.WanParts.PART_PROMPTS && !arrows
-                val countUnder = count.takeIf { !noLine && tight != null && lineUnder(w, promptHint, arrows, editing = proseFocused) }
+                // ⚠ In two columns the tools stand above the keyboard, and the box is as if nobody typed in it ([TypingBar]).
+                val toolsHere = proseFocused && LocalTypingBar.current == null
+                val tools: @Composable () -> Unit = { ProseTools(seeded, history, { historyTick }, { historyTick++ }, loraHint) { onSetParam(nodeId, w.name, it) } }
+                TypingTools(isProse && proseFocused && why == null && w.name != com.abrah.nightmare.npu.WanParts.PART_PROMPTS, tools)
+                val noLine = isProse && !toolsHere && why == null && proseLines() < 3 && w.name != com.abrah.nightmare.npu.WanParts.PART_PROMPTS && !arrows
+                val countUnder = count.takeIf { !noLine && tight != null && lineUnder(w, promptHint, arrows, editing = toolsHere) }
                 StudioTextField(
                     value = seeded.value,
                     onValueChange = typed,
@@ -3167,45 +3175,8 @@ internal fun NodeInspectorBody(
                         // ⚠ Not on Part prompts: tags mean nothing to umT5, and the readout below must stay in view.
                         if (w.name == com.abrah.nightmare.npu.WanParts.PART_PROMPTS && why == null) {
                             PartPromptsNote(partMainPrompt, if (wanted || isProse) seeded.value.text else current, com.abrah.nightmare.npu.WanParts.countOf(node.params))
-                        } else if (isProse && proseFocused && why == null) {
-                            val apply: ((String, Int) -> Pair<String, Int>?) -> Unit = { edit ->
-                                val v = seeded.value
-                                edit(v.text, v.selection.start)?.let { (text, caret) ->
-                                    history.record(v.text, System.currentTimeMillis(), coalesce = false)
-                                    historyTick++
-                                    seeded.value = TextFieldValue(text, TextRange(caret))
-                                    onSetParam(nodeId, w.name, text)
-                                }
-                            }
-                            // ⭐ Tag autocomplete ([com.abrah.nightmare.TagDictionary]), above the toolbar.
-                            // ⚠ One Column: the slot is a Box, and two children would overlap.
-                            Column {
-                            // ⭐ Inside a `<lora:` tag the row offers LoRAs instead of tags (GitHub #19).
-                            val openLora = com.abrah.nightmare.PromptLoras.openTagAt(seeded.value.text, seeded.value.selection.start)
-                            if (openLora != null) {
-                                LoraSuggestions(openLora, loraHint) { file ->
-                                    val v = seeded.value
-                                    val (text, from, to) = com.abrah.nightmare.PromptLoras.complete(v.text, openLora, v.selection.start, file)
-                                    history.record(v.text, System.currentTimeMillis(), coalesce = false)
-                                    historyTick++
-                                    // ⚠ The strength SELECTED: the next keystroke types over it.
-                                    seeded.value = TextFieldValue(text, TextRange(from, to))
-                                    onSetParam(nodeId, w.name, text)
-                                }
-                            } else TagSuggestions(seeded.value) { range, tag ->
-                                apply { t, _ -> com.abrah.nightmare.TagDictionary.complete(t, range, tag) }
-                            }
-                            PromptToolbar(
-                                canUndo = historyTick >= 0 && history.canUndo,
-                                canRedo = historyTick >= 0 && history.canRedo,
-                                onHeavier = { apply { t, c -> com.abrah.nightmare.PromptTags.adjustWeight(t, c, 0.1) } },
-                                onLighter = { apply { t, c -> com.abrah.nightmare.PromptTags.adjustWeight(t, c, -0.1) } },
-                                onDelete = { apply(com.abrah.nightmare.PromptTags::deleteTag) },
-                                onAdd = { apply(com.abrah.nightmare.PromptTags::addTagAfter) },
-                                onUndo = { jump(history.undo(seeded.value.text)) },
-                                onRedo = { jump(history.redo(seeded.value.text)) },
-                            )
-                            }
+                        } else if (isProse && toolsHere && why == null) {
+                            tools()
                         } else {
                             CountLine(countUnder) {
                                 if (arrows) StepArrows(
@@ -3308,7 +3279,7 @@ internal fun NodeInspectorBody(
                 ProseInfo(w, promptHint)
                 // ⚠ Keyed: what it saves over a restart must not open on another node's box.
                 androidx.compose.runtime.key(nodeId, name) {
-                    PromptExpandButton(name.localizedKnobLabel(), current) { text -> onSetParam(nodeId, name, text); show(text) }
+                    PromptExpandButton(name.localizedKnobLabel(), current, "$nodeId\n$name") { text -> onSetParam(nodeId, name, text); show(text) }
                 }
                 // ⭐ A prompt batch's toggle (#137) on the border too: beside the box it narrowed the prompt against the negative.
                 if (batchable && com.abrah.nightmare.BatchParams.isList(name)) {
@@ -3512,8 +3483,9 @@ internal fun PrefixToggle(fold: PrefixFold?, modifier: Modifier = Modifier) {
 internal fun PromptPrefixField(fold: PrefixFold?) {
     if (fold?.open != true) return
     // ⚠ One line, its explanation only while it is being typed in: a full box with two lines of hint above every prompt
-    // pushed the prompt itself down the page.
+    // pushed the prompt itself down the page. ⚠ In two columns it stays one line: no height changes there while a person types ([TypingBar]).
     var focused by remember { mutableStateOf(false) }
+    val still = LocalTypingBar.current != null
     StudioTextField(
         value = fold.text,
         onValueChange = fold::type,
@@ -3522,7 +3494,7 @@ internal fun PromptPrefixField(fold: PrefixFold?) {
         singleLine = !focused,
         maxLines = if (focused) 3 else 1,
         compact = true, // ⚠ Both ways: a field that changed kind as it is pressed would lose the keyboard.
-        modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+        modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused && !still },
     )
 }
 
@@ -3532,14 +3504,17 @@ private fun boxText(text: String, typing: Boolean) = TextFieldValue(text, TextRa
 /**
  * ⭐ A long prompt shows its first lines until it is typed in, and again after that. ⚠ Focus that comes without a finger (a keyboard, a
  * screen reader) goes to the END of the text, as a tap on the canvas does; a finger's caret is where it touched, the very start too.
+ * ⭐ …and the line touched is what the page keeps above the keyboard ([touched]): of a high box it showed any part, the line not among them.
  */
 private class BoxCaret(private val value: androidx.compose.runtime.MutableState<TextFieldValue>, private val prose: Boolean) {
     private var finger = false
     private var focused = false
+    private var touched: androidx.compose.ui.geometry.Rect? = null
 
-    fun modifier(onFocus: (Boolean) -> Unit): Modifier = Modifier.onFocusChanged {
+    fun modifier(onFocus: (Boolean) -> Unit): Modifier = Modifier.focusProperties { touched?.let { focusRect = it } }.onFocusChanged {
         val was = focused
         focused = it.isFocused
+        if (!focused) touched = null
         onFocus(focused)
         val v = value.value
         if (prose && was != focused) {
@@ -3548,11 +3523,56 @@ private class BoxCaret(private val value: androidx.compose.runtime.MutableState<
         }
     }.pointerInput(this) {
         awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+            val y = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial).position.y
             finger = true
+            // A line and the air round it, in the page's own size.
+            touched = androidx.compose.ui.geometry.Rect(0f, (y - 20.dp.toPx()).coerceAtLeast(0f), size.width.toFloat(), (y + 20.dp.toPx()).coerceAtMost(size.height.toFloat()))
             // ⚠ The last pass: the field takes its focus in the one before, as the finger goes up.
             try { do { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final) } while (e.changes.any { it.pressed }) } finally { finger = false }
         }
+    }
+}
+
+/** ⭐ The tag toolbar and the suggestions over it ([PromptToolbar]), for the box [value] is. ⚠ Outside [NodeInspectorBody], as every block that can be. */
+@Composable
+private fun ProseTools(
+    value: androidx.compose.runtime.MutableState<TextFieldValue>, history: com.abrah.nightmare.PromptTags.History,
+    /** Read, so that Back and Forward are drawn anew with it. */
+    steps: () -> Int, onStep: () -> Unit, loraHint: com.abrah.nightmare.PromptLoras.Hint?, onWrite: (String) -> Unit,
+) {
+    val put: (TextFieldValue) -> Unit = { onStep(); value.value = it; onWrite(it.text) }
+    val apply: ((String, Int) -> Pair<String, Int>?) -> Unit = { edit ->
+        val v = value.value
+        edit(v.text, v.selection.start)?.let { (text, caret) ->
+            history.record(v.text, System.currentTimeMillis(), coalesce = false)
+            put(TextFieldValue(text, TextRange(caret)))
+        }
+    }
+    val jump: (String?) -> Unit = { text -> if (text != null) put(TextFieldValue(text, TextRange(com.abrah.nightmare.PromptTags.caretAfter(value.value.text, text)))) }
+    // ⭐ Tag autocomplete ([com.abrah.nightmare.TagDictionary]), above the toolbar.
+    // ⚠ One Column: the slot is a Box, and two children would overlap.
+    Column {
+        // ⭐ Inside a `<lora:` tag the row offers LoRAs instead of tags (GitHub #19).
+        val openLora = com.abrah.nightmare.PromptLoras.openTagAt(value.value.text, value.value.selection.start)
+        if (openLora != null) {
+            LoraSuggestions(openLora, loraHint) { file ->
+                val v = value.value
+                val (text, from, to) = com.abrah.nightmare.PromptLoras.complete(v.text, openLora, v.selection.start, file)
+                history.record(v.text, System.currentTimeMillis(), coalesce = false)
+                // ⚠ The strength SELECTED: the next keystroke types over it.
+                put(TextFieldValue(text, TextRange(from, to)))
+            }
+        } else TagSuggestions(value.value) { range, tag -> apply { t, _ -> com.abrah.nightmare.TagDictionary.complete(t, range, tag) } }
+        PromptToolbar(
+            canUndo = steps() >= 0 && history.canUndo,
+            canRedo = steps() >= 0 && history.canRedo,
+            onHeavier = { apply { t, c -> com.abrah.nightmare.PromptTags.adjustWeight(t, c, 0.1) } },
+            onLighter = { apply { t, c -> com.abrah.nightmare.PromptTags.adjustWeight(t, c, -0.1) } },
+            onDelete = { apply(com.abrah.nightmare.PromptTags::deleteTag) },
+            onAdd = { apply(com.abrah.nightmare.PromptTags::addTagAfter) },
+            onUndo = { jump(history.undo(value.value.text)) },
+            onRedo = { jump(history.redo(value.value.text)) },
+        )
     }
 }
 

@@ -32,7 +32,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.LaunchedEffect
@@ -1038,4 +1037,4 @@ internal fun clipClockRuns(view: com.abrah.nightmare.MainView, covered: Boolean,
  */
 @Composable
 internal fun belowChrome(runBar: androidx.compose.ui.unit.Dp): WindowInsets =
-    WindowInsets.ime.union(WindowInsets(bottom = runBar))
+    pageKeyboard().union(WindowInsets(bottom = runBar))

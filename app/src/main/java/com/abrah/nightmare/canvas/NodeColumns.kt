@@ -12,7 +12,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.getFocusedRect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -70,13 +69,10 @@ fun uprightColumns(workflow: Workflow, types: Map<String, NodeType>): UprightCol
 }
 
 /**
- * ⭐ The two columns, a thin line between them. ⚠ [stacked] sets the second under the first, both in the whole width, while a person types:
- * a text box in half a phone shows three words a line. ⚠ One Layout for both: a Row turned into a Column would build the box anew and lose
- * the keyboard.
+ * ⭐ The two columns, a thin line between them, also while a person types (the user, 2026-12-31).
  */
 @Composable
 internal fun TwoColumns(
-    stacked: Boolean,
     /** Its own height, told while it is measured. */
     onHeight: Density.(Int) -> Unit = {},
     first: @Composable () -> Unit, second: @Composable () -> Unit,
@@ -89,38 +85,20 @@ internal fun TwoColumns(
             Column { second() }
         },
         modifier = Modifier.drawBehind {
-            if (!stacked) drawLine(line, Offset(size.width / 2, 4.dp.toPx()), Offset(size.width / 2, size.height - 4.dp.toPx()), 1.dp.toPx())
+            drawLine(line, Offset(size.width / 2, 4.dp.toPx()), Offset(size.width / 2, size.height - 4.dp.toPx()), 1.dp.toPx())
         },
     ) { parts, limits ->
-        val wide = if (stacked) limits.maxWidth else limits.maxWidth / 2
+        val wide = limits.maxWidth / 2
         val width = androidx.compose.ui.unit.Constraints.fixedWidth(wide)
         val b = parts[1].measure(width)
-        val a = parts[0].measure(if (stacked) width else width.copy(minHeight = b.height))
-        val height = if (stacked) a.height + b.height else maxOf(a.height, b.height)
+        val a = parts[0].measure(width.copy(minHeight = b.height))
+        val height = maxOf(a.height, b.height)
         onHeight(height)
         layout(limits.maxWidth, height) {
             a.place(0, 0)
-            if (stacked) b.place(0, a.height) else b.placeRelative(limits.maxWidth - wide, 0)
+            b.placeRelative(limits.maxWidth - wide, 0)
         }
     }
-}
-
-/** ⭐ Where the control in use stands ([top]), in a page that holds many: asked for when it is needed, Compose tells nobody when it moves. */
-internal class InUse : androidx.compose.ui.node.ModifierNodeElement<InUse.At>() {
-    private var at: At? = null
-
-    /** From the page's own top, in pixels; null with nothing in use. */
-    fun top(): Float? = at?.takeIf { it.isAttached }?.target?.getFocusedRect()?.top
-
-    class At : androidx.compose.ui.node.DelegatingNode() {
-        // ⚠ Never focused itself: it only has what is in use under it.
-        val target = delegate(androidx.compose.ui.focus.FocusTargetModifierNode(androidx.compose.ui.focus.Focusability.Never))
-    }
-
-    override fun create() = At().also { at = it }
-    override fun update(node: At) { at = node }
-    override fun equals(other: Any?) = this === other
-    override fun hashCode() = System.identityHashCode(this)
 }
 
 /**

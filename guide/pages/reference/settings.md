@@ -48,7 +48,7 @@ leave, and they come back when you open it again. Off: each opens fresh. A saved
 
 ### Tag autocomplete
 
-While you type in a prompt box, matching tags appear under it as a row of chips, the most used
+While you type in a prompt box, matching tags appear under it (in two columns, above the keyboard) as a row of chips, the most used
 first; tap one to replace the word you were typing (`long ha` → `long hair, `). Tags with
 brackets go in escaped, so `ganyu (genshin impact)` stays a name and not a weight.
 

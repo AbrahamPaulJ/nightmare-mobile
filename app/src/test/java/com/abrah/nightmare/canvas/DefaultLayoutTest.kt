@@ -15,7 +15,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
@@ -26,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
@@ -135,21 +138,22 @@ class DefaultLayoutTest {
         assertEquals(page, rule.onNodeWithText("prompt").getBoundsInRoot())
     }
 
-    /** ⭐ While typing the left column has the whole width, and the prompt keeps its focus on the way there and back. */
+    /** ⭐ While typing sideways the two sides stay as they are, the result in its size, and the prompt keeps its focus on the way there and back. */
     @Test @Config(qualifiers = "w832dp-h384dp-land-xhdpi")
-    fun theKeyboardTakesTheRightColumn() {
-        show(defaultWorkflow())
+    fun theKeyboardLeavesBothSides() {
+        show(defaultWorkflow(), picture = true)
         val field = { rule.onNodeWithText("a cat on grass", substring = true) }
+        val picture = { rule.onNodeWithContentDescription(text(R.string.inspector_cd_node_image)).fetchSemanticsNode().let { it.size to it.positionInRoot } }
         field().performClick()
         field().assertIsFocused()
-        val narrow = field().getBoundsInRoot().let { it.right - it.left }
+        val was = field().fetchSemanticsNode().size to picture()
         keyboard(180)
-        field().assertIsFocused()
-        val wide = field().getBoundsInRoot().let { it.right - it.left }
-        assertTrue("$narrow to $wide", wide > narrow * 1.7f)
+        field().assertIsFocused().assertIsDisplayed()
+        assertEquals(was, field().fetchSemanticsNode().size to picture())
+        shoot("default-sideways-typing")
         keyboard(0)
         field().assertIsFocused()
-        assertEquals(narrow.value, field().getBoundsInRoot().let { it.right - it.left }.value, 1f)
+        assertEquals(was, field().fetchSemanticsNode().size to picture())
     }
 
     /** ⭐ Run has the same air over and under it, and the system's own zone counts once: with a gesture bar, three buttons, or a phone that says nothing. */
@@ -390,30 +394,158 @@ class DefaultLayoutTest {
         assertTrue("another one", dialogs() > 0)
     }
 
-    /** ⭐ Typed in at half size: the box is drawn as at 80 %, in the whole width, where the finger found it; and all is back with the keyboard gone. */
-    @Test
-    fun whileTypingTheTextCanBeRead() {
-        fun size() = prompt().fetchSemanticsNode().size
-        zoom = DefaultZoom.TWO80
-        show(defaultWorkflow(), picture = true)
-        prompt().performClick(); keyboard(300)
-        val readable = size()
+    // ---- typing: the page stays as it is (the user, 2026-12-31)
+
+    private fun ownNegative(w: Workflow = defaultWorkflow()) = w.copy(graph = w.graph.withParams("prompt", mapOf("negative" to "blurry hands")))
+    private fun box(words: String) = rule.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasText(words, substring = true))
+
+    /** Every text that stands on the page once: its size, and its place seen from the prompt. */
+    private fun places(): Map<String, List<Float>> {
+        val at = box("a cat on grass").fetchSemanticsNode().positionInRoot.y
+        return rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes()
+            .groupBy { n -> n.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text } }.filterValues { it.size == 1 }
+            .mapValues { (_, n) -> n.single().let { listOf(it.size.width.toFloat(), it.size.height.toFloat(), it.positionInRoot.x, it.positionInRoot.y - at) } }
+    }
+
+    private fun samePlaces(what: String, was: Map<String, List<Float>>) {
+        val now = places()
+        val both = was.keys intersect now.keys
+        val half = rule.onRoot().fetchSemanticsNode().boundsInRoot.width / 2
+        assertTrue("$what: both columns are compared: $both", both.size >= 6 && both.any { was.getValue(it)[2] > half } && both.any { was.getValue(it)[2] < half })
+        for (k in both) was.getValue(k).zip(now.getValue(k)).forEach { (a, b) -> assertEquals("$what: $k, ${was[k]} to ${now[k]}", a, b, 1f) }
+    }
+
+    /** A tap [low] in the box with [words], the keyboard up, a letter typed, the keyboard down. */
+    private fun typesInPlace(z: DefaultZoom, words: String, low: Float, picture: String? = null) {
+        val was = places()
+        val stood = box(words).fetchSemanticsNode().positionInRoot.y
+        val size = box(words).fetchSemanticsNode().size
+        var at = 0f
+        box(words).performTouchInput { at = height * low; click(Offset(width * 0.9f, at)) }
+        rule.waitForIdle()
+        box(words).assertIsFocused()
+        samePlaces("$z, $words, tapped", was)
+        keyboard(300)
+        box(words).assertIsFocused()
+        assertEquals("$z, $words", size, box(words).fetchSemanticsNode().size)
+        samePlaces("$z, $words, typing", was)
+        val line = box(words).fetchSemanticsNode().positionInRoot.y + at
+        val keys = rule.onRoot().fetchSemanticsNode().boundsInRoot.bottom - 300 * rule.density.density
+        assertTrue("$z, $words: the line at $line, the keyboard from $keys", line > 0f && line < keys)
+        picture?.let(::shoot)
+        val before = state.workflow.graph.byId["prompt"]!!.params.values.sumOf { it.length }
+        box(words).performTextInput("x")
+        rule.waitForIdle()
+        assertEquals("$z, $words: the letter", before + 1, state.workflow.graph.byId["prompt"]!!.params.values.sumOf { it.length })
         keyboard(0)
-        for (z in listOf(DefaultZoom.TWO70, DefaultZoom.TWO50)) {
+        assertEquals("$z, $words: back", stood, box(words).fetchSemanticsNode().positionInRoot.y, 2f)
+    }
+
+    /** ⭐ At every step of two columns a tap on the prompt types there: no other size, no other columns, no other height. */
+    @Test
+    fun aPromptIsTypedInWhereItStands() {
+        show(ownNegative(), picture = true)
+        for (z in DefaultZoom.entries.filter { it.columns }) {
             rule.runOnIdle { zoom = z }
             rule.waitForIdle()
-            prompt().performClick()
-            val small = size()
-            val stood = prompt().fetchSemanticsNode().positionInRoot.y
-            keyboard(300)
-            prompt().assertIsFocused().assertIsDisplayed()
-            assertEquals("$z", readable, size())
-            if (z == DefaultZoom.TWO50) shoot("columns-typing-50")
-            keyboard(0)
-            prompt().assertIsFocused()
-            assertEquals("$z after", small, size())
-            assertEquals("$z where it was", stood, prompt().fetchSemanticsNode().positionInRoot.y, 2f)
+            typesInPlace(z, "cat on", low = 0.9f, picture = "columns-typing-${(z.scale * 100).toInt()}")
         }
+    }
+
+    /** ⭐ …and the negative, which stands at the end of its column. */
+    @Test
+    fun theNegativeToo() {
+        show(ownNegative(), picture = true)
+        for (z in DefaultZoom.entries.filter { it.columns }) {
+            rule.runOnIdle { zoom = z }
+            rule.waitForIdle()
+            typesInPlace(z, "blurry", low = 0.5f, picture = "columns-typing-negative-50".takeIf { z == DefaultZoom.TWO50 })
+        }
+    }
+
+    /** ⭐ The tags' line stands over the keyboard, and works on the box typed in; with the box left it is gone. */
+    @Test
+    fun theToolsStandOverTheKeyboard() {
+        zoom = DefaultZoom.TWO50
+        show(ownNegative(), picture = true)
+        val undo = rule.onNodeWithContentDescription(text(R.string.tag_undo))
+        undo.assertDoesNotExist()
+        for (words in listOf("cat on", "blurry")) {
+            box(words).performTouchInput { click(Offset(width * 0.9f, height / 2f)) }
+            keyboard(300)
+            val at = undo.fetchSemanticsNode().boundsInRoot
+            val keys = rule.onRoot().fetchSemanticsNode().boundsInRoot.bottom - 300 * rule.density.density
+            assertTrue("$at over $keys", at.bottom <= keys && at.bottom > keys - 60 * rule.density.density)
+            val was = state.workflow.graph
+            box(words).performTextInput("x")
+            rule.waitForIdle()
+            assertTrue("typed", was != state.workflow.graph)
+            undo.performClick()
+            rule.waitForIdle()
+            assertEquals("taken back in $words", was, state.workflow.graph)
+        }
+        rule.runOnUiThread { rule.activity.currentFocus?.clearFocus() }
+        rule.waitForIdle()
+        undo.assertDoesNotExist()
+    }
+
+    private val inWindow = androidx.compose.ui.test.SemanticsMatcher("in the window") { n -> generateSequence(n) { it.parent }.any { it.config.contains(androidx.compose.ui.semantics.SemanticsProperties.IsDialog) } }
+
+    /** What Android does as a window opens over the page, and as it goes. */
+    private fun covered(on: Boolean) {
+        rule.runOnUiThread {
+            // ⚠ The listeners Compose has: the views' own dispatch does not reach them.
+            android.view.ViewTreeObserver::class.java.getDeclaredMethod("dispatchOnWindowFocusChange", Boolean::class.javaPrimitiveType)
+                .apply { isAccessible = true }.invoke(rule.activity.window.decorView.viewTreeObserver, !on)
+        }
+        rule.waitForIdle()
+    }
+
+    /** ⭐ The full-screen prompt's own keyboard is told to the page too: the page behind it does not move, and the window stays until Done. */
+    @Test
+    fun theExpandedPromptStaysOpen() {
+        show(ownNegative(), picture = true)
+        covered(false)
+        val field = { rule.onNode(androidx.compose.ui.test.hasSetTextAction() and inWindow) }
+        for (z in DefaultZoom.entries.filter { it.scale <= 0.8f }) {
+            rule.runOnIdle { zoom = z }
+            rule.waitForIdle()
+            val page = { rule.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasText("blurry", substring = true)).fetchSemanticsNode().let { it.size to it.positionInRoot } }
+            val was = page()
+            rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(text(R.string.prompt_expand)))[0].performClick()
+            rule.waitForIdle()
+            field().assertExists()
+            covered(true)
+            keyboard(300)
+            field().assertExists()
+            assertEquals("$z: the page behind it", was, page())
+            field().performTextInput(" ${z.name}")
+            keyboard(0)
+            field().assertExists()
+            assertTrue("not before Done", z.name !in state.workflow.graph.byId["prompt"]!!.params["prompt"]!!)
+            rule.onNode(androidx.compose.ui.test.hasText(text(R.string.prompt_expand_done)) and inWindow).performClick()
+            covered(false)
+            assertEquals(0, dialogs())
+            assertTrue("$z written", state.workflow.graph.byId["prompt"]!!.params["prompt"]!!.endsWith(" ${z.name}"))
+        }
+    }
+
+    /** ⭐ …also when the page under it is built anew, with what was typed in it. */
+    @Test
+    fun theExpandedPromptOutlivesItsBox() {
+        zoom = DefaultZoom.TWO50
+        show(ownNegative(), picture = true)
+        rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(text(R.string.prompt_expand)))[0].performClick()
+        val field = { rule.onNode(androidx.compose.ui.test.hasSetTextAction() and inWindow) }
+        field().performTextInput(" typed here")
+        for (z in listOf(DefaultZoom.TWO80, DefaultZoom.P80, DefaultZoom.TWO60)) {
+            rule.runOnIdle { zoom = z }
+            rule.waitForIdle()
+            field().assert(androidx.compose.ui.test.hasText("typed here", substring = true))
+        }
+        rule.onNode(androidx.compose.ui.test.hasText(text(R.string.prompt_expand_done)) and inWindow).performClick()
+        rule.waitForIdle()
+        assertTrue(state.workflow.graph.byId["prompt"]!!.params["prompt"]!!.endsWith(" typed here"))
     }
 
     /** ⭐ Turned to a node in the columns, the page goes up to it; to the output, down. */
@@ -471,37 +603,20 @@ class DefaultLayoutTest {
         assertTrue("$setting beside $picture", setting.left >= picture.right && setting.right > half && setting.top < picture.bottom)
     }
 
-    /** ⭐ While a person types the box has the page's width, and keeps its focus on the way there and back. */
-    @Test
-    fun theKeyboardStacksTheColumns() {
-        zoom = DefaultZoom.TWO80
-        show(defaultWorkflow())
-        val field = { rule.onNodeWithText("a cat on grass", substring = true) }
-        field().performClick()
-        field().assertIsFocused()
-        val narrow = field().getBoundsInRoot().let { it.right - it.left }
-        keyboard(300)
-        field().assertIsFocused().assertIsDisplayed()
-        val wide = field().getBoundsInRoot().let { it.right - it.left }
-        assertTrue("$narrow to $wide", wide > narrow * 1.8f)
-        shoot("columns-w384-typing")
-        keyboard(0)
-        field().assertIsFocused()
-        assertEquals(narrow.value, field().getBoundsInRoot().let { it.right - it.left }.value, 1f)
-    }
-
-    /** ⭐ …and a box of the second column, which moves down by the whole first one, stays in view. */
+    /** ⭐ A box of the second column is typed in where it stands, too. */
     @Test
     fun theKeyboardKeepsABoxOfTheSecondColumn() {
         zoom = DefaultZoom.TWO80
         show(com.abrah.nightmare.canvas.musicWorkflow())
         val lyrics = state.workflow.graph.byId["music"]!!.params[com.abrah.nightmare.music.MusicNode.LYRICS]!!.lines().first { it.isNotBlank() }
         val field = { rule.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasText(lyrics, substring = true)) }
+        val was = field().fetchSemanticsNode().let { it.size to it.positionInRoot.x }
         field().performClick()
         field().assertIsFocused()
         keyboard(300)
         shoot("columns-w384-typing-second")
         field().assertIsFocused().assertIsDisplayed()
+        assertEquals(was, field().fetchSemanticsNode().let { it.size to it.positionInRoot.x })
     }
 
     /** ⭐ The icons on the prompt's border are one row of one size at every step. */

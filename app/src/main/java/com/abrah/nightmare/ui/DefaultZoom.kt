@@ -40,9 +40,6 @@ enum class DefaultZoom(val scale: Float, val gap: Dp, val foot: Dp) {
 
     val columns: Boolean get() = this >= TWO80
 
-    /** ⭐ The step the page has while a person types: no smaller than the first one with two columns, or the text cannot be read. */
-    fun typed(): DefaultZoom = minOf(this, TWO80)
-
     /** ⭐ What this phone, held like this, and this flow can show: the smallest size in place of two columns that have no room. */
     fun among(steps: List<DefaultZoom>): DefaultZoom = if (this in steps) this else steps.last()
 }
