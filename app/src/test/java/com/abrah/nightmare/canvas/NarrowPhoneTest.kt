@@ -267,6 +267,8 @@ class NarrowPhoneTest {
         val logo = rule.onNodeWithTag("top-logo", useUnmergedTree = true).getBoundsInRoot()
         tap((logo.left + logo.right) / 2, arrows.top + 26.dp)
         assertEquals("the logo is no button", 0, models)
+        assertEquals("nor its neighbour's", 2, picked.size)
+        rule.onAllNodesWithText("Default").assertCountEquals(0)
         val swap = rule.onNodeWithTag("model-swap", useUnmergedTree = true).getBoundsInRoot()
         tap((swap.left + swap.right) / 2, arrows.top + 30.dp)
         assertEquals(1, models)
@@ -275,7 +277,7 @@ class NarrowPhoneTest {
         rule.onAllNodesWithText("Default").assertCountEquals(1)
     }
 
-    /** ⭐ (the user, 2026-12-31) The logo by itself between the model's container and Save, on the icons' line, the same in every view; the arrows alone at the container's end. */
+    /** ⭐ (the user, 2026-12-31) The logo by itself between ☰ and the view button, on the icons' line, the same in every view; the arrows alone at the container's end. */
     @Test @Config(qualifiers = "w840dp-h900dp-xxhdpi")
     fun theLogoStandsByItself() {
         val rows = listOf(320, 360, 384, 411, 832).flatMap { w -> com.abrah.nightmare.MainView.entries.filter { it.isCanvas }.map { w to it } }
@@ -291,12 +293,17 @@ class NarrowPhoneTest {
         val swaps = all(androidx.compose.ui.test.hasTestTag("model-swap"))
         val saves = all(androidx.compose.ui.test.hasContentDescription("save this flow"))
         val models = all(androidx.compose.ui.test.hasContentDescription(": ${names[0]}", substring = true))
+        val choose = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(com.abrah.nightmare.R.string.views_choose_cd)
+        val views = all(androidx.compose.ui.test.SemanticsMatcher("the view's name") { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == choose })
         val d = logos[0].layoutInfo.density.density
         val room = mutableMapOf<Int, Float>()
         rows.forEachIndexed { i, (w, v) ->
             val (logo, swap, save) = listOf(logos[i], swaps[i], saves[i]).map { it.boundsInRoot }
             val model = models[i].boundsInRoot
-            assertTrue("$w $v: the logo at $logo, the model to ${model.right}, Save from ${save.left}", model.right <= logo.left && logo.right <= save.left + 0.5f && save.left - logo.right < d)
+            val view = views[i].boundsInRoot
+            // ☰ has the first 44 to 46dp, by the row's width.
+            assertTrue("$w $v: the logo at $logo, the view button from ${view.left}", logo.left in 43.5f * d..46.5f * d && view.left - logo.right in -0.5f..d)
+            assertTrue("$w $v: the model to ${model.right}, Save from ${save.left}", save.left - model.right in d..3f * d)
             assertEquals("$w $v: on Save's line", save.center.y, logo.center.y, 1f)
             assertEquals("$w $v: the arrows in the middle of the height", model.center.y, swap.center.y, 1f)
             assertTrue("$w $v: the arrows at the end", model.right - swap.right in 0f..3f * d)
