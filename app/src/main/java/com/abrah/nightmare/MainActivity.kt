@@ -747,7 +747,9 @@ fun HarnessScreen(
             runError = vm.runError,
             onDismissRunError = vm::dismissRunError,
             runLog = vm.runLog,
+            runStatus = vm.runStatus,
             onCloseRunLog = vm::clearRunLog,
+            failedLog = vm::lastFailedLog,
             modelLabel = vm.modelLabel,
             backendUp = vm.backend == BackendState.UP,
             // ⚠ A flow opened from Results has a name now, so the run bar

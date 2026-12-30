@@ -17,14 +17,10 @@
     <string name="batch">Серия</string>
     <string name="add_node">+ Узел</string>
 
-    <string name="log_done">готово</string>
     <string name="log_seed_locked">сид: %1$s</string>
     <string name="log_seed_random">сид: случайный</string>
     <string name="log_seeds_summary">сиды: %1$d закреплено · %2$d случайно</string>
     <string name="log_seeds_title">Сиды</string>
-    <string name="cd_copy_log">Скопировать журнал запуска</string>
-    <string name="cd_share_run_report">Поделиться отчётом об этом запуске</string>
-    <string name="cd_hide_log">Скрыть журнал запуска</string>
     <string name="cd_lock_seed">Закрепить последний сид, чтобы каждый запуск давал ту же картинку</string>
     <string name="cd_unlock_seed">Освободить сид, чтобы каждый запуск давал новую картинку</string>
 
@@ -1586,8 +1582,6 @@
     <string name="tag_import">Импорт CSV</string>
     <string name="tag_replace">Заменить</string>
     <string name="tag_delete_body">Подсказки из него прекратятся, пока вы не установите словарь снова.</string>
-    <string name="cd_open_log">Показать журнал</string>
-    <string name="cd_fold_log">Свернуть журнал</string>
     <string name="wan_fun_about">Перенос движения: ваша картинка двигается как выбранное видео (его поза). Использует текстовый кодировщик и декодер Wan 2.2 Turbo, если он установлен (около 3,7 ГБ, иначе 7,4 ГБ).</string>
     <string name="video_model">Модель</string>
     <string name="video_model_wan">Wan 2.2 Turbo</string>

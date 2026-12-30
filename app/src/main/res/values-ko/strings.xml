@@ -20,14 +20,10 @@
     <string name="batch">배치</string>
     <string name="add_node">+ 노드</string>
 
-    <string name="log_done">완료</string>
     <string name="log_seed_locked">시드: %1$s</string>
     <string name="log_seed_random">시드: 무작위</string>
     <string name="log_seeds_summary">시드: %1$d개 고정 · %2$d개 무작위</string>
     <string name="log_seeds_title">시드</string>
-    <string name="cd_copy_log">실행 로그 복사</string>
-    <string name="cd_share_run_report">이번 실행 보고서 공유</string>
-    <string name="cd_hide_log">실행 로그 숨기기</string>
     <string name="cd_lock_seed">마지막 시드를 고정해, 실행할 때마다 같은 그림이 나오게 합니다</string>
     <string name="cd_unlock_seed">시드를 풀어, 실행할 때마다 새 그림이 나오게 합니다</string>
 
@@ -1553,8 +1549,6 @@
     <string name="tag_import">CSV 가져오기</string>
     <string name="tag_replace">교체</string>
     <string name="tag_delete_body">다시 설치할 때까지 그것의 제안이 멈춥니다.</string>
-    <string name="cd_open_log">로그 보기</string>
-    <string name="cd_fold_log">로그 접기</string>
     <string name="wan_fun_about">모션 트랜스퍼: 고른 비디오처럼, 그 자세대로 내 그림이 움직입니다. Turbo가 설치되어 있으면 Wan 2.2 Turbo의 텍스트 인코더와 디코더를 씁니다(약 3.7 GB, 없으면 7.4 GB).</string>
     <string name="video_model">모델</string>
     <string name="video_model_wan">Wan 2.2 Turbo</string>

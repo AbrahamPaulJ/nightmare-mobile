@@ -5,14 +5,12 @@ import com.abrah.nightmare.ui.studio
 import com.abrah.nightmare.ui.iconHint
 import com.abrah.nightmare.ui.StudioTextButton
 import androidx.compose.foundation.background
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
@@ -21,8 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,18 +28,15 @@ import androidx.compose.ui.res.stringResource
 import com.abrah.nightmare.R
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abrah.nightmare.Outcome
@@ -301,24 +294,13 @@ internal fun rememberRunElapsed(state: RunLogState): Long {
 }
 
 /**
- * The log panel, sitting directly above the Run button.
- *
- * ⚠ Above the button rather than over the canvas: the canvas is the user's
- * work and a panel floating on top of it hides the very nodes whose progress it
- * is describing.
+ * ⭐ What stands above the bar's row and is no status: the sweeps that are armed, the one going, a song to listen to, and where a sweep's
+ * pictures went. ⚠ The run's own lines are one tap away on the status ([RunStatusLine]); they were a list here (`docs/LEGACY.md` §9).
  */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun RunLogPanel(
-    state: RunLogState,
-    /**
-     * ⚠ Dismiss the panel. It lingers after a run on purpose — the total is the
-     * number you want once you have stopped watching — but "on purpose" is not
-     * "forever", and it sits over the canvas's bottom edge.
-     */
-    onClose: () -> Unit = {},
-    /** ⭐ A [RunFrame] is showing the lines while the run goes: leave them out until it ends. */
-    linesInFrame: Boolean = false,
+internal fun RunRows(
+    /** ⭐ How many pictures the sweep that ended put into Results ([RunLogState.keptCount]); 0 while anything runs. */
+    keptCount: Int,
     /** ⭐ Open the Results tab — the destination of the "kept" row. */
     onResults: () -> Unit = {},
     /**
@@ -337,27 +319,12 @@ fun RunLogPanel(
     onCancelBatch: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    if (state.idle && armed.isEmpty() && batch == null) return
     val context = androidx.compose.ui.platform.LocalContext.current
-
-    // ⚠⚠ A ticking clock, not a value pushed from the view model. The elapsed
-    // time has to advance while NOTHING is happening -- an SDXL sampler emits
-    // one progress event per ~1.2 s, so a timer driven by those events would
-    // sit frozen for over a second at a stretch and read as a hang, which is
-    // the exact impression this panel exists to prevent.
-    val elapsed = rememberRunElapsed(state)
 
     Column(
         modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // ⚠⚠ **Only when there is a run to describe.** Closing the panel clears
-        // the state, but the seed row above is a property of the CANVAS rather
-        // than of a run, so the panel stays up — and this row then rendered
-        // "done  0ms" over a run that had been dismissed, describing nothing.
-        // Reported from the phone, 2026-09-10. `idle` is exactly "no lines, no
-        // total, not running", which is the condition under which there is
-        // nothing here worth a row.
         // ⭐⭐ One chip per armed sweep, with a ✕ that releases it. ⚠ Its own
         // container, like the seed: it is a property of the CANVAS and it
         // survives closing the run log.
@@ -457,183 +424,13 @@ fun RunLogPanel(
         }
         // ⭐ A song being made can be heard before it is finished (live preview); nothing otherwise.
         com.abrah.nightmare.music.MusicPreviewRow()
-        // ⭐ The RUN's own container: everything below describes one render —
-        // the status row, the PROGRESS BAR and the per-node lines together.
-        // ⚠ The bar belongs with the lines it is describing; drawn outside the
-        // container it read as a separate widget that happened to be nearby.
-        // ⭐ Left to the output page's [RunFrame] while a Default view run goes (2026-10-10:
-        // the bar here was redundant); back with the total and the lines once it ends.
-        // ⭐ After a Default view run the lines stay FOLDED (the user, 2026-10-10: they covered the
-        // picture just made) — the status row and the total, a chevron to open them.
-        var logOpen by remember(state.startedAtMs, state.totalMs) { mutableStateOf(false) }
-        if (!state.idle && !(linesInFrame && state.running)) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // ⚠ Weighted and wrapping: unweighted, a long name with its count took the whole row and left the clock no width.
-            Text(
-                modifier = Modifier.weight(1f).padding(end = 8.dp),
-                text = when {
-                    // ⚠ A percentage, not "step n/m" -- see [RunLogState.step].
-                    state.now != null && state.stepLabel != null -> "${state.now}  ${state.stepLabel(androidx.compose.ui.platform.LocalContext.current)}"
-                    // ⭐ Item 88: a sampler loading and reading its prompt says so, rather than "0/8 · 0%" for 13 s.
-                    state.now != null && state.preparing -> "${state.now}  ${stringResource(R.string.run_preparing)}"
-                    state.now != null -> "${state.now}…"
-                    // ⚠⚠ **A run that has STARTED but has no node yet is not
-                    // "done".** `now` is null both before the first node begins
-                    // and after the last one ends, and this arm read the second
-                    // meaning into both -- so pressing Run showed "done"
-                    // immediately, for as long as it took to get going. That
-                    // gap is not small: it covers `ensureBackend()`, which
-                    // launches the backend and waits for /health, 4-5 s cold.
-                    // Reported from the phone 2026-09-11.
-                    // ⚠ `totalMs` is what separates them: it is written only
-                    // when the run finishes.
-                    state.running && state.totalMs == null -> stringResource(R.string.run_starting)
-                    // ⚠ Named as finished rather than left showing the last
-                    // node, or a completed run reads as one still in progress.
-                    else -> stringResource(R.string.log_done)
-                },
-                style = MeasureTextStyle,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    // ⭐ Live while running, and the TOTAL once it is not -- which
-                    // is the number worth keeping, and the one a user asks for
-                    // after the fact.
-                    formatMs(elapsed),
-                    style = MeasureTextStyle,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                // ⭐⭐ COPY the whole log. ⚠ It copies every line the panel
-                // holds, not the handful on screen: the reason to copy a run
-                // log is to paste it into a bug report, and a copy that
-                // silently dropped what had scrolled away would make the
-                // report describe less than the reader saw. Asked for from the
-                // phone, 2026-09-10.
-                // ⚠⚠ Only once the run is OVER. Mid-render these two are
-                // noise: there is nothing complete to copy, and "hide" competes
-                // for the eye with the progress it would hide. Asked for from
-                // the phone, 2026-09-10.
-                if (linesInFrame && !state.running && state.lines.isNotEmpty()) {
-                    HintIconButton(onClick = { logOpen = !logOpen }, hint = stringResource(if (logOpen) R.string.cd_fold_log else R.string.cd_open_log), modifier = Modifier.size(24.dp)) {
-                        Icon(
-                            if (logOpen) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-                if (!state.running && state.lines.isNotEmpty()) {
-                    val clipboard = LocalClipboardManager.current
-                    HintIconButton(
-                        onClick = {
-                            clipboard.setText(AnnotatedString(logText(state, elapsed)))
-                        },
-                        hint = stringResource(R.string.cd_copy_log),
-                        modifier = Modifier.size(24.dp),
-                    ) {
-                        Icon(
-                            com.abrah.nightmare.ui.CopyIcon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-                // ⭐ Share a report of ANY finished run (GitHub #48, 1.6.188): a result that looks wrong but did not
-                // error (Wan's red grid on an 8 Elite) had no way to send its log. The error notice's own report and
-                // dialog ([com.abrah.nightmare.ui.ErrorDetails]), titled Full log with no "error:" line, unless the run DID fail.
-                val report = com.abrah.nightmare.ui.LocalErrorReport.current
-                if (!state.running && state.lines.isNotEmpty() && report != null) {
-                    var shown by remember { mutableStateOf<String?>(null) }
-                    val failed = state.lines.lastOrNull { it.bad }?.let { "${it.id}: ${it.text}" }
-                    HintIconButton(onClick = { shown = report(failed) }, hint = stringResource(R.string.cd_share_run_report), modifier = Modifier.size(24.dp)) {
-                        Icon(
-                            com.abrah.nightmare.ui.ShareIcon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                    shown?.let {
-                        com.abrah.nightmare.ui.ErrorDetails(
-                            it, if (failed != null) com.abrah.nightmare.ErrorReport.Kind.ERROR else com.abrah.nightmare.ErrorReport.Kind.LOG,
-                            onDismiss = { shown = null },
-                        )
-                    }
-                }
-                // ⚠⚠ NOT offered while running. Closing never cancelled — it
-                // was "stop showing me" — but a ✕ beside a live progress bar
-                // reads as "stop", and the one thing worse than a control that
-                // does nothing is one that looks like it aborts a 24 s render.
-                if (!state.running) {
-                HintIconButton(
-                    onClick = onClose,
-                    hint = stringResource(R.string.cd_hide_log),
-                    modifier = Modifier.size(24.dp),
-                ) {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
-        }
-
-        // ⭐ Full width and 6dp tall. The per-node bar it replaces was a few dp
-        // wide inside a node body at whatever the canvas zoom happened to be,
-        // which at 0.4x is a smear. ⚠ Indeterminate when a node is running but
-        // reporting no steps: `vae_decode` takes 2 s on SDXL and has nothing to
-        // count, and a bar pinned at 0% for two seconds looks like a stall.
-        // ⭐⭐ Item 88 (the user, 2026-11-19): ONE determinate bar for the whole run ([RunLogState.fraction]), no
-        // indeterminate sweep (a tester read it as a jump to 80 %).
-        if (state.running) {
-            com.abrah.nightmare.ui.StudioLinearProgress(
-                { state.fraction(elapsed) },
-                modifier = Modifier.fillMaxWidth(), thickness = 6.dp,
-            )
-        }
-
-        // ⚠ Newest LAST, so the panel reads downwards like a log and the line
-        // that just appeared is next to the status row it belongs under.
-        //
-        // ⚠⚠ **SCROLLABLE and WRAPPED, and both are corrections.** This showed
-        // the last four lines, each clipped to one line with an ellipsis — so a
-        // failure whose message was the whole point ("failed — node \"encode\":
-        // image img_… is no longer in the store") was cut at the width of a
-        // phone, and the four-line cap silently dropped the earlier nodes of any
-        // graph bigger than four. Asked for from the phone, 2026-09-10: *do not
-        // cut a line off, put it on the next one, and let me scroll.*
-        //
-        // ⇒ Bounded by HEIGHT rather than by line count. That is what keeps Run
-        // on screen mid-render — the reason the cap existed — while letting one
-        // long line take the two rows it needs instead of losing its tail.
         // ⭐⭐ Where the pictures went — and a way to get there.
         //
         // ⚠⚠ A sweep keeps every run but the canvas shows only the LAST one,
         // so without this the other seven are invisible and read as lost. Shown
         // only once the run is over: mid-sweep the count is still climbing and
         // a moving number invites a tap onto a half-finished set.
-        if (state.keptCount > 0 && !state.running) {
+        if (keptCount > 0) {
             Surface(
                 onClick = onResults,
                 shape = RoundedCornerShape(10.dp),
@@ -646,7 +443,7 @@ fun RunLogPanel(
                 ) {
                     Text(
                         pluralStringResource(
-                            R.plurals.kept_in_results, state.keptCount, state.keptCount,
+                            R.plurals.kept_in_results, keptCount, keptCount,
                         ),
                         style = MeasureTextStyle,
                         fontSize = 12.sp,
@@ -663,80 +460,9 @@ fun RunLogPanel(
                 }
             }
         }
-        val lines = if (linesInFrame && (state.running || !logOpen)) emptyList() else state.lines.takeLast(MAX_LINES)
-        if (lines.isNotEmpty()) {
-            val scroll = rememberScrollState()
-            // ⚠ Follows the tail, so a running graph shows the node it is on
-            // without the user chasing it — but only from the BOTTOM, so
-            // scrolling back to read an earlier failure is not yanked away by
-            // the next line landing.
-            LaunchedEffect(state.lines.size) {
-                if (scroll.value >= scroll.maxValue - AUTOSCROLL_SLACK) {
-                    scroll.animateScrollTo(scroll.maxValue)
-                }
-            }
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = LINES_MAX_HEIGHT)
-                    .verticalScroll(scroll),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                for (l in lines) {
-                    Text(
-                        "${l.id}  ${l.text}",
-                        style = MeasureTextStyle,
-                        fontSize = 11.sp,
-                        // ⚠ No maxLines and no ellipsis: wrapping is the whole
-                        // point. A log that hides its own tail is worse than one
-                        // that costs a row.
-                        color = if (l.bad) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-        }
-        }
     }
 }
 
-/**
- * The whole log as plain text, for the clipboard.
- *
- * ⚠ The TOTAL goes in too. "done 21.4s" is the first thing anyone asks about a
- * run, and it lives in the status row rather than in a line — so a copy of the
- * lines alone would leave it out of every report.
- */
-private fun logText(state: RunLogState, elapsedMs: Long): String = buildString {
-    append(if (state.running) "running" else "done")
-    appendLine("  " + formatMs(elapsedMs))
-    state.lines.forEach { appendLine(it.id + "  " + it.text) }
-}
-
-/**
- * ⚠ How tall the scrolling line area may get, above the run bar.
- *
- * ⚠⚠ A HEIGHT, not a line count. Lines wrap now, so "four lines" stopped being
- * a bound on anything — one long failure message is two or three rows on a
- * phone. 112dp is roughly six 11sp rows, which leaves the run bar and the
- * navigation bar their space at the shortest orientation this app runs in.
- */
-private val LINES_MAX_HEIGHT = 112.dp
-
-/**
- * ⚠ How far off the bottom still counts as "following the tail", in pixels.
- * Exactly-at-the-bottom is a test that fails on a fractional scroll position.
- */
-private const val AUTOSCROLL_SLACK = 24
-
-/**
- * ⚠ The tail kept in the panel. Raised from 4 now that the area scrolls and is
- * bounded by height instead: a graph of eight nodes had its first four silently
- * dropped, which is exactly where a failure starts. The whole history is still
- * in the harness log.
- */
-internal const val MAX_LINES = 40
 
 /** How a finished node reads in the log. */
 fun runLineOf(id: String, outcome: Outcome, ms: Long, detail: String, waits: Boolean = false): RunLine = RunLine(
@@ -790,21 +516,32 @@ internal fun SeedChipRow(
     seedSweeps: List<ArmedSweep>,
     onReleaseSeedSweep: (ArmedSweep) -> Unit,
     cards: RunCards? = null,
+    /** ⭐ A download's "↓ 64%", at the row's right end ([RunStatus.beside]). */
+    download: String? = null,
+    /** ⭐ The locks without their words, beside "Done in 26.5 s": the moment a seed is kept (the user's lock may not take a tap more there). */
+    bare: Boolean = false,
     modifier: Modifier = Modifier,
 ) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
     val chip: @Composable (SeedState, Modifier) -> Unit = { st, m ->
-        SeedChip(st, seedSweeps.firstOrNull { it.nodeId == st.nodeId }?.takeIf { !st.isFix }, onToggleSeed, onReleaseSeedSweep, m)
+        SeedChip(st, seedSweeps.firstOrNull { it.nodeId == st.nodeId }?.takeIf { !st.isFix }, onToggleSeed, onReleaseSeedSweep, m, bare && seeds.size == 1)
     }
     // ⚠ Weighted, not fill: the chip is measured last, so a long seed is cut and never what stands beside it.
     Box(Modifier.weight(1f, fill = false).padding(end = if (cards?.spec != null) 8.dp else 0.dp)) {
-        if (seeds.size == 1) chip(seeds.single(), Modifier) else if (seeds.isNotEmpty()) SeedsSummary(seeds, seedSweeps, chip)
+        if (seeds.size == 1) chip(seeds.single(), Modifier) else if (seeds.isNotEmpty()) SeedsSummary(seeds, seedSweeps, bare, chip)
     }
     cards?.let { RunBarCards(it) }
+    download?.let { DownloadShare(it) }
 }
+
+/** ⭐ How far a download is, small, at the right end of the bar's left side; its name and its page are in Models. */
+@Composable
+internal fun DownloadShare(text: String) = Text(
+    text, style = MeasureTextStyle, maxLines = 1, softWrap = false, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp),
+)
 
 /** ⭐ One seed: "seed: random", its number, or the batch it rolls through, and the one button that changes it. */
 @Composable
-private fun SeedChip(st: SeedState, sweep: ArmedSweep?, onToggleSeed: (SeedState) -> Unit, onRelease: (ArmedSweep) -> Unit, modifier: Modifier) {
+private fun SeedChip(st: SeedState, sweep: ArmedSweep?, onToggleSeed: (SeedState) -> Unit, onRelease: (ArmedSweep) -> Unit, modifier: Modifier, bare: Boolean = false) {
     val label: @Composable (String) -> String = { t -> st.label?.let { stringResource(R.string.log_labeled_status, it, t) } ?: t }
     // ⚠⚠ A batch outranks both other states: "random" is wrong when four specific seeds are about to run, and a
     // lock cannot coexist with a sweep of the same knob.
@@ -821,7 +558,7 @@ private fun SeedChip(st: SeedState, sweep: ArmedSweep?, onToggleSeed: (SeedState
         val room = with(androidx.compose.ui.platform.LocalDensity.current) { (maxWidth - SEED_LOCK).toPx() }
         val shown = if (sweep == null && st.label == null && st.value != null && measurer.measure(text, MeasureTextStyle, maxLines = 1).size.width > room) st.value else text
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
+            if (!bare) Text(
                 shown,
                 style = MeasureTextStyle,
                 color = if (st.value != null) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -857,7 +594,7 @@ internal fun SeedLockIcon(locked: Boolean) = Icon(
  * included ([SeedState.label] names each), a hold says how many are locked.
  */
 @Composable
-private fun SeedsSummary(seeds: List<SeedState>, sweeps: List<ArmedSweep>, chip: @Composable (SeedState, Modifier) -> Unit) {
+private fun SeedsSummary(seeds: List<SeedState>, sweeps: List<ArmedSweep>, bare: Boolean, chip: @Composable (SeedState, Modifier) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val locked = seeds.count { it.value != null }
     val swept = sweeps.filter { s -> seeds.any { it.nodeId == s.nodeId } }.fold(1) { n, s -> n * s.count }
@@ -867,7 +604,7 @@ private fun SeedsSummary(seeds: List<SeedState>, sweeps: List<ArmedSweep>, chip:
         Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(com.abrah.nightmare.ui.Radius.badge)).iconHint(hint).clickable { open = true },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(
+        if (!bare) Text(
             // ⭐ A batch of seeds is said here too: it is what Run is about to do.
             if (swept > 1) pluralStringResource(R.plurals.log_batching_seeds, swept, swept) else title,
             style = MeasureTextStyle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),

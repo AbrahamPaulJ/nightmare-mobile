@@ -27,14 +27,10 @@
 <string name="batch">バッチ</string>
 <string name="add_node">+ ノード</string>
 <!-- The run log. -->
-<string name="log_done">完了</string>
 <string name="log_seed_locked">シード: %1$s</string>
 <string name="log_seed_random">シード: ランダム</string>
 <string name="log_seeds_summary">シード: %1$d 件固定 · %2$d 件ランダム</string>
 <string name="log_seeds_title">シード</string>
-<string name="cd_copy_log">実行ログをコピー</string>
-<string name="cd_share_run_report">この実行のレポートを共有</string>
-<string name="cd_hide_log">実行ログを隠す</string>
 <string name="cd_lock_seed">最後のシードを固定し、実行のたびに同じ画像を作る</string>
 <string name="cd_unlock_seed">シードの固定を解除し、実行のたびに新しい画像を作る</string>
 <!-- Batch. -->
@@ -1570,8 +1566,6 @@
 <string name="tag_import">CSV をインポート</string>
 <string name="tag_replace">置き換え</string>
 <string name="tag_delete_body">再びインストールするまで、それに基づく候補は表示されなくなります。</string>
-<string name="cd_open_log">ログを表示</string>
-<string name="cd_fold_log">ログを折りたたむ</string>
 <string name="wan_fun_about">モーション転送：選んだ動画のようにあなたの画像が動きます（そのポーズ）。Turbo がインストール済みの場合は Wan 2.2 Turbo のテキストエンコーダーとデコーダーを使います（約 3.7 GB、そうでない場合は 7.4 GB）。</string>
 <string name="video_model">モデル</string>
 <string name="video_model_wan">Wan 2.2 Turbo</string>

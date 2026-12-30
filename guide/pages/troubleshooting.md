@@ -17,7 +17,7 @@ how it stopped, and your phone, chip, RAM and model files. **Your prompt is left
 then **Copy** it or **Share** it as a `.txt` file to attach to an issue.
 
 A Run that finished without an error but looks wrong (noise, a grid, one flat colour) has the same report,
-its **Full log**, behind the **share** icon in the run log above Run, next to its copy icon.
+its **Full log**: tap the line beside Run ("Done in 26.5 s").
 
 A message like *"the backend stopped: killed by the system (SIGKILL)"* almost always means the
 phone ran out of memory: close other apps, or pick a smaller canvas or a smaller model.
@@ -55,7 +55,7 @@ Same reason: the model family needs a newer chip. See the table on the
 
 - Check the generator node has a **Checkpoint** chosen, and that the model is installed
   (**Models**). A flow opened with a model you have since deleted needs a new one picked.
-- The first Run after choosing a model loads it; watch the run log above Run.
+- The first Run after choosing a model loads it; the line beside Run says so.
 - The DiT models (FLUX.2, Z-Image, Qwen Image, Anima DiT and the others) share a 23 MB engine that comes with the first one you download. After an app update a new one may still be downloading when you tap Run: a window shows its progress.
 
 ## The app closes (or restarts) during a render
@@ -126,4 +126,4 @@ MiniMax H3 17.5 GB and Wan 2.2 14B about 21 GB.
 ## Reporting a problem
 
 Include: your phone model, the app version (under the name in the side menu), what you did, and the
-**run log** (copy button on the log). A screenshot of the canvas helps too.
+**Full log** (tap the line beside Run, then Copy). A screenshot of the canvas helps too.

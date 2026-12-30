@@ -2,8 +2,10 @@ package com.abrah.nightmare.canvas
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,6 +25,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -94,10 +100,13 @@ internal fun RunBar(
     runError: String? = null,
     onDismissRunError: () -> Unit = {},
     onDismissMessage: () -> Unit = {},
-    runLog: RunLogState = RunLogState(),
-    /** ⭐ True when a [RunFrame] shows the log's lines during a run, so the panel leaves them out. */
-    logInFrame: Boolean = false,
-    onCloseRunLog: () -> Unit = {},
+    /** ⭐ [RunLogState.keptCount], 0 while anything runs. */
+    keptCount: Int = 0,
+    /** ⭐⭐ What goes on, in the seed's place ([RunStatusLine]). ⚠ A download alone leaves the seed there and shows small beside it: it takes minutes, and the seed's lock would be gone for as long. */
+    status: RunStatus? = null,
+    onCloseStatus: () -> Unit = {},
+    /** The failed run's own log (`HarnessViewModel.lastFailedLog`). */
+    failedLog: suspend () -> String? = { null },
     /**
      * ⚠ Computed by the caller, which is the only scope with the run status and
      * an editor. This composable draws the bar; it does not know how a seed is
@@ -118,6 +127,8 @@ internal fun RunBar(
     // ⭐⭐ While nodes are being selected the row is theirs. ⚠ Keyed on the MODE, not on `selection.isNotEmpty()`: an ordinary tap used to
     // select, so the bar vanished on every tap; and un-toggling the last node put Run back while taps were still toggling.
     val graph = graphControls && !state.multiSelect
+    val told = status?.takeIf { (busy && it.kind != RunStatus.Kind.BACKGROUND) || it.kind == RunStatus.Kind.FAILED || it.kind == RunStatus.Kind.FINISHED }
+    val download = status?.takeIf { told == null && it.kind == RunStatus.Kind.BACKGROUND }?.let { s -> s.percent?.let { "↓ $it%" } }
     val add: @Composable () -> Unit = { AddNodeButton(onAdd) }
     val zoom: @Composable () -> Unit = { ZoomAndLocks(state, onToggleZoomLock, onTogglePanLock) }
     Column(modifier.fillMaxWidth()) {
@@ -136,15 +147,22 @@ internal fun RunBar(
             // ⚠ [com.abrah.nightmare.ui.BottomSafe] INSIDE the colour: the row keeps clear of the system's strip, the bar does not float.
             // ⭐ A hairline on its top edge: the page above it is nearly the same colour.
             val line = MaterialTheme.colorScheme.outlineVariant
-            Column(Modifier.fillMaxWidth().drawBehind { drawRect(line, size = Size(size.width, 1.dp.toPx())) }.windowInsetsPadding(com.abrah.nightmare.ui.BottomSafe).padding(horizontal = com.abrah.nightmare.ui.PANEL_PAD)) {
+            // ⭐ …which a run fills, 3dp high.
+            val track = MaterialTheme.colorScheme.secondaryContainer
+            val fill = MaterialTheme.studio.accentText
+            val going = told?.fraction.takeIf { !state.multiSelect }
+            Column(Modifier.fillMaxWidth().drawBehind {
+                if (going == null) return@drawBehind drawRect(line, size = Size(size.width, 1.dp.toPx()))
+                val high = 3.dp.toPx()
+                drawRect(track, size = Size(size.width, high))
+                drawRect(fill, size = Size(size.width * going, high))
+            }.windowInsetsPadding(com.abrah.nightmare.ui.BottomSafe).padding(horizontal = com.abrah.nightmare.ui.PANEL_PAD)) {
                 // ⚠ Run failures first: they are the ones a user is waiting on. ⚠ Both through [ErrorNotice] (`docs/UI.md` §8.5), and
                 // they stay until closed: a message that vanishes teaches nothing.
                 runError?.let { Box(Modifier.gapAbove()) { com.abrah.nightmare.ui.ErrorNotice(it, reportable = true, onClose = onDismissRunError) } }
                 state.message?.let { Box(Modifier.gapAbove()) { com.abrah.nightmare.ui.ErrorNotice(it, onClose = onDismissMessage) } }
-                RunLogPanel(
-                    runLog,
-                    onClose = onCloseRunLog,
-                    linesInFrame = logInFrame,
+                RunRows(
+                    keptCount = keptCount,
                     onResults = onResults,
                     // ⚠ A seed's sweep is on its own seed; one whose node has no seed here is listed with the others, or it would run with
                     // nothing on screen to release it (GitHub #34's screenshot: "batch 1 of 2").
@@ -182,13 +200,17 @@ internal fun RunBar(
                     }
                     if (graph && inRow) add()
                     // ⭐ Run stands at the right, where the thumb is; with nothing beside it (the Chat, a flow with no seed) it takes the row.
-                    val alone = seeds.isEmpty() && cards?.spec == null
-                    if (!alone) SeedChipRow(
+                    val alone = told == null && seeds.isEmpty() && cards?.spec == null && download == null
+                    if (told != null) RunStatusLine(told, runError, failedLog, onCloseStatus, Modifier.weight(1f)) {
+                        if (!busy && seeds.isNotEmpty()) SeedChipRow(seeds, onToggleSeed, seedSweeps = armedSweeps.filter { it.param == "seed" }, onReleaseSeedSweep = onReleaseSweep, bare = true)
+                    }
+                    else if (!alone) SeedChipRow(
                         seeds, onToggleSeed,
                         seedSweeps = armedSweeps.filter { it.param == "seed" },
                         onReleaseSeedSweep = onReleaseSweep,
                         // ⚠ Not while it works: it cannot be changed then, and Cancel may have Finish now beside it.
                         cards = cards.takeIf { !busy },
+                        download = download,
                         modifier = if (sideways) Modifier.weight(1f) else Modifier.leaving(RUN_WIDTH + Space.s),
                     )
                     if (graph && inRow) zoom()
@@ -196,12 +218,56 @@ internal fun RunBar(
                     // Run again resumes from the cache.
                     RunButton(
                         busy = busy, onRun = onRun, onCancelRun = onCancelRun,
-                        modifier = if (sideways && !alone) Modifier.widthIn(min = RUN_WIDTH_SIDEWAYS) else Modifier.weight(1f), wraps = sideways && !alone,
+                        modifier = when {
+                            alone || told == null && !sideways -> Modifier.weight(1f)
+                            sideways -> Modifier.widthIn(min = RUN_WIDTH_SIDEWAYS)
+                            else -> Modifier.widthIn(min = RUN_WIDTH)
+                        },
+                        wraps = !alone && (sideways || told != null),
                     )
                 }
             }
         }
     }
+}
+
+/**
+ * ⭐⭐⭐ **What goes on, in the seed's place** (the user, 2026-12-30: "rework" the moving line): [RunStatus]' one sentence, on up to two lines, its
+ * short form where that does not fit; a tap opens the full log, a failed run's own. Once nothing goes on, ✕ brings the seed back.
+ */
+@Composable
+private fun RunStatusLine(status: RunStatus, error: String?, failedLog: suspend () -> String?, onClose: () -> Unit, modifier: Modifier, /** The seed's lock, once the run is over. */ lock: @Composable () -> Unit) {
+    val report = com.abrah.nightmare.ui.LocalErrorReport.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val failed = status.kind == RunStatus.Kind.FAILED
+    var shown by remember { mutableStateOf<Pair<String, com.abrah.nightmare.ErrorReport.Kind>?>(null) }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        BoxWithConstraints(
+            Modifier.weight(1f).heightIn(min = 40.dp).clickable(
+                enabled = report != null, onClickLabel = stringResource(R.string.full_log), role = androidx.compose.ui.semantics.Role.Button,
+            ) {
+                scope.launch {
+                    shown = if (failed) (failedLog() ?: report!!(error)) to com.abrah.nightmare.ErrorReport.Kind.ERROR
+                    else report!!(null) to com.abrah.nightmare.ErrorReport.Kind.LOG
+                }
+            },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            val style = MaterialTheme.typography.labelLarge
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            val fits = !measurer.measure(status.text, style, maxLines = 2, constraints = androidx.compose.ui.unit.Constraints(maxWidth = constraints.maxWidth)).hasVisualOverflow
+            Text(
+                if (fits) status.text else status.short, style = style, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        status.beside?.let { DownloadShare(it) }
+        lock()
+        if (failed || status.kind == RunStatus.Kind.FINISHED) HintIconButton(onClick = onClose, hint = stringResource(R.string.cd_close), modifier = Modifier.size(36.dp, 40.dp)) {
+            Icon(Icons.Filled.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        }
+    }
+    shown?.let { (text, kind) -> com.abrah.nightmare.ui.ErrorDetails(text, kind, onDismiss = { shown = null }) }
 }
 
 /** ⚠ The space over a part of the bar that may draw nothing: a plain padding, or an arrangement's spacing, would stay behind when it does. */

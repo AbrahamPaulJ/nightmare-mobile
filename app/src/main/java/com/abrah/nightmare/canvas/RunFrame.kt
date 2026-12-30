@@ -261,7 +261,7 @@ fun RunFrame(
                 com.abrah.nightmare.music.MusicPreviewRow(Modifier.padding(bottom = 8.dp))
                 // ⭐ The log fills the rest, newest at the bottom, following the tail.
                 val scroll = rememberScrollState()
-                // ⚠ The same cap as the run log's panel ([MAX_LINES]): a long run's every line was composed here.
+                // ⚠ Not all of them: a long run's every line was composed here.
                 val shown = log.lines.takeLast(MAX_LINES)
                 LaunchedEffect(log.lines.size) { scroll.animateScrollTo(scroll.maxValue) }
                 Column(
@@ -391,3 +391,6 @@ internal fun restoreLiveFrames(
     val live = prior.filterKeys { isLiveFrame(previews[it]?.first) }
     return previews - live.keys + live.mapNotNull { (k, v) -> v?.let { k to it } }
 }
+
+/** ⭐ The lines the frame shows, the newest ones. The whole log is a tap away on the bar's status. */
+internal const val MAX_LINES = 40

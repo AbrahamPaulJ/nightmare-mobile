@@ -32,11 +32,12 @@ internal val S25_CAPS = DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true,
 @androidx.compose.runtime.Composable
 internal fun TestBar(
     seeds: List<SeedState>, cards: RunCards? = null, busy: Boolean = false, graph: Boolean = false, sweeps: List<ArmedSweep> = emptyList(),
-    onToggleSeed: (SeedState) -> Unit = {},
+    onToggleSeed: (SeedState) -> Unit = {}, status: RunStatus? = null, error: String? = null, failedLog: suspend () -> String? = { null }, onCloseStatus: () -> Unit = {},
 ) = RunBar(
     state = CanvasState(defaultWorkflow()).withView(null), busy = busy, onRun = {}, onCancelRun = {}, onBatch = {}, onAdd = {}, onBack = {},
     onToggleZoomLock = {}, onTogglePanLock = {}, onSelectAll = {}, onDeleteSelected = {}, onClearSelection = {},
     seeds = seeds, onToggleSeed = onToggleSeed, armedSweeps = sweeps, graphControls = graph, cards = cards,
+    status = status, runError = error, failedLog = failedLog, onCloseStatus = onCloseStatus,
 )
 
 /** ⭐ The flat bar ([RunBar]) in every state of its row, on four phones and in the longest language. */
@@ -76,6 +77,43 @@ class RunBarCardsScreenshotTest {
     @Test @Config(qualifiers = "w360dp-h760dp-xxhdpi") fun at360() = shoot("run-bar-cards-w360")
 
     @Test @Config(qualifiers = "w320dp-h860dp-xxhdpi") fun at320() = shoot("run-bar-cards-w320")
+}
+
+/** ⭐ The bar's status ([RunStatusLine]) in each of [RunStatus.Kind]'s classes. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w384dp-h760dp-xxhdpi")
+class RunBarStatusScreenshotTest {
+
+    private fun shoot(name: String) = drawGolden(filePath = goldenPath(this, name)) {
+        NightmareTheme(darkTheme = true) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val seed = listOf(SeedState(null, nodeId = "a"))
+                val face = Doing.Counted(3, 8, Doing.Counted.What.FACE, 1 to 2, leftMs = 9_000)
+                val download = Doing.Background("Krea 2 Turbo", 0.64f)
+                fun of(vararg d: Doing, f: Float? = null) = runStatus(d.toList(), f, ctx)
+                TestBar(seed, status = of(Doing.Failed(Doing.Failed.Why.MEMORY)))
+                TestBar(seed, status = of(Doing.Waiting(45), f = 0.33f), busy = true)
+                TestBar(seed, status = of(Doing.Counted(3, 8, leftMs = 40_000), download, f = 0.33f), busy = true)
+                TestBar(seed, status = of(face, f = 0.7f), busy = true)
+                TestBar(seed, status = of(Doing.Stage("finding the pose"), f = 0.12f), busy = true)
+                TestBar(seed, status = of(Doing.Loading("MOSS-Image Turbo (8 steps)"), f = 0.06f), busy = true)
+                TestBar(seed, status = of(Doing.Finished(26_500, notes = 1)))
+                TestBar(listOf(SeedState("7", nodeId = "a", label = "a"), SeedState(null, nodeId = "b", label = "b")), status = of(Doing.Finished(26_500), download))
+                // ⚠ A download alone leaves the seed its place.
+                TestBar(listOf(SeedState("1312268168", nodeId = "a")), RunCards(ModelCatalog.byId("moss_image_4step")!!, "NPU INT8"), status = of(download))
+            }
+        }
+    }
+
+    @Test fun at384() = shoot("run-bar-status-w384")
+
+    @Test @Config(qualifiers = "ru-w384dp-h760dp-xxhdpi") fun inRussian() = shoot("run-bar-status-ru")
+
+    @Test @Config(qualifiers = "w320dp-h760dp-xxhdpi") fun at320() = shoot("run-bar-status-w320")
+
+    @Test @Config(qualifiers = "w832dp-h384dp-land-xxhdpi") fun sideways() = shoot("run-bar-status-land")
 }
 
 /** ⭐ What the bar's card and its seeds open. */
@@ -123,6 +161,29 @@ class RunBarCardsTest {
         rule.onNodeWithText("b · seed: 7").assertIsDisplayed()
         rule.onNodeWithContentDescription("Release the seed", substring = true).performClick()
         assertEquals("b", toggled)
+    }
+
+    /** ⭐ The status takes the seed's place only while a run goes or its end is on screen, and ✕ is there only then. */
+    @Test
+    fun theStatusGivesTheSeedBack() {
+        var toggled = ""
+        val status = androidx.compose.runtime.mutableStateOf<RunStatus?>(RunStatus(RunStatus.Kind.COUNTED, "Step 3/8", "3/8", 0.3f))
+        val busy = androidx.compose.runtime.mutableStateOf(true)
+        rule.setContent { NightmareTheme { TestBar(listOf(SeedState("7", nodeId = "a")), busy = busy.value, status = status.value, onCloseStatus = { status.value = null }, onToggleSeed = { toggled = it.nodeId }) } }
+        rule.onNodeWithText("Step 3/8").assertIsDisplayed()
+        rule.onNodeWithText("seed: 7").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Close").assertDoesNotExist()
+        status.value = RunStatus(RunStatus.Kind.FINISHED, "Done in 26.5 s", "Done in 26.5 s")
+        busy.value = false
+        rule.onNodeWithText("Done in 26.5 s").assertIsDisplayed()
+        // ⭐ The seed is kept with ONE tap at that moment, as before.
+        rule.onNodeWithContentDescription("Release the seed", substring = true).performClick()
+        assertEquals("a", toggled)
+        rule.onNodeWithContentDescription("Close").performClick()
+        rule.onNodeWithText("seed: 7").assertIsDisplayed()
+        status.value = RunStatus(RunStatus.Kind.BACKGROUND, "Downloading X", "X", 0.5f)
+        rule.onNodeWithText("seed: 7").assertIsDisplayed()
+        rule.onNodeWithText("↓ 50%").assertIsDisplayed()
     }
 
     private fun barHeight(): Float {

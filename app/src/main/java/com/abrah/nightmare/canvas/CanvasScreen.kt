@@ -92,8 +92,12 @@ fun CanvasScreen(
     onDismissRunError: () -> Unit = {},
     /** ⭐ What is running now, and what the last run cost — `RunLog.kt`. */
     runLog: RunLogState = RunLogState(),
-    /** Dismiss the run log. ⚠ Hides it; it does not cancel the render. */
+    /** ⭐⭐ The one line in the bar that says what goes on ([RunStatus]). */
+    runStatus: RunStatus? = null,
+    /** Dismiss what the last run left (its line, its lines). ⚠ It does not cancel the render. */
     onCloseRunLog: () -> Unit = {},
+    /** The failed run's own log, for a tap on "Failed". */
+    failedLog: suspend () -> String? = { null },
     /** The model in use, so the user can see WHAT will render before pressing Run. */
     modelLabel: String = "",
     backendUp: Boolean = false,
@@ -513,10 +517,11 @@ fun CanvasScreen(
             runError = runError.takeIf { mainView != com.abrah.nightmare.MainView.AGENT },
             onDismissRunError = onDismissRunError,
             onDismissMessage = { onEdit { s -> s.copy(message = null) } },
-            runLog = if (mainView == com.abrah.nightmare.MainView.AGENT) RunLogState() else runLog,
-            // ⭐ The frame carries the lines while it runs ([RunFrame]); the panel shows them after.
-            logInFrame = mainView == com.abrah.nightmare.MainView.NODES,
-            onCloseRunLog = onCloseRunLog,
+            // ⚠ The Chat's own card says what goes on.
+            status = runStatus.takeIf { mainView != com.abrah.nightmare.MainView.AGENT },
+            keptCount = runLog.keptCount.takeIf { mainView != com.abrah.nightmare.MainView.AGENT && !runLog.running } ?: 0,
+            onCloseStatus = onCloseRunLog,
+            failedLog = failedLog,
             // ⚠⚠ ANY sampler ([com.abrah.nightmare.SAMPLER_TYPES]), not just
             // `sd.sample`: the text-to-video recipe rolls a seed like every
             // other recipe and had no lock at all, so a clip worth keeping

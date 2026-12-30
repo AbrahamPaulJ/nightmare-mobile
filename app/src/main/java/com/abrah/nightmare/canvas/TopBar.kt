@@ -62,8 +62,8 @@ private val ICON_WIDTH_TIGHT = 37.dp
 /** ⭐ The least room the model's name is given before something else leaves the row: about 12 letters on each of its two lines. */
 private val MODEL_ROOM = 72.dp
 
-/** What the model's name may shrink to: 12sp to 10. */
-private val NAME_SIZES = listOf(1f, 11f / 12, 10f / 12)
+/** What the model's name may shrink to, 12sp to 11; a longer word ends in "…". */
+private val NAME_SIZES = listOf(1f, 11.5f / 12, 11f / 12)
 
 private val LOGO = 24.dp
 
@@ -73,8 +73,8 @@ private val LOGO_ROOM = 32.dp
 /** The view button's icon and the gap after it. */
 private val VIEW_ICON = 22.dp
 
-/** ⚠ Everything of the view button but its icon and its name: the edge 3 + 3, the name's sides 10 + 2, the arrows 8 + 20 + 8. */
-private val VIEW_AROUND = 54.dp
+/** ⚠ Everything of the view button but its icon and its name: the edge 3 + 3, the name's sides 8 + 0, the arrows 6 + 18 + 6. */
+private val VIEW_AROUND = 44.dp
 
 /** ⭐ What the top row shows beside the menu, the view button, the model and Results. */
 internal data class TopRowFit(val viewIcon: Boolean, val logo: Boolean, val save: Boolean, val iconWidth: Dp = ICON_WIDTH)
@@ -183,8 +183,8 @@ private fun CurrentModel(name: String, onModels: () -> Unit, modifier: Modifier)
             val measurer = rememberTextMeasurer()
             val style = MaterialTheme.typography.labelSmall
             val word = name.split(' ').maxBy { it.length }
-            val fit = NAME_SIZES.firstOrNull { measurer.measure(word, style.copy(fontSize = style.fontSize * it), maxLines = 1).size.width <= constraints.maxWidth } ?: NAME_SIZES.last()
-            Text(name, style = style.copy(fontSize = style.fontSize * fit), color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val fit = NAME_SIZES.firstOrNull { measurer.measure(word, style.copy(fontSize = style.fontSize * it), maxLines = 1).size.width <= constraints.maxWidth }
+            Text(name, style = style.copy(fontSize = style.fontSize * (fit ?: NAME_SIZES.last())), color = MaterialTheme.colorScheme.onSurface, maxLines = if (fit == null) 1 else 2, overflow = TextOverflow.Ellipsis)
         }
         IconHintBubble(hint)
     }
@@ -248,7 +248,7 @@ private fun ViewSwitch(
                     .semantics { contentDescription = "$name. ${about.text}" }
                     .iconHint(about)
                     .clickable(onClickLabel = choose) { menu = true }
-                    .padding(start = 10.dp, end = 2.dp),
+                    .padding(start = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 for (v in views) {
@@ -274,13 +274,13 @@ private fun ViewSwitch(
                 Modifier.fillMaxHeight()
                     .iconHint(next)
                     .clickable { onPick(views[(views.indexOf(selected) + 1) % views.size]) }
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     com.abrah.nightmare.ui.SwapIcon,
                     contentDescription = null,
-                    tint = on, modifier = Modifier.size(20.dp),
+                    tint = on, modifier = Modifier.size(18.dp),
                 )
                 IconHintBubble(next)
             }

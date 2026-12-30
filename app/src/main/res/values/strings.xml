@@ -28,14 +28,10 @@
     <string name="add_node">+ Node</string>
 
     <!-- The run log. -->
-    <string name="log_done">done</string>
     <string name="log_seed_locked">seed: %1$s</string>
     <string name="log_seed_random">seed: random</string>
     <string name="log_seeds_summary">seeds: %1$d locked · %2$d random</string>
     <string name="log_seeds_title">Seeds</string>
-    <string name="cd_copy_log">Copy the run log</string>
-    <string name="cd_share_run_report">Share a report of this run</string>
-    <string name="cd_hide_log">Hide the run log</string>
     <string name="cd_lock_seed">Lock the last seed, so every Run makes the same picture</string>
     <string name="cd_unlock_seed">Release the seed, so every Run makes a new picture</string>
 
@@ -1593,8 +1589,6 @@
     <string name="tag_import">Import CSV</string>
     <string name="tag_replace">Replace</string>
     <string name="tag_delete_body">Suggestions from it stop until you install one again.</string>
-    <string name="cd_open_log">Show the log</string>
-    <string name="cd_fold_log">Fold the log</string>
     <string name="wan_fun_about">Motion transfer: your picture moving like a video you choose (its pose). Uses Wan 2.2 Turbo\'s text encoder and decoder when Turbo is installed (about 3.7 GB, otherwise 7.4 GB).</string>
     <string name="video_model">Model</string>
     <string name="video_model_wan">Wan 2.2 Turbo</string>

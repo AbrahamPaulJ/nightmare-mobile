@@ -301,6 +301,7 @@ open class CanvasScreenshotTest {
                 now = "decode",
                 totalMs = 26_532,
             ),
+            runStatus = RunStatus(RunStatus.Kind.COUNTED, "Step 7/20 · 33% · 40 s left", "7/20 · 33%", 0.33f),
             onGesture = {}, onRun = {}, onBack = {},
         )
     }
@@ -1293,6 +1294,7 @@ open class CanvasScreenshotTest {
             runLog = RunLogState(
                 lines = listOf(RunLine("text", "ran 76ms")), now = "sample", step = 3 to 9, askedSteps = 8, totalMs = null,
             ),
+            runStatus = RunStatus(RunStatus.Kind.COUNTED, "Step 3/8 · 33% · 40 s left", "3/8 · 33%", 0.33f, beside = "↓ 64%"),
         )
     }
 
