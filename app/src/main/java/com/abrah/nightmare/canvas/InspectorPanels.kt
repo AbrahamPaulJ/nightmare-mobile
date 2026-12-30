@@ -644,16 +644,18 @@ internal fun InpaintPopupBody(
                 }
             }
         }
-        Column(
-            // ⚠ The gutter is INSIDE the scroll (padding after verticalScroll),
-            // 24dp so a thumb fits beside the picture and scrolls the window.
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp),
-            // ⚠ The EDITORS centre themselves (window-fit, [CropEditor]); the
-            // text under them stays left-aligned like every other sheet.
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            panel()
+        SideRoom { seen ->
+            Column(
+                // ⚠ The gutter is INSIDE the scroll (padding after verticalScroll),
+                // 24dp so a thumb fits beside the picture and scrolls the window.
+                Modifier.weight(1f).fillMaxWidth().then(seen).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp),
+                // ⚠ The EDITORS centre themselves (window-fit, [CropEditor]); the
+                // text under them stays left-aligned like every other sheet.
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                panel()
+            }
         }
     }
 }
@@ -1428,11 +1430,19 @@ internal fun DrawPanelBody(
 ) {
     // ⚠ Scrolls on a short phone; the canvas consumes its own drag, so drawing never scrolls.
     Column(if (scroll) Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier) {
-        com.abrah.nightmare.ui.NameWithInfo(
-            title ?: stringResource(R.string.draw_title), note, Modifier.padding(horizontal = 16.dp),
-            style = if (title != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
+        val sideways = com.abrah.nightmare.ui.shortWindow()
+        val name: @Composable (Modifier) -> Unit = { m ->
+            com.abrah.nightmare.ui.NameWithInfo(
+                title ?: stringResource(R.string.draw_title), note, m,
+                style = if (title != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
+            )
+        }
+        if (!sideways) name(Modifier.padding(horizontal = 16.dp))
+        DrawWindow(
+            photo = photo, existing = layer, onSave = onSave, head = if (sideways) ({ name(Modifier) }) else null,
+            // ⚠ In its own sheet nothing stands over it; in the inpaint window the pills do, with their gap.
+            modifier = if (sideways && title != null) Modifier.padding(top = 8.dp) else Modifier,
         )
-        DrawWindow(photo = photo, existing = layer, onSave = onSave)
     }
 }
 

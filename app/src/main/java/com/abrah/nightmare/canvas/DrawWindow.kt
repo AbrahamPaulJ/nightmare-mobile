@@ -231,8 +231,9 @@ internal fun DrawWindow(
     photo: ImageBitmap,
     existing: Bitmap?,
     onSave: (Bitmap?) -> Unit,
-    /** ⭐ A heading, for the sheet the image node opens; the inpaint window's tab already names it. */
-    title: String? = null,
+    /** ⭐ Its name, sideways the first thing beside the picture as in Edit face: over the picture it pushed that off the sheet's edge. */
+    head: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
     /** ⚠ For a golden: strokes already made, so the picture shows them. */
     initialStrokes: List<DrawStroke> = emptyList(),
 ) {
@@ -290,10 +291,9 @@ internal fun DrawWindow(
 
     SideBySide(
         10.dp,
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = if (com.abrah.nightmare.ui.shortWindow()) 8.dp else 0.dp),
-        chrome = if (title == null) 136.dp else 80.dp,
+        modifier.fillMaxWidth().padding(horizontal = 16.dp),
     ) {
-        title?.let { Text(it, style = MaterialTheme.typography.titleLarge) }
+        head?.invoke()
         // ⭐ The mask window's row: the tools as icon chips, then undo, redo and clear as small icon buttons. The
         // words survive as content descriptions.
         androidx.compose.foundation.layout.FlowRow(
