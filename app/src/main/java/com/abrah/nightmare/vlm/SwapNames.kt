@@ -212,6 +212,9 @@ class SwapNames private constructor(private val rows: List<Row>, /** Each word s
         return keep.map { rows[it] }
     }
 
+    /** ⚠ [load] refused the file: the swap ends with one sentence, whatever was wrong in it. */
+    class Unreadable(why: Exception) : java.io.IOException("the list of characters could not be read", why)
+
     companion object {
         private val NAME = Regex("^(.+?)(?:_\\((.+)\\))?$")
         private val IN_BRACKETS = Regex("_\\((.+)\\)$")
@@ -345,8 +348,14 @@ class SwapNames private constructor(private val rows: List<Row>, /** Each word s
         fun here(ctx: android.content.Context): Boolean = runCatching { ctx.assets.open(ASSET).close() }.isSuccess
 
         /** ⚠ Read for one use and let go, again for the next: the models need the memory ([SwapPrompt.write]). */
-        fun load(ctx: android.content.Context): SwapNames =
-            java.util.zip.GZIPInputStream(ctx.assets.open(ASSET), 1 shl 16).use { read(it.readBytes()) }
+        fun load(ctx: android.content.Context): SwapNames = try {
+            java.util.zip.GZIPInputStream(stub?.inputStream() ?: ctx.assets.open(ASSET), 1 shl 16).use { read(it.readBytes()) }
+        } catch (e: Exception) {
+            throw Unreadable(e)
+        }
+
+        /** Tests only: the file in place of the build's own. */
+        internal var stub: ByteArray? = null
 
         private fun String.words() = split(' ', '\t', '\n', '\r').filter { it.isNotEmpty() }
 
