@@ -75,7 +75,6 @@ class IconHintShotsTest {
                 busy = false, image = null, onGesture = {}, onRun = {}, onBack = {}, backendUp = true, flowName = "Text to video",
             )
         }
-        // ⚠ Not Save: at 320dp it leaves the row ([topRowFit]).
         hold(R.string.nav_results, "hint-top-bar")
     }
 

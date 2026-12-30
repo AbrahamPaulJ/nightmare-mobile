@@ -97,18 +97,20 @@ class NarrowPhoneTest {
     @Test @Config(qualifiers = "w320dp-h690dp-xhdpi")
     fun a320dpPhoneDrawsEveryControl() = assertDrawn()
 
-    /** ⭐ What a narrowing row gives up, in order: the view button's icon, the icons' own air, the logo, Save. */
+    /** ⭐ What a narrowing row gives up, in order: the view button's icon, the icons' own air, the logo, the view button's name. Never Save. */
     @Test
     fun theOrderThingsLeaveTheRow() {
-        assertEquals(TopRowFit(viewIcon = true, logo = true, save = true), topRowFit(72.dp))
-        assertEquals(TopRowFit(viewIcon = false, logo = true, save = true), topRowFit(71.dp))
-        assertEquals(TopRowFit(viewIcon = false, logo = true, save = true, iconWidth = 37.dp), topRowFit(49.dp))
-        assertEquals(TopRowFit(viewIcon = false, logo = false, save = true, iconWidth = 37.dp), topRowFit(43.dp))
-        assertEquals(TopRowFit(viewIcon = false, logo = false, save = false, iconWidth = 37.dp), topRowFit(11.dp))
-        // ⭐ A word that would be cut takes the logo's place, then Save's; one that nothing helps leaves Save there.
-        assertEquals(TopRowFit(viewIcon = false, logo = false, save = true, iconWidth = 37.dp), topRowFit(49.dp, word = 90.dp))
-        assertEquals(TopRowFit(viewIcon = false, logo = false, save = false, iconWidth = 37.dp), topRowFit(49.dp, word = 120.dp))
-        assertEquals(TopRowFit(viewIcon = false, logo = false, save = true, iconWidth = 37.dp), topRowFit(49.dp, word = 200.dp))
+        val all = TopRowFit(viewIcon = true, viewName = true, logo = true)
+        val tight = TopRowFit(viewIcon = false, viewName = true, logo = true, iconWidth = 37.dp)
+        val iconOnly = TopRowFit(viewIcon = true, viewName = false, logo = false, iconWidth = 37.dp)
+        assertEquals(all, topRowFit(72.dp))
+        assertEquals(all.copy(viewIcon = false), topRowFit(71.dp))
+        assertEquals(tight, topRowFit(49.dp))
+        assertEquals(tight.copy(logo = false), topRowFit(43.dp))
+        assertEquals(iconOnly, topRowFit(11.dp))
+        // ⭐ A word that would be cut takes the logo's place, then the view button's name.
+        assertEquals(tight.copy(logo = false), topRowFit(49.dp, word = 90.dp))
+        assertEquals(iconOnly, topRowFit(49.dp, word = 120.dp))
     }
 
     /** ⭐ The longest names, a long model and his phone's width. */

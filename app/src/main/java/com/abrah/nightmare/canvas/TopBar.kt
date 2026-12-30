@@ -79,22 +79,22 @@ private val VIEW_ICON = 22.dp
 /** ⚠ Everything of the view button but its icon and its name: the edge 3 + 3, the name's sides 8 + 0, the arrows 6 + 18 + 6. */
 private val VIEW_AROUND = 44.dp
 
-/** ⭐ What the top row shows beside the menu, the view button, the model and Results. */
-internal data class TopRowFit(val viewIcon: Boolean, val logo: Boolean, val save: Boolean, val iconWidth: Dp = ICON_WIDTH)
+/** ⭐ What the top row shows beside the menu, the view button, the model, Save and Results, which always stay. */
+internal data class TopRowFit(val viewIcon: Boolean, val viewName: Boolean, val logo: Boolean, val iconWidth: Dp = ICON_WIDTH)
 
 /**
- * ⭐ What stays when the row is narrow, in the order things leave it: the view button's icon (its name stays), the space between the icons, the logo, then Save (the
- * sidebar has it). [spare] is what the model would get with all of them. ⚠ Never the model: it is nowhere else on the page.
+ * ⭐ What stays when the row is narrow, in the order things leave it: the view button's icon (its name stays), the space between the icons, the logo, then the
+ * view button's name (its icon is back; a screen reader still says the name). [spare] is what the model would get with all of them.
+ * ⚠ Never the model: it is nowhere else on the page. ⚠ Never Save: a person looks for a button where it was.
  */
 internal fun topRowFit(spare: Dp, icons: Int = 2, /** What the name's longest word takes: "MOSS-Image" was "MOSS-I…" beside a logo. */ word: Dp = 0.dp): TopRowFit {
-    if (spare >= MODEL_ROOM) return TopRowFit(viewIcon = true, logo = true, save = true)
+    if (spare >= MODEL_ROOM) return TopRowFit(viewIcon = true, viewName = true, logo = true)
     val bare = spare + VIEW_ICON
-    if (bare >= MODEL_ROOM) return TopRowFit(viewIcon = false, logo = true, save = true)
+    if (bare >= MODEL_ROOM) return TopRowFit(viewIcon = false, viewName = true, logo = true)
     val tight = bare + (ICON_WIDTH - ICON_WIDTH_TIGHT) * icons
-    val bareLogo = tight + LOGO_ROOM
-    // ⚠ Save goes for a word only where that helps: a name too long for the whole row is cut anyway.
-    val save = bareLogo >= maxOf(MODEL_ROOM, word) || bareLogo >= MODEL_ROOM && bareLogo + ICON_WIDTH_TIGHT < word
-    return TopRowFit(viewIcon = false, logo = tight >= maxOf(MODEL_ROOM, word), save = save, iconWidth = ICON_WIDTH_TIGHT)
+    val need = maxOf(MODEL_ROOM, word)
+    val named = tight + LOGO_ROOM >= need
+    return TopRowFit(viewIcon = !named, viewName = named, logo = tight >= need, iconWidth = ICON_WIDTH_TIGHT)
 }
 
 /**
@@ -158,11 +158,11 @@ internal fun TopBar(
         Row(Modifier.fillMaxWidth().height(ROW), verticalAlignment = Alignment.CenterVertically) {
             menu()
             if (fit.logo) com.abrah.nightmare.ui.BrandLogo(LOGO, Modifier.padding(end = LOGO_ROOM - LOGO))
-            ViewSwitch(picked, go, views, icon = fit.viewIcon)
+            ViewSwitch(picked, go, views, icon = fit.viewIcon, named = fit.viewName)
             CurrentModel(modelLabel, onModels, Modifier.weight(1f))
             onZoom?.let { TopIcon(com.abrah.nightmare.ui.FitMoreIcon, stringResource(R.string.zoom_fit), it, fit.iconWidth, MaterialTheme.studio.accentText) }
             // ⚠ The sidebar's own icons and words, so the two ways in look like one thing.
-            if (fit.save) TopIcon(com.abrah.nightmare.ui.SaveIcon, stringResource(R.string.canvas_cd_save_flow), onSave, fit.iconWidth)
+            TopIcon(com.abrah.nightmare.ui.SaveIcon, stringResource(R.string.canvas_cd_save_flow), onSave, fit.iconWidth)
             TopIcon(com.abrah.nightmare.ui.ResultsIcon, stringResource(R.string.nav_results), onResults, fit.iconWidth)
         }
     }
@@ -223,6 +223,7 @@ private fun ViewSwitch(
     views: List<com.abrah.nightmare.MainView>,
     /** ⚠ False on a narrow phone: the name says which view it is, and the model needs the room more ([TopBar]). */
     icon: Boolean = true,
+    named: Boolean = true,
 ) {
     var menu by remember { mutableStateOf(false) }
     // ⭐ A pill like every other filled button with the Material 3 style on.
@@ -267,9 +268,9 @@ private fun ViewSwitch(
                     ) {
                         if (icon) {
                             Icon(picture, contentDescription = null, tint = on, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(if (named) 6.dp else 2.dp))
                         }
-                        Text(
+                        if (named) Text(
                             stringResource(label), style = MaterialTheme.typography.labelLarge, color = on, maxLines = 1,
                             modifier = if (v == selected) Modifier else Modifier.clearAndSetSemantics { },
                         )
