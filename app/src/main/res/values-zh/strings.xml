@@ -1066,7 +1066,7 @@
     <string name="flow_swap_i2i_name">图生图：LoRA、ControlNet、IP-Adapter</string>
     <string name="flow_swap_i2i_about">用 Swap 模型重新演绎照片，并支持相同的三项功能。除非提供其他图片，否则 ControlNet 会读取照片本身。</string>
     <string name="flow_flux_edit_name">图像编辑</string>
-    <string name="flow_flux_edit_about">用文字说明照片要改哪里：“改成冬天”“去掉那辆车”。需要骁龙 8 Gen 3 或更新芯片；8 Gen 2 上仅限 Fibo 2.0 Edit。</string>
+    <string name="flow_flux_edit_about">用文字说明照片要改哪里：“改成冬天”“去掉那辆车”。需要骁龙 8 Gen 3 或更新芯片；8 Gen 2 上仅限 Fibo 2.0 Edit 和 Ideogram 4.6；8s Gen 3 和 8s Gen 4 上仅限 Ideogram 4.6。</string>
     <string name="flow_remove_bg_name">移除背景</string>
     <string name="flow_remove_bg_about">把照片的背景变为透明，保存为 PNG。头发和柔和的边缘依然柔和。任何手机都能用，8 Elite 上只需几秒。</string>
     <string name="flow_snapref_name">一张图定角色</string>

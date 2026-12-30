@@ -314,7 +314,7 @@ class DitRouteTest {
     @Test
     fun flux3AndFiboInt8IsAPickAndAutosWhereMeasured() {
         val keys = mapOf("flux3_klein" to BackendProcess.FLUX3_FUSED_KEY, "fibo2_edit_turbo" to BackendProcess.FIBO2_FUSED_KEY, "fibo2_dev" to BackendProcess.FIBO2_FUSED_KEY)
-        assertEquals(DitRoute.INT8_PICKS - "minimax_h3_image", keys.keys)
+        assertEquals(DitRoute.INT8_PICKS - "minimax_h3_image" - "ideogram_46_dev", keys.keys)
         for ((id, key) in keys) for ((arch, soc) in listOf(75 to "SM8650", 79 to "SM8750", 81 to "SM8850")) {
             val m = ModelCatalog.byId(id)!!
             val c = s25.copy(arch = arch, soc = soc)

@@ -809,6 +809,10 @@ data class ModelSpec(
     fun ideogram46ClosedOn(caps: DeviceProbe.Caps): Boolean =
         family == Family.IDEOGRAM46 && !isCustom && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && !ideogram46OnSChip(caps) && !v73ExperimentalOn(caps)
 
+    /** ⭐ A v73 chip that takes this model by name, whatever its RAM: Krea 2 and Fibo on the 8 Gen 2, Ideogram 4.6 there and on the 8s Gen 3 and 8s Gen 4 ([com.abrah.nightmare.canvas.Recipe.v73Models]). */
+    fun namedOnV73(caps: DeviceProbe.Caps): Boolean =
+        builds.any { it.gen2RunsOn(caps) } || ideogram46OnSChip(caps) || (family == Family.IDEOGRAM46 && v73ExperimentalOn(caps))
+
     /** ⭐ ...and there it makes pictures from a prompt alone: nothing that reads a picture was measured, and the small decoder would read it too. */
     fun textOnlyOn(caps: DeviceProbe.Caps): Boolean = qwenOnSChip(caps)
 

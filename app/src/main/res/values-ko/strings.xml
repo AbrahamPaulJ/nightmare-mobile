@@ -1065,7 +1065,7 @@
     <string name="flow_swap_i2i_name">이미지 투 이미지: LoRA, ControlNet, IP-Adapter</string>
     <string name="flow_swap_i2i_about">Swap 모델이 사진을 다시 상상하며, 같은 세 가지를 씁니다. ControlNet은 다른 그림을 주지 않으면 사진 자체를 읽습니다.</string>
     <string name="flow_flux_edit_name">이미지 편집</string>
-    <string name="flow_flux_edit_about">사진에서 바꿀 점을 글로 적으세요: “겨울로 바꿔 줘”, “자동차를 지워 줘”. Snapdragon 8 Gen 3 이상에서 쓸 수 있습니다. 8 Gen 2에서는 Fibo 2.0 Edit만 됩니다.</string>
+    <string name="flow_flux_edit_about">사진에서 바꿀 점을 글로 적으세요: “겨울로 바꿔 줘”, “자동차를 지워 줘”. Snapdragon 8 Gen 3 이상에서 쓸 수 있습니다. 8 Gen 2에서는 Fibo 2.0 Edit와 Ideogram 4.6만, 8s Gen 3과 8s Gen 4에서는 Ideogram 4.6만 됩니다.</string>
     <string name="flow_remove_bg_name">배경 제거</string>
     <string name="flow_remove_bg_about">사진의 배경을 투명하게 만들어 PNG로 저장합니다. 머리카락과 부드러운 가장자리는 부드럽게 남습니다. 어떤 폰에서도 되고, 8 Elite에서는 몇 초면 됩니다.</string>
     <string name="flow_snapref_name">그림 한 장으로 인물 만들기</string>

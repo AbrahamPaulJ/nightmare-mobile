@@ -27,6 +27,7 @@ import org.robolectric.RobolectricTestRunner
 class Gen2KreaFiboTest {
     private val krea = ModelCatalog.byId("krea2_turbo")!!
     private val fibo = ModelCatalog.byId("fibo2_edit_turbo")!!
+    private val ideogram46 = ModelCatalog.byId("ideogram_46_dev")!!
     private val klein = ModelCatalog.byId("flux2_klein_4b")!!
     private val edit = RECIPES.first { it.id == "flux_edit" }
 
@@ -138,13 +139,14 @@ class Gen2KreaFiboTest {
         }
     }
 
-    /** ⭐ Image edit there is Fibo's: its own Use offers it, Klein's does not, and the flow opens on Fibo whatever is selected. */
+    /** ⭐ Image edit there is Fibo's and Ideogram 4.6's: their own Use offers it, Klein's does not, and the flow opens on Fibo with neither selected nor installed. */
     @Test
-    fun imageEditOpensThereForFiboAlone() {
+    fun imageEditOpensThereForTheModelsItNames() {
         DeviceProbe.measuredForTest(gen2)
         assertTrue(edit.runsOnDevice(gen2))
         assertEquals(GEN2_LABEL, flowChipLabel(edit, gen2))
         assertTrue(edit.opensWith(fibo, gen2))
+        assertTrue(edit.opensWith(ideogram46, gen2))
         assertFalse(edit.opensWith(klein, gen2))
         assertFalse("Krea does not edit", edit.opensWith(krea, gen2))
         assertTrue("control: Klein on an 8 Gen 3", edit.opensWith(klein, caps("SM8650", 75)))
@@ -153,7 +155,22 @@ class Gen2KreaFiboTest {
         assertEquals(fibo.id, node.params["model"])
         assertEquals("1024", node.params["width"])
         assertEquals("Klein is not said to edit there", R.string.rec_what_quick, Recommended.whatOf(Recommended.Pick(Recommended.Role.EDIT, klein), gen2))
-        for (c in otherV73 + caps("SM8550", gb = 7)) assertFalse(c.soc, edit.runsOnDevice(c))
+        for (c in otherV73.filter { !it.sChip } + caps("SM8550", gb = 7)) assertFalse(c.soc, edit.runsOnDevice(c))
+        // ⭐ The 8s Gen 3 and 8s Gen 4: Ideogram 4.6 alone, and the flow starts with it; with 8 GB the RAM is the reason.
+        for (c in listOf(caps("SM8635", vtcm = 4), caps("SM8735"))) {
+            DeviceProbe.measuredForTest(c)
+            assertTrue(c.soc, edit.runsOnDevice(c))
+            assertTrue(c.soc, edit.opensWith(ideogram46, c))
+            for (m in listOf(fibo, klein)) assertFalse("${m.id} on ${c.soc}", edit.opensWith(m, c))
+            val start = edit.build().graph.nodes.single { it.id == "edit" }
+            assertEquals(c.soc, SdSampler.IDEOGRAM46.name, start.type)
+            assertEquals(c.soc, ideogram46.id, start.params["model"])
+            assertEquals(c.soc, "768", start.params["width"])
+            val small = c.copy(ramBytes = 7L shl 30)
+            assertFalse(c.soc, edit.runsOnDevice(small))
+            assertEquals(c.soc, R.string.needs_ram_gb, com.abrah.nightmare.canvas.flowRefusal(edit, small, "8s").res)
+        }
+        DeviceProbe.measuredForTest(gen2)
         for (id in listOf("txt2img", "img2img")) assertTrue(id, RECIPES.first { it.id == id }.opensWith(krea, gen2))
     }
 

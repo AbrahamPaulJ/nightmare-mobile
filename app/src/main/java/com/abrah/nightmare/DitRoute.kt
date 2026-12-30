@@ -109,7 +109,7 @@ object DitRoute {
      * it ran before; three prompts, letters and skin at full size. INT8 with the fused blocks against how it ran before: 2048x3072 198 s / 407, an edit at 1536² 208 / 367, one
      * pair each with the order swapped between them, 23 to 29 °C; the edit wrote the new words right in both. ⚠ On v75 and v81 a pick only, on separate ops ([BackendProcess.h3FusedEnv]): never run.
      * Ideogram 4.6 (3 steps), 2026-12-31, 768², 36 to 40 °C, on separate ops: text to image 24.0 and 26.1 s against 29.5 in fp16, an edit 31.9 against 41.9 (started warmer); the
-     * words on the sign right in all. On v75 at 2.75 GiB and v73 at 2.0 it is the S25 held to them, one text picture each and an edit on v73, clean; no real one yet. v81 a pick.
+     * words on the sign right in all. On v75 at 2.75 GiB and v73 at 2.0 it is the S25 held to them, one text picture each and an edit on v73, clean; no real one yet, and v73 in fp16 never run. v81 a pick.
      * ⚠ With the fused blocks: an engine without `dit/285` and `dit/286` runs them on separate ops, unmeasured. ⚠ Not Fibo 2.0 Dev: never run.
      */
     private val INT8_PICK_AUTO: Map<String, Set<Int>> = mapOf("flux3_klein" to setOf(79), "fibo2_edit_turbo" to setOf(79), "minimax_h3_image" to setOf(79), "ideogram_46_dev" to setOf(73, 75, 79))

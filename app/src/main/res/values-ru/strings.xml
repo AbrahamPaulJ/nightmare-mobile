@@ -1084,7 +1084,7 @@
     <string name="flow_swap_i2i_name">Изображение в изображение: LoRA, ControlNet, IP-Adapter</string>
     <string name="flow_swap_i2i_about">Фотография перерисовывается моделью Swap с теми же тремя возможностями. ControlNet читает саму фотографию, если не дать ему другое изображение.</string>
     <string name="flow_flux_edit_name">Редактирование изображения</string>
-    <string name="flow_flux_edit_about">Напишите, что изменить на фотографии: «сделай зиму», «убери машину». Snapdragon 8 Gen 3 или новее; на 8 Gen 2 только Fibo 2.0 Edit.</string>
+    <string name="flow_flux_edit_about">Напишите, что изменить на фотографии: «сделай зиму», «убери машину». Snapdragon 8 Gen 3 или новее; на 8 Gen 2 только Fibo 2.0 Edit и Ideogram 4.6, на 8s Gen 3 и 8s Gen 4 только Ideogram 4.6.</string>
     <string name="flow_remove_bg_name">Удалить фон</string>
     <string name="flow_remove_bg_about">Фотография с прозрачным фоном, сохраняется как PNG. Волосы и мягкие края остаются мягкими. Работает на любом телефоне, на 8 Elite за несколько секунд.</string>
     <string name="flow_snapref_name">Персонаж по одной картинке</string>
