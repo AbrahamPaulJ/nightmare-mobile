@@ -834,14 +834,49 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun setDeviceInfoVisible(on: Boolean) {
         showDeviceInfo = on
-        if (on && DeviceProbe.measured == null) {
-            viewModelScope.launch {
-                DeviceProbe.measure(getApplication())
-                // ⚠ The MODEL LIST depends on this: which tier each row offers,
-                // and whether it offers one at all. A measurement that arrived
-                // without refreshing would leave the picker showing the guess.
-                refreshModels()
+        if (on && DeviceProbe.measured == null) measureChip()
+    }
+
+    private val CHIP_CHECK_ID = "\u0000chip"
+
+    /** ⭐ The download [measureChip] needs, for its banner on Models and on the Device page. Null when none runs. */
+    val chipCheck: ModelInstaller.Progress? get() = if (installing == CHIP_CHECK_ID) installProgress else null
+
+    /** ⚠ Another download was running when the chip was to be measured: its end asks again. */
+    private var measureWaits = false
+
+    /**
+     * ⭐ Measures the NPU and reads the model list again: which build each row offers, and whether it offers one at all, hang on it.
+     *
+     * ⚠⚠ The measuring runs on the NPU runtime, 36 MB, or 204 MB on a chip no table knows. Where it is not here yet it comes down as
+     * a DOWNLOAD, with its bar and Cancel: it came without a word. Cancelled or failed, the chip stays as it was read, and the next
+     * opening asks again.
+     */
+    private fun measureChip() {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val need = withContext(kotlinx.coroutines.Dispatchers.IO) { if (DeviceProbe.canMeasure(ctx)) BackendProcess.runtimeMissing(ctx) else -1L }
+            if (need < 0L) return@launch
+            if (need > 0L) {
+                if (installing == CHIP_CHECK_ID) return@launch
+                if (installing != null) { measureWaits = true; return@launch }
+                cancelInstall = false
+                installProgress = ModelInstaller.Progress("starting", 0, need)
+                installing = CHIP_CHECK_ID
+                val here = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        BackendProcess.prepareRuntime(ctx, { cancelInstall }) { p ->
+                            viewModelScope.launch { if (installing == CHIP_CHECK_ID) tickProgress(p) }
+                        }
+                    }.onFailure { android.util.Log.w("Harness", "the chip's check could not fetch the NPU runtime", it) }.isSuccess
+                }
+                DownloadNotice.clear(ctx)
+                installing = null
+                installProgress = null
+                if (!here) return@launch
             }
+            DeviceProbe.measure(ctx)
+            refreshModels()
         }
     }
 
@@ -1866,15 +1901,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // [setDeviceInfoVisible] still holds (it unpacks the QNN
             // libraries), which is why this is not at app start and not for a
             // chip the tables already know.
-            if (DeviceProbe.needsMeasuring()) {
-                viewModelScope.launch {
-                    DeviceProbe.measure(getApplication())
-                    // ⚠ The rows are computed from the caps, so a measurement
-                    // that arrived without this would leave the picker showing
-                    // the guess it was taken to replace.
-                    refreshModels()
-                }
-            }
+            if (DeviceProbe.needsMeasuring()) measureChip()
         }
     }
 
@@ -1988,6 +2015,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 RunWakeLock.end()
                 // ⚠ Not beside a render: it would bring a second QNN up in this process. The next start asks then.
                 if (videoProbeWaits && !renderingNow) probeVideoSupport()
+                if (measureWaits && installingState == null) {
+                    measureWaits = false
+                    if (showDeviceInfo || showModels && DeviceProbe.needsMeasuring()) measureChip()
+                }
             }
             if (was != v) markQueue()
         }
@@ -2214,6 +2245,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun downloadLabel(id: String): String = when (id) {
         VIDEO_INSTALL_ID -> "Video models"
         MOVE_ID -> text(R.string.models_moving)
+        CHIP_CHECK_ID -> text(R.string.chip_checking)
         MissingModel.Engine.installId -> com.abrah.nightmare.DitEngine.LABEL
         SEGMENTER_INSTALL_ID -> com.abrah.nightmare.segment.Segmenter.LABEL
         else -> loraLabels[id] ?: ModelCatalog.byId(id)?.label ?: UpscalerCatalog.byId(id)?.label ?: toolLabel(id) ?: id

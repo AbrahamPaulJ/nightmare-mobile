@@ -885,7 +885,7 @@ fun HarnessScreen(
         // question it answers ("why did that fail on my phone") is asked while
         // looking at the thing that failed.
         if (vm.showDeviceInfo) {
-            DeviceSheet(vm.deviceCaps, onDismiss = { vm.setDeviceInfoVisible(false) })
+            DeviceSheet(vm.deviceCaps, onDismiss = { vm.setDeviceInfoVisible(false) }, chipCheck = vm.chipCheck, onCancel = vm::cancelModelInstall)
         }
         // ⭐ The sweep builder. ⚠ A dialog over the canvas for the same reason
         // the device sheet is one: it is answering a question about the graph
@@ -1009,6 +1009,7 @@ fun HarnessScreen(
                         onUseVideo = vm::askUseVideo,
                         importing = vm.importing,
                         importProgress = vm.importProgress,
+                        chipCheck = vm.chipCheck,
                         importOpen = vm.importOpen,
                         onCloseImport = { vm.importOpen = false },
                         onFindCheckpoint = vm::openCheckpointBrowser,

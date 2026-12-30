@@ -378,6 +378,8 @@ fun ModelsScreen(
      */
     importing: String? = null,
     importProgress: ModelInstaller.Progress? = null,
+    /** ⭐ The download the chip's measuring needs ([com.abrah.nightmare.HarnessViewModel.chipCheck]), or null. */
+    chipCheck: ModelInstaller.Progress? = null,
     /**
      * ⭐⭐ The second KIND of model — see `Upscalers.kt`. Empty renders no tab
      * at all, which is what a preview and a golden with no catalogue want.
@@ -607,45 +609,10 @@ fun ModelsScreen(
         }
         // ⭐ "Something is happening", for the one case with no row to say so.
         if (importing != null) {
-            Card(
-                Modifier.fillMaxWidth().padding(top = 8.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                ),
-            ) {
-                Column(Modifier.padding(12.dp)) {
-                    // ⭐ A download row's own Cancel: an import has no row until it ends, and the wrong 6 GB file ran to its end.
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            stringResource(R.string.importing_model, importing),
-                            Modifier.weight(1f).padding(end = 12.dp),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        StudioOutlinedButton(onClick = onCancel, contentPadding = CardButton) { Text(stringResource(R.string.cancel)) }
-                    }
-                    Text(
-                        // ⚠ The PHASE, not a percentage: a zip's uncompressed
-                        // size is unknown until it is read, so there is no
-                        // honest percentage to show during the unpack.
-                        importProgress?.let { com.abrah.nightmare.phaseText(androidx.compose.ui.platform.LocalContext.current, it.phase) } ?: stringResource(R.string.importing_working),
-                        style = NoteTextStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    // ⚠ Indeterminate whenever the total is unknown, which is
-                    // most of an import. A bar parked at 100% through a minute
-                    // of unpacking reads as a hang.
-                    val p = importProgress
-                    if (p != null && p.total > 0) {
-                        StudioLinearProgress(
-                            { p.fraction },
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        )
-                    } else {
-                        StudioLinearProgress(null, Modifier.fillMaxWidth().padding(top = 8.dp))
-                    }
-                }
-            }
+            WorkBanner(stringResource(R.string.importing_model, importing), importProgress, onCancel, Modifier.padding(top = 8.dp))
         }
+        // ⭐ An unknown chip is measured when this page opens, and that may have to download the NPU runtime first.
+        if (chipCheck != null) WorkBanner(stringResource(R.string.chip_checking), chipCheck, onCancel, Modifier.padding(top = 8.dp), sizes = true)
         // ⭐⭐⭐ **The Models BROWSER** — the user's concept art, 2026-10-05
         // ([ModelBrowser.kt]). Capability chips replaced the swipeable family
         // tabs, which competed with the sheet's own swipes; a search box and a
@@ -2021,5 +1988,37 @@ internal fun mrjFilter(
         MrjSort.NAME -> kept.sortedWith(byName)
         MrjSort.KIND -> kept.sortedWith(compareBy<com.abrah.nightmare.HarnessViewModel.MrjRow> { mrjKindOrder(mrjKindKey(it.entry)) }.then(byName))
         MrjSort.SIZE -> kept.sortedWith(compareBy<com.abrah.nightmare.HarnessViewModel.MrjRow> { it.entry.bytes }.then(byName))
+    }
+}
+
+/**
+ * ⭐ Work with no row of its own to show it: an import, and the download the chip's measuring needs. [sizes]: how much of how much, for
+ * work that knows it.
+ */
+@Composable
+internal fun WorkBanner(title: String, progress: ModelInstaller.Progress?, onCancel: () -> Unit, modifier: Modifier = Modifier, sizes: Boolean = false) {
+    Card(
+        modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            // ⭐ A download row's own Cancel: an import has no row until it ends, and the wrong 6 GB file ran to its end.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.titleSmall)
+                StudioOutlinedButton(onClick = onCancel, contentPadding = CardButton) { Text(stringResource(R.string.cancel)) }
+            }
+            // ⚠ The PHASE, not a percentage: a zip's uncompressed size is unknown until it is read, so there is no honest
+            // percentage to show during the unpack.
+            val phase = progress?.let { com.abrah.nightmare.phaseText(androidx.compose.ui.platform.LocalContext.current, it.phase) } ?: stringResource(R.string.importing_working)
+            val sized = progress != null && progress.total > 0
+            Text(
+                if (sizes && sized) sizeOfTotal(progress!!.done, progress.total) + " · " + phase else phase,
+                style = NoteTextStyle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            // ⚠ Indeterminate whenever the total is unknown, which is most of an import. A bar parked at 100% through a minute of
+            // unpacking reads as a hang.
+            StudioLinearProgress(if (sized) ({ progress!!.fraction }) else null, Modifier.fillMaxWidth().padding(top = 8.dp))
+        }
     }
 }

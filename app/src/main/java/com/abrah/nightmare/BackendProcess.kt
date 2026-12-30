@@ -631,8 +631,11 @@ object BackendProcess {
     private val QNN_ARCH_FILE = Regex("""libQnnHtpV\d{2}(Skel|Stub)?\.so(\.part)?""")
 
     /** ⭐ Whether [prepareRuntime] has nothing left to download on this phone. */
-    fun runtimeHere(context: Context): Boolean =
-        QnnPack.missingBytes(runtimeDir(context), DeviceProbe.runtimeLibs(QnnPack.FILES.keys.toList())) == 0L
+    fun runtimeHere(context: Context): Boolean = runtimeMissing(context) == 0L
+
+    /** The bytes [prepareRuntime] would download on this phone. */
+    fun runtimeMissing(context: Context): Long =
+        QnnPack.missingBytes(runtimeDir(context), DeviceProbe.runtimeLibs(QnnPack.FILES.keys.toList()))
 
     @Synchronized
     fun prepareRuntime(

@@ -32,7 +32,13 @@ import com.abrah.nightmare.R
  * phone works.
  */
 @Composable
-fun DeviceSheet(caps: DeviceProbe.Caps, onDismiss: () -> Unit) {
+fun DeviceSheet(
+    caps: DeviceProbe.Caps,
+    onDismiss: () -> Unit,
+    /** ⭐ The download the measuring needs, or null ([com.abrah.nightmare.HarnessViewModel.chipCheck]). */
+    chipCheck: com.abrah.nightmare.ModelInstaller.Progress? = null,
+    onCancel: () -> Unit = {},
+) {
     StudioDialog(
         ownScroll = true,
         onDismissRequest = onDismiss,
@@ -40,6 +46,7 @@ fun DeviceSheet(caps: DeviceProbe.Caps, onDismiss: () -> Unit) {
         text = {
             // ⚠ Scrolls: an AlertDialog does not scroll its own text slot (as [BatchSheet]).
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(androidx.compose.ui.unit.Dp(2f))) {
+                if (chipCheck != null) WorkBanner(stringResource(R.string.chip_checking), chipCheck, onCancel, sizes = true)
                 Field(stringResource(R.string.device_chip), caps.soc.ifBlank { stringResource(R.string.device_unknown) })
                 Field(stringResource(R.string.device_htp_arch), stringResource(R.string.device_arch_value, caps.arch))
                 Field(stringResource(R.string.device_vtcm), stringResource(R.string.device_mb, caps.vtcmMb))
