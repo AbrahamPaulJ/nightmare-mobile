@@ -64,6 +64,7 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 internal fun DetectSettingsRow(
+    nodeId: String,
     params: Map<String, String>,
     /** The node's last picture ([NodeInspectorBody]'s preview); null before its first render. */
     picture: ImageBitmap?,
@@ -73,9 +74,9 @@ internal fun DetectSettingsRow(
     /** The size this node redraws a part at: one that is large already is left alone ([Detailer.redrawn]). */
     patch: Pair<Int, Int>?,
 ) {
-    var open by rememberSaveable { mutableStateOf<Int?>(null) }
+    val tap = rememberOnPage(nodeId, "tap detect") { WindowTap() }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = androidx.compose.ui.semantics.Role.Button) { open = 0 },
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = androidx.compose.ui.semantics.Role.Button) { tap.open() },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         com.abrah.nightmare.ui.NameWithInfo(
@@ -83,6 +84,21 @@ internal fun DetectSettingsRow(
         )
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
     }
+    OnPage(nodeId, "detect") { now -> DetectWindow(now?.params ?: params, picture, onSetParam, onSetParams, patch, tap) }
+}
+
+/** ⭐ The window itself, kept by the page ([OnPage]). */
+@Composable
+private fun DetectWindow(
+    params: Map<String, String>,
+    picture: ImageBitmap?,
+    onSetParam: (String, String) -> Unit,
+    onSetParams: (Map<String, String>) -> Unit,
+    patch: Pair<Int, Int>?,
+    tap: WindowTap,
+) {
+    var open by rememberSaveable { mutableStateOf<Int?>(null) }
+    androidx.compose.runtime.SideEffect { tap.open = { open = 0 } }
     val tab = open ?: return
     val parts = listOf(PartDetector.Part.FACE, PartDetector.Part.HAND)
     val labels = listOf(stringResource(R.string.detect_tab_faces), stringResource(R.string.detect_tab_hands))

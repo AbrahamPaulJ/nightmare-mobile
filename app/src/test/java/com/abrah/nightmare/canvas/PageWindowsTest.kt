@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -22,7 +23,10 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -61,6 +65,7 @@ import java.io.File
  *
  * ⚠ The test plays Android's part ([android]): a focused field in a window brings the keyboard, which the PAGE's window is told of too, and
  * without such a field it goes. A page that answers the keyboard by closing the window, and opens it again without one, never comes to rest.
+ * Turned sideways and back it stays too, with the letter typed in it: the page is then built of other rows ([PageWindows]).
  * On 1.6.494b's page most of these closed. ⚠ The endless one was NOT seen there, also not from a page being typed in: no line proves it is gone.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -132,8 +137,10 @@ class PageWindowsTest {
             .copy(previews = mapOf("output" to ("p" to 1f)), rendered = mapOf("output" to "p"))
     }
 
-    private fun show() {
-        rule.setContent {
+    private fun show(set: (@androidx.compose.runtime.Composable () -> Unit) -> Unit = { rule.setContent(it) }) {
+        set {
+            val now = com.abrah.nightmare.ui.shortWindow()
+            androidx.compose.runtime.SideEffect { short = now }
             NightmareTheme(darkTheme = true) {
                 Box(Modifier.fillMaxSize()) {
                     key(page) {
@@ -226,14 +233,36 @@ class PageWindowsTest {
         )
     }
 
+    /** The page's own view of the phone, so that a turn it did not see is no proof. */
+    private var short = false
+
+    /** ⭐ The phone turned, as `configChanges` has it: the same screen, and every window is told. */
+    private fun turn(sideways: Boolean) {
+        turnPhone(rule.activity, sideways)
+        rule.waitForIdle()
+        check(short == sideways) { "the page was not turned" }
+        checkTurned(rule.activity, sideways)
+    }
+
+    /** There and back; [left]: what is still there. */
+    private fun turned(left: () -> Boolean): String? {
+        for (sideways in listOf(true, false)) {
+            turn(sideways)
+            if (android() == ROUNDS) return "no end, turned"
+            if (!left()) return if (sideways) "lost as the phone was turned" else "lost as the phone was turned back"
+        }
+        return null
+    }
+
     /** What is wrong with [l], or null. */
-    private fun walk(l: Line): String? {
+    private fun walk(l: Line, turns: Boolean): String? {
         for (t in l.taps) t()
         val open = dialogs()
         if (open == 0) return "did not open"
         if (!l.types) {
             android().let { if (it == ROUNDS) return "no end" }
-            return "closed".takeIf { dialogs() != open }
+            if (dialogs() != open) return "closed"
+            return if (turns) turned { dialogs() == open } else null
         }
         val last = { fields.fetchSemanticsNodes().lastIndex }
         if (last() < 0) return "has no field"
@@ -249,6 +278,7 @@ class PageWindowsTest {
             keyboard(KEYS)
             if (dialogs() != open || "7" !in typed()) return "closed as the keyboard came, time ${n + 1}"
         }
+        if (turns) turned { dialogs() == open && "7" in typed() }?.let { return it }
         l.then?.let { t ->
             t()
             android().let { if (it == ROUNDS) return "no end with its popup" }
@@ -277,12 +307,86 @@ class PageWindowsTest {
                 rule.onAllNodes(hasSetTextAction())[0].performClick()
                 android()
             }
-            val said = runCatching { walk(l) }.getOrElse { e -> "${e.javaClass.simpleName}: ${e.message.orEmpty().lines().first().take(160)}" }
+            val said = runCatching { walk(l, turns = z == DefaultZoom.TWO60) }.getOrElse { e -> "${e.javaClass.simpleName}: ${e.message.orEmpty().lines().first().take(160)}" }
             println("PageWindows ${z.name} ${l.name}: ${said ?: "stays"}")
+            if (short) turn(false)
             if (said != null) wrong += "${z.name} ${l.name}: $said"
             keyboard(0)
         }
         assertEquals(wrong.joinToString("\n"), 0, wrong.size)
+    }
+
+    private val slider = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.SetProgress) and inWindow
+    private fun move(to: Float) {
+        rule.onAllNodes(slider)[0].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(to) }
+        rule.waitForIdle()
+    }
+    private fun param(node: String, name: String) = state.workflow.graph.byId.getValue(node).params[name]
+    /** From the page, scrolled to. */
+    private fun row(what: SemanticsMatcher) {
+        runCatching { rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0].performScrollToNode(what) }
+        // ⚠ On its words, as a person does: the middle of a narrow row is its (i), which only explains.
+        rule.waitUntil(5_000) { rule.onAllNodes(what).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodes(what)[0].performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.1f, centerY)) }
+        rule.waitForIdle()
+        assertEquals("the window is open", 1, dialogs())
+        covered(true)
+    }
+
+    /** ⭐ Fix faces' settings are written as they move: what was moved shows after the turn, and a slider moved sideways is written too. */
+    @Test
+    fun theDetectionSettingsStay() {
+        zoom = DefaultZoom.TWO60
+        show()
+        rule.runOnIdle { state = state.setParams("generate", mapOf("fix_faces" to "true")) }
+        rule.waitForIdle()
+        row(hasText(text(R.string.detect_settings)) and androidx.compose.ui.test.hasClickAction())
+        val (conf) = com.abrah.nightmare.detail.Detailer.keys(com.abrah.nightmare.detail.PartDetector.Part.FACE)
+        val range = com.abrah.nightmare.detail.Detailer.CONF_RANGE
+        move(range.endInclusive)
+        val high = param("generate", conf)!!.toFloat()
+        turn(true)
+        assertEquals("open, turned", 1, dialogs())
+        val shown = rule.onAllNodes(slider)[0].fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+        assertEquals("what was moved shows", high, shown, 0.02f)
+        move(range.start)
+        org.junit.Assert.assertTrue("moved sideways", param("generate", conf)!!.toFloat() < high)
+        turn(false)
+        assertEquals("open, turned back", 1, dialogs())
+    }
+
+    /** ⭐ The colours land when their window closes: until then what was moved is only in it. */
+    @Test
+    fun theColourSettingsStay() {
+        val was = Prefs.postOpen
+        undo += { Prefs.setPostOpen(rule.activity, was) }
+        Prefs.setPostOpen(rule.activity, true)
+        zoom = DefaultZoom.TWO60
+        show()
+        row(hasText(text(R.string.post_adjust_now)) and androidx.compose.ui.test.hasClickAction())
+        move(1f)
+        for (sideways in listOf(true, false)) { turn(sideways); assertEquals("open, sideways $sideways", 1, dialogs()) }
+        word(R.string.crop_done)()
+        assertEquals(0, dialogs())
+        val moved = param("output", com.abrah.nightmare.MediaOutputNode.BRIGHTNESS)?.toFloatOrNull() ?: 0f
+        org.junit.Assert.assertTrue("moved before the turn: $moved", moved > 0f)
+    }
+
+    /** ⭐ …and a screen drawn anew (another text size, dark mode) has the window again, with what was typed: its knob hands it over a step later. */
+    @Test
+    fun aWindowOutlivesANewScreen() {
+        val tester = androidx.compose.ui.test.junit4.StateRestorationTester(rule)
+        zoom = DefaultZoom.TWO60
+        show(tester::setContent)
+        icon(R.string.enhance_action)()
+        word(R.string.prompts_others)()
+        word(R.string.prompts_new)()
+        fields[0].performTextInput("Hat")
+        val open = dialogs()
+        tester.emulateSavedInstanceStateRestore()
+        rule.waitForIdle()
+        assertEquals(open, dialogs())
+        rule.onNode(hasText("Hat") and hasSetTextAction() and inWindow).assertExists()
     }
 
     private companion object {

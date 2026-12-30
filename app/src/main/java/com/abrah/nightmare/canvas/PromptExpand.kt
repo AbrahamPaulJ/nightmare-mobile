@@ -41,19 +41,21 @@ import com.abrah.nightmare.ui.StudioTextField
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun PromptExpandButton(label: String, text: String, /** Its node and knob, a line each. */ at: String, onDone: (String) -> Unit) {
-    val page = LocalPromptEditor.current
-    // ⚠ Written by its own box as long as that is there: the box keeps its way back to the words from before a roll.
-    if (page != null && page.at == at) androidx.compose.runtime.DisposableEffect(page, at) { onDispose { page.write = null } }
-    if (page != null && page.at == at) androidx.compose.runtime.SideEffect { page.write = onDone }
-    // ⭐ Both saved: turning the phone restarts the screen, and the text typed here is nowhere else until Done.
-    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val (node, name) = at.split("\n", limit = 2)
+    val tap = rememberOnPage(node, "tap expand $name") { WindowTap() }
+    OnPage(node, "expand $name") {
+        // ⭐ Both saved: another text size draws the screen anew, and the text typed here is nowhere else until Done.
+        var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        androidx.compose.runtime.SideEffect { tap.open = { open = true } }
+        if (open) PromptFullScreen(label, text, onDone = { open = false; onDone(it) }, onCancel = { open = false })
+    }
     Surface(
         color = androidx.compose.material3.BottomSheetDefaults.ContainerColor,
         shape = CircleShape,
         // ⚠ The same place as [TranslateToggle]: on the field's border, out of the text's way.
         modifier = Modifier.padding(end = 8.dp).offset(y = (-8).dp),
     ) {
-        HintIconButton(onClick = { if (page != null) page.at = at else open = true }, hint = stringResource(R.string.prompt_expand), modifier = Modifier.size(com.abrah.nightmare.ui.notUnder(32.dp, 32.dp))) {
+        HintIconButton(onClick = { tap.open() }, hint = stringResource(R.string.prompt_expand), modifier = Modifier.size(com.abrah.nightmare.ui.notUnder(32.dp, 32.dp))) {
             Icon(
                 com.abrah.nightmare.ui.OpenInFullIcon,
                 contentDescription = null,
@@ -62,7 +64,6 @@ internal fun PromptExpandButton(label: String, text: String, /** Its node and kn
             )
         }
     }
-    if (open) PromptFullScreen(label, text, onDone = { open = false; onDone(it) }, onCancel = { open = false })
 }
 
 @Composable

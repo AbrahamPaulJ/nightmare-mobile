@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
@@ -205,6 +206,9 @@ internal class DrawHeld {
     val hue = mutableFloatStateOf(0f)
     val zoom = mutableFloatStateOf(1f)
     val pan = mutableStateOf(Offset.Zero)
+
+    /** How wide the picture stood when [pan] was right ([inFrame]). */
+    var frame = 0f
     val sizeFrac = mutableFloatStateOf(0.03f)
     val opacity = mutableFloatStateOf(1f)
     val softness = mutableFloatStateOf(0f)
@@ -319,10 +323,11 @@ internal fun DrawWindow(
             // untransformed and [toLayer] inverts the view by hand — [MaskEditor]'s `toImage`, the
             // same arithmetic: `graphicsLayer` scales about the centre, then translates by [pan].
             Box(
-                Modifier.size(w, h).clip(RoundedCornerShape(8.dp))
+                Modifier.size(w, h).testTag("draw-picture").onSizeChanged { pan = pan.inFrame(held.frame, it.width.toFloat()); held.frame = it.width.toFloat() }.clip(RoundedCornerShape(8.dp))
                     // ⚠ NOT keyed on zoom/pan: this block writes them, and a key change restarts it
-                    // mid-pinch (the mask window's lesson).
-                    .pointerInput(size) {
+                    // mid-pinch (the mask window's lesson). ⚠ Keyed on [w]: it reads the frame's size once, and turned a stroke
+                    // landed beside the finger.
+                    .pointerInput(size, w) {
                         val viewW = this.size.width.toFloat()
                         val viewH = this.size.height.toFloat()
                         val toLayerScale = size.width / viewW

@@ -78,6 +78,7 @@ class DefaultLayoutTest {
     private var state by mutableStateOf(CanvasState(defaultWorkflow()))
     private var zoom by mutableStateOf(DefaultZoom.NORMAL)
     private var zooming by mutableStateOf(false)
+    private var view by mutableStateOf(MainView.NODES)
     private val made = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).apply {
         android.graphics.Canvas(this).drawPaint(android.graphics.Paint().apply {
             shader = android.graphics.LinearGradient(0f, 0f, 512f, 512f, 0xFF2B5876.toInt(), 0xFFE0A458.toInt(), android.graphics.Shader.TileMode.CLAMP)
@@ -92,7 +93,7 @@ class DefaultLayoutTest {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     CanvasScreen(
                         state = state, types = NODE_TYPES, status = emptyMap(), busy = running, image = null, onGesture = { state = it }, onEdit = { e -> state = e(state) },
-                        imageFor = { made.takeIf { picture } }, onRun = {}, onBack = {}, mainView = MainView.NODES, modelLabel = "MOSS-Image Turbo, 8 steps",
+                        imageFor = { made.takeIf { picture } }, onRun = {}, onBack = {}, mainView = view, modelLabel = "MOSS-Image Turbo, 8 steps",
                         nodesVertical = vertical, zoom = zoom, onZoom = { zoom = it }, zoomOpen = zooming, onZoomDone = { zooming = false },
                         runCards = RunCards(com.abrah.nightmare.ModelCatalog.byId("moss_image_4step")!!, "NPU INT8"),
                     )
@@ -378,7 +379,10 @@ class DefaultLayoutTest {
         }
     }
 
-    /** ⭐ A crop window opens once for one request: one column made two builds the page anew, and the request is still in the state. */
+    /**
+     * ⭐ A crop window opens once for one request, which stays in the state. Open, it is kept by a page built anew (one column made two, the phone
+     * turned: [PageWindows]); closed, none of that and no look at the Chat opens it again, and only another request does.
+     */
     @Test
     fun aCropRequestIsAnsweredOnce() {
         zoom = DefaultZoom.P80
@@ -389,10 +393,18 @@ class DefaultLayoutTest {
         rule.runOnIdle { state = state.copy(previews = state.previews + (photo to ("photo" to 1f)), editing = sampler, cropRequest = sampler to 1) }
         rule.waitForIdle()
         assertTrue("the control: it opens", dialogs() > 0)
-        for (z in listOf(DefaultZoom.TWO50, DefaultZoom.P80)) {
-            rule.runOnIdle { zoom = z }
+        val anew = listOf<Pair<String, () -> Unit>>(
+            "two columns" to { zoom = DefaultZoom.TWO50 }, "one column" to { zoom = DefaultZoom.P80 },
+            "sideways" to { turnPhone(rule.activity, true) }, "upright" to { turnPhone(rule.activity, false) },
+        )
+        for ((what, change) in anew) { change(); rule.waitForIdle(); assertEquals("open, $what", 1, dialogs()) }
+        rule.onNode(androidx.compose.ui.test.hasContentDescription(text(R.string.cd_close)) and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick()
+        rule.waitForIdle()
+        assertEquals("closed", 0, dialogs())
+        for ((what, change) in anew + listOf<Pair<String, () -> Unit>>("the Chat" to { view = MainView.AGENT }, "back from it" to { view = MainView.NODES })) {
+            change()
             rule.waitForIdle()
-            assertEquals("$z", 0, dialogs())
+            assertEquals("closed, $what", 0, dialogs())
         }
         rule.runOnIdle { state = state.copy(cropRequest = sampler to 2) }
         rule.waitForIdle()
