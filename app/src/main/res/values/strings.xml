@@ -66,6 +66,9 @@
     <string name="flows_import_flow">Import</string>
     <string name="flows_recommended">Recommended</string>
     <string name="flows_saved">Saved</string>
+    <string name="flows_search_hint">Search flows</string>
+    <string name="flows_all">All flows</string>
+    <string name="flows_no_match">No flows match.</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
     <string name="save_workflow">Save this flow</string>
@@ -140,7 +143,6 @@
     <string name="import_upscaler_body">A converted upscaler weight file (.bin). No arch check. It either loads or it doesn\'t.</string>
     <string name="video">Video</string>
     <string name="video_models">Neodragon</string>
-    <string name="video_models_note">One download of %1$s GB. It resumes.</string>
     <string name="video_about">Makes a short video from text or a picture. The fastest video model here, but Wan 2.2 looks better.</string>
     <string name="wan_about">Text and image to video with Wan 2.2: 5 second clips at 832x480 or 1280x704. Slower than Neodragon and much better. 6.25 GB.</string>
     <string name="wan_about_gen1">Text and image to video with Wan 2.2. 6.25 GB.</string>
@@ -407,7 +409,6 @@
     <string name="mb_kind_edit">Edit</string>
     <string name="mb_kind_inpaint">Inpaint</string>
     <string name="mb_kind_faces">Faces</string>
-    <string name="mb_search_hint">Search models, e.g. \"anime\", \"inpaint\", \"flux\"</string>
     <string name="mb_family">Family: %1$s</string>
     <string name="mb_all_families">All families</string>
     <string name="mb_section_downloading">Downloading</string>
@@ -418,11 +419,11 @@
     <string name="mb_status_not_installed">Not installed</string>
     <string name="mb_status_in_use">In use</string>
     <string name="mb_status_incomplete">Incomplete</string>
-    <string name="mb_models_count">%1$d models</string>
-    <string name="mb_sub_base">Base</string>
     <string name="mb_sub_imported">Imported</string>
     <string name="mb_sub_community">Community</string>
     <string name="mb_no_match">No models match.</string>
+    <string name="mb_search_models">Search models</string>
+    <string name="mb_search_tools">Search tools</string>
     <string name="mb_group_classic">Classic diffusion</string>
     <string name="mb_group_dit">Modern DiT</string>
     <string name="mb_back">Back</string>
@@ -1473,7 +1474,10 @@
     <string name="agent_models_none">No model matches. The name you typed is used as it is</string>
     <string name="view_nodes">Default</string>
     <string name="zoom_adjust">Adjust the Default view zoom</string>
+    <string name="text_size_adjust">Adjust the Advanced view text size</string>
+    <string name="text_size_title">Text size</string>
     <string name="zoom_pinch">Pinch to fit more</string>
+    <string name="zoom_advice">Zoom out as far as you can still read comfortably, to see more of the workflow at once.</string>
     <string name="zoom_normal">Normal</string>
     <string name="zoom_columns">Two columns</string>
     <string name="zoom_smaller">Smaller</string>
@@ -1817,6 +1821,9 @@
     <string name="flows_section_video">Video</string>
     <string name="search_clear">Clear the search</string>
     <string name="mb_moss_speed">Speed-up</string>
+    <string name="moss_speed_on">LoRA on (%1$d steps)</string>
+    <string name="moss_speed_picked">Using the speed-up LoRA you picked</string>
+    <string name="moss_speed_cfg">Not used above CFG 1</string>
     <string name="mb_badge_8steps">8 steps</string>
     <string name="picture_cd_save_frame">Save this frame to the gallery</string>
     <string name="clip_frame_saved">Frame saved to the gallery</string>
@@ -1950,7 +1957,7 @@
     <string name="part_readout_unused">%1$d line(s) come after the last part and will not be used. Set Parts to %2$d to use them</string>
     <string name="flow_no_snapdragon">%1$s is not a Snapdragon chip. This flow needs a Snapdragon NPU.</string>
     <string name="models_no_snapdragon">%1$s needs a Snapdragon NPU, and %2$s is not a Snapdragon chip</string>
-    <string name="device_no_snapdragon">⚠ %1$s is not a Snapdragon chip, so it has no Hexagon NPU. The downloadable models need one. An imported SDXL MNN model still renders Text to image and Image to image on the GPU or CPU.</string>
+    <string name="device_no_snapdragon">⚠ %1$s is not a Snapdragon chip, so it has no Hexagon NPU, which most models need. The SD 1.5 models listed first run on the CPU or GPU, and so do imported SD 1.5 and SDXL MNN models.</string>
     <string name="run_end_title">When a run ends</string>
     <string name="run_end_note">For long renders: hear it end, and see it in the notifications when Nightmare is in the background.</string>
     <string name="run_sound">Sound when a run ends</string>
@@ -2031,6 +2038,8 @@
     <string name="run_on_int8_always">This chip\'s NPU always runs this model in INT8.</string>
     <string name="run_on_int8_failed">INT8 gave wrong numbers in this phone\'s own test, so it is off here.</string>
     <string name="run_on_gpu_detail">The Adreno GPU. Downloads the GPU engine if this phone does not have it yet.</string>
+    <string name="run_on_gpu_mnn_detail">The phone\'s GPU, through OpenCL. Some GPUs draw broken pictures.</string>
+    <string name="run_mnn_gpu_off">The GPU could not draw this model, so it runs on the CPU from now on. Run on, in the model\'s menu, changes it.</string>
     <string name="run_on_cpu_detail">Every part on the CPU: slow, but it runs anywhere.</string>
     <string name="decoder_title">Decoder</string>
     <string name="decoder_auto_detail">Small and fast, close to the full one.</string>
@@ -2084,7 +2093,6 @@
     <string name="music_xl_about">The larger ACE-Step 1.5 (XL turbo, MIT) for Music: fuller, more detailed songs, slower to make. An add-on: it uses the text encoder, sound decoder and planner of ACE-Step 1.5 above. Choose it with the Music node\'s Model.</string>
     <string name="jump_to_result">Back to the result</string>
     <string name="mb_kind_mrj">Mr.J</string>
-    <string name="mrj_note">Mr.J\'s models, read live from his Hugging Face.</string>
     <string name="mrj_loading">Loading Mr.J\'s list…</string>
     <string name="mrj_failed">Could not load the list: %1$s</string>
     <string name="mrj_stale">Could not refresh the list, so this is the one loaded last.</string>
@@ -2092,11 +2100,8 @@
     <string name="mrj_detail">%1$s · by Mr.J</string>
     <string name="mrj_kind_upscaler">Upscaler</string>
     <string name="mrj_search_hint">Search Mr.J\'s models</string>
-    <string name="mrj_sort_kind">Kind</string>
-    <string name="mrj_sort_smallest">Smallest</string>
-    <string name="mrj_installed">Installed</string>
-    <string name="mrj_not_installed">Not installed</string>
-    <string name="mrj_fits">Fits this phone</string>
+    <string name="mrj_sort_smallest">Smallest first</string>
+    <string name="mrj_sort_newest">Newest first</string>
     <string name="mrj_unsure">May not run on this phone: support depends on the device. Install at your own risk.</string>
     <string name="mrj_no_fit">Not built for this phone\'s chip.</string>
     <string name="music_yue_about">YuE2 3B (M-A-P, weights CC BY-NC 4.0) for Music: a different model with its own voice and style, from yue2.cpp. It writes a score first (the Planner switch), then the sound. Choose it with the Music node\'s Model.</string>
@@ -2148,6 +2153,7 @@
     <string name="rec_chip_time">Optimised for this phone\'s chip: about %1$d seconds for a %2$s picture. Download: %3$s.</string>
     <string name="rec_chip_clip">Optimised for this phone\'s chip: about %1$d seconds for a 5 second clip at %2$s. Download: %3$s.</string>
     <string name="start_model_title">Which model do you want to start with?</string>
+    <string name="start_model_one_title">Start with this model?</string>
     <string name="start_model_fastest">Fastest</string>
     <string name="start_model_quality">Highest quality</string>
     <string name="start_model_size">Download: %1$s</string>
@@ -2185,7 +2191,6 @@
     <string name="mb_section_tools">Installed tools (%1$d) · %2$s</string>
     <string name="mb_sort_in_use">In use first</string>
     <string name="mb_sort_largest">Largest first</string>
-    <string name="mb_family_free">Needs about %1$s GB free while it installs.</string>
     <string name="music_flash_terms">Downloading it means accepting its licence and Acceptable Use Policy.</string>
     <string name="h3_terms">Not for use in the EU, the UK, South Korea or the US.</string>
     <string name="parser_about">Selects clothes, face, hair, shoes or a bag in a photo by name, on every new photo by itself. Turn on “Enable auto mask” in the mask editor.</string>

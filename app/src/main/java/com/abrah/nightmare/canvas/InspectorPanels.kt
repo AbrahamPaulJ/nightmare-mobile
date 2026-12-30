@@ -223,7 +223,8 @@ internal fun InpaintEditors(
     // ⚠⚠ Keyed on the NODE: the inspector can now switch node under this
     // composable ([NodeStrip]), and an unkeyed `remember` would leave the
     // popup open on the node you just left, showing the new node's picture.
-    var open by remember(node.id) { mutableStateOf<Int?>(inlineTab) }
+    // ⭐ The page's, as the window is ([OnPage]): turned, this row is built anew.
+    var open by rememberOnPage(node.id, "pictures open") { mutableStateOf<Int?>(inlineTab) }
     // ⚠ Keyed on the COUNT: fires once per request, not on every recomposition.
     // ⚠⚠ …and once per request across the page leaving composition too. The request stays in the
     // state after it is honoured, and the Nodes list and the pager compose a page afresh when it
@@ -368,7 +369,7 @@ internal fun InpaintEditors(
         control?.let { add(it.copy(aspect = keptAspect)) }
         ip?.let { add(it) }
     }
-    if (tiles.isEmpty()) return
+    if (tiles.isEmpty()) return OffPage(node.id, "pictures")
     val tabs = tiles.filter { it.onTap == null }
     val labels = tabs.map { it.label }
     // ⭐⭐ A tile with a picture is as tall as its picture; one still EMPTY is a line of one control's height (the user, 2026-12-28:
@@ -445,28 +446,35 @@ internal fun InpaintEditors(
     } }
     // ⚠ Clamped: the tile list shrinks the moment a wire is pulled, and an
     // index kept across that would open a tab that is no longer there.
-    if (tabs.isEmpty()) return
-    val tab = (open ?: return).coerceIn(0, tabs.lastIndex)
-    // ⭐ As long as the window, whatever tab shows: past the returns above, so a closed window forgets it.
-    val held = remember(node.id) { EditorsHeld() }
-    val body: @Composable () -> Unit = {
+    if (tabs.isEmpty()) return OffPage(node.id, "pictures")
+    // ⚠ Read here: the window is drawn by the page, where these are not set.
+    val controlUri = LocalControlUri.current
+    val person = LocalPerson.current
+    val body: @Composable (Int) -> Unit = { at ->
+        val tab = at.coerceIn(0, tabs.lastIndex)
         val t = tabs[tab]
-        androidx.compose.runtime.CompositionLocalProvider(LocalEditorsHeld provides held) {
+        // ⭐ As long as the window, whatever tab shows and however the phone is held: a closed window forgets it.
+        val held = remember(node.id) { EditorsHeld() }
+        androidx.compose.runtime.CompositionLocalProvider(LocalEditorsHeld provides held, LocalControlUri provides controlUri, LocalPerson provides person) {
             InpaintPopupBody(tab, labels, onTab = { open = it }, t.unavailable?.let { why -> { UnavailableNotice(why) } } ?: t.panel)
         }
     }
     if (inlineTab != null) {
-        Box(Modifier.fillMaxWidth().height(760.dp)) { body() }
+        open?.let { Box(Modifier.fillMaxWidth().height(760.dp)) { body(it) } }
         return
     }
     // ⭐⭐ A PULL-DOWN sheet over the node sheet, closed like it — the user's
     // call, 2026-09-26, replacing the ✕ ([com.abrah.nightmare.ui.PullDownSheet]).
     // ⚠⚠ 92% of the window's REAL frame, not of the display — a dialog asked
     // for 2153 px, got 2109 and lost its bottom 44 ([rememberDialogHeight]).
-    val dialogH = rememberDialogHeight()
-    com.abrah.nightmare.ui.PullDownSheet(onDismiss = { open = null }) {
-        // Sideways every line counts: the sheet takes all the height there is.
-        Box(Modifier.fillMaxWidth().height(if (com.abrah.nightmare.ui.shortWindow()) dialogH else dialogH * 0.92f)) { body() }
+    OnPage(node.id, "pictures", pictured = { open != null }) {
+        open?.let { at ->
+            val dialogH = rememberDialogHeight()
+            com.abrah.nightmare.ui.PullDownSheet(onDismiss = { open = null }) {
+                // Sideways every line counts: the sheet takes all the height there is.
+                Box(Modifier.fillMaxWidth().height(if (com.abrah.nightmare.ui.shortWindow()) dialogH else dialogH * 0.92f)) { body(at) }
+            }
+        }
     }
 }
 
@@ -636,16 +644,18 @@ internal fun InpaintPopupBody(
                 }
             }
         }
-        Column(
-            // ⚠ The gutter is INSIDE the scroll (padding after verticalScroll),
-            // 24dp so a thumb fits beside the picture and scrolls the window.
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp),
-            // ⚠ The EDITORS centre themselves (window-fit, [CropEditor]); the
-            // text under them stays left-aligned like every other sheet.
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            panel()
+        SideRoom { seen ->
+            Column(
+                // ⚠ The gutter is INSIDE the scroll (padding after verticalScroll),
+                // 24dp so a thumb fits beside the picture and scrolls the window.
+                Modifier.weight(1f).fillMaxWidth().then(seen).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp),
+                // ⚠ The EDITORS centre themselves (window-fit, [CropEditor]); the
+                // text under them stays left-aligned like every other sheet.
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                panel()
+            }
         }
     }
 }
@@ -1344,10 +1354,10 @@ internal fun DrawControls(
     /** ⚠ False when the Draw tile lives in the picture's row: only the sheet is drawn here. */
     buttons: Boolean = true,
 ) {
-    var open by remember(nodeId) { mutableStateOf(false) }
+    var open by rememberOnPage(nodeId, "draw open") { mutableStateOf(false) }
     LaunchedEffect(uri, afterBlank) { if (afterBlank && uri.isNotBlank()) { onBlankHandled(); open = true } }
     LaunchedEffect(openRequest) { if (openRequest > 0 && uri.isNotBlank()) open = true }
-    if (uri.isBlank() && drawing.isBlank()) return
+    if (uri.isBlank() && drawing.isBlank()) return OffPage(nodeId, "draw")
     if (buttons) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (uri.isNotBlank()) {
             com.abrah.nightmare.ui.LabeledAction(com.abrah.nightmare.ui.EaselIcon, stringResource(R.string.draw_on_picture), { open = true })
@@ -1356,8 +1366,10 @@ internal fun DrawControls(
             com.abrah.nightmare.ui.LabeledAction(Icons.Filled.Delete, stringResource(R.string.draw_clear_drawing), { onSaveDrawing(null) })
         }
     }
-    if (open) com.abrah.nightmare.ui.PullDownSheet(onDismiss = { open = false }) {
-        DrawPanel(uri, drawing, onSaveDrawing, title = stringResource(R.string.draw_title), note = stringResource(R.string.draw_note))
+    OnPage(nodeId, "draw", pictured = { open }) {
+        if (open) com.abrah.nightmare.ui.PullDownSheet(onDismiss = { open = false }) {
+            DrawPanel(uri, drawing, onSaveDrawing, title = stringResource(R.string.draw_title), note = stringResource(R.string.draw_note))
+        }
     }
 }
 
@@ -1418,11 +1430,19 @@ internal fun DrawPanelBody(
 ) {
     // ⚠ Scrolls on a short phone; the canvas consumes its own drag, so drawing never scrolls.
     Column(if (scroll) Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier) {
-        com.abrah.nightmare.ui.NameWithInfo(
-            title ?: stringResource(R.string.draw_title), note, Modifier.padding(horizontal = 16.dp),
-            style = if (title != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
+        val sideways = com.abrah.nightmare.ui.shortWindow()
+        val name: @Composable (Modifier) -> Unit = { m ->
+            com.abrah.nightmare.ui.NameWithInfo(
+                title ?: stringResource(R.string.draw_title), note, m,
+                style = if (title != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
+            )
+        }
+        if (!sideways) name(Modifier.padding(horizontal = 16.dp))
+        DrawWindow(
+            photo = photo, existing = layer, onSave = onSave, head = if (sideways) ({ name(Modifier) }) else null,
+            // ⚠ In its own sheet nothing stands over it; in the inpaint window the pills do, with their gap.
+            modifier = if (sideways && title != null) Modifier.padding(top = 8.dp) else Modifier,
         )
-        DrawWindow(photo = photo, existing = layer, onSave = onSave)
     }
 }
 

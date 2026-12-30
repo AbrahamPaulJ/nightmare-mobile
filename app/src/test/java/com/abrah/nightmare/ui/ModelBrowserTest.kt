@@ -2,6 +2,7 @@ package com.abrah.nightmare.ui
 
 import com.abrah.nightmare.Family
 import com.abrah.nightmare.ModelCatalog
+import com.abrah.nightmare.music.MusicFamily
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -132,26 +133,125 @@ class ModelBrowserTest {
         assertFalse(row(sdxl, installed = true, supported = false).unsupported())
     }
 
+    // ---- the list under the search (the user, 2026-12-31) ----------------------------------------------------------
+
+    private val wan = ModelCatalog.video.first { !isH3Video(it) }
+    private val h3 = ModelCatalog.MINIMAX_H3
+    private val h3Image = specs.first { it.family == Family.H3IMAGE }
+    private val songs = listOf(MusicFamily.ACE_STEP, MusicFamily.YUE, MusicFamily.ACE_STEP, MusicFamily.ACE_MUSIC)
+
+    private fun counts(kind: ModelKind, rows: List<ModelRow>, wans: List<ModelRow> = emptyList(), neo: Boolean = false, music: List<MusicFamily> = emptyList()) =
+        familyCounts(kind, rows, wans, neo, music).map { it.label to it.count }
+
+    /** ⭐ "u are offering family filter in the wrong cards like inpaint": each chip's list holds what is under that chip. */
     @Test
-    fun aFamilyPageShowsOnlyItsFamilyAndSubKind() {
-        val rows = listOf(row(sd15), row(absInpaint), row(flux))
-        val page = sectionsOf(rows, ModelKind.ALL, "", Family.SD15, SubKind.INPAINT)
-        assertEquals(listOf(absInpaint.id), (page.installed + page.available).map { it.spec.id })
-        val base = sectionsOf(rows, ModelKind.ALL, "", Family.SD15, SubKind.BASE)
-        assertEquals(listOf(sd15.id), base.available.map { it.spec.id })
+    fun aChipsListHoldsOnlyItsOwnFamilies() {
+        val rows = listOf(row(sd15), row(absInpaint), row(sdxl), row(flux), row(h3Image))
+        assertEquals("SDXL and FLUX.2 have no inpaint model here", listOf("SD 1.5" to 1), counts(ModelKind.INPAINT, rows, listOf(row(wan)), true, songs))
+        assertEquals(listOf("FLUX.2" to 1, "MiniMax H3 Image" to 1), counts(ModelKind.EDIT, rows, listOf(row(h3))))
+        assertEquals(listOf("SD 1.5" to 2, "SDXL" to 1, "FLUX.2" to 1, "MiniMax H3 Image" to 1), counts(ModelKind.GENERATE, rows, listOf(row(h3)), true, songs))
+        // …and with the real catalogue, whatever is in it.
+        val all = specs.map { row(it) }
+        for (c in familyCounts(ModelKind.INPAINT, all, emptyList(), false, emptyList())) {
+            assertTrue(c.label, all.any { it.spec.familyKey() == c.key && it.spec.isInpaintModel() })
+        }
     }
 
     @Test
-    fun communityConversionsHaveTheirOwnChipAndAreNotBase() {
-        // ⭐ The user, 2026-10-18: a Community subsection, so whose they are is said.
-        val ours = spec("illustrious_xl_swap")
-        val theirs = spec("community_rinflanime_v50_swap")
-        val rows = listOf(row(ours), row(theirs))
-        val community = sectionsOf(rows, ModelKind.ALL, "", Family.SDXL_SWAP, SubKind.COMMUNITY)
-        assertEquals(listOf(theirs.id), community.available.map { it.spec.id })
-        val base = sectionsOf(rows, ModelKind.ALL, "", Family.SDXL_SWAP, SubKind.BASE)
-        assertEquals(listOf(ours.id), base.available.map { it.spec.id })
-        assertTrue(matchesQuery(theirs, "community"))
+    fun videoMusicAndAllHaveTheirs() {
+        val films = listOf(row(h3), row(wan))
+        assertEquals(listOf("Wan" to 1, "MiniMax H3" to 1, "Neodragon" to 1), counts(ModelKind.VIDEO, listOf(row(flux)), films, true, songs))
+        assertEquals(listOf("ACE-Step" to 2, "ACE-Music" to 1, "YuE" to 1), counts(ModelKind.MUSIC, listOf(row(flux)), films, true, songs))
+        val all = familyCounts(ModelKind.ALL, listOf(row(flux), row(sd15), row(h3Image)), films, true, songs)
+        assertEquals(
+            listOf("SD 1.5" to FamilyGroup.CLASSIC, "FLUX.2" to FamilyGroup.DIT, "MiniMax H3 video, image" to FamilyGroup.DIT, "Wan" to FamilyGroup.VIDEO, "Neodragon" to FamilyGroup.VIDEO),
+            all.filter { it.group != FamilyGroup.MUSIC }.map { it.label to it.group },
+        )
+        assertEquals("one MiniMax H3, its picture and its video model", 2, all.single { it.key == Family.H3IMAGE.name }.count)
+        assertEquals(3, all.count { it.group == FamilyGroup.MUSIC })
+    }
+
+    /** ⚠ Every music model of the app has a family, an import that of the engine that runs it. */
+    @Test
+    fun anImportedSongModelIsWithItsEngine() {
+        assertEquals(MusicFamily.YUE, com.abrah.nightmare.music.MusicImports.Kind.YUE.family)
+        assertEquals(MusicFamily.ACE_STEP, com.abrah.nightmare.music.MusicImports.Kind.ACE_DIT.family)
+    }
+
+    /** ⭐ Under two families there is nothing to choose, and a choice whose last model went is All again (audit A13-9). */
+    @Test
+    fun theListAppearsWithTwoAndAGoneChoiceIsAll() {
+        fun rows(vararg m: ModelRow) = familyRows(familyCounts(ModelKind.ALL, m.toList(), emptyList(), false, emptyList()), headings = true)
+        val two = rows(row(sd15), row(flux))
+        assertTrue(offersChoice(two))
+        assertEquals("All first, with the whole number", listOf(null to 2, "SD15" to 1, "FLUX2" to 1), two.map { it.key to it.count })
+        assertEquals("FLUX2", pickedOf(two, "FLUX2"))
+        assertEquals("not in this chip", null, pickedOf(two, "KREA2"))
+        val one = rows(row(sd15), row(absInpaint))
+        assertFalse(offersChoice(one))
+        assertEquals(null, pickedOf(one, "FLUX2"))
+        assertEquals(null, pickedOf(one, "SD15"))
+    }
+
+    @Test
+    fun aFamilyAndTheChipAndTheSearchAllHold() {
+        val rows = listOf(row(sd15), row(absInpaint), row(sdxl), row(flux))
+        fun ids(kind: ModelKind, query: String, family: String?) = sectionsOf(rows, kind, query, family).available.map { it.spec.id }
+        assertEquals(listOf(sd15.id, absInpaint.id), ids(ModelKind.ALL, "", "SD15"))
+        assertEquals(listOf(absInpaint.id), ids(ModelKind.INPAINT, "", "SD15"))
+        assertEquals(listOf(absInpaint.id), ids(ModelKind.ALL, "inpaint", "SD15"))
+        assertEquals(emptyList<String>(), ids(ModelKind.ALL, "flux", "SD15"))
+        // ⭐ Anima's two runtimes are one family.
+        val anima = specs.first { it.family == Family.ANIMA_DIT }
+        assertEquals("ANIMA_DIT", anima.familyKey())
+        specs.firstOrNull { it.family == Family.ANIMA }?.let { assertEquals("ANIMA_DIT", it.familyKey()) }
+    }
+
+    @Test
+    fun aCommunityModelIsFoundByTheWord() {
+        assertTrue(matchesQuery(spec("community_rinflanime_v50_swap"), "community"))
+    }
+
+    // ---- the three sections of Video, Music and Tools ----------------------------------------------------------------
+
+    @Test
+    fun cardsAreInstalledAvailableOrNotForThisPhone() {
+        fun hit(name: String, row: ToolRow) = ModelHit(name, "", row.installed, unsupported = row.unsupported()) {}
+        fun row(installed: Boolean = false, supported: Boolean = true, partial: Boolean = false, coming: Boolean = false) = ToolRow(
+            "", 1L, installed, supported = supported, partial = partial, progress = if (coming) com.abrah.nightmare.ModelInstaller.Progress("", 1, 2) else null,
+        )
+        val s = hitSections(
+            listOf(
+                hit("offered", row()), hit("refused", row(supported = false)), hit("here", row(installed = true)),
+                hit("here, no longer runs", row(installed = true, supported = false)),
+                hit("half here", row(supported = false, partial = true)), hit("coming", row(supported = false, coming = true)),
+            ),
+        )
+        assertEquals(listOf("here", "here, no longer runs"), s.installed.map { it.name })
+        assertEquals(listOf("offered", "half here", "coming"), s.available.map { it.name })
+        assertEquals(listOf("refused"), s.unsupported.map { it.name })
+    }
+
+    // ---- Flows ------------------------------------------------------------------------------------------------------
+
+    @Test
+    fun flowsByCategoryAndName() {
+        val recipes = com.abrah.nightmare.canvas.RECIPES
+        val names = recipes.associateWith { it.label }
+        val groups = recipes.mapNotNull { it.section }.distinct().associateWith { it }
+        val list = flowRows(recipes, groups)
+        assertEquals(recipes.size, list.first().count)
+        assertEquals(recipes.count { it.section != null }, list.drop(1).sumOf { it.count })
+        val video = com.abrah.nightmare.canvas.VIDEO
+        assertEquals(recipes.filter { it.section == video }, flowsShown(recipes, video, "", names, groups))
+        assertEquals("every flow, in its order", recipes, flowsShown(recipes, null, " ", names, groups))
+        val inpaint = flowsShown(recipes, null, "inpaint", names, groups)
+        assertTrue(inpaint.any { it.id == "inpaint" })
+        assertEquals("both must hold", emptyList<Any>(), flowsShown(recipes, video, "inpaint", names, groups).filter { it.id == "inpaint" })
+        // ⭐ In another language: the name on the card and the English one.
+        val ru = names + (recipes.first { it.id == "inpaint" } to "Закрашивание")
+        assertEquals(listOf("inpaint"), flowsShown(recipes, null, "закраш", ru, groups).map { it.id })
+        assertTrue(flowsShown(recipes, null, "inpaint", ru, groups).any { it.id == "inpaint" })
     }
 
     @Test
@@ -159,12 +259,5 @@ class ModelBrowserTest {
         assertEquals("8 Elite+", archLabel(79))
         assertEquals("8 Gen 3+", archLabel(75))
         assertEquals("8 Gen 2+", archLabel(73))
-    }
-
-    /** ⭐ Audit A13-9: the last import deleted under its own chip left "nothing matches" and no chip to change it. */
-    @Test
-    fun aKindWithNothingLeftFallsBackToAll() {
-        assertEquals(SubKind.IMPORTED, subShown(SubKind.IMPORTED, listOf(SubKind.ALL, SubKind.BASE, SubKind.IMPORTED)))
-        assertEquals(SubKind.ALL, subShown(SubKind.IMPORTED, listOf(SubKind.ALL, SubKind.BASE)))
     }
 }

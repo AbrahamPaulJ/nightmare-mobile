@@ -1,5 +1,6 @@
 package com.abrah.nightmare.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.IconButton
@@ -126,7 +128,7 @@ private fun Modifier.iconTarget(): Modifier {
     return sizeIn(minWidth = 48.dp, minHeight = least)
 }
 
-/** ⭐ THE icon button: Material's, plus its [hint]. The same parameters, so a call is a rename. */
+/** ⭐ THE icon button: Material's, plus its [hint]. The same parameters, so a call is a rename. ⚠ [shape] cuts the content too: a round one took ☰'s corner. */
 @Composable
 fun HintIconButton(
     onClick: () -> Unit,
@@ -134,15 +136,23 @@ fun HintIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     colors: IconButtonColors = IconButtonDefaults.iconButtonColors(),
+    shape: Shape = IconButtonDefaults.standardShape,
     content: @Composable () -> Unit,
 ) {
     val h = rememberIconHint(hint)
     val m = modifier.iconTarget().iconHint(h)
     OwnTarget {
-        if (LocalMaterial3.current) IconButton(onClick, IconButtonDefaults.shapes(), m, enabled, colors) { content(); IconHintBubble(h) }
-        else IconButton(onClick, m, enabled, colors) { content(); IconHintBubble(h) }
+        if (LocalMaterial3.current) IconButton(onClick, IconButtonDefaults.shapes(shape = shape), m, enabled, colors) { content(); IconHintBubble(h) }
+        else IconButton(onClick, m, enabled, colors, shape = shape) { content(); IconHintBubble(h) }
     }
 }
+
+/** ⭐ An icon button with the edge of the list button it stands beside ([browserTop]): the (i) of a family, Mr.J's refresh. */
+@Composable
+internal fun HintOutlinedIconButton(onClick: () -> Unit, hint: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) = HintIconButton(
+    onClick, hint, modifier.border(1.dp, MaterialTheme.studio.controlBorder, RoundedCornerShape(Radius.card)),
+    colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.studio.accentText), content = content,
+)
 
 @Composable
 fun HintFilledIconButton(

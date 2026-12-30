@@ -5,6 +5,9 @@ import com.abrah.nightmare.ModelFiles
 import com.abrah.nightmare.ModelInstaller
 import java.io.File
 
+/** ⭐ The music models' families, as Models lists them ([com.abrah.nightmare.ui.familyCounts]). An import belongs to its [MusicImports.Kind]'s. */
+enum class MusicFamily(val label: String) { ACE_STEP("ACE-Step"), ACE_MUSIC("ACE-Music"), YUE("YuE") }
+
 /**
  * ⭐⭐ ACE-Step 1.5 turbo's weights (ACE Studio and StepFun, MIT), as Serveurperso's GGUFs at a pinned commit: the 2B DiT
  * at Q8_0 (K-quants would run on the CPU here, `docs/MUSIC.md` §3), Qwen3-Embedding-0.6B Q8_0 as the text encoder and

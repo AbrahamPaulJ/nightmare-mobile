@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
@@ -71,9 +72,13 @@ class DefaultLayoutTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
+    /** ⚠ Typing in the negative opens its fold for good, and the next test had a page of another height. */
+    @org.junit.After fun closeTheFold() = com.abrah.nightmare.Prefs.setNegativeOpen(rule.activity, false)
+
     private var state by mutableStateOf(CanvasState(defaultWorkflow()))
     private var zoom by mutableStateOf(DefaultZoom.NORMAL)
     private var zooming by mutableStateOf(false)
+    private var view by mutableStateOf(MainView.NODES)
     private val made = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).apply {
         android.graphics.Canvas(this).drawPaint(android.graphics.Paint().apply {
             shader = android.graphics.LinearGradient(0f, 0f, 512f, 512f, 0xFF2B5876.toInt(), 0xFFE0A458.toInt(), android.graphics.Shader.TileMode.CLAMP)
@@ -88,7 +93,7 @@ class DefaultLayoutTest {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     CanvasScreen(
                         state = state, types = NODE_TYPES, status = emptyMap(), busy = running, image = null, onGesture = { state = it }, onEdit = { e -> state = e(state) },
-                        imageFor = { made.takeIf { picture } }, onRun = {}, onBack = {}, mainView = MainView.NODES, modelLabel = "MOSS-Image Turbo, 8 steps",
+                        imageFor = { made.takeIf { picture } }, onRun = {}, onBack = {}, mainView = view, modelLabel = "MOSS-Image Turbo, 8 steps",
                         nodesVertical = vertical, zoom = zoom, onZoom = { zoom = it }, zoomOpen = zooming, onZoomDone = { zooming = false },
                         runCards = RunCards(com.abrah.nightmare.ModelCatalog.byId("moss_image_4step")!!, "NPU INT8"),
                     )
@@ -374,7 +379,10 @@ class DefaultLayoutTest {
         }
     }
 
-    /** ⭐ A crop window opens once for one request: one column made two builds the page anew, and the request is still in the state. */
+    /**
+     * ⭐ A crop window opens once for one request, which stays in the state. Open, it is kept by a page built anew (one column made two, the phone
+     * turned: [PageWindows]); closed, none of that and no look at the Chat opens it again, and only another request does.
+     */
     @Test
     fun aCropRequestIsAnsweredOnce() {
         zoom = DefaultZoom.P80
@@ -385,10 +393,18 @@ class DefaultLayoutTest {
         rule.runOnIdle { state = state.copy(previews = state.previews + (photo to ("photo" to 1f)), editing = sampler, cropRequest = sampler to 1) }
         rule.waitForIdle()
         assertTrue("the control: it opens", dialogs() > 0)
-        for (z in listOf(DefaultZoom.TWO50, DefaultZoom.P80)) {
-            rule.runOnIdle { zoom = z }
+        val anew = listOf<Pair<String, () -> Unit>>(
+            "two columns" to { zoom = DefaultZoom.TWO50 }, "one column" to { zoom = DefaultZoom.P80 },
+            "sideways" to { turnPhone(rule.activity, true) }, "upright" to { turnPhone(rule.activity, false) },
+        )
+        for ((what, change) in anew) { change(); rule.waitForIdle(); assertEquals("open, $what", 1, dialogs()) }
+        rule.onNode(androidx.compose.ui.test.hasContentDescription(text(R.string.cd_close)) and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick()
+        rule.waitForIdle()
+        assertEquals("closed", 0, dialogs())
+        for ((what, change) in anew + listOf<Pair<String, () -> Unit>>("the Chat" to { view = MainView.AGENT }, "back from it" to { view = MainView.NODES })) {
+            change()
             rule.waitForIdle()
-            assertEquals("$z", 0, dialogs())
+            assertEquals("closed, $what", 0, dialogs())
         }
         rule.runOnIdle { state = state.copy(cropRequest = sampler to 2) }
         rule.waitForIdle()
@@ -399,6 +415,9 @@ class DefaultLayoutTest {
 
     private fun ownNegative(w: Workflow = defaultWorkflow()) = w.copy(graph = w.graph.withParams("prompt", mapOf("negative" to "blurry hands")))
     private fun box(words: String) = rule.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasText(words, substring = true))
+
+    /** The page's own root, known by its prompt. ⚠ A tap in a box brings the caret's handle, a small window and a root of its own. */
+    private fun whole() = rule.onNode(androidx.compose.ui.test.isRoot() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("cat on", substring = true)))
 
     /** Every text that stands on the page once: its size, and its place seen from the prompt. */
     private fun places(): Map<String, List<Float>> {
@@ -411,7 +430,7 @@ class DefaultLayoutTest {
     private fun samePlaces(what: String, was: Map<String, List<Float>>) {
         val now = places()
         val both = was.keys intersect now.keys
-        val half = rule.onRoot().fetchSemanticsNode().boundsInRoot.width / 2
+        val half = whole().fetchSemanticsNode().boundsInRoot.width / 2
         assertTrue("$what: both columns are compared: $both", both.size >= 6 && both.any { was.getValue(it)[2] > half } && both.any { was.getValue(it)[2] < half })
         for (k in both) was.getValue(k).zip(now.getValue(k)).forEach { (a, b) -> assertEquals("$what: $k, ${was[k]} to ${now[k]}", a, b, 1f) }
     }
@@ -431,9 +450,9 @@ class DefaultLayoutTest {
         assertEquals("$z, $words", size, box(words).fetchSemanticsNode().size)
         samePlaces("$z, $words, typing", was)
         val line = box(words).fetchSemanticsNode().positionInRoot.y + at
-        val keys = rule.onRoot().fetchSemanticsNode().boundsInRoot.bottom - 300 * rule.density.density
+        val keys = whole().fetchSemanticsNode().boundsInRoot.bottom - 300 * rule.density.density
         assertTrue("$z, $words: the line at $line, the keyboard from $keys", line > 0f && line < keys)
-        picture?.let(::shoot)
+        picture?.let { whole().captureRoboImage(goldenPath(this, it)) }
         val before = state.workflow.graph.byId["prompt"]!!.params.values.sumOf { it.length }
         box(words).performTextInput("x")
         rule.waitForIdle()
@@ -475,7 +494,7 @@ class DefaultLayoutTest {
             box(words).performTouchInput { click(Offset(width * 0.9f, height / 2f)) }
             keyboard(300)
             val at = undo.fetchSemanticsNode().boundsInRoot
-            val keys = rule.onRoot().fetchSemanticsNode().boundsInRoot.bottom - 300 * rule.density.density
+            val keys = whole().fetchSemanticsNode().boundsInRoot.bottom - 300 * rule.density.density
             assertTrue("$at over $keys", at.bottom <= keys && at.bottom > keys - 60 * rule.density.density)
             val was = state.workflow.graph
             box(words).performTextInput("x")
@@ -485,8 +504,12 @@ class DefaultLayoutTest {
             rule.waitForIdle()
             assertEquals("taken back in $words", was, state.workflow.graph)
         }
-        rule.runOnUiThread { rule.activity.currentFocus?.clearFocus() }
+        // ⭐ Left as a person leaves it: the zoom's panel ends the typing, and the page is back without the line.
+        keyboard(0)
+        open()
+        rule.onNodeWithText(text(R.string.crop_done)).performClick()
         rule.waitForIdle()
+        box("cat on").assertExists()
         undo.assertDoesNotExist()
     }
 
@@ -698,6 +721,22 @@ class DefaultLayoutTest {
 
     @Test @Config(qualifiers = "w832dp-h384dp-land-xhdpi")
     fun theModeSideways() { show(defaultWorkflow()); open(); shoot("zoom-mode-sideways") }
+
+    /** ⭐ Done is whole on the narrowest phone and sideways, also in the largest letters; the advice stands under the pinch line, upright only. */
+    private fun doneIsWhole(advice: Boolean) {
+        show(defaultWorkflow()); open()
+        val done = rule.onNodeWithText(text(R.string.crop_done)).fetchSemanticsNode()
+        val screen = rule.onNodeWithTag("zoom-mode").fetchSemanticsNode().size.height
+        val d = done.layoutInfo.density.density
+        assertTrue("Done at ${done.positionInRoot.y}, ${done.size} high, of $screen", done.size.height >= 40 * d - 1 && done.positionInRoot.y + done.size.height <= screen)
+        rule.onAllNodes(androidx.compose.ui.test.hasText(text(R.string.zoom_advice))).assertCountEquals(if (advice) 1 else 0)
+    }
+
+    @Test @Config(qualifiers = "ru-w320dp-h640dp-xhdpi", fontScale = 2f)
+    fun doneIsWholeOnTheNarrowest() = doneIsWhole(advice = true)
+
+    @Test @Config(qualifiers = "ru-w640dp-h320dp-land-xhdpi", fontScale = 2f)
+    fun doneIsWholeSideways() = doneIsWhole(advice = false)
 
     private fun open() { rule.runOnIdle { zooming = true }; rule.waitForIdle() }
 

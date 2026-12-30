@@ -55,7 +55,7 @@ class NoSnapdragonTest {
         for ((maker, soc) in others) {
             onChip(maker, soc)
             val caps = DeviceProbe.caps()
-            for (spec in ModelCatalog.builtIn.filter { !it.isDit }) assertNull("${spec.id} on $soc", spec.buildFor(caps))
+            for (spec in ModelCatalog.builtIn.filter { !it.isDit && it.backendType != ModelCatalog.SD15_CPU }) assertNull("${spec.id} on $soc", spec.buildFor(caps))
             for (tag in listOf("min", "8gen1", "8gen2", "8sgen3", "8gen3")) {
                 val e = MrjCatalog.qnnEntries("Mr-J-369/Some-V1-SD1.5-qnn2.28", tree(tag), caps.arch, caps.vtcmMb, 0L)
                 assertTrue("$tag on $soc", e.isNotEmpty() && e.all { MrjCatalog.fitFor(it, caps) == MrjCatalog.Fit.NO })

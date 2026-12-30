@@ -1,9 +1,9 @@
 # Download, switch and delete
 
 Open **Models**. Along the top are chips by what a model does: **All**, **Mr.J**, **Generate**, **Edit**,
-**Inpaint**, then **Video**, **Upscalers**, **Faces**, **Music** and **Tools**. Under All, Generate, Edit and Inpaint there is a search box
-(try `anime`, `inpaint`, `flux`) and a **Family** menu that opens one family's own page, with
-its typical size and anything to know before downloading.
+**Inpaint**, then **Video**, **Upscalers**, **Faces**, **Music** and **Tools**. Under the chips is a search box
+(try `anime`, `inpaint`, `flux`), and under it a **Family** list (**Category** in Tools) with what that chip holds. Pick one and the
+page shows only that; the **(i)** beside it says a family's typical size and anything to know before downloading. **Flows** has the same two.
 
 A search in **All** is one list, the best match first: a model whose name starts with what you typed, then one with it in
 the name, then its family or kind (`anime`, `video`, `music`, `upscale`). Installed ones come first in each. It finds music
@@ -18,7 +18,7 @@ To see what takes the most space, tap **In use first** beside **Installed** and 
 **All** has two more. **Recommended**, after Installed, is the best model of each kind for your
 phone's chip that you do not have yet: best quality, quick edits, anime, the smallest, SDXL and
 video, where the chip runs them. Tap **Why is this recommended?** on a card for what it is best at
-and its download size. **Music** lists the music models, which the **Family** menu opens too.
+and its download size. **Music** lists the music models, which are in the **Family** list too.
 
 ## Reading a card
 
@@ -54,7 +54,10 @@ node and pick under **Checkpoint**.
 
 ## Run on
 
-**⋮ → Run on** picks where a DiT model renders: **Auto** (the app decides, and says what it picks on your
+A Stable Diffusion model in MNN format (SD 1.5 on a phone without a Snapdragon, or your own import) has **⋮ → Run on** with **Auto**, **GPU** and **CPU**. For SD 1.5,
+Auto takes the GPU on a Snapdragon and the CPU on other chips. For SDXL, Auto takes the GPU on every phone.
+
+For the other models, **⋮ → Run on** picks where a DiT model renders: **Auto** (the app decides, and says what it picks on your
 phone), **NPU**, **GPU** or **CPU**. FLUX.2, Z-Image, MOSS-Image, Krea 2 and Anima DiT also have **NPU, faster (INT8)**: on an
 8 Gen 3, 8 Elite or 8 Elite Gen 5, Auto uses it for fp8, Q8_0 and Q4_0 files, and **NPU** is the slower 16-bit mode, with a slightly
 different picture at the same seed. FLUX.3 Klein and Fibo 2.0 have it too: Auto uses it for FLUX.3 Klein and Fibo 2.0 Edit Turbo on an

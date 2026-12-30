@@ -48,7 +48,8 @@ object DitRoute {
     internal fun setForTest(map: Map<String, RunOn>) { choices = map }
 
     /** ⭐ Some model is set to the GPU: this phone needs the GPU engine ([DitGpu.wanted], [DitEngine]). */
-    fun anyGpu(): Boolean = choices.values.any { it == RunOn.GPU }
+    // ⚠ Not an MNN model's ([MnnRoute]): its GPU is the image engine's own, and the pick must not download another engine.
+    fun anyGpu(): Boolean = choices.any { (id, on) -> on == RunOn.GPU && !MnnRoute.takes(ModelCatalog.byId(id)) }
 
     /**
      * ⭐⭐ The families measured on the GPU route (`docs/GPU-ROUTES.md` §8): Auto's default where HMX is off.
@@ -127,7 +128,8 @@ object DitRoute {
     fun rows(spec: ModelSpec): List<RunOn> =
         // ⭐ Video: the GPU and CPU were never an option. Fun Control's Auto is the 16-bit NPU, so two rows that differ; Wan 2.2
         // Turbo's is INT8 ([INT8_VIDEO_AUTO]), so it has the 16-bit NPU as a row of its own.
-        if (spec.id == INT8_VIDEO_AUTO) listOf(RunOn.AUTO, RunOn.NPU, RunOn.NPU_INT8)
+        if (MnnRoute.takes(spec)) listOf(RunOn.AUTO, RunOn.GPU, RunOn.CPU)
+        else if (spec.id == INT8_VIDEO_AUTO) listOf(RunOn.AUTO, RunOn.NPU, RunOn.NPU_INT8)
         else if (spec.family == Family.WAN) listOf(RunOn.AUTO, RunOn.NPU_INT8)
         else RunOn.entries.filter { it != RunOn.NPU_INT8 || int8Approved(spec) }
 
@@ -162,7 +164,11 @@ object DitRoute {
     /** ⭐ Why this phone cannot do [on] for [spec], or null when it can. */
     enum class No { NO_OPENCL, GPU_FAILED, UNTESTED, NOT_GGUF, NO_NPU, NPU_HANGS, CHIP_BLOCKED, INT8_CHIP, INT8_WEIGHTS, INT8_ALWAYS, INT8_FAILED }
 
-    fun whyNot(spec: ModelSpec, on: RunOn, caps: DeviceProbe.Caps = DeviceProbe.caps()): No? = when (on) {
+    fun whyNot(spec: ModelSpec, on: RunOn, caps: DeviceProbe.Caps = DeviceProbe.caps()): No? = if (MnnRoute.takes(spec)) when (on) {
+        RunOn.AUTO, RunOn.CPU -> null
+        RunOn.GPU -> if (MnnRoute.hasOpenCl) null else No.NO_OPENCL
+        RunOn.NPU, RunOn.NPU_INT8 -> No.NO_NPU
+    } else when (on) {
         RunOn.AUTO -> null
         // ⚠ A CPU pick took a [ModelSpec.hexOnly] model's build away, and with it the menu that undoes the pick.
         RunOn.CPU -> if (spec.hexOnly) No.UNTESTED else null
@@ -195,9 +201,9 @@ object DitRoute {
         }
     }
 
-    /** ⭐ The Run on menu offers it: DiT picture models, and the video models with an INT8 mode to pick ([videoInt8]). */
+    /** ⭐ The Run on menu offers it: DiT picture models, the video models with an INT8 mode to pick ([videoInt8]), and MNN models ([MnnRoute]). */
     fun offered(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
-        spec.isDit && !spec.matte && (spec.family != Family.WAN || videoInt8(spec, caps))
+        MnnRoute.takes(spec) || spec.isDit && !spec.matte && (spec.family != Family.WAN || videoInt8(spec, caps))
 
     /**
      * ⭐ Wan 2.2 Turbo and Fun Control on the 8 Elite: 21 % faster measured on Turbo at
@@ -218,7 +224,7 @@ object DitRoute {
      * ⭐⭐ Whether [spec] renders on the GPU ([DitGpu.runs] reads this): a GPU pick, or Auto's rule ([ModelSpec.gpuOn]
      * where [DitGpu.autoWanted]). ⚠ An NPU or CPU pick is never the GPU.
      */
-    fun gpu(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn = choice(spec.id)): Boolean = when (effective(spec, caps, pick)) {
+    fun gpu(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn = choice(spec.id)): Boolean = if (MnnRoute.takes(spec)) MnnRoute.gpu(spec, caps, effective(spec, caps, pick)) else when (effective(spec, caps, pick)) {
         RunOn.GPU -> true
         RunOn.NPU, RunOn.NPU_INT8, RunOn.CPU -> false
         RunOn.AUTO -> spec.gpuOn(caps) && DitGpu.autoWanted(caps) && !npuFirst(spec, caps)

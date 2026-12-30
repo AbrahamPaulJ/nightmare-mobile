@@ -304,11 +304,24 @@ class MissingPopupTest {
         assertEquals(app.getString(R.string.flow_no_snapdragon, "MT6989"), vm.runError)
     }
 
-    /** ⭐ A phone with no Snapdragon opens on a flow it cannot run: Run says why, and what does run. It said "this device cannot run it". */
+    /** ⭐ A phone with no Snapdragon: Run on the default flow offers its model, the files for the CPU and GPU. Until 2026-12-31 it had none. */
     @Test
-    fun withNoSnapdragonRunSaysTheReasonAndTheWayOut() = withPhone {
+    fun withNoSnapdragonRunOffersTheModelForItsCpu() = withPhone {
         DeviceProbe.measuredForTest(DeviceProbe.Caps(DeviceProbe.FLOOR_ARCH, 0, measured = true, soc = "MT6989", qualcomm = false))
         flowOf(V1_MODEL, ModelCatalog.byId(V1_MODEL)!!)
+        vm.runCanvas()
+        settle { vm.runError != null || vm.missingModel != null }
+        assertEquals(null, vm.runError)
+        val offer = (vm.missingModel as HarnessViewModel.MissingModel.Checkpoint).offer
+        assertEquals(V1_MODEL, offer.id)
+        assertEquals(ModelCatalog.SD15_CPU, offer.backendType)
+    }
+
+    /** ⭐ …and a flow of a family with no such files says why it cannot run, and what can. */
+    @Test
+    fun withNoSnapdragonAnSdxlFlowSaysTheReasonAndTheWayOut() = withPhone {
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(DeviceProbe.FLOOR_ARCH, 0, measured = true, soc = "MT6989", qualcomm = false))
+        flowOf("sdxl_dreamshaper", ModelCatalog.byId("sdxl_dreamshaper")!!)
         vm.runCanvas()
         settle { vm.runError != null || vm.missingModel != null }
         assertEquals(app.getString(R.string.flow_no_npu_route, "MT6989"), vm.runError)

@@ -8,13 +8,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
@@ -119,41 +117,4 @@ internal fun TypingTools(show: Boolean, tools: @Composable () -> Unit) {
 @Composable
 internal fun TypingBarLine(bar: TypingBar, side: Dp) {
     bar.tools?.let { tools -> Column(Modifier.fillMaxWidth().padding(horizontal = side, vertical = 2.dp)) { tools() } }
-}
-
-/**
- * ⭐ The prompt box open in the whole screen ([PromptFullScreen]), kept by the page and not by its box: a box built anew (the phone turned in two
- * columns, another step) took the window and what was typed in it with it. [at]: node and knob, a line each.
- */
-internal class PromptEditor(at: MutableState<String?>) {
-    var at by at
-
-    /** The box's own way to write, while there is one. */
-    var write: ((String) -> Unit)? = null
-}
-
-/** ⚠ Null in a node's page on its own: there the button keeps its window itself. */
-internal val LocalPromptEditor = compositionLocalOf<PromptEditor?> { null }
-
-@Composable
-internal fun rememberPromptEditor(): PromptEditor {
-    // ⚠ This flow's: starter flows share their node ids, and Done would write the old words into the one that opened under the window.
-    val at = rememberSaveable(PromptFlow.opened) { mutableStateOf<String?>(null) }
-    return remember(at) { PromptEditor(at) }
-}
-
-@Composable
-internal fun PromptEditorWindow(editor: PromptEditor, workflow: Workflow, types: Map<String, com.abrah.nightmare.NodeType>, onSetParam: (String, String, String) -> Unit) {
-    val at = editor.at ?: return
-    val (id, name) = at.split("\n", limit = 2)
-    // ⚠ Its node went while it was open: there is nothing left to write to, and a later node of that name must not open it.
-    val node = workflow.graph.byId[id]
-    if (node == null) { LaunchedEffect(at) { editor.at = null }; return }
-    androidx.compose.runtime.key(at) {
-        PromptFullScreen(
-            name.localizedKnobLabel(), node.params[name] ?: types[node.type]?.widgets?.firstOrNull { it.name == name }?.default.orEmpty(),
-            onDone = { text -> editor.at = null; editor.write?.invoke(text) ?: onSetParam(id, name, text) },
-            onCancel = { editor.at = null },
-        )
-    }
 }

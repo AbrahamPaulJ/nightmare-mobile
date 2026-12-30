@@ -89,9 +89,12 @@ object Prefs {
         // that was here before never sees it, whatever its settings say: an update must not change anybody's model.
         val fresh = freshInstall(context)
         if (!p.contains(KEY_START_MODEL)) p.edit().putBoolean(KEY_START_MODEL, fresh && !p.contains(KEY_VIEW)).apply()
-        startModelAsk = fresh && p.getBoolean(KEY_START_MODEL, false)
+        // ⭐ …but a phone without a usable NPU had nothing to be asked until SD 1.5 came for its CPU and GPU: once, an update too, and only
+        // while no model is on it ([HarnessViewModel.startOffer]).
+        startModelAsk = fresh && p.getBoolean(KEY_START_MODEL, false) || DeviceProbe.noNpu() && !p.contains(KEY_START_NO_NPU)
         hideChat = p.getBoolean(KEY_HIDE_CHAT, false)
         defaultZoom = p.getString(KEY_DEFAULT_ZOOM, null).let { n -> com.abrah.nightmare.ui.DefaultZoom.entries.find { it.name == n } } ?: DEFAULT_ZOOM
+        com.abrah.nightmare.canvas.CanvasText.size = p.getString(KEY_CANVAS_TEXT, null).let { n -> com.abrah.nightmare.canvas.CanvasTextSize.entries.find { it.name == n } } ?: com.abrah.nightmare.canvas.CanvasTextSize.NORMAL
         if (p.contains(OLD_KEY_DEFAULT_ZOOM)) p.edit().remove(OLD_KEY_DEFAULT_ZOOM).apply()
         moreOptionsOpen = p.getBoolean(KEY_MORE_OPTIONS, false)
         samplingOpen = p.getBoolean(KEY_SAMPLING_OPEN, false)
@@ -220,6 +223,7 @@ object Prefs {
     private const val KEY_NODES_VERTICAL = "nodes_vertical"
     private const val KEY_HIDE_CHAT = "hide_chat"
     private const val KEY_DEFAULT_ZOOM = "default_view_size"
+    private const val KEY_CANVAS_TEXT = "advanced_view_text"
 
     /** ⚠ The zoom before it began at 80 % (Abraham, 2026-12-30: "reset everyones default zoom to 80 percent"), removed at [load] and read by nothing. */
     internal const val OLD_KEY_DEFAULT_ZOOM = "default_view_zoom"
@@ -247,10 +251,12 @@ object Prefs {
 
     fun startModelAnswered(context: Context) {
         startModelAsk = false
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_START_MODEL, false).apply()
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_START_MODEL, false)
+            .apply { if (DeviceProbe.noNpu()) putBoolean(KEY_START_NO_NPU, true) }.apply()
     }
 
     private const val KEY_START_MODEL = "start_model_ask"
+    private const val KEY_START_NO_NPU = "start_model_no_npu_asked"
 
     /** ⚠ Android's own record: an update moves `lastUpdateTime` and never `firstInstallTime`. */
     private fun freshInstall(context: Context): Boolean = runCatching {
@@ -280,6 +286,12 @@ object Prefs {
     fun setDefaultZoom(context: Context, value: com.abrah.nightmare.ui.DefaultZoom) {
         defaultZoom = value
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY_DEFAULT_ZOOM, value.name).apply()
+    }
+
+    /** ⭐ How large the Advanced view's texts are. */
+    fun setCanvasText(context: Context, value: com.abrah.nightmare.canvas.CanvasTextSize) {
+        com.abrah.nightmare.canvas.CanvasText.size = value
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY_CANVAS_TEXT, value.name).apply()
     }
 
     fun setHideChat(context: Context, value: Boolean) {

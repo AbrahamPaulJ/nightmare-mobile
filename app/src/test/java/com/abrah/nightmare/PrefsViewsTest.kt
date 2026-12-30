@@ -63,4 +63,22 @@ class PrefsViewsTest {
         // ⚠ …and where two columns have no room it is still a step, so nobody starts at another size.
         assertEquals(DefaultZoom.P88, DefaultZoom.P88.among(zoomSteps(withColumns = false)))
     }
+
+    /** ⭐ The Advanced view's text starts larger than it was, and what is chosen stays. */
+    @Test
+    fun theAdvancedViewsTextSizeIsRemembered() {
+        val text = com.abrah.nightmare.canvas.CanvasText
+        val sizes = com.abrah.nightmare.canvas.CanvasTextSize.entries
+        try {
+            text.size = com.abrah.nightmare.canvas.CanvasTextSize.SMALLEST
+            Prefs.load(ctx)
+            assertEquals(1.4f, text.size.scale, 0f)
+            for (s in sizes) {
+                Prefs.setCanvasText(ctx, s)
+                text.size = sizes.first { it != s }
+                Prefs.load(ctx)
+                assertEquals(s, text.size)
+            }
+        } finally { Prefs.setCanvasText(ctx, com.abrah.nightmare.canvas.CanvasTextSize.NORMAL) }
+    }
 }

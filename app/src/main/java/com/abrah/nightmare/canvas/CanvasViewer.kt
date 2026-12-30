@@ -100,7 +100,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.foundation.layout.WindowInsets
@@ -694,7 +693,7 @@ internal class ViewerBands(hidden: androidx.compose.runtime.MutableState<Boolean
 private fun ViewerCorner(bands: ViewerBands, onBack: () -> Unit, modifier: Modifier) = Row(modifier) {
     // ⚠ Its place stays when it is hidden: sideways the eye would jump from under the finger.
     if (bands.hidden) Spacer(Modifier.size(48.dp))
-    else CornerIcon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, R.string.mb_back, onBack)
+    else CornerIcon(com.abrah.nightmare.ui.BackCurvedIcon, R.string.mb_back, onBack)
     CornerIcon(
         if (bands.hidden) com.abrah.nightmare.ui.VisibilityIcon else com.abrah.nightmare.ui.VisibilityOffIcon,
         if (bands.hidden) R.string.viewer_show_buttons else R.string.viewer_hide_buttons,

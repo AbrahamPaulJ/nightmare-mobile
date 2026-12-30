@@ -233,8 +233,8 @@ object CustomModels {
      * already created keep working.
      *
      * ⚠ `finished` and `npucustom` do not name a family — upstream uses them
-     * for a CPU and an NPU SD 1.5 respectively. This app has no CPU path, so
-     * both read as SD 1.5 and a folder that is not one fails at LAUNCH with the
+     * for a CPU and an NPU SD 1.5 respectively. Both read as SD 1.5, and
+     * [isSd15Mnn] tells them apart by their files; a folder that is not one fails at LAUNCH with the
      * backend's own words, which is what §3b already argues for a QNN import.
      */
     /**
@@ -244,8 +244,8 @@ object CustomModels {
     fun isSdxlMnn(dir: File): Boolean =
         File(dir, "unet.mnn").isFile && !File(dir, "unet.bin").isFile && File(dir, SDXL_MARK).isFile
 
-    /** ⚠ A CPU (MNN) model this app does not run: SD 1.5's (`unet.mnn`, no `unet.bin`, not [isSdxlMnn]). */
-    fun isCpuOnly(dir: File): Boolean =
+    /** ⭐ An SD 1.5 package for the CPU and GPU ([ModelCatalog.SD15_CPU]): `unet.mnn`, no `unet.bin`, not [isSdxlMnn]. */
+    fun isSd15Mnn(dir: File): Boolean =
         File(dir, "unet.mnn").isFile && !File(dir, "unet.bin").isFile && !isSdxlMnn(dir)
 
     val UPSTREAM_MARKS: List<Pair<String, Family>> = listOf(
@@ -358,14 +358,12 @@ object CustomModels {
      * markers — never a guess, never a marker written). Its SDXL built-ins are this catalogue's own ([LocalDreamModels.SDXL_BUILT_INS]).
      * Each carries its folder as [ModelSpec.home]. ⚠ An id this app already has (a built-in, or
      * one of our imports) is skipped: ours wins, and a catalogue id resolves to Local Dream's copy
-     * through [ModelSpec.dir] anyway. ⚠ An SD 1.5 CPU (MNN) model is skipped ([isCpuOnly]): this app runs
-     * SDXL on the CPU (backend 036) and nothing else.
+     * through [ModelSpec.dir] anyway.
      */
     private fun localDream(taken: Set<String>): List<ModelSpec> {
         if (!LocalDreamModels.available()) return emptyList()
         return LocalDreamModels.root().listFiles().orEmpty()
             .filter { it.isDirectory && it.name !in taken && it.name !in LocalDreamModels.SDXL_BUILT_INS && !it.name.startsWith("_") }
-            .filterNot { isCpuOnly(it) }
             .mapNotNull { dir ->
                 val family = UPSTREAM_MARKS.firstOrNull { (name, _) -> File(dir, name).isFile }?.second
                     ?: return@mapNotNull null
@@ -603,9 +601,10 @@ object CustomModels {
         steps = cfg.steps ?: dirDefaults(dir, family).steps,
         cfg = cfg.cfg ?: dirDefaults(dir, family).cfg,
         family = family,
-        runtime = if (family == Family.SDXL && isSdxlMnn(dir)) Runtime.CPU else Runtime.NPU,
+        runtime = if (family == Family.SDXL && isSdxlMnn(dir) || family == Family.SD15 && isSd15Mnn(dir)) Runtime.CPU else Runtime.NPU,
         backendType = when (family) {
-            Family.SD15 -> if (File(dir, INPAINT_MARK).isFile) ModelCatalog.SD15_NPU_INPAINT
+            Family.SD15 -> if (isSd15Mnn(dir)) ModelCatalog.SD15_CPU
+                else if (File(dir, INPAINT_MARK).isFile) ModelCatalog.SD15_NPU_INPAINT
                 else ModelCatalog.SD15_NPU
             // ⭐ The same `--type` as SD 1.5: patch 015 finds the template's extra
             // inputs by probing the UNet at load, so nothing at launch says "Swap".
@@ -639,7 +638,7 @@ object CustomModels {
             // ⚠ Unreachable: nothing imports a video model ([ModelCatalog.WAN22]).
             Family.WAN -> ModelCatalog.WAN
         },
-        resolutions = listOf(
+        resolutions = if (family == Family.SD15 && isSd15Mnn(dir)) ModelCatalog.SD15_CPU_SIZES else listOf(
             when (family) {
                 // ⚠ 512² for Swap and nothing else: the template ships no patches.
                 Family.SD15, Family.SD15_SWAP -> ModelCatalog.SD15_NPU_RES
@@ -649,7 +648,7 @@ object CustomModels {
             },
         ),
         requiredFiles = when (family) {
-            Family.SD15 -> ModelCatalog.SD15_REQUIRED
+            Family.SD15 -> if (isSd15Mnn(dir)) ModelCatalog.sd15CpuFiles(dir) else ModelCatalog.SD15_REQUIRED
             Family.SD15_SWAP -> ModelCatalog.SD15_SWAP_REQUIRED
             Family.SDXL -> if (isSdxlMnn(dir)) ModelCatalog.SDXL_MNN_REQUIRED else ModelCatalog.SDXL_REQUIRED
             Family.SDXL_SWAP -> ModelCatalog.SDXL_SWAP_REQUIRED
@@ -874,7 +873,7 @@ object CustomModels {
         fun said(t: Throwable, missing: Long? = null): Throwable = storageSaid(context, dir.name, t, missing, replaces = aside != null)
         fun failed() { dir.deleteRecursively(); if (aside?.isDirectory == true) aside.renameTo(dir); replacing.remove(dir.name) }
         // ⚠ The mark first: deleting gigabytes takes seconds, and killed in them the whole model stayed "unfinished" for good.
-        fun done() { File(dir, IMPORTING).delete(); aside?.let { dropAside(dir.parentFile!!, it) }; replacing.remove(dir.name) }
+        fun done() { File(dir, IMPORTING).delete(); aside?.let { keepMossSpeed(it, dir); dropAside(dir.parentFile!!, it) }; replacing.remove(dir.name) }
     }
 
     /**
@@ -885,6 +884,15 @@ object CustomModels {
      */
     private fun dropAside(root: File, aside: File) {
         if (runCatching { SharedFiles.handOver(root, aside) }.isSuccess) aside.deleteRecursively()
+    }
+
+    /**
+     * ⭐ GitHub #239: a MOSS import made again under its name keeps its Speed-up switched off. The new folder had no mark, so it was on again, unsaid.
+     * ⚠ Once: an old folder that cannot be dropped ([dropAside]) is asked at every scan, and its mark undid a later switch to on.
+     */
+    private fun keepMossSpeed(old: File, new: File) {
+        val mark = File(old, MOSS_NO_SPEED_MARK)
+        if (mark.isFile && File(new, MOSS_MARK).isFile) runCatching { setMossSpeed(new, false); mark.delete() }
     }
 
     /** ⚠ Rounded UP to a tenth: a number a person frees and still falls short of is worse than none. */
@@ -1041,7 +1049,7 @@ object CustomModels {
         for (aside in root.listFiles().orEmpty().filter { it.isDirectory && it.name.startsWith(ASIDE) }) {
             val dir = File(root, aside.name.removePrefix(ASIDE))
             if (dir.name in replacing) continue
-            if (specFor(dir)?.missing(context)?.isEmpty() == true) dropAside(root, aside)
+            if (specFor(dir)?.missing(context)?.isEmpty() == true) { keepMossSpeed(aside, dir); dropAside(root, aside) }
             else { dir.deleteRecursively(); aside.renameTo(dir) }
         }
         for (dir in root.listFiles().orEmpty().filter { File(it, IMPORTING).isFile && it.name !in replacing && !it.name.startsWith(ASIDE) }) {
@@ -2342,16 +2350,6 @@ object CustomModels {
             throw swap.said(e, missing)
         }
 
-        // ⚠ An SD 1.5 CPU (MNN) model, the rule [localDream] skips by (GitHub #58: Local Dream's `_mnn_int4` zip). It
-        // carries `clip_v2.mnn`, so it classified as SD 1.5 and then read "incomplete: missing unet.bin…" as if
-        // half-made. ⭐ SDXL's MNN package is a model here ([isSdxlMnn], backend 036).
-        if (isCpuOnly(dir)) {
-            swap.failed()
-            throw IOException(
-                "an SD 1.5 CPU model (unet.mnn, no unet.bin): this app runs SD 1.5 on the NPU only. " +
-                    "Import the NPU version of this checkpoint, the zip holding unet.bin",
-            )
-        }
         val spec = specFor(dir)
         if (spec == null) {
             swap.failed()

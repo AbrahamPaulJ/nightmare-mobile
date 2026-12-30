@@ -103,7 +103,7 @@ class LocalDreamModelsTest {
     fun itsImportsAreScannedWithTheirFolders() {
         // An import with Local Dream's own marker…
         File(ld, "my_sdxl").apply { mkdirs(); File(this, "SDXL").createNewFile() }
-        // …a CPU model (skipped: no CPU path here)…
+        // …an SD 1.5 model for the CPU…
         File(ld, "cpu_one").apply { mkdirs(); File(this, "finished").createNewFile(); File(this, "unet.mnn").writeBytes(byteArrayOf(1)) }
         // …a folder with no marker at all (not guessed)…
         File(ld, "mystery").mkdirs()
@@ -113,7 +113,7 @@ class LocalDreamModelsTest {
         val imp = assertNotNull(found["my_sdxl"]).let { found["my_sdxl"]!! }
         assertEquals(Family.SDXL, imp.family)
         assertEquals(File(ld, "my_sdxl").absolutePath, imp.home)
-        assertNull(found["cpu_one"])
+        assertEquals(ModelCatalog.SD15_CPU, found["cpu_one"]!!.backendType)
         assertNull(found["mystery"])
         assertNull("a catalogue id was scanned as an import", found["anythingv5"])
         // ⚠ Nothing was written into Local Dream's folder.

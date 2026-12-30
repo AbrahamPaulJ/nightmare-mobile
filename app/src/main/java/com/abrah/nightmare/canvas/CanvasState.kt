@@ -43,6 +43,8 @@ sealed interface Gesture {
         val id: String, val grab: Pt, val moved: Boolean = false,
         /** ⚠ Held past the long-press time on a node already chosen: lifting it is no tap, which would drop the node. */
         val held: Boolean = false,
+        /** ⭐ What the first move changed, for a drag that ends where it began ([TakenUp]). */
+        val from: TakenUp? = null,
     ) : Gesture
 
     /** @param error non-null once the wire is over somewhere it cannot land. */
@@ -80,11 +82,16 @@ sealed interface Gesture {
     ) : Gesture
 }
 
+/** ⭐ How it was before a drag: where the cards it moves were put (null: nowhere yet), which were [held], and where the grabbed one was [seen]. */
+data class TakenUp(val put: Map<String, Pt?>, val held: Map<String, HeldCard>, val seen: Pt)
+
 /** The whole interactive state of the canvas, and the rules for changing it. */
 data class CanvasState(
     val workflow: Workflow,
     val viewport: Viewport = Viewport(),
     val gesture: Gesture = Gesture.Idle,
+    /** ⭐ The cards dragged at this text size, which stay under the finger that let them go ([HeldCard]). ⚠ Never saved: it is how they are drawn. */
+    val held: Map<String, HeldCard> = emptyMap(),
     /**
      * The selected nodes.
      *
@@ -288,7 +295,7 @@ data class CanvasState(
     /** ⭐ Whose picture the fullscreen viewer holds: [viewingNode], or for a viewer opened without one the first node that shows it. */
     val viewedNode: String? get() = viewingNode ?: viewing?.let { id -> previews.entries.firstOrNull { it.value.first == id }?.key }
 
-    private fun boxes(types: Map<String, NodeType>) = layout(workflow, types, previews, beforePreviews, controlHints)
+    private fun boxes(types: Map<String, NodeType>) = layout(workflow, types, previews, beforePreviews, controlHints, held = held)
 
     /**
      * ⭐⭐ The viewport that shows EVERY node, centred in the visible part of the canvas (between the
@@ -402,7 +409,8 @@ data class CanvasState(
             // it belongs as much to the node that is not selected, and dragging
             // it would move half of what the user is looking at.
             if (multiSelect && w.from.node in selection && w.toNode in selection) {
-                val anchor = workflow.positions[w.from.node]
+                // ⚠ Where it is seen, as a card taken by its body: [drag] starts from there.
+                val anchor = bs.firstOrNull { it.id == w.from.node }?.topLeft
                 if (anchor != null) {
                     return copy(
                         gesture = Gesture.DraggingNode(w.from.node, world - anchor),
@@ -485,21 +493,33 @@ data class CanvasState(
             // unselected node while a selection exists moves that one node —
             // otherwise a stray drag would shift work the user had arranged and
             // forgotten they had selected.
-            is Gesture.DraggingNode ->
+            is Gesture.DraggingNode -> {
+                val ids = if (g.id in selection && selection.size > 1) selection else setOf(g.id)
+                // ⭐ A card drawn lower than it was put ([slid]) is taken up where it is seen, and from here on that is its place.
+                val bs = if (g.moved) emptyList() else boxes(types)
+                val taken = if (g.moved) emptyList() else takenUp(workflow, bs, ids)
+                val start = if (g.moved) g.from else bs.firstOrNull { it.id == g.id }?.let { b ->
+                    TakenUp((ids + taken.map { it.id }).associateWith { workflow.positions[it] }, held, b.topLeft)
+                }
+                val from = taken.fold(workflow) { w, b -> w.moved(b.id, b.topLeft) }
+                val next = if (ids.size > 1) {
+                    // ⚠ The delta is where the grabbed node WOULD land less
+                    // where it is now, so the group follows the finger at the
+                    // grabbed node's own rate.
+                    from.movedBy(
+                        ids,
+                        (world - g.grab) - (from.positions[g.id] ?: (world - g.grab)),
+                    )
+                } else {
+                    from.moved(g.id, world - g.grab)
+                }
                 copy(
-                    workflow = if (g.id in selection && selection.size > 1) {
-                        // ⚠ The delta is where the grabbed node WOULD land less
-                        // where it is now, so the group follows the finger at the
-                        // grabbed node's own rate.
-                        workflow.movedBy(
-                            selection,
-                            (world - g.grab) - (workflow.positions[g.id] ?: (world - g.grab)),
-                        )
-                    } else {
-                        workflow.moved(g.id, world - g.grab)
-                    },
-                    gesture = g.copy(moved = true),
+                    workflow = next,
+                    gesture = g.copy(moved = true, from = start),
+                    // ⚠ Told at every move, not at the end: a second finger ends a drag without a release ([pinched]).
+                    held = held.filterKeys { it !in ids } + heldAt(next, ids + taken.map { it.id }) { layout(next, types, previews, beforePreviews, controlHints, held = held + it) },
                 )
+            }
 
             // ⚠ From the gesture's START width and the total travel, not by
             // accumulating per-event deltas: accumulating drifts, and a node
@@ -519,7 +539,8 @@ data class CanvasState(
                         .proseResized(
                             g.id,
                             g.startProseLines +
-                                ((world.y - g.from.y) / Sizes.PROSE_LINE_HEIGHT).toInt(),
+                                // ⚠ The lines as drawn, or the corner leaves the finger at another text size.
+                                ((world.y - g.from.y) / (boxes(types).firstOrNull { it.id == g.id }?.proseLine ?: Sizes.PROSE_LINE_HEIGHT)).toInt(),
                         ),
                 )
 
@@ -549,7 +570,7 @@ data class CanvasState(
         // inspector. Editing a prompt by dragging it a pixel would be absurd,
         // and opening a sheet every time a node is rearranged would be worse.
         if (g is Gesture.DraggingNode) {
-            if (g.moved || g.held) return copy(gesture = Gesture.Idle)
+            if (g.moved || g.held) return broughtBack(g).copy(gesture = Gesture.Idle)
             // ⭐⭐ In multi-select a tap TOGGLES membership and opens nothing.
             // Building a selection is the task; a sheet appearing over it on
             // every second tap would make the mode unusable.
@@ -906,11 +927,20 @@ data class CanvasState(
         return resetNode(
             nodeId, types,
             keep = SAMPLER_CHOICES,
-            overlay = spec?.let {
-                mapOf("steps" to it.steps.toString(), "cfg" to it.cfg.toString(), "scheduler" to it.scheduler)
-            }.orEmpty(),
+            overlay = spec?.let(::recipeOf).orEmpty(),
         )
     }
+
+    /** ⭐ The checkpoint's own steps, CFG and scheduler, and nothing else of the node: its Speed-up switch changes only these three. ⚠ A sweep armed on one stays. */
+    fun takeRecipe(nodeId: String, types: Map<String, NodeType>): CanvasState {
+        val node = workflow.graph.byId[nodeId] ?: return this
+        val spec = com.abrah.nightmare.ModelCatalog.byId(node.params["model"].orEmpty()) ?: return this
+        val has = types[node.type]?.widgets.orEmpty().map { it.name }.toSet()
+        return setParams(nodeId, recipeOf(spec).filterKeys { it in has })
+    }
+
+    private fun recipeOf(spec: com.abrah.nightmare.ModelSpec): Map<String, String> =
+        mapOf("steps" to spec.steps.toString(), "cfg" to spec.cfg.toString(), "scheduler" to spec.scheduler)
 
     /**
      * ⭐ The node menu's **Reset**: [resetNode], and a prompt node takes the prompt of the model it FEEDS. ⚠ A prompt
@@ -944,7 +974,9 @@ data class CanvasState(
     private fun startParams(type: NodeType): Map<String, String> {
         val defaults = type.widgets.mapNotNull { w -> w.default?.let { w.name to it } }.toMap()
         val at = com.abrah.nightmare.ModelCatalog.byId(defaults["model"].orEmpty())
-            ?.takeIf { it.isDit && it.startRes != null && "width" in defaults && "height" in defaults }?.bornAt ?: return defaults
+            // ⚠ SD 1.5's CPU files too, but not over the size picked for the model in use ([com.abrah.nightmare.SelectedModel.res]).
+            ?.takeIf { (if (it.isDit) it.startRes != null else it.backendType == com.abrah.nightmare.ModelCatalog.SD15_CPU && it.id != com.abrah.nightmare.SelectedModel.id) && "width" in defaults && "height" in defaults }
+            ?.bornAt ?: return defaults
         return defaults + mapOf("width" to at.width.toString(), "height" to at.height.toString())
     }
 
@@ -1249,7 +1281,18 @@ data class CanvasState(
      */
     fun pinched(): CanvasState =
         if (gesture is Gesture.Idle || (gesture as? Gesture.Panning)?.moved == true) this
-        else copy(gesture = Gesture.Panning(moved = true))
+        else ((gesture as? Gesture.DraggingNode)?.let(::broughtBack) ?: this).copy(gesture = Gesture.Panning(moved = true))
+
+    /** ⭐ A drag that ended where it began has moved nothing: no card keeps the place it was only seen at ([slid]). */
+    private fun broughtBack(g: Gesture.DraggingNode): CanvasState {
+        val from = g.from ?: return this
+        val at = workflow.positions[g.id] ?: return this
+        if (kotlin.math.hypot(at.x - from.seen.x, at.y - from.seen.y) > 1f) return this
+        return copy(
+            workflow = workflow.copy(positions = workflow.positions - from.put.keys + from.put.mapNotNull { (id, p) -> p?.takeIf { id in workflow.graph.byId }?.let { id to it } }),
+            held = from.held,
+        )
+    }
 
     private fun moving(): CanvasState {
         val g = gesture

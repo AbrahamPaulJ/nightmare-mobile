@@ -362,18 +362,47 @@ class CustomModelsTest {
         assertFalse(File(root(), "junk").exists())
     }
 
-    /** ⚠ GitHub #58: a CPU (MNN) model is refused as one, not imported as an "incomplete" SD 1.5. */
+    /** ⭐ SD 1.5's MNN package imports as a model for the CPU and GPU, on every phone. Until 2026-12-31 it was refused (GitHub #58). */
     @Test
-    fun aCpuModelIsRefusedAndCleansUp() {
-        val zip = zipOf(listOf("clip_v2.mnn", "unet.mnn", "vae_decoder.mnn", "vae_encoder.mnn", "tokenizer.json"))
-        val e = assertThrows(java.io.IOException::class.java) {
-            CustomModels.import(ctx, "cpu", { zip.inputStream() })
-        }
-        assertTrue(e.message!!, "CPU model" in e.message!!)
-        assertFalse(File(root(), "cpu").exists())
-        // ⚠ The control: an NPU model with a stray unet.mnn beside its unet.bin still imports.
+    fun anSd15MnnPackageImportsForTheCpuAndGpu() {
+        val spec = CustomModels.import(ctx, "cpu", { zipOf(ModelCatalog.SD15_CPU_REQUIRED).inputStream() })
+        assertEquals(Family.SD15, spec.family)
+        assertEquals(ModelCatalog.SD15_CPU, spec.backendType)
+        assertEquals(Runtime.CPU, spec.runtime)
+        assertEquals(ModelCatalog.SD15_CPU_SIZES, spec.availableResolutions(ctx))
+        assertTrue(spec.missing(ctx).toString(), spec.installed(ctx))
+        // ⚠ The graph alone draws nothing: its weights are named as missing.
+        File(root(), "cpu/unet.mnn.weight").delete()
+        assertEquals(listOf("unet.mnn.weight"), CustomModels.scan(ctx).single { it.id == "cpu" }.missing(ctx))
+        // ⭐ …but a package that holds them inside the .mnn is whole.
+        java.io.RandomAccessFile(File(root(), "cpu/unet.mnn"), "rw").use { it.setLength(9L shl 20) }
+        assertTrue(CustomModels.scan(ctx).single { it.id == "cpu" }.installed(ctx))
+        // ⚠ The control: an NPU model with a stray unet.mnn beside its unet.bin is the NPU's.
         CustomModels.import(ctx, "npu", { zipOf(ModelCatalog.SD15_REQUIRED + "unet.mnn").inputStream() })
-        assertTrue(File(root(), "npu/unet.bin").isFile)
+        assertEquals(ModelCatalog.SD15_NPU, CustomModels.scan(ctx).single { it.id == "npu" }.backendType)
+    }
+
+    /** ⭐ …broken off after any of its files, by a killed app or a full phone: never installed, and the same name imports again. */
+    @Test
+    fun anSd15MnnImportBrokenOffAnywhereIsNoModel() {
+        val all = ModelCatalog.SD15_CPU_REQUIRED
+        for (n in all.indices) {
+            // The app was killed: the files so far, the next one half written, and the mark.
+            File(root(), "cut$n").mkdirs()
+            all.take(n).forEach { File(root(), "cut$n/$it").writeText("x") }
+            File(root(), "cut$n/${all[n]}.part").writeText("x")
+            File(root(), "cut$n/.importing").writeText("")
+            CustomModels.recoverReplaced(ctx)
+            assertFalse("killed at ${all[n]}", CustomModels.scan(ctx).any { it.id == "cut$n" && it.installed(ctx) })
+            assertTrue("again after ${all[n]}", CustomModels.import(ctx, "cut$n", { zipOf(all).inputStream() }).installed(ctx))
+            // The storage was full: nothing of it stays.
+            val full = java.io.IOException("write failed: ENOSPC (No space left on device)")
+            var stop = false
+            assertThrows(java.io.IOException::class.java) {
+                CustomModels.import(ctx, "full$n", { zipOf(all).inputStream() }, { stop = it.phase == "extracting ${all[n]}" }, { if (stop) throw full else false })
+            }
+            assertFalse("full at ${all[n]}", File(root(), "full$n").exists())
+        }
     }
 
     /** ⭐ GitHub #56: the SELECTED model deletes (it was refused, and stayed "in use" after Wan runs). */

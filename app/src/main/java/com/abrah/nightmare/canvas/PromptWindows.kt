@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -119,6 +120,26 @@ internal fun DescribeToggle(
     /** ⭐ TG-009: the shipped prompt model's download. */
     onGetPromptModel: ((forEnhance: Boolean) -> Unit)? = null,
 ) {
+    val box = LocalPromptBox.current
+    val tap = rememberOnPage(box?.first, "tap describe ${box?.second}") { WindowTap() }
+    OnPage(box?.first, "describe ${box?.second}") { DescribeWindow(prompt, pictures, defaultMode, visionMode, onDescribe, onWrite, isReady, negative, onGetPromptModel, tap) }
+    BorderIcon(com.abrah.nightmare.ui.DescribeIcon, stringResource(R.string.describe_action)) { tap.open() }
+}
+
+/** [DescribeToggle]'s window with all it remembers, the picker's answer and one still being written too ([OnPage]). */
+@Composable
+private fun DescribeWindow(
+    prompt: String,
+    pictures: List<DescribePicture>,
+    defaultMode: DescribeMode,
+    visionMode: DescribeMode?,
+    onDescribe: (picture: String, mode: DescribeMode, seed: Int?, done: (String?) -> Unit) -> Unit,
+    onWrite: (String) -> Unit,
+    isReady: (DescribeMode) -> Boolean,
+    negative: Boolean,
+    onGetPromptModel: ((forEnhance: Boolean) -> Unit)?,
+    tap: WindowTap,
+) {
     var open by rememberSaveable { mutableStateOf(false) }
     // ⭐ Opens on the checkpoint's kind (tags for an anime model), the user's call, 2026-10-08.
     var mode by rememberSaveable(defaultMode) { mutableStateOf(defaultMode) }
@@ -159,7 +180,7 @@ internal fun DescribeToggle(
         open = false; working = false; offer = null; ticket += 1
     }
 
-    BorderIcon(com.abrah.nightmare.ui.DescribeIcon, stringResource(R.string.describe_action)) { open = true }
+    SideEffect { tap.open = { open = true } }
     if (!open) return
     val text = offer
     when {
@@ -210,6 +231,28 @@ internal fun EnhanceToggle(
     picture: EnhancePicture? = null,
     /** ⭐ The character swap ([com.abrah.nightmare.vlm.SwapPrompt]), or null: no person masked in an Anima Inpaint. */
     onSwap: ((second: String?, done: (SwapPrompt.Result?) -> Unit) -> Unit)? = null,
+) {
+    val box = LocalPromptBox.current
+    val tap = rememberOnPage(box?.first, "tap enhance ${box?.second}") { WindowTap() }
+    OnPage(box?.first, "enhance ${box?.second}") { EnhanceWindow(prompt, onEnhance, onWrite, onGetPromptModel, family, picture, onSwap, tap) }
+    BorderIcon(
+        if (tap.undo) com.abrah.nightmare.ui.UndoIcon else com.abrah.nightmare.ui.SparkleIcon,
+        stringResource(if (tap.undo) R.string.enhance_undo else R.string.enhance_action),
+        accent = tap.undo,
+    ) { tap.open() }
+}
+
+/** [EnhanceToggle]'s window with all it remembers, the way back to the old words too ([OnPage]). */
+@Composable
+private fun EnhanceWindow(
+    prompt: String,
+    onEnhance: (seed: Int, picture: String?, done: (String?) -> Unit) -> Unit,
+    onWrite: (String) -> Unit,
+    onGetPromptModel: ((forEnhance: Boolean) -> Unit)?,
+    family: PromptEnhance.Instructions,
+    picture: EnhancePicture?,
+    onSwap: ((second: String?, done: (SwapPrompt.Result?) -> Unit) -> Unit)?,
+    tap: WindowTap,
 ) {
     // ⚠ Saveable, as all that stands in it: dark mode or another text size draws the screen anew.
     var window by rememberSaveable { mutableStateOf(false) }
@@ -262,13 +305,12 @@ internal fun EnhanceToggle(
     }
     val use: (String) -> Unit = { text -> undo = latest.value to text; onWrite(text); close() }
     val undoing = undo?.takeIf { it.second == prompt }
-    BorderIcon(
-        if (undoing != null) com.abrah.nightmare.ui.UndoIcon else com.abrah.nightmare.ui.SparkleIcon,
-        stringResource(if (undoing != null) R.string.enhance_undo else R.string.enhance_action),
-        accent = undoing != null,
-    ) {
-        if (undoing != null) { onWrite(undoing.first); undo = null }
-        else { sees = VisionDescriber.enhanceSees(appCtx); swapOnce = false; swapStays = PromptStore.swaps(appCtx); window = true }
+    SideEffect {
+        tap.undo = undoing != null
+        tap.open = {
+            if (undoing != null) { onWrite(undoing.first); undo = null }
+            else { sees = VisionDescriber.enhanceSees(appCtx); swapOnce = false; swapStays = PromptStore.swaps(appCtx); window = true }
+        }
     }
     val text = offer
     when {
@@ -319,6 +361,14 @@ internal fun EnhanceToggle(
  */
 @Composable
 internal fun RollToggle(dice: com.abrah.nightmare.PromptPacks.Dice, nodeId: String, current: String, onWrite: (String) -> Unit) {
+    val tap = rememberOnPage(nodeId, "tap roll") { WindowTap() }
+    OnPage(nodeId, "roll") { RollWindow(dice, nodeId, current, onWrite, tap) }
+    BorderIcon(com.abrah.nightmare.ui.DiceIcon, stringResource(R.string.roll_action)) { tap.open() }
+}
+
+/** [RollToggle]'s question, and a list still on its way ([OnPage]). */
+@Composable
+private fun RollWindow(dice: com.abrah.nightmare.PromptPacks.Dice, nodeId: String, current: String, onWrite: (String) -> Unit, tap: WindowTap) {
     val ctx = LocalContext.current.applicationContext
     val rolls = LocalPromptRolls.current
     // ⚠ The list lands later: what is called then is the box as it is by that time.
@@ -330,12 +380,14 @@ internal fun RollToggle(dice: com.abrah.nightmare.PromptPacks.Dice, nodeId: Stri
         write(text)
         if (com.abrah.nightmare.PromptPacks.roundOver(ctx, pack)) rolls?.roundOver?.invoke()
     }
-    BorderIcon(com.abrah.nightmare.ui.DiceIcon, stringResource(R.string.roll_action)) {
-        val pack = dice.pack
-        when {
-            pack == null -> rolls?.ask?.invoke(nodeId, dice.family) { write(it) }
-            com.abrah.nightmare.PromptPacks.tells(ctx, current) -> telling = true
-            else -> roll(pack)
+    SideEffect {
+        tap.open = {
+            val pack = dice.pack
+            when {
+                pack == null -> rolls?.ask?.invoke(nodeId, dice.family) { write(it) }
+                com.abrah.nightmare.PromptPacks.tells(ctx, current) -> telling = true
+                else -> roll(pack)
+            }
         }
     }
     if (telling) RollReplaces(
@@ -657,7 +709,7 @@ internal data class EnhancePicture(
  */
 @androidx.compose.runtime.Composable
 internal fun PerPromptBox(nodeId: String, name: String, content: @androidx.compose.runtime.Composable () -> Unit) =
-    androidx.compose.runtime.key(nodeId, name, PromptFlow.opened) { content() }
+    androidx.compose.runtime.key(nodeId, name, PromptFlow.opened) { androidx.compose.runtime.CompositionLocalProvider(LocalPromptBox provides (nodeId to name), content) }
 
 /** Counts the flows opened ([com.abrah.nightmare.HarnessViewModel.openWorkflow]), for [PerPromptBox] and a prompt box's Back. */
 internal object PromptFlow { var opened by mutableStateOf(0) }

@@ -29,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** ⭐ Recommended, Music in All and in the Family menu, and the first launch's second step, drawn whole and tapped. */
+/** ⭐ Recommended, Music in All and in the Family list, and the first launch's second step, drawn whole and tapped. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
@@ -226,6 +226,9 @@ open class RecommendedScreenshotTest {
                     )
                 })
             }
+            // ⭐ None of the three runs here: closed, as on the picture models' chips.
+            rule.onNode(hasText(text(R.string.mb_section_unsupported, 3))).performClick()
+            rule.waitForIdle()
             assertEquals(2, count(text(R.string.wan_int8_blocked, "8s Gen 3")))
             assertEquals("the 14B's own refusal stays", 1, count(text(R.string.cannot_run_it)))
         } finally {
@@ -251,44 +254,53 @@ open class RecommendedScreenshotTest {
         assertEquals(0, count(text(R.string.mb_section_recommended)))
     }
 
-    /** ⭐ Music: a section of All, a row in the Family menu, and a page whose Back comes back to All. */
+    /** ⭐ Music: a section of All, and its families in All's list under a heading of their own. */
     @Test
-    fun musicIsInAllAndInTheFamilyMenu() {
+    fun musicIsInAllAndInTheFamilyList() {
         models()
         scrollTo("ACE-Music V1 Flash")
         capture("models-all-music")
-        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text(R.string.mb_family, text(R.string.mb_all_families))))
-        rule.onNode(hasText(text(R.string.mb_family, text(R.string.mb_all_families)))).performClick()
+        val button = text(R.string.mb_family, text(R.string.mb_all_families))
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(button))
+        rule.onNode(hasText(button)).performClick()
         rule.waitForIdle()
-        val item = hasText(text(R.string.mb_kind_music)) and hasText("2")
-        rule.onNode(item).performClickAfterScroll()
-        capture("models-music-page")
-        assertEquals(1, count("ACE-Step 1.5"))
-        // ⚠ On the arrow: the row's middle is the (i) beside the name on a 320dp phone.
-        rule.onNode(androidx.compose.ui.test.hasContentDescription(text(R.string.mb_back))).performTouchInput { click(centerLeft + androidx.compose.ui.geometry.Offset(28.dp.toPx(), 0f)) }
-        rule.waitForIdle()
-        assertEquals(1, count(text(R.string.mb_family, text(R.string.mb_all_families))))
-    }
-
-    private fun androidx.compose.ui.test.SemanticsNodeInteraction.performClickAfterScroll() {
-        performScrollTo()
+        rule.onNode(hasText("ACE-Step") and hasClickAction()).performScrollTo()
         capture("models-family-menu-music")
-        performClick()
+        rule.onNode(hasText("ACE-Step") and hasClickAction()).performClick()
+        rule.waitForIdle()
+        capture("models-music-family")
+        assertEquals(1, count("ACE-Step 1.5"))
+        assertEquals(0, count("ACE-Music V1 Flash"))
+        assertEquals(1, count(text(R.string.mb_family, "ACE-Step")))
     }
 
     /** ⭐ A chip we never timed says the picture's size alone. */
     @Test
     fun theStartCardsSayNoTimeWhereThereIsNone() {
         val gen3 = DeviceProbe.Caps(75, 8, true, "SM8650", ramBytes = 11L shl 30)
-        show { com.abrah.nightmare.ui.StartModelDialog(Recommended.start(gen3)!!, gen3) {} }
+        show { com.abrah.nightmare.ui.StartModelDialog(Recommended.start(gen3)!!, gen3, {}) }
         capture("dialog-start-model-no-time")
         assertEquals(1, count(text(R.string.start_model_picture, "1024x1024")))
+    }
+
+    /** ⭐ With no usable NPU it is one model, with a way past it. */
+    @Test
+    fun aPhoneWithNoNpuIsOfferedOneModel() {
+        val mtk = DeviceProbe.Caps(DeviceProbe.FLOOR_ARCH, 0, true, "MT6989", ramBytes = 11L shl 30, qualcomm = false)
+        var picked: String? = null; var notNow = false
+        show { com.abrah.nightmare.ui.StartModelDialog(Recommended.start(mtk)!!, mtk, { picked = it.id }) { notNow = true } }
+        capture("dialog-start-model-no-npu")
+        assertEquals(1, count("AbsoluteReality"))
+        rule.onNodeWithText(text(R.string.model_not_now)).performClick()
+        assertEquals(true, notNow)
+        rule.onNode(hasText("AbsoluteReality") and hasClickAction()).performClick()
+        assertEquals(V1_MODEL, picked)
     }
 
     @Test
     fun theFirstLaunchAsksForAModelInOneTap() {
         var picked: String? = null
-        show { com.abrah.nightmare.ui.StartModelDialog(Recommended.start(elite)!!, elite) { picked = it.id } }
+        show { com.abrah.nightmare.ui.StartModelDialog(Recommended.start(elite)!!, elite, { picked = it.id }) }
         capture("dialog-start-model")
         assertEquals(1, count(text(R.string.start_model_picture_time, "512x512", 3)))
         rule.onNode(hasText(text(R.string.start_model_quality)) and hasClickAction()).performClick()

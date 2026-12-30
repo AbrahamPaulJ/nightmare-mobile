@@ -422,8 +422,10 @@ data class Build(
     val features: Set<String>? = null,
     /** ⭐ Where this archive is when it is not in the model's own repo ([ModelSpec.baseUrl]): the SDXL Swap models' v73 files. */
     val archiveBase: String? = null,
+    /** ⭐ Asks nothing of the NPU ([ModelCatalog.SD15_CPU]), as an upscaler's build of that name: the RAM alone decides. */
+    val anyChip: Boolean = false,
 ) {
-    fun runsOn(caps: DeviceProbe.Caps): Boolean =
+    fun runsOn(caps: DeviceProbe.Caps): Boolean = if (anyChip) ramOk(caps) else
         (!fp16WrongOnly || caps.ditFp16Wrong) && ((caps.supportsArch(minArch) && caps.vtcmMb >= minVtcmMb && !(needsFp16 && caps.noNpuFp16)) || noFp16RunsOn(caps) || gen2RunsOn(caps)) && ramOk(caps)
 
     /** ⚠ See [gen2Too]. */
@@ -591,8 +593,8 @@ data class ModelSpec(
      */
     val isCustom: Boolean = false,
     /**
-     * ⭐ Converted and hosted by a community member, not by us ([ModelCatalog.communityModels]): a "Community" chip
-     * on its family page and a badge on its row.
+     * ⭐ Converted and hosted by a community member, not by us ([ModelCatalog.communityModels]): a "Community" badge
+     * on its card, and the word finds it in the search.
      */
     val community: Boolean = false,
     /**
@@ -870,8 +872,9 @@ data class ModelSpec(
     /**
      * ⭐ Where a node starts: [startRes], else [native]. ⚠ Never over what this phone renders ([ModelCatalog.keptSize]): MiniMax H3
      * Image's 1536x1536 is more than the smallest budget a phone can learn holds, and a new node must not open on a refusal.
+     * ⭐ SD 1.5's CPU files start smaller on a phone with little memory ([ModelCatalog.sd15CpuStart]).
      */
-    val bornAt: Res get() = startRes?.let { if (isDit) ModelCatalog.keptSize(this, it.width, it.height) else it } ?: native
+    val bornAt: Res get() = (startRes ?: ModelCatalog.sd15CpuStart(this, DeviceProbe.caps()))?.let { if (isDit) ModelCatalog.keptSize(this, it.width, it.height) else it } ?: native
 
     /**
      * ⭐⭐ **What a new prompt node opens on for this checkpoint** — its own

@@ -53,6 +53,61 @@ object ModelCatalog {
     )
 
     /**
+     * ⭐⭐ SD 1.5 with no NPU at all (MNN): upstream's `--type sd15cpu`, on the CPU or through OpenCL on the GPU ([MnnRoute]). The five
+     * models of [SD15_CPU_BYTES] where a phone has no NPU we can use ([DeviceProbe.Caps.noNpu]), an import anywhere.
+     */
+    const val SD15_CPU = "sd15cpu"
+    const val SD15_CPU_BASE_URL = "https://huggingface.co/xororz/sd-mnn/resolve/main/"
+    const val TIER_CPU = "_mnn"
+
+    /** ⭐ Its networks. ⚠ Each may keep its weights beside it in `<name>.weight`, as all five of the list do ([sd15CpuFiles]). */
+    private val SD15_CPU_NETS = listOf("clip_v2.mnn", "unet.mnn", "vae_decoder.mnn", "vae_encoder.mnn")
+    val SD15_CPU_REQUIRED = listOf("tokenizer.json", "pos_emb.bin", "token_emb.bin") + SD15_CPU_NETS + SD15_CPU_NETS.map { "$it.weight" }
+
+    /** ⚠ An `.mnn` this small is the graph alone (1.1 MB is the largest of the five models), so its weights must lie beside it. */
+    private const val SD15_CPU_GRAPH_BYTES = 8L shl 20
+
+    /** ⭐ What an import in [dir] needs: a package that holds the weights inside its `.mnn` files is whole without the others. */
+    fun sd15CpuFiles(dir: java.io.File): List<String> = SD15_CPU_REQUIRED.filterNot { name ->
+        name.endsWith(".weight") && java.io.File(dir, name.removeSuffix(".weight")).length() > SD15_CPU_GRAPH_BYTES
+    }
+
+    /**
+     * ⭐ The sizes offered: the engine reads the size per request and takes any multiple of 8, so there is no patch to look for. ⚠ No larger than
+     * 512 a side: upstream stops there too, and a step grows with the area on a CPU.
+     */
+    val SD15_CPU_SIZES = listOf(Res(512, 512), Res(384, 512), Res(512, 384), Res(384, 384), Res(256, 256))
+
+    /** ⚠ Android reports less than is sold: "8 GB" is about 7.4, "6 GB" about 5.5. */
+    private const val SD15_CPU_SMALL_RAM = 13L shl 29
+
+    /**
+     * ⭐ Where SD 1.5's CPU files start on a phone sold with 6 GB or less: 384x384. Null = the model's own 512x512, also where the memory is
+     * unknown. On the S25's CPU 512x512 took 4.7 GB of the free memory and 384x384 took 1.5 (2026-12-31). ⚠ A start, no limit: every size stays on the list.
+     */
+    fun sd15CpuStart(spec: ModelSpec, caps: DeviceProbe.Caps): Res? =
+        Res(384, 384).takeIf { spec.backendType == SD15_CPU && caps.ramBytes in 1 until SD15_CPU_SMALL_RAM }
+
+    /** ⭐ xororz's five, by this list's ids: archive and exact length on [SD15_CPU_BASE_URL]. */
+    val SD15_CPU_BYTES: Map<String, Pair<String, Long>> = mapOf(
+        "absolutereality" to ("AbsoluteReality.zip" to 1_190_041_452L),
+        "anythingv5" to ("AnythingV5.zip" to 1_191_044_427L),
+        "chilloutmix" to ("ChilloutMix.zip" to 1_203_917_293L),
+        "cuteyukimix" to ("CuteYukiMix.zip" to 1_188_112_898L),
+        "qteamix" to ("QteaMix.zip" to 1_191_096_924L),
+    )
+
+    /** ⭐ [spec] as its MNN files: the same id, name and prompts, so a flow, a default and a pick mean the same model on every phone. */
+    private fun onCpu(spec: ModelSpec): ModelSpec {
+        val (archive, bytes) = SD15_CPU_BYTES[spec.id] ?: return spec
+        return spec.copy(
+            builds = listOf(Build(TIER_CPU, archive, bytes, minArch = 0, minVtcmMb = 0, anyChip = true)),
+            baseUrl = SD15_CPU_BASE_URL, backendType = SD15_CPU, runtime = Runtime.CPU,
+            requiredFiles = SD15_CPU_REQUIRED, resolutions = SD15_CPU_SIZES,
+        )
+    }
+
+    /**
      * ⭐ The same pair for Anima. ⚠ 1024 is forced by the backend exactly as it
      * is for SDXL — `RequestParser.hpp` guards on `sdxl || anima`.
      */
@@ -914,11 +969,13 @@ object ModelCatalog {
             // composition, and rebuilding ~60 specs per call was 5% of the main
             // thread in the 2026-10-05 capture.
             val reg = CustomModels.registered
-            allMemo?.let { (r, a) -> if (r === reg) return a }
-            return (builtIn + reg).also { allMemo = reg to it }
+            // ⚠ …and on the list's own: the five are other files once an old Snapdragon's NPU has been measured ([builtInFor]).
+            val own = builtIn
+            allMemo?.let { (o, r, a) -> if (r === reg && o === own) return a }
+            return (own + reg).also { allMemo = Triple(own, reg, it) }
         }
 
-    @Volatile private var allMemo: Pair<List<ModelSpec>, List<ModelSpec>>? = null
+    @Volatile private var allMemo: Triple<List<ModelSpec>, List<ModelSpec>, List<ModelSpec>>? = null
 
     /**
      * ⭐⭐ The ids that are ON THE PHONE, cached so a caller with no
@@ -961,7 +1018,14 @@ object ModelCatalog {
      */
     // ⚠ `by lazy`, not a getter (it rebuilt the list per call) and not a plain
     // val (it would read the lists below before they are initialised).
-    val builtIn: List<ModelSpec> by lazy {
+    val builtIn: List<ModelSpec> get() = if (DeviceProbe.noNpu()) builtInOnCpu else builtInOnNpu
+
+    /** ⭐ The list as a phone of [caps] has it: without a usable NPU the five of [SD15_CPU_BYTES] are their MNN files ([onCpu]). */
+    fun builtInFor(caps: DeviceProbe.Caps): List<ModelSpec> = if (caps.noNpu) builtInOnCpu else builtInOnNpu
+
+    private val builtInOnCpu: List<ModelSpec> by lazy { builtInOnNpu.map(::onCpu) }
+
+    private val builtInOnNpu: List<ModelSpec> by lazy {
         sd15Models + swapModels + sdxlModels + plainSdxlModels +
             // ⚠ An entry whose archive size is not known yet (still uploading) is
             // not offered: `missing()` checks exact sizes, so it could not install.

@@ -70,26 +70,31 @@ object Recommended {
         Chip.OLDER to listOf(FASTEST),
     )
 
-    private val catalogue: Map<String, ModelSpec> by lazy {
-        (ModelCatalog.builtIn + ModelCatalog.video).associateBy { it.id }
+    private fun catalogue(caps: DeviceProbe.Caps): Map<String, ModelSpec> =
+        (ModelCatalog.builtInFor(caps) + ModelCatalog.video).associateBy { it.id }
+
+    /** ⚠ A DiT that would fall to the CPU here takes many minutes a picture: installable, never recommended. SD 1.5 is made for it ([MnnRoute]). */
+    private fun fits(spec: ModelSpec, caps: DeviceProbe.Caps): Boolean =
+        spec.buildFor(caps) != null && (MnnRoute.takes(spec) || com.abrah.nightmare.ui.routeOf(spec, caps, RunOn.AUTO) != "CPU")
+
+    fun picks(caps: DeviceProbe.Caps = DeviceProbe.caps()): List<Pick> {
+        val here = catalogue(caps)
+        return TABLE.getValue(if (caps.noNpu) Chip.OLDER else chipOf(caps)).mapNotNull { (role, ids) ->
+            ids.mapNotNull { here[it] }.firstOrNull { fits(it, caps) }?.let { Pick(role, it) }
+        }
     }
 
-    /** ⚠ A DiT that would fall to the CPU here takes many minutes a picture: installable, never recommended. */
-    private fun fits(spec: ModelSpec, caps: DeviceProbe.Caps): Boolean =
-        spec.buildFor(caps) != null && com.abrah.nightmare.ui.routeOf(spec, caps, RunOn.AUTO) != "CPU"
-
-    fun picks(caps: DeviceProbe.Caps = DeviceProbe.caps()): List<Pick> =
-        TABLE.getValue(chipOf(caps)).mapNotNull { (role, ids) ->
-            ids.mapNotNull { catalogue[it] }.firstOrNull { fits(it, caps) }?.let { Pick(role, it) }
-        }
-
-    /** ⭐ The two models a fresh install chooses between, or null where there is no second one (the 888). */
-    data class Start(val fastest: ModelSpec, val quality: ModelSpec)
+    /**
+     * ⭐ The two models a fresh install chooses between, or null where there is no second one (the 888). ⭐ Without a usable NPU it is one model,
+     * [quality] null: a new person there has to be shown that a model runs on their phone at all (2026-12-31).
+     */
+    data class Start(val fastest: ModelSpec, val quality: ModelSpec?)
 
     fun start(caps: DeviceProbe.Caps = DeviceProbe.caps()): Start? {
         val p = picks(caps)
         val fast = p.firstOrNull { it.role == Role.FASTEST }?.spec ?: return null
-        val best = p.firstOrNull { it.role == Role.QUALITY }?.spec ?: return null
+        val best = p.firstOrNull { it.role == Role.QUALITY }?.spec
+        if (best == null && !caps.noNpu) return null
         return Start(fast, best)
     }
 

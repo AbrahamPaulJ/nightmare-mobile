@@ -12,6 +12,7 @@ import java.io.File
  * - A **catalogue** model whose id both apps share (the SD 1.5 five, Z-Image, FLUX.2 Klein 4B,
  *   Qwen 2.1, the upscalers) resolves to Local Dream's folder when this app's own copy is not
  *   complete there ([ModelSpec.dir]) — same files, same names, same sources.
+ * - Its five SD 1.5 models for the CPU are `<id>cpu` there; on a phone without a usable NPU they are this catalogue's five.
  * - Its SDXL built-ins are in this catalogue under other ids ([SDXL_BUILT_INS]), and resolve the same way.
  * - Local Dream's **imports** (its `SDXL` / `ZIMAGE` / `KLEIN` / `npucustom` markers) are scanned by [CustomModels.scan].
  *
@@ -49,7 +50,7 @@ object LocalDreamModels {
     /** Local Dream's folder for [id], when there is one. */
     fun dirFor(id: String): File? =
         if (!available()) null
-        else (listOf(id) + SDXL_BUILT_INS.filterValues { it == id }.keys).map { File(root(), it) }.firstOrNull { it.isDirectory }
+        else (listOfNotNull("${id}cpu".takeIf { id in ModelCatalog.SD15_CPU_BYTES && DeviceProbe.noNpu() }, id) + SDXL_BUILT_INS.filterValues { it == id }.keys).map { File(root(), it) }.firstOrNull { it.isDirectory }
 
     /** ⚠ True for anything inside Local Dream's folder — never ours to write or delete. */
     fun owns(dir: File): Boolean {

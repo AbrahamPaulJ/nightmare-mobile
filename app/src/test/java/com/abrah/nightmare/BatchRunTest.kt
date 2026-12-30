@@ -254,6 +254,27 @@ class BatchRunTest {
         }
     }
 
+    /** ⭐ The switch stands under the LoRAs, where the person has just set the rest: only the three numbers of the recipe are its own. */
+    @Test
+    fun theSpeedUpSwitchKeepsTheRestOfTheNode() {
+        val dir = File(ModelCatalog.root(app), "mossimport").apply { mkdirs() }
+        File(dir, CustomModels.MOSS_MARK).writeText("")
+        File(dir, CustomModels.DIT_GGUF).writeBytes(ByteArray(16))
+        val import = CustomModels.scan(app).single { it.id == "mossimport" }
+        val own = mapOf("denoise" to "0.5", AddObjects.PARAM to "a chair", BatchParams.keyFor("seed") to "3", SdSampler.LORAS to "style.safetensors@0.8")
+        set(sampler(), "model" to import.id, "steps" to "99", *own.toList().toTypedArray())
+        vm.toggleMossSpeed(import)
+        val end = System.nanoTime() + 30_000_000_000L
+        while (g().byId.getValue(sampler()).params["steps"] == "99") {
+            assertTrue("the switch wrote no steps", System.nanoTime() < end)
+            ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+            Thread.sleep(5)
+        }
+        val p = g().byId.getValue(sampler()).params
+        assertEquals(ModelCatalog.byId(import.id)!!.steps.toString(), p["steps"])
+        assertEquals(own, p.filterKeys { it in own })
+    }
+
     @Test
     fun aPictureTakenFromItsFrameRuns() {
         drawnAndLocked()

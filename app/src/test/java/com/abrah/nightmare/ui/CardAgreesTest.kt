@@ -86,6 +86,10 @@ class CardAgreesTest {
     @Test
     fun withNoSnapdragonTheCardNamesTheChip() {
         val caps = DeviceProbe.Caps(DeviceProbe.FLOOR_ARCH, 0, measured = true, soc = "MT6989", ramBytes = 16L shl 30, qualcomm = false)
+        // ⭐ SD 1.5's CPU files run there, and the card says that nobody ran them on that chip yet.
+        val cpu = ModelCatalog.builtInFor(caps).single { it.id == com.abrah.nightmare.V1_MODEL }
+        assertEquals(Refusal(R.string.moss_experimental, listOf(com.abrah.nightmare.DeviceProbe.chipName("MT6989"))), cardLine(row(cpu, caps), caps))
+        assertEquals("no chip badge beside the CPU pill", null, modelChipLabel(cpu, caps))
         val m = ModelCatalog.byId(com.abrah.nightmare.V1_MODEL)!!
         assertEquals(Refusal(R.string.models_no_snapdragon, listOf(m.label, "MT6989")), cardLine(row(m, caps), caps))
         val short = models.map { row(it, caps) }.filter { it.unsupported() && !it.spec.coresTooOld }.filter { cardLine(it, caps)?.res == R.string.cannot_run_it }

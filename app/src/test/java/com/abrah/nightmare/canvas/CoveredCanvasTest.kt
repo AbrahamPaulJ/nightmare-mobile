@@ -162,5 +162,28 @@ class CoveredCanvasTest {
         } finally { vm.viewModelScope.cancel() }
     }
 
+    /** ⭐ …and the text size from the row under it: the Advanced view, and back the same way, the Default view on the node it had open. */
+    @Test
+    fun theTextSizeGoesBackToSettingsAndTheView() {
+        val vm = HarnessViewModel(ApplicationProvider.getApplicationContext())
+        try {
+            for (view in listOf(MainView.GRAPH, MainView.NODES, MainView.AGENT)) {
+                vm.showView(view)
+                val page = vm.canvas.workflow.graph.nodes.last().id
+                if (view == MainView.NODES) vm.editCanvas { it.copy(editing = page) }
+                vm.setCanvasVisible(false)
+                vm.openTextSize(rowAt = 300)
+                assertTrue("$view", vm.textSizeOpen && !vm.zoomOpen && vm.showCanvas)
+                assertEquals(MainView.GRAPH, vm.canvasView)
+                assertEquals("no sheet over the panel", null, vm.canvas.editing)
+                vm.closeZoom()
+                assertFalse("$view", vm.textSizeOpen || vm.showCanvas)
+                assertEquals(view, vm.canvasView)
+                if (view == MainView.NODES) assertEquals(page, vm.canvas.editing)
+                assertEquals(com.abrah.nightmare.ui.SettingsFocus.TEXT_SIZE to 300, vm.settingsFocus to vm.settingsRowAt)
+            }
+        } finally { vm.viewModelScope.cancel() }
+    }
+
     private companion object { const val FRAMES = 120 }
 }

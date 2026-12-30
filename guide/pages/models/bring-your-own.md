@@ -10,9 +10,9 @@ Beyond the catalogue, you can use models you converted or downloaded yourself.
 **Mr.J's models:** the **Mr.J** tab in Models lists the checkpoints Mr.J (the author of Fancy AI) publishes for phone
 NPUs on [his Hugging Face](https://huggingface.co/Mr-J-369): DiT models as Q4_0 GGUF (FLUX.2 Klein, Krea 2, Z-Image,
 MOSS-Image, Anima, FLUX.1), SD 1.5 and SDXL builds and upscalers. The list is read from his account once and kept;
-**Refresh** fetches it again, and his new uploads then sort to the top of **Newest**. Search by name, pick a kind
-(a DiT family, SD 1.5, SDXL, Upscalers), show only installed or not installed ones, and sort by newest, name, kind or
-size. **Fits this phone** (on by default) hides only builds sure not to run on your chip; a model that may not run on
+**Refresh** fetches it again, and his new uploads then come first. Search by name, or pick a **Family**
+(a DiT family, SD 1.5, SDXL, Upscalers), and sort by newest, name or smallest first beside the first heading.
+**Not for this phone**, folded away at the bottom, holds only builds sure not to run on your chip; a model that may not run on
 your phone says so, and you can still install it. Each model gets the build made for your chip; his SDXL builds for
 the 8s Gen 3 class run on every Snapdragon from the 8 Gen 2 and the 8s Gen 3 on, and a repository holding several
 models lists each one. **Download** installs one as an import, and it then shows in its family. Models with adult names are listed only with **Show mature content** on.
@@ -43,7 +43,8 @@ cannot be used directly. It has to be converted first. Two ways:
   **512 x 768** or **768 x 512** ticked offers those sizes; one with **231-token prompts** ticked
   (npuforge 1.0.13) reads prompts up to 231 tokens at 512 x 512, where the counter beside the prompt
   shows `/231`. That longer graph is about 0.7 s slower per picture; the other sizes read 77 tokens.
-- **A zip made for LocalDream**: converted models shared for LocalDream import unchanged.
+- **A zip made for LocalDream**: converted models shared for LocalDream import unchanged. Its SD 1.5 models for the CPU and GPU
+  (`unet.mnn` in the zip) import too, on every phone, and draw up to 512 x 512.
 
 Import the `.zip` with **+** (above). The app reads which family it is from the files inside.
 
@@ -76,9 +77,10 @@ Anima file from CivitAI), then the ones converted for the NPU (zip).
 - **MOSS-Image** uses the text encoder, VAE and tokenizer of the MOSS-Image you have installed, so
   an import costs only its own weights (without one, it downloads its own 5.6 GB). An import gets
   the built-in's **speed-up** too (the same LoRA, read from the installed MOSS-Image: 4 steps, or 8
-  with the 6 to 8 steps one, at CFG 1), shown as a badge on its card. Switch it off with **⋮ → Speed-up**
+  with the 6 to 8 steps one, at CFG 1), shown as a badge on its card. Switch it off with **Speed-up** under the Image node's LoRAs, or **⋮ → Speed-up** on its card,
   for a fine-tune that wants its own steps: it then starts at 25 steps and CFG 3. The speed-up also stays out by itself
-  while you use a speed-up LoRA of your own (told by its name: DMD, Turbo, or a number of steps) or set CFG above 1. A "Turbo" or
+  while you use a speed-up LoRA of your own (told by its name: DMD, Turbo, or a number of steps) or set CFG above 1; the line under the
+  switch says so. A "Turbo" or
   "8 step" file has the speed-up built in, so it never takes it twice (the app reads that from the
   file's name) and starts at 8 steps and CFG 1. A 16-bit file that stops importing part way says
   how much of it arrived: it is usually still downloading. A Q4_0 `.gguf` such as molbal's *MOSS Image Turbo GGUF* has the 8-step speed-up

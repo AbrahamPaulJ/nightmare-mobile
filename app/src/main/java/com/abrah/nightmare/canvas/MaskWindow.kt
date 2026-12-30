@@ -611,6 +611,31 @@ internal fun MaskToolbar(
     )
 
     SideBySide(8.dp) {
+        // ⭐⭐ **The layer chips, on top of the frame** — only once an object
+        // is placed. ⚠ A FlowRow: three chips do not fit a narrow phone's row.
+        // ⚠ Sideways the first of the tools beside it: over the picture they pushed its bottom under the edge.
+        val sideways = com.abrah.nightmare.ui.shortWindow()
+        val layerChips: @Composable () -> Unit = {
+            if (layersShown) androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (n in listOf(com.abrah.nightmare.AddObjects.IMAGE_LAYER) + objectLayers) {
+                    com.abrah.nightmare.ui.StudioFilterChip(
+                        selected = active == n,
+                        onClick = { layer = n; selected = null },
+                        label = {
+                            Text(
+                                if (n == com.abrah.nightmare.AddObjects.IMAGE_LAYER) stringResource(R.string.mask_layer_image)
+                                else stringResource(R.string.mask_layer_objects, n),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                }
+            }
+        }
+        if (sideways) layerChips()
         // ⭐⭐ Placing an object replaces the editor with the WHOLE photo,
         // zoomed out, and the tools with ✓ / ✕ (the user's design).
         placing?.let { pl ->
@@ -620,26 +645,7 @@ internal fun MaskToolbar(
             } ?: photo
             ObjectPlacer(photo = others, placing = pl, onChange = { o -> placing = Placing(o, pl.cut, pl.index) }, modifier = Modifier.sideFrame())
         } ?: Column(Modifier.sideFrame(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          // ⭐⭐ **The layer chips, on top of the frame** — only once an object
-          // is placed. ⚠ A FlowRow: three chips do not fit a narrow phone's row.
-          if (layersShown) androidx.compose.foundation.layout.FlowRow(
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-              for (n in listOf(com.abrah.nightmare.AddObjects.IMAGE_LAYER) + objectLayers) {
-                  com.abrah.nightmare.ui.StudioFilterChip(
-                      selected = active == n,
-                      onClick = { layer = n; selected = null },
-                      label = {
-                          Text(
-                              if (n == com.abrah.nightmare.AddObjects.IMAGE_LAYER) stringResource(R.string.mask_layer_image)
-                              else stringResource(R.string.mask_layer_objects, n),
-                              style = MaterialTheme.typography.labelLarge,
-                          )
-                      },
-                      shape = RoundedCornerShape(10.dp),
-                  )
-              }
-          }
+          if (!sideways) layerChips()
           MaskEditor(
             source = editorSource,
             skeleton = posed?.takeIf { it !== source },

@@ -3519,7 +3519,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         UltraFix.save(ctx, p)
         val usable = { s: ModelSpec? ->
-            s?.takeIf { UltraFix.tileFor(it.family) != null && !it.isInpaintModel() && it.installed(ctx) }
+            s?.takeIf { UltraFix.tileFor(it.family) != null && !it.isInpaintModel() && it.runtime != Runtime.CPU && it.installed(ctx) }
         }
         val spec = usable(modelBehind(r)) ?: usable(ModelCatalog.byId(SelectedModel.id))
         if (spec == null) {
@@ -4492,7 +4492,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 runError = if (id.isNotEmpty() && (spec == null || spec.isCustom)) text(R.string.model_not_here, spec?.label ?: id)
                     // ⭐ No Snapdragon: the reason and the way out, as the Flows page has it on its cards.
                     // ⚠ That way out is SDXL's: an edit flow of FLUX.2 runs with no import there.
-                    else if (!caps.qualcomm) text(if (t.family == Family.SD15 || t.family == Family.SDXL) R.string.flow_no_npu_route else R.string.flow_no_snapdragon, caps.soc.ifEmpty { text(R.string.flow_this_chip) })
+                    else if (!caps.qualcomm) text(if (t.family == Family.SDXL) R.string.flow_no_npu_route else R.string.flow_no_snapdragon, caps.soc.ifEmpty { text(R.string.flow_this_chip) })
                     else (spec?.label ?: t.family.label) + ": " + text(R.string.cannot_run_it)
                 return false
             }
@@ -5783,6 +5783,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val onCpu: Boolean = false, val cpuOnly: Boolean = false,
         /** ⭐ As [com.abrah.nightmare.ui.ToolRow.runOn]. */
         val runOn: RunOn? = null,
+        /** ⭐ Where Models' Family list has it. */
+        val family: com.abrah.nightmare.music.MusicFamily,
     )
 
     var musicImportRows by mutableStateOf<List<MusicImportRow>>(emptyList())
@@ -5805,6 +5807,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     onCpu = com.abrah.nightmare.music.MusicNode.saysOnCpu(mi.idOf(name), DeviceProbe.caps()),
                     cpuOnly = com.abrah.nightmare.music.MusicNode.saysCpuOnly(mi.idOf(name), DeviceProbe.caps()),
                     runOn = com.abrah.nightmare.music.MusicNode.runOnPick(mi.idOf(name), com.abrah.nightmare.music.MusicNode.chipCaps(ctx)),
+                    family = kind.family,
                 )
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) { musicImportRows = rows }
@@ -7600,18 +7603,27 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun settingsFocusShown() { settingsFocus = null }
 
     /** ⭐ What the zoom mode goes back to: the view and what was chosen on it, and where its row stood on the settings page. */
-    private data class ZoomVisit(val view: MainView, val chosen: Set<String>, val rowAt: Int)
+    private data class ZoomVisit(val view: MainView, val chosen: Set<String>, val rowAt: Int, val editing: String?, val shows: MainView)
     private var zoomVisit by mutableStateOf<ZoomVisit?>(null)
     /** ⭐ The Default view's zoom mode is open. ⚠ Not kept over a restart: the app then opens as always, not in a mode out of nowhere. */
-    val zoomOpen: Boolean get() = zoomVisit != null
+    val zoomOpen: Boolean get() = zoomVisit?.shows == MainView.NODES
+    /** ⭐ …or the Advanced view's text size. */
+    val textSizeOpen: Boolean get() = zoomVisit?.shows == MainView.GRAPH
     /** ⭐ For [com.abrah.nightmare.ui.SettingsFocus.ZOOM]: how far down the window the row stood. */
     var settingsRowAt = 0
         private set
 
     /** ⭐ Settings, Appearance: the zoom mode on the open flow, in the Default view whatever was on. */
-    fun openZoom(rowAt: Int) {
-        zoomVisit = ZoomVisit(canvasView, if (canvas.multiSelect) canvas.selection else emptySet(), rowAt)
-        showView(MainView.NODES)
+    fun openZoom(rowAt: Int) = visit(MainView.NODES, rowAt)
+
+    /** ⭐ …and the text size, in the Advanced view. */
+    fun openTextSize(rowAt: Int) = visit(MainView.GRAPH, rowAt)
+
+    private fun visit(shows: MainView, rowAt: Int) {
+        zoomVisit = ZoomVisit(canvasView, if (canvas.multiSelect) canvas.selection else emptySet(), rowAt, canvas.editing, shows)
+        showView(shows)
+        // ⚠ A node's sheet left open there would lie over the panel.
+        if (shows == MainView.GRAPH && canvas.editing != null) editCanvas { it.copy(editing = null) }
         showCanvas = true
     }
 
@@ -7622,8 +7634,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         showView(v.view)
         val chosen = v.chosen.filter { it in canvas.workflow.graph.nodes.map { n -> n.id } }.toSet()
         if (chosen.isNotEmpty()) editCanvas { it.copy(multiSelect = true, selection = chosen) }
+        // ⚠ The Default view's page is the node it had open, which Advanced lets go of.
+        if (v.shows == MainView.GRAPH && v.view == MainView.NODES && v.editing != null && canvas.workflow.graph.byId.containsKey(v.editing)) editCanvas { it.copy(editing = v.editing) }
         settingsRowAt = v.rowAt
-        openSettingsAt(com.abrah.nightmare.ui.SettingsFocus.ZOOM)
+        openSettingsAt(if (v.shows == MainView.GRAPH) com.abrah.nightmare.ui.SettingsFocus.TEXT_SIZE else com.abrah.nightmare.ui.SettingsFocus.ZOOM)
     }
 
     /**
@@ -7715,7 +7729,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ Choosing several nodes is Advanced's own: its row takes Run's place, and the other views have no Run but the bar's.
         if (v.isCanvas && v != MainView.GRAPH && canvas.multiSelect) editCanvas { it.clearSelection() }
         if (v.isCanvas) lastFlowView = v
-        if (v != MainView.NODES) zoomVisit = null
+        if (v != zoomVisit?.shows) zoomVisit = null
         mainView = v
     }
 
@@ -7765,6 +7779,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         return offer
     }
 
+    /** ⭐ Not now, where the offer is one model ([Recommended.Start.quality] is null): answered, and Text to image asks when it is run. */
+    fun dismissStartOffer() {
+        Prefs.startModelAnswered(getApplication())
+        startOffer = null
+    }
+
     /**
      * ⭐ [spec] becomes the selected model and Text to image opens on it, with its download popup (the owner, 2026-12-25: the pick
      * looked like a download that never came). ⚠ Not now and Hide leave the page as it is, and Run asks again.
@@ -7793,6 +7813,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         Prefs.setDefaultZoom(getApplication(), to)
         defaultZoom = to
     }
+
+    /** ⭐ [com.abrah.nightmare.canvas.CanvasText]: the canvas reads it there, so there is no copy of it here. */
+    fun chooseCanvasText(to: com.abrah.nightmare.canvas.CanvasTextSize) = Prefs.setCanvasText(getApplication(), to)
 
     fun chooseHideChat(on: Boolean) {
         Prefs.setHideChat(getApplication(), on)
@@ -8099,7 +8122,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * ⭐ ⋮ "8-step speed-up" on a MOSS import ([CustomModels.MOSS_NO_SPEED_MARK]): the switch, then every node on that
-     * model takes its new steps, CFG and scheduler (Reset defaults' overlay), so the next Run is the recipe it shows.
+     * model takes its new steps, CFG and scheduler and keeps the rest ([CanvasState.takeRecipe]), so the next Run is the recipe it shows.
      * ⚠ [ModelSpec.dir], never [ModelSpec.home]: only Local Dream's models carry a home, so this and Rename were
      * unreachable on every import of ours from 1.6.163 to 1.6.273 (a tester's SDXL import, Saved #7783).
      */
@@ -8115,7 +8138,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val g = canvas.workflow.graph
             val types = typesFor(g)
             var next = canvas
-            for (n in g.nodes) if (n.params["model"] == spec.id) next = next.resetSamplerDefaults(n.id, types)
+            for (n in g.nodes) if (n.params["model"] == spec.id) next = next.takeRecipe(n.id, types)
             canvas = next
             changedByHand(g)
             say("${spec.label}: speed-up ${if (on) "on" else "off"}")
@@ -14712,11 +14735,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
         afterCanvasRun(r)
         offerDownloadFor(r)
-        r.error?.let {
-            runError = learnFromFailure(it)
-            say("canvas: $it", bad = true)
-            if (!autoRetry && runError.orEmpty().contains("Run again", ignoreCase = true)) retryAfterLearning = true
-        }
+        r.error?.let { runFailed(it) }
         // ⭐⭐ A node WAITING on a person ([NeedsInput]): say why, FIT it to the
         // picture that was just made, and open its CROP tab on that picture
         // (the user's call, 2026-09-17: frame first, then paint). ⚠ Not
@@ -15083,6 +15102,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * ⭐ A Run's failure: its words on the bar, and one more Run by itself where the app learned something ([retryAfterLearning]).
+     * ⚠ A Cancel while it learns ends here: stopping the engine is a suspension, which throws in a cancelled run, and nothing is asked again.
+     */
+    @androidx.annotation.VisibleForTesting
+    internal suspend fun runFailed(raw: String) {
+        runError = learnFromFailure(raw)
+        say("canvas: $raw", bad = true)
+        if (!autoRetry && runError.orEmpty().contains("Run again", ignoreCase = true)) retryAfterLearning = true
+    }
+
+    /**
      * ⭐⭐ A run that failed because the checkpoint's spill-fill group was too
      * small ([SpillFill]) — Anima loads its UNet parts DURING the render, so
      * this is where its error appears, not at launch. The size is learned and
@@ -15120,6 +15150,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (Prefs.v69Npu && BackendProcess.launchedHexAnima && !BackendProcess.launchedHexWan &&
             BackendProcess.hexRunnerGone(BackendProcess.newestLaunch()) && hangs.gone()
         ) return "$error. " + text(R.string.run_npu_hangs, text(R.string.dit_v69_npu)).also { say(it, bad = true) }
+        // ⭐ An MNN model whose GPU crashed or drew nothing: the CPU from now on, and the Run once more by itself ([MnnRoute]).
+        if (MnnRoute.learnFailed(
+                getApplication(), BackendProcess.lastModelId,
+                // ⚠ Waited for, not asked whether it runs: the broken connection arrives before the process is gone ([BackendProcess.awaitExit]).
+                if (MnnRoute.lastOnGpu && BackendProcess.awaitExit(1_500)) BackendProcess.lastExit else null, raw,
+            )
+        ) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
+            backend = BackendState.DOWN
+            refreshModels()
+            say(text(R.string.run_mnn_gpu_off), bad = true)
+            return "$error. This phone's GPU could not draw it, so the app now uses the CPU: press Run again"
+        }
         // ⭐ A DiT kernel short of VTCM: this phone runs unfused from now on ([HexFallback]).
         if (HexFallback.learn(getApplication(), BackendProcess.newestLaunch())) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }

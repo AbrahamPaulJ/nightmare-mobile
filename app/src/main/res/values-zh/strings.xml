@@ -49,6 +49,9 @@
     <string name="flows_import_flow">导入</string>
     <string name="flows_recommended">推荐</string>
     <string name="flows_saved">已保存</string>
+    <string name="flows_search_hint">搜索流程</string>
+    <string name="flows_all">全部流程</string>
+    <string name="flows_no_match">没有匹配的流程。</string>
     <string name="save">保存</string>
     <string name="cancel">取消</string>
     <string name="save_workflow">保存此流程</string>
@@ -180,7 +183,6 @@
     <string name="video_delete_body">将释放 %1$d MB。要找回它们需要下载 %2$d MB。在重新安装之前，所有视频流程都无法运行。</string>
     <string name="video_delete_title">删除视频模型？</string>
     <string name="video_models">Neodragon</string>
-    <string name="video_models_note">一次下载 %1$s GB。支持断点续传。</string>
     <string name="mask_layer_image">图层 1 · 图像</string>
     <string name="mask_layer_objects">图层 %1$d</string>
     <string name="objects_max_layers">最多 %1$d 个图层</string>
@@ -384,7 +386,6 @@
     <string name="mb_kind_edit">编辑</string>
     <string name="mb_kind_inpaint">局部重绘</string>
     <string name="mb_kind_faces">人脸</string>
-    <string name="mb_search_hint">搜索模型，例如 \"anime\"、\"inpaint\"、\"flux\"</string>
     <string name="mb_family">系列：%1$s</string>
     <string name="mb_all_families">全部系列</string>
     <string name="mb_section_downloading">正在下载</string>
@@ -395,11 +396,11 @@
     <string name="mb_status_not_installed">未安装</string>
     <string name="mb_status_in_use">使用中</string>
     <string name="mb_status_incomplete">不完整</string>
-    <string name="mb_models_count">%1$d 个模型</string>
-    <string name="mb_sub_base">基础</string>
     <string name="mb_sub_imported">已导入</string>
     <string name="mb_sub_community">社区</string>
     <string name="mb_no_match">没有匹配的模型。</string>
+    <string name="mb_search_models">搜索模型</string>
+    <string name="mb_search_tools">搜索工具</string>
     <string name="mb_group_classic">经典扩散</string>
     <string name="mb_group_dit">新一代 DiT</string>
     <string name="mb_back">返回</string>
@@ -1438,7 +1439,10 @@
     <string name="agent_models_none">没有匹配的模型，将直接使用你输入的名称</string>
     <string name="view_nodes">默认</string>
     <string name="zoom_adjust">调整默认视图的缩放</string>
+    <string name="text_size_adjust">调整高级视图的文字大小</string>
+    <string name="text_size_title">文字大小</string>
     <string name="zoom_pinch">双指捏合可显示更多</string>
+    <string name="zoom_advice">在仍能轻松阅读的前提下尽量缩小，一次可以看到更多流程内容。</string>
     <string name="zoom_normal">标准</string>
     <string name="zoom_columns">两列</string>
     <string name="zoom_smaller">缩小</string>
@@ -1780,6 +1784,9 @@
     <string name="flows_section_video">视频</string>
     <string name="search_clear">清除搜索</string>
     <string name="mb_moss_speed">加速</string>
+    <string name="moss_speed_on">LoRA 已开启（%1$d 步）</string>
+    <string name="moss_speed_picked">使用您选择的加速 LoRA</string>
+    <string name="moss_speed_cfg">CFG 高于 1 时不使用</string>
     <string name="mb_badge_8steps">8 步</string>
     <string name="picture_cd_save_frame">将此帧保存到图库</string>
     <string name="clip_frame_saved">已将该帧保存到图库</string>
@@ -1913,7 +1920,7 @@
     <string name="part_readout_unused">有 %1$d 行在最后一段之后，不会被使用。把段数设为 %2$d 即可使用</string>
     <string name="flow_no_snapdragon">%1$s 不是骁龙芯片。此流程需要骁龙 NPU。</string>
     <string name="models_no_snapdragon">%1$s 需要骁龙 NPU，而 %2$s 不是骁龙芯片</string>
-    <string name="device_no_snapdragon">⚠ %1$s 不是骁龙芯片，没有 Hexagon NPU。可下载的模型需要它。导入的 SDXL MNN 模型仍可在 GPU 或 CPU 上运行文生图和图生图。</string>
+    <string name="device_no_snapdragon">⚠ %1$s 不是骁龙芯片，没有大多数模型所需的 Hexagon NPU。列表最前面的 SD 1.5 模型，以及导入的 SD 1.5 和 SDXL MNN 模型，可在 CPU 或 GPU 上运行。</string>
     <string name="run_end_title">运行结束时</string>
     <string name="run_end_note">适用于耗时长的生成：听到结束提示；Nightmare 在后台时，在通知栏中显示。</string>
     <string name="run_sound">运行结束时播放声音</string>
@@ -1993,6 +2000,8 @@
     <string name="run_on_int8_always">这颗芯片的 NPU 始终以 INT8 运行这个模型。</string>
     <string name="run_on_int8_failed">这台手机自检时 INT8 计算结果有误，因此已停用。</string>
     <string name="run_on_gpu_detail">Adreno GPU。如果手机上还没有 GPU 引擎，会先下载。</string>
+    <string name="run_on_gpu_mnn_detail">通过 OpenCL 使用手机的 GPU。有些 GPU 会画出损坏的图片。</string>
+    <string name="run_mnn_gpu_off">GPU 无法用此模型生成图片，今后将改用 CPU 运行。可在模型菜单中更改。</string>
     <string name="run_on_cpu_detail">全部在 CPU 上运行：较慢，但任何手机都能运行。</string>
     <string name="decoder_title">解码器</string>
     <string name="decoder_auto_detail">小而快，接近完整解码器。</string>
@@ -2046,7 +2055,6 @@
     <string name="music_xl_about">更大的 ACE-Step 1.5（XL turbo，MIT）用于音乐：歌曲更饱满、细节更多，生成更慢。这是附加组件：使用上方 ACE-Step 1.5 的文本编码器、声音解码器和规划器。在“音乐”节点的“模型”中选择。</string>
     <string name="jump_to_result">回到结果</string>
     <string name="mb_kind_mrj">Mr.J</string>
-    <string name="mrj_note">Mr.J 的模型，列表直接读取自他的 Hugging Face。</string>
     <string name="mrj_loading">正在加载 Mr.J 的列表…</string>
     <string name="mrj_failed">无法加载列表：%1$s</string>
     <string name="mrj_stale">无法刷新列表，当前显示的是上次加载的列表。</string>
@@ -2054,11 +2062,8 @@
     <string name="mrj_detail">%1$s · 来自 Mr.J</string>
     <string name="mrj_kind_upscaler">放大模型</string>
     <string name="mrj_search_hint">搜索 Mr.J 的模型</string>
-    <string name="mrj_sort_kind">类型</string>
     <string name="mrj_sort_smallest">最小优先</string>
-    <string name="mrj_installed">已安装</string>
-    <string name="mrj_not_installed">未安装</string>
-    <string name="mrj_fits">适合本机</string>
+    <string name="mrj_sort_newest">最新优先</string>
     <string name="mrj_unsure">可能无法在本机运行：是否支持取决于设备。安装风险自负。</string>
     <string name="mrj_no_fit">没有为本机芯片构建。</string>
     <string name="music_yue_about">YuE2 3B（M-A-P，权重 CC BY-NC 4.0）用于音乐：拥有自己嗓音和风格的另一个模型，通过 yue2.cpp 运行。先写乐谱（“规划器”开关），再生成声音。在“音乐”节点的“模型”中选择。</string>
@@ -2109,6 +2114,7 @@
     <string name="rec_chip_time">已针对本机芯片优化：一张 %2$s 的图片约 %1$d 秒。下载大小：%3$s。</string>
     <string name="rec_chip_clip">已针对本机芯片优化：一段 5 秒的 %2$s 视频约 %1$d 秒。下载大小：%3$s。</string>
     <string name="start_model_title">想从哪个模型开始？</string>
+    <string name="start_model_one_title">从这个模型开始吗？</string>
     <string name="start_model_fastest">最快</string>
     <string name="start_model_quality">最高画质</string>
     <string name="start_model_size">下载大小：%1$s</string>
@@ -2144,7 +2150,6 @@
     <string name="mb_section_tools">已安装的工具 (%1$d) · %2$s</string>
     <string name="mb_sort_in_use">使用中优先</string>
     <string name="mb_sort_largest">最大优先</string>
-    <string name="mb_family_free">安装期间需要约 %1$s GB 可用空间。</string>
     <string name="music_flash_terms">下载即表示接受它的许可证和可接受使用政策。</string>
     <string name="h3_terms">不得在欧盟、英国、韩国或美国使用。</string>
     <string name="parser_about">按名称选中照片中的衣服、脸、头发、鞋子或包，并自动应用到每张新照片。请在蒙版编辑器中打开“启用自动蒙版”。</string>

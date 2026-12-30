@@ -55,6 +55,9 @@
     <string name="flows_import_flow">가져오기</string>
     <string name="flows_recommended">추천</string>
     <string name="flows_saved">저장됨</string>
+    <string name="flows_search_hint">플로우 검색</string>
+    <string name="flows_all">모든 플로우</string>
+    <string name="flows_no_match">맞는 플로우가 없습니다.</string>
     <string name="save">저장</string>
     <string name="cancel">취소</string>
     <string name="save_workflow">이 플로우 저장</string>
@@ -126,7 +129,6 @@
     <string name="import_upscaler_body">변환된 업스케일러 가중치 파일(.bin). 아키텍처 검사는 없습니다. 로드되거나, 안 되거나 둘 중 하나입니다.</string>
     <string name="video">비디오</string>
     <string name="video_models">Neodragon</string>
-    <string name="video_models_note">%1$s GB를 한 번에 받습니다. 이어받기가 됩니다.</string>
     <string name="video_about">텍스트나 이미지로 짧은 비디오를 만듭니다. 여기 있는 비디오 모델 중 가장 빠르지만, 화질은 Wan 2.2가 더 좋습니다.</string>
     <string name="wan_about">Wan 2.2로 텍스트와 이미지를 비디오로: 832x480 또는 1280x704로 5초 클립. Neodragon보다 느리고 훨씬 좋습니다. 6.25 GB.</string>
     <string name="wan_about_gen1">Wan 2.2로 텍스트와 이미지를 비디오로. 6.25 GB.</string>
@@ -384,7 +386,6 @@
     <string name="mb_kind_edit">편집</string>
     <string name="mb_kind_inpaint">인페인트</string>
     <string name="mb_kind_faces">얼굴</string>
-    <string name="mb_search_hint">모델 검색, 예: \"anime\", \"inpaint\", \"flux\"</string>
     <string name="mb_family">계열: %1$s</string>
     <string name="mb_all_families">모든 계열</string>
     <string name="mb_section_downloading">다운로드 중</string>
@@ -395,11 +396,11 @@
     <string name="mb_status_not_installed">설치 안 됨</string>
     <string name="mb_status_in_use">사용 중</string>
     <string name="mb_status_incomplete">불완전</string>
-    <string name="mb_models_count">모델 %1$d개</string>
-    <string name="mb_sub_base">기본</string>
     <string name="mb_sub_imported">가져옴</string>
     <string name="mb_sub_community">커뮤니티</string>
     <string name="mb_no_match">맞는 모델이 없습니다.</string>
+    <string name="mb_search_models">모델 검색</string>
+    <string name="mb_search_tools">도구 검색</string>
     <string name="mb_group_classic">클래식 디퓨전</string>
     <string name="mb_group_dit">최신 DiT</string>
     <string name="mb_back">뒤로</string>
@@ -1435,7 +1436,10 @@
     <string name="agent_models_none">맞는 모델이 없습니다. 입력한 이름을 그대로 씁니다</string>
     <string name="view_nodes">기본</string>
     <string name="zoom_adjust">기본 보기의 확대/축소 조정</string>
+    <string name="text_size_adjust">고급 보기의 글자 크기 조정</string>
+    <string name="text_size_title">글자 크기</string>
     <string name="zoom_pinch">두 손가락을 모으면 더 많이 표시</string>
+    <string name="zoom_advice">편하게 읽을 수 있는 만큼 최대한 축소하면 플로우를 한 번에 더 많이 볼 수 있습니다.</string>
     <string name="zoom_normal">보통</string>
     <string name="zoom_columns">두 열</string>
     <string name="zoom_smaller">더 작게</string>
@@ -1776,6 +1780,9 @@
     <string name="flows_section_video">비디오</string>
     <string name="search_clear">검색 지우기</string>
     <string name="mb_moss_speed">가속</string>
+    <string name="moss_speed_on">LoRA 켜짐(%1$d스텝)</string>
+    <string name="moss_speed_picked">선택한 가속 LoRA 사용</string>
+    <string name="moss_speed_cfg">CFG가 1보다 높으면 사용 안 함</string>
     <string name="mb_badge_8steps">8 스텝</string>
     <string name="picture_cd_save_frame">이 프레임을 갤러리에 저장</string>
     <string name="clip_frame_saved">프레임을 갤러리에 저장했습니다</string>
@@ -1906,7 +1913,7 @@
     <string name="part_readout_unused">마지막 구간 뒤에 %1$d줄이 있어 쓰이지 않습니다. 쓰려면 구간을 %2$d로 설정하세요</string>
     <string name="flow_no_snapdragon">%1$s은(는) Snapdragon 칩이 아닙니다. 이 플로우에는 Snapdragon NPU가 필요합니다.</string>
     <string name="models_no_snapdragon">%1$s에는 Snapdragon NPU가 필요하고, %2$s은(는) Snapdragon 칩이 아닙니다</string>
-    <string name="device_no_snapdragon">⚠ %1$s은(는) Snapdragon 칩이 아니라 Hexagon NPU가 없습니다. 다운로드하는 모델은 NPU가 필요합니다. 가져온 SDXL MNN 모델은 그래도 GPU나 CPU에서 텍스트 투 이미지와 이미지 투 이미지를 렌더합니다.</string>
+    <string name="device_no_snapdragon">⚠ %1$s은(는) Snapdragon 칩이 아니라 대부분의 모델에 필요한 Hexagon NPU가 없습니다. 맨 위에 표시되는 SD 1.5 모델과 가져온 SD 1.5 및 SDXL MNN 모델은 CPU나 GPU에서 실행됩니다.</string>
     <string name="run_end_title">실행이 끝날 때</string>
     <string name="run_end_note">긴 렌더용: 끝난 것을 소리로 듣고, Nightmare가 백그라운드에 있을 때 알림으로 봅니다.</string>
     <string name="run_sound">실행이 끝나면 소리</string>
@@ -2002,7 +2009,6 @@
     <string name="music_xl_about">음악용 더 큰 ACE-Step 1.5(XL turbo, MIT): 더 충실하고 자세한 노래, 더 느림. 추가 모델: 위 ACE-Step 1.5의 텍스트 인코더, 사운드 디코더, 플래너를 씁니다. 음악 노드의 모델에서 고르세요.</string>
     <string name="jump_to_result">결과로 돌아가기</string>
     <string name="mb_kind_mrj">Mr.J</string>
-    <string name="mrj_note">Mr.J의 모델을 그의 Hugging Face에서 실시간으로 읽습니다.</string>
     <string name="mrj_loading">Mr.J의 목록을 불러오는 중…</string>
     <string name="mrj_failed">목록을 불러오지 못했습니다: %1$s</string>
     <string name="mrj_stale">목록을 새로 고치지 못해 마지막으로 불러온 목록을 보여 줍니다.</string>
@@ -2010,11 +2016,8 @@
     <string name="mrj_detail">%1$s · Mr.J 제작</string>
     <string name="mrj_kind_upscaler">업스케일러</string>
     <string name="mrj_search_hint">Mr.J의 모델 검색</string>
-    <string name="mrj_sort_kind">종류</string>
     <string name="mrj_sort_smallest">작은 순</string>
-    <string name="mrj_installed">설치됨</string>
-    <string name="mrj_not_installed">설치 안 됨</string>
-    <string name="mrj_fits">이 폰에 맞음</string>
+    <string name="mrj_sort_newest">최신 순</string>
     <string name="mrj_unsure">이 폰에서 안 돌 수 있습니다: 지원은 기기에 달려 있습니다. 위험을 감수하고 설치하세요.</string>
     <string name="mrj_no_fit">이 폰의 칩에 맞춰 만들어지지 않았습니다.</string>
     <string name="music_yue_about">음악용 YuE2 3B(M-A-P, 가중치 CC BY-NC 4.0): 자기 목소리와 스타일을 가진 다른 모델, yue2.cpp에서. 악보를 먼저 쓰고(플래너 스위치), 그다음 소리를 만듭니다. 음악 노드의 모델에서 고르세요.</string>
@@ -2042,6 +2045,8 @@
     <string name="run_on_int8_always">이 칩의 NPU는 이 모델을 항상 INT8로 실행합니다.</string>
     <string name="run_on_int8_failed">이 폰의 자체 테스트에서 INT8 계산이 틀려서 사용할 수 없습니다.</string>
     <string name="run_on_gpu_detail">Adreno GPU. 이 폰에 GPU 엔진이 아직 없으면 다운로드합니다.</string>
+    <string name="run_on_gpu_mnn_detail">OpenCL로 폰의 GPU에서 실행합니다. 일부 GPU에서는 그림이 깨집니다.</string>
+    <string name="run_mnn_gpu_off">GPU로는 이 모델의 그림을 만들 수 없어 앞으로 CPU에서 실행합니다. 모델 메뉴의 실행 위치에서 바꿀 수 있습니다.</string>
     <string name="run_on_cpu_detail">모든 부분을 CPU에서 실행합니다. 느리지만 어디서나 실행됩니다.</string>
     <string name="decoder_title">디코더</string>
     <string name="decoder_auto_detail">작고 빠르며 전체 디코더에 가깝습니다.</string>
@@ -2103,6 +2108,7 @@
     <string name="rec_chip_time">이 폰의 칩에 최적화되어 %2$s 그림 한 장에 약 %1$d초 걸립니다. 다운로드: %3$s.</string>
     <string name="rec_chip_clip">이 폰의 칩에 최적화되어 %2$s 5초 클립 하나에 약 %1$d초 걸립니다. 다운로드: %3$s.</string>
     <string name="start_model_title">어떤 모델로 시작할까요?</string>
+    <string name="start_model_one_title">이 모델로 시작할까요?</string>
     <string name="start_model_fastest">가장 빠름</string>
     <string name="start_model_quality">최고 품질</string>
     <string name="start_model_size">다운로드: %1$s</string>
@@ -2138,7 +2144,6 @@
     <string name="mb_section_tools">설치된 도구 (%1$d) · %2$s</string>
     <string name="mb_sort_in_use">사용 중 먼저</string>
     <string name="mb_sort_largest">큰 순</string>
-    <string name="mb_family_free">설치하는 동안 약 %1$s GB의 여유 공간이 필요합니다.</string>
     <string name="music_flash_terms">내려받으면 그 라이선스와 허용 사용 정책에 동의하는 것입니다.</string>
     <string name="h3_terms">유럽연합, 영국, 한국, 미국에서 사용할 수 없습니다.</string>
     <string name="parser_about">사진에서 옷, 얼굴, 머리카락, 신발, 가방을 이름으로 선택하고 새 사진에도 자동으로 적용합니다. 마스크 편집기에서 “자동 마스크 켜기”를 켜세요.</string>

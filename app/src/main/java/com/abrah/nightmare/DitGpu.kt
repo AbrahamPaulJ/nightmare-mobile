@@ -79,6 +79,7 @@ object DitGpu {
     fun load(context: Context) {
         failed = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(FAILED_KEY, false)
         DitRoute.load(context)
+        MnnRoute.load(context)
         DitDecoder.load(context)
     }
 

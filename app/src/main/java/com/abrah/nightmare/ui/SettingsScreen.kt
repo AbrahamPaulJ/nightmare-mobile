@@ -165,6 +165,8 @@ fun SettingsScreen(
     zoom: DefaultZoom = DefaultZoom.NORMAL,
     onAdjustZoom: (rowAt: Int) -> Unit = {},
     zoomRowAt: Int = 0,
+    /** ⭐ The same for the Advanced view's text size. */
+    onAdjustTextSize: (rowAt: Int) -> Unit = {},
     /** ⭐ The header's ☰ — the sidebar, from inside the sheet, as on Models / Flows / Results. */
     onMenu: (() -> Unit)? = null,
     onDownloadBase: (String) -> Unit = {},
@@ -380,22 +382,28 @@ fun SettingsScreen(
                         nodesVertical, onNodesVertical,
                     )
                     androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                    // ⭐ Its place in the page and its height, once laid out. ⚠ By the row, not the scroll: the phone may have been turned meanwhile.
-                    var row by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-                    if (focus == SettingsFocus.ZOOM) androidx.compose.runtime.LaunchedEffect(row) {
-                        val (y, height) = row ?: return@LaunchedEffect
-                        val room = window[0]?.size?.height ?: return@LaunchedEffect
-                        pageScroll.scrollTo(y - if (zoomRowAt < room) zoomRowAt else room - height)
-                        onFocusShown()
+                    @Composable
+                    fun AdjustRow(name: Int, at: String, mine: SettingsFocus, onAdjust: (Int) -> Unit) {
+                        // ⭐ Its place in the page and its height, once laid out. ⚠ By the row, not the scroll: the phone may have been turned meanwhile.
+                        var row by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+                        if (focus == mine) androidx.compose.runtime.LaunchedEffect(row) {
+                            val (y, height) = row ?: return@LaunchedEffect
+                            val room = window[0]?.size?.height ?: return@LaunchedEffect
+                            pageScroll.scrollTo(y - if (zoomRowAt < room) zoomRowAt else room - height)
+                            onFocusShown()
+                        }
+                        ChooseRow(
+                            stringResource(name), at, stringResource(R.string.flows_open),
+                            Modifier.onGloballyPositioned { c ->
+                                val top = window[0]?.takeIf { it.isAttached }?.localPositionOf(c, androidx.compose.ui.geometry.Offset.Zero) ?: return@onGloballyPositioned
+                                row = top.y.roundToInt() + pageScroll.value to c.size.height
+                            },
+                            main = true,
+                        ) { onAdjust((row?.first ?: 0) - pageScroll.value) }
                     }
-                    ChooseRow(
-                        stringResource(R.string.zoom_adjust), com.abrah.nightmare.canvas.zoomName(zoom.among(zoomSteps(withColumns = nodesVertical && columnsFit()))), stringResource(R.string.flows_open),
-                        Modifier.onGloballyPositioned { c ->
-                            val at = window[0]?.takeIf { it.isAttached }?.localPositionOf(c, androidx.compose.ui.geometry.Offset.Zero) ?: return@onGloballyPositioned
-                            row = at.y.roundToInt() + pageScroll.value to c.size.height
-                        },
-                        MaterialTheme.typography.bodyLarge,
-                    ) { onAdjustZoom((row?.first ?: 0) - pageScroll.value) }
+                    AdjustRow(R.string.zoom_adjust, com.abrah.nightmare.canvas.zoomName(zoom.among(zoomSteps(withColumns = nodesVertical && columnsFit()))), SettingsFocus.ZOOM, onAdjustZoom)
+                    androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    AdjustRow(R.string.text_size_adjust, com.abrah.nightmare.canvas.textSizeName(com.abrah.nightmare.canvas.CanvasText.size), SettingsFocus.TEXT_SIZE, onAdjustTextSize)
                     androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     com.abrah.nightmare.canvas.BoolKnobRow(
                         stringResource(R.string.views_hide_chat), stringResource(R.string.views_hide_chat_hint),
@@ -1022,6 +1030,8 @@ enum class SettingsFocus(internal val page: Page) {
     CIVITAI_KEY(Page.MODELS),
     /** The Default view's zoom, back from its mode. */
     ZOOM(Page.APPEARANCE),
+    /** The Advanced view's text size, the same. */
+    TEXT_SIZE(Page.APPEARANCE),
 }
 
 /** ⭐ Settings' pages, in pill order — the five groups (2026-10-10). */
@@ -1071,14 +1081,14 @@ private fun RunSoundRow(label: String, key: String) {
     }
 }
 
-/** ⭐ A setting that is chosen somewhere else: its name over what is chosen now, and the button that goes there. */
+/** ⭐ A setting that is chosen somewhere else: its name over what is chosen now, and the button that goes there. [main]: a row of its own among switches, its name as theirs ([SwitchRow]). */
 @Composable
 private fun ChooseRow(
     label: String, now: String, button: String, modifier: Modifier = Modifier,
-    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelLarge, onClick: () -> Unit,
+    main: Boolean = false, onClick: () -> Unit,
 ) = Row(modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f).padding(end = 8.dp)) {
-        Text(label, style = style)
+        if (main) NameWithInfo(label, null) else Text(label, style = MaterialTheme.typography.labelLarge)
         Text(now, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     StudioTextButton(onClick = onClick) { Text(button) }

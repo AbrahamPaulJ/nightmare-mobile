@@ -442,8 +442,12 @@ fun NodeInspector(
     }
 
     // ⚠ Run turns to the output, which is no page of its own beside its column: the page that was open stays, or every Run went to the prompt.
+    val windows = rememberPageWindows()
+    // ⭐ Turned with a picture's window open, the page goes to that picture's node ([PageWindows.picture]).
+    val painting = windows.picture
+    LaunchedEffect(columns != null) { if (painting != null && painting != state.editing) onInspectNode(painting) }
     val kept = remember { intArrayOf(0) }
-    ordered.indexOfFirst { it.id == nodeId }.let { if (it >= 0) kept[0] = it }
+    ordered.indexOfFirst { it.id == (painting ?: nodeId) }.let { if (it >= 0) kept[0] = it }
     val here = kept[0].coerceIn(0, ordered.lastIndex)
     val keys = pageKeyboard()
     val phone = androidx.compose.ui.platform.LocalDensity.current
@@ -451,7 +455,8 @@ fun NodeInspector(
     val typing by remember(keys, phone) { androidx.compose.runtime.derivedStateOf { keys.getBottom(phone) > 0 } }
     // ⭐ GitHub #110: sideways the keyboard leaves little more than the text box's own height.
     val typingSideways = com.abrah.nightmare.ui.shortWindow() && typing
-    val editor = rememberPromptEditor()
+    // ⚠ A window outlives the row it was opened from, and that row's flow is the one from before.
+    val live by androidx.compose.runtime.rememberUpdatedState(state)
     // ⭐⭐ The shared pull-down sheet — its long-pull rule lives there
     // ([com.abrah.nightmare.ui.PullDownSheet]) — or the Nodes view's page.
     // ⭐ One side padding for the pills and the fields: the card's, or the sheet's.
@@ -497,8 +502,9 @@ fun NodeInspector(
         val controlUri = node.inputs[com.abrah.nightmare.SdSampler.CONTROL]?.node?.let { state.workflow.graph.byId[it] }?.params?.get("uri").orEmpty()
         androidx.compose.runtime.CompositionLocalProvider(
             LocalControlUri provides controlUri,
+            LocalSpeedNode provides speedNodeOf(state.workflow.graph, node, type),
             LocalCropHonoured provides cropHonoured,
-            LocalPromptEditor provides editor,
+            LocalPageWindows provides windows,
             LocalPerson provides com.abrah.nightmare.OwnBody.shown(androidx.compose.ui.platform.LocalContext.current, state.workflow.graph, node),
         ) {
         com.abrah.nightmare.ui.Zoomed(zoom) {
@@ -755,7 +761,7 @@ fun NodeInspector(
             onAddToPrompt = com.abrah.nightmare.LoraNotes.promptNodeOf(state.workflow.graph, nodeId)
                 ?.let { pid ->
                     { add: String ->
-                        val now = state.workflow.graph.byId[pid]?.params?.get("prompt").orEmpty()
+                        val now = live.workflow.graph.byId[pid]?.params?.get("prompt").orEmpty()
                         val next = com.abrah.nightmare.LoraNotes.appendToPrompt(now, add)
                         if (next != now) onSetParam(pid, "prompt", next)
                     }
@@ -848,7 +854,7 @@ fun NodeInspector(
         }
     // ⚠ The result beside the rest stays as it is while a person types: the keyboard stands in front of its lower part.
     InspectorFrame(inline, onDismiss, beside = columns?.let { { Box(Modifier.heldHeight { keys.getBottom(phone) > 0 }) { ResultColumn(it.results, pageOf) } } }) {
-        PromptEditorWindow(editor, state.workflow, types, onSetParam)
+        androidx.compose.runtime.CompositionLocalProvider(LocalLoraEpoch provides loraEpoch) { PageWindowsHost(windows, state.workflow) }
         // ⭐⭐⭐ **The nodes are PAGES, and the pager is [SwipeTabs]** — the
         // same one the Models sub-tabs use, which is where the asked-for feel
         // comes from: the next node peeks in as the finger moves instead of
@@ -1541,11 +1547,11 @@ internal fun NodeInspectorBody(
         // not something to persist. ⚠⚠ Declared HERE rather than beside the
         // other knob-popup state below, because [LoraRow] is now drawn under
         // the checkpoint picker and a Kotlin local has to exist before its use.
-        var pickingLoras by remember(nodeId) { mutableStateOf(false) }
+        var pickingLoras by rememberOnPage(nodeId, "picking loras") { mutableStateOf(false) }
         // ⚠ Whether ⓘ is open. Local, keyed on the node, same as the picker.
         var showingInfo by remember(nodeId) { mutableStateOf(false) }
         // ⭐ Face edit's viewer, opened by its button AND by a tap on the picture (the user, 2026-10-21).
-        var faceEditing by remember(nodeId) { mutableStateOf(false) }
+        var faceEditing by rememberOnPage(nodeId, "face open") { mutableStateOf(false) }
         val faceNode = node.type == com.abrah.nightmare.portrait.FaceEditNode.name
         if (node.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES) {
             CheckpointPicker(
@@ -2320,6 +2326,7 @@ internal fun NodeInspectorBody(
                     pair = pair,
                 )
             } else {
+                OffPage(nodeId, "pictures")
                 cropPanel()
                 maskPanel()
                 // ⚠ The inline fallback — a node whose sheet draws no popup at all.
@@ -2363,7 +2370,7 @@ internal fun NodeInspectorBody(
 
         // ⚠ Which knob's batch popup is open, or null. Local: an unanswered
         // popup is not something to persist.
-        var batching by remember(nodeId) { mutableStateOf<Widget?>(null) }
+        var batching by rememberOnPage(nodeId, "batching") { mutableStateOf<Widget?>(null) }
         // ⭐ Motion transfer's Mode ⓘ: which mode to use when ([MotionModeInfo]).
         var motionInfo by remember(nodeId) { mutableStateOf(false) }
         if (motionInfo) MotionModeInfo(onDismiss = { motionInfo = false })
@@ -2550,7 +2557,7 @@ internal fun NodeInspectorBody(
             FaceEditControls(
                 nodeId, node, faceSource, onSetParams,
                 hasResult = preview != null,
-                open = faceEditing,
+                open = { faceEditing },
                 onOpen = { faceEditing = it },
             )
         }
@@ -2584,17 +2591,17 @@ internal fun NodeInspectorBody(
         // ⚠⚠ Called from a composable LAMBDA, as the knob list is: R8 inlines a one-caller private function, so a direct
         // call put [NodeLoraPicker] back inside this body, and 1.6.317's LoRA chip branches tipped it into a method ART's
         // verifier rejects again (`tools/verify_dex.sh` on the 1.6.321 candidate). The lambda compiles as its own class.
-        val loraPicker: @Composable () -> Unit = {
-            NodeLoraPicker(
-                nodeId, node, type, loraEpoch, onSetParam, onImportLora, onBrowseLoras, onAddToPrompt, onReplacePrompt,
+        val loraPicker: @Composable (com.abrah.nightmare.Node?) -> Unit = { now ->
+            if (pickingLoras) NodeLoraPicker(
+                nodeId, now ?: node, type, loraEpoch, onSetParam, onImportLora, onBrowseLoras, onAddToPrompt, onReplacePrompt,
                 onDeleteLora, onDismiss = { pickingLoras = false },
             )
         }
-        if (pickingLoras) loraPicker()
+        OnPage(nodeId, "loras", content = loraPicker)
 
-        batching?.let { w ->
+        val batch: @Composable (com.abrah.nightmare.Node?) -> Unit = { now -> batching?.let { w ->
             BatchDialog(
-                node = node,
+                node = now ?: node,
                 widget = w,
                 alreadyArmed = maxOf(armedAxes, com.abrah.nightmare.BatchParams.axesOf(com.abrah.nightmare.Graph(listOf(node))).size),
                 onDismiss = { batching = null },
@@ -2602,7 +2609,8 @@ internal fun NodeInspectorBody(
                     onSetParam(nodeId, com.abrah.nightmare.BatchParams.keyFor(w.name), spec)
                 },
             )
-        }
+        } }
+        OnPage(nodeId, "batch", content = batch)
 
         if (widgets.isEmpty()) {
             // ⚠ Says so rather than showing an empty sheet. A node with no
@@ -2736,7 +2744,7 @@ internal fun NodeInspectorBody(
             // ⭐ Detection settings (GitHub #46): above Fix strength, under the same rule ([DetectSettingsRow]).
             if (w.name == com.abrah.nightmare.detail.Detailer.DETAIL_DENOISE && !hiddenKnob(node, w.name)) {
                 DetectSettingsRow(
-                    node.params, preview,
+                    nodeId, node.params, preview,
                     onSetParam = { name, v -> onSetParam(nodeId, name, v) },
                     onSetParams = { onSetParams(nodeId, it) },
                     patch = (type as? com.abrah.nightmare.SdSampler)?.detailPatch(node),
@@ -2964,7 +2972,7 @@ internal fun NodeInspectorBody(
             if (isOutput && w.name in OUTPUT_POST_CARDS) {
                 val settingWidgets = OUTPUT_POST_SETTINGS[w.name].orEmpty().mapNotNull { s -> widgets.firstOrNull { it.name == s } }
                 OutputPostCard(
-                    w.name,
+                    nodeId, w.name,
                     checked = (node.params[w.name] ?: w.default).equals("true", ignoreCase = true),
                     enabled = why == null, locked = why,
                     onChange = { v -> if (why == null) onSetParam(nodeId, w.name, v.toString()) },
