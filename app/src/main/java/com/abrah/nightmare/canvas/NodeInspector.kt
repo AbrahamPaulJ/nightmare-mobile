@@ -1403,8 +1403,10 @@ internal fun NodeInspectorBody(
         // ⭐ Sideways in the Default view a line with the name alone is not drawn: the lit pill over the page says it (a list of every node has none, so there it stays), and on a small
         // phone it left the prompt one line. A sampler's and a picture's hold their icons, so they stay.
         // ⭐ …and a prompt's holds its Prefix, which had a line of its own there too.
+        // ⚠ The result beside the rest has no pill of its own, so its name stays (the user, 2026-12-30).
+        val beside = LocalPictureCap.current != null
         val prefixFold = rememberPrefixFold(node, prefixModel)
-        val nameOnly = scrolls && prefixFold?.onPills != false && !nodeActions && com.abrah.nightmare.ui.shortWindow() && renaming == null && node.type != "core.image" &&
+        val nameOnly = !beside && scrolls && prefixFold?.onPills != false && !nodeActions && com.abrah.nightmare.ui.shortWindow() && renaming == null && node.type != "core.image" &&
             node.type !in com.abrah.nightmare.IMAGE_SAMPLER_TYPES && node.type !in com.abrah.nightmare.VIDEO_MODEL_TYPES
         // ⚠ A FlowRow so the Default view's Swap flow sits beside the name when it fits (below).
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -1435,7 +1437,7 @@ internal fun NodeInspectorBody(
                     // ⭐ A sampler's job in the person's language, not its generated id ("generate"); a typed name wins.
                     localizedNodeName(node, com.abrah.nightmare.NODE_TYPES, LocalContext.current).primary,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 20.sp,
+                    fontSize = if (beside) RESULT_TITLE else 20.sp,
                     modifier = Modifier.align(Alignment.CenterVertically).renameOnDoubleTap(
                         nodeId, stringResource(R.string.rename_node_action),
                     ) { renaming = TextFieldValue(nodeId, TextRange(0, nodeId.length)) },

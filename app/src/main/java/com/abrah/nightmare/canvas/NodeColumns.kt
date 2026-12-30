@@ -103,13 +103,18 @@ internal val LocalCropHonoured = compositionLocalOf<androidx.compose.runtime.Mut
 /** ⭐ The tallest a picture may be where the window's own share ([pictureCap]) does not say it: the result column's height. */
 internal val LocalPictureCap = compositionLocalOf<Dp?> { null }
 
-/** What stands over a result's picture: its icons and the gap under them. */
-private val OVER_PICTURE = 60.dp
+/** What stands over a result's picture: its icons, and the gaps under them and under its title ([RESULT_TITLE]). */
+private val OVER_PICTURE = 72.dp
+
+/** ⭐ The title of the result beside the rest: a size smaller than upright, or it takes the picture's room. */
+internal val RESULT_TITLE = androidx.compose.ui.unit.TextUnit(16f, androidx.compose.ui.unit.TextUnitType.Sp)
 
 /** ⭐ The right side: the result with its picture whole. Two branches put both here, one under the other. */
 @Composable
 internal fun ResultColumn(results: List<Node>, page: @Composable (Node, Boolean) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize().padding(top = 8.dp)) {
-    CompositionLocalProvider(LocalPictureCap provides (maxHeight - OVER_PICTURE).coerceAtLeast(96.dp)) {
+    // ⚠ Its line by the person's font size: 1.5 of the letters, as the phone draws it.
+    val title = with(androidx.compose.ui.platform.LocalDensity.current) { RESULT_TITLE.toDp() * 1.5f }
+    CompositionLocalProvider(LocalPictureCap provides (maxHeight - OVER_PICTURE - title).coerceAtLeast(96.dp)) {
         if (results.size == 1) page(results.single(), true)
         else {
             val scroll = rememberScrollState()

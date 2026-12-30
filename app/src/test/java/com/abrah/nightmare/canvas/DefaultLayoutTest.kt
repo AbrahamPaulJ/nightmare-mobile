@@ -106,6 +106,18 @@ class DefaultLayoutTest {
     @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi")
     fun sidewaysOnASmallPhone() { show(img2imgWorkflow(), picture = true); shoot("default-sideways-w640") }
 
+    /** ⭐ The result beside the rest has no pill that names it, so its title stands over it, and the picture is whole under it. */
+    @Test @Config(qualifiers = "w832dp-h384dp-land-xhdpi")
+    fun theResultHasItsTitle() {
+        show(defaultWorkflow(), vertical = false, picture = true)
+        val name = localizedNodeName(state.workflow.graph.nodes.last { it.type == "core.output" }, NODE_TYPES, rule.activity).primary
+        val title = rule.onNodeWithText(name).assertIsDisplayed().getBoundsInRoot()
+        val picture = rule.onNode(androidx.compose.ui.test.hasContentDescription(text(R.string.inspector_cd_node_image)) and androidx.compose.ui.test.hasClickAction()).fetchSemanticsNode()
+        val d = rule.density.density
+        assertTrue("$title", title.left.value > 400f && title.bottom.value * d <= picture.positionInRoot.y)
+        assertEquals("whole", picture.size.height.toFloat(), picture.boundsInRoot.height, 1f)
+    }
+
     /** ⭐ Run turns to the output, which has no page of its own here: the page that was open stays. */
     @Test @Config(qualifiers = "w832dp-h384dp-land-xhdpi")
     fun runLeavesThePageWhereItWas() {
