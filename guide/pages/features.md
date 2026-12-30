@@ -11,7 +11,7 @@ The whole list, with measurements (an 8 Elite is a Galaxy S25 Ultra). The rest o
 
 Android 12 or newer, arm64, and for most models a Snapdragon with a Hexagon NPU. Models are not in the APK: pick one
 and it downloads on first use; the app shows which ones your phone can run. On a phone without a
-Snapdragon (MediaTek Dimensity, Exynos, Google Tensor), Text to image and Image to image run with SD 1.5 on the CPU or GPU (experimental):
+Snapdragon (MediaTek Dimensity, Exynos, Google Tensor), Text to image, Image to image and Inpaint run with SD 1.5 on the CPU or GPU, up to 512x512 (experimental):
 five models to download, about 1.2 GB each, or an imported SD 1.5 or SDXL model in MNN format. Remove background runs there with its own
 182 MB model. On a Galaxy S25 Ultra, a 512x512 picture in 20 steps took about 1 min 20 s on the GPU and 2 min 10 s on the CPU; 384x384 on the CPU took 1 min 15 s. Other phones will differ.
 

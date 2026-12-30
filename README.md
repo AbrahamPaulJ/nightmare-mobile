@@ -133,8 +133,8 @@ pick it, and the app shows which ones your phone can run.
 
 ### Without a Snapdragon
 
-On a MediaTek Dimensity, Samsung Exynos or Google Tensor phone, **Stable Diffusion 1.5 runs on the CPU or GPU**, for Text to image and
-Image to image, up to 512x512 (experimental):
+On a MediaTek Dimensity, Samsung Exynos or Google Tensor phone, **Stable Diffusion 1.5 runs on the CPU or GPU**, for Text to image,
+Image to image and Inpaint, up to 512x512 (experimental):
 
 - **Five models to download**, about 1.2 GB each: AbsoluteReality, Anything V5, ChilloutMix, CuteYukiMix and QteaMix.
 - **Your own**: an SD 1.5 or SDXL model in MNN format imports with the **+** in Models.

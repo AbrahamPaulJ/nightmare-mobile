@@ -81,7 +81,7 @@ Older chips are slower. The first Run after you choose a model also loads it.
 On MediaTek Dimensity, Samsung Exynos and Google Tensor, Stable Diffusion 1.5 runs on the processor (CPU) or the graphics chip (GPU). This is
 experimental: nobody has confirmed it on such a phone yet. Tell us how it goes on [GitHub](https://github.com/AbrahamPaulJ/nightmare-mobile/issues).
 
-- **What works:** [Text to image](../flows/text-to-image.md) and [Image to image](../flows/image-to-image.md), at 512x512 or smaller.
+- **What works:** [Text to image](../flows/text-to-image.md), [Image to image](../flows/image-to-image.md) and [Inpaint](../flows/inpaint.md), up to 512x512. On a phone with 6 GB of memory or less it starts at 384x384, and you can change the size.
   [Remove background](../flows/remove-background.md) and some [upscalers](../flows/upscale.md) run there too.
 - **Models:** AbsoluteReality, Anything V5, ChilloutMix, CuteYukiMix and QteaMix, about 1.2 GB each. The app offers one at the first start. You can
   also [import](../models/bring-your-own.md) an SD 1.5 or SDXL model in MNN format.
@@ -89,7 +89,7 @@ experimental: nobody has confirmed it on such a phone yet. Tell us how it goes o
   broken pictures, depending on the phone. If the GPU crashes or gives an empty picture with an SD 1.5 model, the app draws it again on the CPU
   and stays there. If a picture looks broken, choose the CPU yourself.
 - **How long:** longer than on a Snapdragon's NPU. On a Galaxy S25 Ultra, a 512x512 picture in 20 steps took about 1 min 20 s on the GPU and 2 min 10 s on the CPU; 384x384 on the CPU took 1 min 15 s. Other phones will differ. On the CPU, a 512x512 picture used about 3 GB of memory; 384x384 used less than 2 GB.
-- **What does not work:** the other picture models, inpainting, LoRAs, ControlNet and IP-Adapter with these models, video and Edit a face.
+- **What does not work:** the other picture models, LoRAs, ControlNet and IP-Adapter with these models, video and Edit a face.
 
 An older Snapdragon whose NPU the app cannot use gets the same five models, and draws with them on the GPU. For other apps that run on such phones, see our
 [comparison](../compare/offline-ai-image-apps-android.md).
