@@ -56,9 +56,14 @@ data class UpscalerBuild(
     val anyChip: Boolean = false,
     /** ⭐ Not on a chip whose fp16 matrix unit is missing or wrong ([DeviceProbe.Caps.ditNoHmx]). */
     val fp16Unit: Boolean = false,
+    /** ⭐ Also on an 8 Gen 2, by name and below [minArch], with 12 GB and up: the rule of [Build.gen2Too], experimental there. */
+    val gen2Too: Boolean = false,
 ) {
+    fun gen2RunsOn(caps: DeviceProbe.Caps): Boolean =
+        gen2Too && caps.gen2 && !caps.ditNoHmx && caps.vtcmMb >= minVtcmMb && (caps.ramBytes <= 0L || caps.ramBytes >= Prefs.RAM_12GB_CLASS_BYTES)
+
     fun runsOn(caps: DeviceProbe.Caps): Boolean =
-        anyChip || (caps.qualcomm || !fp16Unit) && !(fp16Unit && caps.ditNoHmx) && (caps.supportsArch(minArch) && caps.vtcmMb >= minVtcmMb)
+        gen2RunsOn(caps) || anyChip || (caps.qualcomm || !fp16Unit) && !(fp16Unit && caps.ditNoHmx) && (caps.supportsArch(minArch) && caps.vtcmMb >= minVtcmMb)
 }
 
 /** ⭐ A second file an upscaler needs beside its model, under this [name]: Kandinsky's small decoder. */
@@ -277,14 +282,15 @@ object UpscalerCatalog {
         UpscalerSpec(
             id = "upscaler_kandinsky",
             label = "Kandinsky 4x",
-            about = "Kandinsky ImageSR 2.0 Flash: redraws skin, hair and fine detail. About 3 minutes for 1024x1024 on an 8 Elite. Photos and art.",
+            about = "Kandinsky ImageSR 2.0 Flash: redraws skin, hair and fine detail. Takes minutes, not seconds. Photos and art.",
             remoteDir = "",
             builds = listOf(
-                // ⚠ v75: the fp16 matrix unit its decoder needs. Not below: the 8 Gen 2 and 8s chips compute fp16 wrong or not at all there.
+                // ⚠ It needs a right fp16 matrix unit: v75 and up, and the 8 Gen 2 by name (2026-12-30, the S25 held to v73: 42.5 dB to the
+                // PC, 43.3 as itself; not run on a real one). Not the 8s chips, where that unit returns zeros.
                 UpscalerBuild(
                     "Q8_0", 2_198_999_776L, ModelCatalog.DIT_GGML_MIN_ARCH, 8,
                     url = "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-Flash-GGUF/resolve/main/Kandinsky-ImageSR-2.0-Flash-Q8_0.gguf",
-                    sha256 = "44cc74a132d8f06a570b2ec6954d8542772bf0b54e9314bf576a871991af80b9", fp16Unit = true,
+                    sha256 = "44cc74a132d8f06a570b2ec6954d8542772bf0b54e9314bf576a871991af80b9", fp16Unit = true, gen2Too = true,
                 ),
             ),
             labelRes = R.string.upscaler_kandinsky_label,

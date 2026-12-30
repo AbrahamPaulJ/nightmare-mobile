@@ -1258,7 +1258,7 @@
 <string name="upscaler_winky_label">Winky 4x</string>
 <string name="upscaler_winky_about">zyromay による WinkyUpscaler 2 Detailed: 肌や髪、葉を自然に仕上げます。写真向けです。</string>
 <string name="upscaler_kandinsky_label">Kandinsky 4x</string>
-<string name="upscaler_kandinsky_about">Kandinsky ImageSR 2.0 Flash: 肌や髪、細部を描き直します。1024x1024 は 8 Elite で約 3 分。写真にもイラストにも。</string>
+<string name="upscaler_kandinsky_about">Kandinsky ImageSR 2.0 Flash: 肌や髪、細部を描き直します。数秒ではなく数分かかります。写真にもイラストにも。</string>
 <string name="upscaler_choice_title">アップスケールボタン</string>
 <string name="upscaler_choice_note">「実写 4x」と「アニメ 4x」ボタンが使うモデルです。どこでアップスケールしても適用されます。端末にまだないモデルは、アップスケール画面にダウンロードボタンが出ます。</string>
 <string name="upscaler_choice_realistic">実写用アップスケーラー</string>

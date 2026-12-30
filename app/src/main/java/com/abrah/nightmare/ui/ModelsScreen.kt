@@ -1892,6 +1892,9 @@ private fun UpscalerCard(
         onDelete = { onDelete(row.spec) },
         onUse = { onUse(row.spec) },
         unsupportedNote = if (!row.installed && row.build == null) stringResource(R.string.cannot_run_it) else null,
+        note = com.abrah.nightmare.DeviceProbe.caps().let { c ->
+            if (row.build?.gen2RunsOn(c) == true) stringResource(R.string.moss_experimental, com.abrah.nightmare.DeviceProbe.chipName(c.soc)) else null
+        },
     )
 }
 

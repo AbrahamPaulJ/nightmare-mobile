@@ -21,11 +21,11 @@ model of its own.*
 | **Remacri 4x** | 64 MB | Photos with film grain, skin and fabric texture: it keeps them where the others smooth them away |
 | **UltraSharp 4x** (the full model) | 64 MB | Lots of detail on photos and art |
 | **Winky 4x** (WinkyUpscaler 2 Detailed) | 12–17 MB | Photos with skin, hair and leaves: natural, without added patterns |
-| **Kandinsky 4x** (Kandinsky ImageSR 2.0 Flash) | 2.2 GB | Redrawing skin, hair and fine detail in photos and art. Slow; 8 Gen 3 and newer |
+| **Kandinsky 4x** (Kandinsky ImageSR 2.0 Flash) | 2.2 GB | Redrawing skin, hair and fine detail in photos and art. Slow; 8 Gen 3 and newer, and the 8 Gen 2 with 12 GB of RAM (experimental) |
 
 **Kandinsky 4x** works differently from the others: it is a diffusion model that draws the picture again, piece by piece, so it adds fine
 detail that was not there. On a Galaxy S25 Ultra 704x704 to 2816x2816 takes just under 2 minutes, and 1024x1024 to 4096x4096 takes
-3 min 16 s. You choose it by hand for a button; Hires fix and Enlarge always use one of the quick ones.
+3 min 16 s; other phones take longer. You choose it by hand for a button; Hires fix and Enlarge always use one of the quick ones.
 Its **Creativity** (0 to 8, normally 4) says how much it may invent: lower stays closer to the picture, higher adds more new detail.
 
 The upscale window always shows two buttons, **Realistic** and **Anime**. Each says which model it

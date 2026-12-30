@@ -1469,8 +1469,13 @@ object Ops {
     /**
      * ⚠ Tiles of 1024 px, 768 apart: 4096x4096 is 25 of them, 196 s on the S25 Ultra (2026-12-29). The most the app asks for is 49: 3x of a
      * 1365 px picture is its 4x made smaller, about 6.5 minutes there by the same rate. The rest is room for the slower chips.
+     * ⚠ An hour on v73: 28 minutes is the estimate for 25 tiles
+     * on the slowest of them, and none has been timed.
      */
     private const val RESTORE_TIMEOUT_MS = 1_800_000
+
+    internal fun restoreTimeoutMs(caps: DeviceProbe.Caps): Int =
+        if (caps.arch == ModelCatalog.DIT_V73_MIN_ARCH) 2 * RESTORE_TIMEOUT_MS else RESTORE_TIMEOUT_MS
 
     /** What [restore] asks for beside the picture. */
     internal fun restoreAsks(factor: Int, creativity: Int) = mapOf("X-Upscaler-Factor" to "$factor", "X-Upscaler-Creativity" to "$creativity")
@@ -1493,7 +1498,7 @@ object Ops {
             }
         }
         try {
-            upscale(rgb, width, height, upscalerPath, restoreAsks(factor, creativity), RESTORE_TIMEOUT_MS)
+            upscale(rgb, width, height, upscalerPath, restoreAsks(factor, creativity), restoreTimeoutMs(DeviceProbe.caps()))
         } finally {
             watch.cancel()
         }

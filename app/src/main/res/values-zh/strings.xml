@@ -1244,7 +1244,7 @@
     <string name="upscaler_winky_label">Winky 4x</string>
     <string name="upscaler_winky_about">zyromay 的 WinkyUpscaler 2 Detailed：皮肤、头发和树叶更自然。适合照片。</string>
     <string name="upscaler_kandinsky_label">Kandinsky 4x</string>
-    <string name="upscaler_kandinsky_about">Kandinsky ImageSR 2.0 Flash：重绘皮肤、头发和细节。1024x1024 在 8 Elite 上约需 3 分钟。适合照片和绘画。</string>
+    <string name="upscaler_kandinsky_about">Kandinsky ImageSR 2.0 Flash：重绘皮肤、头发和细节。需要几分钟，而不是几秒。适合照片和绘画。</string>
     <string name="upscaler_choice_title">放大按钮</string>
     <string name="upscaler_choice_note">“写实”和“动漫”按钮背后的模型，在任何放大处都生效。尚未下载的模型会在放大窗口里显示下载按钮。</string>
     <string name="upscaler_choice_realistic">写实放大模型</string>

@@ -218,9 +218,13 @@ object BackendProcess {
      * matrix unit and the fusions it was measured with on the S25 (2026-12-29). ⚠ The engine reads these once, when it first opens the NPU: hence a
      * launch of its own ([restorerServer]) and not a header of the request. ⚠ Below v79 unfused, as every DiT there. ⚠ INT8 by [DitRoute]'s
      * rule: v75 to v81, and not once this phone's INT8 self-test failed; elsewhere it runs in 16 bit.
+     * ⭐ Below v79 1 GiB of the model at a time (backend 064): whole it takes 2.2 GB, more than a real 8 Gen 2 gave the NPU. ⚠ On v73 the
+     * other DiTs' op filter; on v75 none. That is how each drew the PC's picture on the S25 held to it (2026-12-30).
      */
     internal fun restorerEnv(caps: DeviceProbe.Caps, noFusion: Boolean): Map<String, String> =
-        upscalerHmxEnv(caps) + (if (caps.arch in 75..81 && !DeviceProbe.hmxI8Bad) mapOf(W8A8_KEY to "1") else emptyMap()) + mapOf("GGML_HEXAGON_OPFUSION" to if (noFusion || (caps.known && caps.arch < ModelCatalog.DIT_MIN_ARCH)) "0" else ANIMA_OPFUSION)
+        upscalerHmxEnv(caps) + (if (caps.arch in 75..81 && !DeviceProbe.hmxI8Bad) mapOf(W8A8_KEY to "1") else emptyMap()) + mapOf("GGML_HEXAGON_OPFUSION" to if (noFusion || (caps.known && caps.arch < ModelCatalog.DIT_MIN_ARCH)) "0" else ANIMA_OPFUSION) +
+            (if (caps.qualcomm && caps.known && caps.arch < ModelCatalog.DIT_MIN_ARCH) mapOf("NM_RESTORE_MAX_VRAM" to "1") else emptyMap()) +
+            (if (caps.qualcomm && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH) mapOf("GGML_HEXAGON_OPFILTER" to lowArchOpFilter(caps.arch, caps.ditI8Hmx)) else emptyMap())
 
     /**
      * ⭐ Pure: on an INT8-only chip this model's own decoder runs on the NPU too (engine `dit/178`, the INT8 2D convolution).
@@ -1588,6 +1592,7 @@ object BackendProcess {
                     )
                     put("DSP_LIBRARY_PATH", runtime.absolutePath)
                     if (upscalerOnly) hmxCaps(context, DeviceProbe.caps()).let { c -> putAll(if (restorer) restorerEnv(c, HexFallback.noFusion(context)) else upscalerHmxEnv(c)) }
+                    if (upscalerOnly && restorer) putAll(readDitEnvOverride(context))  // ⚠ Diagnostic, as in a DiT's launch below.
                     // ⭐⭐ ggml-hexagon asks FastRPC for its skel by bare name, so
                     // the runtime dir holding the skels AND the platform
                     // defaults must both be on the DSP search path — dropping
