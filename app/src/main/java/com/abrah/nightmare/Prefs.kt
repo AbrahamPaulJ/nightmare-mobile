@@ -424,9 +424,13 @@ object Prefs {
         if (downloadBase == HF_ORIGIN || !url.startsWith(HF_ORIGIN)) url
         else downloadBase + url.removePrefix(HF_ORIGIN)
 
-    /** ⚠ Trailing slash guaranteed; blank falls back to the default. */
+    /** ⭐ An address typed without "https://" gets it: without one every download failed with Java's "no protocol". */
+    internal fun withScheme(value: String): String =
+        value.trim().let { if (it.isEmpty() || "://" in it) it else "https://$it" }
+
+    /** ⚠ Trailing slash and scheme guaranteed; blank falls back to the default. */
     private fun normalise(value: String): String {
-        val t = value.trim()
+        val t = withScheme(value)
         if (t.isEmpty()) return HF_ORIGIN
         return if (t.endsWith("/")) t else "$t/"
     }

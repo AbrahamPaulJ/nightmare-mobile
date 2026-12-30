@@ -525,7 +525,7 @@ fun SettingsScreen(
                 val isOrigin = base == Prefs.HF_ORIGIN
                 val isMirror = base == Prefs.HF_MIRROR
                 var custom by remember(base) {
-                    mutableStateOf(if (isOrigin || isMirror) "" else base)
+                    mutableStateOf(caretAtEnd(if (isOrigin || isMirror) "" else base))
                 }
                 // ⭐⭐ Custom is SELECTED on the tap, before any URL exists — Local Dream's way (the
                 // user, 2026-10-10: the radio "cant be selected"). It used to select only once a
@@ -537,7 +537,7 @@ fun SettingsScreen(
                 val focus = remember { androidx.compose.ui.focus.FocusRequester() }
                 val askLan = rememberLanAsk()
                 val commit = {
-                    val url = custom.trim()
+                    val url = Prefs.withScheme(custom.text)
                     if (url != base && com.abrah.nightmare.LocalNetwork.isLan(url)) askLan()
                     if (url.removePrefix("https://").removePrefix("http://").isNotBlank() && url != base) onDownloadBase(url)
                 }
@@ -559,7 +559,7 @@ fun SettingsScreen(
                     selected = customOn,
                     onSelect = {
                         customPicked = true
-                        if (custom.isBlank()) custom = "https://"
+                        if (custom.text.isBlank()) custom = caretAtEnd("https://")
                     },
                 ) {
                     androidx.compose.runtime.LaunchedEffect(customPicked) {
@@ -1280,6 +1280,10 @@ private fun AppLanguageCard() {
         }
     }
 }
+
+/** ⚠ With a plain text the caret stands at 0 once the app sets the focus: the address was typed in FRONT of "https://" (the prompt's and Save's fields had it too). */
+private fun caretAtEnd(text: String) =
+    androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))
 
 /** ⚠ Each language named in itself, never translated; null = the phone's ([R.string.language_system]). */
 private val APP_LANGUAGES =
