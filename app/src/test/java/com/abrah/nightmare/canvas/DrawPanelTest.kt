@@ -38,7 +38,7 @@ class DrawPanelTest {
     @Test
     fun choosingAColourPutsTheEyedropperDown() {
         val photo = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888).asImageBitmap()
-        rule.setContent { NightmareTheme(darkTheme = true) { Column { DrawPanelBody(photo, null, {}, title = null, scroll = false) } } }
+        rule.setContent { NightmareTheme(darkTheme = true) { Column { DrawPanelBody(photo, null, {}, title = null, note = null, scroll = false) } } }
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
         val dropper = rule.onNode(androidx.compose.ui.test.hasContentDescription(app.getString(com.abrah.nightmare.R.string.draw_pick)))
         dropper.performClick()
