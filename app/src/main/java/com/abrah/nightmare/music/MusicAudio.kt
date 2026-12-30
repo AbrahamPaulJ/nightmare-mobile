@@ -613,6 +613,14 @@ object MusicAudio {
         }
     }
 
+    /** ⭐ Whether [publishMp3] put [displayName] there and it is there still. ⚠ An app sees its own rows without a permission. */
+    fun mp3Saved(context: Context, displayName: String): Boolean = runCatching {
+        context.contentResolver.query(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Audio.Media._ID),
+            MediaStore.Audio.Media.DISPLAY_NAME + " = ?", arrayOf(displayName), null,
+        )?.use { it.count > 0 }
+    }.getOrNull() ?: false
+
     /** ⭐ The MP3 into the phone's Music/Nightmare folder (MediaStore: an app cannot write there by path since Android 10). */
     fun publishMp3(context: Context, mp3: File, displayName: String, log: (String) -> Unit) {
         val values = ContentValues().apply {

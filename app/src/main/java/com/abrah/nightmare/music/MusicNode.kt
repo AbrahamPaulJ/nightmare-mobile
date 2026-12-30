@@ -839,15 +839,13 @@ object MusicNode : NodeType {
         }
         val picked = runOnPick(r.imported?.let { MusicImports.idOf(it) } ?: if (r.xl) XL else TURBO, caps) == com.abrah.nightmare.RunOn.CPU
         val route = if (forceCpu || picked) Route.CPU else routeOf(if (r.xl) XL else TURBO, caps)
-        val json = MusicAudio.requestJson(r, r.imported ?: if (r.xl) MusicModel.XL_DIT else MusicModel.DIT, MusicModel.PLANNER.takeIf { planned })
-        val key = sha(json + "\u0000" + MusicEngine.BUILD + "\u0000" + version + (importFile?.let { "\u0000${it.name}:${it.length()}" } ?: "") + routeKey(caps, route))
+        val ditFile = r.imported ?: if (r.xl) MusicModel.XL_DIT else MusicModel.DIT
+        val json = MusicAudio.requestJson(r, ditFile, MusicModel.PLANNER.takeIf { planned })
+        val key = sha(MusicAudio.requestJson(sameSong(r), ditFile, MusicModel.PLANNER.takeIf { planned }) + "\u0000" + MusicEngine.BUILD + "\u0000" + version + (importFile?.let { "\u0000${it.name}:${it.length()}" } ?: "") + routeKey(caps, route))
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
         val out = File(dir, "music_$key.mp4")
-        val frames = MusicAudio.frames(r.seconds.toDouble(), FPS)
         // ⭐ The same request made before: its clip is still here (a content address), only the poster is redrawn.
-        if (out.length() > 0) {
-            posterFrom(out)?.let { say(MusicLog.KEPT); return@withContext Value.Video(out.absolutePath, frames, SIDE, SIDE, images.put(it)) }
-        }
+        keptSong(context, r, key, out, images, say, onProgress)?.let { return@withContext it }
         needEngine(context, MusicEngine.music)
         if (r.xl && caps != null && MusicModel.xlChecksRam(caps.arch, chipDevice(caps))) requireRam(context, MusicModel.XL_LABEL, MusicModel.XL_RAM, say)
         else freeMemoryFor(context, say, if (r.xl) MusicModel.unloadBelow(MusicModel.XL_RAM) else 4L shl 30)
@@ -943,13 +941,11 @@ object MusicNode : NodeType {
         val model = MusicModel.flashFile(context)
         val key = sha(
             MusicAudio.flashArgs(r, model.name, "song.wav", 4).joinToString("\u0000") +
-                "\u0000" + MusicEngine.FLASH_BUILD + "\u0000flash\u0000" + version + if (r.mp3) "\u0000mp3" else "",
+                "\u0000" + MusicEngine.FLASH_BUILD + "\u0000flash\u0000" + version,
         )
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
         val out = File(dir, "music_$key.mp4")
-        if (out.length() > 0) {
-            posterFrom(out)?.let { say(MusicLog.KEPT); return@withContext Value.Video(out.absolutePath, MusicAudio.frames(r.seconds.toDouble(), FPS), SIDE, SIDE, images.put(it)) }
-        }
+        keptSong(context, r, key, out, images, say, onProgress)?.let { return@withContext it }
         needEngine(context, MusicEngine.FLASH_PACK)
         // ⚠ Its parts are loaded one after another and still reach 3.8 GB with the NPU's buffers ([MusicModel.FLASH_RAM]).
         freeMemoryFor(context, say, need = MusicModel.unloadBelow(MusicModel.FLASH_RAM))
@@ -1029,12 +1025,10 @@ object MusicNode : NodeType {
                 ?: throw IllegalStateException("the imported music model \"$name\" is gone: import it again, or choose another Model"))
         }
         val route = routeOf(YUE, caps)
-        val key = sha(json + "\u0000" + MusicEngine.BUILD + "\u0000yue\u0000" + version + (yueModel?.let { "\u0000${it.name}:${it.length()}" } ?: "") + routeKey(caps, route))
+        val key = sha(MusicAudio.yueRequestJson(sameSong(r)) + "\u0000" + MusicEngine.BUILD + "\u0000yue\u0000" + version + (yueModel?.let { "\u0000${it.name}:${it.length()}" } ?: "") + routeKey(caps, route))
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
         val out = File(dir, "music_$key.mp4")
-        if (out.length() > 0) {
-            posterFrom(out)?.let { say(MusicLog.KEPT); return@withContext Value.Video(out.absolutePath, MusicAudio.frames(r.seconds.toDouble(), FPS), SIDE, SIDE, images.put(it)) }
-        }
+        keptSong(context, r, key, out, images, say, onProgress)?.let { return@withContext it }
         needEngine(context, MusicEngine.music)
         requireRam(context, MusicModel.YUE_LABEL, MusicModel.yueRam((yueModel ?: MusicModel.yueFile(context, MusicModel.YUE_LM)).length(), MusicAudio.yueCacheBytes(r)), say, MusicModel.YUE_FLOOR)
         val adapters = adaptersFor(context, r, dir, key, say)
@@ -1208,6 +1202,43 @@ object MusicNode : NodeType {
         return out
     }
 
+    /**
+     * ⚠ Pure: [r] as a kept song is known by. "Also save as MP3" changes the file beside a song and not a note of it: it was in the
+     * key, so the switch on a finished song made the whole song again. ⚠ Nothing else may leave the key, and a request without MP3
+     * keeps the key it always had, so songs from before are still found.
+     */
+    internal fun sameSong(r: MusicAudio.Request): MusicAudio.Request = r.copy(mp3 = false)
+
+    /** The MP3's name in the phone's Music folder. */
+    internal fun mp3Name(key: String): String = "song_${key.take(12)}.mp3"
+
+    /**
+     * ⭐ The song of [key] when it was made before, as the node's clip, or null. With "Also save as MP3" its MP3 comes from the
+     * clip's own sound, unless it is in the Music folder already. ⚠ The clip's sound is AAC at 192 kbps, so this MP3 is pressed
+     * twice; one made with its song comes from the engine's own sound.
+     */
+    internal suspend fun keptSong(
+        context: Context, r: MusicAudio.Request, key: String, out: File, images: ImageStore, say: (String) -> Unit, onProgress: (Ops.Progress) -> Unit,
+        toMp3: (File) -> ByteArray? = { f -> MusicAudio.decode(f)?.let { Mp3Encoder.encode(it) } },
+    ): Value.Video? {
+        if (out.length() <= 0) return null
+        val poster = posterFrom(out) ?: return null
+        say(MusicLog.KEPT)
+        val name = mp3Name(key)
+        if (r.mp3 && MusicAudio.mp3Saved(context, name)) say("its MP3 is in Music/Nightmare already ($name)")
+        else if (r.mp3) {
+            onProgress(Ops.Progress(0, 0, 0L, phase = "writing the song"))
+            val mp3 = File(out.parentFile, name)
+            runCatching {
+                mp3.writeBytes(toMp3(out) ?: error("its sound could not be read"))
+                MusicAudio.publishMp3(context, mp3, name, say)
+            }.onFailure { say("  the MP3 could not be saved: ${it.message}") }
+            mp3.delete()
+            currentCoroutineContext().ensureActive()
+        }
+        return Value.Video(out.absolutePath, MusicAudio.frames(r.seconds.toDouble(), FPS), SIDE, SIDE, images.put(poster))
+    }
+
     /** ⭐ The engine's song into a clip: the waveform cover, the sound as AAC, and the MP3 kept when asked. */
     private suspend fun clipOf(
         context: Context,
@@ -1237,7 +1268,7 @@ object MusicNode : NodeType {
             if (encode) onProgress(Ops.Progress(0, 0, 0L, phase = "writing the song"))
             return runCatching {
                 if (encode) mp3.writeBytes(Mp3Encoder.encode(pcm) ?: error("${pcm.rate} Hz, ${pcm.channels} ch"))
-                MusicAudio.publishMp3(context, mp3, "song_${key.take(12)}.mp3", say)
+                MusicAudio.publishMp3(context, mp3, mp3Name(key), say)
             }.onFailure { say("  the MP3 could not be saved: ${it.message}") }
                 .also { mp3.delete() }.isSuccess
         }
