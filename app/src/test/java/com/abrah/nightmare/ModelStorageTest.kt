@@ -62,6 +62,36 @@ class ModelStorageTest {
         assertEquals(1, ModelStorage.contentsOf(src).size)
     }
 
+    /** ⭐ The same model in both places: the one left behind goes. ⚠ By what is in it: the same name and size is not the same file. */
+    @Test
+    fun theSameFileAtTheOtherEndIsNotLeftBehind() {
+        val src = tmp.newFolder("app")
+        val dst = tmp.newFolder("download")
+        file(src, "models/qteamix/unet.bin", "the same bytes")
+        file(dst, "models/qteamix/unet.bin", "the same bytes")
+        file(src, "models/other/unet.bin", "one two")
+        file(dst, "models/other/unet.bin", "one 2wo")
+        var moved = 0L
+
+        val kept = ModelStorage.moveRoots(src, dst, { moved = it.done }, { false })
+
+        assertFalse("the copy left behind is gone", File(src, "models/qteamix").exists())
+        assertEquals("the same bytes", File(dst, "models/qteamix/unet.bin").readText())
+        assertEquals(listOf(File(src, "models/other/unet.bin")), kept)
+        assertEquals("one two", File(src, "models/other/unet.bin").readText())
+        assertEquals("one 2wo", File(dst, "models/other/unet.bin").readText())
+        assertEquals("its bytes count as done", 14L, moved)
+    }
+
+    /** ⚠ Both ends one and the same folder by another path: nothing is deleted. */
+    @Test
+    fun oneFolderByTwoPathsLosesNothing() {
+        val src = tmp.newFolder("app")
+        file(src, "models/qteamix/unet.bin", "the only copy")
+        ModelStorage.moveRoots(src, File(src, "../app"), ::noop, { false })
+        assertEquals("the only copy", File(src, "models/qteamix/unet.bin").readText())
+    }
+
     @Test
     fun aLeftoverHalfCopyDoesNotBlockTheRerun() {
         val src = tmp.newFolder("app")

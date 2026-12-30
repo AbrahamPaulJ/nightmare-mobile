@@ -237,6 +237,7 @@
     <string name="models_folder_allow">允许访问</string>
     <string name="models_moving">正在移动模型</string>
     <string name="models_moved">模型已移动</string>
+    <string name="models_moved_kept">模型已移动。有 %1$d 个文件未移动：目标位置已有同名的其他文件</string>
     <string name="models_place_busy">请先等当前运行或下载完成</string>
     <string name="models_stranded">仍有 %1$d 项（%2$s）位于“%3$s”。</string>
     <string name="models_move_here">移到这里</string>

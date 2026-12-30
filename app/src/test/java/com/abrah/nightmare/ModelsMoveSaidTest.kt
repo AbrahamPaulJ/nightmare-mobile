@@ -52,4 +52,12 @@ class ModelsMoveSaidTest {
         assertEquals(app.getString(R.string.models_moved), move())
         assertTrue(File(dst, "models/mine/unet.bin").isFile)
     }
+
+    @Test
+    fun aFileThatStaysBehindIsSaid() {
+        file(src, "mine")
+        file(dst, "theirs, another file")
+        assertEquals(app.getString(R.string.models_moved_kept, 1), move())
+        assertEquals("mine", File(src, "models/mine/unet.bin").readText())
+    }
 }

@@ -240,6 +240,7 @@
     <string name="models_folder_allow">접근 허용</string>
     <string name="models_moving">모델 이동 중</string>
     <string name="models_moved">모델을 옮겼습니다</string>
+    <string name="models_moved_kept">모델을 옮겼습니다. 옮길 곳에 같은 이름의 다른 파일이 있어 %1$d개 파일은 그대로 있습니다</string>
     <string name="models_place_busy">진행 중인 실행이나 다운로드가 끝난 뒤에 바꾸세요</string>
     <string name="models_stranded">%1$d개 항목(%2$s)이 아직 %3$s에 있습니다.</string>
     <string name="models_move_here">여기로 이동</string>

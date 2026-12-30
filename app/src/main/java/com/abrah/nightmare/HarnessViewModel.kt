@@ -6471,7 +6471,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 ModelStorage.setPendingMove(ctx, null)
                 // ⚠ Not [downloadSucceeded]: "Moving models downloaded".
-                moveSucceeded(text(R.string.models_moved))
+                moveSucceeded(if (kept.isEmpty()) text(R.string.models_moved) else text(R.string.models_moved_kept, kept.size))
                 say(
                     "moved ${plan.count} item(s) to ${ModelStorage.rootFor(ctx, plan.to).absolutePath}" +
                         if (kept.isEmpty()) "" else ". ${kept.size} file(s) were already there and stay behind",

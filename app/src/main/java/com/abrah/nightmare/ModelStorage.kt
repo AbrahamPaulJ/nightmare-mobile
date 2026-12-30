@@ -140,8 +140,8 @@ object ModelStorage {
      * ⭐⭐ Move everything from [from] to [to], then leave the source empty.
      *
      * ⚠⚠ **Merge, file by file, and RESUMABLE.** A file already at the
-     * destination is kept and the source copy left alone (reported in the
-     * result), so re-running after an interruption finishes the job instead of
+     * destination is kept; the source copy goes when it holds the very same
+     * bytes, and is left alone when it does not (reported in the result), so re-running after an interruption finishes the job instead of
      * redoing it, and a folder that survived an uninstall is ADOPTED rather
      * than overwritten.
      *
@@ -189,9 +189,12 @@ object ModelStorage {
             // ⚠ Checked per item against what it NEEDS, so a full disk stops
             // before the copy that would fail, not halfway through it.
             val free = dst.let { generateSequence(it) { f -> f.parentFile }.first { f -> f.exists() } }.usableSpace
-            if (free < size + (256L shl 20)) {
+            // ⚠ What is at the other end already needs no room: a full phone could not clear it.
+            val here = item.walkTopDown().filter { it.isFile && File(dst, it.relativeTo(src).path).exists() }.sumOf { it.length() }
+            val needs = (size - here).coerceAtLeast(0L)
+            if (needs > 0L && free < needs + (256L shl 20)) {
                 throw IOException(
-                    "not enough space for $rel: needs ${size shr 20} MB, ${free shr 20} MB free",
+                    "not enough space for $rel: needs ${needs shr 20} MB, ${free shr 20} MB free",
                 )
             }
             onProgress(ModelInstaller.Progress("moving $rel", done, total))
@@ -220,8 +223,14 @@ object ModelStorage {
             return
         }
         if (src.name.endsWith(".moving")) { src.delete(); return }
-        if (dst.exists()) { kept += src; return }
         val len = src.length()
+        if (dst.exists()) {
+            // ⭐ The very same file at the other end (size, ends and SHA-256, [SharedFiles.identical]): the one left behind goes. It
+            // could never be cleared, and Move here asked for it again every time. ⚠ Never one file under two paths.
+            if (src.canonicalPath != dst.canonicalPath && SharedFiles.identical(src, dst, isCancelled)) { src.delete(); onBytes(len) }
+            else kept += src
+            return
+        }
         // ⚠ A top-level FILE (an embedding) has no directory pass to create its
         // parent — found by `ModelStorageTest`, before a phone did.
         dst.parentFile?.mkdirs()
