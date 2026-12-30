@@ -29,6 +29,9 @@ object DownloadNotice {
     private const val CHANNEL = "downloads"
     private const val ID = 4201
 
+    /** ⭐ A failure's own row, one for each label: the next queued model's bar took the one place, and the reason with it. */
+    internal const val FAILED_ID = 4204
+
     /**
      * ⭐⭐⭐ **True while an ONGOING row is in the shade**, so a caller that
      * forgot to end one can be caught rather than trusted.
@@ -73,6 +76,8 @@ object DownloadNotice {
      */
     fun progress(ctx: Context, label: String, phase: String, fraction: Float?) {
         val nm = manager(ctx) ?: return
+        // ⭐ Tried again: what it said last time is over.
+        if (!live) runCatching { nm.cancel(label, FAILED_ID) }
         val pct = fraction?.let { (it * 100).toInt().coerceIn(0, 100) }
         val n = Notification.Builder(ctx, CHANNEL)
             .setContentTitle(label)
@@ -118,7 +123,7 @@ object DownloadNotice {
         // ⚠ Cleared FIRST: this row is dismissible, so it is no longer
         // something the backstop has to tidy up, even if `notify` throws.
         live = false
-        runCatching { nm.notify(ID, n) }
+        runCatching { if (ok) nm.notify(ID, n) else { nm.cancel(ID); nm.notify(label, FAILED_ID, n) } }
     }
 
     /**

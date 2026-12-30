@@ -2023,7 +2023,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         say("starting the queued download: ${spec.label}")
-        installModel(spec)
+        installModel(spec, queued = true)
     }
 
     /**
@@ -2196,7 +2196,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⚠ What the shade and the toast call the thing downloading — one lookup for all four installers. */
     private fun downloadLabel(id: String): String = when (id) {
         VIDEO_INSTALL_ID -> "Video models"
-        MOVE_ID -> "Moving models"
+        MOVE_ID -> text(R.string.models_moving)
         MissingModel.Engine.installId -> com.abrah.nightmare.DitEngine.LABEL
         SEGMENTER_INSTALL_ID -> com.abrah.nightmare.segment.Segmenter.LABEL
         else -> loraLabels[id] ?: ModelCatalog.byId(id)?.label ?: UpscalerCatalog.byId(id)?.label ?: toolLabel(id) ?: id
@@ -2578,8 +2578,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 CustomModels.ImportKind.Music -> importMusic(uri, shown ?: "$n.gguf")
                 is CustomModels.ImportKind.Checkpoint ->
                     if (kind.family != null) importDitModel(uri, n, kind.family) else familyAsk = uri to n
-                CustomModels.ImportKind.Upscaler -> importUpscaler(uri)
-                is CustomModels.ImportKind.GgmlUpscaler -> importUpscaler(uri, kind.ext)
+                CustomModels.ImportKind.Upscaler -> importUpscaler(uri, shown.orEmpty())
+                is CustomModels.ImportKind.GgmlUpscaler -> importUpscaler(uri, shown.orEmpty(), kind.ext)
                 CustomModels.ImportKind.OtherUpscaler -> modelError = text(R.string.import_other_upscaler)
                 CustomModels.ImportKind.Lora -> modelError = text(R.string.import_is_lora)
                 CustomModels.ImportKind.Embedding -> modelError = text(R.string.import_is_embedding)
@@ -2687,7 +2687,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         pendingLicence = null
     }
 
-    fun installModel(spec: ModelSpec) {
+    fun installModel(spec: ModelSpec) = installModel(spec, queued = false)
+
+    /**
+     * [queued]: begun by the queue, not by a tap. ⚠ What failed before it stays on screen then: it took the reason away, and
+     * with the connection gone only the last one's was left.
+     */
+    private fun installModel(spec: ModelSpec, queued: Boolean) {
         // ⭐⭐ A model with terms the person must accept (MiniMax H3's territories) asks first, here, where every
         // download the screen starts passes: the Models tab, the queue, a flow's missing-model offer.
         if (spec.licence != null && !Prefs.licenceAccepted(getApplication(), spec.id)) {
@@ -2704,13 +2710,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         installing = spec.id
         cancelInstall = false
-        modelError = null
+        if (!queued) modelError = null
+        // ⚠ What stands there NOW: one they closed meanwhile does not come back.
+        fun failed(why: String) { modelError = listOfNotNull(modelError.takeIf { queued }, why).joinToString("\n") }
         // ⚠ The build the DEVICE can take, and null means it can take none --
         // refused up front rather than after 3.5 GB.
         // ⭐ An incomplete import: only the parts it lost ([CustomModels.repair]), no build of ours.
         val build = spec.buildFor(DeviceProbe.caps())
         if (build == null && !spec.isCustom) {
-            modelError = if (!DeviceProbe.caps().qualcomm)
+            failed(if (!DeviceProbe.caps().qualcomm)
                 text(R.string.models_no_snapdragon, spec.label, DeviceProbe.caps().soc.ifEmpty { text(R.string.flow_this_chip) })
             else if (spec.noEngineFor(DeviceProbe.caps()))
                 text(R.string.models_no_engine_arch, spec.label, DeviceProbe.caps().arch)
@@ -2729,7 +2737,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             else text(
                 R.string.models_needs_arch,
                 spec.label, spec.builds.minOf { it.minArch }, DeviceProbe.caps().arch,
-            )
+            ))
             installing = null
             return
         }
@@ -2756,13 +2764,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     if (update || MossModes.groupOf(spec.id) != null) ops.dropNodeCache()
                     say("installed ${spec.label}")
                     downloadSucceeded(spec.label)
-                    // ⭐ First model in becomes the one in use. Otherwise a user
-                    // downloads a model, presses Run, and renders against a
-                    // model they do not have.
-                    // ⚠ Never a video model ([ModelCatalog.video]): it is not a checkpoint.
-                    if (spec !in ModelCatalog.video && ModelCatalog.byId(SelectedModel.id)?.installed(ctx) != true) {
-                        SelectedModel.set(ctx, spec.id)
-                    }
+                    useIfNoneHere(spec)
                 }
             } catch (e: ModelInstaller.Cancelled) {
                 // ⚠ No outcome to report, so the row goes rather than sitting
@@ -2774,9 +2776,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = whyFailed(e)
-                    downloadFailed(spec.label, modelError!!)
-                    say("install failed. $modelError", bad = true)
+                    val why = whyFailed(e)
+                    // ⚠ With its name where others wait or failed too: "no space" beside the next one's bar is nobody's.
+                    failed(if (queued || downloadQueue.isNotEmpty()) text(R.string.model_download_failed, spec.label, why) else why)
+                    downloadFailed(spec.label, why)
+                    say("install failed. $why", bad = true)
                 }
             } finally {
                 viewModelScope.launch {
@@ -2786,6 +2790,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+    }
+
+    /**
+     * ⭐ First model in becomes the one in use. Otherwise a user downloads a model, presses Run, and renders against a
+     * model they do not have. ⚠ Never a video model ([ModelCatalog.video]): it is not a checkpoint.
+     * ⚠ The open flow goes along where it runs the very choice this replaces: Run read the node, and asked for the first
+     * one again with this one just downloaded. A flow that names any other model stays as it is.
+     */
+    internal fun useIfNoneHere(spec: ModelSpec) {
+        val ctx = getApplication<Application>()
+        if (spec in ModelCatalog.video || ModelCatalog.byId(SelectedModel.id)?.installed(ctx) == true) return
+        val old = SelectedModel.id
+        val graph = canvas.workflow.graph
+        val named = runCatching { contextKeyModels(graph, typesFor(graph)) }.getOrDefault(emptyList()).distinct()
+        if (old != spec.id && named.singleOrNull() == old) selectModel(spec) else SelectedModel.set(ctx, spec.id)
     }
 
     fun cancelModelInstall() { cancelInstall = true }
@@ -6359,7 +6378,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     data class MovePlan(val to: ModelStorage.Place, val count: Int, val bytes: Long)
 
     var movePlan by mutableStateOf<MovePlan?>(null)
-        private set
+        internal set
 
     /** ⭐ Set when the system's All files access page must be opened; MainActivity does it. */
     var wantStorageAccess by mutableStateOf(false)
@@ -6393,7 +6412,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * the switch is immediate.
      */
     fun chooseModelsPlace(to: ModelStorage.Place) {
-        if (working) { say("finish the current run or download first", bad = true); return }
+        // ⚠ A toast: [say]'s log is on no screen, and the choice looked dead.
+        if (working) { toast(text(R.string.models_place_busy)); return }
         val ctx = getApplication<Application>()
         if (to == ModelStorage.Place.DOWNLOAD && !ModelStorage.hasAccess()) {
             pendingPlace = to
@@ -6467,8 +6487,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun moveSucceeded(said: String) {
+        DownloadNotice.done(getApplication(), text(R.string.models_moving), ok = true, detail = said)
+        toast(said)
+    }
+
     private fun startMove(plan: MovePlan) {
-        if (working) { say("finish the current run or download first", bad = true); return }
+        if (working) { toast(text(R.string.models_place_busy)); return }
         // ⚠⚠ Process-wide, not this VM's `installing`: a move outlives a cleared VM (it
         // is blocking I/O), and the next VM's `resumeMove` started a SECOND move over
         // the same files while the first was still copying.
@@ -6495,7 +6520,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 ModelStorage.setPendingMove(ctx, null)
-                downloadSucceeded("Moving models")
+                // ⚠ Not [downloadSucceeded]: "Moving models downloaded".
+                moveSucceeded(if (kept.isEmpty()) text(R.string.models_moved) else text(R.string.models_moved_kept, kept.size))
                 say(
                     "moved ${plan.count} item(s) to ${ModelStorage.rootFor(ctx, plan.to).absolutePath}" +
                         if (kept.isEmpty()) "" else ". ${kept.size} file(s) were already there and stay behind",
@@ -6513,7 +6539,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 ErrorReport.record(e)
                 modelError = e.message ?: e.javaClass.simpleName
                 ModelStorage.setPendingMove(ctx, null)
-                downloadFailed("Moving models", modelError!!)
+                downloadFailed(text(R.string.models_moving), modelError!!)
                 say("move failed. $modelError", bad = true)
             } finally {
                 moveInFlight.set(false)
@@ -6700,12 +6726,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun importLora(uri: android.net.Uri) {
         val ctx = getApplication<Application>()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val shown = uriDisplayName(uri).orEmpty()
             val result = importLock.withLock { runCatching {
                 // ⭐ ONE query: the name, the provider's size and its flags.
                 val doc = pickedDoc(uri)
                 val displayName = doc.name.orEmpty()
                 require(displayName.endsWith(".safetensors", ignoreCase = true)) {
-                    "only .safetensors files are supported"
+                    ctx.getString(R.string.adapter_only_safetensors)
                 }
                 val dir = BackendProcess.lorasDir(ctx).apply { mkdirs() }
                 fun canonical(p: String) = runCatching { java.io.File(p).canonicalPath }.getOrDefault(p)
@@ -6785,10 +6812,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 result.fold(
                     onSuccess = { landed ->
                         say(LoraImport.said(landed.name, landed.outcome, landed.folder, landed.readable), bad = !landed.readable)
+                        toast(when {
+                            !landed.readable -> text(R.string.adapter_no_access, landed.name)
+                            landed.outcome == LoraImport.Outcome.ALREADY_THERE -> text(R.string.adapter_already, landed.name)
+                            // ⚠ Their file is not where they picked it any more.
+                            landed.outcome != LoraImport.Outcome.COPIED_KEPT && !landed.folder.isNullOrBlank() ->
+                                text(R.string.adapter_imported_moved, landed.name, landed.folder)
+                            else -> text(R.string.adapter_imported, landed.name)
+                        })
                         if (landed.outcome == LoraImport.Outcome.ALREADY_THERE) refreshLoras() else loraAdded()
                     },
                     onFailure = { e ->
-                        modelError = "LoRA import failed: ${e.message}"
+                        // ⚠ Not [modelError]: this began in a node or in Settings, and the red line waited on Models for days.
+                        toast(CustomModels.importFailed(ctx, shown, e))
                         say("LoRA import failed. ${e.message}", bad = true)
                     },
                 )
@@ -7330,9 +7366,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         refreshApi()
     }
 
-    fun importEmbedding(uri: android.net.Uri) {
+    fun importEmbedding(uri: android.net.Uri, onModels: Boolean = false) {
         val ctx = getApplication<Application>()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val shown = uriDisplayName(uri).orEmpty()
             val result = importLock.withLock { runCatching {
                 // ⚠⚠ **Validated by extension, matching upstream exactly** —
                 // `local-dream`'s own `importEmbedding` refuses a picked file
@@ -7350,7 +7387,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 val doc = pickedDoc(uri)
                 val displayName = doc.name.orEmpty()
                 require(displayName.endsWith(".safetensors", ignoreCase = true)) {
-                    "only .safetensors files are supported"
+                    ctx.getString(R.string.adapter_only_safetensors)
                 }
                 val dir = BackendProcess.embeddingsDir(ctx).apply { mkdirs() }
                 refuseNotAdapter(uri, displayName, doc.bytes)
@@ -7386,10 +7423,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 result.fold(
                     onSuccess = { (name, copied) ->
                         say(if (copied) "imported embedding $name" else "embedding $name is already in the embeddings folder")
+                        toast(text(if (copied) R.string.adapter_imported else R.string.adapter_already, name))
                         refreshEmbeddings()
                     },
                     onFailure = {
-                        modelError = "could not import that embedding. ${it.message}"
+                        // ⭐ The red line too where the import began on Models, and nowhere else.
+                        val why = CustomModels.importFailed(ctx, shown, it)
+                        if (onModels) modelError = why
+                        toast(why)
+                        say("embedding import failed. ${it.message}", bad = true)
                     },
                 )
             }
@@ -7453,10 +7495,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * for a checkpoint — a picked file rarely has a name a user would choose
      * to type twice.
      */
-    fun importUpscaler(uri: android.net.Uri, ext: String = "bin") {
+    /** [display]: the picked file's name, asked by [importAny] off the main thread (a cloud drive takes seconds). */
+    fun importUpscaler(uri: android.net.Uri, display: String, ext: String = "bin") {
+        if (installing != null) return
         val ctx = getApplication<Application>()
+        // ⭐ The banner, its Cancel and the message at the end, as every import has: it showed nothing until the new row.
+        val shown = display.ifBlank { "upscaler.$ext" }
+        importLatch = shown
+        installing = shown
+        cancelInstall = false
+        modelError = null
+        installProgress = ModelInstaller.Progress("importing", 0, 0)
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val shown = uriDisplayName(uri).orEmpty()
             val result = runCatching {
                 // ⚠ Validated by extension, same reasoning and the same fix
                 // as [importEmbedding] — there is no upstream reference for a
@@ -7464,7 +7514,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // SAME rule for the same reason: a picked file with the wrong
                 // extension should be refused, not silently accepted under a
                 // name that implies it is something it is not.
-                val displayName = shown
+                val displayName = display
                 require(displayName.endsWith(".$ext", ignoreCase = true)) {
                     "only .bin, .pth and .safetensors files are supported"
                 }
@@ -7474,19 +7524,24 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // ⭐ An ESRGAN runs on the DiT engine (backend 054): a phone with no DiT model has none yet (23 MB).
                 // ⚠ Fetched after the import's own checks and before its copy ([UpscalerCatalog.importWithEngine]).
-                UpscalerCatalog.importWithEngine(ctx, name, ext) {
+                UpscalerCatalog.importWithEngine(ctx, name, ext, { p -> viewModelScope.launch { tickProgress(p) } }, { cancelInstall }) {
                     ctx.contentResolver.openInputStream(uri)
                         ?: throw java.io.IOException("could not read that file")
                 }
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
+                installing = null
+                installProgress = null
                 result.fold(
                     onSuccess = { spec ->
                         say("imported upscaler ${spec.label}")
+                        downloadSucceeded(spec.label)
                         refreshUpscalers()
                     },
                     onFailure = {
+                        if (it is ModelInstaller.Cancelled) return@fold downloadCancelled()
                         modelError = whyFailed(it, "could not import that upscaler. ${CustomModels.storageSaid(ctx, shown, it).message}")
+                        downloadFailed(shown, modelError!!)
                     },
                 )
             }

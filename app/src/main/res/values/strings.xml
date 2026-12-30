@@ -260,6 +260,9 @@
     <string name="models_folder_no_access">All files access is off, so models in Download/Nightmare may not load.</string>
     <string name="models_folder_allow">Allow access</string>
     <string name="models_moving">Moving models</string>
+    <string name="models_moved">Models moved</string>
+    <string name="models_moved_kept">Models moved. %1$d file(s) stay behind: another file has their name there</string>
+    <string name="models_place_busy">Finish the current run or download first</string>
     <string name="models_stranded">%1$d item(s), %2$s, are still in %3$s.</string>
     <string name="models_move_here">Move here</string>
     <string name="models_move_title">Move models?</string>
@@ -891,6 +894,11 @@
     <string name="download_no_answer_kept">%1$s did not answer. What has arrived is kept: download again to go on.</string>
     <string name="models_import_incomplete">%1$s imported but is incomplete: missing %2$s</string>
     <string name="models_import_failed">import failed: %1$s</string>
+    <string name="adapter_imported">%1$s imported</string>
+    <string name="adapter_imported_moved">%1$s imported, moved here from %2$s</string>
+    <string name="adapter_already">%1$s is already here</string>
+    <string name="adapter_no_access">%1$s is here, but the app needs All files access to read it</string>
+    <string name="adapter_only_safetensors">only .safetensors files can be imported here</string>
     <string name="import_kept_incomplete">\"%1$s\" is kept: the new file is incomplete, missing %2$s</string>
     <string name="import_full_new">not enough storage for \"%1$s\". Free some space and import again</string>
     <string name="import_full_new_gb">not enough storage for \"%1$s\". About %2$s GB more is needed. Free some space and import again</string>
