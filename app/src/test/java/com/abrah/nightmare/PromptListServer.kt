@@ -28,7 +28,7 @@ class PromptListServer(private val ctx: Context) {
     private fun serve(s: java.net.Socket) = s.use {
         val reader = s.getInputStream().bufferedReader(Charsets.ISO_8859_1)
         val path = reader.readLine().split(' ')[1]
-        while (reader.readLine().orEmpty().isNotEmpty()) Unit
+        while (reader.readLine().orEmpty().isNotEmpty()) { }
         val name = path.substringAfterLast('/')
         asked += name
         if (name != "index.json") gate.await()

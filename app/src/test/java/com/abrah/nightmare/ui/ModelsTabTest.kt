@@ -243,7 +243,7 @@ open class ModelsTabTest {
     fun smartDescribeHasItsOwnText() {
         models(ModelKind.TOOLS)
         rule.onNodeWithText("Category: All tools").performClick()
-        rule.onNodeWithText("Prompt from a picture").performClick()
+        rule.onNodeWithText("Prompt").performClick()
         rule.onNodeWithContentDescription("About Smart describe (Qwen3-VL 4B)").performClick()
         rule.onNodeWithText("Qwen3-VL 4B (Apache 2.0)", substring = true).assertExists()
     }

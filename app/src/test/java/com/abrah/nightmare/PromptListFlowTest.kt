@@ -28,6 +28,8 @@ import org.robolectric.RobolectricTestRunner
 
 /** ⭐ The dice without a list, in the real app model: the popup, the download, and the roll that was asked for. */
 @RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+@org.robolectric.annotation.Config(qualifiers = "w384dp-h700dp-xhdpi")
 class PromptListFlowTest {
     @get:Rule(order = FastIdle.OUTER) val fastIdle = FastIdle()
     @get:Rule val rule = createComposeRule()
@@ -92,6 +94,30 @@ class PromptListFlowTest {
         tap()
         assertNull(vm.missingModel)
         assertTrue(shown, shown in listOf("text a", "text b", "text c") && shown != rolled)
+    }
+
+    /** The popup with the list's count and size. */
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    @Test
+    fun thePopup() {
+        hf.host("moss", 2, *Array(300) { "m$it" })
+        val listed = PromptLists.refresh(app).single().copy(bytes = 220_904)
+        vm.missingModel = HarnessViewModel.MissingModel.PromptList("moss", listed)
+        screen()
+        com.github.takahirom.roborazzi.captureScreenRoboImage(goldenPath(this, "prompt-list-popup"))
+    }
+
+    /** ⚠ While the index is read: a moving bar and Cancel, nothing to accept. The clock stands, the bar never ends. */
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    @Test
+    fun thePopupWhileTheIndexIsRead() {
+        rule.mainClock.autoAdvance = false
+        vm.missingModel = HarnessViewModel.MissingModel.PromptList("moss", null)
+        screen()
+        rule.mainClock.advanceTimeBy(500)
+        com.github.takahirom.roborazzi.captureScreenRoboImage(goldenPath(this, "prompt-list-popup-reading"))
+        rule.onNodeWithText(s(R.string.cancel)).assertExists()
+        rule.onAllNodesWithText(s(R.string.download)).assertCountEquals(0)
     }
 
     @Test
