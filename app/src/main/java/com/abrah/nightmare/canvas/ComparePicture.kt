@@ -120,6 +120,8 @@ internal fun ComparePicture(
     onClick: () -> Unit,
     /** ⭐ The frame's shape: the original's for every look, or an enlargement rounded by a pixel moves the page by one. */
     frameOf: ImageBitmap = after,
+    /** ⭐ Beside its settings the slider rests at their side, and nothing is kept free at the left ([resultSides]). */
+    place: ResultPlace? = null,
 ) {
     val shape = RoundedCornerShape(12.dp)
     val aspect = frameOf.width.toFloat() / frameOf.height.coerceAtLeast(1)
@@ -150,11 +152,12 @@ internal fun ComparePicture(
             if (with != null) awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val (at, rest, choice) = frameNow.value
-                val dx = kotlin.math.abs(down.position.x - (size.width - frame.width) / 2f - at)
+                val left = (size.width - frame.width - if (place?.beside == true) roomPx else 0f) / 2f
+                val dx = kotlin.math.abs(down.position.x - left - at)
                 val dy = kotlin.math.abs(down.position.y - size.height / 2f)
                 val byHandle = pages && Offset(dx, dy).getDistance() <= HANDLE_GRAB.toPx()
                 val own = byHandle || (pages && dx <= LINE_GRAB.toPx() && dy <= frame.height / 2f)
-                val onPicture = kotlin.math.abs(down.position.x - size.width / 2f) <= frame.width / 2f + roomPx && dy <= frame.height / 2f
+                val onPicture = kotlin.math.abs(down.position.x - left - frame.width / 2f) <= frame.width / 2f + roomPx && dy <= frame.height / 2f
                 if (!own && !onPicture) return@awaitEachGesture
                 val onHandle = dx <= touchPx / 2f && dy <= touchPx / 2f
                 // ⚠ Decided just before the page's own slop. Nothing is taken until then, so a tap that rolls is still the picture's.
@@ -170,7 +173,7 @@ internal fun ComparePicture(
     ) {
         Box(
             Modifier
-                .padding(horizontal = SIDE_ROOM)
+                .resultSides(place)
                 .aspectRatio(aspect, matchHeightConstraintsFirst = true)
                 .onSizeChanged { frame = it },
         ) {

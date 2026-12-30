@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.getFocusedRect
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.Node
@@ -74,11 +75,17 @@ fun uprightColumns(workflow: Workflow, types: Map<String, NodeType>): UprightCol
  * the keyboard.
  */
 @Composable
-internal fun TwoColumns(stacked: Boolean, first: @Composable () -> Unit, second: @Composable () -> Unit) {
+internal fun TwoColumns(
+    stacked: Boolean,
+    /** Its own height, told while it is measured. */
+    onHeight: Density.(Int) -> Unit = {},
+    first: @Composable () -> Unit, second: @Composable () -> Unit,
+) {
     val line = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant
     androidx.compose.ui.layout.Layout(
         content = {
-            Column { first() }
+            // ⭐ At least as high as the second: what is over goes to its Prompt ([PagePart.PROMPT]).
+            NodePage(Modifier, 0.dp) { first() }
             Column { second() }
         },
         modifier = Modifier.drawBehind {
@@ -86,8 +93,12 @@ internal fun TwoColumns(stacked: Boolean, first: @Composable () -> Unit, second:
         },
     ) { parts, limits ->
         val wide = if (stacked) limits.maxWidth else limits.maxWidth / 2
-        val (a, b) = parts.map { it.measure(androidx.compose.ui.unit.Constraints.fixedWidth(wide)) }
-        layout(limits.maxWidth, if (stacked) a.height + b.height else maxOf(a.height, b.height)) {
+        val width = androidx.compose.ui.unit.Constraints.fixedWidth(wide)
+        val b = parts[1].measure(width)
+        val a = parts[0].measure(if (stacked) width else width.copy(minHeight = b.height))
+        val height = if (stacked) a.height + b.height else maxOf(a.height, b.height)
+        onHeight(height)
+        layout(limits.maxWidth, height) {
             a.place(0, 0)
             if (stacked) b.place(0, a.height) else b.placeRelative(limits.maxWidth - wide, 0)
         }

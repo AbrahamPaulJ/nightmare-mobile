@@ -456,7 +456,7 @@ class DefaultLayoutTest {
         assertEquals(DefaultZoom.P92, DefaultZoom.P92.among(zoomSteps(false)))
     }
 
-    /** ⭐ The steps before the output beside each other, the output under both and as wide as the page. */
+    /** ⭐ The steps before the output beside each other, the output under both and as wide as the page: its picture at the left, its settings at the right. */
     @Test @Config(qualifiers = "w384dp-h2000dp-xhdpi")
     fun theOutputHasTheWholeWidth() {
         zoom = DefaultZoom.TWO80
@@ -466,7 +466,9 @@ class DefaultLayoutTest {
         val prompt = rule.onNodeWithText("a cat on grass", substring = true).fetchSemanticsNode().boundsInRoot
         assertTrue("$prompt", prompt.right < half)
         val picture = rule.onNodeWithContentDescription(text(R.string.inspector_cd_node_image)).fetchSemanticsNode().boundsInRoot
-        assertTrue("$picture under $prompt", picture.top > prompt.bottom && picture.left < half && picture.right > half)
+        assertTrue("$picture under $prompt", picture.top > prompt.bottom && picture.left < half)
+        val setting = rule.onNodeWithText("Autosave").fetchSemanticsNode().boundsInRoot
+        assertTrue("$setting beside $picture", setting.left >= picture.right && setting.right > half && setting.top < picture.bottom)
     }
 
     /** ⭐ While a person types the box has the page's width, and keeps its focus on the way there and back. */

@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.R
@@ -82,6 +83,7 @@ internal fun NodeResultPreview(
     // picture is the page there, and Run makes it again.
     val actions: @Composable () -> Unit = { if (onSaveImage != null) {
         Row(
+            Modifier.layoutId(PagePart.ICONS),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -123,18 +125,21 @@ internal fun NodeResultPreview(
     // be — the frame at the render's shape, log inside, no popup ([RunFrame], 2026-10-10).
     // ⭐ With a frame of the picture forming, the frame shows IT under a slim progress line ([OutputSlot.FORMING]).
     // ⭐ Enlarging: the icons and the arrows keep their places, dimmed, so pressing Upscale moves nothing (the user, 2026-12-22).
+    // ⭐ Upright in two columns the picture stands beside the settings ([NodePagePolicy]). ⚠ Not a pair, one over the other.
+    val spot = LocalResultSpot.current?.takeIf { beforeImage == null && node.type == "core.output" }
+    val place = spot?.place
     val enlarging = looks?.upscaling == true && preview != null
     if (runFrame != null && node.type == "core.output") {
-        if (enlarging) Resting(actions)
+        if (enlarging) Resting(Modifier.layoutId(PagePart.ICONS), actions)
         RunFrame(
             runFrame,
             // ⭐ Enlarging the picture that is there: it stays in the frame, at its own shape, over the run's line.
-            if (looks?.upscaling == true && preview != null) preview.width.toFloat() / preview.height.coerceAtLeast(1) else runFrameAspect,
-            Modifier.fillMaxWidth().heightIn(max = pictureCap()).then(if (pictureOutput) Modifier.padding(horizontal = SIDE_ROOM) else Modifier),
+            if (looks?.upscaling == true && preview != null) preview.width.toFloat() / preview.height.coerceAtLeast(1) else spot?.size?.let { (w, h) -> w.toFloat() / h } ?: runFrameAspect,
+            Modifier.layoutId(PagePart.RESULT).fillMaxWidth().resultCap(place, pictureCap()).resultSides(place, both = pictureOutput),
             fullLogOnTap = false,
             forming = preview?.takeIf { outputSlot(true, previewLive || looks?.upscaling == true) == OutputSlot.FORMING },
         )
-        if (enlarging) looks?.let { Resting { LooksRow(it) } }
+        if (enlarging) looks?.let { Resting(Modifier.layoutId(PagePart.LOOKS)) { LooksRow(it) } }
     } else preview?.takeIf { cropSource == null && maskSource == null }?.let { still ->
         // ⭐ Only labelled when there is a "Received" picture above it to
         // read against — every other node with a preview still shows one
@@ -180,15 +185,16 @@ internal fun NodeResultPreview(
                 after = shown,
                 with = compareWith,
                 contentDescription = stringResource(R.string.inspector_cd_node_image),
-                box = Modifier.heightIn(max = pictureCap()),
+                box = Modifier.layoutId(PagePart.RESULT).resultCap(place, pictureCap()),
                 onClick = onViewFullscreen,
                 frameOf = looks?.takeIf { it.count > 1 }?.original ?: shown,
+                place = place,
             )
         } else if (node.type == "core.image" || node.type == "core.output") {
             FramedPicture(
                 bitmap = shown,
                 contentDescription = stringResource(R.string.inspector_cd_node_image),
-                box = Modifier.heightIn(max = pictureCap()),
+                box = Modifier.layoutId(PagePart.RESULT).resultCap(place, pictureCap()).resultSides(place, both = false),
                 onClick = onViewFullscreen,
             )
         } else Image(
@@ -212,8 +218,9 @@ internal fun NodeResultPreview(
                 .clickable { if (faceNode) onEditFace() else onViewFullscreen() },
         )
         if (faceNode) actions()
-        looks?.let { LooksRow(it) }
+        looks?.let { LooksRow(it, Modifier.layoutId(PagePart.LOOKS)) }
     }
+    if (spot != null && runFrame == null && preview == null) EmptyFrame(spot)
     // ⭐ Animate portrait's page shows the driving clip PLAYING (the user, 2026-10-21: "similar to sampler of wan
     // fun", the input clip), above the seconds it reads.
     if (node.type == com.abrah.nightmare.portrait.AnimatePortraitNode.name) {

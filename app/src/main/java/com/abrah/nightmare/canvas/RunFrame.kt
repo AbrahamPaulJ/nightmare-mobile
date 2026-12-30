@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abrah.nightmare.R
@@ -200,6 +201,7 @@ fun RunFrame(
         Box(
             Modifier
                 .size(w, w / a)
+                .testTag("run-frame")
                 .clip(RoundedCornerShape(12.dp))
                 .drawBehind {
                     val d = drift?.value?.also { held[0] = it } ?: held[0]

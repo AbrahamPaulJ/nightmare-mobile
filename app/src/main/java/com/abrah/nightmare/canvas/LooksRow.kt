@@ -115,8 +115,8 @@ private class HeldPage(var step: Any?, var at: Int = -1, var window: Int = 0)
 
 /** ⭐ [content] in its place but not to be used: dimmed, no touches, nothing to read out. While a picture enlarges. */
 @Composable
-internal fun Resting(content: @Composable () -> Unit) {
-    Box {
+internal fun Resting(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(modifier) {
         Box(Modifier.alpha(0.38f).clearAndSetSemantics {}) { content() }
         Box(Modifier.matchParentSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
     }
@@ -128,10 +128,10 @@ internal fun Resting(content: @Composable () -> Unit) {
  * moves nothing.
  */
 @Composable
-internal fun LooksRow(nav: LooksNav) {
-    if (nav.count < 2) { androidx.compose.foundation.layout.Spacer(Modifier.height(48.dp)); return }
+internal fun LooksRow(nav: LooksNav, modifier: Modifier = Modifier) {
+    if (nav.count < 2) { androidx.compose.foundation.layout.Spacer(modifier.height(48.dp)); return }
     Row(
-        Modifier.fillMaxWidth(),
+        modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
