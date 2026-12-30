@@ -329,9 +329,12 @@ class MossModesTest {
         for (n in listOf(
             eightStepRank1, "moss_image_sft_4step_v2.0.safetensors", "moss_sft_4step_chk00015000_rank1.safetensors", "lora_3step.safetensors",
             "moss-sft-turbo-v1.safetensors", "MossTurboV2.safetensors", "MOSS-SFT-Distill-4step-LoRA.safetensors", "lora_dmd2.safetensors", "dmd8.safetensors",
+            "lora_latest.safetensors",
+            "moss-distil.safetensors", "MossDistilled.safetensors",
             "moss-lightning.safetensors", "lcm-moss.safetensors", "Moss 8 Steps.safetensors",
         )) assertTrue(n, MossSpeed.isSpeedUp(n))
         for (n in listOf(
+            "lora_latest_style.safetensors", "my_lora_latest.safetensors",
             "hyperrealism.safetensors", "fast_food.safetensors", "turbocharged_cars.safetensors", "style_v4_steps1200.safetensors",
             "style-000010-steps.safetensors", "style_1200steps.safetensors", "8stepped_hair.safetensors", "detail.safetensors",
         )) assertFalse(n, MossSpeed.isSpeedUp(n))

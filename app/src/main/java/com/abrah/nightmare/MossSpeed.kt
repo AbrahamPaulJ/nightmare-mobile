@@ -10,10 +10,11 @@ import java.io.File
 internal object MossSpeed {
     /**
      * ⚠ By the file's name, as [CustomModels.mossFewStep] tells a checkpoint, but stricter: "hyper" and "fast" are words of style
-     * LoRAs too ("hyperrealism"), and one taken for a speed-up would cost the picture its own.
+     * LoRAs too ("hyperrealism"), and one taken for a speed-up would cost the picture its own. `lora_latest` is
+     * the file name of the SFT speed-up on its maker's page: that name alone, nothing around it.
      */
     private val NAME = Regex(
-        "(?i:dmd2?|turbo|lightning)(?![a-z])|(?<![A-Za-z])(?i:lcm)(?![a-z])|(?<![0-9])(10|[2-9])[-_ ]?(?i:steps?)(?![A-Za-z0-9])",
+        "^(?i:lora_latest)$|(?i:distil)|(?i:dmd2?|turbo|lightning)(?![a-z])|(?<![A-Za-z])(?i:lcm)(?![a-z])|(?<![0-9])(10|[2-9])[-_ ]?(?i:steps?)(?![A-Za-z0-9])",
     )
 
     fun isSpeedUp(file: String): Boolean = NAME.containsMatchIn(File(file).name.removeSuffix(".safetensors"))
