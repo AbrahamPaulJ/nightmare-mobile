@@ -212,8 +212,8 @@ internal fun ObjectChooser(
             // the brush. Reported 2026-09-24.
             val sideways = com.abrah.nightmare.ui.shortWindow()
             Column(Modifier.fillMaxSize().padding(com.abrah.nightmare.ui.fullScreenDialogPadding()).padding(horizontal = 16.dp, vertical = if (sideways) 8.dp else 16.dp)) {
-                Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                SideRoom { seen -> Column(
+                    Modifier.weight(1f).then(seen).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     val head: @Composable () -> Unit = {
@@ -334,7 +334,7 @@ internal fun ObjectChooser(
                             else note?.let { Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.error) }
                         }
                     }
-                }
+                } }
                 Row(
                     Modifier.fillMaxWidth().padding(top = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),

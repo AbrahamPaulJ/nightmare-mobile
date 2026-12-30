@@ -164,8 +164,8 @@ internal fun FaceEditSheet(
         // ⚠ Sideways they leave it none: it stands left of them ([SideBySide]), and there they may scroll beside it.
         val sideways = com.abrah.nightmare.ui.shortWindow()
         val scroll = rememberScrollState()
-        Column(
-            Modifier.weight(1f).then(if (sideways) Modifier.verticalScroll(scroll) else Modifier).padding(horizontal = 16.dp).padding(bottom = 16.dp),
+        SideRoom { seen -> Column(
+            Modifier.weight(1f).then(seen).then(if (sideways) Modifier.verticalScroll(scroll) else Modifier).padding(horizontal = 16.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) { SideBySide(10.dp, stacked = false, chrome = 88.dp) {
             com.abrah.nightmare.ui.SectionHeading(
@@ -234,7 +234,7 @@ internal fun FaceEditSheet(
                 StudioTextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
                 StudioButton(onClick = { onDone(values.toMap()) }) { Text(stringResource(R.string.face_edit_done)) }
             }
-        } }
+        } } }
     }
 }
 

@@ -142,6 +142,29 @@ class PictureWindowsTest {
         assertEquals(if (sideways) "open, turned" else "open, turned back", 1, dialogs())
     }
 
+    /**
+     * ⭐⭐ Held sideways the whole picture is seen, on a phone with a status bar: Robolectric has none. ⚠ 34 dp is the S25's, measured upright
+     * (96 px at 450 dpi). Its buttons are hidden sideways, so the sheet keeps its floor of 12 dp there (`MIN_BOTTOM`).
+     */
+    private fun wholePicture(tag: String) {
+        val decor = org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
+        rule.runOnUiThread {
+            val d = rule.activity.resources.displayMetrics.density
+            androidx.core.view.ViewCompat.dispatchApplyWindowInsets(
+                decor,
+                androidx.core.view.WindowInsetsCompat.Builder()
+                    .setInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars(), androidx.core.graphics.Insets.of(0, (34 * d).toInt(), 0, 0))
+                    .build(),
+            )
+        }
+        rule.waitForIdle()
+        val n = rule.onNodeWithTag(tag).fetchSemanticsNode()
+        println("WHOLE $tag ${n.size} seen ${n.boundsInRoot}")
+        assertEquals("$tag: its height, and what is seen of it", n.size.height.toFloat(), n.boundsInRoot.height, 1f)
+        assertEquals("$tag: its width, and what is seen of it", n.size.width.toFloat(), n.boundsInRoot.width, 1f)
+        assertTrue("$tag is small: ${n.size}", n.size.height > 140 * rule.activity.resources.displayMetrics.density)
+    }
+
     private fun zoomIn(tag: String) {
         rule.onNodeWithTag(tag).performTouchInput { pinch(center - Offset(20f, 0f), center - Offset(80f, 0f), center + Offset(20f, 0f), center + Offset(80f, 0f)) }
         rule.waitForIdle()
@@ -171,6 +194,7 @@ class PictureWindowsTest {
         assertTrue("zoomed: $first", first.first > 0.25f)
         turn(true)
         assertEquals(listOf(first), strokes())
+        wholePicture("mask-picture")
         // ⭐ The same place of the frame is the same place of the picture: zoom and place are kept, and the page hears the stroke.
         stroke("mask-picture", 0.2f, 0.3f)
         assertEquals("a stroke sideways", 2, strokes().size)
@@ -200,6 +224,7 @@ class PictureWindowsTest {
         assertNotEquals(whole, cut)
         for (sideways in listOf(true, false)) {
             turn(sideways)
+            if (sideways) wholePicture("crop-picture")
             val now = cropRectOf(node("inpaint"))
             near("the corner", cut.x to cut.y, now.x to now.y)
             near("the size", cut.w to cut.h, now.w to now.h)
@@ -223,6 +248,7 @@ class PictureWindowsTest {
         stroke("draw-picture", 0.3f, 0.3f)
         turn(true)
         button(R.string.draw_undo).assertIsEnabled()
+        wholePicture("draw-picture")
         stroke("draw-picture", 0.7f, 0.7f)
         // ⭐ Both are where the finger was: the canvas has another size now.
         fun at(b: Bitmap?, f: Float) = b?.let { android.graphics.Color.alpha(it.getPixel((it.width * (f + 0.01f)).toInt(), (it.height * f).toInt())) } ?: 0
@@ -238,6 +264,33 @@ class PictureWindowsTest {
     /** ⚠ The Image step's own Draw, a button of exactly that name; the tile's is "edit draw". */
     @Test fun theImagesOwnDrawing() = drawing((hasContentDescription(text(R.string.draw_on_picture)) or hasText(text(R.string.draw_on_picture))) and hasClickAction())
 
+    /** ⭐ With a placed object the layers' chips are there too: sideways they stand beside the picture, upright over it. */
+    @Test
+    fun theMaskWithLayers() {
+        inpaint(DefaultZoom.TWO60)
+        val placed = com.abrah.nightmare.AddObjects.Placed(photo(), "s0.3:0.5,0.5", 0.2f, 0.2f, 0.5f, 0.5f, 0.3f, 0.3f, 0.3f, id = 1)
+        rule.runOnIdle {
+            state = state.setParams("inpaint", mapOf(com.abrah.nightmare.AddObjects.ENABLE to "true", com.abrah.nightmare.AddObjects.PARAM to com.abrah.nightmare.AddObjects.encode(listOf(placed))))
+        }
+        open(tile(R.string.inspector_mask))
+        fun chip() = rule.onNode(hasText(text(R.string.mask_layer_image)) and hasClickAction() and inWindow).fetchSemanticsNode().boundsInRoot
+        fun picture() = rule.onNodeWithTag("mask-picture").fetchSemanticsNode().boundsInRoot
+        assertTrue("upright: ${chip()} over ${picture()}", chip().bottom <= picture().top)
+        turn(true)
+        wholePicture("mask-picture")
+        assertTrue("sideways: ${chip()} beside ${picture()}", chip().left >= picture().right)
+    }
+
+    /** ⭐ Choose your object(s), whose two buttons stand under its list. */
+    @Test
+    @Config(qualifiers = "w832dp-h384dp-xhdpi")
+    fun theObjectsPhoto() {
+        val uri = photo()
+        rule.setContent { NightmareTheme(darkTheme = true) { ObjectChooser(uri, tapEnabled = false, pickEnabled = false, onCancel = {}, onDone = {}) } }
+        until(androidx.compose.ui.test.hasTestTag("mask-picture"))
+        wholePicture("mask-picture")
+    }
+
     @Test
     fun editFace() {
         show(
@@ -251,6 +304,7 @@ class PictureWindowsTest {
         rule.onAllNodes(slider).onFirst().performSemanticsAction(SemanticsActions.SetProgress) { it(10f) }
         rule.waitForIdle()
         turn(true)
+        wholePicture("face-picture")
         turn(false)
         rule.onNode(hasText(text(R.string.face_edit_done)) and inWindow).performClick()
         rule.waitForIdle()

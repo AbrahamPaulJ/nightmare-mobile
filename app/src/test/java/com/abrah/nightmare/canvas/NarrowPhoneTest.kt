@@ -56,9 +56,9 @@ class NarrowPhoneTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private fun screen() {
+    private fun screen(material3: Boolean = false) {
         rule.setContent {
-            NightmareTheme(darkTheme = true) {
+            NightmareTheme(darkTheme = true, material3 = material3) {
                 CanvasScreen(
                     state = CanvasState(defaultWorkflow()).withView(null),
                     types = NODE_TYPES,
@@ -70,6 +70,7 @@ class NarrowPhoneTest {
                     flowName = "unsaved flow",
                     flowDirty = true,
                     modelLabel = "Absolute Reality",
+                    build = if (material3) released else null,
                 )
             }
         }
@@ -509,5 +510,18 @@ class NarrowPhoneTest {
     fun screenAt384dp() {
         screen()
         rule.onRoot().captureRoboImage("src/test/screenshots/screen-384dp.png")
+    }
+
+    /** ⭐ …and with "Material 3 style" on, whose letters and corners are not the app's own: no picture showed the top row so. */
+    @Test @Config(qualifiers = "w384dp-h832dp-xxhdpi")
+    fun screenInMaterial3() {
+        screen(material3 = true)
+        rule.onRoot().captureRoboImage("src/test/screenshots/screen-384dp-material3.png")
+    }
+
+    @Test @Config(qualifiers = "w832dp-h384dp-xxhdpi")
+    fun screenInMaterial3Sideways() {
+        screen(material3 = true)
+        rule.onRoot().captureRoboImage("src/test/screenshots/screen-sideways-material3.png")
     }
 }
