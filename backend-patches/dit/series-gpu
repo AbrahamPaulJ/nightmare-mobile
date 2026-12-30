@@ -214,3 +214,4 @@ backend-patches/dit/300b-finish-now.patch
 backend-patches/dit/302-hexagon-conv3d-int8.ggml.patch
 backend-patches/dit/310-kandinsky-imagesr.sdcpp.patch
 backend-patches/dit/310b-kandinsky-imagesr.patch
+backend-patches/dit/316-ideogram-46.sdcpp.patch
