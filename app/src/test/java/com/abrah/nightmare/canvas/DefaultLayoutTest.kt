@@ -13,6 +13,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
@@ -276,12 +278,56 @@ class DefaultLayoutTest {
     /** ⭐ A crop request answered once does not come back with another size or an opened card. */
     @Test
     fun aCropRequestIsAnsweredOnce() {
-        val a = CropAnswered(DefaultZoom.NORMAL)
+        val a = CropAnswered()
         assertEquals("s" to 1, a.open("s" to 1, DefaultZoom.NORMAL))
         assertEquals("another size", null, a.open("s" to 1, DefaultZoom.TWO50))
         assertEquals("s" to 2, a.open("s" to 2, DefaultZoom.TWO50))
-        a.all("s" to 2)
-        assertEquals(null, a.open("s" to 2, DefaultZoom.TWO50))
+        a.all()
+        assertEquals("closed, or back from the Chat", null, a.open("s" to 2, DefaultZoom.TWO50))
+        assertEquals("s" to 3, a.open("s" to 3, DefaultZoom.TWO50))
+    }
+
+    private fun promptFields() = rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasText("a cat on grass", substring = true)).fetchSemanticsNodes().size
+
+    /** ⭐ Node ids repeat from flow to flow: a card whose node went away opens nothing in the next flow. */
+    @Test
+    fun aCardOfAGoneNodeStaysClosed() {
+        zoom = DefaultZoom.TWO50
+        show(defaultWorkflow())
+        card("core.prompt").performTouchInput { down(center); up() }
+        rule.waitForIdle()
+        assertEquals(1, promptFields())
+        rule.runOnIdle { state = state.renameNode("prompt", "other") }
+        rule.waitForIdle()
+        assertEquals(0, promptFields())
+        rule.runOnIdle { state = CanvasState(defaultWorkflow()).withView(null) }
+        rule.waitForIdle()
+        assertEquals("no sheet by itself", 0, promptFields())
+    }
+
+    /** ⭐ Turned to a node in the columns, the page goes up to it; to the output, down. */
+    @Test @Config(qualifiers = "w384dp-h500dp-xhdpi")
+    fun aTurnGoesToTheNodeInItsColumn() {
+        zoom = DefaultZoom.TWO80
+        show(defaultWorkflow(), picture = true)
+        val seen = { rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasText("a cat on grass", substring = true)).fetchSemanticsNodes().any { it.boundsInRoot.height > 0f } }
+        rule.runOnIdle { state = state.copy(editing = state.workflow.graph.nodes.last { it.type == "core.output" }.id) }
+        rule.waitForIdle()
+        assertEquals("the output has the screen", false, seen())
+        rule.runOnIdle { state = state.copy(editing = "prompt") }
+        rule.waitForIdle()
+        assertEquals(true, seen())
+    }
+
+    /** ⭐ The overview under an opened card stands as it was. */
+    @Test @Config(qualifiers = "w384dp-h500dp-xhdpi")
+    fun openingTheOutputMovesNothing() {
+        zoom = DefaultZoom.TWO70
+        show(defaultWorkflow(), picture = true)
+        val was = card("core.prompt").getBoundsInRoot()
+        card("core.output").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        rule.waitForIdle()
+        assertEquals(was, card("core.prompt").getBoundsInRoot())
     }
 
     /** ⚠ The least there is: 360dp, the longest words, and the largest font two columns take. */
@@ -338,6 +384,34 @@ class DefaultLayoutTest {
         keyboard(0)
         field().assertIsFocused()
         assertEquals(narrow.value, field().getBoundsInRoot().let { it.right - it.left }.value, 1f)
+    }
+
+    /** ⭐ …and a box of the second column, which moves down by the whole first one, stays in view. */
+    @Test
+    fun theKeyboardKeepsABoxOfTheSecondColumn() {
+        zoom = DefaultZoom.TWO80
+        show(com.abrah.nightmare.canvas.musicWorkflow())
+        val lyrics = state.workflow.graph.byId["music"]!!.params[com.abrah.nightmare.music.MusicNode.LYRICS]!!.lines().first { it.isNotBlank() }
+        val field = { rule.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasText(lyrics, substring = true)) }
+        field().performClick()
+        field().assertIsFocused()
+        keyboard(300)
+        shoot("columns-w384-typing-second")
+        field().assertIsFocused().assertIsDisplayed()
+    }
+
+    /** ⭐ The zoom's panel stands where the keyboard would be: opening it ends the typing. */
+    @Test
+    fun theModeEndsTheTyping() {
+        show(defaultWorkflow())
+        val field = { rule.onNodeWithText("a cat on grass", substring = true) }
+        field().performClick()
+        field().assertIsFocused()
+        open()
+        field().assertDoesNotExist()
+        rule.onNodeWithText(text(R.string.crop_done)).performClick()
+        rule.waitForIdle()
+        field().assertIsNotFocused()
     }
 
     /** ⭐ In pages there is one node on the page, nothing to set beside it: the steps end at the smallest size. */
