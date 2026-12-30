@@ -1355,6 +1355,7 @@ fun HarnessScreen(
             onAllowLan = allowLan,
             onRegenerateApiToken = vm::regenerateApiToken,
             onApiCors = vm::chooseApiCors,
+            onApiLook = vm::refreshApi,
             defaultView = vm.defaultViewChoice,
             onDefaultView = vm::chooseDefaultView,
             nodesVertical = vm.nodesVertical,

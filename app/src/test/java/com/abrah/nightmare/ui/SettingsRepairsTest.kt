@@ -1,6 +1,8 @@
 package com.abrah.nightmare.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -47,6 +49,19 @@ class SettingsRepairsTest {
         field.performTextInput("mirror.example.org")
         rule.onNode(hasSetTextAction() and hasText("https://mirror.example.org")).performImeAction()
         assertEquals("https://mirror.example.org", saved.first())
+    }
+
+    /** ⭐ Stop in the API's notification, over an open Settings: the switch stayed on, and the next tap turned it off instead of on. */
+    @Test
+    fun theApisSwitchFollowsTheNotificationsStop() {
+        var on by androidx.compose.runtime.mutableStateOf(true)
+        var stored = true
+        show { SettingsScreen(theme = Prefs.Theme.DARK, onTheme = {}, initialPage = 3, api = ApiState(on, "", emptyList()), onApiLook = { on = stored }) }
+        rule.onNodeWithText(app.getString(R.string.api_token_label)).assertExists()
+        stored = false   // the notification's Stop
+        rule.mainClock.advanceTimeBy(2_500)
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.api_token_label)).assertDoesNotExist()
     }
 
     @Test

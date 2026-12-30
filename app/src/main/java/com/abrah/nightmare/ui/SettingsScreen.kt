@@ -146,6 +146,8 @@ fun SettingsScreen(
     onApi: (Boolean) -> Unit = {},
     onRegenerateApiToken: () -> Unit = {},
     onApiCors: (Boolean) -> Unit = {},
+    /** ⭐ Reads the API's state again while its page is shown: its notification's Stop and a new Wi-Fi address change it behind this. */
+    onApiLook: (() -> Unit)? = null,
     /** ⭐ Allow access on the API's "Android is blocking the local network" notice. */
     onAllowLan: () -> Unit = {},
     /** ⭐ The view the app opens on, and the Nodes view's direction (the user's three views). */
@@ -788,6 +790,17 @@ fun SettingsScreen(
                 }
         }
         Page.ADVANCED -> Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // ⚠ Pulling down the notifications is no pause for the app, so nothing else tells this page.
+            if (api != null && onApiLook != null) {
+                val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+                androidx.compose.runtime.LaunchedEffect(owner) {
+                    while (true) {
+                        kotlinx.coroutines.delay(API_LOOK_MS)
+                        // ⚠ Not behind another app: the return to this one reads it anyway.
+                        if (owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) onApiLook()
+                    }
+                }
+            }
             if (api != null) ApiSection(api, onApi, onRegenerateApiToken, onApiCors, onAllowLan)
             // ⭐⭐ **Clean temp files** — ported from upstream at the user's ask,
             // 2026-09-20. ⚠⚠ It SCANS first and shows the total, because the
@@ -1280,6 +1293,8 @@ private fun AppLanguageCard() {
         }
     }
 }
+
+private const val API_LOOK_MS = 2_000L
 
 /** ⚠ With a plain text the caret stands at 0 once the app sets the focus: the address was typed in FRONT of "https://" (the prompt's and Save's fields had it too). */
 private fun caretAtEnd(text: String) =
