@@ -10280,7 +10280,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ GitHub #119: a picture kept by hand after the canvas was edited keeps the flow that MADE it ([ranFlows]).
         // ⭐ GitHub #189: the upscaler MODEL each auto upscale ran as, so Info names it, not its button.
         val kept = (flow ?: ranFlows[imageId] ?: canvas.workflow).let { w ->
-            w.copy(graph = MediaOutputNode.stampUpscalerModel(w.graph) { UpscalerChoice.resolve(getApplication(), it)?.id })
+            // ⭐ One picture of a sweep is kept with its own values and nothing armed.
+            val own = if (batchId != null) BatchParams.released(w.graph) else w.graph
+            w.copy(graph = MediaOutputNode.stampUpscalerModel(own) { UpscalerChoice.resolve(getApplication(), it)?.id })
         }
         val graph = kept.graph
         // ⭐⭐ The sampler UPSTREAM OF THIS PICTURE, through [samplerFor] — the
@@ -13208,7 +13210,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // outputs map" — map order is not graph order, and a sweep that
             // collected the crop instead of the render would look like the
             // sampler doing nothing.
-            rememberRanFlow(r, canvas.workflow.copy(graph = graph), fixed)
+            rememberRanFlow(r, canvas.workflow.copy(graph = BatchParams.released(graph)), fixed)
             (r.outputs[terminal]?.previewImage())?.let { img ->
                 keepResult(
                     img.id,

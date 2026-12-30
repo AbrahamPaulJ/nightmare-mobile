@@ -183,6 +183,11 @@ object BatchParams {
         return if (kept.size >= MIN_PER_AXIS) params + (key to kept.joinToString(",")) else params - key
     }
 
+    /** ⭐ [graph] with no knob armed: the flow of ONE picture of a sweep, whose own values its nodes hold already. */
+    fun released(graph: Graph): Graph =
+        if (graph.nodes.none { n -> n.params.keys.any { it.startsWith(PREFIX) } }) graph
+        else graph.copy(nodes = graph.nodes.map { n -> n.copy(params = n.params.filterKeys { !it.startsWith(PREFIX) }) })
+
     /** The stored spec for [param] on [node], or null when it is not armed. */
     fun armed(node: Node, param: String): String? =
         node.params[keyFor(param)]?.takeIf { it.isNotBlank() }

@@ -1,0 +1,72 @@
+package com.abrah.nightmare
+
+import android.graphics.Bitmap
+import android.os.Looper
+import androidx.lifecycle.viewModelScope
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.canvas.Result
+import com.abrah.nightmare.canvas.ResultsStore
+import com.abrah.nightmare.canvas.Workflow
+import com.abrah.nightmare.canvas.defaultWorkflow
+import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.cancel
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/** ⭐ What a picture in Results keeps of how it was made, and what is made of it from there (the walk through Results, 2026-12-30). */
+@RunWith(RobolectricTestRunner::class)
+class ResultCopiesTest {
+    private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val vm = HarnessViewModel(app)
+    private val dir = File(app.filesDir, "results")
+    private val store = ResultsStore(dir)
+
+    @After fun stop() { vm.viewModelScope.cancel(); RunLock.release(BackendIdle.CANVAS); BackendIdle.resetForTest(); RunWakeLock.resetForTest() }
+
+    private fun until(done: () -> Boolean) {
+        repeat(1000) { shadowOf(Looper.getMainLooper()).idleFor(5, TimeUnit.MILLISECONDS); if (done()) return; Thread.sleep(5) }
+    }
+
+    private fun bitmap(w: Int = 32, h: Int = 16) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    private fun keptAs(imageId: String): Result { until { vm.kept.any { it.imageId == imageId } }; return vm.kept.first { it.imageId == imageId } }
+    private fun samplerOf(g: Graph) = g.nodes.last { isSampler(it.type) }
+    private fun armed(w: Workflow) = w.graph.nodes.flatMap { it.params.keys }.filter { it.startsWith(BatchParams.PREFIX) }
+
+    /** The starter flow, its sampler with [params]. */
+    private fun flow(vararg params: Pair<String, String>) = defaultWorkflow().let { w -> w.copy(graph = w.graph.withParams(samplerOf(w.graph).id, mapOf(*params))) }
+
+    /** ⭐ Open flow on one picture of a sweep, then Run: that picture, not the whole sweep again. */
+    @Test
+    fun aSweepsPictureIsKeptWithItsOwnValuesAndNothingArmed() {
+        val swept = flow("seed" to "77", "batch:seed" to "1..8")
+        assertEquals("the control: it is a sweep", 1, BatchParams.axesOf(swept.graph).size)
+        val image = vm.ops.images.put(bitmap())
+        vm.keepResult(image, flow = swept, batchId = "b1", batchLabel = "seed 77")
+        val r = keptAs(image)
+        assertFalse("not in the file either", BatchParams.PREFIX in JSONObject(File(dir, "${r.id}.json").readText()).getString("flow"))
+        vm.openResultFlow(r.id)
+        until { vm.canvas.workflow.graph.nodes.any { it.params["seed"] == "77" } }
+        assertEquals(emptyList<String>(), armed(vm.canvas.workflow))
+        assertEquals("77", samplerOf(vm.canvas.workflow.graph).params["seed"])
+    }
+
+    @Test
+    fun aSweepsPictureKeptBeforeOpensWithNothingArmed() {
+        val swept = flow("seed" to "78", "batch:seed" to "1..8")
+        val old = store.keep(bitmap(), "img_old", swept, NODE_TYPES, "78", "m", "a cat", batchId = "b0", batchLabel = "seed 78")
+        assertEquals(emptyList<String>(), armed(store.flow(old.id)!!.workflow))
+        val brought = store.keep(bitmap(), null, swept, NODE_TYPES, "78", "m", "a cat", batchLabel = "seed 78")
+        assertEquals("one brought back from its file has only the label", emptyList<String>(), armed(store.flow(brought.id)!!.workflow))
+        // ⚠ A picture that was no sweep's keeps what its flow had.
+        val one = store.keep(bitmap(), "img_one", swept, NODE_TYPES, "78", "m", "a cat")
+        assertEquals(listOf("batch:seed"), armed(store.flow(one.id)!!.workflow))
+    }
+}
