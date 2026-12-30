@@ -1421,7 +1421,8 @@ fun HarnessScreen(
 @Composable
 internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessViewModel) {
     val displayLabel = if (m is HarnessViewModel.MissingModel.Describe) vm.describeLabel(m.model) else m.label
-    val bytes = vm.missingBytes(m)
+    // ⚠ Once: what is left shrinks while the bar below runs.
+    val bytes = remember(m) { vm.missingBytes(m) }
     // ⭐ As the model's own card counts it ([com.abrah.nightmare.ui.gb2]).
     val inGb = m is HarnessViewModel.MissingModel.Checkpoint
     // ⭐ A model on the phone can stand in for the flow's: asked as that, with no download in it.
@@ -1431,6 +1432,7 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
     val done = vm.missingInstalled
     // ⭐ Files deleted from a built-in: say which, and call it a repair.
     val repair = remember(m, done) { vm.repairOf(m) }
+    val unfinished = remember(m, done) { vm.unfinishedOf(m) }
     // ⭐ Asked by switching a knob on ([HarnessViewModel.offerSwitchedOn]): named, and nothing to Run after.
     val knob = vm.missingForKnob
     // ⭐ The Chat's model is here and only the engine under it is asked for, after an update of it.
@@ -1473,6 +1475,7 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                         chatEngine -> stringResource(R.string.chat_engine_body, com.abrah.nightmare.vlm.PhoneChat.label, size)
                         m is HarnessViewModel.MissingModel.Describe ->
                             androidx.compose.ui.res.stringResource(if (m.forChat) R.string.chat_needs_body else if (m.forEnhance) R.string.enhance_needs_body else R.string.describe_needs_body, if (m.forChat) m.model.label else vm.describeLabel(m.model), size)
+                        unfinished -> stringResource(R.string.model_download_unfinished, displayLabel, size)
                         repair.isNotEmpty() -> androidx.compose.ui.res.stringResource(
                             R.string.repair_body, displayLabel, repair.joinToString(), size,
                         )

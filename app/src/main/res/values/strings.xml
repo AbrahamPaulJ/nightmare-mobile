@@ -880,6 +880,7 @@
     <string name="model_not_here">%1$s is not on this phone and has no download. Import it, or choose another model</string>
     <string name="model_segment_needed">%1$s is not installed. This flow\'s Segment model node needs it. Download it (%2$s)?</string>
     <string name="model_not_installed">%1$s is not installed. Download it (%2$s)?</string>
+    <string name="model_download_unfinished">The download of %1$s is not finished. Go on (%2$s left)?</string>
     <string name="knob_needs_title">%1$s needs a download</string>
     <string name="knob_needs_body">%1$s uses %2$s, which is not on this phone yet. Download it now (%3$s)?</string>
     <string name="model_download_progress">%1$s of %2$s · %3$s</string>

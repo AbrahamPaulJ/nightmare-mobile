@@ -171,6 +171,39 @@ class MissingPopupTest {
         assertEquals(four.steps.toString(), sampler().params["steps"])
     }
 
+    /**
+     * ⭐ A first download that was stopped goes on where it stopped: it was offered as a repair of every file, at its full size. A model
+     * that lost a file with no download running is still a repair.
+     */
+    @Test
+    fun aStoppedDownloadGoesOnAndIsNoRepair() = withPhone {
+        val moss = ModelCatalog.byId(MossModes.FOUR)!!
+        val m = HarnessViewModel.MissingModel.Checkpoint(moss.id, moss, substitute = false)
+        val whole = vm.missingBytes(m)
+        val big = moss.toFetch(app).maxBy { it.bytes }
+        val out = java.io.File(moss.ownDir(app).apply { mkdirs() }, big.name).let { if (big.sha256 != null) ModelInstaller.unchecked(it) else it }
+        sparseFile(java.io.File(out.path + ".mt"), big.bytes)
+        java.io.File(out.path + ".mt.ranges").writeText("1000000000 500000000")
+        assertTrue(vm.unfinishedOf(m))
+        assertEquals(emptyList<String>(), vm.repairOf(m))
+        assertEquals("what is left", whole - 1_500_000_000L, vm.missingBytes(m))
+        // An archive, stopped in the downloads folder.
+        val zip = ModelCatalog.byId(V1_MODEL)!!
+        val z = HarnessViewModel.MissingModel.Checkpoint(zip.id, zip, substitute = false)
+        val build = zip.buildFor(DeviceProbe.caps())!!
+        assertFalse(vm.unfinishedOf(z))
+        val part = java.io.File(ModelCatalog.downloads(app).apply { mkdirs() }, build.archive + ".part")
+        try {
+            sparseFile(part, 300_000_000L)
+            assertTrue(vm.unfinishedOf(z))
+            assertEquals(build.bytes - 300_000_000L, vm.missingBytes(z))
+        } finally { part.delete() }
+        // ⚠ The control: files gone with nothing half-fetched.
+        java.io.File(zip.ownDir(app).apply { mkdirs() }, zip.requiredFiles.first()).writeText("x")
+        assertFalse(vm.unfinishedOf(z))
+        assertEquals(zip.requiredFiles.drop(1).toSet(), vm.repairOf(z).toSet())
+    }
+
     /** ⭐ Audit V1-6: the face editor opens when its model lands with the popup hidden, and never on another popup. */
     @Test
     fun theFaceEditorOpensWhenItsModelLandsAndNotOnALaterPopup() {

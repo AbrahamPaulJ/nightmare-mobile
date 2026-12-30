@@ -1344,12 +1344,23 @@ data class ModelSpec(
             // file against [dir] counted the parts a donor lends ([partsFrom]), so MOSS Base beside SFT
             // promised ~5.6 GB more than it fetched, and the free-space story disagreed with the bar.
             val own = ownDir(context)
+            // ⭐ Less what a stopped download holds: it goes on from there, and a window offered all of it again.
             toFetch(context).sumOf { f ->
-                // ⚠ A file with a sha256 is downloaded under another name ([ModelInstaller.checked]): one of another size here is no part of it.
-                val have = File(own, f.name).takeIf { it.isFile }?.length()?.takeIf { f.sha256 == null || it == f.bytes } ?: 0L
-                (f.bytes - have).coerceAtLeast(0L)
+                val out = File(own, f.name)
+                // ⚠ A converted file's `.part` is the conversion's, not a download's.
+                if (f.convert != null) (f.bytes - (if (out.isFile) out.length() else 0L)).coerceAtLeast(0L) else ModelInstaller.toFetch(f, out)
             }
-        } else build?.bytes ?: 0L
+        } else build?.let { (it.bytes - ModelInstaller.partialBytes(archiveOf(context, it))).coerceAtLeast(0L) } ?: 0L
+
+    private fun archiveOf(context: Context, build: Build) = File(ModelCatalog.downloads(context), build.archive)
+
+    /**
+     * ⭐ A download of this model was stopped and goes on where it stopped: nothing is damaged. ⚠ Not [partial], which the cards read
+     * for "Incomplete" and for Delete.
+     */
+    fun unfinished(context: Context, build: Build?): Boolean =
+        !installed(context) && (ownDir(context).list().orEmpty().any { ModelInstaller.isPartial(it) } ||
+            active.isEmpty() && build != null && ModelInstaller.partialBytes(archiveOf(context, build)) > 0)
 
     /**
      * Whether this model's `unet.bin` is a 512 base that resolution patches

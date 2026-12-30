@@ -848,6 +848,7 @@
     <string name="model_not_here">此手机上没有 %1$s，也没有可用下载。请导入它，或选择其他模型</string>
     <string name="model_segment_needed">尚未安装 %1$s，此流程的“分割模型”节点需要它。是否下载（%2$s）？</string>
     <string name="model_not_installed">尚未安装 %1$s。是否下载（%2$s）？</string>
+    <string name="model_download_unfinished">%1$s 尚未下载完成。是否继续（剩余 %2$s）？</string>
     <string name="knob_needs_title">%1$s 需要下载</string>
     <string name="knob_needs_body">%1$s 需要 %2$s，本机尚未安装。现在下载（%3$s）？</string>
     <string name="model_download_progress">%1$s / %2$s · %3$s</string>

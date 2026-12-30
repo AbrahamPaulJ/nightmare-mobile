@@ -3866,8 +3866,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun repairOf(m: MissingModel): List<String> {
         val ctx = getApplication<Application>()
         val c = m as? MissingModel.Checkpoint ?: return emptyList()
-        if (c.substitute || !c.offer.partial(ctx)) return emptyList()
+        if (c.substitute || !c.offer.partial(ctx) || unfinishedOf(m)) return emptyList()
         return c.offer.missing(ctx)
+    }
+
+    /** ⭐ Whether the popup's model is a download that was stopped: "Go on", never a repair. ⚠ An import's repair stays one. */
+    fun unfinishedOf(m: MissingModel): Boolean {
+        val c = m as? MissingModel.Checkpoint ?: return false
+        if (c.substitute || c.offer.isCustom) return false
+        return c.offer.unfinished(getApplication(), c.offer.buildFor(DeviceProbe.caps())) && missingBytes(c) > 0
     }
 
     /** ⭐ The download's progress, for the popup. Null when not fetching it. */

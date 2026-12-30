@@ -847,6 +847,7 @@
     <string name="model_not_here">%1$s은(는) 이 폰에 없고 다운로드도 없습니다. 가져오거나 다른 모델을 선택하세요</string>
     <string name="model_segment_needed">%1$s이(가) 설치되어 있지 않습니다. 이 플로우의 세그먼트 모델 노드가 그것을 필요로 합니다. 다운로드할까요 (%2$s)?</string>
     <string name="model_not_installed">%1$s이(가) 설치되어 있지 않습니다. 다운로드할까요 (%2$s)?</string>
+    <string name="model_download_unfinished">%1$s 다운로드가 끝나지 않았습니다. 이어서 받을까요 (%2$s 남음)?</string>
     <string name="knob_needs_title">%1$s에는 다운로드가 필요합니다</string>
     <string name="knob_needs_body">%1$s은(는) %2$s을(를) 쓰는데 아직 이 폰에 없습니다. 지금 다운로드할까요 (%3$s)?</string>
     <string name="model_download_progress">%1$s / %2$s · %3$s</string>
