@@ -1904,7 +1904,7 @@
         <item quantity="other">%1$d 그래프</item>
     </plurals>
     <string name="chip_temps">칩 온도 표시</string>
-    <string name="chip_temps_hint">RAM 줄에 배터리 대신 CPU, GPU, NPU(각각 가장 뜨거운 센서)를 표시합니다. 발열 경고는 여전히 배터리를 따릅니다.</string>
+    <string name="chip_temps_hint">RAM 줄에 배터리와 함께 CPU, GPU, NPU(각각 가장 뜨거운 센서)를 표시합니다. 발열 경고는 여전히 배터리를 따릅니다.</string>
     <string name="dit_area_too_big">%1$dx%2$d은(는) 이 모델이 폰에서 렌더할 수 있는 양보다 많습니다. 아무 모양이나 %3$dx%4$d 픽셀 이하로 유지하세요: 3840x2160(4K)은 됩니다.</string>
     <string name="dit_edit_too_big_chip">%1$dx%2$d 편집은 이 모델이 %5$s에서 처리할 수 있는 양보다 많습니다. 아무 모양이나 %3$dx%4$d 픽셀 이하로 유지하세요.</string>
     <string name="dit_too_large_try">%1$dx%2$d은(는) 이 폰의 NPU에서 이 모델을 실행하기에 너무 큽니다. %3$dx%4$d 이하로 시도해 보세요.</string>

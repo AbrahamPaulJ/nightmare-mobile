@@ -753,7 +753,7 @@ fun HarnessScreen(
             // ⚠ A flow opened from Results has a name now, so the run bar
             // stops reading "unsaved flow" for a graph that plainly came from
             // somewhere. Saved name first, then the result's, then neither.
-            flowName = vm.activeFlow.name ?: vm.openedResultName ?: "unsaved flow",
+            flowName = vm.activeFlow.name ?: vm.openedResultName ?: stringResource(R.string.canvas_unsaved_flow),
             flowDirty = vm.activeFlow.dirty,
             ram = vm.load?.let { l ->
                 com.abrah.nightmare.ui.ramLine(shellLoadOf(l, vm.modelLabel, androidx.compose.ui.platform.LocalContext.current.resources))

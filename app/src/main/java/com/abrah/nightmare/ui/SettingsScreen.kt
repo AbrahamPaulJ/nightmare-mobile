@@ -348,11 +348,13 @@ fun SettingsScreen(
                 // ⚠ Agent is not offered as the default — it needs a key first.
                 StudioCard {
                     SectionHeading(stringResource(R.string.views_title), stringResource(R.string.views_note))
-                    // ⚠ Under each other: side by side the Russian names broke inside a word at 360dp.
-                    Column(Modifier.fillMaxWidth()) {
+                    // ⚠ Half the line each, and under each other where a name needs more: the Russian ones broke inside a word at 360dp.
+                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val half = with(androidx.compose.ui.platform.LocalDensity.current) { (constraints.maxWidth / 2).toDp() }
+                    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth()) {
                         for (v in listOf(com.abrah.nightmare.MainView.NODES, com.abrah.nightmare.MainView.GRAPH)) {
                             Row(
-                                Modifier.fillMaxWidth().clickable { onDefaultView(v) },
+                                Modifier.widthIn(min = half).clickable { onDefaultView(v) },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 RadioButton(selected = defaultView == v, onClick = { onDefaultView(v) })
@@ -362,6 +364,7 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                    }
                     }
                     androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     com.abrah.nightmare.canvas.BoolKnobRow(
