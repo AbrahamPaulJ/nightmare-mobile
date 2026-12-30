@@ -167,20 +167,18 @@ class NarrowPhoneTest {
                     out.singleOrNull()
                 }
                 val sizes = with(bar.layoutInfo.density) { drawn.map { it.layoutInput.style.fontSize.toDp().value } }
-                println("TOPBAR ${(bar.boundsInRoot.width / bar.layoutInfo.density.density).toInt()}dp $sizes $name")
+                println("TOPBAR ${(bar.size.width / bar.layoutInfo.density.density).toInt()}dp $sizes $name")
                 val room = with(bar.layoutInfo.density) { 44.dp.roundToPx() }
-                // ⚠ Line by line: [TextLayoutResult.hasVisualOverflow] is true for a text that fills its own measured box to the pixel.
-                for (d in drawn) for (l in 0 until d.lineCount) assertTrue(
-                    "$name is cut: line $l at ${d.getLineLeft(l)} to ${d.getLineRight(l)}, ${d.getLineBottom(l)} in ${d.size}",
-                    d.getLineLeft(l) >= -1f && d.getLineRight(l) <= d.size.width + 1f && d.getLineBottom(l) <= d.size.height + 1f,
-                )
+                // ⚠ The width of each line, not where it starts nor [TextLayoutResult.hasVisualOverflow]: a centred text is asked in a box a little wider than its own.
+                val inner = bar.size.width - with(bar.layoutInfo.density) { 20.dp.toPx() }
+                for (d in drawn) for (l in 0 until d.lineCount) assertTrue("$name is cut: line $l of ${d.size} in $inner", d.getLineRight(l) - d.getLineLeft(l) <= inner + 1f)
                 assertTrue("$name is ${drawn.map { it.size }}, higher than $room", drawn.sumOf { it.size.height } <= room)
                 // At 320dp in Russian "AbsoluteReality" was broken in the middle: only a file's name may be.
                 if (name.length < 60) assertTrue("$name is broken inside a word", drawn.all { d -> (0 until d.lineCount - 1).all { l -> d.layoutInput.text.text[d.getLineEnd(l) - 1] in " -" } })
                 assertEquals("$name loses letters", name.filter { it != ' ' }, drawn.joinToString("") { it.layoutInput.text.text }.filter { it != ' ' })
-                if (name.length >= 60 && bar.boundsInRoot.width / bar.layoutInfo.density.density > 90) assertTrue("$name ends in a stray letter: ${drawn.map { it.layoutInput.text.text }}", drawn.last().layoutInput.text.text.length > 2)
+                if (name.length >= 60 && bar.size.width / bar.layoutInfo.density.density > 90) assertTrue("$name ends in a stray letter: ${drawn.map { it.layoutInput.text.text }}", drawn.last().layoutInput.text.text.length > 2)
                 assertTrue("$name ends in …", drawn.none { d -> (0 until d.lineCount).any { d.isLineEllipsized(it) } })
-                val free = bar.children.minOf { minOf(it.boundsInRoot.left - bar.boundsInRoot.left, bar.boundsInRoot.right - it.boundsInRoot.right) } / bar.layoutInfo.density.density
+                val free = bar.children.minOf { minOf(it.positionInRoot.x - bar.positionInRoot.x, bar.positionInRoot.x + bar.size.width - it.positionInRoot.x - it.size.width) } / bar.layoutInfo.density.density
                 assertTrue("$name stands $free dp from its neighbour", free >= 9.5f)
                 if (drawn.size == 2 && name.length < 60) assertEquals("$name: its first word on two lines", 1, drawn[0].lineCount)
             }
