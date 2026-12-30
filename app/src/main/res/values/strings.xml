@@ -515,6 +515,7 @@
     <string name="enhance_look">Look at the picture</string>
     <string name="enhance_look_hint">The model reads this flow\'s picture together with your words.</string>
     <string name="enhance_no_eyes">This model reads text only.</string>
+    <string name="swap_no_eyes">This model reads text only. Choose one above that reads pictures.</string>
     <string name="swap_character">Character swap (anime)</string>
     <string name="swap_character_hint">Write in the prompt box who comes in, for example: make her Rem from Re Zero. The person in the mask is replaced, and the character\'s usual look is written for you.</string>
     <string name="swap_taken">Character: %1$s</string>
@@ -1484,6 +1485,7 @@
     <string name="views_next_cd">Next view</string>
     <string name="views_choose_cd">Choose a view</string>
     <string name="views_info_chat">Ask for pictures in words. An AI model you bring your own key for builds the flow, runs it and shows the result here. Turn it on or off in Settings.</string>
+    <string name="views_info_chat_phone">Ask for pictures in words. An AI model, with your own key or on this phone, builds the flow, runs it and shows the result here. Turn it on or off in Settings.</string>
     <string name="views_info_default">One step at a time: the prompt, then the picture settings, then the result. The easy way in.</string>
     <string name="views_info_advanced">The whole flow as connected boxes. Add nodes, wire them and build flows of your own.</string>
     <string name="drawer_current_flow">Current flow</string>

@@ -236,18 +236,18 @@ object VideoSampleNode : NodeType {
         // ⭐⭐ Framed HERE, to the encoder's own size, by the same function the
         // framing view draws with. ⚠ `Video.bitmapToChw` still centre-crops as
         // a backstop; this is what lets the USER pick the shot instead.
+        // ⭐ Never of another shape than the clip ([com.abrah.nightmare.canvas.clipParams]).
+        val cutP = effectiveParams(node).let { p ->
+            source?.let { ctx.images.get(it.id) }?.let {
+                com.abrah.nightmare.canvas.clipParams(node.type, p, it.width, it.height, VideoStructure.frameSize.first, VideoStructure.frameSize.second)
+            } ?: p
+        }
         val bitmap: Bitmap? = source?.let { img ->
             val src = ctx.images.get(img.id)
                 ?: throw IllegalStateException(
                     "node \"${node.id}\": image ${img.id} is no longer in the store"
                 )
-            val p = effectiveParams(node)
-            fun f(k: String, d: Float) = p[k]?.toFloatOrNull() ?: d
-            com.abrah.nightmare.CropNode.render(
-                src, f("x", 0f), f("y", 0f), f("w", 1f), f("h", 1f),
-                VideoStructure.frameSize.first, VideoStructure.frameSize.second,
-                com.abrah.nightmare.CropNode.PAD_BLACK,
-            ).first
+            com.abrah.nightmare.canvas.clipFrame(node.type, effectiveParams(node), src, VideoStructure.frameSize.first, VideoStructure.frameSize.second)
         }
         // ⚠ Through `effectiveParams`, not `params[...]`: an unset knob must
         // read its DECLARED default, and comparing against "false" to mean
@@ -255,7 +255,7 @@ object VideoSampleNode : NodeType {
         val upscale = effectiveParams(node)["upscale"].equals("true", ignoreCase = true)
         // ⚠ The framing is in the key, as on Wan: the source's address is the UNFRAMED photo, so a
         // moved crop at the same seed was served the old clip.
-        val framing = source?.let { effectiveParams(node).let { p -> listOf("x", "y", "w", "h").joinToString(",") { k -> p[k].orEmpty() } } }
+        val framing = source?.let { listOf("x", "y", "w", "h").joinToString(",") { k -> cutP[k].orEmpty() } }
         val key = sha1(
             (listOf(prompt, seed.toString(), upscale.toString(), source?.address().orEmpty()) + listOfNotNull(framing))
                 .joinToString("\u0000")

@@ -134,7 +134,7 @@ new item. Open it from the **Upscale** window on a picture whose shorter side is
 |---|---|---|
 | **Steps** | 10 | The schedule UltraFix runs on |
 | **Denoise steps** | 4 | How many of those steps actually redraw. More changes more |
-| **Denoise with "masterpiece, best quality, 4k resolution"** | on | Off uses the picture's own prompt |
+| **Use a quality prompt** | on | On redraws with "masterpiece, best quality, 4k resolution". Off uses the picture's own prompt |
 
 It uses the picture's own model when that is an SD 1.5 or SDXL model on your phone, otherwise the
 one selected. Every tile runs every step, so larger pictures take longer. A 1024² picture took

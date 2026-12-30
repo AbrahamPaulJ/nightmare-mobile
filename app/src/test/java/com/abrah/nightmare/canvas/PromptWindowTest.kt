@@ -511,6 +511,28 @@ class PromptWindowTest {
         } finally { root.deleteRecursively() }
     }
 
+    /** ⭐ …and names the way out where the phone has a model that reads pictures. */
+    @Test
+    fun aSwapPointsToTheModelThatReadsPictures() {
+        val root = com.abrah.nightmare.ModelCatalog.root(app)
+        fun file(path: String, f: com.abrah.nightmare.RemoteFile) = com.abrah.nightmare.sparseFile(java.io.File(root, path), f.bytes)
+        file("krea2_turbo/llm.gguf", com.abrah.nightmare.vlm.PromptSources.VL4B)
+        file("fibo2_dev/llm_vision.gguf", com.abrah.nightmare.vlm.PromptSources.VL4B_VISION)
+        file("flux2_klein_9b/llm.gguf", com.abrah.nightmare.vlm.PromptSources.QWEN3_8B)
+        val devices = com.abrah.nightmare.vlm.VisionDescriber.devicesOverride
+        com.abrah.nightmare.vlm.VisionDescriber.devicesOverride = "HTP0"
+        try {
+            com.abrah.nightmare.vlm.EnhanceSettings.setModel(app, com.abrah.nightmare.vlm.PromptSources.Kind.QWEN3_8B)
+            PromptStore.setSwaps(app, true)
+            enhanceSwap()
+            rule.onNodeWithText(text(R.string.swap_no_eyes)).assertExists()
+            rule.onNodeWithText(text(R.string.enhance_write)).assertIsNotEnabled()
+        } finally {
+            com.abrah.nightmare.vlm.VisionDescriber.devicesOverride = devices
+            root.deleteRecursively()
+        }
+    }
+
     /** ⭐ With "Look at the picture" on it is that default Reset changes; the one without a picture stays. */
     @Test
     fun resetWithThePictureLeavesTheOneWithoutIt() {

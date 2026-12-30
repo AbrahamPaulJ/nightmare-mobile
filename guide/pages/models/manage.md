@@ -33,7 +33,8 @@ word, and the size.
 | ● **Not installed** · 1.15 GB | Available to download | **Download** |
 | ● **Incomplete** | A file is gone (deleted, or a download broke) | **Repair** (also in ⋮) |
 
-**⋮** holds **Delete**, **Repair** and, on a DiT model, **Run on**.
+**⋮** holds **Delete**, **Repair** and, on a DiT model, **Run on**. Some models add **Rename** (your own imports), **Speed-up** (imported
+MOSS) or **Test the NPU** (chips that use the 8-bit mode).
 
 ## Download
 
@@ -62,7 +63,8 @@ driver, a model family not tested on the GPU yet, weights that are not a GGUF, a
 models). The choice is kept per model, across app updates, and the run log says which one ran. On the
 8s Gen 4 and 8s Gen 3, Auto runs FLUX.2 Klein 4B on the NPU in its 8-bit mode, imported and Mr.J's 4B models
 included, or on the GPU if that mode fails its check on your phone. Klein 9B renders on the GPU when enough memory is
-free as it starts. The 7 Gen 4 uses the same 8-bit mode, and Auto stays on the NPU there.
+free as it starts. The 7 Gen 4 does the same. NitroFusion 2 renders on the GPU
+on all three.
 
 On an 8 Elite, Wan 2.2 Turbo and Fun Control have it too. It pays off for large clips: on a Galaxy S25, 25 frames of Wan 2.2
 Turbo at 1280 × 704 went from 89 to 70 seconds, at 832 × 480 it was 3 to 14 % faster, and the clip differs slightly at the
