@@ -98,6 +98,8 @@ fun PictureActions(
      * same mechanism, as [keepDisabledReason].
      */
     upscaleDisabledReason: String? = null,
+    /** ⭐ Why the bin is dimmed, said as the others are: its picture is being enlarged, and the enlargement would come to nothing. */
+    deleteDisabledReason: String? = null,
     /**
      * ⭐ SEND TO a flow ([com.abrah.nightmare.ui.SendToDialog]), after share.
      * ⚠ Null on a clip: no flow takes a video as its input.
@@ -169,11 +171,11 @@ fun PictureActions(
     // empties the node; the picture is gone only if nothing else holds it. An
     // AUTOSAVED History copy goes with it; a hand-kept one stays.
     onDelete?.let {
-        HintIconButton(onClick = { confirming = true }, hint = stringResource(if (isClip) R.string.picture_cd_clear_clip else R.string.picture_cd_clear_picture), modifier = small) {
+        HintIconButton(onClick = { if (deleteDisabledReason != null) onDisabledAction?.invoke(deleteDisabledReason) else confirming = true }, hint = deleteDisabledReason ?: stringResource(if (isClip) R.string.picture_cd_clear_clip else R.string.picture_cd_clear_picture), modifier = small) {
             Icon(
                 Icons.Filled.Delete,
                 contentDescription = null,
-                tint = deleteTint,
+                tint = if (deleteDisabledReason != null) deleteTint.copy(alpha = 0.38f) else deleteTint,
             )
         }
     }

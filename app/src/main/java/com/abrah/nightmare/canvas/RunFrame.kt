@@ -51,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -166,6 +167,8 @@ fun RunFrame(
      * projection, and the run shrinks to a slim line under it. It was drawn nowhere: the frame covered it (1.6.404).
      */
     forming: androidx.compose.ui.graphics.ImageBitmap? = null,
+    /** ⭐ [forming] is a finished picture being enlarged: a tap on it, not on the run's line, opens it. Null: it is still being made. */
+    onPicture: (() -> Unit)? = null,
 ) {
     var full by remember { mutableStateOf(false) }
     val a = aspect.takeIf { it.isFinite() && it > 0f }?.coerceIn(0.3f, 3f) ?: 1f
@@ -219,11 +222,12 @@ fun RunFrame(
             val frac = if (log.running) log.fraction(rememberRunElapsed(log)) else null
             if (forming != null) {
                 androidx.compose.foundation.Image(
-                    forming, contentDescription = stringResource(R.string.run_forming_cd),
+                    forming, contentDescription = stringResource(if (onPicture != null) R.string.inspector_cd_node_image else R.string.run_forming_cd),
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().then(if (onPicture != null) Modifier.clickable(onClick = onPicture) else Modifier),
                 )
-                FormingLine(log, frac, now, Modifier.align(Alignment.BottomCenter))
+                // ⚠ It takes the touches on it, or they went through to the picture.
+                FormingLine(log, frac, now, Modifier.align(Alignment.BottomCenter).then(if (onPicture != null) Modifier.pointerInput(Unit) {} else Modifier))
             } else Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).graphicsLayer { alpha = pulse?.value ?: 1f }.clip(CircleShape).background(MaterialTheme.colorScheme.primary))

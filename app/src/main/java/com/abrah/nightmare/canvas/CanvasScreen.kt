@@ -808,6 +808,8 @@ fun CanvasScreen(
         // thing the user just replaced.
         onEdit { s -> s.copy(viewing = null, viewingNode = null) }
     }
+    // ⭐ The picture in the viewer is being enlarged: it stays, the enlarged one takes its place when it is there ([com.abrah.nightmare.showing]).
+    val enlargingNote = stringResource(com.abrah.nightmare.R.string.run_already_running).takeIf { viewedNode != null && postLooks?.upscalingNode == viewedNode }
     state.viewing?.let { id ->
         imageFor(id)?.let { bmp ->
             FullscreenImage(
@@ -930,7 +932,8 @@ fun CanvasScreen(
                 onUpscale = viewedNode
                     ?.takeIf { !viewedIsInput && onUpscaleNode != null }
                     ?.let { n -> { onUpscaleNode?.invoke(n) } },
-                upscaleDisabledReason = viewedNode
+                deleteDisabledReason = enlargingNote,
+                upscaleDisabledReason = enlargingNote ?: viewedNode
                     ?.let { state.workflow.graph.byId[it] }
                     ?.let { n ->
                         when {

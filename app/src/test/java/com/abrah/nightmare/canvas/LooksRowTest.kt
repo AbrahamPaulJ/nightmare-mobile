@@ -55,7 +55,9 @@ open class LooksRowTest {
 
     private val written = mutableListOf<Map<String, String>>()
 
-    private fun show(nav: LooksNav, params: Map<String, String> = emptyMap(), run: RunLogState? = null) {
+    private var opened = 0
+
+    private fun show(nav: LooksNav, params: Map<String, String> = emptyMap(), run: RunLogState? = null, live: Boolean = false) {
         Prefs.setPostOpen(ctx, true)
         rule.setContent {
             NightmareTheme(darkTheme = true) {
@@ -63,7 +65,7 @@ open class LooksRowTest {
                     NodeInspectorBody(
                         nodeId = "out", node = Node("out", MediaOutputNode.name, params = params), type = NODE_TYPES[MediaOutputNode.name],
                         onSetParam = { _, k, v -> written += mapOf(k to v) }, onSetParams = { _, m -> written += m },
-                        onDelete = {}, nodeActions = false, preview = picture, looks = nav, runFrame = run,
+                        onDelete = {}, nodeActions = false, preview = picture, previewLive = live, looks = nav, runFrame = run, onViewFullscreen = { opened++ },
                         // ⭐ Every look against the untouched original; none on the original itself.
                         compareWith = if (nav.at > 0) CompareWith(picture, CropRect(0f, 0f, 1f, 1f)) else null,
                         onSaveImage = {}, onStarImage = {}, onKeepImage = {}, onClearOutput = {}, onUpscale = {}, seed = "1521459070",
@@ -261,6 +263,27 @@ open class LooksRowTest {
             RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime().coerceAtLeast(1), now = "RealESRGAN x4plus anime 6B"),
         )
         capture("looks-enlarging")
+    }
+
+    /** ⭐ "during kandinsky upscale i cant go into fullscreen view of output" (Abraham, 2026-12-31): the picture opens it, the run's line does not. */
+    @Test
+    fun thePictureBeingEnlargedOpensTheFullScreen() {
+        val run = RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime().coerceAtLeast(1), now = "Kandinsky 4x")
+        show(LooksNav(0, 1, upscaling = true), mapOf(MediaOutputNode.UPSCALE to "true"), run)
+        val frame = rule.onNode(androidx.compose.ui.test.hasTestTag("run-frame"))
+        frame.performScrollTo().performTouchInput { click(androidx.compose.ui.geometry.Offset(centerX, bottom - 8f)) }
+        assertEquals("the run's line", 0, opened)
+        frame.performTouchInput { click(center) }
+        assertEquals(1, opened)
+    }
+
+    /** ⚠ A picture still being made is not one to look at. */
+    @Test
+    fun aPictureFormingOpensNothing() {
+        val run = RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime().coerceAtLeast(1), now = "generate")
+        show(LooksNav(0, 1), run = run, live = true)
+        rule.onNode(androidx.compose.ui.test.hasTestTag("run-frame")).performScrollTo().performTouchInput { click(center) }
+        assertEquals(0, opened)
     }
 
     @Test

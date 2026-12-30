@@ -213,6 +213,8 @@ internal fun FullscreenImage(
     onUpscale: (() -> Unit)? = null,
     /** ⭐⭐ Why it is dimmed — see [PictureActions.upscaleDisabledReason]. */
     upscaleDisabledReason: String? = null,
+    /** ⭐ Why the bin is dimmed — see [PictureActions.deleteDisabledReason]. */
+    deleteDisabledReason: String? = null,
     /** ⭐⭐ ⓘ — see [PictureActions.onInfo]. */
     onInfo: (() -> Unit)? = null,
     /**
@@ -281,7 +283,12 @@ internal fun FullscreenImage(
     val line = remember(compare?.before, viewerSideways()) { CompareLine() }
     // ⚠ The original look has nothing to compare: it keeps the strip's room, or each step would resize the picture.
     val manyLooks = videoPath == null && !chromeless && (looks?.count ?: 0) > 1
-    val stripRoom = hasStrip || manyLooks && !bands.hidden
+    // ⭐ While it is enlarged it keeps the second look's room already, and after: the picture stays where it is when the enlargement
+    // lands, fails or is stopped.
+    val awaited = remember { booleanArrayOf(false) }
+    if (looks?.upscaling == true) awaited[0] = true
+    val lookRoom = looks != null && awaited[0] && videoPath == null && !chromeless
+    val stripRoom = hasStrip || (manyLooks || lookRoom) && !bands.hidden
     // ⚠ A viewer over an INPUT draws no chrome, so it keeps no room for one.
     val room = if (chromeless) ViewerRoom(VIEWER_SIDE, VIEWER_SIDE) else bands.room()
     val density = LocalDensity.current
@@ -492,6 +499,7 @@ internal fun FullscreenImage(
                     starIdleTint = com.abrah.nightmare.ui.StarIdle,
                     onUpscale = onUpscale,
                     upscaleDisabledReason = upscaleDisabledReason,
+                    deleteDisabledReason = deleteDisabledReason,
                     onSaveFrame = videoPath?.let { path ->
                         {
                             val at = clipHandle.positionMs
@@ -545,7 +553,7 @@ internal fun FullscreenImage(
                     color = Color.White.copy(alpha = 0.6f),
                 )
             }),
-            look = if (manyLooks) ({ LookCountPill(looks!!) }) else null,
+            look = if (manyLooks) ({ LookCountPill(looks!!) }) else if (lookRoom) ({ Box(Modifier.alpha(0f).clearAndSetSemantics {}) { LookCountPill(looks!!) } }) else null,
         )
     }
 }
@@ -740,6 +748,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.ViewerChrome(
             Modifier
                 .align(Alignment.BottomCenter)
                 .viewerBand(bands, top = false)
+                .testTag("viewer-bottom")
                 .navigationBarsPadding()
                 .padding(bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

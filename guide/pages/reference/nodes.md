@@ -255,7 +255,7 @@ Where the result lands. It shows the picture or clip; tap it to see it full scre
 
 - They work on the picture that is **there**, at once: nothing is drawn again and the seed stays as it is. The next Run uses the same settings.
 - Under **Upscale** and **Adjust colours** is what they are set to (for example *Anime 4x · 4x*). Tap it for the settings: the upscaler and scale, or the four sliders. **Done** in the upscale settings is for the next Run; **Upscale now** enlarges the picture that is there.
-- An upscale shows its progress, and **Cancel** in place of Run stops it and puts the picture back. A Run cancelled while it enlarges keeps the picture as it was drawn.
+- An upscale shows its progress. Meanwhile a tap still opens the picture full screen, and the enlarged one takes its place there. **Cancel** in place of Run stops it and puts the picture back. A Run cancelled while it enlarges keeps the picture as it was drawn.
 - **‹ ›** under the picture step back and forward through the looks you tried on it. The first is always the untouched picture; on every other one the line compares it with that first picture, full screen too.
 
 | setting | what it does |
