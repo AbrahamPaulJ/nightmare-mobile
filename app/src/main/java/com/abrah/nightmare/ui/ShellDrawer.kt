@@ -162,7 +162,7 @@ fun ShellDrawer(
                             BrandMark()
                             if (version.isNotEmpty()) {
                                 Text(
-                                    "v$version", style = NoteTextStyle,
+                                    versionWords(version), style = NoteTextStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(start = 52.dp),
                                 )

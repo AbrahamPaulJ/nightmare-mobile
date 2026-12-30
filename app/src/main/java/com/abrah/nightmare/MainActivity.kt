@@ -753,6 +753,7 @@ fun HarnessScreen(
             onCloseRunLog = vm::clearRunLog,
             failedLog = vm::lastFailedLog,
             modelLabel = vm.modelLabel,
+            build = com.abrah.nightmare.ui.AppBuild.of(BuildConfig.VERSION_NAME, DeviceProbe.caps()),
             backendUp = vm.backend == BackendState.UP,
             // ⚠ A flow opened from Results has a name now, so the run bar
             // stops reading "unsaved flow" for a graph that plainly came from

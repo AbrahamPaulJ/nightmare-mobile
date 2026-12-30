@@ -1,12 +1,21 @@
 package com.abrah.nightmare.canvas
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.abrah.nightmare.NODE_TYPES
@@ -97,42 +106,166 @@ class NarrowPhoneTest {
     @Test @Config(qualifiers = "w320dp-h690dp-xhdpi")
     fun a320dpPhoneDrawsEveryControl() = assertDrawn()
 
-    /** ⭐ What a narrowing row gives up, in order: the view button's icon, the icons' own air, the logo, the view button's name. Never Save. */
+    /** ⭐ The first word as large as it can be, the rest under it; then broken anywhere, in one size; always an answer. */
     @Test
-    fun theOrderThingsLeaveTheRow() {
-        val all = TopRowFit(viewIcon = true, viewName = true, logo = true)
-        val tight = TopRowFit(viewIcon = false, viewName = true, logo = true, iconWidth = 37.dp)
-        val iconOnly = TopRowFit(viewIcon = true, viewName = false, logo = false, iconWidth = 37.dp)
-        assertEquals(all, topRowFit(72.dp))
-        assertEquals(all.copy(viewIcon = false), topRowFit(71.dp))
-        assertEquals(tight, topRowFit(49.dp))
-        assertEquals(tight.copy(logo = false), topRowFit(43.dp))
-        assertEquals(iconOnly, topRowFit(11.dp))
-        // ⭐ A word that would be cut takes the logo's place, then the view button's name.
-        assertEquals(tight.copy(logo = false), topRowFit(49.dp, word = 90.dp))
-        assertEquals(iconOnly, topRowFit(49.dp, word = 120.dp))
-        // ⭐ A name that would end in "…" takes them too, but never the view button's name.
-        assertEquals(all.copy(viewIcon = false), topRowFit(72.dp, whole = 90.dp))
-        assertEquals(tight.copy(logo = false), topRowFit(72.dp, whole = 110.dp))
-        assertEquals(tight.copy(logo = false), topRowFit(49.dp, whole = 200.dp))
-        assertEquals("the shorter of the two ways to break it", 10, twoLines("MOSS-Image Turbo, 8") { it.length })
-        assertEquals(15, twoLines("AbsoluteReality") { it.length })
+    fun theNamesLettersShrinkUntilItFits() {
+        assertEquals(NameFit(13f, 11.5f), fitName(alone = false) { true })
+        assertEquals("the rest gives way before the first word", NameFit(11f, 7f), fitName(alone = false) { !it.broken && it.first <= 11f && it.rest <= 7f })
+        assertEquals("never as large as the first word", NameFit(10f, 9f), fitName(alone = false) { it.first <= 10f })
+        assertEquals(NameFit(9f, 0f), fitName(alone = true) { it.first <= 9f })
+        assertEquals(NameFit(8.5f, 0f, broken = true), fitName(alone = true) { it.first <= 8.5f })
+        assertEquals(NameFit(5f, 0f, broken = true), fitName(alone = false) { it.broken && it.first <= 5f })
     }
 
-    /** ⭐ The longest names, a long model and his phone's width. */
-    @Test @Config(qualifiers = "ru-w384dp-h832dp-xxhdpi")
-    fun theTopRowInRussian() {
-        rule.setContent {
-            NightmareTheme(darkTheme = true) {
-                androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                    for ((view, model) in listOf(com.abrah.nightmare.MainView.NODES to "Anima Turbo 1.2b", com.abrah.nightmare.MainView.GRAPH to "Illustrious XL 2.0 Lightning Swap", com.abrah.nightmare.MainView.AGENT to "")) {
-                        TopBar(onMenu = {}, onSave = {}, onResults = {}, modelLabel = model, mainView = view, onView = {})
+    private val build = com.abrah.nightmare.ui.AppBuild("1.6.494-ui", "v79")
+    private val released = com.abrah.nightmare.ui.AppBuild("1.6.494", "v79")
+
+    private val names = listOf(
+        "MOSS-Image Turbo, 8 steps", "Illustrious XL 2.0 Lightning Swap", "AbsoluteReality (not installed)",
+        "waiIllustriousSDXL_v160_fp16_pruned_noVAE-lightning8steps.safetensors",
+    )
+
+    @androidx.compose.runtime.Composable
+    private fun Bar(name: String, view: com.abrah.nightmare.MainView, zoom: Boolean = true) =
+        TopBar(onMenu = {}, onSave = {}, onResults = {}, modelLabel = name, mainView = view, onView = {}, onZoom = {}.takeIf { zoom && view == com.abrah.nightmare.MainView.NODES }, build = if (view == com.abrah.nightmare.MainView.NODES) released else build)
+
+    @androidx.compose.runtime.Composable
+    private fun Rows(widths: List<Int>, dark: Boolean = true, font: Float = 1f, shown: List<String> = names) {
+        val d = androidx.compose.ui.platform.LocalDensity.current
+        NightmareTheme(darkTheme = dark) {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, font)) {
+                androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                    for (w in widths) shown.forEachIndexed { i, name ->
+                        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.width(w.dp).background(CanvasColors.background)) {
+                            Bar(name, listOf(com.abrah.nightmare.MainView.NODES, com.abrah.nightmare.MainView.GRAPH)[i % 2])
+                        }
                     }
                 }
             }
         }
-        rule.onRoot().captureRoboImage("src/test/screenshots/top-row-384-ru.png")
     }
+
+    /** ⭐⭐ Every letter of the name stands in the row, at every width and font size. ⚠ Measured on the drawn text: a picture hid 26 cut names (2026-12-30). */
+    private fun assertWholeNames(shown: List<String>, times: Int) {
+        for (name in shown.distinct()) {
+            val bars = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(": $name", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+            assertEquals("$name is not in every row", times, bars.size)
+            for (bar in bars) {
+                val drawn = bar.children.mapNotNull { n ->
+                    val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                    n.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
+                    out.singleOrNull()
+                }
+                val room = with(bar.layoutInfo.density) { 44.dp.roundToPx() }
+                assertTrue("$name is cut: ${drawn.map { it.size }}", drawn.none { it.hasVisualOverflow } && drawn.sumOf { it.size.height } <= room)
+                assertEquals("$name loses letters", name.filter { it != ' ' }, drawn.joinToString("") { it.layoutInput.text.text }.filter { it != ' ' })
+                assertTrue("$name ends in …", drawn.none { d -> (0 until d.lineCount).any { d.isLineEllipsized(it) } })
+                val free = bar.children.minOf { minOf(it.boundsInRoot.left - bar.boundsInRoot.left, bar.boundsInRoot.right - it.boundsInRoot.right) } / bar.layoutInfo.density.density
+                assertTrue("$name stands $free dp from its neighbour", free >= 9.5f)
+                if (drawn.size == 2) assertEquals("$name: its first word on two lines", 1, drawn[0].lineCount)
+            }
+        }
+    }
+
+    private fun wholeAt(font: Float, widths: List<Int> = listOf(320, 360, 384, 412)) {
+        // The catalogue's longest names too, not in the picture.
+        val long = com.abrah.nightmare.ModelCatalog.all.map { it.label }.distinct().sortedByDescending { it.length }.take(6)
+        rule.setContent {
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) { Rows(widths, font = font, shown = names + long) }
+        }
+        assertWholeNames(names + long, widths.size)
+    }
+
+    @Test @Config(qualifiers = "w420dp-h900dp-xxhdpi")
+    fun theModelsNameIsWhole() = wholeAt(1f)
+
+    @Test @Config(qualifiers = "w420dp-h900dp-xxhdpi")
+    fun theModelsNameIsWholeInLargeLetters() = wholeAt(2f)
+
+    @Test @Config(qualifiers = "ru-w420dp-h900dp-xxhdpi")
+    fun theModelsNameIsWholeInRussian() = wholeAt(2f)
+
+    /** ⭐ The two targets share the whole row, 28 and 20dp: a tap just above the button is the name's, one just below it the arrows', which never open the list. */
+    @Test @Config(qualifiers = "w384dp-h832dp-xxhdpi")
+    fun theViewButtonsTwoTargets() {
+        val picked = mutableListOf<com.abrah.nightmare.MainView>()
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                TopBar(onMenu = {}, onSave = {}, onResults = {}, modelLabel = names[0], mainView = com.abrah.nightmare.MainView.NODES, onView = { picked += it }, build = build)
+            }
+        }
+        val arrows = rule.onNodeWithContentDescription("Next view").getBoundsInRoot()
+        assertEquals(20f, (arrows.bottom - arrows.top).value, 0.5f)
+        val x = (arrows.left + arrows.right) / 2
+        fun tap(y: androidx.compose.ui.unit.Dp) {
+            rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(x.toPx(), y.toPx())) }
+            rule.waitForIdle()
+        }
+        tap(arrows.bottom - 1.dp)
+        assertEquals(listOf(com.abrah.nightmare.MainView.GRAPH), picked)
+        rule.onAllNodesWithText("Chat").assertCountEquals(0)
+        tap(arrows.top + 2.dp)
+        assertEquals(2, picked.size)
+        rule.onAllNodesWithText("Chat").assertCountEquals(0)
+        tap(arrows.top - 27.dp)
+        assertEquals(2, picked.size)
+        rule.onAllNodesWithText("Chat").assertCountEquals(1)
+    }
+
+    /** ⭐ The build is said once, is never larger with the font, and can be read on both schemes. */
+    @Test
+    fun theBuildsOwnLines() {
+        assertEquals(listOf("1.6.494", "ui", "v79"), build.lines)
+        assertEquals("v1.6.494-ui, v79", build.spoken)
+        val caps = com.abrah.nightmare.DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750")
+        assertEquals("v79", com.abrah.nightmare.ui.AppBuild.of("1.6.494", caps).chip)
+        assertEquals("MT6989", com.abrah.nightmare.ui.AppBuild.of("1.6.494", caps.copy(soc = "MT6989", qualcomm = false)).chip)
+        // ⚠ One scheme after the other: the canvas's colours are one switch for the whole app.
+        val dark = androidx.compose.runtime.mutableStateOf(true)
+        var seen = 0f
+        var arrows = 0f
+        rule.setContent {
+            NightmareTheme(darkTheme = dark.value) {
+                val letters = com.abrah.nightmare.ui.buildColour(androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant, CanvasColors.background)
+                val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+                androidx.compose.runtime.SideEffect {
+                    seen = com.abrah.nightmare.ui.contrast(letters, CanvasColors.background)
+                    arrows = com.abrah.nightmare.ui.contrast(scheme.onPrimary, arrowsGround(scheme.primary, scheme.onPrimary))
+                }
+                Bar(names[0], com.abrah.nightmare.MainView.GRAPH)
+            }
+        }
+        for (d in listOf(true, false)) {
+            rule.runOnIdle { dark.value = d }
+            rule.waitForIdle()
+            assertTrue("dark $d: $seen", seen >= 4.5f)
+            assertTrue("dark $d: the arrows $arrows", arrows >= 3f)
+        }
+        rule.onAllNodesWithContentDescription("v1.6.494-ui, v79", substring = true).assertCountEquals(1)
+    }
+
+    private fun picture(name: String, widths: List<Int>, dark: Boolean = true, font: Float = 1f) {
+        rule.setContent { Rows(widths, dark, font) }
+        rule.onRoot().captureRoboImage("src/test/screenshots/top-bar-$name.png")
+    }
+
+    @Test @Config(qualifiers = "w420dp-h900dp-xxhdpi")
+    fun theTopBar() = picture("en", listOf(320, 360, 384, 412))
+
+    @Test @Config(qualifiers = "w420dp-h900dp-xxhdpi")
+    fun theTopBarInLargeLetters() = picture("font200", listOf(320, 360, 384, 412), font = 2f)
+
+    @Test @Config(qualifiers = "w420dp-h900dp-xxhdpi")
+    fun theTopBarInLight() = picture("light", listOf(320, 384), dark = false)
+
+    @Test @Config(qualifiers = "ru-w420dp-h900dp-xxhdpi")
+    fun theTopBarInRussian() = picture("ru", listOf(320, 384))
+
+    @Test @Config(qualifiers = "ja-w420dp-h900dp-xxhdpi")
+    fun theTopBarInJapanese() = picture("ja", listOf(320, 384))
+
+    @Test @Config(qualifiers = "w832dp-h384dp-xxhdpi")
+    fun theTopBarSideways() = picture("sideways", listOf(832))
 
     /**
      * ⚠⚠⚠ The mask window with BOTH Tap and Auto segment shown. Reported
