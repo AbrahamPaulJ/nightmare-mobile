@@ -86,7 +86,7 @@ open class SettingsScreenshotTest {
     /** ⭐ Material 3 style takes the wallpaper's colours: the accents above it are dimmed, their name says whose colours these are. */
     @Test fun appearanceMaterial3() = shoot("settings-appearance-material3", 0, accent = Prefs.Accent.TEAL, material3 = true)
     /** ⭐ "Open on" in Russian on a narrow phone: the two names under each other, whole. ⚠ Tall: the third card. */
-    @Config(qualifiers = "ru-w360dp-h1400dp-xxhdpi")
+    @Config(qualifiers = "ru-w360dp-h1600dp-xxhdpi")
     @Test fun appearanceRussianNarrow() = shoot("settings-appearance-ru-w360", 0)
     @Test fun prompts() = shoot("settings-prompts", 1)
     @Test fun models() = shoot("settings-models", 2, downloadFolder = true)

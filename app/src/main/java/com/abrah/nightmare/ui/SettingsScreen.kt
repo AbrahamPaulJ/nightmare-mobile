@@ -394,7 +394,7 @@ fun SettingsScreen(
                             val at = window[0]?.takeIf { it.isAttached }?.localPositionOf(c, androidx.compose.ui.geometry.Offset.Zero) ?: return@onGloballyPositioned
                             row = at.y.roundToInt() + pageScroll.value to c.size.height
                         },
-                        MaterialTheme.typography.bodyLarge,
+                        main = true,
                     ) { onAdjustZoom((row?.first ?: 0) - pageScroll.value) }
                     androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     com.abrah.nightmare.canvas.BoolKnobRow(
@@ -1071,14 +1071,14 @@ private fun RunSoundRow(label: String, key: String) {
     }
 }
 
-/** ⭐ A setting that is chosen somewhere else: its name over what is chosen now, and the button that goes there. */
+/** ⭐ A setting that is chosen somewhere else: its name over what is chosen now, and the button that goes there. [main]: a row of its own among switches, its name as theirs ([SwitchRow]). */
 @Composable
 private fun ChooseRow(
     label: String, now: String, button: String, modifier: Modifier = Modifier,
-    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelLarge, onClick: () -> Unit,
+    main: Boolean = false, onClick: () -> Unit,
 ) = Row(modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f).padding(end = 8.dp)) {
-        Text(label, style = style)
+        if (main) NameWithInfo(label, null) else Text(label, style = MaterialTheme.typography.labelLarge)
         Text(now, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     StudioTextButton(onClick = onClick) { Text(button) }
