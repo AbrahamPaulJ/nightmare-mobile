@@ -121,7 +121,7 @@ The palette card is **Image** with a chip per family: **SD 1.5**, **SD 1.5 Swap*
 **SDXL Swap**, **Anima**, **FLUX.2**, **Z-Image**, **Qwen Image**, **Krea 2**, **Anima DiT**, **MOSS-Image**, **Ideogram 4**, **FLUX.3**, **FLUX.1**, **Fibo 2.0**, **MiniMax H3 Image**. The family decides which settings appear.
 
 **Scheduler** (with its Schedule), **Seed** and **CFG** sit under **Scheduler, seed and CFG**, closed until you
-open it; closed, it shows what they are set to (`Euler A · seed random · CFG 1.5`). The seed's padlock above Run
+open it; closed, it shows what they are set to (`Euler A · seed random · CFG 1.5`). The seed's padlock beside Run
 still locks the seed without opening it.
 
 Hires fix (or Enlarge ×2), Match colours, Fix faces, Fix hands and Fix strength sit under **More options** at the end of

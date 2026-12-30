@@ -53,7 +53,7 @@ to zoom, and use the buttons to save it to the gallery, share it, or keep it in 
 
 ## 5. Make another
 
-Every Run makes a **new** picture, because the seed is random (the chip above Run says
+Every Run makes a **new** picture, because the seed is random (the chip beside Run says
 `seed: random`). If you like one and want to keep working on *that* picture, changing the
 prompt a little, for example, tap the **padlock** on that chip. The seed of the last picture is
 locked and every Run starts from it until you unlock it.
