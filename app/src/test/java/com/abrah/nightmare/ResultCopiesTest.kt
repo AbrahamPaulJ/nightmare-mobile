@@ -229,6 +229,11 @@ class ResultCopiesTest {
         assertEquals("424242" to false, lock("424242").let { it.value to it.locked })
         assertEquals("5" to true, lock("5").let { it.value to it.locked })
         assertEquals("5" to true, lock(null).let { it.value to it.locked })
+        // ⭐ …and one a Run here made: 5 typed after it is not the 123 it shows.
+        fun after(line: String) = com.abrah.nightmare.canvas.seedLock(g, out, { line }, null)!!.let { it.value to it.locked }
+        assertEquals("123" to false, after("seed 123  1132 ms"))
+        assertEquals("5" to true, after("seed 5  1132 ms"))
+        assertEquals("a Run with it typed rolls nothing", "5" to true, after("1132 ms"))
     }
 
     /** ⚠ The model selected when a picture was imported, or enlarged by an older version, never drew it. */
@@ -318,7 +323,54 @@ class ResultCopiesTest {
         val fixed = vm.resultTags(store.keep(bitmap(), "img_fixed", little, NODE_TYPES, "3", "The model", "a red fox"))
         assertTrue("a red fox" in fixed.prompt && "a red fox" in fixed.text)
         assertEquals(setOf("The model"), fixed.models)
+        val photo = store.keep(bitmap(), "img_photo", little, NODE_TYPES, null, "The model", "text left on the canvas")
+        assertEquals("a photo no model drew", emptySet<String>(), vm.resultTags(photo).models)
         assertEquals(setOf("otherMix"), vm.resultTags(store.keep(bitmap(), null, flow(), NODE_TYPES, "9", "otherMix", "a cat")).models)
         assertEquals("one that named none", emptySet<String>(), vm.resultTags(store.keep(bitmap(), null, flow(), NODE_TYPES, "9", null, "a cat")).models)
+    }
+
+    /** ⚠ The copy of an enlarged picture is still that Output's: enlarged again, the other Output got the scale. */
+    @Test
+    fun ofTwoOutputsTheSameOneIsEnlargedTwice() {
+        val w = defaultWorkflow()
+        val a = w.graph.nodes.first { it.type == MediaOutputNode.name }
+        val two = w.copy(graph = Graph(w.graph.nodes + a.copy(id = "other", params = a.params + (MediaOutputNode.UPSCALE to "true") + (MediaOutputNode.SCALE to "2x"))))
+        val once = enlarged(store.keep(bitmap(), "img_first", two, NODE_TYPES, "5", "m", "a cat", batchId = "b", batchLabel = a.id))
+        assertEquals("an item of its own", a.id to null, once.batchLabel to once.batchId)
+        val g = store.flow(enlarged(once).id)!!.workflow.graph
+        assertEquals("4x", g.byId.getValue(a.id).params[MediaOutputNode.SCALE])
+        assertEquals("2x", g.byId.getValue("other").params[MediaOutputNode.SCALE])
+        // ⚠ A sweep's label is no Output.
+        assertEquals("", enlarged(store.keep(bitmap(), "img_sweep", flow(), NODE_TYPES, "5", "m", "a cat", batchId = "b2", batchLabel = "seed 5")).batchLabel)
+    }
+
+    /** ⭐ A Cancel that left one picture of two Outputs says which one it was, too. */
+    @Test
+    fun oneOfTwoOutputsIsKeptUnderItsName() {
+        val w = defaultWorkflow()
+        val a = w.graph.nodes.first { it.type == MediaOutputNode.name }
+        val on = a.copy(params = a.params + (MediaOutputNode.AUTOSAVE to "true"))
+        val two = w.copy(graph = Graph(w.graph.nodes.map { if (it.id == a.id) on else it } + on.copy(id = "other")))
+        vm.updateCanvas(vm.canvas.copy(workflow = two))
+        val image = vm.ops.images.put(bitmap())
+        vm.keepLanded(mapOf(a.id to Value.Image(image, 32, 16)), two)
+        assertEquals(a.id to null, keptAs(image).let { it.batchLabel to it.batchId })
+    }
+
+    /** ⚠ An item imported before 1.6.494 has no mark: a look on it was kept under the model selected at the import. */
+    @Test
+    fun aLookOnAnOlderImportNamesItsOwnModel() {
+        val out = defaultWorkflow().graph.nodes.first { it.type == MediaOutputNode.name }.id
+        val w = defaultWorkflow().let { it.copy(graph = it.graph.withParams(out, mapOf(MediaOutputNode.AUTOSAVE to "true"))) }
+        // ⚠ Not of one colour: the look must change something.
+        val dull = bitmap().also { b -> for (x in 0 until 32) for (y in 0 until 16) b.setPixel(x, y, android.graphics.Color.rgb(90 + x, 80 + y, 100)) }
+        val old = store.keep(dull, null, w, NODE_TYPES, "9", "otherMix", "a cat")
+        vm.openResultFlow(old.id)
+        until { vm.canvas.previews[out] != null }
+        vm.updateCanvas(vm.canvas.setParam(out, MediaOutputNode.AUTO_COLOR, "true"))
+        until { vm.kept.any { it.id != old.id } }
+        val look = vm.kept.first { it.id != old.id }
+        assertEquals("otherMix", com.abrah.nightmare.canvas.ResultNotes.madeWith(look))
+        assertEquals("otherMix", info(look)[model])
     }
 }

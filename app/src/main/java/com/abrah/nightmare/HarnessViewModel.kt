@@ -3152,7 +3152,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val whole = if (r == null || own == null) null else enlargedFlow(own, r, named, scale, creativity.takeIf { spec.diffusion }, took["upscale"], nodeTypes)
         // ⭐ The time it took goes with it: a picture not on the canvas has no run there to borrow one from.
         // ⭐ With the prompt, seed, model and flow of the picture it was made from; [upscaleFlow] alone only where that flow cannot say it.
-        val why = if (whole != null) keepResult(img.id, flow = whole.first, times = whole.second, original = r).written()
+        // ⭐ Under the Output's name as before, or the next Upscale of a flow with two took the last one ([enlargedFlow]).
+        val why = if (whole != null) keepResult(
+            img.id, flow = whole.first, times = whole.second, original = r, batchLabel = r?.batchLabel?.takeIf { it in whole.first.graph.byId }.orEmpty(),
+        ).written()
             else withOwnCopy(file) { keepResult(img.id, flow = upscaleFlow(it, spec, scale, creativity), times = took, original = r).written() }
         return why?.let { UpscaleFail("the enlarged picture was not kept. $it", null) }
     }
@@ -10496,7 +10499,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val times = given ?: run(look)
         // ⚠ [source]'s own, never read from the canvas: a node of the same name there ran something else.
         val ranOn = if (source != null) com.abrah.nightmare.canvas.ResultNotes.ranOnOf(source)
-            else if (made != null) (known?.ranOn ?: opened?.ranOn).orEmpty() else if (!current) emptyMap() else nodeRanOn.toMap()
+            else if (made != null) (known?.let { com.abrah.nightmare.canvas.ResultNotes.ranOnOf(it) } ?: opened?.ranOn).orEmpty() else if (!current) emptyMap() else nodeRanOn.toMap()
         return ToKeep(
             bmp, imageId, kept, nodeTypes,
             // ⚠ A picture opened from Results has no run to ask: its own item knows.
@@ -11090,7 +11093,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ ...and an item whose flow does not say it: one edited from Results (no sampler), one another program made.
             val edited = r.prompt?.takeIf { samplers.isEmpty() && g.nodes.none { it.type == com.abrah.nightmare.music.MusicNode.name } }
             val models = com.abrah.nightmare.canvas.ResultNotes.madeWith(r)?.let { setOf(it).filter { m -> m.isNotEmpty() }.toSet() }
-                ?: if (edited != null) setOfNotNull(r.model) else samplers.mapNotNull { modelOf(it, types) }.toSet()
+                // ⚠ Only with a seed, as [modelBehind]: a photo that was only enlarged has the model that was selected.
+                ?: if (edited != null) setOfNotNull(r.model.takeIf { r.seed != null }) else samplers.mapNotNull { modelOf(it, types) }.toSet()
             // ⭐ A filter on CFG or a sampler must not find a picture that was made without one.
             val runner = { n: Node -> HexMossKnobs.marked(r.ranOn, n.id) }
             val params = samplers.map { HexMossKnobs.told(applyDefaults(types[it.type]?.widgets.orEmpty(), it), runner(it)) }
@@ -13866,11 +13870,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // the cache and would otherwise keep a second copy every press.
             .filter { (_, id) -> kept.none { it.imageId == id } }
         val batchId = if (outs.size > 1) "b" + System.currentTimeMillis() else null
+        // ⭐ Which Output of several, also when a Cancel left one picture only ([enlargedFlow]).
+        val several = ran.graph.nodes.count { it.type == MediaOutputNode.name } > 1
         outs.forEach { (node, id) ->
             keepResult(
                 id, ran,
                 batchId = batchId,
-                batchLabel = if (batchId != null) node else "",
+                batchLabel = if (several) node else "",
                 auto = true,
                 from = node,
                 whole = whole,
