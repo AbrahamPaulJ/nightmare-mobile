@@ -133,8 +133,8 @@ class PageWindowsTest {
             .copy(previews = mapOf("output" to ("p" to 1f)), rendered = mapOf("output" to "p"))
     }
 
-    private fun show() {
-        rule.setContent {
+    private fun show(set: (@androidx.compose.runtime.Composable () -> Unit) -> Unit = { rule.setContent(it) }) {
+        set {
             val now = com.abrah.nightmare.ui.shortWindow()
             androidx.compose.runtime.SideEffect { short = now }
             NightmareTheme(darkTheme = true) {
@@ -313,6 +313,23 @@ class PageWindowsTest {
             keyboard(0)
         }
         assertEquals(wrong.joinToString("\n"), 0, wrong.size)
+    }
+
+    /** ⭐ …and a screen drawn anew (another text size, dark mode) has the window again, with what was typed: its knob hands it over a step later. */
+    @Test
+    fun aWindowOutlivesANewScreen() {
+        val tester = androidx.compose.ui.test.junit4.StateRestorationTester(rule)
+        zoom = DefaultZoom.TWO60
+        show(tester::setContent)
+        icon(R.string.enhance_action)()
+        word(R.string.prompts_others)()
+        word(R.string.prompts_new)()
+        fields[0].performTextInput("Hat")
+        val open = dialogs()
+        tester.emulateSavedInstanceStateRestore()
+        rule.waitForIdle()
+        assertEquals(open, dialogs())
+        rule.onNode(hasText("Hat") and hasSetTextAction() and inWindow).assertExists()
     }
 
     private companion object {

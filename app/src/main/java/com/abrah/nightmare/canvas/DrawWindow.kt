@@ -319,7 +319,7 @@ internal fun DrawWindow(
             // untransformed and [toLayer] inverts the view by hand — [MaskEditor]'s `toImage`, the
             // same arithmetic: `graphicsLayer` scales about the centre, then translates by [pan].
             Box(
-                Modifier.size(w, h).clip(RoundedCornerShape(8.dp))
+                Modifier.size(w, h).testTag("draw-picture").clip(RoundedCornerShape(8.dp))
                     // ⚠ NOT keyed on zoom/pan: this block writes them, and a key change restarts it
                     // mid-pinch (the mask window's lesson).
                     .pointerInput(size) {

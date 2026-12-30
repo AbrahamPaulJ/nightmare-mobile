@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -313,6 +314,7 @@ fun MaskEditor(
             // stores y = 0.167 rather than 0, and the mask sent to the model
             // does not match what was painted.
             .aspectRatio(aspect)
+            .testTag("mask-picture")
             .clip(RoundedCornerShape(8.dp))
             // ⚠⚠ ONE handler for every touch, and the FINGER COUNT decides:
             //   1 finger  -> paint, and the scrolling sheet never sees it

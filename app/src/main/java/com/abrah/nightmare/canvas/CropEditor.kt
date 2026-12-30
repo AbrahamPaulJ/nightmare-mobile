@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -296,6 +297,7 @@ fun CropEditor(
         Box(
             Modifier
                 .size(frameW, frameH)
+                .testTag("crop-picture")
                 .clip(RoundedCornerShape(10.dp))
         ) {
         // ⚠⚠ The view is measured in LAYOUT and the stored rect followed in an effect, never in the draw
