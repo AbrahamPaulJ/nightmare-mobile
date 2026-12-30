@@ -158,7 +158,7 @@
     <string name="lora_experimental">이 모델에 LoRA를 쓰면 렌더가 눈에 띄게 느려질 수 있습니다.</string>
     <string name="loras_body">스타일이나 인물을 작은 어댑터 파일로, 체크포인트 위에 적용합니다. ⋮로 폴더에 넣고, 샘플러 노드의 LoRA 손잡이에서 고르세요.</string>
     <string name="embeddings_title">임베딩</string>
-    <string name="embeddings_body">학습된 개념을 체크포인트가 아닌 파일로: Civitai 같은 곳에서 받은 .safetensors. 프롬프트에 이름을 적으면 사용됩니다.</string>
+    <string name="embeddings_body">학습된 개념을 체크포인트가 아닌 파일로: Civitai 같은 곳에서 받은 .safetensors. 프롬프트에 이름을 쉼표 사이에 적으세요. SD 1.5와 SDXL 전용.</string>
     <string name="download_source">다운로드 소스</string>
     <string name="download_source_note">모델 파일을 받아 오는 곳. Hugging Face가 느리거나 차단된 곳이라면 바꾸세요. 모든 체크포인트, 업스케일러, 세그멘터, 비디오 모델에 적용됩니다.</string>
     <string name="source_huggingface">Hugging Face</string>

@@ -168,6 +168,7 @@ conversion takes about an hour on the phone.
 An **embedding** (textual inversion) is a tiny file holding one trained concept. Often a
 style, or a "negative" such as a quality fix.
 
-**Settings → Prompts → Embeddings → Import**, pick the `.safetensors`, and then **name it in
-a prompt** (or the negative prompt) to use it. If a different embedding of that name is already there, the new
+**Settings → Prompts → Embeddings → Import**, pick the `.safetensors`, and then **write its
+name between commas** in the prompt or the negative prompt. SD 1.5 and SDXL only. Brackets and commas in
+the file's name become `_`. If a different embedding of that name is already there, the new
 one is saved as `name_2`: use that name in the prompt.

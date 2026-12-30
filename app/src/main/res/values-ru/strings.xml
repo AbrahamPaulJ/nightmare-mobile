@@ -159,7 +159,7 @@
     <string name="cd_auto_subject">Маска на объект</string>
     <string name="cd_mask_picture">Маска из картинки: белое перерисовывается, чёрное остаётся</string>
     <string name="cd_redo_stroke">Повторить</string>
-    <string name="embeddings_body">Обученное понятие в виде файла, а не чекпойнта: .safetensors с Civitai или похожего сайта. Назовите его в промпте, чтобы использовать.</string>
+    <string name="embeddings_body">Обученное понятие в виде файла, а не чекпойнта: .safetensors с Civitai или похожего сайта. Напишите его имя в промпте между запятыми. Только SD 1.5 и SDXL.</string>
     <string name="embeddings_title">Эмбеддинги</string>
     <string name="import_upscaler_body">Сконвертированный файл весов апскейлера (.bin). Проверки архитектуры нет: он либо загрузится, либо нет.</string>
     <string name="import_upscaler_title">Импорт апскейлера</string>

@@ -7395,7 +7395,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // DISPLAY_NAME is untrusted text, and the same zip-slip shape
                 // `PluginInstaller` guards against (a name carrying `../`)
                 // would write outside [dir] if used as-is.
-                val safeName = java.io.File(displayName).name
+                val safeName = LoraImport.embeddingName(displayName)
                     .ifBlank { "embedding_${System.currentTimeMillis()}.safetensors" }
                 // ⚠⚠ The LoRA rule (the owner's answer, 2026-12-24: keep both,
                 // add _2): the very same file is not copied again, and a

@@ -227,6 +227,9 @@ internal object LoraImport {
     fun destName(displayName: String, stamp: Long): String =
         File(displayName).name.replace(',', '_').ifBlank { "lora_$stamp.safetensors" }
 
+    /** ⭐ Pure: the bare file name an embedding is kept under. ⚠ The engine cuts a prompt at commas and brackets, so a name holding one could not be written in it. */
+    fun embeddingName(shown: String): String = java.io.File(shown).name.replace(Regex("""[,()\[\]]"""), "_")
+
     /**
      * ⭐⭐ The name a pick lands under when [name] is taken in the folder by ANOTHER file ([taken] true): the next free
      * of `x_2.safetensors`, `x_3.safetensors`, ..., the `_2` numbering an import already gives a model whose name is

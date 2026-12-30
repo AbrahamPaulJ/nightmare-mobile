@@ -174,7 +174,7 @@
     <string name="lora_experimental">A LoRA on this model can make a render noticeably slower.</string>
     <string name="loras_body">A style or character as a small adapter file, applied on top of a checkpoint. Put them in folders with the ⋮. Pick one on a sampler node’s LoRAs knob.</string>
     <string name="embeddings_title">Embeddings</string>
-    <string name="embeddings_body">A trained concept as a file, not a checkpoint: a .safetensors from Civitai or similar. Name it in a prompt to use it.</string>
+    <string name="embeddings_body">A trained concept as a file, not a checkpoint: a .safetensors from Civitai or similar. Write its name between commas. SD 1.5 and SDXL only.</string>
     <!-- Download source (mirror). Added 2026-09-20: huggingface.co is
          unreachable from mainland China, as upstream local-dream long knew. -->
     <string name="download_source">Download source</string>

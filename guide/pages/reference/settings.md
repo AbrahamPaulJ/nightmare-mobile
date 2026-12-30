@@ -72,7 +72,7 @@ leaves the phone.
 
 ### Embeddings
 
-Import textual-inversion files and use them by name in a prompt. [Embeddings](../models/loras.md#embeddings)
+Import textual-inversion files and write their names between commas in a prompt. SD 1.5 and SDXL only. [Embeddings](../models/loras.md#embeddings)
 
 ## Models
 
