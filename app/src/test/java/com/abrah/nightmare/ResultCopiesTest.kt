@@ -219,4 +219,15 @@ class ResultCopiesTest {
         val src = File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText()
         assertEquals("both pass it on", 2, Regex("original = r[,)]").findAll(src.substringAfter("fun faceEditResult(").substringBefore("var upscaleNodePick")).count())
     }
+
+    /** ⚠ The seed shown is the picture's: with another one typed the padlock beside it is open. */
+    @Test
+    fun aPadlockIsClosedOnlyOnTheSeedShown() {
+        val g = flow("seed" to "5").graph
+        val out = g.nodes.first { it.type == MediaOutputNode.name }.id
+        fun lock(opened: String?) = com.abrah.nightmare.canvas.seedLock(g, out, { null }, opened)!!
+        assertEquals("424242" to false, lock("424242").let { it.value to it.locked })
+        assertEquals("5" to true, lock("5").let { it.value to it.locked })
+        assertEquals("5" to true, lock(null).let { it.value to it.locked })
+    }
 }
