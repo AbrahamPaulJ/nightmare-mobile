@@ -2,6 +2,7 @@ package com.abrah.nightmare.canvas
 
 import com.abrah.nightmare.Graph
 import com.abrah.nightmare.NodeType
+import com.abrah.nightmare.unwiredCopy
 
 /** Which of a picked wire's controls a tap landed on. */
 private enum class WireButton { DELETE, CONFIRM, CANCEL }
@@ -806,13 +807,10 @@ data class CanvasState(
             val node = graph.byId[id] ?: continue
             val newId = graph.freeId(id)
             graph = graph.copy(
-                nodes = graph.nodes + node.copy(
-                    id = newId,
-                    // ⚠ The params come with it — a clone of a configured
-                    // sampler that lost its checkpoint would be a new node with
-                    // extra steps.
-                    inputs = emptyMap(),
-                ),
+                // ⚠ The params come with it — a clone of a configured
+                // sampler that lost its checkpoint would be a new node with
+                // extra steps. ⚠ …but not its crop and mask: they lie on a picture the copy does not read.
+                nodes = graph.nodes + node.unwiredCopy(newId),
             )
             positions = positions + (newId to (positions[id]?.let { Pt(it.x + CLONE_OFFSET, it.y + CLONE_OFFSET) }
                 ?: Pt(0f, 0f)))

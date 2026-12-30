@@ -937,11 +937,6 @@ data class Graph(val nodes: List<Node>) {
         if (drop.isEmpty()) n else n.copy(params = n.params - drop.toSet())
     })
 
-    /** ⭐ The crop a side picture wired into [port] carries on its node: the ControlNet four, or a reference's. */
-    private fun sideCropParams(port: String): List<String> =
-        if (port == SdSampler.CONTROL) listOf(SdSampler.CTL_X, SdSampler.CTL_Y, SdSampler.CTL_W, SdSampler.CTL_H)
-        else SnapRef.cropParams(port)
-
     /**
      * ⭐⭐ The ONE place a framing and a painting are forgotten — for every node
      * [which] selects that holds one.
@@ -951,22 +946,8 @@ data class Graph(val nodes: List<Node>) {
      * inpaint rewired from a photo to a generate node kept the mask painted on the
      * photo — it looked inherited from the new source (reported 2026-09-17).
      */
-    private fun forgettingPictureWork(which: (String) -> Boolean): Graph {
-        val framing = setOf("x", "y", "w", "h", CropNode.LOCKED, FITTED_TO)
-        return copy(nodes = nodes.map { n ->
-            if (!which(n.id)) n else {
-                var drop = emptySet<String>()
-                if (n.type in FRAMES_PICTURE_TYPES) drop = drop + framing
-                // ⚠ …and the placed OBJECTS: they sat on the old picture
-                // (reported 2026-09-23 — a new photo kept the old objects).
-                // ⚠ Review canvas-and-mask-1: the mask PICTURE too (GitHub #179): it was picked for the old photo, and Run
-                // stretched it over the new one with nothing on the Mask tile to say so (the owner's call, 2026-12-24).
-                if (n.type in PAINTS_PICTURE_TYPES) drop = drop + MaskNode.OPS + MaskNode.PAINTED_ON + AddObjects.PARAM + AddObjects.ORIGINAL +
-                    SdSampler.MASK_IMAGE
-                if (drop.isEmpty()) n else n.copy(params = n.params - drop)
-            }
-        })
-    }
+    private fun forgettingPictureWork(which: (String) -> Boolean): Graph =
+        copy(nodes = nodes.map { n -> if (which(n.id)) n.withoutPictureWork() else n })
 
     /**
      * Remove a node, and every wire that pointed at it.
@@ -1198,3 +1179,31 @@ fun topoSort(graph: Graph): Order {
     }
     return Order.Ok(out)
 }
+
+/** ⭐ The framing and the painting made on THIS node's picture, gone ([Graph.forgettingPictureWork] says when). */
+private fun Node.withoutPictureWork(): Node {
+    var drop = emptySet<String>()
+    if (type in FRAMES_PICTURE_TYPES) drop = drop + setOf("x", "y", "w", "h", CropNode.LOCKED, FITTED_TO)
+    // ⚠ …and the placed OBJECTS: they sat on the old picture
+    // (reported 2026-09-23 — a new photo kept the old objects).
+    // ⚠ Review canvas-and-mask-1: the mask PICTURE too (GitHub #179): it was picked for the old photo, and Run
+    // stretched it over the new one with nothing on the Mask tile to say so (the owner's call, 2026-12-24).
+    if (type in PAINTS_PICTURE_TYPES) drop = drop + MaskNode.OPS + MaskNode.PAINTED_ON + AddObjects.PARAM + AddObjects.ORIGINAL +
+        SdSampler.MASK_IMAGE
+    return if (params.keys.none { it in drop }) this else copy(params = params - drop)
+}
+
+/**
+ * ⭐ This node's copy, wired to nothing: its settings, and nothing that belongs to the pictures it read, the ControlNet's and the
+ * references' crops included. ⚠ The first wire into an empty port forgets nothing ([Graph.connected]), so the copy of a painted Inpaint
+ * repainted the first photo's place on whatever photo was wired next (walk 2026-12-30).
+ */
+internal fun Node.unwiredCopy(id: String): Node = withoutPictureWork().let { n ->
+    val crops = (SnapRef.PORTS + SdSampler.CONTROL).flatMap(::sideCropParams)
+    n.copy(id = id, inputs = emptyMap(), params = n.params - crops.toSet())
+}
+
+/** ⭐ The crop a side picture wired into [port] carries on its node: the ControlNet four, or a reference's. */
+private fun sideCropParams(port: String): List<String> =
+    if (port == SdSampler.CONTROL) listOf(SdSampler.CTL_X, SdSampler.CTL_Y, SdSampler.CTL_W, SdSampler.CTL_H)
+    else SnapRef.cropParams(port)
