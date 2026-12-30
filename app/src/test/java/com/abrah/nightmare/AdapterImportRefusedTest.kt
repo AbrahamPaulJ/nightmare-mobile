@@ -2,6 +2,7 @@ package com.abrah.nightmare
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.pm.ProviderInfo
 import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Looper
@@ -60,7 +61,7 @@ class AdapterImportRefusedTest {
     /** A picker document named [name] holding [bytes], whose provider says its SIZE is [size] (null: no SIZE column). */
     private fun pick(authority: String, name: String, bytes: ByteArray, size: Long?): Uri {
         picked.writeBytes(bytes)
-        ShadowContentResolver.registerProviderInternal(authority, object : ContentProvider() {
+        val provider = object : ContentProvider() {
             override fun onCreate() = true
             override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) =
                 if (size == null) MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME)).apply { addRow(arrayOf(name)) }
@@ -70,7 +71,10 @@ class AdapterImportRefusedTest {
             override fun insert(u: Uri, v: ContentValues?): Uri? = null
             override fun delete(u: Uri, s: String?, a: Array<String>?) = 0
             override fun update(u: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
-        })
+        }
+        // ⚠ Attached under its authority, as Android does: without it the import cannot open the document's descriptor, and takes every pick for another file.
+        provider.attachInfo(app, ProviderInfo().also { it.authority = authority; it.exported = true })
+        ShadowContentResolver.registerProviderInternal(authority, provider)
         val uri = Uri.parse("content://$authority/1")
         shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { picked.inputStream() }
         return uri
@@ -125,15 +129,29 @@ class AdapterImportRefusedTest {
     /** ⭐ A LoRA import said nothing on any screen when it worked, and left a red line on Models when it did not. */
     @Test
     fun aGoodLoraAndTheSameOneAgainAreSaid() {
+        // ⚠ From the phone's own Downloads: only there can a pick be the file the app already has (LoraImport.LOCAL_PROVIDERS).
         val name = "style.safetensors"
         val lora = safetensors("""{"lora_unet_x.lora_down.weight":{}}""")
-        val uri = pick("picked-good", name, lora, lora.size.toLong())
+        val uri = pick(LoraImport.DOWNLOADS, name, lora, lora.size.toLong())
         vm.importLora(uri)
         assertEquals(app.getString(R.string.adapter_imported, name), awaitError())
         assertTrue(File(BackendProcess.lorasDir(app), name).isFile)
         ShadowToast.reset()
         vm.importLora(uri)
         assertEquals(app.getString(R.string.adapter_already, name), awaitError())
+        assertFalse(File(BackendProcess.lorasDir(app), "style_2.safetensors").exists())
+    }
+
+    /** From anywhere else (a cloud drive) the same pick lands beside the first, and its new name is said. */
+    @Test
+    fun theSameLoraFromACloudDriveIsSaidUnderItsNewName() {
+        val lora = safetensors("""{"lora_unet_x.lora_down.weight":{}}""")
+        val uri = pick("picked-cloud", "style.safetensors", lora, lora.size.toLong())
+        vm.importLora(uri)
+        assertEquals(app.getString(R.string.adapter_imported, "style.safetensors"), awaitError())
+        ShadowToast.reset()
+        vm.importLora(uri)
+        assertEquals(app.getString(R.string.adapter_imported, "style_2.safetensors"), awaitError())
     }
 
     /** ⭐ The engine cuts a prompt at commas and brackets: "mystyle (1)" could not be written in one. */
