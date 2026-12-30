@@ -4049,33 +4049,46 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * ⭐ Yes to "Use X for this flow?" ([MissingModel.Checkpoint.here]): every sampler naming the missing model gets it, and the flow runs.
-     * ⚠ The flow's own settings stay, but for what X cannot do (its sizes, its samplers) and for the steps and CFG that were the missing
-     * model's own: a flow of MOSS at 8 steps would ask 8 of a model made for 4.
+     * ⭐ The popup's yes, for a model that is here and for one it downloads: every sampler naming the missing model gets [m]'s offer.
+     * ⚠ The flow's own settings stay, but for what the offer cannot do (its sizes, its samplers) and for the numbers that were the
+     * missing model's own: a flow of MOSS at 8 steps would ask 8 of a model made for 4.
      */
-    fun useModelHere() {
-        val m = (missingModel as? MissingModel.Checkpoint)?.takeIf { it.here } ?: return
+    private fun flowOnto(m: MissingModel.Checkpoint) {
+        val to = m.offer
         val was = ModelCatalog.byId(m.wanted)
         editCanvas { s ->
             s.workflow.graph.nodes.fold(s) { acc, n ->
                 val t = nodeTypes[n.type] as? SdSampler ?: return@fold acc
                 val p = com.abrah.nightmare.applyDefaults(t.widgets, n)
-                if (p["model"].orEmpty() != m.wanted || t.family != m.offer.family) return@fold acc
-                if (!SdSampler.takes(t.inpaint, m.offer, DeviceProbe.caps())) return@fold acc
-                val now = linkedMapOf("model" to m.offer.id)
+                if (n.params["model"].orEmpty() != m.wanted && p["model"].orEmpty() != m.wanted) return@fold acc
+                if (t.family != to.family || !SdSampler.takes(t.inpaint, to, DeviceProbe.caps())) return@fold acc
+                val now = linkedMapOf("model" to to.id)
+                if (was != null && p["steps"] == was.steps.toString() && p["cfg"]?.toDoubleOrNull() == was.cfg) {
+                    now["steps"] = to.steps.toString()
+                    now["cfg"] = to.cfg.toString()
+                    if (p["scheduler"] == was.scheduler) now["scheduler"] = to.scheduler
+                }
+                if ((now["scheduler"] ?: p["scheduler"]) !in ModelCatalog.schedulersFor(to.family)) now["scheduler"] = to.scheduler
+                // ⭐ A Fill model fills the hole whole, as everywhere else ([ModelSpec.fill]).
+                if (to.fill && t.inpaint) now["denoise"] = "1.0"
                 val w = p["width"]?.toIntOrNull()
                 val h = p["height"]?.toIntOrNull()
-                if (w != null && h != null) ModelCatalog.keptSize(m.offer, w, h).let {
-                    if (it.width != w || it.height != h) { now["width"] = it.width.toString(); now["height"] = it.height.toString() }
-                }
-                if (p["scheduler"] !in ModelCatalog.schedulersFor(m.offer.family)) now["scheduler"] = m.offer.scheduler
-                if (was != null && p["steps"] == was.steps.toString() && p["cfg"]?.toDoubleOrNull() == was.cfg) {
-                    now["steps"] = m.offer.steps.toString()
-                    now["cfg"] = m.offer.cfg.toString()
+                if (w != null && h != null) {
+                    var size = ModelCatalog.keptSize(to, w, h)
+                    // ⚠ …and an edit's own limit on this chip, or Run refuses it.
+                    ModelCatalog.editMaxPixels(n.copy(params = p + now))?.takeIf { size.width.toLong() * size.height > it }
+                        ?.let { size = ModelCatalog.ditFit(size.width.toFloat() / size.height, size, it) }
+                    if (size.width != w || size.height != h) { now["width"] = size.width.toString(); now["height"] = size.height.toString() }
                 }
                 acc.setParams(n.id, now)
             }
         }
+    }
+
+    /** ⭐ Yes to "Use X for this flow?" ([MissingModel.Checkpoint.here]): the flow gets X ([flowOnto]) and runs. */
+    fun useModelHere() {
+        val m = (missingModel as? MissingModel.Checkpoint)?.takeIf { it.here } ?: return
+        flowOnto(m)
         missingModel = null
         runCanvasOrBatch()
     }
@@ -4161,7 +4174,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 return false
             }
             val offer = spec?.takeIf { hasOwnDownload(it, caps) }
-                ?: ModelCatalog.all.firstOrNull { it.family == t.family && !it.isCustom && it.buildFor(caps) != null }
+                // ⚠ One this sampler can run on: Qwen Image Turbo on an 8s chip takes no picture, and offered for a mask it went round for ever.
+                ?: ModelCatalog.all.firstOrNull { it.family == t.family && !it.isCustom && it.buildFor(caps) != null && !it.matte && SdSampler.takes(t.inpaint, it, caps) }
             // ⚠ Nothing of its family runs here and it is not on the phone: it went on, and the launch failed with "no model at …"
             // and a developer's advice (2026-12-26).
             if (offer == null) {
@@ -4349,14 +4363,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         when (val m = missingModel ?: return) {
             is MissingModel.Checkpoint -> {
-                if (m.substitute) {
-                    editCanvas { s ->
-                        s.workflow.graph.nodes
-                            .filter { it.params["model"] == m.wanted || (m.wanted.isBlank() && nodeTypes[it.type] is SdSampler) }
-                            .filter { (nodeTypes[it.type] as? SdSampler)?.family == m.offer.family }
-                            .fold(s) { acc, n -> acc.setParam(n.id, "model", m.offer.id) }
-                    }
-                }
+                if (m.substitute) flowOnto(m)
                 if (other == null || m.offer.id !in downloadQueue) installModel(m.offer)
                 if (other != null && m.offer.id in downloadQueue) {
                     toast(text(R.string.download_starts_after, m.offer.label, downloadLabel(other)))

@@ -1464,7 +1464,7 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                         done -> stringResource(R.string.model_downloaded_run)
                         here != null -> stringResource(R.string.model_use_here_body, here.wantedLabel, displayLabel)
                         m is HarnessViewModel.MissingModel.Checkpoint && m.substitute && m.wanted.isNotBlank() ->
-                            stringResource(R.string.model_substitute_body, m.wanted, displayLabel, size)
+                            stringResource(R.string.model_substitute_body, m.wantedLabel, displayLabel, size)
                         // ⭐ The language pair by its NAME, not the enum's code,
                         // and a promise that the tap needs no repeating.
                         m is HarnessViewModel.MissingModel.Translate ->
