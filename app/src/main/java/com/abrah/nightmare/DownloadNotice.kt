@@ -105,7 +105,25 @@ object DownloadNotice {
      */
     fun done(ctx: Context, label: String, ok: Boolean, detail: String? = null) {
         val nm = manager(ctx) ?: return
-        val n = Notification.Builder(ctx, CHANNEL)
+        val n = outcome(ctx, label, ok, detail)
+        // ⚠ Cleared FIRST: this row is dismissible, so it is no longer
+        // something the backstop has to tidy up, even if `notify` throws.
+        live = false
+        runCatching { if (ok) { nm.cancel(label, FAILED_ID); nm.notify(ID, n) } else { nm.cancel(ID); nm.notify(label, FAILED_ID, n) } }
+    }
+
+    /** ⭐ A LoRA or embedding import that failed: its row alone, as it runs beside a download and must not end that one's bar. */
+    fun importFailed(ctx: Context, label: String, why: String) {
+        runCatching { manager(ctx)?.notify(label, FAILED_ID, outcome(ctx, label, ok = false, why)) }
+    }
+
+    /** ⭐ …and it worked the second time. */
+    fun importWorked(ctx: Context, label: String) {
+        runCatching { manager(ctx)?.cancel(label, FAILED_ID) }
+    }
+
+    private fun outcome(ctx: Context, label: String, ok: Boolean, detail: String?): Notification =
+        Notification.Builder(ctx, CHANNEL)
             .setContentTitle(label)
             .setContentText(
                 detail ?: ctx.getString(
@@ -116,15 +134,12 @@ object DownloadNotice {
                 if (ok) android.R.drawable.stat_sys_download_done
                 else android.R.drawable.stat_notify_error
             )
+            // ⭐ A reason is a whole sentence or two, and one line of it says nothing.
+            .apply { if (detail != null) setStyle(Notification.BigTextStyle().bigText(detail)) }
             .setOngoing(false)
             .setAutoCancel(true)
             .setContentIntent(RunNotice.openApp(ctx))
             .build()
-        // ⚠ Cleared FIRST: this row is dismissible, so it is no longer
-        // something the backstop has to tidy up, even if `notify` throws.
-        live = false
-        runCatching { if (ok) { nm.cancel(label, FAILED_ID); nm.notify(ID, n) } else { nm.cancel(ID); nm.notify(label, FAILED_ID, n) } }
-    }
 
     /**
      * ⭐ At app start: a row that still claims a download is under way, left by a process Android ended. ⚠ An ongoing one

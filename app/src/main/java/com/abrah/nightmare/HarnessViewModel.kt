@@ -6786,6 +6786,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 result.fold(
                     onSuccess = { landed ->
+                        adapterWorked(shown)
                         say(LoraImport.said(landed.name, landed.outcome, landed.folder, landed.readable), bad = !landed.readable)
                         toast(when {
                             !landed.readable -> text(R.string.adapter_no_access, landed.name)
@@ -6798,13 +6799,33 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         if (landed.outcome == LoraImport.Outcome.ALREADY_THERE) refreshLoras() else loraAdded()
                     },
                     onFailure = { e ->
-                        // ⚠ Not [modelError]: this began in a node or in Settings, and the red line waited on Models for days.
-                        toast(CustomModels.importFailed(ctx, shown, e))
+                        adapterFailed(shown, e)
                         say("LoRA import failed. ${e.message}", bad = true)
                     },
                 )
             }
         }
+    }
+
+    /** The line [adapterFailed] put on Models. */
+    private var adapterError: String? = null
+
+    /**
+     * ⭐ A LoRA or embedding import that failed is said at once, and stays to be read whole where a failed download is: on Models
+     * and in the notifications. A toast alone cuts a long reason after two lines. ⚠ A full phone in the app's own words.
+     */
+    private fun adapterFailed(name: String, e: Throwable) {
+        val ctx = getApplication<Application>()
+        val why = CustomModels.importFailed(ctx, name, CustomModels.storageSaid(ctx, name, e))
+        adapterError = why
+        modelError = why
+        DownloadNotice.importFailed(ctx, name.ifBlank { "LoRA" }, why)
+        toast(why)
+    }
+
+    private fun adapterWorked(name: String) {
+        if (modelError != null && modelError == adapterError) modelError = null
+        DownloadNotice.importWorked(getApplication(), name.ifBlank { "LoRA" })
     }
 
     /**
@@ -7341,7 +7362,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         refreshApi()
     }
 
-    fun importEmbedding(uri: android.net.Uri, onModels: Boolean = false) {
+    fun importEmbedding(uri: android.net.Uri) {
         val ctx = getApplication<Application>()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val shown = uriDisplayName(uri).orEmpty()
@@ -7397,15 +7418,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 result.fold(
                     onSuccess = { (name, copied) ->
+                        adapterWorked(shown)
                         say(if (copied) "imported embedding $name" else "embedding $name is already in the embeddings folder")
                         toast(text(if (copied) R.string.adapter_imported else R.string.adapter_already, name))
                         refreshEmbeddings()
                     },
                     onFailure = {
-                        // ⭐ The red line too where the import began on Models, and nowhere else.
-                        val why = CustomModels.importFailed(ctx, shown, it)
-                        if (onModels) modelError = why
-                        toast(why)
+                        adapterFailed(shown, it)
                         say("embedding import failed. ${it.message}", bad = true)
                     },
                 )
