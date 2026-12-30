@@ -171,18 +171,18 @@ class AgentSession(
         }
     }
 
-    /** ⭐ A canvas Run pressed in the Agent view: its pictures join the chat. Main thread. */
-    fun showPictures(bitmaps: List<android.graphics.Bitmap>) {
+    /** ⭐ A canvas Run pressed in the Agent view: its pictures join the chat, each with the clip it is the still of. Main thread. */
+    fun showPictures(bitmaps: List<Pair<android.graphics.Bitmap, String?>>) {
         if (bitmaps.isEmpty()) return
         scope.launch {
             cleanup.join()
             val paths = withContext(Dispatchers.IO) {
-                bitmaps.mapIndexed { i, bmp ->
+                bitmaps.mapIndexed { i, (bmp, clip) ->
                     File(File(ctx.filesDir, "agent").apply { mkdirs() }, "run_${System.currentTimeMillis()}_$i.png")
-                        .apply { writeBytes(com.abrah.nightmare.ImageStore.encodePng(bmp)) }.absolutePath
+                        .apply { writeBytes(ImageStore.encodePng(bmp)) }.absolutePath to clip
                 }
             }
-            paths.forEach { items += ChatItem.Picture(it) }
+            paths.forEach { (path, clip) -> items += ChatItem.Picture(path, clip) }
         }
     }
 

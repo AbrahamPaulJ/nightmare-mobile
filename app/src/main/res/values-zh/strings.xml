@@ -1417,6 +1417,7 @@
     <string name="views_keep_edits_hint">打开其他模型或流程时，保留你在离开的流程中所做的修改，再次打开时恢复。关闭：每次都重新打开。已保存的流程始终按保存时的样子打开。</string>
     <string name="agent_clear_chat">清空对话</string>
     <string name="agent_attach">附加图片</string>
+    <string name="agent_open_clip">打开播放</string>
     <string name="agent_detach">移除图片</string>
     <string name="agent_profiles">已保存的配置</string>
     <string name="agent_profile_delete">删除 %1$s</string>

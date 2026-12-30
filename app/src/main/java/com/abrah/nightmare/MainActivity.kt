@@ -799,7 +799,7 @@ fun HarnessScreen(
                             onMode = { a.mode = it }, onAnswer = a::answer,
                             onSaveConfig = vm::saveChatSetup, onLoadModels = a::loadModels,
                             onUseProfile = a::useProfile, onDeleteProfile = a::deleteProfile,
-                            onAttach = a::attach, onDetach = a::detach,
+                            onAttach = a::attach, onDetach = a::detach, onOpenClip = vm::openClip,
                             onCancelDownload = vm::cancelModelInstall,
                         ),
                         // ⚠ No `imePadding` here: the page's own insets take the keyboard (`belowChrome`).

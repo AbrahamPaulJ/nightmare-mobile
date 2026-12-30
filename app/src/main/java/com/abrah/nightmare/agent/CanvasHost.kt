@@ -40,6 +40,8 @@ interface CanvasHost {
     fun cancelRun()
     /** What the last Run left: its error (null = none), the run log, and each output node's picture. */
     fun lastRun(): Triple<String?, List<String>, Map<String, Bitmap>>
+    /** ⭐ The clip or song each Output holds, by its id: its picture is only the still. */
+    fun clips(): Map<String, String>
     /** ⭐ The seed that made the picture each Output shows, by its id. */
     fun seeds(): Map<String, Long>
     fun loras(): List<String>
@@ -132,6 +134,8 @@ class VmCanvasHost(
             .toMap()
         Triple(vm.runError, vm.history.nodeLines(), pictures)
     }
+
+    override fun clips() = main { vm.canvas.videos }
 
     override fun seeds() = main {
         vm.canvas.workflow.graph.nodes.filter { it.type == com.abrah.nightmare.MediaOutputNode.name }

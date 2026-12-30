@@ -876,6 +876,28 @@ class AgentCanvasTest {
         assertFalse(vm.canvas.workflow.graph.byId.getValue(out).params["adjust_colours"] == "true")
     }
 
+    /** ⭐ The chat gets the clip behind the still, and its button opens the Output that plays it, or Results once it is gone. */
+    @Test
+    fun aClipIsHandedOverWithItsStill() {
+        opened("t2v")
+        val out = vm.canvas.workflow.graph.nodes.first { it.type == com.abrah.nightmare.MediaOutputNode.name }.id
+        vm.updateCanvas(vm.canvas.copy(videos = mapOf(out to "/files/clip.mp4"), editing = null))
+        val host = object : CanvasHost by VmCanvasHost(vm, { it() }) {
+            override fun run(): String? = null
+            override fun lastRun() = Triple<String?, List<String>, Map<String, android.graphics.Bitmap>>(
+                null, emptyList(), mapOf(out to android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)),
+            )
+        }
+        val r = AgentTools(app, core, host).call("run", JSONObject())
+        assertEquals(mapOf(r.pictures.single() to "/files/clip.mp4"), r.clips)
+        vm.openClip("/files/clip.mp4")
+        assertEquals(com.abrah.nightmare.MainView.NODES, vm.mainView)
+        assertEquals(out, vm.canvas.editing)
+        vm.openClip("/files/another.mp4")
+        assertTrue(vm.showWorkflows)
+        assertEquals(com.abrah.nightmare.ui.LibraryTab.RESULTS, vm.libraryTab)
+    }
+
     /** ⭐ "The same, but at night" can only keep the picture when the seed it was made with is told: the flow still says 0. */
     @Test
     fun theSeedThatMadeThePictureIsTold() {

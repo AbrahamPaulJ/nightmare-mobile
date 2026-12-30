@@ -127,6 +127,8 @@ class AgentActions(
     val onDeleteProfile: (String) -> Unit = {},
     val onAttach: (String) -> Unit = {},
     val onDetach: () -> Unit = {},
+    /** ⭐ The button under the still of a clip or a song: where it plays. */
+    val onOpenClip: (String) -> Unit = {},
     /** ⭐ Cancel on the download card — the installers' one cancel. */
     val onCancelDownload: () -> Unit = {},
 )
@@ -382,7 +384,10 @@ private fun ChatRow(item: ChatItem, act: AgentActions) {
         is ChatItem.Assistant -> AgentMessage(item.text)
         // ⚠ Tools are drawn by [ToolGroup]; a lone one never reaches here.
         is ChatItem.Tool -> Unit
-        is ChatItem.Picture -> ChatPicture(item.path)
+        is ChatItem.Picture -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChatPicture(item.path)
+            item.clip?.let { clip -> StudioOutlinedButton(onClick = { act.onOpenClip(clip) }) { Text(stringResource(R.string.agent_open_clip)) } }
+        }
         is ChatItem.Error -> ErrorNotice(item.text)
         is ChatItem.Log -> Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(12.dp),

@@ -7263,6 +7263,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * ⭐ The Chat's button under a clip's or a song's still: the Output that holds [clip], where it plays, or Results when the canvas
+     * has moved on.
+     */
+    fun openClip(clip: String) {
+        val at = canvas.workflow.graph.nodes.firstOrNull { it.type == MediaOutputNode.name && canvas.videos[it.id] == clip }
+            ?: return openDestination(MainView.RESULTS)
+        showView(MainView.NODES)
+        editCanvas { it.copy(editing = at.id) }
+    }
+
+    /**
      * ⭐⭐ A shell tile tapped. The library's three go through their own openers, which refresh
      * what they list (models off main, saved flows, results).
      */
@@ -7382,7 +7393,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         when (mainView) {
             MainView.NODES -> editCanvas { it.copy(editing = first.id) }
             MainView.AGENT -> agent.showPictures(
-                outs.mapNotNull { n -> canvas.previews[n.id]?.first?.let { ops.images.get(it) } },
+                outs.mapNotNull { n -> canvas.previews[n.id]?.first?.let { ops.images.get(it) }?.let { it to canvas.videos[n.id] } },
             )
             else -> Unit
         }

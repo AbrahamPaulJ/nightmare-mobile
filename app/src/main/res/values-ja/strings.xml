@@ -1431,6 +1431,7 @@
 <string name="views_keep_edits_hint">別のモデルやフローを開いても、離れたフローの編集内容は保持され、再び開いたときに戻ります。オフの場合は毎回新しく開きます。保存済みのフローは常に保存した状態で開きます。</string>
 <string name="agent_clear_chat">チャットを消去</string>
 <string name="agent_attach">画像を添付</string>
+<string name="agent_open_clip">開いて再生</string>
 <string name="agent_detach">画像を外す</string>
 <string name="agent_profiles">保存済みの設定</string>
 <string name="agent_profile_delete">%1$s を削除</string>

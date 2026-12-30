@@ -1414,6 +1414,7 @@
     <string name="views_keep_edits_hint">다른 모델이나 플로우를 열어도 떠나는 쪽에 한 편집이 유지되고, 다시 열면 돌아옵니다. 끔: 매번 새로 엽니다. 저장된 플로우는 항상 저장한 그대로 엽니다.</string>
     <string name="agent_clear_chat">채팅 지우기</string>
     <string name="agent_attach">그림 첨부</string>
+    <string name="agent_open_clip">열어서 재생</string>
     <string name="agent_detach">그림 제거</string>
     <string name="agent_profiles">저장된 설정</string>
     <string name="agent_profile_delete">%1$s 잊기</string>
