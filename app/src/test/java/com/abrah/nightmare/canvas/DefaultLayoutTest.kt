@@ -361,10 +361,12 @@ class DefaultLayoutTest {
     fun theOutputHasTheWholeWidth() {
         zoom = DefaultZoom.TWO80
         show(defaultWorkflow(), picture = true)
-        val prompt = rule.onNodeWithText("a cat on grass", substring = true).getBoundsInRoot()
-        assertTrue("$prompt", prompt.right.value < 192f)
-        val picture = rule.onNodeWithContentDescription(text(R.string.inspector_cd_node_image)).getBoundsInRoot()
-        assertTrue("$picture under $prompt", picture.top > prompt.bottom && picture.left.value < 192f && picture.right.value > 192f)
+        // ⚠ In pixels: `getBoundsInRoot` divides by the page's own density, and at 80 % a half of 192dp is said to be 240.
+        val half = rule.onRoot().fetchSemanticsNode().boundsInRoot.width / 2
+        val prompt = rule.onNodeWithText("a cat on grass", substring = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("$prompt", prompt.right < half)
+        val picture = rule.onNodeWithContentDescription(text(R.string.inspector_cd_node_image)).fetchSemanticsNode().boundsInRoot
+        assertTrue("$picture under $prompt", picture.top > prompt.bottom && picture.left < half && picture.right > half)
     }
 
     /** ⭐ While a person types the box has the page's width, and keeps its focus on the way there and back. */
