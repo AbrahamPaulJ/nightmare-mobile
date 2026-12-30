@@ -17,7 +17,7 @@ how it stopped, and your phone, chip, RAM and model files. **Your prompt is left
 then **Copy** it or **Share** it as a `.txt` file to attach to an issue.
 
 A Run that finished without an error but looks wrong (noise, a grid, one flat colour) has the same report,
-its **Full log**: tap the line beside Run ("Done in 26.5 s").
+its **Full log**: tap **Log** beside Run, or the share icon next to it to send it.
 
 A message like *"the backend stopped: killed by the system (SIGKILL)"* almost always means the
 phone ran out of memory: close other apps, or pick a smaller canvas or a smaller model.
@@ -126,4 +126,4 @@ MiniMax H3 17.5 GB and Wan 2.2 14B about 19.4 GB.
 ## Reporting a problem
 
 Include: your phone model, the app version (under the name in the side menu), what you did, and the
-**Full log** (tap the line beside Run, then Copy). A screenshot of the canvas helps too.
+**Full log** (the share icon beside **Log**, left of Run, or tap **Log**, then Copy). A screenshot of the canvas helps too.
