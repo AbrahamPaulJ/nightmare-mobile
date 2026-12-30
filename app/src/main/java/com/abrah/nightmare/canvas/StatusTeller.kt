@@ -37,8 +37,9 @@ class StatusTeller(
         try {
             val t = clock()
             val next = feed.event(t)
-            now = next.status(t, ctx())
+            // ⚠ Kept before it is put into words: a fault in the words must not lose what happened.
             feed = next
+            now = next.status(t, ctx())
         } catch (e: Exception) {
             android.util.Log.w("RunStatus", "the status line missed an event", e)
         }

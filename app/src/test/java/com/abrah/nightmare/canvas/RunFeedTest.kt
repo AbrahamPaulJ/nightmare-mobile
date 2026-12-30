@@ -46,7 +46,8 @@ class RunFeedTest {
             return this
         }
 
-        fun steps(n: Int, eachMs: Long) { for (s in 1..n) then(eachMs) { counted(s, n + 1, clock, asked = n, decodeSlot = true, decoding = "decoding") } }
+        /** The first [n] steps of [of]. */
+        fun steps(n: Int, eachMs: Long, of: Int = 8) { for (s in 1..n) then(eachMs) { counted(s, of + 1, clock, asked = of, decodeSlot = true, decoding = "decoding") } }
         fun text() = look()!!.text
     }
 

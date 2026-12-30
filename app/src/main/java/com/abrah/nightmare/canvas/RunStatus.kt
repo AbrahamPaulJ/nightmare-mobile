@@ -128,6 +128,8 @@ private fun shortText(d: Doing, fraction: Float?, ctx: Context): String {
         d is Doing.Finished -> statusText(d.copy(notes = 0), null, ctx, RunStatus.SHORT_WIDTH)
         d is Doing.Failed -> ctx.getString(R.string.status_failed)
         d is Doing.Waiting -> ctx.getString(R.string.status_paused)
+        // ⚠ The word for it alone fills the short line in Japanese: the arrow of [RunStatus.beside].
+        d is Doing.Background && percent != null -> "↓ $percent"
         else -> statusText(d, fraction, ctx, RunStatus.SHORT_WIDTH)
     }
 }

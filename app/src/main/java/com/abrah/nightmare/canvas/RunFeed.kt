@@ -174,7 +174,7 @@ data class RunFeed(
         if (step <= 0) return copy(count = shown)
         if (decodeSlot && step >= steps && part == null) {
             if (count == null && stage == decoding) return this
-            return copy(count = null, stage = decoding, firstStep = null, bar = bar.next(clock, piece?.decodeMs ?: 1L, (piece?.fixMs ?: 0L) + later()))
+            return copy(count = null, stage = decoding, firstStep = null, bar = (if (firstStep != null) bar.filled(1f, clock) else bar).next(clock, piece?.decodeMs ?: 1L, (piece?.fixMs ?: 0L) + later()))
         }
         // ⭐ A clip's part decodes too, the last one before the joining. ⚠ Each part is told anew ([part]), so its count can go.
         val clip = what == Doing.Counted.What.PART && decodeSlot

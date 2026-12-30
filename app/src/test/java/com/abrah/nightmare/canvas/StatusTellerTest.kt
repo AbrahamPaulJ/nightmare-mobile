@@ -63,7 +63,7 @@ class StatusTellerTest {
         assertEquals("Done in 4.0s", end(null, false))
         line.starts("Krea", one); line.nodeStarts("n2", "Generate"); line.done(9_000); line.loading("Krea", null); line.ends(null, false)
         assertEquals("letting the model go changes nothing", "Done in 9.0s", line.now!!.text)
-        line.ends("the picture could not be kept", false)
+        line.starts("Krea", one); line.nodeStarts("n2", "Generate"); line.done(9_000); line.ends("the picture could not be kept", false)
         assertEquals("Failed", line.now!!.text)
     }
 
