@@ -519,18 +519,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         Prefs.setLowRam(app, key, on)
         lowRam = Prefs.lowRam(app)
-        // ⭐ Which resident backend the switch binds at launch. ⚠ Heat pause binds none: it is read per render, and
-        // falling through to Anima's case stopped a resident Anima backend for nothing (until 2026-10-31).
-        val governs: (ModelSpec) -> Boolean = when (key) {
-            Prefs.KEY_SDXL_LOWRAM -> { s -> s.family == Family.SDXL }
-            Prefs.KEY_WAN_STREAM -> { s -> s.family == Family.WAN }
-            Prefs.KEY_ANIMA_LOWRAM, Prefs.KEY_ANIMA_SEQ_DIT -> { s -> s.family == Family.ANIMA }
-            // ⭐ Spectrum is a launch variable of the Anima DiT ([BackendProcess.ditSpeedEnv]).
-            Prefs.KEY_DIT_SPECTRUM -> { s -> s.family in BackendProcess.SPECTRUM_FAMILIES }
-            // ⭐ The GPU route ([DitGpu]) changes the engine variant, the build and the launch env of every DiT.
-            Prefs.KEY_DIT_GPU, Prefs.KEY_V69_NPU, Prefs.KEY_DIT_INT8_HMX -> { s -> s.isDit }
-            else -> { _ -> false }
-        }
+        val governs: (ModelSpec) -> Boolean = { it.takesAtLaunch(key) }
         if (key == Prefs.KEY_DIT_GPU || key == Prefs.KEY_V69_NPU) {
             DitEngine.refresh(app)
             refreshModels()

@@ -791,6 +791,22 @@ object Prefs {
 }
 
 /**
+ * ⭐ Which resident backend a Settings switch binds at launch: the ones let go when it is flipped. ⚠ Heat pause binds none: it is
+ * read per render, and falling through to Anima's case stopped a resident Anima backend for nothing (until 2026-10-31).
+ */
+internal fun ModelSpec.takesAtLaunch(key: String): Boolean = when (key) {
+    // ⚠ The two families [Prefs.lowRamFor] reads it for: a loaded Swap model kept running without it.
+    Prefs.KEY_SDXL_LOWRAM -> family == Family.SDXL || family == Family.SDXL_SWAP
+    Prefs.KEY_WAN_STREAM -> family == Family.WAN
+    Prefs.KEY_ANIMA_LOWRAM, Prefs.KEY_ANIMA_SEQ_DIT -> family == Family.ANIMA
+    // ⭐ Spectrum is a launch variable of the Anima DiT ([BackendProcess.ditSpeedEnv]).
+    Prefs.KEY_DIT_SPECTRUM -> family in BackendProcess.SPECTRUM_FAMILIES
+    // ⭐ The GPU route ([DitGpu]) changes the engine variant, the build and the launch env of every DiT.
+    Prefs.KEY_DIT_GPU, Prefs.KEY_V69_NPU, Prefs.KEY_DIT_INT8_HMX -> isDit
+    else -> false
+}
+
+/**
  * ⭐⭐ The six destinations of the shell (the user's design, 2026-10-08 — Violet Studio): the
  * library's three, then the three views of one flow. ⚠ The ORDER is the 3 × 2 tile grid's.
  */
