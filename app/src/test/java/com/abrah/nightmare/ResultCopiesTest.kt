@@ -90,4 +90,16 @@ class ResultCopiesTest {
             assertEquals("the seed row and the lock of $f", 2, Regex("openedSeeds\\[").findAll(src).count())
         }
     }
+
+    /** ⚠ A result keeps its model's NAME: looked up as an id it was never found, and UltraFix took the selected model. */
+    @Test
+    fun ultraFixTakesThePicturesModel() {
+        val spec = ModelCatalog.all.first { it.family == Family.SDXL && it.id != SelectedModel.id && it.label != it.id }
+        val r = store.keep(bitmap(), "img_model", flow("model" to spec.id), NODE_TYPES, "1", spec.label, "a cat")
+        assertEquals(spec.id, vm.modelBehind(r)?.id)
+        // A picture whose flow has no sampler is known by the name alone.
+        val photo = Workflow(Graph(listOf(Node("photo", "core.image", params = mapOf("uri" to "/x.png")))), emptyMap())
+        assertEquals(spec.id, vm.modelBehind(store.keep(bitmap(), "img_name", photo, NODE_TYPES, "1", spec.label, "a cat"))?.id)
+        assertTrue("usable(modelBehind(r)) ?: usable(" in File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText())
+    }
 }

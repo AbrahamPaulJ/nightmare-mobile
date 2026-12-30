@@ -3230,6 +3230,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         refused?.let { toast(text(R.string.upscale_not_done, it)) }
     }
 
+    /** ⭐ The model that drew [r]: its sampler's in the stored flow, else the one of the name kept with it. ⚠ [Result.model] is a LABEL, no id. */
+    internal fun modelBehind(r: com.abrah.nightmare.canvas.Result): ModelSpec? {
+        val g = results.flow(r.id)?.workflow?.graph
+        val sampler = g?.let { (topoSort(it) as? Order.Ok)?.nodes ?: it.nodes }?.lastOrNull { isSampler(it.type) }
+        return sampler?.params?.get("model")?.let { ModelCatalog.byId(it) } ?: r.model?.let { name -> ModelCatalog.all.firstOrNull { it.label == name } }
+    }
+
     /**
      * ⭐⭐ **UltraFix** on a kept picture ([UltraFix]) — from the upscale chooser in Results and the
      * viewer. The picture's own model when it is an installed SD 1.5 / SDXL one, else the selected;
@@ -3242,7 +3249,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val usable = { s: ModelSpec? ->
             s?.takeIf { UltraFix.tileFor(it.family) != null && !it.isInpaintModel() && it.installed(ctx) }
         }
-        val spec = usable(r.model?.let { ModelCatalog.byId(it) }) ?: usable(ModelCatalog.byId(SelectedModel.id))
+        val spec = usable(modelBehind(r)) ?: usable(ModelCatalog.byId(SelectedModel.id))
         if (spec == null) {
             toast(text(R.string.ultrafix_no_model))
             return
