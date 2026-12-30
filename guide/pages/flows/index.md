@@ -21,7 +21,7 @@ The list is ordered by **what the flow asks of your phone**, lightest first:
 | [Edit a face](face-edit.md) | Smile, eyes, gaze, mouth and head turn, by sliders | the Face editor (180 MB) |
 | [Animate a portrait](face-edit.md#animate-a-portrait) | A photo's face moving like the face in a video | the Face editor (180 MB) |
 | **Advanced**: [Text to image / Image to image with LoRA, ControlNet, IP-Adapter](advanced.md) | The same two jobs, steered by LoRAs, a ControlNet and a reference picture | a Swap model (SD 1.5 or SDXL) |
-| [Image edit](image-edit.md) | A photo changed to follow an instruction | FLUX.2 Klein, FLUX.3 Klein, Qwen Image, Fibo 2.0 Edit, Ideogram 4.6 or MiniMax H3 Image, 8 Gen 3; Fibo 2.0 Edit also on the 8 Gen 2 |
+| [Image edit](image-edit.md) | A photo changed to follow an instruction | FLUX.2 Klein, FLUX.3 Klein, Qwen Image, Fibo 2.0 Edit, Ideogram 4.6 or MiniMax H3 Image, 8 Gen 3; Fibo 2.0 Edit and Ideogram 4.6 also on the 8 Gen 2, Ideogram 4.6 on the 8s chips too |
 | [Remove background](remove-background.md) | A photo with a transparent background, soft edges kept | any phone (182 MB), or RMBG 3.0 on an 8 Gen 3 with 12 GB |
 | [Character from one picture](character.md) | Your picture's character in a new scene, no LoRA | an Anima DiT model and SnapRef (373 MB), 8 Gen 2 or newer (experimental below the 8 Elite), or MOSS-Image and its SnapRef (740 MB), 8 Elite or newer |
 | [Text to video](video.md#text-to-video) | A prompt into a clip of up to 5 seconds | Wan 2.2 Turbo, 8 Gen 2 or newer (experimental on 8 Gen 2, 7+ Gen 3, 8s Gen 3, 8s Gen 4 and 7 Gen 4; also 8 Gen 1 and 8+ Gen 1, up to 832 × 480 and 2 seconds, experimental) |

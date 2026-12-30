@@ -129,7 +129,8 @@ pick it, and the app shows which ones your phone can run.
   the Turbo model, and on the 7 Gen 4 and the 8s chips it makes pictures from text only.
 - **8 Gen 2**: Krea 2 and Fibo 2 (Fibo 2.0 Edit Turbo, edits up to 1024x1024) are experimental there: tested on another phone set to this chip's limits,
   not on a real one yet.
-- **Ideogram 4.6** is experimental: it has only been run on a Galaxy S25 Ultra. The 8 Gen 3 was tested on that phone set to its limits, not on a real one yet.
+- **Ideogram 4.6** is experimental: it opens on the 8 Gen 2, 8s Gen 3, 8s Gen 4, 8 Gen 3 and newer, with 12 GB of RAM, and has only been run on a Galaxy S25 Ultra. The 8 Gen 2, 8 Gen 3 and the 8s chips
+  were tested on that phone set up to run like them, not on real ones yet.
 
 ### Without a Snapdragon
 
