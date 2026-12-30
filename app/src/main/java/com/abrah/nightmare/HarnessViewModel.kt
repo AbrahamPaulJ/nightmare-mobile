@@ -11075,13 +11075,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val samplers = order.filter { isSampler(it.type) }
             // ⭐ [modelOf], not the `model` knob alone: a video node IS its model and has no knob, so every clip was
             // missing from the filter's model list (GitHub #117).
-            val models = samplers.mapNotNull { modelOf(it, types) }.toSet()
+            // ⭐ ...and an item whose flow does not say it: one edited from Results (no sampler), one another program made.
+            val edited = r.prompt?.takeIf { samplers.isEmpty() && g.nodes.none { it.type == com.abrah.nightmare.music.MusicNode.name } }
+            val models = com.abrah.nightmare.canvas.ResultNotes.madeWith(r)?.let { setOf(it).filter { m -> m.isNotEmpty() }.toSet() }
+                ?: if (edited != null) setOfNotNull(r.model) else samplers.mapNotNull { modelOf(it, types) }.toSet()
             // ⭐ A filter on CFG or a sampler must not find a picture that was made without one.
             val runner = { n: Node -> HexMossKnobs.marked(r.ranOn, n.id) }
             val params = samplers.map { HexMossKnobs.told(applyDefaults(types[it.type]?.widgets.orEmpty(), it), runner(it)) }
             val split = params.mapNotNull { it["scheduler"]?.takeIf { v -> v.isNotBlank() } }.map { ModelCatalog.splitScheduler(it) }
             val prompt = StringBuilder()
             val negative = StringBuilder()
+            edited?.let { prompt.append(it).append(' ') }
             for (n in g.nodes) {
                 n.params["prompt"]?.let { prompt.append(it).append(' ') }
                 n.params["negative"]?.takeUnless { NegativePrompt.unread(g, n.id, runner) }?.let { negative.append(it).append(' ') }

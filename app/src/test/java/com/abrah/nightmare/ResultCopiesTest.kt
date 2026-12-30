@@ -311,4 +311,14 @@ class ResultCopiesTest {
         val src = File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText()
         assertTrue("MediaOutputNode.nameUpscaler(BatchParams.released(it.graph))" in src.substringAfter("private fun runCanvas(auto: Boolean)").substringBefore("private fun runBatch"))
     }
+
+    @Test
+    fun theFilterReadsWhatTheItemKeeps() {
+        val little = Workflow(Graph(listOf(Node(ULTRAFIX_NODE, "core.image", params = mapOf("uri" to "/x.png")))), emptyMap())
+        val fixed = vm.resultTags(store.keep(bitmap(), "img_fixed", little, NODE_TYPES, "3", "The model", "a red fox"))
+        assertTrue("a red fox" in fixed.prompt && "a red fox" in fixed.text)
+        assertEquals(setOf("The model"), fixed.models)
+        assertEquals(setOf("otherMix"), vm.resultTags(store.keep(bitmap(), null, flow(), NODE_TYPES, "9", "otherMix", "a cat")).models)
+        assertEquals("one that named none", emptySet<String>(), vm.resultTags(store.keep(bitmap(), null, flow(), NODE_TYPES, "9", null, "a cat")).models)
+    }
 }
