@@ -13339,7 +13339,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             var back = false
             val r = try { ops.runWorkflow(
                 canvas.workflow.copy(graph = graph),
-                onValue = { id, v -> made[id] = v },
+                onValue = { id, v -> noteMade(made, id, v) },
                 freshNextTime = rolled.axes.any { it.param == "seed" },
                 onStart = { id, _ ->
                     logNodeStart(id)
@@ -13677,7 +13677,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ Outputs only: a sampler's own preview is still drawn once, after the run.
             onValue = { id, v ->
                 if (ran.graph.byId[id]?.type == MediaOutputNode.name) outputsDone[id] = v
-                made[id] = v
+                noteMade(made, id, v)
                 if (canvas.workflow.graph.byId[id]?.type == MediaOutputNode.name) {
                     shownPreview(id, v)?.let {
                         canvas = canvas.copy(previews = canvas.previews + it)
@@ -13823,7 +13823,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⭐ Autosave for the Outputs of [ran] that hold a picture in [values]: a Run's end, or what a Cancel had already made. */
-    private fun autosaveOutputs(values: Map<String, Value>, ran: com.abrah.nightmare.canvas.Workflow, whole: Boolean = true) {
+    private fun autosaveOutputs(values: Map<String, Value>, ran: com.abrah.nightmare.canvas.Workflow, whole: Boolean = true,
+        /** The flow each Output's picture is kept with. */
+        flowOf: (String) -> com.abrah.nightmare.canvas.Workflow = { ran },
+    ) {
         val outs = ran.graph.nodes
             .filter { it.type == MediaOutputNode.name }
             .mapNotNull { n -> values[n.id]?.previewImage()?.id?.let { n.id to it } }
@@ -13839,7 +13842,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val batchId = if (outs.size > 1) "b" + System.currentTimeMillis() else null
         outs.forEach { (node, id) ->
             keepResult(
-                id, ran,
+                id, flowOf(node),
                 batchId = batchId,
                 batchLabel = if (batchId != null) node else "",
                 auto = true,
@@ -13864,13 +13867,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (values.isEmpty() && plain.isEmpty()) return
         val flow = MediaOutputNode.asPlain(ran, plain.keys)
         val done = values.mapNotNull { (id, v) -> v.previewImage()?.let { id to it.id } }.toMap()
-        for (id in done.values) { ranFlows[id] = flow; ranFixed[id] = fixed; openedTook.remove(id) }
+        for (id in done.values) { ranFlows[id] = ran; ranFixed[id] = fixed; openedTook.remove(id) }
         partialRun = partialRun + done.values
         canvas = canvas.copy(rendered = canvas.rendered + done)
         showPlain(plain, flow, fixed, stopped)
-        if (MediaOutputNode.autosaves(ran.graph)) autosaveOutputs(values + plain, flow, whole = false)
+        if (MediaOutputNode.autosaves(ran.graph)) autosaveOutputs(values + plain, ran, whole = false) { if (it in plain) flow else ran }
         // ⚠ The flow as it RAN: against [flow] the switched-on Upscale would read as a change, and the enlargement just cancelled start again.
         syncPostAfter(ran.graph)
+    }
+
+    /**
+     * ⭐ What this Run made itself, for [showPlain]. ⚠ The executor tells a cached value too: with the seed locked, Run again and Cancel put
+     * the small picture over the enlarged one, and in Results beside it, though nothing was drawn. [noteNodeRun] has the outcome by then.
+     */
+    internal fun noteMade(made: MutableMap<String, Value>, id: String, v: Value) {
+        if (canvasStatus[id]?.outcome == Outcome.RAN) made[id] = v
     }
 
     /** ⭐ Pictures whose enlargement was stopped with its Run ([PostLooks.Host.stopped]). */

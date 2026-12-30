@@ -112,6 +112,50 @@ class CancelledRunKeepsTest {
         assertTrue(vm.kept.none { it.imageId == id })
     }
 
+    /** ⚠ A locked seed: the sampler comes from the cache, the picture is enlarged again, and that is cancelled. Nothing was drawn. */
+    @Test
+    fun aPictureFromTheCacheTakesNoEnlargedOnesPlace() {
+        vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+        val out = vm.canvas.workflow.graph.nodes.first { it.type == MediaOutputNode.name }
+        val sampler = out.inputs.getValue("media").node
+        val ran = vm.canvas.workflow.copy(graph = vm.canvas.workflow.graph.withParams(out.id, mapOf(MediaOutputNode.AUTOSAVE to "true", MediaOutputNode.UPSCALE to "true")))
+        fun pic(side: Int, colour: Int) = vm.ops.images.put(Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).apply { eraseColor(colour) })
+        val small = Value.Image(pic(8, 0xFF203040.toInt()), 8, 8)
+        val large = pic(32, 0xFF203041.toInt())
+        vm.updateCanvas(vm.canvas.copy(previews = vm.canvas.previews + (out.id to (large to 1f)), rendered = vm.canvas.rendered + (out.id to large)))
+        fun run(outcome: Outcome) = LinkedHashMap<String, Value>().also {
+            vm.noteNodeRun(NodeRun(sampler, "sampler", outcome, 0L, ""))
+            vm.noteMade(it, sampler, small)
+        }
+        vm.keepLanded(emptyMap(), ran, made = run(Outcome.CACHED), stopped = true)
+        assertEquals("the enlarged one stays", large, vm.canvas.previews[out.id]?.first)
+        until(tries = 20) { vm.kept.isNotEmpty() }
+        assertTrue("and nothing is kept", vm.kept.none { it.imageId == small.id })
+        vm.keepLanded(emptyMap(), ran, made = run(Outcome.RAN), stopped = true)
+        assertEquals("one drawn now is shown", small.id, vm.canvas.previews[out.id]?.first)
+    }
+
+    /** ⚠ Two Outputs, Cancel in the second: the first one's flow in Results had the second's Upscale off. */
+    @Test
+    fun aFinishedOutputKeepsTheFlowAsItRan() {
+        fun pic(colour: Int) = Value.Image(vm.ops.images.put(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(colour) }), 8, 8)
+        val on = mapOf(MediaOutputNode.AUTOSAVE to "true", MediaOutputNode.UPSCALE to "true")
+        vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+        val flow = vm.canvas.workflow
+        val a = flow.graph.nodes.first { it.type == MediaOutputNode.name }
+        val s = flow.graph.byId.getValue(a.inputs.getValue("media").node)
+        val ran = flow.copy(graph = Graph(flow.graph.nodes.map { if (it.id == a.id) it.copy(params = it.params + on) else it } +
+            s.copy(id = "s2") + a.copy(id = "b", params = a.params + on, inputs = mapOf("media" to Source("s2")))))
+        val done = pic(0xFF112233.toInt()); val plain = pic(0xFF332211.toInt())
+        vm.keepLanded(mapOf(a.id to done), ran, made = mapOf(a.id to done, "s2" to plain))
+        until { vm.kept.size == 2 }
+        fun upscales(img: String, node: String) =
+            vm.results.flow(vm.kept.first { it.imageId == img }.id)!!.workflow.graph.byId.getValue(node).params[MediaOutputNode.UPSCALE]
+        assertEquals("true", upscales(done.id, "b"))
+        assertEquals("true", upscales(done.id, a.id))
+        assertEquals("the unfinished one claims none", "false", upscales(plain.id, "b"))
+    }
+
     /** An Output that has its picture keeps it, and a photo of the person's own wired straight into one is not a result. */
     @Test
     fun onlyADrawnPictureTheOutputNeverGotIsTaken() {
@@ -147,6 +191,8 @@ class CancelledRunKeepsTest {
         val end = src.substringAfter(".also { landed = true } } finally {").substringBefore("\n        }\n")
         assertTrue("keepLanded(outputsDone, ran, fixed, made, stopped = true)" in end)
         assertTrue("a failed enlargement too", "keepLanded(emptyMap(), ran, fixed, made)" in src)
+        assertEquals("only what ran counts, in a Run and in a sweep", 3, src.split("noteMade(").size - 1)
+        assertTrue("a sweep's failed enlargement", "\n            keepPlain(stopped = false)\n" in src)
         assertTrue("and in a sweep", "finally { if (!back) keepPlain(stopped = true) }" in src)
     }
 }
