@@ -13,6 +13,7 @@ import com.abrah.nightmare.ui.NightmareTheme
 import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -93,7 +94,8 @@ class ChipCheckBannerTest {
         val end = System.currentTimeMillis() + 15_000
         while (!done()) {
             assertTrue("never: $what", System.currentTimeMillis() < end)
-            shadowOf(Looper.getMainLooper()).idle()
+            // ⚠ The test clock has to move: a download tells how far it is every 150 ms, by that clock.
+            shadowOf(Looper.getMainLooper()).idleFor(5, TimeUnit.MILLISECONDS)
             Thread.sleep(5)
         }
     }

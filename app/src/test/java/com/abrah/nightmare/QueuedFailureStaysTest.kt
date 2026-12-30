@@ -4,11 +4,13 @@ import android.app.Notification
 import android.app.NotificationManager
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
+import java.io.File
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -22,6 +24,13 @@ class QueuedFailureStaysTest {
     private val nm = app.getSystemService(NotificationManager::class.java)
     private val a = ModelCatalog.byId("absolutereality")!!
     private val b = ModelCatalog.all.first { it.id != a.id && it.licence == null && it.buildFor(DeviceProbe.caps()) != null && !it.isCustom }
+
+    /** ⚠ The NPU runtime comes before the check for room: without it here the test fetched its 204 MB from the internet, and that download outlived the test. */
+    @Before
+    fun runtimeIsHere() {
+        for ((name, v) in QnnPack.FILES) sparseFile(File(BackendProcess.runtimeDir(app), name), v.first)
+        assertTrue("control: the runtime is here", BackendProcess.runtimeHere(app))
+    }
 
     @After
     fun stop() { DownloadNotice.clear(app); nm.cancelAll(); vm.viewModelScope.cancel() }

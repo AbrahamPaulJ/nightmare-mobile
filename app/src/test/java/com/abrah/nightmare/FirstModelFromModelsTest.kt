@@ -35,7 +35,9 @@ class FirstModelFromModelsTest {
     }
 
     private fun here(spec: ModelSpec) {
-        for (f in spec.files + spec.builds.first().files) sparseFile(File(spec.dir(app), f.name), f.bytes)
+        // ⚠ SD 1.5 comes as an archive: its spec lists no files, only the names it needs once unpacked.
+        val dir = spec.dir(app).apply { mkdirs() }
+        for (name in spec.requiredFiles) File(dir, name).writeText("")
         assertTrue("control: ${spec.label} is here", spec.installed(app))
     }
 
