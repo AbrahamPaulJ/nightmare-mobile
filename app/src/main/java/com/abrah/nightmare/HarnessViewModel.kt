@@ -123,8 +123,8 @@ internal fun enlargedFlow(
     val g = own.graph
     val outs = g.nodes.filter { it.type == MediaOutputNode.name && !MediaOutputNode.takesVideo(g, it, types) }
         .mapNotNull { n -> com.abrah.nightmare.canvas.samplerFor(g, n.id)?.let { n to g.byId.getValue(it) } }
-    // ⚠ Which of several Outputs showed it is not kept: the one behind its seed, else the last.
-    val out = (outs.firstOrNull { (_, s) -> r.seed != null && s.params["seed"] == r.seed } ?: outs.lastOrNull())?.first ?: return null
+    // ⭐ The Output a Run with several kept it by, else the one behind its seed, else the last.
+    val out = (outs.firstOrNull { it.first.id == r.batchLabel } ?: outs.firstOrNull { (_, s) -> r.seed != null && s.params["seed"] == r.seed } ?: outs.lastOrNull())?.first ?: return null
     val before = MediaOutputNode.autoUpscales(out)
     val by = scale * if (before) UpscaleNode.scaleOf(MediaOutputNode.effectiveParams(out)[MediaOutputNode.SCALE]) else 1
     if (by > UpscaleNode.NATIVE_SCALE) return null
@@ -3184,13 +3184,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val whole = if (r == null || own == null) null else enlargedFlow(own, r, named, scale, creativity.takeIf { spec.diffusion }, took["upscale"], nodeTypes)
         // ⭐ The time it took goes with it: a picture not on the canvas has no run there to borrow one from.
         // ⭐ With the prompt, seed, model and flow of the picture it was made from; [upscaleFlow] alone only where that flow cannot say it.
-        val why = (if (whole != null) keepResult(img.id, flow = whole.first, times = whole.second, original = r)
-            else keepResult(img.id, flow = upscaleFlow(ownCopy(file), spec, scale, creativity), times = took, original = r)).written()
+        val why = if (whole != null) keepResult(img.id, flow = whole.first, times = whole.second, original = r).written()
+            else withOwnCopy(file) { keepResult(img.id, flow = upscaleFlow(it, spec, scale, creativity), times = took, original = r).written() }
         return why?.let { UpscaleFail("the enlarged picture was not kept. $it", null) }
     }
 
-    /** ⭐ A copy of a picture in Results for a kept flow to name: Open flow runs after that picture is deleted. The file itself when there is no room for one. */
-    private suspend fun ownCopy(file: java.io.File): java.io.File = withContext(Dispatchers.IO) { sentCopy(file) } ?: file
+    /** ⭐ A copy of a picture in Results for a kept flow to name: Open flow runs after that picture is deleted. The file itself when there is no room for one. ⚠ [keep] says why it kept nothing, and then the copy goes. */
+    private suspend fun withOwnCopy(file: java.io.File, keep: suspend (java.io.File) -> String?): String? {
+        val copy = withContext(Dispatchers.IO) { sentCopy(file) }
+        return keep(copy ?: file).also { why -> if (why != null) copy?.delete() }
+    }
 
     // ⚠⚠ The PATH, not a `file://` URI — [MediaOutputNode.upscaleGraph].
     // ⚠ The creativity only for the upscaler that reads it: Info would name it on a picture it never touched.
@@ -3319,9 +3322,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 toast(text(R.string.face_edit_failed, why))
                 return@run
             }
-            val copy = ownCopy(file).absolutePath
-            val kept = wf.copy(graph = g.copy(nodes = g.nodes.map { n -> if (n.id == "image") n.copy(params = n.params + ("uri" to copy)) else n }))
-            if (keepResult(img.id, flow = kept, original = r).written() == null) toast(text(R.string.face_edit_kept))
+            val lost = withOwnCopy(file) { copy ->
+                val kept = wf.copy(graph = g.copy(nodes = g.nodes.map { n -> if (n.id == "image") n.copy(params = n.params + ("uri" to copy.absolutePath)) else n }))
+                keepResult(img.id, flow = kept, original = r).written()
+            }
+            if (lost == null) toast(text(R.string.face_edit_kept))
         }
         refused?.let { toast(text(R.string.not_done, it)) }
         return refused == null
@@ -3329,9 +3334,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ The model that drew [r]: its sampler's in the stored flow, else the one of the name kept with it. ⚠ [Result.model] is a LABEL, no id. */
     internal fun modelBehind(r: com.abrah.nightmare.canvas.Result): ModelSpec? {
+        fun named(label: String?) = label?.let { name -> ModelCatalog.all.firstOrNull { it.label == name } }
+        // ⚠ An imported picture: its flow names the model selected at the import.
+        com.abrah.nightmare.canvas.ResultNotes.madeWith(r)?.let { return named(it) }
         val g = results.flow(r.id)?.workflow?.graph
         val sampler = g?.let { (topoSort(it) as? Order.Ok)?.nodes ?: it.nodes }?.lastOrNull { isSampler(it.type) }
-        return sampler?.params?.get("model")?.let { ModelCatalog.byId(it) } ?: r.model?.let { name -> ModelCatalog.all.firstOrNull { it.label == name } }
+        return sampler?.params?.get("model")?.let { ModelCatalog.byId(it) } 
+            // ⚠ Only with a seed: a picture enlarged up to 1.6.493 has none, and the name of the model selected then.
+            ?: r.model.takeIf { r.seed != null }.let(::named)
     }
 
     /**
@@ -3415,15 +3425,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         // ⭐ How long the render took, for its Info ("Time · UltraFix"), the decode included.
                         val ms = android.os.SystemClock.elapsedRealtime() - t0
                         // ⚠ A one-node flow naming the source, so the kept picture says where it came from.
-                        val lost = keepResult(
+                        val lost = withOwnCopy(file) { copy -> keepResult(
                             id,
                             flow = com.abrah.nightmare.canvas.Workflow(
-                                Graph(listOf(Node(ULTRAFIX_NODE, "core.image", params = mapOf("uri" to ownCopy(file).absolutePath)))),
+                                Graph(listOf(Node(ULTRAFIX_NODE, "core.image", params = mapOf("uri" to copy.absolutePath)))),
                                 emptyMap(),
                             ),
                             times = mapOf(ULTRAFIX_NODE to ms, TOTAL_MS_KEY to ms),
                             original = r,
-                        ).written()
+                        ).written() }
                         if (lost == null) toast(text(R.string.ultrafix_kept))
                     }
                 }
@@ -3529,7 +3539,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             fixed = fixedFor(shown, g),
             clip = canvas.videos[nodeId]?.let(::clipLengthOf),
             leaving = leaving,
-        ) { id -> seedOf(g, id, nodeId, shown) }
+        ) { id -> seedOf(g, id, nodeId, shown) }.let { madeElsewhere(it, com.abrah.nightmare.canvas.ResultNotes.madeWith(took.ranOn)) }
     }
 
     /**
@@ -10516,7 +10526,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             else shownTimes(nodeMs.toMap(), lastRunMs?.takeIf { whole && ranWhole(origin, imageId) }, origin, l != null, l?.upscaleMs)
         val times = given ?: run(look)
         // ⚠ [source]'s own, never read from the canvas: a node of the same name there ran something else.
-        val ranOn = if (source != null) source.ranOn + listOfNotNull(com.abrah.nightmare.canvas.ResultNotes.madeWith(source)?.let { com.abrah.nightmare.canvas.ResultNotes.MADE_WITH to it })
+        val ranOn = if (source != null) com.abrah.nightmare.canvas.ResultNotes.ranOnOf(source)
             else if (made != null) (known?.ranOn ?: opened?.ranOn).orEmpty() else if (!current) emptyMap() else nodeRanOn.toMap()
         return ToKeep(
             bmp, imageId, kept, nodeTypes,
@@ -10637,7 +10647,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     // ⚠ Whole, and under its own id: post-processing, a save and the star act on this picture.
                     results.full(id, LoadImageNode.MAX_EDGE)?.let { bmp ->
                         val item = results.read(id)
-                        if (item != null) took = Took(item.times, item.ranOn, item.seed)
+                        if (item != null) took = Took(item.times, com.abrah.nightmare.canvas.ResultNotes.ranOnOf(item), item.seed)
                         ops.images.put(bmp, id = item?.imageId) to bmp.width.toFloat() / bmp.height.coerceAtLeast(1)
                     }
                 }.getOrNull()
@@ -11105,13 +11115,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val samplers = order.filter { isSampler(it.type) }
             // ⭐ [modelOf], not the `model` knob alone: a video node IS its model and has no knob, so every clip was
             // missing from the filter's model list (GitHub #117).
-            val models = samplers.mapNotNull { modelOf(it, types) }.toSet()
+            // ⭐ ...and an item whose flow does not say it: one edited from Results (no sampler), one another program made.
+            val edited = r.prompt?.takeIf { samplers.isEmpty() && g.nodes.none { it.type == com.abrah.nightmare.music.MusicNode.name } }
+            val models = com.abrah.nightmare.canvas.ResultNotes.madeWith(r)?.let { setOf(it).filter { m -> m.isNotEmpty() }.toSet() }
+                ?: if (edited != null) setOfNotNull(r.model) else samplers.mapNotNull { modelOf(it, types) }.toSet()
             // ⭐ A filter on CFG or a sampler must not find a picture that was made without one.
             val runner = { n: Node -> HexMossKnobs.marked(r.ranOn, n.id) }
             val params = samplers.map { HexMossKnobs.told(applyDefaults(types[it.type]?.widgets.orEmpty(), it), runner(it)) }
             val split = params.mapNotNull { it["scheduler"]?.takeIf { v -> v.isNotBlank() } }.map { ModelCatalog.splitScheduler(it) }
             val prompt = StringBuilder()
             val negative = StringBuilder()
+            edited?.let { prompt.append(it).append(' ') }
             for (n in g.nodes) {
                 n.params["prompt"]?.let { prompt.append(it).append(' ') }
                 n.params["negative"]?.takeUnless { NegativePrompt.unread(g, n.id, runner) }?.let { negative.append(it).append(' ') }
@@ -11192,18 +11206,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * a comma), a seed written, which LOCKS it (a non-zero seed is a locked one), a picture into an
      * image node or a new one. Then the canvas, with the changed nodes selected (the user's call).
      */
-    fun applyTransfer(picks: Map<com.abrah.nightmare.ui.TransferItem, String>, append: Boolean) {
+    fun applyTransfer(picks: Map<com.abrah.nightmare.ui.TransferItem, String>, append: Boolean, copied: Boolean = false) {
         pendingTransfer = null
         if (picks.isEmpty()) return
         // ⭐ A copy, as Send to a flow makes ([offerSend]): the node named the file in Results, and deleting that picture emptied it.
-        val theirs = picks.keys.filterIsInstance<com.abrah.nightmare.ui.TransferItem.Picture>()
-            .filter { java.io.File(it.path).parentFile?.name != com.abrah.nightmare.PickedFiles.SENT }
+        // ⚠ No room for one: the file itself, so the picture, prompt and seed still come.
+        val theirs = if (copied) emptyList() else picks.keys.filterIsInstance<com.abrah.nightmare.ui.TransferItem.Picture>()
         if (theirs.isNotEmpty()) {
             viewModelScope.launch(Dispatchers.IO) {
-                val copies = theirs.associateWith { sentCopy(java.io.File(it.path)) }
+                val copies = theirs.associateWith { p -> java.io.File(p.path).let { f -> sentCopy(f) ?: f.takeIf { it.isFile } } }
                 withContext(Dispatchers.Main) {
                     if (copies.values.any { it == null }) toast(text(R.string.run_picture_unreadable))
-                    else applyTransfer(picks.mapKeys { (item, _) -> copies[item]?.let { com.abrah.nightmare.ui.TransferItem.Picture(it.path) } ?: item }, append)
+                    else applyTransfer(picks.mapKeys { (item, _) -> copies[item]?.let { com.abrah.nightmare.ui.TransferItem.Picture(it.path) } ?: item }, append, copied = true)
                 }
             }.heldAway()
             return
@@ -11266,11 +11280,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             else r.fixedPrompts.values.filter { it.isNotBlank() }.map { text(R.string.info_fixed_prompt) to it } + (text(R.string.transfer_prompt) to r.prompt) +
                 listOfNotNull(r.model?.let { text(R.string.knob_model) to it }, r.seed?.let { text(R.string.knob_seed) to it }) + rows
         }.let { rows ->
-            // ⚠ A ComfyUI or A1111 picture: the flow made of its values names the model selected here, which never drew it.
-            val made = com.abrah.nightmare.canvas.ResultNotes.madeWith(r) ?: return@let rows
-            rows.mapNotNull { row -> if (row.first != text(R.string.knob_model)) row else made.takeIf { it.isNotEmpty() }?.let { row.first to it } }
+            madeElsewhere(rows, com.abrah.nightmare.canvas.ResultNotes.madeWith(r))
         }
     }
+
+    /** ⚠ A ComfyUI or A1111 picture ([made]): the flow made of its values names the model selected here, which never drew it. */
+    private fun madeElsewhere(rows: List<Pair<String, String>>, made: String?): List<Pair<String, String>> = if (made == null) rows
+        else rows.mapNotNull { row -> if (row.first != text(R.string.knob_model)) row else made.takeIf { it.isNotEmpty() }?.let { row.first to it } }
 
     /** ⭐ Clip lengths read for Info and the viewer, by file path ([clipLengthOf]). Compose state: a read lands on screen. */
     private val clipLengths = androidx.compose.runtime.mutableStateMapOf<String, com.abrah.nightmare.canvas.ClipLength>()
@@ -11614,7 +11630,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     val r = com.abrah.nightmare.canvas.PictureParams.of(chunks) ?: return@runCatching
                     val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching
                     results.keep(bmp, null, pictureParamsFlow(r), nodeTypes, seed = r.seed, model = r.model, prompt = r.prompt,
-                        ranOn = mapOf(com.abrah.nightmare.canvas.ResultNotes.MADE_WITH to r.model.orEmpty()))
+                        ranOn = mapOf(com.abrah.nightmare.canvas.ResultNotes.says(r.model)))
                     foreign += pictureParamsLine(r)
                     bmp.recycle()
                     ok++
@@ -11694,7 +11710,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val prompt = promptNode?.params?.get("prompt") ?: edited?.prompt.orEmpty()
             val negative = if (runner || (s != null && NegativePrompt.neverReads(s))) "" else promptNode?.params?.get("negative").orEmpty()
             val seed = s?.let { n -> p["seed"]?.takeIf { it != "0" && it.isNotBlank() } ?: rolled(n.id) } ?: edited?.seed
-            val made = item?.let { com.abrah.nightmare.canvas.ResultNotes.madeWith(it) }
+            val made = item?.let { com.abrah.nightmare.canvas.ResultNotes.madeWith(it) } ?: com.abrah.nightmare.canvas.ResultNotes.madeWith(ranOn)
             val model = if (made != null) made.takeIf { it.isNotEmpty() } else s?.let { modelOf(it, types) } ?: edited?.model
             val fields = mutableListOf<Pair<String, String>>()
             p["steps"]?.let { fields += "Steps" to it }
@@ -13691,7 +13707,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // canvas when the render ENDED, so a prompt typed for the next run while this one rendered was filed with this
         // picture ("output A has output B's prompts in the info page").
         // ⭐ …naming the upscaler it runs with where an Output names none ([MediaOutputNode.nameUpscaler]).
-        val ran = canvas.workflow.let { it.copy(graph = MediaOutputNode.nameUpscaler(it.graph)) }
+        // ⭐ Whatever runs here is one picture ([runBatch] has a sweep), Chat's run of an armed flow too.
+        val ran = canvas.workflow.let { it.copy(graph = MediaOutputNode.nameUpscaler(BatchParams.released(it.graph))) }
         nextRunCarriesOn = !ops.rollsSeeds(ran.graph)
         val fixed = PromptPrefix.of(getApplication(), ran.graph)
         // ⭐ TG-046: the Output pictures a live preview replaced, to put back if the run makes no picture there.

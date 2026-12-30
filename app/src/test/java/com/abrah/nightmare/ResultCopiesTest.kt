@@ -219,4 +219,106 @@ class ResultCopiesTest {
         val src = File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText()
         assertEquals("both pass it on", 2, Regex("original = r[,)]").findAll(src.substringAfter("fun faceEditResult(").substringBefore("var upscaleNodePick")).count())
     }
+
+    /** ⚠ The seed shown is the picture's: with another one typed the padlock beside it is open. */
+    @Test
+    fun aPadlockIsClosedOnlyOnTheSeedShown() {
+        val g = flow("seed" to "5").graph
+        val out = g.nodes.first { it.type == MediaOutputNode.name }.id
+        fun lock(opened: String?) = com.abrah.nightmare.canvas.seedLock(g, out, { null }, opened)!!
+        assertEquals("424242" to false, lock("424242").let { it.value to it.locked })
+        assertEquals("5" to true, lock("5").let { it.value to it.locked })
+        assertEquals("5" to true, lock(null).let { it.value to it.locked })
+    }
+
+    /** ⚠ The model selected when a picture was imported, or enlarged by an older version, never drew it. */
+    @Test
+    fun ultraFixDoesNotTakeAModelThatOnlyWasSelected() {
+        val (a, b) = ModelCatalog.all.filter { it.family == Family.SDXL }.distinctBy { it.label }.take(2)
+        fun imported(name: String?) = store.keep(bitmap(), null, flow("model" to a.id), NODE_TYPES, "9", name, "a cat")
+        assertEquals("a name nobody has here", null, vm.modelBehind(imported("otherMix")))
+        assertEquals(b.id, vm.modelBehind(imported(b.label))?.id)
+        val little = Workflow(MediaOutputNode.upscaleGraph("/x.png", "sharp", 2), emptyMap())
+        assertEquals("an enlarged copy of an older version", null, vm.modelBehind(store.keep(bitmap(), "img_oldbig", little, NODE_TYPES, null, a.label, null)))
+        assertEquals(a.id, vm.modelBehind(store.keep(bitmap(), "img_newbig", little, NODE_TYPES, "3", a.label, "a cat"))?.id)
+    }
+
+    @Test
+    fun aPictureThatNamedNoModelHasNoneWhenEnlarged() {
+        val r = store.keep(bitmap(), null, flow(), NODE_TYPES, "9", null, "a cat", ranOn = mapOf(com.abrah.nightmare.canvas.ResultNotes.says(null)))
+        assertFalse("the control", model in info(r))
+        val big = enlarged(r)
+        assertFalse(model in info(big))
+        assertTrue(JSONObject(vm.resultPngInfo(big.id, always = true)!!.json).isNull("model"))
+    }
+
+    @Test
+    fun anImportedPictureOnTheCanvasNamesItsOwnModel() {
+        val r = store.keep(bitmap(), null, flow(), NODE_TYPES, "9", "otherMix", "a cat")
+        vm.openResultFlow(r.id)
+        val out = vm.canvas.workflow.graph.nodes.first { it.type == MediaOutputNode.name }.id
+        until { vm.canvas.previews[out] != null }
+        assertEquals("otherMix", vm.detailsOfNode(out).toMap()[model])
+        assertEquals("otherMix", JSONObject(vm.canvasPngInfo(vm.canvas.previews.getValue(out).first, always = true)!!.json).getString("model"))
+    }
+
+    @Test
+    fun ofTwoOutputsTheOneThatShowedItIsEnlarged() {
+        val w = defaultWorkflow()
+        val a = w.graph.nodes.first { it.type == MediaOutputNode.name }
+        val two = w.copy(graph = Graph(w.graph.nodes + a.copy(id = "other", params = a.params + (MediaOutputNode.UPSCALE to "true") + (MediaOutputNode.SCALE to "2x"))))
+        val r = store.keep(bitmap(), "img_two", two, NODE_TYPES, "5", "m", "a cat", batchId = "b", batchLabel = a.id)
+        val g = enlargedFlow(two, r, "sharp", 2, null, 5_000L)!!.first.graph
+        assertEquals("2x", g.byId.getValue(a.id).params[MediaOutputNode.SCALE])
+        assertTrue(MediaOutputNode.autoUpscales(g.byId.getValue(a.id)))
+        assertEquals("the other as it was", two.graph.byId["other"], g.byId["other"])
+    }
+
+    /** ⚠ A phone with no room for a copy: the picture, prompt and seed still come. */
+    @Test
+    fun usingAPictureWorksWithoutRoomForACopy() {
+        val sent = File(app.filesDir, "sent").apply { deleteRecursively(); writeText("full") }
+        try {
+            val r = store.keep(bitmap(), "img_full", flow(), NODE_TYPES, "1", "m", "a cat")
+            val path = store.imageFile(r.id).absolutePath
+            val w = flow()
+            vm.updateCanvas(vm.canvas.copy(workflow = w))
+            val typed = w.graph.nodes.first { it.type == "core.prompt" }.id
+            vm.applyTransfer(mapOf(com.abrah.nightmare.ui.TransferItem.Picture(path) to com.abrah.nightmare.ui.NEW_IMAGE_NODE, com.abrah.nightmare.ui.TransferItem.Prompt("a red fox") to typed), append = false)
+            until { vm.canvas.workflow.graph.nodes.any { it.params["uri"] == path } }
+            assertEquals(path, vm.canvas.workflow.graph.nodes.first { it.type == "core.image" }.params["uri"])
+            assertEquals("a red fox", vm.canvas.workflow.graph.byId.getValue(typed).params["prompt"])
+        } finally { sent.delete() }
+    }
+
+    /** ⚠ On a full phone the copy made for a picture that then was not kept took the room of the next. */
+    @Test
+    fun aPictureThatWasNotKeptLeavesNoCopy() {
+        val out = defaultWorkflow().graph.nodes.first { it.type == MediaOutputNode.name }.id
+        val four = defaultWorkflow().let { w -> w.copy(graph = w.graph.withParams(out, mapOf(MediaOutputNode.UPSCALE to "true", MediaOutputNode.SCALE to "4x"))) }
+        val r = store.keep(bitmap(), "img_lost", four, NODE_TYPES, "6", "m", "a cat")
+        vm.enlargeOpens = { true }
+        vm.enlargeRuns = { _, _ -> GraphRun(emptyList(), mapOf("upscale" to Value.Image("gone from memory", 64, 32)), 10) }
+        org.robolectric.shadows.ShadowToast.reset()
+        vm.upscaleResult(r.id, UpscalerCatalog.ALL.first().id, 2)
+        until { !vm.busy && org.robolectric.shadows.ShadowToast.shownToastCount() > 1 }
+        assertFalse(org.robolectric.shadows.ShadowToast.showedToast(app.getString(R.string.upscale_kept)))
+        assertEquals(emptyList<File>(), File(app.filesDir, "sent").listFiles().orEmpty().toList())
+    }
+
+    @Test
+    fun aSingleRunIsKeptWithNothingArmed() {
+        val src = File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText()
+        assertTrue("MediaOutputNode.nameUpscaler(BatchParams.released(it.graph))" in src.substringAfter("private fun runCanvas(auto: Boolean)").substringBefore("private fun runBatch"))
+    }
+
+    @Test
+    fun theFilterReadsWhatTheItemKeeps() {
+        val little = Workflow(Graph(listOf(Node(ULTRAFIX_NODE, "core.image", params = mapOf("uri" to "/x.png")))), emptyMap())
+        val fixed = vm.resultTags(store.keep(bitmap(), "img_fixed", little, NODE_TYPES, "3", "The model", "a red fox"))
+        assertTrue("a red fox" in fixed.prompt && "a red fox" in fixed.text)
+        assertEquals(setOf("The model"), fixed.models)
+        assertEquals(setOf("otherMix"), vm.resultTags(store.keep(bitmap(), null, flow(), NODE_TYPES, "9", "otherMix", "a cat")).models)
+        assertEquals("one that named none", emptySet<String>(), vm.resultTags(store.keep(bitmap(), null, flow(), NODE_TYPES, "9", null, "a cat")).models)
+    }
 }
