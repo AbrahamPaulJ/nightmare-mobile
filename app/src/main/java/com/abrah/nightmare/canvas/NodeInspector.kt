@@ -566,7 +566,7 @@ fun NodeInspector(
             negativeUnread = com.abrah.nightmare.NegativePrompt.unread(state.workflow.graph, nodeId),
             // ⭐ The one picture model this prompt feeds: its fixed prompt is edited above the prompt ([PromptPrefixField]).
             prefixModel = prefixModelFor(state.workflow.graph, nodeId),
-            dice = com.abrah.nightmare.PromptPacks.packFor(state.workflow.graph, nodeId),
+            dice = com.abrah.nightmare.PromptPacks.diceFor(state.workflow.graph, nodeId),
             // ⭐ …and so are the LoRAs its chips offer first ([com.abrah.nightmare.PromptLoras.hintFor]).
             loraHint = com.abrah.nightmare.PromptLoras.hintFor(state.workflow.graph, nodeId),
             describePictures = if (onDescribe != null && node.type == com.abrah.nightmare.PromptNode.name) {
@@ -1140,8 +1140,8 @@ internal fun NodeInspectorBody(
     promptHint: Int? = null,
     /** ⭐ The picture model whose fixed prompt ([com.abrah.nightmare.PromptPrefix]) a Prompt node shows above its prompt. */
     prefixModel: com.abrah.nightmare.ModelSpec? = null,
-    /** ⭐ The prompts the dice rolls from ([RollToggle]), null for no dice ([com.abrah.nightmare.PromptPacks.packFor]). */
-    dice: com.abrah.nightmare.PromptPacks.Pack? = null,
+    /** ⭐ What the dice rolls from ([RollToggle]), null for no dice ([com.abrah.nightmare.PromptPacks.diceFor]). */
+    dice: com.abrah.nightmare.PromptPacks.Dice? = null,
     /** ⭐ The negative box's hint when what it feeds reads none (Music), else the widget's. */
     /** ⭐ No negative box at all: what this prompt feeds cannot read one ([com.abrah.nightmare.HexMossKnobs]). */
     negativeUnread: Boolean = false,

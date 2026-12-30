@@ -218,6 +218,11 @@
     <string name="enhance_action">프롬프트 확장</string>
     <string name="enhance_undo">확장 실행 취소</string>
     <string name="roll_action">무작위 프롬프트</string>
+    <string name="prompt_lists_title">무작위 프롬프트</string>
+    <string name="prompt_list_size">프롬프트 %1$d개, %2$s</string>
+    <string name="prompt_list_of">%1$s용 무작위 프롬프트</string>
+    <string name="prompt_list_needs_body">이 모델용으로 쓴 프롬프트 %1$d개의 목록입니다. 다운로드할까요 (%2$s)? 다 받으면 바로 그중 하나를 채워 넣습니다.</string>
+    <string name="prompt_list_delete_body">%1$s가 확보됩니다. 프롬프트 칸의 주사위가 다시 다운로드를 요청합니다.</string>
     <string name="enhance_model">모델</string>
     <string name="prompt_model_option">%1$s (%2$s에서)</string>
     <string name="enhance_write">쓰기</string>
@@ -2125,7 +2130,7 @@
     <string name="mb_tools_reference">참조 그림</string>
     <string name="mb_tools_pose">자세와 깊이</string>
     <string name="mb_tools_mask">마스크와 오려내기</string>
-    <string name="mb_tools_prompt">그림에서 프롬프트</string>
+    <string name="mb_tools_prompt">프롬프트</string>
     <string name="mb_section_tools">설치된 도구 (%1$d) · %2$s</string>
     <string name="mb_sort_in_use">사용 중 먼저</string>
     <string name="mb_sort_largest">큰 순</string>

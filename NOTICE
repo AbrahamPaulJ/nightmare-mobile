@@ -1237,15 +1237,15 @@ The list behind Character swap (app/src/main/assets/charswap), words only.
 RANDOM PROMPTS
 --------------
 
-The lists behind the dice on the prompt box (app/src/main/assets/prompts).
+The lists behind the dice on the prompt box, downloaded on the first tap from
+https://huggingface.co/AbrahamPJ/nightmare-prompts
 
-    moss.json: the random prompts for MOSS-Image are adapted (shortened,
-    corrected and rewritten) from the "open-image-preferences-v1" dataset by
+    The random prompts for MOSS-Image are written after scenes from the "open-image-preferences-v1" dataset by
     Data Is Better Together, Hugging Face, licensed under the Apache License
     2.0 (its text is in this file),
     https://huggingface.co/datasets/data-is-better-together/open-image-preferences-v1-results
 
-    anima.json: the random prompts for Anima are adapted from
+    The random prompts for Anima are written after tag sets from
     "danbooru-tags-2024" by isek-ai, CC0 1.0 as stated by the uploader,
     https://huggingface.co/datasets/isek-ai/danbooru-tags-2024
 

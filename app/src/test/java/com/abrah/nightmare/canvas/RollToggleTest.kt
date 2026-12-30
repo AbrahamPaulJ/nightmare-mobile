@@ -53,6 +53,8 @@ class RollToggleTest {
     private var params by mutableStateOf(mapOf("prompt" to "my own words", "negative" to "blurry"))
     private var shown by mutableStateOf(true)
     private var hasDice by mutableStateOf(true)
+    private var hasList by mutableStateOf(true)
+    private var rolls: PromptRolls? = null
     private val prompt get() = params.getValue("prompt")
 
     @Before
@@ -71,12 +73,12 @@ class RollToggleTest {
     private fun page(family: String = "moss", advanced: Boolean = false, dark: Boolean = true, budget: PromptTokens.Budget? = null) {
         val pack = PromptPacks.Pack(family, listOf(PromptPacks.Entry("a", one), PromptPacks.Entry("b", two)))
         rule.setContent {
-            NightmareTheme(darkTheme = dark) { Surface { if (shown) NodeInspectorBody(
+            NightmareTheme(darkTheme = dark) { androidx.compose.runtime.CompositionLocalProvider(LocalPromptRolls provides rolls) { Surface { if (shown) NodeInspectorBody(
                 nodeId = "prompt", node = Node("prompt", "core.prompt", params = params), type = com.abrah.nightmare.NODE_TYPES["core.prompt"],
                 onSetParam = { _, k, v -> params = params + (k to v) }, onDelete = {}, nodeActions = advanced,
-                promptBudget = budget, dice = pack.takeIf { hasDice }, canSweep = true,
+                promptBudget = budget, dice = PromptPacks.Dice(family, pack.takeIf { hasList }).takeIf { hasDice }, canSweep = true,
                 onDescribe = { _, _, _, _ -> }, onEnhance = { _, _, _, _, _ -> }, onTranslate = { _, _, _ -> },
-            ) } }
+            ) } } }
         }
         rule.waitForIdle()
     }
@@ -134,6 +136,27 @@ class RollToggleTest {
         roll()
         hasDice = false; rule.waitForIdle()
         rule.onAllNodesWithContentDescription(ctx.getString(R.string.roll_action)).assertCountEquals(0)
+        undo().performClick()
+        rule.waitForIdle()
+        assertEquals("my own words", prompt)
+    }
+
+    /** ⭐ No list for this model yet: the dice asks for it and changes nothing; the first prompt goes into the box as it is by then. */
+    @Test
+    fun withoutAListItAsksForIt() {
+        hasList = false
+        val asked = mutableListOf<Pair<String, String>>()
+        var land: (String) -> Unit = {}
+        rolls = PromptRolls({ node, family, done -> asked += node to family; land = done }, {})
+        page()
+        roll()
+        assertEquals(listOf("prompt" to "moss"), asked)
+        assertEquals("my own words", prompt)
+        noUndo()
+        PromptPacks.note(ctx, "prompt", "my own words", one)
+        rule.runOnIdle { land(one) }
+        rule.waitForIdle()
+        assertEquals(one, prompt)
         undo().performClick()
         rule.waitForIdle()
         assertEquals("my own words", prompt)

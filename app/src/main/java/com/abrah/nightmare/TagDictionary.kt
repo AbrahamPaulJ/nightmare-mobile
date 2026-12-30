@@ -227,7 +227,10 @@ object TagDictionary {
      * ([PromptSyntax] reads the escapes).
      */
     fun promptText(tag: String): String =
-        tag.replace('_', ' ').replace("(", "\\(").replace(")", "\\)")
+        inBrackets(tag.replace('_', ' '))
+
+    /** ⭐ [text] with its brackets written as [promptText] writes a tag's: read as brackets, not as a weight. */
+    fun inBrackets(text: String): String = text.replace("(", "\\(").replace(")", "\\)")
 
     /**
      * ⭐ The word being typed at [caret]: from the last separator (`,` a newline or a bracket)

@@ -215,6 +215,11 @@
     <string name="enhance_action">优化提示词</string>
     <string name="enhance_undo">撤销优化</string>
     <string name="roll_action">随机提示词</string>
+    <string name="prompt_lists_title">随机提示词</string>
+    <string name="prompt_list_size">%1$d 条提示词，%2$s</string>
+    <string name="prompt_list_of">%1$s 的随机提示词</string>
+    <string name="prompt_list_needs_body">为此模型编写的 %1$d 条提示词。要下载吗（%2$s）？下载完成后会立即填入其中一条。</string>
+    <string name="prompt_list_delete_body">释放 %1$s。提示词框上的骰子会再次要求下载。</string>
     <string name="enhance_model">模型</string>
     <string name="prompt_model_option">%1$s（来自 %2$s）</string>
     <string name="enhance_write">撰写</string>
@@ -2131,7 +2136,7 @@
     <string name="mb_tools_reference">参考图</string>
     <string name="mb_tools_pose">姿势和深度</string>
     <string name="mb_tools_mask">蒙版和抠图</string>
-    <string name="mb_tools_prompt">由图片写提示词</string>
+    <string name="mb_tools_prompt">提示词</string>
     <string name="mb_section_tools">已安装的工具 (%1$d) · %2$s</string>
     <string name="mb_sort_in_use">使用中优先</string>
     <string name="mb_sort_largest">最大优先</string>

@@ -230,6 +230,11 @@
 <string name="enhance_action">プロンプトを強化</string>
 <string name="enhance_undo">強化を元に戻す</string>
 <string name="roll_action">ランダムなプロンプト</string>
+<string name="prompt_lists_title">ランダムなプロンプト</string>
+<string name="prompt_list_size">プロンプト %1$d 件、%2$s</string>
+<string name="prompt_list_of">%1$s 用のランダムなプロンプト</string>
+<string name="prompt_list_needs_body">このモデル用に書かれた %1$d 件のプロンプトのリストです。ダウンロードしますか（%2$s）？ダウンロードが完了するとすぐに 1 件が入力されます。</string>
+<string name="prompt_list_delete_body">%1$s 空きます。プロンプト欄のサイコロが、再びダウンロードを求めます。</string>
 <string name="enhance_model">モデル</string>
 <string name="prompt_model_option">%1$s（%2$s から）</string>
 <string name="enhance_write">作成</string>
@@ -2145,7 +2150,7 @@
     <string name="mb_tools_reference">参照画像</string>
     <string name="mb_tools_pose">Pose と深度</string>
     <string name="mb_tools_mask">マスクと切り抜き</string>
-    <string name="mb_tools_prompt">画像からプロンプト</string>
+    <string name="mb_tools_prompt">プロンプト</string>
     <string name="mb_section_tools">インストール済みのツール（%1$d）· %2$s</string>
     <string name="mb_sort_in_use">使用中を先に</string>
     <string name="mb_sort_largest">大きい順</string>

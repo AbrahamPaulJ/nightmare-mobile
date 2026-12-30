@@ -952,6 +952,9 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
 }
 
 /** ⭐ The sides of every button on a card: 4dp less than elsewhere, so "8 Gen 2+ · Not installed · 9.40 GB" stays one line beside Download at 384dp. */
+/** [AddonCard]'s, and [PromptListsCard]'s. */
+internal val AddonCardShape = RoundedCornerShape(20.dp)
+
 internal val CardButton = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
 
 @Composable
@@ -1147,7 +1150,7 @@ internal fun AddonCard(
 ) {
     Card(
         Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = AddonCardShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         // ⭐ No empty slot where a card has no ⋮: its (i) ends where its Download button ends.
@@ -1243,14 +1246,16 @@ private fun UpdateRow(text: String, queued: Boolean, enabled: Boolean, onUpdate:
 
 /** ⚠ An add-on can be 30 MB or 8 GB: MB under a gigabyte, GB over it. */
 internal fun addonSize(bytes: Long): String =
-    if (bytes >= 1L shl 30) gb2(bytes) else "${bytes shr 20} MB"
+    if (bytes >= 1L shl 30) gb2(bytes) else if (bytes >= 1L shl 20) "${bytes shr 20} MB" else "${(bytes + 512) shr 10} kB"
 
 /**
  * ⭐ How far a download is, counted as its card counts the whole ([gb2], [addonSize]): the popup said 0.9 GB, the card 0.98 GB
  * and the progress 1007 MB of one file. [gb]: a checkpoint, whose card is in GB at any size.
  */
 internal fun progressSizes(done: Long, total: Long, gb: Boolean = false): Pair<String, String> =
-    if (gb || total >= 1L shl 30) gb2(done).removeSuffix(" GB") to gb2(total) else "${done shr 20}" to "${total shr 20} MB"
+    if (gb || total >= 1L shl 30) gb2(done).removeSuffix(" GB") to gb2(total)
+    else if (total in 1 until (1L shl 20)) "${done shr 10}" to addonSize(total)
+    else "${done shr 20}" to "${total shr 20} MB"
 
 @Composable
 internal fun sizeOfTotal(done: Long, total: Long, gb: Boolean = false): String =

@@ -2453,6 +2453,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         lap("controlnets")
         refreshTranslation()
         lap("translation")
+        promptLists.load()
+        lap("prompt lists")
         refreshEmbeddings()
         lap("embeddings")
         // ⚠⚠ …and the LoRAs. It was missed when they landed, which is exactly
@@ -3811,6 +3813,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             override val installId get() = model.installId
         }
 
+        /** ⭐ The dice's list for a model, asked at the first tap ([askPromptList]). [listed] null: the index is still being read. */
+        data class PromptList(val family: String, val listed: com.abrah.nightmare.PromptLists.Listed?) : MissingModel {
+            override val label get() = listed?.name ?: com.abrah.nightmare.PromptPacks.labelOf(family)
+            // ⚠ Never [installing]'s: its download is its own ([com.abrah.nightmare.PromptListStore]).
+            override val installId get() = "\u0000promptlist"
+        }
+
         /**
          * ⭐ A Models, Tools download a node asked for ([com.abrah.nightmare.NeedsDownload]): the Pose
          * Detector, the Depth Estimator, a ControlNet or an IP-Adapter, by [key] (the user's call, 2026-10-16).
@@ -3839,6 +3848,62 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    // ---- the dice's prompt lists ([PromptLists]) ----------------------------
+
+    /** The box a dice was tapped in before its model's list was here: rolled when the list lands, as [pendingTranslation]. */
+    private var pendingRoll: Triple<String, String, (String) -> Unit>? = null
+
+    val promptLists = com.abrah.nightmare.PromptListStore(
+        app, viewModelScope,
+        onLanded = { pack -> say("installed the prompt list for ${pack.family}"); rollLanded(pack) },
+        onFailed = { family, why ->
+            // ⚠ With the popup open the roll still waits: Download is in it again.
+            if ((missingModel as? MissingModel.PromptList)?.family != family && pendingRoll?.second == family) pendingRoll = null
+            if (why != null) toast(whyFailed(why))
+        },
+    )
+
+    /** ⚠ One object for good: a new one each frame would redraw the whole canvas. */
+    internal val promptRolls = com.abrah.nightmare.canvas.PromptRolls(::askPromptList) { promptLists.look() }
+
+    /** ⭐ The dice without a list: the download popup, with the list's size from the index, which is read first where none was kept. */
+    private fun askPromptList(node: String, family: String, done: (String) -> Unit) {
+        pendingRoll = Triple(node, family, done)
+        val m = MissingModel.PromptList(family, promptLists.listed(family))
+        missingModel = m
+        if (m.listed == null) promptLists.look { got ->
+            // ⚠ Cancelled, or another popup since.
+            if (missingModel != m) return@look
+            val listed = promptLists.listed(family)
+            missingModel = listed?.let { m.copy(listed = it) }
+            if (listed == null) {
+                pendingRoll = null
+                toast(whyFailed(got.exceptionOrNull() ?: java.io.IOException("no prompt list for ${m.label}")))
+            }
+        }
+    }
+
+    private fun rollLanded(pack: com.abrah.nightmare.PromptPacks.Pack) {
+        if ((missingModel as? MissingModel.PromptList)?.family == pack.family) missingModel = null
+        val (node, _, done) = pendingRoll?.takeIf { it.second == pack.family } ?: return
+        pendingRoll = null
+        // ⚠ Another flow or model since: no dice there now, or another one's.
+        val graph = canvas.workflow.graph
+        if (com.abrah.nightmare.PromptPacks.diceFor(graph, node)?.family != pack.family) return
+        val ctx = getApplication<Application>()
+        val text = com.abrah.nightmare.PromptPacks.roll(ctx, pack)
+        com.abrah.nightmare.PromptPacks.note(ctx, node, graph.byId[node]?.params?.get("prompt").orEmpty(), text)
+        editCanvas { s -> s.setParam(node, "prompt", text) }
+        done(text)
+    }
+
+    fun installPromptList(family: String) {
+        if (!promptLists.install(family)) toast(text(R.string.download_wait_for, com.abrah.nightmare.PromptPacks.labelOf(promptLists.downloading.orEmpty())))
+    }
+
+    /** ⭐ The popup's Cancel: the download it shows. */
+    fun cancelMissingDownload() = if (missingModel is MissingModel.PromptList) promptLists.cancel() else cancelModelInstall()
 
     /** ⭐ [MissingModel.Tool] for a [com.abrah.nightmare.NeedsDownload.tool], named as Models, Tools names it. */
     private fun toolMissing(key: String): MissingModel.Tool = MissingModel.Tool(
@@ -3974,6 +4039,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         MissingModel.Engine -> com.abrah.nightmare.DitEngine.BYTES
         is MissingModel.Translate -> m.source.bytes
         is MissingModel.Describe -> m.model.bytes
+        is MissingModel.PromptList -> m.listed?.bytes ?: 0L
         is MissingModel.Tool -> when (m.key) {
             com.abrah.nightmare.NeedsDownload.POSE -> com.abrah.nightmare.pose.PoseDetector.BYTES
             com.abrah.nightmare.NeedsDownload.DEPTH -> com.abrah.nightmare.pose.DepthEstimator.BYTES
@@ -4017,7 +4083,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ The download's progress, for the popup. Null when not fetching it. */
     val missingProgress: ModelInstaller.Progress?
-        get() = missingModel?.let { m -> if (installing == m.installId) installProgress else null }
+        get() = missingModel?.let { m ->
+            if (m is MissingModel.PromptList) promptLists.progressOf(m.family) ?: ModelInstaller.Progress("connecting", 0, 0).takeIf { m.listed == null }
+            else if (installing == m.installId) installProgress else null
+        }
 
     /** ⭐ Whether it is on the phone now — the popup turns into Run. */
     val missingInstalled: Boolean
@@ -4035,6 +4104,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             is MissingModel.Translate -> translateRows[m.source]?.installed == true
             // ⚠ The engine alone ([com.abrah.nightmare.vlm.VlmEngineModel], TG-009) has no Tools row: the model answers.
             is MissingModel.Describe -> describeRows[m.model]?.installed ?: m.model.installed
+            // ⚠ It closes by itself with the roll ([rollLanded]).
+            is MissingModel.PromptList -> false
             is MissingModel.Tool -> when (m.key) {
                 com.abrah.nightmare.NeedsDownload.POSE -> poseRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.DEPTH -> depthRow?.installed == true
@@ -4495,6 +4566,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ Audit V1-5: during ANOTHER download the button did nothing for a tool (the installers return at once) and
         // toggled a checkpoint in and out of the queue with no sign. ⇒ A tool says what to wait for; a checkpoint is
         // only ever ADDED to the queue, and says what it starts after.
+        (missingModel as? MissingModel.PromptList)?.let { return installPromptList(it.family) }
         val other = installing?.takeIf { it != missingModel?.installId }
         if (other != null && missingModel != null && missingModel !is MissingModel.Checkpoint) {
             toast(text(R.string.download_wait_for, downloadLabel(other)))
@@ -4514,6 +4586,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             MissingModel.Engine -> installDitEngine()
             is MissingModel.Translate -> installTranslation(m.source)
             is MissingModel.Describe -> installDescribe(m.model)
+            is MissingModel.PromptList -> Unit
             is MissingModel.Tool -> when (m.key) {
                 com.abrah.nightmare.NeedsDownload.POSE -> installPose()
                 com.abrah.nightmare.NeedsDownload.DEPTH -> installDepth()
@@ -4585,6 +4658,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ And a translation the same way: left pending, it fired whenever the model landed
         // later, on whatever node then had that id.
         (missingModel as? MissingModel.Translate)?.let { if (installing != it.installId) pendingTranslation = null }
+        // ⚠ …and a roll, unless its list is on the way (Hide).
+        (missingModel as? MissingModel.PromptList)?.let { if (promptLists.downloading != it.family) pendingRoll = null }
         // ⭐ Keep the person's body needs three tools: with one here, OK offers the next, so its switch is ready before the first Run.
         val knob = missingForKnob
         val next = if (missingInstalled && knob == com.abrah.nightmare.OwnBody.PARAM.knobLabel(getApplication())) com.abrah.nightmare.OwnBody.missing(getApplication()) else null

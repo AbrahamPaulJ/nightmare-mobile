@@ -1,0 +1,137 @@
+package com.abrah.nightmare.ui
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.FastIdle
+import com.abrah.nightmare.ModelInstaller
+import com.abrah.nightmare.PromptListRow
+import com.abrah.nightmare.R
+import com.abrah.nightmare.goldenPath
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** ⭐ The dice's lists in Models, Tools: one card, a row per model, with Download, Update and Delete. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w384dp-h500dp-xhdpi")
+class PromptListsCardTest {
+    @get:Rule(order = FastIdle.OUTER) val fastIdle = FastIdle()
+    @get:Rule val rule = createComposeRule()
+
+    private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val anima = PromptListRow("anima", "Anima", 360, 245_107, installed = true)
+    private val moss = PromptListRow("moss", "MOSS-Image", 300, 220_857, installed = false)
+    private var rows by mutableStateOf(listOf(anima, moss))
+    private val did = mutableListOf<String>()
+
+    private fun slot() = PromptListsSlot(rows, { did += "get $it" }, { did += "cancel" }, { did += "delete $it" }, { did += "look" })
+    private fun s(id: Int, vararg a: Any) = app.getString(id, *a)
+
+    private fun card(dark: Boolean = true) {
+        rule.setContent { NightmareTheme(darkTheme = dark) { Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.padding(12.dp)) { PromptListsCard(slot()) } } }
+        rule.waitForIdle()
+    }
+
+    private fun page() {
+        rule.setContent { NightmareTheme(darkTheme = true) { Surface(color = MaterialTheme.colorScheme.background) { ModelsScreen(
+            rows = emptyList(), busy = false, error = null, onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+            modifier = Modifier.padding(horizontal = 12.dp), initialKind = ModelKind.TOOLS, promptLists = slot(),
+            detailer = ToolRow("Face and hand detector (ADetailer)", 24L shl 20, false),
+            describe = mapOf(com.abrah.nightmare.ImageTagger to ToolRow("Tags (WD ViT v3)", 380L shl 20, true, onDisk = 380L shl 20)),
+        ) } } }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun eachRowHasItsButtons() {
+        card()
+        rule.onNodeWithText(s(R.string.prompt_list_size, 360, "239 kB")).assertExists()
+        rule.onNodeWithText(s(R.string.download)).performClick()
+        rule.onAllNodesWithText(s(R.string.update)).assertCountEquals(0)
+        rows = listOf(anima.copy(update = true), moss)
+        rule.waitForIdle()
+        rule.onNodeWithText(s(R.string.update)).performClick()
+        assertEquals(listOf("get moss", "get anima"), did)
+    }
+
+    /** ⚠ Nothing goes before the question is answered. */
+    @Test
+    fun deleteAsksFirst() {
+        card()
+        rule.onNodeWithText(s(R.string.delete)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(s(R.string.prompt_list_delete_body, "239 kB")).assertExists()
+        assertEquals(emptyList<String>(), did)
+        rule.onAllNodesWithText(s(R.string.delete)).onLast().performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("delete anima"), did)
+    }
+
+    @Test
+    fun oneListAtATime() {
+        rows = listOf(anima.copy(progress = ModelInstaller.Progress("downloading", 100_000, 245_107)), moss)
+        card()
+        rule.onNodeWithText(s(R.string.download)).assertIsNotEnabled()
+        rule.onNodeWithText(s(R.string.cancel)).performClick()
+        assertEquals(listOf("cancel"), did)
+    }
+
+    /** ⚠ No index was ever read: the name and the button, no empty size. */
+    @Test
+    fun withoutAnIndexTheButtonIsStillThere() {
+        rows = listOf(anima.copy(count = null, bytes = null, installed = false))
+        card()
+        rule.onNodeWithText(s(R.string.download)).performClick()
+        assertEquals(listOf("get anima"), did)
+    }
+
+    /** ⭐ Once as Tools opens, and not again when a row changes. */
+    @Test
+    fun theToolsPageLooksForNewerListsOnce() {
+        page()
+        rows = listOf(anima.copy(update = true), moss)
+        rule.waitForIdle()
+        assertEquals(listOf("look"), did)
+        rule.onNodeWithText(s(R.string.prompt_lists_title)).assertExists()
+    }
+
+    // ---- the pictures ----
+
+    private fun shoot(name: String) = rule.onRoot().captureRoboImage(goldenPath(this, name))
+
+    @Test @Config(qualifiers = "w384dp-h800dp-xhdpi")
+    fun inTools384() { page(); shoot("models-prompt-lists-w384") }
+
+    @Test @Config(qualifiers = "w320dp-h800dp-xhdpi")
+    fun inTools320() { rows = listOf(anima.copy(update = true), moss); page(); shoot("models-prompt-lists-w320") }
+
+    @Test @Config(qualifiers = "w320dp-h400dp-xhdpi")
+    fun downloading320() {
+        rows = listOf(anima.copy(progress = ModelInstaller.Progress("downloading", 100_000, 245_107)), moss)
+        card(dark = false); shoot("models-prompt-lists-w320-light-downloading")
+    }
+
+    @Test @Config(qualifiers = "ru-w320dp-h400dp-xhdpi", fontScale = 1.3f)
+    fun russian320() { rows = listOf(anima.copy(update = true), moss.copy(installed = true)); card(); shoot("models-prompt-lists-w320-ru-font130") }
+}

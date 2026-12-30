@@ -238,6 +238,11 @@
     <string name="enhance_action">Enhance the prompt</string>
     <string name="enhance_undo">Undo the enhance</string>
     <string name="roll_action">Random prompt</string>
+    <string name="prompt_lists_title">Random prompts</string>
+    <string name="prompt_list_size">%1$d prompts, %2$s</string>
+    <string name="prompt_list_of">Random prompts for %1$s</string>
+    <string name="prompt_list_needs_body">A list of %1$d prompts written for this model. Download it (%2$s)? One of them is filled in as soon as it lands.</string>
+    <string name="prompt_list_delete_body">Frees %1$s. The dice on the prompt box will ask for it again.</string>
     <string name="enhance_model">Model</string>
     <string name="prompt_model_option">%1$s, from %2$s</string>
     <string name="enhance_write">Write</string>
@@ -2172,7 +2177,7 @@
     <string name="mb_tools_reference">Reference picture</string>
     <string name="mb_tools_pose">Pose and depth</string>
     <string name="mb_tools_mask">Masks and cutouts</string>
-    <string name="mb_tools_prompt">Prompt from a picture</string>
+    <string name="mb_tools_prompt">Prompt</string>
     <string name="mb_section_tools">Installed tools (%1$d) · %2$s</string>
     <string name="mb_sort_in_use">In use first</string>
     <string name="mb_sort_largest">Largest first</string>
