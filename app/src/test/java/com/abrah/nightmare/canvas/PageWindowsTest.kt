@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -323,7 +325,10 @@ class PageWindowsTest {
     /** From the page, scrolled to. */
     private fun row(what: SemanticsMatcher) {
         runCatching { rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0].performScrollToNode(what) }
-        tap(what)()
+        // ⚠ On its words, as a person does: the middle of a narrow row is its (i), which only explains.
+        rule.waitUntil(5_000) { rule.onAllNodes(what).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodes(what)[0].performTouchInput { click(androidx.compose.ui.geometry.Offset(width * 0.1f, centerY)) }
+        rule.waitForIdle()
         assertEquals("the window is open", 1, dialogs())
         covered(true)
     }

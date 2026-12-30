@@ -147,9 +147,10 @@ class PictureWindowsTest {
         rule.waitForIdle()
     }
 
-    /** A short stroke from [x], [y] of what is seen of the picture. */
+    /** A short stroke from [x], [y] of the picture. ⚠ Of all of it: `height` in there is what is SEEN of it, and sideways the Draw tab shows nine tenths. */
     private fun stroke(tag: String, x: Float, y: Float) {
-        rule.onNodeWithTag(tag).performTouchInput { down(Offset(width * x, height * y)); moveBy(Offset(width * 0.02f, 0f)); up() }
+        val whole = rule.onNodeWithTag(tag).fetchSemanticsNode().size
+        rule.onNodeWithTag(tag).performTouchInput { down(Offset(whole.width * x, whole.height * y)); moveBy(Offset(whole.width * 0.02f, 0f)); up() }
         rule.waitForIdle()
     }
 
