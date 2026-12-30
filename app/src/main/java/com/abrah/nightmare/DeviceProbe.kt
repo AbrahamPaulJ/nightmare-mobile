@@ -212,6 +212,9 @@ object DeviceProbe {
         /** ⭐ An 8 Gen 2, by name: what was measured for it alone does not open on the 7+ Gen 3 or an unlisted v73 chip ([Build.gen2Too]). */
         val gen2: Boolean get() = qualcomm && arch == 73 && soc.uppercase() in GEN2_SOCS
 
+        /** ⭐ An 8s Gen 3 or 8s Gen 4, by name: not the 7 Gen 4, which shares their INT8 route. */
+        val sChip: Boolean get() = qualcomm && arch == 73 && DIT_FP16_WRONG_SOCS[soc.uppercase()]?.startsWith("8s") == true
+
         /** ⭐ No fp16 on this NPU ([NO_FP16_SOCS]): a QAIRT 2.49+ context (stamped fp16) cannot load here. */
         val noNpuFp16: Boolean get() = soc.uppercase() in NO_FP16_SOCS
 

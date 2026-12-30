@@ -309,7 +309,7 @@ private fun fromGen1(floor: Int, gen1: Boolean, caps: com.abrah.nightmare.Device
 
 /** ⭐ A flow's chip badge on this phone. */
 internal fun flowChipLabel(r: com.abrah.nightmare.canvas.Recipe, caps: com.abrah.nightmare.DeviceProbe.Caps): String =
-    if (r.gen1RunsOn(caps)) GEN1_LABEL else if (r.gen2Chip(caps)) GEN2_LABEL else if (r.closedOnSChip(caps)) V73_FP16_LABEL else if (r.floorOn(caps) != r.minArch) S_CHIPS_LABEL else fromGen1(r.minArch, r.gen1Model != null, caps)
+    if (r.gen1RunsOn(caps)) GEN1_LABEL else if (r.v73Specs(caps).isNotEmpty()) GEN2_LABEL else if (r.closedOnSChip(caps)) V73_FP16_LABEL else if (r.floorOn(caps) != r.minArch) S_CHIPS_LABEL else fromGen1(r.minArch, r.gen1Model != null, caps)
 
 /**
  * ⭐ A model's: the LOWEST floor of any build ([StatusLine]). ⭐ ...or [GEN1_LABEL] where only its 8 Gen 1 route runs it
@@ -327,6 +327,7 @@ internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DevicePro
     // ⚠ "8s Gen 3+" only when no build opens v73 to every chip: SD 1.5 Swap has one, and its 8s build is not for the 8s Gen 3.
     else if (spec.builds.any { it.noFp16RunsOn(caps) } && spec.builds.none { it.minArch <= ModelCatalog.DIT_V73_MIN_ARCH }) S_CHIPS_LABEL
     else if (spec.closedOnSChip(caps)) V73_FP16_LABEL
+    else if (spec.ideogram46ClosedOn(caps)) archLabel(ModelCatalog.DIT_GGML_MIN_ARCH)  // ⚠ "8 Gen 2+" would count this chip in
     // ⚠ Not on another chip of that generation: closed there, and "8 Gen 2+" would count it in (GitHub #226). It reads "8 Gen 3+".
     else if (spec.builds.any { it.gen2Too } && (caps.gen2 || caps.arch != ModelCatalog.DIT_V73_MIN_ARCH)) GEN2_LABEL
     else if (caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && spec.builds.any { it.tier == ModelCatalog.TIER_SWAP_V73 } && spec.builds.none { it.runsOn(caps) })
@@ -868,9 +869,9 @@ internal fun cardLine(row: ModelRow, caps: com.abrah.nightmare.DeviceProbe.Caps)
     val chip = com.abrah.nightmare.DeviceProbe.chipName(caps.soc)
     return when {
         here && spec.int8VideoOn(caps) -> int8VideoLine(spec, caps)
-        // ⭐ Qwen Image 2.1 Turbo on the 8s chips (GitHub #226), installed or not where its 8-bit unit is off or failed.
-        spec.qwenOnSChip(caps) && spec.int8Blocked(caps) -> Refusal(R.string.int8_blocked, listOf(spec.label))
-        here && spec.qwenOnSChip(caps) -> Refusal(R.string.wan_int8_experimental, listOf(chip))
+        // ⭐ Qwen Image 2.1 Turbo (GitHub #226) and Ideogram 4.6 on the 8s chips, installed or not where its 8-bit unit is off or failed.
+        (spec.qwenOnSChip(caps) || spec.ideogram46OnSChip(caps)) && spec.int8Blocked(caps) -> Refusal(R.string.int8_blocked, listOf(spec.label))
+        here && (spec.qwenOnSChip(caps) || spec.ideogram46OnSChip(caps)) -> Refusal(R.string.wan_int8_experimental, listOf(chip))
         // ⭐ SD 1.5 with no NPU: no chip that is offered it has run it yet.
         here && caps.noNpu && spec.backendType == com.abrah.nightmare.ModelCatalog.SD15_CPU && chip.isNotEmpty() -> Refusal(R.string.moss_experimental, listOf(chip))
         // ⭐ A model that runs on the 8 Gen 2 and 7+ Gen 3 but has not been on a real one.

@@ -30,6 +30,24 @@ class EngineSwitchesTest {
         assertEquals("no model", none, BackendProcess.wanFusedEnv(null, s25, noFusion = false))
     }
 
+    /** ⭐ Engine `dit/317`. ⚠ A chip is added with its measurement, never to make this pass. */
+    @Test
+    fun ideogram46sFusedBlocksAreForInt8OnV79AndV75() {
+        val m = ModelCatalog.byId("ideogram_46_dev")!!
+        val on = mapOf("NM_IDEOGRAM_FUSED" to "1")
+        val g3 = caps(75, "SM8650")
+        for (c in listOf(s25, caps(79, "SM9999", measured = true), g3)) {
+            assertEquals(c.soc, on, BackendProcess.ideogramFusedEnv(m, c, int8 = true, noFusion = false))
+            assertEquals("16-bit on ${c.soc}", none, BackendProcess.ideogramFusedEnv(m, c, int8 = false, noFusion = false))
+            assertEquals("fusions are off on this phone", none, BackendProcess.ideogramFusedEnv(m, c, int8 = true, noFusion = true))
+        }
+        for (c in listOf(caps(73, "SM8550"), caps(73, "SM8635"), caps(73, "SM8735"), caps(81, "SM8850"), caps(85, "SM8950"), g3.copy(qualcomm = false))) {
+            assertEquals("v${c.arch} ${c.soc}", none, BackendProcess.ideogramFusedEnv(m, c, int8 = true, noFusion = false))
+        }
+        for (o in ModelCatalog.all.filter { it.id != m.id }) assertEquals(o.id, none, BackendProcess.ideogramFusedEnv(o, s25, int8 = true, noFusion = false))
+        assertEquals("no model", none, BackendProcess.ideogramFusedEnv(null, s25, int8 = true, noFusion = false))
+    }
+
     /** ⭐ Engine `dit/293`. ⚠ A chip is added with its measurement, never to make this pass. Which file it is: [H3UpdateTest]. */
     @Test
     fun h3sFusedBlocksAreForTheTurboFileOnV79() {

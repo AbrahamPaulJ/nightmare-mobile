@@ -3,7 +3,7 @@ package com.abrah.nightmare
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.canvas.RECIPES
 import com.abrah.nightmare.canvas.Refusal
-import com.abrah.nightmare.canvas.runsOn
+import com.abrah.nightmare.canvas.opensWith
 import com.abrah.nightmare.ui.ModelRow
 import com.abrah.nightmare.ui.cardLine
 import java.io.File
@@ -145,7 +145,7 @@ class QwenSChipTest {
     /** ⭐ Text to image alone there: the flows that need a picture do not offer it. */
     @Test
     fun onlyTextToImageOffersIt() {
-        fun flows() = RECIPES.filter { it.usesCheckpoint && it.runsOn(turbo) && it.runsOnDevice(DeviceProbe.caps()) }.map { it.id }
+        fun flows() = RECIPES.filter { it.usesCheckpoint && it.opensWith(turbo, DeviceProbe.caps()) }.map { it.id }
         DeviceProbe.measuredForTest(s8g3)
         val here = flows()
         assertTrue("$here", "txt2img" in here)

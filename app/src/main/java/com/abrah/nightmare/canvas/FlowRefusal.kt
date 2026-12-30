@@ -16,7 +16,7 @@ internal data class Refusal(@StringRes val res: Int, val args: List<Any> = empty
  */
 internal fun flowRefusal(r: Recipe, caps: DeviceProbe.Caps, chip: String): Refusal {
     if (!caps.qualcomm) return Refusal(R.string.flow_no_snapdragon, listOf(chip))
-    if (r.gen2Chip(caps)) r.gen2Spec()?.ramNeeded(caps)?.takeIf { it > 0 }?.let { return Refusal(R.string.needs_ram_gb, listOf(Prefs.ramClassGb(it))) }
+    if (!r.v73RunsOn(caps)) r.v73Specs(caps).map { it.ramNeeded(caps) }.filter { it > 0 }.minOrNull()?.let { return Refusal(R.string.needs_ram_gb, listOf(Prefs.ramClassGb(it))) }
     if (!r.chipOpen(caps)) return Refusal(R.string.flow_unsupported, listOf(chip, caps.arch, r.minArch, archLabel(r.minArch)))
     val models = r.models?.invoke().orEmpty()
     val ram = models.map { it.ramNeeded(caps) }.filter { it > 0 }.minOrNull()

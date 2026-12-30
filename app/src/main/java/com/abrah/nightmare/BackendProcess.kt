@@ -94,6 +94,9 @@ object BackendProcess {
     /** ⭐ Engine `dit/211`: Q4_1 weights through INT8 HMX too. Wan alone sets it ([hmxEnv]). */
     const val W8A8_Q4_1_KEY = "GGML_HEXAGON_W8A8_Q4_1"
 
+    /** ⭐ The families measured with it: Wan's DiT, and Ideogram 4.6, whose text encoder has four Q4_1 weights. */
+    private val Q4_1_IN_INT8 = setOf(Family.WAN, Family.IDEOGRAM46)
+
     /**
      * ⭐ Engine `dit/240`: "0" builds Qwen Image 2.1's blocks from separate ops, as every engine before it did. INT8 needs the fused ones;
      * 16-bit keeps the old graph, so an NPU pick draws the earlier picture at the same seed and a chip below v75 runs nothing new.
@@ -121,17 +124,34 @@ object BackendProcess {
     internal fun qwenFusedEnv(spec: ModelSpec?, int8: Boolean): Map<String, String> =
         if (spec?.family == Family.QWEN21 && !int8) mapOf(QWEN21_FUSED_KEY to "0") else emptyMap()
 
+    /** ⭐ Pure: a `krea2` launch whose pictures are references, not a start picture ([NATIVE_EDIT_KEY]). ⚠ Not Ideogram 4, which reads none. */
+    internal fun nativeEdit(family: Family?, plainStart: Boolean): Boolean =
+        family == Family.FLUX3 || family == Family.IDEOGRAM46 || (family == Family.H3IMAGE && !plainStart)
+    internal const val NATIVE_EDIT_KEY = "NM_DIT_NATIVE_EDIT"
+
     /** ⭐ Pure: the fused blocks of a [DitRoute.INT8_PICKS] model, on in [int8] alone. */
     internal fun fusedEnv(spec: ModelSpec?, int8: Boolean): Map<String, String> = when {
         !int8 || spec?.id !in DitRoute.INT8_PICKS -> emptyMap()
         spec?.family == Family.FLUX3 -> mapOf(FLUX3_FUSED_KEY to "1")
+        spec?.family == Family.IDEOGRAM46 -> emptyMap()  // its own chips: [ideogramFusedEnv]
         spec?.family == Family.H3IMAGE -> emptyMap()  // fused in fp16 too, by [h3FusedEnv]
         else -> mapOf(FIBO2_FUSED_KEY to "1")
     }
 
-    /** ⭐ Pure: a chip somebody measured or the table names, v79, with fp16 HMX, whose fusions work: what the S25's runs speak for. */
-    private fun likeTheS25(caps: DeviceProbe.Caps, noFusion: Boolean): Boolean =
-        caps.qualcomm && !caps.ditNoHmx && !noFusion && caps.arch == 79 && (caps.measured || caps.soc.uppercase() in DeviceProbe.SOC_TO_ARCH)
+    /**
+     * ⭐ Pure: engine `dit/317`, Ideogram 4.6's blocks from fused ops, in INT8 on v79 and v75. Measured on the S25 (2026-12-31, 768², 3 steps, 18 to 22 °C), sampling off / on:
+     * text 18.5 and 18.7 / 16.3 and 16.7 s, small lettering 18.9 / 16.3, an edit 22.7 / 17.7, held to v75 20.9 / 16.6; every op of the 34 blocks fused, the words right in all.
+     * ⚠ Not run, so off: 16-bit, v81. On v73 the engine would fuse only a part. Ideogram 4 takes the same switch and was not run with it.
+     */
+    internal fun ideogramFusedEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, int8: Boolean, noFusion: Boolean): Map<String, String> =
+        if (int8 && spec?.family == Family.IDEOGRAM46 && (likeTheS25(caps, noFusion) || likeTheS25(caps, noFusion, arch = 75))) mapOf(IDEOGRAM_FUSED_KEY to "1") else emptyMap()
+
+    /** ⭐ Engine `dit/317`: Ideogram's fused blocks, off unless "1" ([ideogramFusedEnv]). */
+    const val IDEOGRAM_FUSED_KEY = "NM_IDEOGRAM_FUSED"
+
+    /** ⭐ Pure: a chip somebody measured or the table names, v79, with fp16 HMX, whose fusions work: what the S25's runs speak for. [arch]: another one it was held to. */
+    private fun likeTheS25(caps: DeviceProbe.Caps, noFusion: Boolean, arch: Int = 79): Boolean =
+        caps.qualcomm && !caps.ditNoHmx && !noFusion && caps.arch == arch && (caps.measured || caps.soc.uppercase() in DeviceProbe.SOC_TO_ARCH)
 
     /**
      * ⭐ Pure: engine `dit/253`, Wan's q, k, v and first feed-forward layer as fused ops. The engine fuses only when asked, and the app
@@ -183,14 +203,14 @@ object BackendProcess {
     private fun unitEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, tinyDecoder: String?): Map<String, String> = when {
         spec == null -> emptyMap()
         // Auto's or the person's pick: INT8 products, fp16 HMX for the rest. ⭐ Wan's Q4_1 weights go with them.
-        DitRoute.int8(spec, caps) -> mapOf(W8A8_KEY to "1") + (if (spec.family == Family.WAN) mapOf(W8A8_Q4_1_KEY to "1") else emptyMap())
+        DitRoute.int8(spec, caps) -> mapOf(W8A8_KEY to "1") + (if (spec.family in Q4_1_IN_INT8) mapOf(W8A8_Q4_1_KEY to "1") else emptyMap())
         spec.v73VideoInt8(caps) -> mapOf(W8A8_KEY to "1", W8A8_Q4_1_KEY to "1")  // Wan on the 8 Gen 2: the same, its Q4_1 weights too
         !spec.noHmxOn(caps) -> emptyMap()
         spec.i8HmxOn(caps) -> buildMap {
             put(W8A8_KEY, "1")
             putAll(I8_UNIT)
             // ⭐ Wan's 30 Q4_1 weights are 88 % of a step on HVX: 376 s of sampling without this, 27.5 with it (`docs/ENGINE-PERF.md` §6d).
-            if (spec.family == Family.WAN) put(W8A8_Q4_1_KEY, "1")
+            if (spec.family in Q4_1_IN_INT8) put(W8A8_Q4_1_KEY, "1")
             when {
                 int8Decode(spec, caps) -> Unit
                 // ⭐ On the NPU: Z-Image's at 1024² took 1.4 s there and 33 s on the CPU, the same picture (S25 forced to v73, 43 dB).
@@ -233,7 +253,7 @@ object BackendProcess {
      * ⚠ Not the full Wan / Qwen decoders (causal 3D convolutions, still fp16 only): they stay on the CPU, and Anima takes its tiny decoder on the NPU where the phone has it ([hmxEnv]).
      */
     internal fun int8Decode(spec: ModelSpec?, caps: DeviceProbe.Caps): Boolean =
-        spec != null && spec.i8HmxOn(caps) && spec.family in setOf(Family.MOSS, Family.FLUX2, Family.WAN)
+        spec != null && spec.i8HmxOn(caps) && spec.family in setOf(Family.MOSS, Family.FLUX2, Family.WAN, Family.IDEOGRAM46)
 
     /**
      * ⭐ One Diagnose leg's environment for the NEXT DiT launch ([BlankDiagnosis.Leg.env]); empty otherwise.
@@ -1685,6 +1705,7 @@ object BackendProcess {
                         if (!diagnosing) {
                             val noFusion = HexFallback.noFusion(context)
                             putAll(wanFusedEnv(spec, hc, noFusion))
+                            putAll(ideogramFusedEnv(spec, hc, DitRoute.int8(spec, hc), noFusion))
                             putAll(h3FusedEnv(ModelCatalog.h3FusedRan(spec, model), hc, noFusion))
                             putAll(decodeWholeEnv(spec, hc, noFusion, elsewhere = gpuRoute || get("NM_DIT_BACKEND") != null))
                         }
@@ -1694,7 +1715,8 @@ object BackendProcess {
                         // FLUX.3 (`dit/048` "default"), the path its sd-cli edit matched upstream on (`docs/FLUX3.md` §3).
                         // ⭐ MiniMax H3 Image the same (GitHub #149): `dit/100` reads the pictures as H3's reference blocks.
                         // ⚠ Not for its image to image ([ContextKey.plainStart]).
-                        if (spec?.family == Family.FLUX3 || (spec?.family == Family.H3IMAGE && !plainStart)) put("NM_DIT_NATIVE_EDIT", "1")
+                        // ⭐ Ideogram 4.6 the same (`dit/316`): its pictures are references, never a start picture at full strength.
+                        if (nativeEdit(spec?.family, plainStart)) put(NATIVE_EDIT_KEY, "1")
                         // ⭐ SnapRef on Anima (`dit/190`) and MOSS (`dit/280`, [ContextKey.snapRef]): the adapter, and the backend's leave to pass a reference.
                         if (nets != 0) putAll(AnimaNets.env(context, nets)) else AnimaNets.idle()
                         if (nets == 0 && control) putAll(AnimaControl.env(context))

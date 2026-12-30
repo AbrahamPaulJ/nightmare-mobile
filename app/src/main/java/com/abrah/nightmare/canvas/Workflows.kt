@@ -402,8 +402,8 @@ data class Recipe(
      * [minArch], while Settings' switch is on; null for none.
      */
     val gen1Model: String? = null,
-    /** ⭐ The one model that opens this flow on an 8 Gen 2, below [minArch] ([com.abrah.nightmare.Build.gen2Too]); null for none. */
-    val gen2Model: String? = null,
+    /** ⭐ The models that open this flow on a v73 chip, below [minArch], each on the chips it names ([com.abrah.nightmare.ModelSpec.namedOnV73]); the first is the one it starts with. */
+    val v73Models: List<String> = emptyList(),
     /**
      * ⭐ The models this flow renders with, one of which must run here ([modelHere]), where the chip's generation alone does not
      * answer: the 14B also needs the 12 GB class. Null where [minArch] is the whole answer. ⚠ A function: imports come and go.
@@ -424,14 +424,16 @@ data class Recipe(
         gen1Model != null && !caps.supportsArch(minArch) &&
             com.abrah.nightmare.HexAnima.wants(com.abrah.nightmare.ModelCatalog.byId(gen1Model), caps)
 
-    /** ⭐ Open here through [gen2Model] alone, so only that model is offered it ([opensWith]). */
-    fun gen2RunsOn(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean = gen2Chip(caps) && gen2Spec()?.buildFor(caps) != null
+    /** ⭐ Open here through [v73Models] alone, so only those are offered it ([opensWith]). */
+    fun v73RunsOn(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean = v73Here(caps).isNotEmpty()
 
-    /** ⭐ The chip's half of [gen2RunsOn]: with too little RAM the flow is closed, and the RAM is the reason ([flowRefusal]). */
-    fun gen2Chip(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
-        caps.gen2 && !caps.supportsArch(minArch) && gen2Spec()?.builds?.any { it.gen2RunsOn(caps) } == true
+    /** ⭐ Those of [v73Models] this phone can run. */
+    fun v73Here(caps: com.abrah.nightmare.DeviceProbe.Caps): List<com.abrah.nightmare.ModelSpec> = v73Specs(caps).filter { it.buildFor(caps) != null }
 
-    fun gen2Spec(): com.abrah.nightmare.ModelSpec? = gen2Model?.let { com.abrah.nightmare.ModelCatalog.byId(it) }
+    /** ⭐ ...and those its chip can: with too little RAM the flow is closed, and the RAM is the reason ([flowRefusal]). */
+    fun v73Specs(caps: com.abrah.nightmare.DeviceProbe.Caps): List<com.abrah.nightmare.ModelSpec> =
+        if (v73Models.isEmpty() || caps.supportsArch(minArch)) emptyList()
+        else v73Models.mapNotNull { com.abrah.nightmare.ModelCatalog.byId(it) }.filter { it.namedOnV73(caps) }
 
     /**
      * ⚠⚠⚠ **An UNKNOWN chip is offered the flow.** Gating on
@@ -446,7 +448,7 @@ data class Recipe(
 
     /** ⭐ The chip's half of [runsOnDevice]. */
     fun chipOpen(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
-        minArch == 0 || caps.supportsArch(floorOn(caps)) || !caps.known || gen1RunsOn(caps) || gen2RunsOn(caps)
+        minArch == 0 || caps.supportsArch(floorOn(caps)) || !caps.known || gen1RunsOn(caps) || v73RunsOn(caps)
 
     /** ⭐ Closed here for its models alone, though its chip floor counts this phone in ([com.abrah.nightmare.ModelSpec.closedOnSChip]). */
     fun closedOnSChip(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
@@ -479,8 +481,9 @@ data class Recipe(
  * (`LABEL_OVERRIDES`).
  */
 
-/** ⭐ Image edit's one model on an 8 Gen 2 ([Recipe.gen2Model]). */
+/** ⭐ Image edit's models on a v73 chip ([Recipe.v73Models]). */
 private const val FIBO_EDIT = "fibo2_edit_turbo"
+private const val IDEOGRAM46_EDIT = "ideogram_46_dev"
 
 /** ⭐ What the two Advanced flows render with ([Recipe.models]): no SD 1.5 Swap model of ours runs on an 8 Gen 1, 7+ Gen 3 or 8s Gen 3; an import may. */
 private val SWAP_MODELS = { com.abrah.nightmare.ModelCatalog.all.filter { it.family == com.abrah.nightmare.Family.SD15_SWAP } }
@@ -539,9 +542,9 @@ fun Recipe.runsOn(spec: com.abrah.nightmare.ModelSpec): Boolean {
     return !wantsMask || com.abrah.nightmare.SdSampler.canInpaint(spec.family)
 }
 
-/** ⭐ [runsOn] and this phone: what Use and Swap flow offer [spec]. ⚠ Image edit on an 8 Gen 2 is Fibo's alone ([Recipe.gen2Model]). */
+/** ⭐ [runsOn] and this phone: what Use and Swap flow offer [spec]. ⚠ Image edit on a v73 chip is for the models it names ([Recipe.v73Models]). */
 fun Recipe.opensWith(spec: com.abrah.nightmare.ModelSpec, caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
-    runsOn(spec) && runsOnDevice(caps) && (spec.id == gen2Model || !gen2RunsOn(caps))
+    runsOn(spec) && runsOnDevice(caps) && v73Here(caps).let { named -> named.isEmpty() || named.any { it.id == spec.id } }
 
 /** ⭐ The flows a NON-checkpoint model opens — an upscaler, the video pair. */
 fun recipesWithId(vararg ids: String): List<Recipe> = RECIPES.filter { it.id in ids }
@@ -657,7 +660,7 @@ val RECIPES: List<Recipe> = listOf(
         // ⚠ The requirement is IN the copy, the way the video flows state
         // theirs. This list is not filtered by device or by checkpoint, so a
         // card that cannot run here has to say so itself.
-        "FLUX.2 Klein, FLUX.3 Klein, Qwen Image 2.1, Fibo 2.0 Edit or MiniMax H3 Image, on an 8 Gen 3 or newer (alpha on 8 Gen 3). " +
+        "FLUX.2 Klein, FLUX.3 Klein, Qwen Image 2.1, Fibo 2.0 Edit, Ideogram 4.6 or MiniMax H3 Image, on an 8 Gen 3 or newer (alpha on 8 Gen 3). " +
             "A photo and a prompt: the " +
             "whole picture is re-rendered to follow it, rather than nudged. " +
             "Wire a second picture into the reference port and name them as " +
@@ -665,7 +668,7 @@ val RECIPES: List<Recipe> = listOf(
         ::fluxEditWorkflow,
         families = com.abrah.nightmare.Family.entries.filter { it.edit }.toSet(),
         minArch = com.abrah.nightmare.ModelCatalog.DIT_GGML_MIN_ARCH,
-        gen2Model = FIBO_EDIT,
+        v73Models = listOf(FIBO_EDIT, IDEOGRAM46_EDIT),
         section = EDIT,
         labelRes = R.string.flow_flux_edit_name,
         aboutRes = R.string.flow_flux_edit_about,
@@ -998,11 +1001,12 @@ fun img2imgWorkflow(): Workflow {
  */
 fun fluxEditWorkflow(): Workflow {
     val id = "edit"
-    // ⭐ On an 8 Gen 2 the flow opens for Fibo alone ([Recipe.gen2Model]).
-    val gen2 = RECIPES.first { it.id == "flux_edit" }.gen2RunsOn(com.abrah.nightmare.DeviceProbe.caps())
+    // ⭐ On a v73 chip the flow opens for the models it names ([Recipe.v73Models]): the selected one, else an installed one, else the first this phone runs.
+    val named = RECIPES.first { it.id == "flux_edit" }.v73Here(com.abrah.nightmare.DeviceProbe.caps())
+    val v73 = named.firstOrNull { it.id == SelectedModel.id } ?: named.firstOrNull { it.id in ModelCatalog.installedIds } ?: named.firstOrNull()
     // ⭐ The SELECTED model's family when it is an edit model (Qwen Image
     // opens a Qwen edit); FLUX.2 otherwise, the smaller and faster of the two.
-    val flux = if (gen2) com.abrah.nightmare.Family.FIBO2 else SelectedModel.spec.family.takeIf { it.edit } ?: com.abrah.nightmare.Family.FLUX2
+    val flux = v73?.family ?: SelectedModel.spec.family.takeIf { it.edit } ?: com.abrah.nightmare.Family.FLUX2
     return Workflow(
         Graph(
             listOf(
@@ -1010,7 +1014,7 @@ fun fluxEditWorkflow(): Workflow {
                 Node("image", "core.image", params = mapOf("uri" to "")),
                 Node(
                     id, samplerType(family = flux),
-                    params = h3EditSize(ctxKeyParams(want = flux)) + mapOf("seed" to "0") + (if (gen2) mapOf("model" to FIBO_EDIT) else emptyMap()),
+                    params = h3EditSize(ctxKeyParams(want = flux)) + mapOf("seed" to "0") + (if (v73 != null) mapOf("model" to v73.id) else emptyMap()),
                     inputs = sources("prompt" to "prompt", "image" to "image"),
                 ),
                 Node("output", "core.output", inputs = sources("media" to id)),

@@ -18,7 +18,7 @@ import java.io.File
  * The encoders are stock llama.cpp chat GGUFs that keep their output head (`docs/FLORENCE.md` §8):
  * - Qwen3-VL-4B Instruct Q4_0 (bartowski): Krea 2, FLUX.3 Klein, Fibo 2.0, MiniMax H3 Image, H3 and H3 Ref; Fibo's
  *   three entries and H3 Ref also install its f16 vision projector, so Describe can run there too;
- * - Qwen3-VL-8B Instruct Q4_0: Qwen Image 2.1 (bartowski, with its f16 projector) and Ideogram 4 (unsloth, none);
+ * - Qwen3-VL-8B Instruct Q4_0: Qwen Image 2.1 (bartowski, with its f16 projector) and Ideogram 4 and 4.6 (unsloth, none);
  * - Qwen3-8B Q4_0 (bartowski): FLUX.2 Klein 9B; Qwen3.5-9B Q4_0 (unsloth): the four MOSS models. Text only.
  * ⚠ Not FLUX.2 Klein 4B's nor Z-Image's (TG-079): that `llm.gguf` is Qwen3-4B's weights alone. It has no metadata at all (no
  *   architecture, tokenizer or chat template) and PyTorch's tensor names, so llama.cpp cannot load it.
