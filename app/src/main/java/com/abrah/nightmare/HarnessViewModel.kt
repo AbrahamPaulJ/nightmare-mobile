@@ -6426,6 +6426,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     ErrorReport.record(e)
                     done(null)
                     if (e is com.abrah.nightmare.vlm.VisionDescriber.DidNotLoad) promptModelFailed(e.kind) { swapPrompt(nodeId, param, second, done) }
+                    else if (e is com.abrah.nightmare.vlm.SwapNames.Unreadable) toast(text(R.string.swap_no_list))
                     else toast(ctx.getString(R.string.enhance_failed, e.message ?: e.javaClass.simpleName))
                 }
             } finally {

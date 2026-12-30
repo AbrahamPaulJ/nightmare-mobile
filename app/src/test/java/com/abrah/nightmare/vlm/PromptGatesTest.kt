@@ -38,6 +38,7 @@ class PromptGatesTest {
         VlmEngine.dir(app).deleteRecursively()
         // ⚠ Objects outlive a test under Robolectric: no harness pin from another class.
         vd.sourcePin = null
+        SwapNames.stub = null
         vd.devicesOverride = null
         vd.forgetDevices(app)
     }
@@ -278,6 +279,23 @@ class PromptGatesTest {
             assertEquals(0, org.robolectric.shadows.ShadowToast.shownToastCount())
             // The next one is not held back by it.
             vd.stub = { ask, _ -> answer(ask) }
+            assertEquals(plain, swap(null))
+
+            // ⚠ The characters' file refused (cut short, empty, another file): one sentence, no crash, and the next swap works.
+            val whole = File("src/main/assets/${SwapNames.ASSET}").readBytes()
+            val unpacked = java.util.zip.GZIPInputStream(whole.inputStream()).readBytes()
+            fun packed(b: ByteArray) = java.io.ByteArrayOutputStream().also { o -> java.util.zip.GZIPOutputStream(o).use { it.write(b) } }.toByteArray()
+            for ((what, file) in listOf(
+                "half the file" to whole.copyOf(whole.size / 2), "empty" to ByteArray(0),
+                "half the table" to packed(unpacked.copyOf(unpacked.size / 2)), "another file" to packed("rem\t".toByteArray()),
+            )) {
+                SwapNames.stub = file
+                assertEquals(what, null, swap(null))
+                assertEquals(what, 1, org.robolectric.shadows.ShadowToast.shownToastCount())
+                assertEquals(what, app.getString(com.abrah.nightmare.R.string.swap_no_list), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+                assertFalse(what, vd.rewriting.value)
+            }
+            SwapNames.stub = null
             assertEquals(plain, swap(null))
 
             // ⭐ The window with Cancel stands on this one: on from the start to the end, not off in the gaps between the questions.
