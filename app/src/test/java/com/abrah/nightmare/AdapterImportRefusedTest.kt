@@ -94,6 +94,17 @@ class AdapterImportRefusedTest {
         assertEquals(app.getString(R.string.adapter_already, name), awaitError())
     }
 
+    /** ⭐ With a locked seed a Run gave back the picture made before the embedding was there. */
+    @Test
+    fun anImportedEmbeddingDropsTheKeptResults() {
+        val name = "mystyle.safetensors"
+        val before = RenderSettings.version
+        vm.importEmbedding(pick("picked-emb", name, safetensors("""{"emb_params":{}}"""), null))
+        assertEquals(app.getString(R.string.adapter_imported, name), awaitError())
+        assertTrue(File(BackendProcess.embeddingsDir(app), name).isFile)
+        org.junit.Assert.assertNotEquals(before, RenderSettings.version)
+    }
+
     @Test
     fun aWrongFileIsSaidForBoth() {
         val said = app.getString(R.string.models_import_failed, app.getString(R.string.adapter_only_safetensors))

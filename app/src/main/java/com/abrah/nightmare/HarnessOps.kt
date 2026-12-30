@@ -6773,7 +6773,10 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         i8Stale = BackendProcess.i8HmxStale(ctx, ModelCatalog.byId(target.model)),
     )
         // ⭐ Qwen's decode moved to the CPU after a bad one ([QwenDecode]): that is bound at launch too.
-        ?: if (QwenDecode.staleLaunch(BackendProcess.launchedNpuDecode)) "Qwen's decode failed on the NPU. Relaunching with it on the CPU" else null
+        ?: if (QwenDecode.staleLaunch(BackendProcess.launchedNpuDecode)) "Qwen's decode failed on the NPU. Relaunching with it on the CPU"
+        // ⭐ An imported embedding did nothing until the engine happened to start again, and a deleted one went on working.
+        else if (BackendProcess.embeddingsStale(ctx, target.model)) "the embeddings changed since the engine started. Relaunching with them"
+        else null
 
     /** Up to 45 s for the launched backend to answer; false when it did not, or exited. */
     private suspend fun awaitServing(): Boolean {

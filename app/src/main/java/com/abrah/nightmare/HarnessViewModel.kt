@@ -7424,7 +7424,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     onSuccess = { (name, copied) ->
                         say(if (copied) "imported embedding $name" else "embedding $name is already in the embeddings folder")
                         toast(text(if (copied) R.string.adapter_imported else R.string.adapter_already, name))
-                        refreshEmbeddings()
+                        if (copied) embeddingsChanged() else refreshEmbeddings()
                     },
                     onFailure = {
                         // ⭐ The red line too where the import began on Models, and nowhere else.
@@ -7467,7 +7467,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // its last segment first.
         val f = java.io.File(BackendProcess.embeddingsDir(getApplication()), java.io.File(name).name)
         if (f.delete()) say("deleted embedding $name")
+        embeddingsChanged()
+    }
+
+    /**
+     * ⭐ An embedding came or went: no node keeps a picture made before it, in the canvas or the API ([RenderSettings]), and the next
+     * Run starts the engine again with the new set ([BackendProcess.embeddingsStale]). ⚠ A run under way ends as it began.
+     */
+    private fun embeddingsChanged() {
         refreshEmbeddings()
+        RenderSettings.changed()
     }
 
     /**

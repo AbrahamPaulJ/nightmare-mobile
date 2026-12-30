@@ -1145,6 +1145,22 @@ object BackendProcess {
     fun embeddingsDir(context: Context): File =
         File(ModelStorage.root(context), "embeddings")
 
+    /** ⚠ The embeddings the running engine read at its start ([embeddingsNow]); it reads them only then. */
+    @Volatile
+    private var launchedEmbeddings: String? = null
+
+    /** ⭐ Pure: which embeddings [dir] holds, by name, size and time, so a replaced file counts as another. */
+    internal fun embeddingsNow(dir: File): String =
+        dir.listFiles { f -> f.name.endsWith(".safetensors", ignoreCase = true) }.orEmpty().sortedBy { it.name }
+            .joinToString("|") { "${it.name}:${it.length()}:${it.lastModified()}" }
+
+    /** ⭐ Pure: an engine that read [launched] answers without what was imported or deleted since. ⚠ A DiT engine and Anima use none. */
+    internal fun embeddingsStale(launched: String?, now: String, family: Family?): Boolean =
+        family?.dit == false && family != Family.ANIMA && launched != null && launched != now
+
+    fun embeddingsStale(context: Context, model: String): Boolean =
+        embeddingsStale(launchedEmbeddings, embeddingsNow(embeddingsDir(context)), ModelCatalog.byId(model)?.family)
+
     /**
      * ⭐⭐ Where a LoRA adapter has to live for the engine to load it.
      *
@@ -1275,6 +1291,7 @@ object BackendProcess {
             hmxFailedThisLaunch = false
             fp16WrongThisLaunch = false
             launchedHmxRoute = null
+            launchedEmbeddings = embeddingsNow(embeddingsDir(context))
             launchedI8Hmx = false
             launchedDitBudget = null
             launchedDitCeiling = null
