@@ -91,7 +91,10 @@ internal fun topRowFit(spare: Dp, icons: Int = 2, /** What the name's longest wo
     val bare = spare + VIEW_ICON
     if (bare >= MODEL_ROOM) return TopRowFit(viewIcon = false, logo = true, save = true)
     val tight = bare + (ICON_WIDTH - ICON_WIDTH_TIGHT) * icons
-    return TopRowFit(viewIcon = false, logo = tight >= maxOf(MODEL_ROOM, word), save = tight + LOGO_ROOM >= MODEL_ROOM, iconWidth = ICON_WIDTH_TIGHT)
+    val bareLogo = tight + LOGO_ROOM
+    // ⚠ Save goes for a word only where that helps: a name too long for the whole row is cut anyway.
+    val save = bareLogo >= maxOf(MODEL_ROOM, word) || bareLogo >= MODEL_ROOM && bareLogo + ICON_WIDTH_TIGHT < word
+    return TopRowFit(viewIcon = false, logo = tight >= maxOf(MODEL_ROOM, word), save = save, iconWidth = ICON_WIDTH_TIGHT)
 }
 
 /**

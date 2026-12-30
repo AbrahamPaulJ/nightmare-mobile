@@ -105,8 +105,10 @@ class NarrowPhoneTest {
         assertEquals(TopRowFit(viewIcon = false, logo = true, save = true, iconWidth = 37.dp), topRowFit(49.dp))
         assertEquals(TopRowFit(viewIcon = false, logo = false, save = true, iconWidth = 37.dp), topRowFit(43.dp))
         assertEquals(TopRowFit(viewIcon = false, logo = false, save = false, iconWidth = 37.dp), topRowFit(11.dp))
-        // ⭐ A word that would be cut takes the logo's place, and nothing else's.
+        // ⭐ A word that would be cut takes the logo's place, then Save's; one that nothing helps leaves Save there.
         assertEquals(TopRowFit(viewIcon = false, logo = false, save = true, iconWidth = 37.dp), topRowFit(49.dp, word = 90.dp))
+        assertEquals(TopRowFit(viewIcon = false, logo = false, save = false, iconWidth = 37.dp), topRowFit(49.dp, word = 120.dp))
+        assertEquals(TopRowFit(viewIcon = false, logo = false, save = true, iconWidth = 37.dp), topRowFit(49.dp, word = 200.dp))
     }
 
     /** ⭐ The longest names, a long model and his phone's width. */
