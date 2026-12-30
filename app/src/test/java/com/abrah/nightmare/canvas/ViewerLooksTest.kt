@@ -10,6 +10,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.abrah.nightmare.FastIdle
 import com.abrah.nightmare.Graph
@@ -54,6 +55,8 @@ class ViewerLooksTest {
 
     private fun picture(px: Int, color: Int) = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888).also { it.eraseColor(color) }
 
+    private val said = mutableListOf<String>()
+
     private inner class Phone : PostLooks.Host {
         override var canvas by mutableStateOf(
             CanvasState(
@@ -84,7 +87,7 @@ class ViewerLooksTest {
             gate?.await()
             return picture(src.width * (if (params[MediaOutputNode.SCALE] == "4") 4 else 2), android.graphics.Color.rgb(40, 160, 90))
         }
-        override fun failed(why: Throwable) = throw why
+        override fun failed(why: Throwable) { if (why !is PostLooks.Failed) throw why }
     }
 
     private val phone = Phone()
@@ -109,7 +112,7 @@ class ViewerLooksTest {
                     // ⚠ Fixed: the bar behind the viewer shows it faintly, and every release changed both pictures.
                     state = phone.canvas, types = NODE_TYPES, status = emptyMap(), busy = false, image = null,
                     imageFor = { phone.memory[it]?.asImageBitmap() }, onGesture = {}, onRun = {}, onBack = {},
-                    onEdit = { f -> phone.canvas = f(phone.canvas) }, postLooks = post,
+                    onEdit = { f -> phone.canvas = f(phone.canvas) }, postLooks = post, onUpscaleNode = {}, onDisabledAction = { said += it },
                 )
             }
         }
@@ -167,6 +170,53 @@ class ViewerLooksTest {
         rule.waitForIdle()
         on(2, 256)
     }
+
+    /** What is kept under the picture: its place on the screen follows from it ([ViewerBands.room]). */
+    private fun place() = rule.onNode(androidx.compose.ui.test.hasTestTag("viewer-bottom"), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    private fun text(id: Int) = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(id)
+
+    /** ⭐ Opened while it is being enlarged (Abraham, 2026-12-31): it stays open and in its place, and the enlarged one comes in by itself. */
+    @Test
+    fun openedDuringTheUpscaleTheEnlargedPictureComesIn() {
+        phone.gate = CompletableDeferred()
+        upscaled("4")
+        open()
+        val was = place()
+        for (name in listOf(com.abrah.nightmare.R.string.picture_cd_clear_picture, com.abrah.nightmare.R.string.results_cd_upscale_picture))
+            rule.onNode(androidx.compose.ui.test.hasContentDescription(text(name))).assertDoesNotExist()
+        val refused = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(text(com.abrah.nightmare.R.string.run_already_running)))
+        for (i in 0..1) refused[i].performClick()
+        assertEquals("the bin and Upscale say why", List(2) { text(com.abrah.nightmare.R.string.run_already_running) }, said)
+        rule.runOnUiThread { phone.gate!!.complete(Unit) }
+        looks(2)
+        rule.waitForIdle()
+        on(1, 256)
+        assertEquals(was, place())
+    }
+
+    /** ⚠ …and when it fails or is stopped, the picture that was there stays, open and in its place. */
+    @Test
+    fun anUpscaleThatEndsWithoutAPictureLeavesTheViewerAlone() {
+        for (why in listOf(PostLooks.Failed("no memory"), PostLooks.Cancelled())) {
+            phone.gate = CompletableDeferred()
+            upscaled("4")
+            if (phone.canvas.viewing == null) open()
+            val was = place()
+            rule.runOnUiThread { phone.gate!!.completeExceptionally(why) }
+            rule.waitUntil(5_000) { scope.coroutineContext.job.children.none() }
+            rule.waitForIdle()
+            assertNull(post.upscalingNode)
+            assertEquals("base", phone.canvas.viewing)
+            assertEquals(was, place())
+        }
+    }
+
+    /** ⭐ …and with the phone on its side, where the strip stands between the two columns: its place tells their widths too. */
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun openedDuringTheUpscaleSideways() = openedDuringTheUpscaleTheEnlargedPictureComesIn()
+
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun anUpscaleThatEndsWithoutAPictureSideways() = anUpscaleThatEndsWithoutAPictureLeavesTheViewerAlone()
 
     /** One picture and nothing tried on it: the whole picture closes, as ever. */
     @Test

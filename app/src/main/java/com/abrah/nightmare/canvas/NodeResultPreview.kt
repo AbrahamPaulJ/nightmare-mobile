@@ -138,6 +138,8 @@ internal fun NodeResultPreview(
             Modifier.layoutId(PagePart.RESULT).fillMaxWidth().resultCap(place, pictureCap()).resultSides(place, both = pictureOutput),
             fullLogOnTap = false,
             forming = preview?.takeIf { outputSlot(true, previewLive || looks?.upscaling == true) == OutputSlot.FORMING },
+            onPicture = onViewFullscreen.takeIf { enlarging },
+            fraction = LocalRunShare.current,
         )
         if (enlarging) looks?.let { Resting(Modifier.layoutId(PagePart.LOOKS)) { LooksRow(it) } }
     } else preview?.takeIf { cropSource == null && maskSource == null }?.let { still ->

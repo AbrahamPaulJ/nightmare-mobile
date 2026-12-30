@@ -95,7 +95,7 @@ class PhaseTextTest {
     fun noScreenShowsARunsPhaseAsTheNodeWroteIt() {
         val calls = listOf("HarnessViewModel.kt", "canvas/RunFrame.kt", "canvas/RunLog.kt").flatMap { n -> File(main, n).readLines().filter { Regex("\\b(?:log|state)\\.stepLabel\\(") in it } }
         assertEquals("$calls", 2, calls.size)
-        assertTrue("$calls", calls.all { "stepLabel(app)" in it || "LocalContext.current)" in it })
+        assertTrue("$calls", calls.all { "LocalContext.current, fraction)" in it })
         val told = File(main, "HarnessViewModel.kt").readLines().filter { Regex("\\bphase\\?\\.let\\b.*statusLine\\.said") in it }
         assertEquals("$told", 1, told.size)
         assertTrue("$told", "phaseText(app, it)" in told.single())

@@ -51,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -166,6 +167,10 @@ fun RunFrame(
      * projection, and the run shrinks to a slim line under it. It was drawn nowhere: the frame covered it (1.6.404).
      */
     forming: androidx.compose.ui.graphics.ImageBitmap? = null,
+    /** ⭐ [forming] is a finished picture being enlarged: a tap on it, not on the run's line, opens it. Null: it is still being made. */
+    onPicture: (() -> Unit)? = null,
+    /** ⭐ How far the run is: the bottom bar's number and the notice's ([RunStatus.share]), never a sum of its own. Null: nothing is counted yet. */
+    fraction: Float? = null,
 ) {
     var full by remember { mutableStateOf(false) }
     val a = aspect.takeIf { it.isFinite() && it > 0f }?.coerceIn(0.3f, 3f) ?: 1f
@@ -215,15 +220,14 @@ fun RunFrame(
                 }
                 .then(if (fullLogOnTap) Modifier.clickable { full = true } else Modifier),
         ) {
-            // ⭐ The run bar's own number ([RunLogState.fraction], item 88), so the ring and the bar agree.
-            val frac = if (log.running) log.fraction(rememberRunElapsed(log)) else null
             if (forming != null) {
                 androidx.compose.foundation.Image(
-                    forming, contentDescription = stringResource(R.string.run_forming_cd),
+                    forming, contentDescription = stringResource(if (onPicture != null) R.string.inspector_cd_node_image else R.string.run_forming_cd),
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().then(if (onPicture != null) Modifier.clickable(onClick = onPicture) else Modifier),
                 )
-                FormingLine(log, frac, now, Modifier.align(Alignment.BottomCenter))
+                // ⚠ It takes the touches on it, or they went through to the picture.
+                FormingLine(log, fraction, now, Modifier.align(Alignment.BottomCenter).then(if (onPicture != null) Modifier.pointerInput(Unit) {} else Modifier))
             } else Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).graphicsLayer { alpha = pulse?.value ?: 1f }.clip(CircleShape).background(MaterialTheme.colorScheme.primary))
@@ -233,11 +237,8 @@ fun RunFrame(
                         style = MeasureTextStyle, fontSize = 13.sp, color = Color.White,
                         maxLines = 1, modifier = Modifier.weight(1f),
                     )
-                    if (frac != null) {
-                        com.abrah.nightmare.ui.StudioCircularProgress(progress = { frac }, modifier = Modifier.size(22.dp), strokeWidth = 3.dp, color = Color.White)
-                    } else {
-                        com.abrah.nightmare.ui.StudioCircularProgress(Modifier.size(22.dp), strokeWidth = 3.dp, color = Color.White)
-                    }
+                    // ⚠ Empty while nothing is counted, as the bar is then.
+                    com.abrah.nightmare.ui.StudioCircularProgress(progress = { fraction ?: 0f }, modifier = Modifier.size(22.dp), strokeWidth = 3.dp, color = Color.White)
                 }
                 // ⚠ Review accessibility-and-small-screens-6: the label takes what the clock leaves, on one line. It went first,
                 // unweighted, so '28/28 · декодирование' (or English at a large font) wrapped and left the clock no width.
@@ -245,7 +246,7 @@ fun RunFrame(
                     val word = if (log.decoding) stringResource(R.string.run_decoding)
                         else log.phase?.let { com.abrah.nightmare.phaseText(androidx.compose.ui.platform.LocalContext.current, it) }
                     StepLabel(
-                        log.stepLabel(androidx.compose.ui.platform.LocalContext.current) ?: if (log.preparing) stringResource(R.string.run_preparing) else "…",
+                        log.stepLabel(androidx.compose.ui.platform.LocalContext.current, fraction) ?: if (log.preparing) stringResource(R.string.run_preparing) else "…",
                         word, Modifier.weight(1f).padding(end = 4.dp),
                     )
                     if (log.running && log.startedAtMs > 0L) {
@@ -307,9 +308,9 @@ fun RunFrame(
     }
 }
 
-/** ⭐ The slim run line under a picture forming: the node at work, the step, the clock, and a thin bar. */
+/** ⭐ The slim run line under a picture forming: the node at work, the step and the clock. ⚠ No bar: the page has one, at the bottom (Abraham, 2026-12-31). */
 @Composable
-private fun FormingLine(log: RunLogState, frac: Float?, now: Long, modifier: Modifier) {
+private fun FormingLine(log: RunLogState, fraction: Float?, now: Long, modifier: Modifier) {
     Column(modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f))) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -317,7 +318,7 @@ private fun FormingLine(log: RunLogState, frac: Float?, now: Long, modifier: Mod
         ) {
             // ⭐ The count first, then the node at work: what does not fit is cut at the end, never the number.
             Text(
-                listOfNotNull(log.stepLabel(androidx.compose.ui.platform.LocalContext.current), log.now).joinToString("  ").ifEmpty { stringResource(R.string.run_starting) },
+                listOfNotNull(log.stepLabel(androidx.compose.ui.platform.LocalContext.current, fraction), log.now).joinToString("  ").ifEmpty { stringResource(R.string.run_starting) },
                 style = MeasureTextStyle, fontSize = 13.sp, color = Color.White,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp),
             )
@@ -325,20 +326,14 @@ private fun FormingLine(log: RunLogState, frac: Float?, now: Long, modifier: Mod
                 Text(formatMs(now - log.startedAtMs), style = MeasureTextStyle, fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f))
             }
         }
-        val bar = Modifier.fillMaxWidth().height(3.dp)
-        if (frac != null) {
-            androidx.compose.material3.LinearProgressIndicator(
-                progress = { frac }, modifier = bar,
-                color = MaterialTheme.colorScheme.primary, trackColor = Color.White.copy(alpha = 0.2f),
-                drawStopIndicator = {},
-            )
-        } else {
-            androidx.compose.material3.LinearProgressIndicator(
-                bar, color = MaterialTheme.colorScheme.primary, trackColor = Color.White.copy(alpha = 0.2f),
-            )
-        }
     }
 }
+
+/** ⭐ How far what goes on is, for a run's frame. ⚠ Not a download's own share: that is no run. */
+internal fun RunStatus?.share(): Float? = this?.takeIf { it.kind != RunStatus.Kind.BACKGROUND }?.fraction
+
+/** ⭐ [share] for the frame on the output's page ([NodeResultPreview]). */
+internal val LocalRunShare = androidx.compose.runtime.compositionLocalOf<Float?> { null }
 
 /** ⭐ The id prefix of a picture forming (`HarnessViewModel.showLivePreview`), so a page can tell it from a result. */
 internal const val LIVE_FRAME_PREFIX = "live_"
