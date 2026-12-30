@@ -394,6 +394,8 @@ class PhoneChatTest {
     /** ⭐ …and once the run goes on, short of memory, it ends with the sentence Enhance ends with. */
     @Test
     fun aStepDuringARunShortOfMemoryIsRefused() {
+        // ⚠ The Chat whole, or its error reads "deleted in Models".
+        engine()
         service { _, _ -> "ok" }
         shadowOf(app.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager)
             .setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { availMem = 2L shl 30 })
