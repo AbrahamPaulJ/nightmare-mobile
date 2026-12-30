@@ -298,9 +298,10 @@ class ResultsStore(
      */
     fun replaceLook(
         id: String, bitmap: Bitmap, imageId: String, flow: Workflow, types: Map<String, NodeType>,
-        originalId: String? = null, times: ((Map<String, Long>) -> Map<String, Long>)? = null,
+        originalId: String? = null,
         /** ⭐ What was done to this look ([com.abrah.nightmare.PostDone]); null when it is not known. */
         post: String? = null,
+        times: ((Map<String, Long>) -> Map<String, Long>)? = null,
     ): Result? {
         fun mine(j: JSONObject) = j.optBoolean("looks") && j.optBoolean("auto") && !j.optBoolean("favourite") && !mp4(id).isFile
         fun now() = meta(id).takeIf { it.isFile && png(id).isFile }?.let { JSONObject(it.readText()) }?.takeIf(::mine)

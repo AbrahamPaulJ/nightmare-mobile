@@ -108,7 +108,7 @@ class LookKeeper(
                     val target = items[key]
                     try {
                         val r = withContext(Dispatchers.IO) {
-                            target?.let { store.replaceLook(it, p.bitmap, p.imageId, p.flow, p.types, p.originalId, p.times, p.post) }
+                            target?.let { store.replaceLook(it, p.bitmap, p.imageId, p.flow, p.types, p.originalId, p.post, p.times) }
                                 // ⚠ Asked again: the bin may have deleted the item while the look was being encoded.
                                 ?: if (key in binned) null else p.keepNew()
                         } ?: continue
