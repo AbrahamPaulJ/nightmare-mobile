@@ -19,7 +19,8 @@ This walkthrough uses the small, fast model the app offers first. On most phones
 
 !!! info "No question about a model?"
     On a few phones the app does not ask it. Download one yourself: see
-    [Another model later](#another-model-later). Without a Snapdragon chip, import an SDXL MNN model instead.
+    [Another model later](#another-model-later). Without a Snapdragon chip it offers one model, **AbsoluteReality** (about 1.2 GB),
+    and a picture takes longer than on an NPU.
 
 ## 2. Download the model
 

@@ -43,7 +43,8 @@ cannot be used directly. It has to be converted first. Two ways:
   **512 x 768** or **768 x 512** ticked offers those sizes; one with **231-token prompts** ticked
   (npuforge 1.0.13) reads prompts up to 231 tokens at 512 x 512, where the counter beside the prompt
   shows `/231`. That longer graph is about 0.7 s slower per picture; the other sizes read 77 tokens.
-- **A zip made for LocalDream**: converted models shared for LocalDream import unchanged.
+- **A zip made for LocalDream**: converted models shared for LocalDream import unchanged. Its SD 1.5 models for the CPU and GPU
+  (`unet.mnn` in the zip) import too, on every phone, and draw up to 512 x 512.
 
 Import the `.zip` with **+** (above). The app reads which family it is from the files inside.
 

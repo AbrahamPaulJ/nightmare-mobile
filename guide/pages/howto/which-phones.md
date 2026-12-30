@@ -1,13 +1,13 @@
 ---
 title: "Which Android phones can make AI images offline?"
-description: "Which Snapdragon chips and how much RAM and storage you need to make AI pictures, video and music on the phone itself with the free app Nightmare Mobile."
+description: "Which chips (Snapdragon, and Dimensity, Exynos or Tensor for SD 1.5) and how much RAM and storage you need to make AI pictures, video and music on the phone itself with the free app Nightmare Mobile."
 ---
 
 # Which Android phones can make AI images offline?
 
 **For Nightmare Mobile: a phone with a Snapdragon 888 or newer and Android 12 or newer makes Stable Diffusion 1.5 pictures. For SDXL
 you need a Snapdragon 8 Gen 2, 8s Gen 3 or newer, and for the largest models also 12 GB of RAM.** Phones with MediaTek Dimensity, Exynos or
-Google Tensor can use only a small part of the app. You need a connection to download a model, and none after that.
+Google Tensor make Stable Diffusion 1.5 pictures too, more slowly, on the processor (CPU) or graphics chip (GPU). You need a connection to download a model, and none after that.
 
 Checked against app version 1.6.492, December 2026.
 
@@ -21,9 +21,9 @@ Each row can do what the rows above it can, unless it says otherwise.
 |---|---|---|---|
 | 888 and newer | SD 1.5. FLUX.2 Klein 4B and NitroFusion 2 on the graphics chip | no | processor, slow, not timed yet; not on the 888 and 888+ |
 | 8 Gen 1, 8+ Gen 1 | also Anima and MOSS-Image on the NPU (being tested) | Wan 2.2 Turbo, up to 2 seconds (experimental) | processor, slow, not timed yet |
-| 8 Gen 2 | also SDXL (Illustrious XL and Juggernaut XL Ragnarok, not tried on a real one yet), Z-Image Turbo, FLUX.2 Klein 9B, Qwen Image 2.1 Turbo (experimental). With 12 GB: Krea 2 and Fibo 2.0 Edit (experimental, not tried on a real one yet) | Wan 2.2 Turbo (experimental) | NPU |
-| 8s Gen 3, 8s Gen 4 | SDXL (Illustrious XL and Juggernaut XL Ragnarok, not tried on a real one yet), Z-Image Turbo, FLUX.2 Klein 4B and 9B, Anima, MOSS-Image (experimental), Qwen Image 2.1 Turbo from a prompt (experimental) | Wan 2.2 Turbo (experimental) | ACE-Step 1.5 (not tried on a real one yet) |
-| 8 Gen 3 | also every SDXL model, Qwen Image 2.1, FLUX.3 Klein, editing a photo by instruction. With 12 GB: Krea 2, Fibo 2.0, MiniMax H3 Image | Wan 2.2 Turbo (alpha). With 12 GB: Wan 2.2 14B, MiniMax H3 with sound | NPU |
+| 8 Gen 2 | also SDXL (Illustrious XL and Juggernaut XL Ragnarok, not tried on a real one yet), Z-Image Turbo, FLUX.2 Klein 9B, Qwen Image 2.1 Turbo (experimental). With 12 GB: Krea 2, Fibo 2.0 Edit and Ideogram 4.6 (experimental, not tried on a real one yet) | Wan 2.2 Turbo (experimental) | NPU |
+| 8s Gen 3, 8s Gen 4 | SDXL (Illustrious XL and Juggernaut XL Ragnarok, not tried on a real one yet), Z-Image Turbo, FLUX.2 Klein 4B and 9B, Anima, MOSS-Image (experimental), Qwen Image 2.1 Turbo from a prompt (experimental). With 12 GB: Ideogram 4.6 (experimental, not tried on a real one yet) | Wan 2.2 Turbo (experimental) | ACE-Step 1.5 (not tried on a real one yet) |
+| 8 Gen 3 | also every SDXL model, Qwen Image 2.1, FLUX.3 Klein, editing a photo by instruction. With 12 GB: Krea 2, Fibo 2.0, MiniMax H3 Image, Ideogram 4.6 (experimental) | Wan 2.2 Turbo (alpha). With 12 GB: Wan 2.2 14B, MiniMax H3 with sound | NPU |
 | 8 Elite, 8 Elite Gen 5 | also, with 12 GB: Ideogram 4 and FLUX.1 dev | also Neodragon | NPU |
 
 </div>
@@ -78,9 +78,21 @@ Older chips are slower. The first Run after you choose a model also loads it.
 
 ## My phone has no Snapdragon
 
-The app opens, but it has no picture or video models to download. Text to image and Image to image work with an SDXL model in MNN format that you import
-yourself. That is slow and not a good first step. Other apps are made for more kinds of phones: see our
-[comparison](../compare/offline-ai-image-apps-android.md), which says where each of them is the better choice.
+On MediaTek Dimensity, Samsung Exynos and Google Tensor, Stable Diffusion 1.5 runs on the processor (CPU) or the graphics chip (GPU). This is
+experimental: nobody has confirmed it on such a phone yet. Tell us how it goes on [GitHub](https://github.com/AbrahamPaulJ/nightmare-mobile/issues).
+
+- **What works:** [Text to image](../flows/text-to-image.md), [Image to image](../flows/image-to-image.md) and [Inpaint](../flows/inpaint.md), up to 512x512. On a phone with 6 GB of memory or less it starts at 384x384, and you can change the size.
+  [Remove background](../flows/remove-background.md) and some [upscalers](../flows/upscale.md) run there too.
+- **Models:** AbsoluteReality, Anything V5, ChilloutMix, CuteYukiMix and QteaMix, about 1.2 GB each. The app offers one at the first start. You can
+  also [import](../models/bring-your-own.md) an SD 1.5 or SDXL model in MNN format.
+- **CPU or GPU:** SD 1.5 starts on the CPU, an imported SDXL model on the GPU where it can. In **Models**, **⋮ → Run on** switches a model to the GPU, which can be faster or draw
+  broken pictures, depending on the phone. If the GPU crashes or gives an empty picture with an SD 1.5 model, the app draws it again on the CPU
+  and stays there. If a picture looks broken, choose the CPU yourself.
+- **How long:** longer than on a Snapdragon's NPU. On a Galaxy S25 Ultra, a 512x512 picture in 20 steps took about 1 min 20 s on the GPU and 2 min 10 s on the CPU; 384x384 on the CPU took 1 min 15 s. Other phones will differ. On the CPU, a 512x512 picture used about 3 GB of memory; 384x384 used less than 2 GB.
+- **What does not work:** the other picture models, LoRAs, ControlNet and IP-Adapter with these models, video and Edit a face.
+
+An older Snapdragon whose NPU the app cannot use gets the same five models, and draws with them on the GPU. For other apps that run on such phones, see our
+[comparison](../compare/offline-ai-image-apps-android.md).
 
 ## See also
 
