@@ -1165,6 +1165,7 @@ fun HarnessScreen(
                         onOpenSaved = vm::openSaved,
                         onDeleteSaved = vm::deleteSaved,
                         onRenameSaved = vm::renameWorkflow,
+                        renameError = vm::renameError,
                         onShareSaved = vm::shareSavedWorkflow,
                     )
                 },

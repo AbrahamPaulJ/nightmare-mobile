@@ -469,13 +469,16 @@ class WorkflowStore(private val dir: File) {
      */
     fun rename(from: String, to: String): String? {
         val target = to.trim()
-        validName(target)?.let { return it }
+        renameError(from, target)?.let { return it }
         if (target == from) return null
         val src = file(from)
         if (!src.isFile) return "\"$from\" is gone"
-        taken(target)?.let { return it }
         return if (src.renameTo(file(target))) null else "could not rename \"$from\""
     }
+
+    /** ⭐ Why [from] cannot be called [to], or null: [rename]'s own rule, asked by its dialog while the name is typed. */
+    fun renameError(from: String, to: String): String? =
+        validName(to) ?: if (to.trim() == from) null else taken(to)
 
     /**
      * ⭐ Why [name] is not free, or null: a saved flow has it. ⚠ One rule for Rename and Save, the file's own answer: names

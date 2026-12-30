@@ -876,6 +876,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     var currentWorkflowName by mutableStateOf<String?>(null)
         private set
 
+    /** ⭐ Why [from] cannot be called [to], or null: the store's rule, for the rename window. */
+    fun renameError(from: String, to: String): String? = store.renameError(from, to)
+
     /**
      * Rename a saved workflow.
      *
