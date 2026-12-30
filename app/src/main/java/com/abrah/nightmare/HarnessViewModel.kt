@@ -4167,6 +4167,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (offer == null) {
                 // ⚠ The chip is the reason for a model of the list only: an import that is gone, or one this app never knew, may have run here.
                 runError = if (id.isNotEmpty() && (spec == null || spec.isCustom)) text(R.string.model_not_here, spec?.label ?: id)
+                    // ⭐ No Snapdragon: the reason and the way out, as the Flows page has it on its cards.
+                    else if (!caps.qualcomm) text(R.string.flow_no_npu_route, caps.soc.ifEmpty { text(R.string.flow_this_chip) })
                     else (spec?.label ?: t.family.label) + ": " + text(R.string.cannot_run_it)
                 return false
             }

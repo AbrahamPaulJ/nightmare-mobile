@@ -204,6 +204,17 @@ class MissingPopupTest {
         assertEquals(zip.requiredFiles.drop(1).toSet(), vm.repairOf(z).toSet())
     }
 
+    /** ⭐ A phone with no Snapdragon opens on a flow it cannot run: Run says why, and what does run. It said "this device cannot run it". */
+    @Test
+    fun withNoSnapdragonRunSaysTheReasonAndTheWayOut() = withPhone {
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(DeviceProbe.FLOOR_ARCH, 0, measured = true, soc = "MT6989", qualcomm = false))
+        flowOf(V1_MODEL, ModelCatalog.byId(V1_MODEL)!!)
+        vm.runCanvas()
+        settle { vm.runError != null || vm.missingModel != null }
+        assertEquals(app.getString(R.string.flow_no_npu_route, "MT6989"), vm.runError)
+        assertEquals("nothing offered", null, vm.missingModel)
+    }
+
     /** ⭐ Audit V1-6: the face editor opens when its model lands with the popup hidden, and never on another popup. */
     @Test
     fun theFaceEditorOpensWhenItsModelLandsAndNotOnALaterPopup() {
