@@ -22,6 +22,7 @@
 # 310 and 310b (engine only): Kandinsky ImageSR 2.0, which redraws a picture in tiles at its own size or 2 or 4 times it, through a function of its own (dit_engine_restore). Nothing else calls it, and the interface number stays.
 # 311 (skels only, all of them): a matrix unit job is done when its stores have landed, as upstream llama.cpp (MIT) does it. v85: its own list (above) and 311 behind it.
 # 312 and 312b (engine only, not in the GPU engines yet, NOT in the release named above): ControlNet-LLLite for Anima, a net that keeps the scene around a hole and one that draws a pose from a picture of the body (NM_ANIMA_LLLITE). Inert without that. Interface 114, which also answers 112 and 113. Test: tests/312-anima-lllite, dit-anima-lllite.yml.
+# 316 (engine only, NOT in a release yet): Ideogram 4.6, which also edits: reference pictures as tokens of 32 pixels, its own time, schedule and latent statistics. Ideogram 4 unchanged. After upstream's #2565. Test: tests/316-ideogram-46, dit-ideogram-46.yml.
 # 313 (both): attention on the INT8 matrix unit takes a mask its caller says is only 0 and -inf (Kandinsky's window). Nothing else says so, so every other model keeps its bytes. ⚠ A new engine needs the new skels: an old one reads such an attention without its mask. Test: sim-fa-i8/, cases 10 to 13.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
@@ -260,3 +261,4 @@ backend-patches/dit/312b-anima-lllite-abi114.patch
 backend-patches/dit/313-hexagon-fa-int8-mask.ggml.patch
 backend-patches/dit/313-hexagon-fa-int8-mask.sdcpp.patch
 backend-patches/dit/314-decode-join.sdcpp.patch
+backend-patches/dit/316-ideogram-46.sdcpp.patch

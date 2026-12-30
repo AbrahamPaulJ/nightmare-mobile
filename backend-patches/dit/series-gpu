@@ -9,6 +9,7 @@
 # 291 to 293 are left out of this list: the DSP libraries come from series, and 293 is the NPU engine's alone (tests/gpu-list/omitted.txt).
 # 310 and 310b are in it without 301: an enlargement runs on the NPU here too, once one model is set to the GPU. 311 is DSP only.
 # 313 (the engine's half here, the DSP half is in the skels): attention on the INT8 matrix unit takes a mask its caller says is only 0 and -inf (Kandinsky's window). Nothing else says so, so every other model keeps its bytes. ⚠ A new engine needs the new skels: an old one reads such an attention without its mask. Test: sim-fa-i8/, cases 10 to 13.
+# 316 (engine only, NOT in a release yet): Ideogram 4.6, which also edits: reference pictures as tokens of 32 pixels, its own time, schedule and latent statistics. Ideogram 4 unchanged. After upstream's #2565. Test: tests/316-ideogram-46, dit-ideogram-46.yml.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -219,3 +220,4 @@ backend-patches/dit/310b-kandinsky-imagesr.patch
 backend-patches/dit/313-hexagon-fa-int8-mask-host.ggml.patch
 backend-patches/dit/313-hexagon-fa-int8-mask.sdcpp.patch
 backend-patches/dit/314-decode-join.sdcpp.patch
+backend-patches/dit/316-ideogram-46.sdcpp.patch

@@ -1,0 +1,585 @@
+diff --git a/src/conditioning/conditioner.hpp b/src/conditioning/conditioner.hpp
+index b7b1e03..9b29ddf 100644
+--- a/src/conditioning/conditioner.hpp
++++ b/src/conditioning/conditioner.hpp
+@@ -165,6 +165,7 @@ struct ConditionerParams {
+     const std::vector<sd::Tensor<float>>* ref_images                    = nullptr;  // for qwen image edit
+     const std::vector<MiniMaxH3PresentationItem>* minimax_h3_references = nullptr;
+     RefImageParams ref_image_params;
++    bool edits = false;  // nightmare (dit/316): the DiT gets reference pictures (Ideogram 4.6 closes its prompt another way then)
+ };
+ 
+ struct Conditioner {
+@@ -2989,7 +2990,13 @@ struct LLMEmbedder : public Conditioner {
+ 
+             prompt = "<|im_start|>user\n";
+             prompt += conditioner_params.text;
+-            prompt += "<|im_end|>\n<|im_start|>assistant\n";
++            prompt += "<|im_end|>\n";
++            if (version == VERSION_IDEOGRAM4_6) {
++                max_length = 2048;
++            }
++            if (version != VERSION_IDEOGRAM4_6 || !conditioner_params.edits) {
++                prompt += "<|im_start|>assistant\n";
++            }
+             prompt_attn_range = {0, 0};
+         } else if (sd_version_is_ernie_image(version)) {
+             prompt_template_encode_start_idx = 0;
+diff --git a/src/model.h b/src/model.h
+index 9dfda6e..cba9258 100644
+--- a/src/model.h
++++ b/src/model.h
+@@ -64,6 +64,7 @@ enum SDVersion {
+     VERSION_FLUX3,
+     VERSION_FIBO2,
+     VERSION_MINIMAX_H3_IMAGE,
++    VERSION_IDEOGRAM4_6,
+     VERSION_COUNT,
+ };
+ 
+@@ -227,10 +228,7 @@ static inline bool sd_version_is_pid(SDVersion version) {
+ }
+ 
+ static inline bool sd_version_is_ideogram4(SDVersion version) {
+-    if (version == VERSION_IDEOGRAM4) {
+-        return true;
+-    }
+-    return false;
++    return version == VERSION_IDEOGRAM4 || version == VERSION_IDEOGRAM4_6;  // nightmare (dit/316)
+ }
+ 
+ static inline bool sd_version_is_sefi_image(SDVersion version) {
+diff --git a/src/model/diffusion/ideogram4.hpp b/src/model/diffusion/ideogram4.hpp
+index d163307..6317481 100644
+--- a/src/model/diffusion/ideogram4.hpp
++++ b/src/model/diffusion/ideogram4.hpp
+@@ -7,6 +7,7 @@
+ #include <cstdlib>
+ #include <memory>
+ #include <string>
++#include <utility>
+ #include <vector>
+ 
+ #include "core/ggml_extend.h"
+@@ -26,6 +27,7 @@ namespace Ideogram4 {
+     constexpr int DEFAULT_MROPE_SECTION_W = 20;
+     constexpr int TIMESTEP_MAX_PERIOD     = 10000;
+     constexpr int LLM_HIDDEN_STATE_LAYERS = 13;
++    constexpr int REFERENCE_PATCH_SIZE    = 4;
+ 
+     struct Ideogram4Config {
+         int64_t emb_dim                = 4608;
+@@ -39,13 +41,16 @@ namespace Ideogram4 {
+         float norm_eps                 = 1e-5f;
+         int patch_size                 = 2;
+         int ae_channels                = 32;
++        bool references                = false;  // nightmare (dit/316, upstream #2565): Ideogram 4.6, which also edits
+         std::vector<int> mrope_section = {DEFAULT_MROPE_SECTION_T,
+                                           DEFAULT_MROPE_SECTION_H,
+                                           DEFAULT_MROPE_SECTION_W};
+ 
+         static Ideogram4Config detect_from_weights(const String2TensorStorage& tensor_storage_map,
+-                                                   const std::string& prefix) {
++                                                   const std::string& prefix,
++                                                   SDVersion version) {
+             Ideogram4Config config;
++            config.references = version == VERSION_IDEOGRAM4_6;
+             int64_t detected_layers  = 0;
+             std::string layer_prefix = prefix.empty() ? "layers." : prefix + ".layers.";
+             for (const auto& [name, _] : tensor_storage_map) {
+@@ -81,6 +86,46 @@ namespace Ideogram4 {
+         return ggml_concat(ctx, chunks[1], chunks[0], 0);
+     }
+ 
++    // nightmare (dit/316): Ideogram 4.6 reads the time as 0 to 1, times 10,000, over dim / 2 frequencies whose last one is 1 / 10,000.
++    // Made here and not in the graph: no sine, cosine or exponential for the NPU to hand back to the CPU.
++    __STATIC_INLINE__ std::vector<float> unit_timestep_embedding(float timestep, int64_t dim) {
++        const int64_t half = dim / 2;
++        std::vector<float> row(static_cast<size_t>(dim));
++        for (int64_t i = 0; i < half; ++i) {
++            const double phase                 = std::exp(-std::log(10000.0) * i / (half - 1)) * timestep * 10000.0;
++            row[static_cast<size_t>(i)]        = static_cast<float>(std::sin(phase));
++            row[static_cast<size_t>(half + i)] = static_cast<float>(std::cos(phase));
++        }
++        return row;
++    }
++
++    // nightmare (dit/316): one reference's latent [W, H, 128, 1], channels ordered [ae, ph, pw], as tokens of 4 x 4 positions of the VAE's own grid
++    // (32 pixels), channels ordered [y, x, ae], added to [tokens]. Returns its rows and columns of tokens.
++    __STATIC_INLINE__ std::pair<int, int> pack_reference(const sd::Tensor<float>& latent, const Ideogram4Config& config, std::vector<float>& tokens) {
++        const auto& shape    = latent.shape();
++        const int64_t W      = shape[0];
++        const int64_t H      = shape[1];
++        const int p          = config.patch_size;
++        const int64_t stride = REFERENCE_PATCH_SIZE / p;
++        GGML_ASSERT(shape[2] == config.ae_channels * p * p && W % stride == 0 && H % stride == 0);
++        const float* data    = latent.data();
++        const int64_t rows    = H / stride;
++        const int64_t columns = W / stride;
++        for (int64_t ty = 0; ty < rows; ++ty) {
++            for (int64_t tx = 0; tx < columns; ++tx) {
++                for (int y = 0; y < REFERENCE_PATCH_SIZE; ++y) {
++                    for (int x = 0; x < REFERENCE_PATCH_SIZE; ++x) {
++                        const int64_t at = (ty * stride + y / p) * W + tx * stride + x / p;
++                        for (int c = 0; c < config.ae_channels; ++c) {
++                            tokens.push_back(data[((c * p + y % p) * p + x % p) * W * H + at]);
++                        }
++                    }
++                }
++            }
++        }
++        return {static_cast<int>(rows), static_cast<int>(columns)};
++    }
++
+     __STATIC_INLINE__ ggml_tensor* to_token_modulation(ggml_context* ctx, ggml_tensor* x) {
+         // [N, C] -> [N, 1, C] in PyTorch layout.
+         if (ggml_n_dims(x) < 3 || x->ne[1] != 1) {
+@@ -156,37 +201,46 @@ namespace Ideogram4 {
+                                                           int head_dim,
+                                                           int rope_theta,
+                                                           const std::vector<int>& mrope_section,
++                                                          const std::vector<std::pair<int, int>>& reference_grids = {},  // rows, columns
+                                                           bool circular_x = false,
+                                                           bool circular_y = false) {
+         GGML_ASSERT(bs == 1);
+-        std::vector<std::vector<float>> ids(static_cast<size_t>(bs) * (context_len + grid_h * grid_w),
+-                                            std::vector<float>(3, 0.f));
+-
++        std::vector<std::vector<float>> ids;
+         for (int i = 0; i < context_len; ++i) {
+-            ids[i] = {static_cast<float>(i), static_cast<float>(i), static_cast<float>(i)};
++            ids.push_back({static_cast<float>(i), static_cast<float>(i), static_cast<float>(i)});
++        }
++        // Each reference goes on counting where the text or the reference before it stopped.
++        int offset = context_len;
++        for (const auto& [rows, columns] : reference_grids) {
++            for (int y = 0; y < rows; ++y) {
++                for (int x = 0; x < columns; ++x) {
++                    ids.push_back({static_cast<float>(offset), static_cast<float>(offset + y), static_cast<float>(offset + x)});
++                }
++            }
++            offset += std::max(rows, columns) + 1;
+         }
+ 
+-        int cursor = context_len;
++        const size_t picture_start = ids.size();
+         for (int y = 0; y < grid_h; ++y) {
+             for (int x = 0; x < grid_w; ++x) {
+-                ids[cursor++] = {static_cast<float>(IMAGE_POSITION_OFFSET),
+-                                 static_cast<float>(IMAGE_POSITION_OFFSET + y),
+-                                 static_cast<float>(IMAGE_POSITION_OFFSET + x)};
++                ids.push_back({static_cast<float>(IMAGE_POSITION_OFFSET),
++                               static_cast<float>(IMAGE_POSITION_OFFSET + y),
++                               static_cast<float>(IMAGE_POSITION_OFFSET + x)});
+             }
+         }
+ 
+         std::vector<std::vector<int>> axis_wrap_dims(3);
+         if (circular_y || circular_x) {
+-            size_t total_len = static_cast<size_t>(bs) * (context_len + grid_h * grid_w);
++            size_t total_len = ids.size();
+             axis_wrap_dims[1].assign(total_len, 0);
+             axis_wrap_dims[2].assign(total_len, 0);
+             if (circular_y) {
+-                for (size_t idx = static_cast<size_t>(context_len); idx < total_len; ++idx) {
++                for (size_t idx = picture_start; idx < total_len; ++idx) {
+                     axis_wrap_dims[1][idx] = grid_h;
+                 }
+             }
+             if (circular_x) {
+-                for (size_t idx = static_cast<size_t>(context_len); idx < total_len; ++idx) {
++                for (size_t idx = picture_start; idx < total_len; ++idx) {
+                     axis_wrap_dims[2][idx] = grid_w;
+                 }
+             }
+@@ -368,11 +422,14 @@ namespace Ideogram4 {
+             blocks["mlp_out"] = make_linear(dim, dim, true);
+         }
+ 
+-        ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x) {
++        // [embedded]: x is already the sine and cosine row (Ideogram 4.6, see unit_timestep_embedding).
++        ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x, bool embedded = false) {
+             auto mlp_in  = std::dynamic_pointer_cast<Linear>(blocks["mlp_in"]);
+             auto mlp_out = std::dynamic_pointer_cast<Linear>(blocks["mlp_out"]);
+ 
+-            x = timestep_embedding_sin_cos(ctx->ggml_ctx, x, static_cast<int>(dim));
++            if (!embedded) {
++                x = timestep_embedding_sin_cos(ctx->ggml_ctx, x, static_cast<int>(dim));
++            }
+             x = ggml_silu(ctx->ggml_ctx, mlp_in->forward(ctx, x));
+             x = mlp_out->forward(ctx, x);
+             return x;
+@@ -414,6 +471,10 @@ namespace Ideogram4 {
+             blocks["t_embedding"]           = std::make_shared<Ideogram4EmbedScalar>(this->config.emb_dim);
+             blocks["adaln_proj"]            = make_linear(this->config.emb_dim, this->config.adanln_dim, true);
+             blocks["embed_image_indicator"] = std::make_shared<Embedding>(2, this->config.emb_dim);
++            if (this->config.references) {
++                blocks["ref_latent_proj"]            = make_linear(this->config.ae_channels * REFERENCE_PATCH_SIZE * REFERENCE_PATCH_SIZE, this->config.emb_dim, true);
++                blocks["reference_latent_indicator"] = std::make_shared<Embedding>(2, this->config.emb_dim);
++            }
+ 
+             for (int i = 0; i < this->config.num_layers; ++i) {
+                 blocks["layers." + std::to_string(i)] = std::make_shared<Ideogram4TransformerBlock>(this->config);
+@@ -426,7 +487,9 @@ namespace Ideogram4 {
+                              ggml_tensor* timestep,
+                              ggml_tensor* context,
+                              ggml_tensor* pe,
+-                             ggml_tensor* image_indicator_ids) {
++                             ggml_tensor* image_indicator_ids,
++                             ggml_tensor* reference_tokens        = nullptr,
++                             ggml_tensor* reference_indicator_ids = nullptr) {
+             int64_t W = x->ne[0];
+             int64_t H = x->ne[1];
+             int64_t N = x->ne[3];
+@@ -453,13 +516,22 @@ namespace Ideogram4 {
+                 context_len = context->ne[1];
+                 auto txt    = llm_cond_norm->forward(ctx, context);
+                 txt         = llm_cond_proj->forward(ctx, txt);
+-                h           = ggml_concat(ctx->ggml_ctx, txt, img, 1);
++                if (reference_tokens != nullptr) {
++                    auto ref_latent_proj = std::dynamic_pointer_cast<Linear>(blocks["ref_latent_proj"]);
++                    txt                  = ggml_concat(ctx->ggml_ctx, txt, ref_latent_proj->forward(ctx, reference_tokens), 1);
++                    context_len += reference_tokens->ne[1];
++                }
++                h = ggml_concat(ctx->ggml_ctx, txt, img, 1);
+             }
+ 
+             auto indicator_embedding = embed_image_indicator->forward(ctx, image_indicator_ids);
+             h                        = ggml_add(ctx->ggml_ctx, h, indicator_embedding);
++            if (reference_indicator_ids != nullptr) {
++                auto reference_latent_indicator = std::dynamic_pointer_cast<Embedding>(blocks["reference_latent_indicator"]);
++                h                               = ggml_add(ctx->ggml_ctx, h, reference_latent_indicator->forward(ctx, reference_indicator_ids));
++            }
+ 
+-            auto t_cond      = t_embedding->forward(ctx, timestep);
++            auto t_cond      = t_embedding->forward(ctx, timestep, config.references);
+             auto adaln_input = ggml_silu(ctx->ggml_ctx, adaln_proj->forward(ctx, t_cond));
+ 
+             for (int i = 0; i < config.num_layers; ++i) {
+@@ -496,13 +568,17 @@ namespace Ideogram4 {
+         std::string uncond_prefix;
+         std::vector<float> pe_vec;
+         std::vector<int32_t> image_indicator_vec;
++        std::vector<int32_t> reference_indicator_vec;
++        std::vector<float> reference_vec;
++        std::vector<float> timestep_vec;
+ 
+         Ideogram4Runner(ggml_backend_t backend,
+                         const String2TensorStorage& tensor_storage_map      = {},
+                         const std::string prefix                            = "",
+-                        std::shared_ptr<RunnerWeightManager> weight_manager = nullptr)
++                        std::shared_ptr<RunnerWeightManager> weight_manager = nullptr,
++                        SDVersion version                                   = VERSION_IDEOGRAM4)
+             : DiffusionModelRunner(backend, prefix, weight_manager),
+-              config(Ideogram4Config::detect_from_weights(tensor_storage_map, prefix)),
++              config(Ideogram4Config::detect_from_weights(tensor_storage_map, prefix, version)),
+               uncond_prefix(prefix + ".uncond") {
+             model = Ideogram4Transformer(config);
+             model.init(params_ctx, tensor_storage_map, prefix);
+@@ -521,7 +597,7 @@ namespace Ideogram4 {
+         }
+ 
+         std::string get_desc() override {
+-            return "ideogram4";
++            return config.references ? "ideogram4_6" : "ideogram4";
+         }
+ 
+         void get_param_tensors(std::map<std::string, ggml_tensor*>& tensors, const std::string& prefix) override {
+@@ -534,10 +610,18 @@ namespace Ideogram4 {
+         ggml_cgraph* build_graph(const sd::Tensor<float>& x_tensor,
+                                  const sd::Tensor<float>& timesteps_tensor,
+                                  const sd::Tensor<float>& context_tensor,
+-                                 bool use_uncond_model = false) {
++                                 bool use_uncond_model                                  = false,
++                                 const std::vector<sd::Tensor<float>>* reference_latents = nullptr) {
+             ggml_cgraph* gf        = new_graph_custom(IDEOGRAM4_GRAPH_SIZE);
+             ggml_tensor* x         = make_input(x_tensor);
+-            ggml_tensor* timesteps = make_input(timesteps_tensor);
++            ggml_tensor* timesteps = nullptr;
++            if (config.references) {
++                timestep_vec = unit_timestep_embedding(timesteps_tensor.data()[0], config.emb_dim);
++                timesteps    = ggml_new_tensor_2d(compute_ctx, GGML_TYPE_F32, config.emb_dim, 1);
++                set_backend_tensor_data(timesteps, timestep_vec.data());
++            } else {
++                timesteps = make_input(timesteps_tensor);
++            }
+             GGML_ASSERT(x->ne[3] == 1);
+             Ideogram4Transformer& active_model = use_uncond_model ? uncond_model : model;
+ 
+@@ -548,9 +632,23 @@ namespace Ideogram4 {
+                 context_len = context->ne[1];
+             }
+ 
++            ggml_tensor* reference_tokens = nullptr;
++            std::vector<std::pair<int, int>> reference_grids;
++            int64_t reference_len = 0;
++            if (config.references && context != nullptr && reference_latents != nullptr && !reference_latents->empty()) {
++                reference_vec.clear();
++                for (const auto& latent : *reference_latents) {
++                    const auto grid = pack_reference(latent, config, reference_vec);
++                    reference_grids.push_back(grid);
++                    reference_len += static_cast<int64_t>(grid.first) * grid.second;
++                }
++                reference_tokens = ggml_new_tensor_3d(compute_ctx, GGML_TYPE_F32, static_cast<int64_t>(reference_vec.size()) / reference_len, reference_len, 1);
++                set_backend_tensor_data(reference_tokens, reference_vec.data());
++            }
++
+             int64_t grid_w   = x->ne[0];
+             int64_t grid_h   = x->ne[1];
+-            int64_t pos_len  = context_len + grid_h * grid_w;
++            int64_t pos_len  = context_len + reference_len + grid_h * grid_w;
+             int64_t head_dim = config.emb_dim / config.num_heads;
+ 
+             auto runner_ctx = get_context();
+@@ -561,19 +659,28 @@ namespace Ideogram4 {
+                                                static_cast<int>(head_dim),
+                                                static_cast<int>(config.rope_theta),
+                                                config.mrope_section,
++                                               reference_grids,
+                                                runner_ctx.circular_x_enabled,
+                                                runner_ctx.circular_y_enabled);
+             auto pe         = ggml_new_tensor_4d(compute_ctx, GGML_TYPE_F32, 2, 2, head_dim / 2, pos_len);
+             set_backend_tensor_data(pe, pe_vec.data());
+ 
+             image_indicator_vec.assign(static_cast<size_t>(pos_len), 1);
+-            for (int64_t i = 0; i < context_len; ++i) {
++            for (int64_t i = 0; i < context_len + reference_len; ++i) {
+                 image_indicator_vec[static_cast<size_t>(i)] = 0;
+             }
+             auto indicator = ggml_new_tensor_2d(compute_ctx, GGML_TYPE_I32, pos_len, x->ne[3]);
+             set_backend_tensor_data(indicator, image_indicator_vec.data());
+ 
+-            ggml_tensor* out = active_model.forward(&runner_ctx, x, timesteps, context, pe, indicator);
++            ggml_tensor* reference_indicator = nullptr;
++            if (config.references) {
++                reference_indicator_vec.assign(static_cast<size_t>(pos_len), 0);
++                std::fill_n(reference_indicator_vec.begin() + context_len, reference_len, 1);
++                reference_indicator = ggml_new_tensor_2d(compute_ctx, GGML_TYPE_I32, pos_len, x->ne[3]);
++                set_backend_tensor_data(reference_indicator, reference_indicator_vec.data());
++            }
++
++            ggml_tensor* out = active_model.forward(&runner_ctx, x, timesteps, context, pe, indicator, reference_tokens, reference_indicator);
+             ggml_build_forward_expand(gf, out);
+             return gf;
+         }
+@@ -582,9 +689,10 @@ namespace Ideogram4 {
+                                   const sd::Tensor<float>& x,
+                                   const sd::Tensor<float>& timesteps,
+                                   const sd::Tensor<float>& context,
+-                                  bool use_uncond_model = false) {
++                                  bool use_uncond_model                                  = false,
++                                  const std::vector<sd::Tensor<float>>* reference_latents = nullptr) {
+             auto get_graph = [&]() -> ggml_cgraph* {
+-                return build_graph(x, timesteps, context, use_uncond_model);
++                return build_graph(x, timesteps, context, use_uncond_model, reference_latents);
+             };
+             return restore_trailing_singleton_dims(GGMLRunner::compute(get_graph, n_threads, false), x.dim());
+         }
+@@ -598,7 +706,8 @@ namespace Ideogram4 {
+                            *diffusion_params.x,
+                            *diffusion_params.timesteps,
+                            tensor_or_empty(diffusion_params.context),
+-                           use_uncond_model);
++                           use_uncond_model,
++                           config.references ? diffusion_params.ref_latents : nullptr);
+         }
+     };
+ }  // namespace Ideogram4
+diff --git a/src/model/vae/auto_encoder_kl.hpp b/src/model/vae/auto_encoder_kl.hpp
+index 390cc48..5cbb00d 100644
+--- a/src/model/vae/auto_encoder_kl.hpp
++++ b/src/model/vae/auto_encoder_kl.hpp
+@@ -807,6 +807,46 @@ struct AutoEncoderKL : public VAE {
+             std::vector<int64_t> stats_shape(static_cast<size_t>(latents.dim()), 1);
+             stats_shape[static_cast<size_t>(channel_dim)] = latents.shape()[channel_dim];
+ 
++            if (version == VERSION_IDEOGRAM4_6) {
++                // The upstream (patch row, patch column, channel) tables are stored here
++                // in the VAE's packed order (channel, patch row, patch column).
++                auto mean_tensor = sd::Tensor<float>::from_vector({0.01984364f, 0.02583857f, 0.01924137f, 0.02578168f, 0.10149707f, 0.10190072f, 0.07652984f, 0.07993659f,
++                                                                   0.29689495f, 0.28402294f, 0.29956080f, 0.28642181f, 0.27188619f, 0.26952152f, 0.26280570f, 0.26038408f,
++                                                                   -0.21445648f, -0.21634675f, -0.22011674f, -0.22459419f, -0.15979549f, -0.17938656f, -0.12715361f, -0.14820155f,
++                                                                   0.05021099f, 0.04358909f, 0.04879879f, 0.04059549f, -0.15083604f, -0.15007621f, -0.14075719f, -0.14043529f,
++                                                                   -0.15360136f, -0.15485020f, -0.15935895f, -0.16111187f, -0.20131799f, -0.18971131f, -0.21235840f, -0.20203050f,
++                                                                   0.01922352f, 0.02710861f, 0.01974813f, 0.02602069f, 0.06226260f, 0.05609494f, 0.05523547f, 0.04852717f,
++                                                                   0.10140969f, 0.10697846f, 0.10011992f, 0.10432153f, -0.06739428f, -0.06854968f, -0.06428964f, -0.06309942f,
++                                                                   0.37582610f, 0.38167698f, 0.37781868f, 0.38402443f, -0.23371200f, -0.24269937f, -0.21491644f, -0.22397003f,
++                                                                   0.35164491f, 0.35705471f, 0.34254215f, 0.34814481f, -0.02590912f, -0.03063305f, -0.03153528f, -0.03774432f,
++                                                                   -0.02719350f, -0.02946109f, -0.03100820f, -0.03381438f, -0.10833897f, -0.11244286f, -0.10761415f, -0.11245691f,
++                                                                   -0.14768480f, -0.14336038f, -0.14730405f, -0.14128767f, -0.01130957f, -0.01362137f, -0.02475182f, -0.02853208f,
++                                                                   -0.22983720f, -0.21863696f, -0.22855880f, -0.21752016f, 0.23526423f, 0.23228983f, 0.25150810f, 0.24872463f,
++                                                                   -0.10893522f, -0.11739769f, -0.10445128f, -0.11399775f, 0.11957631f, 0.11693044f, 0.12446000f, 0.12226870f,
++                                                                   0.04047799f, 0.02563311f, 0.07062869f, 0.05620835f, 0.31345890f, 0.31356594f, 0.30880162f, 0.30917800f,
++                                                                   -0.17225064f, -0.17420591f, -0.18016875f, -0.18065738f, -0.18646109f, -0.19006285f, -0.18869164f, -0.19401479f,
++                                                                   -0.34691978f, -0.34905377f, -0.34533499f, -0.34495114f, -0.03571246f, -0.04025005f, -0.01291770f, -0.01760592f});
++                mean_tensor.reshape_(stats_shape);
++                auto std_tensor = sd::Tensor<float>::from_vector({1.63933691f, 1.63487607f, 1.64710857f, 1.65339716f, 1.70204478f, 1.69513249f, 1.68163503f, 1.67540638f,
++                                                                  1.73642566f, 1.72933756f, 1.74000294f, 1.73298504f, 1.90004803f, 1.91310663f, 1.92784786f, 1.94067348f,
++                                                                  1.66753160f, 1.67035057f, 1.67411194f, 1.67893609f, 1.69059584f, 1.72286863f, 1.67395548f, 1.70635117f,
++                                                                  1.56853198f, 1.56719251f, 1.57406532f, 1.57309060f, 1.62314944f, 1.61934825f, 1.62199356f, 1.61928553f,
++                                                                  1.89106626f, 1.88628859f, 1.87618195f, 1.87148809f, 1.58086668f, 1.56911539f, 1.55843750f, 1.56244866f,
++                                                                  1.60822129f, 1.59455129f, 1.57438785f, 1.56697152f, 1.60962993f, 1.60829869f, 1.61711053f, 1.61584394f,
++                                                                  1.63322129f, 1.62470611f, 1.63094305f, 1.62759496f, 1.56074359f, 1.56052853f, 1.55644029f, 1.55480378f,
++                                                                  1.73419528f, 1.73677003f, 1.73124302f, 1.73484107f, 1.79192650f, 1.77563606f, 1.80666627f, 1.79055143f,
++                                                                  1.64040632f, 1.63732541f, 1.64636210f, 1.64688773f, 1.66802808f, 1.66370527f, 1.65932006f, 1.66121492f,
++                                                                  1.60390303f, 1.59508952f, 1.60816188f, 1.60135887f, 1.75480492f, 1.75153949f, 1.75682671f, 1.75254572f,
++                                                                  1.63187587f, 1.63029275f, 1.64695873f, 1.64798332f, 1.64334594f, 1.64517667f, 1.63121722f, 1.62989921f,
++                                                                  1.61722884f, 1.61659342f, 1.61380832f, 1.61381592f, 1.60146046f, 1.59722044f, 1.60478651f, 1.60792883f,
++                                                                  1.63459219f, 1.64103121f, 1.63396035f, 1.63939668f, 1.55291476f, 1.54085310f, 1.53505068f, 1.53075757f,
++                                                                  1.68771497f, 1.68610394f, 1.65534289f, 1.65371318f, 1.68415657f, 1.67772755f, 1.67132281f, 1.66801185f,
++                                                                  1.78966054f, 1.78998563f, 1.80317197f, 1.80029087f, 1.66631641f, 1.66621713f, 1.67673140f, 1.67591476f,
++                                                                  1.65626686f, 1.65458955f, 1.65700938f, 1.65655173f, 1.65976433f, 1.66041308f, 1.68426259f, 1.68533454f});
++                std_tensor.reshape_(stats_shape);
++                return {std::move(mean_tensor), std::move(std_tensor)};
++            }
++
+             auto mean_tensor = sd::Tensor<float>::from_vector({-0.0676f, -0.0715f, -0.0753f, -0.0745f, 0.0223f, 0.0180f, 0.0142f, 0.0184f,
+                                                                -0.0001f, -0.0063f, -0.0002f, -0.0031f, -0.0272f, -0.0281f, -0.0276f, -0.0290f,
+                                                                -0.0769f, -0.0672f, -0.0902f, -0.0892f, 0.0168f, 0.0152f, 0.0079f, 0.0086f,
+diff --git a/src/model_loader.cpp b/src/model_loader.cpp
+index 36c3ab2..24f32bf 100644
+--- a/src/model_loader.cpp
++++ b/src/model_loader.cpp
+@@ -459,7 +459,7 @@ SDVersion ModelLoader::get_sd_version() const {
+             return VERSION_PID;
+         }
+         if (tensor_storage.name.find("embed_image_indicator.weight") != std::string::npos) {
+-            return VERSION_IDEOGRAM4;
++            return tensor_storage_map.count("model.diffusion_model.reference_latent_indicator.weight") ? VERSION_IDEOGRAM4_6 : VERSION_IDEOGRAM4;  // nightmare (dit/316)
+         }
+         if (tensor_storage.name.find("model.diffusion_model.txtfusion.projector.weight") != std::string::npos ||
+             tensor_storage.name.find("model.diffusion_model.text_fusion.projector.weight") != std::string::npos) {
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index 8942ac7..497fff5 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -111,6 +111,7 @@ const char* model_version_to_str[] = {
+     "Flux.3 Image Klein",
+     "Fibo-2.0",
+     "MiniMax-H3-Image",
++    "Ideogram 4.6",
+ };
+ 
+ static_assert(VERSION_COUNT == sizeof(model_version_to_str) / sizeof(model_version_to_str[0]),
+@@ -2250,7 +2251,7 @@ std::vector<float> StableDiffusionGGML::prepare_sample_timesteps(float sigma,
+     if (sd_version_is_boogu_image(version)) {
+         return std::vector<float>{t / static_cast<float>(TIMESTEPS)};
+     }
+-    if (version == VERSION_HIDREAM_O1) {
++    if (version == VERSION_HIDREAM_O1 || version == VERSION_IDEOGRAM4_6) {
+         return std::vector<float>{1.0f - (t / static_cast<float>(TIMESTEPS))};
+     }
+     if (sd_version_is_z_image(version) || sd_version_is_ideogram4(version)) {
+diff --git a/src/pipeline/image.cpp b/src/pipeline/image.cpp
+index 797875b..5976eb9 100644
+--- a/src/pipeline/image.cpp
++++ b/src/pipeline/image.cpp
+@@ -329,6 +329,18 @@ namespace sd::pipeline {
+                     }
+                 }
+                 ref_latent = sd->encode_first_stage(same ? ref_images[i] : fitted);
++            } else if (sd->version == VERSION_IDEOGRAM4_6) {
++                // nightmare (dit/316): in its own shape, a multiple of 32 (a token is 32 pixels wide), never enlarged. Upstream allows 4096 x 4096;
++                // here one megapixel (1,024 tokens) unless the caller names another limit.
++                const auto& in     = ref_images[i].shape();
++                const double limit = ref_image_params.vae_input_max_pixels > 0 ? ref_image_params.vae_input_max_pixels : 1024 * 1024;
++                const double s     = std::min(1.0, std::sqrt(limit / double(in[0] * in[1])));
++                const int64_t rw   = std::max<int64_t>(32, int64_t(in[0] * s) / 32 * 32);
++                const int64_t rh   = std::max<int64_t>(32, int64_t(in[1] * s) / 32 * 32);
++                LOG_INFO("reference %d: %" PRId64 "x%" PRId64 " as %" PRId64 "x%" PRId64, static_cast<int>(i), in[0], in[1], rw, rh);
++                ref_latent = sd->encode_first_stage(rw == in[0] && rh == in[1]
++                                                        ? ref_images[i]
++                                                        : sd::ops::interpolate(ref_images[i], std::vector<int64_t>{rw, rh, in[2], in[3]}, sd::ops::InterpolateMode::Bicubic, false, true));
+             } else if (ref_image_params.resize_before_vae && !sd_version_is_pid(sd->version)) {
+                 LOG_VERBOSE("auto resize ref images");
+                 double vae_width;
+@@ -563,7 +575,7 @@ namespace sd::pipeline {
+         // size would only encode the same prompt again for another size.
+         const bool size_read = sd_version_is_sdxl(sd->version) || sd->version == VERSION_HIDREAM_O1;
+         SDCondition cond = cache->get_or_compute(
+-            cfg, cacheable ? nm::cond_key(static_cast<int>(sd->version), cp.text, cp.clip_skip, size_read ? cp.width : 0, size_read ? cp.height : 0,
++            cfg, cacheable ? nm::cond_key(static_cast<int>(sd->version), cp.edits ? cp.text + "\nedit" : cp.text, cp.clip_skip, size_read ? cp.width : 0, size_read ? cp.height : 0,
+                                          cp.zero_out_masked, nm_encoder_loras(sd, p))
+                       : std::string(), cacheable,
+             [&]() {
+@@ -603,6 +615,7 @@ namespace sd::pipeline {
+         }
+ 
+         condition_params.ref_image_params = ref_image_params;
++        condition_params.edits            = sd->version == VERSION_IDEOGRAM4_6 && !latents->ref_latents.empty();  // nightmare (dit/316)
+ 
+         sd->prepare_generation_extensions(request->pm_params,
+                                           request->pulid_params,
+@@ -627,7 +640,7 @@ namespace sd::pipeline {
+ 
+         SDCondition uncond;
+         if (request->use_uncond || request->use_high_noise_uncond) {
+-            if (sd_version_is_ideogram4(sd->version)) {
++            if (sd->version == VERSION_IDEOGRAM4) {
+                 uncond.c_vector = sd::Tensor<float>::from_vector({1.0f});
+             } else if (sd_version_is_minit2i(sd->version)) {
+                 // MiniT2I derives the unconditional signal from the same T5 hidden
+diff --git a/src/pipeline/model_builders.cpp b/src/pipeline/model_builders.cpp
+index 578e095..87cde1c 100644
+--- a/src/pipeline/model_builders.cpp
++++ b/src/pipeline/model_builders.cpp
+@@ -122,7 +122,8 @@ namespace sd::model_builders {
+             result.diffusion   = std::make_shared<Ideogram4::Ideogram4Runner>(ctx.backends.runtime_backend(SDBackendModule::DIFFUSION),
+                                                                             tensor_storage_map,
+                                                                             "model.diffusion_model",
+-                                                                            weight_manager);
++                                                                            weight_manager,
++                                                                            version);
+         } else if (sd_version_is_krea2(version)) {
+             result.conditioner = std::make_shared<LLMEmbedder>(ctx.backends.runtime_backend(SDBackendModule::TE),
+                                                                tensor_storage_map,
+diff --git a/src/runtime/denoiser.hpp b/src/runtime/denoiser.hpp
+index 5c514ee..b56674a 100644
+--- a/src/runtime/denoiser.hpp
++++ b/src/runtime/denoiser.hpp
+@@ -918,7 +918,7 @@ struct LogitNormalScheduler : SigmaScheduler {
+ 
+     float one_minus_t_min, one_minus_t_max;
+ 
+-    void parse_extra_sample_args(int image_seq_len = 0, const char* extra_sample_args = nullptr) {
++    void parse_extra_sample_args(int image_seq_len = 0, const char* extra_sample_args = nullptr, float size_weight = 0.5f) {
+         const int known_seq_len = (512 * 512) / (16 * 16);
+         if (extra_sample_args) {
+             for (const auto& [key, value] : parse_key_value_args(extra_sample_args, "logit-normal scheduler arg")) {
+@@ -947,7 +947,7 @@ struct LogitNormalScheduler : SigmaScheduler {
+             }
+         }
+         if (image_seq_len > 0 && resolution_aware) {
+-            mean += 0.5f * std::log(static_cast<float>(image_seq_len) / static_cast<float>(known_seq_len));
++            mean += size_weight * std::log(static_cast<float>(image_seq_len) / static_cast<float>(known_seq_len));
+         }
+     }
+ 
+@@ -963,13 +963,14 @@ struct LogitNormalScheduler : SigmaScheduler {
+         one_minus_t_max = sigmoid(0.5f * logsnr_min);
+     }
+ 
+-    LogitNormalScheduler(int image_seq_len = 0, const char* extra_sample_args = nullptr) {
+-        mean       = 0.0f;
+-        std        = 1.75f;
++    // nightmare (dit/316): Ideogram 4.6 has a schedule of its own (mean 1.25 + 0.25 ln(area / 512^2), std 2.25)
++    LogitNormalScheduler(int image_seq_len = 0, const char* extra_sample_args = nullptr, bool ideogram4_6 = false) {
++        mean       = ideogram4_6 ? 1.25f : 0.0f;
++        std        = ideogram4_6 ? 2.25f : 1.75f;
+         logsnr_min = -15.0f;
+         logsnr_max = 18.0f;
+ 
+-        parse_extra_sample_args(image_seq_len, extra_sample_args);
++        parse_extra_sample_args(image_seq_len, extra_sample_args, ideogram4_6 ? 0.25f : 0.5f);
+         // t_min = 1.0f / (1.0f + std::exp(0.5f * logsnr_max));
+         one_minus_t_min = sigmoid(0.5f * logsnr_max);
+         // t_max = 1.0f / (1.0f + std::exp(0.5f * logsnr_min));
+@@ -1194,7 +1195,7 @@ struct Denoiser {
+                 break;
+             case LOGIT_NORMAL_SCHEDULER: {
+                 LOG_INFO("get_sigmas with Logit-Normal scheduler");
+-                scheduler = std::make_shared<LogitNormalScheduler>(image_seq_len, extra_sample_args);
++                scheduler = std::make_shared<LogitNormalScheduler>(image_seq_len, extra_sample_args, version == VERSION_IDEOGRAM4_6);
+                 break;
+             }
+             case FLUX2_SCHEDULER: {
