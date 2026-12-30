@@ -257,6 +257,12 @@ class ImageStore(val limit: Int = 12) {
     }
 
     companion object {
+        /**
+         * ⭐ The picture in [file] for the chat, the right way up ([upright]) and under 2048 px on its long side. Null when it is no picture.
+         * ⚠ `BitmapFactory` alone showed a camera's portrait photo lying on its side, and it was described lying down.
+         */
+        fun forChat(file: java.io.File): Bitmap? = runCatching { ImageStore().decode(file.readBytes(), 2047) }.getOrNull()
+
         /** ⭐ The whole size of the picture in [file] as it is SEEN, its turn mark counted ([upright]); null when it is no picture. */
         fun sizeOf(file: java.io.File): Pair<Int, Int>? {
             val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }

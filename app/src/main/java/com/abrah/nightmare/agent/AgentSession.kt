@@ -1,13 +1,13 @@
 package com.abrah.nightmare.agent
 
 import android.content.Context
-import android.graphics.BitmapFactory
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.abrah.nightmare.ImageCaption
+import com.abrah.nightmare.ImageStore
 import com.abrah.nightmare.ImageTagger
 import com.abrah.nightmare.api.ApiCore
 import kotlinx.coroutines.CoroutineScope
@@ -129,16 +129,10 @@ class AgentSession(
      * installed), and named `attachment:N` for `set_params` `input_images`. The picture itself
      * never leaves the phone. ⚠ Blocking, IO.
      */
-    private fun describe(path: String): String {
+    internal fun describe(path: String): String {
         val id = "attachment:" + (attachments.size + 1)
         attachments[id] = path
-        val bmp = runCatching {
-            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(path, o)
-            var s = 1
-            while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 1024) s *= 2
-            BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = s })
-        }.getOrNull()
+        val bmp = ImageStore.forChat(File(path))
         val caption = bmp?.let { runCatching { ImageCaption.caption(ctx, it, ImageCaption.Length.DETAILED) }.getOrNull() }
         val tags = bmp?.let { runCatching { ImageTagger.tags(ctx, it) }.getOrNull() }
         scope.launch(Dispatchers.Main) {
@@ -146,7 +140,8 @@ class AgentSession(
         }
         return buildString {
             append("[The person attached a picture: $id")
-            bmp?.let { append(" (${it.width}x${it.height})") }
+            // ⚠ The whole picture's size: [bmp] is a smaller copy.
+            ImageStore.sizeOf(File(path))?.let { (w, h) -> append(" (${w}x$h)") }
             append(". ")
             caption?.let { append("Description: $it ") }
             tags?.let { append("Tags: $it ") }

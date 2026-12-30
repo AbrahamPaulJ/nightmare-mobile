@@ -131,4 +131,25 @@ class ChatPhotoTest {
         assertEquals(40 to 60, ImageStore.sizeOf(turned(60, 40, 8)))
         assertNull(ImageStore.sizeOf(file("no picture".toByteArray())))
     }
+
+    /** ⭐ What the chat shows and what is described: upright, and a large photo smaller. */
+    @Test
+    fun aPhotoStandsUprightInTheChat() {
+        fun shown(f: File) = ImageStore.forChat(f)?.let { it.width to it.height }
+        assertEquals(40 to 60, shown(turned(60, 40, 6)))
+        assertEquals(60 to 40, shown(turned(60, 40, 1)))
+        assertEquals(1500 to 2000, shown(turned(2000, 1500, 6)))
+        assertEquals("half the size, still upright", 900 to 1200, shown(turned(2400, 1800, 8)))
+        assertNull(shown(file("no picture".toByteArray())))
+    }
+
+    /** ⭐ The model hears the whole photo's size, as it is seen: it chose a landscape shape for a portrait photo. */
+    @Test
+    fun theModelHearsTheSizeAsSeen() {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+        try {
+            val session = AgentSession(app, core, VmCanvasHost(vm) { it() }, scope)
+            assertTrue(session.describe(turned(2400, 1800, 6).path).startsWith("[The person attached a picture: attachment:1 (1800x2400). "))
+        } finally { scope.cancel() }
+    }
 }

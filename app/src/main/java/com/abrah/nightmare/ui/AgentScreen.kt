@@ -3,7 +3,6 @@ package com.abrah.nightmare.ui
 import com.abrah.nightmare.ui.StudioButton
 import com.abrah.nightmare.ui.StudioOutlinedButton
 import com.abrah.nightmare.ui.StudioTextButton
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -447,19 +446,11 @@ private fun AgentMessage(text: String) {
     }
 }
 
-/** ⚠ Decoded off the main thread at most 1024 px — a result can be 2048². */
+/** ⚠ Decoded off the main thread, and smaller: a camera photo can be 4000 px ([com.abrah.nightmare.ImageStore.forChat]). */
 @Composable
 private fun ChatPicture(path: String) {
     val bmp by produceState<ImageBitmap?>(null, path) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(path, o)
-                var s = 1
-                while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 1024) s *= 2
-                BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = s })?.asImageBitmap()
-            }.getOrNull()
-        }
+        value = withContext(Dispatchers.IO) { com.abrah.nightmare.ImageStore.forChat(java.io.File(path))?.asImageBitmap() }
     }
     bmp?.let {
         Image(it, contentDescription = null, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)))
