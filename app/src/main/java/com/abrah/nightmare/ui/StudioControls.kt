@@ -54,8 +54,11 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
@@ -420,9 +423,10 @@ internal fun DropdownField(
     }
     val colors = OutlinedTextFieldDefaults.colors()
     LowField(modifier, labelled = true, enabled = true, isError = false, LocalTextStyle.current, look, colors) { m, style, _ ->
-        Box(m.focusable(interactionSource = held), propagateMinConstraints = true) {
+        // ⚠ The value is the box's own text, as a text field's is: a screen reader says it first, then the label and the note under it.
+        Box(m.focusable(interactionSource = held).semantics { text = AnnotatedString(value) }, propagateMinConstraints = true) {
             LowFieldBox(
-                value, { BasicText(value, style = style) }, enabled = true, singleLine = false, VisualTransformation.None, look, isError = false,
+                value, { BasicText(value, Modifier.clearAndSetSemantics {}, style) }, enabled = true, singleLine = false, VisualTransformation.None, look, isError = false,
                 label, placeholder = null, leadingIcon = null, trailingIcon, prefix = null, suffix = null, supportingText, colors, studioFieldShape(),
             )
         }
