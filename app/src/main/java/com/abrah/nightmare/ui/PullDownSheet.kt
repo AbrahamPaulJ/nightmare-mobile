@@ -255,6 +255,7 @@ fun PullDownSheet(
                         HintIconButton(
                             onClick = onMenu,
                             hint = stringResource(R.string.shell_menu),
+                            shape = MENU_SHAPE,
                             modifier = Modifier
                                 .offset { IntOffset((menuAt.left - o.x).roundToInt(), (menuAt.top - o.y).roundToInt()) }
                                 .size(with(density) { menuAt.width.toDp() }, with(density) { menuAt.height.toDp() }),

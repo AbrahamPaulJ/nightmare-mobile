@@ -239,6 +239,17 @@ private fun glyph(name: String, path: String): ImageVector = ImageVector.Builder
     build()
 }
 
+/** ⭐ Back out of a full-screen picture: an arrow that turns round (the user, 2026-12-31), as heavy and as high as the eye beside it. */
+val BackCurvedIcon: ImageVector by lazy {
+    ImageVector.Builder("BackCurved", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f, autoMirror = true).run {
+        addPath(
+            pathData = PathParser().parsePathString("M7 4.7L2.7 9L7 13.3M2.7 9H16.2A4.8 4.8 0 0 1 16.2 18.6H11.4").toNodes(),
+            stroke = SolidColor(Color.White), strokeLineWidth = 2f,
+        )
+        build()
+    }
+}
+
 /** Models — stacked layers. */
 val ModelsIcon: ImageVector by lazy {
     glyph("Models", "M11.99 18.54l-7.37-5.73L3 14.07l9 7 9-7-1.63-1.27-7.38 5.74zM12 16l7.36-5.73L21 9l-9-7-9 7 1.63 1.27L12 16z")

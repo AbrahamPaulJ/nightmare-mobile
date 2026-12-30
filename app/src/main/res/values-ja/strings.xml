@@ -1452,6 +1452,7 @@
 <string name="view_nodes">標準</string>
 <string name="zoom_adjust">標準ビューのズームを調整</string>
 <string name="zoom_pinch">ピンチインでもっと表示</string>
+<string name="zoom_advice">無理なく読める範囲でできるだけ縮小すると、フローを一度に広く見渡せます。</string>
 <string name="zoom_normal">標準</string>
 <string name="zoom_columns">2列</string>
 <string name="zoom_smaller">小さく</string>
