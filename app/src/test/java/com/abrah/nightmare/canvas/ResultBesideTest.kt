@@ -198,6 +198,18 @@ class ResultBesideTest {
         assertEquals(1, rule.onAllNodes(hasText("Kandinsky 4x") and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("run-frame")), useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
+    /** ⭐ …and in words: a count alone, else the bar's own percentage. */
+    @Test
+    fun aRunsTextHasNoPercentageOfItsOwn() {
+        show(flow(1024, 1024))
+        run()
+        val frame = { words: String -> rule.onAllNodes(hasText(words, substring = true) and androidx.compose.ui.test.hasAnyAncestor(hasTestTag("run-frame")), useUnmergedTree = true).fetchSemanticsNodes().size }
+        assertEquals("the bar's", 1, frame("49%"))
+        set { log = log!!.copy(askedSteps = 4) }
+        assertEquals("the count", 1, frame("2/4"))
+        assertEquals("alone", 0, frame("%"))
+    }
+
     /** ⭐ …and Chat, which has no bar at the bottom, keeps its ring, at the same number. */
     @Test
     fun theChatsFrameSaysTheSameNumber() {

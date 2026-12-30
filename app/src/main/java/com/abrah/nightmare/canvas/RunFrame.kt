@@ -227,7 +227,7 @@ fun RunFrame(
                     modifier = Modifier.fillMaxSize().then(if (onPicture != null) Modifier.clickable(onClick = onPicture) else Modifier),
                 )
                 // ⚠ It takes the touches on it, or they went through to the picture.
-                FormingLine(log, now, Modifier.align(Alignment.BottomCenter).then(if (onPicture != null) Modifier.pointerInput(Unit) {} else Modifier))
+                FormingLine(log, fraction, now, Modifier.align(Alignment.BottomCenter).then(if (onPicture != null) Modifier.pointerInput(Unit) {} else Modifier))
             } else Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).graphicsLayer { alpha = pulse?.value ?: 1f }.clip(CircleShape).background(MaterialTheme.colorScheme.primary))
@@ -246,7 +246,7 @@ fun RunFrame(
                     val word = if (log.decoding) stringResource(R.string.run_decoding)
                         else log.phase?.let { com.abrah.nightmare.phaseText(androidx.compose.ui.platform.LocalContext.current, it) }
                     StepLabel(
-                        log.stepLabel(androidx.compose.ui.platform.LocalContext.current) ?: if (log.preparing) stringResource(R.string.run_preparing) else "…",
+                        log.stepLabel(androidx.compose.ui.platform.LocalContext.current, fraction) ?: if (log.preparing) stringResource(R.string.run_preparing) else "…",
                         word, Modifier.weight(1f).padding(end = 4.dp),
                     )
                     if (log.running && log.startedAtMs > 0L) {
@@ -310,7 +310,7 @@ fun RunFrame(
 
 /** ⭐ The slim run line under a picture forming: the node at work, the step and the clock. ⚠ No bar: the page has one, at the bottom (Abraham, 2026-12-31). */
 @Composable
-private fun FormingLine(log: RunLogState, now: Long, modifier: Modifier) {
+private fun FormingLine(log: RunLogState, fraction: Float?, now: Long, modifier: Modifier) {
     Column(modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f))) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -318,7 +318,7 @@ private fun FormingLine(log: RunLogState, now: Long, modifier: Modifier) {
         ) {
             // ⭐ The count first, then the node at work: what does not fit is cut at the end, never the number.
             Text(
-                listOfNotNull(log.stepLabel(androidx.compose.ui.platform.LocalContext.current), log.now).joinToString("  ").ifEmpty { stringResource(R.string.run_starting) },
+                listOfNotNull(log.stepLabel(androidx.compose.ui.platform.LocalContext.current, fraction), log.now).joinToString("  ").ifEmpty { stringResource(R.string.run_starting) },
                 style = MeasureTextStyle, fontSize = 13.sp, color = Color.White,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp),
             )

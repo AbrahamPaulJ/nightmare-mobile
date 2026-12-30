@@ -223,34 +223,31 @@ data class RunLogState(
     val decoding: Boolean
         get() = lastIsDecode && phase == null && step != null && step.first > 0 && step.first == step.second - 1
 
-    /** ⭐ [stepLabel], or the decode by its name ([decoding]): `8/8 · decoding`. */
-    fun stepLabel(decodingWord: String): String? =
-        if (decoding) askedSteps?.takeIf { it == step?.first }?.let { "$it/$it · $decodingWord" } ?: decodingWord else stepLabel
+    /**
+     * ⭐⭐ [step] as people read it, the ONE label of the run's frame (the output page, Chat). A count stands alone: "3/8", "12/49 · pose",
+     * and the decode by its name: "8/8 · decoding". Where the engine's count is not the person's steps ([step] says why) there is only
+     * how far the run is: [share], the bottom bar's number ([RunStatus.fraction]). ⚠ Never a percentage of the steps: beside the bar's it
+     * was a second one that disagreed (Abraham, 2026-12-31).
+     */
+    fun stepLabel(decodingWord: String, share: Float? = null): String? = when {
+        decoding -> askedSteps?.takeIf { it == step?.first }?.let { "$it/$it · $decodingWord" } ?: decodingWord
+        step == null || step.second <= 0 || preparing -> null
+        // ⭐ A phase counts real things (frames, a song's tokens), so it says how many.
+        // ⚠ The count comes FIRST, as in the decode's "28/28 · decoding": a line too narrow for all of it cuts the end,
+        // and the end was the number ("writing the melody 250/...", the user, 2026-12-26).
+        phase != null -> "${step.first}/${step.second} · $phase"
+        else -> askedSteps?.takeIf { it + 1 == step.second && step.first <= it }?.let { "${step.first}/$it" } ?: share?.let { "${percentOf(it)}%" }
+    }
 
-    /** ⭐ [stepLabel] in the app's language, the phase's word too ([com.abrah.nightmare.phaseText]). What the screens and the notice call. */
-    fun stepLabel(ctx: android.content.Context): String? =
-        copy(phase = phase?.let { com.abrah.nightmare.phaseText(ctx, it) }).stepLabel(ctx.getString(R.string.run_decoding))
+    /** ⭐ [stepLabel] in the app's language, the phase's word too ([com.abrah.nightmare.phaseText]). What the screens call. */
+    fun stepLabel(ctx: android.content.Context, share: Float? = null): String? =
+        copy(phase = phase?.let { com.abrah.nightmare.phaseText(ctx, it) }).stepLabel(ctx.getString(R.string.run_decoding), share)
 
     /** ⭐ Counting nothing yet: a sampler loading its model and reading its prompt. The label says "preparing". */
     val preparing: Boolean
         get() = running && progressKey != null && phase == null && (step == null || step.first <= 0)
 
     val idle: Boolean get() = !running && lines.isEmpty() && totalMs == null
-
-    /**
-     * ⭐⭐ [step] as people read it — a PERCENTAGE, for the reason [step] gives. The ONE label:
-     * the run panel and Chat's live line both call it (Chat printed `21/22` for a 20-step run,
-     * the user, 2026-10-10).
-     */
-    val stepLabel: String?
-        get() = step?.takeIf { it.second > 0 && !preparing }?.let { (s, t) ->
-            // ⭐ A phase counts real things (frames, a song's tokens), so it says how many: "12/49 · pose".
-            // ⚠ The count comes FIRST, as in the decode's "28/28 · decoding": a line too narrow for all of it cuts the end,
-            // and the end was the number ("writing the melody 250/...", the user, 2026-12-26).
-            phase?.let { "$s/$t · $it" }
-                ?: askedSteps?.takeIf { it + 1 == t && s <= it }?.let { "$s/$it · ${s * 100 / t}%" }
-                ?: "${s * 100 / t}%"
-        }
 }
 
 /** `1.2s` / `24.3s` / `1m04s` — short enough to sit in a status line. */

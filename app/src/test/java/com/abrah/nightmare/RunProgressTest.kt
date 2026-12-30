@@ -54,7 +54,7 @@ class RunProgressTest {
     fun theRunStateSaysPreparingOnlyForASamplerCountingNothing() {
         val s = RunLogState(now = "generate", startedAtMs = 1_000, progressKey = "moss", step = 0 to 9)
         assertTrue(s.preparing)
-        assertNull("not 0/8 · 0%", s.stepLabel)
+        assertNull("not 0/8", s.stepLabel("decoding", 0.1f))
         assertTrue(!s.copy(step = 1 to 9).preparing)
         assertTrue("a node with no steps is not preparing", !s.copy(progressKey = null).preparing)
     }
@@ -127,7 +127,7 @@ class RunProgressTest {
             log = log.copy(phase = phase).counted("generate", step, total, 10, 1_000 + at)
         }
         for (i in 1..4) land(OwnBody.DRAWING, i, 11, 3_000L * i)
-        assertEquals("the label still counts it", "4/11 · ${OwnBody.DRAWING}", log.stepLabel)
+        assertEquals("the label still counts it", "4/11 · ${OwnBody.DRAWING}", log.stepLabel("decoding"))
         assertEquals("nor does the node's own bar run ahead", 0 to 11, log.nodeStep(4, 11))
         // ⚠ 10 of 11 is a decode elsewhere, never here.
         land(OwnBody.DRAWING, 10, 11, 13_000)
