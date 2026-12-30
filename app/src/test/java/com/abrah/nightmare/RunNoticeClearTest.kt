@@ -1,7 +1,9 @@
 package com.abrah.nightmare
 
 import android.app.NotificationManager
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -32,6 +34,19 @@ class RunNoticeClearTest {
         assertTrue(RunAlert.notify(ctx, 63_000, null, null))
         RunNotice.clear(ctx)
         assertEquals(setOf(RunAlert.ID), ids())
+    }
+
+    /** ⚠ Android ended the app in a run: "Running, 3/8" stayed in the shade, for a new process does not know that it was shown. */
+    @Test
+    fun aBarLeftByAProcessThatDiedGoesWhenTheAppOpens() {
+        RunNotice.progress(ctx, "Generate", "3/8", 0.4f)
+        val left = nm.activeNotifications.single { it.id == RunNotice.ID }.notification
+        RunNotice.clear(ctx)
+        nm.notify(RunNotice.ID, left)
+        RunNotice.clear(ctx)
+        assertEquals("what the new process finds", setOf(RunNotice.ID), ids())
+        val vm = HarnessViewModel(ctx.applicationContext as android.app.Application)
+        try { assertTrue(RunNotice.ID !in ids()) } finally { vm.viewModelScope.cancel() }
     }
 
     /** ⚠ The next run's bar takes the old notice's place, as it did while they shared a number. */

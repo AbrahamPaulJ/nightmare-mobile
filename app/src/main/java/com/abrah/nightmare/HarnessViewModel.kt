@@ -14616,6 +14616,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // app opening ([DeviceProbe] makes the same promise).
         crashReport = runCatching { CrashReport.pending(app) }.getOrNull()
         DownloadNotice.clearLeftover(app)
+        RunNotice.clearLeftover(app)
         refreshModels()
         // ⭐ …and a models move the last process died in the middle of.
         resumeMove()

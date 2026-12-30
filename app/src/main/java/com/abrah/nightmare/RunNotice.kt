@@ -61,6 +61,12 @@ object RunNotice {
         lastText = null
     }
 
+    /** ⭐ At app start: a bar left by a process Android ended in the middle of a run. [clear] does not know it: nothing was shown yet HERE. */
+    fun clearLeftover(ctx: Context) {
+        if (shown) return
+        runCatching { ctx.getSystemService(NotificationManager::class.java)?.cancel(ID) }
+    }
+
     private fun manager(ctx: Context): NotificationManager? = runCatching {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return null
         if (nm.getNotificationChannel(CHANNEL) == null) {
