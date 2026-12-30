@@ -20,6 +20,15 @@ class PromptTranslateTest {
         assertNull(PromptTranslate.detect(""))
     }
 
+    /** ⭐ A Japanese prompt with kanji in it was offered the Chinese translator. */
+    @Test
+    fun japaneseIsNotChinese() {
+        assertNull(PromptTranslate.detect("赤い帽子の女の子"))
+        assertNull(PromptTranslate.detect("東京タワー, 夜景"))
+        assertEquals(PromptTranslate.Source.ZH, PromptTranslate.detect("红帽子女孩, 夜景"))
+        assertEquals(PromptTranslate.Source.RU, PromptTranslate.detect("красная шляпа, かわいい"))
+    }
+
     @Test
     fun theSplitRoundTripsAnyPrompt() {
         for (p in listOf(
