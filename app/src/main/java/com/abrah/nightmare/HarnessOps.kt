@@ -3267,14 +3267,20 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      * its own Fix seed, so every leg of a picture made with Fix faces "differed from shipped".
      */
     internal fun withSeedsRolled(g: Graph, types: Map<String, NodeType>): Graph {
+        val seeds = seedsFor(g, types)
+        return Graph(g.nodes.map { it.copy(params = it.params + seeds[it.id].orEmpty()) })
+    }
+
+    /** ⭐ A new seed for every one a Run of [g] would roll, by node, as [runWorkflow]'s `pinned` takes them. */
+    internal fun seedsFor(g: Graph, types: Map<String, NodeType>): Map<String, Map<String, String>> {
         val rng = java.util.Random()
-        return Graph(g.nodes.map { n ->
+        return g.nodes.associate { n ->
             val fix = if (rollsFixSeed(n)) mapOf(com.abrah.nightmare.detail.Detailer.FIX_SEED to (rng.nextInt(Int.MAX_VALUE - 1) + 1).toString()) else emptyMap()
             val default = types[n.type]?.widgets?.firstOrNull { it.name == "seed" }?.default
             val seed = seedRoll(n.type, n.params["seed"], default, null, rng)?.let { mapOf("seed" to it.toString()) }.orEmpty()
             val variation = if (rollsVariationSeed(types[n.type], n)) mapOf(SdSampler.SUBSEED to (rng.nextInt(Int.MAX_VALUE - 1) + 1).toString()) else emptyMap()
-            n.copy(params = n.params + fix + seed + variation)
-        })
+            n.id to fix + seed + variation
+        }.filterValues { it.isNotEmpty() }
     }
 
     private suspend fun runRolled(

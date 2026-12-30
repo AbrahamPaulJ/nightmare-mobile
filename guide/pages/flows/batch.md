@@ -20,6 +20,8 @@ side by side.
     | **Scheduler** | tap the ones to compare |
 
     Underneath, the window shows how many runs that makes.
+    With a random seed, the pictures of a **Steps**, **CFG**, **Denoise** or **Scheduler** batch all use the same one, so
+    only the setting differs. The next batch takes a new seed.
 4. Tap **Arm**, then **Run** as usual. The setting's icon turns violet while it is armed. To stop batching it, tap the
    icon again and choose **Release**.
 

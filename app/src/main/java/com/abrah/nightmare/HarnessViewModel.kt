@@ -13326,6 +13326,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return@run
         }
         val terminal = terminals.single()
+        val seeds = if (rolled.sharesSeed) ops.seedsFor(ran.graph, typesFor(ran.graph)) else emptyMap()
         cancelBatch = false
         // ⭐ ONE id for the whole sweep, so Results can gather its items into a
         // single entry instead of listing a hundred cards.
@@ -13377,6 +13378,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val r = try { ops.runWorkflow(
                 ran.copy(graph = graph),
                 onValue = { id, v -> noteMade(made, id, v) },
+                pinned = seeds,
                 freshNextTime = rolled.axes.any { it.param == "seed" },
                 onStart = { id, _ ->
                     logNodeStart(id)

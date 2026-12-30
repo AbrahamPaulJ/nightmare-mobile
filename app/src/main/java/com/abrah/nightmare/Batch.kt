@@ -110,6 +110,12 @@ data class BatchSpec(val axes: List<BatchAxis> = emptyList()) {
         )
     }
 
+    /**
+     * ⭐ Whether its pictures share one random seed: a batch over a SETTING (CFG, steps, Denoise, scheduler) compares it, and
+     * with another seed each the pictures differed in everything. ⚠ Over seeds each has its own; so has each prompt of a list.
+     */
+    val sharesSeed: Boolean get() = axes.none { it.param == BatchParams.SEED || BatchParams.isList(it.param) }
+
     /** How each run differs, for a log line and a Results label. */
     fun labelFor(overrides: Map<String, Map<String, String>>): String =
         axes.mapNotNull { a ->

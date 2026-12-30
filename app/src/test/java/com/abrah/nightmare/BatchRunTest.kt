@@ -90,6 +90,20 @@ class BatchRunTest {
         return engine.asked.toList()
     }
 
+    /** ⭐ Five pictures over CFG were five other faces: a random seed is one seed for a batch over a setting, a new one each batch. */
+    @Test
+    fun aBatchOverASettingSharesItsRandomSeed() {
+        val first = batch("steps", "4,5,6").map { it.seed }
+        assertEquals("$first", 1, first.toSet().size)
+        assertTrue("a random one", first.first() > 0)
+        val second = batch("steps", "4,5,6").map { it.seed }
+        assertEquals("$second", 1, second.toSet().size)
+        assertTrue("another batch, another seed", first.first() != second.first())
+        assertEquals("the flow stays random", "0", g().byId.getValue(sampler()).params["seed"])
+        set(sampler(), BatchParams.keyFor("steps") to "")
+        assertEquals("each prompt of a list its own", 3, batch(BatchParams.PROMPT, "a fox\na whale\na gull").map { it.seed }.toSet().size)
+    }
+
     /** ⭐ What is typed while a batch runs is the next Run's: from picture 2 on it went into the rest of the batch. */
     @Test
     fun aPromptTypedWhileABatchRunsIsNotItsPictures() {
