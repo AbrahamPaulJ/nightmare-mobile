@@ -47,5 +47,7 @@ class SilentBackendTest {
         assertEquals("up in the second wait", Triple(true, 2, 1), load(true, false, true))
         assertEquals("never", Triple(false, 2, 1), load(true, false, false))
         assertEquals("exited", Triple(false, 1, 0), load(false, false))
+        val src = java.io.File("src/main/java/com/abrah/nightmare/HarnessOps.kt").readText()
+        org.junit.Assert.assertTrue("the launch waits so", "val up = awaitLoad({ BackendProcess.isRunning }" in src)
     }
 }

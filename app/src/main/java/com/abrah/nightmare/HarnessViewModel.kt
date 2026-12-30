@@ -14640,7 +14640,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             var marked = false
             try {
                 withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
-                    BackendIdle.begin()
+                    BackendIdle.begin(hold = label != "health")
                     RunWakeLock.begin(getApplication())
                     marked = true
                 }

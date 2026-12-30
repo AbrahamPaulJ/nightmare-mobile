@@ -274,8 +274,9 @@ object BackendIdle {
     /** ⭐ A render (canvas, headless op or API) is using the backend now: between its [begin] and [end]. */
     fun inUse(): Boolean = synchronized(this) { users > 0 }
 
-    fun begin() {
-        synchronized(this) { if (users++ == 0) RunHold.take() }
+    /** [hold]: it keeps the app up ([RunHold]). ⚠ Not the check at each app opening: the notification blinked with no model loaded. */
+    fun begin(hold: Boolean = true) {
+        synchronized(this) { users++; if (hold) RunHold.take() }
         handler.removeCallbacks(task)
         handler.removeCallbacks(videoTask)
     }

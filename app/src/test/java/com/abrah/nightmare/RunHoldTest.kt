@@ -28,13 +28,40 @@ class RunHoldTest {
 
     @Before
     fun fresh() {
-        BackendIdle.resetForTest(); RunHold.start(app); BackendKeepAliveService.resetForTest()
+        BackendIdle.resetForTest(); BackendKeepAliveService.resetForTest()
         while (shadowOf(app).nextStartedService != null) Unit
         while (shadowOf(app).nextStoppedService != null) Unit
     }
 
     @After
-    fun end() = fresh()
+    fun end() { fresh(); RunHold.forgetForTest() }
+
+    /** ⚠ No test here hands it the app: [NightmareApp] does, and without that no run holds anything. */
+    @Test
+    fun theAppItselfTakesTheHold() {
+        RunHold.forgetForTest()
+        BackendIdle.begin()
+        assertTrue("nobody has said which app", holds.isEmpty())
+        BackendIdle.end()
+        (app as NightmareApp).onCreate()
+        BackendIdle.begin()
+        assertEquals(setOf(BackendKeepAliveService.RUN), holds)
+        BackendIdle.end()
+    }
+
+    /** The check at each app opening uses the engine and holds nothing; a run that begins beside it does. */
+    @Test
+    fun theCheckAtTheAppsOpeningTakesNone() {
+        BackendIdle.begin(hold = false)
+        assertTrue(holds.isEmpty())
+        BackendIdle.begin()
+        assertEquals(setOf(BackendKeepAliveService.RUN), holds)
+        BackendIdle.end()
+        BackendIdle.end()
+        assertTrue(holds.isEmpty())
+        val src = java.io.File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText()
+        assertTrue("BackendIdle.begin(hold = label != \"health\")" in src)
+    }
 
     @Test
     fun theServiceStaysUpWhileARunRestartsItsEngine() {

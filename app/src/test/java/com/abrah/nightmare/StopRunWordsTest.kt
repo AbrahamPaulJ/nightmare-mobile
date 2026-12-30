@@ -28,6 +28,14 @@ class StopRunWordsTest {
         assertFalse(ops.rollsSeeds(g.withParams(sampler, mapOf("seed" to "4711"))))
     }
 
+    /** ⚠ What joins the seeds to the question needs a run: read from the source. */
+    @Test
+    fun theQuestionIsAskedOfTheRunUnderWay() {
+        val main = java.io.File("src/main/java/com/abrah/nightmare")
+        assertTrue("nextRunCarriesOn = !ops.rollsSeeds(ran.graph)" in main.resolve("HarnessViewModel.kt").readText())
+        assertTrue("carriesOn = vm.nextRunCarriesOn" in main.resolve("MainActivity.kt").readText())
+    }
+
     @Test
     fun theQuestionSaysWhatIsLost() {
         rule.setContent { StopRunDialog(180_000, carriesOn = false, onStop = {}, onKeep = {}) }
