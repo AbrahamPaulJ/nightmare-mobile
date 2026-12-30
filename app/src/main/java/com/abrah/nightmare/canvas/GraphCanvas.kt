@@ -774,7 +774,7 @@ internal class ProseField(val caption: TextLayoutResult, val count: TextLayoutRe
 /**
  * ⭐ Field [i] of [box]'s prose, [width] pixels wide. ⚠ Text stops shrinking at [LABEL_MIN_ZOOM] and the card does not, so zoomed out:
  * - the caption is never smaller than a port's name, and the box starts lower by what the caption's row is short of, as long as a line is left
- *   in it. ⚠ The tap keeps to [NodeBox.proseRects], whose box this one never leaves;
+ *   in it. Where even that is too little (a two-line box, far out) it is as small as it always was. ⚠ The tap keeps to [NodeBox.proseRects], whose box this one never leaves;
  * - the text has as many lines as the box HOLDS, by the height of a drawn line. ⚠ Not the count [layout] made the box for: more of them ran
  *   through the bottom of the card (2026-09-15), and a count from the world's line height left a line of the box empty under a cut text.
  */
@@ -787,11 +787,13 @@ internal fun proseField(measurer: TextMeasurer, box: NodeBox, i: Int, name: Stri
     // that took a golden out on 2026-09-08 came from letting drawText
     // derive its own near the canvas edge.
     val inner = (width - 2 * pad).toInt().coerceAtLeast(1)
+    val own = 9f * textZoom
+    var sp = maxOf(own, PORT_FONT_SP * LABEL_MIN_ZOOM)
     fun small(text: String, color: Color, k: Float) = measurer.measure(
         text,
         TextStyle(
             color = color,
-            fontSize = (maxOf(9f * textZoom, PORT_FONT_SP * LABEL_MIN_ZOOM) * k).sp,
+            fontSize = (sp * k).sp,
             fontFamily = com.abrah.nightmare.ui.Inter,
         ),
         maxLines = 1,
@@ -802,7 +804,11 @@ internal fun proseField(measurer: TextMeasurer, box: NodeBox, i: Int, name: Stri
     // The caption's own row, and the pad above it.
     val row = (box.proseLine + Sizes.PROSE_BOX_PAD) * scale
     val lower = ((to - from) * scale - 2 * pad - line).coerceAtLeast(0f)
-    val plain = small(name, CanvasColors.label, 1f)
+    var plain = small(name, CanvasColors.label, 1f)
+    if (sp > own && plain.size.height > row + lower) {
+        sp = own
+        plain = small(name, CanvasColors.label, 1f)
+    }
     val count = prose.counts.getOrNull(i)
     val countInk = if (count?.over == true) CanvasColors.failed else CanvasColors.label
     val plainCount = count?.let { small(it.label, countInk, 1f) }?.takeIf { it.size.width + plain.size.width < width }

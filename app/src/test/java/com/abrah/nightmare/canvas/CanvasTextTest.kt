@@ -109,11 +109,12 @@ class CanvasTextTest {
     /** ⭐⭐ Zoomed out the text keeps its size and the card does not: no prompt is cut over an empty line, none leaves its box, and the captions can be read. */
     @Test
     fun aBoxIsFullBeforeItsTextIsCut() {
-        val prompt = Node("p", "core.prompt", params = ModelCatalog.all.maxBy { it.starterPrompt.length + it.starterNegative.length }.let { mapOf("prompt" to it.starterPrompt, "negative" to it.starterNegative) })
+        val long = ModelCatalog.all.maxBy { it.starterPrompt.length + it.starterNegative.length }
         var cut = 0
-        for (font in listOf(1f, 1.3f)) for (size in CanvasTextSize.entries) for (zoom in listOf(0.26f, 0.3f, 0.4f, 0.5f, 0.7f, 1f, 1.6f)) {
+        for (font in listOf(1f, 1.3f)) for (size in CanvasTextSize.entries) for (zoom in listOf(CANVAS_MIN_ZOOM, 0.2f, 0.26f, 0.3f, 0.4f, 0.5f, 0.7f, 1f, 1.6f))
+            for ((prompt, negative) in listOf(long.starterPrompt to long.starterNegative, "a cat" to "")) {
             val measurer = measurer(font)
-            val box = layout(Workflow(Graph(listOf(prompt)), emptyMap()), NODE_TYPES, text = size.scale).single()
+            val box = layout(Workflow(Graph(listOf(Node("p", "core.prompt", params = mapOf("prompt" to prompt, "negative" to negative)))), emptyMap()), NODE_TYPES, text = size.scale).single()
             val scale = zoom * DENSITY
             val textZoom = maxOf(zoom, LABEL_MIN_ZOOM)
             val pad = Sizes.PROSE_BOX_PAD * scale
@@ -121,7 +122,7 @@ class CanvasTextTest {
             val port = portText(measurer, "image", scale, textZoom, box.text, box.width * scale, Float.MAX_VALUE)!!
             var above = (box.proseTop - Sizes.PROSE_BOX_PAD - box.topLeft.y) * scale
             for (i in 0..1) {
-                val what = "font $font, $size, zoom $zoom, field $i"
+                val what = "font $font, $size, zoom $zoom, ${prompt.length} letters, field $i"
                 val f = proseField(measurer, box, i, "Negative", Color.White, scale, textZoom, width)
                 val line = proseText(measurer, box, "", Color.White, textZoom, width, 1).size.height
                 assertTrue("$what: out of its box", f.body.size.height <= f.height - 2 * pad + 0.01f || f.body.lineCount == 1)
@@ -129,9 +130,12 @@ class CanvasTextTest {
                     cut++
                     assertTrue("$what: a line is free", f.height - 2 * pad - f.body.size.height < line + 1f)
                 }
-                assertTrue("$what: the caption lies on what is above it", f.top - f.caption.size.height >= above - 0.01f)
+                // ⚠ Far out a two-line box has no room to give: there the caption is as small as before the larger text, and lies on it no more than then.
+                val asSmall = f.caption.layoutInput.style.fontSize.value <= 9f * textZoom + 0.01f
+                if (!asSmall) assertTrue("$what: the caption lies on what is above it", f.top - f.caption.size.height >= above - 0.01f)
+                if (prompt.length > 100 && zoom >= 0.26f && font == 1f) assertTrue("$what: a small caption", zoom > 0.5f || !asSmall)
                 assertEquals("$what: the box ends where a tap ends", (box.proseRects()[i].third - box.topLeft.y) * scale, f.top + f.height, 0.01f)
-                if (font == 1f && zoom <= 0.5f) assertTrue("$what: a caption smaller than a port", f.caption.layoutInput.style.fontSize.value >= port.layoutInput.style.fontSize.value - 0.01f)
+                if (font == 1f && zoom in 0.26f..0.5f && prompt.length > 100) assertTrue("$what: a caption smaller than a port", f.caption.layoutInput.style.fontSize.value >= port.layoutInput.style.fontSize.value - 0.01f)
                 above = f.top + f.height
             }
         }

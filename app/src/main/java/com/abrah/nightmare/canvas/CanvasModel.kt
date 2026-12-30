@@ -454,9 +454,9 @@ data class NodeBox(
      * ⚠⚠ **One definition, two consumers.** The renderer draws these boxes and
      * the canvas hit-tests them to decide which field a tap landed on; if the
      * two computed the rect separately they would drift, and a tap would edit
-     * the field next to the one under the finger. The renderer measures its
-     * text and so is exact to the pixel, but it agrees with this because both
-     * are driven by [Prose.maxLines].
+     * the field next to the one under the finger. ⚠ Zoomed out the renderer may
+     * start a box lower than here, to make room for its caption, and never
+     * draws outside it ([proseField]).
      */
     fun proseRects(): List<Triple<String, Float, Float>> {
         val p = prose ?: return emptyList()

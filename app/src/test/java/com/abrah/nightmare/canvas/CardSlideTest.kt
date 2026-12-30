@@ -87,7 +87,7 @@ class CardSlideTest {
      * text gets its next line at another letter, and the gap the two cards had there is smaller then. What it must never do is jump under the prompt.
      */
     @Test
-    fun typingNeverMakesItJumpBack() {
+    fun typingMovesItUpByALineAtMost() {
         for (size in CanvasTextSize.entries) {
             var last = 1100f
             for (n in 0..1200 step 5) {
