@@ -144,6 +144,12 @@ class Sd15CpuTest {
         assertEquals("GPU", routeOf(spec, mali, RunOn.GPU))
         assertEquals("GPU", routeOf(spec, adreno, RunOn.AUTO))
         assertEquals("CPU", routeOf(spec, adreno, RunOn.CPU))
+        // ⭐ …and the run log names the same: it said "NPU" of every model but a DiT.
+        DeviceProbe.measuredForTest(adreno)
+        assertEquals("GPU", MnnRoute.where(spec))
+        DeviceProbe.measuredForTest(mali)
+        assertEquals("CPU", MnnRoute.where(spec))
+        assertNull(MnnRoute.where(ModelCatalog.byId("flux2_klein_4b")))
         // ⚠ A pick for an MNN model is no reason to download the DiT models' GPU engine.
         onChip("Mediatek", "MT6989")
         DitRoute.setForTest(mapOf(V1_MODEL to RunOn.GPU))
@@ -186,6 +192,9 @@ class Sd15CpuTest {
         assertFalse(MnnRoute.learnFailed(ctx, V1_MODEL, exit(143, byApp = true), "EOFException"))
         assertFalse(MnnRoute.learnFailed(ctx, V1_MODEL, exit(137), "EOFException"))
         assertFalse(MnnRoute.learnFailed(ctx, V1_MODEL, null, "SocketTimeoutException"))
+        // ⚠ …and another model's crash after a cancelled picture, which leaves the mark on.
+        assertFalse(MnnRoute.learnFailed(ctx, "flux2_klein_4b", exit(139), "EOFException"))
+        assertFalse(MnnRoute.learnFailed(ctx, null, exit(139), "EOFException"))
         MnnRoute.lastOnGpu = false
         assertFalse(MnnRoute.learnFailed(ctx, V1_MODEL, exit(139), blank))
         assertEquals("GPU", routeOf(spec, adreno))
@@ -202,6 +211,15 @@ class Sd15CpuTest {
         DitGpu.load(ctx)
         assertEquals("after a restart", "CPU", routeOf(spec, adreno))
         assertEquals("by hand it is tried again", "GPU", routeOf(spec, adreno, RunOn.GPU))
+    }
+
+    /** ⚠ The Mali driver's own folder is on SD 1.5's library path alone: with it SDXL's Auto could move from the CPU to that GPU. */
+    @Test
+    fun onlySd15LooksInTheMaliDriversFolder() {
+        val mali = "/vendor/lib64/egl/mt6989"
+        assertEquals(mali, MnnRoute.launchDir(ModelCatalog.SD15_CPU, mali))
+        for (type in listOf(ModelCatalog.SDXL_MNN, ModelCatalog.SD15_NPU, "flux", null)) assertNull("$type", MnnRoute.launchDir(type, mali))
+        assertNull("no Mali", MnnRoute.launchDir(ModelCatalog.SD15_CPU, null))
     }
 
     /** ⚠ Not offered until a picture of it was looked at: a mask, and Hires fix's redraw, which its engine has not. */

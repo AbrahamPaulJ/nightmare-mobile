@@ -2754,7 +2754,8 @@ class SdSampler(
             ?: Res(ModelCatalog.ditSnap(w, ModelCatalog.ditMax(family)), ModelCatalog.ditSnap(h, ModelCatalog.ditMax(family)))
         ctx.log(RunFacts.add(RunFacts.Part(
             model = spec?.label ?: id.ifBlank { family.label },
-            where = launch?.where,
+            // ⭐ An MNN model's is asked for with each picture ([MnnRoute]), not at the launch.
+            where = launch?.let { MnnRoute.where(spec) ?: it.where },
             params = pictureFacts(p, size, wiredPicture, HexMossKnobs.ran(id)) + listOfNotNull(ownSpeedUp(ctx, spec, p, HexMossKnobs.ran(id))),
             hexMoss = HexMossKnobs.ran(id),
             modelId = id.takeIf { spec != null },

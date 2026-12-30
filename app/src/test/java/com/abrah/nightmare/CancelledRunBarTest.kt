@@ -102,6 +102,41 @@ class CancelledRunBarTest {
         assertEquals(app.getString(R.string.run_cancelled), vm.runError)
     }
 
+    /**
+     * ⭐ SD 1.5's GPU failed and the Run starts once more on the CPU by itself: a Cancel before that ends it there.
+     * ⚠ [cancel] false is the control: without it the second Run does start.
+     */
+    private fun repeatsAfterAGpuFailure(cancel: Boolean): Boolean {
+        val again = app.getString(R.string.run_auto_retry)
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(66, 2, measured = true, soc = "SM8250"))
+        val before = BackendProcess.lastModelId
+        BackendProcess.exitForTest(null, null)
+        BackendProcess.lastModelForTest(V1_MODEL)
+        MnnRoute.lastOnGpu = true
+        try {
+            assertNull(vm.run("canvas") { if (cancel) vm.cancelRun(); vm.runFailed("the engine ${MnnRoute.BLANK}") })
+            until { !vm.busy }
+            assertTrue("the control: the GPU's failure was learned", MnnRoute.failed)
+            return vm.log.any { it.text == again }
+        } finally {
+            until { !vm.busy }
+            BackendProcess.lastModelForTest(before)
+            MnnRoute.failedForTest(false)
+            MnnRoute.lastOnGpu = false
+            app.getSharedPreferences("device_probe", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+            DeviceProbe.measuredForTest(null)
+        }
+    }
+
+    @Test
+    fun aRunWhoseGpuFailedStartsOnceMore() = assertTrue(repeatsAfterAGpuFailure(cancel = false))
+
+    @Test
+    fun aCancelBeforeTheRepeatEndsIt() {
+        assertFalse(repeatsAfterAGpuFailure(cancel = true))
+        assertEquals(app.getString(R.string.run_cancelled), vm.runError)
+    }
+
     /** ⭐ It was the English word in every language: the bar's text is the language's own, with no "cancel" in it. */
     private fun theBarIsInTheLanguageOfThePhone() {
         cancelARun("canvas")

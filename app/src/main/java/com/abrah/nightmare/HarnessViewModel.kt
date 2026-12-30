@@ -14718,11 +14718,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
         afterCanvasRun(r)
         offerDownloadFor(r)
-        r.error?.let {
-            runError = learnFromFailure(it)
-            say("canvas: $it", bad = true)
-            if (!autoRetry && runError.orEmpty().contains("Run again", ignoreCase = true)) retryAfterLearning = true
-        }
+        r.error?.let { runFailed(it) }
         // ⭐⭐ A node WAITING on a person ([NeedsInput]): say why, FIT it to the
         // picture that was just made, and open its CROP tab on that picture
         // (the user's call, 2026-09-17: frame first, then paint). ⚠ Not
@@ -15086,6 +15082,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         backend = BackendState.DOWN
         say("the engine was not responding, so it was stopped. The next Run starts it again", bad = true)
         return true
+    }
+
+    /**
+     * ⭐ A Run's failure: its words on the bar, and one more Run by itself where the app learned something ([retryAfterLearning]).
+     * ⚠ A Cancel while it learns ends here: stopping the engine is a suspension, which throws in a cancelled run, and nothing is asked again.
+     */
+    @androidx.annotation.VisibleForTesting
+    internal suspend fun runFailed(raw: String) {
+        runError = learnFromFailure(raw)
+        say("canvas: $raw", bad = true)
+        if (!autoRetry && runError.orEmpty().contains("Run again", ignoreCase = true)) retryAfterLearning = true
     }
 
     /**
