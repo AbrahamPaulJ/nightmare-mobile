@@ -126,7 +126,7 @@ private fun Modifier.iconTarget(): Modifier {
     return sizeIn(minWidth = 48.dp, minHeight = least)
 }
 
-/** ⭐ THE icon button: Material's, plus its [hint]. The same parameters, so a call is a rename. */
+/** ⭐ THE icon button: Material's, plus its [hint]. The same parameters, so a call is a rename. ⚠ [shape] cuts the content too: a round one took ☰'s corner. */
 @Composable
 fun HintIconButton(
     onClick: () -> Unit,
@@ -134,13 +134,14 @@ fun HintIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     colors: IconButtonColors = IconButtonDefaults.iconButtonColors(),
+    shape: Shape = IconButtonDefaults.standardShape,
     content: @Composable () -> Unit,
 ) {
     val h = rememberIconHint(hint)
     val m = modifier.iconTarget().iconHint(h)
     OwnTarget {
-        if (LocalMaterial3.current) IconButton(onClick, IconButtonDefaults.shapes(), m, enabled, colors) { content(); IconHintBubble(h) }
-        else IconButton(onClick, m, enabled, colors) { content(); IconHintBubble(h) }
+        if (LocalMaterial3.current) IconButton(onClick, IconButtonDefaults.shapes(shape = shape), m, enabled, colors) { content(); IconHintBubble(h) }
+        else IconButton(onClick, m, enabled, colors, shape = shape) { content(); IconHintBubble(h) }
     }
 }
 

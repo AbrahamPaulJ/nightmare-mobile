@@ -181,7 +181,9 @@ class NarrowPhoneTest {
                 val room = with(bar.layoutInfo.density) { 38.dp.roundToPx() }
                 // ⚠ The width of each line, not where it starts nor [TextLayoutResult.hasVisualOverflow]: a centred text is asked in a box a little wider than its own.
                 // From the logo's gap to the arrows.
-                fun part(tag: String) = under(bar).single { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag) == tag }.boundsInRoot
+                // ⚠ Not boundsInRoot: that is 0 for a row scrolled out of sight.
+                fun part(tag: String) = under(bar).single { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag) == tag }
+                    .let { androidx.compose.ui.geometry.Rect(it.positionInRoot, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }
                 val inner = part("model-swap").left - part("top-logo").right - with(bar.layoutInfo.density) { 5.dp.toPx() }
                 for (d in drawn) for (l in 0 until d.lineCount) assertTrue("$name is cut: line $l of ${d.size} in $inner", d.getLineRight(l) - d.getLineLeft(l) <= inner + 1f)
                 assertTrue("$name is ${drawn.map { it.size }}, higher than $room", drawn.sumOf { it.size.height } <= room)

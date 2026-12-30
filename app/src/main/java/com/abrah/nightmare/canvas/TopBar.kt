@@ -136,6 +136,7 @@ internal fun TopBar(
         HintIconButton(
             onClick = onMenu,
             hint = stringResource(R.string.shell_menu),
+            shape = com.abrah.nightmare.ui.MENU_SHAPE,
             // ⭐ Reported for the sheets' live copy ([com.abrah.nightmare.ui.ShellAnchors]).
             modifier = Modifier.size(w.margin + com.abrah.nightmare.ui.MENU_WIDTH + w.gap / 2, ROW).onGloballyPositioned { c ->
                 val p = c.positionOnScreen()

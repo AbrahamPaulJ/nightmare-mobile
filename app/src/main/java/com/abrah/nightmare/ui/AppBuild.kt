@@ -58,6 +58,9 @@ internal fun chipLines(line: String, fits: (String) -> Float): List<Pair<String,
     return listOf(line.take(at), line.drop(at).trim()).map(::sized)
 }
 
+/** ☰'s button, on the bar and over a sheet. */
+internal val MENU_SHAPE = androidx.compose.foundation.shape.RoundedCornerShape(Radius.button)
+
 /** ☰'s lines, as they are seen. */
 internal val MENU_WIDTH = 24.dp
 
