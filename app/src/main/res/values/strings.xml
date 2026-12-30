@@ -892,6 +892,11 @@
     <string name="download_no_answer_kept">%1$s did not answer. What has arrived is kept: download again to go on.</string>
     <string name="models_import_incomplete">%1$s imported but is incomplete: missing %2$s</string>
     <string name="models_import_failed">import failed: %1$s</string>
+    <string name="adapter_imported">%1$s imported</string>
+    <string name="adapter_imported_moved">%1$s imported, moved here from %2$s</string>
+    <string name="adapter_already">%1$s is already here</string>
+    <string name="adapter_no_access">%1$s is here, but the app needs All files access to read it</string>
+    <string name="adapter_only_safetensors">only .safetensors files can be imported here</string>
     <string name="import_kept_incomplete">\"%1$s\" is kept: the new file is incomplete, missing %2$s</string>
     <string name="import_full_new">not enough storage for \"%1$s\". Free some space and import again</string>
     <string name="import_full_new_gb">not enough storage for \"%1$s\". About %2$s GB more is needed. Free some space and import again</string>

@@ -860,6 +860,11 @@
     <string name="download_no_answer_kept">%1$s 没有响应。已下载的部分会保留，重新下载即可继续。</string>
     <string name="models_import_incomplete">%1$s 已导入但不完整：缺少 %2$s</string>
     <string name="models_import_failed">导入失败：%1$s</string>
+    <string name="adapter_imported">%1$s 已导入</string>
+    <string name="adapter_imported_moved">%1$s 已导入，已从 %2$s 移走</string>
+    <string name="adapter_already">%1$s 已经在这里</string>
+    <string name="adapter_no_access">%1$s 已在这里，但应用需要“所有文件访问权限”才能读取</string>
+    <string name="adapter_only_safetensors">这里只能导入 .safetensors 文件</string>
     <string name="import_kept_incomplete">已保留“%1$s”：新文件不完整，缺少 %2$s</string>
     <string name="import_full_new">存储空间不足，无法导入“%1$s”。请腾出空间后重新导入</string>
     <string name="import_full_new_gb">存储空间不足，无法导入“%1$s”。还需要约 %2$s GB。请腾出空间后重新导入</string>

@@ -874,6 +874,11 @@
 <string name="download_no_answer_kept">%1$s が応答しませんでした。届いた分は残っています。もう一度ダウンロードすると続きから始まります。</string>
 <string name="models_import_incomplete">%1$s はインポートされましたが不完全です：%2$s がありません</string>
 <string name="models_import_failed">インポートに失敗しました：%1$s</string>
+<string name="adapter_imported">%1$s をインポートしました</string>
+<string name="adapter_imported_moved">%1$s をインポートしました（%2$s から移動）</string>
+<string name="adapter_already">%1$s はすでにあります</string>
+<string name="adapter_no_access">%1$s はありますが、読み込むにはすべてのファイルへのアクセスが必要です</string>
+<string name="adapter_only_safetensors">ここでインポートできるのは .safetensors ファイルだけです</string>
 <string name="import_kept_incomplete">「%1$s」はそのまま残しました：新しいファイルは不完全で、%2$s がありません</string>
 <string name="import_full_new">「%1$s」のための空き容量が足りません。空き容量を増やしてからもう一度インポートしてください</string>
 <string name="import_full_new_gb">「%1$s」のための空き容量が足りません。あと約 %2$s GB 必要です。空き容量を増やしてからもう一度インポートしてください</string>

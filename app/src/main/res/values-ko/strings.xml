@@ -859,6 +859,11 @@
     <string name="download_no_answer_kept">%1$s이(가) 응답하지 않았습니다. 받은 부분은 남아 있으니, 다시 다운로드하면 이어받습니다.</string>
     <string name="models_import_incomplete">%1$s을(를) 가져왔지만 불완전합니다: %2$s 없음</string>
     <string name="models_import_failed">가져오기 실패: %1$s</string>
+    <string name="adapter_imported">%1$s 가져옴</string>
+    <string name="adapter_imported_moved">%1$s 가져옴(%2$s에서 옮김)</string>
+    <string name="adapter_already">%1$s은(는) 이미 있습니다</string>
+    <string name="adapter_no_access">%1$s이(가) 있지만 읽으려면 모든 파일 접근이 필요합니다</string>
+    <string name="adapter_only_safetensors">여기서는 .safetensors 파일만 가져올 수 있습니다</string>
     <string name="import_kept_incomplete">“%1$s”은(는) 그대로 두었습니다: 새 파일이 불완전합니다(%2$s 없음)</string>
     <string name="import_full_new">“%1$s”을(를) 위한 저장 공간이 부족합니다. 공간을 확보한 뒤 다시 가져오세요</string>
     <string name="import_full_new_gb">“%1$s”을(를) 위한 저장 공간이 부족합니다. 약 %2$s GB가 더 필요합니다. 공간을 확보한 뒤 다시 가져오세요</string>

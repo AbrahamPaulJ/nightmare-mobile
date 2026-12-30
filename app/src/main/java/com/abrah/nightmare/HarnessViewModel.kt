@@ -6657,12 +6657,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun importLora(uri: android.net.Uri) {
         val ctx = getApplication<Application>()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val shown = uriDisplayName(uri).orEmpty()
             val result = importLock.withLock { runCatching {
                 // ⭐ ONE query: the name, the provider's size and its flags.
                 val doc = pickedDoc(uri)
                 val displayName = doc.name.orEmpty()
                 require(displayName.endsWith(".safetensors", ignoreCase = true)) {
-                    "only .safetensors files are supported"
+                    ctx.getString(R.string.adapter_only_safetensors)
                 }
                 val dir = BackendProcess.lorasDir(ctx).apply { mkdirs() }
                 fun canonical(p: String) = runCatching { java.io.File(p).canonicalPath }.getOrDefault(p)
@@ -6742,10 +6743,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 result.fold(
                     onSuccess = { landed ->
                         say(LoraImport.said(landed.name, landed.outcome, landed.folder, landed.readable), bad = !landed.readable)
+                        toast(when {
+                            !landed.readable -> text(R.string.adapter_no_access, landed.name)
+                            landed.outcome == LoraImport.Outcome.ALREADY_THERE -> text(R.string.adapter_already, landed.name)
+                            // ⚠ Their file is not where they picked it any more.
+                            landed.outcome != LoraImport.Outcome.COPIED_KEPT && !landed.folder.isNullOrBlank() ->
+                                text(R.string.adapter_imported_moved, landed.name, landed.folder)
+                            else -> text(R.string.adapter_imported, landed.name)
+                        })
                         if (landed.outcome == LoraImport.Outcome.ALREADY_THERE) refreshLoras() else loraAdded()
                     },
                     onFailure = { e ->
-                        modelError = "LoRA import failed: ${e.message}"
+                        // ⚠ Not [modelError]: this began in a node or in Settings, and the red line waited on Models for days.
+                        toast(CustomModels.importFailed(ctx, shown, e))
                         say("LoRA import failed. ${e.message}", bad = true)
                     },
                 )
@@ -7287,9 +7297,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         refreshApi()
     }
 
-    fun importEmbedding(uri: android.net.Uri) {
+    fun importEmbedding(uri: android.net.Uri, onModels: Boolean = false) {
         val ctx = getApplication<Application>()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val shown = uriDisplayName(uri).orEmpty()
             val result = importLock.withLock { runCatching {
                 // ⚠⚠ **Validated by extension, matching upstream exactly** —
                 // `local-dream`'s own `importEmbedding` refuses a picked file
@@ -7307,7 +7318,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 val doc = pickedDoc(uri)
                 val displayName = doc.name.orEmpty()
                 require(displayName.endsWith(".safetensors", ignoreCase = true)) {
-                    "only .safetensors files are supported"
+                    ctx.getString(R.string.adapter_only_safetensors)
                 }
                 val dir = BackendProcess.embeddingsDir(ctx).apply { mkdirs() }
                 refuseNotAdapter(uri, displayName, doc.bytes)
@@ -7343,10 +7354,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 result.fold(
                     onSuccess = { (name, copied) ->
                         say(if (copied) "imported embedding $name" else "embedding $name is already in the embeddings folder")
+                        toast(text(if (copied) R.string.adapter_imported else R.string.adapter_already, name))
                         refreshEmbeddings()
                     },
                     onFailure = {
-                        modelError = "could not import that embedding. ${it.message}"
+                        // ⭐ The red line too where the import began on Models, and nowhere else.
+                        val why = CustomModels.importFailed(ctx, shown, it)
+                        if (onModels) modelError = why
+                        toast(why)
+                        say("embedding import failed. ${it.message}", bad = true)
                     },
                 )
             }

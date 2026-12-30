@@ -875,6 +875,11 @@
     <string name="download_no_answer_kept">%1$s не ответил. Загруженное сохранено: скачайте снова, и загрузка продолжится.</string>
     <string name="models_import_incomplete">%1$s импортирована не полностью: отсутствует %2$s</string>
     <string name="models_import_failed">ошибка импорта: %1$s</string>
+    <string name="adapter_imported">Импортировано: %1$s</string>
+    <string name="adapter_imported_moved">Импортировано: %1$s, файл перенесён из %2$s</string>
+    <string name="adapter_already">%1$s уже есть</string>
+    <string name="adapter_no_access">%1$s есть, но для чтения нужен доступ ко всем файлам</string>
+    <string name="adapter_only_safetensors">здесь можно импортировать только файлы .safetensors</string>
     <string name="import_kept_incomplete">«%1$s» оставлена: новый файл неполный, отсутствует %2$s</string>
     <string name="import_full_new">недостаточно места для «%1$s». Освободите место и импортируйте снова</string>
     <string name="import_full_new_gb">недостаточно места для «%1$s». Нужно ещё около %2$s ГБ. Освободите место и импортируйте снова</string>

@@ -12,6 +12,8 @@ import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import kotlinx.coroutines.cancel
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,6 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowContentResolver
 import org.robolectric.shadows.ShadowStatFs
+import org.robolectric.shadows.ShadowToast
 
 /**
  * ⭐ The LoRA and embedding imports refuse a picked checkpoint before a byte is copied ([ImportGuard]): they copied
@@ -30,6 +33,8 @@ class AdapterImportRefusedTest {
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
     private val vm = HarnessViewModel(app)
     private val picked = File(app.cacheDir, "picked.bin")
+
+    @Before fun quiet() { ShadowToast.reset() }
 
     @After
     fun stop() {
@@ -64,13 +69,40 @@ class AdapterImportRefusedTest {
         return uri
     }
 
+    /** What the import told the person: its toast, the only thing on their screen. */
     private fun awaitError(): String {
         val until = System.currentTimeMillis() + 10_000
-        while (vm.modelError == null && System.currentTimeMillis() < until) {
+        while (ShadowToast.shownToastCount() == 0 && System.currentTimeMillis() < until) {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(10)
         }
-        return vm.modelError.orEmpty()
+        assertEquals("no red line left behind on Models", null, vm.modelError)
+        return ShadowToast.getTextOfLatestToast().orEmpty()
+    }
+
+    /** ⭐ A LoRA import said nothing on any screen when it worked, and left a red line on Models when it did not. */
+    @Test
+    fun aGoodLoraAndTheSameOneAgainAreSaid() {
+        val name = "style.safetensors"
+        val lora = safetensors("""{"lora_unet_x.lora_down.weight":{}}""")
+        val uri = pick("picked-good", name, lora, lora.size.toLong())
+        vm.importLora(uri)
+        assertEquals(app.getString(R.string.adapter_imported, name), awaitError())
+        assertTrue(File(BackendProcess.lorasDir(app), name).isFile)
+        ShadowToast.reset()
+        vm.importLora(uri)
+        assertEquals(app.getString(R.string.adapter_already, name), awaitError())
+    }
+
+    @Test
+    fun aWrongFileIsSaidForBoth() {
+        val said = app.getString(R.string.models_import_failed, app.getString(R.string.adapter_only_safetensors))
+        val uri = pick("picked-zip", "photos.zip", ByteArray(64), 64L)
+        vm.importLora(uri)
+        assertEquals(said, awaitError())
+        ShadowToast.reset()
+        vm.importEmbedding(uri)
+        assertEquals(said, awaitError())
     }
 
     @Test
@@ -103,7 +135,8 @@ class AdapterImportRefusedTest {
         val uri = pick("picked-full", name, safetensors("""{"lora_unet_x.lora_down.weight":{}}"""), 100L shl 20)
         vm.importLora(uri)
         val error = awaitError()
-        assertTrue(error, error.contains("not enough free space"))
+        // ⭐ In the person's language now.
+        assertTrue(error, error.contains(app.getString(R.string.import_full_new, name)))
         assertFalse(File(dir, name).exists())
     }
 }
