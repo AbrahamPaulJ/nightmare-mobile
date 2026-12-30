@@ -108,14 +108,14 @@ class SettingsRepairsTest {
     /** ⭐ Most embeddings are some KB, and each read "installed · 0 MB". */
     @Test
     fun aSmallEmbeddingShowsItsSize() {
-        show { SettingsScreen(theme = Prefs.Theme.DARK, onTheme = {}, initialPage = 2, embeddings = listOf(EmbeddingRow("easy.safetensors", 24L shl 10)), onImportEmbedding = {}) }
+        show { SettingsScreen(theme = Prefs.Theme.DARK, onTheme = {}, initialPage = 1, embeddings = listOf(EmbeddingRow("easy.safetensors", 24L shl 10)), onImportEmbedding = {}) }
         rule.onNodeWithText(app.getString(R.string.installed_kb, 24L)).assertExists()
     }
 
     /** ⭐ A phone without a Hexagon was shown the floor's arch and VTCM as if they were its own. */
     @Test
     fun aPhoneThatIsNoSnapdragonShowsNoHexagonRows() {
-        val rows = listOf(R.string.device_htp_arch, R.string.device_vtcm, R.string.device_source).map { app.getString(it) }
+        val rows = listOf(R.string.device_htp_arch, R.string.device_vtcm, R.string.device_source, R.string.device_measure_note).map { app.getString(it) }
         val pixel = com.abrah.nightmare.DeviceProbe.Caps(arch = 68, vtcmMb = 2, measured = false, soc = "Tensor G3", qualcomm = false)
         var caps by androidx.compose.runtime.mutableStateOf(pixel)
         assertEquals("the control: not a Snapdragon", false, pixel.qualcomm)
@@ -123,7 +123,10 @@ class SettingsRepairsTest {
         for (r in rows) rule.onNodeWithText(r).assertDoesNotExist()
         caps = com.abrah.nightmare.DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750")
         rule.waitForIdle()
-        for (r in rows) rule.onNodeWithText(r).assertExists()
+        for (r in rows.dropLast(1)) rule.onNodeWithText(r).assertExists()
+        caps = caps.copy(measured = false)
+        rule.waitForIdle()
+        rule.onNodeWithText(rows.last()).assertExists()
     }
 
     /** ⭐ The side menu's Model card spoke English in every language. */
@@ -158,6 +161,9 @@ class SettingsRepairsTest {
                 " mirror.example.org " to "https://mirror.example.org/",
                 "http://192.168.1.5:8080" to "http://192.168.1.5:8080/",
                 "https://hf-mirror.com/" to Prefs.HF_MIRROR,
+                // Pasted whole, behind the "https://" that stands in the field.
+                "https://https://mirror.example.org" to "https://mirror.example.org/",
+                "https://http://192.168.1.5:8080" to "http://192.168.1.5:8080/",
                 "" to Prefs.HF_ORIGIN,
             )) {
                 Prefs.setDownloadBase(app, typed)

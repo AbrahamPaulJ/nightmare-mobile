@@ -108,7 +108,7 @@ fun DeviceSheet(caps: DeviceProbe.Caps, onDismiss: () -> Unit) {
                     else stringResource(R.string.device_sdxl_requirement),
                 )
 
-                if (!caps.measured) {
+                if (!caps.measured && caps.qualcomm) {
                     Spacer()
                     Text(
                         stringResource(R.string.device_measure_note),
