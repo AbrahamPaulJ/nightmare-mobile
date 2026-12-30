@@ -3564,6 +3564,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         return com.abrah.nightmare.canvas.seedFor(g, id) ?: opened.seed
     }
 
+    /** ⭐ The seed that made the picture node [nodeId] shows, as its Info gives it; null with no picture or no known seed. */
+    internal fun seedShownOn(nodeId: String): String? {
+        val shown = canvas.rendered[nodeId] ?: canvas.previews[nodeId]?.first ?: return null
+        return seedOf(flowBehind(shown, nodeId).graph, nodeId, nodeId, shown)
+    }
+
     /** ⭐ The look [imageId] on Output [nodeId] when it was enlarged after the Run ([Look.upscaled]), or null. */
     private fun upscaledLook(nodeId: String?, imageId: String?): Look? =
         if (nodeId == null || imageId == null) null

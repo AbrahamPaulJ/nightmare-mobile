@@ -37,6 +37,8 @@ interface CanvasHost {
     fun cancelRun()
     /** What the last Run left: its error (null = none), the run log, and each output node's picture. */
     fun lastRun(): Triple<String?, List<String>, Map<String, Bitmap>>
+    /** ⭐ The seed that made the picture each Output shows, by its id. */
+    fun seeds(): Map<String, Long>
     fun loras(): List<String>
     /** Downloads [version] and waits; null = done, else why not. */
     fun downloadLora(label: String, version: LoraSources.Version): String?
@@ -125,6 +127,11 @@ class VmCanvasHost(
             .mapNotNull { n -> vm.canvas.previews[n.id]?.first?.let { id -> vm.imageOf(id)?.let { n.id to it } } }
             .toMap()
         Triple(vm.runError, vm.history.nodeLines(), pictures)
+    }
+
+    override fun seeds() = main {
+        vm.canvas.workflow.graph.nodes.filter { it.type == com.abrah.nightmare.MediaOutputNode.name }
+            .mapNotNull { n -> vm.seedShownOn(n.id)?.toLongOrNull()?.let { n.id to it } }.toMap()
     }
 
     override fun loras() = main { vm.loraRows.map { it.name } }

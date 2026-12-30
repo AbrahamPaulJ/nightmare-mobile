@@ -150,6 +150,7 @@ class AgentTools(
         return core.schemaOf("current", PickedForAgent.forAgent(host.workflow()), host.types)
             .put("name", flowName ?: JSONObject.NULL)
             .put("unsaved", dirty)
+            .apply { host.seeds().values.firstOrNull()?.let { put("last_seed", it) } }
     }
 
     /** A short read-back after an edit: ids, types and wires, no widget schema. */
@@ -385,10 +386,15 @@ class AgentTools(
         val dir = File(core.resultsDir, runId).apply { mkdirs() }
         val results = JSONArray()
         val paths = mutableListOf<String>()
+        // ⭐ "The same, but at night" needs the seed the picture was made with: the flow still says 0 after a random one.
+        val seeds = host.seeds()
         for ((node, bmp) in pictures) {
             val f = File(dir, ApiCore.fileStem(node) + ".png").apply { writeBytes(ImageStore.encodePng(bmp)) }
             paths += f.absolutePath
-            results.put(JSONObject().put("node", node).put("w", bmp.width).put("h", bmp.height).put("url", "/results/$runId/${f.name}"))
+            results.put(
+                JSONObject().put("node", node).put("w", bmp.width).put("h", bmp.height).put("url", "/results/$runId/${f.name}")
+                    .apply { seeds[node]?.let { put("seed", it) } },
+            )
         }
         val out = JSONObject().put("results", results).put("log_tail", JSONArray(log.takeLast(8)))
         error?.let { out.put("error", it) }
@@ -703,6 +709,7 @@ class AgentTools(
             How to work:
             - Run or not: a request for a picture ("a fox in snow", "make it darker") means build the flow and run it. When the person asks only to set something up, change a setting or prepare a flow, do that and do not run.
             - Change the flow already on the canvas when the request is about it ("make it 3:4", "add a LoRA"); open a new one with new_flow only for a different kind of job.
+            - To change a picture and keep the rest of it ("the same but at night", "more trees"), set 'seed' to the seed that made it (last_seed in get_canvas) together with the changed prompt, then run. For new variations set 'seed' to 0.
             - Use get_canvas to see the flow before changing it; use list_models and list_flows when you do not know what is installed. Use only installed models.
             - Pick the flow that fits: txt2img for a new picture, img2img to rework a picture (input_images), inpaint needs a mask painted in the app, swap_t2i / swap_i2i for LoRA, ControlNet and IP-Adapter on Swap models, flux_edit to edit a picture with FLUX.2.
             - Set node params only with widgets and options get_canvas lists. Use the model's recommended steps, cfg and scheduler unless asked otherwise; renders are slow on a phone.
