@@ -145,4 +145,78 @@ class ResultCopiesTest {
         store.delete(r.id)
         assertTrue("and it stays", copy.isFile)
     }
+
+    private fun enlarged(r: Result): Result {
+        val before = vm.kept.map { it.id }.toSet()
+        vm.enlargeOpens = { true }
+        vm.enlargeRuns = { _, _ -> GraphRun(listOf(NodeRun("upscale", MediaOutputNode.name, Outcome.RAN, 8_200, "")), mapOf("upscale" to Value.Image(vm.ops.images.put(bitmap(64, 32)), 64, 32)), 8_300) }
+        vm.upscaleResult(r.id, UpscalerCatalog.ALL.first().id, 2)
+        until { vm.kept.any { it.id !in before && it.id != r.id && it.width == 64 } }
+        return vm.kept.first { it.id !in before && it.id != r.id && it.width == 64 }
+    }
+
+    /** ⭐⭐ A kept picture enlarged is that picture: its prompt, seed, model and whole flow, with the upscale on its Output and in its times. */
+    @Test
+    fun anEnlargedPictureKeepsWhatMadeIt() {
+        val w = flow("seed" to "0")
+        val sampler = samplerOf(w.graph).id
+        val out = w.graph.nodes.first { it.type == MediaOutputNode.name }.id
+        val typed = w.graph.nodes.first { it.type == "core.prompt" }.id
+        val own = w.copy(graph = w.graph.withParams(typed, mapOf("prompt" to "a red fox")))
+        val r = store.keep(bitmap(), "img_small", own, NODE_TYPES, "31337", "The model", "a red fox",
+            times = mapOf(sampler to 20_000L, out to 10L, "@@total" to 21_000L), ranOn = mapOf(sampler to "NPU"), fixedPrompts = mapOf(sampler to "masterpiece"))
+        val big = enlarged(r)
+        assertEquals(listOf("31337", "The model", "a red fox"), listOf(big.seed, big.model, big.prompt))
+        assertEquals(r.fixedPrompts, big.fixedPrompts)
+        assertEquals("NPU", big.ranOn[sampler])
+        assertEquals("the render, then the upscale, once", mapOf(sampler to 20_000L, out to 8_200L, "@@total" to 29_190L), big.times)
+        val info = info(big)
+        assertEquals("a red fox", info[app.getString(R.string.transfer_prompt)])
+        assertEquals("31337", info[app.getString(R.string.knob_seed)])
+        assertEquals("64x32", info[app.getString(R.string.palette_node_output)])
+        assertEquals("2x", info[app.getString(R.string.knob_upscale)])
+        assertEquals("8.2s", info[app.getString(R.string.info_time_upscale)])
+        assertTrue("a saved copy says it", "a red fox" in vm.resultPngInfo(big.id, always = true)!!.parameters)
+        // Open flow is the picture's own, and names no file of Results.
+        store.delete(r.id)
+        val opened = store.flow(big.id)!!.workflow.graph
+        assertEquals(own.graph.nodes.map { it.id }, opened.nodes.map { it.id })
+        assertTrue(MediaOutputNode.autoUpscales(opened.byId.getValue(out)))
+        assertEquals("the seed row stays on random", "0", opened.byId.getValue(sampler).params["seed"])
+    }
+
+    /** ⚠ Enlarged twice: the scale and the time of both, and past what one upscale does the little flow, on a copy of its own. */
+    @Test
+    fun aPictureEnlargedTwiceSaysTheWholeScale() {
+        val out = defaultWorkflow().graph.nodes.first { it.type == MediaOutputNode.name }.id
+        fun up(by: String) = defaultWorkflow().let { w -> w.copy(graph = w.graph.withParams(out, mapOf(MediaOutputNode.UPSCALE to "true", MediaOutputNode.SCALE to by))) }
+        val r = store.keep(bitmap(), "img_2x", up("2x"), NODE_TYPES, "5", "m", "a cat", times = mapOf(out to 4_000L, "@@total" to 30_000L))
+        val (flow, times) = enlargedFlow(up("2x"), r, "sharp", 2, null, 5_000L)!!
+        assertEquals("4x", flow.graph.byId.getValue(out).params[MediaOutputNode.SCALE])
+        assertEquals(mapOf(out to 9_000L, "@@total" to 35_000L), times)
+        assertEquals("no times, none invented", emptyMap<String, Long>(), enlargedFlow(up("2x"), r.copy(times = emptyMap()), "sharp", 2, null, 5_000L)!!.second)
+        assertEquals(null, enlargedFlow(up("4x"), r, "sharp", 2, null, 5_000L))
+        val four = store.keep(bitmap(), "img_4x", up("4x"), NODE_TYPES, "6", "m", "a small cat")
+        val big = enlarged(four)
+        val photo = store.flow(big.id)!!.workflow.graph.nodes.single { it.type == "core.image" }.params.getValue("uri")
+        assertEquals("sent", File(photo).parentFile!!.name)
+        store.delete(four.id)
+        assertTrue("Open flow still runs", File(photo).isFile)
+        assertEquals("a small cat", info(big)[app.getString(R.string.transfer_prompt)])
+        assertEquals("6", info(big)[app.getString(R.string.knob_seed)])
+        assertTrue("a small cat" in vm.resultPngInfo(big.id, always = true)!!.parameters)
+    }
+
+    /** ⭐ Edit face and UltraFix keep their one-step flow, with what drew the picture. */
+    @Test
+    fun anEditedPictureKeepsWhoDrewIt() {
+        val r = store.keep(bitmap(), "img_face", flow(), NODE_TYPES, "12", "The model", "a man")
+        val image = vm.ops.images.put(bitmap(16, 16))
+        vm.keepResult(image, flow = Workflow(Graph(listOf(Node(ULTRAFIX_NODE, "core.image", params = mapOf("uri" to "/x.png")))), emptyMap()), times = mapOf(ULTRAFIX_NODE to 9_000L, "@@total" to 9_000L), original = r)
+        val made = keptAs(image)
+        assertEquals(listOf("12", "The model", "a man"), listOf(made.seed, made.model, made.prompt))
+        assertEquals("9.0s", info(made)[app.getString(R.string.info_time_ultrafix)])
+        val src = File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText()
+        assertEquals("both pass it on", 2, Regex("original = r[,)]").findAll(src.substringAfter("fun faceEditResult(").substringBefore("var upscaleNodePick")).count())
+    }
 }
