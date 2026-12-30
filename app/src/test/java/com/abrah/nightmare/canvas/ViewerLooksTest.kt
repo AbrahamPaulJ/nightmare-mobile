@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import com.abrah.nightmare.FastIdle
 import com.abrah.nightmare.Graph
@@ -33,6 +34,7 @@ import kotlinx.coroutines.job
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -171,8 +173,16 @@ class ViewerLooksTest {
         on(2, 256)
     }
 
-    /** What is kept under the picture: its place on the screen follows from it ([ViewerBands.room]). */
-    private fun place() = rule.onNode(androidx.compose.ui.test.hasTestTag("viewer-bottom"), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    /**
+     * What is kept round the picture: its place on the screen follows from it ([ViewerBands.room]). ⚠ The strip's height and top, not its
+     * width: sideways it is empty while the enlargement runs, and an empty one is 0 wide.
+     */
+    private fun place(): List<Float> = listOf("viewer-bottom", "viewer-actions").flatMap { tag ->
+        rule.onAllNodes(androidx.compose.ui.test.hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().flatMap { n ->
+            assertTrue("$tag has room", n.size.height > 0)
+            listOf(n.positionInRoot.y, n.size.height.toFloat()) + if (tag == "viewer-actions") listOf(n.positionInRoot.x, n.size.width.toFloat()) else emptyList()
+        }
+    }.also { assertTrue("something was measured", it.isNotEmpty()) }
     private fun text(id: Int) = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(id)
 
     /** ⭐ Opened while it is being enlarged (Abraham, 2026-12-31): it stays open and in its place, and the enlarged one comes in by itself. */
@@ -217,6 +227,45 @@ class ViewerLooksTest {
 
     @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
     fun anUpscaleThatEndsWithoutAPictureSideways() = anUpscaleThatEndsWithoutAPictureLeavesTheViewerAlone()
+
+    /** ⭐ The save icon works on the page too while the picture is being enlarged, on the picture that is there; the rest of its row waits. */
+    @Test
+    fun theSaveIconOnThePageWorksDuringTheUpscale() {
+        val kept = androidx.compose.runtime.mutableStateListOf<String>()
+        var run by mutableStateOf(RunLogState())
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                CanvasScreen(
+                    state = phone.canvas, types = NODE_TYPES, status = emptyMap(), busy = run.running, image = null, imageFor = { phone.memory[it]?.asImageBitmap() },
+                    onGesture = {}, onRun = {}, onBack = {}, onEdit = { f -> phone.canvas = f(phone.canvas) }, postLooks = post, onUpscaleNode = {},
+                    onKeepImage = { kept += it }, isKept = { it in kept }, runLog = run, mainView = com.abrah.nightmare.MainView.NODES, nodesVertical = true,
+                )
+            }
+        }
+        rule.waitForIdle()
+        fun icon(id: Int) = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(text(id)))
+        val save = com.abrah.nightmare.R.string.picture_cd_keep_picture
+        val others = listOf(com.abrah.nightmare.R.string.picture_cd_clear_picture, com.abrah.nightmare.R.string.picture_cd_share_picture, com.abrah.nightmare.R.string.picture_cd_save_picture)
+        icon(save)[0].performScrollTo()
+        val was = icon(save)[0].fetchSemanticsNode().boundsInRoot
+        for (o in others) assertEquals(1, icon(o).fetchSemanticsNodes().size)
+        phone.gate = CompletableDeferred()
+        rule.runOnUiThread { run = RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime().coerceAtLeast(1), now = "RealESRGAN") }
+        upscaled("4")
+        rule.waitForIdle()
+        assertEquals("out", post.upscalingNode)
+        for (o in others) assertEquals("at rest", 0, icon(o).fetchSemanticsNodes().size)
+        assertEquals("nothing moved", was, icon(save)[0].fetchSemanticsNode().boundsInRoot)
+        icon(save)[0].performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("base"), kept.toList())
+        assertEquals("its tick, at once", 1, icon(com.abrah.nightmare.R.string.picture_cd_kept).fetchSemanticsNodes().size)
+        rule.runOnUiThread { phone.gate!!.complete(Unit); run = RunLogState() }
+        looks(2)
+        rule.waitForIdle()
+        assertEquals("the enlarged one is another picture, not kept yet", 1, icon(save).fetchSemanticsNodes().size)
+        assertEquals(listOf("base"), kept.toList())
+    }
 
     /** One picture and nothing tried on it: the whole picture closes, as ever. */
     @Test
