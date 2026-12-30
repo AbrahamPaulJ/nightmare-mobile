@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -120,7 +122,8 @@ class AgentActions(
     val onStop: () -> Unit = {},
     val onNewChat: () -> Unit = {},
     val onMode: (AgentMode?) -> Unit = {},
-    val onAnswer: (Int, String) -> Unit = { _, _ -> },
+    /** A question's id and the place of the button tapped. */
+    val onAnswer: (Int, Int) -> Unit = { _, _ -> },
     val onSaveConfig: (SetupInput) -> Unit = {},
     val onLoadModels: (Provider, String, String?) -> Unit = { _, _, _ -> },
     val onUseProfile: (String) -> Unit = {},
@@ -377,6 +380,7 @@ private fun ToolGroup(tools: List<ChatItem.Tool>) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChatRow(item: ChatItem, act: AgentActions) {
     when (item) {
@@ -403,18 +407,20 @@ private fun ChatRow(item: ChatItem, act: AgentActions) {
         ) {
             Text(item.question, style = MaterialTheme.typography.bodyMedium)
             if (item.answer == null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // ⚠ Wraps: three buttons are wider than a narrow phone in some languages.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // ⚠ The safe option first and the action last, where the thumb lands — §8.1's order.
                     item.options.asReversed().forEachIndexed { i, o ->
-                        if (i == item.options.size - 1) {
-                            StudioButton(onClick = { act.onAnswer(item.id, o) }) { Text(o) }
+                        val place = item.options.lastIndex - i
+                        if (place == 0) {
+                            StudioButton(onClick = { act.onAnswer(item.id, place) }) { Text(o) }
                         } else {
-                            StudioOutlinedButton(onClick = { act.onAnswer(item.id, o) }) { Text(o) }
+                            StudioOutlinedButton(onClick = { act.onAnswer(item.id, place) }) { Text(o) }
                         }
                     }
                 }
             } else {
-                Text("→ " + item.answer, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("→ " + item.options.getOrNull(item.answer).orEmpty(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

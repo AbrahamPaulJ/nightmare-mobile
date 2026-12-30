@@ -10,6 +10,7 @@ import com.abrah.nightmare.MediaOutputNode
 import com.abrah.nightmare.ModelCatalog
 import com.abrah.nightmare.Node
 import com.abrah.nightmare.Prefs
+import com.abrah.nightmare.R
 import com.abrah.nightmare.SdSampler
 import com.abrah.nightmare.api.ApiCore
 import com.abrah.nightmare.api.ApiError
@@ -44,7 +45,7 @@ import java.net.URLEncoder
  * against the widget schema), `swapWired` for a Swap node's ControlNet / IP-Adapter pictures,
  * `switchingOnFor` / `switchingOffFor` for a wire into `control` / `reference`.
  *
- * [ask] puts a question with buttons in the chat and BLOCKS until the person taps one — for a
+ * [ask] puts a question with buttons (string resources) in the chat and BLOCKS until the person taps one, which it returns — for a
  * LoRA delete and for replacing an unsaved flow (the user's choice of what asks first), and
  * for saving over another saved flow and a LoRA download of [ASK_ABOVE_MB] or more.
  */
@@ -52,7 +53,7 @@ class AgentTools(
     private val ctx: Context,
     private val core: ApiCore,
     private val host: CanvasHost,
-    private val ask: (question: String, options: List<String>) -> String = { _, o -> o.first() },
+    private val ask: (question: String, options: List<Int>) -> Int = { _, o -> o.first() },
     /** ⭐ Pictures the person attached in the chat, `attachment:N` → file (`AgentSession.describe`). */
     private val attachments: () -> Map<String, String> = { emptyMap() },
     /** ⭐ The person pressed the chat's Stop: a download or a Run about to start does not. */
@@ -138,7 +139,7 @@ class AgentTools(
         val own = host.flowState().first
         val taken = WorkflowStore(File(ctx.filesDir, "workflows")).saved().any { it.name == name }
         if (name != null && name != own && taken &&
-            ask("A saved flow “$name” already exists. Replace it with the flow on the canvas?", listOf(REPLACE, CANCEL)) != REPLACE
+            ask(ctx.getString(R.string.agent_ask_replace, name), listOf(REPLACE, CANCEL)) != REPLACE
         ) {
             return ToolResult(JSONObject().put("error", "the person kept the saved flow “$name”. Save under another name"))
         }
@@ -172,8 +173,10 @@ class AgentTools(
         if (host.rendering()) return ToolResult(JSONObject().put("error", RENDERING))
         val (flowName, dirty) = host.flowState()
         if (dirty) {
-            val what = flowName?.let { "“$it”" } ?: "The flow on the canvas"
-            when (ask("$what has unsaved changes. Save it before opening $id?", listOf(SAVE, DISCARD, CANCEL))) {
+            // ⭐ By the name the Flows list gives it, not the model's id for it.
+            val next = RECIPES.firstOrNull { it.id == id }?.let { r -> r.labelRes?.let { ctx.getString(it) } ?: r.label } ?: id.removePrefix("saved:")
+            val question = if (flowName != null) ctx.getString(R.string.agent_ask_unsaved_named, flowName, next) else ctx.getString(R.string.agent_ask_unsaved, next)
+            when (ask(question, listOf(SAVE, DISCARD, CANCEL))) {
                 SAVE -> host.save(null)
                 DISCARD -> Unit
                 else -> return ToolResult(JSONObject().put("error", "the person cancelled. The canvas was left as it was"))
@@ -489,7 +492,7 @@ class AgentTools(
         // ⚠ A big file asks first: the request (and its size) can come from text the model read online.
         val mb = (version.file?.bytes ?: 0L) / (1L shl 20)
         if (mb >= ASK_ABOVE_MB &&
-            ask("Download “$name” ($mb MB) onto the phone?", listOf(DOWNLOAD, CANCEL)) != DOWNLOAD
+            ask(ctx.getString(R.string.agent_ask_download, name, mb), listOf(DOWNLOAD, CANCEL)) != DOWNLOAD
         ) {
             return ToolResult(JSONObject().put("error", "the person did not download it"))
         }
@@ -507,7 +510,7 @@ class AgentTools(
 
     private fun deleteLora(name: String): ToolResult {
         if (name !in host.loras()) throw ApiError(404, "no installed LoRA \"$name\"")
-        if (ask("Delete the LoRA “$name” from the phone?", listOf(DELETE, CANCEL)) != DELETE) {
+        if (ask(ctx.getString(R.string.agent_ask_delete_lora, name), listOf(DELETE, CANCEL)) != DELETE) {
             return ToolResult(JSONObject().put("error", "the person kept it"))
         }
         host.deleteLora(name)
@@ -574,12 +577,12 @@ class AgentTools(
         const val LOG_LINES = 30
 
         // ⭐ The answers [ask] offers — the chat's buttons. ⚠ Compared as strings; keep them stable.
-        const val SAVE = "Save first"
-        const val DISCARD = "Discard"
-        const val DELETE = "Delete"
-        const val REPLACE = "Replace"
-        const val DOWNLOAD = "Download"
-        const val CANCEL = "Cancel"
+        val SAVE = R.string.agent_save_first
+        val DISCARD = R.string.agent_discard
+        val DELETE = R.string.delete
+        val REPLACE = R.string.agent_replace
+        val DOWNLOAD = R.string.download
+        val CANCEL = R.string.cancel
 
         const val RENDERING = "the flow on the canvas is still rendering. Open another one when it has finished"
 

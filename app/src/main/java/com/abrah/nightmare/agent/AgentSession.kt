@@ -65,7 +65,7 @@ class AgentSession(
     @Volatile private var llm: ChatModel? = null
     private var job: Job? = null
     @Volatile private var stopping = false
-    private val asks = ConcurrentHashMap<Int, CompletableFuture<String>>()
+    private val asks = ConcurrentHashMap<Int, CompletableFuture<Int>>()
     private val nextAsk = AtomicInteger()
     /** `attachment:N` → its file, for the agent's `input_images`. */
     private val attachments = ConcurrentHashMap<String, String>()
@@ -139,7 +139,7 @@ class AgentSession(
         val caption = bmp?.let { runCatching { ImageCaption.caption(ctx, it, ImageCaption.Length.DETAILED) }.getOrNull() }
         val tags = bmp?.let { runCatching { ImageTagger.tags(ctx, it) }.getOrNull() }
         scope.launch(Dispatchers.Main) {
-            items += ChatItem.Tool("describe", listOfNotNull(caption?.let { "caption" }, tags?.let { "tags" }).joinToString(" · ").ifEmpty { "no describe models installed" }, true)
+            items += ChatItem.Tool("describe", listOfNotNull(caption?.let { "caption" }, tags?.let { "tags" }).joinToString(" · ").ifEmpty { ctx.getString(com.abrah.nightmare.R.string.agent_no_describe) }, true)
         }
         return buildString {
             append("[The person attached a picture: $id")
@@ -167,7 +167,7 @@ class AgentSession(
                     }
                 }.getOrNull()
             }
-            if (path != null) attached = path else items += ChatItem.Error("that picture could not be read")
+            if (path != null) attached = path else items += ChatItem.Error(ctx.getString(com.abrah.nightmare.R.string.run_picture_unreadable))
         }
     }
 
@@ -192,37 +192,41 @@ class AgentSession(
 
     /**
      * ⭐ A question for the person, BLOCKING the agent's thread until a button is tapped
-     * ([answer]) or the chat is stopped ([AgentTools.CANCEL]). Never call it on main.
+     * ([answer]) or the chat is stopped ([AgentTools.CANCEL], the last of [options]). Never call it on main.
+     * ⚠ [options] are string resources and the one chosen comes back by its place: the words differ with the language.
      */
-    fun ask(question: String, options: List<String>): String {
+    fun ask(question: String, options: List<Int>): Int {
         val id = nextAsk.incrementAndGet()
-        val f = CompletableFuture<String>()
+        val f = CompletableFuture<Int>()
         asks[id] = f
-        scope.launch(Dispatchers.Main) { items += ChatItem.Ask(id, question, options) }
-        if (stopping) f.complete(AgentTools.CANCEL)
+        scope.launch(Dispatchers.Main) { items += ChatItem.Ask(id, question, options.map { ctx.getString(it) }) }
+        if (stopping) f.complete(STOPPED)
         // ⚠ A question answered by [stop] is answered in the chat too: its buttons stayed live, and a tap on Delete or Save
         // first read "→ Delete" with nothing done. ⚠ Posted after the item itself, so it is there to settle.
         return try {
-            f.get().also { said -> scope.launch(Dispatchers.Main) { settle(id, said) } }
+            val place = f.get().takeIf { it in options.indices } ?: options.lastIndex
+            scope.launch(Dispatchers.Main) { settle(id, place) }
+            options[place]
         } finally {
             asks.remove(id)
         }
     }
 
-    private fun settle(id: Int, option: String) {
+    private fun settle(id: Int, place: Int) {
         val i = items.indexOfFirst { it is ChatItem.Ask && it.id == id && it.answer == null }
-        if (i >= 0) items[i] = (items[i] as ChatItem.Ask).copy(answer = option)
+        if (i >= 0) items[i] = (items[i] as ChatItem.Ask).copy(answer = place)
     }
 
-    fun answer(id: Int, option: String) {
-        settle(id, option)
-        asks[id]?.complete(option)
+    /** The button at [place] of question [id] was tapped. */
+    fun answer(id: Int, place: Int) {
+        settle(id, place)
+        asks[id]?.complete(place)
     }
 
     /** ⭐ Stops now: the model's answer is not waited for, a question waiting is answered Cancel, a render cancelled. */
     fun stop() {
         stopping = true
-        asks.values.forEach { it.complete(AgentTools.CANCEL) }
+        asks.values.forEach { it.complete(STOPPED) }
         llm?.let { c -> scope.launch(Dispatchers.IO) { c.abort() } }
         runCatching { host.cancelRun() }
     }
@@ -343,6 +347,9 @@ class AgentSession(
     private fun language() = ctx.resources.configuration.locales[0].displayLanguage
 
     companion object {
+        /** No button: the chat's Stop answered. */
+        private const val STOPPED = -1
+
         /**
          * ⚠ Pure: what a model list is fetched for, the address and the key typed (only its hash is kept; "saved" for the
          * stored key, which changes only through a save, and a save clears [loadedFor]).

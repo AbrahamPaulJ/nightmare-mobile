@@ -42,8 +42,8 @@ class AgentSessionStopTest {
     private fun question() = session.items.filterIsInstance<ChatItem.Ask>().singleOrNull()
 
     /** Asks off the main thread, as the agent does, and returns once the question is on the screen. */
-    private fun asked(): CompletableFuture<String> {
-        val said = CompletableFuture<String>()
+    private fun asked(): CompletableFuture<Int> {
+        val said = CompletableFuture<Int>()
         Thread { said.complete(session.ask("Delete the LoRA?", listOf(AgentTools.DELETE, AgentTools.CANCEL))) }
             .apply { isDaemon = true }.start()
         until { question() != null }
@@ -57,19 +57,29 @@ class AgentSessionStopTest {
         session.stop()
         assertEquals(AgentTools.CANCEL, said.get(20, TimeUnit.SECONDS))
         until { question()?.answer != null }
-        assertEquals(AgentTools.CANCEL, question()?.answer)
+        assertEquals(1, question()?.answer)
         // ⚠ A tap that was already on its way does not rewrite what happened.
-        session.answer(question()!!.id, AgentTools.DELETE)
-        assertEquals(AgentTools.CANCEL, question()?.answer)
+        session.answer(question()!!.id, 0)
+        assertEquals(1, question()?.answer)
     }
 
     @Test
     fun aTappedAnswerIsTheOneKept() {
         val said = asked()
-        session.answer(question()!!.id, AgentTools.DELETE)
+        session.answer(question()!!.id, 0)
         assertEquals(AgentTools.DELETE, said.get(20, TimeUnit.SECONDS))
         repeat(5) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
-        assertEquals(AgentTools.DELETE, question()?.answer)
+        assertEquals(0, question()?.answer)
         assertTrue(session.items.none { it is ChatItem.Error })
+    }
+
+    /** ⭐ In another language the buttons have other words and mean the same: they were English, and compared by their words. */
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "ru")
+    fun aTranslatedButtonIsTheSameAnswer() {
+        val said = asked()
+        assertEquals(listOf("Удалить", "Отмена"), question()!!.options)
+        session.answer(question()!!.id, 0)
+        assertEquals(AgentTools.DELETE, said.get(20, TimeUnit.SECONDS))
     }
 }

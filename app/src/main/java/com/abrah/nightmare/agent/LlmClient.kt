@@ -102,8 +102,8 @@ class LlmClient(
         if (tools.length() > 0) body.put("tools", tools).put("tool_choice", "auto")
         val reply = answer(request("POST", "/chat/completions", body.toString()))
         val choice = reply.optJSONArray("choices")?.optJSONObject(0)
-            ?: throw LlmError("the provider sent no answer: ${reply.toString().take(300)}")
-        return choice.optJSONObject("message") ?: throw LlmError("the provider's answer has no message")
+            ?: reply.toString().take(300).let { throw LlmError("the provider sent no answer: $it", Said(R.string.llm_no_answer, it)) }
+        return choice.optJSONObject("message") ?: throw LlmError("the provider's answer has no message", Said(R.string.llm_no_message))
     }
 
     /**
@@ -151,16 +151,16 @@ class LlmClient(
     private fun answer(text: String): JSONObject = try {
         JSONObject(text)
     } catch (e: org.json.JSONException) {
-        throw LlmError("the address did not answer as an OpenAI-compatible API: ${text.take(120)}")
+        throw LlmError("the address did not answer as an OpenAI-compatible API: ${text.take(120)}", Said(R.string.llm_not_api, text.take(120)))
     }
 
     private fun request(method: String, path: String, body: String?, readMs: Int = answerMs): String {
         refusal()?.let { throw LlmError(it) }
-        if (!keyReads(key)) throw LlmError(BAD_KEY)
+        if (!keyReads(key)) throw LlmError(BAD_KEY, Said(R.string.llm_bad_key))
         val c = try {
             (URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection)
         } catch (e: Exception) {
-            throw LlmError("bad provider address: $baseUrl")
+            throw LlmError("bad provider address: $baseUrl", Said(R.string.llm_bad_address, baseUrl))
         }
         open = c
         var reached = false
@@ -185,7 +185,10 @@ class LlmClient(
             }
             val code = c.responseCode
             // ⚠ HttpURLConnection does not follow http <-> https: the 3xx's empty or HTML body came back as the answer.
-            if (code in 300..399) throw LlmError(c.getHeaderField("Location")?.let { "the address redirects to $it: use that address" } ?: "HTTP $code from the address")
+            if (code in 300..399) {
+                throw c.getHeaderField("Location")?.let { LlmError("the address redirects to $it: use that address", Said(R.string.llm_redirect, it)) }
+                    ?: LlmError("HTTP $code from the address", Said(R.string.llm_http, code))
+            }
             val text = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
             if (code >= 400) throw LlmError("${providerSays(text) ?: "HTTP $code"} (HTTP $code)")
             return text
@@ -199,7 +202,7 @@ class LlmClient(
                 val minutes = (readMs / 60_000).coerceAtLeast(1)
                 throw LlmError("reached $baseUrl, but no answer came in $minutes min. Try a smaller model", Said(R.string.llm_slow, baseUrl, minutes))
             }
-            if (e is IOException) throw LlmError("could not reach $baseUrl: ${e.message}")
+            if (e is IOException) throw LlmError("could not reach $baseUrl: ${e.message}", Said(R.string.llm_unreachable, baseUrl, e.message.toString()))
             throw e
         } finally {
             open = null

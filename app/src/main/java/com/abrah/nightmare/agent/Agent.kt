@@ -1,5 +1,6 @@
 package com.abrah.nightmare.agent
 
+import com.abrah.nightmare.R
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -12,8 +13,8 @@ sealed interface ChatItem {
     /** A picture a render made, on disk. [clip]: it is the still of this clip or song, which plays on its Output and in Results. */
     data class Picture(val path: String, val clip: String? = null) : ChatItem
     data class Error(val text: String) : ChatItem
-    /** ⭐ A question with buttons; [answer] is set once tapped (`AgentSession.answer`). */
-    data class Ask(val id: Int, val question: String, val options: List<String>, val answer: String? = null) : ChatItem
+    /** ⭐ A question with buttons; [answer], the place of the one chosen in [options], is set once tapped (`AgentSession.answer`). */
+    data class Ask(val id: Int, val question: String, val options: List<String>, val answer: Int? = null) : ChatItem
     /** A finished run's log, kept in the chat (the live one is drawn from the canvas's own). */
     data class Log(val lines: List<String>) : ChatItem
 }
@@ -88,7 +89,7 @@ class Agent(
             // history, where providers refuse an assistant message with neither, so every later message failed too. Said only
             // when the turn did nothing: after a tool, some models end with an empty answer and the work is there to see.
             if (content == null && calls == null) {
-                if (step == 0) emit(ChatItem.Error(EMPTY_ANSWER))
+                if (step == 0) emit(ChatItem.Error(words(EMPTY_ANSWER, Said(R.string.agent_empty_answer))))
                 return
             }
             // ⚠ Echoed back as the provider sent it, minus fields some providers refuse on input.
@@ -127,7 +128,7 @@ class Agent(
                 )
             }
         }
-        emit(ChatItem.Error("stopped after $MAX_STEPS steps. Say \"go on\" to let it continue"))
+        emit(ChatItem.Error(words("stopped after $MAX_STEPS steps. Say \"go on\" to let it continue", Said(R.string.agent_out_of_steps, MAX_STEPS))))
     }
 
     /**

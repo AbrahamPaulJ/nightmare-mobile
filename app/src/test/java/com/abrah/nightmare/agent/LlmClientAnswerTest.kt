@@ -86,6 +86,22 @@ class LlmClientAnswerTest {
         }
     }
 
+    /** ⭐ The chat shows these in the person's language ([Said]); the English one is the sentence the tests and the log read. */
+    @Test fun whatWentWrongIsSaidInThePersonsLanguage() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        fun len(head: String, body: String = "") = "$head\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body"
+        fun failed(address: String = base, key: String = "") =
+            runCatching { LlmClient(address, key, "m").complete(JSONArray(), JSONArray()) }.exceptionOrNull() as LlmError
+        val cases = listOf(
+            len("301 Moved Permanently\r\nLocation: https://my-host/v1"), len("300 Multiple Choices"), len("200 OK", "<html>"), len("200 OK", "{}"),
+            len("200 OK", """{"choices":[{}]}"""),
+        ).map { r -> reply = { _, _ -> r }; failed() } + failed(key = "sk…") + failed(address = "nowhere")
+        for (e in cases) assertEquals(e.message, e.said?.let { app.getString(it.text, *it.args) })
+        assertEquals("each its own sentence", cases.size, cases.map { it.said!!.text }.toSet().size)
+        org.robolectric.RuntimeEnvironment.setQualifiers("+ru")
+        assertEquals("ответ адреса: HTTP 300", cases[1].said!!.let { app.getString(it.text, *it.args) })
+    }
+
     @Test fun aRealAnswerStillReads() {
         reply = { _, _ -> ok("""{"data":[{"id":"b"},{"id":"a"}]}""") }
         assertEquals(listOf("a", "b"), LlmClient(base, "", "m").models())
