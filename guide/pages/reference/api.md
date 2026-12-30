@@ -58,6 +58,7 @@ name; it goes as HTTP Basic). An app with no password field takes `http://<phone
 | `GET /sdapi/v1/samplers` | the sampler names |
 | `GET /sdapi/v1/schedulers` | the schedule names (Karras, Simple, Beta, ...) that `txt2img` takes as `scheduler`, beside `sampler_name` |
 | `GET /sdapi/v1/progress` | how far the current picture is |
+| `POST /sdapi/v1/interrupt` | stops the current picture and the rest of its batch; `txt2img` then answers with the pictures already made |
 
 The app's own defaults are not errors here: a sampler the model does not have, or not with
 that schedule, keeps the model's own, and a size becomes the nearest one the model renders (SDXL and Anima: the

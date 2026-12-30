@@ -19,6 +19,7 @@ import org.json.JSONObject
  * | `GET /sdapi/v1/samplers` | the SD sampler names |
  * | `GET /sdapi/v1/schedulers` | the schedule names `txt2img` takes |
  * | `GET /sdapi/v1/progress` | the running render's step fraction |
+ * | `POST /sdapi/v1/interrupt` | stops the picture being made and the rest of its batch |
  *
  * ⚠ Lenient where `/run` is strict, on purpose: an A1111 client sends ITS defaults (a sampler this family lacks,
  * 512x512 to a 1024² model), and the person cannot edit what it sends. A sampler we do not have keeps the model's
@@ -33,6 +34,30 @@ class A1111(private val core: ApiCore) {
     /** The running render's progress, for `/progress` (0 when idle). */
     @Volatile
     private var progress = 0.0
+
+    /** ⚠ Counted, not a flag: a new request that came right after a stop would have cleared it for the batch that is still ending. */
+    private val stops = java.util.concurrent.atomic.AtomicInteger()
+
+    /**
+     * ⭐ [one] for each of [count] pictures, until `interrupt`: then the pictures made so far, as A1111 answers, and none made is the
+     * "cancelled" it always was. ⚠ A stop between two pictures finds no render to cancel, so it is asked here as well.
+     */
+    internal fun <T> pictures(count: Int, one: (i: Int, stopped: () -> Boolean) -> T): List<T> {
+        val at = stops.get()
+        val stopped = { stops.get() != at }
+        val made = ArrayList<T>()
+        for (i in 0 until count) {
+            if (stopped()) break
+            try {
+                made += one(i, stopped)
+            } catch (e: ApiError) {
+                if (!stopped() || made.isEmpty()) throw e
+                break
+            }
+        }
+        if (made.isEmpty()) throw ApiError(500, "cancelled")
+        return made
+    }
 
     /** True when [parts] is an A1111 path this class answers; the caller already checked the token. */
     fun handles(parts: List<String>): Boolean = parts.size >= 2 && parts[0] == "sdapi" && parts[1] == "v1"
@@ -52,7 +77,12 @@ class A1111(private val core: ApiCore) {
             method == "GET" && call == "schedulers" -> res.json(200, schedulers().toString())
             method == "GET" && call == "progress" -> res.json(200, JSONObject().put("progress", progress)
                 .put("eta_relative", 0).put("state", JSONObject()).put("current_image", JSONObject.NULL).toString())
-            else -> throw ApiError(404, "no such endpoint: /sdapi/v1/$call. This app answers txt2img, sd-models, options, samplers, schedulers, progress")
+            method == "POST" && call == "interrupt" -> {
+                stops.incrementAndGet()
+                core.cancel()
+                res.json(200, "{}")
+            }
+            else -> throw ApiError(404, "no such endpoint: /sdapi/v1/$call. This app answers txt2img, sd-models, options, samplers, schedulers, progress, interrupt")
         }
     }
 
@@ -99,10 +129,12 @@ class A1111(private val core: ApiCore) {
         val seeds = JSONArray()
         var ran = knobs
         var runner = false
-        for (i in 0 until count) {
+        pictures(count) { i, stopped ->
             val seed = seed0 + i
             val result = try {
                 core.run(core.prepare(requestOf(spec, o, knobs + ("seed" to seed.toString())))) { name, data ->
+                    // ⚠ A stop that came while this one was being prepared: it has a render to cancel from here on.
+                    if (name == "start" && stopped()) core.cancel()
                     if (name == "progress") {
                         val total = data.optInt("total", 0)
                         if (total > 0) progress = (i + data.optInt("step", 0).toDouble() / total) / count

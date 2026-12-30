@@ -304,6 +304,21 @@ class ApiTest {
         assertEquals("a dog", o.getString("prompt"))
     }
 
+    /** ⭐ A client's Stop ends the whole batch, also between two pictures, and what is made is answered. It was a 404. */
+    @Test
+    fun interruptFromA1111EndsTheBatch() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val api = A1111(ApiCore(app, com.abrah.nightmare.HarnessOps(app, object : com.abrah.nightmare.HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} }), "test"))
+        serving({ req, res -> api.route(req.method, req.path.trim('/').split('/'), { "" }, res) }) { port ->
+            fun stop() = assertEquals(200 to "{}", call(port, "/sdapi/v1/interrupt", "POST", "{}"))
+            assertEquals("the control", listOf(0, 1, 2), api.pictures(3) { i, _ -> i })
+            assertEquals("between two", listOf(0, 1), api.pictures(4) { i, _ -> if (i == 1) stop(); i })
+            assertEquals("inside one", listOf(0), api.pictures(4) { i, stopped -> if (i == 1) { stop(); assertTrue(stopped()); throw ApiError(500, "cancelled") }; i })
+            assertEquals("none made", 500, (runCatching { api.pictures(4) { _, _ -> stop(); throw ApiError(500, "cancelled") } }.exceptionOrNull() as ApiError).code)
+            assertEquals("an older stop is not this one's", listOf(0), api.pictures(1) { i, _ -> i })
+        }
+    }
+
     /** ⚠ `/samplers` lists "DPM++ SDE (2x slower)", and that name sent back was not known: the model's own sampler ran. */
     @Test
     fun everySamplerListedIsOneTxt2imgTakes() {
