@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
 
 /** ⭐ The listener between a run and its line: it must never be what stops a run. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, qualifiers = "en")
+@Config(application = Application::class, qualifiers = "en")
 class StatusTellerTest {
 
     private val app: Context = ApplicationProvider.getApplicationContext()

@@ -16,6 +16,9 @@ import org.robolectric.RobolectricTestRunner
 /** ⭐ "Stop this run?" said that Run again carries on. With a random seed, the usual state, everything is made anew. */
 @RunWith(RobolectricTestRunner::class)
 class StopRunWordsTest {
+    @get:Rule(order = FastIdle.OUTER)
+    val fastIdle = FastIdle()
+
     @get:Rule val rule = createComposeRule()
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
 

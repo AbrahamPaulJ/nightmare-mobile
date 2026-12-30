@@ -18,7 +18,7 @@ import java.util.Locale
 
 /** ⭐ Runs played through [RunFeed] as recorded events: what the line says, and that the bar never goes back. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(application = Application::class)
 class RunFeedTest {
 
     private val app: Context = ApplicationProvider.getApplicationContext()

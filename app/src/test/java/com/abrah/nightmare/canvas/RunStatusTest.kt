@@ -17,7 +17,7 @@ import java.util.Locale
 
 /** ⭐ The status line: the highest class wins, and every line fits in every language. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(application = Application::class)
 class RunStatusTest {
 
     private val app: Context = ApplicationProvider.getApplicationContext()

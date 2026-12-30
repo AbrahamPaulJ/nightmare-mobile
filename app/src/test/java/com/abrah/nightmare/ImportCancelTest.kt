@@ -15,6 +15,9 @@ import org.robolectric.RobolectricTestRunner
 /** ⭐ The "Importing" banner on Models has the Cancel a download's row has. */
 @RunWith(RobolectricTestRunner::class)
 class ImportCancelTest {
+    @get:Rule(order = FastIdle.OUTER)
+    val fastIdle = FastIdle()
+
     @get:Rule val rule = createComposeRule()
 
     @Test
