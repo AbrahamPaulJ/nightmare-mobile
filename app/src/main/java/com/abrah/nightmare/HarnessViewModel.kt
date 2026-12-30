@@ -2732,13 +2732,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     if (update || MossModes.groupOf(spec.id) != null) ops.dropNodeCache()
                     say("installed ${spec.label}")
                     downloadSucceeded(spec.label)
-                    // ⭐ First model in becomes the one in use. Otherwise a user
-                    // downloads a model, presses Run, and renders against a
-                    // model they do not have.
-                    // ⚠ Never a video model ([ModelCatalog.video]): it is not a checkpoint.
-                    if (spec !in ModelCatalog.video && ModelCatalog.byId(SelectedModel.id)?.installed(ctx) != true) {
-                        SelectedModel.set(ctx, spec.id)
-                    }
+                    useIfNoneHere(spec)
                 }
             } catch (e: ModelInstaller.Cancelled) {
                 // ⚠ No outcome to report, so the row goes rather than sitting
@@ -2764,6 +2758,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+    }
+
+    /**
+     * ⭐ First model in becomes the one in use. Otherwise a user downloads a model, presses Run, and renders against a
+     * model they do not have. ⚠ Never a video model ([ModelCatalog.video]): it is not a checkpoint.
+     * ⚠ The open flow goes along where it runs the very choice this replaces: Run read the node, and asked for the first
+     * one again with this one just downloaded. A flow that names any other model stays as it is.
+     */
+    internal fun useIfNoneHere(spec: ModelSpec) {
+        val ctx = getApplication<Application>()
+        if (spec in ModelCatalog.video || ModelCatalog.byId(SelectedModel.id)?.installed(ctx) == true) return
+        val old = SelectedModel.id
+        val graph = canvas.workflow.graph
+        val named = runCatching { contextKeyModels(graph, typesFor(graph)) }.getOrDefault(emptyList()).distinct()
+        if (old != spec.id && named.singleOrNull() == old) selectModel(spec) else SelectedModel.set(ctx, spec.id)
     }
 
     fun cancelModelInstall() { cancelInstall = true }
