@@ -795,6 +795,24 @@ class CustomModelsTest {
         assertEquals(listOf("Second", 30, 3.0, ""), listOf(m.label, m.steps, m.cfg, m.prompt))
     }
 
+    /** ⚠ A folder zipped out of the app and shared says what ITS owner set: at the next import that is an archive's word, no more. */
+    @Test
+    fun whatAnotherPersonSetIsNotOnesOwn() {
+        val shared = """{"label":"Theirs","default_steps":30,"set_in_app":["label","default_steps"]}"""
+        importAs("mine", shared)
+        assertEquals("Theirs", held("mine").label)
+        CustomModels.Config.writeLabel(File(root(), "mine"), "My own")
+        importAs("mine", """{"label":"Newer","default_steps":12}""")
+        assertEquals(listOf("My own", 12), held("mine").let { listOf(it.label, it.steps) })
+        // Finished by the scan, it is an archive's word too.
+        val dir = File(root(), "other")
+        onDisk("other", ModelCatalog.SD15_REQUIRED + ".importing")
+        File(dir, "config.json").writeText(shared)
+        CustomModels.scan(ctx)
+        importAs("other", """{"label":"Newer","default_steps":12}""")
+        assertEquals(listOf("Newer", 12), held("other").let { listOf(it.label, it.steps) })
+    }
+
     /** ⚠ Another kind of model under the name takes neither: the steps were the old one's. */
     @Test
     fun anotherKindOfModelUnderTheNameStartsFresh() {
@@ -826,6 +844,12 @@ class CustomModelsTest {
         CustomModels.Config.writeLabel(dir, "Second name")
         repeat(2) { assertEquals("Second name", held("mine").label) }
         assertTrue("the old one is still there", swap.aside!!.isDirectory)
+        // ⭐ The new one loses a file: the old one comes back with its name, and hands it on again the next time.
+        File(dir, ModelCatalog.SD15_REQUIRED.last()).delete()
+        assertEquals("First name", held("mine").label)
+        assertFalse(swap.aside!!.exists())
+        importAs("mine")
+        assertEquals("First name", held("mine").label)
     }
 
     /**

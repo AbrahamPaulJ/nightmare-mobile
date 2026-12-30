@@ -873,7 +873,7 @@ object CustomModels {
         fun said(t: Throwable, missing: Long? = null): Throwable = storageSaid(context, dir.name, t, missing, replaces = aside != null)
         fun failed() { dir.deleteRecursively(); if (aside?.isDirectory == true) aside.renameTo(dir); replacing.remove(dir.name) }
         // ⚠ The mark first: deleting gigabytes takes seconds, and killed in them the whole model stayed "unfinished" for good.
-        fun done() { File(dir, IMPORTING).delete(); aside?.let { keepOwn(it, dir); dropAside(dir.parentFile!!, it) }; replacing.remove(dir.name) }
+        fun done() { landed(dir); aside?.let { keepOwn(it, dir); dropAside(dir.parentFile!!, it) }; replacing.remove(dir.name) }
     }
 
     /**
@@ -888,19 +888,34 @@ object CustomModels {
 
     /**
      * ⭐ GitHub #239: a MOSS import made again under its name keeps its Speed-up switched off. The new folder had no mark, so it was on again, unsaid.
-     * ⚠ Once: an old folder that cannot be dropped ([dropAside]) is asked at every scan, and its mark undid a later switch to on.
      */
     private fun keepMossSpeed(old: File, new: File) {
-        val mark = File(old, MOSS_NO_SPEED_MARK)
-        if (mark.isFile && File(new, MOSS_MARK).isFile) runCatching { setMossSpeed(new, false); mark.delete() }
+        if (File(old, MOSS_NO_SPEED_MARK).isFile && File(new, MOSS_MARK).isFile) runCatching { setMossSpeed(new, false) }
     }
 
-    /** ⭐ What the person set on a model stays when it is imported again under its name: MOSS's Speed-up, its name and its saved defaults. */
+    /** ⚠ In a folder set aside whose settings the new one has already. */
+    private const val CARRIED = ".carried"
+
+    /**
+     * ⭐ What the person set on a model stays when it is imported again under its name: MOSS's Speed-up, its name and its saved defaults.
+     * ⚠ Once ([CARRIED]): an old folder that cannot be dropped ([dropAside]) is asked at every scan, and it undid what was set since.
+     * ⚠ Nothing is taken out of it: it is put back, name and all, when the new one loses a file ([recoverReplaced]).
+     */
     private fun keepOwn(old: File, new: File) {
+        if (File(old, CARRIED).isFile) return
         keepMossSpeed(old, new)
         // ⚠ Another kind of model under the same name takes neither: the steps and the name belonged to the old one.
-        val was = specFor(old)?.family ?: return
-        if (specFor(new)?.family == was) runCatching { Config.carry(old, new) }.onFailure { Log.w(TAG, "'${new.name}' lost its name and defaults: ${it.message}") }
+        val was = specFor(old)?.family
+        if (was != null && specFor(new)?.family == was) runCatching { Config.carry(old, new) }.onFailure { Log.w(TAG, "'${new.name}' lost its name and defaults: ${it.message}") }
+        runCatching { File(old, CARRIED).writeBytes(ByteArray(0)) }
+    }
+
+    /** ⭐ An import is whole. ⚠ What its archive notes as set in the app was set in somebody else's ([Config.disown]): asked while the mark is there. */
+    private fun landed(dir: File) {
+        val mark = File(dir, IMPORTING)
+        if (!mark.isFile) return
+        runCatching { Config.disown(dir) }
+        mark.delete()
     }
 
     /** ⚠ Rounded UP to a tenth: a number a person frees and still falls short of is worse than none. */
@@ -1057,12 +1072,13 @@ object CustomModels {
         for (aside in root.listFiles().orEmpty().filter { it.isDirectory && it.name.startsWith(ASIDE) }) {
             val dir = File(root, aside.name.removePrefix(ASIDE))
             if (dir.name in replacing) continue
-            if (specFor(dir)?.missing(context)?.isEmpty() == true) { keepOwn(aside, dir); dropAside(root, aside) }
-            else { dir.deleteRecursively(); aside.renameTo(dir) }
+            if (specFor(dir)?.missing(context)?.isEmpty() == true) { landed(dir); keepOwn(aside, dir); dropAside(root, aside) }
+            // ⚠ It is the model again, and its settings go along the next time.
+            else { dir.deleteRecursively(); if (aside.renameTo(dir)) File(dir, CARRIED).delete() }
         }
         for (dir in root.listFiles().orEmpty().filter { File(it, IMPORTING).isFile && it.name !in replacing && !it.name.startsWith(ASIDE) }) {
             val spec = specFor(dir)
-            if (spec == null) dropAside(root, dir) else if (spec.missing(context).isEmpty()) File(dir, IMPORTING).delete()
+            if (spec == null) dropAside(root, dir) else if (spec.missing(context).isEmpty()) landed(dir)
         }
     }
 
@@ -2560,7 +2576,6 @@ object CustomModels {
             /**
              * ⭐ The name and the defaults of [old] go to [new], the same model imported again. What the person set wins over the new
              * archive's own, a prompt they emptied too; a key without that note (an archive's, or from before there was a note) only fills a gap.
-             * ⚠ Once, as [keepMossSpeed]: an old folder that stays is asked at every scan, and undid a later rename.
              */
             internal fun carry(old: File, new: File) {
                 val file = File(old, FILE)
@@ -2570,7 +2585,12 @@ object CustomModels {
                 write(new) {
                     for (k in KEYS) if (k in mine) { put(k, was.opt(k)); own(k) } else if (!has(k) && was.has(k)) put(k, was.get(k))
                 }
-                file.delete()
+            }
+
+            /** ⭐ A model folder zipped and shared brings its owner's note along: here nobody set those yet. */
+            internal fun disown(dir: File) {
+                val file = File(dir, FILE)
+                if (file.isFile && runCatching { JSONObject(file.readText()).has(OWN) }.getOrDefault(false)) write(dir) { remove(OWN) }
             }
 
             private fun write(dir: File, change: JSONObject.() -> Unit) {
