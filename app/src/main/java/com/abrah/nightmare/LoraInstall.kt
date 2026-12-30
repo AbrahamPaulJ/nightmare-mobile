@@ -90,6 +90,8 @@ object LoraInstall {
     }
 
     private const val SOURCES = "lora_sources"
+    private const val DIFFUSERS_NAME = "pytorch_lora_weights.safetensors"
+    private val REPO = Regex("^https?://[^/]+/[^/]+/([^/]+)/resolve/")
 
     /**
      * ⭐ What the browser asks [isHere] with: a file whose address is known answers for that address only; one with
@@ -121,7 +123,10 @@ object LoraInstall {
         sources: Map<String, String> = emptyMap(),
     ): String {
         // ⚠ No comma: a node's `loras` param is a comma list ([LoraSpec]), so `a,b.safetensors` read back as two.
-        val base = File(file.name).name.replace(',', '_').ifBlank { "lora_${version.id}.safetensors" }
+        val own = File(file.name).name.replace(',', '_').ifBlank { "lora_${version.id}.safetensors" }
+        // ⭐ Most trainers save every LoRA under this one name: the repo's name says which it is. ⚠ By the address's path, not its host
+        // ([Prefs.HF_ORIGIN] may be a mirror). ⚠ One downloaded here before this rule keeps the name its flows know.
+        val base = if (own == DIFFUSERS_NAME && sources[own] != file.url) REPO.find(file.url)?.let { it.groupValues[1].replace(',', '_') + ".safetensors" } ?: own else own
         // ⚠ Audit A05-1: the SAME file is the one from this address; with no record, the one of this length (two
         // rank-16 LoRAs saved by diffusers are the same length to the byte, so length alone renamed one over the other)
         // and, where the site gives a SHA-256, of these bytes.
