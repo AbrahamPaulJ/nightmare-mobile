@@ -852,8 +852,9 @@ data class ModelSpec(
     /**
      * ⭐ Where a node starts: [startRes], else [native]. ⚠ Never over what this phone renders ([ModelCatalog.keptSize]): MiniMax H3
      * Image's 1536x1536 is more than the smallest budget a phone can learn holds, and a new node must not open on a refusal.
+     * ⭐ SD 1.5's CPU files start smaller on a phone with little memory ([ModelCatalog.sd15CpuStart]).
      */
-    val bornAt: Res get() = startRes?.let { if (isDit) ModelCatalog.keptSize(this, it.width, it.height) else it } ?: native
+    val bornAt: Res get() = (startRes ?: ModelCatalog.sd15CpuStart(this, DeviceProbe.caps()))?.let { if (isDit) ModelCatalog.keptSize(this, it.width, it.height) else it } ?: native
 
     /**
      * ⭐⭐ **What a new prompt node opens on for this checkpoint** — its own

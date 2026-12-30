@@ -222,6 +222,32 @@ class Sd15CpuTest {
         assertNull("no Mali", MnnRoute.launchDir(ModelCatalog.SD15_CPU, null))
     }
 
+    /** ⭐ A phone sold with 6 GB starts at 384x384, one with 8 GB at 512x512: the flow, a new node and the size kept for the model. Every size stays. */
+    @Test
+    fun aPhoneWithLittleMemoryStartsSmaller() {
+        val recipe = com.abrah.nightmare.canvas.RECIPES.first { it.id == "txt2img" }
+        for ((ram, side) in listOf(5_600L to 384, 7_400L to 512, 0L to 512)) {
+            onChip("Mediatek", "MT6989")
+            DeviceProbe.measuredForTest(DeviceProbe.Caps(DeviceProbe.FLOOR_ARCH, 0, true, "MT6989", ramBytes = ram * 1_000_000L, qualcomm = false))
+            val spec = ModelCatalog.byId(V1_MODEL)!!
+            assertEquals("$ram", Res(side, side), spec.bornAt)
+            assertEquals("the list and its first are as they were", ModelCatalog.SD15_CPU_SIZES, spec.resolutions)
+            ctx.getSharedPreferences("nightmare", Context.MODE_PRIVATE).edit().clear().commit()
+            SelectedModel.set(ctx, "flux2_klein_4b")
+            fun added() = com.abrah.nightmare.canvas.CanvasState(recipe.build())
+                .addNode(SdSampler.SD15, com.abrah.nightmare.canvas.Pt(0f, 0f)).workflow.graph.nodes.last()
+            assertEquals("$ram, a new node", "$side", added().params["width"])
+            SelectedModel.set(ctx, V1_MODEL)
+            assertEquals("$ram, the model in use", Res(side, side), SelectedModel.res)
+            val node = recipe.build().graph.nodes.single { it.params["model"] == V1_MODEL }
+            assertEquals("$ram, the flow", "$side" to "$side", node.params["width"] to node.params["height"])
+        }
+        // ⚠ The controls: another model on the small phone, and the NPU's own files of the same model.
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(79, 8, true, "SM8750", ramBytes = 5_600_000_000L))
+        assertEquals(Res(512, 512), ModelCatalog.byId(V1_MODEL)!!.bornAt)
+        assertEquals(Res(768, 768), ModelCatalog.byId("flux2_klein_9b")!!.bornAt)
+    }
+
     /** ⚠ Not offered until a picture of it was looked at: a mask, and Hires fix's redraw, which its engine has not. */
     @Test
     fun itIsNotOfferedForAMask() {

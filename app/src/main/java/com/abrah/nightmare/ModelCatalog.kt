@@ -78,6 +78,16 @@ object ModelCatalog {
      */
     val SD15_CPU_SIZES = listOf(Res(512, 512), Res(384, 512), Res(512, 384), Res(384, 384), Res(256, 256))
 
+    /** ⚠ Android reports less than is sold: "8 GB" is about 7.4, "6 GB" about 5.5. */
+    private const val SD15_CPU_SMALL_RAM = 13L shl 29
+
+    /**
+     * ⭐ Where SD 1.5's CPU files start on a phone sold with 6 GB or less: 384x384. Null = the model's own 512x512, also where the memory is
+     * unknown. On the S25's CPU 512x512 took 4.7 GB of the free memory and 384x384 took 1.5 (2026-12-31). ⚠ A start, no limit: every size stays on the list.
+     */
+    fun sd15CpuStart(spec: ModelSpec, caps: DeviceProbe.Caps): Res? =
+        Res(384, 384).takeIf { spec.backendType == SD15_CPU && caps.ramBytes in 1 until SD15_CPU_SMALL_RAM }
+
     /** ⭐ xororz's five, by this list's ids: archive and exact length on [SD15_CPU_BASE_URL]. */
     val SD15_CPU_BYTES: Map<String, Pair<String, Long>> = mapOf(
         "absolutereality" to ("AbsoluteReality.zip" to 1_190_041_452L),
