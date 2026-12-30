@@ -106,5 +106,37 @@ class CanvasTextTest {
         }
     }
 
+    /** ⭐⭐ Zoomed out the text keeps its size and the card does not: no prompt is cut over an empty line, none leaves its box, and the captions can be read. */
+    @Test
+    fun aBoxIsFullBeforeItsTextIsCut() {
+        val prompt = Node("p", "core.prompt", params = ModelCatalog.all.maxBy { it.starterPrompt.length + it.starterNegative.length }.let { mapOf("prompt" to it.starterPrompt, "negative" to it.starterNegative) })
+        var cut = 0
+        for (font in listOf(1f, 1.3f)) for (size in CanvasTextSize.entries) for (zoom in listOf(0.26f, 0.3f, 0.4f, 0.5f, 0.7f, 1f, 1.6f)) {
+            val measurer = measurer(font)
+            val box = layout(Workflow(Graph(listOf(prompt)), emptyMap()), NODE_TYPES, text = size.scale).single()
+            val scale = zoom * DENSITY
+            val textZoom = maxOf(zoom, LABEL_MIN_ZOOM)
+            val pad = Sizes.PROSE_BOX_PAD * scale
+            val width = ((box.width - 2 * Sizes.BODY_PADDING) * scale).toInt()
+            val port = portText(measurer, "image", scale, textZoom, box.text, box.width * scale, Float.MAX_VALUE)!!
+            var above = (box.proseTop - Sizes.PROSE_BOX_PAD - box.topLeft.y) * scale
+            for (i in 0..1) {
+                val what = "font $font, $size, zoom $zoom, field $i"
+                val f = proseField(measurer, box, i, "Negative", Color.White, scale, textZoom, width)
+                val line = proseText(measurer, box, "", Color.White, textZoom, width, 1).size.height
+                assertTrue("$what: out of its box", f.body.size.height <= f.height - 2 * pad + 0.01f || f.body.lineCount == 1)
+                if (f.body.isLineEllipsized(f.body.lineCount - 1)) {
+                    cut++
+                    assertTrue("$what: a line is free", f.height - 2 * pad - f.body.size.height < line + 1f)
+                }
+                assertTrue("$what: the caption lies on what is above it", f.top - f.caption.size.height >= above - 0.01f)
+                assertEquals("$what: the box ends where a tap ends", (box.proseRects()[i].third - box.topLeft.y) * scale, f.top + f.height, 0.01f)
+                if (font == 1f && zoom <= 0.5f) assertTrue("$what: a caption smaller than a port", f.caption.layoutInput.style.fontSize.value >= port.layoutInput.style.fontSize.value - 0.01f)
+                above = f.top + f.height
+            }
+        }
+        assertTrue("the control: some are cut", cut > 0)
+    }
+
     private companion object { const val DENSITY = 3f }
 }
