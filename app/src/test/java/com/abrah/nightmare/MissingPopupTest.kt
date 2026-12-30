@@ -276,6 +276,11 @@ class MissingPopupTest {
         val m = HarnessViewModel.MissingModel.Checkpoint(anima.id, anima, substitute = false)
         val f = anima.active.first { it.convert != null }
         val whole = vm.missingBytes(m)
+        // ⭐ The card says what is downloaded, as this window does, not the smaller file that is kept.
+        val build = anima.buildFor(DeviceProbe.caps())!!
+        val row = ModelRow(anima, build, installed = false, onDisk = 0L, selected = false, fetchBytes = anima.fetchBytes(app, build))
+        assertTrue("a control: two sizes", whole > build.bytes)
+        assertEquals(whole, row.shownBytes())
         val src = ModelInstaller.sourceOf(java.io.File(anima.ownDir(app).apply { mkdirs() }, f.name))
         java.io.File(src.path + ".part").let { part ->
             sparseFile(part, f.sourceBytes - 1_000_000L)

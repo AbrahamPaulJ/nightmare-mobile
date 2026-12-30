@@ -207,9 +207,10 @@ internal fun ModelHit.shownBytes(): Long = tool?.second?.shownBytes ?: onDisk
 internal fun ModelRow.shownBytes(): Long? = when {
     installed -> onDisk
     // ⚠ An import Repair cannot help has no size to download.
-    // ⚠ Nothing left to download, only to unpack: its whole size, never 0.00 GB.
-    partial && (!spec.isCustom || repairable) -> fetchBytes.takeIf { it > 0 } ?: build?.bytes
-    else -> build?.bytes
+    partial && spec.isCustom && !repairable -> build?.bytes
+    // ⭐ What the button fetches, as "Why is this recommended?" and the download window say: a model converted on the phone brings its
+    // source, larger than what is kept. ⚠ Nothing left to download, only to unpack: its whole size, never 0.00 GB.
+    else -> fetchBytes.takeIf { it > 0 && (partial || build != null) } ?: build?.bytes
 }
 
 /** ⚠ What they take together. The IP-Adapters share one folder and each row holds its whole size ([ToolRow.sharedDisk]): counted once. */

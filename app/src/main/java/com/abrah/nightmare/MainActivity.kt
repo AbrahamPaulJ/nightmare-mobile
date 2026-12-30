@@ -1477,7 +1477,8 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                         chatEngine -> stringResource(R.string.chat_engine_body, com.abrah.nightmare.vlm.PhoneChat.label, size)
                         m is HarnessViewModel.MissingModel.Describe ->
                             androidx.compose.ui.res.stringResource(if (m.forChat) R.string.chat_needs_body else if (m.forEnhance) R.string.enhance_needs_body else R.string.describe_needs_body, if (m.forChat) m.model.label else vm.describeLabel(m.model), size)
-                        unfinished -> stringResource(R.string.model_download_unfinished, displayLabel, size)
+                        // ⚠ Not over its moving bar (Hide, then Run).
+                        unfinished && progress == null -> stringResource(R.string.model_download_unfinished, displayLabel, size)
                         repair.isNotEmpty() -> androidx.compose.ui.res.stringResource(
                             R.string.repair_body, displayLabel, repair.joinToString(), size,
                         )

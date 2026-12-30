@@ -870,13 +870,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     }.onFailure { android.util.Log.w("Harness", "the chip's check could not fetch the NPU runtime", it) }.isSuccess
                 }
+                // ⚠ Before the download is let go: that starts the queue, and a queued model's build is chosen by the chip.
+                if (here) DeviceProbe.measure(ctx)
                 DownloadNotice.clear(ctx)
                 installing = null
                 installProgress = null
+                // ⚠ Also after a cancel: it takes the crash mark away ([CrashReport]).
+                refreshModels()
                 if (!here) return@launch
+            } else {
+                DeviceProbe.measure(ctx)
+                refreshModels()
             }
-            DeviceProbe.measure(ctx)
-            refreshModels()
             // ⭐ …and the runtime is here now: Neodragon's own question too.
             if (videoProbeWaits) probeVideoSupport()
         }
@@ -3120,6 +3125,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     installing = null
                     installProgress = null
                     refreshVideoModels()
+                    // ⚠ It takes the crash mark away ([CrashReport]).
+                    refreshModels()
                 }
             }
         }

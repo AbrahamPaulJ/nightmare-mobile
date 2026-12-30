@@ -37,11 +37,16 @@ class VideoGateTest {
         assertEquals("and stays one", false, VideoGate.supported)
     }
 
+    /** ⭐ …and on a fresh install, where the check runs at the end of the first model's download: an Exit there lost Neodragon. */
     @Test
-    fun aProbeThatDiedOnAPhoneThatNeverPassedIsANo() {
-        prefs.edit().putString("video_gate_1", "no").putString("video_gate_2", "probing").commit()
+    fun aProbeCutShortOnAFreshInstallIsAskedOnceMoreToo() {
+        repeat(2) { death ->
+            prefs.edit().putString("video_gate_2", "probing").commit()
+            VideoGate.load(ctx, 2)
+            assertEquals("death ${death + 1}", if (death == 0) null else false, VideoGate.supported)
+        }
         VideoGate.load(ctx, 2)
-        assertEquals(false, VideoGate.supported)
+        assertEquals("and stays one", false, VideoGate.supported)
     }
 
     /**

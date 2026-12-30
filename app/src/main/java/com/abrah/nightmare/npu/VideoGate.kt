@@ -18,7 +18,7 @@ import androidx.compose.runtime.setValue
  * THIS process at launch; if that kills the app, a probe run again next launch
  * kills it again, forever. So "probing" is written BEFORE it runs and replaced
  * after — a launch that finds "probing" left behind knows the last one died in
- * the probe and records "no" without running it again.
+ * the probe. It asks once more ([RETRIED]), and a second death is recorded as "no".
  *
  * ⚠ Keyed by `versionCode`, so an app update that fixes the runtime gets to ask
  * again. A phone's chip does not change; the code judging it does.
@@ -56,10 +56,6 @@ object VideoGate {
     private fun key(versionCode: Int) = "video_gate_$versionCode"
     private const val RETRIED = "video_probe_again_"
 
-    /** ⭐ Pure: an EARLIER version's probe passed on this phone, so its runtime is known to load here. */
-    private fun passedBefore(prefs: android.content.SharedPreferences, versionCode: Int): Boolean =
-        prefs.all.any { (k, v) -> k.startsWith("video_gate_") && k != key(versionCode) && v == "yes" }
-
     fun load(context: Context, versionCode: Int) {
         floorNo = runCatching { belowFloor(com.abrah.nightmare.DeviceProbe.caps()) }.getOrDefault(false)
         val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -68,9 +64,9 @@ object VideoGate {
             "no" -> false
             PROBING -> {
                 // The last launch died inside the probe — see the class note.
-                // ⚠ Audit A12-6: or was only swiped away in the seconds after an update, and Neodragon was gone until
-                // the next one. A phone that passed before is asked once more; a second death is the "no".
-                if (passedBefore(prefs, versionCode) && !prefs.getBoolean(RETRIED + versionCode, false)) {
+                // ⚠ Audit A12-6: or was only closed in those seconds (an Exit at the end of the first model's download), and
+                // Neodragon was gone until the next update. So every phone is asked once more; a second death is the "no".
+                if (!prefs.getBoolean(RETRIED + versionCode, false)) {
                     prefs.edit().putBoolean(RETRIED + versionCode, true).commit()
                     null
                 } else {
