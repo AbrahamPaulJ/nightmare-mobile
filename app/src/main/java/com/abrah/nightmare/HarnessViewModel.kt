@@ -10877,6 +10877,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }.onFailure { toast(text(R.string.share_failed, it.message.toString())) }
     }
 
+    /** ⭐ The Info text of what a node shows ([detailsOfNode]), a clip's too, as Results' shares send it ([shareTextFor]). */
+    internal fun nodeShareText(imageId: String): String? {
+        if (!Prefs.shareText) return null
+        val node = canvas.rendered.entries.firstOrNull { it.value == imageId }?.key
+            ?: canvas.previews.entries.firstOrNull { it.value.first == imageId }?.key
+        return node?.let { com.abrah.nightmare.ui.infoText(detailsOfNode(it, leaving = true)) }?.takeIf { it.isNotBlank() }
+            ?: canvasPngInfo(imageId, always = true)?.parameters
+    }
+
     /**
      * ⭐ Share a picture a NODE produced — the decode, an upscale, any output.
      *
@@ -10891,16 +10900,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠⚠ The bitmap, for the reason [saveImage] gives.
         val bmp = if (clip == null) ops.images.get(imageId) else null
         val info = if (bmp != null) canvasPngInfo(imageId) else null
-        // ⭐ The node's Info text ([detailsOfNode]), as Results' shares send ([shareTextFor]).
-        val text = if (bmp == null || !Prefs.shareText) null else {
-            val node = canvas.rendered.entries.firstOrNull { it.value == imageId }?.key
-                ?: canvas.previews.entries.firstOrNull { it.value.first == imageId }?.key
-            node?.let { com.abrah.nightmare.ui.infoText(detailsOfNode(it, leaving = true)) }?.takeIf { it.isNotBlank() }
-                ?: canvasPngInfo(imageId, always = true)?.parameters
-        }
+        val text = if (clip == null && bmp == null) null else nodeShareText(imageId)
         shareOffMain {
             when {
-                clip != null -> Share.video(getApplication(), clip, name)
+                clip != null -> Share.video(getApplication(), clip, name, text)
                 bmp == null -> return@shareOffMain text(R.string.run_picture_not_in_memory)
                 else -> Share.image(
                     getApplication(),
