@@ -2546,8 +2546,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 CustomModels.ImportKind.Music -> importMusic(uri, shown ?: "$n.gguf")
                 is CustomModels.ImportKind.Checkpoint ->
                     if (kind.family != null) importDitModel(uri, n, kind.family) else familyAsk = uri to n
-                CustomModels.ImportKind.Upscaler -> importUpscaler(uri)
-                is CustomModels.ImportKind.GgmlUpscaler -> importUpscaler(uri, kind.ext)
+                CustomModels.ImportKind.Upscaler -> importUpscaler(uri, shown.orEmpty())
+                is CustomModels.ImportKind.GgmlUpscaler -> importUpscaler(uri, shown.orEmpty(), kind.ext)
                 CustomModels.ImportKind.OtherUpscaler -> modelError = text(R.string.import_other_upscaler)
                 CustomModels.ImportKind.Lora -> modelError = text(R.string.import_is_lora)
                 CustomModels.ImportKind.Embedding -> modelError = text(R.string.import_is_embedding)
@@ -7445,10 +7445,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * for a checkpoint — a picked file rarely has a name a user would choose
      * to type twice.
      */
-    fun importUpscaler(uri: android.net.Uri, ext: String = "bin") {
+    /** [display]: the picked file's name, asked by [importAny] off the main thread (a cloud drive takes seconds). */
+    fun importUpscaler(uri: android.net.Uri, display: String, ext: String = "bin") {
+        if (installing != null) return
         val ctx = getApplication<Application>()
+        // ⭐ The banner, its Cancel and the message at the end, as every import has: it showed nothing until the new row.
+        val shown = display.ifBlank { "upscaler.$ext" }
+        importLatch = shown
+        installing = shown
+        cancelInstall = false
+        modelError = null
+        installProgress = ModelInstaller.Progress("importing", 0, 0)
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val shown = uriDisplayName(uri).orEmpty()
             val result = runCatching {
                 // ⚠ Validated by extension, same reasoning and the same fix
                 // as [importEmbedding] — there is no upstream reference for a
@@ -7456,7 +7464,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // SAME rule for the same reason: a picked file with the wrong
                 // extension should be refused, not silently accepted under a
                 // name that implies it is something it is not.
-                val displayName = shown
+                val displayName = display
                 require(displayName.endsWith(".$ext", ignoreCase = true)) {
                     "only .bin, .pth and .safetensors files are supported"
                 }
@@ -7466,19 +7474,24 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // ⭐ An ESRGAN runs on the DiT engine (backend 054): a phone with no DiT model has none yet (23 MB).
                 // ⚠ Fetched after the import's own checks and before its copy ([UpscalerCatalog.importWithEngine]).
-                UpscalerCatalog.importWithEngine(ctx, name, ext) {
+                UpscalerCatalog.importWithEngine(ctx, name, ext, { p -> viewModelScope.launch { tickProgress(p) } }, { cancelInstall }) {
                     ctx.contentResolver.openInputStream(uri)
                         ?: throw java.io.IOException("could not read that file")
                 }
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
+                installing = null
+                installProgress = null
                 result.fold(
                     onSuccess = { spec ->
                         say("imported upscaler ${spec.label}")
+                        downloadSucceeded(spec.label)
                         refreshUpscalers()
                     },
                     onFailure = {
+                        if (it is ModelInstaller.Cancelled) return@fold downloadCancelled()
                         modelError = whyFailed(it, "could not import that upscaler. ${CustomModels.storageSaid(ctx, shown, it).message}")
+                        downloadFailed(shown, modelError!!)
                     },
                 )
             }

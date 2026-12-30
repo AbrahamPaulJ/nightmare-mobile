@@ -384,10 +384,14 @@ object UpscalerCatalog {
      * import" of an upscaler that was imported, listed only at the next refresh. ⚠ ...and after the checks: a name the
      * import refuses is answered at once, not after 23 MB. ⚠ Blocking, network.
      */
-    fun importWithEngine(context: Context, name: String, ext: String, open: () -> InputStream): UpscalerSpec {
+    fun importWithEngine(
+        context: Context, name: String, ext: String,
+        onProgress: (ModelInstaller.Progress) -> Unit = {}, isCancelled: () -> Boolean = { false }, open: () -> InputStream,
+    ): UpscalerSpec {
         checkImport(context, name, ext)
-        if ("upscaler.$ext" != FILE_NAME && !DitEngine.isInstalled(context)) DitEngine.install(context, onProgress = {})
-        return importCustom(context, name, ext, open)
+        if ("upscaler.$ext" != FILE_NAME && !DitEngine.isInstalled(context)) DitEngine.install(context, onProgress, isCancelled)
+        onProgress(ModelInstaller.Progress("importing", 0, 0))
+        return importCustom(context, name, ext, isCancelled, open)
     }
 
     /**
@@ -400,6 +404,7 @@ object UpscalerCatalog {
         name: String,
         /** ⭐ "bin" (QNN), or "pth" / "safetensors" for an ESRGAN the DiT engine runs. */
         ext: String = "bin",
+        isCancelled: () -> Boolean = { false },
         open: () -> InputStream,
     ): UpscalerSpec {
         val fileName = "upscaler.$ext"
@@ -413,7 +418,17 @@ object UpscalerCatalog {
         val dest = File(dir, fileName)
         val tmp = File(dir, "$fileName.part")
         try {
-            open().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            open().use { input ->
+                tmp.outputStream().use { out ->
+                    val buf = ByteArray(1 shl 20)
+                    while (true) {
+                        if (isCancelled()) throw ModelInstaller.Cancelled()
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                    }
+                }
+            }
             if (tmp.length() == 0L) throw IOException("that file was empty")
             if (dest.exists()) dest.delete()
             if (!tmp.renameTo(dest)) throw IOException("could not finish writing ${dest.name}")
