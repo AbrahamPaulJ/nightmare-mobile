@@ -3583,9 +3583,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
          * @param substitute true when [offer] is not [wanted] — an imported
          *   checkpoint has no download, so accepting also points the flow at [offer].
          */
-        data class Checkpoint(val wanted: String, val offer: ModelSpec, val substitute: Boolean) : MissingModel {
+        data class Checkpoint(
+            val wanted: String,
+            val offer: ModelSpec,
+            val substitute: Boolean,
+            /** ⭐ [offer] was on the phone when this was asked: "Use it for this flow?", and nothing to download ([useModelHere]). */
+            val here: Boolean = false,
+        ) : MissingModel {
             override val label get() = offer.label
-            override val installId get() = offer.id
+            // ⚠ Never the id of a download when nothing is asked to be one.
+            override val installId get() = if (here) "\u0000here" else offer.id
+            /** What the person calls the missing one: a listed model's name, an import's own. */
+            val wantedLabel: String get() = ModelCatalog.byId(wanted)?.label ?: wanted
         }
 
         data object Segment : MissingModel {
@@ -3847,8 +3856,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             null -> false
             // ⭐ Audit V1-3: a video model's row is in [wanRows], and a hidden model has no row at all: the popup went
             // back to Download (0 MB) when either had landed. No row: the disk answers.
-            is MissingModel.Checkpoint -> (modelRows + wanRows).firstOrNull { it.spec.id == m.offer.id }?.installed
-                ?: m.offer.installed(getApplication())
+            // ⚠ [MissingModel.Checkpoint.here] was never a download: it said "X is ready", and its Run asked the same again.
+            is MissingModel.Checkpoint -> !m.here && ((modelRows + wanRows).firstOrNull { it.spec.id == m.offer.id }?.installed
+                ?: m.offer.installed(getApplication()))
             MissingModel.Segment -> segmenterRow?.installed == true
             MissingModel.Parse -> parserRow?.installed == true
             is MissingModel.Upscale -> upscalerRows.any { it.spec.id == m.spec.id && it.installed }
@@ -3987,6 +3997,58 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private var posesFitting = false
     private var posesTried: Graph? = null
 
+    /** Whether [spec] itself can be fetched here: a build for this chip, or an import's repair. */
+    private fun hasOwnDownload(spec: ModelSpec?, caps: DeviceProbe.Caps): Boolean = when {
+        spec == null -> false
+        spec.isCustom -> CustomModels.repairBytes(getApplication(), spec) != null
+        else -> spec.buildFor(caps) != null
+    }
+
+    /**
+     * ⭐ The model on the phone a flow's [t] can run on in place of one that is not here, or null: the selected one, then [first], then
+     * the list's order. MOSS at 50 steps comes last: nobody waits minutes for a model they did not pick.
+     */
+    private fun modelHereFor(t: SdSampler, first: ModelSpec?): ModelSpec? {
+        val ctx = getApplication<Application>()
+        val caps = DeviceProbe.caps()
+        return ModelCatalog.all
+            .filter { it.family == t.family && !it.matte && SdSampler.takes(t.inpaint, it, caps) }
+            .filter { (it.isCustom || it.buildFor(caps) != null) && !it.int8Blocked(caps) && !it.coresTooOld && it.installed(ctx) }
+            .minByOrNull { if (it.id == SelectedModel.id) 0 else if (it.id == first?.id) 1 else if (it.id != com.abrah.nightmare.MossModes.FULL) 2 else 3 }
+    }
+
+    /**
+     * ⭐ Yes to "Use X for this flow?" ([MissingModel.Checkpoint.here]): every sampler naming the missing model gets it, and the flow runs.
+     * ⚠ The flow's own settings stay, but for what X cannot do (its sizes, its samplers) and for the steps and CFG that were the missing
+     * model's own: a flow of MOSS at 8 steps would ask 8 of a model made for 4.
+     */
+    fun useModelHere() {
+        val m = (missingModel as? MissingModel.Checkpoint)?.takeIf { it.here } ?: return
+        val was = ModelCatalog.byId(m.wanted)
+        editCanvas { s ->
+            s.workflow.graph.nodes.fold(s) { acc, n ->
+                val t = nodeTypes[n.type] as? SdSampler ?: return@fold acc
+                val p = com.abrah.nightmare.applyDefaults(t.widgets, n)
+                if (p["model"].orEmpty() != m.wanted || t.family != m.offer.family) return@fold acc
+                if (!SdSampler.takes(t.inpaint, m.offer, DeviceProbe.caps())) return@fold acc
+                val now = linkedMapOf("model" to m.offer.id)
+                val w = p["width"]?.toIntOrNull()
+                val h = p["height"]?.toIntOrNull()
+                if (w != null && h != null) ModelCatalog.keptSize(m.offer, w, h).let {
+                    if (it.width != w || it.height != h) { now["width"] = it.width.toString(); now["height"] = it.height.toString() }
+                }
+                if (p["scheduler"] !in ModelCatalog.schedulersFor(m.offer.family)) now["scheduler"] = m.offer.scheduler
+                if (was != null && p["steps"] == was.steps.toString() && p["cfg"]?.toDoubleOrNull() == was.cfg) {
+                    now["steps"] = m.offer.steps.toString()
+                    now["cfg"] = m.offer.cfg.toString()
+                }
+                acc.setParams(n.id, now)
+            }
+        }
+        missingModel = null
+        runCanvasOrBatch()
+    }
+
     /** The checks behind [modelsPresentOrAsk]: sets [missingModel] for the first model not here. */
     private fun firstMissingOrAsk(): Boolean {
         val ctx = getApplication<Application>()
@@ -4055,11 +4117,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ Not the Fast file, and not a model that is no longer offered: the 4-step one ([ModelCatalog.toDownload]). ⚠ A flow of the Fast
             // file follows it by itself on the next Run (above); one of another model is changed, and the popup says so.
             val instead = spec?.takeIf { !it.isCustom && !it.partial(ctx) }?.let { ModelCatalog.toDownload(it) }?.takeIf { it !== spec && it.buildFor(caps) != null }
+            // ⭐ A model with no download of its own (an import made on another phone or deleted here, one no longer offered, one with no
+            // build for this chip): another of its family that is on the phone comes before any download.
+            if (if (instead != null) spec.fasterOf == null else !hasOwnDownload(spec, caps)) {
+                modelHereFor(t, instead)?.let {
+                    missingModel = MissingModel.Checkpoint(id, it, substitute = true, here = true)
+                    return false
+                }
+            }
             if (instead != null) {
                 missingModel = MissingModel.Checkpoint(id, instead, substitute = spec.fasterOf == null)
                 return false
             }
-            val offer = spec?.takeIf { if (it.isCustom) CustomModels.repairBytes(ctx, it) != null else it.buildFor(caps) != null }
+            val offer = spec?.takeIf { hasOwnDownload(it, caps) }
                 ?: ModelCatalog.all.firstOrNull { it.family == t.family && !it.isCustom && it.buildFor(caps) != null }
             // ⚠ Nothing of its family runs here and it is not on the phone: it went on, and the launch failed with "no model at …"
             // and a developer's advice (2026-12-26).

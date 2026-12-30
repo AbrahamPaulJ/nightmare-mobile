@@ -74,6 +74,103 @@ class MissingPopupTest {
         }
     }
 
+    /** Every file of [spec] in its own folder, at its full size. */
+    private fun put(spec: ModelSpec) {
+        val d = spec.ownDir(app).apply { mkdirs() }
+        val files = spec.buildFor(DeviceProbe.caps())!!.files
+        for (f in files) sparseFile(java.io.File(d, f.name), f.bytes)
+        for (name in spec.requiredFiles) java.io.File(d, name).let { if (!it.exists()) it.writeText("") }
+        assertTrue("${spec.id} is on the phone, missing: ${spec.missing(app)}", spec.installed(app))
+    }
+
+    /** Text to image naming [model], as a friend's file or a deleted import leaves it. */
+    private fun flowOf(model: String, on: ModelSpec, vararg more: Pair<String, String>) {
+        val type = SdSampler.typeFor(on.family, false)
+        val w = com.abrah.nightmare.canvas.defaultWorkflow()
+        vm.missingModel = null
+        vm.openWorkflow(w.copy(graph = Graph(w.graph.nodes.map { n ->
+            if (NODE_TYPES[n.type] is SdSampler) n.copy(type = type, params = n.params + ("model" to model) + more.toMap()) else n
+        })))
+    }
+
+    private fun sampler() = vm.canvas.workflow.graph.nodes.first { NODE_TYPES[it.type] is SdSampler }
+
+    private fun settle(until: () -> Boolean) {
+        val end = System.currentTimeMillis() + 20_000
+        while (!until() && System.currentTimeMillis() < end) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(5)
+        }
+    }
+
+    private fun ask(): HarnessViewModel.MissingModel.Checkpoint {
+        vm.runCanvas()
+        settle { vm.missingModel != null || !vm.busy }
+        return vm.missingModel as? HarnessViewModel.MissingModel.Checkpoint ?: error("nothing asked: ${vm.runError}")
+    }
+
+    private fun withPhone(block: () -> Unit) {
+        val selected = SelectedModel.id
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(79, 8, measured = true, soc = "SM8750"))
+        try { block() } finally {
+            vm.viewModelScope.cancel()
+            SelectedModel.set(app, selected)
+            BackendProcess.modelsDir(app).deleteRecursively()
+            ModelCatalog.root(app).deleteRecursively()
+            DeviceProbe.measuredForTest(null)
+        }
+    }
+
+    /**
+     * ⭐ A flow with a friend's import, or with an own one deleted since: the window said "X is ready. Run the flow now?" of a model that
+     * was here all along, and its Run asked the same again, for ever. It asks to use X now, and yes puts X on the node.
+     */
+    @Test
+    fun aFlowWithAnImportThatIsNotHereRunsOnAModelThatIs() = withPhone {
+        val here = ModelCatalog.byId(V1_MODEL)!!
+        put(here)
+        flowOf("friends_mix", here, "steps" to "13")
+        val m = ask()
+        assertEquals("friends_mix" to V1_MODEL, m.wantedLabel to m.offer.id)
+        assertTrue("asked to use it", m.here)
+        assertFalse("not said to have just been downloaded", vm.missingInstalled)
+        vm.useModelHere()
+        assertEquals(V1_MODEL, sampler().params["model"])
+        assertEquals("the flow keeps its settings", "13", sampler().params["steps"])
+        settle { !vm.busy }
+        assertEquals("not asked a second time", null, vm.missingModel)
+    }
+
+    /** ⭐ …the one that is here, not a download of the family's first. ⚠ With none here it is the download, as before. */
+    @Test
+    fun anyModelOfTheFamilyThatIsHereComesBeforeADownload() = withPhone {
+        val family = ModelCatalog.builtIn.filter { it.family == Family.SD15 && it.buildFor(DeviceProbe.caps()) != null }
+        val last = family.last()
+        assertTrue("a control: another one is listed first", family.first().id != last.id)
+        flowOf("friends_mix", last)
+        ask().let { assertFalse("nothing here: a download", it.here); assertTrue(it.substitute) }
+        put(last)
+        flowOf("friends_mix", last)
+        ask().let { assertTrue(it.here); assertEquals(last.id, it.offer.id) }
+        // ⚠ A listed model that can be downloaded is still what its flow is offered.
+        flowOf(family.first().id, last)
+        ask().let { assertFalse(it.here); assertEquals(family.first().id, it.offer.id) }
+    }
+
+    /** ⭐ MOSS at 8 steps is no longer offered: with the 4-step model here its flow went round the same circle. Its 8 steps go with it. */
+    @Test
+    fun aFlowOfTheRetiredMossRunsOnTheFourStepOneThatIsHere() = withPhone {
+        val four = ModelCatalog.byId(MossModes.FOUR)!!
+        val old = ModelCatalog.byId(MossModes.TURBO)!!
+        put(four)
+        flowOf(old.id, four, "steps" to old.steps.toString(), "cfg" to old.cfg.toString())
+        val m = ask()
+        assertTrue(m.here)
+        assertEquals(old.label to four.id, m.wantedLabel to m.offer.id)
+        vm.useModelHere()
+        assertEquals(four.id, sampler().params["model"])
+        assertEquals(four.steps.toString(), sampler().params["steps"])
+    }
+
     /** ⭐ Audit V1-6: the face editor opens when its model lands with the popup hidden, and never on another popup. */
     @Test
     fun theFaceEditorOpensWhenItsModelLandsAndNotOnALaterPopup() {

@@ -96,7 +96,10 @@ class VmCanvasHost(
             // the run before was handed over as this one's. ⚠ The run's own word first: a popup still open from the run
             // before is the same object for the segmenter, the parser and the engine.
             return main { vm.runAskedFor ?: vm.missingModel?.takeIf { it !== asked } }
-                ?.let { "${it.label} is not installed. The app is asking the person to download it" }
+                ?.let {
+                    if (it is HarnessViewModel.MissingModel.Checkpoint && it.here) "${it.wantedLabel} is not on this phone. The app is asking the person whether to use ${it.label} for this flow"
+                    else "${it.label} is not installed. The app is asking the person to download it"
+                }
         } finally {
             vm.agentRunning = false
         }

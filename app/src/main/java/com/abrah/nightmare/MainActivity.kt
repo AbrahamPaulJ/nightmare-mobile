@@ -1423,6 +1423,8 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
     val bytes = vm.missingBytes(m)
     // ⭐ As the model's own card counts it ([com.abrah.nightmare.ui.gb2]).
     val inGb = m is HarnessViewModel.MissingModel.Checkpoint
+    // ⭐ A model on the phone can stand in for the flow's: asked as that, with no download in it.
+    val here = (m as? HarnessViewModel.MissingModel.Checkpoint)?.takeIf { it.here }
     val size = if (inGb) com.abrah.nightmare.ui.gb2(bytes) else com.abrah.nightmare.ui.addonSize(bytes)
     val progress = vm.missingProgress
     val done = vm.missingInstalled
@@ -1457,6 +1459,7 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                     when {
                         done && (knob != null || m is HarnessViewModel.MissingModel.Translate || m is HarnessViewModel.MissingModel.Describe) -> stringResource(R.string.model_downloaded)
                         done -> stringResource(R.string.model_downloaded_run)
+                        here != null -> stringResource(R.string.model_use_here_body, here.wantedLabel, displayLabel)
                         m is HarnessViewModel.MissingModel.Checkpoint && m.substitute && m.wanted.isNotBlank() ->
                             stringResource(R.string.model_substitute_body, m.wanted, displayLabel, size)
                         // ⭐ The language pair by its NAME, not the enum's code,
@@ -1488,7 +1491,7 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                         stringResource(R.string.model_download_progress, done1, total1, phaseText(androidx.compose.ui.platform.LocalContext.current, progress.phase)),
                         style = MaterialTheme.typography.bodySmall,
                     )
-                } else if (!done) {
+                } else if (!done && here == null) {
                     Text(stringResource(R.string.model_use_wifi), style = MaterialTheme.typography.bodySmall)
                 }
                 vm.modelError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -1520,6 +1523,7 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                         Text(stringResource(R.string.model_not_now))
                     }
                 }
+                here != null -> com.abrah.nightmare.ui.StudioButton(onClick = { vm.useModelHere() }) { Text(stringResource(R.string.use)) }
                 else -> com.abrah.nightmare.ui.StudioButton(onClick = { vm.downloadMissingModel() }) {
                     Text(androidx.compose.ui.res.stringResource(if (repair.isNotEmpty()) R.string.repair else R.string.download))
                 }
