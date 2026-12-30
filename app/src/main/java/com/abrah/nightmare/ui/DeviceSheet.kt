@@ -41,16 +41,19 @@ fun DeviceSheet(caps: DeviceProbe.Caps, onDismiss: () -> Unit) {
             // ⚠ Scrolls: an AlertDialog does not scroll its own text slot (as [BatchSheet]).
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(androidx.compose.ui.unit.Dp(2f))) {
                 Field(stringResource(R.string.device_chip), caps.soc.ifBlank { stringResource(R.string.device_unknown) })
-                Field(stringResource(R.string.device_htp_arch), stringResource(R.string.device_arch_value, caps.arch))
-                Field(stringResource(R.string.device_vtcm), stringResource(R.string.device_mb, caps.vtcmMb))
-                Field(
-                    stringResource(R.string.device_source),
-                    // ⚠⚠ `--device_info` reads arch and VTCM from the hardware
-                    // and needs no model, no context and no server — so the
-                    // answer is available before a gigabyte is committed to.
-                    if (caps.measured) stringResource(R.string.device_measured)
-                    else stringResource(R.string.device_assumed),
-                )
+                // ⚠ No Hexagon, nothing to measure: the three rows showed the floor's v68 and 2 MB above the line that says there is none.
+                if (caps.qualcomm) {
+                    Field(stringResource(R.string.device_htp_arch), stringResource(R.string.device_arch_value, caps.arch))
+                    Field(stringResource(R.string.device_vtcm), stringResource(R.string.device_mb, caps.vtcmMb))
+                    Field(
+                        stringResource(R.string.device_source),
+                        // ⚠⚠ `--device_info` reads arch and VTCM from the hardware
+                        // and needs no model, no context and no server — so the
+                        // answer is available before a gigabyte is committed to.
+                        if (caps.measured) stringResource(R.string.device_measured)
+                        else stringResource(R.string.device_assumed),
+                    )
+                }
                 Spacer()
 
                 // ⚠ The one that actually strands a user: without a Skel for

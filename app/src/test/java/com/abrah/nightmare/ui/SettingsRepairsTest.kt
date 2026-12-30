@@ -14,9 +14,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.Prefs
 import com.abrah.nightmare.R
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -101,6 +103,52 @@ class SettingsRepairsTest {
         filter = false
         rule.waitForIdle()
         rule.onNodeWithText(note).assertDoesNotExist()
+    }
+
+    /** ⭐ Most embeddings are some KB, and each read "installed · 0 MB". */
+    @Test
+    fun aSmallEmbeddingShowsItsSize() {
+        show { SettingsScreen(theme = Prefs.Theme.DARK, onTheme = {}, initialPage = 2, embeddings = listOf(EmbeddingRow("easy.safetensors", 24L shl 10)), onImportEmbedding = {}) }
+        rule.onNodeWithText(app.getString(R.string.installed_kb, 24L)).assertExists()
+    }
+
+    /** ⭐ A phone without a Hexagon was shown the floor's arch and VTCM as if they were its own. */
+    @Test
+    fun aPhoneThatIsNoSnapdragonShowsNoHexagonRows() {
+        val rows = listOf(R.string.device_htp_arch, R.string.device_vtcm, R.string.device_source).map { app.getString(it) }
+        val pixel = com.abrah.nightmare.DeviceProbe.Caps(arch = 68, vtcmMb = 2, measured = false, soc = "Tensor G3", qualcomm = false)
+        var caps by androidx.compose.runtime.mutableStateOf(pixel)
+        assertEquals("the control: not a Snapdragon", false, pixel.qualcomm)
+        show { DeviceSheet(caps, onDismiss = {}) }
+        for (r in rows) rule.onNodeWithText(r).assertDoesNotExist()
+        caps = com.abrah.nightmare.DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750")
+        rule.waitForIdle()
+        for (r in rows) rule.onNodeWithText(r).assertExists()
+    }
+
+    /** ⭐ The side menu's Model card spoke English in every language. */
+    @Test
+    @Config(qualifiers = "ru")
+    fun theModelCardSpeaksTheAppsLanguage() {
+        fun card(graphs: Int) = com.abrah.nightmare.shellLoadOf(
+            com.abrah.nightmare.HarnessViewModel.CanvasLoad(1L, 2L, null, 0L, npuGraphs = graphs, graphNeedsCheckpoint = false), "x", app.resources,
+        ).model
+        assertEquals("чекпойнт не нужен", card(0))
+        assertEquals("2 графа", card(2).substringAfter(" · "))
+        assertEquals("5 графов", card(5).substringAfter(" · "))
+    }
+
+    /** ⭐ An emptied CivitAI key said "Key saved". */
+    @Test
+    fun anEmptiedKeyIsSaidToBeRemoved() {
+        val vm = com.abrah.nightmare.HarnessViewModel(app)
+        try {
+            for ((key, said) in listOf("abc" to R.string.lb_key_saved, "" to R.string.lb_key_removed)) {
+                org.robolectric.shadows.ShadowToast.reset()
+                vm.chooseCivitaiKey(key)
+                assertEquals(app.getString(said), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+            }
+        } finally { vm.viewModelScope.cancel() }
     }
 
     @Test

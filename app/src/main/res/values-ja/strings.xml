@@ -122,6 +122,7 @@
 <string name="shape_is_free">このモデルは1つのサイズで描画し、形状に合わせて切り取ります。再読み込みは不要です。</string>
 <string name="unsupported">未対応</string>
 <string name="installed_mb">インストール済み · %1$d MB</string>
+<string name="installed_kb">インストール済み · %1$d KB</string>
 <string name="in_use_mb">使用中 · %1$d MB</string>
 <string name="incomplete_missing">不完全 · %1$s が不足</string>
 <string name="repair">修復</string>
@@ -451,6 +452,7 @@
 <string name="lb_key_link_checkpoints">一部のチェックポイントには CivitAI キーが必要です：設定で追加</string>
 <string name="lb_key_label">CivitAI API キー</string>
 <string name="lb_key_saved">キーを保存しました</string>
+<string name="lb_key_removed">キーを削除しました</string>
 <string name="lb_civitai_title">CivitAI</string>
 <string name="lb_civitai_note">ノードの LoRA リストでのオンライン検索用です。キーはこのスマートフォンに保存され、CivitAI にのみ送信されます。</string>
 <string name="lb_mature">成人向けコンテンツを表示</string>
@@ -1918,6 +1920,10 @@
 <string name="layout_words">正確な文字列</string>
 <string name="layout_words_needed">テキストボックスには文字列が必要です</string>
 <string name="shell_ram_chip">RAM 空き %1$s / %2$s GB · CPU %3$s° GPU %4$s° NPU %5$s° バッテリー %6$s°</string>
+<string name="shell_no_checkpoint">チェックポイント不要</string>
+<plurals name="shell_graphs">
+    <item quantity="other">%1$d グラフ</item>
+</plurals>
 <string name="chip_temps">チップの温度を表示</string>
 <string name="chip_temps_hint">RAM の行には、バッテリーの代わりに CPU、GPU、NPU（それぞれ最も熱いセンサー）が表示されます。発熱の警告は引き続きバッテリーに従います。</string>
 <string name="dit_area_too_big">%1$dx%2$d は、このモデルが端末でレンダリングできる大きさを超えています。形は自由ですが、合計 %3$dx%4$d ピクセル以内にしてください：3840x2160（4K）なら収まります。</string>
@@ -1928,6 +1934,8 @@
     <string name="filter_switch">ヌードをフィルター</string>
     <string name="filter_switch_hint">すべての画像と動画を端末上で確認します。フィルターに引っかかった結果は、説明付きで実行を止めます。</string>
     <string name="filter_about">コンテンツフィルター用に、各結果のヌード度を端末上で判定します（OpenNSFW2、MIT、Yahoo の open_nsfw に基づく）。</string>
+    <string name="filter_hid">コンテンツフィルターがこの結果を非表示にしました（スコア %1$.2f）</string>
+    <string name="filter_could_not_check">コンテンツフィルターがこの結果を確認できなかったため、表示しません</string>
     <string name="models_delete_filter_body">%1$d MB を解放します。戻すには %2$d MB のダウンロードが必要です。コンテンツフィルターがオンの間は、次の実行で再び求められます。</string>
     <string name="dup_title">空き容量を増やす</string>
     <string name="dup_body">同じファイル（テキストエンコーダ、VAE、トークナイザー）を使うモデルは、インポートしたものも含め、それぞれコピーを持っていることがあります。1 つを残し、ほかのモデルはそれを読みます。削除の前に、ファイルごとに空く容量を表示します。</string>

@@ -108,6 +108,7 @@
     <string name="shape_is_free">此模型仅渲染单一尺寸并裁剪成比例，无需重新加载。</string>
     <string name="unsupported">不支持</string>
     <string name="installed_mb">已安装 · %1$d MB</string>
+    <string name="installed_kb">已安装 · %1$d KB</string>
     <string name="in_use_mb">使用中 · %1$d MB</string>
     <string name="incomplete_missing">不完整 · 缺少 %1$s</string>
     <string name="repair">修复</string>
@@ -436,6 +437,7 @@
     <string name="lb_key_link_checkpoints">部分模型需要 CivitAI 密钥：在设置中添加</string>
     <string name="lb_key_label">CivitAI API 密钥</string>
     <string name="lb_key_saved">密钥已保存</string>
+    <string name="lb_key_removed">密钥已移除</string>
     <string name="lb_civitai_title">CivitAI</string>
     <string name="lb_civitai_note">用于节点 LoRA 列表中的“在线搜索”。密钥仅保存在本机，只发送给 CivitAI。</string>
     <string name="lb_mature">显示成人内容</string>
@@ -1904,6 +1906,10 @@
     <string name="layout_words">准确文字</string>
     <string name="layout_words_needed">文字框需要填写文字</string>
     <string name="shell_ram_chip">内存 %1$s / %2$s GB 可用 · CPU %3$s° GPU %4$s° NPU %5$s° 电池 %6$s°</string>
+    <string name="shell_no_checkpoint">无需检查点</string>
+    <plurals name="shell_graphs">
+        <item quantity="other">%1$d个图</item>
+    </plurals>
     <string name="chip_temps">显示芯片温度</string>
     <string name="chip_temps_hint">内存一行显示 CPU、GPU 和 NPU 的温度（各取最热的传感器），而不是电池温度。过热提醒仍按电池温度。</string>
     <string name="dit_area_too_big">%1$dx%2$d 超出了此模型在手机上能生成的大小。总像素请不超过 %3$dx%4$d，任意比例均可：3840x2160（4K）可以。</string>
@@ -1914,6 +1920,8 @@
     <string name="filter_switch">过滤裸露内容</string>
     <string name="filter_switch_hint">每张图片和每段视频都在手机上检查。被过滤器标记的结果会停止本次运行并给出说明。</string>
     <string name="filter_about">在手机上为每个结果评估裸露程度，供内容过滤使用（OpenNSFW2，MIT，基于 Yahoo 的 open_nsfw）。</string>
+    <string name="filter_hid">内容过滤隐藏了这个结果（得分 %1$.2f）</string>
+    <string name="filter_could_not_check">内容过滤无法检查这个结果，因此不显示</string>
     <string name="models_delete_filter_body">释放 %1$d MB。重新获取需要下载 %2$d MB。内容过滤开启时，下次运行会再次请求它。</string>
     <string name="dup_title">释放空间</string>
     <string name="dup_body">使用同一文件（文本编码器、VAE、分词器）的模型可能各自保存一份，导入的模型也一样。只保留一份，其他模型读取它。删除前会列出每个文件可释放的空间。</string>

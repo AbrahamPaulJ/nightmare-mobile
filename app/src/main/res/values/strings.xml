@@ -128,6 +128,7 @@
     <string name="shape_is_free">This model renders one size and crops to shape. No reload.</string>
     <string name="unsupported">Unsupported</string>
     <string name="installed_mb">installed · %1$d MB</string>
+    <string name="installed_kb">installed · %1$d KB</string>
     <string name="in_use_mb">in use · %1$d MB</string>
     <string name="incomplete_missing">incomplete · missing %1$s</string>
     <string name="repair">Repair</string>
@@ -459,6 +460,7 @@
     <string name="lb_key_link_checkpoints">Some checkpoints need a CivitAI key: add it in Settings</string>
     <string name="lb_key_label">CivitAI API key</string>
     <string name="lb_key_saved">Key saved</string>
+    <string name="lb_key_removed">Key removed</string>
     <string name="lb_civitai_title">CivitAI</string>
     <string name="lb_civitai_note">For Search online in a node\'s LoRA list. The key is kept on this phone and sent only to CivitAI.</string>
     <string name="lb_mature">Show mature content</string>
@@ -1941,6 +1943,11 @@
     <string name="layout_words">The exact words</string>
     <string name="layout_words_needed">A text box needs its words</string>
     <string name="shell_ram_chip">RAM %1$s / %2$s GB free · CPU %3$s° GPU %4$s° NPU %5$s° Battery %6$s°</string>
+    <string name="shell_no_checkpoint">no checkpoint needed</string>
+    <plurals name="shell_graphs">
+        <item quantity="one">%1$d graph</item>
+        <item quantity="other">%1$d graphs</item>
+    </plurals>
     <string name="chip_temps">Show the chip\'s temperatures</string>
     <string name="chip_temps_hint">The RAM line shows the CPU, GPU and NPU (the hottest sensor of each) instead of the battery. The heat warnings still follow the battery.</string>
     <string name="dit_area_too_big">%1$dx%2$d is more than this model can render on a phone. Keep it to %3$dx%4$d pixels or fewer, in any shape: 3840x2160 (4K) fits.</string>
@@ -1951,6 +1958,8 @@
     <string name="filter_switch">Filter nudity</string>
     <string name="filter_switch_hint">Every picture and video is checked on the phone. One the filter flags stops the Run with a note instead.</string>
     <string name="filter_about">Scores each result for nudity on the phone, for the content filter (OpenNSFW2, MIT, after open_nsfw by Yahoo).</string>
+    <string name="filter_hid">the content filter hid this result (score %1$.2f)</string>
+    <string name="filter_could_not_check">the content filter could not check this result, so it is not shown</string>
     <string name="models_delete_filter_body">Frees %1$d MB. Getting it back is a %2$d MB download. While the content filter is on, the next Run asks for it again.</string>
     <string name="dup_title">Free space</string>
     <string name="dup_body">Models that use the same file (a text encoder, a VAE, a tokenizer) may each hold a copy, imported ones too. One copy is kept and the others read it. Each file and what it saves is shown before anything is deleted.</string>

@@ -7138,7 +7138,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun chooseCivitaiKey(value: String) {
         Prefs.setCivitaiKey(getApplication(), value)
         civitaiKey = Prefs.civitaiKey
-        toast(getApplication<Application>().getString(R.string.lb_key_saved))
+        toast(getApplication<Application>().getString(if (civitaiKey.isBlank()) R.string.lb_key_removed else R.string.lb_key_saved))
         // ⚠ A refusal that the new key may answer is stale now.
         if (loraFetchError?.second is LoraSources.Failure) loraFetchError = null
     }
@@ -11799,7 +11799,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     val loaded = results.flow(id) ?: return@mapNotNull null
                     val json = loaded.workflow.toSharedJson(nodeTypes, loaded.view)
                     (resultFlowName(id) + ".json") to { f: java.io.File -> f.writeText(json) }
-                }, "application/json", "Share flows")
+                }, "application/json", ctx.resources.getQuantityString(R.plurals.results_share_workflows, list.size, list.size))
             } else {
                 val entries = list.mapNotNull { id ->
                     keptClip(id)?.let { clip ->
@@ -11825,7 +11825,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⭐ The pictures' Info as the message ([shareTextFor]); several are told apart by a blank line.
                 val text = list.mapNotNull { shareTextFor(it) }
                     .joinToString("\n\n").ifBlank { null }
-                com.abrah.nightmare.Share.many(ctx, entries, mime, "Share", text)
+                com.abrah.nightmare.Share.many(ctx, entries, mime, ctx.getString(R.string.err_share), text)
             }
             null
         }

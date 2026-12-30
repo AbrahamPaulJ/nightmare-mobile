@@ -108,6 +108,7 @@
     <string name="shape_is_free">Эта модель рендерит один размер и обрезает его под выбранную форму. Без перезагрузки.</string>
     <string name="unsupported">Не поддерживается</string>
     <string name="installed_mb">установлено · %1$d МБ</string>
+    <string name="installed_kb">установлено · %1$d КБ</string>
     <string name="in_use_mb">используется · %1$d МБ</string>
     <string name="incomplete_missing">неполная · нет %1$s</string>
     <string name="repair">Восстановить</string>
@@ -439,6 +440,7 @@
     <string name="lb_key_link_checkpoints">Некоторым чекпойнтам нужен ключ CivitAI: добавьте его в Настройках</string>
     <string name="lb_key_label">API-ключ CivitAI</string>
     <string name="lb_key_saved">Ключ сохранён</string>
+    <string name="lb_key_removed">Ключ удалён</string>
     <string name="lb_civitai_title">CivitAI</string>
     <string name="lb_civitai_note">Для кнопки «Искать онлайн» в списке LoRA узла. Ключ хранится на телефоне и отправляется только в CivitAI.</string>
     <string name="lb_mature">Показывать контент для взрослых</string>
@@ -1934,6 +1936,13 @@
     <string name="layout_words">Точный текст</string>
     <string name="layout_words_needed">Текстовой рамке нужен текст</string>
     <string name="shell_ram_chip">ОЗУ %1$s / %2$s ГБ свободно · CPU %3$s° GPU %4$s° NPU %5$s° Батарея %6$s°</string>
+    <string name="shell_no_checkpoint">чекпойнт не нужен</string>
+    <plurals name="shell_graphs">
+        <item quantity="one">%1$d граф</item>
+        <item quantity="few">%1$d графа</item>
+        <item quantity="many">%1$d графов</item>
+        <item quantity="other">%1$d графа</item>
+    </plurals>
     <string name="chip_temps">Температура чипа</string>
     <string name="chip_temps_hint">В строке ОЗУ показываются CPU, GPU и NPU (самый горячий датчик каждого) вместо аккумулятора. Предупреждения о нагреве по-прежнему следят за аккумулятором.</string>
     <string name="dit_area_too_big">%1$dx%2$d больше, чем эта модель может отрисовать на телефоне. Не больше %3$dx%4$d пикселей, в любой пропорции: 3840x2160 (4K) подходит.</string>
@@ -1944,6 +1953,8 @@
     <string name="filter_switch">Фильтровать наготу</string>
     <string name="filter_switch_hint">Каждое изображение и видео проверяется на телефоне. Если фильтр срабатывает, запуск останавливается с пояснением.</string>
     <string name="filter_about">Оценивает каждый результат на наготу прямо на телефоне, для фильтра контента (OpenNSFW2, MIT, на основе open_nsfw от Yahoo).</string>
+    <string name="filter_hid">фильтр контента скрыл этот результат (оценка %1$.2f)</string>
+    <string name="filter_could_not_check">фильтр контента не смог проверить этот результат, поэтому он не показан</string>
     <string name="models_delete_filter_body">Освободит %1$d МБ. Чтобы вернуть, нужно скачать %2$d МБ. Пока фильтр контента включён, следующий запуск снова попросит его.</string>
     <string name="dup_title">Освободить место</string>
     <string name="dup_body">Модели с общим файлом (текстовый кодировщик, VAE, токенизатор) могут хранить по копии, импортированные тоже. Остаётся одна копия, остальные модели читают её. Перед удалением показано, сколько освободит каждый файл.</string>

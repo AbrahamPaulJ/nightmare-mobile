@@ -348,10 +348,11 @@ fun SettingsScreen(
                 // ⚠ Agent is not offered as the default — it needs a key first.
                 StudioCard {
                     SectionHeading(stringResource(R.string.views_title), stringResource(R.string.views_note))
-                    Row(Modifier.fillMaxWidth()) {
+                    // ⚠ Under each other: side by side the Russian names broke inside a word at 360dp.
+                    Column(Modifier.fillMaxWidth()) {
                         for (v in listOf(com.abrah.nightmare.MainView.NODES, com.abrah.nightmare.MainView.GRAPH)) {
                             Row(
-                                Modifier.weight(1f).clickable { onDefaultView(v) },
+                                Modifier.fillMaxWidth().clickable { onDefaultView(v) },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 RadioButton(selected = defaultView == v, onClick = { onDefaultView(v) })
@@ -426,7 +427,7 @@ fun SettingsScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text(row.name, style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        stringResource(R.string.installed_mb, row.bytes shr 20),
+                                        installedText(row.bytes),
                                         style = NoteTextStyle,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -1294,6 +1295,11 @@ private fun AppLanguageCard() {
         }
     }
 }
+
+/** ⭐ "installed · 24 KB": most embeddings are under 1 MB and read "0 MB" ([com.abrah.nightmare.ModelInstaller.sizeText]'s rule). */
+@Composable
+internal fun installedText(bytes: Long): String =
+    if (bytes < 1L shl 20) stringResource(R.string.installed_kb, bytes shr 10) else stringResource(R.string.installed_mb, bytes shr 20)
 
 private const val API_LOOK_MS = 2_000L
 
