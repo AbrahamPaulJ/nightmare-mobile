@@ -12,7 +12,7 @@ controls around it.
 
 | control | what it does |
 |---|---|
-| ☰ (menu) | Opens the sidebar. See below |
+| ☰ (menu) | Opens the sidebar. See below. Under it stand the app's version and your phone's NPU, for example v79 |
 | **View button** (e.g. **Default ⇄**) | The view you are in. Tap **⇄** for the next view (Chat, Default, Advanced, round again), or tap the name to pick one from a list. Hold the name to read what the view you are in is for. See below |
 | The model's name | The model the flow renders with. Tap it to open Models |
 | **Fit more on the screen** | In the Default view: makes the page smaller. See [below](#fit-more-on-the-screen) |
@@ -44,13 +44,14 @@ Anima DiT and the other DiT picture models, and on an 8 Elite Wan 2.2 Turbo and 
 
 ### Fit more on the screen
 
-In the Default view, tap **Fit more on the screen**, right of the model's name. The page darkens: pinch, or tap
-**Smaller** and **Larger**, then **Done**. The app remembers the size.
+The Default view starts at 80% of the normal size, in one column. To change it, tap **Fit more on the screen**, right of
+the model's name. The page darkens: pinch, or tap **Smaller** and **Larger**, then **Done**. The app remembers the size.
 
-- The first steps make everything a little smaller, in one column.
-- After them come **Two columns**, down to half size, with the output across the full width below. This is for a phone
-  held upright, with **Default view top to bottom** on.
-- From **70%** down, tap a step to open it at normal size. Close it and you are back where you were.
+- The first steps make everything a little smaller or larger, in one column.
+- After them come **Two columns**, down to half size. The output is across the full width below, with its picture beside its
+  settings, and an empty frame stands there before the first Run. This is for a phone held upright, with **Default view top
+  to bottom** on.
+- Everything works where it stands, at every size. While you type, the page is large enough to read.
 
 With the phone on its side, the result always stands beside the other steps.
 
