@@ -14531,6 +14531,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // false crash report — the one thing this was asked not to do.
                 CrashReport.clear(getApplication())
                 RunLock.release(BackendIdle.CANVAS)
+                val retry = label == "canvas" && retryAfterLearning && !cancelled
+                retryAfterLearning = false
+                // ⚠ The run that follows by itself is the same use: let go between the two, [RunHold] could not be taken again from the background.
+                if (retry) BackendIdle.begin()
                 if (marked) {
                     runCatching { BackendIdle.end() }
                     runCatching { RunWakeLock.end() }
@@ -14552,12 +14556,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 confirmCancel = false
                 statusLine.beside(besideTheRun())
                 refreshLoad()
-                val retry = label == "canvas" && retryAfterLearning && !cancelled
-                retryAfterLearning = false
                 BackendProcess.runEnded()
                 if (retry) {
                     say(text(R.string.run_auto_retry))
-                    viewModelScope.launch { runCanvas(auto = true) }
+                    // ⚠ UNDISPATCHED: it starts even in a scope just cancelled, so its end is always reached.
+                    viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                        try { runCanvas(auto = true); runJob?.join() } finally { BackendIdle.end() }
+                    }
                 }
                 // ⭐ GitHub #79: a sound (and a notification out of sight) when a Run or a sweep ends.
                 else if (label == "canvas" || label == "batch" || label == "upscale-batch") RunAlert.ended(

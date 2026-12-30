@@ -81,8 +81,8 @@ class SongHoldTest {
     @Test
     fun everySongAsksForItsHoldAndSaysWhatItIs() = runBlocking {
         val starts = org.robolectric.Shadows.shadowOf(app)
-        while (starts.nextStartedService != null) Unit
         BackendIdle.begin()
+        while (starts.nextStartedService != null) Unit // the run's own hold ([com.abrah.nightmare.RunHold])
         repeat(2) { n ->
             SongHold.during(app) {}
             assertEquals("song ${n + 1}", app.getString(R.string.notification_making_song), starts.nextStartedService?.getStringExtra("text"))

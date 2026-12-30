@@ -111,6 +111,8 @@ class BackendKeepAliveService : LanguageService() {
         const val DOWNLOAD = "download"
         /** ⭐ A song: its engine is a process of its own, which [BACKEND] does not cover ([com.abrah.nightmare.music.SongHold]). */
         const val SONG = "song"
+        /** ⭐ A run from its start to its end, also while no engine is up between two of its parts ([RunHold]). */
+        const val RUN = "run"
 
         /**
          * ⭐ The service is really in the foreground. ⚠ A hold Android refused stays in [holders], so [holders] alone does not
@@ -153,6 +155,22 @@ class BackendKeepAliveService : LanguageService() {
             val shown = text ?: context.getString(R.string.notification_keeping_model)
             // ⚠ Counted BEFORE the start is asked for: this may be a worker thread, and the start can arrive first.
             synchronized(holders) { holders.remove(reason); holders[reason] = shown; starting++ }
+            start(context, reason, shown)
+        }
+
+        /** ⭐ The app is in front again: a hold Android refused in the background is asked for once more. Nothing when the service is up. */
+        fun askAgain(context: Context) {
+            val (reason, shown) = synchronized(holders) {
+                if (up || starting > 0) return
+                val last = holders.entries.lastOrNull() ?: return
+                starting++
+                last.key to last.value
+            }
+            start(context, reason, shown)
+        }
+
+        /** ⚠ Counted in [starting] by the caller. */
+        private fun start(context: Context, reason: String, shown: String) {
             val intent = Intent(context, BackendKeepAliveService::class.java).putExtra(EXTRA_TEXT, shown)
             runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
