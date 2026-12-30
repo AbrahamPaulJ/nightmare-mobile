@@ -36,8 +36,12 @@ data class RunStretch(
 }
 
 /** What one sampler is expected to take ([RunProgress.Learned]). [decodeMs] 0: its count has no slot for the decode. */
-data class RunPiece(val node: String, val prepMs: Long, val stepsMs: Long, val decodeMs: Long) {
-    val ms: Long get() = prepMs + stepsMs + decodeMs
+data class RunPiece(val node: String, val prepMs: Long, val stepsMs: Long, val decodeMs: Long,
+    /** ⭐ The fixes switched on, each by the time one face or hand takes: how many there are is only known once they start. */
+    val fixes: Map<Doing.Counted.What, Long> = emptyMap(),
+) {
+    val fixMs: Long get() = fixes.values.sum()
+    val ms: Long get() = prepMs + stepsMs + decodeMs + fixMs
 
     /** ⭐ Work known by its whole time alone: a song, an enlargement at the end. */
     val whole: Boolean get() = stepsMs == 0L
@@ -117,7 +121,7 @@ data class RunFeed(
         val mine = ahead.firstOrNull { it.node == id }
         val base = copy(piece = mine, stage = null, count = null, firstStep = null, loading = null, loaded = true, afterMs = 0L,
             label = name.takeIf { mine?.whole == false && several })
-        return if (mine == null) base else base.copy(bar = bar.next(clock, mine.prepMs, mine.stepsMs + mine.decodeMs + base.later()))
+        return if (mine == null) base else base.copy(bar = bar.next(clock, mine.prepMs, mine.ms - mine.prepMs + base.later()))
     }
 
     fun nodeEnds(id: String): RunFeed = copy(
@@ -140,7 +144,8 @@ data class RunFeed(
     /** ⭐ A fix begins its part [n] of [of], each about [eachMs]. */
     fun part(what: Doing.Counted.What, n: Int, of: Int, eachMs: Long, clock: Long): RunFeed {
         if (!running) return this
-        val more = eachMs * (of - n)
+        // ⚠ Hands come after the faces.
+        val more = eachMs * (of - n) + if (what == Doing.Counted.What.FACE) piece?.fixes?.get(Doing.Counted.What.HAND) ?: 0L else 0L
         return copy(
             count = Doing.Counted(0, 0, what, n to of), stage = null, firstStep = null, afterMs = more,
             bar = bar.next(clock, eachMs, more + later()),
@@ -169,16 +174,20 @@ data class RunFeed(
         if (step <= 0) return copy(count = shown)
         if (decodeSlot && step >= steps && part == null) {
             if (count == null && stage == decoding) return this
-            return copy(count = null, stage = decoding, firstStep = null, bar = bar.next(clock, piece?.decodeMs ?: 1L, later()))
+            return copy(count = null, stage = decoding, firstStep = null, bar = bar.next(clock, piece?.decodeMs ?: 1L, (piece?.fixMs ?: 0L) + later()))
         }
+        // ⭐ A clip's part decodes too, the last one before the joining. ⚠ Each part is told anew ([part]), so its count can go.
+        val clip = what == Doing.Counted.What.PART && decodeSlot
+        if (clip && step >= steps) return copy(count = null, stage = decoding, firstStep = null,
+            bar = bar.filled(steps.toFloat() / total, clock).next(clock, piece?.decodeMs ?: 1L, afterMs + later()))
         // ⚠ The first step ends the preparing: the steps get their own stretch from here. A face's count fills its own part.
         val first = firstStep ?: (step to clock)
-        val b = if (firstStep != null || part != null) bar else bar.next(clock, piece?.stepsMs ?: 1L, (piece?.decodeMs ?: 0L) + later())
+        val b = if (firstStep != null || part != null) bar else bar.next(clock, piece?.stepsMs ?: 1L, (piece?.decodeMs ?: 0L) + (piece?.fixMs ?: 0L) + later())
         val from = if (part != null) 0 else first.first - 1
-        val share = ((step - from).toFloat() / (steps - from).coerceAtLeast(1)).coerceIn(0f, 1f)
+        val share = ((step - from).toFloat() / ((if (clip) total else steps) - from).coerceAtLeast(1)).coerceIn(0f, 1f)
         return copy(
             count = shown, stage = null, firstStep = first, lastStepAt = if (count?.step == shown.step && firstStep != null) lastStepAt else clock, engine = shown.step to steps,
-            afterMs = if (part != null) afterMs else piece?.decodeMs ?: 0L,
+            afterMs = if (part != null) afterMs else (piece?.decodeMs ?: 0L) + (piece?.fixMs ?: 0L),
             bar = b.filled(share, clock),
         )
     }
@@ -194,7 +203,9 @@ data class RunFeed(
     }
 
     /** ⭐ The last node is done. ⚠ Said BEFORE the model is let go: that is not the run any more. */
-    fun finished(tookMs: Long, notes: Int = this.notes.size, cancelled: Boolean = false): RunFeed = RunFeed(ended = Doing.Finished(tookMs, notes, cancelled), others = others)
+    fun finished(tookMs: Long, notes: Int = this.notes.size, cancelled: Boolean = false): RunFeed =
+        // ⚠ The notes stay: a batch's end is told twice, by its last picture and by its whole time.
+        RunFeed(ended = Doing.Finished(tookMs, notes, cancelled), notes = this.notes, others = others)
     fun failed(why: Doing.Failed.Why): RunFeed = RunFeed(ended = Doing.Failed(why), others = others)
     fun closed(): RunFeed = RunFeed(others = others)
 
@@ -209,7 +220,9 @@ data class RunFeed(
         val live = if (!running) emptyList() else listOfNotNull(
             waiting, count?.copy(leftMs = leftMs(clock)), stage?.let { Doing.Stage(it) }, loading,
         ).ifEmpty { listOf(if (loaded) Doing.Counted(0, 0) else Doing.Loading(null)) }
-        return live + listOfNotNull(ended) + others
+        // ⚠ A failure stands until something else goes on, or an upscale from Results would read "Failed".
+        val end = ended?.takeUnless { it is Doing.Failed && others.any { o -> o.job != Job.DOWNLOAD } }
+        return live + listOfNotNull(end) + others
     }
 
     fun status(clock: Long, ctx: Context): RunStatus? = runStatus(doing(clock), fraction(clock), ctx)

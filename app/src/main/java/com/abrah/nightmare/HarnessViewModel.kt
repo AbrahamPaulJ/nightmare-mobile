@@ -4651,6 +4651,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val photo = canvas.pictureInto(n.id, nodeTypes, "reference")?.let { ops.images.get(it) } ?: continue
             if (!com.abrah.nightmare.MossSnapRef.wantsCut(ctx, photo)) continue
             if (BackendProcess.launchedKey != null && !c.hasRoom(ctx)) ops.stopBackend()
+            statusLine.said(Said.Stage(text(R.string.run_cutting_character)))
             try {
                 withContext(Dispatchers.Default) { c.matteFor(ctx, photo) }
                 say("character: cut out with ${c.LABEL}")
@@ -12785,6 +12786,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     internal fun noteNodeRun(n: NodeRun) {
         statusLine.nodeEnds(n.id, ran = n.outcome == Outcome.RAN)
+        history.hide(RunFacts.privateTexts())
         canvasStatus[n.id] = NodeStatus(outcome = n.outcome, detail = n.detail)
         if (n.outcome == Outcome.RAN) {
             nodeMs[n.id] = n.ms
@@ -12846,12 +12848,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun progressKeyOf(n: Node): String? = if (!isSampler(n.type)) null
         else (NODE_TYPES[n.type]?.effectiveParams(n) ?: n.params)["model"]?.takeIf { it.isNotBlank() } ?: n.type
 
+    /** The fixes [n] will run after its picture, faces first. */
+    private fun fixesOf(n: Node): List<com.abrah.nightmare.canvas.Doing.Counted.What> {
+        val d = com.abrah.nightmare.detail.Detailer
+        val type = (NODE_TYPES[n.type] as? SdSampler)?.takeIf { it.detailWanted(n) } ?: return emptyList()
+        val p = type.effectiveParams(n)
+        return listOf(d.FIX_FACES to com.abrah.nightmare.canvas.Doing.Counted.What.FACE, d.FIX_HANDS to com.abrah.nightmare.canvas.Doing.Counted.What.HAND)
+            .filter { p[it.first].equals("true", ignoreCase = true) }.map { it.second }
+    }
+
     /** ⭐ A run of [graph] begins, for the status line. */
     private fun statusStarts(graph: Graph, goesOn: Boolean = false) {
         history.starts(RunFacts.privateTexts(graph))
         noted.clear()
         val nodes = graph.nodes.mapNotNull { n ->
-            progressKeyOf(n)?.let { com.abrah.nightmare.canvas.Ahead(n.id, it, decodes = ModelCatalog.byId(it)?.isDit == true) } ?: when {
+            progressKeyOf(n)?.let { com.abrah.nightmare.canvas.Ahead(n.id, it, decodes = ModelCatalog.byId(it)?.isDit == true, fixes = fixesOf(n)) } ?: when {
                 n.type == com.abrah.nightmare.music.MusicNode.name -> "music:" + com.abrah.nightmare.music.MusicNode.effectiveParams(n)[com.abrah.nightmare.music.MusicNode.MODEL]
                 n.type == com.abrah.nightmare.portrait.AnimatePortraitNode.name -> n.type
                 MediaOutputNode.autoUpscales(n) -> "upscale:" + MediaOutputNode.effectiveParams(n)[MediaOutputNode.UPSCALER]
@@ -12882,8 +12893,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (what !is Said.Part) return statusLine.said(what)
         val log = runLog
         val clock = android.os.SystemClock.elapsedRealtime()
-        if (what.what != com.abrah.nightmare.canvas.Doing.Counted.What.PART && log.prepMs != null && !log.besideSeen) {
-            if (RunFacts.snapshot().parts.lastOrNull()?.finished == null) com.abrah.nightmare.canvas.RunProgress.record(
+        if (what.what != com.abrah.nightmare.canvas.Doing.Counted.What.PART && !log.besideSeen) {
+            // ⚠ No step before it: the picture was a kept one, and the fix's time is not the model's.
+            if (log.prepMs != null && RunFacts.snapshot().parts.lastOrNull()?.finished == null) com.abrah.nightmare.canvas.RunProgress.record(
                 log.progressKey, log.prepMs, clock - log.clockOrigin(), log.decodeMsAt(clock))
             runLog = log.copy(besideSeen = true)
         }
@@ -13125,6 +13137,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ ONE id for the whole sweep, so Results can gather its items into a
         // single entry instead of listing a hundred cards.
         val batchId = "b" + System.currentTimeMillis()
+        var waited = false
         canvasStatus.clear()
         runError = null
         say("batch: ${combos.size} runs")
@@ -13212,6 +13225,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // run would stop at the same node, having re-made its upstream.
             if (r.waiting != null) {
                 stopForPerson(r)
+                waited = true
                 say("batch: stopped. ${r.waiting.first} is waiting for you")
                 break
             }
@@ -13225,7 +13239,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             done++
         } }
-        settleBatch(batchId, done, combos.size, started)
+        settleBatch(batchId, done, combos.size, started, waited)
     }
 
     /**
@@ -13235,7 +13249,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * still said "All 4 are in Results"; and the keeps are written on IO, so the last picture was often not in
      * Results yet when the review was offered. ⇒ Wait for the writes, then count this sweep's items.
      */
-    internal suspend fun settleBatch(batchId: String, done: Int, total: Int, started: Long) {
+    internal suspend fun settleBatch(batchId: String, done: Int, total: Int, started: Long, waited: Boolean = false) {
         while (keeping.isNotEmpty()) kotlinx.coroutines.delay(20)
         refreshResultsNow()
         val items = kept.filter { it.batchId == batchId }.sortedBy { it.savedAt }.map { it.id }
@@ -13247,7 +13261,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             keptCount = items.size,
         )
         say("batch: $done of $total done. ${items.size} are in Results")
-        runLog.totalMs?.let(statusLine::done)
+        if (waited) statusLine.stopped() else if (runError == null) runLog.totalMs?.let(statusLine::done)
         if (items.size < done && runError == null) runError = text(R.string.save_failed, "${done - items.size} / $done")
         // ⭐ GitHub #101: a popup when a batch is complete, to go through it and keep or delete each picture.
         if (done >= 2) reviewOffer = items.takeIf { it.size >= 2 }
@@ -13975,7 +13989,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⚠ The lines are read NOW: a Run that starts by itself after this one begins its own. */
     private fun keepFailedLog(message: String?) {
         val lines = history.run()
-        if (lines.none { it.who != null }) return
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { failedLogFile.writeText(errorReport(message, lines)) }
                 .onFailure { android.util.Log.w("Harness", "could not keep the failed run's log: ${it.message}") }
@@ -14368,6 +14381,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return why
         }
         busy = true
+        // ⚠ A cancelled run leaves its last count behind.
+        progress = null
         runLabel = label
         renderStarting = label == "canvas" || label == "batch" || label == POST_RUN
         // ⚠ Both ends, for the same reason [applyNodeModel] does it: the
@@ -14476,8 +14491,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     runCatching { RunWakeLock.end() }
                 }
                 if (label == "canvas" || label == "batch") {
-                    statusLine.ends(runError, cancelled)
-                    if (cancelled || runError != null) keepFailedLog(runError)
+                    history.hide(RunFacts.privateTexts())
+                    val began = statusLine.ends(runError, cancelled)
+                    if (began && (cancelled || runError != null)) keepFailedLog(runError)
                 }
                 settleRunLog()
                 stuckAtCancel = false

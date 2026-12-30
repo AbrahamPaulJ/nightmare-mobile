@@ -1465,7 +1465,7 @@ class SdSampler(
             // ⭐ On the 8 Gen 1 route N steps are the first N of the LoRA author's own codes, each trained as an end: not a warning (GitHub #222).
             if (BackendProcess.launchedHexMoss) ctx.log(ctx.text(R.string.run_moss_few_steps_trained,
                 "This MOSS model is made for up to %1\$d steps. On this chip it also works with fewer: the picture is ready sooner and looks a little different.", HexMossKnobs.STEPS))
-            else ctx.log(ctx.text(R.string.run_moss_few_steps,
+            else ctx.note(ctx.text(R.string.run_moss_few_steps,
                 "This MOSS model needs %1\$d steps or more: with fewer, dark and flat areas can come out in blocks. The 4-step model is the one for 4 steps.", own))
         }
         // ⭐ GitHub #112: an imported DiT GGUF in K-quants runs on the CPU, ten times slower or more, with no sign why.

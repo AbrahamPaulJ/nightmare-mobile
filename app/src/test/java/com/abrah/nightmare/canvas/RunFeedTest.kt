@@ -93,12 +93,13 @@ class RunFeedTest {
     fun `case 2, the pose is named, and each face counts on`() {
         for (faces in listOf(0, 1, 3)) {
             val p = Play()
-            p.then { start(p.clock, 5_000, listOf(krea)) }.then { nodeStarts("n2", "Generate", p.clock) }
+            p.then { start(p.clock, 5_000, listOf(if (faces == 0) krea else krea.copy(fixes = mapOf(What.FACE to 9_000L)))) }.then { nodeStarts("n2", "Generate", p.clock) }
             p.then { stage("finding the pose") }
             assertTrue(p.text().startsWith("Finding the pose"))
             p.steps(8, 3_000)
             for (f in 1..faces) {
                 p.then(4_000) { part(What.FACE, f, faces, 9_000, p.clock) }
+                if (f == 1) assertTrue("room for the faces: ${p.last}", p.last < 0.9f)
                 for (s in 1..8) p.then(1_000) { counted(s, 9, p.clock, asked = 8, decodeSlot = true, decoding = "decoding") }
                 assertTrue(p.text(), p.text().startsWith("Face $f of $faces · 8/8"))
             }
@@ -170,6 +171,32 @@ class RunFeedTest {
         assertTrue(p.text(), p.text().startsWith("Part 2 of 2 · "))
         p.then(5_000) { loading(null, p.clock) }.then(4_000) { counted(1, 5, p.clock, asked = 4, decodeSlot = true) }
         assertTrue(p.text(), p.text().startsWith("Part 2 of 2 · 1/4 · "))
+    }
+
+    @Test
+    fun `a clip's last part says it decodes, with room on the bar`() {
+        val p = Play()
+        p.then { start(p.clock, 5_000, listOf(krea)) }.then { nodeStarts("n2", "Video", p.clock) }
+        for (n in 1..2) {
+            p.then { part(What.PART, n, 2, 20_000, p.clock) }
+            for (s in 1..4) p.then(4_000) { counted(s, 5, p.clock, asked = 4, decodeSlot = true, decoding = "decoding") }
+            assertTrue(p.text(), p.text().startsWith("Decoding · "))
+            assertTrue("not full yet: ${p.last}", p.last < 0.95f)
+        }
+        assertTrue(p.lines.toString(), "Part 2 of 2 · 3/4" in p.lines)
+    }
+
+    @Test
+    fun `a failure makes room for an upscale, and comes back`() {
+        val up = Doing.Counted(3, 12, label = "Kandinsky", job = Job.UPSCALE)
+        val p = Play(RunFeed(ended = Doing.Failed(Doing.Failed.Why.OTHER)))
+        p.then { copy(others = listOf(Doing.Background("Krea 2", 0.64f))) }
+        assertEquals("Failed", p.text())
+        p.then { copy(others = listOf(up)) }
+        assertEquals("Kandinsky 3/12 · 25%", p.text())
+        p.last = 0f
+        p.then { copy(others = emptyList()) }
+        assertEquals("Failed", p.text())
     }
 
     @Test

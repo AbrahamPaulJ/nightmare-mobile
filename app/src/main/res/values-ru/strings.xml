@@ -334,6 +334,10 @@
     <string name="run_wan_gen1_picture">На этом телефоне Wan пока делает клипы только из текста. Отсоедините картинку или откройте «Текст в видео»</string>
     <string name="run_wan_streams_anyway">Этот клип читает модель из памяти устройства при любом положении переключателя «Видео: потоковая загрузка модели»: NPU этого телефона не может удержать её целиком.</string>
     <string name="run_sdxl_lowram_anyway">SDXL на этом телефоне работает в режиме малой памяти при любом положении переключателя: без него SDXL заполняет память телефона с объёмом меньше 16 ГБ, и Android закрывает приложения.</string>
+    <string name="run_packing_lora">подготовка LoRA</string>
+    <string name="run_reading_reference">чтение образца</string>
+    <string name="run_cutting_character">вырезание персонажа</string>
+    <string name="run_music_one_lora">ACE-Step принимает одну LoRA: используется только %1$s</string>
     <string name="run_moss_few_steps">Эта модель MOSS требует не меньше %1$d шагов: при меньшем числе тёмные и ровные области могут получаться блоками. Для 4 шагов выберите модель MOSS-Image SFT на 4 шага.</string>
     <string name="run_moss_few_steps_trained">Эта модель MOSS рассчитана максимум на %1$d шагов. На этом чипе она работает и с меньшим числом: изображение готово быстрее и выглядит немного иначе.</string>
     <string name="run_flux1_few_steps">FLUX.1 рассчитана на 20 шагов и больше: при меньшем числе шерсть, кожа и мелкие детали получаются недоработанными.</string>

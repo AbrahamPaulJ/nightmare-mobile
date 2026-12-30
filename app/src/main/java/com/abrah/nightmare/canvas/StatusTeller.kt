@@ -8,7 +8,8 @@ import androidx.compose.runtime.setValue
 import com.abrah.nightmare.Said
 
 /** ⭐ A node of the run that takes time. [key]: what its time is learned under. [whole]: known by its whole time, not by steps ([RunPiece.whole]). */
-data class Ahead(val node: String, val key: String, val decodes: Boolean = false, val whole: Boolean = false)
+data class Ahead(val node: String, val key: String, val decodes: Boolean = false, val whole: Boolean = false,
+    /** The fixes switched on. */ val fixes: List<Doing.Counted.What> = emptyList())
 
 /**
  * ⭐ Holds the [RunFeed] and what it says ([now]). ⚠⚠ It only LISTENS: whatever goes wrong in here, the run goes on and the
@@ -51,9 +52,9 @@ class StatusTeller(
         part = null
         load = null
         ahead = nodes
-        began = false
+        if (!goesOn) began = false
         startedAt = clock()
-        tell { t -> start(t, loadOf(model), nodes.map { val t0 = RunProgress.of(it.key); if (it.whole) RunPiece.whole(it.node, t0) else RunPiece.of(it.node, t0, it.decodes) }).copy(notes = if (goesOn) notes else emptySet()) }
+        tell { t -> start(t, loadOf(model), nodes.map { val t0 = RunProgress.of(it.key); if (it.whole) RunPiece.whole(it.node, t0) else RunPiece.of(it.node, t0, it.decodes).copy(fixes = it.fixes.associateWith { f -> partOf(f, it.key) }) }).copy(notes = if (goesOn) notes else emptySet()) }
     }
 
     fun loading(model: String?, copied: Float?) {
@@ -91,7 +92,7 @@ class StatusTeller(
         endPart()
         val key = "$what:$model"
         part = key to clock()
-        val each = RunProgress.of(key)?.totalMs ?: PART_MS
+        val each = partOf(what, model)
         tell { t -> part(what, n, of, each, t) }
     }
 
@@ -115,8 +116,8 @@ class StatusTeller(
     /** ⭐ It waits for the person (nothing painted yet): the canvas says so, and nothing goes on. */
     fun stopped() { began = false; tell { closed() } }
 
-    /** ⭐ However a run ended. [error]: the run's own words for it, which only choose the class. */
-    fun ends(error: String?, cancelled: Boolean) {
+    /** ⭐ However a run ended. [error]: the run's own words for it, which only choose the class. True: it had begun, so its log is worth keeping. */
+    fun ends(error: String?, cancelled: Boolean): Boolean {
         val worked = began
         began = false
         tell { t ->
@@ -128,12 +129,15 @@ class StatusTeller(
                 else -> this
             }
         }
+        return worked
     }
 
     /** ⭐ Work that is no Run: an upscale or a repair from Results, a download. Told whole each time. */
     fun beside(others: List<Doing>) = tell { copy(others = others) }
 
     fun closed() = tell { if (running) this else closed() }
+
+    private fun partOf(what: Doing.Counted.What, model: String?): Long = RunProgress.of("$what:$model")?.totalMs ?: PART_MS
 
     private fun loadOf(model: String?): Long = RunProgress.of(LOAD + model)?.totalMs ?: LOAD_MS
 
@@ -144,7 +148,9 @@ class StatusTeller(
         private const val PART_MS = 12_000L
 
         private val MEMORY = listOf("memory", "памят", "内存", "メモリ", "메모리")
-        private val STORAGE = listOf("enospc", "no space left", "storage", "хранилищ", "存储", "ストレージ", "저장")
+        /** ⚠ Whole phrases of our own texts: "storage" is in a path, and Korean "저장" is also "save". */
+        private val STORAGE = listOf("enospc", "no space left", "not enough storage", "storage is full", "free some space",
+            "недостаточно места", "свободного места", "存储空间不足", "可用空间", "空き容量", "저장 공간", "여유 공간")
 
         fun whyOf(error: String): Doing.Failed.Why = error.lowercase().let { e ->
             when {

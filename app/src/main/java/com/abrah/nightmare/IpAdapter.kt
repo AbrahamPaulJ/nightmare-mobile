@@ -367,7 +367,7 @@ object IpAdapter {
                 // ⭐ The UNSCALED K/V of this picture are kept, so moving the strength
                 // slider rewrites 3 MB instead of re-running the encoder (~6 s on an S25).
                 val pos = synchronized(recent) { recent[pictureKey] } ?: run {
-                    stage("reading the reference picture")
+                    stage(context.getString(R.string.run_reading_reference))
                     kv(context, adapter, chw).also { synchronized(recent) { recent[pictureKey] = it } }
                 }
                 write(File(out, "pos"), pos, s)

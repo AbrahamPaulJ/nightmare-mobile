@@ -19,11 +19,12 @@ class RunHistory(private val now: () -> Long = System::currentTimeMillis) {
     private val texts = LinkedHashSet<String>()
     /** The canvas forgot its run ([forget]): the lines stay for a report. */
     private var forgotten = false
+    private var ran = false
 
     @Synchronized
     fun say(text: String, bad: Boolean = false, who: String? = null) {
         lines.addLast(Line(now(), text, bad, who))
-        if (lines.size > MAX) {
+        while (lines.size > MAX) {
             lines.removeFirst()
         }
     }
@@ -41,16 +42,24 @@ class RunHistory(private val now: () -> Long = System::currentTimeMillis) {
     @Synchronized
     fun starts(private: Collection<String>) {
         forgotten = false
+        ran = true
+        hide(private)
+        lines.addLast(Line(now(), "run started", starts = true))
+    }
+
+    /** ⭐ Texts that came up while it ran (a song's score). ⚠ Kept here: [com.abrah.nightmare.RunFacts] forgets them at the next render of any kind. */
+    @Synchronized
+    fun hide(private: Collection<String>) {
         texts += private
         while (texts.size > MAX_TEXTS) texts.remove(texts.first())
-        lines.addLast(Line(now(), "run started", starts = true))
     }
 
     /** The last run whole, from its start to now; without one, the newest [recent] lines. */
     @Synchronized
     fun run(recent: Int = 80): List<Line> {
         val from = lines.indexOfLast { it.starts }
-        return if (from >= 0) lines.drop(from) else lines.takeLast(recent)
+        // ⚠ A run so long that its start is gone is still that run.
+        return if (from >= 0) lines.drop(from) else if (ran) lines.toList() else lines.takeLast(recent)
     }
 
     /** The last run is no longer this canvas's (another flow or model). */

@@ -349,7 +349,7 @@ object SwapInputs {
     fun packDir(
         modelDir: File,
         loras: List<Pair<File, Double>>,
-        stage: (String) -> Unit = {},
+        packing: () -> Unit = {},
     ): Pair<File, Double> {
         val targetsFile = File(modelDir, TemplateLora.TARGETS_FILE)
         val single = loras.size == 1 && loras[0].second >= 0
@@ -364,7 +364,7 @@ object SwapInputs {
         val dir = File(root, key)
         val done = File(dir, ".done")
         if (!done.isFile) {
-            stage("packing ${if (loras.size == 1) "the LoRA" else "${loras.size} LoRAs"}")
+            packing()
             val t0 = System.nanoTime()
             val targets = TemplateLora.readTargets(targetsFile.readText())
             val packed = TemplateLora.packMerged(
@@ -414,7 +414,7 @@ object SwapInputs {
     ): Ops.TemplateInputs {
         val modelDir = spec.dir(context)
         val (loraDir, loraStrength) = if (loras.isEmpty()) null to 1.0 else {
-            val (dir, s) = packDir(modelDir, loras.map { File(it.first) to it.second }, stage)
+            val (dir, s) = packDir(modelDir, loras.map { File(it.first) to it.second }) { stage(context.getString(R.string.run_packing_lora)) }
             dir.absolutePath to s
         }
         val ipDir = reference?.let { ref ->

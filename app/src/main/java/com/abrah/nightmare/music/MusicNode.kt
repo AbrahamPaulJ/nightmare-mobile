@@ -286,7 +286,7 @@ object MusicNode : NodeType {
         if (MusicImports.nameOf(params[MODEL]) != null && MusicImports.kinds.isEmpty()) MusicImports.refresh(android)
         val req = requestOf(params, caption)
         if (!req.yue && !req.flash && !req.xl && com.abrah.nightmare.LoraSpec.parse(params[com.abrah.nightmare.SdSampler.LORAS]).size > 1) {
-            ctx.note("ACE-Step takes one LoRA: only ${req.loras.first().first} is used")
+            ctx.note(ctx.text(com.abrah.nightmare.R.string.run_music_one_lora, "ACE-Step takes one LoRA: only %1\$s is used", req.loras.first().first))
         }
         return render(android, req, ctx.images, ctx.log) { ctx.onProgress(it) }
     }

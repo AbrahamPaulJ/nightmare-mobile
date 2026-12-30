@@ -101,6 +101,29 @@ class StatusTellerTest {
     }
 
     @Test
+    fun `a launch that fails is a failure worth a log, a refused run is none`() {
+        line.starts("Krea", one); line.loading("Krea", null); line.loaded(false)
+        assertTrue(line.ends("the engine did not start", false))
+        assertEquals("Failed", line.now!!.text)
+        line.starts("Krea", one)
+        assertEquals(false, line.ends("Generate has nowhere to send its picture", false))
+    }
+
+    @Test
+    fun `the end told twice keeps its notes`() {
+        line.starts("Krea", one); line.nodeStarts("n2", "Generate"); line.said(Said.Note("LoRA x is not installed"))
+        line.done(4_000); line.done(9_000)
+        assertEquals("Done in 9.0s · 1 note", line.now!!.text)
+    }
+
+    @Test
+    fun `full storage is said for full storage only`() {
+        val storage = Doing.Failed.Why.STORAGE
+        for (t in listOf("write failed: ENOSPC (No space left on device)", "저장 공간이 부족합니다", "空き容量が足りません", "not enough storage for \"x\"")) assertEquals(t, storage, StatusTeller.whyOf(t))
+        for (t in listOf("저장하지 못했습니다: 1 / 4", "cannot read /storage/emulated/0/Download/x.png")) assertEquals(t, Doing.Failed.Why.OTHER, StatusTeller.whyOf(t))
+    }
+
+    @Test
     fun `a song's stages are named, counted or not, and its time is learned`() {
         line.starts(null, listOf(Ahead("song", "music:yue", whole = true)))
         line.nodeStarts("song", "Music")

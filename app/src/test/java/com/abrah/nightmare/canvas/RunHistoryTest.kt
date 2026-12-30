@@ -57,7 +57,7 @@ class RunHistoryTest {
         for (i in 1..500) log.say("step $i")
         assertEquals(501, log.run().size)
         for (i in 1..9_000) log.say("more $i")
-        assertTrue(log.run().size <= RunHistory.MAX)
+        assertEquals("its start is gone, the rest is not", RunHistory.MAX, log.run().size)
     }
 
     @Test
