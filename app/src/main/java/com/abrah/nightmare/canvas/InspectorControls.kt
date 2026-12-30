@@ -345,6 +345,7 @@ private fun OutputUpscalerButtons(
  */
 @Composable
 internal fun OutputPostCard(
+    nodeId: String,
     name: String,
     checked: Boolean,
     enabled: Boolean,
@@ -365,8 +366,10 @@ internal fun OutputPostCard(
         com.abrah.nightmare.MediaOutputNode.AUTO_COLOR -> R.string.post_colour_title to R.string.post_colour_desc
         else -> R.string.post_adjust_title to R.string.post_adjust_desc
     }
-    var open by remember(name) { mutableStateOf(false) }
-    if (open) {
+    var open by rememberOnPage(nodeId, "post open $name") { mutableStateOf(false) }
+    // ⭐ Kept by the page, with what was moved in it ([OnPage]).
+    OnPage(nodeId, "post $name") { now -> if (open) {
+        @Suppress("NAME_SHADOWING") val params = now?.params ?: params
         var draft by remember { mutableStateOf(emptyMap<String, String>()) }
         fun closeWith(also: Map<String, String>) {
             open = false
@@ -408,7 +411,7 @@ internal fun OutputPostCard(
                 }) { Text(stringResource(R.string.post_upscale_now)) }
             },
         )
-    }
+    } }
     com.abrah.nightmare.ui.OptionRow(
         stringResource(title), stringResource(desc), checked, onChange, enabled = enabled,
         // ⚠ A row with settings always has a line to open them by: what they are set to, or the word itself.

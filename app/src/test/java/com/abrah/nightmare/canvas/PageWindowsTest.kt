@@ -22,6 +22,8 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -313,6 +315,59 @@ class PageWindowsTest {
             keyboard(0)
         }
         assertEquals(wrong.joinToString("\n"), 0, wrong.size)
+    }
+
+    private val slider = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.SetProgress) and inWindow
+    private fun move(to: Float) {
+        rule.onAllNodes(slider)[0].performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(to) }
+        rule.waitForIdle()
+    }
+    private fun param(node: String, name: String) = state.workflow.graph.byId.getValue(node).params[name]
+    /** From the page, scrolled to. */
+    private fun row(what: SemanticsMatcher) {
+        runCatching { rule.onAllNodes(androidx.compose.ui.test.hasScrollToNodeAction())[0].performScrollToNode(what) }
+        tap(what)()
+        assertEquals("the window is open", 1, dialogs())
+        covered(true)
+    }
+
+    /** ⭐ Fix faces' settings are written as they move: what was moved shows after the turn, and a slider moved sideways is written too. */
+    @Test
+    fun theDetectionSettingsStay() {
+        zoom = DefaultZoom.TWO60
+        show()
+        rule.runOnIdle { state = state.setParams("generate", mapOf("fix_faces" to "true")) }
+        rule.waitForIdle()
+        row(hasText(text(R.string.detect_settings)) and androidx.compose.ui.test.hasClickAction())
+        val (conf) = com.abrah.nightmare.detail.Detailer.keys(com.abrah.nightmare.detail.PartDetector.Part.FACE)
+        val range = com.abrah.nightmare.detail.Detailer.CONF_RANGE
+        move(range.endInclusive)
+        val high = param("generate", conf)!!.toFloat()
+        turn(true)
+        assertEquals("open, turned", 1, dialogs())
+        val shown = rule.onAllNodes(slider)[0].fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+        assertEquals("what was moved shows", high, shown, 0.02f)
+        move(range.start)
+        org.junit.Assert.assertTrue("moved sideways", param("generate", conf)!!.toFloat() < high)
+        turn(false)
+        assertEquals("open, turned back", 1, dialogs())
+    }
+
+    /** ⭐ The colours land when their window closes: until then what was moved is only in it. */
+    @Test
+    fun theColourSettingsStay() {
+        val was = Prefs.postOpen
+        undo += { Prefs.setPostOpen(rule.activity, was) }
+        Prefs.setPostOpen(rule.activity, true)
+        zoom = DefaultZoom.TWO60
+        show()
+        row(hasText(text(R.string.post_adjust_now)) and androidx.compose.ui.test.hasClickAction())
+        move(1f)
+        for (sideways in listOf(true, false)) { turn(sideways); assertEquals("open, sideways $sideways", 1, dialogs()) }
+        word(R.string.crop_done)()
+        assertEquals(0, dialogs())
+        val moved = param("output", com.abrah.nightmare.MediaOutputNode.BRIGHTNESS)?.toFloatOrNull() ?: 0f
+        org.junit.Assert.assertTrue("moved before the turn: $moved", moved > 0f)
     }
 
     /** ⭐ …and a screen drawn anew (another text size, dark mode) has the window again, with what was typed: its knob hands it over a step later. */

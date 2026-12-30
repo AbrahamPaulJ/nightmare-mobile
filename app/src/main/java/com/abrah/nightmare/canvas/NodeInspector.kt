@@ -2743,7 +2743,7 @@ internal fun NodeInspectorBody(
             // ⭐ Detection settings (GitHub #46): above Fix strength, under the same rule ([DetectSettingsRow]).
             if (w.name == com.abrah.nightmare.detail.Detailer.DETAIL_DENOISE && !hiddenKnob(node, w.name)) {
                 DetectSettingsRow(
-                    node.params, preview,
+                    nodeId, node.params, preview,
                     onSetParam = { name, v -> onSetParam(nodeId, name, v) },
                     onSetParams = { onSetParams(nodeId, it) },
                     patch = (type as? com.abrah.nightmare.SdSampler)?.detailPatch(node),
@@ -2971,7 +2971,7 @@ internal fun NodeInspectorBody(
             if (isOutput && w.name in OUTPUT_POST_CARDS) {
                 val settingWidgets = OUTPUT_POST_SETTINGS[w.name].orEmpty().mapNotNull { s -> widgets.firstOrNull { it.name == s } }
                 OutputPostCard(
-                    w.name,
+                    nodeId, w.name,
                     checked = (node.params[w.name] ?: w.default).equals("true", ignoreCase = true),
                     enabled = why == null, locked = why,
                     onChange = { v -> if (why == null) onSetParam(nodeId, w.name, v.toString()) },
