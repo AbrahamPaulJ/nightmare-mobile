@@ -63,6 +63,7 @@ class OwnSpeedRowTest {
     private val speedUp = "moss_image_sft_8step_dmd_rank1_bf16.safetensors"
     private var params by mutableStateOf(emptyMap<String, String>())
     private var prompt by mutableStateOf("a cat")
+    private var listed by mutableStateOf("")
     private var rows by mutableStateOf(emptyList<ModelRow>())
     private var busy by mutableStateOf(false)
     private val toggled = mutableListOf<String>()
@@ -93,7 +94,7 @@ class OwnSpeedRowTest {
     @Composable private fun Page() {
         val type = NODE_TYPES["moss.sample"]!!
         val node = Node("sample", "moss.sample", params = params, inputs = mapOf("prompt" to Source("prompt", "prompt")))
-        val graph = Graph(listOf(Node("prompt", "core.prompt", params = mapOf("prompt" to prompt)), node))
+        val graph = Graph(listOf(Node("prompt", "core.prompt", params = mapOf("prompt" to prompt, BatchParams.keyFor(BatchParams.PROMPT) to listed)), node))
         CompositionLocalProvider(
             LocalSpeedSwitch provides SpeedSwitch(rows, busy) { toggled += it.id },
             LocalSpeedNode provides speedNodeOf(graph, node, type),
@@ -141,6 +142,21 @@ class OwnSpeedRowTest {
         says(R.string.moss_speed_on, 8)
         prompt = "a cat, <lora:${speedUp.removeSuffix(".safetensors")}:1>"
         says(R.string.moss_speed_picked)
+    }
+
+    /** ⚠ A list of prompts takes the place of the one in the box: that one is not drawn. */
+    @Test fun aListOfPromptsIsReadPromptByPrompt() {
+        File(BackendProcess.lorasDir(app).apply { mkdirs() }, speedUp).writeText("x")
+        val tag = "<lora:${speedUp.removeSuffix(".safetensors")}:1>"
+        prompt = "a cat, $tag"
+        rule.setContent { Page() }
+        says(R.string.moss_speed_picked)
+        listed = listOf("a dog", "a fox").joinToString("\n")
+        says(R.string.moss_speed_on, 8)
+        listed = listOf("a dog, $tag", "a fox, $tag").joinToString("\n")
+        says(R.string.moss_speed_picked)
+        listed = listOf("a dog, $tag", "a fox").joinToString("\n")
+        says(null)
     }
 
     @Test fun oneInThePrefixCountsToo() {

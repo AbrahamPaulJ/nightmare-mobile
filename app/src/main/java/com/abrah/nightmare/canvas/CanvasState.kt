@@ -906,11 +906,20 @@ data class CanvasState(
         return resetNode(
             nodeId, types,
             keep = SAMPLER_CHOICES,
-            overlay = spec?.let {
-                mapOf("steps" to it.steps.toString(), "cfg" to it.cfg.toString(), "scheduler" to it.scheduler)
-            }.orEmpty(),
+            overlay = spec?.let(::recipeOf).orEmpty(),
         )
     }
+
+    /** ⭐ The checkpoint's own steps, CFG and scheduler, and nothing else of the node: its Speed-up switch changes only these three. ⚠ A sweep armed on one stays. */
+    fun takeRecipe(nodeId: String, types: Map<String, NodeType>): CanvasState {
+        val node = workflow.graph.byId[nodeId] ?: return this
+        val spec = com.abrah.nightmare.ModelCatalog.byId(node.params["model"].orEmpty()) ?: return this
+        val has = types[node.type]?.widgets.orEmpty().map { it.name }.toSet()
+        return setParams(nodeId, recipeOf(spec).filterKeys { it in has })
+    }
+
+    private fun recipeOf(spec: com.abrah.nightmare.ModelSpec): Map<String, String> =
+        mapOf("steps" to spec.steps.toString(), "cfg" to spec.cfg.toString(), "scheduler" to spec.scheduler)
 
     /**
      * ⭐ The node menu's **Reset**: [resetNode], and a prompt node takes the prompt of the model it FEEDS. ⚠ A prompt
