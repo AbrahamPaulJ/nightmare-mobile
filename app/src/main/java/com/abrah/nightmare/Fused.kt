@@ -1699,7 +1699,8 @@ class SdSampler(
                     "drag a Prompt node out of the palette and connect it"
             )
         // ⭐ The person's fixed prompt for this model goes first ([PromptPrefix], Saved #8843).
-        val prefix = ctx.android?.let { PromptPrefix.get(it, effectiveParams(node)["model"].orEmpty()) }.orEmpty()
+        val prefix = if (ctx.fixed != null) ctx.fixed[node.id].orEmpty()
+            else ctx.android?.let { PromptPrefix.get(it, effectiveParams(node)["model"].orEmpty()) }.orEmpty()
         val wired = if (prefix.isBlank()) given else given.copy(positive = PromptPrefix.join(prefix, given.positive))
         // ⭐ `<lora:name:w>` tags leave the text here and join the LoRA list ([PromptLoras]).
         val pos = PromptLoras.extract(wired.positive)

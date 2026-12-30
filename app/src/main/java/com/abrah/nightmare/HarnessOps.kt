@@ -3131,6 +3131,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         freshNextTime: Boolean = false,
         /** ⭐ What the nodes say of themselves, by class ([Said]). */
         onSaid: (String, Said) -> Unit = { _, _ -> },
+        /** ⭐ Each sampler's fixed prompt for THIS run, by node ([PromptPrefix.of]); null: as they are when it renders. */
+        fixed: Map<String, String>? = null,
         /** ⭐ Every node is done. ⚠ Before the model is let go, which takes seconds and is not the run. */
         onDone: (GraphRun) -> Unit = {},
     ): GraphRun {
@@ -3143,9 +3145,11 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         var finished = false
         try {
             // ⭐ GitHub #222, for the ways in that are not the canvas's Run: the API, the agent, a harness op.
-            return runRolled(workflow.copy(graph = HexMossKnobs.settled(workflow.graph)), onNode, onProgress, onStart, onLog, onWarn, onPhase, pinned, onValue, onPreview, freshNextTime, onSaid)
+            return runRolled(workflow.copy(graph = HexMossKnobs.settled(workflow.graph)), onNode, onProgress, onStart, onLog, onWarn, onPhase, pinned, onValue, onPreview, freshNextTime, onSaid, fixed)
                 .also { finished = it.error == null && it.failed == 0; onDone(it) }
         } finally {
+            // ⚠ Changed since: what the node cache holds was made with the old one, and no key says so.
+            if (fixed != null && fixed != PromptPrefix.of(ctx, workflow.graph)) RenderSettings.changed()
             try { releaseBackendIfTooBig(finished) } finally { BackendIdle.end(); RunWakeLock.end() }
         }
     }
@@ -3296,6 +3300,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         onPreview: (String, ByteArray) -> Unit = { _, _ -> },
         freshNextTime: Boolean = false,
         onSaid: (String, Said) -> Unit = { _, _ -> },
+        fixed: Map<String, String>? = null,
     ): GraphRun {
         // ⭐ Audit A03-2: a setting outside the cache key changed since this cache was filled ([RenderSettings]).
         RenderSettings.version.let { v -> if (v != cachedUnder) { cachedUnder = v; dropNodeCache() } }
@@ -3366,6 +3371,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         try {
         return executor.run(
             Graph(nodes),
+            fixed = fixed,
             onStart = { id, type ->
                 RunWakeLock.moved("$id starts")
                 onStart(id, type)
@@ -3401,7 +3407,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 if (n.outcome == Outcome.RAN && isSampler(n.type)) RunFacts.snapshot().parts.lastOrNull()?.person?.let { person ->
                     val flow = workflow.graph
                     val asRan = Graph(flow.nodes.map { f -> nodes.firstOrNull { it.id == f.id }?.let { f.copy(params = it.params) } ?: f })
-                    flow.byId[n.id]?.let { OwnBody.drawn(flow, asRan, n.id, person, OwnBody.prefixOf(ctx, it)) }
+                    flow.byId[n.id]?.let { OwnBody.drawn(flow, asRan, n.id, person, if (fixed != null) fixed[n.id].orEmpty() else OwnBody.prefixOf(ctx, it)) }
                 }
                 val recipe = if (n.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES) {
                     workflow.graph.byId[n.id]

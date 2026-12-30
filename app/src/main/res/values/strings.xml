@@ -1513,7 +1513,7 @@
     <string name="swap_flow">Swap flow</string>
     <string name="swap_flow_note">Your prompt and settings come with you, and your picture where the flow takes one.</string>
     <string name="swap_flow_drops">Not carried over: %1$s. This cannot be undone.</string>
-    <string name="flow_kept_as">Your edits are kept as a flow of their own: "%1$s"</string>
+    <string name="flow_kept_as">Your edits are kept as a flow of their own: \"%1$s\"</string>
     <string name="swap_flow_current">open now</string>
     <string name="remove_input">Remove input</string>
     <string name="remove_input_title">Back to text to image?</string>

@@ -10252,7 +10252,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun openRecipeNow(r: com.abrah.nightmare.canvas.Recipe, draft: Boolean = true) {
         val fresh = r.build()
         // ⚠ RMBG 3.0 by its own name, not the selection: opening its flow selects it ([adoptGraphModel]), so the key moved with every visit.
-        val key = "recipe:" + r.id + when { cutsWithRmbg(fresh.graph) -> ":" + ModelCatalog.RMBG3; r.usesCheckpoint -> ":" + SelectedModel.id; else -> "" }
+        // ⚠ …and any flow by the model it NAMES, which opening it selects: Image edit opened with an SD model in use was kept under that
+        // one and looked for under FLUX.2's, so its edits were gone without a word.
+        val key = "recipe:" + r.id + when {
+            cutsWithRmbg(fresh.graph) -> ":" + ModelCatalog.RMBG3
+            r.usesCheckpoint -> ":" + (runCatching { contextKeyModels(fresh.graph, typesFor(fresh.graph)).singleOrNull() }.getOrNull() ?: SelectedModel.id)
+            else -> ""
+        }
         val kept = (if (draft && keepsDraft(key, Prefs.keepFlowEdits)) loadDraft(key) else null)?.let { d ->
             // ⚠ Saved #8046: a draft of another flow kept under this key is dropped, and the flow opens fresh.
             if (draftFits(fresh.graph, d.workflow.graph)) d
@@ -13307,14 +13313,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         statusStarts(canvas.workflow.graph)
         if (!modelsPresentOrAsk()) return@run
         cutCharacters()
-        if (!ops.ensureBackendFor(canvas.workflow.graph, typesFor(canvas.workflow.graph))) {
-            // ⚠ Review error-paths-2: `false` here told a person with only a song model "no model installed".
-            runError = backendRefusal(graphNamesNoKey(canvas.workflow.graph))
-            return@run
-        }
         // ⭐ The flow as the sweep starts, for every run of it, as a single Run takes one ([runCanvas], GitHub #119): the
         // prompt typed for the next Run at picture 3 went into pictures 4 to 10, half typed too.
+        // ⚠ Before the launch, which takes seconds: what is typed while the model loads is the next Run's as well.
         val ran = canvas.workflow
+        // ⚠ …and its models' fixed prompts with it: their field stands above the prompt, on the page the person types on.
+        val fixed = PromptPrefix.of(getApplication(), ran.graph)
+        if (!ops.ensureBackendFor(ran.graph, typesFor(ran.graph))) {
+            // ⚠ Review error-paths-2: `false` here told a person with only a song model "no model installed".
+            runError = backendRefusal(graphNamesNoKey(ran.graph))
+            return@run
+        }
         // ⚠⚠ **Refused, not guessed.** A graph with two unconsumed image nodes
         // has no single answer to "which pictures is this sweep collecting",
         // and picking one silently is twenty minutes of collecting the wrong
@@ -13369,8 +13378,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 say("batch: stopped. $runError", bad = true)
                 break
             }
-            // ⚠ The fixed prompts as they are when this render starts: one changed in Settings while it runs is the next one's.
-            val fixed = PromptPrefix.of(getApplication(), graph)
             // ⭐ A Cancel or a failure while a picture of the sweep is enlarged keeps it as it was drawn ([showPlain]).
             val made = LinkedHashMap<String, Value>()
             fun keepPlain(stopped: Boolean) {
@@ -13384,7 +13391,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 ran.copy(graph = graph),
                 onValue = { id, v -> noteMade(made, id, v) },
                 pinned = seeds,
-                freshNextTime = rolled.axes.any { it.param == "seed" },
+                // ⚠ …nor over a setting whose random seed was rolled here ([BatchSpec.sharesSeed]): the next batch rolls another.
+                freshNextTime = seeds.isNotEmpty() || rolled.axes.any { it.param == "seed" },
+                fixed = fixed,
                 onStart = { id, _ ->
                     logNodeStart(id)
                     CrashReport.stage(getApplication(), id)
@@ -13684,10 +13693,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }.getOrDefault(false)
         if (!modelsPresentOrAsk()) return@run
         cutCharacters()
-        if (!ops.ensureBackendFor(canvas.workflow.graph, typesFor(canvas.workflow.graph))) {
-            runError = backendRefusal(namesNoKey)
-            return@run
-        }
 
         // ⭐⭐ The flow AS IT RAN, which is what its pictures are kept with ([ranFlows]). ⚠ GitHub #119: autosave read the
         // canvas when the render ENDED, so a prompt typed for the next run while this one rendered was filed with this
@@ -13696,6 +13701,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ran = canvas.workflow.let { it.copy(graph = MediaOutputNode.nameUpscaler(it.graph)) }
         nextRunCarriesOn = !ops.rollsSeeds(ran.graph)
         val fixed = PromptPrefix.of(getApplication(), ran.graph)
+        // ⚠ After the copy: what is typed while the model loads is the next Run's ([runBatch] too).
+        if (!ops.ensureBackendFor(ran.graph, typesFor(ran.graph))) {
+            runError = backendRefusal(namesNoKey)
+            return@run
+        }
         // ⭐ TG-046: the Output pictures a live preview replaced, to put back if the run makes no picture there.
         val livePrior = HashMap<String, Pair<String, Float>?>()
         liveRunActive = true
@@ -13706,6 +13716,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val made = LinkedHashMap<String, Value>()
         val r = try { ops.runWorkflow(
             ran,
+            fixed = fixed,
             onPreview = { id, bytes -> showLivePreview(id, bytes, livePrior) },
             // ⭐ Named before it runs, so a 24 s sampler is a node with a name
             // rather than a frozen screen.

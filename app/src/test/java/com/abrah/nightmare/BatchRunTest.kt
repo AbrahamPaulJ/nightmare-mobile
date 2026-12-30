@@ -43,6 +43,8 @@ class BatchRunTest {
     }
 
     private val engine = Recorder()
+    /** What the person does while the model loads. */
+    private var loading: suspend () -> Unit = {}
 
     @Before
     fun start() {
@@ -55,7 +57,7 @@ class BatchRunTest {
         SelectedModel.set(app, spec.id)
         vm = HarnessViewModel(app)
         vm.ops.host = engine
-        vm.ops.start = { true }
+        vm.ops.start = { loading(); true }
         vm.openRecipe(RECIPES.first { it.id == "txt2img" })
         set(sampler(), "width" to "256", "height" to "256", "seed" to "0")
         set(prompt(), "prompt" to "a red fox")
@@ -66,6 +68,7 @@ class BatchRunTest {
         vm.viewModelScope.cancel()
         DeviceProbe.measuredForTest(null)
         SelectedModel.set(app, before)
+        PromptPrefix.set(app, spec.id, "")
         ModelCatalog.root(app).deleteRecursively()
         DitEngine.dir(app).deleteRecursively()
     }
@@ -102,6 +105,26 @@ class BatchRunTest {
         assertEquals("the flow stays random", "0", g().byId.getValue(sampler()).params["seed"])
         set(sampler(), BatchParams.keyFor("steps") to "")
         assertEquals("each prompt of a list its own", 3, batch(BatchParams.PROMPT, "a fox\na whale\na gull").map { it.seed }.toSet().size)
+    }
+
+    /** ⭐ …nor is what is typed while its model loads, nor the fixed prompt above it; the Run after it has both. */
+    @Test
+    fun whatIsTypedWhileTheModelLoadsAndTheFixedPromptAreTheNextRuns() {
+        set(sampler(), "seed" to "7")
+        PromptPrefix.set(app, spec.id, "90s film photo")
+        loading = { withContext(Dispatchers.Main) { set(prompt(), "prompt" to "a blue wh") } }
+        engine.during = { n -> if (n == 1) PromptPrefix.set(app, spec.id, "watercol") }
+        val asked = batch("steps", "4,5,6")
+        assertEquals(3, asked.size)
+        for (a in asked) assertTrue(a.prompt, "90s film photo, a red fox" in a.prompt)
+        assertEquals("the canvas keeps what was typed", "a blue wh", g().byId.getValue(prompt()).params["prompt"])
+        // ⚠ The same flow again: only the fixed prompt differs, which no cache key says.
+        loading = {}
+        engine.during = {}
+        set(prompt(), "prompt" to "a red fox")
+        val next = batch("steps", "4,5,6")
+        assertEquals("rendered, not the old pictures again", 3, next.size)
+        for (a in next) assertTrue(a.prompt, "watercol, a red fox" in a.prompt)
     }
 
     /** ⭐ What is typed while a batch runs is the next Run's: from picture 2 on it went into the rest of the batch. */

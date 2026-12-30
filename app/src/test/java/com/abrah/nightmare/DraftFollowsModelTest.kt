@@ -46,6 +46,35 @@ class DraftFollowsModelTest {
         assertEquals("and the model chosen on the sampler", other.id, sampler().params["model"])
     }
 
+    /** ⭐ Image edit opens on FLUX.2 whatever model is in use: its edits were kept under the one in use and looked for under FLUX.2. */
+    @Test
+    fun aFlowThatBringsItsOwnModelKeepsItsEdits() {
+        SelectedModel.set(app, ModelCatalog.builtIn.first { it.family == Family.SD15 }.id)
+        opened("flux_edit")
+        assertNotEquals("the control: another model than the one in use", Family.SD15, SelectedModel.spec.family)
+        vm.editCanvas { s -> s.setParams(prompt().id, mapOf("prompt" to "make it snow")) }
+        opened("txt2img")
+        opened("flux_edit")
+        assertEquals("make it snow", prompt().params["prompt"])
+        assertEquals(emptyList<String>(), saved())
+    }
+
+    /** ⭐ An Advanced flow used on an SDXL Swap model comes back as it was left: it made one more saved flow per visit. */
+    @Test
+    fun anAdvancedFlowOnAnSdxlSwapModelIsStillThatFlow() {
+        opened("swap_t2i")
+        val sdxl = ModelCatalog.builtIn.first { it.family == Family.SDXL_SWAP }
+        vm.applyNodeModel(sampler().id, sdxl, sampler().type, takeRecipe = false)
+        vm.editCanvas { s -> s.setParams(prompt().id, mapOf("prompt" to "a tin robot")) }
+        for (visit in 1..2) {
+            opened("img2img")
+            opened("swap_t2i")
+            assertEquals("visit $visit", "a tin robot", prompt().params["prompt"])
+            assertEquals(sdxl.id, sampler().params["model"])
+        }
+        assertEquals("nothing saved beside it", emptyList<String>(), saved())
+    }
+
     private fun saved() = com.abrah.nightmare.canvas.WorkflowStore(java.io.File(app.filesDir, "workflows")).saved().map { it.name }
 
     /** ⭐ Walk 494, flows 2: a new name for the generator was enough to lose the prompt and every other edit, without a word. */
