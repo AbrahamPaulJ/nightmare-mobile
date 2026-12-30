@@ -439,6 +439,7 @@ object VisionDescriber : DescribeModel {
         look(context.applicationContext, sourceFor(context.applicationContext, picture = true), photo, question, onPart)
 
     private fun look(ctx: Context, source: PromptSources.Source, photo: Bitmap, question: VisionPrompts.Ask, onPart: (String) -> Unit): String {
+        stub?.let { return it(question, photo) }
         val ask = asks.next()
         // ⚠ A file per question: a second describe overwrote the pixels a cancelled one had not read yet.
         val rgbFile = File(ctx.cacheDir, "vlm-in-$ask.rgb")
@@ -763,7 +764,7 @@ object VisionDescriber : DescribeModel {
     }
     private const val MAX_SIDE = 1536
 
-    /** ⚠ Tests only: answers [rewrite] in the model's place. */
+    /** ⚠ Tests only: answers [rewrite], [describe] and [look] in the model's place. */
     @Volatile
     internal var stub: ((VisionPrompts.Ask, Bitmap?) -> String)? = null
 
