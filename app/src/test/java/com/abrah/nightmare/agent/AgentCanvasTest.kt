@@ -881,7 +881,9 @@ class AgentCanvasTest {
     fun aClipIsHandedOverWithItsStill() {
         opened("t2v")
         val out = vm.canvas.workflow.graph.nodes.first { it.type == com.abrah.nightmare.MediaOutputNode.name }.id
-        vm.updateCanvas(vm.canvas.copy(videos = mapOf(out to "/files/clip.mp4"), editing = null))
+        val clip = com.abrah.nightmare.Value.Video("/files/clip.mp4", frames = 9, w = 32, h = 16, posterId = "poster")
+        vm.landBatchRun(com.abrah.nightmare.GraphRun(emptyList(), mapOf(out to clip), totalMs = 1))
+        assertEquals("the control: the Output holds it", "/files/clip.mp4", vm.canvas.videos[out])
         val host = object : CanvasHost by VmCanvasHost(vm, { it() }) {
             override fun run(): String? = null
             override fun lastRun() = Triple<String?, List<String>, Map<String, android.graphics.Bitmap>>(
