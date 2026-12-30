@@ -7,7 +7,9 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.Graph
 import com.abrah.nightmare.ImageStore
+import com.abrah.nightmare.RunFacts
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -82,6 +84,24 @@ class MusicKeptSongTest {
         assertEquals("it is in the Music folder already", 1, made)
         kept(request(), out)
         assertEquals("the switch is off", 1, made)
+    }
+
+    /** ⭐ The score could be read once only: the Run that used the kept song said nothing of it. */
+    @Test
+    fun theScoreOfAKeptSongIsSaidAgain() {
+        val out = clip()
+        MusicNode.scoreOf(out).writeText("X:1\nK:C\nCDEF|\n")
+        repeat(2) {
+            said.clear()
+            RunFacts.begin(Graph(emptyList()))
+            kept(request(), out)
+            assertTrue("$said", said.any { "the score YuE2 wrote" in it } && "  CDEF|" in said)
+            assertEquals("for its Info", "X:1\nK:C\nCDEF|", RunFacts.score)
+        }
+        MusicNode.scoreOf(out).delete()
+        said.clear()
+        kept(request(), out)
+        assertEquals("a song from before has none", listOf(MusicLog.KEPT), said)
     }
 
     @Test

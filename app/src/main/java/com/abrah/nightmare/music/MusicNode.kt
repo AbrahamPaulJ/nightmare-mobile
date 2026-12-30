@@ -1092,10 +1092,9 @@ object MusicNode : NodeType {
         }
         reqFile.delete()
         scoreOut?.takeIf { it.length() > 0 }?.let { f ->
-            say("the score YuE2 wrote (copy it into the node's Score to edit it and sing it again):")
-            RunFacts.keepScore(f.readText())
-            f.readLines().forEach { say("  $it") }
-            f.delete()
+            sayScore(f, say)
+            // ⭐ Beside the song, for the Run that uses the kept one ([keptSong]). ⚠ In the cache with it: they go together.
+            if (!f.renameTo(scoreOf(out))) f.delete()
         }
         endingPreview { clipOf(context, r, key, dir, out, wav, t0, images, say, onProgress) }
     }
@@ -1210,6 +1209,16 @@ object MusicNode : NodeType {
      */
     internal fun sameSong(r: MusicAudio.Request): MusicAudio.Request = r.copy(mp3 = false)
 
+    /** ⭐ The score YuE2 wrote for the kept song [clip], beside it. */
+    internal fun scoreOf(clip: File): File = File(clip.parentFile, clip.nameWithoutExtension + ".abc")
+
+    private fun sayScore(f: File, say: (String) -> Unit) {
+        say("the score YuE2 wrote (copy it into the node's Score to edit it and sing it again):")
+        // ⚠ Before its lines: it carries the lyrics, so no report may ([RunFacts.keepPrivate]).
+        RunFacts.keepScore(f.readText())
+        f.readLines().forEach { say("  $it") }
+    }
+
     /** The MP3's name in the phone's Music folder. */
     internal fun mp3Name(key: String): String = "song_${key.take(12)}.mp3"
 
@@ -1225,6 +1234,7 @@ object MusicNode : NodeType {
         if (out.length() <= 0) return null
         val poster = posterFrom(out) ?: return null
         say(MusicLog.KEPT)
+        scoreOf(out).takeIf { it.length() > 0 }?.let { sayScore(it, say) }
         val name = mp3Name(key)
         if (r.mp3 && MusicAudio.mp3Saved(context, name)) say("its MP3 is in Music/Nightmare already ($name)")
         else if (r.mp3) {
