@@ -1651,6 +1651,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     },
                     onFailure = {
+                        if (it is com.abrah.nightmare.canvas.NotAFlowError) {
+                            workflowError = text(R.string.flows_import_not_a_flow)
+                            return@fold
+                        }
                         ErrorReport.record(it)
                         workflowError = "could not import that file. ${it.message}"
                     },

@@ -78,6 +78,21 @@ class SavedFlowNameAfterRestartTest {
         assertEquals(name, nameAfterAColdStart { promptOf(it) == "a harbour at dawn" })
     }
 
+    /** ⭐ A ComfyUI workflow says what to import instead, and nothing is saved from it. */
+    @Test
+    fun aComfyUiWorkflowSaysWhatToImport() {
+        val uri = Uri.parse("content://picked/comfy.json")
+        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { """{"nodes": [{"id": 3, "type": "KSampler"}], "version": 0.4}""".byteInputStream() }
+        val vm = HarnessViewModel(app)
+        try {
+            val before = vm.savedWorkflows
+            vm.importWorkflow(uri)
+            until("the refusal") { vm.workflowError != null }
+            assertEquals(app.getString(R.string.flows_import_not_a_flow), vm.workflowError)
+            assertEquals(before, vm.savedWorkflows)
+        } finally { vm.viewModelScope.cancel() }
+    }
+
     /** ⭐ …and a starter flow comes back with today's anime negative, a saved one as it was saved: it must give its picture again. */
     @Test
     fun onlyAStarterFlowComesBackWithTodaysAnimeNegative() {

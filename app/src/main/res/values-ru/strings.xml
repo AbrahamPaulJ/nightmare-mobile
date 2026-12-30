@@ -745,6 +745,7 @@
     <string name="results_import">Импорт картинок</string>
     <string name="results_imported">Импортировано %1$d из %2$d. Картинки без данных Nightmare, ComfyUI или A1111 пропущены.</string>
     <string name="flows_import_png_none">В этой картинке нет схемы Nightmare. Она есть только в картинках, сохранённых с включённой настройкой «Записывать в картинку, как она сделана».</string>
+    <string name="flows_import_not_a_flow">Это не схема Nightmare. Из ComfyUI импортируйте сохранённую им картинку PNG: из неё берутся промпт и настройки.</string>
     <string name="import_too_large_for_adapter">%1$d МБ слишком много для LoRA или эмбеддинга; чекпойнты импортируются в «Модели».</string>
     <string name="flows_import_png_foreign">Прочитано из картинки %1$s: %2$s. Она сделана моделью %3$s; эта схема использует модель, выбранную здесь.</string>
     <string name="import_read_prompt">промпт</string>
