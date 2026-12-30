@@ -948,7 +948,7 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
 }
 
 /** ⭐ The sides of every button on a card: 4dp less than elsewhere, so "8 Gen 2+ · Not installed · 9.40 GB" stays one line beside Download at 384dp. */
-private val CardButton = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
+internal val CardButton = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)
 
 @Composable
 private fun ModelAction(

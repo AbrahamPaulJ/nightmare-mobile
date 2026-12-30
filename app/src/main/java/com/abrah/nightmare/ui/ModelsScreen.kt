@@ -614,10 +614,15 @@ fun ModelsScreen(
                 ),
             ) {
                 Column(Modifier.padding(12.dp)) {
-                    Text(
-                        stringResource(R.string.importing_model, importing),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
+                    // ⭐ A download row's own Cancel: an import has no row until it ends, and the wrong 6 GB file ran to its end.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.importing_model, importing),
+                            Modifier.weight(1f).padding(end = 12.dp),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        StudioOutlinedButton(onClick = onCancel, contentPadding = CardButton) { Text(stringResource(R.string.cancel)) }
+                    }
                     Text(
                         // ⚠ The PHASE, not a percentage: a zip's uncompressed
                         // size is unknown until it is read, so there is no
