@@ -242,4 +242,13 @@ class ResultCopiesTest {
         assertEquals("an enlarged copy of an older version", null, vm.modelBehind(store.keep(bitmap(), "img_oldbig", little, NODE_TYPES, null, a.label, null)))
         assertEquals(a.id, vm.modelBehind(store.keep(bitmap(), "img_newbig", little, NODE_TYPES, "3", a.label, "a cat"))?.id)
     }
+
+    @Test
+    fun aPictureThatNamedNoModelHasNoneWhenEnlarged() {
+        val r = store.keep(bitmap(), null, flow(), NODE_TYPES, "9", null, "a cat", ranOn = mapOf(com.abrah.nightmare.canvas.ResultNotes.says(null)))
+        assertFalse("the control", model in info(r))
+        val big = enlarged(r)
+        assertFalse(model in info(big))
+        assertTrue(JSONObject(vm.resultPngInfo(big.id, always = true)!!.json).isNull("model"))
+    }
 }

@@ -10481,7 +10481,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             else shownTimes(nodeMs.toMap(), lastRunMs?.takeIf { whole && ranWhole(origin, imageId) }, origin, l != null, l?.upscaleMs)
         val times = given ?: run(look)
         // ⚠ [source]'s own, never read from the canvas: a node of the same name there ran something else.
-        val ranOn = if (source != null) source.ranOn + listOfNotNull(com.abrah.nightmare.canvas.ResultNotes.madeWith(source)?.let { com.abrah.nightmare.canvas.ResultNotes.MADE_WITH to it })
+        val ranOn = if (source != null) com.abrah.nightmare.canvas.ResultNotes.ranOnOf(source)
             else if (made != null) (known?.ranOn ?: opened?.ranOn).orEmpty() else if (!current) emptyMap() else nodeRanOn.toMap()
         return ToKeep(
             bmp, imageId, kept, nodeTypes,
@@ -11579,7 +11579,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     val r = com.abrah.nightmare.canvas.PictureParams.of(chunks) ?: return@runCatching
                     val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching
                     results.keep(bmp, null, pictureParamsFlow(r), nodeTypes, seed = r.seed, model = r.model, prompt = r.prompt,
-                        ranOn = mapOf(com.abrah.nightmare.canvas.ResultNotes.MADE_WITH to r.model.orEmpty()))
+                        ranOn = mapOf(com.abrah.nightmare.canvas.ResultNotes.says(r.model)))
                     foreign += pictureParamsLine(r)
                     bmp.recycle()
                     ok++
