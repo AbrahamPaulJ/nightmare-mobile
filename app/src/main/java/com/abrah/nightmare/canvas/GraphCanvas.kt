@@ -57,7 +57,7 @@ import com.abrah.nightmare.Outcome
  * why every label below is measured against the room it actually has and
  * ellipsised into it, or dropped on its own when there is none.
  */
-private const val LABEL_MIN_ZOOM = 0.5f
+internal const val LABEL_MIN_ZOOM = 0.5f
 
 /** What the canvas knows about a node's last run, so it can say so on the node. */
 data class NodeStatus(
