@@ -38,8 +38,13 @@ class BatchRunTest {
         ): Ops.Result<Ops.Decoded> {
             asked += Asked(prompt, seed, steps)
             withContext(Dispatchers.Main) { during(asked.size) }
-            return engine.generate(prompt, negative, steps, cfg, seed, width, height, imagePng, denoise, maskPng, referencePngs, loras, onProgress, scheduler, control)
+            val r = engine.generate(prompt, negative, steps, cfg, seed, width, height, imagePng, denoise, maskPng, referencePngs, loras, onProgress, scheduler, control)
+            // ⭐ Another prompt or seed is another picture, as on a phone.
+            return (r as Ops.Result.Ok).let { Ops.Result.Ok(it.value.copy(png = ditSolidPng(width, height, 0xFF000000.toInt() or ("$prompt $seed".hashCode() and 0xFFFFFF)))) }
         }
+
+        override suspend fun upscale(rgb: ByteArray, width: Int, height: Int, upscalerPath: String): Ops.Result<Ops.Upscaled> =
+            Ops.Result.Ok(Ops.Upscaled(ditSolidPng(width * 4, height * 4, 0xFF445566.toInt()), width * 4, height * 4, 1, 1))
     }
 
     private val engine = Recorder()
@@ -139,5 +144,203 @@ class BatchRunTest {
         assertTrue("the fox is in the first", "a red fox" in asked.first().prompt)
         assertEquals("one prompt for the whole batch", 1, asked.map { it.prompt }.toSet().size)
         assertEquals("the canvas keeps what was typed", "a blue whale", g().byId.getValue(prompt()).params["prompt"])
+    }
+
+    private fun output() = g().nodes.first { it.type == MediaOutputNode.name }.id
+
+    private fun settle() {
+        val end = System.nanoTime() + 30_000_000_000L
+        do {
+            assertTrue("the run never ended", System.nanoTime() < end)
+            ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+            Thread.sleep(5)
+        } while (vm.busy)
+    }
+
+    /** The Run button; true when something was drawn. */
+    private fun press(run: () -> Unit = vm::runPressed): Boolean {
+        val before = engine.asked.size
+        org.robolectric.shadows.ShadowToast.reset()
+        run()
+        settle()
+        return engine.asked.size > before
+    }
+
+    private val same get() = app.getString(R.string.run_seed_locked_same)
+    private fun said() = org.robolectric.shadows.ShadowToast.showedToast(same)
+
+    /** Autosave off: what Results holds is not what these ask. */
+    private fun drawnAndLocked() {
+        set(output(), MediaOutputNode.AUTOSAVE to "false")
+        assertTrue("the control: a random seed is drawn", press())
+        assertTrue("and once more", press())
+        assertTrue("nothing is said of a random one", !said())
+        set(sampler(), "seed" to engine.asked.last().seed.toString())
+    }
+
+    /** ⭐⭐ Abraham, 2026-12-30: the seed locked, nothing else changed, Run pressed: it says so, the lock blinks, nothing runs. */
+    @Test
+    fun aLockedSeedWithNothingChangedSaysSoAndRunsNothing() {
+        drawnAndLocked()
+        vm.ops.start = { throw AssertionError("nothing may start for the toast") }
+        assertEquals(false, press())
+        assertTrue(said())
+        assertTrue("the lock blinks with it", vm.seedBlinking)
+        set(sampler(), "seed" to "0")
+        assertEquals("unlocked: over at once", false, vm.seedBlinking)
+    }
+
+    @Test
+    fun theBlinkEndsWithTheToast() {
+        drawnAndLocked()
+        press()
+        assertTrue(vm.seedBlinking)
+        ShadowLooper.idleMainLooper(3, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(false, vm.seedBlinking)
+    }
+
+    /** ⚠ In doubt Run runs: each of these may give, or is meant to give, something else. */
+    @Test
+    fun anythingElseChangedRuns() {
+        drawnAndLocked()
+        val locked = g().byId.getValue(sampler()).params.getValue("seed")
+        set(prompt(), "prompt" to "a blue whale")
+        assertTrue("another prompt", press())
+        assertTrue(!said())
+        assertEquals("and that one is not drawn twice", false, press())
+        set(sampler(), "seed" to "4711")
+        assertTrue("another seed typed", press())
+        set(sampler(), "seed" to locked)
+        // ⚠ Served from memory, so nothing is drawn; the frame changes all the same.
+        press()
+        assertTrue("back to a picture that is no longer shown: Run ran", !said())
+        press()
+        assertTrue(said())
+        PromptPrefix.set(app, spec.id, "90s film photo")
+        assertTrue("the fixed prompt", press())
+        assertEquals(false, press())
+        vm.ops.dropNodeCache()
+        assertTrue("a file replaced under its name", press())
+    }
+
+    @Test
+    fun aPictureTakenFromItsFrameRuns() {
+        drawnAndLocked()
+        vm.clearOutput(output())
+        press()
+        assertTrue("Run runs", !said())
+        assertTrue("and the picture is back", vm.canvas.previews[output()] != null)
+    }
+
+    /** ⭐ Only the button asks: the Chat's own runs and a download's "Run" do what they were asked. */
+    @Test
+    fun aRunAskedForElsewhereRuns() {
+        drawnAndLocked()
+        press(vm::runCanvasOrBatch)
+        assertTrue(!said())
+        assertEquals(1, Regex("vm::runPressed").findAll(File("src/main/java/com/abrah/nightmare/MainActivity.kt").readText()).count())
+    }
+
+    /** ⚠ A file replaced under its name, deleted or added: Run runs, and asks for what is missing as it always did. */
+    @Test
+    fun aModelReplacedOrDeletedRuns() {
+        drawnAndLocked()
+        assertTrue("the control", vm.wouldStaySame())
+        val f = File(BackendProcess.modelsDir(app), "upscaler_mine/upscaler.pth").apply { parentFile!!.mkdirs() }
+        f.writeBytes(ByteArray(100_000))
+        assertEquals("an upscaler imported", false, vm.wouldStaySame())
+        f.delete()
+        assertTrue(vm.wouldStaySame())
+        assertTrue(DitEngine.file(app).delete())
+        assertEquals("the engine deleted", false, vm.wouldStaySame())
+    }
+
+    /** ⚠ What the engines write beside a model at every Run, and a download going on, are no change: the toast comes at the second press. */
+    @Test
+    fun whatARunWritesItselfIsNoChange() {
+        set(output(), MediaOutputNode.AUTOSAVE to "false")
+        set(sampler(), "seed" to "5")
+        val dir = spec.ownDir(app)
+        var n = 0
+        engine.during = {
+            n++
+            for (f in listOf("cache/prompt_$n.bin", "unet.mnnc", "vae.mnnc.512", "swap_lora/k/la_$n.raw", "swap_ip/k/pos/a.raw", "neg_plus/a.raw", "next.safetensors.part"))
+                File(dir, f).apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(300_000))
+        }
+        assertTrue("the control: drawn", press())
+        assertEquals(1, n)
+        press()
+        assertTrue(said())
+        File(dir, "vae.safetensors").writeBytes(ByteArray(300_000))
+        assertEquals("the control: a file of the model's own", false, vm.wouldStaySame())
+    }
+
+    /** ⚠ …and one replaced while the picture was drawn: what counts is what was there as the Run began. */
+    @Test
+    fun aFileReplacedDuringTheRunRuns() {
+        set(output(), MediaOutputNode.AUTOSAVE to "false")
+        engine.during = { File(BackendProcess.modelsDir(app), "_loras/mine.safetensors").apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(100_000)) }
+        set(sampler(), "seed" to "5")
+        press()
+        engine.during = {}
+        assertEquals(false, vm.wouldStaySame())
+        press(); press()
+        assertTrue("whole again once a Run had it from the start", said())
+    }
+
+    /** ⭐ One real Run with Upscale on: Info and the kept picture say the upscale, and the chip last. */
+    @Test
+    fun aRealRunKeepsWhatWasDoneAndItsChip() {
+        val up = UpscaleSlot.REALISTIC.id
+        File(BackendProcess.modelsDir(app), up).apply { mkdirs() }.resolve("upscaler.bin").writeBytes(ByteArray(16) { 1 })
+        UpscalerCatalog.refresh(app)
+        try {
+            set(output(), MediaOutputNode.AUTOSAVE to "true", MediaOutputNode.UPSCALE to "true", MediaOutputNode.UPSCALER to up, MediaOutputNode.SCALE to "2x")
+            press()
+            assertNull(vm.runError)
+            val shown = vm.canvas.previews.getValue(output()).first
+            val end = System.nanoTime() + 30_000_000_000L
+            while (vm.kept.none { it.imageId == shown }) {
+                assertTrue("never kept", System.nanoTime() < end)
+                ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+                Thread.sleep(5)
+            }
+            val r = vm.kept.first { it.imageId == shown }
+            assertEquals(512, r.width)
+            assertEquals(listOf(PostDone.Step.Upscale(up, 2)), PostDone.read(r.ranOn[PostDone.KEY]))
+            for (info in listOf(vm.detailsOf(r), vm.detailsOfNode(output()))) {
+                assertEquals("2x", info.toMap()[app.getString(R.string.knob_upscale)])
+                assertEquals(app.getString(R.string.info_chip) to "SM8750 · HTP v79", info.last())
+            }
+            assertTrue("Chip: SM8750 · HTP v79" in vm.resultPngInfo(r.id, always = true)!!.parameters)
+        } finally {
+            BackendProcess.modelsDir(app).resolve(up).deleteRecursively()
+            UpscalerCatalog.refresh(app)
+        }
+    }
+
+    @Test
+    fun anArmedBatchRuns() {
+        drawnAndLocked()
+        set(sampler(), BatchParams.keyFor("steps") to "4,5")
+        assertEquals(false, vm.wouldStaySame())
+        set(sampler(), BatchParams.keyFor("steps") to "")
+        assertTrue("released: as before", vm.wouldStaySame())
+    }
+
+    /** ⚠ A step left out on something the flow does not hold (a download), a failed Run and an early finish are not the last word. */
+    @Test
+    fun aRunThatMayGiveSomethingElseIsNotRemembered() {
+        val w = g()
+        val out = output()
+        fun runs(repeats: Boolean = true, outcome: Outcome = Outcome.RAN) = w.nodes.map { NodeRun(it.id, it.type, if (it.id == out) outcome else Outcome.RAN, 1, "", repeats = repeats) }
+        fun drawn(r: GraphRun, ranOn: Map<String, String> = emptyMap(), w: Graph = g()) = SameRun.drawn(r, w, vm.nodeTypes, ranOn) { "seed 12  9 ms" }
+        assertEquals("the control, its seed in place", "12", drawn(GraphRun(runs(), emptyMap(), 1))!!.byId.getValue(sampler()).params["seed"])
+        assertNull(drawn(GraphRun(runs(repeats = false), emptyMap(), 1)))
+        assertNull("a picked file read where it lies", drawn(GraphRun(runs(), emptyMap(), 1), w = w.withParams(sampler(), mapOf("control" to "content://photos/1"))))
+        assertNull(drawn(GraphRun(runs(outcome = Outcome.FAILED), emptyMap(), 1)))
+        assertNull(drawn(GraphRun(runs(), emptyMap(), 1, error = "no")))
+        assertNull(drawn(GraphRun(runs(), emptyMap(), 1), mapOf(FinishNow.mark(sampler()) to "5/8")))
+        assertNull(drawn(GraphRun(runs(), emptyMap(), 1), mapOf(com.abrah.nightmare.canvas.ResultNotes.mark(out) to "too large to enlarge")))
     }
 }

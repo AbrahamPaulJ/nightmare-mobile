@@ -299,6 +299,8 @@ class ResultsStore(
     fun replaceLook(
         id: String, bitmap: Bitmap, imageId: String, flow: Workflow, types: Map<String, NodeType>,
         originalId: String? = null, times: ((Map<String, Long>) -> Map<String, Long>)? = null,
+        /** ⭐ What was done to this look ([com.abrah.nightmare.PostDone]); null when it is not known. */
+        post: String? = null,
     ): Result? {
         fun mine(j: JSONObject) = j.optBoolean("looks") && j.optBoolean("auto") && !j.optBoolean("favourite") && !mp4(id).isFile
         fun now() = meta(id).takeIf { it.isFile && png(id).isFile }?.let { JSONObject(it.readText()) }?.takeIf(::mine)
@@ -325,6 +327,8 @@ class ResultsStore(
                     if (held == null) j.put("lookBase", lookBaseJson(originalId.orEmpty(), run))
                     j.put("times", JSONObject(times(run) as Map<*, *>))
                 }
+                // ⚠ Never the look's before it: with none known the flow is asked, as for an item kept before this.
+                j.put("ranOn", (j.optJSONObject("ranOn") ?: JSONObject()).apply { if (post != null) put(com.abrah.nightmare.PostDone.KEY, post) else remove(com.abrah.nightmare.PostDone.KEY) })
                 j.remove("undo")
                 j.remove("original")
                 commit(id, j)
@@ -857,7 +861,7 @@ internal fun renamedSince(before: Graph, after: Graph): Map<String, String> {
  */
 internal fun <V> Map<String, V>.underNames(names: Map<String, String>): Map<String, V> {
     val marks = listOf(com.abrah.nightmare.HexMossKnobs::mark, com.abrah.nightmare.npu.WanParts::mark, com.abrah.nightmare.FinishNow::mark,
-        ::variationMark, ResultNotes::mark, ResultNotes::scoreMark)
+        ::variationMark, ResultNotes::mark, ResultNotes::scoreMark, com.abrah.nightmare.detail.Detailer::leftMark)
         .flatMap { mark -> names.map { (old, new) -> mark(old) to mark(new) } }.toMap()
     return mapKeys { (k, _) -> names[k] ?: marks[k] ?: k }
 }

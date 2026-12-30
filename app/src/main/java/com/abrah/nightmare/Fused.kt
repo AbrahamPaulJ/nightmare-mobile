@@ -1628,6 +1628,9 @@ class SdSampler(
             com.abrah.nightmare.detail.PartDetector.Part.HAND.takeIf { base[d.FIX_HANDS].equals("true", ignoreCase = true) },
         )
         if (parts.isEmpty()) return img
+        fun param(part: com.abrah.nightmare.detail.PartDetector.Part) = if (part == com.abrah.nightmare.detail.PartDetector.Part.FACE) d.FIX_FACES else d.FIX_HANDS
+        // ⭐ Until one is redrawn: Info lists a fix that was done, not one that was asked for.
+        parts.forEach { RunFacts.fix(param(it), did = false) }
         val appCtx = ctx.android ?: return img
         if (!com.abrah.nightmare.detail.PartDetector.isInstalled(appCtx)) {
             ctx.dontCache(); ctx.note(ctx.text(R.string.run_detail_no_detector, "Fix faces and hands skipped: the face and hand detector is not installed. Download it in Models, Tools"))
@@ -1688,10 +1691,12 @@ class SdSampler(
             )
             // ⚠ A redraw that fails keeps the picture and warns, as the rule above says (it threw through and lost
             // the run until 2026-10-23, when MOSS got the fix untested on a real picture).
+            var left = 0
             if (boxes.isNotEmpty()) bmp = try {
                 d.fix(bmp, boxes, pw, ph, matching(p), render, set,
-                    onSkipped = { n -> ctx.log(ctx.text(R.string.run_detail_skipped, "%1\$d already at full size, left as it is", n)) },
+                    onSkipped = { n -> left = n; ctx.log(ctx.text(R.string.run_detail_skipped, "%1\$d already at full size, left as it is", n)) },
                     onPart = { n, of -> ctx.part(com.abrah.nightmare.canvas.Doing.Counted.What.valueOf(part.name), n, of) })
+                    .also { RunFacts.fix(param(part), did = boxes.size > left) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -23,6 +23,7 @@
     <string name="log_seeds_title">Сиды</string>
     <string name="cd_lock_seed">Закрепить последний сид, чтобы каждый запуск давал ту же картинку</string>
     <string name="cd_unlock_seed">Освободить сид, чтобы каждый запуск давал новую картинку</string>
+    <string name="run_seed_locked_same">Сид закреплён, больше ничего не изменено: результат останется прежним.</string>
 
     <string name="batch_what_varies">что меняется</string>
     <string name="batch_values">значения</string>
@@ -959,6 +960,7 @@
     <string name="info_time_whole">Время · вся схема</string>
     <string name="info_cached">из кеша</string>
     <string name="info_ran_on">Где выполнено</string>
+    <string name="info_chip">Чип</string>
     <string name="info_ran_cpu_no_gpu">CPU (GPU не запустился)</string>
     <string name="info_ran_hexanima">NPU (ядра HexAnima для 8 Gen 1)</string>
     <string name="info_ran_no_hmx">NPU без HMX</string>

@@ -270,8 +270,8 @@ object Prefs {
     @Volatile var hideChat: Boolean = false
         private set
 
-    /** ⭐ Where everybody starts: 80 % in ONE column, which every phone and font has. */
-    private val DEFAULT_ZOOM = com.abrah.nightmare.ui.DefaultZoom.P80
+    /** ⭐ Where everybody starts (Abraham, 2026-12-30: "88, not 80"): 88 % in ONE column, which every phone and font has. */
+    private val DEFAULT_ZOOM = com.abrah.nightmare.ui.DefaultZoom.P88
 
     /** ⭐ How much the Default view fits: one for the app, it is about the person's eyes and not the flow. */
     @Volatile var defaultZoom = DEFAULT_ZOOM

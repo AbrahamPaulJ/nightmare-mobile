@@ -673,6 +673,7 @@ fun HarnessScreen(
             com.abrah.nightmare.ui.LocalCovered provides vm.canvasCovered,
             com.abrah.nightmare.canvas.LocalSwapPrompt provides if (swaps) vm::swapPrompt else null,
             com.abrah.nightmare.canvas.LocalPromptRolls provides vm.promptRolls,
+            com.abrah.nightmare.canvas.LocalSeedBlinks provides vm.seedBlinking,
         ) { CanvasScreen(
             state = vm.canvas,
             types = vm.nodeTypes,
@@ -740,7 +741,7 @@ fun HarnessScreen(
             image = vm.image,
             onGesture = vm::updateCanvas,
             onGestureStep = vm::gesture,
-            onRun = vm::runCanvasOrBatch,
+            onRun = vm::runPressed,
             onBatch = vm::openBatch,
             batchProgress = vm.batchProgress,
             onCancelBatch = vm::cancelBatchRun,
