@@ -121,6 +121,8 @@ class VideoGraphTest {
         assertTrue(isSampler("moss.inpaint"))
         // 2026-10-18: `ideogram.sample`, Ideogram 4 (`docs/ROADMAP.md`).
         assertTrue(isSampler("ideogram.sample"))
+        // 2026-12-31: `ideogram46.sample`, Ideogram 4.6, an editor too, no inpaint.
+        assertTrue(isSampler("ideogram46.sample"))
         // 2026-10-25: `flux3.sample`, FLUX.3 Image Klein (`docs/DIT.md`).
         assertTrue(isSampler("flux3.sample"))
         assertTrue(isSampler("flux2.inpaint"))
@@ -132,8 +134,8 @@ class VideoGraphTest {
         assertTrue(isSampler("flux1.inpaint"))
         // 2026-11-09: `flux1.sample`, FLUX.1 dev (`docs/IMPORTS.md`).
         assertTrue(isSampler("flux1.sample"))
-        assertEquals(35, SAMPLER_TYPES.size)  // 2026-10-29: `wan13.sample`, NSFW Wan 1.3B; `h3.sample`, MiniMax H3; 2026-11-19 `h3image.sample`
-        assertEquals(29, IMAGE_SAMPLER_TYPES.size)  // + `h3image.sample`, `flux1.inpaint`, `fibo2.inpaint`
+        assertEquals(36, SAMPLER_TYPES.size)  // 2026-10-29: `wan13.sample`, NSFW Wan 1.3B; `h3.sample`, MiniMax H3; 2026-11-19 `h3image.sample`
+        assertEquals(30, IMAGE_SAMPLER_TYPES.size)  // + `h3image.sample`, `flux1.inpaint`, `fibo2.inpaint`
         assertEquals(13, INPAINT_TYPES.size)
     }
 
