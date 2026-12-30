@@ -218,13 +218,14 @@ internal fun CanvasState.carryingTools(from: Node, old: com.abrah.nightmare.Grap
     val kind = if (posed) SwapInputs.NONE else from.params[SdSampler.CONTROLNET].orEmpty().ifBlank { SwapInputs.NONE }
     val picture = uriAt(SdSampler.CONTROL, SdSampler.CONTROL_IMAGE)
     copy(setOf(SdSampler.POSE_DETECTOR, SdSampler.IP_SCALE))
-    if (!posed) copy(setOf(SdSampler.CONTROL_STRENGTH))
     if (kind == SwapInputs.NONE) Unit
     else if (SdSampler.controlIsPhoto(from)) { if (to.inputs["image"] != null) set(SdSampler.CONTROLNET, kind) }
     else if (picture.isNotBlank() && (!isReadyPose(picture) || readyPosesFor(to))) {
         set(SdSampler.CONTROLNET, kind); set(SdSampler.CONTROL_IMAGE, picture)
         copy(setOf(SdSampler.CTL_X, SdSampler.CTL_Y, SdSampler.CTL_W, SdSampler.CTL_H))
     }
+    // ⚠ After the type: Pose switched on brings its own strength ([com.abrah.nightmare.AnimaPose.entered]), and it went over theirs.
+    if (!posed) copy(setOf(SdSampler.CONTROL_STRENGTH))
     if (SdSampler.isSwapType(from.type)) {
         val face = uriAt("reference", SdSampler.IP_IMAGE)
         val adapter = from.params[SdSampler.IP_ADAPTER].orEmpty().ifBlank { IpAdapter.PLUS }
