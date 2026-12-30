@@ -102,4 +102,30 @@ class ResultCopiesTest {
         assertEquals(spec.id, vm.modelBehind(store.keep(bitmap(), "img_name", photo, NODE_TYPES, "1", spec.label, "a cat"))?.id)
         assertTrue("usable(modelBehind(r)) ?: usable(" in File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText())
     }
+
+    private fun info(r: Result) = vm.detailsOf(r).toMap()
+    private val model get() = app.getString(R.string.knob_model)
+
+    /** ⭐ An A1111 picture brought into Results: its Info and a saved copy name the model it was made with, not the one selected here. */
+    @Test
+    fun anImportedPictureNamesItsOwnModel() {
+        val said = "a cat\nSteps: 20, Sampler: Euler a, CFG scale: 7, Seed: 99, Size: 32x16, Model: otherMix"
+        val png = File(app.cacheDir, "a1111.png")
+        png.outputStream().use { out -> PngInfo.wrap(out, PngInfo.Info(said, "")).use { bitmap().compress(Bitmap.CompressFormat.PNG, 100, it) } }
+        org.robolectric.shadows.ShadowToast.reset()
+        vm.importResultPictures(listOf(android.net.Uri.fromFile(png)))
+        until { vm.kept.any { it.model == "otherMix" } && org.robolectric.shadows.ShadowToast.shownToastCount() > 1 }
+        val r = vm.kept.first { it.model == "otherMix" }
+        assertEquals("otherMix", info(r)[model])
+        assertEquals("otherMix", JSONObject(vm.resultPngInfo(r.id, always = true)!!.json).getString("model"))
+        val toast = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+        assertTrue("the sentence Flows says: $toast", "otherMix" in toast)
+        // One brought in before has no mark, one that named no model says none, and our own picture is its flow's.
+        assertEquals("oldMix", info(store.keep(bitmap(), null, flow(), NODE_TYPES, "9", "oldMix", "a cat"))[model])
+        assertFalse(model in info(store.keep(bitmap(), null, flow(), NODE_TYPES, "9", null, "a cat")))
+        val own = flow()
+        val label = ModelCatalog.all.first().label
+        val ours = own.copy(graph = own.graph.withParams(samplerOf(own.graph).id, mapOf("model" to ModelCatalog.all.first().id)))
+        assertEquals(label, info(store.keep(bitmap(), "img_own", ours, NODE_TYPES, "9", "renamed since", "a cat"))[model])
+    }
 }

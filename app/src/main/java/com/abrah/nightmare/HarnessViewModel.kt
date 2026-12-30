@@ -11097,7 +11097,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         return detailsOfGraph(
             g, null, r.width, r.height, times = { id: String -> r.times[id] }.takeIf { r.times.isNotEmpty() }, ranOn = r.ranOn,
             fixed = r.fixedPrompts, clip = r.clipLength ?: r.videoPath?.let(::clipLengthOf), leaving = leaving,
-        ) { r.seed }
+        ) { r.seed }.let { rows ->
+            // ⚠ A ComfyUI or A1111 picture: the flow made of its values names the model selected here, which never drew it.
+            val made = com.abrah.nightmare.canvas.ResultNotes.madeWith(r) ?: return@let rows
+            rows.mapNotNull { row -> if (row.first != text(R.string.knob_model)) row else made.takeIf { it.isNotEmpty() }?.let { row.first to it } }
+        }
     }
 
     /** ⭐ Clip lengths read for Info and the viewer, by file path ([clipLengthOf]). Compose state: a read lands on screen. */
@@ -11432,6 +11436,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             var ok = 0
+            val foreign = mutableListOf<String>()
             for (uri in uris) runCatching {
                 val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching
                 val chunks = PngInfo.read(bytes.inputStream())
@@ -11440,7 +11445,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     // ([pictureParamsFlow], the Flows import's own), so Reopen opens it with them.
                     val r = com.abrah.nightmare.canvas.PictureParams.of(chunks) ?: return@runCatching
                     val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching
-                    results.keep(bmp, null, pictureParamsFlow(r), nodeTypes, seed = r.seed, model = r.model, prompt = r.prompt)
+                    results.keep(bmp, null, pictureParamsFlow(r), nodeTypes, seed = r.seed, model = r.model, prompt = r.prompt,
+                        ranOn = mapOf(com.abrah.nightmare.canvas.ResultNotes.MADE_WITH to r.model.orEmpty()))
+                    foreign += pictureParamsLine(r)
                     bmp.recycle()
                     ok++
                     return@runCatching
@@ -11464,6 +11471,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 refreshResults()
                 toast(text(R.string.results_imported, ok, uris.size))
+                // ⭐ As Flows says it. ⚠ One toast at most: of several pictures the run log has each, and their Info the model.
+                foreign.forEach { say(it) }
+                foreign.singleOrNull()?.let { toast(it) }
             }
         }
     }
@@ -11487,6 +11497,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         version: String?,
         ranOn: Map<String, String> = emptyMap(),
         fixed: Map<String, String> = emptyMap(),
+        /** ⭐ The item in Results it is, null for a picture on the canvas. */
+        item: com.abrah.nightmare.canvas.Result? = null,
         rolled: (String) -> String?,
     ): PngInfo.Info? {
         if (!Prefs.pngInfo) return null
@@ -11512,7 +11524,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val prompt = promptNode?.params?.get("prompt").orEmpty()
             val negative = if (runner || (s != null && NegativePrompt.neverReads(s))) "" else promptNode?.params?.get("negative").orEmpty()
             val seed = s?.let { n -> p["seed"]?.takeIf { it != "0" && it.isNotBlank() } ?: rolled(n.id) }
-            val model = s?.let { modelOf(it, types) }
+            val made = item?.let { com.abrah.nightmare.canvas.ResultNotes.madeWith(it) }
+            val model = if (made != null) made.takeIf { it.isNotEmpty() } else s?.let { modelOf(it, types) }
             val fields = mutableListOf<Pair<String, String>>()
             p["steps"]?.let { fields += "Steps" to it }
             s?.let { FinishNow.read(ranOn, it.id) }?.let { (at, of) -> fields += "Finished early" to "step $at of $of" }
@@ -11575,7 +11588,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val r = kept.firstOrNull { it.id == id } ?: return null
         val loaded = results.flow(id) ?: return null
         return pngInfoOf(loaded.workflow, loaded.view, null, r.width, r.height, r.times, r.savedAt, r.batchLabel,
-            results.madeBy(r), r.ranOn, r.fixedPrompts) { r.seed }
+            results.madeBy(r), r.ranOn, r.fixedPrompts, r) { r.seed }
     }
 
     /**
