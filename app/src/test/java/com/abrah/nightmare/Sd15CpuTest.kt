@@ -248,14 +248,21 @@ class Sd15CpuTest {
         assertEquals(Res(768, 768), ModelCatalog.byId("flux2_klein_9b")!!.bornAt)
     }
 
-    /** ⚠ Not offered until a picture of it was looked at: a mask, and Hires fix's redraw, which its engine has not. */
+    /** ⭐ Inpaint opens on a phone without a Snapdragon, on one of the five. ⚠ The control: a flow that needs the NPU stays shut. */
     @Test
-    fun itIsNotOfferedForAMask() {
-        val mali = DeviceProbe.Caps(DeviceProbe.FLOOR_ARCH, 0, true, "MT6989", qualcomm = false)
-        val spec = ModelCatalog.builtInFor(mali).single { it.id == V1_MODEL }
-        assertFalse(SdSampler.takes(true, spec, mali))
-        assertTrue(SdSampler.takes(false, spec, mali))
-        assertEquals(Runtime.CPU, spec.runtime)
+    fun itPaintsAMask() {
+        val recipes = com.abrah.nightmare.canvas.RECIPES
+        for ((maker, soc) in others) {
+            onChip(maker, soc)
+            val caps = DeviceProbe.caps()
+            for (id in five) for (inpaint in listOf(true, false)) assertTrue("$soc $id $inpaint", SdSampler.takes(inpaint, ModelCatalog.byId(id)!!, caps))
+            val recipe = recipes.single { it.id == "inpaint" }
+            assertTrue(soc, recipe.runsOnDevice(caps))
+            assertFalse(soc, recipes.single { it.id == "t2v" }.runsOnDevice(caps))
+            SelectedModel.set(ctx, V1_MODEL)
+            val node = recipe.build().graph.nodes.single { it.type == SdSampler.typeFor(Family.SD15, true) }
+            assertEquals(soc, V1_MODEL, node.params["model"])
+        }
     }
 
     private companion object { const val PREFS_FILE = "nightmare.prefs" }

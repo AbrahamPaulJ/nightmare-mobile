@@ -566,6 +566,8 @@ val RECIPES: List<Recipe> = listOf(
             "sampler and tap Mask to paint.",
         ::inpaintWorkflow,
         section = PICTURES,
+        // ⭐ SD 1.5's CPU files paint a mask (looked at on the S25's GPU, 2026-12-31), and the mask's own tools run on the CPU.
+        anyChip = true,
         labelRes = R.string.flow_inpaint_name,
         aboutRes = R.string.flow_inpaint_about,
     ),

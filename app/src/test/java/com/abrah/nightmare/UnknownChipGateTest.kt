@@ -219,7 +219,7 @@ class UnknownChipGateTest {
         assertTrue("a known non-Snapdragon is not an unknown chip to be offered everything", mtk.known)
         assertFalse(mtk.supportsArch(DeviceProbe.FLOOR_ARCH))
         assertEquals(
-            setOf("txt2img", "img2img", "upscale", "remove_bg"),
+            setOf("txt2img", "img2img", "inpaint", "upscale", "remove_bg"),
             com.abrah.nightmare.canvas.RECIPES.filter { it.runsOnDevice(mtk) }.map { it.id }.toSet(),
         )
         assertEquals(ModelCatalog.SD15_CPU_BYTES.keys.toList(), ModelCatalog.builtInFor(mtk).filter { it.buildFor(mtk) != null }.map { it.id })
