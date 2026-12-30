@@ -2223,7 +2223,7 @@ object ModelCatalog {
                 RemoteFile(HF + "ostris/ideogram_4_turbotime_lora/resolve/main/ideogram_4_turbotime_v1.safetensors", IDEOGRAM_LORA, 846_778_576L),
             ),
         ),
-        // ⭐⭐ Ideogram 4.6 dev (the same non-commercial agreement; `NOTICE`), experimental: simota1987's Q4_0, Ideogram 4's encoder, VAE and tokenizer
+        // ⭐⭐ Ideogram 4.6 dev (the same non-commercial agreement; `NOTICE`): simota1987's Q4_0, Ideogram 4's encoder, VAE and tokenizer
         // (BORROWED when Ideogram 4 is installed, [ModelSpec.partsFrom]: 5.13 GB) and lvladikov's 3-step LoRA on every render. ⭐ An editor too
         // (`dit/316`): a reference is read in its own shape, one megapixel at most. ⚠ It needs an engine with `dit/316`. Sizes read off the files 2026-12-31.
         dit(
@@ -2231,7 +2231,7 @@ object ModelCatalog {
             ownDitParts = true,
             partsFrom = "ideogram_4_turbo",
             minRamBytes = Prefs.RAM_12GB_CLASS_BYTES,
-            minArch = DIT_GGML_MIN_ARCH,
+            minArch = DIT_V73_MIN_ARCH,  // ⭐ below v75 experimental ([ModelSpec.v73ExperimentalOn], [ModelSpec.ideogram46OnSChip])
             startRes = Res(768, 768),
             prompt = "a cozy bookshop storefront at dusk, a wide wooden sign above the window reads OPEN LATE, warm light, realistic photograph",
             ownLora = IDEOGRAM46_LORA,

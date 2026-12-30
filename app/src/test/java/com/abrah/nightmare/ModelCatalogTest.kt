@@ -502,7 +502,7 @@ class ModelCatalogTest {
         assertEquals(8, ideo.steps)
     }
 
-    /** ⭐ Ideogram 4.6: every part but its DiT and LoRA is Ideogram 4's own file, so it is borrowed; from the 8 Gen 3 up; an editor, which Ideogram 4 is not. */
+    /** ⭐ Ideogram 4.6: every part but its DiT and LoRA is Ideogram 4's own file, so it is borrowed; from the 8 Gen 2 up; an editor, which Ideogram 4 is not. */
     @Test
     fun ideogram46BorrowsIdeogram4sPartsAndEdits() {
         val old = ModelCatalog.byId("ideogram_4_turbo")!!
@@ -515,7 +515,7 @@ class ModelCatalogTest {
         assertEquals(ModelCatalog.IDEOGRAM46_LORA, new.ownLora)
         assertEquals(false, new.ownLora in old.requiredFiles)
         assertEquals(ModelCatalog.KREA2, new.backendType)
-        assertEquals(ModelCatalog.DIT_GGML_MIN_ARCH, new.builds.single().minArch)
+        assertEquals(ModelCatalog.DIT_V73_MIN_ARCH, new.builds.single().minArch)
         assertEquals(3, new.steps)
         assertEquals(true, new.family.edit)
         assertEquals(false, old.family.edit)

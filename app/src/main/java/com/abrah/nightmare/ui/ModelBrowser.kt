@@ -327,6 +327,7 @@ internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DevicePro
     // ⚠ "8s Gen 3+" only when no build opens v73 to every chip: SD 1.5 Swap has one, and its 8s build is not for the 8s Gen 3.
     else if (spec.builds.any { it.noFp16RunsOn(caps) } && spec.builds.none { it.minArch <= ModelCatalog.DIT_V73_MIN_ARCH }) S_CHIPS_LABEL
     else if (spec.closedOnSChip(caps)) V73_FP16_LABEL
+    else if (spec.ideogram46ClosedOn(caps)) archLabel(ModelCatalog.DIT_GGML_MIN_ARCH)  // ⚠ "8 Gen 2+" would count this chip in
     // ⚠ Not on another chip of that generation: closed there, and "8 Gen 2+" would count it in (GitHub #226). It reads "8 Gen 3+".
     else if (spec.builds.any { it.gen2Too } && (caps.gen2 || caps.arch != ModelCatalog.DIT_V73_MIN_ARCH)) GEN2_LABEL
     else if (caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && spec.builds.any { it.tier == ModelCatalog.TIER_SWAP_V73 } && spec.builds.none { it.runsOn(caps) })
@@ -868,9 +869,9 @@ internal fun cardLine(row: ModelRow, caps: com.abrah.nightmare.DeviceProbe.Caps)
     val chip = com.abrah.nightmare.DeviceProbe.chipName(caps.soc)
     return when {
         here && spec.int8VideoOn(caps) -> int8VideoLine(spec, caps)
-        // ⭐ Qwen Image 2.1 Turbo on the 8s chips (GitHub #226), installed or not where its 8-bit unit is off or failed.
-        spec.qwenOnSChip(caps) && spec.int8Blocked(caps) -> Refusal(R.string.int8_blocked, listOf(spec.label))
-        here && spec.qwenOnSChip(caps) -> Refusal(R.string.wan_int8_experimental, listOf(chip))
+        // ⭐ Qwen Image 2.1 Turbo (GitHub #226) and Ideogram 4.6 on the 8s chips, installed or not where its 8-bit unit is off or failed.
+        (spec.qwenOnSChip(caps) || spec.ideogram46OnSChip(caps)) && spec.int8Blocked(caps) -> Refusal(R.string.int8_blocked, listOf(spec.label))
+        here && (spec.qwenOnSChip(caps) || spec.ideogram46OnSChip(caps)) -> Refusal(R.string.wan_int8_experimental, listOf(chip))
         // ⭐ A model that runs on the 8 Gen 2 and 7+ Gen 3 but has not been on a real one.
         here && spec.v73ExperimentalOn(caps) -> Refusal(R.string.moss_experimental, listOf(chip))
         // ⚠ Not before the NPU has been measured: a 7 Gen 4 reads as the v68 floor until then, and the line for phones below v73 is not true of it.

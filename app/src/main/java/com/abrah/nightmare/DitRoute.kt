@@ -97,7 +97,7 @@ object DitRoute {
      * blocks are fused with it (engine `dit/285`, `dit/286`; [BackendProcess.fusedEnv]). FLUX.3 and Fibo 2.0 Edit Turbo ran on
      * the S25, 2026-12-26: text to image passed by eye. Fibo 2.0 Dev has not run in INT8. v75 and up, as the families of [INT8_FAMILIES].
      */
-    val INT8_PICKS: Set<String> = setOf("flux3_klein", "fibo2_edit_turbo", "fibo2_dev", "minimax_h3_image")
+    val INT8_PICKS: Set<String> = setOf("flux3_klein", "fibo2_edit_turbo", "fibo2_dev", "minimax_h3_image", "ideogram_46_dev")
 
     /**
      * ⭐ The NPU generations where Auto runs an [INT8_PICKS] model in INT8, each with measured pairs whose pictures passed by eye. The S25,
@@ -108,9 +108,14 @@ object DitRoute {
      * MiniMax H3 Image (6 steps), 2026-12-29, 24 to 28 °C: 1024² in 54 to 61 s against 59 to 65 in fp16, both with the fused blocks (`dit/293`), and 75 to 77 as
      * it ran before; three prompts, letters and skin at full size. INT8 with the fused blocks against how it ran before: 2048x3072 198 s / 407, an edit at 1536² 208 / 367, one
      * pair each with the order swapped between them, 23 to 29 °C; the edit wrote the new words right in both. ⚠ On v75 and v81 a pick only, on separate ops ([BackendProcess.h3FusedEnv]): never run.
+     * Ideogram 4.6 (3 steps), 2026-12-31, 768², 36 to 40 °C, on separate ops: text to image 24.0 and 26.1 s against 29.5 in fp16, an edit 31.9 against 41.9 (started warmer); the
+     * words on the sign right in all. On v75 at 2.75 GiB and v73 at 2.0 it is the S25 held to them, one text picture each and an edit on v73, clean; no real one yet. v81 a pick.
      * ⚠ With the fused blocks: an engine without `dit/285` and `dit/286` runs them on separate ops, unmeasured. ⚠ Not Fibo 2.0 Dev: never run.
      */
-    private val INT8_PICK_AUTO: Map<String, Set<Int>> = mapOf("flux3_klein" to setOf(79), "fibo2_edit_turbo" to setOf(79), "minimax_h3_image" to setOf(79))
+    private val INT8_PICK_AUTO: Map<String, Set<Int>> = mapOf("flux3_klein" to setOf(79), "fibo2_edit_turbo" to setOf(79), "minimax_h3_image" to setOf(79), "ideogram_46_dev" to setOf(73, 75, 79))
+
+    /** ⭐ The models that run INT8 on v73 beside a right fp16 unit (8 Gen 2; Qwen on the 7+ Gen 3 too). */
+    private fun int8OnV73(spec: ModelSpec): Boolean = spec.id in INT8_MODELS || 73 in INT8_PICK_AUTO[spec.id].orEmpty()
 
     /** ⚠ A test's families in place of [INT8_FAMILIES]. */
     @androidx.annotation.VisibleForTesting
@@ -172,8 +177,8 @@ object DitRoute {
         RunOn.NPU_INT8 -> whyNot(spec, RunOn.NPU, caps) ?: when {
             RunOn.NPU_INT8 !in rows(spec) -> No.UNTESTED  // (no row shows this one)
             spec.i8HmxOn(caps) -> No.INT8_ALWAYS
-            // ⭐ v73 with a right fp16 unit (8 Gen 2, 7+ Gen 3) for [INT8_MODELS] alone, as Wan runs there ([ModelSpec.v73VideoInt8]).
-            (caps.arch !in 75..81 && !(caps.arch == 73 && spec.id in INT8_MODELS)) || spec.noHmxOn(caps) -> No.INT8_CHIP
+            // ⭐ v73 with a right fp16 unit (8 Gen 2, 7+ Gen 3) for [INT8_MODELS] and Ideogram 4.6 alone ([int8OnV73]), as Wan runs there ([ModelSpec.v73VideoInt8]).
+            (caps.arch !in 75..81 && !(caps.arch == 73 && int8OnV73(spec))) || spec.noHmxOn(caps) -> No.INT8_CHIP
             // ⭐ The engine tests its INT8 products at every INT8 launch. Until 2026-12-24 a failure was remembered and Auto chose INT8 again.
             DeviceProbe.hmxI8Bad -> No.INT8_FAILED
             !spec.int8Helps -> No.INT8_WEIGHTS

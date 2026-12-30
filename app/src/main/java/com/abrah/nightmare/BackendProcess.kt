@@ -94,6 +94,9 @@ object BackendProcess {
     /** ⭐ Engine `dit/211`: Q4_1 weights through INT8 HMX too. Wan alone sets it ([hmxEnv]). */
     const val W8A8_Q4_1_KEY = "GGML_HEXAGON_W8A8_Q4_1"
 
+    /** ⭐ The families measured with it: Wan's DiT, and Ideogram 4.6, whose text encoder has four Q4_1 weights. */
+    private val Q4_1_IN_INT8 = setOf(Family.WAN, Family.IDEOGRAM46)
+
     /**
      * ⭐ Engine `dit/240`: "0" builds Qwen Image 2.1's blocks from separate ops, as every engine before it did. INT8 needs the fused ones;
      * 16-bit keeps the old graph, so an NPU pick draws the earlier picture at the same seed and a chip below v75 runs nothing new.
@@ -130,6 +133,7 @@ object BackendProcess {
     internal fun fusedEnv(spec: ModelSpec?, int8: Boolean): Map<String, String> = when {
         !int8 || spec?.id !in DitRoute.INT8_PICKS -> emptyMap()
         spec?.family == Family.FLUX3 -> mapOf(FLUX3_FUSED_KEY to "1")
+        spec?.family == Family.IDEOGRAM46 -> emptyMap()  // no fused blocks of its own
         spec?.family == Family.H3IMAGE -> emptyMap()  // fused in fp16 too, by [h3FusedEnv]
         else -> mapOf(FIBO2_FUSED_KEY to "1")
     }
@@ -188,14 +192,14 @@ object BackendProcess {
     private fun unitEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, tinyDecoder: String?): Map<String, String> = when {
         spec == null -> emptyMap()
         // Auto's or the person's pick: INT8 products, fp16 HMX for the rest. ⭐ Wan's Q4_1 weights go with them.
-        DitRoute.int8(spec, caps) -> mapOf(W8A8_KEY to "1") + (if (spec.family == Family.WAN) mapOf(W8A8_Q4_1_KEY to "1") else emptyMap())
+        DitRoute.int8(spec, caps) -> mapOf(W8A8_KEY to "1") + (if (spec.family in Q4_1_IN_INT8) mapOf(W8A8_Q4_1_KEY to "1") else emptyMap())
         spec.v73VideoInt8(caps) -> mapOf(W8A8_KEY to "1", W8A8_Q4_1_KEY to "1")  // Wan on the 8 Gen 2: the same, its Q4_1 weights too
         !spec.noHmxOn(caps) -> emptyMap()
         spec.i8HmxOn(caps) -> buildMap {
             put(W8A8_KEY, "1")
             putAll(I8_UNIT)
             // ⭐ Wan's 30 Q4_1 weights are 88 % of a step on HVX: 376 s of sampling without this, 27.5 with it (`docs/ENGINE-PERF.md` §6d).
-            if (spec.family == Family.WAN) put(W8A8_Q4_1_KEY, "1")
+            if (spec.family in Q4_1_IN_INT8) put(W8A8_Q4_1_KEY, "1")
             when {
                 int8Decode(spec, caps) -> Unit
                 // ⭐ On the NPU: Z-Image's at 1024² took 1.4 s there and 33 s on the CPU, the same picture (S25 forced to v73, 43 dB).
@@ -238,7 +242,7 @@ object BackendProcess {
      * ⚠ Not the full Wan / Qwen decoders (causal 3D convolutions, still fp16 only): they stay on the CPU, and Anima takes its tiny decoder on the NPU where the phone has it ([hmxEnv]).
      */
     internal fun int8Decode(spec: ModelSpec?, caps: DeviceProbe.Caps): Boolean =
-        spec != null && spec.i8HmxOn(caps) && spec.family in setOf(Family.MOSS, Family.FLUX2, Family.WAN)
+        spec != null && spec.i8HmxOn(caps) && spec.family in setOf(Family.MOSS, Family.FLUX2, Family.WAN, Family.IDEOGRAM46)
 
     /**
      * ⭐ One Diagnose leg's environment for the NEXT DiT launch ([BlankDiagnosis.Leg.env]); empty otherwise.

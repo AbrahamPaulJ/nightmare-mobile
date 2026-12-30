@@ -218,6 +218,9 @@ class DitMemoryPlanCasesTest {
             why = "4.6 at 4 GiB took 4.3 GB: an edit from 6.20 GB free left 1.90, a start from 4.96 was stopped at 1.48 (S25, 2026-12-31; was 4, never run)"),
         Case("Ideogram 4.6, 8 Gen 3, an edit", 75, gb12, 5 * gb, "ideogram_46_dev", 768, 768, pictures = 1, expect = "budget=2.75 disk tile=16 refcap"),
         Case("Ideogram 4.6, 8 Gen 3, two pictures", 75, gb12, 5 * gb, "ideogram_46_dev", 768, 768, pictures = 2, expect = "budget=2.75 disk tile=16 refcap"),
+        Case("Ideogram 4.6, 8 Gen 2", 73, gb12, 5 * gb, "ideogram_46_dev", 768, 768, expect = "budget=2.0 disk tile=16 refcap",
+            why = "the S25 held to it: 2,031 MB on the NPU at the most, 4.1 GB free at the lowest (2026-12-31)"),
+        Case("Ideogram 4.6, 8 Gen 2, an edit", 73, gb12, 5 * gb, "ideogram_46_dev", 768, 768, pictures = 1, expect = "budget=2.0 disk tile=16 refcap"),
         Case("Ideogram 4.6, 16 GB short of memory", 79, gb16, 7_900_000_000L, "ideogram_46_dev", 768, 768, expect = "budget=5 disk tile=16"),
         Case("Ideogram 4.6, 16 GB with room", 79, gb16, 10 * gb, "ideogram_46_dev", 768, 768, expect = "whole"),
     )

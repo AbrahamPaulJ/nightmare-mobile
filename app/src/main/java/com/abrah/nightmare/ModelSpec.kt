@@ -774,10 +774,10 @@ data class ModelSpec(
      * ⭐ Built-in MOSS, Qwen Image 2.1 Turbo, Wan 2.2 Turbo and Fun Control on the 8 Gen 2 and 7+ Gen 3: offered, and said to be experimental. Measured on
      * the S25 held to v73 with their 2.0 GiB budget, not on a real one. ⚠ Not the 8s chips and the 7 Gen 4 (their note is the 8-bit mode's), nor a phone whose fp16 failed:
      * that one takes the 8s chips' route ([int8VideoOn]), with their note and their full size (`WanVideoNode.turboOn`).
-     * ⭐ Krea 2 Turbo and Fibo 2.0 Edit Turbo on the 8 Gen 2 alone ([Build.gen2Too]), Fibo's edit up to 1024x1024 ([ModelCatalog.gen2EditMaxPixels]).
+     * ⭐ Ideogram 4.6 on the 8 Gen 2 alone ([ideogram46ClosedOn]); Krea 2 Turbo and Fibo 2.0 Edit Turbo too ([Build.gen2Too]), Fibo's edit up to 1024x1024 ([ModelCatalog.gen2EditMaxPixels]).
      */
     fun v73ExperimentalOn(caps: DeviceProbe.Caps): Boolean =
-        ((family == Family.MOSS && !isCustom) || id in ModelCatalog.INT8_VIDEO_IDS || id in DitRoute.INT8_MODELS || builds.any { it.gen2RunsOn(caps) }) &&
+        ((family == Family.MOSS && !isCustom) || (family == Family.IDEOGRAM46 && !isCustom && caps.gen2) || id in ModelCatalog.INT8_VIDEO_IDS || id in DitRoute.INT8_MODELS || builds.any { it.gen2RunsOn(caps) }) &&
             caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && !caps.ditNoHmx
 
     /**
@@ -798,11 +798,22 @@ data class ModelSpec(
     fun qwenOnSChip(caps: DeviceProbe.Caps): Boolean =
         id in DitRoute.INT8_MODELS && caps.qualcomm && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && caps.ditFp16Wrong
 
+    /**
+     * ⭐ Ideogram 4.6 on the 8s Gen 3 and 8s Gen 4, experimental: the S25 held to them (INT8 unit alone, 2.0 GiB, 4 threads; its 8 MB of VTCM, not the 8s Gen 3's 4), 768², a text
+     * picture and an edit, clean, free memory never under 4.1 GB (2026-12-31). ⚠ Not [qwenOnSChip]: it reads pictures and decodes with its own decoder ([BackendProcess.int8Decode]).
+     */
+    fun ideogram46OnSChip(caps: DeviceProbe.Caps): Boolean =
+        family == Family.IDEOGRAM46 && !isCustom && caps.sChip
+
+    /** ⭐ ...and closed on every other chip of that generation (7+ Gen 3, 7 Gen 4, an unlisted one), and on an 8 Gen 2 whose fp16 unit failed its self-test: nothing was run for them. */
+    fun ideogram46ClosedOn(caps: DeviceProbe.Caps): Boolean =
+        family == Family.IDEOGRAM46 && !isCustom && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && !ideogram46OnSChip(caps) && !v73ExperimentalOn(caps)
+
     /** ⭐ ...and there it makes pictures from a prompt alone: nothing that reads a picture was measured, and the small decoder would read it too. */
     fun textOnlyOn(caps: DeviceProbe.Caps): Boolean = qwenOnSChip(caps)
 
     /** ⭐ ...and it needs the INT8 unit, as Wan does ([int8VideoBlocked]): switched off or failed, nobody has run it. */
-    fun int8Blocked(caps: DeviceProbe.Caps): Boolean = int8VideoBlocked(caps) || (qwenOnSChip(caps) && !caps.ditI8Hmx)
+    fun int8Blocked(caps: DeviceProbe.Caps): Boolean = int8VideoBlocked(caps) || ((qwenOnSChip(caps) || ideogram46OnSChip(caps)) && !caps.ditI8Hmx)
 
     /**
      * ⭐ GitHub #219 (the owner's call, 2026-12-24): a video model with no 8-bit route here ([int8VideoOn]) on a phone whose fp16 HMX
@@ -894,7 +905,7 @@ data class ModelSpec(
         if (id == MossModes.FULL && HexAnima.chip(caps)) return null
         // ⚠ Qwen Turbo on v73 is for a right fp16 unit (8 Gen 2, 7+ Gen 3), or for the 8s chips and the 7 Gen 4 with their own build
         // ([qwenOnSChip]). A phone that only failed the self-test decodes it on the CPU, minutes a picture: not offered there.
-        if (closedOnSChip(caps)) return null
+        if (closedOnSChip(caps) || ideogram46ClosedOn(caps)) return null
         // ⭐ The GPU route ([DitGpu]): the GGUF Q4_0 build whatever the NPU's arch, the format the Adreno kernels run
         // (no FP8 there), and the one a v69 phone, which no DiT build here targets, can render at all.
         // ⭐ [DitRoute.gpu]: Auto's rule or the person's Run on pick.
