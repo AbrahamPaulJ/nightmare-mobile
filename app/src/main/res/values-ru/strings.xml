@@ -218,6 +218,7 @@
     <string name="enhance_action">Улучшить промпт</string>
     <string name="enhance_undo">Отменить улучшение</string>
     <string name="roll_action">Случайный промпт</string>
+    <string name="roll_replaces">Текст в поле промпта будет заменён.</string>
     <string name="prompt_lists_title">Случайные промпты</string>
     <string name="prompt_list_size">Промптов: %1$d, %2$s</string>
     <string name="prompt_list_of">Случайные промпты для %1$s</string>
@@ -1410,9 +1411,9 @@
     <string name="agent_note">Агент работает через ИИ-модель с вашим собственным ключом. Он смотрит, что установлено, выбирает схему, пишет промпт и запускает её здесь. Ваши сообщения и ответы его инструментов отправляются выбранному провайдеру; картинки остаются на телефоне. Когда он ищет LoRA или настройки чекпойнта, слова поиска отправляются на CivitAI или Hugging Face.</string>
     <string name="agent_note_short">Сообщения идут провайдеру; картинки остаются здесь.</string>
     <string name="agent_provider">Провайдер</string>
-    <string name="agent_provider_phone">На телефоне (эксперимент)</string>
+    <string name="agent_provider_phone">Qwen3.5 4B (на телефоне)</string>
     <string name="chat_model_label">Чат на этом телефоне (Qwen3.5 4B)</string>
-    <string name="chat_model_about">Отвечает в чате прямо на телефоне, без ключа и без интернета: выберите «На телефоне» в ⚙ (настройка чата). Экспериментально. Qwen3.5 4B (Apache 2.0), на NPU.</string>
+    <string name="chat_model_about">Отвечает в чате прямо на телефоне, без ключа и без интернета: выберите «Qwen3.5 4B (на телефоне)» в ⚙ (настройка чата). Экспериментально. Qwen3.5 4B (Apache 2.0), на NPU.</string>
     <string name="chat_needs_title">Для чата на телефоне нужна модель</string>
     <string name="chat_needs_body">%1$s отвечает на телефоне без интернета. Скачать (%2$s)?</string>
     <string name="chat_engine_title">Для чата на телефоне нужен движок</string>

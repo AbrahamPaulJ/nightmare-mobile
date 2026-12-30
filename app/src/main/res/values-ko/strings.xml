@@ -218,6 +218,7 @@
     <string name="enhance_action">프롬프트 확장</string>
     <string name="enhance_undo">확장 실행 취소</string>
     <string name="roll_action">무작위 프롬프트</string>
+    <string name="roll_replaces">칸에 있는 프롬프트가 바뀝니다.</string>
     <string name="prompt_lists_title">무작위 프롬프트</string>
     <string name="prompt_list_size">프롬프트 %1$d개, %2$s</string>
     <string name="prompt_list_of">%1$s용 무작위 프롬프트</string>
@@ -1383,9 +1384,9 @@
     <string name="agent_note">에이전트는 직접 키를 가져다 쓰는 AI 모델입니다. 설치된 것을 읽고, 플로우를 고르고, 프롬프트를 써서 여기서 실행합니다. 내 메시지와 도구의 답변은 고른 제공자에게 전송됩니다; 그림은 폰에 남습니다. LoRA나 체크포인트 설정을 찾을 때는 검색어가 CivitAI나 Hugging Face로 전송됩니다.</string>
     <string name="agent_note_short">메시지는 제공자에게 전송되고, 그림은 폰에 남습니다.</string>
     <string name="agent_provider">제공자</string>
-    <string name="agent_provider_phone">이 폰에서 (실험적)</string>
+    <string name="agent_provider_phone">Qwen3.5 4B (이 폰에서)</string>
     <string name="chat_model_label">이 폰에서 채팅 (Qwen3.5 4B)</string>
-    <string name="chat_model_about">키 없이 오프라인으로 이 폰에서 채팅에 답합니다: ⚙(채팅 설정)에서 “이 폰에서”를 고르세요. 실험적 기능입니다. Qwen3.5 4B(Apache 2.0)를 NPU에서 실행합니다.</string>
+    <string name="chat_model_about">키 없이 오프라인으로 이 폰에서 채팅에 답합니다: ⚙(채팅 설정)에서 “Qwen3.5 4B (이 폰에서)”를 고르세요. 실험적 기능입니다. Qwen3.5 4B(Apache 2.0)를 NPU에서 실행합니다.</string>
     <string name="chat_needs_title">이 폰에서 채팅하려면 모델이 필요합니다</string>
     <string name="chat_needs_body">%1$s은(는) 이 폰에서 오프라인으로 답합니다. 다운로드할까요 (%2$s)?</string>
     <string name="chat_engine_title">이 폰에서 채팅하려면 엔진이 필요합니다</string>

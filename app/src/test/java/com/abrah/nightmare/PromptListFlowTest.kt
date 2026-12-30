@@ -75,6 +75,7 @@ class PromptListFlowTest {
     private fun until(what: () -> Boolean) = rule.waitUntil(10_000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); what() }
     private fun listed() = (vm.missingModel as? HarnessViewModel.MissingModel.PromptList)?.listed
 
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
     @Test
     fun theFirstTapAsksAndTheRollComesWithTheList() {
         hf.host("moss", 2, "a", "b", "c")
@@ -84,6 +85,9 @@ class PromptListFlowTest {
         assertEquals("nothing before he says yes", "my own words", prompt())
         rule.onNodeWithText(s(R.string.prompt_list_of, "MOSS-Image")).assertExists()
         rule.onNodeWithText(s(R.string.prompt_list_needs_body, 3, addonSize(hf.files["moss-2.json"]!!.size.toLong()))).assertExists()
+        // ⭐ One window, not two: this one says it, and the dice never again.
+        rule.onNodeWithText(s(R.string.roll_replaces)).assertExists()
+        com.github.takahirom.roborazzi.captureScreenRoboImage(goldenPath(this, "prompt-list-popup-first"))
         rule.onNodeWithText(s(R.string.download)).performClick()
         until { vm.missingModel == null }
         val rolled = prompt()
@@ -182,6 +186,7 @@ class PromptListFlowTest {
     /** ⭐ The last prompt of a round, and the card, look for a newer list; nothing comes by itself. */
     @Test
     fun aRoundRolledThroughLooksForANewerList() {
+        PromptPacks.told(app)
         hf.host("moss", 2, "a", "b")
         vm.installPromptList("moss")
         until { PromptPacks.packs?.get("moss") != null && vm.promptLists.downloading == null }

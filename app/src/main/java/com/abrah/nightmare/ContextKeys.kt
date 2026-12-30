@@ -319,6 +319,8 @@ fun modelPromptRetarget(
     graph: Graph,
     types: Map<String, NodeType>,
     spec: ModelSpec,
+    /** ⭐ The random prompt the open flow began with ([PromptPacks.startOf]): ours as well. It stays on a model of its own family. */
+    random: String? = null,
 ): Map<String, Map<String, String>> {
     val out = LinkedHashMap<String, Map<String, String>>()
     // ⚠ Every model's, not just the previously selected one: A -> B -> C must
@@ -331,14 +333,15 @@ fun modelPromptRetarget(
     // "the user typed this" and frozen forever.
     val ours = ModelCatalog.all.flatMap { listOf(it.prompt, it.negative) }.toSet() +
         Family.entries.flatMap { listOf(it.prompt, it.negative) } +
-        "" + LEGACY_RECIPE_TEXT
+        "" + LEGACY_RECIPE_TEXT + listOfNotNull(random)
+    val staysRandom = random != null && PromptPacks.nameOf(spec.family) == PromptPacks.OPENS_RANDOM
     val wanted = mapOf("prompt" to spec.starterPrompt, "negative" to spec.starterNegative)
     for (n in graph.nodes) {
         val t = types[n.type] ?: continue
         val has = t.widgets.map { it.name }.toSet()
         if (!has.containsAll(wanted.keys)) continue
         val change = wanted.filterKeys { k ->
-            n.params[k].orEmpty() in ours && n.params[k] != wanted[k]
+            n.params[k].orEmpty() in ours && n.params[k] != wanted[k] && !(staysRandom && k == "prompt" && n.params[k] == random)
         }
         if (change.isNotEmpty()) out[n.id] = change
     }

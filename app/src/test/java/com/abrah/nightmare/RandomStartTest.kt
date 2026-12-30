@@ -1,0 +1,215 @@
+package com.abrah.nightmare
+
+import androidx.lifecycle.viewModelScope
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.canvas.RECIPES
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** ⭐ MOSS-Image's Text to image opens with a random prompt each time nobody changed or ran it (Abraham, 2026-12-30). */
+@RunWith(RobolectricTestRunner::class)
+class RandomStartTest {
+    private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val first = SelectedModel.id
+    private val here = ModelCatalog.installedIds
+    private val moss = ModelCatalog.builtIn.filter { it.family == Family.MOSS }
+    private lateinit var hf: PromptListServer
+    private lateinit var vm: HarnessViewModel
+
+    @Before
+    fun up() {
+        PromptListServer.wipe(app)
+        hf = PromptListServer(app)
+        SelectedModel.set(app, moss.first().id)
+        vm = HarnessViewModel(app)
+    }
+
+    @After
+    fun down() {
+        vm.viewModelScope.cancel()
+        hf.close()
+        PromptListServer.wipe(app)
+        SelectedModel.set(app, first)
+        ModelCatalog.installedIds = here
+    }
+
+    private fun list(vararg ids: String = Array(40) { "m$it" }) {
+        PromptLists.file(app, "moss").writeText(PromptListServer.pack("moss", 2, *ids))
+        PromptPacks.forget()
+        PromptPacks.ensureLoaded(app)
+    }
+
+    private fun open(id: String = "txt2img"): String { vm.openRecipe(RECIPES.first { it.id == id }); return prompt() }
+    private fun node() = vm.canvas.workflow.graph.nodes.first { it.type == "core.prompt" }
+    private fun prompt() = node().params["prompt"].orEmpty()
+    private fun sampler() = vm.canvas.workflow.graph.nodes.single { it.type in IMAGE_SAMPLER_TYPES }
+    private fun random(text: String) = text.startsWith("text m")
+    private fun again(): String { open("img2img"); return open() }
+    private fun until(what: () -> Boolean) {
+        val end = System.currentTimeMillis() + 10_000
+        while (true) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (what()) return
+            assertTrue("waited 10 s", System.currentTimeMillis() < end)
+            Thread.sleep(10)
+        }
+    }
+
+    @Test
+    fun anUntouchedFlowOpensWithAnotherPromptEachTime() {
+        list()
+        val seen = (1..5).map { again() }
+        assertTrue(seen.toString(), seen.all(::random))
+        assertEquals("every one once before any comes again", 5, seen.toSet().size)
+        assertFalse("a random prompt is no edit", vm.activeFlow.dirty)
+        assertNull("and nothing to go back from", PromptPacks.undoOf(node().id, prompt()))
+        assertFalse("only this flow", random(open("img2img")))
+        SelectedModel.set(app, ModelCatalog.builtIn.first { it.family == Family.ANIMA_DIT }.id)
+        assertFalse("only MOSS", random(open()))
+    }
+
+    @Test
+    fun anyChangeKeepsTheFlowAsItIs() {
+        list()
+        open()
+        vm.editCanvas { it.setParam(node().id, "prompt", "my own words") }
+        assertEquals("my own words", again())
+        assertEquals("and at the next visit", "my own words", again())
+    }
+
+    @Test
+    fun anotherSettingKeepsTheRandomPromptToo() {
+        list()
+        val was = open()
+        vm.editCanvas { it.setParam(sampler().id, "seed", "7") }
+        assertEquals(was, again())
+        assertEquals("7", sampler().params["seed"])
+        vm.editCanvas { it.setParam(sampler().id, "seed", "0") }
+        assertNotEquals("set back to how it opened: untouched", was, again())
+    }
+
+    @Test
+    fun aRunKeepsItsPrompt() {
+        list()
+        val was = open()
+        vm.keepRandomPrompt()
+        assertEquals(was, again())
+        assertEquals("and at the next visit", was, again())
+    }
+
+    /** ⚠ The list came after the Run: the standard prompt it was made with stays as well. */
+    @Test
+    fun aRunKeepsTheStandardPromptToo() {
+        val standard = open()
+        assertEquals(SelectedModel.spec.starterPrompt, standard)
+        vm.keepRandomPrompt()
+        list()
+        assertEquals(standard, again())
+    }
+
+    /** ⭐ The app started again: the canvas comes back as it was, and is still untouched for the next opening. */
+    @Test
+    fun anotherStartOfTheAppBringsThePromptBack() {
+        list()
+        val was = open()
+        vm.flushAutosave()
+        vm.viewModelScope.cancel()
+        vm = HarnessViewModel(app)
+        vm.restoreWorkflow()
+        until { prompt() == was }
+        val next = again()
+        assertTrue(next, random(next) && next != was)
+    }
+
+    @Test
+    fun anotherModelOfTheFamilyKeepsItAndAnotherFamilyTakesItsOwn() {
+        list()
+        val was = open()
+        vm.selectModel(moss[1])
+        assertEquals(moss[1].id, sampler().params["model"])
+        assertEquals(was, prompt())
+        val anima = ModelCatalog.builtIn.first { it.family == Family.ANIMA_DIT }
+        vm.selectModel(anima)
+        assertEquals(anima.starterPrompt, prompt())
+        vm.selectModel(moss.first())
+        assertEquals("no roll into an open flow", moss.first().starterPrompt, prompt())
+    }
+
+    /** ⚠ What was run on one model stays when another is chosen with Use: each draft has its own answer. */
+    @Test
+    fun theDraftOfAnotherModelKeepsItsOwnAnswer() {
+        list()
+        val run = open()
+        vm.keepRandomPrompt()
+        val t2i = RECIPES.first { it.id == "txt2img" }
+        fun use(spec: ModelSpec): String { vm.askUse(spec); vm.confirmUse(spec, t2i); return prompt() }
+        assertNotEquals(run, use(moss[1]))
+        assertEquals(run, use(moss.first()))
+    }
+
+    @Test
+    fun neitherSwapNorTheChatRolls() {
+        list()
+        open("img2img")
+        vm.editCanvas { it.setParam(node().id, "prompt", "carried along") }
+        vm.swapFlow(RECIPES.first { it.id == "txt2img" })
+        assertEquals("carried along", prompt())
+        vm.openForAgent(RECIPES.first { it.id == "txt2img" }.build(), "txt2img")
+        assertEquals(SelectedModel.spec.starterPrompt, prompt())
+    }
+
+    // ---- the list by itself ----
+
+    private fun lands() = PromptPacks.packs?.get("moss") != null && vm.promptLists.downloading == null
+
+    /** ⭐ Quietly at the first opening, and the open flow is left alone. */
+    @Test
+    fun theListComesWithTheFirstOpening() {
+        hf.host("moss", 2, "m1", "m2", "m3")
+        ModelCatalog.installedIds = listOf(moss.first().id)
+        val standard = open()
+        until(::lands)
+        assertEquals("not under his eyes", standard, prompt())
+        assertNull(vm.missingModel)
+        assertTrue(random(again()))
+    }
+
+    @Test
+    fun aDeletedListStaysAway() {
+        hf.host("moss", 2, "m1", "m2", "m3")
+        ModelCatalog.installedIds = listOf(moss.first().id)
+        list()
+        vm.promptLists.delete("moss")
+        open()
+        vm.promptLists.fetchQuietly("moss", again = true)
+        repeat(20) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10) }
+        assertEquals(emptyList<String>(), hf.asked.toList())
+        assertNull(vm.promptLists.downloading)
+        vm.installPromptList("moss")
+        until(::lands)
+        assertFalse(PromptPacks.leftOut(app, "moss"))
+    }
+
+    /** ⭐ No network: not a word, and not again before the app is started again. */
+    @Test
+    fun aFailureIsSilentAndAskedOnce() {
+        ModelCatalog.installedIds = listOf(moss.first().id)
+        val toasts = org.robolectric.shadows.ShadowToast.shownToastCount()
+        val standard = open()
+        until { hf.asked.isNotEmpty() && vm.promptLists.downloading == null }
+        val asked = hf.asked.size
+        assertEquals(standard, again())
+        repeat(20) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10) }
+        assertEquals(asked, hf.asked.size)
+        assertEquals(toasts, org.robolectric.shadows.ShadowToast.shownToastCount())
+    }
+}

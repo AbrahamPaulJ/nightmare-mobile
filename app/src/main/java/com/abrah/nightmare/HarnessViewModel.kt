@@ -1039,7 +1039,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (refuseWhileRendering(label)) return
         // ⭐ No question any more (testers, Saved #7281-7284: "unnecessary", one tap more to open a model): unsaved
         // work is kept as that flow's DRAFT and comes back when the flow is opened again, Local Dream's way.
-        if (activeFlow.dirty) {
+        // ⭐ …and a flow that was run keeps its random prompt ([openRecipeNow]).
+        if (activeFlow.dirty || PromptPacks.wasRun(getApplication())) {
             if (keepsDraft(draftKey, Prefs.keepFlowEdits)) keepDraft()
             // ⭐ A flow opened from Results or made by Chat has no draft: changed by the person, it is kept as a flow of its own.
             // ⚠ Not known (the app was started again): nobody can say whether it was changed.
@@ -1080,6 +1081,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             draftKey = null
             return
         }
+        PromptPacks.keepStart(getApplication(), key)
         runCatching { drafts.save(draftName(key), canvas.workflow, nodeTypes, canvas.savedView) }
             .onFailure { say("could not keep this flow's edits. ${it.message}", bad = true) }
     }
@@ -1599,6 +1601,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // must not offer a name that belongs to a different file. [openSaved]
         // sets it again immediately after calling this.
         currentWorkflowName = null
+        PromptPacks.closed(getApplication())
         // ⚠ A result's flow has no draft; [openRecipeNow], [openSaved], an import and Send to set theirs right after.
         draftKey = null
         // ⚠ Nor is it a starter flow: [openRecipeNow] and the chat's open name theirs right after. A result's flow, an
@@ -2856,6 +2859,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         installProgress = ModelInstaller.Progress("starting", 0, build?.bytes ?: 0L)
         refreshModels()
+        // ⭐ MOSS-Image's random prompts come with it (Abraham, 2026-12-30: "With the MOSS model").
+        if (PromptPacks.nameOf(spec.family) == PromptPacks.OPENS_RANDOM) promptLists.fetchQuietly(PromptPacks.OPENS_RANDOM, again = true)
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
                 // ⭐ Asked of an installed model, only its card's Update asks ([ModelSpec.updateBytes]).
@@ -3857,10 +3862,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     val promptLists = com.abrah.nightmare.PromptListStore(
         app, viewModelScope,
         onLanded = { pack -> say("installed the prompt list for ${pack.family}"); rollLanded(pack) },
-        onFailed = { family, why ->
+        onFailed = { family, why, quiet ->
+            // ⚠ Nobody asked for it, but a dice was tapped since and waits: said.
+            val waits = pendingRoll?.second == family && (missingModel as? MissingModel.PromptList)?.family != family
             // ⚠ With the popup open the roll still waits: Download is in it again.
             if ((missingModel as? MissingModel.PromptList)?.family != family && pendingRoll?.second == family) pendingRoll = null
-            if (why != null) toast(whyFailed(why))
+            if (why != null && (!quiet || waits)) toast(whyFailed(why))
         },
     )
 
@@ -3898,7 +3905,39 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         done(text)
     }
 
+    /** ⭐ Whether the dice's download window also says that the prompt is replaced ([com.abrah.nightmare.PromptPacks.tells]). */
+    internal fun rollTells(): Boolean = pendingRoll?.first
+        ?.let { com.abrah.nightmare.PromptPacks.tells(getApplication(), canvas.workflow.graph.byId[it]?.params?.get("prompt").orEmpty()) } == true
+
+    /** ⭐ The random prompt the open flow began with, or null: none, or the flow was run ([openRecipeNow]). */
+    private fun openRandom(): String? = com.abrah.nightmare.PromptPacks.startOf(getApplication())
+
+    /** ⭐ What a change to [spec] writes over a prompt that says [now]: its starter prompt, but a random one stays on its own family. */
+    private fun starterFor(spec: ModelSpec, now: String?): String =
+        now?.takeIf { com.abrah.nightmare.PromptPacks.nameOf(spec.family) == com.abrah.nightmare.PromptPacks.OPENS_RANDOM && it == openRandom() } ?: spec.starterPrompt
+
+    /** ⭐ A Run begins: the prompt it is made with stays in its flow, also when the Run fails or is stopped. */
+    internal fun keepRandomPrompt() {
+        if (draftRecipeId(draftKey) != null && opensRandom(canvas.workflow.graph) != null) com.abrah.nightmare.PromptPacks.ran(getApplication())
+    }
+
+    /** ⭐ The prompt node of a flow that opens with a random prompt: one where the dice shows, of the family that does. Null: none. */
+    private fun opensRandom(graph: Graph): String? = graph.nodes.singleOrNull { it.type == PromptNode.name }?.id
+        ?.takeIf { com.abrah.nightmare.PromptPacks.familyFor(graph, it, SelectedModel.spec) == com.abrah.nightmare.PromptPacks.OPENS_RANDOM }
+
+    /** ⭐ The random prompt a flow opens with. ⚠ Null, no list yet: it opens as ever, and the list comes for the next time. */
+    private fun randomPrompt(): String? {
+        val packs = com.abrah.nightmare.PromptPacks
+        val family = packs.OPENS_RANDOM
+        val pack = packs.packs?.get(family)
+        if (pack == null && ModelCatalog.installedIds.any { packs.nameOf(ModelCatalog.byId(it)?.family) == family }) promptLists.fetchQuietly(family)
+        val text = pack?.let { packs.roll(getApplication(), it) }
+        if (pack != null && packs.roundOver(getApplication(), pack)) promptLists.look()
+        return text
+    }
+
     fun installPromptList(family: String) {
+        if (missingModel is MissingModel.PromptList) com.abrah.nightmare.PromptPacks.told(getApplication())
         if (!promptLists.install(family)) toast(text(R.string.download_wait_for, com.abrah.nightmare.PromptPacks.labelOf(promptLists.downloading.orEmpty())))
     }
 
@@ -8683,7 +8722,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // user typed -- [modelPromptRetarget] rewrites only a blank field or one
         // still carrying a catalogue model's own text. A model switch that ate
         // someone's prompt would be the worst trade in the app.
-        val prompts = modelPromptRetarget(canvas.workflow.graph, types, spec)
+        val prompts = modelPromptRetarget(canvas.workflow.graph, types, spec, openRandom())
         if (prompts.isNotEmpty()) {
             editCanvas { s -> prompts.entries.fold(s) { acc, (id, p) -> acc.setParams(id, p) } }
             // ⚠ Named, like the numbers above: the text on a node changing with
@@ -10318,7 +10357,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // *"when changing checkpoint also allow to change the prompt"*.
         val feeder = promptFeeding(nodeId)
         val promptNode = feeder?.takeIf {
-            it.params["prompt"] != spec.starterPrompt ||
+            it.params["prompt"] != starterFor(spec, it.params["prompt"]) ||
                 it.params["negative"] != spec.starterNegative
         }
         // ⚠ Only when the checkpoint's published numbers differ from what this
@@ -10335,7 +10374,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             nodeId, spec, newType,
             fromFamily = type.family.takeIf { it != spec.family },
             promptNode = promptNode?.id,
-            prompt = spec.starterPrompt,
+            prompt = starterFor(spec, feeder?.params?.get("prompt")),
             negative = spec.starterNegative,
             recipe = recipe,
             takePromptDefault = swapPrefs.getBoolean(SWAP_TAKE_PROMPT, true),
@@ -10452,7 +10491,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     )
                     promptId -> it.copy(
                         params = it.params +
-                            mapOf("prompt" to spec.starterPrompt, "negative" to spec.starterNegative)
+                            mapOf("prompt" to starterFor(spec, it.params["prompt"]), "negative" to spec.starterNegative)
                     )
                     else -> it
                 }
@@ -10698,14 +10737,23 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             r.usesCheckpoint -> ":" + (runCatching { contextKeyModels(fresh.graph, typesFor(fresh.graph)).singleOrNull() }.getOrNull() ?: SelectedModel.id)
             else -> ""
         }
+        val random = opensRandom(fresh.graph)
         val kept = (if (draft && keepsDraft(key, Prefs.keepFlowEdits)) loadDraft(key) else null)?.let { d ->
             // ⚠ Saved #8046: a draft of another flow kept under this key is dropped, and the flow opens fresh.
             if (draftFits(fresh.graph, d.workflow.graph)) d
             else { android.util.Log.w("Harness", "draft: $key held another flow; dropped"); dropDraft(key); null }
+        }?.let { d ->
+            // ⭐ A draft nobody changed or ran (left after a start of the app): it opens fresh, with another random prompt.
+            if (random != null && PromptPacks.untouched(getApplication(), key, fresh.graph, random, d.workflow.graph)) { dropDraft(key); null } else d
         }
-        openWorkflow(kept?.workflow?.let { it.copy(graph = it.graph.withTodaysAnimeNegative()) } ?: fresh, kept?.view)
+        // ⭐⭐ An untouched MOSS-Image flow opens with another random prompt each time (Abraham, 2026-12-30). ⚠ Here alone: the Chat, the
+        // API and a saved flow open past this, and [swapFlow] brings its own prompt.
+        val rolled = if (random != null && draft && kept == null) randomPrompt() else null
+        val start = if (random == null || rolled == null) fresh else fresh.copy(graph = fresh.graph.withParam(random, "prompt", rolled))
+        openWorkflow(kept?.workflow?.let { it.copy(graph = it.graph.withTodaysAnimeNegative()) } ?: start, kept?.view)
         // ⚠ After [openWorkflow], which forgets the starter flow the canvas was.
         openedRecipeId = r.id
+        if (kept != null) PromptPacks.takeStart(getApplication(), key) else if (random != null && draft) PromptPacks.opened(getApplication(), random, rolled)
         // ⚠ The baseline stays the FRESH build, so a restored draft still reads as edited and is kept again on leaving.
         if (kept != null) { savedBaseline = fresh; sayNotes(kept) }
         draftKey = key
@@ -13786,6 +13834,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime())
         statusStarts(canvas.workflow.graph)
         if (!modelsPresentOrAsk()) return@run
+        keepRandomPrompt()
         cutCharacters()
         // ⭐ The flow as the sweep starts, for every run of it, as a single Run takes one ([runCanvas], GitHub #119): the
         // prompt typed for the next Run at picture 3 went into pictures 4 to 10, half typed too.
@@ -14166,6 +14215,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             contextKeyModels(canvas.workflow.graph, typesFor(canvas.workflow.graph)).isEmpty()
         }.getOrDefault(false)
         if (!modelsPresentOrAsk()) return@run
+        keepRandomPrompt()
         cutCharacters()
 
         // ⭐⭐ The flow AS IT RAN, which is what its pictures are kept with ([ranFlows]). ⚠ GitHub #119: autosave read the
