@@ -7,9 +7,12 @@ CivitAI, with ComfyUI-style nodes made for touch. Download a model once: after t
 **[Download the APK](https://github.com/AbrahamPaulJ/nightmare-mobile/releases/latest)** ·
 **[Demo video](https://abrahampaulj.github.io/nightmare-mobile/demo/)** ·
 **[Telegram group](https://t.me/nightmare_mobile)** ·
-**[All releases](https://github.com/AbrahamPaulJ/nightmare-mobile/releases)** ·
+**[All releases](https://github.com/AbrahamPaulJ/nightmare-mobile/releases?q=prerelease%3Afalse)** ·
 **[User guide](https://abrahampaulj.github.io/nightmare-mobile/)** ·
 **[Report a problem](https://github.com/AbrahamPaulJ/nightmare-mobile/issues)**
+
+**Works on** Android 12 or newer with a Snapdragon 888, any Snapdragon 8 Gen, 8s Gen or 8 Elite, a 7+ Gen 2 or 7+ Gen 3, a 7s Gen 3
+or a 7 Gen 4. [What runs on your chip](#what-your-phone-needs).
 
 <p align="center">
   <a href="https://abrahampaulj.github.io/nightmare-mobile/demo/"><img src="docs/media/demo-race.jpg" alt="15 text to image models racing on one Galaxy S25 Ultra, from Anything V5 in 3 seconds to Krea 2 Turbo in 1 minute 54; links to the 65 second demo video"></a>
