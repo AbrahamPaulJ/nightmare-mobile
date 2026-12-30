@@ -1797,7 +1797,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.videoModelItems(
                 onDelete = onConfirmDelete,
                 onUse = onUse.takeIf { !row.deleteOnly },
                 partial = !row.complete && row.installedBytes > 0,
-                unsupportedNote = if (row.supported == false) stringResource(R.string.cannot_run_it) else null,
+                unsupportedNote = if (row.supported == false) videoCannotRun(stringResource(R.string.video_models)) else null,
             )
         }
         // ⭐ Wan 2.2: the checkpoint card's facts ([ModelRow]) on the video tab's [AddonCard].
@@ -1832,7 +1832,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.videoModelItems(
                 // ⚠ Not where the 8-bit mode is what blocks it: [int8VideoNote] says so, and what would open it.
                 unsupportedNote = if (!wan.installed && wan.build == null && !wan.spec.int8VideoBlocked(com.abrah.nightmare.DeviceProbe.caps()) &&
                     !wan.spec.videoFp16Blocked(com.abrah.nightmare.DeviceProbe.caps())) {
-                    stringResource(R.string.cannot_run_it)
+                    videoCannotRun(wan.spec.label)
                 } else null,
                 note = int8VideoNote(wan.spec),
                 terms = downloadTerms(wan.spec)?.let { stringResource(it) },
@@ -1845,6 +1845,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.videoModelItems(
                 onRunOn = onRunOnWan,
             )
         }
+}
+
+/** ⭐ Why a video card has no Download: no Snapdragon NPU, in the words of the picture models' cards, else the short line. */
+@Composable
+private fun videoCannotRun(label: String): String = com.abrah.nightmare.DeviceProbe.caps().let { caps ->
+    if (caps.qualcomm) stringResource(R.string.cannot_run_it)
+    else stringResource(R.string.models_no_snapdragon, label, caps.soc.ifEmpty { stringResource(R.string.flow_this_chip) })
 }
 
 /**

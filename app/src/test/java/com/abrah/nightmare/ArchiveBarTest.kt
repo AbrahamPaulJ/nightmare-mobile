@@ -89,6 +89,30 @@ class ArchiveBarTest {
         assertTrue("a control: unpacking has no total", said.any { it.total == 0L })
     }
 
+    /** ⭐ A download that fails with the window open: the window says what is left, not the first sentence with the whole size. */
+    @Test
+    fun theWindowSaysWhatIsLeftWhenItsDownloadFails() {
+        val vm = HarnessViewModel(app)
+        try {
+            val spec = ModelCatalog.byId(V1_MODEL)!!
+            val build = spec.buildFor(DeviceProbe.caps())!!
+            val m = HarnessViewModel.MissingModel.Checkpoint(spec.id, spec, substitute = false)
+            vm.missingModel = m
+            vm.installing = spec.id
+            vm.installProgress = ModelInstaller.Progress("downloading", 0, build.bytes)
+            rule.setContent { NightmareTheme { MissingModelDialog(m, vm) } }
+            rule.waitForIdle()
+            sparseFile(File(ModelCatalog.downloads(app).apply { mkdirs() }, build.archive + ".part"), 300_000_000L)
+            vm.installProgress = null
+            vm.installing = null
+            rule.waitForIdle()
+            rule.onNodeWithText(app.getString(R.string.model_download_unfinished, spec.label, com.abrah.nightmare.ui.gb2(build.bytes - 300_000_000L))).assertExists()
+        } finally {
+            vm.viewModelScope.cancel()
+            vm.installing = null
+        }
+    }
+
     @Test
     fun theWindowSaysThePhaseAloneWhileItUnpacks() {
         val vm = HarnessViewModel(app)

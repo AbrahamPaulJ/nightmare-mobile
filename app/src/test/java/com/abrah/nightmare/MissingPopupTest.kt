@@ -3,6 +3,7 @@ package com.abrah.nightmare
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.ui.ModelRow
+import com.abrah.nightmare.ui.shownBytes
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -251,11 +252,51 @@ class MissingPopupTest {
             sparseFile(part, 300_000_000L)
             assertTrue(vm.unfinishedOf(z))
             assertEquals(build.bytes - 300_000_000L, vm.missingBytes(z))
+            // Whole, and stopped while it unpacked: only the unpacking is left. It was a repair of 0.00 GB.
+            part.delete()
+            val whole1 = java.io.File(ModelCatalog.downloads(app), build.archive)
+            sparseFile(whole1, build.bytes)
+            java.io.File(zip.ownDir(app).apply { mkdirs() }, zip.requiredFiles.first()).writeText("x")
+            assertTrue(vm.unfinishedOf(z))
+            assertEquals(emptyList<String>(), vm.repairOf(z))
+            assertEquals("its card shows its whole size", build.bytes,
+                ModelRow(zip, build, installed = false, onDisk = 0L, selected = false, partial = true, fetchBytes = 0L).shownBytes())
+            whole1.delete()
         } finally { part.delete() }
         // ⚠ The control: files gone with nothing half-fetched.
         java.io.File(zip.ownDir(app).apply { mkdirs() }, zip.requiredFiles.first()).writeText("x")
         assertFalse(vm.unfinishedOf(z))
         assertEquals(zip.requiredFiles.drop(1).toSet(), vm.repairOf(z).toSet())
+    }
+
+    /** ⭐ A model converted on the phone: what is left is its source's, and one stopped while it converts is not damaged. */
+    @Test
+    fun aStoppedDownloadOfAConvertedModelCountsItsSource() = withPhone {
+        val anima = ModelCatalog.builtIn.first { m -> m.active.any { it.convert != null } && m.buildFor(DeviceProbe.caps()) != null }
+        val m = HarnessViewModel.MissingModel.Checkpoint(anima.id, anima, substitute = false)
+        val f = anima.active.first { it.convert != null }
+        val whole = vm.missingBytes(m)
+        val src = ModelInstaller.sourceOf(java.io.File(anima.ownDir(app).apply { mkdirs() }, f.name))
+        java.io.File(src.path + ".part").let { part ->
+            sparseFile(part, f.sourceBytes - 1_000_000L)
+            assertTrue(vm.unfinishedOf(m))
+            assertEquals(whole - f.sourceBytes + 1_000_000L, vm.missingBytes(m))
+            part.delete()
+        }
+        sparseFile(src, f.sourceBytes)
+        assertTrue("while it converts", vm.unfinishedOf(m))
+        assertEquals(emptyList<String>(), vm.repairOf(m))
+        assertEquals(whole - f.sourceBytes, vm.missingBytes(m))
+    }
+
+    /** ⭐ The way out named is SDXL's: a flow of another family says that it needs a Snapdragon. */
+    @Test
+    fun withNoSnapdragonAFlowThatSdxlCannotRunNamesNoSdxl() = withPhone {
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(DeviceProbe.FLOOR_ARCH, 0, measured = true, soc = "MT6989", qualcomm = false))
+        flowOf("flux2_klein_4b", ModelCatalog.byId("flux2_klein_4b")!!)
+        vm.runCanvas()
+        settle { vm.runError != null || vm.missingModel != null }
+        assertEquals(app.getString(R.string.flow_no_snapdragon, "MT6989"), vm.runError)
     }
 
     /** ⭐ A phone with no Snapdragon opens on a flow it cannot run: Run says why, and what does run. It said "this device cannot run it". */

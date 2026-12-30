@@ -1422,18 +1422,19 @@ fun HarnessScreen(
 @Composable
 internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessViewModel) {
     val displayLabel = if (m is HarnessViewModel.MissingModel.Describe) vm.describeLabel(m.model) else m.label
-    // ⚠ Once: what is left shrinks while the bar below runs.
-    val bytes = remember(m) { vm.missingBytes(m) }
+    val progress = vm.missingProgress
+    // ⚠ Once: what is left shrinks while the bar below runs. ⚠ Read again when that download stops or fails with the window open.
+    val still = progress == null
+    val bytes = remember(m, still) { vm.missingBytes(m) }
     // ⭐ As the model's own card counts it ([com.abrah.nightmare.ui.gb2]).
     val inGb = m is HarnessViewModel.MissingModel.Checkpoint
     // ⭐ A model on the phone can stand in for the flow's: asked as that, with no download in it.
     val here = (m as? HarnessViewModel.MissingModel.Checkpoint)?.takeIf { it.here }
     val size = if (inGb) com.abrah.nightmare.ui.gb2(bytes) else com.abrah.nightmare.ui.addonSize(bytes)
-    val progress = vm.missingProgress
     val done = vm.missingInstalled
     // ⭐ Files deleted from a built-in: say which, and call it a repair.
-    val repair = remember(m, done) { vm.repairOf(m) }
-    val unfinished = remember(m, done) { vm.unfinishedOf(m) }
+    val repair = remember(m, done, still) { vm.repairOf(m) }
+    val unfinished = remember(m, done, still) { vm.unfinishedOf(m) }
     // ⭐ Asked by switching a knob on ([HarnessViewModel.offerSwitchedOn]): named, and nothing to Run after.
     val knob = vm.missingForKnob
     // ⭐ The Chat's model is here and only the engine under it is asked for, after an update of it.

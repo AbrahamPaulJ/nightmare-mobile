@@ -877,6 +877,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             DeviceProbe.measure(ctx)
             refreshModels()
+            // ⭐ …and the runtime is here now: Neodragon's own question too.
+            if (videoProbeWaits) probeVideoSupport()
         }
     }
 
@@ -2014,7 +2016,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 RunWakeLock.end()
                 // ⚠ Not beside a render: it would bring a second QNN up in this process. The next start asks then.
-                if (videoProbeWaits && !renderingNow) probeVideoSupport()
+                if (videoProbeWaits) probeVideoSupport()
                 if (measureWaits && installingState == null) {
                     measureWaits = false
                     if (showDeviceInfo || showModels && DeviceProbe.needsMeasuring()) measureChip()
@@ -3034,12 +3036,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             refreshVideoModels()
             return
         }
+        // ⚠ Not beside a render, the canvas's or an API client's: the next end of a download, or the next start, asks.
+        if (renderingNow || RunLock.heldBy != null) { videoProbeWaits = true; return }
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            com.abrah.nightmare.npu.VideoGate.probeIfNeeded(ctx, BuildConfig.VERSION_CODE, { BackendProcess.runtimeHere(ctx) }) {
-                runCatching {
-                    com.abrah.nightmare.npu.NpuCanary.run(ctx, com.abrah.nightmare.npu.QnnRunner(ctx))
-                }.getOrNull()
-            }
+            askVideoCanary(ctx)
             viewModelScope.launch {
                 // ⭐ Still no answer: the NPU runtime comes with the first model, and the end of that install asks again ([installing]).
                 videoProbeWaits = com.abrah.nightmare.npu.VideoGate.supported == null
@@ -3053,6 +3053,23 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun askVideoCanary(ctx: Application) =
+        com.abrah.nightmare.npu.VideoGate.probeIfNeeded(ctx, BuildConfig.VERSION_CODE, { BackendProcess.runtimeHere(ctx) }) {
+            runCatching {
+                com.abrah.nightmare.npu.NpuCanary.run(ctx, com.abrah.nightmare.npu.QnnRunner(ctx))
+            }.getOrNull()
+        }
+
+    /** ⭐ May Neodragon be downloaded? Blocking, with the NPU runtime here: an unknown chip is measured first, then the canary runs. */
+    private suspend fun videoRunsHere(ctx: Application): Boolean {
+        val gate = com.abrah.nightmare.npu.VideoGate
+        if (gate.supported == null && !renderingNow && RunLock.heldBy == null) {
+            if (DeviceProbe.needsMeasuring()) { DeviceProbe.measure(ctx); gate.load(ctx, BuildConfig.VERSION_CODE) }
+            askVideoCanary(ctx)
+        }
+        return !gate.hidden
+    }
+
     fun installVideoModels() {
         if (installing != null) return
         val ctx = getApplication<Application>()
@@ -3064,9 +3081,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         refreshVideoModels()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
+                // ⭐⭐ The runtime first, on the same bar, and the chip's answer before the 8.6 GB: a phone with no model yet had none, and got
+                // its "no" with the download done.
+                val runtime = BackendProcess.runtimeMissing(ctx)
+                val videos = (vi.totalBytes - vi.installedBytes(ctx)).coerceAtLeast(0L)
+                if (runtime > 0) BackendProcess.prepareRuntime(ctx, { cancelInstall }) { p ->
+                    viewModelScope.launch { tickProgress(ModelInstaller.Progress(p.phase, p.done.coerceAtMost(runtime), runtime + videos)) }
+                }
+                if (!videoRunsHere(ctx)) {
+                    viewModelScope.launch { videoSupported = false }
+                    throw java.io.IOException(text(R.string.cannot_run_it))
+                }
                 vi.install(
                     ctx,
-                    onProgress = { p -> viewModelScope.launch { tickProgress(p) } },
+                    onProgress = { p -> viewModelScope.launch { tickProgress(if (p.total > 0) p.copy(done = runtime + p.done, total = runtime + p.total) else p) } },
                     isCancelled = { cancelInstall },
                 )
                 viewModelScope.launch {
@@ -3906,7 +3934,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun unfinishedOf(m: MissingModel): Boolean {
         val c = m as? MissingModel.Checkpoint ?: return false
         if (c.substitute || c.offer.isCustom) return false
-        return c.offer.unfinished(getApplication(), c.offer.buildFor(DeviceProbe.caps())) && missingBytes(c) > 0
+        return c.offer.unfinished(getApplication(), c.offer.buildFor(DeviceProbe.caps()))
     }
 
     /** ⭐ The download's progress, for the popup. Null when not fetching it. */
@@ -4214,7 +4242,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⚠ The chip is the reason for a model of the list only: an import that is gone, or one this app never knew, may have run here.
                 runError = if (id.isNotEmpty() && (spec == null || spec.isCustom)) text(R.string.model_not_here, spec?.label ?: id)
                     // ⭐ No Snapdragon: the reason and the way out, as the Flows page has it on its cards.
-                    else if (!caps.qualcomm) text(R.string.flow_no_npu_route, caps.soc.ifEmpty { text(R.string.flow_this_chip) })
+                    // ⚠ That way out is SDXL's: an edit flow of FLUX.2 runs with no import there.
+                    else if (!caps.qualcomm) text(if (t.family == Family.SD15 || t.family == Family.SDXL) R.string.flow_no_npu_route else R.string.flow_no_snapdragon, caps.soc.ifEmpty { text(R.string.flow_this_chip) })
                     else (spec?.label ?: t.family.label) + ": " + text(R.string.cannot_run_it)
                 return false
             }

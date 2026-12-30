@@ -94,7 +94,7 @@ object ModelInstaller {
     }
 
     /** ⭐ Where a [RemoteFile.convert] file's download waits for its conversion. */
-    private fun sourceOf(out: File) = File(out.parentFile, out.name + ".source")
+    internal fun sourceOf(out: File) = File(out.parentFile, out.name + ".source")
 
     /** ⚠ Model ids with an install running — see [install]. */
     private val inFlight: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()

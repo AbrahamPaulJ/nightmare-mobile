@@ -207,7 +207,8 @@ internal fun ModelHit.shownBytes(): Long = tool?.second?.shownBytes ?: onDisk
 internal fun ModelRow.shownBytes(): Long? = when {
     installed -> onDisk
     // ⚠ An import Repair cannot help has no size to download.
-    partial && (!spec.isCustom || repairable) -> fetchBytes
+    // ⚠ Nothing left to download, only to unpack: its whole size, never 0.00 GB.
+    partial && (!spec.isCustom || repairable) -> fetchBytes.takeIf { it > 0 } ?: build?.bytes
     else -> build?.bytes
 }
 

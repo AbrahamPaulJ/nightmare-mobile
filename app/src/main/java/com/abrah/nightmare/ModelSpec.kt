@@ -1347,8 +1347,10 @@ data class ModelSpec(
             // ⭐ Less what a stopped download holds: it goes on from there, and a window offered all of it again.
             toFetch(context).sumOf { f ->
                 val out = File(own, f.name)
-                // ⚠ A converted file's `.part` is the conversion's, not a download's.
-                if (f.convert != null) (f.bytes - (if (out.isFile) out.length() else 0L)).coerceAtLeast(0L) else ModelInstaller.toFetch(f, out)
+                // ⚠ A converted file's `.part` is the conversion's: what is downloaded is its source, larger than the file it becomes.
+                if (f.convert == null) ModelInstaller.toFetch(f, out)
+                else if (out.isFile && out.length() == f.bytes) 0L
+                else (f.sourceBytes - ModelInstaller.partialBytes(ModelInstaller.sourceOf(out))).coerceAtLeast(0L)
             }
         } else build?.let { (it.bytes - ModelInstaller.partialBytes(archiveOf(context, it))).coerceAtLeast(0L) } ?: 0L
 
@@ -1360,6 +1362,8 @@ data class ModelSpec(
      */
     fun unfinished(context: Context, build: Build?): Boolean =
         !installed(context) && (ownDir(context).list().orEmpty().any { ModelInstaller.isPartial(it) } ||
+            // ⚠ A source that is whole waits for its conversion: not a partial file, and nothing is damaged.
+            active.any { it.convert != null && ModelInstaller.sourceOf(File(ownDir(context), it.name)).isFile } ||
             active.isEmpty() && build != null && ModelInstaller.partialBytes(archiveOf(context, build)) > 0)
 
     /**

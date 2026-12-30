@@ -19,11 +19,12 @@ This walkthrough uses the small, fast model the app offers first. On most phones
 
 !!! info "No question about a model?"
     On a few phones the app does not ask it. Download one yourself: see
-    [Another model later](#another-model-later).
+    [Another model later](#another-model-later). Without a Snapdragon chip, import an SDXL MNN model instead.
 
 ## 2. Download the model
 
-Tap **Download**. A bar shows how far it has got. **Hide** closes the window while the download
+Tap **Download**. Android may ask whether the app can send notifications: with a yes, the download shows
+there too, and it runs either way. A bar shows how far it has got. **Hide** closes the window while the download
 goes on; **Cancel download** stops it, and it goes on from there the next time.
 
 When it is done, the window says that the model is ready. Tap **Run** for a first picture with
@@ -64,7 +65,7 @@ locked and every Run starts from it until you unlock it.
 ## Another model later
 
 1. Tap the model's name at the top of the screen (or ☰, then **Models**).
-2. Find a model, for example **AbsoluteReality** in **All** under **Recommended**, and tap **Download**.
+2. Find a model, for example one in **All** under **Recommended**, and tap **Download**.
 3. When it finishes, tap **Use** and choose **Text to image**. The flow opens with that model.
 
 <figure markdown>
