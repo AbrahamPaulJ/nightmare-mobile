@@ -1407,6 +1407,7 @@
     <string name="zoom_pinch">Сведите пальцы, чтобы уместить больше</string>
     <string name="zoom_normal">Обычный</string>
     <string name="zoom_columns">Две колонки</string>
+    <string name="node_card_open">открыть</string>
     <string name="zoom_smaller">Мельче</string>
     <string name="zoom_larger">Крупнее</string>
     <string name="view_graph">Расширенный</string>

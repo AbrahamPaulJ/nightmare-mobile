@@ -55,18 +55,22 @@ import com.abrah.nightmare.ui.Space
 import com.abrah.nightmare.ui.StudioButton
 import com.abrah.nightmare.ui.studio
 
-/** ⭐ How far the fingers close for one size, small enough that the page follows them; and for the change to two columns, which is another page. */
+/** ⭐ How far the fingers close for one step: as far as the page shrinks, so it follows them. ⚠ More between one column and two, which is another page. */
 private const val PINCH_SIZE = 0.93f
+private const val PINCH_OVERVIEW = 0.88f
 private const val PINCH_COLUMNS = 0.85f
+
+private fun pinchTo(smaller: DefaultZoom, larger: DefaultZoom): Float =
+    if (smaller.columns != larger.columns) PINCH_COLUMNS else if (smaller.columns) PINCH_OVERVIEW else PINCH_SIZE
 
 /** ⭐ Pure: where fingers [by] times as far apart as at [from] take the page, and the span the next step counts from; null when no step is reached. */
 internal fun pinchStep(from: DefaultZoom, by: Float, steps: List<DefaultZoom>): Pair<DefaultZoom, Float>? {
     val i = steps.indexOf(from)
     val smaller = steps.getOrNull(i + 1)
     val larger = steps.getOrNull(i - 1)
-    val close = if (smaller == DefaultZoom.COLUMNS) PINCH_COLUMNS else PINCH_SIZE
-    val open = 1f / (if (from == DefaultZoom.COLUMNS) PINCH_COLUMNS else PINCH_SIZE)
-    return if (smaller != null && by <= close) smaller to close else if (larger != null && by >= open) larger to open else null
+    if (smaller != null) pinchTo(smaller, from).let { if (by <= it) return smaller to it }
+    if (larger != null) (1f / pinchTo(from, larger)).let { if (by >= it) return larger to it }
+    return null
 }
 
 /**
@@ -151,8 +155,7 @@ internal fun ZoomMode(zoom: DefaultZoom, steps: List<DefaultZoom>, onZoom: (Defa
 @Composable
 private fun zoomName(zoom: DefaultZoom): String = when (zoom) {
     DefaultZoom.NORMAL -> stringResource(R.string.zoom_normal)
-    DefaultZoom.COLUMNS -> stringResource(R.string.zoom_columns)
-    else -> "${Math.round(zoom.scale * 100)}%"
+    else -> "${Math.round(zoom.scale * 100)}%".let { if (zoom.columns) stringResource(R.string.zoom_columns) + ", " + it else it }
 }
 
 /** ⚠ Needed beside the pinch: one hand, a screen reader or a switch cannot pinch. */

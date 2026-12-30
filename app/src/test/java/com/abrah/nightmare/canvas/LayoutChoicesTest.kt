@@ -27,7 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** ⚠ Pictures to choose from, NOT the app: a Run as wide as the bar. Built from the app's own parts as they are. */
+/** ⚠ Pictures to choose from, NOT the app: a Run as wide as the bar, and three columns at half size. Built from the app's own parts as they are. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w384dp-h832dp-xhdpi")
@@ -57,6 +57,21 @@ class LayoutChoicesTest {
         cropSource = made.takeIf { n.inputs["image"] != null && n.type != "core.output" },
         maskSource = made.takeIf { n.type in com.abrah.nightmare.INPAINT_TYPES },
     )
+
+    /** Beside the app's own two columns at the same size (`columns-w384-inpaint-50`). */
+    @Test
+    fun threeColumns() = screen("choice-three-columns-50", { TestBar(listOf(SeedState(null, nodeId = "a")), RunCards(moss, "NPU INT8")) }) {
+        val w = inpaintWorkflow()
+        val c = nodeColumns(w, NODE_TYPES)
+        PanelCard(Modifier.fillMaxSize()) {
+            Column(Modifier.padding(top = 8.dp)) {
+                Row {
+                    for (n in c.left) Box(Modifier.weight(1f)) { com.abrah.nightmare.ui.Zoomed(com.abrah.nightmare.ui.DefaultZoom.TWO50) { NodeOf(n, w) } }
+                }
+                c.results.forEach { com.abrah.nightmare.ui.Zoomed(com.abrah.nightmare.ui.DefaultZoom.TWO50) { NodeOf(it, w) } }
+            }
+        }
+    }
 
     /** The seed's line over a Run as wide as the bar. */
     @Test

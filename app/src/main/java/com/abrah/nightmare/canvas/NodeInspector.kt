@@ -447,10 +447,17 @@ fun NodeInspector(
     // ([com.abrah.nightmare.ui.PullDownSheet]) — or the Nodes view's page.
     // ⭐ One side padding for the pills and the fields: the card's, or the sheet's.
     val gutter = if (inline != null) com.abrah.nightmare.ui.PANEL_PAD else 20.dp
+        // ⭐ In the overview a node is a card, and this is the one opened from it ([NodeCard]).
+        var card by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+        val answered = remember { CropAnswered(zoom) }
+        val cropAsked = answered.open(state.cropRequest, zoom)
+        if (zoom.cards) LaunchedEffect(cropAsked) { cropAsked?.let { card = it.first } }
         // ⭐ One node's page — the pager's and the top-to-bottom list's, so the two cannot differ.
         val pageOf: @Composable (com.abrah.nightmare.Node, Boolean) -> Unit = { node, scrolls ->
         // ⭐ Half a phone keeps less air at its sides.
         val side = if (com.abrah.nightmare.ui.LocalHalfWidth.current) 8.dp else gutter
+        val opened = com.abrah.nightmare.ui.LocalNodeOpened.current
+        val at = if (opened) com.abrah.nightmare.ui.DefaultZoom.NORMAL else zoom
         @Suppress("NAME_SHADOWING") val nodeId = node.id
         @Suppress("NAME_SHADOWING") val type = types[node.type]
         // ⭐⭐ Upscale is the one before/after exception to "a renderer's own
@@ -490,7 +497,7 @@ fun NodeInspector(
             LocalControlUri provides controlUri,
             LocalPerson provides com.abrah.nightmare.OwnBody.shown(androidx.compose.ui.platform.LocalContext.current, state.workflow.graph, node),
         ) {
-        com.abrah.nightmare.ui.Zoomed(zoom) {
+        com.abrah.nightmare.ui.Zoomed(at) {
         NodeInspectorBody(
             nodeId, node, type, onSetParam, onSetParams, onEditMask, onDelete,
             runFrame = runFrame,
@@ -503,12 +510,13 @@ fun NodeInspector(
             // (the user, 2026-10-09).
             nodeActions = inline == null,
             // ⚠ The page's sides stay where the pills and the lines between nodes have them.
-            gutter = side / zoom.scale,
+            // ⚠ …but in two columns they shrink with everything else.
+            gutter = if (at.columns) side else side / at.scale,
             // ⚠ Read HERE, not in the body: the body
             // must stay a function of its arguments so the goldens can render
             // it, and this list is a cached disk scan.
-            focusField = state.focusField,
-            cropRequest = state.cropRequest,
+            focusField = state.focusField.takeIf { !at.cards },
+            cropRequest = cropAsked.takeIf { !at.cards },
             cropRequestTab = state.cropRequestTab,
             // ⚠⚠ THIS node's model, never the top bar's — they differ as soon as
             // a sampler's checkpoint is picked on the node. `remember`ed on the
@@ -834,6 +842,14 @@ fun NodeInspector(
             }
         }
         }
+    // ⭐ The card's node at Normal size, in the sheet a tap on a node of Advanced opens; closed, the overview stands as it was.
+    if (inline != null && zoom.cards) state.workflow.graph.byId[card]?.let { n ->
+        com.abrah.nightmare.ui.PullDownSheet(onDismiss = { answered.all(state.cropRequest); card = null }) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                androidx.compose.runtime.CompositionLocalProvider(com.abrah.nightmare.ui.LocalNodeOpened provides true) { pageOf(n, true) }
+            }
+        }
+    }
     // ⚠ While typing the left column takes the whole width. ⚠ Only that: the list built again elsewhere would lose the text box's focus,
     // and the keyboard would close at once.
     InspectorFrame(inline, onDismiss, beside = columns?.takeIf { !typingSideways }?.let { { ResultColumn(it.results, pageOf) } }) {
@@ -866,8 +882,13 @@ fun NodeInspector(
             // title heads it as the list scrolls.
             // ⭐ Lazy, so the list can be turned to a node — the output, after a Run.
             val list = androidx.compose.foundation.lazy.rememberLazyListState()
-            // ⭐ The last zoom step ([com.abrah.nightmare.ui.DefaultZoom.COLUMNS]): one row of two columns, the rest under it.
-            val upright = if (zoom == com.abrah.nightmare.ui.DefaultZoom.COLUMNS) uprightColumns(state.workflow, types) else null
+            // ⭐ The last zoom steps ([com.abrah.nightmare.ui.DefaultZoom.columns]): one row of two columns, the rest under it.
+            val upright = if (zoom.columns) uprightColumns(state.workflow, types) else null
+            val names = LocalContext.current
+            val cell: @Composable (com.abrah.nightmare.Node) -> Unit = { n ->
+                if (zoom.cards) NodeCard(localizedNodeName(n, types, names).primary, onOpen = { answered.all(state.cropRequest); onInspectNode(n.id); card = n.id }) { pageOf(n, false) }
+                else pageOf(n, false)
+            }
             // ⚠ Derived: the keyboard's way up is thirty heights, and only the first of them changes the page.
             val keys = WindowInsets.ime
             val phone = androidx.compose.ui.platform.LocalDensity.current
@@ -880,13 +901,13 @@ fun NodeInspector(
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().fadingEdges(list), state = list) {
                     if (upright != null) item(key = "columns") {
                         androidx.compose.runtime.CompositionLocalProvider(com.abrah.nightmare.ui.LocalHalfWidth provides true) {
-                            TwoColumns(typing, { upright.first.forEach { pageOf(it, false) } }, { upright.second.forEach { pageOf(it, false) } })
+                            TwoColumns(typing && !zoom.cards, { upright.first.forEach { cell(it) } }, { upright.second.forEach { cell(it) } })
                         }
                     }
                     (upright?.under ?: ordered).forEachIndexed { i, n ->
                         item(key = n.id) {
-                            if (i > 0 || upright != null) androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = gutter, vertical = 4.dp))
-                            pageOf(n, false)
+                            if (i > 0 || upright != null) androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = gutter, vertical = if (zoom.columns) 4.dp * zoom.scale else 4.dp))
+                            cell(n)
                         }
                     }
                 }
@@ -3471,7 +3492,8 @@ private fun proseLines(): Int = if (com.abrah.nightmare.ui.zoomHere().scale < 0.
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun BorderIcons(spot: CountSpot, close: Boolean, modifier: Modifier, icons: @Composable () -> Unit) {
-    if (com.abrah.nightmare.ui.LocalHalfWidth.current) androidx.compose.foundation.layout.FlowRow(
+    // ⚠ At 60 % the half is as wide to them as a small phone, and they are back on the border.
+    if (com.abrah.nightmare.ui.LocalHalfWidth.current && com.abrah.nightmare.ui.zoomHere().scale > 0.65f) androidx.compose.foundation.layout.FlowRow(
         modifier.onGloballyPositioned { spot.over = it.size.height },
         horizontalArrangement = Arrangement.spacedBy((-4).dp, Alignment.End),
     ) { icons() } else {

@@ -1,5 +1,7 @@
 package com.abrah.nightmare.canvas
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +14,11 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.Node
@@ -89,6 +96,36 @@ internal fun TwoColumns(stacked: Boolean, first: @Composable () -> Unit, second:
             a.place(0, 0)
             if (stacked) b.place(0, a.height) else b.placeRelative(limits.maxWidth - wide, 0)
         }
+    }
+}
+
+/** ⭐ A node too small to be worked on ([com.abrah.nightmare.ui.DefaultZoom.cards]): drawn as it is, and a tap anywhere on it opens it. A scroll passes through. */
+@Composable
+internal fun NodeCard(name: String, onOpen: () -> Unit, node: @Composable () -> Unit) {
+    val open = androidx.compose.ui.res.stringResource(com.abrah.nightmare.R.string.node_card_open)
+    Box(
+        Modifier.clearAndSetSemantics {
+            contentDescription = name
+            role = Role.Button
+            onClick(open) { onOpen(); true }
+        },
+    ) {
+        node()
+        // ⚠ Over the node and not round it: what lies under it gets no touch at all, so no slider moves.
+        Box(Modifier.matchParentSize().clickable(onClick = onOpen))
+    }
+}
+
+/**
+ * ⭐ Which crop request ([CanvasState.cropRequest]) is still to be answered. A request stays in the state after its window opened, and a
+ * page drawn anew (another zoom step, a node opened from its card) would open the window again.
+ */
+internal class CropAnswered(private var zoom: com.abrah.nightmare.ui.DefaultZoom) {
+    private var upTo = 0
+    fun all(request: Pair<String, Int>?) { upTo = maxOf(upTo, request?.second ?: 0) }
+    fun open(request: Pair<String, Int>?, at: com.abrah.nightmare.ui.DefaultZoom): Pair<String, Int>? {
+        if (at != zoom) { zoom = at; all(request) }
+        return request?.takeIf { it.second > upTo }
     }
 }
 

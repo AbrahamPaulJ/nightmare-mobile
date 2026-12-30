@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -211,20 +212,85 @@ class DefaultLayoutTest {
     @Test fun everySize384() = sizes("w384")
     @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun everySize411() = sizes("w411")
 
-    @Test fun columnsPhoto384() = step(DefaultZoom.COLUMNS, img2imgWorkflow(), "columns-w384-photo")
-    @Test fun columnsInpaint384() = step(DefaultZoom.COLUMNS, inpaintWorkflow(), "columns-w384-inpaint")
-    @Test fun columnsVideo384() = step(DefaultZoom.COLUMNS, imageToVideoWorkflow(), "columns-w384-video")
-    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun columnsPhoto411() = step(DefaultZoom.COLUMNS, img2imgWorkflow(), "columns-w411-photo")
-    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun columnsInpaint411() = step(DefaultZoom.COLUMNS, inpaintWorkflow(), "columns-w411-inpaint")
-    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun columnsVideo411() = step(DefaultZoom.COLUMNS, imageToVideoWorkflow(), "columns-w411-video")
+    /** Two columns at each of their sizes. */
+    private fun columns(flow: Workflow, name: String) {
+        zoom = DefaultZoom.TWO80
+        show(flow, picture = true)
+        for (z in DefaultZoom.entries.filter { it.columns }) {
+            rule.runOnIdle { zoom = z }
+            rule.waitForIdle()
+            shoot("columns-$name-${(z.scale * 100).toInt()}")
+        }
+    }
+
+    @Test fun columnsPhoto384() = columns(img2imgWorkflow(), "w384-photo")
+    @Test fun columnsInpaint384() = columns(inpaintWorkflow(), "w384-inpaint")
+    @Test fun columnsVideo384() = columns(imageToVideoWorkflow(), "w384-video")
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun columnsPhoto411() = columns(img2imgWorkflow(), "w411-photo")
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun columnsInpaint411() = columns(inpaintWorkflow(), "w411-inpaint")
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun columnsVideo411() = columns(imageToVideoWorkflow(), "w411-video")
+
+    /** ⭐ At the smallest size the whole flow is seen at once, its output too: the reason for the overview. */
+    @Test
+    fun theWholeFlowOnOneScreen() {
+        zoom = DefaultZoom.TWO50
+        show(defaultWorkflow(), picture = true)
+        val out = card("core.output").assertIsDisplayed()
+        val run = rule.onNodeWithText(text(R.string.run)).getBoundsInRoot()
+        val box = out.fetchSemanticsNode()
+        // ⚠ Its own size, not the part in view.
+        val bottom = box.positionInRoot.y + box.size.height
+        assertTrue("$bottom px over ${run.top}", bottom <= run.top.value * rule.density.density)
+    }
+
+    private fun card(type: String) = rule.onNodeWithContentDescription(
+        localizedNodeName(state.workflow.graph.nodes.last { it.type == type }, NODE_TYPES, rule.activity).primary,
+    )
+
+    /** ⭐ A tap anywhere on a card opens the node at Normal size over the overview; Back leaves the overview as it was. */
+    @Test
+    fun aCardOpensItsNode() {
+        zoom = DefaultZoom.TWO50
+        show(defaultWorkflow())
+        val field = { rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasText("a cat on grass", substring = true)) }
+        assertEquals("nothing on a card is worked on", 0, field().fetchSemanticsNodes().size)
+        card("core.prompt").performTouchInput { down(center); up() }
+        rule.waitForIdle()
+        assertEquals(1, field().fetchSemanticsNodes().size)
+        assertEquals("as wide as the sheet", true, field()[0].getBoundsInRoot().let { it.right - it.left }.value > 300f)
+        assertEquals(DefaultZoom.TWO50, zoom)
+    }
+
+    /** ⭐ A finger that scrolls over the tiny sliders moves none of them. */
+    @Test
+    fun aScrollMovesNoSlider() {
+        zoom = DefaultZoom.TWO70
+        show(inpaintWorkflow(), picture = true)
+        val was = state.workflow
+        val at = rule.onRoot()
+        for (x in listOf(0.1f, 0.3f, 0.6f, 0.9f)) at.performTouchInput { swipe(Offset(width * x, height * 0.7f), Offset(width * (x + 0.05f), height * 0.3f)) }
+        rule.waitForIdle()
+        assertEquals(was.graph, state.workflow.graph)
+    }
+
+    /** ⭐ A crop request answered once does not come back with another size or an opened card. */
+    @Test
+    fun aCropRequestIsAnsweredOnce() {
+        val a = CropAnswered(DefaultZoom.NORMAL)
+        assertEquals("s" to 1, a.open("s" to 1, DefaultZoom.NORMAL))
+        assertEquals("another size", null, a.open("s" to 1, DefaultZoom.TWO50))
+        assertEquals("s" to 2, a.open("s" to 2, DefaultZoom.TWO50))
+        a.all("s" to 2)
+        assertEquals(null, a.open("s" to 2, DefaultZoom.TWO50))
+    }
 
     /** ⚠ The least there is: 360dp, the longest words, and the largest font two columns take. */
     @Test @Config(qualifiers = "ru-w360dp-h760dp-xhdpi", fontScale = 1.3f)
-    fun columnsAtTheirLimit() = step(DefaultZoom.COLUMNS, defaultWorkflow(), "columns-w360-ru-font13")
+    fun columnsAtTheirLimit() = step(DefaultZoom.TWO80, defaultWorkflow(), "columns-w360-ru-font13")
 
     /** The whole of a long page: what stands under the fold too. */
     @Test @Config(qualifiers = "w384dp-h2000dp-xhdpi")
-    fun columnsWhole() = step(DefaultZoom.COLUMNS, inpaintWorkflow(), "columns-w384-inpaint-whole")
+    fun columnsWhole() = step(DefaultZoom.TWO80, inpaintWorkflow(), "columns-w384-inpaint-whole")
 
     @Test @Config(qualifiers = "w384dp-h832dp-xhdpi", fontScale = 2f)
     fun smallWithALargeFont() = step(DefaultZoom.P80, defaultWorkflow(), "zoom-small-big-font")
@@ -239,15 +305,15 @@ class DefaultLayoutTest {
             columnsFit(384, 832, 1f), columnsFit(360, 760, 1.3f), columnsFit(359, 760, 1f), columnsFit(384, 832, 1.5f), columnsFit(832, 384, 1f), columnsFit(600, 960, 1f),
         ))
         // ⭐ The step is remembered: held sideways the page is the smallest size, and two columns again upright.
-        assertEquals(DefaultZoom.P80, DefaultZoom.COLUMNS.among(zoomSteps(false)))
-        assertEquals(DefaultZoom.COLUMNS, DefaultZoom.COLUMNS.among(zoomSteps(true)))
+        assertEquals(DefaultZoom.P80, DefaultZoom.TWO60.among(zoomSteps(false)))
+        assertEquals(DefaultZoom.TWO60, DefaultZoom.TWO60.among(zoomSteps(true)))
         assertEquals(DefaultZoom.P92, DefaultZoom.P92.among(zoomSteps(false)))
     }
 
     /** ⭐ The steps before the output beside each other, the output under both and as wide as the page. */
     @Test @Config(qualifiers = "w384dp-h2000dp-xhdpi")
     fun theOutputHasTheWholeWidth() {
-        zoom = DefaultZoom.COLUMNS
+        zoom = DefaultZoom.TWO80
         show(defaultWorkflow(), picture = true)
         val prompt = rule.onNodeWithText("a cat on grass", substring = true).getBoundsInRoot()
         assertTrue("$prompt", prompt.right.value < 192f)
@@ -258,7 +324,7 @@ class DefaultLayoutTest {
     /** ⭐ While a person types the box has the page's width, and keeps its focus on the way there and back. */
     @Test
     fun theKeyboardStacksTheColumns() {
-        zoom = DefaultZoom.COLUMNS
+        zoom = DefaultZoom.TWO80
         show(defaultWorkflow())
         val field = { rule.onNodeWithText("a cat on grass", substring = true) }
         field().performClick()
@@ -298,10 +364,10 @@ class DefaultLayoutTest {
     fun aPinchAndTheButtonsAgree() {
         show(defaultWorkflow()); open()
         val seen = mutableListOf<DefaultZoom>()
-        repeat(7) { rule.onNodeWithContentDescription(text(R.string.zoom_smaller)).performClick(); rule.waitForIdle(); seen += zoom }
-        assertEquals(DefaultZoom.entries.drop(1) + DefaultZoom.COLUMNS, seen)
+        repeat(10) { rule.onNodeWithContentDescription(text(R.string.zoom_smaller)).performClick(); rule.waitForIdle(); seen += zoom }
+        assertEquals(DefaultZoom.entries.drop(1) + DefaultZoom.TWO50, seen)
         seen.clear()
-        repeat(7) { rule.onNodeWithContentDescription(text(R.string.zoom_larger)).performClick(); rule.waitForIdle(); seen += zoom }
+        repeat(10) { rule.onNodeWithContentDescription(text(R.string.zoom_larger)).performClick(); rule.waitForIdle(); seen += zoom }
         assertEquals(DefaultZoom.entries.reversed().drop(1) + DefaultZoom.NORMAL, seen)
         val fingers = { from: Float, to: Float ->
             rule.onNodeWithTag("zoom-mode").performTouchInput {
@@ -315,10 +381,16 @@ class DefaultLayoutTest {
         // ⭐ One step for each 7 in 100 the fingers close, in one go.
         fingers(200f, 184f); assertEquals(DefaultZoom.P96, zoom)
         fingers(200f, 159f); assertEquals(DefaultZoom.P84, zoom)
-        fingers(200f, 100f); assertEquals(DefaultZoom.COLUMNS, zoom)
-        fingers(150f, 168f); assertEquals("two columns hold on longer", DefaultZoom.COLUMNS, zoom)
-        fingers(150f, 180f); assertEquals(DefaultZoom.P80, zoom)
-        fingers(100f, 220f); assertEquals(DefaultZoom.NORMAL, zoom)
+        fingers(200f, 100f); assertEquals(DefaultZoom.TWO50, zoom)
+        fingers(150f, 165f); assertEquals(DefaultZoom.TWO50, zoom)
+        fingers(150f, 180f); assertEquals(DefaultZoom.TWO60, zoom)
+        // ⭐ Two columns need more of a pinch than a size, to come and to go.
+        val all = DefaultZoom.entries
+        assertEquals(null, pinchStep(DefaultZoom.P80, 0.87f, all))
+        assertEquals(DefaultZoom.TWO80, pinchStep(DefaultZoom.P80, 0.85f, all)?.first)
+        assertEquals(null, pinchStep(DefaultZoom.TWO80, 1.15f, all))
+        assertEquals(DefaultZoom.P80, pinchStep(DefaultZoom.TWO80, 1.18f, all)?.first)
+        fingers(100f, 240f); assertEquals(DefaultZoom.NORMAL, zoom)
     }
 
     @Test
@@ -333,7 +405,7 @@ class DefaultLayoutTest {
         rule.onNodeWithTag("zoom-mode").assertDoesNotExist()
     }
 
-    /** ⭐ No text under 11sp, the person's font size on top, and nothing small made larger. */
+    /** ⭐ In one column no text under 11sp, the person's font size on top, and nothing small made larger. */
     @Test
     fun theFloors() {
         for (font in listOf(1f, 1.3f)) for (z in DefaultZoom.entries) {
@@ -342,7 +414,7 @@ class DefaultLayoutTest {
             // ⚠ Against the phone's own size for it: Android enlarges big text less than small, so 20sp at 1.3 is not 26.
             fun Density.px(size: Float) = size.sp.toPx()
             for (size in listOf(20f, 16f, 13f, 12f, 11f, 9f, 0.5f)) {
-                assertEquals("$size at $z", phone.px(maxOf(size * z.scale, minOf(size, 11f))), page.px(size), 0.05f)
+                assertEquals("$size at $z", phone.px(if (z.columns) size * z.scale else maxOf(size * z.scale, minOf(size, 11f))), page.px(size), 0.05f)
             }
             assertEquals(z.scale * 100f, with(page) { 100.dp.toPx() } / 2f, 0.01f)
         }
