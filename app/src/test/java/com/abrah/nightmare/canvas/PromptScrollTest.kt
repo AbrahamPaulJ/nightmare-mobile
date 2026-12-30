@@ -11,6 +11,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -51,14 +53,16 @@ class PromptScrollTest {
     private var node by mutableStateOf(Node("prompt", "core.prompt", params = mapOf("prompt" to long, "negative" to "blurry")))
     private var tick by mutableIntStateOf(0)
     private var writes = 0
+    private lateinit var focusOwner: androidx.compose.ui.focus.FocusManager
 
     @androidx.compose.runtime.Composable
     private fun themed(material3: Boolean?, content: @androidx.compose.runtime.Composable () -> Unit) =
         if (material3 == null) content() else com.abrah.nightmare.ui.NightmareTheme(darkTheme = true, material3 = material3, content = content)
 
     /** [material3] null: no theme at all; else the app's own, with that switch off or on. */
-    private fun show(material3: Boolean? = null) {
+    private fun show(material3: Boolean? = null, focus: Boolean = true) {
         rule.setContent { themed(material3) {
+            focusOwner = androidx.compose.ui.platform.LocalFocusManager.current
             Box(Modifier.height(500.dp)) {
                 NodeInspectorBody(
                     nodeId = "prompt",
@@ -70,7 +74,7 @@ class PromptScrollTest {
                 )
             }
         } }
-        rule.onNode(field).performSemanticsAction(SemanticsActions.RequestFocus)
+        if (focus) rule.onNode(field).performSemanticsAction(SemanticsActions.RequestFocus)
         rule.waitForIdle()
     }
 
@@ -101,6 +105,41 @@ class PromptScrollTest {
 
     private val endHandle = SemanticsMatcher("the handle at the selection's end") { n ->
         n.config.any { it.key.name == "SelectionHandleInfo" && "SelectionEnd" in it.value.toString() }
+    }
+
+    /** ⭐ Two columns make a prompt longer than its box: it showed its last lines, for the caret stood at the end of a box nobody types in. */
+    @Test
+    fun aLongPromptShowsItsFirstLinesUntilItIsTypedIn() {
+        show(focus = false)
+        assertEquals("opened", 0f, inside(), 0f)
+        node = node.copy(params = node.params + ("prompt" to sentences(50)))
+        rule.waitForIdle()
+        assertEquals("written from outside", 0f, inside(), 0f)
+        rule.onNode(field).performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.waitForIdle()
+        assertEquals("focus without a finger: the end", sentences(50).length, chosen().start)
+        assertTrue("and it is in view", inside() > 0f)
+        rule.runOnIdle { focusOwner.clearFocus() }
+        rule.waitForIdle()
+        assertEquals("typed in no more", 0f, inside(), 0f)
+        assertEquals("a caret is no edit", 0, writes)
+    }
+
+    /** ⚠ …and a finger's caret is where it touched: before the first letter too, where the box is told nothing new. */
+    @Test
+    fun aTapPutsTheCaretWhereItTouched() {
+        show(focus = false)
+        rule.onNode(field).performTouchInput { click(Offset(50f, 80f)) }
+        rule.waitForIdle()
+        rule.onNode(field).assertIsFocused()
+        assertEquals("before the first letter", 0, chosen().start)
+        assertEquals(0f, inside(), 0f)
+        rule.runOnIdle { focusOwner.clearFocus() }
+        rule.waitForIdle()
+        rule.onNode(field).performTouchInput { click(Offset(400f, 200f)) }
+        rule.waitForIdle()
+        assertTrue("${chosen()}", chosen().start in 1..200)
+        assertEquals(0f, inside(), 0f)
     }
 
     @Test

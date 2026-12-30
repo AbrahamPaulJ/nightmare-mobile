@@ -37,9 +37,10 @@ import com.abrah.nightmare.RunOn
 
 /**
  * ⭐ One way to run a model: its catalogue id, its name, one line of what differs, and what is still to be downloaded (0 = ready).
- * [wait] stands in place of the Download button while it comes. [bar] is the name on the run bar, where room is short.
+ * [wait] stands in place of the Download button while it comes. [bar] is the name on the run bar, where room is short, and
+ * [short] the one for a narrow phone, where a seed's number needs that room.
  */
-data class StepMode(val id: String, val label: String, val detail: String, val fetch: Long = 0L, val wait: String? = null, val bar: String = label)
+data class StepMode(val id: String, val label: String, val detail: String, val fetch: Long = 0L, val wait: String? = null, val bar: String = label, val short: String = bar)
 
 /** ⭐ [MossModes.states] in words. */
 @Composable
@@ -54,6 +55,12 @@ internal fun stepModes(states: List<MossModes.State>): List<StepMode> = states.m
         s.id, stringResource(label), stringResource(detail), s.fetch,
         wait = s.fraction?.let { stringResource(R.string.mode_downloading, (it * 100).toInt()) } ?: if (s.queued) stringResource(R.string.download_queued) else null,
         bar = stringResource(if (s.kind == MossModes.Kind.FULL) R.string.mode_full_bar else label),
+        short = stringResource(when (s.kind) {
+            MossModes.Kind.FOUR -> R.string.mode_4_short
+            MossModes.Kind.SIX -> R.string.mode_8_short
+            MossModes.Kind.FULL -> R.string.mode_full_short
+            MossModes.Kind.FAST -> R.string.mode_fast_short
+        }),
     )
 }
 

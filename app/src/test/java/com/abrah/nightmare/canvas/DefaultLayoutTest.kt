@@ -402,6 +402,20 @@ class DefaultLayoutTest {
         field().assertIsFocused().assertIsDisplayed()
     }
 
+    /** ⭐ The icons on the prompt's border are one row of one size at every step a finger can hit them. */
+    @Test
+    fun thePromptsIconsStandInOneRow() {
+        show(defaultWorkflow())
+        for (z in DefaultZoom.entries.filter { !it.cards }) {
+            rule.runOnIdle { zoom = z }
+            rule.waitForIdle()
+            val expand = rule.onNodeWithContentDescription(text(R.string.prompt_expand)).fetchSemanticsNode()
+            val batch = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(text(R.string.inspector_sweep_this)))[0].fetchSemanticsNode()
+            assertEquals("$z", expand.size, batch.size)
+            assertEquals("$z", expand.positionInRoot.y, batch.positionInRoot.y, 0.5f)
+        }
+    }
+
     /** ⭐ The zoom's panel stands where the keyboard would be: opening it ends the typing. */
     @Test
     fun theModeEndsTheTyping() {

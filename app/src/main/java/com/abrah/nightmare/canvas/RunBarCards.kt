@@ -53,13 +53,13 @@ data class RunCards(
 )
 
 @Composable
-internal fun RunBarCards(cards: RunCards) {
+internal fun RunBarCards(cards: RunCards, text: String = runCardWords(cards).first, modifier: Modifier = Modifier) {
     var choosing by remember(cards.spec?.id) { mutableStateOf(false) }
     if (cards.spec != null) BarCard(
-        cards.modes.firstOrNull { it.id == cards.spec.id }?.let { modeLabel(it.bar, cards.route) } ?: cards.route,
+        text,
         onClickLabel = if (cards.modes.isEmpty()) stringResource(R.string.run_on_title, cards.spec.label) else cards.modesOf,
         onClick = { choosing = true },
-        enabled = cards.canChoose,
+        enabled = cards.canChoose, modifier = modifier,
     )
     // ⭐ The SAME popup as the model's ⋮ on the Models page.
     if (choosing && cards.spec != null && cards.modes.isNotEmpty()) com.abrah.nightmare.ui.ModeDialog(
@@ -69,6 +69,14 @@ internal fun RunBarCards(cards: RunCards) {
         cards.spec, onPick = { cards.onRunOn(cards.spec, it) }, onDecoder = { cards.onDecoder(cards.spec, it) }, onDismiss = { choosing = false },
     )
 }
+
+/** ⭐ What the card says, and its short form for where the seed needs the room ([SeedChipRow]); a model with one way to run has only the first. */
+@Composable
+internal fun runCardWords(cards: RunCards): Pair<String, String> =
+    cards.modes.firstOrNull { it.id == cards.spec?.id }?.let { modeLabel(it.bar, cards.route) to it.short } ?: (cards.route to cards.route)
+
+/** The card's sides, beside its words. */
+internal val RUN_CARD_AROUND = 16.dp
 
 /** ⭐ "4-step model · NPU INT8", the name alone on an upright phone, where both would not stand beside a locked seed and Run. */
 @Composable
@@ -80,17 +88,17 @@ private fun modeLabel(mode: String, route: String): String =
  * height. ⚠ Never borderless: on the bar's own colour it reads as plain text nobody would tap.
  */
 @Composable
-private fun BarCard(text: String, onClickLabel: String, onClick: () -> Unit, enabled: Boolean = true) {
+private fun BarCard(text: String, onClickLabel: String, onClick: () -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(Radius.badge)
     Row(
-        Modifier.alpha(if (enabled) 1f else 0.38f)
+        modifier.alpha(if (enabled) 1f else 0.38f)
             .heightIn(min = 32.dp)
             .clip(shape)
             .border(1.dp, MaterialTheme.studio.controlBorder, shape)
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = onClickLabel, onClick = onClick)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = RUN_CARD_AROUND / 2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, style = MeasureTextStyle, color = MaterialTheme.studio.accentText, maxLines = 1, softWrap = false)
+        Text(text, style = MeasureTextStyle, color = MaterialTheme.studio.accentText, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }

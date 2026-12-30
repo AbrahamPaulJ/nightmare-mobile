@@ -84,17 +84,19 @@ internal data class TopRowFit(val viewIcon: Boolean, val viewName: Boolean, val 
 
 /**
  * ⭐ What stays when the row is narrow, in the order things leave it: the view button's icon (its name stays), the space between the icons, the logo, then the
- * view button's name (its icon is back; a screen reader still says the name). [spare] is what the model would get with all of them.
+ * view button's name (its icon is back; a screen reader still says the name). [spare] is what the model would get with all of them, [whole] what its name takes on two lines:
+ * all but the view button's name goes before a letter of it does.
  * ⚠ Never the model: it is nowhere else on the page. ⚠ Never Save: a person looks for a button where it was.
  */
-internal fun topRowFit(spare: Dp, icons: Int = 2, /** What the name's longest word takes: "MOSS-Image" was "MOSS-I…" beside a logo. */ word: Dp = 0.dp): TopRowFit {
-    if (spare >= MODEL_ROOM) return TopRowFit(viewIcon = true, viewName = true, logo = true)
-    val bare = spare + VIEW_ICON
-    if (bare >= MODEL_ROOM) return TopRowFit(viewIcon = false, viewName = true, logo = true)
-    val tight = bare + (ICON_WIDTH - ICON_WIDTH_TIGHT) * icons
+internal fun topRowFit(spare: Dp, icons: Int = 2, /** What the name's longest word takes: "MOSS-Image" was "MOSS-I…" beside a logo. */ word: Dp = 0.dp, whole: Dp = 0.dp): TopRowFit {
     val need = maxOf(MODEL_ROOM, word)
+    val want = maxOf(need, whole)
+    if (spare >= want) return TopRowFit(viewIcon = true, viewName = true, logo = true)
+    val bare = spare + VIEW_ICON
+    if (bare >= want) return TopRowFit(viewIcon = false, viewName = true, logo = true)
+    val tight = bare + (ICON_WIDTH - ICON_WIDTH_TIGHT) * icons
     val named = tight + LOGO_ROOM >= need
-    return TopRowFit(viewIcon = !named, viewName = named, logo = tight >= need, iconWidth = ICON_WIDTH_TIGHT)
+    return TopRowFit(viewIcon = !named, viewName = named, logo = tight >= want, iconWidth = ICON_WIDTH_TIGHT)
 }
 
 /**
@@ -154,7 +156,10 @@ internal fun TopBar(
         val icons = if (onZoom != null) 3 else 2
         val small = MaterialTheme.typography.labelSmall.let { it.copy(fontSize = it.fontSize * NAME_SIZES.last()) }
         val word = with(LocalDensity.current) { measurer.measure(modelLabel.split(' ').maxBy { it.length }, small, maxLines = 1).size.width.toDp() } + NAME_PAD_START + NAME_PAD_END + 1.dp
-        val fit = topRowFit(spare = maxWidth - ROW - LOGO_ROOM - VIEW_ICON - button - ICON_WIDTH * icons, icons, word)
+        val label = MaterialTheme.typography.labelSmall
+        val density = LocalDensity.current
+        val whole = remember(modelLabel, label, density) { with(density) { twoLines(modelLabel) { measurer.measure(it, label, maxLines = 1).size.width }.toDp() } + NAME_PAD_START + NAME_PAD_END + 1.dp }
+        val fit = topRowFit(spare = maxWidth - ROW - LOGO_ROOM - VIEW_ICON - button - ICON_WIDTH * icons, icons, word, whole)
         Row(Modifier.fillMaxWidth().height(ROW), verticalAlignment = Alignment.CenterVertically) {
             menu()
             if (fit.logo) com.abrah.nightmare.ui.BrandLogo(LOGO, Modifier.padding(end = LOGO_ROOM - LOGO))
@@ -167,6 +172,10 @@ internal fun TopBar(
         }
     }
 }
+
+/** ⭐ The least width in which [text] stands on two lines. */
+internal fun twoLines(text: String, width: (String) -> Int): Int =
+    text.trim().split(' ').let { w -> (1..w.size).minOf { n -> maxOf(width(w.take(n).joinToString(" ")), width(w.drop(n).joinToString(" "))) } }
 
 @Composable
 private fun TopIcon(icon: ImageVector, hint: String, onClick: () -> Unit, width: Dp, tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant) =

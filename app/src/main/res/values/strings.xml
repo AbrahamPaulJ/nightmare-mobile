@@ -2157,6 +2157,11 @@
     <string name="mode_fast">4-step model, Fast</string>
     <string name="mode_fast_detail" formatted="false">About 10 % quicker than the 4-step model.</string>
     <string name="mode_full_bar">Full model</string>
+    <!-- The same on the run bar of a narrow phone, beside a long seed. -->
+    <string name="mode_4_short">4 steps</string>
+    <string name="mode_8_short">6-8 steps</string>
+    <string name="mode_full_short">50 steps</string>
+    <string name="mode_fast_short" translatable="false">Fast</string>
     <string name="steps_from_to">%1$s to %2$s</string>
     <string name="recommended_for">Recommended for %1$s: %2$s</string>
     <string name="recommended_4_step">Recommended for the 4-step model: %1$s</string>

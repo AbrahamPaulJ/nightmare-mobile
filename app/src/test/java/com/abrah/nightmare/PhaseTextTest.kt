@@ -90,12 +90,15 @@ class PhaseTextTest {
         assertEquals("no phase: as before", "8/8 · デコード中", decoding.stepLabel(speaking("ja")))
     }
 
-    /** ⚠ The panel, both frames and the notice ask with a context: the label with the decode's word alone leaves the phase English. */
+    /** ⚠ Both frames ask with a context: the label with the decode's word alone leaves the phase English. The bar's line is told the phase in the app's words. */
     @Test
     fun noScreenShowsARunsPhaseAsTheNodeWroteIt() {
         val calls = listOf("HarnessViewModel.kt", "canvas/RunFrame.kt", "canvas/RunLog.kt").flatMap { n -> File(main, n).readLines().filter { Regex("\\b(?:log|state)\\.stepLabel\\(") in it } }
-        assertEquals("$calls", 3, calls.size)
+        assertEquals("$calls", 2, calls.size)
         assertTrue("$calls", calls.all { "stepLabel(app)" in it || "LocalContext.current)" in it })
+        val told = File(main, "HarnessViewModel.kt").readLines().filter { Regex("\\bphase\\?\\.let\\b.*statusLine\\.said") in it }
+        assertEquals("$told", 1, told.size)
+        assertTrue("$told", "phaseText(app, it)" in told.single())
     }
 
     /** The video installer's label is translated before it comes here. */

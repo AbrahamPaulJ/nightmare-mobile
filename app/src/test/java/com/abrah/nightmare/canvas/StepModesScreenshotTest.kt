@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -57,6 +58,21 @@ class StepModesScreenshotTest {
         MossModes.State(MossModes.FULL, MossModes.Kind.FULL, if (eight > 0) ModelCatalog.MOSS_SFT_DIT.bytes else 0L, null, false),
         MossModes.State(MossModes.FAST, MossModes.Kind.FAST, fast, null, coming != null),
     ))
+
+    /** ⭐ A locked seed on four phones: the card says less, then the number is cut in its middle, never to a dot. */
+    @Composable
+    private fun narrow() = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val locked = SeedState("1312268168", nodeId = "a")
+        val card = RunCards(four, "NPU INT8", modes = modes(), modesOf = "MOSS-Image SFT")
+        for (w in listOf(320, 360, 384, 411)) Column(Modifier.width(w.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("$w")
+            for (id in listOf(four.id, sft.id, MossModes.FULL, MossModes.FAST)) TestBar(listOf(locked), card.copy(spec = ModelCatalog.byId(id)!!))
+            TestBar(listOf(locked), RunCards(ModelCatalog.byId("z_image_turbo"), "NPU INT8"))
+        }
+    }
+    private fun narrow(name: String) = drawGolden(filePath = goldenPath(this, name)) { NightmareTheme(darkTheme = true) { Surface { narrow() } } }
+    @Test @Config(qualifiers = "w411dp-h1700dp-xhdpi") fun seedAndCard() = narrow("modes-bar-seed")
+    @Test @Config(qualifiers = "ru-w411dp-h1700dp-xhdpi") fun seedAndCardInRussian() = narrow("modes-bar-seed-ru")
 
     private fun bar(name: String, dark: Boolean = true) = drawGolden(filePath = goldenPath(this, name)) {
         NightmareTheme(darkTheme = dark) { Surface {
