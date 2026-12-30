@@ -12610,6 +12610,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             else loaded.workflow.copy(graph = loaded.workflow.graph.withTodaysAnimeNegative())
             canvas = canvas.copy(workflow = back, selection = emptySet(), editing = null)
                 .withView(loaded.view)
+            // ⭐ Swap flow marks the open one by it, and Save names the flow after it.
+            openedRecipeId = draftRecipeId(draftKey)
             restoreHasLanded(saveAgain = false)
             sayNotes(loaded)
             // ⭐⭐ GitHub #114: the sidebar read "unsaved flow / Unsaved" for a flow the user HAD saved, after the app

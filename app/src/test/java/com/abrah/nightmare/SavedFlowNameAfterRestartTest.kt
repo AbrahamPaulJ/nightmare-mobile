@@ -99,6 +99,25 @@ class SavedFlowNameAfterRestartTest {
         }
     }
 
+    /** ⭐ A starter flow knows which one it is after the app was closed: Swap flow marks it, and Save suggests its name. */
+    @Test
+    fun aStarterFlowKnowsWhichOneItIsAfterAColdStart() {
+        val vm = HarnessViewModel(app)
+        try {
+            vm.openRecipe(RECIPES.first { it.id == "img2img" })
+            val id = vm.canvas.workflow.graph.nodes.first { it.type == "core.prompt" }.id
+            vm.editCanvas { s -> s.setParams(id, mapOf("prompt" to "a harbour at dusk")) }
+            assertEquals("img2img", vm.openedRecipeId)
+            vm.flushAutosave()
+        } finally { vm.viewModelScope.cancel() }
+        val again = HarnessViewModel(app)
+        try {
+            again.restoreWorkflow()
+            until("the canvas is back") { promptOf(again.canvas) == "a harbour at dusk" }
+            assertEquals("img2img", again.openedRecipeId)
+        } finally { again.viewModelScope.cancel() }
+    }
+
     @Test
     fun aSavedFlowOpenedBySendToKeepsItsNameAfterAColdStart() {
         val vm = HarnessViewModel(app)
