@@ -1150,10 +1150,11 @@ object WanVideoNode : NodeType {
                 if (refused && mine.any { NPU_MAP_FAILED.containsMatchIn(it) }) {
                     throw IllegalStateException(
                         "node \"${node.id}\": the NPU could not hold this clip's working memory " +
-                            "(${w}x$h, ${pass / fps} s). " + refusalAdvice(
+                            (if (sound) "(${w}x$h, ${H3Node.label(pass)} s). " + H3Node.refusalAdvice(w, h, pass, loras.size, ram, arch)
+                            else "(${w}x$h, ${pass / fps} s). " + refusalAdvice(
                                 w, h, pass / fps, loras.size, clipLoras.size, ram, arch, prof,
                                 com.abrah.nightmare.DeviceProbe.ownDitMapCap(spec.id), ownLengths,
-                            ) + " [${r.body}]"
+                            )) + " [${r.body}]"
                     )
                 }
                 goesOnAsItIs = r.code == -1 && com.abrah.nightmare.BackendProcess.endedByItself()

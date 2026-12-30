@@ -460,4 +460,16 @@ class H3NodeTest {
         }
         assertEquals("Wan's largest, as before", wan.matchShape(1080, 1920), wan.matchPicture(1080, 1920, now, WanVideoNode.TURBO))
     }
+
+    /** ⭐ A refused clip of 0.9 s was "0 s", and was told to choose fewer seconds than the fewest there are. */
+    @Test
+    fun aRefusedClipIsToldInItsOwnLengths() {
+        val ram = 11_800_000_000L
+        fun advice(w: Int, h: Int, seconds: Double, loras: Int = 0) = H3Node.refusalAdvice(w, h, H3Node.framesFor(seconds), loras, ram, 79)
+        assertEquals("0.9", H3Node.label(H3Node.framesFor(0.9)))
+        assertEquals("Choose a smaller size", advice(864, 1152, 0.9))
+        assertEquals("Remove a LoRA or choose a smaller size", advice(864, 1152, 0.9, loras = 1))
+        assertEquals("About 1.6 s fits at this size", advice(1152, 640, 5.2))
+        assertEquals("the sum said it fits", "Choose fewer seconds", advice(832, 480, 2.3))
+    }
 }
