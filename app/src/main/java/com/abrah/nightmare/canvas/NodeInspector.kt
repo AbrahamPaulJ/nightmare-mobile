@@ -515,7 +515,7 @@ fun NodeInspector(
             nodeActions = inline == null,
             // ⚠ The page's sides stay where the pills and the lines between nodes have them.
             // ⚠ …but in two columns they shrink with everything else.
-            gutter = if (at.columns) side else side / at.scale,
+            gutter = if (zoom.columns) side else side / zoom.scale,
             // ⚠ Read HERE, not in the body: the body
             // must stay a function of its arguments so the goldens can render
             // it, and this list is a cached disk scan.
