@@ -1798,7 +1798,7 @@
 <string name="mb_moss_speed">高速化</string>
 <string name="moss_speed_on">LoRA オン（%1$d ステップ）</string>
 <string name="moss_speed_picked">選択した高速化 LoRA を使用</string>
-<string name="moss_speed_cfg">CFG が 1 を超えるとオフ</string>
+<string name="moss_speed_cfg">CFG が 1 を超えると使用されません</string>
 <string name="mb_badge_8steps">8 ステップ</string>
 <string name="picture_cd_save_frame">このフレームをギャラリーに保存</string>
 <string name="clip_frame_saved">フレームをギャラリーに保存しました</string>

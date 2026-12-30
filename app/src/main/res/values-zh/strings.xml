@@ -1784,7 +1784,7 @@
     <string name="mb_moss_speed">加速</string>
     <string name="moss_speed_on">LoRA 已开启（%1$d 步）</string>
     <string name="moss_speed_picked">使用您选择的加速 LoRA</string>
-    <string name="moss_speed_cfg">CFG 高于 1 时关闭</string>
+    <string name="moss_speed_cfg">CFG 高于 1 时不使用</string>
     <string name="mb_badge_8steps">8 步</string>
     <string name="picture_cd_save_frame">将此帧保存到图库</string>
     <string name="clip_frame_saved">已将该帧保存到图库</string>
