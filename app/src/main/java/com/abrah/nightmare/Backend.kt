@@ -963,8 +963,8 @@ object Ops {
                         if (n > 0) android.util.Log.i("Backend", "${java.io.File(path).name}: $n kohya names renamed for ${dit.parentFile?.name}")
                     }
                 }
-                // ⭐ The running model's own LoRA first, on every render ([BackendProcess.launchedOwnLora]).
-                val sent = listOfNotNull(BackendProcess.launchedOwnLora()?.let { it to BackendProcess.ownLoraWeight() }) + loras
+                // ⭐ The running model's own LoRA first, where it goes along ([BackendProcess.lorasSent]).
+                val sent = BackendProcess.lorasSent(cfg, loras)
                 // ⭐ GitHub #104: on the HexAnima route `megarun` folds the DiT part of these ([HexAnima.writeLoras]).
                 if (BackendProcess.launchedHexAnima) HexAnima.writeLoras(sent.map { java.io.File(it.first) to it.second.toFloat() })
                 if (sent.isNotEmpty()) {

@@ -8080,6 +8080,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val on = spec.ownLora == null
         viewModelScope.launch {
             withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { CustomModels.setMossSpeed(dir, on) } }
+            // ⚠ With saved defaults ([CustomModels.Config]) not one setting of the flow changes, but the picture does: neither the kept one nor
+            // "nothing changed" ([SameRun]) may answer the next Run.
+            ops.dropNodeCache()
             refreshModels(offMain = false)
             val g = canvas.workflow.graph
             val types = typesFor(g)

@@ -736,8 +736,12 @@ internal fun ModelCardV2(
                     if (ModelFeatures.IP_ADAPTER in spec.featureSet) Badge(stringResource(R.string.ip_label))
                 }
                 if (spec.isCustom && !row.fromLocalDream) Badge(stringResource(R.string.mb_sub_imported))
-                // ⭐ An import running the built-in's 8-step LoRA ([com.abrah.nightmare.CustomModels.mossSpeedOn]).
-                if (spec.isCustom && spec.ownLora != null) Badge(stringResource(R.string.mb_badge_8steps), MaterialTheme.colorScheme.primary)
+                // ⭐ An import running a built-in's speed-up LoRA ([com.abrah.nightmare.CustomModels.mossSpeedOn]), and the steps that one is made for.
+                if (spec.isCustom && spec.ownLora != null) {
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    val steps = remember(spec) { com.abrah.nightmare.CustomModels.mossSpeedSteps(spec.dir(context)) }
+                    Badge(stringResource(if (steps == 4) R.string.mode_4_short else R.string.mb_badge_8steps), MaterialTheme.colorScheme.primary)
+                }
                 // ⭐ Converted by a community member, hosted on their page ([ModelCatalog.communityModels]).
                 if (spec.community) Badge(stringResource(R.string.mb_sub_community), MaterialTheme.colorScheme.tertiary)
                 // ⭐ MiniMax-H3-Image's licence asks for its name on the product, as H3's video card shows H3's.

@@ -36,6 +36,7 @@ class MossModesTest {
     }
     @After fun back() {
         ModelCatalog.root(ctx).deleteRecursively()
+        CustomModels.scan(ctx)
         for (id in listOf(MossModes.FOUR, MossModes.SIX, MossModes.FULL, MossModes.FAST)) DitRoute.set(ctx, id, RunOn.AUTO)
         DeviceProbe.measuredForTest(null)
     }
@@ -278,6 +279,130 @@ class MossModesTest {
         }
         install(four); install(base); install(six)
         assertEquals(listOf(4, 8, 8), listOf(MossModes.FOUR, "moss_image_base", MossModes.SIX).map { CustomModels.mossSpeedSteps(import(it)) })
+    }
+
+    // ---- the app's own speed-up beside others (GitHub #239) ----
+
+    private val eightStepRank1 = "moss_image_sft_8step_dmd_rank1_bf16.safetensors"
+
+    /** An imported SFT beside [donor], as the scan finds it. */
+    private fun import(donor: ModelSpec, name: String = "snofsMossV1_2_SFT"): ModelSpec {
+        install(donor)
+        val dir = File(ModelCatalog.root(ctx), name).apply { mkdirs() }
+        File(dir, CustomModels.DIT_GGUF).writeBytes(ByteArray(16))
+        File(dir, CustomModels.MOSS_MARK).writeText("")
+        File(dir, CustomModels.PARTS_FROM_FILE).writeText(donor.id)
+        CustomModels.scan(ctx)
+        return spec(name)
+    }
+
+    private fun names(s: ModelSpec, cfg: Double, vararg picked: Pair<String, Double>, folded: Boolean = false) =
+        MossSpeed.sent(s, s.dir(ctx), cfg, picked.toList(), folded).map { File(it.first).name }
+
+    /** ⭐ A speed-up picked by hand takes the place of the app's own, on an import and on a mode; a style LoRA goes beside it. */
+    @Test fun aPickedSpeedUpTakesThePlaceOfTheOwnOne() {
+        val mine = import(four)
+        for (s in listOf(mine, four)) {
+            assertEquals(s.id, listOf(eightStepRank1), names(s, 1.0, eightStepRank1 to 0.85))
+            assertEquals(s.id, listOf(ModelCatalog.MOSS_LORA, "hyperrealism.safetensors"), names(s, 1.0, "hyperrealism.safetensors" to 1.0))
+            assertEquals("nothing picked", listOf(ModelCatalog.MOSS_LORA), names(s, 1.0))
+            assertEquals("one at 0 does nothing", ModelCatalog.MOSS_LORA, names(s, 1.0, eightStepRank1 to 0.0).first())
+        }
+        CustomModels.setMossSpeed(mine.dir(ctx), false)
+        CustomModels.scan(ctx)
+        assertEquals("switched off", emptyList<String>(), names(spec(mine.id), 1.0))
+        // ⚠ The 8 Gen 1's pack has the own one inside: it went along whatever is picked.
+        install(six)
+        assertEquals(listOf(ModelCatalog.MOSS_SFT_LORA, eightStepRank1), names(six, 1.0, eightStepRank1 to 1.0, folded = true))
+    }
+
+    /** ⭐ Above CFG 1 an import runs without it; a mode keeps its own rule. */
+    @Test fun aboveCfgOneAnImportRunsWithoutIt() {
+        val mine = import(four)
+        assertEquals(emptyList<String>(), names(mine, 3.0))
+        assertEquals(listOf("style.safetensors"), names(mine, 1.5, "style.safetensors" to 1.0))
+        assertEquals("the control", listOf(ModelCatalog.MOSS_LORA), names(mine, 1.0))
+        // …and the note about its steps goes with it.
+        val eight = import(six, "otherMoss")
+        fun note(cfg: String) = SdSampler.MOSS.fewMossSteps(mapOf("model" to eight.id, "steps" to "4", "cfg" to cfg))
+        assertEquals("the control", 8, note("1.0"))
+        assertNull(note("3.0"))
+        assertEquals(listOf(ModelCatalog.MOSS_LORA), names(four, 3.0))
+    }
+
+    @Test fun whatIsASpeedUpByItsName() {
+        for (n in listOf(
+            eightStepRank1, "moss_image_sft_4step_v2.0.safetensors", "moss_sft_4step_chk00015000_rank1.safetensors", "lora_3step.safetensors",
+            "moss-sft-turbo-v1.safetensors", "MossTurboV2.safetensors", "MOSS-SFT-Distill-4step-LoRA.safetensors", "lora_dmd2.safetensors", "dmd8.safetensors",
+            "lora_latest.safetensors",
+            "MOSS-4StepLoRA.safetensors", "moss_8stepsV2.safetensors", "moss-distil.safetensors", "MossDistilled.safetensors",
+            "moss-lightning.safetensors", "lcm-moss.safetensors", "Moss 8 Steps.safetensors",
+        )) assertTrue(n, MossSpeed.isSpeedUp(n))
+        for (n in listOf(
+            "style_v2_step_1200.safetensors", "style_v2-step-600.safetensors", "mystyle_epoch_4-step_1200.safetensors",
+            "lora_latest_style.safetensors", "my_lora_latest.safetensors",
+            "hyperrealism.safetensors", "fast_food.safetensors", "turbocharged_cars.safetensors", "style_v4_steps1200.safetensors",
+            "style-000010-steps.safetensors", "style_1200steps.safetensors", "8stepped_hair.safetensors", "detail.safetensors",
+        )) assertFalse(n, MossSpeed.isSpeedUp(n))
+    }
+
+    /** ⭐ The log names the own one with ITS steps, and only where it went along. */
+    @Test fun theLogNamesTheOwnOneWhenItWentAlong() {
+        val mine = import(four)
+        fun told(s: ModelSpec, cfg: Double, vararg p: Pair<String, Double>) = MossSpeed.told(s, s.dir(ctx), cfg, p.toList(), false)
+        assertEquals("the app's speed-up LoRA, 4 steps", told(mine, 1.0))
+        assertEquals("the app's speed-up LoRA, 4 steps", told(mine, 1.0, "style.safetensors" to 1.0))
+        assertNull(told(mine, 1.0, eightStepRank1 to 0.85))
+        assertNull(told(mine, 3.0))
+        install(six); install(fast)
+        assertEquals("the app's speed-up LoRA, 8 steps", told(six, 1.0))
+        assertNull("merged into its file, no LoRA", told(fast, 1.0))
+    }
+
+    /** ⭐ …and the request itself, as the engine gets it. */
+    @Test fun theRequestCarriesOneSpeedUp() {
+        org.junit.Assume.assumeTrue("the app talks to its own launch over a socket here", BackendProcess.socketName == null)
+        val server = runCatching { java.net.ServerSocket(Backend.PORT, 8, java.net.InetAddress.getLoopbackAddress()) }.getOrNull()
+        org.junit.Assume.assumeTrue("something already listens on the backend's port", server != null)
+        val bodies = java.util.concurrent.LinkedBlockingQueue<String>()
+        val t = Thread {
+            while (!server!!.isClosed) runCatching {
+                server.accept().use { c ->
+                    val read = c.getInputStream()
+                    val head = StringBuilder()
+                    while (!head.endsWith("\r\n\r\n")) head.append(read.read().also { if (it < 0) throw java.io.EOFException() }.toChar())
+                    val length = Regex("(?i)content-length: *(\\d+)").find(head)?.groupValues?.get(1)?.toInt() ?: 0
+                    val body = ByteArray(length)
+                    java.io.DataInputStream(read).readFully(body)
+                    if ("/generate" in head.lines().first()) bodies += String(body)
+                    c.getOutputStream().apply {
+                        write("HTTP/1.1 400 Bad Request\r\nContent-Length: 2\r\nConnection: close\r\n\r\nno".toByteArray())
+                        flush()
+                    }
+                }
+            }
+        }.apply { isDaemon = true; start() }
+        val mine = import(four)
+        val launched = BackendProcess::class.java.getDeclaredField("launchedKey").apply { isAccessible = true }
+        val before = launched.get(BackendProcess)
+        fun asked(cfg: Double, vararg picked: Pair<String, Double>): List<String> {
+            bodies.clear()
+            kotlinx.coroutines.runBlocking { Ops.generate("a fox", "", 8, cfg, 1, 512, 512, loras = picked.toList()) }
+            val sent = org.json.JSONObject(bodies.poll(10, java.util.concurrent.TimeUnit.SECONDS)!!).optJSONArray("loras")
+            return (0 until (sent?.length() ?: 0)).map { File(sent!!.getJSONObject(it).getString("path")).name }
+        }
+        try {
+            BackendProcess.launchedForTest(ctx, mine.id, null)
+            launched.set(BackendProcess, SdSampler.MOSS.contextKey(Node("s", SdSampler.MOSS.name, params = mapOf("model" to mine.id, "width" to "512", "height" to "512"))))
+            assertEquals("the control", listOf(ModelCatalog.MOSS_LORA), asked(1.0))
+            assertEquals(listOf(eightStepRank1), asked(1.0, "/x/$eightStepRank1" to 0.85))
+            assertEquals(emptyList<String>(), asked(3.0))
+        } finally {
+            launched.set(BackendProcess, before)
+            BackendProcess.launchedForTest(null, null, null)
+            server!!.close()
+            t.join(5_000)
+        }
     }
 
     // ---- delete ----

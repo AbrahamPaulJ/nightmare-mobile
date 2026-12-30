@@ -47,6 +47,30 @@ class ModelCardStateTest {
         assertEquals(1, count(R.string.mb_status_not_installed))
     }
 
+    /** ⭐ GitHub #239: beside the 4-step model an import's speed-up is the 4-step one, and its card said "8 steps". */
+    @Test
+    fun anImportsBadgeSaysTheStepsOfItsSpeedUp() {
+        val root = ModelCatalog.root(app)
+        val donor = ModelCatalog.byId(com.abrah.nightmare.MossModes.FOUR)!!
+        val lora = donor.files.first { it.name == ModelCatalog.MOSS_LORA }
+        val dir = java.io.File(root, "mossimport").apply { mkdirs() }
+        try {
+            java.io.File(dir, com.abrah.nightmare.CustomModels.DIT_GGUF).writeBytes(ByteArray(16))
+            java.io.File(dir, com.abrah.nightmare.CustomModels.MOSS_MARK).writeText("")
+            java.io.File(dir, com.abrah.nightmare.CustomModels.PARTS_FROM_FILE).writeText(donor.id)
+            com.abrah.nightmare.sparseFile(java.io.File(root, "${donor.id}/${lora.name}"), lora.bytes)
+            val mine = com.abrah.nightmare.CustomModels.scan(app).single { it.id == "mossimport" }
+            rule.setContent {
+                NightmareTheme { ModelCardV2(ModelRow(mine, null, installed = true, selected = false), busy = false, onInstall = {}, onCancel = {}, onDelete = {}, onUse = {}) }
+            }
+            assertEquals(1, count(R.string.mode_4_short))
+            assertEquals(0, count(R.string.mb_badge_8steps))
+        } finally {
+            root.deleteRecursively()
+            com.abrah.nightmare.CustomModels.scan(app)
+        }
+    }
+
     @Test
     fun aModelWithAFileMissingStillIs() {
         // ⚠ The control: the same card with nothing on its way.
