@@ -42,6 +42,8 @@ internal class PageWindows {
     @Suppress("UNCHECKED_CAST")
     fun <T : Any> state(node: String, what: String, make: () -> T): T = states.getOrPut(node to what, make) as T
 
+    fun take(node: String, what: String) { all.removeAll { it.node == node && it.what == what } }
+
     fun forget(node: String) {
         all.removeAll { it.node == node }
         states.keys.removeAll { it.first == node }
@@ -78,6 +80,13 @@ internal fun OnPage(
 ) {
     val page = LocalPageWindows.current
     if (page == null || node == null) content(null) else SideEffect { page.put(node, what, pictured, content) }
+}
+
+/** ⚠ The knob is there and its window has nothing to show (the picture went): said here, or the page keeps the last one, and stays on its node. */
+@Composable
+internal fun OffPage(node: String, what: String) {
+    val page = LocalPageWindows.current
+    if (page != null) SideEffect { page.take(node, what) }
 }
 
 @Composable

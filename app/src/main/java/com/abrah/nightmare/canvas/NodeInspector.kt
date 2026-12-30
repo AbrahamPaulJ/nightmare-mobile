@@ -2325,6 +2325,7 @@ internal fun NodeInspectorBody(
                     pair = pair,
                 )
             } else {
+                OffPage(nodeId, "pictures")
                 cropPanel()
                 maskPanel()
                 // ⚠ The inline fallback — a node whose sheet draws no popup at all.

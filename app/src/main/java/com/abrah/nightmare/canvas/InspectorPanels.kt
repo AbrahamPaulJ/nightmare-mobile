@@ -369,7 +369,7 @@ internal fun InpaintEditors(
         control?.let { add(it.copy(aspect = keptAspect)) }
         ip?.let { add(it) }
     }
-    if (tiles.isEmpty()) return
+    if (tiles.isEmpty()) return OffPage(node.id, "pictures")
     val tabs = tiles.filter { it.onTap == null }
     val labels = tabs.map { it.label }
     // ⭐⭐ A tile with a picture is as tall as its picture; one still EMPTY is a line of one control's height (the user, 2026-12-28:
@@ -446,7 +446,7 @@ internal fun InpaintEditors(
     } }
     // ⚠ Clamped: the tile list shrinks the moment a wire is pulled, and an
     // index kept across that would open a tab that is no longer there.
-    if (tabs.isEmpty()) return
+    if (tabs.isEmpty()) return OffPage(node.id, "pictures")
     // ⚠ Read here: the window is drawn by the page, where these are not set.
     val controlUri = LocalControlUri.current
     val person = LocalPerson.current
@@ -1355,7 +1355,7 @@ internal fun DrawControls(
     var open by rememberOnPage(nodeId, "draw open") { mutableStateOf(false) }
     LaunchedEffect(uri, afterBlank) { if (afterBlank && uri.isNotBlank()) { onBlankHandled(); open = true } }
     LaunchedEffect(openRequest) { if (openRequest > 0 && uri.isNotBlank()) open = true }
-    if (uri.isBlank() && drawing.isBlank()) return
+    if (uri.isBlank() && drawing.isBlank()) return OffPage(nodeId, "draw")
     if (buttons) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (uri.isNotBlank()) {
             com.abrah.nightmare.ui.LabeledAction(com.abrah.nightmare.ui.EaselIcon, stringResource(R.string.draw_on_picture), { open = true })

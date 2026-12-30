@@ -208,6 +208,16 @@ class PictureWindowsTest {
         }
     }
 
+    /** ⚠ The page keeps a window, not one whose picture is gone: it would hold the page on that step too. */
+    @Test
+    fun aPictureThatGoesTakesItsWindow() {
+        inpaint(DefaultZoom.TWO60)
+        open(tile(R.string.inspector_mask))
+        rule.runOnIdle { state = state.copy(previews = emptyMap(), rendered = emptyMap()) }
+        rule.waitForIdle()
+        assertEquals(0, dialogs())
+    }
+
     private fun drawing(from: SemanticsMatcher) {
         inpaint(DefaultZoom.TWO60)
         open(from)

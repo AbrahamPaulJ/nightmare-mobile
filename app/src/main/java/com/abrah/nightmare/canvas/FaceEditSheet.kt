@@ -76,7 +76,7 @@ internal fun FaceEditControls(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        return
+        return OffPage(nodeId, "face")
     }
     if (!hasResult) {
         Image(
