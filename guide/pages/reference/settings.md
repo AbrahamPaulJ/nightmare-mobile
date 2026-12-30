@@ -37,6 +37,9 @@ buttons, livelier progress bars, the phone's own typeface and, on Android 12 and
 (on for new installs). It changes the Default view only; the Advanced view's node sheet always
 swipes side to side.
 **Adjust the Default view zoom** opens your flow to make the Default view smaller or larger. [How it works](../start/canvas.md#zoom-in-the-default-view)
+
+**Adjust the Advanced view text size** opens your flow to make the text on its cards smaller or larger. A prompt card grows with
+its text, and a card it would cover is shown further down; it goes back up when the text is smaller again.
 **Hide chat view** takes Chat off the view button, leaving Default and Advanced.
 **Keep the edits of each flow** (on): opening another model or flow keeps the changes you made to the one you
 leave, and they come back when you open it again. Off: each opens fresh. A saved flow always opens as you saved it.

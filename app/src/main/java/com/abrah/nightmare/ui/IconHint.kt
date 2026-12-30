@@ -1,5 +1,6 @@
 package com.abrah.nightmare.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.IconButton
@@ -144,6 +146,13 @@ fun HintIconButton(
         else IconButton(onClick, m, enabled, colors, shape = shape) { content(); IconHintBubble(h) }
     }
 }
+
+/** ⭐ An icon button with the edge of the list button it stands beside ([browserTop]): the (i) of a family, Mr.J's refresh. */
+@Composable
+internal fun HintOutlinedIconButton(onClick: () -> Unit, hint: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) = HintIconButton(
+    onClick, hint, modifier.border(1.dp, MaterialTheme.studio.controlBorder, RoundedCornerShape(Radius.card)),
+    colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.studio.accentText), content = content,
+)
 
 @Composable
 fun HintFilledIconButton(

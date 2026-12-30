@@ -49,6 +49,9 @@
     <string name="flows_import_flow">导入</string>
     <string name="flows_recommended">推荐</string>
     <string name="flows_saved">已保存</string>
+    <string name="flows_search_hint">搜索流程</string>
+    <string name="flows_all">全部流程</string>
+    <string name="flows_no_match">没有匹配的流程。</string>
     <string name="save">保存</string>
     <string name="cancel">取消</string>
     <string name="save_workflow">保存此流程</string>
@@ -180,7 +183,6 @@
     <string name="video_delete_body">将释放 %1$d MB。要找回它们需要下载 %2$d MB。在重新安装之前，所有视频流程都无法运行。</string>
     <string name="video_delete_title">删除视频模型？</string>
     <string name="video_models">Neodragon</string>
-    <string name="video_models_note">一次下载 %1$s GB。支持断点续传。</string>
     <string name="mask_layer_image">图层 1 · 图像</string>
     <string name="mask_layer_objects">图层 %1$d</string>
     <string name="objects_max_layers">最多 %1$d 个图层</string>
@@ -384,7 +386,6 @@
     <string name="mb_kind_edit">编辑</string>
     <string name="mb_kind_inpaint">局部重绘</string>
     <string name="mb_kind_faces">人脸</string>
-    <string name="mb_search_hint">搜索模型，例如 \"anime\"、\"inpaint\"、\"flux\"</string>
     <string name="mb_family">系列：%1$s</string>
     <string name="mb_all_families">全部系列</string>
     <string name="mb_section_downloading">正在下载</string>
@@ -395,11 +396,11 @@
     <string name="mb_status_not_installed">未安装</string>
     <string name="mb_status_in_use">使用中</string>
     <string name="mb_status_incomplete">不完整</string>
-    <string name="mb_models_count">%1$d 个模型</string>
-    <string name="mb_sub_base">基础</string>
     <string name="mb_sub_imported">已导入</string>
     <string name="mb_sub_community">社区</string>
     <string name="mb_no_match">没有匹配的模型。</string>
+    <string name="mb_search_models">搜索模型</string>
+    <string name="mb_search_tools">搜索工具</string>
     <string name="mb_group_classic">经典扩散</string>
     <string name="mb_group_dit">新一代 DiT</string>
     <string name="mb_back">返回</string>
@@ -832,6 +833,7 @@
     <string name="models_family_animadit">约 3.2 GB。下载 Anima 官方 4.2 GB 文件并在手机上转换，安装时需要约 7.5 GB 可用空间。8 Elite 上 1024² 每张图片约半分钟，支持 512 起的任意尺寸。需要 8 Gen 1 或更新芯片（8 Gen 1 上 512x768 约 1 分钟）。不是编辑模型。请使用 Wi-Fi。</string>
     <string name="models_family_moss">约 10 GB。8 Gen 2 或更新芯片（8 Gen 3 以下较慢，属实验性）。细致、细节丰富的图像模型。MOSS-Image SFT 的 4 步模型在 8 Elite 上生成 1024x1024 约 30 秒；6 到 8 步模型只需再下载少量文件。在运行按钮旁选择。文生图、图生图和局部重绘。在 8 Gen 1 / 8+ Gen 1 上，MOSS-Image SFT 通过 HexAnima 的内核在 NPU 上运行：首次运行会为其生成 12 GB 的模型副本(几分钟，仅一次；共约 22 GB)，并以流式读取，因此 8 GB 手机也能运行。请使用 Wi-Fi。</string>
     <string name="models_family_ideogram">约 11.6 GB。12 GB 及以上内存的手机，8 Elite 或更新芯片。最擅长在图中写出清晰可读的文字：招牌、海报、标签。每次都会应用 8 步加速。8 Elite 上 768x768 约 4 分钟。仅文生图。仅限非商业用途（Ideogram 许可）。请使用 Wi-Fi。</string>
+    <string name="models_family_ideogram46">约 11 GB，已装 Ideogram 4 时为 5.9 GB。8 Gen 2 或更新芯片（8 Gen 3 以下属实验性），12 GB 内存。擅长在图中写出清晰可读的文字，也能编辑：连入一张图片并写下要修改的内容。每次都会应用 3 步加速。8 Elite 上 768x768 约 25 秒。仅限非商业用途（Ideogram 许可）。请使用 Wi-Fi。</string>
     <string name="models_family_wan">Wan 2.2 Turbo 为 6.7 GB，Fun Control 为 7.4 GB，Wan 2.2 14B 为 21 GB。它们共用一个 3.7 GB 的文本编码器，只下载一次。请使用 Wi-Fi。</string>
     <string name="models_family_flux3">约 6.2 GB。8 Gen 3 或更新芯片。Black Forest Labs 最新的图像模型：细节清晰，紧跟提示词，16 步。8 Elite 上 512x512 约 45 秒，1024x1024 约 2 分钟。文生图和图像编辑。采用 FLUX Kommunity License 许可。请使用 Wi-Fi。</string>
     <string name="models_family_flux1">约 10.8 GB。12 GB 及以上手机，8 Elite 或更新芯片。Black Forest Labs 的 FLUX.1 dev：512x512 约 4 分钟，1024x1024 约 6 分钟，20 步。文生图、图生图和局部重绘。FLUX.1 Krea dev 是 BFL 面向自然照片效果的模型，在 dev 之外再需 6.8 GB。FLUX.1 Fill dev 是 BFL 的局部重绘模型，在 dev 之外再需 6.8 GB：它能看到要填补的空洞，新内容与周围更协调（仅局部重绘）。仅限非商业用途。</string>
@@ -1065,7 +1067,7 @@
     <string name="flow_swap_i2i_name">图生图：LoRA、ControlNet、IP-Adapter</string>
     <string name="flow_swap_i2i_about">用 Swap 模型重新演绎照片，并支持相同的三项功能。除非提供其他图片，否则 ControlNet 会读取照片本身。</string>
     <string name="flow_flux_edit_name">图像编辑</string>
-    <string name="flow_flux_edit_about">用文字说明照片要改哪里：“改成冬天”“去掉那辆车”。需要骁龙 8 Gen 3 或更新芯片；8 Gen 2 上仅限 Fibo 2.0 Edit。</string>
+    <string name="flow_flux_edit_about">用文字说明照片要改哪里：“改成冬天”“去掉那辆车”。需要骁龙 8 Gen 3 或更新芯片；8 Gen 2 上仅限 Fibo 2.0 Edit 和 Ideogram 4.6；8s Gen 3 和 8s Gen 4 上仅限 Ideogram 4.6。</string>
     <string name="flow_remove_bg_name">移除背景</string>
     <string name="flow_remove_bg_about">把照片的背景变为透明，保存为 PNG。头发和柔和的边缘依然柔和。任何手机都能用，8 Elite 上只需几秒。</string>
     <string name="flow_snapref_name">一张图定角色</string>
@@ -1437,6 +1439,8 @@
     <string name="agent_models_none">没有匹配的模型，将直接使用你输入的名称</string>
     <string name="view_nodes">默认</string>
     <string name="zoom_adjust">调整默认视图的缩放</string>
+    <string name="text_size_adjust">调整高级视图的文字大小</string>
+    <string name="text_size_title">文字大小</string>
     <string name="zoom_pinch">双指捏合可显示更多</string>
     <string name="zoom_advice">在仍能轻松阅读的前提下尽量缩小，一次可以看到更多流程内容。</string>
     <string name="zoom_normal">标准</string>
@@ -1781,8 +1785,8 @@
     <string name="search_clear">清除搜索</string>
     <string name="mb_moss_speed">加速</string>
     <string name="moss_speed_on">LoRA 已开启（%1$d 步）</string>
-    <string name="moss_speed_picked">关闭：您已选择加速 LoRA</string>
-    <string name="moss_speed_cfg">CFG 高于 1 时关闭</string>
+    <string name="moss_speed_picked">使用您选择的加速 LoRA</string>
+    <string name="moss_speed_cfg">CFG 高于 1 时不使用</string>
     <string name="mb_badge_8steps">8 步</string>
     <string name="picture_cd_save_frame">将此帧保存到图库</string>
     <string name="clip_frame_saved">已将该帧保存到图库</string>
@@ -2051,7 +2055,6 @@
     <string name="music_xl_about">更大的 ACE-Step 1.5（XL turbo，MIT）用于音乐：歌曲更饱满、细节更多，生成更慢。这是附加组件：使用上方 ACE-Step 1.5 的文本编码器、声音解码器和规划器。在“音乐”节点的“模型”中选择。</string>
     <string name="jump_to_result">回到结果</string>
     <string name="mb_kind_mrj">Mr.J</string>
-    <string name="mrj_note">Mr.J 的模型，列表直接读取自他的 Hugging Face。</string>
     <string name="mrj_loading">正在加载 Mr.J 的列表…</string>
     <string name="mrj_failed">无法加载列表：%1$s</string>
     <string name="mrj_stale">无法刷新列表，当前显示的是上次加载的列表。</string>
@@ -2059,11 +2062,8 @@
     <string name="mrj_detail">%1$s · 来自 Mr.J</string>
     <string name="mrj_kind_upscaler">放大模型</string>
     <string name="mrj_search_hint">搜索 Mr.J 的模型</string>
-    <string name="mrj_sort_kind">类型</string>
     <string name="mrj_sort_smallest">最小优先</string>
-    <string name="mrj_installed">已安装</string>
-    <string name="mrj_not_installed">未安装</string>
-    <string name="mrj_fits">适合本机</string>
+    <string name="mrj_sort_newest">最新优先</string>
     <string name="mrj_unsure">可能无法在本机运行：是否支持取决于设备。安装风险自负。</string>
     <string name="mrj_no_fit">没有为本机芯片构建。</string>
     <string name="music_yue_about">YuE2 3B（M-A-P，权重 CC BY-NC 4.0）用于音乐：拥有自己嗓音和风格的另一个模型，通过 yue2.cpp 运行。先写乐谱（“规划器”开关），再生成声音。在“音乐”节点的“模型”中选择。</string>
@@ -2150,7 +2150,6 @@
     <string name="mb_section_tools">已安装的工具 (%1$d) · %2$s</string>
     <string name="mb_sort_in_use">使用中优先</string>
     <string name="mb_sort_largest">最大优先</string>
-    <string name="mb_family_free">安装期间需要约 %1$s GB 可用空间。</string>
     <string name="music_flash_terms">下载即表示接受它的许可证和可接受使用政策。</string>
     <string name="h3_terms">不得在欧盟、英国、韩国或美国使用。</string>
     <string name="parser_about">按名称选中照片中的衣服、脸、头发、鞋子或包，并自动应用到每张新照片。请在蒙版编辑器中打开“启用自动蒙版”。</string>

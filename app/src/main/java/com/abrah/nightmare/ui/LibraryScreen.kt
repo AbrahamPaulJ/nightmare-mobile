@@ -407,6 +407,8 @@ fun SwipeTabs(
     edge: androidx.compose.ui.unit.Dp = 4.dp,
     /** ⭐ What stands on the pills' own line, before and after them: a phone held sideways has no line to spare for a title. */
     head: SheetHead? = null,
+    /** ⭐ The pills of Models ([Pill]), for a list that has its search and its choices under them ([browserTop]): Flows. */
+    browser: Boolean = false,
     /** ⚠ False hides the pills and keeps the page as it is, its focus included. */
     pills: Boolean = true,
     page: @Composable (Int) -> Unit,
@@ -465,7 +467,8 @@ fun SwipeTabs(
                     )
                 }
                 // ⭐ A selectable tab, so TalkBack hears which is open, not only the colour (review accessibility-and-small-screens-3).
-                Surface(
+                if (browser) Pill(label, on, Modifier.semantics { role = Role.Tab }) { scope.launch { state.animateScrollToPage(i) } }
+                else Surface(
                     selected = on,
                     onClick = { scope.launch { state.animateScrollToPage(i) } },
                     modifier = Modifier.semantics { role = Role.Tab },

@@ -82,6 +82,9 @@ fun WorkflowsScreen(
     // unanswered dialog is not something to persist.
     var renaming by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<String?>(null) }
+    // ⭐ The search is one for both lists; [section] is what the Category list is set to, null for all.
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
 
     // ⚠ No header and no `statusBarsPadding`: [LibraryScreen] owns both, since
     // this is a TAB now rather than a whole screen. A second inset would
@@ -102,19 +105,29 @@ fun WorkflowsScreen(
             ),
             modifier = Modifier.padding(top = if (LocalSheetHead.current != null) 0.dp else 8.dp),
             head = LocalSheetHead.current,
+            edge = 0.dp,
+            browser = true,
         ) { page ->
-            val words = longestWord(recipes.map { r -> r.labelRes?.let { stringResource(it) } ?: r.label })
+            val names = recipes.associateWith { r -> r.labelRes?.let { stringResource(it) } ?: r.label }
+            val groups = recipes.mapNotNull { it.section }.distinct().associateWith { sectionLabel(it) }
+            val words = longestWord(names.values.toList())
+            val oneLine = LocalSheetHead.current != null
             LazyColumn(
                 // ⚠ No `navigationBarsPadding()` here any more: [LibraryScreen]
                 // applies it for all three tabs, and both would double it.
-                Modifier.fillMaxWidth().padding(top = 10.dp),
+                Modifier.fillMaxWidth().padding(top = 8.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = LocalSheetTail.current),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (page == 0) {
                     // ⭐⭐ One CARD per section ([Recipe.section]: Pictures, Faces, Advanced, Edit, Video), the user's
                     // call 2026-10-23; a run of recipes sharing one is a section, so the list's cost order holds.
-                    val sections = recipes.fold(mutableListOf<MutableList<Recipe>>()) { acc, r ->
+                    val list = flowRows(recipes, groups)
+                    val picked = pickedOf(list, section)
+                    browserTop(oneLine, query, { query = it }, R.string.flows_search_hint, R.string.mb_tool_kind, list, picked, { section = it })
+                    val shown = flowsShown(recipes, picked, query, names, groups)
+                    if (shown.isEmpty()) item { NoFlow() }
+                    val sections = shown.fold(mutableListOf<MutableList<Recipe>>()) { acc, r ->
                         if (acc.lastOrNull()?.first()?.section == r.section) acc.last().add(r) else acc.add(mutableListOf(r))
                         acc
                     }
@@ -154,8 +167,10 @@ fun WorkflowsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                    }
-                    items(saved, key = { "s-${it.name}" }) { w ->
+                    } else browserTop(oneLine, query, { query = it }, R.string.flows_search_hint)
+                    val kept = saved.filter { matchesWords(it.name, query) }
+                    if (saved.isNotEmpty() && kept.isEmpty()) item { NoFlow() }
+                    items(kept, key = { "s-${it.name}" }) { w ->
                         // ⭐ Tap the card to open, as with a recipe.
                         //
                         // ⚠⚠ The rename and delete icons stay ICONS inside it and keep
@@ -248,6 +263,26 @@ fun WorkflowsScreen(
         )
     }
 }
+
+/** ⚠ Pure: the Category list of the recommended flows, the sections that exist ([groups]: each one's name) with how many flows each has. */
+internal fun flowRows(recipes: List<Recipe>, groups: Map<String, String>): List<FilterRow> =
+    listOf(FilterRow(null, recipes.size) { stringResource(R.string.flows_all) }) +
+        groups.map { (id, name) -> FilterRow(id, recipes.count { it.section == id }) { name } }
+
+/** ⚠ Pure: the flows of [picked] (null: all) that match [query] by their name, in the reader's language or English, or their section's. Their order holds. */
+internal fun flowsShown(recipes: List<Recipe>, picked: String?, query: String, names: Map<Recipe, String>, groups: Map<String, String>): List<Recipe> =
+    recipes.filter { r ->
+        (picked == null || r.section == picked) &&
+            searchRank(names[r] ?: r.label, listOfNotNull(r.label, r.section, groups[r.section]).joinToString(" "), query) != null
+    }
+
+@Composable
+private fun NoFlow() = Text(
+    stringResource(R.string.flows_no_match),
+    style = MaterialTheme.typography.bodyMedium,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.padding(vertical = 16.dp),
+)
 
 /**
  * One name, typed into a dialog.

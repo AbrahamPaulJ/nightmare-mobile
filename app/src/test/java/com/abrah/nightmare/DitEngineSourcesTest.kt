@@ -21,4 +21,19 @@ class DitEngineSourcesTest {
         assertEquals(DitEngine.URL.substringAfterLast('/'), DitEngine.HF_URL.substringAfterLast('/'))
         assert(DitEngine.HF_URL.startsWith(Prefs.HF_ORIGIN)) { "the mirror setting rewrites only ${Prefs.HF_ORIGIN}" }
     }
+
+    /**
+     * ⚠⚠ An engine without `dit/316` takes Ideogram 4.6's file for Ideogram 4 and draws a wrong picture, no error. The model may stand in the
+     * catalogue only once all three pins have it ([DitEngine.HAS_IDEOGRAM46]). Red on this branch until the commit that pins them.
+     */
+    @Test
+    fun ideogram46NeedsAllThreeEngines() {
+        assert(DitEngine.HAS_IDEOGRAM46 || ModelCatalog.byId("ideogram_46_dev") == null) { "Ideogram 4.6 is offered, and the pinned engines do not have dit/316" }
+    }
+
+    @Test
+    fun anIdeogram46PictureIsAReference() {
+        assert(BackendProcess.nativeEdit(Family.IDEOGRAM46, plainStart = false))
+        assert(!BackendProcess.nativeEdit(Family.IDEOGRAM, plainStart = false))
+    }
 }

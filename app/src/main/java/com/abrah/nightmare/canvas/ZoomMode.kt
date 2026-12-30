@@ -131,33 +131,71 @@ internal fun ZoomMode(zoom: DefaultZoom, steps: List<DefaultZoom>, onZoom: (Defa
                 }
             },
     ) {
-        Surface(
-            Modifier.align(Alignment.BottomCenter).windowInsetsPadding(com.abrah.nightmare.ui.BottomSafe).padding(horizontal = Space.l).widthIn(max = 420.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(Radius.sheet), color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, MaterialTheme.studio.controlBorder),
-        ) {
-            Column(Modifier.padding(Space.l), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.m)) {
-                // ⚠ Sideways the panel would cover the page it changes.
-                if (!com.abrah.nightmare.ui.shortWindow()) PinchPicture()
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    Text(stringResource(R.string.zoom_pinch), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                    // ⭐ (the user, 2026-12-31) ⚠ Not sideways either: the panel has no height to spare there, above all in large letters.
-                    if (!com.abrah.nightmare.ui.shortWindow()) Text(
-                        stringResource(R.string.zoom_advice), style = MaterialTheme.typography.bodySmall.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-                    )
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    StepButton(R.string.zoom_smaller, steps.getOrNull(steps.indexOf(zoom) + 1), onZoom) { Icon(MinusIcon, contentDescription = null) }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                        Text(zoomName(zoom), style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                        ZoomScale(steps.indexOf(zoom), steps.size, steps.indexOfFirst { it.columns })
-                    }
-                    StepButton(R.string.zoom_larger, steps.getOrNull(steps.indexOf(zoom) - 1), onZoom) { Icon(Icons.Filled.Add, contentDescription = null) }
-                }
-                StudioButton(onClick = onDone, modifier = Modifier.fillMaxWidth(), main = true) { Text(stringResource(R.string.crop_done)) }
-            }
+        val i = steps.indexOf(zoom)
+        StepPanel(
+            stringResource(R.string.zoom_pinch), zoomName(zoom), i, steps.size, onDone,
+            smaller = steps.getOrNull(i + 1)?.let { { onZoom(it) } }, larger = steps.getOrNull(i - 1)?.let { { onZoom(it) } },
+            breakAt = steps.indexOfFirst { it.columns }, advice = stringResource(R.string.zoom_advice), picture = { PinchPicture() },
+        )
+    }
+}
+
+/**
+ * ⭐ The Advanced view's text size (the user, 2026-12-31), on the open flow: the zoom mode's panel without the pinch. ⚠ Less dark than that one:
+ * the letters behind it are what is being looked at.
+ */
+@Composable
+internal fun TextSizeMode(size: CanvasTextSize, onSize: (CanvasTextSize) -> Unit, onDone: () -> Unit) {
+    BackHandler(onBack = onDone)
+    val title = stringResource(R.string.text_size_adjust)
+    val steps = CanvasTextSize.entries
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f)).semantics { paneTitle = title }.testTag("text-size-mode")
+            // ⚠ Takes the touches from the canvas under it, which is only looked at; the panel's own buttons come first.
+            .pointerInput(Unit) {},
+    ) {
+        StepPanel(
+            stringResource(R.string.text_size_title), textSizeName(size), size.ordinal, steps.size, onDone,
+            smaller = steps.getOrNull(size.ordinal + 1)?.let { { onSize(it) } }, larger = steps.getOrNull(size.ordinal - 1)?.let { { onSize(it) } },
+        )
+    }
+}
+
+/** ⭐ A step in words, of what everybody starts with. */
+@Composable
+internal fun textSizeName(size: CanvasTextSize): String =
+    if (size == CanvasTextSize.NORMAL) stringResource(R.string.zoom_normal) else "${Math.round(size.scale / CanvasTextSize.NORMAL.scale * 100)}%"
+
+/** ⭐ Both modes' panel: what it is for, minus and plus with the step between them, Done. [breakAt] is where the scale has its gap. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.StepPanel(
+    title: String, step: String, at: Int, count: Int, onDone: () -> Unit, smaller: (() -> Unit)?, larger: (() -> Unit)?,
+    breakAt: Int = -1, advice: String? = null, picture: (@Composable () -> Unit)? = null,
+) = Surface(
+    Modifier.align(Alignment.BottomCenter).windowInsetsPadding(com.abrah.nightmare.ui.BottomSafe).padding(horizontal = Space.l).widthIn(max = 420.dp).fillMaxWidth(),
+    shape = RoundedCornerShape(Radius.sheet), color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    border = BorderStroke(1.dp, MaterialTheme.studio.controlBorder),
+) {
+    Column(Modifier.padding(Space.l), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.m)) {
+        // ⚠ Sideways the panel would cover the page it changes.
+        if (!com.abrah.nightmare.ui.shortWindow()) picture?.invoke()
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            // ⭐ (the user, 2026-12-31) ⚠ Not sideways either: the panel has no height to spare there, above all in large letters.
+            if (advice != null && !com.abrah.nightmare.ui.shortWindow()) Text(
+                advice, style = MaterialTheme.typography.bodySmall.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+            )
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            StepButton(R.string.zoom_smaller, smaller) { Icon(MinusIcon, contentDescription = null) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                Text(step, style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                ZoomScale(at, count, breakAt)
+            }
+            StepButton(R.string.zoom_larger, larger) { Icon(Icons.Filled.Add, contentDescription = null) }
+        }
+        StudioButton(onClick = onDone, modifier = Modifier.fillMaxWidth(), main = true) { Text(stringResource(R.string.crop_done)) }
     }
 }
 
@@ -189,10 +227,10 @@ private fun ZoomScale(at: Int, count: Int, columnsFrom: Int) {
 
 /** ⚠ Needed beside the pinch: one hand, a screen reader or a switch cannot pinch. */
 @Composable
-private fun StepButton(hint: Int, to: DefaultZoom?, onZoom: (DefaultZoom) -> Unit, icon: @Composable () -> Unit) = Surface(
+private fun StepButton(hint: Int, step: (() -> Unit)?, icon: @Composable () -> Unit) = Surface(
     shape = RoundedCornerShape(Radius.control), color = Color.Transparent,
     border = BorderStroke(1.dp, MaterialTheme.studio.controlBorder), contentColor = MaterialTheme.studio.accentText,
-) { HintIconButton(onClick = { to?.let(onZoom) }, hint = stringResource(hint), enabled = to != null) { icon() } }
+) { HintIconButton(onClick = { step?.invoke() }, hint = stringResource(hint), enabled = step != null) { icon() } }
 
 /** Two fingertips closing on a line of the page. */
 @Composable

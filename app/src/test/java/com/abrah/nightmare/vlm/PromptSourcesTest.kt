@@ -50,6 +50,7 @@ class PromptSourcesTest {
         assertTrue("qwen_image_2_1" in ids(PromptSources.VL8B))
         assertTrue("qwen_image_2_1" in ids(PromptSources.VL8B_VISION))
         assertTrue("ideogram_4_turbo" in ids(PromptSources.VL8B_UNSLOTH))
+        assertTrue("ideogram_46_dev" in ids(PromptSources.VL8B_UNSLOTH))
         assertTrue("flux2_klein_9b" in ids(PromptSources.QWEN3_8B))
         assertTrue(ids(PromptSources.QWEN35_9B).containsAll(setOf("moss_image", "moss_image_4step", "moss_image_4step_fast", "moss_image_base", "moss_image_turbo")))
     }

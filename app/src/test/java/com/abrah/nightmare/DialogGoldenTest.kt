@@ -106,35 +106,19 @@ class DialogGoldenTest {
     @Test
     fun theFamilyMenuFitsTheScreenAndScrollsToItsLastFamily() {
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        val counts = Family.values().filter { it != Family.WAN }.map { it to 1 }
-        show { com.abrah.nightmare.ui.FamilyMenu(counts) {} }
+        val counts = com.abrah.nightmare.ui.familyCounts(
+            com.abrah.nightmare.ui.ModelKind.ALL, ModelCatalog.builtIn.map { com.abrah.nightmare.ui.ModelRow(it, installed = false, selected = false) },
+            emptyList(), neodragon = true, music = com.abrah.nightmare.music.MusicFamily.entries,
+        )
+        show { com.abrah.nightmare.ui.FilterMenu(R.string.mb_family, com.abrah.nightmare.ui.familyRows(counts, headings = true), null) {} }
         rule.onNode(hasText(ctx.getString(R.string.mb_family, ctx.getString(R.string.mb_all_families)))).performClick()
         rule.waitForIdle()
         capture("dialog-family-menu")
-        val last = com.abrah.nightmare.ui.pageLabel(counts.last { it.first.dit }.first)
+        val last = counts.last().label
         val menu = rule.onNode(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNode().boundsInRoot
         val screenPx = ctx.resources.displayMetrics.heightPixels
         assert(menu.height <= screenPx * 0.61f) { "the menu is ${menu.height} px on a $screenPx px screen" }
         rule.onNode(hasText(last)).performScrollTo().assertIsDisplayed()
-    }
-
-    /** ⭐ The MiniMax H3 page holds two video models and the picture model: the menu and the page's title say both. */
-    @Test
-    fun theH3PageIsNamedForItsVideoModelsToo() {
-        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        show {
-            androidx.compose.foundation.layout.Column {
-                com.abrah.nightmare.ui.FamilyHeader(Family.H3IMAGE, 3, "", null) {}
-                com.abrah.nightmare.ui.FamilyMenu(listOf(Family.H3IMAGE to 3, Family.WAN to 4)) {}
-            }
-        }
-        rule.onNode(hasText("MiniMax H3 video, image")).assertIsDisplayed()
-        rule.onNode(hasText(ctx.getString(R.string.mb_family, ctx.getString(R.string.mb_all_families)))).performClick()
-        rule.waitForIdle()
-        // ⚠ Two: the title is its own Back button, and the menu's row under it.
-        val both = rule.onAllNodes(hasText("MiniMax H3 video, image", substring = true) and hasClickAction())
-        org.junit.Assert.assertEquals(2, both.fetchSemanticsNodes().size)
-        both[1].assertIsDisplayed()
     }
 
     /** ⚠ Only the picture model imports: "video" there would promise what the app refuses. */

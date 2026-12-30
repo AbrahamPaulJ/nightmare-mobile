@@ -5783,6 +5783,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val onCpu: Boolean = false, val cpuOnly: Boolean = false,
         /** ⭐ As [com.abrah.nightmare.ui.ToolRow.runOn]. */
         val runOn: RunOn? = null,
+        /** ⭐ Where Models' Family list has it. */
+        val family: com.abrah.nightmare.music.MusicFamily,
     )
 
     var musicImportRows by mutableStateOf<List<MusicImportRow>>(emptyList())
@@ -5805,6 +5807,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     onCpu = com.abrah.nightmare.music.MusicNode.saysOnCpu(mi.idOf(name), DeviceProbe.caps()),
                     cpuOnly = com.abrah.nightmare.music.MusicNode.saysCpuOnly(mi.idOf(name), DeviceProbe.caps()),
                     runOn = com.abrah.nightmare.music.MusicNode.runOnPick(mi.idOf(name), com.abrah.nightmare.music.MusicNode.chipCaps(ctx)),
+                    family = kind.family,
                 )
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) { musicImportRows = rows }
@@ -7600,18 +7603,27 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun settingsFocusShown() { settingsFocus = null }
 
     /** ⭐ What the zoom mode goes back to: the view and what was chosen on it, and where its row stood on the settings page. */
-    private data class ZoomVisit(val view: MainView, val chosen: Set<String>, val rowAt: Int)
+    private data class ZoomVisit(val view: MainView, val chosen: Set<String>, val rowAt: Int, val editing: String?, val shows: MainView)
     private var zoomVisit by mutableStateOf<ZoomVisit?>(null)
     /** ⭐ The Default view's zoom mode is open. ⚠ Not kept over a restart: the app then opens as always, not in a mode out of nowhere. */
-    val zoomOpen: Boolean get() = zoomVisit != null
+    val zoomOpen: Boolean get() = zoomVisit?.shows == MainView.NODES
+    /** ⭐ …or the Advanced view's text size. */
+    val textSizeOpen: Boolean get() = zoomVisit?.shows == MainView.GRAPH
     /** ⭐ For [com.abrah.nightmare.ui.SettingsFocus.ZOOM]: how far down the window the row stood. */
     var settingsRowAt = 0
         private set
 
     /** ⭐ Settings, Appearance: the zoom mode on the open flow, in the Default view whatever was on. */
-    fun openZoom(rowAt: Int) {
-        zoomVisit = ZoomVisit(canvasView, if (canvas.multiSelect) canvas.selection else emptySet(), rowAt)
-        showView(MainView.NODES)
+    fun openZoom(rowAt: Int) = visit(MainView.NODES, rowAt)
+
+    /** ⭐ …and the text size, in the Advanced view. */
+    fun openTextSize(rowAt: Int) = visit(MainView.GRAPH, rowAt)
+
+    private fun visit(shows: MainView, rowAt: Int) {
+        zoomVisit = ZoomVisit(canvasView, if (canvas.multiSelect) canvas.selection else emptySet(), rowAt, canvas.editing, shows)
+        showView(shows)
+        // ⚠ A node's sheet left open there would lie over the panel.
+        if (shows == MainView.GRAPH && canvas.editing != null) editCanvas { it.copy(editing = null) }
         showCanvas = true
     }
 
@@ -7622,8 +7634,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         showView(v.view)
         val chosen = v.chosen.filter { it in canvas.workflow.graph.nodes.map { n -> n.id } }.toSet()
         if (chosen.isNotEmpty()) editCanvas { it.copy(multiSelect = true, selection = chosen) }
+        // ⚠ The Default view's page is the node it had open, which Advanced lets go of.
+        if (v.shows == MainView.GRAPH && v.view == MainView.NODES && v.editing != null && canvas.workflow.graph.byId.containsKey(v.editing)) editCanvas { it.copy(editing = v.editing) }
         settingsRowAt = v.rowAt
-        openSettingsAt(com.abrah.nightmare.ui.SettingsFocus.ZOOM)
+        openSettingsAt(if (v.shows == MainView.GRAPH) com.abrah.nightmare.ui.SettingsFocus.TEXT_SIZE else com.abrah.nightmare.ui.SettingsFocus.ZOOM)
     }
 
     /**
@@ -7715,7 +7729,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ Choosing several nodes is Advanced's own: its row takes Run's place, and the other views have no Run but the bar's.
         if (v.isCanvas && v != MainView.GRAPH && canvas.multiSelect) editCanvas { it.clearSelection() }
         if (v.isCanvas) lastFlowView = v
-        if (v != MainView.NODES) zoomVisit = null
+        if (v != zoomVisit?.shows) zoomVisit = null
         mainView = v
     }
 
@@ -7799,6 +7813,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         Prefs.setDefaultZoom(getApplication(), to)
         defaultZoom = to
     }
+
+    /** ⭐ [com.abrah.nightmare.canvas.CanvasText]: the canvas reads it there, so there is no copy of it here. */
+    fun chooseCanvasText(to: com.abrah.nightmare.canvas.CanvasTextSize) = Prefs.setCanvasText(getApplication(), to)
 
     fun chooseHideChat(on: Boolean) {
         Prefs.setHideChat(getApplication(), on)

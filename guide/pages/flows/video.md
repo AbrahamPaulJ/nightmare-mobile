@@ -21,7 +21,7 @@ The other two do one job each: **Wan 2.2 Fun Control** for [Motion transfer](#mo
 [Text to video with sound](#text-to-video-with-sound-minimax-h3).
 
 Video has its own models; only **Text to video (14B)** also uses your picture model, for its first frame. **Models → Video** lists them all, and **Wan**
-in the family menu has Wan's models on their own page.
+in the **Family** list shows only Wan's models.
 
 ## Text to video
 
