@@ -10349,27 +10349,29 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * ⭐ The tick tapped with Autosave on: as if it had never been kept. The look on screen is what autosave keeps, so its item becomes
      * autosave's again and the one autosave had meanwhile goes. ⚠ A picture that is not the look on screen (the one before an
-     * enlargement) goes only where autosave has an item of it. ⚠ Nothing opened from Results is deleted here.
+     * enlargement) goes only where autosave has an item of it. ⚠⚠ One opened from Results and kept or starred stays as it is: given
+     * back, the next look would take its place, a picture starred on purpose.
      */
     private suspend fun giveBack(
         imageId: String, same: List<com.abrah.nightmare.canvas.Result>, hand: List<com.abrah.nightmare.canvas.Result>,
     ) {
+        if (hand.any { it.id in fromResults }) { toast(text(R.string.kept_delete_in_results)); return }
         val outs = canvas.workflow.graph.nodes.filter { it.type == MediaOutputNode.name }.map { it.id }
         val node = outs.firstOrNull { canvas.previews[it]?.first == imageId }
         val near = node ?: outs.firstOrNull { o -> canvas.beforePreviews[o]?.first == imageId || postLooks.of(o)?.items.orEmpty().any { it.imageId == imageId } }
         val original = near?.let { postLooks.of(it)?.original?.imageId ?: canvas.previews[it]?.first }
         val own = if (near == null || original == null) null else lookKeeper.itemOf(near, original)?.let { id -> kept.firstOrNull { it.id == id && !it.byHand } }
-        fun deletable(items: List<com.abrah.nightmare.canvas.Result>) = items.map { it.id }.filter { it !in fromResults }.distinct()
-        if (node == null && own != null && hand.none { it.id in fromResults }) {
-            dropResults(deletable(hand))
+        if (node == null && own != null) {
+            dropResults(hand.map { it.id })
             say("removed from Results")
             return
         }
-        val stays = hand.firstOrNull { it.id in fromResults } ?: hand.first()
+        val stays = hand.first()
         // ⚠ First this, then the others: killed in between, there is one too many, never one too few.
         if (!withContext(Dispatchers.IO) { results.setAuto(stays.id, true) }) { say("could not give this look back to autosave", bad = true); return }
         if (node != null && original != null && stays.videoPath == null) lookKeeper.bind(node, stays.id, original)
-        dropResults(deletable((same + listOfNotNull(own.takeIf { node != null })).filter { it.id != stays.id }))
+        // ⚠ Autosave's own may be one opened from Results: only Results deletes that.
+        dropResults((same + listOfNotNull(own.takeIf { node != null })).map { it.id }.filter { it != stays.id && it !in fromResults }.distinct())
         say("autosave keeps this picture again")
     }
 

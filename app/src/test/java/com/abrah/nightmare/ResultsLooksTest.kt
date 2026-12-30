@@ -831,22 +831,41 @@ class ResultsLooksTest {
 
     /** ⭐ …also when autosave has gone on to another look: one item, with the look on screen. */
     @Test
-    fun aSecondTapAfterAnotherLookLeavesTheLookOnScreen() {
-        for (run in listOf(true, false)) onTheCanvas(autosave = true) { vm, s, id ->
-            // ⚠ A Run's own picture, then one opened from Results.
-            if (run) vm.fromResults.clear()
-            val first = aLookKept(vm, s, id)
-            anotherLook(vm, s)
-            vm.postLooks.back(out); settle()
-            assertEquals(first, shownOn(vm))
-            vm.toggleKeepResult(first)
-            until("one item") { items(s).size == 1 }
-            settle()
-            assertEquals(Triple(id, first, false), items(s).single().let { Triple(it.id, it.imageId, it.byHand) })
-            vm.postLooks.forward(out)
-            until("autosave follows") { items(s).single().imageId == shownOn(vm) && shownOn(vm) != first }
-            s.delete(id)
-        }
+    fun aSecondTapAfterAnotherLookLeavesTheLookOnScreen() = onTheCanvas(autosave = true) { vm, s, id ->
+        // ⚠ As if a Run had made it here: one opened from Results stays kept, below.
+        vm.fromResults.clear()
+        val first = aLookKept(vm, s, id)
+        anotherLook(vm, s)
+        vm.postLooks.back(out); settle()
+        assertEquals(first, shownOn(vm))
+        vm.toggleKeepResult(first)
+        until("one item") { items(s).size == 1 }
+        settle()
+        assertEquals(Triple(id, first, false), items(s).single().let { Triple(it.id, it.imageId, it.byHand) })
+        vm.postLooks.forward(out)
+        until("autosave follows") { items(s).single().imageId == shownOn(vm) && shownOn(vm) != first }
+    }
+
+    /** ⚠⚠ Starred earlier and opened from Results: the tick says where to delete it, and nothing about the item changes, star and all. */
+    @Test
+    fun theTickOnAStarredPictureOpenedFromResultsChangesNothing() = onTheCanvas(autosave = true) { vm, s, id ->
+        s.setFavourite(id, true)
+        vm.refreshResults()
+        until("starred") { vm.kept.singleOrNull()?.favourite == true }
+        assertTrue("the tick", vm.isKept("base"))
+        val was = File(s.imageFile(id).path.removeSuffix(".png") + ".json").readText()
+        org.robolectric.shadows.ShadowToast.reset()
+        vm.toggleKeepResult("base")
+        val says = ApplicationProvider.getApplicationContext<android.app.Application>().getString(R.string.kept_delete_in_results)
+        until("said") { org.robolectric.shadows.ShadowToast.showedToast(says) }
+        settle()
+        assertTrue(vm.isKept("base"))
+        colourOn(vm)
+        until("the look has its own") { items(s).size == 2 }
+        settle()
+        assertEquals("not a letter of it", was, File(s.imageFile(id).path.removeSuffix(".png") + ".json").readText())
+        assertEquals("its picture", 32 to images(vm).get("base")!!.getPixel(7, 20), s.full(id)!!.let { it.width to it.getPixel(7, 20) })
+        assertEquals(shownOn(vm) to false, items(s).single { it.id != id }.let { it.imageId to it.byHand })
     }
 
     /** ⚠ Tapped while the look is being written, and the next look tried at once: both are there. */
