@@ -29,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** ⭐ The eye in a fullscreen viewer's corner lay on the seed's lock (2026-12-22): nothing may touch it, at any width or seed. */
+/** ⭐ The eye in a fullscreen viewer's corner lay on the seed's lock (2026-12-22): nothing may touch it, nor Back beside it, at any width or seed. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w320dp-h640dp-xhdpi")
@@ -49,24 +49,32 @@ class ViewerCornerTest {
     private fun text(id: Int) = androidx.test.core.app.ApplicationProvider
         .getApplicationContext<android.content.Context>().getString(id)
 
-    private fun check(name: String, lock: Boolean, seed: Boolean = true, content: @Composable () -> Unit) {
+    private fun check(name: String, lock: Boolean, seed: Boolean = true, count: String? = null, content: @Composable () -> Unit) {
         rule.setContent { NightmareTheme(darkTheme = true) { content() } }
         rule.waitForIdle()
         val eye = rule.onNodeWithContentDescription(text(R.string.viewer_hide_buttons)).fetchSemanticsNode()
+        // ⭐ Back is the eye's twin, directly left of it.
+        val back = rule.onNodeWithContentDescription(text(R.string.mb_back)).fetchSemanticsNode().boundsInRoot
+        assertEquals("$back beside ${eye.boundsInRoot}", eye.boundsInRoot.translate(-eye.boundsInRoot.width, 0f), back)
         val others = rule.onAllNodes(
             SemanticsMatcher("a button or a text") {
                 SemanticsActions.OnClick in it.config || SemanticsProperties.Text in it.config
             },
             useUnmergedTree = true,
-        ).fetchSemanticsNodes().filter { it.boundsInRoot != eye.boundsInRoot && it.boundsInRoot.height < 200f }
-        val hit = others.filter { it.boundsInRoot.overlaps(eye.boundsInRoot) }
-        assertEquals("on the eye", emptyList<String>(), hit.map { "${it.config} ${it.boundsInRoot}" })
+        ).fetchSemanticsNodes().filter { it.boundsInRoot != eye.boundsInRoot && it.boundsInRoot != back && it.boundsInRoot.height < 200f }
+        val hit = others.filter { it.boundsInRoot.overlaps(eye.boundsInRoot) || it.boundsInRoot.overlaps(back) }
+        assertEquals("on the eye or on Back", emptyList<String>(), hit.map { "${it.config} ${it.boundsInRoot}" })
         // ⚠ The control: the pills' own buttons are among what was looked at, whole and on the screen.
         val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
         // ⭐ Centred on the SCREEN, not on what the eye leaves of it (the user, 2026-12-22).
         val pills = rule.onNodeWithTag("viewer-pills", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertEquals("$pills in $root", root.center.x, pills.center.x, 1f)
-        assertTrue("$pills on the eye ${eye.boundsInRoot}", !pills.overlaps(eye.boundsInRoot))
+        assertTrue("$pills on Back $back or the eye ${eye.boundsInRoot}", !pills.overlaps(eye.boundsInRoot) && !pills.overlaps(back))
+        // ⭐ …and so is the page's number.
+        count?.let { n ->
+            val at = rule.onNode(androidx.compose.ui.test.hasText(n), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertEquals("$at in $root", root.center.x, at.center.x, 1f)
+        }
         val wanted = if (!seed) emptyList() else listOf(R.string.inspector_cd_copy_seed) + if (lock) listOf(R.string.inspector_cd_keep_seed) else emptyList()
         for (id in wanted) {
             val b = rule.onNodeWithContentDescription(text(id)).fetchSemanticsNode().boundsInRoot
@@ -82,10 +90,10 @@ class ViewerCornerTest {
         )
     }
 
-    private fun results(name: String, seed: String?) = check(name, lock = false, seed = seed != null) {
+    private fun results(name: String, seed: String?) = check(name, lock = false, seed = seed != null, count = "1 / 167") {
         val r = Result(id = "r1", savedAt = 0L, seed = seed, model = "m", prompt = "p", width = 1024, height = 1024)
         ResultViewer(
-            items = listOf(r, r.copy(id = "r2")), startIndex = 0, imageFor = { picture }, detailsFor = { emptyList() },
+            items = List(167) { r.copy(id = "r$it") }, startIndex = 0, imageFor = { picture }, detailsFor = { emptyList() },
             onDismiss = {}, onOpenFlow = {}, onDelete = {},
         )
     }
@@ -102,6 +110,39 @@ class ViewerCornerTest {
     @Test fun results320() = results("viewer-corner-results-320", seed)
     @Test fun results320Long() = results("viewer-corner-results-320-long", longest)
     @Test @Config(qualifiers = "w360dp-h780dp-xhdpi") fun results360() = results("viewer-corner-results-360", seed)
+
+    /** ⭐ (the user, 2026-12-31) Back closes the viewer as the phone's does. Hidden with the others, and the eye does not move. */
+    private fun backCloses(viewer: @Composable (onDismiss: () -> Unit) -> Unit) {
+        var closed = 0
+        rule.setContent { NightmareTheme(darkTheme = true) { viewer { closed++ } } }
+        fun eye(hint: Int) = rule.onNodeWithContentDescription(text(hint))
+        val at = eye(R.string.viewer_hide_buttons).fetchSemanticsNode().boundsInRoot
+        eye(R.string.viewer_hide_buttons).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(text(R.string.mb_back)).assertDoesNotExist()
+        assertEquals(at, eye(R.string.viewer_show_buttons).fetchSemanticsNode().boundsInRoot)
+        eye(R.string.viewer_show_buttons).performClick()
+        rule.waitForIdle()
+        assertEquals("the control: the eye closes nothing", 0, closed)
+        rule.onNodeWithContentDescription(text(R.string.mb_back)).performClick()
+        rule.waitForIdle()
+        assertEquals(1, closed)
+    }
+
+    private fun canvasBack(video: String? = null) = backCloses { FullscreenImage(picture, onDismiss = it, onSave = {}, seed = seed, videoPath = video, compare = CompareWith(picture, CropRect(0f, 0f, 1f, 1f))) }
+
+    private fun resultsBack() = backCloses {
+        ResultViewer(
+            items = List(2) { n -> Result(id = "r$n", savedAt = 0L, seed = seed, model = "m", prompt = "p", width = 64, height = 64) }, startIndex = 0,
+            imageFor = { picture }, detailsFor = { emptyList() }, onDismiss = it, onOpenFlow = {}, onDelete = {},
+        )
+    }
+
+    @Test fun backClosesTheCanvasViewer() = canvasBack()
+    @Test fun backClosesAClip() = canvasBack(video = "/no/such/clip.mp4")
+    @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi") fun backClosesTheCanvasViewerSideways() = canvasBack()
+    @Test fun backClosesResults() = resultsBack()
+    @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi") fun backClosesResultsSideways() = resultsBack()
 
     /** ⭐ "1 / 3": above the information, clear of the picture and the eye, gone with the other controls and with a single look. */
     private fun lookCount(name: String, w: Int, h: Int) {

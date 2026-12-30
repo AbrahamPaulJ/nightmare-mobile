@@ -1072,6 +1072,7 @@ fun ResultViewer(
         // muscle memory safe between them. ⭐ Sideways: [com.abrah.nightmare.canvas.ViewerChrome].
         ViewerChrome(
             bands,
+            onBack = onDismiss,
             pillsAbove = if (items.size > 1) 8.dp else 36.dp,
             // ⭐ A clip's seek bar first, nearest the picture ([ClipSeekBar], TG-050); the canvas viewer draws the same.
             under = if (current.videoPath == null) null else ({ ClipSeekBar(clipHandle, Modifier.fillMaxWidth().padding(horizontal = 12.dp)) }),
@@ -1102,7 +1103,7 @@ fun ResultViewer(
                         current.batchLabel.let { if (it.isBlank()) "" else "   $it" },
                     style = NoteTextStyle,
                     color = androidx.compose.ui.graphics.Color.White,
-                    // ⚠ Upright beside the eye's corner, so a long batch label wraps before it.
+                    // ⚠ Upright beside the corner of Back and the eye, so a long batch label wraps before it.
                     modifier = Modifier.padding(horizontal = if (com.abrah.nightmare.canvas.viewerSideways()) 0.dp else com.abrah.nightmare.canvas.VIEWER_CORNER),
                 )
             }),
@@ -1221,11 +1222,8 @@ fun ResultViewer(
                         tint = androidx.compose.ui.graphics.Color.White,
                     )
                 }
-                // ⚠⚠ No Close BUTTON. Tapping the background closes it, exactly as
-                // the canvas's own fullscreen viewer does (`CanvasScreen`'s
-                // `FullscreenImage`: `onTap = { if (scale <= 1.01f) onDismiss() }`).
-                // Two fullscreen viewers in one app must not be left with two
-                // different ways out.
+                // ⚠⚠ No Close button among the ACTIONS: Back stands beside the eye ([com.abrah.nightmare.canvas.ViewerChrome]), and a tap on the
+                // background closes too, in both viewers alike. Two fullscreen viewers in one app must not have two different ways out.
                 // ⭐⭐⭐ **A normal icon here too**, same as the Results row.
                 //
                 // ⚠⚠⚠ As a filled `Button` at the end of eight 48dp icons it did
