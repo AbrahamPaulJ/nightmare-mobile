@@ -72,7 +72,7 @@ class RollToggleTest {
             NightmareTheme(darkTheme = dark) { Surface { if (shown) NodeInspectorBody(
                 nodeId = "prompt", node = Node("prompt", "core.prompt", params = params), type = com.abrah.nightmare.NODE_TYPES["core.prompt"],
                 onSetParam = { _, k, v -> params = params + (k to v) }, onDelete = {}, nodeActions = advanced,
-                promptBudget = budget, dice = pack,
+                promptBudget = budget, dice = pack, canSweep = true,
                 onDescribe = { _, _, _, _ -> }, onEnhance = { _, _, _, _, _ -> }, onTranslate = { _, _, _ -> },
             ) } }
         }
