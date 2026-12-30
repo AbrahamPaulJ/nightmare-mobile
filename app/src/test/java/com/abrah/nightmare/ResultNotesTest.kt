@@ -56,6 +56,16 @@ class ResultNotesTest {
     }
 
     @Test
+    fun `the failed run's log is there at once, also after newer work and with no room for its file`() {
+        java.io.File(app.filesDir, "last_failed_run.txt").mkdirs()
+        vm.history.starts(emptyList()); vm.history.say("the engine did not start", bad = true)
+        vm.keepFailedLog("the engine did not start")
+        vm.history.starts(emptyList())
+        val log = kotlinx.coroutines.runBlocking { vm.lastFailedLog() }.orEmpty()
+        assertEquals(log, true, "the engine did not start" in log)
+    }
+
+    @Test
     fun `a batch's end keeps its notes, and one that waits for the person is not done`() {
         for (waited in listOf(false, true)) {
             vm.statusLine.starts(null, emptyList()); vm.statusLine.nodeStarts("n", "Generate"); vm.statusLine.said(Said.Note("LoRA x is not installed"))

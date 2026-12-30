@@ -40,6 +40,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.abrah.nightmare.canvas.opensWith
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
@@ -13982,16 +13983,24 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⭐ The report of the last Run that failed or was cancelled: a result keeps its own, and that one made none. Null: none yet. */
-    fun lastFailedLog(): String? = runCatching { failedLogFile.takeIf { it.isFile }?.readText() }.getOrNull()
+    suspend fun lastFailedLog(): String? {
+        // ⚠ Tapped in the moment the run ended, it is still being written; on a full phone it never is, so memory comes first.
+        failedLog?.let { return it.await() }
+        return withContext(Dispatchers.IO) { runCatching { failedLogFile.takeIf { it.isFile }?.readText() }.getOrNull() }
+    }
+
+    private var failedLog: kotlinx.coroutines.Deferred<String?>? = null
 
     private val failedLogFile get() = java.io.File(getApplication<Application>().filesDir, "last_failed_run.txt")
 
     /** ⚠ The lines are read NOW: a Run that starts by itself after this one begins its own. */
-    private fun keepFailedLog(message: String?) {
+    internal fun keepFailedLog(message: String?) {
         val lines = history.run()
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { failedLogFile.writeText(errorReport(message, lines)) }
+        failedLog = viewModelScope.async(Dispatchers.IO) {
+            val report = runCatching { errorReport(message, lines) }.getOrNull() ?: return@async null
+            runCatching { failedLogFile.writeText(report) }
                 .onFailure { android.util.Log.w("Harness", "could not keep the failed run's log: ${it.message}") }
+            report
         }
     }
 
