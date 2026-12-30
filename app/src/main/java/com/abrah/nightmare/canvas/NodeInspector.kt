@@ -9,6 +9,7 @@ import com.abrah.nightmare.ui.StudioButton
 import com.abrah.nightmare.ui.StudioOutlinedButton
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.async
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -239,7 +240,7 @@ fun looseNodes(graph: com.abrah.nightmare.Graph): Set<String> {
  * they typed — and because the executor is content-addressed, a half-typed
  * prompt costs nothing until Run is pressed.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun NodeInspector(
     state: CanvasState,
@@ -415,6 +416,7 @@ fun NodeInspector(
     vertical: Boolean = false,
     /** ⭐ How much a page of the Default view fits ([com.abrah.nightmare.ui.DefaultZoom]). */
     zoom: com.abrah.nightmare.ui.DefaultZoom = com.abrah.nightmare.ui.DefaultZoom.NORMAL,
+    cropAnswered: CropAnswered = remember { CropAnswered() },
 ) {
     // ⭐⭐ The Default view sideways: the result beside the rest, always in view ([nodeColumns]).
     val columns = if (inline != null && com.abrah.nightmare.ui.shortWindow()) {
@@ -449,8 +451,10 @@ fun NodeInspector(
     val gutter = if (inline != null) com.abrah.nightmare.ui.PANEL_PAD else 20.dp
         // ⭐ In the overview a node is a card, and this is the one opened from it ([NodeCard]).
         var card by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-        val answered = remember { CropAnswered(zoom) }
-        val cropAsked = answered.open(state.cropRequest, zoom)
+        val cropAsked = cropAnswered.open(state.cropRequest, zoom)
+        androidx.compose.runtime.DisposableEffect(cropAnswered) { onDispose { cropAnswered.all() } }
+        // ⚠ Node ids repeat from flow to flow: a card whose node is gone would open the next flow's by itself.
+        LaunchedEffect(card, state.workflow.graph) { if (card != null && state.workflow.graph.byId[card] == null) card = null }
         if (zoom.cards) LaunchedEffect(cropAsked) { cropAsked?.let { card = it.first } }
         // ⭐ One node's page — the pager's and the top-to-bottom list's, so the two cannot differ.
         val pageOf: @Composable (com.abrah.nightmare.Node, Boolean) -> Unit = { node, scrolls ->
@@ -502,7 +506,12 @@ fun NodeInspector(
             nodeId, node, type, onSetParam, onSetParams, onEditMask, onDelete,
             runFrame = runFrame,
             runFrameAspect = runFrameAspect,
-            onRename = onRename,
+            onRename = { from, to ->
+                // ⚠ Its card goes with the new name, or the sheet it is typed in closes.
+                val name = to.trim()
+                if (card == from && state.renameNode(from, to).workflow.graph.byId[name] != null) card = name
+                onRename(from, to)
+            },
             takenNames = state.workflow.graph.byId.keys,
             onTapMask = onTapMask,
             scrolls = scrolls,
@@ -844,7 +853,7 @@ fun NodeInspector(
         }
     // ⭐ The card's node at Normal size, in the sheet a tap on a node of Advanced opens; closed, the overview stands as it was.
     if (inline != null && zoom.cards) state.workflow.graph.byId[card]?.let { n ->
-        com.abrah.nightmare.ui.PullDownSheet(onDismiss = { answered.all(state.cropRequest); card = null }) {
+        com.abrah.nightmare.ui.PullDownSheet(onDismiss = { cropAnswered.all(); card = null }) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 androidx.compose.runtime.CompositionLocalProvider(com.abrah.nightmare.ui.LocalNodeOpened provides true) { pageOf(n, true) }
             }
@@ -883,25 +892,43 @@ fun NodeInspector(
             // ⭐ Lazy, so the list can be turned to a node — the output, after a Run.
             val list = androidx.compose.foundation.lazy.rememberLazyListState()
             // ⭐ The last zoom steps ([com.abrah.nightmare.ui.DefaultZoom.columns]): one row of two columns, the rest under it.
-            val upright = if (zoom.columns) uprightColumns(state.workflow, types) else null
+            val upright = remember(zoom.columns, state.workflow, types) { if (zoom.columns) uprightColumns(state.workflow, types) else null }
             val names = LocalContext.current
             val cell: @Composable (com.abrah.nightmare.Node) -> Unit = { n ->
-                if (zoom.cards) NodeCard(localizedNodeName(n, types, names).primary, onOpen = { answered.all(state.cropRequest); onInspectNode(n.id); card = n.id }) { pageOf(n, false) }
+                if (zoom.cards) NodeCard(localizedNodeName(n, types, names).primary, onOpen = { cropAnswered.all(); onInspectNode(n.id); card = n.id }) { pageOf(n, false) }
                 else pageOf(n, false)
             }
             // ⚠ Derived: the keyboard's way up is thirty heights, and only the first of them changes the page.
             val keys = WindowInsets.ime
             val phone = androidx.compose.ui.platform.LocalDensity.current
             val typing by remember(keys, phone) { androidx.compose.runtime.derivedStateOf { keys.getBottom(phone) > 0 } }
+            val spots = remember { mutableMapOf<String, androidx.compose.foundation.relocation.BringIntoViewRequester>() }
+            val inColumn: @Composable (com.abrah.nightmare.Node) -> Unit = { n ->
+                androidx.compose.runtime.key(n.id) {
+                    Box(Modifier.bringIntoViewRequester(spots.getOrPut(n.id) { androidx.compose.foundation.relocation.BringIntoViewRequester() })) { cell(n) }
+                }
+            }
+            // ⚠ The page just opened stays where it was left; only a turn after it goes up to the first row.
+            val turned = remember { booleanArrayOf(false) }
             LaunchedEffect(nodeId) {
+                // ⚠ …and only a turn that was asked for: with its node removed the page falls back to the first one and stays where it is.
+                val again = turned[0] && state.editing == nodeId
+                turned[0] = true
+                // ⚠ A card opened by a tap is in view, and the overview is found as it was left.
+                if (zoom.cards && nodeId == card) return@LaunchedEffect
                 val i = upright?.rowOf(nodeId) ?: ordered.indexOfFirst { it.id == nodeId }
-                if (i > 0) list.animateScrollToItem(i)
+                if (i > 0 || (i == 0 && again && upright == null)) list.animateScrollToItem(i)
+                else if (i == 0 && again) {
+                    // ⭐ Both columns are one row: to the row, then to the node in it.
+                    if (list.layoutInfo.visibleItemsInfo.none { it.index == 0 }) list.animateScrollToItem(0)
+                    spots[nodeId]?.bringIntoView()
+                }
             }
             Box(Modifier.weight(1f)) {
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().fadingEdges(list), state = list) {
                     if (upright != null) item(key = "columns") {
                         androidx.compose.runtime.CompositionLocalProvider(com.abrah.nightmare.ui.LocalHalfWidth provides true) {
-                            TwoColumns(typing && !zoom.cards, divided = !zoom.cards, { upright.first.forEach { cell(it) } }, { upright.second.forEach { cell(it) } })
+                            TwoColumns(typing && !zoom.cards, divided = !zoom.cards, { upright.first.forEach { inColumn(it) } }, { upright.second.forEach { inColumn(it) } })
                         }
                     }
                     (upright?.under ?: ordered).forEachIndexed { i, n ->

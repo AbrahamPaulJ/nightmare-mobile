@@ -85,6 +85,9 @@ internal fun ZoomMode(zoom: DefaultZoom, steps: List<DefaultZoom>, onZoom: (Defa
     val set by rememberUpdatedState(onZoom)
     val offered by rememberUpdatedState(steps)
     val haptic = LocalHapticFeedback.current
+    // ⚠ A text box in use keeps the keyboard up, and the panel would open behind it.
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    androidx.compose.runtime.LaunchedEffect(Unit) { focus.clearFocus(force = true) }
     var pinching by remember { mutableStateOf(false) }
     val title = stringResource(R.string.zoom_fit)
     Box(
@@ -101,9 +104,12 @@ internal fun ZoomMode(zoom: DefaultZoom, steps: List<DefaultZoom>, onZoom: (Defa
                     var from = 0f
                     // ⚠ Its own: [now] is told only when the page is drawn again, and one move can be two steps.
                     var at = now
-                    do {
+                    var fingers = 0
+                    try { do {
                         val e = awaitPointerEvent()
                         val down = e.changes.filter { it.pressed }
+                        // ⚠ The span is the mean over all fingers: with one more or less it is another measure, and the page would jump.
+                        if (down.size != fingers) { fingers = down.size; from = 0f }
                         if (down.size >= 2) {
                             pinching = true
                             val span = e.calculateCentroidSize(useCurrent = true)
@@ -119,8 +125,7 @@ internal fun ZoomMode(zoom: DefaultZoom, steps: List<DefaultZoom>, onZoom: (Defa
                             if (at == offered.first() && span > from || at == offered.last() && span < from) from = span
                         } else from = 0f
                         if (!onButton || down.size >= 2) e.changes.forEach { it.consume() }
-                    } while (down.isNotEmpty())
-                    pinching = false
+                    } while (down.isNotEmpty()) } finally { pinching = false }
                 }
             },
     ) {

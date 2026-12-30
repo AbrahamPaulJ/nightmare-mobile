@@ -19,6 +19,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -119,7 +120,8 @@ internal fun NodeCard(name: String, onOpen: () -> Unit, node: @Composable () -> 
             onClick(open) { onOpen(); true }
         },
     ) {
-        node()
+        // ⚠ …and a hardware keyboard's Tab goes past what cannot be worked on.
+        Box(Modifier.focusProperties { canFocus = false }) { node() }
         // ⚠ Over the node and not round it: what lies under it gets no touch at all, so no slider moves.
         Box(Modifier.matchParentSize().clickable(onClick = onOpen))
     }
@@ -127,13 +129,20 @@ internal fun NodeCard(name: String, onOpen: () -> Unit, node: @Composable () -> 
 
 /**
  * ⭐ Which crop request ([CanvasState.cropRequest]) is still to be answered. A request stays in the state after its window opened, and a
- * page drawn anew (another zoom step, a node opened from its card) would open the window again.
+ * page drawn anew (another zoom step, a node opened from its card, back from the Chat) would open the window again.
+ * ⚠ Kept by the screen and not by the page, which goes with a look at the Chat.
  */
-internal class CropAnswered(private var zoom: com.abrah.nightmare.ui.DefaultZoom) {
+class CropAnswered {
+    private var zoom: com.abrah.nightmare.ui.DefaultZoom? = null
+    private var seen = 0
     private var upTo = 0
-    fun all(request: Pair<String, Int>?) { upTo = maxOf(upTo, request?.second ?: 0) }
+
+    /** Every request the page has shown so far. ⚠ Not the state's newest: one that comes with the change itself is still to be answered. */
+    fun all() { upTo = seen }
+
     fun open(request: Pair<String, Int>?, at: com.abrah.nightmare.ui.DefaultZoom): Pair<String, Int>? {
-        if (at != zoom) { zoom = at; all(request) }
+        if (at != zoom) { all(); zoom = at }
+        seen = maxOf(seen, request?.second ?: 0)
         return request?.takeIf { it.second > upTo }
     }
 }
@@ -151,7 +160,7 @@ internal fun ResultColumn(results: List<Node>, page: @Composable (Node, Boolean)
         if (results.size == 1) page(results.single(), true)
         else {
             val scroll = rememberScrollState()
-            Column(Modifier.fillMaxSize().fadingEdges(scroll).verticalScroll(scroll)) { results.forEach { page(it, false) } }
+            Column(Modifier.fillMaxSize().fadingEdges(scroll).verticalScroll(scroll)) { results.forEach { androidx.compose.runtime.key(it.id) { page(it, false) } } }
         }
     }
 }

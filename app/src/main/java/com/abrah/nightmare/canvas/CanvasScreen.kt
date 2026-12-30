@@ -1,5 +1,6 @@
 package com.abrah.nightmare.canvas
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.height
 
@@ -345,6 +346,10 @@ fun CanvasScreen(
     val clipNoUpscaleText = stringResource(R.string.output_clip_no_upscale)
     val renameBadText = stringResource(R.string.rename_node_bad)
     var zooming by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(mainView) { if (mainView != com.abrah.nightmare.MainView.NODES) zooming = false }
+    // ⚠ A screen reader goes past what lies in the dark: no finger reaches it either.
+    val inTheDark = if (zooming) Modifier.clearAndSetSemantics {} else Modifier
+    val cropAnswered = remember { CropAnswered() }
     // ⭐ Two columns where the list is top to bottom: a page of [nodesVertical] off shows one node, which has nothing to stand beside.
     val zoomSteps = com.abrah.nightmare.ui.zoomSteps(
         withColumns = nodesVertical && com.abrah.nightmare.ui.columnsFit() && remember(state.workflow, types) { uprightColumns(state.workflow, types) } != null,
@@ -487,7 +492,7 @@ fun CanvasScreen(
             onView = onView,
             onZoom = { zooming = true }.takeIf { onZoom != null && mainView == com.abrah.nightmare.MainView.NODES },
             modifier = Modifier.align(Alignment.TopStart).onSizeChanged { topBarPx = it.height }
-                .background(CanvasColors.background).statusBarsPadding(),
+                .background(CanvasColors.background).statusBarsPadding().then(inTheDark),
         )
 
         // ⭐ The three flow views share the Run bar (seeds, Run / Cancel); Nodes and Agent drop the
@@ -575,7 +580,7 @@ fun CanvasScreen(
             },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .onSizeChanged { runBarPx = it.height },
+                .onSizeChanged { runBarPx = it.height }.then(inTheDark),
         )
     }
 
@@ -657,10 +662,11 @@ fun CanvasScreen(
         onCancelRun = onCancelRun,
         onInspectNode = onInspectNode,
         inline = if (mainView == com.abrah.nightmare.MainView.NODES) {
-            Modifier.fillMaxSize().padding(top = topPad + PAGE_GAP).windowInsetsPadding(belowChrome(bottomPad + PAGE_GAP))
+            Modifier.fillMaxSize().padding(top = topPad + PAGE_GAP).windowInsetsPadding(belowChrome(bottomPad + PAGE_GAP)).then(inTheDark)
         } else null,
         // ⭐ The Default view's layout only; Advanced's inspector stays left-right cards (2026-10-10).
         vertical = nodesVertical && mainView == com.abrah.nightmare.MainView.NODES,
+        cropAnswered = cropAnswered,
         zoom = if (mainView == com.abrah.nightmare.MainView.NODES) zoom.among(zoomSteps) else com.abrah.nightmare.ui.DefaultZoom.NORMAL,
         onImportLora = onImportLora,
         onBrowseLoras = onBrowseLoras,

@@ -13,10 +13,11 @@ controls around it.
 | control | what it does |
 |---|---|
 | ☰ (menu) | Opens the sidebar. See below |
+| **View button** (e.g. **Default ⇄**) | The view you are in. Tap **⇄** for the next view (Chat, Default, Advanced, round again), or tap the name to pick one from a list. Hold the name to read what the view you are in is for. See below |
+| The model's name | The model the flow renders with. Tap it to open Models |
+| **Fit more on the screen** | In the Default view: makes the page smaller. See [below](#fit-more-on-the-screen) |
 | 💾 (save) | Save this flow under a name. It is pre-filled with the flow it came from. |
 | 🖼 (results) | Opens [Results](../reference/results.md), every picture you kept, the same as Results in the sidebar |
-| **View button** (e.g. **Default ⇄**) | The view you are in. Tap **⇄** for the next view (Chat, Default, Advanced, round again), or tap the name to pick one from a list. Hold the name to read what the view you are in is for. See below |
-| **Current model** | The model the flow renders with. Tap it to open Models |
 
 ### Three views of one flow
 
@@ -27,7 +28,7 @@ controls around it.
   the flow. [Chat](../reference/agent.md) Not using it? **Hide chat view** in Settings.
 
 All three edit the same flow, and Run is at the bottom of each. The Run
-bar (seed, Run, the run log and errors) is the same in all three. The first time you open the app
+bar (seed, Run, what is going on, and errors) is the same in all three. The first time you open the app
 it asks which one to start on; change it in **Settings → Appearance → Views**. A new install then
 asks which model to start with, the fastest or the highest quality, where your phone runs both.
 
@@ -40,6 +41,18 @@ The bar at the bottom is one row: the seed with its padlock, where the model run
 - **NPU INT8**, **NPU**, **GPU** or **CPU** is where this flow's model runs. Tap it to change that (**Run on**, the same
   choice as in the model's ⋮ menu). Only the models that have the choice show it: FLUX, Z-Image, MOSS-Image, Krea 2,
 Anima DiT and the other DiT picture models, and on an 8 Elite Wan 2.2 Turbo and Motion transfer.
+
+### Fit more on the screen
+
+In the Default view, tap **Fit more on the screen**, right of the model's name. The page darkens: pinch, or tap
+**Smaller** and **Larger**, then **Done**. The app remembers the size.
+
+- The first steps make everything a little smaller, in one column.
+- After them come **Two columns**, down to half size, with the output across the full width below. This is for a phone
+  held upright, with **Default view top to bottom** on.
+- From **70%** down, tap a step to open it at normal size. Close it and you are back where you were.
+
+With the phone on its side, the result always stands beside the other steps.
 
 ## The sidebar
 
@@ -146,17 +159,15 @@ Run are **not** run again. Change the prompt, and only the generator and what fo
 While it runs, the **Default view** turns to the output page, where the picture's frame, shaped
 like what it is making, carries the log along its bottom edge: the node running now and its
 progress as a percentage, then the latest lines. The other steps are above it (or a swipe away, with **Default view top to bottom** off). When it
-is done the picture takes the frame's place, and the full log is in the panel above Run. In the
-Advanced view the **run log** above the button shows, as it runs:
+is done the picture takes the frame's place.
 
-- the node running now and its progress as a percentage, or "decoding" while a finished DiT picture is turned into pixels;
-- one line for each model as it starts: its name, what runs it (NPU, NPU INT8, GPU or CPU), the size or length,
-  the steps and the seed;
-- each finished node and how long it took;
-- the total time once it is done.
+In every view the bar at the bottom says what is going on, in the seed's place: the step, its progress and about how
+long is left, then **Done** with the time it took, or what went wrong. The **✕** brings the seed back.
 
-When the run is over, three buttons appear on the log. The ✕ hides it. The copy button copies the whole log. Paste it into a bug report. The share button opens the **full log**: the app build, the phone, what each model ran on, and the
-engine's own lines, with your prompts, lyrics and scores removed. To **stop** a render, tap **Cancel** on the Run button. After a minute it asks first, so a stray tap cannot throw the work away: what is being made at that moment is lost. When no seed in the flow is random, the next Run carries on from the nodes that had finished.
+**Tap that line** for the **full log**: the app build, the phone, what each model ran on, and the engine's own lines,
+with your prompts, lyrics and scores removed. Copy or share it from there for a bug report.
+
+To **stop** a render, tap **Cancel** on the Run button. After a minute it asks first, so a stray tap cannot throw the work away: what is being made at that moment is lost. When no seed in the flow is random, the next Run carries on from the nodes that had finished.
 
 If a node fails, it turns red and says why underneath itself, and everything after it is shown
 as blocked.
