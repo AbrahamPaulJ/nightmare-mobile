@@ -3092,18 +3092,19 @@ internal fun NodeInspectorBody(
             var proseFocused by remember(nodeId, w.name) { mutableStateOf(false) }
             val seenParam = remember(nodeId, w.name) { mutableStateOf(current) }
             // ⭐ The dice wrote in this box: Back and Forward stand under it also while it is not being edited ([StepArrows]).
-            var rolled by remember(nodeId, w.name) { mutableStateOf(false) }
+            // ⚠ It and the history are this flow's: the page stays when another opens, and Back brought that one's words ([PromptFlow]).
+            val flow = PromptFlow.opened
+            var rolled by remember(nodeId, w.name, flow) { mutableStateOf(false) }
             if (isProse && current != seenParam.value) {
                 seenParam.value = current
                 if (current != seeded.value.text) {
                     seeded.value = boxText(current, typing = proseFocused)
-                    // ⚠ Perhaps another flow's prompt, under the same node name.
                     rolled = false
                 }
             }
             val countSpot = remember(nodeId, w.name) { CountSpot() }
-            val history = remember(nodeId, w.name) { com.abrah.nightmare.PromptTags.History() }
-            var historyTick by remember(nodeId, w.name) { mutableStateOf(0) }
+            val history = remember(nodeId, w.name, flow) { com.abrah.nightmare.PromptTags.History() }
+            var historyTick by remember(nodeId, w.name, flow) { mutableStateOf(0) }
             // ⭐ A rolled text from before this page was opened: Back brings the words from before the rolls ([com.abrah.nightmare.PromptPacks.undoOf]).
             // ⚠ Asked at every drawing: after a start of the app what was rolled is read a moment later.
             if (w.name == "prompt" && !rolled) com.abrah.nightmare.PromptPacks.undoOf(nodeId, current)?.let {

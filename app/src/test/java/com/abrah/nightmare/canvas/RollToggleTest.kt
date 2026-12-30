@@ -139,7 +139,31 @@ class RollToggleTest {
         while (back() != "words I just typed") assertTrue("Back never comes to his words", ++steps < 5)
     }
 
-    /** ⚠ Another flow's prompt under the same node name, as the random one an untouched flow opens with: no roll here to go back from. */
+    /** ⚠ The page stays when another flow opens, its prompt node under the same name: Back ends at that flow's own first words. */
+    @Test
+    fun backNeverBringsAnotherFlowsWords() {
+        page()
+        roll(); roll()
+        rule.runOnIdle { PromptFlow.opened++; params = params + ("prompt" to "another flow's prompt") }
+        rule.waitForIdle()
+        arrows(0)
+        roll()
+        assertEquals("another flow's prompt", back())
+        arrow(R.string.tag_undo).assertIsNotEnabled()
+    }
+
+    /** ⭐ Another model on the same flow writes its own prompt: that is no other flow, and Back still knows the words from before. */
+    @Test
+    fun anotherModelOnTheFlowKeepsTheWayBack() {
+        page()
+        roll()
+        params = params + ("prompt" to "the other model's own prompt"); rule.waitForIdle()
+        roll()
+        assertEquals("the other model's own prompt", back())
+        assertEquals("my own words", back())
+    }
+
+    /** ⚠ Written from outside, as the random prompt an untouched flow opens with: no roll here to go back from. */
     @Test
     fun aPromptFromOutsideHasNoArrows() {
         page()

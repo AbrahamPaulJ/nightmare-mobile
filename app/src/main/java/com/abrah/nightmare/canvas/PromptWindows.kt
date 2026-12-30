@@ -654,7 +654,7 @@ internal data class EnhancePicture(
 internal fun PerPromptBox(nodeId: String, name: String, content: @androidx.compose.runtime.Composable () -> Unit) =
     androidx.compose.runtime.key(nodeId, name, PromptFlow.opened) { content() }
 
-/** Counts the flows opened ([com.abrah.nightmare.HarnessViewModel.openWorkflow]), for [PerPromptBox]. */
+/** Counts the flows opened ([com.abrah.nightmare.HarnessViewModel.openWorkflow]), for [PerPromptBox] and a prompt box's Back. */
 internal object PromptFlow { var opened by mutableStateOf(0) }
 
 /** ⭐ Writes a character swap's prompt for a Prompt node's box; null in a build without the characters ([com.abrah.nightmare.vlm.SwapNames.here]). */
