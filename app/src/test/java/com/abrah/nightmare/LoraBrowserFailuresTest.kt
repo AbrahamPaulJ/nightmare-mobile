@@ -2,7 +2,11 @@ package com.abrah.nightmare
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -13,6 +17,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.abrah.nightmare.ui.LoraBrowserContent
 import com.abrah.nightmare.ui.NightmareTheme
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.cancel
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,6 +74,49 @@ class LoraBrowserFailuresTest {
         rule.onNode(said).assertDoesNotExist()
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Model 0"))
         rule.onNode(said).assertDoesNotExist()
+    }
+
+    /** ⭐ A second Download was grey with no word: it can be tapped while another runs, and is grey during a render as before. */
+    @Test
+    fun downloadStaysOnBesideAnotherDownload() {
+        val file = LoraSources.LoraFile("a.safetensors", 10L shl 20, null, "https://example.com/a")
+        val hit = hit(1).copy(versions = listOf(LoraSources.Version("7", "v1", "SD 1.5", emptyList(), file)))
+        var downloading by mutableStateOf(true)
+        var asked = 0
+        rule.setContent {
+            NightmareTheme {
+                Column {
+                    LoraBrowserContent(
+                        initialTarget = LoraSources.Target.SD15, installed = emptySet(), fetch = null, fetchError = null, busy = true,
+                        downloading = downloading, civitaiKey = "k", mature = false, onSaveKey = {}, onDownload = { _, _ -> asked++ },
+                        onCancel = {}, search = { _, _, _, _, _ -> LoraSources.Page(listOf(hit), null) }, details = { h, _ -> h },
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithText("Model 1").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.download)).performClick()
+        assertEquals(1, asked)
+        downloading = false
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.download)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun aTapBesideAnotherDownloadSaysWhatToWaitFor() {
+        val vm = HarnessViewModel(app)
+        try {
+            val other = ModelCatalog.byId(V1_MODEL)!!
+            vm.installing = other.id
+            vm.downloadLora("Cat", LoraSources.Version("7", "v1", "SD 1.5", emptyList(), LoraSources.LoraFile("a.safetensors", 10, null, "https://example.com/a")))
+            assertEquals(other.id, vm.installing)
+            assertEquals(app.getString(R.string.download_wait_for, other.label), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        } finally {
+            vm.viewModelScope.cancel()
+            vm.installing = null
+        }
     }
 
     /** ⚠ Get checkpoints spoke of LoRAs, and of another site it does not have. */

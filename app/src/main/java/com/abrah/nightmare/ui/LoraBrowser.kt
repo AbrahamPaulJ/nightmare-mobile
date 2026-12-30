@@ -103,7 +103,7 @@ fun LoraBrowserContent(
     fetch: Pair<String, ModelInstaller.Progress>?,
     /** Why the last download failed, by its file's key ([Version.fetchKey]). */
     fetchError: Pair<String, Throwable>?,
-    /** Another download is running — every Download is disabled (one at a time, §8.1). */
+    /** A render or another download is running (one at a time, §8.1). */
     busy: Boolean,
     civitaiKey: String,
     mature: Boolean,
@@ -120,6 +120,8 @@ fun LoraBrowserContent(
     kept: Set<String> = emptySet(),
     /** ⭐ Delete in the ⋮ of a [kept] version's card, after its confirm: the download goes. */
     onDeleteKept: (label: String, version: Version) -> Unit = { _, _ -> },
+    /** ⭐ …and it is a download: Download stays on, and its tap says what to wait for ([com.abrah.nightmare.HarnessViewModel.downloadLora]). */
+    downloading: Boolean = false,
     /** ⭐ Checkpoints: the key link opens Settings on its CivitAI key ([SettingsFocus.CIVITAI_KEY]). */
     onOpenKeySettings: () -> Unit = {},
     search: suspend (Source, Target, String, Sort, String?) -> Page = { src, t, q, s, c ->
@@ -214,7 +216,7 @@ fun LoraBrowserContent(
         BackHandler { selected = null }
         LoraDetail(
             shown, target, shownInstalled, fetch, fetchError, busy, civitaiKey, onSaveKey, download, onCancel,
-            details = details, onBack = { selected = null }, checkpoints = checkpoints, sizeCap = sizeCap, kept = if (checkpoints) kept else emptySet(),
+            details = details, onBack = { selected = null }, checkpoints = checkpoints, downloading = downloading, sizeCap = sizeCap, kept = if (checkpoints) kept else emptySet(),
             onDeleteKept = onDeleteKept,
         )
         return@Column
@@ -519,6 +521,7 @@ private fun ColumnScope.LoraDetail(
     kept: Set<String> = emptySet(),
     onDeleteKept: (String, Version) -> Unit = { _, _ -> },
     checkpoints: Boolean = false,
+    downloading: Boolean = false,
 ) {
     val uri = LocalUriHandler.current
     val full by produceState<Result<Hit>?>(initialValue = if (hit.versions.isNotEmpty()) Result.success(hit) else null, hit) {
@@ -563,7 +566,7 @@ private fun ColumnScope.LoraDetail(
             // ⭐ Audit A13-7: none of its files is one the app reads; the page was empty and said nothing.
             result.getOrThrow().versions.isEmpty() -> item { Status(stringResource(R.string.lb_none_importable)) }
             else -> items(result.getOrThrow().versions, key = { it.id }) { v ->
-                VersionCard(hit, v, installed, fetch, fetchError, busy, civitaiKey, onSaveKey, onDownload, onCancel, sizeCap, kept, onDeleteKept, checkpoints)
+                VersionCard(hit, v, installed, fetch, fetchError, busy, civitaiKey, onSaveKey, onDownload, onCancel, sizeCap, kept, onDeleteKept, checkpoints, downloading)
             }
         }
     }
@@ -586,6 +589,7 @@ private fun VersionCard(
     kept: Set<String> = emptySet(),
     onDeleteKept: (String, Version) -> Unit = { _, _ -> },
     checkpoints: Boolean = false,
+    downloading: Boolean = false,
 ) {
     val file = v.file
     val here = com.abrah.nightmare.LoraInstall.isHere(file, installed)
@@ -627,7 +631,7 @@ private fun VersionCard(
                     if (waiting) DeleteMenu(busy = busy, onDelete = { deleting = true })
                     StudioButton(
                         onClick = { onDownload(hit.name, v) },
-                        enabled = !busy && file != null && !tooLarge && !v.earlyAccess,
+                        enabled = (!busy || downloading) && file != null && !tooLarge && !v.earlyAccess,
                     ) { Text(stringResource(if (waiting) R.string.repair else R.string.download)) }
                 }
             }
