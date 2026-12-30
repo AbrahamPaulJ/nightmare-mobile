@@ -13147,7 +13147,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val warned = mutableSetOf<String>()
         // ⚠ One for the whole sweep, as every run of it is kept with ([MediaOutputNode.nameUpscaler]).
         val upscaler = UpscalerChoice.nodeDefault()
-        sweeping { row -> for ((i, overrides) in combos.withIndex()) {
+        var over = false
+        try { sweeping { row -> for ((i, overrides) in combos.withIndex()) {
             if (cancelBatch) {
                 say("batch: stopped after $done of ${combos.size}", bad = true)
                 break
@@ -13250,7 +13251,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 break
             }
             done++
-        } }
+        } }; over = true } finally {
+            // ⚠ A Cancel (or a throw) leaves by exception, past [settleBatch].
+            if (!over) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { countKept(batchId, started) }
+        }
         settleBatch(batchId, done, combos.size, started, waited)
     }
 
@@ -13262,6 +13266,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * Results yet when the review was offered. ⇒ Wait for the writes, then count this sweep's items.
      */
     internal suspend fun settleBatch(batchId: String, done: Int, total: Int, started: Long, waited: Boolean = false) {
+        val items = countKept(batchId, started)
+        say("batch: $done of $total done. ${items.size} are in Results")
+        if (waited) statusLine.stopped() else if (runError == null) runLog.totalMs?.let(statusLine::done)
+        if (items.size < done && runError == null) runError = text(R.string.save_failed, "${done - items.size} / $done")
+        // ⭐ GitHub #101: a popup when a batch is complete, to go through it and keep or delete each picture.
+        if (done >= 2) reviewOffer = items.takeIf { it.size >= 2 }
+    }
+
+    /** ⭐ The sweep's clock stops and its log says how many pictures are in Results, also after a Cancel: only the last one is on the canvas. */
+    internal suspend fun countKept(batchId: String, started: Long): List<String> {
         while (keeping.isNotEmpty()) kotlinx.coroutines.delay(20)
         refreshResultsNow()
         val items = kept.filter { it.batchId == batchId }.sortedBy { it.savedAt }.map { it.id }
@@ -13272,11 +13286,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // so say where the other seven went and offer to open it.
             keptCount = items.size,
         )
-        say("batch: $done of $total done. ${items.size} are in Results")
-        if (waited) statusLine.stopped() else if (runError == null) runLog.totalMs?.let(statusLine::done)
-        if (items.size < done && runError == null) runError = text(R.string.save_failed, "${done - items.size} / $done")
-        // ⭐ GitHub #101: a popup when a batch is complete, to go through it and keep or delete each picture.
-        if (done >= 2) reviewOffer = items.takeIf { it.size >= 2 }
+        return items
     }
 
     /**

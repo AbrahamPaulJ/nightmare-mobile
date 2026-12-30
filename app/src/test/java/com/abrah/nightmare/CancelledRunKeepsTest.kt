@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.canvas.RECIPES
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -120,6 +121,23 @@ class CancelledRunKeepsTest {
         assertEquals(mapOf("o" to pic), MediaOutputNode.plainPictures(g(drawn), mapOf("a" to pic)))
         assertTrue(MediaOutputNode.plainPictures(g(drawn), mapOf("a" to pic, "o" to pic)).isEmpty())
         assertTrue(MediaOutputNode.plainPictures(g(LoadImageNode.name), mapOf("a" to pic)).isEmpty())
+    }
+
+    /** ⚠ A sweep ended with Cancel kept its pictures and said nothing of them. Its count, and no offer to go through them. */
+    @Test
+    fun aCancelledSweepSaysHowManyPicturesAreKept() {
+        for (n in 1..2) {
+            val id = vm.ops.images.put(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF000000.toInt() + n * 0x303030) })
+            vm.keepResult(id, batchId = "b9", batchLabel = "run $n")
+        }
+        var over = false
+        vm.viewModelScope.launch { vm.countKept("b9", started = 0L); over = true }
+        until { over }
+        assertEquals(2, vm.runLog.keptCount)
+        assertFalse(vm.runLog.running)
+        assertEquals(null, vm.reviewOffer)
+        val src = java.io.File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText()
+        assertTrue("asked when the sweep is left by a Cancel", "if (!over) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { countKept(batchId, started) }" in src)
     }
 
     /** ⚠ A real Cancel needs a backend; that the Run's `finally` asks is read from the source. */
