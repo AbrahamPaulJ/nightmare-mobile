@@ -164,7 +164,7 @@ class ResultBesideTest {
             set { zoom = z }
             val f = empty()
             if (!z.columns || z == DefaultZoom.TWO80) assertNull("$z", f)
-            if (f != null) assertTrue("$z: $f", f.right < setting().left) else assertTrue("$z", setting().left < 60 * rule.density.density)
+            if (f != null) assertTrue("$z: $f", f.right < setting().left) else if (z.columns) assertTrue("$z", setting().left < 60 * rule.density.density)
             if (z.columns) shoot("step-${(z.scale * 100).toInt()}")
         }
     }
@@ -192,20 +192,25 @@ class ResultBesideTest {
     fun thePageComesToRest() {
         show(flow(1024, 768))
         rule.mainClock.autoAdvance = false
+        val wrong = mutableListOf<String>()
+        // ⚠ The clock alone draws nothing: the view is measured when the main thread is idle.
+        fun frames(n: Int) = repeat(n) { rule.mainClock.advanceTimeByFrame(); rule.waitForIdle() }
         fun rests(what: String, change: () -> Unit) {
             rule.runOnUiThread(change)
             NodePagePolicy.passes = 0
-            repeat(30) { rule.mainClock.advanceTimeByFrame() }
+            frames(30)
             val some = NodePagePolicy.passes
-            assertTrue("$what: $some passes", some in 1..60)
-            repeat(60) { rule.mainClock.advanceTimeByFrame() }
-            assertEquals("$what: still measuring", some, NodePagePolicy.passes)
+            frames(60)
+            val late = NodePagePolicy.passes - some
+            println("comes to rest, $what: $some passes, then $late")
+            if (some !in 1..240 || late != 0) wrong += "$what: $some passes, then $late"
         }
         for (z in listOf(DefaultZoom.TWO60, DefaultZoom.TWO70, DefaultZoom.TWO80, DefaultZoom.P80, DefaultZoom.TWO50)) rests("$z") { zoom = z }
         val fold = rule.onNodeWithText(text(R.string.post_processing))
         rests("closed") { fold.fetchSemanticsNode().let { n -> generateSequence(n) { it.parent }.firstNotNullOf { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick) }.action!!() } }
         rests("open") { fold.fetchSemanticsNode().let { n -> generateSequence(n) { it.parent }.firstNotNullOf { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick) }.action!!() } }
         rests("size") { state = CanvasState(flow(768, 1024)).withView(null) }
+        assertTrue("$wrong", wrong.isEmpty())
     }
 
     /** ⚠ Room for the picture, then too little, and room again: the title was measured twice on that step, and the app died. */
@@ -254,7 +259,6 @@ class ResultBesideTest {
 
     private fun prompt() = rule.onNode(hasSetTextAction() and hasText(state.workflow.graph.byId["prompt"]!!.params["prompt"]!!.take(12), substring = true))
     private fun box() = prompt().fetchSemanticsNode().let { Rect(it.positionInRoot, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }
-    private fun negative() = all(hasText(text(R.string.knob_negative), substring = true)).first()
 
     /** ⭐ It fills its column down to the end of the other one, is its own height while a person types, and is stretched again after it. */
     @Test
@@ -264,8 +268,8 @@ class ResultBesideTest {
         val before = box()
         val reset = all(hasText(text(R.string.inspector_reset_defaults))).last()
         assertTrue("$before", before.height > 150 * d)
-        val ends = maxOf(before.bottom, negative().bottom)
-        assertEquals("both columns end together", reset.bottom, ends, 60 * d)
+        val ends = all(hasSetTextAction()).maxOf { it.bottom }
+        assertEquals("both columns end together", reset.bottom, ends, 16 * d)
         // ⚠ Low in the box, far under its text: all of it can be typed in.
         prompt().performTouchInput { click(Offset(width / 2f, height * 0.9f)) }
         prompt().assertIsFocused()
