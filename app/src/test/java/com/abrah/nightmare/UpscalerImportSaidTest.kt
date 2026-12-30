@@ -17,6 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowToast
 
 /** ⭐ An upscaler picked on Models is shown while it is copied, can be stopped, and says when it is there. */
@@ -54,6 +55,8 @@ class UpscalerImportSaidTest {
             Thread.sleep(10)
         }
         assertNull("still importing", vm.importing)
+        ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS)
+        assertFalse("the next start would tell of a crash", File(app.filesDir, "in-flight.txt").exists())
     }
 
     @Test

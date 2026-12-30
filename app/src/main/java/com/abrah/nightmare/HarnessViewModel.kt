@@ -7510,6 +7510,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         downloadFailed(shown, modelError!!)
                     },
                 )
+                // ⚠ As every install: it clears the "app was busy" mark ([CrashReport]), else the next start told of a crash that was none.
+                refreshModels()
             }
         }
     }
