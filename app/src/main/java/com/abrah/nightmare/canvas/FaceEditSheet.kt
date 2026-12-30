@@ -14,9 +14,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material3.Button
@@ -42,6 +45,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.R
@@ -154,10 +158,13 @@ internal fun FaceEditSheet(
     com.abrah.nightmare.ui.PullDownSheet(onDismiss = onCancel) {
         // ⚠ No scroll: the picture stays in view while the sliders move (the user, 2026-10-21). ⭐ It takes ALL the
         // height the three rows and the buttons leave (weight), fitted to the width or the height, whichever it hits.
+        // ⚠ Sideways they leave it none: it stands left of them ([SideBySide]), and there they may scroll beside it.
+        val sideways = com.abrah.nightmare.ui.shortWindow()
+        val scroll = rememberScrollState()
         Column(
-            Modifier.weight(1f).padding(horizontal = 16.dp).padding(bottom = 16.dp),
+            Modifier.weight(1f).then(if (sideways) Modifier.verticalScroll(scroll) else Modifier).padding(horizontal = 16.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        ) { SideBySide(10.dp, stacked = false, chrome = 88.dp) {
             com.abrah.nightmare.ui.SectionHeading(
                 stringResource(R.string.face_edit_title),
                 note = if (installed) stringResource(R.string.face_edit_hold_hint) else stringResource(R.string.face_edit_not_installed),
@@ -168,7 +175,7 @@ internal fun FaceEditSheet(
             val pan = remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
             var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
             Box(
-                Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                (if (sideways) Modifier.sideFrame().height(editorCap()) else Modifier.weight(1f)).testTag("face-picture").fillMaxWidth().clip(RoundedCornerShape(12.dp))
                     .onSizeChanged { box = it }
                     .viewerZoom(key = Unit, scale = zoom, offset = pan, bounds = { box }, onDismiss = {})
                     // ⚠ Hold shows the original only after a beat, so the first finger of a pinch does not flash it;
@@ -216,7 +223,7 @@ internal fun FaceEditSheet(
                 StudioTextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
                 StudioButton(onClick = { onDone(values.toMap()) }) { Text(stringResource(R.string.face_edit_done)) }
             }
-        }
+        } }
     }
 }
 

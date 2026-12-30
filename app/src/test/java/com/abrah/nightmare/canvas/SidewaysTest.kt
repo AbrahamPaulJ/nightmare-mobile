@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
@@ -144,6 +145,21 @@ class SidewaysTest {
 
     @Test @Config(qualifiers = "w640dp-h360dp-land-mdpi")
     fun aSmallPhoneWithButtonsAtTheSide() { viewer(1024, 1024); clearOfThePicture(0, 36, Insets.of(48, 0, 0, 0)) }
+
+    /** ⚠ Edit face had no room for its picture sideways: the rows and buttons took the whole height. */
+    @Test @Config(qualifiers = "w640dp-h360dp-land-mdpi")
+    fun theFaceEditorKeepsItsPicture() {
+        show { FaceEditSheet(marked(768, 1024, 3), mapOf("mouth_smile" to "0.6"), onDone = {}, onCancel = {}) }
+        rule.waitForIdle()
+        val pic = rule.onNodeWithTag("face-picture").fetchSemanticsNode().boundsInWindow
+        assertTrue("the picture at $pic", pic.height >= 240f && pic.width >= 240f)
+        val slider = rule.onNodeWithText(text(R.string.face_edit_group_mouth)).fetchSemanticsNode().boundsInWindow
+        assertTrue("$slider beside $pic", slider.left >= pic.right)
+        com.github.takahirom.roborazzi.captureScreenRoboImage(goldenPath(this, "face-edit-sideways"))
+        // The buttons are a scroll away, and the picture stays.
+        rule.onNodeWithText(text(R.string.face_edit_done)).performScrollTo().assertIsDisplayed()
+        assertEquals(pic.top, rule.onNodeWithTag("face-picture").fetchSemanticsNode().boundsInWindow.top, 2f)
+    }
 
     /** ⭐ The eye takes both columns away and gives the picture their room. */
     @Test
