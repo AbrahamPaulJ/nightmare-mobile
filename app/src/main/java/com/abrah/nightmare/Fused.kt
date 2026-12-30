@@ -992,6 +992,12 @@ class SdSampler(
         fun canInpaint(family: Family): Boolean =
             ALL.any { it.family == family && it.inpaint }
 
+        /** ⭐ Whether a sampler that paints a mask ([inpaint]), or one that does not, can run on [m]: the node's Model list and Run's own offer. */
+        fun takes(inpaint: Boolean, m: ModelSpec, caps: DeviceProbe.Caps): Boolean =
+            // ⚠ A background remover never paints (RMBG 3.0 is Fibo's family since `fibo2.inpaint`, GitHub #179), and a Fill model only
+            // where there is a mask ([ModelSpec.fill], GitHub #183).
+            if (inpaint) canInpaint(m.family) && !m.matte && !m.textOnlyOn(caps) else !m.fill
+
         fun typeFor(family: Family, inpaint: Boolean): String =
             (ALL.firstOrNull { it.family == family && it.inpaint == inpaint }
                 // ⚠ A family with no inpaint type (the DiT ones) asked for one:

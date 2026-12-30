@@ -115,6 +115,7 @@
     <string name="stop_run_confirm">Stop</string>
     <string name="stop_run_keep">Keep running</string>
     <string name="importing_model">Importing %1$s…</string>
+    <string name="chip_checking">Checking what this phone can run</string>
     <string name="import_packed_unnamed">This file packs its weights two to a byte, which the engine cannot read. Import a GGUF or fp8 version instead.</string>
     <string name="importing_working">reading the archive</string>
     <!-- The output shape controls on the model in use. -->
@@ -762,6 +763,8 @@
     <string name="results_import">Import pictures</string>
     <string name="results_imported">Imported %1$d of %2$d. Pictures with no Nightmare, ComfyUI or A1111 info were skipped.</string>
     <string name="flows_import_png_none">This picture has no Nightmare flow inside. Only pictures saved with \"Write how it was made\" on carry one.</string>
+    <string name="flows_import_not_a_flow">This is not a Nightmare flow. From ComfyUI, import a PNG picture it saved: its prompt and settings are read.</string>
+    <string name="flows_imported_rendering">Imported as %1$s. Open it when the render is done.</string>
     <string name="import_too_large_for_adapter">At %1$d MB this is too large to be a LoRA or embedding; import checkpoints in Models.</string>
     <string name="flows_import_png_foreign">Read from a %1$s picture: %2$s. It was made with %3$s; this flow uses the model selected here.</string>
     <string name="import_read_prompt">the prompt</string>
@@ -873,10 +876,12 @@
     <string name="model_needed_title">This flow needs a model</string>
     <string name="model_downloaded">Downloaded.</string>
     <string name="model_downloaded_run">Downloaded. Run the flow now?</string>
-    <string name="model_substitute_body">"%1$s" is not on this phone and has no download. It was imported somewhere else. Download %2$s (%3$s) and use it for this flow instead?</string>
+    <string name="model_substitute_body">\"%1$s\" is not on this phone and has no download. Download %2$s (%3$s) and use it for this flow instead?</string>
+    <string name="model_use_here_body">\"%1$s\" is not on this phone. Use %2$s for this flow?</string>
     <string name="model_not_here">%1$s is not on this phone and has no download. Import it, or choose another model</string>
     <string name="model_segment_needed">%1$s is not installed. This flow\'s Segment model node needs it. Download it (%2$s)?</string>
     <string name="model_not_installed">%1$s is not installed. Download it (%2$s)?</string>
+    <string name="model_download_unfinished">The download of %1$s is not finished. Go on (%2$s left)?</string>
     <string name="knob_needs_title">%1$s needs a download</string>
     <string name="knob_needs_body">%1$s uses %2$s, which is not on this phone yet. Download it now (%3$s)?</string>
     <string name="model_download_progress">%1$s of %2$s · %3$s</string>

@@ -225,7 +225,7 @@ class MainActivity : LanguageActivity() {
                 viewModelStoreOwner = AppViewModels,
                 factory = androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.getInstance(application),
             )
-            // ⭐ Ask the chip once, at first launch (the user's call, 2026-09-17).
+            // ⭐ Ask the chip once (the user's call, 2026-09-17), when its NPU runtime is here: this never downloads.
             androidx.compose.runtime.LaunchedEffect(Unit) { vm.probeVideoSupport() }
             // ⭐ GitHub #107: pictures shared in from another app go to the Send to dialog.
             val sharedNow = shared.value
@@ -886,7 +886,7 @@ fun HarnessScreen(
         // question it answers ("why did that fail on my phone") is asked while
         // looking at the thing that failed.
         if (vm.showDeviceInfo) {
-            DeviceSheet(vm.deviceCaps, onDismiss = { vm.setDeviceInfoVisible(false) })
+            DeviceSheet(vm.deviceCaps, onDismiss = { vm.setDeviceInfoVisible(false) }, chipCheck = vm.chipCheck, onCancel = vm::cancelModelInstall)
         }
         // ⭐ The sweep builder. ⚠ A dialog over the canvas for the same reason
         // the device sheet is one: it is answering a question about the graph
@@ -1010,6 +1010,7 @@ fun HarnessScreen(
                         onUseVideo = vm::askUseVideo,
                         importing = vm.importing,
                         importProgress = vm.importProgress,
+                        chipCheck = vm.chipCheck,
                         importOpen = vm.importOpen,
                         onCloseImport = { vm.importOpen = false },
                         onFindCheckpoint = vm::openCheckpointBrowser,
@@ -1166,6 +1167,7 @@ fun HarnessScreen(
                         onOpenSaved = vm::openSaved,
                         onDeleteSaved = vm::deleteSaved,
                         onRenameSaved = vm::renameWorkflow,
+                        renameError = vm::renameError,
                         onShareSaved = vm::shareSavedWorkflow,
                     )
                 },
@@ -1422,14 +1424,19 @@ fun HarnessScreen(
 @Composable
 internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessViewModel) {
     val displayLabel = if (m is HarnessViewModel.MissingModel.Describe) vm.describeLabel(m.model) else m.label
-    val bytes = vm.missingBytes(m)
+    val progress = vm.missingProgress
+    // ⚠ Once: what is left shrinks while the bar below runs. ⚠ Read again when that download stops or fails with the window open.
+    val still = progress == null
+    val bytes = remember(m, still) { vm.missingBytes(m) }
     // ⭐ As the model's own card counts it ([com.abrah.nightmare.ui.gb2]).
     val inGb = m is HarnessViewModel.MissingModel.Checkpoint
+    // ⭐ A model on the phone can stand in for the flow's: asked as that, with no download in it.
+    val here = (m as? HarnessViewModel.MissingModel.Checkpoint)?.takeIf { it.here }
     val size = if (inGb) com.abrah.nightmare.ui.gb2(bytes) else com.abrah.nightmare.ui.addonSize(bytes)
-    val progress = vm.missingProgress
     val done = vm.missingInstalled
     // ⭐ Files deleted from a built-in: say which, and call it a repair.
-    val repair = remember(m, done) { vm.repairOf(m) }
+    val repair = remember(m, done, still) { vm.repairOf(m) }
+    val unfinished = remember(m, done, still) { vm.unfinishedOf(m) }
     // ⭐ Asked by switching a knob on ([HarnessViewModel.offerSwitchedOn]): named, and nothing to Run after.
     val knob = vm.missingForKnob
     // ⭐ The Chat's model is here and only the engine under it is asked for, after an update of it.
@@ -1459,8 +1466,9 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                     when {
                         done && (knob != null || m is HarnessViewModel.MissingModel.Translate || m is HarnessViewModel.MissingModel.Describe) -> stringResource(R.string.model_downloaded)
                         done -> stringResource(R.string.model_downloaded_run)
+                        here != null -> stringResource(R.string.model_use_here_body, here.wantedLabel, displayLabel)
                         m is HarnessViewModel.MissingModel.Checkpoint && m.substitute && m.wanted.isNotBlank() ->
-                            stringResource(R.string.model_substitute_body, m.wanted, displayLabel, size)
+                            stringResource(R.string.model_substitute_body, m.wantedLabel, displayLabel, size)
                         // ⭐ The language pair by its NAME, not the enum's code,
                         // and a promise that the tap needs no repeating.
                         m is HarnessViewModel.MissingModel.Translate ->
@@ -1471,6 +1479,8 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                         chatEngine -> stringResource(R.string.chat_engine_body, com.abrah.nightmare.vlm.PhoneChat.label, size)
                         m is HarnessViewModel.MissingModel.Describe ->
                             androidx.compose.ui.res.stringResource(if (m.forChat) R.string.chat_needs_body else if (m.forEnhance) R.string.enhance_needs_body else R.string.describe_needs_body, if (m.forChat) m.model.label else vm.describeLabel(m.model), size)
+                        // ⚠ Not over its moving bar (Hide, then Run).
+                        unfinished && progress == null -> stringResource(R.string.model_download_unfinished, displayLabel, size)
                         repair.isNotEmpty() -> androidx.compose.ui.res.stringResource(
                             R.string.repair_body, displayLabel, repair.joinToString(), size,
                         )
@@ -1481,16 +1491,19 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                     }
                 )
                 if (progress != null) {
+                    // ⭐ No total while an archive unpacks: a moving bar and the phase, as the model's card has it. It read "0.00 of 0.00 GB".
+                    val sized = progress.total > 0
                     com.abrah.nightmare.ui.StudioLinearProgress(
-                        { progress.fraction },
+                        if (sized) ({ progress.fraction }) else null,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     val (done1, total1) = com.abrah.nightmare.ui.progressSizes(progress.done, progress.total, inGb)
+                    val phase = phaseText(androidx.compose.ui.platform.LocalContext.current, progress.phase)
                     Text(
-                        stringResource(R.string.model_download_progress, done1, total1, phaseText(androidx.compose.ui.platform.LocalContext.current, progress.phase)),
+                        if (sized) stringResource(R.string.model_download_progress, done1, total1, phase) else phase,
                         style = MaterialTheme.typography.bodySmall,
                     )
-                } else if (!done) {
+                } else if (!done && here == null) {
                     Text(stringResource(R.string.model_use_wifi), style = MaterialTheme.typography.bodySmall)
                 }
                 vm.modelError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -1522,6 +1535,7 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                         Text(stringResource(R.string.model_not_now))
                     }
                 }
+                here != null -> com.abrah.nightmare.ui.StudioButton(onClick = { vm.useModelHere() }) { Text(stringResource(R.string.use)) }
                 else -> com.abrah.nightmare.ui.StudioButton(onClick = { vm.downloadMissingModel() }) {
                     Text(androidx.compose.ui.res.stringResource(if (repair.isNotEmpty()) R.string.repair else R.string.download))
                 }

@@ -65,6 +65,8 @@ fun WorkflowsScreen(
     onOpenSaved: (String) -> Unit,
     onDeleteSaved: (String) -> Unit,
     onRenameSaved: (String, String) -> Unit = { _, _ -> },
+    /** Why a flow (first) cannot be given a name (second), or null: the store's rule. */
+    renameError: (String, String) -> String? = { _, _ -> null },
     /** ⭐ Hand a saved flow to another app, as importable JSON. */
     onShareSaved: (String) -> Unit = {},
     /**
@@ -231,6 +233,7 @@ fun WorkflowsScreen(
             confirm = stringResource(R.string.flows_rename),
             onDismiss = { renaming = null },
             onConfirm = { onRenameSaved(from, it); renaming = null },
+            validate = { renameError(from, it) },
         )
     }
 
@@ -259,23 +262,29 @@ internal fun NameDialog(
     confirm: String,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
+    /** ⭐ Why a name will not do, or null, said under the field as Save's dialog says it: Rename closed on a refused name and lost it. */
+    validate: (String) -> String? = { null },
 ) {
     var name by remember { mutableStateOf(initial) }
+    val why = remember(name) { if (name.isBlank() || name.trim() == initial) null else validate(name) }
     StudioDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            StudioTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text(stringResource(R.string.name)) },
-                singleLine = true,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                StudioTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.name)) },
+                    singleLine = true,
+                )
+                why?.let { Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.error) }
+            }
         },
         confirmButton = {
             StudioButton(
                 onClick = { onConfirm(name) },
-                enabled = name.isNotBlank() && name.trim() != initial,
+                enabled = name.isNotBlank() && name.trim() != initial && why == null,
             ) { Text(confirm) }
         },
         dismissButton = { StudioOutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },

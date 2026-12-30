@@ -82,6 +82,16 @@ class CardAgreesTest {
         }
     }
 
+    /** ⭐ A phone with no Snapdragon: every closed model names the chip as the reason, not "this device cannot run it". */
+    @Test
+    fun withNoSnapdragonTheCardNamesTheChip() {
+        val caps = DeviceProbe.Caps(DeviceProbe.FLOOR_ARCH, 0, measured = true, soc = "MT6989", ramBytes = 16L shl 30, qualcomm = false)
+        val m = ModelCatalog.byId(com.abrah.nightmare.V1_MODEL)!!
+        assertEquals(Refusal(R.string.models_no_snapdragon, listOf(m.label, "MT6989")), cardLine(row(m, caps), caps))
+        val short = models.map { row(it, caps) }.filter { it.unsupported() && !it.spec.coresTooOld }.filter { cardLine(it, caps)?.res == R.string.cannot_run_it }
+        assertEquals(emptyList<String>(), short.map { it.spec.id })
+    }
+
     /** ⭐ The chips a badge names on an 8s chip do get the model, and the 8s chip it leaves out does not. */
     @Test
     fun swapNamesChipsThatTakeIt() {

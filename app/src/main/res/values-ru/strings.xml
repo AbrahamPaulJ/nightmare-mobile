@@ -96,6 +96,7 @@
     <string name="stop_run_confirm">Остановить</string>
     <string name="stop_run_keep">Продолжить</string>
     <string name="importing_model">Импорт %1$s…</string>
+    <string name="chip_checking">Проверяем, что может запустить этот телефон</string>
     <string name="import_packed_unnamed">В этом файле веса упакованы по два в байт, движок такое не читает. Импортируйте версию GGUF или fp8.</string>
     <string name="importing_working">чтение архива</string>
     <string name="resolution">Разрешение</string>
@@ -745,6 +746,8 @@
     <string name="results_import">Импорт картинок</string>
     <string name="results_imported">Импортировано %1$d из %2$d. Картинки без данных Nightmare, ComfyUI или A1111 пропущены.</string>
     <string name="flows_import_png_none">В этой картинке нет схемы Nightmare. Она есть только в картинках, сохранённых с включённой настройкой «Записывать в картинку, как она сделана».</string>
+    <string name="flows_import_not_a_flow">Это не схема Nightmare. Из ComfyUI импортируйте сохранённую им картинку PNG: из неё берутся промпт и настройки.</string>
+    <string name="flows_imported_rendering">Импортировано как «%1$s». Откройте после завершения рендера.</string>
     <string name="import_too_large_for_adapter">%1$d МБ слишком много для LoRA или эмбеддинга; чекпойнты импортируются в «Модели».</string>
     <string name="flows_import_png_foreign">Прочитано из картинки %1$s: %2$s. Она сделана моделью %3$s; эта схема использует модель, выбранную здесь.</string>
     <string name="import_read_prompt">промпт</string>
@@ -856,10 +859,12 @@
     <string name="model_needed_title">Для этой схемы нужна модель</string>
     <string name="model_downloaded">Загружено.</string>
     <string name="model_downloaded_run">Скачано. Запустить схему сейчас?</string>
-    <string name="model_substitute_body">«%1$s» отсутствует на этом телефоне и недоступна для скачивания: она была импортирована на другом устройстве. Скачать %2$s (%3$s) и использовать её в этой схеме вместо исходной?</string>
+    <string name="model_substitute_body">«%1$s» отсутствует на этом телефоне и недоступна для скачивания. Скачать %2$s (%3$s) и использовать её в этой схеме вместо исходной?</string>
+    <string name="model_use_here_body">«%1$s» отсутствует на этом телефоне. Использовать %2$s в этой схеме?</string>
     <string name="model_not_here">«%1$s» отсутствует на этом телефоне и недоступна для скачивания. Импортируйте её или выберите другую модель</string>
     <string name="model_segment_needed">%1$s не установлена: она нужна узлу «Модель сегментации» в этой схеме. Скачать (%2$s)?</string>
     <string name="model_not_installed">%1$s не установлена. Скачать (%2$s)?</string>
+    <string name="model_download_unfinished">Загрузка %1$s не завершена. Продолжить (осталось %2$s)?</string>
     <string name="knob_needs_title">Для «%1$s» нужна загрузка</string>
     <string name="knob_needs_body">«%1$s» использует %2$s, её ещё нет на телефоне. Скачать сейчас (%3$s)?</string>
     <string name="model_download_progress">%1$s из %2$s · %3$s</string>

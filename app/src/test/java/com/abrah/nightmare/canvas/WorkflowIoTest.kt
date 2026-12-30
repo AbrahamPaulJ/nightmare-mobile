@@ -202,6 +202,15 @@ class WorkflowIoTest {
         assertTrue(e.message!!, e.message!!.contains("not a workflow"))
     }
 
+    /** ⭐ A ComfyUI workflow was refused as "workflow format -1; this app reads 2". */
+    @Test
+    fun aComfyUiWorkflowIsNotAFlowAndNoFormatNumberIsNamed() {
+        val e = assertThrows(NotAFlowError::class.java) {
+            workflowFromJson("""{"last_node_id": 9, "nodes": [{"id": 3, "type": "KSampler"}], "links": [], "version": 0.4}""")
+        }
+        assertTrue(e.message!!, "-1" !in e.message!!)
+    }
+
     @Test
     fun aFutureFormatIsRefusedByNumber() {
         val e = assertThrows(WorkflowFormatError::class.java) {

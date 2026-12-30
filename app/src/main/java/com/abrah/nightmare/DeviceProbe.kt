@@ -865,6 +865,10 @@ object DeviceProbe {
      */
     private const val PROBE_TIMEOUT_S = 20L
 
+    /** ⭐ Is there anything to ask, and something to ask it with? Only then may the runtime be fetched for [measure]. */
+    fun canMeasure(context: Context): Boolean =
+        caps().qualcomm && File(context.applicationInfo.nativeLibraryDir, BackendProcess.EXECUTABLE).exists()
+
     suspend fun measure(context: Context): Caps? = withContext(Dispatchers.IO) {
         // ⚠ No Hexagon to ask, and no runtime to ask it with ([runtimeLibs]).
         if (!caps().qualcomm) return@withContext null

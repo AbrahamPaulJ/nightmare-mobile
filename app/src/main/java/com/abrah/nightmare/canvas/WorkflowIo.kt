@@ -67,7 +67,10 @@ data class LoadedWorkflow(
     val notes: List<String> = emptyList(),
 )
 
-class WorkflowFormatError(message: String) : Exception(message)
+open class WorkflowFormatError(message: String) : Exception(message)
+
+/** ⭐ A JSON file of some other app: a ComfyUI workflow is the usual one. An import says so in the person's language. */
+class NotAFlowError : WorkflowFormatError("not a workflow file: it has no \"format\"")
 
 /** Bumped only when the shape changes incompatibly. ⭐ 2: the alpha's, with the format-1 migrations deleted. */
 const val WORKFLOW_FORMAT = 2
@@ -203,6 +206,8 @@ private fun parseWorkflow(json: String): LoadedWorkflow {
     } catch (e: Exception) {
         throw WorkflowFormatError("not a workflow file: ${e.message}")
     }
+    // ⚠ Its own answer: it was counted as format -1, "workflow format -1; this app reads 2".
+    if (!root.has("format")) throw NotAFlowError()
     val format = root.optInt("format", -1)
     // ⚠ Refused by number rather than adapted to. A file from a newer app may
     // mean something different by the same field names, and guessing produces a
@@ -464,13 +469,16 @@ class WorkflowStore(private val dir: File) {
      */
     fun rename(from: String, to: String): String? {
         val target = to.trim()
-        validName(target)?.let { return it }
+        renameError(from, target)?.let { return it }
         if (target == from) return null
         val src = file(from)
         if (!src.isFile) return "\"$from\" is gone"
-        taken(target)?.let { return it }
         return if (src.renameTo(file(target))) null else "could not rename \"$from\""
     }
+
+    /** ⭐ Why [from] cannot be called [to], or null: [rename]'s own rule, asked by its dialog while the name is typed. */
+    fun renameError(from: String, to: String): String? =
+        validName(to) ?: if (to.trim() == from) null else taken(to)
 
     /**
      * ⭐ Why [name] is not free, or null: a saved flow has it. ⚠ One rule for Rename and Save, the file's own answer: names

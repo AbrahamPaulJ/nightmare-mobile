@@ -1521,12 +1521,12 @@ internal fun NodeInspectorBody(
                 // hardcoded in the UI.
                 // ⚠⚠ [SdSampler.canInpaint], not a copy of it: the Use dialog
                 // asks the same question and the two must give one answer.
-                installed = if ((type as? com.abrah.nightmare.SdSampler)?.inpaint == true) {
-                    // ⚠ …and never a background remover (RMBG 3.0 is Fibo's family since `fibo2.inpaint`, GitHub #179).
-                    installedModels.filter { com.abrah.nightmare.SdSampler.canInpaint(it.family) &&
-                        com.abrah.nightmare.ModelCatalog.byId(it.id)?.let { m -> !m.matte && !m.textOnlyOn(com.abrah.nightmare.DeviceProbe.caps()) } != false }
-                    // ⚠ A Fill model only where there is a mask ([com.abrah.nightmare.ModelSpec.fill], GitHub #183).
-                } else installedModels.filter { com.abrah.nightmare.ModelCatalog.byId(it.id)?.fill != true },
+                installed = ((type as? com.abrah.nightmare.SdSampler)?.inpaint == true).let { inpaint ->
+                    installedModels.filter { c ->
+                        com.abrah.nightmare.ModelCatalog.byId(c.id)?.let { com.abrah.nightmare.SdSampler.takes(inpaint, it, com.abrah.nightmare.DeviceProbe.caps()) }
+                            ?: (!inpaint || com.abrah.nightmare.SdSampler.canInpaint(c.family))
+                    }
+                },
                 currentId = node.params["model"].orEmpty(),
                 onPick = { onSetModel(nodeId, it) },
             )

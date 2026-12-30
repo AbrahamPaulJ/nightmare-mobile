@@ -823,14 +823,56 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun setDeviceInfoVisible(on: Boolean) {
         showDeviceInfo = on
-        if (on && DeviceProbe.measured == null) {
-            viewModelScope.launch {
-                DeviceProbe.measure(getApplication())
-                // ⚠ The MODEL LIST depends on this: which tier each row offers,
-                // and whether it offers one at all. A measurement that arrived
-                // without refreshing would leave the picker showing the guess.
+        if (on && DeviceProbe.measured == null) measureChip()
+    }
+
+    private val CHIP_CHECK_ID = "\u0000chip"
+
+    /** ⭐ The download [measureChip] needs, for its banner on Models and on the Device page. Null when none runs. */
+    val chipCheck: ModelInstaller.Progress? get() = if (installing == CHIP_CHECK_ID) installProgress else null
+
+    /** ⚠ Another download was running when the chip was to be measured: its end asks again. */
+    private var measureWaits = false
+
+    /**
+     * ⭐ Measures the NPU and reads the model list again: which build each row offers, and whether it offers one at all, hang on it.
+     *
+     * ⚠⚠ The measuring runs on the NPU runtime, 36 MB, or 204 MB on a chip no table knows. Where it is not here yet it comes down as
+     * a DOWNLOAD, with its bar and Cancel: it came without a word. Cancelled or failed, the chip stays as it was read, and the next
+     * opening asks again.
+     */
+    private fun measureChip() {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val need = withContext(kotlinx.coroutines.Dispatchers.IO) { if (DeviceProbe.canMeasure(ctx)) BackendProcess.runtimeMissing(ctx) else -1L }
+            if (need < 0L) return@launch
+            if (need > 0L) {
+                if (installing == CHIP_CHECK_ID) return@launch
+                if (installing != null) { measureWaits = true; return@launch }
+                cancelInstall = false
+                installProgress = ModelInstaller.Progress("starting", 0, need)
+                installing = CHIP_CHECK_ID
+                val here = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        BackendProcess.prepareRuntime(ctx, { cancelInstall }) { p ->
+                            viewModelScope.launch { if (installing == CHIP_CHECK_ID) tickProgress(p) }
+                        }
+                    }.onFailure { android.util.Log.w("Harness", "the chip's check could not fetch the NPU runtime", it) }.isSuccess
+                }
+                // ⚠ Before the download is let go: that starts the queue, and a queued model's build is chosen by the chip.
+                if (here) DeviceProbe.measure(ctx)
+                DownloadNotice.clear(ctx)
+                installing = null
+                installProgress = null
+                // ⚠ Also after a cancel: it takes the crash mark away ([CrashReport]).
+                refreshModels()
+                if (!here) return@launch
+            } else {
+                DeviceProbe.measure(ctx)
                 refreshModels()
             }
+            // ⭐ …and the runtime is here now: Neodragon's own question too.
+            if (videoProbeWaits) probeVideoSupport()
         }
     }
 
@@ -864,6 +906,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     var currentWorkflowName by mutableStateOf<String?>(null)
         private set
+
+    /** ⭐ Why [from] cannot be called [to], or null: the store's rule, for the rename window. */
+    fun renameError(from: String, to: String): String? = store.renameError(from, to)
 
     /**
      * Rename a saved workflow.
@@ -1645,6 +1690,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 result.fold(
                     onSuccess = { (name, loaded) ->
                         refreshWorkflows()
+                        // ⭐ It is saved above, so a render only keeps it from opening. ⚠ The guard's refusal read as a failed
+                        // import, and a second try left a second copy.
+                        if (renderingNow) {
+                            workflowError = null
+                            say("imported \"$name\"")
+                            toast(text(R.string.flows_imported_rendering, name))
+                            return@fold
+                        }
                         // ⚠ Through the guard, so importing over unsaved work
                         // asks first exactly as opening a saved flow does.
                         guardedOpen(name) {
@@ -1659,6 +1712,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     },
                     onFailure = {
+                        if (it is com.abrah.nightmare.canvas.NotAFlowError) {
+                            workflowError = text(R.string.flows_import_not_a_flow)
+                            return@fold
+                        }
                         ErrorReport.record(it)
                         workflowError = "could not import that file. ${it.message}"
                     },
@@ -1859,15 +1916,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // [setDeviceInfoVisible] still holds (it unpacks the QNN
             // libraries), which is why this is not at app start and not for a
             // chip the tables already know.
-            if (DeviceProbe.needsMeasuring()) {
-                viewModelScope.launch {
-                    DeviceProbe.measure(getApplication())
-                    // ⚠ The rows are computed from the caps, so a measurement
-                    // that arrived without this would leave the picker showing
-                    // the guess it was taken to replace.
-                    refreshModels()
-                }
-            }
+            if (DeviceProbe.needsMeasuring()) measureChip()
         }
     }
 
@@ -1979,6 +2028,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     BackendKeepAliveService.release(ctx, BackendKeepAliveService.DOWNLOAD)
                 }
                 RunWakeLock.end()
+                // ⚠ Not beside a render: it would bring a second QNN up in this process. The next start asks then.
+                if (videoProbeWaits) probeVideoSupport()
+                if (measureWaits && installingState == null) {
+                    measureWaits = false
+                    if (showDeviceInfo || showModels && DeviceProbe.needsMeasuring()) measureChip()
+                }
             }
             if (was != v) markQueue()
         }
@@ -2068,7 +2123,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** The phase/bytes of [importing], or null. */
     val importProgress: ModelInstaller.Progress? get() = if (importing != null) installProgress else null
     @Volatile private var cancelInstall = false
-    private var installProgress by mutableStateOf<ModelInstaller.Progress?>(null)
+    internal var installProgress by mutableStateOf<ModelInstaller.Progress?>(null)
 
     /**
      * ⭐⭐ The ONE place a download's progress reaches the UI: the field, plus
@@ -2205,6 +2260,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun downloadLabel(id: String): String = when (id) {
         VIDEO_INSTALL_ID -> "Video models"
         MOVE_ID -> text(R.string.models_moving)
+        CHIP_CHECK_ID -> text(R.string.chip_checking)
         MissingModel.Engine.installId -> com.abrah.nightmare.DitEngine.LABEL
         SEGMENTER_INSTALL_ID -> com.abrah.nightmare.segment.Segmenter.LABEL
         else -> loraLabels[id] ?: ModelCatalog.byId(id)?.label ?: UpscalerCatalog.byId(id)?.label ?: toolLabel(id) ?: id
@@ -2948,6 +3004,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     private var videoSupported: Boolean? = null
 
+    /** ⭐ [probeVideoSupport] was asked before the NPU runtime was on the phone. */
+    internal var videoProbeWaits = false
+        private set
+
     /** ⭐ What the video row reads from DISK — split out so [refreshModels] can read it on a worker. */
     data class VideoDisk(val installedBytes: Long, val missing: List<String>, val weightsMissing: List<String>)
 
@@ -2989,13 +3049,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             refreshVideoModels()
             return
         }
+        // ⚠ Not beside a render, the canvas's or an API client's: the next end of a download, or the next start, asks.
+        if (renderingNow || RunLock.heldBy != null) { videoProbeWaits = true; return }
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            com.abrah.nightmare.npu.VideoGate.probeIfNeeded(ctx, BuildConfig.VERSION_CODE) {
-                runCatching {
-                    com.abrah.nightmare.npu.NpuCanary.run(ctx, com.abrah.nightmare.npu.QnnRunner(ctx))
-                }.getOrNull()
-            }
+            askVideoCanary(ctx)
             viewModelScope.launch {
+                // ⭐ Still no answer: the NPU runtime comes with the first model, and the end of that install asks again ([installing]).
+                videoProbeWaits = com.abrah.nightmare.npu.VideoGate.supported == null
+                if (videoProbeWaits) return@launch
                 // ⚠⚠ Permissive, matching `NpuCanary.canDownload`: only a REAL
                 // refusal blocks a phone. A check that could not run must not
                 // lock out a device that would have worked.
@@ -3003,6 +3064,23 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 refreshVideoModels()
             }
         }
+    }
+
+    private fun askVideoCanary(ctx: Application) =
+        com.abrah.nightmare.npu.VideoGate.probeIfNeeded(ctx, BuildConfig.VERSION_CODE, { BackendProcess.runtimeHere(ctx) }) {
+            runCatching {
+                com.abrah.nightmare.npu.NpuCanary.run(ctx, com.abrah.nightmare.npu.QnnRunner(ctx))
+            }.getOrNull()
+        }
+
+    /** ⭐ May Neodragon be downloaded? Blocking, with the NPU runtime here: an unknown chip is measured first, then the canary runs. */
+    private suspend fun videoRunsHere(ctx: Application): Boolean {
+        val gate = com.abrah.nightmare.npu.VideoGate
+        if (gate.supported == null && !renderingNow && RunLock.heldBy == null) {
+            if (DeviceProbe.needsMeasuring()) { DeviceProbe.measure(ctx); gate.load(ctx, BuildConfig.VERSION_CODE) }
+            askVideoCanary(ctx)
+        }
+        return !gate.hidden
     }
 
     fun installVideoModels() {
@@ -3016,9 +3094,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         refreshVideoModels()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
+                // ⭐⭐ The runtime first, on the same bar, and the chip's answer before the 8.6 GB: a phone with no model yet had none, and got
+                // its "no" with the download done.
+                val runtime = BackendProcess.runtimeMissing(ctx)
+                val videos = (vi.totalBytes - vi.installedBytes(ctx)).coerceAtLeast(0L)
+                if (runtime > 0) BackendProcess.prepareRuntime(ctx, { cancelInstall }) { p ->
+                    viewModelScope.launch { tickProgress(ModelInstaller.Progress(p.phase, p.done.coerceAtMost(runtime), runtime + videos)) }
+                }
+                if (!videoRunsHere(ctx)) {
+                    viewModelScope.launch { videoSupported = false }
+                    throw java.io.IOException(text(R.string.cannot_run_it))
+                }
                 vi.install(
                     ctx,
-                    onProgress = { p -> viewModelScope.launch { tickProgress(p) } },
+                    onProgress = { p -> viewModelScope.launch { tickProgress(if (p.total > 0) p.copy(done = runtime + p.done, total = runtime + p.total) else p) } },
                     isCancelled = { cancelInstall },
                 )
                 viewModelScope.launch {
@@ -3044,6 +3133,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     installing = null
                     installProgress = null
                     refreshVideoModels()
+                    // ⚠ It takes the crash mark away ([CrashReport]).
+                    refreshModels()
                 }
             }
         }
@@ -3601,9 +3692,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
          * @param substitute true when [offer] is not [wanted] — an imported
          *   checkpoint has no download, so accepting also points the flow at [offer].
          */
-        data class Checkpoint(val wanted: String, val offer: ModelSpec, val substitute: Boolean) : MissingModel {
+        data class Checkpoint(
+            val wanted: String,
+            val offer: ModelSpec,
+            val substitute: Boolean,
+            /** ⭐ [offer] was on the phone when this was asked: "Use it for this flow?", and nothing to download ([useModelHere]). */
+            val here: Boolean = false,
+        ) : MissingModel {
             override val label get() = offer.label
-            override val installId get() = offer.id
+            // ⚠ Never the id of a download when nothing is asked to be one.
+            override val installId get() = if (here) "\u0000here" else offer.id
+            /** What the person calls the missing one: a listed model's name, an import's own. */
+            val wantedLabel: String get() = ModelCatalog.byId(wanted)?.label ?: wanted
         }
 
         data object Segment : MissingModel {
@@ -3851,8 +3951,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun repairOf(m: MissingModel): List<String> {
         val ctx = getApplication<Application>()
         val c = m as? MissingModel.Checkpoint ?: return emptyList()
-        if (c.substitute || !c.offer.partial(ctx)) return emptyList()
+        if (c.substitute || !c.offer.partial(ctx) || unfinishedOf(m)) return emptyList()
         return c.offer.missing(ctx)
+    }
+
+    /** ⭐ Whether the popup's model is a download that was stopped: "Go on", never a repair. ⚠ An import's repair stays one. */
+    fun unfinishedOf(m: MissingModel): Boolean {
+        val c = m as? MissingModel.Checkpoint ?: return false
+        if (c.substitute || c.offer.isCustom) return false
+        return c.offer.unfinished(getApplication(), c.offer.buildFor(DeviceProbe.caps()))
     }
 
     /** ⭐ The download's progress, for the popup. Null when not fetching it. */
@@ -3865,8 +3972,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             null -> false
             // ⭐ Audit V1-3: a video model's row is in [wanRows], and a hidden model has no row at all: the popup went
             // back to Download (0 MB) when either had landed. No row: the disk answers.
-            is MissingModel.Checkpoint -> (modelRows + wanRows).firstOrNull { it.spec.id == m.offer.id }?.installed
-                ?: m.offer.installed(getApplication())
+            // ⚠ [MissingModel.Checkpoint.here] was never a download: it said "X is ready", and its Run asked the same again.
+            is MissingModel.Checkpoint -> !m.here && ((modelRows + wanRows).firstOrNull { it.spec.id == m.offer.id }?.installed
+                ?: m.offer.installed(getApplication()))
             MissingModel.Segment -> segmenterRow?.installed == true
             MissingModel.Parse -> parserRow?.installed == true
             is MissingModel.Upscale -> upscalerRows.any { it.spec.id == m.spec.id && it.installed }
@@ -4005,6 +4113,71 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private var posesFitting = false
     private var posesTried: Graph? = null
 
+    /** Whether [spec] itself can be fetched here: a build for this chip, or an import's repair. */
+    private fun hasOwnDownload(spec: ModelSpec?, caps: DeviceProbe.Caps): Boolean = when {
+        spec == null -> false
+        spec.isCustom -> CustomModels.repairBytes(getApplication(), spec) != null
+        else -> spec.buildFor(caps) != null
+    }
+
+    /**
+     * ⭐ The model on the phone a flow's [t] can run on in place of one that is not here, or null: the selected one, then [first], then
+     * the list's order. MOSS at 50 steps comes last: nobody waits minutes for a model they did not pick.
+     */
+    private fun modelHereFor(t: SdSampler, first: ModelSpec?): ModelSpec? {
+        val ctx = getApplication<Application>()
+        val caps = DeviceProbe.caps()
+        return ModelCatalog.all
+            .filter { it.family == t.family && !it.matte && SdSampler.takes(t.inpaint, it, caps) }
+            .filter { (it.isCustom || it.buildFor(caps) != null) && !it.int8Blocked(caps) && !it.coresTooOld && it.installed(ctx) }
+            .minByOrNull { if (it.id == SelectedModel.id) 0 else if (it.id == first?.id) 1 else if (it.id != com.abrah.nightmare.MossModes.FULL) 2 else 3 }
+    }
+
+    /**
+     * ⭐ The popup's yes, for a model that is here and for one it downloads: every sampler naming the missing model gets [m]'s offer.
+     * ⚠ The flow's own settings stay, but for what the offer cannot do (its sizes, its samplers) and for the numbers that were the
+     * missing model's own: a flow of MOSS at 8 steps would ask 8 of a model made for 4.
+     */
+    private fun flowOnto(m: MissingModel.Checkpoint) {
+        val to = m.offer
+        val was = ModelCatalog.byId(m.wanted)
+        editCanvas { s ->
+            s.workflow.graph.nodes.fold(s) { acc, n ->
+                val t = nodeTypes[n.type] as? SdSampler ?: return@fold acc
+                val p = com.abrah.nightmare.applyDefaults(t.widgets, n)
+                if (n.params["model"].orEmpty() != m.wanted && p["model"].orEmpty() != m.wanted) return@fold acc
+                if (t.family != to.family || !SdSampler.takes(t.inpaint, to, DeviceProbe.caps())) return@fold acc
+                val now = linkedMapOf("model" to to.id)
+                if (was != null && p["steps"] == was.steps.toString() && p["cfg"]?.toDoubleOrNull() == was.cfg) {
+                    now["steps"] = to.steps.toString()
+                    now["cfg"] = to.cfg.toString()
+                    if (p["scheduler"] == was.scheduler) now["scheduler"] = to.scheduler
+                }
+                if ((now["scheduler"] ?: p["scheduler"]) !in ModelCatalog.schedulersFor(to.family)) now["scheduler"] = to.scheduler
+                // ⭐ A Fill model fills the hole whole, as everywhere else ([ModelSpec.fill]).
+                if (to.fill && t.inpaint) now["denoise"] = "1.0"
+                val w = p["width"]?.toIntOrNull()
+                val h = p["height"]?.toIntOrNull()
+                if (w != null && h != null) {
+                    var size = ModelCatalog.keptSize(to, w, h)
+                    // ⚠ …and an edit's own limit on this chip, or Run refuses it.
+                    ModelCatalog.editMaxPixels(n.copy(params = p + now))?.takeIf { size.width.toLong() * size.height > it }
+                        ?.let { size = ModelCatalog.ditFit(size.width.toFloat() / size.height, size, it) }
+                    if (size.width != w || size.height != h) { now["width"] = size.width.toString(); now["height"] = size.height.toString() }
+                }
+                acc.setParams(n.id, now)
+            }
+        }
+    }
+
+    /** ⭐ Yes to "Use X for this flow?" ([MissingModel.Checkpoint.here]): the flow gets X ([flowOnto]) and runs. */
+    fun useModelHere() {
+        val m = (missingModel as? MissingModel.Checkpoint)?.takeIf { it.here } ?: return
+        flowOnto(m)
+        missingModel = null
+        runCanvasOrBatch()
+    }
+
     /** The checks behind [modelsPresentOrAsk]: sets [missingModel] for the first model not here. */
     private fun firstMissingOrAsk(): Boolean {
         val ctx = getApplication<Application>()
@@ -4073,17 +4246,29 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ Not the Fast file, and not a model that is no longer offered: the 4-step one ([ModelCatalog.toDownload]). ⚠ A flow of the Fast
             // file follows it by itself on the next Run (above); one of another model is changed, and the popup says so.
             val instead = spec?.takeIf { !it.isCustom && !it.partial(ctx) }?.let { ModelCatalog.toDownload(it) }?.takeIf { it !== spec && it.buildFor(caps) != null }
+            // ⭐ A model with no download of its own (an import made on another phone or deleted here, one no longer offered, one with no
+            // build for this chip): another of its family that is on the phone comes before any download.
+            if (if (instead != null) spec.fasterOf == null else !hasOwnDownload(spec, caps)) {
+                modelHereFor(t, instead)?.let {
+                    missingModel = MissingModel.Checkpoint(id, it, substitute = true, here = true)
+                    return false
+                }
+            }
             if (instead != null) {
                 missingModel = MissingModel.Checkpoint(id, instead, substitute = spec.fasterOf == null)
                 return false
             }
-            val offer = spec?.takeIf { if (it.isCustom) CustomModels.repairBytes(ctx, it) != null else it.buildFor(caps) != null }
-                ?: ModelCatalog.all.firstOrNull { it.family == t.family && !it.isCustom && it.buildFor(caps) != null }
+            val offer = spec?.takeIf { hasOwnDownload(it, caps) }
+                // ⚠ One this sampler can run on: Qwen Image Turbo on an 8s chip takes no picture, and offered for a mask it went round for ever.
+                ?: ModelCatalog.all.firstOrNull { it.family == t.family && !it.isCustom && it.buildFor(caps) != null && !it.matte && SdSampler.takes(t.inpaint, it, caps) }
             // ⚠ Nothing of its family runs here and it is not on the phone: it went on, and the launch failed with "no model at …"
             // and a developer's advice (2026-12-26).
             if (offer == null) {
                 // ⚠ The chip is the reason for a model of the list only: an import that is gone, or one this app never knew, may have run here.
                 runError = if (id.isNotEmpty() && (spec == null || spec.isCustom)) text(R.string.model_not_here, spec?.label ?: id)
+                    // ⭐ No Snapdragon: the reason and the way out, as the Flows page has it on its cards.
+                    // ⚠ That way out is SDXL's: an edit flow of FLUX.2 runs with no import there.
+                    else if (!caps.qualcomm) text(if (t.family == Family.SD15 || t.family == Family.SDXL) R.string.flow_no_npu_route else R.string.flow_no_snapdragon, caps.soc.ifEmpty { text(R.string.flow_this_chip) })
                     else (spec?.label ?: t.family.label) + ": " + text(R.string.cannot_run_it)
                 return false
             }
@@ -4264,14 +4449,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         when (val m = missingModel ?: return) {
             is MissingModel.Checkpoint -> {
-                if (m.substitute) {
-                    editCanvas { s ->
-                        s.workflow.graph.nodes
-                            .filter { it.params["model"] == m.wanted || (m.wanted.isBlank() && nodeTypes[it.type] is SdSampler) }
-                            .filter { (nodeTypes[it.type] as? SdSampler)?.family == m.offer.family }
-                            .fold(s) { acc, n -> acc.setParam(n.id, "model", m.offer.id) }
-                    }
-                }
+                if (m.substitute) flowOnto(m)
                 if (other == null || m.offer.id !in downloadQueue) installModel(m.offer)
                 if (other != null && m.offer.id in downloadQueue) {
                     toast(text(R.string.download_starts_after, m.offer.label, downloadLabel(other)))
