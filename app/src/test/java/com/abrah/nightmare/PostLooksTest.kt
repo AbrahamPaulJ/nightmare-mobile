@@ -234,6 +234,83 @@ class PostLooksTest {
         assertEquals("stepping makes nothing", 3, count("a"))
     }
 
+    private fun line(k: String) = listOf(MediaOutputNode.UPSCALER, MediaOutputNode.SCALE, MediaOutputNode.CREATIVITY).map { phone.param(k, it) }
+    private val four = arrayOf(MediaOutputNode.UPSCALER to "kan", MediaOutputNode.SCALE to "4x", MediaOutputNode.CREATIVITY to "8")
+    private val two = arrayOf(MediaOutputNode.SCALE to "2x", MediaOutputNode.CREATIVITY to "3")
+
+    /** What a Run with 4x and creativity 8 leaves: the sampler's picture, and that one enlarged on the Output. */
+    private fun ranEnlarged(tag: String = "") {
+        phone.canvas = phone.canvas.setParams("oa", mapOf(up to "true", *four))
+        phone.ran("a", "base$tag")
+        phone.pixels["big$tag"] = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        phone.canvas = phone.canvas.copy(previews = phone.canvas.previews + ("oa" to ("big$tag" to 1f)))
+        assertEquals(2, count("a"))
+    }
+
+    /** ⚠⚠ Abraham, 2026-12-30: made at 4x, 2x chosen and made, and the line under Upscale said "4x, Creativity 8" again. */
+    @Test
+    fun theScaleChosenLastStaysWhenTheOriginalIsShown() {
+        for (way in listOf("nothing", "switch", "arrows")) {
+            ranEnlarged(way)
+            set("a", *two); until("2x") { count("a") == 3 }
+            assertEquals("landed", listOf("kan", "2x", "3"), line("a"))
+            when (way) {
+                "switch" -> set("a", up to "false")
+                "arrows" -> {
+                    post.back("oa")
+                    assertEquals("a look says what made it", listOf("kan", "4x", "8"), line("a"))
+                    post.back("oa")
+                }
+            }
+            if (way != "nothing") { assertEquals("base$way", phone.shown("a")); assertEquals("false", phone.param("a", up)) }
+            assertEquals(way, listOf("kan", "2x", "3"), line("a"))
+            assertEquals("nothing made again", 3, count("a"))
+            // ⭐ On again it is the 2x that is there already.
+            val made = phone.upscales
+            if (way != "nothing") { set("a", up to "true"); assertEquals(2, post.of("oa")!!.at) }
+            assertEquals(made, phone.upscales)
+        }
+    }
+
+    @Test
+    fun theScaleChosenLastStaysWhenItsEnlargementIsStopped() {
+        ranEnlarged()
+        set("a", up to "false")
+        set("a", *two)
+        phone.gate = CompletableDeferred(); phone.fail = PostLooks.Cancelled()
+        set("a", up to "true")
+        phone.gate!!.complete(Unit)
+        until("stopped") { phone.param("a", up) == "false" }
+        assertEquals("base", phone.shown("a"))
+        assertEquals(listOf("kan", "2x", "3"), line("a"))
+        // From the 4x look: that look is shown again, with what made it; its original still has the choice.
+        set("a", up to "true", *four)
+        assertEquals("big", phone.shown("a"))
+        phone.gate = CompletableDeferred()
+        set("a", *two)
+        phone.gate!!.complete(Unit)
+        until("stopped again") { phone.param("a", MediaOutputNode.SCALE) == "4x" }
+        assertEquals(listOf("kan", "4x", "8"), line("a"))
+        post.back("oa")
+        assertEquals(listOf("kan", "2x", "3"), line("a"))
+    }
+
+    /** ⭐ The colours the same: Adjust off, and its sliders stay where the person put them. */
+    @Test
+    fun theSlidersStayWhenAdjustIsOffAndAnotherPictureTakesNothingOver() {
+        phone.ran("a", "base")
+        set("a", MediaOutputNode.ADJUST to "true", MediaOutputNode.WARMTH to "0.3"); until("two") { count("a") == 2 }
+        set("a", MediaOutputNode.ADJUST to "false")
+        assertEquals("base", phone.shown("a"))
+        assertEquals("0.3", phone.param("a", MediaOutputNode.WARMTH))
+        // ⚠ Chosen on the picture before: a new one begins with what its node says.
+        phone.ran("a", "next")
+        phone.canvas = phone.canvas.setParams("oa", mapOf(auto to "true", MediaOutputNode.WARMTH to "0.1"))
+        post.sync("oa"); until("next") { count("a") == 2 }
+        post.back("oa")
+        assertEquals("0.1", phone.param("a", MediaOutputNode.WARMTH))
+    }
+
     /** ⚠ An older look read from disk after the bin, or after a Run's new picture, came back onto the node and into Results. */
     @Test
     fun aLookReadBackAfterTheBinDoesNotComeBack() {

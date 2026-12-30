@@ -32,6 +32,19 @@ object PostSteps {
     /** ⭐ The same settings with every step switched off: the original's. */
     fun off(p: Map<String, String>): Map<String, String> = p + SWITCHES.associateWith { "false" }
 
+    /** What each step with settings of its own is set to. */
+    private val SET_BY = mapOf(MediaOutputNode.UPSCALE to listOf(MediaOutputNode.UPSCALER, MediaOutputNode.SCALE, MediaOutputNode.CREATIVITY), MediaOutputNode.ADJUST to SLIDERS)
+
+    /**
+     * ⭐ What the node says beside a look: a step that is ON shows the settings that made it, a step that is OFF what the person
+     * [chose] last. ⚠ An original carries the settings of the Run before it: 2x chosen, and the line said 4x again (Abraham,
+     * 2026-12-30). Null: nothing was chosen on this picture, and the node keeps what it has.
+     */
+    fun beside(look: Map<String, String>, chose: Map<String, String>?): Map<String, String> {
+        val free = SET_BY.filterKeys { !on(look, it) }.values.flatten().toSet()
+        return look.filterKeys { it !in free } + chose.orEmpty().filterKeys { it in free }
+    }
+
     /**
      * ⭐ [want] without the steps [base] already holds: a picture kept with its post-processing baked in, whose untouched
      * original is gone, is never enlarged or corrected twice.
@@ -213,6 +226,11 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
 
     private val work = HashMap<String, Work>()
 
+    /** ⭐ The settings as the person's own last change left them, per Output, with the picture they were chosen on. ⚠ Never what [step] put there. */
+    private val chosen = HashMap<String, Pair<String, Map<String, String>>>()
+
+    private fun chose(nodeId: String, l: Looks) = chosen[nodeId]?.takeIf { it.first == l.original.imageId }?.second
+
     /** ⭐ Compose state: the page draws its buttons from it. Read through [of], which knows when a list is stale. */
     var looks by mutableStateOf<Map<String, Looks>>(emptyMap())
         private set
@@ -264,6 +282,7 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
     fun renamed(from: String, to: String) {
         looks[from]?.let { looks = looks - from + Pair(to, it) }
         asked[from]?.let { asked = asked - from + Pair(to, it) }
+        chosen.remove(from)?.let { chosen[to] = it }
     }
 
     /** ⭐ The picture on the node was changed by something else (a Run, a bin): the list stands where the picture is. */
@@ -281,7 +300,9 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         val i = l.at + by
         if (i !in l.items.indices) return
         work[nodeId]?.let { replace(nodeId, it) }
-        go(nodeId, l.copy(at = i))
+        val to = l.copy(at = i)
+        host.setSettings(nodeId, PostSteps.beside(to.current.params, chose(nodeId, to)))
+        go(nodeId, to)
     }
 
     /** ⭐ Every Output whose settings no longer match its picture (a model chosen in Settings, an upscaler that landed). */
@@ -312,6 +333,7 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
     fun sync(nodeId: String, was: Map<String, String>? = null) {
         val node = output(nodeId) ?: return
         val l = of(nodeId, was) ?: return
+        if (was != null) chosen[nodeId] = l.original.imageId to PostSteps.read(node)
         val want = wanted(node, l)
         val target = sig(want)
         val running = work[nodeId]
@@ -348,10 +370,9 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         w.job?.cancel()
     }
 
-    /** ⭐ To a look that exists. The settings move at once, the picture as soon as it is read back. */
+    /** ⭐ To a look that exists, as soon as it is read back. ⚠ Its settings are the caller's: after a switch the node says them already. */
     private fun go(nodeId: String, l: Looks) {
         looks = looks + (nodeId to l)
-        host.setSettings(nodeId, l.current.params)
         scope.launch {
             val there = host.image(l.current.imageId) != null
             // ⭐ The slider's other side, back in memory with it.
@@ -406,7 +427,8 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
             } catch (e: Throwable) {
                 // ⭐⭐ Stopped, failed or out of memory: the switch and the picture go back to the look before, together.
                 if (!w.replaced) {
-                    host.setSettings(nodeId, l.current.params)
+                    // ⚠ Only what was tried here: the rest of the node is not this change's to undo.
+                    host.setSettings(nodeId, PostSteps.beside(l.current.params, chose(nodeId, l)).filter { (k, v) -> w.want[k] != v })
                     if (e !is Cancelled) host.failed(e)
                 }
             } finally {
