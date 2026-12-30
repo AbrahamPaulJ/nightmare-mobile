@@ -283,7 +283,7 @@ class ApiTest {
         val cfg = com.abrah.nightmare.ModelCatalog.CFG_RANGE
         assertEquals("${steps.last}" to "${cfg.endInclusive}", ran(150, 30.0).let { it["steps"] to it["cfg"] })
         assertEquals("${steps.first}" to "${cfg.start}", ran(0, 0.0).let { it["steps"] to it["cfg"] })
-        val flow = Graph(listOf(Node("generate", SdSampler.typeFor(sdxl.family, false))))
+        val flow = Graph(listOf(Node("prompt", "core.prompt"), Node("generate", SdSampler.typeFor(sdxl.family, false))))
         // Refused until now: the same check a /run body meets.
         applyOverrides(flow, com.abrah.nightmare.NODE_TYPES, api.requestOf(sdxl, org.json.JSONObject(), ran(80, 25.0)), null) { _, _ -> "" }
     }
