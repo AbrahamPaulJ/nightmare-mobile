@@ -869,6 +869,8 @@ data class CanvasState(
                         if (it.id == nodeId) it.copy(
                             params = (it.params + defaults - com.abrah.nightmare.AddObjects.PARAM - com.abrah.nightmare.AddObjects.ORIGINAL - com.abrah.nightmare.AnimaPose.BEFORE)
                                 .filterKeys { k -> !k.startsWith(com.abrah.nightmare.BatchParams.PREFIX) }
+                                // ⭐ The frame goes back, so what it was fitted to goes: a Run fits it anew to a picture that is not here yet.
+                                .filterKeys { k -> k != com.abrah.nightmare.FITTED_TO || "w" !in defaults }
                                 // ⭐ The second picture's crop goes when the first's does; no widget declares it.
                                 .filterKeys { k -> k !in com.abrah.nightmare.SnapRef.CROP2 || com.abrah.nightmare.SdSampler.REF_X in keep },
                         ) else it
@@ -1326,6 +1328,8 @@ data class CanvasState(
             com.abrah.nightmare.MaskNode.OPS,
             // ⚠ The framing with them: the declared 0, 0, 1, 1 pressed the whole photo into the render's shape.
             "x", "y", "w", "h",
+            // ⚠ …and Allow padding, which says what a frame past the photo means.
+            com.abrah.nightmare.SdSampler.ALLOW_PAD,
         )
 
         /**

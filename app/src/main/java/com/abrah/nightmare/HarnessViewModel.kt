@@ -9849,7 +9849,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val size = if (takeRecipe) spec.bornAt else {
             val w0 = node.params["width"]?.toIntOrNull()
             val h0 = node.params["height"]?.toIntOrNull()
-            if (w0 != null && h0 != null) ModelCatalog.keptSize(spec, w0, h0) else spec.bornAt
+            if (w0 != null && h0 != null) ModelCatalog.keptSize(getApplication(), spec, w0, h0) else spec.bornAt
         }
         params["width"] = size.width.toString()
         params["height"] = size.height.toString()
