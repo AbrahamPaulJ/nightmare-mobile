@@ -2047,7 +2047,7 @@
     <string name="mrj_no_fit">Not built for this phone\'s chip.</string>
     <string name="music_yue_about">YuE2 3B (M-A-P, weights CC BY-NC 4.0) for Music: a different model with its own voice and style, from yue2.cpp. It writes a score first (the Planner switch), then the sound. Choose it with the Music node\'s Model.</string>
     <string name="music_preview_ready">%1$s of the song is ready to hear</string>
-    <string name="music_preview_done">The song is finished: it is in Results</string>
+    <string name="music_preview_done">The song is finished</string>
     <string name="music_preview_listen">Listen</string>
     <string name="music_preview_stop">Stop</string>
     <string name="hint_music_loras">LoRAs for the music model: ACE-Step 1.5 takes one, made for the 2B (not XL); YuE2 takes several. Add a .safetensors file.</string>

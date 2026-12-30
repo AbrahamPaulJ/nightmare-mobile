@@ -2010,7 +2010,7 @@
     <string name="mrj_no_fit">没有为本机芯片构建。</string>
     <string name="music_yue_about">YuE2 3B（M-A-P，权重 CC BY-NC 4.0）用于音乐：拥有自己嗓音和风格的另一个模型，通过 yue2.cpp 运行。先写乐谱（“规划器”开关），再生成声音。在“音乐”节点的“模型”中选择。</string>
     <string name="music_preview_ready">已生成 %1$s，可以先听</string>
-    <string name="music_preview_done">歌曲已完成：在结果中</string>
+    <string name="music_preview_done">歌曲已完成</string>
     <string name="music_preview_listen">试听</string>
     <string name="music_preview_stop">停止</string>
     <string name="hint_music_loras">音乐模型的 LoRA：ACE-Step 1.5 只用一个，需为 2B 训练（不能用于 XL）；YuE2 可叠加多个。添加 .safetensors 文件。</string>

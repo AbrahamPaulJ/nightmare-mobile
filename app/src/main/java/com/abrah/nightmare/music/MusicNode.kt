@@ -621,7 +621,8 @@ object MusicNode : NodeType {
         }
         val exit = p.exitValue()
         // ⚠ Review music-3: only a kept song ends the preview as done; a failed engine stops it as a cancel does, so the
-        // row never says the song is in Results while the run throws.
+        // row never says the song is finished while the run throws. ⚠ It says no more than that: the clip is still to be made, and
+        // whether Results keeps it is the Output's Autosave.
         if (preview != null) MusicPreview.end(cancelled = !previewDone(exit, finished.get(), if (expect.isFile) expect.length() else 0L))
         RunFacts.engineLine("[$exeName exited $exit]")
         val ram = "[$exeName RAM: ${ramStart shr 20} MB free at the start, ${ramLow shr 20} MB at the lowest]"
@@ -915,7 +916,7 @@ object MusicNode : NodeType {
         reqFile.delete()
         synthReq.delete()
         if (retry) return@withContext renderSong(context, r, images, say, onProgress, forceCpu = true)
-        clipOf(context, r, key, dir, out, wav, t0, images, say, onProgress)
+        endingPreview { clipOf(context, r, key, dir, out, wav, t0, images, say, onProgress) }
     }
 
     /**
@@ -981,7 +982,7 @@ object MusicNode : NodeType {
             wav.delete()
             throw e
         }
-        clipOf(context, r, key, dir, out, wav, t0, images, say, onProgress)
+        endingPreview { clipOf(context, r, key, dir, out, wav, t0, images, say, onProgress) }
     }
 
     /**
@@ -1096,7 +1097,7 @@ object MusicNode : NodeType {
             f.readLines().forEach { say("  $it") }
             f.delete()
         }
-        clipOf(context, r, key, dir, out, wav, t0, images, say, onProgress)
+        endingPreview { clipOf(context, r, key, dir, out, wav, t0, images, say, onProgress) }
     }
 
     /**
@@ -1237,6 +1238,14 @@ object MusicNode : NodeType {
             currentCoroutineContext().ensureActive()
         }
         return Value.Video(out.absolutePath, MusicAudio.frames(r.seconds.toDouble(), FPS), SIDE, SIDE, images.put(poster))
+    }
+
+    /** ⭐ A Cancel while the clip is made deletes the song: the preview stops with it, as it does while the engine sings. */
+    internal suspend fun <T> endingPreview(make: suspend () -> T): T = try {
+        make()
+    } catch (e: CancellationException) {
+        MusicPreview.end(cancelled = true)
+        throw e
     }
 
     /** ⭐ The engine's song into a clip: the waveform cover, the sound as AAC, and the MP3 kept when asked. */
