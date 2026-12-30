@@ -192,6 +192,10 @@ android {
     // The unit tests compile the build's own guard (StagedLibsTest).
     sourceSets.getByName("test").java.srcDir(rootProject.file("buildSrc/src/main/java"))
 
+    // The app's own languages only: its libraries bring about 80 more, 0.8 MB that Android wants unpacked in the APK (measured on 1.6.493).
+    // ⚠ Every form of Chinese by name: the libraries tell them apart, and "zh" alone drops theirs. Keep in step with res/xml/locales_config.xml.
+    androidResources { localeFilters += listOf("en", "ja", "ko", "ru", "zh", "zh-rCN", "zh-rHK", "zh-rTW") }
+
     testOptions {
         unitTests {
             // Roborazzi renders through Robolectric, which needs real resources.

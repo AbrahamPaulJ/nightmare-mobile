@@ -86,4 +86,14 @@ class LocaleParityTest {
         val settings = File("src/main/java/com/abrah/nightmare/ui/SettingsScreen.kt").readText()
         for (tag in listed) assertTrue("Settings' language list lacks $tag", "\"$tag\" to \"" in settings)
     }
+
+    /** ⚠ A language the build leaves out has no text in the APK, and nothing else says so. A library's Chinese comes by region. */
+    @Test
+    fun theBuildKeepsEveryLanguageAndEachChinese() {
+        val line = Regex("localeFilters \\+= listOf\\(([^)]*)\\)").findAll(File("build.gradle.kts").readText()).single().groupValues[1]
+        assertEquals(
+            locales.map { it.removePrefix("values-") }.toSet() + setOf("en", "zh-rCN", "zh-rHK", "zh-rTW"),
+            Regex("\"([^\"]+)\"").findAll(line).map { it.groupValues[1] }.toSet(),
+        )
+    }
 }
