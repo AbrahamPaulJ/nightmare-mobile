@@ -3275,7 +3275,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val whole = if (r == null || own == null) null else enlargedFlow(own, r, named, scale, creativity.takeIf { spec.diffusion }, took["upscale"], nodeTypes)
         // ⭐ The time it took goes with it: a picture not on the canvas has no run there to borrow one from.
         // ⭐ With the prompt, seed, model and flow of the picture it was made from; [upscaleFlow] alone only where that flow cannot say it.
-        val why = if (whole != null) keepResult(img.id, flow = whole.first, times = whole.second, original = r).written()
+        // ⭐ Under the Output's name as before, or the next Upscale of a flow with two took the last one ([enlargedFlow]).
+        val why = if (whole != null) keepResult(
+            img.id, flow = whole.first, times = whole.second, original = r, batchLabel = r?.batchLabel?.takeIf { it in whole.first.graph.byId }.orEmpty(),
+        ).written()
             else withOwnCopy(file) { keepResult(img.id, flow = upscaleFlow(it, spec, scale, creativity), times = took, original = r).written() }
         return why?.let { UpscaleFail("the enlarged picture was not kept. $it", null) }
     }
@@ -8163,8 +8166,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * ⭐⭐ The video flows' model choice: the video node becomes Wan 2.2 (`wan.sample`) or Neodragon
-     * (`nd.sample`), keeping its id, wires, seed and framing; the rest goes back to the new type's own
-     * defaults (their sizes and lengths differ). The user's call, 2026-10-15: Wan by default.
+     * (`nd.sample`), keeping its id, wires, framing and every setting the new type has too, as Swap flow does
+     * ([swapVideoFlow]): parts, their prompts and Smooth motion were lost by a look at another model. Size and length go back
+     * to the new type's own (theirs differ), and a LoRA fits one model only. The user's call, 2026-10-15: Wan by default.
+     * ⚠ [com.abrah.nightmare.npu.WanVideoNode.FOLLOW_PICTURE] stays on every type: it says what the wired picture is, and every
+     * Wan node follows it. Dropped, a clip back on the 14B cut a strip out of its picture again.
      */
     fun setVideoModel(nodeId: String, newType: String) {
         val g = canvas.workflow.graph
@@ -8173,7 +8179,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (node.type == newType) { refillOpeningPrompt(node); return }
         val ports = nodeTypes[newType]?.inputs?.map { it.name }?.toSet().orEmpty()
         val outs = nodeTypes[newType]?.outputs?.map { it.name }?.toSet().orEmpty()
-        val keep = node.params.filterKeys { it in setOf("seed", "x", "y", "w", "h") }
+        val declared = nodeTypes[newType]?.widgets?.map { it.name }?.toSet().orEmpty()
+        val keep = node.params.filterKeys {
+            (it in declared && it !in VIDEO_MODEL_OWN) || it in setOf("seed", "x", "y", "w", "h", com.abrah.nightmare.npu.WanVideoNode.FOLLOW_PICTURE)
+        }
         // ⭐ The wired prompt becomes the new model's opening prompt ([com.abrah.nightmare.npu.VideoPrompts]) while it is
         // still an opening prompt or empty, never over the person's own text: MiniMax H3 opens on its structured prompt.
         val promptId = node.inputs["prompt"]?.node
@@ -8194,6 +8203,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         canvas = canvas.copy(workflow = canvas.workflow.copy(graph = next))
         say("video model: ${nodeTypes[newType]?.paletteName ?: newType}")
     }
+
+    /** ⚠ A video model's own, never carried to another ([setVideoModel]). */
+    private val VIDEO_MODEL_OWN = setOf("width", "height", "seconds", SdSampler.LORAS)
 
     private fun unsavedFlow(): Boolean =
         currentWorkflowName == null && canvas.workflow.graph.nodes.isNotEmpty()
@@ -10745,7 +10757,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val times = given ?: run(look)
         // ⚠ [source]'s own, never read from the canvas: a node of the same name there ran something else.
         val ranOn = if (source != null) com.abrah.nightmare.canvas.ResultNotes.ranOnOf(source)
-            else if (made != null) (known?.ranOn ?: opened?.ranOn).orEmpty() else if (!current) emptyMap() else nodeRanOn.toMap()
+            else if (made != null) (known?.let { com.abrah.nightmare.canvas.ResultNotes.ranOnOf(it) } ?: opened?.ranOn).orEmpty() else if (!current) emptyMap() else nodeRanOn.toMap()
         return ToKeep(
             bmp, imageId, kept, nodeTypes,
             // ⚠ A picture opened from Results has no run to ask: its own item knows.
@@ -11126,6 +11138,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }.onFailure { toast(text(R.string.share_failed, it.message.toString())) }
     }
 
+    /** ⭐ The Info text of what a node shows ([detailsOfNode]), a clip's too, as Results' shares send it ([shareTextFor]). */
+    internal fun nodeShareText(imageId: String): String? {
+        if (!Prefs.shareText) return null
+        val node = canvas.rendered.entries.firstOrNull { it.value == imageId }?.key
+            ?: canvas.previews.entries.firstOrNull { it.value.first == imageId }?.key
+        return node?.let { com.abrah.nightmare.ui.infoText(detailsOfNode(it, leaving = true)) }?.takeIf { it.isNotBlank() }
+            ?: canvasPngInfo(imageId, always = true)?.parameters
+    }
+
     /**
      * ⭐ Share a picture a NODE produced — the decode, an upscale, any output.
      *
@@ -11140,16 +11161,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠⚠ The bitmap, for the reason [saveImage] gives.
         val bmp = if (clip == null) ops.images.get(imageId) else null
         val info = if (bmp != null) canvasPngInfo(imageId) else null
-        // ⭐ The node's Info text ([detailsOfNode]), as Results' shares send ([shareTextFor]).
-        val text = if (bmp == null || !Prefs.shareText) null else {
-            val node = canvas.rendered.entries.firstOrNull { it.value == imageId }?.key
-                ?: canvas.previews.entries.firstOrNull { it.value.first == imageId }?.key
-            node?.let { com.abrah.nightmare.ui.infoText(detailsOfNode(it, leaving = true)) }?.takeIf { it.isNotBlank() }
-                ?: canvasPngInfo(imageId, always = true)?.parameters
-        }
+        val text = if (clip == null && bmp == null) null else nodeShareText(imageId)
         shareOffMain {
             when {
-                clip != null -> Share.video(getApplication(), clip, name)
+                clip != null -> Share.video(getApplication(), clip, name, text)
                 bmp == null -> return@shareOffMain text(R.string.run_picture_not_in_memory)
                 else -> Share.image(
                     getApplication(),
@@ -11336,7 +11351,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ ...and an item whose flow does not say it: one edited from Results (no sampler), one another program made.
             val edited = r.prompt?.takeIf { samplers.isEmpty() && g.nodes.none { it.type == com.abrah.nightmare.music.MusicNode.name } }
             val models = com.abrah.nightmare.canvas.ResultNotes.madeWith(r)?.let { setOf(it).filter { m -> m.isNotEmpty() }.toSet() }
-                ?: if (edited != null) setOfNotNull(r.model) else samplers.mapNotNull { modelOf(it, types) }.toSet()
+                // ⚠ Only with a seed, as [modelBehind]: a photo that was only enlarged has the model that was selected.
+                ?: if (edited != null) setOfNotNull(r.model.takeIf { r.seed != null }) else samplers.mapNotNull { modelOf(it, types) }.toSet()
             // ⭐ A filter on CFG or a sampler must not find a picture that was made without one.
             val runner = { n: Node -> HexMossKnobs.marked(r.ranOn, n.id) }
             val params = samplers.map { HexMossKnobs.told(applyDefaults(types[it.type]?.widgets.orEmpty(), it), runner(it)) }
@@ -12279,9 +12295,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // directly, so on SDXL with a 2:3 aspect the node (and its
             // fullscreen view) showed a 1:1 framing while every editor showed
             // 2:3 (reported 2026-09-17).
-            val (outW, outH) = com.abrah.nightmare.canvas.framingOutSize(n, nodeTypes[n.type])
             // ⭐ A clip's picture as the run cuts it.
-            val p = com.abrah.nightmare.canvas.clipParams(n.type, stored, src.width, src.height, outW, outH)
+            val (p, outSize) = com.abrah.nightmare.canvas.clipCut(n, nodeTypes[n.type], stored, src.width, src.height)
+            val (outW, outH) = outSize
             // ⭐⭐ Add Objects: the objects pasted on, and Layer 2 as mask —
             // from [objectRenders], filled in the background. ⚠ The SAME render
             // the sampler runs.
@@ -14119,11 +14135,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // the cache and would otherwise keep a second copy every press.
             .filter { (_, id) -> kept.none { it.imageId == id } }
         val batchId = if (outs.size > 1) "b" + System.currentTimeMillis() else null
+        // ⭐ Which Output of several, also when a Cancel left one picture only ([enlargedFlow]).
+        val several = ran.graph.nodes.count { it.type == MediaOutputNode.name } > 1
         outs.forEach { (node, id) ->
             keepResult(
                 id, flowOf(node),
                 batchId = batchId,
-                batchLabel = if (batchId != null) node else "",
+                batchLabel = if (several) node else "",
                 auto = true,
                 from = node,
                 whole = whole,

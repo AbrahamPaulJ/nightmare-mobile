@@ -3321,6 +3321,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         // ⚠ Any clip whose encode failed carries on as well, its frames being finished (audit A12-5).
         val hasClip = com.abrah.nightmare.npu.RunResume.hasClip(runnable.nodes)
         val resumeKey = if (hasClip) com.abrah.nightmare.npu.RunResume.keyOf(runnable.nodes) else ""
+        val given = pinned.filterValues { "seed" in it }.keys
         @Suppress("NAME_SHADOWING")
         val pinned = if (!hasClip || pinned.isNotEmpty()) pinned
             else com.abrah.nightmare.npu.RunResume.pinsFor(ctx, resumeKey)
@@ -3354,7 +3355,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         if (rolled.isNotEmpty()) {
             say("rolled seed: " + rolled.entries.joinToString { "${it.key}=${it.value}" })
         }
-        com.abrah.nightmare.npu.RunResume.begun(ctx, resumeKey, rolled, rolledFix, rolledVariation, carriesOn = !freshNextTime, resumable = resumable)
+        com.abrah.nightmare.npu.RunResume.begun(ctx, resumeKey, rolled, rolledFix, rolledVariation, carriesOn = !freshNextTime, resumable = resumable, given = given)
         try {
         return executor.run(
             Graph(nodes),

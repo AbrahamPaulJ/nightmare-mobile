@@ -446,4 +446,49 @@ class H3NodeTest {
         org.junit.Assert.assertNull(WanVideoNode.refKeyPart(null))
         org.junit.Assert.assertNull(WanVideoNode.refKeyPart(com.abrah.nightmare.Value.Prompt("p", "")))
     }
+
+    /** ⭐ "Match picture" led to a size the same page then called too much: 864x1152 for a 3:4 photo at the opening 832x480. */
+    @Test
+    fun matchPictureKeepsAClipThatFitsOneThatFits() {
+        val wan = WanVideoNode
+        val now = H3Node.DEFAULT_W to H3Node.DEFAULT_H
+        val frames = H3Node.framesFor(H3Node.DEFAULT_SECONDS)
+        for ((pw, ph) in listOf(1080 to 1440, 1080 to 1920, 1024 to 1024, 1440 to 1080)) {
+            val (w, h) = wan.matchPicture(pw, ph, now, WanVideoNode.H3)
+            for (arch in listOf(75, 79)) assertTrue("${w}x$h on v$arch", wan.fitsPhone(w, h, frames, 0, 11_800_000_000L, arch, WanVideoNode.H3))
+            assertTrue("${w}x$h keeps its pixels", w * h in now.first * now.second * 85 / 100..now.first * now.second)
+        }
+        assertEquals("Wan's largest, as before", wan.matchShape(1080, 1920), wan.matchPicture(1080, 1920, now, WanVideoNode.TURBO))
+    }
+
+    /** ⚠ One tap is enough: the size it gives has the picture's shape, from the smallest size too, and no side under the least. */
+    @Test
+    fun matchPictureMatchesAfterOneTap() {
+        val wan = WanVideoNode
+        val least = wan.H3.minSide
+        for (now in listOf(384 to 384, 480 to 480, 640 to 384, 384 to 640, 832 to 480)) {
+            for ((pw, ph) in listOf(1080 to 1920, 1920 to 1080, 1080 to 1440, 1440 to 1080, 1024 to 1024, 512 to 768, 1080 to 2340)) {
+                val (w, h) = wan.matchPicture(pw, ph, now, wan.H3)
+                assertFalse("${pw}x$ph from $now: ${w}x$h", wan.shapeDiffers(pw, ph, w, h))
+                assertTrue("${w}x$h", minOf(w, h) >= least)
+                assertEquals("the size the node then has", w to h, wan.sizeOf(mapOf("width" to "$w", "height" to "$h"), wan.H3))
+                // ⚠ …and a clip that follows its picture never asks for less.
+                val (fw, fh) = wan.followedSize(mapOf("width" to "${now.first}", "height" to "${now.second}"), pw, ph, wan.H3)
+                assertTrue("followed: ${fw}x$fh", minOf(fw, fh) >= least)
+            }
+        }
+        assertEquals("the smallest, not 320x448", 384 to 576, wan.followedSize(mapOf("width" to "384", "height" to "384"), 512, 768, wan.H3))
+    }
+
+    /** ⭐ A refused clip of 0.9 s was "0 s", and was told to choose fewer seconds than the fewest there are. */
+    @Test
+    fun aRefusedClipIsToldInItsOwnLengths() {
+        val ram = 11_800_000_000L
+        fun advice(w: Int, h: Int, seconds: Double, loras: Int = 0) = H3Node.refusalAdvice(w, h, H3Node.framesFor(seconds), loras, ram, 79)
+        assertEquals("0.9", H3Node.label(H3Node.framesFor(0.9)))
+        assertEquals("Choose a smaller size", advice(864, 1152, 0.9))
+        assertEquals("Remove a LoRA or choose a smaller size", advice(864, 1152, 0.9, loras = 1))
+        assertEquals("About 1.6 s fits at this size", advice(1152, 640, 5.2))
+        assertEquals("the sum said it fits", "Choose fewer seconds", advice(832, 480, 2.3))
+    }
 }

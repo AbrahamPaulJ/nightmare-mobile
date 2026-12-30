@@ -1807,7 +1807,7 @@ internal fun NodeInspectorBody(
             // ⭐ A picture of another shape is cropped to the clip's: say so, and offer its shape in one tap
             // (GitHub #25, the user's pick 2026-10-15). Gone once they match.
             cropSource?.takeIf { !follows && wan.shapeDiffers(it.width, it.height, shown.first, shown.second) }?.let { src ->
-                val (mw, mh) = wan.matchShape(src.width, src.height, sizeProf)
+                val (mw, mh) = wan.matchPicture(src.width, src.height, shown, sizeProf)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(R.string.wan_shape_differs, "${src.width}x${src.height}", "${shown.first}x${shown.second}"),

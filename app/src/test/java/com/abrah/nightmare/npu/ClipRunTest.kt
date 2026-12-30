@@ -246,6 +246,40 @@ class ClipRunTest {
         assertTrue(promised())
     }
 
+    /** ⭐ The app closed during part 3: the next Run goes on there with the same seed, and a Cancel there still leaves nothing. */
+    @Test
+    fun anAppClosedInPartThreeGoesOnFromPartThree() {
+        fun ended(stop: (kotlinx.coroutines.Job) -> Unit): Pair<List<Long>, List<Long>> {
+            com.abrah.nightmare.BackendIdle.resetForTest()
+            seeds.clear()
+            val w = flow(params = mapOf(WanParts.PARTS to "3"))
+            runBlocking {
+                val job = launch(start = kotlinx.coroutines.CoroutineStart.LAZY) { runCatching { ops.runWorkflow(w) } }
+                com.abrah.nightmare.BackendIdle.ownRun(job)
+                instead = {
+                    if (seeds.size < 3) null else {
+                        stop(job)
+                        val end = System.nanoTime() + 5_000_000_000L
+                        while (job.isActive && System.nanoTime() < end) Thread.sleep(5)
+                        Ops.Result.Err(-1, "EOFException: no message")
+                    }
+                }
+                job.join()
+            }
+            instead = { null }
+            val first = seeds.toList()
+            run(w)
+            return first to seeds.drop(first.size)
+        }
+        val (first, second) = ended { com.abrah.nightmare.BackendIdle.exited("removed from recents") }
+        assertEquals(3, first.size)
+        assertEquals("part 3 alone, with its own seed", listOf(first[0] + 2), second)
+        clean()
+        val (third, fourth) = ended { it.cancel() }
+        assertEquals(3, fourth.size)
+        assertNotEquals(third[0], fourth[0])
+    }
+
     /** ⚠ An engine this app stopped, and a refusal (the person must change something), begin again with a new seed, as before. */
     @Test
     fun aRefusalOrAStoppedEngineBeginsAgain() {
@@ -570,5 +604,42 @@ class ClipRunTest {
             .filter { Regex("Lora(Clean|Kohya)\\.ensure\\(").containsMatchIn(it) }.toList()
         assertEquals(4, calls.size)
         assertTrue("$calls", calls.all { "rewriting" in it })
+    }
+
+    /** A clip in three parts, cancelled in part 3. What is left of its frames, their marker, sound and latents. */
+    private fun cancelledInPartThree(w: Workflow): List<String> {
+        instead = { if (seeds.size == 3) throw kotlinx.coroutines.CancellationException("Cancel") else null }
+        runCatching { run(w) }
+        instead = { null }
+        assertEquals("cancelled in part 3", 3, seeds.size)
+        return video.list().orEmpty().filter { it.startsWith("wan_") }
+    }
+
+    /** ⭐ Gigabytes of finished parts stayed after a Cancel, under a seed no Run asks for again. */
+    @Test
+    fun aCancelBetweenPartsOfARolledSeedLeavesNothing() {
+        assertEquals(emptyList<String>(), cancelledInPartThree(flow(params = mapOf(WanParts.PARTS to "3"))))
+        seeds.clear()
+        leaves = { true }
+        assertEquals("MiniMax H3 has sound and latents too", emptyList<String>(), cancelledInPartThree(h3InThree()))
+    }
+
+    /** ⚠ With a typed seed the next Run goes on after the finished parts, as it did. */
+    @Test
+    fun aCancelBetweenPartsOfATypedSeedKeepsThem() {
+        val w = flow(params = mapOf(WanParts.PARTS to "3", "seed" to "77"))
+        assertTrue(cancelledInPartThree(w).any { it.endsWith(".parts") })
+        run(w)
+        assertEquals("part 3 alone", listOf(77L, 78L, 79L, 79L), seeds)
+    }
+
+    /** ⚠ A seed another caller gave is not this run's to call lost. */
+    @Test
+    fun aGivenSeedIsNotARolledOne() {
+        RunResume.begun(ctx, "k", mapOf("v" to 5, "w" to 6), emptyMap(), carriesOn = true, resumable = false, given = setOf("v"))
+        assertFalse(RunResume.isRolled("v"))
+        assertTrue(RunResume.isRolled("w"))
+        RunResume.ended(ctx, "k", mapOf("v" to 5, "w" to 6))
+        assertFalse(RunResume.isRolled("w"))
     }
 }

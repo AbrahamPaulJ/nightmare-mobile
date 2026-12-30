@@ -4,6 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 
 class MusicPreviewTest {
 
@@ -30,7 +33,7 @@ class MusicPreviewTest {
 
     /**
      * ⭐ Review music-3: the engine's end was always "done", so a crash (exit 134, 137) while Listen played showed
-     * "The song is finished: it is in Results" as the run threw. Only a kept song is done now; the rest stops as a cancel.
+     * "The song is finished" as the run threw. Only a kept song is done now; the rest stops as a cancel.
      */
     @Test fun `only a song the run keeps ends the preview as done`() {
         assertTrue("exited 0 with its song", MusicNode.previewDone(0, finished = false, outBytes = 1_000))
@@ -39,5 +42,25 @@ class MusicPreviewTest {
         assertFalse("an NPU abort before any song", MusicNode.previewDone(134, finished = false, outBytes = 0))
         assertFalse("exited 0 and wrote nothing", MusicNode.previewDone(0, finished = false, outBytes = 0))
         assertFalse("said done, then no file", MusicNode.previewDone(139, finished = true, outBytes = 0))
+    }
+
+    /** ⭐ Cancel at "making the clip" deleted the song and left its preview playing. A clip that is made leaves the playback alone. */
+    @Test fun `a Cancel while the clip is made ends the preview`() {
+        val f = File.createTempFile("preview", ".pcm")
+        fun playing(): Any? = MusicPreview::class.java.getDeclaredField("player").run { isAccessible = true; get(MusicPreview) }
+        fun start() {
+            MusicPreview.begin(f)
+            f.writeBytes(ByteArray(8))
+            MusicPreview.grew(48_000L * 8)
+            MusicPreview::class.java.getDeclaredField("player").run { isAccessible = true; set(MusicPreview, Thread {}) }
+            MusicPreview.end()
+        }
+        start()
+        runBlocking { MusicNode.endingPreview { } }
+        assertTrue("it plays to its end", playing() != null && f.isFile)
+        start()
+        runCatching { runBlocking { MusicNode.endingPreview<Unit> { throw CancellationException("Cancel") } } }
+        assertTrue("stopped", playing() == null)
+        assertFalse("and its sound is gone", f.isFile)
     }
 }

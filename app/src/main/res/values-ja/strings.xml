@@ -2040,7 +2040,7 @@
     <string name="mrj_no_fit">この端末のチップ向けではありません。</string>
     <string name="music_yue_about">音楽用の YuE2 3B（M-A-P、重みは CC BY-NC 4.0）：独自の声とスタイルを持つ別モデル。yue2.cpp で動きます。まず楽譜を書き（プランナー）、次に音を作ります。「音楽」ノードのモデルで選びます。</string>
     <string name="music_preview_ready">曲の %1$s まで聴けます</string>
-    <string name="music_preview_done">曲が完成しました：結果にあります</string>
+    <string name="music_preview_done">曲が完成しました</string>
     <string name="music_preview_listen">聴く</string>
     <string name="music_preview_stop">停止</string>
     <string name="hint_music_loras">音楽モデルの LoRA：ACE-Step 1.5 は 2B 用（XL 不可）を 1 つ、YuE2 は複数使えます。.safetensors ファイルを追加します。</string>

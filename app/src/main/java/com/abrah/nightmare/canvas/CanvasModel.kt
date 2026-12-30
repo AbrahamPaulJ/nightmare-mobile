@@ -959,8 +959,7 @@ private fun dist2(a: Pt, b: Pt): Float {
 
 /**
  * ⭐⭐ The seed lock on [nodeId]'s picture: the sampler behind it, whether its
- * seed is PINNED, and the value — the typed seed when pinned, the one it last
- * rolled when not. Null when there is no sampler, or nothing has rolled yet.
+ * seed is PINNED, and the value — the seed the picture shows ([seedFor]). Null when there is no sampler, or nothing has rolled yet.
  *
  * ⚠⚠⚠ **A TOGGLE, always shown while there is a seed.** Reported 2026-09-23:
  * *"when i click it it just disappears"*. The first version answered "is there
@@ -980,12 +979,10 @@ fun seedLock(
     opened: String? = null,
 ): SeedLock? {
     val sampler = samplerFor(graph, nodeId) ?: return null
-    val typed = graph.byId[sampler]?.params?.get("seed")?.trim().orEmpty()
-    // ⚠ Closed only while a Run would make this picture's seed again.
-    if (opened != null) return SeedLock(sampler, typed == opened, opened)
-    if (typed.isNotEmpty() && typed != "0") return SeedLock(sampler, true, typed)
-    val rolled = seedFor(graph, nodeId, detail) ?: return null
-    return SeedLock(sampler, false, rolled)
+    // ⚠ The number the seed row shows, and closed only while a Run would make it again: 5 typed after a Run that rolled 123 closed the
+    // padlock beside "Seed 123".
+    val shown = opened ?: seedFor(graph, nodeId, detail) ?: return null
+    return SeedLock(sampler, graph.byId[sampler]?.params?.get("seed")?.trim() == shown, shown)
 }
 
 /** The param write that flips [lock]: pin its value, or release to `0` (roll). */

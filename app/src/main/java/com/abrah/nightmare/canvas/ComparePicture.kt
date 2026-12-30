@@ -401,9 +401,8 @@ internal fun compareWithFor(
     val before = state.pictureInto(feeder, types)?.let(imageFor) ?: return null
     val stored = graph.byId[feeder] ?: return CompareWith(before, CropRect.WHOLE)
     val type = types[stored.type]
-    // ⭐ A clip's as its run cut it ([clipParams]).
-    val (w, h) = framingOutSize(stored, type)
-    val node = stored.copy(params = clipParams(stored.type, stored.params, before.width, before.height, w, h))
+    // ⭐ A clip's as its run cut it ([clipCut]).
+    val node = stored.copy(params = clipCut(stored, type, stored.params, before.width, before.height).first)
     // ⚠ [keptRectOf]: Image to image gives back only the photo's part of its frame, and the whole frame squeezed the input beside it.
     return CompareWith(before, keptRectOf(node, type), fill = effectivePad(node, type))
 }

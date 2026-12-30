@@ -55,15 +55,22 @@ object RunResume {
     var carriesOn: Boolean = true
         private set
 
+    /** ⭐ The nodes whose seed this run rolled itself: after a Cancel no Run comes back to that number ([isRolled]). */
+    private val rolledHere = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** ⚠ False for a typed seed, and for one a caller gave: the next Run may ask for it again, and goes on from what is there. */
+    fun isRolled(node: String): Boolean = node in rolledHere
+
     fun framesKept(node: String) { kept += node }
     fun framesGone(node: String) { gone += node }
 
     /** ⭐ A run starts. [seeds], [fix] and [variation] are saved at once only for a flow whose PARTS outlive a kill ([resumable]). */
     fun begun(
         context: Context, key: String, seeds: Map<String, Int>, fix: Map<String, Int>, variation: Map<String, Int> = emptyMap(),
-        carriesOn: Boolean, resumable: Boolean,
+        carriesOn: Boolean, resumable: Boolean, given: Set<String> = emptySet(),
     ) {
-        kept.clear(); gone.clear()
+        kept.clear(); gone.clear(); rolledHere.clear()
+        rolledHere += seeds.keys - given
         this.carriesOn = carriesOn
         if (resumable) save(context, key, seeds, fix, variation, waitingOf(context, key, seeds, fix, variation), running = true)
     }
@@ -79,7 +86,7 @@ object RunResume {
         val waiting = waitingOf(context, key, seeds, fix, variation) + kept - gone
         if (waiting.isNotEmpty()) save(context, key, seeds, fix, variation, waiting)
         else if (prefs(context).getString(KEY_GRAPH, null) == key) clear(context)
-        kept.clear(); gone.clear()
+        kept.clear(); gone.clear(); rolledHere.clear()
         carriesOn = true
     }
 

@@ -25,7 +25,7 @@ internal object ClipFrames {
 
     /**
      * ⚠ Pure: the frames are deleted once the clip is out, and on a Cancel (which rolls a fresh seed, [RunResume]).
-     * Any other end keeps them.
+     * Any other end keeps them. ⚠ A Cancel between two parts keeps a typed seed's: the next Run goes on after them.
      */
     fun keep(done: Boolean, cancelled: Boolean): Boolean = !done && !cancelled
 

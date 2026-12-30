@@ -2059,7 +2059,7 @@
     <string name="mrj_no_fit">Не собрана для чипа этого телефона.</string>
     <string name="music_yue_about">YuE2 3B (M-A-P, веса CC BY-NC 4.0) для музыки: другая модель со своим голосом и стилем, через yue2.cpp. Сначала пишет партитуру (переключатель «Планировщик»), затем звук. Выбирается в поле «Модель» узла «Музыка».</string>
     <string name="music_preview_ready">Готово %1$s песни, можно слушать</string>
-    <string name="music_preview_done">Песня готова: она в Результатах</string>
+    <string name="music_preview_done">Песня готова</string>
     <string name="music_preview_listen">Слушать</string>
     <string name="music_preview_stop">Стоп</string>
     <string name="hint_music_loras">LoRA для музыкальной модели: ACE-Step 1.5 берёт одну, сделанную для 2B (не XL); YuE2 берёт несколько. Добавьте файл .safetensors.</string>
