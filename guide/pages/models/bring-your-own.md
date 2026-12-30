@@ -22,6 +22,7 @@ models lists each one. **Download** installs one as an import, and it then shows
 `.zip`, a checkpoint `.safetensors` or `.gguf` (and which model it is for), an upscaler `.bin`, an
 ESRGAN upscaler `.pth` or `.safetensors` (it lands under Upscalers), or a music model (an ACE-Step 1.5 or YuE2 `.gguf`, it lands under Music).
 **Find a model on CivitAI** in the same window searches for Anima, FLUX.2 Klein, Z-Image and Krea 2 checkpoints, then downloads and imports the one you pick.
+While it imports, a line on Models names the file, with **Cancel**, and a message says when it is done or why it was refused.
 It asks only when a checkpoint does not say which model it was made for. A LoRA or an embedding
 picked by mistake is named, with where to add it instead.
 

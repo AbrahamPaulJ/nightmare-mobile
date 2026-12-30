@@ -34,9 +34,9 @@ Holds the text. Both boxes are shown on the node itself; tap one to edit it.
 | **Prompt** | What to draw |
 | **Negative** | What to keep out of the picture (ignored at CFG 1. FLUX.2, Z-Image, Qwen Image). The box is shown only where a model it feeds can read it: not for video, Music or the background remover. What you typed is kept and is back with a model that reads it |
 
-A token count under each box tells you how much of the model's prompt limit you have used.
+A token count under each box tells you how much of the model's prompt limit you have used, the **Prefix** included.
 While you edit a box, a row of buttons under it works on the tag your cursor is in: **↑** and
-**↓** make it heavier or lighter by 0.1 (written `(tag:1.1)`; back at 1.0 the brackets go),
+**↓** make it heavier or lighter by 0.1 (written `(tag:1.1)`; back at 1.0 the brackets go; on a `<lora:name:0.8>` tag they change its strength),
 **✕** deletes it, **+** starts a new tag after it, and the two arrows at the end undo and redo.
 If the prompt is in **Russian or Chinese**, a **文A** button translates it to English on the
 phone; the same button undoes it. See [Settings → Prompts → Translation](settings.md#translation). While you type, **tag autocomplete** offers matching tags under the box ([Settings → Prompts → Tag autocomplete](settings.md#tag-autocomplete)).
@@ -139,7 +139,7 @@ the node's settings. It opens and closes with a tap and remembers which; closed,
 | **Fix faces**, **Fix hands** | every Image node but inpaint, Ideogram, FLUX.3, FLUX.1, Fibo 2.0 and MiniMax H3 Image | After the render (and Hires fix or Enlarge), each face or hand is found and redrawn zoomed in, with this node's prompt and model, then blended back (ADetailer). A face or hand that is already large in the picture (from about a third of its height) is left as it is: redrawing it would only soften it. A Swap model redraws it with its LoRAs, without its ControlNet or reference picture. Up to 4 of each, the largest first. Needs the **Face and hand detector** from Models, Tools: switching it on offers it, and so does a Run. Each patch's tone is matched to the picture along its edge, so it leaves no lighter or darker ring. Each one found adds a render: on SD 1.5 about 2 s, more on bigger models |
 | **Detection settings** | with Fix faces or Fix hands on | Opens a sheet with a Faces and a Hands tab, each showing your last picture with what the detector finds: solid boxes are fixed, dashed ones skipped. **Confidence** (0.30): lower finds small or blurred faces, higher skips things that only look like one. **Padding** (0.12): how far the redraw reaches past the box. **Mask blur**: how soft the patch's edge is. **Fix strength**: how much of a face (or hand) is redrawn, set apart from the other tab; it follows the node's Fix strength until you move it. Saved with the flow |
 | **Fix strength** | with Fix faces or Fix hands on | How much of each face or hand is redrawn. 0.4 keeps the pose and fixes the detail |
-| **Fix seed** | with Fix faces or Fix hands on | The seed of the fix. `0` = a new face or hand every Run, and a second padlock beside the picture's seed above Run. Lock the picture's seed, leave this one free and Run again: the picture is kept (not rendered again) and only the face is redrawn. Turning Fix faces on, or changing Fix strength, keeps the picture the same way. It cannot carry a face to another picture: the fix redraws the face that is there |
+| **Fix seed** | with Fix faces or Fix hands on | The seed of the fix. `0` = a new face or hand every Run, and a second padlock beside the picture's seed. Lock the picture's seed, leave this one free and Run again: the picture is kept (not rendered again) and only the face is redrawn. Turning Fix faces on, or changing Fix strength, keeps the picture the same way. It cannot carry a face to another picture: the fix redraws the face that is there |
 | **Variation seed**, **Variation strength** | SD 1.5, SDXL and Anima (not the DiT models yet) | A second seed mixed into the starting noise, as in the WebUI: a picture you like, nudged. Strength 0 is the seed alone; 0.05 to 0.3 keeps the picture and changes details; 1 is the variation seed alone. Under **More options** |
 | **Match colours** | every Image node but MOSS, Ideogram, FLUX.3, FLUX.1, Fibo 2.0 and MiniMax H3 Image; in text to image only with a fix on | Image to image, inpaint and Fix faces / hands come back in the colours of the picture going in, so a redrawn patch has no tinted seam. Does nothing when nothing goes in and nothing is fixed |
 | **Schedule** | SD 1.5, SDXL, the DiT models but Wan | How the noise steps are spaced: Normal, Karras or Exponential (not with LCM, LCM Trailing or Euler Spectral); the DiT models also have SGM Uniform, Bong Tangent, Simple, Beta, Beta57, Linear Quadratic and Radiance Shift. Normal is each model's own; on a 4- or 8-step DiT model the other two need about 12 steps |
@@ -201,7 +201,7 @@ Wan 2.2: text or a photo to a clip of up to 5 seconds. Needs Wan 2.2 (Models →
 | **LoRAs** | LoRAs made for the model on the node (Wan 2.2 Turbo 5B, or Wan 2.2 14B), chosen like on the image nodes. None on an 8 Gen 1 or 8+ Gen 1; `<lora:name>` tags in the prompt work too |
 | **Width**, **Height** | Any shape in 32 px steps, up to 1280 × 704 worth of pixels (832 × 480 by default; 1280 × 704 takes about three times as long) |
 | **Crop** | With a photo wired in: tap the preview, then drag the frame to choose which part becomes the first frame |
-| **Model** | A dropdown: Wan 2.2 Turbo, Neodragon (the fastest), MiniMax H3 (with sound), Wan 2.2 14B in Image to video only, NSFW Wan 1.3B in Text to video only; the node becomes that model's node and back. **Swap flow** on the node goes between Text to video and Image to video with the model kept ([how](../start/canvas.md#swap-flow-and-remove-input)) |
+| **Model** | A dropdown: Wan 2.2 Turbo, Neodragon (the fastest), MiniMax H3 (with sound), Wan 2.2 14B in Image to video only, NSFW Wan 1.3B in Text to video only; the node becomes that model's node and back, and keeps the seed, the parts with their prompts and **Smooth motion** where the other model has them; size, length and LoRAs are each model's own. **Swap flow** on the node goes between Text to video and Image to video with the model kept ([how](../start/canvas.md#swap-flow-and-remove-input)) |
 | **Smooth motion** | Off by default. Twice the frames, a new one between every two, for smoother movement. 8 Gen 3 or newer |
 | **Parts** | 1 to 10: a longer clip made in parts, each starting on the last frame of the one before, joined in one file |
 | **Part prompts** | With 2 parts or more: a line for each part after the first; an empty line repeats the one before |
@@ -255,7 +255,7 @@ Where the result lands. It shows the picture or clip; tap it to see it full scre
 
 - They work on the picture that is **there**, at once: nothing is drawn again and the seed stays as it is. The next Run uses the same settings.
 - Under **Upscale** and **Adjust colours** is what they are set to (for example *Anime 4x · 4x*). Tap it for the settings: the upscaler and scale, or the four sliders.
-- An upscale shows its progress, and **Cancel** in place of Run stops it and puts the picture back.
+- An upscale shows its progress, and **Cancel** in place of Run stops it and puts the picture back. A Run cancelled while it enlarges keeps the picture as it was drawn.
 - **‹ ›** under the picture step back and forward through the looks you tried on it. The first is always the untouched picture; on every other one the line compares it with that first picture, full screen too.
 
 | setting | what it does |
