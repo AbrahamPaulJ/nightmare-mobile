@@ -10821,11 +10821,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     ): ToKeep {
         // ⭐ GitHub #119: a picture kept by hand after the canvas was edited keeps the flow that MADE it ([ranFlows]).
         // ⭐ GitHub #189: the upscaler MODEL each auto upscale ran as, so Info names it, not its button. ⚠ A flow from [ranFlows] says it already.
-        val made = if (flow == null) ranFlows[imageId] else null
-        val kept = (flow ?: made ?: canvas.workflow).let { w ->
+        val ranWith = if (flow == null) ranFlows[imageId] else null
+        val kept = (flow ?: ranWith ?: canvas.workflow).let { w ->
             // ⭐ One picture of a sweep is kept with its own values and nothing armed.
             val own = if (batchId != null) BatchParams.released(w.graph) else w.graph
-            val named = if (made != null) own else MediaOutputNode.stampUpscalerModel(own) { UpscalerChoice.resolve(getApplication(), it)?.id }
+            val named = if (ranWith != null) own else MediaOutputNode.stampUpscalerModel(own) { UpscalerChoice.resolve(getApplication(), it)?.id }
             w.copy(graph = postLooks.stamped(named, imageId))
         }
         val graph = kept.graph
