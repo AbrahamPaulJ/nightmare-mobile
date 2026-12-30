@@ -23,6 +23,7 @@ import com.abrah.nightmare.NODE_TYPES
 import com.abrah.nightmare.ui.NightmareTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -126,6 +127,11 @@ class NarrowPhoneTest {
         assertEquals(listOf("waiIllus", "triousSD", "XL_v160"), lines("waiIllustriousSDXL_v160", 8))
         assertEquals("a space at a line's end is no letter", listOf("Absolute", "Reality"), lines("Absolute Reality", 8))
         assertEquals(listOf("a", "b"), lines("ab", 0))
+        // ⭐ (2026-12-31) At 320dp the bar said "AbsoluteR / eality".
+        assertEquals(listOf("Absolute", "Reality"), lines("AbsoluteReality", 9))
+        assertEquals(listOf("AbsoluteReality"), lines("AbsoluteReality", 15))
+        assertFalse(cutsAWord("AbsoluteReality", listOf("Absolute", "Reality")))
+        assertTrue(cutsAWord("AbsoluteReality", listOf("AbsoluteR", "eality")))
     }
 
     private val build = com.abrah.nightmare.ui.AppBuild("1.6.494-ui", "v79")
@@ -180,6 +186,15 @@ class NarrowPhoneTest {
                 assertTrue("$name is ${drawn.map { it.size }}, higher than $room", drawn.sumOf { it.size.height } <= room)
                 // At 320dp in Russian "AbsoluteReality" was broken in the middle: only a file's name may be.
                 if (name.length < 60) assertTrue("$name is broken inside a word", drawn.all { d -> (0 until d.lineCount - 1).all { l -> d.layoutInput.text.text[d.getLineEnd(l) - 1] in " -" } })
+                // ⭐ Each line is a text of its own: it ends where a word does, or where one begins inside it ("Absolute / Reality").
+                if (name.length < 60) {
+                    var at = 0
+                    for (t in drawn.map { it.layoutInput.text.text }.dropLast(1)) {
+                        at += t.length
+                        assertTrue("$name is broken inside a word after \"$t\"", name[at] == ' ' || name[at - 1] in "_.-" || name[at - 1].isLowerCase() && name[at].isUpperCase())
+                        if (name[at] == ' ') at++
+                    }
+                }
                 assertEquals("$name loses letters", name.filter { it != ' ' }, drawn.joinToString("") { it.layoutInput.text.text }.filter { it != ' ' })
                 if (name.length >= 60 && bar.size.width / bar.layoutInfo.density.density > 123) assertTrue("$name ends in a stray letter: ${drawn.map { it.layoutInput.text.text }}", drawn.last().layoutInput.text.text.length > 2)
                 assertTrue("$name ends in …", drawn.none { d -> (0 until d.lineCount).any { d.isLineEllipsized(it) } })
@@ -206,6 +221,17 @@ class NarrowPhoneTest {
 
     @Test @Config(qualifiers = "w420dp-h900dp-xxhdpi")
     fun theModelsNameIsWhole() = wholeAt(1f)
+
+    /** ⭐ Every name of the catalogue on the narrowest phone, beside the longest view names (Russian). */
+    @Test @Config(qualifiers = "ru-w420dp-h900dp-xxhdpi")
+    fun noCatalogueNameIsCutInAWord() {
+        val all = com.abrah.nightmare.ModelCatalog.all.map { it.label }.distinct()
+        assertTrue("AbsoluteReality" in all)
+        rule.setContent {
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) { Rows(listOf(320), shown = all, view = com.abrah.nightmare.MainView.GRAPH) }
+        }
+        assertWholeNames(all, 1)
+    }
 
     @Test @Config(qualifiers = "w420dp-h900dp-xxhdpi")
     fun theModelsNameIsWholeInLargeLetters() = wholeAt(2f)
