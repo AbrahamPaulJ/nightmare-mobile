@@ -120,7 +120,7 @@ class RollToggleTest {
         rule.onNode(hasSetTextAction() and hasText("my own words")).performTextReplacement("words I just typed")
         rule.waitForIdle()
         rule.onNodeWithContentDescription(ctx.getString(R.string.tag_heavier)).assertExists()
-        roll(); roll(); roll()
+        roll(); roll(); rollToTwo()
         rule.onNodeWithContentDescription(ctx.getString(R.string.tag_heavier)).assertExists()
         rule.onRoot().captureRoboImage(goldenPath(this, "inspector-prompt-dice-editing"))
         undo().performClick()
@@ -186,8 +186,11 @@ class RollToggleTest {
 
     // ---- the pictures ----
 
+    /** ⚠ The dice is random, a picture is not: rolls on until [two] stands there. Two prompts and no repeat, so one more roll is enough. */
+    private fun rollToTwo() { if (roll() != two) assertEquals(two, roll()) }
+
     private fun shoot(name: String, text: String? = null) {
-        if (text != null) { params = params + ("prompt" to text); rule.waitForIdle() } else roll()
+        if (text != null) { params = params + ("prompt" to text); rule.waitForIdle() } else rollToTwo()
         rule.onRoot().captureRoboImage(goldenPath(this, name))
     }
 
