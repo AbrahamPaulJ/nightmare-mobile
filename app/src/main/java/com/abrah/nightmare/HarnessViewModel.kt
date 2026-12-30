@@ -11322,8 +11322,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             written = { r -> forgetCached(r.id); refreshResultsNow() },
             failed = { e -> say("the last look was not kept. ${e.message}", bad = true) },
             keeps = { it in fromResults },
-            // ⚠ Its file too: one just deleted may still be in the list.
-            holding = { id -> kept.filter { it.imageId == id && results.imageFile(it.id).isFile } },
+            // ⚠ The item itself is asked: the list may still show one just deleted, or the picture it held before.
+            holding = { id -> kept.filter { it.imageId == id }.mapNotNull { results.read(it.id) }.filter { it.imageId == id } },
         )
     }
 
