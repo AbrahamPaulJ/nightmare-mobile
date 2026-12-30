@@ -180,6 +180,54 @@ class RandomStartTest {
         assertEquals("my own words", open("img2img"))
     }
 
+    /** ⚠ An edited flow takes its prompt along, his own or not. */
+    @Test
+    fun aSwapFromAnEditedFlowBringsThePromptToo() {
+        list()
+        val was = open()
+        vm.editCanvas { it.setParam(sampler().id, "seed", "7") }
+        vm.swapFlow(RECIPES.first { it.id == "img2img" })
+        assertEquals("7", sampler().params["seed"])
+        assertEquals(was, prompt())
+    }
+
+    /** ⚠ After a start of the app nothing says what the canvas was opened as: it is still nobody's prompt. */
+    @Test
+    fun aSwapAfterAnotherStartOfTheAppLeavesThePromptToo() {
+        list()
+        val own = open("img2img")
+        val was = open()
+        vm.flushAutosave()
+        vm.viewModelScope.cancel()
+        vm = HarnessViewModel(app)
+        vm.restoreWorkflow()
+        until { prompt() == was }
+        vm.swapFlow(RECIPES.first { it.id == "img2img" })
+        assertEquals(own, prompt())
+    }
+
+    /** ⚠ Edited after the Run, the Chat asked and he said it may go. */
+    @Test
+    fun theChatOpeningAnotherFlowKeepsNoEditedOne() {
+        list()
+        val was = open()
+        run()
+        vm.editCanvas { it.setParam(node().id, "prompt", "to be thrown away") }
+        vm.openForAgent(RECIPES.first { it.id == "img2img" }.build(), "img2img")
+        val next = open()
+        assertTrue(next, random(next) && next != was)
+    }
+
+    @Test
+    fun theChatOpeningAnotherFlowKeepsMovedNodes() {
+        list()
+        val was = open()
+        vm.editCanvas { it.copy(workflow = it.workflow.moved(node().id, com.abrah.nightmare.canvas.Pt(1f, 2f))) }
+        vm.openForAgent(RECIPES.first { it.id == "img2img" }.build(), "img2img")
+        assertEquals(was, open())
+        assertEquals(com.abrah.nightmare.canvas.Pt(1f, 2f), vm.canvas.workflow.positions[node().id])
+    }
+
     /** ⭐ A node moved or resized by hand is a change as well. */
     @Test
     fun aMovedOrResizedNodeKeepsTheFlow() {

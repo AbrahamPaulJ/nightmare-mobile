@@ -1042,7 +1042,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ No question any more (testers, Saved #7281-7284: "unnecessary", one tap more to open a model): unsaved
         // work is kept as that flow's DRAFT and comes back when the flow is opened again, Local Dream's way.
         // ⭐ …and a flow that was run, or whose nodes were moved, keeps its random prompt ([openRecipeNow]).
-        if (activeFlow.dirty || PromptPacks.wasRun(getApplication()) || (startsRandom() && savedBaseline?.laidOutAs(canvas.workflow) == false)) {
+        if (activeFlow.dirty || ranOrMoved()) {
             if (keepsDraft(draftKey, Prefs.keepFlowEdits)) keepDraft()
             // ⭐ A flow opened from Results or made by Chat has no draft: changed by the person, it is kept as a flow of its own.
             // ⚠ Not known (the app was started again): nobody can say whether it was changed.
@@ -3896,15 +3896,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun rollLanded(pack: com.abrah.nightmare.PromptPacks.Pack) {
-        if ((missingModel as? MissingModel.PromptList)?.family == pack.family) missingModel = null
+        val shown = (missingModel as? MissingModel.PromptList)?.family == pack.family
+        if (shown) missingModel = null
         val (node, _, done) = pendingRoll?.takeIf { it.second == pack.family } ?: return
         // ⚠ Another flow or model since: no dice there now, or another one's.
         val graph = canvas.workflow.graph
         if (com.abrah.nightmare.PromptPacks.diceFor(graph, node)?.family != pack.family) { pendingRoll = null; return }
         // ⭐ It came by itself, or the box was empty when Download was pressed: asked now, in the same words as with a list here.
-        // ⚠ Not over another window: the next tap on the dice asks.
+        // ⚠ Only in its window's place: hidden, he may be on another screen by now, and the next tap on the dice asks.
         if (rollTells()) {
-            if (missingModel == null) missingModel = MissingModel.PromptList(pack.family, promptLists.listed(pack.family), landed = true) else pendingRoll = null
+            if (shown) missingModel = MissingModel.PromptList(pack.family, promptLists.listed(pack.family), landed = true) else pendingRoll = null
             return
         }
         pendingRoll = null
@@ -3940,6 +3941,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ Whether the open flow is one that opens with a random prompt while nobody touched it. */
     private fun startsRandom(): Boolean = draftRecipeId(draftKey) != null && opensRandom(canvas.workflow.graph) != null
+
+    /** ⭐ …and what makes it the person's without an edit of the graph: a Run, a node moved or resized. */
+    private fun ranOrMoved(): Boolean = com.abrah.nightmare.PromptPacks.wasRun(getApplication()) ||
+        (startsRandom() && savedBaseline?.laidOutAs(canvas.workflow) == false)
+
+    /** ⭐ The open flow is exactly what opening it gave, its random prompt too. ⚠ After a start of the app there is no baseline: built again. */
+    private fun asItOpened(): Boolean {
+        val random = openRandom() ?: return false
+        if (savedBaseline != null) return !activeFlow.dirty
+        val fresh = com.abrah.nightmare.canvas.RECIPES.firstOrNull { it.id == draftRecipeId(draftKey) }?.let { r -> runCatching { r.build().graph }.getOrNull() } ?: return false
+        return opensRandom(fresh)?.let { fresh.withParam(it, "prompt", random) } == canvas.workflow.graph
+    }
 
     /** ⭐ The prompt node of a flow that opens with a random prompt: one where the dice shows, of the family that does. Null: none. */
     private fun opensRandom(graph: Graph): String? = graph.nodes.singleOrNull { it.type == PromptNode.name }?.id
@@ -4718,8 +4731,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ And a translation the same way: left pending, it fired whenever the model landed
         // later, on whatever node then had that id.
         (missingModel as? MissingModel.Translate)?.let { if (installing != it.installId) pendingTranslation = null }
-        // ⚠ …and a roll, unless its list is on the way (Hide).
-        (missingModel as? MissingModel.PromptList)?.let { if (promptLists.downloading != it.family) pendingRoll = null }
+        // ⚠ …and a roll, unless its list is on the way (Hide) and he agreed to it.
+        (missingModel as? MissingModel.PromptList)?.let { if (promptLists.downloading != it.family || rollTells()) pendingRoll = null }
         // ⭐ Keep the person's body needs three tools: with one here, OK offers the next, so its switch is ready before the first Run.
         val knob = missingForKnob
         val next = if (missingInstalled && knob == com.abrah.nightmare.OwnBody.PARAM.knobLabel(getApplication())) com.abrah.nightmare.OwnBody.missing(getApplication()) else null
@@ -7741,8 +7754,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ A render has the canvas: no other flow replaces it ([refuseWhileRendering]). */
     internal val renderingNow: Boolean get() = runLog.running || renderStarting
     internal fun openForAgent(w: Workflow, recipeId: String?) {
-        // ⭐ The Chat asks about edits, and a Run is none: the random prompt a picture was made with is kept as leaving the flow keeps it.
-        if (PromptPacks.wasRun(getApplication()) && keepsDraft(draftKey, Prefs.keepFlowEdits)) keepDraft()
+        // ⭐ The Chat asks about edits, and neither a Run nor a moved node is one: kept as leaving the flow keeps it. ⚠ Not an edited flow:
+        // the person has just said that it may go.
+        if (!activeFlow.dirty && ranOrMoved() && keepsDraft(draftKey, Prefs.keepFlowEdits)) keepDraft()
         openWorkflow(w)
         openedRecipeId = recipeId
     }
@@ -10649,10 +10663,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val spec = ModelCatalog.byId(oldSampler.params["model"].orEmpty()) ?: return
         val oldPrompt = old.nodes.firstOrNull { it.type == PromptNode.name }
         // ⚠ Before the open, which forgets it.
-        val random = oldPrompt != null && oldPrompt.params["prompt"].let { it != null && it == openRandom() }
+        val random = oldPrompt != null && asItOpened()
         selectModel(spec)
         openRecipeNow(recipe, draft = false)
-        // ⭐ An untouched random prompt is nobody's words: the new flow keeps its own. Carried, it made that flow an edited one, and leaving
+        // ⭐ The random prompt of an untouched flow is nobody's words: the new flow keeps its own. Carried, it made that flow an edited one, and leaving
         // it wrote over the draft the person had there.
         val own = canvas.workflow.graph.nodes.firstOrNull { it.type == PromptNode.name }?.params?.get("prompt").orEmpty()
         val next = canvas.carryingFlow(if (random) old.withParam(oldPrompt!!.id, "prompt", own) else old, nodeTypes)

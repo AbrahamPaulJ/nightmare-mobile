@@ -162,6 +162,25 @@ class PromptListFlowTest {
         assertTrue(prompt(), prompt().startsWith("text "))
     }
 
+    /** ⚠ Hidden, it asks nothing later: he may be on another screen by then. */
+    @Test
+    fun hiddenAListThatCameByItselfAsksNothing() {
+        hf.host("moss", 2, "a", "b")
+        hf.gate = java.util.concurrent.CountDownLatch(1)
+        screen()
+        vm.promptLists.fetchQuietly("moss")
+        until { "moss-2.json" in hf.asked }
+        tap()
+        until { listed() != null }
+        rule.onNodeWithText(s(R.string.model_hide)).performClick()
+        rule.waitForIdle()
+        hf.gate.countDown()
+        until { PromptPacks.packs?.get("moss") != null && vm.promptLists.downloading == null }
+        rule.waitForIdle()
+        assertNull(vm.missingModel)
+        assertEquals("my own words", prompt())
+    }
+
     /** …and Replace in that window rolls. */
     @Test
     fun replaceInTheWindowThatCameWithTheListRolls() {
