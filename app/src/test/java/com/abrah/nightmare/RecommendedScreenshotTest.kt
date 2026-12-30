@@ -280,7 +280,7 @@ open class RecommendedScreenshotTest {
     @Test
     fun theStartCardsSayNoTimeWhereThereIsNone() {
         val gen3 = DeviceProbe.Caps(75, 8, true, "SM8650", ramBytes = 11L shl 30)
-        show { com.abrah.nightmare.ui.StartModelDialog(Recommended.start(gen3)!!, gen3) {} }
+        show { com.abrah.nightmare.ui.StartModelDialog(Recommended.start(gen3)!!, gen3, {}) }
         capture("dialog-start-model-no-time")
         assertEquals(1, count(text(R.string.start_model_picture, "1024x1024")))
     }
@@ -302,7 +302,7 @@ open class RecommendedScreenshotTest {
     @Test
     fun theFirstLaunchAsksForAModelInOneTap() {
         var picked: String? = null
-        show { com.abrah.nightmare.ui.StartModelDialog(Recommended.start(elite)!!, elite) { picked = it.id } }
+        show { com.abrah.nightmare.ui.StartModelDialog(Recommended.start(elite)!!, elite, { picked = it.id }) }
         capture("dialog-start-model")
         assertEquals(1, count(text(R.string.start_model_picture_time, "512x512", 3)))
         rule.onNode(hasText(text(R.string.start_model_quality)) and hasClickAction()).performClick()
