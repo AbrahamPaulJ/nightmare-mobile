@@ -259,3 +259,4 @@ backend-patches/dit/312-anima-lllite.sdcpp.patch
 backend-patches/dit/312b-anima-lllite-abi114.patch
 backend-patches/dit/313-hexagon-fa-int8-mask.ggml.patch
 backend-patches/dit/313-hexagon-fa-int8-mask.sdcpp.patch
+backend-patches/dit/314-decode-join.sdcpp.patch

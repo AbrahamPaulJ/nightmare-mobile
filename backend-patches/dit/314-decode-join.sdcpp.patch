@@ -1,0 +1,232 @@
+--- a/src/pipeline/decode_check.hpp
++++ b/src/pipeline/decode_check.hpp
+@@ -8,6 +8,24 @@
+ #include <cmath>
+ #include <cstddef>
+ #include <cstdint>
++#include <cstring>
++#include <vector>
++
++// one 16x16 window of a plane W wide
++static inline bool nm_static_window(const float* f, int64_t W) {
++    int clipped = 0;
++    float jump  = 0;
++    for (int64_t y = 0; y < 16; ++y) {
++        const float* row = f + y * W;
++        for (int64_t x = 0; x < 16; ++x) {
++            clipped += !(row[x] > 0.f && row[x] < 1.f);
++            if (x > 0) {
++                jump += std::fabs(row[x] - row[x - 1]);
++            }
++        }
++    }
++    return clipped * 100 > 85 * 256 && jump > 0.25f * 16 * 15;
++}
+ 
+ // planes of [W x H] floats in 0..1, one after the other; returns how many 16x16 cells of all planes are static
+ static inline size_t nm_static_cells(const float* f, int64_t W, int64_t H, int64_t planes) {
+@@ -17,18 +35,7 @@ static inline size_t nm_static_cells(const float* f, int64_t W, int64_t H, int64
+         const float* plane = f + p * W * H;
+         for (int64_t y0 = 0; y0 + cell <= H; y0 += cell) {
+             for (int64_t x0 = 0; x0 + cell <= W; x0 += cell) {
+-                int clipped = 0;
+-                float jump  = 0;
+-                for (int64_t y = y0; y < y0 + cell; ++y) {
+-                    const float* row = plane + y * W + x0;
+-                    for (int64_t x = 0; x < cell; ++x) {
+-                        clipped += !(row[x] > 0.f && row[x] < 1.f);
+-                        if (x > 0) {
+-                            jump += std::fabs(row[x] - row[x - 1]);
+-                        }
+-                    }
+-                }
+-                found += clipped * 100 > 85 * cell * cell && jump > 0.25f * cell * (cell - 1);
++                found += nm_static_window(plane + y0 * W + x0, W);
+             }
+         }
+     }
+@@ -81,4 +88,160 @@ static inline float nm_flat_spread(const float* f, int64_t W, int64_t H, int64_t
+     return widest;
+ }
+ 
++// nightmare (dit/314): two decodes of one latent had static in OTHER places (GitHub #202), so the clean parts of both make a whole picture.
++// Where they are the same they are the picture; where they differ, one of them is wrong. The places are found by that difference and not by
++// the static cells: it reaches as far as the decoder spread the fault, up to its last pixel, which the cells miss at an edge.
++// A place is a group of 8x8 blocks that touch; two decodes that differ everywhere are one place, and then a whole decode is kept, as before.
++struct NmStaticJoin {
++    static const int64_t B = 8;
++    int64_t W, H, C, bw, bh;
++    std::vector<int> place;      // of each block: 0 = both decodes agree, else its place, from 1
++    std::vector<size_t> noise;   // of each place: the static windows still in the picture; 0 = clean
++    size_t places = 0, taken = 0;
++
++    NmStaticJoin(int64_t W, int64_t H, int64_t C)
++        : W(W), H(H), C(C), bw((W + B - 1) / B), bh((H + B - 1) / B) {}
++
++    // up to a quarter of one of 255 levels is no difference; a value that is no number is one, unless the bits agree
++    static bool same(const float* a, const float* b, int64_t n) {
++        if (memcmp(a, b, (size_t)n * sizeof(float)) == 0) {
++            return true;
++        }
++        for (int64_t i = 0; i < n; ++i) {
++            if (!(std::fabs(a[i] - b[i]) <= 0.25f / 255.f) && memcmp(a + i, b + i, sizeof(float)) != 0) {
++                return false;
++            }
++        }
++        return true;
++    }
++
++    bool same_block(const float* a, const float* b, int64_t bx, int64_t by) const {
++        const int64_t x = bx * B, n = x + B < W ? B : W - x;
++        for (int64_t c = 0; c < C; ++c) {
++            for (int64_t y = by * B; y < H && y < by * B + B; ++y) {
++                const int64_t at = (c * H + y) * W + x;
++                if (!same(a + at, b + at, n)) {
++                    return false;
++                }
++            }
++        }
++        return true;
++    }
++
++    // static 16x16 windows that start at a block of each place and lie inside the picture; [0] is unused
++    std::vector<size_t> windows(const float* f) const {
++        std::vector<size_t> n(places + 1, 0);
++        for (int64_t by = 0; by + 1 < bh; ++by) {
++            for (int64_t bx = 0; bx + 1 < bw; ++bx) {
++                const int p = place[by * bw + bx];
++                if (p == 0 || bx * B + 16 > W || by * B + 16 > H) {
++                    continue;
++                }
++                for (int64_t c = 0; c < C; ++c) {
++                    n[p] += nm_static_window(f + (c * H + by * B) * W + bx * B, W);
++                }
++            }
++        }
++        return n;
++    }
++
++    void copy(float* to, const float* from, const std::vector<char>& which) {
++        for (int64_t by = 0; by < bh; ++by) {
++            for (int64_t bx = 0; bx < bw; ++bx) {
++                if (!which[place[by * bw + bx]]) {
++                    continue;
++                }
++                const int64_t x = bx * B, n = x + B < W ? B : W - x;
++                for (int64_t c = 0; c < C; ++c) {
++                    for (int64_t y = by * B; y < H && y < by * B + B; ++y) {
++                        const int64_t at = (c * H + y) * W + x;
++                        memcpy(to + at, from + at, (size_t)n * sizeof(float));
++                    }
++                }
++            }
++        }
++    }
++
++    size_t left() const {  // places with static in them still
++        size_t n = 0;
++        for (size_t p = 1; p <= places; ++p) {
++            n += noise[p] > 0;
++        }
++        return n;
++    }
++
++    // Puts into `a` what is better in `b`, place by place. A place that is static in both keeps the one with less of it.
++    void second(float* a, const float* b) {
++        place.assign((size_t)(bw * bh), 0);
++        for (int64_t by = 0; by < bh; ++by) {
++            for (int64_t bx = 0; bx < bw; ++bx) {
++                place[by * bw + bx] = same_block(a, b, bx, by) ? 0 : -1;
++            }
++        }
++        std::vector<int64_t> todo;
++        for (int64_t i = 0; i < bw * bh; ++i) {
++            if (place[i] != -1) {
++                continue;
++            }
++            place[i] = (int)++places;
++            todo.push_back(i);
++            while (!todo.empty()) {
++                const int64_t at = todo.back(), x = at % bw, y = at / bw;
++                todo.pop_back();
++                for (int64_t v = y > 0 ? y - 1 : 0; v < bh && v <= y + 1; ++v) {
++                    for (int64_t u = x > 0 ? x - 1 : 0; u < bw && u <= x + 1; ++u) {
++                        if (place[v * bw + u] == -1) {
++                            place[v * bw + u] = (int)places;
++                            todo.push_back(v * bw + u);
++                        }
++                    }
++                }
++            }
++        }
++        noise             = windows(a);
++        const auto better = windows(b);
++        take(a, b, better, std::vector<char>(places + 1, 1));
++    }
++
++    // A third decode, for the places static in both. It has faults of its own: a place is taken only if the picture around it is the same.
++    void third(float* a, const float* c) {
++        std::vector<char> may(places + 1, 1);
++        for (int64_t by = 0; by < bh; ++by) {
++            for (int64_t bx = 0; bx < bw; ++bx) {
++                if (place[by * bw + bx] != 0) {
++                    continue;
++                }
++                int near[8], n = 0;
++                for (int64_t v = by > 0 ? by - 1 : 0; v < bh && v <= by + 1; ++v) {
++                    for (int64_t u = bx > 0 ? bx - 1 : 0; u < bw && u <= bx + 1; ++u) {
++                        const int p = place[v * bw + u];
++                        if (p != 0 && noise[p] > 0) {
++                            near[n++] = p;
++                        }
++                    }
++                }
++                if (n > 0 && !same_block(a, c, bx, by)) {
++                    while (n > 0) {
++                        may[near[--n]] = 0;
++                    }
++                }
++            }
++        }
++        take(a, c, windows(c), may);
++    }
++
++private:
++    void take(float* a, const float* from, const std::vector<size_t>& better, const std::vector<char>& may) {
++        std::vector<char> which(places + 1, 0);
++        for (size_t p = 1; p <= places; ++p) {
++            if (may[p] && better[p] < noise[p]) {
++                which[p] = 1;
++                noise[p] = better[p];
++                ++taken;
++            }
++        }
++        copy(a, from, which);
++    }
++};
++
+ #endif
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -3132,6 +3132,21 @@ sd::Tensor<float> StableDiffusionGGML::decode_first_stage(const sd::Tensor<float
+                 LOG_WARN("decode check: %s %dx%d: static in %zu cells, the second pass failed, first pass kept", family, (int)W, (int)H, bad);
+             } else if (memcmp(again.data(), decoded.data(), (size_t)decoded.numel() * sizeof(float)) == 0) {
+                 LOG_INFO("decode check: %s %dx%d: looks like static in %zu cells, but both passes agree, first pass kept", family, (int)W, (int)H, bad);
++            } else if (frames == 1) {
++                // nightmare (dit/314): a picture is joined from the clean parts of both, and of a third decode where both have static
++                const size_t left = nm_static_cells(again.data(), W, H, planes);
++                NmStaticJoin join(W, H, planes);
++                join.second(decoded.data(), again.data());
++                int passes = 2;
++                if (join.left() > 0) {
++                    again = first_stage_model->decode(n_threads, latents, vae_tiling_params, decode_video, circular_x, circular_y);
++                    if (!again.empty() && again.shape() == decoded.shape()) {
++                        join.third(decoded.data(), again.data());
++                        passes = 3;
++                    }
++                }
++                LOG_WARN("decode check: %s %dx%d: static in %zu cells, %zu in the second pass, %d passes joined: %zu places differ, %zu taken, %zu still static, %zu cells left",
++                         family, (int)W, (int)H, bad, left, passes, join.places, join.taken, join.left(), nm_static_cells(decoded.data(), W, H, planes));
+             } else {
+                 const size_t left = nm_static_cells_worst_frame(again.data(), W, H, frames, planes / frames);
+                 LOG_WARN("decode check: %s %dx%d: static in %zu cells, %zu in the second pass, %s pass kept", family, (int)W, (int)H, bad, left,

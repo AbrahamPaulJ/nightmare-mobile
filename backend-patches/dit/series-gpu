@@ -218,3 +218,4 @@ backend-patches/dit/310-kandinsky-imagesr.sdcpp.patch
 backend-patches/dit/310b-kandinsky-imagesr.patch
 backend-patches/dit/313-hexagon-fa-int8-mask-host.ggml.patch
 backend-patches/dit/313-hexagon-fa-int8-mask.sdcpp.patch
+backend-patches/dit/314-decode-join.sdcpp.patch
