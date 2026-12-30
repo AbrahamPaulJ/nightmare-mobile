@@ -305,7 +305,6 @@ fun NodeInspector(
     onSendImage: (String) -> Unit = {},
     onStarImage: (String) -> Unit = {},
     isFavourite: (String) -> Boolean = { false },
-    keepDisabledReason: String? = null,
     onDisabledAction: ((String) -> Unit)? = null,
     onKeepImage: (String) -> Unit = {},
     isKept: (String) -> Boolean = { false },
@@ -629,16 +628,8 @@ fun NodeInspector(
                         onStar = { onStarImage(id) },
                         kept = isKept(id),
                         favourite = isFavourite(id),
-                        // ⭐⭐⭐ **Keep is LIVE on the Received picture even when
-                        // autosave is on** — the user's call, 2026-09-22.
-                        //
-                        // ⚠⚠ `keepDisabledReason` says "autosave already kept
-                        // this". Autosave keeps the node's RESULT, which is the
-                        // Made picture below; the un-enlarged one is not in
-                        // Results and this row is the only way to put it there.
-                        // Dimming it here disabled the one button that had
-                        // something left to do.
-                        keepDisabledReason = null,
+                        // ⭐ Keep works here with autosave on too (the user's call, 2026-09-22): autosave keeps the Made picture below,
+                        // and this row is the only way to put the un-enlarged one into Results.
                         onDisabledAction = onDisabledAction,
                         starKeptTint = com.abrah.nightmare.ui.StarKept,
                         starIdleTint = com.abrah.nightmare.ui.StarIdle,
@@ -728,7 +719,6 @@ fun NodeInspector(
                 ?.let { id -> { onStarImage(id) } },
             kept = previewId?.let(isKept) == true,
             favourite = previewId?.let(isFavourite) == true,
-            keepDisabledReason = keepDisabledReason,
             onDisabledAction = onDisabledAction,
             onClearOutput = previewId?.takeIf { node.type !in com.abrah.nightmare.PICKED_TYPES }
                 ?.let { { onClearOutput(nodeId) } },
@@ -1265,8 +1255,6 @@ internal fun NodeInspectorBody(
     /** ⭐ The STAR: keep it AND flag it. [PictureActions]. */
     onStarImage: (() -> Unit)? = null,
     favourite: Boolean = false,
-    /** ⚠ Non-null when autosave already keeps every Run — the disk is dimmed. */
-    keepDisabledReason: String? = null,
     onDisabledAction: ((String) -> Unit)? = null,
     onKeepImage: (() -> Unit)? = null,
     /** ⚠ Filled star when true. The action toggles, so the icon must say which way. */
@@ -2544,7 +2532,7 @@ internal fun NodeInspectorBody(
             runFrame = runFrame, runFrameAspect = runFrameAspect, pictureOutput = node.type == "core.output" && !hasClip && autoUpscaleLocked == null, previewLive = previewLive, faceNode = faceNode, drivingVideo = drivingVideo,
             onViewFullscreen = onViewFullscreen, onEditFace = { faceEditing = true },
             onSaveImage = onSaveImage, onShareImage = onShareImage, onSendImage = onSendImage,
-            onStarImage = onStarImage, favourite = favourite, keepDisabledReason = keepDisabledReason,
+            onStarImage = onStarImage, favourite = favourite,
             onDisabledAction = onDisabledAction, onKeepImage = onKeepImage, kept = kept,
             onClearOutput = onClearOutput, onDropEnlargement = onDropEnlargement,
             onUpscale = onUpscale, upscaleDisabledReason = upscaleDisabledReason,

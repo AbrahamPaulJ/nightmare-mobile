@@ -186,8 +186,6 @@ internal fun FullscreenImage(
     /** ⭐ The STAR: keep it AND flag it Favourite. [PictureActions] has the table. */
     onStar: (() -> Unit)? = null,
     favourite: Boolean = false,
-    /** ⚠ Non-null when the flow's autosave already keeps every Run — the disk is dimmed. */
-    keepDisabledReason: String? = null,
     onDisabledAction: ((String) -> Unit)? = null,
     /** ⭐ Whether this picture is already in Results — the star's amber/grey state. */
     kept: Boolean = false,
@@ -492,7 +490,6 @@ internal fun FullscreenImage(
                     onStar = onStar,
                     kept = kept,
                     favourite = favourite,
-                    keepDisabledReason = keepDisabledReason,
                     onDisabledAction = onDisabledAction,
                     starKeptTint = com.abrah.nightmare.ui.StarKept,
                     starIdleTint = com.abrah.nightmare.ui.StarIdle,

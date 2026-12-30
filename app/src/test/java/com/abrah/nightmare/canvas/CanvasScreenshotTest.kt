@@ -703,9 +703,6 @@ open class CanvasScreenshotTest {
                 // ⚠ The state the button is dimmed in — the node already
                 // enlarges every render.
                 upscaleDisabledReason = "this output already enlarges every render",
-                // ⚠ Autosave is on, which is what used to disable Keep on BOTH
-                // pictures. It must disable it on Made only.
-                keepDisabledReason = "autosave already keeps every Run",
                 onDisabledAction = {},
                 onInfo = { listOf("Time · whole flow" to "24.6 s") },
                 beforeActions = {
@@ -721,7 +718,6 @@ open class CanvasScreenshotTest {
                         onStar = {},
                         kept = false,
                         favourite = false,
-                        keepDisabledReason = null,
                         starKeptTint = com.abrah.nightmare.ui.StarKept,
                         starIdleTint = com.abrah.nightmare.ui.StarIdle,
                         onInfo = {},

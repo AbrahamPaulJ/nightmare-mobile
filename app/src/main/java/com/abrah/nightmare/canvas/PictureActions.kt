@@ -70,19 +70,9 @@ fun PictureActions(
     starKeptTint: Color,
     starIdleTint: Color,
     /**
-     * ⭐⭐ Why the keep button is disabled, or null when it is live.
-     *
-     * ⚠⚠ The output node's **autosave** keeps every Run on its own, so keeping
-     * by hand would be a second copy of a picture that is already there. A
-     * disabled button that SAYS why is the honest version — silently doing
-     * nothing, or quietly making a duplicate, are both worse.
-     */
-    keepDisabledReason: String? = null,
-    /**
      * ⭐⭐ **Why an icon is dimmed — said out loud when it is tapped.**
      *
-     * ⚠ It was `onDisabledKeep`, named for the one button that used it.
-     * Upscale needs the same treatment, and a second callback with a second
+     * ⚠ One for every icon of the row ([upscaleDisabledReason], [deleteDisabledReason]): a second callback with a second
      * name would be the second copy `docs/UI.md` §8 exists to stop.
      */
     onDisabledAction: ((String) -> Unit)? = null,
@@ -94,8 +84,7 @@ fun PictureActions(
      * outright, as *"where is upscale btn in the output node after enabling
      * autoupscale"* — both on 2026-09-22. Disabling is not hiding: a row that
      * changes length depending on a checkbox two inches above it leaves the
-     * user hunting for a button that was there a moment ago. Same rule, and the
-     * same mechanism, as [keepDisabledReason].
+     * user hunting for a button that was there a moment ago.
      */
     upscaleDisabledReason: String? = null,
     /** ⭐ Why the bin is dimmed, said as the others are: its picture is being enlarged, and the enlargement would come to nothing. */
@@ -188,12 +177,8 @@ fun PictureActions(
     // ⭐ 💾 Keep — into Results, with the flow that made it.
     onKeep?.let { keep ->
         HintIconButton(
-            onClick = {
-                if (keepDisabledReason != null) onDisabledAction?.invoke(keepDisabledReason)
-                else keep()
-            },
+            onClick = keep,
             hint = when {
-                keepDisabledReason != null -> keepDisabledReason
                 kept -> stringResource(R.string.picture_cd_kept)
                 else -> stringResource(if (isClip) R.string.picture_cd_keep_clip else R.string.picture_cd_keep_picture)
             },
@@ -202,9 +187,7 @@ fun PictureActions(
             Icon(
                 if (kept) Icons.Filled.Check else com.abrah.nightmare.ui.SaveIcon,
                 contentDescription = null,
-                // ⚠ Dimmed rather than hidden: the row must not change shape
-                // depending on a setting on another node.
-                tint = if (keepDisabledReason != null) tint.copy(alpha = 0.38f) else tint,
+                tint = tint,
             )
         }
     }

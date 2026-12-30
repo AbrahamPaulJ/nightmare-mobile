@@ -254,8 +254,6 @@ fun CanvasScreen(
     onStarImage: (String) -> Unit = {},
     /** ⚠ Whether the picture behind an id is FLAGGED — the star's tint. */
     isFavourite: (String) -> Boolean = { false },
-    /** ⚠ Non-null when this flow's autosave keeps every Run — the disk is dimmed. */
-    keepDisabledReason: String? = null,
     onDisabledAction: ((String) -> Unit)? = null,
     onKeepImage: (String) -> Unit = {},
     /** ⭐ Is this picture already kept? Drives the star's filled/outline state. */
@@ -707,7 +705,6 @@ fun CanvasScreen(
         // bug, and the missed place is the one the user opens first.
         onStarImage = onStarImage,
         isFavourite = isFavourite,
-        keepDisabledReason = keepDisabledReason,
         onDisabledAction = onDisabledAction,
         onClearOutput = onClearOutput,
         imageFor = imageFor,
@@ -899,7 +896,6 @@ fun CanvasScreen(
                 } else null,
                 kept = isKept(id),
                 favourite = isFavourite(id),
-                keepDisabledReason = keepDisabledReason,
                 onDisabledAction = onDisabledAction,
                 // ⭐⭐⭐ **The bin here drops the picture ON SCREEN**, the same
                 // as the row in the sheet — the Received one or the enlargement,
