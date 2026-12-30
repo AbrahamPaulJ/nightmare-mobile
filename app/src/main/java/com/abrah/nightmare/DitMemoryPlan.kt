@@ -450,8 +450,12 @@ object DitMemoryPlan {
             // built-in's 6.8 GB, loaded whole from 10.7 GB free on a 16 GB phone, and Android killed the app.
             Family.KREA2 -> kreaFootprint(big, req.ditBytes)
             // ⭐ Krea-sized: Krea's footprint, scaled up by the DiT's size, never down (NitroFusion's Q8 is 7.2 GB).
+            // ⚠ Both Ideograms with a rung below 4 GiB, for their encoder ([IDEOGRAM12_4_COST]).
             Family.IDEOGRAM, Family.IDEOGRAM46, Family.ZIMAGE ->
-                if (req.gpuWhole) null else kreaFootprint(big, req.ditBytes.takeIf { it > 0 } ?: catalogueDitBytes(spec))
+                if (req.gpuWhole) null
+                else kreaFootprint(big, req.ditBytes.takeIf { it > 0 } ?: catalogueDitBytes(spec)).let {
+                    if (spec.family == Family.ZIMAGE) it else it.copy(rungs = it.rungs.dropLast(1) + listOf("4" to (if (big) IDEOGRAM_4_COST else IDEOGRAM12_4_COST), "2.75" to 0L))
+                }
             // ⭐ Klein 4B (GitHub #170): measured whole, it took a 12 GB Fold from 5.4 GB free to 534 MB at 1024² and lmkd
             // closed the app; text to image only here (an edit's budget comes first, [kleinEditBudget]).
             // ⚠⚠ TG-030 (a 16 GB 8 Elite Gen 5, 1.6.389): everything the Klein 4B rule does not cover (an edit, a 9B-sized DiT)
@@ -708,6 +712,16 @@ object DitMemoryPlan {
 
     /** ⭐ The same below the 16 GB class: 5.4 GB used (S25, 2026-12-19, 1.6.420, 8 steps, twice: 7.14 and 7.11 GB free to 1.73). */
     private const val KREA12_5_COST = 5_400_000_000L
+
+    /**
+     * ⭐⭐ Both Ideograms at 4 GiB: their text encoder (Qwen3-VL 8B, 4,073 MB) just fits the budget and goes in WHOLE. Ideogram 4.6 on the 12 GB S25
+     * (2026-12-31, 768²): an edit from 6.20 GB free fell to 1.90, 4.3 used; a start from 4.96 GB was at 1.48 seconds in and was stopped. At
+     * 2.75 GiB the encoder goes in pieces and took no longer: 5.89 GB free to 2.62. ⚠ Ideogram 4 has the same encoder and got the same rule, not run.
+     */
+    private const val IDEOGRAM_4_COST = 4_300_000_000L
+
+    /** ⭐ The same below the 16 GB class, with 0.4 GB more: 4 GiB only from 6.2 GB free. (Ideogram 4 finished at 4 GiB from 6.0 in 1.6.197; its lowest was not written down.) */
+    private const val IDEOGRAM12_4_COST = 4_700_000_000L
 
     /** ⭐ Fibo whole: ~6.1 GB (the tester's 16 GB phone, Saved #7440), [FLOOR] on top. */
     private const val FIBO_WHOLE = 6_100_000_000L
