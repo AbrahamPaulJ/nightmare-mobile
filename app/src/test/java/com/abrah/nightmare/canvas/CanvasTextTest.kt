@@ -131,9 +131,9 @@ class CanvasTextTest {
                     assertTrue("$what: a line is free", f.height - 2 * pad - f.body.size.height < line + 1f)
                 }
                 // ⚠ Far out a two-line box has no room to give: there the caption is as small as before the larger text, and lies on it no more than then.
-                val asSmall = f.caption.layoutInput.style.fontSize.value <= 9f * textZoom + 0.01f
+                val asSmall = zoom <= LABEL_MIN_ZOOM && f.caption.layoutInput.style.fontSize.value <= 9f * textZoom + 0.01f
                 if (!asSmall) assertTrue("$what: the caption lies on what is above it", f.top - f.caption.size.height >= above - 0.01f)
-                if (prompt.length > 100 && zoom >= 0.26f && font == 1f) assertTrue("$what: a small caption", zoom > 0.5f || !asSmall)
+                if (prompt.length > 100 && zoom >= 0.26f && font == 1f) assertTrue("$what: a small caption", !asSmall)
                 assertEquals("$what: the box ends where a tap ends", (box.proseRects()[i].third - box.topLeft.y) * scale, f.top + f.height, 0.01f)
                 if (font == 1f && zoom in 0.26f..0.5f && prompt.length > 100) assertTrue("$what: a caption smaller than a port", f.caption.layoutInput.style.fontSize.value >= port.layoutInput.style.fontSize.value - 0.01f)
                 above = f.top + f.height
