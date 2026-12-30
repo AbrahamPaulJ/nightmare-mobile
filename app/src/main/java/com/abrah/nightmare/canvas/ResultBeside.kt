@@ -269,7 +269,7 @@ internal fun EmptyFrame(spot: ResultSpot) {
     Box(Modifier.layoutId(PagePart.FRAME).fillMaxWidth().resultSides(spot.place), contentAlignment = Alignment.TopCenter) {
         Box(
             Modifier.testTag("empty-frame").aspectRatio(w.toFloat() / h, matchHeightConstraintsFirst = true).clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+                .background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, MaterialTheme.colorScheme.outline, shape),
             contentAlignment = Alignment.Center,
         ) { Text("$w x $h", style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
     }
