@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -83,6 +84,9 @@ private class RowWidths(row: Dp) {
     val namePad = of(4, 6)
     val swapCell = of(18, 20)
     val logo = of(24, 26)
+
+    /** How far left of its cell the logo is drawn: in the middle between the menu's lines and the view button. */
+    val logoLeft = of(3, 4)
 }
 
 /**
@@ -140,7 +144,7 @@ internal fun TopBar(
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 5.dp).height(ROW), verticalAlignment = Alignment.CenterVertically) {
             menu(w.menu)
             // ⭐ By itself at the right of ☰ (the user, 2026-12-31), as large as an icon and on their line. ⚠ No button: no touch and no hint.
-            Box(Modifier.size(w.logo, ROW).testTag("top-logo"), contentAlignment = Alignment.Center) { com.abrah.nightmare.ui.BrandLogo(GLYPH) }
+            Box(Modifier.offset(x = -w.logoLeft).size(w.logo, ROW).testTag("top-logo"), contentAlignment = Alignment.Center) { com.abrah.nightmare.ui.BrandLogo(GLYPH) }
             ViewSwitch(picked, go, views, view, w.arrows)
             CurrentModel(modelLabel, onModels, w, Modifier.weight(1f).padding(start = 4.dp, end = 2.dp))
             // ⚠ The sidebar's own icons and words, so the two ways in look like one thing.

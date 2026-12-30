@@ -301,8 +301,8 @@ class NarrowPhoneTest {
             val (logo, swap, save) = listOf(logos[i], swaps[i], saves[i]).map { it.boundsInRoot }
             val model = models[i].boundsInRoot
             val view = views[i].boundsInRoot
-            // ☰ has the first 44 to 46dp, by the row's width.
-            assertTrue("$w $v: the logo at $logo, the view button from ${view.left}", logo.left in 43.5f * d..46.5f * d && view.left - logo.right in -0.5f..d)
+            // ☰ has the first 44 to 46dp, by the row's width; the logo is drawn 3 to 4dp into it, away from the view button.
+            assertTrue("$w $v: the logo at $logo, the view button from ${view.left}", logo.left in 40.5f * d..42.5f * d && view.left - logo.right in 2.5f * d..4.5f * d)
             assertTrue("$w $v: the model to ${model.right}, Save from ${save.left}", save.left - model.right in d..3f * d)
             assertEquals("$w $v: on Save's line", save.center.y, logo.center.y, 1f)
             assertEquals("$w $v: the arrows in the middle of the height", model.center.y, swap.center.y, 1f)
