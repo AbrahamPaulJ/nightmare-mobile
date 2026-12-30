@@ -147,6 +147,14 @@ class SidewaysTest {
     @Test @Config(qualifiers = "w640dp-h360dp-land-mdpi")
     fun aSmallPhoneWithButtonsAtTheSide() { viewer(1024, 1024); clearOfThePicture(0, 36, Insets.of(48, 0, 0, 0)) }
 
+    /** ⭐ No name in Edit face's dropdowns is broken inside a word, in the language with the longest. */
+    @Test @Config(qualifiers = "ru-w640dp-h360dp-land-mdpi")
+    fun theFaceEditorInRussian() {
+        show { FaceEditSheet(marked(768, 1024, 3), mapOf("lip_open_ratio" to "0.6"), onDone = {}, onCancel = {}) }
+        rule.waitForIdle()
+        com.github.takahirom.roborazzi.captureScreenRoboImage(goldenPath(this, "face-edit-sideways-ru"))
+    }
+
     /** ⚠ Edit face had no room for its picture sideways: the rows and buttons took the whole height. */
     @Test @Config(qualifiers = "w640dp-h360dp-land-mdpi")
     fun theFaceEditorKeepsItsPicture() {

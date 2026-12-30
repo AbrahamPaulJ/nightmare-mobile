@@ -230,16 +230,25 @@ internal fun FaceEditSheet(
 /**
  * ⭐⭐ Face edit's controls as THREE rows, Eyes / Mouth / Head (the user's call, 2026-10-21): each a dropdown choosing
  * which control its one slider moves, so the 14 fit under a picture that stays in view. Every value is kept when the
- * dropdown moves on. ⚠ The dropdown is [ChoiceDropdown] and the slider [SliderRow] (`docs/UI.md` §8.9a).
+ * dropdown moves on. ⭐ The dropdowns are as wide as their longest word asks, up to 60 %: sideways "Eyebrows" was broken inside the word.
+ * ⚠ The dropdown is [ChoiceDropdown] and the slider [SliderRow] (`docs/UI.md` §8.9a).
  */
 @Composable
-internal fun FaceSliders(value: (String) -> String, onSet: (String, String) -> Unit) {
+internal fun FaceSliders(value: (String) -> String, onSet: (String, String) -> Unit) = androidx.compose.foundation.layout.BoxWithConstraints {
+    val ctx = LocalContext.current
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val style = MaterialTheme.typography.bodyLarge
+    val word = with(androidx.compose.ui.platform.LocalDensity.current) {
+        GROUPS.flatMap { it.second }.flatMap { it.knobLabel(ctx).split(' ') }.distinct().maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width }.toDp()
+    }
+    val part = ((word + DROPDOWN_AROUND) / (maxWidth - 10.dp)).coerceIn(0.45f, 0.6f)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     for ((title, names) in GROUPS) {
         val labels = names.map { it.knobLabel(LocalContext.current) }
         // ⭐ Opens on a control that is moved, else the group's first.
         var picked by remember(title) { mutableStateOf(names.firstOrNull { (value(it).toFloatOrNull() ?: 0f) != 0f } ?: names.first()) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(0.45f)) {
+            Box(Modifier.weight(part)) {
                 ChoiceDropdown(
                     label = stringResource(title),
                     hint = null,
@@ -248,12 +257,16 @@ internal fun FaceSliders(value: (String) -> String, onSet: (String, String) -> U
                     onPick = { l -> picked = names[labels.indexOf(l)] },
                 )
             }
-            Box(Modifier.weight(0.55f)) {
+            Box(Modifier.weight(1f - part)) {
                 SliderRow(FaceEditNode.widgets.first { it.name == picked }, value(picked), onSet = { onSet(picked, it) })
             }
         }
     }
+    }
 }
+
+/** A dropdown's own sides: the text's start, the arrow. */
+private val DROPDOWN_AROUND = 66.dp
 
 private val GROUPS = listOf(
     R.string.face_edit_group_eyes to listOf("eyebrow_direction", "eye_gaze_horizontal", "eye_gaze_vertical", "eye_open_ratio"),
