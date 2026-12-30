@@ -123,6 +123,11 @@ fun ErrorNotice(
     }
 }
 
+/** ⭐ Hands a report on: this window's Share and the Run bar's own ([com.abrah.nightmare.canvas.RunBar]). */
+internal fun shareReport(ctx: android.content.Context, text: String, kind: com.abrah.nightmare.ErrorReport.Kind) {
+    runCatching { com.abrah.nightmare.Share.report(ctx, text, kind) }
+}
+
 /**
  * ⭐⭐ The report, in full, BEFORE it leaves the phone — the user's call: it is
  * shown, then Copy or Share. Same shape as [CrashNotice]'s trace: monospaced,
@@ -179,7 +184,7 @@ fun ErrorDetails(
             DialogButtonStack {
                 val wide = Modifier.fillMaxWidth()
                 StudioButton(onClick = {
-                    runCatching { com.abrah.nightmare.Share.report(ctx, text, kind) }
+                    shareReport(ctx, text, kind)
                     onDismiss()
                 }, modifier = wide) { Text(stringResource(R.string.err_share)) }
                 StudioOutlinedButton(onClick = { clipboard.setText(AnnotatedString(text)) }, modifier = wide) {

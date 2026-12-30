@@ -2192,4 +2192,12 @@
     <plurals name="status_notes">
         <item quantity="other">メモ\u00A0%1$d\u00A0件</item>
     </plurals>
+<string name="run_bar_choose">このバーに表示する項目を選ぶ</string>
+<string name="run_bar_title">実行バー</string>
+<string name="run_bar_ram">RAM の空き</string>
+<string name="run_bar_battery">バッテリーの温度</string>
+<string name="run_bar_chip">チップの温度</string>
+<string name="run_bar_chip_note">CPU、GPU、NPU</string>
+<string name="run_bar_battery_now">バッテリー %1$s°C</string>
+<string name="run_bar_log">ログ</string>
 </resources>

@@ -2221,4 +2221,12 @@
         <item quantity="one">%1$d\u00A0note</item>
         <item quantity="other">%1$d\u00A0notes</item>
     </plurals>
+    <string name="run_bar_choose">Choose what this bar shows</string>
+    <string name="run_bar_title">Run bar</string>
+    <string name="run_bar_ram">Free RAM</string>
+    <string name="run_bar_battery">Battery temperature</string>
+    <string name="run_bar_chip">Chip temperatures</string>
+    <string name="run_bar_chip_note">CPU, GPU and NPU</string>
+    <string name="run_bar_battery_now">Battery %1$s°C</string>
+    <string name="run_bar_log">Log</string>
 </resources>

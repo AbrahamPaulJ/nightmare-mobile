@@ -752,7 +752,13 @@ fun HarnessScreen(
             onDismissRunError = vm::dismissRunError,
             runLog = vm.runLog,
             runStatus = vm.runStatus,
-            onCloseRunLog = vm::clearRunLog,
+            onCloseRunLog = vm::closeRunStatus,
+            barShows = androidx.compose.ui.platform.LocalContext.current.resources.let { words ->
+                com.abrah.nightmare.canvas.BarShows(
+                    ram = vm.lowRam.barRam, battery = vm.lowRam.barBattery, chips = vm.lowRam.chipTemps, chipsOffered = { ChipTemps.available },
+                    onSet = vm::chooseLowRam, load = { vm.load?.let { shellLoadOf(it, vm.modelLabel, words) } },
+                )
+            },
             failedLog = vm::lastFailedLog,
             modelLabel = vm.modelLabel,
             build = com.abrah.nightmare.ui.AppBuild.of(BuildConfig.VERSION_NAME, DeviceProbe.caps()),

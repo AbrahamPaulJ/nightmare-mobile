@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -60,23 +61,33 @@ import com.abrah.nightmare.ui.rememberIconHint
 import com.abrah.nightmare.ui.studio
 import kotlinx.coroutines.launch
 
-/** ⭐ The top row's height: a 48dp target and nothing round it. */
-private val ROW = 48.dp
+/** ⭐ The top row's height, and that of the view button and the model's container in it: a tap above or below them counts. */
+private val ROW = 52.dp
+private val BOX = 40.dp
 
-/** ⚠ An icon of the top row, narrower than it is high, and its glyph: at 48 each, four of them left the model's name no room at 384dp. */
-private val ICON_WIDTH = 37.dp
+/** An icon of the top row. */
 private val GLYPH = 22.dp
 
-/** ☰ with the build under it ([com.abrah.nightmare.ui.MenuGlyph]). */
-private val MENU_WIDTH = 42.dp
-
-/** ⭐ Free on each side of the name, which stands in the middle (the user, 2026-12-30: "a bit too close to the view toggle"). */
-private val NAME_PAD = 10.dp
+/**
+ * ⭐ How wide the row's fixed parts are: from 384dp on as drawn, down to 320dp a little less each, so that the model's name, which has the rest, stays
+ * readable. ⚠ An icon is narrower than it is high: at 48dp each, four of them left the name no room.
+ */
+private class RowWidths(row: Dp) {
+    private val t = ((row - 320.dp) / 64.dp).coerceIn(0f, 1f)
+    private fun of(narrow: Int, wide: Int) = androidx.compose.ui.unit.lerp(narrow.dp, wide.dp, t)
+    val menu = of(40, 42)
+    val icon = of(30, 34)
+    val viewNameMost = of(64, 90)
+    val viewPad = of(5, 9)
+    val arrows = of(28, 32)
+    val namePad = of(4, 8)
+    val logoCell = of(26, 29)
+}
 
 /**
  * ⭐⭐⭐ The shell's ONE top row, upright and sideways (the user, 2026-12-30: "we should compact them vertically as much as possible";
- * "no name, one row"): ☰ over the build · the view button · the model · Fit more (Default view) · Save · Results. The logo and the word Nightmare are in
- * the sidebar (`ui/ShellDrawer.kt`). ⭐ His pick of three drawings, the same day. Every part has one width at every screen width; the model has the rest.
+ * "no name, one row"): ☰ over the build · the view button · the model with the logo · Fit more (Default view) · Save · Results. The word Nightmare is in
+ * the sidebar (`ui/ShellDrawer.kt`). ⭐ His pick of drawings, twice that day: arrows at the view button's side, the model in a container that takes the rest.
  */
 @Composable
 internal fun TopBar(
@@ -112,53 +123,56 @@ internal fun TopBar(
         }
     }
     LaunchedEffect(build) { com.abrah.nightmare.ui.ShellAnchors.build = build }
-    val menu: @Composable () -> Unit = {
+    val menu: @Composable (Dp) -> Unit = { menuWidth ->
         HintIconButton(
             onClick = onMenu,
             hint = stringResource(R.string.shell_menu),
             // ⭐ Reported for the sheets' live copy ([com.abrah.nightmare.ui.ShellAnchors]).
-            modifier = Modifier.size(MENU_WIDTH, ROW).onGloballyPositioned { c ->
+            modifier = Modifier.size(menuWidth, ROW).onGloballyPositioned { c ->
                 val p = c.positionOnScreen()
                 com.abrah.nightmare.ui.ShellAnchors.menu = androidx.compose.ui.geometry.Rect(p.x, p.y, p.x + c.size.width, p.y + c.size.height)
             },
         ) { com.abrah.nightmare.ui.MenuGlyph(build) }
     }
     val views = viewsOffered(hideChat)
-    val view = rememberViewNameFit(views)
-    Row(modifier.fillMaxWidth().padding(horizontal = 4.dp).height(ROW), verticalAlignment = Alignment.CenterVertically) {
-        menu()
-        ViewSwitch(picked, go, views, view)
-        CurrentModel(modelLabel, onModels, Modifier.weight(1f))
-        onZoom?.let { TopIcon(com.abrah.nightmare.ui.FitMoreIcon, stringResource(R.string.zoom_fit), it, MaterialTheme.studio.accentText) }
-        // ⚠ The sidebar's own icons and words, so the two ways in look like one thing.
-        TopIcon(com.abrah.nightmare.ui.SaveIcon, stringResource(R.string.canvas_cd_save_flow), onSave)
-        TopIcon(com.abrah.nightmare.ui.ResultsIcon, stringResource(R.string.nav_results), onResults)
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val w = remember(maxWidth) { RowWidths(maxWidth) }
+        val view = rememberViewNameFit(views, w)
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 5.dp).height(ROW), verticalAlignment = Alignment.CenterVertically) {
+            menu(w.menu)
+            ViewSwitch(picked, go, views, view, w.arrows)
+            CurrentModel(modelLabel, onModels, w, Modifier.weight(1f).padding(start = 6.dp, end = 4.dp))
+            onZoom?.let { TopIcon(com.abrah.nightmare.ui.FitMoreIcon, w.icon, stringResource(R.string.zoom_fit), it, MaterialTheme.studio.accentText) }
+            // ⚠ The sidebar's own icons and words, so the two ways in look like one thing.
+            TopIcon(com.abrah.nightmare.ui.SaveIcon, w.icon, stringResource(R.string.canvas_cd_save_flow), onSave)
+            TopIcon(com.abrah.nightmare.ui.ResultsIcon, w.icon, stringResource(R.string.nav_results), onResults)
+        }
     }
 }
 
 @Composable
-private fun TopIcon(icon: ImageVector, hint: String, onClick: () -> Unit, tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant) =
-    HintIconButton(onClick = onClick, hint = hint, modifier = Modifier.size(ICON_WIDTH, ROW)) {
+private fun TopIcon(icon: ImageVector, width: Dp, hint: String, onClick: () -> Unit, tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant) =
+    HintIconButton(onClick = onClick, hint = hint, modifier = Modifier.size(width, ROW)) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(GLYPH))
     }
 
 /** Letter heights of the model's name: [first] its first word, on a line of its own, [rest] what follows under it. [broken]: one size, and a word may break anywhere. */
 internal data class NameFit(val first: Float, val rest: Float, val broken: Boolean = false)
 
-private const val FIRST_LARGEST = 13f
-private const val REST_LARGEST = 11.5f
+private const val FIRST_LARGEST = 14f
+private const val REST_LARGEST = 12f
 
 /** Below these a name breaks inside a word rather than getting smaller: a file's name without spaces, and one whose words are too long for the row. */
 private const val ALONE_LEAST = 9f
-private const val FIRST_LEAST = 5.5f
-private const val REST_LEAST = 4.5f
+private const val FIRST_LEAST = 4.5f
+private const val REST_LEAST = 4f
 private const val NAME_STEP = 0.25f
 
 /** ⚠ Above this size no line of one or two letters is left at the end of a broken name. */
 private const val SHORT_END_LEAST = 5f
 
-/** The name's room in the row's 48. */
-private val NAME_HEIGHT = 44.dp
+/** The name's room in its container's 40. */
+private val NAME_HEIGHT = 38.dp
 
 /**
  * ⭐⭐ The largest letters in which the WHOLE name stands in the row (the user, 2026-12-30: "the model name needs to show in full, no compromise. The first
@@ -195,20 +209,51 @@ internal fun nameLines(label: String, fits: (String) -> Boolean): List<String> {
     return lines.map { it.trimEnd() }.filter { it.isNotEmpty() }
 }
 
-/** ⭐ The model the flow renders with, whole at every width ([fitName]); a hold says it too, a tap opens Models. */
+/**
+ * ⭐ The model the flow renders with, whole at every width ([fitName]), in a container up to the icons, its text in the middle of what the logo leaves (the
+ * user, 2026-12-30); a hold says it too. ⚠ ONE button, which opens Models: the arrows under the logo are its sign, no target of their own.
+ */
 @Composable
-private fun CurrentModel(name: String, onModels: () -> Unit, modifier: Modifier) {
+private fun CurrentModel(name: String, onModels: () -> Unit, w: RowWidths, modifier: Modifier) {
     val title = stringResource(R.string.current_model)
     val hint = rememberIconHint(if (name.isBlank()) title else "$title: $name")
-    BoxWithConstraints(
-        modifier.fillMaxHeight().clip(RoundedCornerShape(com.abrah.nightmare.ui.Radius.badge))
+    val pressed = remember { MutableInteractionSource() }
+    Box(
+        modifier.fillMaxHeight()
             .iconHint(hint)
             // ⚠ The name in one piece: it is drawn as two texts.
             .semantics { text = AnnotatedString(name) }
-            .clickable(onClickLabel = stringResource(R.string.nav_models), onClick = onModels)
-            .padding(horizontal = NAME_PAD),
+            .clickable(pressed, indication = null, onClickLabel = stringResource(R.string.nav_models), onClick = onModels),
         contentAlignment = Alignment.Center,
     ) {
+        Row(
+            Modifier.fillMaxWidth().height(BOX).clip(boxShape()).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .indication(pressed, ripple()),
+        ) {
+            ModelName(name, Modifier.weight(1f).fillMaxHeight().padding(start = w.namePad, end = 3.dp))
+            Box(Modifier.width(w.logoCell).fillMaxHeight()) {
+                com.abrah.nightmare.ui.BrandLogo(LOGO, Modifier.align(Alignment.TopCenter).offset(y = 3.5.dp))
+                // ⚠ The glyph fills 18 of its 24 across and 14 down: placed by what is seen, it ends 3dp over the edge.
+                Icon(
+                    com.abrah.nightmare.ui.SwapIcon, contentDescription = null, tint = MaterialTheme.studio.accentText,
+                    modifier = Modifier.align(Alignment.TopCenter).offset(y = 22.5.dp).size(18.dp),
+                )
+            }
+        }
+        IconHintBubble(hint)
+    }
+}
+
+/** The logo in the model's container. */
+private val LOGO = 21.dp
+
+/** ⭐ The two containers' corners; a pill like every other filled button with the Material 3 style on. */
+@Composable
+private fun boxShape() = RoundedCornerShape(if (com.abrah.nightmare.ui.LocalMaterial3.current) BOX / 2 else com.abrah.nightmare.ui.Radius.button)
+
+@Composable
+private fun ModelName(name: String, modifier: Modifier) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current
         val label = name.trim()
@@ -231,7 +276,9 @@ private fun CurrentModel(name: String, onModels: () -> Unit, modifier: Modifier)
             fitName(alone = rest.isEmpty(), scale) { f ->
                 when {
                     f.broken -> broken(f.first).let { lines ->
-                        lines.size * high("X", firstStyle(f.first, density)) <= room && (f.first <= SHORT_END_LEAST || lines.last().length > 2)
+                        // ⚠ Each line once more in its own size: letters are not exactly as wide as scaled ones, and a name lost its last "s".
+                        lines.size * high("X", firstStyle(f.first, density)) <= room && (f.first <= SHORT_END_LEAST || lines.last().length > 2) &&
+                            lines.all { wide(it, firstStyle(f.first, density)) <= width }
                     }
                     f.rest == 0f -> wide(word, firstStyle(f.first, density)) <= width
                     else -> wide(longest, restStyle(f.rest, density)) <= width &&
@@ -248,7 +295,6 @@ private fun CurrentModel(name: String, onModels: () -> Unit, modifier: Modifier)
             BasicText(word, style = firstStyle(fit.first, density).copy(color = strong))
             BasicText(rest, style = restStyle(fit.rest, density).copy(color = lerp(strong, MaterialTheme.colorScheme.onSurfaceVariant, 0.5f)))
         }
-        IconHintBubble(hint)
     }
 }
 
@@ -269,29 +315,21 @@ private fun viewGlyph(v: com.abrah.nightmare.MainView) = when (v) {
     else -> com.abrah.nightmare.ui.GraphIcon to R.string.view_graph
 }
 
-/** The view button's letters and how wide it is: one width for every view (the user, 2026-10-14: "remain the same size"). */
+/** The view's name on its button, its letters and its room: one width for every view (the user, 2026-10-14: "remain the same size"). */
 private data class ViewNameFit(val size: Float, val width: Dp)
 
-private val VIEW_WIDTH = 66.dp
-private val VIEW_WIDEST = 88.dp
-private val VIEW_PAD = 4.dp
-private const val VIEW_LETTERS = 11.5f
+private const val VIEW_LETTERS = 12.5f
 
-/** The button's two shades, 22 for the name and 14 for the arrows, in the middle of the row's 48. */
-private val VIEW_NAME_HEIGHT = 22.dp
-private val VIEW_ARROWS_HEIGHT = 14.dp
-private val VIEW_MARGIN = 6.dp
-
-/** ⭐ A longer name makes the button wider first ([VIEW_WIDEST]), and only then its letters smaller. */
+/** ⭐ A longer name makes the button wider first ([RowWidths.viewNameMost]), and only then its letters smaller. */
 @Composable
-private fun rememberViewNameFit(views: List<com.abrah.nightmare.MainView>): ViewNameFit {
+private fun rememberViewNameFit(views: List<com.abrah.nightmare.MainView>, w: RowWidths): ViewNameFit {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val names = views.map { stringResource(viewGlyph(it).second) }
-    return remember(names, density) {
-        fun width(size: Float) = with(density) { names.maxOf { measurer.measure(it, firstStyle(size, density), maxLines = 1, softWrap = false).size.width }.toDp() } + VIEW_PAD * 2
-        val size = generateSequence((VIEW_LETTERS * density.fontScale).coerceIn(VIEW_LETTERS * 0.85f, 14f)) { it - 0.25f }.first { it <= 6f || width(it) <= VIEW_WIDEST }
-        ViewNameFit(size, width(size).coerceIn(VIEW_WIDTH, VIEW_WIDEST))
+    return remember(names, density, w) {
+        fun width(size: Float) = with(density) { names.maxOf { measurer.measure(it, firstStyle(size, density), maxLines = 1, softWrap = false).size.width }.toDp() } + w.viewPad * 2
+        val size = generateSequence((VIEW_LETTERS * density.fontScale).coerceIn(VIEW_LETTERS * 0.85f, 14f)) { it - 0.25f }.first { it <= 6f || width(it) <= w.viewNameMost }
+        ViewNameFit(size, width(size).coerceAtMost(w.viewNameMost))
     }
 }
 
@@ -299,9 +337,9 @@ private fun rememberViewNameFit(views: List<com.abrah.nightmare.MainView>): View
 internal fun arrowsGround(primary: Color, onPrimary: Color): Color = lerp(primary, if (onPrimary.luminance() > 0.5f) Color.Black else Color.White, 0.2f)
 
 /**
- * ⭐⭐ The view button (the user's mock, 2026-10-11; since 2026-12-30 the name over flat arrows, in two shades, his pick of three drawings): ⚠ two targets
- * in one button, the user's call: the arrows step to the next view (Chat, Default, Advanced, round again); the name opens a menu of all three. ⚠ They
- * reach the row's edges, 28dp for the name and 20 for the arrows, so a tap just above or below the button counts.
+ * ⭐⭐ The view button (the user's mock, 2026-10-11): ⚠ two targets in one button, the user's call: the arrows step to the next view (Chat, Default,
+ * Advanced, round again); the name opens a menu of all three. ⭐ Side by side, in two shades (the user, 2026-12-30: "move the arrows back to the side …
+ * so its easier to click"). ⚠ Both reach the row's edges, so a tap just above or below the button counts.
  * ⭐ A hold on the name says what the current view is, as a hold on the arrows says what they do (the user, 2026-12-28).
  */
 @Composable
@@ -310,10 +348,9 @@ private fun ViewSwitch(
     onPick: (com.abrah.nightmare.MainView) -> Unit,
     views: List<com.abrah.nightmare.MainView>,
     fit: ViewNameFit,
+    arrowsWidth: Dp,
 ) {
     var menu by remember { mutableStateOf(false) }
-    // ⭐ A pill like every other filled button with the Material 3 style on.
-    val shape = if (com.abrah.nightmare.ui.LocalMaterial3.current) RoundedCornerShape(50) else RoundedCornerShape(11.dp)
     val ground = MaterialTheme.colorScheme.primary
     val on = MaterialTheme.colorScheme.onPrimary
     val onName = remember { MutableInteractionSource() }
@@ -329,33 +366,31 @@ private fun ViewSwitch(
         },
     ))
     val next = rememberIconHint(stringResource(R.string.views_next_cd))
-    Box(Modifier.size(fit.width, ROW), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(fit.width + arrowsWidth, ROW), contentAlignment = Alignment.Center) {
         // The two shades, and in each what a press lights: the targets over them are higher.
-        Column(Modifier.fillMaxWidth().clip(shape)) {
-            Box(Modifier.fillMaxWidth().height(VIEW_NAME_HEIGHT).background(ground).indication(onName, ripple(color = on)))
-            Box(Modifier.fillMaxWidth().height(VIEW_ARROWS_HEIGHT).background(arrowsGround(ground, on)).indication(onArrows, ripple(color = on)))
+        Row(Modifier.fillMaxWidth().height(BOX).clip(boxShape())) {
+            Box(Modifier.width(fit.width).fillMaxHeight().background(ground).indication(onName, ripple(color = on)))
+            Box(Modifier.width(arrowsWidth).fillMaxHeight().background(arrowsGround(ground, on)).indication(onArrows, ripple(color = on)))
         }
-        Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize()) {
             Box(
-                Modifier.fillMaxWidth().height(VIEW_MARGIN + VIEW_NAME_HEIGHT)
+                Modifier.width(fit.width).fillMaxHeight()
                     // ⚠ The hint is the button's description too: without its name first a screen reader would not say which view this is.
                     .semantics { contentDescription = "$name. ${about.text}" }
                     .iconHint(about)
-                    .clickable(onName, indication = null, onClickLabel = choose) { menu = true }
-                    .padding(top = VIEW_MARGIN),
+                    .clickable(onName, indication = null, onClickLabel = choose) { menu = true },
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText(name, style = firstStyle(fit.size, LocalDensity.current).copy(color = on), maxLines = 1, softWrap = false)
                 IconHintBubble(about)
             }
             Box(
-                Modifier.fillMaxWidth().height(VIEW_ARROWS_HEIGHT + VIEW_MARGIN)
+                Modifier.width(arrowsWidth).fillMaxHeight()
                     .iconHint(next)
-                    .clickable(onArrows, indication = null) { onPick(views[(views.indexOf(selected) + 1) % views.size]) }
-                    .padding(bottom = VIEW_MARGIN),
+                    .clickable(onArrows, indication = null) { onPick(views[(views.indexOf(selected) + 1) % views.size]) },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(com.abrah.nightmare.ui.FlatSwapIcon, contentDescription = null, tint = on, modifier = Modifier.size(28.dp, 10.dp))
+                Icon(com.abrah.nightmare.ui.SwapIcon, contentDescription = null, tint = on, modifier = Modifier.size(20.dp))
                 IconHintBubble(next)
             }
         }

@@ -14,7 +14,7 @@ controls around it.
 |---|---|
 | ☰ (menu) | Opens the sidebar. See below. Under it stand the app's version and your phone's NPU, for example v79 |
 | **View button** (e.g. **Default ⇄**) | The view you are in. Tap **⇄** for the next view (Chat, Default, Advanced, round again), or tap the name to pick one from a list. Hold the name to read what the view you are in is for. See below |
-| The model's name | The model the flow renders with. Tap it to open Models |
+| The model's name, with the app's logo and **⇄** | The model the flow renders with. Tap anywhere on it to open Models and take another |
 | **Fit more on the screen** | In the Default view: makes the page smaller. See [below](#fit-more-on-the-screen) |
 | 💾 (save) | Save this flow under a name. It is pre-filled with the flow it came from. |
 | 🖼 (results) | Opens [Results](../reference/results.md), every picture you kept, the same as Results in the sidebar |
@@ -36,8 +36,13 @@ asks which model to start with, the fastest or the highest quality, where your p
   ![The Default view](../img/screen-nodes.png){ .screen }
 </figure>
 
-The bar at the bottom is one row: the seed with its padlock, where the model runs, and Run. With the seed locked and
+The bar at the bottom is one row: what the bar shows, the seed with its padlock, where the model runs, and Run. On a narrow screen or with large
+text, what does not fit stands on a line above. With the seed locked and
 nothing else changed Run would only make the same result again: it says so, and the padlock blinks.
+
+- **The sliders at its left end** (Choose what this bar shows) open a small window with three switches: **Free RAM**, **Battery temperature** and **Chip temperatures**. All are off at
+  first. What you switch on stands in a line above the row. The chip's temperatures are there only where the phone tells them, and are the same
+  switch as in Settings.
 
 - **NPU INT8**, **NPU**, **GPU** or **CPU** is where this flow's model runs. Tap it to change that (**Run on**, the same
   choice as in the model's ⋮ menu). Only the models that have the choice show it: FLUX, Z-Image, MOSS-Image, Krea 2,
@@ -164,10 +169,11 @@ progress as a percentage, then the latest lines. The other steps are above it (o
 is done the picture takes the frame's place.
 
 In every view the bar at the bottom says what is going on, in the seed's place: the step, its progress and about how
-long is left, then **Done** with the time it took, or what went wrong. The **✕** brings the seed back.
+long is left, then **Done** with the time it took, or what went wrong. The seed comes back when you change something in the flow, or tap
+**Done**.
 
-**Tap that line** for the **full log**: the app build, the phone, what each model ran on, and the engine's own lines,
-with your prompts, lyrics and scores removed. Copy or share it from there for a bug report.
+When a run is over, **Log** opens the **full log**, and the share icon beside it shares it at once. While a run goes, tap the line that says what is going on. The log holds the app build, the phone, what each model ran on, and the engine's own lines,
+with your prompts, lyrics and scores removed. Send it with a bug report. The log of every kept picture is also in its **Info** in Results.
 
 To **stop** a render, tap **Cancel** on the Run button. After a minute it asks first, so a stray tap cannot throw the work away: what is being made at that moment is lost. When no seed in the flow is random, the next Run carries on from the nodes that had finished.
 

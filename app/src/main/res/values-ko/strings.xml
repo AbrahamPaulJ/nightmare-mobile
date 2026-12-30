@@ -2172,4 +2172,12 @@
     <plurals name="status_notes">
         <item quantity="other">메모\u00A0%1$d개</item>
     </plurals>
+    <string name="run_bar_choose">이 막대에 표시할 항목 선택</string>
+    <string name="run_bar_title">실행 막대</string>
+    <string name="run_bar_ram">RAM 여유 공간</string>
+    <string name="run_bar_battery">배터리 온도</string>
+    <string name="run_bar_chip">칩 온도</string>
+    <string name="run_bar_chip_note">CPU, GPU, NPU</string>
+    <string name="run_bar_battery_now">배터리 %1$s°C</string>
+    <string name="run_bar_log">로그</string>
 </resources>

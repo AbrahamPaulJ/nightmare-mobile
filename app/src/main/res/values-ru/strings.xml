@@ -2218,4 +2218,12 @@
         <item quantity="many">%1$d\u00A0заметок</item>
         <item quantity="other">%1$d\u00A0заметки</item>
     </plurals>
+    <string name="run_bar_choose">Выбрать, что показывает эта панель</string>
+    <string name="run_bar_title">Панель запуска</string>
+    <string name="run_bar_ram">Свободная ОЗУ</string>
+    <string name="run_bar_battery">Температура аккумулятора</string>
+    <string name="run_bar_chip">Температура чипа</string>
+    <string name="run_bar_chip_note">CPU, GPU и NPU</string>
+    <string name="run_bar_battery_now">Батарея %1$s°C</string>
+    <string name="run_bar_log">Журнал</string>
 </resources>

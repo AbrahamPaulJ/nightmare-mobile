@@ -95,7 +95,7 @@ fun CanvasScreen(
     runLog: RunLogState = RunLogState(),
     /** ⭐⭐ The one line in the bar that says what goes on ([RunStatus]). */
     runStatus: RunStatus? = null,
-    /** Dismiss what the last run left (its line, its lines). ⚠ It does not cancel the render. */
+    /** A tap on "Done" gives the seed its place back. ⚠ It does not cancel the render. */
     onCloseRunLog: () -> Unit = {},
     /** The failed run's own log, for a tap on "Failed". */
     failedLog: suspend () -> String? = { null },
@@ -109,6 +109,8 @@ fun CanvasScreen(
     flowDirty: Boolean = false,
     /** ⭐ The two cards right of the seed: this phone's NPU, and the model's run mode ([RunBarCards]). Null draws none. */
     runCards: RunCards? = null,
+    /** ⭐ What the Run bar shows of RAM and temperatures ([BarShows]). Null draws neither it nor its button. */
+    barShows: BarShows? = null,
     /** ⭐ Open the sidebar (`ui/ShellDrawer.kt`, drawn by `MainActivity`). */
     onMenu: () -> Unit = {},
     /** ⭐ What the view toggle shows while a sidebar tap is on its way somewhere — see `MainActivity`. */
@@ -504,6 +506,7 @@ fun CanvasScreen(
         if (mainView.isCanvas) RunBar(
             graphControls = mainView == com.abrah.nightmare.MainView.GRAPH,
             cards = runCards,
+            shows = barShows,
             plannedLoads = plannedLoads,
             onResults = onResults,
             state = state,

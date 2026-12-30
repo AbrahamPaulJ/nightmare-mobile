@@ -531,6 +531,10 @@ object Prefs {
     /** ⭐ The RAM readout shows the chip's temperatures, CPU, GPU and NPU ([ChipTemps], GitHub #78), not the battery's. */
     const val KEY_CHIP_TEMPS = "chip_temps"
 
+    /** ⭐ The Run bar shows the free RAM, and the battery's temperature ([com.abrah.nightmare.canvas.BarShows]). Off until switched on there (the user, 2026-12-30). */
+    const val KEY_BAR_RAM = "bar_ram"
+    const val KEY_BAR_BATTERY = "bar_battery"
+
     /** ⚠ [KEY_CHIP_TEMPS] held in memory, as [heatPause]. */
     @Volatile var chipTemps: Boolean = false
         private set
@@ -701,6 +705,8 @@ object Prefs {
         val heatPause: Boolean = false,
         val runSound: Boolean = false,
         val chipTemps: Boolean = false,
+        val barRam: Boolean = false,
+        val barBattery: Boolean = false,
         val ditGpu: Boolean = false,
         val v69Npu: Boolean = false,
         val ditSpectrum: Boolean = false,
@@ -733,6 +739,8 @@ object Prefs {
             heatPause = read(KEY_HEAT_PAUSE, false),
             runSound = read(KEY_RUN_SOUND, false),
             chipTemps = read(KEY_CHIP_TEMPS, false),
+            barRam = read(KEY_BAR_RAM, false),
+            barBattery = read(KEY_BAR_BATTERY, false),
             // ⭐ The route's own answer, so the switch cannot read off on a phone whose Auto is on the GPU.
             ditGpu = DitGpu.switchOn(),
             v69Npu = read(KEY_V69_NPU, true),

@@ -58,7 +58,7 @@ class ErrorDetailsTest {
                 )
             }
         }
-        rule.onNodeWithText("Done in 5 s").performClick()
+        rule.onNodeWithText("Log").performClick()
         rule.onNodeWithText("Full log").assertIsDisplayed()
         rule.onNodeWithText("Error details").assertDoesNotExist()
         rule.onNodeWithText("Share").performClick()
@@ -93,6 +93,32 @@ class ErrorDetailsTest {
     }
 
     /** ⚠ "That would make a loop" is a rule being learned, not a bug to report. */
+    /** ⭐ The bar's share icon hands the log on at once, a failed run's own after a failure, and opens no window. */
+    @Test
+    fun theBarsShareNeedsNoWindow() {
+        val bad = androidx.compose.runtime.mutableStateOf(false)
+        rule.setContent {
+            CompositionLocalProvider(LocalErrorReport provides { "BODY" }) {
+                com.abrah.nightmare.canvas.TestBar(
+                    emptyList(), failedLog = { "THE FAILED RUN" },
+                    status = if (bad.value) com.abrah.nightmare.canvas.RunStatus(com.abrah.nightmare.canvas.RunStatus.Kind.FAILED, "Failed", "Failed")
+                    else com.abrah.nightmare.canvas.RunStatus(com.abrah.nightmare.canvas.RunStatus.Kind.FINISHED, "Done in 5 s", "Done in 5 s"),
+                )
+            }
+        }
+        rule.onNodeWithContentDescription("Share log").performClick()
+        rule.onNodeWithText("Full log").assertDoesNotExist()
+        assertEquals("nightmare-log", shared())
+        bad.value = true
+        rule.onNodeWithContentDescription("Share log").performClick()
+        rule.onNodeWithText("Error details").assertDoesNotExist()
+        assertEquals("nightmare-error", shared())
+        // ⚠ No [error] here: the red message was closed by hand. "Failed" still opens that run's log.
+        rule.onNodeWithText("Failed").performClick()
+        rule.onNodeWithText("Error details").assertIsDisplayed()
+        rule.onNodeWithText("THE FAILED RUN").assertIsDisplayed()
+    }
+
     @Test
     fun aRefusalHasNoIcon() {
         rule.setContent {

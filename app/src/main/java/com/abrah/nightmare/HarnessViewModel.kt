@@ -1018,8 +1018,23 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ [write] is not the person's edit. ⚠ A flow they had changed before it stays changed. */
     internal fun notByHand(write: () -> Unit) {
         val same = untouched == canvas.workflow.graph
-        write()
+        appWrites++
+        try { write() } finally { appWrites-- }
         if (same) untouched = canvas.workflow.graph
+    }
+
+    /** Above 0 while the app itself writes the flow ([notByHand]). */
+    private var appWrites = 0
+
+    /**
+     * ⭐ The person changed the flow, which was [was]: "Done in 26.5 s" makes room for the seed again. ⚠ Called by every write that is theirs, those past
+     * [updateCanvas] too; never for the app's own ([notByHand]), nor for a node only moved. ⚠ Asks for a Run of the canvas, not for [busy]: an upscale
+     * in Results or a health check is no reason to keep "Done".
+     */
+    private fun changedByHand(was: Graph) {
+        val runs = runLog.running || busy && (runLabel == "canvas" || runLabel == "batch")
+        if (appWrites > 0 || runs || runStatus == null || was == canvas.workflow.graph) return
+        closeRunStatus()
     }
 
     val activeFlow: ActiveFlow
@@ -2356,6 +2371,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         toast(text(R.string.model_downloaded_named, label))
     }
 
+    /** ⭐ …and a model that came is the one in use. ⚠ The download's doing, not the person's: "Done" and its log stay on the bar. */
+    internal fun modelArrived(spec: ModelSpec) {
+        downloadSucceeded(spec.label)
+        selectModel(spec, afterRun = true)
+    }
+
     private fun downloadFailed(label: String, why: String) {
         DownloadNotice.done(getApplication(), label, ok = false, detail = why)
         toast(text(R.string.model_download_failed, label, why))
@@ -2626,8 +2647,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     installProgress = null
                     if (missing.isEmpty()) {
                         // ⚠⚠ The shade, not just the screen — see [DownloadNotice.live].
-                        downloadSucceeded(spec.label)
-                        selectModel(spec)
+                        modelArrived(spec)
                     } else {
                         modelError = text(R.string.models_import_incomplete, spec.label, missing.joinToString())
                         downloadFailed(spec.label, modelError!!)
@@ -2753,8 +2773,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     installProgress = null
                     if (missing.isEmpty()) {
                         // ⚠⚠ The shade, not just the screen — see [DownloadNotice.live].
-                        downloadSucceeded(spec.label)
-                        selectModel(spec)
+                        modelArrived(spec)
                     } else {
                         modelError = text(R.string.models_import_incomplete, spec.label, missing.joinToString())
                         downloadFailed(spec.label, modelError!!)
@@ -2933,7 +2952,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val named = runCatching { contextKeyModels(graph, typesFor(graph)) }.getOrDefault(emptyList()).distinct()
         val along = first && old != spec.id && named.singleOrNull() == old && old !in downloadQueue && installing != old &&
             !spec.matte && !spec.fill && keepsWires(graph, spec)
-        if (along) selectModel(spec) else SelectedModel.set(ctx, spec.id)
+        if (along) selectModel(spec, afterRun = true) else SelectedModel.set(ctx, spec.id)
     }
 
     /** ⚠ Reads the disk for every model. */
@@ -7480,8 +7499,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 viewModelScope.launch {
                     say("downloaded and imported ${spec.label} from CivitAI")
                     if (missing.isEmpty()) {
-                        downloadSucceeded(spec.label)
-                        selectModel(spec)
+                        modelArrived(spec)
                     } else {
                         modelError = text(R.string.models_import_incomplete, spec.label, missing.joinToString())
                         downloadFailed(spec.label, modelError!!)
@@ -8068,6 +8086,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             var next = canvas
             for (n in g.nodes) if (n.params["model"] == spec.id) next = next.resetSamplerDefaults(n.id, types)
             canvas = next
+            changedByHand(g)
             say("${spec.label}: speed-up ${if (on) "on" else "off"}")
         }
     }
@@ -8397,6 +8416,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         canvas = canvas.copy(workflow = canvas.workflow.copy(graph = Graph(
             g.nodes.map { if (it.id == prompt.id) it.copy(params = it.params + ("prompt" to opening)) else it },
         )))
+        changedByHand(g)
     }
 
     /**
@@ -8436,6 +8456,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
         )
         canvas = canvas.copy(workflow = canvas.workflow.copy(graph = next))
+        changedByHand(g)
         say("video model: ${nodeTypes[newType]?.paletteName ?: newType}")
     }
 
@@ -9971,6 +9992,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // still clears it.
             cropRequest = if (next.editing == null) null else prev.cropRequest ?: next.cropRequest,
         )
+        if (changed) changedByHand(prev.workflow.graph)
         // ⚠⚠ …or when only the VIEW moved, or a gesture ENDED. A node drag's release
         // hands back the same workflow object and a pan changes no node, so neither
         // `changed` nor a viewport compare against [next] itself (the old code) ever
@@ -10551,6 +10573,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             cropRequestTab = 0,
             // ⚠ Written past [editCanvas], which is what gives Pose's settings back on every other edit.
         ).poseLeft(canvas)
+        changedByHand(g)
         // ⚠⚠ At once, not at the next 2 s tick. The top bar names what the
         // graph will load, and a readout that lags a deliberate change by two
         // seconds is read as not having taken it.
@@ -13860,6 +13883,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             lines = runLog.lines + com.abrah.nightmare.canvas.RunLine(logName(id), text.trim()),
             now = logName(id),
         )
+    }
+
+    /** ⭐ The end of the last run leaves the bar: a tap on "Done", or the flow changed by hand. ⚠ Its log stays, for the share of an error still shown. */
+    fun closeRunStatus() {
+        runLog = runLog.copy(keptCount = 0)
+        statusLine.closed()
     }
 
     fun clearRunLog() { runLog = com.abrah.nightmare.canvas.RunLogState(); history.forget(); statusLine.closed() }
