@@ -38,7 +38,7 @@ always get back to exactly how it was made.
 | **Send to a flow** | Offers the image nodes of the flow you have open, the built-in flows that take a photo and run on your phone (Image to image, Inpaint, Image edit, Upscale, Image to video and others) and your saved flows, and opens the one you pick with this picture in it. A built-in flow also takes the picture's prompt, negative and LoRAs (the LoRAs only when the flow's model is the same kind as the one that made it) |
 | **Upscale** | Enlarges it with an upscaler; the bigger copy is kept as a new item with the prompt, seed, model and flow of the first, and its info names the upscaler. A line at the top of Results shows it at work, with **Cancel**. The same window offers **UltraFix**: see below. To enlarge many at once: [Upscale the selection](#upscale-the-selection) |
 | **Edit face** | Smile, eyes, gaze and head turn on the faces in the picture, kept as a new item ([Edit a face](../flows/face-edit.md#from-results)) |
-| ⓘ **What made this** | First what went differently from what you asked, if anything did (a LoRA left out, for example), then the prompt, model, seed and settings, and a way to use them on the open flow; **Full log**, the report of the run that made it, to share when a result looks wrong or took too long (kept 30 days); on a DiT picture, **Diagnose**: see below |
+| ⓘ **What made this** | First what went differently from what you asked, if anything did (a LoRA left out, for example), then the prompt, model, seed and settings, what was really done to the picture afterwards (upscaled, colours, face), the chip that made it, and a way to use them on the open flow; **Full log**, the report of the run that made it, to share when a result looks wrong or took too long (kept 30 days); on a DiT picture, **Diagnose**: see below |
 | **Open flow** / share the flow | Reopens the flow that made it on the canvas, or shares that flow as a file. The seed that made the picture is shown there: tap its padlock to lock it, or the next Run makes a new picture |
 
 A clip plays on its card; tap it to play it full screen, where a seek bar under it shows the time and jumps to any point (a song from the Music flow too); a button there saves the frame you are on to the gallery. A [chain of clips](../flows/video.md#longer-clips-one-film)
@@ -47,7 +47,7 @@ is kept as the whole film plus every part, each with the picture it started from
 ## How it was made, inside the picture
 
 A picture you save or share carries its prompt, negative, model, seed, steps, sampler, CFG, size,
-LoRAs, phone and the app version that made it as an A1111 `parameters` text (CivitAI and A1111 read it), plus the
+LoRAs, the app version and, for pictures made with 1.6.494 or newer, the phone and chip that made it as an A1111 `parameters` text (CivitAI and A1111 read it), plus the
 whole flow. Import the picture in Results, or open it with the **+** of the Flows tab, to get the
 flow back. Settings, Results, **Saved pictures** turns it off.
 
