@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.canvas.Result
 import com.abrah.nightmare.canvas.ResultGroup
@@ -133,6 +134,28 @@ class UltraFixTest {
         rule.onAllNodes(androidx.compose.ui.test.hasText("Creativity", substring = true)).fetchSemanticsNodes().let { assertTrue(it.isNotEmpty()) }
         rule.onAllNodes(androidx.compose.ui.test.hasText("Use") and androidx.compose.ui.test.hasClickAction())[0].performClick()
         assertEquals(4, used.single().third)
+    }
+
+    /** ⭐ Where the slider is left is what Use hands over, both ends included. ⚠ The value outlives the chooser: put back to 4. */
+    @Test
+    fun useHandsOverWhereTheCreativitySliderIsLeft() {
+        val kandinsky = com.abrah.nightmare.UpscalerCatalog.byId("upscaler_kandinsky")!!
+        val used = mutableListOf<Int>()
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                UpscalePicker(
+                    upscalers = buttonRows().map { if (it.slot == UpscaleSlot.REALISTIC) it.copy(spec = kandinsky, installed = true) else it },
+                    onPick = { _, _, c -> used += c }, onInstall = {}, onDismiss = {}, width = 512, height = 512,
+                )
+            }
+        }
+        val slider = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.SetProgress)
+        for ((at, sent) in listOf(0f to 0, 8f to 8, 6.6f to 7, 4f to 4)) {
+            rule.onNode(slider).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(at) }
+            rule.waitForIdle()
+            rule.onAllNodes(androidx.compose.ui.test.hasText("Use") and androidx.compose.ui.test.hasClickAction())[0].performClick()
+            assertEquals(sent, used.last())
+        }
     }
 
     /** ⚠ Both buttons can be set to it: one value, so one slider. */

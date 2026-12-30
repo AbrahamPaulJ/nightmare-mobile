@@ -1,9 +1,11 @@
 package com.abrah.nightmare
 
 import android.graphics.Bitmap
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -174,7 +176,27 @@ class KandinskyUpscalerTest {
             assertEquals(sent, host.creative.last())
         }
         assertTrue("the backend in this tree reads it", "X-Upscaler-Creativity" in File("../backend/src/main.cpp").readText())
-        assertTrue("and the app sends it", "\"X-Upscaler-Creativity\"" in File("src/main/java/com/abrah/nightmare/Backend.kt").readText())
+        for (v in listOf(0, 4, 8)) assertEquals("and the app sends it", mapOf("X-Upscaler-Factor" to "4", "X-Upscaler-Creativity" to "$v"), Ops.restoreAsks(4, v))
+    }
+
+    /** ⭐ Upscale on a canvas picture writes the chosen value into its Output node, and none for an upscaler that does not read it. */
+    @Test
+    fun aCanvasPictureHandsItsCreativityToTheNode() {
+        installKandinsky()
+        install("upscaler_realistic", "upscaler.bin")
+        val vm = HarnessViewModel(ApplicationProvider.getApplicationContext())
+        try {
+            fun after(id: String, creativity: Int): Map<String, String> {
+                val g = Graph(listOf(Node("photo", LoadImageNode.name), Node("out", MediaOutputNode.name, inputs = sources("media" to "photo"))))
+                vm.updateCanvas(com.abrah.nightmare.canvas.CanvasState(com.abrah.nightmare.canvas.Workflow(g, emptyMap())))
+                vm.upscaleFromNode("out", id, 4, creativity)
+                return vm.canvas.workflow.graph.byId.getValue("out").params
+            }
+            for (v in listOf(0, 8)) assertEquals("$v", after(spec.id, v)[MediaOutputNode.CREATIVITY])
+            assertNull(after("upscaler_realistic", 8)[MediaOutputNode.CREATIVITY])
+        } finally {
+            vm.viewModelScope.cancel(); RunLock.release(BackendIdle.CANVAS); Backend.abortInFlight(); BackendIdle.resetForTest(); RunWakeLock.resetForTest()
+        }
     }
 
     /** ⭐ Another creativity is another picture; for an upscaler that does not read it, and at 4, nothing changes. */

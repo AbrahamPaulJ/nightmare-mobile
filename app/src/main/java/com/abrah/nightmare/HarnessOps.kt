@@ -4188,9 +4188,12 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             return
         }
         // ⭐ `<upscaler>@<picture path>` upscales that file as it is (no square): a fixed input for an A/B (#189).
-        val which = arg?.substringBefore('@')?.takeIf { it.isNotBlank() } ?: "upscaler_realistic"
+        // ⭐ `<upscaler>:<0 to 8>` sets Kandinsky's Creativity (#235).
+        val asked = arg?.substringBefore('@').orEmpty()
+        val which = asked.substringBefore(':').ifBlank { "upscaler_realistic" }
+        val creativity = UpscalerChoice.creativityOf(mapOf(MediaOutputNode.CREATIVITY to asked.substringAfter(':', "")))
         val given = arg?.substringAfter('@', "")?.takeIf { it.isNotBlank() }
-        say("save_upscaled: $which (runs ${UpscalerChoice.resolve(ctx, which)?.id}) on ${given ?: uri}")
+        say("save_upscaled: $which (runs ${UpscalerChoice.resolve(ctx, which)?.id}, creativity $creativity) on ${given ?: uri}")
         // ⚠ An upscale-only backend: no checkpoint, because this graph names
         // no context key. Same launch the upscale recipe takes.
         if (!ensureBackend(noModel = true)) {
@@ -4199,7 +4202,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         }
         // ⚠ Squared to 1024 BEFORE the graph, as an SDXL render is — the
         // `image.crop` node that did it in-graph was deleted 2026-09-17.
-        val g = MediaOutputNode.upscaleGraph(given ?: square1024(uri), which)
+        val g = MediaOutputNode.upscaleGraph(given ?: square1024(uri), which, creativity = creativity)
         val r = runWorkflow(
             com.abrah.nightmare.canvas.Workflow(g, emptyMap()),
             onNode = { n ->

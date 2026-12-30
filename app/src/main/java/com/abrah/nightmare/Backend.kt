@@ -1472,6 +1472,9 @@ object Ops {
      */
     private const val RESTORE_TIMEOUT_MS = 1_800_000
 
+    /** What [restore] asks for beside the picture. */
+    internal fun restoreAsks(factor: Int, creativity: Int) = mapOf("X-Upscaler-Factor" to "$factor", "X-Upscaler-Creativity" to "$creativity")
+
     /**
      * ⭐ [upscale] through the diffusion upscaler (`/upscale` with a `.gguf`, backend 061), enlarging [factor] 2 or 4 times.
      * [creativity] 0 to 8 (GitHub #235, backend 063; an older one ignores it): how much detail it may invent, in the same time.
@@ -1490,7 +1493,7 @@ object Ops {
             }
         }
         try {
-            upscale(rgb, width, height, upscalerPath, mapOf("X-Upscaler-Factor" to factor.toString(), "X-Upscaler-Creativity" to creativity.toString()), RESTORE_TIMEOUT_MS)
+            upscale(rgb, width, height, upscalerPath, restoreAsks(factor, creativity), RESTORE_TIMEOUT_MS)
         } finally {
             watch.cancel()
         }
