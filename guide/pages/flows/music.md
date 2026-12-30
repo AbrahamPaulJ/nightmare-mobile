@@ -27,7 +27,7 @@ level is set from what has been heard so far, so the finished song can be a litt
 | setting | what it does |
 |---|---|
 | **Model** | **ACE-Step 1.5** is the default. **ACE-Step 1.5 XL**: fuller songs, slower, a separate 5.3 GB download; on an 8 Gen 2 or 8 Gen 3 it needs about 6.6 GB of free memory (close other apps first). **YuE2 3B**: another voice and style, slower still, a separate 4.3 GB download; it needs about 4.5 GB of free memory for a 10 s song and 5.5 GB for 3 minutes. **ACE-Music V1 Flash** (below): it plans each song itself, a separate 4.9 GB download, on an 8 Elite, 8 Elite Gen 5 or 8 Gen 5 (not yet on the 8 Elite Gen 6). Music models you imported are listed here too (below) |
-| **LoRAs** | Under the model, the same picker as the picture nodes'. ACE-Step 1.5 takes one LoRA made for the 2B model (not XL); YuE2 takes several; ACE-Music V1 Flash takes none (the row hides). Add a `.safetensors` file with the picker's Add button. A LoRA trained with a `lora_alpha` twice its rank (ACE-Music's own are) wants strength 2 here |
+| **LoRAs** | Under the model, the same picker as the picture nodes'. ACE-Step 1.5 takes one LoRA made for the 2B model (not XL); YuE2 takes several; ACE-Music V1 Flash takes none (the row hides). Add a `.safetensors` file with the folder button in the list. A LoRA trained with a `lora_alpha` twice its rank (ACE-Music's own are) wants strength 2 here |
 | **Lyrics** | The words to sing. Empty makes an instrumental |
 | **Seconds** | The song's length, 10 s to 3 min, with every model. YuE2 may end a song a little early on its own |
 | **Tempo**, **Key** | ACE-Step only (YuE2 and ACE-Music V1 Flash do not take them, so they hide when one is picked); 0 and auto let the model choose |

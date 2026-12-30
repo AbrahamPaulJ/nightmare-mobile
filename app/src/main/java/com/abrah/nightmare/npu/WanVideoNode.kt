@@ -917,6 +917,9 @@ object WanVideoNode : NodeType {
         }
 
         val source = inputs["image"] as? Value.Image
+        // ⭐ The crop this clip is cut with, never of another shape than the clip ([com.abrah.nightmare.canvas.clipParams]).
+        val cutP = source?.let { ctx.images.get(it.id) }
+            ?.let { com.abrah.nightmare.canvas.clipParams(node.type, p, it.width, it.height, w, h) } ?: p
         val motion = driving
         val cancelled = VideoWriter.cancelledWith(coroutineContext[kotlinx.coroutines.Job])
         // ⭐⭐ Motion transfer reads its driving window FIRST ([MotionTrack]): the crop follows the person, and the
@@ -925,20 +928,18 @@ object WanVideoNode : NodeType {
         val framedPng: ByteArray? = source?.let { img ->
             val src = ctx.images.get(img.id)
                 ?: throw IllegalStateException("node \"${node.id}\": image ${img.id} is no longer in the store")
-            fun f(k: String, d: Float) = p[k]?.toFloatOrNull() ?: d
             val aligned = if (motion?.align == true && plan != null) alignedFrame(ctx, android, src, plan, w, h) else null
             // ⚠ Following the picture: never stretched (the user: "I dont want that"). The clip is the picture's exact
             // shape ([exactShape]), so this frame is the whole picture; only an odd shape no grid size matches loses a
             // few edge pixels, cut equally from both sides ([centredFrame]). [CropNode.render] scales x and y apart.
-            val (fx, fy, fw, fh) = when {
+            val own = when {
                 aligned != null -> aligned.toList()
                 follow -> centredFrame(src.width, src.height, w, h)
-                else -> listOf(f("x", 0f), f("y", 0f), f("w", 1f), f("h", 1f))
+                else -> null
             }
-            val framed = com.abrah.nightmare.CropNode.render(
-                src, fx, fy, fw, fh, w, h,
-                com.abrah.nightmare.CropNode.PAD_BLACK,
-            ).first
+            val framed = own?.let { (fx, fy, fw, fh) ->
+                com.abrah.nightmare.CropNode.render(src, fx, fy, fw, fh, w, h, com.abrah.nightmare.CropNode.PAD_BLACK).first
+            } ?: com.abrah.nightmare.canvas.clipFrame(node.type, p, src, w, h)
             ByteArrayOutputStream().also { framed.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         }
         // ⚠ Audit A12-8: the poses are read and the picture is lined up, so the pose models go BEFORE the backend loads the
@@ -1035,7 +1036,8 @@ object WanVideoNode : NodeType {
                 // ⚠⚠ The FRAMING too: `source.address()` is the unframed photo, so dragging the crop at
                 // the same seed wrote the old clip's name (GitHub #27 again), and a chain served the old
                 // film ([FilmJoin], keyed on this file's name).
-                source?.let { "frame=" + listOf("x", "y", "w", "h").joinToString(",") { k -> p[k].orEmpty() } },
+                // ⚠ As cut, not as stored: a clip made from a squeezed picture has the stored one in its name.
+                source?.let { "frame=" + listOf("x", "y", "w", "h").joinToString(",") { k -> cutP[k].orEmpty() } },
                 motion?.let { m -> "motion=${m.uri}/${m.mode.id}/${m.startMs}/${m.rect?.joinToString(",").orEmpty()}" },
                 // ⚠ The long-video knobs change the frames (rate, crop, start picture) or the file (sound).
                 motion?.let { m -> "motion2=${m.fps}/${m.follow}/${m.align}/${m.keepAudio}" },

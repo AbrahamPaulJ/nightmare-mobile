@@ -23,7 +23,7 @@ controls around it.
 - **Default**: every step one under another: the prompt, the generate step and the output. The
   easy way in. Turn off **Default view top to bottom** in Settings to swipe between them instead.
 - **Advanced**: the whole flow as connected boxes, for building your own.
-- **Chat**: ask for pictures in words; an AI model you bring your own key for builds and runs
+- **Chat**: ask for pictures in words; an AI model, with your own key or on the phone (experimental), builds and runs
   the flow. [Chat](../reference/agent.md) Not using it? **Hide chat view** in Settings.
 
 All three edit the same flow, and Run is at the bottom of each. The view's page and the Run
@@ -96,7 +96,7 @@ These are the main kinds of node. See [Nodes and their settings](../reference/no
 | Pinch | Zooms |
 | Drag from an output dot to an input dot | Connects them with a wire |
 | Tap a wire, then tap the bin at its middle | Deletes the wire (a double tap on the middle of a wire does both) |
-| Long-press a node | Starts **multi-select**: tap more nodes, then delete them together |
+| Long-press a node | Starts **multi-select**: tap more nodes, then duplicate or delete them together |
 | Tap a picture on a node | Shows it full screen |
 
 The two padlocks at the bottom right lock the **zoom** (magnifier) and the **panning**
@@ -123,7 +123,7 @@ At the bottom of each sheet, **Reset node** puts every setting back to its defau
 
 **+ Node** opens the palette in three tabs:
 
-- **Common**: Image, Video (a clip you load), Prompt, Output, Face edit and Animate portrait.
+- **Common**: Image, Video (a clip you load), Prompt, Output, Remove background, Face edit and Animate portrait.
 - **Generate**: the **Image** generator (with a chip per model family), one card for each video model (Wan 2.2 Turbo,
   Wan 2.2 14B, Wan 2.2 Fun Control, MiniMax H3, Neodragon) and **Music**.
 - **Inpaint**: the Inpaint generator, per family.

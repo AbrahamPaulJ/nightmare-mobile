@@ -505,6 +505,7 @@
 <string name="enhance_look">画像を見る</string>
 <string name="enhance_look_hint">モデルがこのフローの画像を文章と一緒に読みます。</string>
 <string name="enhance_no_eyes">このモデルは文章だけを読みます。</string>
+<string name="swap_no_eyes">このモデルは文章だけを読みます。上で、画像を読めるモデルを選んでください。</string>
 <string name="swap_character">キャラクター入れ替え（アニメ）</string>
 <string name="swap_character_hint">誰にするかをプロンプト欄に書きます。例：make her Rem from Re Zero。マスク内の人物が入れ替わり、キャラクターのいつもの見た目は自動で書かれます。</string>
 <string name="swap_taken">キャラクター：%1$s</string>
@@ -1459,6 +1460,7 @@
 <string name="views_next_cd">次のビュー</string>
 <string name="views_choose_cd">ビューを選択</string>
 <string name="views_info_chat">言葉で画像を頼めます。あなた自身のキーで使う AI モデルがフローを組み立て、実行して、結果をここに表示します。設定でオン／オフを切り替えます。</string>
+<string name="views_info_chat_phone">言葉で画像を頼めます。あなた自身のキーで使う AI モデル、またはこのスマートフォン上の AI モデルがフローを組み立て、実行して、結果をここに表示します。設定でオン／オフを切り替えます。</string>
 <string name="views_info_default">プロンプト、画像設定、結果の順に 1 ステップずつ。簡単な入り方です。</string>
 <string name="views_info_advanced">フロー全体を接続されたボックスとして表示します。ノードを追加し、つないで、自分だけのフローを組み立てられます。</string>
 <string name="drawer_current_flow">現在のフロー</string>

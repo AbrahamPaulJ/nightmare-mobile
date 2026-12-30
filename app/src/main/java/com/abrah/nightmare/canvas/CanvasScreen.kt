@@ -1293,7 +1293,8 @@ private fun ViewSwitch(
             val name = stringResource(glyph(selected).second)
             val about = rememberIconHint(stringResource(
                 when (selected) {
-                    com.abrah.nightmare.MainView.AGENT -> R.string.views_info_chat
+                    com.abrah.nightmare.MainView.AGENT ->
+                        if (com.abrah.nightmare.vlm.PhoneChat.offered) R.string.views_info_chat_phone else R.string.views_info_chat
                     com.abrah.nightmare.MainView.NODES -> R.string.views_info_default
                     else -> R.string.views_info_advanced
                 },

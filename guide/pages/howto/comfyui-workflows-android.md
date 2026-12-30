@@ -60,7 +60,8 @@ A wire that would make a loop turns red and is refused.
   [Batching](../flows/batch.md).
 - **Pictures made with ComfyUI:** import one, and it opens as a Text to image flow with its prompt, seed, steps, CFG, size and
   LoRAs filled in. The rest of the graph is left out.
-- **LoRA, ControlNet, IP-Adapter:** on the Swap models, chosen for each picture. See [Advanced](../flows/advanced.md).
+- **LoRA:** on the Swap models and the DiT models such as FLUX.2, Z-Image and Anima. **ControlNet:** on the Swap models and
+  Anima DiT. **IP-Adapter:** on the Swap models. All are chosen for each picture. See [Advanced](../flows/advanced.md).
 - **Checkpoints:** FLUX.2, Z-Image, Krea 2, Anima and MOSS-Image files from CivitAI or Hugging Face import without conversion, as
   `.safetensors` or `.gguf`. See [Bring your own model](../models/bring-your-own.md).
 - **An API:** off by default. When it is on, other devices on your network can run your flows. It also answers

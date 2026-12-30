@@ -490,6 +490,7 @@
     <string name="enhance_look">그림 보기</string>
     <string name="enhance_look_hint">모델이 이 플로우의 그림을 글과 함께 읽습니다.</string>
     <string name="enhance_no_eyes">이 모델은 글만 읽습니다.</string>
+    <string name="swap_no_eyes">이 모델은 글만 읽습니다. 위에서 그림을 읽는 모델을 선택하세요.</string>
     <string name="swap_character">캐릭터 바꾸기(애니)</string>
     <string name="swap_character_hint">누구로 바꿀지 프롬프트 칸에 쓰세요. 예: make her Rem from Re Zero. 마스크 안의 인물이 바뀌고, 캐릭터의 평소 모습은 자동으로 써집니다.</string>
     <string name="swap_taken">캐릭터: %1$s</string>
@@ -1442,6 +1443,7 @@
     <string name="views_next_cd">다음 보기</string>
     <string name="views_choose_cd">보기 고르기</string>
     <string name="views_info_chat">말로 그림을 부탁하세요. 직접 키를 가져다 쓰는 AI 모델이 플로우를 만들고, 실행하고, 결과를 여기에 보여 줍니다. 설정에서 켜거나 끌 수 있습니다.</string>
+    <string name="views_info_chat_phone">말로 그림을 부탁하세요. 직접 키를 가져다 쓰거나 이 폰에서 실행되는 AI 모델이 플로우를 만들고, 실행하고, 결과를 여기에 보여 줍니다. 설정에서 켜거나 끌 수 있습니다.</string>
     <string name="views_info_default">한 번에 한 단계씩: 프롬프트, 그림 설정, 결과. 시작하기 쉬운 길.</string>
     <string name="views_info_advanced">플로우 전체를 연결된 상자로. 노드를 추가하고 연결해 직접 플로우를 만드세요.</string>
     <string name="drawer_current_flow">현재 플로우</string>

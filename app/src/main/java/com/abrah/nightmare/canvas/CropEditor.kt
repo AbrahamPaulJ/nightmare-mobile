@@ -617,6 +617,38 @@ fun refitToSize(r: CropRect, srcW: Int, srcH: Int, aspect: Float, rule: com.abra
 }
 
 /**
+ * ⭐⭐ A video node's params [p] with the crop its [w] x [h] clip is really cut with, from a [srcW] x [srcH] picture: the stored one, or,
+ * where that has another SHAPE than the clip, refitted as a size change refits it ([refitToSize]): the same centre, cropped, never stretched.
+ *
+ * ⚠⚠ [com.abrah.nightmare.CropNode.render] scales x and y apart. A new photo sets the crop to the whole picture and nothing fitted it to
+ * the clip, nor after a model change: a portrait photo came out wide and short at 832x480 while the page said it would be cropped.
+ * ⚠ The run, the node's preview and the Crop tile all ask THIS, so a flow saved with such a crop is right too.
+ * ⭐ [p] itself where the shape fits: a person's own crop, one with borders, "Match picture". ⚠ And for a clip that takes its picture's
+ * shape ([com.abrah.nightmare.npu.WanVideoNode.FOLLOW_PICTURE]), which is cut by its own rule.
+ */
+internal fun clipParams(type: String, p: Map<String, String>, srcW: Int, srcH: Int, w: Int, h: Int): Map<String, String> {
+    if (type !in com.abrah.nightmare.WAN_TYPES && type != com.abrah.nightmare.npu.VideoSampleNode.name) return p
+    if (p[com.abrah.nightmare.npu.WanVideoNode.FOLLOW_PICTURE] == "true" || srcW <= 0 || srcH <= 0 || w <= 0 || h <= 0) return p
+    // ⚠ As stored, not [cropRectOf]: its clamp gives a very small crop another shape, and the run cuts the stored one.
+    fun f(k: String, d: Float) = p[k]?.toFloatOrNull() ?: d
+    val r = CropRect(f("x", 0f), f("y", 0f), f("w", 1f), f("h", 1f))
+    if (r.w <= 0f || r.h <= 0f) return p
+    val aspect = w.toFloat() / h
+    // ⚠ Both sides are stored to three decimals ([asParams]): what that rounding makes of the shape is not another shape.
+    val want = r.h * srcH * aspect / srcW
+    if (abs(want - r.w) <= 0.001f * (1f + want / r.h)) return p
+    val fit = refitToSize(r, srcW, srcH, aspect, com.abrah.nightmare.padRuleFor(type))
+    return p + mapOf("x" to "${fit.x}", "y" to "${fit.y}", "w" to "${fit.w}", "h" to "${fit.h}")
+}
+
+/** ⭐ The picture a [w] x [h] clip starts from: [src] in the crop [clipParams] gives. Both video runs send this. */
+internal fun clipFrame(type: String, p: Map<String, String>, src: android.graphics.Bitmap, w: Int, h: Int): android.graphics.Bitmap {
+    val c = clipParams(type, p, src.width, src.height, w, h)
+    fun f(k: String, d: Float) = c[k]?.toFloatOrNull() ?: d
+    return com.abrah.nightmare.CropNode.render(src, f("x", 0f), f("y", 0f), f("w", 1f), f("h", 1f), w, h, com.abrah.nightmare.CropNode.PAD_BLACK).first
+}
+
+/**
  * ⭐⭐ The framing a node gets when its MODEL is picked — the whole photo in
  * view (the user's call, 2026-09-17).
  *

@@ -237,11 +237,13 @@ internal fun InpaintEditors(
             open = if (paints) openTab else 0
         }
     }
-    val rect = cropRectOf(node)
+    val (outW0, outH0) = framingOutSize(node, type)
+    // ⭐ A video node's crop as the run cuts it ([clipParams]).
+    val cut = photo?.let { node.copy(params = clipParams(node.type, node.params, it.width, it.height, outW0, outH0)) } ?: node
+    val rect = cropRectOf(cut)
     val ops = com.abrah.nightmare.MaskNode.opsOf(node.type, node.params).orEmpty()
     val grow = node.params["grow"]
     val feather = node.params["feather"]
-    val (outW0, outH0) = framingOutSize(node, type)
     val pad = effectivePad(node, type)
     // ⚠⚠ Keyed on the render SIZE and the padding too — keyed on the photo and
     // rect alone, a resolution change left both previews at the old shape.
@@ -299,7 +301,7 @@ internal fun InpaintEditors(
         padding?.let { com.abrah.nightmare.MaskRaster.paintPadding(out, it, PADDING_ALPHA) }
         return out.asImageBitmap()
     }
-    val keep = keptRectOf(node, type)
+    val keep = keptRectOf(cut, type)
     val keptW = if (outW0 > 0) keep.w / rect.w * outW0 else keep.w * (photo?.width ?: 1)
     val keptH = if (outH0 > 0) keep.h / rect.h * outH0 else keep.h * (photo?.height ?: 1)
     // ⭐ The shape of what comes back, where that is not the frame's: the Crop tile's, and the ControlNet one's cut like it.

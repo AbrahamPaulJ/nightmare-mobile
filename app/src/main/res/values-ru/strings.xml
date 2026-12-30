@@ -493,6 +493,7 @@
     <string name="enhance_look">Смотреть на картинку</string>
     <string name="enhance_look_hint">Модель читает картинку этого процесса вместе с вашим текстом.</string>
     <string name="enhance_no_eyes">Эта модель читает только текст.</string>
+    <string name="swap_no_eyes">Эта модель читает только текст. Выберите выше ту, которая читает картинки.</string>
     <string name="swap_character">Замена персонажа (аниме)</string>
     <string name="swap_character_hint">Напишите в поле промпта, кто появится, например: make her Rem from Re Zero. Человек под маской будет заменён, а обычный облик персонажа допишется сам.</string>
     <string name="swap_taken">Персонаж: %1$s</string>
@@ -1475,6 +1476,7 @@
     <string name="views_next_cd">Следующий вид</string>
     <string name="views_choose_cd">Выбрать вид</string>
     <string name="views_info_chat">Просите картинки словами. ИИ-модель с вашим ключом собирает схему, запускает её и показывает результат здесь. Включается и выключается в настройках.</string>
+    <string name="views_info_chat_phone">Просите картинки словами. ИИ-модель, с вашим ключом или прямо на телефоне, собирает схему, запускает её и показывает результат здесь. Включается и выключается в настройках.</string>
     <string name="views_info_default">По одному шагу: промпт, затем настройки картинки, затем результат. Самый простой путь.</string>
     <string name="views_info_advanced">Вся схема соединёнными блоками. Добавляйте узлы, соединяйте их и собирайте свои схемы.</string>
     <string name="drawer_current_flow">Текущая схема</string>

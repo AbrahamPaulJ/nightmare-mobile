@@ -32,9 +32,10 @@ something else uses, and the photo you are working on always stays.
 
 ### On Anima
 
-Anima has the same **ControlNet** tile, with **Depth** and, in text to image, **Pose**. Depth takes a photo or a
-depth map and keeps what is near and what is far. Pose is for the eight ready poses: its ControlNet reads depth, so
-the tile shows a plain figure in shades of grey instead of coloured lines. It is one download of 568 MB for both, by
+Anima has the same **ControlNet** tile, with **Depth** and **Pose**. Depth takes a photo or a
+depth map and keeps what is near and what is far. In Inpaint, Pose keeps the pose of the person under your mask
+([how](inpaint.md#pose-anima)). In text to image, Pose is for the eight ready poses: its ControlNet reads depth, so
+the tile shows a plain figure in shades of grey instead of coloured lines. It is one download of 568 MB for Depth and the ready poses, by
 [TaihoC](https://huggingface.co/TaihoC/Anima-ControlNet-VACE-Depth), for non-commercial
 use, and needs an 8 Gen 2 or newer (experimental below the 8 Elite). It goes together with a [character
 picture](character.md): that character, in this pose.

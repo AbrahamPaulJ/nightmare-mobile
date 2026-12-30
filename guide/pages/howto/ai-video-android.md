@@ -51,7 +51,7 @@ Measured on a Galaxy S25 Ultra (Snapdragon 8 Elite):
 | Neodragon | 2 s at 1024x640 | about 25 seconds |
 
 Neodragon is the quick one and needs a Snapdragon 8 Elite or 8 Elite Gen 5. Wan 2.2 14B has the best motion and detail, needs
-12 GB of RAM and about 21 GB of storage, and animates a picture.
+12 GB of RAM and about 19.4 GB of storage, and animates a picture.
 
 ## More you can do
 
@@ -68,7 +68,7 @@ All of it is explained in [Video](../flows/video.md).
 
 - Wan 2.2 clips have no sound.
 - Wan 2.2 is made for 1280x704. At smaller sizes, 832x480 included, a clip can look soft or distorted.
-- On an 8 Gen 3 a new flow opens on 2 seconds, the longest that has worked there so far. On an 8 Gen 1 or 8+ Gen 1 you can choose up
+- From the 8 Gen 2 to the 8 Gen 3, 8s chips included, a new flow opens on 2 seconds, the longest that has worked on an 8 Gen 3 so far. On an 8 Gen 1 or 8+ Gen 1 you can choose up
   to 2 seconds.
 - A long chain of parts can drift darker and redder. **Keep colours**, on by default, holds it back.
 - Phones without a Snapdragon cannot make video in this app.

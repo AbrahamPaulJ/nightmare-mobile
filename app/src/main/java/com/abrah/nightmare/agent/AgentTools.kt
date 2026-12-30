@@ -57,6 +57,8 @@ class AgentTools(
     private val attachments: () -> Map<String, String> = { emptyMap() },
     /** ⭐ The person pressed the chat's Stop: a download or a Run about to start does not. */
     private val stopped: () -> Boolean = { false },
+    /** ⭐ The person's own last message where the phone's model answers ([heldToModel]); null for every other provider: nothing is held. */
+    private val said: () -> String? = { null },
 ) : ToolBox {
 
     override val specs: JSONArray = toolList()
@@ -237,8 +239,11 @@ class AgentTools(
         }
         val swapEdits = req.params.flatMap { (id, p) -> p.map { (k, v) -> Triple(id, k, v) } }
             .filter { (id, _, _) -> g.byId[id]?.type?.let { SdSampler.hasControlNet(it) } == true }
-        val result = g
-        val note = listOfNotNull(absentLoras(host.graph(), result), coloursSwitchedOn(host.graph(), result, req)).joinToString(". ").ifEmpty { null }
+        val held = said()?.let { heldToModel(host.graph(), g, host.types, req, it) }
+        // ⚠ Out of the call too: the chat's line under it read "cfg 7.5" over a node at 1 ([summary]).
+        held?.knobs?.forEach { args.remove(it) }
+        val result = held?.graph ?: g
+        val note = listOfNotNull(held?.note, absentLoras(host.graph(), result), coloursSwitchedOn(host.graph(), result, req)).joinToString(". ").ifEmpty { null }
         host.edit { s ->
             // ⭐ A Swap node's ControlNet / IP-Adapter edits wire their picture nodes exactly as the
             // inspector's do (`swapWired`) — one set of wiring rules, whoever edits.
