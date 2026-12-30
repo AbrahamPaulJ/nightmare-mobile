@@ -26,6 +26,13 @@ class NightmareApp : Application() {
      */
     @Volatile private var started = false
 
+    /**
+     * ⚠⚠ The objects whose Compose state a background thread can be the first to touch (the vocabulary's own thread, a Run), made here, before any page:
+     * state born while a page is being drawn cannot be read by that page, and the app closes with "Reading a state that was created after the snapshot
+     * was taken" (`StateBeforeThePageTest`). A new one of that kind joins this list.
+     */
+    private val composeStates by lazy { listOf<Any>(PromptTokens, PromptPacks, FinishNow, OwnBody) }
+
     override fun attachBaseContext(base: Context) {
         Onnx.telemetryOff()
         super.attachBaseContext(base)
@@ -37,6 +44,7 @@ class NightmareApp : Application() {
         AppLanguage.start(this)
         RunHold.start(this)
         SharedFiles.start(this)
+        composeStates.size
         com.abrah.nightmare.vlm.VlmEngine.clearTrial(this)
         started = true
     }

@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -115,6 +114,9 @@ private object ConsumeFling : NestedScrollConnection {
  * ⚠ Screen coordinates: the sheet's window and the activity's need not share an origin.
  */
 object ShellAnchors {
+    /** ⭐ What stands under the main bar's ☰ ([MenuGlyph]). */
+    var build by mutableStateOf<AppBuild?>(null)
+
     var menu by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
 }
 
@@ -254,7 +256,7 @@ fun PullDownSheet(
                                 .offset { IntOffset((menuAt.left - o.x).roundToInt(), (menuAt.top - o.y).roundToInt()) }
                                 .size(with(density) { menuAt.width.toDp() }, with(density) { menuAt.height.toDp() }),
                         ) {
-                            Icon(Icons.Filled.Menu, contentDescription = null)
+                            MenuGlyph(ShellAnchors.build)
                         }
                     }
                 }

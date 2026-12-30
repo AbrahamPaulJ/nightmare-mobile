@@ -101,6 +101,8 @@ fun CanvasScreen(
     failedLog: suspend () -> String? = { null },
     /** The model in use, so the user can see WHAT will render before pressing Run. */
     modelLabel: String = "",
+    /** ⭐ The app's build and the phone's NPU, tiny in the top row ([TopBar]). */
+    build: com.abrah.nightmare.ui.AppBuild? = null,
     backendUp: Boolean = false,
     /** ⭐ The active flow's name, and whether it has unsaved edits. */
     flowName: String? = null,
@@ -488,6 +490,7 @@ fun CanvasScreen(
             onModels = onModels,
             hideChat = hideChat,
             modelLabel = modelLabel,
+            build = build,
             mainView = toggleView ?: mainView,
             onView = onView,
             onZoom = { zooming = true }.takeIf { onZoom != null && mainView == com.abrah.nightmare.MainView.NODES },
