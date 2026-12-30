@@ -130,14 +130,14 @@ class NarrowPhoneTest {
         TopBar(onMenu = {}, onSave = {}, onResults = {}, modelLabel = name, mainView = view, onView = {}, onZoom = {}.takeIf { zoom && view == com.abrah.nightmare.MainView.NODES }, build = if (view == com.abrah.nightmare.MainView.NODES) released else build)
 
     @androidx.compose.runtime.Composable
-    private fun Rows(widths: List<Int>, dark: Boolean = true, font: Float = 1f, shown: List<String> = names) {
+    private fun Rows(widths: List<Int>, dark: Boolean = true, font: Float = 1f, shown: List<String> = names, view: com.abrah.nightmare.MainView? = null) {
         val d = androidx.compose.ui.platform.LocalDensity.current
         NightmareTheme(darkTheme = dark) {
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(d.density, font)) {
                 androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
                     for (w in widths) shown.forEachIndexed { i, name ->
                         androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.width(w.dp).background(CanvasColors.background)) {
-                            Bar(name, listOf(com.abrah.nightmare.MainView.NODES, com.abrah.nightmare.MainView.GRAPH)[i % 2])
+                            Bar(name, view ?: listOf(com.abrah.nightmare.MainView.NODES, com.abrah.nightmare.MainView.GRAPH)[i % 2])
                         }
                     }
                 }
@@ -148,7 +148,7 @@ class NarrowPhoneTest {
     /** ⭐⭐ Every letter of the name stands in the row, at every width and font size. ⚠ Measured on the drawn text: a picture hid 26 cut names (2026-12-30). */
     private fun assertWholeNames(shown: List<String>, times: Int) {
         for (name in shown.distinct()) {
-            val bars = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(": $name", substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+            val bars = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("the model $name") { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).orEmpty().any { it.endsWith(": $name") } }, useUnmergedTree = true).fetchSemanticsNodes()
             assertEquals("$name is not in every row", times, bars.size)
             for (bar in bars) {
                 val drawn = bar.children.mapNotNull { n ->
@@ -156,6 +156,8 @@ class NarrowPhoneTest {
                     n.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
                     out.singleOrNull()
                 }
+                val sizes = with(bar.layoutInfo.density) { drawn.map { it.layoutInput.style.fontSize.toDp().value } }
+                println("TOPBAR ${(bar.boundsInRoot.width / bar.layoutInfo.density.density).toInt()}dp $sizes $name")
                 val room = with(bar.layoutInfo.density) { 44.dp.roundToPx() }
                 assertTrue("$name is cut: ${drawn.map { it.size }}", drawn.none { it.hasVisualOverflow } && drawn.sumOf { it.size.height } <= room)
                 assertEquals("$name loses letters", name.filter { it != ' ' }, drawn.joinToString("") { it.layoutInput.text.text }.filter { it != ' ' })
@@ -167,11 +169,12 @@ class NarrowPhoneTest {
         }
     }
 
+    /** The catalogue's longest names. */
+    private val long = com.abrah.nightmare.ModelCatalog.all.map { it.label }.distinct().sortedByDescending { it.length }.take(6)
+
     private fun wholeAt(font: Float, widths: List<Int> = listOf(320, 360, 384, 412)) {
-        // The catalogue's longest names too, not in the picture.
-        val long = com.abrah.nightmare.ModelCatalog.all.map { it.label }.distinct().sortedByDescending { it.length }.take(6)
         rule.setContent {
-            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) { Rows(widths, font = font, shown = names + long) }
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) { Rows(widths, font = font, shown = names + long, view = com.abrah.nightmare.MainView.NODES) }
         }
         assertWholeNames(names + long, widths.size)
     }
@@ -254,6 +257,32 @@ class NarrowPhoneTest {
 
     @Test @Config(qualifiers = "w420dp-h900dp-xxhdpi")
     fun theTopBarInLargeLetters() = picture("font200", listOf(320, 360, 384, 412), font = 2f)
+
+    /** ⭐ Over an open sheet ☰ is drawn again: it and its two lines lie exactly on the bar's own ([com.abrah.nightmare.ui.ShellAnchors]). */
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    @Test @Config(qualifiers = "w384dp-h832dp-xxhdpi")
+    fun theMenuOverASheetLiesOnTheBarsOwn() {
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(CanvasColors.background)) {
+                    Bar(names[0], com.abrah.nightmare.MainView.NODES)
+                    com.abrah.nightmare.ui.PullDownSheet(onDismiss = {}, onMenu = {}) { androidx.compose.material3.Text("Models") }
+                }
+            }
+        }
+        rule.waitForIdle()
+        val both = rule.onAllNodesWithContentDescription(released.spoken, useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals(2, both.size)
+        assertEquals(both[0].positionOnScreen, both[1].positionOnScreen)
+        assertEquals(both[0].size, both[1].size)
+        com.github.takahirom.roborazzi.captureScreenRoboImage("src/test/screenshots/top-bar-sheet.png")
+    }
+
+    @Test @Config(qualifiers = "w420dp-h900dp-xxhdpi")
+    fun theCataloguesLongestNames() {
+        rule.setContent { androidx.compose.foundation.layout.Column { Rows(listOf(320), shown = long, view = com.abrah.nightmare.MainView.NODES) } }
+        rule.onRoot().captureRoboImage("src/test/screenshots/top-bar-catalogue-320.png")
+    }
 
     @Test @Config(qualifiers = "w420dp-h900dp-xxhdpi")
     fun theTopBarInLight() = picture("light", listOf(320, 384), dark = false)
