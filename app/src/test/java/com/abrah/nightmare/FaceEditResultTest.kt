@@ -71,6 +71,17 @@ class FaceEditResultTest {
         assertTrue("UltraFix too", "R.string.not_done, it" in src && "upscale_not_done" !in src)
     }
 
+    /** ⚠ Done with every slider at 0 kept the same picture a second time. Taken even while something runs: there is nothing to wait for. */
+    @Test
+    fun withNothingMovedItClosesAndKeepsNothing() {
+        val r = kept()
+        val before = vm.kept.size
+        assertEquals(null, vm.run("canvas") { awaitCancellation() })
+        assertTrue(vm.faceEditResult(r, LivePortrait.SLIDERS.associateWith { "0.0" }))
+        assertEquals("nothing said", 0, ShadowToast.shownToastCount())
+        assertEquals(before, vm.kept.size)
+    }
+
     @Test
     fun theEditorStaysUntilTheEditIsTaken() {
         var takes = false

@@ -3256,6 +3256,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun faceEditResult(r: com.abrah.nightmare.canvas.Result, params: Map<String, String>): Boolean {
         val ctx = getApplication<Application>()
+        // ⚠ Nothing moved: no second copy of the same picture.
+        if (com.abrah.nightmare.portrait.FaceEditNode.slidersOf(Node("face", com.abrah.nightmare.portrait.FaceEditNode.name, params = params)).all { it == 0f }) return true
         if (!com.abrah.nightmare.portrait.LivePortrait.isInstalled(ctx)) {
             missingModel = toolMissing(com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT)
             return true
