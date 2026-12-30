@@ -16,14 +16,19 @@ import android.content.Context
 object PromptPrefix {
     private const val FILE = "prompt_prefix"
 
+    /** ⭐ Counts the changes: a page that draws from a prefix reads this, for the store is no Compose state. */
+    val changes = androidx.compose.runtime.mutableIntStateOf(0)
+
     fun get(context: Context, modelId: String): String =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(modelId, null).orEmpty()
 
     fun set(context: Context, modelId: String, prefix: String) {
-        if (prefix.trim() != get(context, modelId)) RenderSettings.changed()
+        val new = prefix.trim() != get(context, modelId)
+        if (new) RenderSettings.changed()
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().apply {
             if (prefix.isBlank()) remove(modelId) else putString(modelId, prefix.trim())
         }.apply()
+        if (new) changes.intValue++
     }
 
     /** ⭐ Audit CK-B1: the fixed prompt each picture sampler of [graph] renders with, by node id, to be filed with its picture. */

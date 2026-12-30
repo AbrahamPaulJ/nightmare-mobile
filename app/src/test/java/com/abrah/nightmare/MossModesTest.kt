@@ -296,6 +296,61 @@ class MossModesTest {
         return spec(name)
     }
 
+    /** ⭐ Imported again under its name, the switch stays as it was left: the new folder had no mark, so it was on again. */
+    @Test fun importedAgainTheSpeedUpStaysAsItWasLeft() {
+        val name = "snofsMossV1_2_SFT"
+        val dir = import(four, name).dir(ctx)
+        fun again(finish: (CustomModels.Replace) -> Unit): String? {
+            val swap = CustomModels.beginReplace(ctx, name)
+            assertNotNull("the old one was set aside", swap.aside)
+            import(four, name)
+            finish(swap)
+            CustomModels.scan(ctx)
+            assertFalse("the old one is gone", swap.aside!!.exists())
+            return spec(name).ownLora
+        }
+        assertEquals("on stays on", ModelCatalog.MOSS_LORA, again { it.done() })
+        CustomModels.setMossSpeed(dir, false)
+        assertEquals("off stays off", null, again { it.done() })
+        assertEquals("and the time after", null, again { it.done() })
+        CustomModels.setMossSpeed(dir, true)
+        assertEquals("switched on again", ModelCatalog.MOSS_LORA, again { it.done() })
+        // The app killed after the last file: the next scan finishes the import.
+        CustomModels.setMossSpeed(dir, false)
+        val aside = File(ModelCatalog.root(ctx), ".replaced-$name")
+        assertTrue(dir.renameTo(aside))
+        import(four, name)
+        assertFalse(aside.exists())
+        assertEquals("finished by the scan", null, spec(name).ownLora)
+        // Another kind of model under the name has no such switch.
+        val other = CustomModels.beginReplace(ctx, name)
+        dir.mkdirs(); File(dir, "ZIMAGE").writeText("")
+        other.done()
+        assertFalse(File(dir, CustomModels.MOSS_NO_SPEED_MARK).exists())
+    }
+
+    /** ⚠ An old folder that cannot be dropped stays for the next scan: its mark must not undo what was chosen since. */
+    @Test fun anOldFolderThatStaysDoesNotSwitchTheSpeedUpOffAgain() {
+        val name = "snofsMossV1_2_SFT"
+        val dir = import(four, name).dir(ctx)
+        File(dir, "vae.safetensors").writeText("read by another")
+        CustomModels.setMossSpeed(dir, false)
+        val swap = CustomModels.beginReplace(ctx, name)
+        import(four, name)
+        // Another model reads a file in the old folder, and something stands where that file would go.
+        val reader = File(ModelCatalog.root(ctx), "reader").apply { mkdirs() }
+        SharedFiles.writeRef(reader, "vae.safetensors", File(swap.aside!!, "vae.safetensors"))
+        File(reader, "vae.safetensors/inside").apply { parentFile!!.mkdirs() }.writeText("x")
+        swap.done()
+        CustomModels.scan(ctx)
+        assertTrue("the old one is still there", swap.aside!!.isDirectory)
+        assertEquals("off was carried over", null, spec(name).ownLora)
+        CustomModels.setMossSpeed(dir, true)
+        repeat(2) { CustomModels.scan(ctx) }
+        assertTrue("and still there", swap.aside!!.isDirectory)
+        assertEquals("on stays on", ModelCatalog.MOSS_LORA, spec(name).ownLora)
+    }
+
     private fun names(s: ModelSpec, cfg: Double, vararg picked: Pair<String, Double>, folded: Boolean = false) =
         MossSpeed.sent(s, s.dir(ctx), cfg, picked.toList(), folded).map { File(it.first).name }
 

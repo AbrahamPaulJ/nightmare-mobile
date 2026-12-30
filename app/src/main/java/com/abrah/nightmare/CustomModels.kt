@@ -870,7 +870,7 @@ object CustomModels {
         fun said(t: Throwable, missing: Long? = null): Throwable = storageSaid(context, dir.name, t, missing, replaces = aside != null)
         fun failed() { dir.deleteRecursively(); if (aside?.isDirectory == true) aside.renameTo(dir); replacing.remove(dir.name) }
         // ⚠ The mark first: deleting gigabytes takes seconds, and killed in them the whole model stayed "unfinished" for good.
-        fun done() { File(dir, IMPORTING).delete(); aside?.let { dropAside(dir.parentFile!!, it) }; replacing.remove(dir.name) }
+        fun done() { File(dir, IMPORTING).delete(); aside?.let { keepMossSpeed(it, dir); dropAside(dir.parentFile!!, it) }; replacing.remove(dir.name) }
     }
 
     /**
@@ -881,6 +881,15 @@ object CustomModels {
      */
     private fun dropAside(root: File, aside: File) {
         if (runCatching { SharedFiles.handOver(root, aside) }.isSuccess) aside.deleteRecursively()
+    }
+
+    /**
+     * ⭐ GitHub #239: a MOSS import made again under its name keeps its Speed-up switched off. The new folder had no mark, so it was on again, unsaid.
+     * ⚠ Once: an old folder that cannot be dropped ([dropAside]) is asked at every scan, and its mark undid a later switch to on.
+     */
+    private fun keepMossSpeed(old: File, new: File) {
+        val mark = File(old, MOSS_NO_SPEED_MARK)
+        if (mark.isFile && File(new, MOSS_MARK).isFile) runCatching { setMossSpeed(new, false); mark.delete() }
     }
 
     /** ⚠ Rounded UP to a tenth: a number a person frees and still falls short of is worse than none. */
@@ -1037,7 +1046,7 @@ object CustomModels {
         for (aside in root.listFiles().orEmpty().filter { it.isDirectory && it.name.startsWith(ASIDE) }) {
             val dir = File(root, aside.name.removePrefix(ASIDE))
             if (dir.name in replacing) continue
-            if (specFor(dir)?.missing(context)?.isEmpty() == true) dropAside(root, aside)
+            if (specFor(dir)?.missing(context)?.isEmpty() == true) { keepMossSpeed(aside, dir); dropAside(root, aside) }
             else { dir.deleteRecursively(); aside.renameTo(dir) }
         }
         for (dir in root.listFiles().orEmpty().filter { File(it, IMPORTING).isFile && it.name !in replacing && !it.name.startsWith(ASIDE) }) {

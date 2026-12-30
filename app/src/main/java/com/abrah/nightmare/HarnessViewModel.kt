@@ -8105,7 +8105,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * ⭐ ⋮ "8-step speed-up" on a MOSS import ([CustomModels.MOSS_NO_SPEED_MARK]): the switch, then every node on that
-     * model takes its new steps, CFG and scheduler (Reset defaults' overlay), so the next Run is the recipe it shows.
+     * model takes its new steps, CFG and scheduler and keeps the rest ([CanvasState.takeRecipe]), so the next Run is the recipe it shows.
      * ⚠ [ModelSpec.dir], never [ModelSpec.home]: only Local Dream's models carry a home, so this and Rename were
      * unreachable on every import of ours from 1.6.163 to 1.6.273 (a tester's SDXL import, Saved #7783).
      */
@@ -8121,7 +8121,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val g = canvas.workflow.graph
             val types = typesFor(g)
             var next = canvas
-            for (n in g.nodes) if (n.params["model"] == spec.id) next = next.resetSamplerDefaults(n.id, types)
+            for (n in g.nodes) if (n.params["model"] == spec.id) next = next.takeRecipe(n.id, types)
             canvas = next
             changedByHand(g)
             say("${spec.label}: speed-up ${if (on) "on" else "off"}")

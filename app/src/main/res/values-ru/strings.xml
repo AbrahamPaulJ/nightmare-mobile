@@ -1809,6 +1809,9 @@
     <string name="flows_section_video">Видео</string>
     <string name="search_clear">Очистить поиск</string>
     <string name="mb_moss_speed">Ускорение</string>
+    <string name="moss_speed_on">LoRA включена (шагов: %1$d)</string>
+    <string name="moss_speed_picked">Выкл.: вы выбрали ускоряющую LoRA</string>
+    <string name="moss_speed_cfg">Выкл. при CFG выше 1</string>
     <string name="mb_badge_8steps">8 шагов</string>
     <string name="picture_cd_save_frame">Сохранить этот кадр в галерею</string>
     <string name="clip_frame_saved">Кадр сохранён в галерею</string>

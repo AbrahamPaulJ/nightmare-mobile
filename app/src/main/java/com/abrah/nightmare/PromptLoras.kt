@@ -97,6 +97,16 @@ object PromptLoras {
             ?: installed.firstOrNull { it.substringBeforeLast('.').equals(n, ignoreCase = true) }
     }
 
+    /** ⚠ `.safetensors` only, as the picker lists them: `<lora:lora_notes>` resolved to the notes JSON. */
+    fun files(dir: java.io.File): List<String> = dir.list()?.toList().orEmpty().filter { it.endsWith(".safetensors", ignoreCase = true) }
+
+    /**
+     * ⚠ Pure. What a run takes for [tag], or null: not installed. ⚠ Clamped to the slider's range: `<lora:x:5>` sent 5.0 past the 2.0 the picker
+     * allows, and a negative weight where the template quantizes it to 0 ([LoraSpec.MIN_NEGATIVE]).
+     */
+    fun entry(tag: Tag, installed: List<String>, negative: Boolean): LoraSpec.Entry? =
+        resolve(tag.name, installed)?.let { LoraSpec.Entry(it, tag.strength.coerceIn(LoraSpec.typedRange(negative))) }
+
     /** ⚠ Pure. [spec] with [add] merged in; an entry for the same file is replaced by the tag's. */
     fun merge(spec: String?, add: List<LoraSpec.Entry>): String {
         val kept = LoraSpec.parse(spec).filter { e -> add.none { it.name.equals(e.name, ignoreCase = true) } }

@@ -674,6 +674,7 @@ fun HarnessScreen(
             com.abrah.nightmare.ui.LocalCovered provides vm.canvasCovered,
             com.abrah.nightmare.canvas.LocalSwapPrompt provides if (swaps) vm::swapPrompt else null,
             com.abrah.nightmare.canvas.LocalPromptRolls provides vm.promptRolls,
+            com.abrah.nightmare.canvas.LocalSpeedSwitch provides com.abrah.nightmare.canvas.SpeedSwitch(vm.modelRows, vm.working, vm::toggleMossSpeed),
             com.abrah.nightmare.canvas.LocalSeedBlinks provides vm.seedBlinking,
         ) { CanvasScreen(
             state = vm.canvas,
