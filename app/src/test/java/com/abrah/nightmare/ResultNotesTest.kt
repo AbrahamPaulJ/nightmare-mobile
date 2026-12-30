@@ -74,7 +74,7 @@ class ResultNotesTest {
             vm.viewModelScope.launch { vm.settleBatch("b", done = 0, total = 2, started = 0L, waited = waited); over = true }
             until { over }
             val text = vm.statusLine.now?.text
-            assertEquals("$waited: $text", !waited, text != null && text.startsWith(app.getString(R.string.status_done, "").trim()) && text.contains(" · 1 "))
+            assertEquals("$waited: $text", !waited, text != null && text.startsWith(app.getString(R.string.status_done, "").trim()) && text.contains(" · 1\u00A0"))
             if (waited) assertEquals(null, text)
         }
     }

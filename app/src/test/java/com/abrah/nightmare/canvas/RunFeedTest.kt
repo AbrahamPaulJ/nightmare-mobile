@@ -70,10 +70,10 @@ class RunFeedTest {
         p.then(4_000) { nodeEnds("n2") }
         p.then { finished(62_000) }
         p.then { loading(Doing.Loading("Krea 2 Turbo"), p.clock) }.then(5_000) { this }
-        assertEquals("Done in 1m02s", p.text())
+        assertEquals("Done in 1\u00A0min\u00A02\u00A0s", p.text())
         assertEquals(
             listOf("Loading the model", "Loading Krea 2 Turbo", "Working", "Step\u00A00/8") +
-                (1..7).map { "Step $it/8" } + listOf("Decoding", "Working", "Done in 1m02s"),
+                (1..7).map { "Step\u00A0$it/8" } + listOf("Decoding", "Working", "Done in 1\u00A0min\u00A02\u00A0s"),
             p.lines,
         )
     }
@@ -102,7 +102,7 @@ class RunFeedTest {
                 p.then(4_000) { part(What.FACE, f, faces, 9_000, p.clock) }
                 if (f == 1) assertTrue("room for the faces: ${p.last}", p.last < 0.9f)
                 for (s in 1..8) p.then(1_000) { counted(s, 9, p.clock, asked = 8, decodeSlot = true, decoding = "decoding") }
-                assertTrue(p.text(), p.text().startsWith("Face $f of $faces · 8/8"))
+                assertTrue(p.text(), p.text().startsWith("Face\u00A0$f\u00A0of\u00A0$faces · 8/8"))
             }
             p.then { nodeEnds("n2") }.then { finished(60_000) }
             assertEquals("the whole bar is used, with $faces faces", true, p.last > 0.85f)
@@ -146,7 +146,7 @@ class RunFeedTest {
         val p = Play()
         p.then { start(p.clock, 1_000, listOf(krea)) }.then { nodeStarts("n2", "Generate", p.clock) }
         p.then(1_000) { counted(5, 22, p.clock) }.then(1_000) { counted(6, 22, p.clock) }
-        assertTrue(p.text(), Regex("Working · \\d+% · \\d+ s left").matches(p.text()))
+        assertTrue(p.text(), Regex("Working · \\d+% · \\d+\u00A0s\u00A0left").matches(p.text()))
         assertFalse(p.text(), "/22" in p.text())
     }
 
