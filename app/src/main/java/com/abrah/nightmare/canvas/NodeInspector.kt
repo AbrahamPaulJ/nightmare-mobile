@@ -914,6 +914,8 @@ fun NodeInspector(
                 val again = turned[0] && state.editing == nodeId
                 turned[0] = true
                 val i = upright?.rowOf(nodeId) ?: ordered.indexOfFirst { it.id == nodeId }
+                // ⚠ Turned while a person types: the page stays there when the keyboard goes.
+                if (i > 0 || i == 0 && again) before[0] = -1
                 if (i > 0 || (i == 0 && again && upright == null)) list.animateScrollToItem(i)
                 else if (i == 0 && again) {
                     // ⭐ Both columns are one row: to the row, then to the node in it.
@@ -948,6 +950,7 @@ fun NodeInspector(
                     index = ordered.lastOrNull { com.abrah.nightmare.isLastOutput(state.workflow.graph, it.id) }
                         ?.let { n -> upright?.rowOf(n.id) ?: ordered.indexOf(n) } ?: ordered.lastIndex,
                     running = runFrame != null,
+                    onJump = { before[0] = -1 },
                     modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
                 )
             }
@@ -3658,6 +3661,7 @@ private fun JumpToResult(
     list: androidx.compose.foundation.lazy.LazyListState,
     index: Int,
     running: Boolean,
+    onJump: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var offered by remember { mutableStateOf(false) }
@@ -3693,6 +3697,7 @@ private fun JumpToResult(
         HintFilledIconButton(
             onClick = {
                 offered = false
+                onJump()
                 scope.launch { list.animateScrollToItem(index) }
             },
             hint = stringResource(R.string.jump_to_result),

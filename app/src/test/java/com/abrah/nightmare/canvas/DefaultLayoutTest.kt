@@ -548,6 +548,40 @@ class DefaultLayoutTest {
         assertTrue(state.workflow.graph.byId["prompt"]!!.params["prompt"]!!.endsWith(" typed here"))
     }
 
+    /** ⚠ It belongs to its node and its flow: starter flows share their node ids, and it must neither open there nor write there. */
+    @Test
+    fun theExpandedPromptGoesWithItsNodeAndItsFlow() {
+        zoom = DefaultZoom.TWO50
+        show(ownNegative(), picture = true)
+        val whole = state
+        val expand = { rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(text(R.string.prompt_expand)))[0].performClick(); rule.waitForIdle(); assertEquals(1, dialogs()) }
+        expand()
+        rule.runOnIdle { state = CanvasState(Workflow(com.abrah.nightmare.Graph(listOf(com.abrah.nightmare.Node("other", "core.output"))), mapOf("other" to Pt(0f, 0f)))) }
+        rule.waitForIdle()
+        rule.runOnIdle { state = whole }
+        rule.waitForIdle()
+        assertEquals("its node was gone", 0, dialogs())
+        expand()
+        rule.runOnIdle { PromptFlow.opened++ }
+        rule.waitForIdle()
+        assertEquals("another flow", 0, dialogs())
+    }
+
+    /** ⭐ The app turned the page while a person typed (a Run that opens its output): it stays there when the keyboard goes. */
+    @Test @Config(qualifiers = "w384dp-h500dp-xhdpi")
+    fun aTurnWhileTypingIsNotUndone() {
+        zoom = DefaultZoom.TWO80
+        show(ownNegative(), picture = true)
+        box("cat on").performTouchInput { click(Offset(width * 0.9f, height / 2f)) }
+        keyboard(200)
+        rule.runOnIdle { state = state.copy(editing = state.workflow.graph.nodes.last { it.type == "core.output" }.id) }
+        rule.waitForIdle()
+        val seen = { rule.onAllNodes(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasText("cat on", substring = true)).fetchSemanticsNodes().any { it.boundsInRoot.height > 0f } }
+        assertEquals("the output has the screen", false, seen())
+        keyboard(0)
+        assertEquals("…and keeps it", false, seen())
+    }
+
     /** ⭐ Turned to a node in the columns, the page goes up to it; to the output, down. */
     @Test @Config(qualifiers = "w384dp-h500dp-xhdpi")
     fun aTurnGoesToTheNodeInItsColumn() {
