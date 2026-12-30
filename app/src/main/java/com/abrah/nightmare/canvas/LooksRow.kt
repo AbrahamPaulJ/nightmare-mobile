@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -32,6 +33,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -57,6 +59,8 @@ internal class LooksNav(
     val sizeRoom: Int = 0,
     /** ⭐ Counts the switches that changed the picture ([PostLooks.asked]): each brings the page to it. */
     val asked: Int = 0,
+    /** ⭐ "Upscale now" ([PostLooks.enlarge]); null while this picture cannot be enlarged. */
+    val onEnlarge: (() -> Unit)? = null,
 ) {
     /**
      * ⭐ An edge tap in the fullscreen viewer: the arrow of that side (-1 back, 1 forward; Abraham, 2026-12-28). ⚠ Nothing at the first and
@@ -75,6 +79,7 @@ internal fun looksNav(looks: PostLooks, nodeId: String, imageFor: (String) -> Im
         upscaling = looks.upscalingNode == nodeId, original = imageFor(l.original.imageId),
         sizeRoom = if (l.items.size < 2) 0 else l.items.maxOf { "${it.width}x${it.height}".length },
         asked = looks.asked[nodeId] ?: 0,
+        onEnlarge = if (looks.canEnlarge(nodeId)) {{ looks.enlarge(nodeId) }} else null,
     )
 }
 
@@ -134,7 +139,7 @@ internal fun LooksRow(nav: LooksNav) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null)
         }
         Text(
-            "${nav.at + 1} / ${nav.count}", style = metaValueStyle(), textAlign = TextAlign.Center,
+            lookCount(nav), style = metaValueStyle(), textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.widthIn(min = 56.dp),
         )
         HintIconButton(onClick = nav.onForward, hint = stringResource(R.string.cd_look_forward), enabled = nav.at < nav.count - 1) {
@@ -142,6 +147,14 @@ internal fun LooksRow(nav: LooksNav) {
         }
     }
 }
+
+/** ⭐ "1 / 3" in the fullscreen viewer (Abraham, 2026-12-30). No arrows: the edges step there ([LooksNav.step]). */
+@Composable
+internal fun LookCountPill(nav: LooksNav) = com.abrah.nightmare.ui.MetaPill(onPicture = true) {
+    Text(lookCount(nav), Modifier.padding(end = 8.dp).testTag("viewer-look"), style = metaValueStyle())
+}
+
+private fun lookCount(nav: LooksNav) = "${nav.at + 1} / ${nav.count}"
 
 /** ⚠ The longest edge the colours are tried on while a slider moves: a 4096 px picture takes seconds. */
 private const val PREVIEW_EDGE = 384

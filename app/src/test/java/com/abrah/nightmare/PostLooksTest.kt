@@ -49,8 +49,17 @@ class PostLooksTest {
         )
         override val types = NODE_TYPES
         override var busy = false
-        override fun model(upscaler: String) = "m_$upscaler"
-        override fun ready(params: Map<String, String>) = true
+        /** The model chosen for a button since; a model's own id is itself. */
+        val behind = HashMap<String, String>()
+        override fun model(upscaler: String) = behind[upscaler] ?: "m_$upscaler"
+        val made = mutableListOf<String>()
+        var here = true
+        val offers = mutableListOf<Map<String, String>>()
+        /** Models deleted since. */
+        val gone = mutableSetOf<String>()
+        override fun ready(params: Map<String, String>, original: Look) =
+            !PostSteps.on(params, up) || here && PostSteps.modelOf(PostSteps.upscaleKey(params, ::model).orEmpty()) !in gone
+        override fun offer(params: Map<String, String>) { offers += params }
         override fun ranWith(imageId: String, nodeId: String): Map<String, String>? = null
         val pixels = HashMap<String, Bitmap>()
         val failures = mutableListOf<Throwable>()
@@ -58,6 +67,8 @@ class PostLooksTest {
         var upscales = 0
         var gate: CompletableDeferred<Unit>? = null
         var fail: Throwable? = null
+        /** What the step after the enlargement ends in. */
+        var spoilt: Throwable? = null
 
         override fun show(nodeId: String, looks: Looks) {
             canvas = canvas.copy(previews = canvas.previews + (nodeId to (looks.current.imageId to looks.current.aspect)))
@@ -65,9 +76,13 @@ class PostLooksTest {
         override fun setSettings(nodeId: String, params: Map<String, String>) { canvas = canvas.setParams(nodeId, params) }
         var reading: CompletableDeferred<Unit>? = null
         override suspend fun image(id: String): Bitmap? { reading?.await(); return pixels[id] }
-        override suspend fun store(bitmap: Bitmap, looks: Looks) = "img${pixels.size}".also { pixels[it] = bitmap }
+        override suspend fun store(bitmap: Bitmap, looks: Looks): String {
+            spoilt?.let { throw it }
+            return "img${pixels.size}".also { pixels[it] = bitmap }
+        }
         override suspend fun upscale(src: Bitmap, original: Look, params: Map<String, String>): Bitmap {
             upscales++
+            made += PostSteps.upscaleKey(params, ::model).orEmpty()
             gate?.await()
             fail?.let { throw it }
             return Bitmap.createBitmap(src.width * 2, src.height * 2, Bitmap.Config.ARGB_8888)
@@ -95,6 +110,9 @@ class PostLooksTest {
         phone.canvas = phone.canvas.setParams("o$k", p.toMap())
         post.sync("o$k", was)
     }
+
+    /** The Upscale window's "Upscale now": what it saves, then the asking. */
+    private fun now(k: String, vararg p: Pair<String, String>) { set(k, *p, up to "true"); post.enlarge("o$k") }
 
     /** The colours are worked out off the main thread. */
     /**
@@ -234,6 +252,210 @@ class PostLooksTest {
         assertEquals("stepping makes nothing", 3, count("a"))
     }
 
+    private fun line(k: String) = listOf(MediaOutputNode.UPSCALER, MediaOutputNode.SCALE, MediaOutputNode.CREATIVITY).map { phone.param(k, it) }
+    private val four = arrayOf(MediaOutputNode.UPSCALER to "kan", MediaOutputNode.SCALE to "4x", MediaOutputNode.CREATIVITY to "8")
+    private val two = arrayOf(MediaOutputNode.SCALE to "2x", MediaOutputNode.CREATIVITY to "3")
+
+    /** What a Run with 4x and creativity 8 leaves: the sampler's picture, and that one enlarged on the Output. */
+    private fun ranEnlarged(tag: String = "") {
+        phone.canvas = phone.canvas.setParams("oa", mapOf(up to "true", *four))
+        phone.ran("a", "base$tag")
+        phone.pixels["big$tag"] = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        phone.canvas = phone.canvas.copy(previews = phone.canvas.previews + ("oa" to ("big$tag" to 1f)))
+        assertEquals(2, count("a"))
+    }
+
+    /** ⚠⚠ Abraham, 2026-12-30: made at 4x, 2x chosen and made, and the line under Upscale said "4x, Creativity 8" again. */
+    @Test
+    fun theScaleChosenLastStaysWhenTheOriginalIsShown() {
+        for (way in listOf("nothing", "switch", "arrows")) {
+            ranEnlarged(way)
+            now("a", *two); until("2x") { count("a") == 3 }
+            assertEquals("landed", listOf("kan", "2x", "3"), line("a"))
+            when (way) {
+                "switch" -> set("a", up to "false")
+                "arrows" -> {
+                    post.back("oa")
+                    assertEquals("a look says what made it", listOf("kan", "4x", "8"), line("a"))
+                    post.back("oa")
+                }
+            }
+            if (way != "nothing") { assertEquals("base$way", phone.shown("a")); assertEquals("false", phone.param("a", up)) }
+            assertEquals(way, listOf("kan", "2x", "3"), line("a"))
+            assertEquals("nothing made again", 3, count("a"))
+            // ⭐ On again it is the 2x that is there already.
+            val made = phone.upscales
+            if (way != "nothing") { set("a", up to "true"); assertEquals(2, post.of("oa")!!.at) }
+            assertEquals(made, phone.upscales)
+        }
+    }
+
+    @Test
+    fun theScaleChosenLastStaysWhenItsEnlargementIsStopped() {
+        ranEnlarged()
+        set("a", up to "false")
+        set("a", *two)
+        phone.gate = CompletableDeferred(); phone.fail = PostLooks.Cancelled()
+        set("a", up to "true")
+        phone.gate!!.complete(Unit)
+        until("stopped") { phone.param("a", up) == "false" }
+        assertEquals("base", phone.shown("a"))
+        assertEquals(listOf("kan", "2x", "3"), line("a"))
+        // From the 4x look: that look is shown again, and the choice stays on the node; nothing starts by itself with it.
+        set("a", up to "true", *four)
+        assertEquals("big", phone.shown("a"))
+        phone.gate = CompletableDeferred()
+        now("a", *two)
+        phone.gate!!.complete(Unit)
+        until("stopped again") { post.upscalingNode == null }
+        assertEquals("big", phone.shown("a")); assertEquals("true", phone.param("a", up))
+        assertEquals(listOf("kan", "2x", "3"), line("a"))
+        phone.fail = null; phone.gate = null
+        val asked = phone.upscales
+        post.syncAll()
+        set("a", auto to "true"); until("coloured") { count("a") == 3 }
+        assertEquals("unasked", asked, phone.upscales)
+        assertEquals(listOf("kan", "2x", "3"), line("a"))
+        post.back("oa"); post.back("oa")
+        assertEquals(listOf("kan", "2x", "3"), line("a"))
+    }
+
+    /** ⭐⭐ Done in the Upscale window saves for the next Run (Abraham, 2026-12-30): nothing that happens next enlarges with it unasked. */
+    @Test
+    fun aSavedScaleStartsNothingUntilItIsAskedFor() {
+        ranEnlarged()
+        set("a", *two)
+        fun saved() = assertEquals("the next Run's", listOf("kan", "2x", "3"), line("a"))
+        assertEquals(0, phone.upscales); assertEquals("big", phone.shown("a")); saved()
+        post.syncAll()
+        assertEquals("an upscaler installed", 0, phone.upscales)
+        // A colour is a colour on the enlargement the picture has.
+        set("a", auto to "true"); until("coloured") { count("a") == 3 }
+        assertEquals("the Run's own enlargement, not made again", emptyList<String>(), phone.made); saved()
+        set("a", auto to "false")
+        assertEquals("big", phone.shown("a")); saved()
+        // …and one that fails takes only itself back.
+        phone.spoilt = PostLooks.Failed("no")
+        set("a", MediaOutputNode.ADJUST to "true", MediaOutputNode.WARMTH to "0.3")
+        until("failed") { phone.param("a", MediaOutputNode.ADJUST) == "false" }
+        saved(); phone.spoilt = null; phone.made.clear()
+        assertTrue(post.canEnlarge("oa"))
+        now("a"); until("asked for") { count("a") == 4 }
+        assertEquals(listOf("m_kan_2"), phone.made)
+        now("a"); post.syncAll(); set("a", MediaOutputNode.CREATIVITY to "5")
+        assertEquals("once", 1, phone.made.size)
+        assertEquals(4, count("a"))
+    }
+
+    /** ⚠ The window picks the model behind a button too: the picture keeps the one that enlarged it, also under a new colour. */
+    @Test
+    fun anotherModelBehindTheButtonIsForTheNextRun() {
+        ranEnlarged()
+        assertEquals("m_kan_4", post.of("oa")!!.current.signature)
+        set("a", MediaOutputNode.SCALE to "4x", MediaOutputNode.CREATIVITY to "7")
+        phone.behind["kan"] = "m_new"
+        post.syncAll()
+        assertEquals(0, phone.upscales)
+        set("a", auto to "true"); until("coloured") { count("a") == 3 }
+        assertEquals(emptyList<String>(), phone.made)
+        assertEquals("m_kan_4|auto", post.of("oa")!!.current.signature)
+        assertEquals("the button stays on the node", "kan", phone.param("a", MediaOutputNode.UPSCALER))
+        assertEquals("Info names the one that made it", "m_kan",
+            post.stamped(phone.canvas.workflow.graph, phone.shown("a")!!).byId.getValue("oa").params[MediaOutputNode.UPSCALER_MODEL])
+        assertNull(phone.canvas.workflow.graph.byId.getValue("oa").params[MediaOutputNode.UPSCALER_MODEL])
+        now("a"); until("by the new one") { count("a") == 4 }
+        assertEquals(listOf("m_new_4"), phone.made)
+    }
+
+    /** ⭐ Its upscaler deleted since: a colour goes onto the enlargement there; without its pixels the model behind the button now makes one, and with none the download is offered. */
+    @Test
+    fun aColourOnAnEnlargementWhoseUpscalerIsGone() {
+        ranEnlarged()
+        set("a", MediaOutputNode.WARMTH to "0.1")
+        phone.gone += "m_kan"
+        set("a", auto to "true"); until("coloured") { count("a") == 3 }
+        assertEquals(emptyList<String>(), phone.made)
+        // A Run that enlarged AND coloured: its enlargement alone was never kept.
+        fun ranBoth(tag: String) {
+            phone.gone.clear(); phone.behind.clear()
+            phone.canvas = phone.canvas.setParams("oa", mapOf(up to "true", auto to "true", *four))
+            phone.ran("a", "base$tag")
+            phone.pixels["both$tag"] = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+            phone.canvas = phone.canvas.copy(previews = phone.canvas.previews + ("oa" to ("both$tag" to 1f)))
+            set("a", MediaOutputNode.WARMTH to "0.2")
+            phone.gone += "m_kan"
+        }
+        ranBoth("1")
+        phone.behind["kan"] = "m_new"
+        post.syncAll()
+        assertEquals("nothing asked for", emptyList<String>(), phone.made)
+        set("a", auto to "false"); until("by the one there now") { count("a") == 3 }
+        assertEquals(listOf("m_new_4"), phone.made)
+        ranBoth("2")
+        set("a", auto to "false")
+        assertEquals(1, phone.offers.size); assertEquals("both2", phone.shown("a"))
+        phone.gone.clear()
+        post.syncAll(); until("when it has landed") { count("a") == 3 }
+        assertEquals(listOf("m_new_4", "m_kan_4"), phone.made)
+    }
+
+    /** ⭐ A Run stopped in its enlargement leaves the switch on over a plain picture: Done there starts nothing either. */
+    @Test
+    fun aSavedScaleOverAPlainPictureStartsNothing() {
+        phone.ran("a", "base")
+        phone.canvas = phone.canvas.setParams("oa", mapOf(up to "true", *four))
+        set("a", *two)
+        set("a", auto to "true"); until("coloured") { count("a") == 2 }
+        assertEquals(0, phone.upscales)
+        now("a"); until("asked for") { count("a") == 3 }
+        assertEquals(listOf("m_kan_2"), phone.made)
+    }
+
+    /** ⭐ Asked for while its upscaler is not here: the download is offered, and the picture is enlarged when it has landed. */
+    @Test
+    fun askedForWithoutItsUpscalerItWaitsForTheDownload() {
+        ranEnlarged()
+        phone.here = false
+        now("a", *two)
+        assertEquals(1, phone.offers.size); assertEquals(0, phone.upscales)
+        post.syncAll()
+        assertEquals("not here yet", 0, phone.upscales)
+        assertEquals("offered once", 1, phone.offers.size)
+        phone.here = true
+        post.syncAll(); until("enlarged") { count("a") == 3 }
+        post.syncAll()
+        assertEquals(listOf("m_kan_2"), phone.made)
+    }
+
+    /** ⚠ No button where it could do nothing: no picture, a Run going, an original that is an enlarged one itself. */
+    @Test
+    fun upscaleNowIsOnlyThereForAPictureItCanEnlarge() {
+        assertFalse(post.canEnlarge("oa"))
+        phone.ran("a", "base")
+        assertTrue(post.canEnlarge("oa"))
+        phone.busy = true
+        assertFalse(post.canEnlarge("oa"))
+        phone.busy = false
+        phone.canvas = phone.canvas.setParams("oa", mapOf(up to "true")).let { it.copy(rendered = emptyMap(), previews = mapOf("oa" to ("old" to 1f))) }
+        assertFalse(post.canEnlarge("oa"))
+    }
+
+    /** ⭐ The colours the same: Adjust off, and its sliders stay where the person put them. */
+    @Test
+    fun theSlidersStayWhenAdjustIsOffAndAnotherPictureTakesNothingOver() {
+        phone.ran("a", "base")
+        set("a", MediaOutputNode.ADJUST to "true", MediaOutputNode.WARMTH to "0.3"); until("two") { count("a") == 2 }
+        set("a", MediaOutputNode.ADJUST to "false")
+        assertEquals("base", phone.shown("a"))
+        assertEquals("0.3", phone.param("a", MediaOutputNode.WARMTH))
+        // ⚠ Chosen on the picture before: a new one begins with what its node says.
+        phone.ran("a", "next")
+        phone.canvas = phone.canvas.setParams("oa", mapOf(auto to "true", MediaOutputNode.WARMTH to "0.1"))
+        post.sync("oa"); until("next") { count("a") == 2 }
+        post.back("oa")
+        assertEquals("0.1", phone.param("a", MediaOutputNode.WARMTH))
+    }
+
     /** ⚠ An older look read from disk after the bin, or after a Run's new picture, came back onto the node and into Results. */
     @Test
     fun aLookReadBackAfterTheBinDoesNotComeBack() {
@@ -346,7 +568,9 @@ class PostLooksTest {
             assertEquals("upscaler_realistic", by())
             post.syncAll()
             assertEquals(1, phone.upscales)
-            set("a", MediaOutputNode.SCALE to "2x"); until("another scale") { count("a") == 3 }
+            set("a", MediaOutputNode.SCALE to "2x")
+            assertEquals("a scale alone is only saved", 1, phone.upscales)
+            post.enlarge("oa"); until("another scale") { count("a") == 3 }
             assertEquals("upscaler_anime", by())
         } finally {
             BackendProcess.modelsDir(ctx).deleteRecursively()

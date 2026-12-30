@@ -1,6 +1,8 @@
 package com.abrah.nightmare
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -9,6 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import com.abrah.nightmare.canvas.CompareWith
 import com.abrah.nightmare.canvas.CropRect
 import com.abrah.nightmare.canvas.FullscreenImage
@@ -99,4 +102,54 @@ class ViewerCornerTest {
     @Test fun results320() = results("viewer-corner-results-320", seed)
     @Test fun results320Long() = results("viewer-corner-results-320-long", longest)
     @Test @Config(qualifiers = "w360dp-h780dp-xhdpi") fun results360() = results("viewer-corner-results-360", seed)
+
+    /** ⭐ "1 / 3": above the information, clear of the picture and the eye, gone with the other controls and with a single look. */
+    private fun lookCount(name: String, w: Int, h: Int) {
+        val pic = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(GREEN) }.asImageBitmap()
+        var count by androidx.compose.runtime.mutableIntStateOf(3)
+        lateinit var view: android.view.View
+        rule.setContent {
+            view = androidx.compose.ui.platform.LocalView.current
+            NightmareTheme(darkTheme = true) {
+                FullscreenImage(
+                    pic, onDismiss = {}, onSave = {}, seed = seed, seedLock = SeedLock("s", false, seed), hasSampler = true,
+                    looks = com.abrah.nightmare.canvas.LooksNav(0, count),
+                )
+            }
+        }
+        rule.waitForIdle()
+        val look = rule.onNodeWithTag("viewer-look", useUnmergedTree = true)
+        val at = look.fetchSemanticsNode().boundsInRoot
+        assertEquals("the number alone", 1, rule.onAllNodes(androidx.compose.ui.test.hasText("1 / 3"), useUnmergedTree = true).fetchSemanticsNodes().size)
+        val size = rule.onAllNodes(androidx.compose.ui.test.hasText("${w}x$h"), useUnmergedTree = true).fetchSemanticsNodes().single().boundsInRoot
+        assertTrue("$at above the size $size", at.bottom <= size.top)
+        val eye = rule.onNodeWithContentDescription(text(R.string.viewer_hide_buttons)).fetchSemanticsNode().boundsInRoot
+        assertTrue("$at on the eye $eye", !at.overlaps(eye))
+        val drawn = android.graphics.Bitmap.createBitmap(view.rootView.width, view.rootView.height, android.graphics.Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { view.rootView.draw(android.graphics.Canvas(drawn)) }
+        val px = IntArray(drawn.width * drawn.height).also { drawn.getPixels(it, 0, drawn.width, 0, 0, drawn.width, drawn.height) }
+        val green = px.indices.filter { px[it] == GREEN }
+        assertTrue("no picture drawn", green.isNotEmpty())
+        val picture = androidx.compose.ui.geometry.Rect(
+            green.minOf { it % drawn.width }.toFloat(), green.minOf { it / drawn.width }.toFloat(),
+            green.maxOf { it % drawn.width } + 1f, green.maxOf { it / drawn.width } + 1f,
+        )
+        assertTrue("$at on the picture $picture", !at.overlaps(picture))
+        rule.onRoot().captureRoboImage(goldenPath(this, name))
+        count = 1
+        rule.waitForIdle()
+        look.assertDoesNotExist()
+        count = 3
+        rule.waitForIdle()
+        look.assertExists()
+        rule.onNodeWithContentDescription(text(R.string.viewer_hide_buttons)).performClick()
+        rule.waitForIdle()
+        look.assertDoesNotExist()
+    }
+
+    @Test @Config(fontScale = 2f) fun lookCount320LargeFont() = lookCount("viewer-look-320-font2", 64, 64)
+    @Test @Config(qualifiers = "w360dp-h780dp-xhdpi") fun lookCountTallPicture() = lookCount("viewer-look-360-tall", 64, 256)
+    @Test @Config(qualifiers = "w780dp-h360dp-land-xhdpi") fun lookCountSideways() = lookCount("viewer-look-sideways", 64, 64)
+
+    private companion object { val GREEN = android.graphics.Color.rgb(40, 160, 90) }
 }

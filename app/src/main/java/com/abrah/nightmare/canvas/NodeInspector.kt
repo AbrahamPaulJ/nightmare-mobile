@@ -88,6 +88,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
@@ -418,7 +419,7 @@ fun NodeInspector(
     vertical: Boolean = false,
     /** ⭐ How much a page of the Default view fits ([com.abrah.nightmare.ui.DefaultZoom]). */
     zoom: com.abrah.nightmare.ui.DefaultZoom = com.abrah.nightmare.ui.DefaultZoom.NORMAL,
-    cropAnswered: CropAnswered = remember { CropAnswered() },
+    cropHonoured: androidx.compose.runtime.MutableIntState = remember { androidx.compose.runtime.mutableIntStateOf(0) },
 ) {
     // ⭐⭐ The Default view sideways: the result beside the rest, always in view ([nodeColumns]).
     val columns = if (inline != null && com.abrah.nightmare.ui.shortWindow()) {
@@ -451,19 +452,15 @@ fun NodeInspector(
     // ([com.abrah.nightmare.ui.PullDownSheet]) — or the Nodes view's page.
     // ⭐ One side padding for the pills and the fields: the card's, or the sheet's.
     val gutter = if (inline != null) com.abrah.nightmare.ui.PANEL_PAD else 20.dp
-        // ⭐ In the overview a node is a card, and this is the one opened from it ([NodeCard]).
-        var card by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-        val cropAsked = cropAnswered.open(state.cropRequest, zoom)
-        androidx.compose.runtime.DisposableEffect(cropAnswered) { onDispose { cropAnswered.all() } }
-        // ⚠ Node ids repeat from flow to flow: a card whose node is gone would open the next flow's by itself.
-        LaunchedEffect(card, state.workflow.graph) { if (card != null && state.workflow.graph.byId[card] == null) card = null }
-        if (zoom.cards) LaunchedEffect(cropAsked) { cropAsked?.let { card = it.first } }
+        // ⚠ Derived: the keyboard's way up is thirty heights, and only the first of them changes the page.
+        val keys = WindowInsets.ime
+        val phone = androidx.compose.ui.platform.LocalDensity.current
+        val typing by remember(keys, phone) { androidx.compose.runtime.derivedStateOf { keys.getBottom(phone) > 0 } }
+        val at = if (typing) zoom.typed() else zoom
         // ⭐ One node's page — the pager's and the top-to-bottom list's, so the two cannot differ.
         val pageOf: @Composable (com.abrah.nightmare.Node, Boolean) -> Unit = { node, scrolls ->
         // ⭐ Half a phone keeps less air at its sides.
         val side = if (com.abrah.nightmare.ui.LocalHalfWidth.current) 8.dp else gutter
-        val opened = com.abrah.nightmare.ui.LocalNodeOpened.current
-        val at = if (opened) com.abrah.nightmare.ui.DefaultZoom.NORMAL else zoom
         @Suppress("NAME_SHADOWING") val nodeId = node.id
         @Suppress("NAME_SHADOWING") val type = types[node.type]
         // ⭐⭐ Upscale is the one before/after exception to "a renderer's own
@@ -501,6 +498,7 @@ fun NodeInspector(
         val controlUri = node.inputs[com.abrah.nightmare.SdSampler.CONTROL]?.node?.let { state.workflow.graph.byId[it] }?.params?.get("uri").orEmpty()
         androidx.compose.runtime.CompositionLocalProvider(
             LocalControlUri provides controlUri,
+            LocalCropHonoured provides cropHonoured,
             LocalPerson provides com.abrah.nightmare.OwnBody.shown(androidx.compose.ui.platform.LocalContext.current, state.workflow.graph, node),
         ) {
         com.abrah.nightmare.ui.Zoomed(at) {
@@ -508,12 +506,7 @@ fun NodeInspector(
             nodeId, node, type, onSetParam, onSetParams, onEditMask, onDelete,
             runFrame = runFrame,
             runFrameAspect = runFrameAspect,
-            onRename = { from, to ->
-                // ⚠ Its card goes with the new name, or the sheet it is typed in closes.
-                val name = to.trim()
-                if (card == from && state.renameNode(from, to).workflow.graph.byId[name] != null) card = name
-                onRename(from, to)
-            },
+            onRename = onRename,
             takenNames = state.workflow.graph.byId.keys,
             onTapMask = onTapMask,
             scrolls = scrolls,
@@ -526,8 +519,8 @@ fun NodeInspector(
             // ⚠ Read HERE, not in the body: the body
             // must stay a function of its arguments so the goldens can render
             // it, and this list is a cached disk scan.
-            focusField = state.focusField.takeIf { !at.cards },
-            cropRequest = cropAsked.takeIf { !at.cards },
+            focusField = state.focusField,
+            cropRequest = state.cropRequest,
             cropRequestTab = state.cropRequestTab,
             // ⚠⚠ THIS node's model, never the top bar's — they differ as soon as
             // a sampler's checkpoint is picked on the node. `remember`ed on the
@@ -853,14 +846,6 @@ fun NodeInspector(
             }
         }
         }
-    // ⭐ The card's node at Normal size, in the sheet a tap on a node of Advanced opens; closed, the overview stands as it was.
-    if (inline != null && zoom.cards) state.workflow.graph.byId[card]?.let { n ->
-        com.abrah.nightmare.ui.PullDownSheet(onDismiss = { cropAnswered.all(); card = null }) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                androidx.compose.runtime.CompositionLocalProvider(com.abrah.nightmare.ui.LocalNodeOpened provides true) { pageOf(n, true) }
-            }
-        }
-    }
     // ⚠ While typing the left column takes the whole width. ⚠ Only that: the list built again elsewhere would lose the text box's focus,
     // and the keyboard would close at once.
     InspectorFrame(inline, onDismiss, beside = columns?.takeIf { !typingSideways }?.let { { ResultColumn(it.results, pageOf) } }) {
@@ -895,19 +880,23 @@ fun NodeInspector(
             val list = androidx.compose.foundation.lazy.rememberLazyListState()
             // ⭐ The last zoom steps ([com.abrah.nightmare.ui.DefaultZoom.columns]): one row of two columns, the rest under it.
             val upright = remember(zoom.columns, state.workflow, types) { if (zoom.columns) uprightColumns(state.workflow, types) else null }
-            val names = LocalContext.current
-            val cell: @Composable (com.abrah.nightmare.Node) -> Unit = { n ->
-                if (zoom.cards) NodeCard(localizedNodeName(n, types, names).primary, onOpen = { cropAnswered.all(); onInspectNode(n.id); card = n.id }) { pageOf(n, false) }
-                else pageOf(n, false)
+            // ⭐ The box typed in stays under the finger while the columns go under each other and the page to a size that can be read.
+            val inUse = remember { InUse() }
+            val stoodAt = remember(typing) { inUse.top() }
+            val before = remember { intArrayOf(-1, 0) }
+            LaunchedEffect(typing) {
+                if (upright == null) return@LaunchedEffect
+                if (typing) { before[0] = list.firstVisibleItemIndex; before[1] = list.firstVisibleItemScrollOffset }
+                androidx.compose.runtime.withFrameNanos {}
+                val now = inUse.top()
+                if (stoodAt != null && now != null) list.scrollBy(now - stoodAt)
+                // ⚠ The keyboard went with the box's focus: the page goes back to where the typing began.
+                else if (!typing && before[0] >= 0) list.scrollToItem(before[0], before[1])
             }
-            // ⚠ Derived: the keyboard's way up is thirty heights, and only the first of them changes the page.
-            val keys = WindowInsets.ime
-            val phone = androidx.compose.ui.platform.LocalDensity.current
-            val typing by remember(keys, phone) { androidx.compose.runtime.derivedStateOf { keys.getBottom(phone) > 0 } }
             val spots = remember { mutableMapOf<String, androidx.compose.foundation.relocation.BringIntoViewRequester>() }
             val inColumn: @Composable (com.abrah.nightmare.Node) -> Unit = { n ->
                 androidx.compose.runtime.key(n.id) {
-                    Box(Modifier.bringIntoViewRequester(spots.getOrPut(n.id) { androidx.compose.foundation.relocation.BringIntoViewRequester() })) { cell(n) }
+                    Box(Modifier.bringIntoViewRequester(spots.getOrPut(n.id) { androidx.compose.foundation.relocation.BringIntoViewRequester() })) { pageOf(n, false) }
                 }
             }
             // ⚠ The page just opened stays where it was left; only a turn after it goes up to the first row.
@@ -916,8 +905,6 @@ fun NodeInspector(
                 // ⚠ …and only a turn that was asked for: with its node removed the page falls back to the first one and stays where it is.
                 val again = turned[0] && state.editing == nodeId
                 turned[0] = true
-                // ⚠ A card opened by a tap is in view, and the overview is found as it was left.
-                if (zoom.cards && nodeId == card) return@LaunchedEffect
                 val i = upright?.rowOf(nodeId) ?: ordered.indexOfFirst { it.id == nodeId }
                 if (i > 0 || (i == 0 && again && upright == null)) list.animateScrollToItem(i)
                 else if (i == 0 && again) {
@@ -927,16 +914,16 @@ fun NodeInspector(
                 }
             }
             Box(Modifier.weight(1f)) {
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().fadingEdges(list), state = list) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().then(inUse).fadingEdges(list), state = list) {
                     if (upright != null) item(key = "columns") {
                         androidx.compose.runtime.CompositionLocalProvider(com.abrah.nightmare.ui.LocalHalfWidth provides true) {
-                            TwoColumns(typing && !zoom.cards, divided = !zoom.cards, { upright.first.forEach { inColumn(it) } }, { upright.second.forEach { inColumn(it) } })
+                            TwoColumns(typing, { upright.first.forEach { inColumn(it) } }, { upright.second.forEach { inColumn(it) } })
                         }
                     }
                     (upright?.under ?: ordered).forEachIndexed { i, n ->
                         item(key = n.id) {
-                            if (!zoom.cards && (i > 0 || upright != null)) androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = gutter, vertical = if (zoom.columns) 4.dp * zoom.scale else 4.dp))
-                            cell(n)
+                            if (i > 0 || upright != null) androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = gutter, vertical = if (zoom.columns) 4.dp * zoom.scale else 4.dp))
+                            pageOf(n, false)
                         }
                     }
                 }
@@ -1419,8 +1406,10 @@ internal fun NodeInspectorBody(
         // ⭐ Sideways in the Default view a line with the name alone is not drawn: the lit pill over the page says it (a list of every node has none, so there it stays), and on a small
         // phone it left the prompt one line. A sampler's and a picture's hold their icons, so they stay.
         // ⭐ …and a prompt's holds its Prefix, which had a line of its own there too.
+        // ⚠ The result beside the rest has no pill of its own, so its name stays (the user, 2026-12-30).
+        val beside = LocalPictureCap.current != null
         val prefixFold = rememberPrefixFold(node, prefixModel)
-        val nameOnly = scrolls && prefixFold?.onPills != false && !nodeActions && com.abrah.nightmare.ui.shortWindow() && renaming == null && node.type != "core.image" &&
+        val nameOnly = !beside && scrolls && prefixFold?.onPills != false && !nodeActions && com.abrah.nightmare.ui.shortWindow() && renaming == null && node.type != "core.image" &&
             node.type !in com.abrah.nightmare.IMAGE_SAMPLER_TYPES && node.type !in com.abrah.nightmare.VIDEO_MODEL_TYPES
         // ⚠ A FlowRow so the Default view's Swap flow sits beside the name when it fits (below).
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -1451,7 +1440,7 @@ internal fun NodeInspectorBody(
                     // ⭐ A sampler's job in the person's language, not its generated id ("generate"); a typed name wins.
                     localizedNodeName(node, com.abrah.nightmare.NODE_TYPES, LocalContext.current).primary,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 20.sp,
+                    fontSize = if (beside) RESULT_TITLE else 20.sp,
                     modifier = Modifier.align(Alignment.CenterVertically).renameOnDoubleTap(
                         nodeId, stringResource(R.string.rename_node_action),
                     ) { renaming = TextFieldValue(nodeId, TextRange(0, nodeId.length)) },
@@ -2964,6 +2953,7 @@ internal fun NodeInspectorBody(
                     onSettings = { onSetParams(nodeId, it) },
                     upscaleButtons = upscaleButtons,
                     original = looks?.original,
+                    onEnlarge = looks?.onEnlarge.takeIf { w.name == com.abrah.nightmare.MediaOutputNode.UPSCALE && why == null },
                 )
                 continue
             }

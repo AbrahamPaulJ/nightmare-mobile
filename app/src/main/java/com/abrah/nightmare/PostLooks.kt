@@ -32,6 +32,41 @@ object PostSteps {
     /** ⭐ The same settings with every step switched off: the original's. */
     fun off(p: Map<String, String>): Map<String, String> = p + SWITCHES.associateWith { "false" }
 
+    /** ⭐ The upscale half of a [signature] made before; null when it has none. */
+    fun upscaleOf(signature: String, p: Map<String, String>): String? = signature.substringBefore('|').takeIf { on(p, MediaOutputNode.UPSCALE) && it.isNotEmpty() }
+
+    /** ⭐ The model an [upscaleKey] names. */
+    fun modelOf(key: String): String = key.replace(Regex("_\\d+(_c\\d+)?$"), "")
+
+    /**
+     * ⭐ [want] with the enlargement [made] has, or has not: its switch and settings, and the model that made it ([key], an
+     * [upscaleKey]) when another one stands behind that button by now. ⚠ As [MediaOutputNode.UPSCALER_MODEL], never as the
+     * button: the built-in shares its button's id, so naming it there would name today's model.
+     */
+    fun keepingUpscale(want: Map<String, String>, made: Map<String, String>, key: String?, model: (String) -> String): Map<String, String> {
+        val step = SET_BY.getValue(MediaOutputNode.UPSCALE) + MediaOutputNode.UPSCALE
+        val kept = want.filterKeys { it !in step } + made.filterKeys { it in step }
+        return if (key == null || upscaleKey(kept, model) == key) kept
+        else kept + (MediaOutputNode.UPSCALER_MODEL to modelOf(key))
+    }
+
+    /** ⭐ What to put back after a change that was stopped or failed: never the enlargement chosen, which waits on the node. */
+    fun undo(look: Map<String, String>, chose: Map<String, String>?, tried: Map<String, String>): Map<String, String> =
+        beside(look, chose).filter { (k, v) -> k !in SET_BY.getValue(MediaOutputNode.UPSCALE) && tried[k] != v }
+
+    /** What each step with settings of its own is set to. */
+    private val SET_BY = mapOf(MediaOutputNode.UPSCALE to listOf(MediaOutputNode.UPSCALER, MediaOutputNode.SCALE, MediaOutputNode.CREATIVITY), MediaOutputNode.ADJUST to SLIDERS)
+
+    /**
+     * ⭐ What the node says beside a look: a step that is ON shows the settings that made it, a step that is OFF what the person
+     * [chose] last. ⚠ An original carries the settings of the Run before it: 2x chosen, and the line said 4x again (Abraham,
+     * 2026-12-30). Null: nothing was chosen on this picture, and the node keeps what it has.
+     */
+    fun beside(look: Map<String, String>, chose: Map<String, String>?): Map<String, String> {
+        val free = SET_BY.filterKeys { !on(look, it) }.values.flatten().toSet()
+        return look.filterKeys { it !in free && it in KEYS } + chose.orEmpty().filterKeys { it in free }
+    }
+
     /**
      * ⭐ [want] without the steps [base] already holds: a picture kept with its post-processing baked in, whose untouched
      * original is gone, is never enlarged or corrected twice.
@@ -51,7 +86,7 @@ object PostSteps {
     /** ⭐ The upscale half of [signature], or null when there is none. [model]: the button's id to the model behind it. */
     fun upscaleKey(p: Map<String, String>, model: (String) -> String): String? =
         if (!on(p, MediaOutputNode.UPSCALE)) null
-        else model(p[MediaOutputNode.UPSCALER].orEmpty()).let { it + "_" + UpscaleNode.scaleOf(p[MediaOutputNode.SCALE]) + creativityKey(it, p) }
+        else (p[MediaOutputNode.UPSCALER_MODEL] ?: model(p[MediaOutputNode.UPSCALER].orEmpty())).let { it + "_" + UpscaleNode.scaleOf(p[MediaOutputNode.SCALE]) + creativityKey(it, p) }
 
     /** ⭐ GitHub #235: only where the model reads it, and not at its own 4, so a picture kept before it is still the same one. */
     fun creativityKey(modelId: String, p: Map<String, String>): String =
@@ -180,7 +215,9 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         /** The model behind an upscaler button. */
         fun model(upscaler: String): String
         /** False while the upscaler is not on the phone: the download is offered elsewhere, nothing is tried. */
-        fun ready(params: Map<String, String>): Boolean
+        fun ready(params: Map<String, String>, original: Look): Boolean
+        /** ⭐ Asked for by name with its upscaler not here ([ready]): the download is offered. */
+        fun offer(params: Map<String, String>) {}
         /** The settings the run that made [imageId] had on [nodeId]; null when unknown. */
         fun ranWith(imageId: String, nodeId: String): Map<String, String>?
         /** The picture of [looks]' current look on the node. ⚠ Not its settings ([setSettings]): newer ones may be waiting. */
@@ -212,6 +249,14 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
     }
 
     private val work = HashMap<String, Work>()
+
+    /** ⭐ The settings as the person's own last change left them, per Output, with the picture they were chosen on. ⚠ Never what [step] put there. */
+    private val chosen = HashMap<String, Pair<String, Map<String, String>>>()
+
+    /** ⭐ The Output whose [enlarge] waits for its upscaler's download, and the picture it was asked for. */
+    private var waiting: Pair<String, String>? = null
+
+    private fun chose(nodeId: String, l: Looks) = chosen[nodeId]?.takeIf { it.first == l.original.imageId }?.second
 
     /** ⭐ Compose state: the page draws its buttons from it. Read through [of], which knows when a list is stale. */
     var looks by mutableStateOf<Map<String, Looks>>(emptyMap())
@@ -264,6 +309,7 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
     fun renamed(from: String, to: String) {
         looks[from]?.let { looks = looks - from + Pair(to, it) }
         asked[from]?.let { asked = asked - from + Pair(to, it) }
+        chosen.remove(from)?.let { chosen[to] = it }
     }
 
     /** ⭐ The picture on the node was changed by something else (a Run, a bin): the list stands where the picture is. */
@@ -281,38 +327,69 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         val i = l.at + by
         if (i !in l.items.indices) return
         work[nodeId]?.let { replace(nodeId, it) }
-        go(nodeId, l.copy(at = i))
+        val to = l.copy(at = i)
+        host.setSettings(nodeId, PostSteps.beside(to.current.params, chose(nodeId, to)))
+        go(nodeId, to)
     }
 
     /** ⭐ Every Output whose settings no longer match its picture (a model chosen in Settings, an upscaler that landed). */
     fun syncAll() = host.canvas.workflow.graph.nodes.filter { it.type == MediaOutputNode.name }
         // ⚠ A stopped enlargement does not start again by itself because an upscaler was installed.
-        .filter { n -> of(n.id)?.original?.let { host.stopped(it.imageId) } != true }.forEach { sync(it.id) }
+        .forEach { n ->
+            val base = of(n.id)?.original?.imageId
+            val asked = base != null && waiting == (n.id to base)
+            if (asked || base == null || !host.stopped(base)) apply(n.id, null, asked)
+        }
 
     /**
-     * ⭐ What [node]'s settings ask of the picture that is there. ⚠⚠ An Output that names no upscaler goes by the app's
-     * default ([UpscalerChoice.nodeDefault]), and that moves when an upscaler is installed or deleted: the new one is for the
-     * next Run. The picture there keeps the one that enlarged it, or an install alone would enlarge it again and rewrite its
-     * item in Results. ⚠ Named on the node, or at another scale, it is what was asked for.
+     * ⭐⭐ What [node]'s settings ask of the picture that is there. An enlargement only when it is ASKED for (Abraham,
+     * 2026-12-30: Done in the Upscale window saves, for the next Run): by [now], by the switch going on, or by a switch that is
+     * on over a picture still waiting for it (its upscaler has landed, its Run has). ⚠ Everything else, a colour, an upscaler
+     * installed or chosen in Settings, a change made during a Run, keeps the enlargement the picture has.
      */
-    private fun wanted(node: Node, l: Looks): Map<String, String> {
+    private fun wanted(node: Node, l: Looks, was: Map<String, String>?, now: Boolean): Map<String, String> {
         val p = PostSteps.read(node)
-        if (node.params[MediaOutputNode.UPSCALER] != null) return p
-        val made = work[node.id]?.want ?: l.current.params
-        val by = made[MediaOutputNode.UPSCALER] ?: return p
-        val same = PostSteps.on(p, MediaOutputNode.UPSCALE) && PostSteps.on(made, MediaOutputNode.UPSCALE) &&
-            UpscaleNode.scaleOf(p[MediaOutputNode.SCALE]) == UpscaleNode.scaleOf(made[MediaOutputNode.SCALE])
-        return if (same) p + (MediaOutputNode.UPSCALER to by) else p
+        val up = MediaOutputNode.UPSCALE
+        if (now || !PostSteps.on(p, up)) return p
+        val running = work[node.id]
+        val made = running?.want ?: l.current.params
+        if (if (was == null) !PostSteps.on(made, up) else !PostSteps.on(was, up)) return p
+        return PostSteps.keepingUpscale(p, made, if (running != null) running.upscale else PostSteps.upscaleOf(l.current.signature, made), host::model)
     }
 
     /**
      * ⭐⭐ Make [nodeId]'s picture what its settings say. Called after every change to them; does nothing when they already
-     * agree, so it is safe to call twice.
+     * agree, so it is safe to call twice. ⚠ Another scale alone is no reason to enlarge again ([wanted], [enlarge]).
      */
     fun sync(nodeId: String, was: Map<String, String>? = null) {
+        if (was != null) choose(nodeId, was)
+        apply(nodeId, was, now = false)
+    }
+
+    /** ⭐ Whether the picture on [nodeId] can be enlarged now: not while a Run or an upscale goes, nor when its own original is an enlarged one. */
+    fun canEnlarge(nodeId: String): Boolean {
+        val l = of(nodeId) ?: return false
+        return !host.busy && upscalingNode == null && PostSteps.upscaleOf(l.original.signature, l.original.params) == null
+    }
+
+    /** ⭐ "Upscale now": the picture there, by what its node says. Does nothing when it is that already. */
+    fun enlarge(nodeId: String) {
+        choose(nodeId, null)
+        apply(nodeId, null, now = true)
+    }
+
+    private fun choose(nodeId: String, was: Map<String, String>?) {
+        if (waiting?.first == nodeId) waiting = null
+        val l = of(nodeId, was) ?: return
+        chosen[nodeId] = l.original.imageId to PostSteps.read(output(nodeId) ?: return)
+        // ⚠ Kept from here on: the node may now say something else than what made its picture, and [of] would take it at its word.
+        if (was != null && looks[nodeId] != l) looks = looks + (nodeId to l)
+    }
+
+    private fun apply(nodeId: String, was: Map<String, String>?, now: Boolean) {
         val node = output(nodeId) ?: return
         val l = of(nodeId, was) ?: return
-        val want = wanted(node, l)
+        var want = wanted(node, l, was, now)
         val target = sig(want)
         val running = work[nodeId]
         if (running != null) {
@@ -326,7 +403,17 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         if (had >= 0) { ask(nodeId); go(nodeId, l.copy(at = had)); return }
         // ⚠ A Run is going: its picture is about to replace this one ([HarnessViewModel] syncs once it has landed).
         if (host.busy && running == null) return
-        if (!host.ready(want)) return
+        fun can(p: Map<String, String>) = PostSteps.pending(l.original, p, host::model).let { host.ready(it, l.original) || enlarged(l, PostSteps.upscaleKey(it, host::model)) != null }
+        // ⭐ The model that made this enlargement is gone, and so are its pixels: the one behind its button takes over.
+        if (!now && !can(want)) (want - MediaOutputNode.UPSCALER_MODEL).takeIf { it != want && can(it) }?.let { want = it }
+        if (!can(want)) {
+            // ⚠ Once: [syncAll] comes by here too while it waits.
+            if (now && waiting?.first != nodeId) { waiting = nodeId to l.original.imageId; host.offer(want) }
+            // ⭐ A colour on an enlargement nothing here can make: said, not dropped without a word.
+            else if (!now && was != null && PostSteps.on(was, MediaOutputNode.UPSCALE)) host.offer(want)
+            return
+        }
+        if (waiting?.first == nodeId) waiting = null
         looks = looks + (nodeId to l)
         val todo = PostSteps.pending(l.original, want, host::model)
         // ⚠ Everything asked for is in the original already, or nothing is asked: there is no new picture to make.
@@ -348,10 +435,9 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         w.job?.cancel()
     }
 
-    /** ⭐ To a look that exists. The settings move at once, the picture as soon as it is read back. */
+    /** ⭐ To a look that exists, as soon as it is read back. ⚠ Its settings are the caller's: after a switch the node says them already. */
     private fun go(nodeId: String, l: Looks) {
         looks = looks + (nodeId to l)
-        host.setSettings(nodeId, l.current.params)
         scope.launch {
             val there = host.image(l.current.imageId) != null
             // ⭐ The slider's other side, back in memory with it.
@@ -368,6 +454,16 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         }
     }
 
+    /** ⭐ The look that is [key]'s enlargement and nothing else, a Run's own too: a colour goes onto it, and it is not made again. */
+    private fun enlarged(l: Looks, key: String?): Look? = l.items.drop(1).firstOrNull { it.signature == key }
+
+    /** ⭐ [graph] saying which model enlarged [imageId], when it is a look: the button may stand for another one by now. */
+    fun stamped(graph: Graph, imageId: String): Graph {
+        val (nodeId, look) = looks.firstNotNullOfOrNull { (n, l) -> l.items.firstOrNull { it.imageId == imageId }?.let { n to it } } ?: return graph
+        val key = PostSteps.upscaleOf(look.signature, look.params)?.takeIf { nodeId in graph.byId } ?: return graph
+        return graph.withParams(nodeId, mapOf(MediaOutputNode.UPSCALER_MODEL to PostSteps.modelOf(key)))
+    }
+
     private fun start(nodeId: String, l: Looks, want: Map<String, String>, hadUpscale: Boolean = false) {
         fun todo(p: Map<String, String>) = PostSteps.pending(l.original, p, host::model)
         val w = Work(want, PostSteps.upscaleKey(todo(want), host::model))
@@ -378,7 +474,13 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
                 var bmp = src
                 var upMs: Long? = null
                 var upscaled = false
-                if (w.upscale != null) {
+                val had = enlarged(l, w.upscale)
+                val there = had?.let { host.image(it.imageId) }
+                if (there != null) {
+                    bmp = there
+                    upMs = had.upscaleMs
+                    upscaled = had.upscaled
+                } else if (w.upscale != null) {
                     w.upscaling = true
                     upscalingNode = nodeId
                     bmp = try {
@@ -406,15 +508,16 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
             } catch (e: Throwable) {
                 // ⭐⭐ Stopped, failed or out of memory: the switch and the picture go back to the look before, together.
                 if (!w.replaced) {
-                    host.setSettings(nodeId, l.current.params)
+                    // ⚠ Only what was tried here: the rest of the node is not this change's to undo.
+                    host.setSettings(nodeId, PostSteps.undo(l.current.params, chose(nodeId, l), w.want))
                     if (e !is Cancelled) host.failed(e)
                 }
             } finally {
                 if (work[nodeId] === w) {
                     if (upscalingNode == nodeId) upscalingNode = null
                     work.remove(nodeId)
-                    // ⭐ A change made while the last step was landing.
-                    sync(nodeId)
+                    // ⭐ A change made while the last step was landing. ⚠ With the node as it is for what it was: nothing is asked for here.
+                    apply(nodeId, output(nodeId)?.let(PostSteps::read), now = false)
                 }
             }
         }

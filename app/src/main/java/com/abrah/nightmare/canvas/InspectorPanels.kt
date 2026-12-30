@@ -230,7 +230,9 @@ internal fun InpaintEditors(
     // scrolls back in: folding the Output's Post-processing pulled the inpaint page back into view
     // and reopened Crop/Mask (reported 2026-10-23). Saveable, so the lazy page's state holder keeps
     // it; the count never repeats (`HarnessViewModel.cropSerial`).
-    var honoured by androidx.compose.runtime.saveable.rememberSaveable(node.id) { mutableStateOf(0) }
+    // ⚠ The screen's memory where there is one ([LocalCropHonoured]): this one goes with its row, and one column made two is another row.
+    val own = androidx.compose.runtime.saveable.rememberSaveable(node.id) { androidx.compose.runtime.mutableIntStateOf(0) }
+    var honoured by LocalCropHonoured.current ?: own
     if (openCrop != null) LaunchedEffect(openCrop) {
         if (openCrop != honoured) {
             honoured = openCrop

@@ -189,13 +189,48 @@ class DialogGoldenTest {
         capture("dialog-output-upscale")
     }
 
+    /** ⭐ With a picture there the window has two ways out: Done saves, "Upscale now" saves, switches it on and asks for it (Abraham, 2026-12-30). */
+    @Test
+    fun theUpscaleWindowSavesOrUpscalesNow() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val said = mutableListOf<String>()
+        show { outputInspector({ k, v -> said += "$k=$v" }, com.abrah.nightmare.ui.UpscaleButtons(testUpscaleButtonRows()) { _, _ -> }, com.abrah.nightmare.canvas.LooksNav(0, 1, onEnlarge = { said += "now" }), upscale = false) }
+        fun press(id: Int) { rule.onNode(hasText(ctx.getString(id)) and hasClickAction()).performClick(); rule.waitForIdle() }
+        openSettings(R.string.post_upscale_title); rule.waitForIdle()
+        capture("dialog-output-upscale-now")
+        press(R.string.crop_done)
+        org.junit.Assert.assertEquals("nothing moved, nothing said", emptyList<String>(), said)
+        openSettings(R.string.post_upscale_title); rule.waitForIdle()
+        rule.onNode(hasText("Realistic 4x") and hasClickAction()).performClick()
+        press(R.string.crop_done)
+        org.junit.Assert.assertEquals(listOf("${MediaOutputNode.UPSCALER}=${UpscaleSlot.REALISTIC.id}"), said)
+        said.clear()
+        openSettings(R.string.post_upscale_title); rule.waitForIdle()
+        press(R.string.post_upscale_now)
+        org.junit.Assert.assertEquals("saved first, then asked", listOf("${MediaOutputNode.UPSCALE}=true", "now"), said)
+    }
+
+    /** ⭐ Both buttons whole on the narrowest phone with the largest text. */
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+    fun theUpscaleWindowsButtonsFitASmallPhone() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        show { outputInspector(upscaleButtons = com.abrah.nightmare.ui.UpscaleButtons(testUpscaleButtonRows()) { _, _ -> }, looks = com.abrah.nightmare.canvas.LooksNav(0, 1, onEnlarge = {})) }
+        openSettings(R.string.post_upscale_title); rule.waitForIdle()
+        for (id in listOf(R.string.crop_done, R.string.post_upscale_now)) rule.onNode(hasText(ctx.getString(id)) and hasClickAction()).assertIsDisplayed()
+        capture("dialog-output-upscale-now-320-font2")
+    }
+
     @androidx.compose.runtime.Composable
     private fun outputInspector(
         onSet: (String, String) -> Unit = { _, _ -> },
         upscaleButtons: com.abrah.nightmare.ui.UpscaleButtons? = null,
+        looks: com.abrah.nightmare.canvas.LooksNav? = null,
+        upscale: Boolean = true,
     ) = NodeInspectorBody(
         nodeId = "out",
-        node = Node("out", MediaOutputNode.name, params = mapOf(MediaOutputNode.UPSCALE to "true")),
+        node = Node("out", MediaOutputNode.name, params = mapOf(MediaOutputNode.UPSCALE to "$upscale")),
+        looks = looks,
         type = NODE_TYPES[MediaOutputNode.name],
         onSetParam = { _, k, v -> onSet(k, v) },
         onSetParams = { _, m -> m.forEach { (k, v) -> onSet(k, v) } },

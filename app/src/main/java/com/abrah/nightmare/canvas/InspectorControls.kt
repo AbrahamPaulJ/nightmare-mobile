@@ -1,5 +1,6 @@
 package com.abrah.nightmare.canvas
 
+import com.abrah.nightmare.ui.touchEdge
 import com.abrah.nightmare.ui.HintIconButton
 import com.abrah.nightmare.ui.IconHintBubble
 import com.abrah.nightmare.ui.StudioTextField
@@ -339,7 +340,8 @@ private fun OutputUpscalerButtons(
  *
  * ⭐⭐ The switch works on the picture that is there and on each new one ([com.abrah.nightmare.PostLooks]), so there is no
  * button to apply with. What is chosen in the popup lands when it closes, as ONE change: one visit is one look, however
- * many sliders moved. The colours show on a small copy of the picture inside it while they move.
+ * many sliders moved. The colours show on a small copy of the picture inside it while they move. ⭐ Upscale's settings are only
+ * SAVED when it closes, for the next Run; [onEnlarge] is its "Upscale now" (Abraham, 2026-12-30).
  */
 @Composable
 internal fun OutputPostCard(
@@ -355,6 +357,8 @@ internal fun OutputPostCard(
     upscaleButtons: com.abrah.nightmare.ui.UpscaleButtons? = null,
     /** ⭐ The picture before any post-processing, for the colours' small copy; null when there is none yet. */
     original: androidx.compose.ui.graphics.ImageBitmap? = null,
+    /** ⭐ The Upscale window's second button, on the picture that is there; null when there is none to enlarge. */
+    onEnlarge: (() -> Unit)? = null,
 ) {
     val (title, desc) = when (name) {
         com.abrah.nightmare.MediaOutputNode.UPSCALE -> R.string.post_upscale_title to R.string.post_upscale_desc
@@ -364,14 +368,16 @@ internal fun OutputPostCard(
     var open by remember(name) { mutableStateOf(false) }
     if (open) {
         var draft by remember { mutableStateOf(emptyMap<String, String>()) }
-        val close = {
+        fun closeWith(also: Map<String, String>) {
             open = false
-            val moved = draft.filter { (k, v) -> v != (params[k] ?: settings.firstOrNull { it.name == k }?.default.orEmpty()) }
+            val moved = draft.filter { (k, v) -> v != (params[k] ?: settings.firstOrNull { it.name == k }?.default.orEmpty()) } + also
             // ⭐ Moving a colour is asking for it: its switch goes on with it.
             if (moved.isNotEmpty()) onSettings(
                 if (enabled) com.abrah.nightmare.MediaOutputNode.withColourSwitch(moved) else moved,
             )
         }
+        val close = { closeWith(emptyMap()) }
+        val done = stringResource(R.string.crop_done)
         com.abrah.nightmare.ui.StudioDialog(
             ownScroll = true,
             onDismissRequest = close,
@@ -393,7 +399,14 @@ internal fun OutputPostCard(
                     }
                 }
             },
-            confirmButton = { com.abrah.nightmare.ui.StudioButton(onClick = close) { Text(stringResource(R.string.crop_done)) } },
+            dismissButton = if (onEnlarge == null) null else ({ com.abrah.nightmare.ui.StudioOutlinedButton(onClick = close) { Text(done) } }),
+            confirmButton = {
+                if (onEnlarge == null) com.abrah.nightmare.ui.StudioButton(onClick = close) { Text(done) }
+                else com.abrah.nightmare.ui.StudioButton(onClick = {
+                    closeWith(mapOf(com.abrah.nightmare.MediaOutputNode.UPSCALE to "true"))
+                    onEnlarge()
+                }) { Text(stringResource(R.string.post_upscale_now)) }
+            },
         )
     }
     com.abrah.nightmare.ui.OptionRow(
@@ -1204,7 +1217,7 @@ internal fun SliderRow(
             // none of that.
             steps = 0,
             onValueChangeFinished = onCommit ?: {},
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = name; stateDescription = readout },
+            modifier = Modifier.fillMaxWidth().touchEdge().semantics { contentDescription = name; stateDescription = readout },
         )
         widget.localizedNote()?.let {
             Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
