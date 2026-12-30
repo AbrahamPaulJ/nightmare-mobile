@@ -39,7 +39,7 @@ Arm **two** settings and the batch runs every combination, a grid such as 3 CFG 
 While it runs, the bar shows `batch 3 of 12`. **Stop after this one** finishes the current
 picture and stops. What you change in the flow meanwhile is for the next Run.
 
-Every batch you set is listed on the run bar with a **✕** that releases it, and **Reset node**
+Every batch you set is listed on the bottom bar with a **✕** that releases it, and **Reset node**
 releases the batches on that node.
 
 ## Where the pictures go

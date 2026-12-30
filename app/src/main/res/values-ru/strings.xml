@@ -220,9 +220,10 @@
     <string name="enhance_undo">Отменить улучшение</string>
     <string name="roll_action">Случайный промпт</string>
     <string name="roll_replaces">Текст в поле промпта будет заменён.</string>
-    <string name="prompt_lists_title">Случайные промпты</string>
-    <string name="prompt_list_size">Промптов: %1$d, %2$s</string>
-    <string name="prompt_list_of">Случайные промпты для %1$s</string>
+    <string name="prompt_list_of">Случайные промпты (%1$s)</string>
+    <string name="prompt_list_about">Кубик у поля промпта вставляет один из них. Они написаны для %1$s.</string>
+    <string name="prompt_list_count">Промптов: %1$d.</string>
+    <string name="prompt_list_update">Доступен новый список.</string>
     <string name="prompt_list_needs_body">Список промптов, написанных для этой модели (%1$d). Скачать его (%2$s)? Один из них появится в поле, как только загрузка закончится.</string>
     <string name="prompt_list_delete_body">Освободится %1$s. Кубик у поля промпта снова предложит скачать список.</string>
     <string name="enhance_model">Модель</string>
@@ -1460,7 +1461,7 @@
     <string name="agent_models_loading">Загружаю модели провайдера…</string>
     <string name="agent_models_none">Нет совпадений: будет использовано введённое имя</string>
     <string name="view_nodes">Обычный</string>
-    <string name="zoom_fit">Уместить больше на экране</string>
+    <string name="zoom_adjust">Настроить масштаб вида «Обычный»</string>
     <string name="zoom_pinch">Сведите пальцы, чтобы уместить больше</string>
     <string name="zoom_normal">Обычный</string>
     <string name="zoom_columns">Две колонки</string>
@@ -2219,7 +2220,8 @@
         <item quantity="other">%1$d\u00A0заметки</item>
     </plurals>
     <string name="run_bar_choose">Выбрать, что показывает эта панель</string>
-    <string name="run_bar_title">Панель запуска</string>
+    <string name="run_bar_title">Нижняя панель</string>
+    <string name="run_bar_subtitle">Выберите, что показывать на нижней панели</string>
     <string name="run_bar_ram">Свободная ОЗУ</string>
     <string name="run_bar_battery">Температура аккумулятора</string>
     <string name="run_bar_chip">Температура чипа</string>

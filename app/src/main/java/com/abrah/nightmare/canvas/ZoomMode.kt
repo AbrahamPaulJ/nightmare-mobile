@@ -74,7 +74,8 @@ internal fun pinchStep(from: DefaultZoom, by: Float, steps: List<DefaultZoom>): 
 
 /**
  * ⭐⭐ The Default view's zoom mode (the user, 2026-12-30: "Touching it darkens the screen with hints showing to zoom ... with a Done
- * btn/icon (it has to be obvious to user)"): the page darkened, a pinch or minus and plus change the step at once, Done and Back leave.
+ * btn/icon (it has to be obvious to user)"): the page darkened, a pinch or minus and plus change the step at once, Done and Back leave, for the Settings page
+ * it was opened from.
  * ⚠ It takes every touch, so a pinch never fights the page's own scroll and sliders. ⚠ Drawn in the page's window: a dialog could not
  * be in a golden, and would not let the page change under it be seen.
  */
@@ -89,7 +90,7 @@ internal fun ZoomMode(zoom: DefaultZoom, steps: List<DefaultZoom>, onZoom: (Defa
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     androidx.compose.runtime.LaunchedEffect(Unit) { focus.clearFocus(force = true) }
     var pinching by remember { mutableStateOf(false) }
-    val title = stringResource(R.string.zoom_fit)
+    val title = stringResource(R.string.zoom_adjust)
     Box(
         Modifier.fillMaxSize()
             // ⭐ Lighter while the fingers are down: the change is what is being looked at.
@@ -152,8 +153,9 @@ internal fun ZoomMode(zoom: DefaultZoom, steps: List<DefaultZoom>, onZoom: (Defa
     }
 }
 
+/** ⭐ The step in words: here, and beside its row in Settings. */
 @Composable
-private fun zoomName(zoom: DefaultZoom): String = when (zoom) {
+internal fun zoomName(zoom: DefaultZoom): String = when (zoom) {
     DefaultZoom.NORMAL -> stringResource(R.string.zoom_normal)
     else -> "${Math.round(zoom.scale * 100)}%".let { if (zoom.columns) stringResource(R.string.zoom_columns) + ", " + it else it }
 }

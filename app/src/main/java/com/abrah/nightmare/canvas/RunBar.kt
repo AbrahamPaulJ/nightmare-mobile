@@ -494,6 +494,7 @@ private fun BarShowsDialog(shows: BarShows, onClose: () -> Unit) {
         title = { Text(stringResource(R.string.run_bar_title)) },
         text = {
             Column {
+                Text(stringResource(R.string.run_bar_subtitle), Modifier.padding(bottom = Space.s))
                 BoolKnobRow(stringResource(R.string.run_bar_ram), null, shows.ram, { shows.onSet(com.abrah.nightmare.Prefs.KEY_BAR_RAM, it) })
                 BoolKnobRow(stringResource(R.string.run_bar_battery), null, shows.battery, { shows.onSet(com.abrah.nightmare.Prefs.KEY_BAR_BATTERY, it) })
                 if (offered) BoolKnobRow(

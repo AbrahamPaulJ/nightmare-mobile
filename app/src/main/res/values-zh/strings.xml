@@ -217,9 +217,10 @@
     <string name="enhance_undo">撤销优化</string>
     <string name="roll_action">随机提示词</string>
     <string name="roll_replaces">这会替换框中的提示词。</string>
-    <string name="prompt_lists_title">随机提示词</string>
-    <string name="prompt_list_size">%1$d 条提示词，%2$s</string>
-    <string name="prompt_list_of">%1$s 的随机提示词</string>
+    <string name="prompt_list_of">随机提示词（%1$s）</string>
+    <string name="prompt_list_about">提示词框上的骰子会填入其中一条。这些提示词是为 %1$s 编写的。</string>
+    <string name="prompt_list_count">共 %1$d 条提示词。</string>
+    <string name="prompt_list_update">有新的列表。</string>
     <string name="prompt_list_needs_body">为此模型编写的 %1$d 条提示词。要下载吗（%2$s）？下载完成后会立即填入其中一条。</string>
     <string name="prompt_list_delete_body">释放 %1$s。提示词框上的骰子会再次要求下载。</string>
     <string name="enhance_model">模型</string>
@@ -1436,7 +1437,7 @@
     <string name="agent_models_loading">正在加载服务商的模型…</string>
     <string name="agent_models_none">没有匹配的模型，将直接使用你输入的名称</string>
     <string name="view_nodes">默认</string>
-    <string name="zoom_fit">在屏幕上显示更多内容</string>
+    <string name="zoom_adjust">调整默认视图的缩放</string>
     <string name="zoom_pinch">双指捏合可显示更多</string>
     <string name="zoom_normal">标准</string>
     <string name="zoom_columns">两列</string>
@@ -2179,7 +2180,8 @@
         <item quantity="other">%1$d\u00A0条说明</item>
     </plurals>
     <string name="run_bar_choose">选择此栏显示的内容</string>
-    <string name="run_bar_title">运行栏</string>
+    <string name="run_bar_title">底部栏</string>
+    <string name="run_bar_subtitle">选择在底部栏显示的内容</string>
     <string name="run_bar_ram">可用内存</string>
     <string name="run_bar_battery">电池温度</string>
     <string name="run_bar_chip">芯片温度</string>

@@ -70,6 +70,7 @@ class DefaultLayoutTest {
 
     private var state by mutableStateOf(CanvasState(defaultWorkflow()))
     private var zoom by mutableStateOf(DefaultZoom.NORMAL)
+    private var zooming by mutableStateOf(false)
     private val made = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888).apply {
         android.graphics.Canvas(this).drawPaint(android.graphics.Paint().apply {
             shader = android.graphics.LinearGradient(0f, 0f, 512f, 512f, 0xFF2B5876.toInt(), 0xFFE0A458.toInt(), android.graphics.Shader.TileMode.CLAMP)
@@ -85,7 +86,7 @@ class DefaultLayoutTest {
                     CanvasScreen(
                         state = state, types = NODE_TYPES, status = emptyMap(), busy = running, image = null, onGesture = { state = it }, onEdit = { e -> state = e(state) },
                         imageFor = { made.takeIf { picture } }, onRun = {}, onBack = {}, mainView = MainView.NODES, modelLabel = "MOSS-Image Turbo, 8 steps",
-                        nodesVertical = vertical, zoom = zoom, onZoom = { zoom = it },
+                        nodesVertical = vertical, zoom = zoom, onZoom = { zoom = it }, zoomOpen = zooming, onZoomDone = { zooming = false },
                         runCards = RunCards(com.abrah.nightmare.ModelCatalog.byId("moss_image_4step")!!, "NPU INT8"),
                     )
                 }
@@ -549,7 +550,7 @@ class DefaultLayoutTest {
     @Test @Config(qualifiers = "w832dp-h384dp-land-xhdpi")
     fun theModeSideways() { show(defaultWorkflow()); open(); shoot("zoom-mode-sideways") }
 
-    private fun open() { rule.onNodeWithContentDescription(text(R.string.zoom_fit)).performClick(); rule.waitForIdle() }
+    private fun open() { rule.runOnIdle { zooming = true }; rule.waitForIdle() }
 
     /** ⭐ Fingers and buttons go through the same steps, and stop at both ends. */
     @Test

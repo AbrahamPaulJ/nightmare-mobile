@@ -5,7 +5,7 @@ controls around it.
 
 <figure markdown>
   ![The canvas with a flow on it](../img/screen-top-bar.png){ .screen }
-  <figcaption>Top bar, the flow, and the run bar at the bottom.</figcaption>
+  <figcaption>Top bar, the flow, and the bottom bar.</figcaption>
 </figure>
 
 ## The top bar
@@ -14,8 +14,7 @@ controls around it.
 |---|---|
 | ☰ (menu) | Opens the sidebar. See below. Under it stand the app's version and your phone's NPU, for example v79 |
 | **View button** (e.g. **Default ⇄**) | The view you are in. Tap **⇄** for the next view (Chat, Default, Advanced, round again), or tap the name to pick one from a list. Hold the name to read what the view you are in is for. See below |
-| The model's name, with the app's logo and **⇄** | The model the flow renders with. Tap anywhere on it to open Models and take another |
-| **Fit more on the screen** | In the Default view: makes the page smaller. See [below](#fit-more-on-the-screen) |
+| The model's name, with **⇄** | The model the flow renders with. Tap anywhere on it to open Models and take another |
 | 💾 (save) | Save this flow under a name. It is pre-filled with the flow it came from. |
 | 🖼 (results) | Opens [Results](../reference/results.md), every picture you kept, the same as Results in the sidebar |
 
@@ -27,7 +26,7 @@ controls around it.
 - **Chat**: ask for pictures in words; an AI model, with your own key or on the phone (experimental), builds and runs
   the flow. [Chat](../reference/agent.md) Not using it? **Hide chat view** in Settings.
 
-All three edit the same flow, and Run is at the bottom of each. The Run
+All three edit the same flow, and Run is at the bottom of each. The bottom
 bar (seed, Run, what is going on, and errors) is the same in all three. The first time you open the app
 it asks which one to start on; change it in **Settings → Appearance → Views**. A new install then
 asks which model to start with, the fastest or the highest quality, where your phone runs both.
@@ -40,7 +39,7 @@ The bar at the bottom is one row: what the bar shows, the seed with its padlock,
 text, what does not fit stands on a line above. With the seed locked and
 nothing else changed Run would only make the same result again: it says so, and the padlock blinks.
 
-- **The sliders at its left end** (Choose what this bar shows) open a small window with three switches: **Free RAM**, **Battery temperature** and **Chip temperatures**. All are off at
+- **The sliders at its left end** (Choose what this bar shows) open **Bottom bar**, a small window with three switches: **Free RAM**, **Battery temperature** and **Chip temperatures**. All are off at
   first. What you switch on stands in a line above the row. The chip's temperatures are there only where the phone tells them, and are the same
   switch as in Settings.
 
@@ -48,10 +47,11 @@ nothing else changed Run would only make the same result again: it says so, and 
   choice as in the model's ⋮ menu). Only the models that have the choice show it: FLUX, Z-Image, MOSS-Image, Krea 2,
 Anima DiT and the other DiT picture models, and on an 8 Elite Wan 2.2 Turbo and Motion transfer.
 
-### Fit more on the screen
+### Zoom in the Default view
 
-The Default view starts at 88% of the normal size, in one column. To change it, tap **Fit more on the screen**, right of
-the model's name. The page darkens: pinch, or tap **Smaller** and **Larger**, then **Done**. The app remembers the size.
+The Default view starts at 88% of the normal size, in one column. To change it, open **Settings → Appearance**
+and, under **Views**, tap **Open** beside **Adjust the Default view zoom**. Your flow shows, darkened: pinch, or tap **Smaller** and **Larger**, then
+**Done**, which brings you back to Settings. The app remembers the size.
 
 - The first steps make everything a little smaller or larger, in one column.
 - After them come **Two columns**, down to half size. The output is across the full width below, with its picture beside its

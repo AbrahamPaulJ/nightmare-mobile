@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,6 +39,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -80,13 +80,14 @@ private class RowWidths(row: Dp) {
     val viewNameMost = of(64, 90)
     val viewPad = of(5, 9)
     val arrows = of(28, 32)
-    val namePad = of(4, 8)
-    val logoCell = of(26, 29)
+    val namePad = of(4, 6)
+    val swapCell = of(18, 20)
+    val logo = of(24, 26)
 }
 
 /**
  * ⭐⭐⭐ The shell's ONE top row, upright and sideways (the user, 2026-12-30: "we should compact them vertically as much as possible";
- * "no name, one row"): ☰ over the build · the view button · the model with the logo · Fit more (Default view) · Save · Results. The word Nightmare is in
+ * "no name, one row"): ☰ over the build · the view button · the model · the logo · Save · Results. The word Nightmare is in
  * the sidebar (`ui/ShellDrawer.kt`). ⭐ His pick of drawings, twice that day: arrows at the view button's side, the model in a container that takes the rest.
  */
 @Composable
@@ -102,8 +103,6 @@ internal fun TopBar(
     modifier: Modifier = Modifier,
     onModels: () -> Unit = {},
     hideChat: Boolean = false,
-    /** ⭐ Opens the Default view's zoom mode ([ZoomMode]); null where the page has none. */
-    onZoom: (() -> Unit)? = null,
     /** ⭐ The app's build and the phone's NPU, for a screenshot; null (a test's page) draws none. */
     build: com.abrah.nightmare.ui.AppBuild? = null,
 ) {
@@ -141,8 +140,9 @@ internal fun TopBar(
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 5.dp).height(ROW), verticalAlignment = Alignment.CenterVertically) {
             menu(w.menu)
             ViewSwitch(picked, go, views, view, w.arrows)
-            CurrentModel(modelLabel, onModels, w, Modifier.weight(1f).padding(start = 6.dp, end = 4.dp))
-            onZoom?.let { TopIcon(com.abrah.nightmare.ui.FitMoreIcon, w.icon, stringResource(R.string.zoom_fit), it, MaterialTheme.studio.accentText) }
+            CurrentModel(modelLabel, onModels, w, Modifier.weight(1f).padding(start = 4.dp, end = 2.dp))
+            // ⭐ By itself (the user, 2026-12-31), as large as an icon and on their line. ⚠ No button: no touch and no hint.
+            Box(Modifier.size(w.logo, ROW).testTag("top-logo"), contentAlignment = Alignment.Center) { com.abrah.nightmare.ui.BrandLogo(GLYPH) }
             // ⚠ The sidebar's own icons and words, so the two ways in look like one thing.
             TopIcon(com.abrah.nightmare.ui.SaveIcon, w.icon, stringResource(R.string.canvas_cd_save_flow), onSave)
             TopIcon(com.abrah.nightmare.ui.ResultsIcon, w.icon, stringResource(R.string.nav_results), onResults)
@@ -151,9 +151,9 @@ internal fun TopBar(
 }
 
 @Composable
-private fun TopIcon(icon: ImageVector, width: Dp, hint: String, onClick: () -> Unit, tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant) =
+private fun TopIcon(icon: ImageVector, width: Dp, hint: String, onClick: () -> Unit) =
     HintIconButton(onClick = onClick, hint = hint, modifier = Modifier.size(width, ROW)) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(GLYPH))
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(GLYPH))
     }
 
 /** Letter heights of the model's name: [first] its first word, on a line of its own, [rest] what follows under it. [broken]: one size, and a word may break anywhere. */
@@ -210,8 +210,8 @@ internal fun nameLines(label: String, fits: (String) -> Boolean): List<String> {
 }
 
 /**
- * ⭐ The model the flow renders with, whole at every width ([fitName]), in a container up to the icons, its text in the middle of what the logo leaves (the
- * user, 2026-12-30); a hold says it too. ⚠ ONE button, which opens Models: the arrows under the logo are its sign, no target of their own.
+ * ⭐ The model the flow renders with, whole at every width ([fitName]), in a container up to the logo, its text in the middle of what the arrows leave (the
+ * user, 2026-12-30); a hold says it too. ⚠ ONE button, which opens Models: the arrows at its right end are its sign, no target of their own.
  */
 @Composable
 private fun CurrentModel(name: String, onModels: () -> Unit, w: RowWidths, modifier: Modifier) {
@@ -230,22 +230,14 @@ private fun CurrentModel(name: String, onModels: () -> Unit, w: RowWidths, modif
             Modifier.fillMaxWidth().height(BOX).clip(boxShape()).background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .indication(pressed, ripple()),
         ) {
-            ModelName(name, Modifier.weight(1f).fillMaxHeight().padding(start = w.namePad, end = 3.dp))
-            Box(Modifier.width(w.logoCell).fillMaxHeight()) {
-                com.abrah.nightmare.ui.BrandLogo(LOGO, Modifier.align(Alignment.TopCenter).offset(y = 3.5.dp))
-                // ⚠ The glyph fills 18 of its 24 across and 14 down: placed by what is seen, it ends 3dp over the edge.
-                Icon(
-                    com.abrah.nightmare.ui.SwapIcon, contentDescription = null, tint = MaterialTheme.studio.accentText,
-                    modifier = Modifier.align(Alignment.TopCenter).offset(y = 22.5.dp).size(18.dp),
-                )
+            ModelName(name, Modifier.weight(1f).fillMaxHeight().padding(start = w.namePad, end = 2.dp))
+            Box(Modifier.width(w.swapCell).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
+                Icon(com.abrah.nightmare.ui.SwapIcon, contentDescription = null, tint = MaterialTheme.studio.accentText, modifier = Modifier.size(18.dp).testTag("model-swap"))
             }
         }
         IconHintBubble(hint)
     }
 }
-
-/** The logo in the model's container. */
-private val LOGO = 21.dp
 
 /** ⭐ The two containers' corners; a pill like every other filled button with the Material 3 style on. */
 @Composable
