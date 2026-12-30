@@ -10819,7 +10819,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (src.port != null && src.port != nodeTypes[g.byId[src.node]?.type]?.outputs?.firstOrNull()?.name) return
         val (from, wide) = widths[src.node] ?: return
         // ⚠ Not a pixel changed: no step was done, and the picture's own record stays, or each Run would add to it.
-        if (img.id == from) { if (img.id !in postDone) postDone[img.id] = PostDone.NONE; return }
+        if (img.id == from) { if (postOf(img.id) == null) postDone[img.id] = PostDone.NONE; return }
         val p = MediaOutputNode.effectiveParams(node)
         val steps = PostDone.byOutput(p, upscalerBehind(p), wide, img.w)
         // ⚠ "Nothing" is said too: an enlargement that was refused, or Info would ask the flow and list it.

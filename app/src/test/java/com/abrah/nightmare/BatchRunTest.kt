@@ -255,6 +255,26 @@ class BatchRunTest {
         assertEquals("the engine deleted", false, vm.wouldStaySame())
     }
 
+    /** ⚠ What the engines write beside a model at every Run, and a download going on, are no change: the toast comes at the second press. */
+    @Test
+    fun whatARunWritesItselfIsNoChange() {
+        set(output(), MediaOutputNode.AUTOSAVE to "false")
+        set(sampler(), "seed" to "5")
+        val dir = spec.ownDir(app)
+        var n = 0
+        engine.during = {
+            n++
+            for (f in listOf("cache/prompt_$n.bin", "unet.mnnc", "vae.mnnc.512", "swap_lora/k/la_$n.raw", "swap_ip/k/pos/a.raw", "neg_plus/a.raw", "next.safetensors.part"))
+                File(dir, f).apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(300_000))
+        }
+        assertTrue("the control: drawn", press())
+        assertEquals(1, n)
+        press()
+        assertTrue(said())
+        File(dir, "vae.safetensors").writeBytes(ByteArray(300_000))
+        assertEquals("the control: a file of the model's own", false, vm.wouldStaySame())
+    }
+
     /** ⚠ …and one replaced while the picture was drawn: what counts is what was there as the Run began. */
     @Test
     fun aFileReplacedDuringTheRunRuns() {

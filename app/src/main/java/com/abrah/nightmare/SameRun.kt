@@ -1,6 +1,12 @@
 package com.abrah.nightmare
 
 import java.io.File
+import java.nio.file.FileVisitOption
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 
 /**
  * ⭐⭐ Whether Run would make what the Outputs already show: the seed is locked and nothing else was changed (Abraham, 2026-12-30). Then the
@@ -18,20 +24,43 @@ internal object SameRun {
 
     /**
      * ⭐ Every model, upscaler, LoRA and tool on the phone by size and date: one replaced under its name, deleted or added since is a change,
-     * whichever the flow uses. ⚠ Not the small files beside them, which a Run writes itself; nor the date of the engine's, copied at a launch.
+     * whichever the flow uses. ⚠ Not what a Run writes beside them itself ([DERIVED], small files, a part of a download), or the second
+     * Run was never the same as the first; nor the date of the engine's, copied at a launch.
      */
     private fun weights(context: android.content.Context): List<Any?> {
         val engine = BackendProcess.runtimeDir(context)
         val small = BackendProcess.embeddingsDir(context)
-        return listOf(BackendProcess.modelsDir(context), File(ModelStorage.root(context), "npu"), small, LocalDreamModels.root(), engine).flatMap { d ->
-            runCatching {
-                d.walkTopDown().maxDepth(4).filter { it.isFile && (d == small || it.length() >= WEIGHTS) }
-                    .map { Triple(it.path, it.length(), if (d == engine) 0L else it.lastModified()) }.toList()
-            }.getOrDefault(emptyList())
-        }.sortedBy { it.first }
+        val found = ArrayList<Triple<String, Long, Long>>()
+        for (d in listOf(BackendProcess.modelsDir(context), File(ModelStorage.root(context), "npu"), small, LocalDreamModels.root(), engine)) {
+            if (!d.isDirectory) continue
+            // ⭐ A walk that reads each file's facts once: this is asked at the press.
+            val walk = object : SimpleFileVisitor<Path>() {
+                override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes) =
+                    if (dir != d.toPath() && derived(dir.fileName.toString())) FileVisitResult.SKIP_SUBTREE else FileVisitResult.CONTINUE
+
+                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    val name = file.fileName.toString()
+                    if (attrs.isRegularFile && (d == small || attrs.size() >= WEIGHTS) && ".mnnc" !in name && !ModelInstaller.isPartial(name)) {
+                        found += Triple(file.toString(), attrs.size(), if (d == engine) 0L else attrs.lastModifiedTime().toMillis())
+                    }
+                    return if (found.size > MOST) FileVisitResult.TERMINATE else FileVisitResult.CONTINUE
+                }
+
+                override fun visitFileFailed(file: Path, why: java.io.IOException) = FileVisitResult.CONTINUE
+            }
+            val read = runCatching { Files.walkFileTree(d.toPath(), setOf(FileVisitOption.FOLLOW_LINKS), 4, walk) }.isSuccess
+            // ⚠ Not known: equal to nothing, so Run runs.
+            if (!read || found.size > MOST) return listOf(Any())
+        }
+        return found.sortedBy { it.first }
     }
 
+    /** ⭐ Folders an engine or the app fills from the models themselves: prompts and tunings, a LoRA's or a reference's pack, tiles for the 8 Gen 1. */
+    private fun derived(dir: String): Boolean = dir in DERIVED || dir.startsWith("neg_")
+
+    private val DERIVED = setOf("cache", "swap_lora", "swap_ip") + HexAnima.COPIES
     private const val WEIGHTS = 64L * 1024
+    private const val MOST = 4_000
 
     /**
      * ⭐ [g] as [r] drew it, or null when a second Run may give something else: a node failed, waited, or left a step out on something the
