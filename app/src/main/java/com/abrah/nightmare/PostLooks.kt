@@ -35,16 +35,24 @@ object PostSteps {
     /** ⭐ The upscale half of a [signature] made before; null when it has none. */
     fun upscaleOf(signature: String, p: Map<String, String>): String? = signature.substringBefore('|').takeIf { on(p, MediaOutputNode.UPSCALE) && it.isNotEmpty() }
 
+    /** ⭐ The model an [upscaleKey] names. */
+    fun modelOf(key: String): String = key.replace(Regex("_\\d+(_c\\d+)?$"), "")
+
     /**
-     * ⭐ [want] with the enlargement [made] has, or has not: its switch and settings, and by the model that made it ([key], an
-     * [upscaleKey]) when another one stands behind that button by now.
+     * ⭐ [want] with the enlargement [made] has, or has not: its switch and settings, and the model that made it ([key], an
+     * [upscaleKey]) when another one stands behind that button by now. ⚠ As [MediaOutputNode.UPSCALER_MODEL], never as the
+     * button: the built-in shares its button's id, so naming it there would name today's model.
      */
     fun keepingUpscale(want: Map<String, String>, made: Map<String, String>, key: String?, model: (String) -> String): Map<String, String> {
         val step = SET_BY.getValue(MediaOutputNode.UPSCALE) + MediaOutputNode.UPSCALE
         val kept = want.filterKeys { it !in step } + made.filterKeys { it in step }
         return if (key == null || upscaleKey(kept, model) == key) kept
-        else kept + (MediaOutputNode.UPSCALER to key.replace(Regex("_\\d+(_c\\d+)?$"), ""))
+        else kept + (MediaOutputNode.UPSCALER_MODEL to modelOf(key))
     }
+
+    /** ⭐ What to put back after a change that was stopped or failed: never the enlargement chosen, which waits on the node. */
+    fun undo(look: Map<String, String>, chose: Map<String, String>?, tried: Map<String, String>): Map<String, String> =
+        beside(look, chose).filter { (k, v) -> k !in SET_BY.getValue(MediaOutputNode.UPSCALE) && tried[k] != v }
 
     /** What each step with settings of its own is set to. */
     private val SET_BY = mapOf(MediaOutputNode.UPSCALE to listOf(MediaOutputNode.UPSCALER, MediaOutputNode.SCALE, MediaOutputNode.CREATIVITY), MediaOutputNode.ADJUST to SLIDERS)
@@ -56,7 +64,7 @@ object PostSteps {
      */
     fun beside(look: Map<String, String>, chose: Map<String, String>?): Map<String, String> {
         val free = SET_BY.filterKeys { !on(look, it) }.values.flatten().toSet()
-        return look.filterKeys { it !in free } + chose.orEmpty().filterKeys { it in free }
+        return look.filterKeys { it !in free && it in KEYS } + chose.orEmpty().filterKeys { it in free }
     }
 
     /**
@@ -78,7 +86,7 @@ object PostSteps {
     /** ⭐ The upscale half of [signature], or null when there is none. [model]: the button's id to the model behind it. */
     fun upscaleKey(p: Map<String, String>, model: (String) -> String): String? =
         if (!on(p, MediaOutputNode.UPSCALE)) null
-        else model(p[MediaOutputNode.UPSCALER].orEmpty()).let { it + "_" + UpscaleNode.scaleOf(p[MediaOutputNode.SCALE]) + creativityKey(it, p) }
+        else (p[MediaOutputNode.UPSCALER_MODEL] ?: model(p[MediaOutputNode.UPSCALER].orEmpty())).let { it + "_" + UpscaleNode.scaleOf(p[MediaOutputNode.SCALE]) + creativityKey(it, p) }
 
     /** ⭐ GitHub #235: only where the model reads it, and not at its own 4, so a picture kept before it is still the same one. */
     fun creativityKey(modelId: String, p: Map<String, String>): String =
@@ -207,7 +215,7 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         /** The model behind an upscaler button. */
         fun model(upscaler: String): String
         /** False while the upscaler is not on the phone: the download is offered elsewhere, nothing is tried. */
-        fun ready(params: Map<String, String>): Boolean
+        fun ready(params: Map<String, String>, original: Look): Boolean
         /** ⭐ Asked for by name with its upscaler not here ([ready]): the download is offered. */
         fun offer(params: Map<String, String>) {}
         /** The settings the run that made [imageId] had on [nodeId]; null when unknown. */
@@ -381,7 +389,7 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
     private fun apply(nodeId: String, was: Map<String, String>?, now: Boolean) {
         val node = output(nodeId) ?: return
         val l = of(nodeId, was) ?: return
-        val want = wanted(node, l, was, now)
+        var want = wanted(node, l, was, now)
         val target = sig(want)
         val running = work[nodeId]
         if (running != null) {
@@ -395,9 +403,14 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         if (had >= 0) { ask(nodeId); go(nodeId, l.copy(at = had)); return }
         // ⚠ A Run is going: its picture is about to replace this one ([HarnessViewModel] syncs once it has landed).
         if (host.busy && running == null) return
-        if (!host.ready(want)) {
+        fun can(p: Map<String, String>) = PostSteps.pending(l.original, p, host::model).let { host.ready(it, l.original) || enlarged(l, PostSteps.upscaleKey(it, host::model)) != null }
+        // ⭐ The model that made this enlargement is gone, and so are its pixels: the one behind its button takes over.
+        if (!now && !can(want)) (want - MediaOutputNode.UPSCALER_MODEL).takeIf { it != want && can(it) }?.let { want = it }
+        if (!can(want)) {
             // ⚠ Once: [syncAll] comes by here too while it waits.
             if (now && waiting?.first != nodeId) { waiting = nodeId to l.original.imageId; host.offer(want) }
+            // ⭐ A colour on an enlargement nothing here can make: said, not dropped without a word.
+            else if (!now && was != null && PostSteps.on(was, MediaOutputNode.UPSCALE)) host.offer(want)
             return
         }
         if (waiting?.first == nodeId) waiting = null
@@ -441,6 +454,16 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         }
     }
 
+    /** ⭐ The look that is [key]'s enlargement and nothing else, a Run's own too: a colour goes onto it, and it is not made again. */
+    private fun enlarged(l: Looks, key: String?): Look? = l.items.drop(1).firstOrNull { it.signature == key }
+
+    /** ⭐ [graph] saying which model enlarged [imageId], when it is a look: the button may stand for another one by now. */
+    fun stamped(graph: Graph, imageId: String): Graph {
+        val (nodeId, look) = looks.firstNotNullOfOrNull { (n, l) -> l.items.firstOrNull { it.imageId == imageId }?.let { n to it } } ?: return graph
+        val key = PostSteps.upscaleOf(look.signature, look.params)?.takeIf { nodeId in graph.byId } ?: return graph
+        return graph.withParams(nodeId, mapOf(MediaOutputNode.UPSCALER_MODEL to PostSteps.modelOf(key)))
+    }
+
     private fun start(nodeId: String, l: Looks, want: Map<String, String>, hadUpscale: Boolean = false) {
         fun todo(p: Map<String, String>) = PostSteps.pending(l.original, p, host::model)
         val w = Work(want, PostSteps.upscaleKey(todo(want), host::model))
@@ -451,7 +474,13 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
                 var bmp = src
                 var upMs: Long? = null
                 var upscaled = false
-                if (w.upscale != null) {
+                val had = enlarged(l, w.upscale)
+                val there = had?.let { host.image(it.imageId) }
+                if (there != null) {
+                    bmp = there
+                    upMs = had.upscaleMs
+                    upscaled = had.upscaled
+                } else if (w.upscale != null) {
                     w.upscaling = true
                     upscalingNode = nodeId
                     bmp = try {
@@ -480,7 +509,7 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
                 // ⭐⭐ Stopped, failed or out of memory: the switch and the picture go back to the look before, together.
                 if (!w.replaced) {
                     // ⚠ Only what was tried here: the rest of the node is not this change's to undo.
-                    host.setSettings(nodeId, PostSteps.beside(l.current.params, chose(nodeId, l)).filter { (k, v) -> w.want[k] != v })
+                    host.setSettings(nodeId, PostSteps.undo(l.current.params, chose(nodeId, l), w.want))
                     if (e !is Cancelled) host.failed(e)
                 }
             } finally {

@@ -218,4 +218,39 @@ class OutputUpscalerDefaultTest {
         until("written") { vm.kept.singleOrNull()?.imageId == vm.canvas.previews[out]!!.first }
         assertEquals("Info in Results", its, vm.detailsOf(vm.kept.single()).toMap()["Upscaler"])
     }
+
+    /**
+     * ⚠ The built-in shares its button's id: Remacri chosen behind Realistic after the enlargement, then the built-in deleted. The
+     * picture stays the built-in's, under a new colour too, and Info says so. ⚠ Nothing of Remacri's is in the cache: an
+     * enlargement by it would ask the backend and fail.
+     */
+    @Test
+    fun aPictureStaysItsBuiltInUpscalersWhenItsButtonGetsAnother() = afterARun(upscaled = false) { vm, out ->
+        val remacri = "upscaler_remacri"
+        val its = UpscalerChoice.infoName(ctx, realistic, realistic)
+        fun looks() = vm.postLooks.of(out)!!
+        try {
+            vm.updateCanvas(vm.canvas.setParam(out, MediaOutputNode.UPSCALE, "true"))
+            until("enlarged") { looks().items.size == 2 }
+            File(BackendProcess.modelsDir(ctx), remacri).apply { mkdirs() }.resolve("upscaler.pth").writeBytes(ByteArray(16) { 1 })
+            UpscalerCatalog.refresh(ctx)
+            vm.chooseUpscaler(UpscaleSlot.REALISTIC, remacri)
+            assertEquals("the control: another model behind the button", remacri, UpscalerChoice.resolve(ctx, realistic)?.id)
+            settle()
+            assertEquals(2, looks().items.size)
+            vm.updateCanvas(vm.canvas.setParam(out, MediaOutputNode.AUTO_COLOR, "true"))
+            until("coloured") { looks().items.size == 3 }
+            assertEquals(128, looks().current.width)
+            until("written") { vm.kept.singleOrNull()?.imageId == vm.canvas.previews[out]!!.first }
+            assertEquals(its, vm.detailsOf(vm.kept.single()).toMap()["Upscaler"])
+
+            File(BackendProcess.modelsDir(ctx), realistic).deleteRecursively()
+            vm.refreshUpscalers()
+            vm.updateCanvas(vm.canvas.setParams(out, mapOf(MediaOutputNode.ADJUST to "true", MediaOutputNode.WARMTH to "0.3")))
+            until("coloured without it") { looks().items.size == 4 }
+            assertEquals(128, looks().current.width)
+        } finally {
+            Prefs.setUpscalerFor(ctx, UpscaleSlot.REALISTIC, realistic)
+        }
+    }
 }

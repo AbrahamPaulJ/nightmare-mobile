@@ -10804,7 +10804,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val kept = (flow ?: ranFlows[imageId] ?: canvas.workflow).let { w ->
             // ⭐ One picture of a sweep is kept with its own values and nothing armed.
             val own = if (batchId != null) BatchParams.released(w.graph) else w.graph
-            w.copy(graph = MediaOutputNode.stampUpscalerModel(own) { UpscalerChoice.resolve(getApplication(), it)?.id })
+            w.copy(graph = postLooks.stamped(MediaOutputNode.stampUpscalerModel(own) { UpscalerChoice.resolve(getApplication(), it)?.id }, imageId))
         }
         val graph = kept.graph
         // ⭐⭐ The sampler UPSTREAM OF THIS PICTURE, through [samplerFor] — the
@@ -10930,7 +10930,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun lookChanged(nodeId: String, looks: Looks) {
         val now = looks.current
         val base = ranFlows[looks.original.imageId]?.takeIf { nodeId in it.graph.byId } ?: canvas.workflow
-        val flow = base.copy(graph = MediaOutputNode.stampUpscalerModel(base.graph.withParams(nodeId, now.params)) { UpscalerChoice.resolve(getApplication(), it)?.id })
+        val flow = base.copy(graph = postLooks.stamped(MediaOutputNode.stampUpscalerModel(base.graph.withParams(nodeId, now.params)) { UpscalerChoice.resolve(getApplication(), it)?.id }, now.imageId))
         ranFlows[now.imageId] = flow
         ranFixed[looks.original.imageId]?.let { ranFixed[now.imageId] = it }
         // ⭐ A look on a picture opened from Results was made with its seed.
@@ -14369,12 +14369,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         override fun stopped(imageId: String) = imageId in stoppedPlain
         override val busy get() = this@HarnessViewModel.busy && !postRun
         override fun model(upscaler: String) = UpscalerChoice.resolve(getApplication(), upscaler)?.id ?: upscaler
-        override fun ready(params: Map<String, String>) = !PostSteps.on(params, MediaOutputNode.UPSCALE) ||
-            UpscalerChoice.missing(getApplication(), params[MediaOutputNode.UPSCALER].orEmpty()) == null
+        override fun ready(params: Map<String, String>, original: Look): Boolean {
+            if (!PostSteps.on(params, MediaOutputNode.UPSCALE)) return true
+            val here = if (MediaOutputNode.UPSCALER_MODEL in params) lookUpscaler(params)?.installed(getApplication()) == true
+            else UpscalerChoice.missing(getApplication(), params[MediaOutputNode.UPSCALER].orEmpty()) == null
+            if (here) return true
+            // ⭐ Made before its upscaler was deleted: the pixels are kept.
+            val wanted = UpscaleNode.scaleOf(params[MediaOutputNode.SCALE])
+            val scale = shownPixels(original.imageId)?.let { UpscaleNode.fittingScale(it.width, it.height, wanted) } ?: wanted
+            return lookCache.has(upscaleFile(original.imageId, scale, params))
+        }
         override fun offer(params: Map<String, String>) {
             // ⚠ A switch that went on with it has asked already ([offerSwitchedOn]).
             if (missingModel != null) return
-            val spec = UpscalerChoice.missing(getApplication(), params[MediaOutputNode.UPSCALER].orEmpty())?.takeIf { it.buildFor(DeviceProbe.caps()) != null } ?: return
+            val spec = (if (MediaOutputNode.UPSCALER_MODEL in params) lookUpscaler(params) else UpscalerChoice.missing(getApplication(), params[MediaOutputNode.UPSCALER].orEmpty()))?.takeIf { it.buildFor(DeviceProbe.caps()) != null } ?: return
             missingModel = MissingModel.Upscale(spec)
             missingForKnob = MediaOutputNode.UPSCALE.knobLabel(getApplication())
         }
@@ -14460,6 +14468,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private val lookUpscaleMs = HashMap<String, Long>()
     private val lastLookUpscaleMs = HashMap<String, Long>()
 
+    /** ⭐ The model a look is enlarged with: the one it names ([PostSteps.keepingUpscale]), else the one behind its button. */
+    private fun lookUpscaler(params: Map<String, String>): UpscalerSpec? =
+        params[MediaOutputNode.UPSCALER_MODEL]?.let(UpscalerCatalog::byId) ?: params[MediaOutputNode.UPSCALER].orEmpty().let { UpscalerChoice.resolve(getApplication(), it) }
+            .takeIf { MediaOutputNode.UPSCALER_MODEL !in params }
+
+    /** ⭐ The name an enlargement is kept under in [lookCache]. */
+    private fun upscaleFile(imageId: String, scale: Int, params: Map<String, String>): String {
+        val id = params[MediaOutputNode.UPSCALER_MODEL] ?: lookUpscaler(params)?.id ?: params[MediaOutputNode.UPSCALER].orEmpty()
+        return "up_" + imageId + "_" + id + "_" + scale + PostSteps.creativityKey(id, params)
+    }
+
     /**
      * ⭐⭐ The enlargement behind a look, through the SAME latch and graph a kept picture's is ([enlarge]), so Cancel, the
      * run line and the wake lock are the Run's own. ⚠ Kept on disk under its own name: a colour changed after it does not
@@ -14469,14 +14488,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val wanted = UpscaleNode.scaleOf(params[MediaOutputNode.SCALE])
         val scale = UpscaleNode.fittingScale(src.width, src.height, wanted)
             ?: throw PostLooks.TooLarge(text(R.string.run_not_upscaled_too_large, src.width, src.height, UpscaleNode.MAX_OUT_EDGE))
-        val upscaler = params[MediaOutputNode.UPSCALER].orEmpty()
-        val spec = UpscalerChoice.resolve(getApplication(), upscaler) ?: throw PostLooks.Failed(text(R.string.upscale_no_upscaler, upscaler))
-        val key = "up_" + original.imageId + "_" + spec.id + "_" + scale + PostSteps.creativityKey(spec.id, params)
+        val key = upscaleFile(original.imageId, scale, params)
         withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { lookCache.get(key) }.getOrNull() }?.let {
             // ⭐ From the cache: the time is the one this enlargement first took, when this session made it.
             lookUpscaleMs[key]?.let { ms -> lastLookUpscaleMs[original.imageId] = ms } ?: lastLookUpscaleMs.remove(original.imageId)
             return it
         }
+        // ⚠ After the cache: what an upscaler deleted since has made is still there.
+        val spec = lookUpscaler(params) ?: throw PostLooks.Failed(text(R.string.upscale_no_upscaler, params[MediaOutputNode.UPSCALER].orEmpty()))
         if (scale < wanted) toast(text(R.string.run_upscaled_smaller, scale, wanted, UpscaleNode.MAX_OUT_EDGE))
         // ⚠ One that was just stopped is still letting go of the backend.
         kotlinx.coroutines.withTimeoutOrNull(10_000) { while (busy) kotlinx.coroutines.delay(50) }

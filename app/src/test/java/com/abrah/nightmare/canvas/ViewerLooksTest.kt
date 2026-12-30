@@ -71,7 +71,7 @@ class ViewerLooksTest {
         val memory = HashMap(disk)
         var gate: CompletableDeferred<Unit>? = null
         override fun model(upscaler: String) = upscaler
-        override fun ready(params: Map<String, String>) = true
+        override fun ready(params: Map<String, String>, original: com.abrah.nightmare.Look) = true
         override fun ranWith(imageId: String, nodeId: String): Map<String, String>? = null
         override fun show(nodeId: String, looks: Looks) {
             canvas = canvas.showing(nodeId, looks)
