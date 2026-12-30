@@ -71,6 +71,9 @@ class DefaultLayoutTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
+    /** ⚠ Typing in the negative opens its fold for good, and the next test had a page of another height. */
+    @org.junit.After fun closeTheFold() = com.abrah.nightmare.Prefs.setNegativeOpen(rule.activity, false)
+
     private var state by mutableStateOf(CanvasState(defaultWorkflow()))
     private var zoom by mutableStateOf(DefaultZoom.NORMAL)
     private var zooming by mutableStateOf(false)
@@ -400,6 +403,9 @@ class DefaultLayoutTest {
     private fun ownNegative(w: Workflow = defaultWorkflow()) = w.copy(graph = w.graph.withParams("prompt", mapOf("negative" to "blurry hands")))
     private fun box(words: String) = rule.onNode(androidx.compose.ui.test.hasSetTextAction() and androidx.compose.ui.test.hasText(words, substring = true))
 
+    /** The page's own root, known by its prompt. ⚠ A tap in a box brings the caret's handle, a small window and a root of its own. */
+    private fun whole() = rule.onNode(androidx.compose.ui.test.isRoot() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("cat on", substring = true)))
+
     /** Every text that stands on the page once: its size, and its place seen from the prompt. */
     private fun places(): Map<String, List<Float>> {
         val at = box("a cat on grass").fetchSemanticsNode().positionInRoot.y
@@ -411,7 +417,7 @@ class DefaultLayoutTest {
     private fun samePlaces(what: String, was: Map<String, List<Float>>) {
         val now = places()
         val both = was.keys intersect now.keys
-        val half = rule.onRoot().fetchSemanticsNode().boundsInRoot.width / 2
+        val half = whole().fetchSemanticsNode().boundsInRoot.width / 2
         assertTrue("$what: both columns are compared: $both", both.size >= 6 && both.any { was.getValue(it)[2] > half } && both.any { was.getValue(it)[2] < half })
         for (k in both) was.getValue(k).zip(now.getValue(k)).forEach { (a, b) -> assertEquals("$what: $k, ${was[k]} to ${now[k]}", a, b, 1f) }
     }
@@ -431,9 +437,9 @@ class DefaultLayoutTest {
         assertEquals("$z, $words", size, box(words).fetchSemanticsNode().size)
         samePlaces("$z, $words, typing", was)
         val line = box(words).fetchSemanticsNode().positionInRoot.y + at
-        val keys = rule.onRoot().fetchSemanticsNode().boundsInRoot.bottom - 300 * rule.density.density
+        val keys = whole().fetchSemanticsNode().boundsInRoot.bottom - 300 * rule.density.density
         assertTrue("$z, $words: the line at $line, the keyboard from $keys", line > 0f && line < keys)
-        picture?.let(::shoot)
+        picture?.let { whole().captureRoboImage(goldenPath(this, it)) }
         val before = state.workflow.graph.byId["prompt"]!!.params.values.sumOf { it.length }
         box(words).performTextInput("x")
         rule.waitForIdle()
@@ -475,7 +481,7 @@ class DefaultLayoutTest {
             box(words).performTouchInput { click(Offset(width * 0.9f, height / 2f)) }
             keyboard(300)
             val at = undo.fetchSemanticsNode().boundsInRoot
-            val keys = rule.onRoot().fetchSemanticsNode().boundsInRoot.bottom - 300 * rule.density.density
+            val keys = whole().fetchSemanticsNode().boundsInRoot.bottom - 300 * rule.density.density
             assertTrue("$at over $keys", at.bottom <= keys && at.bottom > keys - 60 * rule.density.density)
             val was = state.workflow.graph
             box(words).performTextInput("x")
@@ -485,8 +491,12 @@ class DefaultLayoutTest {
             rule.waitForIdle()
             assertEquals("taken back in $words", was, state.workflow.graph)
         }
-        rule.runOnUiThread { rule.activity.currentFocus?.clearFocus() }
+        // ⭐ Left as a person leaves it: the zoom's panel ends the typing, and the page is back without the line.
+        keyboard(0)
+        open()
+        rule.onNodeWithText(text(R.string.crop_done)).performClick()
         rule.waitForIdle()
+        box("cat on").assertExists()
         undo.assertDoesNotExist()
     }
 

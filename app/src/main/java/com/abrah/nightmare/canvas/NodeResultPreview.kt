@@ -81,7 +81,7 @@ internal fun NodeResultPreview(
     // with the same confirm on the bin (`docs/UI.md` §8.3).
     // ⭐ A Face edit node draws it UNDER its picture and without the bin (the user, 2026-10-21): the
     // picture is the page there, and Run makes it again.
-    val actions: @Composable () -> Unit = { if (onSaveImage != null) {
+    val actions: @Composable (Boolean) -> Unit = { resting -> if (onSaveImage != null) {
         Row(
             Modifier.layoutId(PagePart.ICONS),
             verticalAlignment = Alignment.CenterVertically,
@@ -118,19 +118,20 @@ internal fun NodeResultPreview(
                 onUpscale = onUpscale,
                 upscaleDisabledReason = upscaleDisabledReason,
                 onInfo = onShowInfo,
+                resting = resting,
             )
         }
     } }
     // ⭐⭐ While a Default view run goes, the output page shows the run where its picture will
     // be — the frame at the render's shape, log inside, no popup ([RunFrame], 2026-10-10).
     // ⭐ With a frame of the picture forming, the frame shows IT under a slim progress line ([OutputSlot.FORMING]).
-    // ⭐ Enlarging: the icons and the arrows keep their places, dimmed, so pressing Upscale moves nothing (the user, 2026-12-22).
+    // ⭐ Enlarging: the icons and the arrows keep their places, dimmed (the save icon alone works, [PictureActions]), so pressing Upscale moves nothing (the user, 2026-12-22).
     // ⭐ Upright in two columns the picture stands beside the settings ([NodePagePolicy]). ⚠ Not a pair, one over the other.
     val spot = LocalResultSpot.current?.takeIf { beforeImage == null && node.type == "core.output" }
     val place = spot?.place
     val enlarging = looks?.upscaling == true && preview != null
     if (runFrame != null && node.type == "core.output") {
-        if (enlarging) Resting(Modifier.layoutId(PagePart.ICONS), actions)
+        if (enlarging) actions(true)
         RunFrame(
             runFrame,
             // ⭐ Enlarging the picture that is there: it stays in the frame, at its own shape, over the run's line.
@@ -153,7 +154,7 @@ internal fun NodeResultPreview(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (!faceNode) actions()
+        if (!faceNode) actions(false)
         // ⭐⭐ A clip loops here exactly as it does on the node.
         //
         // ⚠ Its OWN ticker rather than one shared with the canvas: the sheet
@@ -219,7 +220,7 @@ internal fun NodeResultPreview(
                 .clip(RoundedCornerShape(10.dp))
                 .clickable { if (faceNode) onEditFace() else onViewFullscreen() },
         )
-        if (faceNode) actions()
+        if (faceNode) actions(false)
         looks?.let { LooksRow(it, Modifier.layoutId(PagePart.LOOKS)) }
     }
     if (spot != null && runFrame == null && preview == null) EmptyFrame(spot)

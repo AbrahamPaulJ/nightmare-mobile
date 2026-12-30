@@ -148,7 +148,13 @@ fun PictureActions(
      * remembered for the row, so it was said about a picture that was never saved.
      */
     pictureKey: Any? = null,
+    /**
+     * ⭐ The picture is being enlarged: the row rests in its place ([Resting]), all but 💾 (Abraham, 2026-12-31: "we should still offer the save
+     * icon for the intermediates and first output").
+     */
+    resting: Boolean = false,
 ) {
+    val rest: @Composable (@Composable () -> Unit) -> Unit = { icon -> if (resting) Resting(content = icon) else icon() }
     // ⭐⭐⭐ **32dp buttons, not the 48dp default**, and this is a bug fix.
     //
     // ⚠⚠⚠ Reported 2026-09-22: *"theres just some shitty dot or line
@@ -170,7 +176,7 @@ fun PictureActions(
     // ⚠⚠ **CLEAR, not delete** (the user's call, 2026-09-17): on a node this
     // empties the node; the picture is gone only if nothing else holds it. An
     // AUTOSAVED History copy goes with it; a hand-kept one stays.
-    onDelete?.let {
+    onDelete?.let { rest {
         HintIconButton(onClick = { if (deleteDisabledReason != null) onDisabledAction?.invoke(deleteDisabledReason) else confirming = true }, hint = deleteDisabledReason ?: stringResource(if (isClip) R.string.picture_cd_clear_clip else R.string.picture_cd_clear_picture), modifier = small) {
             Icon(
                 Icons.Filled.Delete,
@@ -178,7 +184,7 @@ fun PictureActions(
                 tint = if (deleteDisabledReason != null) deleteTint.copy(alpha = 0.38f) else deleteTint,
             )
         }
-    }
+    } }
     // ⭐ 💾 Keep — into Results, with the flow that made it.
     onKeep?.let { keep ->
         HintIconButton(
@@ -202,7 +208,7 @@ fun PictureActions(
             )
         }
     }
-    onShare?.let { share ->
+    onShare?.let { share -> rest {
         HintIconButton(onClick = share, hint = stringResource(if (isClip) R.string.picture_cd_share_clip else R.string.picture_cd_share_picture), modifier = small) {
             Icon(
                 com.abrah.nightmare.ui.ShareIcon,
@@ -210,8 +216,8 @@ fun PictureActions(
                 tint = tint,
             )
         }
-    }
-    onSendTo?.takeIf { !isClip }?.let { send ->
+    } }
+    onSendTo?.takeIf { !isClip }?.let { send -> rest {
         HintIconButton(onClick = send, hint = stringResource(R.string.picture_cd_send_to_flow), modifier = small) {
             Icon(
                 com.abrah.nightmare.ui.SendToIcon,
@@ -219,8 +225,8 @@ fun PictureActions(
                 tint = tint,
             )
         }
-    }
-    onStar?.let { star ->
+    } }
+    onStar?.let { star -> rest {
         HintIconButton(onClick = star, hint = stringResource(if (favourite) R.string.results_cd_remove_favourite else R.string.picture_cd_keep_favourite), modifier = small) {
             Icon(
                 Icons.Filled.Star,
@@ -231,7 +237,7 @@ fun PictureActions(
                 tint = if (favourite) starKeptTint else starIdleTint,
             )
         }
-    }
+    } }
 
     // ⭐ GitHub #73 (a tester with big hands, the user's pick 2026-10-30): Download sits away from Keep, after the
     // star. Beside Keep it took taps meant for Keep and wrote to the gallery with no confirmation; Keep's neighbours
@@ -244,7 +250,7 @@ fun PictureActions(
     // looked impossible. ⇒ The glyph never changes and the toast is the
     // feedback. ⚠ The KEEP button still ticks, because being in Results is a
     // STATE with two values, not an action you can repeat.
-    onDownload?.let { download ->
+    onDownload?.let { download -> rest {
         HintIconButton(
             onClick = {
                 // ⚠⚠ A COOLDOWN, not a one-shot. The glyph never becomes a tick
@@ -268,11 +274,11 @@ fun PictureActions(
                 tint = tint,
             )
         }
-    }
+    } }
     // ⚠ Upscale then info — the same tail the Results row ends with
     // (`docs/UI.md` §8.11), so the two surfaces read the same way at the end
     // even though they order the first few differently.
-    onUpscale?.takeIf { !isClip }?.let { up ->
+    onUpscale?.takeIf { !isClip }?.let { up -> rest {
         HintIconButton(
             onClick = {
                 if (upscaleDisabledReason != null) onDisabledAction?.invoke(upscaleDisabledReason)
@@ -288,13 +294,13 @@ fun PictureActions(
                 tint = if (upscaleDisabledReason != null) tint.copy(alpha = 0.38f) else tint,
             )
         }
-    }
+    } }
     onSaveFrame?.takeIf { isClip }?.let { save ->
         HintIconButton(onClick = save, hint = stringResource(R.string.picture_cd_save_frame), modifier = small) {
             Icon(com.abrah.nightmare.ui.FrameIcon, contentDescription = null, tint = tint)
         }
     }
-    onInfo?.let { info ->
+    onInfo?.let { info -> rest {
         HintIconButton(onClick = info, hint = stringResource(if (isClip) R.string.picture_cd_info_clip else R.string.picture_cd_info_picture), modifier = small) {
             Icon(
                 Icons.Filled.Info,
@@ -302,7 +308,7 @@ fun PictureActions(
                 tint = tint,
             )
         }
-    }
+    } }
 
     if (confirming && onDelete != null) {
         ConfirmDelete(
