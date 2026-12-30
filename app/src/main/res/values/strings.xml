@@ -1472,6 +1472,8 @@
     <string name="agent_models_none">No model matches. The name you typed is used as it is</string>
     <string name="view_nodes">Default</string>
     <string name="zoom_adjust">Adjust the Default view zoom</string>
+    <string name="text_size_adjust">Adjust the Advanced view text size</string>
+    <string name="text_size_title">Text size</string>
     <string name="zoom_pinch">Pinch to fit more</string>
     <string name="zoom_advice">Zoom out as far as you can still read comfortably, to see more of the workflow at once.</string>
     <string name="zoom_normal">Normal</string>

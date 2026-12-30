@@ -222,7 +222,7 @@ fun defaultWorkflow(): Workflow = Workflow(
  *   must be in the renderer's own PORT order — prompt before image — or the
  *   wires cross again.
  */
-private fun flowLayout(vararg ids: String): Map<String, Pt> {
+private fun flowLayout(vararg ids: String, step: Float = FEED_STEP_Y): Map<String, Pt> {
     // ⭐⭐⭐ **TWO nodes is a feeder and an output, with no worker between
     // them** — the Upscale flow since `image.upscale` was deleted (2026-09-22).
     //
@@ -245,9 +245,9 @@ private fun flowLayout(vararg ids: String): Map<String, Pt> {
     val output = ids.last()
     // ⭐ The renderer sits BETWEEN its feeders, which is what keeps both wires
     // short and stops either of them travelling past a node.
-    val middle = TOP + (feeders.size - 1) * FEED_STEP_Y / 2f
+    val middle = TOP + (feeders.size - 1) * step / 2f
     return buildMap {
-        feeders.forEachIndexed { i, id -> put(id, Pt(LEFT, TOP + i * FEED_STEP_Y)) }
+        feeders.forEachIndexed { i, id -> put(id, Pt(LEFT, TOP + i * step)) }
         put(worker, Pt(WORKER_X, middle + WORKER_DROP))
         put(output, Pt(OUTPUT_X, middle + WORKER_DROP + OUTPUT_DROP))
     }
@@ -287,11 +287,20 @@ private const val LEFT = 24f
 
 /**
  * ⚠⚠ Clear of a PROMPT node, not of a photo one. A prompt is born with two
- * prose boxes and their captions, ~300 units tall, and it is always the first
- * feeder — so the second feeder is placed below that, not below the short node
- * it happens to be.
+ * prose boxes and their captions, up to ~350 units tall at the smallest text, and it
+ * is always the first feeder — so the second feeder is placed below that, not below
+ * the short node it happens to be. ⚠ At a larger text the cards slide ([slid]).
  */
 private const val FEED_STEP_Y = 380f
+
+/** ⭐ [FEED_STEP_Y] for a flow whose own [prompt] is longer than any model's. */
+private fun feedStep(prompt: String): Float = maxOf(
+    FEED_STEP_Y,
+    layout(
+        Workflow(Graph(listOf(Node("prompt", "core.prompt", params = mapOf("prompt" to prompt, "negative" to "")))), emptyMap()),
+        com.abrah.nightmare.NODE_TYPES, text = CanvasTextSize.SMALLEST.scale,
+    ).single().height + 30f,
+)
 
 /**
  * ⚠ Past the 380-wide prose column, with a gap a wire can be seen in.
@@ -1273,7 +1282,7 @@ fun h3ReferenceWorkflow(): Workflow = Workflow(
             Node("output", "core.output", inputs = sources("media" to "video:video")),
         )
     ),
-    flowLayout("prompt", "image", "video", "output"),
+    flowLayout("prompt", "image", "video", "output", step = feedStep(com.abrah.nightmare.npu.VideoPrompts.H3_REF)),
 )
 
 /**
