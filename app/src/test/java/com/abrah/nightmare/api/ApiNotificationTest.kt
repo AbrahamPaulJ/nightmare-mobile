@@ -39,4 +39,21 @@ class ApiNotificationTest {
             ctrl.destroy()
         }
     }
+
+    /** ⭐ Its tap did nothing: the one notice that did not open the app. */
+    @Test
+    fun aTapOnItOpensTheApp() {
+        val ctx = ApplicationProvider.getApplicationContext<Application>()
+        val ctrl = Robolectric.buildService(ApiService::class.java, Intent(ctx, ApiService::class.java))
+        ctrl.create().get().listAddresses = { listOf("192.168.7.4") }
+        ctrl.startCommand(0, 1)
+        try {
+            val n = shadowOf(ctx.getSystemService(NotificationManager::class.java)).getNotification(ApiService.NOTIFICATION_ID)
+            val tap = shadowOf(n.contentIntent)
+            assertEquals(true, tap.isActivityIntent)
+            assertEquals(com.abrah.nightmare.MainActivity::class.java.name, tap.savedIntent.component?.className)
+        } finally {
+            ctrl.destroy()
+        }
+    }
 }

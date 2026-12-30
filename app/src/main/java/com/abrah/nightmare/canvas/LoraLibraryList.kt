@@ -103,7 +103,7 @@ fun LoraLibraryList(rows: List<Pair<String, Long>>, onDelete: ((String) -> Unit)
                         Text(b.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
                     Text(
-                        stringResource(R.string.installed_mb, item.bytes shr 20),
+                        com.abrah.nightmare.ui.installedText(item.bytes),
                         style = NoteTextStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

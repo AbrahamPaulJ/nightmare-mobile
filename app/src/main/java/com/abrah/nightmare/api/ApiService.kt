@@ -126,6 +126,8 @@ class ApiService : LanguageService() {
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_sys_upload_done)
             .setOngoing(true)
+            // ⭐ A tap opens the app, as every other notice's does.
+            .setContentIntent(com.abrah.nightmare.RunNotice.openApp(this))
             .addAction(Notification.Action.Builder(null, getString(R.string.api_stop), stop).build())
             .build()
     }

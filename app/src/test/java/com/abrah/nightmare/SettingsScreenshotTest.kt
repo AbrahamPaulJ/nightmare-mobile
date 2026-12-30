@@ -31,6 +31,8 @@ open class SettingsScreenshotTest {
         lanBlocked: Boolean = false,
         upscalers: Map<UpscaleSlot, String>? = null,
         focus: com.abrah.nightmare.ui.SettingsFocus? = null,
+        material3: Boolean = false,
+        filter: Boolean = false,
     ) =
         drawGolden(filePath = goldenPath(this, name)) {
             NightmareTheme(darkTheme = dark, black = black, accent = accent) {
@@ -41,6 +43,7 @@ open class SettingsScreenshotTest {
                     theme = if (black) Prefs.Theme.BLACK else Prefs.Theme.SYSTEM,
                     onTheme = {},
                     accent = accent,
+                    material3 = material3,
                     loras = loras,
                     onImportLora = {},
                     onDeleteLora = if (loras.isEmpty()) null else { _ -> },
@@ -52,6 +55,8 @@ open class SettingsScreenshotTest {
                     initialPage = page,
                     focus = focus,
                     lowRam = lowRam,
+                    contentFilter = filter,
+                    contentFilterRow = if (filter) ToolRow("Content filter", 5L shl 20, installed = true, onDisk = 5L shl 20) else null,
                     // ⭐ The models folder in Download/, access revoked, and
                     // models left behind in app storage — every line it can draw.
                     modelsPlace = if (downloadFolder) ModelStorage.Place.DOWNLOAD else ModelStorage.Place.APP,
@@ -78,6 +83,11 @@ open class SettingsScreenshotTest {
     /** ⭐ The accents (2026-10-24): blue on dark, pink on light; every surface and control follows, nothing else. */
     @Test fun appearanceBlue() = shoot("settings-appearance-blue", 0, accent = Prefs.Accent.BLUE)
     @Test fun appearancePinkLight() = shoot("settings-appearance-pink-light", 0, accent = Prefs.Accent.PINK, dark = false)
+    /** ⭐ Material 3 style takes the wallpaper's colours: the accents above it are dimmed, their name says whose colours these are. */
+    @Test fun appearanceMaterial3() = shoot("settings-appearance-material3", 0, accent = Prefs.Accent.TEAL, material3 = true)
+    /** ⭐ "Open on" in Russian on a narrow phone: the two names under each other, whole. ⚠ Tall: the third card. */
+    @Config(qualifiers = "ru-w360dp-h1400dp-xxhdpi")
+    @Test fun appearanceRussianNarrow() = shoot("settings-appearance-ru-w360", 0)
     @Test fun prompts() = shoot("settings-prompts", 1)
     @Test fun models() = shoot("settings-models", 2, downloadFolder = true)
     @Test fun advanced() = shoot("settings-advanced", 3)
@@ -120,6 +130,11 @@ open class SettingsScreenshotTest {
     @Test fun performance() = shoot(
         "settings-performance", 4,
         lowRam = Prefs.LowRam(sdxl = true, anima = true, animaSeqDit = false, runSound = true, heatPause = true),
+    )
+    /** ⭐ The content filter on: "Show the picture forming" is off and locked, with its reason. */
+    @Test fun resultsFiltered() = shoot(
+        "settings-results-filtered", 3, filter = true,
+        lowRam = Prefs.LowRam(sdxl = true, anima = true, animaSeqDit = false),
     )
     /** ⭐ Results (the user, 2026-11-14): the picture info, the credit strip with its name field, the Info as text. */
     @Test fun results() = shoot(

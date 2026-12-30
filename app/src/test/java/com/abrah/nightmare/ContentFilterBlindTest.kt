@@ -47,7 +47,7 @@ class ContentFilterBlindTest {
     fun aPictureTheModelCouldNotScoreIsNotShown() {
         val id = images.put(bitmap())
         ContentFilter.scoreFn = { _, _ -> null }   // the session would not open
-        assertEquals(ContentFilter.COULD_NOT_CHECK, ContentFilter.screen(ctx, images, Value.Image(id, 8, 8)))
+        assertEquals(ctx.getString(R.string.filter_could_not_check), ContentFilter.screen(ctx, images, Value.Image(id, 8, 8)))
         assertNull("nothing cached as clean", ContentFilter.cachedScore(id))
         // The model back: the same picture is looked at, and shown.
         ContentFilter.scoreFn = { _, _ -> 0.1f }
@@ -57,7 +57,7 @@ class ContentFilterBlindTest {
     @Test
     fun aPictureNoLongerInTheStoreIsNotShown() {
         ContentFilter.scoreFn = { _, _ -> 0.1f }
-        assertEquals(ContentFilter.COULD_NOT_CHECK, ContentFilter.screen(ctx, images, Value.Image("img_gone", 8, 8)))
+        assertEquals(ctx.getString(R.string.filter_could_not_check), ContentFilter.screen(ctx, images, Value.Image("img_gone", 8, 8)))
     }
 
     @Test
@@ -66,18 +66,18 @@ class ContentFilterBlindTest {
         val clip = Value.Video("/nowhere/clip.mp4", 16, 8, 8, poster)
         ContentFilter.scoreFn = { _, _ -> 0.1f }
         ContentFilter.clipFrames = { _, _ -> false }   // the clip would not open
-        assertEquals(ContentFilter.COULD_NOT_CHECK, ContentFilter.screen(ctx, images, clip))
+        assertEquals(ctx.getString(R.string.filter_could_not_check), ContentFilter.screen(ctx, images, clip))
         assertNull(ContentFilter.cachedScore(clip.path))
         // Opened, but not one frame came out of it.
         ContentFilter.clipFrames = { _, _ -> true }
-        assertEquals(ContentFilter.COULD_NOT_CHECK, ContentFilter.screen(ctx, images, clip))
+        assertEquals(ctx.getString(R.string.filter_could_not_check), ContentFilter.screen(ctx, images, clip))
         assertNull(ContentFilter.cachedScore(clip.path))
         // A frame the model could not score.
         var calls = 0
         ContentFilter.scoreFn = { _, _ -> if (calls++ == 0) 0.1f else null }
         ContentFilter.forgetScores()
         ContentFilter.clipFrames = { _, each -> each(bitmap()); true }
-        assertEquals(ContentFilter.COULD_NOT_CHECK, ContentFilter.screen(ctx, images, clip))
+        assertEquals(ctx.getString(R.string.filter_could_not_check), ContentFilter.screen(ctx, images, clip))
         assertNull(ContentFilter.cachedScore(clip.path))
     }
 

@@ -114,6 +114,7 @@
     <string name="shape_is_free">이 모델은 한 가지 크기로 렌더링하고 모양에 맞춰 자릅니다. 다시 로드하지 않습니다.</string>
     <string name="unsupported">지원하지 않음</string>
     <string name="installed_mb">설치됨 · %1$d MB</string>
+    <string name="installed_kb">설치됨 · %1$d KB</string>
     <string name="in_use_mb">사용 중 · %1$d MB</string>
     <string name="incomplete_missing">불완전 · %1$s 없음</string>
     <string name="repair">복구</string>
@@ -436,6 +437,7 @@
     <string name="lb_key_link_checkpoints">일부 체크포인트는 CivitAI 키가 필요합니다: 설정에서 추가하세요</string>
     <string name="lb_key_label">CivitAI API 키</string>
     <string name="lb_key_saved">키 저장됨</string>
+    <string name="lb_key_removed">키 삭제됨</string>
     <string name="lb_civitai_title">CivitAI</string>
     <string name="lb_civitai_note">노드의 LoRA 목록에 있는 온라인 검색에 씁니다. 키는 이 폰에 보관되고 CivitAI에만 전송됩니다.</string>
     <string name="lb_mature">성인 콘텐츠 표시</string>
@@ -714,6 +716,7 @@
     <string name="live_preview_title">만들어지는 그림</string>
     <string name="live_preview_note">DiT 모델(Anima, MOSS, FLUX.2, Z-Image 등)이 렌더하는 동안 그림이 만들어지는 모습을 보여 주므로, 잘못된 시작을 일찍 멈출 수 있습니다.</string>
     <string name="live_preview_label">만들어지는 그림 표시</string>
+    <string name="live_preview_filtered">콘텐츠 필터가 켜져 있는 동안 꺼집니다.</string>
     <string name="png_info_title">저장된 그림</string>
     <string name="png_info">어떻게 만들었는지 그림에 기록</string>
     <string name="png_info_hint">프롬프트, 모델, 시드, 스텝, 샘플러, LoRA, 폰, 플로우 전체를 PNG에 넣습니다. CivitAI와 A1111이 읽고, 다른 폰에서 그림을 가져올 때 Nightmare도 다시 읽습니다. AI로 만들었다는 표시도 됩니다.</string>
@@ -1361,6 +1364,7 @@
     <string name="api_listening_title">Nightmare API가 수신 중입니다</string>
     <string name="api_stop">중지</string>
     <string name="api_busy_rendering">API나 에이전트가 렌더 중입니다. 끝나면 다시 실행하세요</string>
+    <string name="flow_busy_rendering">아직 렌더 중입니다. 끝날 때까지 기다리거나 실행을 닫으세요.</string>
     <string name="delete_busy_rendering">API나 에이전트가 렌더 중입니다. 렌더가 끝나면 삭제하세요</string>
     <string name="agent_title">채팅</string>
     <string name="agent_note">에이전트는 직접 키를 가져다 쓰는 AI 모델입니다. 설치된 것을 읽고, 플로우를 고르고, 프롬프트를 써서 여기서 실행합니다. 내 메시지와 도구의 답변은 고른 제공자에게 전송됩니다; 그림은 폰에 남습니다. LoRA나 체크포인트 설정을 찾을 때는 검색어가 CivitAI나 Hugging Face로 전송됩니다.</string>
@@ -1899,8 +1903,12 @@
     <string name="layout_words">정확한 글자</string>
     <string name="layout_words_needed">글자 상자에는 글자가 필요합니다</string>
     <string name="shell_ram_chip">RAM %1$s / %2$s GB 여유 · CPU %3$s° GPU %4$s° NPU %5$s° 배터리 %6$s°</string>
+    <string name="shell_no_checkpoint">체크포인트 필요 없음</string>
+    <plurals name="shell_graphs">
+        <item quantity="other">%1$d 그래프</item>
+    </plurals>
     <string name="chip_temps">칩 온도 표시</string>
-    <string name="chip_temps_hint">RAM 줄에 배터리 대신 CPU, GPU, NPU(각각 가장 뜨거운 센서)를 표시합니다. 발열 경고는 여전히 배터리를 따릅니다.</string>
+    <string name="chip_temps_hint">RAM 줄에 배터리와 함께 CPU, GPU, NPU(각각 가장 뜨거운 센서)를 표시합니다. 발열 경고는 여전히 배터리를 따릅니다.</string>
     <string name="dit_area_too_big">%1$dx%2$d은(는) 이 모델이 폰에서 렌더할 수 있는 양보다 많습니다. 아무 모양이나 %3$dx%4$d 픽셀 이하로 유지하세요: 3840x2160(4K)은 됩니다.</string>
     <string name="dit_edit_too_big_chip">%1$dx%2$d 편집은 이 모델이 %5$s에서 처리할 수 있는 양보다 많습니다. 아무 모양이나 %3$dx%4$d 픽셀 이하로 유지하세요.</string>
     <string name="dit_too_large_try">%1$dx%2$d은(는) 이 폰의 NPU에서 이 모델을 실행하기에 너무 큽니다. %3$dx%4$d 이하로 시도해 보세요.</string>
@@ -1909,6 +1917,8 @@
     <string name="filter_switch">누드 필터</string>
     <string name="filter_switch_hint">모든 그림과 비디오를 폰에서 검사합니다. 필터가 표시한 것은 대신 메모와 함께 실행을 멈춥니다.</string>
     <string name="filter_about">콘텐츠 필터를 위해 결과마다 폰에서 누드 점수를 냅니다 (OpenNSFW2, MIT, Yahoo의 open_nsfw 기반).</string>
+    <string name="filter_hid">콘텐츠 필터가 이 결과를 숨겼습니다 (점수 %1$.2f)</string>
+    <string name="filter_could_not_check">콘텐츠 필터가 이 결과를 검사하지 못해 표시하지 않습니다</string>
     <string name="models_delete_filter_body">%1$d MB가 확보됩니다. 다시 받으려면 %2$d MB를 다운로드해야 합니다. 콘텐츠 필터가 켜져 있으면 다음 실행에서 그것을 다시 요청합니다.</string>
     <string name="dup_title">저장 공간 확보</string>
     <string name="dup_body">같은 파일(텍스트 인코더, VAE, 토크나이저)을 쓰는 모델은 가져온 모델도 포함해 각자 사본을 가질 수 있습니다. 사본 하나만 남기고 다른 모델은 그것을 읽습니다. 삭제하기 전에 파일마다 확보되는 용량을 보여 줍니다.</string>

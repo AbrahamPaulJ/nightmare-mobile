@@ -43,6 +43,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
@@ -146,6 +147,8 @@ fun SettingsScreen(
     onApi: (Boolean) -> Unit = {},
     onRegenerateApiToken: () -> Unit = {},
     onApiCors: (Boolean) -> Unit = {},
+    /** ⭐ Reads the API's state again while its page is shown: its notification's Stop and a new Wi-Fi address change it behind this. */
+    onApiLook: (() -> Unit)? = null,
     /** ⭐ Allow access on the API's "Android is blocking the local network" notice. */
     onAllowLan: () -> Unit = {},
     /** ⭐ The view the app opens on, and the Nodes view's direction (the user's three views). */
@@ -333,7 +336,7 @@ fun SettingsScreen(
                 AppLanguageCard()
                 StudioCard {
                     SectionHeading(stringResource(R.string.accent_title), stringResource(R.string.accent_note))
-                    AccentSwatches(accent, onAccent)
+                    AccentSwatches(accent, onAccent, byWallpaper = material3 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S)
                     SwitchRow(
                         label = stringResource(R.string.material3_label),
                         hint = stringResource(R.string.material3_hint),
@@ -345,10 +348,13 @@ fun SettingsScreen(
                 // ⚠ Agent is not offered as the default — it needs a key first.
                 StudioCard {
                     SectionHeading(stringResource(R.string.views_title), stringResource(R.string.views_note))
-                    Row(Modifier.fillMaxWidth()) {
+                    // ⚠ Half the line each, and under each other where a name needs more: the Russian ones broke inside a word at 360dp.
+                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val half = with(androidx.compose.ui.platform.LocalDensity.current) { (constraints.maxWidth / 2).toDp() }
+                    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth()) {
                         for (v in listOf(com.abrah.nightmare.MainView.NODES, com.abrah.nightmare.MainView.GRAPH)) {
                             Row(
-                                Modifier.weight(1f).clickable { onDefaultView(v) },
+                                Modifier.widthIn(min = half).clickable { onDefaultView(v) },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 RadioButton(selected = defaultView == v, onClick = { onDefaultView(v) })
@@ -358,6 +364,7 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                    }
                     }
                     androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     com.abrah.nightmare.canvas.BoolKnobRow(
@@ -423,7 +430,7 @@ fun SettingsScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text(row.name, style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        stringResource(R.string.installed_mb, row.bytes shr 20),
+                                        installedText(row.bytes),
                                         style = NoteTextStyle,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -525,7 +532,7 @@ fun SettingsScreen(
                 val isOrigin = base == Prefs.HF_ORIGIN
                 val isMirror = base == Prefs.HF_MIRROR
                 var custom by remember(base) {
-                    mutableStateOf(if (isOrigin || isMirror) "" else base)
+                    mutableStateOf(caretAtEnd(if (isOrigin || isMirror) "" else base))
                 }
                 // ⭐⭐ Custom is SELECTED on the tap, before any URL exists — Local Dream's way (the
                 // user, 2026-10-10: the radio "cant be selected"). It used to select only once a
@@ -537,7 +544,7 @@ fun SettingsScreen(
                 val focus = remember { androidx.compose.ui.focus.FocusRequester() }
                 val askLan = rememberLanAsk()
                 val commit = {
-                    val url = custom.trim()
+                    val url = Prefs.withScheme(custom.text)
                     if (url != base && com.abrah.nightmare.LocalNetwork.isLan(url)) askLan()
                     if (url.removePrefix("https://").removePrefix("http://").isNotBlank() && url != base) onDownloadBase(url)
                 }
@@ -559,7 +566,7 @@ fun SettingsScreen(
                     selected = customOn,
                     onSelect = {
                         customPicked = true
-                        if (custom.isBlank()) custom = "https://"
+                        if (custom.text.isBlank()) custom = caretAtEnd("https://")
                     },
                 ) {
                     androidx.compose.runtime.LaunchedEffect(customPicked) {
@@ -660,7 +667,7 @@ fun SettingsScreen(
                     )
                 }
                 // ⭐ TG-046: the picture forming on the Output while a DiT model renders ([Prefs.ditLivePreview]).
-                LivePreviewCard()
+                LivePreviewCard(contentFilter)
                 // ⭐ What goes out with a shared picture (the user, 2026-11-14): the credit strip (on by default, a name
                 // optional) and its Info as the message text (off by default).
                 StudioCard {
@@ -788,6 +795,17 @@ fun SettingsScreen(
                 }
         }
         Page.ADVANCED -> Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // ⚠ Pulling down the notifications is no pause for the app, so nothing else tells this page.
+            if (api != null && onApiLook != null) {
+                val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+                androidx.compose.runtime.LaunchedEffect(owner) {
+                    while (true) {
+                        kotlinx.coroutines.delay(API_LOOK_MS)
+                        // ⚠ Not behind another app: the return to this one reads it anyway.
+                        if (owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) onApiLook()
+                    }
+                }
+            }
             if (api != null) ApiSection(api, onApi, onRegenerateApiToken, onApiCors, onAllowLan)
             // ⭐⭐ **Clean temp files** — ported from upstream at the user's ask,
             // 2026-09-20. ⚠⚠ It SCANS first and shows the total, because the
@@ -1281,19 +1299,35 @@ private fun AppLanguageCard() {
     }
 }
 
+/** ⭐ "installed · 24 KB": most embeddings are under 1 MB and read "0 MB" ([com.abrah.nightmare.ModelInstaller.sizeText]'s rule). */
+@Composable
+internal fun installedText(bytes: Long): String =
+    if (bytes < 1L shl 20) stringResource(R.string.installed_kb, bytes shr 10) else stringResource(R.string.installed_mb, bytes shr 20)
+
+private const val API_LOOK_MS = 2_000L
+
+/** ⚠ With a plain text the caret stands at 0 once the app sets the focus: the address was typed in FRONT of "https://" (the prompt's and Save's fields had it too). */
+private fun caretAtEnd(text: String) =
+    androidx.compose.ui.text.input.TextFieldValue(text, androidx.compose.ui.text.TextRange(text.length))
+
 /** ⚠ Each language named in itself, never translated; null = the phone's ([R.string.language_system]). */
 private val APP_LANGUAGES =
     listOf("" to null, "en" to "English", "ru" to "Русский", "zh" to "中文", "ja" to "日本語", "ko" to "한국어")
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun AccentSwatches(accent: Prefs.Accent, onAccent: (Prefs.Accent) -> Unit) {
+private fun AccentSwatches(
+    accent: Prefs.Accent, onAccent: (Prefs.Accent) -> Unit,
+    /** ⭐ Material 3 style takes the wallpaper's colours whatever is picked here: dimmed, no tap. The pick is kept for when it is off. */
+    byWallpaper: Boolean = false,
+) {
+    val shown = if (byWallpaper) Prefs.Accent.WALLPAPER else accent
     val context = LocalContext.current
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val choices = Prefs.Accent.entries.filter {
         it != Prefs.Accent.WALLPAPER || android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
     }
-    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth()) {
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().alpha(if (byWallpaper) 0.38f else 1f)) {
         for (a in choices) {
             // ⭐ The wallpaper swatch is its three colours swept round the circle, so it reads as "from the
             // wallpaper" rather than as one more colour.
@@ -1304,22 +1338,22 @@ private fun AccentSwatches(accent: Prefs.Accent, onAccent: (Prefs.Accent) -> Uni
             val name = stringResource(accentName(a))
             androidx.compose.foundation.layout.Box(
                 Modifier.size(48.dp)
-                    .selectable(selected = accent == a, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = { onAccent(a) })
+                    .selectable(selected = shown == a, enabled = !byWallpaper, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = { onAccent(a) })
                     .semantics { contentDescription = name },
                 contentAlignment = Alignment.Center,
             ) {
                 androidx.compose.foundation.layout.Box(
                     Modifier.size(36.dp)
                         .then(
-                            if (accent == a) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape)
+                            if (shown == a) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape)
                             else Modifier,
                         )
-                        .padding(if (accent == a) 4.dp else 0.dp)
+                        .padding(if (shown == a) 4.dp else 0.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(fill, androidx.compose.foundation.shape.CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (accent == a) {
+                    if (shown == a) {
                         androidx.compose.material3.Icon(
                             androidx.compose.material.icons.Icons.Filled.Check, contentDescription = null,
                             tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(18.dp),
@@ -1329,7 +1363,7 @@ private fun AccentSwatches(accent: Prefs.Accent, onAccent: (Prefs.Accent) -> Uni
             }
         }
     }
-    Text(stringResource(accentName(accent)), style = MaterialTheme.typography.bodyLarge)
+    Text(stringResource(accentName(shown)), style = MaterialTheme.typography.bodyLarge)
 }
 
 private fun accentName(a: Prefs.Accent): Int = when (a) {
@@ -1364,7 +1398,7 @@ private fun ShareNameField(name: String, onSave: (String) -> Unit) {
 
 /** ⭐ TG-046: show the picture forming while a DiT model renders ([Prefs.ditLivePreview]), on by default. */
 @Composable
-private fun LivePreviewCard() {
+private fun LivePreviewCard(contentFilter: Boolean) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var on by remember { mutableStateOf(Prefs.ditLivePreview) }
     StudioCard {
@@ -1372,8 +1406,11 @@ private fun LivePreviewCard() {
         SwitchRow(
             label = stringResource(R.string.live_preview_label),
             hint = stringResource(R.string.live_preview_note),
-            checked = on,
+            // ⚠ Unfinished frames are not checked, so the filter shows none: said here, and the pick is kept.
+            checked = on && !contentFilter,
             onChange = { v -> on = v; Prefs.setDitLivePreview(ctx, v) },
+            enabled = !contentFilter,
+            note = stringResource(R.string.live_preview_filtered).takeIf { contentFilter },
         )
     }
 }

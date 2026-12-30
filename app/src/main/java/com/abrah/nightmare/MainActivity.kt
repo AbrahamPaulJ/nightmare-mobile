@@ -753,10 +753,10 @@ fun HarnessScreen(
             // ⚠ A flow opened from Results has a name now, so the run bar
             // stops reading "unsaved flow" for a graph that plainly came from
             // somewhere. Saved name first, then the result's, then neither.
-            flowName = vm.activeFlow.name ?: vm.openedResultName ?: "unsaved flow",
+            flowName = vm.activeFlow.name ?: vm.openedResultName ?: stringResource(R.string.canvas_unsaved_flow),
             flowDirty = vm.activeFlow.dirty,
             ram = vm.load?.let { l ->
-                com.abrah.nightmare.ui.ramLine(shellLoadOf(l, vm.modelLabel))
+                com.abrah.nightmare.ui.ramLine(shellLoadOf(l, vm.modelLabel, androidx.compose.ui.platform.LocalContext.current.resources))
             },
             runCards = vm.runOnSpec.let { spec ->
                 com.abrah.nightmare.canvas.RunCards(
@@ -915,7 +915,7 @@ fun HarnessScreen(
             flowName = vm.activeFlow.name ?: vm.openedResultName ?: stringResource(R.string.drawer_unsaved_flow),
             flowDirty = vm.activeFlow.dirty,
             onSaveFlow = { vm.closeLibrary(); vm.setCanvasVisible(true); saveRequest++ },
-            load = vm.load?.let { shellLoadOf(it, vm.modelLabel) },
+            load = vm.load?.let { shellLoadOf(it, vm.modelLabel, androidx.compose.ui.platform.LocalContext.current.resources) },
             onSettings = { vm.closeLibrary(); openLater { vm.setCanvasVisible(false) } },
             onAbout = { vm.setDeviceInfoVisible(true) },
         )
@@ -1355,6 +1355,7 @@ fun HarnessScreen(
             onAllowLan = allowLan,
             onRegenerateApiToken = vm::regenerateApiToken,
             onApiCors = vm::chooseApiCors,
+            onApiLook = vm::refreshApi,
             defaultView = vm.defaultViewChoice,
             onDefaultView = vm::chooseDefaultView,
             nodesVertical = vm.nodesVertical,
@@ -1922,17 +1923,17 @@ private fun PreviewSampling() = NightmareTheme {
  * says so; two checkpoints read "first +1"; "Loading" while a run is in flight, because a
  * backend launch (2.3–5 s) outlasts the 2 s poll.
  */
-internal fun shellLoadOf(l: HarnessViewModel.CanvasLoad, fallback: String): com.abrah.nightmare.ui.ShellLoad {
+internal fun shellLoadOf(l: HarnessViewModel.CanvasLoad, fallback: String, words: android.content.res.Resources): com.abrah.nightmare.ui.ShellLoad {
     val free = "%.1f".format(l.ramFreeBytes / 1e9)
     val total = "%.1f".format(l.ramTotalBytes / 1e9)
     val idleOr = if (l.running) com.abrah.nightmare.ui.LoadState.LOADING else com.abrah.nightmare.ui.LoadState.IDLE
     val (model, state) = when {
-        l.npuGraphs > 0 -> "${com.abrah.nightmare.npu.NpuFiles.LABEL} · ${l.npuGraphs} graph" +
-            (if (l.npuGraphs == 1) "" else "s") to com.abrah.nightmare.ui.LoadState.LOADED
+        l.npuGraphs > 0 -> "${com.abrah.nightmare.npu.NpuFiles.LABEL} · " +
+            words.getQuantityString(R.plurals.shell_graphs, l.npuGraphs, l.npuGraphs) to com.abrah.nightmare.ui.LoadState.LOADED
         l.resident != null -> l.resident to com.abrah.nightmare.ui.LoadState.LOADED
         !l.graphNeedsCheckpoint ->
             if (l.graphIsVideo) com.abrah.nightmare.npu.NpuFiles.LABEL to idleOr
-            else "no checkpoint needed" to com.abrah.nightmare.ui.LoadState.NONE
+            else words.getString(R.string.shell_no_checkpoint) to com.abrah.nightmare.ui.LoadState.NONE
         else -> {
             val names = l.graphModels
             val more = if (names.size > 1) " +${names.size - 1}" else ""

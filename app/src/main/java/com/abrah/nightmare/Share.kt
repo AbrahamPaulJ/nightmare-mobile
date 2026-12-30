@@ -50,7 +50,7 @@ object Share {
     fun image(context: Context, png: ByteArray, name: String, info: PngInfo.Info? = null, text: String? = null) {
         val f = File(staging(context), sanitise(name) + ".png")
         PngInfo.wrap(f.outputStream(), info).use { it.write(png) }
-        send(context, uriFor(context, f), "image/png", "Share picture", text)
+        send(context, uriFor(context, f), "image/png", context.resources.getQuantityString(R.plurals.results_share_images, 1, 1), text)
     }
 
     /**
@@ -67,7 +67,7 @@ object Share {
                 throw java.io.IOException("the picture could not be encoded")
             }
         }
-        send(context, uriFor(context, f), "image/png", "Share picture", text)
+        send(context, uriFor(context, f), "image/png", context.resources.getQuantityString(R.plurals.results_share_images, 1, 1), text)
     }
 
     /**
@@ -87,7 +87,7 @@ object Share {
     fun video(context: Context, file: File, name: String, text: String? = null) {
         val f = File(staging(context), sanitise(name) + ".mp4")
         file.copyTo(f, overwrite = true)
-        send(context, uriFor(context, f), "video/mp4", "Share clip", text)
+        send(context, uriFor(context, f), "video/mp4", context.getString(R.string.err_share), text)
     }
 
     /**
@@ -100,7 +100,7 @@ object Share {
     fun workflow(context: Context, json: String, name: String) {
         val f = File(staging(context), sanitise(name) + ".json")
         f.writeText(json)
-        send(context, uriFor(context, f), "application/json", "Share flow")
+        send(context, uriFor(context, f), "application/json", context.resources.getQuantityString(R.plurals.results_share_workflows, 1, 1))
     }
 
     /**

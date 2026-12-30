@@ -424,9 +424,14 @@ object Prefs {
         if (downloadBase == HF_ORIGIN || !url.startsWith(HF_ORIGIN)) url
         else downloadBase + url.removePrefix(HF_ORIGIN)
 
-    /** ⚠ Trailing slash guaranteed; blank falls back to the default. */
+    /** ⭐ An address typed without "https://" gets it: without one every download failed with Java's "no protocol". */
+    // ⚠ A whole address pasted behind the field's own "https://" has two: the last one is the person's.
+    internal fun withScheme(value: String): String =
+        value.trim().replace(Regex("^(?:https?://)+(?=https?://)", RegexOption.IGNORE_CASE), "").let { if (it.isEmpty() || "://" in it) it else "https://$it" }
+
+    /** ⚠ Trailing slash and scheme guaranteed; blank falls back to the default. */
     private fun normalise(value: String): String {
-        val t = value.trim()
+        val t = withScheme(value)
         if (t.isEmpty()) return HF_ORIGIN
         return if (t.endsWith("/")) t else "$t/"
     }
@@ -737,7 +742,19 @@ object Prefs {
         if (key == KEY_HEAT_PAUSE) heatPause = on
         if (key == KEY_RUN_SOUND) runSound = on
         if (key == KEY_CHIP_TEMPS) chipTemps = on
-        if (key == KEY_DIT_GPU) { ditGpu = on; ditGpuSetByHand = true }
+        if (key == KEY_DIT_GPU) {
+            // ⭐ On again where the chip has it on by itself is the default again, not a pick by hand: off and on left Klein 4B on
+            // the GPU for good ([DitRoute.npuFirst]) beside a switch that looked as before (the owner's call, 2026-12-30).
+            ditGpuSetByHand = false
+            val byItself = ditGpuDefault()
+            if (on && (byItself || DitGpu.noHmxDefault(DeviceProbe.caps()))) {
+                ditGpu = byItself
+                context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().remove(key).apply()
+                return
+            }
+            ditGpu = on
+            ditGpuSetByHand = true
+        }
         if (key == KEY_V69_NPU) v69Npu = on
         if (key == KEY_DIT_SPECTRUM) ditSpectrum = on
         if (key == KEY_DIT_INT8_HMX) ditInt8Hmx = on
@@ -772,6 +789,22 @@ object Prefs {
     /** ⭐ The switch is off but this phone runs SDXL in low RAM mode anyway: the run log says so. */
     fun sdxlLowRamOverridden(context: Context): Boolean =
         !lowRam(context).sdxl && forcesSdxlLowRam(totalRam(context))
+}
+
+/**
+ * ⭐ Which resident backend a Settings switch binds at launch: the ones let go when it is flipped. ⚠ Heat pause binds none: it is
+ * read per render, and falling through to Anima's case stopped a resident Anima backend for nothing (until 2026-10-31).
+ */
+internal fun ModelSpec.takesAtLaunch(key: String): Boolean = when (key) {
+    // ⚠ The two families [Prefs.lowRamFor] reads it for: a loaded Swap model kept running without it.
+    Prefs.KEY_SDXL_LOWRAM -> family == Family.SDXL || family == Family.SDXL_SWAP
+    Prefs.KEY_WAN_STREAM -> family == Family.WAN
+    Prefs.KEY_ANIMA_LOWRAM, Prefs.KEY_ANIMA_SEQ_DIT -> family == Family.ANIMA
+    // ⭐ Spectrum is a launch variable of the Anima DiT ([BackendProcess.ditSpeedEnv]).
+    Prefs.KEY_DIT_SPECTRUM -> family in BackendProcess.SPECTRUM_FAMILIES
+    // ⭐ The GPU route ([DitGpu]) changes the engine variant, the build and the launch env of every DiT.
+    Prefs.KEY_DIT_GPU, Prefs.KEY_V69_NPU, Prefs.KEY_DIT_INT8_HMX -> isDit
+    else -> false
 }
 
 /**
