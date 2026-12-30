@@ -87,7 +87,7 @@ private class RowWidths(row: Dp) {
 
 /**
  * ⭐⭐⭐ The shell's ONE top row, upright and sideways (the user, 2026-12-30: "we should compact them vertically as much as possible";
- * "no name, one row"): ☰ over the build · the view button · the model · the logo · Save · Results. The word Nightmare is in
+ * "no name, one row"): ☰ over the build · the logo · the view button · the model · Save · Results. The word Nightmare is in
  * the sidebar (`ui/ShellDrawer.kt`). ⭐ His pick of drawings, twice that day: arrows at the view button's side, the model in a container that takes the rest.
  */
 @Composable
@@ -139,10 +139,10 @@ internal fun TopBar(
         val view = rememberViewNameFit(views, w)
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 5.dp).height(ROW), verticalAlignment = Alignment.CenterVertically) {
             menu(w.menu)
+            // ⭐ By itself at the right of ☰ (the user, 2026-12-31), as large as an icon and on their line. ⚠ No button: no touch and no hint.
+            Box(Modifier.size(w.logo, ROW).testTag("top-logo"), contentAlignment = Alignment.Center) { com.abrah.nightmare.ui.BrandLogo(GLYPH) }
             ViewSwitch(picked, go, views, view, w.arrows)
             CurrentModel(modelLabel, onModels, w, Modifier.weight(1f).padding(start = 4.dp, end = 2.dp))
-            // ⭐ By itself (the user, 2026-12-31), as large as an icon and on their line. ⚠ No button: no touch and no hint.
-            Box(Modifier.size(w.logo, ROW).testTag("top-logo"), contentAlignment = Alignment.Center) { com.abrah.nightmare.ui.BrandLogo(GLYPH) }
             // ⚠ The sidebar's own icons and words, so the two ways in look like one thing.
             TopIcon(com.abrah.nightmare.ui.SaveIcon, w.icon, stringResource(R.string.canvas_cd_save_flow), onSave)
             TopIcon(com.abrah.nightmare.ui.ResultsIcon, w.icon, stringResource(R.string.nav_results), onResults)
@@ -222,7 +222,7 @@ internal fun nameLines(label: String, fits: (String) -> Boolean): List<String> {
 }
 
 /**
- * ⭐ The model the flow renders with, whole at every width ([fitName]), in a container up to the logo, its text in the middle of what the arrows leave (the
+ * ⭐ The model the flow renders with, whole at every width ([fitName]), in a container up to Save, its text in the middle of what the arrows leave (the
  * user, 2026-12-30); a hold says it too. ⚠ ONE button, which opens Models: the arrows at its right end are its sign, no target of their own.
  */
 @Composable
