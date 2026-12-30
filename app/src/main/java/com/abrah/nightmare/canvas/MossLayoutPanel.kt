@@ -500,9 +500,14 @@ internal fun MossLayoutRow(
     val h = backdrop?.height ?: live["height"]?.toIntOrNull()?.takeIf { it > 0 } ?: 1024
     val param = node.params[MossLayout.PARAM]
     val layout = remember(param) { MossLayout.read(param) }
-    var open by androidx.compose.runtime.saveable.rememberSaveable(node.id) { mutableStateOf(startOpen) }
+    val tap = rememberOnPage(node.id, "tap layout") { WindowTap() }
+    OnPage(node.id, "layout") { now ->
+        var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(startOpen) }
+        androidx.compose.runtime.SideEffect { tap.open = { open = true } }
+        if (open) MossLayoutWindow(now ?: node, w, h, backdrop, onSetParam) { open = false }
+    }
     Row(
-        Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { open = true }.padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { tap.open() }.padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -524,16 +529,21 @@ internal fun MossLayoutRow(
         )
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
     }
-    if (!open) return
+}
+
+@Composable
+private fun MossLayoutWindow(node: com.abrah.nightmare.Node, w: Int, h: Int, backdrop: ImageBitmap?, onSetParam: (name: String, value: String) -> Unit, onDismiss: () -> Unit) {
+    val param = node.params[MossLayout.PARAM]
+    val inpaint = node.type == com.abrah.nightmare.SdSampler.MOSS_INPAINT.name
     val dialogH = rememberDialogHeight()
-    com.abrah.nightmare.ui.PullDownSheet(onDismiss = { open = false }) {
+    com.abrah.nightmare.ui.PullDownSheet(onDismiss = onDismiss) {
         Box(Modifier.fillMaxWidth().height(dialogH * 0.92f)) {
             InpaintPopupBody(0, listOf(stringResource(R.string.layout_tab)), onTab = {}) {
                 MossLayoutPanel(param, w, h, backdrop) { v ->
                     onSetParam(MossLayout.PARAM, v)
                     // ⭐ The first box on an Inpaint brings the reporter's recipe (GitHub #159: Denoise 1, a light feather),
                     // only where the person has not set their own.
-                    if (inpaint && layout.boxes.isEmpty() && MossLayout.read(v).boxes.isNotEmpty()) {
+                    if (inpaint && MossLayout.read(param).boxes.isEmpty() && MossLayout.read(v).boxes.isNotEmpty()) {
                         if (node.params["denoise"] == null) onSetParam("denoise", "1.0")
                         if (node.params["feather"] == null) onSetParam("feather", MossLayout.INPAINT_FEATHER)
                     }

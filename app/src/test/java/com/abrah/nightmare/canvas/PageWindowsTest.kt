@@ -61,6 +61,7 @@ import java.io.File
  *
  * ⚠ The test plays Android's part ([android]): a focused field in a window brings the keyboard, which the PAGE's window is told of too, and
  * without such a field it goes. A page that answers the keyboard by closing the window, and opens it again without one, never comes to rest.
+ * Turned sideways and back it stays too, with the letter typed in it: the page is then built of other rows ([PageWindows]).
  * On 1.6.494b's page most of these closed. ⚠ The endless one was NOT seen there, also not from a page being typed in: no line proves it is gone.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -134,6 +135,8 @@ class PageWindowsTest {
 
     private fun show() {
         rule.setContent {
+            val now = com.abrah.nightmare.ui.shortWindow()
+            androidx.compose.runtime.SideEffect { short = now }
             NightmareTheme(darkTheme = true) {
                 Box(Modifier.fillMaxSize()) {
                     key(page) {
@@ -226,14 +229,39 @@ class PageWindowsTest {
         )
     }
 
+    /** The page's own view of the phone, so that a turn it did not see is no proof. */
+    private var short = false
+
+    /** ⭐ The phone turned, as `configChanges` has it: the same screen, and every window is told. */
+    private fun turn(sideways: Boolean) {
+        org.robolectric.RuntimeEnvironment.setQualifiers(if (sideways) "+w832dp-h384dp-land" else "+w384dp-h832dp-port")
+        rule.runOnUiThread {
+            val now = rule.activity.resources.configuration
+            for (v in android.view.inspector.WindowInspector.getGlobalWindowViews()) v.dispatchConfigurationChanged(now)
+        }
+        rule.waitForIdle()
+        check(short == sideways) { "the page was not turned" }
+    }
+
+    /** There and back; [left]: what is still there. */
+    private fun turned(left: () -> Boolean): String? {
+        for (sideways in listOf(true, false)) {
+            turn(sideways)
+            if (android() == ROUNDS) return "no end, turned"
+            if (!left()) return if (sideways) "lost as the phone was turned" else "lost as the phone was turned back"
+        }
+        return null
+    }
+
     /** What is wrong with [l], or null. */
-    private fun walk(l: Line): String? {
+    private fun walk(l: Line, turns: Boolean): String? {
         for (t in l.taps) t()
         val open = dialogs()
         if (open == 0) return "did not open"
         if (!l.types) {
             android().let { if (it == ROUNDS) return "no end" }
-            return "closed".takeIf { dialogs() != open }
+            if (dialogs() != open) return "closed"
+            return if (turns) turned { dialogs() == open } else null
         }
         val last = { fields.fetchSemanticsNodes().lastIndex }
         if (last() < 0) return "has no field"
@@ -249,6 +277,7 @@ class PageWindowsTest {
             keyboard(KEYS)
             if (dialogs() != open || "7" !in typed()) return "closed as the keyboard came, time ${n + 1}"
         }
+        if (turns) turned { dialogs() == open && "7" in typed() }?.let { return it }
         l.then?.let { t ->
             t()
             android().let { if (it == ROUNDS) return "no end with its popup" }
@@ -277,8 +306,9 @@ class PageWindowsTest {
                 rule.onAllNodes(hasSetTextAction())[0].performClick()
                 android()
             }
-            val said = runCatching { walk(l) }.getOrElse { e -> "${e.javaClass.simpleName}: ${e.message.orEmpty().lines().first().take(160)}" }
+            val said = runCatching { walk(l, turns = z == DefaultZoom.TWO60) }.getOrElse { e -> "${e.javaClass.simpleName}: ${e.message.orEmpty().lines().first().take(160)}" }
             println("PageWindows ${z.name} ${l.name}: ${said ?: "stays"}")
+            if (short) turn(false)
             if (said != null) wrong += "${z.name} ${l.name}: $said"
             keyboard(0)
         }

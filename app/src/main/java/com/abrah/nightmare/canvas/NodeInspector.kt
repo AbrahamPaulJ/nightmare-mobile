@@ -451,7 +451,9 @@ fun NodeInspector(
     val typing by remember(keys, phone) { androidx.compose.runtime.derivedStateOf { keys.getBottom(phone) > 0 } }
     // ⭐ GitHub #110: sideways the keyboard leaves little more than the text box's own height.
     val typingSideways = com.abrah.nightmare.ui.shortWindow() && typing
-    val editor = rememberPromptEditor()
+    val windows = rememberPageWindows()
+    // ⚠ A window outlives the row it was opened from, and that row's flow is the one from before.
+    val live by androidx.compose.runtime.rememberUpdatedState(state)
     // ⭐⭐ The shared pull-down sheet — its long-pull rule lives there
     // ([com.abrah.nightmare.ui.PullDownSheet]) — or the Nodes view's page.
     // ⭐ One side padding for the pills and the fields: the card's, or the sheet's.
@@ -498,7 +500,7 @@ fun NodeInspector(
         androidx.compose.runtime.CompositionLocalProvider(
             LocalControlUri provides controlUri,
             LocalCropHonoured provides cropHonoured,
-            LocalPromptEditor provides editor,
+            LocalPageWindows provides windows,
             LocalPerson provides com.abrah.nightmare.OwnBody.shown(androidx.compose.ui.platform.LocalContext.current, state.workflow.graph, node),
         ) {
         com.abrah.nightmare.ui.Zoomed(zoom) {
@@ -755,7 +757,7 @@ fun NodeInspector(
             onAddToPrompt = com.abrah.nightmare.LoraNotes.promptNodeOf(state.workflow.graph, nodeId)
                 ?.let { pid ->
                     { add: String ->
-                        val now = state.workflow.graph.byId[pid]?.params?.get("prompt").orEmpty()
+                        val now = live.workflow.graph.byId[pid]?.params?.get("prompt").orEmpty()
                         val next = com.abrah.nightmare.LoraNotes.appendToPrompt(now, add)
                         if (next != now) onSetParam(pid, "prompt", next)
                     }
@@ -848,7 +850,7 @@ fun NodeInspector(
         }
     // ⚠ The result beside the rest stays as it is while a person types: the keyboard stands in front of its lower part.
     InspectorFrame(inline, onDismiss, beside = columns?.let { { Box(Modifier.heldHeight { keys.getBottom(phone) > 0 }) { ResultColumn(it.results, pageOf) } } }) {
-        PromptEditorWindow(editor, state.workflow, types, onSetParam)
+        androidx.compose.runtime.CompositionLocalProvider(LocalLoraEpoch provides loraEpoch) { PageWindowsHost(windows, state.workflow) }
         // ⭐⭐⭐ **The nodes are PAGES, and the pager is [SwipeTabs]** — the
         // same one the Models sub-tabs use, which is where the asked-for feel
         // comes from: the next node peeks in as the finger moves instead of
@@ -1541,7 +1543,7 @@ internal fun NodeInspectorBody(
         // not something to persist. ⚠⚠ Declared HERE rather than beside the
         // other knob-popup state below, because [LoraRow] is now drawn under
         // the checkpoint picker and a Kotlin local has to exist before its use.
-        var pickingLoras by remember(nodeId) { mutableStateOf(false) }
+        var pickingLoras by rememberOnPage(nodeId, "picking loras") { mutableStateOf(false) }
         // ⚠ Whether ⓘ is open. Local, keyed on the node, same as the picker.
         var showingInfo by remember(nodeId) { mutableStateOf(false) }
         // ⭐ Face edit's viewer, opened by its button AND by a tap on the picture (the user, 2026-10-21).
@@ -2363,7 +2365,7 @@ internal fun NodeInspectorBody(
 
         // ⚠ Which knob's batch popup is open, or null. Local: an unanswered
         // popup is not something to persist.
-        var batching by remember(nodeId) { mutableStateOf<Widget?>(null) }
+        var batching by rememberOnPage(nodeId, "batching") { mutableStateOf<Widget?>(null) }
         // ⭐ Motion transfer's Mode ⓘ: which mode to use when ([MotionModeInfo]).
         var motionInfo by remember(nodeId) { mutableStateOf(false) }
         if (motionInfo) MotionModeInfo(onDismiss = { motionInfo = false })
@@ -2584,17 +2586,17 @@ internal fun NodeInspectorBody(
         // ⚠⚠ Called from a composable LAMBDA, as the knob list is: R8 inlines a one-caller private function, so a direct
         // call put [NodeLoraPicker] back inside this body, and 1.6.317's LoRA chip branches tipped it into a method ART's
         // verifier rejects again (`tools/verify_dex.sh` on the 1.6.321 candidate). The lambda compiles as its own class.
-        val loraPicker: @Composable () -> Unit = {
-            NodeLoraPicker(
-                nodeId, node, type, loraEpoch, onSetParam, onImportLora, onBrowseLoras, onAddToPrompt, onReplacePrompt,
+        val loraPicker: @Composable (com.abrah.nightmare.Node?) -> Unit = { now ->
+            if (pickingLoras) NodeLoraPicker(
+                nodeId, now ?: node, type, loraEpoch, onSetParam, onImportLora, onBrowseLoras, onAddToPrompt, onReplacePrompt,
                 onDeleteLora, onDismiss = { pickingLoras = false },
             )
         }
-        if (pickingLoras) loraPicker()
+        OnPage(nodeId, "loras", loraPicker)
 
-        batching?.let { w ->
+        val batch: @Composable (com.abrah.nightmare.Node?) -> Unit = { now -> batching?.let { w ->
             BatchDialog(
-                node = node,
+                node = now ?: node,
                 widget = w,
                 alreadyArmed = maxOf(armedAxes, com.abrah.nightmare.BatchParams.axesOf(com.abrah.nightmare.Graph(listOf(node))).size),
                 onDismiss = { batching = null },
@@ -2602,7 +2604,8 @@ internal fun NodeInspectorBody(
                     onSetParam(nodeId, com.abrah.nightmare.BatchParams.keyFor(w.name), spec)
                 },
             )
-        }
+        } }
+        OnPage(nodeId, "batch", batch)
 
         if (widgets.isEmpty()) {
             // ⚠ Says so rather than showing an empty sheet. A node with no

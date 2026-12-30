@@ -1297,6 +1297,7 @@ internal fun NodeLoraPicker(
     onDeleteLora: ((String) -> Unit)?,
     onDismiss: () -> Unit,
 ) {
+    @Suppress("NAME_SHADOWING") val loraEpoch = LocalLoraEpoch.current ?: loraEpoch
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // ⚠ Re-read every time it opens: an import on the Settings tab
     // happens while a graph is on the canvas, and a list cached at
