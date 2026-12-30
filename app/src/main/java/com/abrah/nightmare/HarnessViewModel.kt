@@ -2657,6 +2657,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun installModel(spec: ModelSpec) = installModel(spec, queued = false)
 
+    /** Each failed download's own line in [modelError], by model id, so that a second try takes only its own away. */
+    private val queueFailures = mutableMapOf<String, String>()
+
     /**
      * [queued]: begun by the queue, not by a tap. ⚠ What failed before it stays on screen then: it took the reason away, and
      * with the connection gone only the last one's was left.
@@ -2678,9 +2681,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         installing = spec.id
         cancelInstall = false
-        if (!queued) modelError = null
+        if (!queued) { modelError = null; queueFailures.clear() }
+        // ⭐ Tried again: what it said last time is over, the others' lines stay.
+        queueFailures.remove(spec.id)?.let { gone -> modelError = "\n$modelError\n".replace("\n$gone\n", "\n").trim('\n').ifEmpty { null } }
         // ⚠ What stands there NOW: one they closed meanwhile does not come back.
-        fun failed(why: String) { modelError = listOfNotNull(modelError.takeIf { queued }, why).joinToString("\n") }
+        fun failed(why: String) {
+            modelError = listOfNotNull(modelError.takeIf { queued }, why).joinToString("\n")
+            queueFailures[spec.id] = why
+        }
         // ⚠ The build the DEVICE can take, and null means it can take none --
         // refused up front rather than after 3.5 GB.
         // ⭐ An incomplete import: only the parts it lost ([CustomModels.repair]), no build of ours.
@@ -5773,7 +5781,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (installing != null) return
         val ctx = getApplication<Application>()
         val ip = type.removePrefix(IpAdapter.ROW_PREFIX).takeIf { type.startsWith(IpAdapter.ROW_PREFIX) }
-        val label = ip?.let { IpAdapter.label(it) } ?: ControlNetCatalog.entry(type)?.label ?: type
+        // ⭐ The card's own label, as the bar in the shade has it ([toolLabel]): its build is in it on some chips.
+        val label = cnRows[type]?.label ?: ip?.let { IpAdapter.label(it) } ?: ControlNetCatalog.entry(type)?.label ?: type
         installing = CN_INSTALL_PREFIX + type
         cancelInstall = false
         modelError = null

@@ -123,7 +123,7 @@ object DownloadNotice {
         // ⚠ Cleared FIRST: this row is dismissible, so it is no longer
         // something the backstop has to tidy up, even if `notify` throws.
         live = false
-        runCatching { if (ok) nm.notify(ID, n) else { nm.cancel(ID); nm.notify(label, FAILED_ID, n) } }
+        runCatching { if (ok) { nm.cancel(label, FAILED_ID); nm.notify(ID, n) } else { nm.cancel(ID); nm.notify(label, FAILED_ID, n) } }
     }
 
     /**
