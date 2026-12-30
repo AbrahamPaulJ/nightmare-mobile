@@ -13277,7 +13277,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val made = LinkedHashMap<String, Value>()
             fun keepPlain() {
                 val plain = MediaOutputNode.plainPictures(graph, made).filterKeys { it == terminal }
-                val flow = MediaOutputNode.asPlain(canvas.workflow.copy(graph = graph), plain.keys)
+                val flow = MediaOutputNode.asPlain(canvas.workflow.copy(graph = BatchParams.released(graph)), plain.keys)
                 showPlain(plain, flow, fixed)
                 plain[terminal]?.let { keepResult(it.id, flow = flow, batchId = batchId, batchLabel = label.ifBlank { "run ${i + 1}" }, from = terminal, whole = false) }
             }
