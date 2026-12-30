@@ -161,6 +161,18 @@ class RunFeedTest {
     }
 
     @Test
+    fun `a clip's second part keeps its name through the load it starts with`() {
+        val p = Play()
+        p.then { start(p.clock, 5_000, listOf(krea)) }.then { nodeStarts("n2", "Video", p.clock) }
+        p.then { part(What.PART, 1, 2, 20_000, p.clock) }
+        for (s in 1..4) p.then(4_000) { counted(s, 5, p.clock, asked = 4, decodeSlot = true) }
+        p.then(2_000) { part(What.PART, 2, 2, 20_000, p.clock) }.then { loading(Doing.Loading("Wan"), p.clock) }
+        assertTrue(p.text(), p.text().startsWith("Part 2 of 2 · "))
+        p.then(5_000) { loading(null, p.clock) }.then(4_000) { counted(1, 5, p.clock, asked = 4, decodeSlot = true) }
+        assertTrue(p.text(), p.text().startsWith("Part 2 of 2 · 1/4 · "))
+    }
+
+    @Test
     fun `a stage after the steps is shown, not the last step`() {
         val p = Play()
         p.then { start(p.clock, 1_000, listOf(krea)) }.then { nodeStarts("n2", "Generate", p.clock) }

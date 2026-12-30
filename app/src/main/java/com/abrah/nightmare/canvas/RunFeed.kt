@@ -103,7 +103,8 @@ data class RunFeed(
         !running || what == loading -> this
         what == null -> copy(loading = null, loaded = true)
         else -> copy(
-            loading = what, count = null, stage = null,
+            // ⚠ A clip's part stays named: each starts with a load of its own.
+            loading = what, count = count?.takeIf { it.part != null }?.copy(step = 0, steps = 0), stage = null, firstStep = null,
             bar = bar.next(clock, lastsMs, ahead.sumOf { it.ms } + if (what.firstCopy) loadMs else 0L),
         )
     }
