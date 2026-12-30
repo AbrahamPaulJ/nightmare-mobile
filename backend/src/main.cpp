@@ -879,7 +879,13 @@ static uint64_t memAvailable() {
 // The model stays whole in memory when the phone has room for it, else 1 GiB of it at a time. ⚠ Read for every picture: what is free
 // changes with the other apps. Measured on the S25 Ultra with the 2.1 GB Flash: whole it takes 2.2 GB of what was free, at 1 GiB
 // 1.3 GB, and at 2 GiB as much as whole. KEEP_FREE is what stays for Android and the other apps.
+// NM_RESTORE_MAX_VRAM=1 (the app, below v79): always in parts. A real 8 Gen 2 gave the NPU less than the whole model needs.
 static float restoreMaxVram(const std::string &model) {
+  const char *parts = std::getenv("NM_RESTORE_MAX_VRAM");
+  if (parts && std::string(parts) == "1") {
+    QNN_INFO("restore: %llu MB free, the model 1 GiB at a time on this chip", (unsigned long long)(memAvailable() >> 20));
+    return 1.f;
+  }
   constexpr uint64_t KEEP_FREE = 2200ull << 20;
   std::error_code ec;
   const auto size = std::filesystem::file_size(model, ec);
