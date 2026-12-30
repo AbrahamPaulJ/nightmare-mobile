@@ -344,6 +344,22 @@ jobs:
           done
           zip -j -X "dit-engine-abi${ABI_VERSION}.zip" libdit_engine.so
 
+      # The 8s chips' fp16 matrix unit gives zeros: a v73 skel that does the same shows on a phone with a good one
+      # (GGML_HEXAGON_ARCH=73) whether an operation still uses it. For tests only, never in the APK.
+      - name: The v73 skel with fp16 matrix products of zero
+        if: contains(inputs.skels, 'v73')
+        run: |
+          set -euo pipefail
+          cd local-dream/app/src/main/cpp
+          U=$(find -L . -path '*ggml-hexagon/htp/hmx-utils.h' -not -path '*/build/*' | head -1)
+          sed -i 's|^    "mxmem(" out ", " scale_reg "):after.hf = acc\\n"$|    "mxclracc.hf\\n" &|' "$U"
+          grep -A1 'define HMX_STORE_AFTER_F16' "$U" | grep -q mxclracc
+          S=dit/build/android/sdcpp/ggml/src/ggml-hexagon/libggml-htp-v73.so
+          H=$(md5sum < "$S")
+          cmake --build dit/build/android --target htp-v73 -j "$(nproc)"
+          [ "$(md5sum < "$S")" != "$H" ]
+          mkdir -p "$GITHUB_WORKSPACE/out/zero-fp16"; cp "$S" "$GITHUB_WORKSPACE/out/zero-fp16/"
+
       # Everything `DitEngine.kt` pins, printed together so updating it is
       # copying four numbers rather than measuring four files by hand. ⚠ The
       # skels are NOT in the zip: they ride in the APK under

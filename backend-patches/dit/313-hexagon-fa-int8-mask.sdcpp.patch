@@ -1,5 +1,5 @@
 diff --git a/src/core/ggml_extend.cpp b/src/core/ggml_extend.cpp
-index c2667fb..2f51705 100644
+index c2667fb..7e0a564 100644
 --- a/src/core/ggml_extend.cpp
 +++ b/src/core/ggml_extend.cpp
 @@ -511,7 +511,8 @@ ggml_tensor* ggml_ext_attention_ext(ggml_context* ctx,
@@ -22,17 +22,46 @@ index c2667fb..2f51705 100644
          if (!ggml_backend_supports_op(backend, out)) {
              return nullptr;
          }
+@@ -657,6 +661,19 @@ ggml_tensor* ggml_ext_attention_ext(ggml_context* ctx,
+     return kqv;
+ }
+ 
++ggml_tensor* ggml_ext_attention_ext(ggml_context* ctx,
++                                    ggml_backend_t backend,
++                                    ggml_tensor* q,
++                                    ggml_tensor* k,
++                                    ggml_tensor* v,
++                                    int64_t n_head,
++                                    ggml_tensor* mask,
++                                    bool skip_reshape,
++                                    bool flash_attn,
++                                    float kv_scale) {
++    return ggml_ext_attention_ext(ctx, backend, q, k, v, n_head, mask, skip_reshape, flash_attn, kv_scale, false);
++}
++
+ ggml_tensor* ggml_ext_layer_norm(ggml_context* ctx,
+                                  ggml_tensor* x,
+                                  ggml_tensor* w,
 diff --git a/src/core/ggml_extend.h b/src/core/ggml_extend.h
-index da3a343..10ff9c6 100644
+index da3a343..709c58e 100644
 --- a/src/core/ggml_extend.h
 +++ b/src/core/ggml_extend.h
-@@ -207,7 +207,8 @@ ggml_tensor* ggml_ext_attention_ext(ggml_context* ctx,
-                                     ggml_tensor* mask = nullptr,
+@@ -208,6 +208,18 @@ ggml_tensor* ggml_ext_attention_ext(ggml_context* ctx,
                                      bool skip_reshape = false,
                                      bool flash_attn   = false,
--                                    float kv_scale    = 1.0f);
-+                                    float kv_scale    = 1.0f,
-+                                    bool hard_mask    = false);  // nightmare (dit/313): the mask holds only 0 and -inf
+                                     float kv_scale    = 1.0f);
++// nightmare (dit/313): the same, for a caller that knows whether its mask holds only 0 and -inf. An overload, so the one above keeps its symbol.
++ggml_tensor* ggml_ext_attention_ext(ggml_context* ctx,
++                                    ggml_backend_t backend,
++                                    ggml_tensor* q,
++                                    ggml_tensor* k,
++                                    ggml_tensor* v,
++                                    int64_t n_head,
++                                    ggml_tensor* mask,
++                                    bool skip_reshape,
++                                    bool flash_attn,
++                                    float kv_scale,
++                                    bool hard_mask);
  
  ggml_tensor* ggml_ext_layer_norm(ggml_context* ctx,
                                   ggml_tensor* x,
