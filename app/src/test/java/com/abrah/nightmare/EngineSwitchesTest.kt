@@ -44,7 +44,13 @@ class EngineSwitchesTest {
         for (c in listOf(caps(73, "SM8550"), caps(73, "SM8635"), caps(73, "SM8735"), caps(81, "SM8850"), caps(85, "SM8950"), g3.copy(qualcomm = false))) {
             assertEquals("v${c.arch} ${c.soc}", none, BackendProcess.ideogramFusedEnv(m, c, int8 = true, noFusion = false))
         }
-        for (o in ModelCatalog.all.filter { it.id != m.id }) assertEquals(o.id, none, BackendProcess.ideogramFusedEnv(o, s25, int8 = true, noFusion = false))
+        // Ideogram 4: the 8 Elite alone
+        val four = ModelCatalog.byId("ideogram_4_turbo")!!
+        assertEquals(on, BackendProcess.ideogramFusedEnv(four, s25, int8 = true, noFusion = false))
+        assertEquals("16-bit", none, BackendProcess.ideogramFusedEnv(four, s25, int8 = false, noFusion = false))
+        assertEquals("fusions are off on this phone", none, BackendProcess.ideogramFusedEnv(four, s25, int8 = true, noFusion = true))
+        for (c in listOf(g3, caps(81, "SM8850"), caps(73, "SM8550"))) assertEquals("Ideogram 4 on ${c.soc}", none, BackendProcess.ideogramFusedEnv(four, c, int8 = true, noFusion = false))
+        for (o in ModelCatalog.all.filter { it.id != m.id && it.id != four.id }) assertEquals(o.id, none, BackendProcess.ideogramFusedEnv(o, s25, int8 = true, noFusion = false))
         assertEquals("no model", none, BackendProcess.ideogramFusedEnv(null, s25, int8 = true, noFusion = false))
     }
 

@@ -831,7 +831,7 @@
     <string name="models_family_krea">约 9.5 GB。12 GB 及以上内存的手机，8 Gen 3 或更新芯片。在 12 GB 手机上分段运行。支持文生图、图生图和局部重绘，不能编辑。请使用 Wi-Fi。</string>
     <string name="models_family_animadit">约 3.2 GB。下载 Anima 官方 4.2 GB 文件并在手机上转换，安装时需要约 7.5 GB 可用空间。8 Elite 上 1024² 每张图片约半分钟，支持 512 起的任意尺寸。需要 8 Gen 1 或更新芯片（8 Gen 1 上 512x768 约 1 分钟）。不是编辑模型。请使用 Wi-Fi。</string>
     <string name="models_family_moss">约 10 GB。8 Gen 2 或更新芯片（8 Gen 3 以下较慢，属实验性）。细致、细节丰富的图像模型。MOSS-Image SFT 的 4 步模型在 8 Elite 上生成 1024x1024 约 30 秒；6 到 8 步模型只需再下载少量文件。在运行按钮旁选择。文生图、图生图和局部重绘。在 8 Gen 1 / 8+ Gen 1 上，MOSS-Image SFT 通过 HexAnima 的内核在 NPU 上运行：首次运行会为其生成 12 GB 的模型副本(几分钟，仅一次；共约 22 GB)，并以流式读取，因此 8 GB 手机也能运行。请使用 Wi-Fi。</string>
-    <string name="models_family_ideogram">约 11.6 GB。12 GB 及以上内存的手机，8 Elite 或更新芯片。最擅长在图中写出清晰可读的文字：招牌、海报、标签。每次都会应用 8 步加速。8 Elite 上 768x768 约 4 分钟。仅文生图。仅限非商业用途（Ideogram 许可）。请使用 Wi-Fi。</string>
+    <string name="models_family_ideogram">约 11.6 GB。12 GB 及以上内存的手机，8 Elite 或更新芯片。最擅长在图中写出清晰可读的文字：招牌、海报、标签。每次都会应用 8 步加速。8 Elite 上 768x768 约 1 分钟。仅文生图。仅限非商业用途（Ideogram 许可）。请使用 Wi-Fi。</string>
     <string name="models_family_ideogram46">约 11 GB，已装 Ideogram 4 时为 5.9 GB。8 Gen 2 或更新芯片（8 Gen 3 以下属实验性），12 GB 内存。擅长在图中写出清晰可读的文字，也能编辑：连入一张图片并写下要修改的内容。每次都会应用 3 步加速。8 Elite 上 768x768 约 25 秒。仅限非商业用途（Ideogram 许可）。请使用 Wi-Fi。</string>
     <string name="models_family_wan">Wan 2.2 Turbo 为 6.7 GB，Fun Control 为 7.4 GB，Wan 2.2 14B 为 21 GB。它们共用一个 3.7 GB 的文本编码器，只下载一次。请使用 Wi-Fi。</string>
     <string name="models_family_flux3">约 6.2 GB。8 Gen 3 或更新芯片。Black Forest Labs 最新的图像模型：细节清晰，紧跟提示词，16 步。8 Elite 上 512x512 约 45 秒，1024x1024 约 2 分钟。文生图和图像编辑。采用 FLUX Kommunity License 许可。请使用 Wi-Fi。</string>

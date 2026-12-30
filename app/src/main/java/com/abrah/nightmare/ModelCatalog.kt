@@ -2207,8 +2207,8 @@ object ModelCatalog {
         // `krea2` launch), Klein's FLUX.2 VAE, and ostris' TurboTime LoRA on every render ([ModelSpec.ownLora]): the
         // base needs a second 9.3B unconditional model and 20+ steps. ⚠ `dit/029` is what makes it usable: the stock
         // engine runs its rope as composed ops, 73-85 s a step at 768². Measured on the S25 (v79, sd-cli, `all=disk`
-        // 2.5 GiB): 768² 8 steps 324 s, 36-42 s a step, the sign's text spelled right. ⚠ v79 only. Sizes read off the
-        // files 2026-10-18.
+        // 2.5 GiB): 768² 8 steps 324 s, 36-42 s a step, the sign's text spelled right. By the app's own route 2026-12-31: 101 s, and
+        // 62 s with engine `dit/318` in INT8 on the fused blocks ([DitRoute.INT8_PICKS]). ⚠ v79 only. Sizes read off the files 2026-10-18.
         dit(
             "ideogram_4_turbo", "Ideogram 4 (8 steps)", Family.IDEOGRAM, KREA2, steps = 8,
             ownDitParts = true,

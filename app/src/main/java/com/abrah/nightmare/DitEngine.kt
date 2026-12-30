@@ -243,7 +243,11 @@ object DitEngine {
     // `GGML_HEXAGON_HMX_I8ONLY` are set: the 8s Gen 3 / 8s Gen 4 route ([BackendProcess.hmxEnv]). CI 49223728850, branch
     // `dit-115-w8a8`, byte-identical to the S25 A/B kit, where with both unset MOSS and Anima rendered the anima113
     // pictures byte for byte (`docs/ENGINE-PERF.md` §5a). ABI 111; skels v69-v81 rebuilt (`../LocalDream/dit-engine-i8hmx115`).
-    // ⭐ Current: next15, all three from one commit (440bd7fa) = next14 + `dit/317` (Ideogram 4 and 4.6 from fused ops, off unless `NM_IDEOGRAM_FUSED` is "1": [BackendProcess.ideogramFusedEnv]).
+    // ⭐ Current: next16, all three from one commit (71a5b505) = next15 + `dit/318` (Ideogram 4 and 4.6 work the prompt's text out once a run, not at every step; `NM_IDEOGRAM_TEXT_CACHE` "0" is the old way).
+    // It changes `ideogram4.hpp` alone. S25, 2026-12-31, Ideogram 4 at 768²: the whole request 100.7 to 72.5 s in fp16 and 94.1 to 62.0 in INT8, both pictures as next15 drew them, byte for byte: that layer ran on
+    // the CPU, 4.6 s a step. 4.6's file has it in Q8_0, where it was 0.26 s. The libraries are next15's, byte for byte, under a new archive name. CI: NPU 52838397144, GPU 52838404084 and 52838410894 (v82), the kept
+    // text against every other prompt, LoRA, size and edit 52845162004. ⚠ The GPU engines: not run on a phone; 4.6: not run on a phone with it yet.
+    // Before it: next15, all three from one commit (440bd7fa) = next14 + `dit/317` (Ideogram 4 and 4.6 from fused ops, off unless `NM_IDEOGRAM_FUSED` is "1": [BackendProcess.ideogramFusedEnv]).
     // With it unset the S25 drew next14's text picture and edit byte for byte. It changes `ideogram4.hpp` alone. The libraries are next14's, byte for byte, under a new archive name.
     // CI: NPU 52825597232, GPU 52825605243 and 52825613454 (v82), the tiny whole model 52825591322. ⚠ The GPU engines: not run on a phone.
     // Before it: next14, all three = the engine before each + `dit/316` (Ideogram 4.6: [HAS_IDEOGRAM46]), nothing else: the NPU one on next13b, the GPU ones on next11. Ideogram 4 draws the
@@ -313,7 +317,7 @@ object DitEngine {
     // wrapper only: the skels are 1.6.431's, byte for byte. CI 50613999498, branch `dit-190-snapref`; GPU 50614011240 and
     // 50614021137 (v82), branch `dit-190-gpu`. ABI 111.
     private const val NPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi114-next15/dit-engine-abi114-next15.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi114-next16/dit-engine-abi114-next16.zip"
 
     /**
      * ⭐⭐ The Hexagon skels that go with [NPU_URL] and both GPU engines, by sha256: the files `assets/ditlibs` must hold. A dev or
@@ -334,7 +338,7 @@ object DitEngine {
      * ⭐ The archive of [SKELS] on the engine's GitHub release, read by `tools/fetch_prebuilt_assets.sh`. ⚠ Skels that change while the
      * engine does not go up under a NEW name, never over the old file: every tag fetches the name it carries (v1.6.430: `ditlibs.zip`).
      */
-    internal const val SKELS_ZIP = "ditlibs-next15.zip"
+    internal const val SKELS_ZIP = "ditlibs-next16.zip"
 
     /**
      * ⭐⭐ The GPU variant ([DitGpu]): the same patch line + ggml's OpenCL backend with the Adreno kernels and `dit/067`
@@ -343,7 +347,7 @@ object DitEngine {
      * Still ABI 110. Its own tag and file name, so the stamp tells the two apart and a switch re-fetches.
      */
     private const val GPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi112-next15-gpu/dit-engine-abi112-next15-gpu.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi112-next16-gpu/dit-engine-abi112-next16-gpu.zip"
 
     /**
      * ⭐ The GPU variant built `-march=armv8.2-a+fp16+dotprod` (GitHub #147): the same patches, for cores without the int8
@@ -352,10 +356,10 @@ object DitEngine {
      * [GPU_URL]: a new GPU engine is built twice, the second time with that `cmake_args`.
      */
     private const val GPU_V82_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi112-next15-gpu-v82/dit-engine-abi112-next15-gpu-v82.zip"
-    private const val GPU_V82_BYTES = 24_238_429L
-    private const val GPU_V82_FILE_BYTES = 59_515_384L
-    private const val GPU_V82_SHA256 = "29c07d7ba462a4dd634ee9ce8cdf839e7734efb3f597e584ca5ceafcb88e80f4"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi112-next16-gpu-v82/dit-engine-abi112-next16-gpu-v82.zip"
+    private const val GPU_V82_BYTES = 24_239_314L
+    private const val GPU_V82_FILE_BYTES = 59_517_832L
+    private const val GPU_V82_SHA256 = "fb83f788ce13facdf0f734547b25e3a23ed49888bed017238caecbbd01c72a0d"
 
     /**
      * ⭐ Which of the two this phone runs: the GPU's wherever [DitGpu.wanted], and on every phone without i8mm: the NPU's is built with it alone, so
@@ -437,13 +441,13 @@ object DitEngine {
 
     /** ⚠ The ARCHIVE's size, measured off the file that was uploaded. */
     val BYTES: Long get() = current().bytes
-    private const val NPU_BYTES = 23_618_339L
-    private const val NPU_SHA256 = "d0e0a95e75b41afaf1f4d24b09e4ecdfe04e5ae7121e791e5fdb9ae7e760e713"
+    private const val NPU_BYTES = 23_619_209L
+    private const val NPU_SHA256 = "cb70b1868bda32b90e68d66075646241d4963596fffca3d43dcc5a24f5d416bd"
 
     /** The unpacked `.so`, checked after extraction. */
     /** ⚠ Public so a test can build an engine fixture without the network. */
     val FILE_BYTES: Long get() = if (v82) GPU_V82_FILE_BYTES else if (gpu) GPU_FILE_BYTES else NPU_FILE_BYTES
-    private const val NPU_FILE_BYTES = 56_812_064L
+    private const val NPU_FILE_BYTES = 56_814_576L
 
     /**
      * ⭐ The GPU variant: CI 41781422175 (branch `gpu-110`), the NPU list + 067 + 080 + 081 + `085`, `opencl=true`.
@@ -465,9 +469,9 @@ object DitEngine {
     // (`dit/025`). The plain Adreno Q4_0 GEMM accumulates in half8, so every Z-Image-family model (NitroFusion 2) came out
     // a flat green frame on any GPU without the dense DP4A kernel (item 84, an 8s Gen 4; the S25 with it off).
     // CI 44389663044, branch `dit-099-engine`. Still ABI 111, the wrapper only; the NPU engine is unchanged.
-    private const val GPU_BYTES = 24_238_805L
-    private const val GPU_FILE_BYTES = 59_517_448L
-    private const val GPU_SHA256 = "804744004eb6826191d1dbf3f6b7b6b08e806e77ccdc0c4e018e59e412499fe9"
+    private const val GPU_BYTES = 24_240_543L
+    private const val GPU_FILE_BYTES = 59_519_944L
+    private const val GPU_SHA256 = "0c6244163c71d028d216ef6dcb7ea2bf18b868039065ada0efaf009bfab38fc7"
 
     /**
      * ⚠ A deviation from [com.abrah.nightmare.segment.Segmenter], which checks

@@ -97,7 +97,7 @@ object DitRoute {
      * blocks are fused with it (engine `dit/285`, `dit/286`; [BackendProcess.fusedEnv]). FLUX.3 and Fibo 2.0 Edit Turbo ran on
      * the S25, 2026-12-26: text to image passed by eye. Fibo 2.0 Dev has not run in INT8. v75 and up, as the families of [INT8_FAMILIES].
      */
-    val INT8_PICKS: Set<String> = setOf("flux3_klein", "fibo2_edit_turbo", "fibo2_dev", "minimax_h3_image", "ideogram_46_dev")
+    val INT8_PICKS: Set<String> = setOf("flux3_klein", "fibo2_edit_turbo", "fibo2_dev", "minimax_h3_image", "ideogram_46_dev", "ideogram_4_turbo")
 
     /**
      * ⭐ The NPU generations where Auto runs an [INT8_PICKS] model in INT8, each with measured pairs whose pictures passed by eye. The S25,
@@ -110,9 +110,11 @@ object DitRoute {
      * pair each with the order swapped between them, 23 to 29 °C; the edit wrote the new words right in both. ⚠ On v75 and v81 a pick only, on separate ops ([BackendProcess.h3FusedEnv]): never run.
      * Ideogram 4.6 (3 steps), 2026-12-31, 768², 36 to 40 °C, on separate ops: text to image 24.0 and 26.1 s against 29.5 in fp16, an edit 31.9 against 41.9 (started warmer); the
      * words on the sign right in all. On v75 at 2.75 GiB and v73 at 2.0 it is the S25 held to them, one text picture each and an edit on v73, clean; no real one yet, and v73 in fp16 never run. v81 a pick.
+     * Ideogram 4 (8 steps), 2026-12-31, 768², 8 to 14 °C, one pair on next16, INT8 with the fused blocks: sampling 57.0 s against 67.1 in fp16, the whole request 62.0 against 72.5; a menu of
+     * four lines and prices right in both. v79 alone: nothing else was run.
      * ⚠ With the fused blocks: an engine without `dit/285` and `dit/286` runs them on separate ops, unmeasured. ⚠ Not Fibo 2.0 Dev: never run.
      */
-    private val INT8_PICK_AUTO: Map<String, Set<Int>> = mapOf("flux3_klein" to setOf(79), "fibo2_edit_turbo" to setOf(79), "minimax_h3_image" to setOf(79), "ideogram_46_dev" to setOf(73, 75, 79))
+    private val INT8_PICK_AUTO: Map<String, Set<Int>> = mapOf("flux3_klein" to setOf(79), "fibo2_edit_turbo" to setOf(79), "minimax_h3_image" to setOf(79), "ideogram_46_dev" to setOf(73, 75, 79), "ideogram_4_turbo" to setOf(79))
 
     /** ⭐ The models that run INT8 on v73 beside a right fp16 unit (8 Gen 2; Qwen on the 7+ Gen 3 too). */
     private fun int8OnV73(spec: ModelSpec): Boolean = spec.id in INT8_MODELS || 73 in INT8_PICK_AUTO[spec.id].orEmpty()

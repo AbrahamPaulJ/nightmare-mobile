@@ -94,8 +94,8 @@ object BackendProcess {
     /** ⭐ Engine `dit/211`: Q4_1 weights through INT8 HMX too. Wan alone sets it ([hmxEnv]). */
     const val W8A8_Q4_1_KEY = "GGML_HEXAGON_W8A8_Q4_1"
 
-    /** ⭐ The families measured with it: Wan's DiT, and Ideogram 4.6, whose text encoder has four Q4_1 weights. */
-    private val Q4_1_IN_INT8 = setOf(Family.WAN, Family.IDEOGRAM46)
+    /** ⭐ The families measured with it: Wan's DiT, and both Ideograms, whose text encoder has four Q4_1 weights. */
+    private val Q4_1_IN_INT8 = setOf(Family.WAN, Family.IDEOGRAM, Family.IDEOGRAM46)
 
     /**
      * ⭐ Engine `dit/240`: "0" builds Qwen Image 2.1's blocks from separate ops, as every engine before it did. INT8 needs the fused ones;
@@ -133,7 +133,7 @@ object BackendProcess {
     internal fun fusedEnv(spec: ModelSpec?, int8: Boolean): Map<String, String> = when {
         !int8 || spec?.id !in DitRoute.INT8_PICKS -> emptyMap()
         spec?.family == Family.FLUX3 -> mapOf(FLUX3_FUSED_KEY to "1")
-        spec?.family == Family.IDEOGRAM46 -> emptyMap()  // its own chips: [ideogramFusedEnv]
+        spec?.family == Family.IDEOGRAM46 || spec?.family == Family.IDEOGRAM -> emptyMap()  // their own chips: [ideogramFusedEnv]
         spec?.family == Family.H3IMAGE -> emptyMap()  // fused in fp16 too, by [h3FusedEnv]
         else -> mapOf(FIBO2_FUSED_KEY to "1")
     }
@@ -141,10 +141,12 @@ object BackendProcess {
     /**
      * ⭐ Pure: engine `dit/317`, Ideogram 4.6's blocks from fused ops, in INT8 on v79 and v75. Measured on the S25 (2026-12-31, 768², 3 steps, 18 to 22 °C), sampling off / on:
      * text 18.5 and 18.7 / 16.3 and 16.7 s, small lettering 18.9 / 16.3, an edit 22.7 / 17.7, held to v75 20.9 / 16.6; every op of the 34 blocks fused, the words right in all.
-     * ⚠ Not run, so off: 16-bit, v81. On v73 the engine would fuse only a part. Ideogram 4 takes the same switch and was not run with it.
+     * ⚠ Not run, so off: 16-bit, v81. On v73 the engine would fuse only a part.
+     * ⭐ Ideogram 4 (8 steps) on v79 alone, where it was run: its pair is at [DitRoute.INT8_PICKS]' Auto list.
      */
     internal fun ideogramFusedEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, int8: Boolean, noFusion: Boolean): Map<String, String> =
-        if (int8 && spec?.family == Family.IDEOGRAM46 && (likeTheS25(caps, noFusion) || likeTheS25(caps, noFusion, arch = 75))) mapOf(IDEOGRAM_FUSED_KEY to "1") else emptyMap()
+        if (int8 && (spec?.family == Family.IDEOGRAM46 && likeTheS25(caps, noFusion, arch = 75) ||
+                (spec?.family == Family.IDEOGRAM46 || spec?.family == Family.IDEOGRAM) && likeTheS25(caps, noFusion))) mapOf(IDEOGRAM_FUSED_KEY to "1") else emptyMap()
 
     /** ⭐ Engine `dit/317`: Ideogram's fused blocks, off unless "1" ([ideogramFusedEnv]). */
     const val IDEOGRAM_FUSED_KEY = "NM_IDEOGRAM_FUSED"

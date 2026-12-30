@@ -25,6 +25,7 @@ class DitRouteTest {
     private val klein4 = ModelCatalog.byId("flux2_klein_4b")!!
     private val qwenTurbo = ModelCatalog.byId("qwen_image_2_1_turbo")!!
     private val ideogram46 = ModelCatalog.byId("ideogram_46_dev")!!
+    private val ideogram4 = ModelCatalog.byId("ideogram_4_turbo")!!
 
     /** A FLUX.2 import, as [CustomModels] builds one: no builds, its weights first in [ModelSpec.requiredFiles]. */
     private fun import(weights: String, family: Family = Family.FLUX2) = ModelSpec(
@@ -215,6 +216,8 @@ class DitRouteTest {
                 Case("Qwen Turbo on an 8s Gen 4", qwenTurbo, s8g4, false),
                 Case("Ideogram 4.6 on an 8 Elite", ideogram46, s25, true),
                 Case("Ideogram 4.6 on an 8 Gen 3", ideogram46, g3, true),
+                Case("Ideogram 4 on an 8 Elite", ideogram4, s25, true),
+                Case("Ideogram 4 on an 8 Elite Gen 5, not measured: a pick only", ideogram4, g5, false),
                 Case("Ideogram 4.6 on an 8 Gen 2", ideogram46, s25.copy(arch = 73, soc = "SM8550"), true),
                 Case("Ideogram 4.6 on an 8 Elite Gen 5, not measured: a pick only", ideogram46, g5, false),
                 Case("Ideogram 4.6 on an 8s Gen 4 (the INT8 unit alone, a launch of its own)", ideogram46, s8g4, false),
@@ -232,7 +235,7 @@ class DitRouteTest {
             )
             if (c.int8) assertEquals(c.what, "NPU INT8", com.abrah.nightmare.ui.routeOf(c.spec, c.caps))
             // ⚠ Wan's files hold Q4_1 parts too, with a switch of their own.
-            val env = mapOf(BackendProcess.W8A8_KEY to "1") + if (c.spec == ModelCatalog.WAN22 || c.spec == ideogram46) mapOf(BackendProcess.W8A8_Q4_1_KEY to "1") else emptyMap()
+            val env = mapOf(BackendProcess.W8A8_KEY to "1") + if (c.spec == ModelCatalog.WAN22 || c.spec == ideogram46 || c.spec == ideogram4) mapOf(BackendProcess.W8A8_Q4_1_KEY to "1") else emptyMap()
             assertEquals(c.what, c.int8, BackendProcess.hmxEnv(c.spec, c.caps) == env)
             if (c.int8) {
                 assertEquals(c.what, "route: NPU, INT8 HMX (Auto)", BackendProcess.routeLine(c.spec, false, c.caps))
@@ -314,7 +317,7 @@ class DitRouteTest {
     @Test
     fun flux3AndFiboInt8IsAPickAndAutosWhereMeasured() {
         val keys = mapOf("flux3_klein" to BackendProcess.FLUX3_FUSED_KEY, "fibo2_edit_turbo" to BackendProcess.FIBO2_FUSED_KEY, "fibo2_dev" to BackendProcess.FIBO2_FUSED_KEY)
-        assertEquals(DitRoute.INT8_PICKS - "minimax_h3_image" - "ideogram_46_dev", keys.keys)
+        assertEquals(DitRoute.INT8_PICKS - "minimax_h3_image" - "ideogram_46_dev" - "ideogram_4_turbo", keys.keys)
         for ((id, key) in keys) for ((arch, soc) in listOf(75 to "SM8650", 79 to "SM8750", 81 to "SM8850")) {
             val m = ModelCatalog.byId(id)!!
             val c = s25.copy(arch = arch, soc = soc)
@@ -343,7 +346,7 @@ class DitRouteTest {
     fun aFailedInt8TestTurnsInt8Off() {
         DitGpu.openClForTest = true
         val int8 = ModelCatalog.all.filter { DitRoute.autoInt8(it, s25) }
-        assertEquals("every approved family, Qwen Turbo, FLUX.3, Fibo, H3 Image and Ideogram 4.6", DitRoute.INT8_FAMILIES + Family.QWEN21 + Family.FLUX3 + Family.FIBO2 + Family.H3IMAGE + Family.IDEOGRAM46, int8.map { it.family }.toSet())
+        assertEquals("every approved family, Qwen Turbo, FLUX.3, Fibo, H3 Image and both Ideograms", DitRoute.INT8_FAMILIES + Family.QWEN21 + Family.FLUX3 + Family.FIBO2 + Family.H3IMAGE + Family.IDEOGRAM46 + Family.IDEOGRAM, int8.map { it.family }.toSet())
         DitRoute.setForTest(int8.drop(1).associate { it.id to RunOn.NPU_INT8 })  // the first stays on Auto
         assertTrue("before: INT8, by Auto and by hand", int8.all { DitRoute.int8(it, s25) })
         // A phone that passed the test (or has not run it): no reason on any row, so the popup says nothing of a test.
