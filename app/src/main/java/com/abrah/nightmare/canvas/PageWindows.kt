@@ -12,7 +12,8 @@ import androidx.compose.runtime.setValue
 import com.abrah.nightmare.Node
 
 /**
- * ⭐⭐ The windows opened from a node's page (the whole-screen prompt, Describe, Enhance, the dice's question, a batch, LoRAs, MOSS Layout), kept
+ * ⭐⭐ The windows opened from a node's page (the whole-screen prompt, Describe, Enhance, the dice's question, a batch, LoRAs, MOSS Layout, the
+ * picture editors and Edit face), kept
  * by the page and not by the knob they open from. ⚠ A knob built anew (the phone turned in two columns, another step, a row scrolled away) took
  * its window and what was typed in it with it. The knob hands its window over with [OnPage]; [PageWindowsHost] draws it, in one place, turned or not.
  */
@@ -20,13 +21,21 @@ internal class PageWindows {
     internal class Held(val node: String, val what: String) {
         /** ⚠ The last one its knob gave stays when the knob goes; the next knob's goes on with the same state. */
         var content by mutableStateOf<(@Composable (Node?) -> Unit)?>(null)
+        var pictured: (() -> Boolean)? = null
     }
 
     val all = mutableStateListOf<Held>()
     private val states = mutableMapOf<Pair<String, String>, Any>()
 
-    fun put(node: String, what: String, content: @Composable (Node?) -> Unit) {
+    /**
+     * ⭐ The node whose picture is being edited in a window. Turned, the page goes to it ([NodeInspector]): only its own row knows the picture
+     * and what is painted on it, and a page built anew stands on another step.
+     */
+    val picture: String? get() = all.firstOrNull { it.pictured?.invoke() == true }?.node
+
+    fun put(node: String, what: String, pictured: (() -> Boolean)?, content: @Composable (Node?) -> Unit) {
         val held = all.firstOrNull { it.node == node && it.what == what } ?: Held(node, what).also { all += it }
+        held.pictured = pictured
         held.content = content
     }
 
@@ -61,9 +70,14 @@ internal fun <T : Any> rememberOnPage(node: String?, what: String, make: () -> T
 
 /** ⭐ Hands [content], a window with all it remembers, to the page. It is given its node as it is NOW: the knob may be gone, and what it knew is old. */
 @Composable
-internal fun OnPage(node: String?, what: String, content: @Composable (Node?) -> Unit) {
+internal fun OnPage(
+    node: String?, what: String,
+    /** For a window on the node's picture: whether it is open ([PageWindows.picture]). */
+    pictured: (() -> Boolean)? = null,
+    content: @Composable (Node?) -> Unit,
+) {
     val page = LocalPageWindows.current
-    if (page == null || node == null) content(null) else SideEffect { page.put(node, what, content) }
+    if (page == null || node == null) content(null) else SideEffect { page.put(node, what, pictured, content) }
 }
 
 @Composable

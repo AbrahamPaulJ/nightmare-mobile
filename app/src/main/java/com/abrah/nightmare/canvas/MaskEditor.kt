@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
@@ -175,6 +176,7 @@ fun MaskEditor(
     // photo would put the mask somewhere arbitrary.
     var zoom by remember(viewKey) { mutableFloatStateOf(1f) }
     var pan by remember(viewKey) { mutableStateOf(Offset.Zero) }
+    val frameWas = remember(viewKey) { floatArrayOf(0f) }
 
     /**
      * Screen point -> normalised image coordinate, undoing the view transform.
@@ -315,6 +317,7 @@ fun MaskEditor(
             // does not match what was painted.
             .aspectRatio(aspect)
             .testTag("mask-picture")
+            .onSizeChanged { pan = pan.inFrame(frameWas[0], it.width.toFloat()); frameWas[0] = it.width.toFloat() }
             .clip(RoundedCornerShape(8.dp))
             // ⚠⚠ ONE handler for every touch, and the FINGER COUNT decides:
             //   1 finger  -> paint, and the scrolling sheet never sees it

@@ -66,7 +66,8 @@ internal fun FaceEditControls(
     onSetParams: (node: String, values: Map<String, String>) -> Unit,
     /** Whether the inspector already shows this node's result (then the picture is not drawn twice). */
     hasResult: Boolean,
-    open: Boolean,
+    /** ⚠ Asked, not told: the page keeps the window when this row is gone ([OnPage]). */
+    open: () -> Boolean,
     onOpen: (Boolean) -> Unit,
 ) {
     if (source == null) {
@@ -98,12 +99,14 @@ internal fun FaceEditControls(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     com.abrah.nightmare.ui.LabeledAction(Icons.Filled.Face, stringResource(R.string.face_edit_open), { onOpen(true) })
-    if (open) FaceEditSheet(
-        source = source,
-        start = node.params,
-        onDone = { values -> onSetParams(nodeId, values); onOpen(false) },
-        onCancel = { onOpen(false) },
-    )
+    OnPage(nodeId, "face", pictured = open) {
+        if (open()) FaceEditSheet(
+            source = source,
+            start = node.params,
+            onDone = { values -> onSetParams(nodeId, values); onOpen(false) },
+            onCancel = { onOpen(false) },
+        )
+    }
 }
 
 /** The viewer itself; also what Results opens ([onDone] gets the params). */
@@ -176,7 +179,15 @@ internal fun FaceEditSheet(
             var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
             Box(
                 (if (sideways) Modifier.sideFrame().height(editorCap()) else Modifier.weight(1f)).testTag("face-picture").fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .onSizeChanged { box = it }
+                    .onSizeChanged {
+                        // ⚠ By the picture's own width in the box: the box takes another shape as the phone is turned.
+                        fun fit(b: androidx.compose.ui.unit.IntSize) = minOf(b.width.toFloat() / source.width, b.height.toFloat() / source.height)
+                        val p = pan.value.inFrame(fit(box), fit(it))
+                        val x = it.width * (zoom.value - 1f) / 2f
+                        val y = it.height * (zoom.value - 1f) / 2f
+                        pan.value = androidx.compose.ui.geometry.Offset(p.x.coerceIn(-x, x), p.y.coerceIn(-y, y))
+                        box = it
+                    }
                     .viewerZoom(key = Unit, scale = zoom, offset = pan, bounds = { box }, onDismiss = {})
                     // ⚠ Hold shows the original only after a beat, so the first finger of a pinch does not flash it;
                     // the pinch consumes the press, which ends the hold.
