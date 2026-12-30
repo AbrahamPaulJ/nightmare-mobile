@@ -128,4 +128,21 @@ class ResultCopiesTest {
         val ours = own.copy(graph = own.graph.withParams(samplerOf(own.graph).id, mapOf("model" to ModelCatalog.all.first().id)))
         assertEquals(label, info(store.keep(bitmap(), "img_own", ours, NODE_TYPES, "9", "renamed since", "a cat"))[model])
     }
+
+    /** ⭐ "Use" on a picture: the node keeps it when the picture leaves Results. */
+    @Test
+    fun usingAPictureCopiesIt() {
+        val r = store.keep(bitmap(), "img_use", flow(), NODE_TYPES, "1", "m", "a cat")
+        val file = store.imageFile(r.id)
+        assertEquals("the control: Info offers the file in Results", file.absolutePath, vm.infoTransferFor(r).picturePath)
+        vm.applyTransfer(mapOf(com.abrah.nightmare.ui.TransferItem.Picture(file.absolutePath) to com.abrah.nightmare.ui.NEW_IMAGE_NODE), append = false)
+        fun uri() = vm.canvas.workflow.graph.nodes.firstOrNull { it.type == "core.image" }?.params?.get("uri").orEmpty()
+        until { uri().isNotEmpty() }
+        val copy = File(uri())
+        assertEquals("sent", copy.parentFile!!.name)
+        assertTrue("the sweep knows its name: ${copy.name}", Regex("sent_[0-9a-z_]+\\.png").matches(copy.name))
+        assertTrue(copy.readBytes().contentEquals(file.readBytes()))
+        store.delete(r.id)
+        assertTrue("and it stays", copy.isFile)
+    }
 }

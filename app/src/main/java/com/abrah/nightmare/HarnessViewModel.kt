@@ -1117,6 +1117,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }.heldAway()
     }
 
+    /** ⭐ A copy of [from] for a node to name, under a name the sweep knows ([com.abrah.nightmare.PickedFiles.sweep]). Null, and no part left, when it could not be made. ⚠ On IO. */
+    private fun sentCopy(from: java.io.File): java.io.File? {
+        val dir = java.io.File(getApplication<Application>().filesDir, com.abrah.nightmare.PickedFiles.SENT).apply { mkdirs() }
+        val to = java.io.File(dir, "sent_${java.util.UUID.randomUUID().toString().replace('-', '_')}.png")
+        return runCatching { from.copyTo(to) }.onFailure { to.delete() }.getOrNull()
+    }
+
     /** ⚠ On IO: lists the flows that take a picture, then raises the Send to dialog. */
     /**
      * ⭐ The starter flows "Send to a flow" offers: those that take a picture AND run on this chip. ⚠ Audit A14-3: the
@@ -11045,6 +11052,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun applyTransfer(picks: Map<com.abrah.nightmare.ui.TransferItem, String>, append: Boolean) {
         pendingTransfer = null
         if (picks.isEmpty()) return
+        // ⭐ A copy, as Send to a flow makes ([offerSend]): the node named the file in Results, and deleting that picture emptied it.
+        val theirs = picks.keys.filterIsInstance<com.abrah.nightmare.ui.TransferItem.Picture>()
+            .filter { java.io.File(it.path).parentFile?.name != com.abrah.nightmare.PickedFiles.SENT }
+        if (theirs.isNotEmpty()) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val copies = theirs.associateWith { sentCopy(java.io.File(it.path)) }
+                withContext(Dispatchers.Main) {
+                    if (copies.values.any { it == null }) toast(text(R.string.run_picture_unreadable))
+                    else applyTransfer(picks.mapKeys { (item, _) -> copies[item]?.let { com.abrah.nightmare.ui.TransferItem.Picture(it.path) } ?: item }, append)
+                }
+            }.heldAway()
+            return
+        }
         val changed = mutableSetOf<String>()
         editCanvas { s0 ->
             var s = s0
