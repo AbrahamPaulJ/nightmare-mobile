@@ -741,7 +741,19 @@ object Prefs {
         if (key == KEY_HEAT_PAUSE) heatPause = on
         if (key == KEY_RUN_SOUND) runSound = on
         if (key == KEY_CHIP_TEMPS) chipTemps = on
-        if (key == KEY_DIT_GPU) { ditGpu = on; ditGpuSetByHand = true }
+        if (key == KEY_DIT_GPU) {
+            // ⭐ On again where the chip has it on by itself is the default again, not a pick by hand: off and on left Klein 4B on
+            // the GPU for good ([DitRoute.npuFirst]) beside a switch that looked as before (the owner's call, 2026-12-30).
+            ditGpuSetByHand = false
+            val byItself = ditGpuDefault()
+            if (on && (byItself || DitGpu.noHmxDefault(DeviceProbe.caps()))) {
+                ditGpu = byItself
+                context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().remove(key).apply()
+                return
+            }
+            ditGpu = on
+            ditGpuSetByHand = true
+        }
         if (key == KEY_V69_NPU) v69Npu = on
         if (key == KEY_DIT_SPECTRUM) ditSpectrum = on
         if (key == KEY_DIT_INT8_HMX) ditInt8Hmx = on

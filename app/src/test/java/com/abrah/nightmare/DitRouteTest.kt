@@ -89,6 +89,38 @@ class DitRouteTest {
     }
 
     /**
+     * ⭐ The switch off and on again on a chip that has it on by itself is where it was: Klein 4B went to the GPU for good. ⚠ On a
+     * chip where it is off from the start, on is a pick by hand, after a restart too.
+     */
+    @Test
+    fun theSwitchOffAndOnAgainOnAn8sChipIsTheDefaultAgain() {
+        val chip = android.os.Build.SOC_MODEL
+        fun chip(name: String?) = org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "SOC_MODEL", name)
+        DitGpu.openClForTest = true
+        try {
+            chip("SM8735")
+            Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, false)
+            assertFalse("off", DitGpu.switchOn(s8g4))
+            assertTrue(Prefs.ditGpuSetByHand)
+            Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, true)
+            for (restarted in listOf(false, true)) {
+                if (restarted) Prefs.load(ctx)
+                assertTrue("on", DitGpu.switchOn(s8g4))
+                assertFalse("the default, restarted: $restarted", Prefs.ditGpuSetByHand)
+                assertFalse("Klein 4B on the NPU", DitGpu.runs(klein4, s8g4))
+                assertTrue("Klein 9B on the GPU", DitGpu.runs(ModelCatalog.byId("flux2_klein_9b")!!, s8g4))
+            }
+            chip("SM8750")
+            Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, false)
+            Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, true)
+            Prefs.load(ctx)
+            assertTrue("a pick by hand where it is off from the start", Prefs.ditGpuSetByHand && DitGpu.runs(klein4, s25))
+        } finally {
+            chip(chip)
+        }
+    }
+
+    /**
      * ⭐ 2026-12-24: the 7 Gen 4 keeps the default a failed fp16 self-test gave it ([DitGpu.noHmxDefault]), without the failed launch:
      * Klein 9B and NitroFusion 2 on the GPU, Klein 4B on the NPU's INT8 unit. ⚠ It is not GPU-first by name ([Prefs.GPU_FIRST_SOCS]):
      * nobody has timed its GPU. The switch turned off by hand still decides. ⚠ The 7+ Gen 3 takes it only once its self-test failed.
