@@ -523,11 +523,13 @@ internal fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> 
             options = providers.map { it.second },
             current = providers.first { it.first == provider }.second,
             onPick = { label ->
-                providers.firstOrNull { it.second == label }?.first?.let {
-                    val before = config.before?.takeIf { b -> b.provider == it }
-                    if (it != provider) model = before?.model.orEmpty()
+                providers.firstOrNull { it.second == label }?.first?.takeIf { it != provider }?.let {
+                    // ⚠⚠ A key typed for one provider never goes along: a tap on the Model box sent it to the next one's address.
+                    key = ""
+                    val filled = setupOf(it, config, base)
                     provider = it
-                    base = it.baseUrl.ifBlank { if (it != Provider.CUSTOM) "" else before?.baseUrl ?: base }
+                    base = filled.baseUrl
+                    model = filled.model
                 }
             },
         )
@@ -615,6 +617,18 @@ internal fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> 
 internal fun canSaveSetup(provider: Provider, base: String, model: String, key: String, saved: AgentConfig): Boolean =
     provider == Provider.PHONE || model.isNotBlank() && (provider != Provider.CUSTOM || base.isNotBlank()) &&
         (provider == Provider.CUSTOM || key.isNotBlank() || saved.keySavedFor(provider, base))
+
+/**
+ * ⭐ Pure: what the form holds once [chosen] is picked: the setup in use when it is its provider, else the one the phone's model
+ * took the place of. ⚠ A look at another provider emptied the model, and left that one's address in the box of a server at home.
+ */
+internal fun setupOf(chosen: Provider, config: AgentConfig, base: String): AgentConfig.Cloud {
+    if (chosen == config.provider) return AgentConfig.Cloud(chosen, config.baseUrl, config.model)
+    val before = config.before?.takeIf { it.provider == chosen }
+    return AgentConfig.Cloud(
+        chosen, chosen.baseUrl.ifBlank { if (chosen != Provider.CUSTOM) "" else before?.baseUrl ?: base }, before?.model.orEmpty(),
+    )
+}
 
 /** ⭐ Pure: the phone's model only where it runs ([phoneModel]), or where a setup already names it. */
 internal fun providersOffered(phoneModel: Boolean, current: Provider): List<Provider> =
