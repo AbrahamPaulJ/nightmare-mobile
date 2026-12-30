@@ -100,7 +100,7 @@ class CardSlideTest {
     fun aSlidCardIsDraggedFromWhereItIsSeen() {
         CanvasText.size = CanvasTextSize.NORMAL
         val (prompt, negative) = texts.maxBy { it.first.length + it.second.length }
-        for (to in listOf(Pt(0f, 300f), Pt(0f, -60f), Pt(200f, -120f), Pt(0f, 1f))) for (group in listOf(false, true)) {
+        for (to in listOf(Pt(0f, 300f), Pt(0f, -60f), Pt(200f, -120f), Pt(0f, 2f))) for (group in listOf(false, true)) {
             var s = CanvasState(flow(prompt, negative, "photo" to Pt(24f, 1100f), "other" to Pt(24f, 1500f)))
             if (group) s = s.copy(multiSelect = true, selection = setOf("photo", "other"))
             fun seen() = layout(s.workflow, NODE_TYPES, held = s.held)
@@ -112,7 +112,7 @@ class CardSlideTest {
             for (part in listOf(0.3f, 0.7f, 1f)) {
                 s = s.drag(Pt(finger.x + to.x * part, finger.y + to.y * part), Pt(0f, 0f), NODE_TYPES)
                 assertEquals("$to, group $group", before.top("photo") + to.y * part, seen().top("photo"), 0.01f)
-                if (!group && to.y == 1f) assertEquals("what is not dragged stays", before.top("other"), seen().top("other"), 0.01f)
+                if (!group && to.y == 2f) assertEquals("what is not dragged stays", before.top("other"), seen().top("other"), 0.01f)
                 if (group) assertEquals(before.top("other") + to.y * part, seen().top("other"), 0.01f)
             }
             s = s.release(Pt(finger.x + to.x, finger.y + to.y), NODE_TYPES)

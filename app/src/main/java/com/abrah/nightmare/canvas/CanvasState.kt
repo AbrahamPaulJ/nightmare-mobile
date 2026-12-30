@@ -1289,7 +1289,7 @@ data class CanvasState(
         val at = workflow.positions[g.id] ?: return this
         if (kotlin.math.hypot(at.x - from.seen.x, at.y - from.seen.y) > 1f) return this
         return copy(
-            workflow = workflow.copy(positions = workflow.positions - from.put.keys + from.put.mapNotNull { (id, p) -> p?.let { id to it } }),
+            workflow = workflow.copy(positions = workflow.positions - from.put.keys + from.put.mapNotNull { (id, p) -> p?.takeIf { id in workflow.graph.byId }?.let { id to it } }),
             held = from.held,
         )
     }
