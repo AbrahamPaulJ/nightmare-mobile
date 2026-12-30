@@ -865,6 +865,53 @@ class ResultsLooksTest {
         assertTrue(first != shownOn(vm))
     }
 
+    /** ⭐ The likeliest moment for the save icon: the enlargement of the picture is still being made. Then it lands: two items, both right. */
+    @Test
+    fun aTapWhileThePictureIsBeingEnlargedKeepsIt() = onTheCanvas(autosave = true) { vm, s, id ->
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val up = UpscaleSlot.REALISTIC.id
+        val model = File(BackendProcess.modelsDir(app), up)
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750"))
+        model.mkdirs(); File(model, "upscaler.bin").writeBytes(ByteArray(16) { 1 })
+        UpscalerCatalog.refresh(app)
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val ends = kotlinx.coroutines.CompletableDeferred<Unit>()
+        vm.enlargeOpens = { true }
+        vm.enlargeRuns = { _, _ ->
+            started.complete(Unit); ends.await()
+            GraphRun(emptyList(), mapOf("upscale" to Value.Image(images(vm).put(pic(64, 0xFF884422.toInt())), 64, 64)), 40)
+        }
+        try {
+            settle()
+            vm.updateCanvas(vm.canvas.setParams(out, mapOf(MediaOutputNode.UPSCALE to "true", MediaOutputNode.UPSCALER to up, MediaOutputNode.SCALE to "2x")))
+            until("enlarging") { started.isCompleted }
+            assertEquals("the picture before it is on screen", "base", shownOn(vm))
+            assertTrue(vm.busy)
+            vm.toggleKeepResult("base")
+            until("the tick, without waiting for the enlargement") { vm.isKept("base") }
+            assertFalse(ends.isCompleted)
+            ends.complete(Unit)
+            until("it landed") { shownOn(vm) != "base" }
+            until("both") { items(s).size == 2 }
+            settle()
+            val all = items(s).associateBy { it.imageId!! }
+            assertEquals(setOf("base", shownOn(vm)), all.keys)
+            val before = all.getValue("base"); val large = all.getValue(shownOn(vm))
+            assertEquals("the item it had, kept", id to true, before.id to before.byHand)
+            assertFalse("autosave's", large.byHand)
+            assertEquals(32 to 64, s.full(before.id)!!.width to s.full(large.id)!!.width)
+            assertEquals("its own pixels", 0xFF884422.toInt(), s.full(large.id)!!.getPixel(40, 40))
+            assertEquals("the first took what it took", ranFor, before.times)
+            fun enlarges(r: com.abrah.nightmare.canvas.Result) = s.flow(r.id)!!.workflow.graph.byId[out]!!.params[MediaOutputNode.UPSCALE] == "true"
+            assertEquals(false to true, enlarges(before) to enlarges(large))
+        } finally {
+            ends.complete(Unit)
+            DeviceProbe.measuredForTest(null)
+            model.deleteRecursively()
+            UpscalerCatalog.refresh(app)
+        }
+    }
+
     /** ⭐ A batch's last picture: the save icon is its own item's, and its neighbours stay as they are. */
     @Test
     fun theSaveIconOnABatchsPictureKeepsItsItem() = onTheCanvas(autosave = true) { vm, s, id ->
