@@ -96,6 +96,7 @@
     <string name="run_words_added">добавлено к промпту: %1$s</string>
     <string name="stop_run_title">Остановить запуск?</string>
     <string name="stop_run_body">Он идёт уже %1$s. Готовые узлы сохраняют результаты, и новый запуск продолжит с них.</string>
+    <string name="stop_run_body_lost">Он идёт уже %1$s. То, что создаётся сейчас, пропадёт.</string>
     <string name="stop_run_confirm">Остановить</string>
     <string name="stop_run_keep">Продолжить</string>
     <string name="importing_model">Импорт %1$s…</string>

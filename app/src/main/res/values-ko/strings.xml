@@ -102,6 +102,7 @@
     <string name="run_words_added">프롬프트에 추가했습니다: %1$s</string>
     <string name="stop_run_title">실행을 중지할까요?</string>
     <string name="stop_run_body">%1$s 동안 실행 중입니다. 이미 끝난 노드는 결과를 그대로 가지므로, 다시 실행하면 그 지점부터 이어집니다.</string>
+    <string name="stop_run_body_lost">%1$s 동안 실행 중입니다. 지금 만들고 있는 것은 사라집니다.</string>
     <string name="stop_run_confirm">중지</string>
     <string name="stop_run_keep">계속 실행</string>
     <string name="importing_model">%1$s 가져오는 중…</string>

@@ -338,11 +338,11 @@ internal fun ModelSwapDialog(
  * The same drawing otherwise: red confirm on the right, Keep running on the left.
  */
 @Composable
-internal fun StopRunDialog(elapsedMs: Long, onStop: () -> Unit, onKeep: () -> Unit) {
+internal fun StopRunDialog(elapsedMs: Long, carriesOn: Boolean, onStop: () -> Unit, onKeep: () -> Unit) {
     com.abrah.nightmare.ui.StudioDialog(
         onDismissRequest = onKeep,
         title = { Text(stringResource(R.string.stop_run_title)) },
-        text = { Text(stringResource(R.string.stop_run_body, formatMs(elapsedMs)), style = NoteTextStyle) },
+        text = { Text(stringResource(if (carriesOn) R.string.stop_run_body else R.string.stop_run_body_lost, formatMs(elapsedMs)), style = NoteTextStyle) },
         confirmButton = {
             com.abrah.nightmare.ui.StudioDangerButton(onClick = onStop) { Text(stringResource(R.string.stop_run_confirm)) }
         },

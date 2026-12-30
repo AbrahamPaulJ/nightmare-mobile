@@ -115,6 +115,7 @@
     <string name="run_words_added">added to the prompt: %1$s</string>
     <string name="stop_run_title">Stop this run?</string>
     <string name="stop_run_body">It has been running for %1$s. Nodes that already finished keep their results, so Run again carries on from them.</string>
+    <string name="stop_run_body_lost">It has been running for %1$s. What is being made now is lost.</string>
     <string name="stop_run_confirm">Stop</string>
     <string name="stop_run_keep">Keep running</string>
     <string name="importing_model">Importing %1$s…</string>

@@ -96,6 +96,7 @@
     <string name="run_words_added">已加入提示词：%1$s</string>
     <string name="stop_run_title">停止本次运行？</string>
     <string name="stop_run_body">已运行 %1$s。已完成的节点会保留结果，再次运行会从那里继续。</string>
+    <string name="stop_run_body_lost">已运行 %1$s。正在生成的内容会丢失。</string>
     <string name="stop_run_confirm">停止</string>
     <string name="stop_run_keep">继续运行</string>
     <string name="importing_model">正在导入 %1$s…</string>

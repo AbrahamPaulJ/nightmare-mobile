@@ -3247,6 +3247,13 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      * ⚠ The user's graph is NOT modified -- a rolled copy is run, so the node
      * still reads 0 and still rolls next time.
      */
+    /** ⭐ A Run of [g] gives some node a new seed, so the next Run cannot carry on from what this one finished. */
+    internal fun rollsSeeds(g: Graph): Boolean = g.nodes.any { n ->
+        val type = nodeTypes()[n.type]
+        rollsFixSeed(n) || rollsVariationSeed(type, n) ||
+            seedRoll(n.type, n.params["seed"], type?.widgets?.firstOrNull { it.name == "seed" }?.default, null, java.util.Random()) != null
+    }
+
     /** ⭐ A Run gives [n] a new Fix seed: a fix is on and its seed is 0. */
     private fun rollsFixSeed(n: Node): Boolean =
         isSampler(n.type) && listOf(com.abrah.nightmare.detail.Detailer.FIX_FACES, com.abrah.nightmare.detail.Detailer.FIX_HANDS)

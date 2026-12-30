@@ -109,6 +109,7 @@
 <string name="run_words_added">プロンプトに追加しました：%1$s</string>
 <string name="stop_run_title">この実行を停止しますか？</string>
 <string name="stop_run_body">%1$s の間実行しています。すでに完了したノードの結果は残るため、再実行するとそこから続行できます。</string>
+<string name="stop_run_body_lost">%1$s の間実行しています。現在作成中のものは失われます。</string>
 <string name="stop_run_confirm">停止</string>
 <string name="stop_run_keep">実行を続ける</string>
 <string name="importing_model">%1$s をインポート中…</string>

@@ -157,7 +157,7 @@ Advanced view the **run log** above the button shows, as it runs:
 - the total time once it is done.
 
 When the run is over, three buttons appear on the log. The ✕ hides it. The copy button copies the whole log. Paste it into a bug report. The share button opens the **full log**: the app build, the phone, what each model ran on, and the
-engine's own lines, with your prompts, lyrics and scores removed. To **stop** a render, tap **Cancel** on the Run button. After a minute it asks first, so a stray tap cannot throw the work away; nodes that already finished keep their results.
+engine's own lines, with your prompts, lyrics and scores removed. To **stop** a render, tap **Cancel** on the Run button. After a minute it asks first, so a stray tap cannot throw the work away: what is being made at that moment is lost. When no seed in the flow is random, the next Run carries on from the nodes that had finished.
 
 The small arrow at the top of the run bar **folds** the log away for more canvas: the seed, **+ Node**, the run's
 time, the padlocks and Run stay. Tap it again to unfold. A failed run unfolds it by

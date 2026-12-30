@@ -13495,6 +13495,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // picture ("output A has output B's prompts in the info page").
         // ⭐ …naming the upscaler it runs with where an Output names none ([MediaOutputNode.nameUpscaler]).
         val ran = canvas.workflow.let { it.copy(graph = MediaOutputNode.nameUpscaler(it.graph)) }
+        nextRunCarriesOn = !ops.rollsSeeds(ran.graph)
         val fixed = PromptPrefix.of(getApplication(), ran.graph)
         // ⭐ TG-046: the Output pictures a live preview replaced, to put back if the run makes no picture there.
         val livePrior = HashMap<String, Pair<String, Float>?>()
@@ -14346,6 +14347,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     var confirmCancel by mutableStateOf(false)
         private set
 
+    /** ⭐ Run again would go on from the nodes this run finished: no seed of it is random. ⚠ Never a sweep, which starts at its first picture. */
+    var nextRunCarriesOn by mutableStateOf(false)
+        private set
+
     fun requestCancelRun() {
         // ⚠ A sweep's own start: its run log starts again at every run, so a long sweep was cancelled with no question.
         val started = if (batchProgress != null) batchStartedAtMs else runLog.startedAtMs
@@ -14439,6 +14444,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ A cancelled run leaves its last count behind.
         progress = null
         runLabel = label
+        nextRunCarriesOn = false
         renderStarting = label == "canvas" || label == "batch" || label == POST_RUN
         // ⚠ Both ends, for the same reason [applyNodeModel] does it: the
         // readout must stop saying "idle" the moment Run is pressed, not up to

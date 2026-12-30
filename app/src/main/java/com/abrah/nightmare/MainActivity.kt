@@ -661,7 +661,7 @@ fun HarnessScreen(
         // ⚠ `busy` too: a run that ends while the question is up leaves nothing to stop.
         if (vm.confirmCancel && vm.busy) {
             com.abrah.nightmare.canvas.StopRunDialog(
-                elapsedMs = vm.runElapsedMs(), onStop = vm::cancelRun, onKeep = vm::dismissCancel,
+                elapsedMs = vm.runElapsedMs(), carriesOn = vm.nextRunCarriesOn, onStop = vm::cancelRun, onKeep = vm::dismissCancel,
             )
         }
         val swaps = androidx.compose.ui.platform.LocalContext.current.let { c ->
