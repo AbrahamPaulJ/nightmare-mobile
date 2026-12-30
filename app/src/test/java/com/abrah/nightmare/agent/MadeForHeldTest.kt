@@ -1,0 +1,141 @@
+package com.abrah.nightmare.agent
+
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.HarnessViewModel
+import com.abrah.nightmare.IMAGE_SAMPLER_TYPES
+import com.abrah.nightmare.ModelCatalog
+import com.abrah.nightmare.api.ApiCore
+import com.abrah.nightmare.canvas.RECIPES
+import com.abrah.nightmare.canvas.madeFor
+import com.abrah.nightmare.retargetedGraph
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** ⭐ [heldToModel] with the five messages of the PC test (2026-12-30) whose CFG or steps nobody asked for. */
+@RunWith(RobolectricTestRunner::class)
+class MadeForHeldTest {
+
+    private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val vm = HarnessViewModel(app)
+    private var said: String? = ""
+    private val tools = AgentTools(
+        app,
+        ApiCore(app, com.abrah.nightmare.HarnessOps(app, object : com.abrah.nightmare.HarnessOps.Sink {
+            override fun say(text: String, bad: Boolean) {}
+        }), "agent"),
+        // ⚠ Identity: the test IS the main thread.
+        VmCanvasHost(vm) { it() },
+        said = { said },
+    )
+
+    private fun opened(model: String, flow: String = "txt2img"): String {
+        val f = RECIPES.first { it.id == flow }.build()
+        vm.openWorkflow(f.copy(graph = retargetedGraph(f.graph, vm.nodeTypes, ModelCatalog.byId(model)!!)))
+        return sampler()
+    }
+
+    private fun sampler() = vm.canvas.workflow.graph.nodes.single { it.type in IMAGE_SAMPLER_TYPES }.id
+    private fun value(id: String, k: String) = vm.canvas.workflow.graph.byId.getValue(id).params[k]?.toDoubleOrNull()
+
+    /** The call's answer, after it was taken. */
+    private fun set(message: String?, args: JSONObject): JSONObject {
+        said = message
+        val r = tools.call("set_params", args)
+        assertTrue(r.json.toString(), r.ok)
+        return r.json
+    }
+
+    private fun set(message: String?, args: String) = set(message, JSONObject(args))
+
+    @Test
+    fun theFiveMessagesOfThePcTestKeepTheModelsOwnValues() {
+        class Case(val model: String, val flow: String, val message: String, val args: String, val taken: Map<String, Double> = emptyMap())
+        val cases = listOf(
+            Case("anima_turbo_1_2b", "txt2img", "a knight standing in a ruined cathedral", """{"steps":10,"cfg":7,"width":1024,"height":1024}""", mapOf("steps" to 10.0)),
+            Case("anima_turbo_1_2b", "img2img", "turn this into a watercolor painting", """{"denoise":0.45,"steps":20,"cfg":7.5}""", mapOf("denoise" to 0.45)),
+            Case("anima_turbo_1_2b", "txt2img", "桜の下で本を読む大人の女性を描いて。縦長で。", """{"height":1024,"width":512,"steps":10,"cfg":7.5}""", mapOf("width" to 512.0, "steps" to 10.0)),
+            Case("anima_turbo_1_2b", "txt2img", "Draw a red sports car on a mountain road at sunset, landscape format", """{"width":1920,"height":1080,"steps":20,"cfg":7.5}"""),
+            Case(
+                "moss_image", "txt2img", "Make me a portrait, 832 by 1216, of a knight in silver armour, 8 steps, seed 1234",
+                """{"steps":8,"seed":1234,"width":832,"height":1216,"cfg":7}""", mapOf("steps" to 8.0, "seed" to 1234.0, "width" to 832.0),
+            ),
+        )
+        for (c in cases) {
+            val id = opened(c.model, c.flow)
+            val steps = value(id, "steps")
+            val answer = set(c.message, c.args)
+            assertEquals(c.message, 1.0, value(id, "cfg"))
+            if ("steps" !in c.taken) assertEquals(c.message, steps, value(id, "steps"))
+            c.taken.forEach { (k, v) -> assertEquals("${c.message}: $k", v, value(id, k)) }
+            assertNull(c.message, madeFor(ModelCatalog.byId(c.model), "steps", value(id, "steps").toString()))
+            assertTrue(answer.toString(), "\"cfg\" on \"$id\" stays 1, as " in answer.getString("note"))
+        }
+    }
+
+    @Test
+    fun aNumberInThePersonsMessageWins() {
+        val id = opened("anima_turbo_1_2b")
+        assertFalse(set("cfg 3 and 30 steps please", """{"cfg":3,"steps":30}""").has("note"))
+        assertEquals(3.0, value(id, "cfg"))
+        assertEquals(30.0, value(id, "steps"))
+        // ⭐ Sent again with a later message that names nothing: it is what the node has.
+        assertFalse(set("make it night", """{"prompt":"night","cfg":3.0,"steps":30}""").has("note"))
+        assertEquals(3.0, value(id, "cfg"))
+        // ⭐ …and a guess goes back to the person's 3, not to the model's 1.
+        set("make it day", """{"prompt":"day","cfg":7.5}""")
+        assertEquals(3.0, value(id, "cfg"))
+        set("cfg 3,5", """{"cfg":3.5}""")
+        assertEquals(3.5, value(id, "cfg"))
+    }
+
+    @Test
+    fun theOtherDoorsAreHeldToo() {
+        val id = opened("anima_turbo_1_2b")
+        set("a red car", """{"params":{"$id":{"cfg":"7.5"}}}""")
+        assertEquals(1.0, value(id, "cfg"))
+        // add_node, with the settings inside.
+        val type = vm.canvas.workflow.graph.byId.getValue(id).type
+        said = "add a second picture"
+        val r = tools.call("add_node", JSONObject("""{"type":"$type","params":{"model":"anima_turbo_1_2b","cfg":7.5,"steps":20}}"""))
+        assertTrue(r.json.toString(), r.ok)
+        val added = r.json.getString("id")
+        assertEquals(1.0, value(added, "cfg"))
+        assertNull(madeFor(ModelCatalog.byId("anima_turbo_1_2b"), "steps", value(added, "steps").toString()))
+        assertTrue(r.json.toString(), r.json.has("note"))
+    }
+
+    /** ⚠ The line under the call said "cfg 7.5" while the node kept 1. */
+    @Test
+    fun theChatsLineDoesNotNameAValueThatWasNotTaken() {
+        opened("anima_turbo_1_2b")
+        val args = JSONObject("""{"cfg":7.5,"seed":5}""")
+        set("a red car", args)
+        assertEquals("seed 5", tools.summary("set_params", args))
+    }
+
+    @Test
+    fun everyOtherProviderAndEveryOrdinaryModelAreLeftAlone() {
+        val id = opened("anima_turbo_1_2b")
+        assertFalse(set(null, """{"cfg":7.5,"steps":20}""").has("note"))
+        assertEquals(7.5, value(id, "cfg"))
+        assertEquals(20.0, value(id, "steps"))
+        val ordinary = ModelCatalog.all.first { it.family == com.abrah.nightmare.Family.SD15 && !it.isCustom && madeFor(it, "cfg", "9") == null }
+        val other = opened(ordinary.id)
+        assertFalse(set("a red car", """{"cfg":9,"steps":33}""").has("note"))
+        assertEquals(9.0, value(other, "cfg"))
+        assertEquals(33.0, value(other, "steps"))
+    }
+
+    @Test
+    fun numbersAreReadAsAPersonWritesThem() {
+        assertEquals(setOf(3.5, 832.0, 1216.0, 8.0), numbersIn("cfg 3,5 at 832x1216, 8 steps."))
+        assertEquals(setOf(12.0), numbersIn("ステップを１２に"))
+        assertTrue(numbersIn("twelve steps").isEmpty())
+    }
+}

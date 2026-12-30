@@ -52,7 +52,7 @@ internal fun madeFor(spec: ModelSpec?, knob: String, current: String): MadeFor? 
 }
 
 /** 8 and 1.5, never 8.0. */
-private fun plain(v: Double) = if (v == Math.floor(v)) v.toInt().toString() else v.toString()
+internal fun plain(v: Double) = if (v == Math.floor(v)) v.toInt().toString() else v.toString()
 
 /** ⭐ "Recommended for the 4-step model: 4", under the slider (Abraham, 2026-12-29). It never blocks. */
 @Composable
