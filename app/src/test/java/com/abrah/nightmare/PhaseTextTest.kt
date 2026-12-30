@@ -4,11 +4,8 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.res.Configuration
-import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
-import com.abrah.nightmare.canvas.RECIPES
 import com.abrah.nightmare.canvas.RunLogState
-import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -126,23 +123,5 @@ class PhaseTextTest {
         val shown = screens.flatMap { f -> f.readLines().filter { Regex("\\b(?:p|it|progress|moving)\\??\\.phase\\b") in it && !it.trim().startsWith("//") }.map { f.name to it.trim() } }
         assertTrue("$shown", shown.size >= 7)
         assertEquals(emptyList<Pair<String, String>>(), shown.filter { "phaseText(" !in it.second })
-    }
-
-    @Test
-    fun theDimmedKeepButtonSaysWhyInTheAppsLanguage() {
-        val vm = HarnessViewModel(app)
-        try {
-            vm.openRecipe(RECIPES.first { it.id == "txt2img" })
-            val flow = vm.canvas.workflow
-            val out = flow.graph.nodes.first { it.type == MediaOutputNode.name }.id
-            vm.openWorkflow(flow.copy(graph = flow.graph.withParams(out, mapOf(MediaOutputNode.AUTOSAVE to "true"))))
-            AppLanguage.choose(app, "en")
-            val en = vm.keepDisabledReason!!
-            assertTrue(en, en.startsWith("autosave is on."))
-            for (tag in others) {
-                AppLanguage.choose(app, tag)
-                assertNotEquals(tag, en, vm.keepDisabledReason)
-            }
-        } finally { vm.viewModelScope.cancel() }
     }
 }

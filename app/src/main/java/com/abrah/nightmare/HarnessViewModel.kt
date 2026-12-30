@@ -10247,7 +10247,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⚠ Matched on [Result.imageId], a content address, so the SAME pixels
      * re-rendered from a cache still read as kept.
      */
-    fun isKept(imageId: String): Boolean = kept.any { it.imageId == imageId }
+    fun isKept(imageId: String): Boolean {
+        // ⭐ With Autosave on the tick means kept by hand: what autosave holds changes with the next look, so the save icon has work left.
+        val auto = MediaOutputNode.autosaves(canvas.workflow.graph)
+        return kept.any { it.imageId == imageId && (it.byHand || !auto) }
+    }
 
     /**
      * ⭐⭐ Star, or UN-star. A second tap removes what the first kept.
@@ -10275,6 +10279,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
          */
         favourite: Boolean = false,
     ) {
+        if (!favourite && MediaOutputNode.autosaves(canvas.workflow.graph)) { keepLook(imageId); return }
         // ⚠ The look on screen may not be in its item yet: a star now would find no item and keep a second one.
         if (lookKeeper.pending) {
             viewModelScope.launch { lookKeeper.flush().join(); toggleKeepResult(imageId, flow, batchId, batchLabel, favourite) }
@@ -10311,6 +10316,61 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 refreshResults()
             }
         }
+    }
+
+    /** ⚠ Pictures whose save icon was tapped and is not done yet: a second tap on a slow one is not the tap back. */
+    private val holdingLooks = mutableSetOf<String>()
+
+    /**
+     * ⭐⭐ The save icon with Autosave on (Abraham, 2026-12-31: Results can keep more than one form of the same output). Autosave's item becomes
+     * one kept by hand, and the looks after it go into an item of their own ([LookKeeper]). A second tap gives it back to autosave.
+     * ⚠ In the keeper's own turn: this look is written before it, and a look tried a moment later is written after it.
+     */
+    private fun keepLook(imageId: String) {
+        if (!holdingLooks.add(imageId)) return
+        // ⚠ Now: the picture store forgets old pictures, and the screen still has this one.
+        shownPixels(imageId)
+        lookKeeper.flush {
+            try {
+                val same = kept.filter { it.imageId == imageId }
+                val hand = same.filter { it.byHand }
+                if (same.isEmpty()) keepResult(imageId).written()
+                else if (hand.isEmpty()) {
+                    val ok = withContext(Dispatchers.IO) { same.map { results.setAuto(it.id, false) }.all { it } }
+                    say(if (ok) "kept this look, with the flow that made it" else "could not keep this look", bad = !ok)
+                } else giveBack(imageId, same, hand)
+                refreshResultsNow()
+            } finally {
+                holdingLooks.remove(imageId)
+            }
+        }
+    }
+
+    /**
+     * ⭐ The tick tapped with Autosave on: as if it had never been kept. The look on screen is what autosave keeps, so its item becomes
+     * autosave's again and the one autosave had meanwhile goes. ⚠ A picture that is not the look on screen (the one before an
+     * enlargement) goes only where autosave has an item of it. ⚠ Nothing opened from Results is deleted here.
+     */
+    private suspend fun giveBack(
+        imageId: String, same: List<com.abrah.nightmare.canvas.Result>, hand: List<com.abrah.nightmare.canvas.Result>,
+    ) {
+        val outs = canvas.workflow.graph.nodes.filter { it.type == MediaOutputNode.name }.map { it.id }
+        val node = outs.firstOrNull { canvas.previews[it]?.first == imageId }
+        val near = node ?: outs.firstOrNull { o -> canvas.beforePreviews[o]?.first == imageId || postLooks.of(o)?.items.orEmpty().any { it.imageId == imageId } }
+        val original = near?.let { postLooks.of(it)?.original?.imageId ?: canvas.previews[it]?.first }
+        val own = if (near == null || original == null) null else lookKeeper.itemOf(near, original)?.let { id -> kept.firstOrNull { it.id == id && !it.byHand } }
+        fun deletable(items: List<com.abrah.nightmare.canvas.Result>) = items.map { it.id }.filter { it !in fromResults }.distinct()
+        if (node == null && own != null && hand.none { it.id in fromResults }) {
+            dropResults(deletable(hand))
+            say("removed from Results")
+            return
+        }
+        val stays = hand.firstOrNull { it.id in fromResults } ?: hand.first()
+        // ⚠ First this, then the others: killed in between, there is one too many, never one too few.
+        if (!withContext(Dispatchers.IO) { results.setAuto(stays.id, true) }) { say("could not give this look back to autosave", bad = true); return }
+        if (node != null && original != null && stays.videoPath == null) lookKeeper.bind(node, stays.id, original)
+        dropResults(deletable((same + listOfNotNull(own.takeIf { node != null })).filter { it.id != stays.id }))
+        say("autosave keeps this picture again")
     }
 
     /**
@@ -10895,18 +10955,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         imageId != null && kept.any { it.imageId == imageId && it.favourite }
 
     /**
-     * ⭐⭐ Why the keep button is dimmed, or null when it is live.
-     *
-     * ⚠ A sentence, not a boolean: it is what the toast says when the disabled
-     * button is tapped, and "autosave is on" with no way to find the switch is
-     * the kind of dead end §8 exists to stop.
-     */
-    val keepDisabledReason: String?
-        get() = if (MediaOutputNode.autosaves(canvas.workflow.graph)) {
-            text(R.string.keep_off_autosave)
-        } else null
-
-    /**
      * ⭐⭐ The flow each recent picture was rendered from, by image id ([runCanvas], GitHub #119), so a keep after the
      * canvas moved on still files the prompt, seed and LoRAs that made it. ⚠ Bounded: the image store forgets old
      * pictures too, and a keep of one it forgot is refused before this is read.
@@ -11274,6 +11322,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             written = { r -> forgetCached(r.id); refreshResultsNow() },
             failed = { e -> say("the last look was not kept. ${e.message}", bad = true) },
             keeps = { it in fromResults },
+            // ⚠ Its file too: one just deleted may still be in the list.
+            holding = { id -> kept.filter { it.imageId == id && results.imageFile(it.id).isFile } },
         )
     }
 

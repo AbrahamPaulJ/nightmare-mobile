@@ -1041,7 +1041,7 @@
     <string name="hint_loras">叠加在此检查点上的适配器</string>
     <string name="hint_controlnet">canny 查找照片边缘；depth 和 openpose 接收现成的深度图或姿势骨架</string>
     <string name="hint_ip_adapter">plus 复制参考图的主体和风格；face 跟随人脸</string>
-    <string name="hint_autosave">将每次运行保留到结果。每张图片一个条目：保留最后的效果及其原图。</string>
+    <string name="hint_autosave">将每次运行保留到结果。每张图片一个条目：保留最后的效果及其原图。点按保存图标，可将当前显示的效果另存为单独的条目。</string>
     <string name="hint_auto_upscale">保留前先放大结果，上方图片仍作为放大前版本</string>
     <string name="hint_upscale_scale">放大倍数：若图片会超过 4096 px，则使用可容纳的最大尺寸</string>
     <string name="knob_creativity">创造性</string>
@@ -1329,7 +1329,6 @@
     <string name="phase_drawing_person">正在画人物</string>
     <string name="phase_measuring">正在测量</string>
     <string name="phase_as_is">原样</string>
-    <string name="keep_off_autosave">自动保存已开启，每次运行都会保留。要手动保留，请在输出节点上关闭它。</string>
     <string name="notification_ready_to_use">可以使用了</string>
     <string name="notification_download_failed">下载失败</string>
     <string name="notification_keeping_model">正在将已加载的模型保留在内存中</string>

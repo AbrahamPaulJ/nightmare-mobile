@@ -1040,7 +1040,7 @@
     <string name="hint_loras">이 체크포인트 위에 적용할 어댑터</string>
     <string name="hint_controlnet">canny는 사진의 윤곽을 찾고, depth와 openpose는 미리 만든 깊이 맵이나 자세 스켈레톤을 받습니다</string>
     <string name="hint_ip_adapter">plus는 참조의 피사체와 스타일을 베끼고, face는 얼굴을 따라갑니다</string>
-    <string name="hint_autosave">모든 실행을 결과에 보관합니다. 그림마다 한 항목으로, 마지막 모습과 원본을 함께 남깁니다.</string>
+    <string name="hint_autosave">모든 실행을 결과에 보관합니다. 그림마다 한 항목으로, 마지막 모습과 원본을 함께 남깁니다. 저장 아이콘은 지금 보이는 모습을 별도 항목으로 보관합니다.</string>
     <string name="hint_auto_upscale">보관하기 전에 결과를 키웁니다. 위 그림은 이전 것으로 남습니다</string>
     <string name="hint_upscale_scale">얼마나 키울지: 4096 px를 넘게 될 그림은 들어가는 가장 큰 크기가 됩니다</string>
     <string name="knob_creativity">창의성</string>
@@ -1326,7 +1326,6 @@
     <string name="phase_drawing_person">인물 그리는 중</string>
     <string name="phase_measuring">재는 중</string>
     <string name="phase_as_is">그대로</string>
-    <string name="keep_off_autosave">자동 저장이 켜져 있어 모든 실행이 보관됩니다. 직접 골라 보관하려면 출력 노드에서 끄세요.</string>
     <string name="notification_ready_to_use">사용할 수 있음</string>
     <string name="notification_download_failed">다운로드 실패</string>
     <string name="notification_keeping_model">로드된 모델을 메모리에 유지하는 중</string>

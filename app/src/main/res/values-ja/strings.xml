@@ -1055,7 +1055,7 @@
 <string name="hint_loras">このチェックポイントの上に適用されるアダプター</string>
 <string name="hint_controlnet">canny は写真の輪郭を見つけます。depth と openpose は出来合いの深度マップやポーズスケルトンを使います</string>
 <string name="hint_ip_adapter">plus は参照画像の被写体とスタイルをコピーします。face は顔に追従します</string>
-<string name="hint_autosave">実行のたびに結果へ保持します。画像ごとに1件、最後の仕上がりと元の画像を残します。</string>
+<string name="hint_autosave">実行のたびに結果へ保持します。画像ごとに1件、最後の仕上がりと元の画像を残します。保存アイコンで、表示中の仕上がりを別の1件として保持できます。</string>
 <string name="hint_auto_upscale">保持する前に結果を拡大します。上の画像は拡大前のままです</string>
 <string name="hint_upscale_scale">どれだけ大きくするか。4096 px を超える画像は、収まる最大のサイズになります</string>
 <string name="knob_creativity">創造性</string>
@@ -1343,7 +1343,6 @@
 <string name="phase_drawing_person">人物を描画中</string>
 <string name="phase_measuring">測定中</string>
 <string name="phase_as_is">As is</string>
-<string name="keep_off_autosave">自動保存がオンです。実行のたびに保持されます。自分で選んで保持するには、出力ノードでオフにしてください。</string>
 <string name="notification_ready_to_use">使用できます</string>
 <string name="notification_download_failed">ダウンロードに失敗しました</string>
 <string name="notification_keeping_model">読み込んだモデルをメモリに保持しています</string>

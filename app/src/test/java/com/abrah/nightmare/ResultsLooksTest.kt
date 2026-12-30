@@ -168,6 +168,46 @@ class ResultsLooksTest {
         assertEquals("a", store.all().single { it.favourite }.imageId)
     }
 
+    /** ⭐ Back on the look kept by hand: Results has it, so nothing is written, and autosave's own item stays as it was. */
+    @Test
+    fun aLookKeptByHandIsNeverWrittenASecondTime() = runBlocking {
+        val keeper = LookKeeper(scope, store, waitMs = 60_000)
+        val r = keep(); keeper.bind("o", r.id, "base")
+        keeper.later("o", pending("a")); keeper.flush { assertTrue(store.setAuto(r.id, false)) }.join()
+        keeper.later("o", pending("a")); keeper.flush().join()
+        assertEquals("no item of its own yet", listOf("a"), store.all().map { it.imageId })
+        keeper.later("o", pending("b")); keeper.flush().join()
+        keeper.later("o", pending("a")); keeper.flush().join()
+        assertEquals(mapOf("a" to true, "b" to false), store.all().associate { it.imageId to it.byHand })
+        assertEquals(2, store.all().size)
+    }
+
+    /** ⚠ A tap on the save icon is for the look written before it, whatever is tried right after. */
+    @Test
+    fun whatFollowsAFlushRunsBeforeTheNextLookIsWritten() = runBlocking {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val keeper = LookKeeper(scope, store, waitMs = 60_000, settled = { gate.await() })
+        val r = keep(); keeper.bind("o", r.id, "base")
+        keeper.later("o", pending("a"))
+        val tap = keeper.flush { store.setAuto(r.id, false) }
+        while (!keeper.pending) Thread.sleep(1)
+        keeper.later("o", pending("b"))
+        gate.complete(Unit); tap.join(); keeper.flush().join()
+        assertEquals(mapOf("a" to true, "b" to false), store.all().associate { it.imageId to it.byHand })
+    }
+
+    @Test
+    fun givenBackToAutosaveItTakesTheNextLookAgain() {
+        val r = keep(auto = false)
+        assertNull(look(store, r.id))
+        assertTrue(store.setAuto(r.id, true))
+        assertNotNull(look(store, r.id))
+        store.setFavourite(r.id, true)
+        assertTrue(ResultsStore(dir).setAuto(r.id, true))
+        assertFalse("the star goes with it", store.read(r.id)!!.byHand)
+        assertFalse("nothing there", store.setAuto("gone", true))
+    }
+
     @Test
     fun eachOutputHasItsOwnItemAndANewPictureIsANewOne() = runBlocking {
         val keeper = LookKeeper(scope, store, waitMs = 60_000)
@@ -636,9 +676,9 @@ class ResultsLooksTest {
 
     /** ⚠ REG-5: the disk on a picture opened from Results deleted it there at once. */
     @Test
-    fun theDiskNeverDeletesAPictureOpenedFromResults() = onTheCanvas(autosave = true) { vm, s, id ->
-        fun settle() = repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200)); Thread.sleep(10) }
+    fun theDiskNeverDeletesAPictureOpenedFromResults() = onTheCanvas(autosave = false) { vm, s, id ->
         settle()
+        assertTrue("with Autosave off the tick is for whatever Results has", vm.isKept("base"))
         vm.toggleKeepResult("base"); settle()
         assertEquals("it stays, and there is no second one", listOf(id), s.all().map { it.id })
         // ⚠ The control: a Run's own kept picture is un-kept by the disk, as always.
@@ -646,6 +686,8 @@ class ResultsLooksTest {
         vm.toggleKeepResult("base"); settle()
         assertEquals(emptyList<String>(), s.all().map { it.id })
     }
+
+    private fun settle() = repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200)); Thread.sleep(10) }
 
     /** ⚠ [body] while the new look's file is being written: the write waits at its last step ([ResultsStore.replaceLook]). */
     private fun whileALookIsWritten(vm: HarnessViewModel, body: () -> Unit) {
@@ -697,5 +739,208 @@ class ResultsLooksTest {
         colourOn(vm)
         until("written") { synchronized(keepLock) { s.all() }.any { it.imageId != "base" } }
         assertEquals("one item per picture", listOf(id), s.all().map { it.id })
+    }
+
+    // ---- the save icon with Autosave on (Abraham, 2026-12-31) ---------------------------------------
+
+    private fun items(s: ResultsStore) = synchronized(keepLock) { s.all() }
+    private fun shownOn(vm: HarnessViewModel) = vm.canvas.previews[out]!!.first
+
+    /** The look after the colour one. */
+    private fun warmer(vm: HarnessViewModel, by: String = "0.5") =
+        vm.updateCanvas(vm.canvas.setParams(out, mapOf(MediaOutputNode.ADJUST to "true", MediaOutputNode.WARMTH to by)))
+
+    /** The colour look, kept by hand. Returns its picture. */
+    private fun aLookKept(vm: HarnessViewModel, s: ResultsStore, id: String): String {
+        colourOn(vm)
+        until("a look") { vm.postLooks.of(out)!!.items.size == 2 }
+        until("written") { stored(s, id)!!.imageId == shownOn(vm) }
+        val look = shownOn(vm)
+        settle()
+        assertFalse("autosave has it, nobody kept it: the save icon", vm.isKept(look))
+        vm.toggleKeepResult(look)
+        until("the tick") { vm.isKept(look) }
+        return look
+    }
+
+    /** …and the look after it, in autosave's own item. */
+    private fun anotherLook(vm: HarnessViewModel, s: ResultsStore, count: Int = 2): String {
+        val before = shownOn(vm)
+        warmer(vm)
+        until("another look") { shownOn(vm) != before }
+        until("written") { items(s).let { a -> a.size == count && a.any { it.imageId == shownOn(vm) } } }
+        settle()
+        return shownOn(vm)
+    }
+
+    /** ⭐⭐ "Results can keep more than one form of the same output even with autosave on": each its own picture, settings and times. */
+    @Test
+    fun aKeptLookStaysAndTheNextOneHasItsOwnItem() = onTheCanvas(autosave = true) { vm, s, id ->
+        val first = aLookKept(vm, s, id)
+        val second = anotherLook(vm, s)
+        val all = items(s).associateBy { it.imageId!! }
+        assertEquals(setOf(first, second), all.keys)
+        assertTrue("kept by hand, not starred", all.getValue(first).let { it.byHand && !it.favourite })
+        assertFalse(all.getValue(second).byHand)
+        for ((look, r) in all) {
+            val want = images(vm).get(look)!!
+            val got = s.full(r.id)!!
+            assertEquals("$look: its own pixels", listOf(0 to 0, 31 to 31, 7 to 20).map { (x, y) -> want.getPixel(x, y) }, listOf(0 to 0, 31 to 31, 7 to 20).map { (x, y) -> got.getPixel(x, y) })
+            assertEquals(ranFor, r.times)
+            assertEquals("7", r.seed)
+        }
+        fun adjusts(look: String) = s.flow(all.getValue(look).id)!!.workflow.graph.byId[out]!!.params[MediaOutputNode.ADJUST] == "true"
+        assertEquals("the first without the second's settings", false to true, adjusts(first) to adjusts(second))
+    }
+
+    /** ⭐ The first output too, and the arrows never make a second item of one look. */
+    @Test
+    fun steppingBackAndForthNeverMakesASecondItemOfALook() = onTheCanvas(autosave = true) { vm, s, id ->
+        settle()
+        vm.toggleKeepResult("base")
+        until("the tick") { vm.isKept("base") }
+        assertEquals("the item it had", listOf(id), items(s).map { it.id })
+        colourOn(vm)
+        until("its own item") { items(s).size == 2 }
+        settle()
+        val look = shownOn(vm)
+        vm.postLooks.back(out); settle()
+        assertEquals("base", shownOn(vm))
+        assertTrue("the tick, back on it", vm.isKept("base"))
+        assertEquals("nothing rewritten", setOf("base", look), items(s).map { it.imageId }.toSet())
+        vm.postLooks.forward(out); settle()
+        vm.toggleKeepResult(look)
+        until("both kept") { vm.isKept(look) }
+        vm.postLooks.back(out); settle(); vm.postLooks.forward(out); settle()
+        assertEquals(listOf("base", look).sorted(), items(s).map { it.imageId!! }.sorted())
+        assertTrue(items(s).all { it.byHand })
+    }
+
+    /** ⭐ A second tap is as if it had never been kept: no picture is lost, and autosave goes on with it. */
+    @Test
+    fun aSecondTapGivesTheLookBackToAutosave() = onTheCanvas(autosave = true) { vm, s, id ->
+        vm.fromResults.clear()
+        val first = aLookKept(vm, s, id)
+        vm.toggleKeepResult(first)
+        until("the save icon") { !vm.isKept(first) }
+        settle()
+        assertEquals("autosave's again, and still there", listOf(first to false), items(s).map { it.imageId to it.byHand })
+        warmer(vm)
+        until("rewritten") { items(s).single().imageId.let { it != first && it == shownOn(vm) } }
+    }
+
+    /** ⭐ …also when autosave has gone on to another look: one item, with the look on screen. */
+    @Test
+    fun aSecondTapAfterAnotherLookLeavesTheLookOnScreen() {
+        for (run in listOf(true, false)) onTheCanvas(autosave = true) { vm, s, id ->
+            // ⚠ A Run's own picture, then one opened from Results.
+            if (run) vm.fromResults.clear()
+            val first = aLookKept(vm, s, id)
+            anotherLook(vm, s)
+            vm.postLooks.back(out); settle()
+            assertEquals(first, shownOn(vm))
+            vm.toggleKeepResult(first)
+            until("one item") { items(s).size == 1 }
+            settle()
+            assertEquals(Triple(id, first, false), items(s).single().let { Triple(it.id, it.imageId, it.byHand) })
+            vm.postLooks.forward(out)
+            until("autosave follows") { items(s).single().imageId == shownOn(vm) && shownOn(vm) != first }
+            s.delete(id)
+        }
+    }
+
+    /** ⚠ Tapped while the look is being written, and the next look tried at once: both are there. */
+    @Test
+    fun aTapWhileALookIsWrittenKeepsThatLook() = onTheCanvas(autosave = true) { vm, s, _ ->
+        var first = ""
+        whileALookIsWritten(vm) {
+            first = shownOn(vm)
+            vm.toggleKeepResult(first)
+            vm.toggleKeepResult(first)
+            warmer(vm)
+        }
+        until("both") { items(s).size == 2 }
+        settle()
+        assertEquals("one tap: the second came before it was done", mapOf(first to true, shownOn(vm) to false), items(s).associate { it.imageId to it.byHand })
+        assertTrue(first != shownOn(vm))
+    }
+
+    /** ⭐ The likeliest moment for the save icon: the enlargement of the picture is still being made. Then it lands: two items, both right. */
+    @Test
+    fun aTapWhileThePictureIsBeingEnlargedKeepsIt() = onTheCanvas(autosave = true) { vm, s, id ->
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val up = UpscaleSlot.REALISTIC.id
+        val model = File(BackendProcess.modelsDir(app), up)
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750"))
+        model.mkdirs(); File(model, "upscaler.bin").writeBytes(ByteArray(16) { 1 })
+        UpscalerCatalog.refresh(app)
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val ends = kotlinx.coroutines.CompletableDeferred<Unit>()
+        vm.enlargeOpens = { true }
+        vm.enlargeRuns = { _, _ ->
+            started.complete(Unit); ends.await()
+            GraphRun(emptyList(), mapOf("upscale" to Value.Image(images(vm).put(pic(64, 0xFF884422.toInt())), 64, 64)), 40)
+        }
+        try {
+            settle()
+            vm.updateCanvas(vm.canvas.setParams(out, mapOf(MediaOutputNode.UPSCALE to "true", MediaOutputNode.UPSCALER to up, MediaOutputNode.SCALE to "2x")))
+            until("enlarging") { started.isCompleted }
+            assertEquals("the picture before it is on screen", "base", shownOn(vm))
+            assertTrue(vm.busy)
+            vm.toggleKeepResult("base")
+            until("the tick, without waiting for the enlargement") { vm.isKept("base") }
+            assertFalse(ends.isCompleted)
+            ends.complete(Unit)
+            until("it landed") { shownOn(vm) != "base" }
+            until("both") { items(s).size == 2 }
+            settle()
+            val all = items(s).associateBy { it.imageId!! }
+            assertEquals(setOf("base", shownOn(vm)), all.keys)
+            val before = all.getValue("base"); val large = all.getValue(shownOn(vm))
+            assertEquals("the item it had, kept", id to true, before.id to before.byHand)
+            assertFalse("autosave's", large.byHand)
+            assertEquals(32 to 64, s.full(before.id)!!.width to s.full(large.id)!!.width)
+            assertEquals("its own pixels", 0xFF884422.toInt(), s.full(large.id)!!.getPixel(40, 40))
+            assertEquals("the first took what it took", ranFor, before.times)
+            fun enlarges(r: com.abrah.nightmare.canvas.Result) = s.flow(r.id)!!.workflow.graph.byId[out]!!.params[MediaOutputNode.UPSCALE] == "true"
+            assertEquals(false to true, enlarges(before) to enlarges(large))
+        } finally {
+            ends.complete(Unit)
+            DeviceProbe.measuredForTest(null)
+            model.deleteRecursively()
+            UpscalerCatalog.refresh(app)
+        }
+    }
+
+    /** ⭐ A batch's last picture: the save icon is its own item's, and its neighbours stay as they are. */
+    @Test
+    fun theSaveIconOnABatchsPictureKeepsItsItem() = onTheCanvas(autosave = true) { vm, s, id ->
+        val last = images(vm).put(pic(8, 0xFF112233.toInt()))
+        val r = s.keep(pic(8, 0xFF112233.toInt()), last, flow(MediaOutputNode.AUTOSAVE to "true"), NODE_TYPES, "8", "m", "p", batchId = "b1", auto = true)
+        vm.refreshResults()
+        until("listed") { vm.kept.size == 2 }
+        shows(vm, last)
+        assertFalse(vm.isKept(last))
+        vm.toggleKeepResult(last)
+        until("the tick") { vm.isKept(last) }
+        assertEquals(mapOf(id to false, r.id to true), items(s).associate { it.id to it.byHand })
+        assertEquals("b1", s.read(r.id)!!.batchId)
+    }
+
+    /** ⚠ A clip: kept and given back, its file is never touched. */
+    @Test
+    fun theSaveIconOnAClipNeverTouchesItsFile() = onTheCanvas(autosave = true) { vm, s, _ ->
+        val made = tmp.newFile("made.mp4").apply { writeBytes(ByteArray(64) { 7 }) }
+        val r = s.keep(pic(8, 0xFF445566.toInt()), "poster", flow(MediaOutputNode.AUTOSAVE to "true"), NODE_TYPES, "9", "m", "p", video = made, auto = true)
+        vm.refreshResults()
+        until("listed") { vm.kept.size == 2 }
+        shows(vm, "poster")
+        for (want in listOf(true, false)) {
+            vm.toggleKeepResult("poster")
+            until("kept: $want") { vm.isKept("poster") == want }
+            settle()
+            assertEquals(64L, s.clipFile(r.id)!!.length())
+        }
+        assertEquals(2, items(s).size)
     }
 }

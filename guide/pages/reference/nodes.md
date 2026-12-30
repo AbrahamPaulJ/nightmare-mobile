@@ -260,7 +260,7 @@ Where the result lands. It shows the picture or clip; tap it to see it full scre
 
 | setting | what it does |
 |---|---|
-| **Autosave** | *On (default):* every picture is kept in Results with the flow that made it, one item per picture: it holds the look you leave it with. *Off:* the save icon keeps the picture as you see it |
+| **Autosave** | *On (default):* every picture is kept in Results with the flow that made it, one item per picture: it holds the look you leave it with. The save icon keeps the look on screen as an item of its own. *Off:* the save icon keeps the picture as you see it |
 | **Upscale** | Enlarge the result before keeping it. Greyed out on an output wired a video: a clip cannot be upscaled |
 | **Colour correction** | Fixes a dull or tinted picture: darks darker, brights brighter, a colour cast removed, after any upscale. A warm scene stays warm |
 | **Adjust colours** | **Brightness**, **Contrast**, **Saturation** and **Warmth** sliders (each -1 to 1, 0 unchanged) in its window, after Colour correction |
