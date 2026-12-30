@@ -17,6 +17,10 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(RobolectricTestRunner::class)
 class RunStatusLeavesTest {
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+
+    // ⚠ One that is there: another class in this JVM may have left a model of its own selected, which is gone.
+    init { SelectedModel.set(app, V1_MODEL) }
+
     private val vm = HarnessViewModel(app)
 
     @org.junit.After fun stop() { vm.viewModelScope.cancel() }
