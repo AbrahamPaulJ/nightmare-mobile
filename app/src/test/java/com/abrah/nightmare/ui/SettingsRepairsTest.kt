@@ -3,9 +3,12 @@ package com.abrah.nightmare.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -62,6 +65,23 @@ class SettingsRepairsTest {
         rule.mainClock.advanceTimeBy(2_500)
         rule.waitForIdle()
         rule.onNodeWithText(app.getString(R.string.api_token_label)).assertDoesNotExist()
+    }
+
+    /** ⭐ With Material 3 style on, a tapped colour got the ring and its name, and the app kept the wallpaper's. */
+    @Test
+    fun theAccentColoursAreLockedWhileMaterial3TakesTheWallpapers() {
+        val picked = mutableListOf<Prefs.Accent>()
+        var material3 by androidx.compose.runtime.mutableStateOf(true)
+        show { SettingsScreen(theme = Prefs.Theme.DARK, onTheme = {}, accent = Prefs.Accent.TEAL, onAccent = { picked += it }, material3 = material3) }
+        val orange = rule.onNodeWithContentDescription(app.getString(R.string.accent_orange))
+        rule.onNodeWithText(app.getString(R.string.accent_wallpaper)).assertExists()
+        orange.performScrollTo().assertIsNotEnabled().performClick()
+        assertEquals(emptyList<Prefs.Accent>(), picked)
+        material3 = false
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.accent_teal)).assertExists()
+        orange.assertIsEnabled().performClick()
+        assertEquals(listOf(Prefs.Accent.ORANGE), picked)
     }
 
     @Test

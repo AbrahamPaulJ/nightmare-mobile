@@ -31,6 +31,7 @@ open class SettingsScreenshotTest {
         lanBlocked: Boolean = false,
         upscalers: Map<UpscaleSlot, String>? = null,
         focus: com.abrah.nightmare.ui.SettingsFocus? = null,
+        material3: Boolean = false,
     ) =
         drawGolden(filePath = goldenPath(this, name)) {
             NightmareTheme(darkTheme = dark, black = black, accent = accent) {
@@ -41,6 +42,7 @@ open class SettingsScreenshotTest {
                     theme = if (black) Prefs.Theme.BLACK else Prefs.Theme.SYSTEM,
                     onTheme = {},
                     accent = accent,
+                    material3 = material3,
                     loras = loras,
                     onImportLora = {},
                     onDeleteLora = if (loras.isEmpty()) null else { _ -> },
@@ -78,6 +80,8 @@ open class SettingsScreenshotTest {
     /** ⭐ The accents (2026-10-24): blue on dark, pink on light; every surface and control follows, nothing else. */
     @Test fun appearanceBlue() = shoot("settings-appearance-blue", 0, accent = Prefs.Accent.BLUE)
     @Test fun appearancePinkLight() = shoot("settings-appearance-pink-light", 0, accent = Prefs.Accent.PINK, dark = false)
+    /** ⭐ Material 3 style takes the wallpaper's colours: the accents above it are dimmed, their name says whose colours these are. */
+    @Test fun appearanceMaterial3() = shoot("settings-appearance-material3", 0, accent = Prefs.Accent.TEAL, material3 = true)
     @Test fun prompts() = shoot("settings-prompts", 1)
     @Test fun models() = shoot("settings-models", 2, downloadFolder = true)
     @Test fun advanced() = shoot("settings-advanced", 3)

@@ -43,6 +43,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
@@ -335,7 +336,7 @@ fun SettingsScreen(
                 AppLanguageCard()
                 StudioCard {
                     SectionHeading(stringResource(R.string.accent_title), stringResource(R.string.accent_note))
-                    AccentSwatches(accent, onAccent)
+                    AccentSwatches(accent, onAccent, byWallpaper = material3 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S)
                     SwitchRow(
                         label = stringResource(R.string.material3_label),
                         hint = stringResource(R.string.material3_hint),
@@ -1306,13 +1307,18 @@ private val APP_LANGUAGES =
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun AccentSwatches(accent: Prefs.Accent, onAccent: (Prefs.Accent) -> Unit) {
+private fun AccentSwatches(
+    accent: Prefs.Accent, onAccent: (Prefs.Accent) -> Unit,
+    /** ⭐ Material 3 style takes the wallpaper's colours whatever is picked here: dimmed, no tap. The pick is kept for when it is off. */
+    byWallpaper: Boolean = false,
+) {
+    val shown = if (byWallpaper) Prefs.Accent.WALLPAPER else accent
     val context = LocalContext.current
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val choices = Prefs.Accent.entries.filter {
         it != Prefs.Accent.WALLPAPER || android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
     }
-    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth()) {
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().alpha(if (byWallpaper) 0.38f else 1f)) {
         for (a in choices) {
             // ⭐ The wallpaper swatch is its three colours swept round the circle, so it reads as "from the
             // wallpaper" rather than as one more colour.
@@ -1323,22 +1329,22 @@ private fun AccentSwatches(accent: Prefs.Accent, onAccent: (Prefs.Accent) -> Uni
             val name = stringResource(accentName(a))
             androidx.compose.foundation.layout.Box(
                 Modifier.size(48.dp)
-                    .selectable(selected = accent == a, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = { onAccent(a) })
+                    .selectable(selected = shown == a, enabled = !byWallpaper, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = { onAccent(a) })
                     .semantics { contentDescription = name },
                 contentAlignment = Alignment.Center,
             ) {
                 androidx.compose.foundation.layout.Box(
                     Modifier.size(36.dp)
                         .then(
-                            if (accent == a) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape)
+                            if (shown == a) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape)
                             else Modifier,
                         )
-                        .padding(if (accent == a) 4.dp else 0.dp)
+                        .padding(if (shown == a) 4.dp else 0.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(fill, androidx.compose.foundation.shape.CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (accent == a) {
+                    if (shown == a) {
                         androidx.compose.material3.Icon(
                             androidx.compose.material.icons.Icons.Filled.Check, contentDescription = null,
                             tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(18.dp),
@@ -1348,7 +1354,7 @@ private fun AccentSwatches(accent: Prefs.Accent, onAccent: (Prefs.Accent) -> Uni
             }
         }
     }
-    Text(stringResource(accentName(accent)), style = MaterialTheme.typography.bodyLarge)
+    Text(stringResource(accentName(shown)), style = MaterialTheme.typography.bodyLarge)
 }
 
 private fun accentName(a: Prefs.Accent): Int = when (a) {
