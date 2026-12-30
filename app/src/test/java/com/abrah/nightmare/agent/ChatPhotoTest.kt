@@ -112,6 +112,21 @@ class ChatPhotoTest {
         assertWholePhoto()
     }
 
+    /** ⭐ The photo in one call and the shape in the next, before the photo's preview is there: it stayed pressed into the new shape. */
+    @Test
+    fun aShapeSentRightAfterThePhotoFitsTheWholePhoto() {
+        opened(Family.ANIMA_DIT)
+        set()
+        assertWholePhoto()
+        val r = tools.call("set_params", JSONObject("""{"width":1344,"height":768}"""))
+        assertTrue(r.json.toString(), r.ok)
+        for (i in 0..1) {
+            assertEquals("1344x768", sampler().params.let { "${it["width"]}x${it["height"]}" })
+            assertWholePhoto()
+            later()
+        }
+    }
+
     /** A crop the call sets is the call's. */
     @Test
     fun aCropSentWithThePhotoStays() {

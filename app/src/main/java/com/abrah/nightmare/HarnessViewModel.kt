@@ -8838,7 +8838,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * into another family. One of those would have been missed.
      *
      * ⚠ Skipped when the same edit moved the rect itself (that IS the user
-     * framing), and when the source picture is not in memory to measure. The
+     * framing), and when the source picture cannot be measured ([sizeInto]). The
      * mask needs nothing: it is stored against the photo, not the frame.
      */
     private fun refitFramings(before: CanvasState, after: CanvasState): CanvasState {
@@ -8853,9 +8853,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (oldSize == newSize || newSize.first <= 0 || newSize.second <= 0) continue
             val rect = com.abrah.nightmare.canvas.cropRectOf(n)
             if (rect != com.abrah.nightmare.canvas.cropRectOf(old)) continue
-            val src = after.pictureInto(n.id, nodeTypes)?.let { ops.images.get(it) } ?: continue
+            val (srcW, srcH) = sizeInto(after, n.id) ?: continue
             val fitted = com.abrah.nightmare.canvas.refitToSize(
-                rect, src.width, src.height, newSize.first.toFloat() / newSize.second, com.abrah.nightmare.padRuleOf(n),
+                rect, srcW, srcH, newSize.first.toFloat() / newSize.second, com.abrah.nightmare.padRuleOf(n),
             )
             out = out.setParams(n.id, fitted.asParams().toMap())
         }
@@ -8871,13 +8871,25 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (oldSize == newSize || newSize.first <= 0 || newSize.second <= 0) continue
             val rect = ctlCropRectOf(out.workflow.graph.byId[n.id] ?: continue)
             if (rect == com.abrah.nightmare.canvas.CropRect.WHOLE || rect != ctlCropRectOf(old)) continue
-            val src = after.pictureInto(n.id, nodeTypes, com.abrah.nightmare.SdSampler.CONTROL)?.let { ops.images.get(it) } ?: continue
+            val (srcW, srcH) = sizeInto(after, n.id, com.abrah.nightmare.SdSampler.CONTROL) ?: continue
             val fitted = com.abrah.nightmare.canvas.refitToSize(
-                rect, src.width, src.height, newSize.first.toFloat() / newSize.second, com.abrah.nightmare.PadRule.PAD,
+                rect, srcW, srcH, newSize.first.toFloat() / newSize.second, com.abrah.nightmare.PadRule.PAD,
             )
             out = out.setParams(n.id, fitted.asCtlParams().toMap())
         }
         return out
+    }
+
+    /**
+     * ⭐ The size of the picture going into [port] of [nodeId] in [s]; null when there is none to measure. ⚠ A photo's own FILE first: its
+     * preview comes a moment after it, so a size set right behind a new photo (the Chat's next call) was fitted to the old one's shape, or not at all.
+     */
+    private fun sizeInto(s: CanvasState, nodeId: String, port: String = "image"): Pair<Int, Int>? {
+        val g = s.workflow.graph
+        val from = g.byId[nodeId]?.inputs?.get(port)?.node?.let { g.byId[it] }
+        val file = from?.takeIf { it.type == com.abrah.nightmare.LoadImageNode.name }?.params?.get("uri")?.takeIf { it.isNotBlank() }
+        return file?.let { ImageStore.sizeOf(java.io.File(it)) }
+            ?: s.pictureInto(nodeId, nodeTypes, port)?.let { ops.images.get(it) }?.let { it.width to it.height }
     }
 
     /**
