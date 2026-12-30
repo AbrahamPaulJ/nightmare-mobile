@@ -8856,39 +8856,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val seg = com.abrah.nightmare.segment.Segmenter
             val outcome = withContext(kotlinx.coroutines.Dispatchers.Default) {
                 runCatching {
-                    // ⭐ An existing selection under the finger, newest first.
-                    val hit = stored.ops.filterIsInstance<com.abrah.nightmare.MaskOp.Tap>().lastOrNull { t ->
-                        seg.segment(ctx, photo, t.x, t.y)?.candidates
-                            ?.getOrNull(t.k)
-                            ?.let { com.abrah.nightmare.MaskTaps.covers(it, x, y) } == true
-                    }
-                    if (hit != null) hit to seg.segment(ctx, photo, hit.x, hit.y)
-                    else null to seg.segment(ctx, photo, x, y)
+                    com.abrah.nightmare.MaskTaps.tapped(stored.ops, x, y) { u, v -> seg.segment(ctx, photo, u, v) }
                 }
             }
-            val (hit, found) = outcome.getOrElse {
+            val tapped = outcome.getOrElse {
                 say("segment failed. ${it.message}", bad = true)
                 return@launch done("could not segment: ${it.message ?: it.javaClass.simpleName}")
             }
-            if (found == null) return@launch done("nothing to select there. Try the middle of the object")
+            if (tapped == null) return@launch done(text(R.string.mask_tap_nothing))
             editCanvas { s ->
                 val live = s.workflow.graph.byId[nodeId] ?: return@editCanvas s
                 val mask = com.abrah.nightmare.MaskNode.stateOf(live)
-                val ops = if (hit != null) {
-                    val i = mask.ops.lastIndexOf(hit)
-                    if (i < 0) return@editCanvas s
-                    // ⚠ The cycle ends when it would come back round to where a
-                    // tap starts — which is computable, so no visit count is stored.
-                    val next = (hit.k + 1) % found.candidates.size
-                    if (next == found.default) mask.ops.filterIndexed { j, _ -> j != i }
-                    else mask.ops.mapIndexed { j, op -> if (j == i) hit.copy(k = next) else op }
-                } else {
-                    mask.ops + com.abrah.nightmare.MaskOp.Tap(x, y, found.default)
-                }
                 // ⚠ No grow is written here any more: the node's own default is
                 // DreamUI's 10/512 slack ([MaskNode.GROW_DEFAULT]), and writing it
                 // on the first tap overwrote a grow set to 0 on purpose.
-                s.setParams(nodeId, mapOf(com.abrah.nightmare.MaskNode.OPS to mask.copy(ops = ops).encode()))
+                s.setParams(nodeId, mapOf(com.abrah.nightmare.MaskNode.OPS to mask.copy(ops = tapped.on(mask.ops)).encode()))
             }
             done(null)
         }

@@ -160,6 +160,7 @@
 <string name="cd_tap_object">オブジェクトを選択</string>
 <string name="mask_tap_working">オブジェクトを探しています…</string>
 <string name="mask_tap_hint">オブジェクトをタップ。もう一度で範囲が広がります。</string>
+<string name="mask_tap_nothing">ここには選択できるものがありません。オブジェクトの中央をタップしてください</string>
 <string name="tools">ツール</string>
 <string name="segmenter_about">インペイントのマスク内でオブジェクトをタップして選択します。マスクエディタで “Enable tap to select” をオンにしてください。</string>
 <string name="loras_title">LoRA</string>

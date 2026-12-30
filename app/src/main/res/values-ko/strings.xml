@@ -152,6 +152,7 @@
     <string name="cd_tap_object">개체 선택</string>
     <string name="mask_tap_working">개체를 찾는 중…</string>
     <string name="mask_tap_hint">개체를 탭하세요. 다시 탭하면 더 선택됩니다.</string>
+    <string name="mask_tap_nothing">여기에는 선택할 것이 없습니다. 개체의 가운데를 탭해 보세요</string>
     <string name="tools">도구</string>
     <string name="segmenter_about">인페인트 마스크에서 개체를 탭해 선택하세요. 마스크 편집기에서 “탭으로 선택”을 켜세요.</string>
     <string name="loras_title">LoRA</string>

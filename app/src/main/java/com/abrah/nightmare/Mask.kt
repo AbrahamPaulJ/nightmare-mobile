@@ -181,6 +181,32 @@ object MaskTaps {
         )
     }
 
+    /** What a tap found ([tapped]): a region already taken under the finger ([hit]), or a new one at [x], [y]. */
+    class Tapped(val hit: MaskOp.Tap?, private val x: Float, private val y: Float, private val found: com.abrah.nightmare.segment.SegmentModel.Segmentation) {
+        /**
+         * ⭐ [ops] after it: a new region starts at the model's own choice (⚠ never 0, the smallest piece), one already taken steps
+         * to the next piece, and off after the last. ⚠ On the ops as they are NOW: a stroke painted meanwhile stays.
+         */
+        fun on(ops: List<MaskOp>): List<MaskOp> {
+            if (hit == null) return ops + MaskOp.Tap(x, y, found.default)
+            val i = ops.lastIndexOf(hit)
+            if (i < 0) return ops
+            // ⚠ The cycle ends when it would come back round to where a tap starts, which is computable, so no visit count is stored.
+            val next = (hit.k + 1) % found.candidates.size
+            return if (next == found.default) ops.filterIndexed { j, _ -> j != i }
+            else ops.mapIndexed { j, op -> if (j == i) hit.copy(k = next) else op }
+        }
+    }
+
+    /** ⭐ A tap at [x], [y], for the Mask window and Add objects both; null when nothing is there. ⚠ Blocking, as [segment] is. */
+    fun tapped(ops: List<MaskOp>, x: Float, y: Float, segment: (Float, Float) -> com.abrah.nightmare.segment.SegmentModel.Segmentation?): Tapped? {
+        // ⭐ An existing selection under the finger, newest first.
+        val hit = ops.filterIsInstance<MaskOp.Tap>().lastOrNull { t ->
+            segment(t.x, t.y)?.candidates?.getOrNull(t.k)?.let { covers(it, x, y) } == true
+        }
+        return segment(hit?.x ?: x, hit?.y ?: y)?.let { Tapped(hit, x, y, it) }
+    }
+
     /** ⚠ Whether [alpha], stretched over the photo, covers the point. */
     fun covers(alpha: android.graphics.Bitmap, x: Float, y: Float): Boolean {
         if (x !in 0f..1f || y !in 0f..1f) return false

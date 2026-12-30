@@ -198,6 +198,8 @@ internal fun ObjectChooser(
     // re-resolves (the resolve below reads the caches only).
     var warmed by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
+    // ⭐ Why a tap or a chip took nothing, as the Mask window says it.
+    var note by remember(uri) { mutableStateOf<String?>(null) }
     val canTap = tapEnabled && Segmenter.installed
     val canPick = pickEnabled && Parser.installed
 
@@ -248,11 +250,14 @@ internal fun ObjectChooser(
                                 onTap = { x, y ->
                                     if (!busy) {
                                         busy = true
+                                        note = null
+                                        val before = mask.ops
                                         scope.launch {
-                                            val found = withContext(Dispatchers.Default) {
-                                                runCatching { Segmenter.segment(context, src, x, y) }.getOrNull()
+                                            val tapped = withContext(Dispatchers.Default) {
+                                                runCatching { MaskTaps.tapped(before, x, y) { u, v -> Segmenter.segment(context, src, u, v) } }
                                             }
-                                            if (found != null) mask = mask.plus(MaskOp.Tap(x, y, 0))
+                                            tapped.onFailure { note = context.getString(R.string.mask_pick_failed, it.message ?: it.javaClass.simpleName) }
+                                                .onSuccess { t -> if (t == null) note = context.getString(R.string.mask_tap_nothing) else mask = mask.copy(ops = t.on(mask.ops)) }
                                             busy = false
                                             warmed++
                                         }
@@ -301,15 +306,20 @@ internal fun ObjectChooser(
                                             selected = t.id in picked,
                                             enabled = !busy,
                                             onClick = {
+                                                note = null
                                                 if (t.id in picked) {
                                                     mask = mask.copy(ops = mask.ops.filterNot { it is MaskOp.Pick && it.target == t.id })
                                                 } else {
                                                     busy = true
                                                     scope.launch {
-                                                        withContext(Dispatchers.Default) {
+                                                        val found = withContext(Dispatchers.Default) {
                                                             runCatching { Parser.pick(context, src, t.id) }
                                                         }
-                                                        mask = mask.plus(MaskOp.Pick(t.id))
+                                                        found.onFailure { note = context.getString(R.string.mask_pick_failed, it.message ?: it.javaClass.simpleName) }
+                                                            .onSuccess {
+                                                                if (it == null) note = context.getString(R.string.mask_target_not_found, context.getString(t.labelRes))
+                                                                else mask = mask.plus(MaskOp.Pick(t.id))
+                                                            }
                                                         busy = false
                                                         warmed++
                                                     }
@@ -321,6 +331,7 @@ internal fun ObjectChooser(
                                 }
                             }
                             if (busy) Text(stringResource(R.string.objects_reading_photo), style = NoteTextStyle)
+                            else note?.let { Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.error) }
                         }
                     }
                 }

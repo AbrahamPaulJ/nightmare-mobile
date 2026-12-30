@@ -135,6 +135,7 @@
     <string name="cd_tap_object">Выбрать объект</string>
     <string name="mask_tap_working">Ищем объект…</string>
     <string name="mask_tap_hint">Коснитесь объекта. Ещё раз, чтобы взять больше.</string>
+    <string name="mask_tap_nothing">здесь нечего выбрать. Коснитесь середины объекта</string>
     <string name="tools">Инструменты</string>
     <string name="segmenter_about">Коснитесь объекта в маске узла «Инпейнтинг», чтобы выбрать его. В редакторе маски включите «Включить выбор касанием».</string>
     <string name="download_source">Источник загрузки</string>

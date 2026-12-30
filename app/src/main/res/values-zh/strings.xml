@@ -132,6 +132,7 @@
     <string name="cd_tap_object">选择物体</string>
     <string name="mask_tap_working">正在查找物体…</string>
     <string name="mask_tap_hint">点按物体。再点一次选中更多。</string>
+    <string name="mask_tap_nothing">这里没有可选取的内容。请点按物体的中间</string>
     <string name="tools">工具</string>
     <string name="segmenter_about">在“局部重绘”的蒙版中点按物体即可选中。请在蒙版编辑器中打开“启用点按选择”。</string>
     <string name="download_source">下载源</string>

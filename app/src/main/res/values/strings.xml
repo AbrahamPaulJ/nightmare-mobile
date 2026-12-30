@@ -168,6 +168,7 @@
     <string name="cd_tap_object">Select an object</string>
     <string name="mask_tap_working">Finding the object…</string>
     <string name="mask_tap_hint">Tap an object. Tap it again for more of it.</string>
+    <string name="mask_tap_nothing">nothing to select there. Try the middle of the object</string>
     <string name="tools">Tools</string>
     <string name="segmenter_about">Tap an object in an Inpaint mask to select it. Turn on “Enable tap to select” in the mask editor.</string>
     <string name="loras_title">LoRAs</string>
