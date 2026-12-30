@@ -691,18 +691,18 @@ fun CanvasScreen(
         onDisabledAction = onDisabledAction,
         onClearOutput = onClearOutput,
         imageFor = imageFor,
-        // ⚠ `s.editing` IS the node whose inspector is open, so the viewer
-        // opened from it knows its node too — same reason the canvas tap does.
+        // ⚠⚠ The node whose CARD was tapped, not `s.editing`: a Run turns the Default view to the Output, and a tap on the
+        // photo further up then had the Output's buttons, whose bin deletes the render (2026-12-30).
         // ⚠⚠ The Default view keeps its page open UNDER the viewer (GitHub #66): `editing = null` there made the
         // pages fall back to the FIRST node, so closing the viewer landed on the prompt, and the `focusField` a
         // prompt tap had left behind brought the keyboard up on it. The canvas still closes its sheet.
-        onViewFullscreen = { id ->
+        onViewFullscreen = { node, id ->
             onEdit { s ->
                 s.copy(
                     editing = s.editing.takeIf { mainView == com.abrah.nightmare.MainView.NODES },
                     focusField = null,
                     viewing = id,
-                    viewingNode = s.editing,
+                    viewingNode = node,
                 )
             }
         },

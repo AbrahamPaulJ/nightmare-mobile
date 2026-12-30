@@ -273,7 +273,8 @@ fun NodeInspector(
     /** ⭐ "Save as this model's defaults" for a node whose model is an import, else null ([com.abrah.nightmare.HarnessViewModel.defaultsSaver]). */
     defaultsSaver: (String) -> (() -> Unit)? = { null },
     imageFor: (String) -> ImageBitmap? = { null },
-    onViewFullscreen: (String) -> Unit = {},
+    /** ⭐ (the node whose card was tapped, the picture). ⚠ The card, never the open step: in the list every card is on screen. */
+    onViewFullscreen: (String, String) -> Unit = { _, _ -> },
     /**
      * ⚠ Only for the SEED. The rolled seed of a `seed = 0` sampler exists
      * nowhere but the run's per-node detail line, so a sheet that wants to show
@@ -571,10 +572,10 @@ fun NodeInspector(
             defaultsSaver = defaultsSaver,
             preview = shownId?.let(imageFor),
             previewLive = isLiveFrame(shownId),
-            onViewFullscreen = { shownId?.let(onViewFullscreen) },
+            onViewFullscreen = { shownId?.let { onViewFullscreen(nodeId, it) } },
             // ⭐ Upscale's BEFORE half — see [beforeId] above.
             beforeImage = beforeId?.let(imageFor),
-            onViewBeforeFullscreen = { beforeId?.let(onViewFullscreen) },
+            onViewBeforeFullscreen = { beforeId?.let { onViewFullscreen(nodeId, it) } },
             // ⭐⭐ The SAME row, bound to the BEFORE picture — **every icon it
             // has**, the bin included.
             //

@@ -142,6 +142,23 @@ class DefaultLayoutTest {
         rule.waitForIdle()
     }
 
+    /** ⭐ After a Run the open step is the Output; a tap on the photo's card is still the photo's, with the photo's buttons. */
+    @Test @Config(qualifiers = "w384dp-h3000dp-xhdpi")
+    fun aTappedPictureBelongsToItsCard() {
+        val flow = img2imgWorkflow()
+        val out = flow.graph.nodes.last { it.type == "core.output" }.id
+        val photo = flow.graph.nodes.first { it.type == "core.image" }.id
+        show(flow, picture = true)
+        rule.runOnIdle { state = state.copy(previews = state.previews + (photo to ("photo picture" to 1f)), editing = out) }
+        rule.waitForIdle()
+        val pictures = { rule.onAllNodes(androidx.compose.ui.test.hasContentDescription(text(com.abrah.nightmare.R.string.inspector_cd_node_image)) and androidx.compose.ui.test.hasClickAction()) }
+        pictures()[0].performClick()
+        rule.runOnIdle {
+            assertEquals("photo picture", state.viewing)
+            assertEquals(photo, state.viewedNode)
+        }
+    }
+
     // ---- the zoom
 
     private fun step(z: DefaultZoom, w: Workflow, name: String) { zoom = z; show(w, picture = true); shoot(name) }
