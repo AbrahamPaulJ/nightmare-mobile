@@ -3075,7 +3075,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val fail = upscaleOne(id, spec, scale, creativity)
                 // ⚠ Logged AND toasted: a toast alone left nothing to read when this failed on the phone (2026-09-17).
-                if (fail != null) { say(fail.log, bad = true); toast(fail.toast) }
+                if (fail != null) { say(fail.log, bad = true); fail.toast?.let { toast(it) } }
                 else toast(text(R.string.upscale_kept))
             } finally {
                 upscalingResult = null
@@ -3084,8 +3084,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         refused?.let { toast(text(R.string.upscale_not_done, it)) }
     }
 
-    /** ⭐ Why one upscale did not keep a picture: [log] for the run log, [toast] for the person. */
-    private class UpscaleFail(val log: String, val toast: String)
+    /** ⭐ Why one upscale did not keep a picture: [log] for the run log, [toast] for the person, null when it was said already. */
+    private class UpscaleFail(val log: String, val toast: String?)
 
     /**
      * ⭐⭐ **The one picture's upscale**, shared by [upscaleResult] and [upscaleSelectedResults] (GitHub #195): a batch
@@ -3103,8 +3103,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val (img, fail, took) = enlarge(file, spec, scale, creativity)
         if (img == null) return fail
         // ⭐ The time it took goes with it: a picture not on the canvas has no run there to borrow one from.
-        keepResult(img.id, flow = upscaleFlow(file, spec, scale, creativity), times = took)
-        return null
+        val why = keepResult(img.id, flow = upscaleFlow(file, spec, scale, creativity), times = took).written()
+        return why?.let { UpscaleFail("the enlarged picture was not kept. $it", null) }
     }
 
     // ⚠⚠ The PATH, not a `file://` URI — [MediaOutputNode.upscaleGraph].
@@ -3231,8 +3231,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 toast(text(R.string.face_edit_failed, why))
                 return@run
             }
-            keepResult(img.id, flow = wf)
-            toast(text(R.string.face_edit_kept))
+            if (keepResult(img.id, flow = wf).written() == null) toast(text(R.string.face_edit_kept))
         }
         refused?.let { toast(text(R.string.upscale_not_done, it)) }
     }
@@ -3325,15 +3324,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         // ⭐ How long the render took, for its Info ("Time · UltraFix"), the decode included.
                         val ms = android.os.SystemClock.elapsedRealtime() - t0
                         // ⚠ A one-node flow naming the source, so the kept picture says where it came from.
-                        keepResult(
+                        val lost = keepResult(
                             id,
                             flow = com.abrah.nightmare.canvas.Workflow(
                                 Graph(listOf(Node(ULTRAFIX_NODE, "core.image", params = mapOf("uri" to file.absolutePath)))),
                                 emptyMap(),
                             ),
                             times = mapOf(ULTRAFIX_NODE to ms, TOTAL_MS_KEY to ms),
-                        )
-                        toast(text(R.string.ultrafix_kept))
+                        ).written()
+                        if (lost == null) toast(text(R.string.ultrafix_kept))
                     }
                 }
             } finally {
@@ -10230,20 +10229,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         whole: Boolean = true,
         /** ⭐ What it cost, for a picture made outside a canvas Run (an upscale or UltraFix from Results); null = the Run's. */
         times: Map<String, Long>? = null,
-    ) {
+    ): kotlinx.coroutines.Deferred<String?> {
         val bmp = ops.images.get(imageId)
         // ⚠ A keep that fails SAYS so where a person looks (audit V3-3): both failures only reached the harness log,
         // so a full disk lost every picture of a run with nothing on screen.
         if (bmp == null) {
             say("that picture is no longer in memory", bad = true)
             toast(text(R.string.save_failed, "that picture is no longer in memory"))
-            return
+            return kotlinx.coroutines.CompletableDeferred("that picture is no longer in memory")
         }
         // ⚠ Synchronous, on Main: [kept] only learns of a keep after the IO write, so a
         // double tap (or autosave plus a tap) stored the same picture twice.
-        if (!keeping.add(imageId)) return
+        if (!keeping.add(imageId)) return kotlinx.coroutines.CompletableDeferred(null as String?)
         val item = toKeep(bmp, imageId, flow, batchId, batchLabel, favourite, auto, from, video, whole, times)
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        return viewModelScope.async(kotlinx.coroutines.Dispatchers.IO) {
             val r = runCatching { item.write() }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 r.fold(
@@ -10261,8 +10260,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 refreshResultsNow()
                 keeping.remove(imageId)
             }
+            r.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
         }
     }
+
+    /**
+     * ⭐ [keepResult]'s write waited for: null once the picture is in Results, else why it is not, which its toast has said. ⚠ A
+     * Cancel does not cut it: the picture is made, and the count says it was kept.
+     */
+    private suspend fun kotlinx.coroutines.Deferred<String?>.written(): String? = withContext(kotlinx.coroutines.NonCancellable) { await() }
 
     /** ⭐ Everything a kept picture is filed with, read NOW (on Main); [write] may run later, off it. */
     private inner class ToKeep(
