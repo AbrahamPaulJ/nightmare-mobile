@@ -71,7 +71,7 @@ internal fun DetectSettingsRow(
     /** ⭐ Several at once, ONE revision: Reset ([com.abrah.nightmare.canvas.CanvasState.setParams]). */
     onSetParams: (Map<String, String>) -> Unit,
     /** The size this node redraws a part at: one that is large already is left alone ([Detailer.redrawn]). */
-    patch: Pair<Int, Int>? = null,
+    patch: Pair<Int, Int>?,
 ) {
     var open by rememberSaveable { mutableStateOf<Int?>(null) }
     Row(

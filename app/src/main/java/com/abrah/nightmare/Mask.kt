@@ -192,7 +192,9 @@ object MaskTaps {
             val i = ops.lastIndexOf(hit)
             if (i < 0) return ops
             // ⚠ The cycle ends when it would come back round to where a tap starts, which is computable, so no visit count is stored.
-            val next = (hit.k + 1) % found.candidates.size
+            var next = (hit.k + 1) % found.candidates.size
+            // ⚠ A piece away from the finger is stepped over: a tap must not move the selection elsewhere.
+            while (next != found.default && !covers(found.candidates[next], x, y)) next = (next + 1) % found.candidates.size
             return if (next == found.default) ops.filterIndexed { j, _ -> j != i }
             else ops.mapIndexed { j, op -> if (j == i) hit.copy(k = next) else op }
         }

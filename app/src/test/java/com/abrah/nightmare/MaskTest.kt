@@ -53,6 +53,13 @@ class MaskTest {
         assertEquals("round again: off", emptyList<MaskOp>(), tap(least, 0.5f))
         assertEquals("beside it: another", 2, tap(least, 0.8f).size)
         assertEquals("nothing there", null, MaskTaps.tapped(emptyList(), 0.01f, 0.5f, segment))
+        val away = android.graphics.Bitmap.createBitmap(10, 10, android.graphics.Bitmap.Config.ALPHA_8).also { b ->
+            android.graphics.Canvas(b).drawRect(0f, 0f, 2f, 2f, android.graphics.Paint())
+        }
+        val odd = com.abrah.nightmare.segment.SegmentModel.Segmentation(listOf(away, piece(2), away, piece(4)), default = 1)
+        fun oddTap(ops: List<MaskOp>) = MaskTaps.tapped(ops, 0.5f, 0.5f) { _, _ -> odd }!!.on(ops)
+        assertEquals("a piece away from the finger is stepped over", listOf(MaskOp.Tap(0.5f, 0.5f, 3)), oddTap(first))
+        assertEquals("and so is the last one", emptyList<MaskOp>(), oddTap(oddTap(first)))
         val meanwhile = first + dab()
         assertEquals("a stroke painted meanwhile stays", meanwhile.last(), MaskTaps.tapped(first, 0.5f, 0.5f, segment)!!.on(meanwhile).last())
         for (f in listOf("HarnessViewModel.kt", "canvas/ObjectUi.kt")) {
