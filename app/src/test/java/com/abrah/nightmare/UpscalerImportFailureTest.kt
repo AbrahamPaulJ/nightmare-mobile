@@ -29,7 +29,7 @@ class UpscalerImportFailureTest {
     }
 
     private fun fails(name: String, open: () -> InputStream) =
-        assertTrue(runCatching { UpscalerCatalog.importCustom(ctx, name, "pth", open) }.isFailure)
+        assertTrue(runCatching { UpscalerCatalog.importCustom(ctx, name, "pth", open = open) }.isFailure)
 
     @Test
     fun aFailedImportLeavesTheUpscalerThatHadThatName() {

@@ -36,6 +36,7 @@ import com.abrah.nightmare.FastIdle
 import com.abrah.nightmare.MainView
 import com.abrah.nightmare.NODE_TYPES
 import com.abrah.nightmare.R
+import com.abrah.nightmare.goldenPath
 import com.abrah.nightmare.ui.LibraryScreen
 import com.abrah.nightmare.ui.LibraryTab
 import com.abrah.nightmare.ui.NightmareTheme
