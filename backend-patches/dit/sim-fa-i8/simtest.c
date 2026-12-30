@@ -50,7 +50,9 @@ static int run(uint8_t * vtcm, size_t vtcm_size, int n, int kv, int d, float amp
     fa_i8_state s;
     memset(&s, 0, sizeof(s));
     s.vtcm = vtcm; s.n_threads = 1; s.n_kv = kv; s.n_q = n; s.dk = d; s.dv = DV; s.scale = 1.0f / sqrtf(d) / ks;
+#ifdef FA_I8_MASK
     s.mask = (void *) mask; s.mask_nb1 = kv * 2;
+#endif
     s.n_bias_keys = n_bias; s.key_bias = bias;
     const uint32_t w = fa_i8_solve(&s.L, fa_i8_part(kv, parts), n, d, DV, 1, vtcm_size);
     if (!w) { printf("simtest fa-i8: solve FAILED\n"); return 1; }

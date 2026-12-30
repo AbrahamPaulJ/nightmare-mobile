@@ -42,7 +42,7 @@ index 4f54aed..9a1739e 100644
      }
      if (q->type != GGML_TYPE_F32 || k->type != GGML_TYPE_F16 || v->type != GGML_TYPE_F16 || op->type != GGML_TYPE_F32) {
 diff --git a/src/ggml-hexagon/htp/flash-attn-w8a8.c b/src/ggml-hexagon/htp/flash-attn-w8a8.c
-index 2ea46a1..153f379 100644
+index 2ea46a1..238d3b2 100644
 --- a/src/ggml-hexagon/htp/flash-attn-w8a8.c
 +++ b/src/ggml-hexagon/htp/flash-attn-w8a8.c
 @@ -12,6 +12,9 @@
@@ -55,7 +55,15 @@ index 2ea46a1..153f379 100644
  // The tile layouts and hmx_w8a8_emit_scales_and_bias are those of llama.cpp's W8A8 kernels (ggml/src/ggml-hexagon/htp,
  // MIT License, Copyright (c) 2023-2026 The ggml authors); hmx_fa_w8a8_q_prep_quad_f32 is copied from its
  // hmx-fa-w8a8-kernels.h at commit fb8774a79. The rest is ours.
-@@ -180,7 +183,8 @@ typedef struct {
+@@ -161,6 +164,7 @@ static __attribute__((noinline)) void hmx_fa_w8a8_q_prep_quad_f32(
+ }
+ 
+ #define FA_I8_LOG2E 1.44269504f
++#define FA_I8_MASK  1  // dit/313: for the simulator's test, which is also built against older kernels
+ 
+ typedef struct {
+     float    dq[64];       // a query row's scale, with the attention scale and log2 e in it
+@@ -180,7 +184,8 @@ typedef struct {
      const uint8_t *     k;
      const uint8_t *     v;
      uint8_t *           dst;
@@ -65,7 +73,7 @@ index 2ea46a1..153f379 100644
      uint32_t            part;   // of the keys
      uint32_t            kv0;    // the part's first key
      uint32_t            n_bias_keys;  // nightmare (dit/271): key_bias is added to the scores of the first n_bias_keys keys
-@@ -430,6 +434,12 @@ static void fa_i8_softmax_group(fa_i8_state * s, uint32_t wave, uint32_t g, HVX_
+@@ -430,6 +435,12 @@ static void fa_i8_softmax_group(fa_i8_state * s, uint32_t wave, uint32_t g, HVX_
      const HVX_Vector     v_low  = Q6_Vh_vsplat_R(-(16 << e));
      uint32_t             top_hi = 1;
      uint32_t             top_lo = 1;
@@ -78,7 +86,7 @@ index 2ea46a1..153f379 100644
  
      for (uint32_t r = 0; r < n; r += 4) {
          const uint32_t rg = r / 4;
-@@ -445,6 +455,15 @@ static void fa_i8_softmax_group(fa_i8_state * s, uint32_t wave, uint32_t g, HVX_
+@@ -445,6 +456,15 @@ static void fa_i8_softmax_group(fa_i8_state * s, uint32_t wave, uint32_t g, HVX_
          const HVX_Vector a23 = *(HVX_Vector *) aq[1];
          HVX_Vector       m01 = v_min;
          HVX_Vector       m23 = v_min;
@@ -94,7 +102,7 @@ index 2ea46a1..153f379 100644
          for (uint32_t t = 0; t < n_ct; ++t) {
              const HVX_Vector h   = Q6_V_vxor_VV(((const HVX_Vector *) (hi + (size_t) t * FA_I8_TILE))[rg], v_80);
              const HVX_Vector l   = ((const HVX_Vector *) (lo + (size_t) t * FA_I8_TILE))[rg];
-@@ -456,6 +475,24 @@ static void fa_i8_softmax_group(fa_i8_state * s, uint32_t wave, uint32_t g, HVX_
+@@ -456,6 +476,24 @@ static void fa_i8_softmax_group(fa_i8_state * s, uint32_t wave, uint32_t g, HVX_
                  s01                = Q6_Vh_vsub_VhVh_sat(s01, o);
                  s23                = Q6_Vh_vsub_VhVh_sat(s23, o);
              }
@@ -119,7 +127,7 @@ index 2ea46a1..153f379 100644
              if (t + 1 == n_ct) {
                  s01 = Q6_V_vmux_QVV(gone, v_min, s01);
                  s23 = Q6_V_vmux_QVV(gone, v_min, s23);
-@@ -484,8 +521,12 @@ static void fa_i8_softmax_group(fa_i8_state * s, uint32_t wave, uint32_t g, HVX_
+@@ -484,8 +522,12 @@ static void fa_i8_softmax_group(fa_i8_state * s, uint32_t wave, uint32_t g, HVX_
          HVX_Vector sum_hi = Q6_V_vzero();
          HVX_Vector sum_lo = Q6_V_vzero();
          for (uint32_t t = 0; t < n_ct; ++t) {
@@ -134,7 +142,7 @@ index 2ea46a1..153f379 100644
              const HVX_Vector bh  = Q6_Vb_vpacko_VhVh(p23, p01);
              const HVX_Vector bl  = Q6_Vb_vpacke_VhVh(p23, p01);
              sum_hi               = Q6_Vuw_vrmpyacc_VuwVubRub(sum_hi, bh, 0x01010101);
-@@ -512,6 +553,9 @@ static void fa_i8_softmax_group(fa_i8_state * s, uint32_t wave, uint32_t g, HVX_
+@@ -512,6 +554,9 @@ static void fa_i8_softmax_group(fa_i8_state * s, uint32_t wave, uint32_t g, HVX_
              if (s->lz) {
                  m->lz[r + i] = (float) mx[i / 2][(i % 2) * 32] / (float) (1 << e) +
                                 FA_I8_LOG2E * logf(((float) a * 256.0f + (float) b + 1e-9f) / 32768.0f);
@@ -144,7 +152,7 @@ index 2ea46a1..153f379 100644
              }
          }
      }
-@@ -790,6 +834,7 @@ static bool fa_i8_head_parts(struct htp_context * ctx, fa_i8_state * s, uint32_t
+@@ -790,6 +835,7 @@ static bool fa_i8_head_parts(struct htp_context * ctx, fa_i8_state * s, uint32_t
      const uint32_t  one  = fa_i8_part(n_kv, parts);
      const uint8_t * k    = s->k;
      const uint8_t * v    = s->v;
@@ -152,7 +160,7 @@ index 2ea46a1..153f379 100644
      s->lz                = (float *) malloc(s->n_q * sizeof(float));
      if (!s->lz) {
          return false;
-@@ -800,6 +845,7 @@ static bool fa_i8_head_parts(struct htp_context * ctx, fa_i8_state * s, uint32_t
+@@ -800,6 +846,7 @@ static bool fa_i8_head_parts(struct htp_context * ctx, fa_i8_state * s, uint32_t
          s->n_kv = hex_smin(one, n_kv - at);
          s->k    = k + (size_t) at * s->k_nb1;
          s->v    = v + (size_t) at * s->v_nb1;
@@ -160,7 +168,7 @@ index 2ea46a1..153f379 100644
          fa_i8_layout_build(&s->L, s->n_kv, s->dk, s->dv, s->n_threads, waves);
          fa_i8_head(ctx, s);
      }
-@@ -813,6 +859,7 @@ int hmx_flash_attn_w8a8(struct htp_ops_context * octx) {
+@@ -813,6 +860,7 @@ int hmx_flash_attn_w8a8(struct htp_ops_context * octx) {
      const struct htp_tensor *           q   = octx->src[0];
      const struct htp_tensor *           k   = octx->src[1];
      const struct htp_tensor *           v   = octx->src[2];
@@ -168,7 +176,7 @@ index 2ea46a1..153f379 100644
      const struct htp_tensor *           dst = octx->dst;
      const struct htp_fa_kernel_params * kp  = (const struct htp_fa_kernel_params *) octx->kernel_params;
      struct htp_context *                ctx = octx->ctx;
-@@ -837,6 +884,7 @@ int hmx_flash_attn_w8a8(struct htp_ops_context * octx) {
+@@ -837,6 +885,7 @@ int hmx_flash_attn_w8a8(struct htp_ops_context * octx) {
      s.k_nb1   = k->nb[1];
      s.v_nb1   = v->nb[1];
      s.dst_nb2 = dst->nb[2];
@@ -176,7 +184,7 @@ index 2ea46a1..153f379 100644
      if (octx->flags & HTP_OPFLAGS_SKIP_COMPUTE) {
          return HTP_STATUS_OK;
      }
-@@ -845,6 +893,7 @@ int hmx_flash_attn_w8a8(struct htp_ops_context * octx) {
+@@ -845,6 +894,7 @@ int hmx_flash_attn_w8a8(struct htp_ops_context * octx) {
          s.k   = (const uint8_t *) k->data + h * k->nb[2];
          s.v   = (const uint8_t *) v->data + h * v->nb[2];
          s.dst = (uint8_t *) dst->data + h * dst->nb[1];
