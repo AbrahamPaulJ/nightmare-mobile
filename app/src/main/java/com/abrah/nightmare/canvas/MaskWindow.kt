@@ -244,17 +244,20 @@ internal fun DropdownSlider(choices: List<SliderChoice>, chooseDescription: Stri
 }
 
 /**
- * ⭐ What the mask editor keeps while its window is open: Undo's steps, the tool and the brush. ⚠ It lived on the Mask tab, and one look
- * at the Crop tab threw it away: Undo then took back a single stroke at a time (walk 2026-12-30).
+ * ⭐ What the picture editors keep while their window is open: Undo's steps, the tool and the brush of the Mask tab, and the Draw tab's
+ * ([DrawHeld]). ⚠ It lived on the tab, and one look at the Crop tab threw it away: Undo then took back one stroke, or none (walk 2026-12-30).
  */
-internal class MaskHeld {
+internal class EditorsHeld {
     val tool = mutableStateOf(MaskTool.BRUSH)
     val radius = mutableStateOf(BRUSH_DEFAULT)
     val history = EditHistory<MaskSnapshot>()
+
+    /** By the picture drawn on. */
+    val drawings = mutableMapOf<String, DrawHeld>()
 }
 
 /** The open window's ([InpaintEditors]); null where the editor stands on a page by itself. */
-internal val LocalMaskHeld = androidx.compose.runtime.compositionLocalOf<MaskHeld?> { null }
+internal val LocalEditorsHeld = androidx.compose.runtime.compositionLocalOf<EditorsHeld?> { null }
 
 /**
  * The mask editor plus the three controls it needs: brush or eraser, brush
@@ -327,7 +330,7 @@ internal fun MaskToolbar(
     onDeleteParser: (() -> Unit)? = null,
     onCancelParser: (() -> Unit)? = null,
 ) {
-    val held = LocalMaskHeld.current ?: remember { MaskHeld() }
+    val held = LocalEditorsHeld.current ?: remember { EditorsHeld() }
     var tool by held.tool
     // ⚠ Local, not a graph param: the brush size is how you are working right
     // now, not a property of the mask. Saving it into the workflow would make a

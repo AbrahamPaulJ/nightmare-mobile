@@ -443,10 +443,10 @@ internal fun InpaintEditors(
     if (tabs.isEmpty()) return
     val tab = (open ?: return).coerceIn(0, tabs.lastIndex)
     // ⭐ As long as the window, whatever tab shows: past the returns above, so a closed window forgets it.
-    val mask = remember(node.id) { MaskHeld() }
+    val held = remember(node.id) { EditorsHeld() }
     val body: @Composable () -> Unit = {
         val t = tabs[tab]
-        androidx.compose.runtime.CompositionLocalProvider(LocalMaskHeld provides mask) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalEditorsHeld provides held) {
             InpaintPopupBody(tab, labels, onTab = { open = it }, t.unavailable?.let { why -> { UnavailableNotice(why) } } ?: t.panel)
         }
     }
@@ -1304,7 +1304,9 @@ internal fun drawTile(src: DrawSource, onSave: (String, android.graphics.Bitmap?
     // Draw button opening a second sheet. ⚠ Keyed on the picture so a new one reloads it.
     return EditorTile(stringResource(R.string.draw_title), thumb, panel = {
         androidx.compose.runtime.key(src.uri) {
-            DrawPanel(src.uri, src.drawing, { onSave(src.nodeId, it) }, note = stringResource(R.string.draw_note_inpaint), scroll = false)
+            androidx.compose.runtime.CompositionLocalProvider(LocalDrawHeld provides LocalEditorsHeld.current?.drawings?.getOrPut(src.uri) { DrawHeld() }) {
+                DrawPanel(src.uri, src.drawing, { onSave(src.nodeId, it) }, note = stringResource(R.string.draw_note_inpaint), scroll = false)
+            }
         }
     })
 }

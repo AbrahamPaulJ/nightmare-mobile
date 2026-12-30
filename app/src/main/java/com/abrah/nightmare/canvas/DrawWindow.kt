@@ -193,6 +193,25 @@ private val SWATCHES = listOf(
     0xFF00ACC1, 0xFF1E88E5, 0xFF8E24AA, 0xFFEC407A, 0xFF795548, 0xFF9E9E9E,
 ).map { it.toInt() }
 
+/** ⭐ A drawing in progress: its strokes, both ways of Undo, the tool, the brush and the view. ⚠ [base] and [strokes] together ARE the layer. */
+internal class DrawHeld {
+    var started = false
+    val base = mutableStateOf<Bitmap?>(null)
+    val strokes = mutableStateOf(emptyList<DrawStroke>())
+    val redo = mutableStateOf(emptyList<DrawStroke>())
+    val erase = mutableStateOf(false)
+    val color = mutableIntStateOf(SWATCHES[2])
+    val hue = mutableFloatStateOf(0f)
+    val zoom = mutableFloatStateOf(1f)
+    val pan = mutableStateOf(Offset.Zero)
+    val sizeFrac = mutableFloatStateOf(0.03f)
+    val opacity = mutableFloatStateOf(1f)
+    val softness = mutableFloatStateOf(0f)
+}
+
+/** The one the window round the Draw tab keeps ([EditorsHeld]); null in a sheet of its own, where it ends with the sheet. */
+internal val LocalDrawHeld = androidx.compose.runtime.compositionLocalOf<DrawHeld?> { null }
+
 /**
  * ⭐⭐ The window, laid out as the MASK window is (the user, 2026-10-23: "make draw sheet consistent to mask sheet"):
  * the tools as ICON chips with undo, redo and clear beside them, the picture, ONE [DropdownSlider] for size, opacity,
@@ -213,10 +232,13 @@ internal fun DrawWindow(
     initialStrokes: List<DrawStroke> = emptyList(),
 ) {
     val size = remember(photo) { DrawLayer.sizeFor(photo.width, photo.height) }
-    var base by remember { mutableStateOf(existing) }
-    var strokes by remember { mutableStateOf(initialStrokes) }
-    var redo by remember { mutableStateOf(emptyList<DrawStroke>()) }
-    var layer by remember { mutableStateOf(DrawLayer.render(existing, initialStrokes, size)) }
+    val own = remember { DrawHeld() }
+    // ⚠ Coming back to the tab, [existing] holds the strokes already: what is held stands, or each would be drawn twice.
+    val held = (LocalDrawHeld.current ?: own).also { if (!it.started) { it.started = true; it.base.value = existing; it.strokes.value = initialStrokes } }
+    var base by held.base
+    var strokes by held.strokes
+    var redo by held.redo
+    var layer by remember { mutableStateOf(DrawLayer.render(held.base.value, held.strokes.value, size)) }
     fun commit() { layer = DrawLayer.render(base, strokes, size) }
     // ⚠⚠ A NEW stroke is drawn onto the layer in place; only undo, redo and clear replay ([commit]). Replaying
     // every stroke (each blur a software mask filter) into a fresh 2048² bitmap made each stroke slower than the
@@ -242,19 +264,19 @@ internal fun DrawWindow(
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { save() } }
 
-    var erase by remember { mutableStateOf(false) }
+    var erase by held.erase
     // ⭐ The eyedropper (Local Dream's picker mode): the next touch takes its colour from the picture.
     var picking by remember { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
-    var color by remember { mutableIntStateOf(SWATCHES[2]) }
-    var hue by remember { mutableFloatStateOf(0f) }
-    // ⭐ Two fingers zoom and pan, as in the mask window ([MaskEditor]); reset with the picture.
-    var zoom by remember(photo) { mutableFloatStateOf(1f) }
-    var pan by remember(photo) { mutableStateOf(Offset.Zero) }
+    var color by held.color
+    var hue by held.hue
+    // ⭐ Two fingers zoom and pan, as in the mask window ([MaskEditor]).
+    var zoom by held.zoom
+    var pan by held.pan
     // ⚠ Fractions of the picture's long edge, so a brush is the same on a 512 or a 2048 picture.
-    var sizeFrac by remember { mutableFloatStateOf(0.03f) }
-    var opacity by remember { mutableFloatStateOf(1f) }
-    var softness by remember { mutableFloatStateOf(0f) }
+    var sizeFrac by held.sizeFrac
+    var opacity by held.opacity
+    var softness by held.softness
     var live by remember { mutableStateOf<List<Offset>?>(null) }
     val longEdge = maxOf(size.width, size.height).toFloat()
     fun current(points: List<Offset>) = DrawStroke(
