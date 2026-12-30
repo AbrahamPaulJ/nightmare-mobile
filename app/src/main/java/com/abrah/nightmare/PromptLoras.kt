@@ -66,6 +66,23 @@ object PromptLoras {
     }
 
     /**
+     * ⭐ Pure: [slot] with the number inside its LoRA tag moved by [delta], and where that tag ends; null when the caret [at] is on
+     * none. ⚠ Brackets round a tag weigh nothing: it leaves the text before the engine reads them. A slot of tags alone gives its last.
+     */
+    fun adjustStrength(slot: String, at: Int, delta: Double): Pair<String, Int>? {
+        val all = TAG.findAll(slot).toList()
+        val m = all.firstOrNull { at in it.range.first..it.range.last + 1 }
+            ?: all.lastOrNull()?.takeIf { TAG.replace(slot, "").isBlank() } ?: return null
+        val was = m.groupValues[2].toDoubleOrNull() ?: LoraSpec.FULL
+        val hundredths = Math.round((was + delta) * 100)
+        val said = String.format(java.util.Locale.US, if (hundredths % 10 == 0L) "%.1f" else "%.2f", hundredths / 100.0)
+        val number = m.groups[2]?.range
+        val name = m.groups[1]!!.range
+        val out = if (number != null) slot.replaceRange(number, said) else slot.replaceRange(name.last + 1, name.last + 1, ":$said")
+        return out to m.range.last + 1 + out.length - slot.length
+    }
+
+    /**
      * ⚠ Pure. The installed file a tag names, or null: an exact file name first, then the name
      * without its extension — `<lora:foo>` finds `foo.safetensors`. Case-insensitive.
      * ⚠ Reduced to a bare file name, so a tag cannot reach outside the folder.
