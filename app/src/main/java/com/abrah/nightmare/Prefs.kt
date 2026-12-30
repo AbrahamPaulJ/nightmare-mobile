@@ -91,7 +91,8 @@ object Prefs {
         if (!p.contains(KEY_START_MODEL)) p.edit().putBoolean(KEY_START_MODEL, fresh && !p.contains(KEY_VIEW)).apply()
         startModelAsk = fresh && p.getBoolean(KEY_START_MODEL, false)
         hideChat = p.getBoolean(KEY_HIDE_CHAT, false)
-        defaultZoom = p.getString(KEY_DEFAULT_ZOOM, null).let { n -> com.abrah.nightmare.ui.DefaultZoom.entries.find { it.name == n } } ?: com.abrah.nightmare.ui.DefaultZoom.NORMAL
+        defaultZoom = p.getString(KEY_DEFAULT_ZOOM, null).let { n -> com.abrah.nightmare.ui.DefaultZoom.entries.find { it.name == n } } ?: DEFAULT_ZOOM
+        if (p.contains(OLD_KEY_DEFAULT_ZOOM)) p.edit().remove(OLD_KEY_DEFAULT_ZOOM).apply()
         moreOptionsOpen = p.getBoolean(KEY_MORE_OPTIONS, false)
         samplingOpen = p.getBoolean(KEY_SAMPLING_OPEN, false)
         postOpen = p.getBoolean(KEY_POST_OPEN, false)
@@ -218,7 +219,10 @@ object Prefs {
     private const val KEY_VIEW = "default_view"
     private const val KEY_NODES_VERTICAL = "nodes_vertical"
     private const val KEY_HIDE_CHAT = "hide_chat"
-    private const val KEY_DEFAULT_ZOOM = "default_view_zoom"
+    private const val KEY_DEFAULT_ZOOM = "default_view_size"
+
+    /** ⚠ The zoom before it began at 80 % (Abraham, 2026-12-30: "reset everyones default zoom to 80 percent"), removed at [load] and read by nothing. */
+    internal const val OLD_KEY_DEFAULT_ZOOM = "default_view_zoom"
     private const val KEY_MORE_OPTIONS = "more_options_open"
     private const val KEY_SAMPLING_OPEN = "sampling_open"
     private const val KEY_NEGATIVE_OPEN = "negative_open"
@@ -266,8 +270,11 @@ object Prefs {
     @Volatile var hideChat: Boolean = false
         private set
 
+    /** ⭐ Where everybody starts: 80 % in ONE column, which every phone and font has. */
+    private val DEFAULT_ZOOM = com.abrah.nightmare.ui.DefaultZoom.P80
+
     /** ⭐ How much the Default view fits: one for the app, it is about the person's eyes and not the flow. */
-    @Volatile var defaultZoom = com.abrah.nightmare.ui.DefaultZoom.NORMAL
+    @Volatile var defaultZoom = DEFAULT_ZOOM
         private set
 
     fun setDefaultZoom(context: Context, value: com.abrah.nightmare.ui.DefaultZoom) {
