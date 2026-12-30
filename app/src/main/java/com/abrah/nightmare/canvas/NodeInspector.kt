@@ -3043,6 +3043,13 @@ internal fun NodeInspectorBody(
                     enabled = why == null,
                     label = { ProseLabel(w.name, why, if (isProse) com.abrah.nightmare.PromptTokens.count(if (wanted) seeded.value.text else current, promptBudget) else null) },
                     supportingText = {
+                        val rolledIn = nodeId.takeIf { w.name == "prompt" && why == null }
+                        val rollBack: (String) -> Unit = { text ->
+                            history.record(seeded.value.text, System.currentTimeMillis(), coalesce = false)
+                            historyTick++
+                            seeded.value = TextFieldValue(text, TextRange(text.length))
+                            onSetParam(nodeId, w.name, text)
+                        }
                         // ⭐⭐ The tag toolbar takes the hint's line while the box is
                         // being edited — attached to the box, above the keyboard.
                         // ⚠ Not on Part prompts: tags mean nothing to umT5, and the readout below must stay in view.
@@ -3068,6 +3075,8 @@ internal fun NodeInspectorBody(
                             // ⭐ Tag autocomplete ([com.abrah.nightmare.TagDictionary]), above the toolbar.
                             // ⚠ One Column: the slot is a Box, and two children would overlap.
                             Column {
+                            // ⚠ Here too: a tap on the dice leaves the box being edited, and the toolbar's Undo takes one roll back at a time.
+                            RollUndo(rolledIn, current, onWrite = rollBack) {}
                             // ⭐ Inside a `<lora:` tag the row offers LoRAs instead of tags (GitHub #19).
                             val openLora = com.abrah.nightmare.PromptLoras.openTagAt(seeded.value.text, seeded.value.selection.start)
                             if (openLora != null) {
@@ -3095,11 +3104,7 @@ internal fun NodeInspectorBody(
                             )
                             }
                         } else {
-                            RollUndo(nodeId.takeIf { w.name == "prompt" && dice != null && why == null }, current, onWrite = { text ->
-                                history.record(seeded.value.text, System.currentTimeMillis(), coalesce = false)
-                                seeded.value = TextFieldValue(text, TextRange(text.length))
-                                onSetParam(nodeId, w.name, text)
-                            }) { ProseNote(w, why, promptHint) }
+                            RollUndo(rolledIn, current, onWrite = rollBack) { ProseNote(w, why, promptHint) }
                         }
                     },
                     singleLine = !isProse,
@@ -3275,6 +3280,7 @@ internal fun NodeInspectorBody(
                 }
                 if (rolls != null) RollToggle(rolls, nodeId, current) { text ->
                     history.record(current, System.currentTimeMillis(), coalesce = false)
+                    historyTick++
                     onSetParam(nodeId, name, text)
                     show(text)
                 }

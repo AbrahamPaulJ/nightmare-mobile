@@ -2,6 +2,7 @@ package com.abrah.nightmare
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.canvas.carryingFlow
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -26,7 +27,6 @@ class PromptPacksTest {
     fun clean() {
         PromptPacks.open = opener
         PromptPacks.forget()
-        PromptPacks.rolled.clear()
         ctx.getSharedPreferences("prompt_packs", 0).edit().clear().commit()
     }
 
@@ -42,10 +42,22 @@ class PromptPacksTest {
             assertTrue("$name: ${pack.prompts.size}", pack.prompts.size >= 100)
             assertEquals("$name: a prompt twice", pack.prompts.size, pack.prompts.map { it.text.lowercase() }.toSet().size)
             assertEquals("$name: a long dash", emptyList<String>(), pack.prompts.filter { '\u2014' in it.text || '\n' in it.text }.map { it.id })
+            // ⚠ A bare bracket is a weight ([PromptSyntax]): "star (sky)" would be a star and a heavier sky.
+            assertEquals("$name: a bare bracket", emptyList<String>(), pack.prompts.filter { Regex("""(?<!\\)[()\[\]]""").containsMatchIn(it.text) }.map { it.id })
             assertTrue("$name.json is not in NOTICE", "$name.json" in notice)
             // ⚠ Nothing of them was drawn on our models.
             assertFalse(name, JSONObject(text).getBoolean("tested"))
         }
+    }
+
+    /** ⭐ In the box they read as the app's own autocomplete writes them, and as one tag to the model. */
+    @Test
+    fun aTagWithBracketsLooksLikeTheAppsOwn() {
+        val texts = PromptPacks.read(PromptPacks.open(ctx, "anima"), "anima").prompts.map { it.text }
+        val star = TagDictionary.promptText("star_(sky)")
+        val with = texts.filter { star in it }
+        assertTrue("none has $star", with.isNotEmpty())
+        for (t in with) assertTrue(t, PromptSyntax.segments(t).any { "star (sky)" in it })
     }
 
     private fun file(change: JSONObject.() -> Unit = {}): String = JSONObject(
@@ -124,9 +136,10 @@ class PromptPacksTest {
         val pose = mapOf(SdSampler.CONTROLNET to "anima_pose", SdSampler.CONTROL_IMAGE to "content://pose")
         assertNull("a pose", family(graph(sampler("animadit.sample", params = pose))))
         assertEquals("a pose that is off", "anima", family(graph(sampler("animadit.sample", params = pose + (SdSampler.CONTROLNET to SwapInputs.NONE)))))
-        assertNull("a character", family(graph(sampler("animadit.sample", params = mapOf(SdSampler.IP_IMAGE to "content://her")))))
+        assertEquals("another model's character picture, no knob for it here", "anima", family(graph(sampler("animadit.sample", params = mapOf(SdSampler.IP_IMAGE to "content://her")))))
         val box = MossLayout.write(MossLayout.Layout(listOf(MossLayout.Box(caption = "a cat", x1 = 0.1, y1 = 0.1, x2 = 0.5, y2 = 0.5))))
         assertNull("drawn boxes", family(graph(sampler("moss.sample", params = mapOf(MossLayout.PARAM to box)))))
+        assertEquals("MOSS's boxes left on an Anima sampler", "anima", family(graph(sampler("animadit.sample", params = mapOf(MossLayout.PARAM to box)))))
         assertEquals("an empty layout", "moss", family(graph(sampler("moss.sample", params = mapOf(MossLayout.PARAM to "")))))
     }
 
@@ -162,13 +175,52 @@ class PromptPacksTest {
 
     @Test
     fun undoIsTheTextFromBeforeTheFirstRoll() {
-        PromptPacks.note("p", "my words", "one")
-        PromptPacks.note("p", "one", "two")
+        PromptPacks.note(ctx, "p", "my words", "one")
+        PromptPacks.note(ctx, "p", "one", "two")
         assertEquals("my words", PromptPacks.undoOf("p", "two"))
         assertNull("edited since", PromptPacks.undoOf("p", "two, at night"))
         assertNull("another box", PromptPacks.undoOf("q", "two"))
+        // ⭐ The toolbar's Undo went back to the first roll: his words are still what is under it.
+        PromptPacks.note(ctx, "p", "one", "three")
+        assertEquals("my words", PromptPacks.undoOf("p", "three"))
         // ⚠ An edited roll is his own words: the next Undo brings those back.
-        PromptPacks.note("p", "two, at night", "three")
-        assertEquals("two, at night", PromptPacks.undoOf("p", "three"))
+        PromptPacks.note(ctx, "p", "two, at night", "four")
+        assertEquals("two, at night", PromptPacks.undoOf("p", "four"))
+    }
+
+    /** ⭐ The rolled text is saved with the canvas, so the way back is too. */
+    @Test
+    fun undoOutlivesTheApp() {
+        PromptPacks.note(ctx, "p", "my words, \"quoted\"\nand a second line", "one")
+        PromptPacks.forget()
+        assertNull("the control: the memory is empty", PromptPacks.undoOf("p", "one"))
+        PromptPacks.ensureLoaded(ctx)
+        assertEquals("my words, \"quoted\"\nand a second line", PromptPacks.undoOf("p", "one"))
+    }
+
+    /** ⭐ Swap flow takes the rolled text into the new flow, whose prompt has the same id. */
+    @Test
+    fun undoComesAlongIntoAnotherFlow() {
+        fun flow(type: String, text: String) = com.abrah.nightmare.canvas.CanvasState(com.abrah.nightmare.canvas.Workflow(Graph(listOf(
+            Node("prompt", "core.prompt", mapOf("prompt" to text)), Node("s", type, inputs = mapOf("prompt" to Source("prompt"))),
+        )), emptyMap()))
+        PromptPacks.note(ctx, "prompt", "my words", "one")
+        val after = flow("animadit.sample", "the starter").carryingFlow(flow("moss.sample", "one").workflow.graph, NODE_TYPES).workflow.graph
+        val text = after.byId["prompt"]?.params?.get("prompt").orEmpty()
+        assertEquals("one", text)
+        assertEquals("my words", PromptPacks.undoOf("prompt", text))
+    }
+
+    /** ⚠ Thirty rolls in one box cost another box nothing, and thirty boxes keep the newest twenty. */
+    @Test
+    fun manyRollsDoNotPushOutAnotherBox() {
+        PromptPacks.note(ctx, "q", "her words", "rolled")
+        var now = "my words"
+        repeat(30) { PromptPacks.note(ctx, "p", now, "roll $it"); now = "roll $it" }
+        assertEquals("my words", PromptPacks.undoOf("p", now))
+        assertEquals("her words", PromptPacks.undoOf("q", "rolled"))
+        repeat(30) { PromptPacks.note(ctx, "n$it", "words $it", "text") }
+        assertEquals("words 29", PromptPacks.undoOf("n29", "text"))
+        assertNull(PromptPacks.undoOf("q", "rolled"))
     }
 }

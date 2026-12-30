@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -51,12 +52,13 @@ class RollToggleTest {
     private val two = "a lighthouse on a cliff in a storm, waves breaking far below, one lit window"
     private var params by mutableStateOf(mapOf("prompt" to "my own words", "negative" to "blurry"))
     private var shown by mutableStateOf(true)
+    private var hasDice by mutableStateOf(true)
     private val prompt get() = params.getValue("prompt")
 
     @Before
     @After
     fun clean() {
-        PromptPacks.rolled.clear()
+        PromptPacks.forget()
         ctx.getSharedPreferences("prompt_packs", 0).edit().clear().commit()
     }
 
@@ -72,7 +74,7 @@ class RollToggleTest {
             NightmareTheme(darkTheme = dark) { Surface { if (shown) NodeInspectorBody(
                 nodeId = "prompt", node = Node("prompt", "core.prompt", params = params), type = com.abrah.nightmare.NODE_TYPES["core.prompt"],
                 onSetParam = { _, k, v -> params = params + (k to v) }, onDelete = {}, nodeActions = advanced,
-                promptBudget = budget, dice = pack, canSweep = true,
+                promptBudget = budget, dice = pack.takeIf { hasDice }, canSweep = true,
                 onDescribe = { _, _, _, _ -> }, onEnhance = { _, _, _, _, _ -> }, onTranslate = { _, _, _ -> },
             ) } }
         }
@@ -107,6 +109,34 @@ class RollToggleTest {
         assertEquals("$rolled, at night", prompt)
         roll()
         assertEquals("$rolled, at night", PromptPacks.undoOf("prompt", prompt))
+    }
+
+    /** ⭐ The usual case: type, then tap the dice. The box is still being edited, and one tap brings his words back from any number of rolls. */
+    @Test
+    fun undoIsThereWhileTheBoxIsEdited() {
+        page()
+        rule.onNode(hasSetTextAction() and hasText("my own words")).performTextReplacement("words I just typed")
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(ctx.getString(R.string.tag_heavier)).assertExists()
+        roll(); roll(); roll()
+        rule.onNodeWithContentDescription(ctx.getString(R.string.tag_heavier)).assertExists()
+        rule.onRoot().captureRoboImage(goldenPath(this, "inspector-prompt-dice-editing"))
+        undo().performClick()
+        rule.waitForIdle()
+        assertEquals("words I just typed", prompt)
+        noUndo()
+    }
+
+    /** ⚠ A photo wired in since, or another model: the dice goes, the rolled text stays, and so does the way back. */
+    @Test
+    fun undoStaysWhenTheDiceGoes() {
+        page()
+        roll()
+        hasDice = false; rule.waitForIdle()
+        rule.onAllNodesWithContentDescription(ctx.getString(R.string.roll_action)).assertCountEquals(0)
+        undo().performClick()
+        rule.waitForIdle()
+        assertEquals("my own words", prompt)
     }
 
     @Test

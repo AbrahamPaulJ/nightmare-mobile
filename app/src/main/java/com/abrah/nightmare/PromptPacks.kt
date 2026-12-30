@@ -59,12 +59,13 @@ object PromptPacks {
     /** Blocking, once. ⚠ A damaged file takes only its own family's dice away, and there is nothing the person could do about it. */
     fun ensureLoaded(context: Context) {
         if (packs != null) return
+        rolled = readRolled(context)
         packs = NAMES.mapNotNull { name ->
             runCatching { read(open(context, name), name) }.onFailure(ErrorReport::record).getOrNull()
         }.associateBy { it.family }
     }
 
-    internal fun forget() { packs = null }
+    internal fun forget() { packs = null; rolled = emptyList() }
 
     /** ⭐ The pack prompt node [nodeId] can roll from, or null: no dice. */
     fun packFor(graph: Graph, nodeId: String): Pack? = packs?.let { all -> familyFor(graph, nodeId, SelectedModel.spec)?.let(all::get) }
@@ -85,9 +86,12 @@ object PromptPacks {
     private fun wordsAlone(graph: Graph, n: Node): Boolean =
         n.type in IMAGE_SAMPLER_TYPES && n.type !in INPAINT_TYPES &&
             n.inputs.values.all { graph.byId[it.node]?.type == PromptNode.name } &&
-            !(n.params[SdSampler.CONTROLNET].orEmpty().ifBlank { SwapInputs.NONE } != SwapInputs.NONE && n.params[SdSampler.CONTROL_IMAGE].orEmpty().isNotBlank()) &&
-            n.params[SdSampler.IP_IMAGE].isNullOrBlank() &&
-            MossLayout.read(n.params[MossLayout.PARAM]).boxes.isEmpty()
+            !(has(n, SdSampler.CONTROL_IMAGE) && n.params[SdSampler.CONTROLNET].orEmpty().ifBlank { SwapInputs.NONE } != SwapInputs.NONE && n.params[SdSampler.CONTROL_IMAGE].orEmpty().isNotBlank()) &&
+            !(has(n, SdSampler.IP_IMAGE) && n.params[SdSampler.IP_ADAPTER] != IpAdapter.NONE && n.params[SdSampler.IP_IMAGE].orEmpty().isNotBlank()) &&
+            (n.type != SdSampler.MOSS.name || MossLayout.read(n.params[MossLayout.PARAM]).boxes.isEmpty())
+
+    /** ⚠ Another model on the same node keeps the old one's params: what this type has no knob for is not drawn, and nobody could clear it. */
+    private fun has(n: Node, knob: String) = NODE_TYPES[n.type]?.widgets.orEmpty().any { it.name == knob }
 
     /**
      * ⭐ Pure: the next prompt and what counts as [shown] after it: every one once before any comes again, and the last of a round is not the
@@ -104,26 +108,46 @@ object PromptPacks {
 
     /** ⭐ [next], remembered on the phone. */
     fun roll(context: Context, pack: Pack): String {
-        val prefs = context.getSharedPreferences("prompt_packs", Context.MODE_PRIVATE)
-        val (e, shown) = next(pack, prefs.getString(pack.family, null).orEmpty().split(',').filter { it.isNotEmpty() })
-        prefs.edit().putString(pack.family, shown.joinToString(",")).apply()
+        val (e, shown) = next(pack, prefs(context).getString(pack.family, null).orEmpty().split(',').filter { it.isNotEmpty() })
+        prefs(context).edit().putString(pack.family, shown.joinToString(",")).apply()
         return e.text
     }
 
-    /** What a box held before its first roll, and what the last roll wrote. */
-    data class Rolled(val before: String, val text: String)
+    /** [before]: what [node]'s box held before the rolls that led to [text]. */
+    private data class Rolled(val node: String, val text: String, val before: String)
 
     /**
-     * ⭐ Undo of the dice, by prompt node, for as long as the box still holds what was rolled. ⚠ Kept over a closed page and a turn of the phone,
-     * so his words are not lost with them; another flow has the same node ids, so opening one clears it ([HarnessViewModel.openWorkflow]).
+     * ⭐ The way back from every rolled text, newest last ([undoOf]). ⚠ By node AND text, and kept on the phone: the rolled text itself lives on in the
+     * saved canvas, in a draft and through Swap flow, and Undo must be there with it.
      */
-    val rolled = androidx.compose.runtime.mutableStateMapOf<String, Rolled>()
+    private var rolled by mutableStateOf(emptyList<Rolled>())
 
-    /** ⭐ [text] was rolled over [current] in [nodeId]: a roll over a roll keeps the words from before the first. */
-    fun note(nodeId: String, current: String, text: String) {
-        rolled[nodeId] = Rolled(rolled[nodeId]?.takeIf { it.text == current }?.before ?: current, text)
+    private const val ROLLED = "rolled"
+    private const val ROLLED_MAX = 20
+
+    /** ⭐ [text] was rolled over [current] in [nodeId]: a roll over a rolled text keeps the words from before the first. */
+    fun note(context: Context, nodeId: String, current: String, text: String) {
+        val now = Rolled(nodeId, text, undoOf(nodeId, current) ?: current)
+        val all = rolled.filterNot { it.node == nodeId && it.text == text }.toMutableList()
+        if (now.before != text) all += now
+        // ⚠ Many rolls in one box do not push out another box's words: first goes what a later roll also leads back from.
+        while (all.size > ROLLED_MAX) {
+            val old = all.indices.firstOrNull { i -> (i + 1 until all.size).any { all[it].node == all[i].node && all[it].before == all[i].before } }
+            all.removeAt(old ?: 0)
+        }
+        rolled = all
+        val a = org.json.JSONArray()
+        all.forEach { a.put(JSONObject().put("node", it.node).put("text", it.text).put("before", it.before)) }
+        prefs(context).edit().putString(ROLLED, a.toString()).apply()
     }
 
-    /** The words Undo brings back into [nodeId]'s box, or null: it was edited since, or never rolled. */
-    fun undoOf(nodeId: String, current: String): String? = rolled[nodeId]?.takeIf { it.text == current }?.before
+    /** The words Undo brings back into [nodeId]'s box, or null: it holds nothing the dice wrote. */
+    fun undoOf(nodeId: String, current: String): String? = rolled.lastOrNull { it.node == nodeId && it.text == current }?.before
+
+    private fun readRolled(context: Context): List<Rolled> = runCatching {
+        val a = org.json.JSONArray(prefs(context).getString(ROLLED, null) ?: return emptyList())
+        (0 until a.length()).map { a.getJSONObject(it) }.map { Rolled(it.getString("node"), it.getString("text"), it.getString("before")) }
+    }.getOrDefault(emptyList())
+
+    private fun prefs(context: Context) = context.getSharedPreferences("prompt_packs", Context.MODE_PRIVATE)
 }

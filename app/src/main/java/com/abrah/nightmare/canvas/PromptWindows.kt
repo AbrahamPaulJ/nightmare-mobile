@@ -316,16 +316,17 @@ internal fun RollToggle(pack: com.abrah.nightmare.PromptPacks.Pack, nodeId: Stri
     val ctx = LocalContext.current.applicationContext
     BorderIcon(com.abrah.nightmare.ui.DiceIcon, stringResource(R.string.roll_action)) {
         val text = com.abrah.nightmare.PromptPacks.roll(ctx, pack)
-        com.abrah.nightmare.PromptPacks.note(nodeId, current, text)
+        com.abrah.nightmare.PromptPacks.note(ctx, nodeId, current, text)
         onWrite(text)
     }
 }
 
-/** ⭐ Undo in the place of the box's [note] while it holds what the dice wrote: the words from before the first roll. [nodeId] null: no dice here. */
+/** ⭐ Undo in the place of the box's [note] while it holds what the dice wrote: the words from before the first roll. [nodeId] null: not a prompt, or locked.
+ * ⚠ Also where the dice itself is gone (a photo wired in since, another model): the rolled text is still there. */
 @Composable
 internal fun RollUndo(nodeId: String?, current: String, onWrite: (String) -> Unit, note: @Composable () -> Unit) {
     val before = nodeId?.let { com.abrah.nightmare.PromptPacks.undoOf(it, current) } ?: return note()
-    com.abrah.nightmare.ui.StudioTextButton(onClick = { com.abrah.nightmare.PromptPacks.rolled.remove(nodeId); onWrite(before) }, modifier = Modifier.padding(top = Space.xs)) {
+    com.abrah.nightmare.ui.StudioTextButton(onClick = { onWrite(before) }, modifier = Modifier.padding(top = Space.xs)) {
         Icon(com.abrah.nightmare.ui.UndoIcon, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(Space.xs))
         Text(stringResource(R.string.tag_undo))
