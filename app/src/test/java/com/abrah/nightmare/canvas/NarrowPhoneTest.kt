@@ -161,7 +161,10 @@ class NarrowPhoneTest {
             val bars = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("the model $name") { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).orEmpty().any { it.endsWith(": $name") } }, useUnmergedTree = true).fetchSemanticsNodes()
             assertEquals("$name is not in every row", times, bars.size)
             for (bar in bars) {
-                val drawn = bar.children.mapNotNull { n ->
+                // ⚠ At any depth: the name's container is a node of its own in between.
+                fun under(n: androidx.compose.ui.semantics.SemanticsNode): List<androidx.compose.ui.semantics.SemanticsNode> = n.children.flatMap { listOf(it) + under(it) }
+                val texts = under(bar).filter { androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult in it.config }
+                val drawn = texts.mapNotNull { n ->
                     val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
                     n.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
                     out.singleOrNull()
@@ -180,8 +183,8 @@ class NarrowPhoneTest {
                 if (name.length >= 60 && bar.size.width / bar.layoutInfo.density.density > 123) assertTrue("$name ends in a stray letter: ${drawn.map { it.layoutInput.text.text }}", drawn.last().layoutInput.text.text.length > 2)
                 assertTrue("$name ends in …", drawn.none { d -> (0 until d.lineCount).any { d.isLineEllipsized(it) } })
                 val px = bar.layoutInfo.density.density
-                val left = bar.children.minOf { it.positionInRoot.x - bar.positionInRoot.x } / px
-                val right = bar.children.minOf { bar.positionInRoot.x + bar.size.width - it.positionInRoot.x - it.size.width } / px
+                val left = texts.minOf { it.positionInRoot.x - bar.positionInRoot.x } / px
+                val right = texts.minOf { bar.positionInRoot.x + bar.size.width - it.positionInRoot.x - it.size.width } / px
                 assertTrue("$name stands $left dp from the edge and $right from the logo's end", left >= 3.5f && right >= 28.5f)
                 // ⭐ (the user, 2026-12-30: "stretch and center its text") The same room on both sides of it, up to the logo.
                 assertEquals("$name is not in the middle", 0f, right - left - 24.5f, 2.5f)

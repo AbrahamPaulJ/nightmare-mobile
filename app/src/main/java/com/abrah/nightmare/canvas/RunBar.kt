@@ -370,9 +370,11 @@ private fun statusFits(measurer: androidx.compose.ui.text.TextMeasurer, text: St
 private fun RunStatusLine(status: RunStatus, style: androidx.compose.ui.text.TextStyle, door: LogDoor?, onClose: () -> Unit, modifier: Modifier) {
     val failed = status.kind == RunStatus.Kind.FAILED
     val done = status.kind == RunStatus.Kind.FINISHED
-    // ⚠ As high as two lines from the start, in large letters too: the words change from one line to two all through a run.
+    // ⚠ As high as two lines from the start, in large letters too: the words change from one line to two all through a run. By the letters: Android
+    // enlarges big sizes less than small ones, so two lines' height converted at once came out as 40dp of the 62 they take.
+    val twoLines = with(androidx.compose.ui.platform.LocalDensity.current) { style.fontSize.toDp() * (style.lineHeight.value / style.fontSize.value * 2) }
     BoxWithConstraints(
-        modifier.heightIn(min = maxOf(40.dp, with(androidx.compose.ui.platform.LocalDensity.current) { (style.lineHeight * 2).toDp() })).clickable(
+        modifier.heightIn(min = maxOf(40.dp, twoLines)).clickable(
             enabled = done || door != null, onClickLabel = stringResource(if (done) R.string.cd_close else R.string.full_log), role = androidx.compose.ui.semantics.Role.Button,
         ) { if (done) onClose() else door?.open?.invoke() },
         contentAlignment = Alignment.CenterStart,
@@ -453,14 +455,19 @@ private fun BarReadout(shows: BarShows) {
     val parts = listOfNotNull(
         if (shows.ram) stringResource(R.string.shell_ram, now.ramFree, now.ramTotal) else null,
         if (shows.battery) now.tempC?.let { stringResource(R.string.run_bar_battery_now, it) } else null,
-        if (shows.chips) now.chip?.let { (c, g, n) -> "CPU $c° GPU $g° NPU $n°" } else null,
+        if (shows.chips) now.chip?.let { (c, g, n) -> "CPU\u00A0$c° GPU\u00A0$g° NPU\u00A0$n°" } else null,
     )
     if (parts.isEmpty()) return
-    // ⚠ It breaks between two of them, never inside one.
-    Text(
-        parts.joinToString(" · ") { it.replace(' ', '\u00A0') }, style = MeasureTextStyle.copy(fontSize = 11.sp, lineHeight = 14.sp),
-        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.gapAbove(),
-    )
+    val style = MeasureTextStyle.copy(fontSize = 11.sp, lineHeight = 14.sp)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    BoxWithConstraints(Modifier.gapAbove()) {
+        // ⚠ It breaks between two of them, and no dot is left where it does.
+        val said = parts.reduce { a, p ->
+            val line = "${a.substringAfterLast('\n')} · $p"
+            a + (if (measurer.measure(line, style, maxLines = 1, softWrap = false).size.width <= constraints.maxWidth) " · " else "\n") + p
+        }
+        Text(said, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 /** What [ChooseButton] takes of the row: its own sides reach into the bar's edge and the gap. */

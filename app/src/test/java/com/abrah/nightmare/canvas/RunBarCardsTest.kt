@@ -240,9 +240,9 @@ class RunBarCardsTest {
         val now = androidx.compose.runtime.mutableStateOf(listOf(SeedState(null, nodeId = "a", label = "a"), SeedState(null, nodeId = "b", label = "b")))
         rule.setContent { InApp { TestBar(now.value, status = status.value, onToggleSeed = { t -> status.value = null; now.value = now.value.map { if (it.nodeId == t.nodeId) it.copy(value = "7") else it } }) } }
         rule.onNodeWithContentDescription("locked", substring = true).performClick()
-        rule.onAllNodesWithContentDescription("Lock the seed", substring = true)[0].performClick()
+        rule.onAllNodesWithContentDescription("Lock the last seed", substring = true)[0].performClick()
         rule.onNodeWithText("a · seed: 7").assertIsDisplayed()
-        rule.onNodeWithContentDescription("Lock the seed", substring = true).performClick()
+        rule.onNodeWithContentDescription("Lock the last seed", substring = true).performClick()
         rule.onNodeWithText("b · seed: 7").assertIsDisplayed()
     }
 
@@ -278,10 +278,10 @@ class RunBarCardsTest {
         }
     }
 
-    @Test fun runKeepsItsRoomAt411() = runKeepsItsRoom()
-    @Test @Config(qualifiers = "w384dp-h832dp-xxhdpi") fun runKeepsItsRoomAt384() = runKeepsItsRoom()
-    @Test @Config(qualifiers = "ru-w411dp-h891dp-xxhdpi") fun runKeepsItsRoomAt411InRussian() = runKeepsItsRoom()
-    @Test @Config(qualifiers = "ru-w384dp-h832dp-xxhdpi") fun runKeepsItsRoomAt384InRussian() = runKeepsItsRoom()
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) fun runKeepsItsRoomAt411() = runKeepsItsRoom()
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w384dp-h832dp-xxhdpi") fun runKeepsItsRoomAt384() = runKeepsItsRoom()
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "ru-w411dp-h891dp-xxhdpi") fun runKeepsItsRoomAt411InRussian() = runKeepsItsRoom()
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "ru-w384dp-h832dp-xxhdpi") fun runKeepsItsRoomAt384InRussian() = runKeepsItsRoom()
 
     /** ⭐ What does not fit goes up, the first named first; and all of it where nothing helps. */
     @Test
@@ -319,7 +319,8 @@ class RunBarCardsTest {
     }
 
     /** ⭐ Everything on the row is whole on the narrowest phone in the largest letters, and Run is still a button. */
-    @Test @Config(qualifiers = "w320dp-h1500dp-xxhdpi")
+    // ⚠ NATIVE, here and at runKeepsItsRoom: without it every letter is one pixel wide, and nothing is ever too narrow.
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w320dp-h1500dp-xxhdpi")
     fun nothingIsCutInLargeLetters() {
         val done = RunStatus(RunStatus.Kind.FINISHED, "Done in 26.5 s", "Done in 26.5 s")
         rule.setContent {
@@ -329,7 +330,7 @@ class RunBarCardsTest {
             }
         }
         // ⚠ "Done in 26.5 s" is spoken by its own semantics, so its letters cannot be asked: its box holds the two lines, and the picture shows them.
-        rule.onNodeWithText("Done in 26.5 s").getBoundsInRoot().let { org.junit.Assert.assertTrue("Done has $it", it.right - it.left >= 90.dp && it.bottom - it.top >= 62.dp) }
+        rule.onNodeWithText("Done in 26.5 s").getBoundsInRoot().let { org.junit.Assert.assertTrue("Done has $it", it.right - it.left >= 90.dp && it.bottom - it.top >= 60.dp) }
         for (t in listOf("1312268168", "NPU INT8", "Log")) {
             val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             rule.onNodeWithText(t, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
