@@ -504,6 +504,8 @@ fun ModelsScreen(
     controlnets: Map<String, ToolRow> = emptyMap(),
     onInstallControlNet: (String) -> Unit = {},
     onDeleteControlNet: (String) -> Unit = {},
+    /** ⭐ The dice's prompt lists; null draws no card. */
+    promptLists: PromptListsSlot? = null,
     /** ⭐ The Recommended section of All ([com.abrah.nightmare.Recommended.picks]); empty draws none. */
     recommended: List<com.abrah.nightmare.Recommended.Pick> = emptyList(),
     /** ⭐ The phone the Recommended texts speak of; a golden names its own. */
@@ -687,6 +689,7 @@ fun ModelsScreen(
         } else {
         // ⭐ The Tools, Upscale and Video cards as item blocks, so their tabs and the search (#6288)
         // show the SAME cards. [match] takes a card's searchable words.
+        val promptListsLabel = stringResource(R.string.prompt_lists_title)
         val toolCards: () -> List<ModelHit> = { buildList {
                     fun tool(kind: ToolKind, row: ToolRow?, words: String, onInstall: () -> Unit, detail: @Composable () -> String, terms: Int? = null, onDelete: () -> Unit) {
                         if (row != null) add(ModelHit(row.label, "tool $words", row.installed, tool = kind to row) {
@@ -738,6 +741,15 @@ fun ModelsScreen(
                             )
                         },
                     ) { deletingDescribe = m }
+                    // ⭐ One card for all the lists, so one tool in the counts and one under "Installed tools".
+                    if (promptLists != null) {
+                        val here = promptLists.rows.filter { it.installed }
+                        val size = here.sumOf { it.bytes ?: 0L }
+                        add(ModelHit(
+                            promptListsLabel, "tool dice list anima moss", here.isNotEmpty(),
+                            tool = ToolKind.PROMPT to ToolRow(promptListsLabel, promptLists.rows.sumOf { it.bytes ?: 0L }, here.isNotEmpty(), onDisk = size),
+                        ) { item { PromptListsCard(promptLists) } })
+                    }
         } }
         // ⭐ LivePortrait is a MODEL with its own tab and a Use, as the upscalers have (the user, 2026-10-21), not a Tools row.
         val faceCards: () -> List<ModelHit> = { buildList {
@@ -895,6 +907,8 @@ fun ModelsScreen(
             }
         }
         val upscalerNames = upscalers.associate { u -> u.spec.id to (u.spec.labelRes?.let { stringResource(it) } ?: u.spec.label) }
+        // ⭐ Is there a newer list? Asked as the Tools tab opens. ⚠ Not in the card's own item: that is new each time it scrolls back in.
+        if (promptLists != null && fp == null && !musicPage && kind == ModelKind.TOOLS) androidx.compose.runtime.LaunchedEffect(Unit) { promptLists.onLook() }
         val listState = remember(kind, fp, musicPage) { androidx.compose.foundation.lazy.LazyListState() }
         LazyColumn(
             Modifier.fillMaxWidth().padding(top = 8.dp),

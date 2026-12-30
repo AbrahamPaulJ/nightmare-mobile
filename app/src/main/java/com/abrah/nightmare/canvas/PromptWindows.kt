@@ -312,18 +312,32 @@ internal fun EnhanceToggle(
 }
 
 /**
- * ⭐ The dice (Abraham, 2026-12-30: "Replace, with Undo"): each tap writes another of [pack]'s prompts over the box, and [RollUndo] stands under
- * it. ⚠ The LAST icon of the row, in the corner: every other comes and goes with the text, and a second tap must meet the dice again.
+ * ⭐ The dice (Abraham, 2026-12-30: "Replace, with Undo"): each tap writes another of [dice]'s prompts over the box, and [RollUndo] stands under
+ * it. Without the model's list the tap asks for it ([LocalPromptRolls]) and rolls when it lands. ⚠ The LAST icon of the row, in the corner: every other comes and goes with the text, and a second tap must meet the dice again.
  */
 @Composable
-internal fun RollToggle(pack: com.abrah.nightmare.PromptPacks.Pack, nodeId: String, current: String, onWrite: (String) -> Unit) {
+internal fun RollToggle(dice: com.abrah.nightmare.PromptPacks.Dice, nodeId: String, current: String, onWrite: (String) -> Unit) {
     val ctx = LocalContext.current.applicationContext
+    val rolls = LocalPromptRolls.current
+    // ⚠ The list lands later: what is called then is the box as it is by that time.
+    val write by androidx.compose.runtime.rememberUpdatedState(onWrite)
     BorderIcon(com.abrah.nightmare.ui.DiceIcon, stringResource(R.string.roll_action)) {
-        val text = com.abrah.nightmare.PromptPacks.roll(ctx, pack)
-        com.abrah.nightmare.PromptPacks.note(ctx, nodeId, current, text)
-        onWrite(text)
+        val pack = dice.pack
+        if (pack == null) rolls?.ask?.invoke(nodeId, dice.family) { write(it) }
+        else {
+            val text = com.abrah.nightmare.PromptPacks.roll(ctx, pack)
+            com.abrah.nightmare.PromptPacks.note(ctx, nodeId, current, text)
+            onWrite(text)
+            if (com.abrah.nightmare.PromptPacks.roundOver(ctx, pack)) rolls?.roundOver?.invoke()
+        }
     }
 }
+
+/** ⭐ What the dice needs of the app: [ask] for a model's list, whose first prompt goes to `done`, and [roundOver], every prompt was shown. */
+internal class PromptRolls(val ask: (node: String, family: String, done: (String) -> Unit) -> Unit, val roundOver: () -> Unit)
+
+/** ⚠ Null in a preview: the dice of a model without a list does nothing there. */
+internal val LocalPromptRolls = androidx.compose.runtime.staticCompositionLocalOf<PromptRolls?> { null }
 
 /** ⭐ Undo in the place of the box's [note] while it holds what the dice wrote: the words from before the first roll. [nodeId] null: not a prompt, or locked.
  * ⚠ Also where the dice itself is gone (a photo wired in since, another model): the rolled text is still there. */

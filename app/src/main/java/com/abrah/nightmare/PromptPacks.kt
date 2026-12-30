@@ -8,15 +8,18 @@ import org.json.JSONObject
 
 /**
  * ⭐⭐ The dice on the prompt box (Abraham's idea, 2026-12-30): a random prompt for the models this prompt feeds, from a list per family,
- * collected by what people liked at the source (NOTICE). ⚠ Nothing of the lists was drawn on our models, so no text may call them tested.
+ * written for it and downloaded on the first tap ([PromptLists]). ⚠ Nothing of the lists was drawn on our models, so no text may call them tested.
  * ⭐ It writes the prompt alone: no size, no negative, no seed, no Run.
  */
 object PromptPacks {
     data class Entry(val id: String, val text: String)
 
-    data class Pack(val family: String, val prompts: List<Entry>)
+    data class Pack(val family: String, val prompts: List<Entry>, val version: Int = 0, val bytes: Long = 0L)
 
-    /** ⭐ A new family is a file in `assets/prompts` and a line here and in [nameOf]. */
+    /** ⭐ The dice of a prompt box: what it rolls from, null while [family]'s list is not on the phone. */
+    data class Dice(val family: String, val pack: Pack?)
+
+    /** ⭐ A new family is a list in the index ([PromptLists]) and a line here, in [nameOf] and in [labelOf]. */
     val NAMES = listOf("anima", "moss")
 
     /** The pack [family] reads. ⚠ Both of Anima's families read the same prompts ([com.abrah.nightmare.ui.page]). */
@@ -25,6 +28,9 @@ object PromptPacks {
         Family.MOSS -> "moss"
         else -> null
     }
+
+    /** The model's name on the card and in the popup, as the app writes it, for as long as no index was read. */
+    fun labelOf(name: String): String = if (name == "moss") "MOSS-Image" else "Anima"
 
     /**
      * The file [json] of the pack [name]. ⚠ Refused whole when any of it is wrong; unknown fields are left alone, so a file with more in
@@ -46,29 +52,33 @@ object PromptPacks {
             e
         }
         require(prompts.map { it.id }.toSet().size == prompts.size) { "$name: an id twice" }
-        return Pack(name, prompts)
+        return Pack(name, prompts, o.optInt("version"), json.encodeToByteArray().size.toLong())
     }
 
-    /** ⭐ Where a pack's text comes from: the APK. The one place to change for a download. */
-    @Volatile
-    internal var open: (Context, String) -> String = { ctx, name -> ctx.assets.open("prompts/$name.json").bufferedReader().use { it.readText() } }
-
     /** ⚠ State: the dice comes when the files are read, a moment after the page. */
-    private var packs by mutableStateOf<Map<String, Pack>?>(null)
+    var packs by mutableStateOf<Map<String, Pack>?>(null)
+        private set
 
-    /** Blocking, once. ⚠ A damaged file takes only its own family's dice away, and there is nothing the person could do about it. */
+    /** Blocking, once. ⚠ A damaged file counts as none: its family's dice offers the download again. */
+    @Synchronized
     fun ensureLoaded(context: Context) {
         if (packs != null) return
         rolled = readRolled(context)
+        PromptLists.sweep(context)
         packs = NAMES.mapNotNull { name ->
-            runCatching { read(open(context, name), name) }.onFailure(ErrorReport::record).getOrNull()
+            val f = PromptLists.file(context, name).takeIf { it.isFile } ?: return@mapNotNull null
+            runCatching { read(f.readText(), name) }.onFailure(ErrorReport::record).getOrNull()
         }.associateBy { it.family }
     }
 
+    /** ⭐ A list came ([PromptLists.install]) or went. */
+    @Synchronized
+    fun put(family: String, pack: Pack?) { packs = packs.orEmpty().let { if (pack == null) it - family else it + (family to pack) } }
+
     internal fun forget() { packs = null; rolled = emptyList() }
 
-    /** ⭐ The pack prompt node [nodeId] can roll from, or null: no dice. */
-    fun packFor(graph: Graph, nodeId: String): Pack? = packs?.let { all -> familyFor(graph, nodeId, SelectedModel.spec)?.let(all::get) }
+    /** ⭐ The dice of prompt node [nodeId], or null: none. */
+    fun diceFor(graph: Graph, nodeId: String): Dice? = packs?.let { all -> familyFor(graph, nodeId, SelectedModel.spec)?.let { Dice(it, all[it]) } }
 
     /**
      * ⭐ Pure: the pack's name when EVERYTHING the prompt feeds draws from words alone with models of one pack. ⚠ Not
@@ -106,12 +116,23 @@ object PromptPacks {
         return again to listOf(again.id)
     }
 
-    /** ⭐ [next], remembered on the phone. */
+    private fun shown(context: Context, family: String) = prefs(context).getString(family, null).orEmpty().split(',').filter { it.isNotEmpty() }
+
+    /** ⭐ [next], remembered on the phone, as it goes into the box. */
     fun roll(context: Context, pack: Pack): String {
-        val (e, shown) = next(pack, prefs(context).getString(pack.family, null).orEmpty().split(',').filter { it.isNotEmpty() })
+        val (e, shown) = next(pack, shown(context, pack.family))
         prefs(context).edit().putString(pack.family, shown.joinToString(",")).apply()
-        return e.text
+        return written(pack.family, e.text)
     }
+
+    /** ⭐ Every prompt of [pack] was shown: the moment to look for a newer list. */
+    fun roundOver(context: Context, pack: Pack): Boolean = shown(context, pack.family).toSet().containsAll(pack.prompts.map { it.id })
+
+    /**
+     * ⭐ Pure: [text] of a list, plain there, as the box has it. ⚠ Anima reads a bare bracket as a weight ([PromptSyntax]); MOSS-Image's engine
+     * reads its prompt as it stands, a backslash included.
+     */
+    internal fun written(family: String, text: String): String = if (family == "moss") text else TagDictionary.inBrackets(text)
 
     /** [before]: what [node]'s box held before the rolls that led to [text]. */
     private data class Rolled(val node: String, val text: String, val before: String)

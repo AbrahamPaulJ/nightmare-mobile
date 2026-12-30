@@ -249,7 +249,7 @@ object MrjCatalog {
 
     private fun base(): String = Prefs.downloadBase.trimEnd('/')
 
-    private fun get(url: String): String {
+    internal fun get(url: String): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 15_000
         c.readTimeout = 30_000

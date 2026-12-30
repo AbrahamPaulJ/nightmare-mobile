@@ -1,0 +1,178 @@
+package com.abrah.nightmare
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.lifecycle.viewModelScope
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.canvas.LocalPromptRolls
+import com.abrah.nightmare.canvas.RollToggle
+import com.abrah.nightmare.ui.NightmareTheme
+import com.abrah.nightmare.ui.addonSize
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** ⭐ The dice without a list, in the real app model: the popup, the download, and the roll that was asked for. */
+@RunWith(RobolectricTestRunner::class)
+class PromptListFlowTest {
+    @get:Rule(order = FastIdle.OUTER) val fastIdle = FastIdle()
+    @get:Rule val rule = createComposeRule()
+
+    private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private lateinit var hf: PromptListServer
+    private lateinit var vm: HarnessViewModel
+    private var shown = ""
+
+    @Before
+    fun up() {
+        PromptListServer.wipe(app)
+        hf = PromptListServer(app)
+        vm = HarnessViewModel(app)
+        val flow = com.abrah.nightmare.canvas.CanvasState(com.abrah.nightmare.canvas.Workflow(Graph(listOf(
+            Node("prompt", "core.prompt", mapOf("prompt" to "my own words")), Node("s", "moss.sample", inputs = mapOf("prompt" to Source("prompt"))),
+        )), emptyMap()))
+        vm.editCanvas { flow }
+        PromptPacks.ensureLoaded(app)
+    }
+
+    @After
+    fun down() {
+        vm.viewModelScope.cancel()
+        hf.close()
+        PromptListServer.wipe(app)
+    }
+
+    private fun prompt() = vm.canvas.workflow.graph.byId["prompt"]?.params?.get("prompt").orEmpty()
+    private fun s(id: Int, vararg a: Any) = app.getString(id, *a)
+
+    private fun screen() {
+        rule.setContent {
+            NightmareTheme { CompositionLocalProvider(LocalPromptRolls provides vm.promptRolls) { Column {
+                PromptPacks.diceFor(vm.canvas.workflow.graph, "prompt")?.let { d -> RollToggle(d, "prompt", prompt()) { shown = it } }
+                vm.missingModel?.let { MissingModelDialog(it, vm) }
+            } } }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun tap() { rule.onNodeWithContentDescription(s(R.string.roll_action)).performClick(); rule.waitForIdle() }
+    private fun until(what: () -> Boolean) = rule.waitUntil(10_000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); what() }
+    private fun listed() = (vm.missingModel as? HarnessViewModel.MissingModel.PromptList)?.listed
+
+    @Test
+    fun theFirstTapAsksAndTheRollComesWithTheList() {
+        hf.host("moss", 2, "a", "b", "c")
+        screen()
+        tap()
+        until { listed() != null }
+        assertEquals("nothing before he says yes", "my own words", prompt())
+        rule.onNodeWithText(s(R.string.prompt_list_of, "MOSS-Image")).assertExists()
+        rule.onNodeWithText(s(R.string.prompt_list_needs_body, 3, addonSize(hf.files["moss-2.json"]!!.size.toLong()))).assertExists()
+        rule.onNodeWithText(s(R.string.download)).performClick()
+        until { vm.missingModel == null }
+        val rolled = prompt()
+        assertTrue(rolled, rolled in listOf("text a", "text b", "text c"))
+        assertEquals("the box shows it", rolled, shown)
+        assertEquals("my own words", PromptPacks.undoOf("prompt", rolled))
+        // ⭐ From now on without asking.
+        tap()
+        assertNull(vm.missingModel)
+        assertTrue(shown, shown in listOf("text a", "text b", "text c") && shown != rolled)
+    }
+
+    @Test
+    fun notNowForgetsTheRoll() {
+        hf.host("moss", 2, "a", "b")
+        screen()
+        tap()
+        until { listed() != null }
+        rule.onNodeWithText(s(R.string.model_not_now)).performClick()
+        rule.waitForIdle()
+        vm.installPromptList("moss")
+        until { PromptPacks.packs?.get("moss") != null && vm.promptLists.downloading == null }
+        assertEquals("my own words", prompt())
+    }
+
+    /** ⭐ Hide: the download goes on and so does the roll, over what he typed meanwhile. */
+    @Test
+    fun hiddenItStillRolls() {
+        hf.host("moss", 2, "a", "b")
+        hf.gate = java.util.concurrent.CountDownLatch(1)
+        screen()
+        tap()
+        until { listed() != null }
+        rule.onNodeWithText(s(R.string.download)).performClick()
+        until { vm.missingProgress != null }
+        rule.onNodeWithText(s(R.string.model_hide)).performClick()
+        rule.waitForIdle()
+        vm.editCanvas { it.setParam("prompt", "prompt", "typed since") }
+        hf.gate.countDown()
+        until { prompt() != "typed since" }
+        assertEquals("typed since", PromptPacks.undoOf("prompt", prompt()))
+    }
+
+    @Test
+    fun withoutANetworkThePopupGoesAndTheBoxStays() {
+        screen()
+        tap()
+        until { vm.missingModel == null }
+        assertEquals("my own words", prompt())
+        rule.onAllNodesWithText(s(R.string.download)).assertCountEquals(0)
+        assertTrue(org.robolectric.shadows.ShadowToast.shownToastCount() > 0)
+    }
+
+    /** ⭐ A model that is downloading does not hold up a list of some hundred kB. */
+    @Test
+    fun aModelsDownloadDoesNotStandInItsWay() {
+        hf.host("moss", 2, "a", "b")
+        screen()
+        vm.installing = "some-model"
+        try {
+            tap()
+            until { listed() != null }
+            rule.onNodeWithText(s(R.string.download)).performClick()
+            until { vm.missingModel == null }
+            assertTrue(prompt().startsWith("text "))
+            assertEquals("some-model", vm.installing)
+        } finally {
+            vm.installing = null
+        }
+    }
+
+    /** ⭐ The last prompt of a round, and the card, look for a newer list; nothing comes by itself. */
+    @Test
+    fun aRoundRolledThroughLooksForANewerList() {
+        hf.host("moss", 2, "a", "b")
+        vm.installPromptList("moss")
+        until { PromptPacks.packs?.get("moss") != null && vm.promptLists.downloading == null }
+        hf.host("moss", 3, "a", "b", "c")
+        screen()
+        val asked = hf.asked.size
+        tap()
+        assertEquals("not at every roll", asked, hf.asked.size)
+        tap()
+        until { vm.promptLists.rows.first { it.family == "moss" }.update }
+        assertNull("no popup", vm.missingModel)
+        assertEquals(2, PromptPacks.packs?.get("moss")?.version)
+        vm.installPromptList("moss")
+        until { PromptPacks.packs?.get("moss")?.version == 3 && vm.promptLists.downloading == null }
+        assertFalse(vm.promptLists.rows.first { it.family == "moss" }.update)
+        vm.promptLists.delete("moss")
+        assertFalse(vm.promptLists.rows.first { it.family == "moss" }.installed)
+        assertEquals("the size of what a download brings", 3, vm.promptLists.rows.first { it.family == "moss" }.count)
+    }
+}

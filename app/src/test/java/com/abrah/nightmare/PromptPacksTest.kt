@@ -6,7 +6,6 @@ import com.abrah.nightmare.canvas.carryingFlow
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -14,50 +13,28 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.io.File
 
-/** ⭐ The dice's prompts ([PromptPacks]): the shipped files, what a file may not be, who gets a dice, and the order they come in. */
+/** ⭐ The dice's prompts ([PromptPacks]): what a file may not be, who gets a dice, and the order they come in. */
 @RunWith(RobolectricTestRunner::class)
 class PromptPacksTest {
     private val ctx get() = ApplicationProvider.getApplicationContext<Context>()
-    private val opener = PromptPacks.open
 
     @Before
     @After
     fun clean() {
-        PromptPacks.open = opener
-        PromptPacks.forget()
-        ctx.getSharedPreferences("prompt_packs", 0).edit().clear().commit()
+        PromptListServer.wipe(ctx)
     }
 
     // ---- the files ----
 
-    /** ⚠ A family's file that is refused would only take its dice away, in silence. */
+    /** ⭐ A list holds plain text. In the box Anima's brackets read as the app's own autocomplete writes them, and as one tag to the model. */
     @Test
-    fun everyShippedFileIsRead() {
-        val notice = File("../NOTICE").readText()
-        for (name in PromptPacks.NAMES) {
-            val text = PromptPacks.open(ctx, name)
-            val pack = PromptPacks.read(text, name)
-            assertTrue("$name: ${pack.prompts.size}", pack.prompts.size >= 100)
-            assertEquals("$name: a prompt twice", pack.prompts.size, pack.prompts.map { it.text.lowercase() }.toSet().size)
-            assertEquals("$name: a long dash", emptyList<String>(), pack.prompts.filter { '\u2014' in it.text || '\n' in it.text }.map { it.id })
-            // ⚠ A bare bracket is a weight ([PromptSyntax]): "star (sky)" would be a star and a heavier sky.
-            assertEquals("$name: a bare bracket", emptyList<String>(), pack.prompts.filter { Regex("""(?<!\\)[()\[\]]""").containsMatchIn(it.text) }.map { it.id })
-            assertTrue("$name.json is not in NOTICE", "$name.json" in notice)
-            // ⚠ Nothing of them was drawn on our models.
-            assertFalse(name, JSONObject(text).getBoolean("tested"))
-        }
-    }
-
-    /** ⭐ In the box they read as the app's own autocomplete writes them, and as one tag to the model. */
-    @Test
-    fun aTagWithBracketsLooksLikeTheAppsOwn() {
-        val texts = PromptPacks.read(PromptPacks.open(ctx, "anima"), "anima").prompts.map { it.text }
-        val star = TagDictionary.promptText("star_(sky)")
-        val with = texts.filter { star in it }
-        assertTrue("none has $star", with.isNotEmpty())
-        for (t in with) assertTrue(t, PromptSyntax.segments(t).any { "star (sky)" in it })
+    fun bracketsAreEscapedForAnimaAlone() {
+        val star = PromptPacks.written("anima", "outdoors, star (sky)")
+        assertEquals("outdoors, " + TagDictionary.promptText("star_(sky)"), star)
+        assertTrue(star, PromptSyntax.segments(star).any { "star (sky)" in it })
+        assertEquals("an underscore stays", ">_<", PromptPacks.written("anima", ">_<"))
+        assertEquals("a cup (blue)", PromptPacks.written("moss", "a cup (blue)"))
     }
 
     private fun file(change: JSONObject.() -> Unit = {}): String = JSONObject(
@@ -85,12 +62,17 @@ class PromptPacksTest {
         for ((what, text) in wrong) assertTrue(what, runCatching { PromptPacks.read(text, "moss") }.isFailure)
     }
 
+    /** ⚠ No list, or a damaged one: the dice stands there and asks for it. Before the files are read there is none. */
     @Test
-    fun aDamagedFileTakesOnlyItsOwnDiceAway() {
-        PromptPacks.open = { c, name -> if (name == "moss") "{" else opener(c, name) }
+    fun theDiceIsThereWithAndWithoutAList() {
+        assertNull(PromptPacks.diceFor(graph(sampler("moss.sample")), "p"))
+        PromptLists.file(ctx, "moss").writeText("{")
+        PromptLists.file(ctx, "anima").writeText(PromptListServer.pack("anima", 2, "a", "b"))
         PromptPacks.ensureLoaded(ctx)
-        assertNull(PromptPacks.packFor(graph(sampler("moss.sample")), "p"))
-        assertEquals("anima", PromptPacks.packFor(graph(sampler("animadit.sample")), "p")?.family)
+        assertEquals(PromptPacks.Dice("moss", null), PromptPacks.diceFor(graph(sampler("moss.sample")), "p"))
+        val anima = PromptPacks.diceFor(graph(sampler("animadit.sample")), "p")
+        assertEquals("anima" to 2, anima?.family to anima?.pack?.prompts?.size)
+        assertNull("no dice at all", PromptPacks.diceFor(graph(sampler("sdxl.sample")), "p"))
     }
 
     // ---- who gets a dice ----

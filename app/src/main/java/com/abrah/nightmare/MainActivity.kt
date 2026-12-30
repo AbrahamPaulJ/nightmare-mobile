@@ -672,6 +672,7 @@ fun HarnessScreen(
         androidx.compose.runtime.CompositionLocalProvider(
             com.abrah.nightmare.ui.LocalCovered provides vm.canvasCovered,
             com.abrah.nightmare.canvas.LocalSwapPrompt provides if (swaps) vm::swapPrompt else null,
+            com.abrah.nightmare.canvas.LocalPromptRolls provides vm.promptRolls,
         ) { CanvasScreen(
             state = vm.canvas,
             types = vm.nodeTypes,
@@ -1095,6 +1096,9 @@ fun HarnessScreen(
                         controlnets = vm.cnRows,
                         onInstallControlNet = { askToNotify(); vm.installControlNet(it) },
                         onDeleteControlNet = vm::deleteControlNet,
+                        promptLists = com.abrah.nightmare.ui.PromptListsSlot(
+                            vm.promptLists.rows, vm::installPromptList, vm.promptLists::cancel, vm.promptLists::delete, { vm.promptLists.look() },
+                        ),
                         video = vm.videoRow?.shown(com.abrah.nightmare.npu.VideoGate.hidden),
                         wans = vm.wanRows,
                         onUseWan = vm::askUseWan,
@@ -1434,6 +1438,8 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
     val inGb = m is HarnessViewModel.MissingModel.Checkpoint
     // ⭐ A model on the phone can stand in for the flow's: asked as that, with no download in it.
     val here = (m as? HarnessViewModel.MissingModel.Checkpoint)?.takeIf { it.here }
+    // ⭐ The dice's list: its size is the index's, which may still be on its way.
+    val list = m as? HarnessViewModel.MissingModel.PromptList
     val size = if (inGb) com.abrah.nightmare.ui.gb2(bytes) else com.abrah.nightmare.ui.addonSize(bytes)
     val done = vm.missingInstalled
     // ⭐ Files deleted from a built-in: say which, and call it a repair.
@@ -1450,6 +1456,7 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
         title = {
             Text(
                 when {
+                    list != null -> stringResource(R.string.prompt_list_of, displayLabel)
                     done -> stringResource(R.string.model_ready, displayLabel)
                     knob != null -> stringResource(R.string.knob_needs_title, knob)
                     // ⚠ Not "this flow": a translate tap is not a Run.
@@ -1464,8 +1471,9 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 (m as? HarnessViewModel.MissingModel.Describe)?.failed?.takeIf { !done }?.let { Text(it) }
-                Text(
+                if (list == null || list.listed != null) Text(
                     when {
+                        list?.listed != null -> stringResource(R.string.prompt_list_needs_body, list.listed.count, size)
                         done && (knob != null || m is HarnessViewModel.MissingModel.Translate || m is HarnessViewModel.MissingModel.Describe) -> stringResource(R.string.model_downloaded)
                         done -> stringResource(R.string.model_downloaded_run)
                         here != null -> stringResource(R.string.model_use_here_body, here.wantedLabel, displayLabel)
@@ -1505,14 +1513,16 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                         if (sized) stringResource(R.string.model_download_progress, done1, total1, phase) else phase,
                         style = MaterialTheme.typography.bodySmall,
                     )
-                } else if (!done && here == null) {
+                } else if (!done && here == null && list == null) {
                     Text(stringResource(R.string.model_use_wifi), style = MaterialTheme.typography.bodySmall)
                 }
-                vm.modelError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                vm.modelError?.takeIf { list == null }?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             when {
+                // ⚠ Only the index is being read: nothing to hide, and nothing to accept yet.
+                list != null && list.listed == null -> com.abrah.nightmare.ui.StudioOutlinedButton(onClick = { vm.dismissMissingModel() }) { Text(stringResource(R.string.cancel)) }
                 // ⚠ A translation or describe model has nothing to Run — the
                 // prompt it was fetched for is written the moment it lands.
                 done && (knob != null || m is HarnessViewModel.MissingModel.Translate || m is HarnessViewModel.MissingModel.Describe) ->
@@ -1544,8 +1554,9 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
             }
         },
         dismissButton = {
-            if (progress != null) {
-                com.abrah.nightmare.ui.StudioOutlinedButton(onClick = { vm.cancelModelInstall(); vm.dismissMissingModel() }) {
+            if (list != null && list.listed == null) Unit
+            else if (progress != null) {
+                com.abrah.nightmare.ui.StudioOutlinedButton(onClick = { vm.cancelMissingDownload(); vm.dismissMissingModel() }) {
                     Text(stringResource(R.string.model_cancel_download))
                 }
             } else if (!done && instead.isEmpty()) {

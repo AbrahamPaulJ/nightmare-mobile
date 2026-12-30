@@ -218,6 +218,11 @@
     <string name="enhance_action">Улучшить промпт</string>
     <string name="enhance_undo">Отменить улучшение</string>
     <string name="roll_action">Случайный промпт</string>
+    <string name="prompt_lists_title">Случайные промпты</string>
+    <string name="prompt_list_size">Промптов: %1$d, %2$s</string>
+    <string name="prompt_list_of">Случайные промпты для %1$s</string>
+    <string name="prompt_list_needs_body">Список промптов, написанных для этой модели (%1$d). Скачать его (%2$s)? Один из них появится в поле, как только загрузка закончится.</string>
+    <string name="prompt_list_delete_body">Освободится %1$s. Кубик у поля промпта снова предложит скачать список.</string>
     <string name="enhance_model">Модель</string>
     <string name="prompt_model_option">%1$s, из %2$s</string>
     <string name="enhance_write">Написать</string>
@@ -2164,7 +2169,7 @@
     <string name="mb_tools_reference">Референс</string>
     <string name="mb_tools_pose">Поза и глубина</string>
     <string name="mb_tools_mask">Маски и вырезание</string>
-    <string name="mb_tools_prompt">Промпт по картинке</string>
+    <string name="mb_tools_prompt">Промпт</string>
     <string name="mb_section_tools">Установленные инструменты (%1$d) · %2$s</string>
     <string name="mb_sort_in_use">Сначала используемая</string>
     <string name="mb_sort_largest">Сначала большие</string>
