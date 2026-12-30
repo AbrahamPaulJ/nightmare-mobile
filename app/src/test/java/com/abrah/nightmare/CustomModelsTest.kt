@@ -748,6 +748,86 @@ class CustomModelsTest {
         assertEquals("Bare", CustomModels.scan(ctx).single { it.id == "bare" }.label)
     }
 
+    /** A model imported as [name], its archive bringing [config] when it has one. */
+    private fun importAs(name: String, config: String? = null, files: List<String> = ModelCatalog.SD15_REQUIRED) {
+        val f = File.createTempFile("model", ".zip")
+        ZipOutputStream(f.outputStream()).use { z ->
+            for (n in files + listOfNotNull(config?.let { "config.json" })) {
+                z.putNextEntry(ZipEntry(n)); z.write((if (n == "config.json") config!! else "x").toByteArray()); z.closeEntry()
+            }
+        }
+        CustomModels.import(ctx, name, { f.inputStream() })
+    }
+    private fun held(name: String) = CustomModels.scan(ctx).single { it.id == name }
+    private fun said(name: String) = held(name).let { listOf(it.label, it.steps, it.cfg, it.scheduler, it.prompt, it.negative) }
+
+    /** ⭐ Imported again under its name, a model keeps the name and the defaults its owner gave it: the new folder had neither. */
+    @Test
+    fun importedAgainItKeepsItsNameAndItsDefaults() {
+        importAs("mine")
+        val dir = File(root(), "mine")
+        CustomModels.Config.writeLabel(dir, "Night portraits")
+        CustomModels.Config.writeDefaults(dir, 9, 1.5, "euler_a", "a lamp", "blurry")
+        val kept = listOf("Night portraits", 9, 1.5, "euler_a", "a lamp", "blurry")
+        assertEquals(kept, said("mine"))
+        repeat(2) { importAs("mine"); assertEquals("import ${it + 2}", kept, said("mine")) }
+        // A new archive with a name and defaults of its own does not undo what was set here, and fills what was not.
+        importAs("mine", """{"label":"Theirs","default_steps":30,"default_cfg":7,"default_scheduler":"dpm","default_prompt":"theirs"}""")
+        assertEquals(kept, said("mine"))
+        // An import that fails brings the old one back as it was.
+        assertThrows(java.io.IOException::class.java) { importAs("mine", files = listOf("readme.txt")) }
+        assertEquals(kept, said("mine"))
+        // The app killed after the last file: the next scan finishes the import.
+        val aside = File(root(), ".replaced-mine")
+        assertTrue(dir.renameTo(aside))
+        onDisk("mine", ModelCatalog.SD15_REQUIRED)
+        assertEquals("finished by the scan", kept, said("mine"))
+        assertFalse(aside.exists())
+    }
+
+    /** ⭐ What an archive said itself gives way to what the new one says; a prompt the person emptied stays empty. */
+    @Test
+    fun onlyWhatThePersonSetWinsOverANewArchive() {
+        importAs("mine", """{"label":"First","default_steps":30,"default_prompt":"theirs"}""")
+        CustomModels.Config.writeDefaults(File(root(), "mine"), null, 3.0, null, "", null)
+        importAs("mine", """{"label":"Second","default_cfg":7,"default_prompt":"theirs again"}""")
+        val m = held("mine")
+        assertEquals(listOf("Second", 30, 3.0, ""), listOf(m.label, m.steps, m.cfg, m.prompt))
+    }
+
+    /** ⚠ Another kind of model under the name takes neither: the steps were the old one's. */
+    @Test
+    fun anotherKindOfModelUnderTheNameStartsFresh() {
+        importAs("mine")
+        val dir = File(root(), "mine")
+        CustomModels.Config.writeLabel(dir, "Night portraits")
+        CustomModels.Config.writeDefaults(dir, 9, 1.5, "euler_a", null, null)
+        importAs("mine", files = ModelCatalog.SDXL_REQUIRED)
+        val m = held("mine")
+        assertEquals(Family.SDXL, m.family)
+        assertEquals("mine", m.label)
+        assertTrue("steps ${m.steps}", m.steps != 9)
+    }
+
+    /** ⚠ An old folder that cannot be dropped stays for the next scan: its name must not undo a later one. */
+    @Test
+    fun anOldFolderThatStaysDoesNotUndoALaterRename() {
+        importAs("mine")
+        val dir = File(root(), "mine")
+        File(dir, "vae.safetensors").writeText("read by another")
+        CustomModels.Config.writeLabel(dir, "First name")
+        val swap = CustomModels.beginReplace(ctx, "mine")
+        onDisk("mine", ModelCatalog.SD15_REQUIRED)
+        val reader = File(root(), "reader").apply { mkdirs() }
+        SharedFiles.writeRef(reader, "vae.safetensors", File(swap.aside!!, "vae.safetensors"))
+        File(reader, "vae.safetensors/inside").apply { parentFile!!.mkdirs() }.writeText("x")
+        swap.done()
+        assertEquals("First name", held("mine").label)
+        CustomModels.Config.writeLabel(dir, "Second name")
+        repeat(2) { assertEquals("Second name", held("mine").label) }
+        assertTrue("the old one is still there", swap.aside!!.isDirectory)
+    }
+
     /**
      * ⭐⭐ The field that makes `config.json` load-bearing: a distilled
      * checkpoint declares the sampler it was tuned for, and a new sampler node

@@ -873,7 +873,7 @@ object CustomModels {
         fun said(t: Throwable, missing: Long? = null): Throwable = storageSaid(context, dir.name, t, missing, replaces = aside != null)
         fun failed() { dir.deleteRecursively(); if (aside?.isDirectory == true) aside.renameTo(dir); replacing.remove(dir.name) }
         // ⚠ The mark first: deleting gigabytes takes seconds, and killed in them the whole model stayed "unfinished" for good.
-        fun done() { File(dir, IMPORTING).delete(); aside?.let { keepMossSpeed(it, dir); dropAside(dir.parentFile!!, it) }; replacing.remove(dir.name) }
+        fun done() { File(dir, IMPORTING).delete(); aside?.let { keepOwn(it, dir); dropAside(dir.parentFile!!, it) }; replacing.remove(dir.name) }
     }
 
     /**
@@ -893,6 +893,14 @@ object CustomModels {
     private fun keepMossSpeed(old: File, new: File) {
         val mark = File(old, MOSS_NO_SPEED_MARK)
         if (mark.isFile && File(new, MOSS_MARK).isFile) runCatching { setMossSpeed(new, false); mark.delete() }
+    }
+
+    /** ⭐ What the person set on a model stays when it is imported again under its name: MOSS's Speed-up, its name and its saved defaults. */
+    private fun keepOwn(old: File, new: File) {
+        keepMossSpeed(old, new)
+        // ⚠ Another kind of model under the same name takes neither: the steps and the name belonged to the old one.
+        val was = specFor(old)?.family ?: return
+        if (specFor(new)?.family == was) runCatching { Config.carry(old, new) }.onFailure { Log.w(TAG, "'${new.name}' lost its name and defaults: ${it.message}") }
     }
 
     /** ⚠ Rounded UP to a tenth: a number a person frees and still falls short of is worse than none. */
@@ -1049,7 +1057,7 @@ object CustomModels {
         for (aside in root.listFiles().orEmpty().filter { it.isDirectory && it.name.startsWith(ASIDE) }) {
             val dir = File(root, aside.name.removePrefix(ASIDE))
             if (dir.name in replacing) continue
-            if (specFor(dir)?.missing(context)?.isEmpty() == true) { keepMossSpeed(aside, dir); dropAside(root, aside) }
+            if (specFor(dir)?.missing(context)?.isEmpty() == true) { keepOwn(aside, dir); dropAside(root, aside) }
             else { dir.deleteRecursively(); aside.renameTo(dir) }
         }
         for (dir in root.listFiles().orEmpty().filter { File(it, IMPORTING).isFile && it.name !in replacing && !it.name.startsWith(ASIDE) }) {
@@ -2521,13 +2529,16 @@ object CustomModels {
     ) {
         companion object {
             private const val FILE = "config.json"
+            /** ⭐ The keys the person set in the app, by name: a new archive's own `config.json` does not undo those ([carry]). */
+            private const val OWN = "set_in_app"
+            private val KEYS = listOf("label", "default_steps", "default_cfg", "default_scheduler", "default_prompt", "default_negative_prompt")
 
             /**
              * ⭐ Renames an imported model: its `label` in `config.json`, every other key kept (GitHub #29,
              * the user's pick 2026-10-15: the shown name only). ⚠ The folder, and so the model's id and every
              * flow that names it, stay as they were.
              */
-            fun writeLabel(dir: File, label: String) = write(dir) { put("label", label.trim()) }
+            fun writeLabel(dir: File, label: String) = write(dir) { put("label", label.trim()); own("label") }
 
             /**
              * ⭐ "Save as this model's defaults" (the user, 2026-12-30): [steps], [cfg] and [scheduler], and the prompts unless null.
@@ -2535,11 +2546,31 @@ object CustomModels {
              * ⚠ An empty prompt takes its key out, so the family's stands: this file cannot say "none".
              */
             fun writeDefaults(dir: File, steps: Int?, cfg: Double?, scheduler: String?, prompt: String?, negative: String?) = write(dir) {
-                steps?.let { put("default_steps", it) }
-                cfg?.let { put("default_cfg", it) }
-                scheduler?.let { put("default_scheduler", it) }
-                prompt?.let { put("default_prompt", it.ifBlank { null }) }
-                negative?.let { put("default_negative_prompt", it.ifBlank { null }) }
+                fun set(key: String, v: Any?) { put(key, v); own(key) }
+                steps?.let { set("default_steps", it) }
+                cfg?.let { set("default_cfg", it) }
+                scheduler?.let { set("default_scheduler", it) }
+                prompt?.let { set("default_prompt", it.ifBlank { null }) }
+                negative?.let { set("default_negative_prompt", it.ifBlank { null }) }
+            }
+
+            private fun JSONObject.owned(): Set<String> = optJSONArray(OWN)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty().toSet()
+            private fun JSONObject.own(vararg keys: String) { put(OWN, org.json.JSONArray(owned() + keys)) }
+
+            /**
+             * ⭐ The name and the defaults of [old] go to [new], the same model imported again. What the person set wins over the new
+             * archive's own, a prompt they emptied too; a key without that note (an archive's, or from before there was a note) only fills a gap.
+             * ⚠ Once, as [keepMossSpeed]: an old folder that stays is asked at every scan, and undid a later rename.
+             */
+            internal fun carry(old: File, new: File) {
+                val file = File(old, FILE)
+                if (!file.isFile) return
+                val was = runCatching { JSONObject(file.readText()) }.getOrNull() ?: return
+                val mine = was.owned()
+                write(new) {
+                    for (k in KEYS) if (k in mine) { put(k, was.opt(k)); own(k) } else if (!has(k) && was.has(k)) put(k, was.get(k))
+                }
+                file.delete()
             }
 
             private fun write(dir: File, change: JSONObject.() -> Unit) {
