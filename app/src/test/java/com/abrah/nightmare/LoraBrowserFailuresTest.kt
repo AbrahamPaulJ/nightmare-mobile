@@ -119,6 +119,25 @@ class LoraBrowserFailuresTest {
         }
     }
 
+    /** ⚠ Two Hugging Face repos, one file name: the version's id is the same, and the second Download did nothing and said nothing. */
+    @Test
+    fun aSecondRepoWithTheSameFileNameIsToldToWaitToo() {
+        val vm = HarnessViewModel(app)
+        fun of(repo: String) = LoraSources.Version("lora.safetensors", "main", "SDXL 1.0", emptyList(),
+            LoraSources.LoraFile("lora.safetensors", 10, null, "http://127.0.0.1:1/$repo/resolve/main/lora.safetensors"))
+        try {
+            org.robolectric.shadows.ShadowToast.reset()
+            vm.downloadLora("Cat", of("alice/cat"))
+            vm.downloadLora("Cat", of("alice/cat"))
+            assertEquals("the same one again says nothing", null, org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+            vm.downloadLora("Dog", of("bob/dog"))
+            assertEquals(app.getString(R.string.download_wait_for, "Cat"), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        } finally {
+            vm.viewModelScope.cancel()
+            vm.installing = null
+        }
+    }
+
     /** ⚠ Get checkpoints spoke of LoRAs, and of another site it does not have. */
     @Test
     fun theCheckpointPageSpeaksOfCheckpoints() {

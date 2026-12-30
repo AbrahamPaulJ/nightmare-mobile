@@ -6965,7 +6965,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ Something else is downloading: says what, and nothing starts. ⚠ No queue for the browser's downloads (the owner's rule). */
     private fun waitsForDownload(version: LoraSources.Version): Boolean {
         val other = installing ?: return false
-        if (other != LORA_INSTALL_PREFIX + version.id) toast(text(R.string.download_wait_for, downloadLabel(other)))
+        // ⚠ By the file's own key: a Hugging Face version id is the same in every repo, and the tap said nothing.
+        if (loraFetch?.first != version.fetchKey) toast(text(R.string.download_wait_for, downloadLabel(other)))
         return true
     }
 

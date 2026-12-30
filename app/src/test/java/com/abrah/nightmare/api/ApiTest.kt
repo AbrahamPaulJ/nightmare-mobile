@@ -258,6 +258,20 @@ class ApiTest {
         assertEquals("1:1", A1111.nearestAspect(512, 512))
     }
 
+    /** ⚠ A /run with a model and no negative ran the text of the model selected in the app. A saved flow keeps its own. */
+    @Test
+    fun aRunWithAModelAndNoNegativeTakesThatModelsOwn() {
+        val sdxl = com.abrah.nightmare.ModelCatalog.byId("sdxl_dreamshaper")!!
+        val graph = Graph(listOf(Node("prompt", "core.prompt", params = mapOf("prompt" to "a cat", "negative" to "of the selected model"))))
+        fun negative(json: String, spec: com.abrah.nightmare.ModelSpec? = sdxl) =
+            applyOverrides(graph, NODE_TYPES, RunRequest.parse(json), spec) { _, _ -> "" }.byId.getValue("prompt").params["negative"]
+        assertEquals(sdxl.starterNegative, negative("""{"flow":"txt2img","model":"sdxl_dreamshaper"}"""))
+        assertEquals("", negative("""{"flow":"txt2img","model":"sdxl_dreamshaper","negative":""}"""))
+        assertEquals("blurry", negative("""{"flow":"txt2img","model":"sdxl_dreamshaper","params":{"prompt":{"negative":"blurry"}}}"""))
+        for (kept in listOf("current", "saved:mine")) assertEquals(kept, "of the selected model", negative("""{"flow":"$kept","model":"sdxl_dreamshaper"}"""))
+        assertEquals("no model sent", "of the selected model", negative("""{"flow":"txt2img"}""", null))
+    }
+
     /** ⚠ An empty negative prompt ran as the one of the model selected in the app ("worst quality, ... anime, ..."). */
     @Test
     fun anEmptyNegativePromptFromA1111StaysEmpty() {

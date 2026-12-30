@@ -172,7 +172,7 @@ object LoraSources {
         /** ⭐ A gated Hugging Face repo: its files need a token the app does not ask for. */
         class Gated : Failure("this Hugging Face repo is gated")
         /** ⭐ A pasted link's LoRA is made for [family], not for the family the browser is on, where it read "No LoRAs found". */
-        class OtherFamily(val family: String) : Failure("made for $family")
+        class OtherFamily(val family: String, what: String = "LoRA") : Failure("this $what is made for $family")
     }
 
     /**
@@ -521,7 +521,7 @@ object LoraSources {
             .map { base -> Target.entries.firstOrNull { base in it.civitai }?.label ?: base }
             .distinct()
         if (names.isEmpty()) return null
-        throw Failure.OtherFamily(names.joinToString(", "))
+        throw Failure.OtherFamily(names.joinToString(", "), if (kind == Kind.LORA) "LoRA" else "checkpoint")
     }
 
     /** CivitAI's three words for a file a model takes as a LoRA. */

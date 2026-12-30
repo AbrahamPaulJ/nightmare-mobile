@@ -157,6 +157,8 @@ class LoraSourcesTest {
         assertEquals("a checkpoint in its own browser", "SDXL", madeFor {
             LoraSources.parseCivitaiLink(made("Checkpoint", "Pony"), anima, mature = false, kind = LoraSources.Kind.CHECKPOINT)
         })
+        // The Chat's model gets the message itself.
+        assertEquals("this LoRA is made for SDXL", runCatching { LoraSources.parseCivitaiLink(made("LORA", "Pony"), anima, mature = false) }.exceptionOrNull()?.message)
         assertNull("the checkpoint browser", LoraSources.parseCivitaiLink(made("LORA", "Pony"), anima, mature = false, kind = LoraSources.Kind.CHECKPOINT))
     }
 
@@ -288,6 +290,12 @@ class LoraSourcesTest {
         // One downloaded before keeps the name its flows know.
         java.io.File(dir, name).writeBytes(ByteArray(10))
         assertEquals(name, LoraInstall.targetName(dir, of("carol/fox"), v, 10, mapOf(name to of("carol/fox").url)))
+        // ⚠ …the second of that name too, with a number after it: the Chat fetched it again under a new one.
+        val numbered = "pytorch_lora_weights_1a2b3c.safetensors"
+        val known = mapOf(name to of("carol/fox").url, numbered to of("dave/owl").url)
+        assertEquals("a control: only the record, no file", "owl.safetensors", LoraInstall.targetName(dir, of("dave/owl"), v, 10, known))
+        java.io.File(dir, numbered).writeBytes(ByteArray(10))
+        assertEquals(numbered, LoraInstall.targetName(dir, of("dave/owl"), v, 10, known))
     }
 
     @Test

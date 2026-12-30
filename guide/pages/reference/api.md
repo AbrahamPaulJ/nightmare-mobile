@@ -84,7 +84,7 @@ What you can set:
 - **`flow`**: a recipe id, `saved:<name>` or `current`; or **`graph`**, a whole flow as the `.json` the app
   shares (Flows → Saved → share).
 - **`model`**: every generate node switches to it, with its steps, CFG and scheduler.
-- **`prompt`**, **`negative`**: every prompt node.
+- **`prompt`**, **`negative`**: every prompt node. Without `negative`, one of the app's own flows with a `model` uses that model's own.
 - **`seed`**, **`subseed`**, **`subseed_strength`**, **`steps`**, **`cfg`**, **`denoise`**, **`scheduler`**, **`width`**, **`height`**, **`aspect`**, **`loras`**: every image or inpaint node that has the setting, or the video node in a flow that has no such node (Neodragon has one fixed size, so no `width` or `height`). On the DiT models `aspect` sets the width and height; on SD 1.5 and the other video models send those two yourself. For a music node use `params`, as in `{"music": {"seed": "42"}}` (`GET /flows/<id>` gives the node's name).
 - **`params`**: any setting of any node: `{"generate": {"controlnet": "canny"}}`. `"keep_body": "true"` with a ready pose on Anima keeps the person's own build. `"controlnet": "openpose"` on Anima's inpaint node draws another character in the pose of the person under the mask: send `"denoise": "1.0"` and `"control_strength": "1.0"` with it, which the app sets by itself when Pose is picked. Changing `brightness`, `contrast`, `saturation` or `warmth` (-1 to 1) on an Output node switches its `adjust_colours` on, unless you send that too. A frame is `x`, `y`, `w`, `h`
   as fractions of the picture, and may hang off it: `{"inpaint": {"x": "-0.2", "y": "-0.2", "w": "1.4", "h": "1.4"}}`
