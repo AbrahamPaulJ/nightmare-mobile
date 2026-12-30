@@ -927,10 +927,9 @@ internal fun CheckpointPicker(
     var open by remember { mutableStateOf(false) }
 
     ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
-        StudioTextField(
+        com.abrah.nightmare.ui.DropdownField(
             value = here?.label ?: currentId,
-            onValueChange = {},
-            readOnly = true,
+            open = open,
             label = {
                 Text(
                     here?.family?.let { stringResource(R.string.inspector_checkpoint_family, it.label) }
@@ -941,7 +940,6 @@ internal fun CheckpointPicker(
             modifier = Modifier
                 .fillMaxWidth()
                 .menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-            compact = true,
         )
         ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for ((family, models) in families) {
@@ -1047,7 +1045,7 @@ private fun ChoiceInfoButton(label: String, onInfo: () -> Unit) {
 /**
  * One value out of a list too long for chips.
  *
- * ⚠ Read-only text field as the anchor rather than a bare button: it matches
+ * ⚠ The look of a text field ([com.abrah.nightmare.ui.DropdownField]) rather than a bare button: it matches
  * every other row in this sheet, and the label stays visible while a value is
  * chosen — a plain button showing only the current value gives no clue what it
  * sets.
@@ -1066,10 +1064,9 @@ internal fun ChoiceDropdown(
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
     ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }, modifier = Modifier.weight(1f)) {
-        StudioTextField(
+        com.abrah.nightmare.ui.DropdownField(
             value = current,
-            onValueChange = {},
-            readOnly = true,
+            open = open,
             label = { Text(label) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
             supportingText = note?.let {
@@ -1084,7 +1081,6 @@ internal fun ChoiceDropdown(
             modifier = Modifier
                 .fillMaxWidth()
                 .menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-            compact = true,
         )
         ExposedDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (o in options) {
