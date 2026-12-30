@@ -49,15 +49,15 @@ class BatchClipTest {
         vm.landBatchRun(run("a").first)
         val was = Prefs.shareText
         try {
-            Prefs.shareText = false
+            Prefs.setLowRam(app, Prefs.KEY_SHARE_TEXT, false)
             org.junit.Assert.assertNull("the switch is off", vm.nodeShareText("poster_a"))
-            Prefs.shareText = true
+            Prefs.setLowRam(app, Prefs.KEY_SHARE_TEXT, true)
             val shows = vm.canvas.previews.filterValues { it.first == "poster_a" }.keys + vm.canvas.rendered.filterValues { it == "poster_a" }.keys
             val text = vm.nodeShareText("poster_a").orEmpty()
             org.junit.Assert.assertTrue(text, text.isNotBlank())
             org.junit.Assert.assertTrue(text, shows.any { com.abrah.nightmare.ui.infoText(vm.detailsOfNode(it, leaving = true)) == text })
         } finally {
-            Prefs.shareText = was
+            Prefs.setLowRam(app, Prefs.KEY_SHARE_TEXT, was)
         }
     }
 }
