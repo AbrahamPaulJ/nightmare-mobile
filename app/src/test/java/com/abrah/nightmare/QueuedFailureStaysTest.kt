@@ -35,6 +35,9 @@ class QueuedFailureStaysTest {
     @After
     fun stop() { DownloadNotice.clear(app); nm.cancelAll(); vm.viewModelScope.cancel() }
 
+    /** ⚠ By the line's start: "AbsoluteReality" is a part of "AbsoluteReality Inpaint". */
+    private fun String.linesOf(m: ModelSpec) = lines().count { it.startsWith("${m.label} failed") }
+
     private fun rows() = nm.activeNotifications.filter { it.id == DownloadNotice.FAILED_ID }
 
     @Test
@@ -49,7 +52,7 @@ class QueuedFailureStaysTest {
             Thread.sleep(10)
         }
         val said = vm.modelError.orEmpty()
-        assertTrue(said, a.label in said && b.label in said)
+        assertTrue(said, said.linesOf(a) == 1 && said.linesOf(b) == 1)
         assertEquals(setOf(a.label, b.label), rows().map { it.notification.extras.getString(Notification.EXTRA_TITLE) }.toSet())
         // ⭐ A tap of the person's own starts clean, and a model tried again takes its old row away.
         vm.installing = "pose-tool"
@@ -78,10 +81,9 @@ class QueuedFailureStaysTest {
         vm.installing = "pose-tool"
         vm.installModel(a)
         vm.installing = null
-        until("tried again") { vm.installing == null && vm.downloadQueue.isEmpty() && vm.modelError?.lines()?.last()?.contains(a.label) == true }
-        val lines = vm.modelError!!.lines()
-        assertEquals(vm.modelError, 1, lines.count { a.label in it })
-        assertEquals(vm.modelError, 1, lines.count { b.label in it })
+        until("tried again") { vm.installing == null && vm.downloadQueue.isEmpty() && vm.modelError?.lines()?.last()?.linesOf(a) == 1 }
+        assertEquals(vm.modelError, 1, vm.modelError!!.linesOf(a))
+        assertEquals(vm.modelError, 1, vm.modelError!!.linesOf(b))
     }
 
     /** ⭐ …and a success takes the failure's row out of the shade, also where no bar was shown in between. */
