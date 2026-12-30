@@ -258,6 +258,20 @@ class ApiTest {
         assertEquals("1:1", A1111.nearestAspect(512, 512))
     }
 
+    /** ⚠ An empty negative prompt ran as the one of the model selected in the app ("worst quality, ... anime, ..."). */
+    @Test
+    fun anEmptyNegativePromptFromA1111StaysEmpty() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val api = A1111(ApiCore(app, com.abrah.nightmare.HarnessOps(app, object : com.abrah.nightmare.HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} }), "test"))
+        val sdxl = com.abrah.nightmare.ModelCatalog.byId("sdxl_dreamshaper")!!
+        val flow = Graph(listOf(Node("prompt", "core.prompt", params = mapOf("prompt" to "a cat", "negative" to "worst quality, anime"))))
+        fun negative(body: String) = applyOverrides(flow, com.abrah.nightmare.NODE_TYPES, api.requestOf(sdxl, org.json.JSONObject(body), emptyMap()), null) { _, _ -> "" }
+            .byId.getValue("prompt").params["negative"]
+        assertEquals("", negative("""{"prompt":"a dog"}"""))
+        assertEquals("", negative("""{"prompt":"a dog","negative_prompt":""}"""))
+        assertEquals("blurry", negative("""{"prompt":"a dog","negative_prompt":"blurry"}"""))
+    }
+
     /** ⚠ `/samplers` lists "DPM++ SDE (2x slower)", and that name sent back was not known: the model's own sampler ran. */
     @Test
     fun everySamplerListedIsOneTxt2imgTakes() {

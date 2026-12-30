@@ -101,15 +101,8 @@ class A1111(private val core: ApiCore) {
         var runner = false
         for (i in 0 until count) {
             val seed = seed0 + i
-            val req = RunRequest(
-                flow = "txt2img",
-                model = spec.id,
-                prompt = o.optString("prompt", ""),
-                negative = o.optString("negative_prompt", "").takeIf { it.isNotEmpty() },
-                knobs = knobs + ("seed" to seed.toString()),
-            )
             val result = try {
-                core.run(core.prepare(req)) { name, data ->
+                core.run(core.prepare(requestOf(spec, o, knobs + ("seed" to seed.toString())))) { name, data ->
                     if (name == "progress") {
                         val total = data.optInt("total", 0)
                         if (total > 0) progress = (i + data.optInt("step", 0).toDouble() / total) / count
@@ -134,6 +127,14 @@ class A1111(private val core: ApiCore) {
             .put("used", used(ran, runner))
         return JSONObject().put("images", images).put("parameters", o).put("info", info.toString())
     }
+
+    /**
+     * ⚠ Pure: the `/run` request [o] is. The negative prompt always goes with it, empty or not: left out, the recipe's own ran, which
+     * is the text of the model selected in the app, and the answer said there was none.
+     */
+    internal fun requestOf(spec: ModelSpec, o: JSONObject, knobs: Map<String, String>) = RunRequest(
+        flow = "txt2img", model = spec.id, prompt = o.optString("prompt", ""), negative = o.optString("negative_prompt", ""), knobs = knobs,
+    )
 
     /**
      * ⚠ Pure apart from [spec]: A1111's knobs as this model takes them. Steps and CFG as sent; the sampler when this
