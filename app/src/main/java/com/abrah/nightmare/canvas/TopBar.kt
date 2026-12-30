@@ -150,8 +150,8 @@ private const val REST_LARGEST = 11.5f
 
 /** Below these a name breaks inside a word rather than getting smaller: a file's name without spaces, and one whose words are too long for the row. */
 private const val ALONE_LEAST = 9f
-private const val FIRST_LEAST = 7f
-private const val REST_LEAST = 6f
+private const val FIRST_LEAST = 5.5f
+private const val REST_LEAST = 4.5f
 private const val NAME_STEP = 0.25f
 
 /** The name's room in the row's 48. */
