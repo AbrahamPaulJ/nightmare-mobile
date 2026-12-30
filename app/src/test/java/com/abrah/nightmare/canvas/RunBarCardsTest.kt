@@ -335,7 +335,11 @@ class RunBarCardsTest {
             val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             rule.onNodeWithText(t, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
             assertEquals("$t was not measured", 1, out.size)
-            for (o in out) org.junit.Assert.assertFalse("$t is cut", o.hasVisualOverflow)
+            // ⚠ Not [TextLayoutResult.hasVisualOverflow]: it is true wherever a text is narrower than the room it was offered, as the seed is.
+            val o = out.single()
+            assertEquals("$t is cut at its end", t.length, o.getLineEnd(o.lineCount - 1))
+            org.junit.Assert.assertFalse("$t is cut below, or ends in …", o.didOverflowHeight || (0 until o.lineCount).any { o.isLineEllipsized(it) })
+            for (l in 0 until o.lineCount) org.junit.Assert.assertTrue("$t is cut at its side: line $l in ${o.size}", o.getLineRight(l) - o.getLineLeft(l) <= o.size.width + 1f)
         }
         for (i in 0..1) rule.onAllNodesWithText("Run")[i].getBoundsInRoot().let { org.junit.Assert.assertTrue("Run is ${it.right - it.left}", it.right - it.left >= 60.dp) }
     }
