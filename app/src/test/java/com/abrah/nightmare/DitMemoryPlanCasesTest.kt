@@ -201,6 +201,14 @@ class DitMemoryPlanCasesTest {
             importBytes = 13_000_000_000L, expect = "budget=4", why = "Fibo ignored an import's size too; reasoned, no report"),
         Case("GitHub #206 sibling, INT8 FLUX.1 import 16 GB", 79, gb16, 13_000_000_000L, "flux1_dev", 1024, 1024,
             importBytes = 12_700_000_000L, expect = "budget=4", why = "FLUX.1 ignored it too; reasoned, no report"),
+        // ── Ideogram 4.6 (experimental): Krea 2's costs until its own are read off a phone; an edit is judged as text to image is ──
+        Case("Ideogram 4.6, 12 GB", 79, gb12, 6 * gb, "ideogram_46_dev", 768, 768, expect = "budget=4 disk tile=16"),
+        Case("Ideogram 4.6, 12 GB, an edit", 79, gb12, 6 * gb, "ideogram_46_dev", 768, 768, pictures = 1, expect = "budget=4 disk tile=16"),
+        Case("Ideogram 4.6, 12 GB, two pictures", 79, gb12, 6 * gb, "ideogram_46_dev", 768, 768, pictures = 2, expect = "budget=4 disk tile=16"),
+        Case("Ideogram 4.6, 8 Gen 3, an edit", 75, gb12, 5 * gb, "ideogram_46_dev", 768, 768, pictures = 1, expect = "budget=2.75 disk tile=16 refcap"),
+        Case("Ideogram 4.6, 8 Gen 3, two pictures", 75, gb12, 5 * gb, "ideogram_46_dev", 768, 768, pictures = 2, expect = "budget=2.75 disk tile=16 refcap"),
+        Case("Ideogram 4.6, 16 GB short of memory", 79, gb16, 7_900_000_000L, "ideogram_46_dev", 768, 768, expect = "budget=5 disk tile=16"),
+        Case("Ideogram 4.6, 16 GB with room", 79, gb16, 10 * gb, "ideogram_46_dev", 768, 768, expect = "whole"),
     )
 
     private fun planOf(c: Case): DitMemoryPlan.Plan {

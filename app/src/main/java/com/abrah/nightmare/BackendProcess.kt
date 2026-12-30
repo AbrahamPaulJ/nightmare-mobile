@@ -121,6 +121,11 @@ object BackendProcess {
     internal fun qwenFusedEnv(spec: ModelSpec?, int8: Boolean): Map<String, String> =
         if (spec?.family == Family.QWEN21 && !int8) mapOf(QWEN21_FUSED_KEY to "0") else emptyMap()
 
+    /** ⭐ Pure: a `krea2` launch whose pictures are references, not a start picture ([NATIVE_EDIT_KEY]). ⚠ Not Ideogram 4, which reads none. */
+    internal fun nativeEdit(family: Family?, plainStart: Boolean): Boolean =
+        family == Family.FLUX3 || family == Family.IDEOGRAM46 || (family == Family.H3IMAGE && !plainStart)
+    internal const val NATIVE_EDIT_KEY = "NM_DIT_NATIVE_EDIT"
+
     /** ⭐ Pure: the fused blocks of a [DitRoute.INT8_PICKS] model, on in [int8] alone. */
     internal fun fusedEnv(spec: ModelSpec?, int8: Boolean): Map<String, String> = when {
         !int8 || spec?.id !in DitRoute.INT8_PICKS -> emptyMap()
@@ -1694,7 +1699,7 @@ object BackendProcess {
                         // ⭐ MiniMax H3 Image the same (GitHub #149): `dit/100` reads the pictures as H3's reference blocks.
                         // ⚠ Not for its image to image ([ContextKey.plainStart]).
                         // ⭐ Ideogram 4.6 the same (`dit/316`): its pictures are references, never a start picture at full strength.
-                        if (spec?.family == Family.FLUX3 || spec?.family == Family.IDEOGRAM46 || (spec?.family == Family.H3IMAGE && !plainStart)) put("NM_DIT_NATIVE_EDIT", "1")
+                        if (nativeEdit(spec?.family, plainStart)) put(NATIVE_EDIT_KEY, "1")
                         // ⭐ SnapRef on Anima (`dit/190`) and MOSS (`dit/280`, [ContextKey.snapRef]): the adapter, and the backend's leave to pass a reference.
                         if (nets != 0) putAll(AnimaNets.env(context, nets)) else AnimaNets.idle()
                         if (nets == 0 && control) putAll(AnimaControl.env(context))

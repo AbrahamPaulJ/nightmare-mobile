@@ -382,6 +382,13 @@ object DitEngine {
 
     val URL: String get() = if (v82) GPU_V82_URL else if (gpu) GPU_URL else NPU_URL
 
+    /**
+     * ⚠⚠ All three pinned engines (NPU, GPU, GPU v82) have `dit/316`, Ideogram 4.6. Set to true ONLY in the commit that pins all three under
+     * new names. An engine without it takes 4.6's file for Ideogram 4 and draws a wrong picture with no error, and one model set to the GPU gives
+     * EVERY model the GPU engine. `DitEngineSourcesTest` fails while the model stands in the catalogue and this is false.
+     */
+    internal const val HAS_IDEOGRAM46 = false
+
     /** ⭐ The interface (`DIT_ENGINE_ABI_VERSION`) the pinned engine speaks, read off its release's name, so it moves with the pin. */
     val INTERFACE: Int get() = interfaceOf(URL)
 
