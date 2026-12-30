@@ -709,6 +709,22 @@ class DefaultLayoutTest {
     @Test @Config(qualifiers = "w832dp-h384dp-land-xhdpi")
     fun theModeSideways() { show(defaultWorkflow()); open(); shoot("zoom-mode-sideways") }
 
+    /** ⭐ Done is whole on the narrowest phone and sideways, also in the largest letters; the advice stands under the pinch line, upright only. */
+    private fun doneIsWhole(advice: Boolean) {
+        show(defaultWorkflow()); open()
+        val done = rule.onNodeWithText(text(R.string.crop_done)).fetchSemanticsNode()
+        val screen = rule.onNodeWithTag("zoom-mode").fetchSemanticsNode().size.height
+        val d = done.layoutInfo.density.density
+        assertTrue("Done at ${done.positionInRoot.y}, ${done.size} high, of $screen", done.size.height >= 40 * d - 1 && done.positionInRoot.y + done.size.height <= screen)
+        rule.onAllNodes(androidx.compose.ui.test.hasText(text(R.string.zoom_advice))).assertCountEquals(if (advice) 1 else 0)
+    }
+
+    @Test @Config(qualifiers = "ru-w320dp-h640dp-xhdpi", fontScale = 2f)
+    fun doneIsWholeOnTheNarrowest() = doneIsWhole(advice = true)
+
+    @Test @Config(qualifiers = "ru-w640dp-h320dp-land-xhdpi", fontScale = 2f)
+    fun doneIsWholeSideways() = doneIsWhole(advice = false)
+
     private fun open() { rule.runOnIdle { zooming = true }; rule.waitForIdle() }
 
     /** ⭐ Fingers and buttons go through the same steps, and stop at both ends. */

@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.R
 import com.abrah.nightmare.ui.DefaultZoom
@@ -138,7 +139,14 @@ internal fun ZoomMode(zoom: DefaultZoom, steps: List<DefaultZoom>, onZoom: (Defa
             Column(Modifier.padding(Space.l), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.m)) {
                 // ⚠ Sideways the panel would cover the page it changes.
                 if (!com.abrah.nightmare.ui.shortWindow()) PinchPicture()
-                Text(stringResource(R.string.zoom_pinch), style = MaterialTheme.typography.titleMedium)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    Text(stringResource(R.string.zoom_pinch), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                    // ⭐ (the user, 2026-12-31) ⚠ Not sideways either: the panel has no height to spare there, above all in large letters.
+                    if (!com.abrah.nightmare.ui.shortWindow()) Text(
+                        stringResource(R.string.zoom_advice), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                    )
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     StepButton(R.string.zoom_smaller, steps.getOrNull(steps.indexOf(zoom) + 1), onZoom) { Icon(MinusIcon, contentDescription = null) }
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.s)) {
