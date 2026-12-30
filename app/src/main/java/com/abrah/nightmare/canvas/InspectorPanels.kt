@@ -442,9 +442,13 @@ internal fun InpaintEditors(
     // index kept across that would open a tab that is no longer there.
     if (tabs.isEmpty()) return
     val tab = (open ?: return).coerceIn(0, tabs.lastIndex)
+    // ⭐ As long as the window, whatever tab shows: past the returns above, so a closed window forgets it.
+    val mask = remember(node.id) { MaskHeld() }
     val body: @Composable () -> Unit = {
         val t = tabs[tab]
-        InpaintPopupBody(tab, labels, onTab = { open = it }, t.unavailable?.let { why -> { UnavailableNotice(why) } } ?: t.panel)
+        androidx.compose.runtime.CompositionLocalProvider(LocalMaskHeld provides mask) {
+            InpaintPopupBody(tab, labels, onTab = { open = it }, t.unavailable?.let { why -> { UnavailableNotice(why) } } ?: t.panel)
+        }
     }
     if (inlineTab != null) {
         Box(Modifier.fillMaxWidth().height(760.dp)) { body() }

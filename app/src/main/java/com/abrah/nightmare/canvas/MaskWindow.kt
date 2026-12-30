@@ -244,6 +244,19 @@ internal fun DropdownSlider(choices: List<SliderChoice>, chooseDescription: Stri
 }
 
 /**
+ * ⭐ What the mask editor keeps while its window is open: Undo's steps, the tool and the brush. ⚠ It lived on the Mask tab, and one look
+ * at the Crop tab threw it away: Undo then took back a single stroke at a time (walk 2026-12-30).
+ */
+internal class MaskHeld {
+    val tool = mutableStateOf(MaskTool.BRUSH)
+    val radius = mutableStateOf(BRUSH_DEFAULT)
+    val history = EditHistory<MaskSnapshot>()
+}
+
+/** The open window's ([InpaintEditors]); null where the editor stands on a page by itself. */
+internal val LocalMaskHeld = androidx.compose.runtime.compositionLocalOf<MaskHeld?> { null }
+
+/**
  * The mask editor plus the three controls it needs: brush or eraser, brush
  * size, and undo/clear.
  *
@@ -314,7 +327,8 @@ internal fun MaskToolbar(
     onDeleteParser: (() -> Unit)? = null,
     onCancelParser: (() -> Unit)? = null,
 ) {
-    var tool by remember { mutableStateOf(MaskTool.BRUSH) }
+    val held = LocalMaskHeld.current ?: remember { MaskHeld() }
+    var tool by held.tool
     // ⚠ Local, not a graph param: the brush size is how you are working right
     // now, not a property of the mask. Saving it into the workflow would make a
     // reopened graph carry someone else's finger.
@@ -324,7 +338,7 @@ internal fun MaskToolbar(
     // stroke in the two apps. Asked for from the phone, 2026-09-10: use
     // DreamUI's brush properties. Its numbers are `brushRadiusFrac = 0.08f`,
     // range `0.02f..0.25f`, shown as `brush * 2 * 512` px.
-    var radius by remember { mutableStateOf(BRUSH_DEFAULT) }
+    var radius by held.radius
 
     // ⚠ The stored mask is in the PHOTO's coordinates; the editor works in
     // [source]'s. Converting here rather than inside [MaskEditor] keeps that
@@ -477,7 +491,7 @@ internal fun MaskToolbar(
     // mask picture's. ⚠ Grow and feather are left out.
     val strokes = com.abrah.nightmare.MaskState(stored.ops.filterNot { it is com.abrah.nightmare.MaskOp.Pick })
     val snapshot = MaskSnapshot.of(strokes, nodeParams)
-    val history = rememberEditHistory(nodeId, snapshot)
+    val history = rememberEditHistory(nodeId, snapshot, held.history)
     fun restore(to: MaskSnapshot) {
         val ops = com.abrah.nightmare.MaskState.decode(to.strokes).ops
         onEditMask(nodeId) { it.copy(ops = ops) }
