@@ -124,6 +124,9 @@ data class Result(
     fun timesOf(original: String): Map<String, Long>? =
         if (imageId == original) times else lookBase?.takeIf { it.first == original }?.second
 
+    /** ⭐ Kept or starred by the person: autosave never changes it ([ResultsStore.replaceLook]). */
+    val byHand: Boolean get() = !auto || favourite
+
     val label: String get() = prompt?.take(60)?.ifBlank { null } ?: "no prompt"
 
     val clipLength: ClipLength? get() = clipMs?.let { ClipLength(it, clipFrames) }
@@ -410,17 +413,27 @@ class ResultsStore(
      * ⚠ Silently false for an id that is not kept — starring something that is
      * not there is not an error, it is a no-op the UI can ignore.
      */
-    fun setFavourite(id: String, on: Boolean): Boolean {
+    fun setFavourite(id: String, on: Boolean): Boolean =
+        // ⭐ A star is a decision: from here autosave never changes this picture ([replaceLook]), un-starred or not.
+        flag(id) { put("favourite", on).apply { if (on) put("auto", false) } } && on
+
+    /**
+     * ⭐ The save icon with Autosave on: off keeps the item for good, as a star does without its flag; on gives it back to autosave,
+     * star and all. ⚠ An item from before looks existed stays one autosave does not rewrite. False when it could not be written.
+     */
+    fun setAuto(id: String, on: Boolean): Boolean =
+        flag(id) { put("auto", on).apply { if (on) { put("favourite", false); if (has("looks")) put("looks", true) } } }
+
+    /** ⚠ Under [KEEP_LOCK]: [replaceLook] reads these flags and writes them back, and one set in between was lost. */
+    private fun flag(id: String, change: JSONObject.() -> Unit): Boolean = synchronized(KEEP_LOCK) {
         val f = meta(id)
         if (!f.isFile) return false
-        return try {
-            val j = org.json.JSONObject(f.readText()).put("favourite", on)
-                // ⭐ A star is a decision: from here autosave never changes this picture ([replaceLook]), un-starred or not.
-                .apply { if (on) put("auto", false) }
+        try {
+            val j = JSONObject(f.readText()).apply(change)
             val tmp = File(dir, "$id.json.tmp")
             tmp.writeText(j.toString())
             if (!tmp.renameTo(f)) { tmp.copyTo(f, overwrite = true); tmp.delete() }
-            on
+            true
         } catch (e: Exception) {
             false
         }

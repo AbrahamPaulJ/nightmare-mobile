@@ -19,7 +19,8 @@ import kotlinx.coroutines.withContext
  * rewrites that SAME item about a second later, or at once when he runs, opens another flow or leaves ([flush]).
  *
  * ⚠ An item he starred or kept by hand is never rewritten ([ResultsStore.replaceLook] refuses): the next look starts an
- * item of its own. ⚠ Used on Main; only the files are written elsewhere, one at a time.
+ * item of its own, and going back to the kept look writes nothing: Results never has one look twice. ⚠ Used on Main; only
+ * the files are written elsewhere, one at a time.
  */
 class LookKeeper(
     private val scope: CoroutineScope,
@@ -31,6 +32,8 @@ class LookKeeper(
     private val failed: (Throwable) -> Unit = {},
     /** ⚠ An item the bin never deletes: one opened FROM Results, which only Results deletes. */
     private val keeps: (String) -> Boolean = { false },
+    /** The items in Results that show this picture. */
+    private val holding: (String) -> List<Result> = { id -> store.all().filter { it.imageId == id } },
 ) {
     /** ⭐ A look to keep. ⚠ The pixels, not their id: the canvas may hold another flow by the time it is written. */
     class Pending(
@@ -92,20 +95,26 @@ class LookKeeper(
         timers[nodeId] = scope.launch { delay(waitMs); flush() }
     }
 
-    /** ⭐ Everything waiting is written now. The job ends when it is on disk. */
-    fun flush(): Job {
+    /**
+     * ⭐ Everything waiting is written now. The job ends when it is on disk. [then] runs after it and before any later look is
+     * written: what the save icon does to the look it was tapped on.
+     */
+    fun flush(then: (suspend () -> Unit)? = null): Job {
         val now = LinkedHashMap(waiting)
         waiting.clear()
         // ⚠ Not cancelled: one of them may be the caller.
         timers.clear()
         return scope.launch {
             writing.withLock {
-                if (now.isEmpty()) return@withLock
+                if (now.isEmpty() && then == null) return@withLock
                 settled()
                 for ((node, p) in now) {
                     val key = node to p.originalId
                     if (key in binned) continue
                     val target = items[key]
+                    // ⚠ In Results already, in an item autosave will not change: a second one of the same look is never made. An item bound to
+                    // another Output does not count, its look may change.
+                    if (holding(p.imageId).any { it.byHand || (it.id != target && it.id !in items.values) }) continue
                     try {
                         val r = withContext(Dispatchers.IO) {
                             target?.let { store.replaceLook(it, p.bitmap, p.imageId, p.flow, p.types, p.originalId, p.post, p.times) }
@@ -122,6 +131,7 @@ class LookKeeper(
                         failed(e)
                     }
                 }
+                then?.invoke()
             }
         }
     }

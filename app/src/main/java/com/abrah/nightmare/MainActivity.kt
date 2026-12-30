@@ -852,7 +852,6 @@ fun HarnessScreen(
             // ⭐ Same action, one flag different — [PictureActions] has the table.
             onStarImage = { id -> vm.toggleKeepResult(id, favourite = true) },
             isFavourite = { id -> vm.isFavourite(id) },
-            keepDisabledReason = vm.keepDisabledReason,
             // ⚠⚠ Toasted as well as logged: a dimmed button whose reason
             // reached only the run log did nothing visible when tapped
             // (2026-09-27) — Results already toasts its own refusals.

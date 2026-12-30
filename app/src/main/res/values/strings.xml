@@ -1073,7 +1073,7 @@
     <string name="hint_loras">adapters applied on top of this checkpoint</string>
     <string name="hint_controlnet">canny finds the edges of a photo; depth and openpose take a ready-made depth map or pose skeleton</string>
     <string name="hint_ip_adapter">plus copies the reference\'s subject and style; face follows a face</string>
-    <string name="hint_autosave">Keeps every Run in Results. One item per picture: the look you leave it with, and its original.</string>
+    <string name="hint_autosave">Keeps every Run in Results. One item per picture: the look you leave it with, and its original. The save icon keeps the look on screen as an item of its own.</string>
     <string name="hint_auto_upscale">enlarge the result before keeping it. The picture above stays as the before</string>
     <string name="hint_upscale_scale">how much larger: a picture that would pass 4096 px gets the largest size that fits</string>
     <string name="knob_creativity">Creativity</string>
@@ -1363,7 +1363,6 @@
     <string name="phase_drawing_person">drawing the person</string>
     <string name="phase_measuring">measuring</string>
     <string name="phase_as_is">as is</string>
-    <string name="keep_off_autosave">autosave is on. Every Run is kept. Turn it off on the Output node to keep by hand.</string>
     <string name="notification_ready_to_use">ready to use</string>
     <string name="notification_download_failed">download failed</string>
     <string name="notification_keeping_model">keeping a loaded model in memory</string>
