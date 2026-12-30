@@ -789,6 +789,8 @@ fun HarnessScreen(
             nodesVertical = vm.nodesVertical,
             zoom = vm.defaultZoom,
             onZoom = vm::chooseDefaultZoom,
+            zoomOpen = vm.zoomOpen,
+            onZoomDone = vm::closeZoom,
             hideChat = vm.hideChat,
             // ⭐⭐ The Agent view — a full page below the top bar (the user's call, 2026-10-08: the
             // panel fought the keyboard and covered Run).
@@ -1352,6 +1354,9 @@ fun HarnessScreen(
             // ⭐ A deep link's section (the checkpoint browser's key link), cleared once shown.
             focus = vm.settingsFocus,
             onFocusShown = vm::settingsFocusShown,
+            zoom = vm.defaultZoom,
+            onAdjustZoom = vm::openZoom,
+            zoomRowAt = vm.settingsRowAt,
             // ⭐ GitHub #189: the model behind each upscale button.
             upscalerChoices = vm.upscalerChoices,
             upscalerRows = vm.upscalerRows,

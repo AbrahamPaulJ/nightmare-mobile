@@ -240,9 +240,10 @@
     <string name="enhance_undo">Undo the enhance</string>
     <string name="roll_action">Random prompt</string>
     <string name="roll_replaces">This replaces the prompt in the box.</string>
-    <string name="prompt_lists_title">Random prompts</string>
-    <string name="prompt_list_size">%1$d prompts, %2$s</string>
-    <string name="prompt_list_of">Random prompts for %1$s</string>
+    <string name="prompt_list_of">Random prompts (%1$s)</string>
+    <string name="prompt_list_about">The dice on the prompt box fills in one of these. They are written for %1$s.</string>
+    <string name="prompt_list_count">%1$d prompts.</string>
+    <string name="prompt_list_update">A newer list is ready.</string>
     <string name="prompt_list_needs_body">A list of %1$d prompts written for this model. Download it (%2$s)? One of them is filled in as soon as it lands.</string>
     <string name="prompt_list_delete_body">Frees %1$s. The dice on the prompt box will ask for it again.</string>
     <string name="enhance_model">Model</string>
@@ -1471,7 +1472,7 @@
     <string name="agent_models_loading">Loading the provider’s models…</string>
     <string name="agent_models_none">No model matches. The name you typed is used as it is</string>
     <string name="view_nodes">Default</string>
-    <string name="zoom_fit">Fit more on the screen</string>
+    <string name="zoom_adjust">Adjust the Default view zoom</string>
     <string name="zoom_pinch">Pinch to fit more</string>
     <string name="zoom_normal">Normal</string>
     <string name="zoom_columns">Two columns</string>
@@ -2222,7 +2223,8 @@
         <item quantity="other">%1$d\u00A0notes</item>
     </plurals>
     <string name="run_bar_choose">Choose what this bar shows</string>
-    <string name="run_bar_title">Run bar</string>
+    <string name="run_bar_title">Bottom bar</string>
+    <string name="run_bar_subtitle">Select what to show on the bottom bar</string>
     <string name="run_bar_ram">Free RAM</string>
     <string name="run_bar_battery">Battery temperature</string>
     <string name="run_bar_chip">Chip temperatures</string>

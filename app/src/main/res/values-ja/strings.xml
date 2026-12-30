@@ -232,9 +232,10 @@
 <string name="enhance_undo">強化を元に戻す</string>
 <string name="roll_action">ランダムなプロンプト</string>
 <string name="roll_replaces">入力欄のプロンプトは置き換えられます。</string>
-<string name="prompt_lists_title">ランダムなプロンプト</string>
-<string name="prompt_list_size">プロンプト %1$d 件、%2$s</string>
-<string name="prompt_list_of">%1$s 用のランダムなプロンプト</string>
+<string name="prompt_list_of">ランダムなプロンプト（%1$s）</string>
+<string name="prompt_list_about">プロンプト欄のサイコロが、この中から 1 件を入力します。%1$s 用に書かれています。</string>
+<string name="prompt_list_count">プロンプト %1$d 件。</string>
+<string name="prompt_list_update">新しいリストがあります。</string>
 <string name="prompt_list_needs_body">このモデル用に書かれた %1$d 件のプロンプトのリストです。ダウンロードしますか（%2$s）？ダウンロードが完了するとすぐに 1 件が入力されます。</string>
 <string name="prompt_list_delete_body">%1$s 空きます。プロンプト欄のサイコロが、再びダウンロードを求めます。</string>
 <string name="enhance_model">モデル</string>
@@ -1450,7 +1451,7 @@
 <string name="agent_models_loading">プロバイダーのモデルを読み込んでいます…</string>
 <string name="agent_models_none">一致するモデルがありません。入力した名前がそのまま使われます</string>
 <string name="view_nodes">標準</string>
-<string name="zoom_fit">画面にもっと表示</string>
+<string name="zoom_adjust">標準ビューのズームを調整</string>
 <string name="zoom_pinch">ピンチインでもっと表示</string>
 <string name="zoom_normal">標準</string>
 <string name="zoom_columns">2列</string>
@@ -2193,7 +2194,8 @@
         <item quantity="other">メモ\u00A0%1$d\u00A0件</item>
     </plurals>
 <string name="run_bar_choose">このバーに表示する項目を選ぶ</string>
-<string name="run_bar_title">実行バー</string>
+<string name="run_bar_title">下部バー</string>
+<string name="run_bar_subtitle">下部バーに表示する項目を選択</string>
 <string name="run_bar_ram">RAM の空き</string>
 <string name="run_bar_battery">バッテリーの温度</string>
 <string name="run_bar_chip">チップの温度</string>

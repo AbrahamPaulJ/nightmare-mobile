@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
@@ -136,8 +137,8 @@ class NarrowPhoneTest {
     )
 
     @androidx.compose.runtime.Composable
-    private fun Bar(name: String, view: com.abrah.nightmare.MainView, zoom: Boolean = true) =
-        TopBar(onMenu = {}, onSave = {}, onResults = {}, modelLabel = name, mainView = view, onView = {}, onZoom = {}.takeIf { zoom && view == com.abrah.nightmare.MainView.NODES }, build = if (view == com.abrah.nightmare.MainView.NODES) released else build)
+    private fun Bar(name: String, view: com.abrah.nightmare.MainView) =
+        TopBar(onMenu = {}, onSave = {}, onResults = {}, modelLabel = name, mainView = view, onView = {}, build = if (view == com.abrah.nightmare.MainView.NODES) released else build)
 
     @androidx.compose.runtime.Composable
     private fun Rows(widths: List<Int>, dark: Boolean = true, font: Float = 1f, shown: List<String> = names, view: com.abrah.nightmare.MainView? = null) {
@@ -173,8 +174,8 @@ class NarrowPhoneTest {
                 println("TOPBAR ${(bar.size.width / bar.layoutInfo.density.density).toInt()}dp $sizes $name")
                 val room = with(bar.layoutInfo.density) { 38.dp.roundToPx() }
                 // ⚠ The width of each line, not where it starts nor [TextLayoutResult.hasVisualOverflow]: a centred text is asked in a box a little wider than its own.
-                // The logo's cell and the name's own sides, as narrow as they get.
-                val inner = bar.size.width - with(bar.layoutInfo.density) { 33.dp.toPx() }
+                // The arrows' cell and the name's own sides, as narrow as they get.
+                val inner = bar.size.width - with(bar.layoutInfo.density) { 24.dp.toPx() }
                 for (d in drawn) for (l in 0 until d.lineCount) assertTrue("$name is cut: line $l of ${d.size} in $inner", d.getLineRight(l) - d.getLineLeft(l) <= inner + 1f)
                 assertTrue("$name is ${drawn.map { it.size }}, higher than $room", drawn.sumOf { it.size.height } <= room)
                 // At 320dp in Russian "AbsoluteReality" was broken in the middle: only a file's name may be.
@@ -185,9 +186,9 @@ class NarrowPhoneTest {
                 val px = bar.layoutInfo.density.density
                 val left = texts.minOf { it.positionInRoot.x - bar.positionInRoot.x } / px
                 val right = texts.minOf { bar.positionInRoot.x + bar.size.width - it.positionInRoot.x - it.size.width } / px
-                assertTrue("$name stands $left dp from the edge and $right from the logo's end", left >= 3.5f && right >= 28.5f)
-                // ⭐ (the user, 2026-12-30: "stretch and center its text") The same room on both sides of it, up to the logo.
-                assertEquals("$name is not in the middle", 0f, right - left - 24.5f, 2.5f)
+                assertTrue("$name stands $left dp from the edge and $right from the container's end", left >= 3.5f && right >= 19.5f)
+                // ⭐ (the user, 2026-12-30: "stretch and center its text") The same room on both sides of it, up to the arrows.
+                assertEquals("$name is not in the middle", 0f, right - left - 16f, 2.5f)
                 if (drawn.size == 2 && name.length < 60) assertEquals("$name: its first word on two lines", 1, drawn[0].lineCount)
             }
         }
@@ -212,7 +213,7 @@ class NarrowPhoneTest {
     @Test @Config(qualifiers = "ru-w420dp-h900dp-xxhdpi")
     fun theModelsNameIsWholeInRussian() = wholeAt(2f)
 
-    /** ⭐ Side by side and as high as the row: a tap just above or below the button counts, the arrows never open the list, and the model's one button takes a tap on its logo. */
+    /** ⭐ Side by side and as high as the row: a tap just above or below the button counts, the arrows never open the list, and the model's one button takes a tap on its arrows; the logo takes none. */
     @Test @Config(qualifiers = "w384dp-h832dp-xxhdpi")
     fun theViewButtonsTwoTargets() {
         val picked = mutableListOf<com.abrah.nightmare.MainView>()
@@ -237,12 +238,45 @@ class NarrowPhoneTest {
         tap(arrows.left + 2.dp, arrows.top + 2.dp)
         assertEquals(2, picked.size)
         rule.onAllNodesWithText("Default").assertCountEquals(0)
-        // Its right end, where the logo and the arrows stand: no Zoom here, so Save, 34dp wide, comes next.
-        tap(384.dp - 5.dp - 34.dp * 2 - 4.dp - 12.dp, arrows.top + 30.dp)
+        val logo = rule.onNodeWithTag("top-logo", useUnmergedTree = true).getBoundsInRoot()
+        tap((logo.left + logo.right) / 2, arrows.top + 26.dp)
+        assertEquals("the logo is no button", 0, models)
+        val swap = rule.onNodeWithTag("model-swap", useUnmergedTree = true).getBoundsInRoot()
+        tap((swap.left + swap.right) / 2, arrows.top + 30.dp)
         assertEquals(1, models)
         tap(arrows.left - 4.dp, arrows.top + 1.dp)
         assertEquals(2, picked.size)
         rule.onAllNodesWithText("Default").assertCountEquals(1)
+    }
+
+    /** ⭐ (the user, 2026-12-31) The logo by itself between the model's container and Save, on the icons' line, the same in every view; the arrows alone at the container's end. */
+    @Test @Config(qualifiers = "w840dp-h900dp-xxhdpi")
+    fun theLogoStandsByItself() {
+        val rows = listOf(320, 360, 384, 411, 832).flatMap { w -> com.abrah.nightmare.MainView.entries.filter { it.isCanvas }.map { w to it } }
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                androidx.compose.foundation.layout.Column {
+                    for ((w, v) in rows) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.width(w.dp)) { Bar(names[0], v) }
+                }
+            }
+        }
+        fun all(m: androidx.compose.ui.test.SemanticsMatcher) = rule.onAllNodes(m, useUnmergedTree = true).fetchSemanticsNodes().also { assertEquals(rows.size, it.size) }
+        val logos = all(androidx.compose.ui.test.hasTestTag("top-logo"))
+        val swaps = all(androidx.compose.ui.test.hasTestTag("model-swap"))
+        val saves = all(androidx.compose.ui.test.hasContentDescription("save this flow"))
+        val models = all(androidx.compose.ui.test.hasContentDescription(": ${names[0]}", substring = true))
+        val d = logos[0].layoutInfo.density.density
+        val room = mutableMapOf<Int, Float>()
+        rows.forEachIndexed { i, (w, v) ->
+            val (logo, swap, save) = listOf(logos[i], swaps[i], saves[i]).map { it.boundsInRoot }
+            val model = models[i].boundsInRoot
+            assertTrue("$w $v: the logo at $logo, the model to ${model.right}, Save from ${save.left}", model.right <= logo.left && logo.right <= save.left + 0.5f && save.left - logo.right < d)
+            assertEquals("$w $v: on Save's line", save.center.y, logo.center.y, 1f)
+            assertEquals("$w $v: the arrows in the middle of the height", model.center.y, swap.center.y, 1f)
+            assertTrue("$w $v: the arrows at the end", model.right - swap.right in 0f..3f * d)
+            assertTrue("$w $v: no touch and no hint", androidx.compose.ui.semantics.SemanticsActions.OnClick !in logos[i].config && androidx.compose.ui.semantics.SemanticsProperties.ContentDescription !in logos[i].config)
+            assertEquals("$w $v: one room for the name in every view", room.getOrPut(w) { swap.left - model.left }, swap.left - model.left, 1f)
+        }
     }
 
     /** ⭐ The build is said once, is never larger with the font, and can be read on both schemes. */

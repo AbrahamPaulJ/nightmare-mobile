@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
@@ -54,6 +55,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.AppLanguage
 import com.abrah.nightmare.Prefs
+import kotlin.math.roundToInt
 
 /**
  * ⭐⭐ **Settings — a single page, on purpose.**
@@ -159,6 +161,10 @@ fun SettingsScreen(
     onNodesVertical: (Boolean) -> Unit = {},
     hideChat: Boolean = false,
     onHideChat: (Boolean) -> Unit = {},
+    /** ⭐ The Default view's size, and its zoom mode; [onAdjustZoom] is told how far down the page's window the row stands, and [zoomRowAt] puts it back there. */
+    zoom: DefaultZoom = DefaultZoom.NORMAL,
+    onAdjustZoom: (rowAt: Int) -> Unit = {},
+    zoomRowAt: Int = 0,
     /** ⭐ The header's ☰ — the sidebar, from inside the sheet, as on Models / Flows / Results. */
     onMenu: (() -> Unit)? = null,
     onDownloadBase: (String) -> Unit = {},
@@ -296,8 +302,9 @@ fun SettingsScreen(
         ) { index ->
         // ⭐ Named so a deep link ([SettingsFocus]) can scroll its section to the top.
         val pageScroll = rememberScrollState()
+        val window = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
         Column(
-            Modifier.fillMaxSize().verticalScroll(pageScroll).padding(top = 6.dp, bottom = maxOf(16.dp, LocalSheetTail.current)),
+            Modifier.fillMaxSize().onPlaced { window[0] = it }.verticalScroll(pageScroll).padding(top = 6.dp, bottom = maxOf(16.dp, LocalSheetTail.current)),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
         when (pages[index]) {
@@ -372,6 +379,23 @@ fun SettingsScreen(
                         stringResource(R.string.views_nodes_vertical), stringResource(R.string.views_nodes_vertical_hint),
                         nodesVertical, onNodesVertical,
                     )
+                    androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    // ⭐ Its place in the page and its height, once laid out. ⚠ By the row, not the scroll: the phone may have been turned meanwhile.
+                    var row by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+                    if (focus == SettingsFocus.ZOOM) androidx.compose.runtime.LaunchedEffect(row) {
+                        val (y, height) = row ?: return@LaunchedEffect
+                        val room = window[0]?.size?.height ?: return@LaunchedEffect
+                        pageScroll.scrollTo(y - if (zoomRowAt < room) zoomRowAt else room - height)
+                        onFocusShown()
+                    }
+                    ChooseRow(
+                        stringResource(R.string.zoom_adjust), com.abrah.nightmare.canvas.zoomName(zoom.among(zoomSteps(withColumns = nodesVertical && columnsFit()))), stringResource(R.string.flows_open),
+                        Modifier.onGloballyPositioned { c ->
+                            val at = window[0]?.takeIf { it.isAttached }?.localPositionOf(c, androidx.compose.ui.geometry.Offset.Zero) ?: return@onGloballyPositioned
+                            row = at.y.roundToInt() + pageScroll.value to c.size.height
+                        },
+                        MaterialTheme.typography.bodyLarge,
+                    ) { onAdjustZoom((row?.first ?: 0) - pageScroll.value) }
                     androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     com.abrah.nightmare.canvas.BoolKnobRow(
                         stringResource(R.string.views_hide_chat), stringResource(R.string.views_hide_chat_hint),
@@ -996,6 +1020,8 @@ internal fun SettingsCard(modifier: Modifier = Modifier, content: @Composable an
 enum class SettingsFocus(internal val page: Page) {
     /** The CivitAI key, from the checkpoint browser (1.6.407). */
     CIVITAI_KEY(Page.MODELS),
+    /** The Default view's zoom, back from its mode. */
+    ZOOM(Page.APPEARANCE),
 }
 
 /** ⭐ Settings' pages, in pill order — the five groups (2026-10-10). */
@@ -1027,32 +1053,35 @@ private fun RunSoundRow(label: String, key: String) {
         Prefs.setRunSoundUri(ctx, key, s)
         chosen = s
     }
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(label, style = MaterialTheme.typography.labelLarge)
-            Text(
-                com.abrah.nightmare.RunAlert.nameOf(ctx, chosen),
-                style = NoteTextStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        StudioTextButton(onClick = {
-            pick.launch(
-                android.content.Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER)
-                    .putExtra(
-                        android.media.RingtoneManager.EXTRA_RINGTONE_TYPE,
-                        android.media.RingtoneManager.TYPE_NOTIFICATION or android.media.RingtoneManager.TYPE_ALARM,
-                    )
-                    .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                    .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-                    .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TITLE, label)
-                    .putExtra(
-                        android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
-                        com.abrah.nightmare.RunAlert.soundFor(chosen),
-                    ),
-            )
-        }) { Text(stringResource(R.string.run_sound_choose)) }
+    ChooseRow(label, com.abrah.nightmare.RunAlert.nameOf(ctx, chosen), stringResource(R.string.run_sound_choose)) {
+        pick.launch(
+            android.content.Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER)
+                .putExtra(
+                    android.media.RingtoneManager.EXTRA_RINGTONE_TYPE,
+                    android.media.RingtoneManager.TYPE_NOTIFICATION or android.media.RingtoneManager.TYPE_ALARM,
+                )
+                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TITLE, label)
+                .putExtra(
+                    android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
+                    com.abrah.nightmare.RunAlert.soundFor(chosen),
+                ),
+        )
     }
+}
+
+/** ⭐ A setting that is chosen somewhere else: its name over what is chosen now, and the button that goes there. */
+@Composable
+private fun ChooseRow(
+    label: String, now: String, button: String, modifier: Modifier = Modifier,
+    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.labelLarge, onClick: () -> Unit,
+) = Row(modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+        Text(label, style = style)
+        Text(now, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    StudioTextButton(onClick = onClick) { Text(button) }
 }
 
 /** ⚠ MB below a gigabyte, one decimal of GB above — the unit the Models tab uses. */

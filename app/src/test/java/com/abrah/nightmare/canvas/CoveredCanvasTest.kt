@@ -133,5 +133,34 @@ class CoveredCanvasTest {
         } finally { vm.viewModelScope.cancel() }
     }
 
+    /** ⭐ The zoom mode, opened from Settings: Default for as long as it is open, and then the view that was on, behind Settings at the row. */
+    @Test
+    fun theZoomModeGoesBackToSettingsAndTheView() {
+        val vm = HarnessViewModel(ApplicationProvider.getApplicationContext())
+        try {
+            for (view in listOf(MainView.GRAPH, MainView.NODES, MainView.AGENT)) {
+                vm.showView(view)
+                val chosen = if (view == MainView.GRAPH) { vm.editCanvas { CanvasState(defaultWorkflow()).selectAll() }; vm.canvas.selection.also { assertTrue(it.isNotEmpty()) } } else emptySet()
+                vm.setCanvasVisible(false)
+                vm.openZoom(rowAt = 412)
+                assertTrue("$view", vm.zoomOpen && vm.showCanvas)
+                assertEquals(MainView.NODES, vm.canvasView)
+                assertFalse("no choosing in the Default view", vm.canvas.multiSelect)
+                vm.closeZoom()
+                assertFalse("$view", vm.zoomOpen || vm.showCanvas)
+                assertEquals(view, vm.canvasView)
+                assertEquals("what was chosen on it", chosen, vm.canvas.selection)
+                assertEquals(com.abrah.nightmare.ui.SettingsFocus.ZOOM to 412, vm.settingsFocus to vm.settingsRowAt)
+            }
+            // ⚠ Something else took the page away: the mode is over, and Done of nothing opens no Settings.
+            vm.setCanvasVisible(true)
+            vm.openZoom(rowAt = 0)
+            vm.showView(MainView.GRAPH)
+            vm.closeZoom()
+            assertTrue(!vm.zoomOpen && vm.showCanvas)
+            assertEquals(MainView.GRAPH, vm.canvasView)
+        } finally { vm.viewModelScope.cancel() }
+    }
+
     private companion object { const val FRAMES = 120 }
 }

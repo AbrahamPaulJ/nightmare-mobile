@@ -600,6 +600,7 @@ fun ModelsScreen(
     var deletingLivePortrait by remember { mutableStateOf(false) }
     var deletingDepth by remember { mutableStateOf(false) }
     var deletingDescribe by remember { mutableStateOf<com.abrah.nightmare.DescribeModel?>(null) }
+    var deletingList by remember { mutableStateOf<String?>(null) }
     var deletingControlNet by remember { mutableStateOf<String?>(null) }
 
     // ⚠ No header and no `statusBarsPadding` any more: [LibraryScreen] owns
@@ -689,7 +690,7 @@ fun ModelsScreen(
         } else {
         // ⭐ The Tools, Upscale and Video cards as item blocks, so their tabs and the search (#6288)
         // show the SAME cards. [match] takes a card's searchable words.
-        val promptListsLabel = stringResource(R.string.prompt_lists_title)
+        val listLabels = promptLists?.rows.orEmpty().associate { it.family to stringResource(R.string.prompt_list_of, it.name) }
         val toolCards: () -> List<ModelHit> = { buildList {
                     fun tool(kind: ToolKind, row: ToolRow?, words: String, onInstall: () -> Unit, detail: @Composable () -> String, terms: Int? = null, onDelete: () -> Unit) {
                         if (row != null) add(ModelHit(row.label, "tool $words", row.installed, tool = kind to row) {
@@ -741,14 +742,19 @@ fun ModelsScreen(
                             )
                         },
                     ) { deletingDescribe = m }
-                    // ⭐ One card for all the lists, so one tool in the counts and one under "Installed tools".
-                    if (promptLists != null) {
-                        val here = promptLists.rows.filter { it.installed }
-                        val size = here.sumOf { it.bytes ?: 0L }
-                        add(ModelHit(
-                            promptListsLabel, "tool dice list anima moss", here.isNotEmpty(),
-                            tool = ToolKind.PROMPT to ToolRow(promptListsLabel, promptLists.rows.sumOf { it.bytes ?: 0L }, here.isNotEmpty(), onDisk = size),
-                        ) { item { PromptListsCard(promptLists) } })
+                    // ⭐ The dice's lists, a card each. ⚠ [busy] is theirs: some hundred kB do not wait for a model's download, only for each other.
+                    val listComing = promptLists?.rows.orEmpty().any { it.progress != null }
+                    for (list in promptLists?.rows.orEmpty()) {
+                        val row = ToolRow(listLabels.getValue(list.family), list.bytes ?: 0L, list.installed, onDisk = list.bytes ?: 0L, progress = list.progress)
+                        add(ModelHit(row.label, "tool dice list ${list.family}", row.installed, tool = ToolKind.PROMPT to row) {
+                            item {
+                                ToolCard(
+                                    row, listComing, { promptLists?.onInstall?.invoke(list.family) }, { promptLists?.onCancel?.invoke() },
+                                    detail = listOfNotNull(stringResource(R.string.prompt_list_about, list.name), list.count?.let { stringResource(R.string.prompt_list_count, it) }).joinToString(" "),
+                                    update = if (list.update) stringResource(R.string.prompt_list_update) else null,
+                                ) { deletingList = list.family }
+                            }
+                        })
                     }
         } }
         // ⭐ LivePortrait is a MODEL with its own tab and a Use, as the upscalers have (the user, 2026-10-21), not a Tools row.
@@ -907,7 +913,7 @@ fun ModelsScreen(
             }
         }
         val upscalerNames = upscalers.associate { u -> u.spec.id to (u.spec.labelRes?.let { stringResource(it) } ?: u.spec.label) }
-        // ⭐ Is there a newer list? Asked as the Tools tab opens. ⚠ Not in the card's own item: that is new each time it scrolls back in.
+        // ⭐ Is there a newer list? Asked as the Tools tab opens. ⚠ Not in a card's own item: that is new each time it scrolls back in.
         if (promptLists != null && fp == null && !musicPage && kind == ModelKind.TOOLS) androidx.compose.runtime.LaunchedEffect(Unit) { promptLists.onLook() }
         val listState = remember(kind, fp, musicPage) { androidx.compose.foundation.lazy.LazyListState() }
         LazyColumn(
@@ -1332,6 +1338,15 @@ fun ModelsScreen(
                 onDismiss = { deletingDescribe = null },
             )
         }
+    }
+
+    promptLists?.rows?.firstOrNull { it.family == deletingList && it.installed }?.let { list ->
+        ConfirmDelete(
+            title = stringResource(R.string.models_delete_title, stringResource(R.string.prompt_list_of, list.name)),
+            body = stringResource(R.string.prompt_list_delete_body, addonSize(list.bytes ?: 0L)),
+            onConfirm = { promptLists?.onDelete?.invoke(list.family) },
+            onDismiss = { deletingList = null },
+        )
     }
 
     if (deletingDepth && depth != null) {
@@ -1923,13 +1938,16 @@ internal fun ToolCard(
     detail: String = stringResource(R.string.segmenter_about),
     /** ⭐ The licence line that stays on the card until it is installed ([AddonCard]). */
     terms: Int? = null,
+    /** ⭐ A newer file of an installed one ([AddonCard]): its line, and Update, which is [onInstall] again. */
+    update: String? = null,
     onDelete: () -> Unit,
 ) {
     AddonCard(
         title = row.label,
         detail = detail,
         installed = row.installed,
-        sizeBytes = row.shownBytes,
+        // ⚠ 0: not known yet (a prompt list before its index was read).
+        sizeBytes = row.shownBytes.takeIf { it > 0 },
         busy = busy,
         progress = row.progress,
         onCancel = onCancel,
@@ -1937,6 +1955,8 @@ internal fun ToolCard(
         onDelete = onDelete,
         partial = row.partial,
         terms = terms?.let { stringResource(it) },
+        update = update,
+        onUpdate = onInstall,
     )
 }
 

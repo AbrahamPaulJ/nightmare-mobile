@@ -64,7 +64,7 @@ In **ⓘ What made this**, the rows you can reuse are tinted: the **picture**, i
 4. With a prompt or negative among them, tick **Add to the end of the prompt** to keep what the
    node already says; otherwise it is replaced.
 5. **Use.** The canvas opens with the changed nodes selected. A copied seed is **locked**, so the
-   next Run reproduces it; unlock it on the run bar to go back to random.
+   next Run reproduces it; unlock it on the bottom bar to go back to random.
 
 ## Diagnose a picture that came out wrong
 

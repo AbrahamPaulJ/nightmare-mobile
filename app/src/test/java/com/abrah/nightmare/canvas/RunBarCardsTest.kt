@@ -257,6 +257,15 @@ class RunBarCardsTest {
         rule.onNodeWithText("Free RAM").assertIsDisplayed()
     }
 
+    /** ⭐ (the user, 2026-12-31) "Run bar" was no name for it. */
+    @Test
+    fun thePopupIsTheBottomBars() {
+        rule.setContent { InApp { TestBar(seeds, shows = nothing) } }
+        rule.onNodeWithContentDescription("Choose what this bar shows").performClick()
+        rule.onNodeWithText("Bottom bar").assertIsDisplayed()
+        rule.onNodeWithText("Select what to show on the bottom bar").assertIsDisplayed()
+    }
+
     private val KINDS = com.abrah.nightmare.MossModes.run { mapOf(FOUR to com.abrah.nightmare.MossModes.Kind.FOUR, SIX to com.abrah.nightmare.MossModes.Kind.SIX, FULL to com.abrah.nightmare.MossModes.Kind.FULL, FAST to com.abrah.nightmare.MossModes.Kind.FAST) }
 
     /** ⭐ Beside a model's modes and a locked seed Run keeps its room, whichever words the mode's card takes. */

@@ -7599,6 +7599,33 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun settingsFocusShown() { settingsFocus = null }
 
+    /** ⭐ What the zoom mode goes back to: the view and what was chosen on it, and where its row stood on the settings page. */
+    private data class ZoomVisit(val view: MainView, val chosen: Set<String>, val rowAt: Int)
+    private var zoomVisit by mutableStateOf<ZoomVisit?>(null)
+    /** ⭐ The Default view's zoom mode is open. ⚠ Not kept over a restart: the app then opens as always, not in a mode out of nowhere. */
+    val zoomOpen: Boolean get() = zoomVisit != null
+    /** ⭐ For [com.abrah.nightmare.ui.SettingsFocus.ZOOM]: how far down the window the row stood. */
+    var settingsRowAt = 0
+        private set
+
+    /** ⭐ Settings, Appearance: the zoom mode on the open flow, in the Default view whatever was on. */
+    fun openZoom(rowAt: Int) {
+        zoomVisit = ZoomVisit(canvasView, if (canvas.multiSelect) canvas.selection else emptySet(), rowAt)
+        showView(MainView.NODES)
+        showCanvas = true
+    }
+
+    /** ⭐ Done or Back: the view that was on, behind the settings page at the place it was at. */
+    fun closeZoom() {
+        val v = zoomVisit ?: return
+        zoomVisit = null
+        showView(v.view)
+        val chosen = v.chosen.filter { it in canvas.workflow.graph.nodes.map { n -> n.id } }.toSet()
+        if (chosen.isNotEmpty()) editCanvas { it.copy(multiSelect = true, selection = chosen) }
+        settingsRowAt = v.rowAt
+        openSettingsAt(com.abrah.nightmare.ui.SettingsFocus.ZOOM)
+    }
+
     /**
      * ⭐ STATE copies of [Prefs.civitaiKey] / [Prefs.matureContent] — a screen
      * reading the plain `Prefs` field never recomposes ([downloadBase]'s note).
@@ -7688,6 +7715,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ Choosing several nodes is Advanced's own: its row takes Run's place, and the other views have no Run but the bar's.
         if (v.isCanvas && v != MainView.GRAPH && canvas.multiSelect) editCanvas { it.clearSelection() }
         if (v.isCanvas) lastFlowView = v
+        if (v != MainView.NODES) zoomVisit = null
         mainView = v
     }
 

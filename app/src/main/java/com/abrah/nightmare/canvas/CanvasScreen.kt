@@ -126,9 +126,11 @@ fun CanvasScreen(
     onView: (com.abrah.nightmare.MainView) -> Unit = {},
     /** ⭐ The Nodes view top to bottom (Settings). */
     nodesVertical: Boolean = false,
-    /** ⭐ How much the Default view fits ([ZoomMode]); null [onZoom] leaves the icon out. */
+    /** ⭐ How much the Default view fits, and its [ZoomMode], opened from Settings, Appearance: [onZoomDone] leaves it. */
     zoom: com.abrah.nightmare.ui.DefaultZoom = com.abrah.nightmare.ui.DefaultZoom.NORMAL,
-    onZoom: ((com.abrah.nightmare.ui.DefaultZoom) -> Unit)? = null,
+    onZoom: (com.abrah.nightmare.ui.DefaultZoom) -> Unit = {},
+    zoomOpen: Boolean = false,
+    onZoomDone: () -> Unit = {},
     /** ⭐ Settings' "Hide chat view": the view button offers Default and Advanced only. */
     hideChat: Boolean = false,
     /** ⭐ The Agent view's body, below the top bar (`ui/AgentScreen.kt`). */
@@ -348,8 +350,7 @@ fun CanvasScreen(
     var runBarPx by remember { mutableIntStateOf(0) }
     val clipNoUpscaleText = stringResource(R.string.output_clip_no_upscale)
     val renameBadText = stringResource(R.string.rename_node_bad)
-    var zooming by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(mainView) { if (mainView != com.abrah.nightmare.MainView.NODES) zooming = false }
+    val zooming = zoomOpen && mainView == com.abrah.nightmare.MainView.NODES
     // ⚠ A screen reader goes past what lies in the dark: no finger reaches it either.
     val inTheDark = if (zooming) Modifier.clearAndSetSemantics {} else Modifier
     val cropHonoured = remember { mutableIntStateOf(0) }
@@ -494,7 +495,6 @@ fun CanvasScreen(
             build = build,
             mainView = toggleView ?: mainView,
             onView = onView,
-            onZoom = { zooming = true }.takeIf { onZoom != null && mainView == com.abrah.nightmare.MainView.NODES },
             modifier = Modifier.align(Alignment.TopStart).onSizeChanged { topBarPx = it.height }
                 .background(CanvasColors.background).statusBarsPadding().then(inTheDark),
         )
@@ -1015,7 +1015,7 @@ fun CanvasScreen(
         )
     }
     // ⭐ Last, over the page and the bars.
-    if (zooming && onZoom != null && mainView == com.abrah.nightmare.MainView.NODES) ZoomMode(zoom.among(zoomSteps), zoomSteps, onZoom) { zooming = false }
+    if (zooming) ZoomMode(zoom.among(zoomSteps), zoomSteps, onZoom, onZoomDone)
 }
 
 /** ⭐ Between a page's card and the bars above and below it. */

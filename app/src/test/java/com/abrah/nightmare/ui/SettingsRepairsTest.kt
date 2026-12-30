@@ -3,17 +3,24 @@ package com.abrah.nightmare.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.Prefs
@@ -67,6 +74,39 @@ class SettingsRepairsTest {
         rule.mainClock.advanceTimeBy(2_500)
         rule.waitForIdle()
         rule.onNodeWithText(app.getString(R.string.api_token_label)).assertDoesNotExist()
+    }
+
+    /** ⭐ Back from the zoom mode, the page is where it was: the row at the same height, and in a lower window still in sight. */
+    @Test @Config(qualifiers = "w411dp-h500dp-xhdpi")
+    fun theZoomsRowIsWhereItWasLeft() {
+        var gone by androidx.compose.runtime.mutableStateOf(false)
+        var focus by androidx.compose.runtime.mutableStateOf<SettingsFocus?>(null)
+        var high by androidx.compose.runtime.mutableStateOf(500)
+        var at = -1
+        show {
+            if (!gone) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.height(high.dp)) {
+                SettingsScreen(theme = Prefs.Theme.DARK, onTheme = {}, zoom = DefaultZoom.P84, onAdjustZoom = { at = it; gone = true }, focus = focus, zoomRowAt = at, onFocusShown = { focus = null })
+            }
+        }
+        val row = { rule.onNodeWithText(app.getString(R.string.zoom_adjust)) }
+        rule.onNodeWithText("84%").assertExists()
+        row().performScrollTo()
+        // ⚠ Not at the window's edge, where a plain "bring into view" would put it too.
+        rule.onRoot().performTouchInput { swipe(center, center.copy(y = center.y - 200f), 1_000) }
+        rule.waitForIdle()
+        val before = row().getBoundsInRoot()
+        rule.onNodeWithText(app.getString(R.string.flows_open)).performClick()
+        rule.waitForIdle()
+        assertEquals(true, gone)
+        rule.runOnIdle { focus = SettingsFocus.ZOOM; gone = false }
+        rule.waitForIdle()
+        assertEquals(before.top.value, row().getBoundsInRoot().top.value, 1f)
+        assertEquals("told once", null, focus)
+        rule.runOnIdle { gone = true }
+        rule.waitForIdle()
+        rule.runOnIdle { at = 5_000; high = 300; focus = SettingsFocus.ZOOM; gone = false }
+        rule.waitForIdle()
+        row().assertIsDisplayed()
     }
 
     /** ⭐ With Material 3 style on, a tapped colour got the ring and its name, and the app kept the wallpaper's. */
