@@ -3,7 +3,7 @@ name: dit-ideogram-46
 on:
   workflow_dispatch:
   push:
-    branches: ["engine-ideogram-46*"]
+    branches: ["engine-ideogram-*"]
     paths: ["backend-patches/dit/**", ".github/workflows/dit-ideogram-46.yml"]
 permissions:
   contents: read
@@ -25,8 +25,8 @@ jobs:
               *.sdcpp.patch) patch -s -F0 -p1 -d "$1" < "$GITHUB_WORKSPACE/$p" ;;
             esac; done; }
           ALL=$(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/series" | tr -s ' \r' '\n')
-          mkdir /tmp/old && cp -r "$S/." /tmp/old/; put /tmp/old $(grep -vE '/31[67]-' <<< "$ALL")
-          cp -r /tmp/old /tmp/new; put /tmp/new $(grep -E '/31[67]-' <<< "$ALL")
+          mkdir /tmp/old && cp -r "$S/." /tmp/old/; put /tmp/old $(grep -vE '/31[678]-' <<< "$ALL")
+          cp -r /tmp/old /tmp/new; put /tmp/new $(grep -E '/31[678]-' <<< "$ALL")
           G=$(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/series-gpu" | tr -s ' \r' '\n')
           mkdir /tmp/gpu && cp -r "$S/." /tmp/gpu/; put /tmp/gpu $G; echo "series-gpu applies"
           git init -q /tmp/up && cd /tmp/up && git fetch -q --depth 1 https://github.com/leejet/stable-diffusion.cpp 1f843098c1f25f432846aa7e4fc11011b53ff51c && git checkout -q FETCH_HEAD
@@ -36,3 +36,6 @@ jobs:
           python3 -c 'import numpy, PIL' 2>/dev/null || pip install -q --break-system-packages numpy pillow
           mkdir -p /tmp/w && curl -sfL -o /tmp/w/flux2-vae.safetensors https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/vae/flux2-vae.safetensors; ls -la /tmp/w
           bash backend-patches/dit/tests/316-ideogram-46/run.sh /tmp/old /tmp/new /tmp/up /tmp/w | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}
+      - name: The kept text (dit/318), many requests in one process, and with broken keys
+        run: |
+          bash backend-patches/dit/tests/318-ideogram-text-once/run.sh /tmp/new /tmp/w | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}

@@ -23,6 +23,7 @@
 # 311 (skels only, all of them): a matrix unit job is done when its stores have landed, as upstream llama.cpp (MIT) does it. v85: its own list (above) and 311 behind it.
 # 312 and 312b (engine only, not in the GPU engines yet, NOT in the release named above): ControlNet-LLLite for Anima, a net that keeps the scene around a hole and one that draws a pose from a picture of the body (NM_ANIMA_LLLITE). Inert without that. Interface 114, which also answers 112 and 113. Test: tests/312-anima-lllite, dit-anima-lllite.yml.
 # 317 (engine only, NOT in a release yet): NM_IDEOGRAM_FUSED=1 builds Ideogram 4 and 4.6 from the fused ops: q, k, v from slices of one weight with its LoRAs, SwiGLU after the two products, modulate, gated residual. Unset: the old graph. Test: tests/317-ideogram-fused.
+# 318 (engine only, NOT in a release yet): Ideogram 4 and 4.6 project the prompt's 53248-wide text once a run, not once a step, as Krea 2 (153). NM_IDEOGRAM_TEXT_CACHE=0: every step. Test: tests/318-ideogram-text-once.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -259,3 +260,4 @@ backend-patches/dit/312-anima-lllite.sdcpp.patch
 backend-patches/dit/312b-anima-lllite-abi114.patch
 backend-patches/dit/316-ideogram-46.sdcpp.patch
 backend-patches/dit/317-ideogram-fused.sdcpp.patch
+backend-patches/dit/318-ideogram-text-once.sdcpp.patch
