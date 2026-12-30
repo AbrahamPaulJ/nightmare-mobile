@@ -405,4 +405,33 @@ class SwapFlowTest {
             g.copy(nodes = g.nodes.map { if (it.type == "core.prompt") it.copy(inputs = mapOf("text" to Source(i.id))) else it })
         })
     }
+
+    /** ⭐ A look at another video model and back lost the parts, their prompts and Smooth motion without a word. */
+    @Test
+    fun aLookAtAnotherVideoModelKeepsWhatBothHave() {
+        val wan = com.abrah.nightmare.npu.WanVideoNode
+        val parts = com.abrah.nightmare.npu.WanParts
+        opened(com.abrah.nightmare.canvas.T2V)
+        val set = mapOf(
+            "seed" to "77", parts.PARTS to "3", parts.PART_PROMPTS to "one\ntwo\nthree", wan.SMOOTH to "true",
+        )
+        val own = mapOf("width" to "1280", "height" to "704", "seconds" to "4", SdSampler.LORAS to "wan.safetensors:1.0")
+        vm.editCanvas { s -> s.setParams(video().id, set + own) }
+        vm.setVideoModel(video().id, h3)
+        assertEquals("size, length and LoRAs are the model's own", set, video().params.filterKeys { it in set || it in own })
+        vm.setVideoModel(video().id, wan.name)
+        assertEquals(set, video().params.filterKeys { it in set || it in own })
+    }
+
+    /** ⭐ Text to video (14B): back on it, the clip still takes its picture's shape. */
+    @Test
+    fun theFollowedPictureIsFollowedAfterALookAtAnotherModel() {
+        val wan = com.abrah.nightmare.npu.WanVideoNode
+        opened(com.abrah.nightmare.canvas.T2V14)
+        val id = g().nodes.single { it.type == com.abrah.nightmare.npu.WanA14Node.name }.id
+        for (type in listOf(wan.name, "nd.sample", com.abrah.nightmare.npu.WanA14Node.name)) {
+            vm.setVideoModel(id, type)
+            assertEquals(type, "true", g().byId[id]!!.params[wan.FOLLOW_PICTURE])
+        }
+    }
 }

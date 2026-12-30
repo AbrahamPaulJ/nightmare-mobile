@@ -7908,8 +7908,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * ⭐⭐ The video flows' model choice: the video node becomes Wan 2.2 (`wan.sample`) or Neodragon
-     * (`nd.sample`), keeping its id, wires, seed and framing; the rest goes back to the new type's own
-     * defaults (their sizes and lengths differ). The user's call, 2026-10-15: Wan by default.
+     * (`nd.sample`), keeping its id, wires, framing and every setting the new type has too, as Swap flow does
+     * ([swapVideoFlow]): parts, their prompts and Smooth motion were lost by a look at another model. Size and length go back
+     * to the new type's own (theirs differ), and a LoRA fits one model only. The user's call, 2026-10-15: Wan by default.
+     * ⚠ [com.abrah.nightmare.npu.WanVideoNode.FOLLOW_PICTURE] stays on every type: it says what the wired picture is, and every
+     * Wan node follows it. Dropped, a clip back on the 14B cut a strip out of its picture again.
      */
     fun setVideoModel(nodeId: String, newType: String) {
         val g = canvas.workflow.graph
@@ -7918,7 +7921,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (node.type == newType) { refillOpeningPrompt(node); return }
         val ports = nodeTypes[newType]?.inputs?.map { it.name }?.toSet().orEmpty()
         val outs = nodeTypes[newType]?.outputs?.map { it.name }?.toSet().orEmpty()
-        val keep = node.params.filterKeys { it in setOf("seed", "x", "y", "w", "h") }
+        val declared = nodeTypes[newType]?.widgets?.map { it.name }?.toSet().orEmpty()
+        val keep = node.params.filterKeys {
+            (it in declared && it !in VIDEO_MODEL_OWN) || it in setOf("seed", "x", "y", "w", "h", com.abrah.nightmare.npu.WanVideoNode.FOLLOW_PICTURE)
+        }
         // ⭐ The wired prompt becomes the new model's opening prompt ([com.abrah.nightmare.npu.VideoPrompts]) while it is
         // still an opening prompt or empty, never over the person's own text: MiniMax H3 opens on its structured prompt.
         val promptId = node.inputs["prompt"]?.node
@@ -7939,6 +7945,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         canvas = canvas.copy(workflow = canvas.workflow.copy(graph = next))
         say("video model: ${nodeTypes[newType]?.paletteName ?: newType}")
     }
+
+    /** ⚠ A video model's own, never carried to another ([setVideoModel]). */
+    private val VIDEO_MODEL_OWN = setOf("width", "height", "seconds", SdSampler.LORAS)
 
     private fun unsavedFlow(): Boolean =
         currentWorkflowName == null && canvas.workflow.graph.nodes.isNotEmpty()
