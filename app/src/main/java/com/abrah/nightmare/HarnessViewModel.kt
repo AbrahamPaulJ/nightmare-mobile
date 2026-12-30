@@ -3655,7 +3655,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val shown = canvas.rendered[nodeId] ?: canvas.previews[nodeId]?.first
         // ⚠ The flow that MADE that picture ([flowBehind]), not the canvas as edited since: the prompt typed after the
         // Run is not this picture's.
-        val g = flowBehind(shown, nodeId).graph
+        val g = graphBehind(shown, nodeId)
         val bmp = shown?.let { imageFor(it) }
         // ⭐ A look enlarged after the Run: this node's time is that upscale's ([upscaleLook]), not the Run's pass-through.
         // ⚠ None when it is not known (read from the cache): the pass-through's few ms are not the upscale's.
@@ -10705,7 +10705,27 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ Every picture [r] made, poster or output, filed against [ran] for a later keep ([ranFlows]). */
     private fun rememberRanFlow(r: GraphRun, ran: com.abrah.nightmare.canvas.Workflow, fixed: Map<String, String> = PromptPrefix.of(getApplication(), ran.graph)) {
-        for (v in r.outputs.values) v.previewImage()?.id?.let { ranFlows[it] = ran; ranFixed[it] = fixed; openedTook.remove(it) }
+        val flow = ran.namingModels()
+        for (v in r.outputs.values) v.previewImage()?.id?.let { ranFlows[it] = flow; ranFixed[it] = fixed; openedTook.remove(it) }
+    }
+
+    /** ⭐ A flow just run, with the model behind each upscaler button as it is NOW: the button may stand for another one later. */
+    private fun com.abrah.nightmare.canvas.Workflow.namingModels() =
+        copy(graph = MediaOutputNode.stampUpscalerModel(graph) { UpscalerChoice.resolve(getApplication(), it)?.id })
+
+    /**
+     * ⭐ [flowBehind], its Output [nodeId] naming the upscaler that made [imageId]. A picture from before the app was restarted asks its
+     * item in Results; with none, only the button is named, never the model behind it today. No picture: what the next Run takes.
+     */
+    private fun graphBehind(imageId: String?, nodeId: String): Graph {
+        val flow = flowBehind(imageId, nodeId)
+        if (imageId == null) return flow.namingModels().graph
+        val node = flow.graph.byId[nodeId]
+        if (node == null || !MediaOutputNode.autoUpscales(node) || ranFlows[imageId]?.graph === flow.graph) return flow.graph
+        val model = kept.firstOrNull { it.imageId == imageId }?.let { results.flow(it.id) }?.workflow?.graph?.byId?.get(nodeId)
+            ?.params?.get(MediaOutputNode.UPSCALER_MODEL)
+        val named = node.copy(params = node.params - MediaOutputNode.UPSCALER_MODEL + listOfNotNull(model?.let { MediaOutputNode.UPSCALER_MODEL to it }))
+        return Graph(flow.graph.nodes.map { if (it.id == nodeId) named else it })
     }
 
     /** ⚠ Image ids whose keep is still being written. See [keepResult]. */
@@ -10800,11 +10820,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         given: Map<String, Long>? = null, source: com.abrah.nightmare.canvas.Result? = null,
     ): ToKeep {
         // ⭐ GitHub #119: a picture kept by hand after the canvas was edited keeps the flow that MADE it ([ranFlows]).
-        // ⭐ GitHub #189: the upscaler MODEL each auto upscale ran as, so Info names it, not its button.
-        val kept = (flow ?: ranFlows[imageId] ?: canvas.workflow).let { w ->
+        // ⭐ GitHub #189: the upscaler MODEL each auto upscale ran as, so Info names it, not its button. ⚠ A flow from [ranFlows] says it already.
+        val made = if (flow == null) ranFlows[imageId] else null
+        val kept = (flow ?: made ?: canvas.workflow).let { w ->
             // ⭐ One picture of a sweep is kept with its own values and nothing armed.
             val own = if (batchId != null) BatchParams.released(w.graph) else w.graph
-            w.copy(graph = postLooks.stamped(MediaOutputNode.stampUpscalerModel(own) { UpscalerChoice.resolve(getApplication(), it)?.id }, imageId))
+            val named = if (made != null) own else MediaOutputNode.stampUpscalerModel(own) { UpscalerChoice.resolve(getApplication(), it)?.id }
+            w.copy(graph = postLooks.stamped(named, imageId))
         }
         val graph = kept.graph
         // ⭐⭐ The sampler UPSTREAM OF THIS PICTURE, through [samplerFor] — the
@@ -11793,9 +11815,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val node = g.nodes.firstOrNull { MediaOutputNode.autoUpscales(it) && (reach == null || it.id in reach) } ?: return
             val p = MediaOutputNode.effectiveParams(node)
             val id = p[MediaOutputNode.UPSCALER].orEmpty()
-            // ⚠ The live canvas (upTo): what it runs now, since a reopened flow's stamp is from its old run.
-            val model = if (upTo != null) UpscalerChoice.resolve(getApplication(), id)?.id
-                else node.params[MediaOutputNode.UPSCALER_MODEL]
+            // ⚠ On the live canvas too: [graphBehind] has named it.
+            val model = node.params[MediaOutputNode.UPSCALER_MODEL]
             out += text(R.string.knob_upscaler) to UpscalerChoice.infoName(getApplication(), id, model)
             p[MediaOutputNode.SCALE]?.takeIf { it.isNotBlank() }?.let { out += text(R.string.knob_upscale) to it }
             // ⭐ GitHub #235: named when it was changed, for the upscaler that reads it.
@@ -14302,7 +14323,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (values.isEmpty() && plain.isEmpty()) return
         val flow = MediaOutputNode.asPlain(ran, plain.keys)
         val done = values.mapNotNull { (id, v) -> v.previewImage()?.let { id to it.id } }.toMap()
-        for (id in done.values) { ranFlows[id] = ran; ranFixed[id] = fixed; openedTook.remove(id) }
+        val named = ran.namingModels()
+        for (id in done.values) { ranFlows[id] = named; ranFixed[id] = fixed; openedTook.remove(id) }
         partialRun = partialRun + done.values
         canvas = canvas.copy(rendered = canvas.rendered + done)
         showPlain(plain, flow, fixed, stopped)
@@ -14386,7 +14408,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             missingModel = MissingModel.Upscale(spec)
             missingForKnob = MediaOutputNode.UPSCALE.knobLabel(getApplication())
         }
-        override fun ranWith(imageId: String, nodeId: String) = ranFlows[imageId]?.graph?.byId?.get(nodeId)?.let(PostSteps::read)
+        override fun ranWith(imageId: String, nodeId: String) = ranFlows[imageId]?.graph?.byId?.get(nodeId)?.let { n ->
+            // ⭐ …and the model that enlarged it, once another one stands behind that button ([PostSteps.keepingUpscale]).
+            val p = PostSteps.read(n)
+            val by = n.params[MediaOutputNode.UPSCALER_MODEL]?.takeIf { MediaOutputNode.autoUpscales(n) && it != model(p[MediaOutputNode.UPSCALER].orEmpty()) }
+            if (by == null) p else p + (MediaOutputNode.UPSCALER_MODEL to by)
+        }
 
         override fun show(nodeId: String, looks: Looks) {
             val now = looks.current

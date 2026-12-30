@@ -253,4 +253,80 @@ class OutputUpscalerDefaultTest {
             Prefs.setUpscalerFor(ctx, UpscaleSlot.REALISTIC, realistic)
         }
     }
+
+    /**
+     * ⚠⚠ Info on the canvas named the upscaler that stands behind the button today: one chosen in Settings after the Run was said to
+     * have made the picture. The same for a picture kept by hand after that, and for a colour tried on it.
+     */
+    @Test
+    fun infoNamesTheUpscalerThatMadeThePictureNotTheOneBehindItsButtonNow() {
+        val remacri = "upscaler_remacri"
+        val its = UpscalerChoice.infoName(ctx, realistic, realistic)
+        val other = UpscalerChoice.infoName(ctx, remacri, remacri)
+        try {
+            afterARun(upscaled = true) { vm, out ->
+                fun info() = vm.detailsOfNode(out).toMap()["Upscaler"]
+                val shown = vm.canvas.previews[out]!!.first
+                assertEquals(its, info())
+                File(BackendProcess.modelsDir(ctx), remacri).apply { mkdirs() }.resolve("upscaler.pth").writeBytes(ByteArray(16) { 1 })
+                UpscalerCatalog.refresh(ctx)
+                vm.chooseUpscaler(UpscaleSlot.REALISTIC, remacri)
+                assertEquals("the control: another model behind the button", remacri, UpscalerChoice.resolve(ctx, realistic)?.id)
+                settle()
+                assertEquals("nothing was enlarged again", shown, vm.canvas.previews[out]!!.first)
+                assertEquals("Info on the canvas", its, info())
+
+                // Kept by hand now, with its autosaved item gone.
+                vm.kept.forEach { vm.deleteResult(it.id) }
+                until("dropped") { vm.kept.isEmpty() }
+                vm.keepResult(shown)
+                until("kept by hand") { vm.kept.size == 1 }
+                assertEquals("Info in Results", its, vm.detailsOf(vm.kept.single()).toMap()["Upscaler"])
+
+                vm.updateCanvas(vm.canvas.setParam(out, MediaOutputNode.AUTO_COLOR, "true"))
+                until("coloured") { vm.postLooks.of(out)!!.items.size == 3 }
+                assertEquals("on the same enlargement", 128, vm.postLooks.of(out)!!.current.width)
+                assertEquals("Info under a colour", its, info())
+
+                // The control: a picture made with the other one from here on says so.
+                val sampler = vm.canvas.workflow.graph.byId.getValue(out).inputs.getValue("media").node
+                val made = vm.ops.images.put(picture(34, 40))
+                val next = vm.ops.images.put(picture(136, 40))
+                val values = mapOf<String, Value>(sampler to Value.Image(made, 34, 34), out to Value.Image(next, 136, 136))
+                vm.landBatchRun(GraphRun(emptyList(), values, 25_100))
+                vm.keepLanded(values, vm.canvas.workflow.let { it.copy(graph = MediaOutputNode.nameUpscaler(it.graph, realistic)) })
+                assertEquals("the next Run's", other, info())
+            }
+        } finally {
+            Prefs.setUpscalerFor(ctx, UpscaleSlot.REALISTIC, realistic)
+        }
+    }
+
+    /** ⚠ After a restart no Run is remembered: the picture's item in Results says which upscaler made it, and without one only the button is named. */
+    @Test
+    fun aPictureFromBeforeARestartAsksItsItemForItsUpscaler() {
+        val remacri = "upscaler_remacri"
+        val its = UpscalerChoice.infoName(ctx, realistic, realistic)
+        try {
+            afterARun(upscaled = true) { vm, out ->
+                val before = vm.canvas
+                File(BackendProcess.modelsDir(ctx), remacri).apply { mkdirs() }.resolve("upscaler.pth").writeBytes(ByteArray(16) { 1 })
+                UpscalerCatalog.refresh(ctx)
+                Prefs.setUpscalerFor(ctx, UpscaleSlot.REALISTIC, remacri)
+                val again = HarnessViewModel(ctx)
+                try {
+                    until("Results read") { again.kept.isNotEmpty() }
+                    again.updateCanvas(before.copy(workflow = before.workflow.copy(graph = MediaOutputNode.nameUpscaler(before.workflow.graph, realistic))))
+                    assertEquals(its, again.detailsOfNode(out).toMap()["Upscaler"])
+                    again.kept.forEach { again.deleteResult(it.id) }
+                    until("dropped") { again.kept.isEmpty() }
+                    assertEquals(UpscalerChoice.infoName(ctx, realistic, null), again.detailsOfNode(out).toMap()["Upscaler"])
+                } finally {
+                    again.viewModelScope.cancel()
+                }
+            }
+        } finally {
+            Prefs.setUpscalerFor(ctx, UpscaleSlot.REALISTIC, realistic)
+        }
+    }
 }
