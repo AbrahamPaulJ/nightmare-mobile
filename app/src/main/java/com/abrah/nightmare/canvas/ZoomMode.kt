@@ -183,7 +183,7 @@ private fun androidx.compose.foundation.layout.BoxScope.StepPanel(
             Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             // ⭐ (the user, 2026-12-31) ⚠ Not sideways either: the panel has no height to spare there, above all in large letters.
             if (advice != null && !com.abrah.nightmare.ui.shortWindow()) Text(
-                advice, style = MaterialTheme.typography.bodySmall,
+                advice, style = MaterialTheme.typography.bodySmall.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             )
         }

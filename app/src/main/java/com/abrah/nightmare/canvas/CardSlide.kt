@@ -12,7 +12,7 @@ data class HeldCard(val at: Pt, val over: Set<String>)
 /**
  * ⭐⭐ "Slide covered cards down" (the user, 2026-12-31): a larger text makes a prompt card taller, and the cards under it are DRAWN lower,
  * just enough to be clear. Pure, and only for [layout]: the drawing, the wires, the taps and the opening view all read these places, and the
- * flow, its file and undo never hold them, so with smaller text a card is back where it was put.
+ * flow, its file and undo never hold them, so with smaller text a card is back where it was put. ⚠ But for a drag ([takenUp]).
  *
  * What a card does is decided by how the two stood at the smallest text ([NodeBox.plainHeight]):
  * - clear of the one above: once covered it goes down by what is missing and the gap they had, at most [SLIDE_GAP];
@@ -43,6 +43,21 @@ internal fun slid(boxes: List<NodeBox>, held: Map<String, HeldCard> = emptyMap()
         above += b
     }
     return boxes.map { b -> push.getValue(b.id).let { if (it == 0f) b else b.copy(topLeft = Pt(b.topLeft.x, b.topLeft.y + it)) } }
+}
+
+/**
+ * ⭐ The cards of [seen] whose place becomes the one they are seen at when [ids] are dragged: those of them that were drawn lower than they
+ * were put, and what is drawn lower under those. ⚠⚠ Without the second half the card under a dragged one kept its old place, which the
+ * dragged card's new one now lay on: it jumped up beneath it at the first unit, and the flow was saved with one on the other.
+ */
+internal fun takenUp(workflow: Workflow, seen: List<NodeBox>, ids: Set<String>): List<NodeBox> {
+    val out = ArrayList<NodeBox>()
+    fun put(b: NodeBox) = workflow.positions.getValue(b.id)
+    val lower = seen.filter { b -> workflow.positions[b.id].let { it != null && it != b.topLeft } }
+    for (b in lower.sortedWith(compareBy({ put(it).y }, { put(it).x }, { it.id }))) {
+        if (b.id in ids || out.any { it.topLeft.x < b.right && b.topLeft.x < it.right }) out += b
+    }
+    return out
 }
 
 /** ⭐ [ids] as cards held where they are in [workflow]: laid out with [lay], each on the cards it lies on there. */

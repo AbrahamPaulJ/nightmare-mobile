@@ -491,8 +491,8 @@ data class CanvasState(
             is Gesture.DraggingNode -> {
                 val ids = if (g.id in selection && selection.size > 1) selection else setOf(g.id)
                 // ⭐ A card drawn lower than it was put ([slid]) is taken up where it is seen, and from here on that is its place.
-                val from = if (g.moved) workflow else boxes(types).filter { it.id in ids && it.id in workflow.positions }
-                    .fold(workflow) { w, b -> if (w.positions[b.id] == b.topLeft) w else w.moved(b.id, b.topLeft) }
+                val taken = if (g.moved) emptyList() else takenUp(workflow, boxes(types), ids)
+                val from = taken.fold(workflow) { w, b -> w.moved(b.id, b.topLeft) }
                 val next = if (ids.size > 1) {
                     // ⚠ The delta is where the grabbed node WOULD land less
                     // where it is now, so the group follows the finger at the
@@ -508,7 +508,7 @@ data class CanvasState(
                     workflow = next,
                     gesture = g.copy(moved = true),
                     // ⚠ Told at every move, not at the end: a second finger ends a drag without a release ([pinched]).
-                    held = held.filterKeys { it !in ids } + heldAt(next, ids) { layout(next, types, previews, beforePreviews, controlHints, held = held + it) },
+                    held = held.filterKeys { it !in ids } + heldAt(next, ids + taken.map { it.id }) { layout(next, types, previews, beforePreviews, controlHints, held = held + it) },
                 )
             }
 

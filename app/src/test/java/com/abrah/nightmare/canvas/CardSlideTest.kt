@@ -112,12 +112,37 @@ class CardSlideTest {
             for (part in listOf(0.3f, 0.7f, 1f)) {
                 s = s.drag(Pt(finger.x + to.x * part, finger.y + to.y * part), Pt(0f, 0f), NODE_TYPES)
                 assertEquals("$to, group $group", before.top("photo") + to.y * part, seen().top("photo"), 0.01f)
+                if (!group && to.y == 1f) assertEquals("what is not dragged stays", before.top("other"), seen().top("other"), 0.01f)
                 if (group) assertEquals(before.top("other") + to.y * part, seen().top("other"), 0.01f)
             }
             s = s.release(Pt(finger.x + to.x, finger.y + to.y), NODE_TYPES)
             assertEquals(before.top("photo") + to.y, seen().top("photo"), 0.01f)
             assertEquals("what is saved is where it was dropped", before.top("photo") + to.y, s.workflow.positions.getValue("photo").y, 0.01f)
         }
+    }
+
+    /** ⭐ The middle one of three taken by a unit: the one under it, which slid too, stays, and the flow is saved with no card on another. */
+    @Test
+    fun theCardUnderADraggedOneStays() {
+        val (prompt, negative) = texts.maxBy { it.first.length + it.second.length }
+        val high = flow("a", "", "b" to Pt(24f, 1100f)).at(CanvasTextSize.NORMAL).last().height
+        val w = flow(prompt, negative, "b" to Pt(24f, 1100f), "c" to Pt(24f, 1100f + high + 30f), "beside" to Pt(700f, 1100f))
+        for (by in listOf(1f, -1f, 10f)) {
+            var s = CanvasState(w)
+            val before = layout(w, NODE_TYPES)
+            assertTrue("the control: it did slide", before.top("c") > w.positions.getValue("c").y)
+            val finger = Pt(120f, before.top("b") + 12f)
+            s = s.press(finger, NODE_TYPES).drag(Pt(finger.x, finger.y + by), Pt(0f, 0f), NODE_TYPES)
+            val now = layout(s.workflow, NODE_TYPES, held = s.held)
+            assertEquals(before.top("b") + by, now.top("b"), 0.01f)
+            for (id in listOf("prompt", "c", "beside")) assertEquals("$id, by $by", before.top(id), now.top(id), 0.01f)
+            for (size in CanvasTextSize.entries) assertEquals("read from the file at $size", emptyList<String>(), s.workflow.at(size).touching())
+            assertEquals(1100f, s.workflow.positions.getValue("beside").y, 0f)
+        }
+        // ⭐ A card that did not slide takes nothing along: the prompt itself.
+        val p = layout(w, NODE_TYPES).first()
+        val s = CanvasState(w).press(Pt(200f, p.topLeft.y + 12f), NODE_TYPES).drag(Pt(200f, p.topLeft.y + 11f), Pt(0f, 0f), NODE_TYPES)
+        assertEquals(w.positions - "prompt", s.workflow.positions - "prompt")
     }
 
     /** ⭐ Dropped clear, a card still makes way for a prompt that is typed longer; an undone drag leaves an ordinary card. */
