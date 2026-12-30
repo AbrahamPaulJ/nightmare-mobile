@@ -168,6 +168,9 @@ private const val FIRST_LEAST = 4.5f
 private const val REST_LEAST = 4f
 private const val NAME_STEP = 0.25f
 
+/** ⚠ Above this size a plain word is not cut ([cutsAWord]). */
+private const val CUT_MOST = 6f
+
 /** ⚠ Above this size no line of one or two letters is left at the end of a broken name. */
 private const val SHORT_END_LEAST = 5f
 
@@ -191,8 +194,17 @@ internal fun fitName(alone: Boolean, scale: Float = 1f, fits: (NameFit) -> Boole
     return NameFit(size, 0f, broken = true)
 }
 
+private val WORD_IN_WORD = Regex("(?<=[a-z])(?=[A-Z])")
+
+/** ⚠ Whether [lines] cut a word of a plain name, no file's: only where it could not be read any smaller. */
+internal fun cutsAWord(label: String, lines: List<String>): Boolean =
+    label.none { it in " _.-" } && lines.zipWithNext().any { (a, b) -> !(a.last().isLowerCase() && b.first().isUpperCase()) }
+
 /** ⭐ The lines of a name too long for whole words: it breaks after a space, "_", "-" and ".", and inside a piece only where the piece alone is wider than the row. */
 internal fun nameLines(label: String, fits: (String) -> Boolean): List<String> {
+    // ⭐ One word of two ("AbsoluteReality"): where the second begins, before anywhere else.
+    val parts = if (label.any { it in " _.-" }) emptyList() else label.split(WORD_IN_WORD)
+    if (parts.size > 1 && !fits(label) && parts.all(fits)) return parts.fold(emptyList<String>()) { l, p -> if (l.isNotEmpty() && fits(l.last() + p)) l.dropLast(1) + (l.last() + p) else l + p }
     val lines = mutableListOf("")
     for (piece in label.split(Regex("(?<=[ _.-])"))) {
         if (fits((lines.last() + piece).trimEnd())) { lines[lines.lastIndex] += piece; continue }
@@ -269,7 +281,7 @@ private fun ModelName(name: String, modifier: Modifier) {
                 when {
                     f.broken -> broken(f.first).let { lines ->
                         // ⚠ Each line once more in its own size: letters are not exactly as wide as scaled ones, and a name lost its last "s".
-                        lines.size * high("X", firstStyle(f.first, density)) <= room && (f.first <= SHORT_END_LEAST || lines.last().length > 2) &&
+                        lines.size * high("X", firstStyle(f.first, density)) <= room && (f.first <= SHORT_END_LEAST || lines.last().length > 2) && (f.first <= CUT_MOST || !cutsAWord(label, lines)) &&
                             lines.all { wide(it, firstStyle(f.first, density)) <= width }
                     }
                     f.rest == 0f -> wide(word, firstStyle(f.first, density)) <= width
