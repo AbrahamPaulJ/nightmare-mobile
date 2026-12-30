@@ -1,5 +1,7 @@
 package com.abrah.nightmare.canvas
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.abrah.nightmare.Graph
 import com.abrah.nightmare.Node
 import com.abrah.nightmare.NodeType
