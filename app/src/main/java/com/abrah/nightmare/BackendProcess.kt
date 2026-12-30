@@ -1693,7 +1693,8 @@ object BackendProcess {
                         // FLUX.3 (`dit/048` "default"), the path its sd-cli edit matched upstream on (`docs/FLUX3.md` §3).
                         // ⭐ MiniMax H3 Image the same (GitHub #149): `dit/100` reads the pictures as H3's reference blocks.
                         // ⚠ Not for its image to image ([ContextKey.plainStart]).
-                        if (spec?.family == Family.FLUX3 || (spec?.family == Family.H3IMAGE && !plainStart)) put("NM_DIT_NATIVE_EDIT", "1")
+                        // ⭐ Ideogram 4.6 the same (`dit/316`): its pictures are references, never a start picture at full strength.
+                        if (spec?.family == Family.FLUX3 || spec?.family == Family.IDEOGRAM46 || (spec?.family == Family.H3IMAGE && !plainStart)) put("NM_DIT_NATIVE_EDIT", "1")
                         // ⭐ SnapRef on Anima (`dit/190`) and MOSS (`dit/280`, [ContextKey.snapRef]): the adapter, and the backend's leave to pass a reference.
                         if (nets != 0) putAll(AnimaNets.env(context, nets)) else AnimaNets.idle()
                         if (nets == 0 && control) putAll(AnimaControl.env(context))

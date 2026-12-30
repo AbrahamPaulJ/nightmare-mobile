@@ -130,6 +130,9 @@ object ModelCatalog {
     /** ⭐ Ideogram 4's own LoRA, in its folder ([ModelSpec.ownLora]): ostris' TurboTime, its few-step distillation. */
     const val IDEOGRAM_LORA = "turbotime.safetensors"
 
+    /** ⭐ Ideogram 4.6's own LoRA ([ModelSpec.ownLora]): lvladikov's 3-step distillation, made for 4.6. */
+    const val IDEOGRAM46_LORA = "ideogram46_3steps.safetensors"
+
     /** ⚠ The size a NEW node starts at, and the context key's constant size. */
     val DIT_RES = Res(1024, 1024)
     /**
@@ -2218,6 +2221,26 @@ object ModelCatalog {
                 RemoteFile(HF + "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors", "vae.safetensors", 336_213_556L),
                 RemoteFile(HF + "Qwen/Qwen3-VL-8B-Instruct/resolve/main/tokenizer.json", "tokenizer.json", 7_032_403L),
                 RemoteFile(HF + "ostris/ideogram_4_turbotime_lora/resolve/main/ideogram_4_turbotime_v1.safetensors", IDEOGRAM_LORA, 846_778_576L),
+            ),
+        ),
+        // ⭐⭐ Ideogram 4.6 dev (the same non-commercial agreement; `NOTICE`), experimental: simota1987's Q4_0, Ideogram 4's encoder, VAE and tokenizer
+        // (BORROWED when Ideogram 4 is installed, [ModelSpec.partsFrom]: 5.13 GB) and lvladikov's 3-step LoRA on every render. ⭐ An editor too
+        // (`dit/316`): a reference is read in its own shape, one megapixel at most. ⚠ It needs an engine with `dit/316`. Sizes read off the files 2026-12-31.
+        dit(
+            "ideogram_46_dev", "Ideogram 4.6 (3 steps)", Family.IDEOGRAM46, KREA2, steps = 3,
+            ownDitParts = true,
+            partsFrom = "ideogram_4_turbo",
+            minRamBytes = Prefs.RAM_12GB_CLASS_BYTES,
+            minArch = DIT_GGML_MIN_ARCH,
+            startRes = Res(768, 768),
+            prompt = "a cozy bookshop storefront at dusk, a wide wooden sign above the window reads OPEN LATE, warm light, realistic photograph",
+            ownLora = IDEOGRAM46_LORA,
+            files = listOf(
+                RemoteFile(HF + "simota1987/Ideogram-4.6-dev-Q4_0-GGUF/resolve/main/ideogram_4.6-Q4_0.gguf", "dit.gguf", 5_413_569_376L),
+                RemoteFile(HF + "unsloth/Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen3-VL-8B-Instruct-Q4_0.gguf", "llm.gguf", 4_787_333_984L),
+                RemoteFile(HF + "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors", "vae.safetensors", 336_213_556L),
+                RemoteFile(HF + "Qwen/Qwen3-VL-8B-Instruct/resolve/main/tokenizer.json", "tokenizer.json", 7_032_403L),
+                RemoteFile(HF + "lvladikov/Ideogram-4.6-dev-Distill-3steps-eDMD-LADD-LoRA/resolve/main/ideogram46_3steps_edmd_ladd_rank_64_lora_comfyui.safetensors", IDEOGRAM46_LORA, 501_413_728L),
             ),
         ),
         // ⭐ MiniMax H3 Image ([Family.H3IMAGE], `docs/MINIMAX-H3.md` §7): our Q4_0 of Comfy-Org's pruned bf16 DiT (40.2 GB:

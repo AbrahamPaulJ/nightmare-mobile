@@ -284,7 +284,7 @@ object DitMemoryPlan {
      * ⚠ GitHub #167 (an S25 Ultra, 1.6.364): MOSS-Image, the FLUX.2 VAE too, image to image at 640x832 encoded the
      * input as ONE 40x52 tile and died the same way (`dspqueue_read failed 0x2e`, SIGABRT), twice.
      */
-    private val VAE16_TILED = setOf(Family.FLUX2, Family.FIBO2, Family.FLUX3, Family.MOSS)
+    private val VAE16_TILED = setOf(Family.FLUX2, Family.FIBO2, Family.FLUX3, Family.MOSS, Family.IDEOGRAM46)
 
     // ───────────────────────────── the request ─────────────────────────────
 
@@ -450,7 +450,7 @@ object DitMemoryPlan {
             // built-in's 6.8 GB, loaded whole from 10.7 GB free on a 16 GB phone, and Android killed the app.
             Family.KREA2 -> kreaFootprint(big, req.ditBytes)
             // ⭐ Krea-sized: Krea's footprint, scaled up by the DiT's size, never down (NitroFusion's Q8 is 7.2 GB).
-            Family.IDEOGRAM, Family.ZIMAGE ->
+            Family.IDEOGRAM, Family.IDEOGRAM46, Family.ZIMAGE ->
                 if (req.gpuWhole) null else kreaFootprint(big, req.ditBytes.takeIf { it > 0 } ?: catalogueDitBytes(spec))
             // ⭐ Klein 4B (GitHub #170): measured whole, it took a 12 GB Fold from 5.4 GB free to 534 MB at 1024² and lmkd
             // closed the app; text to image only here (an edit's budget comes first, [kleinEditBudget]).
@@ -655,7 +655,7 @@ object DitMemoryPlan {
         return footprint(req, dev)?.let { freeRamBudget(it, availBytes) }
     }
 
-    private val KREA_RULE_FAMILIES = setOf(Family.KREA2, Family.IDEOGRAM, Family.ZIMAGE, Family.FIBO2, Family.FLUX1, Family.H3IMAGE)
+    private val KREA_RULE_FAMILIES = setOf(Family.KREA2, Family.IDEOGRAM, Family.IDEOGRAM46, Family.ZIMAGE, Family.FIBO2, Family.FLUX1, Family.H3IMAGE)
 
     /**
      * ⚠ Pure: a family the BACKEND does not put on `all=disk` itself (Krea 2 and Qwen are its `own_only`) but whose

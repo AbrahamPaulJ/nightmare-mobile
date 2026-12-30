@@ -827,6 +827,8 @@ class SdSampler(
         val MOSS = SdSampler("moss.sample", Family.MOSS, inpaint = false)
         /** ⭐ Ideogram 4 (`docs/ROADMAP.md`) — text to image only, its TurboTime LoRA always on ([ModelSpec.ownLora]). */
         val IDEOGRAM = SdSampler("ideogram.sample", Family.IDEOGRAM, inpaint = false)
+        /** ⭐ Ideogram 4.6 (`dit/316`): text to image and an editor ([Family.edit]), its 3-step LoRA always on. ⚠ No inpaint: not measured. */
+        val IDEOGRAM46 = SdSampler("ideogram46.sample", Family.IDEOGRAM46, inpaint = false)
         /** ⭐ FLUX.3 Image Klein (`docs/DIT.md`) — text to image only, as Ideogram, until its edit is measured. */
         val FLUX3 = SdSampler("flux3.sample", Family.FLUX3, inpaint = false)
         /** ⭐ FLUX.1 dev (`docs/IMPORTS.md`) — text to image; inpaint is [FLUX1_INPAINT]. */
@@ -913,7 +915,7 @@ class SdSampler(
         const val DUMP_PATCH = "dump_patch"
 
         val ALL = listOf(
-            SD15, SD15_SWAP, SDXL, SDXL_SWAP, ANIMA, FLUX2, ZIMAGE, QWEN21, KREA2, ANIMA_DIT, MOSS, IDEOGRAM, FLUX3, FLUX1, FIBO2, H3IMAGE,
+            SD15, SD15_SWAP, SDXL, SDXL_SWAP, ANIMA, FLUX2, ZIMAGE, QWEN21, KREA2, ANIMA_DIT, MOSS, IDEOGRAM, IDEOGRAM46, FLUX3, FLUX1, FIBO2, H3IMAGE,
             SD15_INPAINT, SD15_SWAP_INPAINT, SDXL_INPAINT, SDXL_SWAP_INPAINT, ANIMA_INPAINT,
             ZIMAGE_INPAINT, QWEN21_INPAINT, KREA2_INPAINT, ANIMA_DIT_INPAINT, MOSS_INPAINT, FLUX2_INPAINT,
             FLUX1_INPAINT, FIBO2_INPAINT,
@@ -1565,7 +1567,7 @@ class SdSampler(
      * ControlNet pack) or Wan (a video).
      */
     private val offersDetail: Boolean
-        get() = !inpaint && family !in setOf(Family.WAN, Family.IDEOGRAM, Family.FLUX3, Family.FLUX1, Family.FIBO2, Family.H3IMAGE)
+        get() = !inpaint && family !in setOf(Family.WAN, Family.IDEOGRAM, Family.IDEOGRAM46, Family.FLUX3, Family.FLUX1, Family.FIBO2, Family.H3IMAGE)
 
     /** The size a face or hand is redrawn at ([detail]). */
     private fun detailPatch(spec: ModelSpec): Pair<Int, Int> =
@@ -1601,7 +1603,7 @@ class SdSampler(
     private fun detailWidgets(): List<Widget> = listOfNotNull(
         // ⭐ On every sampler but Wan: it acts on image to image, inpaint and Fix faces / hands.
         Widget(MATCH_COLORS, "bool", "false", hintRes = R.string.hint_match_colours)
-            .takeIf { family != Family.WAN && family != Family.MOSS && family != Family.IDEOGRAM && family != Family.FLUX3 && family != Family.FLUX1 && family != Family.FIBO2 && family != Family.H3IMAGE },
+            .takeIf { family != Family.WAN && family != Family.MOSS && family != Family.IDEOGRAM && family != Family.IDEOGRAM46 && family != Family.FLUX3 && family != Family.FLUX1 && family != Family.FIBO2 && family != Family.H3IMAGE },
     ) + if (!offersDetail) emptyList() else listOf(
         Widget(com.abrah.nightmare.detail.Detailer.FIX_FACES, "bool", "false", hintRes = R.string.hint_fix_faces),
         Widget(com.abrah.nightmare.detail.Detailer.FIX_HANDS, "bool", "false", hintRes = R.string.hint_fix_hands),

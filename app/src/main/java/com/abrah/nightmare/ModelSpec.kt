@@ -148,6 +148,11 @@ enum class Family(
      */
     IDEOGRAM("Ideogram 4", GP_DIT, GP_DIT_NEG, "ideogram", dit = true),
     /**
+     * ⭐ **Ideogram 4.6** (engine `dit/316`, `docs/IDEOGRAM.md` §7): Ideogram 4's transformer, encoder and VAE, and an editor: its pictures go in
+     * as references, in their own shape. Its own family because [edit] belongs to a family, and Ideogram 4 reads no picture.
+     */
+    IDEOGRAM46("Ideogram 4.6", GP_DIT, GP_DIT_NEG, "ideogram46", dit = true, edit = true),
+    /**
      * ⭐⭐ **FLUX.3 Image Klein** (Black Forest Labs) on the DiT engine (`docs/DIT.md` §FLUX.3, engine `dit/042`, a
      * backport of upstream sd.cpp's #2143): a new 3072-wide DiT with per-mode early blocks, Krea 2's Qwen3-VL-4B text
      * encoder and the FLUX.2 VAE. The distilled Klein: 16 steps, no CFG. ⭐ An editor too since 1.6.258 (GitHub #72;

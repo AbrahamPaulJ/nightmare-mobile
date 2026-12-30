@@ -500,6 +500,26 @@ class ModelCatalogTest {
         assertEquals(8, ideo.steps)
     }
 
+    /** ⭐ Ideogram 4.6: every part but its DiT and LoRA is Ideogram 4's own file, so it is borrowed; from the 8 Gen 3 up; an editor, which Ideogram 4 is not. */
+    @Test
+    fun ideogram46BorrowsIdeogram4sPartsAndEdits() {
+        val old = ModelCatalog.byId("ideogram_4_turbo")!!
+        val new = ModelCatalog.byId("ideogram_46_dev")!!
+        assertEquals("ideogram_4_turbo", new.partsFrom)
+        for (part in listOf("llm.gguf", "vae.safetensors", "tokenizer.json")) {
+            assertEquals(old.files.single { it.name == part }, new.files.single { it.name == part })
+        }
+        // ⚠ Its own names for its own files: the donor's LoRA must never be taken for this one's.
+        assertEquals(ModelCatalog.IDEOGRAM46_LORA, new.ownLora)
+        assertEquals(false, new.ownLora in old.requiredFiles)
+        assertEquals(ModelCatalog.KREA2, new.backendType)
+        assertEquals(ModelCatalog.DIT_GGML_MIN_ARCH, new.builds.single().minArch)
+        assertEquals(3, new.steps)
+        assertEquals(true, new.family.edit)
+        assertEquals(false, old.family.edit)
+        assertEquals(true, SdSampler.isEdit(SdSampler.IDEOGRAM46.name))
+    }
+
     /**
      * ⭐ FLUX.3 Image Klein: Krea 2's encoder and tokenizer from the same urls (the same bytes), Klein's VAE from
      * Ideogram's url, a `krea2` launch, 16 steps at CFG 1, the 8 Elite only until a lower chip is measured.
