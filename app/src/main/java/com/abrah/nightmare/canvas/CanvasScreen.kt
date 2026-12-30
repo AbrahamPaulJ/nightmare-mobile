@@ -934,7 +934,7 @@ fun CanvasScreen(
                         ?.let { state.videos[it] }
                 },
                 seed = viewedNode?.let { n ->
-                    seedFor(state.workflow.graph, n) { status[it]?.detail }
+                    state.openedSeeds[id] ?: seedFor(state.workflow.graph, n) { status[it]?.detail }
                 },
                 hasSampler = viewedNode?.let { samplerFor(state.workflow.graph, it) } != null,
                 // ⚠ The SAMPLER only, not every input. A photo's viewer keeps
@@ -1005,7 +1005,7 @@ fun CanvasScreen(
                 // already pinned — a lock button that is already locked says
                 // nothing, and the release lives in the run bar where it stays
                 // visible after this closes.
-                seedLock = viewedNode?.let { n -> seedLock(state.workflow.graph, n) { status[it]?.detail } },
+                seedLock = viewedNode?.let { n -> seedLock(state.workflow.graph, n, { status[it]?.detail }, state.openedSeeds[id]) },
                 onToggleSeedLock = { lock ->
                     val (k, v) = toggleSeedLock(lock)
                     onEdit { s -> s.setParam(lock.sampler, k, v) }

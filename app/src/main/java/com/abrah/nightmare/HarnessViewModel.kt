@@ -10409,6 +10409,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val flow = base.copy(graph = MediaOutputNode.stampUpscalerModel(base.graph.withParams(nodeId, now.params)) { UpscalerChoice.resolve(getApplication(), it)?.id })
         ranFlows[now.imageId] = flow
         ranFixed[looks.original.imageId]?.let { ranFixed[now.imageId] = it }
+        // ⭐ A look on a picture opened from Results was made with its seed.
+        canvas.openedSeeds[looks.original.imageId]?.takeIf { now.imageId !in canvas.openedSeeds }?.let { canvas = canvas.copy(openedSeeds = canvas.openedSeeds + (now.imageId to it)) }
         if (!MediaOutputNode.autosaves(canvas.workflow.graph)) return
         val bmp = shownPixels(now.imageId) ?: return
         val item = toKeep(bmp, now.imageId, flow, null, "", favourite = false, auto = true, from = nodeId, video = null)
@@ -10493,6 +10495,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             canvas = canvas.copy(
                 previews = canvas.previews + (out.id to shown),
                 videos = if (clip != null) canvas.videos + (out.id to clip) else canvas.videos,
+                openedSeeds = took.seed?.let { canvas.openedSeeds + (shown.first to it) } ?: canvas.openedSeeds,
             )
             fromResults += id
             if (clip == null) lookKeeper.bind(out.id, id, shown.first)

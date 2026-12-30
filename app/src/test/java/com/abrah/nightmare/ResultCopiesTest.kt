@@ -69,4 +69,25 @@ class ResultCopiesTest {
         val one = store.keep(bitmap(), "img_one", swept, NODE_TYPES, "78", "m", "a cat")
         assertEquals(listOf("batch:seed"), armed(store.flow(one.id)!!.workflow))
     }
+
+    /** ⭐ A random seed's picture opened from Results shows the seed that made it, with an open padlock; one tap locks it. */
+    @Test
+    fun anOpenedPictureShowsItsSeedAndOneTapLocksIt() {
+        val r = store.keep(bitmap(), "img_seed", flow("seed" to "0"), NODE_TYPES, "424242", "m", "a cat")
+        vm.openResultFlow(r.id)
+        val out = vm.canvas.workflow.graph.nodes.first { it.type == MediaOutputNode.name }.id
+        until { vm.canvas.previews[out] != null }
+        val shown = vm.canvas.previews.getValue(out).first
+        fun lock() = com.abrah.nightmare.canvas.seedLock(vm.canvas.workflow.graph, out, { "seed 5  10 ms" }, vm.canvas.openedSeeds[shown])!!
+        assertEquals("not that of a Run tried since", "424242", lock().value)
+        assertFalse("Run stays random", lock().locked)
+        val (key, value) = com.abrah.nightmare.canvas.toggleSeedLock(lock())
+        vm.updateCanvas(vm.canvas.setParam(lock().sampler, key, value))
+        assertTrue(lock().locked)
+        assertEquals("424242", samplerOf(vm.canvas.workflow.graph).params["seed"])
+        for (f in listOf("CanvasScreen.kt", "NodeInspector.kt")) {
+            val src = File("src/main/java/com/abrah/nightmare/canvas/$f").readText()
+            assertEquals("the seed row and the lock of $f", 2, Regex("openedSeeds\\[").findAll(src).count())
+        }
+    }
 }
