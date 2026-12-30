@@ -155,6 +155,23 @@ class Sd15CpuTest {
         assertEquals("CPU", routeOf(spec, adreno, RunOn.GPU))
     }
 
+    /** ⚠ SDXL's own MNN imports ask for the GPU as before, on every chip, with no driver found and after an SD 1.5 failure; only a CPU pick differs. */
+    @Test
+    fun sdxlKeepsItsGpu() {
+        val xl = ModelSpec(id = "xl", label = "xl", builds = emptyList(), family = Family.SDXL, backendType = ModelCatalog.SDXL_MNN, runtime = Runtime.CPU, prompt = "", negative = "")
+        MnnRoute.failedForTest(true)
+        for ((maker, soc) in others + ("QTI" to "SM8750")) for (driver in listOf(true, false)) {
+            onChip(maker, soc)
+            MnnRoute.failedForTest(true)
+            DitGpu.openClForTest = driver
+            DitRoute.setForTest(emptyMap())
+            assertTrue("$soc $driver", MnnRoute.asksGpu(ModelCatalog.SDXL_MNN, xl))
+            assertEquals("$soc $driver", if (driver) "GPU" else "CPU", routeOf(xl, DeviceProbe.caps()))
+            DitRoute.setForTest(mapOf("xl" to RunOn.CPU))
+            assertFalse("$soc $driver, by hand", MnnRoute.asksGpu(ModelCatalog.SDXL_MNN, xl))
+        }
+    }
+
     /** ⭐ A GPU that crashed or drew one colour is left for the CPU, a pick of it included, and stays left after a restart. */
     @Test
     fun aGpuThatFailsIsLeftForTheCpu() {

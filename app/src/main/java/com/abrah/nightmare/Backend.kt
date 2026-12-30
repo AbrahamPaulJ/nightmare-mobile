@@ -743,7 +743,7 @@ object Ops {
             .apply { variation?.let { put("subseed", it.subseed.toLong() and 0xFFFFFFFFL); put("subseed_strength", it.strength) } }
             // ⭐ An MNN model's networks on the GPU ([MnnRoute], OpenCL, upstream's switch). SDXL: 17.4 s a step at 1024² against
             // 65 s on 4 CPU cores (the S25, 2026-10-19). The first GPU run writes `unet.mnnc` beside the model.
-            .apply { MnnRoute.runningOnGpu().let { on -> MnnRoute.lastOnGpu = on == true; if (on == true) put("use_opencl", true) } }
+            .apply { if (MnnRoute.forRequest()) put("use_opencl", true) }
             .put("width", width)
             .put("height", height)
             .put("scheduler", scheduler)

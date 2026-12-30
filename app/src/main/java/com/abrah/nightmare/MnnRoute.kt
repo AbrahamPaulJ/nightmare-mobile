@@ -8,7 +8,7 @@ import java.io.File
  * through OpenCL, or the CPU, asked per request (`use_opencl`), so a change of route needs no other files.
  *
  * - **Auto**: SD 1.5 on the GPU of a Snapdragon (Adreno), on the CPU of every other chip: a Mali has drawn broken SD 1.5 pictures through this very
- *   library (local-dream #76), and none was ever measured here. SDXL keeps the GPU wherever there is OpenCL, as it always had.
+ *   library (local-dream #76), and none was ever measured here. ⚠ SDXL asks for the GPU on every phone, as it always has, and nothing learned moves it.
  * - **GPU / CPU**: the person's pick, on the model's Run on ([DitRoute], which asks here for these models).
  */
 object MnnRoute {
@@ -48,15 +48,29 @@ object MnnRoute {
     fun gpu(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn = DitRoute.choice(spec.id)): Boolean =
         hasOpenCl && when (pick) {
             RunOn.GPU -> true
-            RunOn.AUTO -> !failed && (caps.qualcomm || spec.backendType == ModelCatalog.SDXL_MNN)
+            RunOn.AUTO -> spec.backendType == ModelCatalog.SDXL_MNN || !failed && caps.qualcomm
             else -> false
         }
 
-    /** ⭐ The route of the engine that runs now, or null when it is no MNN model's. */
-    fun runningOnGpu(): Boolean? =
-        BackendProcess.launchedKey?.takeIf { isType(it.type) }?.let { key -> ModelCatalog.byId(key.model)?.let { gpu(it) } ?: false }
+    /**
+     * ⭐ Whether a request to the engine of [type] with [spec] asks for the GPU. ⚠ SDXL's Auto asks without looking for a driver file, as it always
+     * did: the engine knows more places than [hasOpenCl], and takes the CPU by itself where it finds none.
+     */
+    internal fun asksGpu(type: String?, spec: ModelSpec?): Boolean = when (type) {
+        ModelCatalog.SDXL_MNN -> spec == null || DitRoute.effective(spec) != RunOn.CPU
+        ModelCatalog.SD15_CPU -> spec != null && gpu(spec)
+        else -> false
+    }
 
-    /** ⭐ The last picture was asked of the GPU ([Ops.sample] sets it): only then is a failure held against it. */
+    /** ⭐ [asksGpu] of the engine that runs now, noting for [learnFailed] whether SD 1.5 is on the GPU. */
+    fun forRequest(): Boolean {
+        val key = BackendProcess.launchedKey
+        val on = asksGpu(key?.type, key?.let { ModelCatalog.byId(it.model) })
+        lastOnGpu = on && key?.type == ModelCatalog.SD15_CPU
+        return on
+    }
+
+    /** ⭐ The last picture was SD 1.5's and asked of the GPU ([forRequest]): only then is a failure held against it. */
     @Volatile
     internal var lastOnGpu: Boolean = false
 
@@ -81,7 +95,7 @@ object MnnRoute {
         RenderSettings.changed()
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(FAILED_KEY, true).apply()
         if (model != null && DitRoute.choice(model) == RunOn.GPU) DitRoute.set(context, model, RunOn.AUTO)
-        android.util.Log.w("MnnRoute", "the GPU failed: MNN models run on the CPU from now on")
+        android.util.Log.w("MnnRoute", "the GPU failed: SD 1.5 runs on the CPU from now on")
         return true
     }
 }
