@@ -57,7 +57,8 @@ the model's name. The page darkens: pinch, or tap **Smaller** and **Larger**, th
 - After them come **Two columns**, down to half size. The output is across the full width below, with its picture beside its
   settings, and an empty frame stands there before the first Run. This is for a phone held upright, with **Default view top
   to bottom** on.
-- Everything works where it stands, at every size. While you type, the page is large enough to read.
+- Everything works where it stands, at every size. While you type, the page keeps its size and only scrolls until your line is above the keyboard; for a
+  long prompt, the **Edit in full screen** button on its box gives it the whole screen.
 
 With the phone on its side, the result always stands beside the other steps.
 

@@ -39,7 +39,7 @@ While you edit a box, a row of buttons under it works on the tag your cursor is 
 **↓** make it heavier or lighter by 0.1 (written `(tag:1.1)`; back at 1.0 the brackets go; on a `<lora:name:0.8>` tag they change its strength),
 **✕** deletes it, **+** starts a new tag after it, and the two arrows at the end undo and redo.
 If the prompt is in **Russian or Chinese**, a **文A** button translates it to English on the
-phone; the same button undoes it. See [Settings → Prompts → Translation](settings.md#translation). While you type, **tag autocomplete** offers matching tags under the box ([Settings → Prompts → Tag autocomplete](settings.md#tag-autocomplete)).
+phone; the same button undoes it. See [Settings → Prompts → Translation](settings.md#translation). While you type, **tag autocomplete** offers matching tags under the box, or above the keyboard in two columns ([Settings → Prompts → Tag autocomplete](settings.md#tag-autocomplete)).
 
 The **picture button** on the prompt box writes a prompt from a picture. Pick one already on the
 canvas (an image node's photo, or what an output node made) or **From your phone**, and what to

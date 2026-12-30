@@ -66,7 +66,7 @@ internal class PromptRoom {
     var want by mutableIntStateOf(0)
 }
 
-/** ⚠ Null everywhere but on the prompt of the left column upright, and there too while a person types. */
+/** ⚠ Null everywhere but on the prompt of the left column upright. */
 internal val LocalPromptRoom = compositionLocalOf<PromptRoom?> { null }
 
 /** ⚠ The least a picture's frame is worth in the phone's own dp: under it the run's step, clock and log have no room in it. */

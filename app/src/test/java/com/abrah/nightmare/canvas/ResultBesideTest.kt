@@ -262,7 +262,7 @@ class ResultBesideTest {
     private fun prompt() = rule.onNode(hasSetTextAction() and hasText(state.workflow.graph.byId["prompt"]!!.params["prompt"]!!.take(12), substring = true))
     private fun box() = prompt().fetchSemanticsNode().let { Rect(it.positionInRoot, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }
 
-    /** ⭐ It fills its column down to the end of the other one, is its own height while a person types, and is stretched again after it. */
+    /** ⭐ It fills its column down to the end of the other one, and stays so while a person types. */
     @Test
     fun theBoxFillsItsColumn() {
         show(flow(1024, 768))
@@ -278,7 +278,7 @@ class ResultBesideTest {
         same("focused, no keyboard", before, box())
         keyboard(300)
         prompt().assertIsFocused().assertIsDisplayed()
-        assertTrue("${box()}", box().height < before.height && box().width > before.width * 1.8f)
+        assertEquals("typing", before.size, box().size)
         shoot("typing")
         keyboard(0)
         same("after typing", before, box())

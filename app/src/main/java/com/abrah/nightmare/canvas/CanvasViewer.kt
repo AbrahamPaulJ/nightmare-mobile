@@ -100,6 +100,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.foundation.layout.WindowInsets
@@ -459,7 +460,8 @@ internal fun FullscreenImage(
         )
         if (!chromeless) ViewerChrome(
             bands,
-            // ⚠ The eye reaches 56 dp up, the column under the picture starts at 20.
+            onBack = onDismiss,
+            // ⚠ Back and the eye reach 56 dp up, the column under the picture starts at 20.
             pillsAbove = 36.dp,
             actions = {
                 // ⚠ White rather than the theme's colours: this row sits on the
@@ -676,30 +678,33 @@ internal class ViewerBands(hidden: androidx.compose.runtime.MutableState<Boolean
 }
 
 /**
- * ⭐ The one control left when the chrome is hidden: a bottom corner, where a person finds it again (GitHub #157:
- * "a button that hides all buttons ... in the bottom corner so it's easy to find when invisible"). Both viewers.
+ * ⭐ A bottom corner's two controls, both viewers. The eye is the one left when the chrome is hidden, where a person finds it again (GitHub #157:
+ * "a button that hides all buttons ... in the bottom corner so it's easy to find when invisible"). ⭐ Left of it Back (the user, 2026-12-31: "add a
+ * back icon to the left of the eye for fullscreen views"), which goes with the other buttons.
  */
 @Composable
-private fun ViewerEye(bands: ViewerBands, modifier: Modifier) {
-    HintIconButton(
+private fun ViewerCorner(bands: ViewerBands, onBack: () -> Unit, modifier: Modifier) = Row(modifier) {
+    // ⚠ Its place stays when it is hidden: sideways the eye would jump from under the finger.
+    if (bands.hidden) Spacer(Modifier.size(48.dp))
+    else CornerIcon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, R.string.mb_back, onBack)
+    CornerIcon(
+        if (bands.hidden) com.abrah.nightmare.ui.VisibilityIcon else com.abrah.nightmare.ui.VisibilityOffIcon,
+        if (bands.hidden) R.string.viewer_show_buttons else R.string.viewer_hide_buttons,
         onClick = { bands.hidden = !bands.hidden },
-        hint = stringResource(if (bands.hidden) R.string.viewer_show_buttons else R.string.viewer_hide_buttons),
-        modifier = modifier,
-    ) {
-        Icon(
-            if (bands.hidden) com.abrah.nightmare.ui.VisibilityIcon else com.abrah.nightmare.ui.VisibilityOffIcon,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = if (bands.hidden) 0.5f else 0.85f),
-        )
-    }
+        alpha = if (bands.hidden) 0.5f else 0.85f,
+    )
 }
+
+@Composable
+private fun CornerIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, hint: Int, onClick: () -> Unit, alpha: Float = 0.85f) =
+    HintIconButton(onClick = onClick, hint = stringResource(hint)) { Icon(icon, contentDescription = null, tint = Color.White.copy(alpha = alpha)) }
 
 /**
  * ⭐⭐ **Everything a fullscreen viewer draws round its picture**, the one layout of both viewers.
  *
  * Upright: the [actions] in a row at the top; [under] (a clip's seek bar, the before/after strip), the [pills] and the [foot]
  * (the count) under the picture. ⭐⭐ Sideways the frame is limited left and right instead (the user, 2026-12-29: "we shouldnt
- * obstruct the frame ... move the icons to one side and bottom info to the other"): what the picture IS on the left with the eye
+ * obstruct the frame ... move the icons to one side and bottom info to the other"): what the picture IS on the left with Back and the eye
  * under it, what can be DONE with it on the right, two across in the upright order, and only [under] below the picture.
  * ⚠ Nothing here may lie on the picture: each part measures itself into [bands] and [room] keeps the frame clear of it.
  */
@@ -715,6 +720,8 @@ internal fun androidx.compose.foundation.layout.BoxScope.ViewerChrome(
     foot: (@Composable () -> Unit)?,
     /** ⭐ Which look this is, directly above the [pills] ([LookCountPill]); null when there is only one. */
     look: (@Composable () -> Unit)? = null,
+    /** ⭐ What the phone's Back does here. */
+    onBack: () -> Unit,
 ) {
     com.abrah.nightmare.ui.ViewerBarsAway()
     if (!viewerSideways()) {
@@ -728,7 +735,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.ViewerChrome(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) { actions() }
-        ViewerEye(bands, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 4.dp, bottom = 8.dp))
+        ViewerCorner(bands, onBack, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 4.dp, bottom = 8.dp))
         if (!bands.hidden) Column(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -767,7 +774,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.ViewerChrome(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) { foot?.invoke(); look?.invoke(); pills(true) }
         }
-        ViewerEye(bands, Modifier)
+        ViewerCorner(bands, onBack, Modifier)
     }
     if (bands.hidden) return
     ViewerActionGrid(
@@ -810,12 +817,12 @@ private fun ViewerActionGrid(modifier: Modifier, actions: @Composable () -> Unit
         layout(across * cell, down * cell) { placed.forEachIndexed { i, p -> p.place(i % across * cell, i / across * cell) } }
     }
 
-/** The bottom corner that is [ViewerChrome]'s alone: its 48 dp and the 4 beside it. */
-internal val VIEWER_CORNER = 52.dp
+/** The bottom corner that is [ViewerCorner]'s alone: twice 48 dp and the 4 beside them. */
+internal val VIEWER_CORNER = 100.dp
 
 /**
  * ⭐ The size and the seed under a fullscreen picture, both viewers: centred on the SCREEN (the user, 2026-12-22). The
- * bottom corner is the eye's: pills too wide to stay beside it go [above] it, on two lines where one is too narrow.
+ * bottom corner is Back's and the eye's: pills too wide to stay beside it go [above] it, on two lines where one is too narrow.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable

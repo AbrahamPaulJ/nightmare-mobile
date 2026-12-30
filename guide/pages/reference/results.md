@@ -23,7 +23,7 @@ always get back to exactly how it was made.
   to zoom, up to the full size of a large picture; a video clip zooms the same way while it plays). Full screen, swipe or tap the left
   or right edge for the previous or next picture: a tap switches at once, and both carry on past
   the end of a batch into the rest of Results. The eye in the bottom corner hides every button for
-  the picture alone (tap it again to bring them back); turned sideways, the picture fills the screen.
+  the picture alone (tap it again to bring them back), and the arrow beside it goes back; turned sideways, the picture fills the screen.
 - The arrow above the grid **folds** the large picture away so the grid fills the screen (or
   drag it up; drag down to bring it back). Folded, a tap on a picture opens it full screen.
 
