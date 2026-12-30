@@ -257,11 +257,11 @@ internal fun CanvasState.carryingFlow(old: com.abrah.nightmare.Graph, types: Map
     val g = workflow.graph
     val to = g.nodes.singleOrNull { it.type in com.abrah.nightmare.SAMPLER_TYPES } ?: return this
     val declared = types[to.type]?.widgets?.map { it.name }?.toSet().orEmpty()
-    var next = setParams(to.id, from.params.filterKeys { it in SWAP_KEEPS && it in declared })
+    var next = setParams(to.id, from.params.filterKeys { it in SWAP_KEEPS && it in declared } + sweepsFor(from, to, types))
     val oldPrompt = old.nodes.firstOrNull { it.type == "core.prompt" }
     val prompt = g.nodes.firstOrNull { it.type == "core.prompt" }
     if (prompt != null && oldPrompt != null) {
-        next = next.setParams(prompt.id, oldPrompt.params.filterKeys { it == "prompt" || it == "negative" })
+        next = next.setParams(prompt.id, oldPrompt.params.filterKeys { it == "prompt" || it == "negative" } + sweepsFor(oldPrompt, prompt, types))
     }
     val oldImage = from.inputs["image"]?.node?.let { old.byId[it] }?.takeIf { it.type == "core.image" }
     val image = to.inputs["image"]?.node?.let { g.byId[it] }?.takeIf { it.type == "core.image" }
@@ -272,6 +272,18 @@ internal fun CanvasState.carryingFlow(old: com.abrah.nightmare.Graph, types: Map
     }
     // ⭐ …and ControlNet, IP-Adapter and Anima's character, with their pictures: they were lost without a word.
     return next.carryingTools(from, old, to.id)
+}
+
+/**
+ * ⭐ The batches armed on [from] that [to] can hold, ten typed prompts included: a swap dropped them without a word.
+ * ⚠ Not Denoise where no picture goes in: nothing reads it there ([hiddenKnob]), so every picture would be the same.
+ */
+internal fun sweepsFor(from: Node, to: Node, types: Map<String, com.abrah.nightmare.NodeType>): Map<String, String> {
+    val batch = com.abrah.nightmare.BatchParams
+    return batch.afterRetype(from.params.filter { (key, spec) ->
+        val param = key.removePrefix(batch.PREFIX)
+        key.startsWith(batch.PREFIX) && spec.isNotBlank() && batch.isBatchable(to.type, param) && (param != "denoise" || to.inputs["image"] != null)
+    }, to.type, types)
 }
 
 private val SWAP_KEEPS = setOf(
@@ -334,6 +346,8 @@ internal fun swapDrops(old: com.abrah.nightmare.Graph, after: com.abrah.nightmar
     if (com.abrah.nightmare.MossLayout.read(from.params[layout]).boxes.isNotEmpty() && from.params[layout] != to?.params?.get(layout)) {
         out += SwapLoss(com.abrah.nightmare.R.string.layout_tab)
     }
+    val armed = com.abrah.nightmare.BatchParams.axesOf(after).map { it.param to it.values }
+    if (com.abrah.nightmare.BatchParams.axesOf(old).any { (it.param to it.values) !in armed }) out += SwapLoss(com.abrah.nightmare.R.string.batch)
     // ⚠ The swap takes the FIRST prompt, wired or not, and the new flow has one output of its own.
     old.nodes.firstOrNull { it.type == "core.prompt" }?.let { seen += it.id }
     val outputs = old.nodes.filter { it.type == "core.output" }

@@ -10158,14 +10158,22 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             .map { r ->
                 val i2v = r.id == com.abrah.nightmare.canvas.I2V
-                com.abrah.nightmare.canvas.SwapFlow(r, takesPicture = i2v, current = i2v == pictured) { com.abrah.nightmare.canvas.swapDrops(old, swappedVideo(r, photo)) }
+                com.abrah.nightmare.canvas.SwapFlow(r, takesPicture = i2v, current = i2v == pictured) { com.abrah.nightmare.canvas.swapDrops(old, swappedVideo(r, photo, old)) }
             }
     }
 
-    /** ⚠ [swapVideoFlow] carries the picture into the flow that takes one, and no other input. */
-    private fun swappedVideo(r: com.abrah.nightmare.canvas.Recipe, photo: String): Graph {
-        val g = r.build().graph
-        val image = g.nodes.singleOrNull { it.type in com.abrah.nightmare.VIDEO_MODEL_TYPES }?.inputs?.get("image")?.node ?: return g
+    /** ⚠ [swapVideoFlow] carries the picture into the flow that takes one, no other input, and what is armed for a batch. */
+    private fun swappedVideo(r: com.abrah.nightmare.canvas.Recipe, photo: String, old: Graph): Graph {
+        var g = r.build().graph
+        val video = g.nodes.singleOrNull { it.type in com.abrah.nightmare.VIDEO_MODEL_TYPES } ?: return g
+        old.nodes.singleOrNull { it.type in com.abrah.nightmare.VIDEO_MODEL_TYPES }?.let { from ->
+            // ⚠ The model stays the old one's, so its node's type decides what can be armed.
+            val to = video.copy(type = from.type)
+            g = Graph(g.nodes.map { if (it.id == to.id) to.copy(params = to.params + com.abrah.nightmare.canvas.sweepsFor(from, to, nodeTypes)) else it })
+        }
+        val oldPrompt = old.nodes.firstOrNull { it.type == "core.prompt" }
+        g.nodes.firstOrNull { it.type == "core.prompt" }?.let { p -> if (oldPrompt != null) g = g.withParams(p.id, com.abrah.nightmare.canvas.sweepsFor(oldPrompt, p, nodeTypes)) }
+        val image = video.inputs["image"]?.node ?: return g
         return g.withParam(image, "uri", photo)
     }
 
@@ -10190,7 +10198,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val framing = setOf("x", "y", "w", "h")
         var next = canvas.setParams(
             video.id,
-            oldVideo.params.filterKeys { (it in declared && it !in framing) || (carryPicture && it in framing) },
+            oldVideo.params.filterKeys { (it in declared && it !in framing) || (carryPicture && it in framing) } +
+                com.abrah.nightmare.canvas.sweepsFor(oldVideo, video, nodeTypes),
         )
         val prompt = g.nodes.firstOrNull { it.type == "core.prompt" }
         if (prompt != null && oldPrompt != null &&
@@ -10198,6 +10207,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         ) {
             next = next.setParams(prompt.id, oldPrompt.params.filterKeys { it == "prompt" || it == "negative" })
         }
+        // ⚠ …and the prompts typed for a batch, whatever the box itself holds.
+        if (prompt != null && oldPrompt != null) next = next.setParams(prompt.id, com.abrah.nightmare.canvas.sweepsFor(oldPrompt, prompt, nodeTypes))
         if (carryPicture) {
             blankImages += image!!.id
             next = next.setParams(

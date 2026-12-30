@@ -253,6 +253,40 @@ class SwapFlowTest {
         assertEquals("…but no picture into a flow that takes none", listOf(word(R.string.palette_node_image)), said("txt2img"))
     }
 
+    /** ⭐ An armed batch was gone after a swap, ten typed prompts with it, and nothing said so. */
+    @Test
+    fun anArmedBatchComesAlongOrIsNamed() {
+        val batch = word(R.string.batch)
+        fun arm(id: String, param: String, spec: String) = vm.editCanvas { it.setParam(id, BatchParams.keyFor(param), spec) }
+        fun armed() = BatchParams.axesOf(g()).associate { it.param to it.values }
+        val lines = "a lighthouse\na harbour, fog\na gull"
+        opened("txt2img")
+        arm(prompt().id, BatchParams.PROMPT, lines); arm(sampler().id, "seed", "1..4")
+        val had = armed()
+        assertEquals("the control: both are armed", setOf("prompt", "seed"), had.keys)
+        assertEquals(emptyList<String>(), said("img2img"))
+        vm.swapFlow(RECIPES.first { it.id == "img2img" })
+        assertEquals(had, armed())
+
+        // ⚠ Text to image reads no Denoise: every picture of that batch would be the same one.
+        opened("img2img")
+        arm(sampler().id, "denoise", "0.4,0.6,0.8"); arm(sampler().id, "cfg", "2,4")
+        assertEquals("another flow with a picture holds it", emptyList<String>(), said("inpaint"))
+        assertEquals(listOf(batch), said("txt2img"))
+        vm.swapFlow(RECIPES.first { it.id == "txt2img" })
+        assertEquals("the other one came along", mapOf("cfg" to listOf("2", "4")), armed())
+
+        // The video pair, whose settings travel by another road.
+        opened(com.abrah.nightmare.canvas.T2V)
+        vm.setVideoModel(g().nodes.single { it.type in VIDEO_MODEL_TYPES }.id, com.abrah.nightmare.npu.WanVideoNode.name)
+        arm(g().nodes.single { it.type in VIDEO_MODEL_TYPES }.id, "seed", "1..3"); arm(prompt().id, BatchParams.PROMPT, lines)
+        val clip = armed()
+        assertEquals(setOf("prompt", "seed"), clip.keys)
+        assertEquals(emptyList<String>(), said(com.abrah.nightmare.canvas.I2V))
+        vm.swapFlow(RECIPES.first { it.id == com.abrah.nightmare.canvas.I2V })
+        assertEquals(clip, armed())
+    }
+
     /** ⭐ Nothing of the person's in them: an Image node with no picture, and a prompt whose wire was taken out (its text comes along). */
     @Test
     fun anEmptyImageNodeAndAPromptWithoutItsWireAreNoLoss() {
