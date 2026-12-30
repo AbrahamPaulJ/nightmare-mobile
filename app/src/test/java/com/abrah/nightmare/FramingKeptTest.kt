@@ -75,4 +75,24 @@ class FramingKeptTest {
         val (w, h) = framingOutSize(node(), NODE_TYPES[node().type])
         assertEquals("not stretched", w.toFloat() / h, shape(cropRectOf(node())), 0.01f)
     }
+
+    @Test
+    fun anotherCheckpointWithMySettingsKeepsTheSizeAndTheFrame() {
+        open(sdxl[0])
+        val mine = square()
+        vm.applyNodeModel("s", sdxl[1], node().type, takeRecipe = false)
+        assertEquals(sdxl[1].id, node().params["model"])
+        assertEquals("1:1", node().params["aspect"])
+        assertEquals(mine, cropRectOf(node()))
+    }
+
+    /** ⚠ Its control: with the model's own settings the photo is framed anew, whole, as before. */
+    @Test
+    fun withTheModelsSettingsThePhotoIsFramedAnew() {
+        open(sdxl[0])
+        square()
+        vm.applyNodeModel("s", sdxl[1], node().type, takeRecipe = true)
+        assertEquals("3:4", node().params["aspect"])
+        assertEquals(0.75f, shape(cropRectOf(node())), 0.01f)
+    }
 }

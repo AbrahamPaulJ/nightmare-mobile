@@ -9876,7 +9876,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ Only when the picture is in memory to measure; the crop popup then
         // opens on it, below.
         val photo = canvas.pictureInto(nodeId, nodeTypes)?.let { ops.images.get(it) }
-        if (photo != null) {
+        // ⚠ "Keep my settings" keeps the size here too (GitHub #33): the closest one to the photo is for a new photo and for the
+        // model's settings. ⚠ Not between a model that renders an aspect and one that renders a size: neither says what the other's was.
+        val keeps = !takeRecipe && ModelCatalog.byId(node.params["model"].orEmpty())?.fixedCanvas == spec.fixedCanvas &&
+            !H3ImageEdit.edits(node.copy(type = newType, params = params))
+        if (photo != null && !keeps) {
             params.putAll(autoFraming(node.copy(type = newType, params = params), photo))
         } else {
             // ⚠ …and not in memory (after a restart, or a link not read yet): the limit an edit has here holds all the same, or Run refuses it.
@@ -9886,6 +9890,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 params["width"] = fit.width.toString()
                 params["height"] = fit.height.toString()
             }
+            // ⭐ The same size and rule: the frame stays. Another one: the whole photo in it, as above.
+            val now = node.copy(type = newType, params = params)
+            val (w, h) = com.abrah.nightmare.canvas.framingOutSize(now, nodeTypes[newType])
+            if (photo != null && w > 0 && h > 0 &&
+                (w to h != com.abrah.nightmare.canvas.framingOutSize(node, nodeTypes[node.type]) || padRuleOf(now) != padRuleOf(node))
+            ) params.putAll(com.abrah.nightmare.canvas.wholePhotoFraming(photo.width, photo.height, w.toFloat() / h, padRuleOf(now)).asParams().toMap())
         }
         val promptId = if (takePrompt) promptFeeding(nodeId)?.id else null
         val next = Graph(
