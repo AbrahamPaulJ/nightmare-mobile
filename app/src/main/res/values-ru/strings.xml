@@ -1385,6 +1385,7 @@
     <string name="api_listening_title">API Nightmare слушает</string>
     <string name="api_stop">Остановить</string>
     <string name="api_busy_rendering">Сейчас рисует API или агент: запустите снова, когда закончит</string>
+    <string name="flow_busy_rendering">Картинка ещё рисуется. Дождитесь конца или закройте запуск.</string>
     <string name="delete_busy_rendering">Сейчас рисует API или агент: удалите, когда закончит</string>
     <string name="agent_title">Чат</string>
     <string name="agent_note">Агент работает через ИИ-модель с вашим собственным ключом. Он смотрит, что установлено, выбирает схему, пишет промпт и запускает её здесь. Ваши сообщения и ответы его инструментов отправляются выбранному провайдеру; картинки остаются на телефоне. Когда он ищет LoRA или настройки чекпойнта, слова поиска отправляются на CivitAI или Hugging Face.</string>

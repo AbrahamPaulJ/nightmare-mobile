@@ -1396,6 +1396,7 @@
     <string name="api_listening_title">Nightmare API is listening</string>
     <string name="api_stop">Stop</string>
     <string name="api_busy_rendering">The API or the agent is rendering. Run again when it finishes</string>
+    <string name="flow_busy_rendering">Still rendering. Wait for it to finish, or close the run.</string>
     <string name="delete_busy_rendering">The API or the agent is rendering. Delete it when the render finishes</string>
     <string name="agent_title">Chat</string>
     <string name="agent_note">The agent is an AI model you bring your own key for. It reads what is installed, picks a flow, writes the prompt and runs it here. Your messages and its tools’ answers are sent to the provider you choose; pictures stay on the phone. When it looks for a LoRA or a checkpoint\'s settings, the search words go to CivitAI or Hugging Face.</string>

@@ -1032,7 +1032,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun refuseWhileRendering(label: String): Boolean {
         if (!renderingNow) return false
         say("\"$label\" not opened. This flow is still rendering", bad = true)
-        workflowError = "Still rendering. Wait for it to finish, or close the run."
+        workflowError = text(R.string.flow_busy_rendering)
         return true
     }
 
@@ -1193,20 +1193,38 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val s = pendingSend ?: return
         pendingSend = null
         closeResult()
-        closeLibrary()
+        showCanvasSentTo()
         // ⭐ GitHub #107: the rest of a multi-picture share go to its references or new image nodes.
         editCanvas { it.placePictures(nodeId, s.all, typesFor(it.workflow.graph)) }
         say("sent ${s.all.size} picture(s) to $nodeId")
     }
 
+    /**
+     * ⚠ Asked BEFORE [pendingSend] is emptied: refused after it, the window closed and the picture was gone, and the reason
+     * stood in the Flows list alone. Refused here, the window stays with its picture, and the reason is a toast over it.
+     */
+    private fun sendRefused(label: String): Boolean {
+        if (!refuseWhileRendering(label)) return false
+        toast(text(R.string.flow_busy_rendering))
+        return true
+    }
+
+    /** ⭐ The canvas in front of whatever was open: a share can arrive over Settings or the LoRA browser, left open behind it. */
+    private fun showCanvasSentTo() {
+        loraBrowser = null
+        closeLibrary()
+        showCanvas = true
+    }
+
     /** ⭐ Open a built-in flow with the picture on its first image input. */
     fun sendToRecipe(r: com.abrah.nightmare.canvas.Recipe) {
         val s = pendingSend ?: return
+        if (sendRefused(r.label)) return
         pendingSend = null
         guardedOpen(r.label) {
             closeResult()
             openRecipeNow(r)
-            closeLibrary()
+            showCanvasSentTo()
             placeSent(s.all)
             s.fromResult?.let(::carryFromResult)
         }
@@ -1256,6 +1274,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ Open a saved flow with the picture on its first image input. */
     fun sendToSaved(name: String) {
         val s = pendingSend ?: return
+        if (sendRefused(name)) return
         pendingSend = null
         val loaded = store.load(name) ?: run { workflowError = "\"$name\" is gone"; return }
         guardedOpen(name) {
@@ -1266,7 +1285,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             draftKey = "saved:$name"
             currentWorkflowName = name
             sayNotes(loaded)
-            closeLibrary()
+            showCanvasSentTo()
             placeSent(s.all)
         }
     }

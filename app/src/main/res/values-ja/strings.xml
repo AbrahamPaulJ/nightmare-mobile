@@ -1375,6 +1375,7 @@
 <string name="api_listening_title">Nightmare API が待ち受け中です</string>
 <string name="api_stop">停止</string>
 <string name="api_busy_rendering">API またはエージェントが描画中です。終わってからもう一度実行してください</string>
+<string name="flow_busy_rendering">まだ描画中です。終わるまで待つか、実行を閉じてください。</string>
 <string name="delete_busy_rendering">API またはエージェントが描画中です。描画が終わってから削除してください</string>
 <string name="agent_title">チャット</string>
 <string name="agent_note">エージェントは、あなた自身のキーで使う AI モデルです。インストール済みの内容を読み取り、フローを選び、プロンプトを書いて、ここで実行します。あなたのメッセージとツールの応答は、選んだプロバイダーに送信されます。画像は端末の外に出ません。LoRA やチェックポイントの設定を探すときは、検索語が CivitAI または Hugging Face に送信されます。</string>
