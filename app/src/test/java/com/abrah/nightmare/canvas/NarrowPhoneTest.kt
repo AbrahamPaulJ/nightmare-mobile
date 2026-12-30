@@ -117,6 +117,16 @@ class NarrowPhoneTest {
         assertEquals(NameFit(5f, 0f, broken = true), fitName(alone = false) { it.broken && it.first <= 5f })
     }
 
+    /** ⭐ A file's name breaks after its own marks, and inside a piece only where the piece alone is too wide. */
+    @Test
+    fun aLongNamesLines() {
+        fun lines(name: String, most: Int) = nameLines(name) { it.length <= most }
+        assertEquals(listOf("pony_v6_", "fp16.", "safetensors"), lines("pony_v6_fp16.safetensors", 11))
+        assertEquals(listOf("waiIllus", "triousSD", "XL_v160"), lines("waiIllustriousSDXL_v160", 8))
+        assertEquals("a space at a line's end is no letter", listOf("Absolute", "Reality"), lines("Absolute Reality", 8))
+        assertEquals(listOf("a", "b"), lines("ab", 0))
+    }
+
     private val build = com.abrah.nightmare.ui.AppBuild("1.6.494-ui", "v79")
     private val released = com.abrah.nightmare.ui.AppBuild("1.6.494", "v79")
 
@@ -168,10 +178,11 @@ class NarrowPhoneTest {
                 // At 320dp in Russian "AbsoluteReality" was broken in the middle: only a file's name may be.
                 if (name.length < 60) assertTrue("$name is broken inside a word", drawn.all { d -> (0 until d.lineCount - 1).all { l -> d.layoutInput.text.text[d.getLineEnd(l) - 1] in " -" } })
                 assertEquals("$name loses letters", name.filter { it != ' ' }, drawn.joinToString("") { it.layoutInput.text.text }.filter { it != ' ' })
+                if (name.length >= 60 && bar.boundsInRoot.width / bar.layoutInfo.density.density > 90) assertTrue("$name ends in a stray letter: ${drawn.map { it.layoutInput.text.text }}", drawn.last().layoutInput.text.text.length > 2)
                 assertTrue("$name ends in …", drawn.none { d -> (0 until d.lineCount).any { d.isLineEllipsized(it) } })
                 val free = bar.children.minOf { minOf(it.boundsInRoot.left - bar.boundsInRoot.left, bar.boundsInRoot.right - it.boundsInRoot.right) } / bar.layoutInfo.density.density
                 assertTrue("$name stands $free dp from its neighbour", free >= 9.5f)
-                if (drawn.size == 2) assertEquals("$name: its first word on two lines", 1, drawn[0].lineCount)
+                if (drawn.size == 2 && name.length < 60) assertEquals("$name: its first word on two lines", 1, drawn[0].lineCount)
             }
         }
     }

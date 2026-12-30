@@ -154,6 +154,9 @@ private const val FIRST_LEAST = 5.5f
 private const val REST_LEAST = 4.5f
 private const val NAME_STEP = 0.25f
 
+/** ⚠ Above this size no line of one or two letters is left at the end of a broken name. */
+private const val SHORT_END_LEAST = 5f
+
 /** The name's room in the row's 48. */
 private val NAME_HEIGHT = 44.dp
 
@@ -172,6 +175,24 @@ internal fun fitName(alone: Boolean, scale: Float = 1f, fits: (NameFit) -> Boole
     var size = REST_LARGEST * scale
     while (size > 1f && !fits(NameFit(size, 0f, broken = true))) size -= NAME_STEP
     return NameFit(size, 0f, broken = true)
+}
+
+/** ⭐ The lines of a name too long for whole words: it breaks after a space, "_", "-" and ".", and inside a piece only where the piece alone is wider than the row. */
+internal fun nameLines(label: String, fits: (String) -> Boolean): List<String> {
+    val lines = mutableListOf("")
+    for (piece in label.split(Regex("(?<=[ _.-])"))) {
+        if (fits((lines.last() + piece).trimEnd())) { lines[lines.lastIndex] += piece; continue }
+        var left = piece
+        if (lines.last().isNotEmpty()) lines += ""
+        while (!fits(left.trimEnd()) && left.length > 1) {
+            val n = (left.length - 1 downTo 1).first { it == 1 || fits(left.take(it)) }
+            lines[lines.lastIndex] = left.take(n)
+            lines += ""
+            left = left.drop(n)
+        }
+        lines[lines.lastIndex] = left
+    }
+    return lines.map { it.trimEnd() }.filter { it.isNotEmpty() }
 }
 
 /** ⭐ The model the flow renders with, whole at every width ([fitName]); a hold says it too, a tap opens Models. */
@@ -196,6 +217,11 @@ private fun CurrentModel(name: String, onModels: () -> Unit, modifier: Modifier)
         val width = constraints.maxWidth
         // ⚠ The font setting moves it only a little: twice as large, the row holds no name at all.
         val scale = density.fontScale.coerceIn(0.85f, 1.25f)
+        // ⚠ Measured once and scaled: a long name is tried in some twenty sizes. The 1 % is for the rounding.
+        val lineWidths = remember(density) { mutableMapOf<String, Float>() }
+        fun broken(size: Float) = nameLines(label) { line ->
+            lineWidths.getOrPut(line) { measurer.measure(line, firstStyle(FIRST_LARGEST, density), maxLines = 1, softWrap = false).size.width.toFloat() } * size / FIRST_LARGEST * 1.01f <= width
+        }
         val fit = remember(label, width, density) {
             if (label.isEmpty() || width <= 0) return@remember NameFit(FIRST_LARGEST, 0f)
             val room = with(density) { NAME_HEIGHT.roundToPx() }
@@ -204,7 +230,9 @@ private fun CurrentModel(name: String, onModels: () -> Unit, modifier: Modifier)
             val longest = rest.split(' ').maxBy { it.length }
             fitName(alone = rest.isEmpty(), scale) { f ->
                 when {
-                    f.broken -> high(label, firstStyle(f.first, density)) <= room
+                    f.broken -> broken(f.first).let { lines ->
+                        lines.size * high("X", firstStyle(f.first, density)) <= room && (f.first <= SHORT_END_LEAST || lines.last().length > 2)
+                    }
                     f.rest == 0f -> wide(word, firstStyle(f.first, density)) <= width
                     else -> wide(longest, restStyle(f.rest, density)) <= width &&
                         high(word, firstStyle(f.first, density)) + high(rest, restStyle(f.rest, density)) <= room
@@ -212,7 +240,11 @@ private fun CurrentModel(name: String, onModels: () -> Unit, modifier: Modifier)
             }
         }
         val strong = MaterialTheme.colorScheme.onSurface
-        if (fit.rest == 0f) BasicText(label, style = firstStyle(fit.first, density).copy(color = strong)) else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        // ⚠ Each line a text of its own: a break put into the name would be read out and copied with it.
+        val lines = remember(fit, label, width, density) { if (fit.broken) broken(fit.first) else emptyList() }
+        if (fit.broken) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            for (line in lines) BasicText(line, style = firstStyle(fit.first, density).copy(color = strong), maxLines = 1, softWrap = false)
+        } else if (fit.rest == 0f) BasicText(label, style = firstStyle(fit.first, density).copy(color = strong)) else Column(horizontalAlignment = Alignment.CenterHorizontally) {
             BasicText(word, style = firstStyle(fit.first, density).copy(color = strong))
             BasicText(rest, style = restStyle(fit.rest, density).copy(color = lerp(strong, MaterialTheme.colorScheme.onSurfaceVariant, 0.5f)))
         }
