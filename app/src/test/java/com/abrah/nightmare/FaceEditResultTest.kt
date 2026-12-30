@@ -37,11 +37,14 @@ class FaceEditResultTest {
     val rule = createComposeRule()
 
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
-    private val vm = HarnessViewModel(app)
+    // ⚠ Only where a test asks for it: its first look at every model's files goes on behind a screen that is being drawn.
+    private val made = lazy { HarnessViewModel(app) }
+    private val vm by made
 
     @Before fun fresh() { BackendIdle.resetForTest(); RunWakeLock.resetForTest(); ShadowToast.reset() }
     @After fun stop() {
-        vm.viewModelScope.cancel(); RunLock.release(BackendIdle.CANVAS); BackendIdle.resetForTest(); RunWakeLock.resetForTest()
+        if (made.isInitialized()) vm.viewModelScope.cancel()
+        RunLock.release(BackendIdle.CANVAS); BackendIdle.resetForTest(); RunWakeLock.resetForTest()
         LivePortrait.dir(app).deleteRecursively()
     }
 
