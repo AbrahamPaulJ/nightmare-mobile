@@ -1,5 +1,5 @@
 diff --git a/src/model/diffusion/ideogram4.hpp b/src/model/diffusion/ideogram4.hpp
-index a7538d9..f4b9086 100644
+index a7538d9..485ef26 100644
 --- a/src/model/diffusion/ideogram4.hpp
 +++ b/src/model/diffusion/ideogram4.hpp
 @@ -5,6 +5,7 @@
@@ -59,7 +59,7 @@ index a7538d9..f4b9086 100644
          }
  
 +        // nightmare (dit/318): what the projected text depends on: which of the two models, its LoRAs, and the prompt's embedding, shape and bytes. The runner
-+        // drops the cache where a run starts and ends; the key does not count on it. NM_IDEOGRAM_TEXT_CACHE=0 projects at every step, as before.
++        // drops the cache where a run starts and ends: that alone covers LoRAs written into the weights. NM_IDEOGRAM_TEXT_CACHE=0: every step, as before.
 +        std::string text_key(const sd::Tensor<float>& context, bool uncond) {
 +            static const bool enabled = [] { const char* e = getenv("NM_IDEOGRAM_TEXT_CACHE"); return e == nullptr || strcmp(e, "0") != 0; }();
 +            if (!enabled || context.empty()) {

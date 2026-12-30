@@ -18,7 +18,10 @@ P
 }
 build real && tell real 0 && tell real 1 || exit 1
 for m in four foursix; do echo "== $m, as it ships"; python3 "$here/check.py" own "$W/real-0-$m.txt" "$W/real-1-$m.txt" || bad=1; done
-# The runner's own clearing taken out: a kept text now lives as long as the process, and the key alone must tell it from another.
+# LoRAs written into the weights (no phone does it with these models): the key cannot see that, the runner's clearing must cover it.
+cp "$W/story-real" "$W/story-merged"; export STORY_MERGED=1; tell merged 0 && tell merged 1 || exit 1; unset STORY_MERGED
+for m in four foursix; do echo "== $m, LoRAs written into the weights"; python3 "$here/check.py" own "$W/merged-0-$m.txt" "$W/merged-1-$m.txt" || bad=1; done
+# The runner's own clearing taken out: a kept text now lives as long as the process, and the key alone must tell it from another (LoRAs at run time).
 sed -i -E 's/^( *)cache_\.clear\(\);/\1;/' "$R"; [ "$(grep -c 'cache_\.clear();' "$R")" = 1 ] || { echo "FAIL not the clearing this test knows"; exit 1; }  # the cut cache's stays
 build keeps && tell keeps 1 || exit 1
 for m in four foursix; do echo "== $m, nothing ever cleared"; python3 "$here/check.py" key "$W/real-0-$m.txt" "$W/keeps-1-$m.txt" || bad=1

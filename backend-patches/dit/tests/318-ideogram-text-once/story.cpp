@@ -22,7 +22,7 @@ static Pic read(const char* p) {
 int main(int, char** v) {
     sd_set_log_callback(on_log, nullptr);
     sd_ctx_params_t c; sd_ctx_params_init(&c);
-    c.diffusion_model_path = v[1]; c.llm_path = v[2]; c.vae_path = v[3]; c.n_threads = 4; c.lora_apply_mode = LORA_APPLY_AT_RUNTIME; c.rng_type = CPU_RNG;
+    c.diffusion_model_path = v[1]; c.llm_path = v[2]; c.vae_path = v[3]; c.n_threads = 4; c.lora_apply_mode = getenv("STORY_MERGED") ? LORA_APPLY_IMMEDIATELY : LORA_APPLY_AT_RUNTIME; c.rng_type = CPU_RNG;
     if (const char* m = getenv("STORY_VRAM")) c.max_vram = m;
     sd_ctx_t* ctx = new_sd_ctx(&c); if (!ctx) { puts("no context"); return 1; }
     Pic a = read(v[5]), b = read(v[6]); a.i.data = a.d.data(); b.i.data = b.d.data(); sd_image_t refs[2] = {a.i, b.i};
