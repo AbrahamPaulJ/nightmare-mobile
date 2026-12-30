@@ -88,7 +88,7 @@ experimental: nobody has confirmed it on such a phone yet. Tell us how it goes o
 - **CPU or GPU:** SD 1.5 starts on the CPU, an imported SDXL model on the GPU where it can. In **Models**, **⋮ → Run on** switches a model to the GPU, which can be faster or draw
   broken pictures, depending on the phone. If the GPU crashes or gives an empty picture with an SD 1.5 model, the app draws it again on the CPU
   and stays there. If a picture looks broken, choose the CPU yourself.
-- **How long:** longer than on a Snapdragon's NPU. <!-- OPEN, nm-models: the measured time, "about N on the GPU and N on the CPU of a Galaxy S25 Ultra at 512x512, 20 steps" -->
+- **How long:** longer than on a Snapdragon's NPU. On a Galaxy S25 Ultra, a 512x512 picture in 20 steps took about 1 min 20 s on the GPU and 2 min 10 s on the CPU; 384x384 on the CPU took 1 min 15 s. Other phones will differ. On the CPU, a 512x512 picture used about 3 GB of memory; 384x384 used less than 2 GB.
 - **What does not work:** the other picture models, inpainting, LoRAs, ControlNet and IP-Adapter with these models, video and Edit a face.
 
 An older Snapdragon whose NPU the app cannot use gets the same five models, and draws with them on the GPU. For other apps that run on such phones, see our

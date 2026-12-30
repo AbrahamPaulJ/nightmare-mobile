@@ -140,7 +140,7 @@ Image to image, up to 512x512 (experimental):
 - **Your own**: an SD 1.5 or SDXL model in MNN format imports with the **+** in Models.
 - SD 1.5 uses the CPU there, and you can choose the GPU in the model's menu. Both are slower than a Snapdragon's NPU. An imported SDXL
   model uses the GPU where it can.
-  <!-- OPEN, nm-models: the measured time, "about N on the GPU and N on the CPU of a Galaxy S25 Ultra at 512x512, 20 steps" -->
+  On a Galaxy S25 Ultra, a 512x512 picture in 20 steps took about 1 min 20 s on the GPU and 2 min 10 s on the CPU; 384x384 on the CPU took 1 min 15 s. Other phones will differ.
 - Nobody has confirmed it on a phone with one of these chips yet. If you try it, [please tell us](https://github.com/AbrahamPaulJ/nightmare-mobile/issues) how it goes.
 
 Remove background and some upscalers run there too. The other picture models, video and Edit a face need a Snapdragon.
