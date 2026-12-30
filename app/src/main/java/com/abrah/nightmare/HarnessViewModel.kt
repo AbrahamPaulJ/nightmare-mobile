@@ -3702,9 +3702,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * no Run here: its Info said "Seed: 0", and a file saved from its node could not make it again. Its item knows. ⚠ The line is
      * not asked for such a picture at all: a Run tried since that failed or was stopped has rolled a seed of its own.
      */
-    private fun seedOf(g: Graph, id: String, nodeId: String?, imageId: String?): String? {
-        val opened = openedOf(nodeId, imageId) ?: return com.abrah.nightmare.canvas.seedFor(g, id) { canvasStatus[it]?.detail }
-        return com.abrah.nightmare.canvas.seedFor(g, id) ?: opened.seed
+    private fun seedOf(g: Graph, id: String, nodeId: String?, imageId: String?, among: Set<String>? = null): String? {
+        val opened = openedOf(nodeId, imageId) ?: return com.abrah.nightmare.canvas.seedFor(g, id, among) { canvasStatus[it]?.detail }
+        // ⚠ An item knows one seed, its nearest sampler's: a clip's is not that of the picture it was made from.
+        fun sampler(of: Set<String>?) = com.abrah.nightmare.canvas.samplerFor(g, id, of)
+        return com.abrah.nightmare.canvas.seedFor(g, id, among) ?: opened.seed.takeIf { sampler(among) == sampler(null) }
+    }
+
+    /**
+     * ⭐ The seed that made the picture node [nodeId] shows, as its Info gives it; null with no picture or no known seed. [among]: of the
+     * nearest sampler of these types, so in a flow that makes a picture and then a clip from it, the picture's.
+     */
+    internal fun seedShownOn(nodeId: String, among: Set<String>? = null): String? {
+        val shown = canvas.rendered[nodeId] ?: canvas.previews[nodeId]?.first ?: return null
+        return seedOf(flowBehind(shown, nodeId).graph, nodeId, nodeId, shown, among)
     }
 
     /** ⭐ The look [imageId] on Output [nodeId] when it was enlarged after the Run ([Look.upscaled]), or null. */
@@ -6496,11 +6507,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (chatModelMissing()) offerChatModel()
     }
 
-    /** ⭐ Send. False = not sent, and the box keeps the words: the phone's model is not here yet. */
+    /** ⭐ Send. False = not sent, and the box keeps the words: the phone's model is not here yet, or the setup is not finished. */
     fun sendChat(text: String): Boolean {
         if (chatModelMissing()) { offerChatModel(); return false }
-        agent.send(text)
-        return true
+        return agent.send(text)
     }
 
     // ---- prompt translation (docs/TRANSLATE.md) ----------------------------
@@ -7443,7 +7453,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * closing. It edits and runs THIS canvas ([com.abrah.nightmare.agent.VmCanvasHost]), so its
      * renders autosave to Results like any Run.
      */
-    val agent: com.abrah.nightmare.agent.AgentSession by lazy {
+    val agent: com.abrah.nightmare.agent.AgentSession get() = agentLater.value
+
+    /** ⭐ The Chat's half-written message, for [com.abrah.nightmare.ui.KeptDraft]. ⚠ Asked at every stop of the screen: it never makes the Chat. */
+    var chatDraft: String
+        get() = if (agentLater.isInitialized()) agent.draft else ""
+        set(value) { if (value.isNotEmpty() || agentLater.isInitialized()) agent.draft = value }
+
+    private val agentLater = lazy {
         com.abrah.nightmare.agent.AgentSession(
             getApplication(),
             com.abrah.nightmare.api.ApiCore(getApplication(), ops, holder = "agent"),
@@ -7497,6 +7514,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (v.isCanvas && v != MainView.GRAPH && canvas.multiSelect) editCanvas { it.clearSelection() }
         if (v.isCanvas) lastFlowView = v
         mainView = v
+    }
+
+    /**
+     * ⭐ The Chat's button under a clip's or a song's still: the Output that holds [clip], where it plays, or Results when the canvas
+     * has moved on.
+     */
+    fun openClip(clip: String) {
+        val at = canvas.workflow.graph.nodes.firstOrNull { it.type == MediaOutputNode.name && canvas.videos[it.id] == clip }
+            ?: return openDestination(MainView.RESULTS)
+        showView(MainView.NODES)
+        editCanvas { it.copy(editing = at.id) }
     }
 
     /**
@@ -7624,7 +7652,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         when (mainView) {
             MainView.NODES -> editCanvas { it.copy(editing = first.id) }
             MainView.AGENT -> agent.showPictures(
-                outs.mapNotNull { n -> canvas.previews[n.id]?.first?.let { ops.images.get(it) } },
+                outs.mapNotNull { n -> canvas.previews[n.id]?.first?.let { ops.images.get(it) }?.let { it to canvas.videos[n.id] } },
             )
             else -> Unit
         }
@@ -8885,16 +8913,40 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 out["height"] = best.height.toString()
             }
         }
-        val sized = node.copy(params = node.params + out)
-        val (fw, fh) = com.abrah.nightmare.canvas.framingOutSize(sized, nodeTypes[node.type])
-        if (fw > 0 && fh > 0) {
-            out.putAll(
-                com.abrah.nightmare.canvas.wholePhotoFraming(
-                    photoW, photoH, fw.toFloat() / fh, com.abrah.nightmare.padRuleOf(node),
-                ).asParams().toMap()
-            )
+        return out + wholeFraming(node.copy(params = node.params + out), photoW, photoH)
+    }
+
+    /** ⭐ The whole photo framed at the size [node] renders now. Empty when it has none. */
+    private fun wholeFraming(node: Node, photoW: Int, photoH: Int): Map<String, String> {
+        val (fw, fh) = com.abrah.nightmare.canvas.framingOutSize(node, nodeTypes[node.type])
+        if (fw <= 0 || fh <= 0) return emptyMap()
+        return com.abrah.nightmare.canvas.wholePhotoFraming(photoW, photoH, fw.toFloat() / fh, com.abrah.nightmare.padRuleOf(node))
+            .asParams().toMap()
+    }
+
+    /**
+     * ⭐ [change], and every sampler whose photo it replaced (on the image nodes [placed]) fitted AT ONCE. The Chat's edits: the fit
+     * otherwise comes with the preview ([applyPendingAutoFrames]), a moment after the Chat has set a size of its own or
+     * pressed Run. So the photo's shape took the place of the one asked for, or the photo was rendered squashed.
+     * ⚠ [own]: what the same change set on a sampler itself. Its size and its crop stay; the whole photo is framed at that size.
+     * ⚠ No crop window: nobody picked the photo by hand. ⚠ A picture that cannot be measured is left to the fit that waits.
+     */
+    internal fun editFitted(placed: Set<String>, own: (String) -> Set<String>, change: (CanvasState) -> CanvasState) {
+        editCanvas(change)
+        val g = canvas.workflow.graph
+        var fitted = false
+        for (sid in pendingAutoFrame.keys.toList()) {
+            val s = g.byId[sid] ?: continue
+            val from = s.inputs["image"]?.node?.takeIf { it in placed } ?: continue
+            val (w, h) = ImageStore.sizeOf(java.io.File(g.byId[from]?.params?.get("uri").orEmpty())) ?: continue
+            pendingAutoFrame.remove(sid)
+            quietFrames.remove(sid)
+            val set = own(sid)
+            val fit = if (set.any { it == "width" || it == "height" || it == "aspect" }) wholeFraming(s, w, h) else autoFraming(s, w, h)
+            canvas = canvas.setParams(sid, fit - set)
+            fitted = true
         }
-        return out
+        if (fitted) saveWorkflow()
     }
 
     /**
@@ -9053,7 +9105,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * into another family. One of those would have been missed.
      *
      * ⚠ Skipped when the same edit moved the rect itself (that IS the user
-     * framing), and when the source picture is not in memory to measure. The
+     * framing), and when the source picture cannot be measured ([sizeInto]). The
      * mask needs nothing: it is stored against the photo, not the frame.
      */
     private fun refitFramings(before: CanvasState, after: CanvasState): CanvasState {
@@ -9071,17 +9123,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⚠ …but a Reset node, which writes the declared 0, 0, 1, 1: at any other shape than the photo's that squashes it.
                 // ⇒ Framed as a new photo is.
                 if (rect == com.abrah.nightmare.canvas.CropRect.WHOLE && n.params["w"] != null) {
-                    val src = after.pictureInto(n.id, nodeTypes)?.let { ops.images.get(it) } ?: continue
+                    val (srcW, srcH) = sizeInto(after, n.id) ?: continue
                     out = out.setParams(n.id, com.abrah.nightmare.canvas.wholePhotoFraming(
-                        src.width, src.height, newSize.first.toFloat() / newSize.second, com.abrah.nightmare.padRuleOf(n),
+                        srcW, srcH, newSize.first.toFloat() / newSize.second, com.abrah.nightmare.padRuleOf(n),
                     ).asParams().toMap())
                 }
                 continue
             }
             if (oldSize == newSize) continue
-            val src = after.pictureInto(n.id, nodeTypes)?.let { ops.images.get(it) } ?: continue
+            val (srcW, srcH) = sizeInto(after, n.id) ?: continue
             val fitted = com.abrah.nightmare.canvas.refitToSize(
-                rect, src.width, src.height, newSize.first.toFloat() / newSize.second, com.abrah.nightmare.padRuleOf(n),
+                rect, srcW, srcH, newSize.first.toFloat() / newSize.second, com.abrah.nightmare.padRuleOf(n),
             )
             out = out.setParams(n.id, fitted.asParams().toMap())
         }
@@ -9097,13 +9149,25 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (oldSize == newSize || newSize.first <= 0 || newSize.second <= 0) continue
             val rect = ctlCropRectOf(out.workflow.graph.byId[n.id] ?: continue)
             if (rect == com.abrah.nightmare.canvas.CropRect.WHOLE || rect != ctlCropRectOf(old)) continue
-            val src = after.pictureInto(n.id, nodeTypes, com.abrah.nightmare.SdSampler.CONTROL)?.let { ops.images.get(it) } ?: continue
+            val (srcW, srcH) = sizeInto(after, n.id, com.abrah.nightmare.SdSampler.CONTROL) ?: continue
             val fitted = com.abrah.nightmare.canvas.refitToSize(
-                rect, src.width, src.height, newSize.first.toFloat() / newSize.second, com.abrah.nightmare.PadRule.PAD,
+                rect, srcW, srcH, newSize.first.toFloat() / newSize.second, com.abrah.nightmare.PadRule.PAD,
             )
             out = out.setParams(n.id, fitted.asCtlParams().toMap())
         }
         return out
+    }
+
+    /**
+     * ⭐ The size of the picture going into [port] of [nodeId] in [s]; null when there is none to measure. ⚠ A photo's own FILE first: its
+     * preview comes a moment after it, so a size set right behind a new photo (the Chat's next call) was fitted to the old one's shape, or not at all.
+     */
+    private fun sizeInto(s: CanvasState, nodeId: String, port: String = "image"): Pair<Int, Int>? {
+        val g = s.workflow.graph
+        val from = g.byId[nodeId]?.inputs?.get(port)?.node?.let { g.byId[it] }
+        val file = from?.takeIf { it.type == com.abrah.nightmare.LoadImageNode.name }?.params?.get("uri")?.takeIf { it.isNotBlank() }
+        return file?.let { ImageStore.sizeOf(java.io.File(it)) }
+            ?: s.pictureInto(nodeId, nodeTypes, port)?.let { ops.images.get(it) }?.let { it.width to it.height }
     }
 
     /**

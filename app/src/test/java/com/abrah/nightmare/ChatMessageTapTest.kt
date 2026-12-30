@@ -1,6 +1,9 @@
 package com.abrah.nightmare
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -48,17 +51,32 @@ class ChatMessageTapTest {
     private val opened = mutableListOf<String>()
     /** What the box handed over, and whether it was taken. */
     private val sent = mutableListOf<String>()
+    private val clips = mutableListOf<String>()
+    private var items by mutableStateOf(emptyList<ChatItem>())
     private var taken = false
+    private var draft by mutableStateOf("")
+    /** False: another view is shown in the Chat's place. */
+    private var inChat by mutableStateOf(true)
+    /** What Android keeps of the screen, and whether the screen is there. */
+    private var kept by mutableStateOf(androidx.compose.runtime.saveable.SaveableStateRegistry(null) { true })
+    private var onScreen by mutableStateOf(true)
     private val handle = SemanticsMatcher("a selection handle") { n -> n.config.any { it.key.name == "SelectionHandleInfo" } }
 
     @Before
     fun show() {
         val config = AgentConfig(Provider.OPENROUTER, Provider.OPENROUTER.baseUrl, "openai/gpt-4o-mini", hasKey = true)
         val said = ChatItem.Assistant("[The guide](https://example.com/guide) says how.\n\n```\nsteps = 20\n```\n\nPlain words here.")
-        val ui = AgentUi(listOf(said), false, config, AgentMode.CREATE_RUN, emptyMap(), false, null, null)
         rule.setContent {
             CompositionLocalProvider(LocalUriHandler provides object : UriHandler { override fun openUri(uri: String) { opened += uri } }) {
-                NightmareTheme(darkTheme = true) { AgentScreen(ui, AgentActions(onSend = { sent += it; taken })) }
+                CompositionLocalProvider(androidx.compose.runtime.saveable.LocalSaveableStateRegistry provides kept) {
+                    if (onScreen) com.abrah.nightmare.ui.KeptDraft(read = { draft }, write = { draft = it })
+                }
+                NightmareTheme(darkTheme = true) {
+                    if (inChat) AgentScreen(
+                        AgentUi(listOf(said) + items, false, config, AgentMode.CREATE_RUN, emptyMap(), false, null, null, draft = draft),
+                        AgentActions(onSend = { sent += it; taken }, onDraft = { draft = it }, onOpenClip = { clips += it }),
+                    )
+                }
             }
         }
         rule.waitForIdle()
@@ -78,6 +96,53 @@ class ChatMessageTapTest {
         rule.waitForIdle()
         rule.onNodeWithText("a fox in snow").assertDoesNotExist()
         assertEquals(listOf("a fox in snow", "a fox in snow"), sent)
+    }
+
+    /** ⭐ A look at the flow, or at the setup, took the half-written message with it. */
+    @Test
+    fun aHalfWrittenMessageOutlivesALookElsewhere() {
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("a fox in")
+        inChat = false
+        rule.waitForIdle()
+        rule.onNodeWithText("a fox in").assertDoesNotExist()
+        inChat = true
+        rule.waitForIdle()
+        rule.onNodeWithText("a fox in").assertExists()
+        repeat(2) {
+            rule.onNodeWithContentDescription(app.getString(R.string.agent_setup)).performClick()
+            rule.waitForIdle()
+        }
+        rule.onNodeWithText("a fox in").assertExists()
+    }
+
+    /** ⭐ A clip's still did nothing and said nothing: a button leads to where it plays. A picture has none. */
+    @Test
+    fun theStillOfAClipLeadsToTheClip() {
+        items = listOf(ChatItem.Picture("/gone.png"))
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.agent_open_clip)).assertDoesNotExist()
+        items = listOf(ChatItem.Picture("/gone.png", clip = "/files/clip.mp4"))
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.agent_open_clip)).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("/files/clip.mp4"), clips)
+    }
+
+    /** ⭐ Android ends the app in the background: the words come back with the screen, also when another view was open. */
+    @Test
+    fun aHalfWrittenMessageOutlivesTheApp() {
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("a fox in")
+        inChat = false
+        rule.waitForIdle()
+        val saved = rule.runOnIdle { kept.performSave() }
+        onScreen = false
+        rule.waitForIdle()
+        draft = ""
+        kept = androidx.compose.runtime.saveable.SaveableStateRegistry(saved) { true }
+        onScreen = true
+        inChat = true
+        rule.waitForIdle()
+        rule.onNodeWithText("a fox in").assertExists()
     }
 
     @Test

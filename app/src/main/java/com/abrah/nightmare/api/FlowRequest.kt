@@ -130,9 +130,7 @@ fun applyOverrides(
     }
     val nobody = mutableListOf<String>()
     for ((k, v) in req.knobs) {
-        // ⭐ The video nodes only in a flow with NO picture sampler: in one with both, a setting the picture sampler lacks never lands on
-        // the clip's node ("loras" beside an SD 1.5 one did).
-        val among = if (g.nodes.any { it.type in IMAGE_SAMPLER_TYPES }) IMAGE_SAMPLER_TYPES else SAMPLER_TYPES
+        val among = shortcutTypes(g)
         val takers = g.nodes.filter { n -> n.type in among && types[n.type]?.widgets?.any { it.name == k } == true }
         val sizes = if (k == "aspect") shapedSizes(g, types, req, v) else emptyMap()
         if (takers.isEmpty() && sizes.isEmpty()) {
@@ -185,6 +183,12 @@ private fun coloursOn(g: Graph, n: Node, types: Map<String, NodeType>, set: Map<
     }
     return set + MediaOutputNode.withColourSwitch(moved)
 }
+
+/**
+ * ⭐ The types of node a shortcut ("seed", "steps") is written on in [g]. The video nodes only in a flow with NO picture sampler: in one with
+ * both, a setting the picture sampler lacks never lands on the clip's node ("loras" beside an SD 1.5 one did).
+ */
+internal fun shortcutTypes(g: Graph): Set<String> = if (g.nodes.any { it.type in IMAGE_SAMPLER_TYPES }) IMAGE_SAMPLER_TYPES else SAMPLER_TYPES
 
 /**
  * ⭐ The refusal of the shortcuts [ks] no sampler here takes: all of them in one, and what to send in their place. ⚠ One at a time, a model

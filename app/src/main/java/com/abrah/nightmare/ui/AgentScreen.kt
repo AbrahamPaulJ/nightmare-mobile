@@ -3,7 +3,6 @@ package com.abrah.nightmare.ui
 import com.abrah.nightmare.ui.StudioButton
 import com.abrah.nightmare.ui.StudioOutlinedButton
 import com.abrah.nightmare.ui.StudioTextButton
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -13,6 +12,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -103,6 +104,8 @@ class AgentUi(
     val profiles: List<String> = emptyList(),
     /** ⭐ The picture waiting to go with the next message (a file), or null. */
     val attached: String? = null,
+    /** ⭐ The words in the message box (`AgentSession.draft`). */
+    val draft: String = "",
     /** ⭐ A LoRA the agent is downloading (`download_lora`): its name and live progress, or null. */
     val download: Pair<String, com.abrah.nightmare.ModelInstaller.Progress>? = null,
     /** ⭐ The aspect of what the canvas's run makes — the live run's frame ([com.abrah.nightmare.canvas.runAspect]). */
@@ -115,16 +118,20 @@ class AgentUi(
 class AgentActions(
     /** False = not sent: the box keeps the words. */
     val onSend: (String) -> Boolean = { true },
+    val onDraft: (String) -> Unit = {},
     val onStop: () -> Unit = {},
     val onNewChat: () -> Unit = {},
     val onMode: (AgentMode?) -> Unit = {},
-    val onAnswer: (Int, String) -> Unit = { _, _ -> },
+    /** A question's id and the place of the button tapped. */
+    val onAnswer: (Int, Int) -> Unit = { _, _ -> },
     val onSaveConfig: (SetupInput) -> Unit = {},
     val onLoadModels: (Provider, String, String?) -> Unit = { _, _, _ -> },
     val onUseProfile: (String) -> Unit = {},
     val onDeleteProfile: (String) -> Unit = {},
     val onAttach: (String) -> Unit = {},
     val onDetach: () -> Unit = {},
+    /** ⭐ The button under the still of a clip or a song: where it plays. */
+    val onOpenClip: (String) -> Unit = {},
     /** ⭐ Cancel on the download card — the installers' one cancel. */
     val onCancelDownload: () -> Unit = {},
 )
@@ -251,7 +258,6 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, modifier: Modifier) {
             }
         }
       }
-        var text by rememberSaveable { mutableStateOf("") }
         // ⭐ A picture to go with the message — the harness describes and tags it on the phone.
         ui.attached?.let { path ->
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -273,8 +279,8 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, modifier: Modifier) {
                 Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             androidx.compose.material3.TextField(
-                value = text,
-                onValueChange = { text = it },
+                value = ui.draft,
+                onValueChange = act.onDraft,
                 placeholder = { Text(stringResource(R.string.agent_input_hint)) },
                 maxLines = 5,
                 colors = androidx.compose.material3.TextFieldDefaults.colors(
@@ -286,10 +292,10 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, modifier: Modifier) {
                 ),
                 modifier = Modifier.weight(1f).flingStaysInside(),
             )
-            val canSend = text.isNotBlank() || ui.attached != null
+            val canSend = ui.draft.isNotBlank() || ui.attached != null
             HintFilledIconButton(
                 hint = stringResource(if (ui.busy) R.string.agent_stop else R.string.agent_send),
-                onClick = { if (ui.busy) act.onStop() else if (act.onSend(text)) text = "" },
+                onClick = { if (ui.busy) act.onStop() else if (act.onSend(ui.draft)) act.onDraft("") },
                 enabled = ui.busy || canSend,
                 modifier = Modifier.size(44.dp),
             ) {
@@ -374,6 +380,7 @@ private fun ToolGroup(tools: List<ChatItem.Tool>) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChatRow(item: ChatItem, act: AgentActions) {
     when (item) {
@@ -381,7 +388,10 @@ private fun ChatRow(item: ChatItem, act: AgentActions) {
         is ChatItem.Assistant -> AgentMessage(item.text)
         // ⚠ Tools are drawn by [ToolGroup]; a lone one never reaches here.
         is ChatItem.Tool -> Unit
-        is ChatItem.Picture -> ChatPicture(item.path)
+        is ChatItem.Picture -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChatPicture(item.path)
+            item.clip?.let { clip -> StudioOutlinedButton(onClick = { act.onOpenClip(clip) }) { Text(stringResource(R.string.agent_open_clip)) } }
+        }
         is ChatItem.Error -> ErrorNotice(item.text)
         is ChatItem.Log -> Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(12.dp),
@@ -397,18 +407,20 @@ private fun ChatRow(item: ChatItem, act: AgentActions) {
         ) {
             Text(item.question, style = MaterialTheme.typography.bodyMedium)
             if (item.answer == null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // ⚠ Wraps: three buttons are wider than a narrow phone in some languages.
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // ⚠ The safe option first and the action last, where the thumb lands — §8.1's order.
                     item.options.asReversed().forEachIndexed { i, o ->
-                        if (i == item.options.size - 1) {
-                            StudioButton(onClick = { act.onAnswer(item.id, o) }) { Text(o) }
+                        val place = item.options.lastIndex - i
+                        if (place == 0) {
+                            StudioButton(onClick = { act.onAnswer(item.id, place) }) { Text(o) }
                         } else {
-                            StudioOutlinedButton(onClick = { act.onAnswer(item.id, o) }) { Text(o) }
+                            StudioOutlinedButton(onClick = { act.onAnswer(item.id, place) }) { Text(o) }
                         }
                     }
                 }
             } else {
-                Text("→ " + item.answer, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("→ " + item.options.getOrNull(item.answer).orEmpty(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -447,19 +459,11 @@ private fun AgentMessage(text: String) {
     }
 }
 
-/** ⚠ Decoded off the main thread at most 1024 px — a result can be 2048². */
+/** ⚠ Decoded off the main thread, and smaller: a camera photo can be 4000 px ([com.abrah.nightmare.ImageStore.forChat]). */
 @Composable
 private fun ChatPicture(path: String) {
     val bmp by produceState<ImageBitmap?>(null, path) {
-        value = withContext(Dispatchers.IO) {
-            runCatching {
-                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(path, o)
-                var s = 1
-                while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 1024) s *= 2
-                BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = s })?.asImageBitmap()
-            }.getOrNull()
-        }
+        value = withContext(Dispatchers.IO) { com.abrah.nightmare.ImageStore.forChat(java.io.File(path))?.asImageBitmap() }
     }
     bmp?.let {
         Image(it, contentDescription = null, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)))
@@ -488,7 +492,7 @@ internal fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> 
     val ctx = androidx.compose.ui.platform.LocalContext.current
     // ⭐ A server on the Wi-Fi needs Android 17's permission first ([com.abrah.nightmare.LocalNetwork]); then its models are listed.
     val askLan = rememberLanAsk { act.onLoadModels(provider, base, key.ifBlank { null }) }
-    fun needsLan() = provider == Provider.CUSTOM && com.abrah.nightmare.LocalNetwork.blocked(ctx, base)
+    fun needsLan() = provider == Provider.CUSTOM && com.abrah.nightmare.LocalNetwork.blocked(ctx, AgentConfig.addressOf(provider, base))
     forgetting?.let { name ->
         ConfirmDelete(
             title = stringResource(R.string.agent_profile_delete_title, name),
@@ -530,11 +534,13 @@ internal fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> 
             options = providers.map { it.second },
             current = providers.first { it.first == provider }.second,
             onPick = { label ->
-                providers.firstOrNull { it.second == label }?.first?.let {
-                    val before = config.before?.takeIf { b -> b.provider == it }
-                    if (it != provider) model = before?.model.orEmpty()
+                providers.firstOrNull { it.second == label }?.first?.takeIf { it != provider }?.let {
+                    // ⚠⚠ A key typed for one provider never goes along: a tap on the Model box sent it to the next one's address.
+                    key = ""
+                    val filled = setupOf(it, config, base)
                     provider = it
-                    base = it.baseUrl.ifBlank { if (it != Provider.CUSTOM) "" else before?.baseUrl ?: base }
+                    base = filled.baseUrl
+                    model = filled.model
                 }
             },
         )
@@ -623,8 +629,29 @@ internal fun canSaveSetup(provider: Provider, base: String, model: String, key: 
     provider == Provider.PHONE || model.isNotBlank() && (provider != Provider.CUSTOM || base.isNotBlank()) &&
         (provider == Provider.CUSTOM || key.isNotBlank() || saved.keySavedFor(provider, base))
 
+/**
+ * ⭐ Pure: what the form holds once [chosen] is picked: the setup in use when it is its provider, else the one the phone's model
+ * took the place of. ⚠ A look at another provider emptied the model, and left that one's address in the box of a server at home.
+ */
+internal fun setupOf(chosen: Provider, config: AgentConfig, base: String): AgentConfig.Cloud {
+    if (chosen == config.provider) return AgentConfig.Cloud(chosen, config.baseUrl, config.model)
+    val before = config.before?.takeIf { it.provider == chosen }
+    return AgentConfig.Cloud(
+        chosen, chosen.baseUrl.ifBlank { if (chosen != Provider.CUSTOM) "" else before?.baseUrl ?: base }, before?.model.orEmpty(),
+    )
+}
+
 /** ⭐ Pure: the phone's model only where it runs ([phoneModel]), or where a setup already names it. */
 internal fun providersOffered(phoneModel: Boolean, current: Provider): List<Provider> =
     Provider.entries.filter { it != Provider.PHONE || phoneModel || current == it }
 
 private const val MAX_SUGGESTIONS = 40
+
+/**
+ * ⭐ The half-written message ([read], [write]) goes with the screen's saved state: Android ends an app in the background, and the words were
+ * gone when it opened again. ⚠ For the whole screen, not in the Chat: the Chat may not be the view that opens.
+ */
+@Composable
+internal fun KeptDraft(read: () -> String, write: (String) -> Unit) {
+    rememberSaveable(saver = androidx.compose.runtime.saveable.Saver<Unit, String>(save = { read() }, restore = { write(it) })) { }
+}

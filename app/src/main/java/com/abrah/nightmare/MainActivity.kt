@@ -432,6 +432,7 @@ fun HarnessScreen(
 ) {
     // ⭐ The sidebar (`ui/ShellDrawer.kt`) and its Save flow, which opens the canvas's own dialog.
     var drawerOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    com.abrah.nightmare.ui.KeptDraft(read = { vm.chatDraft }, write = { vm.chatDraft = it })
     var saveRequest by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     // ⭐ …and the "Save, then open" answer of the unsaved-flow dialog raises the same one.
     // ⚠ Against the last ask HANDLED, saved across recreation: `saveAsk` only grows and the
@@ -790,18 +791,18 @@ fun HarnessScreen(
                         com.abrah.nightmare.ui.AgentUi(
                             items = a.items, busy = a.busy, config = a.config, mode = a.mode,
                             models = a.models, modelsLoading = a.modelsLoading, modelsError = a.modelsError,
-                            runLog = vm.runLog, profiles = a.profiles, attached = a.attached,
+                            runLog = vm.runLog, profiles = a.profiles, attached = a.attached, draft = a.draft,
                             // ⚠ Only while the agent is working: a download from the browser is not the chat's.
                             download = vm.loraDownload.takeIf { a.busy },
                             runAspect = com.abrah.nightmare.canvas.runAspect(vm.canvas.workflow.graph, vm.nodeTypes),
                             phoneModel = com.abrah.nightmare.vlm.PhoneChat.offered,
                         ),
                         com.abrah.nightmare.ui.AgentActions(
-                            onSend = vm::sendChat, onStop = a::stop, onNewChat = a::newChat,
+                            onSend = vm::sendChat, onDraft = { a.draft = it }, onStop = a::stop, onNewChat = a::newChat,
                             onMode = { a.mode = it }, onAnswer = a::answer,
                             onSaveConfig = vm::saveChatSetup, onLoadModels = a::loadModels,
                             onUseProfile = a::useProfile, onDeleteProfile = a::deleteProfile,
-                            onAttach = a::attach, onDetach = a::detach,
+                            onAttach = a::attach, onDetach = a::detach, onOpenClip = vm::openClip,
                             onCancelDownload = vm::cancelModelInstall,
                         ),
                         // ⚠ No `imePadding` here: the page's own insets take the keyboard (`belowChrome`).

@@ -981,7 +981,7 @@ fun seedLock(
     val sampler = samplerFor(graph, nodeId) ?: return null
     // ⚠ The number the seed row shows, and closed only while a Run would make it again: 5 typed after a Run that rolled 123 closed the
     // padlock beside "Seed 123".
-    val shown = opened ?: seedFor(graph, nodeId, detail) ?: return null
+    val shown = opened ?: seedFor(graph, nodeId, detailFor = detail) ?: return null
     return SeedLock(sampler, graph.byId[sampler]?.params?.get("seed")?.trim() == shown, shown)
 }
 
@@ -1010,24 +1010,12 @@ fun toggleSeedLock(lock: SeedLock): Pair<String, String> =
 fun seedFor(
     graph: com.abrah.nightmare.Graph,
     nodeId: String,
+    among: Set<String>? = null,
     detailFor: (String) -> String? = { null },
 ): String? {
-    // ⚠ Breadth-first from the node itself, so the NEAREST sampler wins. A graph
-    // with two of them feeding a blend has two seeds and no single answer; the
-    // one that fed this picture most directly is the honest pick.
-    val seen = mutableSetOf<String>()
-    val queue = ArrayDeque(listOf(nodeId))
-    while (queue.isNotEmpty()) {
-        val id = queue.removeFirst()
-        if (!seen.add(id)) continue
-        val node = graph.byId[id] ?: continue
-        if (com.abrah.nightmare.isSampler(node.type)) {
-            ROLLED_SEED.find(detailFor(id).orEmpty())?.let { return it.groupValues[1] }
-            return node.params["seed"]?.trim()?.takeIf { it.isNotBlank() && it != "0" }
-        }
-        node.inputs.values.forEach { queue.addLast(it.node) }
-    }
-    return null
+    val id = samplerFor(graph, nodeId, among) ?: return null
+    ROLLED_SEED.find(detailFor(id).orEmpty())?.let { return it.groupValues[1] }
+    return graph.byId.getValue(id).params["seed"]?.trim()?.takeIf { it.isNotBlank() && it != "0" }
 }
 
 /**
@@ -1110,18 +1098,21 @@ fun clipOwner(
 /**
  * ⭐ WHICH sampler feeds [nodeId] — the node a locked seed has to be written to.
  *
- * ⚠ Same breadth-first walk as [seedFor], and deliberately so: the seed shown
+ * ⚠ [seedFor] asks it too, and deliberately so: the seed shown
  * on a picture and the node a lock writes to must be the same sampler, or the
  * lock pins a number the picture did not come from.
+ *
+ * ⚠ Breadth-first from the node itself, so the NEAREST sampler wins. A graph with two of them feeding a blend has two seeds and no
+ * single answer; the one that fed this picture most directly is the honest pick. [among]: the nearest whose type is one of these.
  */
-fun samplerFor(graph: com.abrah.nightmare.Graph, nodeId: String): String? {
+fun samplerFor(graph: com.abrah.nightmare.Graph, nodeId: String, among: Set<String>? = null): String? {
     val seen = mutableSetOf<String>()
     val queue = ArrayDeque(listOf(nodeId))
     while (queue.isNotEmpty()) {
         val id = queue.removeFirst()
         if (!seen.add(id)) continue
         val node = graph.byId[id] ?: continue
-        if (com.abrah.nightmare.isSampler(node.type)) return id
+        if (com.abrah.nightmare.isSampler(node.type) && (among == null || node.type in among)) return id
         node.inputs.values.forEach { queue.addLast(it.node) }
     }
     return null
