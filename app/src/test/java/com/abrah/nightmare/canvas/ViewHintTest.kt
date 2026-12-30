@@ -38,7 +38,7 @@ class ViewHintTest {
         var view by remember { mutableStateOf(MainView.NODES) }
         NightmareTheme(darkTheme = dark) {
             CanvasScreen(
-                version = "1.6.013", state = CanvasState(defaultWorkflow()).withView(null), types = NODE_TYPES, status = emptyMap(),
+                state = CanvasState(defaultWorkflow()).withView(null), types = NODE_TYPES, status = emptyMap(),
                 busy = false, image = null, onGesture = {}, onRun = {}, onBack = {}, backendUp = true, flowName = "unsaved flow",
                 modelLabel = "Absolute Reality", mainView = view, onView = { view = it },
             )

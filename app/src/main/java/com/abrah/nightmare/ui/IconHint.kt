@@ -122,7 +122,7 @@ internal fun OwnTarget(content: @Composable () -> Unit) =
 /** ⚠ In a low field it is as high as the field ([FieldHeight]): the ✕ that comes with the first letter made the search box 4dp higher. */
 @Composable
 private fun Modifier.iconTarget(): Modifier {
-    val least = LocalMinimumInteractiveComponentSize.current.takeIf { it == FieldHeight } ?: 48.dp
+    val least = LocalMinimumInteractiveComponentSize.current.takeIf { it == fieldHeight() } ?: 48.dp
     return sizeIn(minWidth = 48.dp, minHeight = least)
 }
 

@@ -27,14 +27,10 @@
 <string name="batch">バッチ</string>
 <string name="add_node">+ ノード</string>
 <!-- The run log. -->
-<string name="log_done">完了</string>
 <string name="log_seed_locked">シード: %1$s</string>
 <string name="log_seed_random">シード: ランダム</string>
 <string name="log_seeds_summary">シード: %1$d 件固定 · %2$d 件ランダム</string>
 <string name="log_seeds_title">シード</string>
-<string name="cd_copy_log">実行ログをコピー</string>
-<string name="cd_share_run_report">この実行のレポートを共有</string>
-<string name="cd_hide_log">実行ログを隠す</string>
 <string name="cd_lock_seed">最後のシードを固定し、実行のたびに同じ画像を作る</string>
 <string name="cd_unlock_seed">シードの固定を解除し、実行のたびに新しい画像を作る</string>
 <!-- Batch. -->
@@ -1414,6 +1410,13 @@
 <string name="agent_models_loading">プロバイダーのモデルを読み込んでいます…</string>
 <string name="agent_models_none">一致するモデルがありません。入力した名前がそのまま使われます</string>
 <string name="view_nodes">標準</string>
+<string name="zoom_fit">画面にもっと表示</string>
+<string name="zoom_pinch">ピンチインでもっと表示</string>
+<string name="zoom_normal">標準</string>
+<string name="zoom_columns">2列</string>
+<string name="node_card_open">開く</string>
+<string name="zoom_smaller">小さく</string>
+<string name="zoom_larger">大きく</string>
 <string name="view_graph">アドバンスト</string>
 <string name="view_ask_title">どのように作業しますか？</string>
 <string name="view_ask_body">標準では、プロンプト、画像設定、結果の順に 1 ステップずつ表示します。簡単な入り方です。アドバンストではフロー全体を接続されたボックスとして表示し、自分で組み立てられます。上部のボタンでいつでも切り替えられ、設定でも変更できます。</string>
@@ -1581,10 +1584,6 @@
 <string name="tag_import">CSV をインポート</string>
 <string name="tag_replace">置き換え</string>
 <string name="tag_delete_body">再びインストールするまで、それに基づく候補は表示されなくなります。</string>
-<string name="cd_open_log">ログを表示</string>
-<string name="cd_fold_log">ログを折りたたむ</string>
-<string name="cd_open_bar">バー全体を表示</string>
-<string name="cd_fold_bar">バーを折りたたむ</string>
 <string name="wan_fun_about">モーション転送：選んだ動画のようにあなたの画像が動きます（そのポーズ）。Turbo がインストール済みの場合は Wan 2.2 Turbo のテキストエンコーダーとデコーダーを使います（約 3.7 GB、そうでない場合は 7.4 GB）。</string>
 <string name="video_model">モデル</string>
 <string name="video_model_wan">Wan 2.2 Turbo</string>
@@ -1906,8 +1905,6 @@
 <string name="layout_tab">レイアウト</string>
 <string name="layout_none">ボックスを描いて、何をどこに置くかを指定します</string>
 <string name="layout_count">ボックス: %1$d</string>
-<string name="bar_htp">HTP: %1$s</string>
-<string name="bar_htp_none">なし</string>
 <string name="layout_note">画像の中のもの一つひとつにボックスを描き、それが何かを指定します。プロンプトは画像全体を記述します。空白部分をドラッグするとボックスを描け、ボックスをドラッグすると移動でき、角の点をドラッグするとサイズを変更できます。端は画像の中央と他のボックスにスナップします。</string>
 <string name="layout_note_inpaint">新しく入れるもの一つひとつの位置にボックスを描き、それが何かを指定します。ボックスはマスクで塗ったのと同じく描き直されるので、ボックスだけで十分です。プロンプトは編集後の画像全体を記述します。きれいに編集するにはノイズ除去を1のままにしてください。</string>
 <string name="layout_object">オブジェクト</string>

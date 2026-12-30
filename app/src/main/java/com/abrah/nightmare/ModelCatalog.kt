@@ -221,8 +221,12 @@ object ModelCatalog {
      * user's call 2026-10-15): [w]x[h] held, pulled inside what [spec] renders. A DiT model takes any
      * size on its grid; a fixed-size model (SD 1.5, SDXL on the NPU) takes the listed size nearest
      * that shape, then nearest that area, because it renders its own size whatever is asked.
+     * ⚠ [sizes] are the ones on THIS phone for a model whose sizes are files (every SD 1.5 one declares 512x512 alone): the
+     * overload with a context reads them. Without it 512x768 became 512x512 at a change of model and over the Local API.
      */
-    fun keptSize(spec: ModelSpec, w: Int, h: Int): Res {
+    fun keptSize(context: Context, spec: ModelSpec, w: Int, h: Int): Res = keptSize(spec, w, h, SelectedModel.resolutionsOf(context, spec))
+
+    fun keptSize(spec: ModelSpec, w: Int, h: Int, sizes: List<Res> = spec.resolutions): Res {
         if (spec.isDit && !spec.fixedSizes) {
             val m = ditMax(spec.family)
             var r = Res(ditSnap(w, m), ditSnap(h, m))
@@ -235,7 +239,7 @@ object ModelCatalog {
         }
         val aspect = w.toDouble() / h.coerceAtLeast(1)
         val area = w.toDouble() * h
-        return spec.resolutions.minWithOrNull(
+        return sizes.minWithOrNull(
             compareBy<Res>({ Math.abs(Math.log(it.width.toDouble() / it.height / aspect)) }, { Math.abs(Math.log(it.width.toDouble() * it.height / area)) })
         ) ?: spec.native
     }

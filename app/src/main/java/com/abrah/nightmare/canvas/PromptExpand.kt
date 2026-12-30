@@ -49,7 +49,7 @@ internal fun PromptExpandButton(label: String, text: String, onDone: (String) ->
         // ⚠ The same place as [TranslateToggle]: on the field's border, out of the text's way.
         modifier = Modifier.padding(end = 8.dp).offset(y = (-8).dp),
     ) {
-        HintIconButton(onClick = { open = true }, hint = stringResource(R.string.prompt_expand), modifier = Modifier.size(32.dp)) {
+        HintIconButton(onClick = { open = true }, hint = stringResource(R.string.prompt_expand), modifier = Modifier.size(com.abrah.nightmare.ui.notUnder(32.dp, 32.dp))) {
             Icon(
                 com.abrah.nightmare.ui.OpenInFullIcon,
                 contentDescription = null,

@@ -1,0 +1,515 @@
+package com.abrah.nightmare.canvas
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.abrah.nightmare.R
+import com.abrah.nightmare.ui.HintIconButton
+import com.abrah.nightmare.ui.MeasureTextStyle
+import com.abrah.nightmare.ui.NoteTextStyle
+import com.abrah.nightmare.ui.Radius
+import com.abrah.nightmare.ui.Space
+import com.abrah.nightmare.ui.StudioButton
+import com.abrah.nightmare.ui.StudioOutlinedButton
+import com.abrah.nightmare.ui.studio
+import kotlinx.coroutines.launch
+
+/** ⭐ Over and under Run, the same upright and the same sideways; the phone's own safe edge comes under that ([com.abrah.nightmare.ui.bottomSafeUnder]). */
+private val BAR_AIR = 8.dp
+private val BAR_AIR_SIDEWAYS = 4.dp
+
+/** Run's own height ([com.abrah.nightmare.ui.StudioButton], `main`). */
+private val RUN_HEIGHT = 40.dp
+
+/** ⚠ What the seed leaves Run upright, at the least: Run takes all the seed and the mode do not need (the user, 2026-12-19: a wide Run). */
+private val RUN_WIDTH = 104.dp
+
+/** ⭐ …and sideways, where the whole rest of the row would be a button as long as the phone. */
+private val RUN_WIDTH_SIDEWAYS = 180.dp
+
+/** ⚠ The width from which + Node, the zoom and its locks fit the row, beside a locked seed and a model's mode. */
+private const val WIDE_ROW_DP = 700
+
+/**
+ * ⭐⭐⭐ **The flat bar at the screen's bottom edge, in all three views, upright and sideways** (the user, 2026-12-30: "rework the style
+ * and the info displayed so we can make bottom bar shorter"): the seed with its lock, where the model runs, Run. Its colour runs on
+ * under the navigation bar. ⚠ RAM is in the sidebar and the phone's NPU on the Device page; it replaced a floating card of 144dp
+ * with a fold strip (`docs/LEGACY.md` §9).
+ *
+ * ⭐ In the Advanced view + Node, the zoom and the two locks stand on the canvas just above it: at 384dp they do not fit the row.
+ */
+@Composable
+internal fun RunBar(
+    state: CanvasState,
+    busy: Boolean,
+    onRun: () -> Unit,
+    /** ⚠ The SAME callback the top bar uses, so the run log's "in Results" row
+     *  and the Results button cannot land anywhere different. */
+    onResults: () -> Unit = {},
+    onCancelRun: (() -> Unit)? = null,
+    onBatch: () -> Unit,
+    /** ⭐ Which run of how many, while a sweep is going. Null when it is not. */
+    batchProgress: Pair<Int, Int>? = null,
+    onCancelBatch: () -> Unit = {},
+    armedSweeps: List<ArmedSweep> = emptyList(),
+    onReleaseSweep: (ArmedSweep) -> Unit = {},
+    onAdd: () -> Unit,
+    onBack: () -> Unit,
+    onToggleZoomLock: () -> Unit,
+    onTogglePanLock: () -> Unit,
+    onSelectAll: () -> Unit,
+    onDeleteSelected: () -> Unit,
+    onClearSelection: () -> Unit,
+    /** ⭐⭐ Duplicate the selection — [CanvasState.cloneSelected]. */
+    onCloneSelected: () -> Unit = {},
+    runError: String? = null,
+    onDismissRunError: () -> Unit = {},
+    onDismissMessage: () -> Unit = {},
+    /** ⭐ [RunLogState.keptCount], 0 while anything runs. */
+    keptCount: Int = 0,
+    /** ⭐⭐ What goes on, in the seed's place ([RunStatusLine]). ⚠ A download alone leaves the seed there and shows small beside it: it takes minutes, and the seed's lock would be gone for as long. */
+    status: RunStatus? = null,
+    onCloseStatus: () -> Unit = {},
+    /** The failed run's own log (`HarnessViewModel.lastFailedLog`). */
+    failedLog: suspend () -> String? = { null },
+    /**
+     * ⚠ Computed by the caller, which is the only scope with the run status and
+     * an editor. This composable draws the bar; it does not know how a seed is
+     * found or written.
+     */
+    seeds: List<SeedState> = emptyList(),
+    onToggleSeed: (SeedState) -> Unit = {},
+    /** ⭐ Backend relaunches this graph will cost. 0 on a single-checkpoint one. */
+    plannedLoads: Int = 0,
+    /** ⚠ False in the Default view and the Chat: no + Node, no zoom or pan locks — there is no graph on screen. */
+    graphControls: Boolean = true,
+    /** ⭐ Where the model runs, right of the seed ([RunBarCards]). */
+    cards: RunCards? = null,
+    modifier: Modifier = Modifier,
+) {
+    val sideways = com.abrah.nightmare.ui.shortWindow()
+    val inRow = sideways && LocalConfiguration.current.screenWidthDp >= WIDE_ROW_DP
+    // ⭐⭐ While nodes are being selected the row is theirs. ⚠ Keyed on the MODE, not on `selection.isNotEmpty()`: an ordinary tap used to
+    // select, so the bar vanished on every tap; and un-toggling the last node put Run back while taps were still toggling.
+    val graph = graphControls && !state.multiSelect
+    val told = status?.takeIf { (busy && it.kind != RunStatus.Kind.BACKGROUND) || it.kind == RunStatus.Kind.FAILED || it.kind == RunStatus.Kind.FINISHED }
+    val download = status?.takeIf { told == null && it.kind == RunStatus.Kind.BACKGROUND }?.let { s -> s.percent?.let { "↓ $it%" } }
+    val add: @Composable () -> Unit = { AddNodeButton(onAdd) }
+    val zoom: @Composable () -> Unit = { ZoomAndLocks(state, onToggleZoomLock, onTogglePanLock) }
+    Column(modifier.fillMaxWidth()) {
+        if (graph && !inRow) Row(
+            Modifier.fillMaxWidth().padding(horizontal = com.abrah.nightmare.ui.SCREEN_GUTTER).padding(bottom = Space.s),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            add()
+            Surface(
+                shape = RoundedCornerShape(Radius.button), color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), content = zoom,
+            )
+        }
+        Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceContainer) {
+            val air = if (sideways) BAR_AIR_SIDEWAYS else BAR_AIR
+            // ⚠ The safe edge INSIDE the colour: the row keeps clear of the system's strip, the bar does not float.
+            // ⭐ A hairline on its top edge: the page above it is nearly the same colour.
+            val line = MaterialTheme.colorScheme.outlineVariant
+            // ⭐ …which a run fills, 3dp high.
+            val track = MaterialTheme.colorScheme.secondaryContainer
+            val fill = MaterialTheme.studio.accentText
+            val going = told?.fraction.takeIf { !state.multiSelect }
+            Column(Modifier.fillMaxWidth().drawBehind {
+                if (going == null) return@drawBehind drawRect(line, size = Size(size.width, 1.dp.toPx()))
+                val high = 3.dp.toPx()
+                drawRect(track, size = Size(size.width, high))
+                drawRect(fill, size = Size(size.width * going, high))
+            }.windowInsetsPadding(com.abrah.nightmare.ui.bottomSafeUnder(air)).padding(horizontal = com.abrah.nightmare.ui.PANEL_PAD)) {
+                // ⚠ Run failures first: they are the ones a user is waiting on. ⚠ Both through [ErrorNotice] (`docs/UI.md` §8.5), and
+                // they stay until closed: a message that vanishes teaches nothing.
+                runError?.let { Box(Modifier.gapAbove()) { com.abrah.nightmare.ui.ErrorNotice(it, reportable = true, onClose = onDismissRunError) } }
+                state.message?.let { Box(Modifier.gapAbove()) { com.abrah.nightmare.ui.ErrorNotice(it, onClose = onDismissMessage) } }
+                RunRows(
+                    keptCount = keptCount,
+                    onResults = onResults,
+                    // ⚠ A seed's sweep is on its own seed; one whose node has no seed here is listed with the others, or it would run with
+                    // nothing on screen to release it (GitHub #34's screenshot: "batch 1 of 2").
+                    armed = armedSweeps.filter { a -> a.param != "seed" || seeds.none { it.nodeId == a.nodeId } },
+                    onRelease = onReleaseSweep,
+                    batch = batchProgress,
+                    onCancelBatch = onCancelBatch,
+                    modifier = Modifier.gapAbove(),
+                )
+                // ⭐⭐⭐ **What the relaunches will cost, BEFORE the button is pressed** (`docs/ARCHITECTURE.md` §4: no refusal and no silent
+                // reorder, which only works if the cost is visible while they can still change the graph). ⚠ Hidden at zero.
+                if (plannedLoads > 0 && !busy) Text(
+                    // ⚠ ~3.5 s, the middle of the measured 2.3–5 s.
+                    "$plannedLoads model load${if (plannedLoads == 1) "" else "s"} this run " +
+                        "(about ${plannedLoads * 7 / 2} s of loading)",
+                    style = NoteTextStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.gapAbove(),
+                )
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = RUN_HEIGHT + air * 2),
+                    horizontalArrangement = Arrangement.spacedBy(Space.s),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (state.multiSelect) {
+                        SelectionBar(
+                            count = state.selection.size,
+                            total = state.workflow.graph.nodes.size,
+                            onSelectAll = onSelectAll,
+                            onClone = onCloneSelected,
+                            onDelete = onDeleteSelected,
+                            onDone = onClearSelection,
+                        )
+                        return@Row
+                    }
+                    if (graph && inRow) add()
+                    // ⭐ Run stands at the right, where the thumb is; with nothing beside it (the Chat, a flow with no seed) it takes the row.
+                    val alone = told == null && seeds.isEmpty() && cards?.spec == null && download == null
+                    if (told != null) RunStatusLine(told, runError, failedLog, onCloseStatus, Modifier.weight(1f)) {
+                        if (!busy && seeds.isNotEmpty()) SeedChipRow(seeds, onToggleSeed, seedSweeps = armedSweeps.filter { it.param == "seed" }, onReleaseSeedSweep = onReleaseSweep, bare = true)
+                    }
+                    else if (!alone) SeedChipRow(
+                        seeds, onToggleSeed,
+                        seedSweeps = armedSweeps.filter { it.param == "seed" },
+                        onReleaseSeedSweep = onReleaseSweep,
+                        // ⚠ Not while it works: it cannot be changed then, and Cancel may have Finish now beside it.
+                        cards = cards.takeIf { !busy },
+                        download = download,
+                        modifier = if (sideways) Modifier.weight(1f) else Modifier.leaving(RUN_WIDTH + Space.s),
+                    )
+                    if (graph && inRow) zoom()
+                    // ⭐⭐ Run BECOMES Cancel while a render is in flight. ⚠⚠ Completed nodes keep their outputs, so Cancel is cheap to press:
+                    // Run again resumes from the cache.
+                    RunButton(
+                        busy = busy, onRun = onRun, onCancelRun = onCancelRun,
+                        modifier = when {
+                            alone || told == null && !sideways -> Modifier.weight(1f)
+                            sideways -> Modifier.widthIn(min = RUN_WIDTH_SIDEWAYS)
+                            else -> Modifier.widthIn(min = RUN_WIDTH)
+                        },
+                        wraps = !alone && (sideways || told != null),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * ⭐⭐⭐ **What goes on, in the seed's place** (the user, 2026-12-30: "rework" the moving line): [RunStatus]' one sentence, on up to two lines, its
+ * short form where that does not fit; a tap opens the full log, a failed run's own. Once nothing goes on, ✕ brings the seed back.
+ */
+@Composable
+private fun RunStatusLine(status: RunStatus, error: String?, failedLog: suspend () -> String?, onClose: () -> Unit, modifier: Modifier, /** The seed's lock, once the run is over. */ lock: @Composable () -> Unit) {
+    val report = com.abrah.nightmare.ui.LocalErrorReport.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val failed = status.kind == RunStatus.Kind.FAILED
+    var shown by remember { mutableStateOf<Pair<String, com.abrah.nightmare.ErrorReport.Kind>?>(null) }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        BoxWithConstraints(
+            Modifier.weight(1f).heightIn(min = 40.dp).clickable(
+                enabled = report != null, onClickLabel = stringResource(R.string.full_log), role = androidx.compose.ui.semantics.Role.Button,
+            ) {
+                scope.launch {
+                    shown = if (failed) (failedLog() ?: report!!(error)) to com.abrah.nightmare.ErrorReport.Kind.ERROR
+                    else report!!(null) to com.abrah.nightmare.ErrorReport.Kind.LOG
+                }
+            },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            val style = MaterialTheme.typography.labelLarge
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            val fits = !measurer.measure(status.text, style, maxLines = 2, constraints = androidx.compose.ui.unit.Constraints(maxWidth = constraints.maxWidth)).hasVisualOverflow
+            Text(
+                if (fits) status.text else status.short, style = style, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        status.beside?.let { DownloadShare(it, Modifier.padding(end = Space.s)) }
+        lock()
+        if (failed || status.kind == RunStatus.Kind.FINISHED) HintIconButton(onClick = onClose, hint = stringResource(R.string.cd_close), modifier = Modifier.size(36.dp, 40.dp)) {
+            Icon(Icons.Filled.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        }
+    }
+    shown?.let { (text, kind) -> com.abrah.nightmare.ui.ErrorDetails(text, kind, onDismiss = { shown = null }) }
+}
+
+/** ⚠ The space over a part of the bar that may draw nothing: a plain padding, or an arrangement's spacing, would stay behind when it does. */
+private fun Modifier.gapAbove(): Modifier = layout { m, c ->
+    val p = m.measure(c)
+    val gap = if (p.height == 0) 0 else Space.s.roundToPx()
+    layout(p.width, p.height + gap) { p.placeRelative(0, gap) }
+}
+
+/** ⚠ As wide as it needs and never into the last [room], which is what stands after it. */
+private fun Modifier.leaving(room: androidx.compose.ui.unit.Dp): Modifier = layout { m, c ->
+    val p = m.measure(c.copy(minWidth = 0, maxWidth = (c.maxWidth - room.roundToPx()).coerceAtLeast(0)))
+    layout(p.width, p.height) { p.placeRelative(0, 0) }
+}
+
+/** ⚠ On its own ground: it stands on the canvas, over whatever node or wire is there. */
+@Composable
+private fun AddNodeButton(onAdd: () -> Unit) = StudioOutlinedButton(
+    onClick = onAdd,
+    colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.studio.accentText),
+    contentPadding = PaddingValues(horizontal = 14.dp),
+) {
+    // ⚠ One line, never wrapped: a two-line "+ Node" is what a squeezed slot looks like.
+    Text(stringResource(R.string.add_node), maxLines = 1, softWrap = false)
+}
+
+/**
+ * ⭐⭐ The zoom's figure and two locks, because they solve different annoyances: one keeps the graph the same SIZE while you work at
+ * it, the other keeps it in the same PLACE.
+ */
+@Composable
+private fun ZoomAndLocks(state: CanvasState, onToggleZoomLock: () -> Unit, onTogglePanLock: () -> Unit) = Row(
+    Modifier.padding(start = Space.s), verticalAlignment = Alignment.CenterVertically,
+) {
+    Text(zoomLabel(state.viewport.scale), style = MeasureTextStyle, maxLines = 1, softWrap = false, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    LockButton(LockMark.ZOOM, state.zoomLocked, onToggleZoomLock, if (state.zoomLocked) R.string.cd_zoom_unlock else R.string.cd_zoom_lock)
+    LockButton(LockMark.PAN, state.panLocked, onTogglePanLock, if (state.panLocked) R.string.cd_pan_unlock else R.string.cd_pan_lock)
+}
+
+/**
+ * The zoom readout: one place (`0.3x`, `1.0x`), two only below the old 0.25 floor (`0.15x`),
+ * where one place read 0.15 as "0.1x" or "0.2x". ⚠ Not two places everywhere: at 320dp the
+ * wider `0.28x` squeezed Run (`screen-running-w320`, 2026-10-15).
+ */
+internal fun zoomLabel(scale: Float): String =
+    if (scale >= 0.245f) "%.1fx".format(java.util.Locale.ROOT, scale)
+    else "%.2f".format(java.util.Locale.ROOT, scale).trimEnd('0') + "x"
+
+/** Which lock a padlock glyph stands for. */
+private enum class LockMark { ZOOM, PAN }
+
+/**
+ * ⭐ The seed's own padlock ([SeedLockIcon]) with a mark before it saying WHICH lock it is: a magnifier for the zoom, a four-way arrow
+ * for moving the canvas. ⚠ The shackle opens: a control whose state is a colour alone is one nobody reads.
+ */
+@Composable
+private fun LockButton(
+    mark: LockMark,
+    locked: Boolean,
+    onClick: () -> Unit,
+    /** What a tap does now: it says the state too. */
+    @androidx.annotation.StringRes what: Int,
+) {
+    val tint = if (locked) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.onSurfaceVariant
+    HintIconButton(onClick = onClick, hint = stringResource(what), modifier = Modifier.size(44.dp, 36.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(14.dp)) {
+                val w = 1.8.dp.toPx()
+                val m = size.width / 2 - w / 2
+                fun line(x: Float, y: Float, x2: Float, y2: Float) =
+                    drawLine(tint, center + Offset(x * m, y * m), center + Offset(x2 * m, y2 * m), w, androidx.compose.ui.graphics.StrokeCap.Round)
+                when (mark) {
+                    LockMark.ZOOM -> {
+                        drawCircle(tint, m * 0.68f, center + Offset(-m * 0.28f, -m * 0.28f), style = Stroke(w))
+                        line(0.24f, 0.24f, 1f, 1f)
+                    }
+                    LockMark.PAN -> {
+                        line(-1f, 0f, 1f, 0f)
+                        line(0f, -1f, 0f, 1f)
+                        for (d in listOf(-1f, 1f)) for (a in listOf(-0.4f, 0.4f)) {
+                            line(d, 0f, d * 0.6f, a)
+                            line(0f, d, a, d * 0.6f)
+                        }
+                    }
+                }
+            }
+            SeedLockIcon(locked)
+        }
+    }
+}
+
+/**
+ * What the run bar becomes while nodes are selected.
+ *
+ * ⭐ Icons here and words elsewhere, deliberately: this is a contextual action
+ * bar, where a glyph is the convention and the row is tightest. ⚠ Every one is
+ * from `material-icons-core`, which material3 already brings in --
+ * `material-icons-extended` is thousands of generated classes and cost 55 MB of
+ * dex when it was last on the classpath (`app/build.gradle.kts`).
+ */
+@Composable
+private fun SelectionBar(
+    count: Int,
+    total: Int,
+    onSelectAll: () -> Unit,
+    onClone: () -> Unit,
+    onDelete: () -> Unit,
+    onDone: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "$count of $total selected",
+            style = NoteTextStyle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 12.sp,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+        )
+        // ⚠ Hidden once everything IS selected, rather than shown doing
+        // nothing. A control that cannot change anything is noise.
+        if (count < total) {
+            StudioOutlinedButton(
+                onClick = onSelectAll,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+            ) { Text(stringResource(R.string.all), fontSize = 12.sp) }
+        }
+        // ⭐⭐ Clone — asked for 2026-09-22. ⚠ BEFORE the bin, because the row
+        // is ordered by consequence and the destructive one comes last here
+        // (this bar is not [PictureActions]; its Done sits at the end and the
+        // bin beside it is the thing a finger must not find by accident).
+        HintIconButton(onClick = onClone, hint = stringResource(R.string.canvas_cd_duplicate_selected), enabled = count > 0) {
+            Icon(
+                com.abrah.nightmare.ui.CloneIcon,
+                contentDescription = null,
+                tint = if (count > 0) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+            )
+        }
+        // ⚠ Disabled, not hidden, at zero: the row must not change shape as the
+        // count crosses one, or the Done button moves under the finger reaching
+        // for it.
+        HintIconButton(onClick = onDelete, hint = stringResource(R.string.canvas_cd_delete_selected), enabled = count > 0) {
+            Icon(
+                Icons.Filled.Delete,
+                contentDescription = null,
+                tint = if (count > 0) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                },
+            )
+        }
+        HintIconButton(onClick = onDone, hint = stringResource(R.string.canvas_cd_clear_selection)) {
+            Icon(Icons.Filled.Close, contentDescription = null)
+        }
+    }
+}
+
+/** Cancel, as [RunButton] draws it alone or beside Finish now. */
+@Composable
+private fun CancelRunButton(onCancelRun: () -> Unit, modifier: Modifier) {
+    StudioButton(
+        onClick = onCancelRun,
+        // ⚠ The SAME width as Run — it replaces it in place, and a
+        // button that resizes as it changes job makes the bar jump
+        // mid-render.
+        modifier = modifier,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+        contentPadding = PaddingValues(horizontal = 12.dp), main = true,
+    ) {
+        Text(
+            stringResource(R.string.cancel_run),
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+/**
+ * ⭐⭐⭐ **Run, becoming Cancel while a render is in flight** — THE one drawing
+ * of it. The canvas bar and the node sheet's pinned bar both call this (the
+ * user's call, 2026-09-23: *"show run button persisting at bottom … for node
+ * view"*), so the two cannot disagree about a label, a colour or a width.
+ */
+@Composable
+internal fun RunButton(
+    busy: Boolean,
+    onRun: () -> Unit,
+    onCancelRun: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    /** Its width is its own (the sideways bar), so the two buttons of a DiT's run do not share a given one. */
+    wraps: Boolean = false,
+) {
+    val runModifier = modifier
+    // ⭐ TG-078: [FinishNow] beside Cancel, while the engine that is drawing can. Cancel first, as in every row (docs/UI.md).
+    if (busy && onCancelRun != null && com.abrah.nightmare.FinishNow.shown) {
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val each = if (wraps) Modifier else Modifier.weight(1f)
+            CancelRunButton(onCancelRun, each)
+            StudioButton(
+                onClick = { scope.launch { com.abrah.nightmare.FinishNow.ask() } },
+                enabled = com.abrah.nightmare.FinishNow.enabled,
+                modifier = each,
+                contentPadding = PaddingValues(horizontal = 12.dp), main = true,
+            ) {
+                Text(stringResource(R.string.finish_now), fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
+    } else if (busy && onCancelRun != null) {
+        CancelRunButton(onCancelRun, runModifier)
+    } else {
+        StudioButton(
+            onClick = onRun,
+            enabled = !busy,
+            // ⭐⭐ **About 60% wider than it wraps to** — the user's call,
+            // 2026-09-22. It is the button pressed on every single
+            // render and it was the smallest thing on the bar.
+            modifier = runModifier,
+            // ⚠ 12 rather than M3's 24, and ONE line: at 320dp Run gives
+            // way to its neighbours and "Running…" wrapped to "Runni /
+            // ng…" (`NarrowSweep`, 2026-09-23).
+            contentPadding = PaddingValues(horizontal = 12.dp), main = true,
+        ) {
+            Text(
+                stringResource(if (busy) R.string.running else R.string.run),
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}

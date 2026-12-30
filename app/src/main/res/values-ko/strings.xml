@@ -20,14 +20,10 @@
     <string name="batch">배치</string>
     <string name="add_node">+ 노드</string>
 
-    <string name="log_done">완료</string>
     <string name="log_seed_locked">시드: %1$s</string>
     <string name="log_seed_random">시드: 무작위</string>
     <string name="log_seeds_summary">시드: %1$d개 고정 · %2$d개 무작위</string>
     <string name="log_seeds_title">시드</string>
-    <string name="cd_copy_log">실행 로그 복사</string>
-    <string name="cd_share_run_report">이번 실행 보고서 공유</string>
-    <string name="cd_hide_log">실행 로그 숨기기</string>
     <string name="cd_lock_seed">마지막 시드를 고정해, 실행할 때마다 같은 그림이 나오게 합니다</string>
     <string name="cd_unlock_seed">시드를 풀어, 실행할 때마다 새 그림이 나오게 합니다</string>
 
@@ -1397,6 +1393,13 @@
     <string name="agent_models_loading">제공자의 모델을 불러오는 중…</string>
     <string name="agent_models_none">맞는 모델이 없습니다. 입력한 이름을 그대로 씁니다</string>
     <string name="view_nodes">기본</string>
+    <string name="zoom_fit">화면에 더 많이 표시</string>
+    <string name="zoom_pinch">두 손가락을 모으면 더 많이 표시</string>
+    <string name="zoom_normal">보통</string>
+    <string name="zoom_columns">두 열</string>
+    <string name="node_card_open">열기</string>
+    <string name="zoom_smaller">더 작게</string>
+    <string name="zoom_larger">더 크게</string>
     <string name="view_graph">고급</string>
     <string name="view_ask_title">어떻게 작업할까요?</string>
     <string name="view_ask_body">기본은 한 번에 한 단계씩 보여 줍니다: 프롬프트, 그림 설정, 결과. 처음 시작하기 쉬운 방식입니다. 고급은 플로우 전체를 연결된 상자로 보여 주어 직접 만들 수 있습니다. 언제든 위에서 바꿀 수 있고, 설정에서도 바꿀 수 있습니다.</string>
@@ -1564,10 +1567,6 @@
     <string name="tag_import">CSV 가져오기</string>
     <string name="tag_replace">교체</string>
     <string name="tag_delete_body">다시 설치할 때까지 그것의 제안이 멈춥니다.</string>
-    <string name="cd_open_log">로그 보기</string>
-    <string name="cd_fold_log">로그 접기</string>
-    <string name="cd_open_bar">바 전체 보기</string>
-    <string name="cd_fold_bar">바 접기</string>
     <string name="wan_fun_about">모션 트랜스퍼: 고른 비디오처럼, 그 자세대로 내 그림이 움직입니다. Turbo가 설치되어 있으면 Wan 2.2 Turbo의 텍스트 인코더와 디코더를 씁니다(약 3.7 GB, 없으면 7.4 GB).</string>
     <string name="video_model">모델</string>
     <string name="video_model_wan">Wan 2.2 Turbo</string>
@@ -1885,8 +1884,6 @@
     <string name="layout_tab">레이아웃</string>
     <string name="layout_none">상자를 그려 무엇을 어디에 둘지 정하세요</string>
     <string name="layout_count">상자: %1$d</string>
-    <string name="bar_htp">HTP: %1$s</string>
-    <string name="bar_htp_none">없음</string>
     <string name="layout_note">그림 속 것마다 상자를 그리고 무엇인지 말하세요. 프롬프트는 그림 전체를 설명합니다. 빈 곳에 끌어 상자를 그리고, 상자를 끌어 옮기고, 모서리 점을 끌어 크기를 바꾸세요. 가장자리는 그림 가운데와 다른 상자에 맞춰 붙습니다.</string>
     <string name="layout_note_inpaint">새로 넣을 것마다 상자를 그리고 무엇인지 말하세요. 모든 상자가 마스크에 칠한 것처럼 다시 그려지므로 상자만으로 충분합니다. 프롬프트는 편집된 그림 전체를 설명합니다. 깔끔한 편집을 원하면 디노이즈를 1로 두세요.</string>
     <string name="layout_object">물체</string>

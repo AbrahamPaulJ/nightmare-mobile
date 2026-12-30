@@ -283,6 +283,13 @@ val ChevronDownIcon: ImageVector by lazy { glyph("ChevronDown", "M16.59 8.59L12 
 /** ⤢ Open in full: a prompt box's full-screen editor (Material `open_in_full`). */
 val OpenInFullIcon: ImageVector by lazy { glyph("OpenInFull", "M21 11V3h-8l3.29 3.29-10 10L3 13v8h8l-3.29-3.29 10-10z") }
 
+/** ⭐ Fit more: two arrows closing on a line. ⚠ Not a magnifier, which is the Advanced view's zoom. */
+val FitMoreIcon: ImageVector by lazy {
+    glyph("FitMore", "M4 11h16v2H4zM11 2h2v3h3l-4 4-4-4h3zM11 22h2v-3h3l-4-4-4 4h3z")
+}
+
+val MinusIcon: ImageVector by lazy { glyph("Minus", "M5 11h14v2H5z") }
+
 /** Collapse — a chevron up. */
 val ChevronUpIcon: ImageVector by lazy { glyph("ChevronUp", "M12 8l-6 6 1.41 1.41L12 10.83l4.59 4.58L18 14z") }
 

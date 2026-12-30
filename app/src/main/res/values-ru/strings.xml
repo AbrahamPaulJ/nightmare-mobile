@@ -17,14 +17,10 @@
     <string name="batch">Серия</string>
     <string name="add_node">+ Узел</string>
 
-    <string name="log_done">готово</string>
     <string name="log_seed_locked">сид: %1$s</string>
     <string name="log_seed_random">сид: случайный</string>
     <string name="log_seeds_summary">сиды: %1$d закреплено · %2$d случайно</string>
     <string name="log_seeds_title">Сиды</string>
-    <string name="cd_copy_log">Скопировать журнал запуска</string>
-    <string name="cd_share_run_report">Поделиться отчётом об этом запуске</string>
-    <string name="cd_hide_log">Скрыть журнал запуска</string>
     <string name="cd_lock_seed">Закрепить последний сид, чтобы каждый запуск давал ту же картинку</string>
     <string name="cd_unlock_seed">Освободить сид, чтобы каждый запуск давал новую картинку</string>
 
@@ -1424,6 +1420,13 @@
     <string name="agent_models_loading">Загружаю модели провайдера…</string>
     <string name="agent_models_none">Нет совпадений: будет использовано введённое имя</string>
     <string name="view_nodes">Обычный</string>
+    <string name="zoom_fit">Уместить больше на экране</string>
+    <string name="zoom_pinch">Сведите пальцы, чтобы уместить больше</string>
+    <string name="zoom_normal">Обычный</string>
+    <string name="zoom_columns">Две колонки</string>
+    <string name="node_card_open">открыть</string>
+    <string name="zoom_smaller">Мельче</string>
+    <string name="zoom_larger">Крупнее</string>
     <string name="view_graph">Расширенный</string>
     <string name="view_ask_title">Как вы хотите работать?</string>
     <string name="view_ask_body">«Обычный» показывает по одному шагу: промпт, настройки картинки, результат. Это самый простой путь. «Расширенный» показывает всю схему соединёнными блоками, чтобы собирать свои. Переключаться можно вверху в любой момент; это меняется и в Настройках.</string>
@@ -1597,10 +1600,6 @@
     <string name="tag_import">Импорт CSV</string>
     <string name="tag_replace">Заменить</string>
     <string name="tag_delete_body">Подсказки из него прекратятся, пока вы не установите словарь снова.</string>
-    <string name="cd_open_log">Показать журнал</string>
-    <string name="cd_fold_log">Свернуть журнал</string>
-    <string name="cd_open_bar">Развернуть панель</string>
-    <string name="cd_fold_bar">Свернуть панель</string>
     <string name="wan_fun_about">Перенос движения: ваша картинка двигается как выбранное видео (его поза). Использует текстовый кодировщик и декодер Wan 2.2 Turbo, если он установлен (около 3,7 ГБ, иначе 7,4 ГБ).</string>
     <string name="video_model">Модель</string>
     <string name="video_model_wan">Wan 2.2 Turbo</string>
@@ -1922,8 +1921,6 @@
     <string name="layout_tab">Разметка</string>
     <string name="layout_none">Нарисуйте рамки: что и где должно быть</string>
     <string name="layout_count">Рамок: %1$d</string>
-    <string name="bar_htp">HTP: %1$s</string>
-    <string name="bar_htp_none">нет</string>
     <string name="layout_note">Нарисуйте рамку для каждого предмета на картинке и опишите его. Промпт описывает всю картинку. Проведите по пустому месту, чтобы нарисовать рамку, перетащите рамку, чтобы сдвинуть, потяните точку в углу, чтобы изменить размер. Края прилипают к середине картинки и к другим рамкам.</string>
     <string name="layout_note_inpaint">Нарисуйте рамку там, где должен появиться каждый новый предмет, и опишите его. Каждая рамка перерисовывается, как будто вы закрасили её в маске, так что одной рамки достаточно. Промпт описывает всю картинку после правки. Для чистой правки оставьте Шумоподавление на 1.</string>
     <string name="layout_object">Предмет</string>

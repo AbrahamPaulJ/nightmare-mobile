@@ -7238,6 +7238,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var nodesVertical by mutableStateOf(Prefs.nodesVertical)
         private set
+    /** ⭐ [Prefs.defaultZoom]. */
+    var defaultZoom by mutableStateOf(Prefs.defaultZoom)
+        private set
     /** ⭐ Settings' "Hide chat view" ([Prefs.hideChat]). */
     var hideChat by mutableStateOf(Prefs.hideChat)
         private set
@@ -7262,6 +7265,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val v = if (view == MainView.AGENT && hideChat) MainView.NODES else view
         // ⚠ The Nodes view pages by `editing`; carried into Graph it would open the sheet at once.
         if (v == MainView.GRAPH && mainView != MainView.GRAPH) editCanvas { it.copy(editing = null) }
+        // ⚠ Choosing several nodes is Advanced's own: its row takes Run's place, and the other views have no Run but the bar's.
+        if (v.isCanvas && v != MainView.GRAPH && canvas.multiSelect) editCanvas { it.clearSelection() }
         if (v.isCanvas) lastFlowView = v
         mainView = v
     }
@@ -7323,6 +7328,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun chooseNodesVertical(on: Boolean) {
         Prefs.setNodesVertical(getApplication(), on)
         nodesVertical = on
+    }
+
+    fun chooseDefaultZoom(to: com.abrah.nightmare.ui.DefaultZoom) {
+        Prefs.setDefaultZoom(getApplication(), to)
+        defaultZoom = to
     }
 
     fun chooseHideChat(on: Boolean) {
@@ -8818,9 +8828,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val type = types[n.type]
             val oldSize = com.abrah.nightmare.canvas.framingOutSize(old, type)
             val newSize = com.abrah.nightmare.canvas.framingOutSize(n, type)
-            if (oldSize == newSize || newSize.first <= 0 || newSize.second <= 0) continue
+            if (newSize.first <= 0 || newSize.second <= 0) continue
             val rect = com.abrah.nightmare.canvas.cropRectOf(n)
-            if (rect != com.abrah.nightmare.canvas.cropRectOf(old)) continue
+            if (rect != com.abrah.nightmare.canvas.cropRectOf(old)) {
+                // ⚠ …but a Reset node, which writes the declared 0, 0, 1, 1: at any other shape than the photo's that squashes it.
+                // ⇒ Framed as a new photo is.
+                if (rect == com.abrah.nightmare.canvas.CropRect.WHOLE && n.params["w"] != null) {
+                    val src = after.pictureInto(n.id, nodeTypes)?.let { ops.images.get(it) } ?: continue
+                    out = out.setParams(n.id, com.abrah.nightmare.canvas.wholePhotoFraming(
+                        src.width, src.height, newSize.first.toFloat() / newSize.second, com.abrah.nightmare.padRuleOf(n),
+                    ).asParams().toMap())
+                }
+                continue
+            }
+            if (oldSize == newSize) continue
             val src = after.pictureInto(n.id, nodeTypes)?.let { ops.images.get(it) } ?: continue
             val fitted = com.abrah.nightmare.canvas.refitToSize(
                 rect, src.width, src.height, newSize.first.toFloat() / newSize.second, com.abrah.nightmare.padRuleOf(n),
@@ -9992,7 +10013,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val size = if (takeRecipe) spec.bornAt else {
             val w0 = node.params["width"]?.toIntOrNull()
             val h0 = node.params["height"]?.toIntOrNull()
-            if (w0 != null && h0 != null) ModelCatalog.keptSize(spec, w0, h0) else spec.bornAt
+            if (w0 != null && h0 != null) ModelCatalog.keptSize(getApplication(), spec, w0, h0) else spec.bornAt
         }
         params["width"] = size.width.toString()
         params["height"] = size.height.toString()
@@ -10019,7 +10040,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ Only when the picture is in memory to measure; the crop popup then
         // opens on it, below.
         val photo = canvas.pictureInto(nodeId, nodeTypes)?.let { ops.images.get(it) }
-        if (photo != null) {
+        // ⚠ "Keep my settings" keeps the size here too (GitHub #33): the closest one to the photo is for a new photo and for the
+        // model's settings. ⚠ Not between a model that renders an aspect and one that renders a size: neither says what the other's was.
+        val keeps = !takeRecipe && ModelCatalog.byId(node.params["model"].orEmpty())?.fixedCanvas == spec.fixedCanvas &&
+            !H3ImageEdit.edits(node.copy(type = newType, params = params))
+        if (photo != null && !keeps) {
             params.putAll(autoFraming(node.copy(type = newType, params = params), photo))
         } else {
             // ⚠ …and not in memory (after a restart, or a link not read yet): the limit an edit has here holds all the same, or Run refuses it.
@@ -10029,6 +10054,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 params["width"] = fit.width.toString()
                 params["height"] = fit.height.toString()
             }
+            // ⭐ The same size and rule: the frame stays. Another one: the whole photo in it, as above.
+            val now = node.copy(type = newType, params = params)
+            val (w, h) = com.abrah.nightmare.canvas.framingOutSize(now, nodeTypes[newType])
+            if (photo != null && w > 0 && h > 0 &&
+                (w to h != com.abrah.nightmare.canvas.framingOutSize(node, nodeTypes[node.type]) || padRuleOf(now) != padRuleOf(node))
+            ) params.putAll(com.abrah.nightmare.canvas.wholePhotoFraming(photo.width, photo.height, w.toFloat() / h, padRuleOf(now)).asParams().toMap())
         }
         val promptId = if (takePrompt) promptFeeding(nodeId)?.id else null
         val next = Graph(
@@ -12822,6 +12853,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             else loaded.workflow.copy(graph = loaded.workflow.graph.withTodaysAnimeNegative())
             canvas = canvas.copy(workflow = back, selection = emptySet(), editing = null)
                 .withView(loaded.view)
+            // ⭐ Swap flow marks the open one by it, and Save names the flow after it.
+            openedRecipeId = draftRecipeId(draftKey)
             restoreHasLanded(saveAgain = false)
             sayNotes(loaded)
             // ⭐⭐ GitHub #114: the sidebar read "unsaved flow / Unsaved" for a flow the user HAD saved, after the app

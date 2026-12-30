@@ -249,6 +249,18 @@ class ApiTest {
         // ⚠ A fixed canvas takes an aspect, never a size.
         assertEquals("2:3", k["aspect"])
         assertEquals(null, k["width"])
+        // ⭐ An SD 1.5 model's sizes are files on the phone: 512x768 was drawn as 512x512.
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val sd15 = com.abrah.nightmare.ModelCatalog.all.first { it.family == com.abrah.nightmare.Family.SD15 && it.servesPatches }
+        val patch = java.io.File(sd15.dir(app).apply { mkdirs() }, "512x768.patch").apply { writeText("x") }
+        com.abrah.nightmare.SelectedModel.refresh(app)
+        try {
+            val s = varied.knobsFor(sd15, org.json.JSONObject().put("width", 512).put("height", 768))
+            assertEquals("512x768", s["width"] + "x" + s["height"])
+        } finally {
+            patch.delete()
+            com.abrah.nightmare.SelectedModel.refresh(app)
+        }
         assertEquals("dpm_karras", A1111.samplerFor(sdxl, "DPM++ 2M Karras", ""))
         assertEquals("euler_a", A1111.samplerFor(sdxl, "Euler a", "Automatic"))
         assertEquals(null, A1111.samplerFor(sdxl, "UniPC", ""))

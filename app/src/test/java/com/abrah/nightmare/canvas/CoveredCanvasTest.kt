@@ -82,7 +82,7 @@ class CoveredCanvasTest {
             NightmareTheme(darkTheme = true, material3 = material3) {
                 CompositionLocalProvider(LocalCovered provides covered) {
                     CanvasScreen(
-                        version = "0.0.0", state = state, types = NODE_TYPES, status = mapOf("generate" to NodeStatus(progress = 9 to 22)),
+                        state = state, types = NODE_TYPES, status = mapOf("generate" to NodeStatus(progress = 9 to 22)),
                         busy = true, image = null, runLog = log, onGesture = {}, onRun = {}, onBack = {}, mainView = view, nodesVertical = true,
                         agentContent = { m ->
                             Column(m) {
@@ -104,8 +104,10 @@ class CoveredCanvasTest {
         framesThatChange()
         val again = framesThatChange()
         println("COVERED $view material3=$material3 of $FRAMES: open $open, under a sheet $under, open again $again")
-        assertTrue("$view moves during a run: $open", open >= 10)
         assertEquals("$view under a sheet", 0, under)
+        // ⭐ Advanced has nothing of its own that moves: the bar's line changes when the status does, and no clock ticks on it (2026-12-30).
+        if (view == MainView.GRAPH) return assertEquals("$view draws no frame between two steps", 0, open + again)
+        assertTrue("$view moves during a run: $open", open >= 10)
         assertTrue("$view moves again: $again of $open", again >= open - 5)
     }
 

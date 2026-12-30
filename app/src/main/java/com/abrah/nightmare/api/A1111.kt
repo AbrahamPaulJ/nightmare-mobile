@@ -159,7 +159,7 @@ class A1111(private val core: ApiCore) {
             if (spec.fixedCanvas) {
                 out["aspect"] = nearestAspect(w, h)
             } else {
-                val r = ModelCatalog.keptSize(spec, w, h)
+                val r = ModelCatalog.keptSize(core.ctx, spec, w, h)
                 out["width"] = r.width.toString()
                 out["height"] = r.height.toString()
             }

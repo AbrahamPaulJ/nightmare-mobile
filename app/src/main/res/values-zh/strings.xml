@@ -17,14 +17,10 @@
     <string name="batch">批量</string>
     <string name="add_node">+ 节点</string>
 
-    <string name="log_done">完成</string>
     <string name="log_seed_locked">种子：%1$s</string>
     <string name="log_seed_random">种子：随机</string>
     <string name="log_seeds_summary">种子：%1$d 个锁定 · %2$d 个随机</string>
     <string name="log_seeds_title">种子</string>
-    <string name="cd_copy_log">复制运行日志</string>
-    <string name="cd_share_run_report">分享本次运行的报告</string>
-    <string name="cd_hide_log">隐藏运行日志</string>
     <string name="cd_lock_seed">锁定上次的种子，每次运行都生成相同的图</string>
     <string name="cd_unlock_seed">解除种子锁定，每次运行都生成新的图</string>
 
@@ -1400,6 +1396,13 @@
     <string name="agent_models_loading">正在加载服务商的模型…</string>
     <string name="agent_models_none">没有匹配的模型，将直接使用你输入的名称</string>
     <string name="view_nodes">默认</string>
+    <string name="zoom_fit">在屏幕上显示更多内容</string>
+    <string name="zoom_pinch">双指捏合可显示更多</string>
+    <string name="zoom_normal">标准</string>
+    <string name="zoom_columns">两列</string>
+    <string name="node_card_open">打开</string>
+    <string name="zoom_smaller">缩小</string>
+    <string name="zoom_larger">放大</string>
     <string name="view_graph">高级</string>
     <string name="view_ask_title">你想怎样使用？</string>
     <string name="view_ask_body">默认视图一次显示一步：提示词、图片设置、结果，是最简单的入门方式。高级视图以连接的方框显示整个流程，适合自己搭建。随时可在顶部切换，也可在设置中更改。</string>
@@ -1567,10 +1570,6 @@
     <string name="tag_import">导入 CSV</string>
     <string name="tag_replace">替换</string>
     <string name="tag_delete_body">在重新安装词典之前，将不再提供它的建议。</string>
-    <string name="cd_open_log">展开日志</string>
-    <string name="cd_fold_log">收起日志</string>
-    <string name="cd_open_bar">展开面板</string>
-    <string name="cd_fold_bar">收起面板</string>
     <string name="wan_fun_about">动作迁移：让你的图片像所选视频一样运动（姿势）。如已安装 Wan 2.2 Turbo，则使用它的文本编码器和解码器（约 3.7 GB，否则 7.4 GB）。</string>
     <string name="video_model">模型</string>
     <string name="video_model_wan">Wan 2.2 Turbo</string>
@@ -1892,8 +1891,6 @@
     <string name="layout_tab">布局</string>
     <string name="layout_none">画框说明每个元素的位置</string>
     <string name="layout_count">框：%1$d</string>
-    <string name="bar_htp">HTP: %1$s</string>
-    <string name="bar_htp_none">无</string>
     <string name="layout_note">为画面中的每个元素画一个框并说明它是什么。提示词描述整张图。在空白处拖动画框，拖动框可移动，拖动角上的圆点可调整大小。边缘会吸附到画面中线和其他框。</string>
     <string name="layout_note_inpaint">在每个新元素要出现的位置画一个框并说明它是什么。每个框都会被重绘，就像在蒙版里涂过一样，所以只画框就够了。提示词描述编辑后的整张图。想要干净的编辑，请把降噪保持为 1。</string>
     <string name="layout_object">物体</string>

@@ -211,7 +211,7 @@ class SidewaysTest {
     fun thePromptIsInSight() {
         show {
             CanvasScreen(
-                version = "", state = CanvasState(defaultWorkflow()).withView(null), types = NODE_TYPES, status = emptyMap(), busy = false,
+                state = CanvasState(defaultWorkflow()).withView(null), types = NODE_TYPES, status = emptyMap(), busy = false,
                 image = null, onGesture = {}, onRun = {}, onBack = {}, mainView = MainView.NODES,
             )
         }

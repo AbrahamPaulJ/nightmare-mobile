@@ -747,7 +747,9 @@ fun HarnessScreen(
             runError = vm.runError,
             onDismissRunError = vm::dismissRunError,
             runLog = vm.runLog,
+            runStatus = vm.runStatus,
             onCloseRunLog = vm::clearRunLog,
+            failedLog = vm::lastFailedLog,
             modelLabel = vm.modelLabel,
             backendUp = vm.backend == BackendState.UP,
             // ⚠ A flow opened from Results has a name now, so the run bar
@@ -755,13 +757,10 @@ fun HarnessScreen(
             // somewhere. Saved name first, then the result's, then neither.
             flowName = vm.activeFlow.name ?: vm.openedResultName ?: stringResource(R.string.canvas_unsaved_flow),
             flowDirty = vm.activeFlow.dirty,
-            ram = vm.load?.let { l ->
-                com.abrah.nightmare.ui.ramLine(shellLoadOf(l, vm.modelLabel, androidx.compose.ui.platform.LocalContext.current.resources))
-            },
             runCards = vm.runOnSpec.let { spec ->
                 com.abrah.nightmare.canvas.RunCards(
-                    vm.deviceCaps, spec, route = spec?.let { com.abrah.nightmare.ui.routeOf(it, vm.deviceCaps) }.orEmpty(),
-                    onDevice = { vm.setDeviceInfoVisible(true) }, onRunOn = vm::setRunOn, onDecoder = vm::setDecoder,
+                    spec, route = spec?.let { com.abrah.nightmare.ui.routeOf(it, vm.deviceCaps) }.orEmpty(),
+                    onRunOn = vm::setRunOn, onDecoder = vm::setDecoder,
                     canChoose = !vm.working,
                     modes = com.abrah.nightmare.ui.stepModes(vm.runModes), modesOf = spec?.let { com.abrah.nightmare.MossModes.nameOf(it) }.orEmpty(),
                     onMode = { vm.setRunMode(it.id) },
@@ -777,6 +776,8 @@ fun HarnessScreen(
             mainView = vm.canvasView,
             onView = vm::openDestination,
             nodesVertical = vm.nodesVertical,
+            zoom = vm.defaultZoom,
+            onZoom = vm::chooseDefaultZoom,
             hideChat = vm.hideChat,
             // ⭐⭐ The Agent view — a full page below the top bar (the user's call, 2026-10-08: the
             // panel fought the keyboard and covered Run).
