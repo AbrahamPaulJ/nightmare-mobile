@@ -40,6 +40,9 @@ class PromptLorasTest {
         assertEquals("a,\n\nb", text("a,\n<lora:x>,\nb"))
         assertEquals("b,\nc", text("<lora:x>, b,\nc"))
         assertEquals("a, b", text("a, <lora:x>, <lora:y>, b"))
+        // ⚠ No empty first line is left.
+        assertEquals("a,\nb", text("<lora:x>\na,\nb"))
+        assertEquals("a", text("<lora:x>,\r\n<lora:y>\r\na"))
         assertEquals("a", text("a, <lora:x> <lora:y>"))
         assertEquals("a, b", text("a <lora:x>, b"))
         assertEquals("", text("<lora:x>"))

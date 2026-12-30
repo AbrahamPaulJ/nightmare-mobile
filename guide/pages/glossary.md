@@ -15,7 +15,7 @@ Image, Krea 2 and more. They read full sentences and draw any size from 512 to 2
 **Edit model**: a model that takes a photo as a clean reference and changes it to follow an
 instruction: FLUX.2 Klein, FLUX.3 Klein, Qwen Image 2.1, Fibo 2.0 Edit and MiniMax H3 Image.
 
-**Embedding**: a tiny file holding one trained concept, used by writing its name in a prompt.
+**Embedding**: a tiny file holding one trained concept, used by writing its name in a prompt, between commas.
 
 **Family**: a group of models that work the same way, such as SD 1.5, SDXL, Anima, FLUX.2, Z-Image,
 Qwen Image, Krea 2 or MOSS-Image.

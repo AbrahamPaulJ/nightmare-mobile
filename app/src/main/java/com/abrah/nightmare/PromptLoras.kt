@@ -58,7 +58,10 @@ object PromptLoras {
                 // Nothing follows: the comma before it separated nothing but the tag.
                 out.setLength(out.trimEnd { it.isWhitespace() || it == ',' }.length)
                 at = text.length
-            } else if (out.isEmpty() || out.last().isWhitespace()) skipSpaces()
+            } else if (out.isBlank()) {
+                // ⚠ A tag alone on the first line takes its line with it: a DiT reads the whole text, an empty first line too.
+                while (at < text.length && text[at].isWhitespace()) at++
+            } else if (out.last().isWhitespace()) skipSpaces()
             // "a <tag>" at the end of a line leaves no space behind it.
             if (at < text.length && text[at] in ",\r\n") while (out.isNotEmpty() && (out.last() == ' ' || out.last() == '\t')) out.setLength(out.length - 1)
         }
