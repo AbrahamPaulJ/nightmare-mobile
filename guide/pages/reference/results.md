@@ -20,7 +20,7 @@ always get back to exactly how it was made.
 - A [batch](../flows/batch.md) is kept as one group: its pictures are shown together under one
   card.
 - Tap a picture to show it large; tap the large one to see it full screen (pinch or double-tap
-  to zoom; a video clip zooms the same way while it plays). Full screen, swipe or tap the left
+  to zoom, up to the full size of a large picture; a video clip zooms the same way while it plays). Full screen, swipe or tap the left
   or right edge for the previous or next picture: a tap switches at once, and both carry on past
   the end of a batch into the rest of Results. The eye in the bottom corner hides every button for
   the picture alone (tap it again to bring them back); turned sideways, the picture fills the screen.
@@ -36,10 +36,10 @@ always get back to exactly how it was made.
 | ⬇ **Save to gallery** | Writes a copy to your phone's gallery, with how it was made inside (see below) |
 | **Share** | Shares the picture with another app, with the same info, and a thin credit strip under it (Settings, Results, Sharing: on by default, your name optional; its Info can go with it as the message text) |
 | **Send to a flow** | Offers the image nodes of the flow you have open, the built-in flows that take a photo and run on your phone (Image to image, Inpaint, Image edit, Upscale, Image to video and others) and your saved flows, and opens the one you pick with this picture in it. A built-in flow also takes the picture's prompt, negative and LoRAs (the LoRAs only when the flow's model is the same kind as the one that made it) |
-| **Upscale** | Enlarges it with an upscaler; the bigger copy is kept as a new item, and its info names the upscaler. A line at the top of Results shows it at work, with **Cancel**. The same window offers **UltraFix**: see below. To enlarge many at once: [Upscale the selection](#upscale-the-selection) |
+| **Upscale** | Enlarges it with an upscaler; the bigger copy is kept as a new item with the prompt, seed, model and flow of the first, and its info names the upscaler. A line at the top of Results shows it at work, with **Cancel**. The same window offers **UltraFix**: see below. To enlarge many at once: [Upscale the selection](#upscale-the-selection) |
 | **Edit face** | Smile, eyes, gaze and head turn on the faces in the picture, kept as a new item ([Edit a face](../flows/face-edit.md#from-results)) |
-| ⓘ **What made this** | The prompt, model, seed and settings, and a way to use them on the open flow; **Full log**, the report of the run that made it, to share when a result looks wrong or took too long (kept 30 days); on a DiT picture, **Diagnose**: see below |
-| **Open flow** / share the flow | Reopens the flow that made it on the canvas, or shares that flow as a file |
+| ⓘ **What made this** | First what went differently from what you asked, if anything did (a LoRA left out, for example), then the prompt, model, seed and settings, and a way to use them on the open flow; **Full log**, the report of the run that made it, to share when a result looks wrong or took too long (kept 30 days); on a DiT picture, **Diagnose**: see below |
+| **Open flow** / share the flow | Reopens the flow that made it on the canvas, or shares that flow as a file. The seed that made the picture is shown there: tap its padlock to lock it, or the next Run makes a new picture |
 
 A clip plays on its card; tap it to play it full screen, where a seek bar under it shows the time and jumps to any point (a song from the Music flow too); a button there saves the frame you are on to the gallery. A [chain of clips](../flows/video.md#longer-clips-one-film)
 is kept as the whole film plus every part, each with the picture it started from, in one group.
@@ -91,7 +91,7 @@ longer than it should.
 ## Selecting several
 
 Long-press a picture to start selecting, then tap more. Save, share, upscale and delete then act on
-all of them. The ✕ stops selecting.
+all of them. If some could not be saved, a message says how many, and why. The ✕ stops selecting.
 
 <figure markdown>
   ![Selecting several results](../img/history-selecting-360.png){ .screen }
@@ -136,6 +136,6 @@ new item. Open it from the **Upscale** window on a picture whose shorter side is
 | **Denoise steps** | 4 | How many of those steps actually redraw. More changes more |
 | **Use a quality prompt** | on | On redraws with "masterpiece, best quality, 4k resolution". Off uses the picture's own prompt |
 
-It uses the picture's own model when that is an SD 1.5 or SDXL model on your phone, otherwise the
+It uses the model that made the picture when that is an SD 1.5 or SDXL model on your phone, otherwise the
 one selected. Every tile runs every step, so larger pictures take longer. A 1024² picture took
 about 11 s on a Snapdragon 8 Elite.
