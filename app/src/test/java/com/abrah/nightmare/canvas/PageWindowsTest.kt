@@ -236,13 +236,10 @@ class PageWindowsTest {
 
     /** ⭐ The phone turned, as `configChanges` has it: the same screen, and every window is told. */
     private fun turn(sideways: Boolean) {
-        org.robolectric.RuntimeEnvironment.setQualifiers(if (sideways) "+w832dp-h384dp-land" else "+w384dp-h832dp-port")
-        rule.runOnUiThread {
-            val now = rule.activity.resources.configuration
-            for (v in android.view.inspector.WindowInspector.getGlobalWindowViews()) v.dispatchConfigurationChanged(now)
-        }
+        turnPhone(rule.activity, sideways)
         rule.waitForIdle()
         check(short == sideways) { "the page was not turned" }
+        checkTurned(rule.activity, sideways)
     }
 
     /** There and back; [left]: what is still there. */
