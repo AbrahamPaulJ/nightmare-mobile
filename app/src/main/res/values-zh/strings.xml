@@ -1400,11 +1400,11 @@
     <string name="agent_no_describe">未安装描述图片的模型</string>
     <string name="agent_empty_answer">模型返回了空回答。请重新发送消息，或在设置中选择其他模型</string>
     <string name="agent_out_of_steps">已在 %1$d 步后停止。发送“继续”即可继续</string>
-    <string name="llm_no_answer">提供商没有返回回答：%1$s</string>
-    <string name="llm_no_message">提供商的回答中没有消息</string>
+    <string name="llm_no_answer">服务商没有返回回答：%1$s</string>
+    <string name="llm_no_message">服务商的回答中没有消息</string>
     <string name="llm_not_api">该地址没有以 OpenAI 兼容 API 的形式回答：%1$s</string>
-    <string name="llm_bad_key">API 密钥中有密钥不会包含的字符（换行或 …）。请从提供商页面重新复制完整的密钥</string>
-    <string name="llm_bad_address">提供商地址不正确：%1$s</string>
+    <string name="llm_bad_key">API 密钥中有密钥不会包含的字符（换行或 …）。请从服务商页面重新复制完整的密钥</string>
+    <string name="llm_bad_address">服务商地址不正确：%1$s</string>
     <string name="llm_redirect">该地址会跳转到 %1$s：请使用那个地址</string>
     <string name="llm_http">该地址返回 HTTP %1$d</string>
     <string name="llm_unreachable">无法连接到 %1$s：%2$s</string>

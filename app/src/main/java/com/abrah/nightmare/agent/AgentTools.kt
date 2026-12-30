@@ -583,7 +583,7 @@ class AgentTools(
         /** How much of a run's log stays in the chat. */
         const val LOG_LINES = 30
 
-        // ⭐ The answers [ask] offers — the chat's buttons. ⚠ Compared as strings; keep them stable.
+        // ⭐ The answers [ask] offers, the chat's buttons: string resources, each known by its place in the question.
         val SAVE = R.string.agent_save_first
         val DISCARD = R.string.agent_discard
         val DELETE = R.string.delete
