@@ -56,7 +56,7 @@ Besides picture models, **Models** also holds:
   ![The Models tab, SD 1.5 family](../img/models-installed.png){ .screen }
 </figure>
 
-**Community** models (a tab on the SDXL and SDXL Swap pages, and a badge on their rows) were converted by
+**Community** models (a badge on their cards; search for `community`) were converted by
 people in the community with npuforge on an 8 Gen 3, so they run on the 8 Gen 3 and newer. They are downloaded unchanged from their converters' pages.
 
 ## Which to start with
