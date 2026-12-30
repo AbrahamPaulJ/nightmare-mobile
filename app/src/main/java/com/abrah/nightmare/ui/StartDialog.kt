@@ -61,6 +61,10 @@ fun StartModelDialog(start: Recommended.Start, caps: DeviceProbe.Caps, onPick: (
         }
     }
 
+/** ⭐ The size the first picture has: SD 1.5's CPU files start smaller on a phone with little memory, and the card said 512x512 there too. */
+internal fun startSize(spec: ModelSpec, caps: DeviceProbe.Caps): String =
+    (com.abrah.nightmare.ModelCatalog.sd15CpuStart(spec, caps) ?: spec.native).let { "${it.width}x${it.height}" }
+
 @Composable
 private fun StartCard(title: String, spec: ModelSpec, caps: DeviceProbe.Caps, onPick: (ModelSpec) -> Unit, named: Boolean = false) =
     StudioCard(onClick = { onPick(spec) }) {
@@ -69,7 +73,7 @@ private fun StartCard(title: String, spec: ModelSpec, caps: DeviceProbe.Caps, on
             // ⭐ What a tap gets (the size, and the time where it was measured on this chip), so the choice means something.
             val time = Recommended.timeOf(spec, caps)
             Text(
-                if (time == null) stringResource(R.string.start_model_picture, "${spec.native.width}x${spec.native.height}")
+                if (time == null) stringResource(R.string.start_model_picture, startSize(spec, caps))
                 else stringResource(R.string.start_model_picture_time, time.size, time.seconds),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface,

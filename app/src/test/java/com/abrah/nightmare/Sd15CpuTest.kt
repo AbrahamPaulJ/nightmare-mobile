@@ -231,6 +231,8 @@ class Sd15CpuTest {
             DeviceProbe.measuredForTest(DeviceProbe.Caps(DeviceProbe.FLOOR_ARCH, 0, true, "MT6989", ramBytes = ram * 1_000_000L, qualcomm = false))
             val spec = ModelCatalog.byId(V1_MODEL)!!
             assertEquals("$ram", Res(side, side), spec.bornAt)
+            val offered = Recommended.start()!!.fastest
+            assertEquals("$ram, the card of the first start", V1_MODEL to "${side}x$side", offered.id to com.abrah.nightmare.ui.startSize(offered, DeviceProbe.caps()))
             assertEquals("the list and its first are as they were", ModelCatalog.SD15_CPU_SIZES, spec.resolutions)
             ctx.getSharedPreferences("nightmare", Context.MODE_PRIVATE).edit().clear().commit()
             SelectedModel.set(ctx, "flux2_klein_4b")
