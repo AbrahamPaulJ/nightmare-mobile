@@ -2134,23 +2134,25 @@
     <string name="status_failed_memory">Failed · not enough memory</string>
     <string name="status_failed_storage">Failed · storage is full</string>
     <string name="status_paused">Paused</string>
-    <string name="status_paused_heat">Paused · battery at %1$d °C</string>
+    <string name="status_paused_heat">Paused · battery at\u00A0%1$d\u00A0°C</string>
     <string name="status_working">Working</string>
-    <string name="status_step">Step %1$d/%2$d</string>
-    <string name="status_face">Face %1$d of %2$d</string>
-    <string name="status_hand">Hand %1$d of %2$d</string>
-    <string name="status_picture">Picture %1$d of %2$d</string>
-    <string name="status_part">Part %1$d of %2$d</string>
-    <string name="status_left_s">%1$d s left</string>
-    <string name="status_left_min">%1$d min left</string>
+    <string name="status_step">Step\u00A0%1$d/%2$d</string>
+    <string name="status_face">Face\u00A0%1$d\u00A0of\u00A0%2$d</string>
+    <string name="status_hand">Hand\u00A0%1$d\u00A0of\u00A0%2$d</string>
+    <string name="status_picture">Picture\u00A0%1$d\u00A0of\u00A0%2$d</string>
+    <string name="status_part">Part\u00A0%1$d\u00A0of\u00A0%2$d</string>
+    <string name="status_left_s">%1$d\u00A0s\u00A0left</string>
+    <string name="status_left_min">%1$d\u00A0min\u00A0left</string>
     <string name="status_loading_model">Loading the model</string>
     <string name="status_loading">Loading %1$s</string>
     <string name="status_copying">Copying %1$s, first time</string>
     <string name="status_done">Done in %1$s</string>
+    <string name="status_time_s">%1$s\u00A0s</string>
+    <string name="status_time_min">%1$d\u00A0min\u00A0%2$d\u00A0s</string>
     <string name="status_cancelled">Cancelled</string>
     <string name="status_downloading">Downloading %1$s</string>
     <plurals name="status_notes">
-        <item quantity="one">%1$d note</item>
-        <item quantity="other">%1$d notes</item>
+        <item quantity="one">%1$d\u00A0note</item>
+        <item quantity="other">%1$d\u00A0notes</item>
     </plurals>
 </resources>

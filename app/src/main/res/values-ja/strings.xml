@@ -2109,22 +2109,24 @@
     <string name="status_failed_memory">失敗 · メモリ不足</string>
     <string name="status_failed_storage">失敗 · 空き容量不足</string>
     <string name="status_paused">一時停止中</string>
-    <string name="status_paused_heat">一時停止中 · バッテリー %1$d °C</string>
+    <string name="status_paused_heat">一時停止中 · バッテリー\u00A0%1$d\u00A0°C</string>
     <string name="status_working">処理中</string>
-    <string name="status_step">ステップ %1$d/%2$d</string>
-    <string name="status_face">顔 %1$d/%2$d</string>
-    <string name="status_hand">手 %1$d/%2$d</string>
-    <string name="status_picture">画像 %1$d/%2$d</string>
-    <string name="status_part">パート %1$d/%2$d</string>
-    <string name="status_left_s">残り %1$d 秒</string>
-    <string name="status_left_min">残り %1$d 分</string>
+    <string name="status_step">ステップ\u00A0%1$d/%2$d</string>
+    <string name="status_face">顔\u00A0%1$d/%2$d</string>
+    <string name="status_hand">手\u00A0%1$d/%2$d</string>
+    <string name="status_picture">画像\u00A0%1$d/%2$d</string>
+    <string name="status_part">パート\u00A0%1$d/%2$d</string>
+    <string name="status_left_s">残り\u00A0%1$d\u00A0秒</string>
+    <string name="status_left_min">残り\u00A0%1$d\u00A0分</string>
     <string name="status_loading_model">モデルを読み込み中</string>
     <string name="status_loading">%1$s を読み込み中</string>
     <string name="status_copying">%1$s を初回コピー中</string>
     <string name="status_done">完了 %1$s</string>
+    <string name="status_time_s">%1$s\u00A0秒</string>
+    <string name="status_time_min">%1$d\u00A0分\u00A0%2$d\u00A0秒</string>
     <string name="status_cancelled">キャンセルしました</string>
     <string name="status_downloading">%1$s をダウンロード中</string>
     <plurals name="status_notes">
-        <item quantity="other">メモ %1$d 件</item>
+        <item quantity="other">メモ\u00A0%1$d\u00A0件</item>
     </plurals>
 </resources>

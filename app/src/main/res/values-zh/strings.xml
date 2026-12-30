@@ -2095,22 +2095,24 @@
     <string name="status_failed_memory">失败 · 内存不足</string>
     <string name="status_failed_storage">失败 · 存储空间已满</string>
     <string name="status_paused">已暂停</string>
-    <string name="status_paused_heat">已暂停 · 电池 %1$d °C</string>
+    <string name="status_paused_heat">已暂停 · 电池\u00A0%1$d\u00A0°C</string>
     <string name="status_working">处理中</string>
-    <string name="status_step">第 %1$d/%2$d 步</string>
-    <string name="status_face">第 %1$d/%2$d 张脸</string>
-    <string name="status_hand">第 %1$d/%2$d 只手</string>
-    <string name="status_picture">第 %1$d/%2$d 张图片</string>
-    <string name="status_part">第 %1$d/%2$d 段</string>
-    <string name="status_left_s">还需 %1$d 秒</string>
-    <string name="status_left_min">还需 %1$d 分钟</string>
+    <string name="status_step">第\u00A0%1$d/%2$d\u00A0步</string>
+    <string name="status_face">第\u00A0%1$d/%2$d\u00A0张脸</string>
+    <string name="status_hand">第\u00A0%1$d/%2$d\u00A0只手</string>
+    <string name="status_picture">第\u00A0%1$d/%2$d\u00A0张图片</string>
+    <string name="status_part">第\u00A0%1$d/%2$d\u00A0段</string>
+    <string name="status_left_s">还需\u00A0%1$d\u00A0秒</string>
+    <string name="status_left_min">还需\u00A0%1$d\u00A0分钟</string>
     <string name="status_loading_model">正在加载模型</string>
     <string name="status_loading">正在加载 %1$s</string>
     <string name="status_copying">首次复制 %1$s</string>
     <string name="status_done">完成，用时 %1$s</string>
+    <string name="status_time_s">%1$s\u00A0秒</string>
+    <string name="status_time_min">%1$d\u00A0分\u00A0%2$d\u00A0秒</string>
     <string name="status_cancelled">已取消</string>
     <string name="status_downloading">正在下载 %1$s</string>
     <plurals name="status_notes">
-        <item quantity="other">%1$d 条说明</item>
+        <item quantity="other">%1$d\u00A0条说明</item>
     </plurals>
 </resources>

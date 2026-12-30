@@ -2089,22 +2089,24 @@
     <string name="status_failed_memory">실패 · 메모리 부족</string>
     <string name="status_failed_storage">실패 · 저장 공간 부족</string>
     <string name="status_paused">일시정지</string>
-    <string name="status_paused_heat">일시정지 · 배터리 %1$d °C</string>
+    <string name="status_paused_heat">일시정지 · 배터리\u00A0%1$d\u00A0°C</string>
     <string name="status_working">작업 중</string>
-    <string name="status_step">스텝 %1$d/%2$d</string>
-    <string name="status_face">얼굴 %1$d/%2$d</string>
-    <string name="status_hand">손 %1$d/%2$d</string>
-    <string name="status_picture">그림 %1$d/%2$d</string>
-    <string name="status_part">구간 %1$d/%2$d</string>
-    <string name="status_left_s">%1$d초 남음</string>
-    <string name="status_left_min">%1$d분 남음</string>
+    <string name="status_step">스텝\u00A0%1$d/%2$d</string>
+    <string name="status_face">얼굴\u00A0%1$d/%2$d</string>
+    <string name="status_hand">손\u00A0%1$d/%2$d</string>
+    <string name="status_picture">그림\u00A0%1$d/%2$d</string>
+    <string name="status_part">구간\u00A0%1$d/%2$d</string>
+    <string name="status_left_s">%1$d초\u00A0남음</string>
+    <string name="status_left_min">%1$d분\u00A0남음</string>
     <string name="status_loading_model">모델 로드 중</string>
     <string name="status_loading">%1$s 로드 중</string>
     <string name="status_copying">%1$s 첫 복사 중</string>
     <string name="status_done">완료 %1$s</string>
+    <string name="status_time_s">%1$s초</string>
+    <string name="status_time_min">%1$d분\u00A0%2$d초</string>
     <string name="status_cancelled">취소됨</string>
     <string name="status_downloading">%1$s 다운로드 중</string>
     <plurals name="status_notes">
-        <item quantity="other">메모 %1$d개</item>
+        <item quantity="other">메모\u00A0%1$d개</item>
     </plurals>
 </resources>

@@ -179,12 +179,21 @@ internal fun statusText(d: Doing, fraction: Float?, ctx: Context, width: Int = R
         }
         is Doing.Finished -> if (d.cancelled) ctx.getString(R.string.status_cancelled) else fitted(
             width,
-            ctx.getString(R.string.status_done, formatMs(d.tookMs)),
+            ctx.getString(R.string.status_done, timeText(d.tookMs, ctx)),
             d.notes.takeIf { it > 0 }?.let { ctx.resources.getQuantityString(R.plurals.status_notes, it, it) },
         ) { it }
         is Doing.Background -> fitted(width, d.name, percent) { ctx.getString(R.string.status_downloading, it) }
     }
 }
+
+/**
+ * ⭐ What a run took, its unit and decimal sign in the app's language as [leftText]'s: "26.5 s", in Russian "26,5 с".
+ * ⚠ Not [formatMs], which the log, the clock and Info write ("26.5s") and saved results hold.
+ */
+internal fun timeText(ms: Long, ctx: Context): String =
+    // ⚠ From here on one decimal would read "60.0 s".
+    if (ms < 59_950) ctx.getString(R.string.status_time_s, String.format(ctx.resources.configuration.locales[0], "%.1f", ms / 1000.0))
+    else (ms / 1000).coerceAtLeast(60).let { ctx.getString(R.string.status_time_min, (it / 60).toInt(), (it % 60).toInt()) }
 
 /** ⚠ Nothing under 3 s: it would be gone before it is read. In steps of 5 from 20 s on, or the number flickers. */
 internal fun leftText(ms: Long, ctx: Context): String? {
