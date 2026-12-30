@@ -419,6 +419,7 @@
     <string name="lb_added">추가됨</string>
     <string name="lb_searching">검색 중…</string>
     <string name="lb_no_results">LoRA를 찾지 못했습니다. 다른 단어나 다른 사이트를 시도해 보세요.</string>
+    <string name="lb_no_results_checkpoints">체크포인트를 찾지 못했습니다. 다른 단어를 시도해 보세요.</string>
     <string name="lb_load_more">더 불러오기</string>
     <string name="lb_open_page">페이지 열기</string>
     <string name="lb_trigger">트리거: %1$s</string>
@@ -428,11 +429,15 @@
     <string name="lb_early_access">얼리 액세스. 아직 다운로드할 수 없습니다</string>
     <string name="lb_early_access_until">%1$s까지 얼리 액세스</string>
     <string name="lb_err_region">이 지역에서는 CivitAI 검색을 쓸 수 없습니다. CivitAI 모델 링크를 붙여넣거나, Hugging Face나 VPN을 쓰세요.</string>
+    <string name="lb_err_region_checkpoints">이 지역에서는 CivitAI 검색을 쓸 수 없습니다. CivitAI 모델 링크를 붙여넣거나 VPN을 쓰세요.</string>
     <string name="lb_err_key">이 LoRA에는 CivitAI API 키가 필요합니다.</string>
+    <string name="lb_err_key_checkpoint">이 체크포인트에는 CivitAI API 키가 필요합니다.</string>
     <string name="lb_err_bad_key">CivitAI가 API 키를 거부했습니다. 아래나 설정 → 모델 → CivitAI에서 확인하세요.</string>
     <string name="lb_err_network">사이트에 연결하지 못했습니다: %1$s</string>
     <string name="lb_err_gated">이 Hugging Face 저장소는 접근이 제한되어 있습니다. 앱은 공개 저장소만 다운로드합니다.</string>
     <string name="lb_err_other_family">이 LoRA는 %1$s용입니다.</string>
+    <string name="lb_err_other_family_checkpoint">이 체크포인트는 %1$s용입니다.</string>
+    <string name="lb_checkpoint_convert">SD 1.5와 SDXL 체크포인트는 먼저 PC에서 변환해야 합니다.</string>
     <string name="lb_key_banner">대부분의 다운로드에는 무료 CivitAI 키가 필요합니다.</string>
     <string name="lb_key_link_checkpoints">일부 체크포인트는 CivitAI 키가 필요합니다: 설정에서 추가하세요</string>
     <string name="lb_key_label">CivitAI API 키</string>

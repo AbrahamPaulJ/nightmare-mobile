@@ -214,7 +214,7 @@ fun LoraBrowserContent(
         BackHandler { selected = null }
         LoraDetail(
             shown, target, shownInstalled, fetch, fetchError, busy, civitaiKey, onSaveKey, download, onCancel,
-            details = details, onBack = { selected = null }, sizeCap = sizeCap, kept = if (checkpoints) kept else emptySet(),
+            details = details, onBack = { selected = null }, checkpoints = checkpoints, sizeCap = sizeCap, kept = if (checkpoints) kept else emptySet(),
             onDeleteKept = onDeleteKept,
         )
         return@Column
@@ -322,10 +322,10 @@ fun LoraBrowserContent(
         // "below", unless the header's key card already shows one.
         val keyCardShown = !checkpoints && source == Source.CIVITAI && civitaiKey.isBlank()
         error?.let { e ->
-            item { ListFailure(e, civitaiKey.takeUnless { keyCardShown }, onSaveKey) }
+            item { ListFailure(e, civitaiKey.takeUnless { keyCardShown }, onSaveKey, checkpoints) }
         }
         if (!loading && error == null && hits.isEmpty()) {
-            item { Status(stringResource(R.string.lb_no_results)) }
+            item { Status(stringResource(if (checkpoints) R.string.lb_no_results_checkpoints else R.string.lb_no_results)) }
         }
         items(hits, key = { "${it.source}|${it.id}" }) { hit ->
             LoraHitCard(hit, target, shownInstalled) { selected = hit }
@@ -335,7 +335,7 @@ fun LoraBrowserContent(
             // ⭐ Audit A13-5: said here, where the person is. As the list's first item it was off screen, and stayed there
             // over the results of the next try that worked.
             moreError?.let { e ->
-                item { ListFailure(e, civitaiKey.takeUnless { keyCardShown }, onSaveKey) }
+                item { ListFailure(e, civitaiKey.takeUnless { keyCardShown }, onSaveKey, checkpoints) }
             }
             item {
                 StudioTextButton(
@@ -381,21 +381,24 @@ private fun sortLabel(s: Sort): String = stringResource(
 
 /** ⭐ A failed search or Load more; a CivitAI key refused or needed gets the key field under it, when [key] is not null. */
 @Composable
-private fun ListFailure(e: Throwable, key: String?, onSaveKey: (String) -> Unit) {
+private fun ListFailure(e: Throwable, key: String?, onSaveKey: (String) -> Unit, checkpoints: Boolean) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ErrorNotice(failureText(e), Modifier.fillMaxWidth(), reportable = e !is LoraSources.Failure)
+        ErrorNotice(failureText(e, checkpoints), Modifier.fillMaxWidth(), reportable = e !is LoraSources.Failure)
         if (key != null && (e is LoraSources.Failure.NeedsKey || e is LoraSources.Failure.BadKey)) CivitaiKeyField(key, onSaveKey)
     }
 }
 
 /** ⭐ The sentence a person can act on, for every failure [LoraSources] names. */
 @Composable
-private fun failureText(e: Throwable): String = when (e) {
-    is LoraSources.Failure.RegionBlocked -> stringResource(R.string.lb_err_region)
-    is LoraSources.Failure.NeedsKey -> stringResource(R.string.lb_err_key)
+private fun failureText(e: Throwable, checkpoints: Boolean): String = when (e) {
+    is LoraSources.Failure.RegionBlocked -> stringResource(if (checkpoints) R.string.lb_err_region_checkpoints else R.string.lb_err_region)
+    is LoraSources.Failure.NeedsKey -> stringResource(if (checkpoints) R.string.lb_err_key_checkpoint else R.string.lb_err_key)
     is LoraSources.Failure.BadKey -> stringResource(R.string.lb_err_bad_key)
     is LoraSources.Failure.Gated -> stringResource(R.string.lb_err_gated)
-    is LoraSources.Failure.OtherFamily -> stringResource(R.string.lb_err_other_family, e.family)
+    is LoraSources.Failure.OtherFamily -> if (!checkpoints) stringResource(R.string.lb_err_other_family, e.family)
+    else stringResource(R.string.lb_err_other_family_checkpoint, e.family) +
+        // ⭐ These two have a way in, by a PC. ⚠ Not a family the app does not run at all.
+        if (e.family.split(", ").any { it.startsWith("SD 1") || it.startsWith("SDXL") }) " " + stringResource(R.string.lb_checkpoint_convert) else ""
     is LoraSources.Failure.EarlyAccess ->
         e.until?.let { stringResource(R.string.lb_early_access_until, it.substringBefore('T')) }
             ?: stringResource(R.string.lb_early_access)
@@ -515,6 +518,7 @@ private fun ColumnScope.LoraDetail(
     sizeCap: Long = LoraSources.MAX_LORA_BYTES,
     kept: Set<String> = emptySet(),
     onDeleteKept: (String, Version) -> Unit = { _, _ -> },
+    checkpoints: Boolean = false,
 ) {
     val uri = LocalUriHandler.current
     val full by produceState<Result<Hit>?>(initialValue = if (hit.versions.isNotEmpty()) Result.success(hit) else null, hit) {
@@ -554,12 +558,12 @@ private fun ColumnScope.LoraDetail(
         when {
             result == null -> item { Status(stringResource(R.string.lb_searching), spinner = true) }
             result.isFailure -> result.exceptionOrNull()!!.let { e ->
-                item { ErrorNotice(failureText(e), Modifier.fillMaxWidth(), reportable = e !is LoraSources.Failure) }
+                item { ErrorNotice(failureText(e, checkpoints), Modifier.fillMaxWidth(), reportable = e !is LoraSources.Failure) }
             }
             // ⭐ Audit A13-7: none of its files is one the app reads; the page was empty and said nothing.
             result.getOrThrow().versions.isEmpty() -> item { Status(stringResource(R.string.lb_none_importable)) }
             else -> items(result.getOrThrow().versions, key = { it.id }) { v ->
-                VersionCard(hit, v, installed, fetch, fetchError, busy, civitaiKey, onSaveKey, onDownload, onCancel, sizeCap, kept, onDeleteKept)
+                VersionCard(hit, v, installed, fetch, fetchError, busy, civitaiKey, onSaveKey, onDownload, onCancel, sizeCap, kept, onDeleteKept, checkpoints)
             }
         }
     }
@@ -581,6 +585,7 @@ private fun VersionCard(
     sizeCap: Long = LoraSources.MAX_LORA_BYTES,
     kept: Set<String> = emptySet(),
     onDeleteKept: (String, Version) -> Unit = { _, _ -> },
+    checkpoints: Boolean = false,
 ) {
     val file = v.file
     val here = com.abrah.nightmare.LoraInstall.isHere(file, installed)
@@ -630,7 +635,7 @@ private fun VersionCard(
         val err = fetchError?.takeIf { it.first == v.fetchKey }?.second
         if (err != null) {
             // ⚠ The view model already `ErrorReport.record`s a non-site failure.
-            ErrorNotice(failureText(err), Modifier.fillMaxWidth(), reportable = err !is LoraSources.Failure)
+            ErrorNotice(failureText(err, checkpoints), Modifier.fillMaxWidth(), reportable = err !is LoraSources.Failure)
             if (err is LoraSources.Failure.NeedsKey || err is LoraSources.Failure.BadKey) {
                 CivitaiKeyField(civitaiKey, onSaveKey)
             }

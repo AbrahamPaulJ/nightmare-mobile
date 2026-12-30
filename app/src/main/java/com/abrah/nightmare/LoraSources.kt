@@ -172,7 +172,7 @@ object LoraSources {
         /** ⭐ A gated Hugging Face repo: its files need a token the app does not ask for. */
         class Gated : Failure("this Hugging Face repo is gated")
         /** ⭐ A pasted link's LoRA is made for [family], not for the family the browser is on, where it read "No LoRAs found". */
-        class OtherFamily(val family: String) : Failure("this LoRA is made for $family")
+        class OtherFamily(val family: String) : Failure("made for $family")
     }
 
     /**
@@ -506,11 +506,11 @@ object LoraSources {
     fun civitaiModel(id: String, target: Target, mature: Boolean, key: String?, kind: Kind = Kind.LORA): Hit? =
         parseCivitaiLink(JSONObject(get("${civitaiHost(mature)}/api/v1/models/$id", key)), target, mature, kind)
 
-    /** ⭐ [parseCivitaiModel] for the one model a link names: a LoRA with no version for [target] is a [Failure.OtherFamily]. */
+    /** ⭐ [parseCivitaiModel] for the one model a link names: a LoRA (or a checkpoint) with no version for [target] is a [Failure.OtherFamily]. */
     internal fun parseCivitaiLink(m: JSONObject, target: Target, mature: Boolean, kind: Kind = Kind.LORA): Hit? {
         parseCivitaiModel(m, target, mature, kind)?.let { return it }
-        // ⚠ Only a LoRA: a checkpoint's or an embedding's link stays "No LoRAs found".
-        if (kind != Kind.LORA || m.optString("type") !in LORA_TYPES) return null
+        // ⚠ Only what the page is for: an embedding's link, or a checkpoint's under LoRAs, stays "nothing found".
+        if (m.optString("type") !in (if (kind == Kind.LORA) LORA_TYPES else setOf(kind.civitai))) return null
         val versions = m.optJSONArray("modelVersions") ?: return null
         val families = (0 until versions.length()).map { versions.getJSONObject(it).optString("baseModel") }
             .filter { it.isNotBlank() && it != "Other" }

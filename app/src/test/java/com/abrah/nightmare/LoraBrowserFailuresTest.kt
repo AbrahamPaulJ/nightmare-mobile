@@ -33,11 +33,11 @@ class LoraBrowserFailuresTest {
     private val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
     private fun hit(i: Int) = LoraSources.Hit(LoraSources.Source.CIVITAI, "$i", "Model $i", null, null, 1, false, emptyList(), "https://example.com")
 
-    private fun show(search: (String?) -> LoraSources.Page) = rule.setContent {
+    private fun show(kind: LoraSources.Kind = LoraSources.Kind.LORA, search: (String?) -> LoraSources.Page) = rule.setContent {
         NightmareTheme {
             Column {
                 LoraBrowserContent(
-                    kind = LoraSources.Kind.LORA, initialTarget = LoraSources.Target.SD15, installed = emptySet(), fetch = null,
+                    kind = kind, initialTarget = if (kind == LoraSources.Kind.LORA) LoraSources.Target.SD15 else LoraSources.Target.ANIMA, installed = emptySet(), fetch = null,
                     fetchError = null, busy = false, civitaiKey = "k", mature = false, onSaveKey = {}, onDownload = { _, _ -> },
                     onCancel = {}, search = { _, _, _, _, cursor -> search(cursor) }, details = { h, _ -> h },
                 )
@@ -67,6 +67,25 @@ class LoraBrowserFailuresTest {
         rule.onNode(said).assertDoesNotExist()
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Model 0"))
         rule.onNode(said).assertDoesNotExist()
+    }
+
+    /** ⚠ Get checkpoints spoke of LoRAs, and of another site it does not have. */
+    @Test
+    fun theCheckpointPageSpeaksOfCheckpoints() {
+        show(LoraSources.Kind.CHECKPOINT) { throw LoraSources.Failure.OtherFamily("SDXL") }
+        rule.waitForIdle()
+        val said = app.getString(R.string.lb_err_other_family_checkpoint, "SDXL") + " " + app.getString(R.string.lb_checkpoint_convert)
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(said))
+        rule.onNodeWithText(said).assertIsDisplayed()
+    }
+
+    @Test
+    fun nothingFoundAmongCheckpointsNamesNoOtherSite() {
+        show(LoraSources.Kind.CHECKPOINT) { LoraSources.Page(emptyList(), null) }
+        rule.waitForIdle()
+        val said = app.getString(R.string.lb_no_results_checkpoints)
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(said))
+        rule.onNodeWithText(said).assertIsDisplayed()
     }
 
     /** ⭐ Review round 2, network-clients-1: a site that answered is never "Could not reach the site". */

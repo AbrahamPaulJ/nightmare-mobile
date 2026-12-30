@@ -154,6 +154,9 @@ class LoraSourcesTest {
         assertEquals("one the app has no name for", "Flux.1 D", madeFor { LoraSources.parseCivitaiLink(made("LORA", "Flux.1 D"), anima, mature = false) })
         assertNull("no family to name", LoraSources.parseCivitaiLink(made("LORA", "Other"), anima, mature = false))
         assertNull("not a LoRA", LoraSources.parseCivitaiLink(made("Checkpoint", "Pony"), anima, mature = false))
+        assertEquals("a checkpoint in its own browser", "SDXL", madeFor {
+            LoraSources.parseCivitaiLink(made("Checkpoint", "Pony"), anima, mature = false, kind = LoraSources.Kind.CHECKPOINT)
+        })
         assertNull("the checkpoint browser", LoraSources.parseCivitaiLink(made("LORA", "Pony"), anima, mature = false, kind = LoraSources.Kind.CHECKPOINT))
     }
 

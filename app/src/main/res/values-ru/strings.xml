@@ -423,6 +423,7 @@
     <string name="lb_added">Добавлена</string>
     <string name="lb_searching">Поиск…</string>
     <string name="lb_no_results">LoRA не найдены. Попробуйте другие слова или другой сайт.</string>
+    <string name="lb_no_results_checkpoints">Чекпойнты не найдены. Попробуйте другие слова.</string>
     <string name="lb_load_more">Ещё</string>
     <string name="lb_open_page">Открыть страницу</string>
     <string name="lb_trigger">Триггер: %1$s</string>
@@ -432,11 +433,15 @@
     <string name="lb_early_access">Ранний доступ: скачать пока нельзя</string>
     <string name="lb_early_access_until">Ранний доступ до %1$s</string>
     <string name="lb_err_region">Поиск CivitAI недоступен в вашем регионе. Вставьте ссылку на модель CivitAI, используйте Hugging Face или VPN.</string>
+    <string name="lb_err_region_checkpoints">Поиск CivitAI недоступен в вашем регионе. Вставьте ссылку на модель CivitAI или используйте VPN.</string>
     <string name="lb_err_key">Для этой LoRA нужен ваш API-ключ CivitAI.</string>
+    <string name="lb_err_key_checkpoint">Для этого чекпойнта нужен ваш API-ключ CivitAI.</string>
     <string name="lb_err_bad_key">CivitAI отклонил API-ключ. Проверьте его ниже или в Настройки → Модели → CivitAI.</string>
     <string name="lb_err_network">Не удалось связаться с сайтом: %1$s</string>
     <string name="lb_err_gated">Этот репозиторий Hugging Face закрыт: приложение скачивает только открытые репозитории.</string>
     <string name="lb_err_other_family">Эта LoRA сделана для %1$s.</string>
+    <string name="lb_err_other_family_checkpoint">Этот чекпойнт сделан для %1$s.</string>
+    <string name="lb_checkpoint_convert">Чекпойнты SD 1.5 и SDXL сначала нужно сконвертировать на ПК.</string>
     <string name="lb_key_banner">Для большинства загрузок нужен ваш бесплатный ключ CivitAI.</string>
     <string name="lb_key_link_checkpoints">Некоторым чекпойнтам нужен ключ CivitAI: добавьте его в Настройках</string>
     <string name="lb_key_label">API-ключ CivitAI</string>

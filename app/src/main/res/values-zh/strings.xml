@@ -420,6 +420,7 @@
     <string name="lb_added">已添加</string>
     <string name="lb_searching">搜索中…</string>
     <string name="lb_no_results">未找到 LoRA。试试其他关键词，或换一个网站。</string>
+    <string name="lb_no_results_checkpoints">未找到模型。试试其他关键词。</string>
     <string name="lb_load_more">加载更多</string>
     <string name="lb_open_page">打开页面</string>
     <string name="lb_trigger">触发词：%1$s</string>
@@ -429,11 +430,15 @@
     <string name="lb_early_access">抢先体验，暂不可下载</string>
     <string name="lb_early_access_until">抢先体验至 %1$s</string>
     <string name="lb_err_region">你所在的地区无法使用 CivitAI 搜索。可粘贴 CivitAI 模型链接、使用 Hugging Face 或使用 VPN。</string>
+    <string name="lb_err_region_checkpoints">你所在的地区无法使用 CivitAI 搜索。可粘贴 CivitAI 模型链接或使用 VPN。</string>
     <string name="lb_err_key">此 LoRA 需要你的 CivitAI API 密钥。</string>
+    <string name="lb_err_key_checkpoint">此模型需要你的 CivitAI API 密钥。</string>
     <string name="lb_err_bad_key">CivitAI 拒绝了 API 密钥。请在下方或 设置 → 模型 → CivitAI 中检查。</string>
     <string name="lb_err_network">无法连接到网站：%1$s</string>
     <string name="lb_err_gated">此 Hugging Face 仓库需要申请访问权限：本应用只下载公开仓库。</string>
     <string name="lb_err_other_family">此 LoRA 适用于 %1$s。</string>
+    <string name="lb_err_other_family_checkpoint">此模型适用于 %1$s。</string>
+    <string name="lb_checkpoint_convert">SD 1.5 和 SDXL 模型需要先在电脑上转换。</string>
     <string name="lb_key_banner">大多数下载需要你的免费 CivitAI 密钥。</string>
     <string name="lb_key_link_checkpoints">部分模型需要 CivitAI 密钥：在设置中添加</string>
     <string name="lb_key_label">CivitAI API 密钥</string>
