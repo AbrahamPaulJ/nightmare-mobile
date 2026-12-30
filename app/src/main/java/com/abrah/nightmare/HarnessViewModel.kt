@@ -13710,13 +13710,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // picture ("output A has output B's prompts in the info page").
         // ⭐ …naming the upscaler it runs with where an Output names none ([MediaOutputNode.nameUpscaler]).
         val ran = canvas.workflow.let { it.copy(graph = MediaOutputNode.nameUpscaler(it.graph)) }
-        nextRunCarriesOn = !ops.rollsSeeds(ran.graph)
         val fixed = PromptPrefix.of(getApplication(), ran.graph)
         // ⚠ After the copy: what is typed while the model loads is the next Run's ([runBatch] too).
         if (!ops.ensureBackendFor(ran.graph, typesFor(ran.graph))) {
             runError = backendRefusal(namesNoKey)
             return@run
         }
+        nextRunCarriesOn = !ops.rollsSeeds(ran.graph)
         // ⭐ TG-046: the Output pictures a live preview replaced, to put back if the run makes no picture there.
         val livePrior = HashMap<String, Pair<String, Float>?>()
         liveRunActive = true
