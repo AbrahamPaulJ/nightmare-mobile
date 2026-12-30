@@ -272,6 +272,22 @@ class ApiTest {
         assertEquals("blurry", negative("""{"prompt":"a dog","negative_prompt":"blurry"}"""))
     }
 
+    /** ⚠ A1111's sliders go to 150 steps and CFG 30: more than a node here takes was a 400 the person could not fix. */
+    @Test
+    fun stepsAndCfgFromA1111AreHeldToTheNodesRange() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val api = A1111(ApiCore(app, com.abrah.nightmare.HarnessOps(app, object : com.abrah.nightmare.HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} }), "test"))
+        val sdxl = com.abrah.nightmare.ModelCatalog.byId("sdxl_dreamshaper")!!
+        fun ran(steps: Int, cfg: Double) = api.knobsFor(sdxl, org.json.JSONObject().put("steps", steps).put("cfg_scale", cfg))
+        val steps = com.abrah.nightmare.ModelCatalog.STEPS_RANGE
+        val cfg = com.abrah.nightmare.ModelCatalog.CFG_RANGE
+        assertEquals("${steps.last}" to "${cfg.endInclusive}", ran(150, 30.0).let { it["steps"] to it["cfg"] })
+        assertEquals("${steps.first}" to "${cfg.start}", ran(0, 0.0).let { it["steps"] to it["cfg"] })
+        val flow = Graph(listOf(Node("generate", SdSampler.typeFor(sdxl.family, false))))
+        // Refused until now: the same check a /run body meets.
+        applyOverrides(flow, com.abrah.nightmare.NODE_TYPES, api.requestOf(sdxl, org.json.JSONObject(), ran(80, 25.0)), null) { _, _ -> "" }
+    }
+
     /** ⚠ `/samplers` lists "DPM++ SDE (2x slower)", and that name sent back was not known: the model's own sampler ran. */
     @Test
     fun everySamplerListedIsOneTxt2imgTakes() {

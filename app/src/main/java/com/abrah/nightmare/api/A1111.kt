@@ -137,14 +137,15 @@ class A1111(private val core: ApiCore) {
     )
 
     /**
-     * ⚠ Pure apart from [spec]: A1111's knobs as this model takes them. Steps and CFG as sent; the sampler when this
+     * ⚠ Pure apart from [spec]: A1111's knobs as this model takes them. Steps and CFG held to the node's own range (A1111's
+     * sliders go to 150 and 30, and `/run`'s check refused what lies over ours); the sampler when this
      * family has it under that name (else the model's own); the size as the nearest this model renders: an aspect on
      * a fixed canvas (SDXL, Anima on the NPU), a listed size or the DiT grid otherwise.
      */
     internal fun knobsFor(spec: ModelSpec, o: JSONObject): Map<String, String> {
         val out = LinkedHashMap<String, String>()
-        if (o.has("steps")) out["steps"] = o.getInt("steps").coerceIn(1, 150).toString()
-        if (o.has("cfg_scale")) out["cfg"] = o.getDouble("cfg_scale").toString()
+        if (o.has("steps")) out["steps"] = o.getInt("steps").coerceIn(ModelCatalog.STEPS_RANGE).toString()
+        if (o.has("cfg_scale")) out["cfg"] = o.getDouble("cfg_scale").coerceIn(ModelCatalog.CFG_RANGE).toString()
         // ⭐ A1111's variation seed, where the model takes one (not a DiT, backend 037).
         val strength = o.optDouble("subseed_strength", 0.0)
         if (strength > 0.0 && !spec.isDit) {
