@@ -8646,9 +8646,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val type = types[n.type]
             val oldSize = com.abrah.nightmare.canvas.framingOutSize(old, type)
             val newSize = com.abrah.nightmare.canvas.framingOutSize(n, type)
-            if (oldSize == newSize || newSize.first <= 0 || newSize.second <= 0) continue
+            if (newSize.first <= 0 || newSize.second <= 0) continue
             val rect = com.abrah.nightmare.canvas.cropRectOf(n)
-            if (rect != com.abrah.nightmare.canvas.cropRectOf(old)) continue
+            if (rect != com.abrah.nightmare.canvas.cropRectOf(old)) {
+                // ⚠ …but a Reset node, which writes the declared 0, 0, 1, 1: at any other shape than the photo's that squashes it.
+                // ⇒ Framed as a new photo is.
+                if (rect == com.abrah.nightmare.canvas.CropRect.WHOLE && n.params["w"] != null) {
+                    val src = after.pictureInto(n.id, nodeTypes)?.let { ops.images.get(it) } ?: continue
+                    out = out.setParams(n.id, com.abrah.nightmare.canvas.wholePhotoFraming(
+                        src.width, src.height, newSize.first.toFloat() / newSize.second, com.abrah.nightmare.padRuleOf(n),
+                    ).asParams().toMap())
+                }
+                continue
+            }
+            if (oldSize == newSize) continue
             val src = after.pictureInto(n.id, nodeTypes)?.let { ops.images.get(it) } ?: continue
             val fitted = com.abrah.nightmare.canvas.refitToSize(
                 rect, src.width, src.height, newSize.first.toFloat() / newSize.second, com.abrah.nightmare.padRuleOf(n),

@@ -1326,6 +1326,8 @@ data class CanvasState(
         val SAMPLER_CHOICES = setOf(
             "model", "seed", com.abrah.nightmare.SdSampler.LORAS, "width", "height", "aspect",
             com.abrah.nightmare.MaskNode.OPS,
+            // ⚠ The framing with them: the declared 0, 0, 1, 1 pressed the whole photo into the render's shape.
+            "x", "y", "w", "h",
         )
 
         /**
