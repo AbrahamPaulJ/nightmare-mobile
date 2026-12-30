@@ -33,4 +33,19 @@ class SilentBackendTest {
         val src = java.io.File("src/main/java/com/abrah/nightmare/HarnessOps.kt").readText()
         assertTrue("whenSilent(BackendProcess.isRunning, BackendProcess.launchedKey, target)" in src)
     }
+
+    /** ⚠ A load of 50 s ended the Run, and with it a whole batch or a clip in parts, while the engine was still loading. */
+    @Test
+    fun aLoadThatIsStillGoingIsWaitedForOnceMore() = kotlinx.coroutines.runBlocking {
+        suspend fun load(alive: Boolean, vararg answers: Boolean): Triple<Boolean, Int, Int> {
+            var asked = 0
+            var said = 0
+            val up = awaitLoad({ alive }, { said++ }) { answers[asked++] }
+            return Triple(up, asked, said)
+        }
+        assertEquals("up in time", Triple(true, 1, 0), load(true, true))
+        assertEquals("up in the second wait", Triple(true, 2, 1), load(true, false, true))
+        assertEquals("never", Triple(false, 2, 1), load(true, false, false))
+        assertEquals("exited", Triple(false, 1, 0), load(false, false))
+    }
 }

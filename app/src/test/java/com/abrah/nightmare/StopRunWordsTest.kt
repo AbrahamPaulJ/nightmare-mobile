@@ -21,7 +21,7 @@ class StopRunWordsTest {
 
     @Test
     fun aRandomSeedIsNotCarriedOnFrom() {
-        val ops = HarnessOps(app)
+        val ops = HarnessOps(app, object : HarnessOps.Sink { override fun say(text: String, bad: Boolean) = Unit })
         val g = RECIPES.first { it.id == "txt2img" }.build().graph
         val sampler = g.nodes.first { it.type in IMAGE_SAMPLER_TYPES }.id
         assertTrue(ops.rollsSeeds(g.withParams(sampler, mapOf("seed" to "0"))))

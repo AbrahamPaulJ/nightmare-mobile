@@ -3527,7 +3527,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         } else when (whenSilent(BackendProcess.isRunning, BackendProcess.launchedKey, target)) {
             Silent.LAUNCH -> Unit
             Silent.REPLACE -> stopBackend()
-            // ⭐ Audit A04-5: the last launch passed its 45 s and is still loading. Every Run after it said "already
+            // ⭐ Audit A04-5: the last launch passed its 90 s and is still loading. Every Run after it said "already
             // running" and failed. ⚠ Waited on, not stopped: a load of 50 s is a slow phone's ordinary one.
             Silent.WAIT -> {
                 sink.loading(ModelCatalog.byId(target.model)?.label, null)
@@ -3537,7 +3537,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                     val unfit = unfitToServe(target) ?: return true
                     say(unfit)
                 }
-                // ⚠ Twice the wait and no answer: it hangs. Stopped, so the launch below starts a clean one.
+                // ⚠ Waited once more and no answer: it hangs. Stopped, so the launch below starts a clean one.
                 else if (BackendProcess.isRunning) say("it has not answered. Starting it again", bad = true)
                 stopBackend()
             }
@@ -6820,7 +6820,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             }
             BackendProcess.Start.Ok -> {
                 say("launched, waiting for /health…")
-                val up = awaitServing()
+                val up = awaitLoad({ BackendProcess.isRunning }, { say("still loading after 45 s. Waiting as long again") }) { awaitServing() }
                 val died = !up && !BackendProcess.isRunning
                 if (!up) {
                     // ⚠ Its last lines may still be in the pipe; the reason and
@@ -6831,7 +6831,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                     sink.backend(BackendState.DOWN)
                     say(
                         if (died) "the backend exited before serving. Its output follows"
-                        else "no /health after 45s. Backend output follows",
+                        else "no /health after 90s. Backend output follows",
                         bad = true,
                     )
                     drainBackendLog()
@@ -6858,6 +6858,17 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             BackendProcess.output.take(12).forEach { say("  | $it", bad = true) }
         }
     }
+}
+
+/**
+ * ⭐ [wait] for a launched engine, once more while its process is [alive]: a load of 50 s is a slow phone's ordinary one, and it ended
+ * the Run, a batch or a clip in parts with nobody there to press Run again. ⚠ An engine that exited is not waited for.
+ */
+internal suspend fun awaitLoad(alive: () -> Boolean, slow: () -> Unit, wait: suspend () -> Boolean): Boolean {
+    if (wait()) return true
+    if (!alive()) return false
+    slow()
+    return wait()
 }
 
 /** ⭐ What a Run does about a backend that does not answer /health ([HarnessOps.ensureBackend], audit A04-5). */
