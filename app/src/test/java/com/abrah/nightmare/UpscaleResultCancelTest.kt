@@ -121,6 +121,33 @@ class UpscaleResultCancelTest {
         assertEquals(before + 1, vm.kept.size)
     }
 
+    /** ⚠ A full phone: "Kept as a new result" was said while the write was still to fail, and a selection counted it as done. */
+    @Test
+    fun aPictureThatCouldNotBeWrittenIsNotCalledKept() {
+        val id = kept(); val before = vm.kept.size
+        val dir = java.io.File(app.filesDir, "results"); val away = java.io.File(app.filesDir, "results-away")
+        vm.enlargeOpens = { true }
+        vm.enlargeRuns = { _, _ ->
+            // A FILE where the folder was, once the picture is read: nothing can be written into it, on any OS.
+            if (dir.isDirectory) { assertTrue("the control: moved", dir.renameTo(away)); dir.writeText("full") }
+            done
+        }
+        try {
+            for (several in listOf(false, true)) {
+                ShadowToast.reset()
+                val one = vm.kept.firstOrNull { it.id == id } ?: com.abrah.nightmare.canvas.Result(id = id, savedAt = 0L, seed = null, model = null, prompt = null, width = 8, height = 8)
+                if (several) vm.upscaleSelectedResults(listOf(one), UpscalerCatalog.ALL.first().id, 2) else vm.upscaleResult(id, UpscalerCatalog.ALL.first().id)
+                until { vm.busy }
+                until { !vm.busy }
+                assertFalse("$several", ShadowToast.showedToast(app.getString(R.string.upscale_kept)))
+                if (several) assertEquals(app.getString(R.string.upscale_batch_done_some, 0, 1, 1, 0), said())
+                else assertTrue(said(), said().startsWith(app.getString(R.string.save_failed, "").trim()))
+                dir.delete(); assertTrue(away.renameTo(dir))
+            }
+        } finally { if (away.isDirectory) { dir.delete(); away.renameTo(dir) } }
+        assertTrue(vm.kept.size <= before)
+    }
+
     /** ⭐ An engine that hangs in an upscale is stopped as after a Run, or the next Run waits behind it; one that only failed is kept. */
     @Test
     fun aSilentEngineIsStoppedAndAFailedOneIsNot() {

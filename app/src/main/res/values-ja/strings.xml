@@ -972,6 +972,7 @@
 <string name="share_picture_missing">その画像がありません</string>
 <string name="share_flow_unreadable">そのフローは読み取れませんでした</string>
 <string name="share_named_flow_unreadable">「%1$s」は読み取れませんでした</string>
+<string name="save_count_some">%2$d 件中 %1$d 件をギャラリーに保存しました。%3$s</string>
 <string name="save_count_gallery">%1$s をギャラリーに保存しました</string>
 <plurals name="save_count_clips">
         <item quantity="other">%1$d 本のクリップ</item>

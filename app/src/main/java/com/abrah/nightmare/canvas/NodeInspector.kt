@@ -723,10 +723,10 @@ fun NodeInspector(
             onClearOutput = previewId?.takeIf { node.type !in com.abrah.nightmare.PICKED_TYPES }
                 ?.let { { onClearOutput(nodeId) } },
             autoUpscaleLocked = clipNoUpscale,
-            seed = seedFor(state.workflow.graph, nodeId) { status[it]?.detail },
+            seed = previewId?.let { state.openedSeeds[it] } ?: seedFor(state.workflow.graph, nodeId) { status[it]?.detail },
             // ⭐⭐ The lock beside it — the SAME toggle the fullscreen viewer
             // draws ([seedLock]); asked for on the output inspector 2026-09-23.
-            seedLock = seedLock(state.workflow.graph, nodeId) { status[it]?.detail },
+            seedLock = seedLock(state.workflow.graph, nodeId, { status[it]?.detail }, previewId?.let { state.openedSeeds[it] }),
             onToggleSeedLock = { lock ->
                 val (k, v) = toggleSeedLock(lock)
                 onSetParam(lock.sampler, k, v)

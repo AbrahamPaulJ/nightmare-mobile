@@ -123,6 +123,11 @@ data class CanvasState(
      */
     val previews: Map<String, Pair<String, Float>> = emptyMap(),
     /**
+     * ⭐ Image id -> the seed that made it, for a picture opened from Results: no Run here has said it, and with a flow on
+     * "random" its own page called the seed random. The seed row and its lock read it ([seedLock]); the flow stays as it is.
+     */
+    val openedSeeds: Map<String, String> = emptyMap(),
+    /**
      * ⭐ Swap sampler id -> (image id, aspect) of what its ControlNet SEES
      * ([com.abrah.nightmare.SdSampler.controlHintFor]) — drawn on the node
      * beside its picture. Filled by the view model, off the main thread.

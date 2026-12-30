@@ -957,6 +957,7 @@
     <string name="share_picture_missing">그 그림이 없습니다</string>
     <string name="share_flow_unreadable">그 플로우를 읽을 수 없습니다</string>
     <string name="share_named_flow_unreadable">"%1$s"을(를) 읽을 수 없습니다</string>
+    <string name="save_count_some">%2$d개 중 %1$d개를 갤러리에 저장했습니다. %3$s</string>
     <string name="save_count_gallery">%1$s을(를) 갤러리에 저장했습니다</string>
     <plurals name="save_count_clips">
         <item quantity="other">클립 %1$d개</item>

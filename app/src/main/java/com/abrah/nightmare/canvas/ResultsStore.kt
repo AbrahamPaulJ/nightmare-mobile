@@ -762,7 +762,11 @@ class ResultsStore(
         val f = meta(id)
         if (!f.isFile) return null
         return try {
-            workflowFromJson(JSONObject(f.readText()).getString("flow"))
+            val j = JSONObject(f.readText())
+            val loaded = workflowFromJson(j.getString("flow"))
+            // ⚠ A sweep's picture kept up to 1.6.493 has the sweep still armed in its flow: Run on it drew all of them again.
+            val swept = !j.isNull("batchId") || j.optString("batchLabel").isNotEmpty()
+            if (!swept) loaded else loaded.copy(workflow = loaded.workflow.copy(graph = com.abrah.nightmare.BatchParams.released(loaded.workflow.graph)))
         } catch (e: Exception) {
             null
         }

@@ -972,11 +972,13 @@ fun seedLock(
     graph: com.abrah.nightmare.Graph,
     nodeId: String,
     detail: (String) -> String?,
+    /** ⭐ The picture's own seed when it came from Results ([CanvasState.openedSeeds]). ⚠ Before the last Run's: that one may have failed. */
+    opened: String? = null,
 ): SeedLock? {
     val sampler = samplerFor(graph, nodeId) ?: return null
     val typed = graph.byId[sampler]?.params?.get("seed")?.trim().orEmpty()
     if (typed.isNotEmpty() && typed != "0") return SeedLock(sampler, true, typed)
-    val rolled = seedFor(graph, nodeId, detail) ?: return null
+    val rolled = opened ?: seedFor(graph, nodeId, detail) ?: return null
     return SeedLock(sampler, false, rolled)
 }
 

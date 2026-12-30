@@ -990,6 +990,7 @@
     <string name="share_picture_missing">That picture is missing</string>
     <string name="share_flow_unreadable">That flow could not be read</string>
     <string name="share_named_flow_unreadable">"%1$s" could not be read</string>
+    <string name="save_count_some">Saved %1$d of %2$d to the gallery. %3$s</string>
     <string name="save_count_gallery">Saved %1$s to the gallery</string>
     <plurals name="save_count_clips">
         <item quantity="one">%1$d clip</item>
