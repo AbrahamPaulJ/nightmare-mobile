@@ -2545,14 +2545,9 @@ class SdSampler(
             ctx.note(ctx.text(R.string.run_lora_tags_unused, "LoRA tags in the prompt were left out. This model takes no LoRAs"))
             return p
         }
-        // ⚠ `.safetensors` only, as the picker lists them: `<lora:lora_notes>` resolved to the notes JSON.
-        val installed = ctx.android?.let { BackendProcess.lorasDir(it).list()?.toList() }.orEmpty()
-            .filter { it.endsWith(".safetensors", ignoreCase = true) }
-        // ⚠ Clamped to the slider's range: `<lora:x:5>` sent 5.0 past the 2.0 the picker allows,
-        // and a negative weight where the template quantizes it to 0 ([LoraSpec.MIN_NEGATIVE]).
-        val range = LoraSpec.typedRange(negative = family.dit)
+        val installed = ctx.android?.let { PromptLoras.files(BackendProcess.lorasDir(it)) }.orEmpty()
         val add = tags.mapNotNull { t ->
-            PromptLoras.resolve(t.name, installed)?.let { LoraSpec.Entry(it, t.strength.coerceIn(range)) }
+            PromptLoras.entry(t, installed, negative = family.dit)
                 ?: run {
                     ctx.dontCache(); ctx.note(ctx.text(R.string.run_lora_tag_missing, "LoRA \"%1\$s\" from the prompt is not installed. Skipped", t.name))
                     null

@@ -76,9 +76,10 @@ Anima file from CivitAI), then the ones converted for the NPU (zip).
 - **MOSS-Image** uses the text encoder, VAE and tokenizer of the MOSS-Image you have installed, so
   an import costs only its own weights (without one, it downloads its own 5.6 GB). An import gets
   the built-in's **speed-up** too (the same LoRA, read from the installed MOSS-Image: 4 steps, or 8
-  with the 6 to 8 steps one, at CFG 1), shown as a badge on its card. Switch it off with **⋮ → Speed-up**
+  with the 6 to 8 steps one, at CFG 1), shown as a badge on its card. Switch it off with **Speed-up** under the Image node's LoRAs, or **⋮ → Speed-up** on its card,
   for a fine-tune that wants its own steps: it then starts at 25 steps and CFG 3. The speed-up also stays out by itself
-  while you use a speed-up LoRA of your own (told by its name: DMD, Turbo, or a number of steps) or set CFG above 1. A "Turbo" or
+  while you use a speed-up LoRA of your own (told by its name: DMD, Turbo, or a number of steps) or set CFG above 1; the line under the
+  switch says so. A "Turbo" or
   "8 step" file has the speed-up built in, so it never takes it twice (the app reads that from the
   file's name) and starts at 8 steps and CFG 1. A 16-bit file that stops importing part way says
   how much of it arrived: it is usually still downloading. A Q4_0 `.gguf` such as molbal's *MOSS Image Turbo GGUF* has the 8-step speed-up

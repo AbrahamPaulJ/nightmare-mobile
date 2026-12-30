@@ -497,6 +497,7 @@ fun NodeInspector(
         val controlUri = node.inputs[com.abrah.nightmare.SdSampler.CONTROL]?.node?.let { state.workflow.graph.byId[it] }?.params?.get("uri").orEmpty()
         androidx.compose.runtime.CompositionLocalProvider(
             LocalControlUri provides controlUri,
+            LocalSpeedNode provides speedNodeOf(state.workflow.graph, node, type),
             LocalCropHonoured provides cropHonoured,
             LocalPromptEditor provides editor,
             LocalPerson provides com.abrah.nightmare.OwnBody.shown(androidx.compose.ui.platform.LocalContext.current, state.workflow.graph, node),

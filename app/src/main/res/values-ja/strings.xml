@@ -1793,6 +1793,9 @@
 <string name="flows_section_video">動画</string>
 <string name="search_clear">検索をクリア</string>
 <string name="mb_moss_speed">高速化</string>
+<string name="moss_speed_on">LoRA オン（%1$d ステップ）</string>
+<string name="moss_speed_picked">オフ：高速化 LoRA が選択されています</string>
+<string name="moss_speed_cfg">CFG が 1 を超えるとオフ</string>
 <string name="mb_badge_8steps">8 ステップ</string>
 <string name="picture_cd_save_frame">このフレームをギャラリーに保存</string>
 <string name="clip_frame_saved">フレームをギャラリーに保存しました</string>
