@@ -322,6 +322,11 @@ class MossModesTest {
         assertEquals(emptyList<String>(), names(mine, 3.0))
         assertEquals(listOf("style.safetensors"), names(mine, 1.5, "style.safetensors" to 1.0))
         assertEquals("the control", listOf(ModelCatalog.MOSS_LORA), names(mine, 1.0))
+        // …and the note about its steps goes with it.
+        val eight = import(six, "otherMoss")
+        fun note(cfg: String) = SdSampler.MOSS.fewMossSteps(mapOf("model" to eight.id, "steps" to "4", "cfg" to cfg))
+        assertEquals("the control", 8, note("1.0"))
+        assertNull(note("3.0"))
         assertEquals(listOf(ModelCatalog.MOSS_LORA), names(four, 3.0))
     }
 
@@ -330,10 +335,11 @@ class MossModesTest {
             eightStepRank1, "moss_image_sft_4step_v2.0.safetensors", "moss_sft_4step_chk00015000_rank1.safetensors", "lora_3step.safetensors",
             "moss-sft-turbo-v1.safetensors", "MossTurboV2.safetensors", "MOSS-SFT-Distill-4step-LoRA.safetensors", "lora_dmd2.safetensors", "dmd8.safetensors",
             "lora_latest.safetensors",
-            "moss-distil.safetensors", "MossDistilled.safetensors",
+            "MOSS-4StepLoRA.safetensors", "moss_8stepsV2.safetensors", "moss-distil.safetensors", "MossDistilled.safetensors",
             "moss-lightning.safetensors", "lcm-moss.safetensors", "Moss 8 Steps.safetensors",
         )) assertTrue(n, MossSpeed.isSpeedUp(n))
         for (n in listOf(
+            "style_v2_step_1200.safetensors", "style_v2-step-600.safetensors", "mystyle_epoch_4-step_1200.safetensors",
             "lora_latest_style.safetensors", "my_lora_latest.safetensors",
             "hyperrealism.safetensors", "fast_food.safetensors", "turbocharged_cars.safetensors", "style_v4_steps1200.safetensors",
             "style-000010-steps.safetensors", "style_1200steps.safetensors", "8stepped_hair.safetensors", "detail.safetensors",
@@ -360,11 +366,11 @@ class MossModesTest {
         org.junit.Assume.assumeTrue("something already listens on the backend's port", server != null)
         val bodies = java.util.concurrent.LinkedBlockingQueue<String>()
         val t = Thread {
-            runCatching {
-                while (true) server!!.accept().use { c ->
+            while (!server!!.isClosed) runCatching {
+                server.accept().use { c ->
                     val read = c.getInputStream()
                     val head = StringBuilder()
-                    while (!head.endsWith("\r\n\r\n")) head.append(read.read().toChar())
+                    while (!head.endsWith("\r\n\r\n")) head.append(read.read().also { if (it < 0) throw java.io.EOFException() }.toChar())
                     val length = Regex("(?i)content-length: *(\\d+)").find(head)?.groupValues?.get(1)?.toInt() ?: 0
                     val body = ByteArray(length)
                     java.io.DataInputStream(read).readFully(body)
