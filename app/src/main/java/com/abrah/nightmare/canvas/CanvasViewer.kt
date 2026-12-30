@@ -802,6 +802,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.ViewerChrome(
                 // ⚠ Up to the columns, not the picture's own edges: at rest the slider's handle stands ON the picture's right edge.
                 .padding(start = room.start - VIEWER_SIDE, end = room.end - VIEWER_SIDE)
                 .onSizeChanged { bands.bottom = it.height }
+                .testTag("viewer-bottom")
                 .windowInsetsPadding(bars.only(WindowInsetsSides.Bottom))
                 .padding(bottom = 4.dp)
                 // ⚠ A clip's bar comes once the player is ready: its room is there from the start.

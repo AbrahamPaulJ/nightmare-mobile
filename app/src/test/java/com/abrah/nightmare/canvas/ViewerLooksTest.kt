@@ -211,6 +211,13 @@ class ViewerLooksTest {
         }
     }
 
+    /** ⭐ …and with the phone on its side, where the strip stands between the two columns: its place tells their widths too. */
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun openedDuringTheUpscaleSideways() = openedDuringTheUpscaleTheEnlargedPictureComesIn()
+
+    @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun anUpscaleThatEndsWithoutAPictureSideways() = anUpscaleThatEndsWithoutAPictureLeavesTheViewerAlone()
+
     /** One picture and nothing tried on it: the whole picture closes, as ever. */
     @Test
     fun withOneLookTheEdgeCloses() {
