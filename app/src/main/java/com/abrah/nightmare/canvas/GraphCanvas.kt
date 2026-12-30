@@ -229,7 +229,7 @@ fun GraphCanvas(
             // ⚠ Geometry in device pixels, fonts in sp. See Viewport.forDevice.
             val vp = viewport.forDevice(density)
             drawGrid(vp)
-            val boxes = layout(workflow, types, previews, beforePreviews, controlHints)
+            val boxes = layout(workflow, types, previews, beforePreviews, controlHints) { com.abrah.nightmare.PromptPrefix.get(context, it) }
             val byId = boxes.associateBy { it.id }
 
             // Edges first, so a node always sits on top of its own wires.

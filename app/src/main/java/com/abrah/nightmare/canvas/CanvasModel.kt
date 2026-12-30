@@ -636,6 +636,8 @@ fun layout(
     beforePreviews: Map<String, Pair<String, Float>> = emptyMap(),
     /** ⭐ Swap sampler id -> its ControlNet hint ([CanvasState.controlHints]). */
     controlHints: Map<String, Pair<String, Float>> = emptyMap(),
+    /** ⭐ A model's fixed prompt by its id: the count on a Prompt node holds it, as the page's does. */
+    prefixOf: (String) -> String = { "" },
 ): List<NodeBox> =
     workflow.graph.nodes.map { n ->
         val type = types[n.type]
@@ -796,7 +798,9 @@ fun layout(
                     lines * Sizes.PROSE_LINE_HEIGHT + fields.size * Sizes.PROSE_BOX_PAD * 2,
                     perFieldLines,
                     per,
-                    fields.map { (_, value) -> com.abrah.nightmare.PromptTokens.count(value, budget) },
+                    prefixModelFor(workflow.graph, n.id)?.let { prefixOf(it.id) }.orEmpty().let { prefix ->
+                        fields.map { (name, value) -> com.abrah.nightmare.PromptTokens.countBox(name, value, budget, prefix) }
+                    },
                 )
             }
         NodeBox(
