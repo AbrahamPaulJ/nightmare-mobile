@@ -53,6 +53,25 @@ class DraftFitsTest {
         assertTrue("an edit may wire more than the recipe did", draftFits(t2i, i2i))
     }
 
+    /** ⭐ The generator called "Portrait", with another node between it and the Output or not, is still this flow's. */
+    @Test
+    fun aRenamedGeneratorIsStillTheFlows() {
+        for (id in listOf("txt2img", "img2img", com.abrah.nightmare.canvas.T2V)) {
+            val fresh = build(id)
+            val main = fresh.nodes.first { it.type == "core.output" }.inputs.getValue("media").node
+            val renamed = Graph(fresh.nodes.map { n ->
+                n.copy(id = if (n.id == main) "Portrait" else n.id, inputs = n.inputs.mapValues { (_, s) -> if (s.node == main) s.copy(node = "Portrait") else s })
+            })
+            assertTrue(id, draftFits(fresh, renamed))
+            val up = Graph(renamed.nodes.map { n -> if (n.type == "core.output") n.copy(inputs = mapOf("media" to Source("up"))) else n } +
+                Node("up", "image.upscale", inputs = mapOf("image" to Source("Portrait"))))
+            assertTrue("$id, enlarged after it", draftFits(fresh, up))
+        }
+        val i2i = build("img2img")
+        val main = i2i.nodes.first { it.type == "core.output" }.inputs.getValue("media").node
+        assertFalse("its photo unwired is another flow", draftFits(i2i, Graph(i2i.nodes.map { if (it.id == main) it.copy(inputs = it.inputs - "image") else it })))
+    }
+
     @Test
     fun theRecipeIdComesOutOfItsKey() {
         assertEquals("t2v", draftRecipeId("recipe:t2v"))

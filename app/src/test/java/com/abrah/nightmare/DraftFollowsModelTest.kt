@@ -46,6 +46,34 @@ class DraftFollowsModelTest {
         assertEquals("and the model chosen on the sampler", other.id, sampler().params["model"])
     }
 
+    private fun saved() = com.abrah.nightmare.canvas.WorkflowStore(java.io.File(app.filesDir, "workflows")).saved().map { it.name }
+
+    /** ⭐ Walk 494, flows 2: a new name for the generator was enough to lose the prompt and every other edit, without a word. */
+    @Test
+    fun aRenamedGeneratorKeepsTheEditsAndALostWireMakesAFlowOfItsOwn() {
+        opened("txt2img")
+        vm.editCanvas { s -> s.setParams(prompt().id, mapOf("prompt" to "a lighthouse at dusk")) }
+        vm.editCanvas { s -> s.renameNode(sampler().id, "Portrait") }
+        assertEquals("the control: it is renamed", "Portrait", sampler().id)
+        opened("img2img")
+        opened("txt2img")
+        assertEquals("a lighthouse at dusk", prompt().params["prompt"])
+        assertEquals("Portrait", sampler().id)
+        assertEquals("nothing was saved for it", emptyList<String>(), saved())
+
+        opened("img2img")
+        vm.editCanvas { s -> s.setParams(prompt().id, mapOf("prompt" to "a harbour in fog")) }
+        vm.editCanvas { s -> s.copy(workflow = s.workflow.copy(graph = s.workflow.graph.disconnected(sampler().id, "image"))) }
+        org.robolectric.shadows.ShadowToast.reset()
+        opened("txt2img")
+        assertEquals(listOf("img2img_01"), saved())
+        assertEquals(app.getString(R.string.flow_kept_as, "img2img_01"), org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        vm.openSaved("img2img_01")
+        assertEquals("a harbour in fog", prompt().params["prompt"])
+        opened("txt2img")
+        assertEquals("a saved flow makes no second one", listOf("img2img_01"), saved())
+    }
+
     /** ⭐ Remove background is two flows, BiRefNet's and RMBG 3.0's: each keeps its own edits, whichever one the list opens. */
     @Test
     fun theTwoBackgroundRemoversKeepTheirOwnEdits() {

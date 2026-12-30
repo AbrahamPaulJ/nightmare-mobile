@@ -1476,6 +1476,7 @@
     <string name="swap_flow">切换流程</string>
     <string name="swap_flow_note">提示词和设置会一起带过去；图片只会带到使用图片的流程。</string>
     <string name="swap_flow_drops">不会带过去：%1$s。此操作无法撤销。</string>
+    <string name="flow_kept_as">你的编辑已另存为单独的流程：“%1$s”</string>
     <string name="swap_flow_current">当前</string>
     <string name="remove_input">移除输入</string>
     <string name="remove_input_title">返回文生图？</string>

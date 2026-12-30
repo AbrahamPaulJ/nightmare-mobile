@@ -209,8 +209,8 @@ internal fun renamedNode(before: Graph, after: Graph): Pair<String, String>? {
 }
 
 /**
- * ⚠ Pure: whether [draft] can be the draft of the flow [fresh] builds: what feeds its Output is the same node, of the
- * same kind (a video node or not). Saved #8046 (a nubia Z80 Ultra, 1.6.284, a screen recording): Use on MiniMax H3,
+ * ⚠ Pure: whether [draft] can be the draft of the flow [fresh] builds: what feeds its Output is a node of the same
+ * kind (a video node or not), whatever it is called. Saved #8046 (a nubia Z80 Ultra, 1.6.284, a screen recording): Use on MiniMax H3,
  * Text to video, and the canvas stayed on the SD 1.5 Text to image flow. The Text to video draft HELD that flow (a
  * draft written under a key that was no longer the canvas's), so opening Text to video restored it. ⚠ Both ends ask
  * this: a draft that does not fit is neither written ([HarnessViewModel.keepDraft]) nor restored (`openRecipeNow`).
@@ -218,22 +218,35 @@ internal fun renamedNode(before: Graph, after: Graph): Pair<String, String>? {
 internal fun draftFits(fresh: Graph, draft: Graph): Boolean {
     fun fed(g: Graph) = g.nodes.firstOrNull { it.type == "core.output" }?.inputs?.get("media")?.node
     val main = fed(fresh) ?: return true
-    val got = draft.byId[main] ?: return false
     val want = fresh.byId[main] ?: return true
-    if ((got.type in VIDEO_MODEL_TYPES) != (want.type in VIDEO_MODEL_TYPES)) return false
-    // ⭐ GitHub #162 (1.6.353, "Image to image ... just loads the standard text 2 image"): Text to image and Image to
-    // image share every node id and the sampler, so a Text to image canvas filed under Image to image by an older
-    // version passed every check here and came back as that flow's draft. Each port the fresh flow wires into its
-    // main node must still be wired: a flow with its picture input gone is another flow.
-    if (want.inputs.keys.any { it !in got.inputs }) return false
-    if (want.type in VIDEO_MODEL_TYPES) return true
-    // ⭐ A picture flow's draft renders the model it is filed under: the same generator type and the same model.
-    // ⚠ Saved #8080 (1.6.293, a screen recording): Use on FLUX.3, Text to image, and the canvas stayed on Fibo 2.0 Edit's
-    // Text to image, its current model unchanged. Both flows feed Output from a `generate` node that is not a video one,
-    // so the check above let Fibo's canvas through as FLUX.3's draft.
-    if (got.type != want.type) return false
-    val m = want.params["model"]
-    return m.isNullOrBlank() || got.params["model"].isNullOrBlank() || got.params["model"] == m
+    val video = want.type in VIDEO_MODEL_TYPES
+    fun fits(got: Node): Boolean {
+        if ((got.type in VIDEO_MODEL_TYPES) != video) return false
+        // ⭐ GitHub #162 (1.6.353, "Image to image ... just loads the standard text 2 image"): Text to image and Image to
+        // image share every node id and the sampler, so a Text to image canvas filed under Image to image by an older
+        // version passed every check here and came back as that flow's draft. Each port the fresh flow wires into its
+        // main node must still be wired: a flow with its picture input gone is another flow.
+        if (want.inputs.keys.any { it !in got.inputs }) return false
+        if (video) return true
+        // ⭐ A picture flow's draft renders the model it is filed under: the same generator type and the same model.
+        // ⚠ Saved #8080 (1.6.293, a screen recording): Use on FLUX.3, Text to image, and the canvas stayed on Fibo 2.0 Edit's
+        // Text to image, its current model unchanged. Both flows feed Output from a `generate` node that is not a video one,
+        // so the check above let Fibo's canvas through as FLUX.3's draft.
+        if (got.type != want.type) return false
+        val m = want.params["model"]
+        return m.isNullOrBlank() || got.params["model"].isNullOrBlank() || got.params["model"] == m
+    }
+    // ⭐ By its place, not its name: a generator called "Portrait", or put in anew, is still what the Output shows. Asked by
+    // name, the draft was refused, and every edit of that flow was gone without a word.
+    draft.byId[main]?.let { if (fits(it)) return true }
+    val seen = mutableSetOf<String>()
+    val queue = ArrayDeque(draft.nodes.filter { it.type == "core.output" }.mapNotNull { it.inputs["media"]?.node })
+    while (queue.isNotEmpty()) {
+        val n = queue.removeFirst().takeIf(seen::add)?.let { draft.byId[it] } ?: continue
+        if (fits(n)) return true
+        queue += n.inputs.values.map { it.node }
+    }
+    return false
 }
 
 /**
@@ -1014,10 +1027,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val recipe = draftRecipeId(key)?.let { id -> com.abrah.nightmare.canvas.RECIPES.firstOrNull { it.id == id } }
         if (recipe != null && !runCatching { draftFits(draftBuild(recipe, key).graph, canvas.workflow.graph) }.getOrDefault(true)) {
             android.util.Log.w("Harness", "draft: the canvas is not a ${recipe.id} flow; not kept under $key")
+            keepAsFlow(recipe.id)
             draftKey = null
             return
         }
         runCatching { drafts.save(draftName(key), canvas.workflow, nodeTypes, canvas.savedView) }
+            .onFailure { say("could not keep this flow's edits. ${it.message}", bad = true) }
+    }
+
+    /** ⭐ Edits that no draft can hold are kept as a saved flow, named after [base], and said: they were dropped with a line in the log only. */
+    private fun keepAsFlow(base: String) {
+        if (canvas.workflow.graph.nodes.isEmpty()) return
+        val name = suggestedFlowName(base)
+        runCatching { store.save(name, canvas.workflow, nodeTypes, canvas.savedView) }
+            .onSuccess { refreshWorkflows(); say("kept as \"$name\""); toast(text(R.string.flow_kept_as, name)) }
             .onFailure { say("could not keep this flow's edits. ${it.message}", bad = true) }
     }
 
@@ -10247,11 +10270,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * keeping usually deserves a real name, and this is the floor for the times
      * it does not.
      */
-    fun suggestedFlowName(): String {
-        val base = openedRecipeId ?: "flow"
+    fun suggestedFlowName(base: String = openedRecipeId ?: "flow"): String {
         val taken = savedWorkflows.map { it.name.lowercase() }.toSet()
         var i = 1
-        while ("%s_%02d".format(base, i).lowercase() in taken) i++
+        // ⚠ …and what is on disk: the list is read later than a flow is written.
+        while ("%s_%02d".format(base, i).let { it.lowercase() in taken || store.taken(it) != null }) i++
         return "%s_%02d".format(base, i)
     }
 
