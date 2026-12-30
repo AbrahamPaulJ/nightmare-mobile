@@ -333,6 +333,22 @@ class ApiTest {
         }
     }
 
+    /** ⭐ …and the picture being made is stopped with it, also when the stop came while it was being prepared. */
+    @Test(timeout = 60_000)
+    fun interruptFromA1111StopsTheRenderUnderWay() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val core = ApiCore(app, com.abrah.nightmare.HarnessOps(app, object : com.abrah.nightmare.HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} }), "test")
+        val api = A1111(core)
+        // ⚠ No backend is needed: both stops land before the launch.
+        fun empty(id: String) = ApiCore.Prepared(id, com.abrah.nightmare.canvas.Workflow(Graph(emptyList()), positions = emptyMap()))
+        serving({ req, res -> api.route(req.method, req.path.trim('/').split('/'), { "" }, res) }) { port ->
+            val running = core.run(empty("rstopa")) { name, _ -> if (name == "start") call(port, "/sdapi/v1/interrupt", "POST", "{}") }
+            assertEquals("cancelled", running.answer.optString("error"))
+        }
+        assertEquals("stopped before it began", "cancelled", api.render(empty("rstopb"), { true }) {}.answer.optString("error"))
+        assertEquals("the lock is free again", null, com.abrah.nightmare.RunLock.heldBy)
+    }
+
     /** ⚠ `/samplers` lists "DPM++ SDE (2x slower)", and that name sent back was not known: the model's own sampler ran. */
     @Test
     fun everySamplerListedIsOneTxt2imgTakes() {

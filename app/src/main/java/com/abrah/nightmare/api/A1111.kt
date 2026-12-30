@@ -59,6 +59,13 @@ class A1111(private val core: ApiCore) {
         return made
     }
 
+    /** One render, its steps to [onStep]. ⚠ A stop that came while it was being prepared: it has a render to cancel from "start" on. */
+    internal fun render(p: ApiCore.Prepared, stopped: () -> Boolean, onStep: (JSONObject) -> Unit): ApiCore.RunResult =
+        core.run(p) { name, data ->
+            if (name == "start" && stopped()) core.cancel()
+            if (name == "progress") onStep(data)
+        }
+
     /** True when [parts] is an A1111 path this class answers; the caller already checked the token. */
     fun handles(parts: List<String>): Boolean = parts.size >= 2 && parts[0] == "sdapi" && parts[1] == "v1"
 
@@ -132,13 +139,9 @@ class A1111(private val core: ApiCore) {
         pictures(count) { i, stopped ->
             val seed = seed0 + i
             val result = try {
-                core.run(core.prepare(requestOf(spec, o, knobs + ("seed" to seed.toString())))) { name, data ->
-                    // ⚠ A stop that came while this one was being prepared: it has a render to cancel from here on.
-                    if (name == "start" && stopped()) core.cancel()
-                    if (name == "progress") {
-                        val total = data.optInt("total", 0)
-                        if (total > 0) progress = (i + data.optInt("step", 0).toDouble() / total) / count
-                    }
+                render(core.prepare(requestOf(spec, o, knobs + ("seed" to seed.toString()))), stopped) { data ->
+                    val total = data.optInt("total", 0)
+                    if (total > 0) progress = (i + data.optInt("step", 0).toDouble() / total) / count
                 }
             } finally {
                 progress = 0.0
