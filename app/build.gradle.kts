@@ -1,4 +1,6 @@
 ﻿import java.text.SimpleDateFormat
+import java.nio.file.Files
+import java.util.Collections
 import java.util.Date
 import java.util.Properties
 
@@ -337,6 +339,24 @@ tasks.configureEach {
     if (name.startsWith("lintVital") && name.contains("Dev")) enabled = false
 }
 
+// ⭐ The tests' own temp folder, one per worktree, emptied before and after a run (2026-12-31). Conscrypt unpacks a 2.7 MB DLL in every test
+// JVM and Windows refuses to delete it while it is loaded: 3,500 copies, 9 GB, lay in %TEMP%, and C: was full again and again.
+// Under the system's temp folder and not in build/: Robolectric names folders after the test, and the paths must stay short on Windows.
+val testTemp = File(System.getProperty("java.io.tmpdir"), "nm-tests/${rootDir.name}-${Integer.toHexString(rootDir.path.hashCode())}")
+
+/** ⚠ [dir] is internal: a path of this worktree as an input would end the build cache's hits between worktrees. */
+class TestTemp(@get:Internal val dir: File) : CommandLineArgumentProvider {
+    override fun asArguments() = listOf("-Djava.io.tmpdir=${dir.path}")
+}
+
+/** ⚠ Never follows a link (`File.deleteRecursively` does, and SharedFilesTest makes some). A file in use stays until the next run. */
+fun emptyTestTemp() {
+    if (!testTemp.exists()) return
+    Files.walk(testTemp.toPath()).use { all ->
+        all.sorted(Collections.reverseOrder()).forEach { runCatching { Files.delete(it) } }
+    }
+}
+
 // ⭐⭐ The unit suite in PARALLEL JVMs that are RECYCLED (2026-10-14). One JVM running every class let
 // something build up (no single class does it: a bisect over the 54 suspects found none alone) until
 // Compose never went idle, and 22 later Compose tests each sat out Espresso's 60 s timeout: 28 minutes
@@ -344,6 +364,8 @@ tasks.configureEach {
 // use the cores (16 GB PC: ~1 GB each beside the 4 GB daemon). `FastIdle` caps any hang at 5 s.
 // `-PtestOrder` logs each class as it starts: the way to bisect the next leak.
 tasks.withType<Test>().configureEach {
+    jvmArgumentProviders.add(TestTemp(testTemp))
+    doFirst { runCatching { emptyTestTemp() }; testTemp.mkdirs() }
     maxParallelForks = 3
     // ⭐ 26: `tools/test_lanes.py` fills each JVM with classes of one graphics mode, and at 26 both kinds fit with at most 8 Compose classes in
     // each. ⚠ It reads this number: after a change here run it again, or lanes.txt mixes the modes.
@@ -427,6 +449,7 @@ afterEvaluate {
         val xmlDir = base.get().reports.junitXml.outputLocation
         val keptTimes = layout.buildDirectory.dir("test-times")
         doLast {
+            runCatching { emptyTestTemp() }
             val sampled = sampling != null
             sampling?.destroy()
             sampling = null
