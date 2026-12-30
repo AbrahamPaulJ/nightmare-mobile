@@ -329,6 +329,28 @@ class MossModesTest {
         assertFalse(File(dir, CustomModels.MOSS_NO_SPEED_MARK).exists())
     }
 
+    /** ⚠ An old folder that cannot be dropped stays for the next scan: its mark must not undo what was chosen since. */
+    @Test fun anOldFolderThatStaysDoesNotSwitchTheSpeedUpOffAgain() {
+        val name = "snofsMossV1_2_SFT"
+        val dir = import(four, name).dir(ctx)
+        File(dir, "vae.safetensors").writeText("read by another")
+        CustomModels.setMossSpeed(dir, false)
+        val swap = CustomModels.beginReplace(ctx, name)
+        import(four, name)
+        // Another model reads a file in the old folder, and something stands where that file would go.
+        val reader = File(ModelCatalog.root(ctx), "reader").apply { mkdirs() }
+        SharedFiles.writeRef(reader, "vae.safetensors", File(swap.aside!!, "vae.safetensors"))
+        File(reader, "vae.safetensors/inside").apply { parentFile!!.mkdirs() }.writeText("x")
+        swap.done()
+        CustomModels.scan(ctx)
+        assertTrue("the old one is still there", swap.aside!!.isDirectory)
+        assertEquals("off was carried over", null, spec(name).ownLora)
+        CustomModels.setMossSpeed(dir, true)
+        repeat(2) { CustomModels.scan(ctx) }
+        assertTrue("and still there", swap.aside!!.isDirectory)
+        assertEquals("on stays on", ModelCatalog.MOSS_LORA, spec(name).ownLora)
+    }
+
     private fun names(s: ModelSpec, cfg: Double, vararg picked: Pair<String, Double>, folded: Boolean = false) =
         MossSpeed.sent(s, s.dir(ctx), cfg, picked.toList(), folded).map { File(it.first).name }
 

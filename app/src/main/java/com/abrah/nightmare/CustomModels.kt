@@ -884,9 +884,13 @@ object CustomModels {
         if (runCatching { SharedFiles.handOver(root, aside) }.isSuccess) aside.deleteRecursively()
     }
 
-    /** ⭐ GitHub #239: a MOSS import made again under its name keeps its Speed-up switched off. The new folder had no mark, so it was on again, unsaid. */
+    /**
+     * ⭐ GitHub #239: a MOSS import made again under its name keeps its Speed-up switched off. The new folder had no mark, so it was on again, unsaid.
+     * ⚠ Once: an old folder that cannot be dropped ([dropAside]) is asked at every scan, and its mark undid a later switch to on.
+     */
     private fun keepMossSpeed(old: File, new: File) {
-        if (File(old, MOSS_NO_SPEED_MARK).isFile && File(new, MOSS_MARK).isFile) runCatching { setMossSpeed(new, false) }
+        val mark = File(old, MOSS_NO_SPEED_MARK)
+        if (mark.isFile && File(new, MOSS_MARK).isFile) runCatching { setMossSpeed(new, false); mark.delete() }
     }
 
     /** ⚠ Rounded UP to a tenth: a number a person frees and still falls short of is worse than none. */
