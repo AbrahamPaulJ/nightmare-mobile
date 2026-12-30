@@ -3,7 +3,6 @@ package com.abrah.nightmare.ui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
@@ -276,14 +275,12 @@ val SwapIcon: ImageVector by lazy {
     glyph("Swap", "M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z")
 }
 
-/** ⭐ The view button's arrows, thin and nearly three times as wide as high: they stand under the view's name ([SwapIcon] is square). */
-val FlatSwapIcon: ImageVector by lazy {
-    ImageVector.Builder("FlatSwap", defaultWidth = 28.dp, defaultHeight = 10.dp, viewportWidth = 28f, viewportHeight = 10f).run {
+/** ⭐ ☰ of the main page, wider and stronger than Material's (the user, 2026-12-30: "the sidebar 3 lines can be bigger"): the build stands under it. */
+val MenuIcon: ImageVector by lazy {
+    ImageVector.Builder("MenuLines", defaultWidth = 24.dp, defaultHeight = 16.dp, viewportWidth = 24f, viewportHeight = 16f).run {
         addPath(
-            pathData = PathParser().parsePathString(
-                "M7.8 2.6H26.8M24.6 0.8L26.8 2.6L24.6 4.4M20.2 7.4H1.2M3.4 5.6L1.2 7.4L3.4 9.2"
-            ).toNodes(),
-            stroke = SolidColor(Color.White), strokeLineWidth = 1.25f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+            pathData = PathParser().parsePathString("M1.3 1.6H22.7M1.3 8H22.7M1.3 14.4H22.7").toNodes(),
+            stroke = SolidColor(Color.White), strokeLineWidth = 2.5f, strokeLineCap = StrokeCap.Round,
         )
         build()
     }

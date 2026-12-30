@@ -109,7 +109,7 @@ class NarrowPhoneTest {
     /** ⭐ The first word as large as it can be, the rest under it; then broken anywhere, in one size; always an answer. */
     @Test
     fun theNamesLettersShrinkUntilItFits() {
-        assertEquals(NameFit(13f, 11.5f), fitName(alone = false) { true })
+        assertEquals(NameFit(14f, 12f), fitName(alone = false) { true })
         assertEquals("the rest gives way before the first word", NameFit(11f, 7f), fitName(alone = false) { !it.broken && it.first <= 11f && it.rest <= 7f })
         assertEquals("never as large as the first word", NameFit(10f, 9f), fitName(alone = false) { it.first <= 10f })
         assertEquals(NameFit(9f, 0f), fitName(alone = true) { it.first <= 9f })
@@ -168,18 +168,23 @@ class NarrowPhoneTest {
                 }
                 val sizes = with(bar.layoutInfo.density) { drawn.map { it.layoutInput.style.fontSize.toDp().value } }
                 println("TOPBAR ${(bar.size.width / bar.layoutInfo.density.density).toInt()}dp $sizes $name")
-                val room = with(bar.layoutInfo.density) { 44.dp.roundToPx() }
+                val room = with(bar.layoutInfo.density) { 38.dp.roundToPx() }
                 // ⚠ The width of each line, not where it starts nor [TextLayoutResult.hasVisualOverflow]: a centred text is asked in a box a little wider than its own.
-                val inner = bar.size.width - with(bar.layoutInfo.density) { 20.dp.toPx() }
+                // The logo's cell and the name's own sides, as narrow as they get.
+                val inner = bar.size.width - with(bar.layoutInfo.density) { 33.dp.toPx() }
                 for (d in drawn) for (l in 0 until d.lineCount) assertTrue("$name is cut: line $l of ${d.size} in $inner", d.getLineRight(l) - d.getLineLeft(l) <= inner + 1f)
                 assertTrue("$name is ${drawn.map { it.size }}, higher than $room", drawn.sumOf { it.size.height } <= room)
                 // At 320dp in Russian "AbsoluteReality" was broken in the middle: only a file's name may be.
                 if (name.length < 60) assertTrue("$name is broken inside a word", drawn.all { d -> (0 until d.lineCount - 1).all { l -> d.layoutInput.text.text[d.getLineEnd(l) - 1] in " -" } })
                 assertEquals("$name loses letters", name.filter { it != ' ' }, drawn.joinToString("") { it.layoutInput.text.text }.filter { it != ' ' })
-                if (name.length >= 60 && bar.size.width / bar.layoutInfo.density.density > 90) assertTrue("$name ends in a stray letter: ${drawn.map { it.layoutInput.text.text }}", drawn.last().layoutInput.text.text.length > 2)
+                if (name.length >= 60 && bar.size.width / bar.layoutInfo.density.density > 123) assertTrue("$name ends in a stray letter: ${drawn.map { it.layoutInput.text.text }}", drawn.last().layoutInput.text.text.length > 2)
                 assertTrue("$name ends in …", drawn.none { d -> (0 until d.lineCount).any { d.isLineEllipsized(it) } })
-                val free = bar.children.minOf { minOf(it.positionInRoot.x - bar.positionInRoot.x, bar.positionInRoot.x + bar.size.width - it.positionInRoot.x - it.size.width) } / bar.layoutInfo.density.density
-                assertTrue("$name stands $free dp from its neighbour", free >= 9.5f)
+                val px = bar.layoutInfo.density.density
+                val left = bar.children.minOf { it.positionInRoot.x - bar.positionInRoot.x } / px
+                val right = bar.children.minOf { bar.positionInRoot.x + bar.size.width - it.positionInRoot.x - it.size.width } / px
+                assertTrue("$name stands $left dp from the edge and $right from the logo's end", left >= 3.5f && right >= 28.5f)
+                // ⭐ (the user, 2026-12-30: "stretch and center its text") The same room on both sides of it, up to the logo.
+                assertEquals("$name is not in the middle", 0f, right - left - 24.5f, 2.5f)
                 if (drawn.size == 2 && name.length < 60) assertEquals("$name: its first word on two lines", 1, drawn[0].lineCount)
             }
         }
@@ -204,30 +209,35 @@ class NarrowPhoneTest {
     @Test @Config(qualifiers = "ru-w420dp-h900dp-xxhdpi")
     fun theModelsNameIsWholeInRussian() = wholeAt(2f)
 
-    /** ⭐ The two targets share the whole row, 28 and 20dp: a tap just above the button is the name's, one just below it the arrows', which never open the list. */
+    /** ⭐ Side by side and as high as the row: a tap just above or below the button counts, the arrows never open the list, and the model's one button takes a tap on its logo. */
     @Test @Config(qualifiers = "w384dp-h832dp-xxhdpi")
     fun theViewButtonsTwoTargets() {
         val picked = mutableListOf<com.abrah.nightmare.MainView>()
+        var models = 0
         rule.setContent {
             NightmareTheme(darkTheme = true) {
-                TopBar(onMenu = {}, onSave = {}, onResults = {}, modelLabel = names[0], mainView = com.abrah.nightmare.MainView.NODES, onView = { picked += it }, build = build)
+                TopBar(onMenu = {}, onSave = {}, onResults = {}, modelLabel = names[0], mainView = com.abrah.nightmare.MainView.NODES, onView = { picked += it }, onModels = { models++ }, build = build)
             }
         }
         val arrows = rule.onNodeWithContentDescription("Next view").getBoundsInRoot()
-        assertEquals(20f, (arrows.bottom - arrows.top).value, 0.5f)
-        val x = (arrows.left + arrows.right) / 2
-        fun tap(y: androidx.compose.ui.unit.Dp) {
+        assertEquals(52f, (arrows.bottom - arrows.top).value, 0.5f)
+        assertEquals(32f, (arrows.right - arrows.left).value, 0.5f)
+        fun tap(x: androidx.compose.ui.unit.Dp, y: androidx.compose.ui.unit.Dp) {
             rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(x.toPx(), y.toPx())) }
             rule.waitForIdle()
         }
-        tap(arrows.bottom - 1.dp)
+        val x = (arrows.left + arrows.right) / 2
+        tap(x, arrows.bottom - 1.dp)
         assertEquals(listOf(com.abrah.nightmare.MainView.GRAPH), picked)
         // The button says Advanced now, and no list with the other names is open.
         rule.onAllNodesWithText("Default").assertCountEquals(0)
-        tap(arrows.top + 2.dp)
+        tap(arrows.left + 2.dp, arrows.top + 2.dp)
         assertEquals(2, picked.size)
         rule.onAllNodesWithText("Default").assertCountEquals(0)
-        tap(arrows.top - 27.dp)
+        // Its right end, where the logo and the arrows stand: no Zoom here, so Save, 34dp wide, comes next.
+        tap(384.dp - 5.dp - 34.dp * 2 - 4.dp - 12.dp, arrows.top + 30.dp)
+        assertEquals(1, models)
+        tap(arrows.left - 4.dp, arrows.top + 1.dp)
         assertEquals(2, picked.size)
         rule.onAllNodesWithText("Default").assertCountEquals(1)
     }

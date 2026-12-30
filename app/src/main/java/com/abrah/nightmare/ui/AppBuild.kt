@@ -1,10 +1,9 @@
 package com.abrah.nightmare.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -43,14 +42,14 @@ data class AppBuild(val version: String, val chip: String) {
 internal fun buildColour(muted: Color, ground: Color): Color = lerp(muted, ground, 0.1f)
 
 /**
- * ⭐ ☰ and, right under it, the build in letters 5.5dp high: read without a mistake off a picture of the screen, and in nobody's way. ⚠ dp, so a large font does
+ * ⭐ ☰ and, right under it, the build in letters 6.5dp high: read without a mistake off a picture of the screen, and in nobody's way. ⚠ dp, so a large font does
  * not widen the row. ⚠ The ONE drawing of it: a sheet draws ☰ again over the dimmed bar ([ShellAnchors]), and two that differ would show double.
  */
 @Composable
 internal fun MenuGlyph(build: AppBuild?) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    Icon(Icons.Filled.Menu, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
-    if (build != null) Column(Modifier.clearAndSetSemantics { contentDescription = build.spoken }, horizontalAlignment = Alignment.CenterHorizontally) {
-        val style = with(LocalDensity.current) { TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 5.5.dp.toSp(), lineHeight = 6.5.dp.toSp()) }
+    Icon(MenuIcon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp, 16.dp))
+    if (build != null) Column(Modifier.padding(top = 2.dp).clearAndSetSemantics { contentDescription = build.spoken }, horizontalAlignment = Alignment.CenterHorizontally) {
+        val style = with(LocalDensity.current) { TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 6.5.dp.toSp(), lineHeight = 7.5.dp.toSp()) }
             .copy(color = buildColour(MaterialTheme.colorScheme.onSurfaceVariant, CanvasColors.background))
         for (line in build.lines) BasicText(line, style = style, maxLines = 1, softWrap = false)
     }

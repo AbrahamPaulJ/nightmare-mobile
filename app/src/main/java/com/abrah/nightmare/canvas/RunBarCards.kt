@@ -70,7 +70,7 @@ internal fun RunBarCards(cards: RunCards, text: String = runCardWords(cards).fir
     )
 }
 
-/** ⭐ What the card says, and its short form for where the seed needs the room ([SeedChipRow]); a model with one way to run has only the first. */
+/** ⭐ What the card says, and its short form for where the seed needs the room ([RunBar]); a model with one way to run has only the first. */
 @Composable
 internal fun runCardWords(cards: RunCards): Pair<String, String> =
     cards.modes.firstOrNull { it.id == cards.spec?.id }?.let { modeLabel(it.bar, cards.route) to it.short } ?: (cards.route to cards.route)

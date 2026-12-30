@@ -1,5 +1,6 @@
 package com.abrah.nightmare
 
+import com.abrah.nightmare.canvas.isOver
 import com.abrah.nightmare.canvas.asCtlParams
 import com.abrah.nightmare.canvas.asRefParams
 import com.abrah.nightmare.canvas.ctlCropRectOf
@@ -1013,9 +1014,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ [write] is not the person's edit. ⚠ A flow they had changed before it stays changed. */
     internal fun notByHand(write: () -> Unit) {
         val same = untouched == canvas.workflow.graph
-        write()
+        appWrites++
+        try { write() } finally { appWrites-- }
         if (same) untouched = canvas.workflow.graph
     }
+
+    /** Above 0 while the app itself writes the flow ([notByHand]). */
+    private var appWrites = 0
 
     val activeFlow: ActiveFlow
         get() = ActiveFlow(
@@ -2619,7 +2624,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     if (missing.isEmpty()) {
                         // ⚠⚠ The shade, not just the screen — see [DownloadNotice.live].
                         downloadSucceeded(spec.label)
-                        selectModel(spec)
+                        selectModel(spec, afterRun = true)
                     } else {
                         modelError = text(R.string.models_import_incomplete, spec.label, missing.joinToString())
                         downloadFailed(spec.label, modelError!!)
@@ -2746,7 +2751,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     if (missing.isEmpty()) {
                         // ⚠⚠ The shade, not just the screen — see [DownloadNotice.live].
                         downloadSucceeded(spec.label)
-                        selectModel(spec)
+                        selectModel(spec, afterRun = true)
                     } else {
                         modelError = text(R.string.models_import_incomplete, spec.label, missing.joinToString())
                         downloadFailed(spec.label, modelError!!)
@@ -2923,7 +2928,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val named = runCatching { contextKeyModels(graph, typesFor(graph)) }.getOrDefault(emptyList()).distinct()
         val along = first && old != spec.id && named.singleOrNull() == old && old !in downloadQueue && installing != old &&
             !spec.matte && !spec.fill && keepsWires(graph, spec)
-        if (along) selectModel(spec) else SelectedModel.set(ctx, spec.id)
+        if (along) selectModel(spec, afterRun = true) else SelectedModel.set(ctx, spec.id)
     }
 
     /** ⚠ Reads the disk for every model. */
@@ -7400,7 +7405,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     say("downloaded and imported ${spec.label} from CivitAI")
                     if (missing.isEmpty()) {
                         downloadSucceeded(spec.label)
-                        selectModel(spec)
+                        selectModel(spec, afterRun = true)
                     } else {
                         modelError = text(R.string.models_import_incomplete, spec.label, missing.joinToString())
                         downloadFailed(spec.label, modelError!!)
@@ -9886,6 +9891,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // still clears it.
             cropRequest = if (next.editing == null) null else prev.cropRequest ?: next.cropRequest,
         )
+        // ⭐ The person changes the flow: "Done in 26.5 s" makes room for the seed again. ⚠ Never for the app's own writes, nor for a node only moved.
+        if (changed && appWrites == 0 && !busy && runStatus?.isOver == true && prev.workflow.graph != canvas.workflow.graph) closeRunStatus()
         // ⚠⚠ …or when only the VIEW moved, or a gesture ENDED. A node drag's release
         // hands back the same workflow object and a pan changes no node, so neither
         // `changed` nor a viewport compare against [next] itself (the old code) ever
@@ -13594,6 +13601,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             lines = runLog.lines + com.abrah.nightmare.canvas.RunLine(logName(id), text.trim()),
             now = logName(id),
         )
+    }
+
+    /** ⭐ The end of the last run leaves the bar: a tap on "Done", or the flow changed by hand. ⚠ Its log stays, for the share of an error still shown. */
+    fun closeRunStatus() {
+        runLog = runLog.copy(keptCount = 0)
+        statusLine.closed()
     }
 
     fun clearRunLog() { runLog = com.abrah.nightmare.canvas.RunLogState(); history.forget(); statusLine.closed() }

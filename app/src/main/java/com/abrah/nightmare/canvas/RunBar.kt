@@ -2,6 +2,7 @@ package com.abrah.nightmare.canvas
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -38,6 +44,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,8 +67,11 @@ private val BAR_AIR_SIDEWAYS = 4.dp
 /** Run's own height ([com.abrah.nightmare.ui.StudioButton], `main`). */
 private val RUN_HEIGHT = 40.dp
 
-/** ⚠ What the seed leaves Run upright, at the least: Run takes all the seed and the mode do not need (the user, 2026-12-19: a wide Run). */
+/** Run upright, beside what a run says of itself. */
 private val RUN_WIDTH = 104.dp
+
+/** ⚠ …and beside the seed, where it takes all that is left (the user, 2026-12-19: a wide Run): with less than this, the mode's card goes to a line above. */
+private val RUN_LEAST = 88.dp
 
 /** ⭐ …and sideways, where the whole rest of the row would be a button as long as the phone. */
 private val RUN_WIDTH_SIDEWAYS = 180.dp
@@ -71,8 +82,10 @@ private const val WIDE_ROW_DP = 700
 /**
  * ⭐⭐⭐ **The flat bar at the screen's bottom edge, in all three views, upright and sideways** (the user, 2026-12-30: "rework the style
  * and the info displayed so we can make bottom bar shorter"): the seed with its lock, where the model runs, Run. Its colour runs on
- * under the navigation bar. ⚠ RAM is in the sidebar and the phone's NPU on the Device page; it replaced a floating card of 144dp
- * with a fold strip (`docs/LEGACY.md` §9).
+ * under the navigation bar. ⚠ The phone's NPU is on the Device page; it replaced a floating card of 144dp with a fold strip
+ * (`docs/LEGACY.md` §9). ⭐ Its first button chooses what more it shows ([BarShows]).
+ *
+ * ⚠ Nothing in the row is cut: what does not fit beside Run stands on a line above it, whole ([movedUp]).
  *
  * ⭐ In the Advanced view + Node, the zoom and the two locks stand on the canvas just above it: at 384dp they do not fit the row.
  */
@@ -123,6 +136,8 @@ internal fun RunBar(
     graphControls: Boolean = true,
     /** ⭐ Where the model runs, right of the seed ([RunBarCards]). */
     cards: RunCards? = null,
+    /** ⭐ RAM and temperatures, and the button that chooses them ([BarShows]). Null (a test's bar) draws neither. */
+    shows: BarShows? = null,
     modifier: Modifier = Modifier,
 ) {
     val sideways = com.abrah.nightmare.ui.shortWindow()
@@ -186,12 +201,9 @@ internal fun RunBar(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.gapAbove(),
                 )
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = RUN_HEIGHT + air * 2),
-                    horizontalArrangement = Arrangement.spacedBy(Space.s),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (state.multiSelect) {
+                val rowHigh = RUN_HEIGHT + air * 2
+                if (state.multiSelect) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = rowHigh), verticalAlignment = Alignment.CenterVertically) {
                         SelectionBar(
                             count = state.selection.size,
                             total = state.workflow.graph.nodes.size,
@@ -200,78 +212,265 @@ internal fun RunBar(
                             onDelete = onDeleteSelected,
                             onDone = onClearSelection,
                         )
-                        return@Row
                     }
-                    if (graph && inRow) add()
-                    // ⭐ Run stands at the right, where the thumb is; with nothing beside it (the Chat, a flow with no seed) it takes the row.
-                    val alone = told == null && seeds.isEmpty() && cards?.spec == null && download == null
-                    if (told != null) RunStatusLine(told, runError, failedLog, onCloseStatus, Modifier.weight(1f)) {
-                        if (!busy && seeds.isNotEmpty()) SeedChipRow(seeds, onToggleSeed, seedSweeps = armedSweeps.filter { it.param == "seed" }, onReleaseSeedSweep = onReleaseSweep, bare = true)
+                    return@Column
+                }
+                shows?.let { BarReadout(it) }
+                val seedSweeps = armedSweeps.filter { it.param == "seed" }
+                val door = told?.let { rememberLogDoor(it, runError, failedLog) }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    // ⚠ Kept: a download's share draws the row again at each percent.
+                    val wide: @Composable (String, androidx.compose.ui.text.TextStyle) -> androidx.compose.ui.unit.Dp = { t, style ->
+                        remember(t, style, density) { with(density) { measurer.measure(t, style, maxLines = 1, softWrap = false).size.width.toDp() } + 1.dp }
                     }
-                    else if (!alone) SeedChipRow(
-                        seeds, onToggleSeed,
-                        seedSweeps = armedSweeps.filter { it.param == "seed" },
-                        onReleaseSeedSweep = onReleaseSweep,
-                        // ⚠ Not while it works: it cannot be changed then, and Cancel may have Finish now beside it.
-                        cards = cards.takeIf { !busy },
-                        download = download,
-                        modifier = if (sideways) Modifier.weight(1f) else Modifier.leaving(RUN_WIDTH + Space.s),
+                    val small: @Composable (String) -> androidx.compose.ui.unit.Dp = { wide(it, MeasureTextStyle) }
+                    val label = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                    val finishing = busy && onCancelRun != null && com.abrah.nightmare.FinishNow.shown
+                    val runWide = maxOf(
+                        if (sideways) RUN_WIDTH_SIDEWAYS else if (told != null) RUN_WIDTH else RUN_LEAST,
+                        wide(stringResource(if (!busy) R.string.run else if (onCancelRun != null) R.string.cancel_run else R.string.running), label) + RUN_AROUND +
+                            if (finishing) wide(stringResource(R.string.finish_now), label) + RUN_AROUND + Space.s else 0.dp,
                     )
-                    if (graph && inRow) zoom()
-                    // ⭐⭐ Run BECOMES Cancel while a render is in flight. ⚠⚠ Completed nodes keep their outputs, so Cancel is cheap to press:
-                    // Run again resumes from the cache.
-                    RunButton(
-                        busy = busy, onRun = onRun, onCancelRun = onCancelRun,
-                        modifier = when {
-                            alone || told == null && !sideways -> Modifier.weight(1f)
-                            sideways -> Modifier.widthIn(min = RUN_WIDTH_SIDEWAYS)
-                            else -> Modifier.widthIn(min = RUN_WIDTH)
-                        },
-                        wraps = !alone && (sideways || told != null),
-                    )
+                    // Sideways the graph's own buttons stand in the row too.
+                    val graphWide = if (graph && inRow) wide(stringResource(R.string.add_node), label) + 30.dp + small(zoomLabel(state.viewport.scale)) + 96.dp + Space.s * 2 else 0.dp
+                    // ⚠ The mode not while it works: it cannot be changed then, and Cancel may have Finish now beside it.
+                    val card = cards?.takeIf { told == null && !busy && it.spec != null }
+                    val words = card?.let { runCardWords(it) }
+                    val downloading = if (told != null) told.beside else download
+                    val lockOnly = told != null && !busy && seeds.isNotEmpty()
+                    val seedWide = when {
+                        told == null -> seedRoom(seeds, seedSweeps, bare = false, small)
+                        lockOnly -> seedRoom(seeds, seedSweeps, bare = true, small)
+                        else -> 0.dp
+                    }
+                    val widths = buildMap {
+                        downloading?.let { put(BarPart.DOWNLOAD, small(it)) }
+                        words?.let { put(BarPart.CARD, small(it.second) + RUN_CARD_AROUND) }
+                        if (told?.isOver == true && door != null) put(BarPart.LOG, wide(stringResource(R.string.run_bar_log), LogLetters) + LOG_AROUND)
+                        if (shows != null) put(BarPart.CHOOSE, CHOOSE_WIDTH)
+                    }
+                    /** What the parts [here], the seed or its lock, and Run leave of the row. */
+                    fun left(here: Collection<BarPart>, seed: androidx.compose.ui.unit.Dp = seedWide): androidx.compose.ui.unit.Dp {
+                        var used = runWide + graphWide
+                        for (p in here) used += widths.getValue(p) + Space.s
+                        if (seed > 0.dp) used += seed + Space.s
+                        return maxWidth - used
+                    }
+                    val line = told?.let { statusStyle(it) }
+                    fun saidIn(room: androidx.compose.ui.unit.Dp) = told != null && with(density) { room.roundToPx() }.let { px ->
+                        px > 0 && listOf(told.text, told.short).any { statusFits(measurer, it, line!!, px) }
+                    }
+                    val up = movedUp(BarPart.entries.filter { it in widths }) { here -> if (told != null) saidIn(left(here) - Space.s) else left(here) >= 0.dp }
+                    val here = widths.keys - up
+                    // ⚠ The last way out: large letters and two buttons beside them.
+                    val saidAbove = told != null && !saidIn(left(here) - Space.s)
+                    val cardSaid = words?.let { (long, short) -> if (BarPart.CARD in up || left(here) + widths.getValue(BarPart.CARD) >= small(long) + RUN_CARD_AROUND) long else short }
+                    val part: @Composable (BarPart) -> Unit = { p ->
+                        when (p) {
+                            BarPart.DOWNLOAD -> downloading?.let { DownloadShare(it) }
+                            BarPart.CARD -> card?.let { RunBarCards(it, cardSaid.orEmpty()) }
+                            BarPart.LOG -> door?.let { LogAndShare(it) }
+                            BarPart.CHOOSE -> shows?.let { ChooseButton(it) }
+                        }
+                    }
+                    Column {
+                        if (saidAbove) RunStatusLine(told!!, line!!, door, onCloseStatus, Modifier.gapAbove().fillMaxWidth())
+                        if (up.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(
+                            Modifier.gapAbove().fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) { for (p in BarPart.entries.reversed()) if (p in up) part(p) }
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = rowHigh),
+                            horizontalArrangement = Arrangement.spacedBy(Space.s),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (BarPart.CHOOSE in here) part(BarPart.CHOOSE)
+                            if (graph && inRow) add()
+                            if (told != null) {
+                                if (saidAbove) Spacer(Modifier.weight(1f)) else RunStatusLine(told, line!!, door, onCloseStatus, Modifier.weight(1f))
+                                if (BarPart.DOWNLOAD in here) part(BarPart.DOWNLOAD)
+                                if (lockOnly) SeedChipRow(seeds, onToggleSeed, seedSweeps, onReleaseSweep, bare = true)
+                                if (BarPart.LOG in here) part(BarPart.LOG)
+                            } else {
+                                // ⚠ Never wider than what the others leave: Run is measured last.
+                                if (seeds.isNotEmpty()) SeedChipRow(seeds, onToggleSeed, seedSweeps, onReleaseSweep, modifier = Modifier.widthIn(max = left(here, 0.dp).coerceAtLeast(48.dp) - Space.s))
+                                if (BarPart.CARD in here) part(BarPart.CARD)
+                                if (BarPart.DOWNLOAD in here) part(BarPart.DOWNLOAD)
+                                // ⭐ Run stands at the right, where the thumb is; with nothing beside it (the Chat, a flow with no seed) it takes the row.
+                                if (sideways && (seeds.isNotEmpty() || widths.keys.any { it != BarPart.CHOOSE })) Spacer(Modifier.weight(1f))
+                            }
+                            if (graph && inRow) zoom()
+                            // ⭐⭐ Run BECOMES Cancel while a render is in flight. ⚠⚠ Completed nodes keep their outputs, so Cancel is cheap to press:
+                            // Run again resumes from the cache.
+                            val own = told != null || sideways && (seeds.isNotEmpty() || widths.keys.any { it != BarPart.CHOOSE })
+                            RunButton(
+                                busy = busy, onRun = onRun, onCancelRun = onCancelRun,
+                                modifier = if (own) Modifier.widthIn(min = if (sideways) RUN_WIDTH_SIDEWAYS else RUN_WIDTH) else Modifier.weight(1f),
+                                wraps = own,
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+/** ⭐ What stands beside Run, in the order in which it goes to the line above where the row has no room for it; the seed, or what goes on, stays. */
+internal enum class BarPart { DOWNLOAD, CARD, LOG, CHOOSE }
+
+/** ⭐ The fewest of [parts], from the first on, without which the rest fits. All of them where nothing does. */
+internal fun <T> movedUp(parts: List<T>, fits: (List<T>) -> Boolean): Set<T> =
+    parts.take((0..parts.size).firstOrNull { fits(parts.drop(it)) } ?: parts.size).toSet()
+
+/** Run's own sides ([RunButton]). */
+private val RUN_AROUND = 26.dp
+
+/** ⭐ Its run is over: [RunStatus] stays until the person goes on ([com.abrah.nightmare.HarnessViewModel.closeRunStatus]). */
+internal val RunStatus.isOver: Boolean get() = kind == RunStatus.Kind.FAILED || kind == RunStatus.Kind.FINISHED
+
+/** ⭐ The end is said in smaller letters: the log and Run stand beside it. */
+@Composable
+private fun statusStyle(status: RunStatus) = MaterialTheme.typography.labelLarge.let { if (status.isOver) it.copy(fontSize = 13.sp, lineHeight = 16.sp) else it }
+
+/** A number and its unit stay on one line. */
+private fun unitsKept(text: String) = text.replace(Regex("(?<=\\d) (?=\\p{L}{1,3}\\b)"), "\u00A0")
+
+/** [text] stands on two lines of [width] pixels, no word of it broken. */
+private fun statusFits(measurer: androidx.compose.ui.text.TextMeasurer, text: String, style: androidx.compose.ui.text.TextStyle, width: Int): Boolean {
+    val said = unitsKept(text)
+    val drawn = measurer.measure(said, style, maxLines = 2, constraints = androidx.compose.ui.unit.Constraints(maxWidth = width))
+    return !drawn.hasVisualOverflow && measurer.measure(said.split(' ').maxBy { it.length }, style, maxLines = 1, softWrap = false).size.width <= width
+}
+
 /**
  * ⭐⭐⭐ **What goes on, in the seed's place** (the user, 2026-12-30: "rework" the moving line): [RunStatus]' one sentence, on up to two lines, its
- * short form where that does not fit; a tap opens the full log, a failed run's own. Once nothing goes on, ✕ brings the seed back.
+ * short form where that does not fit. A tap opens the full log; on "Done", where [LogAndShare] does that, it brings the seed back.
  */
 @Composable
-private fun RunStatusLine(status: RunStatus, error: String?, failedLog: suspend () -> String?, onClose: () -> Unit, modifier: Modifier, /** The seed's lock, once the run is over. */ lock: @Composable () -> Unit) {
+private fun RunStatusLine(status: RunStatus, style: androidx.compose.ui.text.TextStyle, door: LogDoor?, onClose: () -> Unit, modifier: Modifier) {
+    val failed = status.kind == RunStatus.Kind.FAILED
+    val done = status.kind == RunStatus.Kind.FINISHED
+    BoxWithConstraints(
+        modifier.heightIn(min = 40.dp).clickable(
+            enabled = done || door != null, onClickLabel = stringResource(if (done) R.string.cd_close else R.string.full_log), role = androidx.compose.ui.semantics.Role.Button,
+        ) { if (done) onClose() else door?.open?.invoke() },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val said = if (statusFits(androidx.compose.ui.text.rememberTextMeasurer(), status.text, style, constraints.maxWidth)) status.text else status.short
+        Text(
+            unitsKept(said), style = style, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(said) },
+        )
+    }
+}
+
+/** ⭐ The last run's log: [open] shows it, [share] hands it on at once. */
+private class LogDoor(val open: () -> Unit, val share: () -> Unit)
+
+/** Null where nothing can write a report (a test's bar). ⚠ After a failure it is that run's own log, not the app's as it is now. */
+@Composable
+private fun rememberLogDoor(status: RunStatus, error: String?, failedLog: suspend () -> String?): LogDoor? {
     val report = com.abrah.nightmare.ui.LocalErrorReport.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val failed = status.kind == RunStatus.Kind.FAILED
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var shown by remember { mutableStateOf<Pair<String, com.abrah.nightmare.ErrorReport.Kind>?>(null) }
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        BoxWithConstraints(
-            Modifier.weight(1f).heightIn(min = 40.dp).clickable(
-                enabled = report != null, onClickLabel = stringResource(R.string.full_log), role = androidx.compose.ui.semantics.Role.Button,
-            ) {
-                scope.launch {
-                    shown = if (failed) (failedLog() ?: report!!(error)) to com.abrah.nightmare.ErrorReport.Kind.ERROR
-                    else report!!(null) to com.abrah.nightmare.ErrorReport.Kind.LOG
-                }
-            },
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            val style = MaterialTheme.typography.labelLarge
-            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-            val fits = !measurer.measure(status.text, style, maxLines = 2, constraints = androidx.compose.ui.unit.Constraints(maxWidth = constraints.maxWidth)).hasVisualOverflow
-            Text(
-                if (fits) status.text else status.short, style = style, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        status.beside?.let { DownloadShare(it, Modifier.padding(end = Space.s)) }
-        lock()
-        if (failed || status.kind == RunStatus.Kind.FINISHED) HintIconButton(onClick = onClose, hint = stringResource(R.string.cd_close), modifier = Modifier.size(36.dp, 40.dp)) {
-            Icon(Icons.Filled.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-        }
-    }
     shown?.let { (text, kind) -> com.abrah.nightmare.ui.ErrorDetails(text, kind, onDismiss = { shown = null }) }
+    if (report == null) return null
+    suspend fun log() = if (status.kind == RunStatus.Kind.FAILED) (failedLog() ?: report(error)) to com.abrah.nightmare.ErrorReport.Kind.ERROR
+    else report(null) to com.abrah.nightmare.ErrorReport.Kind.LOG
+    return LogDoor(
+        open = { scope.launch { shown = log() } },
+        share = { scope.launch { log().let { (text, kind) -> com.abrah.nightmare.ui.shareReport(ctx, text, kind) } } },
+    )
+}
+
+private val LogLetters = androidx.compose.ui.text.TextStyle(fontFamily = com.abrah.nightmare.ui.Inter, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+private val LOG_SHARE = 32.dp
+
+/** Beside the word "Log": its sides and the share. */
+private val LOG_AROUND = 20.dp + LOG_SHARE
+
+/** ⭐ (the user, 2026-12-30: "a small container that says log and the share icon next to it … so its clear") Two targets: the word opens the log, the icon shares it. */
+@Composable
+private fun LogAndShare(door: LogDoor) = Row(
+    // ⚠ Its height from the letters, not measured: the share's 48dp target would make the box as high.
+    Modifier.height(maxOf(30.dp, with(androidx.compose.ui.platform.LocalDensity.current) { 18.sp.toDp() })).clip(RoundedCornerShape(Radius.badge)).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Box(
+        Modifier.fillMaxHeight().clickable(onClickLabel = stringResource(R.string.full_log), role = androidx.compose.ui.semantics.Role.Button, onClick = door.open).padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(stringResource(R.string.run_bar_log), style = LogLetters, maxLines = 1, softWrap = false, color = MaterialTheme.colorScheme.onSurface) }
+    HintIconButton(
+        onClick = door.share, hint = stringResource(R.string.share_log),
+        modifier = Modifier.width(LOG_SHARE).fillMaxHeight().background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+    ) { Icon(com.abrah.nightmare.ui.ShareIcon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(17.dp)) }
+}
+
+/**
+ * ⭐⭐ What the bar shows beside the run (the user, 2026-12-30: "an icon to open a popup to configure the bottom (Run) bar"; "Default bottom bar to
+ * everything off"). [chips] is Settings' own switch, "Show the chip's temperatures", and is not offered where the phone does not tell them.
+ */
+class BarShows(
+    val ram: Boolean = false,
+    val battery: Boolean = false,
+    val chips: Boolean = false,
+    val chipsOffered: Boolean = false,
+    /** One of [com.abrah.nightmare.Prefs]' keys, on or off. */
+    val onSet: (String, Boolean) -> Unit = { _, _ -> },
+    /** ⚠ The sidebar's own reading ([com.abrah.nightmare.HarnessViewModel.load]), asked for only while something is shown. */
+    val load: () -> com.abrah.nightmare.ui.ShellLoad? = { null },
+)
+
+/** ⭐ RAM and temperatures on a line of their own, over the row. */
+@Composable
+private fun BarReadout(shows: BarShows) {
+    if (!shows.ram && !shows.battery && !(shows.chips && shows.chipsOffered)) return
+    val now = shows.load() ?: return
+    val parts = listOfNotNull(
+        if (shows.ram) stringResource(R.string.shell_ram, now.ramFree, now.ramTotal) else null,
+        if (shows.battery) now.tempC?.let { stringResource(R.string.run_bar_battery_now, it) } else null,
+        if (shows.chips) now.chip?.let { (c, g, n) -> "CPU $c° GPU $g° NPU $n°" } else null,
+    )
+    if (parts.isEmpty()) return
+    // ⚠ It breaks between two of them, never inside one.
+    Text(
+        parts.joinToString(" · ") { it.replace(' ', '\u00A0') }, style = MeasureTextStyle.copy(fontSize = 11.sp, lineHeight = 14.sp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.gapAbove(),
+    )
+}
+
+/** What [ChooseButton] takes of the row: its own sides reach into the bar's edge and the gap. */
+private val CHOOSE_WIDTH = 22.dp
+
+@Composable
+private fun ChooseButton(shows: BarShows) {
+    var open by remember { mutableStateOf(false) }
+    HintIconButton(
+        onClick = { open = true }, hint = stringResource(R.string.run_bar_choose),
+        modifier = Modifier.layout { m, c ->
+            val p = m.measure(c.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity))
+            layout(CHOOSE_WIDTH.roundToPx(), p.height) { p.placeRelative(-8.dp.roundToPx(), 0) }
+        }.size(34.dp, 36.dp),
+    ) { Icon(com.abrah.nightmare.ui.TuneIcon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) }
+    if (open) com.abrah.nightmare.ui.StudioDialog(
+        onDismissRequest = { open = false },
+        confirmButton = { StudioButton(onClick = { open = false }) { Text(stringResource(R.string.ok)) } },
+        title = { Text(stringResource(R.string.run_bar_title)) },
+        text = {
+            Column {
+                BoolKnobRow(stringResource(R.string.run_bar_ram), null, shows.ram, { shows.onSet(com.abrah.nightmare.Prefs.KEY_BAR_RAM, it) })
+                BoolKnobRow(stringResource(R.string.run_bar_battery), null, shows.battery, { shows.onSet(com.abrah.nightmare.Prefs.KEY_BAR_BATTERY, it) })
+                if (shows.chipsOffered) BoolKnobRow(
+                    stringResource(R.string.run_bar_chip), null, shows.chips, { shows.onSet(com.abrah.nightmare.Prefs.KEY_CHIP_TEMPS, it) }, note = stringResource(R.string.run_bar_chip_note),
+                )
+            }
+        },
+    )
 }
 
 /** ⚠ The space over a part of the bar that may draw nothing: a plain padding, or an arrangement's spacing, would stay behind when it does. */
@@ -279,12 +478,6 @@ private fun Modifier.gapAbove(): Modifier = layout { m, c ->
     val p = m.measure(c)
     val gap = if (p.height == 0) 0 else Space.s.roundToPx()
     layout(p.width, p.height + gap) { p.placeRelative(0, gap) }
-}
-
-/** ⚠ As wide as it needs and never into the last [room], which is what stands after it. */
-private fun Modifier.leaving(room: androidx.compose.ui.unit.Dp): Modifier = layout { m, c ->
-    val p = m.measure(c.copy(minWidth = 0, maxWidth = (c.maxWidth - room.roundToPx()).coerceAtLeast(0)))
-    layout(p.width, p.height) { p.placeRelative(0, 0) }
 }
 
 /** ⚠ On its own ground: it stands on the canvas, over whatever node or wire is there. */
