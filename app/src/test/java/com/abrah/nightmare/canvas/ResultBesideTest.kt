@@ -121,7 +121,9 @@ class ResultBesideTest {
     private fun text(id: Int) = rule.activity.getString(id)
 
     private fun all(m: SemanticsMatcher) = rule.onAllNodes(m, useUnmergedTree = true).fetchSemanticsNodes().map { Rect(it.positionInRoot, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }
-    private fun empty() = all(hasTestTag("empty-frame")).singleOrNull()
+    /** ⚠ Placed: without room for it the frame is composed but neither measured nor drawn, and the test tree still lists it. */
+    private fun empty() = rule.onAllNodes(hasTestTag("empty-frame"), useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }
+        .map { Rect(it.positionInRoot, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }.singleOrNull()
     private fun running() = all(hasTestTag("run-frame")).single()
     private fun picture() = all(hasContentDescription(text(R.string.inspector_cd_node_image)) and hasClickAction()).single()
     private fun setting() = all(hasText(MediaOutputNode.AUTOSAVE.knobLabel(rule.activity))).last()
