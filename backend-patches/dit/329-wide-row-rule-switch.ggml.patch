@@ -1,5 +1,5 @@
 diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
-index 4f54aed..9a9f5f0 100644
+index 4f54aed..6ec0cf4 100644
 --- a/src/ggml-hexagon/ggml-hexagon.cpp
 +++ b/src/ggml-hexagon/ggml-hexagon.cpp
 @@ -12,6 +12,7 @@
@@ -34,18 +34,20 @@ index 4f54aed..9a9f5f0 100644
          return false;
      }
  
-@@ -5695,6 +5704,27 @@ static bool ggml_hexagon_tensor_is_non_host(const struct ggml_hexagon_session *
+@@ -5695,6 +5704,29 @@ static bool ggml_hexagon_tensor_is_non_host(const struct ggml_hexagon_session *
      GGML_UNUSED(sess);
  }
  
-+// nightmare (dit/329): one line for each shape and place
++// nightmare (dit/329): one line for each shape and place. ⚠ Only plain products: without a LoRA FLUX.2's linear2 is a MUL_MAT_SEGMENTED,
++// which has no line here, so no line does not mean HVX.
 +static void nm_log_wide_row(const struct ggml_hexagon_session * sess, const struct ggml_tensor * src0, const struct ggml_tensor * src1,
 +                            const struct htp_mm_kernel_params & kparams) {
 +    if (!nm_wide_row_rule() || src1->nb[1] <= 65535) {
 +        return;
 +    }
 +    const char * lora  = getenv("GGML_HEXAGON_LORA_ACTIVE");
-+    const bool   fits  = (size_t) kparams.vtcm_size <= sess->vtcm_size;
++    const bool   f8_no = src0->type == GGML_TYPE_F8_E4M3 && (kparams.n_hmx == 0 || (opt_arch < 79 && kparams.kernel_type != HTP_MM_KERNEL_HMX_W8A8_2D));
++    const bool   fits  = (size_t) kparams.vtcm_size <= sess->vtcm_size && !f8_no;
 +    const char * place = !fits ? "refused by the NPU" : kparams.kernel_type == HTP_MM_KERNEL_HMX_W8A8_2D ? "HMX, 8 bit" : kparams.n_hmx ? "HMX, 16 bit" : "HVX";
 +    char line[320];
 +    snprintf(line, sizeof(line), "ggml-hex: wide rows: %s %d x %d, %d rows of %zu bytes, rule %s, LoRA %s: %s (kernel %d, VTCM %d of %zu)\n", ggml_type_name(src0->type),
@@ -62,7 +64,7 @@ index 4f54aed..9a9f5f0 100644
  static bool ggml_hexagon_supported_mul_mat(const struct ggml_hexagon_session * sess, const struct ggml_tensor * dst) {
      const struct ggml_tensor * src0 = dst->src[0];
      const struct ggml_tensor * src1 = dst->src[1];
-@@ -5763,6 +5793,7 @@ static bool ggml_hexagon_supported_mul_mat(const struct ggml_hexagon_session * s
+@@ -5763,6 +5795,7 @@ static bool ggml_hexagon_supported_mul_mat(const struct ggml_hexagon_session * s
  
      struct htp_mm_kernel_params kparams;
      ggml_hexagon_precompute_matmul_params(sess, src0, src1, dst, &kparams);
