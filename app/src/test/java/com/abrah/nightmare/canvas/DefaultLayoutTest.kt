@@ -327,8 +327,10 @@ class DefaultLayoutTest {
                     sizes += Triple(text(id), (top + foot) / 2 / rule.density.density, (foot - top) / at.size.height)
                 }
             }
-            // ⭐ Names beside each other are drawn in one size, and in the full one where the page is not zoomed out.
-            val row = sizes.filter { it.second - sizes[0].second < 40f }
+            // ⭐ The names above the boxes are drawn in one size, and in the full one where the page is not zoomed out. A button's name stands lower.
+            val row = sizes.filter { it.second - sizes[0].second < 6f }
+            // ⭐ Crop is a heading as Steps is: the ControlNet button beside it does not make it small.
+            if (names == photoBoxes && sizes[0].third < 0.99f) broken += "$z: $sizes"
             if (row.maxOf { it.third } - row.minOf { it.third } > 0.01f) broken += "$z sizes: ${row.map { "${it.first} ${it.third}" }}"
             if (z == DefaultZoom.NORMAL && sizes.any { it.third < 0.99f }) broken += "$z smaller than needed: $sizes"
             if (z == DefaultZoom.TWO80 && picture != null) shoot(picture)

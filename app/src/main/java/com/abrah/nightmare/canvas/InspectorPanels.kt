@@ -378,12 +378,11 @@ internal fun InpaintEditors(
     // "dont use up all this height"). Beside pictures the empty ones share one column, so the row grows no taller for them.
     val (empty, filled) = tiles.partition { it.thumb == null && it.empty }
     val openTile: (EditorTile) -> Unit = { tile -> tile.onTap?.invoke() ?: run { open = tabs.indexOf(tile) } }
-    val lineNames = remember(empty.map { it.label }) { NameSizes() }
     val emptyLines: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             empty.chunked(2).forEach { two ->
                 Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    two.forEach { EmptyPictureRow(it.label, Modifier.weight(1f).fillMaxHeight(), it.unavailable != null, names = lineNames) { openTile(it) } }
+                    two.forEach { EmptyPictureRow(it.label, Modifier.weight(1f).fillMaxHeight(), it.unavailable != null) { openTile(it) } }
                 }
             }
         }
@@ -394,8 +393,9 @@ internal fun InpaintEditors(
     // the empty ones take a picture's own share, name above a plus; where even that is too narrow they go below.
     val lines = filled.size <= empty.size || wide >= 80.dp * filled.size + 12.dp * filled.size + 120.dp
     val beside = lines || (wide - 12.dp * filled.size) / (filled.size + 1) >= 78.dp
-    // ⭐ One size for the names beside each other. ⚠ By who stands in the row now: one that left it must not hold the others small.
-    val rowNames = remember(filled.map { it.label }, if (beside) empty.map { it.label } else null) { NameSizes() }
+    // ⭐ One size for the names ABOVE the boxes, headings like Steps and Denoise; the name inside an empty box's button fits itself.
+    // ⚠ By who stands in the row now: one that left it must not hold the others small.
+    val rowNames = remember(filled.map { it.label }, if (beside && !lines) empty.map { it.label } else null) { NameSizes() }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         filled.forEach { tile ->
             Column(
@@ -499,7 +499,7 @@ private fun Modifier.tileShape(row: Float, own: Float?): Modifier =
 /**
  * ⭐ The name of a picture's box on one line: in a box too narrow for it the letters get smaller, never a word in two ("ControlNe / t" in
  * two columns). Several words wrap between them once one line would need letters under [NAME_LEAST]. The line keeps its height, so the
- * pictures of a row stay level. ⭐ Names that stand side by side share a [row]: all of them take the smallest size one of them needs.
+ * pictures of a row stay level. ⭐ Names above boxes side by side share a [row]: all of them take the smallest size one of them needs.
  */
 @Composable
 internal fun TileName(name: String, modifier: Modifier = Modifier, row: NameSizes? = null) {
@@ -539,7 +539,7 @@ internal fun EmptyPictureRow(
     label: String, modifier: Modifier = Modifier, dim: Boolean = false,
     /** ⭐ The name above the plus, as a picture's stands above it: for a place too narrow for both on one line. */
     stacked: Boolean = false,
-    /** The names it stands beside ([TileName]). */
+    /** The names a [stacked] one stands beside ([TileName]). */
     names: NameSizes? = null,
     onClick: () -> Unit,
 ) {
@@ -556,7 +556,7 @@ internal fun EmptyPictureRow(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!stacked) TileName(label, Modifier.weight(1f), names)
+            if (!stacked) TileName(label, Modifier.weight(1f))
             Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
         }
