@@ -16,7 +16,7 @@ internal object NegativePrompt {
      * ([Backend.video]), Neodragon and Music take none, a background remover's instruction is fixed ([ModelSpec.matte]).
      */
     fun neverReads(node: Node): Boolean =
-        node.type in WAN_TYPES || node.type == VideoGate.VIDEO_TYPE || node.type == MusicNode.name ||
+        node.type in WAN_TYPES || node.type == VideoGate.VIDEO_TYPE || node.type == MusicNode.name || node.type == com.abrah.nightmare.three.ObjectNode.name ||
             (node.type in IMAGE_SAMPLER_TYPES && ModelCatalog.byId(node.params["model"].orEmpty())?.matte == true)
 
     /**

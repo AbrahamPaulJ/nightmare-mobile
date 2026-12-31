@@ -2276,4 +2276,22 @@
         <item quantity="one">Stopped after %1$d picture, %2$s of %3$s. It is in Results.</item>
         <item quantity="other">Stopped after %1$d pictures, %2$s of %3$s. They are in Results.</item>
     </plurals>
+    <string name="flow_image_to_3d_name">Image to 3D</string>
+    <string name="flow_image_to_3d_about">A 3D object from one picture, made on the phone by TRELLIS.2 and saved as a GLB file. Best with a single thing; faces of people come out soft.</string>
+    <string name="palette_about_object">a 3D object made from one picture (TRELLIS.2)</string>
+    <string name="picture_cd_keep_object">keep this 3D object in Results</string>
+    <string name="picture_cd_save_object">save this 3D object to Download/Nightmare</string>
+    <string name="picture_cd_share_object">share this 3D object</string>
+    <string name="picture_cd_info_object">what made this 3D object</string>
+    <string name="picture_clear_object_title">Clear this 3D object?</string>
+    <string name="pictures_only_object">This works on pictures, not 3D objects</string>
+    <string name="object_triangles">%1$s triangles</string>
+    <string name="info_triangles">Triangles</string>
+    <string name="cd_object">3D object, open or close full screen</string>
+    <string name="cd_result_back">Previous result</string>
+    <string name="cd_result_forward">Next result</string>
+    <string name="results_cd_tile_object">3D object %1$d of %2$d, %3$s</string>
+    <string name="save_object_downloads">3D object saved to Download/Nightmare</string>
+    <string name="save_objects_downloads">3D objects saved to Download/Nightmare: %1$d</string>
+    <string name="results_save_selected_body_objects">Pictures are written to Pictures/%1$s, clips to Movies/%1$s and 3D objects to Download/%1$s, each as a full-size file. A large selection can take a while and a lot of space.</string>
 </resources>

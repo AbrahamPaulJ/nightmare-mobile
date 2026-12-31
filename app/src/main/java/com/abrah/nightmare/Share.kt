@@ -90,6 +90,14 @@ object Share {
         send(context, uriFor(context, f), "video/mp4", context.getString(R.string.err_share), text)
     }
 
+    /** ⭐ A clip or a 3D object, by its kind: the file itself, for the reason [video] gives. */
+    fun file(context: Context, file: File, name: String, text: String? = null) {
+        if (!com.abrah.nightmare.three.isObjectFile(file.path)) return video(context, file, name, text)
+        val f = File(staging(context), sanitise(name) + ".glb")
+        file.copyTo(f, overwrite = true)
+        send(context, uriFor(context, f), com.abrah.nightmare.three.GLB_MIME, context.getString(R.string.err_share), text)
+    }
+
     /**
      * ⭐ Hand a workflow's JSON to whatever the user picks.
      *

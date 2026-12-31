@@ -947,7 +947,7 @@ fun connectionError(from: PortRef, to: PortRef): String? = when {
  * both without every image node learning what a video is.
  */
 private fun typeFits(from: String, to: String): Boolean =
-    from == to || (to == "MEDIA" && (from == "IMAGE" || from == "VIDEO"))
+    from == to || (to == "MEDIA" && (from == "IMAGE" || from == "VIDEO" || from == "OBJECT"))
 
 /**
  * A failure, short enough to sit on a node.
@@ -1098,10 +1098,11 @@ fun videosAfter(
     videos: Map<String, String>,
     outputs: Map<String, com.abrah.nightmare.Value>,
 ): Map<String, String> {
-    val made = outputs.mapNotNull { (id, v) -> (v as? com.abrah.nightmare.Value.Video)?.let { id to it } }
+    // ⭐ A 3D object's file travels here too ([com.abrah.nightmare.Value.fileBehind]); [isObjectFile] tells the two apart.
+    val made = outputs.filterValues { it is com.abrah.nightmare.Value.Video || it is com.abrah.nightmare.Value.Object }
     if (made.isEmpty()) return videos
-    val (stills, clips) = made.partition { it.second.isStill }
-    return videos - stills.map { it.first }.toSet() + clips.associate { (id, v) -> id to v.path }
+    val files = made.mapNotNull { (id, v) -> v.fileBehind()?.let { id to it } }.toMap()
+    return videos - (made.keys - files.keys) + files
 }
 
 /**
@@ -1154,7 +1155,8 @@ fun samplerFor(graph: com.abrah.nightmare.Graph, nodeId: String, among: Set<Stri
         val id = queue.removeFirst()
         if (!seen.add(id)) continue
         val node = graph.byId[id] ?: continue
-        if (com.abrah.nightmare.isSampler(node.type) && (among == null || node.type in among)) return id
+        // ⭐ Image to 3D has a seed of its own to show and lock. ⚠ Not in [com.abrah.nightmare.isSampler]: it draws no picture.
+        if ((com.abrah.nightmare.isSampler(node.type) || node.type == com.abrah.nightmare.three.ObjectNode.name) && (among == null || node.type in among)) return id
         node.inputs.values.forEach { queue.addLast(it.node) }
     }
     return null
@@ -1395,6 +1397,7 @@ private val TITLE_RESOURCES = listOf(
     "Image edit" to com.abrah.nightmare.R.string.flow_flux_edit_name,
     "Inpaint" to com.abrah.nightmare.R.string.palette_node_inpaint,
     "Music" to com.abrah.nightmare.R.string.flow_music_name,
+    "Image to 3D" to com.abrah.nightmare.R.string.flow_image_to_3d_name,
 )
 
 fun String.localizedTitle(context: android.content.Context): String {

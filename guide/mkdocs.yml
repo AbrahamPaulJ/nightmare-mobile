@@ -88,6 +88,7 @@ nav:
       - Character from one picture: flows/character.md
       - Video: flows/video.md
       - Music: flows/music.md
+      - Image to 3D: flows/image-to-3d.md
       - Batching: flows/batch.md
   - Models:
       - models/index.md

@@ -466,7 +466,7 @@ class NodeCtx(
 
 /** ⭐ A node that never asks the engine for anything. ⚠ An Output that enlarges does. */
 internal fun runsWithoutEngine(n: Node): Boolean = when (n.type) {
-    LoadImageNode.name, PromptNode.name, com.abrah.nightmare.segment.CutoutNode.name -> true
+    LoadImageNode.name, PromptNode.name, com.abrah.nightmare.segment.CutoutNode.name, com.abrah.nightmare.three.ObjectNode.name -> true
     MediaOutputNode.name -> !MediaOutputNode.autoUpscales(n)
     else -> false
 }
@@ -812,6 +812,8 @@ val NODE_TYPES: Map<String, NodeType> = (
         com.abrah.nightmare.music.MusicNode,
         // ⭐ Remove background on BiRefNet, on the CPU.
         com.abrah.nightmare.segment.CutoutNode,
+        // ⭐ Image to 3D (`three.ObjectNode`, TRELLIS.2), a program of its own as Music's.
+        com.abrah.nightmare.three.ObjectNode,
     )).associateBy { it.name }
 
 /**
@@ -1086,6 +1088,7 @@ class Executor(
                 // render as soon as a dozen other nodes had drawn something --
                 // and re-rendering it costs 25 s.
                 is Value.Video -> java.io.File(v.path).isFile
+                is Value.Object -> java.io.File(v.path).isFile
                 // ⚠⚠ A store lookup, not a backend question: these never
                 // leave this process ([Value.Tensors]). ⚠ The store is bounded
                 // at four because a video latent is tens of MB, so an eviction

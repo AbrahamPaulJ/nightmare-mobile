@@ -119,6 +119,11 @@ object SolidEngine {
 
     private const val WORK = "work_"
 
+    /** ⭐ Throws [NeedsDownload] when nothing here can make an object yet. */
+    fun ready(context: Context) { if (standIn(context) == null) engine(context) }
+
+    fun isReady(context: Context): Boolean = runCatching { ready(context) }.isSuccess
+
     private fun engine(context: Context): List<String> {
         val pack = PACK
         if (!Trellis.isInstalled(context) || pack == null || !MusicEngine.isInstalled(context, pack)) {

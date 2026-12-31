@@ -48,6 +48,8 @@ internal fun NodeResultPreview(
     beforeImage: ImageBitmap?,
     clip: List<ImageBitmap>?,
     hasClip: Boolean,
+    /** ⭐ The 3D object this Output shows ([com.abrah.nightmare.three.isObjectFile]); [hasClip] is true with it. */
+    objectFile: String? = null,
     runFrame: RunLogState?,
     runFrameAspect: Float,
     /** ⭐ An Output that shows a picture: its frame keeps the slider's room from the start, or the first look shrank it. */
@@ -92,6 +94,7 @@ internal fun NodeResultPreview(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 deleteTint = MaterialTheme.colorScheme.error,
                 isClip = hasClip,
+                isObject = objectFile != null,
                 // ⭐⭐ With a Received picture above, this drops the
                 // ENLARGEMENT and leaves that one as the node's output.
                 // With no pair, it empties the node as it always did.
@@ -184,7 +187,11 @@ internal fun NodeResultPreview(
         // ⭐ The output with an input picture behind it: before and after on one divider ([ComparePicture]).
         // ⚠ …and any picture output: one with nothing to compare keeps the slider's room, so neither the first look nor a
         // step past the original moves the picture.
-        if (pictureOutput && clip == null) {
+        if (objectFile != null) {
+            com.abrah.nightmare.three.ObjectOnPage(
+                objectFile, still, Modifier.layoutId(PagePart.RESULT).resultCap(place, pictureCap()).resultSides(place, both = false), onViewFullscreen,
+            )
+        } else if (pictureOutput && clip == null) {
             ComparePicture(
                 after = shown,
                 with = compareWith,

@@ -496,7 +496,7 @@ fun NodeInspector(
         // ⭐ An output wired a clip: no auto upscale, and Upscale dimmed with the same words.
         val clipNoUpscale = if (node.type == com.abrah.nightmare.MediaOutputNode.name &&
             com.abrah.nightmare.MediaOutputNode.takesVideo(state.workflow.graph, node, types)
-        ) stringResource(R.string.output_clip_no_upscale) else null
+        ) stringResource(if (com.abrah.nightmare.MediaOutputNode.takesObject(state.workflow.graph, node)) R.string.pictures_only_object else R.string.output_clip_no_upscale) else null
         val controlUri = node.inputs[com.abrah.nightmare.SdSampler.CONTROL]?.node?.let { state.workflow.graph.byId[it] }?.params?.get("uri").orEmpty()
         androidx.compose.runtime.CompositionLocalProvider(
             LocalControlUri provides controlUri,
@@ -695,8 +695,9 @@ fun NodeInspector(
                 ?.takeIf { nodeId in clipNodes(state.workflow.graph, state.videos) }
                 ?.let(com.abrah.nightmare.ClipStore::get),
             hasClip = nodeId in clipNodes(state.workflow.graph, state.videos),
+            objectFile = state.videos[nodeId]?.takeIf { com.abrah.nightmare.three.isObjectFile(it) && nodeId in clipNodes(state.workflow.graph, state.videos) },
             // ⭐ An Output fed by a video node draws no picture post-processing (the user's call, Saved #7156).
-            videoSource = node.inputs.values.any { s -> state.workflow.graph.byId[s.node]?.type in com.abrah.nightmare.VIDEO_SAMPLER_TYPES },
+            videoSource = node.inputs.values.any { s -> state.workflow.graph.byId[s.node]?.type in com.abrah.nightmare.FILE_MAKER_TYPES },
             // ⭐⭐⭐ **The LAST-node rule**, the other half: an output node owns
             // save / star / download only when no other output is downstream of
             // it (`isLastOfKind`). In `sample → output → … → output` the first
@@ -1242,8 +1243,10 @@ internal fun NodeInspectorBody(
      * and shares a video is the bug this pair was reported for.
      */
     hasClip: Boolean = clip != null,
+    /** ⭐ …and it is a 3D object: its file. */
+    objectFile: String? = null,
     /**
-     * ⭐ This node is an Output fed by a video node ([com.abrah.nightmare.VIDEO_SAMPLER_TYPES]): its Post-processing
+     * ⭐ This node is an Output fed by a node that makes a file ([com.abrah.nightmare.FILE_MAKER_TYPES]): its Post-processing
      * (Upscale, Fix faces and the rest) acts on pictures only, so it is not drawn (the user's call, Saved #7156).
      */
     videoSource: Boolean = false,
@@ -1619,6 +1622,18 @@ internal fun NodeInspectorBody(
             }
         }
         if (node.type == com.abrah.nightmare.music.MusicNode.name) musicModelRow()
+        // ⭐ Image to 3D's Model, first on its page and a dropdown, as Music's.
+        if (node.type == com.abrah.nightmare.three.ObjectNode.name) type?.widgets?.firstOrNull { it.name == com.abrah.nightmare.three.ObjectNode.MODEL }?.let { w ->
+            val name = com.abrah.nightmare.three.ObjectNode::modelLabel
+            Chooser(
+                label = w.name.localizedKnobLabel(),
+                hint = null,
+                options = w.options.orEmpty().map(name),
+                current = name(node.params[w.name] ?: w.default),
+                onPick = { picked -> w.options?.firstOrNull { name(it) == picked }?.let { onSetParam(nodeId, w.name, it) } },
+                variesInLength = true,
+            )
+        }
         // ⭐ The Music node's too (P2, 2026-12-13): the same row and picker, ACE-Step and YuE2 LoRAs; none for
         // ACE-Music V1 Flash, which takes no LoRA ([com.abrah.nightmare.music.MusicNode.unusedKnobs]).
         if ((node.type in com.abrah.nightmare.WAN_TYPES || node.type == com.abrah.nightmare.music.MusicNode.name) &&
@@ -2413,7 +2428,8 @@ internal fun NodeInspectorBody(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SizePill(pic.width, pic.height, room = looks?.sizeRoom ?: 0)
+                if (objectFile != null) com.abrah.nightmare.three.TrianglesPill(objectFile)
+                else SizePill(pic.width, pic.height, room = looks?.sizeRoom ?: 0)
                 if (seed != null) SeedRow(
                     seed,
                     locked = seedLock?.locked == true,
@@ -2516,7 +2532,7 @@ internal fun NodeInspectorBody(
         // ⭐ The picture or clip, its actions, the run in progress and Animate's driver ([NodeResultPreview]).
         NodeResultPreview(
             node = node, preview = preview, cropSource = cropSource, maskSource = maskSource,
-            beforeImage = beforeImage, clip = clip, hasClip = hasClip,
+            beforeImage = beforeImage, clip = clip, hasClip = hasClip, objectFile = objectFile,
             runFrame = runFrame, runFrameAspect = runFrameAspect, pictureOutput = node.type == "core.output" && !hasClip && autoUpscaleLocked == null, previewLive = previewLive, faceNode = faceNode, drivingVideo = drivingVideo,
             onViewFullscreen = onViewFullscreen, onEditFace = { faceEditing = true },
             onSaveImage = onSaveImage, onShareImage = onShareImage, onSendImage = onSendImage,
@@ -2752,7 +2768,7 @@ internal fun NodeInspectorBody(
             // ⚠ Drawn at the TOP of the sheet, not here — see below.
             if (w.name == "model" && node.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES) continue
             // ⚠ Music's too ([musicModelRow]).
-            if (w.name == com.abrah.nightmare.music.MusicNode.MODEL && node.type == com.abrah.nightmare.music.MusicNode.name) continue
+            if (w.name == com.abrah.nightmare.music.MusicNode.MODEL && (node.type == com.abrah.nightmare.music.MusicNode.name || node.type == com.abrah.nightmare.three.ObjectNode.name)) continue
             // ⚠⚠ The mask's ops string is never worth typing. `crop` keeps its
             // four number fields beside the framing view because an exact
             // rectangle is sometimes the point; a list of stroke coordinates

@@ -29,6 +29,7 @@ The list is ordered by **what the flow asks of your phone**, lightest first:
 | [Text to video (14B)](video.md) | A picture from your prompt, then a clip that starts on it | Wan 2.2 14B, 8 Gen 3, 12 GB |
 | [Motion transfer](video.md) | Your picture's subject moving like the person in a video | Wan 2.2 Fun Control, 8 Gen 2 or newer (experimental on 8 Gen 2, 7+ Gen 3, 8s Gen 3, 8s Gen 4 and 7 Gen 4) |
 | [Music](music.md) | A song from a description and your lyrics | ACE-Step 1.5 (4.4 GB) |
+| [Image to 3D](image-to-3d.md) | A 3D object from one picture, as a GLB file | TRELLIS.2, 12 GB, 8 Gen 3 or newer, 8 Gen 2 or an 8s chip (experimental on all but the 8 Elite) |
 | [Reference to video](video.md#text-to-video-with-sound-minimax-h3) | Your photo's subject in a new scene, with sound | MiniMax H3 Reference, 8 Gen 3, 12 GB |
 
 A flow your phone cannot run is **shown dimmed** and says why, including the chip it has and the

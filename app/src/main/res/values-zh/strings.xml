@@ -2231,4 +2231,22 @@
     <plurals name="timed_stopped">
         <item quantity="other">生成 %1$d 张图片后停止，已用 %2$s / %3$s。图片在“结果”中。</item>
     </plurals>
+    <string name="flow_image_to_3d_name">图片转 3D</string>
+    <string name="flow_image_to_3d_about">用一张图片生成 3D 物体，由 TRELLIS.2 在手机上完成，保存为 GLB 文件。最适合单个物品；人物的脸会比较模糊。</string>
+    <string name="palette_about_object">用一张图片生成 3D 物体（TRELLIS.2）</string>
+    <string name="picture_cd_keep_object">将此 3D 物体保留到结果</string>
+    <string name="picture_cd_save_object">将此 3D 物体保存到 Download/Nightmare</string>
+    <string name="picture_cd_share_object">分享此 3D 物体</string>
+    <string name="picture_cd_info_object">查看此 3D 物体的生成信息</string>
+    <string name="picture_clear_object_title">清除此 3D 物体？</string>
+    <string name="pictures_only_object">仅适用于图片，不适用于 3D 物体</string>
+    <string name="object_triangles">%1$s 个三角形</string>
+    <string name="info_triangles">三角形</string>
+    <string name="cd_object">3D 物体，打开或关闭全屏</string>
+    <string name="cd_result_back">上一个结果</string>
+    <string name="cd_result_forward">下一个结果</string>
+    <string name="results_cd_tile_object">3D 物体，第 %1$d 项，共 %2$d 项，%3$s</string>
+    <string name="save_object_downloads">3D 物体已保存到 Download/Nightmare</string>
+    <string name="save_objects_downloads">已保存到 Download/Nightmare 的 3D 物体：%1$d</string>
+    <string name="results_save_selected_body_objects">图片会以完整尺寸写入 Pictures/%1$s，视频写入 Movies/%1$s，3D 物体写入 Download/%1$s。大量选择可能需要较长时间和较多空间。</string>
 </resources>

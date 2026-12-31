@@ -119,6 +119,7 @@ object ClipStore {
         loops.put(id, thumbs)
     }
 
+    /** ⚠ A 3D object's file has none ([com.abrah.nightmare.three.isObjectFile]): its node draws the still. */
     fun get(id: String): List<ImageBitmap>? = loops.get(id)
 
     operator fun contains(id: String): Boolean = id in loops

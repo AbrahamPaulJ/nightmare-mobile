@@ -2277,4 +2277,22 @@
         <item quantity="many">Остановлено после %1$d картинок, %2$s из %3$s. Они в разделе «Результаты».</item>
         <item quantity="other">Остановлено после %1$d картинки, %2$s из %3$s. Они в разделе «Результаты».</item>
     </plurals>
+    <string name="flow_image_to_3d_name">Картинка в 3D</string>
+    <string name="flow_image_to_3d_about">3D-объект из одной картинки, созданный на телефоне моделью TRELLIS.2 и сохранённый как файл GLB. Лучше всего с одним предметом; лица людей выходят нечёткими.</string>
+    <string name="palette_about_object">3D-объект из одной картинки (TRELLIS.2)</string>
+    <string name="picture_cd_keep_object">сохранить этот 3D-объект в результатах</string>
+    <string name="picture_cd_save_object">сохранить этот 3D-объект в Download/Nightmare</string>
+    <string name="picture_cd_share_object">поделиться этим 3D-объектом</string>
+    <string name="picture_cd_info_object">как создан этот 3D-объект</string>
+    <string name="picture_clear_object_title">Очистить этот 3D-объект?</string>
+    <string name="pictures_only_object">Это работает с изображениями, но не с 3D-объектами</string>
+    <string name="object_triangles">Треугольники: %1$s</string>
+    <string name="info_triangles">Треугольники</string>
+    <string name="cd_object">3D-объект, открыть или закрыть полный экран</string>
+    <string name="cd_result_back">Предыдущий результат</string>
+    <string name="cd_result_forward">Следующий результат</string>
+    <string name="results_cd_tile_object">3D-объект %1$d из %2$d, %3$s</string>
+    <string name="save_object_downloads">3D-объект сохранён в Download/Nightmare</string>
+    <string name="save_objects_downloads">3D-объектов сохранено в Download/Nightmare: %1$d</string>
+    <string name="results_save_selected_body_objects">Изображения будут записаны в полном размере в Pictures/%1$s, клипы в Movies/%1$s, а 3D-объекты в Download/%1$s. Большая выборка может занять много времени и места.</string>
 </resources>

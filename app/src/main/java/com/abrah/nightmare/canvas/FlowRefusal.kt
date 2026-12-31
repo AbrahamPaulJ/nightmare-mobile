@@ -18,6 +18,8 @@ internal fun flowRefusal(r: Recipe, caps: DeviceProbe.Caps, chip: String): Refus
     if (!caps.qualcomm) return Refusal(R.string.flow_no_snapdragon, listOf(chip))
     if (!r.v73RunsOn(caps)) r.v73Specs(caps).map { it.ramNeeded(caps) }.filter { it > 0 }.minOrNull()?.let { return Refusal(R.string.needs_ram_gb, listOf(Prefs.ramClassGb(it))) }
     if (!r.chipOpen(caps)) return Refusal(R.string.flow_unsupported, listOf(chip, caps.arch, r.minArch, archLabel(r.minArch)))
+    // ⭐ A tool's own gate: with the RAM left out it says whether the chip was the reason.
+    r.offeredOn?.let { on -> if (!on(caps)) return if (on(caps.copy(ramBytes = 0))) Refusal(R.string.needs_ram_gb, listOf(12)) else Refusal(R.string.cannot_run_it) }
     val models = r.models?.invoke().orEmpty()
     val ram = models.map { it.ramNeeded(caps) }.filter { it > 0 }.minOrNull()
     if (ram != null) return Refusal(R.string.needs_ram_gb, listOf(Prefs.ramClassGb(ram)))

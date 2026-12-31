@@ -379,6 +379,11 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
                     out.put(JSONObject().put("node", node).put("kind", "video").put("w", v.w).put("h", v.h)
                         .put("url", "/results/$runId/${f.name}"))
                 }
+                is Value.Object -> {
+                    val f = File(dir, fileStem(node) + ".glb")
+                    File(v.path).copyTo(f, overwrite = true)
+                    out.put(JSONObject().put("node", node).put("kind", "object").put("triangles", v.triangles).put("url", "/results/$runId/${f.name}"))
+                }
                 else -> {
                     val img = v as? Value.Image ?: continue
                     val bmp = ops.images.get(img.id) ?: continue
@@ -455,6 +460,7 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
         val bytes = if (image.startsWith("/results/")) {
             val f = resultFileOf(image)
             if (f.name.endsWith(".mp4")) throw ApiError(400, "that result is a clip. Send one of its frames as a picture")
+            if (f.name.endsWith(".glb")) throw ApiError(400, "that result is a 3D object, not a picture")
             f.readBytes()
         } else try {
             Base64.decode(image.substringAfter("base64,"), Base64.DEFAULT)

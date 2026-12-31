@@ -3536,10 +3536,10 @@ object MediaOutputNode : NodeType {
             ?: throw IllegalArgumentException(
                 "node \"${node.id}\": nothing is wired into \"media\""
             )
-        if (media !is Value.Image && media !is Value.Video) {
+        if (media.previewImage() == null) {
             throw IllegalArgumentException(
                 "node \"${node.id}\": \"media\" carries ${media.describe()}, " +
-                    "which is not a picture or a clip"
+                    "which is not a picture, a clip or a 3D object"
             )
         }
         // ⚠⚠ **It writes nothing.** Autosave KEEPS into Results, and Results is
@@ -3635,17 +3635,20 @@ object MediaOutputNode : NodeType {
     fun autoUpscales(node: Node): Boolean =
         node.type == name && effectiveParams(node)[UPSCALE].equals("true", ignoreCase = true)
 
+    /** ⭐ Its input is a 3D object ([takesVideo] is true too), for the words. */
+    fun takesObject(graph: Graph, node: Node): Boolean = node.inputs["media"]?.let { graph.byId[it.node]?.type } == com.abrah.nightmare.three.ObjectNode.name
+
     /**
      * ⭐ Whether this output is wired a CLIP: the port feeding `media` is a `VIDEO` one. ⚠ Read
      * off the wire, not a list of video node names: Wan's `last_frame` is an IMAGE port, and an
      * output fed from it can be enlarged like any picture. Its auto upscale and its Upscale
-     * button are dimmed with [R.string.output_clip_no_upscale] (the user, 2026-10-15).
+     * button are dimmed with [R.string.output_clip_no_upscale] (the user, 2026-10-15). ⭐ A 3D object the same.
      */
     fun takesVideo(graph: Graph, node: Node, types: Map<String, NodeType>): Boolean {
         val src = node.inputs["media"] ?: return false
         val outs = graph.byId[src.node]?.let { types[it.type] }?.outputs ?: return false
         val port = src.port?.let { p -> outs.firstOrNull { it.name == p } } ?: outs.firstOrNull()
-        return port?.type == "VIDEO"
+        return port?.type == "VIDEO" || port?.type == "OBJECT"
     }
 
     fun autosaves(graph: Graph): Boolean = graph.nodes
