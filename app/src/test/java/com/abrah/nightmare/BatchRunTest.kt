@@ -198,7 +198,7 @@ class BatchRunTest {
         assertTrue(android.os.SystemClock.elapsedRealtime() - began < 60_000)
     }
 
-    /** ⭐ A wait is still the run: no other flow opens over it and no model that lands is selected under it (nm-pose's reading). */
+    /** ⭐ A wait is still the run: no other flow opens over it and no model that lands is selected under it. */
     @Test
     fun aRunThatWaitsKeepsItsFlowAndItsModel() {
         vm.batteryNow = { 46.0 }
