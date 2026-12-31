@@ -74,9 +74,12 @@ Before it replaces a flow with **unsaved changes**, it asks: **Save first**, **D
 **Cancel**. **Stop** ends its turn, answers any question with Cancel and stops a render in
 flight. The bin clears the chat.
 
+Scroll up to re-read and the chat stays put: replies that arrive meanwhile show as a
+**N new messages** button, which takes you to the first of them.
+
 ### The finished picture
 
-It has the same icons as on the output in your flow: keep, share, use in another flow, star, download, upscale
+It has the same icons as on the output in your flow: delete, keep, share, use in another flow, star, download, upscale
 and Info. Tap it for full screen.
 
 **A picture is enlarged only when you ask for it**, for example with "make a poster and upscale it", or "yes" when the chat
@@ -85,12 +88,9 @@ always enlarges, since that is all it does.
 
 ### How long it took
 
-Under each answer stands the time it took, and the time without the pictures. **Log** beside the newest one shows where the
-time went, and the icon next to it shares it. The tick **Include the log of the pictures** is on from the start.
-Your prompt is left out.
-
-Scroll up to re-read and the chat stays put: replies that arrive meanwhile show as a
-**N new messages** button, which takes you to the first of them.
+Under each answer stands the time it took and, if it made pictures, the time without them. **Log** beside the newest one
+opens a window that shows where the time went; the icon next to it shares it. If pictures were made, that window has the
+tick **Include the log of the pictures**, on from the start. Your prompt is left out.
 
 ## Attaching a picture
 

@@ -24,7 +24,7 @@ Qwen Image, Krea 2 or MOSS-Image.
 save your own.
 
 **HTP / NPU**: the Snapdragon's AI accelerator (Hexagon Tensor Processor), where the models
-run. Its generation is shown as "HTP arch", e.g. v79 on a Snapdragon 8 Elite.
+run. Its generation is shown as "NPU v79" under **Device** (here a Snapdragon 8 Elite), and as "HTP arch" in some messages.
 
 **Inpaint**: repainting only a masked area of a photo.
 
