@@ -26,4 +26,9 @@ target_link_libraries(nmvlm PRIVATE mtmd llama ggml log)
 target_compile_features(nmvlm PRIVATE cxx_std_17)
 # Only the JNI entry points are exported; everything llama.cpp is internal to this .so.
 set_target_properties(nmvlm PROPERTIES CXX_VISIBILITY_PRESET hidden)
+# The check of kept_prefix.h for a phone's shell. Not part of the engine.
+add_executable(test_kept_prefix test_kept_prefix.cpp)
+target_link_libraries(test_kept_prefix PRIVATE llama ggml log)
+target_compile_features(test_kept_prefix PRIVATE cxx_std_17)
+
 target_link_options(nmvlm PRIVATE -Wl,--gc-sections -Wl,--exclude-libs,ALL)

@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 
+#include "kept_prefix.h"
 #include "llama.h"
 #include "ggml-backend.h"
 #include "mtmd.h"
@@ -60,6 +61,12 @@ struct Vlm {
   // Qwen3-8B encoder) gets its non-thinking start, an empty think block after the assistant turn opens. Qwen3-VL
   // Instruct (the shipped model and the DiT encoders' 4B and 8B) does not think, and its prompt is left as it was.
   bool closeThink = false;
+  // ⭐ Engine 5: the Chat's model reads only what is new in its prompt (kept_prefix.h).
+  bool keeps = false;
+  TurnMarks marks;
+  KeptPrefix prefix;
+  // ⭐ Engine 5: what the last answer cost, for the Chat's log (nativeStats). Counts and times only, never a word of the text.
+  std::string stats = "{}";
 };
 
 // ⭐ Whether [v]'s model thinks unless told not to: Qwen3.5's architecture, or a chat template that reads
@@ -206,8 +213,13 @@ Java_com_abrah_nightmare_vlm_VlmNative_nativeLoad(JNIEnv* env, jclass, jstring m
   // ⭐ Engine 4 (TG-009): no projector path = a text-only model (an image model's text encoder, which ships none).
   // Enhance needs no picture, so the model loads alone and nativeDescribe refuses a picture.
   if (pp.empty()) {
-    LOGI("loaded %s, text only, ctx %d, npu layers %d, non-thinking start %s", mp.c_str(), nCtx, npuLayers,
-         v->closeThink ? "yes" : "no");
+    // ⚠ Asked for by the app (VlmService.kt), for the Chat alone: Enhance can load a Qwen3.5 of its own, and the same seed must
+    // go on giving it the same text. An app that does not ask gets engine 4's reading.
+    const char* keep = getenv("NM_VLM_KEEP_PREFIX");
+    v->keeps = keep && std::strcmp(keep, "1") == 0 &&
+               (llama_model_is_hybrid(v->model) || llama_model_is_recurrent(v->model)) && v->marks.find(v->vocab);
+    LOGI("loaded %s, text only, ctx %d, npu layers %d, non-thinking start %s, keeps its prefix %s", mp.c_str(), nCtx, npuLayers,
+         v->closeThink ? "yes" : "no", v->keeps ? "yes" : "no");
     return reinterpret_cast<jlong>(v);
   }
 
@@ -272,8 +284,11 @@ Java_com_abrah_nightmare_vlm_VlmNative_nativeDescribe(JNIEnv* env, jclass, jlong
     return nullptr;
   }
 
-  llama_memory_clear(llama_get_memory(v->ctx), true);
+  if (!v->keeps) llama_memory_clear(llama_get_memory(v->ctx), true);
   llama_pos nPast = 0;
+  v->stats = "{}";
+  const int64_t begun = llama_time_us();
+  size_t nPrompt = 0, nKept = 0;
   if (v->mtmd) {
     mtmd_input_chunks* chunks = mtmd_input_chunks_init();
     mtmd_input_text text{prompt.c_str(), prompt.size(), true, true};
@@ -288,6 +303,7 @@ Java_com_abrah_nightmare_vlm_VlmNative_nativeDescribe(JNIEnv* env, jclass, jlong
     rc = mtmd_helper_eval_chunks(v->mtmd, v->ctx, chunks, 0, 0, 2048, true, &nPast);
     size_t nIn = mtmd_helper_get_n_tokens(chunks);
     mtmd_input_chunks_free(chunks);
+    nPrompt = nIn;
     if (rc != 0) {
       setError("reading the picture failed (" + std::to_string(rc) + ")");
       return nullptr;
@@ -312,7 +328,16 @@ Java_com_abrah_nightmare_vlm_VlmNative_nativeDescribe(JNIEnv* env, jclass, jlong
       setError("the prompt is " + std::to_string(n) + " tokens, more than the context's " + std::to_string(v->nCtx));
       return nullptr;
     }
-    for (int32_t i = 0; i < n; i += 2048) {
+    size_t kept = 0;
+    if (v->keeps) {
+      toks.resize(static_cast<size_t>(n));
+      std::string why;
+      if (!v->prefix.read(v->ctx, toks, v->marks, 2048, &kept, &why)) {
+        setError(why);
+        return nullptr;
+      }
+    }
+    for (int32_t i = v->keeps ? n : 0; i < n; i += 2048) {
       llama_batch batch = llama_batch_get_one(toks.data() + i, std::min<int32_t>(2048, n - i));
       if (llama_decode(v->ctx, batch) != 0) {
         setError("reading the prompt failed at token " + std::to_string(i));
@@ -320,9 +345,17 @@ Java_com_abrah_nightmare_vlm_VlmNative_nativeDescribe(JNIEnv* env, jclass, jlong
       }
     }
     nPast = n;
-    LOGI("prompt: %d tokens, text only", n);
+    nPrompt = static_cast<size_t>(n);
+    nKept = kept;
+    LOGI("prompt: %d tokens, text only, %zu kept, %d read (%s), %zu saves of %zu MB", n, kept, n - static_cast<int32_t>(kept),
+         v->keeps ? v->prefix.how : "whole", v->prefix.saves.size(), v->prefix.bytes() >> 20);
   }
 
+  // ⚠ The reading is over only when the backend is: without this its end would count as writing.
+  llama_synchronize(v->ctx);
+  const int64_t readBy = llama_time_us();
+  int64_t firstAt = 0;
+  int nWritten = 0;
   llama_sampler* smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
   // ⚠ top-k first: penalties scan the candidates, and the whole vocabulary is slow (llama.h's own note).
   llama_sampler_chain_add(smpl, llama_sampler_init_top_k(topK));
@@ -336,7 +369,9 @@ Java_com_abrah_nightmare_vlm_VlmNative_nativeDescribe(JNIEnv* env, jclass, jlong
   bool stopped = false;
   for (int i = 0; i < maxTokens && nPast < v->nCtx; ++i) {
     llama_token tok = llama_sampler_sample(smpl, v->ctx, -1);
+    if (firstAt == 0) firstAt = llama_time_us();
     if (llama_vocab_is_eog(v->vocab, tok)) break;
+    ++nWritten;
     int32_t n = llama_token_to_piece(v->vocab, tok, piece, sizeof(piece), 0, false);
     if (n > 0) {
       pending.append(piece, n);
@@ -359,15 +394,41 @@ Java_com_abrah_nightmare_vlm_VlmNative_nativeDescribe(JNIEnv* env, jclass, jlong
     llama_batch batch = llama_batch_get_one(&tok, 1);
     if (llama_decode(v->ctx, batch) != 0) {
       setError("decode failed after " + std::to_string(i) + " tokens");
+      if (v->keeps) v->prefix.forget(v->ctx);
       break;
     }
+    if (v->keeps) v->prefix.tokens.push_back(tok);
     ++nPast;
   }
   out += pending;
   llama_sampler_free(smpl);
+  {
+    char desc[128] = {0};
+    llama_model_desc(v->model, desc, sizeof(desc));
+    std::string d;  // as JSON: the model's own words, without what would end the string
+    for (const char* c = desc; *c; ++c) if (static_cast<unsigned char>(*c) >= 32 && *c != '"' && *c != '\\') d += *c;
+    const int64_t end = llama_time_us();
+    v->stats = "{\"engine\":5,\"model\":\"" + d + "\",\"ctx\":" + std::to_string(v->nCtx) +
+               ",\"keeps\":" + (v->keeps ? "true" : "false") +
+               ",\"prompt\":" + std::to_string(nPrompt) + ",\"kept\":" + std::to_string(nKept) +
+               ",\"read_ms\":" + std::to_string((readBy - begun) / 1000) +
+               ",\"first_ms\":" + std::to_string(((firstAt ? firstAt : readBy) - begun) / 1000) +
+               ",\"written\":" + std::to_string(nWritten) + ",\"write_ms\":" + std::to_string((end - readBy) / 1000) +
+               ",\"saves\":" + std::to_string(v->prefix.saves.size()) +
+               ",\"saves_bytes\":" + std::to_string(v->prefix.bytes()) + "}";
+    LOGI("stats %s", v->stats.c_str());
+  }
   LOGI("answer: %zu bytes%s", out.size(), stopped ? " (stopped)" : "");
   if (!g_error.empty() && out.empty()) return nullptr;
   return bytes(env, out);
+}
+
+// ⭐ Engine 5: what the last answer of [handle] cost, as one line of JSON (`{}` before the first, or after a failed reading).
+JNIEXPORT jstring JNICALL
+Java_com_abrah_nightmare_vlm_VlmNative_nativeStats(JNIEnv* env, jclass, jlong handle) {
+  std::lock_guard<std::mutex> lock(g_mu);
+  auto* v = reinterpret_cast<Vlm*>(handle);
+  return env->NewStringUTF(v ? v->stats.c_str() : "{}");
 }
 
 JNIEXPORT void JNICALL

@@ -1,0 +1,22 @@
+nightmare (dit/319): the cache was cleaned one address in 128 bytes, without waiting; the L1D line is 64. From upstream llama.cpp (MIT, htp/hex-utils.h, #29977).
+--- a/ggml/src/ggml-hexagon/htp/hex-utils.h
++++ b/ggml/src/ggml-hexagon/htp/hex-utils.h
+@@ -65,11 +65,15 @@
+ 
+ static inline void hex_l2flush(void * addr, size_t size) {
+     if (size == 0) return;
+-    const uint32_t s = ((uint32_t) addr) & ~(HEX_L2_LINE_SIZE - 1);
+-    const uint32_t e = (((uint32_t) addr) + size + HEX_L2_LINE_SIZE - 1) & ~(HEX_L2_LINE_SIZE - 1);
+-    for (uint32_t i = s; i < e; i += HEX_L2_LINE_SIZE) {
++    // nightmare (dit/319), from upstream llama.cpp: 64 bytes a step (the L1D line of v73 and later, and v73's L2 line), so no line is skipped,
++    // and the cleans have landed before anything reads the memory past the cache
++    const uint32_t line = 64;
++    const uint32_t s = ((uint32_t) addr) & ~(line - 1);
++    const uint32_t e = (((uint32_t) addr) + size + line - 1) & ~(line - 1);
++    for (uint32_t i = s; i < e; i += line) {
+         Q6_dccleaninva_A((void *) i);
+     }
++    asm volatile(" syncht\n" : : : "memory");
+ }
+ 
+ static inline void hex_pause() {
