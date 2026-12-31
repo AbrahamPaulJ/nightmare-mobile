@@ -742,6 +742,7 @@ fun HarnessScreen(
             } else vm.nodeTypes,
             status = vm.canvasStatus,
             busy = vm.busy,
+            chatsRun = vm.agentRunning,
             image = vm.image,
             onGesture = vm::updateCanvas,
             onGestureStep = vm::gesture,

@@ -167,4 +167,37 @@ class RunThatWaitsTest {
         assertTrue("${r.shared}", r.shared.size >= 2 && r.shared.any { "ran " in it })
         assertFalse("${r.shared}", r.shared.any { "cow" in it || "/data" in it })
     }
+
+    /** ⭐ Abraham, 2027-01-01: the name at the top is the model the Chat set, before its Run starts; an unanswered question changes nothing. */
+    @Test
+    fun theNameAtTheTopFollowsTheChatBeforeItsRun() {
+        val moss = ModelCatalog.byId("moss_image_4step")!!
+        for (s in listOf(moss, ModelCatalog.byId("moss_image")!!)) for (f in s.toFetch(app)) sparseFile(File(s.ownDir(app), f.name), f.bytes)
+        ModelCatalog.refreshInstalled(app)
+        fun name() = vm.modelLabel
+        vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+        assertTrue(name(), spec.label in name())
+        chat { it.call("set_params", JSONObject("""{"model":"${moss.id}","prompt":"a cow"}""")) }.let { assertTrue(it.json.toString(), it.ok) }
+        assertTrue(name(), moss.label in name() && spec.label !in name())
+        // The question about unsaved edits: the flow is still the old one, and so is the name.
+        var asked = ""
+        chat(ask = { asked = name(); AgentTools.DISCARD }) { it.call("new_flow", JSONObject("""{"flow":"img2img","model":"${spec.id}"}""")) }.let { assertTrue(it.json.toString(), it.ok) }
+        assertTrue(asked, moss.label in asked)
+        assertTrue(name(), spec.label in name() && moss.label !in name())
+        // Two samplers: one changed names both, `model` for the flow leaves one.
+        val sampler = g().nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }
+        vm.editCanvas { s -> s.copy(workflow = s.workflow.copy(graph = com.abrah.nightmare.Graph(g().nodes + sampler.copy(id = "second")))) }
+        chat { it.call("set_params", JSONObject("""{"model":"${moss.id}"}""")) }.let { assertTrue(it.json.toString(), it.ok) }
+        assertTrue(name(), moss.label in name() && spec.label !in name())
+    }
+
+    /** ⭐ …and pressing on in the Chat never leaves it: a run that waited for a download starts under it. */
+    @Test
+    fun aRunStartedInTheChatStaysThere() {
+        drawing(upscales = false)
+        vm.showView(com.abrah.nightmare.MainView.AGENT)
+        vm.runCanvasOrBatch()
+        assertEquals(com.abrah.nightmare.MainView.AGENT, vm.mainView)
+        vm.cancelRun()
+    }
 }

@@ -7937,7 +7937,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     internal fun runJobNow(): kotlinx.coroutines.Job? = runJob
 
     /** ⚠ True while the AGENT's `run` tool is waiting on a canvas Run — its tool reports the result. */
-    @Volatile internal var agentRunning = false
+    internal var agentRunning by mutableStateOf(false)
 
     /** ⭐ …and whether the person asked the Chat for a larger picture ([MediaOutputNode.forChat]). */
     @Volatile internal var agentUpscales = false
@@ -14664,21 +14664,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * separate Batch button beside an armed sweep would leave plain Run quietly
      * ignoring the thing the bar says is on.
      */
-    /** ⭐ The node a run from Chat opens on — the output; consumed by [runCanvas]. */
+    /** ⭐ The node a Default view run opens on, the output; consumed by [runCanvas]. */
     private var runStartsOn: String? = null
 
     fun runCanvasOrBatch() {
         TimedRun.asks(canvas.workflow.graph)?.let { timeAsks = it; return }
-        // ⭐ Run from Chat goes to the Default view's OUTPUT page — what the run is making
-        // (the user's call, 2026-10-10). Elsewhere a sweep shows the canvas — [runCanvas]'s rule.
-        // ⭐ …and a Default view run focuses its output page too, where the run's frame is drawn
-        // (2026-10-10) — the other pages stay a swipe away.
-        val output = if (mainView == MainView.AGENT || mainView == MainView.NODES) {
+        // ⭐ A Default view run focuses its output page, where the run's frame is drawn (2026-10-10): the other pages stay a swipe away.
+        // Elsewhere a sweep shows the canvas ([runCanvas]'s rule). ⚠ The Chat has no Run and stays where it is (Abraham, 2027-01-01).
+        val output = if (mainView == MainView.NODES) {
             canvas.workflow.graph.nodes.lastOrNull { it.type == MediaOutputNode.name }?.id
         } else null
         runStartsOn = output
         canvas = canvas.copy(editing = output, cropRequest = null)
-        if (output != null && mainView == MainView.AGENT) showView(MainView.NODES)
         val axes = BatchParams.axesOf(canvas.workflow.graph)
         val timed = TimedRun.on(canvas.workflow.graph)
         if (axes.isEmpty() && timed == null) { runCanvas(); return }
@@ -14804,7 +14801,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // sheet closes so the run is watched where it happens, and its errors
         // land where they are already shown. ⚠ `editing` is then the signal
         // that the person opened something DURING the run ([openOutputAfter]).
-        // ⭐ …except a run from Chat, which starts ON the output ([runStartsOn]).
+        // ⭐ …except a Default view run, which starts ON the output ([runStartsOn]).
         canvas = canvas.copy(editing = runStartsOn, cropRequest = null)
         runStartsOn = null
         fitChainedImageToImage()
