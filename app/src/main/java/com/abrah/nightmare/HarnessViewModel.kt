@@ -7885,7 +7885,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⚠ The newest install was cancelled: the next one's start clears it. */
     internal val installCancelled: Boolean get() = cancelInstall
     /** ⭐ A render has the canvas: no other flow replaces it ([refuseWhileRendering]). */
-    internal val renderingNow: Boolean get() = runLog.running || renderStarting
+    // ⚠ A timed run that waits for a cooler battery has no picture's clock, and goes on with this flow all the same.
+    internal val renderingNow: Boolean get() = runLog.running || renderStarting || timedNow != null
     internal fun openForAgent(w: Workflow, recipeId: String?) {
         // ⭐ The Chat asks about edits, and neither a Run nor a moved node is one: kept as leaving the flow keeps it. ⚠ Not an edited flow:
         // the person has just said that it may go.
@@ -8627,10 +8628,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // and Swap flow build the flow on their next line and need the selection made at once.
         pendingSelect = spec.id
         if (spec.id == SelectedModel.id) return
-        if (busy && (runLog.running || renderStarting)) {
+        if (busy && renderingNow) {
             say("${spec.label} is selected when this run ends")
             viewModelScope.launch {
-                while (busy && (runLog.running || renderStarting)) kotlinx.coroutines.delay(250)
+                while (busy && renderingNow) kotlinx.coroutines.delay(250)
                 if (pendingSelect == spec.id) selectModel(spec, afterRun = true)
             }
             return
@@ -13873,12 +13874,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 val log = runLog
                 statusLine.beside(besideTheRun())
                 // ⭐ …and for an enlargement or a repair started in Results, which has no run log.
-                val status = runStatus.takeIf { log.running || busy && runLabel in RESULTS_WORK }
+                val status = runStatus.takeIf { log.running || timedNow != null || busy && runLabel in RESULTS_WORK }
                 val now = android.os.SystemClock.elapsedRealtime()
                 if (status == null) { workingSince = 0L; RunNotice.clear(app); continue }
                 if (workingSince == 0L) workingSince = log.startedAtMs.takeIf { it > 0L } ?: now
                 if (now - workingSince < RunNotice.SHOW_AFTER_MS) continue
-                val title = app.getString(if (log.running) R.string.run_notice_running else R.string.app_name)
+                val title = app.getString(if (log.running || timedNow != null) R.string.run_notice_running else R.string.app_name)
                 RunNotice.progress(app, title, status.text, status.fraction)
             }
         }
@@ -14360,6 +14361,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     if (c != null && runLog.running) { runLog = com.abrah.nightmare.canvas.RunLogState(); say("batch: waiting, battery at ${BatteryHeat.format(c)} °C") }
                     statusLine.said(Said.Paused(c))
                 }, pollMs = coolPollMs, read = batteryNow)
+                // ⚠ Before the way out too: from here to its end it is a run again.
+                if (!runLog.running) runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime())
                 if (cancelBatch || timeOver()) break
             }
             runLog = com.abrah.nightmare.canvas.RunLogState(

@@ -198,6 +198,37 @@ class BatchRunTest {
         assertTrue(android.os.SystemClock.elapsedRealtime() - began < 60_000)
     }
 
+    /** ⭐ A wait is still the run: no other flow opens over it and no model that lands is selected under it (nm-pose's reading). */
+    @Test
+    fun aRunThatWaitsKeepsItsFlowAndItsModel() {
+        vm.batteryNow = { 46.0 }
+        val other = ModelCatalog.all.first { it.id != spec.id && it.family.dit }
+        val flow = g().nodes.map { it.id to it.type }
+        engine.asked.clear()
+        engine.during = {}
+        set(sampler(), BatchParams.keyFor("seed") to TimedRun.specOf(50))
+        vm.runCanvasOrBatch()
+        var looked = false
+        ends {
+            if (!looked && vm.runStatus?.waits() == true) {
+                looked = true
+                assertTrue("still a run", vm.renderingNow)
+                vm.openRecipe(RECIPES.first { it.id == "img2img" })
+                ShadowLooper.idleMainLooper(300, java.util.concurrent.TimeUnit.MILLISECONDS)
+                assertEquals("its flow stays", flow, g().nodes.map { it.id to it.type })
+                vm.selectModel(other)
+                ShadowLooper.idleMainLooper(600, java.util.concurrent.TimeUnit.MILLISECONDS)
+                assertEquals("its model stays", spec.id, SelectedModel.id)
+                assertTrue(vm.busy)
+                vm.cancelBatchRun()
+            }
+        }
+        assertTrue("it waited", looked)
+        assertEquals(false, vm.renderingNow)
+        ShadowLooper.idleMainLooper(600, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("selected once it is over", other.id, SelectedModel.id)
+    }
+
     private fun com.abrah.nightmare.canvas.RunStatus.waits() = "46" in text
 
     @Test
