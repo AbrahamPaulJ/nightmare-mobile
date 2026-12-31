@@ -223,4 +223,5 @@ backend-patches/dit/317-ideogram-fused.sdcpp.patch
 backend-patches/dit/318-ideogram-text-once.sdcpp.patch
 backend-patches/dit/314-decode-join.sdcpp.patch
 backend-patches/dit/321-opencl-one-kernel.ggml.patch
+backend-patches/dit/325-opencl-options-early.ggml.patch
 backend-patches/dit/323-qwen21-lora-parts.sdcpp.patch
