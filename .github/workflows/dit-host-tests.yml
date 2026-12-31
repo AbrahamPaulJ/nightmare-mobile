@@ -116,6 +116,13 @@ jobs:
           if grep -q '/253-' "backend-patches/dit/${{ inputs.list || (endsWith(github.ref_name, '-gpu') && 'series-gpu' || 'series') }}"; then
             JOBS=$(nproc) bash backend-patches/dit/tests/253-wan-fused/run.sh /tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
           fi
+      - name: 323, a LoRA of either kind on Qwen's MLP, no model file
+        if: ${{ !cancelled() }}
+        run: |
+          if ! grep -q '/323-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          S=/tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp; mkdir -p /tmp/old323; cp -r $S/src $S/include $S/thirdparty /tmp/old323
+          patch -s -R -p1 -d /tmp/old323 < backend-patches/dit/323-qwen21-lora-parts.sdcpp.patch
+          KEEP=/tmp/k JOBS=$(nproc) bash backend-patches/dit/tests/323-qwen21-lora-parts/run.sh $S /tmp/old323
       - name: 260, steps with Qwen's kept prefix against whole steps, no model file
         run: |
           if ! grep -q '/260-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi

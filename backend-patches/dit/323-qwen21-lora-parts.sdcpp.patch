@@ -1,0 +1,201 @@
+dit/323: a LoRA for Qwen Image 2.1 in either layout works on a model in either layout.
+
+Qwen's files hold the MLP's gate and projection as two weights, Comfy-Org's layout (and the common GGUFs) as one, `gate_up`,
+the gate's rows first. LoRAs come in both. One of the other kind lost its tensors of that layer, 128 of 448, with only a log line.
+Apart onto joined: the loader names the two as parts of the one weight, and each half of the rows runs as one op with its own
+part, so nothing is joined on the NPU. Joined onto apart: both weights take the one down and their half of the up's rows.
+Test: tests/323-qwen21-lora-parts.
+
+--- a/src/model/adapter/lora.hpp
++++ b/src/model/adapter/lora.hpp
+@@ -142,6 +142,7 @@
+         alloc_params_ctx();
+         lora_tensors.clear();
+         scalar_values.clear();
++        up_rows.clear();
+         original_tensor_to_final_tensor.clear();
+         applied_lora_tensors.clear();
+         skipped_incompatible_lora_tensors.clear();
+@@ -167,11 +168,80 @@
+         lora_tensors = std::move(renamed);
+     }
+ 
++    // nightmare (dit/323): the rows of a joined up factor that belong to one of the model's apart weights, by the up's name
++    std::unordered_map<std::string, std::pair<int64_t, int64_t>> up_rows;
++
++    ggml_tensor* up_of(ggml_context* ctx, const std::string& name, ggml_tensor* up) const {
++        auto found = up_rows.find(name);
++        return found == up_rows.end() ? up : ggml_view_2d(ctx, up, up->ne[0], found->second.second, up->nb[1], found->second.first * up->nb[1]);
++    }
++
++    // nightmare (dit/323): Qwen Image 2.1's MLP gate and projection are two weights in Qwen's own files (`gate_layer`, `proj`)
++    // and one in Comfy-Org's layout (`gate_up`, the gate's rows first), and LoRAs come in both. One of the other kind left
++    // its tensors of that layer unbound (128 of 448), with only a log line to say so. Apart onto joined: the parts are named
++    // as get_out_diff and get_linear_pair walk them. Joined onto apart: both weights take the one down, and their half of the up.
++    void match_qwen21_mlp(const std::set<std::string>& model_tensor_names) {
++        static const std::string fused = ".img_mlp.gate_up.weight", gate = ".img_mlp.gate_layer.weight", proj = ".img_mlp.proj.weight";
++        bool model_joined = false, model_apart = false;
++        for (const auto& name : model_tensor_names) {
++            model_joined = model_joined || ends_with(name, fused);
++            model_apart  = model_apart || ends_with(name, gate);
++        }
++        if (model_joined == model_apart) {
++            return;
++        }
++        auto swapped = [](std::string name, size_t pos, const std::string& from, const std::string& to) { return name.replace(pos, from.size(), to); };
++        auto scalar  = [](const std::string& name) { return ends_with(name, ".alpha") || ends_with(name, ".scale"); };
++        std::set<std::string> left;  // layers that cannot be matched whole stay as they are, and are logged as unused
++        for (const auto& [name, tensor] : lora_tensors) {
++            size_t pos;
++            if (model_joined && !scalar(name)) {
++                for (const auto& [mine, other] : {std::make_pair(gate, proj), std::make_pair(proj, gate)}) {
++                    if ((pos = name.find(mine)) != std::string::npos && lora_tensors.find(swapped(name, pos, mine, other)) == lora_tensors.end()) {
++                        left.insert(name.substr(0, pos));
++                    }
++                }
++            } else if (model_apart && !scalar(name) && (pos = name.find(fused)) != std::string::npos) {
++                const std::string kind = name.substr(pos + fused.size());
++                if ((kind != ".lora_up" && kind != ".lora_down") || ggml_n_dims(tensor) > 2 || (kind == ".lora_up" && tensor->ne[1] % 2 != 0)) {
++                    left.insert(name.substr(0, pos));
++                }
++            }
++        }
++        std::unordered_map<std::string, ggml_tensor*> matched;
++        size_t moved = 0;
++        for (const auto& [name, tensor] : lora_tensors) {
++            size_t pos;
++            auto mine = [&](const std::string& part) { return (pos = name.find(part)) != std::string::npos && left.find(name.substr(0, pos)) == left.end(); };
++            if (model_joined && mine(gate)) {
++                matched[swapped(name, pos, gate, fused)] = tensor;
++            } else if (model_joined && mine(proj)) {
++                matched[swapped(name, pos, proj, fused + ".1")] = tensor;
++            } else if (model_apart && mine(fused)) {
++                const std::string g = swapped(name, pos, fused, gate), p = swapped(name, pos, fused, proj);
++                matched[g] = matched[p] = tensor;
++                if (ends_with(name, ".lora_up")) {
++                    up_rows[g] = {0, tensor->ne[1] / 2};
++                    up_rows[p] = {tensor->ne[1] / 2, tensor->ne[1] / 2};
++                }
++            } else {
++                matched[name] = tensor;
++                continue;
++            }
++            moved++;
++        }
++        lora_tensors = std::move(matched);
++        if (moved > 0) {
++            LOG_INFO("LoRA for Qwen Image 2.1's MLP matched to %s weights: %zu tensors, lora_file_path = %s", model_joined ? "joined" : "apart", moved, file_path.c_str());
++        }
++    }
++
+     void preprocess_lora_tensors(const std::set<std::string>& model_tensor_names) {
+         if (tensor_preprocessed) {
+             return;
+         }
+         tensor_preprocessed = true;
++        match_qwen21_mlp(model_tensor_names);
+         // nightmare (dit/093): MOSS-Image's attention projection is `proj.q/k/v` apart in the release weights and fused as
+         // `proj.qkv` in Comfy-Org's layout, which most imports use. A LoRA trained on the first (dmd8, every community
+         // speed-up) left its 9 q/k/v tensors per block unbound on the second: 378 of 756 unused on a 42-block import, with
+@@ -274,7 +344,7 @@
+ 
+             auto iter = lora_tensors.find(lora_up_name);
+             if (iter != lora_tensors.end()) {
+-                lora_up = ggml_ext_cast_f32(ctx, backend, iter->second);
++                lora_up = ggml_ext_cast_f32(ctx, backend, up_of(ctx, lora_up_name, iter->second));
+             }
+ 
+             iter = lora_tensors.find(lora_mid_name);
+@@ -787,7 +857,7 @@
+ 
+             iter = lora_tensors.find(lora_up_name);
+             if (iter != lora_tensors.end()) {
+-                lora_up = iter->second;
++                lora_up = up_of(ctx, lora_up_name, iter->second);
+                 if (is_conv2d && lora_up->type != GGML_TYPE_F16) {
+                     lora_up = ggml_cast(ctx, lora_up, GGML_TYPE_F16);
+                 }
+@@ -998,7 +1068,7 @@
+     bool has_joined_lora(const std::string& name) const {
+         return lora_tensors.find("lora." + name + ".1.lora_down") != lora_tensors.end();
+     }
+-    bool get_linear_pair(const std::string& name, ggml_tensor* w, std::vector<LinearPair>& pairs, std::vector<std::string>& used,
++    bool get_linear_pair(ggml_context* ctx, const std::string& name, ggml_tensor* w, std::vector<LinearPair>& pairs, std::vector<std::string>& used,
+                          int64_t row0 = 0, int64_t rows = 0) {
+         std::string pre = "lora." + name;
+         auto has        = [&](const std::string& n) { return lora_tensors.find(n) != lora_tensors.end(); };
+@@ -1030,7 +1100,7 @@
+             return true;
+         }
+         ggml_tensor* down = lora_tensors[pre + ".lora_down"];
+-        ggml_tensor* up   = lora_tensors[pre + ".lora_up"];
++        ggml_tensor* up   = up_of(ctx, pre + ".lora_up", lora_tensors[pre + ".lora_up"]);
+         if (has(pre + ".lora_mid") || ggml_n_dims(down) > 2 || ggml_n_dims(up) > 2 || down->ne[0] != w->ne[0] ||
+             up->ne[1] != n_out || up->ne[0] != down->ne[1]) {
+             return false;
+@@ -1214,7 +1284,7 @@
+         std::vector<LoraModel::LinearPair> pairs;
+         std::vector<std::vector<std::string>> used(lora_models.size());
+         for (size_t i = 0; i < lora_models.size(); i++) {
+-            if (!lora_models[i]->get_linear_pair(prefix + "weight", w, pairs, used[i], row0, rows)) {
++            if (!lora_models[i]->get_linear_pair(ctx, prefix + "weight", w, pairs, used[i], row0, rows)) {
+                 return nullptr;
+             }
+         }
+--- a/src/model/common/ggml_block.hpp
++++ b/src/model/common/ggml_block.hpp
+@@ -449,6 +449,28 @@
+         });
+     }
+ 
++    // nightmare (dit/323): outputs [row0, row0 + rows) where a LoRA has these rows as a part of its own, or nullptr: without
++    // that, joining the parts' f32 outputs is a CONCAT, which the app keeps off the NPU below v79
++    ggml_tensor* forward_lora_part(GGMLRunnerContext* ctx, ggml_tensor* x, int64_t row0, int64_t rows) {
++        if (!ctx->weight_adapter) {
++            return nullptr;
++        }
++        return forward_fused(ctx, x, [&](ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) -> ggml_tensor* {
++            ggml_tensor* ups[GGML_MUL_MAT_EX_MAX_LORA] = {};
++            bool part = false;
++            for (int i = 0; i < n_lora; i++) {
++                const bool own = up[i]->ne[1] == rows;
++                part           = part || own;
++                ups[i]         = own ? up[i] : ggml_view_2d(ctx->ggml_ctx, up[i], up[i]->ne[0], rows, up[i]->nb[1], row0 * up[i]->nb[1]);
++            }
++            if (!part || row0 % 32 != 0 || rows % 32 != 0 || w->ne[1] == rows) {
++                return nullptr;
++            }
++            ggml_tensor* slice = ggml_view_2d(ctx->ggml_ctx, w, w->ne[0], rows, w->nb[1], row0 * w->nb[1]);
++            return ggml_mul_mat_ex(ctx->ggml_ctx, slice, x, nullptr, n_lora, down, ups, scale, GGML_MUL_MAT_EX_NONE);
++        }, false, row0, rows);
++    }
++
+     // nightmare (dit/165): outputs [row0, row0 + rows) with their LoRAs, nothing after them
+     ggml_tensor* forward_plain_rows(GGMLRunnerContext* ctx, ggml_tensor* x, int64_t row0, int64_t rows, bool joined = false) {
+         return forward_fused_rows(ctx, x, row0, rows, [&](ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) -> ggml_tensor* {
+--- a/src/model/diffusion/qwen_image_2_1.hpp
++++ b/src/model/diffusion/qwen_image_2_1.hpp
+@@ -378,10 +378,19 @@
+                 }
+             }
+             if (fused != blocks.end()) {
+-                auto gate_up = std::dynamic_pointer_cast<Linear>(fused->second)->forward(ctx, h);
+-                auto parts   = ggml_ext_chunk(ctx->ggml_ctx, gate_up, 2, 0);
+-                gate         = parts[0];
+-                h            = parts[1];
++                auto linear        = std::dynamic_pointer_cast<Linear>(fused->second);
++                const int64_t rows = std::dynamic_pointer_cast<Linear>(blocks["img_mlp.out"])->in_dim();
++                ggml_tensor* up    = nullptr;
++                gate               = linear->forward_lora_part(ctx, h, 0, rows);  // nightmare (dit/323): a LoRA with the two apart
++                up                 = gate ? linear->forward_lora_part(ctx, h, rows, rows) : nullptr;
++                if (up != nullptr) {
++                    h = up;
++                } else {
++                    auto gate_up = linear->forward(ctx, h);
++                    auto parts   = ggml_ext_chunk(ctx->ggml_ctx, gate_up, 2, 0);
++                    gate         = parts[0];
++                    h            = parts[1];
++                }
+             } else {
+                 gate = std::dynamic_pointer_cast<Linear>(blocks["img_mlp.gate_layer"])->forward(ctx, h);
+                 h    = std::dynamic_pointer_cast<Linear>(blocks["img_mlp.proj"])->forward(ctx, h);
