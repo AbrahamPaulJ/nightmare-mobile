@@ -103,7 +103,8 @@ class SheetToBarTest {
         }
         bars((navDp * rule.density.density).toInt())
         rule.runOnIdle { list = true }
-        rule.waitForIdle()
+        // ⚠ Again: what the list adds asks the window for its insets anew, and Robolectric answers with none.
+        bars((navDp * rule.density.density).toInt())
         // ⚠ Swipe by swipe, each with its own wait: the cards on the way are drawn for the first time too.
         if (end) rule.onAllNodes(hasScrollToIndexAction()).onLast().let { l -> repeat(14) { l.performTouchInput { swipeUp(durationMillis = 60) }; rule.waitForIdle() } }
         rule.waitForIdle()
