@@ -6824,19 +6824,14 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
 
     /** Up to 45 s for the launched backend to answer; false when it did not, or exited. */
     private suspend fun awaitServing(): Boolean {
-        for (s in 1..45) {
-            if (Backend.probe("/health").code == 200) {
-                sink.backend(BackendState.UP)
-                say("serving after ~${s}s")
-                return true
-            }
-            // ⚠ A backend that already EXITED will never answer: waiting
-            // out the 45 s only delays its reason (a QNN init failure
-            // exits in ~3 s).
-            if (!BackendProcess.isRunning) return false
-            kotlinx.coroutines.delay(1000)
-        }
-        return false
+        val t0 = System.nanoTime()
+        fun ms() = (System.nanoTime() - t0) / 1_000_000
+        // ⚠ A backend that already EXITED will never answer: waiting out the 45 s only delays its reason (a QNN init
+        // failure exits in ~3 s).
+        if (!awaitAnswer(::ms, { kotlinx.coroutines.delay(it) }, { BackendProcess.isRunning }) { Backend.probe("/health").code == 200 }) return false
+        sink.backend(BackendState.UP)
+        say("serving after ${ms()} ms")
+        return true
     }
 
     private suspend fun launchOnce(
@@ -6917,6 +6912,25 @@ internal suspend fun awaitLoad(alive: () -> Boolean, slow: () -> Unit, wait: sus
     slow()
     return wait()
 }
+
+/**
+ * ⭐ Asks a starting engine until it [answers]: every 50 ms, and every 250 ms once [ANSWER_SOON_MS] have gone. It was once a second, so
+ * an engine that was ready stood there for up to a second more before its first picture (0.9 s on the S25, Anima, 2026-12-31). ⚠ Only
+ * while an engine starts; between two questions the coroutine sleeps. A refused question costs the phone next to nothing.
+ */
+internal suspend fun awaitAnswer(
+    now: () -> Long, pause: suspend (Long) -> Unit, alive: () -> Boolean, limitMs: Long = 45_000, answers: suspend () -> Boolean,
+): Boolean {
+    val t0 = now()
+    while (true) {
+        if (answers()) return true
+        val gone = now() - t0
+        if (!alive() || gone >= limitMs) return false
+        pause(if (gone < ANSWER_SOON_MS) 50 else 250)
+    }
+}
+
+private const val ANSWER_SOON_MS = 10_000L
 
 /** ⭐ What a Run does about a backend that does not answer /health ([HarnessOps.ensureBackend], audit A04-5). */
 internal enum class Silent { LAUNCH, WAIT, REPLACE }
