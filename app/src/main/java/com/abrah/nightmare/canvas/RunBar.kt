@@ -120,6 +120,8 @@ internal fun RunBar(
     keptCount: Int = 0,
     /** ⭐⭐ What goes on, in the seed's place ([RunStatusLine]). ⚠ A download alone leaves the seed there and shows small beside it: it takes minutes, and the seed's lock would be gone for as long. */
     status: RunStatus? = null,
+    /** ⭐ When the run that goes on began ([RunLogState.startedAtMs]): its clock beside [status]. 0 = none goes. */
+    startedAtMs: Long = 0L,
     onCloseStatus: () -> Unit = {},
     /** The failed run's own log (`HarnessViewModel.lastFailedLog`). */
     failedLog: suspend () -> String? = { null },
@@ -264,8 +266,11 @@ internal fun RunBar(
                         return maxWidth - used
                     }
                     val line = told?.let { statusStyle(it) }
-                    fun saidIn(room: androidx.compose.ui.unit.Dp) = told != null && with(density) { room.roundToPx() }.let { px ->
-                        px > 0 && listOf(told.text, told.short).any { statusFits(measurer, it, line!!, px) }
+                    // ⭐ The whole run through, loading and decoding too (TG-098).
+                    val began = startedAtMs.takeIf { it > 0L && busy && told?.isOver == false }
+                    val clock = if (began != null) clockWidth() + Space.s else 0.dp
+                    fun saidIn(room: androidx.compose.ui.unit.Dp) = told != null && with(density) { (room - clock).roundToPx() }.let { px ->
+                        px > 0 && told.said().any { statusFits(measurer, it, line!!, px) }
                     }
                     // ⚠ While it works what went up stays up: the words change every second, and the bar would jump with them.
                     val stuck = remember(busy, told == null, maxWidth, density) { StuckUp() }
@@ -287,7 +292,7 @@ internal fun RunBar(
                         }
                     }
                     Column {
-                        if (saidAbove) RunStatusLine(told!!, line!!, door, onCloseStatus, Modifier.gapAbove().fillMaxWidth())
+                        if (saidAbove) RunStatusLine(told!!, line!!, began, door, onCloseStatus, Modifier.gapAbove().fillMaxWidth())
                         if (up.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(
                             Modifier.gapAbove().fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s), verticalArrangement = Arrangement.spacedBy(Space.xs),
                             itemVerticalAlignment = Alignment.CenterVertically,
@@ -300,7 +305,7 @@ internal fun RunBar(
                             if (BarPart.CHOOSE in here) part(BarPart.CHOOSE)
                             if (graph && inRow) add()
                             if (told != null) {
-                                if (saidAbove) Spacer(Modifier.weight(1f)) else RunStatusLine(told, line!!, door, onCloseStatus, Modifier.weight(1f))
+                                if (saidAbove) Spacer(Modifier.weight(1f)) else RunStatusLine(told, line!!, began, door, onCloseStatus, Modifier.weight(1f))
                                 if (BarPart.DOWNLOAD in here) part(BarPart.DOWNLOAD)
                                 if (lockOnly) SeedChipRow(seeds, onToggleSeed, seedSweeps, onReleaseSweep, onList = { listing = true }, bare = true)
                                 if (BarPart.LOG in here) part(BarPart.LOG)
@@ -362,29 +367,36 @@ private fun statusFits(measurer: androidx.compose.ui.text.TextMeasurer, text: St
     return !drawn.hasVisualOverflow && measurer.measure(said.split(' ').maxBy { it.length }, style, maxLines = 1, softWrap = false).size.width <= width
 }
 
+/** ⭐ [RunStatus.text], then without the time left, which stands after the percentage, then the short form: the first with room is shown. */
+private fun RunStatus.said(): List<String> = listOfNotNull(text, text.lastIndexOf('%').takeIf { it >= 0 && it < text.lastIndex }?.let { text.take(it + 1) }, short)
+
 /**
  * ⭐⭐⭐ **What goes on, in the seed's place** (the user, 2026-12-30: "rework" the moving line): [RunStatus]' one sentence, on up to two lines, its
- * short form where that does not fit. A tap opens the full log; on "Done", where [LogAndShare] does that, it brings the seed back.
+ * short form where that does not fit, and the run's clock at its end from [began] on. A tap opens the full log; on "Done", where [LogAndShare] does that, it brings the seed back.
  */
 @Composable
-private fun RunStatusLine(status: RunStatus, style: androidx.compose.ui.text.TextStyle, door: LogDoor?, onClose: () -> Unit, modifier: Modifier) {
+private fun RunStatusLine(status: RunStatus, style: androidx.compose.ui.text.TextStyle, began: Long?, door: LogDoor?, onClose: () -> Unit, modifier: Modifier) {
     val failed = status.kind == RunStatus.Kind.FAILED
     val done = status.kind == RunStatus.Kind.FINISHED
     // ⚠ As high as two lines from the start, in large letters too: the words change from one line to two all through a run. By the letters: Android
     // enlarges big sizes less than small ones, so two lines' height converted at once came out as 40dp of the 62 they take.
     val twoLines = with(androidx.compose.ui.platform.LocalDensity.current) { style.fontSize.toDp() * (style.lineHeight.value / style.fontSize.value * 2) }
-    BoxWithConstraints(
+    Row(
         modifier.heightIn(min = maxOf(40.dp, twoLines)).clickable(
             enabled = done || door != null, onClickLabel = stringResource(if (done) R.string.cd_close else R.string.full_log), role = androidx.compose.ui.semantics.Role.Button,
         ) { if (done) onClose() else door?.open?.invoke() },
-        contentAlignment = Alignment.CenterStart,
+        horizontalArrangement = Arrangement.spacedBy(Space.s), verticalAlignment = Alignment.CenterVertically,
     ) {
-        val said = if (statusFits(androidx.compose.ui.text.rememberTextMeasurer(), status.text, style, constraints.maxWidth)) status.text else status.short
+      BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val said = status.said().firstOrNull { statusFits(measurer, it, style, constraints.maxWidth) } ?: status.short
         Text(
             unitsKept(said), style = style, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(said) },
         )
+      }
+      if (began != null) RunClockFrom(began, MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
