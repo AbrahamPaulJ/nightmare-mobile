@@ -2,6 +2,7 @@ nightmare dit/320: Lumina-Image 2.0 and its anime models (Neta Lumina, NetaYume,
 Z-Image's older sister: the same blocks 2304 wide with 24 query and 8 key heads, Gemma 2 2B for the text (its last layer but one), no padding tokens, shift 6.
 The text goes in as it comes: the system prompt and its " <Prompt Start> " are the caller's. nm_cfg_until=0.5 (or NM_CFG_UNTIL) guides the first half of the steps alone.
 The noise refiner's feed-forward (5e9 into w2, 2e11 out) is divided by each token's own size before w2, which ffn_norm2 right after it would do anyway: 16 bit ends at 65504.
+LoRAs under the model's own names, kohya's underscores and diffusers' names all find their weights (convert_lumina2_dit_name).
 
 diff --git a/src/conditioning/conditioner.hpp b/src/conditioning/conditioner.hpp
 --- a/src/conditioning/conditioner.hpp
@@ -306,15 +307,57 @@ diff --git a/src/model_loader.cpp b/src/model_loader.cpp
 diff --git a/src/name_conversion.cpp b/src/name_conversion.cpp
 --- a/src/name_conversion.cpp
 +++ b/src/name_conversion.cpp
-@@ -915,7 +915,7 @@ std::string convert_diffusion_model_name(std::string name, std::string prefix, S
-         name = convert_diffusers_dit_to_original_flux(name);
-     } else if (sd_version_is_hunyuan_video(version)) {
+@@ -793,6 +793,41 @@ std::string convert_diffusers_dit_to_original_lumina2(std::string name) {
+     return name;
+ }
+ 
++// nightmare (dit/320): Lumina 2's LoRAs come under three sets of names: the model's own, the same with every "_" and "." an underscore (kohya's trainer;
++// convert_sep_to_dot then made dots of all of them), and diffusers'. The last two become the first here; to_q, to_k and to_v do so after it.
++std::string convert_lumina2_dit_name(std::string name) {
++    static const std::vector<std::pair<std::string, std::string>> parts = {
++        {"context.refiner.", "context_refiner."},
++        {"noise.refiner.", "noise_refiner."},
++        {"feed.forward.", "feed_forward."},
++        {"adaLN.modulation.", "adaLN_modulation."},
++        {"final.layer.", "final_layer."},
++        {"cap.embedder.", "cap_embedder."},
++        {"t.embedder.", "t_embedder."},
++        {"time_caption_embed.timestep_embedder.linear_1.", "t_embedder.mlp.0."},
++        {"time_caption_embed.timestep_embedder.linear_2.", "t_embedder.mlp.2."},
++        {"time_caption_embed.caption_embedder.", "cap_embedder."},
++        {"norm_out.linear_1.", "final_layer.adaLN_modulation.1."},
++        {"proj_out.", "final_layer.linear."},
++        {".attn.", ".attention."},
++        {".feed_forward.linear_1.", ".feed_forward.w1."},
++        {".feed_forward.linear_2.", ".feed_forward.w2."},
++        {".feed_forward.linear_3.", ".feed_forward.w3."},
++        {".norm1.linear.", ".adaLN_modulation.1."},
++        {".norm1.norm.", ".attention_norm1."},
++        {".norm1.", ".attention_norm1."},
++        {".norm2.", ".attention_norm2."},
++    };
++    for (const auto& [from, to] : parts) {
++        const size_t at = name.find(from);
++        // from its own start of a word: "t.embedder." is not the end of another name
++        if (at != std::string::npos && (from[0] == '.' || at == 0 || name[at - 1] == '.')) {
++            name.replace(at, from.size(), to);
++        }
++    }
++    return name;
++}
++
+ std::string convert_other_dit_to_original_anima(std::string name) {
+     static const std::string anima_net_prefix = "net.";
+     if (!starts_with(name, anima_net_prefix)) {
+@@ -917,6 +952,8 @@ std::string convert_diffusion_model_name(std::string name, std::string prefix, S
          name = convert_hunyuan_video_to_original_flux(name);
--    } else if (sd_version_is_z_image(version)) {
-+    } else if (sd_version_is_z_image(version) || sd_version_is_lumina2(version)) {
+     } else if (sd_version_is_z_image(version)) {
          name = convert_diffusers_dit_to_original_lumina2(name);
++    } else if (sd_version_is_lumina2(version)) {
++        name = convert_diffusers_dit_to_original_lumina2(convert_lumina2_dit_name(name));
      } else if (sd_version_is_anima(version)) {
          name = convert_other_dit_to_original_anima(name);
+     } else if (sd_version_is_krea2(version)) {
 diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
 --- a/src/pipeline/diffusion_engine.cpp
 +++ b/src/pipeline/diffusion_engine.cpp

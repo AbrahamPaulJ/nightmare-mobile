@@ -1,9 +1,14 @@
 #!/bin/bash
 # dit/320, Lumina-Image 2.0: NetaYume v4 in our engine (on the processor) against diffusers with the same noise, sigmas and text, one part a job.
-# usage: run.sh <the engine's tree> <folder> <part>. ref.py's own: draw emu16 emu16old emu8 range big. The engine's: cfg plain otherseed q8 q4.
+# usage: run.sh <the engine's tree> <folder> <part>. ref.py's own: draw emu16 emu16old emu8 range big. The engine's: cfg plain otherseed q8 q4. names: LoRA names alone.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); S=$1; W=$2; part=$3; mkdir -p "$W"
 N=https://huggingface.co/duongve/NetaYume-Lumina-Image-2.0/resolve/main
+if [ "$part" = names ]; then
+  cmake -S "$S" -B "$S/b" -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_BUILD_SERVER=OFF > "$W/cmake.log" 2>&1 || { tail -30 "$W/cmake.log"; exit 1; }
+  cmake --build "$S/b" -j "$(nproc)" --target sd-cli > "$W/build.log" 2>&1 || { grep -m9 'error' "$W/build.log"; tail -5 "$W/build.log"; exit 1; }
+  g++ -std=c++17 -I "$S/src" -I "$S/include" -I "$S/ggml/include" "$here/names.cpp" -o "$W/names" -Wl,--start-group $(find "$S/b" -name '*.a') -Wl,--end-group -lpthread -ldl -lgomp
+  python3 "$here/names.py" "$W/names" "$W"; exit 0; fi
 get() { [ -s "$W/$2" ] || curl -sfL --retry 3 -o "$W/$2" "$N/$1"; }
 get Unet/v4/NetaYumev4_unet.safetensors dit.safetensors & a=$!; get Text_Encoder/gemma_2_2b_fp16.safetensors gemma.safetensors & b=$!; get Vae/vae.safetensors vae.safetensors & c=$!
 wait $a; wait $b; wait $c
