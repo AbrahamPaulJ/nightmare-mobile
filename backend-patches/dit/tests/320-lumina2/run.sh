@@ -1,6 +1,6 @@
 #!/bin/bash
 # dit/320, Lumina-Image 2.0: NetaYume v4 in our engine (on the processor) against diffusers with the same noise, sigmas and text, one part a job.
-# usage: run.sh <the engine's tree> <folder> <part>. ref.py's own: draw emu16 emu16old k8 k8dit k8nr k4 k4turn range big. The engine's: cfg plain otherseed q8 q4. names: LoRA names alone.
+# usage: run.sh <the engine's tree> <folder> <part>. ref.py's own: draw emu16 emu16old k8 k8dit k8nr k4 k4turn range big. The engine's: cfg plain otherseed q8 q4. probe: where numbers end. names: LoRA names alone.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); S=$1; W=$2; part=$3; mkdir -p "$W"
 N=https://huggingface.co/duongve/NetaYume-Lumina-Image-2.0/resolve/main
@@ -21,6 +21,7 @@ json.dump({'seed': 320, 'sigmas': [round(x, 6) for x in s], 'p': sys_ + '1girl, 
 P
 case "$part" in draw|emu16|emu16old|k8|k8dit|k8nr|k4|k4turn|range|big)
   python3 "$here/ref.py" text "$W" "$part" 2>&1 | grep -v Warning; python3 "$here/ref.py" "$part" "$W" 2>&1 | grep -v Warning; exit 0 ;; esac
+[ "$part" != probe ] || patch -p1 -d "$S" < "$here/../../spike-nan-probe.sdcpp.patch"
 cmake -S "$S" -B "$S/b" -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_BUILD_SERVER=OFF > "$W/cmake.log" 2>&1 || { tail -30 "$W/cmake.log"; exit 1; }
 cmake --build "$S/b" -j "$(nproc)" --target sd-cli > "$W/build.log" 2>&1 || { grep -m9 'error' "$W/build.log"; tail -5 "$W/build.log"; exit 1; }; echo built
 j() { python3 -c 'import json,sys; v=json.load(open(sys.argv[1]))[sys.argv[2]]; print(",".join(map(str,v)) if isinstance(v,list) else v)' "$W/prompts.json" "$1"; }
@@ -33,4 +34,8 @@ case "$part" in
   otherseed) draw otherseed 321 --cfg-scale 4 ;;
   q8) draw q8 320 --cfg-scale 4 --type q8_0 ;;
   q4) draw q4 320 --cfg-scale 4 --type q4_0 ;;
+  probe) for t in q8_0 q4_0; do echo "== $t: the first tensors that are no numbers any more, and products over 65504"
+    SD_NAN_PROBE=1 "$S/b/bin/sd-cli" --diffusion-model "$W/dit.safetensors" --llm "$W/gemma.safetensors" --vae "$W/vae.safetensors" --rng cpu --sampling-method euler -W 256 -H 256 --steps 1 --sigmas 1,0 \
+      -s 320 -p "$(j p)" --cfg-scale 1 -t "$(nproc)" -v --type $t -o "$W/probe.png" > "$W/our-probe-$t.log" 2>&1 || tail -5 "$W/our-probe-$t.log"
+    grep -a NANPROBE "$W/our-probe-$t.log" | cut -c1-260 | head -40 || echo none; done ;;
   *) echo "no part $part"; exit 2 ;; esac
