@@ -1321,7 +1321,7 @@
     <string name="phase_rendering_sound">소리를 만드는 중</string>
     <string name="phase_writing_song">노래를 저장하는 중</string>
     <string name="phase_planning_composing">구성하고 작곡하는 중</string>
-    <string name="phase_music_engine">더 빠른 음악 엔진을 받는 중</string>
+    <string name="phase_music_engine">새 음악 엔진을 받는 중</string>
     <string name="phase_singing_score">악보대로 노래하는 중</string>
     <string name="phase_decoding_cover">원곡을 읽는 중</string>
     <string name="phase_reading_cover">원곡의 멜로디를 읽는 중</string>

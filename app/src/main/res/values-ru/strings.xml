@@ -1348,7 +1348,7 @@
     <string name="phase_rendering_sound">создание звука</string>
     <string name="phase_writing_song">запись песни</string>
     <string name="phase_planning_composing">план и сочинение</string>
-    <string name="phase_music_engine">загрузка быстрого движка музыки</string>
+    <string name="phase_music_engine">загрузка нового движка музыки</string>
     <string name="phase_singing_score">пение по вашей партитуре</string>
     <string name="phase_decoding_cover">чтение исходной песни</string>
     <string name="phase_reading_cover">чтение мелодии исходной песни</string>

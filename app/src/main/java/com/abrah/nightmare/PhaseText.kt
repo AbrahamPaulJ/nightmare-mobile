@@ -14,7 +14,7 @@ internal fun phaseText(ctx: Context, phase: String): String {
         val (from, to) = m.destructured
         return if (from.isEmpty()) ctx.getString(R.string.phase_converting_to, to) else ctx.getString(R.string.phase_converting_from_to, from, to)
     }
-    if (phase.startsWith("getting a faster music engine")) return ctx.getString(R.string.phase_music_engine)
+    if (phase.startsWith("getting a newer music engine")) return ctx.getString(R.string.phase_music_engine)
     SCALES.matchEntire(phase)?.let { return ctx.getString(R.string.phase_reading_scales, it.groupValues[1]) }
     return when {
         phase.startsWith("extracting ") -> ctx.getString(R.string.phase_extracting_file, phase.removePrefix("extracting "))

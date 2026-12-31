@@ -1324,7 +1324,7 @@
     <string name="phase_rendering_sound">正在生成声音</string>
     <string name="phase_writing_song">正在写入歌曲</string>
     <string name="phase_planning_composing">正在规划和作曲</string>
-    <string name="phase_music_engine">正在下载更快的音乐引擎</string>
+    <string name="phase_music_engine">正在下载新版音乐引擎</string>
     <string name="phase_singing_score">正在演唱你的乐谱</string>
     <string name="phase_decoding_cover">正在解码原曲</string>
     <string name="phase_reading_cover">正在读取原曲旋律</string>

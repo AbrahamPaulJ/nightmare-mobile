@@ -1359,7 +1359,7 @@
     <string name="phase_rendering_sound">rendering the sound</string>
     <string name="phase_writing_song">writing the song</string>
     <string name="phase_planning_composing">planning and composing</string>
-    <string name="phase_music_engine">getting a faster music engine</string>
+    <string name="phase_music_engine">getting a newer music engine</string>
     <string name="phase_singing_score">singing your score</string>
     <string name="phase_decoding_cover">decoding the cover song</string>
     <string name="phase_reading_cover">reading the cover\'s melody</string>
