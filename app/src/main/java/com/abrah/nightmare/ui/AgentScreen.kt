@@ -108,10 +108,6 @@ class AgentUi(
     val draft: String = "",
     /** ⭐ A LoRA the agent is downloading (`download_lora`): its name and live progress, or null. */
     val download: Pair<String, com.abrah.nightmare.ModelInstaller.Progress>? = null,
-    /** ⭐ The aspect of what the canvas's run makes — the live run's frame ([com.abrah.nightmare.canvas.runAspect]). */
-    val runAspect: Float = 1f,
-    /** ⭐ How far that run is ([com.abrah.nightmare.canvas.share]). */
-    val runShare: Float? = null,
     /** ⭐ The model on this phone is offered as a provider ([com.abrah.nightmare.vlm.PhoneChat.offered]). */
     val phoneModel: Boolean = false,
 )
@@ -132,8 +128,6 @@ class AgentActions(
     val onDeleteProfile: (String) -> Unit = {},
     val onAttach: (String) -> Unit = {},
     val onDetach: () -> Unit = {},
-    /** ⭐ The button under the still of a clip or a song: where it plays. */
-    val onOpenClip: (String) -> Unit = {},
     /** ⭐ Cancel on the download card — the installers' one cancel. */
     val onCancelDownload: () -> Unit = {},
 )
@@ -148,6 +142,8 @@ fun AgentScreen(
     ui: AgentUi,
     act: AgentActions,
     modifier: Modifier = Modifier,
+    /** ⭐ The canvas's own frames for its pictures and its Run. Null (a test) draws the picture alone. */
+    frames: com.abrah.nightmare.canvas.ChatFrames? = null,
 ) {
     var setup by rememberSaveable { mutableStateOf(!ui.config.ready) }
     var clearing by remember { mutableStateOf(false) }
@@ -182,17 +178,23 @@ fun AgentScreen(
                 setup = false
             }
         } else {
-            AgentChat(ui, act, Modifier.weight(1f))
+            // ⭐ Abraham, 2026-12-31: "if local model chosen add small warning at top".
+            if (ui.config.provider == Provider.PHONE) Text(
+                stringResource(R.string.chat_phone_slow), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+            )
+            AgentChat(ui, act, frames, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun AgentChat(ui: AgentUi, act: AgentActions, modifier: Modifier) {
+private fun AgentChat(ui: AgentUi, act: AgentActions, frames: com.abrah.nightmare.canvas.ChatFrames?, modifier: Modifier) {
     val list = rememberLazyListState()
-    val live = ui.runLog?.takeIf { it.running }
+    val live = ui.runLog?.takeIf { it.running && frames?.running != null }
     // ⭐ Consecutive tool calls fold into ONE row per turn (Violet Studio's accordion).
     val blocks = chatBlocks(ui.items)
+    val took = ui.items.lastOrNull { it is ChatItem.Took }
     // ⭐⭐ Follow the chat only while the person is at its end (the user, 2026-10-09: it force-
     // scrolled away from what they were reading). A drag up stops following; reaching the end again,
     // or sending, resumes it. What arrives meanwhile is counted on a pill instead.
@@ -230,12 +232,12 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, modifier: Modifier) {
             // empty — the agent reads whether to run from the wording (`AgentTools.systemPrompt`).
             itemsIndexed(blocks, key = { _, b -> b.key }) { _, b ->
                 when (b) {
-                    is ChatBlock.One -> ChatRow(b.item, act)
+                    is ChatBlock.One -> ChatRow(b.item, act, frames, last = b.item === took)
                     is ChatBlock.Tools -> ToolGroup(b.tools)
                 }
             }
-            // ⭐ The run as its picture's frame, log inside ([com.abrah.nightmare.canvas.RunFrame]).
-            if (live != null) item { com.abrah.nightmare.canvas.RunFrame(live, ui.runAspect, Modifier.fillMaxWidth(), fraction = ui.runShare) }
+            // ⭐ The run as its Output's page shows it ([com.abrah.nightmare.canvas.ChatRun]).
+            if (live != null) item { frames?.running?.invoke() }
             // ⭐⭐ A LoRA download the agent started shows the Models card's progress — bytes, bar,
             // phase, Cancel (the user, 2026-10-10: only an endless bar said anything was happening).
             ui.download?.let { (name, p) ->
@@ -250,7 +252,8 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, modifier: Modifier) {
         }
         // ⭐ "N new messages" — a tap goes to the FIRST of them, not the end.
         firstUnseen?.let { from ->
-            val n = blocks.size - from
+            // ⚠ The time under an answer is no message.
+            val n = blocks.drop(from).count { it !is ChatBlock.One || it.item !is ChatItem.Took }
             if (n > 0) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)) {
                 Pill(pluralStringResource(R.plurals.agent_new_messages, n, n), selected = true) {
                     firstUnseen = null
@@ -384,16 +387,14 @@ private fun ToolGroup(tools: List<ChatItem.Tool>) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChatRow(item: ChatItem, act: AgentActions) {
+private fun ChatRow(item: ChatItem, act: AgentActions, frames: com.abrah.nightmare.canvas.ChatFrames?, last: Boolean) {
     when (item) {
         is ChatItem.User -> if (item.text.isNotBlank()) UserMessage(item.text)
         is ChatItem.Assistant -> AgentMessage(item.text)
         // ⚠ Tools are drawn by [ToolGroup]; a lone one never reaches here.
         is ChatItem.Tool -> Unit
-        is ChatItem.Picture -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ChatPicture(item.path)
-            item.clip?.let { clip -> StudioOutlinedButton(onClick = { act.onOpenClip(clip) }) { Text(stringResource(R.string.agent_open_clip)) } }
-        }
+        is ChatItem.Picture -> if (item.image != null && frames != null) frames.picture(item) else ChatPicture(item.path)
+        is ChatItem.Took -> TookLine(item, last)
         is ChatItem.Error -> ErrorNotice(item.text)
         is ChatItem.Log -> Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(12.dp),
@@ -428,6 +429,23 @@ private fun ChatRow(item: ChatItem, act: AgentActions) {
     }
 }
 
+/**
+ * ⭐ What the request took, under its answer: the whole time, and without the pictures when it made some (Abraham, 2026-12-31). The [last] one has
+ * the log too, in the Run bar's own box.
+ */
+@Composable
+private fun TookLine(took: ChatItem.Took, last: Boolean) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    val all = com.abrah.nightmare.canvas.formatMs(took.ms)
+    Text(
+        took.withoutMs?.let {
+            val words = if (took.clips > 0) R.string.chat_took_run else if (took.pictures > 1) R.string.chat_took_pictures else R.string.chat_took_picture
+            stringResource(words, all, com.abrah.nightmare.canvas.formatMs(it))
+        } ?: all,
+        style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = MESSAGE_PAD, end = 8.dp),
+    )
+    if (last) com.abrah.nightmare.canvas.LogAndShare(took.log)
+}
+
 /** ⭐ The person's message: a violet bubble on the right, with Copy under it. */
 @Composable
 private fun UserMessage(text: String) {
@@ -454,10 +472,10 @@ private fun AgentMessage(text: String) {
             MarkdownText(
                 text,
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant).padding(14.dp),
+                    .background(MaterialTheme.colorScheme.surfaceVariant).padding(MESSAGE_PAD),
             )
         }
-        CopyAction(text)
+        CopyAction(text, Modifier.padding(start = MESSAGE_PAD - 8.dp)) // ⚠ 8: its icon stands that far inside its target.
     }
 }
 
@@ -647,6 +665,8 @@ internal fun setupOf(chosen: Provider, config: AgentConfig, base: String): Agent
 internal fun providersOffered(phoneModel: Boolean, current: Provider): List<Provider> =
     Provider.entries.filter { it != Provider.PHONE || phoneModel || current == it }
 
+/** Where a message's words start, and what stands under them. */
+private val MESSAGE_PAD = 14.dp
 private const val MAX_SUGGESTIONS = 40
 
 /**

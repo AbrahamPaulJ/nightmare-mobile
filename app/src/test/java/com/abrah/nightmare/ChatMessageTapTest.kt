@@ -51,7 +51,6 @@ class ChatMessageTapTest {
     private val opened = mutableListOf<String>()
     /** What the box handed over, and whether it was taken. */
     private val sent = mutableListOf<String>()
-    private val clips = mutableListOf<String>()
     private var items by mutableStateOf(emptyList<ChatItem>())
     private var taken = false
     private var draft by mutableStateOf("")
@@ -74,7 +73,7 @@ class ChatMessageTapTest {
                 NightmareTheme(darkTheme = true) {
                     if (inChat) AgentScreen(
                         AgentUi(listOf(said) + items, false, config, AgentMode.CREATE_RUN, emptyMap(), false, null, null, draft = draft),
-                        AgentActions(onSend = { sent += it; taken }, onDraft = { draft = it }, onOpenClip = { clips += it }),
+                        AgentActions(onSend = { sent += it; taken }, onDraft = { draft = it }),
                     )
                 }
             }
@@ -113,19 +112,6 @@ class ChatMessageTapTest {
             rule.waitForIdle()
         }
         rule.onNodeWithText("a fox in").assertExists()
-    }
-
-    /** ⭐ A clip's still did nothing and said nothing: a button leads to where it plays. A picture has none. */
-    @Test
-    fun theStillOfAClipLeadsToTheClip() {
-        items = listOf(ChatItem.Picture("/gone.png"))
-        rule.waitForIdle()
-        rule.onNodeWithText(app.getString(R.string.agent_open_clip)).assertDoesNotExist()
-        items = listOf(ChatItem.Picture("/gone.png", clip = "/files/clip.mp4"))
-        rule.waitForIdle()
-        rule.onNodeWithText(app.getString(R.string.agent_open_clip)).performClick()
-        rule.waitForIdle()
-        assertEquals(listOf("/files/clip.mp4"), clips)
     }
 
     /** ⭐ Android ends the app in the background: the words come back with the screen, also when another view was open. */

@@ -73,6 +73,8 @@ internal fun NodeResultPreview(
     onShowInfo: (() -> Unit)?,
     compareWith: CompareWith? = null,
     looks: LooksNav? = null,
+    /** ⭐ What the bin's question says where it does not empty a node ([ChatResult]). */
+    clearBody: String? = null,
 ) {
     // ⭐⭐⭐ **The icons, ABOVE the picture they act on** — the user's
     // call, 2026-09-22, and the same order the Received half uses.
@@ -97,7 +99,7 @@ internal fun NodeResultPreview(
                 deleteTitle = if (beforeImage != null) stringResource(R.string.inspector_drop_upscaled_title) else null,
                 deleteBody = if (beforeImage != null) {
                     stringResource(R.string.inspector_drop_upscaled_body)
-                } else null,
+                } else clearBody,
                 onKeep = onKeepImage,
                 onDownload = { onSaveImage() },
                 pictureKey = preview,

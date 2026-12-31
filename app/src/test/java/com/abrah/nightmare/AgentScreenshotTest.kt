@@ -41,7 +41,11 @@ class AgentScreenshotTest {
                     color = androidx.compose.material3.MaterialTheme.colorScheme.background,
                 ) {
                     if (setup) androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.padding(16.dp)) { com.abrah.nightmare.ui.AgentSetup(ui, AgentActions()) {} }
-                    else AgentScreen(ui, AgentActions(), androidx.compose.ui.Modifier.padding(16.dp))
+                    else AgentScreen(ui, AgentActions(), androidx.compose.ui.Modifier.padding(16.dp), com.abrah.nightmare.canvas.ChatFrames({}, ui.runLog?.let { run -> {
+                        androidx.compose.runtime.CompositionLocalProvider(com.abrah.nightmare.canvas.LocalRunShare provides 0.66f) {
+                            com.abrah.nightmare.canvas.ChatRun(com.abrah.nightmare.canvas.CanvasState(com.abrah.nightmare.canvas.defaultWorkflow()), NODE_TYPES, run) { null }
+                        }
+                    } }))
                 }
             }
         }
@@ -52,7 +56,7 @@ class AgentScreenshotTest {
         mode: AgentMode? = null,
         busy: Boolean = false,
         runLog: RunLogState? = null,
-    ) = AgentUi(items, busy, config, mode, emptyMap(), false, null, runLog, runShare = runLog?.let { 0.66f })
+    ) = AgentUi(items, busy, config, mode, emptyMap(), false, null, runLog)
 
     @Test
     fun setup() = shoot(

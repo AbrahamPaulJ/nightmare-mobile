@@ -876,7 +876,7 @@ class AgentCanvasTest {
         assertFalse(vm.canvas.workflow.graph.byId.getValue(out).params["adjust_colours"] == "true")
     }
 
-    /** ⭐ The chat gets the clip behind the still, and its button opens the Output that plays it, or Results once it is gone. */
+    /** ⭐ The chat gets the clip behind the still, and which Output and picture it is: its icons work on them. */
     @Test
     fun aClipIsHandedOverWithItsStill() {
         opened("t2v")
@@ -892,12 +892,68 @@ class AgentCanvasTest {
         }
         val r = AgentTools(app, core, host).call("run", JSONObject())
         assertEquals(mapOf(r.pictures.single() to "/files/clip.mp4"), r.clips)
-        vm.openClip("/files/clip.mp4")
-        assertEquals(com.abrah.nightmare.MainView.NODES, vm.mainView)
-        assertEquals(out, vm.canvas.editing)
-        vm.openClip("/files/another.mp4")
-        assertTrue(vm.showWorkflows)
-        assertEquals(com.abrah.nightmare.ui.LibraryTab.RESULTS, vm.libraryTab)
+        assertEquals(mapOf(r.pictures.single() to (out to "poster")), r.made)
+    }
+
+    /** ⭐⭐ The canvas has moved on: the Chat's picture still says the seed that made it, and its pixels come back under its own id. */
+    @Test
+    fun anOldPictureOfTheChatKeepsItsOwnSeedAndPixels() {
+        opened("txt2img")
+        val g = vm.canvas.workflow.graph
+        val sampler = g.nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }
+        val out = g.nodes.first { it.type == com.abrah.nightmare.MediaOutputNode.name }.id
+        val ran = vm.canvas.workflow.copy(graph = g.withParams(out, mapOf(com.abrah.nightmare.MediaOutputNode.AUTOSAVE to "false")))
+        vm.updateCanvas(vm.canvas.copy(workflow = ran))
+        fun land(id: String, seed: Long) {
+            vm.noteNodeRun(com.abrah.nightmare.NodeRun(sampler.id, sampler.type, com.abrah.nightmare.Outcome.RAN, 23_900, "seed $seed"))
+            vm.ops.images.put(android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888), id = id)
+            val made = mapOf(out to com.abrah.nightmare.Value.Image(id, 8, 8))
+            vm.landBatchRun(com.abrah.nightmare.GraphRun(emptyList(), made, totalMs = 1))
+            vm.keepLanded(made, ran)
+        }
+        land("one", 11)
+        val file = java.io.File(app.cacheDir, "one.png").apply { outputStream().use { android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+        assertEquals("one", VmCanvasHost(vm) { it() }.images()[out])
+        val p = ChatItem.Picture(file.path, node = out, image = "one")
+        land("two", 22)
+        assertEquals("the control: the canvas shows the next one", "two", vm.canvas.previews[out]?.first)
+        assertEquals("11", vm.chatPictures.seed(p))
+        vm.ops.images.remove("one")
+        var used: String? = null
+        vm.chatPictures.use(p) { used = it }
+        repeat(200) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); if (used == null) Thread.sleep(5) }
+        assertEquals("one", used)
+        assertNotNull(vm.imageOf("one"))
+    }
+
+    /** ⭐⭐ More pictures than the session remembers flows of: an autosaved one is described by the flow Results kept, not by the canvas's. */
+    @Test
+    fun aPictureOnlyResultsRemembersIsDescribedByItsOwnFlow() {
+        opened("txt2img")
+        val g = vm.canvas.workflow.graph
+        val out = g.nodes.first { it.type == com.abrah.nightmare.MediaOutputNode.name }.id
+        val prompt = g.nodes.first { it.type == "core.prompt" }.id
+        fun land(id: String, words: String, autosave: Boolean) {
+            val ran = vm.canvas.workflow.copy(graph = g.withParams(out, mapOf(com.abrah.nightmare.MediaOutputNode.AUTOSAVE to "$autosave")).withParams(prompt, mapOf("prompt" to words)))
+            vm.updateCanvas(vm.canvas.copy(workflow = ran))
+            vm.ops.images.put(android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888), id = id)
+            val made = mapOf(out to com.abrah.nightmare.Value.Image(id, 8, 8))
+            vm.landBatchRun(com.abrah.nightmare.GraphRun(emptyList(), made, totalMs = 1))
+            vm.keepLanded(made, ran)
+        }
+        fun until(done: () -> Boolean) = repeat(400) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); if (!done()) Thread.sleep(5) }
+        land("cow", "a cow in a field", autosave = true)
+        until { vm.kept.any { it.imageId == "cow" } }
+        val file = java.io.File(app.cacheDir, "cow.png").apply { outputStream().use { vm.ops.images.get("cow")!!.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+        repeat(70) { land("other$it", "a red car", autosave = false) }
+        val p = ChatItem.Picture(file.path, node = out, image = "cow")
+        fun told() = vm.chatPictures.details(p).joinToString { it.second }
+        assertTrue("the control: forgotten, it would be the canvas's: ${told()}", "a red car" in told())
+        var used: String? = null
+        vm.chatPictures.use(p) { used = it }
+        until { used != null }
+        assertEquals("cow", used)
+        assertTrue(told(), "a cow in a field" in told() && "a red car" !in told())
     }
 
     /** ⭐ "The same, but at night" can only keep the picture when the seed it was made with is told: the flow still says 0. */

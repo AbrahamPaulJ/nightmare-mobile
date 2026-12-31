@@ -403,6 +403,17 @@ object ErrorReport {
         }
     }
 
+    /** ⭐ The chip and its NPU, as the report and the Chat's log name them. */
+    internal fun chipName(caps: DeviceProbe.Caps): String =
+        if (!caps.qualcomm) "${caps.soc.ifBlank { Build.HARDWARE }} · not a Snapdragon, no Hexagon NPU" else "${caps.soc.ifBlank { Build.HARDWARE }} · HTP v${caps.arch}" +
+            when {
+                caps.measured -> " (measured)"
+                // ⭐ [DeviceProbe.learnPackFallback]: the guessed v85 runtime would not load here.
+                DeviceProbe.packFallback != null -> " (the v85 runtime would not load; running as v${caps.arch})"
+                caps.known -> " (from the chip table)"
+                else -> " (unknown chip, the floor)"
+            } + " · VTCM ${caps.vtcmMb} MB"
+
     /** `MemAvailable` from `/proc/meminfo`; 0 when unreadable. */
     internal fun availableRamBytes(): Long = runCatching {
         File("/proc/meminfo").useLines { lines ->
@@ -445,14 +456,7 @@ object ErrorReport {
             device = "${Build.MANUFACTURER} ${Build.MODEL}",
             android = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
             // ⚠ Not "HTP v68 (from the chip table)" on a chip with no Hexagon at all (GitHub #92).
-            chip = if (!caps.qualcomm) "${caps.soc.ifBlank { Build.HARDWARE }} · not a Snapdragon, no Hexagon NPU" else "${caps.soc.ifBlank { Build.HARDWARE }} · HTP v${caps.arch}" +
-                when {
-                    caps.measured -> " (measured)"
-                    // ⭐ [DeviceProbe.learnPackFallback]: the guessed v85 runtime would not load here.
-                    DeviceProbe.packFallback != null -> " (the v85 runtime would not load; running as v${caps.arch})"
-                    caps.known -> " (from the chip table)"
-                    else -> " (unknown chip, the floor)"
-                } + " · VTCM ${caps.vtcmMb} MB" +
+            chip = if (!caps.qualcomm) chipName(caps) else chipName(caps) +
                 // ⭐ The engine's own reading of the NPU, when a DiT launch has printed it ([BackendProcess.engineNpu]).
                 BackendProcess.engineNpu.let { e ->
                     if (e.isEmpty()) "" else " · engine says ${listOfNotNull(e["arch"], e["hwinfo"], e["hmx"], e["hmx8"]).joinToString(", ")}"

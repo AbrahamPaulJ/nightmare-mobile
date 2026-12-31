@@ -137,7 +137,9 @@ fun CanvasScreen(
     /** ⭐ Settings' "Hide chat view": the view button offers Default and Advanced only. */
     hideChat: Boolean = false,
     /** ⭐ The Agent view's body, below the top bar (`ui/AgentScreen.kt`). */
-    agentContent: @Composable (Modifier) -> Unit = {},
+    agentContent: @Composable (Modifier, ChatFrames) -> Unit = { _, _ -> },
+    /** ⭐ For the Chat's pictures no Output shows any more ([ChatResult]). */
+    chatPictures: ChatPictures? = null,
     /** ⭐ The shell's height, for a destination drawn below it from outside (the library). */
     onShellHeight: (androidx.compose.ui.unit.Dp) -> Unit = {},
     /**
@@ -592,9 +594,32 @@ fun CanvasScreen(
         )
     }
 
+    // ⭐ A picture of the Chat that no Output shows any more, open in the viewer or its details.
+    var oldViewed by remember { mutableStateOf<com.abrah.nightmare.agent.ChatItem.Picture?>(null) }
+    var oldInfo by remember { mutableStateOf<com.abrah.nightmare.agent.ChatItem.Picture?>(null) }
     if (mainView == com.abrah.nightmare.MainView.AGENT) {
-        agentContent(Modifier.fillMaxSize().padding(top = topPad).windowInsetsPadding(belowChrome(bottomPad + PAGE_GAP)))
+        val run = runLog.takeIf { it.running }
+        agentContent(
+            Modifier.fillMaxSize().padding(top = topPad).windowInsetsPadding(belowChrome(bottomPad + PAGE_GAP)),
+            ChatFrames(
+                picture = { p ->
+                    if (chatPictures != null) androidx.compose.runtime.CompositionLocalProvider(LocalRunShare provides runStatus.share()) {
+                        ChatResult(
+                            p, state, types, postLooks, run, chatPictures, imageFor, onSaveImage, onShareImage, onSendImage, onKeepImage, onStarImage,
+                            isKept, isFavourite, onDisabledAction, onClearOutput, onUpscaleNode,
+                            onView = { id, on -> oldViewed = p.takeIf { on == null }; onEdit { s -> s.copy(viewing = id, viewingNode = on) } },
+                            onInfo = { on -> if (on != null) showingNodeInfo = on else oldInfo = p },
+                        )
+                    }
+                },
+                // ⚠ An enlargement is drawn on its own picture ([ChatResult]).
+                running = run?.takeIf { postLooks?.upscalingNode == null }?.let { r -> {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalRunShare provides runStatus.share()) { ChatRun(state, types, r, imageFor) }
+                } },
+            ),
+        )
     }
+    oldInfo?.let { p -> chatPictures?.let { c -> com.abrah.nightmare.ui.ResultInfoDialog(c.details(p)) { oldInfo = null } } }
     // ⚠ Outside the Box, so the sheet's scrim covers the run bar too. Inside it
     // the bar would sit on top of the scrim and still be tappable, which is how
     // a graph gets run while its own inspector is open.
@@ -813,6 +838,8 @@ fun CanvasScreen(
     // ⭐ The picture in the viewer is being enlarged: it stays, the enlarged one takes its place when it is there ([com.abrah.nightmare.showing]).
     val enlargingNote = stringResource(com.abrah.nightmare.R.string.run_already_running).takeIf { viewedNode != null && postLooks?.upscalingNode == viewedNode }
     state.viewing?.let { id ->
+        val old = oldViewed?.takeIf { viewedNode == null && it.image == id }
+        val oldGone = stringResource(R.string.chat_picture_upscale_gone)
         imageFor(id)?.let { bmp ->
             FullscreenImage(
                 bmp,
@@ -847,11 +874,11 @@ fun CanvasScreen(
                         .map { it.key }
                         .firstOrNull { it in owners }
                         ?.let { state.videos[it] }
-                },
+                } ?: old?.clip,
                 seed = viewedNode?.let { n ->
                     state.openedSeeds[id] ?: seedFor(state.workflow.graph, n) { status[it]?.detail }
-                },
-                hasSampler = viewedNode?.let { samplerFor(state.workflow.graph, it) } != null,
+                } ?: old?.let { chatPictures?.seed?.invoke(it) },
+                hasSampler = viewedNode?.let { samplerFor(state.workflow.graph, it) } != null || old?.let { chatPictures?.seed?.invoke(it) } != null,
                 // ⚠ The SAMPLER only, not every input. A photo's viewer keeps
                 // its pick and bin — choosing the picture IS what that viewer is
                 // for. The sampler's preview is a derived crop with nothing to
@@ -910,11 +937,18 @@ fun CanvasScreen(
                             hasPair -> onDropEnlargement?.invoke(viewedNode)
                             // ⭐ Audit A08-7: the page's own bin. [onClearImage] is an image node's: it wrote a `uri`
                             // onto the Output and left the autosaved copy in Results.
-                            else -> onClearOutput(viewedNode)
+                            else -> {
+                                onClearOutput(viewedNode)
+                                // ⭐ Cleared from the Chat, it leaves the Chat.
+                                if (mainView == com.abrah.nightmare.MainView.AGENT) chatPictures?.remove?.invoke(id)
+                            }
                         }
                         onEdit { s -> s.copy(viewing = null, viewingNode = null) }
                     }
-                } else null,
+                } else old?.let { p -> {
+                    chatPictures?.drop?.invoke(p)
+                    onEdit { s -> s.copy(viewing = null, viewingNode = null) }
+                } },
                 // ⚠ Offered only when there IS a rolled seed and it is not
                 // already pinned — a lock button that is already locked says
                 // nothing, and the release lives in the run bar where it stays
@@ -932,7 +966,7 @@ fun CanvasScreen(
                 // — the same rule and the same words the inspector's row uses.
                 onUpscale = viewedNode
                     ?.takeIf { !viewedIsInput && onUpscaleNode != null }
-                    ?.let { n -> { onUpscaleNode?.invoke(n) } },
+                    ?.let { n -> { onUpscaleNode?.invoke(n) } } ?: old?.let { {} },
                 deleteDisabledReason = enlargingNote,
                 upscaleDisabledReason = enlargingNote ?: viewedNode
                     ?.let { state.workflow.graph.byId[it] }
@@ -944,10 +978,10 @@ fun CanvasScreen(
                                 "this output already enlarges every render. Untick auto upscale to choose"
                             else -> null
                         }
-                    },
+                    } ?: old?.let { oldGone },
                 onInfo = viewedNode
                     ?.takeIf { !viewedIsInput && detailsOfNode != null }
-                    ?.let { n -> { showingNodeInfo = n } },
+                    ?.let { n -> { showingNodeInfo = n } } ?: old?.let { p -> { oldInfo = p } },
                 // ⭐⭐ Received ⇄ Made, to swipe between while zoomed out.
                 // ⚠ Only when every page has a bitmap: a pager with a hole in
                 // it swipes to a black screen.

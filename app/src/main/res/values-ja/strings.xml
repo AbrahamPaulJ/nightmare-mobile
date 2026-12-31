@@ -1479,7 +1479,12 @@
 <string name="views_keep_edits_hint">別のモデルやフローを開いても、離れたフローの編集内容は保持され、再び開いたときに戻ります。オフの場合は毎回新しく開きます。保存済みのフローは常に保存した状態で開きます。</string>
 <string name="agent_clear_chat">チャットを消去</string>
 <string name="agent_attach">画像を添付</string>
-<string name="agent_open_clip">開いて再生</string>
+<string name="chat_phone_slow">このスマートフォン上のモデルは遅いことがあります。開発中です。</string>
+<string name="chat_took_picture">%1$s · 画像を除くと %2$s</string>
+<string name="chat_took_pictures">%1$s · 画像を除くと %2$s</string>
+<string name="chat_took_run">%1$s · 実行を除くと %2$s</string>
+<string name="chat_picture_upscale_gone">この画像はもうキャンバスにありません。結果でアップスケールしてください</string>
+<string name="chat_picture_clear_body">この画像はチャットから消えます。自動保存で保持されていた場合、履歴からも削除されます。保持したコピーやスター付きのコピーは残ります。</string>
 <string name="agent_detach">画像を外す</string>
 <string name="agent_profiles">保存済みの設定</string>
 <string name="agent_profile_delete">%1$s を削除</string>

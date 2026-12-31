@@ -13,6 +13,9 @@ fun interface ChatModel {
 
     /** ⭐ The chat's Stop: the answer in flight is not waited for. */
     fun abort() {}
+
+    /** ⭐ What the last answer cost, for the Chat's log; null = not known. */
+    val cost: StepCost? get() = null
 }
 
 /** ⭐ A sentence of the app's own for the person: the string and what goes into it. */
@@ -81,7 +84,11 @@ class LlmClient(
         open?.let { runCatching { it.disconnect() } }
     }
 
+    @Volatile override var cost: StepCost? = null
+        private set
+
     override fun complete(messages: JSONArray, tools: JSONArray): JSONObject {
+        cost = null
         if (!capReply) return send(messages, tools, null)
         return try {
             send(messages, tools, REPLY_TOKENS)
@@ -101,6 +108,7 @@ class LlmClient(
         maxTokens?.let { body.put("max_tokens", it) }
         if (tools.length() > 0) body.put("tools", tools).put("tool_choice", "auto")
         val reply = answer(request("POST", "/chat/completions", body.toString()))
+        cost = StepCost.ofUsage(reply.optJSONObject("usage"))
         val choice = reply.optJSONArray("choices")?.optJSONObject(0)
             ?: reply.toString().take(300).let { throw LlmError("the provider sent no answer: $it", Said(R.string.llm_no_answer, it)) }
         return choice.optJSONObject("message") ?: throw LlmError("the provider's answer has no message", Said(R.string.llm_no_message))

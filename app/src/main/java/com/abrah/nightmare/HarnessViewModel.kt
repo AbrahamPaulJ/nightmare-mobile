@@ -3687,10 +3687,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      *
      * ⚠ Asked for 2026-09-22: the output viewer had no ⓘ where Results has one.
      */
-    fun detailsOfNode(nodeId: String, leaving: Boolean = false): List<Pair<String, String>> {
+    fun detailsOfNode(nodeId: String, leaving: Boolean = false): List<Pair<String, String>> =
         // ⚠ The picture this node is SHOWING, for the Output line. `previews`
         // holds the id and its aspect, and the store knows the pixels.
-        val shown = canvas.rendered[nodeId] ?: canvas.previews[nodeId]?.first
+        detailsOf(nodeId, canvas.rendered[nodeId] ?: canvas.previews[nodeId]?.first, canvas.videos[nodeId], leaving)
+
+    /** ⭐ …of the picture [shown] that [nodeId] shows, or showed: the Chat's older ones. */
+    private fun detailsOf(nodeId: String, shown: String?, clip: String?, leaving: Boolean = false): List<Pair<String, String>> {
         // ⚠ The flow that MADE that picture ([flowBehind]), not the canvas as edited since: the prompt typed after the
         // Run is not this picture's.
         val g = graphBehind(shown, nodeId)
@@ -3708,7 +3711,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             times = { id -> t[id] },
             ranOn = took.ranOn,
             fixed = fixedFor(shown, g),
-            clip = canvas.videos[nodeId]?.let(::clipLengthOf),
+            clip = clip?.let(::clipLengthOf),
             leaving = leaving,
         ) { id -> seedOf(g, id, nodeId, shown) }.let { madeElsewhere(it, com.abrah.nightmare.canvas.ResultNotes.madeWith(took.ranOn)) }
     }
@@ -3736,7 +3739,58 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ What Results says of the picture [imageId] on [nodeId], a look tried on it too. Null when a Run made it here. */
     private fun openedOf(nodeId: String?, imageId: String?): Took? =
-        openedTook[nodeId?.let { postLooks.of(it) }?.takeIf { l -> l.items.any { it.imageId == imageId } }?.original?.imageId ?: imageId]
+        openedTook[nodeId?.let { postLooks.of(it) }?.takeIf { l -> l.items.any { it.imageId == imageId } }?.original?.imageId ?: imageId] ?: leftTook(imageId)
+
+    /**
+     * ⭐ What a picture of the Chat took and its seed, from when its Output still showed it ([rememberForChat]). ⚠ Read only once no node shows
+     * it: until then the canvas knows better, and after that the canvas's last Run is another picture's.
+     */
+    private val chatTook = object : LinkedHashMap<String, Took>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Took>?) = size > 256
+    }
+
+    private fun leftTook(imageId: String?): Took? =
+        chatTook[imageId]?.takeIf { canvas.previews.values.none { it.first == imageId } && canvas.rendered.values.none { it == imageId } }
+
+    /** ⭐ [imageId] on Output [nodeId] goes into the Chat, whose icons work on it when the canvas has moved on. Main thread. */
+    internal fun rememberForChat(nodeId: String, imageId: String) {
+        val took = tookOf(nodeId, imageId)
+        chatTook[imageId] = Took(lookTimes(took.times, nodeId, upscaledLook(nodeId, imageId)), took.ranOn, seedOf(flowBehind(imageId, nodeId).graph, nodeId, nodeId, imageId))
+    }
+
+    /** ⭐ What the Chat's icons do on a picture no Output shows any more ([com.abrah.nightmare.canvas.ChatResult]). */
+    val chatPictures = com.abrah.nightmare.canvas.ChatPictures(use = ::useChatPicture, drop = ::dropChatPicture, remove = { agent.remove(it) }, details = { p ->
+        detailsOf(p.node.orEmpty(), p.image, p.clip)
+    }, seed = { p -> p.image?.let { seedOf(flowBehind(it, p.node).graph, p.node.orEmpty(), p.node, it) } })
+
+    /**
+     * ⭐ [p]'s pixels back in the store under its own id, from the Chat's file, then [act] on it. ⚠ A picture whose flow this session has
+     * forgotten and Results does not hold is not used: kept or saved, it would carry the flow that is on the canvas now.
+     */
+    private fun useChatPicture(p: com.abrah.nightmare.agent.ChatItem.Picture, act: (String) -> Unit) {
+        val id = p.image ?: return
+        val known = ranFlows[id] != null
+        val pixels = ops.images.get(id) != null
+        if (known && pixels) return act(id)
+        // ⭐ [ranFlows] holds 64: after that the flow is the one Results kept with the picture, filed again for every reader ([flowBehind]).
+        val held = if (known) null else kept.firstOrNull { it.imageId == id } ?: return toast(text(R.string.run_picture_not_in_memory))
+        viewModelScope.launch {
+            val (flow, bmp) = withContext(Dispatchers.IO) {
+                held?.let { results.flow(it.id)?.workflow } to if (pixels) null else runCatching { android.graphics.BitmapFactory.decodeFile(p.path) }.getOrNull()
+            }
+            if ((held != null && flow == null) || (!pixels && bmp == null)) return@launch toast(text(R.string.run_picture_not_in_memory))
+            if (held != null && flow != null) { ranFlows[id] = flow; ranFixed[id] = held.fixedPrompts }
+            if (bmp != null) ops.images.put(bmp, id = id)
+            act(id)
+        }
+    }
+
+    /** ⭐ The bin on such a picture: out of the Chat, and autosave's copy out of Results, as [clearOutput] has it. */
+    private fun dropChatPicture(p: com.abrah.nightmare.agent.ChatItem.Picture) {
+        val id = p.image ?: return
+        kept.filter { it.auto && !it.favourite && it.id !in fromResults && it.imageId == id }.map { it.id }.takeIf { it.isNotEmpty() }?.let(::dropResults)
+        agent.remove(id)
+    }
 
     /**
      * ⭐ The seed the picture [imageId] on [nodeId] was made with, asked for sampler [id] of [g], the flow that made it. A seed the
@@ -7740,17 +7794,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * ⭐ The Chat's button under a clip's or a song's still: the Output that holds [clip], where it plays, or Results when the canvas
-     * has moved on.
-     */
-    fun openClip(clip: String) {
-        val at = canvas.workflow.graph.nodes.firstOrNull { it.type == MediaOutputNode.name && canvas.videos[it.id] == clip }
-            ?: return openDestination(MainView.RESULTS)
-        showView(MainView.NODES)
-        editCanvas { it.copy(editing = at.id) }
-    }
-
-    /**
      * ⭐⭐ A shell tile tapped. The library's three go through their own openers, which refresh
      * what they list (models off main, saved flows, results).
      */
@@ -7887,7 +7930,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         when (mainView) {
             MainView.NODES -> editCanvas { it.copy(editing = first.id) }
             MainView.AGENT -> agent.showPictures(
-                outs.mapNotNull { n -> canvas.previews[n.id]?.first?.let { ops.images.get(it) }?.let { it to canvas.videos[n.id] } },
+                outs.mapNotNull { n ->
+                    val id = canvas.previews[n.id]?.first ?: return@mapNotNull null
+                    ops.images.get(id)?.let { rememberForChat(n.id, id); com.abrah.nightmare.agent.AgentSession.Made(it, canvas.videos[n.id], n.id, id) }
+                },
             )
             else -> Unit
         }
@@ -9914,8 +9960,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // lives with it. Save, Share and every keep come through here.
         val node = com.abrah.nightmare.canvas.clipOwner(
             canvas.workflow.graph, canvas.previews, canvas.videos, imageId,
-        ) ?: return null
+        ) ?: return chatClip(imageId)
         return canvas.videos[node]?.let { java.io.File(it) }?.takeIf { it.isFile }
+    }
+
+    /** ⭐ …of a still in the Chat whose Output has moved on: its own file, or its copy in Results. ⚠ Never of one a node shows: [clipForImage] has said no. */
+    private fun chatClip(imageId: String): java.io.File? {
+        if (!agentLater.isInitialized() || canvas.previews.values.any { it.first == imageId }) return null
+        val clip = agent.items.firstNotNullOfOrNull { (it as? com.abrah.nightmare.agent.ChatItem.Picture)?.takeIf { p -> p.image == imageId }?.clip } ?: return null
+        return java.io.File(clip).takeIf { it.isFile } ?: kept.firstOrNull { it.imageId == imageId }?.let { keptClip(it.id) }
     }
 
     fun saveImage(imageId: String) {
@@ -11327,7 +11380,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val known = this.kept.firstOrNull { it.imageId == imageId || it.imageId == originalId || (originalId != null && it.id == item) }
             ?.let { results.named(it, graph) }
         // ⚠⚠ A look on a picture Results has: that item's own times and route. The session's last Run may be another flow's, or none.
-        val opened = openedTook[originalId ?: imageId]
+        val opened = openedTook[originalId ?: imageId] ?: leftTook(imageId)
         val made = originalId?.let { known?.timesOf(it) } ?: opened?.times
         fun run(l: Look?): Map<String, Long> = if (made != null) lookTimes(made, origin, l) else if (!current) emptyMap()
             else shownTimes(nodeMs.toMap(), lastRunMs?.takeIf { whole && ranWhole(origin, imageId) }, origin, l != null, l?.upscaleMs)
@@ -11398,6 +11451,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val todo = PostSteps.pending(base, now.params) { UpscalerChoice.resolve(getApplication(), it)?.id ?: it }
             val by = PostSteps.upscaleOf(now.signature, now.params)?.let(PostSteps::modelOf) ?: upscalerBehind(now.params)
             postDone[now.imageId] = PostDone.written(PostDone.after(before, PostDone.byOutput(todo, by, wide, now.width)))
+        }
+        // ⭐ The Chat shows this Output's picture too.
+        if (agentLater.isInitialized()) shownPixels(now.imageId)?.let { bmp ->
+            rememberForChat(nodeId, now.imageId)
+            agent.follow(nodeId, looks.items.map { it.imageId }.toSet() + listOfNotNull(looks.previous?.imageId), now.imageId, bmp)
         }
         if (!MediaOutputNode.autosaves(canvas.workflow.graph)) return
         val bmp = shownPixels(now.imageId) ?: return

@@ -31,6 +31,7 @@ class AgentSession(
     private val core: ApiCore,
     private val host: CanvasHost,
     private val scope: CoroutineScope,
+    clock: () -> Long = android.os.SystemClock::elapsedRealtime,
 ) {
     val items = mutableStateListOf<ChatItem>()
     var busy by mutableStateOf(false)
@@ -64,6 +65,7 @@ class AgentSession(
     /** The client of the chat's newest [Agent], for [stop]. */
     @Volatile private var llm: ChatModel? = null
     private var job: Job? = null
+    private val meter = ChatMeter(clock)
     @Volatile private var stopping = false
     private val asks = ConcurrentHashMap<Int, CompletableFuture<Int>>()
     private val nextAsk = AtomicInteger()
@@ -93,6 +95,8 @@ class AgentSession(
             items += ChatItem.Error(ctx.getString(com.abrah.nightmare.R.string.agent_not_ready))
             return false
         }
+        meter.start()
+        val head = logHead()
         // ⭐ The start choice travels with the chat's FIRST message, where the model reads it once.
         val first = items.none { it is ChatItem.User }
         items += ChatItem.User(t)
@@ -104,7 +108,7 @@ class AgentSession(
         job = scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    val note = picture?.let { describe(it) }
+                    val note = picture?.let { meter.tool("describe") { describe(it) } }
                     val sent = listOfNotNull(
                         AgentTools.modeNote(mode).takeIf { first && mode != null },
                         note,
@@ -112,8 +116,8 @@ class AgentSession(
                     ).joinToString("\n")
                     val onPhone = config.provider == Provider.PHONE
                     val a = agent ?: Agent(
-                        client().also { llm = it },
-                        AgentTools(ctx, core, host, ::ask, attachments = { attachments.toMap() }, stopped = { stopping }, said = { said.takeIf { onPhone } }),
+                        meter.of(client().also { llm = it }),
+                        meter.of(AgentTools(ctx, core, host, ::ask, attachments = { attachments.toMap() }, stopped = { stopping }, said = { said.takeIf { onPhone } })),
                         AgentTools.systemPrompt(language(), config.instructions),
                         words = { english, said -> said(english, said).orEmpty() },
                     ).also { agent = it }
@@ -122,11 +126,21 @@ class AgentSession(
             } catch (e: Exception) {
                 items += ChatItem.Error(e.message ?: e.javaClass.simpleName)
             } finally {
+                items += meter.took(head)
                 busy = false
             }
         }
         return true
     }
+
+    /** ⭐ What the log says over its steps, read as the request starts: the memory is then what the model finds. */
+    private fun logHead(): List<String> = ChatLog.head(
+        com.abrah.nightmare.BuildConfig.VERSION_NAME,
+        runCatching { com.abrah.nightmare.ErrorReport.chipName(com.abrah.nightmare.DeviceProbe.caps()) }.getOrDefault("unknown"),
+        com.abrah.nightmare.ErrorReport.availableRamBytes(), com.abrah.nightmare.DeviceProbe.totalRamBytes(),
+        config.provider, config.model,
+        onPhone = com.abrah.nightmare.vlm.PhoneChat.let { "${it.label} · ${it.source(ctx).model.name}" } + " · " + com.abrah.nightmare.vlm.VlmEngine.named(ctx),
+    )
 
     /**
      * ⭐⭐ An attached picture as the model will hear of it (the user's call, 2026-10-08: the model
@@ -173,20 +187,43 @@ class AgentSession(
         }
     }
 
-    /** ⭐ A canvas Run pressed in the Agent view: its pictures join the chat, each with the clip it is the still of. Main thread. */
-    fun showPictures(bitmaps: List<Pair<android.graphics.Bitmap, String?>>) {
+    /** ⭐ A picture a Run of the canvas made: its pixels, the clip it is the still of, its Output and its id. */
+    class Made(val picture: android.graphics.Bitmap, val clip: String?, val node: String, val image: String)
+
+    /** ⭐ A canvas Run pressed in the Agent view: its pictures join the chat. Main thread. */
+    fun showPictures(bitmaps: List<Made>) {
         if (bitmaps.isEmpty()) return
         scope.launch {
             cleanup.join()
             val paths = withContext(Dispatchers.IO) {
-                bitmaps.mapIndexed { i, (bmp, clip) ->
-                    File(File(ctx.filesDir, "agent").apply { mkdirs() }, "run_${System.currentTimeMillis()}_$i.png")
-                        .apply { writeBytes(ImageStore.encodePng(bmp)) }.absolutePath to clip
-                }
+                bitmaps.mapIndexed { i, m -> filed(m.picture, "$i") }
             }
-            paths.forEach { (path, clip) -> items += ChatItem.Picture(path, clip) }
+            paths.zip(bitmaps).forEach { (path, m) -> items += ChatItem.Picture(path, m.clip, m.node, m.image) }
         }
     }
+
+    private fun filed(bmp: android.graphics.Bitmap, name: String): String =
+        File(File(ctx.filesDir, "agent").apply { mkdirs() }, "run_${System.currentTimeMillis()}_$name.png")
+            .apply { writeBytes(ImageStore.encodePng(bmp)) }.absolutePath
+
+    /** ⭐ Output [node] shows another look ([image]) of a picture that is in the chat as one of [was]: the chat's follows. Main thread. */
+    fun follow(node: String, was: Set<String>, image: String, picture: android.graphics.Bitmap) {
+        fun mine(it: ChatItem) = it is ChatItem.Picture && it.node == node && it.image in was && it.image != image
+        newestLook[node] = image
+        if (items.none(::mine)) return
+        scope.launch {
+            val path = withContext(Dispatchers.IO) { runCatching { filed(picture, "look") }.getOrNull() } ?: return@launch
+            // ⚠ Id and file together, or a full disk leaves the old look's file under the new id. ⚠ Another look was chosen while this one was written.
+            if (newestLook[node] != image) return@launch
+            items.indices.forEach { i -> items[i].let { if (mine(it)) items[i] = (it as ChatItem.Picture).copy(path = path, image = image) } }
+        }
+    }
+
+    /** ⭐ By Output: the look [follow] was last told of. Main thread. */
+    private val newestLook = mutableMapOf<String, String>()
+
+    /** ⭐ Out of the chat: the picture was cleared from here. */
+    fun remove(image: String) { items.removeAll { it is ChatItem.Picture && it.image == image } }
 
     fun detach() {
         attached = null
@@ -206,7 +243,7 @@ class AgentSession(
         // ⚠ A question answered by [stop] is answered in the chat too: its buttons stayed live, and a tap on Delete or Save
         // first read "→ Delete" with nothing done. ⚠ Posted after the item itself, so it is there to settle.
         return try {
-            val place = f.get().takeIf { it in options.indices } ?: options.lastIndex
+            val place = meter.waiting { f.get() }.takeIf { it in options.indices } ?: options.lastIndex
             scope.launch(Dispatchers.Main) { settle(id, place) }
             options[place]
         } finally {

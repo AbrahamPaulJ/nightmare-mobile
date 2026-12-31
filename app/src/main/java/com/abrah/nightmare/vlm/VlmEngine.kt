@@ -52,6 +52,9 @@ object VlmEngine {
     /** Where the `:vlm` process loads the engine from: [dir], but in a trial build an engine being tried ([EngineTry]). */
     internal fun runDir(context: Context): File = if (BuildConfig.ENGINE_TRY) EngineTry.folder ?: dir(context) else dir(context)
 
+    /** ⭐ Which engine answers, for the Chat's log. */
+    internal fun named(context: Context): String = URL.substringAfterLast('/').removeSuffix(".zip") + if (runDir(context) == dir(context)) "" else " replaced by a trial one"
+
     internal fun trialDir(context: Context) = File(context.filesDir, "vlm-engine-trial")
 
     /** ⚠ At each start of the app, in every build: what a trial build left is never kept. */

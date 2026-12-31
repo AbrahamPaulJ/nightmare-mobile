@@ -41,5 +41,8 @@ internal object VlmNative {
         temp: Float, topK: Int, topP: Float, seed: Int, sink: Sink?,
     ): ByteArray?
 
+    /** ⭐ Engine 5: the last answer's tokens and times as one line of JSON (`engines/vlm/nmvlm.cpp`). ⚠ An older engine has no such function. */
+    @JvmStatic external fun nativeStats(handle: Long): String
+
     @JvmStatic external fun nativeFree(handle: Long)
 }
