@@ -1574,10 +1574,7 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                 // prompt it was fetched for is written the moment it lands.
                 done && (knob != null || m is HarnessViewModel.MissingModel.Translate || m is HarnessViewModel.MissingModel.Describe) ->
                     com.abrah.nightmare.ui.StudioButton(onClick = { vm.dismissMissingModel() }) { Text(stringResource(R.string.ok)) }
-                done -> com.abrah.nightmare.ui.StudioButton(onClick = {
-                    vm.dismissMissingModel()
-                    vm.runCanvasOrBatch()
-                }) { Text(stringResource(R.string.run)) }
+                done -> com.abrah.nightmare.ui.StudioButton(onClick = vm::runFromWindow) { Text(stringResource(R.string.run)) }
                 progress != null -> com.abrah.nightmare.ui.StudioButton(onClick = { vm.dismissMissingModel() }) {
                     Text(stringResource(R.string.model_hide))
                 }

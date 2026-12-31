@@ -99,9 +99,9 @@ class VmCanvasHost(
     override fun run(upscale: Boolean): String? {
         vm.agentRunning = true
         vm.agentUpscales = upscale
+        val asked = main { vm.missingModel }
         try {
             before = main { vm.canvas.previews.mapValues { it.value.first } }
-            val asked = main { vm.missingModel }
             val refused = main { vm.runCanvas() }
             if (refused != null) return refused
             // ⚠ Twice: a Run that learnt from its failure starts again by itself before the first one is over.
@@ -115,6 +115,8 @@ class VmCanvasHost(
                     else "${it.label} is not installed. The app is asking the person to download it"
                 }
         } finally {
+            // ⚠ Before it is no longer the Chat's: the Run its window starts is still this one.
+            runCatching { main { if (vm.missingModel !== asked) vm.chatStoppedAtWindow(upscale) } }
             vm.agentRunning = false
         }
     }

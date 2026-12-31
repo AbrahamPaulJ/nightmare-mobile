@@ -63,6 +63,7 @@ class AgentChatTest {
         assertEquals("Here it is.", withoutPictures("Here it is. ![cow](image.png)"))
         assertEquals("Look", withoutPictures("- [![cow](a.png)](b.html)\nLook"))
         assertEquals("nothing but the picture: its words", "cow in field", withoutPictures("![cow in field](image.png)"))
+        assertEquals("Here. Done", withoutPictures("Here.![cow](/a/cow (1).png) Done"))
         assertEquals("", withoutPictures("![](image.png)"))
         for (same in listOf("A [link](https://example.com)!", "```\n![a](b)\n```", "Wow! [see](x)")) assertEquals(same, withoutPictures(same))
     }

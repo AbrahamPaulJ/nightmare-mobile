@@ -4480,8 +4480,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun useModelHere() {
         val m = (missingModel as? MissingModel.Checkpoint)?.takeIf { it.here } ?: return
         flowOnto(m)
-        missingModel = null
-        runCanvasOrBatch()
+        runFromWindow()
     }
 
     /** The checks behind [modelsPresentOrAsk]: sets [missingModel] for the first model not here. */
@@ -4826,6 +4825,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun dismissMissingModel() {
+        chatWish = null
         // ⭐ The face model landed for a Results picture: its editor opens now ([askFaceModel]). Hidden mid-download,
         // it still waits; Not now forgets it.
         pendingFaceEdit?.let { r ->
@@ -7942,8 +7942,29 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ …and whether the person asked the Chat for a larger picture ([MediaOutputNode.forChat]). */
     @Volatile internal var agentUpscales = false
 
+    /**
+     * ⭐ [agentUpscales] of a Chat's Run that stopped at a window (a download, "Use X for this flow?"), for the Run that window starts
+     * ([runFromWindow]). Null once the window is closed, or a Run is pressed anywhere else: that one is the person's.
+     */
+    private var chatWish: Boolean? = null
+
+    /** The Chat's Run left this window open. */
+    internal fun chatStoppedAtWindow(upscale: Boolean) { if (missingModel != null) chatWish = upscale }
+
+    /** ⭐ Run in a download's window: the Run that stopped at it, begun again. ⚠ A Chat's is one plain Run, whatever batch is armed. */
+    fun runFromWindow() {
+        val wish = chatWish
+        dismissMissingModel()
+        if (wish == null) return runCanvasOrBatch()
+        chatWish = wish
+        runCanvas()
+    }
+
     /** ⭐ [w] as this Run takes it: the Chat's own enlarges only when that was asked for. */
-    private fun asRun(w: Workflow): Workflow = if (!agentRunning) w else w.copy(graph = MediaOutputNode.forChat(w.graph, agentUpscales, typesFor(w.graph)))
+    private fun asRun(w: Workflow): Workflow {
+        val asked = if (agentRunning) agentUpscales else chatWish ?: return w
+        return w.copy(graph = MediaOutputNode.forChat(w.graph, asked, typesFor(w.graph)))
+    }
 
     /**
      * ⭐ The last Run's lines as the Chat's log shares them. ⚠⚠ That log goes to strangers: a prompt node keeps its time alone (a short prompt is
@@ -14668,6 +14689,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private var runStartsOn: String? = null
 
     fun runCanvasOrBatch() {
+        chatWish = null
         TimedRun.asks(canvas.workflow.graph)?.let { timeAsks = it; return }
         // ⭐ A Default view run focuses its output page, where the run's frame is drawn (2026-10-10): the other pages stay a swipe away.
         // Elsewhere a sweep shows the canvas ([runCanvas]'s rule). ⚠ The Chat has no Run and stays where it is (Abraham, 2027-01-01).

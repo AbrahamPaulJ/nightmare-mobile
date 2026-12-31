@@ -103,8 +103,11 @@ internal fun withoutPictures(md: String): String {
     return left.ifEmpty { PICTURE.findAll(md).map { it.groupValues[1] }.filter { it.isNotBlank() }.joinToString("\n") }
 }
 
+/** `(address)`, brackets in it too: "(/a/cow (1).png)". */
+private const val ADDRESS = """\((?:[^()]|\([^()]*\))*\)"""
+
 /** `![words](address)` and `![words][name]`, also as a link: `[![words](address)](address)`. */
-private val PICTURE = Regex("""\[?!\[([^\]]*)](?:\([^)]*\)|\[[^\]]*])(?:]\([^)]*\))?""")
+private val PICTURE = Regex("""\[?!\[([^\]]*)](?:$ADDRESS|\[[^\]]*])(?:]$ADDRESS)?""")
 
 internal sealed interface MdBlock {
     data class Para(val text: String) : MdBlock

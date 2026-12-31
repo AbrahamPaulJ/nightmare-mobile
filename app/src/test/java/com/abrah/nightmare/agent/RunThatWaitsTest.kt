@@ -200,4 +200,30 @@ class RunThatWaitsTest {
         assertEquals(com.abrah.nightmare.MainView.AGENT, vm.mainView)
         vm.cancelRun()
     }
+
+    /** ⭐⭐ Second reading, 2027-01-01: the Run a window of the Chat's Run starts is still the Chat's, asked for or not; closed, the next is the person's. */
+    @Test
+    fun theRunOfItsOwnWindowKeepsWhatTheChatAskedFor() {
+        val engine = DitEngine.file(app)
+        fun enlarges() = vm.missingModel is HarnessViewModel.MissingModel.Upscale
+        fun ended() { repeat(300) { ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS); Thread.sleep(5); if (it > 5 && !vm.busy) return } }
+        fun stoppedAtWindow(switch: Boolean, asked: Boolean) {
+            drawing(upscales = switch)
+            assertTrue(engine.delete())
+            run("""{"upscale":$asked}""", popup = true)
+            assertTrue("${vm.missingModel}", vm.missingModel != null && !enlarges())
+            sparseFile(engine, DitEngine.FILE_BYTES)
+        }
+        stoppedAtWindow(switch = true, asked = false)
+        vm.runFromWindow(); ended()
+        assertNull("nobody asked: ${vm.missingModel}", vm.missingModel)
+        assertNull(vm.runError)
+        stoppedAtWindow(switch = false, asked = true)
+        vm.runFromWindow(); ended()
+        assertTrue("asked, and wants its upscaler: ${vm.missingModel}", enlarges())
+        stoppedAtWindow(switch = true, asked = false)
+        vm.dismissMissingModel()
+        vm.runCanvasOrBatch(); ended()
+        assertTrue("the person's own Run, with the flow's switch: ${vm.missingModel}", enlarges())
+    }
 }
