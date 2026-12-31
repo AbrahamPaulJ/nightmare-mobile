@@ -1,0 +1,115 @@
+package com.abrah.nightmare.agent
+
+import androidx.lifecycle.viewModelScope
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.CustomModels
+import com.abrah.nightmare.DeviceProbe
+import com.abrah.nightmare.DitEngine
+import com.abrah.nightmare.GraphRun
+import com.abrah.nightmare.HarnessOps
+import com.abrah.nightmare.HarnessViewModel
+import com.abrah.nightmare.MediaOutputNode
+import com.abrah.nightmare.ModelCatalog
+import com.abrah.nightmare.R
+import com.abrah.nightmare.SelectedModel
+import com.abrah.nightmare.Value
+import com.abrah.nightmare.WholeRenderHost
+import com.abrah.nightmare.api.ApiCore
+import com.abrah.nightmare.canvas.RECIPES
+import com.abrah.nightmare.ditSolidPng
+import com.abrah.nightmare.sparseFile
+import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.cancel
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLooper
+
+/** ⭐ The Chat's `run` through a real Run of the canvas, with only the engine stood in for, where the Run stops for the person. */
+@RunWith(RobolectricTestRunner::class)
+class RunThatWaitsTest {
+    private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val before = SelectedModel.id
+    private val spec = ModelCatalog.byId("z_image_turbo")!!
+    private lateinit var vm: HarnessViewModel
+
+    @Before
+    fun start() {
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750"))
+        for (f in spec.toFetch(app)) sparseFile(File(spec.ownDir(app), f.name), f.bytes)
+        sparseFile(DitEngine.file(app), DitEngine.FILE_BYTES)
+        File(DitEngine.dir(app), ".dit-engine").writeText(DitEngine.URL)
+        SelectedModel.set(app, spec.id)
+        vm = HarnessViewModel(app)
+        vm.ops.host = WholeRenderHost()
+        vm.ops.start = { true }
+        vm.ops.relaunch = { true }
+    }
+
+    @After
+    fun stop() {
+        vm.viewModelScope.cancel()
+        DeviceProbe.measuredForTest(null)
+        SelectedModel.set(app, before)
+        ModelCatalog.root(app).deleteRecursively()
+        CustomModels.scan(app)
+        DitEngine.dir(app).deleteRecursively()
+    }
+
+    private fun g() = vm.canvas.workflow.graph
+
+    private fun run(): ToolResult {
+        val core = ApiCore(app, HarnessOps(app, object : HarnessOps.Sink {
+            override fun say(text: String, bad: Boolean) {}
+        }), "agent")
+        var out: Result<ToolResult>? = null
+        Thread { out = runCatching { AgentTools(app, core, VmCanvasHost(vm)).call("run", JSONObject()) } }.start()
+        val end = System.nanoTime() + 30_000_000_000L
+        while (out == null) {
+            assertTrue("the Run never ended", System.nanoTime() < end)
+            ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
+            Thread.sleep(5)
+        }
+        assertNull("${vm.missingModel}", vm.missingModel)
+        return out!!.getOrThrow()
+    }
+
+    /** ⭐⭐ Second reading, 2026-12-31: an inpaint with nothing painted gave the picture before it as this Run's, to every model. */
+    @Test
+    fun anOldPictureIsNotTheAnswerOfARunThatMadeNone() {
+        vm.openRecipe(RECIPES.first { it.id == "inpaint" })
+        val photo = File(app.filesDir, "photo.png").apply { writeBytes(ditSolidPng(512, 512, 0xFF336699.toInt())) }
+        vm.editCanvas { it.setParams(g().nodes.first { n -> n.type == "core.image" }.id, mapOf("uri" to photo.absolutePath)) }
+        val old = vm.ops.images.put(android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888))
+        val output = g().nodes.first { it.type == MediaOutputNode.name }.id
+        vm.landBatchRun(GraphRun(emptyList(), mapOf(output to Value.Image(old, 8, 8)), totalMs = 1))
+        val r = run()
+        assertNull("nothing failed: no red line", vm.runError)
+        assertFalse(r.json.toString(), r.ok)
+        assertTrue(r.json.toString(), app.getString(R.string.run_nothing_masked) in r.json.getString("error"))
+        assertEquals(r.json.toString(), 0, r.json.getJSONArray("results").length())
+        assertTrue("${r.pictures}", r.pictures.isEmpty())
+    }
+
+    /** ⭐ …and a Run that ends well still hands its picture over, the same one when nothing was changed. */
+    @Test
+    fun aRunThatEndsWellGivesItsPicture() {
+        vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+        val sampler = g().nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }.id
+        vm.editCanvas { it.setParams(sampler, mapOf("width" to "256", "height" to "256", "seed" to "7")) }
+        vm.editCanvas { it.setParams(g().nodes.first { n -> n.type == "core.prompt" }.id, mapOf("prompt" to "a red fox")) }
+        for (time in listOf("made", "nothing changed since")) {
+            val r = run()
+            assertTrue("$time ${r.json}", r.ok)
+            assertEquals(time, 1, r.pictures.size)
+        }
+    }
+}

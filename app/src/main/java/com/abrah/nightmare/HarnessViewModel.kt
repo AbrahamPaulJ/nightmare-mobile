@@ -4299,6 +4299,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     internal var runAskedFor: MissingModel? = null
         private set
 
+    /** ⭐ What the last Run waits for the person to do ("generate: nothing masked..."), or null. ⚠ Not [runError]: nothing failed ([stopForPerson]). */
+    internal var runWaits: String? = null
+        private set
+
     /**
      * True when every model the canvas needs is here. Otherwise sets
      * [missingModel] for the FIRST that is not, and returns false.
@@ -9258,6 +9262,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun stopForPerson(r: GraphRun) {
         val (id, why) = r.waiting ?: return
         say("$id: $why")
+        runWaits = "$id: $why"
         toast(why)
         val node = canvas.workflow.graph.byId[id]
         val made = canvas.pictureInto(id, nodeTypes)?.let { ops.images.get(it) }
@@ -14603,6 +14608,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         canvasStatus.clear()
         runError = null
         runAskedFor = null
+        runWaits = null
         // ⚠ `elapsedRealtime`, not `currentTimeMillis`: a clock correction
         // mid-render must not make the timer jump or go backwards.
         runLog = com.abrah.nightmare.canvas.RunLogState(
