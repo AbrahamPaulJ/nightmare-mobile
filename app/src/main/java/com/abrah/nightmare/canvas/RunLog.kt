@@ -112,6 +112,10 @@ data class RunLogState(
     val lines: List<RunLine> = emptyList(),
     /** The node executing right now, or null when nothing is. */
     val now: String? = null,
+    /** ⭐ The model [now] runs, by its name; null for a node with none. */
+    val model: String? = null,
+    /** ⭐ What [now] says it is doing ("Upscaling with Kandinsky 4x"), until its sampler counts. */
+    val stage: String? = null,
     /**
      * How far through [now] the backend says it is, as done-of-total.
      *
@@ -174,6 +178,9 @@ data class RunLogState(
     val besideSeen: Boolean = false,
 ) {
     val running: Boolean get() = startedAtMs > 0L
+
+    /** ⭐ What works now, in the Chat's words: the stage, else the model, else the node. */
+    val atWork: String? get() = now?.let { stage?.replaceFirstChar { c -> c.uppercaseChar() } ?: model ?: it }
 
     /**
      * ⭐ The count is not the picture's: the person drawn once without the pose, and measured ([com.abrah.nightmare.OwnBody]). The label

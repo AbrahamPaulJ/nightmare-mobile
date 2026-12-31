@@ -171,6 +171,8 @@ fun RunFrame(
     onPicture: (() -> Unit)? = null,
     /** ⭐ How far the run is: the bottom bar's number and the notice's ([RunStatus.share]), never a sum of its own. Null: nothing is counted yet. */
     fraction: Float? = null,
+    /** ⭐ What works now ([LocalRunAtWork]); the Default view's frame says the node. */
+    atWork: String? = log.now,
 ) {
     var full by remember { mutableStateOf(false) }
     val a = aspect.takeIf { it.isFinite() && it > 0f }?.coerceIn(0.3f, 3f) ?: 1f
@@ -227,15 +229,15 @@ fun RunFrame(
                     modifier = Modifier.fillMaxSize().then(if (onPicture != null) Modifier.clickable(onClick = onPicture) else Modifier),
                 )
                 // ⚠ It takes the touches on it, or they went through to the picture.
-                FormingLine(log, fraction, now, Modifier.align(Alignment.BottomCenter).then(if (onPicture != null) Modifier.pointerInput(Unit) {} else Modifier))
+                FormingLine(log, atWork, fraction, now, Modifier.align(Alignment.BottomCenter).then(if (onPicture != null) Modifier.pointerInput(Unit) {} else Modifier))
             } else Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).graphicsLayer { alpha = pulse?.value ?: 1f }.clip(CircleShape).background(MaterialTheme.colorScheme.primary))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        log.now ?: stringResource(R.string.run_starting),
+                        atWork ?: stringResource(R.string.run_starting),
                         style = MeasureTextStyle, fontSize = 13.sp, color = Color.White,
-                        maxLines = 1, modifier = Modifier.weight(1f),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp),
                     )
                     // ⚠ Empty while nothing is counted, as the bar is then.
                     com.abrah.nightmare.ui.StudioCircularProgress(progress = { fraction ?: 0f }, modifier = Modifier.size(22.dp), strokeWidth = 3.dp, color = Color.White)
@@ -335,15 +337,22 @@ internal fun RunClockFrom(startedAtMs: Long, color: Color) {
 
 /** ⭐ The slim run line under a picture forming: the node at work, the step and the clock. ⚠ No bar: the page has one, at the bottom (Abraham, 2026-12-31). */
 @Composable
-private fun FormingLine(log: RunLogState, fraction: Float?, now: Long, modifier: Modifier) {
+private fun FormingLine(log: RunLogState, atWork: String?, fraction: Float?, now: Long, modifier: Modifier) {
     Column(modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f))) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
             // ⭐ The count first, then the node at work: what does not fit is cut at the end, never the number.
+            // ⚠ The Chat's words in the app's own letters: a model's name is long, and the fixed-width ones cut "Kandinsky 4x" off.
+            val count = log.stepLabel(androidx.compose.ui.platform.LocalContext.current, fraction)
             Text(
-                listOfNotNull(log.stepLabel(androidx.compose.ui.platform.LocalContext.current, fraction), log.now).joinToString("  ").ifEmpty { stringResource(R.string.run_starting) },
+                if (atWork == null || atWork == log.now) androidx.compose.ui.text.AnnotatedString(listOfNotNull(count, atWork).joinToString("  ").ifEmpty { stringResource(R.string.run_starting) })
+                else androidx.compose.ui.text.buildAnnotatedString {
+                    count?.let { append("$it ") }
+                    pushStyle(androidx.compose.ui.text.SpanStyle(fontFamily = com.abrah.nightmare.ui.NoteTextStyle.fontFamily, fontSize = com.abrah.nightmare.ui.NoteTextStyle.fontSize))
+                    append(atWork)
+                },
                 style = MeasureTextStyle, fontSize = 13.sp, color = Color.White,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp),
             )
@@ -359,6 +368,13 @@ internal fun RunStatus?.share(): Float? = this?.takeIf { it.kind != RunStatus.Ki
 
 /** ⭐ [share] for the frame on the output's page ([NodeResultPreview]). */
 internal val LocalRunShare = androidx.compose.runtime.compositionLocalOf<Float?> { null }
+
+/** ⭐⭐ The model at work and what it does, for the Chat's frame (Abraham, 2027-01-01: "each model running shud be made clear in chat mode"); null: the node, as on its page. */
+internal val LocalRunAtWork = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
+/** ⭐ [LocalRunAtWork]'s words. Before the first node: the model being loaded, as the bar says it, without its percent. */
+internal fun atWork(log: RunLogState?, status: RunStatus?): String? =
+    log?.atWork ?: status?.takeIf { it.kind == RunStatus.Kind.LOADING }?.let { s -> s.percent?.let { s.text.removeSuffix(" · $it%") } ?: s.text }
 
 /** ⭐ The id prefix of a picture forming (`HarnessViewModel.showLivePreview`), so a page can tell it from a result. */
 internal const val LIVE_FRAME_PREFIX = "live_"

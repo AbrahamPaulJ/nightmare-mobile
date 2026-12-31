@@ -11,14 +11,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -186,3 +190,14 @@ fun LabeledAction(icon: ImageVector, label: String, onClick: () -> Unit, modifie
 
 @Suppress("unused")
 private val keepHeight = Modifier.height(0.dp)
+
+/** ⭐ A tick with its words inside a window: "I have cooling", the Chat's log. ⚠ A setting is a [SwitchRow]. */
+@Composable
+internal fun TickRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().toggleable(on, role = Role.Checkbox, onValueChange = onChange),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    // The box stands under the text's edge, its touch room beyond it.
+    Checkbox(checked = on, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize().offset(x = (-14).dp))
+    Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.offset(x = (-14).dp))
+}

@@ -810,7 +810,7 @@ fun HarnessScreen(
                         com.abrah.nightmare.ui.AgentUi(
                             items = a.items, busy = a.busy, config = a.config, mode = a.mode,
                             models = a.models, modelsLoading = a.modelsLoading, modelsError = a.modelsError,
-                            runLog = vm.runLog, profiles = a.profiles, attached = a.attached, draft = a.draft,
+                            runLog = vm.runLog, profiles = a.profiles, attached = a.attached, draft = a.draft, atWork = a.atWork,
                             // ⚠ Only while the agent is working: a download from the browser is not the chat's.
                             download = vm.loraDownload.takeIf { a.busy },
                             phoneModel = com.abrah.nightmare.vlm.PhoneChat.offered,

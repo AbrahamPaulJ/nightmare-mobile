@@ -59,6 +59,18 @@ class AgentSession(
     var modelsError by mutableStateOf<String?>(null)
         private set
 
+    /** ⭐ The chat model at work now, by name, for the line over the Chat's bar (Abraham, 2027-01-01: "each model running"); null while a tool is. */
+    var atWork by mutableStateOf<String?>(null)
+        private set
+
+    private fun namedAtWork(m: ChatModel): ChatModel = object : ChatModel by m {
+        override fun complete(messages: org.json.JSONArray, tools: org.json.JSONArray): org.json.JSONObject {
+            val name = config.let { ChatLog.modelOf(it.provider, it.model, com.abrah.nightmare.vlm.PhoneChat.label) }
+            scope.launch(Dispatchers.Main) { atWork = name }
+            try { return m.complete(messages, tools) } finally { scope.launch(Dispatchers.Main) { atWork = null } }
+        }
+    }
+
     private var agent: Agent? = null
     /** The person's newest message, their own words only: a picture's description has numbers too. */
     @Volatile private var said = ""
@@ -116,12 +128,12 @@ class AgentSession(
                     ).joinToString("\n")
                     val onPhone = config.provider == Provider.PHONE
                     val a = agent ?: Agent(
-                        meter.of(client().also { llm = it }),
+                        namedAtWork(meter.of(client().also { llm = it })),
                         meter.of(AgentTools(ctx, core, host, ::ask, attachments = { attachments.toMap() }, stopped = { stopping }, said = { said.takeIf { onPhone } })),
                         AgentTools.systemPrompt(language(), config.instructions),
                         words = { english, said -> said(english, said).orEmpty() },
                     ).also { agent = it }
-                    a.send(sent, emit = { item -> withLog(explained(item), a).let { scope.launch(Dispatchers.Main) { items += it } } }, cancelled = { stopping })
+                    a.send(sent, emit = { item -> withLog(explained(item), a).takeUnless { it is ChatItem.Assistant && it.text.isBlank() }?.let { scope.launch(Dispatchers.Main) { items += it } } }, cancelled = { stopping })
                 }
             } catch (e: Exception) {
                 items += withLog(ChatItem.Error(e.message ?: e.javaClass.simpleName), agent, e)
@@ -395,6 +407,7 @@ class AgentSession(
      * few cents of leeway, then every paid model refuses, and only credits or a free model help.
      */
     private fun explained(item: ChatItem): ChatItem {
+        if (item is ChatItem.Assistant) return ChatItem.Assistant(com.abrah.nightmare.ui.withoutPictures(item.text))
         if (item !is ChatItem.Error || config.provider != Provider.OPENROUTER) return item
         if ("(HTTP 402)" !in item.text || "image or video output" in item.text) return item
         return ChatItem.Error(ctx.getString(com.abrah.nightmare.R.string.agent_openrouter_credits) + "\n\n" + item.text)

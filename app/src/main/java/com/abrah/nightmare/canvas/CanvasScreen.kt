@@ -607,7 +607,7 @@ fun CanvasScreen(
             Modifier.fillMaxSize().padding(top = topPad).windowInsetsPadding(belowChrome(bottomPad + PAGE_GAP)),
             ChatFrames(
                 picture = { p ->
-                    if (chatPictures != null) androidx.compose.runtime.CompositionLocalProvider(LocalRunShare provides runStatus.share()) {
+                    if (chatPictures != null) androidx.compose.runtime.CompositionLocalProvider(LocalRunShare provides runStatus.share(), LocalRunAtWork provides atWork(run, runStatus)) {
                         ChatResult(
                             p, state, types, postLooks, run, chatPictures, imageFor, onSaveImage, onShareImage, onSendImage, onKeepImage, onStarImage,
                             isKept, isFavourite, onDisabledAction, onClearOutput, onUpscaleNode,
@@ -618,7 +618,7 @@ fun CanvasScreen(
                 },
                 // ⚠ An enlargement is drawn on its own picture ([ChatResult]).
                 running = run?.takeIf { postLooks?.upscalingNode == null }?.let { r -> {
-                    androidx.compose.runtime.CompositionLocalProvider(LocalRunShare provides runStatus.share()) { ChatRun(state, types, r, imageFor) }
+                    androidx.compose.runtime.CompositionLocalProvider(LocalRunShare provides runStatus.share(), LocalRunAtWork provides atWork(run, runStatus)) { ChatRun(state, types, r, imageFor) }
                 } },
             ),
         )

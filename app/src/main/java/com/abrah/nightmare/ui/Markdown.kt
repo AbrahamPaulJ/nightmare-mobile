@@ -87,6 +87,25 @@ private fun CodeBlock(code: String) {
     }
 }
 
+/**
+ * ⭐ [md] without its Markdown pictures, and without the lines that held nothing else: the Chat shows a Run's picture itself, and the address a
+ * model makes up for one opens nothing. ⚠ Code stays as it is. Nothing but pictures: their words.
+ */
+internal fun withoutPictures(md: String): String {
+    if ("![" !in md) return md
+    var code = false
+    val left = md.lines().mapNotNull { line ->
+        if (line.trimStart().startsWith("```")) code = !code
+        if (code || !PICTURE.containsMatchIn(line)) line
+        // ⚠ "- " alone, or the brackets of a picture that was a link, are nothing either.
+        else PICTURE.replace(line, "").trimEnd().takeIf { rest -> rest.any { it.isLetterOrDigit() } }
+    }.joinToString("\n").trim()
+    return left.ifEmpty { PICTURE.findAll(md).map { it.groupValues[1] }.filter { it.isNotBlank() }.joinToString("\n") }
+}
+
+/** `![words](address)` and `![words][name]`, also as a link: `[![words](address)](address)`. */
+private val PICTURE = Regex("""\[?!\[([^\]]*)](?:\([^)]*\)|\[[^\]]*])(?:]\([^)]*\))?""")
+
 internal sealed interface MdBlock {
     data class Para(val text: String) : MdBlock
     data class Heading(val level: Int, val text: String) : MdBlock

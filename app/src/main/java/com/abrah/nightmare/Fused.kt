@@ -3423,6 +3423,23 @@ object MediaOutputNode : NodeType {
     fun asPlain(ran: com.abrah.nightmare.canvas.Workflow, outputs: Set<String>): com.abrah.nightmare.canvas.Workflow =
         if (outputs.isEmpty()) ran else ran.copy(graph = Graph(ran.graph.nodes.map { if (it.id in outputs) it.copy(params = PostSteps.off(it.params)) else it }))
 
+    /**
+     * ⭐⭐ [graph] as a Run of the Chat takes it: a picture is enlarged only when the person asked for that (Abraham, 2027-01-01: "Why is it
+     * upscaling? I didnt ask"), whatever the flow's own switch says. [asked] with every switch off: the last Outputs enlarge, this once.
+     * ⚠ Only the graph that runs: the flow on the canvas keeps its switch. ⚠ A picture of the person's own wired straight into an Output is the
+     * Upscale flow: enlarging is all it does, so opening it was asking.
+     */
+    fun forChat(graph: Graph, asked: Boolean, types: Map<String, NodeType>): Graph {
+        val drawn = graph.nodes.filter { n ->
+            n.type == name && !takesVideo(graph, n, types) && n.inputs["media"]?.let { graph.byId[it.node] }.let { it != null && it.type != LoadImageNode.name }
+        }
+        val on = drawn.filter { autoUpscales(it) }
+        val change = if (!asked) on.associate { it.id to "false" }
+            else if (on.isEmpty()) drawn.filter { isLastOutput(graph, it.id) }.associate { it.id to "true" }
+            else emptyMap()
+        return if (change.isEmpty()) graph else Graph(graph.nodes.map { n -> change[n.id]?.let { n.copy(params = n.params + (UPSCALE to it)) } ?: n })
+    }
+
     /** ⭐ Colour: the ids are the rows' words ([knobLabel]). [BRIGHTNESS]..[WARMTH] show while [ADJUST] is on. */
     const val AUTO_COLOR = "auto_colour"
     const val ADJUST = "adjust_colours"

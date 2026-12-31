@@ -1483,6 +1483,7 @@
 <string name="agent_attach">画像を添付</string>
 <string name="chat_phone_slow">このスマートフォン上のモデルは遅いことがあります。開発中です。</string>
 <string name="chat_took_picture">%1$s · 画像を除くと %2$s</string>
+<string name="chat_log_runs">画像生成のログも含める</string>
 <string name="chat_took_pictures">%1$s · 画像を除くと %2$s</string>
 <string name="chat_took_run">%1$s · 実行を除くと %2$s</string>
 <string name="chat_picture_upscale_gone">この画像はもうキャンバスにありません。結果でアップスケールしてください</string>

@@ -1493,6 +1493,7 @@
     <string name="agent_attach">Прикрепить картинку</string>
     <string name="chat_phone_slow">Модель на телефоне может работать медленно. Функция ещё в разработке.</string>
     <string name="chat_took_picture">%1$s · %2$s без изображения</string>
+    <string name="chat_log_runs">Добавить журнал создания изображений</string>
     <string name="chat_took_pictures">%1$s · %2$s без изображений</string>
     <string name="chat_took_run">%1$s · %2$s без запуска</string>
     <string name="chat_picture_upscale_gone">Этого изображения больше нет на холсте. Увеличьте его в результатах</string>

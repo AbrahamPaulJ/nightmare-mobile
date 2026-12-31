@@ -3,6 +3,7 @@ package com.abrah.nightmare.agent
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.HarnessViewModel
 import com.abrah.nightmare.IMAGE_SAMPLER_TYPES
+import com.abrah.nightmare.MediaOutputNode
 import com.abrah.nightmare.ModelCatalog
 import com.abrah.nightmare.api.ApiCore
 import com.abrah.nightmare.canvas.RECIPES
@@ -147,5 +148,48 @@ class MadeForHeldTest {
         assertEquals(setOf(3.5, 832.0, 1216.0, 8.0), numbersIn("cfg 3,5 at 832x1216, 8 steps."))
         assertEquals(setOf(12.0), numbersIn("ステップを１２に"))
         assertTrue(numbersIn("twelve steps").isEmpty())
+    }
+
+    private fun output() = vm.canvas.workflow.graph.nodes.last { it.type == MediaOutputNode.name }
+
+    /** ⭐⭐ Abraham, 2027-01-01: nobody asked for a larger picture, so the phone's model does not switch it on. */
+    @Test
+    fun anUpscaleNobodyAskedForStaysOff() {
+        opened("z_image_turbo")
+        val args = """{"params":{"${output().id}":{"auto_upscale":"true"}}}"""
+        assertTrue("auto_upscale" in set("Generate an image of a cow using MOSS , 512x768", args).getString("note"))
+        assertFalse(MediaOutputNode.autoUpscales(output()))
+        assertFalse(set("a cow, upscale it please", args).has("note"))
+        assertTrue(MediaOutputNode.autoUpscales(output()))
+        opened("z_image_turbo")
+        assertFalse("a provider's model is taken at its word", set(null, """{"params":{"${output().id}":{"auto_upscale":"true"}}}""").has("note"))
+        assertTrue(MediaOutputNode.autoUpscales(output()))
+    }
+
+    @Test
+    fun aLargerPictureIsAskedForInManyLanguages() {
+        for (s in listOf(
+            "upscale it", "Up-scale please", "make it bigger", "enlarge the cow", "in 4k", "a cow, 4x", "2 x larger", "high res", "high-quality",
+            "увеличь картинку", "апскейл", "放大两倍", "高清", "拡大して", "高解像度で", "업스케일 해줘", "해상도를 높여", "agrandis l'image", "vergrößern", "resolución más alta",
+        )) assertTrue(s, speaksOfEnlarging(s))
+        for (s in listOf("Generate an image of a cow using MOSS , 512x768", "a red fox", "a cow 4 x 3 metres", "seed 42, 8 steps", "рыжая лиса", "一只狐狸", "キツネの絵", "여우 그림"))
+            assertFalse(s, speaksOfEnlarging(s))
+    }
+
+    /** ⭐ Only the graph that runs is changed, and a flow that is nothing but an enlargement still enlarges. */
+    @Test
+    fun aRunOfTheChatEnlargesOnlyWhenAsked() {
+        opened("z_image_turbo")
+        val types = vm.nodeTypes
+        fun on(g: com.abrah.nightmare.Graph) = g.nodes.any { MediaOutputNode.autoUpscales(it) }
+        val off = vm.canvas.workflow.graph
+        val with = off.withParams(output().id, mapOf(MediaOutputNode.UPSCALE to "true"))
+        assertFalse(on(MediaOutputNode.forChat(with, asked = false, types)))
+        assertTrue(on(MediaOutputNode.forChat(with, asked = true, types)))
+        assertTrue(on(MediaOutputNode.forChat(off, asked = true, types)))
+        assertEquals(off, MediaOutputNode.forChat(off, asked = false, types))
+        val upscale = RECIPES.first { it.id == "upscale" }.build().graph
+        assertTrue("the control: the Upscale flow enlarges", on(upscale))
+        assertTrue(on(MediaOutputNode.forChat(upscale, asked = false, types)))
     }
 }

@@ -1469,6 +1469,7 @@
     <string name="agent_attach">附加图片</string>
     <string name="chat_phone_slow">手机上的模型可能较慢。此功能仍在开发中。</string>
     <string name="chat_took_picture">%1$s · 不含图片 %2$s</string>
+    <string name="chat_log_runs">包含图片生成日志</string>
     <string name="chat_took_pictures">%1$s · 不含图片 %2$s</string>
     <string name="chat_took_run">%1$s · 不含运行 %2$s</string>
     <string name="chat_picture_upscale_gone">此图片已不在画布上，请在结果中放大</string>

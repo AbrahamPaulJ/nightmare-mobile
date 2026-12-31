@@ -17,6 +17,20 @@ internal fun numbersIn(text: String): Set<Double> =
         .mapNotNull { it.value.replace(',', '.').toDoubleOrNull() }.toSet()
 
 /**
+ * ⭐ Whether the person's message says anything of a larger or sharper picture, in the app's languages and the commonest others: the phone's
+ * small model may not enlarge without it. ⚠ Alone it enlarges nothing, the model must ask for it too: "do not upscale" says the word as well.
+ */
+internal fun speaksOfEnlarging(text: String): Boolean = ENLARGE.containsMatchIn(text)
+
+private val ENLARGE = Regex(
+    """up-?\s?(scal|siz|res)|enlarg|bigger|larger|magnif|sharper|hi(gh(er)?)?[\s-]?(res|def|qual)|r[eé]sol|risol|aufl[öo]s|\bu?hd\b|(?<![\d\p{L}])\d ?k\b""" +
+        """|(?<![\d\p{L}])[2-8] ?[x×х](?!\s?\d)|(?<!\d )(?<![\d\p{L}])[x×х] ?[2-8](?!\d)|\b(double|twice|triple|quadruple)\b""" +
+        """|апскейл|увелич|крупнее|больше|разреш|ч[её]тче|放大|超分|高清|分辨率|解析度|更大|更清晰|倍|拡大|アップスケ|高解像|解像度|大きく|高画質|업스케일|확대|해상도|크게|고화질""" +
+        """|ampli|agrand|vergr[öo]|gr[öo](ß|ss)er|hochskal|ingrand|aument|powi[ęe]k|b[üu]y[üu]t|perbesar|phóng""",
+    RegexOption.IGNORE_CASE,
+)
+
+/**
  * ⭐⭐ The phone's own small model writes a CFG or steps a few-step model is not made for, unasked: 5 of 59 messages on the PC, "cfg 7.5"
  * for Anima Turbo on the phone (2026-12-30). ⇒ On each picture sampler of [after] such a value of THIS call ([req]) goes back to what the
  * node had in [before], or to the new model's own. What a model is made for is the inspector's rule ([madeFor]): imports and ordinary

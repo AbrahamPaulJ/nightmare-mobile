@@ -5,14 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.BatchParams
@@ -103,14 +98,7 @@ internal fun TimeChoice(minutes: Int, onMinutes: (Int) -> Unit, onCount: () -> U
 @Composable
 internal fun HeatTick(cooling: Boolean, onCooling: (Boolean) -> Unit) {
     Text(stringResource(R.string.timed_heat), style = NoteTextStyle, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp))
-    Row(
-        Modifier.fillMaxWidth().toggleable(cooling, role = Role.Checkbox, onValueChange = onCooling),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // The box stands under the text's edge, its touch room beyond it.
-        Checkbox(checked = cooling, onCheckedChange = null, modifier = Modifier.minimumInteractiveComponentSize().offset(x = (-14).dp))
-        Text(stringResource(R.string.timed_cooling), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.offset(x = (-14).dp))
-    }
+    com.abrah.nightmare.ui.TickRow(stringResource(R.string.timed_cooling), cooling, onCooling)
 }
 
 /** ⭐ Run with an hour or more set in a flow opened later: the same window, whose button runs. */

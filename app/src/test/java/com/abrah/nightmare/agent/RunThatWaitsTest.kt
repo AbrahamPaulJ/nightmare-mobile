@@ -66,19 +66,22 @@ class RunThatWaitsTest {
 
     private fun g() = vm.canvas.workflow.graph
 
-    private fun run(): ToolResult {
+    /** [popup]: the Run is to stop at a download. */
+    private fun run(args: String = "{}", popup: Boolean = false): ToolResult = chat(popup) { it.call("run", JSONObject(args)) }
+
+    private fun chat(popup: Boolean = false, ask: (String) -> Int = { AgentTools.CANCEL }, does: (AgentTools) -> ToolResult): ToolResult {
         val core = ApiCore(app, HarnessOps(app, object : HarnessOps.Sink {
             override fun say(text: String, bad: Boolean) {}
         }), "agent")
         var out: Result<ToolResult>? = null
-        Thread { out = runCatching { AgentTools(app, core, VmCanvasHost(vm)).call("run", JSONObject()) } }.start()
+        Thread { out = runCatching { does(AgentTools(app, core, VmCanvasHost(vm), ask = { q, _ -> ask(q) })) } }.start()
         val end = System.nanoTime() + 30_000_000_000L
         while (out == null) {
             assertTrue("the Run never ended", System.nanoTime() < end)
             ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
             Thread.sleep(5)
         }
-        assertNull("${vm.missingModel}", vm.missingModel)
+        if (!popup) assertNull("${vm.missingModel}", vm.missingModel)
         return out!!.getOrThrow()
     }
 
@@ -111,5 +114,57 @@ class RunThatWaitsTest {
             assertTrue("$time ${r.json}", r.ok)
             assertEquals(time, 1, r.pictures.size)
         }
+    }
+
+    private fun drawing(upscales: Boolean): String {
+        vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+        val sampler = g().nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }.id
+        val output = g().nodes.first { it.type == MediaOutputNode.name }.id
+        vm.editCanvas { it.setParams(sampler, mapOf("width" to "256", "height" to "256", "seed" to "7")) }
+        vm.editCanvas { it.setParams(g().nodes.first { n -> n.type == "core.prompt" }.id, mapOf("prompt" to "cow in field")) }
+        vm.editCanvas { it.setParams(output, mapOf(MediaOutputNode.UPSCALE to "$upscales")) }
+        // ⚠ Switching it on by hand offers the upscaler this phone does not have.
+        vm.dismissMissingModel()
+        return output
+    }
+
+    /** ⭐⭐ Abraham, 2027-01-01: "Why is it upscaling? I didnt ask". The flow's own switch stays on, and the picture claims no enlargement. */
+    @Test
+    fun theFlowsOwnUpscaleDoesNotEnlargeAChatsPicture() {
+        fun sizeOf(r: ToolResult): String {
+            assertTrue(r.json.toString(), r.ok)
+            return android.graphics.BitmapFactory.decodeFile(r.pictures.single()).let { "${it.width}x${it.height}" }
+        }
+        drawing(upscales = false)
+        val plain = sizeOf(run())
+        val output = drawing(upscales = true)
+        assertEquals("as with the switch off", plain, sizeOf(run()))
+        assertTrue("the person's switch", MediaOutputNode.autoUpscales(g().byId.getValue(output)))
+        assertEquals("what really ran", false, vm.postLooks.of(output)?.current?.params?.let { com.abrah.nightmare.PostSteps.on(it, MediaOutputNode.UPSCALE) } ?: false)
+        repeat(20) { ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS); Thread.sleep(5) }
+        assertNull("nothing enlarges it afterwards", vm.postLooks.upscalingNode)
+        assertNull(vm.runError)
+    }
+
+    /** ⭐ Asked for, with the switch off: the Run wants an upscaler, and none is on this phone. The control of the test above. */
+    @Test
+    fun anUpscaleThatWasAskedForIsWanted() {
+        for (on in listOf(false, true)) {
+            val output = drawing(upscales = on)
+            val r = run("""{"upscale":true}""", popup = true)
+            assertFalse("$on ${r.json}", r.ok)
+            assertTrue("${vm.missingModel}", vm.missingModel is HarnessViewModel.MissingModel.Upscale)
+            assertEquals("the switch is as it was", on, MediaOutputNode.autoUpscales(g().byId.getValue(output)))
+        }
+    }
+
+    /** ⚠⚠ The Chat's log is shared with strangers: the Run's lines join it, a prompt of three words does not. */
+    @Test
+    fun theRunsLinesForTheSharedLogHoldNoPrompt() {
+        drawing(upscales = false)
+        val r = run()
+        assertTrue("the control: the person's own log has it", r.log.any { "cow in field" in it })
+        assertTrue("${r.shared}", r.shared.size >= 2 && r.shared.any { "ran " in it })
+        assertFalse("${r.shared}", r.shared.any { "cow" in it || "/data" in it })
     }
 }

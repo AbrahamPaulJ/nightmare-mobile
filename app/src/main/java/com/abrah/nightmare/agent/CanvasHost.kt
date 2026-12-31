@@ -34,12 +34,14 @@ interface CanvasHost {
     fun edit(placed: Set<String> = emptySet(), own: (String) -> Set<String> = { emptySet() }, change: (CanvasState) -> CanvasState)
     /** Saves under [name], or the flow's own name, or the name the save dialog would offer. Returns it. */
     fun save(name: String?): String
-    /** ⭐ Presses Run and waits. Null = started and finished; else why it did not start. */
-    fun run(): String?
+    /** ⭐ Presses Run and waits. Null = started and finished; else why it did not start. [upscale]: the person asked for it ([com.abrah.nightmare.MediaOutputNode.forChat]). */
+    fun run(upscale: Boolean = false): String?
     /** Stops what the AGENT started: its Run, its LoRA download. */
     fun cancelRun()
     /** What the last Run left: its error, or what it waits for the person to do (null = neither), the run log, and each output node's picture. */
     fun lastRun(): Triple<String?, List<String>, Map<String, Bitmap>>
+    /** ⭐ The last Run's lines for the log a person shares: no prompt, no folder, no address. */
+    fun sharedLog(): List<String> = emptyList()
     /** ⭐ The clip or song each Output holds, by its id: its picture is only the still. */
     fun clips(): Map<String, String>
     /** ⭐ The id of the picture each Output shows, by the Output's. */
@@ -94,8 +96,9 @@ class VmCanvasHost(
     /** What each Output showed before the last [run]: [lastRun] must not hand it back as that run's picture. */
     @Volatile private var before: Map<String, String> = emptyMap()
 
-    override fun run(): String? {
+    override fun run(upscale: Boolean): String? {
         vm.agentRunning = true
+        vm.agentUpscales = upscale
         try {
             before = main { vm.canvas.previews.mapValues { it.value.first } }
             val asked = main { vm.missingModel }
@@ -142,6 +145,8 @@ class VmCanvasHost(
             .toMap()
         Triple(error, vm.history.nodeLines(), pictures)
     }
+
+    override fun sharedLog() = main { vm.runLinesToShare() }
 
     override fun clips() = main { vm.canvas.videos }
 

@@ -50,7 +50,7 @@ class ChatMeter(private val now: () -> Long) {
 
     sealed interface Step { val ms: Long }
     class Answer(override val ms: Long, val cost: StepCost?, val came: Boolean) : Step
-    class Tool(override val ms: Long, val name: String, val ok: Boolean, val pictures: Int, val clips: Int) : Step
+    class Tool(override val ms: Long, val name: String, val ok: Boolean, val pictures: Int, val clips: Int, val lines: List<String> = emptyList()) : Step
 
     private val steps = java.util.Collections.synchronizedList(mutableListOf<Step>())
     private val waited = java.util.concurrent.atomic.AtomicLong()
@@ -72,7 +72,7 @@ class ChatMeter(private val now: () -> Long) {
         var done: T? = null
         try { return block().also { done = it } } finally {
             val r = done as? ToolResult
-            steps += Tool(counted() - t, name, if (r != null) r.ok else done != null, r?.pictures?.size ?: 0, r?.clips?.size ?: 0)
+            steps += Tool(counted() - t, name, if (r != null) r.ok else done != null, r?.pictures?.size ?: 0, r?.clips?.size ?: 0, r?.shared.orEmpty())
         }
     }
 
@@ -105,6 +105,7 @@ class ChatMeter(private val now: () -> Long) {
         return ChatItem.Took(
             all, made.takeIf { it.isNotEmpty() }?.let { (all - it.sumOf(Tool::ms)).coerceAtLeast(0L) },
             pictures = made.sumOf { it.pictures }, clips = made.sumOf { it.clips }, log = ChatLog.text(head, done, all),
+            runs = made.map { it.lines }.filter { it.isNotEmpty() }.joinToString("\n\n") { (listOf("run:") + it).joinToString("\n") }.ifEmpty { null },
         )
     }
 }

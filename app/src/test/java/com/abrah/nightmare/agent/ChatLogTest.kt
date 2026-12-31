@@ -59,6 +59,24 @@ class ChatLogTest {
         assertNull("no picture, no second time", meter.took(emptyList()).withoutMs)
     }
 
+    /** ⭐ The Run's own lines travel beside the numbers, for the window's tick; a request with no picture has none. */
+    @Test
+    fun theRunsLinesStandBesideTheLog() {
+        fun of(shared: List<String>): ChatItem.Took {
+            meter.start()
+            meter.of(object : ToolBox {
+                override val specs = JSONArray(listOf(tool("run")))
+                override fun call(name: String, args: JSONObject) =
+                    ToolResult(JSONObject(), if (shared.isEmpty()) emptyList() else listOf("/data/user/0/a.png"), shared = shared)
+            }).call("run", JSONObject())
+            return meter.took(emptyList())
+        }
+        val took = of(listOf("prompt: ran 0ms", "sampler: ran 9.1s"))
+        assertEquals("run:\nprompt: ran 0ms\nsampler: ran 9.1s", took.runs)
+        assertTrue("sampler" !in took.log)
+        assertNull(of(emptyList()).runs)
+    }
+
     @Test
     fun theLogSaysWhatEachStepCost() {
         val log = phone().log

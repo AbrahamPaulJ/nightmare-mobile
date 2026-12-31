@@ -1504,6 +1504,7 @@
     <string name="agent_attach">Attach a picture</string>
     <string name="chat_phone_slow">The model on your phone can be slow. Work in progress.</string>
     <string name="chat_took_picture">%1$s · %2$s without the picture</string>
+    <string name="chat_log_runs">Include the log of the pictures</string>
     <string name="chat_took_pictures">%1$s · %2$s without the pictures</string>
     <string name="chat_took_run">%1$s · %2$s without the Run</string>
     <string name="chat_picture_upscale_gone">This picture is no longer on the canvas. Upscale it in Results</string>
