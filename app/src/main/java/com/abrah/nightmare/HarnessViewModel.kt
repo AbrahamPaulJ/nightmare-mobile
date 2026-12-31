@@ -12601,13 +12601,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             var lost: Throwable? = null
             val foreign = mutableListOf<String>()
             for (uri in uris) runCatching {
-                val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching
+                val unreadable = { throw java.io.IOException(text(R.string.run_picture_unreadable)) }
+                val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: unreadable()
                 val chunks = PngInfo.read(bytes.inputStream())
                 val j = chunks[PngInfo.NIGHTMARE]?.let { org.json.JSONObject(it) } ?: run {
                     // ⭐ GitHub #140: a ComfyUI or A1111 picture comes in too, as the Text to image flow its values make
                     // ([pictureParamsFlow], the Flows import's own), so Reopen opens it with them.
                     val r = com.abrah.nightmare.canvas.PictureParams.of(chunks) ?: return@runCatching
-                    val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching
+                    val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: unreadable()
                     results.keep(bmp, null, pictureParamsFlow(r), nodeTypes, seed = r.seed, model = r.model, prompt = r.prompt,
                         ranOn = mapOf(com.abrah.nightmare.canvas.ResultNotes.says(r.model)))
                     foreign += pictureParamsLine(r)
@@ -12616,7 +12617,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     return@runCatching
                 }
                 val loaded = com.abrah.nightmare.canvas.workflowFromJson(j.getString("flow"))
-                val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching
+                val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: unreadable()
                 val times = j.optJSONObject("times")?.let { t -> t.keys().asSequence().associateWith { k -> t.optLong(k) } }.orEmpty()
                 fun str(k: String) = j.optString(k).takeIf { !j.isNull(k) && it.isNotBlank() }
                 results.keep(
@@ -13658,15 +13659,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** ⚠ On a full disk every edit fails again: said once per reason, until a save works. */
+    private var autosaveSaid: String? = null
+
     private fun writeWorkflow(w: Workflow, view: com.abrah.nightmare.canvas.SavedView? = null) {
         try {
             store.save(CURRENT, w, nodeTypes, view)
-            viewModelScope.launch { worked("autosave") }
+            viewModelScope.launch { autosaveSaid = null; worked("autosave") }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
             say("could not save the workflow. ${e.message}", bad = true)
-            viewModelScope.launch { failed("autosave", text(R.string.save_failed, e.message ?: e.javaClass.simpleName), e) }
+            val why = e.message ?: e.javaClass.simpleName
+            viewModelScope.launch { if (why != autosaveSaid) { autosaveSaid = why; failed("autosave", text(R.string.save_failed, why), e) } }
         }
     }
 

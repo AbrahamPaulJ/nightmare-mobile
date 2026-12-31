@@ -283,6 +283,17 @@ class CrashReportTest {
         assertTrue(LastLines.left(ctx).isEmpty())
     }
 
+    /** ⭐ What one write costs: 200 full lines and a long prompt of several lines, cleaned whole each time ([LastLines]). */
+    @Test
+    fun cleaningTheLinesIsCheap() {
+        val prompt = List(12) { "line $it of a long prompt with many words, a castle, soft light, rain on the old bridge" }.joinToString("\n")
+        val lines = List(200) { "  $it.0ms [  INFO ] tensor blk.$it.attn.weight loaded in 12 ms, 4096 x 4096, buffer 7 of 9, free 5120 MB" }
+        repeat(20) { ErrorReport.redactLog(lines, listOf(prompt)) }
+        val each = (1..50).map { val t = System.nanoTime(); ErrorReport.redactLog(lines, listOf(prompt)); (System.nanoTime() - t) / 1e6 }.sorted()
+        println("LASTLINES clean: median ${each[25]} ms, worst ${each.last()} ms")
+        assertTrue("median ${each[25]} ms", each[25] < 25)
+    }
+
     /** ⚠ A file that cannot be written is left out in silence. */
     @Test
     fun linesThatCannotBeWrittenStopNothing() {
