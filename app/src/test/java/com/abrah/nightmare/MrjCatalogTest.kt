@@ -76,29 +76,25 @@ class MrjCatalogTest {
     @Test
     fun aDitWithNoBuildForThisPhoneIsUnlikely() {
         fun dit(name: String) = MrjCatalog.ditEntries("""[{"type":"file","path":"$name-Q4_0.gguf","size":1}]""").single()
-        val files = listOf("moss-a", "flux2-klein-4b-a", "krea2-a", "zimage-a").map(::dit)
         val gb = 1L shl 30
         val phones = linkedMapOf(
             "8 Elite 12 GB" to DeviceProbe.Caps(79, 8, true, "SM8750", ramBytes = 11 * gb),
             "8 Elite 8 GB" to DeviceProbe.Caps(79, 8, true, "SM8750", ramBytes = 15 * gb / 2),
-            "8 Gen 3 8 GB" to DeviceProbe.Caps(75, 8, true, "SM8650", ramBytes = 15 * gb / 2),
-            "8 Gen 2 12 GB" to DeviceProbe.Caps(73, 8, true, "SM8550", ramBytes = 11 * gb),
             "8s Gen 3 12 GB" to DeviceProbe.Caps(73, 4, true, "SM8635", ramBytes = 11 * gb),
-            "8s Gen 3 8 GB" to DeviceProbe.Caps(73, 4, true, "SM8635", ramBytes = 15 * gb / 2),
-            "8 Gen 1 12 GB" to DeviceProbe.Caps(69, 8, true, "SM8450", ramBytes = 11 * gb),
-            "888 8 GB" to DeviceProbe.Caps(68, 2, true, "SM8350", ramBytes = 15 * gb / 2),
             "MediaTek 12 GB" to DeviceProbe.Caps(68, 2, false, "MT6989", ramBytes = 11 * gb, qualcomm = false),
         )
-        val got = listOf(true, false).flatMap { cl ->
-            DitGpu.openClForTest = cl
-            phones.map { (n, c) -> "$n opencl=$cl: " + files.joinToString(" ") { MrjCatalog.fitFor(it, c).name } }
-        }
-        DitGpu.openClForTest = null
-        java.io.File("build/mrj-table.txt").writeText(got.joinToString("\n"))
         fun fit(name: String, phone: String) = MrjCatalog.fitFor(dit(name), phones.getValue(phone))
         assertEquals("the control", MrjCatalog.Fit.OK, fit("krea2-a", "8 Elite 12 GB"))
         assertEquals("by RAM", MrjCatalog.Fit.UNLIKELY, fit("krea2-a", "8 Elite 8 GB"))
         assertEquals("by chip", MrjCatalog.Fit.UNLIKELY, fit("krea2-a", "8s Gen 3 12 GB"))
+        try {
+            DitGpu.openClForTest = true
+            assertEquals("the GPU's own model without an NPU", MrjCatalog.Fit.OK, fit("flux2-klein-4b-a", "MediaTek 12 GB"))
+            DitGpu.openClForTest = false
+            assertEquals("no NPU and no OpenCL", MrjCatalog.Fit.UNLIKELY, fit("flux2-klein-4b-a", "MediaTek 12 GB"))
+        } finally {
+            DitGpu.openClForTest = null
+        }
         assertEquals("no family in its name", MrjCatalog.Fit.UNSURE, fit("somemodel", "8s Gen 3 12 GB"))
         val unknown = DeviceProbe.Caps(DeviceProbe.FLOOR_ARCH, 2, false, "SM9999", ramBytes = 15 * gb / 2)
         assertFalse(unknown.known)

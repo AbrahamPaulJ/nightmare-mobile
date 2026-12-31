@@ -320,6 +320,12 @@ object MrjCatalog {
     fun savedFile(context: Context, e: Entry): File =
         File(ModelCatalog.downloads(context), "${e.id}.${e.bytes}.${extOf(e)}.part")
 
+    /** ⭐ Whether a stopped download of [e] is saved. [names]: the downloads folder's, read once for the whole list; only a file that is there is asked for its bytes. */
+    fun resumes(context: Context, e: Entry, names: Set<String>): Boolean {
+        val f = savedFile(context, e)
+        return (f.name in names || f.name + ".part" in names || f.name + ".mt" in names) && ModelInstaller.partialBytes(f) > 0
+    }
+
     private fun extOf(e: Entry): String = e.file.substringAfterLast('.', "bin").lowercase()
 
     /** What downloads of other versions of [e] left ([savedFile]), and the names without a size from before that rule. */

@@ -159,6 +159,27 @@ class MrjSaveFirstTest {
         assertTrue("another model's file stays", other.exists())
     }
 
+    /** ⭐ A stopped download is known in each of its shapes: the card stays above and asks nothing (2027-01-01). */
+    @Test fun aStoppedDownloadIsKnownByItsSavedFile() {
+        val f = MrjCatalog.savedFile(ctx, entry)
+        fun known(e: MrjCatalog.Entry = entry) = MrjCatalog.resumes(ctx, e, f.parentFile!!.list().orEmpty().toSet())
+        assertFalse("nothing saved", known())
+        f.parentFile!!.mkdirs()  // (a fresh phone has none: the line above)
+        val part = File(f.path + ".part")
+        part.writeBytes(ByteArray(0))
+        assertFalse("not a byte yet", known())
+        part.writeBytes(ByteArray(10))
+        assertTrue("one stream's", known())
+        assertFalse("another size is another version", known(entry.copy(bytes = entry.bytes + 1)))
+        part.delete()
+        File(f.path + ".mt").writeBytes(ByteArray(100))
+        File(f.path + ".mt.ranges").writeText("5 7")
+        assertTrue("several streams'", known())
+        ModelInstaller.discard(f)
+        f.writeBytes(ByteArray(10))
+        assertTrue("whole, its import still to do", known())
+    }
+
     @Test fun withoutRoomItStreamsAndDropsTheLeftover() {
         room(body.size.toLong())
         val part = File(MrjCatalog.savedFile(ctx, entry).path + ".part")
