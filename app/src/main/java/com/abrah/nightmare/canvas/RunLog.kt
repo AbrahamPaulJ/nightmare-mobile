@@ -383,6 +383,8 @@ internal fun RunRows(
                     timed?.let { timedProgress(p.first, it) } ?: stringResource(R.string.batch_progress, p.first, p.second),
                     style = MeasureTextStyle,
                     color = MaterialTheme.colorScheme.primary,
+                    // ⚠ After the button, or hours gone and left stand against it and press its words into two lines.
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
                 )
                 StudioTextButton(onClick = onCancelBatch) {
                     Text(stringResource(R.string.batch_stop), fontSize = 12.sp)

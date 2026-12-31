@@ -137,7 +137,8 @@ class BatchRunTest {
         while (vm.busy) {
             assertTrue("the run never ended", System.nanoTime() < end)
             each()
-            ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+            // The wait for a cool battery is the phone's clock alone.
+            ShadowLooper.idleMainLooper(if (vm.runStatus?.waits() == true) 500 else 20, java.util.concurrent.TimeUnit.MILLISECONDS)
             Thread.sleep(5)
         }
     }

@@ -36,8 +36,8 @@ class TimedRunWindowTest {
     @After fun gone() { TimedRun.ticked = null }
 
     private fun s(id: Int) = rule.activity.getString(id)
-    private val seed = NODE_TYPES.getValue("sd.sample").widgets.first { it.name == "seed" }
-    private fun open(spec: String, type: String = "sd.sample", asks: Boolean = false, onSet: (String) -> Unit = {}) = rule.setContent {
+    private val seed = NODE_TYPES.getValue("sd15.sample").widgets.first { it.name == "seed" }
+    private fun open(spec: String, type: String = "sd15.sample", asks: Boolean = false, onSet: (String) -> Unit = {}) = rule.setContent {
         NightmareTheme(darkTheme = true) {
             BatchDialog(Node("s", type, mapOf(BatchParams.keyFor("seed") to spec)), seed, 1, onDismiss = {}, asksToRun = asks, onSet = onSet)
         }
