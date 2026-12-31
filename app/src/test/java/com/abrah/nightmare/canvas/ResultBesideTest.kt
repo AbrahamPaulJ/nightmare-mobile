@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -31,6 +32,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollToIndex
@@ -89,7 +91,7 @@ class ResultBesideTest {
     /** His flow: Text to image with MOSS-Image, Post-processing open. */
     private fun flow(w: Int, h: Int): Workflow = defaultWorkflow().let { f ->
         f.copy(graph = f.graph.copy(nodes = f.graph.nodes.map { n ->
-            if (n.id != "generate") n else n.copy(type = "moss.sample", params = n.params + mapOf("model" to "moss_image_4step", "width" to "$w", "height" to "$h", "aspect" to aspects.getValue(w to h)))
+            if (n.id != "generate") n else n.copy(type = "moss.sample", params = n.params + mapOf("model" to "moss_image_4step", "width" to "$w", "height" to "$h", "aspect" to (aspects[w to h] ?: "custom")))
         }))
     }
     private val aspects = mapOf((1024 to 768) to "4:3", (768 to 1024) to "3:4", (1024 to 1024) to "1:1", (1344 to 768) to "16:9")
@@ -235,6 +237,56 @@ class ResultBesideTest {
     @Test fun nothingToPress() {
         show(flow(1024, 768))
         rule.onNodeWithText("1024 x 768").assertIsDisplayed().assertHasNoClickAction()
+    }
+
+    /** The size in the empty frame: every word drawn, in three lines at most, inside the frame and in its middle both ways. */
+    private fun sizeIsWhole(w: Int, h: Int, what: String) {
+        val n = rule.onAllNodesWithText("$w x $h", useUnmergedTree = true).fetchSemanticsNodes().single { it.layoutInfo.isPlaced }
+        val read = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(read)
+        val t = read.single()
+        val at = n.layoutInfo.coordinates
+        val frame = empty()!!
+        val lines = (0 until t.lineCount).map { t.layoutInput.text.text.substring(t.getLineStart(it), t.getLineEnd(it)).trim() }
+        val drawn = (0 until t.lineCount).map { i ->
+            Rect(at.localToRoot(Offset(t.getLineLeft(i), t.getLineTop(i))), at.localToRoot(Offset(t.getLineRight(i), t.getLineBottom(i))))
+        }
+        val told = "$what: $lines $drawn in $frame"
+        assertTrue(told, !t.hasVisualOverflow && lines.size <= 3 && lines.joinToString(" ") == "$w x $h" && lines.none { it == "x $h" })
+        for (d in drawn) {
+            assertTrue(told, d.left >= frame.left && d.right <= frame.right && d.top >= frame.top && d.bottom <= frame.bottom)
+            // ⚠ A line's trailing space is measured with it.
+            assertEquals(told, frame.center.x, d.center.x, 6f)
+        }
+        assertEquals(told, frame.center.y, (drawn.first().top + drawn.last().bottom) / 2, 2f)
+    }
+
+    /** ⭐ Abraham, 1.6.501: at 512x2048 the frame said "512 x". The size is whole at every step that draws the frame. */
+    @Test fun theSizeIsWholeAtEveryShape() {
+        show(flow(1024, 768))
+        for ((w, h) in listOf(512 to 2048, 2048 to 512, 2048 to 2048)) for (z in DefaultZoom.entries.filter { it.columns }) {
+            set { zoom = z; state = CanvasState(flow(w, h)).withView(null) }
+            if (empty() != null) sizeIsWhole(w, h, "$z")
+            if (z == DefaultZoom.TWO80 && w != h) { assertTrue("$w x $h", empty() != null); shoot("size-${w}x$h") }
+        }
+    }
+
+    /** ⭐ …and in a frame of any width, clips' sizes too, with the phone's own letters and the largest. */
+    @Test fun theSizeIsWholeInAnyFrame() {
+        var size by mutableStateOf(512 to 2048)
+        var wide by mutableStateOf(200)
+        var font by mutableStateOf(1f)
+        val place = ResultPlace(PageRoom())
+        rule.setContent {
+            val own = androidx.compose.ui.platform.LocalDensity.current
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(own.density, font)) {
+                NightmareTheme(darkTheme = true) { Box(Modifier.width(wide.dp).height(160.dp)) { EmptyFrame(ResultSpot(place, size)) } }
+            }
+        }
+        for (s in listOf(512 to 2048, 2048 to 512, 832 to 480, 480 to 832, 1280 to 704, 512 to 320)) for (f in listOf(1f, 2f)) for (dp in listOf(300, 160, 110)) {
+            set { size = s; font = f; wide = dp }
+            sizeIsWhole(s.first, s.second, "font $f, $dp dp")
+        }
     }
 
     /** ⭐ Width and Height change the frame at once. */
