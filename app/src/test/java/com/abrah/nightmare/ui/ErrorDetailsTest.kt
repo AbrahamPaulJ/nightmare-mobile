@@ -93,9 +93,7 @@ class ErrorDetailsTest {
         }
         rule.onNodeWithContentDescription("Error details").assertDoesNotExist()
         rule.onNodeWithContentDescription("Share log").assertIsDisplayed()
-        // How it looks: `run-bar-failed-w384`.
-        rule.onNodeWithContentDescription("Close").assertExists()
-        println("CLOSE at " + rule.onNodeWithContentDescription("Close").fetchSemanticsNode().let { "${it.positionInRoot} ${it.size} ${it.boundsInRoot}" })
+        rule.onNodeWithContentDescription("close").assertIsDisplayed()
         rule.onNodeWithText("Log").performClick()
         rule.onNodeWithText("KEPT $blank").assertIsDisplayed()
         rule.onNodeWithText("Diagnose").performClick()
