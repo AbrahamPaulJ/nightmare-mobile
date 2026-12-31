@@ -32,7 +32,7 @@ int main(void) {
     const int kind = CASE == 4 ? 1 : CASE == 5 ? 2 : CASE; OLD = CASE == 4 || CASE == 5;
     const bool f16 = kind >= 6, hvx = kind == 3 || kind == 7, i8 = kind == 2;
     const int T = hvx ? 1 : 3;  // the bench runs the threads one after another, and the HVX path has a barrier between them
-    ctx.n_threads = T; ctx.n_threads_div = init_fastdiv_values(T); ctx.vtcm_base = (uint8_t *) vb; ctx.vtcm_size = 4u << 20; ctx.mdev.count = 1;
+    ctx.n_threads = T; ctx.n_threads_div = init_fastdiv_values(T); ctx.vtcm_base = (uint8_t *) vb; ctx.vtcm_size = (kind == 3 || f16 ? 8u : 4u) << 20; ctx.mdev.count = 1;
     float * W = calloc((size_t) K * N, 4);
     struct htp_tensor * w;
     if (f16) { w = tens(HTP_TYPE_F16, K, N, 2, K * 2, (size_t) K * N * 2); for (int i = 0; i < K * N; i++) { const uint16_t h = f2h(frnd() * 0.05f); ((uint16_t *) (uintptr_t) w->data)[i] = h; W[i] = h2f(h); } }
@@ -46,13 +46,14 @@ int main(void) {
     const uint32_t ats = htp_mm_get_weight_aligned_tile_size(w->type);
     kp->n_threads = T; kp->tile_size = htp_mm_get_weight_tile_size(w->type); kp->aligned_tile_size = ats; kp->div_ne00_padded = init_fastdiv_values(K);
     if (hvx) {
-        kp->kernel_type = f16 ? HTP_MM_KERNEL_HVX_F16_F16_VTCM : HTP_MM_KERNEL_HVX_QUANT_ROW; kp->n_prefetch = 2;
-        kp->src1_row_size = htp_mm_q8_0_tiled_row_size(K);
-        for (int m = 1024; m <= 8192 && !f16; m *= 2) {  // what the host asks of this path for a whole picture
+        kp->kernel_type = f16 ? HTP_MM_KERNEL_HVX_F16_F16_VTCM : HTP_MM_KERNEL_HVX_QUANT_ROW_FLAT; kp->n_prefetch = f16 ? 2 : 16;
+        kp->src1_row_size = htp_mm_q8_0_flat_row_size(K);
+        const int rows[4] = { 1, 64, 1024, 4096 };
+        for (int t = 1; t <= 4 && !f16; t += 3) for (int q = 0; q < 4; q++) {  // the host's two layouts of this path, tiled first; over the VTCM, the product goes to the CPU
             struct htp_mm_hvx_vtcm_layout a, b;
-            htp_mm_hvx_vtcm_layout_build(&a, HTP_MM_KERNEL_HVX_QUANT_ROW, w->type, K, m, 6, dst->nb[1], w->nb[1], x->nb[1], 0, 2, false, false);
-            htp_mm_hvx_vtcm_layout_build(&b, HTP_MM_KERNEL_HVX_QUANT_ROW_FLAT, w->type, K, m, 6, dst->nb[1], w->nb[1], x->nb[1], 0, 16, false, false);
-            printf("room: %d rows on HVX need %u KB of VTCM tiled, %u KB flat\n", m, (unsigned) (a.total_bytes >> 10), (unsigned) (b.total_bytes >> 10));
+            htp_mm_hvx_vtcm_layout_build(&a, HTP_MM_KERNEL_HVX_QUANT_ROW, w->type, K, rows[q], t, dst->nb[1], w->nb[1], x->nb[1], 0, 2, false, false);
+            htp_mm_hvx_vtcm_layout_build(&b, HTP_MM_KERNEL_HVX_QUANT_ROW_FLAT, w->type, K, rows[q], t, dst->nb[1], w->nb[1], x->nb[1], 0, 16, false, false);
+            printf("room: %d rows, %d threads on HVX need %u KB of VTCM tiled, %u KB flat\n", rows[q], t, (unsigned) (a.total_bytes >> 10), (unsigned) (b.total_bytes >> 10));
         }
     } else if (i8) {
         uint32_t mc = 0, nc = 0; bool pipe = false; size_t total = 0;
