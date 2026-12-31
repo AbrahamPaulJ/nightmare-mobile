@@ -139,8 +139,9 @@ object DitMemoryPlan {
         val freeRam = fp?.let { freeRamBudget(it, device.availBytes) }
         // ⚠ The key's budget never RAISES the free-RAM one (a learned 2.25 over SnapRef's 2, [snapRefFootprint]): the smaller of the two.
         // ⭐ [oldGpuBudget] is for a phone short of memory; with room (or free memory unread) the chip's own reads less from storage.
-        val roomy = keyBudget == OLD_GPU_BUDGET && req.gpu && device.knownArch in 1 until ModelCatalog.DIT_V73_MIN_ARCH &&
-            (device.availBytes <= 0L || device.availBytes >= OLD_GPU_ROOM)
+        // ⚠ Nor for what only the launch knows: a 16-bit import, whose block alone is about 490 MB ([gpuStreams]), or a run the GPU has no room for.
+        val old = keyBudget == OLD_GPU_BUDGET && req.family == Family.FLUX2 && device.knownArch in 1 until ModelCatalog.DIT_V73_MIN_ARCH
+        val roomy = old && (!req.gpu || gpuStreams(req) || device.availBytes !in 1 until OLD_GPU_ROOM)
         val budget = maxVramOverride ?: keyBudget?.takeUnless { roomy }?.let { cappedDitBudget(freeRam, it) } ?: chip ?: freeRam
         return Plan(
             keyBudget = keyBudget,
