@@ -13,6 +13,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -68,6 +69,17 @@ fun uprightColumns(workflow: Workflow, types: Map<String, NodeType>): UprightCol
     return UprightColumns(steps.take(left), steps.drop(left), shown + c.results + c.loose)
 }
 
+/** The line a node's name stands on, for [TwoColumns]; of a column's names the first. */
+private val NameLine = androidx.compose.ui.layout.HorizontalAlignmentLine { a, b -> minOf(a, b) }
+
+internal fun Modifier.nameLine(): Modifier = layout { m, c ->
+    val p = m.measure(c)
+    layout(p.width, p.height, mapOf(NameLine to p[androidx.compose.ui.layout.FirstBaseline])) { p.place(0, 0) }
+}
+
+/** ⚠ Two heads differ by an icon button's height at most: more is a name being typed anew, and another node's name found in its place. */
+private val HEADS_DIFFER = 24.dp
+
 /**
  * ⭐ The two columns, a thin line between them, also while a person types (the user, 2026-12-31).
  */
@@ -78,6 +90,9 @@ internal fun TwoColumns(
     first: @Composable () -> Unit, second: @Composable () -> Unit,
 ) {
     val line = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant
+    // ⭐ How far the first column stands under the second (or over it, below 0), so that their first names are on one line: one of them has an
+    // icon button beside it and is higher. ⚠ Known after both are measured, and the first is told its height before: one pass more, then it rests.
+    val lower = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
     androidx.compose.ui.layout.Layout(
         content = {
             // ⭐ At least as high as the second: what is over goes to its Prompt ([PagePart.PROMPT]).
@@ -91,12 +106,17 @@ internal fun TwoColumns(
         val wide = limits.maxWidth / 2
         val width = androidx.compose.ui.unit.Constraints.fixedWidth(wide)
         val b = parts[1].measure(width)
-        val a = parts[0].measure(width.copy(minHeight = b.height))
-        val height = maxOf(a.height, b.height)
+        val a = parts[0].measure(width.copy(minHeight = (b.height - lower.intValue).coerceAtLeast(0)))
+        val (nameA, nameB) = a[NameLine] to b[NameLine]
+        val none = androidx.compose.ui.layout.AlignmentLine.Unspecified
+        val by = if (nameA == none || nameB == none) 0 else (nameB - nameA).takeIf { kotlin.math.abs(it) <= HEADS_DIFFER.roundToPx() } ?: 0
+        lower.intValue = by
+        val (topA, topB) = by.coerceAtLeast(0) to (-by).coerceAtLeast(0)
+        val height = maxOf(topA + a.height, topB + b.height)
         onHeight(height)
         layout(limits.maxWidth, height) {
-            a.place(0, 0)
-            b.placeRelative(limits.maxWidth - wide, 0)
+            a.place(0, topA)
+            b.placeRelative(limits.maxWidth - wide, topB)
         }
     }
 }

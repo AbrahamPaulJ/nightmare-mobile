@@ -101,7 +101,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -1015,11 +1014,6 @@ internal fun Modifier.renameOnDoubleTap(key: Any, label: String, onRename: () ->
     pointerInput(key) { detectTapGestures(onDoubleTap = { onRename() }) }
         .semantics { onClick(label = label) { onRename(); true } }
 
-/** ⭐ In two columns every node's name stands on one line with its neighbour's: as high as the icon button some of them have beside it. */
-@Composable
-private fun Modifier.columnHead(): Modifier =
-    if (com.abrah.nightmare.ui.LocalHalfWidth.current) heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically) else this
-
 /**
  * ⭐ The node name's field, open after a double tap on the name. ⚠ Outside [NodeInspectorBody], as [renameOnDoubleTap] is.
  * ⚠⚠ A name [CanvasState.renameNode] refuses keeps the field open with the reason under it: the sheet covers the Run bar, so
@@ -1458,7 +1452,7 @@ internal fun NodeInspectorBody(
                     fontSize = if (beside) RESULT_TITLE else 20.sp,
                     modifier = Modifier.align(Alignment.CenterVertically).renameOnDoubleTap(
                         nodeId, stringResource(R.string.rename_node_action),
-                    ) { renaming = TextFieldValue(nodeId, TextRange(0, nodeId.length)) }.columnHead(),
+                    ) { renaming = TextFieldValue(nodeId, TextRange(0, nodeId.length)) }.nameLine(),
                 )
                 // ⚠ The type id (`core.image`) in Advanced only: the Default view is for people who
                 // never see the graph, and the id meant nothing there (the user, 2026-10-11).
