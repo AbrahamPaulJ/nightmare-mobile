@@ -1,4 +1,4 @@
-# Five more pictures at 512 by the ggml engine alone, with their text and every step's latent, to lay a phone GPU's pictures beside.
+# Two more seeds of the picture with words at 512 by the ggml engine alone, with their text and every step's latent, to lay a phone GPU's pictures beside.
 name: gpu-refs
 on:
   workflow_dispatch:
@@ -55,11 +55,8 @@ jobs:
           while IFS='|' read -r n size seed p; do
             mkdir -p out/$n; NM_TAP="$T/out/$n" NM_LATENT_OUT="$T/out/$n/final.f32" draw engine-$n 10 $size $seed "$p"; ls out/$n | wc -l
           done <<'P'
-          512-2|512|31|a man and a woman, both adults, walking side by side under one umbrella, winter coats, scarves, snowy street at dusk
-          512-3|512|32|1woman, adult, full body, standing, long red coat, black boots, city street, autumn leaves on the ground
-          512-4|512|33|1man, adult, short black hair, glasses, knitted sweater, holding a ceramic mug with both hands, sitting at a wooden table, upper body
-          512-5|512|22|a wooden shop sign that says "NIGHT CAFE", rainy street at night, neon reflections, no humans
-          512-6|512|34|mountain lake at sunrise, pine trees, mist, wooden pier, scenery, no humans
+          512-7|512|23|a wooden shop sign that says "NIGHT CAFE", rainy street at night, neon reflections, no humans
+          512-8|512|24|a wooden shop sign that says "NIGHT CAFE", rainy street at night, neon reflections, no humans
           P
           rm -f out/*/output.?.f32
       - uses: actions/upload-artifact@v4
