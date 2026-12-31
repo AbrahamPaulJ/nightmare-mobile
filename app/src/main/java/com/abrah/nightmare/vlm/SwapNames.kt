@@ -142,7 +142,7 @@ class SwapNames private constructor(private val rows: List<Row>, /** Each word s
             val end = w.drop(k).joinToString(" ")
             val z = norm(end)
             val known = norm(SHORT[end].orEmpty()).isNotEmpty() || (z.length > 4 && series.any { (q, c) ->
-                c >= 2 && (ratio(z, q) >= 88 || (z.length > 5 && q.words().firstOrNull() == z))
+                c >= 2 && ((most(z, q) >= 88 && ratio(z, q) >= 88) || (z.length > 5 && q.words().firstOrNull() == z))
             })
             if (known) return w.take(k).joinToString(" ") to end
         }
@@ -204,7 +204,7 @@ class SwapNames private constructor(private val rows: List<Row>, /** Each word s
             val hits = HashMap<Int, Int>()
             for (w in q) {
                 val at = HashSet<Int>()
-                byWord.forEach { (z, on) -> if (w == z || (w.length > 4 && z.length > 4 && ratio(w, z) >= 84)) on.forEach(at::add) }
+                byWord.forEach { (z, on) -> if (w == z || (w.length > 4 && z.length > 4 && most(w, z) >= 84 && ratio(w, z) >= 84)) on.forEach(at::add) }
                 at.forEach { hits.merge(it, 1, Int::plus) }
             }
             hits.forEach { (i, c) -> if (c.toDouble() / q.size >= .6) keep += i }
@@ -387,9 +387,12 @@ class SwapNames private constructor(private val rows: List<Row>, /** Each word s
             return 200.0 * row[b.length] / (a.length + b.length)
         }
 
+        /** The most [ratio] can be for two words of these lengths. ⭐ Asked first where the whole table is compared: most of its words are too long or too short. */
+        private fun most(a: String, b: String): Double = 200.0 * minOf(a.length, b.length) / (a.length + b.length)
+
         private fun sim(q: String, w: String): Double {
             if (q == w) return 1.0
-            if (minOf(q.length, w.length) < 4) return 0.0
+            if (minOf(q.length, w.length) < 4 || most(q, w) < 75) return 0.0
             return (ratio(q, w) / 100).let { if (it >= .75) it * .88 else 0.0 }
         }
 
