@@ -43,6 +43,25 @@ jobs:
           fi
           echo "LLAMA_SHA=$SHA" >> "$GITHUB_ENV"
 
+      # dit/200, dit/311 and dit/319 of the image engine: the NPU's thread queue, its matrix queue and its cache cleaning.
+      # The queue as it was must fail its host test (8 tries), the patched one must pass all 8.
+      - name: Our patches, and the queue's test
+        run: |
+          H=llama.cpp/ggml/src/ggml-hexagon/htp; T=nightmare/engines/vlm/test_queue/run.sh
+          cp $H/work-queue.c queue-before.c
+          for p in nightmare/engines/vlm/patches/*.patch; do
+            patch -p1 -F0 -d llama.cpp < "$p"
+          done
+          command -v gcc || { apt-get update -q && apt-get install -y -q gcc libc6-dev; } > /dev/null
+          set +e
+          BAD=0; GOOD=0
+          for i in 1 2 3 4 5 6 7 8; do
+            bash $T queue-before.c $H/work-queue.h; R=$?; [ $R = 4 ] || [ $R = 5 ] || [ $R = 1 ] && BAD=$((BAD+1))
+            bash $T $H/work-queue.c $H/work-queue.h && GOOD=$((GOOD+1))
+          done
+          echo "the queue as it was failed $BAD of 8, the patched one passed $GOOD of 8" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ $BAD -ge 1 ] && [ $GOOD = 8 ]
+
       - name: Toolchain
         run: |
           echo "NDK=$ANDROID_NDK_ROOT"; echo "HEXAGON_SDK_ROOT=$HEXAGON_SDK_ROOT"; echo "HEXAGON_TOOLS_ROOT=$HEXAGON_TOOLS_ROOT"

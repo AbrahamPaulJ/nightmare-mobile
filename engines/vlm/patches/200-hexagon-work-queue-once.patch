@@ -1,0 +1,32 @@
+nightmare (dit/200, its first half): a job was called finished while a worker without a part in it could still hold its number. Late, that worker did its part of
+the next job twice: rows left unwritten, or the main thread waiting for ever. The second half of dit/200 is in this ggml already (upstream llama.cpp #29785).
+The same text serves llama.cpp b1b770d9 (the text engine) and ServeurpersoCom/ggml ef4555b7 (ACE-Step, YuE2): their htp/ files are the same.
+--- a/ggml/src/ggml-hexagon/htp/work-queue.c
++++ b/ggml/src/ggml-hexagon/htp/work-queue.c
+@@ -81,13 +81,11 @@
+             unsigned int n = task->n_threads;
+             if (id < n) {
+                 task->func(&me->th, n, id, task->data);
+-
+-                atomic_fetch_sub_explicit(&task->barrier, 1, memory_order_release);
+-            } else {
+-                while (atomic_load_explicit(&task->barrier, memory_order_relaxed) > 0) {
+-                    hex_pause();
+-                }
+             }
++            // nightmare (dit/200): every worker leaves the barrier, those without a part too, so the next job cannot be published
++            // while one still holds this job's seqn. It would then find the next job under the old seqn, do its part, see the new
++            // seqn and do it again: two steps off the barrier, and the main thread went on with another worker's rows unwritten.
++            atomic_fetch_sub_explicit(&task->barrier, 1, memory_order_release);
+ 
+             ir = (ir + 1) & q->idx_mask;
+         }
+@@ -119,7 +117,7 @@
+     task->func      = func;
+     task->data      = data;
+     task->n_threads = n;
+-    atomic_store_explicit(&task->barrier, n, memory_order_relaxed);
++    atomic_store_explicit(&task->barrier, q->n_workers + 1, memory_order_relaxed);
+ 
+     atomic_store_explicit(&q->idx_write, (iw + 1) & q->idx_mask, memory_order_relaxed);
+ 
