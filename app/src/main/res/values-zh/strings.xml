@@ -2053,6 +2053,10 @@
     <string name="music_cpu_only">在这部手机上用处理器（CPU）运行。生成歌曲需要更长时间。</string>
     <string name="music_not_here">它无法在这部手机上运行：这款芯片的 NPU 会算错声音。ACE-Step 1.5 可以运行。</string>
     <string name="mb_kind_music">音乐</string>
+    <string name="mb_kind_objects">3D</string>
+    <string name="trellis_about">用一张图片生成 3D 物体，供“图片转 3D”流程使用（TRELLIS.2，Microsoft，MIT）。最擅长物品：人物的脸会比较模糊，平面插画可能会丢失眼睛。图片由 Meta 的 DINOv3 读取。</string>
+    <string name="trellis_terms">下载即表示接受 Meta 的 DINOv3 许可证。</string>
+    <string name="trellis_delete_body">释放 %1$d MB。重新获取需要下载 %2$d MB。“图片转 3D”流程会再次请求它。</string>
     <string name="models_delete_music_body">释放 %1$d MB。重新获取需要下载 %2$d MB。音乐流程会再次请求它。</string>
     <string name="knob_planner">规划器</string>
     <string name="knob_mp3">同时保存为 MP3</string>

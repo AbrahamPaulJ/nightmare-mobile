@@ -80,7 +80,7 @@ import com.abrah.nightmare.R
 // ============================================================================
 
 /** ⭐ The chips at the top of Models. */
-enum class ModelKind { ALL, GENERATE, EDIT, INPAINT, VIDEO, UPSCALE, FACES, MUSIC, MRJ, TOOLS }
+enum class ModelKind { ALL, GENERATE, EDIT, INPAINT, VIDEO, UPSCALE, FACES, MUSIC, OBJECTS, MRJ, TOOLS }
 
 /**
  * ⭐ A DEDICATED inpainting checkpoint — the 9-channel ones and an npuforge
@@ -100,7 +100,7 @@ fun matchesKind(spec: ModelSpec, kind: ModelKind): Boolean = when (kind) {
     ModelKind.ALL, ModelKind.GENERATE -> true
     ModelKind.EDIT -> spec.family.edit
     ModelKind.INPAINT -> spec.isInpaintModel()
-    ModelKind.VIDEO, ModelKind.UPSCALE, ModelKind.FACES, ModelKind.MUSIC, ModelKind.MRJ, ModelKind.TOOLS -> false
+    ModelKind.VIDEO, ModelKind.UPSCALE, ModelKind.FACES, ModelKind.MUSIC, ModelKind.OBJECTS, ModelKind.MRJ, ModelKind.TOOLS -> false
 }
 
 /** ⭐ What a checkpoint is, for the search: its family, what it does, whose it is. ⚠ Never its starter prompt ("ace" in "face"). */
@@ -409,7 +409,7 @@ internal fun ModelSpec.familyKey(): String = (if (isH3Video(this)) Family.H3IMAG
 
 /** ⭐ The headings of the Family list. */
 internal enum class FamilyGroup(val label: Int) {
-    CLASSIC(R.string.mb_group_classic), DIT(R.string.mb_group_dit), VIDEO(R.string.video), MUSIC(R.string.mb_kind_music)
+    CLASSIC(R.string.mb_group_classic), DIT(R.string.mb_group_dit), VIDEO(R.string.video), MUSIC(R.string.mb_kind_music), OBJECTS(R.string.mb_kind_objects)
 }
 
 /** ⭐ One family of a chip and how many models of it the chip holds. [family] is null for Neodragon and the music models: nothing launches those as one. */
@@ -417,12 +417,16 @@ internal data class FamilyCount(val key: String, val label: String, val group: F
 
 internal const val NEODRAGON = "neodragon"
 
+/** ⭐ The Family key of the 3D models ([com.abrah.nightmare.three.Trellis]). */
+internal const val TRELLIS = "trellis"
+
 /**
  * ⭐⭐ What the Family list of [kind] holds: the families with a model under THAT chip (the user, 2026-12-31: "u are offering family filter
  * in the wrong cards like inpaint"). All has the video and music families too, its list has their cards. [music]: each music model's family.
  */
 internal fun familyCounts(
     kind: ModelKind, rows: List<ModelRow>, wans: List<ModelRow>, neodragon: Boolean, music: List<com.abrah.nightmare.music.MusicFamily>,
+    objects: Boolean = false,
 ): List<FamilyCount> {
     val all = kind == ModelKind.ALL
     val pictures = rows.filter { matchesKind(it.spec, kind) }.groupingBy { it.spec.familyKey() }.eachCount()
@@ -446,6 +450,7 @@ internal fun familyCounts(
             val n = music.count { it == m }
             if (n > 0) add(FamilyCount(m.name, m.label, FamilyGroup.MUSIC, n))
         }
+        if (objects && (all || kind == ModelKind.OBJECTS)) add(FamilyCount(TRELLIS, com.abrah.nightmare.three.Trellis.LABEL, FamilyGroup.OBJECTS, 1))
     }.sortedBy { it.group }
 }
 
@@ -460,7 +465,7 @@ internal fun familyRows(families: List<FamilyCount>, headings: Boolean): List<Fi
         FilterRow(
             f.key, f.count, heading = f.group.label.takeIf { headings },
             dot = {
-                if (f.group == FamilyGroup.MUSIC) MaterialTheme.colorScheme.tertiary else f.family?.let { familyColor(it) } ?: VideoColor
+                if (f.group == FamilyGroup.MUSIC || f.group == FamilyGroup.OBJECTS) MaterialTheme.colorScheme.tertiary else f.family?.let { familyColor(it) } ?: VideoColor
             },
         ) { f.label }
     }
@@ -489,6 +494,7 @@ internal fun kindLabel(k: ModelKind): String = stringResource(
         ModelKind.UPSCALE -> R.string.upscalers
         ModelKind.FACES -> R.string.mb_kind_faces
         ModelKind.MUSIC -> R.string.mb_kind_music
+        ModelKind.OBJECTS -> R.string.mb_kind_objects
         ModelKind.MRJ -> R.string.mb_kind_mrj
         ModelKind.TOOLS -> R.string.tools
     },

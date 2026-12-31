@@ -2227,6 +2227,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             id == SNAPREF_INSTALL_ID -> snapRefRow = snapRefRow?.copy(progress = p)
             id == MOSS_SNAPREF_INSTALL_ID -> mossSnapRefRow = mossSnapRefRow?.copy(progress = p)
             id == CUTOUT_INSTALL_ID -> cutoutRow = cutoutRow?.copy(progress = p)
+            id == TRELLIS_INSTALL_ID -> trellisRow = trellisRow?.copy(progress = p)
             id == MUSIC_INSTALL_ID -> musicRow = musicRow?.copy(progress = p)
             id == MUSIC_XL_INSTALL_ID -> musicXlRow = musicXlRow?.copy(progress = p)
             id == MUSIC_YUE_INSTALL_ID -> musicYueRow = musicYueRow?.copy(progress = p)
@@ -2350,6 +2351,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         id == SNAPREF_INSTALL_ID -> snapRefRow?.label
         id == MOSS_SNAPREF_INSTALL_ID -> mossSnapRefRow?.label
         id == CUTOUT_INSTALL_ID -> cutoutRow?.label
+        id == TRELLIS_INSTALL_ID -> trellisRow?.label
         id == MUSIC_INSTALL_ID -> musicRow?.label
         id == MUSIC_XL_INSTALL_ID -> musicXlRow?.label
         id == MUSIC_YUE_INSTALL_ID -> musicYueRow?.label
@@ -2470,6 +2472,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         refreshWholeBody()
         refreshSnapRef()
         refreshCutout()
+        refreshTrellis()
         lap("whole body")
         refreshMusic()
         refreshMusicXl()
@@ -3947,6 +3950,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.SNAPREF -> "snapref-tool"
                 com.abrah.nightmare.NeedsDownload.SNAPREF_MOSS -> "snapref-moss-tool"
                 com.abrah.nightmare.NeedsDownload.CUTOUT -> "cutout-tool"
+                com.abrah.nightmare.NeedsDownload.OBJECT -> "trellis-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC -> "music-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> "music-xl-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> "music-yue-tool"
@@ -4096,6 +4100,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.SNAPREF -> com.abrah.nightmare.SnapRef.LABEL
             com.abrah.nightmare.NeedsDownload.SNAPREF_MOSS -> com.abrah.nightmare.MossSnapRef.LABEL
             com.abrah.nightmare.NeedsDownload.CUTOUT -> com.abrah.nightmare.segment.Cutout.LABEL
+            com.abrah.nightmare.NeedsDownload.OBJECT -> com.abrah.nightmare.three.Trellis.LABEL
             com.abrah.nightmare.NeedsDownload.MUSIC -> text(R.string.music_tool_label)
             com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.XL_LABEL
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_LABEL
@@ -4228,6 +4233,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.SNAPREF -> com.abrah.nightmare.SnapRef.BYTES
             com.abrah.nightmare.NeedsDownload.SNAPREF_MOSS -> com.abrah.nightmare.MossSnapRef.BYTES
             com.abrah.nightmare.NeedsDownload.CUTOUT -> com.abrah.nightmare.segment.Cutout.BYTES
+            com.abrah.nightmare.NeedsDownload.OBJECT -> com.abrah.nightmare.three.Trellis.BYTES
             com.abrah.nightmare.NeedsDownload.MUSIC -> com.abrah.nightmare.music.MusicModel.bytes
             com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.xlBytesNeeded(getApplication())
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_FILES.bytes
@@ -4296,6 +4302,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.SNAPREF -> snapRefRow?.installed == true && com.abrah.nightmare.SnapRef.installedForTwo
                 com.abrah.nightmare.NeedsDownload.SNAPREF_MOSS -> mossSnapRefRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.CUTOUT -> cutoutRow?.installed == true
+                com.abrah.nightmare.NeedsDownload.OBJECT -> trellisRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC -> musicRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> musicXlRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> musicYueRow?.installed == true
@@ -4778,6 +4785,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.SNAPREF -> installSnapRef()
                 com.abrah.nightmare.NeedsDownload.SNAPREF_MOSS -> installMossSnapRef()
                 com.abrah.nightmare.NeedsDownload.CUTOUT -> installCutout()
+                com.abrah.nightmare.NeedsDownload.OBJECT -> installTrellis()
                 com.abrah.nightmare.NeedsDownload.MUSIC -> installMusic()
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> installMusicXl()
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> installMusicYue()
@@ -5196,6 +5204,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     private val CUTOUT_INSTALL_ID = "cutout-tool"
 
+    /** ⭐ …and Image to 3D's TRELLIS.2 ([com.abrah.nightmare.three.Trellis]), a model with a tab of its own. */
+    var trellisRow by mutableStateOf<com.abrah.nightmare.ui.ToolRow?>(null)
+        private set
+
+    private val TRELLIS_INSTALL_ID = "trellis-tool"
+
     fun refreshSnapRef() {
         val ctx = getApplication<Application>()
         val sr = com.abrah.nightmare.SnapRef
@@ -5238,6 +5252,31 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteCutout() {
         removing("deleted ${com.abrah.nightmare.segment.Cutout.LABEL}", { refreshCutout() }, { com.abrah.nightmare.segment.Cutout.isInstalled(getApplication()) }) { com.abrah.nightmare.segment.Cutout.delete(getApplication()) }
+    }
+
+    fun refreshTrellis() {
+        val ctx = getApplication<Application>()
+        val t = com.abrah.nightmare.three.Trellis
+        t.refresh(ctx)
+        val caps = DeviceProbe.caps()
+        trellisRow = com.abrah.nightmare.ui.ToolRow(
+            label = t.LABEL,
+            bytes = t.BYTES,
+            installed = t.installed,
+            onDisk = t.bytesOnDisk(ctx),
+            progress = if (installing == TRELLIS_INSTALL_ID) installProgress else null,
+            partial = t.partial(ctx),
+            supported = t.offeredOn(caps),
+            experimentalOn = if (t.experimentalOn(caps)) DeviceProbe.chipName(caps.soc) else null,
+        )
+    }
+
+    fun installTrellis() = installAdapter(TRELLIS_INSTALL_ID, com.abrah.nightmare.three.Trellis.LABEL, com.abrah.nightmare.three.Trellis.BYTES) { p, c ->
+        com.abrah.nightmare.three.Trellis.install(getApplication(), p, c)
+    }
+
+    fun deleteTrellis() {
+        removing("deleted ${com.abrah.nightmare.three.Trellis.LABEL}", { refreshTrellis() }, { com.abrah.nightmare.three.Trellis.isInstalled(getApplication()) }) { com.abrah.nightmare.three.Trellis.delete(getApplication()) }
     }
 
     /**
@@ -5285,6 +5324,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         installProgress = ModelInstaller.Progress("starting", 0, bytes)
         refreshSnapRef()
         refreshCutout()
+        refreshTrellis()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
                 fetch({ p -> viewModelScope.launch { tickProgress(p) } }, { cancelInstall })
@@ -5310,6 +5350,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     installProgress = null
                     refreshSnapRef()
                     refreshCutout()
+                    refreshTrellis()
                 }
             }
         }
@@ -8591,6 +8632,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             offer = com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.MUSIC),
             unsavedFlow = unsavedFlow(),
             musicModel = model,
+        ))
+    }
+
+    /** ⭐ Use on TRELLIS.2: the Image to 3D flow. */
+    fun askUseTrellis() {
+        offerUse(PendingUse(
+            spec = null,
+            title = text(R.string.models_use_named, com.abrah.nightmare.three.Trellis.LABEL),
+            offer = com.abrah.nightmare.canvas.recipesWithId("image_to_3d"),
+            unsavedFlow = unsavedFlow(),
         ))
     }
 

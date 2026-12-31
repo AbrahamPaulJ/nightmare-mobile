@@ -2089,6 +2089,10 @@
     <string name="music_cpu_only">На этом телефоне она работает на процессоре. Песни создаются дольше.</string>
     <string name="music_not_here">На этом телефоне она не работает: NPU этого чипа искажает звук. ACE-Step 1.5 работает.</string>
     <string name="mb_kind_music">Музыка</string>
+    <string name="mb_kind_objects">3D</string>
+    <string name="trellis_about">Делает 3D-объект из одной картинки, для схемы «Картинка в 3D» (TRELLIS.2 от Microsoft, MIT). Лучше всего выходят предметы: у людей лица получаются размытыми, а плоские рисунки могут потерять глаза. Картинку читает DINOv3 от Meta.</string>
+    <string name="trellis_terms">Загружая её, вы принимаете лицензию DINOv3 от Meta.</string>
+    <string name="trellis_delete_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ. Схема «Картинка в 3D» снова попросит её.</string>
     <string name="models_delete_music_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ. Схема «Музыка» снова попросит её.</string>
     <string name="knob_planner">Планировщик</string>
     <string name="knob_mp3">Сохранить MP3</string>

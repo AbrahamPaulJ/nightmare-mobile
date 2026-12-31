@@ -2067,6 +2067,10 @@
     <string name="music_cpu_only">この端末では CPU で動きます。曲の生成に時間がかかります。</string>
     <string name="music_not_here">この端末では動きません。チップの NPU が音を正しく計算できないためです。ACE-Step 1.5 は動きます。</string>
     <string name="mb_kind_music">音楽</string>
+    <string name="mb_kind_objects">3D</string>
+    <string name="trellis_about">1 枚の画像から 3D オブジェクトを作ります。「画像から 3D」フロー用です（TRELLIS.2 by Microsoft, MIT）。物が最も得意です。人物は顔がぼやけ、平面的なイラストは目が消えることがあります。画像の読み取りには Meta の DINOv3 を使います。</string>
+    <string name="trellis_terms">ダウンロードすると、Meta の DINOv3 ライセンスに同意したことになります。</string>
+    <string name="trellis_delete_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。「画像から 3D」フローは再度要求します。</string>
     <string name="models_delete_music_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。音楽フローは再度要求します。</string>
     <string name="knob_planner">プランナー</string>
     <string name="knob_mp3">MP3 でも保存</string>

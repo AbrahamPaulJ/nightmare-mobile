@@ -89,6 +89,8 @@ class NeedsDownload(val tool: String, message: String) : Exception(message) {
         /** ⭐ A music engine alone ([com.abrah.nightmare.music.MusicEngine.MUSIC], [com.abrah.nightmare.music.MusicEngine.FLASH_PACK]): the models are here. */
         const val MUSIC_ENGINE = "music-engine"
         const val MUSIC_FLASH_ENGINE = "flash-engine"
+        /** ⭐ Image to 3D's TRELLIS.2 ([com.abrah.nightmare.three.Trellis]). */
+        const val OBJECT = com.abrah.nightmare.three.Trellis.ID
     }
 }
 

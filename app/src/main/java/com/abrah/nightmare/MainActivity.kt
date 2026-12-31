@@ -1068,6 +1068,9 @@ fun HarnessScreen(
                         cutout = vm.cutoutRow,
                         onInstallCutout = { askToNotify(); vm.installCutout() },
                         onDeleteCutout = vm::deleteCutout,
+                        objects = vm.trellisRow?.let {
+                            com.abrah.nightmare.ui.ObjectModel(it, { askToNotify(); vm.installTrellis() }, vm::deleteTrellis, vm::askUseTrellis)
+                        },
                         snapRef = vm.snapRefRow,
                         onInstallSnapRef = { askToNotify(); vm.installSnapRef() },
                         onDeleteSnapRef = vm::deleteSnapRef,

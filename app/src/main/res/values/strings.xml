@@ -2092,6 +2092,10 @@
     <string name="music_cpu_only">On this phone it runs on the processor. Songs take longer.</string>
     <string name="music_not_here">It does not run on this phone: this chip\'s NPU gets the sound wrong. ACE-Step 1.5 runs here.</string>
     <string name="mb_kind_music">Music</string>
+    <string name="mb_kind_objects">3D</string>
+    <string name="trellis_about">Makes a 3D object from one picture, for the Image to 3D flow (TRELLIS.2 by Microsoft, MIT). It does objects best: people get soft faces, and flat drawings can lose their eyes. It reads the picture with DINOv3 by Meta.</string>
+    <string name="trellis_terms">Downloading it means accepting Meta\'s DINOv3 License.</string>
+    <string name="trellis_delete_body">Frees %1$d MB. Getting it back is a %2$d MB download. The Image to 3D flow will ask for it again.</string>
     <string name="models_delete_music_body">Frees %1$d MB. Getting it back is a %2$d MB download. The Music flow will ask for it again.</string>
     <string name="knob_planner">Planner</string>
     <string name="knob_mp3">Also save as MP3</string>
