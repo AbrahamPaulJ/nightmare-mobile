@@ -243,7 +243,11 @@ object DitEngine {
     // `GGML_HEXAGON_HMX_I8ONLY` are set: the 8s Gen 3 / 8s Gen 4 route ([BackendProcess.hmxEnv]). CI 49223728850, branch
     // `dit-115-w8a8`, byte-identical to the S25 A/B kit, where with both unset MOSS and Anima rendered the anima113
     // pictures byte for byte (`docs/ENGINE-PERF.md` §5a). ABI 111; skels v69-v81 rebuilt (`../LocalDream/dit-engine-i8hmx115`).
-    // ⭐ Current: next18, all three from one commit (bd57be63) = next17 + `dit/323` (TG-097: a LoRA for Qwen Image 2.1 is applied in full whether its MLP's gate and projection are one
+    // ⭐ The two GPU engines are next19 (c5e7aee5) = next18 + `dit/325`: on the Adreno 660 and 642L the attention kernel of `dit/321` was built before its build options were set, refused, and
+    // never tried again. S21 FE (Snapdragon 888), 2026-12-31, Klein 4B Q4_0, 512x512, 4 steps: 417 s against next18's 862, the same picture (38.9 dB), one run each on the v82 engine. Nothing changes where
+    // `split_kernel_programs` is off (read, not run). ⚠ The NPU engine comes out of the same commit byte for byte as next18's, so it keeps next18's name and nobody fetches it again. ⚠ The other GPU engine: not run
+    // on a phone. CI: GPU 52947028343, v82 52947045188, NPU for the comparison 52947013533, branch `engine-next19`.
+    // ⭐ Current NPU engine: next18, all three from one commit (bd57be63) = next17 + `dit/323` (TG-097: a LoRA for Qwen Image 2.1 is applied in full whether its MLP's gate and projection are one
     // tensor or two, on a model file of either kind; up to next17 an apart one lost 128 tensors on the joined Q4_0 files) and, in the GPU engines alone, `dit/321` (one OpenCL program per
     // kernel where the driver cannot build several: the Adreno 660 starts). The libraries are next16's, byte for byte, under a new archive name. S25, 2026-12-31: base Qwen Q4_0 with an apart LoRA
     // 454 of 454 tensors (next17: 326), with a joined one beside it 384 of 384; without a LoRA, on MOSS, on Anima and on Klein 4B on the GPU the picture is next17's, byte for byte.
@@ -356,7 +360,7 @@ object DitEngine {
      * Still ABI 110. Its own tag and file name, so the stamp tells the two apart and a switch re-fetches.
      */
     private const val GPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi112-next18-gpu/dit-engine-abi112-next18-gpu.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi112-next19-gpu/dit-engine-abi112-next19-gpu.zip"
 
     /**
      * ⭐ The GPU variant built `-march=armv8.2-a+fp16+dotprod` (GitHub #147): the same patches, for cores without the int8
@@ -365,10 +369,10 @@ object DitEngine {
      * [GPU_URL]: a new GPU engine is built twice, the second time with that `cmake_args`.
      */
     private const val GPU_V82_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi112-next18-gpu-v82/dit-engine-abi112-next18-gpu-v82.zip"
-    private const val GPU_V82_BYTES = 24_254_167L
-    private const val GPU_V82_FILE_BYTES = 59_544_992L
-    private const val GPU_V82_SHA256 = "f7f9776d29bef7bd70595d6faa66ede389cebfcbf2b87a289696c36fbdb25dd7"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi112-next19-gpu-v82/dit-engine-abi112-next19-gpu-v82.zip"
+    private const val GPU_V82_BYTES = 24_254_328L
+    private const val GPU_V82_FILE_BYTES = 59_545_536L
+    private const val GPU_V82_SHA256 = "8cf4dbd144b9a2e9cbcb82d10b2b135cb09da5585b9cd81eeed1fcf55b79d641"
 
     /**
      * ⭐ Which of the two this phone runs: the GPU's wherever [DitGpu.wanted], and on every phone without i8mm: the NPU's is built with it alone, so
@@ -478,9 +482,9 @@ object DitEngine {
     // (`dit/025`). The plain Adreno Q4_0 GEMM accumulates in half8, so every Z-Image-family model (NitroFusion 2) came out
     // a flat green frame on any GPU without the dense DP4A kernel (item 84, an 8s Gen 4; the S25 with it off).
     // CI 44389663044, branch `dit-099-engine`. Still ABI 111, the wrapper only; the NPU engine is unchanged.
-    private const val GPU_BYTES = 24_252_277L
-    private const val GPU_FILE_BYTES = 59_547_056L
-    private const val GPU_SHA256 = "e5ae7f9c3ae1efec84312ea112451edbbd0c5feb0bfeb922350140a4c3675f10"
+    private const val GPU_BYTES = 24_252_823L
+    private const val GPU_FILE_BYTES = 59_547_648L
+    private const val GPU_SHA256 = "fc5e3fd9e9b554ec1927de73e9b29d0dc09bf627ff91c9cc503c65b0e082aa2a"
 
     /**
      * ⚠ A deviation from [com.abrah.nightmare.segment.Segmenter], which checks
