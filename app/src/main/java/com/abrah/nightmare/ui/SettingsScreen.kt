@@ -764,7 +764,8 @@ fun SettingsScreen(
                             lowRam.heatPause, { onLowRam(Prefs.KEY_HEAT_PAUSE, it) },
                         )
                         // ⭐ Where it pauses: 40, 45 or 50 °C (the user, 2026-11-21), the inspector's own slider.
-                        if (lowRam.heatPause) {
+                        // ⚠ With the switch off too: a timed run of pictures always waits there ([com.abrah.nightmare.TimedRun]).
+                        run {
                             val ctx = androidx.compose.ui.platform.LocalContext.current
                             var at by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(Prefs.heatPauseAt) }
                             com.abrah.nightmare.canvas.SliderRow(

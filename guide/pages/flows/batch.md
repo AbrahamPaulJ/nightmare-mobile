@@ -23,7 +23,7 @@ side by side.
     With a random seed, the pictures of a **Steps**, **CFG**, **Denoise** or **Scheduler** batch all use the same one, so
     only the setting differs. The next batch takes a new seed. A grid with prompts or seeds in it does not share one: each
     picture gets its own. For the same one there, type a seed first.
-4. Tap **Arm**, then **Run** as usual. The setting's icon turns violet while it is armed. To stop batching it, tap the
+4. Tap **Set**, then **Run** as usual. The setting's icon turns violet while it is set. To stop batching it, tap the
    icon again and choose **Release**.
 
 ## A different prompt for each picture
@@ -33,7 +33,7 @@ prompts, **one per line** (a prompt's own commas are fine). Each picture takes t
 other setting stay as they are. The pictures are labelled `prompt 1`, `prompt 2` and so on. A prompt batch combines with
 one other setting, such as 5 prompts × 2 seeds = 10 pictures.
 
-Arm **two** settings and the batch runs every combination, a grid such as 3 CFG values ×
+Set **two** settings and the batch runs every combination, a grid such as 3 CFG values ×
 4 step counts = 12 pictures.
 
 While it runs, the bar shows `batch 3 of 12`. **Stop after this one** finishes the current
@@ -41,6 +41,21 @@ picture and stops. What you change in the flow meanwhile is for the next Run.
 
 Every batch you set is listed on the bottom bar with a **✕** that releases it, and **Reset node**
 releases the batches on that node.
+
+## Pictures for a set time
+
+In the **Seed** window choose **How long** instead of **How many**, and set a time from 1 minute to 3 hours. New
+pictures are made until the time is over, each with a new random seed; the last one is always finished. The bar shows
+which picture it is, the time gone and the time left, and **Stop after this one** ends it early.
+
+- From **1 hour** on the slider is red and asks for a tick: a phone that works this long gets hot, and heat wears the
+  battery. A flow you open later keeps its time and asks for the tick again when you press **Run**.
+- When the battery reaches the temperature set in **Pause at** (Settings, Performance), the run waits before the next picture until
+  it is 5 °C cooler. The end time stays, so a pause makes fewer pictures, not a longer run.
+- With another setting batched too, such as three CFG values, the pictures go through them again and again.
+- It stops by itself when the phone has less than 1 GB free.
+
+This is for pictures; a video's seed is batched by number.
 
 ## Where the pictures go
 

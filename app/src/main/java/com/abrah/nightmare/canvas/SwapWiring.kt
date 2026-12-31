@@ -347,7 +347,9 @@ internal fun swapDrops(old: com.abrah.nightmare.Graph, after: com.abrah.nightmar
         out += SwapLoss(com.abrah.nightmare.R.string.layout_tab)
     }
     val armed = com.abrah.nightmare.BatchParams.axesOf(after).map { it.param to it.values }
-    if (com.abrah.nightmare.BatchParams.axesOf(old).any { (it.param to it.values) !in armed }) out += SwapLoss(com.abrah.nightmare.R.string.batch)
+    if (com.abrah.nightmare.BatchParams.axesOf(old).any { (it.param to it.values) !in armed } ||
+        com.abrah.nightmare.TimedRun.on(old)?.minutes.let { it != null && it != com.abrah.nightmare.TimedRun.on(after)?.minutes }
+    ) out += SwapLoss(com.abrah.nightmare.R.string.batch)
     // ⚠ The swap takes the FIRST prompt, wired or not, and the new flow has one output of its own.
     old.nodes.firstOrNull { it.type == "core.prompt" }?.let { seen += it.id }
     val outputs = old.nodes.filter { it.type == "core.output" }

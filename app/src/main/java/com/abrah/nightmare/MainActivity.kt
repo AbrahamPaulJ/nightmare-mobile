@@ -587,6 +587,7 @@ fun HarnessScreen(
             com.abrah.nightmare.ui.CrashNotice(r, onDismiss = vm::dismissCrashReport, resumable = vm.resumePending)
         }
         vm.missingModel?.let { m -> MissingModelDialog(m, vm) }
+        vm.timeAsks?.let { t -> com.abrah.nightmare.canvas.TimeAsksAgain(vm.canvas.workflow.graph.byId[t.nodeId], vm.nodeTypes, vm::dismissTimeAsks) { vm.runTimeTicked(t.nodeId, it) } }
         // ⭐ Saved #8051: the face editor a Results picture asked for, once its model landed ([HarnessViewModel.askFaceModel]).
         vm.faceEditReady?.let { r ->
             com.abrah.nightmare.ui.FaceEditFor(r, vm::resultImage, vm::faceEditResult, vm::toast) { vm.faceEditShown() }
@@ -746,6 +747,7 @@ fun HarnessScreen(
             onRun = vm::runPressed,
             onBatch = vm::openBatch,
             batchProgress = vm.batchProgress,
+            timedNow = vm.timedNow,
             onCancelBatch = vm::cancelBatchRun,
             armedSweeps = vm.armedSweeps,
             onReleaseSweep = vm::releaseSweep,

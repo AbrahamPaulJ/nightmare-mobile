@@ -817,7 +817,7 @@
 <string name="inspector_not_sweeping">バッチはオフです。このつまみは値を保持します</string>
 <string name="inspector_sweep_runs">%1$d 回の実行 · %2$s</string>
 <string name="inspector_release">解除</string>
-<string name="inspector_arm">セット</string>
+<string name="inspector_arm">設定</string>
 <string name="inspector_cd_choose_different">別の画像を選択</string>
 <string name="inspector_cd_remove_picture">この画像をノードから取り除く</string>
 <string name="inspector_seed_random">シード ランダム</string>
@@ -1921,7 +1921,7 @@
 <string name="heat_pause">バッテリーが熱いときは動画を一時停止</string>
 <string name="heat_pause_hint">動画の生成は、バッテリーが下の温度に達するとステップの合間に待機し、5 °C 冷めると再開します。暖かい部屋では遅くなりますが、バッテリーには優しくなります。クリップが数秒で終わる Neodragon は対象外です。</string>
 <string name="heat_pause_at">一時停止の温度</string>
-<string name="heat_pause_at_hint">40 °C はバッテリーに最も優しく、停止は最も多くなります。50 °C は停止が最も少なく、45 °C を超えるとバッテリーの劣化が早まります。</string>
+<string name="heat_pause_at_hint">40 °C はバッテリーに最も優しく、停止は最も多くなります。50 °C は停止が最も少なく、45 °C を超えるとバッテリーの劣化が早まります。時間指定で画像を作るときは、必ずこの温度で一時停止します。</string>
 <string name="gpu_title">GPU</string>
 <string name="dit_v69_npu">Anima、MOSS、Wan を NPU で実行 (HexAnima カーネル)</string>
 <string name="dit_v69_npu_hint">このチップでは Anima、MOSS-Image、Wan 2.2 Turbo を HexAnima のカーネルで NPU 実行します。初回に 40 MB をダウンロードし、モデルごとに一度だけ変換済み重みを作成します(Anima は約 2.5 GB、Wan は 5.1 GB、MOSS-Image は 12 GB で元のファイルも残ります)。画像のデコードも NPU で行います。画像の生成に失敗した場合、アプリはこの設定をオフにし、次回の実行では GPU または CPU を使います。Wan はこの設定がオンのときだけ、このチップで動作します。他の DiT モデルは GPU または CPU で実行されます。</string>
@@ -2215,4 +2215,16 @@
 <string name="run_bar_chip_note">CPU、GPU、NPU</string>
 <string name="run_bar_battery_now">バッテリー %1$s°C</string>
 <string name="run_bar_log">ログ</string>
+    <string name="timed_how_many">個数</string>
+    <string name="timed_how_long">時間の長さ</string>
+    <string name="timed_time">時間</string>
+    <string name="timed_note">時間が終わるまで新しい画像を作り続け、それぞれ新しいランダムシードを使います</string>
+    <string name="timed_heat">これだけ長く動かすとスマホが熱くなり、熱はバッテリーを劣化させます。</string>
+    <string name="timed_cooling">冷却手段があります</string>
+    <string name="timed_armed">%1$s 画像を生成</string>
+    <string name="timed_progress">画像 %1$d\n%2$s · 残り %3$s</string>
+    <string name="timed_no_space">停止しました：空き容量が 1 GB 未満です。作成済みの画像は「結果」にあります。</string>
+    <string name="time_min">%1$d\u00A0分</string>
+    <string name="time_h">%1$d\u00A0時間</string>
+    <string name="time_h_min">%1$d\u00A0時間 %2$d\u00A0分</string>
 </resources>

@@ -37,6 +37,7 @@ class BatchRunTest {
             maskPng: ByteArray?, referencePngs: List<ByteArray>, loras: List<Pair<String, Double>>, onProgress: (Ops.Progress) -> Unit, scheduler: String?, control: DepthControl?,
         ): Ops.Result<Ops.Decoded> {
             asked += Asked(prompt, seed, steps)
+            if (asked.size == failsAt) return Ops.Result.Err(500, "the engine said no")
             withContext(Dispatchers.Main) { during(asked.size) }
             val r = engine.generate(prompt, negative, steps, cfg, seed, width, height, imagePng, denoise, maskPng, referencePngs, loras, onProgress, scheduler, control)
             drawnWide = width
@@ -45,6 +46,7 @@ class BatchRunTest {
         }
 
         var drawnWide = 0
+        var failsAt = 0
 
         override suspend fun upscale(rgb: ByteArray, width: Int, height: Int, upscalerPath: String): Ops.Result<Ops.Upscaled> =
             Ops.Result.Ok(Ops.Upscaled(ditSolidPng(width * 4, height * 4, 0xFF445566.toInt()), width * 4, height * 4, 1, 1))
@@ -76,6 +78,7 @@ class BatchRunTest {
     @After
     fun stop() {
         vm.viewModelScope.cancel()
+        TimedRun.ticked = null
         DeviceProbe.measuredForTest(null)
         SelectedModel.set(app, before)
         PromptPrefix.set(app, spec.id, "")
@@ -116,6 +119,132 @@ class BatchRunTest {
         assertEquals("the flow stays random", "0", g().byId.getValue(sampler()).params["seed"])
         set(sampler(), BatchParams.keyFor("steps") to "")
         assertEquals("each prompt of a list its own", 3, batch(BatchParams.PROMPT, "a fox\na whale\na gull").map { it.seed }.toSet().size)
+    }
+
+    /** ⭐ [TimedRun], each picture taking 25 s of the phone's clock. [on]: what happens during picture n. */
+    private fun timed(minutes: Int, on: (Int) -> Unit = {}): List<Asked> {
+        engine.asked.clear()
+        engine.during = { n -> org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(25)); on(n) }
+        set(sampler(), BatchParams.keyFor("seed") to TimedRun.specOf(minutes))
+        vm.coolPollMs = 1_000L
+        vm.runCanvasOrBatch()
+        ends()
+        return engine.asked.toList()
+    }
+
+    private fun ends(each: () -> Unit = {}) {
+        val end = System.nanoTime() + 30_000_000_000L
+        while (vm.busy) {
+            assertTrue("the run never ended", System.nanoTime() < end)
+            each()
+            ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+            Thread.sleep(5)
+        }
+    }
+
+    private fun kept() = vm.kept.filter { it.batchId != null }
+
+    /** ⭐ TG-095: one minute is the pictures begun in it, the last one finished, each with its own seed and in Results. */
+    @Test
+    fun aTimeMakesPicturesUntilItIsOver() {
+        vm.batteryNow = { 30.0 }
+        val seeds = timed(1) { n -> assertEquals(n, vm.batchProgress?.first); assertEquals(1, vm.timedNow?.minutes) }.map { it.seed }
+        assertEquals("begun at 0, 25 and 50 s", 3, seeds.size)
+        assertEquals("$seeds", 3, seeds.toSet().size)
+        assertEquals(3, kept().size)
+        assertEquals("labelled by their seeds", seeds.map { "seed $it" }.toSet(), kept().map { it.batchLabel }.toSet())
+        assertNull(vm.runError)
+        assertNull(vm.timedNow)
+        assertEquals("the flow stays random", "0", g().byId.getValue(sampler()).params["seed"])
+        // Another knob goes round beside it.
+        set(sampler(), BatchParams.keyFor("steps") to "4,5")
+        assertEquals(listOf(4, 5, 4), timed(1).map { it.steps })
+    }
+
+    @Test
+    fun aTimedRunStopsAfterThisOneAndOnCancel() {
+        vm.batteryNow = { 30.0 }
+        assertEquals(2, timed(30) { if (it == 2) vm.cancelBatchRun() }.size)
+        assertEquals(2, kept().size)
+        assertNull(vm.runError)
+        assertEquals(2, timed(30) { if (it == 2) vm.cancelRun() }.size)
+        assertEquals("the one made before the Cancel is kept", 3, kept().size)
+        assertNull(vm.timedNow)
+    }
+
+    /** ⭐ Too hot between two pictures: it waits and says so, whatever the video's switch says, and the end time holds. */
+    @Test
+    fun aHotBatteryHoldsTheNextPictureAndNotTheEnd() {
+        assertEquals(false, Prefs.heatPause)
+        var asks = 0
+        val waited = mutableListOf<Boolean>()
+        vm.batteryNow = { waited += vm.runStatus?.waits() == true; if (++asks <= 3) 46.0 else 39.0 }
+        assertEquals("cooler again, so it goes on", 3, timed(1).size)
+        assertTrue("$waited", waited.drop(1).take(3).all { it })
+        // Never cooler: the time runs out in the wait.
+        vm.batteryNow = { 46.0 }
+        val before = kept().size
+        assertEquals(1, timed(1).size)
+        assertEquals(before + 1, kept().size)
+        assertNull(vm.runError)
+        // …and Stop ends the wait at once.
+        engine.asked.clear()
+        set(sampler(), BatchParams.keyFor("seed") to TimedRun.specOf(50))
+        vm.runCanvasOrBatch()
+        val began = android.os.SystemClock.elapsedRealtime()
+        ends { if (vm.runStatus?.waits() == true) vm.cancelBatchRun() }
+        assertEquals(1, engine.asked.size)
+        assertTrue(android.os.SystemClock.elapsedRealtime() - began < 60_000)
+    }
+
+    private fun com.abrah.nightmare.canvas.RunStatus.waits() = "46" in text
+
+    @Test
+    fun aTimedRunStopsWhenThePhoneIsNearlyFullAndOnAFailure() {
+        vm.batteryNow = { 30.0 }
+        vm.roomNow = { if (engine.asked.size < 2) 5L shl 30 else 500L shl 20 }
+        assertEquals(2, timed(30).size)
+        assertEquals(app.getString(R.string.timed_no_space), vm.runError)
+        assertEquals(2, kept().size)
+        vm.roomNow = { 5L shl 30 }
+        engine.failsAt = 2
+        assertEquals("a failed picture ends it, as any batch", 2, timed(30).size)
+        assertTrue(vm.runError != null)
+        assertEquals(3, kept().size)
+    }
+
+    /** ⭐ An hour and more runs only with its tick, which a flow opened later has not. */
+    @Test
+    fun aLongTimeAsksAgainInAFlowOpenedLater() {
+        vm.batteryNow = { 30.0 }
+        val spec = TimedRun.specOf(90)
+        set(sampler(), BatchParams.keyFor("seed") to spec)
+        vm.runCanvasOrBatch()
+        assertEquals(90, vm.timeAsks?.minutes)
+        assertEquals("nothing started", false, vm.busy)
+        engine.during = { if (it == 1) vm.cancelBatchRun() }
+        TimedRun.ticked = TimedRun.Set(sampler(), 90)
+        vm.runTimeTicked(sampler(), spec)
+        ends()
+        assertNull(vm.timeAsks)
+        assertEquals(1, engine.asked.size)
+        val flow = vm.canvas.workflow
+        vm.openWorkflow(flow)
+        assertEquals("it keeps its time", 90, TimedRun.on(g())?.minutes)
+        vm.runCanvasOrBatch()
+        assertEquals(90, vm.timeAsks?.minutes)
+        assertEquals(1, engine.asked.size)
+    }
+
+    @Test
+    fun aTimeIsReadSnappedAndForPicturesOnly() {
+        assertEquals(listOf(1, 180, null, null, null), listOf("1 min", "180 min", "0 min", "181 min", "4,5").map(TimedRun::minutesOf))
+        assertEquals(listOf(1, 59, 60, 60, 65, 180), listOf(0, 59, 60, 64, 65, 200).map(TimedRun::snapped))
+        val p = mapOf(BatchParams.keyFor("seed") to "45 min")
+        assertEquals(p, BatchParams.afterRetype(p, "sdxl.sample", NODE_TYPES))
+        assertEquals(emptyMap<String, String>(), BatchParams.afterRetype(p, WAN_TYPES.first(), NODE_TYPES))
+        assertNull(BatchParams.refusalFor("seed", "45 min", 0))
+        assertTrue(BatchParams.refusalFor("seed", "45 min", 2) != null)
     }
 
     /** ⭐ …nor is what is typed while its model loads, nor the fixed prompt above it; the Run after it has both. */

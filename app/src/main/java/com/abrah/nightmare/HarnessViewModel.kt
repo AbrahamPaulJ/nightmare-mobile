@@ -1608,6 +1608,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         blankImages.clear()
         // ⚠ And the prefixes folded by hand: starter flows share their node ids.
         com.abrah.nightmare.canvas.PrefixFold.folded.clear()
+        TimedRun.ticked = null
+        timeAsks = null
         // ⚠ …and a picture picked in Describe or Enhance.
         com.abrah.nightmare.canvas.PromptFlow.opened++
         autoMaskCheck.clear()
@@ -11144,7 +11146,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     internal fun wouldStaySame(): Boolean {
         val now = canvas.workflow.graph
         val types = typesFor(now)
-        if (!SameRun.hasLockedSeed(now) || BatchParams.axesOf(now).isNotEmpty() || ops.rollsSeeds(now)) return false
+        if (!SameRun.hasLockedSeed(now) || BatchParams.armedCount(now) > 0 || ops.rollsSeeds(now)) return false
         val g = canvas.workflow.copy(graph = MediaOutputNode.nameUpscaler(BatchParams.released(now))).namingModels().graph
         val outs = g.nodes.filter { it.type == MediaOutputNode.name }
         if (outs.isEmpty()) return false
@@ -14163,7 +14165,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.canvas.ArmedSweep(
                 it.nodeId, it.param, it.values.size, it.values,
             )
-        }
+        } + listOfNotNull(TimedRun.on(canvas.workflow.graph)?.let {
+            com.abrah.nightmare.canvas.ArmedSweep(it.nodeId, BatchParams.SEED, count = 1, minutes = it.minutes)
+        })
 
     /** ⚠ Releasing is clearing the param — the same one place the arming lives. */
     fun releaseSweep(a: com.abrah.nightmare.canvas.ArmedSweep) {
@@ -14180,6 +14184,28 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     var batchProgress by mutableStateOf<Pair<Int, Int>?>(null)
         private set
 
+    /** ⭐ …and the time it runs for, when it runs by time ([TimedRun]). */
+    internal var timedNow by mutableStateOf<TimedRun.Now?>(null)
+        private set
+
+    /** ⭐ A long time set before (a flow opened later) wants its tick again: its window, then Run ([runTimeTicked]). */
+    internal var timeAsks by mutableStateOf<TimedRun.Set?>(null)
+        private set
+
+    fun dismissTimeAsks() { timeAsks = null }
+
+    /** ⭐ …ticked, or another time set there. */
+    fun runTimeTicked(nodeId: String, spec: String) {
+        timeAsks = null
+        editCanvas { s -> s.setParam(nodeId, BatchParams.keyFor(BatchParams.SEED), spec) }
+        runCanvasOrBatch()
+    }
+
+    /** ⚠ Tests: the phone's battery, its room and how often a pause looks. */
+    internal var batteryNow: () -> Double? = { BatteryHeat.celsius(getApplication()) }
+    internal var roomNow: () -> Long = { getApplication<Application>().filesDir.usableSpace }
+    internal var coolPollMs = 10_000L
+
     @Volatile private var cancelBatch = false
 
     private var batchStartedAtMs = 0L
@@ -14194,6 +14220,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             block { i, of -> batchProgress = i to of }
         } finally {
             batchProgress = null
+            timedNow = null
         }
     }
 
@@ -14237,7 +14264,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * nodes whose params actually moved are re-run, so a 4-seed batch pays for
      * four samplers and one of everything upstream.
      */
-    fun runBatch(spec: BatchSpec) = run("batch", ::canvasModels) {
+    fun runBatch(spec: BatchSpec) = runBatch(spec, null)
+
+    /** [timed]: the pictures go on, each with a new random seed, until its time is over. */
+    private fun runBatch(spec: BatchSpec, timed: TimedRun.Set?) = run("batch", ::canvasModels) {
         releaseBeforeRun()
         fitChainedImageToImage()
         // ⭐⭐ **Seeds are rolled HERE, once per sweep**, and written into the
@@ -14248,7 +14278,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // was shown before pressing Run is still the number of renders.
         // [BatchSpec.rollSeeds] has the two user reports this answers.
         val rolled = spec.rollSeeds()
-        val combos = rolled.expand()
+        val combos = rolled.expand().ifEmpty { if (timed != null) listOf(emptyMap()) else emptyList() }
         if (combos.isEmpty()) {
             runError = text(R.string.batch_nothing_to_sweep_values)
             return@run
@@ -14288,7 +14318,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return@run
         }
         val terminal = terminals.single()
-        val seeds = if (rolled.sharesSeed) ops.seedsFor(ran.graph, typesFor(ran.graph)) else emptyMap()
+        val seeds = if (rolled.sharesSeed && timed == null) ops.seedsFor(ran.graph, typesFor(ran.graph)) else emptyMap()
         cancelBatch = false
         // ⭐ ONE id for the whole sweep, so Results can gather its items into a
         // single entry instead of listing a hundred cards.
@@ -14296,28 +14326,52 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         var waited = false
         canvasStatus.clear()
         runError = null
-        say("batch: ${combos.size} runs")
+        say(if (timed != null) "batch: ${timed.minutes} min" else "batch: ${combos.size} runs")
         val started = android.os.SystemClock.elapsedRealtime()
+        val clock = timed?.let { TimedRun.Now(started, it.minutes) }
+        val timeOver = { clock != null && android.os.SystemClock.elapsedRealtime() >= clock.endsAtMs }
         var done = 0
         val warned = mutableSetOf<String>()
         // ⚠ One for the whole sweep, as every run of it is kept with ([MediaOutputNode.nameUpscaler]).
         val upscaler = UpscalerChoice.nodeDefault()
         var over = false
-        try { sweeping { row -> for ((i, overrides) in combos.withIndex()) {
+        val rng = java.util.Random()
+        val pictures = if (timed == null) combos.asSequence() else generateSequence(0) { it + 1 }.map { n ->
+            val at = combos[n % combos.size]
+            at + (timed.nodeId to at[timed.nodeId].orEmpty() + (BatchParams.SEED to (rng.nextInt(Int.MAX_VALUE - 1) + 1).toString()))
+        }
+        try { sweeping { row -> timedNow = clock; for ((i, overrides) in pictures.withIndex()) {
             if (cancelBatch) {
-                say("batch: stopped after $done of ${combos.size}", bad = true)
+                say("batch: stopped after $done" + if (timed == null) " of ${combos.size}" else "", bad = true)
                 break
             }
-            row(i + 1, combos.size)
+            if (i > 0 && timeOver()) break
+            // ⚠ Before the phone is full, not when a save fails: hours of pictures, and nobody looking.
+            if (timed != null && withContext(Dispatchers.IO) { roomNow() } < TimedRun.KEEP_FREE) {
+                runError = text(R.string.timed_no_space)
+                say("batch: stopped, under 1 GB free", bad = true)
+                break
+            }
+            row(i + 1, if (timed == null) combos.size else i + 1)
             if (i > 0) statusStarts(ran.graph, goesOn = true)
+            if (timed != null && i > 0) {
+                BatteryHeat.coolDown({ cancelBatch || timeOver() }, { c ->
+                    // ⚠ No picture's clock runs while it waits.
+                    if (c != null && runLog.running) { runLog = com.abrah.nightmare.canvas.RunLogState(); say("batch: waiting, battery at ${BatteryHeat.format(c)} °C") }
+                    statusLine.said(Said.Paused(c))
+                }, pollMs = coolPollMs, read = batteryNow)
+                if (cancelBatch || timeOver()) break
+            }
             runLog = com.abrah.nightmare.canvas.RunLogState(
                 startedAtMs = android.os.SystemClock.elapsedRealtime()
             )
             val graph = MediaOutputNode.nameUpscaler(
                 overrides.entries.fold(ran.graph) { g, (id, params) -> g.withParams(id, params) }, upscaler,
             )
-            val label = rolled.labelFor(overrides)
-            say("  run ${i + 1}/${combos.size}  $label")
+            val label = listOfNotNull(
+                rolled.labelFor(overrides).ifBlank { null }, timed?.let { "seed ${overrides[it.nodeId]?.get(BatchParams.SEED)}" },
+            ).joinToString("  ")
+            say(if (timed != null) "  run ${i + 1}  $label" else "  run ${i + 1}/${combos.size}  $label")
             // ⚠⚠ Every run, not once before the loop (GitHub #96, 3 testers): [HarnessOps.runWorkflow] ends in
             // `releaseBackendIfTooBig`, so a model over the RAM gate (MOSS on 12 GB) is gone when run 2 starts, and
             // `runWorkflow` cannot start one from nothing: `GET /handles unreachable`, 1 of 10 done.
@@ -14341,7 +14395,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 onValue = { id, v -> notePost(graph, widths, id, v); noteMade(made, id, v) },
                 pinned = seeds,
                 // ⚠ …nor over a setting whose random seed was rolled here ([BatchSpec.sharesSeed]): the next batch rolls another.
-                freshNextTime = seeds.isNotEmpty() || rolled.axes.any { it.param == "seed" },
+                freshNextTime = timed != null || seeds.isNotEmpty() || rolled.axes.any { it.param == "seed" },
                 fixed = fixed,
                 onStart = { id, _ ->
                     logNodeStart(id)
@@ -14350,7 +14404,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 onNode = ::noteNodeRun,
                 onSaid = { id, what -> if (what is Said.Alert) { if (warned.add(what.text)) toast(what.text) } else said(id, what) },
                 // ⚠ The last picture's only: between two the batch goes on.
-                onDone = { if (i == combos.lastIndex) statusDone(it) },
+                onDone = { if (timed == null && i == combos.lastIndex) statusDone(it) },
                 onProgress = { id, step, total ->
                     canvasStatus[id] = NodeStatus(progress = runLog.nodeStep(step, total))
                     logProgress(id, step, total)
@@ -14415,7 +14469,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ A Cancel (or a throw) leaves by exception, past [settleBatch].
             if (!over) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { countKept(batchId, started) }
         }
-        settleBatch(batchId, done, combos.size, started, waited)
+        settleBatch(batchId, done, if (timed == null) combos.size else done, started, waited)
     }
 
     /**
@@ -14462,6 +14516,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private var runStartsOn: String? = null
 
     fun runCanvasOrBatch() {
+        TimedRun.asks(canvas.workflow.graph)?.let { timeAsks = it; return }
         // ⭐ Run from Chat goes to the Default view's OUTPUT page — what the run is making
         // (the user's call, 2026-10-10). Elsewhere a sweep shows the canvas — [runCanvas]'s rule.
         // ⭐ …and a Default view run focuses its output page too, where the run's frame is drawn
@@ -14473,9 +14528,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         canvas = canvas.copy(editing = output, cropRequest = null)
         if (output != null && mainView == MainView.AGENT) showView(MainView.NODES)
         val axes = BatchParams.axesOf(canvas.workflow.graph)
-        if (axes.isEmpty()) { runCanvas(); return }
+        val timed = TimedRun.on(canvas.workflow.graph)
+        if (axes.isEmpty() && timed == null) { runCanvas(); return }
         runStartsOn = null
-        runBatch(BatchSpec(axes))
+        runBatch(BatchSpec(axes), timed)
     }
 
     /**

@@ -737,7 +737,7 @@ internal fun ArmedSweepRow(label: String, values: List<String>, armed: String, s
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyMedium)
             Text(
-                stringResource(R.string.inspector_batching_values, values.size, shown),
+                com.abrah.nightmare.TimedRun.minutesOf(armed)?.let { timeArmed(it) } ?: stringResource(R.string.inspector_batching_values, values.size, shown),
                 style = NoteTextStyle,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -889,6 +889,8 @@ internal fun BatchDialog(
     widget: Widget,
     alreadyArmed: Int,
     onDismiss: () -> Unit,
+    /** ⭐ Asked by Run itself ([TimeAsksAgain]): its button runs, and Cancel leaves the time as it is. */
+    asksToRun: Boolean = false,
     onSet: (String) -> Unit,
 ) {
     val stored = com.abrah.nightmare.BatchParams.armed(node, widget.name).orEmpty()
@@ -934,6 +936,14 @@ internal fun BatchDialog(
         mutableStateOf(parsed.size.takeIf { it >= com.abrah.nightmare.BatchParams.MIN_PER_AXIS } ?: 4)
     }
 
+    // ⭐⭐ …or by TIME ([com.abrah.nightmare.TimedRun], Abraham 2026-12-31), for pictures.
+    val canTime = isCount && com.abrah.nightmare.TimedRun.fits(node.type)
+    var byTime by remember { mutableStateOf(canTime && com.abrah.nightmare.TimedRun.minutesOf(stored) != null) }
+    var minutes by remember { mutableIntStateOf(com.abrah.nightmare.TimedRun.minutesOf(stored) ?: 15) }
+    val hot = byTime && minutes >= com.abrah.nightmare.TimedRun.HOT
+    // ⚠ Never remembered: asked each time so long a time is set.
+    var cooling by remember(hot) { mutableStateOf(false) }
+
     // ⚠⚠ Everything below is DERIVED from the sliders — no second source of
     // truth to drift from them.
     // ⚠⚠ **The sliders CORRECT THEMSELVES rather than letting you build an
@@ -965,6 +975,7 @@ internal fun BatchDialog(
     }
 
     val spec = when {
+        byTime -> com.abrah.nightmare.TimedRun.specOf(minutes)
         isList -> listText
         !isRange -> chosen.joinToString(", ")
         isCount -> (1..count).joinToString(", ")
@@ -1021,7 +1032,9 @@ internal fun BatchDialog(
                             }
                         }
                     }
+                    byTime -> TimeChoice(minutes, onMinutes = { minutes = it }, onCount = { byTime = false })
                     isCount -> {
+                        if (canTime) CountOrTime(byTime = false) { byTime = it }
                         Text(stringResource(R.string.inspector_sweep_count, count), style = MaterialTheme.typography.bodyMedium)
                         Slider(
                             value = count.toFloat(),
@@ -1076,6 +1089,7 @@ internal fun BatchDialog(
                 // replaces having to understand a grammar.
                 Text(
                     why ?: when {
+                        byTime -> stringResource(R.string.timed_note)
                         armedValues.isEmpty() -> stringResource(R.string.inspector_not_sweeping)
                         isCount -> stringResource(R.string.inspector_sweep_seeds, armedValues.size)
                         isList -> stringResource(R.string.inspector_sweep_prompts, armedValues.size)
@@ -1089,18 +1103,22 @@ internal fun BatchDialog(
                     color = if (why != null) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (hot) HeatTick(cooling) { cooling = it }
             }
         },
         confirmButton = {
             StudioButton(
-                onClick = { onSet(spec); onDismiss() },
-                enabled = why == null,
-            ) { Text(stringResource(if (armedValues.isEmpty()) R.string.inspector_release else R.string.inspector_arm)) }
+                onClick = {
+                    if (byTime) com.abrah.nightmare.TimedRun.ticked = com.abrah.nightmare.TimedRun.Set(node.id, minutes).takeIf { hot }
+                    onSet(spec); onDismiss()
+                },
+                enabled = why == null && (!hot || cooling),
+            ) { Text(stringResource(if (asksToRun) R.string.run else if (armedValues.isEmpty() && !byTime) R.string.inspector_release else R.string.inspector_arm)) }
         },
         dismissButton = {
             // ⚠ Release reachable WITHOUT dragging a slider to nothing — one
             // tap, the same as the run bar's ✕.
-            if (com.abrah.nightmare.BatchParams.armed(node, widget.name) != null) {
+            if (!asksToRun && com.abrah.nightmare.BatchParams.armed(node, widget.name) != null) {
                 StudioOutlinedButton(onClick = { onSet(""); onDismiss() }) { Text(stringResource(R.string.inspector_release)) }
             } else {
                 StudioOutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }

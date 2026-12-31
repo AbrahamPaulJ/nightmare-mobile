@@ -818,7 +818,7 @@
     <string name="inspector_not_sweeping">серия выключена: регулятор сохраняет значение</string>
     <string name="inspector_sweep_runs">Запусков: %1$d · %2$s</string>
     <string name="inspector_release">Отключить</string>
-    <string name="inspector_arm">Включить</string>
+    <string name="inspector_arm">Задать</string>
     <string name="inspector_cd_choose_different">выбрать другое изображение</string>
     <string name="inspector_cd_remove_picture">убрать это изображение из узла</string>
     <string name="inspector_seed_random">сид случайный</string>
@@ -1937,7 +1937,7 @@
     <string name="heat_pause">Пауза видео при горячем аккумуляторе</string>
     <string name="heat_pause_hint">Видео ждёт между шагами, когда аккумулятор нагревается до температуры, заданной ниже, и продолжает, когда он остынет на 5 °C. В тёплой комнате дольше, зато бережнее к аккумулятору. Не для Neodragon: его клипы занимают секунды.</string>
     <string name="heat_pause_at">Пауза при</string>
-    <string name="heat_pause_at_hint">40 °C бережнее всего к аккумулятору, но пауз больше; при 50 °C пауз меньше всего, а выше 45 °C аккумулятор изнашивается быстрее.</string>
+    <string name="heat_pause_at_hint">40 °C бережнее всего к аккумулятору, но пауз больше; при 50 °C пауз меньше всего, а выше 45 °C аккумулятор изнашивается быстрее. Серия картинок по времени всегда ждёт при этой температуре.</string>
     <string name="gpu_title">GPU</string>
     <string name="dit_v69_npu">NPU для Anima, MOSS и Wan (ядра HexAnima)</string>
     <string name="dit_v69_npu_hint">На этом чипе Anima, MOSS-Image и Wan 2.2 Turbo работают на NPU через ядра HexAnima: при первом запуске загружается 40 МБ, затем для каждой модели один раз создаются преобразованные веса (около 2,5 ГБ для Anima, 5,1 ГБ для Wan, 12 ГБ для MOSS-Image, хранятся рядом с исходными файлами). Изображения тоже декодируются на NPU. Если не удалось создать изображение, приложение выключит этот параметр, и следующий запуск пойдёт на GPU или CPU. Wan работает на этом чипе, только пока параметр включён. Другие модели DiT используют GPU или CPU.</string>
@@ -2241,4 +2241,16 @@
     <string name="run_bar_chip_note">CPU, GPU и NPU</string>
     <string name="run_bar_battery_now">Батарея %1$s°C</string>
     <string name="run_bar_log">Журнал</string>
+    <string name="timed_how_many">Сколько</string>
+    <string name="timed_how_long">Как долго</string>
+    <string name="timed_time">Время</string>
+    <string name="timed_note">Новые картинки, пока не выйдет время, у каждой новый случайный сид</string>
+    <string name="timed_heat">При такой долгой работе телефон сильно греется, а нагрев изнашивает аккумулятор.</string>
+    <string name="timed_cooling">У меня есть охлаждение</string>
+    <string name="timed_armed">Картинки: %1$s</string>
+    <string name="timed_progress">Картинка %1$d\n%2$s · ещё %3$s</string>
+    <string name="timed_no_space">Остановлено: на телефоне меньше 1 ГБ свободного места. Готовые картинки в разделе «Результаты».</string>
+    <string name="time_min">%1$d\u00A0мин</string>
+    <string name="time_h">%1$d\u00A0ч</string>
+    <string name="time_h_min">%1$d\u00A0ч %2$d\u00A0мин</string>
 </resources>
