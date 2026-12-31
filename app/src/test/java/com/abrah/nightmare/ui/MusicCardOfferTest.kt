@@ -67,10 +67,10 @@ class MusicCardOfferTest {
         }
     }
 
-    /** Each model by its own gate: an 8 Gen 3 runs XL and YuE2 and has no NPU route for Flash, an unknown chip the same. */
+    /** Each model by its own gate: a 7+ Gen 3 runs XL and YuE2 and is refused Flash, an unknown chip the same. */
     @Test
     fun eachCardGoesByItsOwnModelsGate() {
-        val gen3 = caps(75, "SM8650")
+        val gen3 = caps(73, "SM7675")
         val unknown = DeviceProbe.Caps(arch = DeviceProbe.FLOOR_ARCH, vtcmMb = 2, measured = false, soc = "")
         for (phone in listOf(gen3, unknown)) {
             for (m in listOf(MusicNode.XL, MusicNode.YUE)) {
