@@ -16,9 +16,14 @@ on:
       llama_sha:
         description: "the commit that tag must be (blank skips the check)"
         default: "b1b770d90d94cad9e9ea5b993bdbc383a522fb28"
+      same_text:
+        description: "only check, on the CPU with the real model, that a kept prompt gives the text of one read whole"
+        type: boolean
+        default: false
 
 jobs:
   build:
+    if: ${{ !inputs.same_text }}
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/snapdragon-toolchain/arm64-android:v0.8
@@ -87,3 +92,39 @@ jobs:
           name: vlm-engine
           path: out/
           if-no-files-found: error
+
+  same-text:
+    if: ${{ inputs.same_text }}
+    strategy:
+      fail-fast: false
+      matrix:
+        chat: [p, c]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      MODEL: https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_0.gguf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: nightmare
+      - name: llama.cpp for this machine
+        run: |
+          git clone --depth 1 --branch "${{ inputs.llama_tag }}" https://github.com/ggml-org/llama.cpp.git llama.cpp
+          test "$(git -C llama.cpp rev-parse HEAD)" = "${{ inputs.llama_sha }}"
+          cmake -S llama.cpp -B b -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DLLAMA_BUILD_COMMON=OFF -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=OFF
+          cmake --build b -j "$(nproc)"
+          LIBS=$(dirname "$(find "$PWD/b" -name libllama.so | head -1)")
+          g++ -std=c++17 -O2 -Inightmare/engines/vlm -Illama.cpp/include -Illama.cpp/ggml/include nightmare/engines/vlm/test_kept_prefix.cpp \
+            -o test_kept_prefix -L"$LIBS" -Wl,-rpath,"$LIBS" -lllama -lggml -lggml-base
+      - name: The model
+        run: curl -fL --retry 5 -o model.gguf "$MODEL" && ls -l model.gguf && free -m
+      - name: Kept against whole
+        run: |
+          mkdir prompts && python3 nightmare/engines/vlm/test_prompts.py prompts
+          set -o pipefail
+          THREADS=$(nproc) ./test_kept_prefix model.gguf $(ls prompts/${{ matrix.chat }}*.txt | sort -V) 2>&1 | tee said.txt
+      - name: Say it
+        if: always()
+        run: |
+          { echo '```'; cat said.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

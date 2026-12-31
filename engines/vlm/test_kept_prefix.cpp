@@ -1,10 +1,11 @@
 // PC check of kept_prefix.h against a real model.
-//   [NGL=99] test_kept_prefix <model.gguf> <prompt file> [<prompt file> ...]     (the prompts of one chat, in order)
+//   [NGL=99] [THREADS=6] test_kept_prefix <model.gguf> <prompt file> [<prompt file> ...]     (the prompts of one chat, in order)
 // Every prompt is read three ways: whole in blocks of 2048 (engine 4), whole through KeptPrefix, and kept from the one
 // before. Then twice more kept: each answer stopped after 5 tokens, and the last save damaged before each prompt.
-// Last, a prompt that goes on exactly where the context stands, against the same tokens read whole.
+// Last, a prompt that goes on exactly where the context stands, and one whose instruction has changed, each against the same tokens read whole.
 //
-// The exit code is the verdict. 1: less was kept than the start of the question before, a damaged save was used, a
+// The exit code is the verdict. 1: less was kept than the start of the question before, a damaged save was used,
+// anything was kept of a changed instruction, a
 // prompt did not go on where it could, or an answer parted from the whole reading where the best token was more than
 // CLEAR ahead. A closer call may flip: one token at a time and many at once are not calculated alike.
 #include <chrono>
@@ -59,7 +60,8 @@ int main(int argc, char** argv) {
   llama_context_params cp = llama_context_default_params();
   cp.n_ctx = 16384;
   cp.n_batch = 2048;
-  cp.n_threads = cp.n_threads_batch = 6;
+  const char* threads = std::getenv("THREADS");
+  cp.n_threads = cp.n_threads_batch = threads ? std::atoi(threads) : 6;
   cp.type_k = cp.type_v = GGML_TYPE_Q8_0;
   llama_context* ctx = llama_init_from_model(model, cp);
   if (!ctx) return 2;
@@ -180,6 +182,27 @@ int main(int argc, char** argv) {
     printf("goes on: %zu tokens, %zu kept (%s); ", next.size(), on.kept, on.how.c_str());
     compare(whole, on, 48);
     if (on.how != "goes on" || on.kept != stood) fail("it did not go on where the context stood");
+    printf("\n");
+
+    // Another instruction: its fourth token is another, and nothing after it may be taken from the chat before.
+    Tokens other = prompts[0];
+    if (other.size() < 100) return 2;
+    std::swap(other[3], other[90]);
+    if (other[3] == prompts[0][3]) return 2;
+    Result fresh, after;
+    auto readOther = [&](Result* r) {
+      if (!k.read(ctx, other, marks, 2048, &r->kept, &why)) exit(2);
+      r->how = k.how;
+      const float* l = llama_get_logits_ith(ctx, -1);
+      r->logits.assign(l, l + llama_vocab_n_tokens(vocab));
+      answer(ctx, vocab, &k, 48, r);
+    };
+    readOther(&after);
+    k.forget(ctx);
+    readOther(&fresh);
+    printf("changed start: %zu tokens, %zu kept (%s); ", other.size(), after.kept, after.how.c_str());
+    compare(fresh, after, 48);
+    if (after.kept != 0) fail("something was kept of another instruction");
     printf("\n");
   }
   if (prompts.size() > 2 && saved == 0) {
