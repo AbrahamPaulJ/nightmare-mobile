@@ -206,7 +206,12 @@ class RunThatWaitsTest {
     fun theRunOfItsOwnWindowKeepsWhatTheChatAskedFor() {
         val engine = DitEngine.file(app)
         fun enlarges() = vm.missingModel is HarnessViewModel.MissingModel.Upscale
-        fun ended() { repeat(300) { ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS); Thread.sleep(5); if (it > 5 && !vm.busy) return } }
+        fun ended() {
+            val end = System.nanoTime() + 30_000_000_000L
+            do { ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS); Thread.sleep(5) } while (vm.busy && System.nanoTime() < end)
+            assertFalse("still running", vm.busy)
+            repeat(5) { ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS) }
+        }
         fun stoppedAtWindow(switch: Boolean, asked: Boolean) {
             drawing(upscales = switch)
             assertTrue(engine.delete())
@@ -218,10 +223,11 @@ class RunThatWaitsTest {
         vm.runFromWindow(); ended()
         assertNull("nobody asked: ${vm.missingModel}", vm.missingModel)
         assertNull(vm.runError)
+        assertTrue("it drew", vm.canvas.rendered.isNotEmpty())
         // That Run is over: a batch of the person's own asks for the switch's upscaler.
         val seeds = com.abrah.nightmare.BatchAxis(g().nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }.id, "seed", listOf("1", "2"))
-        vm.runBatch(com.abrah.nightmare.BatchSpec(listOf(seeds))); ended()
-        assertTrue("${vm.missingModel}", enlarges())
+        val refused = vm.runBatch(com.abrah.nightmare.BatchSpec(listOf(seeds))); ended()
+        assertTrue("refused: $refused, ${vm.runError}, ${vm.missingModel}, ${g().nodes.last().params}, ${vm.history.nodeLines()}", enlarges())
         vm.dismissMissingModel()
         stoppedAtWindow(switch = false, asked = true)
         vm.runFromWindow(); ended()
