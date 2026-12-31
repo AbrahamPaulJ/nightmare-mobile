@@ -23,21 +23,6 @@ import java.security.MessageDigest
 @RunWith(RobolectricTestRunner::class)
 class SnapRefTest {
 
-    private val app: android.content.Context = androidx.test.core.app.ApplicationProvider.getApplicationContext()
-    private val before = SelectedModel.id
-    private val here = ModelCatalog.installedIds
-
-    /** ⚠ The flow opens with the selected or the installed model, and both outlive a test class: with a MOSS left over by another it was MOSS's flow. */
-    @org.junit.Before fun animaIsSelected() {
-        ModelCatalog.installedIds = emptyList()
-        SelectedModel.set(app, ModelCatalog.builtIn.first { it.family == Family.ANIMA_DIT }.id)
-    }
-
-    @org.junit.After fun asItWas() {
-        SelectedModel.set(app, before)
-        ModelCatalog.installedIds = here
-    }
-
     private fun floats(vararg x: Float) =
         ByteBuffer.allocate(x.size * 4).order(ByteOrder.LITTLE_ENDIAN).also { b -> x.forEach(b::putFloat) }.array()
 
