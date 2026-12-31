@@ -143,6 +143,12 @@ int main(int argc, char** argv) {
   };
 
   const auto base = pass(BLOCKS);
+  // What was written, as token numbers: two builds of the engine are compared by it.
+  for (size_t i = 0; i < base.size(); ++i) {
+    printf("said %zu:", i + 1);
+    for (llama_token t : base[i].said) printf(" %d", t);
+    printf("\n");
+  }
   for (Way way : {WHOLE, KEPT, STOPPED, DAMAGED}) {
     const auto got = pass(way);
     for (size_t i = 0; i < prompts.size(); ++i) {
