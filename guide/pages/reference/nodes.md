@@ -67,10 +67,10 @@ phone, its window lets you choose.
 In Image to image, Inpaint and Image edit, Enhance can also **look at the picture** you start from: the picture stands in the window
 with a switch, off until you turn it on. A prompt model that reads text only says so there. What is told the model with a picture has a default of its own, apart from the one without.
 
-**Character swap (anime)**, under **Other prompts** in the same window, writes the prompt for putting an anime character in a person's place. It is there in
-Inpaint with an Anima model once something is masked. Mask the person, write who comes in (`make her Rem from Re Zero`), open
+**Character swap (anime)**, under **Other prompts** in the same window, writes the prompt for putting an anime character in a person's place. It is always listed in
+Inpaint with an Anima model. Add a photo, mask the person, write who comes in (`make her Rem from Re Zero`), open
 Enhance, tap **Other prompts**, then **Use it** on the character swap, and tap **Write**. That holds for one time; **Set as default** makes every
-Enhance in Inpaint a swap. The character's usual hair, eyes and clothes come from a list inside the app, the
+Enhance in Inpaint with an Anima model a swap. While the photo or the mask is missing, **Write** says which one, and nothing is written. The character's usual hair, eyes and clothes come from a list inside the app, the
 place and the other people from your picture. Above the prompt you see which character was taken and who is replaced, so check both, and read
 the prompt before you use it: the model can misread a person. No character found? Write the full name and the series.
 

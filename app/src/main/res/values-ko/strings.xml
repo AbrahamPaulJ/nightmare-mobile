@@ -516,6 +516,8 @@
     <string name="swap_look_usual">모습: 평소 모습 (그림에 인물이 뚜렷하지 않음)</string>
     <string name="swap_no_look">그림에 인물이 뚜렷하게 보이지 않습니다. 다른 그림을 고르거나 캐릭터 이름을 써 주세요.</string>
     <string name="swap_no_mask">마스크가 비어 있습니다</string>
+    <string name="swap_needs_photo">먼저 이미지 노드에 사진을 추가하세요.</string>
+    <string name="swap_needs_mask">먼저 인물을 마스크로 칠하세요.</string>
     <string name="swap_no_list">캐릭터 목록을 읽지 못했습니다.</string>
     <string name="prompt_scene_inpaint">인페인트</string>
     <string name="prompt_scene_image">이미지 투 이미지</string>

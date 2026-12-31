@@ -68,14 +68,24 @@ object PromptEnhance {
         return Seen(scene, picture.id)
     }
 
+    /** What a character swap still needs before it can be written, the photo first. */
+    enum class SwapLacks { PHOTO, MASK }
+
     /**
-     * ⭐ The Inpaint node a character swap would write [promptNode] for ([SwapPrompt]): Anima, with a photo and something in the mask; else null.
-     * ⚠ Anima only: the study's prompts were made for it and drawn with nothing else.
+     * ⭐ The Inpaint node whose Enhance lists the character swap, with a photo and a mask or without (Abraham, 2026-12-31: "Always show it").
+     * ⚠ Anima only: the study's prompts were made for it and drawn with nothing else. ⚠ Not over a picture another node draws, as [sceneFor].
      */
+    fun swapFlow(graph: Graph, promptNode: String): com.abrah.nightmare.Node? {
+        val s = graph.nodes.singleOrNull { n -> n.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES && n.inputs.values.any { it.node == promptNode } } ?: return null
+        if (s.type !in com.abrah.nightmare.INPAINT_TYPES || com.abrah.nightmare.SdSampler.ALL.first { it.name == s.type }.family !in ANIMA) return null
+        val from = s.inputs["image"]?.node?.let { graph.byId[it] }
+        return s.takeIf { from == null || from.type == "core.image" }
+    }
+
+    /** ⭐ The Inpaint node a character swap would write [promptNode] for ([SwapPrompt]): [swapFlow]'s, with a photo's node and something in the mask; else null. */
     fun swapNode(graph: Graph, promptNode: String): com.abrah.nightmare.Node? {
-        if (sceneFor(graph, promptNode)?.scene != PromptScene.INPAINT) return null
-        val s = graph.nodes.single { n -> n.type in com.abrah.nightmare.INPAINT_TYPES && n.inputs.values.any { it.node == promptNode } }
-        if (com.abrah.nightmare.SdSampler.ALL.first { it.name == s.type }.family !in ANIMA) return null
+        val s = swapFlow(graph, promptNode) ?: return null
+        if (sceneFor(graph, promptNode) == null) return null
         // ⚠ [MaskState.isEmpty], not a blank text: a mask with nothing in it is written down too.
         val masked = !com.abrah.nightmare.MaskState.decode(com.abrah.nightmare.MaskNode.opsOf(s.type, s.params)).isEmpty ||
             s.inputs[com.abrah.nightmare.SdSampler.MASK_PORT] != null || !s.params[com.abrah.nightmare.SdSampler.MASK_IMAGE].isNullOrBlank()

@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -576,6 +577,79 @@ class PromptWindowTest {
         others(0)
         rule.onNodeWithText(text(R.string.swap_character)).assertDoesNotExist()
         tap(R.string.close)
+        tap(R.string.enhance_write)
+        assertEquals(0 to 1, swaps to sent.size)
+    }
+
+    private var photoThere by mutableStateOf(false)
+    private var masked by mutableStateOf(false)
+
+    /** Enhance over a real Anima Inpaint, wired as the inspector wires it, its photo and mask as [photoThere] and [masked] say. */
+    private fun enhanceAnimaInpaint() {
+        val anima = com.abrah.nightmare.SdSampler.ALL.first { it.inpaint && it.family == com.abrah.nightmare.Family.ANIMA_DIT }.name
+        val tap = com.abrah.nightmare.MaskState(listOf(com.abrah.nightmare.MaskOp.Tap(.5f, .5f, 0))).encode()
+        val flow = RECIPES.first { it.id == "inpaint" }.build().graph
+        val prompt = flow.nodes.first { it.type == com.abrah.nightmare.PromptNode.name }.id
+        rule.setContent {
+            val graph = flow.copy(nodes = flow.nodes.map { n ->
+                if (n.type !in com.abrah.nightmare.INPAINT_TYPES) n else n.copy(type = anima, params = n.params + (com.abrah.nightmare.MaskNode.OPS to if (masked) tap else ""))
+            })
+            NightmareTheme(darkTheme = true) {
+                val shown = enhancePictureFor(graph, prompt, { "img-1".takeIf { photoThere } }) { picture(0xFFB5651D.toInt()) }
+                EnhanceToggle(
+                    prompt = "make her Rem from Re Zero", onEnhance = { _, p, _ -> sent += p }, onWrite = { box = it },
+                    family = com.abrah.nightmare.vlm.PromptEnhance.Instructions.TAGS, picture = shown,
+                    onSwap = if (shown?.listsSwap == true) { _, _ -> swaps++ } else null,
+                )
+            }
+        }
+        reopen()
+    }
+
+    private fun says(line: Int?) {
+        for (l in listOf(R.string.swap_needs_photo, R.string.swap_needs_mask)) rule.onAllNodesWithText(text(l)).assertCountEquals(if (l == line) 1 else 0)
+    }
+
+    /** ⭐ Abraham, 2026-12-31: "Always show it". Write asks nothing until the photo and then the mask are there, and says which one is not. */
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xxhdpi")
+    fun theSwapIsAlwaysListedAndWriteSaysWhatIsMissing() {
+        box = "untouched"
+        enhanceAnimaInpaint()
+        swapOnce()
+        says(null)
+        tap(R.string.enhance_write)
+        says(R.string.swap_needs_photo)
+        rule.onNodeWithText(text(R.string.swap_needs_photo)).assertIsDisplayed()
+        shot("prompt-window-swap-needs-photo-360")
+        tap(R.string.close)
+        rule.runOnIdle { photoThere = true }
+        reopen()
+        swapOnce()
+        says(null)
+        tap(R.string.enhance_write)
+        says(R.string.swap_needs_mask)
+        assertEquals("nothing was asked, nothing written", Triple(0, 0, "untouched"), Triple(swaps, sent.size, box))
+        tap(R.string.close)
+        rule.runOnIdle { masked = true }
+        reopen()
+        swapOnce()
+        tap(R.string.enhance_write)
+        says(null)
+        assertEquals(1 to 0, swaps to sent.size)
+    }
+
+    /** ⭐ Set as default it is the swap that is chosen: the same line, and no ordinary Enhance behind the person's back; Reset is the way to that. */
+    @Test
+    fun aSwapAsTheDefaultSaysWhatIsMissingToo() {
+        PromptStore.setSwaps(app, true)
+        photoThere = true
+        enhanceAnimaInpaint()
+        tap(R.string.enhance_write)
+        says(R.string.swap_needs_mask)
+        assertEquals(0 to 0, swaps to sent.size)
+        tap(R.string.inspector_reset)
+        says(null)
         tap(R.string.enhance_write)
         assertEquals(0 to 1, swaps to sent.size)
     }

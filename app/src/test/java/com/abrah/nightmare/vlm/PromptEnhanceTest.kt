@@ -277,6 +277,10 @@ N/A
         assertEquals("nobody masked", null, PromptEnhance.swapNode(with(anima, ""), prompt))
         val other = com.abrah.nightmare.SdSampler.ALL.first { it.inpaint && it.family == com.abrah.nightmare.Family.SDXL }.name
         assertEquals("another model", null, PromptEnhance.swapNode(with(other, tap), prompt))
+        // ⭐ Listed with a mask or without, with a photo's node or without; not for another model, and not over a picture another node draws.
+        fun from(type: String?) = with(anima, "").let { f -> f.copy(nodes = f.nodes.mapNotNull { n -> if (n.type != "core.image") n else type?.let { n.copy(type = it) } }) }
+        for (f in listOf(with(anima, tap), with(anima, ""), from(null))) assertEquals(anima, PromptEnhance.swapFlow(f, prompt)?.type)
+        for (f in listOf(with(other, tap), with(other, ""), from("core.output"))) assertEquals(null, PromptEnhance.swapFlow(f, prompt))
     }
 
     /** ⭐ The app says what the picture is, in the flow's own form; as warm as without one, so Try again differs. All of it fits the usual context. */

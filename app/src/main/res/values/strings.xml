@@ -540,6 +540,8 @@
     <string name="swap_look_usual">Look: the usual one, your picture shows nobody clearly</string>
     <string name="swap_no_look">Your picture shows nobody clearly. Choose another, or write the name of the character.</string>
     <string name="swap_no_mask">the mask is empty</string>
+    <string name="swap_needs_photo">Add a photo to the Image node first.</string>
+    <string name="swap_needs_mask">Paint a mask over the person first.</string>
     <string name="swap_no_list">The list of characters could not be read.</string>
     <string name="prompt_scene_inpaint">Inpaint</string>
     <string name="prompt_scene_image">Image to image</string>

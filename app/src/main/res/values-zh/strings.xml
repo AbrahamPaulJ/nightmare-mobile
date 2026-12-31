@@ -516,6 +516,8 @@
     <string name="swap_look_usual">外观：常见外观（图片里的人物看不清）</string>
     <string name="swap_no_look">图片里的人物看不清。请换一张，或写出角色的名字。</string>
     <string name="swap_no_mask">蒙版是空的</string>
+    <string name="swap_needs_photo">请先在“图片”节点上添加照片。</string>
+    <string name="swap_needs_mask">请先用蒙版涂出人物。</string>
     <string name="swap_no_list">无法读取角色列表。</string>
     <string name="prompt_scene_inpaint">局部重绘</string>
     <string name="prompt_scene_image">图生图</string>
