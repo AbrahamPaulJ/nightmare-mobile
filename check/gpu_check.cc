@@ -59,7 +59,8 @@ using Clock = std::chrono::steady_clock;
 namespace {
 
 constexpr int kDim = 2048, kHeads = 16, kHead = 128, kText = 1024, kTextTokens = 512, kMlp = 8192, kLora = 256;
-constexpr double kMaxSeconds = 180;
+double g_max_seconds = 180;
+const auto g_start = std::chrono::steady_clock::now();
 constexpr long kFloorMb = 900;
 
 void Say(const char* f, ...) {
@@ -85,6 +86,7 @@ T Get(absl::StatusOr<T> v, const char* what) {
   return *std::move(v);
 }
 double Ms(Clock::time_point a) { return std::chrono::duration<double, std::milli>(Clock::now() - a).count(); }
+double LeftMs() { return g_max_seconds * 1000 - Ms(g_start); }
 
 long ProcMb(const char* file, const char* key) {
   FILE* f = fopen(file, "r");
@@ -105,7 +107,6 @@ long ProcMb(const char* file, const char* key) {
 std::atomic<long> g_min_free{1 << 30};
 void Guard() {
   std::thread([] {
-    const auto t0 = Clock::now();
     for (;;) {
       const long mb = ProcMb("/proc/meminfo", "MemAvailable:");
       if (mb >= 0 && mb < g_min_free) g_min_free = mb;
@@ -113,8 +114,8 @@ void Guard() {
         Say("STOPPED: only %ld MB of memory left", mb);
         _exit(3);
       }
-      if (Ms(t0) > kMaxSeconds * 1000) {
-        Say("STOPPED: %.0f seconds are over", kMaxSeconds);
+      if (LeftMs() < 0) {
+        Say("STOPPED: %.0f seconds are over", g_max_seconds);
         _exit(4);
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -205,9 +206,10 @@ std::vector<float> NormGamma(const std::string& name) {
 // ---------------------------------------------------------------- the graph on the GPU
 
 struct Options {
-  int tokens = 1024, blocks = 28, sets = 0, passes = 5, piece = 16;
+  int tokens = 1024, blocks = 28, sets = 0, passes = 5, piece = 0, top = 16, chunk = 0;
+  double job_ms = 0;  // the longest single job of an earlier run, for the same number of tokens as this one
   std::string type = "int8";
-  bool low = true, i8conv = true, profile = true, check = false;
+  bool head = true, low = true, i8conv = true, profile = true, check = false;
   bool Int8() const { return type.rfind("int8", 0) == 0; }           // int8f32: int8 weights with the rest in 32 bit
   bool F32() const { return type.size() > 2 && type.compare(type.size() - 2, 2, "32") == 0; }
 };
@@ -258,21 +260,29 @@ class Gpu {
         ctx_.GetSizeOfMemoryAllocatedForIntermediateTensors() / 1048576.0, ctx_.GetConstantTensorsSize() / 1048576.0);
   }
 
-  // One pass. piece 0 hands the whole pass to the driver at once, otherwise `piece` jobs at a time with two in flight.
+  // One pass, in pieces with two of them in flight, so that the screen gets its turn in between. piece=N hands over N jobs at a
+  // time; piece=0 finds the number itself, for about 30 ms a piece; piece=-1 hands the whole pass to the driver at once.
   double Pass() {
     const auto t0 = Clock::now();
     md::cl::CLCommandQueue* q = env_->queue();
-    if (o_.piece <= 0) {
+    if (o_.piece < 0) {
       MUST(ctx_.AddToQueue(q));
       MUST(q->WaitForCompletion());
       return Ms(t0);
     }
     md::cl::CLEvent before;
+    auto last = Clock::now();
     for (int at = 0; at != -1;) {
       md::cl::CLEvent e;
-      at = Get(ctx_.AddToQueue(q, at, o_.piece, &e), "AddToQueue");
+      at = Get(ctx_.AddToQueue(q, at, o_.piece ? o_.piece : jobs_, &e), "AddToQueue");
       md::cl::clFlush(q->queue());
-      if (before.is_valid()) before.Wait();
+      if (before.is_valid()) {
+        before.Wait();
+        const double ms = Ms(last);
+        last = Clock::now();
+        if (ms > 40) jobs_ = std::max(1, static_cast<int>(jobs_ * 30 / ms));
+        else if (ms < 15) jobs_ = std::min(48, jobs_ + 2);
+      }
       before = std::move(e);
     }
     MUST(q->WaitForCompletion());
@@ -302,7 +312,7 @@ class Gpu {
     for (auto& k : kinds) v.push_back({k.second.first, std::to_string(k.second.second) + " x " + k.first});
     std::sort(v.rbegin(), v.rend());
     Say("jobs alone add up to %.0f ms:", sum);
-    for (size_t i = 0; i < v.size() && i < 16; ++i) Say("  %7.1f ms %4.1f%%  %s", v[i].first, 100 * v[i].first / sum, v[i].second.c_str());
+    for (size_t i = 0; i < v.size() && i < static_cast<size_t>(o_.top); ++i) Say("  %7.1f ms %4.1f%%  %s", v[i].first, 100 * v[i].first / sum, v[i].second.c_str());
   }
 
   std::vector<float> Output() {
@@ -372,7 +382,17 @@ class Gpu {
     }
     return host_[key] = std::move(h);
   }
+  // A layer over many tokens in one job can hold the GPU longer than a frame, so it is cut into runs of `chunk` tokens.
   TH Linear(const std::string& name, const TH& x, int out) {
+    const int n = x.tensor_desc.GetBHWCShape().w;
+    if (o_.chunk <= 0 || n <= o_.chunk) return LinearOne(name, x, out);
+    std::vector<int> sizes;
+    for (int left = n; left > 0; left -= o_.chunk) sizes.push_back(std::min(left, o_.chunk));
+    std::vector<TH> parts = b_.Split(x, Axis::kWidth, sizes);
+    for (TH& p : parts) p = LinearOne(name, p, out);
+    return b_.Concat(parts, Axis::kWidth);
+  }
+  TH LinearOne(const std::string& name, const TH& x, int out) {
     const int in = x.tensor_desc.GetBHWCShape().c;
     auto it = weights_.find(name);
     if (it == weights_.end()) {
@@ -441,6 +461,7 @@ class Gpu {
   std::map<std::string, GpuModelBuilder::Weights> weights_;
   std::vector<std::string> names_;
   uint64_t external_ = 0;
+  int jobs_ = 4;
   TH cos_, sin_, out_;
 };
 
@@ -609,6 +630,11 @@ int main(int argc, char** argv) {
     if (k == "tokens") o.tokens = atoi(v.c_str());
     else if (k == "type" && (v == "int8" || v == "fp16" || v == "fp32" || v == "int8f32")) o.type = v;
     else if (k == "blocks") o.blocks = atoi(v.c_str());
+    else if (k == "top") o.top = atoi(v.c_str());
+    else if (k == "head") o.head = v != "0";
+    else if (k == "chunk") o.chunk = atoi(v.c_str());
+    else if (k == "job") o.job_ms = atof(v.c_str());
+    else if (k == "seconds") g_max_seconds = atof(v.c_str());
     else if (k == "sets") o.sets = atoi(v.c_str());
     else if (k == "passes") o.passes = atoi(v.c_str());
     else if (k == "piece") o.piece = atoi(v.c_str());
@@ -625,11 +651,22 @@ int main(int argc, char** argv) {
     Say("tokens must be a square number, blocks at least 1");
     return 1;
   }
-  // 16 bit weights are twice the size: 6 separate sets shared by the 28 blocks keep the peak under 3 GB.
-  if (o.sets <= 0) o.sets = o.Int8() ? o.blocks : std::min(o.blocks, 6);
+  // Weights are twice the size in 16 bit: 6 separate sets shared by the 28 blocks keep the peak under 3 GB. With less memory
+  // free, sets are shared in int8 too. That changes the memory and hardly the time, and the text says how many there were.
+  const bool asked = o.sets > 0;
+  if (!asked) o.sets = o.Int8() ? o.blocks : std::min(o.blocks, 6);
   o.sets = o.check ? o.blocks : std::min(o.sets, o.blocks);
-
   const long free0 = ProcMb("/proc/meminfo", "MemAvailable:");
+  const int set_mb = o.F32() && !o.Int8() ? 270 : o.Int8() ? 68 : 135;
+  const long room = (free0 - kFloorMb - 700) / set_mb;  // 700 MB: everything but the weights, measured 490 at most, and some air
+  if (room < (o.check ? o.sets : asked ? o.sets : 2)) {
+    Say("NOT RUN: %ld MB of memory are free, this part needs about %ld MB", free0, kFloorMb + 700 + set_mb * (o.check || asked ? o.sets : 2L));
+    return 5;
+  }
+  if (o.sets > room) o.sets = static_cast<int>(room);
+  // From a measured job to runs of tokens that stay under about 50 ms.
+  if (o.job_ms > 50 && o.chunk == 0) o.chunk = std::max(256, static_cast<int>(o.tokens * 45 / o.job_ms) / 256 * 256);
+
   Guard();
   MUST(md::cl::LoadOpenCL());
   md::cl::Environment env;
@@ -637,20 +674,23 @@ int main(int argc, char** argv) {
   eo.priority = o.low ? md::cl::PriorityHint::kLow : md::cl::PriorityHint::kNormal;
   MUST(md::cl::CreateEnvironment(&env, eo));
   const md::GpuInfo& info = env.GetDevicePtr()->GetInfo();
-  Say("chip %s, memory %ld MB, %ld MB free", Prop("ro.soc.model").c_str(), ProcMb("/proc/meminfo", "MemTotal:"), free0);
-  Say("GPU %s | %s | driver %s", info.opencl_info.device_name.c_str(), info.opencl_info.platform_version.c_str(),
-      info.opencl_info.driver_version.c_str());
-  Say("%s: %d tokens (%dx%d picture), %s, %d blocks with %d separate weight sets, %d jobs at a time, %s priority%s", argv[1], o.tokens,
-      side * 16, side * 16, o.type.c_str(), o.blocks, o.sets, o.piece, o.low ? "low" : "normal", o.i8conv ? "" : ", no int8 kernels");
+  if (o.head) {
+    Say("chip %s, memory %ld MB, %ld MB free", Prop("ro.soc.model").c_str(), ProcMb("/proc/meminfo", "MemTotal:"), free0);
+    Say("GPU %s | %s | driver %s", info.opencl_info.device_name.c_str(), info.opencl_info.platform_version.c_str(),
+        info.opencl_info.driver_version.c_str());
+  }
+  Say("%s: %d tokens (%dx%d picture), %s, %d blocks with %d separate weight sets, %s, %s priority%s", argv[1], o.tokens,
+      side * 16, side * 16, o.type.c_str(), o.blocks, o.sets, (o.chunk ? "layers cut at " + std::to_string(o.chunk) + " tokens" : std::string("layers whole")).c_str(), o.low ? "low" : "normal", o.i8conv ? "" : ", no int8 kernels");
 
   const Inputs in = MakeInputs(o.tokens);
   const Rope rope = MakeRope(o.tokens);
   Gpu gpu(&env, o);
   gpu.Load(in, rope);
-  Say("first pass: %.0f ms", gpu.Pass());
+  const double first = gpu.Pass();
+  Say("first pass: %.0f ms", first);
   std::vector<double> t;
   const auto t0 = Clock::now();
-  for (int i = 0; i < o.passes && (i == 0 || Ms(t0) < 80000); ++i) t.push_back(gpu.Pass());
+  for (int i = 0; i < o.passes && (i == 0 || (Ms(t0) < 80000 && LeftMs() > 2.5 * first)); ++i) t.push_back(gpu.Pass());
   if (!t.empty()) {
     std::string all;
     for (double x : t) all += " " + std::to_string(static_cast<long>(x));
@@ -659,7 +699,7 @@ int main(int argc, char** argv) {
   }
   const Vec got = gpu.Output();
   Looks(got);
-  if (o.profile) gpu.Profile();
+  if (o.profile && LeftMs() > 2 * first) gpu.Profile();
   Say("memory: %ld MB less free at the lowest point, %ld MB peak in the program itself", free0 - g_min_free.load(),
       ProcMb("/proc/self/status", "VmHWM:"));
   if (o.check) {
@@ -667,7 +707,9 @@ int main(int argc, char** argv) {
     const Vec want = CpuRun(in, rope, o.blocks);
     Vec swapped = want;  // a control: the right numbers one token out of place must score badly
     std::rotate(swapped.begin(), swapped.begin() + kDim, swapped.end());
-    Say("against the CPU in 32 bit (%.1f s): %.1f dB; control, one token out of place: %.1f dB", Ms(c0) / 1000, SnrDb(want, got, in.x),
+    const double db = SnrDb(want, got, in.x);
+    Say("the GPU's answer is %s", db > 30 ? "RIGHT" : "WRONG");
+    Say("against the CPU in 32 bit (%.1f s): %.1f dB; control, one token out of place: %.1f dB", Ms(c0) / 1000, db,
         SnrDb(want, swapped, in.x));
   }
   Say("DONE");
