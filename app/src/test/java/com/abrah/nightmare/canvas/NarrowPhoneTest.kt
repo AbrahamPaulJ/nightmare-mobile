@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
@@ -230,10 +232,12 @@ class NarrowPhoneTest {
     fun noCatalogueNameIsCutInAWord() {
         val all = com.abrah.nightmare.ModelCatalog.all.map { it.label }.distinct()
         assertTrue("AbsoluteReality" in all)
+        // ⚠ A few names at a time: all of them in one draw came close to the 5 s a wait has, and the catalogue grows.
+        var some by androidx.compose.runtime.mutableStateOf(emptyList<String>())
         rule.setContent {
-            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) { Rows(listOf(320), shown = all, view = com.abrah.nightmare.MainView.GRAPH) }
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) { Rows(listOf(320), shown = some, view = com.abrah.nightmare.MainView.GRAPH) }
         }
-        assertWholeNames(all, 1)
+        for (few in all.chunked(12)) { rule.runOnIdle { some = few }; rule.waitForIdle(); assertWholeNames(few, 1) }
     }
 
     @Test @Config(qualifiers = "w420dp-h900dp-xxhdpi")

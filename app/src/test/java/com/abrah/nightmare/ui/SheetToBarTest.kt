@@ -7,13 +7,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollToIndexAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onLast
@@ -83,6 +83,8 @@ class SheetToBarTest {
     /** The flows in their sheet, with the bar of the phone drawn over them; [end]: scrolled to the last one. */
     @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
     private fun flows(name: String, navDp: Int, end: Boolean) {
+        // ⚠ The sheet first, its list after: whichever of these runs first loads both, and in one wait that passed 5 s on a busy PC.
+        var list by androidx.compose.runtime.mutableStateOf(false)
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 PullDownSheet(
@@ -93,15 +95,17 @@ class SheetToBarTest {
                         }
                     },
                 ) {
-                    LibraryScreen(tab = LibraryTab.FLOWS, onTab = {}, showTabs = false, models = {}, flows = {
+                    if (list) LibraryScreen(tab = LibraryTab.FLOWS, onTab = {}, showTabs = false, models = {}, flows = {
                         WorkflowsScreen(recipes = com.abrah.nightmare.canvas.RECIPES, saved = emptyList(), error = null, onOpenRecipe = {}, onOpenSaved = {}, onDeleteSaved = {})
                     })
                 }
             }
         }
         bars((navDp * rule.density.density).toInt())
-        if (end) rule.onAllNodes(hasScrollToIndexAction() and hasAnyDescendant(hasText("Text to image")))
-            .onLast().performTouchInput { repeat(14) { swipeUp(durationMillis = 60) } }
+        rule.runOnIdle { list = true }
+        rule.waitForIdle()
+        // ⚠ Swipe by swipe, each with its own wait: the cards on the way are drawn for the first time too.
+        if (end) rule.onAllNodes(hasScrollToIndexAction()).onLast().let { l -> repeat(14) { l.performTouchInput { swipeUp(durationMillis = 60) }; rule.waitForIdle() } }
         rule.waitForIdle()
         com.github.takahirom.roborazzi.captureScreenRoboImage(com.abrah.nightmare.goldenPath(this, name))
     }
