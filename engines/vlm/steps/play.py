@@ -108,6 +108,7 @@ def main():
     J=[q for q in RS.Q+RS.MULTI if 'turns' not in q][shard::shards]; os.makedirs('out',exist_ok=True); T0=time.time()
     for q in J:
         for name,last,sy in (('old',False,base),('last',True,base),('direct',False,direct),('last-direct',True,direct)):
+            if len(sys.argv)>4 and name not in sys.argv[4].split(','): continue
             if time.time()-T0>5*3600: print('NOT RUN',q['id'],name,flush=True); continue
             slim.last(last); SYSP=sy; t=time.time(); M=Model(); x=play(M,q,'full',True); x['variant']=name; x['seed']=SEED
             json.dump(x,open('out/%s.%s.%d.json'%(q['id'],name,SEED),'w',encoding='utf8'),ensure_ascii=False,indent=1)
