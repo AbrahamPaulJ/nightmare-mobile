@@ -1,0 +1,351 @@
+[
+ {
+  "type": "function",
+  "function": {
+   "name": "list_models",
+   "description": "The checkpoints installed on this phone: id, family, native size, recommended steps / cfg / scheduler, features (lora, cn = ControlNet, ip = IP-Adapter).",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "list_flows",
+   "description": "The flows that can be opened: recipes (txt2img, img2img, inpaint, upscale, swap_t2i, swap_i2i, flux_edit, t2v, i2v) and saved flows (saved:<name>).",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "get_canvas",
+   "description": "The flow on the canvas now: its name, whether it has unsaved edits, and every node (id, type, wires, params, and the widgets it accepts with types, ranges and options). A value like (a picked picture) means a file the person picked is set there; leave that param out when you change others. Call before editing.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "new_flow",
+   "description": "Replace the canvas with a recipe or a saved flow (the person is asked first if the canvas has unsaved edits). Optionally switch its model.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "flow": {
+      "type": "string",
+      "description": "A flow id from list_flows"
+     },
+     "model": {
+      "type": "string",
+      "description": "A model id from list_models"
+     }
+    },
+    "required": [
+     "flow"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "set_params",
+   "description": "Change the canvas flow. Shortcuts go to the picture samplers, or without one to the video; 'params' sets any widget of a node by id; 'model' switches every sampler to that model with its recommended settings.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "model": {
+      "type": "string",
+      "description": "A model id from list_models"
+     },
+     "prompt": {
+      "type": "string",
+      "description": "The positive prompt (every prompt node)"
+     },
+     "negative": {
+      "type": "string",
+      "description": "The negative prompt"
+     },
+     "seed": {
+      "type": "integer",
+      "description": "0 = random every run"
+     },
+     "steps": {
+      "type": "integer"
+     },
+     "cfg": {
+      "type": "number"
+     },
+     "denoise": {
+      "type": "number",
+      "description": "img2img strength, 0..1"
+     },
+     "scheduler": {
+      "type": "string",
+      "description": "One the sampler's widget lists"
+     },
+     "width": {
+      "type": "integer"
+     },
+     "height": {
+      "type": "integer"
+     },
+     "aspect": {
+      "type": "string",
+      "description": "e.g. 3:4, 16:9. Not SD 1.5 or video"
+     },
+     "loras": {
+      "type": "string",
+      "description": "Installed LoRA files: name.safetensors@0.8, other.safetensors"
+     },
+     "params": {
+      "type": "object",
+      "description": "{nodeId: {widget: value}}"
+     },
+     "input_images": {
+      "type": "object",
+      "description": "Puts an earlier result, or a picture the person attached, into a core.image node of the flow. Key: that node's id in get_canvas. Value: a result's url, or attachment:N. E.g. {\"image\": \"attachment:1\"}"
+     }
+    },
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "add_node",
+   "description": "Add a node to the canvas; returns its id. Types: core.prompt, core.image, core.output, or a sampler type seen in get_canvas.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "type": {
+      "type": "string",
+      "description": "Node type"
+     },
+     "params": {
+      "type": "object",
+      "description": "{widget: value}"
+     }
+    },
+    "required": [
+     "type"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "connect",
+   "description": "Wire node 'from' (its output) into input 'port' of node 'to'. A node with several outputs gives the first that fits the port, or name one as node:output (a video node has video and last_frame).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "from": {
+      "type": "string",
+      "description": "Source node id, or node:output"
+     },
+     "to": {
+      "type": "string",
+      "description": "Target node id"
+     },
+     "port": {
+      "type": "string",
+      "description": "An input port of the target, e.g. prompt, image, media, control, reference"
+     }
+    },
+    "required": [
+     "from",
+     "to",
+     "port"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "disconnect",
+   "description": "Remove the wire into input 'port' of node 'to'.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string",
+      "description": "Node id"
+     },
+     "port": {
+      "type": "string",
+      "description": "Input port"
+     }
+    },
+    "required": [
+     "to",
+     "port"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "remove_node",
+   "description": "Delete a node and its wires.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Node id"
+     }
+    },
+    "required": [
+     "id"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "save_flow",
+   "description": "Save the canvas flow. Under the name given, else its own name, else a suggested one. The person is asked before another saved flow is replaced.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "Letters, digits, spaces, - and _"
+     }
+    },
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "run",
+   "description": "Press Run on the canvas and wait; the person watches the nodes and the log. Returns any error, the log's last lines and the result urls. Takes seconds (SD 1.5) to minutes (SDXL, FLUX.2, video).",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "list_loras",
+   "description": "The LoRA files installed on the phone with each one's note (its first line is the trigger words to put in the prompt). Use them in set_params 'loras'.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "search_loras",
+   "description": "Search LoRAs online (CivitAI, else Hugging Face) for the canvas model's family. Returns ids and versions for download_lora.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "What to look for"
+     },
+     "source": {
+      "type": "string",
+      "description": "civitai or huggingface (default civitai)"
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "download_lora",
+   "description": "Download a LoRA found by search_loras onto the phone, and wait for it.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "source": {
+      "type": "string",
+      "description": "civitai or huggingface"
+     },
+     "id": {
+      "type": "string",
+      "description": "The hit's id"
+     },
+     "version": {
+      "type": "string",
+      "description": "The version's id from search_loras, not its name (default: the newest)"
+     }
+    },
+    "required": [
+     "source",
+     "id"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "delete_lora",
+   "description": "Delete an installed LoRA file (the person is asked first).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "A file name from list_loras"
+     }
+    },
+    "required": [
+     "name"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "civitai_settings",
+   "description": "Research on CivitAI: for a checkpoint name, its base model, trigger words and what its most-liked images used (sampler, steps, cfg, size, example prompts).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "The checkpoint's name, e.g. 'Illustrious XL'"
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  }
+ }
+]
