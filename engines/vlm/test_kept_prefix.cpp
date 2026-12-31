@@ -68,6 +68,7 @@ int main(int argc, char** argv) {
   llama_context_params cp = llama_context_default_params();
   cp.n_ctx = 16384;
   cp.n_batch = 2048;
+  cp.n_outputs_max = 1;  // as nmvlm.cpp
   const char* threads = std::getenv("THREADS");
   cp.n_threads = cp.n_threads_batch = threads ? std::atoi(threads) : 6;
   cp.type_k = cp.type_v = GGML_TYPE_Q8_0;

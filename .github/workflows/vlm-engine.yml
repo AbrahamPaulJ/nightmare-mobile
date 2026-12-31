@@ -162,6 +162,17 @@ jobs:
         run: |
           python3 -c "print('Tell a short story about a lighthouse. ' * 4)" > short.txt
           timeout 300 ./bench_write model.gguf short.txt t=4,tb=4,n=8
+      # A chat's real beginning, more than one block of 512: with room for one token's words, and for a whole block's as engine 6. Every value the same.
+      - name: Room for one token's words gives the same values
+        if: matrix.chat == 'p'
+        timeout-minutes: 40
+        run: |
+          mkdir -p first && python3 nightmare/engines/vlm/test_prompts.py first
+          P=$(ls first/p*.txt | sort -V | head -1); wc -c $P
+          ./bench_write model.gguf $P t=4,tb=4,n=24,out=1 t=4,tb=4,n=24,out=0 | tee words.txt
+          NOPIPE=1 ./bench_write model.gguf short.txt t=4,tb=4,n=4 | tail -3
+          { echo '```'; grep -E 'buffer size|^==|^bits' words.txt | cut -c1-400; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          test "$(grep -c '^bits' words.txt)" = 2 && test "$(grep '^bits' words.txt | sort -u | wc -l)" = 1
       - name: Kept against whole
         if: ${{ !inputs.write_only }}
         run: |

@@ -3,9 +3,13 @@
 // A setting is key=value pairs with commas, or "today" (what nmvlm.cpp does):
 //   t=6 threads to write   tb=6 threads to read   kv=q8|f16   ctx=16384   ub=512   n=100 tokens to write
 //   fa=0  without flash attention
+//   out=0  room for the words of a whole block, as engine 6 (left out: 1, for the last token's alone, as nmvlm.cpp)
 //   pool=0..100  one CPU thread pool kept for the whole answer, with this polling (left out: none, as the engine: ggml makes a new one for each graph)
 //   prio=0..3    its priority     app=1  also times the app's own sampler, beside the greedy choice
 // What the backend reads once per process (GGML_HEXAGON_*) comes from the environment: another process for each.
+// NOPIPE=1: one copy of the working buffers, not four. WORDS=<device>, e.g. HTP0:1: the table of words there, once, not a second time on the CPU's side
+// (this also takes NOPIPE's way).
+// "bits": a sum over every value the model gave, after the prompt and after each written token: two settings with the same one calculated the same.
 // The answer is greedy and does not stop at its end, so every setting writes equally many tokens. A setting's writing ends after 40 s.
 // LOG=<file>: every line of the log with its time in us, and where each written token begins and ends (for one short profile).
 #include <time.h>
@@ -58,6 +62,16 @@ int main(int argc, char** argv) {
   ggml_backend_load_all();
   llama_model_params mp = llama_model_default_params();
   mp.n_gpu_layers = std::getenv("NGL") ? std::atoi(std::getenv("NGL")) : 0;
+  std::vector<llama_model_tensor_buft_override> put;
+  if (const char* d = std::getenv("WORDS")) {
+    ggml_backend_dev_t dev = ggml_backend_dev_by_name(d);
+    if (!dev) { printf("no device %s\n", d); return 2; }
+    put.push_back({"^token_embd\\.weight$", ggml_backend_dev_buffer_type(dev)});
+  } else if (std::getenv("NOPIPE")) put.push_back({"^nothing$", ggml_backend_cpu_buffer_type()});
+  if (!put.empty()) {
+    put.push_back({nullptr, nullptr});
+    mp.tensor_buft_overrides = put.data();
+  }
   printf("available before the load %ld MB\n", fromProc("/proc/meminfo", "MemAvailable:"));
   llama_model* model = llama_model_load_from_file(argv[1], mp);
   if (!model) return 2;
@@ -82,6 +96,7 @@ int main(int argc, char** argv) {
     llama_context_params cp = llama_context_default_params();
     cp.n_ctx = num("ctx", 16384);
     cp.n_batch = 2048;
+    cp.n_outputs_max = num("out", 1);
     if (s.count("ub")) cp.n_ubatch = num("ub", 512);
     cp.n_threads = t;
     cp.n_threads_batch = tb;
@@ -120,6 +135,7 @@ int main(int argc, char** argv) {
     }
     std::vector<llama_token> said;
     std::vector<float> gaps;
+    unsigned long long bits = 1469598103934665603ull;
     std::vector<double> step, handed, cpu, pick, sample;
     const double w0 = ms();
     for (int i = 0; ok && i < n && ms() - w0 < 40000; ++i) {
@@ -130,6 +146,11 @@ int main(int argc, char** argv) {
       }
       const double p0 = ms();
       const float* l = llama_get_logits_ith(ctx, -1);
+      for (int j = 0; j < nv; ++j) {
+        unsigned u;
+        std::memcpy(&u, l + j, 4);
+        bits = (bits ^ u) * 1099511628211ull;
+      }
       int best = 0;
       for (int j = 1; j < nv; ++j) if (l[j] > l[best]) best = j;
       float second = -1e30f;
@@ -166,7 +187,7 @@ int main(int argc, char** argv) {
       if (k == std::min(said.size(), first.size())) printf("the same text (%zu)\n", k);
       else printf("the same for %zu tokens, then the best was %.3f ahead (first text) and %.3f (this one)\n", k, ahead[k], gaps[k]);
     }
-    printf("said");
+    printf("bits %016llx\nsaid", bits);
     for (llama_token x : said) printf(" %d", x);
     printf("\n");
     if (app) llama_sampler_free(app);

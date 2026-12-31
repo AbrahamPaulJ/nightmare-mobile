@@ -202,6 +202,9 @@ Java_com_abrah_nightmare_vlm_VlmNative_nativeLoad(JNIEnv* env, jclass, jstring m
   llama_context_params cparams = llama_context_default_params();
   cparams.n_ctx = static_cast<uint32_t>(nCtx);
   cparams.n_batch = 2048;
+  // ⭐ Every read here wants the last token's words alone (kept_prefix.h, mtmd's logits_last). Left at 0, room is reserved for the words of a whole
+  // block: 512 tokens x 248,320 words x 4 bytes, 485 MiB for the Chat's model.
+  cparams.n_outputs_max = 1;
   cparams.n_threads = nThreads;
   cparams.n_threads_batch = nThreads;
   cparams.type_k = GGML_TYPE_Q8_0;
