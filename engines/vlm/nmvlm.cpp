@@ -203,7 +203,8 @@ Java_com_abrah_nightmare_vlm_VlmNative_nativeLoad(JNIEnv* env, jclass, jstring m
   cparams.n_ctx = static_cast<uint32_t>(nCtx);
   cparams.n_batch = 2048;
   // ⭐ Every read here wants the last token's words alone (kept_prefix.h, mtmd's logits_last). Left at 0, room is reserved for the words of a whole
-  // block: 512 tokens x 248,320 words x 4 bytes, 485 MiB for the Chat's model.
+  // block: 512 tokens x 248,320 words x 4 bytes, 485 MiB for the Chat's model (measured on a CPU: a working buffer of 77 MiB, not 526).
+  // ⚠ A second output in one decode, a second sequence, or `embeddings` on ends the process here: llama.cpp asserts (output_reserve), it returns no error.
   cparams.n_outputs_max = 1;
   cparams.n_threads = nThreads;
   cparams.n_threads_batch = nThreads;
