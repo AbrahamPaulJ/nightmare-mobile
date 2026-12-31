@@ -1,9 +1,12 @@
 package com.abrah.nightmare.ui
 
 import com.abrah.nightmare.DeviceProbe
+import com.abrah.nightmare.Family
 import com.abrah.nightmare.ModelCatalog
 import com.abrah.nightmare.ModelSpec
+import com.abrah.nightmare.MossModes
 import com.abrah.nightmare.R
+import com.abrah.nightmare.Recommended
 import com.abrah.nightmare.canvas.RECIPES
 import com.abrah.nightmare.canvas.Refusal
 import org.junit.Assert.assertEquals
