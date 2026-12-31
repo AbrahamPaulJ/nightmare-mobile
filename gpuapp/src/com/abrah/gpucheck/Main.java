@@ -270,21 +270,22 @@ public class Main extends Activity {
 
     /** One line a person understands, above the details. */
     private synchronized void headline() {
-        String all = shown.toString();
+        String all = read(file);  // the screen gets its lines a moment later
         String i8 = section(all, "1 of 5"), f16 = section(all, "2 of 5");
         String line = "Result: " + (i8.contains("is RIGHT") && f16.contains("is RIGHT") ? "right answers" : answer(i8, "8 bit") + ", " + answer(f16, "16 bit"))
                 + ", " + step(section(all, "3 of 5"), "512") + ", " + step(section(all, "4 of 5"), "1024") + "\n\n";
-        shown.insert(0, line);
+        String t = line + all;
         File next = new File(getFilesDir(), "result.tmp");
         try (FileOutputStream o = new FileOutputStream(next)) {
-            o.write(shown.toString().getBytes(StandardCharsets.UTF_8));
+            o.write(t.getBytes(StandardCharsets.UTF_8));
             o.getFD().sync();
         } catch (java.io.IOException e) {
             next.delete();  // the details stay as they are
         }
         if (next.exists() && !next.renameTo(file)) next.delete();
-        String t = shown.toString();
         runOnUiThread(() -> {
+            shown.setLength(0);
+            shown.append(t);
             text.setText(t);
             scroll.post(() -> scroll.scrollTo(0, 0));
         });
