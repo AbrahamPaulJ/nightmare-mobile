@@ -251,10 +251,7 @@ class BodyMeasureTest {
             val xs = listOf(x(11), x(12), x(13), x(14)); val top = (y(11) + y(12)) / 2; val knee = (y(13) + y(14)) / 2
             /** Trousers all over; a bag this much [past] the bones, called [what] by the clothes reader. */
             fun thigh(past: Float?, what: Int = 16): Double? {
-                // Worked out once: asked for each of 500 000 pixels, the edges took longer than the reading.
-                val left = xs.min() - (past ?: 0f) * tall; val right = xs.max() + (past ?: 0f) * tall
-                val from = top + .1f * (knee - top); val to = top + .95f * (knee - top)
-                fun bag(px: Int, py: Int) = past != null && py > from && py < to && px > left && px < right
+                fun bag(px: Int, py: Int) = past != null && px > xs.min() - past * tall && px < xs.max() + past * tall && py > top + .1f * (knee - top) && py < top + .95f * (knee - top)
                 val a = FloatArray(18 * g * g)
                 for (i in 0 until g * g) {
                     val px = (i % g * 2 + 1) * w / (2 * g); val py = (i / g * 2 + 1) * h / (2 * g)
