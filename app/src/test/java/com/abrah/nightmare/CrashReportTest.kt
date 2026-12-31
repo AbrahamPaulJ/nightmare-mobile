@@ -253,4 +253,48 @@ class CrashReportTest {
         assertFalse(said, "red fox" in said)
         assertTrue(ErrorReport.fileName(ErrorReport.Kind.ERROR, said).startsWith("nightmare-error-${BuildConfig.VERSION_NAME}-20"))
     }
+
+    /** ⭐ Prompt A runs, the app dies, the canvas shows prompt B: the engine's last lines are there and A is not, in the file neither. */
+    @Test
+    fun theEnginesLastLinesSurviveWithoutThePromptThatRan() {
+        fun flow(prompt: String) = Graph(listOf(Node("text", "core.prompt", mapOf("prompt" to prompt))))
+        val a = "a red fox in deep snow\nsoft light on the old bridge"
+        CrashReport.mark(ctx, "rendering")
+        RunFacts.begin(flow(a))
+        LastLines.add("  10.0ms [  INFO ] Req Rcvd: P:a red fox in deep snow")
+        LastLines.add("soft light on the old bridge NP: S:5 CFG:1.0")
+        LastLines.add("  11.0ms [  INFO ] text encoder read: a red fox in deep snow")
+        // The batch's next picture, with another prompt; the lines of the first are still here.
+        RunFacts.begin(flow("two boats at dawn"))
+        LastLines.add("  12.0ms [  INFO ] seen again: soft light on the old bridge")
+        repeat(3) { LastLines.add("  2$it.0ms [  INFO ] step $it") }
+        LastLines.settle()
+        val left = LastLines.left(ctx)
+        assertTrue(left.toString(), left.last().endsWith("step 2"))
+        // The next start: the canvas is another flow's.
+        val report = CrashReport.Report(1_798_700_000_000L, "Android closed the app to free memory", "rendering", CrashReport.evidence(listOf("step one"), left))
+        val said = CrashReport.words(ctx, report, listOf("a green door"))
+        assertTrue(said, "engine log (the last" in said && "step 2" in said && "step one" in said)
+        for (text in listOf(left.joinToString("\n"), said)) for (part in listOf("red fox", "old bridge")) assertFalse(text, part in text)
+        CrashReport.clear(ctx)
+        assertTrue("a job that ended leaves nothing", LastLines.left(ctx).isEmpty())
+        LastLines.add("after the end")
+        LastLines.settle()
+        assertTrue(LastLines.left(ctx).isEmpty())
+    }
+
+    /** ⚠ A file that cannot be written is left out in silence. */
+    @Test
+    fun linesThatCannotBeWrittenStopNothing() {
+        val inTheWay = File(ctx.filesDir, "engine-last-lines.txt.tmp").apply { mkdirs() }
+        CrashReport.mark(ctx, "rendering")
+        LastLines.add("a line")
+        LastLines.settle()
+        assertTrue(LastLines.left(ctx).isEmpty())
+        inTheWay.deleteRecursively()
+        LastLines.add("the next one")
+        LastLines.settle()
+        assertEquals(listOf("a line", "the next one"), LastLines.left(ctx))
+        CrashReport.clear(ctx)
+    }
 }

@@ -107,6 +107,7 @@ object CrashReport {
             lowest = null
             lowestMb = Long.MAX_VALUE
         }
+        LastLines.start(context)
         write(context)
         watchRam(context.applicationContext)
     }
@@ -200,6 +201,7 @@ object CrashReport {
         marked = null
         synchronized(stages) { stages.clear() }
         runCatching { breadcrumb(context).delete() }
+        LastLines.end(context)
     }
 
     private const val MAX_STAGES = 24
@@ -292,7 +294,9 @@ object CrashReport {
             crumb.takeIf { it.isFile }?.readLines()?.map { it.trim() }?.filter { it.isNotEmpty() }
         }.getOrNull().orEmpty()
         val doing = lines.firstOrNull()
-        val details = lines.drop(1).joinToString("\n").takeIf { it.isNotEmpty() }
+        // ⭐ What the engine said last ([LastLines]), under the job's own steps. ⚠ Read before [clear], which deletes it.
+        val said = if (doing == null) emptyList() else LastLines.left(context)
+        val details = evidence(lines.drop(1), said)
         clear(context)
 
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -329,6 +333,12 @@ object CrashReport {
         val evidence = listOfNotNull(details, trace).joinToString("\n\n").takeIf { it.isNotEmpty() }
         return Report(exit.timestamp, headlineFor(exit), doing, evidence)
     }
+
+    /** ⚠ Pure. */
+    internal fun evidence(steps: List<String>, engine: List<String>): String? = listOfNotNull(
+        steps.joinToString("\n").ifEmpty { null },
+        engine.takeIf { it.isNotEmpty() }?.let { "engine log (the last ${it.size} lines, oldest first):\n" + it.joinToString("\n") },
+    ).joinToString("\n\n").ifEmpty { null }
 
     /**
      * ⭐ [r] as the text a person shares: when, the phone as it is now, what happened and the evidence. ⚠ The first lines are

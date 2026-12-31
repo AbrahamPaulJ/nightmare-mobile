@@ -192,7 +192,9 @@ object RunFacts {
     fun engineLine(line: String) {
         val t = line.trimEnd()
         if (t.isBlank() || counter(t)) return
-        engineLog.addLast(PERSONAL.find(t.trimStart())?.let { it.value + " [removed]" } ?: t)
+        val kept = PERSONAL.find(t.trimStart())?.let { it.value + " [removed]" } ?: t
+        engineLog.addLast(kept)
+        LastLines.add(kept)
         while (engineLog.size > ENGINE_LINES) engineLog.removeFirst()
     }
 
