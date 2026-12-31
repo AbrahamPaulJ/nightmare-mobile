@@ -39,11 +39,12 @@ X
 printf '#pragma once\n#define qurt_hvx_unlock() ((void) 0)\n' > qurt_hvx.h
 cat > htp-thread.h <<'X'
 #pragma once
+#define HTP_MAX_NTHREADS 10
 typedef void * dma_queue_t;
 struct htp_thread_trace { int x; };
 typedef struct { unsigned int tid; } htp_thread_t;
 #define htp_thread_init(t, d, r) ((void) (t), (void) (d), (void) (r))
 X
  printf '#pragma once\n#define FARF(...) ((void) 0)\n' > HAP_farf.h
-gcc -O2 -w -I. "$H/t.c" work-queue.c -lpthread -o t
+gcc -O2 -w -I. "$H/t.c" work-queue.c -lpthread -o t || exit 3
 timeout 90 ./t
