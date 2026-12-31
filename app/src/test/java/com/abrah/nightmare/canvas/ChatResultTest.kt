@@ -110,6 +110,8 @@ class ChatResultTest {
     private fun settle() { repeat(20) { rule.waitForIdle(); Thread.sleep(10) }; rule.waitForIdle() }
     private fun text(id: Int) = rule.activity.getString(id)
     private fun press(id: Int) { rule.onNodeWithContentDescription(text(id)).performClick(); rule.waitForIdle() }
+    /** ⚠ A run's time is drawn, and under a second it shows every millisecond. */
+    private fun later() = org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(12_340))
     private fun said() = done.toList().also { done.clear() }
     private fun shoot(name: String) = rule.onRoot().captureRoboImage(goldenPath(this, "chat-$name"))
     private val icons = listOf(R.string.picture_cd_keep_picture, R.string.picture_cd_share_picture, R.string.picture_cd_send_to_flow, R.string.picture_cd_keep_favourite, R.string.picture_cd_save_picture)
@@ -137,6 +139,7 @@ class ChatResultTest {
     }
 
     private fun running(name: String) {
+        later()
         items = answered.dropLast(1)
         log = RunLogState(lines = listOf(RunLine("generate", "rendering")), now = "Text to image", step = 2 to 5, startedAtMs = 1L)
         status = RunStatus(RunStatus.Kind.COUNTED, "Step 2/4 · 49%", "2/4 · 49%", 0.49f)
@@ -155,6 +158,8 @@ class ChatResultTest {
     fun everyIconActsOnItsOwnPicture() {
         shows("first")
         items = listOf(picture("first"))
+        // ⚠ The gallery icon takes no tap in the clock's first second (its guard against two).
+        later()
         show()
         icons.forEach(::press)
         press(R.string.results_cd_upscale_picture)
@@ -162,6 +167,7 @@ class ChatResultTest {
 
         rule.runOnIdle { shows("second") }
         settle()
+        later()
         icons.forEach(::press)
         assertEquals(words.flatMap { listOf("back first", "$it first") }, said())
         rule.onNodeWithContentDescription(text(R.string.chat_picture_upscale_gone)).performClick()
