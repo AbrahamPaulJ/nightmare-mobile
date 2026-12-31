@@ -1,6 +1,6 @@
 ---
 title: "AI image models that run on Android"
-description: "FLUX.2 Klein, Z-Image, Qwen Image 2.1, Krea 2, SDXL, SD 1.5 and more: download size, picture sizes and the Snapdragon chip each needs."
+description: "Anima, MOSS-Image, FLUX.2 Klein, Z-Image, Qwen Image 2.1, Krea 2, SDXL, SD 1.5 and more: download size, picture sizes and the Snapdragon chip each needs."
 ---
 
 # Models
