@@ -12,10 +12,10 @@ on:
     inputs:
       llama_tag:
         description: "llama.cpp tag"
-        default: "v1.0.0"
+        default: "b13851"
       llama_sha:
         description: "the commit that tag must be (blank skips the check)"
-        default: "b1b770d90d94cad9e9ea5b993bdbc383a522fb28"
+        default: "328e4c9272cb1a4b40138141914390856acd61bf"
       same_text:
         description: "only check, on the CPU with the real model, that a kept prompt gives the text of one read whole"
         type: boolean
@@ -47,15 +47,17 @@ jobs:
           fi
           echo "LLAMA_SHA=$SHA" >> "$GITHUB_ENV"
 
-      # dit/200, dit/311 and dit/319 of the image engine: the NPU's thread queue, its matrix queue and its cache cleaning.
-      # The queue as it was must fail its host test at least once in 8 tries, the patched one must pass all 8.
-      - name: Our patches, and the queue's test
+      # Engine 5 carried three patches (dit/200, dit/311, dit/319 of the image engine): the NPU's thread queue, its matrix queue and its cache
+      # cleaning. This llama.cpp has all three itself. A later pin that lost one stops here. The queue as it is must pass its host test 8 of 8,
+      # and the same queue with the old fault put back must fail at least once.
+      - name: What our patches did is in llama.cpp, and the queue's test
         run: |
           H=llama.cpp/ggml/src/ggml-hexagon/htp; T=nightmare/engines/vlm/test_queue/run.sh
-          cp $H/work-queue.c queue-before.c
-          for p in nightmare/engines/vlm/patches/*.patch; do
-            git -C llama.cpp apply -v "$PWD/$p"
-          done
+          grep -A1 'd->func(&q->th, d->data);' $H/hmx-queue.c | grep -q 'drain HMX VTCM stores'
+          grep -A2 'd->func(&q->th, d->data);' $H/hmx-queue.c | grep -q 'syncht'
+          sed -n '/void hex_l2flush/,/^}/p' $H/hex-utils.h | grep -q 'line = 64'
+          sed -n '/void hex_l2flush/,/^}/p' $H/hex-utils.h | grep -q 'syncht'
+          python3 nightmare/engines/vlm/test_queue/old_fault.py $H/work-queue.c queue-before.c
           command -v gcc || { apt-get update -q && apt-get install -y -q gcc libc6-dev; } > /dev/null
           set +e
           BAD=0; GOOD=0
@@ -63,7 +65,7 @@ jobs:
             bash $T queue-before.c $H/work-queue.h; R=$?; [ $R != 0 ] && [ $R != 3 ] && BAD=$((BAD+1))
             bash $T $H/work-queue.c $H/work-queue.h && GOOD=$((GOOD+1))
           done
-          echo "the queue as it was failed $BAD of 8, the patched one passed $GOOD of 8" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "the queue with the old fault failed $BAD of 8, the queue as it is passed $GOOD of 8" | tee -a "$GITHUB_STEP_SUMMARY"
           [ $BAD -ge 1 ] && [ $GOOD = 8 ]
 
       - name: Toolchain

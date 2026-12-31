@@ -1,6 +1,6 @@
 // dit/200: every worker does its part of every job exactly once, and work_queue_run returns only when all parts are done.
-// run.sh builds this with htp/work-queue.c as it is patched, on the host, with a worker sometimes held up between reading the job
-// counter and reading the indices (what a preempted DSP thread does). The queue before dit/200 fails it.
+// run.sh builds this with llama.cpp's htp/work-queue.c, on the host, with a worker sometimes held up between reading the job
+// counter and reading the indices (what a preempted DSP thread does). The queue with the fault of before dit/200 (old_fault.py) fails it.
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -29,8 +29,8 @@ static void * watch(void * x) {
 }
 int main(void) {
     pthread_t w; pthread_create(&w, 0, watch, 0);
-    void * mem = aligned_alloc(4096, (work_queue_sizeof(NT, 16, 262144) + 4095) & ~4095ul);
-    work_queue_t q = work_queue_init(mem, NT, 16, 262144, 0, 0);
+    void * mem = aligned_alloc(4096, (work_queue_sizeof(NT, 262144) + 4095) & ~4095ul);
+    work_queue_t q = work_queue_init(mem, NT, 262144, 0, 0);
     work_queue_wakeup(q);
     for (int j = 0; j < JOBS; j++) {
         atomic_store(&at, j);
