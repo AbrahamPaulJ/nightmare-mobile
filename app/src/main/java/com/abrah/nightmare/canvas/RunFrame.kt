@@ -325,7 +325,9 @@ internal fun RunClockFrom(startedAtMs: Long, color: Color) {
     if (ANIMATED && !com.abrah.nightmare.ui.LocalCovered.current) LaunchedEffect(startedAtMs) {
         while (true) {
             now = android.os.SystemClock.elapsedRealtime()
-            kotlinx.coroutines.delay(100)
+            // ⚠ Past a minute its text changes once a second ([formatMs]), so it draws no oftener.
+            val ms = (now - startedAtMs).coerceAtLeast(0L)
+            kotlinx.coroutines.delay(if (ms < 60_000) 100L else 1_000L - ms % 1_000L)
         }
     }
     RunClock((now - startedAtMs).coerceAtLeast(0L), color)
