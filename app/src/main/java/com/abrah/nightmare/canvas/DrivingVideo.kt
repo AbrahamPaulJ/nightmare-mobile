@@ -98,6 +98,7 @@ internal fun rememberDrivingFrame(nodeId: String, uri: String?, startS: Double):
             )
             DrivingFrame(dur, frame?.asImageBitmap())
         } catch (e: Exception) {
+            com.abrah.nightmare.ErrorReport.record(e)
             DrivingFrame(0L, null)
         } finally {
             runCatching { r.release() }
@@ -171,7 +172,7 @@ internal fun DrivingVideoPanel(
             return@Column
         }
         if (read.durationMs <= 0L) {
-            Text(stringResource(R.string.driving_unreadable), style = NoteTextStyle, color = MaterialTheme.colorScheme.error)
+            com.abrah.nightmare.ui.ErrorNotice(stringResource(R.string.driving_unreadable), reportable = true)
             return@Column
         }
         val durS = read.durationMs / 1000.0

@@ -3224,7 +3224,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ [stays] afterwards: a tool's delete returns false for a file that will not go, and throws nothing.
             withContext(Dispatchers.IO) { runCatching { remove(); if (stays()) throw java.io.IOException(text(R.string.models_not_deleted)) } }
                 .onSuccess { say(said) }
-                .onFailure { modelError = it.message; say("could not delete. ${it.message}", bad = true) }
+                .onFailure { ErrorReport.record(it); modelError = it.message; say("could not delete. ${it.message}", bad = true) }
             refresh()
         }
     }
@@ -5497,7 +5497,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⚠ [mrjStale] changes only with a Refresh, or a read that says the network failed. The kept list read again
                 // ([force] false) knows nothing newer, and a Refresh under way has not read the list yet: neither clears it.
                 got.onSuccess { mrjEntries = it; mrjStatus = null; mrjRows = mrjRowsOf(it); if (force || stale) mrjStale = stale }
-                    .onFailure { mrjStatus = it.message ?: it.javaClass.simpleName }
+                    .onFailure { ErrorReport.record(it); mrjStatus = it.message ?: it.javaClass.simpleName }
             }
         }
     }
@@ -8257,7 +8257,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             r.fold(
                 onSuccess = { say("renamed ${spec.label} to ${name.trim()}") },
-                onFailure = { e -> modelError = e.message; say("could not rename. ${e.message}", bad = true) },
+                onFailure = { e -> ErrorReport.record(e); modelError = e.message; say("could not rename. ${e.message}", bad = true) },
             )
             refreshModels()
         }
@@ -8323,6 +8323,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             gone.fold(
                 onSuccess = { kept -> afterDelete(ctx, spec, kept) },
                 onFailure = { e ->
+                    ErrorReport.record(e)
                     modelError = e.message
                     say("could not delete. ${e.message}", bad = true)
                     refreshModels()
@@ -8357,6 +8358,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         } catch (e: Exception) {
+            ErrorReport.record(e)
             modelError = e.message
             say("could not delete. ${e.message}", bad = true)
         }

@@ -366,6 +366,8 @@ internal fun MaskToolbar(
     var placeQueue by remember { mutableStateOf<List<Placing>>(emptyList()) }
     var choosingUri by remember { mutableStateOf<String?>(null) }
     var objectNote by remember { mutableStateOf<String?>(null) }
+    // ⭐ The cut broke: said with its share, unlike "nothing chosen".
+    var objectBroke by remember { mutableStateOf(false) }
     val objectScope = rememberCoroutineScope()
     val pickObjectSource = rememberImagePick { choosingUri = it }
     // ⭐ The layer one Add object fills: every region cut in that go lands on it.
@@ -559,10 +561,11 @@ internal fun MaskToolbar(
             onDone = { ops ->
                 choosingUri = null
                 objectNote = context.getString(R.string.objects_cutting)
+                objectBroke = false
                 objectScope.launch {
                     val made = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                         runCatching {
-                            val src = com.abrah.nightmare.AddObjects.load(context, uri) ?: return@runCatching null
+                            val src = com.abrah.nightmare.AddObjects.loadOrRecord(context, uri) ?: return@runCatching null
                             val m = com.abrah.nightmare.AddObjects.raster(
                                 src,
                                 com.abrah.nightmare.AddObjects.resolveOn(context, src, com.abrah.nightmare.MaskState.decode(ops)),
@@ -580,8 +583,9 @@ internal fun MaskToolbar(
                                 )
                                 Placing(o, com.abrah.nightmare.AddObjects.cutout(src, m, o), null)
                             }
-                        }.getOrNull()
+                        }.onFailure(com.abrah.nightmare.ErrorReport::record).getOrNull()
                     }
+                    objectBroke = made == null
                     objectNote = when {
                         made == null -> context.getString(R.string.objects_unreadable)
                         made.isEmpty() -> context.getString(R.string.objects_nothing_chosen)
@@ -1306,7 +1310,10 @@ internal fun MaskToolbar(
                             com.abrah.nightmare.MaskDefaults.set(context, com.abrah.nightmare.AddObjects.ENABLE, v)
                         },
                     )
-                    objectNote?.let { Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    objectNote?.let {
+                        if (objectBroke) com.abrah.nightmare.ui.ErrorNotice(it, reportable = true)
+                        else Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     if (objectsOn) {
                         // ⚠ No per-object rows any more: an object is moved,
                         // turned and removed on its own LAYER, above.

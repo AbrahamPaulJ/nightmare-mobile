@@ -128,6 +128,8 @@ internal fun FaceEditSheet(
     var preview by remember { mutableStateOf<ImageBitmap?>(null) }
     var working by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    // ⭐ The edit broke: with its share. A picture without a face is no fault.
+    var broke by remember { mutableStateOf(false) }
     var holding by remember { mutableStateOf(false) }
     val installed = remember { LivePortrait.isInstalled(context) }
     val noFace = stringResource(R.string.face_edit_no_face)
@@ -154,8 +156,9 @@ internal fun FaceEditSheet(
         } finally {
             working = false
         }
+        broke = r.isFailure
         r.onSuccess { b -> preview = b?.asImageBitmap(); problem = if (b == null) noFace else null }
-            .onFailure { problem = it.message ?: it.javaClass.simpleName }
+            .onFailure { com.abrah.nightmare.ErrorReport.record(it); problem = it.message ?: it.javaClass.simpleName }
     }
 
     com.abrah.nightmare.ui.PullDownSheet(onDismiss = onCancel) {
@@ -224,7 +227,10 @@ internal fun FaceEditSheet(
                     com.abrah.nightmare.ui.StudioCircularProgress(Modifier.size(28.dp), strokeWidth = 3.dp, color = androidx.compose.ui.graphics.Color.White)
                 }
             }
-            problem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            problem?.let {
+                if (broke) com.abrah.nightmare.ui.ErrorNotice(it, reportable = true)
+                else Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
             FaceSliders(value = { values[it].orEmpty() }, onSet = { k, v -> values[k] = v })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 StudioOutlinedButton(onClick = { for (n in LivePortrait.SLIDERS) values[n] = "0.0" }) {

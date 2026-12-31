@@ -326,12 +326,19 @@ object AddObjects {
      * [LoadImageNode.MAX_EDGE], EXIF-upright. Null when it can no longer be
      * read (a revoked or deleted photo). ⚠ Blocking; off the main thread.
      */
-    fun load(context: android.content.Context, uri: String): Bitmap? = runCatching {
+    fun load(context: android.content.Context, uri: String): Bitmap? = runCatching { read(context, uri) }.getOrNull()
+
+    /** ⭐ [load] where a person waits for the photo: why it could not be read stays for the report, and null is what the window says. */
+    fun loadOrRecord(context: android.content.Context, uri: String): Bitmap? = runCatching {
+        read(context, uri) ?: throw java.io.IOException("the photo could not be decoded")
+    }.onFailure(ErrorReport::record).getOrNull()
+
+    private fun read(context: android.content.Context, uri: String): Bitmap? {
         val bytes = if (uri.startsWith("content://")) {
             context.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { it.readBytes() }
         } else java.io.File(uri).readBytes()
-        bytes?.let { ImageStore().decode(it, LoadImageNode.MAX_EDGE) }
-    }.getOrNull()
+        return bytes?.let { ImageStore().decode(it, LoadImageNode.MAX_EDGE) }
+    }
 
     /**
      * ⭐ A chosen mask's taps and picks turned into regions on [source], by the

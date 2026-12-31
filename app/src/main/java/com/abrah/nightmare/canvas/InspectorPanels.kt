@@ -1461,15 +1461,15 @@ private fun DrawPanel(
                 } else java.io.File(uri).readBytes()
                 val photo = bytes?.let { com.abrah.nightmare.ImageStore().decode(it, DrawLayer.MAX_EDGE) }
                 val layer = drawing.takeIf { it.isNotBlank() }?.let { android.graphics.BitmapFactory.decodeFile(it) }
-                photo?.let { it.asImageBitmap() to layer }
-            }.getOrNull()
+                (photo ?: throw java.io.IOException("the photo could not be decoded")).asImageBitmap() to layer
+            }.onFailure(com.abrah.nightmare.ErrorReport::record).getOrNull()
         }
         unreadable = value == null
     }
     val l = loaded
     if (l == null) {
         Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
-            if (unreadable) Text(stringResource(R.string.objects_this_unreadable), color = MaterialTheme.colorScheme.error)
+            if (unreadable) com.abrah.nightmare.ui.ErrorNotice(stringResource(R.string.objects_this_unreadable), reportable = true)
             else com.abrah.nightmare.ui.StudioCircularProgress()
         }
     } else {
