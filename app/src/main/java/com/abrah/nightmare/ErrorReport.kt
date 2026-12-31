@@ -350,6 +350,7 @@ object ErrorReport {
                     "  decode check: " + listOfNotNull(f.run.decodeCheck, f.run.flatClip).joinToString("; ").ifEmpty { "nothing to redo" },
                 )
                 f.run.pictureTimes.forEach { appendLine("  picture times: $it") }
+                f.run.lowestFreeMb?.let { appendLine("  " + RunFacts.lowestWords(it)) }
                 appendLine()
             }
             appendLine("model: ${f.model ?: "none"}")

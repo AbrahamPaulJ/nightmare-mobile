@@ -134,6 +134,7 @@ object DitMemoryPlan {
         // one per clip instead, with `all=disk`: [videoBudget] (`docs/VIDEO-GGML.md` §4).
         // ⚠ Not on the GPU route's streamed Klein 9B ([gpuStreams]): the map below v79 is the NPU's, and 2.75 is what ran.
         val chip = lowArchDitBudget(spec, device.arch).takeIf { device.belowV79 && spec?.family != Family.WAN && !gpuStreams(req) }
+            ?.let { cappedDitBudget(it, oldGpuBudget(req, device)) }
         // ⭐ Step 2 of the budget audit: ONE free-RAM rule ([footprint], [freeRamBudget]) on every RAM class.
         val fp = footprint(req, device)
         val freeRam = fp?.let { freeRamBudget(it, device.availBytes) }
@@ -235,6 +236,23 @@ object DitMemoryPlan {
         val b = budget?.toDoubleOrNull() ?: return cap
         return if (c < b) cap else budget
     }
+
+    /**
+     * ⭐ FLUX.2 Klein 4B on the GPU of a chip whose NPU runs no DiT (a Snapdragon 888), short of memory: parts smaller than the chip's 2.0 GiB.
+     * ⚠ Reckoned, not measured on a whole picture (2026-12-31): the one GPU run measured in parts took 1.5 GB over its budget ([KLEIN9_GPU]), so 2.0 GiB
+     * asks about 3.7 GB, and an S21 FE had 3.0 to 3.8 free. Two blocks there used 282 MB of working memory at 512x512 and 838 MB at 1024x1024.
+     * ⚠ One part must fit its budget or the render fails, and a reference picture adds tokens this launch does not know of: so 1.25 only up to half
+     * a megapixel, 1.5 up to one, and the chip's own above it.
+     */
+    private fun oldGpuBudget(req: Request, device: Device): String? {
+        val spec = req.spec ?: return null
+        if (!req.gpu || device.knownArch !in 1 until ModelCatalog.DIT_V73_MIN_ARCH || spec.family != Family.FLUX2 || gpuStreams(req)) return null
+        if (device.availBytes !in 1 until OLD_GPU_ROOM) return null
+        val px = req.width.toLong() * req.height
+        return when { px <= 0L -> null; px <= 512L * 1024 -> "1.25"; px <= 1024L * 1024 -> "1.5"; else -> null }
+    }
+
+    private const val OLD_GPU_ROOM = 4_000_000_000L
 
     // ───────────────────────────── the chip ─────────────────────────────
 

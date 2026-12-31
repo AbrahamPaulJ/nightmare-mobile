@@ -15783,7 +15783,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⚠ FIRST in the finally: every other line here can throw, and a
                 // breadcrumb left behind turns the next routine reclaim into a
                 // false crash report — the one thing this was asked not to do.
+                val lowest = CrashReport.lowestFreeMb()
                 CrashReport.clear(getApplication())
+                if (label == "canvas" || label == "batch") RunFacts.ended(lowest)?.let { say(it) }
                 RunLock.release(BackendIdle.CANVAS)
                 val retry = label == "canvas" && retryAfterLearning && !cancelled
                 retryAfterLearning = false

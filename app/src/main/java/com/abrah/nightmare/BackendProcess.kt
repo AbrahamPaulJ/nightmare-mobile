@@ -1405,7 +1405,9 @@ object BackendProcess {
                 val gpuRoute = ditReq.gpu && DitMemoryPlan.gpuRouteFits(ditReq, ditDevice)
                 if (ditReq.gpu && !gpuRoute) say(
                     "GPU route skipped: ${"%.1f".format(ditDevice.availBytes / 1e9)} GB free, ${spec?.label} needs " +
-                        "~${"%.1f".format((DitMemoryPlan.gpuNeed(ditReq) ?: 0L) / 1e9)} GB on the GPU; the NPU renders it this time (GitHub #105)",
+                        "~${"%.1f".format((DitMemoryPlan.gpuNeed(ditReq) ?: 0L) / 1e9)} GB on the GPU; it runs on the " +
+                        // ⚠ Not always the NPU: a chip below v73 has none for this model.
+                        "${spec?.let { routeWhere(it, false, hmxCaps(context, DeviceProbe.caps()), ownEngine) }} this time (GitHub #105)",
                 )
                 // ⭐ The run log says which route ran and why (the user, 2026-12-13).
                 if (dit && spec != null) say(routeLine(spec, gpuRoute, hmxCaps(context, DeviceProbe.caps()), ownEngine))

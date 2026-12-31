@@ -68,4 +68,16 @@ class OpFailureWordsTest {
         assertTrue(m, "has no fp16 operations, and the ControlNet" in m)
         assertFalse(m, "{" in m)
     }
+
+    /** ⭐ The graphics driver had no memory left (Klein 4B on an 8 GB Snapdragon 888): said plainly, and only for this render. */
+    @Test
+    fun aGraphicsChipWithoutMemoryIsSaidPlainly() {
+        val refused = "ggml_backend_opencl_buffer_type_alloc_buffer: failed to allocate 838.00 MiB (err=-4). Consider reducing -ngl"
+        BackendProcess.output.addFirst("Req Rcvd")
+        BackendProcess.output.addFirst(refused)
+        val m = OpFailure("generate", 500, "DiT generation failed").message!!
+        assertTrue(m, "The phone ran out of memory. Lower the size or close other apps" in m)
+        BackendProcess.output.addFirst("Req Rcvd")
+        assertFalse("an earlier render's", "ran out of memory" in OpFailure("generate", 500, "DiT generation failed").message!!)
+    }
 }

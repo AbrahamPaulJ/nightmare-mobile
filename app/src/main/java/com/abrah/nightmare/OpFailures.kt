@@ -227,6 +227,7 @@ internal fun explainOpFailure(code: Int, raw: String, tooLarge: () -> String? = 
         learn = BackendProcess::learnDitMapLimit, strike = BackendProcess::workingBufferStrike,
         afterAbnormalEnd = BackendProcess::restartCleanInstead,
     )?.let { return it }
+    if (gpuMemoryRefused(BackendProcess.newestLaunch())) return "The phone ran out of memory. Lower the size or close other apps, then run again [${body.take(80)}]"
     // ⚠ After [npuSpaceRefused]: a budget this phone had learned too low is lifted first, and only what no budget of its chip holds is the size.
     if ("DiT generation failed" in body) tooLarge()?.let { return it }
     if (code != -1) return body
@@ -246,3 +247,7 @@ internal fun explainOpFailure(code: Int, raw: String, tooLarge: () -> String? = 
     return "the backend stopped" + (why?.let { ": $it" } ?: "") +
         ". If it keeps happening, close other apps or try a smaller canvas [$body]"
 }
+
+/** ⚠ Pure: this render's log says the graphics chip's driver had no memory left (`…opencl_buffer_type_alloc_buffer: failed to allocate 1234.00 MiB (err=-4)`). */
+internal fun gpuMemoryRefused(log: List<String>): Boolean =
+    log.drop(log.indexOfLast { "Req Rcvd" in it }.coerceAtLeast(0)).any { "opencl" in it && "failed to allocate" in it }
