@@ -7,7 +7,7 @@ env: { PORT: 6b9d57f, NDK: 29.0.14206865, TAG: v0.7, W: "https://huggingface.co/
 jobs:
   sim:
     runs-on: ubuntu-latest
-    if: "!contains(github.event.head_commit.message, 'processor only')"
+    if: "!contains(github.event.head_commit.message, 'processor only') && !contains(github.event.head_commit.message, 'no simulator')"
     timeout-minutes: 90
     strategy: { fail-fast: false, matrix: { arch: [v73, v79] } }
     steps:
@@ -79,25 +79,19 @@ jobs:
           set -euo pipefail; sudo apt-get update -qq; sudo apt-get install -y -qq ninja-build > /dev/null
           cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_OPENMP=OFF -DGGML_LLAMAFILE=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.10; cmake --build build --target trellis-cli
           mkdir -p w; for f in dinov3 ss_flow ss_dec shape_flow_512 shape_dec tex_flow_512 tex_dec; do curl -fsSL --retry 5 -o w/$f.gguf $W/$f.gguf; done
-      - name: Two passes of the first stage, four ways
+      - name: One pass of the first stage, every fourth layer written down
         run: |
-          set +e; set -uo pipefail; B=$PWD/$(find build -maxdepth 2 -type f -name trellis-cli | head -1); C=$(find in -name '*_cutout.png' | head -1); mkdir -p out
-          go() { n=$1; shift; env "$@" TRELLIS_DUMP=$PWD/out/$n.f32 stdbuf -oL -eL $B "$C" out/$n.glb --models w --res 512 --seed 42 --backend CPU --threads 4 --fa-fast --verbose > out/$n.txt 2>&1 & P=$!
-            while kill -0 $P 2>/dev/null; do [ "$(grep -c 'dit-fwd' out/$n.txt)" -ge 2 ] && kill -9 $P; sleep 3; done; wait $P 2>/dev/null; echo "== $n"; grep 'dit-fwd' out/$n.txt || tail -5 out/$n.txt; }
-          go split TRELLIS_ROPE=split; go fused TRELLIS_ROPE=fused; go fused-nopad TRELLIS_ROPE=fused TRELLIS_FA_PAD=0; go fused-nopad-whole TRELLIS_ROPE=fused TRELLIS_FA_PAD=0 TRELLIS_FA_VDIV=1
-          pip install -q --break-system-packages numpy; python3 - <<'P'
-          import numpy as np
-          a=np.fromfile("out/split.f32","f4"); n=a.size//2
-          for k in ("fused","fused-nopad","fused-nopad-whole"):
-              b=np.fromfile(f"out/{k}.f32","f4")
-              for i in (0,1): x=a[i*n:(i+1)*n]; y=b[i*n:(i+1)*n]; print(k,"pass",i,"rel-err %.5f size %.5f"%(np.linalg.norm(x-y)/np.linalg.norm(x),(x*y).sum()/(x*x).sum()))
-          P
+          set +e; set -uo pipefail; B=$PWD/$(find build -maxdepth 2 -type f -name trellis-cli | head -1); C=$(find in -name '*_cutout.png' | head -1); mkdir -p out; md5sum "$C"
+          go() { n=$1; A=$2; shift 2; env "$@" TRELLIS_DUMP_LAYERS=$PWD/out/$n.layers stdbuf -oL -eL $B "$C" out/$n.glb --models w --res 512 --seed 42 --backend CPU --threads 4 $A --verbose > out/$n.txt 2>&1 & P=$!
+            while kill -0 $P 2>/dev/null; do [ "$(grep -c 'dit-fwd' out/$n.txt)" -ge 1 ] && kill -9 $P; sleep 3; done; wait $P 2>/dev/null; echo "== $n"; grep 'dit-fwd' out/$n.txt || tail -5 out/$n.txt; }
+          go long "" TRELLIS_ROPE=split; go short --fa-fast TRELLIS_ROPE=fused TRELLIS_FA_PAD=0
+          pip install -q --break-system-packages numpy; python3 this/step/layers.py out/long.layers out/short.layers
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: values, path: out/ }
+        with: { name: layers, path: out/ }
   phone:
     runs-on: ubuntu-latest
-    if: "!contains(github.event.head_commit.message, ' only)')"
+    if: "!contains(github.event.head_commit.message, 'simulator only') && !contains(github.event.head_commit.message, 'processor only')"
     timeout-minutes: 90
     steps:
       - name: Room

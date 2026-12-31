@@ -8,6 +8,19 @@ index 62e9594..88f1857 100644
  
 +bool rope_is_fused(const Model& m);
  } // namespace trellis
+diff --git a/include/flow_runner.h b/include/flow_runner.h
+index d33d9af..1858031 100644
+--- a/include/flow_runner.h
++++ b/include/flow_runner.h
+@@ -60,7 +60,7 @@ private:
+     ggml_tensor *gh0_, *gtf_, *gcond_, *gproj_ = nullptr, *gcos_, *gsin_, *gout_;
+     std::vector<float> rcos_, rsin_;   // re-uploaded each forward (gallocr may reuse input buffers)
+     std::map<std::string, ggml_tensor*> inter_;   // [dbg] named intermediates for NaN localization
+-    bool dbg_nan_ = false, dbg_done_ = false;
++    bool dbg_nan_ = false, dbg_done_ = false, layers_done_ = false;
+     int  n_fwd_ = 0;
+ };
+ 
 diff --git a/include/qkr_ref.h b/include/qkr_ref.h
 new file mode 100644
 index 0000000..0426ddc
@@ -32,7 +45,7 @@ index 0000000..0426ddc
 +    }
 +}
 diff --git a/src/dit.cpp b/src/dit.cpp
-index 9f6e52c..fdef07d 100644
+index 9f6e52c..83f32c8 100644
 --- a/src/dit.cpp
 +++ b/src/dit.cpp
 @@ -1,5 +1,6 @@
@@ -153,26 +166,44 @@ index 9f6e52c..fdef07d 100644
      q = rms_gamma(c, q, gamma32(c, m, pre + ".q_rms_norm.gamma"), p.rms_eps);
      k = rms_gamma(c, k, gamma32(c, m, pre + ".k_rms_norm.gamma"), p.rms_eps);
      q = apply_rope(c, q, cos, sin);
+@@ -375,6 +406,7 @@ ggml_tensor* build_dit_dense(ggml_context* c, const Model& m, const DiTParams& p
+         if (i == 0) keep("after_block0", h);
+         if (i == 1) keep("after_block1", h);
+         if (i == p.n_blocks - 1) keep("after_block29", h);
++        else if (i % 4 == 3) keep(("after_block" + std::to_string(i)).c_str(), h);
+     }
+     h = layernorm(c, h, p.final_ln_eps);
+     keep("prefinal", h);
 diff --git a/src/flow_runner.cpp b/src/flow_runner.cpp
-index 440e83e..036d7c0 100644
+index 440e83e..075560d 100644
 --- a/src/flow_runner.cpp
 +++ b/src/flow_runner.cpp
-@@ -54,8 +54,12 @@ DitRunner::DitRunner(const Model& m, const DiTParams& p, int N, int n_cond,
+@@ -6,6 +6,7 @@
+ #include "ggml-backend.h"
+ #include "ggml-alloc.h"
+ 
++#include <algorithm>
+ #include <chrono>
+ #include <cmath>
+ #include <cstdlib>
+@@ -54,9 +55,13 @@ DitRunner::DitRunner(const Model& m, const DiTParams& p, int N, int n_cond,
          if (p_.proj_ch <= 0) throw std::runtime_error("DitRunner: proj mode needs proj_ch");
          gproj_ = ggml_new_tensor_2d(ctx_, GGML_TYPE_F32, p_.proj_ch, N_); ggml_set_input(gproj_);
      }
 -    gcos_ = ggml_new_tensor_4d(ctx_, GGML_TYPE_F32, 1, half, 1, N_); ggml_set_input(gcos_);
 -    gsin_ = ggml_new_tensor_4d(ctx_, GGML_TYPE_F32, 1, half, 1, N_); ggml_set_input(gsin_);
+-    dbg_nan_ = std::getenv("TRELLIS_DBG_NAN") != nullptr;
 +    if (rope_is_fused(m_)) {
 +        gcos_ = ggml_new_tensor_2d(ctx_, GGML_TYPE_F32, 4 * half, N_); ggml_set_input(gcos_); gsin_ = nullptr;
 +    } else {
 +        gcos_ = ggml_new_tensor_4d(ctx_, GGML_TYPE_F32, 1, half, 1, N_); ggml_set_input(gcos_);
 +        gsin_ = ggml_new_tensor_4d(ctx_, GGML_TYPE_F32, 1, half, 1, N_); ggml_set_input(gsin_);
 +    }
-     dbg_nan_ = std::getenv("TRELLIS_DBG_NAN") != nullptr;
++    dbg_nan_ = std::getenv("TRELLIS_DBG_NAN") != nullptr || std::getenv("TRELLIS_DUMP_LAYERS") != nullptr;
      {
          ScopedTimer _t("dit.build_graph");
-@@ -78,7 +82,11 @@ DitRunner::DitRunner(const Model& m, const DiTParams& p, int N, int n_cond,
+         gout_ = build_dit_dense(ctx_, m_, p_, gh0_, gtf_, gcond_, gproj_, gcos_, gsin_, dbg_nan_ ? &inter_ : nullptr);
+@@ -78,7 +83,11 @@ DitRunner::DitRunner(const Model& m, const DiTParams& p, int N, int n_cond,
      if (getenv("TRELLIS_DBG_ALLOC"))
          fprintf(stderr, "      [dit-alloc] N=%d nodes=%d buffer = %.2f GB\n",
                  N_, ggml_graph_n_nodes(g_), exec_->buffer_size() / 1e9);
@@ -185,7 +216,7 @@ index 440e83e..036d7c0 100644
  }
  
  DitRunner::~DitRunner() {
-@@ -98,11 +106,14 @@ std::vector<float> DitRunner::forward(const std::vector<float>& xt, float t_scal
+@@ -98,11 +107,28 @@ std::vector<float> DitRunner::forward(const std::vector<float>& xt, float t_scal
          else        ggml_backend_tensor_memset(gproj_, 0, 0, nb);
      }
      ggml_backend_tensor_set(gcos_, rcos_.data(), 0, rcos_.size() * 4);   // re-upload (buffers reused across runs)
@@ -195,6 +226,20 @@ index 440e83e..036d7c0 100644
          throw std::runtime_error("DitRunner: compute failed");
      std::vector<float> outv;
      { ScopedTimer _t("dit.readback"); outv = tensor_to_f32(gout_); }
++    if (const char* d = std::getenv("TRELLIS_DUMP_LAYERS"); d && !layers_done_) {   // the first pass, every 16th token: name, count, numbers
++        layers_done_ = true;
++        if (FILE* f = fopen(d, "wb")) {
++            auto put = [&](const std::string& n, const std::vector<float>& v, size_t row) {
++                std::vector<float> s;
++                for (size_t i = 0; i * row < v.size(); i += v.size() / row > 64 ? 16 : 1) s.insert(s.end(), v.begin() + i * row, v.begin() + std::min(v.size(), (i + 1) * row));
++                fprintf(f, "%s %zu\n", n.c_str(), s.size()); fwrite(s.data(), 4, s.size(), f);
++            };
++            put("in_noise", xt, p_.in_ch);
++            put("in_cond", std::vector<float>(c.cond, c.cond + (size_t) p_.d_cond * Lc_), p_.d_cond);
++            for (auto& [n, t] : inter_) put(n, tensor_to_f32(t), t->ne[0]);
++            fclose(f);
++        }
++    }
 +    if (const char* d = std::getenv("TRELLIS_DUMP")) {   // every pass's answer, one after the other
 +        if (FILE* f = fopen(d, "ab")) { fwrite(outv.data(), 4, outv.size(), f); fclose(f); }
 +    }
