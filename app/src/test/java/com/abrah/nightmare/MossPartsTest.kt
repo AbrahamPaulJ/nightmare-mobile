@@ -70,6 +70,8 @@ class MossPartsTest {
         var started = 0
         for (weights in listOf("new", "old", "new, an old copy at 4 steps")) for (ditAt in modes) for (llmAt in modes) for (restAt in modes) {
             if (weights.length > 3 && ditAt == MossModes.FOUR) continue
+            // Full never downloads the older weights, and no mode looks for them there.
+            if (weights == "old" && ditAt == MossModes.FULL) continue
             ModelCatalog.root(ctx).deleteRecursively()
             for (id in modes) { spec(id).ownDir(ctx).mkdirs(); lora(id) }
             put(ditAt, "dit.gguf", if (weights == "old") old.bytes else new.bytes)
@@ -82,8 +84,8 @@ class MossPartsTest {
             }
         }
         println("MOSSPARTS $started launches, ${red.size} without a part\n" + red.joinToString("\n"))
-        // ⚠ Full never runs on the older weights: 27 layouts, two modes; the other 45 start all three.
-        assertEquals(27 * 2 + 45 * 3, started)
+        // ⚠ Full never runs on the older weights: 18 layouts, two modes; the other 45 start all three.
+        assertEquals(18 * 2 + 45 * 3, started)
         assertEquals(red.joinToString("\n"), 0, red.size)
     }
 
