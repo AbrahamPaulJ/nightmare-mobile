@@ -1,4 +1,4 @@
-# The blocks loaded in two parts, one after the other in every step, against all of them at once: two steps of the 512 picture of run RUN.
+# The blocks loaded in two parts, one after the other in every step, against all of them at once, and the same with only the weights swapped: three steps of the 512 picture of run RUN.
 name: gpu-parts
 on:
   push:
@@ -41,16 +41,17 @@ jobs:
           set -o pipefail
           curl -sfL --retry 5 -o "$RUNNER_TEMP/dit.safetensors" "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors"
           F=$(find mld/build/host -type f -name gpu_check -perm -u+x | head -1); mkdir -p got; R=0
-          for p in 1 2; do
+          for p in 1 2 swap; do n=${p/swap/2}; S=; [ $p = swap ] && S="swap=$RUNNER_TEMP/ready.bin"
             echo "=== parts $p"
-            "$F" real model="$RUNNER_TEMP/dit.safetensors" prio=normal seconds=2000 tokens=1024 type=int8f32 gelu=tanh sum=0.0625 steps=10 stop=2 parts=$p in=ref/512-1 save=got/$p.f32 || { echo "exit $?"; R=1; }
+            "$F" real model="$RUNNER_TEMP/dit.safetensors" prio=normal seconds=2000 tokens=1024 type=int8f32 gelu=tanh sum=0.0625 steps=10 stop=3 parts=$n $S in=ref/512-1 save=got/$p.f32 || { echo "exit $?"; R=1; }
           done
           python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
           python3 - <<'P' || R=1
           import numpy as np
-          a, b = (np.fromfile(f'got/{p}.f32', 'f4').astype('f8') for p in (1, 2))
+          a, b, s = (np.fromfile(f'got/{p}.f32', 'f4').astype('f8') for p in (1, 2, 'swap'))
           db = lambda x, y: 10 * np.log10((x ** 2).mean() / max(((x - y) ** 2).mean(), 1e-30))
           d, c = db(a, b), db(a, np.roll(a, 1)); print(f'=== two parts against one: {d:.1f} dB; control, one point to the side: {c:.1f} dB; largest difference {np.abs(a - b).max():.2e}')
-          assert np.isfinite(b).all() and d > 80 and c < 20
+          print('=== weights swapped under kept kernels against loaded again: largest difference', np.abs(s - b).max())
+          assert np.isfinite(b).all() and d > 80 and c < 20 and (s == b).all()
           P
           exit $R

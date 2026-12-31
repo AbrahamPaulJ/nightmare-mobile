@@ -8,6 +8,8 @@
 #ifdef __ANDROID__
 #include <sys/system_properties.h>
 #endif
+#include <fcntl.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -265,6 +267,7 @@ std::vector<float> TimeWave(float t) {
 // ---------------------------------------------------------------- the graph on the GPU
 
 struct Options {
+  std::string swap;  // with parts=: a file for the ready weights; every part keeps its kernels, all share one set of weight memory, and a step only copies
   int parts = 1;  // the blocks are loaded in this many parts, one after the other in every step, for a phone without room for all of them
   int stop = 0;   // end after this many of the steps
   int steps = 0;  // a whole picture: this many steps, each one's start checked against the engine's
@@ -309,9 +312,87 @@ double MillionScores(const md::GpuInfo& g, const Options& o) {  // the biggest a
   return most;
 }
 
+// The weights of parts that are alike: one set of memory on the GPU, and the bytes of every part, in the GPU's own layout, in a file.
+class Swap {
+ public:
+  Swap(md::cl::Environment* env, const std::string& path, int parts) : env_(env), path_(path), items_(parts) {
+    struct statvfs v;
+    const size_t cut = path.rfind('/');
+    if (statvfs(cut == std::string::npos ? "." : path.substr(0, cut).c_str(), &v) != 0 || static_cast<double>(v.f_bavail) * v.f_frsize < 6e9)
+      Stop("swap", "less than 6 GB of storage are free");
+    fd_ = open(path.c_str(), O_CREAT | O_TRUNC | O_RDWR, 0600);
+    if (fd_ < 0) Stop("swap", "cannot write " + path);
+    unlink(path.c_str());  // gone with the program, however it ends
+  }
+  // While part `k` is loaded: its bytes go into the file and onto the GPU, into the memory the part before it used.
+  md::cl::Tensor* Keep(int k, const std::string& name, const md::TensorDescriptor& d) {
+    auto& t = gpu_[name];
+    const size_t bytes = d.GetData().size();
+    if (!t) {
+      t = std::make_unique<md::cl::Tensor>();
+      MUST(t->CreateFromDescriptor(d, env_->context()));
+      size_ += d.GetMemorySizeInBytes();
+    } else {
+      if (t->GetMemorySizeInBytes() != d.GetMemorySizeInBytes()) Stop("swap", name + " has another size in another part");
+      MUST(t->UploadDescriptorData(d, env_->queue()));
+    }
+    MUST(env_->queue()->WaitForCompletion());
+    for (size_t done = 0; done < bytes;) {
+      const ssize_t n = pwrite(fd_, d.GetData().data() + done, bytes - done, end_ + done);
+      if (n <= 0) Stop("swap", "cannot write " + path_);
+      done += n;
+    }
+    Item i{t.get(), d, end_, bytes};
+    i.d.SetData({});
+    items_[k].push_back(std::move(i));
+    end_ += bytes;
+    return t.get();
+  }
+  // Part `k` onto the GPU. The file is dropped from the memory's cache first, so that the time holds for a phone that had to give it up.
+  void In(int k) {
+    fsync(fd_);
+    posix_fadvise(fd_, 0, 0, POSIX_FADV_DONTNEED);
+    double read = 0, up = 0, mb = 0;
+    for (Item& i : items_[k]) {
+      auto t0 = Clock::now();
+      std::vector<uint8_t> b(i.bytes);
+      for (size_t done = 0; done < b.size();) {
+        const ssize_t n = pread(fd_, b.data() + done, b.size() - done, i.at + done);
+        if (n <= 0) Stop("swap", path_ + " is cut short");
+        done += n;
+      }
+      read += Ms(t0);
+      t0 = Clock::now();
+      mb += i.bytes / 1048576.0;
+      md::TensorDescriptor d = i.d;
+      d.SetData(std::move(b));
+      MUST(i.t->UploadDescriptorData(d, env_->queue()));
+      MUST(env_->queue()->WaitForCompletion());
+      up += Ms(t0);
+    }
+    Say("swap: part %d, %.0f MB in %zu tensors: file %.0f ms, to the GPU %.0f ms", k, mb, items_[k].size(), read, up);
+  }
+  double Mb() const { return size_ / 1048576.0; }
+
+ private:
+  struct Item {
+    md::cl::Tensor* t;
+    md::TensorDescriptor d;
+    off_t at;
+    size_t bytes;
+  };
+  md::cl::Environment* env_;
+  std::string path_;
+  std::vector<std::vector<Item>> items_;
+  std::map<std::string, std::unique_ptr<md::cl::Tensor>> gpu_;
+  int fd_ = -1;
+  off_t end_ = 0;
+  size_t size_ = 0;
+};
+
 class Gpu {
  public:
-  Gpu(md::cl::Environment* env, const Options& o) : env_(env), o_(o), info_(env->GetDevicePtr()->GetInfo()) {
+  Gpu(md::cl::Environment* env, const Options& o, Swap* swap = nullptr, int part = 0) : swap_(swap), part_(part), env_(env), o_(o), info_(env->GetDevicePtr()->GetInfo()) {
     create_.precision = o.F32() ? md::CalculationsPrecision::kF32 : o.sum32 ? md::CalculationsPrecision::kF32F16 : md::CalculationsPrecision::kF16;
     create_.storage_type = md::cl::GetFastestStorageType(info_);
     create_.hints.Add(md::ModelHints::kFastTuning);
@@ -324,6 +405,7 @@ class Gpu {
   void Load(const Inputs& in, const Rope& rope, int from, int to) {
     auto t0 = Clock::now();
     const int n = o_.tokens;
+    from_ = from;
     TH x = Input(BHWC(1, 1, n, o_.real && from == 0 ? 68 : kDim), in.x), text = Input(BHWC(1, 1, kTextTokens, kText), in.text);
     TH t = Input(BHWC(1, 1, 1, kDim), in.t), temb;
     x_in_ = x, t_in_ = t;  // the first and the third input
@@ -500,6 +582,8 @@ class Gpu {
   }
 
  private:
+  Swap* swap_;
+  int part_;
   std::vector<float> Value(const TH& h) {
     md::TensorFloat32 r;
     MUST(ctx_.GetOutputTensor(h.id, env_->queue(), &r));
@@ -558,8 +642,13 @@ class Gpu {
     MUST(tensors_[input]->UploadDescriptorData(d, env_->queue()));
     MUST(env_->queue()->WaitForCompletion());
   }
-  TH External(const md::TensorDescriptor& d) {
+  TH External(const md::TensorDescriptor& d, const std::string& name = "") {
     TH h = b_.AddTensor(d);
+    if (swap_ && !name.empty()) {  // "set17.self.q/w" is block 3 of a part that begins at 14
+      const size_t dot = name.find('.');
+      create_.external_immutable_tensors[h.id] = swap_->Keep(part_, std::to_string(atoi(name.c_str() + 3) - from_) + name.substr(dot), d);
+      return h;
+    }
     Attach(h, d);
     return h;
   }
@@ -642,7 +731,7 @@ class Gpu {
       const OHWI shape(out, 1, 1, in);
       GpuModelBuilder::Weights w;
       if (Rounded(name)) {
-        TH data = External(h.w), scale = External(h.scale), sum = External(h.sum);
+        TH data = External(h.w, name + "/w"), scale = External(h.scale, name + "/scale"), sum = External(h.sum, name + "/sum");
         w = md::CreateExternalWeights(data, h.desc, shape, OHWI(out, 1, 1, 1), &scale, nullptr, &sum);
       } else {
         w = md::CreateExternalWeights(External(h.w), h.desc, shape);
@@ -717,6 +806,7 @@ class Gpu {
   md::CreateGpuModelInfo create_;
   DataType type_;
   GpuModelBuilder b_;
+  int from_ = 0;
   std::vector<std::unique_ptr<md::cl::Tensor>> tensors_;  // must outlive the context below
   md::cl::InferenceContext ctx_;
   std::map<std::string, Host> host_;
@@ -920,6 +1010,7 @@ int main(int argc, char** argv) {
     else if (k == "sum32") o.sum32 = v != "0";
     else if (k == "lift") o.lift = v != "0";
     else if (k == "parts") o.parts = atoi(v.c_str());
+    else if (k == "swap") o.swap = v;
     else if (k == "stop") o.stop = atoi(v.c_str());
     else if (k == "floor") g_floor_mb = std::max(900L, atol(v.c_str()));
     else if (k == "passes") o.passes = atoi(v.c_str());
@@ -948,6 +1039,10 @@ int main(int argc, char** argv) {
   // Everything but the weights: 480 MB at most on the S25 with one head a job, and room for the scores where a job has more.
   const long rest = 700 + (o.tokens > 1024 ? 500 : 0);
   const long room = (free0 - g_floor_mb - rest) / set_mb;
+  if (!o.swap.empty() && (o.parts < 2 || o.blocks % o.parts || !o.Int8())) {
+    Say("swap= needs parts= of the same size and 8-bit weights");
+    return 1;
+  }
   if (o.parts < 1 || o.parts > o.blocks || (o.parts > 1 && (!o.real || o.steps < 1 || o.watch))) {
     Say("parts= is for a whole picture with the real model");
     return 1;
@@ -1027,12 +1122,28 @@ int main(int argc, char** argv) {
   }
   std::unique_ptr<Gpu> whole;  // the model on the GPU, or none when it is loaded in parts
   Vec in_parts;
+  std::unique_ptr<Swap> swap;  // before the parts that point into it
+  std::vector<std::unique_ptr<Gpu>> kept;
+  if (!o.swap.empty()) swap = std::make_unique<Swap>(&env, o.swap, o.parts);
   // One step with the blocks in parts: each part is loaded, run and taken off the GPU before the next one.
   auto Step = [&](const Vec& patches, const Vec& wave) {
     double ms = 0;
     Inputs now;
     now.x = patches, now.text = in.text, now.t = wave;
-    for (int k = 0; k < o.parts; ++k) {
+    for (int k = 0; swap && k < o.parts; ++k) {
+      if (static_cast<int>(kept.size()) == k) {
+        kept.push_back(std::make_unique<Gpu>(&env, o, swap.get(), k));
+        kept[k]->Load(now, rope, o.blocks * k / o.parts, o.blocks * (k + 1) / o.parts);
+        Say("swap: one set of weights on the GPU, %.0f MB", swap->Mb());
+      } else {
+        swap->In(k);
+        kept[k]->Next(now.x, now.t);
+      }
+      ms += kept[k]->Pass();
+      now.x = kept[k]->Output();
+      Looks(now.x);
+    }
+    for (int k = 0; !swap && k < o.parts; ++k) {
       Gpu part(&env, o);
       part.Load(now, rope, o.blocks * k / o.parts, o.blocks * (k + 1) / o.parts);
       ms += part.Pass();
