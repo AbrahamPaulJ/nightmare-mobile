@@ -3,7 +3,7 @@
 //
 //   gpu_check speed tokens=1024|4096 type=int8|fp16 [blocks=28] [sets=N] [passes=5] [piece=16] [prio=low] [i8conv=1] [profile=1]
 //   gpu_check check tokens=256 type=int8|fp16|fp32|int8f32 [blocks=2]
-//   gpu_check real model=<anima .safetensors> in=<folder> type=.. [gelu=tanh] [watch=1] [save=<file>]
+//   gpu_check real model=<anima .safetensors> in=<folder> type=.. [gelu=tanh] [watch=1] [sum=0.0625] [save=<file>]
 //     one whole step of the real model: <folder> holds latent, timestep, text and output of the ggml engine as .f32
 #ifdef __ANDROID__
 #include <sys/system_properties.h>
@@ -271,6 +271,8 @@ struct Options {
   std::string type = "int8";
   bool head = true, low = true, i8conv = true, profile = true, check = false;
   bool real = false, tanh = false, watch = false;
+  // The sum that runs through the blocks is carried at this size: at full size it reaches 257,000, and 16 bit ends at 65,504. The norm before each layer takes it out.
+  float sum = 1.0f;
   std::string model, in, save;
   bool Int8() const { return type.rfind("int8", 0) == 0; }           // int8f32: int8 weights with the rest in 32 bit
   bool F32() const { return type.size() > 2 && type.compare(type.size() - 2, 2, "32") == 0; }
@@ -314,6 +316,7 @@ class Gpu {
     std::vector<md::ValueId> ids = {x.id, text.id, t.id, cos_.id, sin_.id};
     if (o_.real) {  // here x is the picture's patches and t the plain wave of the time
       x = Watch("patches in", Linear("x_embedder.proj.1", x, kDim));
+      if (o_.sum != 1.0f) x = b_.Multiplication(x, o_.sum);
       temb = Watch("time", Linear("t_embedder.1.linear_2", b_.SiLU(Linear("t_embedder.1.linear_1", t, kDim)), 3 * kDim));
       md::Tensor<md::Linear, DataType::kFloat32> g;
       g.shape = md::Linear(kDim);
@@ -557,7 +560,7 @@ class Gpu {
   TH AdaNorm(const std::string& p, const TH& x, const TH& act, const TH& temb, TH* gate) {
     TH m = b_.Add(Linear(p + ".2", Linear(p + ".1", act, kLora), 3 * kDim), temb);
     std::vector<TH> v = b_.Split(m, Axis::kChannels, std::vector<int>{kDim, kDim, kDim});  // shift, scale, gate
-    *gate = Watch("gate", v[2]);
+    *gate = Watch("gate", o_.sum == 1.0f ? v[2] : b_.Multiplication(v[2], o_.sum));
     return b_.Add(b_.Multiplication(PlainNorm(x), b_.Add(v[1], 1.0f)), v[0]);
   }
   TH PlainNorm(const TH& x) {
@@ -565,7 +568,7 @@ class Gpu {
     one.shape = zero.shape = md::Linear(kDim);
     one.data.assign(kDim, 1.0f);
     zero.data.assign(kDim, 0.0f);
-    return b_.LayerNormalization(x, one, zero, 1e-6f);
+    return b_.LayerNormalization(x, one, zero, 1e-6f * o_.sum * o_.sum);
   }
   TH Heads(const TH& x) {  // (1, 1, tokens, 2048) to (1, 16, tokens, 128)
     const int n = x.tensor_desc.GetBHWCShape().w;
@@ -805,6 +808,7 @@ int main(int argc, char** argv) {
     else if (k == "in") o.in = v;
     else if (k == "save") o.save = v;
     else if (k == "gelu") o.tanh = v == "tanh";
+    else if (k == "sum") o.sum = atof(v.c_str());
     else if (k == "watch") o.watch = v != "0";
     else if (k == "top") o.top = atoi(v.c_str());
     else if (k == "head") o.head = v != "0";

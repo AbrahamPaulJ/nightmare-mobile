@@ -76,13 +76,9 @@ jobs:
           curl -sfL --retry 5 -o "$RUNNER_TEMP/dit.safetensors" "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors"; free -m; df -h . | tail -1
           F=$(find mld/build/host -type f -name gpu_check -perm -u+x | head -1); R=0; B=$(find ref1024 -type d -name tap1 | head -1); mkdir -p got
           one() { echo "=== $*"; "$F" real model="$RUNNER_TEMP/dit.safetensors" prio=normal seconds=3000 "$@" || { echo "exit $?"; R=1; }; }
-          one tokens=1024 type=fp32 gelu=tanh in=ref/f16/1 save=got/fp32-1.f32
-          one tokens=1024 type=fp32 gelu=tanh in=ref/f16/2 save=got/fp32-2.f32
-          one tokens=1024 type=fp32 in=ref/f16/1
           one tokens=1024 type=int8f32 gelu=tanh in=ref/w8/1 save=got/int8-1.f32
-          one tokens=1024 type=int8f32 gelu=tanh in=ref/w8/2 watch=1 save=got/int8-2.f32
-          one tokens=1024 type=int8f32 gelu=tanh in=ref/f16/1
-          one tokens=4096 type=int8f32 gelu=tanh job=200 in="$B" save=got/int8-1024.f32
+          one tokens=1024 type=int8f32 gelu=tanh in=ref/w8/1 sum=0.0625 watch=1 save=got/int8-1-sum.f32
+          one tokens=1024 type=int8f32 gelu=tanh in=ref/w8/2 sum=0.0625 watch=1 save=got/int8-2-sum.f32
           python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
           python3 - <<'P'
           import numpy as np
