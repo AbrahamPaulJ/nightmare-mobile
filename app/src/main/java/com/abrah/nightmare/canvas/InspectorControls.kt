@@ -2189,3 +2189,25 @@ internal fun FlashCredit() {
         modifier = Modifier.padding(vertical = 4.dp),
     )
 }
+
+/**
+ * ⭐ A sentence and the button that answers it: side by side while the sentence keeps at least half the width, else the button
+ * under it. ⚠ In a plain row the button took what it wanted, and in one of two columns the sentence had one letter a line.
+ */
+@Composable
+internal fun NoteWithButton(note: String, button: String, onClick: () -> Unit) {
+    androidx.compose.ui.layout.Layout(content = {
+        Text(note, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        StudioTextButton(onClick = onClick) { Text(button) }
+    }, modifier = Modifier.fillMaxWidth()) { (text, action), c ->
+        val b = action.measure(c.copy(minWidth = 0, minHeight = 0))
+        val beside = (c.maxWidth - b.width) * 2 >= c.maxWidth
+        val t = text.measure(c.copy(minWidth = 0, minHeight = 0, maxWidth = if (beside) c.maxWidth - b.width else c.maxWidth))
+        val gap = if (beside) 0 else 4.dp.roundToPx()
+        val height = if (beside) maxOf(t.height, b.height) else t.height + gap + b.height
+        layout(c.maxWidth, height) {
+            t.placeRelative(0, if (beside) (height - t.height) / 2 else 0)
+            b.placeRelative(if (beside) c.maxWidth - b.width else 0, if (beside) (height - b.height) / 2 else t.height + gap)
+        }
+    }
+}

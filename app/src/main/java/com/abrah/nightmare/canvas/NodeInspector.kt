@@ -4,7 +4,6 @@ import com.abrah.nightmare.ui.HintIconButton
 import com.abrah.nightmare.ui.HintFilledIconButton
 import com.abrah.nightmare.ui.StudioTextField
 import com.abrah.nightmare.ui.studio
-import com.abrah.nightmare.ui.StudioTextButton
 import com.abrah.nightmare.ui.StudioButton
 import com.abrah.nightmare.ui.StudioOutlinedButton
 import kotlinx.coroutines.sync.withLock
@@ -1836,17 +1835,10 @@ internal fun NodeInspectorBody(
             // (GitHub #25, the user's pick 2026-10-15). Gone once they match.
             cropSource?.takeIf { !follows && wan.shapeDiffers(it.width, it.height, shown.first, shown.second) }?.let { src ->
                 val (mw, mh) = wan.matchPicture(src.width, src.height, shown, sizeProf)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.wan_shape_differs, "${src.width}x${src.height}", "${shown.first}x${shown.second}"),
-                        style = NoteTextStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    StudioTextButton(onClick = { onSetParams(nodeId, mapOf("width" to "$mw", "height" to "$mh")) }) {
-                        Text(stringResource(R.string.wan_match_picture, "${mw}x$mh"))
-                    }
-                }
+                NoteWithButton(
+                    stringResource(R.string.wan_shape_differs, "${src.width}x${src.height}", "${shown.first}x${shown.second}"),
+                    stringResource(R.string.wan_match_picture, "${mw}x$mh"),
+                ) { onSetParams(nodeId, mapOf("width" to "$mw", "height" to "$mh")) }
             }
         }
         val sizePanel: @Composable () -> Unit = {

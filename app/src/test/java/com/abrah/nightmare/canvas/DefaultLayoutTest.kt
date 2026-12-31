@@ -29,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
@@ -250,6 +251,29 @@ class DefaultLayoutTest {
             shoot("columns-$name-${(z.scale * 100).toInt()}")
         }
     }
+
+    /** ⭐ A photo of another shape than the clip: the sentence that says so keeps its width beside or over its button. In a row it had one letter a line. */
+    private fun shapeLine(columns: Boolean, picture: String? = null) {
+        zoom = DefaultZoom.TWO80
+        show(wanVideoWorkflow(true), picture = true)
+        rule.runOnIdle { state = state.setParam("image", "uri", "/p.png").let { it.copy(previews = it.previews + ("image" to ("p" to 1f))) } }
+        val says = text(R.string.wan_shape_differs).substringAfterLast("%2\$s").trim()
+        for (z in listOf(DefaultZoom.TWO80, DefaultZoom.TWO50)) {
+            rule.runOnIdle { zoom = z }
+            rule.waitForIdle()
+            val note = rule.onNodeWithText(says, substring = true).fetchSemanticsNode()
+            val button = rule.onNodeWithText(text(R.string.wan_match_picture).substringBefore("%1\$s"), substring = true).fetchSemanticsNode()
+            val room = rule.onRoot().fetchSemanticsNode().size.width / if (columns) 2 else 1
+            assertTrue("$z: ${note.size.width} of $room", note.size.width * 2 >= room)
+            val (n, b) = note.positionInRoot to button.positionInRoot
+            assertTrue("$z: $n $b", b.y >= n.y + note.size.height || b.x >= n.x + note.size.width)
+            if (z == DefaultZoom.TWO80 && picture != null) { rule.onNodeWithText(says, substring = true).performScrollTo(); rule.waitForIdle(); shoot(picture) }
+        }
+    }
+
+    @Test fun shapeLine384() = shapeLine(columns = true, "columns-w384-video-shape-80")
+    @Test @Config(qualifiers = "ru-w384dp-h832dp-xhdpi") fun shapeLineRussian() = shapeLine(columns = true)
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun shapeLine320() = shapeLine(columns = false)
 
     @Test fun columnsPhoto384() = columns(img2imgWorkflow(), "w384-photo")
     @Test fun columnsInpaint384() = columns(inpaintWorkflow(), "w384-inpaint")
