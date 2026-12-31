@@ -1,5 +1,6 @@
 package com.abrah.nightmare.canvas
 
+import com.abrah.nightmare.AlsoNarrow
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -89,7 +90,7 @@ open class LooksRowTest {
         capture("looks-one")
     }
 
-    @Test
+    @Test @AlsoNarrow
     fun severalLooksStepBothWays() {
         val steps = mutableListOf<String>()
         show(LooksNav(1, 3, { steps += "back" }, { steps += "forward" }), mapOf(MediaOutputNode.AUTO_COLOR to "true"))
@@ -245,7 +246,7 @@ open class LooksRowTest {
         assertTrue("the control moved: ${loose.value}", loose.value < start)
     }
 
-    @Test @Config(qualifiers = "+h640dp") fun tenTapsInDefaultMoveNothing() = tenTaps(advanced = false, toTheEnd = false)
+    @Test @AlsoNarrow @Config(qualifiers = "+h640dp") fun tenTapsInDefaultMoveNothing() = tenTaps(advanced = false, toTheEnd = false)
     @Test @Config(qualifiers = "+h640dp") fun tenTapsInDefaultFarDownMoveNothing() = tenTaps(advanced = false, toTheEnd = true)
     @Test @Config(qualifiers = "+h640dp") fun tenTapsInAdvancedMoveNothing() = tenTaps(advanced = true, toTheEnd = false)
     @Test @Config(qualifiers = "+h640dp") fun tenTapsInAdvancedFarDownMoveNothing() = tenTaps(advanced = true, toTheEnd = true)
@@ -286,7 +287,7 @@ open class LooksRowTest {
         assertEquals(0, opened)
     }
 
-    @Test
+    @Test @AlsoNarrow
     fun theColoursShowInTheWindowAndLandOnceWhenItCloses() {
         show(LooksNav(0, 1, original = picture))
         rule.onNode(hasText(ctx.getString(R.string.post_adjust_title)) and hasClickAction()).performScrollTo().performTouchInput { click(androidx.compose.ui.geometry.Offset(20f, centerY)) }

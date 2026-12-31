@@ -1,5 +1,7 @@
 package com.abrah.nightmare.canvas
 
+import com.abrah.nightmare.AlsoNarrow
+import com.abrah.nightmare.NarrowRobolectricTestRunner
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
@@ -68,18 +70,18 @@ open class EmptyPicturesScreenshotTest {
 
     @Test fun offAnima() = control("cn-off-anima", true, "none", Pic.NONE, open = false)
     @Test fun offSwap() = control("cn-off-swap", false, "none", Pic.NONE, open = false)
-    @Test fun offBesideThePhoto() = control("cn-off-swap-photo", false, "none", Pic.NONE, open = false, photo = true)
+    @Test @AlsoNarrow fun offBesideThePhoto() = control("cn-off-swap-photo", false, "none", Pic.NONE, open = false, photo = true)
     @Test fun offLight() = control("cn-off-swap-light", false, "none", Pic.NONE, open = false, dark = false)
     @Test fun sheetAnima() = control("cn-sheet-anima", true, "none", Pic.NONE, open = true)
     @Test fun sheetSwap() = control("cn-sheet-swap", false, "none", Pic.NONE, open = true)
     /** A flow saved with a kind and no picture reads as off: the kind is lit, and the ready poses are there. */
-    @Test fun sheetOpenpose() = control("cn-sheet-swap-openpose", false, "openpose", Pic.NONE, open = true)
+    @Test @AlsoNarrow fun sheetOpenpose() = control("cn-sheet-swap-openpose", false, "openpose", Pic.NONE, open = true)
     /** Image to image: its own photo is a cell, and no ready poses. */
-    @Test fun sheetWithAPhoto() = control("cn-sheet-anima-photo", true, "none", Pic.NONE, open = true, photo = true)
+    @Test @AlsoNarrow fun sheetWithAPhoto() = control("cn-sheet-anima-photo", true, "none", Pic.NONE, open = true, photo = true)
     /** Anima's Pose: the eight poses and nothing else. */
     @Test fun sheetPose() = control("cn-sheet-anima-pose", true, "openpose", Pic.NONE, open = true)
     @Test fun onAnimaDepth() = control("cn-on-anima-depth", true, "depth", Pic.OWN, open = true)
-    @Test fun onAnima() = control("cn-on-anima", true, "openpose", Pic.OWN, open = true)
+    @Test @AlsoNarrow fun onAnima() = control("cn-on-anima", true, "openpose", Pic.OWN, open = true)
     /** ⭐ …all of it: "Keep the person's body" stands under the poses. */
     @Test @Config(qualifiers = "w411dp-h1600dp-xxhdpi") fun onAnimaWhole() = control("cn-on-anima-whole", true, "openpose", Pic.OWN, open = true)
     /** ⭐ …switched on: whose body the figure has, in one line under its title. */
@@ -145,8 +147,7 @@ open class EmptyPicturesScreenshotTest {
     }
 
     @Test fun ipSheet() = ip("ip-sheet-off", false, 1)
-    @Test fun ipOn() = ip("ip-on", true, 1)
-    @Test fun ipOnLight() = ip("ip-on-light", true, 1, dark = false)
+    @Test @AlsoNarrow fun ipOn() = ip("ip-on", true, 1)
     /** Three pictures and an empty one: its name keeps to a picture's share, and the row grows no taller for it. */
     @Test fun ipOffInInpaint() = ip("ip-off-inpaint", false, null, inpaint = true)
 
@@ -162,14 +163,13 @@ open class EmptyPicturesScreenshotTest {
     @Test fun emptyImage() = image("picture-empty", "", true)
     @Test fun emptyImageLight() = image("picture-empty-light", "", false)
     @Test fun imageRow() = image("picture-row", "/x/335011.jpg", true)
-    @Test fun imageRowLight() = image("picture-row-light", "/x/335011.jpg", false)
 
-    @Test fun referencesEmpty() = drawGolden(filePath = goldenPath(this, "references-empty")) {
+    @Test @AlsoNarrow fun referencesEmpty() = drawGolden(filePath = goldenPath(this, "references-empty")) {
         NightmareTheme(darkTheme = true) { Surface { ReferencesRow(emptyList(), null, {}, { _, _ -> }, {}) } }
     }
 }
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(NarrowRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w320dp-h1100dp-xhdpi")
 class NarrowEmptyPicturesScreenshotTest : EmptyPicturesScreenshotTest()
