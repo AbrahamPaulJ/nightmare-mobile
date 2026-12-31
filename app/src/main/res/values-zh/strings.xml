@@ -802,8 +802,8 @@
     <string name="inspector_step">"步长  %1$s"</string>
     <string name="inspector_not_sweeping">未开启批量，此控件保持当前值</string>
     <string name="inspector_sweep_runs">%1$d 次运行 · %2$s</string>
-    <string name="inspector_release">释放</string>
-    <string name="inspector_arm">启用</string>
+    <string name="inspector_release">清除</string>
+    <string name="inspector_arm">设置</string>
     <string name="inspector_cd_choose_different">选择其他图片</string>
     <string name="inspector_cd_remove_picture">从节点移除此图片</string>
     <string name="inspector_seed_random">随机种子</string>
@@ -1202,10 +1202,10 @@
         <item quantity="other">正在批量处理 %1$d 个种子</item>
     </plurals>
     <string name="log_labeled_status">%1$s · %2$s</string>
-    <string name="log_cd_release_seed_sweep">释放种子批次</string>
+    <string name="log_cd_release_seed_sweep">清除种子批次</string>
     <string name="log_batching_knob">正在批量处理 %1$d 个%2$s值</string>
     <string name="log_batching_knob_values">正在批量处理 %1$d 个%2$s值：%3$s</string>
-    <string name="log_cd_release_knob_batch">释放%1$s批次</string>
+    <string name="log_cd_release_knob_batch">清除%1$s批次</string>
     <string name="log_total_runs">= %1$d 次运行</string>
     <!-- 画布对话框、蒙版控件和进度。 -->
     <string name="canvas_delete_node_title">删除“%1$s”？</string>
@@ -1907,7 +1907,7 @@
     <string name="heat_pause">电池过热时暂停视频</string>
     <string name="heat_pause_hint">电池达到下方设定的温度时，视频在步骤之间等待，降低 5 °C 后继续。在温暖的房间里会更慢，但更爱护电池。不适用于 Neodragon，它的视频只需几秒。</string>
     <string name="heat_pause_at">暂停温度</string>
-    <string name="heat_pause_at_hint">40 °C 最爱护电池，但暂停最多；50 °C 暂停最少，而超过 45 °C 电池损耗会加快。</string>
+    <string name="heat_pause_at_hint">40 °C 最爱护电池，但暂停最多；50 °C 暂停最少，而超过 45 °C 电池损耗会加快。按时间连续生成图片时，总会在此温度暂停。</string>
     <string name="gpu_title">GPU</string>
     <string name="dit_v69_npu">用 NPU 运行 Anima、MOSS 和 Wan（HexAnima 内核）</string>
     <string name="dit_v69_npu_hint">在此芯片上，Anima、MOSS-Image 和 Wan 2.2 Turbo 通过 HexAnima 的内核在 NPU 上运行：首次下载 40 MB，然后每个模型只转换一次权重（Anima 约 2.5 GB，Wan 约 5.1 GB，MOSS-Image 约 12 GB，保存在原始文件旁边）。图片也在 NPU 上解码。如果图片生成失败，应用会关闭此选项，下次运行将使用 GPU 或 CPU。只有打开此选项时，Wan 才能在此芯片上运行。其他 DiT 模型使用 GPU 或 CPU。</string>
@@ -2201,4 +2201,19 @@
     <string name="run_bar_chip_note">CPU、GPU 和 NPU</string>
     <string name="run_bar_battery_now">电池 %1$s°C</string>
     <string name="run_bar_log">日志</string>
+    <string name="timed_how_many">数量</string>
+    <string name="timed_how_long">时长</string>
+    <string name="timed_time">时间</string>
+    <string name="timed_note">在时间结束前不断生成新图片，每张使用新的随机种子</string>
+    <string name="timed_heat">工作这么久手机会发烫，而高温会损耗电池。</string>
+    <string name="timed_cooling">我有散热措施</string>
+    <string name="timed_armed">持续生成 %1$s</string>
+    <string name="timed_progress">第 %1$d 张\n%2$s · 剩余\u00A0%3$s</string>
+    <string name="timed_no_space">手机可用空间不足 1 GB。</string>
+    <string name="time_min">%1$d\u00A0分钟</string>
+    <string name="time_h">%1$d\u00A0小时</string>
+    <string name="time_h_min">%1$d\u00A0小时\u00A0%2$d\u00A0分钟</string>
+    <plurals name="timed_stopped">
+        <item quantity="other">生成 %1$d 张图片后停止，已用 %2$s / %3$s。图片在“结果”中。</item>
+    </plurals>
 </resources>

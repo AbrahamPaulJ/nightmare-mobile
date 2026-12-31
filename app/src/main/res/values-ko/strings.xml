@@ -802,7 +802,7 @@
     <string name="inspector_not_sweeping">배치가 꺼져 있습니다. 이 손잡이는 값을 유지합니다</string>
     <string name="inspector_sweep_runs">%1$d회 실행 · %2$s</string>
     <string name="inspector_release">해제</string>
-    <string name="inspector_arm">켜기</string>
+    <string name="inspector_arm">설정</string>
     <string name="inspector_cd_choose_different">다른 그림 고르기</string>
     <string name="inspector_cd_remove_picture">노드에서 이 그림 제거</string>
     <string name="inspector_seed_random">시드 무작위</string>
@@ -1901,7 +1901,7 @@
     <string name="heat_pause">배터리가 뜨거우면 비디오 일시정지</string>
     <string name="heat_pause_hint">비디오 렌더는 배터리가 아래 온도에 이르면 스텝 사이에서 기다리고, 5 °C 식으면 이어 갑니다. 따뜻한 방에서는 느려지고 배터리에는 덜 부담입니다. 클립이 몇 초인 Neodragon에는 해당하지 않습니다.</string>
     <string name="heat_pause_at">일시정지 온도</string>
-    <string name="heat_pause_at_hint">40 °C가 배터리에 가장 다정하고 가장 많이 멈춥니다; 50 °C는 가장 적게 멈추며, 45 °C 위에서는 배터리가 더 빨리 닳습니다.</string>
+    <string name="heat_pause_at_hint">40 °C가 배터리에 가장 다정하고 가장 많이 멈춥니다; 50 °C는 가장 적게 멈추며, 45 °C 위에서는 배터리가 더 빨리 닳습니다. 시간을 정한 이미지 연속 생성은 항상 이 온도에서 멈춥니다.</string>
     <string name="gpu_title">GPU</string>
     <string name="dit_v69_npu">Anima, MOSS, Wan을 NPU에서 실행 (HexAnima 커널)</string>
     <string name="dit_v69_npu_hint">이 칩에서는 Anima, MOSS-Image, Wan 2.2 Turbo가 HexAnima의 커널로 NPU에서 실행됩니다. 처음에 40 MB를 다운로드하고, 모델마다 한 번 변환된 가중치를 만듭니다(Anima 약 2.5 GB, Wan 5.1 GB, MOSS-Image 12 GB이며 원본 파일도 유지됩니다). 그림 디코딩도 NPU에서 합니다. 그림 렌더에 실패하면 앱이 이 설정을 끄고, 다음 실행은 GPU 또는 CPU를 사용합니다. Wan은 이 설정이 켜져 있을 때만 이 칩에서 실행됩니다. 다른 DiT 모델은 GPU 또는 CPU를 사용합니다.</string>
@@ -2195,4 +2195,19 @@
     <string name="run_bar_chip_note">CPU, GPU, NPU</string>
     <string name="run_bar_battery_now">배터리 %1$s°C</string>
     <string name="run_bar_log">로그</string>
+    <string name="timed_how_many">개수</string>
+    <string name="timed_how_long">시간 길이</string>
+    <string name="timed_time">시간</string>
+    <string name="timed_note">시간이 끝날 때까지 새 이미지를 만들며, 각각 새 무작위 시드를 사용합니다</string>
+    <string name="timed_heat">이렇게 오래 작동하면 폰이 뜨거워지고, 열은 배터리를 닳게 합니다.</string>
+    <string name="timed_cooling">냉각 수단이 있습니다</string>
+    <string name="timed_armed">%1$s 동안 이미지 생성</string>
+    <string name="timed_progress">이미지 %1$d\n%2$s · %3$s\u00A0남음</string>
+    <string name="timed_no_space">폰의 여유 공간이 1 GB 미만입니다.</string>
+    <string name="time_min">%1$d분</string>
+    <string name="time_h">%1$d시간</string>
+    <string name="time_h_min">%1$d시간\u00A0%2$d분</string>
+    <plurals name="timed_stopped">
+        <item quantity="other">이미지 %1$d장을 만든 뒤 중지됨(%2$s / %3$s). 이미지는 결과에 있습니다.</item>
+    </plurals>
 </resources>

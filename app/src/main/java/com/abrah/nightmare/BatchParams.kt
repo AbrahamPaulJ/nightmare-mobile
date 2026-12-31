@@ -175,7 +175,9 @@ object BatchParams {
      * sampler is replaced when its family has not got it.
      * ⚠ The ranges (steps, CFG, denoise) and the seed count mean the same on any family: they stay.
      */
-    fun afterRetype(params: Map<String, String>, type: String, types: Map<String, NodeType>): Map<String, String> {
+    fun afterRetype(before: Map<String, String>, type: String, types: Map<String, NodeType>): Map<String, String> {
+        // ⚠ A time is for pictures ([TimedRun.fits]).
+        val params = if (TimedRun.fits(type) || TimedRun.minutesOf(before[keyFor(SEED)]) == null) before else before - keyFor(SEED)
         val key = keyFor("scheduler")
         val spec = params[key]?.takeIf { it.isNotBlank() } ?: return params
         val offered = types[type]?.widgets?.firstOrNull { it.name == "scheduler" }?.options ?: return params - key
@@ -243,20 +245,25 @@ object BatchParams {
         // for eleven perfectly readable values — hiding the one number the
         // user needs in order to fix it. Caught by a test, 2026-09-10.
         val values = if (isRange(param)) BatchValues.parse(spec) else split(param, spec)
+        val timed = param == SEED && TimedRun.minutesOf(spec) != null
         return when {
             spec.isBlank() -> null
+            timed && alreadyArmed < MAX_AXES -> null
             values.isEmpty() && isRange(param) ->
                 "not a list or a range. Try 1, 2, 3 or 1..20 by 2"
-            values.size == 1 -> "one value is not a batch. Pick at least $MIN_PER_AXIS"
+            values.size == 1 && !timed -> "one value is not a batch. Pick at least $MIN_PER_AXIS"
             values.isEmpty() -> "pick at least $MIN_PER_AXIS"
             values.size > MAX_PER_AXIS ->
                 "${values.size} values. At most $MAX_PER_AXIS per knob" +
                     (if (isRange(param)) ", so widen the step" else "")
             alreadyArmed >= MAX_AXES ->
-                "$MAX_AXES knobs can be batched at once. Release one first"
+                "$MAX_AXES knobs can be batched at once. Clear one first"
             else -> null
         }
     }
+
+    /** ⭐ How many knobs are armed, a time ([TimedRun]) among them: it is no axis, it has no values. */
+    fun armedCount(graph: Graph): Int = axesOf(graph).size + if (TimedRun.on(graph) != null) 1 else 0
 
     /** ⚠ Every armed axis multiplied out. 0 when nothing is armed. */
     fun runCount(graph: Graph): Int =

@@ -67,6 +67,29 @@ object BatteryHeat {
     }
 
     /**
+     * ⭐ Between two pictures of a timed run ([TimedRun]): waits while the battery is at [Prefs.heatPauseAt], until it is 5 °C cooler or
+     * [over]. [onPaused]: the reading as it waits, null when it goes on. ⚠ Always, whatever the video's switch says (Abraham, 2026-12-31).
+     */
+    suspend fun coolDown(
+        over: () -> Boolean, onPaused: (Double?) -> Unit, pauseAt: Double = Prefs.heatPauseAt.toDouble(), pollMs: Long = POLL_MS, read: () -> Double?,
+    ) {
+        var c = read() ?: return
+        if (!nextPaused(false, c, pauseAt)) return
+        try {
+            while (!over()) {
+                onPaused(c)
+                // ⚠ The phone's own hold ends after an hour with nothing moving.
+                RunWakeLock.renew()
+                // ⚠ Looks for Stop and the end of the time once a second, at the battery every [pollMs].
+                var waited = 0L
+                while (waited < pollMs && !over()) { val t = minOf(1_000L, pollMs - waited); delay(t); waited += t }
+                c = read() ?: return
+                if (!nextPaused(true, c, pauseAt)) return
+            }
+        } finally { onPaused(null) }
+    }
+
+    /**
      * ⭐ Runs [render] (one video clip, all its parts) while watching the battery: a warning before it when the battery
      * is already at [WARN_AT], the pause when [pause] is on, and a warning after it when the clip took the battery
      * to [PAUSE_AT]. [setPaused] is backend 051's `/pause`; it is sent again on every poll while paused, so a part

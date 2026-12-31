@@ -77,6 +77,9 @@ internal interface Vision {
 internal class AppVision(private val ctx: Context) : Vision {
     override fun missing(): String? = when {
         !VisionDescriber.offered -> "${VisionDescriber.label} does not run on this phone"
+        // ⭐ A model that reads pictures is here and its engine is not: the window's words (`chat_engine_body`).
+        !VisionDescriber.canDescribe(ctx) && VisionDescriber.missingFor(ctx, picture = true) !== VisionDescriber ->
+            "${VisionDescriber.source(ctx, picture = true)?.kind?.label ?: VisionDescriber.label} is here. Only the engine that runs it is missing. Download it in the app first (Models, Tools)"
         !VisionDescriber.canDescribe(ctx) -> "${VisionDescriber.label} is not installed. Download it in the app first (Models, Tools)"
         else -> null
     }

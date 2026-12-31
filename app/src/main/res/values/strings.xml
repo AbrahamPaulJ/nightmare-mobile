@@ -834,8 +834,8 @@
     <string name="inspector_step">"step  %1$s"</string>
     <string name="inspector_not_sweeping">batch off. This knob keeps its value</string>
     <string name="inspector_sweep_runs">%1$d runs · %2$s</string>
-    <string name="inspector_release">Release</string>
-    <string name="inspector_arm">Arm</string>
+    <string name="inspector_release">Clear</string>
+    <string name="inspector_arm">Set</string>
     <string name="inspector_cd_choose_different">choose a different picture</string>
     <string name="inspector_cd_remove_picture">remove this picture from the node</string>
     <string name="inspector_seed_random">seed random</string>
@@ -1236,10 +1236,10 @@
         <item quantity="other">Batching %1$d seeds</item>
     </plurals>
     <string name="log_labeled_status">%1$s · %2$s</string>
-    <string name="log_cd_release_seed_sweep">release the seed batch</string>
+    <string name="log_cd_release_seed_sweep">clear the seed batch</string>
     <string name="log_batching_knob">Batching %1$d %2$s</string>
     <string name="log_batching_knob_values">Batching %1$d %2$s: %3$s</string>
-    <string name="log_cd_release_knob_batch">release the %1$s batch</string>
+    <string name="log_cd_release_knob_batch">clear the %1$s batch</string>
     <string name="log_total_runs">= %1$d runs</string>
     <!-- Remaining canvas dialogs, mask controls, and progress readouts. -->
     <string name="canvas_delete_node_title">Delete \"%1$s\"?</string>
@@ -1944,7 +1944,7 @@
     <string name="heat_pause">Pause video when the battery is hot</string>
     <string name="heat_pause_hint">A video render waits between steps when the battery reaches the temperature below and carries on when it is 5 °C cooler. Slower in a warm room, easier on the battery. Not for Neodragon, whose clips take seconds.</string>
     <string name="heat_pause_at">Pause at</string>
-    <string name="heat_pause_at_hint">40 °C is kindest to the battery and pauses most; 50 °C pauses least, and above 45 °C a battery wears faster.</string>
+    <string name="heat_pause_at_hint">40 °C is kindest to the battery and pauses most; 50 °C pauses least, and above 45 °C a battery wears faster. A timed run of pictures always waits at this temperature.</string>
     <string name="gpu_title">GPU</string>
     <string name="dit_v69_npu">NPU for Anima, MOSS and Wan (HexAnima kernels)</string>
     <string name="dit_v69_npu_hint">On this chip Anima, MOSS-Image and Wan 2.2 Turbo run on the NPU through HexAnima\'s kernels: a 40 MB download the first time, then converted weights made once per model (about 2.5 GB for Anima, 5.1 GB for Wan, 12 GB for MOSS-Image, kept beside its original files). Pictures are decoded on the NPU too. If a picture fails, the app turns this off and the next Run uses the GPU or CPU. Wan runs on this chip only while this is on. Other DiT models use the GPU or CPU.</string>
@@ -2244,4 +2244,20 @@
     <string name="run_bar_chip_note">CPU, GPU and NPU</string>
     <string name="run_bar_battery_now">Battery %1$s°C</string>
     <string name="run_bar_log">Log</string>
+    <string name="timed_how_many">How many</string>
+    <string name="timed_how_long">How long</string>
+    <string name="timed_time">Time</string>
+    <string name="timed_note">New pictures until the time is over, each with a new random seed</string>
+    <string name="timed_heat">The phone gets hot when it works this long, and heat wears the battery.</string>
+    <string name="timed_cooling">I have cooling</string>
+    <string name="timed_armed">Pictures for %1$s</string>
+    <string name="timed_progress">Picture %1$d\n%2$s · %3$s\u00A0left</string>
+    <string name="timed_no_space">Not enough storage: the phone has less than 1 GB free.</string>
+    <string name="time_min">%1$d\u00A0min</string>
+    <string name="time_h">%1$d\u00A0h</string>
+    <string name="time_h_min">%1$d\u00A0h\u00A0%2$d\u00A0min</string>
+    <plurals name="timed_stopped">
+        <item quantity="one">Stopped after %1$d picture, %2$s of %3$s. It is in Results.</item>
+        <item quantity="other">Stopped after %1$d pictures, %2$s of %3$s. They are in Results.</item>
+    </plurals>
 </resources>

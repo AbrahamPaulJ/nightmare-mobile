@@ -556,7 +556,7 @@ fun NodeInspector(
             onSetResolution = { onSetResolution(nodeId, it) },
             onSetAspect = onSetAspect,
             canSweep = com.abrah.nightmare.canSweep(state.workflow.graph, nodeId),
-            armedAxes = com.abrah.nightmare.BatchParams.axesOf(state.workflow.graph).size,
+            armedAxes = com.abrah.nightmare.BatchParams.armedCount(state.workflow.graph),
             // ⚠ Read HERE for the same reason: what a prompt is measured
             // against depends on what it is WIRED into.
             promptBudget = com.abrah.nightmare.PromptTokens.budgetFor(state.workflow.graph, nodeId),
@@ -2579,7 +2579,7 @@ internal fun NodeInspectorBody(
             BatchDialog(
                 node = now ?: node,
                 widget = w,
-                alreadyArmed = maxOf(armedAxes, com.abrah.nightmare.BatchParams.axesOf(com.abrah.nightmare.Graph(listOf(node))).size),
+                alreadyArmed = maxOf(armedAxes, com.abrah.nightmare.BatchParams.armedCount(com.abrah.nightmare.Graph(listOf(node)))),
                 onDismiss = { batching = null },
                 onSet = { spec ->
                     onSetParam(nodeId, com.abrah.nightmare.BatchParams.keyFor(w.name), spec)
@@ -2647,6 +2647,7 @@ internal fun NodeInspectorBody(
         var samplingOpen by remember { mutableStateOf(com.abrah.nightmare.Prefs.samplingOpen) }
         val samplingSummary = samplingWidgets.filterNot { hiddenKnob(node, it.name) }.mapNotNull { w ->
             val v = (node.params[w.name] ?: w.default).orEmpty()
+            armedSummary(node, w.name)?.let { return@mapNotNull it }
             when (w.name) {
                 "seed" -> if (v.isBlank() || v == "0") stringResource(R.string.inspector_seed_random)
                     else stringResource(R.string.sampling_seed_value, v)

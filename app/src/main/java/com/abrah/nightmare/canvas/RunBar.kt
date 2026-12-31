@@ -101,6 +101,8 @@ internal fun RunBar(
     onBatch: () -> Unit,
     /** ⭐ Which run of how many, while a sweep is going. Null when it is not. */
     batchProgress: Pair<Int, Int>? = null,
+    /** ⭐ …until a time is over ([com.abrah.nightmare.TimedRun]). */
+    timedNow: com.abrah.nightmare.TimedRun.Now? = null,
     onCancelBatch: () -> Unit = {},
     armedSweeps: List<ArmedSweep> = emptyList(),
     onReleaseSweep: (ArmedSweep) -> Unit = {},
@@ -192,6 +194,8 @@ internal fun RunBar(
                     armed = armedSweeps.filter { a -> a.param != "seed" || seeds.none { it.nodeId == a.nodeId } },
                     onRelease = onReleaseSweep,
                     batch = batchProgress,
+                    timed = timedNow,
+                    start = if (shows != null) CHOOSE_WIDTH + Space.s else 0.dp,
                     onCancelBatch = onCancelBatch,
                     modifier = Modifier.gapAbove(),
                 )

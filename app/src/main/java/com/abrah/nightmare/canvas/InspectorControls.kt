@@ -1146,6 +1146,11 @@ internal fun SliderRow(
     label: String? = null,
     /** Printed after the value: " °C". */
     unit: String = "",
+    /** ⭐ The value in words of its own ("1 h 30 min"), and what it snaps to. */
+    said: ((Int) -> String)? = null,
+    snap: (Int) -> Int = { it },
+    /** ⭐ From this value on the name, the value and the track are red. */
+    redFrom: Int = Int.MAX_VALUE,
 ) {
     val min = widget.min!!.toFloat()
     val max = widget.max!!.toFloat()
@@ -1193,13 +1198,19 @@ internal fun SliderRow(
     // ⭐ Review accessibility-and-small-screens-2: the name and the readout are built once, for the label and for TalkBack,
     // which otherwise reads only a percent of the track (of a square-root track on a fine knob).
     val name = label ?: widget.name.localizedKnobLabel()
-    val readout = (if (isInt) told.roundToInt().toString() else fixed(told, decimalsAt(told))) + unit
+    val red = told >= redFrom
+    val readout = said?.invoke(told.roundToInt()) ?: (if (isInt) told.roundToInt().toString() else fixed(told, decimalsAt(told))) + unit
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        com.abrah.nightmare.ui.NameWithInfo(
+        if (red) Text("$name   $readout", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        else com.abrah.nightmare.ui.NameWithInfo(
             "$name   $readout",
             widget.localizedHint(), small = true,
         )
         Slider(
+            colors = if (red) androidx.compose.material3.SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.error, activeTrackColor = MaterialTheme.colorScheme.error,
+                inactiveTrackColor = MaterialTheme.colorScheme.errorContainer,
+            ) else androidx.compose.material3.SliderDefaults.colors(),
             // ⭐ The thumb sits where the readout says, also for a number the run raises ([Widget.leastAboveZero]).
             value = toTrack(if (isInt && (widget.leastAboveZero != null || widget.skips != null)) widget.raised(shown.roundToInt()).toFloat() else shown),
             onValueChange = { t ->
@@ -1209,7 +1220,7 @@ internal fun SliderRow(
                 onSet(
                     if (isInt && step != null && step > 0) {
                         (min + ((v - min) / step).roundToInt() * step).roundToInt().coerceIn(min.roundToInt(), max.roundToInt()).toString()
-                    } else if (isInt) widget.raised(v.roundToInt()).toString() else fixed(v, decimalsAt(v))
+                    } else if (isInt) snap(widget.raised(v.roundToInt())).toString() else fixed(v, decimalsAt(v))
                 )
             },
             valueRange = min..max,

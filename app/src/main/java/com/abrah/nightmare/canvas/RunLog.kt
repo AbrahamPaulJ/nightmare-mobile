@@ -50,6 +50,8 @@ data class ArmedSweep(
     val count: Int,
     /** ⭐ The actual values, so the bar can show them rather than just a count. */
     val values: List<String> = emptyList(),
+    /** ⭐ Not a count but a time ([com.abrah.nightmare.TimedRun]): pictures for so many minutes. 0 = a count. */
+    val minutes: Int = 0,
 )
 
 /** One finished node, as the run log shows it. */
@@ -280,6 +282,9 @@ internal fun RunRows(
     onRelease: (ArmedSweep) -> Unit = {},
     /** ⭐ Which run of how many, while a sweep is going. Null when it is not. */
     batch: Pair<Int, Int>? = null,
+    timed: com.abrah.nightmare.TimedRun.Now? = null,
+    /** ⭐ Where the bar's own line below begins: one left edge for both. */
+    start: androidx.compose.ui.unit.Dp = 0.dp,
     onCancelBatch: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -307,9 +312,7 @@ internal fun RunRows(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                    .padding(start = start, top = 2.dp, bottom = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 for (a in armed) {
@@ -318,7 +321,7 @@ internal fun RunRows(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            if (a.values.isEmpty()) {
+                            if (a.minutes > 0) timeArmed(a.minutes) else if (a.values.isEmpty()) {
                                 stringResource(R.string.log_batching_knob, a.count, a.param.knobWord(context))
                             } else {
                                 stringResource(
@@ -327,7 +330,7 @@ internal fun RunRows(
                                 )
                             },
                             style = MeasureTextStyle,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.studio.accentText,
                             // ⚠ THE fix: the label may take every line it needs
                             // and the button keeps its own space regardless.
                             modifier = Modifier.weight(1f),
@@ -347,11 +350,11 @@ internal fun RunRows(
                     }
                 }
                 // ⚠ The product, only when there is one to state.
-                if (armed.size > 1) {
+                if (armed.size > 1 && armed.none { it.minutes > 0 }) {
                     Text(
                         stringResource(R.string.log_total_runs, armed.fold(1) { n, a -> n * a.count }),
                         style = MeasureTextStyle,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.studio.accentText,
                     )
                 }
             }
@@ -370,16 +373,15 @@ internal fun RunRows(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                    .padding(start = start, top = 2.dp, bottom = 2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
+                // ⚠ After the button, or hours gone and left stand against it and press its words into two lines.
+                val room = Modifier.weight(1f).padding(end = 8.dp)
+                if (timed != null) TimedLine(p.first, timed, room) else Text(
                     stringResource(R.string.batch_progress, p.first, p.second),
-                    style = MeasureTextStyle,
-                    color = MaterialTheme.colorScheme.primary,
+                    style = MeasureTextStyle, color = MaterialTheme.studio.accentText, modifier = room,
                 )
                 StudioTextButton(onClick = onCancelBatch) {
                     Text(stringResource(R.string.batch_stop), fontSize = 12.sp)
@@ -493,6 +495,7 @@ private fun SeedState.sweepIn(sweeps: List<ArmedSweep>) = sweeps.firstOrNull { i
 /** ⭐ What several seeds say as one: "Seeds", or the batch Run is about to make of them. */
 @Composable
 private fun seedsWord(seeds: List<SeedState>, sweeps: List<ArmedSweep>): String {
+    sweeps.firstOrNull { s -> s.minutes > 0 && seeds.any { it.nodeId == s.nodeId } }?.let { return timeArmed(it.minutes) }
     val swept = sweeps.filter { s -> seeds.any { it.nodeId == s.nodeId } }.fold(1) { n, s -> n * s.count }
     return if (swept > 1) pluralStringResource(R.plurals.log_batching_seeds, swept, swept) else stringResource(R.string.log_seeds_title)
 }
@@ -517,6 +520,7 @@ private fun seedWords(st: SeedState, sweep: ArmedSweep?): Pair<String, String> {
     // ⚠⚠ A batch outranks both other states: "random" is wrong when four specific seeds are about to run, and a
     // lock cannot coexist with a sweep of the same knob.
     val said = when {
+        sweep != null && sweep.minutes > 0 -> timeArmed(sweep.minutes)
         sweep != null -> pluralStringResource(R.plurals.log_batching_seeds, sweep.count, sweep.count)
         st.isFix && st.value != null -> stringResource(R.string.log_fix_seed_locked, st.value)
         st.isFix -> stringResource(R.string.log_fix_seed_random)

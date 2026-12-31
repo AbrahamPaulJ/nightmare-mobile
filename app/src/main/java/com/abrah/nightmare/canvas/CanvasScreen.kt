@@ -77,6 +77,8 @@ fun CanvasScreen(
     onBatch: () -> Unit = {},
     /** ⭐ Which run of how many, while a sweep is going. Null when it is not. */
     batchProgress: Pair<Int, Int>? = null,
+    /** ⭐ …until a time is over ([com.abrah.nightmare.TimedRun]). */
+    timedNow: com.abrah.nightmare.TimedRun.Now? = null,
     onCancelBatch: () -> Unit = {},
     /** ⭐ Knobs armed for a sweep, read from the graph. See `BatchParams`. */
     armedSweeps: List<ArmedSweep> = emptyList(),
@@ -519,6 +521,7 @@ fun CanvasScreen(
             onCancelRun = onCancelRun,
             onBatch = onBatch,
             batchProgress = batchProgress,
+            timedNow = timedNow,
             onCancelBatch = onCancelBatch,
             armedSweeps = armedSweeps,
             onReleaseSweep = onReleaseSweep,
