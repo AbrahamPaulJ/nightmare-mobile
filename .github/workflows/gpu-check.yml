@@ -51,7 +51,8 @@ jobs:
           cp -r ../check ml_drift/samples/check; echo 'add_subdirectory(samples/check)' >> ml_drift/CMakeLists.txt
           sed -i 's/CL_DEVICE_TYPE_GPU/CL_DEVICE_TYPE_ALL/' ml_drift/cl/cl_device.cc  # the software device calls itself a CPU
           sed -i '/^bool GpuInfo::SupportsImageBuffer/,/^}/s/return opencl_info.cl_version >= OpenClVersion::kCl1_2;/return false;/' ml_drift/common/gpu_info.cc  # nor can it make images from buffers
-          git diff --stat
+          sed -i '/{"intel", GpuVendor::kIntel},/d' ml_drift/common/gpu_info.cc  # an Intel processor's name would make it an Intel GPU
+          git diff --stat; test "$(git diff --name-only | wc -l)" = 3
       - uses: actions/cache@v4
         with: { path: ~/.cache/ccache, key: "gpu-check-host-${{ github.sha }}", restore-keys: gpu-check-host- }
       - name: Build

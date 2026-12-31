@@ -11,6 +11,6 @@ adb shell run-as $P cat files/result.txt || adb root && sleep 3 && adb shell cat
 adb shell am force-stop $P; go; shot 4-last-result
 tap Start; sleep 4; adb shell am force-stop $P; go; shot 5-after-a-kill
 tap Start; sleep 4; adb shell input keyevent HOME; sleep 2; go; shot 6-app-left
-adb shell cmd uimode night yes; sleep 2; shot 7-dark
+adb shell am force-stop $P; adb shell cmd uimode night yes; sleep 2; go; shot 7-dark
 adb logcat -d | grep -E 'FATAL|AndroidRuntime' | head
-grep -q 'crashed (signal 6)' "$O/result.txt" && grep -q 'End of the test' "$O/result.txt" && grep -c RIGHT "$O/result.txt"
+grep -q 'STUB driver: loaded' "$O/result.txt" && grep -q 'crashed (signal 6)' "$O/result.txt" && grep -q 'End of the test' "$O/result.txt" && grep -c RIGHT "$O/result.txt"

@@ -6,11 +6,13 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -59,13 +61,10 @@ public class Main extends Activity {
             v.setPadding(p + s.left, p + s.top, p + s.right, p + s.bottom);
             return WindowInsets.CONSUMED;
         });
-        TextView title = line(22);
-        title.setText("GPU check");
-        root.addView(title);
         TextView about = line(15);
         about.setText("Runs parts of an image model with made-up numbers on this phone's graphics chip, checks the answers and measures "
                 + "the time. It takes up to 3 minutes, and the phone may stutter and get warm.");
-        about.setPadding(0, dp(8), 0, dp(12));
+        about.setPadding(0, 0, 0, dp(12));
         root.addView(about);
         start = new Button(this);
         start.setOnClickListener(v -> {
@@ -102,6 +101,9 @@ public class Main extends Activity {
         licence.setOnClickListener(v -> licences());
         root.addView(licence);
         setContentView(root);
+        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        int dark = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;  // dark clock and icons on the light screen
+        getWindow().getInsetsController().setSystemBarsAppearance(night ? 0 : dark, dark);
 
         String last = read(file);
         if (!last.isEmpty()) {
@@ -139,7 +141,7 @@ public class Main extends Activity {
             if (me != run) return;
             if (stopped != null) put(stopped);
             put(END);
-            runOnUiThread(() -> over("Done. Please share the text below."));
+            runOnUiThread(() -> over(stopped == null ? "Done. Please share the text below." : "Stopped. The text below can still be shared."));
         }).start();
         tick(t0);
     }
@@ -214,7 +216,10 @@ public class Main extends Activity {
         cmd.add(getApplicationInfo().nativeLibraryDir + "/libgpu_check.so");
         for (String x : args.split(" ")) cmd.add(x);
         cmd.add("seconds=" + left);
-        process = new ProcessBuilder(cmd).directory(getFilesDir()).redirectErrorStream(true).start();
+        ProcessBuilder b = new ProcessBuilder(cmd).directory(getFilesDir()).redirectErrorStream(true);
+        // A program started by an app finds no driver by itself: Android's linker lets it see /system only.
+        b.environment().put("LD_LIBRARY_PATH", "/system/lib64:/vendor/lib64:/vendor/lib64/egl");
+        process = b.start();
         if (stopped != null) process.destroyForcibly();
         StringBuilder out = new StringBuilder();
         try (BufferedReader r = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {

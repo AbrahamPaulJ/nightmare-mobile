@@ -4,6 +4,8 @@
     <application android:label="GPU check" android:icon="@drawable/icon" android:allowBackup="false" android:extractNativeLibs="true"
         android:theme="@android:style/Theme.DeviceDefault.DayNight">
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL-pixel.so" android:required="false" />
+        <uses-native-library android:name="libGLES_mali.so" android:required="false" />
         <activity android:name=".Main" android:exported="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboard|keyboardHidden|density|fontScale|locale|layoutDirection">
             <intent-filter>

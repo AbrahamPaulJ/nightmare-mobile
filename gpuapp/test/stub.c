@@ -1,4 +1,5 @@
 // Stands in for the real program on an emulator, which has no OpenCL: is every line shown, kept, and is a crash told?
+#include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,6 +10,9 @@ int main(int c, char** v) {
   printf("STUB, not a measurement:");
   for (int i = 1; i < c; ++i) { printf(" %s", v[i]); big |= !strcmp(v[i], "tokens=4096"); }
   printf("\n");
+  // The emulator's own graphics driver lies where a phone's does: can a program started by the app load it?
+  const char* driver = dlopen("libEGL_emulation.so", RTLD_NOW) ? "loaded" : dlerror();
+  printf("STUB driver: %s\n", driver);
   sleep(1);
   printf("load: 2.0 s (weights 1.0, kernels 1.0), 10 GPU jobs\n");
   sleep(2);
