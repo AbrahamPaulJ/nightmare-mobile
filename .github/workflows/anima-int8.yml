@@ -40,19 +40,20 @@ jobs:
   render:
     needs: build
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 150
+    timeout-minutes: 90
     strategy:
       fail-fast: false
-      matrix: { kind: [f16, bf16, q8_0, w8, w8a8] }
+      max-parallel: 6
+      matrix: { pic: [1, 2, 3, 4], kind: [w8a8, f16, q8_0] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: sd-cli, path: "${{ runner.temp }}" }
-      - name: Four pictures at 1024, 10 steps
-        env: { KIND: "${{ matrix.kind }}" }
+      - name: One picture at 1024, 10 steps
+        env: { KIND: "${{ matrix.kind }}", PIC: "${{ matrix.pic }}" }
         run: |
           set -euo pipefail
-          T="$RUNNER_TEMP"; chmod +x "$T/sd-cli"; H=https://huggingface.co; cd "$T"; O="$T/out"; mkdir -p "$O"
+          T="$RUNNER_TEMP"; chmod +x "$T/sd-cli"; H=https://huggingface.co; cd "$T"; O="$T/out/$KIND"; mkdir -p "$O"
           curl -sfL --retry 5 -o dit.safetensors $H/circlestone-labs/Anima/resolve/main/split_files/diffusion_models/anima-turbo-v1.1.safetensors
           curl -sfL --retry 5 -o vae.safetensors $H/circlestone-labs/Anima/resolve/main/split_files/vae/qwen_image_vae.safetensors
           curl -sfL --retry 5 -o llm.gguf $H/mradermacher/Qwen3-0.6B-Base-GGUF/resolve/main/Qwen3-0.6B-Base.Q8_0.gguf
@@ -66,10 +67,10 @@ jobs:
           rm -f dit.safetensors; if [ $KIND = w8a8 ]; then export NM_W8A8=1; fi; free -m; nproc
           Q="masterpiece, best quality, score_7, safe,"; n=0
           while IFS='|' read -r seed p; do
-            n=$((n+1)); export NM_TAP="$O/tap$n"; mkdir -p "$NM_TAP"; t0=$SECONDS
+            n=$((n+1)); [ $n = $PIC ] || continue; export NM_TAP="$O/tap$n"; mkdir -p "$NM_TAP"; t0=$SECONDS
             ./sd-cli --diffusion-model d.safetensors --vae vae.safetensors --llm llm.gguf "${TYPE[@]}" -p "$Q $p" --cfg-scale 1 --steps 10 \
-              --sampling-method euler --seed $seed -W 1024 -H 1024 --diffusion-fa -o "$O/$n.png" > run.log 2>&1 || { tail -40 run.log; exit 1; }
-            grep -E 'TAP|W8A8|sampling completed|decode' run.log | cut -c1-160; echo "picture $n: $((SECONDS-t0)) s"
+              --sampling-method euler --seed $seed -W 1024 -H 1024 -o "$O/$n.png" 2>&1 | tr "\r" "\n" | tee run.log | grep -E "TAP|s/it|ERROR|completed" || { tail -40 run.log; exit 1; }; test -f "$O/$n.png"
+            echo "picture $n: $((SECONDS-t0)) s"
             if [ $KIND = w8a8 ]; then grep -q 'W8A8 rounded 4480 ' run.log; fi
           done <<'P'
           11|1girl, silver hair, blue eyes, school uniform, waving at the viewer with one open hand, cherry blossoms, close-up portrait
@@ -78,7 +79,7 @@ jobs:
           44|scenery, mountain lake at sunrise, a small red boat, mist, pine forest, very detailed background, no humans
           P
       - uses: actions/upload-artifact@v4
-        with: { name: "kind-${{ matrix.kind }}", path: "${{ runner.temp }}/out", if-no-files-found: error, retention-days: 14 }
+        with: { name: "kind-${{ matrix.kind }}-${{ matrix.pic }}", path: "${{ runner.temp }}/out", if-no-files-found: error, retention-days: 14 }
   compare:
     needs: render
     if: always()
@@ -86,9 +87,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { pattern: "kind-*", path: all }
+        with: { pattern: "kind-*", path: all, merge-multiple: true }
       - run: |
-          cd all; for d in kind-*; do mv "$d" "${d#kind-}"; done; cd ..
           pip install -q --break-system-packages numpy pillow; python3 anima/compare.py all
       - uses: actions/upload-artifact@v4
         with: { name: sheet, path: all/sheet.png, retention-days: 14 }

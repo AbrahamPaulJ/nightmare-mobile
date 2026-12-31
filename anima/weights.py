@@ -18,7 +18,7 @@ for k in names:
     if h['dtype'] == 'BF16': x = (np.frombuffer(raw, '<u2').astype(np.uint32) << 16).view(np.float32)
     else: x = np.frombuffer(raw, '<f2' if h['dtype'] == 'F16' else '<f4').astype(np.float32)
     x = x.reshape(h['shape'])
-    if kind == 'w8' and len(h['shape']) == 2 and re.search(r'(^|\.)net\.blocks\.\d+\..*\.weight$', k):
+    if kind == 'w8' and len(h['shape']) == 2 and re.search(r'^model\.diffusion_model\.(net\.)?blocks\.\d+\..*\.weight$', k):
         s = np.abs(x).max(1, keepdims=True) / 127; s[s == 0] = 1
         q = np.clip(np.rint(x / s), -127, 127) * s
         e = 10 * np.log10((x ** 2).sum() / max(((q - x) ** 2).sum(), 1e-30)); worst = min(worst or e, e); done += 1; x = q
