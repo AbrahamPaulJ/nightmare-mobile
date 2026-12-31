@@ -50,4 +50,29 @@ class SilentBackendTest {
         val src = java.io.File("src/main/java/com/abrah/nightmare/HarnessOps.kt").readText()
         org.junit.Assert.assertTrue("the launch waits so", "val up = awaitLoad({ BackendProcess.isRunning }" in src)
     }
+
+    /** ⚠ It was asked once a second, so every cold start stood still for up to a second with the engine ready. */
+    @Test
+    fun anEngineThatIsReadyIsNoticedAtOnce() = kotlinx.coroutines.runBlocking {
+        /** When it was noticed (or given up), and how often it was asked; the clock moves only in the pauses and by [cost] a question. */
+        suspend fun start(readyAt: Long, diesAt: Long = Long.MAX_VALUE, cost: Long = 2): Triple<Boolean, Long, Int> {
+            var t = 0L
+            var asked = 0
+            val up = awaitAnswer({ t }, { assertTrue("a real pause", it >= 50); t += it }, { t < diesAt }) { asked++; val r = t >= readyAt; t += cost; r }
+            return Triple(up, t, asked)
+        }
+        for (ready in longArrayOf(0, 1, 49, 1_120, 3_333, 9_990)) {
+            val (up, at, _) = start(ready)
+            assertTrue("ready at $ready, noticed at $at", up && at - ready <= 100)
+        }
+        val slow = start(30_000)
+        assertTrue("a slow phone's load: ${slow.second}", slow.first && slow.second - 30_000 <= 300)
+        assertTrue("asked ${slow.third} times in 30 s", slow.third < 300)
+        val never = start(Long.MAX_VALUE)
+        assertTrue("given up at ${never.second}", !never.first && never.second in 45_000..45_300)
+        val died = start(Long.MAX_VALUE, diesAt = 3_000)
+        assertTrue("an engine that exited is not waited for: ${died.second}", !died.first && died.second < 3_100)
+        val src = java.io.File("src/main/java/com/abrah/nightmare/HarnessOps.kt").readText()
+        assertTrue("the launch asks so", "if (!awaitAnswer(::ms, { kotlinx.coroutines.delay(it) }, { BackendProcess.isRunning })" in src)
+    }
 }
