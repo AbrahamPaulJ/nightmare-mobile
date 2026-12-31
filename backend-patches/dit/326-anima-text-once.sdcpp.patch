@@ -1,0 +1,206 @@
+diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
+index 7fabce7..c524197 100644
+--- a/src/model/diffusion/anima.hpp
++++ b/src/model/diffusion/anima.hpp
+@@ -409,6 +409,50 @@ namespace Anima {
+ 
+             return out_proj->forward(ctx, attn_out);
+         }
++
++        // nightmare (dit/326): cross-attention with the text's k and v kept under `key`: the values forward() gives flash attention, made by the
++        // same ops in the run's first step and read from the cache in the others, where `text` may be null. `group`: the piece that makes them.
++        ggml_tensor* forward_text(GGMLRunnerContext* ctx, ggml_tensor* hidden_states, ggml_tensor* text, const std::string& key, const std::string& group) {
++            auto c           = ctx->ggml_ctx;
++            const auto heads = [&](const char* name, const char* norm_name, ggml_tensor* x) {
++                auto t = std::dynamic_pointer_cast<Linear>(blocks[name])->forward(ctx, x);
++                t      = ggml_reshape_4d(c, t, head_dim, num_heads, t->ne[1], t->ne[2]);
++                return norm_name != nullptr ? std::dynamic_pointer_cast<AnimaQKNorm>(blocks[norm_name])->forward(ctx, t) : t;
++            };
++            const auto by_head = [&](ggml_tensor* t) { return ggml_permute(c, t, 0, 2, 1, 3); };  // [d, heads, L] as [d, L, heads]
++            const bool fused   = AnimaAttention::cross_fused(ctx);
++            ggml_tensor* q     = fused ? project_heads(ctx, "q_proj", hidden_states, "q_norm", GGML_TYPE_F32) : nullptr;
++            if (q == nullptr) {
++                q = ggml_ext_cont(c, by_head(heads("q_proj", "q_norm", hidden_states)));
++            }
++            ggml_tensor* k  = ctx->load_cache_tensor(key + ".k");
++            ggml_tensor* v  = ctx->load_cache_tensor(key + ".v");
++            const bool kept = k != nullptr && v != nullptr;
++            if (!kept) {
++                GGML_ASSERT(text != nullptr);
++                k = fused ? project_heads(ctx, "k_proj", text, "k_norm", GGML_TYPE_F16) : nullptr;
++                v = fused ? project_heads(ctx, "v_proj", text, nullptr, GGML_TYPE_F16) : nullptr;
++                if (k == nullptr) {
++                    k = ggml_cast(c, ggml_ext_cont(c, by_head(heads("k_proj", "k_norm", text))), GGML_TYPE_F16);
++                }
++                if (v == nullptr) {
++                    v = ggml_cast(c, by_head(heads("v_proj", nullptr, text)), GGML_TYPE_F16);
++                }
++            }
++            ggml_tensor* out = attend_heads(ctx, q, k, v, head_dim, head_dim * num_heads);
++            if (out == nullptr) {  // no flash attention for these shapes here: nothing is kept
++                GGML_ASSERT(!kept);
++                return forward(ctx, hidden_states, text);
++            }
++            if (!kept) {
++                // cuts of their own piece: an output that is none falls to the last piece, which would make all of them once more
++                sd::ggml_graph_cut::mark_graph_cut(k, group, "text_k");
++                sd::ggml_graph_cut::mark_graph_cut(v, group, "text_v");
++                ctx->persist_cache_tensor(key + ".k", k);
++                ctx->persist_cache_tensor(key + ".v", v);
++            }
++            return std::dynamic_pointer_cast<Linear>(blocks[out_proj_name])->forward(ctx, out);
++        }
+     };
+ 
+     struct AnimaMLP : public GGMLBlock {
+@@ -550,6 +594,8 @@ namespace Anima {
+ 
+     struct TransformerBlock : public GGMLBlock {
+     public:
++        std::string text_key, text_group;  // nightmare (dit/326): where this call's k and v of the text are kept; empty: they are not
++
+         TransformerBlock(int64_t hidden_size,
+                          int64_t text_embed_dim,
+                          int64_t num_heads,
+@@ -591,7 +637,8 @@ namespace Anima {
+             hidden_states         = gated_residual(ctx, hidden_states, h, gate1);
+ 
+             auto [normed2, gate2] = norm2->forward(ctx, hidden_states, embedded_timestep, temb);
+-            h                     = attn2->forward(ctx, normed2, encoder_hidden_states, nullptr, nullptr);
++            h                     = text_key.empty() ? attn2->forward(ctx, normed2, encoder_hidden_states, nullptr, nullptr)
++                                                     : attn2->forward_text(ctx, normed2, encoder_hidden_states, text_key, text_group);
+             hidden_states         = gated_residual(ctx, hidden_states, h, gate2);
+ 
+             auto [normed3, gate3] = norm3->forward(ctx, hidden_states, embedded_timestep, temb);
+@@ -611,6 +658,7 @@ namespace Anima {
+             }
+             blocks["after_proj"] = std::make_shared<Linear>(hidden_size, hidden_size, true);
+         }
++        std::shared_ptr<GGMLBlock> inner() { return blocks["block"]; }  // nightmare (dit/326)
+ 
+         // c: the embedded control picture for the first block, the last block's c for the others. x: the model's embedded input
+         std::pair<ggml_tensor*, ggml_tensor*> forward(GGMLRunnerContext* ctx,
+@@ -660,6 +708,27 @@ namespace Anima {
+     struct AnimaNet : public GGMLBlock {
+     public:
+         AnimaConfig config;
++        std::string text_key;  // nightmare (dit/326): this call's text (AnimaRunner::text_key), or empty
++
++        // Every block told where its k and v of the text are kept. True where all of them are there: the text itself is not needed then.
++        bool find_text(GGMLRunnerContext* ctx, bool control) {
++            bool all        = !text_key.empty();
++            const auto tell = [&](const std::string& name, const std::shared_ptr<GGMLBlock>& at) {
++                auto block        = std::dynamic_pointer_cast<TransformerBlock>(at);
++                block->text_key   = text_key.empty() ? "" : text_key + "." + name;
++                block->text_group = "anima." + name;
++                all = all && ctx->load_cache_tensor(block->text_key + ".k") != nullptr && ctx->load_cache_tensor(block->text_key + ".v") != nullptr;
++            };
++            for (int i = 0; i < config.num_layers; i++) {
++                const std::string name = "blocks." + std::to_string(i);
++                tell(name, blocks[name]);
++            }
++            for (int i = 0; control && i < config.control_layers; i++) {
++                const std::string name = "control_blocks." + std::to_string(i);
++                tell(name, std::dynamic_pointer_cast<ControlBlock>(blocks[name])->inner());
++            }
++            return all;
++        }
+ 
+     public:
+         AnimaNet() = default;
+@@ -745,7 +814,13 @@ namespace Anima {
+                 embedded_timestep = ggml_add(ctx->ggml_ctx, embedded_timestep, mode_embed);
+             }
+ 
+-            if (t5_ids != nullptr) {
++            const bool text_kept = find_text(ctx, control != nullptr);  // nightmare (dit/326)
++            if (!text_key.empty()) {
++                LOG_DEBUG("%s: %s", text_key.c_str(), text_kept ? "the text taken from the step before" : "the text's k and v made");
++            }
++            if (text_kept) {
++                encoder_hidden_states = nullptr;
++            } else if (t5_ids != nullptr) {
+                 auto adapted_context = llm_adapter->forward(ctx, encoder_hidden_states, t5_ids, adapter_q_pe, adapter_k_pe);
+                 if (t5_weights != nullptr) {
+                     auto w = t5_weights;
+@@ -771,7 +846,9 @@ namespace Anima {
+             sd::ggml_graph_cut::mark_graph_cut(x, "anima.prelude", "x");
+             sd::ggml_graph_cut::mark_graph_cut(embedded_timestep, "anima.prelude", "embedded_timestep");
+             sd::ggml_graph_cut::mark_graph_cut(temb, "anima.prelude", "temb");
+-            sd::ggml_graph_cut::mark_graph_cut(encoder_hidden_states, "anima.prelude", "context");
++            if (encoder_hidden_states != nullptr) {
++                sd::ggml_graph_cut::mark_graph_cut(encoder_hidden_states, "anima.prelude", "context");
++            }
+             const int64_t control_every = control == nullptr ? 0 : AnimaControl::every(config.num_layers, config.control_layers);
+             if (control != nullptr) {
+                 sd::ggml_graph_cut::mark_graph_cut(control, "anima.prelude", "control");
+@@ -896,6 +973,61 @@ namespace Anima {
+             net.get_param_tensors(tensors, prefix + ".net");
+         }
+ 
++        // nightmare (dit/326): the text adapter and cross-attention's k and v read neither the picture nor the timestep, and ran at every step. What they
++        // depend on: the prompt's numbers and the LoRA set. The runner drops its cache where a run starts and ends, which covers LoRAs written into the
++        // weights. 117 MB a prompt, so two prompts at most, and none under a memory budget unless asked for. NM_ANIMA_TEXT_CACHE: 0 off, 1 on.
++        std::vector<std::pair<std::weak_ptr<WeightAdapter>, uint64_t>> text_adapters;
++        uint64_t text_adapter_last = 0;
++        std::vector<std::string> text_keys;
++
++        std::string text_key(const sd::Tensor<float>& context, const sd::Tensor<int32_t>& t5_ids, const sd::Tensor<float>& t5_weights) {
++            static const bool enabled = [] {
++                const char* e = getenv("NM_ANIMA_TEXT_CACHE");
++                const char* m = getenv("DIT_MAX_VRAM");
++                return e != nullptr && e[0] != 0 ? atoi(e) != 0 : m == nullptr || m[0] == 0;
++            }();
++            if (!enabled || !flash_attn_enabled || context.empty()) {
++                return "";
++            }
++            // SnapRef changes the LoRA set twice a step, so each has a number of its own. A weak_ptr holds the control block: no set is taken for another.
++            uint64_t adapter = 0;
++            if (weight_adapter != nullptr) {
++                text_adapters.erase(std::remove_if(text_adapters.begin(), text_adapters.end(), [](const auto& a) { return a.first.expired(); }), text_adapters.end());
++                for (const auto& known : text_adapters) {
++                    if (!known.first.owner_before(weight_adapter) && !weight_adapter.owner_before(known.first)) {
++                        adapter = known.second;
++                    }
++                }
++                if (adapter == 0) {
++                    text_adapters.emplace_back(weight_adapter, adapter = ++text_adapter_last);
++                }
++            }
++            uint64_t a     = 1469598103934665603ull;
++            uint64_t b     = 1099511628211ull;
++            const auto mix = [&](const auto& tensor) {
++                a = (a ^ static_cast<uint64_t>(tensor.numel())) * 1099511628211ull;
++                for (int64_t i = 0; i < tensor.numel(); ++i) {
++                    uint32_t v;
++                    memcpy(&v, tensor.data() + i, sizeof(v));
++                    a = (a ^ v) * 1099511628211ull;
++                    b = (b + v) * 6364136223846793005ull + (b >> 29);
++                }
++            };
++            mix(context);
++            mix(t5_ids);
++            mix(t5_weights);
++            const std::string key = "anima.text." + std::to_string(adapter) + "." + std::to_string(a) + "." + std::to_string(b);
++            const auto gone       = [&](const std::string& k) { return cache_.get(k + ".blocks.0.k") == nullptr; };
++            text_keys.erase(std::remove_if(text_keys.begin(), text_keys.end(), gone), text_keys.end());
++            if (std::find(text_keys.begin(), text_keys.end(), key) == text_keys.end()) {
++                if (text_keys.size() >= 2) {
++                    return "";
++                }
++                text_keys.push_back(key);
++            }
++            return key;
++        }
++
+         static std::vector<float> gen_1d_rope_pe_vec(int64_t seq_len, int dim, float theta = 10000.f) {
+             std::vector<float> pos(seq_len);
+             for (int64_t i = 0; i < seq_len; i++) {
+@@ -962,6 +1094,7 @@ namespace Anima {
+             }
+             GGML_ASSERT(x->ne[3] == 1);
+             ggml_cgraph* gf = new_graph_custom(ANIMA_GRAPH_SIZE);
++            net.text_key    = reader_pe == nullptr ? text_key(context_tensor, t5_ids_tensor, t5_weights_tensor) : "";  // nightmare (dit/326)
+ 
+             int64_t pad_h = (config.patch_size - x->ne[1] % config.patch_size) % config.patch_size;
+             int64_t pad_w = (config.patch_size - x->ne[0] % config.patch_size) % config.patch_size;

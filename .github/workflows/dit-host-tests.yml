@@ -115,8 +115,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           if grep -q '/253-' "backend-patches/dit/${{ inputs.list || (endsWith(github.ref_name, '-gpu') && 'series-gpu' || 'series') }}"; then
-            JOBS=$(nproc) bash backend-patches/dit/tests/253-wan-fused/run.sh /tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+            KEEP=/tmp/k253 JOBS=$(nproc) bash backend-patches/dit/tests/253-wan-fused/run.sh /tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
           fi
+      - name: 326, Anima's text kept over the steps of a run, no model file
+        if: ${{ !cancelled() }}
+        run: |
+          if ! grep -q '/326-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          JOBS=$(nproc) bash backend-patches/dit/tests/326-anima-text-once/run.sh /tmp/k253
       - name: 260, steps with Qwen's kept prefix against whole steps, no model file
         run: |
           if ! grep -q '/260-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi

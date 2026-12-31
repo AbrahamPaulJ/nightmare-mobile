@@ -15,7 +15,7 @@
 # The GPU engines are built from series-gpu, on the same branch, with -f opencl=true (without it they have no GPU in them).
 # 213 to 222, 224 and 231 (218 is series-gpu's; 219, a LoHa on a quantized model, waits): 213 to 215 change the skels only, 216, 217, 220 and 221 the
 # engine only, 231 the CPU convolution, 224 the CPU decode of one picture by a Wan-family decoder (Anima, Qwen Image, Wan): a third of the time, a sixth (Wan 2.1's kind) to a half (Wan 2.2) of the memory, the values slightly different. 222 changes both and is a diagnostic, off unless NM_ACT_GUARD=1. 223 is LEFT OUT of this list: it changes pictures (branch engine-pin-audit230 has it). Tests: dit-host-tests.yml; of 222: dit-sim-ops.yml; of 224: dit-vae-cpu.yml.
-# 252 changes both, 253, 280 and 287 to 290 the engine only. 253 is off unless NM_WAN_FUSED=1, 289 unless NM_VAE_DECODE_WHOLE is set. 254 (Anima) is LEFT OUT.
+# 252 changes both, 253, 280 and 287 to 290 the engine only. 253 is off unless NM_WAN_FUSED=1, 289 unless NM_VAE_DECODE_WHOLE is set.
 # 291 changes the skels only (v79 and v81 compile to the same code), 292 both, 293 to 300 the engine only. 298 is off unless it is asked for. ⚠ 297 is interface 112: engine and backend move together. The cost of 291 below v79 is counted on the simulator, not measured on a phone.
 # 301 and 301b (engine only, not in the GPU engines): MiniMax H3 leaves a clip's last latents in a file and goes on from another's. Interface 113, which also answers 112: such an engine serves the backend of today, and `backend-patches/060-*` (already in `backend/src`) asks for 113, then 112.
 # 302 (both): the full decoders of Anima and Qwen Image on the INT8 matrix unit. ⚠ On by itself beside GGML_HEXAGON_HMX_I8ONLY=1; the app sets NM_CONV3D_I8=0 there.
@@ -25,6 +25,8 @@
 # 317 (engine only, NOT in a release yet): NM_IDEOGRAM_FUSED=1 builds Ideogram 4 and 4.6 from the fused ops: q, k, v from slices of one weight with its LoRAs, SwiGLU after the two products, modulate, gated residual. Unset: the old graph. Test: tests/317-ideogram-fused.
 # 318 (engine only, NOT in a release yet): Ideogram 4 and 4.6 project the prompt's 53248-wide text once a run, not once a step, as Krea 2 (153). NM_IDEOGRAM_TEXT_CACHE=0: every step. Test: tests/318-ideogram-text-once.
 # 323 (engine only): a LoRA for Qwen Image 2.1 whose MLP gate and projection are apart works on a file that has them as one weight, and the reverse. Test: tests/323-qwen21-lora-parts, no model file.
+# 254 (engine only, NOT in a release yet): Anima's cross-attention projects q, k and v straight into heads, normed, k and v in f16. ⚠ Off unless NM_ANIMA_CROSS_FUSED=1: another rounding, and its gain is not measured yet. It stands behind the others. Test: tests/253-wan-fused.
+# 326 (engine only, NOT in a release yet): Anima's text adapter and cross-attention's k and v once a prompt and run, not once a step; the same bytes. 117 MB a prompt, two prompts at most, off under DIT_MAX_VRAM. NM_ANIMA_TEXT_CACHE: 0 off, 1 on. Test: tests/326-anima-text-once, no model file.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -264,3 +266,5 @@ backend-patches/dit/317-ideogram-fused.sdcpp.patch
 backend-patches/dit/318-ideogram-text-once.sdcpp.patch
 backend-patches/dit/314-decode-join.sdcpp.patch
 backend-patches/dit/323-qwen21-lora-parts.sdcpp.patch
+backend-patches/dit/254-anima-cross-fused.sdcpp.patch
+backend-patches/dit/326-anima-text-once.sdcpp.patch
