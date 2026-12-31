@@ -1,0 +1,84 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 4f54aed..b01f02b 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -6865,7 +6865,7 @@ static bool ggml_hexagon_supported_qknorm_rope(const struct ggml_tensor * op) {
+     const int64_t head_dim = src->ne[0];
+     return head_dim > 0 && head_dim <= 256 && head_dim % 64 == 0 &&
+            src->ne[1] > 0 && src->ne[2] > 0 && src->ne[3] > 0 &&
+-           ggml_nelements(weight) == head_dim &&
++           (ggml_nelements(weight) == head_dim || (weight->ne[0] == head_dim && ggml_nelements(weight) == head_dim * src->ne[1])) &&
+            ggml_nelements(theta) >= src->ne[2] * 2 * head_dim &&
+            src->nb[0] == sizeof(float) &&
+            src->nb[1] % sizeof(float) == 0 &&
+diff --git a/src/ggml-hexagon/htp/qknorm-rope-ops.c b/src/ggml-hexagon/htp/qknorm-rope-ops.c
+index 9ef99f3..e94e0e1 100644
+--- a/src/ggml-hexagon/htp/qknorm-rope-ops.c
++++ b/src/ggml-hexagon/htp/qknorm-rope-ops.c
+@@ -24,6 +24,7 @@ struct qknorm_rope_context {
+     float epsilon;
+     uint32_t n_threads;
+     uint32_t split_half;  // nightmare dit/119: pairs (j, j + d/2) instead of (2j, 2j + 1)
++    uint32_t weight_head_stride;  // 0: one row of weights for all heads; head_dim: a row for each head
+ };
+ 
+ static inline void qknorm_rope_apply_interleaved(float * restrict dst, const float * restrict src,
+@@ -80,7 +81,7 @@ static void qknorm_rope_worker(unsigned int n, unsigned int i, void * data) {
+ #if __HVX_ARCH__ < 79
+     // nightmare (dit/291): the norm sums over a whole row, so row and weights are brought to the stack first (4 vectors at a head of 128)
+     float row[256] __attribute__((aligned(128))), weight[256] __attribute__((aligned(128)));
+-    qknorm_rope_fetch(weight, c->weight, c->head_dim);
++    if (c->weight_head_stride == 0) { qknorm_rope_fetch(weight, c->weight, c->head_dim); }
+ #endif
+ 
+     // nightmare (dit/065): 063 left the op at ~10.8 ms a call (12.5 GB/s), so the cost is the DDR reads, not the
+@@ -107,6 +108,9 @@ static void qknorm_rope_worker(unsigned int n, unsigned int i, void * data) {
+         }
+         for (uint32_t batch = 0; batch < c->n_batches; ++batch) {
+             for (uint32_t head = 0; head < c->n_heads; ++head) {
++#if __HVX_ARCH__ < 79
++                if (c->weight_head_stride) { qknorm_rope_fetch(weight, c->weight + (size_t) head * c->weight_head_stride, c->head_dim); }
++#endif
+                 for (uint32_t token = block; token < block_end; ++token) {
+                     const float * src = c->src + (size_t) batch * c->src_batch_stride +
+                                         (size_t) token * c->src_token_stride +
+@@ -117,7 +121,7 @@ static void qknorm_rope_worker(unsigned int n, unsigned int i, void * data) {
+                     const float * w = weight;
+                     src = row;
+ #else
+-                    const float * w = c->weight;
++                    const float * w = c->weight + (size_t) head * c->weight_head_stride;
+ #endif
+                     hvx_fast_rms_norm_mul_f32((const uint8_t *) src, (const uint8_t *) w,
+                                                (uint8_t *) normalized, c->head_dim, c->epsilon);
+@@ -154,7 +158,7 @@ int op_qknorm_rope(struct htp_ops_context * octx) {
+     const uint64_t dst_elements = (uint64_t) dst->ne[0] * dst->ne[1] * dst->ne[2] * dst->ne[3];
+ 
+     if (head_dim == 0 || head_dim > 256 || head_dim % 64 != 0 || n_heads == 0 || n_tokens == 0 || n_batches == 0 ||
+-        weight_elements != head_dim || theta_elements < (uint64_t) n_tokens * 2 * head_dim ||
++        (weight_elements != head_dim && weight_elements != (uint64_t) head_dim * n_heads) || theta_elements < (uint64_t) n_tokens * 2 * head_dim ||
+         dst_elements != output_elements || src->nb[0] != sizeof(float) ||
+         src->nb[1] % sizeof(float) || src->nb[2] % sizeof(float) || src->nb[3] % sizeof(float)) {
+         return HTP_STATUS_INVAL_PARAMS;
+@@ -179,6 +183,7 @@ int op_qknorm_rope(struct htp_ops_context * octx) {
+         .epsilon = epsilon,
+         .n_threads = n_threads,
+         .split_half = octx->op == HTP_OP_QKNORM_ROPE_HALF,
++        .weight_head_stride = weight_elements == head_dim ? 0 : head_dim,
+     };
+ 
+     work_queue_run(octx->ctx->work_queue, qknorm_rope_worker, &c, n_threads);
+diff --git a/src/ggml.c b/src/ggml.c
+index 19cbdda..6a9712c 100644
+--- a/src/ggml.c
++++ b/src/ggml.c
+@@ -3260,7 +3260,8 @@ struct ggml_tensor * ggml_qknorm_rope(
+     GGML_ASSERT(a->type == GGML_TYPE_F32);
+     GGML_ASSERT(weight->type == GGML_TYPE_F32);
+     GGML_ASSERT(theta->type == GGML_TYPE_F32);
+-    GGML_ASSERT(ggml_nelements(weight) == a->ne[0]);
++    // one row of weights for all heads, or a row for each head
++    GGML_ASSERT(ggml_nelements(weight) == a->ne[0] || (weight->ne[0] == a->ne[0] && ggml_nelements(weight) == a->ne[0] * a->ne[1]));
+     GGML_ASSERT(ggml_nelements(theta) >= a->ne[2] * 2 * a->ne[0]);
+ 
+     const int64_t ne[3] = { a->ne[0], a->ne[2], a->ne[1] * a->ne[3] };

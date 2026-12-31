@@ -1,0 +1,144 @@
+# pwilkin/trellis.cpp (MIT) on this app's own ggml: norm, factor and rotation as one operation on the NPU. Its values on the simulator and on a processor, and a build for Android. A test, nothing is published.
+name: engine-3d-step
+on:
+  push: { branches: ["engine-3d-step"] }
+permissions: { contents: read, actions: read }
+env: { PORT: 6b9d57f, NDK: 29.0.14206865, TAG: v0.7, W: "https://huggingface.co/ilintar/trellis2-gguf/resolve/main/q8", RUN: "52879425546" }
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy: { fail-fast: false, matrix: { arch: [v73, v79] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: this }
+      - uses: actions/checkout@v4
+        with: { ref: main, path: nightmare }
+      - name: Sources, with the engine's own patches in order
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git local-dream
+          SD=$PWD/local-dream/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          ( cd local-dream; git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp )
+          grep -v '^#' nightmare/backend-patches/dit/series | tr -d '\r' | grep . > list; wc -l list
+          while read -r rel; do
+            case "$rel" in *.ggml.patch) repo=$SD/ggml; a="";; *.sdcpp.patch) repo=$SD; a="";; *) repo=local-dream; a="--directory=app/src/main/cpp";; esac
+            git -C "$repo" add -A -N; b=$(git -C "$repo" diff | sha256sum); git -C "$repo" apply $a "$PWD/nightmare/$rel"
+            [ "$b" != "$(git -C "$repo" diff | sha256sum)" ] || { echo "$rel applied nothing"; exit 1; }
+          done < list
+          git -C $SD/ggml apply "$PWD/local-dream/app/src/main/cpp/dit/ggml.patch"
+          git clone -q https://github.com/pwilkin/trellis.cpp src; git -C src checkout -q $PORT
+          git -C $SD/ggml apply "$PWD/this/step/gg.patch"; git -C src apply "$PWD/this/step/src.patch"
+          rm -rf src/thirdparty/ggml; cp -r $SD/ggml src/thirdparty/ggml; rm -rf src/thirdparty/ggml/.git; ls src/thirdparty/ggml
+      - name: The Hexagon SDK
+        run: |
+          set -euo pipefail
+          docker create --name hexsdk ghcr.io/snapdragon-toolchain/arm64-android:$TAG > /dev/null; mkdir -p $RUNNER_TEMP/h
+          docker cp hexsdk:/opt/hexagon - | tar -x -C $RUNNER_TEMP/h --no-same-permissions --no-same-owner; docker rm hexsdk > /dev/null; chmod -R u+rwX $RUNNER_TEMP/h
+          echo "HEXAGON_SDK=$(dirname "$(find $RUNNER_TEMP/h -maxdepth 3 -name setup_sdk_env.source | sort -V | tail -1)")" >> $GITHUB_ENV
+      - name: Simulate
+        run: |
+          set -euo pipefail; mkdir -p lib x; sudo apt-get update -qq; sudo apt-get install -y -qq libncurses6 > /dev/null || true
+          ln -sf "$(ldconfig -p | grep -o '/.*libncurses\.so\.6' | head -1)" lib/libncurses.so.5; ln -sf "$(ldconfig -p | grep -o '/.*libtinfo\.so\.6' | head -1)" lib/libtinfo.so.5; export LD_LIBRARY_PATH=$PWD/lib
+          T=$(ls -d "$HEXAGON_SDK"/tools/HEXAGON_Tools/*/Tools/bin | sort -V | tail -1); G=src/thirdparty/ggml; H=$G/src/ggml-hexagon/htp; A=${{ matrix.arch }}; Q=$HEXAGON_SDK/rtos/qurt/compute$A/include
+          one() { "$T/hexagon-clang" -m$A -mhvx -mhvx-length=128B -mhmx -O2 -DNDEBUG $3 -w -Ithis/step -I"$HEXAGON_SDK/incs" -I"$HEXAGON_SDK/incs/stddef" -I$H -I$H/.. -I$H/../.. -I$G/include -I"$Q/qurt" -I"$Q/posix" -I"$Q" this/step/$1.c -o x/$2 -lhexagon && (cd x; timeout 1500 "$T/hexagon-sim" -m$A --quiet ./$2 || echo "$1 ended with $?") 2>&1 | grep -E "$1|FARF|xception|CRASH|error" > x/$2.txt || true; cat x/$2.txt; }
+          one qkrtest qkr "" & for c in 0 1 2 3 4 5 6 7; do one fatest fa$c "-DCASE=$c" & [ $c = 2 ] && wait; [ $c = 5 ] && wait; done; wait
+          grep -q "qkrtest: PASS" x/qkr.txt
+  values:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - name: Room
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL; df -h /
+      - uses: actions/checkout@v4
+        with: { path: this }
+      - uses: actions/checkout@v4
+        with: { ref: main, path: nightmare }
+      - name: Sources, with the engine's own patches in order
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git local-dream
+          SD=$PWD/local-dream/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          ( cd local-dream; git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp )
+          grep -v '^#' nightmare/backend-patches/dit/series | tr -d '\r' | grep . > list; wc -l list
+          while read -r rel; do
+            case "$rel" in *.ggml.patch) repo=$SD/ggml; a="";; *.sdcpp.patch) repo=$SD; a="";; *) repo=local-dream; a="--directory=app/src/main/cpp";; esac
+            git -C "$repo" add -A -N; b=$(git -C "$repo" diff | sha256sum); git -C "$repo" apply $a "$PWD/nightmare/$rel"
+            [ "$b" != "$(git -C "$repo" diff | sha256sum)" ] || { echo "$rel applied nothing"; exit 1; }
+          done < list
+          git -C $SD/ggml apply "$PWD/local-dream/app/src/main/cpp/dit/ggml.patch"
+          git clone -q https://github.com/pwilkin/trellis.cpp src; git -C src checkout -q $PORT
+          git -C $SD/ggml apply "$PWD/this/step/gg.patch"; git -C src apply "$PWD/this/step/src.patch"
+          rm -rf src/thirdparty/ggml; cp -r $SD/ggml src/thirdparty/ggml; rm -rf src/thirdparty/ggml/.git; ls src/thirdparty/ggml
+      - uses: actions/download-artifact@v4
+        with: { name: model-object-q8, path: in, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - name: Build
+        run: |
+          set -euo pipefail; sudo apt-get update -qq; sudo apt-get install -y -qq ninja-build > /dev/null
+          cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_OPENMP=OFF -DGGML_LLAMAFILE=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.10; cmake --build build --target trellis-cli
+          mkdir -p w; for f in dinov3 ss_flow ss_dec shape_flow_512 shape_dec tex_flow_512 tex_dec; do curl -fsSL --retry 5 -o w/$f.gguf $W/$f.gguf; done
+      - name: Two passes of the first stage, four ways
+        run: |
+          set -uo pipefail; B=$PWD/$(find build -maxdepth 2 -type f -name trellis-cli | head -1); C=$(find in -name '*_cutout.png' | head -1); mkdir -p out
+          go() { n=$1; shift; env "$@" TRELLIS_DUMP=$PWD/out/$n.f32 stdbuf -oL -eL $B "$C" out/$n.glb --models w --res 512 --seed 42 --backend CPU --threads 4 --fa-fast --verbose > out/$n.txt 2>&1 & P=$!
+            while kill -0 $P 2>/dev/null; do [ "$(grep -c 'dit-fwd' out/$n.txt)" -ge 2 ] && kill -9 $P; sleep 3; done; wait $P; echo "== $n"; grep 'dit-fwd' out/$n.txt || tail -5 out/$n.txt; }
+          go split TRELLIS_ROPE=split; go fused TRELLIS_ROPE=fused; go fused-nopad TRELLIS_ROPE=fused TRELLIS_FA_PAD=0; go fused-nopad-whole TRELLIS_ROPE=fused TRELLIS_FA_PAD=0 TRELLIS_FA_VDIV=1
+          pip install -q --break-system-packages numpy; python3 - <<'P'
+          import numpy as np
+          a=np.fromfile("out/split.f32","f4"); n=a.size//2
+          for k in ("fused","fused-nopad","fused-nopad-whole"):
+              b=np.fromfile(f"out/{k}.f32","f4")
+              for i in (0,1): x=a[i*n:(i+1)*n]; y=b[i*n:(i+1)*n]; print(k,"pass",i,"rel-err %.5f size %.5f"%(np.linalg.norm(x-y)/np.linalg.norm(x),(x*y).sum()/(x*x).sum()))
+          P
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: values, path: out/ }
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Room
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL; df -h /
+      - uses: actions/checkout@v4
+        with: { path: this }
+      - uses: actions/checkout@v4
+        with: { ref: main, path: nightmare }
+      - name: Sources, with the engine's own patches in order
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git local-dream
+          SD=$PWD/local-dream/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          ( cd local-dream; git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp )
+          grep -v '^#' nightmare/backend-patches/dit/series | tr -d '\r' | grep . > list; wc -l list
+          while read -r rel; do
+            case "$rel" in *.ggml.patch) repo=$SD/ggml; a="";; *.sdcpp.patch) repo=$SD; a="";; *) repo=local-dream; a="--directory=app/src/main/cpp";; esac
+            git -C "$repo" add -A -N; b=$(git -C "$repo" diff | sha256sum); git -C "$repo" apply $a "$PWD/nightmare/$rel"
+            [ "$b" != "$(git -C "$repo" diff | sha256sum)" ] || { echo "$rel applied nothing"; exit 1; }
+          done < list
+          git -C $SD/ggml apply "$PWD/local-dream/app/src/main/cpp/dit/ggml.patch"
+          git clone -q https://github.com/pwilkin/trellis.cpp src; git -C src checkout -q $PORT
+          git -C $SD/ggml apply "$PWD/this/step/gg.patch"; git -C src apply "$PWD/this/step/src.patch"
+          rm -rf src/thirdparty/ggml; cp -r $SD/ggml src/thirdparty/ggml; rm -rf src/thirdparty/ggml/.git; ls src/thirdparty/ggml
+      - name: NDK and Hexagon SDK
+        run: |
+          set -euo pipefail
+          S="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"; yes | "$S" --licenses > /dev/null 2>&1 || true; "$S" "ndk;$NDK" > /dev/null || "$S" --channel=3 "ndk;$NDK" > /dev/null
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK" >> $GITHUB_ENV
+          docker create --name hexsdk ghcr.io/snapdragon-toolchain/arm64-android:$TAG > /dev/null; mkdir -p $RUNNER_TEMP/h
+          docker cp hexsdk:/opt/hexagon - | tar -x -C $RUNNER_TEMP/h --no-same-permissions --no-same-owner; docker rm hexsdk > /dev/null; chmod -R u+rwX $RUNNER_TEMP/h
+          echo "HEXAGON_SDK_ROOT=$(dirname "$(find $RUNNER_TEMP/h -maxdepth 3 -name setup_sdk_env.source | sort -V | tail -1)")" >> $GITHUB_ENV
+          sudo apt-get update -qq; sudo apt-get install -y -qq ninja-build > /dev/null
+      - name: Build
+        run: |
+          set -euo pipefail
+          M="-march=armv8.7a+fp16+dotprod+i8mm -D_GNU_SOURCE"
+          cmake -S src -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_FLAGS=$M" "-DCMAKE_CXX_FLAGS=$M" -DHEXAGON_SDK_ROOT=$HEXAGON_SDK_ROOT -DPREBUILT_LIB_DIR=android_aarch64 -DCMAKE_POLICY_VERSION_MINIMUM=3.10 \
+            -DBUILD_SHARED_LIBS=OFF -DGGML_HEXAGON=ON -DGGML_OPENMP=OFF -DGGML_LLAMAFILE=OFF -DGGML_NATIVE=OFF
+          cmake --build build --target trellis-cli trellis-devices
+          for v in v73 v75 v79 v81; do cmake --build build --target htp-$v; done
+          mkdir -p out; find build -maxdepth 2 -type f \( -name trellis-cli -o -name trellis-devices \) -exec cp {} out/ \;; find build -name 'libggml-htp-v*.so' -exec cp {} out/ \;
+          for f in out/trellis-*; do $ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip $f; $ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf -d $f | grep NEEDED; done
+          ls -la out; sha256sum out/*
+      - uses: actions/upload-artifact@v4
+        with: { name: phone-step, path: out/ }

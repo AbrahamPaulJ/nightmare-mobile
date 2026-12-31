@@ -1,0 +1,233 @@
+diff --git a/include/dit.h b/include/dit.h
+index 62e9594..88f1857 100644
+--- a/include/dit.h
++++ b/include/dit.h
+@@ -43,4 +43,5 @@ ggml_tensor* build_dit_dense(ggml_context* gctx, const Model& m, const DiTParams
+                              ggml_tensor* proj, ggml_tensor* cos, ggml_tensor* sin,
+                              std::map<std::string, ggml_tensor*>* inter = nullptr);
+ 
++bool rope_is_fused(const Model& m);
+ } // namespace trellis
+diff --git a/include/qkr_ref.h b/include/qkr_ref.h
+new file mode 100644
+index 0000000..0426ddc
+--- /dev/null
++++ b/include/qkr_ref.h
+@@ -0,0 +1,17 @@
++// The fused norm, factor and rotation in plain C: what the NPU's operation has to give. Also the reference of the simulator's test.
++#pragma once
++#include <math.h>
++#include <stddef.h>
++// a [hd, nh, L], w [hd] or [hd, nh] (rows = 1 or nh), th [2 * hd, L] = (cos, -, sin, -) for each pair; d [hd, L, nh]; tokens t0 to t1
++static inline void qkr_ref(float * d, const float * a, const float * w, int rows, const float * th, int hd, int nh, int L, int t0, int t1, float eps) {
++    for (int t = t0; t < t1; t++) for (int h = 0; h < nh; h++) {
++        const float * x = a + ((size_t) t * nh + h) * hd, * g = w + (rows > 1 ? h * hd : 0), * r = th + (size_t) t * 2 * hd;
++        float * o = d + ((size_t) h * L + t) * hd, s = 0;
++        for (int i = 0; i < hd; i++) s += x[i] * x[i];
++        const float n = 1.0f / sqrtf(s / hd + eps);
++        for (int j = 0; j < hd / 2; j++) {
++            const float e = x[2 * j] * n * g[2 * j], f = x[2 * j + 1] * n * g[2 * j + 1], c = r[4 * j], z = r[4 * j + 2];
++            o[2 * j] = e * c - f * z; o[2 * j + 1] = f * c + e * z;
++        }
++    }
++}
+diff --git a/src/dit.cpp b/src/dit.cpp
+index 9f6e52c..fdef07d 100644
+--- a/src/dit.cpp
++++ b/src/dit.cpp
+@@ -1,5 +1,6 @@
+ #include "dit.h"
+ #include "trellis_model.h"
++#include "qkr_ref.h"
+ #include "ggml.h"
+ #include "ggml-backend.h"
+ 
+@@ -113,7 +114,7 @@ static bool model_backend_is_htp(const Model& m) {
+ }
+ 
+ static T* sdpa(ggml_context* c, const Model& m, T* q, T* k, T* v,
+-               int d_model, T* mask = nullptr) {
++               int d_model, T* mask = nullptr, bool turned = false) {   // turned: q and k are [hd, L, nh] already
+     const float scale = 1.0f / std::sqrt((float)q->ne[0]);
+     // FlashAttention: a fused, tiled SDPA that never materialises the [Lk,Lq,nh] score
+     // matrix — O(N) memory instead of O(N^2). That score buffer is exactly what OOMs the
+@@ -152,7 +153,9 @@ static T* sdpa(ggml_context* c, const Model& m, T* q, T* k, T* v,
+     // a regime TRELLIS.2 (1029 or 4101 keys) never reaches, and precisely the shape whose mask
+     // handling the comments below record as fragile and token-count dependent. Take the exact
+     // path instead; at Lk = 5 it is cheaper than FA anyway.
+-    const bool no_fa = g_no_fa || k->ne[2] < 256;
++    const int64_t n_keys = turned ? k->ne[1] : k->ne[2];
++    const bool no_fa = g_no_fa || n_keys < 256;
++    if (turned && no_fa) { q = ggml_cont(c, ggml_permute(c, q, 0, 2, 1, 3)); k = ggml_cont(c, ggml_permute(c, k, 0, 2, 1, 3)); }
+     if (!no_fa) {
+         // Fast mode uses F16 K/V + the backend's default accumulation. It is the HTP
+         // default after the 12-step res512 gate showed a 3.53x end-to-end speedup with
+@@ -163,22 +166,26 @@ static T* sdpa(ggml_context* c, const Model& m, T* q, T* k, T* v,
+                            : std::getenv("TRELLIS_FA_F32") ? false
+                            : std::getenv("TRELLIS_FA_FAST") ? true
+                            : model_backend_is_htp(m);
+-        const int64_t KQ_STRIDE = 256;
+-        auto prep_kv = [&](T* x) {                              // -> [hd, Lk_pad, nh] BF16
+-            T* p = ggml_cont(c, ggml_permute(c, x, 0, 2, 1, 3));   // [hd, Lk, nh] F32
++        // The NPU's attention takes any number of keys, so nothing is padded and nothing masked there. TRELLIS_FA_PAD=1 or =0 decides it by hand.
++        const char* pad_env = std::getenv("TRELLIS_FA_PAD");
++        const bool padded = pad_env ? pad_env[0] != '0' : !model_backend_is_htp(m);
++        const int64_t KQ_STRIDE = padded ? 256 : 1;
++        auto prep_kv = [&](T* x, bool is_turned) {              // -> [hd, Lk_pad, nh] BF16
++            T* p = is_turned ? x : ggml_cont(c, ggml_permute(c, x, 0, 2, 1, 3));   // [hd, Lk, nh] F32
+             const int64_t pad = (KQ_STRIDE - (p->ne[1] % KQ_STRIDE)) % KQ_STRIDE;
+             if (pad) p = ggml_pad(c, p, 0, (int)pad, 0, 0);        // zero-pad key dim
+             return ggml_cast(c, p, fa_fast ? GGML_TYPE_F16 : GGML_TYPE_BF16);
+         };
+-        T* qf = ggml_cont(c, ggml_permute(c, q, 0, 2, 1, 3));  // [hd, Lq, nh]
++        T* qf = turned ? q : ggml_cont(c, ggml_permute(c, q, 0, 2, 1, 3));  // [hd, Lq, nh]
+         if (qf->type != GGML_TYPE_F32) qf = ggml_cast(c, qf, GGML_TYPE_F32);
+-        T* kf = prep_kv(k);
+-        constexpr float V_SCALE = 1.0f / 256.0f;
+-        T* vf = prep_kv(ggml_scale(c, v, V_SCALE));
++        T* kf = prep_kv(k, turned);
++        // TRELLIS_FA_VDIV: what V is divided by before it becomes F16
++        static const float V_SCALE = 1.0f / (std::getenv("TRELLIS_FA_VDIV") ? (float) atof(std::getenv("TRELLIS_FA_VDIV")) : 256.0f);
++        T* vf = prep_kv(V_SCALE == 1.0f ? v : ggml_scale(c, v, V_SCALE), false);
+         // TRELLIS_FA_NOMASK=1: drop the mask. If the output is UNCHANGED, the mask is being
+         // ignored and the zero-padded keys are diluting the softmax (exp(0-rowmax) is only
+         // negligible when rowmax >> 0), which shrinks every output toward zero.
+-        static const bool fa_nomask = std::getenv("TRELLIS_FA_NOMASK") != nullptr;
++        const bool fa_nomask = !padded || std::getenv("TRELLIS_FA_NOMASK") != nullptr;
+ 
+         // IMPORTANT: the padding mask depends only on KEY index, but ggml FlashAttention
+         // requires it expanded to [Lk_pad, Lq_pad]. At 37,017 self-attention tokens that one
+@@ -187,7 +194,7 @@ static T* sdpa(ggml_context* c, const Model& m, T* q, T* k, T* v,
+         // independent per query, therefore query chunks are mathematically identical while
+         // reducing the mask from O(Lq*Lk) residency to O(nq*Lk).
+         const int64_t hd = qf->ne[0], Lq = qf->ne[1], nh = qf->ne[2];
+-        const int64_t Lk_real = k->ne[2];
++        const int64_t Lk_real = n_keys;
+         const int64_t Lk_pad = ((Lk_real + KQ_STRIDE - 1) / KQ_STRIDE) * KQ_STRIDE;
+         static constexpr int64_t kDefaultFaMaskChunkBytes = 256ll * 1024 * 1024;
+         int64_t mask_budget = kDefaultFaMaskChunkBytes;
+@@ -220,7 +227,7 @@ static T* sdpa(ggml_context* c, const Model& m, T* q, T* k, T* v,
+             }
+             T* o = ggml_flash_attn_ext(c, qc, kf, vf, cmask, scale, 0.0f, 0.0f); // [hd,nh,n]
+             if (!fa_fast) ggml_flash_attn_ext_set_prec(o, GGML_PREC_F32);
+-            o = ggml_scale(c, o, 1.0f / V_SCALE);
++            if (V_SCALE != 1.0f) o = ggml_scale(c, o, 1.0f / V_SCALE);
+             o = ggml_reshape_2d(c, o, d_model, o->ne[2]);          // [d_model,n]
+             out_all = out_all ? ggml_concat(c, out_all, o, 1) : o;
+         }
+@@ -265,6 +272,25 @@ static T* sdpa(ggml_context* c, const Model& m, T* q, T* k, T* v,
+     return out;                                                 // [d_model, Lq]
+ }
+ 
++// TRELLIS_ROPE=split: the ten small operations of apply_rope; fused: one operation for norm, gamma and rotation. Default: fused on the HTP.
++bool rope_is_fused(const Model& m) {
++    const char* e = std::getenv("TRELLIS_ROPE");
++    return e ? std::string(e) == "fused" : model_backend_is_htp(m);
++}
++
++// q or k [hd, nh, L] -> normalised, times gamma, rotated: [hd, L, nh]. theta: [4 * half, L], (cos, 0, sin, 0) a pair.
++static T* norm_rope_fused(ggml_context* c, const Model& m, T* x, T* gamma, T* theta, float eps) {
++    if (model_backend_is_htp(m)) return ggml_qknorm_rope(c, x, gamma, theta, eps);
++    static float eps_ref; eps_ref = eps;                       // the reference in plain C, for a check without an NPU
++    T* args[3] = { x, gamma, theta };
++    return ggml_custom_4d(c, GGML_TYPE_F32, x->ne[0], x->ne[2], x->ne[1], 1, args, 3,
++        [](T* d, int ith, int nth, void* u) {
++            const T* a = d->src[0]; const int64_t L = a->ne[2], t0 = L * ith / nth, t1 = L * (ith + 1) / nth;
++            qkr_ref((float*) d->data, (const float*) a->data, (const float*) d->src[1]->data, (int) (ggml_nelements(d->src[1]) / a->ne[0]),
++                    (const float*) d->src[2]->data, (int) a->ne[0], (int) a->ne[1], (int) L, (int) t0, (int) t1, *(const float*) u);
++        }, GGML_N_TASKS_MAX, &eps_ref);
++}
++
+ static T* gamma32(ggml_context* c, const Model& m, const std::string& key) {
+     T* g = m.get(key);
+     return g->type == GGML_TYPE_F32 ? g : ggml_cast(c, g, GGML_TYPE_F32);
+@@ -281,6 +307,11 @@ static T* self_attn(ggml_context* c, const Model& m, const std::string& pre, T*
+         return ggml_reshape_3d(c, ggml_cont(c, t), hd, nh, L);
+     };
+     T* q = pick(0); T* k = pick(1); T* v = pick(2);
++    if (!sin) {   // cos holds both, for the fused operation
++        q = norm_rope_fused(c, m, q, gamma32(c, m, pre + ".q_rms_norm.gamma"), cos, p.rms_eps);
++        k = norm_rope_fused(c, m, k, gamma32(c, m, pre + ".k_rms_norm.gamma"), cos, p.rms_eps);
++        return lin(c, m, pre + ".to_out", sdpa(c, m, q, k, v, p.d_model, mask, true));
++    }
+     q = rms_gamma(c, q, gamma32(c, m, pre + ".q_rms_norm.gamma"), p.rms_eps);
+     k = rms_gamma(c, k, gamma32(c, m, pre + ".k_rms_norm.gamma"), p.rms_eps);
+     q = apply_rope(c, q, cos, sin);
+diff --git a/src/flow_runner.cpp b/src/flow_runner.cpp
+index 440e83e..036d7c0 100644
+--- a/src/flow_runner.cpp
++++ b/src/flow_runner.cpp
+@@ -54,8 +54,12 @@ DitRunner::DitRunner(const Model& m, const DiTParams& p, int N, int n_cond,
+         if (p_.proj_ch <= 0) throw std::runtime_error("DitRunner: proj mode needs proj_ch");
+         gproj_ = ggml_new_tensor_2d(ctx_, GGML_TYPE_F32, p_.proj_ch, N_); ggml_set_input(gproj_);
+     }
+-    gcos_ = ggml_new_tensor_4d(ctx_, GGML_TYPE_F32, 1, half, 1, N_); ggml_set_input(gcos_);
+-    gsin_ = ggml_new_tensor_4d(ctx_, GGML_TYPE_F32, 1, half, 1, N_); ggml_set_input(gsin_);
++    if (rope_is_fused(m_)) {
++        gcos_ = ggml_new_tensor_2d(ctx_, GGML_TYPE_F32, 4 * half, N_); ggml_set_input(gcos_); gsin_ = nullptr;
++    } else {
++        gcos_ = ggml_new_tensor_4d(ctx_, GGML_TYPE_F32, 1, half, 1, N_); ggml_set_input(gcos_);
++        gsin_ = ggml_new_tensor_4d(ctx_, GGML_TYPE_F32, 1, half, 1, N_); ggml_set_input(gsin_);
++    }
+     dbg_nan_ = std::getenv("TRELLIS_DBG_NAN") != nullptr;
+     {
+         ScopedTimer _t("dit.build_graph");
+@@ -78,7 +82,11 @@ DitRunner::DitRunner(const Model& m, const DiTParams& p, int N, int n_cond,
+     if (getenv("TRELLIS_DBG_ALLOC"))
+         fprintf(stderr, "      [dit-alloc] N=%d nodes=%d buffer = %.2f GB\n",
+                 N_, ggml_graph_n_nodes(g_), exec_->buffer_size() / 1e9);
+-    rcos_ = rcos; rsin_ = rsin;   // keep; re-upload each forward (gallocr reuses input buffers across runs)
++    if (!gsin_) {
++        rcos_.assign((size_t) 4 * half * N_, 0.f);
++        for (size_t i = 0; i < rcos.size(); ++i) { rcos_[4 * i] = rcos[i]; rcos_[4 * i + 2] = rsin[i]; }
++    } else
++    rcos_ = rcos, rsin_ = rsin;   // keep; re-upload each forward (gallocr reuses input buffers across runs)
+ }
+ 
+ DitRunner::~DitRunner() {
+@@ -98,11 +106,14 @@ std::vector<float> DitRunner::forward(const std::vector<float>& xt, float t_scal
+         else        ggml_backend_tensor_memset(gproj_, 0, 0, nb);
+     }
+     ggml_backend_tensor_set(gcos_, rcos_.data(), 0, rcos_.size() * 4);   // re-upload (buffers reused across runs)
+-    ggml_backend_tensor_set(gsin_, rsin_.data(), 0, rsin_.size() * 4);
++    if (gsin_) ggml_backend_tensor_set(gsin_, rsin_.data(), 0, rsin_.size() * 4);
+     if (exec_->compute(g_, "dit.forward") != GGML_STATUS_SUCCESS)
+         throw std::runtime_error("DitRunner: compute failed");
+     std::vector<float> outv;
+     { ScopedTimer _t("dit.readback"); outv = tensor_to_f32(gout_); }
++    if (const char* d = std::getenv("TRELLIS_DUMP")) {   // every pass's answer, one after the other
++        if (FILE* f = fopen(d, "ab")) { fwrite(outv.data(), 4, outv.size(), f); fclose(f); }
++    }
+     size_t out_bad = 0; for (float x : outv) if (!std::isfinite(x)) out_bad++;
+     // Dump the per-layer breakdown for the FIRST forward whose OUTPUT goes NaN (the failing low-t
+     // step), not just the very first forward (which is clean) — that's where to look for the cause.
+diff --git a/src/trellis_model.cpp b/src/trellis_model.cpp
+index c4e82c2..13760c5 100644
+--- a/src/trellis_model.cpp
++++ b/src/trellis_model.cpp
+@@ -292,6 +292,17 @@ Model Model::load(const std::string& path, int gpu) {
+                     path.substr(path.find_last_of("/\\") + 1).c_str(), expanded.size());
+     }
+ 
++    // The norms' factors are cast to F32 in every graph, and the HTP leaves that cast to the CPU: widen them once, here.
++    for (int64_t i = 0; i < gguf_get_n_tensors(m.gguf); ++i) {
++        ggml_tensor* t = ggml_get_tensor(meta, gguf_get_tensor_name(m.gguf, i));
++        const std::string nm = t ? ggml_get_name(t) : "";
++        if (!t || t->type != GGML_TYPE_F16 || nm.size() < 14 || nm.compare(nm.size() - 14, 14, "rms_norm.gamma") != 0) continue;
++        expanded[nm] = GGML_TYPE_F16;
++        t->type  = GGML_TYPE_F32;
++        t->nb[0] = 4;
++        for (int d = 1; d < GGML_MAX_DIMS; ++d) t->nb[d] = t->nb[d - 1] * t->ne[d - 1];
++    }
++
+     m.backend = shared_backend(gpu);
+     m.on_gpu  = !ggml_backend_is_cpu(m.backend);
+ 
+@@ -400,6 +411,7 @@ Model Model::load(const std::string& path, int gpu) {
+             const int64_t ne = ggml_nelements(t);
+             std::vector<float> f32(ne);
+             ggml_get_type_traits(exp->second)->to_float(staging.data(), f32.data(), ne);
++            if (t->type == GGML_TYPE_F32) { ggml_backend_tensor_set(t, f32.data(), 0, ggml_nbytes(t)); m.tensors[name] = t; continue; }
+             std::vector<ggml_fp16_t> f16(ne);
+             ggml_fp32_to_fp16_row(f32.data(), f16.data(), ne);
+             ggml_backend_tensor_set(t, f16.data(), 0, ggml_nbytes(t));
