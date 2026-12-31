@@ -50,7 +50,7 @@ jobs:
           H=llama.cpp/ggml/src/ggml-hexagon/htp; T=nightmare/engines/vlm/test_queue/run.sh
           cp $H/work-queue.c queue-before.c
           for p in nightmare/engines/vlm/patches/*.patch; do
-            patch -p1 -F0 -d llama.cpp < "$p"
+            git -C llama.cpp apply -v "$PWD/$p"
           done
           command -v gcc || { apt-get update -q && apt-get install -y -q gcc libc6-dev; } > /dev/null
           set +e
