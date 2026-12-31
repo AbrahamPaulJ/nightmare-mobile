@@ -28,18 +28,18 @@ object VlmEngine {
     const val MAIN = "libnmvlm.so"
 
     /**
-     * ⭐ Engine 4: llama.cpp v1.0.0 (`b1b770d`), CI 51490781281. Engine 3's bridge plus a text-only model loaded without a
-     * vision projector and the non-thinking start for Qwen3.5 and Qwen3's hybrids (TG-009, an image model's encoder for
-     * Enhance). The tag is the version stamp: a phone on engine 3 fetches this one (5.5 MB) at its next Enhance or Describe.
+     * ⭐ Engine 5: llama.cpp v1.0.0 (`b1b770d`), CI 52887379384. Engine 4 plus a Chat whose next question does not read again what
+     * it shares with the one before (`engines/vlm/kept_prefix.h`), and the NPU queue's repairs. The tag is the version stamp: a
+     * phone on engine 4 fetches this one (5.5 MB) at its next Chat, Enhance or Describe.
      */
-    const val URL = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/vlm-engine-4/vlm-engine-4.zip"
+    const val URL = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/vlm-engine-5/vlm-engine-5.zip"
     val HF_URL: String get() = "https://huggingface.co/AbrahamPJ/nightmare-dit-engine/resolve/main/" + URL.substringAfterLast('/')
-    const val BYTES = 5_462_369L
-    private const val SHA256 = "f2aeeb7927f3213c87d2213a6c14262d6b3d52d69ef4aab898ce60272cd8235c"
+    const val BYTES = 5_483_462L
+    private const val SHA256 = "422dd3bdae52e6102b869c1c57e0ef8c598f734a00fb9c44ec781d7204508774"
 
     /** Every file the archive must unpack, and its exact size. */
     internal val FILES: List<Pair<String, Long>> = listOf(
-        MAIN to 5_813_792L,
+        MAIN to 5_861_440L,
         "libggml-htp-v73.so" to 969_864L,
         "libggml-htp-v75.so" to 969_864L,
         "libggml-htp-v79.so" to 990_440L,
