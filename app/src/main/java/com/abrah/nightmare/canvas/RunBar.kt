@@ -180,7 +180,9 @@ internal fun RunBar(
             }.windowInsetsPadding(com.abrah.nightmare.ui.bottomSafeUnder(air)).padding(horizontal = com.abrah.nightmare.ui.PANEL_PAD)) {
                 // ⚠ Run failures first: they are the ones a user is waiting on. ⚠ Both through [ErrorNotice] (`docs/UI.md` §8.5), and
                 // they stay until closed: a message that vanishes teaches nothing.
-                runError?.let { Box(Modifier.gapAbove()) { com.abrah.nightmare.ui.ErrorNotice(it, reportable = true, onClose = onDismissRunError) } }
+                // ⭐ Its share only where the row below has none for it: a failed run's Log and share say the same (Abraham, 2026-12-31).
+                val shared = told?.kind == RunStatus.Kind.FAILED && !state.multiSelect && com.abrah.nightmare.ui.LocalErrorReport.current != null
+                runError?.let { Box(Modifier.gapAbove()) { com.abrah.nightmare.ui.ErrorNotice(it, reportable = !shared, onClose = onDismissRunError) } }
                 state.message?.let { Box(Modifier.gapAbove()) { com.abrah.nightmare.ui.ErrorNotice(it, onClose = onDismissMessage) } }
                 RunRows(
                     keptCount = keptCount,
@@ -403,16 +405,26 @@ private fun RunStatusLine(status: RunStatus, style: androidx.compose.ui.text.Tex
 /** ⭐ The last run's log: [open] shows it, [share] hands it on at once. */
 private class LogDoor(val open: () -> Unit, val share: () -> Unit)
 
-/** Null where nothing can write a report (a test's bar). ⚠ After a failure it is that run's own log, not the app's as it is now. */
+/**
+ * Null where nothing can write a report (a test's bar). ⚠ After a failure it is that run's own log, not the app's as it is now; unless the red
+ * [error] over the bar is not in it: a Run refused since. That one's report is made now, as [com.abrah.nightmare.ui.ErrorNotice]'s share does.
+ */
 @Composable
 private fun rememberLogDoor(status: RunStatus, error: String?, failedLog: suspend () -> String?): LogDoor? {
     val report = com.abrah.nightmare.ui.LocalErrorReport.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var shown by remember { mutableStateOf<Pair<String, com.abrah.nightmare.ErrorReport.Kind>?>(null) }
-    shown?.let { (text, kind) -> com.abrah.nightmare.ui.ErrorDetails(text, kind, onDismiss = { shown = null }) }
+    val diagnose = com.abrah.nightmare.ui.LocalBlankDiagnose.current
+    shown?.let { (text, kind) ->
+        com.abrah.nightmare.ui.ErrorDetails(
+            text, kind, onDismiss = { shown = null },
+            onDiagnose = diagnose?.takeIf { kind == com.abrah.nightmare.ErrorReport.Kind.ERROR && error != null && com.abrah.nightmare.ui.BLANK_PICTURE_MARK in error }
+                ?.let { d -> { shown = null; d() } },
+        )
+    }
     if (report == null) return null
-    suspend fun log() = if (status.kind == RunStatus.Kind.FAILED) (failedLog() ?: report(error)) to com.abrah.nightmare.ErrorReport.Kind.ERROR
+    suspend fun log() = if (status.kind == RunStatus.Kind.FAILED) (failedLog()?.takeIf { error == null || error in it } ?: report(error)) to com.abrah.nightmare.ErrorReport.Kind.ERROR
     else report(null) to com.abrah.nightmare.ErrorReport.Kind.LOG
     return LogDoor(
         open = { scope.launch { shown = log() } },

@@ -166,6 +166,20 @@ class RunBarStatusScreenshotTest {
         }
     }
 
+    /** ⭐ A failed run: the red box with its ✕ alone, one share, the bar's. */
+    private fun failed(name: String, font: Float = 1f) = drawGolden(filePath = goldenPath(this, name)) {
+        InApp(font = font) {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            TestBar(
+                listOf(SeedState(null, nodeId = "a")), status = runStatus(listOf(Doing.Failed(Doing.Failed.Why.MEMORY)), null, ctx),
+                error = "generate: the engine stopped, the phone was short of memory. Close other apps and press Run again", shows = nothing,
+            )
+        }
+    }
+
+    @Test fun failedAt384() = failed("run-bar-failed-w384")
+    @Test @Config(qualifiers = "ru-w320dp-h860dp-xxhdpi") fun failedInRussian() = failed("run-bar-failed-ru-w320", 1.3f)
+
     @Test fun clockAt384() = clock("run-bar-clock-w384")
     @Test @Config(qualifiers = "w320dp-h760dp-xxhdpi") fun clockAt320() = clock("run-bar-clock-w320")
     @Test @Config(qualifiers = "ru-w320dp-h860dp-xxhdpi") fun clockInRussian() = clock("run-bar-clock-ru-w320")
