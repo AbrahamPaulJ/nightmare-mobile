@@ -21,6 +21,48 @@ index d33d9af..1858031 100644
      int  n_fwd_ = 0;
  };
  
+diff --git a/include/parallel_chunks.h b/include/parallel_chunks.h
+new file mode 100644
+index 0000000..65ce947
+--- /dev/null
++++ b/include/parallel_chunks.h
+@@ -0,0 +1,36 @@
++// parallel_chunks.h: [0,n) in chunks over all cores. fn(chunk, begin, end); the chunks' borders do not depend on the number of cores,
++// so what is collected per chunk and joined in order is the same on every device.
++#pragma once
++#include <algorithm>
++#include <atomic>
++#include <cstdint>
++#include <thread>
++#include <vector>
++
++namespace trellis {
++
++constexpr int64_t CHUNK = 16384;
++inline int64_t chunk_count(int64_t n) { return (n + CHUNK - 1) / CHUNK; }
++
++template <class Fn> void parallel_chunks(int64_t n, Fn&& fn) {
++    const int64_t chunks = chunk_count(n);
++    const int nt = (int) std::min<int64_t>(chunks, std::max(1u, std::thread::hardware_concurrency()));
++    if (nt <= 1) { for (int64_t c = 0; c < chunks; ++c) fn(c, c * CHUNK, std::min(n, (c + 1) * CHUNK)); return; }
++    std::atomic<int64_t> next{0};
++    auto work = [&] { for (int64_t c; (c = next.fetch_add(1)) < chunks;) fn(c, c * CHUNK, std::min(n, (c + 1) * CHUNK)); };
++    std::vector<std::thread> ts;
++    for (int t = 1; t < nt; ++t) ts.emplace_back(work);
++    work();
++    for (auto& t : ts) t.join();
++}
++
++// Per-chunk lists joined in chunk order.
++template <class T> std::vector<T> join_chunks(std::vector<std::vector<T>>& parts) {
++    std::vector<size_t> at(parts.size() + 1, 0);
++    for (size_t i = 0; i < parts.size(); ++i) at[i + 1] = at[i] + parts[i].size();
++    std::vector<T> out(at.back());
++    for (size_t i = 0; i < parts.size(); ++i) { std::copy(parts[i].begin(), parts[i].end(), out.begin() + at[i]); std::vector<T>().swap(parts[i]); }
++    return out;
++}
++
++}  // namespace trellis
 diff --git a/include/qkr_ref.h b/include/qkr_ref.h
 new file mode 100644
 index 0000000..0426ddc
@@ -46,10 +88,10 @@ index 0000000..0426ddc
 +}
 diff --git a/include/run_report.h b/include/run_report.h
 new file mode 100644
-index 0000000..9f6ab5f
+index 0000000..b5b4f82
 --- /dev/null
 +++ b/include/run_report.h
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,112 @@
 +// run_report.h: what a program that starts this one reads from stdout, and noise that is the same on every device.
 +// Lines begin with "@3d ". Off unless --progress is given; --ask waits for the line "go" on stdin before a stage loads its file.
 +#pragma once
@@ -131,9 +173,10 @@ index 0000000..9f6ab5f
 +    }
 +    static const char* word_for(const std::string& why) {
 +        auto has = [&](const char* s) { return why.find(s) != std::string::npos; };
-+        if (has("bad_alloc") || has("alloc") || has("out of memory")) return "memory";
++        if (has("alloc") || has("out of memory")) return "memory";
 +        if (has("open gguf") || has("short read") || has("missing tensor")) return "files";
-+        if (has("backend")) return "npu";
++        if (has("no active voxels")) return "empty";
++        if (has("backend") || has("compute") || has("finite") || has("NaN")) return "npu";
 +        return "internal";
 +    }
 +    void stop() {
@@ -145,7 +188,9 @@ index 0000000..9f6ab5f
 +
 +private:
 +    static int since(std::chrono::steady_clock::time_point t) { return (int) std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count(); }
-+    void put(const std::string& s) { const std::string l = s + "\n"; fwrite(l.data(), 1, l.size(), stdout); fflush(stdout); last_ = std::chrono::steady_clock::now(); }
++    void put(const std::string& s) { const std::string l = s + "\n"; const bool heard = fwrite(l.data(), 1, l.size(), stdout) == l.size() && fflush(stdout) == 0;
++        if (ask && !heard) std::_Exit(3);   // the asker is gone: do not go on holding the memory
++        last_ = std::chrono::steady_clock::now(); }
 +    void say(const std::string& s) { std::lock_guard<std::mutex> l(m_); put(s); }
 +    void wait_for_go() {
 +        char b[64];
@@ -159,6 +204,203 @@ index 0000000..9f6ab5f
 +inline RunReport g_report;
 +
 +}  // namespace trellis
+diff --git a/src/decimate_qem.cpp b/src/decimate_qem.cpp
+index 9e178b6..6a84763 100644
+--- a/src/decimate_qem.cpp
++++ b/src/decimate_qem.cpp
+@@ -17,6 +17,7 @@
+ #include <limits>
+ #include <stdexcept>
+ #include <unordered_map>
++#include "parallel_chunks.h"
+ #include "tri_bvh.h"
+ #include "triangle_intersection.h"
+ 
+@@ -93,25 +94,40 @@ void simplify_round(std::vector<float>& verts, int& V, std::vector<int32_t>& fac
+     { std::vector<int> cur(off.begin(), off.end() - 1);
+       for (int f = 0; f < F; ++f) for (int k = 0; k < 3; ++k) { int v = faces[3*f+k]; v2f[cur[v]++] = f; } }
+ 
+-    // unique undirected edges + boundary vertices (edge used by a single face)
+-    std::unordered_map<uint64_t,int> ecount;
+-    ecount.reserve((size_t)F * 2);
+-    auto ekey = [](int a, int b) -> uint64_t { if (a > b) { int t=a; a=b; b=t; } return ((uint64_t)(uint32_t)a << 32) | (uint32_t)b; };
+-    for (int f = 0; f < F; ++f) {
+-        int a = faces[3*f], b = faces[3*f+1], c = faces[3*f+2];
+-        ecount[ekey(a,b)]++; ecount[ekey(b,c)]++; ecount[ekey(c,a)]++;
+-    }
++    // unique undirected edges, in order (lower vertex, higher vertex), and boundary vertices (on an edge used by a single face).
++    // Each vertex looks at its own faces only, so the vertices are independent of each other.
+     std::vector<uint8_t> boundary((size_t)V, 0);
+-    std::vector<uint64_t> edges; edges.reserve(ecount.size());
+-    for (auto& kv : ecount) {
+-        int a = (int)(kv.first >> 32), b = (int)(kv.first & 0xffffffffu);
+-        if (kv.second == 1) { boundary[a] = boundary[b] = 1; }
+-        edges.push_back(kv.first);
+-    }
++    std::vector<std::vector<uint64_t>> edge_parts((size_t)chunk_count(V));
++    parallel_chunks(V, [&](int64_t c, int64_t begin, int64_t end) {
++        std::vector<int> around;
++        auto& mine = edge_parts[(size_t)c];
++        mine.reserve((size_t)(end - begin) * 4);
++        for (int v = (int)begin; v < (int)end; ++v) {
++            around.clear();
++            for (int j = off[v]; j < off[v+1]; ++j) {
++                if (j > off[v] && v2f[j] == v2f[j-1]) continue;   // a collapsed face names v twice
++                const int* t = &faces[3*(size_t)v2f[j]];
++                for (int k = 0; k < 3; ++k) {
++                    const int x = t[k], y = t[(k+1)%3];
++                    if (x == v) around.push_back(y); else if (y == v) around.push_back(x);
++                }
++            }
++            std::sort(around.begin(), around.end());
++            for (size_t i = 0; i < around.size();) {
++                size_t n = i; while (n < around.size() && around[n] == around[i]) ++n;
++                if (n - i == 1) boundary[v] = 1;
++                if (around[i] >= v) mine.push_back(((uint64_t)(uint32_t)v << 32) | (uint32_t)around[i]);
++                i = n;
++            }
++        }
++    });
++    const std::vector<uint64_t> edges = join_chunks(edge_parts);
+     const int E = (int)edges.size();
+ 
+-    auto valid_link = [&](int a, int b, uint64_t key) {
+-        if (ecount.at(key) != 2) return false;
++    auto valid_link = [&](int a, int b) {
++        int shared = 0;   // faces that hold the edge
++        for (int j = off[a]; j < off[a+1]; ++j) { const int* t = &faces[3*(size_t)v2f[j]]; if (t[0] == b || t[1] == b || t[2] == b) ++shared; }
++        if (shared != 2) return false;
+         auto neighbors = [&](int vertex) {
+             std::vector<int> result;
+             result.reserve((size_t)(off[vertex+1] - off[vertex]) * 2);
+@@ -140,7 +156,7 @@ void simplify_round(std::vector<float>& verts, int& V, std::vector<int32_t>& fac
+ 
+     // per-vertex QEM = sum of incident face plane quadrics (normalized normals)
+     std::vector<QEM> qem((size_t)V);
+-    for (int i = 0; i < V; ++i) {
++    parallel_chunks(V, [&](int64_t, int64_t begin, int64_t end) { for (int i = (int)begin; i < (int)end; ++i) {
+         qem[i].zero();
+         for (int j = off[i]; j < off[i+1]; ++j) {
+             int f = v2f[j];
+@@ -150,7 +166,7 @@ void simplify_round(std::vector<float>& verts, int& V, std::vector<int32_t>& fac
+             if (ln > 1e-20f) { n.x/=ln; n.y/=ln; n.z/=ln; }
+             qem[i].add_plane(n.x, n.y, n.z, -dot(n, a));
+         }
+-    }
++    } });
+ 
+     // shape-metric accumulation over the faces incident to `keep` (skip those that will be
+     // removed with `other`); returns false if any face flips normal.
+@@ -181,7 +197,7 @@ void simplify_round(std::vector<float>& verts, int& V, std::vector<int32_t>& fac
+     // edge collapse cost + collapse target
+     std::vector<float> cost((size_t)E);
+     std::vector<V3> vnew((size_t)E);
+-    for (int t = 0; t < E; ++t) {
++    parallel_chunks(E, [&](int64_t, int64_t begin, int64_t end) { for (int t = (int)begin; t < (int)end; ++t) {
+         int e0 = (int)(edges[t] >> 32), e1 = (int)(edges[t] & 0xffffffffu);
+         V3 v0 = vat(e0), v1 = vat(e1);
+         float w0 = 0.5f;
+@@ -200,35 +216,41 @@ void simplify_round(std::vector<float>& verts, int& V, std::vector<int32_t>& fac
+         if (!ok) { cost[t] = std::numeric_limits<float>::infinity(); continue; }
+         if (ntri > 0) skinny /= ntri;
+         c += lam_skinny * skinny * el2;
+-        if (preserve_topology && c <= thresh && !valid_link(e0, e1, edges[t])) {
++        if (preserve_topology && c <= thresh && !valid_link(e0, e1)) {
+             cost[t] = std::numeric_limits<float>::infinity();
+             continue;
+         }
+         cost[t] = c;
+-    }
++    } });
+ 
+-    // propagate each edge's (cost,id) to all faces touching either endpoint (min-reduce)
+-    std::vector<uint64_t> prop((size_t)F, UINT64_MAX);
+-    for (int t = 0; t < E; ++t) {
+-        uint64_t p = pack_cost(t, cost[t]);
+-        int e0 = (int)(edges[t] >> 32), e1 = (int)(edges[t] & 0xffffffffu);
+-        for (int j = off[e0]; j < off[e0+1]; ++j) { int f = v2f[j]; if (p < prop[f]) prop[f] = p; }
+-        for (int j = off[e1]; j < off[e1+1]; ++j) { int f = v2f[j]; if (p < prop[f]) prop[f] = p; }
+-    }
++    // each vertex's cheapest edge (cost, id), then each face's: the cheapest edge that touches one of its corners (min-reduce)
++    std::vector<std::atomic<uint64_t>> vmin((size_t)V);
++    parallel_chunks(V, [&](int64_t, int64_t begin, int64_t end) { for (int64_t i = begin; i < end; ++i) vmin[(size_t)i].store(UINT64_MAX, std::memory_order_relaxed); });
++    parallel_chunks(E, [&](int64_t, int64_t begin, int64_t end) { for (int t = (int)begin; t < (int)end; ++t) {
++        const uint64_t p = pack_cost(t, cost[t]);
++        for (const int v : {(int)(edges[t] >> 32), (int)(edges[t] & 0xffffffffu)}) {
++            uint64_t was = vmin[(size_t)v].load(std::memory_order_relaxed);
++            while (p < was && !vmin[(size_t)v].compare_exchange_weak(was, p, std::memory_order_relaxed)) {}
++        }
++    } });
++    std::vector<uint64_t> prop((size_t)F);
++    parallel_chunks(F, [&](int64_t, int64_t begin, int64_t end) { for (size_t f = (size_t)begin; f < (size_t)end; ++f)
++        prop[f] = std::min({vmin[faces[3*f]].load(std::memory_order_relaxed), vmin[faces[3*f+1]].load(std::memory_order_relaxed), vmin[faces[3*f+2]].load(std::memory_order_relaxed)});
++    });
+ 
+     // collapse edges that win every incident face and are under threshold
+     std::vector<uint8_t> vdead((size_t)V, 0), fdead((size_t)F, 0);
+-    std::vector<int> winners;
+-    for (int t = 0; t < E; ++t) {
++    std::vector<std::vector<int>> winner_parts((size_t)chunk_count(E));
++    parallel_chunks(E, [&](int64_t c, int64_t begin, int64_t end) { for (int t = (int)begin; t < (int)end; ++t) {
+         if (!(cost[t] <= thresh)) continue;
+         uint64_t p = pack_cost(t, cost[t]);
+         int e0 = (int)(edges[t] >> 32), e1 = (int)(edges[t] & 0xffffffffu);
+         bool own = true;
+         for (int j = off[e0]; j < off[e0+1] && own; ++j) if (prop[v2f[j]] != p) own = false;
+         for (int j = off[e1]; j < off[e1+1] && own; ++j) if (prop[v2f[j]] != p) own = false;
+-        if (!own) continue;
+-        winners.push_back(t);
+-    }
++        if (own) winner_parts[(size_t)c].push_back(t);
++    } });
++    const std::vector<int> winners = join_chunks(winner_parts);
+ 
+     std::vector<uint8_t> permitted(winners.size(), 1);
+     if (collision_guard && !winners.empty()) {
+@@ -333,7 +355,8 @@ void simplify_round(std::vector<float>& verts, int& V, std::vector<int32_t>& fac
+         }
+         std::printf("  qem collision guard: candidates=%zu rejected=%zu\n", winners.size(), rejected);
+     }
+-    for (size_t i = 0; i < winners.size(); ++i) {
++    // No two winners share a face or a vertex, so they do not touch each other's data.
++    parallel_chunks((int64_t)winners.size(), [&](int64_t, int64_t begin, int64_t end) { for (size_t i = (size_t)begin; i < (size_t)end; ++i) {
+         if (!permitted[i]) continue;
+         const int t = winners[i];
+         const int e0 = (int)(edges[t] >> 32), e1 = (int)(edges[t] & 0xffffffffu);
+@@ -341,20 +364,24 @@ void simplify_round(std::vector<float>& verts, int& V, std::vector<int32_t>& fac
+         vdead[e1] = 1;
+         for (int j = off[e0]; j < off[e0+1]; ++j) { int f = v2f[j]; int* ff = &faces[3*f]; if (ff[0]==e1||ff[1]==e1||ff[2]==e1) fdead[f] = 1; }
+         for (int j = off[e1]; j < off[e1+1]; ++j) { int f = v2f[j]; int* ff = &faces[3*f]; for (int k = 0; k < 3; ++k) if (ff[k]==e1) ff[k] = e0; }
+-    }
++    } });
+ 
+     // compact vertices (drop collapsed) + faces (drop deleted/degenerate)
+     std::vector<int> vmap((size_t)V, -1); int nV = 0;
+     for (int i = 0; i < V; ++i) if (!vdead[i]) vmap[i] = nV++;
+     std::vector<float> nv((size_t)nV * 3);
+-    for (int i = 0; i < V; ++i) if (vmap[i] >= 0) { nv[3*vmap[i]] = verts[3*i]; nv[3*vmap[i]+1] = verts[3*i+1]; nv[3*vmap[i]+2] = verts[3*i+2]; }
+-    std::vector<int32_t> nf; nf.reserve(faces.size());
+-    for (int f = 0; f < F; ++f) {
+-        if (fdead[f]) continue;
+-        int a = vmap[faces[3*f]], b = vmap[faces[3*f+1]], c = vmap[faces[3*f+2]];
+-        if (a < 0 || b < 0 || c < 0 || a == b || b == c || a == c) continue;
+-        nf.push_back(a); nf.push_back(b); nf.push_back(c);
+-    }
++    parallel_chunks(V, [&](int64_t, int64_t begin, int64_t end) { for (int i = (int)begin; i < (int)end; ++i) if (vmap[i] >= 0) { nv[3*vmap[i]] = verts[3*i]; nv[3*vmap[i]+1] = verts[3*i+1]; nv[3*vmap[i]+2] = verts[3*i+2]; } });
++    std::vector<std::vector<int32_t>> face_parts((size_t)chunk_count(F));
++    parallel_chunks(F, [&](int64_t part, int64_t begin, int64_t end) {
++        auto& mine = face_parts[(size_t)part]; mine.reserve((size_t)(end - begin) * 3);
++        for (size_t f = (size_t)begin; f < (size_t)end; ++f) {
++            if (fdead[f]) continue;
++            int a = vmap[faces[3*f]], b = vmap[faces[3*f+1]], c = vmap[faces[3*f+2]];
++            if (a < 0 || b < 0 || c < 0 || a == b || b == c || a == c) continue;
++            mine.push_back(a); mine.push_back(b); mine.push_back(c);
++        }
++    });
++    std::vector<int32_t> nf = join_chunks(face_parts);
+     // Set V/F from the NEW buffers BEFORE swapping (after faces.swap(nf), nf aliases the
+     // old, larger buffer -- reading its size there set F too high and walked past the mesh).
+     V = nV; F = (int)nf.size() / 3;
 diff --git a/src/dit.cpp b/src/dit.cpp
 index 9f6e52c..83f32c8 100644
 --- a/src/dit.cpp
@@ -374,6 +616,51 @@ index 440e83e..ebd112f 100644
          const double el = std::chrono::duration<double>(std::chrono::steady_clock::now() - tflow0).count();
          char bar[21];
          const int fill = sp.steps ? done * 20 / sp.steps : 20;
+diff --git a/src/mesh_glb.cpp b/src/mesh_glb.cpp
+index d0c2c18..9824e55 100644
+--- a/src/mesh_glb.cpp
++++ b/src/mesh_glb.cpp
+@@ -280,7 +280,7 @@ bool write_glb(const char* path, const float* verts, int64_t V, const int32_t* f
+     FILE* f = fopen(path, "wb");
+     if (!f) return false;
+     bool ok = fwrite(out.data(), 1, out.size(), f) == out.size();
+-    fclose(f);
++    if (fclose(f) != 0) ok = false;
+     return ok;
+ }
+ 
+@@ -443,7 +443,7 @@ bool write_glb_textured(const char* path, const float* verts, int64_t V, const f
+     w_u32(o,(uint32_t)json.size()); w_u32(o,0x4E4F534A); o.insert(o.end(),json.begin(),json.end());
+     w_u32(o,(uint32_t)bin.size()); w_u32(o,0x004E4942); o.insert(o.end(),bin.begin(),bin.end());
+     FILE* f=fopen(path,"wb"); if(!f) return false;
+-    bool ok=fwrite(o.data(),1,o.size(),f)==o.size(); fclose(f); return ok;
++    bool ok=fwrite(o.data(),1,o.size(),f)==o.size(); if (fclose(f)!=0) ok=false; return ok;
+ }
+ 
+ bool write_ply(const char* path, const float* verts, int64_t V, const int32_t* faces, int64_t F,
+diff --git a/src/preprocess.cpp b/src/preprocess.cpp
+index 9a6e289..9d9e51d 100644
+--- a/src/preprocess.cpp
++++ b/src/preprocess.cpp
+@@ -3,6 +3,7 @@
+ #include "trellis_model.h"
+ #include <cstdio>
+ #include <cmath>
++#include <cstdlib>
+ #include <vector>
+ #include <algorithm>
+ 
+@@ -109,7 +110,9 @@ static std::vector<unsigned char> alpha_to_cutout(const unsigned char* rgba, int
+         if (alpha[(size_t)y*W + x] > 0.8f) { xmin=std::min(xmin,x); ymin=std::min(ymin,y); xmax=std::max(xmax,x); ymax=std::max(ymax,y); }
+     if (xmax < 0) { xmin=0; ymin=0; xmax=W-1; ymax=H-1; }
+     int cx=(xmin+xmax)/2, cy=(ymin+ymax)/2;
+-    int half=(int)((std::max(xmax-xmin, ymax-ymin)/2 + 1) * 1.10f);
++    // The original crops to the object itself; this port leaves 10 %. TRELLIS_CROP=1.0 is the original's.
++    const char* room = std::getenv("TRELLIS_CROP");
++    int half=(int)((std::max(xmax-xmin, ymax-ymin)/2 + 1) * std::clamp(room ? (float)std::atof(room) : 1.10f, 1.0f, 2.0f));
+     sz = 2*half;
+     std::vector<unsigned char> crop((size_t)sz*sz*4, 0);
+     for (int y = 0; y < sz; ++y) for (int x = 0; x < sz; ++x) {
 diff --git a/src/trellis_args.cpp b/src/trellis_args.cpp
 index 77dc558..e77f71c 100644
 --- a/src/trellis_args.cpp
@@ -402,7 +689,7 @@ index 77dc558..e77f71c 100644
                                                    p.webp = (std::strcmp(v,"off")==0 || std::strcmp(v,"0")==0 || std::strcmp(v,"false")==0) ? 0
                                                           : (std::strcmp(v,"on")==0 || std::strcmp(v,"1")==0 || std::strcmp(v,"true")==0) ? 1 : -1; }
 diff --git a/src/trellis_cli.cpp b/src/trellis_cli.cpp
-index bd31aa7..b5965b8 100644
+index bd31aa7..d281a43 100644
 --- a/src/trellis_cli.cpp
 +++ b/src/trellis_cli.cpp
 @@ -17,6 +17,7 @@
@@ -421,7 +708,12 @@ index bd31aa7..b5965b8 100644
      if (!pbr6.empty()) {
          const bool boxuv = !cfg.xatlas;
          const int T = cfg.tex >= 0 ? cfg.tex : (cascade ? 2048 : 1024);
-@@ -455,11 +457,12 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+@@ -451,15 +453,18 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+         if (bm.ok()) {
+             if (pix) pixal3d_to_trellis_frame(bm.verts);
+             if (refine_norm) trellis::restore_mesh_transform(bm.verts, *refine_norm);
+-            trellis::write_glb_textured(outglb.c_str(), bm.verts.data(), (int64_t)bm.verts.size()/3, bm.uv.data(),
++            const bool written = trellis::write_glb_textured(outglb.c_str(), bm.verts.data(), (int64_t)bm.verts.size()/3, bm.uv.data(),
                                          bm.faces.data(), (int64_t)bm.faces.size()/3, bm.base.data(), bm.mr.data(), bm.T,
                                          /*double_sided=*/rm.F() == 0, run_seed,
                                          cfg.copyright.empty() ? nullptr : cfg.copyright.c_str(),
@@ -429,14 +721,24 @@ index bd31aa7..b5965b8 100644
 +                                        /*use_webp=*/trellis::g_report.on ? cfg.webp > 0 : cfg.webp != 0,   // PNG opens in every 3D program
                                          bm.nrm.empty() ? nullptr : bm.nrm.data(),
                                          bm.tangents.empty() ? nullptr : bm.tangents.data());
++            if (trellis::g_report.on && !written) { remove(outglb.c_str()); trellis::g_report.error("internal", "the 3D file could not be written whole"); return 1; }
 +            tris = (long long)bm.faces.size() / 3;
++            if (trellis::g_report.on && tris == 0) { remove(outglb.c_str()); trellis::g_report.error("empty", "the object has no surface"); return 1; }
              std::string tex = outglb.substr(0, outglb.find_last_of('.')) + "_base.png";
 -            stbi_write_png(tex.c_str(), bm.T, bm.T, 4, bm.base.data(), bm.T*4);
 +            if (!trellis::g_report.on) stbi_write_png(tex.c_str(), bm.T, bm.T, 4, bm.base.data(), bm.T*4);
              if (!bm.nrm.empty()) {
                  std::string ntex = outglb.substr(0, outglb.find_last_of('.')) + "_normal.png";
                  stbi_write_png(ntex.c_str(), bm.T, bm.T, 4, bm.nrm.data(), bm.T*4);
-@@ -486,6 +489,13 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+@@ -468,6 +473,7 @@ static int export_textured_mesh(trellis::Mesh& mesh,
+             printf("      textured GLB (atlas %d, +%s%s)\n", bm.T, tex.c_str(), bm.nrm.empty() ? "" : ", +normal map");
+         } else printf("      uv_bake failed; falling back to vertex colors\n");
+     }
++    if (trellis::g_report.on && !textured) { trellis::g_report.error("internal", "the texture could not be made"); return 1; }
+     if (cfg.retopo && !textured) {
+         fprintf(stderr,"[trellis] textured POST unavailable for retopo\n");
+         return 1;
+@@ -486,6 +492,13 @@ static int export_textured_mesh(trellis::Mesh& mesh,
          trellis::write_glb(outglb.c_str(), mesh.verts.data(), mesh.V(), mesh.faces.data(), mesh.F(),
                             colors.empty() ? nullptr : colors.data(), run_seed,
                             cfg.copyright.empty() ? nullptr : cfg.copyright.c_str());
@@ -450,7 +752,7 @@ index bd31aa7..b5965b8 100644
      std::string ply = outglb.substr(0, outglb.find_last_of('.')) + ".ply";
      trellis::write_ply(ply.c_str(), mesh.verts.data(), mesh.V(), mesh.faces.data(), mesh.F(), colors.empty() ? nullptr : colors.data());
      printf("done in %.1fs -> %s (+ %s)\n", now() - t0, outglb.c_str(), ply.c_str());
-@@ -503,7 +513,7 @@ static int texture_arbitrary_mesh(trellis::Mesh mesh, int geom_res, const trelli
+@@ -503,7 +516,7 @@ static int texture_arbitrary_mesh(trellis::Mesh mesh, int geom_res, const trelli
      const int gpu = cfg.gpu;
      const bool F32 = cfg.f32;
      std::mt19937 rng(run_seed);
@@ -459,7 +761,7 @@ index bd31aa7..b5965b8 100644
      auto noise = [&](size_t n) { vector<float> v(n); for (auto& x : v) x = randn(rng); return v; };
  
      {
-@@ -675,7 +685,7 @@ static int run_direct3d_pipeline(const trellis::TrellisParams& cfg,
+@@ -675,7 +688,7 @@ static int run_direct3d_pipeline(const trellis::TrellisParams& cfg,
      } else {
          printf("[d3d 2/4] generate Stage-1 coarse mesh via TRELLIS.2 res-512\n");
          std::mt19937 rng(run_seed);
@@ -468,7 +770,7 @@ index bd31aa7..b5965b8 100644
          auto noise = [&](size_t n) { vector<float> v(n); for (auto& x : v) x = randn(rng); return v; };
  
          vector<float> chw = trellis::normalize_cutout(rgb_cutout, rgb_sz, 512);
-@@ -955,7 +965,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -955,7 +968,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      // swallows stage progress when piped (e.g. under Lemonade) if the process crashes.
      setvbuf(stdout, nullptr, _IONBF, 0);
      uint32_t run_seed = cfg.seed;
@@ -477,7 +779,7 @@ index bd31aa7..b5965b8 100644
          std::random_device rd;
          run_seed = (uint32_t(rd()) << 16) ^ uint32_t(rd()) ^
                     uint32_t(std::chrono::high_resolution_clock::now().time_since_epoch().count());
-@@ -1054,9 +1064,12 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1054,9 +1067,12 @@ int trellis_run(const trellis::TrellisParams& cfg) {
                     " --fov if the object's perspective is noticeably wider or flatter)\n");
      }
  
@@ -491,15 +793,21 @@ index bd31aa7..b5965b8 100644
  
      // Standalone arbitrary-mesh texturing mode (--texture-mesh).
      if (!cfg.texture_mesh.empty()) {
-@@ -1198,6 +1211,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1189,11 +1205,11 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+                     cutout = trellis::threshold_cutout(img, cut_sz);
+                 }
+             }
+-            if (cutout.empty()) return 1;
++            if (cutout.empty()) { trellis::g_report.error("picture", "the picture cannot be opened"); return 1; }
+         } else {
+             printf("[1/6] preprocess %s%s (%s)\n", tag.c_str(), img.c_str(), cascade ? "1024 cascade" : "512");
+             cutout = trellis::threshold_cutout(img, cut_sz);
+-            if (cutout.empty()) return 1;
++            if (cutout.empty()) { trellis::g_report.error("picture", "the picture cannot be opened"); return 1; }
+         }
      }
      bm.free(); bm_loaded = false;
- 
-+    if (trellis::g_report.on && (vd[0].cut_sz <= 0 || vd[0].cutout.empty())) { trellis::g_report.error("picture", "the picture cannot be opened"); return 1; }
-     // --dump-bg: write the bg-removal cutout next to the output; --bg-only: stop here.
-     // View 0 keeps the historical <out>_cutout.png; view i > 0 writes <out>_cutout_v<i>.png.
-     if (cfg.dump_bg || cfg.bg_only) {
-@@ -1227,6 +1241,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1227,6 +1243,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      printf("[2/6] DINOv3 conditioning%s\n", V > 1 ? (" (" + std::to_string(V) + " views)").c_str() : "");
      // full token stream per view: 5 global + (S/16)^2 patches. The normalized pixel tensors are
      // per view and dropped as soon as that view is encoded.
@@ -507,7 +815,7 @@ index bd31aa7..b5965b8 100644
      { trellis::Model m = trellis::Model::load(M + "/dinov3.gguf", gpu);
        try {
            for (int v = 0; v < V; ++v) {
-@@ -1352,6 +1367,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1352,6 +1369,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      } else {
      printf("[3/6] sparse-structure flow + decode\n");
      {
@@ -515,7 +823,7 @@ index bd31aa7..b5965b8 100644
          trellis::Model m = trellis::Model::load(M + FP + "ss_flow.gguf", gpu);
          trellis::DiTParams p; p.in_ch = 8; p.out_ch = 8; p.d_cond = 1024; p.cast_f32 = F32;
          p.proj_ch = proj_ch_of(m); p.proj_mode = p.proj_ch > 0;
-@@ -1381,6 +1397,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1381,6 +1399,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
          const std::string saved_backend = trellis::g_backend;
          const bool ss_dec_on_cpu = backend_is_htp(requested_backend);
          if (ss_dec_on_cpu) trellis::g_backend = "CPU";
@@ -523,7 +831,7 @@ index bd31aa7..b5965b8 100644
          trellis::Model d = trellis::Model::load(M + "/ss_dec.gguf", ss_dec_on_cpu ? -1 : gpu);
          trellis::g_backend = saved_backend;
          vector<float> logits = trellis::ss_decode(d, zdec); d.free();
-@@ -1388,7 +1405,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1388,7 +1407,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      }
      if (cfg.voxply) { FILE*f=fopen("out/myvox.ply","wb"); fprintf(f,"ply\nformat binary_little_endian 1.0\nelement vertex %zu\nproperty float x\nproperty float y\nproperty float z\nelement face 0\nproperty list uchar int vertex_indices\nend_header\n",coords.size()); for(auto&c:coords){float p[3]={(c[0]+0.5f)/32-0.5f,(c[1]+0.5f)/32-0.5f,(c[2]+0.5f)/32-0.5f}; fwrite(p,4,3,f);} fclose(f); }
      printf("      active voxels @res32 = %d\n", (int)coords.size());
@@ -532,7 +840,7 @@ index bd31aa7..b5965b8 100644
      }   // !refine
  
      bool do_tex = cfg.texture;
-@@ -1505,6 +1522,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1505,6 +1524,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      } else {
          printf("[4/7] shape SLAT flow (512)\n");
          shc = coords;
@@ -540,7 +848,7 @@ index bd31aa7..b5965b8 100644
          slat_norm = shape_flow(M + FP + "shape_flow_512.gguf", coords, cs512,
                                 /*grid_res=*/32, /*S=*/512, /*naf_out=*/512);
      }
-@@ -1527,6 +1545,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1527,6 +1547,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
      trellis::Mesh mesh;
      trellis::ShapeOut so;
      {
@@ -548,7 +856,15 @@ index bd31aa7..b5965b8 100644
          trellis::Model m = trellis::Model::load(M + "/shape_dec.gguf", gpu);
          so = trellis::shape_decode(m, slat_dn, shc, RES); m.free();
          printf("      decoded voxels @res%d = %d\n", so.res, (int)so.coords.size());
-@@ -1617,6 +1636,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1543,6 +1564,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+         }
+     }
+     printf("      mesh V=%d F=%d\n", mesh.V(), mesh.F());
++    if (trellis::g_report.on && mesh.F() == 0) { trellis::g_report.error("empty", "the object has no surface"); return 1; }
+     {   // reference postprocess fills small holes BEFORE the remesh (max_hole_perimeter=3e-2):
+         // open cracks make the narrow-band in/out test ambiguous and leak holes into the
+         // remeshed surface (ours had ~30x the reference's boundary edges without this).
+@@ -1617,6 +1639,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
              const int tnaf = tex_lr ? 256 : 1024;
              vector<float> texlat;
  
@@ -556,7 +872,7 @@ index bd31aa7..b5965b8 100644
              trellis::Model m = trellis::Model::load(tflow, gpu);
              trellis::DiTParams p; p.in_ch = 64; p.out_ch = 32; p.d_cond = 1024; p.cast_f32 = F32;
              p.proj_ch = proj_ch_of(m); p.proj_mode = p.proj_ch > 0;
-@@ -1644,6 +1664,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1644,6 +1667,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
              }
              delete run; m.free();
              for (int n = 0; n < tN; ++n) for (int c = 0; c < 32; ++c) texlat[(size_t)c + 32*n] = texlat[(size_t)c + 32*n]*TEX_STD[c] + TEX_MEAN[c];
@@ -564,7 +880,7 @@ index bd31aa7..b5965b8 100644
              trellis::Model decoder = trellis::Model::load(M + "/tex_dec.gguf", gpu);
              vector<float> pbr = trellis::tex_decode(decoder, texlat, tcoords, tsubs); decoder.free();
              vector<float> decoded((size_t)Mv * 6);
-@@ -1685,6 +1706,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
+@@ -1685,6 +1709,7 @@ int trellis_run(const trellis::TrellisParams& cfg) {
          }
      }
  
@@ -573,48 +889,75 @@ index bd31aa7..b5965b8 100644
                                  dual_pbr6.empty() ? nullptr : &so.coords,
                                  dual_pbr6.empty() ? nullptr : &dual_pbr6,
 diff --git a/src/trellis_cli_main.cpp b/src/trellis_cli_main.cpp
-index 57ad391..c19aea1 100644
+index 57ad391..c52d0f8 100644
 --- a/src/trellis_cli_main.cpp
 +++ b/src/trellis_cli_main.cpp
-@@ -1,6 +1,7 @@
+@@ -1,7 +1,10 @@
  // Thin CLI entry point: parse args, then run the shared trellis_run() pipeline.
  #include "trellis_args.h"
  #include "trellis_run.h"
 +#include "run_report.h"
  #include <cstdio>
++#include <cstdlib>
++#include <cstring>
  #include <exception>
  
-@@ -28,7 +29,7 @@ int main(int argc, char** argv) {
+ #if defined(_WIN32)
+@@ -21,14 +24,26 @@ struct KeepAwake {
+ namespace { struct KeepAwake {}; }
+ #endif
+ 
++// Under --progress the program ends right here: the system closes the NPU's session, and taking it down piece by piece only
++// makes its open queue report an error after the work is done.
++static int leave(int code) {
++    if (!trellis::g_report.on) return code;
++    trellis::g_report.stop();
++    fflush(stdout); fflush(stderr);
++    std::_Exit(code);
++}
++
+ int main(int argc, char** argv) {
+     // Keep stage progress visible when stdout is redirected to a file or pipe.
+     setvbuf(stdout, nullptr, _IONBF, 0);
+ 
++    for (int i = 1; i < argc; ++i) if (!strcmp(argv[i], "--progress")) trellis::g_report.on = true;   // also for a wrong argument before it
      trellis::TrellisParams p;
      if (!trellis::parse_args(argc, argv, p)) {
          trellis::print_usage(argv[0], /*server=*/false);
 -        return p.help ? 0 : 1;
-+        return p.help ? 0 : trellis::g_report.on ? 2 : 1;
++        if (p.help) return 0;
++        trellis::g_report.error("internal", "wrong arguments");
++        return leave(trellis::g_report.on ? 2 : 1);
      }
      {
          std::vector<trellis::ViewSpec> views;
-@@ -36,7 +37,7 @@ int main(int argc, char** argv) {
+@@ -36,7 +51,8 @@ int main(int argc, char** argv) {
          if (!trellis::resolve_views(p, views, error)) {
              fprintf(stderr, "[trellis] %s\n", error.c_str());
              if (p.image.empty() && p.views.empty()) trellis::print_usage(argv[0], /*server=*/false);
 -            return 1;
-+            return trellis::g_report.on ? 2 : 1;
++            trellis::g_report.error("internal", error);
++            return leave(trellis::g_report.on ? 2 : 1);
          }
      }
  
-@@ -44,9 +45,13 @@ int main(int argc, char** argv) {
+@@ -44,9 +60,16 @@ int main(int argc, char** argv) {
      // trellis-server already reports these to the client; the CLI used to abort() through an
      // uncaught throw, which turns an "out of memory on Vulkan0 ..." message into a core dump.
      try {
 -        return trellis_run(p);
 +        const int r = trellis_run(p);
 +        if (r) trellis::g_report.error("internal", "the run ended early, the log says why");
-+        trellis::g_report.stop();
-+        return r;
++        return leave(r);
      } catch (const std::exception& e) {
          fprintf(stderr, "[trellis] failed: %s\n", e.what());
+-        return 1;
 +        trellis::g_report.error(trellis::RunReport::word_for(e.what()), e.what());
-         return 1;
++        return leave(1);
++    } catch (...) {
++        fprintf(stderr, "[trellis] failed\n");
++        trellis::g_report.error("internal", "an unknown failure");
++        return leave(1);
      }
  }
 diff --git a/src/trellis_model.cpp b/src/trellis_model.cpp
