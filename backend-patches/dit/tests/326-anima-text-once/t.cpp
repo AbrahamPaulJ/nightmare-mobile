@@ -11,7 +11,8 @@
 #include "model/diffusion/anima.hpp"
 using V = std::vector<float>;
 static std::string said;
-static void on_log(sd_log_level_t, const char* t, void*) {
+static void on_log(sd_log_level_t level, const char* t, void*) {
+    if (level == SD_LOG_ERROR) fputs(t, stderr);
     if (strstr(t, "the text taken from the step before")) said += "TAKEN";
     if (strstr(t, "the text's k and v made")) said += "MADE";
 }
@@ -31,10 +32,30 @@ static Text text(uint64_t seed, int64_t n) {
     for (int64_t i = 0; i < n; i++) { r.ids.data()[i] = (int32_t)((seed * 7919 + i * 131) % 32000); r.weights.data()[i] = 1.f; }
     return r;
 }
+// The runner refuses a graph with weights when nobody manages them: here they are always loaded.
+struct Loaded : DeviceResidencyManager {
+    using P = std::vector<ggml_tensor*>;
+    bool segmented_compute_enabled() const override { return true; }
+    bool prefetch_enabled() const override { return false; }
+    void set_workspace_reclaimer(uintptr_t, std::function<bool()>) override {}
+    void remove_runtime_owner(uintptr_t) override {}
+    bool fits_compute_backend_capacity(const DeviceMemoryRequest&, const P&) const override { return true; }
+    bool assign_compute_backend(const P&, ggml_backend_t) override { return true; }
+    bool prepare_params(const P&) override { return true; }
+    void release_compute_backend_params(const P&) override {}
+    void evict_compute_backend_params(const P&) override {}
+    WeightResidencyInfo inspect_compute_backend_params(const P&) const override { return {}; }
+    void update_runtime_residency(uintptr_t, ggml_backend_t, size_t) override {}
+    bool ensure_compute_backend_capacity(const DeviceMemoryRequest&, const P&, const std::vector<P>&, const P&) override { return true; }
+    WeightPrefetchResult prefetch_params(uintptr_t, const P&) override { return {}; }
+    bool activate_prefetched_params(uintptr_t, const P&) override { return true; }
+    void clear_prefetched_params(uintptr_t) override {}
+};
 int main() {
     sd_set_log_callback(on_log, nullptr);
     ggml_backend_t cpu = ggml_backend_cpu_init(); ggml_backend_cpu_set_n_threads(cpu, 4);
-    Anima::AnimaRunner run(cpu);
+    auto loaded = std::make_shared<Loaded>();
+    Anima::AnimaRunner run(cpu, {}, "model.diffusion_model", loaded);
     run.config.hidden_size = 256; run.config.num_heads = 2; run.config.control_layers = 7;
     run.net = Anima::AnimaNet(run.config);
     run.free_params_ctx(); run.alloc_params_ctx();
