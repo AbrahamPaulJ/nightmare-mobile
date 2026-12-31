@@ -2,6 +2,7 @@
 //   bench_write <model.gguf> <prompt file> <setting> [<setting> ...]
 // A setting is key=value pairs with commas, or "today" (what nmvlm.cpp does):
 //   t=6 threads to write   tb=6 threads to read   kv=q8|f16   ctx=16384   ub=512   n=100 tokens to write
+//   fa=0  without flash attention
 //   pool=0..100  one CPU thread pool kept for the whole answer, with this polling (left out: none, as the engine: ggml makes a new one for each graph)
 //   prio=0..3    its priority     app=1  also times the app's own sampler, beside the greedy choice
 // What the backend reads once per process (GGML_HEXAGON_*) comes from the environment: another process for each.
@@ -85,7 +86,7 @@ int main(int argc, char** argv) {
     cp.n_threads = t;
     cp.n_threads_batch = tb;
     cp.type_k = cp.type_v = s["kv"] == "f16" ? GGML_TYPE_F16 : GGML_TYPE_Q8_0;
-    cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
+    cp.flash_attn_type = num("fa", 1) ? LLAMA_FLASH_ATTN_TYPE_AUTO : LLAMA_FLASH_ATTN_TYPE_DISABLED;
     llama_context* ctx = llama_init_from_model(model, cp);
     if (!ctx) { printf("== %s: no context\n", argv[a]); continue; }
     ggml_threadpool_t pool = nullptr, poolb = nullptr;
