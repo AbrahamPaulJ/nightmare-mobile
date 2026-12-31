@@ -18,14 +18,14 @@ int main(void) {
     for (int i = 0; i < NQ; i++) for (int j = 0; j < PAD; j++) mk[i * PAD + j] = (__fp16) (j < REAL ? 0.0f : -30000.0f);
     struct htp_tensor tq = tens(q, HTP_TYPE_F32, 4, D, NQ, 1, 1), tk = tens(k, HTP_TYPE_F16, 2, D, kv, 1, 1), tv = tens(vs, HTP_TYPE_F16, 2, D, kv, 1, 1), tm = tens(mk, HTP_TYPE_F16, 2, PAD, NQ, 1, 1), ty = tens(y, HTP_TYPE_F32, 4, D, 1, NQ, 1);
     octx.src[0] = &tq; octx.src[1] = &tk; octx.src[2] = &tv; octx.src[3] = pad ? &tm : NULL; octx.src[4] = NULL; octx.dst = &ty; octx.op = HTP_OP_FLASH_ATTN_EXT;
-    // as ggml_hexagon_precompute_flash_attn_params fills them
+    // as ggml_hexagon_precompute_flash_attn_params fills them, the layout for two threads but one at work: a second would be waited for in a spin
     struct htp_fa_kernel_params * p = (struct htp_fa_kernel_params *) octx.kernel_params;
     size_t Br = 0, Bc = 0; bool keep = false;
     if (hmx_fa_find_chunk_size(&Br, &Bc, 1, D, D, NQ, kv, ctx.vtcm_size, ctx.n_threads, true, pad, &keep)) { printf("fatest: no layout FAIL\n"); return 1; }
-    p->kernel_type = HTP_FA_KERNEL_HMX; p->is_q_fp32 = 1; p->is_dst_fp32 = 1; p->n_threads = ctx.n_threads; p->Br = Br; p->Bc = Bc; p->n_kv_blocks = (kv + Bc - 1) / Bc; p->G = 1;
+    p->kernel_type = HTP_FA_KERNEL_HMX; p->is_q_fp32 = 1; p->is_dst_fp32 = 1; p->n_threads = 1; p->Br = Br; p->Bc = Bc; p->n_kv_blocks = (kv + Bc - 1) / Bc; p->G = 1;
     p->scale = 1.0f / sqrtf(D); p->m0 = p->m1 = 1; p->n_head_log2 = 1;
     p->u.hmx.g_br = hex_align_up(Br, 32); p->u.hmx.pipeline = p->n_kv_blocks >= 3 ? (keep ? 2 : 1) : 0;
-    p->vtcm_size = hmx_fa_compute_vtcm_usage(1, D, D, Br, Bc, ctx.n_threads, p->u.hmx.pipeline != 0, true, p->u.hmx.pipeline == 2 ? kv : 0);
+    p->vtcm_size = hmx_fa_compute_vtcm_usage(1, D, D, Br, Bc, 1, p->u.hmx.pipeline != 0, true, p->u.hmx.pipeline == 2 ? kv : 0);
     p->u.hmx.row_buf_stride = hex_align_up(Bc * 2, 256) / 128; p->u.hmx.mask_buf_row_stride = hex_align_up(Bc * 2, 128) / 2; p->u.hmx.mask_broadcast = pad; p->u.hmx.div_G = init_fastdiv_values(1);
     p->src3_div2 = p->src3_div3 = p->broadcast_rk2 = p->broadcast_rk3 = p->broadcast_rv2 = p->broadcast_rv3 = init_fastdiv_values(1);
     const uint64_t c0 = hexagon_sim_read_pcycles();
