@@ -170,7 +170,8 @@ class CanvasTextTest {
                 val ports = portTexts(measurer, box, scale, textZoom)
                 ports.inputs.forEachIndexed { i, t -> add("in ${box.inputs[i].name}", t, 14f * scale, (box.inputPort(i).y - box.topLeft.y) * scale - (t?.size?.height ?: 0) / 2f) }
                 ports.outputs.forEachIndexed { i, t -> add("out ${box.outputs[i].name}", t, w - 14f * scale - (t?.size?.width ?: 0), (box.outputPort(i).y - box.topLeft.y) * scale - (t?.size?.height ?: 0) / 2f) }
-                assertTrue("$type: names of ${(ports.inputs + ports.outputs).mapNotNull { it?.layoutInput?.style?.fontSize }.distinct()}", (ports.inputs + ports.outputs).mapNotNull { it?.layoutInput?.style?.fontSize }.distinct().size <= 1)
+                val sizes = (ports.inputs + ports.outputs).mapNotNull { it?.layoutInput?.style?.fontSize }.distinct()
+                if (sizes.size > 1) wrong += "$type, font $font, $size, zoom $zoom: port names of $sizes"
                 var above = ports.end
                 box.prose?.fields?.forEachIndexed { i, (field, _) ->
                     val width = ((box.width - 2 * Sizes.BODY_PADDING) * scale).toInt()
@@ -187,7 +188,8 @@ class CanvasTextTest {
                 texts.forEach { (a, t) -> if (t.bottom > box.height * scale + 0.5f || t.right > w + 0.5f) wrong += "$type, font $font, $size, zoom $zoom: $a leaves the card" }
             }
         }
-        assertTrue("${wrong.size}\n" + wrong.take(40).joinToString("\n"), wrong.isEmpty())
+        val kinds = wrong.groupBy { it.substringAfter(": ").substringBefore(" [").substringBefore(",") }.map { (k, v) -> "${v.size} x $k, first: ${v.first()}" }
+        assertTrue("${wrong.size}\n" + kinds.take(40).joinToString("\n"), wrong.isEmpty())
         assertTrue("the control: counts are there", counted > 100)
     }
 
