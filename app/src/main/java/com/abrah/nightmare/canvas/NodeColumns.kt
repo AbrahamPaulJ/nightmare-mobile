@@ -109,7 +109,8 @@ internal fun TwoColumns(
         val a = parts[0].measure(width.copy(minHeight = (b.height - lower.intValue).coerceAtLeast(0)))
         val (nameA, nameB) = a[NameLine] to b[NameLine]
         val none = androidx.compose.ui.layout.AlignmentLine.Unspecified
-        val by = if (nameA == none || nameB == none) 0 else (nameB - nameA).takeIf { kotlin.math.abs(it) <= HEADS_DIFFER.roundToPx() } ?: 0
+        // ⚠ While a name is typed anew the columns stay where they were.
+        val by = if (nameA == none || nameB == none) lower.intValue else (nameB - nameA).takeIf { kotlin.math.abs(it) <= HEADS_DIFFER.roundToPx() } ?: 0
         lower.intValue = by
         val (topA, topB) = by.coerceAtLeast(0) to (-by).coerceAtLeast(0)
         val height = maxOf(topA + a.height, topB + b.height)

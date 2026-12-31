@@ -301,7 +301,6 @@ fun RunFrame(
     }
 }
 
-/** ⭐ The slim run line under a picture forming: the node at work, the step and the clock. ⚠ No bar: the page has one, at the bottom (Abraham, 2026-12-31). */
 /** The letters of [RunClock]. */
 private val ClockLetters = MeasureTextStyle.copy(fontSize = 13.sp)
 
@@ -332,6 +331,7 @@ internal fun RunClockFrom(startedAtMs: Long, color: Color) {
     RunClock((now - startedAtMs).coerceAtLeast(0L), color)
 }
 
+/** ⭐ The slim run line under a picture forming: the node at work, the step and the clock. ⚠ No bar: the page has one, at the bottom (Abraham, 2026-12-31). */
 @Composable
 private fun FormingLine(log: RunLogState, fraction: Float?, now: Long, modifier: Modifier) {
     Column(modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f))) {
