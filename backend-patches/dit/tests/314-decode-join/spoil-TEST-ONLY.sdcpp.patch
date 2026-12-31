@@ -1,0 +1,55 @@
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -3121,6 +3121,36 @@
+                 }
+             }
+         }
++        // TEST ONLY, never on a published list: static of #202's sizes in the first, second and third decode. NM_TEST_SPOIL=a: other places, b: places that
++        // overlap and a clean third, c: one place in all three.
++        const char* const test_mode = std::getenv("NM_TEST_SPOIL");
++        auto test_spoil = [&](sd::Tensor<float>& f, int pass) {
++            struct Box { int64_t x0, x1, y0, y1; };
++            static const std::vector<Box> one = {{44, 146, 268, 310}, {138, 274, 334, 430}, {692, 776, 662, 704}, {98, 278, 726, 822}};
++            static const std::vector<Box> two = {{90, 294, 274, 370}, {210, 430, 622, 718}, {234, 422, 774, 870}, {176, 266, 732, 774}};
++            static const std::vector<Box> apart = {{520, 724, 274, 370}, {400, 620, 560, 656}, {500, 688, 800, 896}, {850, 940, 732, 774}};
++            static const std::vector<Box> same = {{400, 502, 500, 542}};
++            if (test_mode == nullptr || f.empty()) {
++                return;
++            }
++            const std::vector<Box> none;
++            const auto& boxes = *test_mode == 'a' ? (pass == 1 ? one : pass == 2 ? apart : none)
++                              : *test_mode == 'b' ? (pass == 1 ? one : pass == 2 ? two : none)
++                              : *test_mode == 'c' ? same : none;
++            static uint32_t r = 1;
++            for (const auto& q : boxes) {
++                for (int64_t c = 0; c < planes; ++c) {
++                    for (int64_t y = q.y0; y < std::min(q.y1, H); ++y) {
++                        for (int64_t x = q.x0; x < std::min(q.x1, W); ++x) {
++                            r                                 = r * 1664525u + 1013904223u;
++                            f.data()[(c * H + y) * W + x] = (r >> 31) ? 1.f : 0.f;
++                        }
++                    }
++                }
++            }
++            LOG_WARN("TEST ENGINE: decode %d spoiled in %zu places, mode %c", pass, boxes.size(), *test_mode);
++        };
++        test_spoil(decoded, 1);
+         // nightmare (dit/217): a clip frame by frame, a picture as before (one frame)
+         const int64_t frames = decode_video && decoded.dim() >= 4 ? decoded.shape()[2] : 1;
+         const size_t bad     = nm_static_cells_worst_frame(decoded.data(), W, H, frames, planes / frames);
+@@ -3128,6 +3158,7 @@
+             // once only, and one line when it is decided. A picture that is meant to be static decodes to the same values again: kept, quietly.
+             const char* family = model_version_to_str[version];
+             auto again         = first_stage_model->decode(n_threads, latents, vae_tiling_params, decode_video, circular_x, circular_y);
++            test_spoil(again, 2);
+             if (again.empty() || again.shape() != decoded.shape()) {
+                 LOG_WARN("decode check: %s %dx%d: static in %zu cells, the second pass failed, first pass kept", family, (int)W, (int)H, bad);
+             } else if (memcmp(again.data(), decoded.data(), (size_t)decoded.numel() * sizeof(float)) == 0) {
+@@ -3140,6 +3171,7 @@
+                 int passes = 2;
+                 if (join.left() > 0) {
+                     again = first_stage_model->decode(n_threads, latents, vae_tiling_params, decode_video, circular_x, circular_y);
++                    test_spoil(again, 3);
+                     if (!again.empty() && again.shape() == decoded.shape()) {
+                         join.third(decoded.data(), again.data());
+                         passes = 3;
