@@ -49,6 +49,8 @@ class MusicRunOnTest {
         assertTrue("routeKey(caps, route))" in src)
         val cards = File("src/main/java/com/abrah/nightmare/ui/ModelsScreen.kt").readText().replace("\r\n", "\n")
             .substringAfter("val musicCards:").substringBefore("val upscalerItems")
-        assertEquals("ACE-Step's card and an import's, no other", 2, Regex("musicRunOn = ").findAll(cards).count())
+        assertEquals("ACE-Step's card and an import's, no other", 2, Regex("onMusicRunOn = \\{ musicRunOnFor = ").findAll(cards).count())
+        val shipped = File("src/main/java/com/abrah/nightmare/ui/ModelsScreen.kt").readText().substringAfter("fun MusicModelCard(").substringBefore("val musicCards:")
+        assertTrue("a shipped model's card shows its pick", "musicRunOn = row.runOn," in shipped && "onMusicRunOn = onMusicRunOn," in shipped)
     }
 }
