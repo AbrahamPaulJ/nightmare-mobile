@@ -1,56 +1,30 @@
 # A picture becomes a 3D model on the CPU: does pwilkin/trellis.cpp (MIT) do it in 16 GB, how long, how much memory. A test, nothing is published.
-name: engine-3d-test
+name: engine-3d-probe
 on:
-  push: { branches: ["engine-3d-test"] }
+  push: { branches: ["engine-3d-probe"] }
 permissions: { contents: read }
 env:
   PORT: 6b9d57f
   W: https://huggingface.co/ilintar/trellis2-gguf/resolve/main
 jobs:
-  pictures:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    steps:
-      - name: Tool and weights
-        run: |
-          set -euo pipefail
-          mkdir -p sd w out; g() { curl -fsSL --retry 5 -o "$1" "$2"; ls -la "$1"; }
-          g sd.zip https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1352-400a530/sd-master-400a530-bin-Linux-Ubuntu-24.04-x86_64.zip
-          unzip -q sd.zip -d sd; find sd -type f | head -20
-          g w/dit.gguf https://huggingface.co/leejet/Z-Image-Turbo-GGUF/resolve/main/z_image_turbo-Q4_0.gguf
-          g w/llm.gguf https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_0.gguf
-          g w/ae.safetensors https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors
-      - name: Three pictures
-        run: |
-          set -euo pipefail
-          B=$(find "$PWD/sd" -type f -name 'sd-cli' -o -type f -name sd | head -1); chmod +x "$B"; export LD_LIBRARY_PATH=$(dirname "$B")
-          draw() { /usr/bin/time -f "$1: %e s, %M KB" "$B" --diffusion-model w/dit.gguf --llm w/llm.gguf --vae w/ae.safetensors --cfg-scale 1 --steps 8 -W 768 -H 768 -t 4 --seed "$2" --diffusion-fa -p "$3" -o "out/$1.png"; }
-          draw object 11 "product photo of a small red enamel teapot with a wooden handle and a brass knob on the lid, three-quarter view, whole object in frame, plain light grey background, soft studio light"
-          draw person 12 "full body photo of an adult woman about 35 years old standing upright, arms slightly away from the body, green rain jacket, dark trousers, brown boots, short curly hair, facing the camera, whole body in frame from head to boots, plain light grey background, even studio light"
-          draw anime 13 "anime illustration, flat cel shading, clean line art, full body of an adult man with short blue hair, long orange coat, white shirt, black trousers and boots, standing upright, arms slightly away from the body, facing the viewer, whole body in frame, plain white background"
-      - uses: actions/upload-artifact@v4
-        with: { name: pictures, path: out/ }
   model:
-    needs: pictures
     strategy:
       fail-fast: false
       matrix:
-        pic: [object, person, anime]
-        q: [q4, q8]
+        pic: [chest]
+        q: [q4]
         include:
           - { q: q4, os: ubuntu-24.04-arm }
-          - { q: q8, os: ubuntu-24.04 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 350
     steps:
-      - uses: actions/download-artifact@v4
-        with: { name: pictures, path: in }
       - name: Build
         run: |
           set -euo pipefail
           sudo apt-get update -qq; sudo apt-get install -y -qq ninja-build > /dev/null
           git clone -q https://github.com/pwilkin/trellis.cpp src; cd src; git checkout -q $PORT; git submodule update --init --depth 1
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release > /dev/null; cmake --build build --target trellis-cli
+          mkdir -p ../in; cp assets/showcase/chest/chest.png ../in/chest.png
       - name: Weights
         run: |
           set -euo pipefail; mkdir -p w
