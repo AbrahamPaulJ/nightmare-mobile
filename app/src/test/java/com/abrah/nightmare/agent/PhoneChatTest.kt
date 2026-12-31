@@ -405,6 +405,30 @@ class PhoneChatTest {
         assertEquals("by vlm-engine-5", done("answered", later { chat().complete(user("go"), tools) }).getOrThrow().getString("content"))
     }
 
+    /** ⚠⚠ The harness puts engine 4 back from its published archive alone: any other file is refused, and the engine that is there stays whole. */
+    @Test
+    fun onlyThePublishedArchiveOfTheEngineBeforeIsTaken() {
+        engine()
+        val zip = File(app.getExternalFilesDir(null), "vlm-engine-4.zip")
+        val heard = CopyOnWriteArrayList<Pair<String, Boolean>>()
+        val ops = com.abrah.nightmare.HarnessOps(app, object : com.abrah.nightmare.HarnessOps.Sink {
+            override fun say(text: String, bad: Boolean) { heard += text to bad }
+        })
+        fun op() { heard.clear(); done("the op", later { runBlocking { ops.run("vlm_engine_before", null) } }).getOrThrow() }
+        try {
+            zip.delete()
+            op()
+            assertEquals("vlm_engine_before: no vlm-engine-4.zip" to true, heard.last())
+            for (size in listOf(VlmEngine.BEFORE.bytes, 5L)) {
+                sparseFile(zip, size)
+                op()
+                assertTrue("$heard", heard.last().second && "FAILED" in heard.last().first)
+                assertTrue("the engine is as it was", VlmEngine.isNewest(app))
+                assertEquals("nothing is left of it", VlmEngine.FILES.map { it.first }.toSet() + ".vlm-engine", VlmEngine.dir(app).list()!!.toSet())
+            }
+        } finally { zip.delete() }
+    }
+
     /**
      * ⚠⚠ In a build people get, no engine but the installed one loads, whatever an op names; in a trial build (`-PengineTry`) one from a
      * folder does, for one life of the app, and the installed one stays. The test holds the state it is built in: run it with the flag too.

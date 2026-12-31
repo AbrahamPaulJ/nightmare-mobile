@@ -40,26 +40,37 @@ object VlmEngine {
     const val BYTES = 5_483_462L
     private const val SHA256 = "422dd3bdae52e6102b869c1c57e0ef8c598f734a00fb9c44ec781d7204508774"
 
-    /** What engine 4's archive was: the one a phone goes on with until this one has come. */
-    private const val URL_4 = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/vlm-engine-4/vlm-engine-4.zip"
+    private fun pack(url: String, bytes: Long, sha256: String, files: List<Triple<String, Long, String>>, before: MusicEngine.Pack? = null) = MusicEngine.Pack(
+        "picture-to-prompt engine", url, bytes, sha256, files, build = "", folder = "vlm-engine", stampName = ".vlm-engine", jni = { it },
+        before = before?.let { b -> b.url to b.files.associate { (n, size, _) -> n to size } },
+    )
+
+    /** ⭐ Engine 4 (CI 51490781281): the one a phone goes on with until [PACK] has come. Nothing downloads it any more ([installBefore]). */
+    internal val BEFORE: MusicEngine.Pack = pack(
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/vlm-engine-4/vlm-engine-4.zip", 5_462_369L,
+        "f2aeeb7927f3213c87d2213a6c14262d6b3d52d69ef4aab898ce60272cd8235c",
+        listOf(
+            Triple(MAIN, 5_813_792L, "501aa0d504debcd8a6c4a31617ad34193d2200395fce48d5e03821b0f6b9fb5a"),
+            Triple("libggml-htp-v73.so", 969_864L, "caf57cf1b3b3cf52961bd2f733dc56875c184999ff4b711f1dfef2ee2062fdfc"),
+            Triple("libggml-htp-v75.so", 969_864L, "ce6ebb6c2545ae987456413be2ce827b58b800287d450a96006291f4b0ec553d"),
+            Triple("libggml-htp-v79.so", 990_440L, "9accdcb30f05500b6cf0c41b9df250ce2e5c4feffdb28a00a521925279b7ee90"),
+            Triple("libggml-htp-v81.so", 1_002_792L, "9036e77ec16a0602c62dd7fa9655081eb83ac5fdfc413751978eeb27af212b01"),
+            Triple("libggml-htp-v85.so", 1_002_792L, "199b28609ae39cda4a4f9cd412688f9d66ea998af50431f117439b6ebfa5305a"),
+        ),
+    )
 
     /**
      * ⭐ Fetched, checked, unpacked and replaced as the music engines are ([MusicEngine]): one way for all of them.
      * ⚠ The skels are engine 4's size to the byte and not the same files.
      */
-    internal val PACK: MusicEngine.Pack = listOf(
+    internal val PACK: MusicEngine.Pack = pack(URL, BYTES, SHA256, before = BEFORE, files = listOf(
         Triple(MAIN, 5_861_440L, "3ed38bb95fae33002da49e243faa73214e112471e64eea75e5782f060caf6567"),
         Triple("libggml-htp-v73.so", 969_864L, "60913f0911ec6adfb89216c0d41d4ad9c0ae29e245cf53afc1cef3fb84ba1ac2"),
         Triple("libggml-htp-v75.so", 969_864L, "6bec780b671f2628c750d4a56ec1c0326135a00e87be414425f655d508b798fe"),
         Triple("libggml-htp-v79.so", 990_440L, "26e73465baef2f530e9848d236006f30ae48780c71eb2d8dda86ef47d2a18e14"),
         Triple("libggml-htp-v81.so", 1_002_792L, "f69f5776d9a2c5ff958662f340aea7158cfe4a1be1ce46e41c24a8ca26b279ee"),
         Triple("libggml-htp-v85.so", 1_002_792L, "0246d06731acdc0de16b3510f35c03d4474d632622f082ab47ffd37cfeff0d2e"),
-    ).let { files ->
-        MusicEngine.Pack(
-            "picture-to-prompt engine", URL, BYTES, SHA256, files, build = "", folder = "vlm-engine", stampName = ".vlm-engine", jni = { it },
-            before = URL_4 to files.associate { (n, size, _) -> n to if (n == MAIN) 5_813_792L else size },
-        )
-    }
+    ))
 
     /** Every file the archive must unpack, and its exact size. */
     internal val FILES: List<Pair<String, Long>> get() = PACK.files.map { it.first to it.second }
@@ -71,7 +82,7 @@ object VlmEngine {
 
     /** ⭐ Which engine answers, for the Chat's log. */
     internal fun named(context: Context): String =
-        (if (isNewest(context)) URL else URL_4).substringAfterLast('/').removeSuffix(".zip") + if (runDir(context) == dir(context)) "" else " replaced by a trial one"
+        (if (isNewest(context)) URL else BEFORE.url).substringAfterLast('/').removeSuffix(".zip") + if (runDir(context) == dir(context)) "" else " replaced by a trial one"
 
     internal fun trialDir(context: Context) = File(context.filesDir, "vlm-engine-trial")
 
@@ -94,6 +105,17 @@ object VlmEngine {
             if (isInstalled(context)) MusicEngine.refresh(context, PACK, onProgress, isCancelled)
             else MusicEngine.install(context, PACK, onProgress, isCancelled)
         }
+    }
+
+    /**
+     * ⭐ The harness's `vlm_engine_before`: a phone as an update of the app finds it, with engine 4 from its published archive. ⚠ That archive and
+     * no other: its sha256 is checked before a file is touched, and each file's after ([MusicEngine.installFrom]).
+     */
+    internal fun installBefore(context: Context, zip: File) = synchronized(files) {
+        MusicEngine.installFrom(context, BEFORE, zip)
+        forgetTries()
+        for ((name, _, sha) in BEFORE.files) if (sha256(File(dir(context), name)) != sha) throw java.io.IOException("$name is not engine 4's")
+        VlmEngineModel.refresh(context)
     }
 
     /** ⭐ The new engine on its way ([update]), for the line in the Chat and in Enhance's and Describe's window. Null = none is. */
