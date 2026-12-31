@@ -53,5 +53,6 @@ ACE Music V1 Flash Community License (https://acemusic.ai).
   is freed, and then all windows are decoded in the same order. No window reads decoded audio, so the song is the same; the DiT and the
   decoder are no longer in NPU memory together (1.98 GB mapped before, more than some Hexagon v73 phones give one process).
 - `012-worker-pool-claim.patch`: the NPU's thread pool takes a job together with its count, in one step. Before, a late worker could take a part of the next job and drop it, and the song waited for ever (`tests/pool`).
+- `013-hexagon-stores-land.patch`: a matrix unit job counts as done, and a range as cleaned out of the cache, only when the stores have landed (dit/311 and dit/319 of the image engine, both from upstream llama.cpp, MIT).
 
 `tests/run.sh` runs the Hexagon kernels of 004, 005, 007 and 009 on the simulator for v73, v75 and v79, each beside a control that must fail.
