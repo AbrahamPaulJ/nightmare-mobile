@@ -153,7 +153,7 @@ class CanvasTextTest {
         val long = ModelCatalog.all.maxBy { it.starterPrompt.length + it.starterNegative.length }
         val wrong = mutableListOf<String>()
         var counted = 0
-        for (font in listOf(1f, 1.3f)) for (size in CanvasTextSize.entries) for (zoom in listOf(CANVAS_MIN_ZOOM, 0.2f, 0.26f, 0.33f, 0.4f, 0.5f, 0.7f, 1f)) {
+        for (font in listOf(1f, 1.3f, 2f)) for (size in CanvasTextSize.entries) for (zoom in listOf(CANVAS_MIN_ZOOM, 0.2f, 0.26f, 0.33f, 0.4f, 0.5f, 0.7f, 1f)) {
             val measurer = measurer(font)
             val scale = zoom * DENSITY
             val textZoom = maxOf(zoom, LABEL_MIN_ZOOM)

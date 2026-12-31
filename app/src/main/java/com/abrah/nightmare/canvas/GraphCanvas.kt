@@ -823,7 +823,7 @@ internal fun proseField(measurer: TextMeasurer, box: NodeBox, i: Int, name: Stri
     var caption = wholeText(plain, k, width.toFloat(), Float.MAX_VALUE) { small(name, CanvasColors.label, it) }
     var line = proseText(measurer, box, "", ink, textZoom, inner, 1).size.height
     while (tight > 0.2f && above + need(caption) + 2 * pad + line > end + 0.01f) {
-        tight = minOf(tight - 0.02f, tight * (end - above - 2 * pad) / (need(caption) + line))
+        tight = minOf(tight - 0.02f, tight * (end - above - 2 * pad) / (need(caption) + line)).coerceAtLeast(0.2f)
         caption = small(name, CanvasColors.label, k * tight)
         line = proseText(measurer, box, "", ink, textZoom * tight, inner, 1).size.height
     }
@@ -833,7 +833,7 @@ internal fun proseField(measurer: TextMeasurer, box: NodeBox, i: Int, name: Stri
     // text. Sizing it to the content made a short prompt a one-line
     // strip, which is both a poor tap target and a box the vertical
     // drag could not grow.
-    val height = end - top - down
+    val height = (end - top - down).coerceAtLeast(0f)
     val room = height - 2 * pad
     var lines = (room / line).toInt().coerceAtLeast(1)
     var body = proseText(measurer, box, value, ink, textZoom * tight, inner, lines)
