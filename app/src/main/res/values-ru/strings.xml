@@ -237,6 +237,7 @@
     <string name="enhance_again">Ещё вариант</string>
     <string name="enhance_failed">Не удалось улучшить промпт: %1$s</string>
     <string name="vlm_song_running">сейчас создаётся песня, и памяти на обе задачи не хватает, поэтому повторите, когда она будет готова</string>
+    <string name="vlm_solid_running">сейчас создаётся 3D-объект, и памяти на обе задачи не хватает, поэтому повторите, когда он будет готов</string>
     <string name="enhance_unusable">ответ не подходит как промпт</string>
     <string name="minor_refused">Приложение не пишет сексуальный контент с участием несовершеннолетних. Ваш текст не изменён.</string>
     <string name="translate_about">Модель Firefox Translations от Mozilla, работает на телефоне без интернета.</string>
@@ -1356,6 +1357,11 @@
     <string name="phase_decoding_cover">чтение исходной песни</string>
     <string name="phase_reading_cover">чтение мелодии исходной песни</string>
     <string name="phase_making_clip">создание клипа</string>
+    <string name="phase_reading_picture">чтение картинки</string>
+    <string name="phase_rough_form">поиск общей формы</string>
+    <string name="phase_building_shape">построение формы</string>
+    <string name="phase_adding_colours">добавление цвета</string>
+    <string name="phase_finishing_solid">завершение 3D-объекта</string>
     <string name="phase_pose">поза</string>
     <string name="phase_drawing_person">рисую персонажа</string>
     <string name="phase_measuring">измеряю</string>
@@ -1364,6 +1370,7 @@
     <string name="notification_download_failed">загрузка не удалась</string>
     <string name="notification_keeping_model">держу загруженную модель в памяти</string>
     <string name="notification_making_song">создаю песню</string>
+    <string name="notification_making_solid">создаю 3D-объект</string>
     <string name="notification_model_loaded_channel">Модель загружена</string>
     <string name="notification_moving_models">перенос моделей</string>
     <string name="notification_downloading">продолжаю загрузку</string>

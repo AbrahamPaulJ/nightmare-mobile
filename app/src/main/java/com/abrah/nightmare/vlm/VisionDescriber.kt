@@ -755,10 +755,11 @@ object VisionDescriber : DescribeModel {
         val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
         val rendering = com.abrah.nightmare.RunLock.rendering || com.abrah.nightmare.Backend.streaming()
         val song = com.abrah.nightmare.music.MusicNode.generating
+        val solid = com.abrah.nightmare.three.SolidEngine.making
         // ⚠ [chat]: refused under any run short of memory, also one with no checkpoint up yet or between two.
-        when (unloadFor(mi.availMem, BackendProcess.launchedKey != null || chat && rendering, rendering, needBytes, song)) {
+        when (unloadFor(mi.availMem, BackendProcess.launchedKey != null || chat && rendering, rendering, needBytes, song || solid)) {
             Unload.NO -> Unit
-            Unload.REFUSE -> throw Busy(if (song) ctx.getString(com.abrah.nightmare.R.string.vlm_song_running) else RENDERING)
+            Unload.REFUSE -> throw Busy(if (song) ctx.getString(com.abrah.nightmare.R.string.vlm_song_running) else if (solid) ctx.getString(com.abrah.nightmare.R.string.vlm_solid_running) else RENDERING)
             Unload.STOP -> {
                 Log.i(TAG, "free ${mi.availMem shr 20} MB: unloading the checkpoint first")
                 BackendProcess.stop()

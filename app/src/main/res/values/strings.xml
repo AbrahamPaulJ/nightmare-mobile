@@ -257,6 +257,7 @@
     <string name="enhance_again">Try again</string>
     <string name="enhance_failed">Could not enhance the prompt: %1$s</string>
     <string name="vlm_song_running">a song is being made and there is no memory for both, so try again when it has finished</string>
+    <string name="vlm_solid_running">a 3D object is being made and there is no memory for both, so try again when it has finished</string>
     <string name="enhance_unusable">the answer was not a usable prompt</string>
     <string name="minor_refused">The app does not write sexual content involving minors. Your text is unchanged.</string>
     <string name="translate_about">Mozilla\'s Firefox Translations model, run offline on this phone.</string>
@@ -1365,6 +1366,11 @@
     <string name="phase_decoding_cover">decoding the cover song</string>
     <string name="phase_reading_cover">reading the cover\'s melody</string>
     <string name="phase_making_clip">making the clip</string>
+    <string name="phase_reading_picture">reading the picture</string>
+    <string name="phase_rough_form">finding the rough form</string>
+    <string name="phase_building_shape">building the shape</string>
+    <string name="phase_adding_colours">adding the colours</string>
+    <string name="phase_finishing_solid">finishing the 3D object</string>
     <string name="phase_pose">pose</string>
     <string name="phase_drawing_person">drawing the person</string>
     <string name="phase_measuring">measuring</string>
@@ -1373,6 +1379,7 @@
     <string name="notification_download_failed">download failed</string>
     <string name="notification_keeping_model">keeping a loaded model in memory</string>
     <string name="notification_making_song">making a song</string>
+    <string name="notification_making_solid">making a 3D object</string>
     <string name="notification_model_loaded_channel">Model loaded</string>
     <string name="notification_moving_models">moving models</string>
     <string name="notification_downloading">keeping a download going</string>

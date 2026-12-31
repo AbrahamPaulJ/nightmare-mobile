@@ -249,6 +249,7 @@
 <string name="enhance_again">もう一度</string>
 <string name="enhance_failed">プロンプトを強化できませんでした：%1$s</string>
 <string name="vlm_song_running">曲を生成中で、両方を動かすにはメモリが足りないため、終わってからもう一度お試しください</string>
+<string name="vlm_solid_running">3Dオブジェクトを作成中で、両方を動かすにはメモリが足りないため、終わってからもう一度お試しください</string>
 <string name="enhance_unusable">使えるプロンプトが返りませんでした</string>
     <string name="minor_refused">このアプリは未成年者に関わる性的な内容を書きません。入力した文章はそのままです。</string>
 <string name="translate_about">Mozilla の Firefox Translations モデルを、このスマホ上でオフラインで実行します。</string>
@@ -1343,6 +1344,11 @@
 <string name="phase_decoding_cover">元の曲を読み込み中</string>
 <string name="phase_reading_cover">元の曲のメロディを読み取り中</string>
 <string name="phase_making_clip">動画を作成中</string>
+<string name="phase_reading_picture">画像を読み取り中</string>
+<string name="phase_rough_form">大まかな形を作成中</string>
+<string name="phase_building_shape">形状を作成中</string>
+<string name="phase_adding_colours">色を付けています</string>
+<string name="phase_finishing_solid">3Dオブジェクトを仕上げています</string>
 <string name="phase_pose">Pose</string>
 <string name="phase_drawing_person">人物を描画中</string>
 <string name="phase_measuring">測定中</string>
@@ -1351,6 +1357,7 @@
 <string name="notification_download_failed">ダウンロードに失敗しました</string>
 <string name="notification_keeping_model">読み込んだモデルをメモリに保持しています</string>
 <string name="notification_making_song">曲を生成しています</string>
+<string name="notification_making_solid">3Dオブジェクトを作成しています</string>
 <string name="notification_model_loaded_channel">モデル読み込み済み</string>
 <string name="notification_moving_models">モデルを移動中</string>
 <string name="notification_downloading">ダウンロードを継続しています</string>
