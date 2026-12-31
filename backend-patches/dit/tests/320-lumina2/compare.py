@@ -1,9 +1,10 @@
 import os, sys, numpy as np
 from PIL import Image
-W = sys.argv[1]; rd = lambda n: np.asarray(Image.open('%s/%s.png' % (W, n)).convert('RGB')).astype('f8'); bad = 0
-def db(a, b): e = ((rd(a) - rd(b)) ** 2).mean(); return 99. if e == 0 else 10 * np.log10(255 ** 2 / e)
-for a, least, most in (('our-cfg', 45, 99), ('our-otherseed', 0, 25), ('our-q8', 25, 99), ('our-q4', 12, 99), ('emu16', 30, 99), ('emu8', 20, 99)):
+# the error as a share of the reference's own variance: decibels flatter a dark picture (another seed's had 26.5 dB)
+W = sys.argv[1]; rd = lambda n: np.asarray(Image.open('%s/%s.png' % (W, n)).convert('RGB')).astype('f8'); bad = 0; r = rd('ref-cfg')
+for a, least, most in (('our-cfg', 0, 1), ('our-otherseed', 50, 999), ('our-q8', 0, 10), ('our-q4', 0, 60), ('emu16', 0, 1), ('k8', 0, 15), ('k8dit', 0, 999), ('k8nr', 0, 999), ('k4', 0, 60), ('k4turn', 0, 999)):
     if not os.path.exists('%s/%s.png' % (W, a)): print('BAD  %-14s no picture' % a); bad += 1; continue
-    d = db(a, 'ref-cfg'); ok = least <= d <= most; bad += not ok; print('%s  %-14s against the reference %.1f dB (wanted %s to %s)' % ('OK ' if ok else 'BAD', a, d, least, most))
+    x = rd(a); e = ((x - r) ** 2).mean(); p = 100 * e / r.var(); ok = least <= p <= most; bad += not ok
+    print('%s  %-14s error %.1f %% of the reference (wanted %s to %s), %.1f dB, correlation %.4f' % ('OK ' if ok else 'BAD', a, p, least, most, 10 * np.log10(255 ** 2 / max(e, 1e-9)), np.corrcoef(x.ravel(), r.ravel())[0, 1]))
 broke = os.path.exists(W + '/emu16old.broken'); bad += not broke; print('%s  emu16old, without the division by token, %s' % (('OK ', 'breaks as it must') if broke else ('BAD', 'did not break')))
 sys.exit(bad > 0)

@@ -1,26 +1,38 @@
-# ref.py text <folder> <part>, or draw|emu16|emu16old|emu8|range|big <folder>: NetaYume Lumina by diffusers' own transformer in 32-bit float, or with every matrix product rounded as the NPU rounds it.
+# ref.py text <folder> <part>, or draw|emu16|emu16old|k8|k8dit|k8nr|k4|k4turn|range|big <folder>: NetaYume Lumina by diffusers' own transformer in 32-bit float, or with every matrix product rounded as the NPU rounds it.
 # text: Gemma 2 2B's last layer but one. draw: the picture the engine is held against. emu16: input, weight and result of each product in 16-bit float, with
-# dit/320's scales; emu16old: without its division by token (must break). emu8: weights 8 bit a row, inputs 8 bit a token, sums exact.
+# dit/320's scales; emu16old: without its division by token (must break). k8, k4: the INT8 route with a Q8_0 or Q4_0
+# file; k8dit: Gemma in 32 bit; k8nr: the noise refiner in 16 bit; k4turn: Q4_0 turned too.
 # range, big: the largest value every linear layer takes and gives over other seeds, a long prompt and 1024x1024 (the matrix unit ends at 65504).
-import json, sys, time, collections
+import json, os, sys, time, collections
 import numpy as np, torch
 from safetensors import safe_open
 what, W = sys.argv[1:3]; torch.set_grad_enabled(False); peak = collections.defaultdict(lambda: [0., 0., 0., 0.]); F = torch.nn.functional; TOP = 65504.
 def f16(x): return x.half().float()
-def i8(x): s = x.abs().amax(-1, keepdim=True).clamp_min(1e-30) / 127; return (x / s).round().clamp(-127, 127) * s
+# the INT8 matrix unit as dit/115 uses it: a scale for every token, and for every weight row, over each 2048 inputs; Q8_0 is turned by a 32-wide Hadamard matrix first
+def i8(x, w=2048): return torch.cat([(g / s).round().clamp(-127, 127) * s for g in x.split(w, -1) for s in [g.abs().amax(-1, keepdim=True).clamp_min(1e-30) / 127]], -1)
+def block(w, bits):  # Q8_0 and Q4_0: a scale for 32 weights
+    b = w.reshape(w.shape[0], -1, 32)
+    if bits == 8: s = b.abs().amax(-1, keepdim=True).clamp_min(1e-30) / 127; return ((b / s).round() * s).reshape(w.shape)
+    m = b.gather(-1, b.abs().argmax(-1, keepdim=True)); s = m / -8; s = torch.where(s == 0, torch.ones_like(s), s); return ((b / s + 8.5).floor().clamp(0, 15).sub(8) * s).reshape(w.shape)
+H = torch.ones(1, 1)
+for _ in range(5): H = torch.cat([torch.cat([H, H], 1), torch.cat([H, -H], 1)], 0)
+H = H * torch.tensor([(-1.) ** sum((n >> i) & (n >> (i + 1)) & 1 for i in range(4)) for n in range(32)])[:, None] / 32 ** .5  # the signs of Rudin and Shapiro
+def turn(x): return (x.reshape(*x.shape[:-1], -1, 32) @ H).reshape(x.shape) if x.shape[-1] % 32 == 0 else x
+KIND = {'k8': (8, True), 'k8dit': (8, True), 'k8nr': (8, True), 'k4': (4, False), 'k4turn': (4, True)}
 def share(n):  # dit/320, and w2's 1/128 in the other blocks
     if '.to_out.0' in n: return 1 / 16
     if 'noise_refiner' in n and ('linear_1' in n or 'linear_3' in n): return 1 / 16 if what != 'emu16old' else 1.
     if 'feed_forward.linear_2' in n: return 1. if 'noise_refiner' in n and what != 'emu16old' else 1 / 128
     return 1.
 def rounded(model):
-    q = i8 if what == 'emu8' else f16
+    k = KIND.get(what); q = i8 if k else f16
     for n, m in model.named_modules():
         if isinstance(m, torch.nn.Linear):
-            m.weight.data = q(m.weight.data); s = share(n); token = what != 'emu16old' and 'noise_refiner' in n and 'linear_2' in n
-            def f(x, m=m, s=s, token=token):
+            plain = k is not None and (m.weight.shape[1] % 32 != 0 or (what == 'k8nr' and 'noise_refiner' in n)); t = k is not None and k[1] and not plain; quant = f16 if plain else q
+            w = m.weight.data; w = block(w, k[0]) if k and not plain else w; m.weight.data = quant(turn(w) if t else w); s = share(n); token = what != 'emu16old' and 'noise_refiner' in n and 'linear_2' in n
+            def f(x, m=m, s=s, token=token, t=t, q=quant):
                 if token: x = x / x.pow(2).mean(-1, keepdim=True).add(1e-20).sqrt()
-                y = F.linear(q(x * s), m.weight); y = f16(y) if q is f16 else y; return y / s if m.bias is None else y / s + m.bias
+                y = F.linear(q(turn(x * s) if t else x * s), m.weight); y = f16(y) if q is f16 else y; return y / s if m.bias is None else y / s + m.bias
             m.forward = f
 mine = []
 def watch(model):
@@ -60,7 +72,7 @@ if what == 'text':
     watch(m); out = read(); np.savez(W + '/text.npz', **out); told('Gemma 2 2B')
     for h in mine: h.remove()  # not the library's own: they are how it hands out the hidden states
     what = sys.argv[3]
-    if what in ('emu16', 'emu8'):  # in place: there is no room for two of them
+    if what == 'emu16' or what in KIND and what != 'k8dit':  # in place: there is no room for two of them
         rounded(m); o = read(); np.savez('%s/text-%s.npz' % (W, what), **o)
         for k in KEYS:
             a, b = torch.tensor(out[k]), torch.tensor(o[k]); print('Gemma in %s, %s: cosine a token, least %.5f, mean %.5f' % (what, k, F.cosine_similarity(a, b).min(), F.cosine_similarity(a, b).mean()))
@@ -73,8 +85,8 @@ else:
     for k in list(s): s[k] = s[k].float().contiguous()
     r = m.load_state_dict(s, strict=False, assign=True); assert not r.unexpected_keys and not r.missing_keys, r; del s
     m.rope_embedder = type(m.rope_embedder)(theta=10000, axes_dim=[32, 32, 32], axes_lens=[2048, 512, 512], patch_size=2); m.eval()
-    emu = what.startswith('emu'); (rounded if emu else watch)(m)
-    t = np.load(W + ('/text-%s.npz' % what if what in ('emu16', 'emu8') else '/text.npz')); e = {k: torch.tensor(t[k])[None] for k in t.files}
+    emu = what.startswith('emu') or what in KIND; (rounded if emu else watch)(m)
+    t = np.load(W + ('/text-%s.npz' % what if os.path.exists('%s/text-%s.npz' % (W, what)) else '/text.npz')); e = {k: torch.tensor(t[k])[None] for k in t.files}
     vae = AutoencoderKL.from_pretrained('Alpha-VLLM/Lumina-Image-2.0', subfolder='vae', torch_dtype=torch.float32)
     def go(x, sg, k): return -m(x, torch.tensor([1 - sg]), e[k], torch.ones(1, e[k].shape[1], dtype=torch.bool), return_dict=False)[0]
     def picture(name, seed=P['seed'], side=64, k='p', cfg=4.):

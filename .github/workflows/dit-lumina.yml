@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [names]
+        part: [names, draw, emu16, emu16old, k8, k8dit, k8nr, k4, k4turn, cfg, otherseed, q8, q4]
     steps:
       - uses: actions/checkout@v4
       - name: The engine's tree, both lists
@@ -44,7 +44,6 @@ jobs:
           path: |
             /tmp/w/*.png
             /tmp/w/*.broken
-            /tmp/w/range-*.json
             /tmp/w/our-*.log
   compare:
     needs: part
