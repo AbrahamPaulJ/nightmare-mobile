@@ -43,11 +43,13 @@ fun StudioCard(
     onClick: (() -> Unit)? = null,
     /** ⭐ The sidebar's cards: less room around and between their lines, so the whole menu fits a phone. */
     tight: Boolean = false,
+    /** ⭐ On a [StudioDialog]: the step above the dialog's own fill, and no edge. ⚠ The plain card's fill is DARKER than a dialog in Black. */
+    onDialog: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(16.dp)
-    val color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceVariant
-    val border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.outline)
+    val color = if (onDialog) MaterialTheme.colorScheme.surfaceContainerHighest else if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceVariant
+    val border = if (onDialog) null else BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.outline)
     val inner: @Composable () -> Unit = { Column(Modifier.padding(if (tight) 12.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(if (tight) 8.dp else 12.dp), content = content) }
     if (onClick != null) {
         Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, color = color, border = border, content = inner)

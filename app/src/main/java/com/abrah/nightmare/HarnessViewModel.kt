@@ -11857,6 +11857,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }.onSuccess { worked("share") }.onFailure { failed("share", text(R.string.share_failed, it.message.toString()), it) }
     }
 
+    /** ⭐ "This device" as a message ([com.abrah.nightmare.ui.deviceWords]). */
+    fun shareDevice(words: String) {
+        runCatching { Share.words(getApplication(), words, text(R.string.err_share)) }
+            .onSuccess { worked("share") }.onFailure { failed("share", text(R.string.share_failed, it.message.toString()), it) }
+    }
+
     /** ⭐ Share a SAVED workflow from the Flows tab. */
     fun shareSavedWorkflow(name: String) {
         val loaded = runCatching { store.load(name) }.onFailure(ErrorReport::record).getOrNull()

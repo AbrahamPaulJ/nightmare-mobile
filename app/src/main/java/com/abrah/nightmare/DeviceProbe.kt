@@ -28,6 +28,21 @@ object DeviceProbe {
     private const val TAG = "DeviceProbe"
 
     /**
+     * ⭐ THE table of names a person knows a chip by, "Snapdragon" left out ([chipName], [title]); the lists below take theirs from it.
+     * ⚠ Never a guess: a part number that is not here is shown as it is. ⚠ Nothing but words hangs on it.
+     */
+    internal val CHIP_NAMES = mapOf(
+        "SM8350" to "888", "SM8450" to "8 Gen 1", "SM8475" to "8+ Gen 1",
+        "SM8550" to "8 Gen 2", "SM8550P" to "8 Gen 2", "QCS8550" to "8 Gen 2", "QCM8550" to "8 Gen 2",
+        "SM8650" to "8 Gen 3", "SM8650P" to "8 Gen 3", "SM8750" to "8 Elite", "SM8750P" to "8 Elite",
+        "SM8850" to "8 Elite Gen 5", "SM8850P" to "8 Elite Gen 5", "SM8845" to "8 Gen 5", "SM8975" to "8 Elite Gen 6",
+        "SM8735" to "8s Gen 4", "SM8635" to "8s Gen 3",
+        "SM7475" to "7+ Gen 2", "SM7635" to "7s Gen 3", "SM7675" to "7+ Gen 3", "SM7750" to "7 Gen 4",
+    )
+
+    private fun named(vararg socs: String): Map<String, String> = socs.associateWith { CHIP_NAMES.getValue(it) }
+
+    /**
      * SoC → HTP arch token, e.g. `V79`. Copied verbatim from DreamUI, which
      * built it from measurements and shipping reports.
      *
@@ -125,10 +140,7 @@ object DeviceProbe {
      * ⚠⚠ The set says "no fp16" and nothing else. What was measured on the 8s chips alone is NOT these three's: their VTCM
      * ([SOC_HAS_4MB_VTCM]), their GPU ([Prefs.GPU_FIRST_SOCS]), their Recommended picks ([Recommended.chipOf]), any time.
      */
-    val NO_FP16_SOCS = mapOf(
-        "SM8735" to "8s Gen 4", "SM8635" to "8s Gen 3",
-        "SM7635" to "7s Gen 3", "SM7675" to "7+ Gen 3", "SM7750" to "7 Gen 4",
-    )
+    val NO_FP16_SOCS = named("SM8735", "SM8635", "SM7635", "SM7675", "SM7750")
 
     /**
      * ⭐⭐ The v73 chips whose fp16 matrix unit read WRONG on REAL phones in the DiT engine's own self-test or pictures: their DiTs start
@@ -138,7 +150,7 @@ object DeviceProbe {
      * keep the learned route: a WRONG self-test stops the run before any output and relaunches on the 8-bit unit ([hmxBad]).
      * To move one here: "HMX self-test: WRONG" in a log from a real phone.
      */
-    val DIT_FP16_WRONG_SOCS = mapOf("SM8735" to "8s Gen 4", "SM8635" to "8s Gen 3", "SM7750" to "7 Gen 4")
+    val DIT_FP16_WRONG_SOCS = named("SM8735", "SM8635", "SM7750")
 
     /**
      * ⭐⭐ Chips whose DiT models run with the NPU's matrix unit OFF (`GGML_HEXAGON_NHMX=0`), to the name a person
@@ -152,20 +164,18 @@ object DeviceProbe {
      * ⭐ [DIT_FP16_WRONG_SOCS] have the 8-bit unit instead ([Caps.ditI8Hmx]). ⚠ That unit has not run on a real 7 Gen 4: its int8
      * self-test decides, at every start.
      */
-    val DIT_NO_HMX_SOCS = DIT_FP16_WRONG_SOCS + mapOf(
-        "SM8450" to "8 Gen 1", "SM8475" to "8+ Gen 1",
+    val DIT_NO_HMX_SOCS = DIT_FP16_WRONG_SOCS + named(
+        "SM8450", "SM8475",
         // ⭐ v69 with 4 MB of VTCM, measured (Saved #8058). VTCM is read off the hardware by the skel and the host
         // (`HAP_compute_res_query_VTCM`, `htp_iface_hwinfo`), and every kernel sizes its tiles to it, so 4 MB needs no gate.
-        "SM7475" to "7+ Gen 2",
+        "SM7475",
     )
 
     /**
      * ⭐ The v73 chips whose DiTs start on the fp16 matrix unit, to the name a person knows them by ([ModelSpec.v73ExperimentalOn]'s line).
      * ⚠ Never one of [DIT_FP16_WRONG_SOCS]. ⚠ The 7+ Gen 3 is here until a self-test on a real one says WRONG, whatever [NO_FP16_SOCS] says of its contexts.
      */
-    val V73_FP16_SOCS = mapOf(
-        "SM8550" to "8 Gen 2", "SM8550P" to "8 Gen 2", "QCS8550" to "8 Gen 2", "QCM8550" to "8 Gen 2", "SM7675" to "7+ Gen 3",
-    )
+    val V73_FP16_SOCS = named("SM8550", "SM8550P", "QCS8550", "QCM8550", "SM7675")
 
     /** ⭐ The 8 Gen 2 alone, by every part number of it ([Caps.gen2]). */
     private val GEN2_SOCS = V73_FP16_SOCS.filterValues { it == "8 Gen 2" }.keys
@@ -177,8 +187,14 @@ object DeviceProbe {
     internal fun tabledSoc(soc: String): String =
         if (soc in SOC_TO_ARCH) soc else Regex("^((?:SM|QCS|QCM)8550)[^0-9].*").find(soc)?.groupValues?.get(1) ?: soc
 
-    /** ⭐ The name a person knows a chip by, from whichever list has it; else its part number. */
-    fun chipName(soc: String): String = DIT_NO_HMX_SOCS[soc] ?: NO_FP16_SOCS[soc] ?: V73_FP16_SOCS[soc] ?: soc
+    /** ⭐ The name a person knows a chip by ([CHIP_NAMES]); else its part number. */
+    fun chipName(soc: String): String = CHIP_NAMES[soc] ?: soc
+
+    /** ⭐ …with its maker's word before it: "Snapdragon 8 Elite". ⚠ Phone chips alone (`SM…`): a QCS8550 is sold under another name. */
+    fun title(soc: String): String {
+        val s = tabledSoc(soc.uppercase())
+        return CHIP_NAMES[s]?.takeIf { s.startsWith("SM") }?.let { "Snapdragon $it" } ?: soc
+    }
 
     /**
      * The HTP as far as we know it.
