@@ -68,4 +68,24 @@ class OpFailureWordsTest {
         assertTrue(m, "has no fp16 operations, and the ControlNet" in m)
         assertFalse(m, "{" in m)
     }
+
+    /** ⭐ The graphics driver refused a buffer: a full phone and a piece over the chip's own limit are two causes with two ways out. */
+    @Test
+    fun aGraphicsChipsRefusalIsSaidByItsCause() {
+        fun said(mb: String, err: Int, code: Int = 500, body: String = "DiT generation failed"): String {
+            BackendProcess.output.clear()
+            BackendProcess.output.addFirst("Req Rcvd")
+            BackendProcess.output.addFirst("ggml_backend_opencl_buffer_type_alloc_buffer: failed to allocate $mb MiB (err=$err). Consider reducing -ngl")
+            return OpFailure("generate", code, body).message!!
+        }
+        assertTrue(said("838.00", -4), "ran out of memory. Lower the size or close other apps" in said("838.00", -4))
+        val piece = said("1152.00", -61)
+        assertTrue(piece, "larger piece of memory than this phone's graphics chip allows. Lower the size" in piece)
+        assertFalse(piece, "close other apps" in piece)
+        assertFalse("another cause is not guessed", "memory" in said("838.00", -30))
+        assertFalse("an upscale after it failed of something else", "memory" in said("838.00", -4, body = "upscaler not found"))
+        said("838.00", -4)
+        BackendProcess.output.addFirst("Req Rcvd")
+        assertFalse("an earlier render's", "memory" in OpFailure("generate", 500, "DiT generation failed").message!!)
+    }
 }

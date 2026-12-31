@@ -28,6 +28,7 @@ class DitGpuTest {
     fun reset() {
         DitGpu.openClForTest = null
         DitEngine.downloadForTest = null
+        ErrorReport.availableForTest = null
         Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, false)
         DitDecoder.set(ctx, "flux2_klein_4b", false)
         DeviceProbe.measuredForTest(null)
@@ -384,5 +385,50 @@ class DitGpuTest {
         assertFalse("the full VAE when Full is chosen", "NM_DIT_TAESD" in DitGpu.launchEnv(ctx, klein, caps(79)))
         Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, false)
         assertTrue("off the route: nothing changes", DitGpu.launchEnv(ctx, klein, caps(79)).isEmpty())
+    }
+
+    /**
+     * ⭐ FLUX.2 Klein 4B on a Snapdragon 888 from the node to the launch: the engine starts at the model's native size whatever is drawn, so the smaller
+     * parts of a phone short of memory follow the KEY, which knows the run's size and pictures.
+     */
+    @Test
+    fun anOldChipsBudgetFollowsThePictureThatIsDrawn() {
+        DitGpu.openClForTest = true
+        val s21 = DeviceProbe.Caps(arch = 68, vtcmMb = 2, measured = true, soc = "SM8350", ramBytes = 7_900_000_000L)
+        DeviceProbe.measuredForTest(s21)
+        assertTrue("the control: the GPU takes it", DitGpu.runs(klein))
+        val gb = 1_000_000_000L
+        fun key(w: Int, h: Int, vararg wires: String) = SdSampler.FLUX2.contextKey(
+            Node("a", SdSampler.FLUX2.name, mapOf("model" to klein.id, "width" to "$w", "height" to "$h"), wires.associateWith { Source("p", "image") }),
+        )
+        fun budget(k: ContextKey, free: Long = ErrorReport.availableRamBytes()) = DitMemoryPlan.launch(
+            k.memoryBudget, BackendProcess.launchRequest(ctx, klein, Res(k.width, k.height), gpu = DitGpu.runs(klein)), DitMemoryPlan.Device.of(DeviceProbe.caps(), free),
+        ).budget
+        val small = key(512, 512)
+        assertEquals("the key's size is not the picture's", Res(1024, 1024), Res(small.width, small.height))
+        assertEquals("512", "1.25", budget(small, 3 * gb))
+        assertEquals("512, 4 GB free", "2.0", budget(small, 4 * gb))
+        // ⚠ The loaded engine takes memory itself: were that in the key, every Run would start it again.
+        ErrorReport.availableForTest = 4_500_000_000L
+        val first = key(512, 512)
+        assertEquals("started with room", "2.0", budget(first))
+        ErrorReport.availableForTest = 2 * gb
+        assertEquals("the same Run with the engine loaded: it serves again", first, key(512, 512))
+        assertEquals("the control: a start now would choose otherwise", "1.25", budget(key(512, 512)))
+        assertEquals("1024 after it: the same launch serves it", small, key(1024, 1024))
+        val edit = key(1024, 1024, "image")
+        assertNotEquals("a 1024 edit after it starts the engine again", small, edit)
+        assertEquals("with the budget it always had", "2.0", budget(edit, 3 * gb))
+        assertEquals("a 512 edit", "1.25", budget(key(512, 512, "image"), 3 * gb))
+        assertEquals("a 512 edit with a second picture", "1.25", budget(key(512, 512, "image", "reference"), 3 * gb))
+        assertEquals("with a third", "2.0", budget(key(512, 512, "image", "reference", "reference_3"), 3 * gb))
+        assertEquals("a large picture", "2.0", budget(key(1280, 1280), 3 * gb))
+        fun asked(spec: ModelSpec) = DitMemoryPlan.keyBudget(DitMemoryPlan.Request(spec, width = 512, height = 512, gpu = true), DitMemoryPlan.Device.of(s21))
+        val import = klein.copy(files = emptyList(), builds = emptyList())
+        assertEquals("an imported 4B", "1.25", asked(import))
+        assertEquals("an imported 9B, whose size the key does not know", null, asked(import.copy(ownDitParts = true)))
+        DeviceProbe.measuredForTest(s21.copy(arch = 73, soc = "SM8550", vtcmMb = 8))
+        Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, true)
+        assertEquals("from v73 on nothing changes", null, key(512, 512).memoryBudget)
     }
 }

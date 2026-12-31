@@ -1097,6 +1097,19 @@ object BackendProcess {
             ?.mapNotNull { n -> Family.entries.firstOrNull { it.name.equals(n.trim(), ignoreCase = true) } }?.toSet().orEmpty()
 
     /**
+     * ⭐ What a launch asks [DitMemoryPlan] for. ⚠ [res] is the launch KEY's size ([backendContextKey]: the model's native one), never the picture's: a
+     * rule that needs that belongs in [DitMemoryPlan.keyBudget].
+     */
+    internal fun launchRequest(context: Context, spec: ModelSpec?, res: Res, gpu: Boolean) = DitMemoryPlan.Request(
+        spec,
+        // ⭐ The launch's size: Klein 4B's whole cost grows with it ([DitMemoryPlan.footprint], GitHub #170).
+        width = res.width, height = res.height,
+        ditBytes = ditBytesOf(context, spec) + ownLoraBytesOf(context, spec),
+        gpuWhole = gpuWhole(spec),
+        gpu = gpu,
+    )
+
+    /**
      * ⭐ Pure: the run log's route line, "route: GPU (Auto)", "route: NPU without HMX (Run on: NPU)". The same decisions the
      * launch makes: [gpuRoute] (the GPU and the free RAM), a CPU pick or a chip whose DiTs run on the CPU, else the NPU.
      */
@@ -1391,13 +1404,7 @@ object BackendProcess {
                 // ⚠ Diagnostic: families tried on the GPU before they are measured ([DitRoute.trialFamilies]).
                 DitRoute.trialFamilies = readGpuFamilies(context)
                 val ditDevice = DitMemoryPlan.Device.of(DeviceProbe.caps(), ErrorReport.availableRamBytes())
-                val ditReq = DitMemoryPlan.Request(
-                    spec,
-                    // ⭐ The launch's size: Klein 4B's whole cost grows with it ([DitMemoryPlan.footprint], GitHub #170).
-                    width = res.width, height = res.height,
-                    ditBytes = ditBytesOf(context, spec) + ownLoraBytesOf(context, spec),
-                    gpuWhole = gpuWhole(spec),
-                    gpu = dit && !npu && !diagnosing && DitGpu.runs(spec),
+                val ditReq = launchRequest(context, spec, res, gpu = dit && !npu && !diagnosing && DitGpu.runs(spec)).copy(
                     snapRef = snapRef, snapRefStyle = snapRefStyle, snapRefWeighed = snapRefStrength != null, control = control, nets = nets, clip = clip,
                 )
                 // ⭐⭐ GitHub #105: Klein 9B on the GPU route only when free RAM holds its streamed footprint now; short of it
@@ -1405,7 +1412,9 @@ object BackendProcess {
                 val gpuRoute = ditReq.gpu && DitMemoryPlan.gpuRouteFits(ditReq, ditDevice)
                 if (ditReq.gpu && !gpuRoute) say(
                     "GPU route skipped: ${"%.1f".format(ditDevice.availBytes / 1e9)} GB free, ${spec?.label} needs " +
-                        "~${"%.1f".format((DitMemoryPlan.gpuNeed(ditReq) ?: 0L) / 1e9)} GB on the GPU; the NPU renders it this time (GitHub #105)",
+                        "~${"%.1f".format((DitMemoryPlan.gpuNeed(ditReq) ?: 0L) / 1e9)} GB on the GPU; it runs on the " +
+                        // ⚠ Not always the NPU: a chip below v73 has none for this model.
+                        "${spec?.let { routeWhere(it, false, hmxCaps(context, DeviceProbe.caps()), ownEngine) }} this time (GitHub #105)",
                 )
                 // ⭐ The run log says which route ran and why (the user, 2026-12-13).
                 if (dit && spec != null) say(routeLine(spec, gpuRoute, hmxCaps(context, DeviceProbe.caps()), ownEngine))

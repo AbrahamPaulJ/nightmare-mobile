@@ -179,7 +179,7 @@ internal fun referenceRoomless(
     // ⭐ The edit's own launch budget, as its sampler's key gets it (`SdSampler.contextKey`): one picture more than is wired.
     val keyBudget = spec?.let {
         com.abrah.nightmare.DitMemoryPlan.keyBudget(
-            com.abrah.nightmare.DitMemoryPlan.Request(it, family ?: it.family, w, h, wired + 1),
+            com.abrah.nightmare.DitMemoryPlan.Request(it, family ?: it.family, w, h, wired + 1, gpu = com.abrah.nightmare.DitGpu.runs(it)),
             device,
             learnedCap = if ((family ?: it.family).dit) com.abrah.nightmare.DeviceProbe.ditMapCapFor(it.id) else null,
         )

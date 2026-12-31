@@ -69,7 +69,9 @@ class CrashReportTest {
         assertTrue(lines.toString(), lines.any { "backend SDXL UNET loaded" in it })
         assertTrue(lines.toString(), lines.none { "executing segment" in it })
         assertTrue(lines.toString(), lines.any { it.startsWith("lowest ") && "MB free at" in it })
+        assertTrue("the run log reads it too", CrashReport.lowestFreeMb() != null)
         CrashReport.clear(ctx)
+        assertEquals("no run, no number", null, CrashReport.lowestFreeMb())
     }
 
     /** ⭐ A clean finish erases it, which is what makes its presence mean something. */

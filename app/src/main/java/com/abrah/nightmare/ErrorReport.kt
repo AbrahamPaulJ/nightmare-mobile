@@ -350,6 +350,7 @@ object ErrorReport {
                     "  decode check: " + listOfNotNull(f.run.decodeCheck, f.run.flatClip).joinToString("; ").ifEmpty { "nothing to redo" },
                 )
                 f.run.pictureTimes.forEach { appendLine("  picture times: $it") }
+                f.run.lowestFreeMb?.let { appendLine("  " + RunFacts.lowestWords(it)) }
                 appendLine()
             }
             appendLine("model: ${f.model ?: "none"}")
@@ -414,8 +415,11 @@ object ErrorReport {
                 else -> " (unknown chip, the floor)"
             } + " · VTCM ${caps.vtcmMb} MB"
 
+    @androidx.annotation.VisibleForTesting
+    internal var availableForTest: Long? = null
+
     /** `MemAvailable` from `/proc/meminfo`; 0 when unreadable. */
-    internal fun availableRamBytes(): Long = runCatching {
+    internal fun availableRamBytes(): Long = availableForTest ?: runCatching {
         File("/proc/meminfo").useLines { lines ->
             lines.first { it.startsWith("MemAvailable:") }.filter { it.isDigit() }.toLong() * 1024L
         }

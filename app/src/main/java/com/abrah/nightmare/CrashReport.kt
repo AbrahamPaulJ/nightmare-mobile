@@ -162,6 +162,9 @@ object CrashReport {
     private var lowestMb = Long.MAX_VALUE
     private const val RAM_TICK_MS = 2_000L
 
+    /** ⭐ The lowest free memory seen in the run that is on, MB; null before its first sample and with no run. */
+    fun lowestFreeMb(): Long? = synchronized(stages) { lowestMb.takeIf { marked != null && it != Long.MAX_VALUE } }
+
     /**
      * ⭐⭐ "…and is now at [step]", with the RAM free at that moment — one line per node.
      *

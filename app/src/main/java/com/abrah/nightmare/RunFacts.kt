@@ -72,11 +72,14 @@ object RunFacts {
         val flatClip: String? = null,
         /** ⭐ What each picture cost between the engine's last output and the canvas ([PictureTimes.words]). */
         val pictureTimes: List<String> = emptyList(),
+        /** ⭐ The lowest free memory of the run, MB ([CrashReport.lowestFreeMb]); null = not sampled. */
+        val lowestFreeMb: Long? = null,
     )
 
     private val parts = mutableListOf<Part>()
     private val private = LinkedHashSet<String>()
     private val engineLog = ArrayDeque<String>()
+    private var lowestMb: Long? = null
     private var decode: String? = null
     private var flat: String? = null
     private var engineFlat: String? = null
@@ -87,6 +90,7 @@ object RunFacts {
     fun begin(graph: Graph) {
         parts.clear()
         engineLog.clear()
+        lowestMb = null
         decode = null
         flat = null
         engineFlat = null
@@ -103,6 +107,16 @@ object RunFacts {
         parts += part
         return part.line
     }
+
+    /** ⭐ The run ends: its lowest free memory is kept for the report, and said for one the backend drew. */
+    @Synchronized
+    fun ended(lowest: Long?): String? {
+        lowestMb = lowest ?: return null
+        return lowestWords(lowest).takeIf { parts.any { it.backend } }
+    }
+
+    /** ⚠ Pure. */
+    fun lowestWords(mb: Long): String = "lowest free memory: ${gb(mb shl 20)} GB"
 
     /** ⭐ [FinishNow]: the model that is drawing ended its picture after step [at] of [of]. */
     @Synchronized
@@ -261,7 +275,7 @@ object RunFacts {
         val engine = engineFlat
         return Snapshot(
             parts.toList(), decode, engineLog.toList(), if (engine != null) engine.takeIf { it != decode } else flat,
-            times.mapNotNull { it.words() },
+            times.mapNotNull { it.words() }, CrashReport.lowestFreeMb() ?: lowestMb,
         )
     }
 

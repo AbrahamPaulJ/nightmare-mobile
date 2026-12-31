@@ -155,4 +155,16 @@ class RunFactsTest {
             "      context 12288 floats", "      encoder_hidden_states [1,77,2048]  pooled [1,1280]", "",
         )) assertNull(raw, RunFacts.videoLine(raw))
     }
+
+    /** ⭐ The lowest free memory is said at the end of a run the backend drew, and kept for its report. */
+    @Test
+    fun theLowestFreeMemoryIsSaidAndKept() {
+        assertEquals("nothing drawn", null, RunFacts.ended(900))
+        RunFacts.add(RunFacts.Part("FLUX.2 Klein 4B", backend = true))
+        assertEquals("not sampled", null, RunFacts.ended(null))
+        assertEquals("lowest free memory: 0.9 GB", RunFacts.ended(900))
+        assertEquals(900L, RunFacts.snapshot().lowestFreeMb)
+        RunFacts.begin(Graph(emptyList()))
+        assertEquals(null, RunFacts.snapshot().lowestFreeMb)
+    }
 }

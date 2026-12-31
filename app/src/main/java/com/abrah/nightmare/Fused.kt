@@ -1373,6 +1373,7 @@ class SdSampler(
         val capped = DitMemoryPlan.keyBudget(
             DitMemoryPlan.Request(
                 ModelCatalog.byId(key.model), family, p["width"]?.toIntOrNull() ?: 0, p["height"]?.toIntOrNull() ?: 0, pictures,
+                gpu = ModelCatalog.byId(key.model)?.let { DitGpu.runs(it) } == true,
             ),
             DitMemoryPlan.Device.of(DeviceProbe.caps()),
             learnedCap = if (family.dit) DeviceProbe.ditMapCapFor(key.model) else null,

@@ -50,6 +50,25 @@ class DitMemoryPlanCasesTest {
     private val gb16 = 15L shl 30
 
     private val cases = listOf(
+        // ── the GPU of a chip whose NPU runs no DiT ──
+        Case("1.6.500 S21 FE SM8350, 2026-12-31", 68, gb8, 3_026_000_000L, "flux2_klein_4b", 512, 512, gpu = true, expect = "budget=1.25 disk",
+            why = "2.0 GiB asks about 3.7 GB there; the smallest parts that hold a block and its working memory"),
+        Case("1.6.500 S21 FE SM8350, nearly nothing free", 68, gb8, 2 * gb, "flux2_klein_4b", 512, 512, gpu = true, expect = "budget=1.25 disk",
+            why = "it starts all the same: no new limit"),
+        Case("1.6.500 S21 FE SM8350, 1024", 68, gb8, 3_800_000_000L, "flux2_klein_4b", 1024, 1024, gpu = true, expect = "budget=1.25 disk",
+            why = "838 MB of working memory and a block of 138 fit"),
+        Case("1.6.500 S21 FE SM8350, 1024 edit", 68, gb8, 3_026_000_000L, "flux2_klein_4b", 1024, 1024, pictures = 1, gpu = true, expect = "budget=2.0 disk",
+            why = "twice the picture's working memory: a part would not fit 1.25"),
+        Case("1.6.500 S21 FE SM8350, over 1.3 megapixels", 68, gb8, 3_800_000_000L, "flux2_klein_4b", 1280, 1280, gpu = true, expect = "budget=2.0 disk",
+            why = "a part there may not fit 1.25"),
+        Case("1.6.500 S21 FE SM8350, 4 GB free", 68, gb8, 4 * gb, "flux2_klein_4b", 512, 512, gpu = true, expect = "budget=2.0 disk",
+            why = "room for the chip's own budget"),
+        Case("1.6.500 S21 FE SM8350, free memory unknown", 68, gb8, 0L, "flux2_klein_4b", 512, 512, gpu = true, expect = "budget=2.0 disk",
+            why = "as before"),
+        Case("DEVICES §3b, 8 Gen 2 on the GPU", 73, gb8, 3 * gb, "flux2_klein_4b", 512, 512, gpu = true, expect = "budget=2.0 disk",
+            why = "from v73 on nothing changes"),
+        Case("1.6.500 S21 FE SM8350 on the CPU", 68, gb8, 3 * gb, "flux2_klein_4b", 512, 512, expect = "budget=2.0 disk",
+            why = "the GPU route only"),
         // ── below v79: the ~3.1 GB map ──
         Case("1.6.127 OnePlus SM8650", 75, gb12, 5 * gb, "flux2_klein_4b", 1024, 1024, expect = "budget=2.75 disk",
             why = "Klein 4B's DiT as one segment failed to map; a budget splits it"),
