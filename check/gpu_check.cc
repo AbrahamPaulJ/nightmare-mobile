@@ -1,0 +1,668 @@
+// Speed and correctness of one Anima-shaped transformer on the phone's GPU, through ML Drift's OpenCL backend.
+// The weights are made up here, so this measures time and memory and never a picture.
+//
+//   gpu_check speed tokens=1024|4096 type=int8|fp16 [blocks=28] [sets=N] [passes=5] [piece=16] [prio=low] [i8conv=1] [profile=1]
+//   gpu_check check tokens=256 type=int8|fp16|fp32 [blocks=2]
+#include <sys/system_properties.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdarg>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include "absl/status/status.h"
+#include "absl/status/statusor.h"
+#include "ml_drift/cl/cl_command_queue.h"
+#include "ml_drift/cl/cl_event.h"
+#include "ml_drift/cl/environment.h"
+#include "ml_drift/cl/inference_context.h"
+#include "ml_drift/cl/opencl_wrapper.h"
+#include "ml_drift/cl/tensor.h"
+#include "ml_drift/common/data_type.h"
+#include "ml_drift/common/gpu_info.h"
+#include "ml_drift/common/gpu_model.h"
+#include "ml_drift/common/gpu_model_builder.h"
+#include "ml_drift/common/model_hints.h"
+#include "ml_drift/common/operations.h"
+#include "ml_drift/common/precision.h"
+#include "ml_drift/common/shape.h"
+#include "ml_drift/common/task/quant_params_conversion.h"
+#include "ml_drift/common/task/tensor_desc.h"
+#include "ml_drift/common/task/weights_conversion.h"
+#include "ml_drift/common/task/weights_layout.h"
+#include "ml_drift/common/tensor.h"
+
+namespace md = ml_drift;
+using md::Axis;
+using md::BHWC;
+using md::DataType;
+using md::GpuModelBuilder;
+using md::OHWI;
+using TH = GpuModelBuilder::TensorHandle;
+using Clock = std::chrono::steady_clock;
+
+namespace {
+
+constexpr int kDim = 2048, kHeads = 16, kHead = 128, kText = 1024, kTextTokens = 512, kMlp = 8192, kLora = 256;
+constexpr double kMaxSeconds = 180;
+constexpr long kFloorMb = 900;
+
+void Say(const char* f, ...) {
+  va_list a;
+  va_start(a, f);
+  vprintf(f, a);
+  va_end(a);
+  printf("\n");
+  fflush(stdout);
+}
+[[noreturn]] void Stop(const char* what, const std::string& why) {
+  Say("STOPPED %s: %s", what, why.c_str());
+  _exit(2);
+}
+#define MUST(x)                                             \
+  do {                                                      \
+    absl::Status st_ = (x);                                 \
+    if (!st_.ok()) Stop(#x, std::string(st_.message()));    \
+  } while (0)
+template <typename T>
+T Get(absl::StatusOr<T> v, const char* what) {
+  if (!v.ok()) Stop(what, std::string(v.status().message()));
+  return *std::move(v);
+}
+double Ms(Clock::time_point a) { return std::chrono::duration<double, std::milli>(Clock::now() - a).count(); }
+
+long ProcMb(const char* file, const char* key) {
+  FILE* f = fopen(file, "r");
+  if (!f) return -1;
+  char line[256];
+  long kb = -1;
+  const size_t n = strlen(key);
+  while (fgets(line, sizeof line, f))
+    if (!strncmp(line, key, n)) {
+      kb = atol(line + n);
+      break;
+    }
+  fclose(f);
+  return kb < 0 ? -1 : kb / 1024;
+}
+
+// Watches free memory and the clock on its own thread, and ends the program itself when either runs out.
+std::atomic<long> g_min_free{1 << 30};
+void Guard() {
+  std::thread([] {
+    const auto t0 = Clock::now();
+    for (;;) {
+      const long mb = ProcMb("/proc/meminfo", "MemAvailable:");
+      if (mb >= 0 && mb < g_min_free) g_min_free = mb;
+      if (mb >= 0 && mb < kFloorMb) {
+        Say("STOPPED: only %ld MB of memory left", mb);
+        _exit(3);
+      }
+      if (Ms(t0) > kMaxSeconds * 1000) {
+        Say("STOPPED: %.0f seconds are over", kMaxSeconds);
+        _exit(4);
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+  }).detach();
+}
+
+struct Rng {
+  uint64_t s;
+  explicit Rng(uint64_t seed) : s(seed * 0x9E3779B97F4A7C15ull + 0x1234567) {}
+  uint32_t Next() {
+    s ^= s << 13;
+    s ^= s >> 7;
+    s ^= s << 17;
+    return static_cast<uint32_t>(s >> 32);
+  }
+  float Unit() { return (Next() >> 8) * (2.0f / 16777216.0f) - 1.0f; }  // -1 to 1
+};
+uint64_t Hash(const std::string& s) {
+  uint64_t h = 1469598103934665603ull;
+  for (unsigned char c : s) h = (h ^ c) * 1099511628211ull;
+  return h | 1;
+}
+std::vector<float> Noise(const std::string& name, size_t n, float amp) {
+  Rng r(Hash(name));
+  std::vector<float> v(n);
+  for (float& x : v) x = r.Unit() * amp;
+  return v;
+}
+
+// One layer's made-up weights: whole numbers with one scale per output channel. fp16 and fp32 use the same values.
+struct RawWeights {
+  OHWI shape;
+  std::vector<int8_t> q;
+  std::vector<float> scale;
+};
+RawWeights MakeRaw(const std::string& seed, int out, int in) {
+  RawWeights w;
+  w.shape = OHWI(out, 1, 1, in);
+  w.q.resize(static_cast<size_t>(out) * in);
+  Rng r(Hash(seed));
+  size_t i = 0;
+  for (; i + 4 <= w.q.size(); i += 4) {
+    const uint32_t v = r.Next();
+    for (int k = 0; k < 4; ++k) w.q[i + k] = std::max<int>(-127, static_cast<int8_t>(v >> (8 * k)));
+  }
+  w.scale.resize(out);
+  const float base = 1.0f / (73.6f * std::sqrt(static_cast<float>(in)));
+  for (float& s : w.scale) s = base * (1.0f + 0.5f * r.Unit());
+  return w;
+}
+
+struct Rope {
+  std::vector<float> c, s;  // tokens x 64
+};
+Rope MakeRope(int tokens) {
+  const int side = static_cast<int>(std::lround(std::sqrt(static_cast<double>(tokens))));
+  const int dims[3] = {44, 42, 42};
+  Rope r;
+  r.c.resize(static_cast<size_t>(tokens) * 64);
+  r.s.resize(r.c.size());
+  for (int t = 0; t < tokens; ++t) {
+    const int pos[3] = {0, t / side, t % side};
+    int j = 0;
+    for (int a = 0; a < 3; ++a)
+      for (int k = 0; k < dims[a] / 2; ++k, ++j) {
+        const double ang = pos[a] / std::pow(10000.0, 2.0 * k / dims[a]);
+        r.c[t * 64 + j] = static_cast<float>(std::cos(ang));
+        r.s[t * 64 + j] = static_cast<float>(std::sin(ang));
+      }
+  }
+  return r;
+}
+
+struct Inputs {
+  std::vector<float> x, text, t, temb;
+};
+Inputs MakeInputs(int tokens) {
+  return {Noise("x", static_cast<size_t>(tokens) * kDim, 1.7f), Noise("text", static_cast<size_t>(kTextTokens) * kText, 1.7f),
+          Noise("t", kDim, 1.7f), Noise("temb", 3 * kDim, 0.5f)};
+}
+std::vector<float> NormGamma(const std::string& name) {
+  std::vector<float> g = Noise(name, kHead, 0.3f);
+  for (float& v : g) v += 1.0f;
+  return g;
+}
+
+// ---------------------------------------------------------------- the graph on the GPU
+
+struct Options {
+  int tokens = 1024, blocks = 28, sets = 0, passes = 5, piece = 16;
+  std::string type = "int8";
+  bool low = true, i8conv = true, profile = true, check = false;
+};
+
+class Gpu {
+ public:
+  Gpu(md::cl::Environment* env, const Options& o) : env_(env), o_(o), info_(env->GetDevicePtr()->GetInfo()) {
+    create_.precision = o.type == "fp32" ? md::CalculationsPrecision::kF32 : md::CalculationsPrecision::kF16;
+    create_.storage_type = md::cl::GetFastestStorageType(info_);
+    create_.hints.Add(md::ModelHints::kFastTuning);
+    if (!o.i8conv) create_.hints.Add(md::ModelHints::kDisallow8bitConvs);
+    type_ = o.type == "fp32" ? DataType::kFloat32 : DataType::kFloat16;
+    b_ = GpuModelBuilder(info_, create_.hints, create_.precision, create_.storage_type);
+  }
+
+  void Load(const Inputs& in, const Rope& rope) {
+    auto t0 = Clock::now();
+    const int n = o_.tokens;
+    TH x = Input(BHWC(1, 1, n, kDim), in.x), text = Input(BHWC(1, 1, kTextTokens, kText), in.text);
+    TH t = Input(BHWC(1, 1, 1, kDim), in.t), temb = Input(BHWC(1, 1, 1, 3 * kDim), in.temb);
+    cos_ = Input(BHWC(1, 1, n, kHead / 2), rope.c);
+    sin_ = Input(BHWC(1, 1, n, kHead / 2), rope.s);
+    const std::vector<md::ValueId> ids = {x.id, text.id, t.id, temb.id, cos_.id, sin_.id};
+    TH act = b_.SiLU(t);
+    for (int i = 0; i < o_.blocks; ++i) {
+      const std::string p = "set" + std::to_string(i % o_.sets) + ".";
+      TH gate;
+      TH h = AdaNorm(p + "ada_self", x, act, temb, &gate);
+      x = b_.Add(x, b_.Multiplication(Attention(p + "self", h, h, true), gate));
+      h = AdaNorm(p + "ada_cross", x, act, temb, &gate);
+      x = b_.Add(x, b_.Multiplication(Attention(p + "cross", h, text, false), gate));
+      h = AdaNorm(p + "ada_mlp", x, act, temb, &gate);
+      h = Linear(p + "fc2", b_.MakeGelu(Linear(p + "fc1", h, kMlp)), kDim);
+      x = b_.Add(x, b_.Multiplication(h, gate));
+    }
+    out_ = x;
+    host_.clear();
+    const double weights_ms = Ms(t0);
+    t0 = Clock::now();
+    md::GpuModel model;
+    MUST(b_.GetGpuModel(ids, {out_.id}, &model));
+    for (const auto& node : model.nodes) names_.push_back(node.name);
+    MUST(ctx_.InitFromGpuModel(create_, &model, env_));
+    MUST(env_->queue()->WaitForCompletion());
+    Say("load: %.1f s (weights %.1f, kernels %.1f), %zu GPU jobs", (weights_ms + Ms(t0)) / 1000, weights_ms / 1000, Ms(t0) / 1000,
+        names_.size());
+    Say("memory on the GPU: weights and inputs %.0f MB, between layers %.0f MB, constants %.0f MB", external_ / 1048576.0,
+        ctx_.GetSizeOfMemoryAllocatedForIntermediateTensors() / 1048576.0, ctx_.GetConstantTensorsSize() / 1048576.0);
+  }
+
+  // One pass. piece 0 hands the whole pass to the driver at once, otherwise `piece` jobs at a time with two in flight.
+  double Pass() {
+    const auto t0 = Clock::now();
+    md::cl::CLCommandQueue* q = env_->queue();
+    if (o_.piece <= 0) {
+      MUST(ctx_.AddToQueue(q));
+      MUST(q->WaitForCompletion());
+      return Ms(t0);
+    }
+    md::cl::CLEvent before;
+    for (int at = 0; at != -1;) {
+      md::cl::CLEvent e;
+      at = Get(ctx_.AddToQueue(q, at, o_.piece, &e), "AddToQueue");
+      md::cl::clFlush(q->queue());
+      if (before.is_valid()) before.Wait();
+      before = std::move(e);
+    }
+    MUST(q->WaitForCompletion());
+    return Ms(t0);
+  }
+
+  // Every job alone with its own clock: which kinds cost the time, and the longest one, which is what a screen would feel.
+  void Profile() {
+    md::cl::ProfilingCommandQueue* q = env_->profiling_queue();
+    std::map<std::string, std::pair<double, int>> kinds;
+    std::string longest;
+    double most = 0, sum = 0;
+    for (int at = 0, i = 0; at != -1; ++i) {
+      md::cl::CLEvent e;
+      at = Get(ctx_.AddToQueue(q, at, 1, &e), "AddToQueue");
+      e.Wait();
+      const double ms = e.GetEventTimeMs();
+      const std::string name = i < static_cast<int>(names_.size()) ? names_[i] : "?";
+      auto& k = kinds[name.substr(0, 90)];
+      k.first += ms;
+      ++k.second;
+      sum += ms;
+      if (ms > most) most = ms, longest = name;
+    }
+    Say("longest single GPU job: %.1f ms (%s)", most, longest.c_str());
+    std::vector<std::pair<double, std::string>> v;
+    for (auto& k : kinds) v.push_back({k.second.first, std::to_string(k.second.second) + " x " + k.first});
+    std::sort(v.rbegin(), v.rend());
+    Say("jobs alone add up to %.0f ms:", sum);
+    for (size_t i = 0; i < v.size() && i < 16; ++i) Say("  %7.1f ms %4.1f%%  %s", v[i].first, 100 * v[i].first / sum, v[i].second.c_str());
+  }
+
+  std::vector<float> Output() {
+    md::TensorFloat32 r;
+    MUST(ctx_.GetOutputTensor(out_.id, env_->queue(), &r));
+    return std::move(r.data);
+  }
+
+ private:
+  TH Input(const BHWC& s, const std::vector<float>& v) {
+    TH h = b_.AddTensor(s, type_);
+    md::TensorFloat32 t;
+    t.shape = s;
+    t.data = v;
+    md::TensorDescriptor d = h.tensor_desc;
+    d.UploadData(t);
+    Attach(h, d);
+    return h;
+  }
+  void Attach(const TH& h, const md::TensorDescriptor& d) {
+    tensors_.push_back(std::make_unique<md::cl::Tensor>());
+    MUST(tensors_.back()->CreateFromDescriptor(d, env_->context()));
+    MUST(env_->queue()->WaitForCompletion());
+    external_ += d.GetMemorySizeInBytes();
+    create_.external_immutable_tensors[h.id] = tensors_.back().get();
+  }
+  TH External(const md::TensorDescriptor& d) {
+    TH h = b_.AddTensor(d);
+    Attach(h, d);
+    return h;
+  }
+
+  struct Host {
+    md::WeightsDescription desc;
+    md::TensorDescriptor w, scale, sum;
+  };
+  // In a speed run every set gets memory of its own on the GPU but the same numbers, so they are made only once.
+  // In a check run every layer has its own numbers.
+  const Host& HostWeights(const std::string& name, int out, int in) {
+    const std::string key = o_.check ? name : std::to_string(out) + "x" + std::to_string(in);
+    auto it = host_.find(key);
+    if (it != host_.end()) return it->second;
+    if (o_.check) host_.clear();
+    RawWeights raw = MakeRaw(key, out, in);
+    Host h;
+    if (o_.type == "int8") {
+      md::Tensor<OHWI, DataType::kInt8> w;
+      w.shape = raw.shape;
+      w.data = std::move(raw.q);
+      h.desc = b_.GetFullyConnectedInt8WeightsDesc(raw.shape);
+      h.w = md::GetTensorDescriptorForWeightsLayout(w, h.desc);
+      h.sum = md::CreateConstantLinearTensorDescriptor(info_, md::GetWeightsAccumulatedInputChannels(w));
+      md::Tensor<OHWI, DataType::kFloat32> s;
+      s.shape = OHWI(out, 1, 1, 1);
+      s.data = raw.scale;
+      h.scale = md::ScaleOrZeroPointToTensorDesc(info_, s, type_);
+    } else {
+      md::Tensor<OHWI, DataType::kFloat32> w;
+      w.shape = raw.shape;
+      w.data.resize(raw.q.size());
+      for (int o = 0; o < out; ++o)
+        for (int i = 0; i < in; ++i) w.data[static_cast<size_t>(o) * in + i] = raw.q[static_cast<size_t>(o) * in + i] * raw.scale[o];
+      h.desc = b_.GetFullyConnectedWeightsDesc(type_, raw.shape);
+      auto d = md::GetTensorDescriptorsForWeightsLayout(w, h.desc);
+      if (d.size() != 1) Stop("weights", "the layout needs more than one tensor");
+      h.w = std::move(d[0]);
+    }
+    return host_[key] = std::move(h);
+  }
+  TH Linear(const std::string& name, const TH& x, int out) {
+    const int in = x.tensor_desc.GetBHWCShape().c;
+    auto it = weights_.find(name);
+    if (it == weights_.end()) {
+      const Host& h = HostWeights(name, out, in);
+      const OHWI shape(out, 1, 1, in);
+      GpuModelBuilder::Weights w;
+      if (o_.type == "int8") {
+        TH data = External(h.w), scale = External(h.scale), sum = External(h.sum);
+        w = md::CreateExternalWeights(data, h.desc, shape, OHWI(out, 1, 1, 1), &scale, nullptr, &sum);
+      } else {
+        w = md::CreateExternalWeights(External(h.w), h.desc, shape);
+      }
+      it = weights_.emplace(name, w).first;
+    }
+    if (o_.type == "int8") return b_.FullyConnectedInt8ExternalWeights(x, it->second, nullptr);
+    return Get(b_.FullyConnectedExternalWeights(x, it->second), "FullyConnectedExternalWeights");
+  }
+
+  TH AdaNorm(const std::string& p, const TH& x, const TH& act, const TH& temb, TH* gate) {
+    TH m = b_.Add(Linear(p + ".2", Linear(p + ".1", act, kLora), 3 * kDim), temb);
+    std::vector<TH> v = b_.Split(m, Axis::kChannels, std::vector<int>{kDim, kDim, kDim});  // shift, scale, gate
+    md::Tensor<md::Linear, DataType::kFloat32> one, zero;
+    one.shape = zero.shape = md::Linear(kDim);
+    one.data.assign(kDim, 1.0f);
+    zero.data.assign(kDim, 0.0f);
+    TH n = b_.LayerNormalization(x, one, zero, 1e-6f);
+    *gate = v[2];
+    return b_.Add(b_.Multiplication(n, b_.Add(v[1], 1.0f)), v[0]);
+  }
+  TH Heads(const TH& x) {  // (1, 1, tokens, 2048) to (1, 16, tokens, 128)
+    const int n = x.tensor_desc.GetBHWCShape().w;
+    return b_.Transpose(b_.Reshape(x, BHWC(1, n, kHeads, kHead)), BHWC(0, 2, 1, 3));
+  }
+  TH QkNorm(const std::string& name, const TH& x) {
+    md::Tensor<md::Linear, DataType::kFloat32> g;
+    g.shape = md::Linear(kHead);
+    g.data = NormGamma(o_.check ? name : "gamma");
+    return b_.RMSNormalization(x, 1e-6f, &g);
+  }
+  TH Rotate(const TH& x) {
+    std::vector<TH> h = b_.Split(x, Axis::kChannels, std::vector<int>{kHead / 2, kHead / 2});
+    TH a = b_.Elementwise(b_.Multiplication(h[0], cos_), b_.Multiplication(h[1], sin_), md::OperationType::kSub);
+    TH c = b_.Add(b_.Multiplication(h[1], cos_), b_.Multiplication(h[0], sin_));
+    return b_.Concat(a, c, Axis::kChannels);
+  }
+  TH Attention(const std::string& p, const TH& x, const TH& context, bool rope) {
+    TH q = QkNorm(p + ".qn", Heads(Linear(p + ".q", x, kDim)));
+    TH k = QkNorm(p + ".kn", Heads(Linear(p + ".k", context, kDim)));
+    TH v = Heads(Linear(p + ".v", context, kDim));
+    if (rope) q = Rotate(q), k = Rotate(k);
+    q = b_.Multiplication(q, 1.0f / std::sqrt(static_cast<float>(kHead)));
+    TH a = Get(b_.BatchedMatMulSoftmaxBatchedMatMul(q, b_.Transpose(k, BHWC(0, 1, 3, 2)), v), "attention");
+    a = b_.Reshape(b_.Transpose(a, BHWC(0, 2, 1, 3)), BHWC(1, 1, x.tensor_desc.GetBHWCShape().w, kDim));
+    return Linear(p + ".o", a, kDim);
+  }
+
+  md::cl::Environment* env_;
+  Options o_;
+  md::GpuInfo info_;
+  md::CreateGpuModelInfo create_;
+  DataType type_;
+  GpuModelBuilder b_;
+  std::vector<std::unique_ptr<md::cl::Tensor>> tensors_;  // must outlive the context below
+  md::cl::InferenceContext ctx_;
+  std::map<std::string, Host> host_;
+  std::map<std::string, GpuModelBuilder::Weights> weights_;
+  std::vector<std::string> names_;
+  uint64_t external_ = 0;
+  TH cos_, sin_, out_;
+};
+
+// ---------------------------------------------------------------- the same block on the CPU, in 32 bit
+
+void Parallel(int n, const std::function<void(int)>& f) {
+  std::atomic<int> next{0};
+  std::vector<std::thread> t;
+  for (int k = 0; k < 6; ++k)
+    t.emplace_back([&] {
+      for (int i; (i = next++) < n;) f(i);
+    });
+  for (auto& x : t) x.join();
+}
+float Dot(const float* a, const float* b, int n) {
+  float s[16] = {0};
+  for (int i = 0; i < n; i += 16)
+    for (int k = 0; k < 16; ++k) s[k] += a[i + k] * b[i + k];
+  float r = 0;
+  for (float v : s) r += v;
+  return r;
+}
+using Vec = std::vector<float>;
+Vec CpuLinear(const std::string& name, const Vec& x, int in, int out) {
+  const RawWeights raw = MakeRaw(name, out, in);
+  const int n = static_cast<int>(x.size() / in);
+  Vec y(static_cast<size_t>(n) * out);
+  Parallel(out, [&](int o) {
+    Vec w(in);
+    for (int i = 0; i < in; ++i) w[i] = raw.q[static_cast<size_t>(o) * in + i] * raw.scale[o];
+    for (int t = 0; t < n; ++t) y[static_cast<size_t>(t) * out + o] = Dot(&w[0], &x[static_cast<size_t>(t) * in], in);
+  });
+  return y;
+}
+void CpuQkNorm(const std::string& name, Vec& x) {
+  const Vec g = NormGamma(name);
+  for (size_t i = 0; i < x.size(); i += kHead) {
+    double s = 0;
+    for (int k = 0; k < kHead; ++k) s += static_cast<double>(x[i + k]) * x[i + k];
+    const float r = static_cast<float>(1.0 / std::sqrt(s / kHead + 1e-6));
+    for (int k = 0; k < kHead; ++k) x[i + k] *= r * g[k];
+  }
+}
+void CpuRotate(const Rope& r, Vec& x, int n) {
+  for (int t = 0; t < n; ++t)
+    for (int h = 0; h < kHeads; ++h) {
+      float* v = &x[static_cast<size_t>(t) * kDim + h * kHead];
+      for (int j = 0; j < 64; ++j) {
+        const float a = v[j], b = v[j + 64], c = r.c[t * 64 + j], s = r.s[t * 64 + j];
+        v[j] = a * c - b * s;
+        v[j + 64] = b * c + a * s;
+      }
+    }
+}
+Vec CpuAttention(const std::string& p, const Vec& x, const Vec& ctx, int cdim, const Rope* rope) {
+  Vec q = CpuLinear(p + ".q", x, kDim, kDim), k = CpuLinear(p + ".k", ctx, cdim, kDim), v = CpuLinear(p + ".v", ctx, cdim, kDim);
+  const int nq = static_cast<int>(q.size() / kDim), nk = static_cast<int>(k.size() / kDim);
+  CpuQkNorm(p + ".qn", q);
+  CpuQkNorm(p + ".kn", k);
+  if (rope) CpuRotate(*rope, q, nq), CpuRotate(*rope, k, nk);
+  Vec a(q.size(), 0.0f);
+  Parallel(nq * kHeads, [&](int j) {
+    const size_t at = static_cast<size_t>(j / kHeads) * kDim + (j % kHeads) * kHead;
+    const int off = (j % kHeads) * kHead;
+    Vec w(nk);
+    float top = -1e30f;
+    for (int i = 0; i < nk; ++i) {
+      w[i] = Dot(&q[at], &k[static_cast<size_t>(i) * kDim + off], kHead) / std::sqrt(static_cast<float>(kHead));
+      top = std::max(top, w[i]);
+    }
+    double sum = 0;
+    for (float& e : w) e = std::exp(e - top), sum += e;
+    for (int i = 0; i < nk; ++i) {
+      const float e = static_cast<float>(w[i] / sum);
+      const float* s = &v[static_cast<size_t>(i) * kDim + off];
+      for (int d = 0; d < kHead; ++d) a[at + d] += e * s[d];
+    }
+  });
+  return CpuLinear(p + ".o", a, kDim, kDim);
+}
+Vec CpuAdaNorm(const std::string& p, const Vec& x, const Vec& act, const Vec& temb, Vec* gate) {
+  Vec m = CpuLinear(p + ".2", CpuLinear(p + ".1", act, kDim, kLora), kLora, 3 * kDim);
+  for (size_t i = 0; i < m.size(); ++i) m[i] += temb[i];
+  gate->assign(m.begin() + 2 * kDim, m.end());
+  Vec y(x.size());
+  for (size_t t = 0; t < x.size(); t += kDim) {
+    double mean = 0, var = 0;
+    for (int i = 0; i < kDim; ++i) mean += x[t + i];
+    mean /= kDim;
+    for (int i = 0; i < kDim; ++i) var += (x[t + i] - mean) * (x[t + i] - mean);
+    const double r = 1.0 / std::sqrt(var / kDim + 1e-6);
+    for (int i = 0; i < kDim; ++i) y[t + i] = static_cast<float>((x[t + i] - mean) * r) * (1.0f + m[kDim + i]) + m[i];
+  }
+  return y;
+}
+void CpuAdd(Vec& x, const Vec& h, const Vec& gate) {
+  for (size_t i = 0; i < x.size(); ++i) x[i] += h[i] * gate[i % kDim];
+}
+Vec CpuRun(const Inputs& in, const Rope& rope, int blocks) {
+  Vec x = in.x, act = in.t, gate;
+  for (float& v : act) v = v / (1.0f + std::exp(-v));
+  for (int i = 0; i < blocks; ++i) {
+    const std::string p = "set" + std::to_string(i) + ".";
+    Vec h = CpuAdaNorm(p + "ada_self", x, act, in.temb, &gate);
+    CpuAdd(x, CpuAttention(p + "self", h, h, kDim, &rope), gate);
+    h = CpuAdaNorm(p + "ada_cross", x, act, in.temb, &gate);
+    CpuAdd(x, CpuAttention(p + "cross", h, in.text, kText, nullptr), gate);
+    h = CpuAdaNorm(p + "ada_mlp", x, act, in.temb, &gate);
+    h = CpuLinear(p + "fc1", h, kDim, kMlp);
+    for (float& v : h) v = 0.5f * v * (1.0f + std::erf(v * 0.70710678f));
+    CpuAdd(x, CpuLinear(p + "fc2", h, kMlp, kDim), gate);
+  }
+  return x;
+}
+
+// Signal to noise of what the blocks ADDED, so an untouched input cannot pass.
+double SnrDb(const Vec& want, const Vec& got, const Vec& in) {
+  double s = 0, e = 0;
+  for (size_t i = 0; i < want.size(); ++i) {
+    const double w = want[i] - in[i], d = static_cast<double>(got[i]) - want[i];
+    s += w * w;
+    e += d * d;
+  }
+  return 10 * std::log10(s / std::max(e, 1e-30));
+}
+
+void Looks(const Vec& v) {
+  size_t bad = 0, zero = 0;
+  double s = 0;
+  for (float x : v) {
+    if (!std::isfinite(x)) {
+      ++bad;
+      continue;
+    }
+    zero += x == 0;
+    s += static_cast<double>(x) * x;
+  }
+  Say("output: %zu values, %zu not finite, %zu zero, size %.3f: %s", v.size(), bad, zero, std::sqrt(s / v.size()),
+      bad == 0 && zero < v.size() / 2 ? "ok" : "BAD");
+}
+
+std::string Prop(const char* k) {
+  char v[PROP_VALUE_MAX] = {0};
+  __system_property_get(k, v);
+  return v;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  Options o;
+  if (argc < 2) {
+    Say("gpu_check speed|check [tokens=] [type=int8|fp16|fp32] [blocks=] [sets=] [passes=] [piece=] [prio=low|normal] [i8conv=] [profile=]");
+    return 1;
+  }
+  o.check = std::string(argv[1]) == "check";
+  if (o.check) o.tokens = 256, o.blocks = 2, o.passes = 1, o.profile = false;
+  for (int i = 2; i < argc; ++i) {
+    const std::string a = argv[i];
+    const size_t eq = a.find('=');
+    const std::string k = a.substr(0, eq), v = eq == std::string::npos ? "" : a.substr(eq + 1);
+    if (k == "tokens") o.tokens = atoi(v.c_str());
+    else if (k == "type" && (v == "int8" || v == "fp16" || v == "fp32")) o.type = v;
+    else if (k == "blocks") o.blocks = atoi(v.c_str());
+    else if (k == "sets") o.sets = atoi(v.c_str());
+    else if (k == "passes") o.passes = atoi(v.c_str());
+    else if (k == "piece") o.piece = atoi(v.c_str());
+    else if (k == "prio") o.low = v != "normal";
+    else if (k == "i8conv") o.i8conv = v != "0";
+    else if (k == "profile") o.profile = v != "0";
+    else {
+      Say("unknown argument %s", a.c_str());
+      return 1;
+    }
+  }
+  const int side = static_cast<int>(std::lround(std::sqrt(static_cast<double>(o.tokens))));
+  if (o.tokens < 16 || side * side != o.tokens || o.blocks < 1) {
+    Say("tokens must be a square number, blocks at least 1");
+    return 1;
+  }
+  // 16 bit weights are twice the size: 6 separate sets shared by the 28 blocks keep the peak under 3 GB.
+  if (o.sets <= 0) o.sets = o.type == "int8" ? o.blocks : std::min(o.blocks, 6);
+  o.sets = o.check ? o.blocks : std::min(o.sets, o.blocks);
+
+  const long free0 = ProcMb("/proc/meminfo", "MemAvailable:");
+  Guard();
+  MUST(md::cl::LoadOpenCL());
+  md::cl::Environment env;
+  md::cl::EnvironmentOptions eo;
+  eo.priority = o.low ? md::cl::PriorityHint::kLow : md::cl::PriorityHint::kNormal;
+  MUST(md::cl::CreateEnvironment(&env, eo));
+  const md::GpuInfo& info = env.GetDevicePtr()->GetInfo();
+  Say("chip %s, memory %ld MB, %ld MB free", Prop("ro.soc.model").c_str(), ProcMb("/proc/meminfo", "MemTotal:"), free0);
+  Say("GPU %s | %s | driver %s", info.opencl_info.device_name.c_str(), info.opencl_info.platform_version.c_str(),
+      info.opencl_info.driver_version.c_str());
+  Say("%s: %d tokens (%dx%d picture), %s, %d blocks with %d separate weight sets, %d jobs at a time, %s priority%s", argv[1], o.tokens,
+      side * 16, side * 16, o.type.c_str(), o.blocks, o.sets, o.piece, o.low ? "low" : "normal", o.i8conv ? "" : ", no int8 kernels");
+
+  const Inputs in = MakeInputs(o.tokens);
+  const Rope rope = MakeRope(o.tokens);
+  Gpu gpu(&env, o);
+  gpu.Load(in, rope);
+  Say("first pass: %.0f ms", gpu.Pass());
+  std::vector<double> t;
+  const auto t0 = Clock::now();
+  for (int i = 0; i < o.passes && (i == 0 || Ms(t0) < 80000); ++i) t.push_back(gpu.Pass());
+  if (!t.empty()) {
+    std::string all;
+    for (double x : t) all += " " + std::to_string(static_cast<long>(x));
+    std::sort(t.begin(), t.end());
+    Say("one pass: %.0f ms (median of %zu:%s)", t[t.size() / 2], t.size(), all.c_str());
+  }
+  const Vec got = gpu.Output();
+  Looks(got);
+  if (o.profile) gpu.Profile();
+  Say("memory: %ld MB less free at the lowest point, %ld MB peak in the program itself", free0 - g_min_free.load(),
+      ProcMb("/proc/self/status", "VmHWM:"));
+  if (o.check) {
+    const auto c0 = Clock::now();
+    const Vec want = CpuRun(in, rope, o.blocks);
+    Vec swapped = want;  // a control: the right numbers one token out of place must score badly
+    std::rotate(swapped.begin(), swapped.begin() + kDim, swapped.end());
+    Say("against the CPU in 32 bit (%.1f s): %.1f dB; control, one token out of place: %.1f dB", Ms(c0) / 1000, SnrDb(want, got, in.x),
+        SnrDb(want, swapped, in.x));
+  }
+  Say("DONE");
+  fflush(stdout);
+  _exit(0);
+}
