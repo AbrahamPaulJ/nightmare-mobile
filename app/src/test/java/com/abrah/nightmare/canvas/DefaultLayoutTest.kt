@@ -397,6 +397,19 @@ class DefaultLayoutTest {
         }
     }
 
+    /** ⭐ The two columns' names stand on one line, with an icon button beside one of them or not (Abraham, 1.6.501). */
+    @Test fun theColumnsNamesStandOnOneLine() {
+        val flow = defaultWorkflow()
+        show(flow)
+        fun middle(name: String) = rule.onAllNodesWithText(name, useUnmergedTree = true).fetchSemanticsNodes().first().let { it.positionInRoot.y + it.size.height / 2f }
+        val names = listOf("prompt", "generate").map { localizedNodeName(flow.graph.byId.getValue(it), NODE_TYPES, rule.activity).primary }
+        for (z in listOf(DefaultZoom.TWO80, DefaultZoom.TWO50)) {
+            rule.runOnIdle { zoom = z }
+            rule.waitForIdle()
+            assertEquals("$z $names", middle(names[0]), middle(names[1]), 2f)
+        }
+    }
+
     @Test fun aPhotoInTwoColumns() = step(DefaultZoom.TWO80, img2imgWorkflow(), "columns-w384-photo-80")
 
     /** ⭐ At the smallest size the whole flow is seen at once, its output too. */
