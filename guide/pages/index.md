@@ -1,6 +1,6 @@
 ---
 title: "Local AI image generation on Android, offline and free"
-description: "On-device AI image generation on Android: Stable Diffusion, SDXL, FLUX.2, Z-Image and more, plus video and music. Free, no account, offline after the model download. For Snapdragon phones, and Stable Diffusion 1.5 on others too."
+description: "On-device AI image generation on Android: Stable Diffusion, SDXL, Anima, MOSS-Image, FLUX.2, Z-Image and more, plus video and music. Free, no account, offline after the model download. For Snapdragon phones, and Stable Diffusion 1.5 on others too."
 ---
 
 # Nightmare Mobile: local AI image generation on Android
