@@ -870,6 +870,8 @@ object MusicNode : NodeType {
         val wav = File(dir, synthReq.nameWithoutExtension + if (r.mp3) "0.mp3" else "0.wav").apply { delete() }
         val device = deviceOverride ?: if (route == Route.CPU) "CPU" else "HTP0"
         val int8 = route == Route.INT8 && device != "CPU"
+        // ⭐ Everyone moves to the engine whose NPU jobs cannot get lost ([MusicEngine.MUSIC_BUILD]). ⚠ Not for the processor: it has no part in it.
+        if (device != "CPU") newestEngine(context, MusicEngine.music, say, onProgress)
         if (deviceOverride == null && !forceCpu) (if (picked) PICKED_CPU else cpuLine(caps, route))?.let { say(it) }
         // ⭐ The planner on HTP0 too since engine patch 009 (a 3 min plan in 31 s against 85 s on the CPU, S25): the NPU's
         // 8-bit matmul had rounded its scales in fp16, which ended plans early (`docs/MUSIC.md` §8).
@@ -880,7 +882,7 @@ object MusicNode : NodeType {
             params = MusicLog.params(
                 r, if (planned) "planner on ${MusicLog.where(lmDevice, int8)}" else if (MusicAudio.needsPlanner(r.copy(planner = true))) "no planner" else "instrumental",
             ),
-            engine = MusicEngine.BUILD,
+            engine = MusicEngine.build(context),
         )))
         // ⭐ An imported DiT runs from a private folder of links: the shipped text encoder, VAE and planner beside it.
         // ⚠ Not links INTO the shipped folder: that may be the shared Download folder, which takes no symlinks
@@ -1054,8 +1056,8 @@ object MusicNode : NodeType {
         val device = deviceOverride ?: if (route == Route.CPU) "CPU" else "HTP0"
         val int8 = route == Route.INT8 && device != "CPU"
         val split = int8
-        // ⭐ Archive 2's one gain is here, where the notes are written on the processor ([MusicEngine.YUE_BUILD]); every other song keeps archive 1.
-        if (split) newestEngine(context, MusicEngine.MUSIC, say, onProgress)
+        // ⭐ As in [renderSong]; from archive 1 it also brings the quicker `yue-synth` ([MusicEngine.YUE_BUILD]).
+        if (device != "CPU") newestEngine(context, MusicEngine.MUSIC, say, onProgress)
         if (deviceOverride == null) cpuLine(caps, route)?.let { say(it) }
         // ⭐ The sung score carries the lyrics, so no report may ([RunFacts.keepPrivate]).
         RunFacts.keepPrivate(r.score)
@@ -1162,8 +1164,9 @@ object MusicNode : NodeType {
         onProgress(Ops.Progress(0, 0, 0L, phase = "reading the cover's melody"))
         val t0 = System.currentTimeMillis()
         val device = deviceOverride ?: chipDevice(caps)
+        if (device != "CPU") newestEngine(context, MusicEngine.music, say, onProgress)
         say(RunFacts.add(RunFacts.Part(
-            model = MusicModel.COVER_LABEL, where = MusicLog.where(device), params = listOf("writing down the cover's melody"), engine = MusicEngine.BUILD,
+            model = MusicModel.COVER_LABEL, where = MusicLog.where(device), params = listOf("writing down the cover's melody"), engine = MusicEngine.build(context),
         )))
         val noScore = java.util.concurrent.atomic.AtomicBoolean(false)
         try {

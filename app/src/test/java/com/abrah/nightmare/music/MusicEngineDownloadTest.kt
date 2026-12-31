@@ -132,25 +132,42 @@ class MusicEngineDownloadTest {
         assertFalse(MusicEngine.isInstalled(app, p))
     }
 
-    /** ⭐ Archive 2 is archive 1 with another `yue-synth`: a phone with 1 (1.6.489 to 1.6.491) is asked for nothing. */
-    @Test fun aPhoneWithMusicEngineOneIsAskedForNothing() {
+    /** ⭐ Archive 5 repairs a hang: a phone with 2 or 1 still plays offline, and its next new song on the NPU fetches 5 first. Its kept songs stay. */
+    @Test fun aPhoneWithAnOlderMusicEngineMovesToTheRepairedOneAtItsNextNewSong() {
         val p = MusicEngine.MUSIC
-        assertTrue(p.url.endsWith("/music-engine-2/music-engine-2.zip"))
-        val (url, sizes) = p.before!!
-        assertEquals("https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/music-engine-1/music-engine-1.zip", url)
-        assertEquals(listOf(MusicEngine.YUE), p.files.filter { sizes[it.first] != it.second }.map { it.first })
+        val at = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/"
+        assertEquals(at + "music-engine-5/music-engine-5.zip", p.url)
+        val two = p.before!!
+        val one = p.older.single()
+        assertEquals(at + "music-engine-2/music-engine-2.zip", two.first)
+        assertEquals(at + "music-engine-1/music-engine-1.zip", one.first)
+        assertEquals("the libraries are as long as they were", listOf(MusicEngine.YUE), p.files.filter { two.second[it.first] != it.second }.map { it.first })
+        assertEquals(listOf(MusicEngine.YUE), p.files.filter { one.second[it.first] != it.second }.map { it.first })
         p.dir(app).mkdirs()
-        for ((n, size) in sizes) sparseFile(p.file(app, n), size)
-        p.stamp(app).writeText(url)
-        assertTrue(MusicEngine.isInstalled(app))
-        assertFalse(MusicEngine.isNewest(app, p))
-        assertEquals("ace-ci-52038692320", MusicEngine.yueBuild(app))
-        // Only YuE2 with its notes on the processor fetches the new one, and never as a condition.
-        val src = File("src/main/java/com/abrah/nightmare/music/MusicNode.kt").readText()
-        assertEquals(1, Regex("MusicEngine\\.refresh\\(").findAll(src).count())
-        assertTrue("if (split) newestEngine(context, MusicEngine.MUSIC, " in src)
+        for ((had, yue) in listOf(two to "ace-ci-52038692320+009", one to "ace-ci-52038692320")) {
+            for ((n, size) in had.second) sparseFile(p.file(app, n), size)
+            p.stamp(app).writeText(had.first)
+            assertTrue(MusicEngine.isInstalled(app))
+            assertFalse(MusicEngine.isNewest(app, p))
+            assertEquals(yue, MusicEngine.yueBuild(app))
+            assertEquals("ace-ci-51776487689", MusicEngine.build(app))
+        }
         sparseFile(p.file(app, MusicEngine.YUE), 5)
         assertFalse("a file cut short", MusicEngine.isInstalled(app))
+        for ((n, size, _) in p.files) sparseFile(p.file(app, n), size)
+        p.stamp(app).writeText(p.url)
+        assertEquals("ace-ci-52038692320+009+012+016", MusicEngine.yueBuild(app))
+        assertEquals(MusicEngine.MUSIC_BUILD, MusicEngine.build(app))
+        val src = File("src/main/java/com/abrah/nightmare/music/MusicNode.kt").readText()
+        assertEquals("one way, never a condition", 1, Regex("MusicEngine\\.refresh\\(").findAll(src).count())
+        for (f in listOf("suspend fun renderSong(", "suspend fun renderYue(", "suspend fun transcribe(")) {
+            val from = src.indexOf(f)
+            assertTrue(f, from > 0)
+            val fetch = src.indexOf("if (device != \"CPU\") newestEngine(context, MusicEngine.", from)
+            assertTrue("$f after the engine is there, before it starts", fetch in src.indexOf("needEngine(", from) until src.indexOf("runEngine(", from))
+        }
+        assertEquals("a kept song is filed under the build that first made it", 3, Regex("sha\\(.*MusicEngine\\.BUILD\\b").findAll(src).count())
+        assertEquals("ace-ci-51776487689", MusicEngine.BUILD)
     }
 
     /** ⭐ Flash's archive 2 repairs a hang: a phone with 1 (1.6.489 to 1.6.500) still plays offline, and its next new song fetches 2 first. Its kept songs stay. */

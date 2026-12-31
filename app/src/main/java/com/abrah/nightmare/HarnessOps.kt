@@ -4533,7 +4533,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
     private fun musicWhere() {
         val m = com.abrah.nightmare.music.MusicModel
         val e = com.abrah.nightmare.music.MusicEngine
-        say("music_where: build ${e.BUILD}, YuE2 ${e.YUE_BUILD}, Flash ${e.FLASH_BUILD}")
+        say("music_where: build ${e.build(ctx)}, YuE2 ${e.yueBuild(ctx)}, Flash ${e.FLASH_BUILD}")
         for (p in listOf(e.music, e.FLASH_PACK.takeIf { CpuFeatures.hasI8mm }).filterNotNull()) {
             say("  ${p.label}: installed ${e.isInstalled(ctx, p)}, ${if (e.bundled(ctx, p)) "in this build" else "downloaded"}, ${p.dir(ctx).absolutePath}")
             for ((name, _, _) in p.files.filter { p.isProgram(it.first) }) say("    ${e.command(ctx, name).joinToString(" ")} (${e.exe(ctx, name).length()} B)")
