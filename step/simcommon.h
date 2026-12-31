@@ -41,7 +41,7 @@ static void sim_start(int threads) {
     __asm__ volatile("ssr = %0; isync" : : "r"(ssr));
     const uint32_t vb = __rdcfg(__vtcm_base) << 16;
     for (uint32_t off = 0; off < (8u << 20); off += (1u << 20)) add_translation((void *) (vb + off), (void *) (vb + off), 0);
-    ctx.n_threads = threads; ctx.n_threads_div = init_fastdiv_values(threads); ctx.vtcm_base = (uint8_t *) vb; ctx.vtcm_size = 4u << 20; ctx.mdev.count = 1;
+    ctx.n_threads = threads; ctx.n_threads_div = init_fastdiv_values(threads); ctx.vtcm_base = (uint8_t *) vb; ctx.vtcm_size = 4u << 20; ctx.mdev.count = 1; ctx.hmx_enabled = true;
     octx.ctx = &ctx; octx.n_threads = threads; octx.n_threads_div = ctx.n_threads_div;
 }
 static struct htp_tensor tens(void * p, int type, int esz, int a, int b, int c, int d) {
