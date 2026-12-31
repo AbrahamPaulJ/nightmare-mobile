@@ -1,0 +1,46 @@
+# The third whole Anima picture of run RUN: its latent from the GPU program and the engine's, through one and the same decoder (diffusers' Qwen-Image VAE).
+name: gpu-decode
+on:
+  push:
+    branches: [gpu-check]
+    paths: [".github/workflows/gpu-decode.yml"]
+permissions:
+  contents: read
+  actions: read
+env:
+  RUN: "52933268734"
+jobs:
+  decode:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: "${{ runner.temp }}/a", run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/v"; . "$RUNNER_TEMP/v/bin/activate"
+          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu; pip install -q numpy pillow accelerate diffusers transformers
+          cd "$RUNNER_TEMP"; mkdir -p pictures; cat > d.py <<'P'
+          import numpy as np, torch
+          from PIL import Image
+          from diffusers import AutoencoderKLQwenImage
+          torch.set_grad_enabled(False)
+          vae = AutoencoderKLQwenImage.from_pretrained('Qwen/Qwen-Image', subfolder='vae', torch_dtype=torch.float32)
+          m, s = (torch.tensor(v).view(1, -1, 1, 1, 1) for v in (vae.config.latents_mean, vae.config.latents_std))
+          def draw(path, scale):
+              z = np.fromfile(path, 'f4'); n = int((z.size // 16) ** 0.5); z = torch.from_numpy(z).reshape(1, 16, 1, n, n)
+              x = vae.decode(z * s + m if scale else z).sample[0, :, 0]; return ((x.clamp(-1, 1) + 1) * 127.5).round().byte().permute(1, 2, 0).numpy()
+          db = lambda a, b: 10 * np.log10(255 ** 2 / max(((a.astype('f8') - b.astype('f8')) ** 2).mean(), 1e-9))
+          best = None
+          for n in ('512-1', '1024-1', '1024-2'):
+              own = np.asarray(Image.open(f'a/engine-pictures/engine-{n}.png').convert('RGB'))
+              if best is None:
+                  t = [db(own, draw(f'a/engine/{n}/final.f32', k)) for k in (False, True)]; best = t[1] > t[0]; print('=== scale of the latents: as it is %.1f dB, through mean and spread %.1f dB' % tuple(t), flush=True)
+              e, g = draw(f'a/engine/{n}/final.f32', best), draw(f'a/got/{n}.f32', best)
+              for k, v in (('engine', e), ('gpu', g)): Image.fromarray(v).save(f'pictures/{k}-{n}.png')
+              print(f"=== {n}: this decoder against the engine's own picture {db(own, e):.1f} dB; the GPU program's picture against the engine's {db(e, g):.1f} dB; control, one point to the side {db(e, np.roll(e, 1, 1)):.1f} dB", flush=True)
+          P
+          python d.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: decoded, path: "${{ runner.temp }}/pictures", retention-days: 14 }
