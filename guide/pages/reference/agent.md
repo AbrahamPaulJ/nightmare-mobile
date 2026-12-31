@@ -46,7 +46,7 @@ The first time, the agent shows its setup (the ⚙ brings it back):
 ## Starting a chat
 
 Just say what you want. Ask for a picture ("a watercolour fox in snow") and the agent builds the
-flow and runs it, with the run shown in the chat as the picture's frame and its log as it goes. Ask about the flow on the canvas
+flow and runs it. You see the picture forming in the chat, and the line under it names the model at work. Ask about the flow on the canvas
 ("make it 3:4 and darker", "add a pixel-art LoRA") and it changes that flow. Say "set up" or
 "don't run" and it builds the flow and stops, so you can check it and press Run yourself. Ask for the same picture with one
 thing changed and it keeps the seed. A message you have not sent yet stays in the box while you look at another view.
@@ -67,12 +67,27 @@ thing changed and it keeps the seed. A message you have not sent yet stays in th
 | find the settings people use with a checkpoint | reads CivitAI: base model, trigger words, sampler, steps, CFG and example prompts from its most-liked pictures |
 
 Its answers are formatted (headings, lists, code); the tools it used fold into one line per
-answer. Tap to see them. Every message has a copy button. **Run** sits at the bottom of the
-Chat view too, and opens the **Default** view on the output, where the picture appears.
+answer. Tap to see them. Every message has a copy button. The bar with **Run** is not shown in the
+Chat. If you started a run in another view, its bar with **Cancel** is there until it ends.
 
 Before it replaces a flow with **unsaved changes**, it asks: **Save first**, **Discard** or
 **Cancel**. **Stop** ends its turn, answers any question with Cancel and stops a render in
 flight. The bin clears the chat.
+
+### The finished picture
+
+It has the same icons as on the output in your flow: keep, share, use in another flow, star, download, upscale
+and Info. Tap it for full screen.
+
+**A picture is enlarged only when you ask for it**, for example with "make a poster and upscale it", or "yes" when the chat
+offers it. That holds even if **Auto upscale** is on in the open flow, and the flow keeps its switch. The Upscale flow
+always enlarges, since that is all it does.
+
+### How long it took
+
+Under each answer stands the time it took, and the time without the pictures. **Log** beside the newest one shows where the
+time went, and the icon next to it shares it. The tick **Include the log of the pictures** is on from the start.
+Your prompt is left out.
 
 Scroll up to re-read and the chat stays put: replies that arrive meanwhile show as a
 **N new messages** button, which takes you to the first of them.

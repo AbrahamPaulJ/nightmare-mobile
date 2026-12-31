@@ -79,7 +79,7 @@ another one from the sidebar replaces the sheet.
 | **Current flow** | The flow's name, **Unsaved** when it has changes that are not saved, and **Save flow**. Opening another model keeps them: each model's flow brings your last changes back the next time you open it (Settings → Appearance → Views, **Keep the edits of each flow**, turns this off). A saved flow opened from Flows is always the version you saved |
 | **Model** | The model this flow uses and its state. **Idle**, **Loading** or **Loaded**: and the free memory |
 | **Settings** | [Settings](../reference/settings.md) |
-| **Device** | This phone's chip and NPU. [Install](install.md#check-what-your-phone-can-run) |
+| **Device** | Your chip, the free memory and storage, and what runs on this phone. [Install](install.md#check-what-your-phone-can-run) |
 | **Support** | **Buy me a coffee**: why donations help, the Buy Me a Coffee and Afdian (爱发电) links, and the author's other two apps (npuforge and FaceFusion Mobile) |
 
 <figure markdown>
