@@ -67,14 +67,14 @@ jobs:
             -DPREBUILT_LIB_DIR=android_aarch64
 
       - name: Build
-        run: cmake --build build --target bench_write -j "$(nproc)"
+        run: cmake --build build --target bench_write htp-v79 -j "$(nproc)"
 
       - name: Collect
         run: |
           mkdir -p out && cp build/bench_write out/
           "$ANDROID_NDK_ROOT"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip out/bench_write
           find build -name 'libggml-htp-v*.so' -exec cp {} out/ \;
-          ls -la out && sha256sum out/*
+          ls -la out && test -f out/libggml-htp-v79.so && sha256sum out/*
 
       - name: Upload the check for a phone's shell
         uses: actions/upload-artifact@v4
