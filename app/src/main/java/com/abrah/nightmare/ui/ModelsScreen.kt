@@ -84,6 +84,8 @@ data class ToolRow(
     val npuWrong: Boolean = false,
     /** ⭐ On the processor here with no NPU to blame: the engine has no file for it ([com.abrah.nightmare.music.MusicNode.saysCpuOnly]). */
     val cpuOnly: Boolean = false,
+    /** ⭐ The chip's name where the model is offered but has never run on a real one ([com.abrah.nightmare.music.MusicModel.flashExperimental]): the card says so, as a picture model's. */
+    val experimentalOn: String? = null,
     /**
      * ⭐ downloads-5: a stopped download's bytes are here ([com.abrah.nightmare.ModelFiles.partial]): the card says
      * "Incomplete", its button Repair, and ⋮ has Delete, as a half-present catalogue model ([ModelRow.partial]).
@@ -139,7 +141,7 @@ internal data class MusicCardOffer(val download: Boolean, val use: Boolean, val 
  * ⚠ Pure: [MusicCardOffer] for a model this chip [runs] or not ([ToolRow.supported], which the view model reads from
  * [com.abrah.nightmare.music.MusicNode.runsOn]) and that is [installed] or not. ONE rule for every music card
  * ([MusicModelCard], and an import's): a model the chip does not run offers no download and no Use, and says so while it
- * is not installed, or while its text gives no reason of its own ([saysWhy]: an installed Flash below v79). ⚠ Each card wrote its own, and XL's, Flash's and an imported YuE2's kept Use on such a chip (a model
+ * is not installed, or while its text gives no reason of its own ([saysWhy]: an installed Flash on a 7+ Gen 3). ⚠ Each card wrote its own, and XL's, Flash's and an imported YuE2's kept Use on such a chip (a model
  * downloaded before the chip's NPU was found to get songs wrong, or before this phone's own self-test failed): the Music
  * node's Model list no longer had the model and the run refused it. A control that does nothing is not shown.
  */
@@ -161,7 +163,7 @@ private fun MusicModelCard(
     onUse: () -> Unit,
     terms: Int? = null,
 ) {
-    val note = musicNote(row.onCpu, row.npuWrong, row.cpuOnly)
+    val note = musicNote(row.onCpu, row.npuWrong, row.cpuOnly) ?: row.experimentalOn?.let { stringResource(R.string.moss_experimental, it) }
     val offer = musicCardOffer(row.supported, row.installed, saysWhy = row.npuWrong)
     AddonCard(
         title = row.label,

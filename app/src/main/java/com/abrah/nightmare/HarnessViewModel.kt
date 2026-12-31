@@ -5786,6 +5786,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠⚠ Never offered where it would run on the CPU ([com.abrah.nightmare.music.MusicModel.flashRuns]).
             supported = com.abrah.nightmare.music.MusicNode.runsOn(com.abrah.nightmare.music.MusicNode.FLASH, DeviceProbe.caps()),
             npuWrong = com.abrah.nightmare.music.MusicNode.saysNotHere(com.abrah.nightmare.music.MusicNode.FLASH, DeviceProbe.caps(), ok),
+            experimentalOn = DeviceProbe.caps().let { c -> if (m.flashExperimental(c)) DeviceProbe.chipName(c.soc) else null },
         )
     }
 

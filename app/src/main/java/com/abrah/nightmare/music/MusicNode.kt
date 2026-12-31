@@ -126,7 +126,7 @@ object MusicNode : NodeType {
         !com.abrah.nightmare.CpuFeatures.hasI8mm && (isFlash(model) || isYue(model) || model == XL) -> false
         // ⚠ ...and cores older than that build's (no dotprod or no fp16) have none at all.
         !MusicEngine.startsHere(MusicEngine.MAIN) -> false
-        isFlash(model) -> MusicModel.flashRuns(caps.arch, caps.known, caps.musicNpuWrong)
+        isFlash(model) -> MusicModel.flashRuns(caps.arch, caps.known, caps.musicNpuWrong, caps.gen2)
         isYue(model) -> MusicModel.yueRuns(caps.arch, caps.musicNpuWrong, caps.musicInt8)
         model == XL -> MusicModel.xlRuns(caps.arch, caps.known, caps.musicNpuWrong)
         else -> true
@@ -153,7 +153,7 @@ object MusicNode : NodeType {
      * - YuE2 and an imported YuE2 wherever they do not run, [installed] or not ([MusicModel.yueRuns]); its covers by [coversOn].
      * - XL once it is installed (review round four): its card has no Use there and said nothing. Not installed, it keeps
      *   "this device cannot run it" alone. [MusicModel.xlRuns] refuses a known chip for that NPU and nothing else.
-     * - Flash once it is installed, and only where that NPU is wrong. ⚠ It is also refused below v79 and on a chip nobody knows
+     * - Flash once it is installed, and only where that NPU is wrong. ⚠ It is also refused on a v73 that is no 8 Gen 2, below v73 and on a chip nobody knows
      *   ([MusicModel.flashRuns]), where the sentence would not be true: there its card says "this device cannot run it".
      * ACE-Step 1.5 and an imported one run everywhere.
      */
@@ -682,10 +682,10 @@ object MusicNode : NodeType {
     internal fun previewDone(exit: Int, finished: Boolean, outBytes: Long): Boolean = outBytes > 0 && (exit == 0 || finished)
 
     /**
-     * ⭐ Said when Flash is chosen on a chip it may not run on ([MusicModel.flashRuns]: v79 to v81), before any download.
+     * ⭐ Said when Flash is chosen on a chip it may not run on ([MusicModel.flashRuns]: v75 to v81 and the 8 Gen 2), before any download.
      * ⚠ Review music-2: it said "an 8 Elite or newer", which an 8 Elite Gen 6 (v85, refused here) is.
      */
-    internal const val FLASH_NEEDS_NPU = "ACE-Music V1 Flash runs only on the NPU of an 8 Elite, 8 Elite Gen 5 or 8 Gen 5: " +
+    internal const val FLASH_NEEDS_NPU = "ACE-Music V1 Flash runs only on the NPU of an 8 Gen 2, 8 Gen 3, 8 Elite, 8 Elite Gen 5 or 8 Gen 5: " +
         "choose ACE-Step 1.5 in the Music node's Model"
 
     /** ⭐ Said when Flash's DiT would put more than its cap of work on the CPU (flash-ci patch 001's refusal). */
@@ -800,6 +800,19 @@ object MusicNode : NodeType {
             if (pack === MusicEngine.FLASH_PACK) com.abrah.nightmare.NeedsDownload.MUSIC_FLASH_ENGINE else com.abrah.nightmare.NeedsDownload.MUSIC_ENGINE,
             "This song needs the ${pack.label} (${(pack.bytes + 500_000) / 1_000_000} MB), which is now a download of its own: download it and run again",
         )
+    }
+
+    /** ⭐ The [better] archive of [pack] in place of the one before, for the song about to be made. ⚠ It never stops that song ([MusicEngine.refresh]). */
+    private suspend fun newestEngine(context: Context, pack: MusicEngine.Pack, better: String, say: (String) -> Unit, onProgress: (Ops.Progress) -> Unit) {
+        if (MusicEngine.isNewest(context, pack)) return
+        val run = currentCoroutineContext()
+        onProgress(Ops.Progress(0, 0, 0L, phase = "getting a $better music engine (${pack.bytes / 1_000_000} MB)"))
+        val came = try {
+            MusicEngine.refresh(context, pack, {}) { !run.isActive }
+        } catch (e: com.abrah.nightmare.ModelInstaller.Cancelled) {
+            throw CancellationException("stopped").apply { initCause(e) }
+        }
+        say(if (came) "  a $better music engine came" else "  a $better music engine could not be fetched now: this song uses the one on the phone")
     }
 
     private suspend fun renderSong(
@@ -931,7 +944,7 @@ object MusicNode : NodeType {
         onProgress: (Ops.Progress) -> Unit,
     ): Value.Video = withContext(Dispatchers.IO) {
         val caps = chipCaps(context)
-        if (caps == null || !MusicModel.flashRuns(caps.arch, caps.known, caps.musicNpuWrong)) throw IllegalStateException(FLASH_NEEDS_NPU)
+        if (caps == null || !MusicModel.flashRuns(caps.arch, caps.known, caps.musicNpuWrong, caps.gen2)) throw IllegalStateException(FLASH_NEEDS_NPU)
         if (!MusicModel.isFlashInstalled(context)) {
             throw com.abrah.nightmare.NeedsDownload(
                 com.abrah.nightmare.NeedsDownload.MUSIC_FLASH,
@@ -942,20 +955,23 @@ object MusicNode : NodeType {
         val model = MusicModel.flashFile(context)
         val key = sha(
             MusicAudio.flashArgs(r, model.name, "song.wav", 4).joinToString("\u0000") +
-                "\u0000" + MusicEngine.FLASH_BUILD + "\u0000flash\u0000" + version,
+                "\u0000" + MusicEngine.FLASH_SONGS + "\u0000flash\u0000" + version,
         )
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
         val out = File(dir, "music_$key.mp4")
         keptSong(context, r, key, out, images, say, onProgress)?.let { return@withContext it }
         needEngine(context, MusicEngine.FLASH_PACK)
+        // ⭐ Archive 1 could stop in the middle of a song for good ([MusicEngine.FLASH]): everyone moves to the repaired one.
+        newestEngine(context, MusicEngine.FLASH_PACK, "repaired", say, onProgress)
         // ⚠ Its parts are loaded one after another and still reach 3.8 GB with the NPU's buffers ([MusicModel.FLASH_RAM]).
-        freeMemoryFor(context, say, need = MusicModel.unloadBelow(MusicModel.FLASH_RAM))
+        if (MusicModel.flashChecksRam(caps.arch)) requireRam(context, MusicModel.FLASH_LABEL, MusicModel.FLASH_RAM, say)
+        else freeMemoryFor(context, say, need = MusicModel.unloadBelow(MusicModel.FLASH_RAM))
         val wav = File(dir, "flash_$key.wav").apply { delete() }
         val threads = allowedCpus().coerceIn(1, 4)
         say(RunFacts.add(RunFacts.Part(
             model = MusicModel.FLASH_LABEL, where = MusicLog.where("HTP0"),
             params = MusicLog.params(r, "reads the text on the CPU"),
-            engine = MusicEngine.FLASH_BUILD,
+            engine = if (MusicEngine.isNewest(context, MusicEngine.FLASH_PACK)) MusicEngine.FLASH_BUILD else MusicEngine.FLASH_SONGS,
             memory = listOf("its parts loaded one after another", "$threads CPU threads"),
         )))
         onProgress(Ops.Progress(0, 0, 0L, phase = "planning and composing"))
@@ -1039,16 +1055,7 @@ object MusicNode : NodeType {
         val int8 = route == Route.INT8 && device != "CPU"
         val split = int8
         // ⭐ Archive 2's one gain is here, where the notes are written on the processor ([MusicEngine.YUE_BUILD]); every other song keeps archive 1.
-        if (split && !MusicEngine.isNewest(context, MusicEngine.MUSIC)) {
-            val run = currentCoroutineContext()
-            onProgress(Ops.Progress(0, 0, 0L, phase = "getting a faster music engine (${MusicEngine.MUSIC.bytes / 1_000_000} MB)"))
-            val came = try {
-                MusicEngine.refresh(context, MusicEngine.MUSIC, {}) { !run.isActive }
-            } catch (e: com.abrah.nightmare.ModelInstaller.Cancelled) {
-                throw CancellationException("stopped").apply { initCause(e) }
-            }
-            say(if (came) "  a faster music engine came" else "  a faster music engine could not be fetched now: this song uses the one on the phone")
-        }
+        if (split) newestEngine(context, MusicEngine.MUSIC, "faster", say, onProgress)
         if (deviceOverride == null) cpuLine(caps, route)?.let { say(it) }
         // ⭐ The sung score carries the lyrics, so no report may ([RunFacts.keepPrivate]).
         RunFacts.keepPrivate(r.score)

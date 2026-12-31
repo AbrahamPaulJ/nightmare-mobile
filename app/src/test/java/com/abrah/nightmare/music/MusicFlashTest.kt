@@ -18,8 +18,10 @@ class MusicFlashTest {
     fun flashRunsOnlyOnTheNpusItIsBuiltForNeverOnTheCpu() {
         assertTrue("the S25", MusicModel.flashRuns(79, known = true))
         assertTrue(MusicModel.flashRuns(81, known = true))
-        assertFalse("v75: unmeasured, refused", MusicModel.flashRuns(75, known = true))
-        assertFalse(MusicModel.flashRuns(73, known = true))
+        assertTrue("the 8 Gen 3", MusicModel.flashRuns(75, known = true))
+        assertTrue("the 8 Gen 2, by name", MusicModel.flashRuns(73, known = true, gen2 = true))
+        assertFalse("another v73, the 7+ Gen 3 too", MusicModel.flashRuns(73, known = true))
+        assertFalse("an 8 Gen 2 whose NPU failed its self-test", MusicModel.flashRuns(73, known = true, noFp16Hmx = true, gen2 = true))
         assertFalse("music runs on the CPU there", MusicModel.flashRuns(69, known = true))
         assertFalse("an unknown chip would run it on the CPU: refused, unlike XL", MusicModel.flashRuns(79, known = false))
         assertTrue("XL keeps its own rule", MusicModel.xlRuns(68, known = false))

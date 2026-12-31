@@ -61,8 +61,8 @@ Every setting is explained in [Music](../flows/music.md).
 - The same words can come out sung better or worse. Leave **Seed** at 0 for a new version each time, and keep the number of
   the one you like.
 - ACE-Step 1.5 XL and YuE2 are new on the 8 Gen 2 and 8 Gen 3. We have not run them on a real phone with those chips yet.
-- ACE-Music V1 Flash runs only on the 8 Elite, 8 Elite Gen 5 and 8 Gen 5, and has its own licence, which you accept before you
-  use it.
+- ACE-Music V1 Flash runs on the 8 Elite, 8 Elite Gen 5 and 8 Gen 5 and, experimental and not tried on a real one yet, on the
+  8 Gen 3 and 8 Gen 2. It has its own licence, which you accept before you use it.
 
 ## See also
 

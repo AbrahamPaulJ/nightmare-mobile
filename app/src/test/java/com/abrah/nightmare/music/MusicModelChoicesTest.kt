@@ -6,7 +6,7 @@ import org.junit.Test
 
 /**
  * ⭐ Review knob-parity-1 (2026-12-24): the Music node's Model dropdown listed every model on every chip, so an 8 Gen 3
- * was offered ACE-Music V1 Flash and an 8s Gen 3 XL and YuE2, and the run refused each. Only what the chip runs now,
+ * (which could not run it then) was offered ACE-Music V1 Flash and an 8s Gen 3 XL and YuE2, and the run refused each. Only what the chip runs now,
  * by the run's own gates; the node's current model stays.
  */
 class MusicModelChoicesTest {
@@ -21,11 +21,9 @@ class MusicModelChoicesTest {
     }
 
     @Test
-    fun anEightGen3IsNotOfferedFlash() {
-        assertEquals(
-            listOf(MusicNode.TURBO, MusicNode.XL, MusicNode.YUE),
-            MusicNode.modelsOffered(all, MusicNode.TURBO, caps(75, "SM8650")),
-        )
+    fun anEightGen3AndAnEightGen2AreOfferedEveryModel() {
+        assertEquals(all, MusicNode.modelsOffered(all, MusicNode.TURBO, caps(75, "SM8650")))
+        assertEquals(all, MusicNode.modelsOffered(all, MusicNode.TURBO, caps(73, "SM8550")))
     }
 
     @Test
@@ -44,7 +42,7 @@ class MusicModelChoicesTest {
         // ⭐ A saved flow that holds Flash still shows Flash, as the video chooser keeps its node's type.
         assertEquals(
             listOf(MusicNode.TURBO, MusicNode.XL, MusicNode.YUE, MusicNode.FLASH),
-            MusicNode.modelsOffered(all, MusicNode.FLASH, caps(75, "SM8650")),
+            MusicNode.modelsOffered(all, MusicNode.FLASH, caps(73, "SM7675")),
         )
     }
 
