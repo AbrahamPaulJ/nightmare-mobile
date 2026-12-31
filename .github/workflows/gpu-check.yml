@@ -1,0 +1,38 @@
+# Builds a GPU speed and correctness check on Google's ML Drift (Apache-2.0, OpenCL) for Android arm64. Nothing is published.
+name: gpu-check
+on:
+  push:
+    branches: [gpu-check]
+permissions:
+  contents: read
+env:
+  MLD: 0a90993b6d9eb877bd99530e235a2b91c802dcb5
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: ML Drift at the pinned commit
+        run: |
+          set -euo pipefail
+          git init -q mld; cd mld; git fetch -q --depth 1 https://github.com/google-ai-edge/ml-drift "$MLD"; git checkout -q FETCH_HEAD
+          sudo apt-get update -q; sudo apt-get install -yq ninja-build ccache
+          if [ -d ../check ]; then cp -r ../check ml_drift/samples/check; echo 'add_subdirectory(samples/check)' >> ml_drift/CMakeLists.txt; fi
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: "gpu-check-${{ github.sha }}", restore-keys: gpu-check- }
+      - name: Configure
+        run: |
+          set -euo pipefail
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"; echo "$ANDROID_NDK_HOME"; cmake --version
+          cd mld/ml_drift; cmake --preset android-arm64-release-static-cl -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - name: Build
+        run: |
+          set -euo pipefail
+          cd mld/build/android-release-static-cl
+          T=mld_samples_stable_diffusion_sd_gpu_opencl; if [ -d ../../ml_drift/samples/check ]; then T=gpu_check; fi
+          ninja "$T"; mkdir -p "$RUNNER_TEMP/out"; F=$(find . -type f -name "$T" -perm -u+x | head -1); ls -l "$F"
+          S=$(ls -d "${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"/toolchains/llvm/prebuilt/linux-x86_64/bin); "$S/llvm-strip" -o "$RUNNER_TEMP/out/$T" "$F"; "$S/llvm-readelf" -d "$RUNNER_TEMP/out/$T" | grep NEEDED
+          cp ../../LICENSE "$RUNNER_TEMP/out/ML-DRIFT-LICENSE.txt"; ls -l "$RUNNER_TEMP/out"; sha256sum "$RUNNER_TEMP/out/"*
+      - uses: actions/upload-artifact@v4
+        with: { name: gpu-check, path: "${{ runner.temp }}/out", retention-days: 30 }
