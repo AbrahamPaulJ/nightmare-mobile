@@ -177,14 +177,14 @@ class SdSampler(
         // ⭐ A mask picture on every inpaint node (GitHub #179): white = repaint, black = keep ([MASK_PORT]).
         if (inpaint) Port(MASK_PORT, "IMAGE") else null,
         // ⚠ Not on Fibo's inpaint: Bria allows a mask only with exactly one picture ([FIBO2_INPAINT], GitHub #179).
-        if ((family.edit && !(inpaint && family == Family.FIBO2)) || family == Family.SD15_SWAP || family == Family.SDXL_SWAP ||
+        if ((family.edit && !(inpaint && family == Family.FIBO2) && !onePicture(family)) || family == Family.SD15_SWAP || family == Family.SDXL_SWAP ||
             // ⭐ …and on Anima the character SnapRef reads ([SnapRef], GitHub #182), and a second one's below.
             SnapRef.takes(family, inpaint)
         )
             Port("reference", "IMAGE") else null,
         // ⭐ Images 3 and 4 on a DiT edit (the user's call, 2026-10-21: up to 4 in all): sent after `reference`, whole,
         // bounded by [REF_MAX]. ⚠ Shown one at a time in the graph ([inputsFor]): wiring one reveals the next.
-        *(if (family.edit && family.dit && !inpaint) EXTRA_REFS.map { Port(it, "IMAGE") }.toTypedArray() else emptyArray()),
+        *(if (family.edit && family.dit && !inpaint && !onePicture(family)) EXTRA_REFS.map { Port(it, "IMAGE") }.toTypedArray() else emptyArray()),
         if (SnapRef.takesMore(family, inpaint)) Port(SnapRef.SECOND, "IMAGE") else null,
         // ⭐⭐ SD 1.5 Swap's ControlNet picture — OPTIONAL: unwired, the picture
         // picked on the node is used ([CONTROL_IMAGE]). Swap only, for the same
@@ -617,6 +617,9 @@ class SdSampler(
         }
 
         /** ⭐ An image edit's node type: the ones with the *Allow padding* switch ([ALLOW_PAD]). */
+        /** ⭐ An editor that reads one picture, the one it changes: no `reference` port and none after it. */
+        fun onePicture(family: Family): Boolean = family == Family.KREA2_EDIT
+
         fun isEdit(type: String): Boolean = ALL.firstOrNull { it.name == type }?.let { it.family.edit && !it.inpaint } == true
 
         /** Whether [node] is a FLUX.2 edit that may pad — [padRuleOf] asks. */
@@ -829,6 +832,8 @@ class SdSampler(
         val IDEOGRAM = SdSampler("ideogram.sample", Family.IDEOGRAM, inpaint = false)
         /** ⭐ Ideogram 4.6 (`dit/316`): text to image and an editor ([Family.edit]), its 3-step LoRA always on. ⚠ No inpaint: not measured. */
         val IDEOGRAM46 = SdSampler("ideogram46.sample", Family.IDEOGRAM46, inpaint = false)
+        /** ⭐ Krea 2 Edit and Krea 2 Identity Edit (`dit/324`): one picture in, no inpaint ([onePicture]). */
+        val KREA2_EDIT = SdSampler("krea2edit.sample", Family.KREA2_EDIT, inpaint = false)
         /** ⭐ FLUX.3 Image Klein (`docs/DIT.md`) — text to image only, as Ideogram, until its edit is measured. */
         val FLUX3 = SdSampler("flux3.sample", Family.FLUX3, inpaint = false)
         /** ⭐ FLUX.1 dev (`docs/IMPORTS.md`) — text to image; inpaint is [FLUX1_INPAINT]. */
@@ -915,7 +920,7 @@ class SdSampler(
         const val DUMP_PATCH = "dump_patch"
 
         val ALL = listOf(
-            SD15, SD15_SWAP, SDXL, SDXL_SWAP, ANIMA, FLUX2, ZIMAGE, QWEN21, KREA2, ANIMA_DIT, MOSS, IDEOGRAM, IDEOGRAM46, FLUX3, FLUX1, FIBO2, H3IMAGE,
+            SD15, SD15_SWAP, SDXL, SDXL_SWAP, ANIMA, FLUX2, ZIMAGE, QWEN21, KREA2, ANIMA_DIT, MOSS, IDEOGRAM, IDEOGRAM46, KREA2_EDIT, FLUX3, FLUX1, FIBO2, H3IMAGE,
             SD15_INPAINT, SD15_SWAP_INPAINT, SDXL_INPAINT, SDXL_SWAP_INPAINT, ANIMA_INPAINT,
             ZIMAGE_INPAINT, QWEN21_INPAINT, KREA2_INPAINT, ANIMA_DIT_INPAINT, MOSS_INPAINT, FLUX2_INPAINT,
             FLUX1_INPAINT, FIBO2_INPAINT,
@@ -1568,7 +1573,7 @@ class SdSampler(
      * ControlNet pack) or Wan (a video).
      */
     private val offersDetail: Boolean
-        get() = !inpaint && family !in setOf(Family.WAN, Family.IDEOGRAM, Family.IDEOGRAM46, Family.FLUX3, Family.FLUX1, Family.FIBO2, Family.H3IMAGE)
+        get() = !inpaint && family !in setOf(Family.WAN, Family.IDEOGRAM, Family.IDEOGRAM46, Family.KREA2_EDIT, Family.FLUX3, Family.FLUX1, Family.FIBO2, Family.H3IMAGE)
 
     /** The size a face or hand is redrawn at ([detail]). */
     private fun detailPatch(spec: ModelSpec): Pair<Int, Int> =
@@ -1604,7 +1609,7 @@ class SdSampler(
     private fun detailWidgets(): List<Widget> = listOfNotNull(
         // ⭐ On every sampler but Wan: it acts on image to image, inpaint and Fix faces / hands.
         Widget(MATCH_COLORS, "bool", "false", hintRes = R.string.hint_match_colours)
-            .takeIf { family != Family.WAN && family != Family.MOSS && family != Family.IDEOGRAM && family != Family.IDEOGRAM46 && family != Family.FLUX3 && family != Family.FLUX1 && family != Family.FIBO2 && family != Family.H3IMAGE },
+            .takeIf { family != Family.WAN && family != Family.MOSS && family != Family.IDEOGRAM && family != Family.IDEOGRAM46 && family != Family.KREA2_EDIT && family != Family.FLUX3 && family != Family.FLUX1 && family != Family.FIBO2 && family != Family.H3IMAGE },
     ) + if (!offersDetail) emptyList() else listOf(
         Widget(com.abrah.nightmare.detail.Detailer.FIX_FACES, "bool", "false", hintRes = R.string.hint_fix_faces),
         Widget(com.abrah.nightmare.detail.Detailer.FIX_HANDS, "bool", "false", hintRes = R.string.hint_fix_hands),

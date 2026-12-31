@@ -476,6 +476,8 @@ object DitMemoryPlan {
             // ⚠⚠ GitHub #206: an import's own size counts. It passed 0, so a 14.6 GB INT8 Krea 2 import was taken for the
             // built-in's 6.8 GB, loaded whole from 10.7 GB free on a 16 GB phone, and Android killed the app.
             Family.KREA2 -> kreaFootprint(big, req.ditBytes)
+            // ⭐ The Krea edits: the same DiT and their LoRA. ⚠ By the catalogue's sizes: the DiT mostly lies in Krea 2 Turbo's folder.
+            Family.KREA2_EDIT -> kreaFootprint(big, spec.files.filter { it.name.startsWith("dit.") || it.name == spec.ownLora }.sumOf { it.bytes })
             // ⭐ Krea-sized: Krea's footprint, scaled up by the DiT's size, never down (NitroFusion's Q8 is 7.2 GB).
             // ⚠ Both Ideograms with a rung below 4 GiB, for their encoder ([IDEOGRAM12_4_COST]).
             Family.IDEOGRAM, Family.IDEOGRAM46, Family.ZIMAGE ->
@@ -686,7 +688,7 @@ object DitMemoryPlan {
         return footprint(req, dev)?.let { freeRamBudget(it, availBytes) }
     }
 
-    private val KREA_RULE_FAMILIES = setOf(Family.KREA2, Family.IDEOGRAM, Family.IDEOGRAM46, Family.ZIMAGE, Family.FIBO2, Family.FLUX1, Family.H3IMAGE)
+    private val KREA_RULE_FAMILIES = setOf(Family.KREA2, Family.KREA2_EDIT, Family.IDEOGRAM, Family.IDEOGRAM46, Family.ZIMAGE, Family.FIBO2, Family.FLUX1, Family.H3IMAGE)
 
     /**
      * ⚠ Pure: a family the BACKEND does not put on `all=disk` itself (Krea 2 and Qwen are its `own_only`) but whose

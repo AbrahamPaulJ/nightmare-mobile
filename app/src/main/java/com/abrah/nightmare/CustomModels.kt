@@ -534,6 +534,8 @@ object CustomModels {
         Family.IDEOGRAM -> Defaults("euler", 8, 1.0)
         // Ideogram 4.6 with its 3-step LoRA: no CFG (its maker's card).
         Family.IDEOGRAM46 -> Defaults("euler", 3, 1.0)
+        // ⚠ Never an import: only the catalogue builds the Krea edits. Krea 2 Turbo's recipe.
+        Family.KREA2_EDIT -> Defaults("euler", 8, 1.0)
         // MiniMax H3 Image: its six PDD sigmas, at CFG 1 (`dit/100`).
         Family.H3IMAGE -> Defaults("euler", 6, 1.0)
         // FLUX.3 Image Klein, the distilled model: 16 steps, no CFG (upstream sd.cpp's docs/flux3.md).
@@ -626,7 +628,7 @@ object CustomModels {
             // ⭐ An imported MOSS-Image ([MOSS_MARK]): the built-in's launch (the engine reads MOSS off the weights).
             Family.MOSS -> ModelCatalog.KREA2
             // ⚠ Unreachable, as MOSS: only the catalogue builds Ideogram 4.
-            Family.IDEOGRAM, Family.IDEOGRAM46 -> ModelCatalog.KREA2
+            Family.IDEOGRAM, Family.IDEOGRAM46, Family.KREA2_EDIT -> ModelCatalog.KREA2
             // ⭐ An imported FLUX.3 ([FLUX3_MARK]): the built-in's launch (the engine reads FLUX.3 off the weights).
             Family.FLUX3 -> ModelCatalog.KREA2
             // ⭐ An imported FLUX.1 ([FLUX1_MARK]): the built-in's launch (`dit/092`).
@@ -644,7 +646,7 @@ object CustomModels {
                 Family.SD15, Family.SD15_SWAP -> ModelCatalog.SD15_NPU_RES
                 Family.SDXL, Family.SDXL_SWAP -> ModelCatalog.SDXL_NPU_RES
                 Family.ANIMA -> ModelCatalog.ANIMA_NPU_RES
-                Family.FLUX2, Family.ZIMAGE, Family.QWEN21, Family.KREA2, Family.ANIMA_DIT, Family.WAN, Family.MOSS, Family.IDEOGRAM, Family.IDEOGRAM46, Family.FLUX3, Family.FLUX1, Family.FIBO2, Family.H3IMAGE -> ModelCatalog.DIT_RES
+                Family.FLUX2, Family.ZIMAGE, Family.QWEN21, Family.KREA2, Family.ANIMA_DIT, Family.WAN, Family.MOSS, Family.IDEOGRAM, Family.IDEOGRAM46, Family.KREA2_EDIT, Family.FLUX3, Family.FLUX1, Family.FIBO2, Family.H3IMAGE -> ModelCatalog.DIT_RES
             },
         ),
         requiredFiles = when (family) {
@@ -664,7 +666,7 @@ object CustomModels {
             // ⭐ `llm.gguf` is its T5 (`dit/092`).
             Family.FLUX1 -> listOf(weights) + DIT_PARTS + ModelCatalog.FLUX1_CLIP_L
             // ⭐ Its vision tower too: Fibo reads the picture through it (backend 049).
-            Family.FIBO2 -> listOf(weights) + DIT_PARTS + "llm_vision.gguf"
+            Family.FIBO2, Family.KREA2_EDIT -> listOf(weights) + DIT_PARTS + "llm_vision.gguf"
             Family.H3IMAGE -> listOf(weights) + DIT_PARTS + ModelCatalog.H3_CLIPPROJ
             // ⚠ Either format: an alpha.3 folder has `dit.gguf`, alpha.4's `dit.safetensors`.
             Family.QWEN21 -> listOf(weights) + ModelCatalog.QWEN21_PARTS
@@ -688,7 +690,7 @@ object CustomModels {
             // ⚠ The same launch as Krea 2 (all=disk), as measured.
             Family.MOSS -> false
             // ⚠ The same launch as Krea 2 (all=disk), as measured.
-            Family.IDEOGRAM, Family.IDEOGRAM46 -> false
+            Family.IDEOGRAM, Family.IDEOGRAM46, Family.KREA2_EDIT -> false
             // ⚠ The same launch as Krea 2 (all=disk).
             Family.FLUX3 -> false
             // ⚠ The same launch as Krea 2; the engine streams its DiT alone (`dit/092`).

@@ -39,6 +39,33 @@ class SharedPartsTest {
         assertEquals(llm(fibo).bytes, llm(h3).bytes)
     }
 
+    /**
+     * ⭐ Krea 2 Turbo and its two edits run on one `dit.gguf`, whichever of them holds it: the launch goes to its folder, and what is this model's own
+     * goes along as links. ⚠ The vision file never goes into another's folder: the backend takes a Krea 2 folder with one for an editor.
+     */
+    @Test
+    fun theKreaEditsShareTheWeightsEitherWay() {
+        val ids = listOf("krea2_turbo", "krea2_edit", "krea2_identity_edit")
+        for (holder in ids) for (borrower in ids - holder) {
+            val root = tmp.newFolder("$holder-$borrower")
+            val lends = ModelCatalog.byId(holder)!!
+            val m = ModelCatalog.byId(borrower)!!
+            for (f in lends.active) place(File(root, holder), f.name, f.bytes)
+            val mine = File(root, borrower).apply { mkdirs() }
+            for (f in m.active) if (!m.borrows(mine, f)) place(mine, f.name, f.bytes)
+            assertEquals("$borrower beside $holder: its own files", m.active.map { it.name }.filter { n -> n == m.ownLora || n == "llm_vision.gguf" && holder == "krea2_turbo" }, m.active.map { it.name }.filter { File(mine, it).exists() })
+            assertEquals("$borrower launches from $holder", File(root, holder), m.launchDir(mine))
+            assertTrue("deleting $holder lets a loaded $borrower go", m.readsFrom(mine, File(root, holder)))
+            assertFalse(m.readsFrom(mine, File(root, "ideogram_4_turbo")))
+            if (holder == "krea2_turbo") assertEquals(File(mine, "llm_vision.gguf"), m.partsLinks(mine)!!["llm_vision.gguf"])
+            assertTrue("the weights are handed on", lends.handOverLentFiles(File(root, holder)).any { it == "dit.gguf to $borrower" })
+            assertEquals(mine, m.launchDir(mine))
+        }
+        // ⚠ Two groups never lend each other weights.
+        assertFalse(ModelCatalog.weightsGroup("krea2_edit") == ModelCatalog.weightsGroup(MossModes.FOUR))
+        assertNull(ModelCatalog.weightsGroup("ideogram_46_dev"))
+    }
+
     /** ⭐ H3, not Fibo's declared donor (Krea 2), holds it: Fibo borrows it, and an install does not fetch it. */
     @Test
     fun aModelBorrowsFromAnyHolderOfTheSameFile() {

@@ -287,7 +287,9 @@ object ModelInstaller {
         // model stayed undeletable after Wan runs, because it was still the selected one; the reporter asked for a
         // "release models" button). Selected-but-not-loaded was refused for nothing: the callers move the selection.
         // ⚠ Blocking (the process exits first): call it off the main thread. The UI refuses it mid-render.
-        if (BackendProcess.launchedKey?.model == spec.id) BackendProcess.stop()
+        // ⚠ …and so is one that runs from this model's files: they move below, and the engine reads them by their old name (Krea 2 Edit from Krea 2 Turbo's).
+        val held = BackendProcess.launchedKey?.model?.let { ModelCatalog.byId(it) }
+        if (held != null && (held.id == spec.id || held.readsFrom(held.dir(context), spec.dir(context)))) BackendProcess.stop()
         // ⚠⚠ Never in Local Dream's folder (the user, 2026-10-09: used in place, never deleted).
         if (spec.fromLocalDream(context)) {
             throw IllegalStateException(context.getString(R.string.ld_delete_refused, spec.label))

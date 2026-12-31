@@ -126,8 +126,16 @@ object BackendProcess {
 
     /** ⭐ Pure: a `krea2` launch whose pictures are references, not a start picture ([NATIVE_EDIT_KEY]). ⚠ Not Ideogram 4, which reads none. */
     internal fun nativeEdit(family: Family?, plainStart: Boolean): Boolean =
-        family == Family.FLUX3 || family == Family.IDEOGRAM46 || (family == Family.H3IMAGE && !plainStart)
+        family == Family.FLUX3 || family == Family.IDEOGRAM46 || family == Family.KREA2_EDIT || (family == Family.H3IMAGE && !plainStart)
     internal const val NATIVE_EDIT_KEY = "NM_DIT_NATIVE_EDIT"
+
+    /**
+     * ⭐ How the engine reads the picture of a Krea edit (`dit/324`, `dit/330`): as its LoRA was trained. ⚠ Boost 1 for both: at 2 the Identity LoRA kept no more of
+     * a face over 7 scenes (rented A40, 2027-01-01), held on to the photo's old background, and costs the NPU a table of tokens x tokens.
+     */
+    internal const val REF_ARGS_KEY = "NM_DIT_REF_ARGS"
+    internal fun refArgs(spec: ModelSpec?): String? =
+        spec?.takeIf { it.family == Family.KREA2_EDIT }?.let { "preset=krea2_edit,ref_boost=1" }
 
     /** ⭐ Pure: the fused blocks of a [DitRoute.INT8_PICKS] model, on in [int8] alone. */
     internal fun fusedEnv(spec: ModelSpec?, int8: Boolean): Map<String, String> = when {
@@ -135,6 +143,7 @@ object BackendProcess {
         spec?.family == Family.FLUX3 -> mapOf(FLUX3_FUSED_KEY to "1")
         spec?.family == Family.IDEOGRAM46 || spec?.family == Family.IDEOGRAM -> emptyMap()  // their own chips: [ideogramFusedEnv]
         spec?.family == Family.H3IMAGE -> emptyMap()  // fused in fp16 too, by [h3FusedEnv]
+        spec?.family == Family.KREA2_EDIT -> emptyMap()  // Krea 2's blocks are fused in the engine as they are
         else -> mapOf(FIBO2_FUSED_KEY to "1")
     }
 
@@ -1728,6 +1737,7 @@ object BackendProcess {
                         // ⚠ Not for its image to image ([ContextKey.plainStart]).
                         // ⭐ Ideogram 4.6 the same (`dit/316`): its pictures are references, never a start picture at full strength.
                         if (nativeEdit(spec?.family, plainStart)) put(NATIVE_EDIT_KEY, "1")
+                        refArgs(spec)?.let { put(REF_ARGS_KEY, it) }
                         // ⭐ SnapRef on Anima (`dit/190`) and MOSS (`dit/280`, [ContextKey.snapRef]): the adapter, and the backend's leave to pass a reference.
                         if (nets != 0) putAll(AnimaNets.env(context, nets)) else AnimaNets.idle()
                         if (nets == 0 && control) putAll(AnimaControl.env(context))

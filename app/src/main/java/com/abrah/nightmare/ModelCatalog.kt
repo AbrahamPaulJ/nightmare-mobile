@@ -188,6 +188,27 @@ object ModelCatalog {
     /** ⭐ Ideogram 4.6's own LoRA ([ModelSpec.ownLora]): lvladikov's 3-step distillation, made for 4.6. */
     const val IDEOGRAM46_LORA = "ideogram46_3steps.safetensors"
 
+    /** ⭐ Krea 2 Turbo's files, which its edits run on too. ⚠ Lazy: the list of models is built from it. */
+    private val KREA2_FILES: List<RemoteFile> by lazy {
+        listOf(
+            RemoteFile(HF + "gguf-org/krea-2-gguf/resolve/main/krea2_turbo-mxfp4_moe.gguf", "dit.gguf", 6_837_146_720L),
+            RemoteFile(HF + "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-4B-Instruct-Q4_0.gguf", "llm.gguf", 2_375_774_112L),
+            RemoteFile(HF + "Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/vae/wan_2.1_vae.safetensors", "vae.safetensors", 253_815_318L),
+            RemoteFile(HF + "Qwen/Qwen3-VL-4B-Instruct/resolve/main/tokenizer.json", "tokenizer.json", 7_032_403L),
+        )
+    }
+
+    /** ⭐ The two Krea edits (GitHub #240), and their LoRAs, each in its own folder. */
+    const val KREA2_TURBO = "krea2_turbo"
+    const val KREA2_EDIT = "krea2_edit"
+    const val KREA2_IDENTITY = "krea2_identity_edit"
+    const val KREA2_EDIT_LORA = "krea2_general_edit_v2_r64.safetensors"
+    const val KREA2_IDENTITY_LORA = "krea2_identity_edit_v2_r64.safetensors"
+    private val KREA_WEIGHTS = setOf(KREA2_TURBO, KREA2_EDIT, KREA2_IDENTITY)
+
+    /** ⭐ The models that run on one and the same `dit.gguf`, wherever it lies: MOSS's modes ([MossModes]), and Krea 2 Turbo with its edits. Null: the weights are this model's alone. */
+    internal fun weightsGroup(id: String): Any? = MossModes.groupOf(id) ?: KREA_WEIGHTS.takeIf { id in it }
+
     /** ⚠ The size a NEW node starts at, and the context key's constant size. */
     val DIT_RES = Res(1024, 1024)
     /**
@@ -238,7 +259,13 @@ object ModelCatalog {
      * import keeps what it could do, and a picture from a prompt alone, and Krea 2, take every size.
      */
     fun gen2EditMaxPixels(modelId: String, caps: DeviceProbe.Caps = DeviceProbe.caps()): Int? =
-        if (caps.gen2 && modelId == "fibo2_edit_turbo") 1024 * 1024 else null
+        when {
+            !caps.gen2 -> null
+            modelId == "fibo2_edit_turbo" -> 1024 * 1024
+            // ⚠ Reckoned: a photo doubles the tokens, 768x768 is 4,608 of them; 6,400 were refused there, and 1024x1024 is 8,192.
+            modelId == KREA2_EDIT || modelId == KREA2_IDENTITY -> 768 * 768
+            else -> null
+        }
 
     /**
      * ⭐ The largest area that RENDERED on the S25 held to an 8 Gen 2 (v73, 2.0 GiB, 2026-12-29), for the message of a run the engine refused
@@ -1950,13 +1977,33 @@ object ModelCatalog {
             gen2Too = true,
             ownDitParts = true,
             minRamBytes = Prefs.RAM_12GB_CLASS_BYTES,
-            files = listOf(
-                RemoteFile(HF + "gguf-org/krea-2-gguf/resolve/main/krea2_turbo-mxfp4_moe.gguf", "dit.gguf", 6_837_146_720L),
-                RemoteFile(HF + "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-4B-Instruct-Q4_0.gguf", "llm.gguf", 2_375_774_112L),
-                RemoteFile(HF + "Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/vae/wan_2.1_vae.safetensors", "vae.safetensors", 253_815_318L),
-                RemoteFile(HF + "Qwen/Qwen3-VL-4B-Instruct/resolve/main/tokenizer.json", "tokenizer.json", 7_032_403L),
-            ),
+            files = KREA2_FILES,
         ),
+        // ⭐⭐ Krea 2 Edit and Krea 2 Identity Edit (GitHub #240, conradlocke's V2 LoRAs, non-commercial and Krea's own licence; `NOTICE`): Krea 2 Turbo's four
+        // files, borrowed with its DiT ([ModelSpec.launchDir]), Qwen3-VL's vision tower and one LoRA each on every render ([ModelSpec.ownLora]).
+        // Edit changes a photo by instruction; Identity puts the person of a photo into a new scene. ⚠ Never both LoRAs: together they give noise.
+        // ⚠ The vision file lies in their own folders, never in Krea 2 Turbo's: the backend takes a `krea2` folder with one for an editor.
+        // ⚠ 8 Gen 2: up to 768x768 with a photo ([gen2EditMaxPixels]), reckoned; no phone has run either yet. Sizes read off the files 2027-01-01.
+        *listOf(
+            Triple(KREA2_EDIT, "Krea 2 Edit", KREA2_EDIT_LORA),
+            Triple(KREA2_IDENTITY, "Krea 2 Identity Edit", KREA2_IDENTITY_LORA),
+        ).map { (id, label, lora) ->
+            dit(
+                id, label, Family.KREA2_EDIT, KREA2, steps = 8,
+                gen2Too = true,
+                ownDitParts = true,
+                partsFrom = KREA2_TURBO,
+                minRamBytes = Prefs.RAM_12GB_CLASS_BYTES,
+                startRes = Res(768, 768),
+                prompt = if (id == KREA2_EDIT) "Turn the scene into winter, with snow on the ground and the trees"
+                    else "The person stands on a misty mountain ridge in a red rain jacket and hiking boots, full body, early morning light",
+                ownLora = lora,
+                files = KREA2_FILES + listOf(
+                    RemoteFile(HF + "Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf", "llm_vision.gguf", 453_974_304L),
+                    RemoteFile(HF + "conradlocke/krea2-identity-edit/resolve/main/$lora", lora, 457_140_008L),
+                ),
+            )
+        }.toTypedArray(),
         // ⭐⭐ Anima Turbo 1.1 on the DiT engine (`docs/ANIMA-GGML.md`): circlestone's
         // OFFICIAL turbo (CFG 1, 8–12 steps), the one users asked for over the DMD
         // merges the QNN packages are. 56 s at 1024², 10 steps, against 82 s on QNN.

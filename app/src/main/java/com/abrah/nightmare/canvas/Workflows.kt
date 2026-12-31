@@ -484,6 +484,8 @@ data class Recipe(
 /** ⭐ Image edit's models on a v73 chip ([Recipe.v73Models]). */
 private const val FIBO_EDIT = "fibo2_edit_turbo"
 private const val IDEOGRAM46_EDIT = "ideogram_46_dev"
+private const val KREA_EDIT = com.abrah.nightmare.ModelCatalog.KREA2_EDIT
+private const val KREA_IDENTITY = com.abrah.nightmare.ModelCatalog.KREA2_IDENTITY
 
 /** ⭐ What the two Advanced flows render with ([Recipe.models]): no SD 1.5 Swap model of ours runs on an 8 Gen 1, 7+ Gen 3 or 8s Gen 3; an import may. */
 private val SWAP_MODELS = { com.abrah.nightmare.ModelCatalog.all.filter { it.family == com.abrah.nightmare.Family.SD15_SWAP } }
@@ -660,7 +662,7 @@ val RECIPES: List<Recipe> = listOf(
         // ⚠ The requirement is IN the copy, the way the video flows state
         // theirs. This list is not filtered by device or by checkpoint, so a
         // card that cannot run here has to say so itself.
-        "FLUX.2 Klein, FLUX.3 Klein, Qwen Image 2.1, Fibo 2.0 Edit, Ideogram 4.6 or MiniMax H3 Image, on an 8 Gen 3 or newer (alpha on 8 Gen 3). " +
+        "FLUX.2 Klein, FLUX.3 Klein, Qwen Image 2.1, Fibo 2.0 Edit, Ideogram 4.6, Krea 2 Edit or MiniMax H3 Image, on an 8 Gen 3 or newer (alpha on 8 Gen 3). " +
             "A photo and a prompt: the " +
             "whole picture is re-rendered to follow it, rather than nudged. " +
             "Wire a second picture into the reference port and name them as " +
@@ -668,7 +670,7 @@ val RECIPES: List<Recipe> = listOf(
         ::fluxEditWorkflow,
         families = com.abrah.nightmare.Family.entries.filter { it.edit }.toSet(),
         minArch = com.abrah.nightmare.ModelCatalog.DIT_GGML_MIN_ARCH,
-        v73Models = listOf(FIBO_EDIT, IDEOGRAM46_EDIT),
+        v73Models = listOf(FIBO_EDIT, IDEOGRAM46_EDIT, KREA_EDIT, KREA_IDENTITY),
         section = EDIT,
         labelRes = R.string.flow_flux_edit_name,
         aboutRes = R.string.flow_flux_edit_about,

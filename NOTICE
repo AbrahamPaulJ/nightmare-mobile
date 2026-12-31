@@ -565,6 +565,18 @@ Ideogram 4 TurboTime LoRA
     Ideogram Non-Commercial Model Agreement (as above). Downloaded by the app at
     the user's request and applied at run time, unmodified; not included here.
 
+Krea 2 Edit and Krea 2 Identity Edit LoRAs (V2)
+    conradlocke
+    https://huggingface.co/conradlocke/krea2-identity-edit
+    Free for personal and non-commercial use; they are used with Krea 2 Turbo, so the
+    Krea 2 Community License applies as well. Downloaded by the app at the user's
+    request and applied at run time, unmodified; not included here.
+
+Qwen3-VL-4B-Instruct vision tower (the Krea 2 edits)
+    Qwen team
+    https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF
+    Apache 2.0. Downloaded by the app at the user's request; not included here.
+
 Ideogram 4.6 dev
     Ideogram, Inc.; GGUF by simota1987
     https://huggingface.co/simota1987/Ideogram-4.6-dev-Q4_0-GGUF
