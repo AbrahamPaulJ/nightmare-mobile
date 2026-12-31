@@ -311,6 +311,7 @@ class DefaultLayoutTest {
             rule.runOnIdle { zoom = z }
             rule.waitForIdle()
             toText(text(names.last()))
+            val sizes = mutableListOf<Triple<String, Float, Float>>()
             for (id in names) {
                 val nodes = rule.onAllNodesWithText(text(id), useUnmergedTree = true).fetchSemanticsNodes()
                 assertTrue("$z: no ${text(id)}", nodes.isNotEmpty())
@@ -318,8 +319,17 @@ class DefaultLayoutTest {
                     val lines = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
                     n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(lines)
                     if (lines[0].lineCount != 1) broken += "$z ${text(id)}: ${lines[0].lineCount} lines"
+                    // ⚠ Not boundsInRoot: the page's edge cuts it. The middle, and how much smaller than its style the name is drawn.
+                    val at = n.layoutInfo.coordinates
+                    val top = at.localToRoot(androidx.compose.ui.geometry.Offset.Zero).y
+                    val foot = at.localToRoot(androidx.compose.ui.geometry.Offset(0f, at.size.height.toFloat())).y
+                    sizes += Triple(text(id), (top + foot) / 2 / rule.density.density, (foot - top) / at.size.height)
                 }
             }
+            // ⭐ Names beside each other are drawn in one size, and in the full one where the page is not zoomed out.
+            val row = sizes.filter { it.second - sizes[0].second < 40f }
+            if (row.maxOf { it.third } - row.minOf { it.third } > 0.01f) broken += "$z sizes: ${row.map { "${it.first} ${it.third}" }}"
+            if (z == DefaultZoom.NORMAL && sizes.any { it.third < 0.99f }) broken += "$z smaller than needed: $sizes"
             if (z == DefaultZoom.TWO80 && picture != null) shoot(picture)
         }
         assertEquals(emptyList<String>(), broken)
@@ -333,16 +343,25 @@ class DefaultLayoutTest {
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun boxNames320() = boxNames(photoBoxes, ::img2imgWorkflow)
     @Test fun boxNamesInpaint384() = boxNames(inpaintBoxes, ::inpaintWorkflow)
     @Test @Config(qualifiers = "ru-w360dp-h780dp-xhdpi") fun boxNamesInpaintRussian() = boxNames(inpaintBoxes, ::inpaintWorkflow, "columns-w360-box-names-ru-80")
+    @Test @Config(qualifiers = "ru-w384dp-h832dp-xhdpi") fun boxNamesInpaintRussian384() = boxNames(inpaintBoxes, ::inpaintWorkflow)
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun boxNamesInpaint320() = boxNames(inpaintBoxes, ::inpaintWorkflow)
 
     /** ⭐ …and every name a box can have, in the five languages, down to a box of 40 dp: one line, drawn inside its box. */
     @Test fun everyBoxName() {
+        val rows = mutableListOf<List<String>>()
         val names = listOf("en", "ru", "zh", "ja", "ko").flatMap { l ->
             val c = rule.activity.createConfigurationContext(android.content.res.Configuration(rule.activity.resources.configuration).apply { setLocale(java.util.Locale(l)) })
+            rows += inpaintBoxes.map { c.getString(it) }
             (inpaintBoxes + listOf(R.string.ip_label, R.string.inspector_reference, R.string.references_title, R.string.driving_tab)).map { c.getString(it) } + (c.getString(R.string.inspector_reference) + " 1")
         }.distinct()
         var wide by mutableStateOf(100)
-        rule.setContent { NightmareTheme(darkTheme = true) { androidx.compose.foundation.layout.Column { names.forEach { n -> Box(Modifier.width(wide.dp)) { TileName(n) } } } } }
+        var row by mutableStateOf<List<String>?>(null)
+        rule.setContent { NightmareTheme(darkTheme = true) {
+            row?.let { r -> androidx.compose.runtime.key(r) {
+                val one = androidx.compose.runtime.remember { NameSizes() }
+                androidx.compose.foundation.layout.Row { r.forEach { n -> Box(Modifier.width(wide.dp)) { TileName(n, row = one) } } }
+            } } ?: androidx.compose.foundation.layout.Column { names.forEach { n -> Box(Modifier.width(wide.dp)) { TileName(n) } } }
+        } }
         for (w in listOf(100, 60, 40)) {
             rule.runOnIdle { wide = w }
             rule.waitForIdle()
@@ -354,6 +373,15 @@ class DefaultLayoutTest {
                 assertTrue("$n at $w dp: ${lines[0].lineCount} lines", lines[0].lineCount <= words)
                 assertTrue("$n at $w dp: ${node.boundsInRoot}", node.boundsInRoot.right <= w * rule.density.density + 1f)
             }
+        }
+        // ⭐ Beside each other they share one size, and grow back to the full one with the room.
+        for (r in rows) for (w in listOf(40, 60, 120)) {
+            rule.runOnIdle { row = r; wide = w }
+            rule.waitForIdle()
+            val sizes = r.map { n -> rule.onNodeWithText(n).fetchSemanticsNode().layoutInfo.coordinates.let { c ->
+                (c.localToRoot(androidx.compose.ui.geometry.Offset(0f, c.size.height.toFloat())).y - c.localToRoot(androidx.compose.ui.geometry.Offset.Zero).y) / c.size.height
+            } }
+            assertTrue("$r at $w dp: $sizes", sizes.max() - sizes.min() < 0.01f && (w < 120 || sizes.min() > 0.99f))
         }
     }
 
