@@ -171,6 +171,16 @@ class ModelBrowserTest {
         assertEquals(3, all.count { it.group == FamilyGroup.MUSIC })
     }
 
+    /** ⭐ The 3D model is in its own chip's list and in All's, last, and under no other chip. */
+    @Test
+    fun theObjectModelHasItsOwnFamily() {
+        fun of(kind: ModelKind) = familyCounts(kind, listOf(row(flux)), emptyList(), false, songs, objects = true).map { it.key }
+        assertEquals(listOf(TRELLIS), of(ModelKind.OBJECTS))
+        assertEquals(TRELLIS, of(ModelKind.ALL).last())
+        for (k in ModelKind.entries - ModelKind.OBJECTS - ModelKind.ALL) assertFalse(k.name, TRELLIS in of(k))
+        assertFalse("no such model here", TRELLIS in familyCounts(ModelKind.ALL, listOf(row(flux)), emptyList(), false, songs).map { it.key })
+    }
+
     /** ⚠ Every music model of the app has a family, an import that of the engine that runs it. */
     @Test
     fun anImportedSongModelIsWithItsEngine() {

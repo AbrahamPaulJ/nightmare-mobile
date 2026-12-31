@@ -48,6 +48,12 @@ private val WHOLE = mapOf(
     "decoding the cover song" to R.string.phase_decoding_cover,
     "reading the cover's melody" to R.string.phase_reading_cover,
     "making the clip" to R.string.phase_making_clip,
+    // ⭐ Image to 3D's ([com.abrah.nightmare.three.SolidLine.Stage.words]).
+    "reading the picture" to R.string.phase_reading_picture,
+    "finding the rough form" to R.string.phase_rough_form,
+    "building the shape" to R.string.phase_building_shape,
+    "adding the colours" to R.string.phase_adding_colours,
+    "finishing the 3D object" to R.string.phase_finishing_solid,
     "composing" to R.string.phase_composing,
     "writing the melody" to R.string.phase_writing_melody,
     "pose" to R.string.phase_pose,

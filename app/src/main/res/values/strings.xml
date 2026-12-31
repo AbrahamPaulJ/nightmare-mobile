@@ -257,6 +257,7 @@
     <string name="enhance_again">Try again</string>
     <string name="enhance_failed">Could not enhance the prompt: %1$s</string>
     <string name="vlm_song_running">a song is being made and there is no memory for both, so try again when it has finished</string>
+    <string name="vlm_solid_running">a 3D object is being made and there is no memory for both, so try again when it has finished</string>
     <string name="enhance_unusable">the answer was not a usable prompt</string>
     <string name="minor_refused">The app does not write sexual content involving minors. Your text is unchanged.</string>
     <string name="translate_about">Mozilla\'s Firefox Translations model, run offline on this phone.</string>
@@ -1366,6 +1367,11 @@
     <string name="phase_decoding_cover">decoding the cover song</string>
     <string name="phase_reading_cover">reading the cover\'s melody</string>
     <string name="phase_making_clip">making the clip</string>
+    <string name="phase_reading_picture">reading the picture</string>
+    <string name="phase_rough_form">finding the rough form</string>
+    <string name="phase_building_shape">building the shape</string>
+    <string name="phase_adding_colours">adding the colours</string>
+    <string name="phase_finishing_solid">finishing the 3D object</string>
     <string name="phase_pose">pose</string>
     <string name="phase_drawing_person">drawing the person</string>
     <string name="phase_measuring">measuring</string>
@@ -1374,6 +1380,7 @@
     <string name="notification_download_failed">download failed</string>
     <string name="notification_keeping_model">keeping a loaded model in memory</string>
     <string name="notification_making_song">making a song</string>
+    <string name="notification_making_solid">making a 3D object</string>
     <string name="notification_model_loaded_channel">Model loaded</string>
     <string name="notification_moving_models">moving models</string>
     <string name="notification_downloading">keeping a download going</string>
@@ -2093,6 +2100,10 @@
     <string name="music_cpu_only">On this phone it runs on the processor. Songs take longer.</string>
     <string name="music_not_here">It does not run on this phone: this chip\'s NPU gets the sound wrong. ACE-Step 1.5 runs here.</string>
     <string name="mb_kind_music">Music</string>
+    <string name="mb_kind_objects">3D</string>
+    <string name="trellis_about">Makes a 3D object from one picture, for the Image to 3D flow (TRELLIS.2 by Microsoft, MIT). It does objects best: people get soft faces, and flat drawings can lose their eyes. It reads the picture with DINOv3 by Meta.</string>
+    <string name="trellis_terms">Downloading it means accepting Meta\'s DINOv3 License.</string>
+    <string name="trellis_delete_body">Frees %1$d MB. Getting it back is a %2$d MB download. The Image to 3D flow will ask for it again.</string>
     <string name="models_delete_music_body">Frees %1$d MB. Getting it back is a %2$d MB download. The Music flow will ask for it again.</string>
     <string name="knob_planner">Planner</string>
     <string name="knob_mp3">Also save as MP3</string>
@@ -2266,4 +2277,22 @@
         <item quantity="one">Stopped after %1$d picture, %2$s of %3$s. It is in Results.</item>
         <item quantity="other">Stopped after %1$d pictures, %2$s of %3$s. They are in Results.</item>
     </plurals>
+    <string name="flow_image_to_3d_name">Image to 3D</string>
+    <string name="flow_image_to_3d_about">A 3D object from one picture, made on the phone by TRELLIS.2 and saved as a GLB file. Best with a single thing; faces of people come out soft.</string>
+    <string name="palette_about_object">a 3D object made from one picture (TRELLIS.2)</string>
+    <string name="picture_cd_keep_object">keep this 3D object in Results</string>
+    <string name="picture_cd_save_object">save this 3D object to Download/Nightmare</string>
+    <string name="picture_cd_share_object">share this 3D object</string>
+    <string name="picture_cd_info_object">what made this 3D object</string>
+    <string name="picture_clear_object_title">Clear this 3D object?</string>
+    <string name="pictures_only_object">This works on pictures, not 3D objects</string>
+    <string name="object_triangles">%1$s triangles</string>
+    <string name="info_triangles">Triangles</string>
+    <string name="cd_object">3D object, open or close full screen</string>
+    <string name="cd_result_back">Previous result</string>
+    <string name="cd_result_forward">Next result</string>
+    <string name="results_cd_tile_object">3D object %1$d of %2$d, %3$s</string>
+    <string name="save_object_downloads">3D object saved to Download/Nightmare</string>
+    <string name="save_objects_downloads">3D objects saved to Download/Nightmare: %1$d</string>
+    <string name="results_save_selected_body_objects">Pictures are written to Pictures/%1$s, clips to Movies/%1$s and 3D objects to Download/%1$s, each as a full-size file. A large selection can take a while and a lot of space.</string>
 </resources>

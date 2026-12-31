@@ -126,6 +126,24 @@ open class ModelsScreenshotTest {
         )
     }
 
+    /** ⭐ The 3D tab: its one model with its licence line over Download. */
+    @Test @AlsoNarrow
+    fun objectCard() = shoot("models-3d") { Objects(com.abrah.nightmare.ui.ToolRow("TRELLIS.2", com.abrah.nightmare.three.Trellis.BYTES, installed = false)) }
+
+    /** ⭐ ...installed on a chip nobody has run it on yet. */
+    @Test
+    fun objectCardInstalled() = shoot("models-3d-installed") {
+        Objects(com.abrah.nightmare.ui.ToolRow("TRELLIS.2", com.abrah.nightmare.three.Trellis.BYTES, installed = true, onDisk = com.abrah.nightmare.three.Trellis.BYTES, experimentalOn = "8 Gen 3"))
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun Objects(row: com.abrah.nightmare.ui.ToolRow) = ModelsScreen(
+        rows = emptyList(), busy = false, error = null,
+        onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+        objects = com.abrah.nightmare.ui.ObjectModel(row, {}, {}, {}),
+        initialKind = com.abrah.nightmare.ui.ModelKind.OBJECTS,
+    )
+
     /** ⭐ SnapRef's card in Tools: its author, its licence and its size before anyone taps Download. */
     @Test
     fun snapRefCard() = shoot("models-snapref") {

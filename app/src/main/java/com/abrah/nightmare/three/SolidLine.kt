@@ -1,0 +1,48 @@
+package com.abrah.nightmare.three
+
+/** ⚠ Pure: what the 3D program says of itself, one line each, "@3d" in front ([SolidEngine]). Every other line is for the log alone. */
+internal sealed interface SolidLine {
+    data class Start(val version: Int) : SolidLine
+
+    /** ⭐ Stage [n] of [of] is about to load: it takes [needMb], and has [steps], 0 for none. */
+    data class Stage(val n: Int, val of: Int, val name: String, val needMb: Int, val steps: Int) : SolidLine {
+        /** ⭐ For the run line, in the person's words ([com.abrah.nightmare.phaseText] has the other languages). A stage and its decoder are one. */
+        val words: String get() = when (name.removeSuffix("_decode")) {
+            "look" -> "reading the picture"
+            "form" -> "finding the rough form"
+            "shape" -> "building the shape"
+            "colour" -> "adding the colours"
+            else -> "finishing the 3D object"
+        }
+    }
+
+    data class Step(val step: Int, val of: Int) : SolidLine
+    data class Done(val triangles: Int, val bytes: Long) : SolidLine
+    data class Error(val word: String, val reason: String) : SolidLine
+    data object Alive : SolidLine
+
+    companion object {
+        const val VERSION = 1
+
+        /** ⭐ Null for a log line and for a word this version does not know. ⚠ A line that is cut off is no line: a half number would be believed. */
+        fun of(line: String): SolidLine? {
+            val w = line.trimEnd().split(' ').filter { it.isNotEmpty() }
+            if (w.size < 2 || w[0] != "@3d") return null
+            fun num(key: String): Long? = w.firstOrNull { it.startsWith("$key=") }?.substringAfter('=')?.toLongOrNull()
+            fun part(s: String?): Pair<Int, Int>? = s?.split('/')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
+            return when (w[1]) {
+                "start" -> num("version")?.let { Start(it.toInt()) }
+                "stage" -> part(w.getOrNull(2))?.let { (n, of) ->
+                    Stage(n, of, w.getOrNull(3) ?: return null, (num("need") ?: return null).toInt(), (num("steps") ?: return null).toInt())
+                }
+                "step" -> part(w.getOrNull(2))?.let { (i, of) -> Step(i, of) }
+                // ⚠ A stage that ended moved on, and has nothing to show: the next one speaks for itself.
+                "end" -> part(w.getOrNull(2))?.let { null }
+                "alive" -> Alive
+                "done" -> Done((num("triangles") ?: return null).toInt(), num("bytes") ?: return null)
+                "error" -> Error(w.getOrNull(2) ?: "internal", w.drop(3).joinToString(" "))
+                else -> null
+            }
+        }
+    }
+}

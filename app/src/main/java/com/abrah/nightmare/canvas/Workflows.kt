@@ -413,6 +413,8 @@ data class Recipe(
     @androidx.annotation.StringRes val gen1AboutRes: Int? = null,
     /** ⭐ The one line that stays on its card, what a run costs; [aboutRes] is behind the (i) (the user, 2026-12-28). */
     @androidx.annotation.StringRes val costRes: Int? = null,
+    /** ⭐ A flow whose model is a tool, not in the catalogue: its own answer for this phone ([com.abrah.nightmare.three.Trellis.offeredOn]), with [minArch] as the floor its badge names. */
+    val offeredOn: ((com.abrah.nightmare.DeviceProbe.Caps) -> Boolean)? = null,
 ) {
 
     /** ⭐ What this flow says of itself on this phone. */
@@ -444,7 +446,7 @@ data class Recipe(
      */
     // ⭐ ...but a chip KNOWN to have no NPU for us runs only what needs none ([anyChip], [DeviceProbe.Caps.noNpu]).
     fun runsOnDevice(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
-        if (caps.noNpu) anyChip else !caps.known || (chipOpen(caps) && modelHere(caps))
+        if (caps.noNpu) anyChip else !caps.known || (chipOpen(caps) && modelHere(caps) && offeredOn?.invoke(caps) != false)
 
     /** ⭐ The chip's half of [runsOnDevice]. */
     fun chipOpen(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
@@ -786,6 +788,19 @@ val RECIPES: List<Recipe> = listOf(
         aboutRes = R.string.flow_music_about,
         offeredPerModel = false,
     ),
+    // ⭐⭐ Image to 3D (TRELLIS.2, `three.ObjectNode`). Its own section; no checkpoint: its weights are a tool's, as Music's.
+    Recipe(
+        IMAGE_TO_3D, "Image to 3D",
+        "A 3D object from one picture, made on the phone by TRELLIS.2. Best with things; people come out soft.",
+        ::imageTo3dWorkflow,
+        usesCheckpoint = false,
+        minArch = 73,
+        offeredOn = com.abrah.nightmare.three.Trellis::offeredOn,
+        section = OBJECTS_SECTION,
+        labelRes = R.string.flow_image_to_3d_name,
+        aboutRes = R.string.flow_image_to_3d_about,
+        offeredPerModel = false,
+    ),
 ).filter { it.id != SNAPREF || com.abrah.nightmare.SnapRef.inBuild }
 
 /** ⭐ The video recipes' ids ([com.abrah.nightmare.HarnessViewModel.askUseWan]). ⚠ `t2v`/`i2v` are the
@@ -799,6 +814,10 @@ const val H3REF = "h3_ref"
 const val SNAPREF = "snapref"
 const val MOTION = "motion"
 const val REMOVE_BG = "remove_bg"
+const val IMAGE_TO_3D = "image_to_3d"
+
+/** ⭐ [Recipe.section] of [IMAGE_TO_3D]. */
+const val OBJECTS_SECTION = "objects"
 
 /**
  * ⭐⭐⭐ Inpainting — the SAME four nodes as image to image, with a mask painted
@@ -1071,6 +1090,18 @@ fun snapRefWorkflow(): Workflow {
         flowLayout("prompt", "image", "character", "output"),
     )
 }
+
+/** ⭐ [IMAGE_TO_3D]: a picture, [com.abrah.nightmare.three.ObjectNode], its Output. */
+fun imageTo3dWorkflow(): Workflow = Workflow(
+    Graph(
+        listOf(
+            Node("image", "core.image", params = mapOf("uri" to "")),
+            Node("object", com.abrah.nightmare.three.ObjectNode.name, params = mapOf("model" to com.abrah.nightmare.three.Trellis.ID, "seed" to "0"), inputs = sources("image" to "image")),
+            Node("output", "core.output", inputs = sources("media" to "object")),
+        )
+    ),
+    flowLayout("image", "object", "output"),
+)
 
 /**
  * ⭐ [REMOVE_BG]: a picture through BiRefNet ([com.abrah.nightmare.segment.CutoutNode]), or with [rmbg] through the edit sampler on

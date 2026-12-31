@@ -55,6 +55,8 @@ fun PictureActions(
     deleteTint: Color,
     /** ⚠ A clip downloads and shares as the MP4, so the labels must not promise a picture. */
     isClip: Boolean,
+    /** ⭐ Of the files behind a still ([isClip]), a 3D object and not a clip: the labels say so. */
+    isObject: Boolean = false,
     onDelete: (() -> Unit)?,
     /** ⭐ 💾 — keep it in Results, unflagged. Null when it cannot be kept. */
     onKeep: (() -> Unit)?,
@@ -180,7 +182,7 @@ fun PictureActions(
             onClick = keep,
             hint = when {
                 kept -> stringResource(R.string.picture_cd_kept)
-                else -> stringResource(if (isClip) R.string.picture_cd_keep_clip else R.string.picture_cd_keep_picture)
+                else -> stringResource(if (isObject) R.string.picture_cd_keep_object else if (isClip) R.string.picture_cd_keep_clip else R.string.picture_cd_keep_picture)
             },
             modifier = small,
         ) {
@@ -192,7 +194,7 @@ fun PictureActions(
         }
     }
     onShare?.let { share -> rest {
-        HintIconButton(onClick = share, hint = stringResource(if (isClip) R.string.picture_cd_share_clip else R.string.picture_cd_share_picture), modifier = small) {
+        HintIconButton(onClick = share, hint = stringResource(if (isObject) R.string.picture_cd_share_object else if (isClip) R.string.picture_cd_share_clip else R.string.picture_cd_share_picture), modifier = small) {
             Icon(
                 com.abrah.nightmare.ui.ShareIcon,
                 contentDescription = null,
@@ -248,7 +250,7 @@ fun PictureActions(
                     download()
                 }
             },
-            hint = stringResource(if (isClip) R.string.picture_cd_save_clip else R.string.picture_cd_save_picture),
+            hint = stringResource(if (isObject) R.string.picture_cd_save_object else if (isClip) R.string.picture_cd_save_clip else R.string.picture_cd_save_picture),
             modifier = small,
         ) {
             Icon(
@@ -278,13 +280,13 @@ fun PictureActions(
             )
         }
     } }
-    onSaveFrame?.takeIf { isClip }?.let { save ->
+    onSaveFrame?.takeIf { isClip && !isObject }?.let { save ->
         HintIconButton(onClick = save, hint = stringResource(R.string.picture_cd_save_frame), modifier = small) {
             Icon(com.abrah.nightmare.ui.FrameIcon, contentDescription = null, tint = tint)
         }
     }
     onInfo?.let { info -> rest {
-        HintIconButton(onClick = info, hint = stringResource(if (isClip) R.string.picture_cd_info_clip else R.string.picture_cd_info_picture), modifier = small) {
+        HintIconButton(onClick = info, hint = stringResource(if (isObject) R.string.picture_cd_info_object else if (isClip) R.string.picture_cd_info_clip else R.string.picture_cd_info_picture), modifier = small) {
             Icon(
                 Icons.Filled.Info,
                 contentDescription = null,
@@ -296,7 +298,7 @@ fun PictureActions(
     if (confirming && onDelete != null) {
         ConfirmDelete(
             title = deleteTitle ?: stringResource(
-                if (isClip) R.string.picture_clear_clip_title else R.string.picture_clear_picture_title,
+                if (isObject) R.string.picture_clear_object_title else if (isClip) R.string.picture_clear_clip_title else R.string.picture_clear_picture_title,
             ),
             confirmLabel = stringResource(R.string.picture_clear),
             // ⚠ Says whether there is another copy — the render is often the only one.

@@ -148,8 +148,11 @@ internal data class MusicCardOffer(val download: Boolean, val use: Boolean, val 
 internal fun musicCardOffer(runs: Boolean, installed: Boolean, saysWhy: Boolean = true): MusicCardOffer =
     MusicCardOffer(download = runs && !installed, use = runs && installed, cannotRun = !runs && (!installed || !saysWhy))
 
+/** ⭐ The 3D model and what its card does, in one value ([com.abrah.nightmare.three.Trellis]). */
+class ObjectModel(val row: ToolRow, val onInstall: () -> Unit, val onDelete: () -> Unit, val onUse: () -> Unit)
+
 /**
- * ⭐ The card of every shipped music model: [AddonCard] with what [musicCardOffer] says it offers here. ⚠ ACE-Step 1.5 too:
+ * ⭐ The card of every shipped music model, and of the 3D one: [AddonCard] with what [musicCardOffer] says it offers here. ⚠ ACE-Step 1.5 too:
  * on cores older than any build's its own card kept a Download that could not work.
  */
 @Composable
@@ -439,6 +442,8 @@ fun ModelsScreen(
     cutout: ToolRow? = null,
     onInstallCutout: () -> Unit = {},
     onDeleteCutout: () -> Unit = {},
+    /** ⭐ Image to 3D's model, with its own tab. */
+    objects: ObjectModel? = null,
     /** ⭐ Anima's character reference ([com.abrah.nightmare.SnapRef]). */
     snapRef: ToolRow? = null,
     onInstallSnapRef: () -> Unit = {},
@@ -596,6 +601,7 @@ fun ModelsScreen(
     var deletingInterp by remember { mutableStateOf(false) }
     var deletingWholeBody by remember { mutableStateOf(false) }
     var deletingCutout by remember { mutableStateOf(false) }
+    var deletingObject by remember { mutableStateOf(false) }
     var deletingSnapRef by remember { mutableStateOf(false) }
     var deletingMossSnapRef by remember { mutableStateOf(false) }
     var deletingMusic by remember { mutableStateOf(false) }
@@ -660,6 +666,7 @@ fun ModelsScreen(
             if (upscalers.isNotEmpty()) add(ModelKind.UPSCALE)
             if (livePortrait != null) add(ModelKind.FACES)
             if (music != null) add(ModelKind.MUSIC)
+            if (objects != null) add(ModelKind.OBJECTS)
             if (segmenter != null || parser != null || describe.isNotEmpty()) add(ModelKind.TOOLS)
         }
         val head = LocalSheetHead.current
@@ -836,6 +843,21 @@ fun ModelsScreen(
                         }
                     })
         } }
+        val objectCards: () -> List<ModelHit> = {
+            listOfNotNull(objects?.row?.let { row ->
+                ModelHit(row.label, "3d model object mesh glb trellis image to 3d", row.installed, onDisk = row.onDisk, family = TRELLIS, unsupported = row.unsupported()) {
+                    item {
+                        MusicModelCard(
+                            row, stringResource(R.string.trellis_about), busy, onCancel,
+                            onInstall = objects.onInstall,
+                            onDelete = { deletingObject = true },
+                            onUse = objects.onUse,
+                            terms = R.string.trellis_terms,
+                        )
+                    }
+                }
+            })
+        }
         val upscalerItems: androidx.compose.foundation.lazy.LazyListScope.(List<UpscalerRow>) -> Unit = { shown ->
                     items(shown, key = { "up_" + it.spec.id }) { row ->
                         UpscalerCard(
@@ -1009,6 +1031,11 @@ fun ModelsScreen(
                     browserTop(head != null, query, { query = it }, R.string.mb_search_models, rows = list, picked = picked, onPick = { chosen = it })
                     page(musicCards().filter { picked == null || it.family == picked })
                 }
+                kind == ModelKind.OBJECTS -> {
+                    val list = familyRows(familyCounts(kind, rows, wans, neodragon = false, musicFamilies, objects != null), headings = false)
+                    browserTop(head != null, query, { query = it }, R.string.mb_search_models, rows = list, picked = pickedOf(list, chosen), onPick = { chosen = it })
+                    page(objectCards())
+                }
                 kind == ModelKind.VIDEO -> {
                     val families = familyCounts(kind, rows, wans, neodragon = video != null, musicFamilies)
                     val list = familyRows(families, headings = false)
@@ -1023,7 +1050,7 @@ fun ModelsScreen(
                     val all = kind == ModelKind.ALL
                     // ⚠ In All, Neodragon only once installed or passed by the canary: the canary brings the QNN backend up, so it
                     // stays on the Video tab, the place 8 GB is about to be spent.
-                    val families = familyCounts(kind, rows, wans, neodragon = video != null && (video.complete || video.supported == true), musicFamilies)
+                    val families = familyCounts(kind, rows, wans, neodragon = video != null && (video.complete || video.supported == true), musicFamilies, objects != null)
                     val list = familyRows(families, headings = true)
                     val picked = pickedOf(list, chosen)
                     browserTop(
@@ -1047,7 +1074,7 @@ fun ModelsScreen(
                                 if (!all) return@buildList
                                 films.mapTo(this) { wanHit(it) }
                                 if (video != null && listed(NEODRAGON)) add(neoHit(video))
-                                addAll(musicCards().filter { listed(it.family) })
+                                addAll((musicCards() + objectCards()).filter { listed(it.family) })
                                 if (picked == null) {
                                     upscalers.mapTo(this) { u ->
                                         ModelHit(upscalerNames[u.spec.id] ?: u.spec.label, u.spec.label + " upscale upscaler", u.installed, unsupported = u.unsupported()) { upscalerItems(listOf(u)) }
@@ -1068,8 +1095,8 @@ fun ModelsScreen(
                         )
                         return@LazyColumn
                     }
-                    // ⭐ A music family picked in All has the headings of the Music chip's page.
-                    val ofMusic = if (all && picked != null) musicCards().filter { it.family == picked } else emptyList()
+                    // ⭐ A music family, or the 3D one, picked in All has the headings of the Music chip's page.
+                    val ofMusic = if (all && picked != null) (musicCards() + objectCards()).filter { it.family == picked } else emptyList()
                     if (ofMusic.isNotEmpty()) { page(ofMusic); return@LazyColumn }
                     // ⭐ Anima in two parts, DiT first (the user, 2026-10-14).
                     val groups: List<Pair<Int?, List<ModelRow>>> = if (picked == Family.ANIMA_DIT.name) {
@@ -1121,7 +1148,9 @@ fun ModelsScreen(
                     // ⭐ Music in All (the user, 2026-12-22): its cards as its own tab draws them, installed or not. ⚠ One this phone cannot
                     // run is under "Not for this phone" with the others (the user, 2027-01-01), by the hits' own [ModelHit.unsupported].
                     val (songsNo, songs) = (if (allVideo && picked == null) musicCards() else emptyList()).partition { it.unsupported }
-                    val nNo = sec.unsupported.size + wansNo.size + songsNo.size
+                    // ⭐ …and the 3D model the same way, under its own heading.
+                    val (objectsNo, objectsOk) = (if (allVideo && picked == null) objectCards() else emptyList()).partition { it.unsupported }
+                    val nNo = sec.unsupported.size + wansNo.size + songsNo.size + objectsNo.size
                     if (dlRows.isNotEmpty() || dlWans.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.mb_section_downloading)) }
                         items(dlRows, key = { "d_" + it.spec.id }) { card(it, null) }
@@ -1173,12 +1202,17 @@ fun ModelsScreen(
                         item { SectionHeader(kindLabel(ModelKind.MUSIC)) }
                         songs.forEach { it.show(this) }
                     }
+                    if (objectsOk.isNotEmpty()) {
+                        item { SectionHeader(kindLabel(ModelKind.OBJECTS)) }
+                        objectsOk.forEach { it.show(this) }
+                    }
                     notHere(nNo) {
                         items(sec.unsupported, key = { "u_" + it.spec.id }) { card(it, null) }
                         videoCards(null, wansNo)
                         songsNo.forEach { it.show(this) }
+                        objectsNo.forEach { it.show(this) }
                     }
-                    drawn += nIn + nOut + nNo + dlRows.size + dlWans.size + rec.size + songs.size
+                    drawn += nIn + nOut + nNo + dlRows.size + dlWans.size + rec.size + songs.size + objectsOk.size
                     }
                     if (drawn == 0) noMatch()
                     item { androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 16.dp)) }
@@ -1387,6 +1421,15 @@ fun ModelsScreen(
             body = stringResource(R.string.models_delete_whole_body_body, mb(wholeBody.onDisk), mb(wholeBody.bytes)),
             onConfirm = onDeleteWholeBody,
             onDismiss = { deletingWholeBody = false },
+        )
+    }
+
+    if (deletingObject && objects != null) {
+        ConfirmDelete(
+            title = stringResource(R.string.models_delete_title, objects.row.label),
+            body = stringResource(R.string.trellis_delete_body, mb(objects.row.onDisk), mb(objects.row.bytes)),
+            onConfirm = objects.onDelete,
+            onDismiss = { deletingObject = false },
         )
     }
 

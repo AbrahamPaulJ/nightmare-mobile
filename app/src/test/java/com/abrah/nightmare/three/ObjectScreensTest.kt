@@ -1,0 +1,115 @@
+package com.abrah.nightmare.three
+
+import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performSemanticsAction
+import com.abrah.nightmare.FastIdle
+import com.abrah.nightmare.MainView
+import com.abrah.nightmare.NODE_TYPES
+import com.abrah.nightmare.R
+import com.abrah.nightmare.canvas.CanvasScreen
+import com.abrah.nightmare.canvas.CanvasState
+import com.abrah.nightmare.canvas.NodeStatus
+import com.abrah.nightmare.canvas.RunLogState
+import com.abrah.nightmare.canvas.imageTo3dWorkflow
+import com.abrah.nightmare.goldenPath
+import com.abrah.nightmare.ui.DefaultZoom
+import com.abrah.nightmare.ui.NightmareTheme
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** ⭐ The 3D object on its Output's page and in both full screen viewers, after the drawing of 2026-12-31. ⚠ No OpenGL here: its still stands. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w384dp-h832dp-xhdpi")
+class ObjectScreensTest {
+    @get:Rule(order = FastIdle.OUTER)
+    val fastIdle = FastIdle()
+
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    @get:Rule val folder = TemporaryFolder()
+
+    private var state by mutableStateOf(CanvasState(imageTo3dWorkflow()))
+
+    /** A red ball on nothing. */
+    private val still: ImageBitmap = Bitmap.createBitmap(768, 768, Bitmap.Config.ARGB_8888).apply {
+        android.graphics.Canvas(this).drawCircle(384f, 384f, 260f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.RadialGradient(300f, 280f, 420f, 0xFFFF8A80.toInt(), 0xFF7F1010.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        })
+    }.asImageBitmap()
+    private val glb: File by lazy { folder.newFile("solid_1521459070_1.glb").apply { writeBytes(SmallGlb.bytes()) } }
+
+    private fun text(id: Int) = rule.activity.getString(id)
+    private fun shoot(name: String) = rule.onRoot().captureRoboImage(goldenPath(this, "object-$name"))
+
+    private fun page(made: Boolean, view: MainView = MainView.NODES, zoom: DefaultZoom = DefaultZoom.NORMAL) {
+        if (made) state = state.copy(previews = mapOf("output" to ("p" to 1f)), rendered = mapOf("output" to "p"), videos = mapOf("output" to glb.path))
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    CanvasScreen(
+                        state = state, types = NODE_TYPES,
+                        status = if (made) mapOf("object" to NodeStatus(detail = "seed 1521459070")) else emptyMap(),
+                        busy = false, image = null, onGesture = { state = it }, onEdit = { e -> state = e(state) },
+                        imageFor = { still.takeIf { made } }, onRun = {}, onBack = {}, mainView = view, modelLabel = "TRELLIS.2",
+                        nodesVertical = true, zoom = zoom, onZoom = {}, runLog = RunLogState(),
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun thePageBeforeARun() {
+        page(made = false)
+        assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText("TRELLIS.2"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+        shoot("page-empty")
+    }
+
+    @Test
+    fun theObjectOnItsOutput() {
+        page(made = true)
+        rule.waitUntil(5_000) { rule.onAllNodes(androidx.compose.ui.test.hasText("2 triangles"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("object-on-page").assertExists()
+        rule.onNodeWithContentDescription(text(R.string.picture_cd_save_object)).assertExists()
+        assertEquals("no upscale and no flow takes it", 0, rule.onAllNodes(hasContentDescription(text(R.string.picture_cd_send_to_flow))).fetchSemanticsNodes().size)
+        shoot("page-made")
+        rule.onNodeWithTag("object-on-page").performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        assertEquals("p", state.viewing)
+    }
+
+    @Test
+    fun twoColumns() { page(made = true, zoom = DefaultZoom.TWO50); shoot("page-two-columns") }
+
+    @Test
+    fun theGraph() { page(made = true, view = MainView.GRAPH); shoot("graph") }
+}

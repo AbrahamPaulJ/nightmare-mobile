@@ -17,6 +17,8 @@ import kotlinx.coroutines.job
  * that engine and end its hold. A song left running while the person was in another app could be frozen or stopped by Android,
  * though the app says it is finished in the background (2026-12-26). One place for every engine: [MusicNode.render] is the only way in.
  *
+ * ⭐ Image to 3D holds it too ([com.abrah.nightmare.three.SolidEngine]), with a [during] line of its own: its program is a process as a song's is.
+ *
  * ⚠ Taken as the song starts, while the app is still in front: Android 12 and newer refuses it from the background. ⇒ Kept until the
  * RUN is over ([BackendIdle.end]) and not only the song: a batch of songs could not take it again for the second.
  * ⚠ Asked for again at each song: one that was refused is granted once the person is back in the app.
@@ -30,10 +32,10 @@ internal object SongHold {
     val making: Boolean get() = songs.isNotEmpty()
 
     /** [block] as a song: held up from before its first line to its end, however it ends, and ended by [stopAll]. */
-    suspend fun <T> during(context: Context, block: suspend () -> T): T {
+    suspend fun <T> during(context: Context, line: Int = R.string.notification_making_song, block: suspend () -> T): T {
         val run = currentCoroutineContext().job
         songs += run
-        take(context.applicationContext ?: context)
+        take(context.applicationContext ?: context, line)
         try { return block() } finally {
             songs -= run
             // ⚠ A run still under way gives it back at its own end.
@@ -41,9 +43,9 @@ internal object SongHold {
         }
     }
 
-    private fun take(app: Context) = synchronized(this) {
+    private fun take(app: Context, line: Int) = synchronized(this) {
         held = app
-        BackendKeepAliveService.hold(app, BackendKeepAliveService.SONG, app.getString(R.string.notification_making_song))
+        BackendKeepAliveService.hold(app, BackendKeepAliveService.SONG, app.getString(line))
     }
 
     /** ⭐ Given back, unless a song is being made. Does nothing where nobody holds it. */

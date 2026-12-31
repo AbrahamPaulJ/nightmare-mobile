@@ -412,7 +412,7 @@ object MusicNode : NodeType {
     internal const val CPU_ONLY = "the song is made on the processor (CPU) on this phone, which is slower"
 
     /** The cores this process may run on now (its cpuset, `Cpus_allowed_list`), which a child inherits; 4 when unreadable. */
-    private fun allowedCpus(): Int = runCatching {
+    internal fun allowedCpus(): Int = runCatching {
         File("/proc/self/status").readLines().first { it.startsWith("Cpus_allowed_list:") }
             .substringAfter(':').let { MusicAudio.cpuCount(it) }
     }.getOrNull()?.takeIf { it > 0 } ?: 4
@@ -1406,7 +1406,7 @@ object MusicNode : NodeType {
      * ⚠ The checkpoint out when memory is short: a loaded DiT (6 to 10 GB) and this ~2 GB engine (1.7 GB peak measured
      * at 3 min) do not fit together on a 12 GB phone. The next picture relaunches it.
      */
-    private fun freeMemoryFor(context: Context, say: (String) -> Unit, need: Long = 4L shl 30) {
+    internal fun freeMemoryFor(context: Context, say: (String) -> Unit, need: Long = 4L shl 30) {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
         val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
         if (mi.availMem < need && BackendProcess.launchedKey != null) {
@@ -1432,7 +1432,7 @@ object MusicNode : NodeType {
     }
 
     /** The phone's free RAM in bytes, 0 when it cannot be read. */
-    private fun freeRam(context: Context): Long =
+    internal fun freeRam(context: Context): Long =
         (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
             ?.let { am -> ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.availMem } ?: 0L
 

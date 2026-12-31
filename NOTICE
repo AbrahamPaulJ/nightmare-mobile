@@ -851,6 +851,20 @@ Anima ControlNet VACE Depth (Anima's ControlNet: depth and ready poses)
     The engine's code for it (backend-patches/dit/294) follows the maths of
     networks/control_net_vace_anima.py in https://github.com/TaihoC/sd-scripts-animaCN, Apache 2.0.
 
+TRELLIS.2 (a picture into a 3D object)
+    Copyright (c) Microsoft Corporation. https://github.com/microsoft/TRELLIS.2
+    MIT licensed; 8-bit GGUFs by ilintar, https://huggingface.co/ilintar/trellis2-gguf
+    Downloaded at the user's request; not included here.
+
+trellis.cpp (the program that runs TRELLIS.2)
+    Copyright (c) 2026 Piotr Wilkin. https://github.com/pwilkin/trellis.cpp
+    MIT licensed.
+
+DINOv3 (reads the picture for TRELLIS.2)
+    Meta Platforms, Inc. https://github.com/facebookresearch/dinov3
+    DINOv3 License. Downloaded with TRELLIS.2 at the user's request, with a copy of its licence
+    beside it; not included here. The licence, in full: app/src/main/assets/licences/dinov3.md
+
 BiRefNet-lite (background remover)
     Peng Zheng (ZhengPeng7) et al.; 512x512 ONNX re-export by Studio Ludens
     https://huggingface.co/ZhengPeng7/BiRefNet_lite

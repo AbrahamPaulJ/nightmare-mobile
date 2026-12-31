@@ -119,7 +119,7 @@ object ContentFilter {
      */
     fun screen(context: Context, images: ImageStore, v: Value): String? {
         if (!Prefs.contentFilter) return null
-        if (v !is Value.Image && v !is Value.Video) return null
+        if (v.previewImage() == null) return null
         if (!isInstalled(context)) {
             throw NeedsDownload(NeedsDownload.FILTER, "the content filter is on and needs its model ($LABEL)")
         }
@@ -129,6 +129,7 @@ object ContentFilter {
         val score = when (v) {
             is Value.Image -> scoreId(context, images, v.id)
             is Value.Video -> scoreClip(context, images, v)
+            is Value.Object -> scoreId(context, images, v.posterId)
             else -> null
         } ?: return context.getString(R.string.filter_could_not_check)
         return if (score > THRESHOLD) context.getString(R.string.filter_hid, score) else null

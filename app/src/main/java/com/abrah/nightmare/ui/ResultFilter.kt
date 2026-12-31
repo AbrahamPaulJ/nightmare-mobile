@@ -8,8 +8,8 @@ import java.time.ZoneId
 /** ⭐ A yes/no question a filter may leave open: upscaled, from a picture, with a reference. */
 enum class Tri { ANY, YES, NO }
 
-/** ⭐ Pictures, clips or both. */
-enum class ResultKind { ANY, PICTURES, CLIPS }
+/** ⭐ Pictures, clips, 3D objects or all. */
+enum class ResultKind { ANY, PICTURES, CLIPS, OBJECTS }
 
 /**
  * ⭐⭐⭐ **The Results filter, as data** (GitHub #117, the user's call 2026-11-14: every filter asked for).
@@ -55,7 +55,7 @@ data class ResultFilter(
         if (seed.isNotBlank() && r.seed?.contains(seed.trim()) != true) return false
         if (t.samplers.isNotEmpty() && t.samplers.none { it !in hiddenSamplers }) return false
         if (t.schedules.isNotEmpty() && t.schedules.none { it !in hiddenSchedules }) return false
-        if (r.width > 0 && sizeOf(r) in hiddenSizes) return false
+        if (r.width > 0 && !r.isObject && sizeOf(r) in hiddenSizes) return false
         if (fromDay != null || toDay != null) {
             val day = dayOf(r.savedAt, zone)
             if (fromDay != null && day < fromDay) return false
@@ -70,7 +70,8 @@ data class ResultFilter(
         return when (kind) {
             ResultKind.ANY -> true
             ResultKind.PICTURES -> r.videoPath == null
-            ResultKind.CLIPS -> r.videoPath != null
+            ResultKind.CLIPS -> r.videoPath != null && !r.isObject
+            ResultKind.OBJECTS -> r.isObject
         }
     }
 
@@ -82,7 +83,7 @@ data class ResultFilter(
 
         /** ⭐ What the search box reads: the prompt, the sweep label and, when known, the size ([sizeOf]). */
         fun searchText(r: Result, t: ResultTags): String =
-            t.prompt + " " + r.batchLabel + if (r.width > 0) " " + sizeOf(r) else ""
+            t.prompt + " " + r.batchLabel + if (r.width > 0 && !r.isObject) " " + sizeOf(r) else ""
 
         fun dayOf(millis: Long, zone: ZoneId): Long = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate().toEpochDay()
 
@@ -110,6 +111,7 @@ data class ResultFilterOptions(
     val cfg: ClosedFloatingPointRange<Double>?,
     val seconds: IntRange?,
     val hasClips: Boolean,
+    val hasObjects: Boolean = false,
 ) {
     companion object {
         fun of(all: List<Result>, tagsOf: (Result) -> ResultTags): ResultFilterOptions {
@@ -121,12 +123,13 @@ data class ResultFilterOptions(
                 samplers = tags.flatMap { it.samplers }.distinct().sorted(),
                 schedules = tags.flatMap { it.schedules }.distinct().sorted(),
                 // ⚠ Biggest first: what a person scanning for "the 1024 ones" looks for.
-                sizes = all.filter { it.width > 0 }.sortedByDescending { it.width.toLong() * it.height }
+                sizes = all.filter { it.width > 0 && !it.isObject }.sortedByDescending { it.width.toLong() * it.height }
                     .map { ResultFilter.sizeOf(it) }.distinct(),
                 steps = ints(tags.mapNotNull { it.steps }),
                 cfg = if (cfgs.isEmpty()) null else cfgs.min()..cfgs.max(),
                 seconds = ints(all.mapNotNull { ResultFilter.secondsOf(it) }),
-                hasClips = all.any { it.videoPath != null },
+                hasClips = all.any { it.videoPath != null && !it.isObject },
+                hasObjects = all.any { it.isObject },
             )
         }
     }

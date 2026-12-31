@@ -83,6 +83,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -241,6 +242,7 @@ fun ResultsScreen(
     var sharing by remember { mutableStateOf<List<String>?>(null) }
     val onlyPictureToFlow = stringResource(R.string.results_only_picture_to_flow)
     val faceNotClip = stringResource(R.string.face_edit_not_clip)
+    val notObject = stringResource(R.string.pictures_only_object)
     var editingFace by remember { mutableStateOf<Result?>(null) }
     editingFace?.let { r -> FaceEditFor(r, imageFor, onEditFace, onToast) { editingFace = null } }
 
@@ -448,7 +450,10 @@ fun ResultsScreen(
                 // fullscreen viewer uses. ⚠ Only the page in view, so a swipe
                 // does not leave players running off-screen.
                 if (clip != null && i == pager.currentPage) {
-                    com.abrah.nightmare.ui.ClipPlayer(
+                    // ⚠ Under the box that takes the tap, as the player: a sideways drag here is the pager's, and it turns once by itself.
+                    if (r.isObject) com.abrah.nightmare.three.ObjectView(
+                        java.io.File(clip), Modifier.fillMaxSize(), still = (imageFor(r.id) ?: thumbnailFor(r.id))?.asAndroidBitmap(),
+                    ) else com.abrah.nightmare.ui.ClipPlayer(
                         path = clip,
                         modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
                         muted = true,
@@ -574,7 +579,7 @@ fun ResultsScreen(
                         tint = if (shown.favourite) StarKept else StarIdle,
                     )
                 }
-                HintIconButton(onClick = { onSave(shown) }, hint = stringResource(R.string.results_cd_save_gallery), modifier = small) {
+                HintIconButton(onClick = { onSave(shown) }, hint = stringResource(if (shown.isObject) R.string.picture_cd_save_object else R.string.results_cd_save_gallery), modifier = small) {
                     Icon(DownloadIcon, contentDescription = null, tint = onSurface)
                 }
                 HintIconButton(onClick = { sharing = listOf(shown.id) }, hint = stringResource(R.string.err_share), modifier = small) {
@@ -591,7 +596,7 @@ fun ResultsScreen(
                 // ⚠ Always SHOWN, refusing by name (the user's call, 2026-09-17):
                 // a button that vanishes on a clip teaches nothing.
                 HintIconButton(onClick = {
-                    val no = upscaleRefusal(context, shown.width, shown.height, shown.videoPath != null, upscalerBusy)
+                    val no = upscaleRefusal(context, shown.width, shown.height, shown.videoPath != null, upscalerBusy, shown.isObject)
                     if (no != null) onToast(no) else upscalingPick = shown
                 }, hint = stringResource(R.string.results_cd_upscale_picture), modifier = small) {
                     Icon(
@@ -602,7 +607,7 @@ fun ResultsScreen(
                 // ⭐ Edit face, after Upscale, refusing a clip by name as Upscale does.
                 onEditFace?.let {
                     HintIconButton(onClick = {
-                        if (shown.videoPath != null) onToast(faceNotClip) else if (onEditFaceAsk?.invoke(shown) != true) editingFace = shown
+                        if (shown.videoPath != null) onToast(if (shown.isObject) notObject else faceNotClip) else if (onEditFaceAsk?.invoke(shown) != true) editingFace = shown
                     }, hint = stringResource(R.string.face_edit_open), modifier = small) {
                         Icon(Icons.Filled.Face, contentDescription = null, tint = onSurface)
                     }
@@ -672,6 +677,7 @@ fun ResultsScreen(
                     picked = r.id in selected,
                     favourite = r.favourite,
                     isClip = r.videoPath != null,
+                    isObject = r.isObject,
                     label = resultTileLabel(context, r, i + 1, items.size),
                     // ⚠ Folded, there is no frame to show it in: a tap opens it full screen.
                     onClick = {
@@ -946,7 +952,7 @@ fun ResultViewer(
     val viewerDensity = androidx.compose.ui.platform.LocalDensity.current
     val swipeZone = com.abrah.nightmare.canvas.viewerSwipeZone(
         bands,
-        if (current.width <= 0 || current.height <= 0) 0f else com.abrah.nightmare.canvas.viewerFrame(
+        if (current.width <= 0 || current.height <= 0 || current.isObject) 0f else com.abrah.nightmare.canvas.viewerFrame(
             current.width, current.height, box, room, viewerDensity, 1f, androidx.compose.ui.geometry.Offset.Zero,
         ).top,
     )
@@ -979,7 +985,8 @@ fun ResultViewer(
         androidx.compose.foundation.pager.HorizontalPager(
             state = pager,
             modifier = Modifier.fillMaxSize().viewerSwiped(swipe),
-            userScrollEnabled = scale <= 1.01f,
+            // ⚠ Nor on a 3D object, whose drag turns it: the arrows and the line between them turn the page ([com.abrah.nightmare.three.PagesLine]).
+            userScrollEnabled = scale <= 1.01f && !current.isObject,
         ) { page ->
             val item = viewerItems.getOrNull(page) ?: return@HorizontalPager
             // ⭐⭐ A kept CLIP plays, exactly as it does in the canvas viewer, and ZOOMS like a picture (GitHub #66):
@@ -991,7 +998,12 @@ fun ResultViewer(
             // ([Result.videoPath]), so a clip starred three launches ago still
             // plays -- the one the graph produced is in `cacheDir`.
             val clip = item.videoPath
-            if (clip != null) {
+            // ⚠ Drawn on the page in view alone: each one holds a drawing thread and its own memory.
+            if (clip != null && item.isObject && page == pager.currentPage) {
+                com.abrah.nightmare.three.ObjectPage(clip, imageFor(item.id) ?: thumbnailFor(item.id), room, onDismiss)
+                return@HorizontalPager
+            }
+            if (clip != null && !item.isObject) {
                 // ⚠⚠ GitHub #66: the gesture box sat ABOVE the player as a sibling, and on the phone it saw no touch at
                 // all (a probe at the Initial pass logged nothing while the window got every pinch): in the pager the
                 // player's Android view won the hit test. A PARENT gets every touch on its child, whichever wins.
@@ -1078,18 +1090,19 @@ fun ResultViewer(
             onBack = onDismiss,
             pillsAbove = if (items.size > 1) 8.dp else 36.dp,
             // ⭐ A clip's seek bar first, nearest the picture ([ClipSeekBar], TG-050); the canvas viewer draws the same.
-            under = if (current.videoPath == null) null else ({ ClipSeekBar(clipHandle, Modifier.fillMaxWidth().padding(horizontal = 12.dp)) }),
+            under = if (current.videoPath == null || current.isObject) null else ({ ClipSeekBar(clipHandle, Modifier.fillMaxWidth().padding(horizontal = 12.dp)) }),
             // ⭐⭐ The SIZE first, in its own pill, then the seed in its own —
             // asked for 2026-09-22, and the same pair the canvas viewer draws.
             pills = { stacked ->
-                if (current.width > 0) {
+                if (current.width > 0 && !current.isObject) {
                     com.abrah.nightmare.canvas.SizePill(
                         current.width, current.height,
                         tint = androidx.compose.ui.graphics.Color.White,
                     )
                 }
                 current.videoPath?.let { path ->
-                    com.abrah.nightmare.canvas.LengthPill(path, current.clipLength, tint = androidx.compose.ui.graphics.Color.White)
+                    if (current.isObject) com.abrah.nightmare.three.TrianglesPill(path, current.triangles, tint = androidx.compose.ui.graphics.Color.White)
+                    else com.abrah.nightmare.canvas.LengthPill(path, current.clipLength, tint = androidx.compose.ui.graphics.Color.White)
                 }
                 current.seed?.let { seed ->
                     com.abrah.nightmare.canvas.SeedRow(
@@ -1101,14 +1114,15 @@ fun ResultViewer(
             },
             // ⚠ Position in the set, only when there IS a set. "1 of 1" is noise.
             foot = if (items.size <= 1) null else ({
-                Text(
+                val count: @Composable () -> Unit = { Text(
                     "${pager.currentPage + 1} / ${items.size}" +
                         current.batchLabel.let { if (it.isBlank()) "" else "   $it" },
                     style = NoteTextStyle,
                     color = androidx.compose.ui.graphics.Color.White,
                     // ⚠ Upright beside the corner of Back and the eye, so a long batch label wraps before it.
-                    modifier = Modifier.padding(horizontal = if (com.abrah.nightmare.canvas.viewerSideways()) 0.dp else com.abrah.nightmare.canvas.VIEWER_CORNER),
-                )
+                    modifier = Modifier.padding(horizontal = if (com.abrah.nightmare.canvas.viewerSideways()) 0.dp else if (current.isObject) 8.dp else com.abrah.nightmare.canvas.VIEWER_CORNER),
+                ) }
+                if (current.isObject) com.abrah.nightmare.three.PagesLine(pager.currentPage, items.size, com.abrah.nightmare.canvas.edgeTapPages(pager, frameScope), count) else count()
             }),
             actions = {
                 // ⚠⚠ **Behind a confirm, like every other delete in this app.** It
@@ -1149,7 +1163,7 @@ fun ResultViewer(
                 // where someone wants that.
                 // ⚠ The DOWNLOAD glyph: the floppy means "keep in Results"
                 // everywhere since 2026-09-15 and this writes to the gallery.
-                HintIconButton(onClick = { onSave(current) }, hint = stringResource(R.string.results_cd_save_gallery), modifier = viewerIcon) {
+                HintIconButton(onClick = { onSave(current) }, hint = stringResource(if (current.isObject) R.string.picture_cd_save_object else R.string.results_cd_save_gallery), modifier = viewerIcon) {
                     Icon(
                         com.abrah.nightmare.ui.DownloadIcon,
                         contentDescription = null,
@@ -1167,7 +1181,7 @@ fun ResultViewer(
                     )
                 }
                 // ⭐ Save this frame of a clip, after share ([PictureActions]' onSaveFrame).
-                current.videoPath?.let { path ->
+                current.videoPath?.takeIf { !current.isObject }?.let { path ->
                     val saved = stringResource(R.string.clip_frame_saved)
                     val failed = stringResource(R.string.clip_frame_failed)
                     HintIconButton(onClick = {
@@ -1196,7 +1210,7 @@ fun ResultViewer(
                 // ⚠ Before info, matching the Results row's order exactly
                 // (`docs/UI.md` §8.11): delete · star · download · share · send ·
                 // upscale · info · Open.
-                onUpscale?.let {
+                onUpscale?.takeIf { !current.isObject }?.let {
                     HintIconButton(onClick = {
                         val no = upscaleRefusal(
                             context, current.width, current.height, current.videoPath != null, upscaling,
@@ -1212,7 +1226,7 @@ fun ResultViewer(
                     }
                 }
                 // ⭐ Edit face, after Upscale, as in the Results row.
-                onEditFace?.let {
+                onEditFace?.takeIf { !current.isObject }?.let {
                     val notClip = stringResource(R.string.face_edit_not_clip)
                     HintIconButton(onClick = { if (current.videoPath != null) onToast(notClip) else if (onEditFaceAsk?.invoke(current) != true) editingFace = current }, hint = stringResource(R.string.face_edit_open), modifier = viewerIcon) {
                         Icon(Icons.Filled.Face, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White)
@@ -1355,6 +1369,7 @@ internal fun resultTileLabel(
         else day(r.savedAt).format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)) + " " + time
     val kind = when {
         r.videoPath == null -> R.string.results_cd_tile_picture
+        r.isObject -> R.string.results_cd_tile_object
         r.isSong -> R.string.results_cd_tile_song
         else -> R.string.results_cd_tile_video
     }
@@ -1372,6 +1387,8 @@ private fun HistoryThumb(
     picked: Boolean,
     favourite: Boolean,
     isClip: Boolean = false,
+    /** ⭐ …and it is a 3D object: a cube for the play mark. */
+    isObject: Boolean = false,
     /** ⭐ What TalkBack says ([resultTileLabel]). */
     label: String,
     onClick: () -> Unit,
@@ -1435,7 +1452,7 @@ private fun HistoryThumb(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    androidx.compose.material.icons.Icons.Filled.PlayArrow,
+                    if (isObject) ObjectIcon else androidx.compose.material.icons.Icons.Filled.PlayArrow,
                     // ⚠ The tile's own label says Video or Song.
                     contentDescription = null,
                     tint = Color.White,
@@ -1662,8 +1679,10 @@ fun upscaleRefusal(
     height: Int,
     isClip: Boolean,
     busyWith: String?,
+    isObject: Boolean = false,
 ): String? = when {
     busyWith != null -> context.getString(R.string.upscale_already_running, busyWith)
+    isObject -> context.getString(R.string.pictures_only_object)
     isClip -> context.getString(R.string.upscale_pictures_only)
     // ⚠ NOT refused when no scale fits [UpscaleNode.MAX_OUT_EDGE] any more: the chooser dims
     // every scale and Use, and still offers UltraFix — the job a picture that large is for.
@@ -1918,12 +1937,18 @@ internal fun emptyResultsText(filtered: Boolean): Int =
 
 /** ⭐ The Save dialog's text: a selection holding a clip also names Movies, where [com.abrah.nightmare.npu.VideoWriter] writes clips. */
 internal fun saveSelectedBody(results: List<Result>, selected: Set<String>): Int =
-    if (results.any { it.id in selected && it.videoPath != null }) R.string.results_save_selected_body_clips
+    if (results.any { it.id in selected && it.isObject }) R.string.results_save_selected_body_objects
+    else if (results.any { it.id in selected && it.videoPath != null }) R.string.results_save_selected_body_clips
     else R.string.results_save_selected_body
 
 /** ⭐ What a gallery save of [ok] items, [clips] of them clips, says it saved, in the person's language. ⚠ Fewer than were asked for ([of]): both counts and [why]. */
-internal fun savedToGallery(res: android.content.res.Resources, ok: Int, clips: Int, of: Int = ok, why: String? = null): String {
+internal fun savedToGallery(res: android.content.res.Resources, ok: Int, clips: Int, of: Int = ok, why: String? = null, objects: Int = 0): String {
     if (ok < of) return res.getString(R.string.save_count_some, ok, of, why.orEmpty()).trim()
+    // ⭐ 3D objects go to Downloads, not to the gallery: said on their own.
+    if (objects > 0) {
+        val solid = if (ok == 1) res.getString(R.string.save_object_downloads) else res.getString(R.string.save_objects_downloads, objects)
+        return if (objects == ok) solid else savedToGallery(res, ok - objects, clips) + ". " + solid
+    }
     val pictures = ok - clips
     val clipText = res.getQuantityString(R.plurals.save_count_clips, clips, clips)
     val what = when {

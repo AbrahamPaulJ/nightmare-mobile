@@ -161,6 +161,7 @@ object CanvasColors {
         // accept an image wire and the canvas refuses the drop, so two ports
         // that mean different things must not look alike.
         "VIDEO" -> pick(0xFFFF7BD4, 0xFFDB45AE)
+        "OBJECT" -> pick(0xFFFFE07B, 0xFFB98A00)
         // ⚠⚠ The video path's own conditioning and latent. They are NOT
         // `COND`/`LATENT` — those live in the backend process — so they must
         // not look like them either: a port that refuses a wire while looking

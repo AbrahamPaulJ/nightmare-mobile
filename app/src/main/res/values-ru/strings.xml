@@ -237,6 +237,7 @@
     <string name="enhance_again">Ещё вариант</string>
     <string name="enhance_failed">Не удалось улучшить промпт: %1$s</string>
     <string name="vlm_song_running">сейчас создаётся песня, и памяти на обе задачи не хватает, поэтому повторите, когда она будет готова</string>
+    <string name="vlm_solid_running">сейчас создаётся 3D-объект, и памяти на обе задачи не хватает, поэтому повторите, когда он будет готов</string>
     <string name="enhance_unusable">ответ не подходит как промпт</string>
     <string name="minor_refused">Приложение не пишет сексуальный контент с участием несовершеннолетних. Ваш текст не изменён.</string>
     <string name="translate_about">Модель Firefox Translations от Mozilla, работает на телефоне без интернета.</string>
@@ -1357,6 +1358,11 @@
     <string name="phase_decoding_cover">чтение исходной песни</string>
     <string name="phase_reading_cover">чтение мелодии исходной песни</string>
     <string name="phase_making_clip">создание клипа</string>
+    <string name="phase_reading_picture">чтение картинки</string>
+    <string name="phase_rough_form">поиск общей формы</string>
+    <string name="phase_building_shape">построение формы</string>
+    <string name="phase_adding_colours">добавление цвета</string>
+    <string name="phase_finishing_solid">завершение 3D-объекта</string>
     <string name="phase_pose">поза</string>
     <string name="phase_drawing_person">рисую персонажа</string>
     <string name="phase_measuring">измеряю</string>
@@ -1365,6 +1371,7 @@
     <string name="notification_download_failed">загрузка не удалась</string>
     <string name="notification_keeping_model">держу загруженную модель в памяти</string>
     <string name="notification_making_song">создаю песню</string>
+    <string name="notification_making_solid">создаю 3D-объект</string>
     <string name="notification_model_loaded_channel">Модель загружена</string>
     <string name="notification_moving_models">перенос моделей</string>
     <string name="notification_downloading">продолжаю загрузку</string>
@@ -2090,6 +2097,10 @@
     <string name="music_cpu_only">На этом телефоне она работает на процессоре. Песни создаются дольше.</string>
     <string name="music_not_here">На этом телефоне она не работает: NPU этого чипа искажает звук. ACE-Step 1.5 работает.</string>
     <string name="mb_kind_music">Музыка</string>
+    <string name="mb_kind_objects">3D</string>
+    <string name="trellis_about">Делает 3D-объект из одной картинки, для схемы «Картинка в 3D» (TRELLIS.2 от Microsoft, MIT). Лучше всего выходят предметы: у людей лица получаются размытыми, а плоские рисунки могут потерять глаза. Картинку читает DINOv3 от Meta.</string>
+    <string name="trellis_terms">Загружая её, вы принимаете лицензию DINOv3 от Meta.</string>
+    <string name="trellis_delete_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ. Схема «Картинка в 3D» снова попросит её.</string>
     <string name="models_delete_music_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ. Схема «Музыка» снова попросит её.</string>
     <string name="knob_planner">Планировщик</string>
     <string name="knob_mp3">Сохранить MP3</string>
@@ -2267,4 +2278,22 @@
         <item quantity="many">Остановлено после %1$d картинок, %2$s из %3$s. Они в разделе «Результаты».</item>
         <item quantity="other">Остановлено после %1$d картинки, %2$s из %3$s. Они в разделе «Результаты».</item>
     </plurals>
+    <string name="flow_image_to_3d_name">Картинка в 3D</string>
+    <string name="flow_image_to_3d_about">3D-объект из одной картинки, созданный на телефоне моделью TRELLIS.2 и сохранённый как файл GLB. Лучше всего с одним предметом; лица людей выходят нечёткими.</string>
+    <string name="palette_about_object">3D-объект из одной картинки (TRELLIS.2)</string>
+    <string name="picture_cd_keep_object">сохранить этот 3D-объект в результатах</string>
+    <string name="picture_cd_save_object">сохранить этот 3D-объект в Download/Nightmare</string>
+    <string name="picture_cd_share_object">поделиться этим 3D-объектом</string>
+    <string name="picture_cd_info_object">как создан этот 3D-объект</string>
+    <string name="picture_clear_object_title">Очистить этот 3D-объект?</string>
+    <string name="pictures_only_object">Это работает с изображениями, но не с 3D-объектами</string>
+    <string name="object_triangles">Треугольники: %1$s</string>
+    <string name="info_triangles">Треугольники</string>
+    <string name="cd_object">3D-объект, открыть или закрыть полный экран</string>
+    <string name="cd_result_back">Предыдущий результат</string>
+    <string name="cd_result_forward">Следующий результат</string>
+    <string name="results_cd_tile_object">3D-объект %1$d из %2$d, %3$s</string>
+    <string name="save_object_downloads">3D-объект сохранён в Download/Nightmare</string>
+    <string name="save_objects_downloads">3D-объектов сохранено в Download/Nightmare: %1$d</string>
+    <string name="results_save_selected_body_objects">Изображения будут записаны в полном размере в Pictures/%1$s, клипы в Movies/%1$s, а 3D-объекты в Download/%1$s. Большая выборка может занять много времени и места.</string>
 </resources>
