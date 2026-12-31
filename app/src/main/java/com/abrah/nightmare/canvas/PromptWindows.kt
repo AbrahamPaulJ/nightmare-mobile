@@ -58,6 +58,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -383,10 +385,33 @@ private fun EnhanceWindow(
  * a second tap must meet the dice again.
  */
 @Composable
-internal fun RollToggle(dice: com.abrah.nightmare.PromptPacks.Dice, nodeId: String, current: String, onWrite: (String) -> Unit) {
+internal fun RollToggle(
+    dice: com.abrah.nightmare.PromptPacks.Dice, nodeId: String, current: String,
+    /** What the prompt's text field holds ([rememberFromTheTop]). */
+    box: androidx.compose.runtime.MutableState<TextFieldValue>? = null, onWrite: (String) -> Unit,
+) {
+    val fromTheTop = rememberFromTheTop(box)
     val tap = rememberOnPage(nodeId, "tap roll") { WindowTap() }
-    OnPage(nodeId, "roll") { RollWindow(dice, nodeId, current, onWrite, tap) }
+    OnPage(nodeId, "roll") { RollWindow(dice, nodeId, current, { onWrite(it); fromTheTop(it) }, tap) }
     BorderIcon(com.abrah.nightmare.ui.DiceIcon, stringResource(R.string.roll_action)) { tap.open() }
+}
+
+/**
+ * ⭐ Puts a text in [box] with its first line in view, whether or not the box is typed in: the cursor stands at the start (Abraham, 2027-01-01).
+ * ⚠ In two steps. A text field follows its cursor only when that has moved: scrolled by a finger with the cursor at the start already, it stayed where
+ * it was. So the cursor is drawn once behind the first letter, on the same line, and then goes before it.
+ */
+@Composable
+private fun rememberFromTheTop(box: androidx.compose.runtime.MutableState<TextFieldValue>?): (String) -> Unit {
+    var step by remember(box) { mutableStateOf<TextFieldValue?>(null) }
+    LaunchedEffect(step) {
+        val drawn = step ?: return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        // ⚠ Not over what was typed or touched meanwhile.
+        if (box?.value == drawn) box.value = TextFieldValue(drawn.text)
+        step = null
+    }
+    return { text -> if (box != null) box.value = TextFieldValue(text, TextRange(minOf(1, text.length))).also { step = it } }
 }
 
 /** [RollToggle]'s question, and a list still on its way ([OnPage]). */

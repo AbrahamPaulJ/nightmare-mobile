@@ -31,6 +31,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -136,6 +138,8 @@ fun CanvasScreen(
     /** ⭐ …and the Advanced view's [TextSizeMode], from the row under it. */
     onTextSize: (CanvasTextSize) -> Unit = {},
     textSizeOpen: Boolean = false,
+    /** ⭐ What runs now was started by the Chat, which has its own Stop. */
+    chatsRun: Boolean = false,
     /** ⭐ Settings' "Hide chat view": the view button offers Default and Advanced only. */
     hideChat: Boolean = false,
     /** ⭐ The Agent view's body, below the top bar (`ui/AgentScreen.kt`). */
@@ -367,6 +371,10 @@ fun CanvasScreen(
     val chrome = androidx.compose.ui.platform.LocalDensity.current
     val topPad = with(chrome) { topBarPx.toDp() }
     val bottomPad = with(chrome) { runBarPx.toDp() }
+    // ⭐⭐ The Chat has no Run bar (Abraham, 2027-01-01, "Hide the bar in Chat"): its Run only repeated the flow and left the Chat.
+    // ⚠ Except while something runs that the Chat did not start: Cancel stands nowhere else.
+    val barHere = mainView.isCanvas &&
+        (mainView != com.abrah.nightmare.MainView.AGENT || !chatsRun && (busy || batchProgress != null || timedNow != null))
     LaunchedEffect(topPad) { onShellHeight(topPad) }
     var showingNodeInfo by remember { mutableStateOf<String?>(null) }
     // ⚠ The add-node offer in flight: the plan and where the node will go.
@@ -506,10 +514,9 @@ fun CanvasScreen(
                 .background(CanvasColors.background).statusBarsPadding().then(inTheDark),
         )
 
-        // ⭐ The three flow views share the Run bar (seeds, Run / Cancel); Nodes and Agent drop the
-        // graph's own buttons, and Agent its log — the chat shows the run as it goes. ⚠ None in
-        // the library destinations.
-        if (mainView.isCanvas) RunBar(
+        // ⭐ Default and Advanced share the Run bar (seeds, Run / Cancel); Default drops the graph's own buttons. ⚠ None in the library
+        // destinations, and none in the Chat ([barHere]).
+        if (barHere) RunBar(
             graphControls = mainView == com.abrah.nightmare.MainView.GRAPH,
             cards = runCards,
             shows = barShows,
@@ -523,7 +530,7 @@ fun CanvasScreen(
             batchProgress = batchProgress,
             timedNow = timedNow,
             onCancelBatch = onCancelBatch,
-            armedSweeps = armedSweeps,
+            armedSweeps = if (mainView == com.abrah.nightmare.MainView.AGENT) emptyList() else armedSweeps,
             onReleaseSweep = onReleaseSweep,
             onAdd = { onEdit { s -> s.openPalette() } },
             onBack = onBack,
@@ -539,8 +546,7 @@ fun CanvasScreen(
             runError = runError.takeIf { mainView != com.abrah.nightmare.MainView.AGENT },
             onDismissRunError = onDismissRunError,
             onDismissMessage = { onEdit { s -> s.copy(message = null) } },
-            // ⚠ The Chat's own card says what goes on.
-            status = runStatus.takeIf { mainView != com.abrah.nightmare.MainView.AGENT },
+            status = runStatus,
             startedAtMs = runLog.startedAtMs,
             keptCount = runLog.keptCount.takeIf { mainView != com.abrah.nightmare.MainView.AGENT && !runLog.running } ?: 0,
             onCloseStatus = onCloseRunLog,
@@ -604,10 +610,10 @@ fun CanvasScreen(
     if (mainView == com.abrah.nightmare.MainView.AGENT) {
         val run = runLog.takeIf { it.running }
         agentContent(
-            Modifier.fillMaxSize().padding(top = topPad).windowInsetsPadding(belowChrome(bottomPad + PAGE_GAP)),
+            Modifier.fillMaxSize().padding(top = topPad).windowInsetsPadding(belowChrome(PAGE_GAP + if (barHere) bottomPad else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())),
             ChatFrames(
                 picture = { p ->
-                    if (chatPictures != null) androidx.compose.runtime.CompositionLocalProvider(LocalRunShare provides runStatus.share()) {
+                    if (chatPictures != null) androidx.compose.runtime.CompositionLocalProvider(LocalRunShare provides runStatus.share(), LocalRunAtWork provides atWork(run, runStatus)) {
                         ChatResult(
                             p, state, types, postLooks, run, chatPictures, imageFor, onSaveImage, onShareImage, onSendImage, onKeepImage, onStarImage,
                             isKept, isFavourite, onDisabledAction, onClearOutput, onUpscaleNode,
@@ -618,7 +624,7 @@ fun CanvasScreen(
                 },
                 // ⚠ An enlargement is drawn on its own picture ([ChatResult]).
                 running = run?.takeIf { postLooks?.upscalingNode == null }?.let { r -> {
-                    androidx.compose.runtime.CompositionLocalProvider(LocalRunShare provides runStatus.share()) { ChatRun(state, types, r, imageFor) }
+                    androidx.compose.runtime.CompositionLocalProvider(LocalRunShare provides runStatus.share(), LocalRunAtWork provides atWork(run, runStatus)) { ChatRun(state, types, r, imageFor) }
                 } },
             ),
         )

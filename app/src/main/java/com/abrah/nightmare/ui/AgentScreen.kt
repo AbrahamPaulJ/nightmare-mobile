@@ -111,6 +111,8 @@ class AgentUi(
     val download: Pair<String, com.abrah.nightmare.ModelInstaller.Progress>? = null,
     /** ⭐ The model on this phone is offered as a provider ([com.abrah.nightmare.vlm.PhoneChat.offered]). */
     val phoneModel: Boolean = false,
+    /** ⭐ The chat model at work (`AgentSession.atWork`). */
+    val atWork: String? = null,
 )
 
 /** ⭐ What the panel can ask the session to do. */
@@ -256,6 +258,7 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, frames: com.abrah.nightmar
                 val coming by com.abrah.nightmare.vlm.VlmEngine.coming.collectAsState()
                 Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (coming != null) Text(stringResource(R.string.prompt_engine_coming), style = MaterialTheme.typography.bodyMedium)
+                    else ui.atWork?.let { WorkLine(it) }
                     StudioLinearProgress(coming?.let { p -> { p.fraction } }, Modifier.fillMaxWidth())
                 }
             }
@@ -453,7 +456,14 @@ private fun TookLine(took: ChatItem.Took, last: Boolean) = Row(Modifier.fillMaxW
         } ?: all,
         style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = MESSAGE_PAD, end = 8.dp),
     )
-    if (last) com.abrah.nightmare.canvas.LogAndShare(took.log)
+    if (last) com.abrah.nightmare.canvas.LogAndShare(took.log, more = took.runs, moreLabel = R.string.chat_log_runs)
+}
+
+/** ⭐ [model] at work: the name is cut where it has no room, never the word after it. */
+@Composable
+private fun WorkLine(model: String) = Row(Modifier.fillMaxWidth()) {
+    Text(model, Modifier.weight(1f, fill = false), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    Text(" · " + stringResource(R.string.status_working), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
 }
 
 /** ⭐ The person's message: a violet bubble on the right, with Copy under it. */

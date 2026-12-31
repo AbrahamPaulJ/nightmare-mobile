@@ -742,6 +742,7 @@ fun HarnessScreen(
             } else vm.nodeTypes,
             status = vm.canvasStatus,
             busy = vm.busy,
+            chatsRun = vm.agentRunning,
             image = vm.image,
             onGesture = vm::updateCanvas,
             onGestureStep = vm::gesture,
@@ -810,7 +811,7 @@ fun HarnessScreen(
                         com.abrah.nightmare.ui.AgentUi(
                             items = a.items, busy = a.busy, config = a.config, mode = a.mode,
                             models = a.models, modelsLoading = a.modelsLoading, modelsError = a.modelsError,
-                            runLog = vm.runLog, profiles = a.profiles, attached = a.attached, draft = a.draft,
+                            runLog = vm.runLog, profiles = a.profiles, attached = a.attached, draft = a.draft, atWork = a.atWork,
                             // ⚠ Only while the agent is working: a download from the browser is not the chat's.
                             download = vm.loraDownload.takeIf { a.busy },
                             phoneModel = com.abrah.nightmare.vlm.PhoneChat.offered,
@@ -1576,10 +1577,7 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                 // prompt it was fetched for is written the moment it lands.
                 done && (knob != null || m is HarnessViewModel.MissingModel.Translate || m is HarnessViewModel.MissingModel.Describe) ->
                     com.abrah.nightmare.ui.StudioButton(onClick = { vm.dismissMissingModel() }) { Text(stringResource(R.string.ok)) }
-                done -> com.abrah.nightmare.ui.StudioButton(onClick = {
-                    vm.dismissMissingModel()
-                    vm.runCanvasOrBatch()
-                }) { Text(stringResource(R.string.run)) }
+                done -> com.abrah.nightmare.ui.StudioButton(onClick = vm::runFromWindow) { Text(stringResource(R.string.run)) }
                 progress != null -> com.abrah.nightmare.ui.StudioButton(onClick = { vm.dismissMissingModel() }) {
                     Text(stringResource(R.string.model_hide))
                 }

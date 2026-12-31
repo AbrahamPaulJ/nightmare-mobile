@@ -4480,8 +4480,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun useModelHere() {
         val m = (missingModel as? MissingModel.Checkpoint)?.takeIf { it.here } ?: return
         flowOnto(m)
-        missingModel = null
-        runCanvasOrBatch()
+        runFromWindow()
     }
 
     /** The checks behind [modelsPresentOrAsk]: sets [missingModel] for the first model not here. */
@@ -4491,7 +4490,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         canvas.workflow.graph.nodes.forEach { n ->
             n.params["model"]?.let { ModelCatalog.hereInstead(ctx, it) }?.let { here -> notByHand { editCanvas { it.setParam(n.id, "model", here) } } }
         }
-        val graph = canvas.workflow.graph
+        val graph = asRun(canvas.workflow).graph
         val types = typesFor(graph)
         val caps = DeviceProbe.caps()
         // ⭐ The flow as it will run: a tool whose picture is empty is left out, so nothing is asked for it.
@@ -4826,6 +4825,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun dismissMissingModel() {
+        chatWish = null
         // ⭐ The face model landed for a Results picture: its editor opens now ([askFaceModel]). Hidden mid-download,
         // it still waits; Not now forgets it.
         pendingFaceEdit?.let { r ->
@@ -7940,7 +7940,54 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     internal fun runJobNow(): kotlinx.coroutines.Job? = runJob
 
     /** ⚠ True while the AGENT's `run` tool is waiting on a canvas Run — its tool reports the result. */
-    @Volatile internal var agentRunning = false
+    internal var agentRunning by mutableStateOf(false)
+
+    /** ⭐ …and whether the person asked the Chat for a larger picture ([MediaOutputNode.forChat]). */
+    @Volatile internal var agentUpscales = false
+
+    /**
+     * ⭐ [agentUpscales] of a Chat's Run that stopped at a window (a download, "Use X for this flow?"), for the Run that window starts
+     * ([runFromWindow]). Null once the window is closed, or a Run is pressed anywhere else: that one is the person's.
+     */
+    private var chatWish: Boolean? = null
+
+    /** The Chat's Run left this window open. */
+    internal fun chatStoppedAtWindow(upscale: Boolean) { if (missingModel != null) chatWish = upscale }
+
+    /** ⭐ Run in a download's window: the Run that stopped at it, begun again. ⚠ A Chat's is one plain Run, whatever batch is armed. */
+    fun runFromWindow() {
+        val wish = chatWish
+        dismissMissingModel()
+        if (wish == null) return runCanvasOrBatch()
+        chatWish = wish
+        runCanvas()
+        viewModelScope.launch {
+            // ⚠ Twice: a Run that learnt from its failure starts again by itself. Over, with no second window, the wish is used up.
+            repeat(2) { runJob?.join() }
+            if (missingModel == null) chatWish = null
+        }
+    }
+
+    /** ⭐ [w] as this Run takes it: the Chat's own enlarges only when that was asked for. */
+    private fun asRun(w: Workflow): Workflow {
+        val asked = if (agentRunning) agentUpscales else chatWish ?: return w
+        return w.copy(graph = MediaOutputNode.forChat(w.graph, asked, typesFor(w.graph)))
+    }
+
+    /**
+     * ⭐ The last Run's lines as the Chat's log shares them. ⚠⚠ That log goes to strangers: a prompt node keeps its time alone (a short prompt is
+     * found by no search), and every text a person wrote, a key, an address and a folder is taken out ([ErrorReport]).
+     */
+    internal fun runLinesToShare(): List<String> {
+        val g = canvas.workflow.graph
+        val prompts = g.nodes.filter { it.type == PromptNode.name }.map { logName(it.id) }.toSet()
+        val words = history.privateTexts() + RunFacts.privateTexts(g) + RunFacts.privateTexts()
+        val files = com.abrah.nightmare.agent.PickedForAgent.addressesIn(g)
+        return history.nodeLines().map { l ->
+            val line = if (prompts.any { l.removePrefix("⚠ ").startsWith("$it: ") }) l.substringBefore("  ·  ") else l
+            ErrorReport.redact(ErrorReport.withoutPrivate(com.abrah.nightmare.agent.PickedForAgent.withoutAddresses(line, files), emptyList()), words)
+        }
+    }
 
     /**
      * ⭐⭐ Where a finished Run's picture is shown (the user's call, 2026-10-08): the Nodes view
@@ -14079,15 +14126,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ A node begins: named in the run log, and the model [RunProgress] learns its bar under (samplers only). */
     private fun logNodeStart(id: String) {
-        val key = canvas.workflow.graph.byId[id]?.let(::progressKeyOf)
+        val node = canvas.workflow.graph.byId[id]
+        val key = node?.let(::progressKeyOf)
         statusLine.nodeStarts(id, logName(id))
-        runLog = runLog.copy(now = logName(id), step = null, phase = null, progressKey = key, prepMs = null, besideSeen = false,
+        runLog = runLog.copy(now = logName(id), model = node?.let(::modelNameOf), stage = null, step = null, phase = null, progressKey = key, prepMs = null, besideSeen = false,
             lastIsDecode = key?.let { ModelCatalog.byId(it) }?.isDit == true)
     }
 
     /** ⭐ What [com.abrah.nightmare.canvas.RunProgress] learns a sampler's times under: its model, or its type. */
     private fun progressKeyOf(n: Node): String? = if (!isSampler(n.type)) null
         else (NODE_TYPES[n.type]?.effectiveParams(n) ?: n.params)["model"]?.takeIf { it.isNotBlank() } ?: n.type
+
+    /** ⭐ The model [n] runs, by the name the app shows for it. */
+    private fun modelNameOf(n: Node): String? =
+        if (n.type == com.abrah.nightmare.music.MusicNode.name) com.abrah.nightmare.music.MusicNode.modelLabel(com.abrah.nightmare.music.MusicNode.effectiveParams(n)[com.abrah.nightmare.music.MusicNode.MODEL].orEmpty())
+        else progressKeyOf(n)?.let { ModelCatalog.byId(it)?.label }
 
     /** The fixes [n] will run after its picture, faces first. */
     private fun fixesOf(n: Node): List<com.abrah.nightmare.canvas.Doing.Counted.What> {
@@ -14131,6 +14184,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (what is Said.Note && what.text != RunFacts.snapshot().parts.lastOrNull()?.finished?.split('/')?.takeIf { it.size == 2 }
                 ?.let { (at, of) -> text(R.string.run_finished_early, at.toIntOrNull() ?: 0, of.toIntOrNull() ?: 0) }
         ) noted.getOrPut(id) { linkedSetOf() } += what.text.replace('\n', ' ')
+        if (what is Said.Stage) runLog = runLog.copy(stage = what.text)
         if (what !is Said.Part) return statusLine.said(what)
         val log = runLog
         val clock = android.os.SystemClock.elapsedRealtime()
@@ -14151,6 +14205,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (total <= 0) phase?.let { statusLine.said(Said.Stage(phaseText(app, it))) }
         else statusLine.counted(step, total, askedStepsOf(id), runLog.lastIsDecode && phase == null, app.getString(R.string.run_decoding), phase?.let { phaseText(app, it) })
         runLog = runLog.counted(logName(id), step, total, askedStepsOf(id), android.os.SystemClock.elapsedRealtime())
+            // ⚠ Not an upscaler's: its count is of the stage it named.
+            .let { if (it.progressKey != null && phase == null && step > 0) it.copy(stage = null) else it }
     }
 
     /** ⭐ A node's own line into the live log: Run and a sweep both. ⚠ Trimmed: the log sets its own indent. */
@@ -14190,7 +14246,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             } ?: return@launch
-            if (!liveRunActive) return@launch
+            // ⚠ One that comes late is not put over the finished picture ([showDrawn]).
+            if (!liveRunActive || nodeId in drawnLive) return@launch
             val targets = outputsFedBy(canvas.workflow.graph, nodeId)
             if (targets.isEmpty()) return@launch
             val id = putLiveFrame(nodeId, bmp)
@@ -14213,7 +14270,23 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             .also { liveFrames[nodeId] = it }
     }
 
+    /** ⭐ The nodes whose finished picture stands in their Output's frame while that enlarges it. */
+    private val drawnLive = HashSet<String>()
+
+    /** ⭐ A picture is drawn and its Output enlarges it: the frame shows it, not the last rough step (Abraham, 2027-01-01). ⚠ A copy under a live id: it goes with the frames. */
+    internal fun showDrawn(g: Graph, id: String, v: Value, prior: MutableMap<String, Pair<String, Float>?>) {
+        val img = v as? Value.Image ?: return
+        val targets = g.nodes.filter { n -> n.inputs["media"]?.node == id && MediaOutputNode.autoUpscales(n) }.map { it.id }
+        if (targets.isEmpty() || g.byId[id]?.type == LoadImageNode.name) return
+        val bmp = ops.images.get(img.id) ?: return
+        drawnLive += id
+        val entry = putLiveFrame(id, bmp) to (img.w.toFloat() / img.h.coerceAtLeast(1))
+        for (o in targets) if (o !in prior) prior[o] = canvas.previews[o]
+        canvas = canvas.copy(previews = canvas.previews + targets.associateWith { entry })
+    }
+
     private fun dropLiveFrames() {
+        drawnLive.clear()
         liveFrames.values.forEach { ops.images.remove(it) }
         liveFrames.clear()
     }
@@ -14362,7 +14435,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * nodes whose params actually moved are re-run, so a 4-seed batch pays for
      * four samplers and one of everything upstream.
      */
-    fun runBatch(spec: BatchSpec) = runBatch(spec, null)
+    fun runBatch(spec: BatchSpec): String? {
+        chatWish = null
+        return runBatch(spec, null)
+    }
 
     /** [timed]: the pictures go on, each with a new random seed, until its time is over. */
     private fun runBatch(spec: BatchSpec, timed: TimedRun.Set?) = run("batch", ::canvasModels) {
@@ -14626,21 +14702,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * separate Batch button beside an armed sweep would leave plain Run quietly
      * ignoring the thing the bar says is on.
      */
-    /** ⭐ The node a run from Chat opens on — the output; consumed by [runCanvas]. */
+    /** ⭐ The node a Default view run opens on, the output; consumed by [runCanvas]. */
     private var runStartsOn: String? = null
 
     fun runCanvasOrBatch() {
+        chatWish = null
         TimedRun.asks(canvas.workflow.graph)?.let { timeAsks = it; return }
-        // ⭐ Run from Chat goes to the Default view's OUTPUT page — what the run is making
-        // (the user's call, 2026-10-10). Elsewhere a sweep shows the canvas — [runCanvas]'s rule.
-        // ⭐ …and a Default view run focuses its output page too, where the run's frame is drawn
-        // (2026-10-10) — the other pages stay a swipe away.
-        val output = if (mainView == MainView.AGENT || mainView == MainView.NODES) {
+        // ⭐ A Default view run focuses its output page, where the run's frame is drawn (2026-10-10): the other pages stay a swipe away.
+        // Elsewhere a sweep shows the canvas ([runCanvas]'s rule). ⚠ The Chat has no Run and stays where it is (Abraham, 2027-01-01).
+        val output = if (mainView == MainView.NODES) {
             canvas.workflow.graph.nodes.lastOrNull { it.type == MediaOutputNode.name }?.id
         } else null
         runStartsOn = output
         canvas = canvas.copy(editing = output, cropRequest = null)
-        if (output != null && mainView == MainView.AGENT) showView(MainView.NODES)
         val axes = BatchParams.axesOf(canvas.workflow.graph)
         val timed = TimedRun.on(canvas.workflow.graph)
         if (axes.isEmpty() && timed == null) { runCanvas(); return }
@@ -14766,7 +14840,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // sheet closes so the run is watched where it happens, and its errors
         // land where they are already shown. ⚠ `editing` is then the signal
         // that the person opened something DURING the run ([openOutputAfter]).
-        // ⭐ …except a run from Chat, which starts ON the output ([runStartsOn]).
+        // ⭐ …except a Default view run, which starts ON the output ([runStartsOn]).
         canvas = canvas.copy(editing = runStartsOn, cropRequest = null)
         runStartsOn = null
         fitChainedImageToImage()
@@ -14781,7 +14855,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             startedAtMs = android.os.SystemClock.elapsedRealtime()
         )
 
-        statusStarts(canvas.workflow.graph)
+        statusStarts(asRun(canvas.workflow).graph)
 
         // ⭐⭐⭐ Refused BEFORE the backend is even started: a render with nowhere
         // to go would cost 24 seconds and show the user nothing, because a
@@ -14824,7 +14898,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // picture ("output A has output B's prompts in the info page").
         // ⭐ …naming the upscaler it runs with where an Output names none ([MediaOutputNode.nameUpscaler]).
         // ⭐ Whatever runs here is one picture ([runBatch] has a sweep), Chat's run of an armed flow too.
-        val ran = canvas.workflow.let { it.copy(graph = MediaOutputNode.nameUpscaler(BatchParams.released(it.graph))) }
+        // ⭐ [own]: the same with the flow's own switches, which is what a change made while it rendered is told from ([syncPostAfter]).
+        val own = canvas.workflow.let { it.copy(graph = MediaOutputNode.nameUpscaler(BatchParams.released(it.graph))) }
+        val ran = asRun(own).let { it.copy(graph = MediaOutputNode.nameUpscaler(it.graph)) }
         val fixed = PromptPrefix.of(getApplication(), ran.graph)
         val beside = withContext(Dispatchers.IO) { besideNow(ran.graph) }
         // ⚠ After the copy: what is typed while the model loads is the next Run's ([runBatch] too).
@@ -14859,6 +14935,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ An Output's picture as soon as it lands (#7221), not after the video behind it.
             // ⚠ Outputs only: a sampler's own preview is still drawn once, after the run.
             onValue = { id, v ->
+                showDrawn(ran.graph, id, v, livePrior)
                 notePost(ran.graph, widths, id, v)
                 if (ran.graph.byId[id]?.type == MediaOutputNode.name) outputsDone[id] = v
                 noteMade(made, id, v)
@@ -14906,7 +14983,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 liveRunActive = false
                 canvas = canvas.copy(previews = com.abrah.nightmare.canvas.restoreLiveFrames(canvas.previews, livePrior))
                 dropLiveFrames()
-                keepLanded(outputsDone, ran, fixed, made, stopped = true)
+                keepLanded(outputsDone, ran, fixed, made, stopped = true, own = own.graph)
             }
         }
         // ⚠ `startedAtMs = 0` stops the panel's ticking clock; `totalMs` is what
@@ -14978,7 +15055,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             autosaveOutputs(r.outputs, ran)
             keepChainParts(r, ran)
         }
-        keepLanded(emptyMap(), ran, fixed, made)
+        keepLanded(emptyMap(), ran, fixed, made, own = own.graph)
+        // ⚠ An upscaler installed later must not enlarge what the Chat left as it was drawn ([PostLooks.syncAll]).
+        if (ran.graph != own.graph) stoppedPlain = stoppedPlain + ran.graph.nodes.filter { it.type == MediaOutputNode.name }
+            .flatMap { listOfNotNull(it.id, it.inputs["media"]?.node) }.mapNotNull { r.outputs[it]?.previewImage()?.id }
 
         afterCanvasRun(r)
         offerDownloadFor(r)
@@ -14999,7 +15079,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (bad != null) runError = "${bad.id}: ${bad.detail}"
         }
         openOutputAfter(r)
-        syncPostAfter(ran.graph)
+        syncPostAfter(own.graph)
     }
 
     /** ⭐ Autosave for the Outputs of [ran] that hold a picture in [values]: a Run's end, or what a Cancel had already made. */
@@ -15044,6 +15124,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         fixed: Map<String, String> = PromptPrefix.of(getApplication(), ran.graph),
         made: Map<String, Value> = emptyMap(),
         stopped: Boolean = false,
+        /** The flow's own settings when the Run began, where [ran] has others ([asRun]). */
+        own: Graph = ran.graph,
     ) {
         val plain = MediaOutputNode.plainPictures(ran.graph, made)
         if (values.isEmpty() && plain.isEmpty()) return
@@ -15056,7 +15138,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         showPlain(plain, flow, fixed, stopped)
         if (MediaOutputNode.autosaves(ran.graph)) autosaveOutputs(values + plain, ran, whole = false) { if (it in plain) flow else ran }
         // ⚠ The flow as it RAN: against [flow] the switched-on Upscale would read as a change, and the enlargement just cancelled start again.
-        syncPostAfter(ran.graph)
+        syncPostAfter(own)
     }
 
     /**
@@ -15255,7 +15337,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val made = kotlinx.coroutines.CompletableDeferred<Bitmap>()
         val refused = runAnswering(POST_RUN, made) {
             upscalingLook = spec.label
-            runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime(), now = spec.label)
+            runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime(), now = spec.label, stage = text(R.string.upscale_with, spec.label).removeSuffix("…"))
             try {
                 val file = withContext(kotlinx.coroutines.Dispatchers.IO) {
                     lookCache.put(original.imageId, src)

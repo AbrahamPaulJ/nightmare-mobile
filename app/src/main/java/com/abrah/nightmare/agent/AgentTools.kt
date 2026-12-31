@@ -73,6 +73,7 @@ class AgentTools(
             args.optString("loras").takeIf { it.isNotBlank() }?.let { add(it) }
             args.optJSONObject("params")?.keys()?.forEach { add(it) }
         }.joinToString(" · ")
+        "run" -> if (args.optBoolean("upscale")) "upscale" else ""
         "add_node" -> args.optString("type")
         "connect" -> "${args.optString("from")} → ${args.optString("to")}.${args.optString("port")}"
         "disconnect" -> "${args.optString("to")}.${args.optString("port")}"
@@ -114,7 +115,7 @@ class AgentTools(
             "disconnect" -> disconnect(args)
             "remove_node" -> removeNode(args.getString("id"))
             "save_flow" -> saveFlow(args.optString("name").trim().takeIf { it.isNotBlank() })
-            "run" -> run()
+            "run" -> run(args.optBoolean("upscale"))
             "list_loras" -> ToolResult(JSONObject().put("loras", loraList()))
             "search_loras" -> searchLoras(args)
             "download_lora" -> downloadLora(args)
@@ -189,6 +190,7 @@ class AgentTools(
                 else -> return ToolResult(JSONObject().put("error", "the person cancelled. The canvas was left as it was"))
             }
         }
+        switchedOn = false
         host.replace(wf, id.takeUnless { it.startsWith("saved:") || it == "current" })
         model?.let { m ->
             setParams(JSONObject().put("model", m)).takeIf { !it.ok }?.let { return it }
@@ -253,8 +255,8 @@ class AgentTools(
         val held = said()?.let { heldToModel(host.graph(), g, host.types, req, it) }
         // ⚠ Out of the call too: the chat's line under it read "cfg 7.5" over a node at 1 ([summary]).
         held?.knobs?.forEach { args.remove(it) }
-        val result = held?.graph ?: g
-        val note = listOfNotNull(held?.note, absentLoras(host.graph(), result), coloursSwitchedOn(host.graph(), result, req)).joinToString(". ").ifEmpty { null }
+        val (result, unasked) = heldFromEnlarging(host.graph(), held?.graph ?: g)
+        val note = listOfNotNull(held?.note, unasked, absentLoras(host.graph(), result), coloursSwitchedOn(host.graph(), result, req)).joinToString(". ").ifEmpty { null }
         val placedOn = inputs?.keys()?.asSequence()?.toSet().orEmpty()
         host.edit(placedOn, own = { id -> req.knobs.keys + req.params[id].orEmpty().keys }) { s ->
             // ⭐ A Swap node's ControlNet / IP-Adapter edits wire their picture nodes exactly as the
@@ -262,6 +264,20 @@ class AgentTools(
             swapEdits.fold(s.copy(workflow = s.workflow.copy(graph = result))) { acc, (id, k, v) -> acc.swapWired(id, k, v, s) }
         }
         return ToolResult(brief().apply { note?.let { put("note", it) } })
+    }
+
+    /** ⭐ A call of the model switched an Output's upscale on since the last Run: that Run enlarges, as if asked with `run`. */
+    private var switchedOn = false
+
+    /** ⚠ The phone's small model does things nobody asked for ([heldToModel]): it may enlarge only when the person's message speaks of it. */
+    private fun mayEnlarge() = said()?.let(::speaksOfEnlarging) ?: true
+
+    /** ⭐ [after], its Outputs' upscale left off where this call switched it on and nobody asked, and the sentence that says so. */
+    private fun heldFromEnlarging(before: Graph, after: Graph): Pair<Graph, String?> {
+        val on = after.nodes.filter { n -> MediaOutputNode.autoUpscales(n) && before.byId[n.id]?.let { MediaOutputNode.autoUpscales(it) } != true }.map { it.id }
+        if (on.isEmpty()) return after to null
+        if (mayEnlarge()) { switchedOn = true; return after to null }
+        return on.fold(after) { g, id -> g.withParam(id, MediaOutputNode.UPSCALE, "false") } to "\"${MediaOutputNode.UPSCALE}\" stays off: $NOT_ASKED"
     }
 
     /** ⭐ Said when a colour this call changed switched its node's "Adjust colours" on ([applyOverrides]), or null. */
@@ -389,9 +405,11 @@ class AgentTools(
     }
 
     /** ⭐ Presses Run, waits, and hands back what the output nodes hold — and the chat shows the pictures. */
-    private fun run(): ToolResult {
+    private fun run(upscale: Boolean): ToolResult {
         if (stopped()) return ToolResult(JSONObject().put("error", STOPPED))
-        host.run()?.let { return ToolResult(JSONObject().put("error", it)) }
+        val enlarge = (upscale || switchedOn) && mayEnlarge()
+        switchedOn = false
+        host.run(enlarge)?.let { return ToolResult(JSONObject().put("error", it)) }
         val (error, log, pictures) = host.lastRun()
         val runId = "r" + System.currentTimeMillis().toString(36)
         val dir = File(core.resultsDir, runId).apply { mkdirs() }
@@ -415,7 +433,8 @@ class AgentTools(
         }
         val out = JSONObject().put("results", results).put("log_tail", JSONArray(log.takeLast(8)))
         error?.let { out.put("error", it) }
-        return ToolResult(out, paths, log = log.takeLast(LOG_LINES), clips = clips, made = made)
+        if (upscale && !enlarge) out.put("note", "not upscaled: $NOT_ASKED")
+        return ToolResult(out, paths, log = log.takeLast(LOG_LINES), clips = clips, made = made, shared = if (paths.isEmpty()) emptyList() else host.sharedLog())
     }
 
     /**
@@ -599,6 +618,8 @@ class AgentTools(
         /** What the model hears of a call the person's Stop kept from starting. */
         const val STOPPED = "the person stopped it"
 
+        private const val NOT_ASKED = "the person did not ask for a larger picture"
+
         /** ⭐ A LoRA download at least this big asks first; most LoRAs are 10 to 300 MB. */
         const val ASK_ABOVE_MB = 512L
 
@@ -672,7 +693,7 @@ class AgentTools(
             .put(fn("disconnect", "Remove the wire into input 'port' of node 'to'.", props("to" to str("Node id"), "port" to str("Input port")), listOf("to", "port")))
             .put(fn("remove_node", "Delete a node and its wires.", props("id" to str("Node id")), listOf("id")))
             .put(fn("save_flow", "Save the canvas flow. Under the name given, else its own name, else a suggested one. The person is asked before another saved flow is replaced.", props("name" to str("Letters, digits, spaces, - and _"))))
-            .put(fn("run", "Press Run on the canvas and wait; the person watches the nodes and the log. Returns any error, the log's last lines and the result urls. Takes seconds (SD 1.5) to minutes (SDXL, FLUX.2, video).", JSONObject()))
+            .put(fn("run", "Press Run on the canvas and wait; the person watches the nodes and the log. Returns any error, the log's last lines and the result urls. Takes seconds (SD 1.5) to minutes (SDXL, FLUX.2, video).", props("upscale" to JSONObject().put("type", "boolean").put("description", "true only when the person asked to upscale"))))
             .put(fn("list_loras", "The LoRA files installed on the phone with each one's note (its first line is the trigger words to put in the prompt). Use them in set_params 'loras'.", JSONObject()))
             .put(
                 fn(

@@ -3345,12 +3345,11 @@ internal fun NodeInspectorBody(
                         },
                     )
                 }
-                if (rolls != null) RollToggle(rolls, nodeId, current) { text ->
+                if (rolls != null) RollToggle(rolls, nodeId, current, seeded) { text ->
                     rolled = true
                     history.record(current, System.currentTimeMillis(), coalesce = false)
                     historyTick++
                     onSetParam(nodeId, name, text)
-                    show(text)
                 }
                 }
             }

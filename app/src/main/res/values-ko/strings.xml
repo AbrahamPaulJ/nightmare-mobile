@@ -1465,6 +1465,7 @@
     <string name="agent_attach">그림 첨부</string>
     <string name="chat_phone_slow">이 폰의 모델은 느릴 수 있습니다. 개발 중입니다.</string>
     <string name="chat_took_picture">%1$s · 그림 제외 %2$s</string>
+    <string name="chat_log_runs">그림 생성 로그 포함</string>
     <string name="chat_took_pictures">%1$s · 그림 제외 %2$s</string>
     <string name="chat_took_run">%1$s · 실행 제외 %2$s</string>
     <string name="chat_picture_upscale_gone">이 그림은 더 이상 캔버스에 없습니다. 결과에서 업스케일하세요</string>

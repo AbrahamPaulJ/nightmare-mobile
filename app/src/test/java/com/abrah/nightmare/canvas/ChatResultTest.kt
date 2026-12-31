@@ -62,6 +62,9 @@ class ChatResultTest {
     private var log by mutableStateOf(RunLogState())
     private var status by mutableStateOf<RunStatus?>(null)
     private var provider = Provider.OPENROUTER
+    private var atWork: String? = null
+    private var chatsRun by mutableStateOf(true)
+    private var busy by mutableStateOf<Boolean?>(null)
     private val done = mutableListOf<String>()
     private val out get() = state.workflow.graph.nodes.last { it.type == "core.output" }.id
 
@@ -81,7 +84,7 @@ class ChatResultTest {
             NightmareTheme(darkTheme = true) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     CanvasScreen(
-                        state = state, types = NODE_TYPES, status = emptyMap(), busy = log.running, image = null, onGesture = { state = it }, onEdit = { e -> state = e(state) },
+                        state = state, types = NODE_TYPES, status = emptyMap(), busy = busy ?: log.running, chatsRun = chatsRun, onCancelRun = { done += "cancel" }, image = null, onGesture = { state = it }, onEdit = { e -> state = e(state) },
                         imageFor = { pictures[it]?.asImageBitmap() }, onRun = {}, onBack = {}, mainView = MainView.AGENT, modelLabel = "MOSS-Image SFT (4-step model)",
                         runLog = log, runStatus = status,
                         onSaveImage = { done += "save $it" }, onShareImage = { done += "share $it" }, onSendImage = { done += "send $it" }, onKeepImage = { done += "keep $it" },
@@ -94,7 +97,7 @@ class ChatResultTest {
                         agentContent = { m, frames ->
                             com.abrah.nightmare.ui.PanelCard(m.padding(horizontal = com.abrah.nightmare.ui.SCREEN_GUTTER).padding(top = 8.dp)) {
                                 AgentScreen(
-                                    AgentUi(items, log.running, AgentConfig(provider, provider.baseUrl, "openai/gpt-4o-mini", hasKey = true), null, emptyMap(), false, null, log),
+                                    AgentUi(items, log.running || atWork != null, AgentConfig(provider, provider.baseUrl, "openai/gpt-4o-mini", hasKey = true), null, emptyMap(), false, null, log, atWork = atWork),
                                     AgentActions(), Modifier.padding(com.abrah.nightmare.ui.PANEL_PAD), frames,
                                 )
                             }
@@ -141,7 +144,7 @@ class ChatResultTest {
     private fun running(name: String) {
         later()
         items = answered.dropLast(1)
-        log = RunLogState(lines = listOf(RunLine("generate", "rendering")), now = "Text to image", step = 2 to 5, startedAtMs = 1L)
+        log = RunLogState(lines = listOf(RunLine("generate", "rendering")), now = "Text to image", model = "MOSS-Image SFT, 4-step model", step = 2 to 5, startedAtMs = 1L)
         status = RunStatus(RunStatus.Kind.COUNTED, "Step 2/4 · 49%", "2/4 · 49%", 0.49f)
         shows(LIVE)
         show()
@@ -214,5 +217,77 @@ class ChatResultTest {
                wrote 60 tokens
                decode 5.1 s, 11.8 tokens/s
         """.trimIndent()
+    }
+
+    /** ⭐ Abraham, 2027-01-01: one tick, on by default, adds the pictures' log under the Chat's numbers; none without a picture. */
+    @Test
+    fun theLogTakesThePicturesLog() {
+        items = listOf(ChatItem.Assistant("Here is your cow."), ChatItem.Took(84_000, 71_000, 1, 0, LOG, "run:\nprompt: ran 0ms\nsampler: ran 9.1s"))
+        show()
+        rule.onNodeWithText(text(R.string.run_bar_log)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("sampler: ran 9.1s", substring = true).assertExists()
+        rule.onNode(androidx.compose.ui.test.isDialog()).captureRoboImage(goldenPath(this, "chat-log-pictures-w384"))
+        rule.onNodeWithText(text(R.string.chat_log_runs)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("sampler: ran 9.1s", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("decode 5.1 s", substring = true).assertExists()
+    }
+
+    @Test
+    fun aRequestWithoutAPictureHasNoTick() {
+        items = listOf(ChatItem.Assistant("Hello."), ChatItem.Took(8_000, null, 0, 0, LOG))
+        show()
+        rule.onNodeWithText(text(R.string.run_bar_log)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.chat_log_runs)).assertDoesNotExist()
+    }
+
+    private fun enlarging(name: String) {
+        later()
+        items = answered.dropLast(1)
+        log = RunLogState(lines = listOf(RunLine("generate", "ran 9.1s")), now = "output", stage = "Upscaling with Kandinsky 4x", step = 2 to 9, startedAtMs = 1L)
+        status = RunStatus(RunStatus.Kind.COUNTED, "Upscaling with Kandinsky 4x · 22%", "22%", 0.22f)
+        shows(LIVE)
+        show()
+        rule.onNodeWithText("Upscaling with Kandinsky 4x", substring = true).assertExists()
+        rule.onNodeWithText("output", substring = true).assertDoesNotExist()
+        shoot(name)
+    }
+
+    /** ⭐⭐ Abraham, 2027-01-01: "each model running shud be made clear in chat mode". */
+    @Test fun enlarging384() = enlarging("enlarging-w384")
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun enlarging320() = enlarging("enlarging-w320")
+
+    /** ⭐ …the chat model too, with its name whole beside what it does. */
+    @Test
+    fun theChatsOwnModelIsNamed() {
+        items = answered.take(1)
+        atWork = "Qwen3.5 4B"
+        show()
+        rule.onNodeWithText("Qwen3.5 4B").assertExists()
+        rule.onNodeWithText(text(R.string.status_working), substring = true).assertExists()
+        shoot("model-working-w384")
+    }
+
+    /** ⭐⭐ Abraham, 2027-01-01, "Hide the bar in Chat": no Run in it, only Cancel for a run the person started outside, until that ends. */
+    @Test
+    fun theChatHasNoRunBarButForARunFromOutside() {
+        items = answered.take(1)
+        busy = false
+        show()
+        rule.onNodeWithText(text(R.string.run)).assertDoesNotExist()
+        rule.runOnIdle { busy = true }
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.cancel)).assertDoesNotExist()
+        rule.runOnIdle { chatsRun = false }
+        rule.waitForIdle()
+        shoot("run-from-outside-w384")
+        rule.onNodeWithText(text(R.string.cancel)).performClick()
+        assertEquals(listOf("cancel"), said())
+        rule.runOnIdle { busy = false }
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.cancel)).assertDoesNotExist()
+        rule.onNodeWithText(text(R.string.run)).assertDoesNotExist()
     }
 }

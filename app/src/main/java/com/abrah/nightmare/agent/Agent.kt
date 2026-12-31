@@ -16,7 +16,11 @@ sealed interface ChatItem {
      */
     data class Picture(val path: String, val clip: String? = null, val node: String? = null, val image: String? = null) : ChatItem
     /** ⭐ What a request took from the tap on Send: the whole, and without the Runs when they made [pictures]. [log]: [ChatLog]'s. */
-    data class Took(val ms: Long, val withoutMs: Long?, val pictures: Int, val clips: Int, val log: String) : ChatItem
+    data class Took(
+        val ms: Long, val withoutMs: Long?, val pictures: Int, val clips: Int, val log: String,
+        /** The lines of the Runs that made [pictures], for the log's tick; null when it made none. */
+        val runs: String? = null,
+    ) : ChatItem
     /** [log]: its report, behind the share icon; null for a refusal, before anything was asked. */
     data class Error(val text: String, val log: String? = null) : ChatItem
     /** ⭐ A question with buttons; [answer], the place of the one chosen in [options], is set once tapped (`AgentSession.answer`). */
@@ -40,6 +44,8 @@ class ToolResult(
     val clips: Map<String, String> = emptyMap(),
     /** ⭐ The Output each of [pictures] is on, and its id in the picture store. */
     val made: Map<String, Pair<String, String>> = emptyMap(),
+    /** ⭐ A run's log as it may be shared ([CanvasHost.sharedLog]). */
+    val shared: List<String> = emptyList(),
 ) {
     val ok get() = !json.has("error")
 }

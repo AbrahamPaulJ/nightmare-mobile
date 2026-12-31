@@ -526,7 +526,7 @@ class AgentCanvasTest {
         val own = VmCanvasHost(vm) { it() }
         val other = "/storage/emulated/0/DCIM/My Holiday/beach two.jpg"
         val host = object : CanvasHost by own {
-            override fun run(): String? = null
+            override fun run(upscale: Boolean): String? = null
             override fun lastRun() = Triple<String?, List<String>, Map<String, android.graphics.Bitmap>>(
                 "node \"image\": $copied is not an image this device can decode",
                 listOf("clip: no longer permitted to read $address. Pick the video again", "image: beach day.jpg, 640x480", "x: $other: open failed"),
@@ -541,7 +541,7 @@ class AgentCanvasTest {
 
         // ⚠ A tool that throws says it through the same door.
         val throwing = object : CanvasHost by own {
-            override fun run(): String? = throw IllegalStateException("could not open $other")
+            override fun run(upscale: Boolean): String? = throw IllegalStateException("could not open $other")
         }
         val t = AgentTools(app, core, throwing).call("run", JSONObject())
         assertFalse(t.ok)
@@ -586,7 +586,7 @@ class AgentCanvasTest {
         val host = object : CanvasHost by own {
             override fun loras() = emptyList<String>()
             override fun downloadLora(label: String, version: com.abrah.nightmare.LoraSources.Version): String? { started += label; return null }
-            override fun run(): String? { started += "run"; return null }
+            override fun run(upscale: Boolean): String? { started += "run"; return null }
         }
         var stop = true
         val t = AgentTools(app, core, host, stopped = { stop })
@@ -885,7 +885,7 @@ class AgentCanvasTest {
         vm.landBatchRun(com.abrah.nightmare.GraphRun(emptyList(), mapOf(out to clip), totalMs = 1))
         assertEquals("the control: the Output holds it", "/files/clip.mp4", vm.canvas.videos[out])
         val host = object : CanvasHost by VmCanvasHost(vm, { it() }) {
-            override fun run(): String? = null
+            override fun run(upscale: Boolean): String? = null
             override fun lastRun() = Triple<String?, List<String>, Map<String, android.graphics.Bitmap>>(
                 null, emptyList(), mapOf(out to android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)),
             )
@@ -976,7 +976,7 @@ class AgentCanvasTest {
         assertEquals("still that picture's after an edit", 4242L, call("get_canvas").json.getLong("last_seed"))
 
         val host = object : CanvasHost by VmCanvasHost(vm, { it() }) {
-            override fun run(): String? = null
+            override fun run(upscale: Boolean): String? = null
         }
         val result = AgentTools(app, core, host).call("run", JSONObject()).json.getJSONArray("results").getJSONObject(0)
         assertEquals(out, result.getString("node"))

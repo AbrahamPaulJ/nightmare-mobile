@@ -191,10 +191,28 @@ class CancelledRunKeepsTest {
     fun theCancelledEndCallsIt() {
         val src = java.io.File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText().replace("\r\n", "\n")
         val end = src.substringAfter(".also { landed = true } } finally {").substringBefore("\n        }\n")
-        assertTrue("keepLanded(outputsDone, ran, fixed, made, stopped = true)" in end)
-        assertTrue("a failed enlargement too", "keepLanded(emptyMap(), ran, fixed, made)" in src)
+        assertTrue("keepLanded(outputsDone, ran, fixed, made, stopped = true, own = own.graph)" in end)
+        assertTrue("a failed enlargement too", "keepLanded(emptyMap(), ran, fixed, made, own = own.graph)" in src)
         assertEquals("only what ran counts, in a Run and in a sweep", 3, src.split("noteMade(").size - 1)
         assertTrue("a sweep's failed enlargement", "\n            keepPlain(stopped = false)\n" in src)
         assertTrue("and in a sweep", "finally { if (!back) keepPlain(stopped = true) }" in src)
+    }
+
+    /** ⭐ Abraham, 2027-01-01: while the upscaler worked, the frame still showed the last rough step of the picture that was done. */
+    @Test
+    fun theFinishedPictureStandsInTheFrameWhileItIsEnlarged() {
+        vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+        val out = vm.canvas.workflow.graph.nodes.first { it.type == MediaOutputNode.name }
+        val sampler = out.inputs.getValue("media").node
+        val done = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF113355.toInt()) }
+        val pic = Value.Image(vm.ops.images.put(done), 8, 8)
+        val prior = mutableMapOf<String, Pair<String, Float>?>()
+        vm.showDrawn(vm.canvas.workflow.graph, sampler, pic, prior)
+        assertTrue("no enlargement, the Output gets it at once itself", prior.isEmpty())
+        vm.showDrawn(vm.canvas.workflow.graph.withParams(out.id, mapOf(MediaOutputNode.UPSCALE to "true")), sampler, pic, prior)
+        val shown = vm.canvas.previews.getValue(out.id).first
+        assertTrue("as a frame, no result yet", shown.startsWith(com.abrah.nightmare.canvas.LIVE_FRAME_PREFIX))
+        assertEquals(0xFF113355.toInt(), vm.ops.images.get(shown)!!.getPixel(4, 4))
+        assertTrue(out.id in prior)
     }
 }

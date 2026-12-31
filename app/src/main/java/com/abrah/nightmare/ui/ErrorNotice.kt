@@ -159,6 +159,9 @@ internal fun shareReport(ctx: android.content.Context, text: String, kind: com.a
     runCatching { com.abrah.nightmare.Share.report(ctx, text, kind) }
 }
 
+/** ⭐ A report with [more] under it, as its window shows it and as it is shared. */
+internal fun withMore(text: String, more: String?): String = if (more == null) text else text.trimEnd() + "\n\n" + more
+
 /**
  * ⭐⭐ The report, in full, BEFORE it leaves the phone — the user's call: it is
  * shown, then Copy or Share. Same shape as [CrashNotice]'s trace: monospaced,
@@ -167,7 +170,7 @@ internal fun shareReport(ctx: android.content.Context, text: String, kind: com.a
  */
 @Composable
 fun ErrorDetails(
-    text: String,
+    report: String,
     /** ⭐ Names the shared file, and the window unless [title] does. No default: a good run's log was shared as an error (1.6.489). */
     kind: com.abrah.nightmare.ErrorReport.Kind,
     onDismiss: () -> Unit,
@@ -175,7 +178,12 @@ fun ErrorDetails(
     onDiagnose: (() -> Unit)? = null,
     /** ⭐ "Full log" for a run that did not fail (the user, 2026-12-19: "Error details" on a good run misleads). */
     title: Int = if (kind == com.abrah.nightmare.ErrorReport.Kind.LOG) R.string.full_log else R.string.err_details,
+    /** ⭐ Lines a tick, on by default, puts under [report] ([moreLabel]): what is seen is what Share and Copy hand on. */
+    more: String? = null,
+    moreLabel: Int = 0,
 ) {
+    var added by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+    val text = withMore(report, more?.takeIf { added })
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
     StudioDialog(
@@ -199,6 +207,7 @@ fun ErrorDetails(
                         Text(stringResource(R.string.diagnose))
                     }
                 }
+                if (more != null) TickRow(stringResource(moreLabel), added) { added = it }
                 Text(
                     text,
                     style = NoteTextStyle,

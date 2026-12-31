@@ -67,6 +67,7 @@ internal fun ChatResult(
     val clip = if (on != null) state.videos[on]?.takeIf { on in clipNodes(graph, state.videos) } else p.clip
     // ⚠ Of a chain's Outputs only the last keeps and enlarges, as on its page.
     val acts = on == null || com.abrah.nightmare.isLastOutput(graph, on)
+    val enlarged = on?.let { looks?.of(it) }?.current?.let { com.abrah.nightmare.PostSteps.on(it.params, MediaOutputNode.UPSCALE) } ?: true
     val use: ((String) -> Unit) -> Unit = { act -> if (on != null) act(id) else old.use(p, act) }
     val gone = stringResource(R.string.chat_picture_upscale_gone)
     Page {
@@ -87,7 +88,8 @@ internal fun ChatResult(
             upscaleDisabledReason = when {
                 clip != null -> stringResource(R.string.output_clip_no_upscale)
                 on == null -> gone
-                MediaOutputNode.autoUpscales(node) -> stringResource(R.string.output_auto_upscale_on)
+                // ⚠ By the picture, not the switch alone: the Chat leaves one as it was drawn under a switch that is on ([MediaOutputNode.forChat]).
+                MediaOutputNode.autoUpscales(node) && enlarged -> stringResource(R.string.output_auto_upscale_on)
                 else -> null
             },
             onShowInfo = { use { onInfo(on) } },
