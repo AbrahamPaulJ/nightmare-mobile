@@ -393,6 +393,9 @@ internal fun InpaintEditors(
     // the empty ones take a picture's own share, name above a plus; where even that is too narrow they go below.
     val lines = filled.size <= empty.size || wide >= 80.dp * filled.size + 12.dp * filled.size + 120.dp
     val beside = lines || (wide - 12.dp * filled.size) / (filled.size + 1) >= 78.dp
+    // ⭐ One size for the names ABOVE the boxes, headings like Steps and Denoise; the name inside an empty box's button fits itself.
+    // ⚠ By who stands in the row now: one that left it must not hold the others small.
+    val rowNames = remember(filled.map { it.label }, if (beside && !lines) empty.map { it.label } else null) { NameSizes() }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         filled.forEach { tile ->
             Column(
@@ -401,7 +404,7 @@ internal fun InpaintEditors(
                 Modifier.weight(1f, fill = tile.aspect == null).then(if (tile.unavailable != null) Modifier.alpha(0.38f) else Modifier),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                TileName(tile.label)
+                TileName(tile.label, row = rowNames)
                 // ⚠ An empty slot of the SAME shape while the thumbnail is
                 // drawn, so the row does not jump when it lands.
                 val thumbModifier = Modifier
@@ -437,7 +440,7 @@ internal fun InpaintEditors(
             if (filled.size <= empty.size) Modifier.weight(empty.size.toFloat()) else if (lines) Modifier.width(120.dp) else Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            empty.forEach { EmptyPictureRow(it.label, Modifier.fillMaxWidth(), it.unavailable != null, stacked = !lines) { openTile(it) } }
+            empty.forEach { EmptyPictureRow(it.label, Modifier.fillMaxWidth(), it.unavailable != null, stacked = !lines, names = rowNames) { openTile(it) } }
         }
         // ⚠⚠ The SAME half width when there is only one tile. Drawn full
         // width, a lone Crop preview looked exactly like the inline crop editor
@@ -496,10 +499,10 @@ private fun Modifier.tileShape(row: Float, own: Float?): Modifier =
 /**
  * ⭐ The name of a picture's box on one line: in a box too narrow for it the letters get smaller, never a word in two ("ControlNe / t" in
  * two columns). Several words wrap between them once one line would need letters under [NAME_LEAST]. The line keeps its height, so the
- * pictures of a row stay level.
+ * pictures of a row stay level. ⭐ Names above boxes side by side share a [row]: all of them take the smallest size one of them needs.
  */
 @Composable
-internal fun TileName(name: String, modifier: Modifier = Modifier) {
+internal fun TileName(name: String, modifier: Modifier = Modifier, row: NameSizes? = null) {
     Text(name, modifier.layout { m, c ->
         if (!c.hasBoundedWidth) return@layout m.measure(c).let { p -> layout(p.width, p.height) { p.place(0, 0) } }
         val line = m.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity)
@@ -507,9 +510,11 @@ internal fun TileName(name: String, modifier: Modifier = Modifier) {
         val width = if (line * NAME_LEAST <= c.maxWidth) line else maxOf(word, (c.maxWidth / NAME_LEAST).toInt())
         val p = m.measure(androidx.compose.ui.unit.Constraints(maxWidth = width))
         val small = if (p.width > c.maxWidth) c.maxWidth.toFloat() / p.width else 1f
+        row?.needs(name, small)
         layout(c.constrainWidth(p.width), c.constrainHeight(p.height)) {
             p.placeWithLayer(0, 0) {
-                scaleX = small; scaleY = small
+                val size = row?.smallest ?: small
+                scaleX = size; scaleY = size
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
             }
         }
@@ -517,6 +522,13 @@ internal fun TileName(name: String, modifier: Modifier = Modifier) {
 }
 
 private const val NAME_LEAST = 0.6f
+
+/** ⭐ The sizes the names of one row need ([TileName]). ⚠ Told while measuring and read while placing, so the first frame is right already. */
+internal class NameSizes {
+    private val needed = androidx.compose.runtime.mutableStateMapOf<String, Float>()
+    val smallest: Float get() = needed.values.minOrNull() ?: 1f
+    fun needs(name: String, size: Float) = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { if (needed[name] != size) needed[name] = size }
+}
 
 /**
  * ⭐⭐ A picture input with no picture yet: its name and a plus on one line, the whole of it the target. ONE function for every such
@@ -527,13 +539,15 @@ internal fun EmptyPictureRow(
     label: String, modifier: Modifier = Modifier, dim: Boolean = false,
     /** ⭐ The name above the plus, as a picture's stands above it: for a place too narrow for both on one line. */
     stacked: Boolean = false,
+    /** The names a [stacked] one stands beside ([TileName]). */
+    names: NameSizes? = null,
     onClick: () -> Unit,
 ) {
     val choose = rememberIconHint(stringResource(R.string.inspector_cd_choose_tile, label))
     Box(modifier.alpha(if (dim) 0.38f else 1f).iconHint(choose)) {
         IconHintBubble(choose)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (stacked) TileName(label)
+        if (stacked) TileName(label, row = names)
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(com.abrah.nightmare.ui.Radius.control))
                 .border(1.dp, MaterialTheme.studio.controlBorder, RoundedCornerShape(com.abrah.nightmare.ui.Radius.control))
