@@ -419,7 +419,7 @@ Java_com_abrah_nightmare_vlm_VlmNative_nativeDescribe(JNIEnv* env, jclass, jlong
     std::string d;  // as JSON: the model's own words, without what would end the string
     for (const char* c = desc; *c; ++c) if (static_cast<unsigned char>(*c) >= 32 && *c != '"' && *c != '\\') d += *c;
     const int64_t end = llama_time_us();
-    v->stats = "{\"engine\":5,\"model\":\"" + d + "\",\"ctx\":" + std::to_string(v->nCtx) +
+    v->stats = "{\"engine\":7,\"model\":\"" + d + "\",\"ctx\":" + std::to_string(v->nCtx) +
                ",\"keeps\":" + (v->keeps ? "true" : "false") +
                ",\"prompt\":" + std::to_string(nPrompt) + ",\"kept\":" + std::to_string(nKept) +
                ",\"read_ms\":" + std::to_string((readBy - begun) / 1000) +
