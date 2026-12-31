@@ -62,10 +62,10 @@ jobs:
           set +e
           BAD=0; GOOD=0
           for i in 1 2 3 4 5 6 7 8; do
-            bash $T queue-before.c $H/work-queue.h; R=$?; [ $R != 0 ] && [ $R != 3 ] && BAD=$((BAD+1))
+            [ $BAD = 0 ] && { bash $T queue-before.c $H/work-queue.h; R=$?; [ $R != 0 ] && [ $R != 3 ] && BAD=$i; }
             bash $T $H/work-queue.c $H/work-queue.h && GOOD=$((GOOD+1))
           done
-          echo "the queue with the old fault failed $BAD of 8, the queue as it is passed $GOOD of 8" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "the queue with the old fault failed in try $BAD (0 = never), the queue as it is passed $GOOD of 8" | tee -a "$GITHUB_STEP_SUMMARY"
           [ $BAD -ge 1 ] && [ $GOOD = 8 ]
 
       - name: Toolchain

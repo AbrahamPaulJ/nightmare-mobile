@@ -151,6 +151,9 @@ Java_com_abrah_nightmare_vlm_VlmNative_nativeInit(JNIEnv* env, jclass, jstring s
   std::string devs = jstr(env, devices);
   if (!devs.empty()) setenv("GGML_HEXAGON_DEVICES", devs.c_str(), 1);
   LOGI("GGML_HEXAGON_DEVICES=%s", devs.c_str());
+  // ⭐ Engine 6: the CPU sleeps while the NPU works. llama.cpp polls for 50 ms by default, which kept one core busy for the whole answer
+  // (50 of 50 ms a token) and wrote about 3 percent faster (Qwen3.5-4B, S25 Ultra, 2026-12-31). The environment has the last word.
+  setenv("GGML_HEXAGON_OPPOLL", "0", 0);
   std::string adsp = dir + ";/vendor/lib/rfsa/adsp;/vendor/dsp/cdsp;/system/lib/rfsa/adsp";
   setenv("ADSP_LIBRARY_PATH", adsp.c_str(), 1);
   LOGI("ADSP_LIBRARY_PATH=%s", adsp.c_str());
