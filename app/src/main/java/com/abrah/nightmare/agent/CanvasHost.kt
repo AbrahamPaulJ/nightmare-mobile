@@ -38,7 +38,7 @@ interface CanvasHost {
     fun run(): String?
     /** Stops what the AGENT started: its Run, its LoRA download. */
     fun cancelRun()
-    /** What the last Run left: its error (null = none), the run log, and each output node's picture. */
+    /** What the last Run left: its error, or what it waits for the person to do (null = neither), the run log, and each output node's picture. */
     fun lastRun(): Triple<String?, List<String>, Map<String, Bitmap>>
     /** ⭐ The clip or song each Output holds, by its id: its picture is only the still. */
     fun clips(): Map<String, String>
@@ -101,7 +101,8 @@ class VmCanvasHost(
             val asked = main { vm.missingModel }
             val refused = main { vm.runCanvas() }
             if (refused != null) return refused
-            runBlocking { withContext(Dispatchers.Main) { vm.runJobNow() }?.join() }
+            // ⚠ Twice: a Run that learnt from its failure starts again by itself before the first one is over.
+            repeat(2) { runBlocking { withContext(Dispatchers.Main) { vm.runJobNow() }?.join() } }
             // ⭐ Audit A07-7: a Run that only opened the download popup is not a run: it left no error, and the picture of
             // the run before was handed over as this one's. ⚠ The run's own word first: a popup still open from the run
             // before is the same object for the segmenter, the parser and the engine.
@@ -132,12 +133,14 @@ class VmCanvasHost(
     override fun lastRun() = main {
         val g = vm.canvas.workflow.graph
         // ⚠ After an error only what this run made; a run that ended well may rightly show the same picture, cached.
-        val failed = vm.runError != null
+        // ⚠⚠ One that stopped for the person (nothing masked) ended without an error: the old picture was handed over as its own.
+        val error = vm.runError ?: vm.runWaits
+        val failed = error != null
         val pictures = g.nodes.filter { it.type == com.abrah.nightmare.MediaOutputNode.name }
             .filter { n -> !failed || vm.canvas.previews[n.id]?.first != before[n.id] }
             .mapNotNull { n -> vm.canvas.previews[n.id]?.first?.let { id -> vm.imageOf(id)?.let { n.id to it } } }
             .toMap()
-        Triple(vm.runError, vm.history.nodeLines(), pictures)
+        Triple(error, vm.history.nodeLines(), pictures)
     }
 
     override fun clips() = main { vm.canvas.videos }
