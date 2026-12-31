@@ -15,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -245,29 +247,37 @@ class ResultBesideTest {
         val read = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
         n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(read)
         val t = read.single()
-        val at = n.layoutInfo.coordinates
-        val frame = empty()!!
         val lines = (0 until t.lineCount).map { t.layoutInput.text.text.substring(t.getLineStart(it), t.getLineEnd(it)).trim() }
-        val drawn = (0 until t.lineCount).map { i ->
-            Rect(at.localToRoot(Offset(t.getLineLeft(i), t.getLineTop(i))), at.localToRoot(Offset(t.getLineRight(i), t.getLineBottom(i))))
+        // ⭐ As it is drawn: what the letters' pixels take of the frame, without its edge and its round corners.
+        val frames = rule.onAllNodes(hasTestTag("empty-frame"), useUnmergedTree = true)
+        val b = frames[frames.fetchSemanticsNodes().indexOfFirst { it.layoutInfo.isPlaced }].captureToImage().asAndroidBitmap()
+        val ground = b.getPixel(b.width / 2, 4)
+        val (edge, corner) = 4 to 26
+        var (left, right) = b.width to -1
+        var (top, bottom) = b.height to -1
+        for (y in edge until b.height - edge) for (x in edge until b.width - edge) {
+            if ((x < corner || x >= b.width - corner) && (y < corner || y >= b.height - corner) || b.getPixel(x, y) == ground) continue
+            left = minOf(left, x); right = maxOf(right, x); top = minOf(top, y); bottom = maxOf(bottom, y)
         }
-        val told = "$what: $lines $drawn in $frame"
+        val told = "$what: $lines at $left..$right, $top..$bottom of ${b.width} x ${b.height}"
         assertTrue(told, !t.hasVisualOverflow && lines.size <= 3 && lines.joinToString(" ") == "$w x $h" && lines.none { it == "x $h" })
-        for (d in drawn) {
-            assertTrue(told, d.left >= frame.left && d.right <= frame.right && d.top >= frame.top && d.bottom <= frame.bottom)
-            // ⚠ A line's trailing space is measured with it.
-            assertEquals(told, frame.center.x, d.center.x, 6f)
-        }
-        assertEquals(told, frame.center.y, (drawn.first().top + drawn.last().bottom) / 2, 2f)
+        assertTrue(told, right > left && left > edge && right < b.width - edge - 1)
+        assertEquals(told, b.width / 2f, (left + right) / 2f, 4f)
+        assertEquals(told, b.height / 2f, (top + bottom) / 2f, 6f)
     }
 
     /** ⭐ Abraham, 1.6.501: at 512x2048 the frame said "512 x". The size is whole at every step that draws the frame. */
     @Test fun theSizeIsWholeAtEveryShape() {
         show(flow(1024, 768))
-        for ((w, h) in listOf(512 to 2048, 2048 to 512, 2048 to 2048)) for (z in DefaultZoom.entries.filter { it.columns }) {
-            set { zoom = z; state = CanvasState(flow(w, h)).withView(null) }
-            if (empty() != null) sizeIsWhole(w, h, "$z")
-            if (z == DefaultZoom.TWO80 && w != h) { assertTrue("$w x $h", empty() != null); shoot("size-${w}x$h") }
+        for ((w, h) in listOf(512 to 2048, 2048 to 512, 2048 to 2048)) {
+            // ⚠ A step with no room for a frame has none ([NodePagePolicy]): on this phone the largest ones.
+            val seen = DefaultZoom.entries.filter { it.columns }.filter { z ->
+                set { zoom = z; state = CanvasState(flow(w, h)).withView(null) }
+                (empty() != null).also { if (it) sizeIsWhole(w, h, "$z") }
+            }
+            assertTrue("$w x $h", seen.isNotEmpty())
+            set { zoom = seen.first() }
+            if (w != h) shoot("size-${w}x$h")
         }
     }
 

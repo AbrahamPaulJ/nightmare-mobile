@@ -115,7 +115,12 @@ class PromptModelLineTest {
     private fun put(here: Here) {
         clean()
         VisionDescriber.devicesOverride = VisionDescriber.TWO_SESSIONS
-        if (here == Here.NOTHING) return
+        if (here != Here.NOTHING) files(here)
+        // ⚠ What another test's phone had is still remembered.
+        for (m in listOf(VisionDescriber, PhoneChat, VlmEngineModel)) m.refresh(app)
+    }
+
+    private fun files(here: Here) {
         for ((path, size) in VisionDescriber.FILES.files) sparseFile(VisionDescriber.FILES.file(app, path), size)
         PhoneChat.source(app).let { sparseFile(it.model, it.modelBytes) }
         File(PhoneChat.source(app).model.parentFile, ".sha256-ok").writeText(PhoneChat.SHA256)
