@@ -46,18 +46,24 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        rounds: ["all in time mod", "all,zero norm qkv att", "all,-scale mlp gated sum scale last"]
+        rounds: ["zero:0:2 all,zero:1:2 none:1:2", "all,zero:1:10", "none:1:10"]  # kinds:lift:steps
     steps:
       - uses: actions/download-artifact@v4
         with: { name: engine, path: ref, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
       - uses: actions/download-artifact@v4
         with: { name: host-program, path: bin }
       - name: The cases
+        id: run
         run: |
           set -o pipefail; R=0
           sudo apt-get update -q; sudo apt-get install -yq pocl-opencl-icd ocl-icd-libopencl1 ocl-icd-opencl-dev > /dev/null
           curl -sfL --retry 5 -o "$RUNNER_TEMP/dit.safetensors" "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors"; chmod +x bin/gpu_check
-          for r in ${{ matrix.rounds }}; do
-            bin/gpu_check real model="$RUNNER_TEMP/dit.safetensors" prio=normal seconds=1500 tokens=1024 type=int8f32 gelu=tanh sum=0.0625 steps=10 stop=2 round=$r in=ref/512-1 > log.txt 2>&1 || { echo "exit $?"; tail -20 log.txt; R=1; }
-            echo "=== $r: $(grep -oE 'at [0-9]+ places' log.txt); $(grep -oE 'after step [0-9]+ of 10|engine: .*dB' log.txt | tr '\n' ' ')"
-          done; exit $R
+          mkdir -p got
+          for c in ${{ matrix.rounds }}; do
+            IFS=: read -r r l n <<< "$c"; w=""; [ $r = none ] || w="round=$r"
+            bin/gpu_check real model="$RUNNER_TEMP/dit.safetensors" prio=normal seconds=4000 tokens=1024 type=int8f32 gelu=tanh sum=0.0625 steps=10 stop=$n lift=$l $w in=ref/512-1 save=got/${r/,/-}-$l-$n.f32 > log.txt 2>&1 || { echo "exit $?"; tail -20 log.txt; R=1; }
+            echo "=== $c: $(grep -oE 'after step [0-9]+ of 10|engine: .*dB' log.txt | tr '\n' ' ')"
+          done; echo "name=got-$(ls got | head -1)" >> "$GITHUB_OUTPUT"; exit $R
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "${{ steps.run.outputs.name }}", path: got, retention-days: 14 }

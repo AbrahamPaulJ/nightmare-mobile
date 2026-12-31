@@ -114,8 +114,9 @@ class WeightsFile {
   std::map<std::string, Entry> all_;
 };
 
-// One symmetric scale a row, whole numbers from -127 to 127.
-inline void RoundRows(const std::vector<float>& w, int rows, std::vector<int8_t>* q, std::vector<float>* scale) {
+// One symmetric scale a row, whole numbers from -127 to 127. A scale under `least` is lifted to it, and its row uses fewer of the numbers:
+// phone GPUs take a half number under 6.1e-5 as 0, and the whole row with it.
+inline void RoundRows(const std::vector<float>& w, int rows, std::vector<int8_t>* q, std::vector<float>* scale, float least = 0) {
   const size_t n = w.size() / rows;
   q->resize(w.size());
   scale->resize(rows);
@@ -123,7 +124,7 @@ inline void RoundRows(const std::vector<float>& w, int rows, std::vector<int8_t>
     const float* x = &w[r * n];
     float most = 0;
     for (size_t i = 0; i < n; ++i) most = std::max(most, std::fabs(x[i]));
-    const float s = most > 0 ? most / 127 : 1.0f;
+    const float s = most > 0 ? std::max(least, most / 127) : 1.0f;
     (*scale)[r] = s;
     for (size_t i = 0; i < n; ++i) (*q)[r * n + i] = static_cast<int8_t>(std::max(-127.0f, std::min(127.0f, std::nearbyint(x[i] / s))));
   }

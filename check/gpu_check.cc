@@ -278,6 +278,7 @@ struct Options {
   // 16 bit imitated on a GPU that has only 32: these kinds of values are rounded as a half number would be, "all" for every kind, "-kind" to leave one out.
   // in, time, mod, norm, qkv, att, mlp, gated, sum, last, scale; zero: scales under the smallest normal half become 0, as on a GPU without the tiny ones.
   std::string round;
+  bool lift = false;  // no row scale of the 8-bit weights under the smallest normal half
   bool Half(const std::string& kind) const {
     const std::string all = "," + round + ",";
     if (all.find(",-" + kind + ",") != std::string::npos) return false;
@@ -555,7 +556,7 @@ class Gpu {
     if (o_.real) {
       whole = RealWeights(name, {out, in});
       raw.shape = OHWI(out, 1, 1, in);
-      if (Rounded(name)) RoundRows(whole, out, &raw.q, &raw.scale);
+      if (Rounded(name)) RoundRows(whole, out, &raw.q, &raw.scale, o_.lift ? 6.2e-5f : 0.0f);
     } else {
       raw = MakeRaw(key, out, in);
     }
@@ -881,6 +882,7 @@ int main(int argc, char** argv) {
     else if (k == "seconds") g_max_seconds = atof(v.c_str());
     else if (k == "sets") o.sets = atoi(v.c_str());
     else if (k == "round") o.round = v;
+    else if (k == "lift") o.lift = v != "0";
     else if (k == "parts") o.parts = atoi(v.c_str());
     else if (k == "stop") o.stop = atoi(v.c_str());
     else if (k == "floor") g_floor_mb = std::max(900L, atol(v.c_str()));
