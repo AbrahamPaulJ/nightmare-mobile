@@ -2,7 +2,7 @@
 // The weights are made up here, so this measures time and memory and never a picture.
 //
 //   gpu_check speed tokens=1024|4096 type=int8|fp16 [blocks=28] [sets=N] [passes=5] [piece=16] [prio=low] [i8conv=1] [profile=1]
-//   gpu_check check tokens=256 type=int8|fp16|fp32 [blocks=2]
+//   gpu_check check tokens=256 type=int8|fp16|fp32|int8f32 [blocks=2]
 #ifdef __ANDROID__
 #include <sys/system_properties.h>
 #endif
@@ -208,16 +208,18 @@ struct Options {
   int tokens = 1024, blocks = 28, sets = 0, passes = 5, piece = 16;
   std::string type = "int8";
   bool low = true, i8conv = true, profile = true, check = false;
+  bool Int8() const { return type.rfind("int8", 0) == 0; }           // int8f32: int8 weights with the rest in 32 bit
+  bool F32() const { return type.size() > 2 && type.compare(type.size() - 2, 2, "32") == 0; }
 };
 
 class Gpu {
  public:
   Gpu(md::cl::Environment* env, const Options& o) : env_(env), o_(o), info_(env->GetDevicePtr()->GetInfo()) {
-    create_.precision = o.type == "fp32" ? md::CalculationsPrecision::kF32 : md::CalculationsPrecision::kF16;
+    create_.precision = o.F32() ? md::CalculationsPrecision::kF32 : md::CalculationsPrecision::kF16;
     create_.storage_type = md::cl::GetFastestStorageType(info_);
     create_.hints.Add(md::ModelHints::kFastTuning);
     if (!o.i8conv) create_.hints.Add(md::ModelHints::kDisallow8bitConvs);
-    type_ = o.type == "fp32" ? DataType::kFloat32 : DataType::kFloat16;
+    type_ = o.F32() ? DataType::kFloat32 : DataType::kFloat16;
     b_ = GpuModelBuilder(info_, create_.hints, create_.precision, create_.storage_type);
   }
 
@@ -346,7 +348,7 @@ class Gpu {
     if (o_.check) host_.clear();
     RawWeights raw = MakeRaw(key, out, in);
     Host h;
-    if (o_.type == "int8") {
+    if (o_.Int8()) {
       md::Tensor<OHWI, DataType::kInt8> w;
       w.shape = raw.shape;
       w.data = std::move(raw.q);
@@ -377,7 +379,7 @@ class Gpu {
       const Host& h = HostWeights(name, out, in);
       const OHWI shape(out, 1, 1, in);
       GpuModelBuilder::Weights w;
-      if (o_.type == "int8") {
+      if (o_.Int8()) {
         TH data = External(h.w), scale = External(h.scale), sum = External(h.sum);
         w = md::CreateExternalWeights(data, h.desc, shape, OHWI(out, 1, 1, 1), &scale, nullptr, &sum);
       } else {
@@ -385,7 +387,7 @@ class Gpu {
       }
       it = weights_.emplace(name, w).first;
     }
-    if (o_.type == "int8") return b_.FullyConnectedInt8ExternalWeights(x, it->second, nullptr);
+    if (o_.Int8()) return b_.FullyConnectedInt8ExternalWeights(x, it->second, nullptr);
     return Get(b_.FullyConnectedExternalWeights(x, it->second), "FullyConnectedExternalWeights");
   }
 
@@ -595,7 +597,7 @@ std::string Prop(const char* k) {
 int main(int argc, char** argv) {
   Options o;
   if (argc < 2) {
-    Say("gpu_check speed|check [tokens=] [type=int8|fp16|fp32] [blocks=] [sets=] [passes=] [piece=] [prio=low|normal] [i8conv=] [profile=]");
+    Say("gpu_check speed|check [tokens=] [type=int8|fp16|fp32|int8f32] [blocks=] [sets=] [passes=] [piece=] [prio=low|normal] [i8conv=] [profile=]");
     return 1;
   }
   o.check = std::string(argv[1]) == "check";
@@ -605,7 +607,7 @@ int main(int argc, char** argv) {
     const size_t eq = a.find('=');
     const std::string k = a.substr(0, eq), v = eq == std::string::npos ? "" : a.substr(eq + 1);
     if (k == "tokens") o.tokens = atoi(v.c_str());
-    else if (k == "type" && (v == "int8" || v == "fp16" || v == "fp32")) o.type = v;
+    else if (k == "type" && (v == "int8" || v == "fp16" || v == "fp32" || v == "int8f32")) o.type = v;
     else if (k == "blocks") o.blocks = atoi(v.c_str());
     else if (k == "sets") o.sets = atoi(v.c_str());
     else if (k == "passes") o.passes = atoi(v.c_str());
@@ -624,7 +626,7 @@ int main(int argc, char** argv) {
     return 1;
   }
   // 16 bit weights are twice the size: 6 separate sets shared by the 28 blocks keep the peak under 3 GB.
-  if (o.sets <= 0) o.sets = o.type == "int8" ? o.blocks : std::min(o.blocks, 6);
+  if (o.sets <= 0) o.sets = o.Int8() ? o.blocks : std::min(o.blocks, 6);
   o.sets = o.check ? o.blocks : std::min(o.sets, o.blocks);
 
   const long free0 = ProcMb("/proc/meminfo", "MemAvailable:");
