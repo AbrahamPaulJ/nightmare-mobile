@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -229,7 +230,7 @@ internal fun EnhanceToggle(
     family: PromptEnhance.Instructions = PromptEnhance.Instructions.PROSE,
     /** ⭐ The flow's picture, or null: Text to image, or none chosen yet. */
     picture: EnhancePicture? = null,
-    /** ⭐ The character swap ([com.abrah.nightmare.vlm.SwapPrompt]), or null: no person masked in an Anima Inpaint. */
+    /** ⭐ The character swap ([com.abrah.nightmare.vlm.SwapPrompt]), or null: no Anima Inpaint. */
     onSwap: ((second: String?, done: (SwapPrompt.Result?) -> Unit) -> Unit)? = null,
 ) {
     val box = LocalPromptBox.current
@@ -250,10 +251,11 @@ private fun EnhanceWindow(
     onWrite: (String) -> Unit,
     onGetPromptModel: ((forEnhance: Boolean) -> Unit)?,
     family: PromptEnhance.Instructions,
-    picture: EnhancePicture?,
+    flow: EnhancePicture?,
     onSwap: ((second: String?, done: (SwapPrompt.Result?) -> Unit) -> Unit)?,
     tap: WindowTap,
 ) {
+    val picture = flow?.takeIf { it.imageId != null }
     // ⚠ Saveable, as all that stands in it: dark mode or another text size draws the screen anew.
     var window by rememberSaveable { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
@@ -275,6 +277,9 @@ private fun EnhanceWindow(
     val appCtx = LocalContext.current.applicationContext
     var swapStays by remember { mutableStateOf(PromptStore.swaps(appCtx)) }
     val swap = onSwap != null && (swapOnce || swapStays)
+    // ⭐ Write was tapped for a swap that has no photo or no mask yet: said then, and not before. Counted: each tap shows the line again.
+    var tried by remember { mutableStateOf(0) }
+    val lacks = flow?.swapLacks?.takeIf { swap }
     // ⚠ Off until the person turns it on: no test has shown that the picture makes the answer better, and for "replace her with ..." it was
     // worse, the old person was described again every time (29 sentences on the 4B, 2026-12-29, `LocalDream/charswap-1229`).
     var look by rememberSaveable(picture?.scene, family) { mutableStateOf(false) }
@@ -299,6 +304,8 @@ private fun EnhanceWindow(
             if (text.isNullOrBlank()) open = false else { offer = text; open = true; owed = false }
         }
     }
+    // ⚠ Before [start]: with something missing not even the model's download is asked for.
+    val write: () -> Unit = { if (lacks != null) tried++ else start() }
     val close: () -> Unit = {
         if (offer == null) VisionDescriber.cancel()
         open = false; offer = null; owed = false; ticket += 1
@@ -309,7 +316,7 @@ private fun EnhanceWindow(
         tap.undo = undoing != null
         tap.open = {
             if (undoing != null) { onWrite(undoing.first); undo = null }
-            else { sees = VisionDescriber.enhanceSees(appCtx); swapOnce = false; swapStays = PromptStore.swaps(appCtx); window = true }
+            else { sees = VisionDescriber.enhanceSees(appCtx); swapOnce = false; swapStays = PromptStore.swaps(appCtx); tried = 0; window = true }
         }
     }
     val text = offer
@@ -320,11 +327,11 @@ private fun EnhanceWindow(
             slot = PromptSlot(family.kind, seen?.scene),
             go = R.string.enhance_write,
             // ⚠ With an empty box only a swap from a second picture has something to go by.
-            onGo = start.takeIf { (!swap || sees) && (prompt.isNotBlank() || swap && second != null) },
+            onGo = write.takeIf { (!swap || sees) && (prompt.isNotBlank() || swap && second != null) },
             special = if (onSwap == null) null else SpecialPrompt(
                 stringResource(R.string.swap_character), once = swapOnce, isDefault = swapStays,
-                onUse = { on -> swapOnce = on },
-                onDefault = { on -> swapOnce = false; swapStays = on; PromptStore.setSwaps(appCtx, on) },
+                onUse = { on -> swapOnce = on; tried = 0 },
+                onDefault = { on -> swapOnce = false; swapStays = on; tried = 0; PromptStore.setSwaps(appCtx, on) },
             ) {
                 Text(stringResource(R.string.swap_character_hint), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // ⭐ The way out too, and only where the list above has one: the swap needs a model that reads pictures.
@@ -332,6 +339,7 @@ private fun EnhanceWindow(
                     stringResource(if (remember { VisionDescriber.enhanceChoiceSees(appCtx) }) R.string.swap_no_eyes else R.string.enhance_no_eyes),
                     style = NoteTextStyle, color = MaterialTheme.colorScheme.error,
                 )
+                if (tried > 0 && lacks != null) SwapLacksLine(lacks, tried)
                 SecondPicture(second, onPick = { pickSecond() }, onClear = { second = null })
             },
             onClose = { window = false },
@@ -696,12 +704,43 @@ private fun PromptEditor(slot: PromptSlot, draft: PromptDraft, staysDefault: Boo
     if (deleting && onDelete != null) DeletePrompt(draft.name, onDismiss = { deleting = false }, onDelete = onDelete)
 }
 
-/** ⭐ The flow's picture for Enhance, and what it is there ([PromptEnhance.sceneFor]). */
+/**
+ * ⭐ The flow's picture for Enhance, and what it is there ([PromptEnhance.sceneFor]). ⚠ [imageId] null: no photo yet, in a flow that lists the
+ * character swap all the same.
+ */
 internal data class EnhancePicture(
-    val scene: PromptScene, val imageId: String, val bitmap: ImageBitmap?,
-    /** ⭐ Whether a character swap is offered ([PromptEnhance.swapNode]). */
+    val scene: PromptScene, val imageId: String?, val bitmap: ImageBitmap?,
+    /** ⭐ Whether a character swap can be written now ([PromptEnhance.swapNode]). */
     val swaps: Boolean = false,
-)
+    /** ⭐ …and what it waits for in a flow that lists it ([PromptEnhance.swapFlow]); null with [swaps] and where there is none. */
+    val swapLacks: PromptEnhance.SwapLacks? = null,
+) {
+    val listsSwap: Boolean get() = swaps || swapLacks != null
+}
+
+/** ⭐ [EnhancePicture] for the Prompt node [nodeId]; [shown]: the picture a node shows now. */
+internal fun enhancePictureFor(
+    graph: com.abrah.nightmare.Graph, nodeId: String, shown: (node: String) -> String?, imageFor: (String) -> ImageBitmap?,
+): EnhancePicture? {
+    val seen = PromptEnhance.sceneFor(graph, nodeId)
+    val id = seen?.let { shown(it.node) }
+    val lists = PromptEnhance.swapFlow(graph, nodeId) != null
+    if (seen == null || id == null) return if (lists) EnhancePicture(PromptScene.INPAINT, null, null, swapLacks = PromptEnhance.SwapLacks.PHOTO) else null
+    val swaps = PromptEnhance.swapNode(graph, nodeId) != null
+    return EnhancePicture(seen.scene, id, imageFor(id), swaps, PromptEnhance.SwapLacks.MASK.takeIf { lists && !swaps })
+}
+
+/** ⭐ The one line after a Write that could not be. ⚠ Brought into sight: sideways it stands below the window's edge. */
+@Composable
+private fun SwapLacksLine(lacks: PromptEnhance.SwapLacks, tried: Int) {
+    val spot = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    LaunchedEffect(lacks, tried) { spot.bringIntoView() }
+    Text(
+        stringResource(if (lacks == PromptEnhance.SwapLacks.PHOTO) R.string.swap_needs_photo else R.string.swap_needs_mask),
+        style = NoteTextStyle, color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.bringIntoViewRequester(spot),
+    )
+}
 
 /**
  * ⚠ Describe and Enhance keep what was picked in them for ONE box of ONE flow: the page stays when another flow opens on it, and the

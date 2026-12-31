@@ -579,11 +579,7 @@ fun NodeInspector(
             } else emptyList(),
             describeDefault = com.abrah.nightmare.DescribeMode.defaultFor(state.workflow.graph, nodeId),
             enhanceFamily = com.abrah.nightmare.vlm.PromptEnhance.targetFor(state.workflow.graph, nodeId).instructions,
-            enhancePicture = com.abrah.nightmare.vlm.PromptEnhance.sceneFor(state.workflow.graph, nodeId)?.let { seen ->
-                state.previews[seen.node]?.first?.let {
-                    EnhancePicture(seen.scene, it, imageFor(it), swaps = com.abrah.nightmare.vlm.PromptEnhance.swapNode(state.workflow.graph, nodeId) != null)
-                }
-            },
+            enhancePicture = enhancePictureFor(state.workflow.graph, nodeId, { state.previews[it]?.first }, imageFor),
             describeVision = com.abrah.nightmare.DescribeMode.visionFor(state.workflow.graph, nodeId)
                 .takeIf { com.abrah.nightmare.vlm.VisionDescriber in com.abrah.nightmare.DescribeMode.models },
             installedModels = installedModels,
@@ -3326,7 +3322,7 @@ internal fun NodeInspectorBody(
                         family = enhanceFamily,
                         picture = enhancePicture,
                         onEnhance = { seed, picture, done -> onEnhance(nodeId, name, seed, picture, done) },
-                        onSwap = LocalSwapPrompt.current?.takeIf { enhancePicture?.swaps == true }?.let { f -> { second, done -> f(nodeId, name, second, done) } },
+                        onSwap = LocalSwapPrompt.current?.takeIf { enhancePicture?.listsSwap == true }?.let { f -> { second, done -> f(nodeId, name, second, done) } },
                         onGetPromptModel = onGetPromptModel,
                         onWrite = { text ->
                             onSetParam(nodeId, name, text)

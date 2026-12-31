@@ -531,6 +531,8 @@
 <string name="swap_look_usual">見た目：いつもの見た目（画像の人物がはっきり見えません）</string>
 <string name="swap_no_look">画像の人物がはっきり見えません。別の画像を選ぶか、キャラクターの名前を書いてください。</string>
 <string name="swap_no_mask">マスクが空です</string>
+<string name="swap_needs_photo">先に画像ノードへ写真を追加してください。</string>
+<string name="swap_needs_mask">先に人物をマスクで塗ってください。</string>
 <string name="swap_no_list">キャラクターの一覧を読み込めませんでした。</string>
 <string name="prompt_scene_inpaint">インペイント</string>
 <string name="prompt_scene_image">画像から画像</string>

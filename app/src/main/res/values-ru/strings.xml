@@ -519,6 +519,8 @@
     <string name="swap_look_usual">Облик: обычный, на вашей картинке никого не видно чётко</string>
     <string name="swap_no_look">На вашей картинке никого не видно чётко. Выберите другую или напишите имя персонажа.</string>
     <string name="swap_no_mask">маска пуста</string>
+    <string name="swap_needs_photo">Сначала добавьте фото в узел «Изображение».</string>
+    <string name="swap_needs_mask">Сначала закройте человека маской.</string>
     <string name="swap_no_list">Не удалось прочитать список персонажей.</string>
     <string name="prompt_scene_inpaint">инпейнтинг</string>
     <string name="prompt_scene_image">изображение в изображение</string>
