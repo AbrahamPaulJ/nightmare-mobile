@@ -39,6 +39,9 @@ class TrellisTest {
         assertFalse("no Snapdragon", Trellis.offeredOn(caps(79, "MT6991", qualcomm = false)))
         assertFalse("8 GB", Trellis.offeredOn(caps(79, "SM8750", ram = 7_500_000_000)))
         assertFalse(Trellis.experimentalOn(caps(69, "SM8475")))
+        val unknown = caps(68, "", measured = false)
+        assertFalse(unknown.known)
+        assertTrue("an unknown chip is offered it, and told that it is not tried", Trellis.offeredOn(unknown) && Trellis.experimentalOn(unknown))
     }
 
     @Test fun sevenFilesOfTheEightBitSet() {
