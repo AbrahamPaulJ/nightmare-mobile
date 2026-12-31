@@ -2136,15 +2136,15 @@
     <string name="mode_4_steps_detail">使用专为 4 步制作的加速 LoRA：等待时间约为 8 步的一半。</string>
     <string name="mode_8_steps">6 到 8 步模型</string>
     <string name="mode_8_steps_detail">使用另一个加速 LoRA。比 4 步模型慢。</string>
-    <string name="mode_full">完整模型，50 步</string>
-    <string name="mode_full_detail">原版模型，不用加速 LoRA。在 8 Elite 上一张 1024x1024 图片约需 8 分钟。</string>
-    <string name="moss_update_note">更新：细节更干净，新增完整模型（50 步）。%1$s</string>
+    <string name="mode_full">完整模型，25 到 50 步</string>
+    <string name="mode_full_detail">原版模型，不用加速 LoRA。在 8 Elite 上以 50 步生成一张 1024x1024 图片约需 8 分钟。</string>
+    <string name="moss_update_note">更新：细节更干净，新增完整模型（25 到 50 步）。%1$s</string>
     <string name="mode_fast">4 步模型，Fast</string>
     <string name="mode_fast_detail" formatted="false">比 4 步模型快约 10%。</string>
     <string name="mode_full_bar">完整模型</string>
     <string name="mode_4_short">4 步</string>
     <string name="mode_8_short">6-8 步</string>
-    <string name="mode_full_short">50 步</string>
+    <string name="mode_full_short">25-50 步</string>
     <string name="steps_from_to">%1$s 到 %2$s</string>
     <string name="recommended_for">%1$s 推荐值：%2$s</string>
     <string name="recommended_4_step">4 步模型推荐值：%1$s</string>

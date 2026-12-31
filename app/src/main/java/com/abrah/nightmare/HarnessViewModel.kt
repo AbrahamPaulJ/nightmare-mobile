@@ -3505,7 +3505,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ The model that drew [r]: its sampler's in the stored flow, else the one of the name kept with it. ⚠ [Result.model] is a LABEL, no id. */
     internal fun modelBehind(r: com.abrah.nightmare.canvas.Result): ModelSpec? {
-        fun named(label: String?) = label?.let { name -> ModelCatalog.all.firstOrNull { it.label == name } }
+        // ⚠ A picture keeps the name of its day: a renamed model is found by its older ones too.
+        fun named(label: String?) = label?.let { com.abrah.nightmare.api.A1111.named(ModelCatalog.all, it) }
         // ⚠ An imported picture: its flow names the model selected at the import.
         com.abrah.nightmare.canvas.ResultNotes.madeWith(r)?.let { return named(it) }
         val g = results.flow(r.id)?.workflow?.graph

@@ -2150,15 +2150,15 @@
     <string name="mode_4_steps_detail">4ステップ用の高速化 LoRA を使います。待ち時間は8ステップの約半分です。</string>
     <string name="mode_8_steps">6〜8ステップモデル</string>
     <string name="mode_8_steps_detail">別の高速化 LoRA を使います。4ステップモデルより遅くなります。</string>
-    <string name="mode_full">フルモデル、50ステップ</string>
-    <string name="mode_full_detail">元のモデルで、高速化 LoRA なし。8 Elite で 1024x1024 の画像1枚に約8分かかります。</string>
-    <string name="moss_update_note">更新: 細部がきれいになり、フルモデル（50ステップ）を追加。%1$s</string>
+    <string name="mode_full">フルモデル、25〜50ステップ</string>
+    <string name="mode_full_detail">元のモデルで、高速化 LoRA なし。8 Elite では、50ステップで 1024x1024 の画像1枚に約8分かかります。</string>
+    <string name="moss_update_note">更新: 細部がきれいになり、フルモデル（25〜50ステップ）を追加。%1$s</string>
     <string name="mode_fast">4ステップモデル、Fast</string>
     <string name="mode_fast_detail" formatted="false">4ステップモデルより約 10 % 速くなります。</string>
     <string name="mode_full_bar">フルモデル</string>
     <string name="mode_4_short">4ステップ</string>
     <string name="mode_8_short">6〜8ステップ</string>
-    <string name="mode_full_short">50ステップ</string>
+    <string name="mode_full_short">25〜50ステップ</string>
     <string name="steps_from_to">%1$s〜%2$s</string>
     <string name="recommended_for">%1$s の推奨値: %2$s</string>
     <string name="recommended_4_step">4ステップモデルの推奨値: %1$s</string>

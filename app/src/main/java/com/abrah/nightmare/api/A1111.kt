@@ -213,6 +213,8 @@ class A1111(private val core: ApiCore) {
             "MOSS-Image SFT (4 steps)" to com.abrah.nightmare.MossModes.FOUR,
             "MOSS-Image SFT (6 to 8 steps)" to com.abrah.nightmare.MossModes.SIX,
             "MOSS-Image SFT (Full, 50 steps)" to com.abrah.nightmare.MossModes.FULL,
+            // ⭐ Until 1.6.501.
+            "MOSS-Image SFT (Full model, 50 steps)" to com.abrah.nightmare.MossModes.FULL,
             "MOSS-Image SFT Fast (4 steps)" to com.abrah.nightmare.MossModes.FAST,
             "MOSS-Image SFT Q8_0 (6 to 8 steps, cleaner detail)" to com.abrah.nightmare.HexAnima.MOSS_Q8_ID,
         )

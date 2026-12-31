@@ -2173,15 +2173,15 @@
     <string name="mode_4_steps_detail">С LoRA ускорения на 4 шага: ждать примерно вдвое меньше, чем с 8 шагами.</string>
     <string name="mode_8_steps">Модель на 6–8 шагов</string>
     <string name="mode_8_steps_detail">С другой LoRA ускорения. Медленнее модели на 4 шага.</string>
-    <string name="mode_full">Полная модель, 50 шагов</string>
-    <string name="mode_full_detail">Исходная модель, без LoRA ускорения. Около 8 минут на картинку 1024x1024 на 8 Elite.</string>
-    <string name="moss_update_note">Обновление: чище детали и полная модель на 50 шагов. %1$s</string>
+    <string name="mode_full">Полная модель, 25–50 шагов</string>
+    <string name="mode_full_detail">Исходная модель, без LoRA ускорения. Около 8 минут при 50 шагах на картинку 1024x1024 на 8 Elite.</string>
+    <string name="moss_update_note">Обновление: чище детали и полная модель на 25–50 шагов. %1$s</string>
     <string name="mode_fast">Модель на 4 шага, Fast</string>
     <string name="mode_fast_detail" formatted="false">Примерно на 10 % быстрее модели на 4 шага.</string>
     <string name="mode_full_bar">Полная модель</string>
     <string name="mode_4_short">4 шага</string>
     <string name="mode_8_short">6–8 шагов</string>
-    <string name="mode_full_short">50 шагов</string>
+    <string name="mode_full_short">25–50 шагов</string>
     <string name="steps_from_to">от %1$s до %2$s</string>
     <string name="recommended_for">Рекомендуется для %1$s: %2$s</string>
     <string name="recommended_4_step">Рекомендуется для модели на 4 шага: %1$s</string>

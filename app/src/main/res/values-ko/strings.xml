@@ -2130,15 +2130,15 @@
     <string name="mode_4_steps_detail">4스텝용 가속 LoRA를 씁니다. 기다리는 시간이 8스텝의 절반쯤입니다.</string>
     <string name="mode_8_steps">6~8스텝 모델</string>
     <string name="mode_8_steps_detail">다른 가속 LoRA를 씁니다. 4스텝 모델보다 느립니다.</string>
-    <string name="mode_full">전체 모델, 50스텝</string>
-    <string name="mode_full_detail">원본 모델로, 가속 LoRA를 쓰지 않습니다. 8 Elite에서 1024x1024 그림 한 장에 약 8분 걸립니다.</string>
-    <string name="moss_update_note">업데이트: 더 깨끗한 디테일과 전체 모델(50스텝). %1$s</string>
+    <string name="mode_full">전체 모델, 25~50스텝</string>
+    <string name="mode_full_detail">원본 모델로, 가속 LoRA를 쓰지 않습니다. 8 Elite에서 50스텝으로 1024x1024 그림 한 장에 약 8분 걸립니다.</string>
+    <string name="moss_update_note">업데이트: 더 깨끗한 디테일과 전체 모델(25~50스텝). %1$s</string>
     <string name="mode_fast">4스텝 모델, Fast</string>
     <string name="mode_fast_detail" formatted="false">4스텝 모델보다 약 10 % 빠릅니다.</string>
     <string name="mode_full_bar">전체 모델</string>
     <string name="mode_4_short">4스텝</string>
     <string name="mode_8_short">6~8스텝</string>
-    <string name="mode_full_short">50스텝</string>
+    <string name="mode_full_short">25~50스텝</string>
     <string name="steps_from_to">%1$s~%2$s</string>
     <string name="recommended_for">%1$s 권장값: %2$s</string>
     <string name="recommended_4_step">4스텝 모델 권장값: %1$s</string>
