@@ -50,7 +50,16 @@ jobs:
           $B/aarch64-linux-android30-clang++ -std=c++17 -O2 -w -march=armv8.2-a+dotprod+fp16 -DNM_OPENCL -DGGML_MAX_NAME=160 -Isrc -Isrc/core -Iinclude -Iggml/include -Ithirdparty ../klein/klein_check.cpp -o $O/klein_check \
             -static-libstdc++ -Wl,--start-group $(find phone -name '*.a') -Wl,--end-group ../icd/b/libOpenCL.so -llog -ldl -lm
           $B/llvm-strip $O/klein_check; $B/llvm-readelf -d $O/klein_check | grep NEEDED
-          { echo "This app contains stable-diffusion.cpp and ggml, both under the MIT License, with changes."; for f in LICENSE ggml/LICENSE; do printf '\n\n==== %s\n\n' $f; cat $f; done; } > $O/licences.txt
+          { echo "This app contains stable-diffusion.cpp and ggml, both under the MIT License, with changes."; printf '\n\n==== stable-diffusion.cpp\n\n'; cat LICENSE; printf '\n\n==== ggml\n\n'; curl -sf https://raw.githubusercontent.com/ggml-org/ggml/master/LICENSE; } > $O/licences.txt
           cd ..; bash klein/app/build.sh $O/klein-check-unsigned.apk arm64-v8a $O/klein_check $O/licences.txt; sha256sum $O/*
+          $B/x86_64-linux-android30-clang -O1 -o stub klein/app/test/stub.c; bash klein/app/build.sh stub.apk x86_64 stub $O/licences.txt
+          keytool -genkeypair -keystore t.jks -storepass throwaway -alias t -dname CN=t -keyalg RSA -validity 30 2>/dev/null
+          S=$(ls -d "$ANDROID_HOME"/build-tools/3[5-9]* | sort -V | tail -1); $S/apksigner sign --ks t.jks --ks-pass pass:throwaway --out $RUNNER_TEMP/stub-signed.apk stub.apk
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
       - uses: actions/upload-artifact@v4
         with: { name: klein-check, path: "${{ runner.temp }}/out", retention-days: 30 }
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, disable-animations: true, script: bash klein/app/test/emulator.sh }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: "${{ runner.temp }}/shots", retention-days: 7 }
