@@ -80,14 +80,14 @@ class AdapterImportRefusedTest {
         return uri
     }
 
-    /** What the import told the person: its toast, the only thing on their screen. */
-    private fun awaitError(): String {
+    /** What the import told the person: the notice of a failure, or the toast of one that worked. */
+    private fun awaitError(close: Boolean = true): String {
         val until = System.currentTimeMillis() + 10_000
-        while (ShadowToast.shownToastCount() == 0 && System.currentTimeMillis() < until) {
+        while (ShadowToast.shownToastCount() == 0 && vm.failure == null && System.currentTimeMillis() < until) {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(10)
         }
-        return ShadowToast.getTextOfLatestToast().orEmpty()
+        return (vm.failure?.text ?: ShadowToast.getTextOfLatestToast()).orEmpty().also { if (close) vm.dismissFailure() }
     }
 
     /** What stands in the notifications as failed, by its whole text. */
@@ -99,7 +99,7 @@ class AdapterImportRefusedTest {
     fun aReasonCanBeReadWholeUntilTheImportWorks() {
         val name = "style.safetensors"
         vm.importLora(pick("picked-bad", name, safetensors("""{"model.diffusion_model.input_blocks.0.0.weight":{}}"""), null))
-        val why = awaitError()
+        val why = awaitError(close = false)
         assertEquals(why, vm.modelError)
         assertEquals(mapOf(name to why), shade())
         ShadowToast.reset()
@@ -107,6 +107,7 @@ class AdapterImportRefusedTest {
         vm.importLora(pick("picked-good-now", name, lora, lora.size.toLong()))
         assertEquals(app.getString(R.string.adapter_imported, name), awaitError())
         assertEquals(null, vm.modelError)
+        assertEquals("and the notice went with it", null, vm.failure)
         assertTrue(shade().isEmpty())
     }
 

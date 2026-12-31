@@ -242,6 +242,7 @@ internal fun FullscreenImage(
     val frameScope = rememberCoroutineScope()
     val frameCtx = androidx.compose.ui.platform.LocalContext.current
     val frameSaved = androidx.compose.ui.res.stringResource(R.string.clip_frame_saved)
+    val frameFailure = com.abrah.nightmare.ui.LocalFailure.current
     val frameFailed = androidx.compose.ui.res.stringResource(R.string.clip_frame_failed)
     // ⚠⚠ BACK CLOSES THE VIEWER. Without this the system back went to the
     // activity, which has no back stack -- so the one gesture every Android user
@@ -500,10 +501,13 @@ internal fun FullscreenImage(
                         {
                             val at = clipHandle.positionMs
                             frameScope.launch {
-                                val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    runCatching { com.abrah.nightmare.ui.saveClipFrame(frameCtx, path, at) }.isSuccess
+                                val done = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    runCatching { com.abrah.nightmare.ui.saveClipFrame(frameCtx, path, at) }
                                 }
-                                android.widget.Toast.makeText(frameCtx, if (ok) frameSaved else frameFailed, android.widget.Toast.LENGTH_SHORT).show()
+                                done.onFailure { frameFailure?.failed?.invoke("save", frameFailed, it) }.onSuccess {
+                                    frameFailure?.worked?.invoke("save")
+                                    android.widget.Toast.makeText(frameCtx, frameSaved, android.widget.Toast.LENGTH_SHORT).show()
+                                }
                             }
                         }
                     },
@@ -739,6 +743,8 @@ internal fun androidx.compose.foundation.layout.BoxScope.ViewerChrome(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) { actions() }
+        // ⭐ What failed here (a save, a share, an upscale): under the buttons that did it. ⚠ It stays while the bars are hidden.
+        com.abrah.nightmare.ui.FailureNotice(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 88.dp))
         ViewerCorner(bands, onBack, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 4.dp, bottom = 8.dp))
         if (!bands.hidden) Column(
             Modifier
@@ -760,6 +766,8 @@ internal fun androidx.compose.foundation.layout.BoxScope.ViewerChrome(
         return
     }
     val room = bands.room()
+    // ⭐ As upright; here between the two columns, along the top edge.
+    com.abrah.nightmare.ui.FailureNotice(Modifier.align(Alignment.TopCenter).padding(room).statusBarsPadding().padding(8.dp))
     val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     Column(
         Modifier

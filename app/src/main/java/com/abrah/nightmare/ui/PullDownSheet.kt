@@ -319,6 +319,8 @@ fun PullDownSheet(
                 if (!sideways) androidx.compose.foundation.layout.Spacer(Modifier.height(BAR_GAP))
                 // ⚠ CONSUMED as well as padded: the bodies' own `navigationBarsPadding()`
                 // (Library, node sheet, Settings) then read zero instead of doubling it.
+                // ⭐ What failed while the sheet is open, above its body: the Run bar's own place for it is under the sheet.
+                FailureNotice(Modifier.absolutePadding(left = insets.left, right = insets.right).padding(start = Space.l, end = Space.l, top = if (sideways) Space.s else 0.dp, bottom = Space.s))
                 val padded = androidx.compose.foundation.layout.PaddingValues(bottom = if (listToBar) bottomPad else bottomPad + insets.band)
                 Column(
                     Modifier

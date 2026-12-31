@@ -359,6 +359,7 @@ class RandomStartTest {
         repeat(20) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10) }
         assertEquals(asked, hf.asked.size)
         assertEquals(toasts, org.robolectric.shadows.ShadowToast.shownToastCount())
+        assertNull(vm.failure)
         assertEquals("nor in a report", reported, ErrorReport.last)
     }
 }

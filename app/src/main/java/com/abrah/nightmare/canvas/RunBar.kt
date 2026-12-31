@@ -184,8 +184,12 @@ internal fun RunBar(
                 // they stay until closed: a message that vanishes teaches nothing.
                 // ⭐ Its share only where the row below has none for it: a failed run's Log and share say the same (Abraham, 2026-12-31).
                 val shared = told?.kind == RunStatus.Kind.FAILED && !state.multiSelect && com.abrah.nightmare.ui.LocalErrorReport.current != null
-                runError?.let { Box(Modifier.gapAbove()) { com.abrah.nightmare.ui.ErrorNotice(it, reportable = !shared, onClose = onDismissRunError) } }
-                state.message?.let { Box(Modifier.gapAbove()) { com.abrah.nightmare.ui.ErrorNotice(it, onClose = onDismissMessage) } }
+                // ⭐ One at a time, the newest ([com.abrah.nightmare.HarnessViewModel.failed]); the one it stands before is there again once it is closed.
+                if (com.abrah.nightmare.ui.LocalFailure.current?.now != null) com.abrah.nightmare.ui.FailureNotice(Modifier.gapAbove())
+                else {
+                    runError?.let { Box(Modifier.gapAbove()) { com.abrah.nightmare.ui.ErrorNotice(it, reportable = !shared, onClose = onDismissRunError) } }
+                    state.message?.let { Box(Modifier.gapAbove()) { com.abrah.nightmare.ui.ErrorNotice(it, onClose = onDismissMessage) } }
+                }
                 RunRows(
                     keptCount = keptCount,
                     onResults = onResults,

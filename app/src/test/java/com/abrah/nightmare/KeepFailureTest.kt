@@ -44,9 +44,10 @@ class KeepFailureTest {
     fun aFailedKeepSaysSoAndIsNotCounted() {
         val id = vm.ops.images.put(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))
         vm.keepResult(id, batchId = "b1", batchLabel = "run 1")
-        until { ShadowToast.getLatestToast() != null }
-        assertNotNull("a failed keep is said on screen", ShadowToast.getLatestToast())
-        assertTrue(ShadowToast.getTextOfLatestToast().startsWith(app.getString(R.string.save_failed, "").trim()))
+        until { vm.failure != null }
+        assertNotNull("a failed keep is said on screen", vm.failure)
+        assertNotNull("and its log has the reason", ErrorReport.last)
+        assertTrue(vm.failure!!.text.startsWith(app.getString(R.string.save_failed, "").trim()))
 
         vm.viewModelScope.launch { vm.settleBatch("b1", done = 1, total = 1, started = 0L) }
         until { vm.runError != null }

@@ -488,12 +488,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     onProgress = { p -> viewModelScope.launch { if (tagProgress != null) tagProgress = p } },
                     isCancelled = { tagCancel },
                 )
-                viewModelScope.launch { say("tag dictionary installed") }
+                viewModelScope.launch { say("tag dictionary installed"); worked("tags") }
             } catch (e: ModelInstaller.Cancelled) {
                 viewModelScope.launch { say("tag dictionary download cancelled", bad = true) }
             } catch (e: Exception) {
                 ErrorReport.record(e)
-                viewModelScope.launch { toast(whyFailed(e)) }
+                viewModelScope.launch { failed("tags", whyFailed(e)) }
             } finally {
                 viewModelScope.launch { tagProgress = null }
                 refreshTags()
@@ -512,10 +512,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }.getOrNull() ?: "import.csv"
             try {
                 val n = TagDictionary.import(app, uri, name, translation)
-                viewModelScope.launch { say("imported $name: $n ${if (translation) "translations" else "tags"}") }
+                viewModelScope.launch { worked("tags"); say("imported $name: $n ${if (translation) "translations" else "tags"}") }
             } catch (e: Exception) {
                 ErrorReport.record(e)
-                viewModelScope.launch { toast(e.message ?: e.javaClass.simpleName) }
+                viewModelScope.launch { failed("tags", e.message ?: e.javaClass.simpleName) }
             }
             refreshTags()
         }
@@ -1212,12 +1212,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     if (copied) android.graphics.BitmapFactory.decodeFile(f.absolutePath, o)
                     copied && o.outWidth > 0
-                }.getOrDefault(false)
+                }.onFailure(ErrorReport::record).getOrDefault(false)
                 if (!picture) f.delete()
                 f.takeIf { picture }
             }
             if (files.isEmpty()) {
-                withContext(kotlinx.coroutines.Dispatchers.Main) { toast(text(R.string.run_picture_unreadable)) }
+                withContext(kotlinx.coroutines.Dispatchers.Main) { failed("send", text(R.string.run_picture_unreadable)) }
                 return@launch
             }
             offerFiles(files.first(), files.drop(1))
@@ -1228,8 +1228,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val dir = java.io.File(getApplication<Application>().filesDir, "sent").apply { mkdirs() }
             val file = java.io.File(dir, "sent_${System.currentTimeMillis()}.png")
-            if (!runCatching { write(file) }.getOrDefault(false)) {
-                withContext(kotlinx.coroutines.Dispatchers.Main) { toast(text(R.string.run_picture_unreadable)) }
+            if (!runCatching { write(file) }.onFailure(ErrorReport::record).getOrDefault(false)) {
+                withContext(kotlinx.coroutines.Dispatchers.Main) { failed("send", text(R.string.run_picture_unreadable)) }
                 return@launch
             }
             offerFiles(file, emptyList(), fromResult)
@@ -1617,6 +1617,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         lookKeeper.flush()
         canvasStatus.clear()
         runError = null
+        failure = null
         clearRunLog()
         showWorkflows = false
         // ⚠ A recipe or a hand-built graph is not a saved workflow, so Save
@@ -2037,8 +2038,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     var wanRows by mutableStateOf<List<com.abrah.nightmare.ui.ModelRow>>(emptyList())
         internal set
 
-    var modelError by mutableStateOf<String?>(null)
-        private set
+    private var modelErrorNow by mutableStateOf<String?>(null)
+
+    /** ⚠ Gone here is gone in the notice elsewhere too ([failure]): a new try, one that worked, its ✕. */
+    var modelError: String?
+        get() = modelErrorNow
+        private set(said) { modelErrorNow = said; if (said == null) worked(MODELS) }
 
     /** ⭐ The ✕ on the Models error. */
     fun dismissModelError() { modelError = null }
@@ -2384,7 +2389,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun downloadFailed(label: String, why: String) {
         DownloadNotice.done(getApplication(), label, ok = false, detail = why)
-        toast(text(R.string.model_download_failed, label, why))
+        failed(MODELS, text(R.string.model_download_failed, label, why))
     }
 
     /** ⭐ What [downloadFailed] says of [e] ([ModelInstaller.whyFailed]); [said] is for an import that failed on its own. */
@@ -3323,8 +3328,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val fail = upscaleOne(id, spec, scale, creativity)
                 // ⚠ Logged AND toasted: a toast alone left nothing to read when this failed on the phone (2026-09-17).
-                if (fail != null) { say(fail.log, bad = true); fail.toast?.let { toast(it) } }
-                else toast(text(R.string.upscale_kept))
+                if (fail != null) { say(fail.log, bad = true); fail.toast?.let { failed("upscale", it) } }
+                else { worked("upscale"); toast(text(R.string.upscale_kept)) }
             } finally {
                 upscalingResult = null
             }
@@ -3431,6 +3436,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         val items = picked.map { BatchUpscale.Item(it.id, it.width, it.height, it.videoPath != null) }
         val tally = BatchUpscale.Tally(items.size)
+        var why: String? = null
         val refused = run("upscale-batch") {
             upscalingResult = spec.label
             RunWakeLock.begin(getApplication())
@@ -3438,10 +3444,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 say("upscale batch: ${items.size} pictures with ${spec.label}, ${scale}x")
                 BatchUpscale.run(items, scale, tally, onStart = { n, of -> upscaleBatchProgress = n to of }) { item ->
                     val fail = upscaleOne(item.id, spec, scale, creativity)
-                    fail?.let { say("batch: ${item.id}: ${it.log}", bad = true) }
+                    // ⚠ Null: said by the keep already ([failure]).
+                    fail?.let { say("batch: ${item.id}: ${it.log}", bad = true); if (why == null) why = it.toast ?: failure?.text }
                     fail?.log
                 }
-                toast(batchSummary(tally, stopped = false))
+                // ⭐ The counts, and under them why the first one failed.
+                if (tally.failed > 0) failed("upscale", listOfNotNull(batchSummary(tally, stopped = false), why).joinToString("\n"))
+                else { worked("upscale"); toast(batchSummary(tally, stopped = false)) }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 toast(batchSummary(tally, stopped = true))
                 throw e
@@ -3495,14 +3504,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (out.error != null || img == null) {
                 val why = out.error ?: out.runs.lastOrNull { it.outcome == Outcome.FAILED }?.detail ?: "no picture"
                 say("face edit failed. $why", bad = true)
-                toast(text(R.string.face_edit_failed, why))
+                failed("face", text(R.string.face_edit_failed, why))
                 return@run
             }
             val lost = withOwnCopy(file) { copy ->
                 val kept = wf.copy(graph = g.copy(nodes = g.nodes.map { n -> if (n.id == "image") n.copy(params = n.params + ("uri" to copy.absolutePath)) else n }))
                 keepResult(img.id, flow = kept, original = r, post = PostDone.of(r, results.flow(r.id)?.workflow?.graph, nodeTypes) + PostDone.Step.Face).written()
             }
-            if (lost == null) toast(text(R.string.face_edit_kept))
+            if (lost == null) { worked("face"); toast(text(R.string.face_edit_kept)) }
         }
         refused?.let { toast(text(R.string.not_done, it)) }
         return refused == null
@@ -3559,7 +3568,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 if (!opened) {
                     say("ultrafix: no backend", bad = true)
-                    toast(text(R.string.upscale_backend_failed))
+                    failed("upscale", text(R.string.upscale_backend_failed))
                     return@run
                 }
                 val input = withContext(Dispatchers.IO) {
@@ -3571,7 +3580,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     Triple(out.toByteArray(), w, h)
                 }
                 if (input == null) {
-                    toast(text(R.string.upscale_picture_gone))
+                    failed("upscale", text(R.string.upscale_picture_gone))
                     return@run
                 }
                 val prompt = if (p.qualityPrompt) UltraFix.QUALITY_PROMPT else r.prompt.orEmpty().ifBlank { UltraFix.QUALITY_PROMPT }
@@ -3588,14 +3597,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         say("ultrafix failed. Http ${out.code} ${out.body.take(200)}", bad = true)
                         val why = if (engineSilent(out.code, out.body)) ENGINE_SILENT else engineSays(out.body) ?: out.body.ifBlank { "http ${out.code}" }
                         stopIfSilent(why)
-                        toast(text(R.string.ultrafix_failed, why.take(200)))
+                        failed("upscale", text(R.string.ultrafix_failed, why.take(200)))
                     }
                     is Ops.Result.Ok -> {
                         val bmp = withContext(Dispatchers.IO) {
                             android.graphics.BitmapFactory.decodeByteArray(out.value.png, 0, out.value.png.size)
                         }
                         if (bmp == null) {
-                            toast(text(R.string.ultrafix_failed, "no picture"))
+                            failed("upscale", text(R.string.ultrafix_failed, "no picture"))
                             return@run
                         }
                         val id = ops.images.put(bmp)
@@ -3611,7 +3620,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                             times = mapOf(ULTRAFIX_NODE to ms, TOTAL_MS_KEY to ms),
                             original = r, post = PostDone.of(r, results.flow(r.id)?.workflow?.graph, nodeTypes) + PostDone.Step.UltraFix,
                         ).written() }
-                        if (lost == null) toast(text(R.string.ultrafix_kept))
+                        if (lost == null) { worked("upscale"); toast(text(R.string.ultrafix_kept)) }
                     }
                 }
             } finally {
@@ -3957,14 +3966,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     val promptLists = com.abrah.nightmare.PromptListStore(
         app, viewModelScope,
-        onLanded = { pack -> say("installed the prompt list for ${pack.family}"); rollLanded(pack) },
+        onLanded = { pack -> say("installed the prompt list for ${pack.family}"); worked("prompt list"); rollLanded(pack) },
         onFailed = { family, why, quiet ->
             // ⚠ Nobody asked for it, but a dice was tapped since and waits: said.
             val waits = pendingRoll?.second == family && (missingModel as? MissingModel.PromptList)?.family != family
             // ⚠ With the popup open the roll still waits: Download is in it again.
             if ((missingModel as? MissingModel.PromptList)?.family != family && pendingRoll?.second == family) pendingRoll = null
             // ⚠ A report shows the last failure: one nobody saw would stand there for the one he reports.
-            if (why != null && (!quiet || waits)) { ErrorReport.record(why); toast(whyFailed(why)) }
+            if (why != null && (!quiet || waits)) failed("prompt list", whyFailed(why), why)
         },
     )
 
@@ -3983,7 +3992,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             missingModel = listed?.let { m.copy(listed = it) }
             if (listed == null) {
                 pendingRoll = null
-                toast(whyFailed(got.exceptionOrNull() ?: java.io.IOException("no prompt list for ${m.label}")))
+                val why = got.exceptionOrNull() ?: java.io.IOException("no prompt list for ${m.label}")
+                failed("prompt list", whyFailed(why), why)
             }
         }
     }
@@ -6875,13 +6885,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val out = runCatching { com.abrah.nightmare.PromptTranslate.translate(ctx, text, source) }
             (out.exceptionOrNull() as? kotlinx.coroutines.CancellationException)?.let { throw it }
             out.onSuccess { english ->
+                worked("translate")
                 // ⚠ Only over the text it translated: typing during the translation
                 // was overwritten by the result of the OLD text.
                 if (canvas.workflow.graph.byId[nodeId]?.params?.get(param) != text) return@onSuccess
                 editCanvas { s -> s.setParam(nodeId, param, english) }
                 done(english)
             }.onFailure { e ->
-                toast(ctx.getString(com.abrah.nightmare.R.string.translate_failed, e.message ?: e.javaClass.simpleName))
+                failed("translate", ctx.getString(com.abrah.nightmare.R.string.translate_failed, e.message ?: e.javaClass.simpleName), e)
             }
         }
     }
@@ -7375,7 +7386,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         adapterError = why
         modelError = why
         DownloadNotice.importFailed(ctx, name.ifBlank { "LoRA" }, why)
-        toast(why)
+        failed(MODELS, why, e)
     }
 
     private fun adapterWorked(name: String) {
@@ -8287,8 +8298,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             r.fold(
-                onSuccess = { toast(text(R.string.model_defaults_saved)) },
-                onFailure = { e -> toast(text(R.string.save_failed, e.message ?: e.toString())); say("could not save the defaults. ${e.message}", bad = true) },
+                onSuccess = { worked("defaults"); toast(text(R.string.model_defaults_saved)) },
+                onFailure = { e -> failed("defaults", text(R.string.save_failed, e.message ?: e.toString()), e); say("could not save the defaults. ${e.message}", bad = true) },
             )
             refreshModels()
         }
@@ -9562,8 +9573,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             val tapped = outcome.getOrElse {
                 say("segment failed. ${it.message}", bad = true)
-                return@launch done("could not segment: ${it.message ?: it.javaClass.simpleName}")
+                failed("mask", text(R.string.mask_pick_failed, it.message ?: it.javaClass.simpleName), it)
+                return@launch done("")
             }
+            worked("mask")
             if (tapped == null) return@launch done(text(R.string.mask_tap_nothing))
             editCanvas { s ->
                 val live = s.workflow.graph.byId[nodeId] ?: return@editCanvas s
@@ -9629,8 +9642,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { par.pick(ctx, photo, target) }
             }.getOrElse {
                 say("pick failed. ${it.message}", bad = true)
-                return@launch done(text(R.string.mask_pick_failed, it.message ?: it.javaClass.simpleName))
+                failed("mask", text(R.string.mask_pick_failed, it.message ?: it.javaClass.simpleName), it)
+                return@launch done("")
             }
+            worked("mask")
             if (found == null) {
                 return@launch done(text(R.string.mask_target_not_found, label))
             }
@@ -9662,13 +9677,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     say("auto mask: ${c.ID}")
                     if (BackendProcess.launchedKey != null && !c.hasRoom(ctx)) ops.stopBackend()
                     withContext(Dispatchers.Default) { c.matteFor(ctx, photo) }
+                    worked("mask")
                     done(null)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     done("")
                     throw e
                 } catch (e: Exception) {
                     say("auto mask failed. ${e.message}", bad = true)
-                    done(text(R.string.mask_pick_failed, e.message ?: e.javaClass.simpleName))
+                    failed("mask", text(R.string.mask_pick_failed, e.message ?: e.javaClass.simpleName), e)
+                    done("")
                 }
             }
             refused?.let { done(it) }
@@ -9684,7 +9701,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         )
         val refused = run("auto mask", uses = { listOf(spec.id) }) {
             try {
-                if (!ops.ensureBackend(key)) return@run done(text(R.string.upscale_backend_failed))
+                if (!ops.ensureBackend(key)) { failed("mask", text(R.string.upscale_backend_failed)); return@run done("") }
                 val png = withContext(Dispatchers.Default) {
                     ImageStore.encodePng(android.graphics.Bitmap.createScaledBitmap(photo, w, h, true))
                 }
@@ -9697,13 +9714,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 } finally { com.abrah.nightmare.BackendIdle.end() }
                 when (r) {
-                    is Ops.Result.Err -> done(text(R.string.mask_pick_failed, "http ${r.code}"))
+                    is Ops.Result.Err -> { failed("mask", text(R.string.mask_pick_failed, "http ${r.code}")); done("") }
                     is Ops.Result.Ok -> {
                         val matte = withContext(Dispatchers.Default) {
                             android.graphics.BitmapFactory.decodeByteArray(r.value.png, 0, r.value.png.size)
                                 ?.let { com.abrah.nightmare.segment.SubjectMatte.put(ctx, photo, it) }
                         }
-                        done(if (matte == null) text(R.string.mask_pick_failed, "no matte") else null)
+                        if (matte == null) failed("mask", text(R.string.mask_pick_failed, "no matte")) else worked("mask")
+                        done(if (matte == null) "" else null)
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -9714,7 +9732,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 say("auto mask failed. ${e.message}", bad = true)
-                done(text(R.string.mask_pick_failed, e.message ?: e.javaClass.simpleName))
+                failed("mask", text(R.string.mask_pick_failed, e.message ?: e.javaClass.simpleName), e)
+                done("")
             }
         }
         refused?.let { done(it) }
@@ -9768,7 +9787,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     drawingFile(java.io.File(ctx.filesDir, "drawings"), nodeId, System.currentTimeMillis())
                         .also { drawingEncoder(it, layer) }.absolutePath
                 }
-            }.getOrElse { toast(text(R.string.save_failed, it.message ?: it.javaClass.simpleName)); return@launch }
+            }.getOrElse { failed("save", text(R.string.save_failed, it.message ?: it.javaClass.simpleName), it); return@launch }
             if (drawingSaves[nodeId] != turn) {
                 // A newer save was asked for meanwhile: this file was never named by anything.
                 if (path.isNotEmpty()) withContext(Dispatchers.IO) { java.io.File(path).delete() }
@@ -9796,7 +9815,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     try { writePng(f, bmp) } finally { bmp.recycle() }
                     f.absolutePath
                 }
-            }.getOrElse { toast(text(R.string.save_failed, it.message ?: it.javaClass.simpleName)); return@launch }
+            }.getOrElse { failed("save", text(R.string.save_failed, it.message ?: it.javaClass.simpleName), it); return@launch }
             blankImages += nodeId
             editCanvas { s -> s.setParam(nodeId, "uri", path).setParam(nodeId, LoadImageNode.DRAWING, "") }
             then()
@@ -9949,10 +9968,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ The action [of] failed and no place on the screen says so: a notice with the share icon, never a [toast]. A refusal stays a toast. */
     fun failed(of: String, text: String, log: String? = null) { failure = com.abrah.nightmare.ui.Failure(of, text, log) }
 
+    /** ⭐ …and why, for the log it shares ([ErrorReport.record]). */
+    fun failed(of: String, text: String, why: Throwable) { ErrorReport.record(why); failed(of, text) }
+
     /** ⭐ The action [of] worked: what it said before is over. */
     fun worked(of: String) { if (failure?.of == of) failure = null }
 
-    fun dismissFailure() { failure = null }
+    /** ⚠ A failed download is in the Models list too: closed here is closed there. */
+    fun dismissFailure() {
+        val gone = failure ?: return
+        failure = null
+        if (gone.of == MODELS && modelError?.let { it in gone.text } == true) modelError = null
+    }
 
     fun toast(text: String) {
         android.widget.Toast.makeText(
@@ -10036,11 +10063,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 where.fold(
                     onSuccess = {
                         say("saved " + what + " to " + it)
+                        worked("save")
                         toast(text(if (clip != null) R.string.save_clip_gallery else R.string.save_gallery))
                     },
                     onFailure = {
                         say("could not save the " + what + ". ${it.message}", bad = true)
-                        toast(text(R.string.save_failed, it.message.toString()))
+                        failed("save", text(R.string.save_failed, it.message.toString()), it)
                     },
                 )
             }
@@ -11264,7 +11292,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // so a full disk lost every picture of a run with nothing on screen.
         if (bmp == null) {
             say("that picture is no longer in memory", bad = true)
-            toast(text(R.string.save_failed, "that picture is no longer in memory"))
+            failed("save", text(R.string.save_failed, "that picture is no longer in memory"))
             return kotlinx.coroutines.CompletableDeferred("that picture is no longer in memory")
         }
         // ⚠ Synchronous, on Main: [kept] only learns of a keep after the IO write, so a
@@ -11279,6 +11307,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 try {
                     r.fold(
                         onSuccess = {
+                            worked("save")
                             say(if (favourite) "favourited, with the flow that made it"
                                 else "kept it, with the flow that made it")
                             // ⭐ A look tried on this picture rewrites this item ([LookKeeper]).
@@ -11286,7 +11315,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         },
                         onFailure = {
                             say("could not keep it. ${it.message}", bad = true)
-                            toast(text(R.string.save_failed, it.message ?: it.javaClass.simpleName))
+                            failed("save", text(R.string.save_failed, it.message ?: it.javaClass.simpleName), it)
                         },
                     )
                     refreshResultsNow()
@@ -11778,8 +11807,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun shareOffMain(work: () -> String?) {
         viewModelScope.launch {
             runCatching { withContext(kotlinx.coroutines.Dispatchers.IO) { work() } }
-                .onSuccess { msg -> msg?.let(::toast) }
-                .onFailure { toast(text(R.string.share_failed, it.message.toString())) }
+                .onSuccess { msg -> worked("share"); msg?.let(::toast) }
+                .onFailure { failed("share", text(R.string.share_failed, it.message.toString()), it) }
         }.heldAway()
     }
 
@@ -11796,27 +11825,27 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun shareResultFlow(id: String) {
         val loaded = results.flow(id)
-        if (loaded == null) { toast(text(R.string.share_flow_unreadable)); return }
+        if (loaded == null) { failed("share", text(R.string.share_flow_unreadable)); return }
         runCatching {
             Share.workflow(
                 getApplication(),
                 loaded.workflow.toSharedJson(nodeTypes, loaded.view),
                 resultFlowName(id),
             )
-        }.onFailure { toast(text(R.string.share_failed, it.message.toString())) }
+        }.onSuccess { worked("share") }.onFailure { failed("share", text(R.string.share_failed, it.message.toString()), it) }
     }
 
     /** ⭐ Share a SAVED workflow from the Flows tab. */
     fun shareSavedWorkflow(name: String) {
-        val loaded = runCatching { store.load(name) }.getOrNull()
-        if (loaded == null) { toast(text(R.string.share_named_flow_unreadable, name)); return }
+        val loaded = runCatching { store.load(name) }.onFailure(ErrorReport::record).getOrNull()
+        if (loaded == null) { failed("share", text(R.string.share_named_flow_unreadable, name)); return }
         runCatching {
             Share.workflow(
                 getApplication(),
                 loaded.workflow.toSharedJson(nodeTypes, loaded.view),
                 name,
             )
-        }.onFailure { toast(text(R.string.share_failed, it.message.toString())) }
+        }.onSuccess { worked("share") }.onFailure { failed("share", text(R.string.share_failed, it.message.toString()), it) }
     }
 
     /** ⭐ The Info text of what a node shows ([detailsOfNode]), a clip's too, as Results' shares send it ([shareTextFor]). */
@@ -11884,16 +11913,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }.fold(
                     onSuccess = { ok++; if (clip != null) clips++ },
-                    onFailure = { lastError = it.message },
+                    onFailure = { ErrorReport.record(it); lastError = it.message ?: it.javaClass.simpleName },
                 )
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 if (ok > 0) {
                     // ⚠ Counted in the person's language: "3 + 2 clips" was English in every locale, and read as five clips.
-                    toast(com.abrah.nightmare.ui.savedToGallery(getApplication<Application>().resources, ok, clips, ids.size, lastError))
+                    val said = com.abrah.nightmare.ui.savedToGallery(getApplication<Application>().resources, ok, clips, ids.size, lastError)
+                    if (ok < ids.size) failed("save", said) else { worked("save"); toast(said) }
                     say("saved " + ok + " of " + ids.size + " to the gallery, " + clips + " of them clips" + (lastError?.let { ". $it" } ?: ""), bad = ok < ids.size)
                 } else {
-                    toast(text(R.string.save_failed, lastError ?: text(R.string.save_nothing)))
+                    failed("save", text(R.string.save_failed, lastError ?: text(R.string.save_nothing)))
                     say("could not save. " + lastError, bad = true)
                 }
             }
@@ -12131,7 +12161,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch(Dispatchers.IO) {
                 val copies = theirs.associateWith { p -> java.io.File(p.path).let { f -> sentCopy(f) ?: f.takeIf { it.isFile } } }
                 withContext(Dispatchers.Main) {
-                    if (copies.values.any { it == null }) toast(text(R.string.run_picture_unreadable))
+                    if (copies.values.any { it == null }) failed("send", text(R.string.run_picture_unreadable))
                     else applyTransfer(picks.mapKeys { (item, _) -> copies[item]?.let { com.abrah.nightmare.ui.TransferItem.Picture(it.path) } ?: item }, append, copied = true)
                 }
             }.heldAway()
@@ -12568,6 +12598,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             var ok = 0
+            var lost: Throwable? = null
             val foreign = mutableListOf<String>()
             for (uri in uris) runCatching {
                 val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching
@@ -12599,10 +12630,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 )
                 bmp.recycle()
                 ok++
-            }.onFailure { android.util.Log.w("PngInfo", "import skipped: $it") }
+            }.onFailure { android.util.Log.w("PngInfo", "import skipped: $it"); ErrorReport.record(it); lost = it }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 refreshResults()
-                toast(text(R.string.results_imported, ok, uris.size))
+                val said = text(R.string.results_imported, ok, uris.size)
+                lost?.let { failed("import", said + "\n" + (it.message ?: it.javaClass.simpleName)) } ?: run { worked("import"); toast(said) }
                 // ⭐ As Flows says it. ⚠ One toast at most: of several pictures the run log has each, and their Info the model.
                 foreign.forEach { say(it) }
                 foreign.singleOrNull()?.let { toast(it) }
@@ -13629,10 +13661,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun writeWorkflow(w: Workflow, view: com.abrah.nightmare.canvas.SavedView? = null) {
         try {
             store.save(CURRENT, w, nodeTypes, view)
+            viewModelScope.launch { worked("autosave") }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
             say("could not save the workflow. ${e.message}", bad = true)
+            viewModelScope.launch { failed("autosave", text(R.string.save_failed, e.message ?: e.javaClass.simpleName), e) }
         }
     }
 
@@ -13734,6 +13768,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(kotlinx.coroutines.Dispatchers.IO) { store.load(CURRENT) }
             } catch (e: Exception) {
                 say("saved workflow unreadable. ${e.message}", bad = true)
+                failed("restore", text(R.string.share_flow_unreadable), e)
                 // ⭐ Review four, the owner's call (2026-12-24): what it holds is kept aside FIRST, once
                 // ([WorkflowStore.keepUnreadable]). "Left alone" lasted until the first edit: the starter flow was then
                 // autosaved over the file, 150 ms later, and the flow that would not read was gone for good.
@@ -13827,8 +13862,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * from a button that did nothing. Reported from a real phone as exactly
      * that: "run button did nothing".
      */
-    var runError by mutableStateOf<String?>(null)
-        private set
+    private var runErrorNow by mutableStateOf<String?>(null)
+
+    /** ⚠ The newest takes the place of an older [failure]. */
+    var runError: String?
+        get() = runErrorNow
+        private set(said) { runErrorNow = said; if (said != null) failure = null }
 
     /** ⭐ The ✕ on the Run error. */
     fun dismissRunError() { runError = null }
@@ -14349,6 +14388,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         var waited = false
         canvasStatus.clear()
         runError = null
+        failure = null
         say(if (timed != null) "batch: ${timed.minutes} min" else "batch: ${combos.size} runs")
         val started = android.os.SystemClock.elapsedRealtime()
         val clock = timed?.let { TimedRun.Now(started, it.minutes) }
@@ -14696,6 +14736,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         fitChainedImageToImage()
         canvasStatus.clear()
         runError = null
+        failure = null
         runAskedFor = null
         runWaits = null
         // ⚠ `elapsedRealtime`, not `currentTimeMillis`: a clock correction
@@ -15120,7 +15161,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         override fun failed(why: Throwable) {
             val reason = if (why is OutOfMemoryError) text(R.string.post_no_memory) else why.message ?: why.javaClass.simpleName
             say("post-processing: $reason", bad = true)
-            toast(text(R.string.post_failed, reason))
+            failed("look", text(R.string.post_failed, reason), why)
         }
 
         override fun changed(nodeId: String, looks: Looks) = lookChanged(nodeId, looks)

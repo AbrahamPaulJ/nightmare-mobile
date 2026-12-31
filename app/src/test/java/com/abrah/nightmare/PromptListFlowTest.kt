@@ -245,7 +245,7 @@ class PromptListFlowTest {
         until { vm.missingModel == null }
         assertEquals("my own words", prompt())
         rule.onAllNodesWithText(s(R.string.download)).assertCountEquals(0)
-        assertTrue(org.robolectric.shadows.ShadowToast.shownToastCount() > 0)
+        assertTrue(vm.failure != null)
     }
 
     /** ⭐ A model that is downloading does not hold up a list of some hundred kB. */
