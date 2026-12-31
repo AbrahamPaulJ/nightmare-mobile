@@ -45,22 +45,27 @@ class ErrorDetailsTest {
         rule.onNodeWithText("Copy").assertIsDisplayed()
     }
 
-    /** ⭐ A failure's window has the same share icon, on the failure's own report; without one, on the app's general one. */
+    /** ⭐ A failure's notice has the same share icon, on the failure's own report; without one, on the app's general one. Its ✕ clears it. */
     @Test
-    fun aFailuresWindowHasTheShareIcon() {
-        var failure by androidx.compose.runtime.mutableStateOf(Failure("Enhance the prompt", "it stopped", "ITS OWN REPORT"))
-        var closed = 0
+    fun aFailuresNoticeHasTheShareIcon() {
+        var failure by androidx.compose.runtime.mutableStateOf<Failure?>(Failure("enhance", "it stopped", "ITS OWN REPORT"))
         rule.setContent {
-            CompositionLocalProvider(LocalErrorReport provides { m -> "GENERAL for $m" }) { FailureWindow(failure) { closed++ } }
+            CompositionLocalProvider(LocalErrorReport provides { m -> "GENERAL for $m" }, LocalFailure provides FailureNow(failure) { failure = null }) {
+                FailureNotice(of = "enhance")
+            }
         }
         rule.onNodeWithText("it stopped").assertIsDisplayed()
         rule.onNodeWithContentDescription("Error details").performClick()
         rule.onNodeWithText("ITS OWN REPORT").assertIsDisplayed()
         rule.onNodeWithText("Share").performClick()
-        failure = Failure("Results", "it failed")
+        failure = Failure("results", "another action's")
+        rule.onNodeWithText("another action's").assertDoesNotExist()
+        failure = Failure("enhance", "it failed")
         rule.onNodeWithContentDescription("Error details").performClick()
         rule.onNodeWithText("GENERAL for it failed").assertIsDisplayed()
-        assertEquals("the window stays until it is closed", 0, closed)
+        rule.onNodeWithText("Share").performClick()
+        rule.onNodeWithContentDescription("close").performClick()
+        rule.onNodeWithText("it failed").assertDoesNotExist()
     }
 
     /** ⭐ A tap on the bar's status: a good run is a Full log asked for with no error, a failed one Error details with that run's own log. */

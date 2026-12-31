@@ -126,17 +126,21 @@ fun ErrorNotice(
     }
 }
 
-/** ⭐ A failure with no place of its own on the screen ([com.abrah.nightmare.HarnessViewModel.failed]). [log]: its own report, else the general one. */
-class Failure(val title: String, val text: String, val log: String? = null)
+/** ⭐ The newest failure that no screen shows by itself ([com.abrah.nightmare.HarnessViewModel.failed]). [of]: the action; [log]: its own report, else the general one. */
+class Failure(val of: String, val text: String, val log: String? = null)
 
-/** ⭐ [f] in a window (Abraham, 2026-12-31: "Why error but no log share?"): it was a toast, and a toast cannot hold the share icon. */
+/** The [Failure] [now], and its ✕. */
+class FailureNow(val now: Failure?, val dismiss: () -> Unit)
+
+val LocalFailure = androidx.compose.runtime.compositionLocalOf<FailureNow?> { null }
+
+/** ⭐ That failure where the person is, with the share icon (Abraham, 2026-12-31: "Why error but no log share?"): a toast cannot hold one. [of]: only that action's. */
 @Composable
-fun FailureWindow(f: Failure, onDismiss: () -> Unit) = StudioDialog(
-    onDismissRequest = onDismiss,
-    title = { Text(f.title) },
-    text = { ErrorNotice(f.text, Modifier.fillMaxWidth(), reportable = true, log = f.log?.let { l -> { l } }) },
-    confirmButton = { StudioButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
-)
+fun FailureNotice(modifier: Modifier = Modifier, of: String? = null) {
+    val here = LocalFailure.current ?: return
+    val f = here.now?.takeIf { of == null || it.of == of } ?: return
+    ErrorNotice(f.text, modifier, reportable = true, onClose = here.dismiss, log = f.log?.let { l -> { l } })
+}
 
 /** ⭐ Hands a report on: this window's Share and the Run bar's own ([com.abrah.nightmare.canvas.RunBar]). */
 internal fun shareReport(ctx: android.content.Context, text: String, kind: com.abrah.nightmare.ErrorReport.Kind) {
