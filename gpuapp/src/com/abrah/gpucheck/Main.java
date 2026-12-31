@@ -63,7 +63,7 @@ public class Main extends Activity {
         });
         TextView about = line(15);
         about.setText("Runs parts of an image model with made-up numbers on this phone's graphics chip, checks the answers and measures "
-                + "the time. It takes up to 3 minutes, and the phone may stutter and get warm.");
+                + "the time. It takes up to 3 minutes, and the phone may stutter and get warm. Keep the app open until it is done.");
         about.setPadding(0, 0, 0, dp(12));
         root.addView(about);
         start = new Button(this);
@@ -141,6 +141,7 @@ public class Main extends Activity {
             if (me != run) return;
             if (stopped != null) put(stopped);
             put(END);
+            headline();
             runOnUiThread(() -> over(stopped == null ? "Done. Please share the text below." : "Stopped. The text below can still be shared."));
         }).start();
         tick(t0);
@@ -265,6 +266,44 @@ public class Main extends Activity {
             text.setText(shown);
             scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
         });
+    }
+
+    /** One line a person understands, above the details. */
+    private synchronized void headline() {
+        String all = shown.toString();
+        String i8 = section(all, "1 of 5"), f16 = section(all, "2 of 5");
+        String line = "Result: " + (i8.contains("is RIGHT") && f16.contains("is RIGHT") ? "right answers" : answer(i8, "8 bit") + ", " + answer(f16, "16 bit"))
+                + ", " + step(section(all, "3 of 5"), "512") + ", " + step(section(all, "4 of 5"), "1024") + "\n\n";
+        shown.insert(0, line);
+        File next = new File(getFilesDir(), "result.tmp");
+        try (FileOutputStream o = new FileOutputStream(next)) {
+            o.write(shown.toString().getBytes(StandardCharsets.UTF_8));
+            o.getFD().sync();
+        } catch (java.io.IOException e) {
+            next.delete();  // the details stay as they are
+        }
+        if (next.exists() && !next.renameTo(file)) next.delete();
+        String t = shown.toString();
+        runOnUiThread(() -> {
+            text.setText(t);
+            scroll.post(() -> scroll.scrollTo(0, 0));
+        });
+    }
+
+    private static String section(String all, String name) {
+        int a = all.indexOf("\n" + name);
+        if (a < 0) return "";
+        int b = all.indexOf("\n\n", a + 1);
+        return b < 0 ? all.substring(a) : all.substring(a, b);
+    }
+
+    private static String answer(String s, String bits) {
+        return s.contains("is RIGHT") ? "right in " + bits : s.contains("is WRONG") ? "WRONG in " + bits : bits + " not checked";
+    }
+
+    private static String step(String s, String size) {
+        double ms = num(s, "one pass: ([0-9.]+) ms");
+        return ms <= 0 ? size + " not measured" : String.format(java.util.Locale.US, ms < 2000 ? "%.2f s a step at %s" : "%.1f s a step at %s", ms / 1000, size);
     }
 
     private void buttons() {
