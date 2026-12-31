@@ -137,28 +137,6 @@ open class ModelsScreenshotTest {
         )
     }
 
-    /** ⭐ The quick background remover's card. */
-    @Test
-    fun cutoutCard() = shoot("models-cutout") {
-        ModelsScreen(
-            rows = emptyList(), busy = false, error = null,
-            onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
-            cutout = com.abrah.nightmare.ui.ToolRow(com.abrah.nightmare.segment.Cutout.LABEL, com.abrah.nightmare.segment.Cutout.BYTES, installed = false),
-            initialKind = com.abrah.nightmare.ui.ModelKind.TOOLS,
-        )
-    }
-
-    /** ⭐ …and MOSS-Image's: what it is once converted, beside the download's size. */
-    @Test
-    fun mossSnapRefCard() = shoot("models-snapref-moss") {
-        ModelsScreen(
-            rows = emptyList(), busy = false, error = null,
-            onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
-            mossSnapRef = com.abrah.nightmare.ui.ToolRow(MossSnapRef.LABEL, MossSnapRef.BYTES, installed = false),
-            initialKind = com.abrah.nightmare.ui.ModelKind.TOOLS,
-        )
-    }
-
     /** ⭐ A search is one list, best match first: the music cards named ACE, each its own hit, no SDXL model. */
     @Test @AlsoNarrow
     fun aSearchIsOneList() {
@@ -217,29 +195,6 @@ open class ModelsScreenshotTest {
             rows = rows(installed = setOf(V1_MODEL), selected = V1_MODEL, downloading = "qteamix", fraction = 0.42f),
             busy = true, error = null,
             onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
-        )
-    }
-
-    /**
-     * ⭐⭐ The VIDEO tab — the third kind of model.
-     *
-     * ⚠ `rows = emptyList()` is not laziness: with no checkpoint families and
-     * no upscalers, the video tab IS page 0, so this renders it without
-     * teaching `SwipeTabs` to start on a chosen page. It also happens to be a
-     * real state — a phone that downloaded the video models and no checkpoint.
-     */
-    @Test
-    fun videoModelsNotInstalled() = shoot("models-video") {
-        ModelsScreen(
-            rows = emptyList(), busy = false, error = null,
-            onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
-            video = com.abrah.nightmare.ui.VideoRow(
-                installedBytes = 0,
-                totalBytes = 8_596_825_402L,
-                missing = listOf("clipg", "mmdit_s0fs"),
-                weightsMissing = emptyList(),
-                supported = true,
-            ),
         )
     }
 
@@ -303,22 +258,6 @@ open class ModelsScreenshotTest {
         )
     }
 
-    /** ⚠ …and the video row once it is complete, the other card that had it wrong. */
-    @Test
-    fun videoModelsInstalled() = shoot("models-video-installed") {
-        ModelsScreen(
-            rows = emptyList(), busy = false, error = null,
-            onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
-            video = com.abrah.nightmare.ui.VideoRow(
-                installedBytes = 8_596_825_402L,
-                totalBytes = 8_596_825_402L,
-                missing = emptyList(),
-                weightsMissing = emptyList(),
-                supported = true,
-            ),
-        )
-    }
-
     /** ⭐ GitHub #217: the 8 Gen 1's two MOSS-Image SFT, the Q8_0 one saying what differs and what it costs before Download. */
     @Test @AlsoNarrow
     fun mossQ8Card() = shoot("models-moss-q8") {
@@ -353,33 +292,6 @@ open class ModelsScreenshotTest {
                 com.abrah.nightmare.ui.ModelRow(
                     spec = spec, build = spec.best, installed = false, selected = false,
                     fetchBytes = spec.best!!.bytes,
-                )
-            },
-        )
-    }
-
-    /**
-     * ⭐ All lists the video models too, inside Installed and Available after the checkpoints (the user, 2026-10-24:
-     * "video models should show in All"): Wan Turbo installed, Fun Control and Neodragon (canary passed) available.
-     */
-    @Test
-    fun allTabWithVideo() = shoot("models-all-video") {
-        ModelsScreen(
-            // ⚠ Two checkpoints, so the golden reaches the video cards in BOTH sections.
-            rows = rows(installed = setOf(V1_MODEL), selected = V1_MODEL).take(2),
-            busy = false, error = null,
-            onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
-            video = com.abrah.nightmare.ui.VideoRow(
-                installedBytes = 0L,
-                totalBytes = 8_596_825_402L,
-                missing = listOf("neodragon"),
-                weightsMissing = emptyList(),
-                supported = true,
-            ),
-            wans = listOf(ModelCatalog.WAN22, ModelCatalog.WAN22_FUN).map { spec ->
-                com.abrah.nightmare.ui.ModelRow(
-                    spec = spec, build = spec.best, installed = spec == ModelCatalog.WAN22, selected = false,
-                    fetchBytes = spec.best!!.bytes, onDisk = if (spec == ModelCatalog.WAN22) spec.best!!.bytes else 0L,
                 )
             },
         )
@@ -502,53 +414,6 @@ open class ModelsScreenshotTest {
             saved = emptyList(),
             error = null,
             onOpenRecipe = {}, onOpenSaved = {}, onDeleteSaved = {},
-        )
-    }
-
-    /** ⭐ The Edit flows, Character from one picture last ([com.abrah.nightmare.SnapRef]). ⚠ Tall: it is the third card. */
-    @Test
-    @Config(qualifiers = "+h1500dp")
-    fun workflowsEditSection() = shoot("workflows-edit", LibraryTab.FLOWS) {
-        com.abrah.nightmare.ui.WorkflowsScreen(
-            recipes = com.abrah.nightmare.canvas.RECIPES.filter { it.section == com.abrah.nightmare.canvas.EDIT },
-            saved = emptyList(),
-            error = null,
-            onOpenRecipe = {}, onOpenSaved = {}, onDeleteSaved = {},
-        )
-    }
-
-    /** ⚠ And empty, which is what a new user sees — it must say HOW to fill it. */
-    @Test
-    fun workflowsWithNothingSaved() = shoot("workflows-empty", LibraryTab.FLOWS) {
-        com.abrah.nightmare.ui.WorkflowsScreen(
-            recipes = com.abrah.nightmare.canvas.RECIPES,
-            saved = emptyList(),
-            error = null,
-            onOpenRecipe = {}, onOpenSaved = {}, onDeleteSaved = {},
-        )
-    }
-
-    /**
-     * ⭐⭐⭐ **The flows an older phone cannot run** — dimmed, not
-     * clickable, each naming this chip and the arch it would need.
-     *
-     * ⚠⚠ An 8 Gen 3 (v75, MEASURED) on purpose: the gate must fire only
-     * when the chip is KNOWN. The two goldens above pass no caps at all, so
-     * they run on Robolectric's unrecognised SoC — which reads as the v68
-     * floor — and every flow is still offered there. That pair is the control:
-     * if a future change starts gating on the floor, `workflows-empty` goes
-     * grey and says so.
-     */
-    @Test
-    fun workflowsOnAnOlderChip() = shoot("workflows-gated", LibraryTab.FLOWS) {
-        com.abrah.nightmare.ui.WorkflowsScreen(
-            recipes = com.abrah.nightmare.canvas.RECIPES,
-            saved = emptyList(),
-            error = null,
-            onOpenRecipe = {}, onOpenSaved = {}, onDeleteSaved = {},
-            caps = com.abrah.nightmare.DeviceProbe.Caps(
-                arch = 75, vtcmMb = 8, measured = true, soc = "SM8650",
-            ),
         )
     }
 

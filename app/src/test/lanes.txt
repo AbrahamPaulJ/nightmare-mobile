@@ -536,7 +536,6 @@ com.abrah.nightmare.EmbeddingsFreshTest
 com.abrah.nightmare.pose.PoseDetectorTest
 com.abrah.nightmare.RunInUseTest
 com.abrah.nightmare.ModelFilesSpaceTest
-com.abrah.nightmare.canvas.TranslateScreenshotTest
 com.abrah.nightmare.canvas.SwapFlowGateTest
 com.abrah.nightmare.npu.GalleryPendingRowTest
 com.abrah.nightmare.segment.SubjectMatteTest

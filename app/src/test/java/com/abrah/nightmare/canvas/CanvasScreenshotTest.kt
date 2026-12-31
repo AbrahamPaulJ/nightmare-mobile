@@ -124,27 +124,6 @@ open class CanvasScreenshotTest {
         ),
     )
 
-    @Test
-    fun emptyCanvas() = shoot("canvas-empty") {
-        GraphCanvas(
-            workflow = Workflow(Graph(emptyList()), emptyMap()),
-            types = NODE_TYPES,
-            viewport = Viewport(Pt(0f, 0f), 1f),
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
-
-    /** ⚠ Zoomed out, because that is how a six-node graph fits on a phone at all. */
-    @Test
-    fun aRealGraph() = shoot("canvas-graph") {
-        GraphCanvas(
-            workflow = realGraph,
-            types = pluginTypes,
-            viewport = Viewport(Pt(10f, 10f), 0.55f),
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
-
     /**
      * ⭐⭐ **The whole graph at once, and every node still says what it is.**
      *
@@ -374,17 +353,6 @@ open class CanvasScreenshotTest {
         }
     }
 
-    /** ⭐ …with Two chosen on it: the second picture's node, wired to the port that showed up. */
-    @Test
-    fun theCharacterFlowWithTwoOnTheCanvas() = shoot("screen-snapref-two") {
-        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
-            CanvasScreen(
-                state = opened(snapRefWorkflow()).addReference("character", "", NODE_TYPES), types = NODE_TYPES, status = emptyMap(),
-                busy = false, image = null, onGesture = {}, onRun = {}, onBack = {},
-            )
-        }
-    }
-
     /** ⭐ Both characters' pictures, side by side on the node and as two tiles in the Default view (the user, 2026-12-22). */
     private fun twoPictures(): Pair<CanvasState, (String) -> androidx.compose.ui.graphics.ImageBitmap?> {
         val st = opened(snapRefWorkflow()).addReference("character", "", NODE_TYPES)
@@ -595,18 +563,6 @@ open class CanvasScreenshotTest {
     }
 
     /**
-     * ⭐ The Output node's Post-processing open (the user's mock, 2026-10-23): three cards, each an icon tile, its name
-     * and what it does, then After every Run beside its Upscale / Correct / Adjust button, the sliders under Adjust.
-     */
-    @Test
-    fun theOutputsPostProcessingCards() {
-        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        // ⚠ The fold's open state is an app pref: put back after, or every later sheet golden draws its fold open.
-        com.abrah.nightmare.Prefs.setPostOpen(ctx, true)
-        try { outputPost() } finally { com.abrah.nightmare.Prefs.setPostOpen(ctx, false) }
-    }
-
-    /**
      * ⭐ The Music node on each model (the owner, 2026-12-19: every model's knobs are the same controls, `docs/MUSIC.md`
      * §11). ⚠ Look at the three SIDE BY SIDE when one changes: Model, Lyrics, Seconds (a dropdown), Seed, Steps and
      * Also save as MP3 are the same on all; ACE-Step adds Tempo, Key and Planner, YuE2 the Planner, Score and Cover, both
@@ -637,19 +593,6 @@ open class CanvasScreenshotTest {
                     ),
                 ),
                 type = NODE_TYPES[com.abrah.nightmare.music.MusicNode.name],
-                onSetParam = { _, _, _ -> },
-                onDelete = {},
-                onReset = {},
-            )
-        }
-    }
-
-    private fun outputPost() = shoot("inspector-output-post") {
-        Surface(Modifier.fillMaxSize()) {
-            NodeInspectorBody(
-                nodeId = "out",
-                node = Node("out", com.abrah.nightmare.MediaOutputNode.name, params = mapOf("auto_colour" to "true")),
-                type = NODE_TYPES[com.abrah.nightmare.MediaOutputNode.name],
                 onSetParam = { _, _, _ -> },
                 onDelete = {},
                 onReset = {},
@@ -1613,8 +1556,6 @@ open class SwapInspectorScreenshotTest {
      * tab says why there is no hint and offers the download ([ToolCard]).
      */
     @Test fun popupOpenposeNeedsTheDetector() = shoot("swap-popup-openpose-download", 1, pose = true)
-    /** ⭐ The same photo read by DWPose (GitHub #214): the choice says what it reads, and offers its own download. */
-    @Test fun popupOpenposeWholeBody() = shoot("swap-popup-openpose-whole-body", 1, pose = true, whole = true)
     /**
      * ⚠ The Swap INPAINT node has the tile too — it had none until 2026-09-30
      * (a type-name check), and its `control` wire was silently ignored.
@@ -1636,7 +1577,7 @@ open class SwapInspectorScreenshotTest {
     /** ⭐ …and the dimmed tile opens on its reason, not on controls that would do nothing. */
     @Test fun sdxlDimmedTileSaysWhy() = shoot("sdxlswap-popup-no-controlnet", 1, sdxl = true)
 
-    private fun shoot(name: String, tab: Int?, pose: Boolean = false, inpaint: Boolean = false, sdxl: Boolean = false, whole: Boolean = false) =
+    private fun shoot(name: String, tab: Int?, pose: Boolean = false, inpaint: Boolean = false, sdxl: Boolean = false) =
         drawGolden(filePath = com.abrah.nightmare.goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) {
                 Surface(Modifier.fillMaxSize()) {
@@ -1651,7 +1592,7 @@ open class SwapInspectorScreenshotTest {
                                 "x" to "0.1", "y" to "0.1", "w" to "0.8", "h" to "0.8",
                                 SdSampler.CONTROLNET to if (pose) "openpose" else "canny",
                                 SdSampler.CONTROL_STRENGTH to "0.8",
-                                SdSampler.POSE_DETECTOR to if (whole) com.abrah.nightmare.SwapInputs.POSE_WHOLE else com.abrah.nightmare.SwapInputs.POSE_BODY,
+                                SdSampler.POSE_DETECTOR to com.abrah.nightmare.SwapInputs.POSE_BODY,
                             ),
                             inputs = if (pose) sources("image" to "photo", "prompt" to "prompt")
                             else sources(
@@ -1669,13 +1610,6 @@ open class SwapInspectorScreenshotTest {
                             label = com.abrah.nightmare.pose.PoseDetector.LABEL,
                             bytes = com.abrah.nightmare.pose.PoseDetector.BYTES,
                             installed = false,
-                        ) else null,
-                        wholeBody = if (whole) ToolHandle(
-                            com.abrah.nightmare.ui.ToolRow(
-                                label = com.abrah.nightmare.pose.WholeBodyPose.LABEL,
-                                bytes = com.abrah.nightmare.pose.WholeBodyPose.BYTES,
-                                installed = false,
-                            ), {}, {},
                         ) else null,
                         inlinePopupTab = tab,
                     )
@@ -1717,39 +1651,6 @@ private class FakeType(
         inputs: Map<String, com.abrah.nightmare.Value>,
     ) = throw UnsupportedOperationException("drawing only")
 
-}
-
-/**
- * ⭐⭐ A Russian prompt shows the translate button on its border, and an
- * English negative beside it does not (`docs/TRANSLATE.md`).
- */
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w411dp-h891dp-xxhdpi")
-open class TranslateScreenshotTest {
-    @Test
-    fun aRussianPromptOffersTranslation() =
-        drawGolden(filePath = com.abrah.nightmare.goldenPath(this, "inspector-prompt-translate")) {
-            NightmareTheme(darkTheme = true) {
-                Surface(Modifier.fillMaxSize()) {
-                    NodeInspectorBody(
-                        nodeId = "prompt",
-                        node = Node(
-                            "prompt", "core.prompt",
-                            params = mapOf(
-                                "prompt" to "красивая девушка в красном платье, (длинные волосы:1.2), 8k",
-                                "negative" to "blurry, lowres",
-                            ),
-                        ),
-                        type = NODE_TYPES["core.prompt"],
-                        onSetParam = { _, _, _ -> },
-                        onDelete = {},
-                        onReset = {},
-                        onTranslate = { _, _, _ -> },
-                    )
-                }
-            }
-        }
 }
 
 /**

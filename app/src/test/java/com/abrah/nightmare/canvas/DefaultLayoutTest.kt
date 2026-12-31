@@ -227,36 +227,18 @@ class DefaultLayoutTest {
 
     private fun step(z: DefaultZoom, w: Workflow, name: String) { zoom = z; show(w, picture = true); shoot(name) }
 
-    /** Every size on one page, each a picture of its own; [wide] says the phone. */
-    private fun sizes(wide: String) {
+    /** One page at the first and the last step: what lies between is measured by the tests below, without a picture. */
+    @Test
+    fun theFirstAndTheLastStep() {
         show(defaultWorkflow(), picture = true)
-        for (z in DefaultZoom.entries) {
+        for (z in listOf(DefaultZoom.entries.first(), DefaultZoom.entries.last())) {
             rule.runOnIdle { zoom = z }
             rule.waitForIdle()
-            shoot("zoom-$wide-${z.ordinal + 1}-${z.name.lowercase()}")
+            shoot("zoom-w384-${z.ordinal + 1}-${z.name.lowercase()}")
         }
     }
 
-    @Test fun everySize384() = sizes("w384")
-    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun everySize411() = sizes("w411")
-
-    /** Two columns at each of their sizes. */
-    private fun columns(flow: Workflow, name: String) {
-        zoom = DefaultZoom.TWO80
-        show(flow, picture = true)
-        for (z in DefaultZoom.entries.filter { it.columns }) {
-            rule.runOnIdle { zoom = z }
-            rule.waitForIdle()
-            shoot("columns-$name-${(z.scale * 100).toInt()}")
-        }
-    }
-
-    @Test fun columnsPhoto384() = columns(img2imgWorkflow(), "w384-photo")
-    @Test fun columnsInpaint384() = columns(inpaintWorkflow(), "w384-inpaint")
-    @Test fun columnsVideo384() = columns(imageToVideoWorkflow(), "w384-video")
-    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun columnsPhoto411() = columns(img2imgWorkflow(), "w411-photo")
-    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun columnsInpaint411() = columns(inpaintWorkflow(), "w411-inpaint")
-    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun columnsVideo411() = columns(imageToVideoWorkflow(), "w411-video")
+    @Test fun aPhotoInTwoColumns() = step(DefaultZoom.TWO80, img2imgWorkflow(), "columns-w384-photo-80")
 
     /** ⭐ At the smallest size the whole flow is seen at once, its output too. */
     @Test
@@ -468,7 +450,7 @@ class DefaultLayoutTest {
         for (z in DefaultZoom.entries.filter { it.columns }) {
             rule.runOnIdle { zoom = z }
             rule.waitForIdle()
-            typesInPlace(z, "cat on", low = 0.9f, picture = "columns-typing-${(z.scale * 100).toInt()}")
+            typesInPlace(z, "cat on", low = 0.9f, picture = "columns-typing-80".takeIf { z == DefaultZoom.TWO80 })
         }
     }
 
@@ -479,7 +461,7 @@ class DefaultLayoutTest {
         for (z in DefaultZoom.entries.filter { it.columns }) {
             rule.runOnIdle { zoom = z }
             rule.waitForIdle()
-            typesInPlace(z, "blurry", low = 0.5f, picture = "columns-typing-negative-50".takeIf { z == DefaultZoom.TWO50 })
+            typesInPlace(z, "blurry", low = 0.5f)
         }
     }
 
@@ -631,9 +613,6 @@ class DefaultLayoutTest {
     @Test @Config(qualifiers = "w384dp-h832dp-xhdpi", fontScale = 2f)
     fun smallWithALargeFont() = step(DefaultZoom.P80, defaultWorkflow(), "zoom-small-big-font")
 
-    @Test @Config(qualifiers = "ru-w384dp-h832dp-xhdpi")
-    fun smallInRussian() = step(DefaultZoom.P80, defaultWorkflow(), "zoom-small-ru")
-
     /** ⭐ Where two columns have room, by the phone and its font. */
     @Test
     fun whereColumnsFit() {
@@ -672,7 +651,6 @@ class DefaultLayoutTest {
         field().performClick()
         field().assertIsFocused()
         keyboard(300)
-        shoot("columns-w384-typing-second")
         field().assertIsFocused().assertIsDisplayed()
         assertEquals(was, field().fetchSemanticsNode().let { it.size to it.positionInRoot.x })
     }

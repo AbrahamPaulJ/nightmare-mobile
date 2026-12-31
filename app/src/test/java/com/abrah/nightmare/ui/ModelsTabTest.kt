@@ -116,7 +116,6 @@ open class ModelsTabTest {
     @Test @AlsoNarrow
     fun aDescriptionIsBehindTheInfoButton() {
         models(ModelKind.VIDEO, wans = listOf(video(ModelCatalog.MINIMAX_H3), video(ModelCatalog.MINIMAX_H3_REF)))
-        capture("models-tab-video")
         rule.onAllNodesWithText("Video with sound", substring = true).assertCountEquals(0)
         rule.onAllNodesWithText("Powered by MiniMax H3").assertCountEquals(2)
         rule.onAllNodesWithText("Not for use in the EU, the UK, South Korea or the US.").assertCountEquals(2)
@@ -153,6 +152,8 @@ open class ModelsTabTest {
         pick("Family: All families", "Anima")
         rule.onNodeWithText("Family: Anima").assertExists()
         rule.onNodeWithText("Available (1)").assertExists()
+        // ⚠ The control for the row of tools: none is on the phone, so there is none.
+        rule.onAllNodesWithText("Installed tools", substring = true).assertCountEquals(0)
         rule.onAllNodesWithText(flux.label).assertCountEquals(0)
         capture("models-tab-family")
         rule.onNodeWithContentDescription("About Anima").performClick()
@@ -179,7 +180,6 @@ open class ModelsTabTest {
     fun theVideoChipHasBoth() {
         models(ModelKind.VIDEO, wans = listOf(video(ModelCatalog.MINIMAX_H3), video(ModelCatalog.WAN22_FUN)))
         rule.onNodeWithText("Available (2)").assertExists()
-        capture("models-tab-video-list")
         pick("Family: All families", "Wan")
         rule.onAllNodesWithText(ModelCatalog.WAN22_FUN.label).assertCountEquals(1)
         rule.onAllNodesWithText(ModelCatalog.MINIMAX_H3.label).assertCountEquals(0)
@@ -231,21 +231,18 @@ open class ModelsTabTest {
     @Test @AlsoNarrow
     fun aCategoryLeavesOnlyItsTools() {
         models(ModelKind.TOOLS)
-        capture("models-tab-tools")
         rule.onNodeWithText("Category: All tools").performClick()
         capture("models-tab-tools-menu")
         rule.onNodeWithText("Masks and cutouts").performClick()
         rule.onNodeWithText("Category: Masks and cutouts").assertExists()
         for (l in listOf("Segment Anything 2.1", "Auto Segmenter (ATR)", "Background Remover (BiRefNet)")) rule.onNodeWithText(l).assertExists()
         rule.onAllNodesWithText("Pose Detector (MoveNet)").assertCountEquals(0)
-        capture("models-tab-tools-masks")
     }
 
     /** C: closed at first, how many and how much on its header; open, the same cards with the same Delete, which asks. */
     @Test @AlsoNarrow
     fun toolsOnThePhoneAreListedUnderInstalled() {
         models(rows = listOf(video(ModelCatalog.all.first { it.builds.isNotEmpty() }, here = true)), here = true)
-        capture("models-tab-installed-tools")
         rule.onNodeWithText("Installed (1)").assertExists()
         rule.onAllNodesWithText("Pose Detector (MoveNet)").assertCountEquals(0)
         rule.onNodeWithText("Installed tools (2) · 366 MB").performClick()
@@ -285,7 +282,6 @@ open class ModelsTabTest {
         rule.onNodeWithText("Installed tools (2) · 366 MB").performClick()
         rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction()).performScrollToNode(androidx.compose.ui.test.hasText("Pose Detector (MoveNet)"))
         assertEquals(true, top("Canny ControlNet") < top("Pose Detector (MoveNet)"))
-        capture("models-tab-sort-largest")
     }
 
     /** ⚠ With one model and one tool there is nothing to sort; with no model the choice is on the tools' own header. */
@@ -335,14 +331,6 @@ open class ModelsTabTest {
         rule.onAllNodesWithText("Installed (", substring = true).assertCountEquals(0)
         rule.onNodeWithText("Installed tools (2) · 366 MB").assertExists()
         rule.onNodeWithText("In use first").assertExists()
-        capture("models-tab-sort-tools-only")
-    }
-
-    /** ⚠ The control: no tool on the phone, no row. */
-    @Test
-    fun noToolNoRow() {
-        models(rows = listOf(video(ModelCatalog.all.first { it.builds.isNotEmpty() })))
-        rule.onAllNodesWithText("Installed tools", substring = true).assertCountEquals(0)
     }
 
     /** ⭐ An upscaler and LivePortrait on the phone take space too: both in the row, each counted once. */

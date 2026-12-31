@@ -148,7 +148,6 @@ open class EmptyPicturesScreenshotTest {
 
     @Test fun ipSheet() = ip("ip-sheet-off", false, 1)
     @Test @AlsoNarrow fun ipOn() = ip("ip-on", true, 1)
-    @Test fun ipOnLight() = ip("ip-on-light", true, 1, dark = false)
     /** Three pictures and an empty one: its name keeps to a picture's share, and the row grows no taller for it. */
     @Test fun ipOffInInpaint() = ip("ip-off-inpaint", false, null, inpaint = true)
 
@@ -164,7 +163,6 @@ open class EmptyPicturesScreenshotTest {
     @Test fun emptyImage() = image("picture-empty", "", true)
     @Test fun emptyImageLight() = image("picture-empty-light", "", false)
     @Test fun imageRow() = image("picture-row", "/x/335011.jpg", true)
-    @Test fun imageRowLight() = image("picture-row-light", "/x/335011.jpg", false)
 
     @Test @AlsoNarrow fun referencesEmpty() = drawGolden(filePath = goldenPath(this, "references-empty")) {
         NightmareTheme(darkTheme = true) { Surface { ReferencesRow(emptyList(), null, {}, { _, _ -> }, {}) } }

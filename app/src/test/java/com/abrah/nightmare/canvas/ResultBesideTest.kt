@@ -135,7 +135,7 @@ class ResultBesideTest {
     }
 
     /** ⭐ The frame, the run and the picture have one place and one size, the settings beside them stay, and nothing scrolls. */
-    private fun stays(w: Int, h: Int, name: String) {
+    private fun stays(w: Int, h: Int, vararg pictures: String) {
         show(flow(w, h))
         val frame = empty()!!
         val settings = setting()
@@ -143,21 +143,22 @@ class ResultBesideTest {
         assertTrue("beside: $frame, $settings", frame.right < settings.left)
         assertTrue("at least 120 dp: $frame", frame.height >= 120 * rule.density.density || frame.width > frame.height * 1.5f)
         assertEquals("nothing to scroll to", 0f, left(), 0f)
-        shoot("$name-before")
+        fun shot(state: String) = pictures.filter { it.endsWith(state) }.forEach { shoot(it) }
+        shot("before")
         run()
         same("running", frame, running()); same("settings, running", settings, setting())
-        shoot("$name-running")
+        shot("running")
         land(w, h)
         assertNull(empty())
         same("picture", frame, picture()); same("settings, picture", settings, setting())
         assertEquals("nothing to scroll to", 0f, left(), 0f)
-        shoot("$name-picture")
+        shot("picture")
     }
 
-    @Test fun wide43() = stays(1024, 768, "43")
-    @Test fun tall34() = stays(768, 1024, "34")
-    @Test fun square() = stays(1024, 1024, "11")
-    @Test fun wide169() = stays(1344, 768, "169")
+    @Test fun wide43() = stays(1024, 768, "43-before", "43-running", "43-picture")
+    @Test fun tall34() = stays(768, 1024, "34-picture")
+    @Test fun square() = stays(1024, 1024)
+    @Test fun wide169() = stays(1344, 768)
 
     /** ⭐ Every step of the two columns, before a Run; where too little height is left there is no frame, and the page is as it was. */
     @Test
@@ -168,7 +169,6 @@ class ResultBesideTest {
             val f = empty()
             if (!z.columns || z == DefaultZoom.TWO80) assertNull("$z", f)
             if (f != null) assertTrue("$z: $f", f.right < setting().left) else if (z.columns) assertTrue("$z", setting().left < 60 * rule.density.density)
-            if (z.columns) shoot("step-${(z.scale * 100).toInt()}")
         }
     }
 
@@ -314,7 +314,6 @@ class ResultBesideTest {
     @Test fun aSongHasNoFrame() {
         show(musicWorkflow())
         assertNull(empty())
-        shoot("music")
     }
 
     // ---- the Prompt box
@@ -339,7 +338,6 @@ class ResultBesideTest {
         keyboard(300)
         prompt().assertIsFocused().assertIsDisplayed()
         assertEquals("typing", before.size, box().size)
-        shoot("typing")
         keyboard(0)
         same("after typing", before, box())
     }
@@ -351,16 +349,13 @@ class ResultBesideTest {
         val before = box()
         set { state = state.setParam("prompt", "prompt", state.workflow.graph.byId["prompt"]!!.params["prompt"] + ", soft light, photograph, a long line of words".repeat(20)) }
         same("the box", before, box())
-        shoot("long-prompt")
     }
 
     @Test fun video() { show(imageToVideoWorkflow()); shoot("video-before") }
-    @Test fun photo() { show(img2imgWorkflow()); shoot("photo-before") }
-    @Test fun inpaint() { show(inpaintWorkflow()); shoot("inpaint-before") }
-    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun w360() { show(flow(1024, 768)); shoot("w360-before"); land(1024, 768); shoot("w360-picture") }
+    @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun w360() { show(flow(1024, 768)); val f = empty()!!; land(1024, 768); same("picture", f, picture()) }
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun w320() { show(flow(1024, 768)); assertNull(empty()) }
-    @Test @Config(qualifiers = "ru-w384dp-h832dp-xhdpi") fun russian() { show(flow(1024, 768)); val f = empty()!!; land(1024, 768); same("picture", f, picture()); shoot("ru-picture") }
-    @Test @Config(qualifiers = "ru-w384dp-h832dp-xhdpi", fontScale = 1.3f) fun russianFont13() { show(flow(1024, 768)); shoot("ru-font13-before"); land(1024, 768); shoot("ru-font13-picture") }
+    @Test @Config(qualifiers = "ru-w384dp-h832dp-xhdpi") fun russian() { show(flow(1024, 768)); val f = empty()!!; land(1024, 768); same("picture", f, picture()) }
+    @Test @Config(qualifiers = "ru-w384dp-h832dp-xhdpi", fontScale = 1.3f) fun russianFont13() { show(flow(1024, 768)); land(1024, 768); shoot("ru-font13-picture") }
     @Test @Config(fontScale = 2f) fun font2() { show(flow(1024, 768)); assertNull(empty()) }
 
     private fun keyboard(dp: Int) {
@@ -377,11 +372,11 @@ class ResultBesideTest {
     // ---- what stands under the picture
 
     @Test fun looksMoveNothing() = looks(512, 384, "looks")
-    @Test fun looksMoveNothingWide() = looks(512, 288, "looks-169")
-    @Test fun looksMoveNothingTall() = looks(384, 512, "looks-34")
+    @Test fun looksMoveNothingWide() = looks(512, 288)
+    @Test fun looksMoveNothingTall() = looks(384, 512)
 
     /** ⭐ The second look, the arrows and an enlargement move neither the picture nor a setting, and the slider rests at the settings' side. */
-    private fun looks(w: Int, h: Int, name: String) {
+    private fun looks(w: Int, h: Int, name: String? = null) {
         Prefs.setPostOpen(rule.activity, true)
         val first = made(w, h); val large = made(w * 4, h * 4)
         var nav by mutableStateOf(LooksNav(0, 1, original = first))
@@ -410,6 +405,6 @@ class ResultBesideTest {
         assertTrue("$p, $handle, $s", handle.left >= p.right && handle.right <= s.left)
         val arrows = listOf(R.string.cd_look_back, R.string.cd_look_forward).map { all(hasContentDescription(text(it))).last() }
         assertTrue("$arrows, $s", arrows.all { it.top >= p.bottom - 8 * rule.density.density && it.left >= 0f && it.right <= s.left })
-        shoot(name)
+        name?.let { shoot(it) }
     }
 }

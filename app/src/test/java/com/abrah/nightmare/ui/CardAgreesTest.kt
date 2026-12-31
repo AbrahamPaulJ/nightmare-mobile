@@ -62,6 +62,18 @@ class CardAgreesTest {
         assertTrue("$seen", R.string.dit_i8_hmx in seen && R.string.wan_int8_experimental in seen)
     }
 
+    /** ⭐ An 8 Gen 2 has the plain line on built-in MOSS (one card for its modes, and Base) and on Wan Turbo and Fun Control, and MOSS is not a pick there. */
+    @Test
+    fun an8Gen2SaysWhatNobodyRanYet() {
+        val g2 = DeviceProbe.Caps(73, 8, measured = true, soc = "SM8550", ramBytes = 11L shl 30)
+        val moss = MossModes.oneCard(ModelCatalog.builtIn.filter { it.family == Family.MOSS && !it.hiddenHere(g2, here = false) }.map { row(it, g2) }, g2)
+        val wan = ModelCatalog.video.map { row(it, g2) }.filter { cardLine(it, g2)?.res == R.string.moss_experimental }
+        assertEquals(listOf(MossModes.FOUR, "moss_image_base"), moss.map { it.spec.id })
+        assertEquals(setOf(ModelCatalog.WAN22.id, ModelCatalog.WAN22_FUN.id), wan.map { it.spec.id }.toSet())
+        assertEquals(List(4) { Refusal(R.string.moss_experimental, listOf("8 Gen 2")) }, (moss + wan).map { cardLine(it, g2) })
+        assertTrue("Z-Image stays the pick", Recommended.picks(g2).none { it.spec.family == Family.MOSS })
+    }
+
     @Test
     fun qwenNamesTheChipsItIsFor() {
         val turbo = ModelCatalog.byId("qwen_image_2_1_turbo")!!
