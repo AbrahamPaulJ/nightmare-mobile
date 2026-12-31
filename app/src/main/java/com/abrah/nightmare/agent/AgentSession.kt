@@ -141,7 +141,9 @@ class AgentSession(
         if (item !is ChatItem.Error) return item
         val c = config
         val history = a?.history
-        val words = listOf(said) + (0 until (history?.length() ?: 0)).mapNotNull { i ->
+        // ⚠ The tools hand the canvas's prompts to the model, and the person's own instructions go with every request.
+        val canvas = runCatching { com.abrah.nightmare.RunFacts.privateTexts(host.workflow().graph) }.getOrDefault(emptyList()) + com.abrah.nightmare.RunFacts.privateTexts()
+        val words = listOf(said, c.instructions) + canvas + (0 until (history?.length() ?: 0)).mapNotNull { i ->
             history?.optJSONObject(i)?.takeIf { it.optString("role") in setOf("user", "assistant") && !it.isNull("content") }?.optString("content")
         }
         val home = runCatching { java.net.URI(c.baseUrl).host }.getOrNull()

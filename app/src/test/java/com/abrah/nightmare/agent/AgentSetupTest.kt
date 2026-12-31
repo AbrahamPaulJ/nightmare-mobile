@@ -92,18 +92,18 @@ class AgentSetupTest {
      */
     @Test
     fun aProvidersFailureHasALogWithNothingPrivateInIt() {
-        setup(model = "/home/me/models/qwen.gguf")
+        setup(model = "/home/me/models/qwen.gguf", instructions = "Always paint in teal")
         say("a lighthouse at dusk")
         assertTrue("an answer has no error", session.items.none { it is ChatItem.Error })
         val port = server.localPort
-        answers = "401 Unauthorized" to """{"error":{"message":"Incorrect API key provided: sk-ab****yz at http://127.0.0.1:$port/v1 for 'a red fox in deep snow'"}}"""
+        answers = "401 Unauthorized" to """{"error":{"message":"Incorrect API key provided: sk-ab****yz at http://127.0.0.1:$port/v1 for 'a red fox in deep snow' Always paint in teal"}}"""
         say("a red fox in deep snow")
         val e = session.items.filterIsInstance<ChatItem.Error>().single()
         assertTrue(e.text, "Incorrect API key" in e.text)
         val log = e.log!!
         for (s in listOf("Nightmare error report", "Incorrect API key provided", "phone: ", "chip: ", "Android ", "RAM: ", "asked by: the Chat", "chat model: qwen.gguf · own server", "POST /chat/completions: HTTP 401", "no answer"))
             assertTrue("$s in\n$log", s in log)
-        for (s in listOf("sk-ab", "127.0.0.1", "$port", "red fox", "lighthouse", "/home/me")) assertFalse("$s in\n$log", s in log)
+        for (s in listOf("sk-ab", "127.0.0.1", "$port", "red fox", "lighthouse", "teal", "/home/me")) assertFalse("$s in\n$log", s in log)
 
         // Nobody there at all.
         server.close()
