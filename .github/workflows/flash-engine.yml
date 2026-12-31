@@ -6,7 +6,7 @@ name: flash-engine
 
 on:
   push:
-    branches: [flash-ci, flash-ci-011]
+    branches: [flash-ci, flash-ci-011, flash-ci-012]
   workflow_dispatch:
     inputs:
       audiocpp_ref:
@@ -144,6 +144,27 @@ jobs:
           name: flash-engine
           path: out/
           retention-days: 14
+
+  # Patch 012: the thread pool as it was must fail (hang or lose a part), the patched one must pass every time.
+  pool:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: ci }
+      - run: |
+          git clone -q --filter=blob:none https://github.com/0xShug0/audio.cpp.git audio.cpp
+          git -C audio.cpp checkout -q "$AC_REF"
+          H=audio.cpp/external/ggml/src/ggml-hexagon/htp; cp $H/worker-pool.c before.c
+          for p in ci/patches/*.patch; do git -C audio.cpp apply "$GITHUB_WORKSPACE/$p"; done
+          cmp -s before.c $H/worker-pool.c && exit 1
+          set +e; BAD=0; GOOD=0
+          for i in 1 2 3 4 5 6 7 8; do
+            bash ci/tests/pool/run.sh before.c $H/worker-pool.h; R=$?; [ $R -ge 4 ] && [ $R -le 6 ] && BAD=$((BAD+1))
+            bash ci/tests/pool/run.sh $H/worker-pool.c $H/worker-pool.h && GOOD=$((GOOD+1))
+          done
+          echo "the pool as it was failed $BAD of 8, the patched one passed $GOOD of 8" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ $BAD -ge 1 ] && [ $GOOD = 8 ]
 
   # Our own kernels (the decoder's convolution, SIN, the gated delta net's convolution, CONCAT, PAD, COS, and the matmul after
   # them) on the Hexagon simulator, for each chip generation, each with a control that must be caught.

@@ -1,0 +1,99 @@
+diff --git a/external/ggml/src/ggml-hexagon/htp/worker-pool.c b/external/ggml/src/ggml-hexagon/htp/worker-pool.c
+--- a/external/ggml/src/ggml-hexagon/htp/worker-pool.c
++++ b/external/ggml/src/ggml-hexagon/htp/worker-pool.c
+@@ -2,6 +2,7 @@
+ 
+ #include <qurt.h>
+ #include <stdatomic.h>
++#include <stdbool.h>
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -28,10 +29,8 @@
+     void *            stack[MAX_NUM_WORKERS];    // thread stack pointers
+     unsigned int      n_threads;                 // number of workers in this pool
+ 
+-    atomic_uint seqn;                            // seqno used to detect new jobs
+-    atomic_uint next_job;                        // next job index
++    atomic_uint claim;                           // nightmare (012): the current jobs in one word, how many << 16 | the next one to take
+     atomic_uint n_pending;                       // number of pending jobs
+-    atomic_uint n_jobs;                          // number of current jobs
+     atomic_bool killed;                          // threads need to exit
+ } worker_pool_t;
+ 
+@@ -41,22 +40,22 @@
+ 
+     FARF(HIGH, "worker-pool: thread %u started", me->id);
+ 
+-    unsigned int prev_seqn = 0;
+-    while (!atomic_load(&pool->killed)) {
+-        unsigned int seqn = atomic_load(&pool->seqn);
+-        if (seqn == prev_seqn) {
+-            // Nothing to do
+-            qurt_futex_wait(&pool->seqn, prev_seqn);
++    // nightmare (012): a job is taken together with its count, in one step. They were two words: a worker held up between reading the count and
++    // taking a job took one of the NEXT jobs with the old count, and dropped it (the main thread then waited for ever) or ran one that was not there.
++    while (true) {
++        unsigned int c = atomic_load(&pool->claim);
++        if (atomic_load(&pool->killed)) {
++            break;
++        }
++
++        unsigned int n = c >> 16;
++        unsigned int i = c & 0xffff;
++        if (i >= n) {
++            // Nothing left to take: sleep, unless the word has changed since
++            qurt_futex_wait(&pool->claim, c);
+             continue;
+         }
+-
+-        // New job
+-        prev_seqn = seqn;
+-
+-        unsigned int n = atomic_load(&pool->n_jobs);
+-        unsigned int i = atomic_fetch_add(&pool->next_job, 1);
+-        if (i >= n) {
+-            // Spurious wakeup
++        if (!atomic_compare_exchange_strong(&pool->claim, &c, c + 1)) {
+             continue;
+         }
+ 
+@@ -104,9 +103,7 @@
+ 
+     // initialize job queue
+     me->n_pending = 0;
+-    me->n_jobs    = 0;
+-    me->next_job  = 0;
+-    me->seqn      = 0;
++    me->claim     = 0;
+     me->killed    = 0;
+ 
+     // launch the workers
+@@ -166,8 +163,8 @@
+     }
+ 
+     atomic_store(&me->killed, 1);
+-    atomic_fetch_add(&me->seqn, 1);
+-    qurt_futex_wake(&me->seqn, me->n_threads);
++    atomic_fetch_add(&me->claim, 1);
++    qurt_futex_wake(&me->claim, me->n_threads);
+ 
+     // de-initializations
+     for (unsigned int i = 0; i < me->n_threads; i++) {
+@@ -201,13 +198,11 @@
+     memcpy(me->job, job, sizeof(worker_pool_job_t) * n);
+ 
+     if (n > 1) {
+-        atomic_store(&me->next_job, 1);
+-        atomic_store(&me->n_jobs, n);
+         atomic_store(&me->n_pending, n - 1);
+ 
+-        // wake up workers
+-        atomic_fetch_add(&me->seqn, 1);
+-        qurt_futex_wake(&me->seqn, n - 1);
++        // publish them, then wake up workers
++        atomic_store(&me->claim, n << 16 | 1);
++        qurt_futex_wake(&me->claim, n - 1);
+     }
+ 
+     // main thread runs job #0

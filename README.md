@@ -52,5 +52,6 @@ ACE Music V1 Flash Community License (https://acemusic.ai).
 - `011-dit-freed-before-the-decoder.patch`: with `sequential_modules` (offline), every window's latents are rendered first, the DiT
   is freed, and then all windows are decoded in the same order. No window reads decoded audio, so the song is the same; the DiT and the
   decoder are no longer in NPU memory together (1.98 GB mapped before, more than some Hexagon v73 phones give one process).
+- `012-worker-pool-claim.patch`: the NPU's thread pool takes a job together with its count, in one step. Before, a late worker could take a part of the next job and drop it, and the song waited for ever (`tests/pool`).
 
 `tests/run.sh` runs the Hexagon kernels of 004, 005, 007 and 009 on the simulator for v73, v75 and v79, each beside a control that must fail.
