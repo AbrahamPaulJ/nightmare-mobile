@@ -88,10 +88,12 @@ object VlmEngine {
     fun bytesOnDisk(context: Context): Long = dir(context).listFiles()?.sumOf { it.length() } ?: 0L
 
     /** Fetch, check, unpack. ⚠ Blocking. ⭐ For a phone that has engine 4 no reason to fail: a model's download goes on with it. */
-    fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) = synchronized(files) {
-        File(dir(context), "vlm-engine.zip.part").delete()  // what a stopped download of an older version of the app left
-        if (isInstalled(context)) MusicEngine.refresh(context, PACK, onProgress, isCancelled)
-        else MusicEngine.install(context, PACK, onProgress, isCancelled)
+    fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
+        synchronized(files) {
+            File(dir(context), "vlm-engine.zip.part").delete()  // what a stopped download of an older version of the app left
+            if (isInstalled(context)) MusicEngine.refresh(context, PACK, onProgress, isCancelled)
+            else MusicEngine.install(context, PACK, onProgress, isCancelled)
+        }
     }
 
     /** ⭐ The new engine on its way ([update]), for the line in the Chat and in Enhance's and Describe's window. Null = none is. */
