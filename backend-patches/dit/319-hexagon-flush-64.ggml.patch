@@ -1,0 +1,32 @@
+nightmare (dit/319): the NPU part cleaned its cache one address in 128 bytes and did not wait for it. The L1 line is 64 bytes on v73 and later, and so is
+v73's L2 line: half of a range could stay behind, and the copy engine, which reads past the cache, then got old data. From upstream llama.cpp (MIT,
+ggml-hexagon/htp/hex-utils.h, reported there in #29977). Only ranges of up to 4 MB go this way; anything larger cleans the whole cache.
+--- a/src/ggml-hexagon/htp/hex-utils.h
++++ b/src/ggml-hexagon/htp/hex-utils.h
+@@ -43,18 +43,16 @@
+ #define HEX_L2_FLUSH_ALL_THRESHOLD (4 * 1024 * 1024)
+ 
+ static inline void hex_l2flush(void * addr, size_t size) {
+-    const uint32_t s = ((uint32_t) addr) & ~(HEX_L2_LINE_SIZE - 1);
+-    const uint32_t e = (((uint32_t) addr) + size + HEX_L2_LINE_SIZE - 1) & ~(HEX_L2_LINE_SIZE - 1);
+-    const uint32_t eb = s + ((e - s) & ~(HEX_L2_BLOCK_SIZE - 1));
+-    for (uint32_t i = s; i < eb; i += HEX_L2_BLOCK_SIZE) {
+-        Q6_dccleaninva_A((void *) (i + HEX_L2_LINE_SIZE * 0));
+-        Q6_dccleaninva_A((void *) (i + HEX_L2_LINE_SIZE * 1));
+-        Q6_dccleaninva_A((void *) (i + HEX_L2_LINE_SIZE * 2));
+-        Q6_dccleaninva_A((void *) (i + HEX_L2_LINE_SIZE * 3));
+-    }
+-    for (uint32_t i = eb; i < e; i += HEX_L2_LINE_SIZE) {
++    if (size == 0) return;
++    // nightmare (dit/319), from upstream llama.cpp: 64 bytes a step (the L1D line of v73 and later, and v73's L2 line), so no line is skipped,
++    // and the cleans have landed before anything reads the memory past the cache
++    const uint32_t line = 64;
++    const uint32_t s = ((uint32_t) addr) & ~(line - 1);
++    const uint32_t e = (((uint32_t) addr) + size + line - 1) & ~(line - 1);
++    for (uint32_t i = s; i < e; i += line) {
+         Q6_dccleaninva_A((void *) i);
+     }
++    asm volatile(" syncht\n" : : : "memory");
+ }
+ 
+ static inline void hex_pause() {

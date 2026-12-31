@@ -262,3 +262,4 @@ backend-patches/dit/316-ideogram-46.sdcpp.patch
 backend-patches/dit/317-ideogram-fused.sdcpp.patch
 backend-patches/dit/318-ideogram-text-once.sdcpp.patch
 backend-patches/dit/314-decode-join.sdcpp.patch
+backend-patches/dit/319-hexagon-flush-64.ggml.patch

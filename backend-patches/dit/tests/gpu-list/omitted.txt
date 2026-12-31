@@ -28,5 +28,6 @@
 301-h3-continue MiniMax H3 goes on from latents: the NPU engine only
 301b-h3-continue-abi113 its interface: the backend asks the GPU engine for 112
 311-hmx-queue-drain DSP only
+319-hexagon-flush-64 DSP only
 312-anima-lllite the GPU engines come later: not timed there yet
 312b-anima-lllite-abi114 its interface: the backend asks the GPU engine for 112
