@@ -43,6 +43,7 @@
 #include "ml_drift/common/operations.h"
 #include "ml_drift/common/precision.h"
 #include "ml_drift/common/shape.h"
+#include "ml_drift/common/task/gpu_operation.h"
 #include "ml_drift/common/task/quant_params_conversion.h"
 #include "ml_drift/common/task/tensor_desc.h"
 #include "ml_drift/common/task/weights_conversion.h"
@@ -274,6 +275,14 @@ struct Options {
   std::string type = "int8";
   bool head = true, low = true, i8conv = true, profile = true, check = false;
   bool real = false, tanh = false, watch = false;
+  // 16 bit imitated on a GPU that has only 32: these kinds of values are rounded as a half number would be, "all" for every kind, "-kind" to leave one out.
+  // in, time, mod, norm, qkv, att, mlp, gated, sum, last, scale; zero: scales under the smallest normal half become 0, as on a GPU without the tiny ones.
+  std::string round;
+  bool Half(const std::string& kind) const {
+    const std::string all = "," + round + ",";
+    if (all.find(",-" + kind + ",") != std::string::npos) return false;
+    return all.find("," + kind + ",") != std::string::npos || (kind != "zero" && all.find(",all,") != std::string::npos);
+  }
   // The sum that runs through the blocks is carried at this size: at full size it reaches 257,000, and 16 bit ends at 65,504. The norm before each layer takes it out.
   float sum = 1.0f;
   std::string model, in, save;
@@ -333,24 +342,26 @@ class Gpu {
       temb = Input(BHWC(1, 1, 1, 3 * kDim), in.temb);
       ids.push_back(temb.id);
     }
-    TH act = b_.SiLU(t);
+    x = R(from == 0 ? "in" : "sum", x), text = R("in", text), cos_ = R("in", cos_), sin_ = R("in", sin_);
+    temb = R("time", temb), t = R("time", t);
+    TH act = R("time", b_.SiLU(t));
     for (int i = from; i < to; ++i) {
       const std::string p = "set" + std::to_string(i % o_.sets) + ".";
       TH gate;
       TH h = AdaNorm(p + "ada_self", x, act, temb, &gate);
-      x = b_.Add(x, b_.Multiplication(Attention(p + "self", h, h, true), gate));
+      x = R("sum", b_.Add(x, R("gated", b_.Multiplication(Attention(p + "self", h, h, true), gate))));
       h = AdaNorm(p + "ada_cross", x, act, temb, &gate);
-      x = b_.Add(x, b_.Multiplication(Attention(p + "cross", h, text, false), gate));
+      x = R("sum", b_.Add(x, R("gated", b_.Multiplication(Attention(p + "cross", h, text, false), gate))));
       h = AdaNorm(p + "ada_mlp", x, act, temb, &gate);
-      h = Linear(p + "fc2", Gelu(Watch("inside the MLP", Linear(p + "fc1", h, kMlp))), kDim);
-      x = Watch("after a block", b_.Add(x, b_.Multiplication(h, gate)));
+      h = R("mlp", Linear(p + "fc2", R("mlp", Gelu(Watch("inside the MLP", R("mlp", Linear(p + "fc1", h, kMlp))))), kDim));
+      x = Watch("after a block", R("sum", b_.Add(x, R("gated", b_.Multiplication(h, gate)))));
     }
     if (o_.real && to == o_.blocks) {
       TH m = Linear("final_layer.adaln_modulation.2", Linear("final_layer.adaln_modulation.1", act, kLora), 2 * kDim);
       m = b_.Add(m, b_.Split(temb, Axis::kChannels, std::vector<int>{2 * kDim, kDim})[0]);
       std::vector<TH> v = b_.Split(m, Axis::kChannels, std::vector<int>{kDim, kDim});  // shift, scale
       x = b_.Add(b_.Multiplication(PlainNorm(x), b_.Add(v[1], 1.0f)), v[0]);
-      x = Linear("final_layer.linear", x, 64);
+      x = R("last", Linear("final_layer.linear", R("last", x), 64));
     }
     out_ = x;
     std::vector<md::ValueId> outs = {out_.id};
@@ -365,6 +376,7 @@ class Gpu {
       names_.push_back(node.name);
       if (route.empty() && node.name.find("mat_mul") != std::string::npos) route = node.name;
     }
+    if (!o_.round.empty()) Say("rounded as 16 bit: %s, at %d places", o_.round.c_str(), rounded_);
     Say("attention by %s", route.empty() ? "one fused kernel" : ("separate kernels, " + route).c_str());
     MUST(ctx_.InitFromGpuModel(create_, &model, env_));
     MUST(env_->queue()->WaitForCompletion());
@@ -462,6 +474,25 @@ class Gpu {
     MUST(ctx_.GetOutputTensor(h.id, env_->queue(), &r));
     return std::move(r.data);
   }
+  // The nearest half number, still kept in 32 bit: 11 bits, ties to even, the tiny ones in steps of 2^-24.
+  TH R(const std::string& kind, const TH& x) {
+    if (!o_.Half(kind)) return x;
+    md::OperationDef def;
+    def.src_tensors.push_back(x.tensor_desc);
+    TH y = b_.AddTensor(x.tensor_desc.GetBHWCShape(), x.tensor_desc.GetDataType());
+    def.dst_tensors.push_back(y.tensor_desc);
+    md::ElementwiseDescriptor e;
+    e.code = R"(  {
+    uint4 u = as_uint4(in_value);
+    uint4 n = (u + (uint4)(0x0FFFu) + ((u >> 13) & (uint4)(1u))) & (uint4)(0xFFFFE000u);
+    float4 tiny = rint(in_value * 16777216.0f) * 5.9604644775390625e-8f;
+    out_value = select(as_float4(n), tiny, isless(fabs(in_value), (float4)(6.103515625e-5f)));
+  }
+)";
+    b_.AddGpuOperation(std::vector<TH>{x}, y, std::make_unique<md::GPUOperation>(md::CreateGpuOperation(def, std::move(e))), "round to half");
+    ++rounded_;
+    return y;
+  }
   TH Watch(const std::string& kind, const TH& x) {
     if (o_.watch) watched_.push_back({kind, x});
     return x;
@@ -502,6 +533,11 @@ class Gpu {
     return h;
   }
 
+  static float HalfOf(float x) {
+    int e;
+    const float m = std::frexp(x, &e);
+    return std::ldexp(std::nearbyint(m * 2048.0f), e - 11);
+  }
   struct Host {
     md::WeightsDescription desc;
     md::TensorDescriptor w, scale, sum;
@@ -534,6 +570,10 @@ class Gpu {
       md::Tensor<OHWI, DataType::kFloat32> s;
       s.shape = OHWI(out, 1, 1, 1);
       s.data = raw.scale;
+      for (float& x : s.data) {
+        if (o_.Half("zero") && std::fabs(x) < 6.103515625e-5f) x = 0;
+        if (o_.Half("scale")) x = std::fabs(x) < 6.103515625e-5f ? std::nearbyint(x * 16777216.0f) / 16777216.0f : static_cast<float>(HalfOf(x));
+      }
       h.scale = md::ScaleOrZeroPointToTensorDesc(info_, s, type_);
     } else {
       md::Tensor<OHWI, DataType::kFloat32> w;
@@ -579,10 +619,10 @@ class Gpu {
   }
 
   TH AdaNorm(const std::string& p, const TH& x, const TH& act, const TH& temb, TH* gate) {
-    TH m = b_.Add(Linear(p + ".2", Linear(p + ".1", act, kLora), 3 * kDim), temb);
+    TH m = R("mod", b_.Add(R("mod", Linear(p + ".2", R("mod", Linear(p + ".1", act, kLora)), 3 * kDim)), temb));
     std::vector<TH> v = b_.Split(m, Axis::kChannels, std::vector<int>{kDim, kDim, kDim});  // shift, scale, gate
-    *gate = Watch("gate", o_.sum == 1.0f ? v[2] : b_.Multiplication(v[2], o_.sum));
-    return b_.Add(b_.Multiplication(PlainNorm(x), b_.Add(v[1], 1.0f)), v[0]);
+    *gate = Watch("gate", o_.sum == 1.0f ? v[2] : R("mod", b_.Multiplication(v[2], o_.sum)));
+    return R("norm", b_.Add(R("norm", b_.Multiplication(R("norm", PlainNorm(x)), R("mod", b_.Add(v[1], 1.0f)))), v[0]));
   }
   TH PlainNorm(const TH& x) {
     md::Tensor<md::Linear, DataType::kFloat32> one, zero;
@@ -626,14 +666,14 @@ class Gpu {
     return all.size() == 1 ? all[0] : b_.Concat(all, Axis::kHeight);
   }
   TH Attention(const std::string& p, const TH& x, const TH& context, bool rope) {
-    TH q = QkNorm(p + ".qn", Heads(Watch("query", Linear(p + ".q", x, kDim))));
-    TH k = QkNorm(p + ".kn", Heads(Watch("key", Linear(p + ".k", context, kDim))));
-    TH v = Heads(Watch("value", Linear(p + ".v", context, kDim)));
-    if (rope) q = Rotate(q), k = Rotate(k);
-    q = b_.Multiplication(q, 1.0f / std::sqrt(static_cast<float>(kHead)));
-    TH a = Scores(q, b_.Transpose(k, BHWC(0, 1, 3, 2)), v);
+    TH q = R("qkv", QkNorm(p + ".qn", Heads(Watch("query", R("qkv", Linear(p + ".q", x, kDim))))));
+    TH k = R("qkv", QkNorm(p + ".kn", Heads(Watch("key", R("qkv", Linear(p + ".k", context, kDim))))));
+    TH v = Heads(Watch("value", R("qkv", Linear(p + ".v", context, kDim))));
+    if (rope) q = R("qkv", Rotate(q)), k = R("qkv", Rotate(k));
+    q = R("qkv", b_.Multiplication(q, 1.0f / std::sqrt(static_cast<float>(kHead))));
+    TH a = R("att", Scores(q, b_.Transpose(k, BHWC(0, 1, 3, 2)), v));
     a = b_.Reshape(b_.Transpose(a, BHWC(0, 2, 1, 3)), BHWC(1, 1, x.tensor_desc.GetBHWCShape().w, kDim));
-    return Watch("attention out", Linear(p + ".o", a, kDim));
+    return Watch("attention out", R("att", Linear(p + ".o", a, kDim)));
   }
 
   md::cl::Environment* env_;
@@ -651,6 +691,7 @@ class Gpu {
   int jobs_ = 4;
   TH cos_, sin_, out_, x_in_, t_in_;
   std::vector<std::pair<std::string, TH>> watched_;
+  int rounded_ = 0;
 };
 
 // ---------------------------------------------------------------- the same block on the CPU, in 32 bit
@@ -839,6 +880,7 @@ int main(int argc, char** argv) {
     else if (k == "att") o.att_ms = atof(v.c_str());
     else if (k == "seconds") g_max_seconds = atof(v.c_str());
     else if (k == "sets") o.sets = atoi(v.c_str());
+    else if (k == "round") o.round = v;
     else if (k == "parts") o.parts = atoi(v.c_str());
     else if (k == "stop") o.stop = atoi(v.c_str());
     else if (k == "floor") g_floor_mb = std::max(900L, atol(v.c_str()));
@@ -876,6 +918,10 @@ int main(int argc, char** argv) {
   if (room < (o.check || o.real ? at_once : asked ? o.sets : 2)) {
     Say("NOT RUN: %ld MB of memory are free, this part needs about %ld MB", free0, g_floor_mb + rest + set_mb * (o.check || o.real || asked ? static_cast<long>(at_once) : 2L));
     return 5;
+  }
+  if (!o.round.empty() && !o.F32()) {
+    Say("round= is for the 32-bit types");
+    return 1;
   }
   if (o.parts == 1 && o.sets > room) o.sets = static_cast<int>(room);
   // From a measured job to runs of tokens that stay under about 50 ms.
