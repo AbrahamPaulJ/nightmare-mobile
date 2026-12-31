@@ -84,7 +84,7 @@ class CoveredCanvasTest {
                     CanvasScreen(
                         state = state, types = NODE_TYPES, status = mapOf("generate" to NodeStatus(progress = 9 to 22)),
                         busy = true, image = null, runLog = log, runStatus = RunStatus(RunStatus.Kind.COUNTED, "Step 9/22 · 50%", "9/22 · 50%", 0.5f), onGesture = {}, onRun = {}, onBack = {}, mainView = view, nodesVertical = true,
-                        agentContent = { m ->
+                        agentContent = { m, _ ->
                             Column(m) {
                                 Box(Modifier.size(300.dp)) { RunFrame(log, 1f, Modifier.fillMaxSize(), fraction = 0.5f) }
                                 StudioLinearProgress(null)

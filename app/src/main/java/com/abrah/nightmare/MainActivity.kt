@@ -798,7 +798,8 @@ fun HarnessScreen(
             hideChat = vm.hideChat,
             // ⭐⭐ The Agent view — a full page below the top bar (the user's call, 2026-10-08: the
             // panel fought the keyboard and covered Run).
-            agentContent = { m ->
+            chatPictures = vm.chatPictures,
+            agentContent = { m, frames ->
                 val a = vm.agent
                 // ⭐ On its own card, like the Default view's pages (`PanelCard`, the user's containers).
                 com.abrah.nightmare.ui.PanelCard(m.padding(horizontal = com.abrah.nightmare.ui.SCREEN_GUTTER).padding(top = 8.dp)) {
@@ -809,8 +810,6 @@ fun HarnessScreen(
                             runLog = vm.runLog, profiles = a.profiles, attached = a.attached, draft = a.draft,
                             // ⚠ Only while the agent is working: a download from the browser is not the chat's.
                             download = vm.loraDownload.takeIf { a.busy },
-                            runAspect = com.abrah.nightmare.canvas.runAspect(vm.canvas.workflow.graph, vm.nodeTypes),
-                            runShare = vm.runStatus.share(),
                             phoneModel = com.abrah.nightmare.vlm.PhoneChat.offered,
                         ),
                         com.abrah.nightmare.ui.AgentActions(
@@ -818,11 +817,11 @@ fun HarnessScreen(
                             onMode = { a.mode = it }, onAnswer = a::answer,
                             onSaveConfig = vm::saveChatSetup, onLoadModels = a::loadModels,
                             onUseProfile = a::useProfile, onDeleteProfile = a::deleteProfile,
-                            onAttach = a::attach, onDetach = a::detach, onOpenClip = vm::openClip,
+                            onAttach = a::attach, onDetach = a::detach,
                             onCancelDownload = vm::cancelModelInstall,
                         ),
                         // ⚠ No `imePadding` here: the page's own insets take the keyboard (`belowChrome`).
-                        Modifier.padding(com.abrah.nightmare.ui.PANEL_PAD),
+                        Modifier.padding(com.abrah.nightmare.ui.PANEL_PAD), frames,
                     )
                 }
             },

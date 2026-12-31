@@ -414,6 +414,16 @@ private val LOG_SHARE = 32.dp
 /** Beside the word "Log": its sides and the share. */
 private val LOG_AROUND = 20.dp + LOG_SHARE
 
+/** ⭐ The same box for a log that is a [text] of its own: the Chat's. */
+@Composable
+internal fun LogAndShare(text: String) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    val kind = com.abrah.nightmare.ErrorReport.Kind.LOG
+    if (open) com.abrah.nightmare.ui.ErrorDetails(text, kind, onDismiss = { open = false })
+    LogAndShare(LogDoor(open = { open = true }, share = { com.abrah.nightmare.ui.shareReport(ctx, text, kind) }))
+}
+
 /** ⭐ (the user, 2026-12-30: "a small container that says log and the share icon next to it … so its clear") Two targets: the word opens the log, the icon shares it. */
 @Composable
 private fun LogAndShare(door: LogDoor) = Row(

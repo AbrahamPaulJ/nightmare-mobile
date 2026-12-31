@@ -218,9 +218,10 @@ class ResultBesideTest {
                 com.abrah.nightmare.ui.AgentScreen(
                     com.abrah.nightmare.ui.AgentUi(
                         emptyList(), true, com.abrah.nightmare.agent.AgentConfig(com.abrah.nightmare.agent.Provider.OPENROUTER, "https://example.com", "a-model", hasKey = true),
-                        null, emptyMap(), false, null, log, runShare = status.share(),
+                        null, emptyMap(), false, null, log,
                     ),
                     com.abrah.nightmare.ui.AgentActions(),
+                    frames = ChatFrames({}, log?.let { run -> { CompositionLocalProvider(LocalRunShare provides status.share()) { ChatRun(state, NODE_TYPES, run) { null } } } }),
                 )
             }
         }

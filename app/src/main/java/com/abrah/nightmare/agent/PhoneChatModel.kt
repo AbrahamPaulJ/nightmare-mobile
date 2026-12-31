@@ -27,14 +27,18 @@ class PhoneChatModel(private val ctx: Context, private val stopped: () -> Boolea
     /** The question under way, for [abort]. */
     @Volatile private var asked: Int? = null
 
+    @Volatile override var cost: StepCost? = null
+        private set
+
     override fun abort() { asked?.let(VisionDescriber::cancel) }
 
     override fun complete(messages: JSONArray, tools: JSONArray): JSONObject {
         val turn = QwenChat.render(messages, tools)
         val ask = VisionPrompts.Ask(turn.system, turn.user, REPLY_TOKENS, ctx = CONTEXT, keep = true)
+        cost = null
         val raw = try {
             PhoneChat.check(ctx, isCancelled = stopped)
-            VisionDescriber.chat(ctx, PhoneChat.source(ctx), ask) { n ->
+            VisionDescriber.chat(ctx, PhoneChat.source(ctx), ask, stats = { cost = StepCost.ofEngine(it) }) { n ->
                 asked = n
                 // ⚠ A Stop pressed before the question had its number.
                 if (stopped()) VisionDescriber.cancel(n)

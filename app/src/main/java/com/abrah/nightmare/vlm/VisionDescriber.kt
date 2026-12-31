@@ -483,7 +483,9 @@ object VisionDescriber : DescribeModel {
      * ⭐ The Chat's question to [source] ([PhoneChat]), on the same process, NPU sessions and memory rule as [rewrite]. [asked] gets its number,
      * for [cancel]. Blocking.
      */
-    internal fun chat(context: Context, source: PromptSources.Source, ask: VisionPrompts.Ask, asked: (Int) -> Unit): String {
+    internal fun chat(
+        context: Context, source: PromptSources.Source, ask: VisionPrompts.Ask, stats: (String?) -> Unit = {}, asked: (Int) -> Unit,
+    ): String {
         val n = asks.nextOfChat()
         asked(n)
         // ⚠ The agent asks again by itself after each tool, and a Run can have been pressed meanwhile: the memory it freed for its
@@ -493,8 +495,14 @@ object VisionDescriber : DescribeModel {
             if (synchronized(answering) { (launching == 0).also { if (it) answering.incrementAndGet() } }) break
             Thread.sleep(100)
         }
-        return whileAnswering { answering.decrementAndGet(); answer(context.applicationContext, source, n, ask, null, 0, 0) {} }
+        return whileAnswering {
+            answering.decrementAndGet()
+            answer(context.applicationContext, source, n, ask, null, 0, 0) {}.also { stats(costs.remove(n)) }
+        }
     }
+
+    /** What the `:vlm` process said an answer cost, by the question: the Chat's alone are kept. */
+    private val costs = java.util.concurrent.ConcurrentHashMap<Int, String>()
 
     /** ⭐ The Chat's Stop: its question alone ([Asks.nextOfChat]). */
     internal fun cancel(ask: Int) = asks.cancel(ask)
@@ -790,7 +798,7 @@ object VisionDescriber : DescribeModel {
                 val text = msg.data?.getString(VlmService.K_TEXT).orEmpty()
                 when (msg.what) {
                     VlmService.MSG_PART -> onPart(text)
-                    VlmService.MSG_DONE -> { result = text; done.countDown() }
+                    VlmService.MSG_DONE -> { if (n < 0) msg.data?.getString(VlmService.K_STATS)?.let { costs[n] = it }; result = text; done.countDown() }
                     VlmService.MSG_FAIL -> { error = text; done.countDown() }
                 }
             }

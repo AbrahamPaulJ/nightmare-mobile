@@ -10,8 +10,13 @@ sealed interface ChatItem {
     data class Assistant(val text: String) : ChatItem
     /** A tool the agent used, in a few words; [ok] false = it was refused or failed. */
     data class Tool(val name: String, val summary: String, val ok: Boolean) : ChatItem
-    /** A picture a render made, on disk. [clip]: it is the still of this clip or song, which plays on its Output and in Results. */
-    data class Picture(val path: String, val clip: String? = null) : ChatItem
+    /**
+     * A picture on disk. [image]: a Run made it, under this id in the picture store, on the Output [node]; null for one the person attached.
+     * [clip]: it is the still of this clip or song.
+     */
+    data class Picture(val path: String, val clip: String? = null, val node: String? = null, val image: String? = null) : ChatItem
+    /** ⭐ What a request took from the tap on Send: the whole, and without the Runs when they made [pictures]. [log]: [ChatLog]'s. */
+    data class Took(val ms: Long, val withoutMs: Long?, val pictures: Int, val clips: Int, val log: String) : ChatItem
     data class Error(val text: String) : ChatItem
     /** ⭐ A question with buttons; [answer], the place of the one chosen in [options], is set once tapped (`AgentSession.answer`). */
     data class Ask(val id: Int, val question: String, val options: List<String>, val answer: Int? = null) : ChatItem
@@ -32,6 +37,8 @@ class ToolResult(
     val log: List<String> = emptyList(),
     /** ⭐ Which of [pictures] is the still of a clip or a song, and its file. */
     val clips: Map<String, String> = emptyMap(),
+    /** ⭐ The Output each of [pictures] is on, and its id in the picture store. */
+    val made: Map<String, Pair<String, String>> = emptyMap(),
 ) {
     val ok get() = !json.has("error")
 }
@@ -121,7 +128,7 @@ class Agent(
                 }
                 emit(ChatItem.Tool(name, args?.let { tools.summary(name, it) } ?: name, result.ok))
                 if (result.log.isNotEmpty()) emit(ChatItem.Log(result.log))
-                result.pictures.forEach { emit(ChatItem.Picture(it, result.clips[it])) }
+                result.pictures.forEach { emit(ChatItem.Picture(it, result.clips[it], result.made[it]?.first, result.made[it]?.second)) }
                 history.put(
                     JSONObject().put("role", "tool").put("tool_call_id", call.optString("id"))
                         .put("content", result.json.toString()),

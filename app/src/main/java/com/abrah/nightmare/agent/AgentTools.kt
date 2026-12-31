@@ -401,10 +401,13 @@ class AgentTools(
         val seeds = host.seeds()
         val held = host.clips()
         val clips = mutableMapOf<String, String>()
+        val images = host.images()
+        val made = mutableMapOf<String, Pair<String, String>>()
         for ((node, bmp) in pictures) {
             val f = File(dir, ApiCore.fileStem(node) + ".png").apply { writeBytes(ImageStore.encodePng(bmp)) }
             paths += f.absolutePath
             held[node]?.let { clips[f.absolutePath] = it }
+            images[node]?.let { made[f.absolutePath] = node to it }
             results.put(
                 JSONObject().put("node", node).put("w", bmp.width).put("h", bmp.height).put("url", "/results/$runId/${f.name}")
                     .apply { seeds[node]?.let { put("seed", it) } },
@@ -412,7 +415,7 @@ class AgentTools(
         }
         val out = JSONObject().put("results", results).put("log_tail", JSONArray(log.takeLast(8)))
         error?.let { out.put("error", it) }
-        return ToolResult(out, paths, log = log.takeLast(LOG_LINES), clips = clips)
+        return ToolResult(out, paths, log = log.takeLast(LOG_LINES), clips = clips, made = made)
     }
 
     /**

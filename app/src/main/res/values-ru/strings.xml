@@ -1489,7 +1489,12 @@
     <string name="views_keep_edits_hint">При переходе к другой модели или схеме правки в той, что вы покидаете, сохраняются и возвращаются, когда вы снова её откроете. Выключено: каждая открывается заново. Сохранённая схема всегда открывается такой, какой вы её сохранили.</string>
     <string name="agent_clear_chat">Очистить чат</string>
     <string name="agent_attach">Прикрепить картинку</string>
-    <string name="agent_open_clip">Открыть и воспроизвести</string>
+    <string name="chat_phone_slow">Модель на телефоне может работать медленно. Функция ещё в разработке.</string>
+    <string name="chat_took_picture">%1$s · %2$s без изображения</string>
+    <string name="chat_took_pictures">%1$s · %2$s без изображений</string>
+    <string name="chat_took_run">%1$s · %2$s без запуска</string>
+    <string name="chat_picture_upscale_gone">Этого изображения больше нет на холсте. Увеличьте его в результатах</string>
+    <string name="chat_picture_clear_body">Изображение исчезнет из этого чата. Автоматически сохранённая копия также исчезнет из истории; копия, сохранённая вручную или отмеченная звёздочкой, останется.</string>
     <string name="agent_detach">Убрать картинку</string>
     <string name="agent_profiles">Сохранённые настройки</string>
     <string name="agent_profile_delete">Забыть %1$s</string>
