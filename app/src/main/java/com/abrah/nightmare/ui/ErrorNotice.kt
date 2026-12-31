@@ -75,8 +75,11 @@ fun ErrorNotice(
     reportable: Boolean = false,
     /** ⭐ A ✕ after the share icon (the user, 2026-10-09) — only where the error can be cleared. */
     onClose: (() -> Unit)? = null,
+    /** ⭐ The failure's own report, in place of the app's general one: the same icon. */
+    log: (() -> String)? = null,
 ) {
-    val report = LocalErrorReport.current.takeIf { reportable }
+    val general = LocalErrorReport.current.takeIf { reportable }
+    val report: ((String) -> String)? = log?.let { l -> { _ -> l() } } ?: general
     var shown by remember { mutableStateOf<String?>(null) }
     Row(
         modifier
@@ -122,6 +125,18 @@ fun ErrorNotice(
         )
     }
 }
+
+/** ⭐ A failure with no place of its own on the screen ([com.abrah.nightmare.HarnessViewModel.failed]). [log]: its own report, else the general one. */
+class Failure(val title: String, val text: String, val log: String? = null)
+
+/** ⭐ [f] in a window (Abraham, 2026-12-31: "Why error but no log share?"): it was a toast, and a toast cannot hold the share icon. */
+@Composable
+fun FailureWindow(f: Failure, onDismiss: () -> Unit) = StudioDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(f.title) },
+    text = { ErrorNotice(f.text, Modifier.fillMaxWidth(), reportable = true, log = f.log?.let { l -> { l } }) },
+    confirmButton = { StudioButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+)
 
 /** ⭐ Hands a report on: this window's Share and the Run bar's own ([com.abrah.nightmare.canvas.RunBar]). */
 internal fun shareReport(ctx: android.content.Context, text: String, kind: com.abrah.nightmare.ErrorReport.Kind) {

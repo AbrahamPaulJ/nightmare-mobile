@@ -1,5 +1,7 @@
 package com.abrah.nightmare.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -41,6 +43,24 @@ class ErrorDetailsTest {
         rule.onNodeWithText("REPORT BODY for generate failed").assertIsDisplayed()
         rule.onNodeWithText("Share").assertIsDisplayed()
         rule.onNodeWithText("Copy").assertIsDisplayed()
+    }
+
+    /** ⭐ A failure's window has the same share icon, on the failure's own report; without one, on the app's general one. */
+    @Test
+    fun aFailuresWindowHasTheShareIcon() {
+        var failure by androidx.compose.runtime.mutableStateOf(Failure("Enhance the prompt", "it stopped", "ITS OWN REPORT"))
+        var closed = 0
+        rule.setContent {
+            CompositionLocalProvider(LocalErrorReport provides { m -> "GENERAL for $m" }) { FailureWindow(failure) { closed++ } }
+        }
+        rule.onNodeWithText("it stopped").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Error details").performClick()
+        rule.onNodeWithText("ITS OWN REPORT").assertIsDisplayed()
+        rule.onNodeWithText("Share").performClick()
+        failure = Failure("Results", "it failed")
+        rule.onNodeWithContentDescription("Error details").performClick()
+        rule.onNodeWithText("GENERAL for it failed").assertIsDisplayed()
+        assertEquals("the window stays until it is closed", 0, closed)
     }
 
     /** ⭐ A tap on the bar's status: a good run is a Full log asked for with no error, a failed one Error details with that run's own log. */
