@@ -320,7 +320,7 @@ class DefaultLayoutTest {
                     if (lines[0].lineCount != 1) broken += "$z ${text(id)}: ${lines[0].lineCount} lines"
                 }
             }
-            if (z == DefaultZoom.TWO70 && picture != null) shoot(picture)
+            if (z == DefaultZoom.TWO80 && picture != null) shoot(picture)
         }
         assertEquals(emptyList<String>(), broken)
     }
@@ -328,11 +328,11 @@ class DefaultLayoutTest {
     private val photoBoxes = listOf(R.string.crop, R.string.cn_label)
     private val inpaintBoxes = listOf(R.string.crop, R.string.inspector_mask, R.string.draw_title, R.string.cn_label)
 
-    @Test fun boxNames384() = boxNames(photoBoxes, ::img2imgWorkflow, "columns-w384-box-names-70")
+    @Test fun boxNames384() = boxNames(photoBoxes, ::img2imgWorkflow, "columns-w384-box-names-80")
     @Test @Config(qualifiers = "w360dp-h780dp-xhdpi") fun boxNames360() = boxNames(photoBoxes, ::img2imgWorkflow)
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun boxNames320() = boxNames(photoBoxes, ::img2imgWorkflow)
-    @Test fun boxNamesInpaint384() = boxNames(inpaintBoxes, ::inpaintWorkflow, "columns-w384-box-names-inpaint-70")
-    @Test @Config(qualifiers = "ru-w360dp-h780dp-xhdpi") fun boxNamesInpaintRussian() = boxNames(inpaintBoxes, ::inpaintWorkflow)
+    @Test fun boxNamesInpaint384() = boxNames(inpaintBoxes, ::inpaintWorkflow)
+    @Test @Config(qualifiers = "ru-w360dp-h780dp-xhdpi") fun boxNamesInpaintRussian() = boxNames(inpaintBoxes, ::inpaintWorkflow, "columns-w360-box-names-ru-80")
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi") fun boxNamesInpaint320() = boxNames(inpaintBoxes, ::inpaintWorkflow)
 
     /** ⭐ …and every name a box can have, in the five languages, down to a box of 40 dp: one line, drawn inside its box. */
