@@ -120,12 +120,13 @@ object SolidEngine {
     private const val WORK = "work_"
 
     private fun engine(context: Context): List<String> {
-        if (!Trellis.isInstalled(context) || PACK?.let { MusicEngine.isInstalled(context, it) } != true) {
+        val pack = PACK
+        if (!Trellis.isInstalled(context) || pack == null || !MusicEngine.isInstalled(context, pack)) {
             throw NeedsDownload(NeedsDownload.OBJECT, "Image to 3D needs ${Trellis.LABEL} (${Trellis.BYTES / 1_000_000} MB): download it in Models, 3D")
         }
         // ⚠ An app may not start a file of its own data folder itself ([MusicEngine]).
-        return if (MusicEngine.bundled(context, PACK)) listOf(PACK.bundledFile(context, PROGRAM).absolutePath)
-        else listOf(HexAnima.LINKER, PACK.file(context, PROGRAM).absolutePath)
+        return if (MusicEngine.bundled(context, pack)) listOf(pack.bundledFile(context, PROGRAM).absolutePath)
+        else listOf(HexAnima.LINKER, pack.file(context, PROGRAM).absolutePath)
     }
 
     /** ⚠ Only while there is no engine ([PACK]): `standin.sh` and `standin.glb` pushed into the app's own folder on the storage. */
