@@ -926,6 +926,36 @@ class AgentCanvasTest {
         assertNotNull(vm.imageOf("one"))
     }
 
+    /** ⭐⭐ More pictures than the session remembers flows of: an autosaved one is described by the flow Results kept, not by the canvas's. */
+    @Test
+    fun aPictureOnlyResultsRemembersIsDescribedByItsOwnFlow() {
+        opened("txt2img")
+        val g = vm.canvas.workflow.graph
+        val out = g.nodes.first { it.type == com.abrah.nightmare.MediaOutputNode.name }.id
+        val prompt = g.nodes.first { it.type == "core.prompt" }.id
+        fun land(id: String, words: String, autosave: Boolean) {
+            val ran = vm.canvas.workflow.copy(graph = g.withParams(out, mapOf(com.abrah.nightmare.MediaOutputNode.AUTOSAVE to "$autosave")).withParams(prompt, mapOf("prompt" to words)))
+            vm.updateCanvas(vm.canvas.copy(workflow = ran))
+            vm.ops.images.put(android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888), id = id)
+            val made = mapOf(out to com.abrah.nightmare.Value.Image(id, 8, 8))
+            vm.landBatchRun(com.abrah.nightmare.GraphRun(emptyList(), made, totalMs = 1))
+            vm.keepLanded(made, ran)
+        }
+        fun until(done: () -> Boolean) = repeat(400) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); if (!done()) Thread.sleep(5) }
+        land("cow", "a cow in a field", autosave = true)
+        until { vm.kept.any { it.imageId == "cow" } }
+        val file = java.io.File(app.cacheDir, "cow.png").apply { outputStream().use { vm.ops.images.get("cow")!!.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+        repeat(70) { land("other$it", "a red car", autosave = false) }
+        val p = ChatItem.Picture(file.path, node = out, image = "cow")
+        fun told() = vm.chatPictures.details(p).joinToString { it.second }
+        assertTrue("the control: forgotten, it would be the canvas's: ${told()}", "a red car" in told())
+        var used: String? = null
+        vm.chatPictures.use(p) { used = it }
+        until { used != null }
+        assertEquals("cow", used)
+        assertTrue(told(), "a cow in a field" in told() && "a red car" !in told())
+    }
+
     /** ⭐ "The same, but at night" can only keep the picture when the seed it was made with is told: the flow still says 0. */
     @Test
     fun theSeedThatMadeThePictureIsTold() {

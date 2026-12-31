@@ -209,13 +209,18 @@ class AgentSession(
     /** ⭐ Output [node] shows another look ([image]) of a picture that is in the chat as one of [was]: the chat's follows. Main thread. */
     fun follow(node: String, was: Set<String>, image: String, picture: android.graphics.Bitmap) {
         fun mine(it: ChatItem) = it is ChatItem.Picture && it.node == node && it.image in was && it.image != image
+        newestLook[node] = image
         if (items.none(::mine)) return
-        items.indices.forEach { i -> items[i].let { if (mine(it)) items[i] = (it as ChatItem.Picture).copy(image = image) } }
         scope.launch {
             val path = withContext(Dispatchers.IO) { runCatching { filed(picture, "look") }.getOrNull() } ?: return@launch
-            items.indices.forEach { i -> (items[i] as? ChatItem.Picture)?.let { if (it.node == node && it.image == image) items[i] = it.copy(path = path) } }
+            // ⚠ Id and file together, or a full disk leaves the old look's file under the new id. ⚠ Another look was chosen while this one was written.
+            if (newestLook[node] != image) return@launch
+            items.indices.forEach { i -> items[i].let { if (mine(it)) items[i] = (it as ChatItem.Picture).copy(path = path, image = image) } }
         }
     }
+
+    /** ⭐ By Output: the look [follow] was last told of. Main thread. */
+    private val newestLook = mutableMapOf<String, String>()
 
     /** ⭐ Out of the chat: the picture was cleared from here. */
     fun remove(image: String) { items.removeAll { it is ChatItem.Picture && it.image == image } }

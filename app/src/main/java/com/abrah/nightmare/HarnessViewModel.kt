@@ -3769,12 +3769,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun useChatPicture(p: com.abrah.nightmare.agent.ChatItem.Picture, act: (String) -> Unit) {
         val id = p.image ?: return
-        if (ranFlows[id] == null && kept.none { it.imageId == id }) return toast(text(R.string.run_picture_not_in_memory))
-        if (ops.images.get(id) != null) return act(id)
+        val known = ranFlows[id] != null
+        val pixels = ops.images.get(id) != null
+        if (known && pixels) return act(id)
+        // ⭐ [ranFlows] holds 64: after that the flow is the one Results kept with the picture, filed again for every reader ([flowBehind]).
+        val held = if (known) null else kept.firstOrNull { it.imageId == id } ?: return toast(text(R.string.run_picture_not_in_memory))
         viewModelScope.launch {
-            val bmp = withContext(Dispatchers.IO) { runCatching { android.graphics.BitmapFactory.decodeFile(p.path) }.getOrNull() }
-                ?: return@launch toast(text(R.string.run_picture_not_in_memory))
-            ops.images.put(bmp, id = id)
+            val (flow, bmp) = withContext(Dispatchers.IO) {
+                held?.let { results.flow(it.id)?.workflow } to if (pixels) null else runCatching { android.graphics.BitmapFactory.decodeFile(p.path) }.getOrNull()
+            }
+            if ((held != null && flow == null) || (!pixels && bmp == null)) return@launch toast(text(R.string.run_picture_not_in_memory))
+            if (held != null && flow != null) { ranFlows[id] = flow; ranFixed[id] = held.fixedPrompts }
+            if (bmp != null) ops.images.put(bmp, id = id)
             act(id)
         }
     }

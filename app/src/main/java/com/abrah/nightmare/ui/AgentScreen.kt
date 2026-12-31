@@ -180,7 +180,8 @@ fun AgentScreen(
         } else {
             // ⭐ Abraham, 2026-12-31: "if local model chosen add small warning at top".
             if (ui.config.provider == Provider.PHONE) Text(
-                stringResource(R.string.chat_phone_slow), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth(),
+                stringResource(R.string.chat_phone_slow), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
             )
             AgentChat(ui, act, frames, Modifier.weight(1f))
         }
@@ -440,7 +441,7 @@ private fun TookLine(took: ChatItem.Took, last: Boolean) = Row(Modifier.fillMaxW
             val words = if (took.clips > 0) R.string.chat_took_run else if (took.pictures > 1) R.string.chat_took_pictures else R.string.chat_took_picture
             stringResource(words, all, com.abrah.nightmare.canvas.formatMs(it))
         } ?: all,
-        style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(end = 8.dp),
+        style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(start = MESSAGE_PAD, end = 8.dp),
     )
     if (last) com.abrah.nightmare.canvas.LogAndShare(took.log)
 }
@@ -471,10 +472,10 @@ private fun AgentMessage(text: String) {
             MarkdownText(
                 text,
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant).padding(14.dp),
+                    .background(MaterialTheme.colorScheme.surfaceVariant).padding(MESSAGE_PAD),
             )
         }
-        CopyAction(text)
+        CopyAction(text, Modifier.padding(start = MESSAGE_PAD - 8.dp)) // ⚠ 8: its icon stands that far inside its target.
     }
 }
 
@@ -664,6 +665,8 @@ internal fun setupOf(chosen: Provider, config: AgentConfig, base: String): Agent
 internal fun providersOffered(phoneModel: Boolean, current: Provider): List<Provider> =
     Provider.entries.filter { it != Provider.PHONE || phoneModel || current == it }
 
+/** Where a message's words start, and what stands under them. */
+private val MESSAGE_PAD = 14.dp
 private const val MAX_SUGGESTIONS = 40
 
 /**
