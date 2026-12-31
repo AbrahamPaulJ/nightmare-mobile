@@ -63,6 +63,13 @@ models to download, or your own (experimental). The other models need a Snapdrag
 </p>
 <p align="center"><em>Left: the Default view with Anima Inpaint. Right: a character swap made on the phone, before and after.</em></p>
 
+<p align="center">
+  <img src="docs/media/app-text-to-image.png" width="32%" alt="Text to image in Nightmare Mobile's Default view: the prompt and settings of Anima Turbo with the finished anime picture, a woman in a green coat on a snowy train platform">
+  <img src="docs/media/app-image-to-image.png" width="32%" alt="Image to image in Nightmare Mobile: a photo of a farm and the anime painting Anima Turbo made from it">
+  <img src="docs/media/app-video.gif" width="32%" alt="Image to video in Nightmare Mobile: a photo of a kingfisher and the moving clip Wan 2.2 made from it">
+</p>
+<p align="center"><em>Text to image and image to image with Anima Turbo, image to video with Wan 2.2. The pictures and the clip were made on a phone.</em></p>
+
 **[Everything it does](https://abrahampaulj.github.io/nightmare-mobile/features/)**, with measurements, and the **[user guide](https://abrahampaulj.github.io/nightmare-mobile/)**, which explains each part.
 
 ## What we built
