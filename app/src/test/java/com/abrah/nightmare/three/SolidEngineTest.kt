@@ -162,6 +162,8 @@ class SolidEngineTest {
     fun aFileThatIsNotWholeIsNoObject() {
         val said = failure(program = Program { out.writeBytes("glTF".toByteArray()); say("@3d done triangles=5 bytes=8 seconds=9 file=x"); 0 })
         assertTrue(said, "4 of 8 bytes" in said)
+        val none = failure(program = Program { out.writeBytes("glTF0123".toByteArray()); say("@3d done triangles=0 bytes=8 seconds=9 file=x"); 0 })
+        assertTrue(none, none.startsWith("no 3D object came out of this picture"))
     }
 
     @Test

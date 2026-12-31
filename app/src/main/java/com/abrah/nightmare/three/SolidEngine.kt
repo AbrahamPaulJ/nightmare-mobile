@@ -31,7 +31,7 @@ data class Solid(val file: File, val triangles: Int, val bytes: Long, val seed: 
  * picture in, a GLB out. Its lines are [SolidLine]'s.
  *
  * ⭐ It asks before it loads each stage's file ("--ask"), and nothing is loaded until the app answers "go": the memory is looked at there, stage by
- * stage, because the stages take 1 to 2.4 GB and the person may have opened something in between.
+ * stage, because the stages take 1 to 2.8 GB and the person may have opened something in between.
  */
 object SolidEngine {
     private const val TAG = "SolidEngine"
@@ -43,8 +43,8 @@ object SolidEngine {
     /** ⚠ What stays free beside a stage: 1 GB, YuE2's ([MusicModel.YUE_FLOOR]). */
     internal const val FLOOR = MusicModel.YUE_FLOOR
 
-    /** ⚠ The biggest stage, as measured on a processor: under it and [FLOOR] a loaded picture model goes first. */
-    internal const val MOST = 2_400L shl 20
+    /** ⚠ The biggest stage, measured on the S25 with one object: under it and [FLOOR] a loaded picture model goes first. */
+    internal const val MOST = 2_800L shl 20
 
     /** How long a stage waits for memory the one before it, or a picture model, is still giving back. */
     private const val ROOM_WAIT_MS = 20_000L
@@ -221,6 +221,8 @@ object SolidEngine {
         }
         error?.let { throw IllegalStateException(words(it)) }
         val made = done ?: throw IllegalStateException(killedWords(low, stage, p.exitValue(), tail.toList()))
+        // ⚠ A file with nothing in it is a whole file too.
+        if (made.triangles <= 0) throw IllegalStateException(words(SolidLine.Error("empty", "")))
         // ⚠ After "done" the file is whole, whatever the program does while closing ([MusicNode] kept no song of one that crashed there).
         check(out.length() == made.bytes && isGlb(out)) { "the 3D object was not written whole (${out.length()} of ${made.bytes} bytes): is the storage full?" }
         return Made(made.triangles, ((System.nanoTime() - began) / 1_000_000_000).toInt())
