@@ -9948,19 +9948,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⚠ On IO: this encodes a PNG and hands it to MediaStore, which is a file
      * write, and a 1024² render is megabytes.
      */
-    /**
-     * ⭐⭐ **The one place a gallery save is announced.**
-     *
-     * ⚠⚠ A `say()` line goes to the harness log, which nobody has open — so
-     * saving a picture from the canvas, from a result, or from a selection all
-     * appeared to do NOTHING. A toast is the right weight for it: the action
-     * succeeded, it is not worth a dialog, and the user is looking at the
-     * picture rather than at a log. Asked for from the phone, 2026-09-10 —
-     * "consistently for any image saves, even in the node viewer".
-     *
-     * ⚠ On the main thread: `Toast.makeText` from a worker throws, and the
-     * saves here all finish on IO.
-     */
     /** ⭐ The failure [com.abrah.nightmare.ui.FailureNotice] shows: one, the newest. */
     var failure by mutableStateOf<com.abrah.nightmare.ui.Failure?>(null)
         private set
@@ -9981,6 +9968,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (gone.of == MODELS && modelError?.let { it in gone.text } == true) modelError = null
     }
 
+    /**
+     * ⭐⭐ **The one place a gallery save is announced.**
+     *
+     * ⚠⚠ A `say()` line goes to the harness log, which nobody has open — so
+     * saving a picture from the canvas, from a result, or from a selection all
+     * appeared to do NOTHING. A toast is the right weight for it: the action
+     * succeeded, it is not worth a dialog, and the user is looking at the
+     * picture rather than at a log. Asked for from the phone, 2026-09-10 —
+     * "consistently for any image saves, even in the node viewer".
+     *
+     * ⚠ On the main thread: `Toast.makeText` from a worker throws, and the
+     * saves here all finish on IO.
+     */
     fun toast(text: String) {
         android.widget.Toast.makeText(
             getApplication(), text, android.widget.Toast.LENGTH_SHORT,
