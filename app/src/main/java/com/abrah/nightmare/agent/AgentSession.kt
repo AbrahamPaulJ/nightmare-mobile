@@ -126,18 +126,27 @@ class AgentSession(
             } catch (e: Exception) {
                 items += ChatItem.Error(e.message ?: e.javaClass.simpleName)
             } finally {
-                items += meter.took(head)
+                items += meter.took(head())
                 busy = false
             }
         }
         return true
     }
 
-    /** ⭐ What the log says over its steps, read as the request starts: the memory is then what the model finds. */
-    private fun logHead(): List<String> = ChatLog.head(
+    /**
+     * ⭐ What the log says over its steps. The memory is read as the request starts, so it is what the model finds; the engine's name once it
+     * is over: a newer one can have come first ([com.abrah.nightmare.vlm.VlmEngine.update]).
+     */
+    private fun logHead(): () -> List<String> {
+        val free = com.abrah.nightmare.ErrorReport.availableRamBytes()
+        val asked = config
+        return { logHead(free, asked) }
+    }
+
+    private fun logHead(freeBytes: Long, config: AgentConfig): List<String> = ChatLog.head(
         com.abrah.nightmare.BuildConfig.VERSION_NAME,
         runCatching { com.abrah.nightmare.ErrorReport.chipName(com.abrah.nightmare.DeviceProbe.caps()) }.getOrDefault("unknown"),
-        com.abrah.nightmare.ErrorReport.availableRamBytes(), com.abrah.nightmare.DeviceProbe.totalRamBytes(),
+        freeBytes, com.abrah.nightmare.DeviceProbe.totalRamBytes(),
         config.provider, config.model,
         onPhone = com.abrah.nightmare.vlm.PhoneChat.let { "${it.label} · ${it.source(ctx).model.name}" } + " · " + com.abrah.nightmare.vlm.VlmEngine.named(ctx),
     )

@@ -6,12 +6,16 @@ import com.abrah.nightmare.BuildConfig
 import com.abrah.nightmare.DescribeModel
 import com.abrah.nightmare.ModelInstaller
 import com.abrah.nightmare.R
-import com.abrah.nightmare.Prefs
-import com.abrah.nightmare.UpscalerCatalog
+import com.abrah.nightmare.music.MusicEngine
 import java.io.File
-import java.io.IOException
 import java.security.MessageDigest
-import java.util.zip.ZipInputStream
+import java.util.concurrent.CancellationException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.thread
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * ⭐⭐ The picture-to-prompt engine (GitHub #120): `libnmvlm.so` (llama.cpp's mtmd and ggml, CPU and Hexagon, linked
@@ -29,31 +33,45 @@ object VlmEngine {
 
     /**
      * ⭐ Engine 5: llama.cpp v1.0.0 (`b1b770d`), CI 52887379384. Engine 4 plus a Chat whose next question does not read again what
-     * it shares with the one before (`engines/vlm/kept_prefix.h`), and the NPU queue's repairs. The tag is the version stamp: a
-     * phone on engine 4 fetches this one (5.5 MB) at its next Chat, Enhance or Describe.
+     * it shares with the one before (`engines/vlm/kept_prefix.h`), and the NPU queue's repairs. The tag is the version stamp. A phone on
+     * engine 4 goes on with it, and gets this one (5.5 MB) by itself before its next answer ([update]).
      */
     const val URL = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/vlm-engine-5/vlm-engine-5.zip"
-    val HF_URL: String get() = "https://huggingface.co/AbrahamPJ/nightmare-dit-engine/resolve/main/" + URL.substringAfterLast('/')
     const val BYTES = 5_483_462L
     private const val SHA256 = "422dd3bdae52e6102b869c1c57e0ef8c598f734a00fb9c44ec781d7204508774"
 
-    /** Every file the archive must unpack, and its exact size. */
-    internal val FILES: List<Pair<String, Long>> = listOf(
-        MAIN to 5_861_440L,
-        "libggml-htp-v73.so" to 969_864L,
-        "libggml-htp-v75.so" to 969_864L,
-        "libggml-htp-v79.so" to 990_440L,
-        "libggml-htp-v81.so" to 1_002_792L,
-        "libggml-htp-v85.so" to 1_002_792L,
-    )
+    /** What engine 4's archive was: the one a phone goes on with until this one has come. */
+    private const val URL_4 = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/vlm-engine-4/vlm-engine-4.zip"
 
-    fun dir(context: Context): File = File(context.filesDir, "vlm-engine")
+    /**
+     * ⭐ Fetched, checked, unpacked and replaced as the music engines are ([MusicEngine]): one way for all of them.
+     * ⚠ The skels are engine 4's size to the byte and not the same files.
+     */
+    internal val PACK: MusicEngine.Pack = listOf(
+        Triple(MAIN, 5_861_440L, "3ed38bb95fae33002da49e243faa73214e112471e64eea75e5782f060caf6567"),
+        Triple("libggml-htp-v73.so", 969_864L, "60913f0911ec6adfb89216c0d41d4ad9c0ae29e245cf53afc1cef3fb84ba1ac2"),
+        Triple("libggml-htp-v75.so", 969_864L, "6bec780b671f2628c750d4a56ec1c0326135a00e87be414425f655d508b798fe"),
+        Triple("libggml-htp-v79.so", 990_440L, "26e73465baef2f530e9848d236006f30ae48780c71eb2d8dda86ef47d2a18e14"),
+        Triple("libggml-htp-v81.so", 1_002_792L, "f69f5776d9a2c5ff958662f340aea7158cfe4a1be1ce46e41c24a8ca26b279ee"),
+        Triple("libggml-htp-v85.so", 1_002_792L, "0246d06731acdc0de16b3510f35c03d4474d632622f082ab47ffd37cfeff0d2e"),
+    ).let { files ->
+        MusicEngine.Pack(
+            "picture-to-prompt engine", URL, BYTES, SHA256, files, build = "", folder = "vlm-engine", stampName = ".vlm-engine", jni = { it },
+            before = URL_4 to files.associate { (n, size, _) -> n to if (n == MAIN) 5_813_792L else size },
+        )
+    }
+
+    /** Every file the archive must unpack, and its exact size. */
+    internal val FILES: List<Pair<String, Long>> get() = PACK.files.map { it.first to it.second }
+
+    fun dir(context: Context): File = PACK.dir(context)
 
     /** Where the `:vlm` process loads the engine from: [dir], but in a trial build an engine being tried ([EngineTry]). */
     internal fun runDir(context: Context): File = if (BuildConfig.ENGINE_TRY) EngineTry.folder ?: dir(context) else dir(context)
 
     /** ⭐ Which engine answers, for the Chat's log. */
-    internal fun named(context: Context): String = URL.substringAfterLast('/').removeSuffix(".zip") + if (runDir(context) == dir(context)) "" else " replaced by a trial one"
+    internal fun named(context: Context): String =
+        (if (isNewest(context)) URL else URL_4).substringAfterLast('/').removeSuffix(".zip") + if (runDir(context) == dir(context)) "" else " replaced by a trial one"
 
     internal fun trialDir(context: Context) = File(context.filesDir, "vlm-engine-trial")
 
@@ -62,89 +80,97 @@ object VlmEngine {
         trialDir(context).deleteRecursively()
     }
 
-    private fun stamp(context: Context) = File(dir(context), ".vlm-engine")
+    /** ⭐ An engine is here: this version's, or engine 4, which answers as well ([update]). */
+    fun isInstalled(context: Context): Boolean = MusicEngine.isInstalled(context, PACK)
 
-    fun isInstalled(context: Context): Boolean =
-        FILES.all { (n, size) -> File(dir(context), n).length() == size } &&
-            runCatching { stamp(context).readText().trim() }.getOrNull() == URL
+    internal fun isNewest(context: Context): Boolean = MusicEngine.isNewest(context, PACK)
 
     fun bytesOnDisk(context: Context): Long = dir(context).listFiles()?.sumOf { it.length() } ?: 0L
 
-    internal fun sources(downloadBase: String): List<String> =
-        if (downloadBase != Prefs.HF_ORIGIN) listOf(HF_URL, URL) else listOf(URL, HF_URL)
-
-    private val lock = Any()
-
-    /** Fetch, check, unpack. ⚠ Blocking. */
-    fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) = synchronized(lock) {
-        if (isInstalled(context)) return@synchronized
-        val dir = dir(context).apply { mkdirs() }
-        val zip = File(dir, "vlm-engine.zip.part")
-        val failures = mutableListOf<Pair<String, IOException>>()
-        for (src in sources(Prefs.downloadBase)) {
-            try {
-                UpscalerCatalog.download(src, zip, BYTES, onProgress, isCancelled)
-                if (zip.length() != BYTES) {
-                    val got = zip.length()
-                    zip.delete()
-                    throw IOException("downloaded $got bytes, expected $BYTES")
-                }
-                onProgress(ModelInstaller.Progress("verifying", 0, 0))
-                val got = sha256(zip)
-                if (got != SHA256) {
-                    zip.delete()
-                    throw IOException("archive sha256 is $got, expected $SHA256. The download is corrupt")
-                }
-                failures.clear()
-                break
-            } catch (e: ModelInstaller.Cancelled) {
-                throw e
-            } catch (e: IOException) {
-                val host = java.net.URL(Prefs.apply(src)).host
-                Log.w(TAG, "from $host failed: ${e.message}")
-                failures += host to e
-            }
-        }
-        if (failures.isNotEmpty()) throw ModelInstaller.noSource("picture-to-prompt engine", failures)
-        unpack(context, zip, onProgress, isCancelled)
+    /** Fetch, check, unpack. ⚠ Blocking. ⭐ For a phone that has engine 4 no reason to fail: a model's download goes on with it. */
+    fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
+        File(dir(context), "vlm-engine.zip.part").delete()  // what a stopped download of an older version of the app left
+        if (isInstalled(context)) MusicEngine.refresh(context, PACK, onProgress, isCancelled)
+        else MusicEngine.install(context, PACK, onProgress, isCancelled)
     }
 
+    /** ⭐ The new engine on its way ([update]), for the line in the Chat and in Enhance's and Describe's window. Null = none is. */
+    internal val coming = MutableStateFlow<ModelInstaller.Progress?>(null)
+
+    /** ⚠ Tests put their own here: none may open the network. */
+    @Volatile
+    internal var fetch: (Context, (ModelInstaller.Progress) -> Unit, () -> Boolean) -> Boolean = { c, p, stop -> MusicEngine.refresh(c, PACK, p, stop) }
+
+    @Volatile
+    internal var online: (Context) -> Boolean = ModelInstaller::connected
+
+    private val updating = ReentrantLock()
+
+    /** No try before this ([System.nanoTime]): one that failed is not repeated at every question. Null = none failed. */
+    @Volatile
+    private var notBefore: Long? = null
+
+    internal fun forgetTries() { notBefore = null }
+
+    /** How long nothing may arrive, and how long it may take in all, before the question goes on with the engine that is here. ⚠ A test's own. */
+    @Volatile internal var quietMs = 10_000L
+    @Volatile internal var longestMs = 60_000L
+
     /**
-     * ⚠ Each file to `.part`, then renamed: a `:vlm` process may have the old one mapped, and truncating a mapped
-     * `.so` crashes it ([com.abrah.nightmare.DitEngine]'s unpack note).
+     * ⭐⭐ Engine 4 becomes this version's before the answer about to be written, with nothing asked. ⚠ It never stops that answer: no network, a
+     * host that is down or a slow link leaves engine 4 where it is, and it answers. What came of the archive is kept for the next try.
+     * ⚠ Not under a `:vlm` process that is up ([VisionDescriber]): it has the old library open. Blocking.
+     * @throws java.util.concurrent.CancellationException when the question is given up ([stopped]).
      */
-    private fun unpack(context: Context, zip: File, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
-        onProgress(ModelInstaller.Progress("extracting", 0, 0))
-        val want = FILES.toMap()
-        val got = mutableSetOf<String>()
-        ZipInputStream(zip.inputStream().buffered(1 shl 16)).use { z ->
-            while (true) {
-                val entry = z.nextEntry ?: break
-                val name = entry.name.substringAfterLast('/')
-                val size = want[name]
-                if (entry.isDirectory || size == null) {
-                    z.closeEntry()
-                    continue
-                }
-                if (isCancelled()) throw ModelInstaller.Cancelled()
-                val tmp = File(dir(context), "$name.part")
-                tmp.outputStream().use { out -> z.copyTo(out, 1 shl 16) }
-                if (tmp.length() != size) {
-                    val n = tmp.length()
-                    tmp.delete()
-                    throw IOException("$name: unpacked $n bytes, expected $size")
-                }
-                tmp.setReadable(true, false)
-                if (!tmp.renameTo(File(dir(context), name))) throw IOException("cannot replace $name")
-                got += name
-                z.closeEntry()
-            }
+    internal fun update(context: Context, stopped: () -> Boolean) {
+        fun due() = runDir(context) == dir(context) && isInstalled(context) && !isNewest(context) && notBefore.let { it == null || System.nanoTime() - it >= 0 }
+        if (!due()) return
+        // ⚠ An archive that is here whole needs no network: the app was killed before it was unpacked.
+        if (File(dir(context), "engine.zip.part").length() != BYTES && !online(context)) return
+        fun goOn() { if (stopped()) throw CancellationException("cancelled") }
+        // ⚠ The Chat and Enhance can both be about to ask: the second waits for the first one's try.
+        while (!updating.tryLock(100, TimeUnit.MILLISECONDS)) goOn()
+        try {
+            if (!due()) return
+            val came = fetchOrGoOn(context, ::goOn)
+            if (came) VlmEngineModel.refresh(context) else notBefore = System.nanoTime() + TimeUnit.MINUTES.toNanos(10)
+            Log.i(TAG, if (came) "engine 5 came in place of engine 4" else "engine 5 could not be fetched now: engine 4 answers")
+        } finally {
+            coming.value = null
+            updating.unlock()
         }
-        val missing = want.keys - got
-        if (missing.isNotEmpty()) throw IOException("the engine archive had no ${missing.joinToString()}")
-        zip.delete()
-        stamp(context).writeText(URL)
-        Log.i(TAG, "installed (${bytesOnDisk(context)} bytes)")
+    }
+
+    /** ⚠ On a thread of its own: a connection that does not answer holds its caller for 30 s, and nothing can call it back. */
+    private fun fetchOrGoOn(context: Context, goOn: () -> Unit): Boolean {
+        val givenUp = AtomicBoolean()
+        val begun = System.nanoTime()
+        val moved = AtomicLong(begun)
+        val most = AtomicLong()
+        val arriving = AtomicBoolean(true)
+        val came = AtomicBoolean()
+        coming.value = ModelInstaller.Progress("downloading", 0, BYTES)
+        val t = thread(name = "vlm-engine-update") {
+            runCatching {
+                came.set(fetch(context, { p ->
+                    // ⚠ Checking and unpacking take no time worth a limit, and are not cut short by one.
+                    arriving.set(p.total > 0)
+                    if (p.done > most.get()) { most.set(p.done); moved.set(System.nanoTime()) }
+                    if (p.total > 0 && !givenUp.get()) coming.value = p
+                }) { givenUp.get() })
+            }.onFailure { Log.w(TAG, "the update stopped: ${it.message}") }
+        }
+        try {
+            while (true) {
+                t.join(100)
+                if (!t.isAlive) return came.get()
+                goOn()
+                val now = System.nanoTime()
+                if (arriving.get() && (now - moved.get() > quietMs * 1_000_000 || now - begun > longestMs * 1_000_000)) return false
+            }
+        } finally {
+            givenUp.set(true)
+        }
     }
 
     fun delete(context: Context) {

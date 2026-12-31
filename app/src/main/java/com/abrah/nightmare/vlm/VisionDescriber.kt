@@ -488,6 +488,7 @@ object VisionDescriber : DescribeModel {
     ): String {
         val n = asks.nextOfChat()
         asked(n)
+        newestEngine(context.applicationContext, n)
         // ⚠ The agent asks again by itself after each tool, and a Run can have been pressed meanwhile: the memory it freed for its
         // checkpoint still looked free. So the Chat waits while one is starting ([whileLaunching]), and counts as answering before the next can.
         while (true) {
@@ -510,7 +511,18 @@ object VisionDescriber : DescribeModel {
     private fun run(
         ctx: Context, source: PromptSources.Source, n: Int, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int,
         onPart: (String) -> Unit,
-    ): String = whileAnswering { answer(ctx, source, n, ask, rgbFile, w, h, onPart) }
+    ): String {
+        newestEngine(ctx, n)
+        return whileAnswering { answer(ctx, source, n, ask, rgbFile, w, h, onPart) }
+    }
+
+    /**
+     * ⭐ [VlmEngine.update] for question [n]. ⚠ Before [whileAnswering]: a Run waits for an answer, not for a download. Not while the
+     * `:vlm` process is up: that one goes on with the library it has open, and ends by itself soon ([VlmService.IDLE_MS]).
+     */
+    private fun newestEngine(ctx: Context, n: Int) {
+        if (processes(ctx).isEmpty()) VlmEngine.update(ctx) { asks.isCancelled(n) }
+    }
 
     private fun answer(
         ctx: Context, source: PromptSources.Source, n: Int, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int,

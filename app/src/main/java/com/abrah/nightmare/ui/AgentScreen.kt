@@ -48,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -248,7 +249,14 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, frames: com.abrah.nightmar
                     ) { StudioOutlinedButton(onClick = act.onCancelDownload) { Text(stringResource(R.string.cancel)) } }
                 }
             }
-            if (ui.busy && live == null && ui.download == null) item { StudioLinearProgress(null, Modifier.fillMaxWidth().padding(vertical = 8.dp)) }
+            if (ui.busy && live == null && ui.download == null) item {
+                // ⭐ An update of the engine comes first, once ([com.abrah.nightmare.vlm.VlmEngine.update]); the message goes on by itself.
+                val coming by com.abrah.nightmare.vlm.VlmEngine.coming.collectAsState()
+                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (coming != null) Text(stringResource(R.string.prompt_engine_coming), style = MaterialTheme.typography.bodyMedium)
+                    StudioLinearProgress(coming?.let { p -> { p.fraction } }, Modifier.fillMaxWidth())
+                }
+            }
         }
         // ⭐ "N new messages" — a tap goes to the FIRST of them, not the end.
         firstUnseen?.let { from ->

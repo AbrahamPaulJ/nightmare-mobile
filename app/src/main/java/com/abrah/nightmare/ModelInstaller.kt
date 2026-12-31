@@ -886,7 +886,7 @@ object ModelInstaller {
      * ⚠ Whether Android has a network connected, not whether it found the internet there (NET_CAPABILITY_VALIDATED): that
      * check asks Google, which is out of reach in the places the mirror is for. Unknown counts as connected.
      */
-    private fun connected(context: Context): Boolean = runCatching {
+    internal fun connected(context: Context): Boolean = runCatching {
         context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
     }.getOrDefault(true)
 

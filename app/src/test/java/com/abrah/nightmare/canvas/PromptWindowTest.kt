@@ -708,6 +708,16 @@ class PromptWindowTest {
             }
             write(swap = false)
             rule.onNodeWithText(raw).assertExists()
+            // ⭐ The engine's own update is said in its place while it lasts.
+            val coming = com.abrah.nightmare.vlm.VlmEngine.coming
+            try {
+                coming.value = com.abrah.nightmare.ModelInstaller.Progress("downloading", 3, 5)
+                rule.waitForIdle()
+                rule.onNodeWithText(text(R.string.prompt_engine_coming)).assertExists()
+                rule.onNodeWithText(text(R.string.enhance_working)).assertDoesNotExist()
+            } finally { coming.value = null }
+            rule.waitForIdle()
+            rule.onNodeWithText(text(R.string.enhance_working)).assertExists()
             tap(R.string.cancel)
             live.value = raw
             write(swap = true)

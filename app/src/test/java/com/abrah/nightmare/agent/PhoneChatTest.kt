@@ -53,6 +53,10 @@ class PhoneChatTest {
         VlmService.standIn = null
         vlmProcess(app, null)
         VisionDescriber.appContext = null
+        VlmEngine.fetch = { _, _, _ -> error("no test opens the network") }
+        VlmEngine.online = { true }
+        VlmEngine.quietMs = 10_000L
+        VlmEngine.forgetTries()
         prefs.edit().clear().commit()
     }
 
@@ -66,6 +70,14 @@ class PhoneChatTest {
         val dir = VlmEngine.dir(app).apply { mkdirs() }
         for ((name, bytes) in VlmEngine.FILES) sparseFile(File(dir, name), bytes)
         File(dir, ".vlm-engine").writeText(VlmEngine.URL)
+    }
+
+    /** ⭐ What a phone has after an update of the app: engine 4, whole. */
+    private fun engineBefore() {
+        val (url, sizes) = VlmEngine.PACK.before!!
+        VlmEngine.dir(app).mkdirs()
+        for ((name, bytes) in sizes) sparseFile(File(VlmEngine.dir(app), name), bytes)
+        File(VlmEngine.dir(app), ".vlm-engine").writeText(url)
     }
 
     private fun caps(arch: Int, soc: String) = DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = true, soc = soc, qualcomm = true)
@@ -263,6 +275,99 @@ class PhoneChatTest {
         assertTrue("the engine keeps what it read for the next question", d.getBoolean(VlmService.K_KEEP))
         done("rewritten", later { VisionDescriber.rewrite(app, VisionPrompts.Ask("s", "a fox", 50)) }).getOrThrow()
         assertFalse("Enhance reads as before", seen.last().getBoolean(VlmService.K_KEEP))
+    }
+
+    // ---- the engine's own update ([VlmEngine.update]) ----
+
+    /** ⭐ Engine 4 is an engine still: no window, whatever the network. A phone with none, or with half of one, is asked. */
+    @Test
+    fun aPhoneWithTheEngineBeforeIsAskedForNothing() {
+        model()
+        sparseFile(File(ModelCatalog.root(app), "krea2_turbo/llm.gguf"), PromptSources.VL4B.bytes)
+        assertFalse(PhoneChat.isInstalled(app))
+        assertEquals("none: the window, as before", VlmEngineModel, PhoneChat.missing(app))
+        engineBefore()
+        assertTrue(PhoneChat.isInstalled(app))
+        assertTrue(VisionDescriber.canEnhance(app))
+        assertFalse(VlmEngine.isNewest(app))
+        assertEquals("vlm-engine-4", VlmEngine.named(app))
+        assertEquals("https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/vlm-engine-4/vlm-engine-4.zip", VlmEngine.PACK.before!!.first)
+        assertEquals("one address for the stamp and the archive", VlmEngine.URL, VlmEngine.PACK.url)
+        File(VlmEngine.dir(app), VlmEngine.MAIN).writeText("cut short")
+        assertFalse(PhoneChat.isInstalled(app))
+        engine()
+        assertEquals("vlm-engine-5", VlmEngine.named(app))
+    }
+
+    /** ⭐ One Send: the line with its bar while engine 5 comes, then the same message is answered, by the new engine. */
+    @Test
+    fun theNewEngineComesBeforeTheAnswerAndTheMessageGoesOnByItself() {
+        engineBefore()
+        val order = CopyOnWriteArrayList<String>()
+        service { d, _ -> order += "asked ${d.getString(VlmService.K_USER)} of ${VlmEngine.named(app)}"; "ok" }
+        vlmProcess(app, null)
+        val go = CountDownLatch(1)
+        VlmEngine.fetch = { _, progress, _ ->
+            order += "fetch"
+            progress(com.abrah.nightmare.ModelInstaller.Progress("downloading", VlmEngine.BYTES / 2, VlmEngine.BYTES))
+            go.await()
+            engine()
+            true
+        }
+        val out = later { chat().complete(user("go"), tools) }
+        until("the line") { VlmEngine.coming.value?.done == VlmEngine.BYTES / 2 }
+        assertEquals("nothing is asked of the old engine meanwhile", listOf("fetch"), order.toList())
+        go.countDown()
+        assertEquals("ok", done("answered", out).getOrThrow().getString("content"))
+        assertEquals(listOf("fetch", "asked go of vlm-engine-5"), order.toList())
+        assertNull(VlmEngine.coming.value)
+        done("Enhance", later { VisionDescriber.rewrite(app, VisionPrompts.Ask("s", "a fox", 50)) }).getOrThrow()
+        assertEquals("once", 1, order.count { it == "fetch" })
+    }
+
+    /** ⭐⭐ No network, a host that is down, a link where nothing arrives: engine 4 answers, and the next question does not wait for a new try. */
+    @Test
+    fun withoutANetworkTheEngineBeforeAnswers() {
+        engineBefore()
+        service { _, _ -> "by " + VlmEngine.named(app) }
+        vlmProcess(app, null)
+        fun chatSays() = done("answered", later { chat().complete(user("go"), tools) }).getOrThrow().getString("content")
+        VlmEngine.online = { false }
+        assertEquals("not even tried", "by vlm-engine-4", chatSays())
+        assertEquals("by vlm-engine-4", done("Enhance", later { VisionDescriber.rewrite(app, VisionPrompts.Ask("s", "a fox", 50)) }).getOrThrow())
+        val photo = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+        assertEquals("by vlm-engine-4", done("Describe", later { VisionDescriber.look(app, photo, VisionPrompts.Ask("s", "what is it", 50)) }).getOrThrow())
+        VlmEngine.online = { true }
+        var tries = 0
+        VlmEngine.fetch = { _, _, _ -> tries++; false }
+        assertEquals("by vlm-engine-4", chatSays())
+        assertEquals("by vlm-engine-4", chatSays())
+        assertEquals("one try, not one for each question", 1, tries)
+        VlmEngine.forgetTries()
+        VlmEngine.quietMs = 200
+        val given = CountDownLatch(1)
+        VlmEngine.fetch = { _, _, stop -> while (!stop()) Thread.sleep(10); given.countDown(); throw com.abrah.nightmare.ModelInstaller.Cancelled() }
+        assertEquals("nothing arrives", "by vlm-engine-4", chatSays())
+        assertTrue("and that try is given up", given.await(5, java.util.concurrent.TimeUnit.SECONDS))
+    }
+
+    /** ⚠ A process that is up has the old library open. ⭐ And Stop stops a message that waits for the engine. */
+    @Test
+    fun noUpdateUnderARunningEngineAndStopEndsTheWait() {
+        engineBefore()
+        service { _, _ -> "by " + VlmEngine.named(app) }
+        var tries = 0
+        VlmEngine.fetch = { _, _, stop -> tries++; while (!stop()) Thread.sleep(10); false }
+        assertEquals("by vlm-engine-4", done("answered", later { chat().complete(user("go"), tools) }).getOrThrow().getString("content"))
+        assertEquals(0, tries)
+        vlmProcess(app, null)
+        val c = chat()
+        val out = later { c.complete(user("go"), tools) }
+        until("it waits") { VlmEngine.coming.value != null }
+        c.abort()
+        assertEquals("cancelled", done("stopped", out).exceptionOrNull()?.message)
+        assertNull(VlmEngine.coming.value)
+        assertTrue("the engine before is untouched", VlmEngine.isInstalled(app))
     }
 
     /**
