@@ -1,0 +1,56 @@
+# Two blocks of FLUX.2 Klein on ggml's OpenCL part, GPU against processor, as a program and a small app. Nothing is published.
+name: klein-check
+on:
+  push:
+    branches: [klein-check]
+    paths: ["klein/**", ".github/workflows/klein-check.yml", "backend-patches/dit/**"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: "klein-${{ github.sha }}", restore-keys: klein- }
+      - name: The engine's tree with the GPU list
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q; sudo apt-get install -yq ninja-build ccache
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git ld
+          (cd ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp)
+          mv ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp sd
+          for p in $(grep -v '^#' backend-patches/dit/series-gpu | tr -s ' \r' '\n'); do case $p in
+            *.ggml.patch) patch -s -F0 -p1 -d sd/ggml < $p ;; *.sdcpp.patch) patch -s -F0 -p1 -d sd < $p ;; esac; done
+          python3 klein/try_all.py sd/ggml/src/ggml-opencl/ggml-opencl.cpp
+      - name: On the runner's processor, against itself
+        run: |
+          set -euo pipefail
+          cd sd; cmake -B host -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_BUILD_EXAMPLES=OFF -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > c.txt
+          cmake --build host > b.txt || { tail -30 b.txt; exit 1; }
+          I="-DGGML_MAX_NAME=160 -Isrc -Isrc/core -Iinclude -Iggml/include -Ithirdparty"
+          g++ -std=c++17 -O2 -w $I ../klein/klein_check.cpp -o t -Wl,--start-group $(find host -name '*.a') -Wl,--end-group -fopenmp -lpthread -ldl
+          ./t cpu o.bin 256; NM_CPU_AS_GPU=1 ./t gpu o.bin 256 | tee g.txt; grep -q 'is RIGHT' g.txt
+          python3 -c "import array; a = array.array('f', open('o.bin','rb').read()); a.reverse(); open('bad.bin','wb').write(a.tobytes())"
+          NM_CPU_AS_GPU=1 ./t gpu bad.bin 256 | grep 'is WRONG'
+      - name: For the phone
+        run: |
+          set -euo pipefail
+          N=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}; CL=$RUNNER_TEMP/opencl; B=$N/toolchains/llvm/prebuilt/linux-x86_64/bin
+          git clone -q --depth 1 https://github.com/KhronosGroup/OpenCL-Headers h; git clone -q --depth 1 https://github.com/KhronosGroup/OpenCL-ICD-Loader icd
+          cmake -S h -B h/b -DCMAKE_INSTALL_PREFIX=$CL > /dev/null; cmake --install h/b > /dev/null
+          T="-DCMAKE_TOOLCHAIN_FILE=$N/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DCMAKE_BUILD_TYPE=Release"
+          cmake -S icd -B icd/b -G Ninja $T -DOPENCL_ICD_LOADER_HEADERS_DIR=$CL/include -DBUILD_TESTING=OFF > /dev/null; cmake --build icd/b | tail -1
+          cd sd; cmake -B phone -G Ninja $T -DANDROID_STL=c++_static -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_BUILD_EXAMPLES=OFF -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16 \
+            -DGGML_OPENCL=ON -DGGML_OPENCL_USE_ADRENO_KERNELS=ON -DGGML_OPENCL_EMBED_KERNELS=ON -DOpenCL_INCLUDE_DIR=$CL/include -DOpenCL_LIBRARY=$PWD/../icd/b/libOpenCL.so \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > c.txt || { tail -30 c.txt; exit 1; }
+          cmake --build phone > b.txt || { grep -A5 error: b.txt | head -40; tail -20 b.txt; exit 1; }
+          O=$RUNNER_TEMP/out; mkdir -p $O
+          $B/aarch64-linux-android30-clang++ -std=c++17 -O2 -w -march=armv8.2-a+dotprod+fp16 -DNM_OPENCL -DGGML_MAX_NAME=160 -Isrc -Isrc/core -Iinclude -Iggml/include -Ithirdparty ../klein/klein_check.cpp -o $O/klein_check \
+            -static-libstdc++ -Wl,--start-group $(find phone -name '*.a') -Wl,--end-group ../icd/b/libOpenCL.so -llog -ldl -lm
+          $B/llvm-strip $O/klein_check; $B/llvm-readelf -d $O/klein_check | grep NEEDED
+          { echo "This app contains stable-diffusion.cpp and ggml, both under the MIT License, with changes."; for f in LICENSE ggml/LICENSE; do printf '\n\n==== %s\n\n' $f; cat $f; done; } > $O/licences.txt
+          cd ..; bash klein/app/build.sh $O/klein-check-unsigned.apk arm64-v8a $O/klein_check $O/licences.txt; sha256sum $O/*
+      - uses: actions/upload-artifact@v4
+        with: { name: klein-check, path: "${{ runner.temp }}/out", retention-days: 30 }
