@@ -27,6 +27,7 @@ class TestLanes(unittest.TestCase):
         self.root = tempfile.mkdtemp()
         os.makedirs(os.path.join(self.root, "tools"))
         shutil.copy(SCRIPT, os.path.join(self.root, "tools", "test_lanes.py"))
+        shutil.copy(os.path.join(os.path.dirname(SCRIPT), "test_classes.py"), os.path.join(self.root, "tools"))
         os.makedirs(os.path.join(self.root, "app"))
         self.forks(30)
         self.names = self.tree(CLASSES)

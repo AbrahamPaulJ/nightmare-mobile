@@ -23,6 +23,8 @@ import os
 import re
 import sys
 
+from test_classes import simple, test_classes
+
 LANES = 3
 COMPOSE = 8  # the most Compose classes in one JVM: the most that a green run had
 FULL = 200  # a run with fewer classes is a filtered rerun; app/build.gradle.kts keeps runs from the same count
@@ -37,39 +39,6 @@ if not fork:
 JVM = int(fork[1])
 
 
-def simple(name):
-    return name.rsplit(".", 1)[-1]
-
-
-def test_classes():
-    """Full names of the top-level test classes in app/src/test: a class with a @Test, or one extending such a class
-    (the Narrow* subclasses). ResultsFullscreenTest is left out: app/build.gradle.kts runs it last of all, whatever
-    the list says."""
-    has_test, runnable, supers = {}, {}, {}
-    top = re.compile(r"^((?:(?:open|abstract|internal|private|data) )*)class (\w+)([^\n{]*)", re.M)
-    for path in glob.glob(os.path.join(src, "**", "*.kt"), recursive=True):
-        text = open(path, encoding="utf-8").read()
-        pkg = re.search(r"^package ([\w.]+)", text, re.M)
-        prefix = pkg[1] + "." if pkg else ""
-        decls = list(top.finditer(text))
-        for i, m in enumerate(decls):
-            body = text[m.start():decls[i + 1].start() if i + 1 < len(decls) else len(text)]
-            sup = re.search(r":\s*([\w.]+)\(", m[3])
-            has_test[prefix + m[2]] = re.search(r"@Test\b", body) is not None
-            runnable[prefix + m[2]] = "abstract" not in m[1] and "private" not in m[1]
-            supers[prefix + m[2]] = simple(sup[1]) if sup else ""
-    tests = {n for n, t in has_test.items() if t}
-    changed = True
-    while changed:
-        changed = False
-        names = {simple(t) for t in tests}
-        for n, sup in supers.items():
-            if n not in tests and sup in names:
-                tests.add(n)
-                changed = True
-    return {n for n in tests if runnable[n] and simple(n) != "ResultsFullscreenTest"}
-
-
 def newest_full_run():
     """The XMLs of the newest run that held at least FULL classes: a kept copy, or the live folder if no filtered
     run has replaced it yet."""
@@ -82,7 +51,7 @@ def newest_full_run():
     return max(runs) if runs else (0, None, [])
 
 
-known = test_classes()
+known = test_classes(src)
 stale = False
 if "--check" in sys.argv:
     listed = set()
