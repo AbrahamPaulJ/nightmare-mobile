@@ -23,7 +23,7 @@ import com.abrah.nightmare.seedRoll
 import com.abrah.nightmare.ui.ResultFilter
 import com.abrah.nightmare.ui.ResultFilterOptions
 import com.abrah.nightmare.ui.ResultKind
-import com.abrah.nightmare.ui.ResultTags
+import com.abrah.nightmare.ResultTags
 import com.abrah.nightmare.ui.resultTileLabel
 import com.abrah.nightmare.ui.saveSelectedBody
 import com.abrah.nightmare.ui.savedToGallery

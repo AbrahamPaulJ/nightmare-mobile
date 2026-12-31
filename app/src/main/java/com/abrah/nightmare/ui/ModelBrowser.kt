@@ -309,6 +309,9 @@ const val V73_FP16_LABEL = "8 Gen 2, 7+ Gen 3, 8 Gen 3+"
 /** ⭐ ...and one the 8 Gen 2 takes and no other chip of its generation ([com.abrah.nightmare.Build.gen2Too]). ⚠ Short: every phone reads it, and "8 Gen 2, 8 Gen 3+" squeezed "Not installed" on a 360 dp card. */
 const val GEN2_LABEL = "8 Gen 2+"
 
+/** ⭐ ...and Image to 3D on a 7+ Gen 3 or 7 Gen 4, which "8 Gen 2+" would count in ([com.abrah.nightmare.three.Trellis.offeredOn]). */
+const val OBJECTS_V73_LABEL = "8 Gen 2, 8s Gen 3+, 8 Gen 3+"
+
 /**
  * ⭐ ...and the built-in SD 1.5 Swap models, read on a v73 chip that gets none of their files: they need 8 MB of the NPU's own memory, which
  * the 8s Gen 4 has and the 8s Gen 3 has not. ⚠ Not the 7+ Gen 3: its memory was never measured (`docs/DEVICES.md`), and without that it gets none.
@@ -328,7 +331,7 @@ private fun fromGen1(floor: Int, gen1: Boolean, caps: com.abrah.nightmare.Device
 
 /** ⭐ A flow's chip badge on this phone. */
 internal fun flowChipLabel(r: com.abrah.nightmare.canvas.Recipe, caps: com.abrah.nightmare.DeviceProbe.Caps): String =
-    if (r.gen1RunsOn(caps)) GEN1_LABEL else if (r.v73Specs(caps).isNotEmpty()) GEN2_LABEL else if (r.closedOnSChip(caps)) V73_FP16_LABEL else if (r.floorOn(caps) != r.minArch) S_CHIPS_LABEL else fromGen1(r.minArch, r.gen1Model != null, caps)
+    if (caps.arch == 73 && !caps.gen2 && !caps.sChip && r.offeredOn?.invoke(caps) == false) OBJECTS_V73_LABEL else if (r.gen1RunsOn(caps)) GEN1_LABEL else if (r.v73Specs(caps).isNotEmpty()) GEN2_LABEL else if (r.closedOnSChip(caps)) V73_FP16_LABEL else if (r.floorOn(caps) != r.minArch) S_CHIPS_LABEL else fromGen1(r.minArch, r.gen1Model != null, caps)
 
 /**
  * ⭐ A model's: the LOWEST floor of any build ([StatusLine]). ⭐ ...or [GEN1_LABEL] where only its 8 Gen 1 route runs it

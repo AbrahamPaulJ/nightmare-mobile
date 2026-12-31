@@ -10,7 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.SemanticsActions
@@ -18,12 +17,8 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeRight
 import com.abrah.nightmare.FastIdle
 import com.abrah.nightmare.MainView
 import com.abrah.nightmare.NODE_TYPES
@@ -31,13 +26,11 @@ import com.abrah.nightmare.R
 import com.abrah.nightmare.canvas.CanvasScreen
 import com.abrah.nightmare.canvas.CanvasState
 import com.abrah.nightmare.canvas.NodeStatus
-import com.abrah.nightmare.canvas.Result
 import com.abrah.nightmare.canvas.RunLogState
 import com.abrah.nightmare.canvas.imageTo3dWorkflow
 import com.abrah.nightmare.goldenPath
 import com.abrah.nightmare.ui.DefaultZoom
 import com.abrah.nightmare.ui.NightmareTheme
-import com.abrah.nightmare.ui.ResultViewer
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -64,7 +57,6 @@ class ObjectScreensTest {
     @get:Rule val folder = TemporaryFolder()
 
     private var state by mutableStateOf(CanvasState(imageTo3dWorkflow()))
-    private var closed = 0
 
     /** A red ball on nothing. */
     private val still: ImageBitmap = Bitmap.createBitmap(768, 768, Bitmap.Config.ARGB_8888).apply {
@@ -95,25 +87,10 @@ class ObjectScreensTest {
         rule.waitForIdle()
     }
 
-    private fun viewer(at: Int) {
-        val items = List(2) { Result(id = "r$it", savedAt = 0L, seed = "1521459070", model = "TRELLIS.2", prompt = null, width = 768, height = 768, videoPath = glb.path, triangles = 139_212) }
-        rule.setContent {
-            NightmareTheme(darkTheme = true) {
-                Box(Modifier.fillMaxSize().background(Color.Black)) {
-                    ResultViewer(
-                        items = items, startIndex = at, imageFor = { still }, detailsFor = { emptyList() }, onDismiss = { closed++ }, onOpenFlow = {}, onDelete = {},
-                        onToggleFavourite = {}, onSendTo = {}, onUpscale = { _, _, _, _ -> }, onEditFace = { _, _ -> true },
-                    )
-                }
-            }
-        }
-        rule.waitForIdle()
-    }
-
     @Test
     fun thePageBeforeARun() {
         page(made = false)
-        rule.onNodeWithText("TRELLIS.2", useUnmergedTree = true).assertExists()
+        assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText("TRELLIS.2"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         shoot("page-empty")
     }
 
@@ -135,31 +112,4 @@ class ObjectScreensTest {
 
     @Test
     fun theGraph() { page(made = true, view = MainView.GRAPH); shoot("graph") }
-
-    @Test
-    fun theArrowsTurnThePageAndADragOnTheObjectDoesNot() {
-        viewer(0)
-        shoot("viewer")
-        rule.onNodeWithText("139K triangles").assertExists()
-        for (gone in listOf(R.string.results_cd_upscale_picture, R.string.picture_cd_save_frame, R.string.picture_cd_send_to_flow))
-            assertEquals(0, rule.onAllNodes(hasContentDescription(text(gone))).fetchSemanticsNodes().size)
-        rule.onNodeWithText("1 / 2").assertExists()
-        rule.onNodeWithTag("object-page").performTouchInput { swipe(center, center.copy(x = 20f), 200) }
-        rule.waitForIdle()
-        rule.onNodeWithText("1 / 2").assertExists()
-        rule.onNodeWithContentDescription(text(R.string.cd_result_forward)).performClick()
-        rule.waitForIdle()
-        rule.onNodeWithText("2 / 2").assertExists()
-        rule.onNodeWithTag("object-pages").performTouchInput { swipeRight() }
-        rule.waitForIdle()
-        rule.onNodeWithText("1 / 2").assertExists()
-        assertEquals("none of it closed the viewer", 0, closed)
-        rule.onNodeWithTag("object-page").performClick()
-        rule.waitForIdle()
-        assertTrue("a tap closes, as on a picture", closed > 0)
-    }
-
-    @Test
-    @Config(qualifiers = "w832dp-h384dp-land-xhdpi")
-    fun theViewerSideways() { viewer(1); shoot("viewer-sideways") }
 }

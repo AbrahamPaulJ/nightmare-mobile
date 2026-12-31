@@ -7,6 +7,7 @@ import com.abrah.nightmare.Node
 import com.abrah.nightmare.NodeType
 import com.abrah.nightmare.Port
 import com.abrah.nightmare.Source
+import com.abrah.nightmare.fileBehind
 
 /**
  * Where the nodes are, and where a finger lands.

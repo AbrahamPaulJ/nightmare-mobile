@@ -69,8 +69,6 @@ object ObjectNode : NodeType {
                 val cut = ObjectCut.of(android, photo) { ctx.freeEngine?.let { free -> runBlocking { free() } } }
                 picture.outputStream().use { check(cut.compress(Bitmap.CompressFormat.PNG, 100, it)) { "the cut out picture could not be written" } }
             }
-            // ⚠ The program needs the memory a loaded picture model holds.
-            ctx.freeEngine?.invoke()
             val made = SolidEngine.make(android, picture, seed, ctx.onProgress)
             // ⚠ A phone whose OpenGL refuses still keeps its object: the picture it was made from stands for it.
             val still = objectStill(made.file, POSTER) ?: photo
