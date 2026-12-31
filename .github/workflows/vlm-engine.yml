@@ -112,6 +112,13 @@ jobs:
           path: out/
           if-no-files-found: error
 
+      - name: Upload the check for a phone's shell
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-kept-prefix
+          path: build/test_kept_prefix
+          if-no-files-found: error
+
   same-text:
     if: ${{ inputs.same_text }}
     strategy:

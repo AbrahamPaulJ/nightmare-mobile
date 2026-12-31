@@ -25,12 +25,13 @@ static const float CLEAR = 1.0f;
 struct Result {
   Tokens said;
   std::vector<float> gaps, logits;  // the first logits; at each token, how far the best is ahead of the second
-  double s = 0;
+  double s = 0, w = 0;              // seconds to read the prompt and to write the answer
   size_t kept = 0, bytes = 0, saves = 0;
   std::string how;
 };
 
 static void answer(llama_context* ctx, const llama_vocab* vocab, KeptPrefix* k, int most, Result* r) {
+  const auto t0 = std::chrono::steady_clock::now();
   const int nv = llama_vocab_n_tokens(vocab);
   for (int i = 0; i < most; ++i) {
     const float* l = llama_get_logits_ith(ctx, -1);
@@ -45,10 +46,13 @@ static void answer(llama_context* ctx, const llama_vocab* vocab, KeptPrefix* k, 
     if (llama_decode(ctx, llama_batch_get_one(&t, 1)) != 0) break;
     k->tokens.push_back(t);
   }
+  r->w = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
 }
 
 int main(int argc, char** argv) {
   if (argc < 3) return 2;
+  setvbuf(stdout, nullptr, _IOLBF, 0);
+  const auto began = std::chrono::steady_clock::now();
   llama_log_set([](ggml_log_level l, const char* t, void*) { if (l == GGML_LOG_LEVEL_WARN || l == GGML_LOG_LEVEL_ERROR) fputs(t, stderr); }, nullptr);
   ggml_backend_load_all();
   llama_model_params mp = llama_model_default_params();
@@ -65,6 +69,7 @@ int main(int argc, char** argv) {
   cp.type_k = cp.type_v = GGML_TYPE_Q8_0;
   llama_context* ctx = llama_init_from_model(model, cp);
   if (!ctx) return 2;
+  printf("loaded in %.1f s\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count());
   TurnMarks marks;
   if (!marks.find(vocab)) { fprintf(stderr, "no turn marks\n"); return 2; }
   printf("hybrid %d, user mark %zu tokens, tool mark %zu tokens\n", llama_model_is_hybrid(model), marks.user.size(), marks.tool.size());
@@ -142,8 +147,8 @@ int main(int argc, char** argv) {
     const auto got = pass(way);
     for (size_t i = 0; i < prompts.size(); ++i) {
       const Result& g = got[i];
-      printf("%-7s %zu: %zu tokens, %zu kept (%s), %zu saves %zu MB; %.1f s, in blocks %.1f s; ", names[way], i + 1,
-             prompts[i].size(), g.kept, g.how.c_str(), g.saves, g.bytes >> 20, g.s, base[i].s);
+      printf("%-7s %zu: %zu tokens, %zu kept (%s), %zu saves %zu MB; %.2f s, in blocks %.2f s; wrote %zu tokens in %.2f s, in blocks %zu in %.2f s; ", names[way], i + 1,
+             prompts[i].size(), g.kept, g.how.c_str(), g.saves, g.bytes >> 20, g.s, base[i].s, g.said.size(), g.w, base[i].said.size(), base[i].w);
       compare(base[i], g, way == STOPPED ? 5 : 48);
       if ((way == KEPT || way == STOPPED) && i > 0 && g.kept < question[i - 1]) fail("less kept than the question before");
       if (way == DAMAGED && g.how == "from a save") fail("a damaged save was used");
