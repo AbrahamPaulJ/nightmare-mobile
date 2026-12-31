@@ -14465,9 +14465,22 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 break
             }
             done++
-        } }; over = true } finally {
+        } }; over = true } catch (e: Throwable) {
+            // ⭐ A timed run says why it ended and how far it got, whatever ended it: nobody watched.
+            if (timed == null || e is kotlinx.coroutines.CancellationException) throw e
+            ErrorReport.record(e)
+            say("batch threw ${e.javaClass.simpleName}: ${e.message}", bad = true)
+            runError = thrownMessage(e)
+        } finally {
             // ⚠ A Cancel (or a throw) leaves by exception, past [settleBatch].
             if (!over) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { countKept(batchId, started) }
+        }
+        if (clock != null) runError?.let { why ->
+            val gone = clock.gone(android.os.SystemClock.elapsedRealtime())
+            val made = countKept(batchId, started).size
+            if (made > 0) runError = why + "\n" + getApplication<Application>().resources.let { r ->
+                r.getQuantityString(R.plurals.timed_stopped, made, made, com.abrah.nightmare.canvas.timeWords(r, gone), com.abrah.nightmare.canvas.timeWords(r, clock.minutes))
+            }
         }
         settleBatch(batchId, done, if (timed == null) combos.size else done, started, waited)
     }

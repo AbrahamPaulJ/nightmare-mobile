@@ -204,13 +204,18 @@ class BatchRunTest {
         vm.batteryNow = { 30.0 }
         vm.roomNow = { if (engine.asked.size < 2) 5L shl 30 else 500L shl 20 }
         assertEquals(2, timed(30).size)
-        assertEquals(app.getString(R.string.timed_no_space), vm.runError)
+        // ⭐ Why it stopped, how many there are and how far it got: nobody was looking.
+        assertEquals(app.getString(R.string.timed_no_space) + "\nStopped after 2 pictures, 0\u00A0min of 30\u00A0min. They are in Results.", vm.runError)
         assertEquals(2, kept().size)
         vm.roomNow = { 5L shl 30 }
         engine.failsAt = 2
         assertEquals("a failed picture ends it, as any batch", 2, timed(30).size)
-        assertTrue(vm.runError != null)
+        assertTrue(vm.runError!!, "the engine said no" in vm.runError!! && "Stopped after 1 picture," in vm.runError!!)
         assertEquals(3, kept().size)
+        engine.failsAt = 0
+        timed(30) { if (it == 3) throw OutOfMemoryError("no room") }
+        assertTrue(vm.runError!!, "Stopped after 2 pictures," in vm.runError!!)
+        assertEquals("a run that ends by its time says nothing", null, run { timed(1); vm.runError })
     }
 
     /** ⭐ An hour and more runs only with its tick, which a flow opened later has not. */

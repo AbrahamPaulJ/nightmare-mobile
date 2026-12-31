@@ -2252,8 +2252,12 @@
     <string name="timed_cooling">I have cooling</string>
     <string name="timed_armed">Pictures for %1$s</string>
     <string name="timed_progress">Picture %1$d\n%2$s · %3$s left</string>
-    <string name="timed_no_space">Stopped: the phone has less than 1 GB free. The pictures made are in Results.</string>
+    <string name="timed_no_space">The phone has less than 1 GB free.</string>
     <string name="time_min">%1$d\u00A0min</string>
     <string name="time_h">%1$d\u00A0h</string>
     <string name="time_h_min">%1$d\u00A0h %2$d\u00A0min</string>
+    <plurals name="timed_stopped">
+        <item quantity="one">Stopped after %1$d picture, %2$s of %3$s. It is in Results.</item>
+        <item quantity="other">Stopped after %1$d pictures, %2$s of %3$s. They are in Results.</item>
+    </plurals>
 </resources>

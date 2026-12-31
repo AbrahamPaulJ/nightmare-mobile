@@ -2203,8 +2203,11 @@
     <string name="timed_cooling">냉각 수단이 있습니다</string>
     <string name="timed_armed">%1$s 동안 이미지 생성</string>
     <string name="timed_progress">이미지 %1$d\n%2$s · %3$s 남음</string>
-    <string name="timed_no_space">중지됨: 폰의 여유 공간이 1 GB 미만입니다. 만든 이미지는 결과에 있습니다.</string>
+    <string name="timed_no_space">폰의 여유 공간이 1 GB 미만입니다.</string>
     <string name="time_min">%1$d\u00A0분</string>
     <string name="time_h">%1$d\u00A0시간</string>
     <string name="time_h_min">%1$d\u00A0시간 %2$d\u00A0분</string>
+    <plurals name="timed_stopped">
+        <item quantity="other">이미지 %1$d장을 만든 뒤 중지됨(%2$s / %3$s). 이미지는 결과에 있습니다.</item>
+    </plurals>
 </resources>

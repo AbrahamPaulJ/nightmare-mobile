@@ -2209,8 +2209,11 @@
     <string name="timed_cooling">我有散热措施</string>
     <string name="timed_armed">持续生成 %1$s</string>
     <string name="timed_progress">第 %1$d 张\n%2$s · 剩余 %3$s</string>
-    <string name="timed_no_space">已停止：手机可用空间不足 1 GB。已生成的图片在“结果”中。</string>
+    <string name="timed_no_space">手机可用空间不足 1 GB。</string>
     <string name="time_min">%1$d\u00A0分钟</string>
     <string name="time_h">%1$d\u00A0小时</string>
     <string name="time_h_min">%1$d\u00A0小时 %2$d\u00A0分钟</string>
+    <plurals name="timed_stopped">
+        <item quantity="other">生成 %1$d 张图片后停止，已用 %2$s / %3$s。图片在“结果”中。</item>
+    </plurals>
 </resources>
