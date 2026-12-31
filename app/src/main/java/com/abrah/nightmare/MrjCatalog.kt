@@ -31,9 +31,10 @@ object MrjCatalog {
     /**
      * ⭐ Whether this phone runs it (the user, 2026-12-09: "be generous with the gating, gate only if sure, and just warn").
      * [NO] only when sure: a QNN repo with no zip for this chip's tier (a context binary is built for one NPU). [UNSURE]: an
-     * unknown chip, or a DiT family none of whose catalogue models this phone can run; shown, with a warning.
+     * unknown chip, or a file whose name tells no family; shown, with a warning. [UNLIKELY] (Abraham, 2027-01-01): a chip and a
+     * family we know, and none of that family's catalogue models has a build for this phone, by chip or by RAM.
      */
-    enum class Fit { OK, UNSURE, NO }
+    enum class Fit { OK, UNSURE, UNLIKELY, NO }
 
     data class Entry(
         val repo: String,
@@ -238,11 +239,11 @@ object MrjCatalog {
     fun seenAfter(old: Map<String, Long>?, keys: Collection<String>, now: Long): Map<String, Long> =
         keys.associateWith { k -> old?.get(k) ?: if (old == null) 0L else now }
 
-    /** [Fit] for a DiT family on this phone: UNSURE when no catalogue model of it has a build here, or it is unknown. */
+    /** [Fit] for a DiT family on a KNOWN phone: UNLIKELY when no catalogue model of it has a build here, UNSURE when we cannot tell. */
     private fun ditFit(family: Family?, caps: DeviceProbe.Caps): Fit {
         if (family == null) return Fit.UNSURE
         val specs = ModelCatalog.all.filter { it.family == family && !it.isCustom }
-        return if (specs.any { it.buildFor(caps) != null }) Fit.OK else Fit.UNSURE
+        return if (specs.isEmpty()) Fit.UNSURE else if (specs.any { it.buildFor(caps) != null }) Fit.OK else Fit.UNLIKELY
     }
 
     // ---- live, cached -----------------------------------------------------------------------------------------

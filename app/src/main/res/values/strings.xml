@@ -2113,6 +2113,9 @@
     <string name="mrj_sort_newest">Newest first</string>
     <string name="mrj_unsure">May not run on this phone: support depends on the device. Install at your own risk.</string>
     <string name="mrj_no_fit">Not built for this phone\'s chip.</string>
+    <string name="mrj_unlikely">Probably won\'t run on this phone.</string>
+    <string name="mrj_ask_unlikely">This model probably won\'t run on this phone. Download anyway?</string>
+    <string name="mrj_ask_no_fit">This model is not built for this phone\'s chip. Download anyway?</string>
     <string name="music_yue_about">YuE2 3B (M-A-P, weights CC BY-NC 4.0) for Music: a different model with its own voice and style, from yue2.cpp. It writes a score first (the Planner switch), then the sound. Choose it with the Music node\'s Model.</string>
     <string name="music_preview_ready">%1$s of the song is ready to hear</string>
     <string name="music_preview_done">The song is finished</string>

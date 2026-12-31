@@ -123,7 +123,7 @@ class MusicCardOfferTest {
     fun everyMusicCardWithAChipGateIsDrawnByTheOneRule() {
         val src = java.io.File("src/main/java/com/abrah/nightmare/ui/ModelsScreen.kt").readText().replace("\r\n", "\n")
         val cards = src.substringAfter("val musicCards:").substringBefore("val upscalerItems")
-        for (model in listOf("XL", "YUE", "FLASH")) {
+        for (model in listOf("TURBO", "XL", "YUE", "FLASH")) {
             val uses = Regex("""onUseMusic\(com\.abrah\.nightmare\.music\.MusicNode\.$model\)""").findAll(cards).toList()
             assertTrue("$model has a card", uses.isNotEmpty())
             for (u in uses) {

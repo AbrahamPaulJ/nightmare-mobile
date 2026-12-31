@@ -72,6 +72,39 @@ class MrjCatalogTest {
         assertEquals(MrjCatalog.Fit.OK, MrjCatalog.fitFor(sd15, snapdragon))
     }
 
+    /** ⭐ Abraham, 2027-01-01: a DiT whose family has no build for this phone probably won't run; an unknown chip or family is only unsure. */
+    @Test
+    fun aDitWithNoBuildForThisPhoneIsUnlikely() {
+        fun dit(name: String) = MrjCatalog.ditEntries("""[{"type":"file","path":"$name-Q4_0.gguf","size":1}]""").single()
+        val files = listOf("moss-a", "flux2-klein-4b-a", "krea2-a", "zimage-a").map(::dit)
+        val gb = 1L shl 30
+        val phones = linkedMapOf(
+            "8 Elite 12 GB" to DeviceProbe.Caps(79, 8, true, "SM8750", ramBytes = 11 * gb),
+            "8 Elite 8 GB" to DeviceProbe.Caps(79, 8, true, "SM8750", ramBytes = 15 * gb / 2),
+            "8 Gen 3 8 GB" to DeviceProbe.Caps(75, 8, true, "SM8650", ramBytes = 15 * gb / 2),
+            "8 Gen 2 12 GB" to DeviceProbe.Caps(73, 8, true, "SM8550", ramBytes = 11 * gb),
+            "8s Gen 3 12 GB" to DeviceProbe.Caps(73, 4, true, "SM8635", ramBytes = 11 * gb),
+            "8s Gen 3 8 GB" to DeviceProbe.Caps(73, 4, true, "SM8635", ramBytes = 15 * gb / 2),
+            "8 Gen 1 12 GB" to DeviceProbe.Caps(69, 8, true, "SM8450", ramBytes = 11 * gb),
+            "888 8 GB" to DeviceProbe.Caps(68, 2, true, "SM8350", ramBytes = 15 * gb / 2),
+            "MediaTek 12 GB" to DeviceProbe.Caps(68, 2, false, "MT6989", ramBytes = 11 * gb, qualcomm = false),
+        )
+        val got = listOf(true, false).flatMap { cl ->
+            DitGpu.openClForTest = cl
+            phones.map { (n, c) -> "$n opencl=$cl: " + files.joinToString(" ") { MrjCatalog.fitFor(it, c).name } }
+        }
+        DitGpu.openClForTest = null
+        java.io.File("build/mrj-table.txt").writeText(got.joinToString("\n"))
+        fun fit(name: String, phone: String) = MrjCatalog.fitFor(dit(name), phones.getValue(phone))
+        assertEquals("the control", MrjCatalog.Fit.OK, fit("krea2-a", "8 Elite 12 GB"))
+        assertEquals("by RAM", MrjCatalog.Fit.UNLIKELY, fit("krea2-a", "8 Elite 8 GB"))
+        assertEquals("by chip", MrjCatalog.Fit.UNLIKELY, fit("krea2-a", "8s Gen 3 12 GB"))
+        assertEquals("no family in its name", MrjCatalog.Fit.UNSURE, fit("somemodel", "8s Gen 3 12 GB"))
+        val unknown = DeviceProbe.Caps(DeviceProbe.FLOOR_ARCH, 2, false, "SM9999", ramBytes = 15 * gb / 2)
+        assertFalse(unknown.known)
+        assertEquals("a chip not known yet", MrjCatalog.Fit.UNSURE, MrjCatalog.fitFor(dit("krea2-a"), unknown))
+    }
+
     @Test
     fun sdxlNeedsAnEightGenThreeAndUpscalersAreKnown() {
         val sdxl = """[{"type":"file","path":"IntoRealism_Ultra_V11_qnn2.28_8gen3.zip","size":3789403504}]"""
@@ -124,6 +157,11 @@ class MrjCatalogTest {
         // ⚠ "May not run" is the person's call, and bytes that are here or coming are never down there.
         val may = HarnessViewModel.MrjRow(e("may.zip", MrjCatalog.Kind.SDXL, 1, 40, MrjCatalog.Fit.UNSURE), installed = false, progress = null)
         val half = HarnessViewModel.MrjRow(e("half.zip", MrjCatalog.Kind.SDXL, 9, 1, MrjCatalog.Fit.NO), installed = false, progress = null, partial = true)
+        // ⭐ A family with no build for this phone is down there with them (Abraham, 2027-01-01), a stopped download of one is not.
+        val unlikely = HarnessViewModel.MrjRow(e("krea2-u-Q4_0.gguf", MrjCatalog.Kind.DIT, 8, 2, MrjCatalog.Fit.UNLIKELY), installed = false, progress = null)
+        assertEquals(listOf("big_sdxl.zip", "krea2-u-Q4_0.gguf"), names(sections(rows + unlikely).unsupported))
+        assertTrue("krea2-u-Q4_0.gguf" in names(sections(rows + unlikely.copy(resumes = true)).available))
+        assertTrue("krea2-u-Q4_0.gguf" in names(sections(rows + unlikely.copy(installed = true)).installed))
         val more = rows + may + half
         assertEquals(listOf("may.zip", "moss-b-Q4_0.gguf", "half.zip"), names(sections(more).available))
         assertEquals(listOf("may.zip", "moss-b-Q4_0.gguf", "half.zip"), names(sections(more, sort = com.abrah.nightmare.ui.MrjSort.SIZE).available))

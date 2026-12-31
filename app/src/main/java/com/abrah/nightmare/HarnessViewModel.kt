@@ -5467,6 +5467,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val entry: MrjCatalog.Entry, val installed: Boolean, val progress: ModelInstaller.Progress?,
         /** [MrjCatalog.isPartial]. */
         val partial: Boolean = false,
+        /** ⭐ A stopped download of it is saved ([MrjCatalog.savedFile]): Download goes on with it. */
+        val resumes: Boolean = false,
     )
 
     var mrjRows by mutableStateOf<List<MrjRow>>(emptyList())
@@ -5494,7 +5496,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun mrjRowsOf(entries: List<MrjCatalog.Entry>): List<MrjRow> {
         val ctx = getApplication<Application>()
         return entries.filter { Prefs.matureContent || !it.mature }.map { e ->
-            MrjRow(e, MrjCatalog.isInstalled(ctx, e), installProgress.takeIf { installing == e.id }, MrjCatalog.isPartial(ctx, e))
+            MrjRow(e, MrjCatalog.isInstalled(ctx, e), installProgress.takeIf { installing == e.id }, MrjCatalog.isPartial(ctx, e), ModelInstaller.partialBytes(MrjCatalog.savedFile(ctx, e)) > 0)
         }
     }
 

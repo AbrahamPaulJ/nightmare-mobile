@@ -239,6 +239,14 @@ internal fun ToolRow.unsupported(): Boolean = !supported && !installed && !parti
 
 internal fun VideoRow.unsupported(): Boolean = supported == false && !complete && installedBytes == 0L && progress == null
 
+/** ⭐ No published build loads on this chip and none is here. */
+internal fun UpscalerRow.unsupported(): Boolean = !installed && build == null
+
+/** ⭐ One of Mr.J's that is not for this phone, by chip or by RAM, with nothing of it here or coming: its section, and Download asks first. */
+internal fun com.abrah.nightmare.HarnessViewModel.MrjRow.unsupported(): Boolean =
+    (entry.fit == com.abrah.nightmare.MrjCatalog.Fit.NO || entry.fit == com.abrah.nightmare.MrjCatalog.Fit.UNLIKELY) &&
+        !installed && !partial && !resumes && progress == null
+
 /** ⭐ What the list shows, in its three sections. */
 data class ModelSections(
     val installed: List<ModelRow>,
