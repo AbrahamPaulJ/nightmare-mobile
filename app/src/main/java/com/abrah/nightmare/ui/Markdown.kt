@@ -104,7 +104,7 @@ internal fun withoutPictures(md: String): String {
 }
 
 /** `(address)`, brackets in it too: "(/a/cow (1).png)". */
-private const val ADDRESS = """\((?:[^()]|\([^()]*\))*\)"""
+private const val ADDRESS = """\((?:[^()]++|\([^()]*\))*\)"""
 
 /** `![words](address)` and `![words][name]`, also as a link: `[![words](address)](address)`. */
 private val PICTURE = Regex("""\[?!\[([^\]]*)](?:$ADDRESS|\[[^\]]*])(?:]$ADDRESS)?""")

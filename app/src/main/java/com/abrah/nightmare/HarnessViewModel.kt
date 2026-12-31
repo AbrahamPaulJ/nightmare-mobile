@@ -7958,6 +7958,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (wish == null) return runCanvasOrBatch()
         chatWish = wish
         runCanvas()
+        viewModelScope.launch {
+            // ⚠ Twice: a Run that learnt from its failure starts again by itself. Over, with no second window, the wish is used up.
+            repeat(2) { runJob?.join() }
+            if (missingModel == null) chatWish = null
+        }
     }
 
     /** ⭐ [w] as this Run takes it: the Chat's own enlarges only when that was asked for. */
@@ -14421,7 +14426,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * nodes whose params actually moved are re-run, so a 4-seed batch pays for
      * four samplers and one of everything upstream.
      */
-    fun runBatch(spec: BatchSpec) = runBatch(spec, null)
+    fun runBatch(spec: BatchSpec): String? {
+        chatWish = null
+        return runBatch(spec, null)
+    }
 
     /** [timed]: the pictures go on, each with a new random seed, until its time is over. */
     private fun runBatch(spec: BatchSpec, timed: TimedRun.Set?) = run("batch", ::canvasModels) {

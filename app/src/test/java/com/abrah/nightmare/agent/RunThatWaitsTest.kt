@@ -218,6 +218,11 @@ class RunThatWaitsTest {
         vm.runFromWindow(); ended()
         assertNull("nobody asked: ${vm.missingModel}", vm.missingModel)
         assertNull(vm.runError)
+        // That Run is over: a batch of the person's own asks for the switch's upscaler.
+        val seeds = com.abrah.nightmare.BatchAxis(g().nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }.id, "seed", listOf("1", "2"))
+        vm.runBatch(com.abrah.nightmare.BatchSpec(listOf(seeds))); ended()
+        assertTrue("${vm.missingModel}", enlarges())
+        vm.dismissMissingModel()
         stoppedAtWindow(switch = false, asked = true)
         vm.runFromWindow(); ended()
         assertTrue("asked, and wants its upscaler: ${vm.missingModel}", enlarges())
