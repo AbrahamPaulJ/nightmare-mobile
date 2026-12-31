@@ -2,7 +2,8 @@
 
 **A free Android app for on-device AI image generation, video and music, fully offline.** Run Stable Diffusion 1.5, SDXL,
 FLUX.2, Z-Image, Qwen Image, Ideogram 4 and Wan 2.2 video on the Snapdragon NPU: over 110 ready models, plus your own from
-CivitAI, with ComfyUI-style nodes made for touch. Download a model once: after that, no server, no account, no cloud.
+CivitAI, with ComfyUI-style nodes made for touch. No Snapdragon? Stable Diffusion 1.5 also runs on the CPU or GPU of Dimensity,
+Exynos and Tensor phones. Download a model once: after that, no server, no account, no cloud.
 
 **[Download the APK](https://github.com/AbrahamPaulJ/nightmare-mobile/releases/latest)** ·
 **[Demo video](https://abrahampaulj.github.io/nightmare-mobile/demo/)** ·
