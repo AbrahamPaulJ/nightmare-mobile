@@ -39,7 +39,7 @@ class DeviceSheetTest {
     private val mediatek = Caps(arch = 68, vtcmMb = 2, measured = false, soc = "MT6989", qualcomm = false)
     private val unknown = Caps(arch = 68, vtcmMb = 2, measured = false, soc = "SM7999")
 
-    private fun runs(c: Caps) = DeviceRuns.on(c, neodragonNo = false, chatEngine = true)
+    private fun runs(c: Caps) = DeviceRuns.on(c, neodragonNo = false, chatEngine = true, mature = false)
 
     private fun show(c: Caps, dark: Boolean = true, black: Boolean = false, accent: Prefs.Accent = Prefs.Accent.VIOLET, onShare: (String) -> Unit = {}) {
         rule.setContent {
@@ -101,6 +101,19 @@ class DeviceSheetTest {
         val no = app.getString(R.string.cannot_run_it)
         rule.onNode(hasText(app.getString(R.string.device_videos)) and hasStateDescription(no)).assertExists()
         rule.onNode(hasText(app.getString(R.string.mb_kind_music)) and hasStateDescription(app.getString(R.string.device_supported))).assertExists()
+    }
+
+    /** ⚠ Neodragon's own check failed on this phone: Wan is still a video, and it counts. Neither on a chip below both. */
+    @Test
+    fun wanIsAVideoWithoutNeodragon() {
+        fun on(c: Caps, neodragonNo: Boolean = true, mature: Boolean = false) = DeviceRuns.on(c, neodragonNo, chatEngine = true, mature = mature)
+        assertTrue(on(s25).videos)
+        assertFalse("no Wan and no Neodragon", on(Caps(68, 4, true, "SM8350", 7_500_000_000)).videos)
+        val video = com.abrah.nightmare.ModelCatalog.video.filter { !it.hiddenHere(s25, here = false) }
+        val pictures = com.abrah.nightmare.ModelCatalog.builtInFor(s25).filter { !it.hiddenHere(s25, here = false) && com.abrah.nightmare.MossModes.counts(it.id, s25) }
+        assertTrue("a control: there is an adult one of each", video.any { it.mature } && pictures.any { it.mature })
+        assertEquals("as Models lists them", (pictures + video).count { !it.mature }, on(s25).total)
+        assertEquals("...and with Show mature content on", (pictures + video).size, on(s25, mature = true).total)
     }
 
     @Test
