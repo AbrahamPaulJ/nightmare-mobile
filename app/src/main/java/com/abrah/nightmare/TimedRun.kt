@@ -5,7 +5,7 @@ package com.abrah.nightmare
  * seed's own sweep ("45 min", [BatchParams.keyFor]), so a flow keeps it and it is never a second thing beside a count.
  * ⚠ Another knob armed beside it goes round and round until the time is over.
  */
-internal object TimedRun {
+object TimedRun {
     const val MOST = 180
 
     /** ⭐ From here on the window is red and wants its tick. */
