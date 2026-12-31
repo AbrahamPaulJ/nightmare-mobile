@@ -57,8 +57,10 @@ models to download, or your own (experimental). The other models need a Snapdrag
   `/sdapi/v1/txt2img`, so other apps can use your phone as their image generator.
 
 <p align="center">
-  <img src="docs/media/screens.jpg" alt="Nine screens of the app on a phone: a picture from a text prompt, the node graph, a MiniMax H3 clip with sound, painting an inpaint mask, a render in progress, sending a picture to another flow, the Models and Flows pages, and Results">
+  <img src="docs/media/app-inpaint.png" width="48%" alt="Nightmare Mobile's Default view on a phone: the prompt and the photo on the left, the settings of Anima Inpaint on the right, Run at the bottom">
+  <img src="docs/media/app-swap.gif" width="48%" alt="A finished character swap made on the phone with Anima Inpaint: the slider goes from the photo to the result, one character is replaced in both panels and the rest stays">
 </p>
+<p align="center"><em>Left: the Default view with Anima Inpaint. Right: a character swap made on the phone, before and after.</em></p>
 
 **[Everything it does](https://abrahampaulj.github.io/nightmare-mobile/features/)**, with measurements, and the **[user guide](https://abrahampaulj.github.io/nightmare-mobile/)**, which explains each part.
 
