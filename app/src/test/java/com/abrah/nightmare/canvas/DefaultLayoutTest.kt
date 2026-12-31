@@ -400,11 +400,11 @@ class DefaultLayoutTest {
             }
         }
         // ⭐ Beside each other they share one size, and grow back to the full one with the room.
-        for (r in rows) for (w in listOf(40, 60, 120)) {
+        for (r in rows) for (w in listOf(40, 60, 94)) { // ⚠ Four times 94 still fits the page of 384.
             rule.runOnIdle { row = r; wide = w }
             rule.waitForIdle()
             val sizes = r.map { drawnSize(it) }
-            assertTrue("$r at $w dp: $sizes", sizes.max() - sizes.min() < 0.01f && (w < 120 || sizes.min() > 0.99f))
+            assertTrue("$r at $w dp: $sizes", sizes.max() - sizes.min() < 0.01f && (w < 94 || sizes.min() > 0.99f))
         }
     }
 
