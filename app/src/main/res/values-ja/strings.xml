@@ -2088,6 +2088,9 @@
     <string name="mrj_sort_newest">新しい順</string>
     <string name="mrj_unsure">この端末では動かない可能性があります。対応はデバイスによります。自己責任でインストールしてください。</string>
     <string name="mrj_no_fit">この端末のチップ向けではありません。</string>
+    <string name="mrj_unlikely">この端末ではおそらく動きません。</string>
+    <string name="mrj_ask_unlikely">このモデルはこの端末ではおそらく動きません。それでもダウンロードしますか？</string>
+    <string name="mrj_ask_no_fit">このモデルはこの端末のチップ向けではありません。それでもダウンロードしますか？</string>
     <string name="music_yue_about">音楽用の YuE2 3B（M-A-P、重みは CC BY-NC 4.0）：独自の声とスタイルを持つ別モデル。yue2.cpp で動きます。まず楽譜を書き（プランナー）、次に音を作ります。「音楽」ノードのモデルで選びます。</string>
     <string name="music_preview_ready">曲の %1$s まで聴けます</string>
     <string name="music_preview_done">曲が完成しました</string>

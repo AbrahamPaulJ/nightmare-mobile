@@ -149,8 +149,8 @@ internal fun musicCardOffer(runs: Boolean, installed: Boolean, saysWhy: Boolean 
     MusicCardOffer(download = runs && !installed, use = runs && installed, cannotRun = !runs && (!installed || !saysWhy))
 
 /**
- * ⭐ The card of a music model that not every chip runs (XL, YuE2, Flash, YuE2's covers): [AddonCard] with what
- * [musicCardOffer] says it offers here.
+ * ⭐ The card of every shipped music model: [AddonCard] with what [musicCardOffer] says it offers here. ⚠ ACE-Step 1.5 too:
+ * on cores older than any build's its own card kept a Download that could not work.
  */
 @Composable
 private fun MusicModelCard(
@@ -162,6 +162,7 @@ private fun MusicModelCard(
     onDelete: () -> Unit,
     onUse: () -> Unit,
     terms: Int? = null,
+    onMusicRunOn: () -> Unit = {},
 ) {
     val note = musicNote(row.onCpu, row.npuWrong, row.cpuOnly) ?: row.experimentalOn?.let { stringResource(R.string.moss_experimental, it) }
     val offer = musicCardOffer(row.supported, row.installed, saysWhy = row.npuWrong)
@@ -181,6 +182,8 @@ private fun MusicModelCard(
         unsupportedNote = if (offer.cannotRun) note ?: stringResource(R.string.cannot_run_it) else null,
         note = note,
         terms = terms?.let { stringResource(it) },
+        musicRunOn = row.runOn,
+        onMusicRunOn = onMusicRunOn,
     )
 }
 
@@ -580,6 +583,8 @@ fun ModelsScreen(
     var deletingUpscaler by remember { mutableStateOf<UpscalerSpec?>(null) }
     // ⚠ Audit A13-1: the one Delete on Models that did not ask.
     var deletingMrj by remember { mutableStateOf<com.abrah.nightmare.MrjCatalog.Entry?>(null) }
+    // ⭐ The one of his whose Download asks first: it is under "Not for this phone" (Abraham, 2027-01-01).
+    var askingMrj by remember { mutableStateOf<com.abrah.nightmare.MrjCatalog.Entry?>(null) }
     // ⚠⚠⚠ …and the same for the video models, which is the BIGGEST delete in
     // the app and shipped without one. A checkpoint asks before costing a ~1 GB
     // re-download and an upscaler asks before costing 24 MB; this threw away
@@ -756,20 +761,11 @@ fun ModelsScreen(
         val musicCards: () -> List<ModelHit> = { buildList {
                     if (music != null) add(ModelHit(music.label, MUSIC_WORDS, music.installed, onDisk = music.onDisk, family = MusicFamily.ACE_STEP.name, unsupported = music.unsupported()) {
                         item {
-                            AddonCard(
-                                title = music.label,
-                                detail = stringResource(R.string.music_about),
-                                note = musicNote(music.onCpu, music.npuWrong, music.cpuOnly),
-                                installed = music.installed,
-                                sizeBytes = if (music.installed) music.onDisk else music.bytes,
-                                busy = busy,
-                                progress = music.progress,
-                                partial = music.partial,
-                                onCancel = onCancel,
+                            MusicModelCard(
+                                music, stringResource(R.string.music_about), busy, onCancel,
                                 onInstall = onInstallMusic,
                                 onDelete = { deletingMusic = true },
                                 onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.TURBO) },
-                                musicRunOn = music.runOn,
                                 onMusicRunOn = { musicRunOnFor = music.runOn?.let { Triple(com.abrah.nightmare.music.MusicNode.TURBO, music.label, it) } },
                             )
                         }
@@ -861,13 +857,14 @@ fun ModelsScreen(
                     busy = busy,
                     progress = row.progress,
                     onCancel = onCancel,
-                    onInstall = { onInstallMrj(e) },
+                    onInstall = { if (row.unsupported()) askingMrj = e else onInstallMrj(e) },
                     onDelete = { deletingMrj = e },
                     onUse = if (e.kind == com.abrah.nightmare.MrjCatalog.Kind.UPSCALER) null else ({ onUseMrj(e) }),
                     // ⭐ Gated only when sure; otherwise a warning and the user's call (the user, 2026-12-09).
                     unsupportedNote = when (e.fit) {
                         com.abrah.nightmare.MrjCatalog.Fit.OK -> null
                         com.abrah.nightmare.MrjCatalog.Fit.UNSURE -> stringResource(R.string.mrj_unsure)
+                        com.abrah.nightmare.MrjCatalog.Fit.UNLIKELY -> stringResource(R.string.mrj_unlikely)
                         com.abrah.nightmare.MrjCatalog.Fit.NO -> stringResource(R.string.mrj_no_fit)
                     }.takeUnless { row.installed },
                 )
@@ -965,7 +962,9 @@ fun ModelsScreen(
                     page(toolsOf(tools, picked?.let { ToolKind.valueOf(it) } ?: ToolKind.ALL))
                 }
                 kind == ModelKind.UPSCALE -> {
-                    upscalerItems(upscalers)
+                    val (no, here) = upscalers.partition { it.unsupported() }
+                    upscalerItems(here)
+                    notHere(no.size) { upscalerItems(no) }
                 }
                 kind == ModelKind.FACES -> {
                     faceCards().forEach { it.show(this) }
@@ -1051,20 +1050,19 @@ fun ModelsScreen(
                                 addAll(musicCards().filter { listed(it.family) })
                                 if (picked == null) {
                                     upscalers.mapTo(this) { u ->
-                                        ModelHit(upscalerNames[u.spec.id] ?: u.spec.label, u.spec.label + " upscale upscaler", u.installed) { upscalerItems(listOf(u)) }
+                                        ModelHit(upscalerNames[u.spec.id] ?: u.spec.label, u.spec.label + " upscale upscaler", u.installed, unsupported = u.unsupported()) { upscalerItems(listOf(u)) }
                                     }
                                     addAll(faceCards())
                                     addAll(toolCards())
                                 }
-                                // ⚠ One already here is an import or an upscaler above: listed once. As on his tab, none this chip cannot run.
+                                // ⚠ One already here is an import or an upscaler above: listed once.
                                 val have = rows.map { it.spec.id }.toSet() + upscalers.map { it.spec.id }
                                 mrjRows.orEmpty().filter {
-                                    it.entry.id !in have && listed(mrjFamily(it.entry)?.page()?.name) &&
-                                        (it.installed || it.partial || it.entry.fit != com.abrah.nightmare.MrjCatalog.Fit.NO)
+                                    it.entry.id !in have && listed(mrjFamily(it.entry)?.page()?.name)
                                 }.mapTo(this) { r ->
                                     val e = r.entry
                                     val up = e.kind == com.abrah.nightmare.MrjCatalog.Kind.UPSCALER
-                                    ModelHit(e.label, "mr.j mrj " + e.file + (if (up) " upscale upscaler" else " " + mrjKindKey(e)), r.installed) { mrjItem(r) }
+                                    ModelHit(e.label, "mr.j mrj " + e.file + (if (up) " upscale upscaler" else " " + mrjKindKey(e)), r.installed, unsupported = r.unsupported()) { mrjItem(r) }
                                 }
                             },
                         )
@@ -1120,7 +1118,10 @@ fun ModelsScreen(
                     val availWans = wansOut - dlWans.toSet() - recRows
                     val nIn = sec.installed.size + wansIn.size + (if (neoIn != null) 1 else 0)
                     val nOut = availRows.size + availWans.size + (if (neoOut != null) 1 else 0)
-                    val nNo = sec.unsupported.size + wansNo.size
+                    // ⭐ Music in All (the user, 2026-12-22): its cards as its own tab draws them, installed or not. ⚠ One this phone cannot
+                    // run is under "Not for this phone" with the others (the user, 2027-01-01), by the hits' own [ModelHit.unsupported].
+                    val (songsNo, songs) = (if (allVideo && picked == null) musicCards() else emptyList()).partition { it.unsupported }
+                    val nNo = sec.unsupported.size + wansNo.size + songsNo.size
                     if (dlRows.isNotEmpty() || dlWans.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.mb_section_downloading)) }
                         items(dlRows, key = { "d_" + it.spec.id }) { card(it, null) }
@@ -1168,8 +1169,6 @@ fun ModelsScreen(
                         items(availRows, key = { "a_" + it.spec.id }) { card(it, null) }
                         videoCards(neoOut, availWans)
                     }
-                    // ⭐ Music in All (the user, 2026-12-22): its cards as its own tab draws them, installed or not.
-                    val songs = if (allVideo && picked == null) musicCards() else emptyList()
                     if (songs.isNotEmpty()) {
                         item { SectionHeader(kindLabel(ModelKind.MUSIC)) }
                         songs.forEach { it.show(this) }
@@ -1177,6 +1176,7 @@ fun ModelsScreen(
                     notHere(nNo) {
                         items(sec.unsupported, key = { "u_" + it.spec.id }) { card(it, null) }
                         videoCards(null, wansNo)
+                        songsNo.forEach { it.show(this) }
                     }
                     drawn += nIn + nOut + nNo + dlRows.size + dlWans.size + rec.size + songs.size
                     }
@@ -1200,6 +1200,16 @@ fun ModelsScreen(
             body = stringResource(R.string.models_delete_downloaded_body, mb(e.bytes), mb(e.bytes)),
             onConfirm = { onDeleteMrj(e) },
             onDismiss = { deletingMrj = null },
+        )
+    }
+
+    askingMrj?.let { e ->
+        StudioDialog(
+            onDismissRequest = { askingMrj = null },
+            title = { Text(e.label) },
+            text = { Text(stringResource(if (e.fit == com.abrah.nightmare.MrjCatalog.Fit.NO) R.string.mrj_ask_no_fit else R.string.mrj_ask_unlikely)) },
+            confirmButton = { StudioButton(onClick = { askingMrj = null; onInstallMrj(e) }) { Text(stringResource(R.string.download)) } },
+            dismissButton = { StudioOutlinedButton(onClick = { askingMrj = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 
@@ -1781,7 +1791,7 @@ private fun UpscalerCard(
         onInstall = row.build?.let { { onInstall(row.spec) } },
         onDelete = { onDelete(row.spec) },
         onUse = { onUse(row.spec) },
-        unsupportedNote = if (!row.installed && row.build == null) stringResource(R.string.cannot_run_it) else null,
+        unsupportedNote = if (row.unsupported()) stringResource(R.string.cannot_run_it) else null,
         note = com.abrah.nightmare.DeviceProbe.caps().let { c ->
             if (row.build?.gen2RunsOn(c) == true) stringResource(R.string.moss_experimental, com.abrah.nightmare.DeviceProbe.chipName(c.soc)) else null
         },
@@ -1908,8 +1918,7 @@ internal fun mrjSections(rows: List<com.abrah.nightmare.HarnessViewModel.MrjRow>
         MrjSort.SIZE -> kept.sortedWith(compareBy<com.abrah.nightmare.HarnessViewModel.MrjRow> { it.entry.bytes }.then(byName))
     }
     val (installed, others) = sorted.partition { it.installed }
-    // ⚠ Only what is sure not to run goes down there ("may not run" says so on its card), and never bytes that are here or coming.
-    val (no, available) = others.partition { it.entry.fit == com.abrah.nightmare.MrjCatalog.Fit.NO && !it.partial && it.progress == null }
+    val (no, available) = others.partition { it.unsupported() }
     return MrjSections(installed, available, no)
 }
 

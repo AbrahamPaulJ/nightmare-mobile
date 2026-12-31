@@ -2110,6 +2110,9 @@
     <string name="mrj_sort_newest">Сначала новые</string>
     <string name="mrj_unsure">Может не работать на этом телефоне: поддержка зависит от устройства. Устанавливайте на свой риск.</string>
     <string name="mrj_no_fit">Не собрана для чипа этого телефона.</string>
+    <string name="mrj_unlikely">Скорее всего, не будет работать на этом телефоне.</string>
+    <string name="mrj_ask_unlikely">Скорее всего, эта модель не будет работать на этом телефоне. Всё равно скачать?</string>
+    <string name="mrj_ask_no_fit">Эта модель не собрана для чипа этого телефона. Всё равно скачать?</string>
     <string name="music_yue_about">YuE2 3B (M-A-P, веса CC BY-NC 4.0) для музыки: другая модель со своим голосом и стилем, через yue2.cpp. Сначала пишет партитуру (переключатель «Планировщик»), затем звук. Выбирается в поле «Модель» узла «Музыка».</string>
     <string name="music_preview_ready">Готово %1$s песни, можно слушать</string>
     <string name="music_preview_done">Песня готова</string>

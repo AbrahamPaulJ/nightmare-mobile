@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.abrah.nightmare.ui.LibraryScreen
@@ -22,6 +23,7 @@ import com.abrah.nightmare.ui.ModelRow
 import com.abrah.nightmare.ui.ModelsScreen
 import com.abrah.nightmare.ui.NightmareTheme
 import com.abrah.nightmare.ui.ToolRow
+import com.abrah.nightmare.ui.UpscalerRow
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -199,6 +201,134 @@ open class RecommendedScreenshotTest {
         models(installed = Recommended.picks(elite).map { it.spec.id }.toSet())
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("AnythingV5"))
         assertEquals(0, count(text(R.string.mb_section_recommended)))
+    }
+
+    /**
+     * ⭐ All (Abraham, 2027-01-01): a music model this phone cannot run is under "Not for this phone" with the picture and video
+     * models, closed and counted with them, its reason on its card. One that runs stays in Music, one that is here too, with its ⋮.
+     */
+    @Test @AlsoNarrow
+    @Config(qualifiers = "+h1700dp")
+    fun aMusicModelThatCannotRunIsNotForThisPhone() {
+        val s8 = DeviceProbe.Caps(73, 4, true, "SM8635", ramBytes = 11L shl 30)
+        try {
+            DeviceProbe.measuredForTest(s8)
+            val qwen = ModelCatalog.builtIn.filter { it.family == Family.QWEN21 }
+            assertEquals("the control: one of the two does not run here", 1, qwen.count { it.buildFor(s8) == null })
+            show {
+                LibraryScreen(tab = LibraryTab.MODELS, onTab = {}, flows = {}, models = {
+                    ModelsScreen(
+                        rows = qwen.map { ModelRow(it, it.buildFor(s8), false, false, noHmx = it.noHmxOn(s8), needsRam = it.ramNeeded(s8)) },
+                        busy = false, error = null,
+                        onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {}, caps = s8,
+                        music = ToolRow("ACE-Step 1.5", 4_380_940_544L, installed = false, onCpu = true),
+                        musicXl = ToolRow("ACE-Step 1.5 XL", 5_305_828_736L, installed = false, supported = false),
+                        musicYue = ToolRow("YuE2 3B", 4_340_729_408L, installed = true, onDisk = 4_340_729_408L, supported = false, npuWrong = true),
+                        musicFlash = ToolRow("ACE-Music V1 Flash", 4_889_678_528L, installed = false, supported = false, npuWrong = true),
+                    )
+                })
+            }
+            fun cards() = listOf("ACE-Step 1.5", "YuE2 3B", "ACE-Step 1.5 XL", "ACE-Music V1 Flash").map { count(it) }
+            val shut = text(R.string.mb_section_unsupported, 3)
+            assertEquals("shut, and counted together", 1, count(shut))
+            assertEquals(listOf(1, 1, 0, 0), cards())
+            rule.onNodeWithText(shut).performClick()
+            rule.waitForIdle()
+            assertEquals(listOf(1, 1, 1, 1), cards())
+            assertEquals("XL says so", 1, count(text(R.string.cannot_run_it)))
+            assertEquals("Flash its reason, and the YuE2 that is here", 2, count(text(R.string.music_not_here)))
+            fun top(t: String) = rule.onNodeWithText(t).fetchSemanticsNode().positionInRoot.y
+            for (no in listOf("ACE-Step 1.5 XL", "ACE-Music V1 Flash")) org.junit.Assert.assertTrue(no, top(no) > top(shut))
+            for (yes in listOf("ACE-Step 1.5", "YuE2 3B")) org.junit.Assert.assertTrue(yes, top(yes) < top(shut))
+            capture("models-all-not-for-this-phone")
+        } finally {
+            DeviceProbe.measuredForTest(null)
+        }
+    }
+
+    private fun mrj(name: String, fit: MrjCatalog.Fit, resumes: Boolean = false) = HarnessViewModel.MrjRow(
+        MrjCatalog.Entry("Mr-J-369/$name", "$name.gguf", 6_837_000_000L, MrjCatalog.Kind.DIT, MrjCatalog.familyOfName(name), "mrj_$name", name, false, fit = fit),
+        installed = false, progress = null, resumes = resumes,
+    )
+
+    private fun mrjTab(asked: MutableList<String>, kind: ModelKind) = show {
+        LibraryScreen(tab = LibraryTab.MODELS, onTab = {}, flows = {}, models = {
+            ModelsScreen(
+                rows = emptyList(), busy = false, error = null,
+                onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+                mrjRows = listOf(
+                    mrj("moss-runs", MrjCatalog.Fit.OK), mrj("odd-name", MrjCatalog.Fit.UNSURE), mrj("krea2-stopped", MrjCatalog.Fit.UNLIKELY, resumes = true),
+                    mrj("krea2-kromafine", MrjCatalog.Fit.UNLIKELY), mrj("sdxl-other-chip", MrjCatalog.Fit.NO),
+                ),
+                onInstallMrj = { asked += it.label },
+                initialKind = kind, caps = elite,
+            )
+        })
+    }
+
+    /** ⭐ Abraham, 2027-01-01: his models that probably won't run are under "Not for this phone", and Download there asks first. */
+    @Test @AlsoNarrow
+    @Config(qualifiers = "+h1700dp")
+    fun mrJsModelNotForThisPhoneAsksFirst() {
+        val asked = mutableListOf<String>()
+        mrjTab(asked, ModelKind.MRJ)
+        val download = text(R.string.download)
+        assertEquals("three above, none of the two below", 3, count(download))
+        rule.onNodeWithText(text(R.string.mb_section_unsupported, 2)).performClick()
+        rule.waitForIdle()
+        assertEquals("on its card, and on the stopped one's above", 2, count(text(R.string.mrj_unlikely)))
+        capture("models-mrj-not-for-this-phone")
+        val names = listOf("moss-runs", "odd-name", "krea2-stopped", "krea2-kromafine", "sdxl-other-chip").sortedBy { rule.onNodeWithText(it).fetchSemanticsNode().positionInRoot.y }
+        fun tap(name: String) { rule.onAllNodesWithText(download)[names.indexOf(name)].performClick(); rule.waitForIdle() }
+        for (n in listOf("moss-runs", "odd-name", "krea2-stopped")) tap(n)
+        assertEquals("no question above the heading, nor to go on with a stopped one", listOf("moss-runs", "odd-name", "krea2-stopped"), asked)
+        asked.clear()
+        tap("krea2-kromafine")
+        assertEquals("nothing before the answer", emptyList<String>(), asked)
+        assertEquals(1, count(text(R.string.mrj_ask_unlikely)))
+        capture("models-mrj-ask")
+        rule.onNodeWithText(text(R.string.cancel)).performClick()
+        rule.waitForIdle()
+        assertEquals("Cancel is no", emptyList<String>(), asked)
+        assertEquals(0, count(text(R.string.mrj_ask_unlikely)))
+        tap("sdxl-other-chip")
+        assertEquals("its own reason", 1, count(text(R.string.mrj_ask_no_fit)))
+        rule.onNode(hasText(download) and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("sdxl-other-chip"), asked)
+        assertEquals("and it is gone", 0, count(text(R.string.mrj_ask_no_fit)))
+    }
+
+    /** ⭐ …and a search in All has them in the same section: the one of his that no zip fits was left out of it. */
+    @Test
+    @Config(qualifiers = "+h1700dp")
+    fun aSearchInAllHasMrJsUnderTheSameHeading() {
+        mrjTab(mutableListOf(), ModelKind.ALL)
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("mrj")
+        rule.waitForIdle()
+        assertEquals(1, count("moss-runs"))
+        assertEquals(0, count("sdxl-other-chip"))
+        rule.onNodeWithText(text(R.string.mb_section_unsupported, 2)).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(1, 1), listOf("krea2-kromafine", "sdxl-other-chip").map { count(it) })
+    }
+
+    /** ⭐ The same on the Upscale tab: one with no build for this chip is under that heading, not among the others. */
+    @Test
+    fun anUpscalerThatCannotRunIsNotForThisPhone() {
+        val (a, b) = UpscalerCatalog.ALL
+        show {
+            ModelsScreen(
+                rows = emptyList(), busy = false, error = null,
+                onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+                upscalers = listOf(UpscalerRow(a, null, installed = false), UpscalerRow(b, b.builds.first(), installed = false)),
+                initialKind = ModelKind.UPSCALE, caps = elite,
+            )
+        }
+        assertEquals(0, count(text(R.string.cannot_run_it)))
+        rule.onNodeWithText(text(R.string.mb_section_unsupported, 1)).performClick()
+        rule.waitForIdle()
+        assertEquals(1, count(text(R.string.cannot_run_it)))
     }
 
     /** ⭐ Music: a section of All, and its families in All's list under a heading of their own. */

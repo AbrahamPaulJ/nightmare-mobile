@@ -159,8 +159,7 @@ class MusicNotHereTest {
         val one = ui.substringAfter("private fun MusicModelCard(").substringBefore("\n}\n")
         assertTrue("val note = musicNote(row.onCpu, row.npuWrong, row.cpuOnly)" in one)
         assertTrue("note = note," in one)
-        for (model in listOf("YUE", "XL", "FLASH")) assertTrue("$model's card is that one", "MusicModelCard(" in cardOf(model))
-        assertTrue("ACE-Step's own", "note = musicNote(music.onCpu, music.npuWrong, music.cpuOnly)" in cards)
+        for (model in listOf("TURBO", "YUE", "XL", "FLASH")) assertTrue("$model's card is that one", "MusicModelCard(" in cardOf(model))
         assertTrue("an import's", "note = musicNote(row.onCpu, row.npuWrong, row.cpuOnly)" in cards)
 
         val vm = File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText().replace("\r\n", "\n")
