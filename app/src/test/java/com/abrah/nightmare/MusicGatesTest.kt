@@ -114,6 +114,14 @@ class MusicGatesTest {
             assertFalse(MusicModel.xlRuns(arch, known = true, noFp16Hmx = true))
             assertFalse(MusicModel.flashRuns(arch, known = true, noFp16Hmx = true))
         }
+        // Flash per chip: who gets it, whose card says "experimental", and whose launch asks for the memory first.
+        for ((soc, arch, runs) in listOf(Triple("SM8550", 73, true), Triple("QCS8550", 73, true), Triple("SM7675", 73, false), Triple("SM7635", 73, false), Triple("SM8635", 73, false),
+            Triple("SM8735", 73, false), Triple("SM8650", 75, true), Triple("SM8750", 79, true), Triple("SM8850", 81, true), Triple("SM8450", 69, false))) {
+            val c = caps(soc, arch)
+            assertEquals("Flash on the $soc", runs, MusicNode.runsOn(MusicNode.FLASH, c))
+            assertEquals("$soc says experimental", runs && arch < 79, MusicModel.flashExperimental(c))
+            assertEquals("$soc is asked for the memory", arch < 79, MusicModel.flashChecksRam(arch))
+        }
         assertTrue("the S25 keeps XL and Flash", MusicModel.xlRuns(79, true, false) && MusicModel.flashRuns(79, true, false))
         // Below v73 music was on the CPU already: nothing changes there.
         val v69 = caps("SM8450", 69)

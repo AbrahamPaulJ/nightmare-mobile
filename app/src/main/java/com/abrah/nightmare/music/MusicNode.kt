@@ -126,7 +126,7 @@ object MusicNode : NodeType {
         !com.abrah.nightmare.CpuFeatures.hasI8mm && (isFlash(model) || isYue(model) || model == XL) -> false
         // ⚠ ...and cores older than that build's (no dotprod or no fp16) have none at all.
         !MusicEngine.startsHere(MusicEngine.MAIN) -> false
-        isFlash(model) -> MusicModel.flashRuns(caps.arch, caps.known, caps.musicNpuWrong)
+        isFlash(model) -> MusicModel.flashRuns(caps.arch, caps.known, caps.musicNpuWrong, caps.gen2)
         isYue(model) -> MusicModel.yueRuns(caps.arch, caps.musicNpuWrong, caps.musicInt8)
         model == XL -> MusicModel.xlRuns(caps.arch, caps.known, caps.musicNpuWrong)
         else -> true
@@ -153,7 +153,7 @@ object MusicNode : NodeType {
      * - YuE2 and an imported YuE2 wherever they do not run, [installed] or not ([MusicModel.yueRuns]); its covers by [coversOn].
      * - XL once it is installed (review round four): its card has no Use there and said nothing. Not installed, it keeps
      *   "this device cannot run it" alone. [MusicModel.xlRuns] refuses a known chip for that NPU and nothing else.
-     * - Flash once it is installed, and only where that NPU is wrong. ⚠ It is also refused below v79 and on a chip nobody knows
+     * - Flash once it is installed, and only where that NPU is wrong. ⚠ It is also refused on a v73 that is no 8 Gen 2, below v73 and on a chip nobody knows
      *   ([MusicModel.flashRuns]), where the sentence would not be true: there its card says "this device cannot run it".
      * ACE-Step 1.5 and an imported one run everywhere.
      */
@@ -682,10 +682,10 @@ object MusicNode : NodeType {
     internal fun previewDone(exit: Int, finished: Boolean, outBytes: Long): Boolean = outBytes > 0 && (exit == 0 || finished)
 
     /**
-     * ⭐ Said when Flash is chosen on a chip it may not run on ([MusicModel.flashRuns]: v79 to v81), before any download.
+     * ⭐ Said when Flash is chosen on a chip it may not run on ([MusicModel.flashRuns]: v75 to v81 and the 8 Gen 2), before any download.
      * ⚠ Review music-2: it said "an 8 Elite or newer", which an 8 Elite Gen 6 (v85, refused here) is.
      */
-    internal const val FLASH_NEEDS_NPU = "ACE-Music V1 Flash runs only on the NPU of an 8 Elite, 8 Elite Gen 5 or 8 Gen 5: " +
+    internal const val FLASH_NEEDS_NPU = "ACE-Music V1 Flash runs only on the NPU of an 8 Gen 2, 8 Gen 3, 8 Elite, 8 Elite Gen 5 or 8 Gen 5: " +
         "choose ACE-Step 1.5 in the Music node's Model"
 
     /** ⭐ Said when Flash's DiT would put more than its cap of work on the CPU (flash-ci patch 001's refusal). */
@@ -931,7 +931,7 @@ object MusicNode : NodeType {
         onProgress: (Ops.Progress) -> Unit,
     ): Value.Video = withContext(Dispatchers.IO) {
         val caps = chipCaps(context)
-        if (caps == null || !MusicModel.flashRuns(caps.arch, caps.known, caps.musicNpuWrong)) throw IllegalStateException(FLASH_NEEDS_NPU)
+        if (caps == null || !MusicModel.flashRuns(caps.arch, caps.known, caps.musicNpuWrong, caps.gen2)) throw IllegalStateException(FLASH_NEEDS_NPU)
         if (!MusicModel.isFlashInstalled(context)) {
             throw com.abrah.nightmare.NeedsDownload(
                 com.abrah.nightmare.NeedsDownload.MUSIC_FLASH,
@@ -949,7 +949,8 @@ object MusicNode : NodeType {
         keptSong(context, r, key, out, images, say, onProgress)?.let { return@withContext it }
         needEngine(context, MusicEngine.FLASH_PACK)
         // ⚠ Its parts are loaded one after another and still reach 3.8 GB with the NPU's buffers ([MusicModel.FLASH_RAM]).
-        freeMemoryFor(context, say, need = MusicModel.unloadBelow(MusicModel.FLASH_RAM))
+        if (MusicModel.flashChecksRam(caps.arch)) requireRam(context, MusicModel.FLASH_LABEL, MusicModel.FLASH_RAM, say)
+        else freeMemoryFor(context, say, need = MusicModel.unloadBelow(MusicModel.FLASH_RAM))
         val wav = File(dir, "flash_$key.wav").apply { delete() }
         val threads = allowedCpus().coerceIn(1, 4)
         say(RunFacts.add(RunFacts.Part(

@@ -43,7 +43,7 @@ class MusicChipWordsTest {
         assertFalse("an 8 Elite Gen 6 is refused", MusicModel.flashRuns(85, true))
         val s = MusicNode.FLASH_NEEDS_NPU
         assertFalse("an 8 Elite Gen 6 is an 8 Elite or newer: $s", "or newer" in s)
-        for (chip in listOf("8 Elite", "8 Elite Gen 5", "8 Gen 5")) assertTrue("names the $chip: $s", chip in s)
-        assertTrue("every arch it names runs Flash", listOf(79, 81).all { MusicModel.flashRuns(it, true) })
+        for (chip in listOf("8 Gen 2", "8 Gen 3", "8 Elite", "8 Elite Gen 5", "8 Gen 5")) assertTrue("names the $chip: $s", chip in s)
+        assertTrue("every arch it names runs Flash", listOf(75, 79, 81).all { MusicModel.flashRuns(it, true) } && MusicModel.flashRuns(73, true, gen2 = true))
     }
 }
