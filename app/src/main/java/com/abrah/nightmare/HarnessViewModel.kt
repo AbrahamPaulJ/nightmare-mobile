@@ -2057,6 +2057,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⚠ The user has read it. [CrashReport] has already recorded that it was shown. */
     fun dismissCrashReport() { crashReport = null }
 
+    /** ⭐ What the crash window shares, without a prompt ([CrashReport.words]). */
+    fun crashWords(r: CrashReport.Report): String = CrashReport.words(getApplication(), r, RunFacts.privateTexts(canvas.workflow.graph))
+
     /** ⭐ The crash notice's "Run carries on" line ([com.abrah.nightmare.npu.RunResume]). Read when it is drawn. */
     val resumePending: Boolean get() = com.abrah.nightmare.npu.RunResume.pending(getApplication())
 

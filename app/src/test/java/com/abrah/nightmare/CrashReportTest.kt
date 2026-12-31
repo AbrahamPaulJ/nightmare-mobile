@@ -243,4 +243,14 @@ class CrashReportTest {
         assertTrue(CrashReport.worthReporting(CrashReport.REASON_MEMORY_LIMITER, null, 100_500L, "rendering", 100_000L))
         assertTrue(CrashReport.worthReporting(android.app.ApplicationExitInfo.REASON_CRASH, null, 1_000L, null, 100_000L))
     }
+
+    /** ⭐ What a tester with a dead app sends (TG-099's lesson): when, the phone, what it was doing, the trace; never the prompt. */
+    @Test
+    fun theSharedCrashNamesThePhoneAndNotThePrompt() {
+        val r = CrashReport.Report(1_798_700_000_000L, "the app crashed. crash", "rendering", "12:00:01 sampler, 900 MB free\nboom: a red fox in deep snow")
+        val said = CrashReport.words(ctx, r, listOf("a red fox in deep snow"))
+        for (part in listOf("error: the app crashed. crash", "while: rendering", "app: ${BuildConfig.VERSION_NAME}", "phone: ", "chip: ", "storage free: ", "900 MB free")) assertTrue(part, part in said)
+        assertFalse(said, "red fox" in said)
+        assertTrue(ErrorReport.fileName(ErrorReport.Kind.ERROR, said).startsWith("nightmare-error-${BuildConfig.VERSION_NAME}-20"))
+    }
 }

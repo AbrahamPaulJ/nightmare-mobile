@@ -584,7 +584,7 @@ fun HarnessScreen(
         // FIRST screen, because the person who needs it is the one who just
         // watched the app vanish.
         vm.crashReport?.let { r ->
-            com.abrah.nightmare.ui.CrashNotice(r, onDismiss = vm::dismissCrashReport, resumable = vm.resumePending)
+            com.abrah.nightmare.ui.CrashNotice(r, onDismiss = vm::dismissCrashReport, resumable = vm.resumePending, words = { vm.crashWords(r) })
         }
         vm.missingModel?.let { m -> MissingModelDialog(m, vm) }
         vm.timeAsks?.let { t -> com.abrah.nightmare.canvas.TimeAsksAgain(vm.canvas.workflow.graph.byId[t.nodeId], vm.nodeTypes, vm::dismissTimeAsks) { vm.runTimeTicked(t.nodeId, it) } }

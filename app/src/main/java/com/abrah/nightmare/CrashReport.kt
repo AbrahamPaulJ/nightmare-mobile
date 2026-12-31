@@ -330,6 +330,27 @@ object CrashReport {
         return Report(exit.timestamp, headlineFor(exit), doing, evidence)
     }
 
+    /**
+     * ⭐ [r] as the text a person shares: when, the phone as it is now, what happened and the evidence. ⚠ The first lines are
+     * [ErrorReport.render]'s own, which its file name reads. ⚠ [prompts] are taken out, as from every report.
+     */
+    internal fun words(context: Context, r: Report, prompts: Collection<String>): String = buildString {
+        fun gb(bytes: Long) = String.format(java.util.Locale.US, "%.2f GB", bytes / 1e9)
+        appendLine("Nightmare error report")
+        appendLine("time: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date(r.whenMs))}")
+        appendLine()
+        appendLine("error: ${r.headline}")
+        r.doing?.let { appendLine("while: $it") }
+        appendLine()
+        // ⚠ The app may have been updated since: the evidence's own first line names the version that died.
+        appendLine("app: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · ${ErrorReport.storeName()}")
+        appendLine("phone: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
+        appendLine("chip: ${ErrorReport.chipName(DeviceProbe.caps())}")
+        appendLine("RAM: ${gb(DeviceProbe.totalRamBytes())} total, ${gb(ErrorReport.availableRamBytes())} available now")
+        appendLine("storage free: ${gb(runCatching { ModelStorage.root(context).usableSpace }.getOrDefault(0L))}")
+        r.trace?.let { appendLine(); append(it) }
+    }.lines().joinToString("\n") { ErrorReport.redact(it, prompts) }.trimEnd()
+
     private fun traceFile(context: Context) = File(context.filesDir, "last-crash.txt")
 
     @Volatile private var handlerInstalled = false
