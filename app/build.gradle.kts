@@ -367,9 +367,9 @@ tasks.withType<Test>().configureEach {
     jvmArgumentProviders.add(TestTemp(testTemp))
     doFirst { runCatching { emptyTestTemp() }; testTemp.mkdirs() }
     maxParallelForks = 3
-    // ⭐ 26: `tools/test_lanes.py` fills each JVM with classes of one graphics mode, and at 26 both kinds fit with at most 8 Compose classes in
+    // ⭐ 28: `tools/test_lanes.py` fills each JVM with classes of one graphics mode, and at 28 both kinds fit with at most 8 Compose classes in
     // each. ⚠ It reads this number: after a change here run it again, or lanes.txt mixes the modes.
-    forkEvery = 26
+    forkEvery = 28
     // ⭐ 2026-12-17, one A/B each on a 55-class run: C1 only (no C2 compile threads, the JVMs live ~60 s and spend it
     // loading classes) 118 s to 102 s; no bytecode verification (a Robolectric sandbox defines thousands of classes
     // through its own loader, and each is verified) 102 s to 93 s.
