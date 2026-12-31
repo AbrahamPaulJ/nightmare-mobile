@@ -60,6 +60,8 @@ class AgentTools(
     private val stopped: () -> Boolean = { false },
     /** ⭐ The person's own last message where the phone's model answers ([heldToModel]); null for every other provider: nothing is held. */
     private val said: () -> String? = { null },
+    /** ⭐ The chat's own answer right before [said] ([answerBefore]): a short yes is an answer to it. */
+    private val offered: () -> String? = { null },
 ) : ToolBox {
 
     override val specs: JSONArray = toolList()
@@ -269,8 +271,8 @@ class AgentTools(
     /** ⭐ A call of the model switched an Output's upscale on since the last Run: that Run enlarges, as if asked with `run`. */
     private var switchedOn = false
 
-    /** ⚠ The phone's small model does things nobody asked for ([heldToModel]): it may enlarge only when the person's message speaks of it. */
-    private fun mayEnlarge() = said()?.let(::speaksOfEnlarging) ?: true
+    /** ⚠ The phone's small model does things nobody asked for ([heldToModel]): it may enlarge only when the person's message speaks of it, or says yes to an offer that did. */
+    private fun mayEnlarge() = said()?.let { speaksOfEnlarging(it) || saysYes(it) && offered()?.let(::speaksOfEnlarging) == true } ?: true
 
     /** ⭐ [after], its Outputs' upscale left off where this call switched it on and nobody asked, and the sentence that says so. */
     private fun heldFromEnlarging(before: Graph, after: Graph): Pair<Graph, String?> {
