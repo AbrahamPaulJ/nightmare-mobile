@@ -111,30 +111,31 @@ is public in [`backend-patches/`](backend-patches/):
 Android 12 or newer and, for most models, a Snapdragon with a Hexagon NPU ([without one](#without-a-snapdragon)). Models are not in the APK: each one downloads when you
 pick it, and the app shows which ones your phone can run.
 
-| Snapdragon | SD 1.5 | SDXL | Anima | MOSS | Z-Image | Qwen Image 2.1 | FLUX.1 \* | FLUX.2 Klein | FLUX.3 Klein |
+| Snapdragon | SD 1.5 | SDXL | Anima | MOSS | Z-Image | Qwen Image 2.1 | FLUX.2 Klein&nbsp;4B | FLUX.2 Klein&nbsp;9B | FLUX.3 Klein |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| 888, 888+, 7+&nbsp;Gen&nbsp;2 | ✅ |   | ✅ |   |   |   |   | ✅ |   |
-| 8&nbsp;Gen&nbsp;1, 8+&nbsp;Gen&nbsp;1 | ✅ |   | ✅ | ✅ |   |   |   | ✅ |   |
-| 7+&nbsp;Gen&nbsp;3, 7s&nbsp;Gen&nbsp;3 | ✅ |   | ✅ | ✅ | ✅ | ✅ |   | ✅ |   |
-| 7&nbsp;Gen&nbsp;4, 8s&nbsp;Gen&nbsp;3, 8s&nbsp;Gen&nbsp;4 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |   | ✅ |   |
-| 8&nbsp;Gen&nbsp;2 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |   | ✅ |   |
-| 8&nbsp;Gen&nbsp;3 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |   | ✅ | ✅ |
+| 888, 888+, 7+&nbsp;Gen&nbsp;2 | ✅ |   | ✅ |   |   |   | ✅ |   |   |
+| 8&nbsp;Gen&nbsp;1, 8+&nbsp;Gen&nbsp;1 | ✅ |   | ✅ | ✅ |   |   | ✅ |   |   |
+| 7+&nbsp;Gen&nbsp;3, 7s&nbsp;Gen&nbsp;3 | ✅ |   | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |   |
+| 7&nbsp;Gen&nbsp;4, 8s&nbsp;Gen&nbsp;3, 8s&nbsp;Gen&nbsp;4 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |   |
+| 8&nbsp;Gen&nbsp;2 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |   |
+| 8&nbsp;Gen&nbsp;3 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | 8&nbsp;Elite, 8&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;6 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
-| Snapdragon | Music | Wan 2.2 | MiniMax H3 \* | Krea 2 \* | Fibo 2 \* | Ideo&shy;gram 4 \* | Ideo&shy;gram 4.6 \* | Neo&shy;dragon |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| 888, 888+ |   |   |   |   |   |   |   |   |
-| 7+&nbsp;Gen&nbsp;2 | ✅ |   |   |   |   |   |   |   |
-| 8&nbsp;Gen&nbsp;1, 8+&nbsp;Gen&nbsp;1 | ✅ | ✅ |   |   |   |   |   |   |
-| 7+&nbsp;Gen&nbsp;3, 7s&nbsp;Gen&nbsp;3 | ✅ | ✅ |   |   |   |   |   |   |
-| 7&nbsp;Gen&nbsp;4, 8s&nbsp;Gen&nbsp;3, 8s&nbsp;Gen&nbsp;4 | ✅ | ✅ |   |   |   |   |   |   |
-| 8&nbsp;Gen&nbsp;2 | ✅ | ✅ |   | ✅ | ✅ |   |   |   |
-| 8&nbsp;Gen&nbsp;3 | ✅ | ✅ | ✅ | ✅ | ✅ |   | ✅ |   |
-| 8&nbsp;Elite, 8&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;6 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Snapdragon | Music | Wan 2.2 | MiniMax H3 \* | Krea 2 \* | Fibo 2 \* | Ideo&shy;gram 4.6 \* | Neo&shy;dragon |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| 888, 888+ |   |   |   |   |   |   |   |
+| 7+&nbsp;Gen&nbsp;2 | ✅ |   |   |   |   |   |   |
+| 8&nbsp;Gen&nbsp;1, 8+&nbsp;Gen&nbsp;1 | ✅ | ✅ |   |   |   |   |   |
+| 7+&nbsp;Gen&nbsp;3, 7s&nbsp;Gen&nbsp;3 | ✅ | ✅ |   |   |   |   |   |
+| 7&nbsp;Gen&nbsp;4 | ✅ | ✅ |   |   |   |   |   |
+| 8s&nbsp;Gen&nbsp;3, 8s&nbsp;Gen&nbsp;4 | ✅ | ✅ |   |   |   | ✅ |   |
+| 8&nbsp;Gen&nbsp;2 | ✅ | ✅ |   | ✅ | ✅ | ✅ |   |
+| 8&nbsp;Gen&nbsp;3 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |   |
+| 8&nbsp;Elite, 8&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;5, 8&nbsp;Elite&nbsp;Gen&nbsp;6 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 \* needs a phone with 12 GB of RAM.
 
-- **888, 7+ Gen 2, 8 Gen 1 and 8+ Gen 1**: FLUX.2 Klein is the 4B model, on the GPU, and NitroFusion 2 runs there too. The NPU
+- **888, 7+ Gen 2, 8 Gen 1 and 8+ Gen 1**: FLUX.2 Klein 4B runs on the GPU, and NitroFusion 2 runs there too. The NPU
   runs Anima, MOSS-Image and Wan 2.2 Turbo on the 8 Gen 1 and 8+ Gen 1 through HexAnima's kernels; on the 888 and 7+ Gen 2 Anima runs on the CPU,
   15 to 20 minutes for a 512x512 picture.
 - **8 Gen 2, 7 Gen 4 and the 8s chips**: SDXL is Illustrious XL and Juggernaut XL Ragnarok, plain or with LoRA (SDXL Swap), in files made
