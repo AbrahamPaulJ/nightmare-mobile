@@ -8,9 +8,13 @@ on:
 permissions:
   contents: read
 jobs:
-  compare:
+  part:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [draw, emu16, emu16old, emu8, range, big, cfg, otherseed, q8, q4]
     steps:
       - uses: actions/checkout@v4
       - name: The engine's tree, both lists
@@ -27,18 +31,33 @@ jobs:
                 *.ggml.patch) patch -s -F0 -p1 -d /tmp/$l/ggml < "$GITHUB_WORKSPACE/$p" ;;
                 *.sdcpp.patch) patch -s -F0 -p1 -d /tmp/$l < "$GITHUB_WORKSPACE/$p" ;;
               esac; done; echo "$l applies"; done
-      - name: Our pictures against the reference's
+      - name: One part
         run: |
           pip install -q --break-system-packages torch --index-url https://download.pytorch.org/whl/cpu
           pip install -q --break-system-packages diffusers transformers safetensors sentencepiece accelerate pillow numpy
-          bash backend-patches/dit/tests/320-lumina2/run.sh /tmp/series /tmp/w | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}
+          bash backend-patches/dit/tests/320-lumina2/run.sh /tmp/series /tmp/w ${{ matrix.part }} | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: lumina
+          name: lumina-${{ matrix.part }}
           retention-days: 1
           path: |
             /tmp/w/*.png
-            /tmp/w/*.npy
-            /tmp/w/*.json
+            /tmp/w/*.broken
+            /tmp/w/range-*.json
             /tmp/w/our-*.log
+  compare:
+    needs: part
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: lumina-*
+          merge-multiple: true
+          path: /tmp/w
+      - run: |
+          pip install -q --break-system-packages pillow numpy
+          python3 backend-patches/dit/tests/320-lumina2/compare.py /tmp/w | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}

@@ -1,6 +1,7 @@
 nightmare dit/320: Lumina-Image 2.0 and its anime models (Neta Lumina, NetaYume, LumiNetaMix), GitHub #241.
 Z-Image's older sister: the same blocks 2304 wide with 24 query and 8 key heads, Gemma 2 2B for the text (its last layer but one), no padding tokens, shift 6.
 The text goes in as it comes: the system prompt and its " <Prompt Start> " are the caller's. nm_cfg_until=0.5 (or NM_CFG_UNTIL) guides the first half of the steps alone.
+The noise refiner's feed-forward (5e9 into w2, 2e11 out) is divided by each token's own size before w2, which ffn_norm2 right after it would do anyway: 16 bit ends at 65504.
 
 diff --git a/src/conditioning/conditioner.hpp b/src/conditioning/conditioner.hpp
 --- a/src/conditioning/conditioner.hpp
@@ -97,7 +98,56 @@ diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
              LOG_VERBOSE("z_image: num_layers = %" PRId64 ", num_refiner_layers = %" PRId64 ", hidden_size = %" PRId64 ", num_heads = %" PRId64 ", num_kv_heads = %" PRId64 ", in_channels = %" PRId64 ", out_channels = %" PRId64,
                          config.num_layers,
                          config.num_refiner_layers,
-@@ -349,6 +361,8 @@ namespace ZImage {
+@@ -266,11 +278,15 @@ namespace ZImage {
+     };
+ 
+     class FeedForward : public GGMLBlock {
++        bool by_token;  // nightmare (dit/320)
++
+     public:
+         FeedForward(int64_t dim,
+                     int64_t hidden_dim,
+                     int64_t multiple_of,
+-                    float ffn_dim_multiplier = 0.f) {
++                    float ffn_dim_multiplier = 0.f,
++                    bool by_token            = false)
++            : by_token(by_token) {
+             if (ffn_dim_multiplier > 0.f) {
+                 hidden_dim = static_cast<int64_t>(ffn_dim_multiplier * hidden_dim);
+             }
+@@ -278,12 +294,16 @@ namespace ZImage {
+             blocks["w1"] = std::make_shared<Linear>(dim, hidden_dim, false);
+ 
+             bool force_prec_f32 = false;
+-            float scale         = 1.f / 128.f;
++            float scale         = by_token ? 1.f : 1.f / 128.f;
+ 
+             // The purpose of the scale here is to prevent NaN issues in certain situations.
+             // For example, when using CUDA but the weights are k-quants.
+             blocks["w2"] = std::make_shared<Linear>(hidden_dim, dim, false, false, force_prec_f32, scale);
+             blocks["w3"] = std::make_shared<Linear>(dim, hidden_dim, false);
++            if (by_token) {
++                std::dynamic_pointer_cast<Linear>(blocks["w1"])->set_scale(1.f / 16.f);
++                std::dynamic_pointer_cast<Linear>(blocks["w3"])->set_scale(1.f / 16.f);
++            }
+         }
+ 
+         ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x) {
+@@ -295,6 +315,13 @@ namespace ZImage {
+                 w2->set_force_prec_f32(true);
+             }
+ 
++            // nightmare (dit/320): Lumina 2's noise refiner takes 5e9 into w2 and gives 2e11, 16 bit ends at 65504. The block divides every token
++            // by its own size right after w2 (ffn_norm2), so dividing it before w2 gives the same numbers there. w1 and w3 give 72k: 1/16.
++            if (by_token) {
++                auto h = ggml_swiglu_split(ctx->ggml_ctx, w1->forward(ctx, x), w3->forward(ctx, x));
++                return w2->forward(ctx, ggml_rms_norm(ctx->ggml_ctx, h, 1e-20f));
++            }
++
+             if (fused_enabled() && ctx->backend != nullptr) {  // nightmare (dit/164)
+                 ggml_tensor* gate_w = nullptr;
+                 ggml_tensor* up_w   = nullptr;
+@@ -349,6 +376,8 @@ namespace ZImage {
      struct JointTransformerBlock : public GGMLBlock {
      protected:
          bool modulation;
@@ -106,7 +156,7 @@ diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
  
      public:
          JointTransformerBlock(int layer_id,
-@@ -360,8 +374,10 @@ namespace ZImage {
+@@ -360,16 +389,19 @@ namespace ZImage {
                                float ffn_dim_multiplier,
                                float norm_eps,
                                bool qk_norm,
@@ -114,12 +164,14 @@ diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
 -            : modulation(modulation) {
 +                              bool modulation       = true,
 +                              int64_t adaln_dim     = ADALN_EMBED_DIM,
-+                              std::string block_mod = "adaLN_modulation.0")
++                              std::string block_mod = "adaLN_modulation.0",
++                              bool ffn_by_token     = false)
 +            : modulation(modulation), block_mod(block_mod), silu_mod(block_mod != "adaLN_modulation.0") {
              blocks["attention"]       = std::make_shared<JointAttention>(hidden_size, head_dim, num_heads, num_kv_heads, qk_norm);
-             blocks["feed_forward"]    = std::make_shared<FeedForward>(hidden_size, hidden_size, multiple_of, ffn_dim_multiplier);
+-            blocks["feed_forward"]    = std::make_shared<FeedForward>(hidden_size, hidden_size, multiple_of, ffn_dim_multiplier);
++            blocks["feed_forward"]    = std::make_shared<FeedForward>(hidden_size, hidden_size, multiple_of, ffn_dim_multiplier, ffn_by_token);
              blocks["attention_norm1"] = std::make_shared<RMSNorm>(hidden_size, norm_eps);
-@@ -369,7 +385,7 @@ namespace ZImage {
+             blocks["ffn_norm1"]       = std::make_shared<RMSNorm>(hidden_size, norm_eps);
              blocks["attention_norm2"] = std::make_shared<RMSNorm>(hidden_size, norm_eps);
              blocks["ffn_norm2"]       = std::make_shared<RMSNorm>(hidden_size, norm_eps);
              if (modulation) {
@@ -128,7 +180,7 @@ diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
              }
          }
  
-@@ -388,9 +404,9 @@ namespace ZImage {
+@@ -388,9 +420,9 @@ namespace ZImage {
  
              if (modulation) {
                  GGML_ASSERT(adaln_input != nullptr);
@@ -140,7 +192,7 @@ diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
                  auto mods      = ggml_ext_chunk(ctx->ggml_ctx, m, 4, 0);
                  auto scale_msa = mods[0];
                  auto gate_msa  = mods[1];
-@@ -432,10 +448,11 @@ namespace ZImage {
+@@ -432,10 +464,11 @@ namespace ZImage {
      public:
          FinalLayer(int64_t hidden_size,
                     int64_t patch_size,
@@ -154,7 +206,7 @@ diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
          }
  
          ggml_tensor* forward(GGMLRunnerContext* ctx,
-@@ -463,6 +480,9 @@ namespace ZImage {
+@@ -463,6 +496,9 @@ namespace ZImage {
          ZImageConfig config;
  
          void init_params(ggml_context* ctx, const String2TensorStorage& tensor_storage_map = {}, const std::string prefix = "") override {
@@ -164,7 +216,7 @@ diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
              params["cap_pad_token"] = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, config.hidden_size);
              params["x_pad_token"]   = ggml_new_tensor_1d(ctx, GGML_TYPE_F32, config.hidden_size);
          }
-@@ -472,7 +492,7 @@ namespace ZImage {
+@@ -472,7 +508,7 @@ namespace ZImage {
          ZImageModel(ZImageConfig config)
              : config(config) {
              blocks["x_embedder"]     = std::make_shared<Linear>(config.patch_size * config.patch_size * config.in_channels, config.hidden_size);
@@ -173,7 +225,7 @@ diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
              blocks["cap_embedder.0"] = std::make_shared<RMSNorm>(config.cap_feat_dim, config.norm_eps);
              blocks["cap_embedder.1"] = std::make_shared<Linear>(config.cap_feat_dim, config.hidden_size);
  
-@@ -486,7 +506,9 @@ namespace ZImage {
+@@ -486,7 +522,9 @@ namespace ZImage {
                                                                       config.ffn_dim_multiplier,
                                                                       config.norm_eps,
                                                                       config.qk_norm,
@@ -184,7 +236,7 @@ diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
  
                  blocks["noise_refiner." + std::to_string(i)] = block;
              }
-@@ -516,12 +538,14 @@ namespace ZImage {
+@@ -516,12 +554,14 @@ namespace ZImage {
                                                                       config.ffn_dim_multiplier,
                                                                       config.norm_eps,
                                                                       config.qk_norm,
@@ -201,7 +253,7 @@ diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
          }
  
          ggml_tensor* forward_core(GGMLRunnerContext* ctx,
-@@ -536,8 +560,6 @@ namespace ZImage {
+@@ -536,8 +576,6 @@ namespace ZImage {
              auto norm_final     = std::dynamic_pointer_cast<RMSNorm>(blocks["norm_final"]);
              auto final_layer    = std::dynamic_pointer_cast<FinalLayer>(blocks["final_layer"]);
  
@@ -210,7 +262,7 @@ diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
  
              int64_t N           = x->ne[2];
              int64_t n_img_token = x->ne[1];
-@@ -552,14 +574,16 @@ namespace ZImage {
+@@ -552,14 +590,16 @@ namespace ZImage {
              sd::ggml_graph_cut::mark_graph_cut(img, "z_image.prelude", "img");
              sd::ggml_graph_cut::mark_graph_cut(t_emb, "z_image.prelude", "t_emb");
  
@@ -229,7 +281,7 @@ diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
                  auto img_pad_tokens = ggml_repeat_4d(ctx->ggml_ctx, img_pad_token, img_pad_token->ne[0], n_img_pad_token, N, 1);
                  img                 = ggml_concat(ctx->ggml_ctx, img, img_pad_tokens, 1);  // [N, n_img_token + n_img_pad_token, hidden_size]
              }
-@@ -690,7 +714,7 @@ namespace ZImage {
+@@ -690,7 +730,7 @@ namespace ZImage {
                                                 config.patch_size,
                                                 static_cast<int>(x->ne[3]),
                                                 static_cast<int>(context->ne[1]),

@@ -1,20 +1,44 @@
-# ref.py text|draw <folder>: NetaYume Lumina by diffusers' own transformer in 32-bit float. text: Gemma 2 2B's last layer but one; draw: the pictures, and the
-# largest value every linear layer takes and gives (the NPU's matrix unit ends at 65504).
+# ref.py text <folder> <part>, or draw|emu16|emu16old|emu8|range|big <folder>: NetaYume Lumina by diffusers' own transformer in 32-bit float, or with every matrix product rounded as the NPU rounds it.
+# text: Gemma 2 2B's last layer but one. draw: the picture the engine is held against. emu16: input, weight and result of each product in 16-bit float, with
+# dit/320's scales; emu16old: without its division by token (must break). emu8: weights 8 bit a row, inputs 8 bit a token, sums exact.
+# range, big: the largest value every linear layer takes and gives over other seeds, a long prompt and 1024x1024 (the matrix unit ends at 65504).
 import json, sys, time, collections
 import numpy as np, torch
 from safetensors import safe_open
-what, W = sys.argv[1:3]; torch.set_grad_enabled(False); peak = collections.defaultdict(lambda: [0., 0.])
+what, W = sys.argv[1:3]; torch.set_grad_enabled(False); peak = collections.defaultdict(lambda: [0., 0., 0., 0.]); F = torch.nn.functional; TOP = 65504.
+def f16(x): return x.half().float()
+def i8(x): s = x.abs().amax(-1, keepdim=True).clamp_min(1e-30) / 127; return (x / s).round().clamp(-127, 127) * s
+def share(n):  # dit/320, and w2's 1/128 in the other blocks
+    if '.to_out.0' in n: return 1 / 16
+    if 'noise_refiner' in n and ('linear_1' in n or 'linear_3' in n): return 1 / 16 if what != 'emu16old' else 1.
+    if 'feed_forward.linear_2' in n: return 1. if 'noise_refiner' in n and what != 'emu16old' else 1 / 128
+    return 1.
+def rounded(model):
+    q = i8 if what == 'emu8' else f16
+    for n, m in model.named_modules():
+        if isinstance(m, torch.nn.Linear):
+            m.weight.data = q(m.weight.data); s = share(n); token = what != 'emu16old' and 'noise_refiner' in n and 'linear_2' in n
+            def f(x, m=m, s=s, token=token):
+                if token: x = x / x.pow(2).mean(-1, keepdim=True).add(1e-20).sqrt()
+                y = F.linear(q(x * s), m.weight); y = f16(y) if q is f16 else y; return y / s if m.bias is None else y / s + m.bias
+            m.forward = f
 def watch(model):
     def hook(name):
-        def f(m, i, o): p = peak[name]; p[0] = max(p[0], i[0].abs().max().item()); p[1] = max(p[1], o.abs().max().item())
+        def f(m, i, o):
+            p = peak[name]; a, b = i[0].abs().amax(-1), o.abs().amax(-1); r = i[0].pow(2).mean(-1).sqrt().clamp_min(1e-20)
+            for k, v in enumerate((a, b, a / r, b / r)): p[k] = max(p[k], v.max().item())
         return f
     for n, m in model.named_modules():
         if isinstance(m, torch.nn.Linear): m.register_forward_hook(hook(n))
 def told(title):
-    print('##', title, '(what goes in, what comes out)')
-    for n, (a, b) in sorted(peak.items(), key=lambda x: -max(x[1]))[:30]: print('  %-48s %12.0f %12.0f%s' % (n, a, b, '   OVER fp16' if max(a, b) > 65504 else ''))
-    print('  over 65504: %d of %d layers' % (sum(max(v) > 65504 for v in peak.values()), len(peak))); json.dump(peak, open('%s/range-%s.json' % (W, what), 'w'))
-P = json.load(open(W + '/prompts.json'))
+    print('##', title, '(in, out; then both with every token divided by its own size)')
+    for n, v in sorted(peak.items(), key=lambda x: -max(x[1][:2]))[:16]: print('  %-46s %14.0f %14.0f %8.0f %10.0f%s' % (n, *v, '   OVER 16 bit' if max(v[:2]) > TOP else ''))
+    left = {}
+    for n, v in peak.items():
+        s = share(n); t = 'noise_refiner' in n and 'linear_2' in n; left[n] = max(v[2:]) if t else max(v[:2]) * s
+    n = max(left, key=left.get); print('  %s: with the scales of dit/320 the largest is %.0f (%s), %.0f times under 65504; without them %d of %d layers are over' % (title, left[n], n, TOP / left[n], sum(max(v[:2]) > TOP for v in peak.values()), len(peak)))
+    json.dump(peak, open('%s/range-%s.json' % (W, what), 'w'))
+P = json.load(open(W + '/prompts.json')); KEYS = [k for k in P if k in ('p', 'n', 'long')]
 if what == 'text':
     import sentencepiece
     from transformers import Gemma2Config, Gemma2Model
@@ -26,11 +50,19 @@ if what == 'text':
     r = m.load_state_dict(s, strict=False, assign=True); assert not r.missing_keys and not r.unexpected_keys, r; del s
     m.rotary_emb = type(m.rotary_emb)(c); m.eval()
     if hasattr(m.embed_tokens, 'embed_scale'): m.embed_tokens.embed_scale = torch.tensor(2304 ** .5)
-    watch(m); out = {}
-    for k in ('p', 'n'):
-        ids = [2] + sp.encode(P[k]); print(k, len(ids), 'tokens', ids[:40])
-        h = m(torch.tensor([ids]), output_hidden_states=True).hidden_states; assert len(h) == 27; out[k] = h[-2][0].numpy(); print('  largest', abs(out[k]).max(), 'layers', [round(x.abs().max().item()) for x in h])
-    np.savez(W + '/text.npz', **out); told('Gemma 2 2B')
+    def read():
+        out = {}
+        for k in KEYS:
+            ids = [2] + sp.encode(P[k]); h = m(torch.tensor([ids]), output_hidden_states=True).hidden_states; assert len(h) == 27
+            out[k] = h[-2][0].numpy(); print(k, len(ids), 'tokens, largest', abs(out[k]).max())
+        return out
+    watch(m); out = read(); np.savez(W + '/text.npz', **out); told('Gemma 2 2B')
+    for m2 in m.modules(): m2._forward_hooks.clear()
+    what = sys.argv[3]
+    if what in ('emu16', 'emu8'):  # in place: there is no room for two of them
+        rounded(m); o = read(); np.savez('%s/text-%s.npz' % (W, what), **o)
+        for k in KEYS:
+            a, b = torch.tensor(out[k]), torch.tensor(o[k]); print('Gemma in %s, %s: cosine a token, least %.5f, mean %.5f' % (what, k, F.cosine_similarity(a, b).min(), F.cosine_similarity(a, b).mean()))
 else:
     from diffusers import Lumina2Transformer2DModel, AutoencoderKL
     from diffusers.loaders.single_file_utils import convert_lumina2_to_diffusers
@@ -38,16 +70,23 @@ else:
     f = safe_open(W + '/dit.safetensors', 'pt'); s = convert_lumina2_to_diffusers({k: f.get_tensor(k) for k in f.keys()})
     with torch.device('meta'): m = Lumina2Transformer2DModel(cap_feat_dim=2304)
     for k in list(s): s[k] = s[k].float().contiguous()
-    r = m.load_state_dict(s, strict=False, assign=True); print('unused', r.unexpected_keys); assert not r.missing_keys, r; del s
-    m.rope_embedder = type(m.rope_embedder)(theta=10000, axes_dim=[32, 32, 32], axes_lens=[300, 512, 512], patch_size=2); m.eval(); watch(m)
-    t = np.load(W + '/text.npz'); e = {k: torch.tensor(t[k])[None] for k in ('p', 'n')}; vae = AutoencoderKL.from_pretrained('Alpha-VLLM/Lumina-Image-2.0', subfolder='vae', torch_dtype=torch.float32)
+    r = m.load_state_dict(s, strict=False, assign=True); assert not r.unexpected_keys and not r.missing_keys, r; del s
+    m.rope_embedder = type(m.rope_embedder)(theta=10000, axes_dim=[32, 32, 32], axes_lens=[2048, 512, 512], patch_size=2); m.eval()
+    emu = what.startswith('emu'); (rounded if emu else watch)(m)
+    t = np.load(W + ('/text-%s.npz' % what if what in ('emu16', 'emu8') else '/text.npz')); e = {k: torch.tensor(t[k])[None] for k in t.files}
+    vae = AutoencoderKL.from_pretrained('Alpha-VLLM/Lumina-Image-2.0', subfolder='vae', torch_dtype=torch.float32)
     def go(x, sg, k): return -m(x, torch.tensor([1 - sg]), e[k], torch.ones(1, e[k].shape[1], dtype=torch.bool), return_dict=False)[0]
-    for name, cfg, until in (('cfg', 4., 1.), ('half', 4., .5), ('plain', 1., 1.)):
-        x = torch.randn((1, 16, 64, 64), generator=torch.Generator('cpu').manual_seed(P['seed'])); S = P['sigmas']; t0 = time.time()
+    def picture(name, seed=P['seed'], side=64, k='p', cfg=4.):
+        x = torch.randn((1, 16, side, side), generator=torch.Generator('cpu').manual_seed(seed)); S = P['sigmas']; t0 = time.time()
         for i in range(len(S) - 1):
-            v = go(x, S[i], 'p')
-            if cfg > 1 and i < until * (len(S) - 1): u = go(x, S[i], 'n'); v = u + cfg * (v - u)
+            v = go(x, S[i], k)
+            if not torch.isfinite(v).all(): print('%s: BROKEN, no number left at step %d' % (name, i + 1), flush=True); open('%s/%s.broken' % (W, name), 'w').close(); return
+            if cfg > 1: u = go(x, S[i], 'n'); v = u + cfg * (v - u)
             x = x + (S[i + 1] - S[i]) * v
-        np.save('%s/ref-%s.npy' % (W, name), x.numpy()); y = vae.decode(x / vae.config.scaling_factor + vae.config.shift_factor).sample[0].clamp(-1, 1)
-        Image.fromarray(((y + 1) * 127.5).round().byte().permute(1, 2, 0).numpy()).save('%s/ref-%s.png' % (W, name)); print(name, '%.0f s' % (time.time() - t0), flush=True)
-    told('the transformer')
+        y = vae.decode(x / vae.config.scaling_factor + vae.config.shift_factor).sample[0].clamp(-1, 1)
+        Image.fromarray(((y + 1) * 127.5).round().byte().permute(1, 2, 0).numpy()).save('%s/%s.png' % (W, name)); print(name, '%.0f s' % (time.time() - t0), flush=True)
+    if what == 'draw': picture('ref-cfg')
+    elif emu: picture(what)
+    elif what == 'big': picture('range-1024', 7, 128, 'p', 1.)
+    else: picture('range-seed1', 1); picture('range-seed2', 2, 64, 'p', 1.); picture('range-long', 3, 64, 'long')
+    if not emu: told('the transformer, ' + what)
