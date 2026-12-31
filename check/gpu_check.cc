@@ -390,10 +390,10 @@ class Gpu {
   // What a row's scale becomes on this GPU: one 8-bit layer in the model's own shape, every weight 127 and every input 1, so that a row gives
   // 2048 x 127 x its scale; and the scales alone, multiplied by 4096. The scales run from 5e-6 to 2e-4 around 6.1e-5, the smallest normal half.
   static float ProofScale(int row) { return static_cast<float>(5e-6 * std::pow(40.0, row / (kDim - 1.0))); }
-  void Proof() {
+  void Proof(int tokens) {
     std::vector<float> scales(kDim);
     for (int i = 0; i < kDim; ++i) scales[i] = ProofScale(i);
-    TH x = Input(BHWC(1, 1, o_.tokens, kDim), Vec1(static_cast<size_t>(o_.tokens) * kDim)), y = Input(BHWC(1, 1, 1, kDim), scales);
+    TH x = Input(BHWC(1, 1, tokens, kDim), Vec1(static_cast<size_t>(tokens) * kDim)), y = Input(BHWC(1, 1, 1, kDim), scales);
     TH row = LinearOne("proof", x, kDim), alone = b_.Multiplication(y, 4096.0f);
     md::GpuModel model;
     MUST(b_.GetGpuModel(std::vector<md::ValueId>{x.id, y.id}, std::vector<md::ValueId>{row.id, alone.id}, &model));
@@ -988,8 +988,11 @@ int main(int argc, char** argv) {
       side * 16, side * 16, o.type.c_str(), o.blocks, o.sets, (o.chunk ? "layers cut at " + std::to_string(o.chunk) + " tokens" : std::string("layers whole")).c_str(), o.low ? "low" : "normal", o.i8conv ? "" : ", no int8 kernels");
 
   if (proof) {
-    Gpu gpu(&env, o);
-    gpu.Proof();
+    for (int n : {o.tokens, 1}) {  // the time's layers see one token, and one token takes another kernel
+      Say("a layer over %d tokens", n);
+      Gpu gpu(&env, o);
+      gpu.Proof(n);
+    }
     Say("DONE");
     fflush(stdout);
     _exit(0);
