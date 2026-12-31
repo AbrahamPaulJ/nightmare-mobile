@@ -4,6 +4,10 @@
 // before. Then twice more kept: each answer stopped after 5 tokens, and the last save damaged before each prompt.
 // Last, a prompt that goes on exactly where the context stands, and one whose instruction has changed, each against the same tokens read whole.
 //
+// CUTS=1: only the question whether keeping loses anything. A prompt read in other pieces is calculated a little
+// differently, so a kept prompt is held against the same tokens decoded from nothing in the very pieces it was made of
+// (no save, nothing put back). Exit 1: those two are not the same to the last bit.
+//
 // The exit code is the verdict. 1: less was kept than the start of the question before, a damaged save was used,
 // anything was kept of a changed instruction, a
 // prompt did not go on where it could, or an answer parted from the whole reading where the best token was more than
@@ -119,6 +123,73 @@ int main(int argc, char** argv) {
     }
     return out;
   };
+
+  if (std::getenv("CUTS")) {
+    struct Kept { Result r; Tokens text; std::vector<size_t> ends; };
+    std::vector<Kept> kept;
+    KeptPrefix k;
+    k.forget(ctx);
+    std::vector<size_t> ends;  // where each decoding that made the context ended
+    for (const Tokens& p : prompts) {
+      Kept g;
+      std::string why;
+      if (!k.read(ctx, p, marks, 2048, &g.r.kept, &why)) return 2;
+      while (!ends.empty() && ends.back() > g.r.kept) ends.pop_back();
+      if ((ends.empty() ? 0 : ends.back()) != g.r.kept) return 2;
+      const auto at = KeptPrefix::places(p, marks);
+      for (size_t i = g.r.kept; i < p.size();) {  // as KeptPrefix::read cuts
+        size_t end = std::min(p.size(), i + 2048);
+        for (size_t c : at) if (c > i && c < end) { end = c; break; }
+        ends.push_back(i = end);
+      }
+      g.ends = ends;
+      g.text = k.tokens;
+      g.r.how = k.how;
+      const float* l = llama_get_logits_ith(ctx, -1);
+      g.r.logits.assign(l, l + llama_vocab_n_tokens(vocab));
+      answer(ctx, vocab, &k, 48, &g.r);
+      while (ends.back() < k.tokens.size()) ends.push_back(ends.back() + 1);
+      kept.push_back(std::move(g));
+    }
+    const auto blocks = pass(BLOCKS), whole = pass(WHOLE), again = pass(WHOLE);
+    int lost = 0;
+    for (size_t i = 0; i < prompts.size(); ++i) {
+      const Kept& g = kept[i];
+      Result same;
+      KeptPrefix none;
+      none.forget(ctx);
+      size_t from = 0;
+      for (size_t end : g.ends) {
+        if (llama_decode(ctx, llama_batch_get_one(const_cast<llama_token*>(g.text.data()) + from, (int32_t)(end - from))) != 0) return 2;
+        from = end;
+      }
+      if (from != prompts[i].size()) return 2;
+      const float* l = llama_get_logits_ith(ctx, -1);
+      same.logits.assign(l, l + llama_vocab_n_tokens(vocab));
+      answer(ctx, vocab, &none, 48, &same);
+      auto line = [&](const char* what, const Result& a, const Result& b) {
+        float far = 0;
+        for (size_t j = 0; j < a.logits.size(); ++j) far = std::max(far, std::fabs(a.logits[j] - b.logits[j]));
+        size_t t = 0;
+        while (t < a.said.size() && t < b.said.size() && a.said[t] == b.said[t]) ++t;
+        const bool equal = a.said == b.said;
+        printf("  %-34s first logits at most %.4f apart; %zu tokens %s", what, far, t, equal ? "the same" : "then DIFFER");
+        if (!equal && t < a.gaps.size()) printf(" (%.3f ahead)", a.gaps[t]);
+        printf("\n");
+        return far == 0 && equal;
+      };
+      printf("%zu: %zu tokens, %zu kept (%s), made of %zu pieces\n", i + 1, prompts[i].size(), g.r.kept, g.r.how.c_str(), g.ends.size());
+      if (!line("kept / the same pieces, not kept:", same, g.r)) ++lost;
+      line("whole / whole again:", whole[i], again[i]);
+      line("whole / whole, other pieces:", blocks[i], whole[i]);
+      line("whole / kept:", whole[i], g.r);
+      line("blocks / kept:", blocks[i], g.r);
+    }
+    printf("%s: %d of %zu lost something by keeping\n", lost ? "FAILED" : "PASSED", lost, prompts.size());
+    llama_free(ctx);
+    llama_model_free(model);
+    return lost ? 1 : 0;
+  }
 
   const char* names[] = {"blocks", "whole", "kept", "stopped", "damaged"};
   int bad = 0, differ = 0, saved = 0;
