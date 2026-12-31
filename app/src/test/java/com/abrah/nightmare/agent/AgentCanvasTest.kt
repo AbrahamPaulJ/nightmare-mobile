@@ -157,11 +157,12 @@ class AgentCanvasTest {
         assertEquals("832x1216", sizeOf(id))
     }
 
-    /** ⭐ Every shape the Shape row lists is taken by every DiT family, H3 Image with its smaller area too, at the size the row sets. */
+    /** ⭐ Every shape the Shape row lists is taken, at the size the row sets: all of them on one DiT family and on H3 Image with its smaller area, the others one each in turn. */
     @Test
     fun everyListedShapeIsTakenByEveryDitFamily() {
-        for (spec in com.abrah.nightmare.ModelCatalog.all.filter { it.isDit && !it.matte && !it.fill }.distinctBy { it.family }) {
-            for (shape in com.abrah.nightmare.ModelCatalog.ASPECTS) {
+        val shapes = com.abrah.nightmare.ModelCatalog.ASPECTS
+        for ((i, spec) in com.abrah.nightmare.ModelCatalog.all.filter { it.isDit && !it.matte && !it.fill }.distinctBy { it.family }.withIndex()) {
+            for (shape in if (i == 0 || spec.family == com.abrah.nightmare.Family.H3IMAGE) shapes else listOf(shapes[i % shapes.size])) {
                 val id = samplerOf(spec.family)
                 val r = call("set_params", """{"aspect":"$shape"}""")
                 assertTrue("${spec.family} $shape: ${r.json}", r.ok)

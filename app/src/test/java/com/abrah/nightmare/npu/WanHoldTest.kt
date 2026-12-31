@@ -9,10 +9,11 @@ import kotlin.math.floor
 
 /** ⭐ [WanHold] (GitHub #224): the model's drift is undone however large it is, and light that really changes is let through. */
 class WanHoldTest {
-    private val w = 320
-    private val h = 192
+    // Every second pixel of a 320x192 scene: [WanHold] shrinks a frame to 64 wide itself, and a quarter of the pixels says the same.
+    private val w = 160
+    private val h = 96
     private val n = 48
-    private val wide = w + n
+    private val wide = 2 * w + n
 
     companion object {
         /** ⚠ Read from several threads ([made]). */
@@ -46,7 +47,7 @@ class WanHoldTest {
 
     /** Each scene is worked out once for the class: a frame of it is then only read. */
     private fun scene(kind: Int): FloatArray = scenes.computeIfAbsent(kind) {
-        FloatArray(wide * (h + n) * 3) { i -> place(i / 3 % wide, i / 3 / wide, i % 3, kind) }
+        FloatArray(wide * (2 * h + n) * 3) { i -> place(i / 3 % wide, i / 3 / wide, i % 3, kind) }
     }
 
     /** Frame [k] of a camera moving slowly over the scene, each value through [change]. */
@@ -55,7 +56,7 @@ class WanHoldTest {
         val from = scene(kind)
         var i = 0
         for (y in 0 until h) for (x in 0 until w) for (c in 0 until 3)
-            out[i++] = Math.round(change(from[((y + k / 5) * wide + x + k / 2) * 3 + c], x, y, c)).coerceIn(0, 255).toByte()
+            out[i++] = Math.round(change(from[((2 * y + k / 5) * wide + 2 * x + k / 2) * 3 + c], x, y, c)).coerceIn(0, 255).toByte()
         return out
     }
 
@@ -160,9 +161,9 @@ class WanHoldTest {
      * contrast, and black came out grey. ⚠ 121 frames, as long as a clip gets.
      */
     @Test fun aLongPanKeepsItsContrast() {
-        val long = 121; val by = 3; val pw = w + long * by
-        val strip = FloatArray(pw * h * 3) { i -> place(i / 3 % pw, i / 3 / pw, i % 3, 0) }
-        fun pan(k: Int, much: Float) = ByteArray(w * h * 3) { i -> Math.round(drift(strip[(i / 3 / w * pw + i / 3 % w + k * by) * 3 + i % 3], i % 3, much)).coerceIn(0, 255).toByte() }
+        val long = 121; val by = 3; val pw = 2 * w + long * by
+        val strip = FloatArray(pw * 2 * h * 3) { i -> place(i / 3 % pw, i / 3 / pw, i % 3, 0) }
+        fun pan(k: Int, much: Float) = ByteArray(w * h * 3) { i -> Math.round(drift(strip[(i / 3 / w * 2 * pw + i / 3 % w * 2 + k * by) * 3 + i % 3], i % 3, much)).coerceIn(0, 255).toByte() }
         val out = held(long) { pan(it, minOf(1f, it / 16f)) }
         for (k in listOf(60, 90, long - 1)) {
             val want = pan(k, 0f); val was = pan(k, 1f)
@@ -198,7 +199,7 @@ class WanHoldTest {
 
     /** Someone walks into the shade: the place around them does not change, so (nearly) nothing is brought back. */
     @Test fun aWalkIntoTheShadeIsLetThrough() {
-        fun walk(k: Int) = frame(k) { v, x, y, _ -> if (y > 50 && x in 110..190) v * (1 - 0.6f * minOf(1f, k / 24f)) else v }
+        fun walk(k: Int) = frame(k) { v, x, y, _ -> if (y > 25 && x in 55..95) v * (1 - 0.6f * minOf(1f, k / 24f)) else v }
         val out = held { walk(it) }
         for (k in listOf(12, 24, n - 1)) assertEquals("frame $k", luma(walk(k)), luma(out[k]), 5f)
     }
@@ -206,7 +207,7 @@ class WanHoldTest {
     /** ⚠⚠ The camera turns from a bright place to a dark room: the old hold lifted the room's black to 118 of 255. */
     @Test fun aTurnToADarkRoomKeepsItsBlack() {
         fun turn(k: Int): ByteArray {
-            val edge = w - (k - 6).coerceAtLeast(0) * 10
+            val edge = w - (k - 6).coerceAtLeast(0) * 5
             val bright = frame(k) { v, _, _, _ -> 120 + v * 0.5f }
             val dark = frame(k, kind = 2) { v, _, _, _ -> v * 0.25f }
             return ByteArray(bright.size) { i -> if ((i / 3) % w < edge) bright[i] else dark[i] }

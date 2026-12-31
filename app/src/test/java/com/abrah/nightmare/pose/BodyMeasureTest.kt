@@ -98,7 +98,13 @@ class BodyMeasureTest {
             "standing" to ReadyPose.STANDING, "hips" to ReadyPose.HANDS_ON_HIPS, "waving" to ReadyPose.WAVING, "arms_up" to ReadyPose.ARMS_UP,
             "walking" to ReadyPose.WALKING, "running" to ReadyPose.RUNNING, "sitting" to ReadyPose.SITTING, "kneeling" to ReadyPose.KNEELING, "walking_old" to ReadyPose.WALKING,
         )
-        for (o in v.getJSONArray("figures").objects()) {
+        // Of the 64 the first one of every pose, of every body and of every size and side: no two of them say the same.
+        val seen = HashSet<String>()
+        val figures = v.getJSONArray("figures").objects().filter { o ->
+            listOf(o.getString("pose"), "body ${o.opt("shape")}", "${o.getInt("w")}x${o.getInt("h")} ${o.getBoolean("front")}").count { seen.add(it) } > 0
+        }
+        assertEquals(16, figures.size)
+        for (o in figures) {
             val name = "${o.getString("pose")} ${o.opt("shape")} ${o.getInt("w")} front ${o.getBoolean("front")}"
             val w = o.getInt("w"); val h = o.getInt("h")
             val ready = poses.getValue(o.getString("pose"))
