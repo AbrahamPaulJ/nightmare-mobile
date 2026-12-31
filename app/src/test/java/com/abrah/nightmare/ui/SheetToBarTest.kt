@@ -83,8 +83,10 @@ class SheetToBarTest {
     /** The flows in their sheet, with the bar of the phone drawn over them; [end]: scrolled to the last one. */
     @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
     private fun flows(name: String, navDp: Int, end: Boolean) {
-        // ⚠ The sheet first, its list after: whichever of these runs first loads both, and in one wait that passed 5 s on a busy PC.
-        var list by androidx.compose.runtime.mutableStateOf(false)
+        // ⚠ Step by step, each with its own wait: the sheet, the tabs, the list's head, one flow, all of them. Three quarters of the first draw is Java
+        // loading 2,200 classes (measured 2027-01-01), and whichever of these tests runs first pays for it: in one wait that passed 5 s on a busy PC.
+        val all = com.abrah.nightmare.canvas.RECIPES
+        var step by androidx.compose.runtime.mutableStateOf(0)
         rule.setContent {
             NightmareTheme(darkTheme = true) {
                 PullDownSheet(
@@ -95,14 +97,14 @@ class SheetToBarTest {
                         }
                     },
                 ) {
-                    if (list) LibraryScreen(tab = LibraryTab.FLOWS, onTab = {}, showTabs = false, models = {}, flows = {
-                        WorkflowsScreen(recipes = com.abrah.nightmare.canvas.RECIPES, saved = emptyList(), error = null, onOpenRecipe = {}, onOpenSaved = {}, onDeleteSaved = {})
+                    if (step > 0) LibraryScreen(tab = LibraryTab.FLOWS, onTab = {}, showTabs = false, models = {}, flows = {
+                        if (step > 1) WorkflowsScreen(recipes = when (step) { 2 -> emptyList(); 3 -> all.take(1); else -> all }, saved = emptyList(), error = null, onOpenRecipe = {}, onOpenSaved = {}, onDeleteSaved = {})
                     })
                 }
             }
         }
         bars((navDp * rule.density.density).toInt())
-        rule.runOnIdle { list = true }
+        repeat(4) { rule.runOnIdle { step++ }; rule.waitForIdle() }
         // ⚠ Again: what the list adds asks the window for its insets anew, and Robolectric answers with none.
         bars((navDp * rule.density.density).toInt())
         // ⚠ Swipe by swipe, each with its own wait: the cards on the way are drawn for the first time too.
