@@ -32,20 +32,39 @@ object VlmEngine {
     const val MAIN = "libnmvlm.so"
 
     /**
-     * ⭐ Engine 5: llama.cpp v1.0.0 (`b1b770d`), CI 52887379384. Engine 4 plus a Chat whose next question does not read again what
-     * it shares with the one before (`engines/vlm/kept_prefix.h`), and the NPU queue's repairs. The tag is the version stamp. A phone on
-     * engine 4 goes on with it, and gets this one (5.5 MB) by itself before its next answer ([update]).
+     * ⭐ Engine 6: llama.cpp b13851 (`328e4c9`), CI 52924077824. The Chat's model writes about 1.4 times as fast as with engine 5 and reads its prompt more than
+     * twice as fast (S25 Ultra, 2026-12-31); the CPU sleeps meanwhile. The tag is the version stamp. A phone on engine 5 or 4 goes on with it, and gets
+     * this one by itself before its next answer ([update]).
      */
-    const val URL = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/vlm-engine-5/vlm-engine-5.zip"
-    const val BYTES = 5_483_462L
-    private const val SHA256 = "422dd3bdae52e6102b869c1c57e0ef8c598f734a00fb9c44ec781d7204508774"
+    const val URL = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/vlm-engine-6/vlm-engine-6.zip"
+    const val BYTES = 9_071_660L
+    private const val SHA256 = "0ccc36299d1932ec8491ac0c6be810438d943b0806b0899a78c287ba35c17487"
 
-    private fun pack(url: String, bytes: Long, sha256: String, files: List<Triple<String, Long, String>>, before: MusicEngine.Pack? = null) = MusicEngine.Pack(
+    private fun pack(url: String, bytes: Long, sha256: String, files: List<Triple<String, Long, String>>, older: List<MusicEngine.Pack> = emptyList()) = MusicEngine.Pack(
         "picture-to-prompt engine", url, bytes, sha256, files, build = "", folder = "vlm-engine", stampName = ".vlm-engine", jni = { it },
-        before = before?.let { b -> b.url to b.files.associate { (n, size, _) -> n to size } },
+        before = older.firstOrNull()?.let(::sizes), older = older.drop(1).map(::sizes),
+        // ⚠⚠ Engine 6's llama.cpp has a new operation in the middle of `htp-ops.h`'s list, so every one after it has another number: the library of one
+        // engine with the NPU part of another could run the WRONG operation, and nothing would say so.
+        mixes = false,
     )
 
-    /** ⭐ Engine 4 (CI 51490781281): the one a phone goes on with until [PACK] has come. Nothing downloads it any more ([installBefore]). */
+    private fun sizes(p: MusicEngine.Pack) = p.url to p.files.associate { (n, size, _) -> n to size }
+
+    /** ⭐ Engine 5 (CI 52887379384, llama.cpp v1.0.0): engine 4 with the kept start of a Chat (`engines/vlm/kept_prefix.h`) and the NPU queue's repairs. */
+    private val FIVE: MusicEngine.Pack = pack(
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/vlm-engine-5/vlm-engine-5.zip", 5_483_462L,
+        "422dd3bdae52e6102b869c1c57e0ef8c598f734a00fb9c44ec781d7204508774",
+        listOf(
+            Triple(MAIN, 5_861_440L, "3ed38bb95fae33002da49e243faa73214e112471e64eea75e5782f060caf6567"),
+            Triple("libggml-htp-v73.so", 969_864L, "60913f0911ec6adfb89216c0d41d4ad9c0ae29e245cf53afc1cef3fb84ba1ac2"),
+            Triple("libggml-htp-v75.so", 969_864L, "6bec780b671f2628c750d4a56ec1c0326135a00e87be414425f655d508b798fe"),
+            Triple("libggml-htp-v79.so", 990_440L, "26e73465baef2f530e9848d236006f30ae48780c71eb2d8dda86ef47d2a18e14"),
+            Triple("libggml-htp-v81.so", 1_002_792L, "f69f5776d9a2c5ff958662f340aea7158cfe4a1be1ce46e41c24a8ca26b279ee"),
+            Triple("libggml-htp-v85.so", 1_002_792L, "0246d06731acdc0de16b3510f35c03d4474d632622f082ab47ffd37cfeff0d2e"),
+        ),
+    )
+
+    /** ⭐ Engine 4 (CI 51490781281): what the releases up to 1.6.500 have. A phone goes on with it until [PACK] has come. Nothing downloads it any more ([installBefore]). */
     internal val BEFORE: MusicEngine.Pack = pack(
         "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/vlm-engine-4/vlm-engine-4.zip", 5_462_369L,
         "f2aeeb7927f3213c87d2213a6c14262d6b3d52d69ef4aab898ce60272cd8235c",
@@ -61,15 +80,14 @@ object VlmEngine {
 
     /**
      * ⭐ Fetched, checked, unpacked and replaced as the music engines are ([MusicEngine]): one way for all of them.
-     * ⚠ The skels are engine 4's size to the byte and not the same files.
      */
-    internal val PACK: MusicEngine.Pack = pack(URL, BYTES, SHA256, before = BEFORE, files = listOf(
-        Triple(MAIN, 5_861_440L, "3ed38bb95fae33002da49e243faa73214e112471e64eea75e5782f060caf6567"),
-        Triple("libggml-htp-v73.so", 969_864L, "60913f0911ec6adfb89216c0d41d4ad9c0ae29e245cf53afc1cef3fb84ba1ac2"),
-        Triple("libggml-htp-v75.so", 969_864L, "6bec780b671f2628c750d4a56ec1c0326135a00e87be414425f655d508b798fe"),
-        Triple("libggml-htp-v79.so", 990_440L, "26e73465baef2f530e9848d236006f30ae48780c71eb2d8dda86ef47d2a18e14"),
-        Triple("libggml-htp-v81.so", 1_002_792L, "f69f5776d9a2c5ff958662f340aea7158cfe4a1be1ce46e41c24a8ca26b279ee"),
-        Triple("libggml-htp-v85.so", 1_002_792L, "0246d06731acdc0de16b3510f35c03d4474d632622f082ab47ffd37cfeff0d2e"),
+    internal val PACK: MusicEngine.Pack = pack(URL, BYTES, SHA256, older = listOf(FIVE, BEFORE), files = listOf(
+        Triple(MAIN, 6_926_896L, "5419013efd64d5a0c3cbd42f46374be63e9ce37f5b27d0fb58d8ff1674fdd0f5"),
+        Triple("libggml-htp-v73.so", 2_050_024L, "9f7ee390aa554db92234389797448a1d93dceec8b74c3d76252cbd8902889852"),
+        Triple("libggml-htp-v75.so", 2_054_440L, "a4daa2c39e9094cd82c7fb3ce1b08089221ed0e0bd66172ffef0692b4dec61a2"),
+        Triple("libggml-htp-v79.so", 2_050_504L, "da5a799b62f0d990dd4e27922b223ceda6b324e97a3071d49d9876622e3a08b2"),
+        Triple("libggml-htp-v81.so", 2_078_888L, "d1eb1695a19f5bc1cebdb0d27eb41072705c7e96ef6bb184e367ac73ae8bd746"),
+        Triple("libggml-htp-v85.so", 2_078_888L, "995440d1509acf0bbbcecf5644a6f3e6f75d6d30164ec1035b79d354c7b1377d"),
     ))
 
     /** Every file the archive must unpack, and its exact size. */
@@ -82,7 +100,7 @@ object VlmEngine {
 
     /** ⭐ Which engine answers, for the Chat's log. */
     internal fun named(context: Context): String =
-        (if (isNewest(context)) URL else BEFORE.url).substringAfterLast('/').removeSuffix(".zip") + if (runDir(context) == dir(context)) "" else " replaced by a trial one"
+        (if (isNewest(context)) URL else MusicEngine.version(context, PACK) ?: URL).substringAfterLast('/').removeSuffix(".zip") + if (runDir(context) == dir(context)) "" else " replaced by a trial one"
 
     internal fun trialDir(context: Context) = File(context.filesDir, "vlm-engine-trial")
 
@@ -91,14 +109,14 @@ object VlmEngine {
         trialDir(context).deleteRecursively()
     }
 
-    /** ⭐ An engine is here: this version's, or engine 4, which answers as well ([update]). */
+    /** ⭐ An engine is here: this version's, or engine 5 or 4, which answer as well ([update]). */
     fun isInstalled(context: Context): Boolean = MusicEngine.isInstalled(context, PACK)
 
     internal fun isNewest(context: Context): Boolean = MusicEngine.isNewest(context, PACK)
 
     fun bytesOnDisk(context: Context): Long = dir(context).listFiles()?.sumOf { it.length() } ?: 0L
 
-    /** Fetch, check, unpack. ⚠ Blocking. ⭐ For a phone that has engine 4 no reason to fail: a model's download goes on with it. */
+    /** Fetch, check, unpack. ⚠ Blocking. ⭐ For a phone that has an older engine no reason to fail: a model's download goes on with it. */
     fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
         synchronized(files) {
             File(dir(context), "vlm-engine.zip.part").delete()  // what a stopped download of an older version of the app left
@@ -144,8 +162,8 @@ object VlmEngine {
     @Volatile internal var longestMs = 60_000L
 
     /**
-     * ⭐⭐ Engine 4 becomes this version's before the answer about to be written, with nothing asked. ⚠ It never stops that answer: no network, a
-     * host that is down or a slow link leaves engine 4 where it is, and it answers. What came of the archive is kept for the next try. ⭐ The person's own stop
+     * ⭐⭐ An older engine becomes this version's before the answer about to be written, with nothing asked. ⚠ It never stops that answer: no network, a
+     * host that is down or a slow link leaves the old one where it is, and it answers. What came of the archive is kept for the next try. ⭐ The person's own stop
      * leaves nothing of it, and no wait before the next try.
      * ⚠ Not under a `:vlm` process that is up ([VisionDescriber]): it has the old library open. Blocking.
      * @throws java.util.concurrent.CancellationException when the question is given up ([stopped]).
@@ -160,9 +178,10 @@ object VlmEngine {
         while (!updating.tryLock(100, TimeUnit.MILLISECONDS)) goOn()
         try {
             if (!due()) return
+            val old = named(context)
             val came = fetchOrGoOn(context, ::goOn)
             if (came) VlmEngineModel.refresh(context) else notBefore = System.nanoTime() + TimeUnit.MINUTES.toNanos(10)
-            Log.i(TAG, if (came) "engine 5 came in place of engine 4" else "engine 5 could not be fetched now: engine 4 answers")
+            Log.i(TAG, if (came) "${named(context)} came in place of $old" else "the new engine could not be fetched now: $old answers")
         } finally {
             coming.value = null
             updating.unlock()
@@ -227,7 +246,7 @@ object VlmEngine {
 
 /**
  * ⭐ TG-009: the engine alone, for the download popup ([com.abrah.nightmare.HarnessViewModel.MissingModel.Describe]) when
- * Enhance or Describe can run on an image model's encoder but the engine is not on the phone: 5.5 MB asked, not the
+ * Enhance or Describe can run on an image model's encoder but the engine is not on the phone: 9 MB asked, not the
  * shipped model's 2.8 GB ([VisionDescriber.missingFor]). Not a Tools row: the shipped download's row installs it too.
  */
 object VlmEngineModel : DescribeModel {

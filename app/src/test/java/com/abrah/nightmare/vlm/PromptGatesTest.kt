@@ -22,7 +22,7 @@ import org.robolectric.RobolectricTestRunner
 /**
  * ⭐ TG-009: the gates of Enhance and Describe on the phone's real folders ([VisionDescriber.canEnhance],
  * [VisionDescriber.canDescribe], [VisionDescriber.missingFor]) and the popup the view model opens from them. An image
- * model's encoder with no engine asks for the engine alone (5.5 MB), not the shipped 2.8 GB; nothing installed asks for
+ * model's encoder with no engine asks for the engine alone (9 MB), not the shipped 2.8 GB; nothing installed asks for
  * the shipped model.
  */
 @RunWith(RobolectricTestRunner::class)
