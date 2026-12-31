@@ -3,6 +3,7 @@ name: gpu-check
 on:
   push:
     branches: [gpu-check]
+    paths: ["check/**", "gpuapp/**"]
 permissions:
   contents: read
 env:
