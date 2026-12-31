@@ -1,0 +1,56 @@
+# The blocks loaded in two parts, one after the other in every step, against all of them at once: two steps of the 512 picture of run RUN.
+name: gpu-parts
+on:
+  push:
+    branches: [gpu-check]
+    paths: ["check/**", ".github/workflows/gpu-parts.yml"]
+permissions:
+  contents: read
+  actions: read
+env:
+  MLD: 0a90993b6d9eb877bd99530e235a2b91c802dcb5
+  ANIMA: https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files
+  RUN: "52933268734"
+jobs:
+  parts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: engine, path: ref, run-id: "${{ env.RUN }}", github-token: "${{ github.token }}" }
+      - name: ML Drift at the pinned commit
+        run: |
+          set -euo pipefail
+          git init -q mld; cd mld; git fetch -q --depth 1 https://github.com/google-ai-edge/ml-drift "$MLD"; git checkout -q FETCH_HEAD
+          sudo apt-get update -q; sudo apt-get install -yq ninja-build ccache clang pocl-opencl-icd ocl-icd-opencl-dev clinfo
+          cp -r ../check ml_drift/samples/check; echo 'add_subdirectory(samples/check)' >> ml_drift/CMakeLists.txt
+          sed -i 's/CL_DEVICE_TYPE_GPU/CL_DEVICE_TYPE_ALL/' ml_drift/cl/cl_device.cc  # as in gpu-check.yml
+          sed -i '/^bool GpuInfo::SupportsImageBuffer/,/^}/s/return opencl_info.cl_version >= OpenClVersion::kCl1_2;/return false;/' ml_drift/common/gpu_info.cc
+          sed -i '/{"intel", GpuVendor::kIntel},/d' ml_drift/common/gpu_info.cc
+          test "$(git diff --name-only | wc -l)" = 3
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/ccache, key: "gpu-check-host-parts-${{ github.sha }}", restore-keys: gpu-check-host- }
+      - name: Build
+        run: |
+          set -euo pipefail
+          cd mld/ml_drift; cmake --preset host-release-cl -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DMLD_BUILD_SAMPLES=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -B ../build/host > cmake.log 2>&1 || { tail -30 cmake.log; exit 1; }
+          cd ../build/host; ninja gpu_check > b.log 2>&1 || { grep -E 'error' -A4 b.log | head -60; exit 1; }
+      - name: Two parts against one
+        run: |
+          set -o pipefail
+          curl -sfL --retry 5 -o "$RUNNER_TEMP/dit.safetensors" "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors"
+          F=$(find mld/build/host -type f -name gpu_check -perm -u+x | head -1); mkdir -p got; R=0
+          for p in 1 2; do
+            echo "=== parts $p"
+            "$F" real model="$RUNNER_TEMP/dit.safetensors" prio=normal seconds=2000 tokens=1024 type=int8f32 gelu=tanh sum=0.0625 steps=10 stop=2 parts=$p in=ref/512-1 save=got/$p.f32 || { echo "exit $?"; R=1; }
+          done
+          python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
+          python3 - <<'P' || R=1
+          import numpy as np
+          a, b = (np.fromfile(f'got/{p}.f32', 'f4').astype('f8') for p in (1, 2))
+          db = lambda x, y: 10 * np.log10((x ** 2).mean() / max(((x - y) ** 2).mean(), 1e-30))
+          d, c = db(a, b), db(a, np.roll(a, 1)); print(f'=== two parts against one: {d:.1f} dB; control, one point to the side: {c:.1f} dB; largest difference {np.abs(a - b).max():.2e}')
+          assert np.isfinite(b).all() and d > 80 and c < 20
+          P
+          exit $R

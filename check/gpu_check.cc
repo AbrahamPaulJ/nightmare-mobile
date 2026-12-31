@@ -64,7 +64,7 @@ namespace {
 constexpr int kDim = 2048, kHeads = 16, kHead = 128, kText = 1024, kTextTokens = 512, kMlp = 8192, kLora = 256;
 double g_max_seconds = 180;
 const auto g_start = std::chrono::steady_clock::now();
-constexpr long kFloorMb = 900;
+long g_floor_mb = 900;
 
 void Say(const char* f, ...) {
   va_list a;
@@ -120,7 +120,7 @@ void Guard() {
         Say("STOPPED: the free memory cannot be read any more");
         _exit(3);
       }
-      if (mb >= 0 && mb < kFloorMb) {
+      if (mb >= 0 && mb < g_floor_mb) {
         Say("STOPPED: only %ld MB of memory left", mb);
         _exit(3);
       }
@@ -264,6 +264,8 @@ std::vector<float> TimeWave(float t) {
 // ---------------------------------------------------------------- the graph on the GPU
 
 struct Options {
+  int parts = 1;  // the blocks are loaded in this many parts, one after the other in every step, for a phone without room for all of them
+  int stop = 0;   // end after this many of the steps
   int steps = 0;  // a whole picture: this many steps, each one's start checked against the engine's
   int tokens = 1024, blocks = 28, sets = 0, passes = 5, piece = 0, top = 16, chunk = 0;
   double job_ms = 0;  // the longest layer job of an earlier run, stretched to the number of tokens of this one
@@ -307,18 +309,21 @@ class Gpu {
     b_ = GpuModelBuilder(info_, create_.hints, create_.precision, create_.storage_type);
   }
 
-  void Load(const Inputs& in, const Rope& rope) {
+  // Blocks `from` up to, not with, `to`. A part that does not begin the model gets the sum that runs through the blocks instead of the patches.
+  void Load(const Inputs& in, const Rope& rope, int from, int to) {
     auto t0 = Clock::now();
     const int n = o_.tokens;
-    TH x = Input(BHWC(1, 1, n, o_.real ? 68 : kDim), in.x), text = Input(BHWC(1, 1, kTextTokens, kText), in.text);
+    TH x = Input(BHWC(1, 1, n, o_.real && from == 0 ? 68 : kDim), in.x), text = Input(BHWC(1, 1, kTextTokens, kText), in.text);
     TH t = Input(BHWC(1, 1, 1, kDim), in.t), temb;
     x_in_ = x, t_in_ = t;  // the first and the third input
     cos_ = Input(BHWC(1, 1, n, kHead / 2), rope.c);
     sin_ = Input(BHWC(1, 1, n, kHead / 2), rope.s);
     std::vector<md::ValueId> ids = {x.id, text.id, t.id, cos_.id, sin_.id};
     if (o_.real) {  // here x is the picture's patches and t the plain wave of the time
-      x = Watch("patches in", Linear("x_embedder.proj.1", x, kDim));
-      if (o_.sum != 1.0f) x = b_.Multiplication(x, o_.sum);
+      if (from == 0) {
+        x = Watch("patches in", Linear("x_embedder.proj.1", x, kDim));
+        if (o_.sum != 1.0f) x = b_.Multiplication(x, o_.sum);
+      }
       temb = Watch("time", Linear("t_embedder.1.linear_2", b_.SiLU(Linear("t_embedder.1.linear_1", t, kDim)), 3 * kDim));
       md::Tensor<md::Linear, DataType::kFloat32> g;
       g.shape = md::Linear(kDim);
@@ -329,7 +334,7 @@ class Gpu {
       ids.push_back(temb.id);
     }
     TH act = b_.SiLU(t);
-    for (int i = 0; i < o_.blocks; ++i) {
+    for (int i = from; i < to; ++i) {
       const std::string p = "set" + std::to_string(i % o_.sets) + ".";
       TH gate;
       TH h = AdaNorm(p + "ada_self", x, act, temb, &gate);
@@ -340,7 +345,7 @@ class Gpu {
       h = Linear(p + "fc2", Gelu(Watch("inside the MLP", Linear(p + "fc1", h, kMlp))), kDim);
       x = Watch("after a block", b_.Add(x, b_.Multiplication(h, gate)));
     }
-    if (o_.real) {
+    if (o_.real && to == o_.blocks) {
       TH m = Linear("final_layer.adaln_modulation.2", Linear("final_layer.adaln_modulation.1", act, kLora), 2 * kDim);
       m = b_.Add(m, b_.Split(temb, Axis::kChannels, std::vector<int>{2 * kDim, kDim})[0]);
       std::vector<TH> v = b_.Split(m, Axis::kChannels, std::vector<int>{kDim, kDim});  // shift, scale
@@ -834,6 +839,9 @@ int main(int argc, char** argv) {
     else if (k == "att") o.att_ms = atof(v.c_str());
     else if (k == "seconds") g_max_seconds = atof(v.c_str());
     else if (k == "sets") o.sets = atoi(v.c_str());
+    else if (k == "parts") o.parts = atoi(v.c_str());
+    else if (k == "stop") o.stop = atoi(v.c_str());
+    else if (k == "floor") g_floor_mb = std::max(900L, atol(v.c_str()));
     else if (k == "passes") o.passes = atoi(v.c_str());
     else if (k == "piece") o.piece = atoi(v.c_str());
     else if (k == "prio") o.low = v != "normal";
@@ -859,12 +867,17 @@ int main(int argc, char** argv) {
   const int set_mb = o.F32() && !o.Int8() ? 270 : o.Int8() ? 68 : 135;
   // Everything but the weights: 480 MB at most on the S25 with one head a job, and room for the scores where a job has more.
   const long rest = 700 + (o.tokens > 1024 ? 500 : 0);
-  const long room = (free0 - kFloorMb - rest) / set_mb;
-  if (room < (o.check || o.real ? o.sets : asked ? o.sets : 2)) {
-    Say("NOT RUN: %ld MB of memory are free, this part needs about %ld MB", free0, kFloorMb + rest + set_mb * (o.check || o.real || asked ? o.sets : 2L));
+  const long room = (free0 - g_floor_mb - rest) / set_mb;
+  if (o.parts < 1 || o.parts > o.blocks || (o.parts > 1 && (!o.real || o.steps < 1 || o.watch))) {
+    Say("parts= is for a whole picture with the real model");
+    return 1;
+  }
+  const int at_once = (o.sets + o.parts - 1) / o.parts;
+  if (room < (o.check || o.real ? at_once : asked ? o.sets : 2)) {
+    Say("NOT RUN: %ld MB of memory are free, this part needs about %ld MB", free0, g_floor_mb + rest + set_mb * (o.check || o.real || asked ? static_cast<long>(at_once) : 2L));
     return 5;
   }
-  if (o.sets > room) o.sets = static_cast<int>(room);
+  if (o.parts == 1 && o.sets > room) o.sets = static_cast<int>(room);
   // From a measured job to runs of tokens that stay under about 50 ms.
   if (o.job_ms > 50 && o.chunk == 0) o.chunk = std::max(256, static_cast<int>(o.tokens * 45 / o.job_ms) / 256 * 256);
 
@@ -918,21 +931,40 @@ int main(int argc, char** argv) {
     Say("positions: at most %.1e away from the engine's", off);
     if (off > 1e-3f) Stop("positions", "not the engine's");
   }
-  Gpu gpu(&env, o);
-  gpu.Load(in, rope);
+  std::unique_ptr<Gpu> whole;  // the model on the GPU, or none when it is loaded in parts
+  Vec in_parts;
+  // One step with the blocks in parts: each part is loaded, run and taken off the GPU before the next one.
+  auto Step = [&](const Vec& patches, const Vec& wave) {
+    double ms = 0;
+    Inputs now;
+    now.x = patches, now.text = in.text, now.t = wave;
+    for (int k = 0; k < o.parts; ++k) {
+      Gpu part(&env, o);
+      part.Load(now, rope, o.blocks * k / o.parts, o.blocks * (k + 1) / o.parts);
+      ms += part.Pass();
+      now.x = part.Output();
+      Looks(now.x);
+    }
+    in_parts = std::move(now.x);
+    return ms;
+  };
+  if (o.parts == 1) {
+    whole = std::make_unique<Gpu>(&env, o);
+    whole->Load(in, rope, 0, o.blocks);
+  }
   g_working = true;
-  const double first = gpu.Pass();
+  const double first = whole ? whole->Pass() : Step(in.x, in.t);
   Say("first pass: %.0f ms", first);
   std::vector<double> t;
   const auto t0 = Clock::now();
-  for (int i = 0; i < o.passes && (i == 0 || (Ms(t0) < 80000 && LeftMs() > 2.5 * first)); ++i) t.push_back(gpu.Pass());
+  for (int i = 0; whole && i < o.passes && (i == 0 || (Ms(t0) < 80000 && LeftMs() > 2.5 * first)); ++i) t.push_back(whole->Pass());
   if (!t.empty()) {
     std::string all;
     for (double x : t) all += " " + std::to_string(static_cast<long>(x));
     std::sort(t.begin(), t.end());
     Say("one pass: %.0f ms (median of %zu:%s)", t[t.size() / 2], t.size(), all.c_str());
   }
-  Vec got = gpu.Output();
+  Vec got = whole ? whole->Output() : in_parts;
   if (o.steps > 0) {
     // Euler steps on the engine's own schedule for a flow model, shift 3, from full noise to nothing.
     std::vector<float> at;
@@ -944,14 +976,14 @@ int main(int argc, char** argv) {
     const Vec none(latent.size(), 0.0f);
     const auto p0 = Clock::now();
     std::string ms;
-    for (int i = 0; i < o.steps; ++i) {
+    for (int i = 0; i < (o.stop ? std::min(o.stop, o.steps) : o.steps); ++i) {
       const std::string n = i ? "." + std::to_string(i) : "";
       const float want_at = ReadFloats(o.in + "/timestep" + n + ".f32", 1)[0];
       if (std::fabs(want_at - at[i]) > 1e-4f) Stop("schedule", "step " + std::to_string(i) + " is at " + std::to_string(at[i]) + ", the engine's at " + std::to_string(want_at));
       if (i > 0) {
-        gpu.Next(Patches(latent, side), TimeWave(at[i]));
-        ms += " " + std::to_string(static_cast<long>(gpu.Pass()));
-        got = gpu.Output();
+        if (whole) whole->Next(Patches(latent, side), TimeWave(at[i]));
+        ms += " " + std::to_string(static_cast<long>(whole ? whole->Pass() : Step(Patches(latent, side), TimeWave(at[i]))));
+        got = whole ? whole->Output() : in_parts;
       }
       Looks(got);
       const Vec v = Unpatch(got, side);
@@ -974,13 +1006,13 @@ int main(int argc, char** argv) {
     Vec turned = got;  // a control: one point to the side must score badly
     std::rotate(turned.begin(), turned.begin() + 1, turned.end());
     Say("the whole step against the ggml engine: %.1f dB; control, one point to the side: %.1f dB", SnrDb(wanted, got, none), SnrDb(wanted, turned, none));
-    if (o.watch) gpu.Ranges();
+    if (o.watch) whole->Ranges();
     if (!o.save.empty()) {
       FILE* f = fopen(o.save.c_str(), "wb");
       if (!f || fwrite(got.data(), 4, got.size(), f) != got.size() || fclose(f) != 0) Stop("save", "cannot write " + o.save);
     }
   }
-  if (o.profile && LeftMs() > 2 * first) gpu.Profile();
+  if (o.profile && LeftMs() > 2 * first) whole->Profile();
   Say("memory: %ld MB less free at the lowest point, %ld MB peak in the program itself", free0 - g_min_free.load(),
       ProcMb("/proc/self/status", "VmHWM:"));
   if (o.check) {
