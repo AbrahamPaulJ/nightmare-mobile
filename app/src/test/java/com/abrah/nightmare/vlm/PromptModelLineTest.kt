@@ -109,6 +109,94 @@ class PromptModelLineTest {
         says(describe, enhance)
     }
 
+    private enum class Here { NOTHING, FILES, FILES_AND_ENGINE_4 }
+
+    /** Smart describe's and the Chat's own files as their downloads leave them, and engine 4 as an update of the app finds it. */
+    private fun put(here: Here) {
+        clean()
+        VisionDescriber.devicesOverride = VisionDescriber.TWO_SESSIONS
+        if (here == Here.NOTHING) return
+        for ((path, size) in VisionDescriber.FILES.files) sparseFile(VisionDescriber.FILES.file(app, path), size)
+        PhoneChat.source(app).let { sparseFile(it.model, it.modelBytes) }
+        File(PhoneChat.source(app).model.parentFile, ".sha256-ok").writeText(PhoneChat.SHA256)
+        if (here == Here.FILES) return
+        val (url, sizes) = VlmEngine.PACK.before!!
+        for ((name, bytes) in sizes) sparseFile(File(VlmEngine.dir(app).apply { mkdirs() }, name), bytes)
+        File(VlmEngine.dir(app), ".vlm-engine").writeText(url)
+    }
+
+    /**
+     * ⭐⭐ The model on the phone and no engine: Enhance, Describe, the link and the Chat say that the engine alone is missing. They said
+     * "needs a model", and it read as if the model were deleted (Abraham, 1.6.501). With engine 4 nothing is asked, with nothing here the model.
+     */
+    @Test
+    fun aMissingEngineIsNotCalledAMissingModel() {
+        val vm = com.abrah.nightmare.HarnessViewModel(app)
+        rule.setContent { NightmareTheme(darkTheme = true) { vm.missingModel?.let { com.abrah.nightmare.MissingModelDialog(it, vm) } } }
+        val size = com.abrah.nightmare.ui.addonSize(VlmEngine.BYTES)
+        val chat = com.abrah.nightmare.agent.SetupInput(com.abrah.nightmare.agent.Provider.PHONE, "", PhoneChat.label, null, "", null)
+        class Place(val name: String, val model: com.abrah.nightmare.DescribeModel, val title: Int, val runs: String, val engineTitle: Int, val ask: () -> Unit)
+        val vl = PromptSources.Kind.SHIPPED.label
+        val places = listOf(
+            Place("Enhance", VisionDescriber, R.string.enhance_needs_title, vl, R.string.prompt_engine_label) { vm.enhancePrompt("none", "prompt", 1) {} },
+            Place("Describe", VisionDescriber, R.string.describe_needs_title, vl, R.string.prompt_engine_label) { vm.describePicture("none", com.abrah.nightmare.DescribeMode.VLM_PROSE) {} },
+            Place("the link", VisionDescriber, R.string.enhance_needs_title, vl, R.string.prompt_engine_label) { vm.offerPromptModel(forEnhance = true) },
+            Place("the Chat", PhoneChat, R.string.chat_needs_title, PhoneChat.label, R.string.chat_engine_title) { vm.saveChatSetup(chat) },
+        )
+        for (p in places) {
+            fun ask(here: Here) { rule.runOnIdle { put(here); vm.missingModel = null; p.ask() }; rule.waitForIdle() }
+            fun asked() = (vm.missingModel as? com.abrah.nightmare.HarnessViewModel.MissingModel.Describe)?.model
+            ask(Here.NOTHING)
+            assertEquals("${p.name}, nothing here", p.model, asked())
+            rule.onNodeWithText(app.getString(p.title)).assertExists()
+            ask(Here.FILES)
+            assertEquals("${p.name}, no engine", VlmEngineModel, asked())
+            rule.onNodeWithText(app.getString(p.engineTitle)).assertExists()
+            rule.onNodeWithText(app.getString(R.string.chat_engine_body, p.runs, size)).assertExists()
+            rule.onNodeWithText(app.getString(p.title)).assertDoesNotExist()
+            if (p.name == "Enhance") com.github.takahirom.roborazzi.captureScreenRoboImage(com.abrah.nightmare.goldenPath(this, "enhance-needs-its-engine"))
+            // ⚠ Enhance and Describe would go on to the model itself here: what they look at first.
+            rule.runOnIdle { put(Here.FILES_AND_ENGINE_4); vm.missingModel = null }
+            assertEquals("${p.name}, engine 4", true, if (p.model == PhoneChat) PhoneChat.isInstalled(app) else VisionDescriber.canEnhance(app) && VisionDescriber.canDescribe(app))
+            if (p.name == "the link" || p.model == PhoneChat) {
+                rule.runOnIdle { p.ask() }
+                assertNull("${p.name}, engine 4", vm.missingModel)
+            }
+        }
+        rule.runOnIdle { vm.missingModel = null }
+        app.getSharedPreferences("nightmare_agent", 0).edit().clear().commit()
+    }
+
+    /** ⭐ …and so do the two cards on the Models tab, whose Repair fetches the engine and none of the model's gigabytes again. */
+    @Test
+    fun theCardsRepairIsTheEngineAlone() {
+        val vm = com.abrah.nightmare.HarnessViewModel(app)
+        for (m in listOf(VisionDescriber, PhoneChat)) {
+            fun row(here: Here) = run { put(here); vm.describeRow(app, m) }
+            row(Here.NOTHING).let { assertEquals("${m.id}, nothing", listOf(false, false, m.bytes), listOf(it.installed, it.partial, it.shownBytes)) }
+            row(Here.FILES).let { assertEquals("${m.id}, no engine", listOf(false, true, VlmEngine.BYTES), listOf(it.installed, it.partial, it.shownBytes)) }
+            row(Here.FILES_AND_ENGINE_4).let { assertEquals("${m.id}, engine 4", listOf(true, false), listOf(it.installed, it.partial)) }
+        }
+        put(Here.FILES)
+        val was = VisionDescriber.FILES.files.map { (p, _) -> VisionDescriber.FILES.file(app, p).lastModified() }
+        VisionDescriber.FILES.install(app, "x", { error("fetched again: $it") }, { true })
+        assertEquals(was, VisionDescriber.FILES.files.map { (p, _) -> VisionDescriber.FILES.file(app, p).lastModified() })
+    }
+
+    /** ⭐ An image model's encoder picked, Smart describe's files here, no engine: the window's link names the engine, not a download of the model. */
+    @Test
+    fun theLinkNamesTheEngineWhenTheFilesAreHere() {
+        val engine = app.getString(R.string.prompt_model_download, app.getString(R.string.prompt_engine_label))
+        val model = app.getString(R.string.prompt_model_download, app.getString(R.string.describe_vlm_label))
+        put(Here.FILES)
+        val nine = ModelCatalog.listers(PromptSources.QWEN35_9B).first { !it.isCustom }
+        sparseFile(File(root(), nine.id + "/llm.gguf"), PromptSources.QWEN35_9B.bytes)
+        sparkle(mutableListOf())
+        open()
+        rule.onNodeWithText(engine).assertExists()
+        rule.onNodeWithText(model).assertDoesNotExist()
+    }
+
     private fun engine() {
         val engine = VlmEngine.dir(app).apply { mkdirs() }
         for ((name, bytes) in VlmEngine.FILES) sparseFile(File(engine, name), bytes)

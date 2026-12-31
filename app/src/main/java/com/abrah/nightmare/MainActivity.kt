@@ -1438,6 +1438,18 @@ fun HarnessScreen(
     }
 }
 
+/** ⭐ The model the missing engine runs, as the windows name it: the Chat's, or what Enhance or Describe would run on. */
+@Composable
+private fun engineRuns(m: HarnessViewModel.MissingModel.Describe): String {
+    if (m.forChat) return com.abrah.nightmare.vlm.PhoneChat.label
+    val ctx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val source = remember(m) {
+        val vd = com.abrah.nightmare.vlm.VisionDescriber
+        vd.source(ctx, picture = !m.forEnhance) ?: vd.source(ctx, picture = m.forEnhance)
+    }
+    return source?.let { com.abrah.nightmare.canvas.modelName(it) } ?: stringResource(R.string.describe_vlm)
+}
+
 /**
  * ⭐⭐ A Run stopped because a flow names a checkpoint that is not here — asked
  * ON the canvas, with the download in the popup (the user's call, 2026-09-17).
@@ -1469,8 +1481,9 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
     val unfinished = remember(m, done, still) { vm.unfinishedOf(m) }
     // ⭐ Asked by switching a knob on ([HarnessViewModel.offerSwitchedOn]): named, and nothing to Run after.
     val knob = vm.missingForKnob
-    // ⭐ The Chat's model is here and only the engine under it is asked for, after an update of it.
-    val chatEngine = m is HarnessViewModel.MissingModel.Describe && m.forChat && m.model === com.abrah.nightmare.vlm.VlmEngineModel
+    // ⭐ The model is here and only the engine under it is asked for. ⚠ "Enhancing a prompt needs a model" read as if the model were deleted.
+    val engineFor = (m as? HarnessViewModel.MissingModel.Describe)?.takeIf { it.model === com.abrah.nightmare.vlm.VlmEngineModel }
+    val runs = engineFor?.let { engineRuns(it) }
     // ⭐ Enhance's other models, before anything is downloading ([HarnessViewModel.MissingModel.Describe.instead]).
     val instead = (m as? HarnessViewModel.MissingModel.Describe)?.instead.orEmpty().takeIf { progress == null && !done }.orEmpty()
     com.abrah.nightmare.ui.StudioDialog(
@@ -1484,8 +1497,10 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                     // ⚠ Not "this flow": a translate tap is not a Run.
                     m is HarnessViewModel.MissingModel.Translate ->
                         androidx.compose.ui.res.stringResource(R.string.translate_needs_title)
+                    // ⭐ The Chat's title names the Chat: Enhance's and Describe's is the engine's own name.
+                    engineFor != null && !engineFor.forChat -> displayLabel
                     m is HarnessViewModel.MissingModel.Describe ->
-                        androidx.compose.ui.res.stringResource(if (chatEngine) R.string.chat_engine_title else if (m.forChat) R.string.chat_needs_title else if (m.forEnhance) R.string.enhance_needs_title else R.string.describe_needs_title)
+                        androidx.compose.ui.res.stringResource(if (engineFor != null) R.string.chat_engine_title else if (m.forChat) R.string.chat_needs_title else if (m.forEnhance) R.string.enhance_needs_title else R.string.describe_needs_title)
                     else -> stringResource(R.string.model_needed_title)
                 }
             )
@@ -1508,7 +1523,7 @@ internal fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessVie
                                 R.string.translate_needs_body,
                                 vm.translateRows[m.source]?.label ?: displayLabel, size,
                             )
-                        chatEngine -> stringResource(R.string.chat_engine_body, com.abrah.nightmare.vlm.PhoneChat.label, size)
+                        runs != null -> stringResource(R.string.chat_engine_body, runs, size)
                         m is HarnessViewModel.MissingModel.Describe ->
                             androidx.compose.ui.res.stringResource(if (m.forChat) R.string.chat_needs_body else if (m.forEnhance) R.string.enhance_needs_body else R.string.describe_needs_body, if (m.forChat) m.model.label else vm.describeLabel(m.model), size)
                         // ⚠ Not over its moving bar (Hide, then Run).

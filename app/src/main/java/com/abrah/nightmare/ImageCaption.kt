@@ -27,6 +27,8 @@ interface DescribeModel {
     @get:androidx.annotation.StringRes
     val labelRes: Int
     val bytes: Long
+    /** ⭐ What a download brings now: [bytes], or the engine alone when the model's own files are here. */
+    fun fetchBytes(context: Context): Long = bytes
     val installed: Boolean
     val installId: String get() = "describe:$id"
     fun refresh(context: Context)
@@ -627,8 +629,8 @@ enum class DescribeMode(val model: DescribeModel, val vision: com.abrah.nightmar
          * one ([PromptTokens.budgetFor]'s rule).
          */
         fun defaultFor(graph: Graph, promptNode: String): DescribeMode {
-            // ⭐ The vision model once it is downloaded: 5 GB fetched on purpose is the one the person wants.
-            if (com.abrah.nightmare.vlm.VisionDescriber.installed && com.abrah.nightmare.vlm.VisionDescriber.offered) {
+            // ⭐ The vision model once it is downloaded: 5 GB fetched on purpose is the one the person wants. ⚠ Without its engine too: the tap asks for that.
+            if (com.abrah.nightmare.vlm.VisionDescriber.filesHere && com.abrah.nightmare.vlm.VisionDescriber.offered) {
                 return visionFor(graph, promptNode)
             }
             return if (wiredSpecs(graph, promptNode).any { readsTags(it) }) TAGS else DETAILED

@@ -1247,7 +1247,7 @@ fun ModelsScreen(
         describe[m]?.let { row ->
             ConfirmDelete(
                 title = stringResource(R.string.models_delete_title, row.label),
-                body = stringResource(R.string.models_delete_describe_body, mb(row.onDisk), mb(row.bytes)),
+                body = stringResource(R.string.models_delete_describe_body, mb(row.onDisk), mb(m.bytes)),
                 onConfirm = { onDeleteDescribe(m) },
                 onDismiss = { deletingDescribe = null },
             )

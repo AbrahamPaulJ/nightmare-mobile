@@ -6402,19 +6402,22 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshDescribe() {
         val ctx = getApplication<Application>()
         com.abrah.nightmare.vlm.VlmEngineModel.refresh(ctx)
-        describeRows = com.abrah.nightmare.DescribeMode.models.associateWith { m ->
-            m.refresh(ctx)
-            // ⭐ downloads-5: a stopped download's bytes: "Incomplete", Repair, and a Delete that says what it frees.
-            val left = if (m.installed) 0L else m.leftBytes(ctx)
-            com.abrah.nightmare.ui.ToolRow(
-                label = describeLabel(m),
-                bytes = m.bytes,
-                installed = m.installed,
-                onDisk = if (m.installed) m.bytesOnDisk(ctx) else left,
-                progress = if (installing == m.installId) installProgress else null,
-                partial = com.abrah.nightmare.ModelFiles.incomplete(m.installed, left),
-            )
-        }
+        describeRows = com.abrah.nightmare.DescribeMode.models.associateWith { describeRow(ctx, it) }
+    }
+
+    internal fun describeRow(ctx: android.content.Context, m: com.abrah.nightmare.DescribeModel): com.abrah.nightmare.ui.ToolRow {
+        m.refresh(ctx)
+        // ⭐ downloads-5: a stopped download's bytes: "Incomplete", Repair, and a Delete that says what it frees.
+        val left = if (m.installed) 0L else m.leftBytes(ctx)
+        return com.abrah.nightmare.ui.ToolRow(
+            label = describeLabel(m),
+            // ⭐ The model here and no engine: Repair says the engine's few MB, not the model's GB.
+            bytes = if (m.installed) m.bytes else m.fetchBytes(ctx),
+            installed = m.installed,
+            onDisk = if (m.installed) m.bytesOnDisk(ctx) else left,
+            progress = if (installing == m.installId) installProgress else null,
+            partial = com.abrah.nightmare.ModelFiles.incomplete(m.installed, left),
+        )
     }
 
     /**
@@ -6430,7 +6433,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         installing = model.installId
         cancelInstall = false
         modelError = null
-        installProgress = ModelInstaller.Progress("starting", 0, model.bytes)
+        installProgress = ModelInstaller.Progress("starting", 0, model.fetchBytes(ctx))
         refreshDescribe()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
@@ -6704,7 +6707,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         cancelPendingDescribe()
         pendingDescribe = Pair(again, {})
         refreshDescribe()
-        missingModel = MissingModel.Describe(vd, forEnhance = true, failed = said, instead = promptChoices())
+        missingModel = MissingModel.Describe(vd.missing(getApplication()), forEnhance = true, failed = said, instead = promptChoices())
     }
 
     /** ⭐ The popup's "Use …": picked as in Enhance's window, and what was asked for goes on. */
@@ -6726,7 +6729,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (vd.isInstalled(getApplication())) return
         cancelPendingDescribe()
         refreshDescribe()
-        missingModel = MissingModel.Describe(vd, forEnhance)
+        missingModel = MissingModel.Describe(vd.missing(getApplication()), forEnhance)
     }
 
     /**

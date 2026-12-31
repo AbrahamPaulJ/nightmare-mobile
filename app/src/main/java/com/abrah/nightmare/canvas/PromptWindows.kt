@@ -980,7 +980,7 @@ private fun DescribeModel(
 }
 
 @Composable
-private fun modelName(s: PromptSources.Source): String {
+internal fun modelName(s: PromptSources.Source): String {
     val (name, from) = PromptSources.shown(s, stringResource(R.string.describe_vlm))
     return if (from == null) name else stringResource(R.string.prompt_model_option, name, from)
 }
@@ -1034,6 +1034,7 @@ private fun ShippedModelLink(picture: Boolean, onGetPromptModel: ((forEnhance: B
     val ctx = LocalContext.current.applicationContext
     if (onGetPromptModel == null || remember { VisionDescriber.isInstalled(ctx) }) return
     StudioTextButton(onClick = { beforeOffer(); onGetPromptModel(!picture) }) {
-        Text(stringResource(R.string.prompt_model_download, stringResource(R.string.describe_vlm_label)))
+        // ⚠ With its files here only the engine is fetched: "Download Smart describe" read as if the model were gone.
+        Text(stringResource(R.string.prompt_model_download, stringResource(remember { VisionDescriber.missing(ctx) }.labelRes)))
     }
 }
