@@ -153,6 +153,8 @@ object MusicEngine {
         val before: Pair<String, Map<String, Long>>? = null,
         /** ⭐ …and the ones before that, as good for a phone that skipped a version of the app. */
         val older: List<Pair<String, Map<String, Long>>> = emptyList(),
+        /** ⚠ False: this archive's files do not run beside an older one's, so a folder with some of each is no engine ([hasBefore]). */
+        val mixes: Boolean = true,
     ) {
         val hfUrl: String get() = "https://huggingface.co/AbrahamPJ/nightmare-dit-engine/resolve/main/" + url.substringAfterLast('/')
         val unpacked: Long = files.sumOf { it.second }
@@ -252,9 +254,9 @@ object MusicEngine {
     internal fun isNewest(context: Context, pack: Pack): Boolean =
         bundled(context, pack) || version(context, pack) == pack.url && pack.files.all { pack.file(context, it.first).length() == it.second }
 
-    /** ⚠ A file may be the new archive's already: [unpack] cut off between two of its renames. Every program runs with every skel of the two. */
+    /** ⚠ A file may be the new archive's already: [unpack] cut off between two of its renames. Every program runs with every skel of the two, but for [Pack.mixes]. */
     private fun hasBefore(context: Context, pack: Pack): Boolean = (listOfNotNull(pack.before) + pack.older).any { (url, sizes) ->
-        version(context, pack) == url && pack.files.all { (n, size, _) -> pack.file(context, n).length().let { it == sizes[n] || it == size } }
+        version(context, pack) == url && pack.files.all { (n, size, _) -> pack.file(context, n).length().let { it == sizes[n] || pack.mixes && it == size } }
     }
 
     /**
@@ -288,7 +290,7 @@ object MusicEngine {
 
     fun isFlashInstalled(context: Context): Boolean = isInstalled(context, FLASH_PACK)
 
-    private fun version(context: Context, pack: Pack): String? = runCatching { pack.stamp(context).readText().trim() }.getOrNull()
+    internal fun version(context: Context, pack: Pack): String? = runCatching { pack.stamp(context).readText().trim() }.getOrNull()
 
     internal fun sources(pack: Pack, downloadBase: String): List<String> =
         if (downloadBase != Prefs.HF_ORIGIN) listOf(pack.hfUrl, pack.url) else listOf(pack.url, pack.hfUrl)

@@ -276,7 +276,7 @@ object VisionDescriber : DescribeModel {
     fun canDescribe(context: Context): Boolean = VlmEngine.isInstalled(context) && source(context.applicationContext, picture = true) != null
 
     /**
-     * ⭐ What the download popup asks for when [canEnhance] or [canDescribe] is false: the engine alone (5.5 MB) when a
+     * ⭐ What the download popup asks for when [canEnhance] or [canDescribe] is false: the engine alone (9 MB) when a
      * source is there, else the shipped download (2.8 GB, the engine with it).
      */
     fun missingFor(context: Context, picture: Boolean): DescribeModel =

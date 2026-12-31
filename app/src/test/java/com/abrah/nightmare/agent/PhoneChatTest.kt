@@ -75,9 +75,9 @@ class PhoneChatTest {
         File(dir, ".vlm-engine").writeText(VlmEngine.URL)
     }
 
-    /** ⭐ What a phone has after an update of the app: engine 4, whole. */
-    private fun engineBefore() {
-        val (url, sizes) = VlmEngine.PACK.before!!
+    /** ⭐ What a phone has after an update of the app: engine 4, whole, or [which]. */
+    private fun engineBefore(which: Pair<String, Map<String, Long>> = VlmEngine.PACK.older.single()) {
+        val (url, sizes) = which
         VlmEngine.dir(app).mkdirs()
         for ((name, bytes) in sizes) sparseFile(File(VlmEngine.dir(app), name), bytes)
         File(VlmEngine.dir(app), ".vlm-engine").writeText(url)
@@ -294,18 +294,34 @@ class PhoneChatTest {
         assertTrue(VisionDescriber.canEnhance(app))
         assertFalse(VlmEngine.isNewest(app))
         assertEquals("vlm-engine-4", VlmEngine.named(app))
-        assertEquals("https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/vlm-engine-4/vlm-engine-4.zip", VlmEngine.PACK.before!!.first)
+        assertEquals("https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/vlm-engine-4/vlm-engine-4.zip", VlmEngine.PACK.older.single().first)
         assertEquals("one address for the stamp and the archive", VlmEngine.URL, VlmEngine.PACK.url)
         File(VlmEngine.dir(app), VlmEngine.MAIN).writeText("cut short")
         assertFalse(PhoneChat.isInstalled(app))
-        engine()
+        engineBefore(VlmEngine.PACK.before!!)
+        assertTrue("engine 5 answers too", PhoneChat.isInstalled(app))
+        assertFalse(VlmEngine.isNewest(app))
         assertEquals("vlm-engine-5", VlmEngine.named(app))
+        engine()
+        assertEquals("vlm-engine-6", VlmEngine.named(app))
+    }
+
+    /** ⚠⚠ Engine 6's library cannot speak with an older engine's NPU part: an unpacking cut off between two files leaves no engine, and is not run. */
+    @Test
+    fun someFilesOfTwoEnginesAreNoEngine() {
+        for (old in listOf(VlmEngine.PACK.before!!, VlmEngine.PACK.older.single())) for ((name, bytes) in VlmEngine.FILES) {
+            engineBefore(old)
+            assertTrue(VlmEngine.isInstalled(app))
+            assertTrue("$name can be told from ${old.first}'s", old.second[name] != bytes)
+            sparseFile(File(VlmEngine.dir(app), name), bytes)
+            assertFalse("$name is the new one's, the rest ${old.first}'s", VlmEngine.isInstalled(app))
+        }
     }
 
     /**
-     * ⚠⚠ Engine 4 answers under this app's code wherever engine 5 cannot come, so what it lacks may not be called bare: a missing native
+     * ⚠⚠ Engine 4 answers under this app's code wherever engine 6 cannot come, so what it lacks may not be called bare: a missing native
      * function ends the question. The list is what engine 4 exports (read from its `libnmvlm.so`), as its source declares it (CI 51490781281).
-     * A change here means another engine, and engine 4 no longer in [VlmEngine.PACK]'s `before`.
+     * A change here means another engine, and engine 4 no longer in [VlmEngine.PACK]'s `older`.
      */
     @Test
     fun everyNativeCallIsOneEngineFourHas() {
@@ -322,7 +338,7 @@ class PhoneChatTest {
         assertTrue("$calls", calls.size == 1 && "catch (e: UnsatisfiedLinkError)" in calls.single())
     }
 
-    /** ⭐ One Send: the line with its bar while engine 5 comes, then the same message is answered, by the new engine. */
+    /** ⭐ One Send: the line with its bar while the new engine comes, then the same message is answered, by the new engine. */
     @Test
     fun theNewEngineComesBeforeTheAnswerAndTheMessageGoesOnByItself() {
         engineBefore()
@@ -342,7 +358,7 @@ class PhoneChatTest {
         assertEquals("nothing is asked of the old engine meanwhile", listOf("fetch"), order.toList())
         go.countDown()
         assertEquals("ok", done("answered", out).getOrThrow().getString("content"))
-        assertEquals(listOf("fetch", "asked go of vlm-engine-5"), order.toList())
+        assertEquals(listOf("fetch", "asked go of vlm-engine-6"), order.toList())
         assertNull(VlmEngine.coming.value)
         done("Enhance", later { VisionDescriber.rewrite(app, VisionPrompts.Ask("s", "a fox", 50)) }).getOrThrow()
         assertEquals("once", 1, order.count { it == "fetch" })
@@ -405,7 +421,7 @@ class PhoneChatTest {
         assertTrue(done("left", enhance).exceptionOrNull() is CancellationException)
         until("no half file") { parts.none { it.exists() } }
         VlmEngine.fetch = { _, _, _ -> engine(); true }
-        assertEquals("by vlm-engine-5", done("answered", later { chat().complete(user("go"), tools) }).getOrThrow().getString("content"))
+        assertEquals("by vlm-engine-6", done("answered", later { chat().complete(user("go"), tools) }).getOrThrow().getString("content"))
     }
 
     /** ⚠⚠ The harness puts engine 4 back from its published archive alone: any other file is refused, and the engine that is there stays whole. */
