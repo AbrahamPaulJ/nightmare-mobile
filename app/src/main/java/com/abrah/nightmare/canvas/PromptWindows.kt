@@ -190,7 +190,7 @@ private fun DescribeWindow(
 
     // ⭐ It failed: the window again, with what happened and its log.
     val failure = com.abrah.nightmare.ui.LocalFailure.current?.now
-    LaunchedEffect(failure) { if (failure?.of == DESCRIBE && owed && !working) { owed = false; open = true } }
+    LaunchedEffect(failure, working) { if (failure?.of == DESCRIBE && owed && !working) { owed = false; open = true } }
     SideEffect { tap.open = { open = true } }
     if (!open) return
     val text = offer
@@ -325,7 +325,7 @@ private fun EnhanceWindow(
     val undoing = undo?.takeIf { it.second == prompt }
     // ⭐ As in [DescribeWindow].
     val failure = com.abrah.nightmare.ui.LocalFailure.current?.now
-    LaunchedEffect(failure) { if (failure?.of == ENHANCE && owed && !open) { owed = false; window = true } }
+    LaunchedEffect(failure, open) { if (failure?.of == ENHANCE && owed && !open) { owed = false; window = true } }
     SideEffect {
         tap.undo = undoing != null
         tap.open = {

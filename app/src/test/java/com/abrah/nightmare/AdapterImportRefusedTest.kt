@@ -105,6 +105,8 @@ class AdapterImportRefusedTest {
         ShadowToast.reset()
         val lora = safetensors("""{"lora_unet_x.lora_down.weight":{}}""")
         vm.importLora(pick("picked-good-now", name, lora, lora.size.toLong()))
+        // ⚠ The failure stands until this one has worked, and [awaitError] would read it.
+        repeat(1_000) { if (vm.failure != null) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(10) } }
         assertEquals(app.getString(R.string.adapter_imported, name), awaitError())
         assertEquals(null, vm.modelError)
         assertEquals("and the notice went with it", null, vm.failure)

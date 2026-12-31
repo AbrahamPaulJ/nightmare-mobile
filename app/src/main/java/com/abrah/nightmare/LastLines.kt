@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
  *
  * ⚠ The run's prompts are taken out BEFORE a line reaches the file: at the next start the canvas can hold another prompt, and
  * nothing would know the old one any more.
- * ⚠ It never slows or stops a run: written on a thread of its own, at most every [EVERY_MS], and what cannot be written is left out.
+ * ⚠ It never slows or stops a run: written on a thread of its own, at most every [EVERY_MS] and never more than a twentieth of that thread's time, and what cannot be written is left out.
  * ⚠ Not fsync'd: a file outlives the app without it. Only a restart of the PHONE can lose the last seconds.
  */
 object LastLines {
@@ -25,6 +25,9 @@ object LastLines {
     private val prompts = LinkedHashSet<String>()
     private var to: File? = null
     private var waiting = false
+
+    /** What the last write took: cleaning 200 lines is 17 ms on a PC, and a phone that draws is slower. */
+    @Volatile private var tookMs = 0L
 
     /** ⚠ Held over a write, so one that is late does not bring the file back after [end]. Never asked for while holding [lines]. */
     private val fileLock = Any()
@@ -50,10 +53,11 @@ object LastLines {
             if (waiting) return
             waiting = true
         }
-        runCatching { writer.schedule(::write, EVERY_MS, TimeUnit.MILLISECONDS) }
+        runCatching { writer.schedule(::write, maxOf(EVERY_MS, tookMs * 20), TimeUnit.MILLISECONDS) }
     }
 
     private fun write() {
+        val t0 = System.nanoTime()
         synchronized(fileLock) {
             val (dest, said, known) = synchronized(lines) {
                 waiting = false
@@ -66,6 +70,7 @@ object LastLines {
                 if (!tmp.renameTo(dest)) { tmp.copyTo(dest, overwrite = true); tmp.delete() }
             }
         }
+        tookMs = (System.nanoTime() - t0) / 1_000_000
     }
 
     /** The job ended, whatever way: nothing to tell at the next start. */
@@ -80,5 +85,5 @@ object LastLines {
         runCatching { file(context).takeIf { it.isFile }?.readLines()?.filter { it.isNotBlank() } }.getOrNull().orEmpty()
 
     /** ⚠ Tests only: waits until what was added is in the file. */
-    internal fun settle() { writer.schedule({}, EVERY_MS + 50, TimeUnit.MILLISECONDS).get() }
+    internal fun settle() { writer.schedule({}, maxOf(EVERY_MS, tookMs * 20) + 50, TimeUnit.MILLISECONDS).get() }
 }

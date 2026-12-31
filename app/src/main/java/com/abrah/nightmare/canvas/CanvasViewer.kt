@@ -681,6 +681,9 @@ internal class ViewerBands(hidden: androidx.compose.runtime.MutableState<Boolean
     var left by androidx.compose.runtime.mutableIntStateOf(0)
     var right by androidx.compose.runtime.mutableIntStateOf(0)
 
+    /** Sideways: what failed here, along the top edge; 0 when nothing did. */
+    var notice by androidx.compose.runtime.mutableIntStateOf(0)
+
     /** ⭐ GitHub #157: every button and pill hidden, the picture alone ([ViewerChrome]). */
     var hidden by hidden
 }
@@ -733,18 +736,19 @@ internal fun androidx.compose.foundation.layout.BoxScope.ViewerChrome(
 ) {
     com.abrah.nightmare.ui.ViewerBarsAway()
     if (!viewerSideways()) {
-        if (!bands.hidden) Row(
-            Modifier
-                .align(Alignment.TopCenter)
-                .viewerBand(bands, top = true)
-                .statusBarsPadding()
+        if (!bands.hidden) Column(
+            Modifier.align(Alignment.TopCenter).viewerBand(bands, top = true).statusBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(
                 // ⚠ `docs/UI.md` §7.2 — an inset is not padding.
-                .padding(top = 32.dp, end = 8.dp, bottom = 8.dp, start = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) { actions() }
-        // ⭐ What failed here (a save, a share, an upscale): under the buttons that did it. ⚠ It stays while the bars are hidden.
-        com.abrah.nightmare.ui.FailureNotice(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 88.dp))
+                Modifier.padding(top = 32.dp, end = 8.dp, bottom = 8.dp, start = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) { actions() }
+            // ⭐ What failed here (a save, a share, an upscale), under the buttons that did it; the picture makes room.
+            com.abrah.nightmare.ui.FailureNotice(Modifier.padding(horizontal = 16.dp))
+        }
         ViewerCorner(bands, onBack, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 4.dp, bottom = 8.dp))
         if (!bands.hidden) Column(
             Modifier
@@ -767,7 +771,9 @@ internal fun androidx.compose.foundation.layout.BoxScope.ViewerChrome(
     }
     val room = bands.room()
     // ⭐ As upright; here between the two columns, along the top edge.
-    com.abrah.nightmare.ui.FailureNotice(Modifier.align(Alignment.TopCenter).padding(start = room.start, end = room.end).statusBarsPadding().padding(8.dp))
+    if (!bands.hidden) androidx.compose.foundation.layout.Box(
+        Modifier.align(Alignment.TopCenter).padding(start = room.start, end = room.end).onSizeChanged { bands.notice = it.height },
+    ) { com.abrah.nightmare.ui.FailureNotice(Modifier.statusBarsPadding().padding(8.dp)) }
     val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     Column(
         Modifier
@@ -896,7 +902,7 @@ internal fun ViewerBands.room(): ViewerRoom {
     val below = bars.getBottom(LocalDensity.current)
     return with(LocalDensity.current) {
         if (sideways) ViewerRoom(
-            top = VIEWER_SIDE + above.toDp(),
+            top = if (notice == 0) VIEWER_SIDE + above.toDp() else notice.toDp(),
             bottom = if (bottom == 0) VIEWER_SIDE + below.toDp() else bottom.toDp(),
             start = maxOf(VIEWER_CHROME, left.toDp() + VIEWER_SIDE),
             end = maxOf(VIEWER_CHROME.takeIf { right == 0 } ?: 0.dp, right.toDp() + VIEWER_SIDE),

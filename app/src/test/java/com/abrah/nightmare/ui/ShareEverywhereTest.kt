@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import com.abrah.nightmare.ErrorReport
 import com.abrah.nightmare.FastIdle
@@ -83,12 +85,12 @@ class ShareEverywhereTest {
     @Test
     fun overTheRunBarNarrow() { RuntimeEnvironment.setQualifiers("w320dp-h640dp-xhdpi"); rule.activityRule.scenario.recreate(); bar("failure-bar-w320") }
 
-    @Test fun onASheet() { show { PullDownSheet(onDismiss = {}) { Text("the sheet's body") } }; shares("failure-sheet") }
+    @Test fun onASheet() { show { PullDownSheet(onDismiss = {}) { Text("the sheet's body", Modifier.padding(16.dp), color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface) } }; shares("failure-sheet") }
 
     @Test
     fun onASheetNarrow() {
         RuntimeEnvironment.setQualifiers("w320dp-h640dp-xhdpi"); rule.activityRule.scenario.recreate()
-        show { PullDownSheet(onDismiss = {}) { Text("the sheet's body") } }; shares("failure-sheet-w320")
+        show { PullDownSheet(onDismiss = {}) { Text("the sheet's body", Modifier.padding(16.dp), color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface) } }; shares("failure-sheet-w320")
     }
 
     @Test fun inAViewer() { show { FullscreenImage(picture, onDismiss = {}, onSave = {}, hasSampler = false) }; shares("failure-viewer") }
