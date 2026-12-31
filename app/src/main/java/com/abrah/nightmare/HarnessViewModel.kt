@@ -6515,6 +6515,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ([MissingModel.Describe]) and describes when it lands.
      */
     fun describePicture(picture: String, mode: com.abrah.nightmare.DescribeMode, seed: Int? = null, done: (String?) -> Unit) {
+        // ⭐ Tried again: what it said last time is over.
+        worked(com.abrah.nightmare.canvas.DESCRIBE)
         val ctx = getApplication<Application>()
         // ⭐ The default prompt of this way of writing, when it is the person's own. ⚠ Screened before a download is asked for.
         val own = mode.vision?.let { com.abrah.nightmare.vlm.PromptStore.own(ctx, com.abrah.nightmare.vlm.PromptSlot(it.kind)) }
@@ -6574,6 +6576,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ([MissingModel.Describe]) and runs when it lands. [picture]: the flow's, when the window has it on; the model reads both.
      */
     fun enhancePrompt(nodeId: String, param: String, seed: Int, picture: String? = null, done: (String?) -> Unit) {
+        worked(com.abrah.nightmare.canvas.ENHANCE)
         val ctx = getApplication<Application>()
         val vd = com.abrah.nightmare.vlm.VisionDescriber
         val idea = canvas.workflow.graph.byId[nodeId]?.params?.get(param).orEmpty()
@@ -6625,6 +6628,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * in; [done] gets the prompt to OFFER, or null. Asks for a missing model as [enhancePrompt] does.
      */
     fun swapPrompt(nodeId: String, param: String, second: String?, done: (com.abrah.nightmare.vlm.SwapPrompt.Result?) -> Unit) {
+        worked(com.abrah.nightmare.canvas.ENHANCE)
         val ctx = getApplication<Application>()
         val vd = com.abrah.nightmare.vlm.VisionDescriber
         val graph = canvas.workflow.graph
