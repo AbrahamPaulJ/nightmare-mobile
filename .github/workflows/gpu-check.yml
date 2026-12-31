@@ -48,6 +48,7 @@ jobs:
           git init -q mld; cd mld; git fetch -q --depth 1 https://github.com/google-ai-edge/ml-drift "$MLD"; git checkout -q FETCH_HEAD
           sudo apt-get update -q; sudo apt-get install -yq ninja-build ccache clang pocl-opencl-icd ocl-icd-opencl-dev clinfo
           cp -r ../check ml_drift/samples/check; echo 'add_subdirectory(samples/check)' >> ml_drift/CMakeLists.txt
+          sed -i 's/CL_DEVICE_TYPE_GPU/CL_DEVICE_TYPE_ALL/' ml_drift/cl/cl_device.cc  # the software device calls itself a CPU
       - uses: actions/cache@v4
         with: { path: ~/.cache/ccache, key: "gpu-check-host-${{ github.sha }}", restore-keys: gpu-check-host- }
       - name: Build
