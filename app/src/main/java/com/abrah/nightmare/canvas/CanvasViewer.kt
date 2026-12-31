@@ -4,7 +4,6 @@ import com.abrah.nightmare.ui.HintIconButton
 import com.abrah.nightmare.ui.StudioButton
 import com.abrah.nightmare.ui.StudioOutlinedButton
 import com.abrah.nightmare.ui.StudioTextButton
-import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.border
 import androidx.compose.runtime.rememberCoroutineScope
@@ -768,7 +767,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.ViewerChrome(
     }
     val room = bands.room()
     // ⭐ As upright; here between the two columns, along the top edge.
-    com.abrah.nightmare.ui.FailureNotice(Modifier.align(Alignment.TopCenter).absolutePadding(left = room.left, right = room.right).statusBarsPadding().padding(8.dp))
+    com.abrah.nightmare.ui.FailureNotice(Modifier.align(Alignment.TopCenter).padding(start = room.start, end = room.end).statusBarsPadding().padding(8.dp))
     val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     Column(
         Modifier
